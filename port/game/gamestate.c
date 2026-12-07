@@ -23,6 +23,7 @@
 #include "variants.h"
 
 #include "../core/region.h" /* ico_region, ico_region_cur: the disc's row of config/regions.txt */
+#include "../input/pad_light.h"    /* IcoPadLightIn (ico_gs_pad_light_in; the struct only) */
 #include "../platform/diag_host.h" /* ico_diag_log */
 
 #ifdef ICO_GS_LIVE
@@ -758,6 +759,24 @@ unsigned int ico_gs_spot_checkpoints(void)
 int ico_gs_boy_control_off(void)
 {
     return s_snap.boy_control_off;
+}
+
+void ico_gs_pad_light_in(struct IcoPadLightIn *in)
+{
+    memset(in, 0, sizeof(*in));
+    in->active = ico_gs_valid() && ico_gs_boy_act_mode() >= 0 && !ico_gs_paused() &&
+                 ico_gs_stage() != STAGE_TITLE;
+    in->tick_hz = ico_gs_tick_hz();
+    in->yorda_present = ico_gs_yorda_present();
+    in->yorda_held = ico_gs_yorda_held();
+    in->yorda_captured = ico_gs_yorda_captured();
+    in->boy_held = ico_gs_boy_control_off();
+    in->stage_entered = ico_gs_stage_entered();
+    in->game_over_up = s_snap.valid && s_snap.gameover_layout_flag != 0;
+    in->game_overs = ico_gs_game_overs();
+    in->hits = ico_gs_boy_hits();
+    in->idol_doors = ico_gs_spot_checkpoints();
+    in->saves = ico_gs_saves();
 }
 
 int ico_gs_run_fresh(void)

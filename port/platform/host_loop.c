@@ -5,7 +5,6 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include "../audio/audio_host.h"
 #include "../game/options.h"
 #include "../game/camera_reset.h"
@@ -17,7 +16,6 @@
 #include "../include/ico_gamestate.h"
 #include "../include/ico_unused.h"
 #include "../input/pad_light.h"
-#include "../core/region.h"
 #include "../save/mc_host.h"
 #include "arena.h"
 #include "diag_host.h"
@@ -127,19 +125,7 @@ static void pad_light_poll(void)
         return;
     }
     s_tick = ico_gs_ticks();
-    memset(&in, 0, sizeof(in));
-    in.active = ico_gs_valid() && ico_gs_boy_act_mode() >= 0 && !ico_gs_paused() &&
-                ico_gs_stage() != ico_region_cur()->stage_title;
-    in.tick_hz = ico_gs_tick_hz();
-    in.yorda_present = ico_gs_yorda_present();
-    in.yorda_held = ico_gs_yorda_held();
-    in.yorda_captured = ico_gs_yorda_captured();
-    in.boy_held = ico_gs_boy_control_off();
-    in.stage_entered = ico_gs_stage_entered();
-    in.game_overs = ico_gs_game_overs();
-    in.hits = ico_gs_boy_hits();
-    in.idol_doors = ico_gs_spot_checkpoints();
-    in.saves = ico_gs_saves();
+    ico_gs_pad_light_in(&in);
     ico_pad_light_host_step(&in);
 }
 

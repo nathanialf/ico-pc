@@ -249,7 +249,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `pad_light_test.c`: the light bar (`port/input/pad_light.c`,
   [INPUT.md](INPUT.md#the-light-bar)): each state's colour and level, the pulse's bounds, the
   cross-fade's ends, the hit's flash, the save's swell, the idol doors' flicker and its ends, the
-  game over's fade reaching exactly off, the events' order, an inactive step, two runs alike; the
+  game over's fade reaching exactly off, also with the game-over screen paused (then Continue,
+  Quit to the title, New Game), a real pause holding the flash, the swell and the pulse, an exact
+  load's rebase (no stuck game over or flicker, no event from counters that jumped, a state on the
+  game-over screen off), the events' order, an inactive step, the colour a function of the struct
+  alone (other machines and the program's copy stepped between its ticks, a copy made mid-way); the
   sender over a fake (a change only, at most one send each 100 ms, a new pad, a failed send
   stopping its slot, Off, the release constant) and the light's re-reads after a connect
   (`pad_light`).

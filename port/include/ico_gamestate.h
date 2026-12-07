@@ -210,6 +210,15 @@ unsigned int ico_gs_boy_hits(void);
 unsigned int ico_gs_spot_checkpoints(void);
 /* a scene holds the boy (the game reads none of his pad) this tick */
 int ico_gs_boy_control_off(void);
+/* The light bar's tick (port/input/pad_light.h IcoPadLightIn) from this
+   snapshot: active (valid, the boy readable, not paused, not the title),
+   the Main tick rate, Yorda's three states, the scene's hold on the boy,
+   the stage entry, the four counters and the game-over flag
+   (gameover_layout_flag).  host_loop.c steps the light with it once per
+   new Main tick; state_host.c rebases the light with it after an exact
+   load. */
+struct IcoPadLightIn;
+void ico_gs_pad_light_in(struct IcoPadLightIn *in);
 
 /* The run: from the title (stage 1) to the next return to it.  "Fresh"
    when it began with a new game (gflag 382) and nothing was loaded. */

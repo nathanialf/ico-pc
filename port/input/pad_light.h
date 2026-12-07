@@ -13,8 +13,10 @@
  *                program's copy (ico_pad_light_host_step) once per new Main
  *                tick from the game state's snapshot (ico_gamestate.h);
  *                while the game does not step (title, menus, movies, photo
- *                mode, the model viewer) nothing changes and the last colour
- *                stays.
+ *                mode, the model viewer) or is paused nothing changes and
+ *                the last colour stays, except that a game over's fade goes
+ *                on through the game-over screen (which the game counts as
+ *                paused).
  *   the sender   ico_pad_light_send: per pad slot, what to send and when
  *                (only a changed 8-bit colour, at most one send per
  *                ICO_PAD_LIGHT_SEND_MIN_MS, a new pad gets the colour at
@@ -25,14 +27,17 @@
  *
  * The states, first match wins (the owner's table, docs/port/INPUT.md
  * "The light bar"):
- *   game over                 off: fades to black over GAME_OVER_FADE_MS,
- *                             then off until the next stage entry (a
- *                             Continue, a load)
+ *   game over                 off: fades to black over GAME_OVER_FADE_MS
+ *                             (on the game-over screen too), then off until
+ *                             the next stage entry (Continue, a New Game,
+ *                             the game's own load) or an exact state load
+ *                             (ico_pad_light_rebase)
  *   taking a hit              RED, full, for HIT_MS, then the state under it
  *   idol doors opening        BLUE_WHITE flickering (FLICKER_PCT, a step
  *                             every FLICKER_STEP_MS) for the scene: until the
  *                             scene has held the boy and let him go, the
- *                             stage changes, or IDOL_MAX_MS
+ *                             stage changes, an exact state load, or
+ *                             IDOL_MAX_MS
  *   saving on a couch         WHITE swelling to full and back over SAVE_MS
  *   Yorda carried off         RED pulsing between PULSE_MIN_PCT and full,
  *                             one PULSE_MS period (a fixed pulse: the game
@@ -110,6 +115,10 @@ typedef struct IcoPadLightIn {
     int yorda_present, yorda_held, yorda_captured;
     int boy_held;      /* a scene holds the boy (the game reads none of his pad) */
     int stage_entered; /* a stage was entered this tick */
+    /* the game over is under way in the game's memory (gameover_layout_flag:
+       set at the switch to the game-over screen, cleared at the next
+       scene); read by ico_pad_light_rebase only */
+    int game_over_up;
     /* counters; an increase from the last tick is the event (the first
        tick only takes them) */
     unsigned int game_overs, hits, idol_doors, saves;
@@ -145,8 +154,18 @@ enum {
 
 void ico_pad_light_init(IcoPadLight *l);
 /* One Main tick: the colour for it in *out; 1 when there is one, 0 before
-   the first active tick (nothing to send yet) */
+   the first active tick (nothing to send yet).  Not active: the last colour
+   stays and no time passes, except for a game over, whose fade to off goes
+   on (the game-over screen is the game's pause, systemStatus[5]). */
 int ico_pad_light_step(IcoPadLight *l, const IcoPadLightIn *in, IcoPadLightRgb *out);
+/* A save state's exact load (state_host.c, after ico_gs_rebaseline), with
+   the loaded game's tick in *in: the light's events follow the loaded
+   game, not the one before.  The counters are taken as they are (no hit,
+   save, idol doors or game over from the load itself), the hit's flash,
+   the idol doors' flicker and the save's swell end, the game over ends, or
+   for a state taken on the game-over screen (in->game_over_up) is off at
+   once; the state's colour follows by a cross-fade from what is shown. */
+void ico_pad_light_rebase(IcoPadLight *l, const IcoPadLightIn *in);
 /* 0xRRGGBB at pct percent (0..100), each channel rounded */
 IcoPadLightRgb ico_pad_light_scale(unsigned int rgb, int pct);
 
@@ -154,6 +173,9 @@ IcoPadLightRgb ico_pad_light_scale(unsigned int rgb, int pct);
    sender reads it (1 and *out once it has a colour) */
 void ico_pad_light_host_step(const IcoPadLightIn *in);
 int ico_pad_light_now(IcoPadLightRgb *out);
+/* ico_pad_light_rebase on the program's copy (state_host.c, after an exact
+   state load) */
+void ico_pad_light_host_rebase(const IcoPadLightIn *in);
 /* Tests: the program's copy back to its start */
 void ico_pad_light_host_reset(void);
 

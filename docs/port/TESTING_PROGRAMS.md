@@ -338,9 +338,15 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   room's count again; the game over signal (and the June 2001 demo's `ico_gs_signal_game_over_once`, two
   calls, one game over) clears the due game over and the counts it should; the journey scope; Permadeath
   (any game over; the limit at once, before he lies; the snapshot's certain game overs: `gameover_flag`,
-  Ico or Yorda in DEAD, Ico in STONEDEAD; nothing with the row off); Normal counts nothing and logs nothing; the light bar's events (`test_light_events`: `ico_gs_boy_hits` counts a blow only, with the limit off too; `ico_gs_spot_checkpoints` counts CheckPoint's signal only with the disc's spot flag up; `ico_gs_boy_control_off`; a reset clears them); each log line's text (POSIX hosts); text scans of the hooks in
+  Ico or Yorda in DEAD, Ico in STONEDEAD; nothing with the row off); Normal counts nothing and logs nothing; the light bar's events (`test_light_events`: `ico_gs_boy_hits` counts a blow only, with the limit off too; `ico_gs_spot_checkpoints` counts CheckPoint's signal only with the disc's spot flag up; `ico_gs_boy_control_off`; a reset clears them); the light bar through the same game state
+(`test_light_game_over`, `port/input/pad_light.c` linked in, `ico_gs_pad_light_in` as host_loop.c
+uses it: the game over's fade reaching off with `systemStatus[5]` up on its screen, an exact load
+from that screen into play and onto it, Continue, Quit to the title and New Game, the game's pause
+holding a hit's flash); each log line's text (POSIX hosts); text scans of the hooks in
   commonact.c (four copies, the hold, the two game-over forms, `actAfterDown`), act.c (the after-proc at
-  every interrupt), StageManager.c, gamestate.c, host_loop.c and the header (`difficulty_knock`,
+  every interrupt), StageManager.c, gamestate.c, host_loop.c (the light's step from
+  `ico_gs_pad_light_in`), state_host.c (the light rebased right after `ico_gs_rebaseline`) and the
+  header (`difficulty_knock`,
   `difficulty_knock_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`).
 - `knockdown_disc_test.c`: the knock-down limit against each disc image's own tables: act mode 0x15 is
   DOWN with `actCommonDown` for all three actor kinds, 0x16 DEAD with `actCommonDie`, 5 FALL, 26

@@ -68,6 +68,7 @@
 #include "../include/ico_unused.h"
 #include "../include/ico_gamestate.h"
 #include "../input/input_record.h"
+#include "../input/pad_light.h"
 #include "../save/mc_host.h"
 #include "../save/state_checkpoint.h"
 #include "../save/state_verdicts.h"
@@ -4448,6 +4449,16 @@ static void perform_load(int slot)
     ico_video_camera_cut();
     s_cut_next = 1;
     ico_gs_rebaseline();
+    {
+        /* the light bar's events follow the loaded game (pad_light.h): no
+           game over, idol doors, save or hit carried over from before the
+           load, and none made by it; a state taken on the game-over screen
+           shows it off */
+        IcoPadLightIn light;
+
+        ico_gs_pad_light_in(&light);
+        ico_pad_light_host_rebase(&light);
+    }
     /* the journey's difficulty: the record the state holds (its block put
        back above), or for a state made before records (another build's
        without the block: this run's bytes were kept) one built from the
