@@ -9,6 +9,7 @@
 #include "../rhi_device_table.h"
 #include "../rhi_start_note.h"
 #include "gl_sync_wait.h"
+#include "gl_cache_note.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -1264,6 +1265,18 @@ bool rhi_init(const RhiDeviceDesc *desc)
         g_gl.hasTextureBarrier ? "yes" : "no", g_gl.hasMultiBind ? "yes" : "no",
         l->bcTextures ? "yes" : "no", (double)l->maxAnisotropy, l->maxTextureSize,
         gl_loader_count(), optionalMissing, g_gl.debug ? "on" : "off");
+    {
+        /* what keeps the compiled shaders for the next start (gl_cache_note.h;
+         * issue 233: minutes of compiles on every start of a Mesa driver) */
+        const char *const v[GL_CACHE_NOTE_VARS] = {
+            getenv("MESA_SHADER_CACHE_DISABLE"), getenv("MESA_GLSL_CACHE_DISABLE"),
+            getenv("MESA_SHADER_CACHE_DIR"), getenv("XDG_CACHE_HOME"), getenv("INTEL_DEBUG")};
+        char note[1024];
+        const bool has41 = g_gl.major > 4 || (g_gl.major == 4 && g_gl.minor >= 1);
+        gl_cache_note(note, sizeof(note), has41 ? (int)gl_int(GL_NUM_PROGRAM_BINARY_FORMATS) : -1,
+                      strstr(g_gl.versionText, "Mesa") != NULL, v);
+        GL_LOG_DIRECT("shader cache: %s", note);
+    }
     /* the translated shaders' storage buffers (bindings 16 + t, t up to 5,
      * read by the VU vertex shaders: the stream t0, the record t4, the
      * ring t5 in the pre-pass's batch builds, three in one vertex shader;

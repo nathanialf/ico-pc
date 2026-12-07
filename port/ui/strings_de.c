@@ -968,4 +968,6 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
         "Halb: leicht ziehen, wie L2 oder R2. Voll: ganz durchziehen, eine eigene Taste für die Tastenbelegung.",
     [UI_STR_PAD_L2_HALF] = "L2 (halb)",
     [UI_STR_PAD_R2_HALF] = "R2 (halb)",
+    [UI_STR_GRAPHICS_KEEP_WAIT] =
+        ("Diese Einstellungen behalten? Eine beliebige Taste startet den Countdown von %d s"),
 };

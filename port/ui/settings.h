@@ -305,6 +305,8 @@ void ui_settings_set_adapter_names(const char *const *names, int count, const ch
    answers with a UI_GFX_SWITCH_*: PENDING when it runs later (switchPoll
    then answers, every frame, until it is no longer PENDING), else what
    came of it at once; kept() is the player's Keep (the window logs it);
+   switchSeconds() (may be NULL: 0) how long the last switch Apply asked
+   for took, in seconds (the device's start and its shaders);
    automatic() (may be NULL) names the renderer Automatic started this run
    (its fallback after a renderer that did not start, or the restart's),
    NULL when that is Vulkan or the player chose the renderer at the start.
@@ -315,7 +317,11 @@ void ui_settings_set_adapter_names(const char *const *names, int count, const ch
    listed card other than the one running (Automatic counts as the card
    Automatic picks); Apply then turns the page into a 10 s
    countdown with Keep and Revert: Keep writes the choice, Revert, Circle
-   or the end of the countdown switch back.  From Apply until Keep the
+   or the end of the countdown switch back.  After a switch that took
+   longer than UI_GFX_KEEP_LONG_SWITCH_SECONDS the countdown waits for the
+   player's first button on the page (a player who waited minutes for the
+   shaders may not be watching; a picture that never came still goes back
+   once any button is pressed), and its note says so.  From Apply until Keep the
    config holds the value the page found (every save writes that one, the
    row shows the choice), and so does it after a FAILED Apply.  NULL (or
    never called) hides Apply; the struct is copied. */
@@ -328,6 +334,9 @@ void ui_settings_set_adapter_names(const char *const *names, int count, const ch
 #define UI_GFX_WHY_TIMEOUT 2 /* the countdown ran out */
 /* the countdown, in seconds of ui_settings_vsync's calls */
 #define UI_GFX_KEEP_SECONDS 10
+/* a switch longer than this (UiGraphicsHost.switchSeconds) starts the
+   countdown at the player's first button, not at once */
+#define UI_GFX_KEEP_LONG_SWITCH_SECONDS 10
 
 typedef struct UiGraphicsHost {
     const char *(*running)(void);
@@ -336,6 +345,7 @@ typedef struct UiGraphicsHost {
     void (*kept)(void);
     const char *(*automatic)(void);
     const char *(*runningAdapter)(void);
+    double (*switchSeconds)(void);
 } UiGraphicsHost;
 
 void ui_settings_set_graphics_host(const UiGraphicsHost *host);

@@ -364,7 +364,11 @@ there is nothing to pick, the page is not shown.
 - After Apply the page asks **Keep these settings? Reverting in 10 s**, counting down, with
   **Keep** and **Revert**. Keep saves the choice. Revert, the Back button, or waiting until the
   count reaches 0 switch back to what the game drew with before and put the row back as it was;
-  nothing is saved. If you cannot see the picture after Apply, wait 10 seconds. Until you choose
+  nothing is saved. If you cannot see the picture after Apply, wait 10 seconds. When the switch
+  itself took more than 10 seconds (a slow computer can take minutes preparing OpenGL the first
+  time), the page instead asks **Keep these settings? Press any button to start the 10 s
+  countdown**: nothing switches back until you press a button, so a long wait is not lost while
+  you are away; if you cannot see the picture, press any button and wait 10 seconds. Until you choose
   Keep the choice is not saved by anything else either: closing the game during the count keeps
   the old one for the next start, and if the graphics stop working during the count, the game
   does not start itself again on the new choice; your next start uses the old one.

@@ -218,6 +218,13 @@
       "texts": [{"file": "port/third_party/fsr1/LICENSE"}]
     },
     {
+      "name": "rcheevos (RetroAchievements client library)",
+      "version": "v12.5.0 (RetroAchievements/rcheevos commit 1433173220a7eaede6a9ed7a18e94117be1821e0), the files rc_client needs, unmodified",
+      "licence": "MIT",
+      "used_for": "RetroAchievements in casual mode (port/ra); built and tested, not linked into the program yet",
+      "texts": [{"file": "port/third_party/rcheevos/LICENSE"}]
+    },
+    {
       "name": "newlib libm (fdlibm single-precision functions)",
       "version": "as linked by the PS2 game; port/math/newlib/ico_libm.c",
       "licence": "SunPro fdlibm notice",

@@ -945,4 +945,6 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
         "Half: a light pull, as L2 or R2. Full: all the way down, a button of its own for Remap controls.",
     [UI_STR_PAD_L2_HALF] = "L2 (half)",
     [UI_STR_PAD_R2_HALF] = "R2 (half)",
+    [UI_STR_GRAPHICS_KEEP_WAIT] =
+        ("Keep these settings? Press any button to start the %d s countdown"),
 };

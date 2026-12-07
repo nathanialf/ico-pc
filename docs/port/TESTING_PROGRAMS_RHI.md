@@ -245,6 +245,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   word for word, a `#version 450` text too; on 4.3 to 4.6 (and 5.0, 3.3) the same pointer and
   bytes; another first line kept
   (`rhi_gl_glsl`).
+- `rhi_gl_cache_note_test.c` (`rhi_gl_cache_note`): the OpenGL start's shader cache line
+  (`port/rhi/gl/gl_cache_note.c`): Mesa with no program binary format (its on-disk cache off, the
+  variables named as found), Mesa with one, another driver, the query not read, a short buffer.
 - `rhi_gl_cpu_clock_test.c`: the OpenGL compile limit's progress rule
   (`port/rhi/gl/gl_cpu_clock.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)) on made-up clocks: a compile on the
   CPU never given up on, a blocked one given up on at the limit, also while the process's other
@@ -255,8 +258,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
 - `rhi_gl_compile_hold_test.c`: OpenGL's compile thread on a real window with the wait hooks set
   (the limit 3 s) and `ICO_GL_COMPILE_TEST_HOLD` holding one compile
   ([RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)): busy, 7 s on the CPU, made, its last progress the
-  compile thread's CPU, no `no progress` line (`rhi_gl_compile_hold_busy`); blocked, 8 s asleep,
-  given up on after 3 s with the stalled hook called, then after `rhi_shutdown` the window's pump
+  compile thread's CPU, no `no progress` line, the `moved` hook called 4 times or more
+  (`rhi_gl_compile_hold_busy`); blocked, 8 s asleep, given up on after 3 s with the stalled hook
+  called and `moved` never, then after `rhi_shutdown` the window's pump
   (`rhi_release_leftovers`) until the abandoned compile returns and its thread is reaped (context,
   own window, library load), then OpenGL again on the same window (`rhi_gl_compile_hold_blocked`);
   the after-the-start queue: a module made through a pipeline, one queued behind a module held 7 s

@@ -156,6 +156,17 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_cpu_clock COMMAND rhi_gl_cpu_clock_test)
 endif()
 
+# gl/gl_cache_note.c: the OpenGL start's line on what keeps compiled shaders
+# between runs (the driver's program binary formats; Mesa's on-disk cache on
+# or off and the variables that turn it off; issue 233), CPU only.
+add_executable(rhi_gl_cache_note_test test/rhi_gl_cache_note_test.c gl/gl_cache_note.c)
+target_include_directories(rhi_gl_cache_note_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_cache_note_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                       ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_cache_note COMMAND rhi_gl_cache_note_test)
+endif()
+
 # --- The driver version text (CPU only, every target) -----------------------
 # rhi_driver_version.c: a Vulkan driverVersion as the vendor writes it (the
 # adapter line of vk_device.c).
@@ -530,6 +541,7 @@ endif()
 if(_ico_have_gl)
     set(_ico_gl_sources
         rhi_bind_cache.c
+        gl/gl_cache_note.c
         gl/gl_cmd.c
         gl/gl_compile.c
         gl/gl_cpu_clock.c

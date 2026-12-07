@@ -947,4 +947,6 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "절반: 당기기 시작하면 L2나 R2입니다. 끝까지: 끝까지 당기면 다른 버튼이 되며, 키 할당에서 동작을 정하기 전에는 아무 일도 하지 않습니다.",
     [UI_STR_PAD_L2_HALF] = "L2 (절반)",
     [UI_STR_PAD_R2_HALF] = "R2 (절반)",
+    [UI_STR_GRAPHICS_KEEP_WAIT] =
+        ("이 설정을 유지할까요? 아무 버튼이나 누르면 %d초 카운트다운이 시작됩니다"),
 };

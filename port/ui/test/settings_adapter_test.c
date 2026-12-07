@@ -15,6 +15,11 @@
  *   and puts the value back; the countdown hides the row; Automatic on a
  *   run started on another card asks for "" (Automatic); a card that did
  *   not start is the card popup and the value the page found back;
+ * - the keep countdown after a long switch (settings.h
+ *   UI_GFX_KEEP_LONG_SWITCH_SECONDS, the host's switchSeconds): a switch
+ *   of 200 s waits for the first button with its own note, a thousand
+ *   vsyncs switch nothing back, a button (Down) starts the 10 s, which run
+ *   out as before; a switch of exactly the bound counts at once;
  * - the strings, translated in every language.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
@@ -67,6 +72,17 @@ static void fakeKept(void)
 
 static const UiGraphicsHost kHost = {fakeRunning, fakeBegin, fakePoll,
                                      fakeKept,    NULL,      fakeRunningAdapter};
+
+/* the last switch's time (UiGraphicsHost.switchSeconds) */
+static double s_switchSecs;
+
+static double fakeSwitchSeconds(void)
+{
+    return s_switchSecs;
+}
+
+static const UiGraphicsHost kHostTimed = {
+    fakeRunning, fakeBegin, fakePoll, fakeKept, NULL, fakeRunningAdapter, fakeSwitchSeconds};
 
 static int rowOn(UiSettingsOpt opt)
 {
@@ -321,6 +337,79 @@ static void testApply(void)
     ui_popup_reset();
 }
 
+/* issue 233: OpenGL's shaders took 200 s on an HD Graphics 2500 and the
+   10 s countdown ran out before the player looked */
+static void testKeepWait(void)
+{
+    static const char *const kOne[] = {"vulkan"};
+
+    snprintf(s_card, sizeof(s_card), "%s", kCards[0]);
+    s_answer = UI_GFX_SWITCH_DONE;
+    s_begins = s_kepts = 0;
+    ui_popup_reset();
+    ui_popup_set_vsync_hz(60);
+    ui_settings_set_backend_names(kOne, 1);
+    ui_settings_set_adapter_names(kCards, 2, kCards[0], kCards[0]);
+    ui_settings_set_graphics_host(&kHostTimed);
+    useConfig("version = 1\n");
+    const int mainL = enterMain(1);
+    frame(0);
+    const int pageL = openPage(mainL, -1, UI_PAGE_GRAPHICS);
+    const int apply = ui_settings_row_of(UI_PAGE_GRAPHICS, UI_OPT_GRAPHICS_APPLY);
+
+    s_switchSecs = 200.4;
+    ui_settings_step(UI_OPT_GRAPHICS_ADAPTER, 1);
+    ui_settings_step(UI_OPT_GRAPHICS_ADAPTER, 1); /* the second card */
+    frame(0);
+    lt_ext_layout(pageL)->curItem = apply;
+    press(0x40);
+    CHECK(s_begins == 1 && strcmp(s_card, kCards[1]) == 0 && rowOn(UI_OPT_GRAPHICS_KEEP),
+          "a 200 s switch: on trial on %s, Keep shown (%d)", s_card, s_begins);
+    const int note = noteStarting(UI_PAGE_GRAPHICS, "Keep these settings?");
+    CHECK(note >= 0 &&
+              strstr(lt_ext_row_text(note), "Press any button to start the 10 s countdown") != NULL,
+          "waiting: the note asks for a button: %s", note >= 0 ? lt_ext_row_text(note) : "-");
+    vsyncs(1000);
+    frame(0);
+    CHECK(s_begins == 1 && rowOn(UI_OPT_GRAPHICS_KEEP), "waiting: 1000 vsyncs switch nothing (%d)",
+          s_begins);
+    press(LT_PAD_DOWN);
+    frame(0);
+    CHECK(note >= 0 && strstr(lt_ext_row_text(note), "Reverting in 10 s") != NULL,
+          "a button: the countdown shows: %s", note >= 0 ? lt_ext_row_text(note) : "-");
+    vsyncs(599);
+    CHECK(s_begins == 1, "after the button: 599 vsyncs, still counting (%d)", s_begins);
+    vsyncs(1);
+    CHECK(s_begins == 2 && strcmp(s_askedCard[1], kCards[0]) == 0 &&
+              s_askedWhy[1] == UI_GFX_WHY_TIMEOUT,
+          "600 vsyncs after the button: back on %s (%d, %s)", kCards[0], s_begins, s_askedCard[1]);
+    CHECK(strcmp(key(), "") == 0 && s_kepts == 0, "nothing kept (%s)", key());
+
+    /* a switch of the bound itself counts at once */
+    s_switchSecs = (double)UI_GFX_KEEP_LONG_SWITCH_SECONDS;
+    frame(0);
+    ui_settings_step(UI_OPT_GRAPHICS_ADAPTER, -1); /* Automatic -> the last card */
+    frame(0);
+    lt_ext_layout(pageL)->curItem = apply;
+    press(0x40);
+    CHECK(s_begins == 3 && rowOn(UI_OPT_GRAPHICS_KEEP), "a 10 s switch: applied (%d)", s_begins);
+    vsyncs(600);
+    CHECK(s_begins == 4 && s_askedWhy[3] == UI_GFX_WHY_TIMEOUT,
+          "a 10 s switch: the countdown ran at once (%d)", s_begins);
+
+    for (int l = 1; l < UI_LANG_COUNT; l++) {
+        const char *tr = ui_str_in((UiLang)l, UI_STR_GRAPHICS_KEEP_WAIT);
+        CHECK(tr[0] != '\0' && strcmp(tr, ui_str_in(UI_LANG_EN, UI_STR_GRAPHICS_KEEP_WAIT)) != 0,
+              "language %d: the waiting note translated", l);
+    }
+    s_switchSecs = 0.0;
+    ui_settings_set_graphics_host(NULL);
+    ui_settings_set_adapter_names(NULL, 0, NULL, NULL);
+    ui_settings_set_backend_names(NULL, 0);
+    ui_popup_set_vsync_hz(0);
+    ui_popup_reset();
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
@@ -336,6 +425,7 @@ int main(int argc, char **argv)
     }
     testRow();
     testApply();
+    testKeepWait();
     if (failures) {
         printf("settings_adapter_test: %d failure(s)\n", failures);
         return 1;

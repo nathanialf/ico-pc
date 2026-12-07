@@ -1132,7 +1132,16 @@ typedef struct RhiLimits {
  *                            rhi_create_pipeline returned (made or not): a
  *                            sign the device's start moves (the switch's
  *                            watchdog, port/platform/diag_host.h);
- *   limitNs                  how long one such call may take, 0 no limit.
+ *   moved(ctx)               while a call is waited for, when it made
+ *                            progress since the last pump (OpenGL: the
+ *                            compile thread used the CPU in a window of
+ *                            gl_cpu_clock.h's rule, the rule limitNs is
+ *                            judged by), on the calling thread: the
+ *                            switch's watchdog moves too, so one compile
+ *                            longer than the watch that keeps working does
+ *                            not end the run;
+ *   limitNs                  how long one such call may take without
+ *                            progress, 0 no limit.
  * Any pointer may be NULL.  Only OpenGL waits this way (its shader compiles
  * on a worker thread with a context of the same share group, gl_compile.c,
  * and its fence waits, gl_device.c gl_wait_sync); the dispatcher calls made
@@ -1143,6 +1152,7 @@ typedef struct RhiWaitHooks {
     void (*made)(void *ctx);
     void *ctx;
     uint64_t limitNs;
+    void (*moved)(void *ctx); /* last: the positional initializers stay */
 } RhiWaitHooks;
 
 typedef struct RhiDeviceDesc {

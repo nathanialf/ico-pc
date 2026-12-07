@@ -58,7 +58,11 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   (`rhi_gl_cpu_clock`), and on llvmpipe with a held compile while another thread holds a core
   (`rhi_gl_compile_hold_others`, `rhi_gl_compile_hold_later`). A compile thread that keeps using
   the CPU is waited for as long as it does (the report's driver returned after 49 to 54 s of it);
-  the window keeps taking its events meanwhile.
+  the window keeps taking its events meanwhile, and each window with progress calls the wait
+  hooks' `moved` (`gl_compile_moved`), which moves the switch's 60 s watch
+  ([PLATFORM.md](PLATFORM.md#diagnostics)): a later report's driver took 58.8 s for one vertex
+  shader during Graphics > Apply, and past 60 s on its next run, where the watch, which counted
+  only shaders made, ended the run while the compile still worked.
 - Past the limit the compile is abandoned: the thread stays inside the driver (a thread blocked in
   a driver call cannot be stopped safely), and the OpenGL library is loaded once more
   (`SDL_GL_LoadLibrary`: SDL unloads it with the last OpenGL window, which would unmap the code the
@@ -123,6 +127,24 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   abandon paths, the module left inside the driver, `rhi_left_in_driver`, a pipeline's wait while
   another thread holds a core) and `_others` (a start-up compile held asleep while the other
   compile thread works) use it under Xvfb ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
+
+- **Between runs** nothing of the backend's own is kept (no program binaries: `gl_device.c`'s
+  pipeline cache entry points are empty); the driver's own on-disk cache is what spares the next
+  start the compiles. A later report's Intel HD Graphics 2500 under Mesa 25.0.7 compiled the same
+  three VU vertex shaders for about 50 s each on two runs in a row, so its cache kept nothing. The
+  start's line `rhi_gl: shader cache: ...` (`gl_cache_note.c`) says what the driver reports:
+  `GL_NUM_PROGRAM_BINARY_FORMATS`, which Mesa's gallium drivers set to 1 exactly when the driver's
+  disk cache was made (Mesa 25.0.7 `src/mesa/state_tracker/st_extensions.c`), so on Mesa it tells
+  whether that cache is on in this process, with the variables that turn it off or move it
+  (`MESA_SHADER_CACHE_DISABLE`, `MESA_GLSL_CACHE_DISABLE`, `MESA_SHADER_CACHE_DIR`,
+  `XDG_CACHE_HOME`, `INTEL_DEBUG`) as found. A program binary cache of the port's own would need
+  those formats too, so it cannot help where Mesa's cache is off; where Mesa's cache is on and a
+  start still compiles for as long, the cause is not known yet. Example:
+  `rhi_gl: shader cache: the driver offers 0 program binary formats: Mesa's on-disk shader cache is
+  off in this process (MESA_SHADER_CACHE_DISABLE not set, MESA_GLSL_CACHE_DISABLE not set,
+  MESA_SHADER_CACHE_DIR not set, XDG_CACHE_HOME not set, INTEL_DEBUG not set; else a folder it
+  cannot make, a Mesa built with the cache off, or a user ID not the real one), so every start
+  compiles every shader again` (ctest `rhi_gl_cache_note`).
 
 Lines (written at once): `rhi_gl: shaders: compiled on a thread of their own (a context of the
 same share group, without a surface|on a hidden 1x1 window of its own|on the game's window); the
