@@ -106,7 +106,8 @@ static void fake_close(void *ctx)
     (void)ctx;
 }
 
-static const IcoNetBackend k_fake = {"test-fake", fake_open, fake_perform, fake_close};
+static const IcoNetBackend k_fake = {"test-fake", ICO_NET_STOP_POLL_MS, fake_open, fake_perform,
+                                     fake_close};
 
 /* --- the client ---------------------------------------------------------------- */
 

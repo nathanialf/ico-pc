@@ -30,11 +30,15 @@ typedef struct IcoNetResult {
     char msg[160]; /* the error's text */
 } IcoNetResult;
 
-/* asks whether the queue is shutting down: a backend that can, stops */
+/* asks whether the queue is shutting down: perform asks at least every
+   ICO_NET_STOP_POLL_MS while a request is in flight and then returns
+   within its exit_wait_ms */
 typedef int (*IcoNetStopFn)(void *arg);
 
 typedef struct IcoNetBackend {
     const char *name;
+    /* the most perform takes to return once stop says so (net.h) */
+    unsigned int exit_wait_ms;
     /* NULL: unavailable, with the reason in why (one log line says it) */
     void *(*open)(char *why, size_t n);
     void (*perform)(void *ctx, const IcoNetJobView *job, IcoNetStopFn stop, void *stop_arg,

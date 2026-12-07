@@ -31,7 +31,7 @@ static void stub_close(void *ctx)
     (void)ctx;
 }
 
-static const IcoNetBackend k_stub = {"none", stub_open, stub_perform, stub_close};
+static const IcoNetBackend k_stub = {"none", 0, stub_open, stub_perform, stub_close};
 
 const IcoNetBackend *ico_net_platform_backend(void)
 {

@@ -14,9 +14,11 @@
  * reply whole, a reply one byte over ICO_NET_REPLY_MAX dropped as too
  * large, a refused connection answered ICO_NET_E_TRANSPORT (retryable),
  * the URL rule (http, other hosts, a port, user information refused with
- * no connection), shutdown with one request on the wire and three queued
- * (all answered ICO_NET_E_CLOSED, promptly, a submit from inside a
- * callback during shutdown answered too), a queue without a backend
+ * no connection), shutdown with one request on the wire whose reply the
+ * server holds open and three queued (all answered ICO_NET_E_CLOSED once,
+ * a submit from inside a callback during shutdown answered too; three
+ * rounds, ico_net_destroy returning within ICO_NET_STOP_POLL_MS plus
+ * scheduling slack at the quickest, not held under sanitizers), a queue without a backend
  * answering ICO_NET_E_UNAVAILABLE, and every callback exactly once.
  *
  * Exit 77 (skipped) when the system has no libcurl.
@@ -50,6 +52,20 @@ static int g_fail;
 /* --- the loopback server --------------------------------------------------- */
 
 #define BIG_BYTES (1024u * 1024u)
+#define SHUT_ROUNDS 3
+#define SHUT_SLACK_MS 250.0
+
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) ||                         \
+    __has_feature(undefined_behavior_sanitizer)
+#define SANITIZED 1
+#endif
+#endif
+#ifndef SANITIZED
+#define SANITIZED 0
+#endif
 #define MAX_SEEN 32
 
 typedef struct Seen {
@@ -70,7 +86,7 @@ static struct {
     IcoThread *th;
     IcoMutex *m;
     int stop;
-    int holding; /* a /hold request is open */
+    int holds; /* /hold requests begun */
     int seen_n;
     Seen seen[MAX_SEEN];
 } S;
@@ -219,7 +235,7 @@ static void serve(int c)
     } else if (strcmp(sn.path, "/hold") == 0) {
         /* no answer: the client gives up (shutdown) or the test ends */
         ico_mutex_lock(S.m);
-        S.holding = 1;
+        S.holds++;
         ico_mutex_unlock(S.m);
         while (!srv_stop()) {
             struct pollfd p = {c, POLLIN, 0};
@@ -229,9 +245,6 @@ static void serve(int c)
                 break; /* the client closed */
             }
         }
-        ico_mutex_lock(S.m);
-        S.holding = 0;
-        ico_mutex_unlock(S.m);
     } else {
         respond(c, 404, "no", 2);
     }
@@ -304,12 +317,12 @@ static int srv_seen(void)
     return n;
 }
 
-static int srv_holding(void)
+static int srv_holds(void)
 {
     int h;
 
     ico_mutex_lock(S.m);
-    h = S.holding;
+    h = S.holds;
     ico_mutex_unlock(S.m);
     return h;
 }
@@ -444,7 +457,7 @@ static void url_rule(void)
 
 int main(void)
 {
-    static const IcoNetBackend unavail = {"test-none", unavail_open, unavail_perform,
+    static const IcoNetBackend unavail = {"test-none", 0, unavail_open, unavail_perform,
                                           unavail_close};
     IcoNet *net;
     char url[128];
@@ -452,7 +465,9 @@ int main(void)
     size_t post_len = 100000;
     unsigned short dead;
     int seen0, i, total;
-    double t0, shut_ms;
+    double t0, shut_ms = 0, best_ms;
+    unsigned int bound_ms = 0;
+    int round;
     char ua[128];
 
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -560,42 +575,69 @@ int main(void)
         CHECK(strcmp(ua, "/big") == 0 && strcmp(S.seen[4].path, "/huge") == 0);
     }
 
-    /* shutdown: one request on the wire (the server holds it), three queued */
-    memset(g_got, 0, sizeof(g_got));
-    seen0 = srv_seen();
-    snprintf(url, sizeof(url), "http://127.0.0.1:%u/hold", S.port);
-    CHECK(ico_net_submit(net, url, "r=x", NULL, "ua", on_done, &g_got[0]) == 0);
-    snprintf(url, sizeof(url), "http://127.0.0.1:%u/echo", S.port);
-    for (i = 1; i <= 3; i++) {
-        CHECK(ico_net_submit(net, url, "r=x", NULL, "ua", on_done, &g_got[i]) == 0);
-    }
-    t0 = now_ms();
-    while (!srv_holding() && now_ms() - t0 < 5000) {
-        struct timespec ts = {0, 1000000};
-
-        nanosleep(&ts, NULL);
-    }
-    CHECK(srv_holding());
-    CHECK(ico_net_pending(net) == 4);
-    g_resubmit_net = net;
-    t0 = now_ms();
+    CHECK(ico_net_pending(net) == 0);
     ico_net_destroy(net);
-    shut_ms = now_ms() - t0;
-    g_resubmit_net = NULL;
-    for (i = 0; i <= 3; i++) {
-        CHECK(g_got[i].calls == 1 && g_got[i].error == ICO_NET_E_CLOSED);
-    }
-    CHECK(g_resubmitted && g_got[MAX_REQ - 1].calls == 1 &&
-          g_got[MAX_REQ - 1].error == ICO_NET_E_CLOSED);
-    CHECK(srv_seen() == seen0 + 1); /* the queued three never reached it */
-    CHECK(shut_ms < 5000.0);
 
-    total = 0;
-    for (i = 0; i < MAX_REQ; i++) {
-        CHECK(g_got[i].calls == 0 || g_got[i].calls == 1);
-        total += g_got[i].calls;
+    /* shutdown: one request on the wire (the server holds its reply open),
+       three queued; destroy returns within the backend's bound and answers
+       each once.  Three rounds, the quickest held against the bound (the
+       earlier progress-callback form took about a second here: libcurl
+       calls that callback about once a second while nothing arrives). */
+    best_ms = 1e9;
+    for (round = 0; round < SHUT_ROUNDS; round++) {
+        int holds0;
+
+        memset(g_got, 0, sizeof(g_got));
+        g_resubmitted = 0;
+        net = ico_net_create();
+        CHECK(net != NULL && ico_net_available(net));
+        if (net == NULL) {
+            break;
+        }
+        seen0 = srv_seen();
+        holds0 = srv_holds();
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/hold", S.port);
+        CHECK(ico_net_submit(net, url, "r=x", NULL, "ua", on_done, &g_got[0]) == 0);
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/echo", S.port);
+        for (i = 1; i <= 3; i++) {
+            CHECK(ico_net_submit(net, url, "r=x", NULL, "ua", on_done, &g_got[i]) == 0);
+        }
+        t0 = now_ms();
+        while (srv_holds() == holds0 && now_ms() - t0 < 5000) {
+            struct timespec ts = {0, 1000000};
+
+            nanosleep(&ts, NULL);
+        }
+        CHECK(srv_holds() == holds0 + 1);
+        CHECK(ico_net_pending(net) == 4);
+        bound_ms = ico_net_exit_wait_ms(net);
+        CHECK(bound_ms == ICO_NET_STOP_POLL_MS);
+        g_resubmit_net = net;
+        t0 = now_ms();
+        ico_net_destroy(net);
+        shut_ms = now_ms() - t0;
+        g_resubmit_net = NULL;
+        if (shut_ms < best_ms) {
+            best_ms = shut_ms;
+        }
+        for (i = 0; i <= 3; i++) {
+            CHECK(g_got[i].calls == 1 && g_got[i].error == ICO_NET_E_CLOSED);
+        }
+        CHECK(g_resubmitted && g_got[MAX_REQ - 1].calls == 1 &&
+              g_got[MAX_REQ - 1].error == ICO_NET_E_CLOSED);
+        CHECK(srv_seen() == seen0 + 1); /* the queued three never reached it */
+        CHECK(shut_ms < 5000.0);        /* any build, any load */
+        total = 0;
+        for (i = 0; i < MAX_REQ; i++) {
+            CHECK(g_got[i].calls == 0 || g_got[i].calls == 1);
+            total += g_got[i].calls;
+        }
+        CHECK(total == 5);
     }
-    CHECK(total == 5);
+#if !SANITIZED
+    /* the bound plus scheduling slack; not held under sanitizers */
+    CHECK(best_ms <= (double)ICO_NET_STOP_POLL_MS + SHUT_SLACK_MS);
+#endif
     srv_end();
 
     if (g_fail) {
@@ -603,7 +645,7 @@ int main(void)
     }
     printf("net_queue_test: libcurl over loopback: 10 requests (5 sent, 4 refused by the rule, "
            "1 refused connection), a %u-byte reply whole, one over %u dropped; shutdown "
-           "answered 5 in %.0f ms\n",
-           BIG_BYTES, (unsigned)ICO_NET_REPLY_MAX, shut_ms);
+           "with a reply held open answered 5 in %.0f ms at best of %d (bound %u ms)\n",
+           BIG_BYTES, (unsigned)ICO_NET_REPLY_MAX, best_ms, SHUT_ROUNDS, bound_ms);
     return 0;
 }

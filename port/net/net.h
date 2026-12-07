@@ -30,13 +30,21 @@ extern "C" {
 /* The largest reply body kept: a longer one is dropped (logged, answered
    ICO_NET_E_TOO_LARGE).  A RetroAchievements set's JSON is far smaller. */
 #define ICO_NET_REPLY_MAX (4u * 1024u * 1024u)
-/* Name lookup and connection, then the whole request (Linux); on Windows
-   the first bounds lookup and connection, the second sending and each
-   wait for the answer.  ico_net_destroy waits at most these for a request
-   already on the wire on Windows (WinHTTP cannot cancel a synchronous
-   request); libcurl stops within about a second. */
+/* Name lookup and connection, then the whole request: a request that
+   takes longer is answered ICO_NET_E_TRANSPORT. */
 #define ICO_NET_CONNECT_TIMEOUT_MS 10000
 #define ICO_NET_TIMEOUT_MS 30000
+/* Quitting never waits on the network.  A request in flight is waited on in
+   slices of ICO_NET_STOP_POLL_MS, the stop checked between them (libcurl's
+   curl_multi_poll, WinHTTP's completion event), and abandoned at the next
+   one.  Windows then waits up to ICO_NET_CANCEL_WAIT_MS for WinHTTP's
+   word that the cancelled request's memory is no longer used
+   (WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING); past that the memory is left
+   allocated (logged) rather than waited on.  ico_net_exit_wait_ms gives the
+   backend's bound: ICO_NET_STOP_POLL_MS with libcurl,
+   ICO_NET_STOP_POLL_MS + ICO_NET_CANCEL_WAIT_MS with WinHTTP. */
+#define ICO_NET_STOP_POLL_MS 50
+#define ICO_NET_CANCEL_WAIT_MS 1000
 /* The only host the layer talks to (and its subdomains) */
 #define ICO_NET_HOST "retroachievements.org"
 
@@ -71,6 +79,9 @@ IcoNet *ico_net_create(void);
 int ico_net_available(const IcoNet *net);
 /* the backend's name ("winhttp", "libcurl", "none") */
 const char *ico_net_backend(const IcoNet *net);
+/* the most ico_net_destroy waits for a request in flight, in ms (0 without
+   a backend) */
+unsigned int ico_net_exit_wait_ms(const IcoNet *net);
 
 /* Queues one request: post_data NULL is a GET, else a POST of strlen bytes
    with content_type (NULL: application/x-www-form-urlencoded).  Every string
@@ -85,8 +96,8 @@ int ico_net_pump(IcoNet *net);
 /* Requests not yet answered (queued, on the wire, or waiting for a pump) */
 unsigned int ico_net_pending(const IcoNet *net);
 
-/* Stops the worker (a request on the wire is abandoned where the backend
-   can, else finished), joins it, answers every request still unanswered
+/* Stops the worker (a request in flight is abandoned within
+   ico_net_exit_wait_ms), joins it, answers every request still unanswered
    (finished ones with their reply, the rest ICO_NET_E_CLOSED, also those
    submitted from a callback meanwhile), then frees. */
 void ico_net_destroy(IcoNet *net);

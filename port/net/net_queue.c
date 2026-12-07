@@ -39,6 +39,7 @@ struct IcoNet {
     NetJob *todo, *todo_tail;
     NetJob *done, *done_tail;
     int stopping;
+    int busy; /* the worker is in the backend's perform */
     int closed;
     unsigned int pending;
 };
@@ -267,6 +268,7 @@ static void worker(void *arg)
             break;
         }
         j = net->todo;
+        net->busy = 1;
         net->todo = j->next;
         if (net->todo == NULL) {
             net->todo_tail = NULL;
@@ -296,6 +298,7 @@ static void worker(void *arg)
             j->res.cap = 0;
         }
         ico_mutex_lock(net->m);
+        net->busy = 0;
         push_done(net, j);
     }
     ico_mutex_unlock(net->m);
@@ -333,8 +336,10 @@ IcoNet *ico_net_create_with(const IcoNetBackend *backend)
         }
     }
     if (net->ctx != NULL) {
-        fprintf(stderr, "net: HTTPS through %s (the system's TLS), to %s only\n", backend->name,
-                ICO_NET_HOST);
+        fprintf(stderr,
+                "net: HTTPS through %s (the system's TLS), to %s only; quitting waits at most %u "
+                "ms for a request in flight\n",
+                backend->name, ICO_NET_HOST, backend->exit_wait_ms);
     } else {
         fprintf(stderr,
                 "net: no HTTPS on this system (%s): RetroAchievements is unavailable, the game "
@@ -352,6 +357,11 @@ IcoNet *ico_net_create(void)
 int ico_net_available(const IcoNet *net)
 {
     return net != NULL && net->ctx != NULL;
+}
+
+unsigned int ico_net_exit_wait_ms(const IcoNet *net)
+{
+    return net != NULL && net->ctx != NULL ? net->be->exit_wait_ms : 0;
 }
 
 const char *ico_net_backend(const IcoNet *net)
@@ -470,17 +480,28 @@ unsigned int ico_net_pending(const IcoNet *net)
 
 void ico_net_destroy(IcoNet *net)
 {
+    int busy;
+    double t0;
+
     if (net == NULL) {
         return;
     }
     ico_mutex_lock(net->m);
     net->stopping = 1;
     net->closed = 1;
+    busy = net->busy;
     ico_cond_broadcast(net->c);
     ico_mutex_unlock(net->m);
+    t0 = ico_thread_now_ms();
     if (net->th != NULL) {
         ico_thread_join(net->th);
         net->th = NULL;
+    }
+    if (busy) {
+        fprintf(stderr,
+                "net: a request in flight was abandoned at shutdown: stopped in %.0f ms (at most "
+                "%u)\n",
+                ico_thread_now_ms() - t0, net->be->exit_wait_ms);
     }
     if (net->ctx != NULL) {
         net->be->close(net->ctx);
