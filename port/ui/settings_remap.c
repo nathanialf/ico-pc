@@ -101,12 +101,21 @@ void ui__remap_target_name(int t, char *buf, unsigned size)
     snprintf(buf, size, "%s %s", ui_str((UiStrId)what), ui_str((UiStrId)dirs[dir & 3]));
 }
 
-/* gamepad sources by position (ICO_GP_*); the names are UI_STR_PAD_*, in order */
-_Static_assert(UI_STR_PAD_RSTICK_DOWN - UI_STR_PAD_SOUTH == ICO_GP_RY_POS - ICO_GP_SOUTH,
+/* gamepad sources by position (ICO_GP_*); the names are UI_STR_PAD_*, in
+   order: the extra buttons after R2, the full pulls after the right stick */
+_Static_assert(UI_STR_PAD_R2_FULL - UI_STR_PAD_SOUTH == ICO_GP_RTRIGGER_FULL - ICO_GP_SOUTH &&
+                   UI_STR_PAD_MISC6 - UI_STR_PAD_SOUTH == ICO_GP_MISC6 - ICO_GP_SOUTH &&
+                   UI_STR_PAD_RSTICK_DOWN - UI_STR_PAD_SOUTH == ICO_GP_RY_POS - ICO_GP_SOUTH,
                "the UI_STR_PAD_* names follow the ICO_GP_* sources");
 
-static const char *padName(int src)
+const char *ui__pad_source_name(const IcoBindings *b, int src)
 {
+    if (src < ICO_GP_SOUTH || src >= ICO_GP_COUNT) {
+        return "?";
+    }
+    if (b != NULL && b->trigger_stages && (src == ICO_GP_LTRIGGER || src == ICO_GP_RTRIGGER)) {
+        return ui_str(src == ICO_GP_LTRIGGER ? UI_STR_PAD_L2_HALF : UI_STR_PAD_R2_HALF);
+    }
     return ui_str((UiStrId)(UI_STR_PAD_SOUTH + src - ICO_GP_SOUTH));
 }
 
@@ -125,7 +134,7 @@ void ui__remap_sources_text(const IcoBindings *b, int t, int gamepad, char *buf,
         const char *name = NULL;
         if (gamepad) {
             if (i < ICO_BIND_MAX && b->gp[t][i]) {
-                name = padName(b->gp[t][i]);
+                name = ui__pad_source_name(b, b->gp[t][i]);
             }
         } else if (i < ICO_BIND_MAX) {
             if (b->kb[t][i]) {

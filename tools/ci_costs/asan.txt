@@ -1526,6 +1526,10 @@ settings_render_jpn 0.65
 settings_render_jun26 0.70
 settings_render_kor 0.68
 settings_render_ntsc 0.72
+settings_stages 0.38  # estimate: by hand (STAGES), not run here (package agents do not build): this suite's settings_invert line, a settings program of the same size (menu walks on Controls, eight languages and the remap names)
+settings_stages_cn 0.04  # estimate: by hand (STAGES), not run here (package agents do not build): this suite's settings_invert_cn line, a settings program of the same size (menu walks on Controls and the remap names on that disc's numbers)
+settings_stages_jpn 0.06  # estimate: by hand (STAGES), not run here (package agents do not build): this suite's settings_invert_jpn line, a settings program of the same size (menu walks on Controls and the remap names on that disc's numbers)
+settings_stages_kor 0.07  # estimate: by hand (STAGES), not run here (package agents do not build): this suite's settings_invert_kor line, a settings program of the same size (menu walks on Controls and the remap names on that disc's numbers)
 settings_states 2.50
 settings_states_aug6 1.40
 settings_states_cn 0.20
@@ -1640,6 +1644,7 @@ touch 0.02
 touch_edit 0.02
 touch_gap 0.02
 touch_scene 0.01
+trigger_stages 0.02  # estimate: by hand (STAGES), not run here (package agents do not build), CPU only: a few sweeps of 257..513 snapshots through the bindings, one small config file written and read
 ui 9.99
 ui_cn 0.04
 ui_jpn 0.04

@@ -194,6 +194,12 @@ const char *const
                 [UI_STR_PAD_DPAD_RIGHT] = "Croce destra",
                 [UI_STR_PAD_L2] = "L2",
                 [UI_STR_PAD_R2] = "R2",
+                [UI_STR_PAD_MISC1] = "Tasto extra 1",
+                [UI_STR_PAD_MISC2] = "Tasto extra 2",
+                [UI_STR_PAD_MISC3] = "Tasto extra 3",
+                [UI_STR_PAD_MISC4] = "Tasto extra 4",
+                [UI_STR_PAD_MISC5] = "Tasto extra 5",
+                [UI_STR_PAD_MISC6] = "Tasto extra 6",
                 [UI_STR_PAD_LSTICK_LEFT] = "Levetta S sinistra",
                 [UI_STR_PAD_LSTICK_RIGHT] = "Levetta S destra",
                 [UI_STR_PAD_LSTICK_UP] = "Levetta S su",
@@ -202,6 +208,8 @@ const char *const
                 [UI_STR_PAD_RSTICK_RIGHT] = "Levetta D destra",
                 [UI_STR_PAD_RSTICK_UP] = "Levetta D su",
                 [UI_STR_PAD_RSTICK_DOWN] = "Levetta D giù",
+                [UI_STR_PAD_L2_FULL] = "L2 (a fondo)",
+                [UI_STR_PAD_R2_FULL] = "R2 (a fondo)",
                 [UI_STR_VAL_UNCAPPED] = "Illimitato",
                 [UI_STR_FPS_UNIT] = "fps",
                 [UI_STR_VIDEO_MODE_TITLE_ONLY] = "solo titolo",
@@ -969,4 +977,9 @@ const char *const
                 [UI_STR_OPT_CAMERA_INVERT_Y] = "Visuale: inverti su/giù",
                 [UI_STR_CAMERA_INVERT_NOTE] =
                     "Gira la visuale al contrario con controller, schermo touch, mouse e tasti. I menu e la modalità foto non cambiano.",
+                [UI_STR_OPT_TRIGGER_STAGES] = "Grilletti a due stadi",
+                [UI_STR_TRIGGER_STAGES_NOTE] =
+                    "Metà: una pressione leggera, come L2 o R2. A fondo: un tasto a parte, per Configura i comandi.",
+                [UI_STR_PAD_L2_HALF] = "L2 (metà)",
+                [UI_STR_PAD_R2_HALF] = "R2 (metà)",
 };

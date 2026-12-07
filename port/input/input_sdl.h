@@ -114,6 +114,16 @@ void ico_input_sdl_touch_edit_end(int keep);
 int ico_input_sdl_touch_rule(void);
 const IcoTouchLayout *ico_input_sdl_touch_layout(void);
 
+/* Trigger stages (trigger_stages.h): 1 while slot (0 or 1, a player's pad)
+   holds a pad whose trigger (ICO_PAD_CAPS_LEFT / RIGHT) is an axis,
+   [input] trigger_stages is on and a gamepad row of the live table holds
+   that trigger's full-pull source (ico_trigger_stages_full_bound); 0
+   otherwise, and for slots 2..7 (they drive no port). The seam for a
+   resistance step on the trigger: what kind of pad it is (a DualSense by
+   its real SDL type) is the caller's to judge from the slot's pad_caps.h
+   record. */
+int ico_input_sdl_full_stage_active(int slot, int trigger);
+
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__)
 /* A release candidate's remote (remote_touch.h, docs/port/ANDROID_REMOTE.md):
    one of its fingers (id ico_remote_finger_id) down, moved or lifted

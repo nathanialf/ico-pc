@@ -56,6 +56,17 @@ play the other way, choose **A (hold)** or **B (toggle)** under
 menu; **Disc's own** goes back to the disc's way. It works the same with
 every way of playing.
 
+With a controller whose triggers are analog, **Options > Controls >
+Trigger stages** makes each trigger two buttons: a light pull is L2 or R2
+(so the camera zooms as soon as you start to pull R2), and pulling it all
+the way down is a second button you can give any action under **Remap
+controls**. Nothing is on the full pull until you choose something.
+[More about Trigger stages](OPTIONS.md#controls).
+
+A controller's extra buttons (a share, capture or microphone button, a
+GameCube controller's trigger clicks) can be given an action under
+**Remap controls** too. They do nothing until you do.
+
 The camera zooms in while you keep R2 held, on every disc. To zoom with one
 press instead, choose **Toggle** under **Options > Controls > Zoom type**:
 press R2 once to zoom in and again to zoom out. The camera also zooms back

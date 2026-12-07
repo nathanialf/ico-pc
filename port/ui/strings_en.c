@@ -183,6 +183,12 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_PAD_DPAD_RIGHT] = "D-pad Right",
     [UI_STR_PAD_L2] = "L2",
     [UI_STR_PAD_R2] = "R2",
+    [UI_STR_PAD_MISC1] = "Extra 1",
+    [UI_STR_PAD_MISC2] = "Extra 2",
+    [UI_STR_PAD_MISC3] = "Extra 3",
+    [UI_STR_PAD_MISC4] = "Extra 4",
+    [UI_STR_PAD_MISC5] = "Extra 5",
+    [UI_STR_PAD_MISC6] = "Extra 6",
     [UI_STR_PAD_LSTICK_LEFT] = "L-stick Left",
     [UI_STR_PAD_LSTICK_RIGHT] = "L-stick Right",
     [UI_STR_PAD_LSTICK_UP] = "L-stick Up",
@@ -191,6 +197,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_PAD_RSTICK_RIGHT] = "R-stick Right",
     [UI_STR_PAD_RSTICK_UP] = "R-stick Up",
     [UI_STR_PAD_RSTICK_DOWN] = "R-stick Down",
+    [UI_STR_PAD_L2_FULL] = "L2 (full)",
+    [UI_STR_PAD_R2_FULL] = "R2 (full)",
     [UI_STR_VAL_UNCAPPED] = "Uncapped",
     [UI_STR_FPS_UNIT] = "fps",
     [UI_STR_VIDEO_MODE_TITLE_ONLY] = "title only",
@@ -929,4 +937,9 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_OPT_CAMERA_INVERT_Y] = "Invert camera up/down",
     [UI_STR_CAMERA_INVERT_NOTE] =
         "The controller, touch screen, mouse and keys turn the camera the other way. Menus and photo mode are not changed.",
+    [UI_STR_OPT_TRIGGER_STAGES] = "Trigger stages",
+    [UI_STR_TRIGGER_STAGES_NOTE] =
+        "Half: a light pull, as L2 or R2. Full: all the way down, a button of its own for Remap controls.",
+    [UI_STR_PAD_L2_HALF] = "L2 (half)",
+    [UI_STR_PAD_R2_HALF] = "R2 (half)",
 };
