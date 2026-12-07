@@ -477,7 +477,7 @@ int ico_pad_light_send(IcoPadLightSender *s, unsigned long long now_ms, int on, 
 }
 
 int ico_pad_light_caps_check(IcoPadLightSender *s, int slot, unsigned long long now_ms,
-                             int has_light)
+                             int has_light, int on)
 {
     IcoPadLightSlot *p;
 
@@ -485,6 +485,12 @@ int ico_pad_light_caps_check(IcoPadLightSender *s, int slot, unsigned long long 
         return 0;
     }
     p = &s->slot[slot];
+    if (!on) {
+        /* Light bar Off: no re-read; the next one a full interval after it
+           turns On, the count kept */
+        p->check_ms = now_ms + ICO_PAD_LIGHT_CAPS_EVERY_MS;
+        return 0;
+    }
     if (!p->open || has_light || p->checks > ICO_PAD_LIGHT_CAPS_CHECKS || now_ms < p->check_ms) {
         return 0;
     }

@@ -224,9 +224,11 @@ int ico_pad_light_release(IcoPadLightSender *s, unsigned int lights, IcoPadLight
 /* A slot with no light reported: 1 when its properties should be read
    again now (ICO_PAD_LIGHT_CAPS_CHECKS times, ICO_PAD_LIGHT_CAPS_EVERY_MS
    apart, from its open), -1 once when the last check is spent (log it), 0
-   otherwise; has_light stops the checks */
+   otherwise; has_light stops the checks.  on: the option ([input]
+   light_bar); Off makes no check and spends none, and the next comes
+   ICO_PAD_LIGHT_CAPS_EVERY_MS after it turns On. */
 int ico_pad_light_caps_check(IcoPadLightSender *s, int slot, unsigned long long now_ms,
-                             int has_light);
+                             int has_light, int on);
 
 #ifdef __cplusplus
 }

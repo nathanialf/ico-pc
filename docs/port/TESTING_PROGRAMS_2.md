@@ -256,6 +256,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   alone (other machines and the program's copy stepped between its ticks, a copy made mid-way); the
   sender over a fake (a change only, at most one send each 100 ms, a new pad, a failed send
   stopping its slot, Off, the release constant) and the light's re-reads after a connect
+  (none and no line while Light bar is off)
   (`pad_light`).
 - `pad_invert_test.c`: Invert camera X and Y (`[input] camera_invert_x`, `camera_invert_y`,
   [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written, the superseded

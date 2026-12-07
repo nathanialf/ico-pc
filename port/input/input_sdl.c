@@ -1357,10 +1357,10 @@ static int light_send(void *ctx, int slot, IcoPadLightRgb c, int first, char *wh
 }
 
 /* the slots whose pad has an RGB light (their capability records); a pad
-   that reported none at its open is read again a few times
-   (ico_pad_light_caps_check: a Bluetooth pad may report it later, and SDL
-   raises no event for it) */
-static unsigned int light_slots(Uint64 now)
+   that reported none at its open is read again a few times while the
+   option is on (ico_pad_light_caps_check: a Bluetooth pad may report it
+   later, and SDL raises no event for it), silently, then one line */
+static unsigned int light_slots(Uint64 now, int on)
 {
     unsigned int lights = 0;
     IcoPadCaps caps;
@@ -1372,15 +1372,16 @@ static unsigned int light_slots(Uint64 now)
             continue;
         }
         lit = ico_pad_caps_get(i, &caps) && caps.rgbLight;
-        switch (ico_pad_light_caps_check(&s_light, i, now, lit)) {
+        switch (ico_pad_light_caps_check(&s_light, i, now, lit, on)) {
         case 1:
             (void)ico_input_sdl_pad_caps_refresh(i); /* logs a change */
             lit = ico_pad_caps_get(i, &caps) && caps.rgbLight;
             break;
         case -1:
             fprintf(stderr,
-                    "input: gamepad slot %d \"%s\": no RGB light reported in %d checks %d ms "
-                    "apart; the light bar is not driven on it\n",
+                    "input: light bar: gamepad slot %d \"%s\" reports no RGB light (SDL's RGB "
+                    "LED property false at its connection and in %d re-reads %d ms apart); the "
+                    "light bar leaves it alone\n",
                     i, SDL_GetGamepadName(s_pad[i]), ICO_PAD_LIGHT_CAPS_CHECKS,
                     ICO_PAD_LIGHT_CAPS_EVERY_MS);
             break;
@@ -1403,8 +1404,9 @@ static void send_light(void)
     if (!has) {
         memset(&c, 0, sizeof(c));
     }
-    (void)ico_pad_light_send(&s_light, now, s_bind.light_bar != 0, has, c, light_slots(now),
-                             light_send, NULL);
+    const int on = s_bind.light_bar != 0;
+
+    (void)ico_pad_light_send(&s_light, now, on, has, c, light_slots(now, on), light_send, NULL);
 }
 
 /* SDL_GamepadType's values as pad_kind.h mirrors them (SDL 3.4.18) */

@@ -923,9 +923,9 @@ static void test_caps_checks(void)
 
     ico_pad_light_sender_init(&s);
     ico_pad_light_sender_open(&s, 4, now);
-    CHECK(ico_pad_light_caps_check(&s, 4, now, 0) == 0, "not at the open itself");
+    CHECK(ico_pad_light_caps_check(&s, 4, now, 0, 1) == 0, "not at the open itself");
     for (int i = 0; i < 2000; i++) { /* 32 s at 16 ms */
-        const int r = ico_pad_light_caps_check(&s, 4, now, 0);
+        const int r = ico_pad_light_caps_check(&s, 4, now, 0, 1);
 
         checks += r == 1;
         gave_up += r == -1;
@@ -937,24 +937,74 @@ static void test_caps_checks(void)
     ico_pad_light_sender_open(&s, 5, now);
     for (int i = 0; i < 2000; i++) {
         now += 16;
-        CHECK(ico_pad_light_caps_check(&s, 5, now, 1) == 0, "a light: no checks");
+        CHECK(ico_pad_light_caps_check(&s, 5, now, 1, 1) == 0, "a light: no checks");
     }
     /* the light appears after two checks: they stop */
     ico_pad_light_sender_open(&s, 6, now);
     checks = 0;
     for (int i = 0; i < 2000; i++) {
         const int has = checks >= 2;
-        const int r = ico_pad_light_caps_check(&s, 6, now, has);
+        const int r = ico_pad_light_caps_check(&s, 6, now, has, 1);
 
         CHECK(r != -1, "no give-up once it is there");
         checks += r == 1;
         now += 16;
     }
     CHECK(checks == 2, "two checks (%d)", checks);
-    CHECK(ico_pad_light_caps_check(&s, 7, now, 0) == 0 &&
-              ico_pad_light_caps_check(&s, -1, now, 0) == 0 &&
-              ico_pad_light_caps_check(&s, ICO_PAD_CAPS_SLOTS, now, 0) == 0,
+    CHECK(ico_pad_light_caps_check(&s, 7, now, 0, 1) == 0 &&
+              ico_pad_light_caps_check(&s, -1, now, 0, 1) == 0 &&
+              ico_pad_light_caps_check(&s, ICO_PAD_CAPS_SLOTS, now, 0, 1) == 0,
           "an empty or out-of-range slot");
+
+    /* Light bar Off: a pad without a light is never read again and never
+       logged, however long it stays */
+    ico_pad_light_sender_open(&s, 3, now);
+    checks = gave_up = 0;
+    for (int i = 0; i < 4000; i++) { /* 64 s */
+        const int r = ico_pad_light_caps_check(&s, 3, now, 0, 0);
+
+        checks += r == 1;
+        gave_up += r == -1;
+        now += 16;
+    }
+    CHECK(checks == 0 && gave_up == 0, "Off: no re-read, no line (%d, %d)", checks, gave_up);
+    /* turned On: the bounded re-reads, the first a full interval later, one
+       line at their end */
+    {
+        const unsigned long long on_at = now;
+        unsigned long long first = 0;
+
+        for (int i = 0; i < 2000; i++) {
+            const int r = ico_pad_light_caps_check(&s, 3, now, 0, 1);
+
+            if (r == 1 && first == 0) {
+                first = now;
+            }
+            checks += r == 1;
+            gave_up += r == -1;
+            now += 16;
+        }
+        /* (a full interval after the last pump with it Off, 16 ms before) */
+        CHECK(first + 16 >= on_at + ICO_PAD_LIGHT_CAPS_EVERY_MS &&
+                  first < on_at + ICO_PAD_LIGHT_CAPS_EVERY_MS + 32,
+              "the first re-read a full interval after On (%llu ms)", first - on_at);
+    }
+    CHECK(checks == ICO_PAD_LIGHT_CAPS_CHECKS && gave_up == 1, "On: %d re-reads, %d line", checks,
+          gave_up);
+    /* Off in the middle of the re-reads: they stop and the count waits */
+    ico_pad_light_sender_open(&s, 2, now);
+    checks = gave_up = 0;
+    for (int i = 0; i < 6000; i++) {
+        const int on = i < 200 || i >= 3000; /* 3.2 s On, 44.8 s Off, then On */
+        const int r = ico_pad_light_caps_check(&s, 2, now, 0, on);
+
+        CHECK(on || r == 0, "nothing while Off (%d)", i);
+        checks += r == 1;
+        gave_up += r == -1;
+        now += 16;
+    }
+    CHECK(checks == ICO_PAD_LIGHT_CAPS_CHECKS && gave_up == 1,
+          "Off part-way: still %d re-reads in all, %d line", checks, gave_up);
 }
 
 int main(void)
