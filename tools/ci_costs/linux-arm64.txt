@@ -1567,6 +1567,7 @@ shadow_spawn 0.00
 share_report 0.01
 sim_keys 0.01
 slow_judge 0.00
+count_since 0.00
 sndn2 0.47
 softdouble 2.93
 softdouble_gate 3.08

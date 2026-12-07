@@ -1560,6 +1560,7 @@ shadow_spawn 0.00
 share_report 0.01
 sim_keys 0.01
 slow_judge 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T203029Z.rest.log) x 1.54
+count_since 0.00
 sndn2 0.74
 softdouble 6.26
 softdouble_gate 3.47

@@ -1456,6 +1456,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   cut at the buffer's end; the box word for word on a computer and on a phone, with the notes and
   without (no version claimed on a computer; Vulkan 1.1 or 1.0 with its maintenance1 extension on
   a phone), the report file's sentence after it (CPU only).
+- `count_since_test.c` (ctest `count_since`; `port/platform/count_since.cmake`): `ico_count_since`
+  (`port/platform/count_since.h`): the difference while a counter runs on, the count itself when it
+  started again inside the span (a renderer made again), with the report's wrapped numbers.
 - `slow_judge_test.c` (ctest `slow_judge`; `port/platform/slow_judge.cmake`): what slow pictures
   and steps are judged against (`port/platform/slow_judge.h`, issue 179): a table of pacing states
   (the PAL disc at Frame rate Original on 60 Hz: 40 ms, the step bound 8 x 40 / 16.666667; 60 a
