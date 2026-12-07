@@ -295,6 +295,12 @@ ico_settings_test(settings_light_test test/settings_light_test.c)
 # fullest Controls page fitting in all eleven languages, and Remap controls' names
 # for the half and full pulls and the extra buttons with their capture
 ico_settings_test(settings_stages_test test/settings_stages_test.c)
+# settings_ra_test: Options > RetroAchievements (settings_ra.c) over a fake
+# ra_host: Main's row, each state's rows, the character grid and the
+# keyboard's side, the password (dots only, never logged, handed over
+# exactly, wiped after the sign-in call and whenever the page closes), Sign
+# out's second press, every language's labels and lines
+ico_settings_test(settings_ra_test test/settings_ra_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
 # game's lt_analog2Pad through port/input's ico_pad_menu_stick_x)
