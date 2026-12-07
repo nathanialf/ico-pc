@@ -124,7 +124,9 @@ signs in or an account is kept; there is no config key.
   answered "refused" without a lookup or a connection, and logged (`net: refused a request to
   example.invalid (only https to retroachievements.org is sent; not sent)`). No redirect is
   followed (libcurl `CURLOPT_FOLLOWLOCATION` 0 and its protocols limited to `https`; WinHTTP
-  `WINHTTP_OPTION_REDIRECT_POLICY_NEVER` and the secure flag).
+  `WINHTTP_OPTION_REDIRECT_POLICY_NEVER` and the secure flag; Android
+  `setInstanceFollowRedirects(false)`; `NSURLSession`'s redirect delegate method answering
+  `nil`): a 3xx reply is the answer.
 - **TLS is the system's.** Windows: WinHTTP (`winhttp.dll`, part of Windows; linked through
   mingw-w64's `libwinhttp.a`, which both toolchains carry), Schannel underneath, the system's
   proxy settings (`WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`). Linux: the system's libcurl, loaded at
@@ -141,9 +143,39 @@ signs in or an account is kept; there is no config key.
   numbers are its stable ABI, written in `net_curl.c` from `include/curl/curl.h`
   (https://github.com/curl/curl/blob/curl-8_11_1/include/curl/curl.h); no curl header is needed
   to build.
-- **Android, macOS and iOS** have no backend yet (`net_stub.c`): every request there is answered
-  "unavailable", so every target links. Android will use `HttpsURLConnection` through the JNI
-  bridge (with the `INTERNET` permission in the manifest), macOS and iOS `NSURLSession`.
+- **Android: `HttpsURLConnection`** (`net_android.c` and the app's own Java class
+  `com.defnf.icopc.IcoNet`, `android/app/src/main/java/com/defnf/icopc/IcoNet.java`), with the
+  system's TLS (Conscrypt) and certificate store; no library is added. The queue's creation
+  (on SDL's thread, attached to Java) finds the class through the activity's class loader, as
+  `host_android.c` does for its own classes (a thread SDL started cannot `FindClass` the app's
+  classes), and keeps it with the `JavaVM`; the worker attaches itself to Java for each request
+  and detaches after. Each request runs on a Java thread of its own (`IcoNet.start`), so the
+  worker only waits (`IcoNet.await`, 50 ms at a time). `setUseCaches(false)`; the app installs
+  no `CookieHandler` or `ResponseCache` (a request made while one is installed fails rather
+  than send a cookie); the User-Agent and `Content-Type` are set as given, the POST body with
+  `setFixedLengthStreamingMode`; Java zeroes its copy of the body once the request is done.
+  The manifest asks for `android.permission.INTERNET`, a normal permission granted at install
+  (the player is never asked), and sets `android:usesCleartextTraffic="false"` (also Android's
+  default for the app's target SDK, 35): plain http could not be sent from the app at all.
+  Minification is off (`app/build.gradle`, `minifyEnabled = false`), so no keep rule is needed
+  for a class only native code calls; turning R8 on would need one for `IcoNet`.
+- **macOS and iOS: `NSURLSession`** (`net_apple.m`, Objective-C, linked with `-framework
+  Foundation`; the top `CMakeLists.txt` enables `OBJC` on Apple for it). One session per request,
+  from `ephemeralSessionConfiguration` (which keeps no caches, cookies or credentials on disk:
+  Apple's `NSURLSessionConfiguration` documentation) with its cookie store, cache
+  and credential store also set to nil and cookies never set; the system's trust evaluation (the
+  delegate answers no authentication challenge). The body is collected by the delegate on the
+  session's own queue, up to `ICO_NET_REPLY_MAX` (a larger `Content-Length` or body cancels the
+  task); the worker waits on the delegate's condition 50 ms at a time. App Transport Security
+  asks nothing of https to a host with a current certificate, so `Info.plist` gains no key; the
+  macOS app is signed ad hoc without entitlements (`tools/package_macos.sh`) and is not
+  sandboxed, so `com.apple.security.network.client` is not needed (it would be in a sandboxed
+  build); the iOS app is an unsigned IPA for LiveContainer (`tools/package_ios.sh`), which needs
+  no network entitlement either. Foundation copies the POST body (`HTTPBody` is a copy
+  property): the port cannot wipe that copy.
+- **`net_stub.c`** (every request answered "unavailable") is built only for a system with none of
+  these; every platform the port ships on has a backend. So "unavailable" means a Linux system
+  without a usable libcurl, or an Android app missing its `IcoNet` class (a build error).
 - **The queue.** `ico_net_submit(net, url, post_data or NULL, content_type, user_agent, done,
   userdata)` copies every string (rc_client frees its request as soon as the server call
   returns); a line break in the User-Agent or the content type becomes a space, so neither can
@@ -189,14 +221,31 @@ signs in or an account is kept; there is no config key.
     allocated rather than waited on, with a line (`net: WinHTTP did not confirm the cancelled
     request within 1000 ms; its N bytes are left allocated`). Bound: `ICO_NET_STOP_POLL_MS +
     ICO_NET_CANCEL_WAIT_MS` (1050 ms), the second part only if WinHTTP is slow to confirm.
+  - Android: the request runs on its own Java thread; the worker waits on it in 50 ms slices
+    (`Object.wait`) and on a stop calls `IcoNet.cancel`, which marks the request and calls
+    `HttpURLConnection.disconnect` on yet another thread (a TLS socket's close can block) and
+    returns at once; the request's thread ends by itself (a name lookup in progress is not
+    interrupted, it is left to finish). Bound: `ICO_NET_STOP_POLL_MS`.
+  - macOS and iOS: the worker waits on the delegate's `NSCondition` in 50 ms slices and on a
+    stop calls `cancel` on the task and `invalidateAndCancel` on the session, neither of which
+    waits; the session keeps the delegate (and the body it collects) until it is done with
+    them. Bound: `ICO_NET_STOP_POLL_MS`.
+  - The Android and Apple backends also enforce `ICO_NET_TIMEOUT_MS` for the whole request
+    themselves (the worker's deadline, then the same cancel), as their own timeouts are per
+    read.
 - **Named limits** (`port/net/net.h`): `ICO_NET_REPLY_MAX` (4 MiB) per reply body; a longer one
   is dropped and logged (`net: a reply from retroachievements.org passed 4194304 bytes (the most
   kept) and was dropped`), the request answered "too large"; a set's JSON is far smaller.
   `ICO_NET_CONNECT_TIMEOUT_MS` (10 s) for the lookup and connection, `ICO_NET_TIMEOUT_MS` (30 s)
   for the whole request (a request that runs out is answered as no answer); these bound a
   request, not quitting, which the two constants above bound.
-- **Log lines.** `net: HTTPS through libcurl (the system's TLS), to retroachievements.org only`,
-  `net: libcurl.so.4 loaded (libcurl <version>, <its build's host triplet>)`, `net: retroachievements.org: no answer: <reason>`,
+- **Log lines.** `net: HTTPS through libcurl (the system's TLS), to retroachievements.org only`
+  (`winhttp`, `HttpsURLConnection`, `NSURLSession` on the other systems), at a queue's first
+  request `net: the first request (to retroachievements.org) goes out through
+  HttpsURLConnection`, `net: libcurl.so.4 loaded (libcurl <version>, <its build's host
+  triplet>)`, `net: retroachievements.org: no answer: <reason>` (Android: the Java exception's
+  class and message, `UnknownHostException: Unable to resolve host ...`; Apple: the error's
+  description, domain and code, `... (NSURLErrorDomain -1009)`),
   and the refusal, unavailable and too-large lines above. They name the host, never the path,
   the query or the body.
 - **The glue.** `port/ra/ra_net.c`: `ico_ra_net_send` is the `IcoRaHost.send` function (its user
@@ -210,7 +259,11 @@ signs in or an account is kept; there is no config key.
   the loopback address. Plain http to the loopback address is allowed only by `ICO_NET_TEST_LOOPBACK`, a compile
   definition of the test's own build of the queue (`ico_net_loopback`); the program's `ico_net`
   is compiled without it and refuses anything but https to RetroAchievements. `ra_net` runs the
-  glue with a fake backend. No test sends a request off the machine.
+  glue with a fake backend. The Java and Objective-C backends cannot run on the build host:
+  `net_queue` checks what they share (the URL rule, `ico_net_header_ok`, the reply ceiling of
+  `ico_net_body_append`, and shutdown through a fake backend that waits in slices as they do);
+  the rest is checked on a device by the log lines above. No test sends a request off the
+  machine.
 
 ## What is sent, to whom, when
 
@@ -228,8 +281,8 @@ carries the User-Agent above: the port's name and version, the operating system'
 version, and rcheevos's version. The connection itself shows the server the player's IP address,
 as any connection does. Nothing else is sent: no host name, no user name of the computer, no
 hardware identifiers, no logs, no save data. The password is never stored; the user name and the
-token are, in a file of their own (`retroachievements-account.txt` in the user folder) that a bug
-report and a backup never include, deleted at sign-out. No other host is contacted, and nothing is sent for the
+token are, in a file of their own (`retroachievements-account.txt`; on a phone or tablet in the
+app's private storage) that a bug report and a backup never include, deleted at sign-out. No other host is contacted, and nothing is sent for the
 port's own achievements.
 
 ## The User-Agent
@@ -317,11 +370,23 @@ the mounted disc's hash, the popup and the port's achievements' suspension.
   in. A sign-in from the page makes them the same way; sign-out ends them. At the end
   (`at_shutdown`) and at sign-out `ico_net_destroy` runs first (it answers what is open while
   the client can take it), then `ico_ra_destroy`.
-- **The account's file.** `retroachievements-account.txt` in the user folder, beside
-  `config.toml` (the portable folder in a portable install, as `ico_host_pref_dir` gives it):
+- **The account's file.** `retroachievements-account.txt`, in the folder `ra_host_live.c`
+  `account_dir` gives. On Windows, Linux and macOS that is the user folder, beside `config.toml`
+  (the portable folder in a portable install, as `ico_host_pref_dir` gives it). On Android the
+  user folder is the app's folder on the shared storage (`Android/data/com.defnf.icopc/files`),
+  which a USB cable reaches and which, on Android 9 and older, another app holding the storage
+  permission may read (Android's guide to app-specific storage,
+  https://developer.android.com/training/data-storage/app-specific#external); so the account
+  goes in the app's internal files folder instead (`SDL_GetAndroidInternalStoragePath`,
+  `Context.getFilesDir()`, `/data/user/0/com.defnf.icopc/files`), which only the app can read.
+  The backup rules (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`) list the files they
+  keep and do not name it, so Android's backup and device transfer leave it out. On iOS the user
+  folder is `Documents`, which the Files app shows (`Info.plist` `UIFileSharingEnabled`); the
+  account goes in SDL's preference folder under `Library` instead (`SDL_GetPrefPath`), which the
+  Files app does not show. The `the account is kept in <path>` line names the folder. Its text:
   three comment lines, then `user = <name>` and `token = <token>` (`ra_account.c`). Written
   whole to `<file>.tmp` and renamed over the old one (`ico_rename_replace`, after `ico_fsync`);
-  on Linux and Android the file is made owner-only (mode 0600, `open` and `fchmod`); on Windows
+  on Linux, Android, macOS and iOS the file is made owner-only (mode 0600, `open` and `fchmod`); on Windows
   it takes the user folder's permissions (the user's profile). Written after a password sign-in
   and when the server's name or token differs from the kept ones; deleted at sign-out. Not in
   `ico-pc.ini` or `config.toml`: a bug report's zip carries both (`port/platform/report.c`),
@@ -414,6 +479,5 @@ conditions start over`.
 
 ## Still to come
 
-The network layer on Android, macOS and iOS (Windows and Linux are above), the Android network
-permission, and any addresses the set needs that the peek layer does not serve yet (the set's
-summary line names them at load).
+Any addresses the set needs that the peek layer does not serve yet (the set's summary line names
+them at load).
