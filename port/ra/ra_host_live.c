@@ -30,24 +30,21 @@
 #include <SDL3/SDL_stdinc.h>
 #endif
 
-/* what the start's summary line names (window_host.c summary_platform):
-   the User-Agent's system part where ico_os_text has no version to read */
+/* the User-Agent's system part where ico_os_text cannot read the system's
+   version: the system's name alone (the owner's rule: the system's name and
+   version, never the architecture or the device) */
 static const char *platform_text(void)
 {
 #if defined(__ANDROID__)
-    return "Android arm64";
+    return "Android";
 #elif defined(ICO_IOS)
-    return "iOS arm64";
+    return "iOS";
 #elif defined(__APPLE__)
-    return "macOS arm64";
-#elif defined(_WIN32) && (defined(__aarch64__) || defined(_M_ARM64))
-    return "Windows arm64";
+    return "macOS";
 #elif defined(_WIN32)
-    return "Windows x64";
-#elif defined(__aarch64__)
-    return "Linux arm64";
+    return "Windows";
 #else
-    return "Linux x64";
+    return "Linux";
 #endif
 }
 

@@ -27,6 +27,7 @@
  * is released through ICO_NA_RELEASE, which is nothing under ARC.
  */
 #import <Foundation/Foundation.h>
+#include <TargetConditionals.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -295,6 +296,31 @@ static void apple_perform(void *ctx, const IcoNetJobView *job, IcoNetStopFn stop
         }
         ICO_NA_RELEASE(d);
     }
+}
+
+/* the User-Agent's system part (os_text.c): the system's name and
+   operatingSystemVersion's major.minor */
+int ico_net_apple_os_text(char *out, size_t n)
+{
+    char release[48];
+    NSInteger major, minor;
+
+    @autoreleasepool {
+        NSProcessInfo *info = [NSProcessInfo processInfo];
+        NSOperatingSystemVersion v = [info operatingSystemVersion];
+
+        major = v.majorVersion;
+        minor = v.minorVersion;
+    }
+    if (major <= 0) {
+        return 0;
+    }
+    snprintf(release, sizeof(release), "%ld.%ld", (long)major, (long)(minor >= 0 ? minor : 0));
+#if TARGET_OS_IPHONE
+    return ico_os_version_text(out, n, "iOS", release) != 0;
+#else
+    return ico_os_version_text(out, n, "macOS", release) != 0;
+#endif
 }
 
 static const IcoNetBackend k_apple = {"NSURLSession", ICO_NET_STOP_POLL_MS, apple_open,

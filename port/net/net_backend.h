@@ -73,4 +73,9 @@ void ico_net_url_host(const char *url, char *out, size_t n);
    classes as a URL or a header's value (Java's modified UTF-8, NSString) */
 int ico_net_header_ok(const char *s);
 
+#ifdef __APPLE__
+/* "macOS 15.2" or "iOS 18.1" from NSProcessInfo (net_apple.m): 1, or 0 */
+int ico_net_apple_os_text(char *out, size_t n);
+#endif
+
 #endif

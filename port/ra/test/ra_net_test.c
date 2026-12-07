@@ -14,7 +14,10 @@
  * backend could not deliver (no answer) fails the sign-in; shutdown in the
  * documented order (ico_net_destroy, then ico_ra_destroy) answers the open
  * sign-in exactly once; the operating system text ("Linux <major>.<minor>"
- * on Linux, no host name) and the User-Agent built from it.
+ * on Linux, no host name) and the User-Agent built from it; the Android and
+ * Apple system parts (ico_os_version_text: "Android 13", "Android 8.1" of
+ * "8.1.0", "macOS 15.2", "iOS 18.1"; a code name, an empty or non-ASCII
+ * text refused) and the User-Agents they make, printable ASCII.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -181,6 +184,50 @@ static void os_text(char *os, size_t n)
     ico_os_text(os, n, "Linux x64");
 }
 
+/* the Android and Apple system parts (os_text.c ico_os_version_text, fed by
+   ro.build.version.release and NSProcessInfo on the device) and the
+   User-Agent they make: name and major[.minor], no architecture, no model,
+   printable ASCII */
+static void os_version_text(void)
+{
+    static const struct {
+        const char *name, *release, *want;
+    } k[] = {
+        {"Android", "13", "Android 13"},
+        {"Android", "8.1.0", "Android 8.1"},
+        {"Android", "16", "Android 16"},
+        {"Android", "14 beta", "Android 14"},
+        {"macOS", "15.2", "macOS 15.2"},
+        {"macOS", "26.0", "macOS 26.0"},
+        {"iOS", "18.1.1", "iOS 18.1"},
+        {"Android", "UpsideDownCake", ""},
+        {"Android", "", ""},
+        {"Android", NULL, ""},
+        {"An\xc3\xa9", "13", ""},
+        {"Android\r\nX-Evil:", "13", ""},
+    };
+
+    char out[64], ua[ICO_RA_USER_AGENT_MAX];
+    size_t i;
+
+    for (i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        size_t len = ico_os_version_text(out, sizeof(out), k[i].name, k[i].release);
+
+        CHECK(strcmp(out, k[i].want) == 0 && len == strlen(out));
+        CHECK(ico_net_header_ok(out));
+    }
+    CHECK(ico_os_version_text(out, 6, "Android", "13") == 0 && out[0] == '\0');
+    ico_os_version_text(out, sizeof(out), "Android", "13");
+    ico_ra_user_agent_format(ua, sizeof(ua), "v0.12.2", out, "rcheevos/12.5");
+    CHECK(strcmp(ua, "ICO-PC/0.12.2 (Android 13) rcheevos/12.5") == 0 && ico_net_header_ok(ua));
+    ico_os_version_text(out, sizeof(out), "macOS", "15.2");
+    ico_ra_user_agent_format(ua, sizeof(ua), "v0.12.2", out, "rcheevos/12.5");
+    CHECK(strcmp(ua, "ICO-PC/0.12.2 (macOS 15.2) rcheevos/12.5") == 0);
+    ico_os_version_text(out, sizeof(out), "iOS", "18.1");
+    ico_ra_user_agent_format(ua, sizeof(ua), "v0.12.2", out, "rcheevos/12.5");
+    CHECK(strcmp(ua, "ICO-PC/0.12.2 (iOS 18.1) rcheevos/12.5") == 0);
+}
+
 int main(void)
 {
     IcoRaHost host;
@@ -192,6 +239,7 @@ int main(void)
     setvbuf(stderr, NULL, _IONBF, 0);
     mapping();
     os_text(os, sizeof(os));
+    os_version_text();
 
     net = ico_net_create_with(&k_fake);
     CHECK(net != NULL && ico_net_available(net) && strcmp(ico_net_backend(net), "test-fake") == 0);
