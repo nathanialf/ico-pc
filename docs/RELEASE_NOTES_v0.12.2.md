@@ -6,3 +6,9 @@
 - On a PlayStation 5 controller, with Options > Controls > Trigger stages On, a trigger whose full pull has an action now pushes back from about a fifth of its pull and gives way just before the full pull. It is cleared when you quit, turn Trigger stages Off or take the action off the full pull. Not on phones or tablets; on Linux it needs Steam's controller rules. It has not yet been tried on a real controller.
 
 ## Fixed
+
+- After a renderer change under Options > Graphics that took longer than 10 seconds (OpenGL on some older Intel graphics took over three minutes), the game no longer goes back to the old renderer while you are not looking: the "Keep these settings?" countdown now waits for your first button press before it starts.
+- A change to OpenGL under Options > Graphics no longer gives up and goes back to the old renderer while the graphics driver is still busy preparing a large shader for a minute.
+- On OpenGL, a glow speed-up that a start-up check turned off now works.
+- The log's line every 10 seconds no longer shows counts in the billions after a change of renderer.
+- On OpenGL, the log now says whether the graphics driver keeps its prepared shaders between runs, to help find why some computers prepare them again on every start.
