@@ -193,10 +193,17 @@ match wins:
 The events are counters: a rise between two steps starts the event, so a backlog of ticks loses
 none, and the first step after the program starts only takes the counts. The last four rows are
 states: a change between them cross-fades over `ICO_PAD_LIGHT_CROSSFADE_MS`, as does the return
-from the idol doors and from a game over. The spot flag is up for other checkpoints too (the
-cage falls in `e3.c` and `st13c.c`, `e3.c`'s capsule check, `st25a.c`'s conte 11); requiring
-Yorda present keeps most of them out. The light needs no edit in `ico2/`: the idol doors' script waits in
-its loops, and an edit there would make older save states fall back to their checkpoint.
+from the idol doors and from a game over. The spot flag is up at five checkpoints that are not idol doors
+(`ico2/script/src/`): `e3.c:1873` (`actE3CageFallDemo`, which raises it by hand) and `st13c.c:1685`
+(`actSt13cCageFallChk`, the cage room's cutscene, by hand), and through `scpSekizouCheckPoint`
+`e3.c:3390` (`actE3CapsuleChk`), `st22a.c:206` (`actSt22aIntroChk`, the Cliff's intro) and
+`st25a.c:406` (`actConte11`, the Queen stage's conte 11). Requiring Yorda present keeps out the
+ones she is absent from. Nothing the game state holds tells them from the doors at the signal: the
+doors are the `scpSekizou` copies (`script.c`) and the stages' `*SekizoChk` threads, which wait for
+Ico and Yorda near the idol, and not every one of them sets `scpBoyControlReadDisable` before the
+checkpoint (the June 2001 copies, `actE3St09aSekizoChk`). Telling them apart exactly needs a signal
+from those threads, an `ico2/` edit; the light makes none: those threads wait in loops, and an edit
+there would make older save states fall back to their checkpoint.
 
 The sender: `ico_pad_light_send` (called by `port/input/input_sdl.c` `send_light` once a pump, with
 `SDL_SetGamepadLED` behind the send function) gives each slot whose record says RGB light the
