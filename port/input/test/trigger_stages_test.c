@@ -520,7 +520,8 @@ static char *readAll(const char *path)
     FILE *f = fopen(path, "rb");
     char *a = calloc(1, 65536);
     if (f != NULL && a != NULL) {
-        (void)fread(a, 1, 65535, f);
+        size_t got = fread(a, 1, 65535, f);
+        a[got] = 0; /* the bytes read, ended (a short or failed read leaves an empty text) */
     }
     if (f != NULL) {
         fclose(f);
