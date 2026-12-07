@@ -50,6 +50,7 @@
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
 #include "settings_light.h"      /* Controls > Light bar */
+#include "settings_ra.h"         /* the RetroAchievements page */
 #include "settings_kb2.h"        /* Remap controls: Yorda's keys */
 #include "settings_remap.h"      /* Remap controls: the capture, the rows' texts */
 #include "settings_wrap.h"       /* a note's lines */
@@ -615,6 +616,7 @@ void ui_settings_vsync(void)
     texExportEnd();
     ui__gfx_vsync();
     ui__backup_vsync();
+    ui__ra_vsync();
 }
 
 /* the zips waiting in the drivers folder, 0 without a host */
@@ -3866,32 +3868,25 @@ static void build(void)
        page last, before Back (Developer mode, and under it Dump textures,
        Dump models and the Debug menu, shown while it is on) */
     static const int mainOpts[] = {
-        UI_OPT_LINK,         UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LINK,           UI_OPT_LINK,
-        UI_OPT_LINK,         UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LANGUAGE,       UI_OPT_MENU_LANGUAGE,
-        UI_OPT_DISC,         UI_OPT_LINK, UI_OPT_LINK, UI_OPT_REPORT_PICTURE,
+        UI_OPT_LINK,         UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LINK,     UI_OPT_LINK,
+        UI_OPT_LINK,         UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LANGUAGE, UI_OPT_MENU_LANGUAGE,
+        UI_OPT_DISC,         UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LINK,     UI_OPT_REPORT_PICTURE,
 #if ICO_RC_TOOLS
         UI_OPT_SHARE_REPORT,
 #endif
         UI_OPT_LINK,         UI_OPT_BACK};
-    static const int mainStrs[] = {UI_STR_SECTION_DISPLAY,
-                                   UI_STR_SECTION_PICTURE,
-                                   UI_STR_SECTION_EFFECTS,
-                                   UI_STR_SECTION_GRAPHICS,
-                                   UI_STR_SECTION_GPU_DRIVER,
-                                   UI_STR_SECTION_AUDIO,
-                                   UI_STR_SECTION_CONTROLS,
-                                   UI_STR_SECTION_GAMEPLAY,
-                                   UI_STR_SECTION_LANGUAGE,
-                                   UI_STR_OPT_MENU_LANGUAGE,
-                                   UI_STR_OPT_DISC,
-                                   UI_STR_SECTION_ACHIEVEMENTS,
-                                   UI_STR_EXTRAS,
+    static const int mainStrs[] = {UI_STR_SECTION_DISPLAY,    UI_STR_SECTION_PICTURE,
+                                   UI_STR_SECTION_EFFECTS,    UI_STR_SECTION_GRAPHICS,
+                                   UI_STR_SECTION_GPU_DRIVER, UI_STR_SECTION_AUDIO,
+                                   UI_STR_SECTION_CONTROLS,   UI_STR_SECTION_GAMEPLAY,
+                                   UI_STR_SECTION_LANGUAGE,   UI_STR_OPT_MENU_LANGUAGE,
+                                   UI_STR_OPT_DISC,           UI_STR_SECTION_ACHIEVEMENTS,
+                                   UI_STR_SECTION_RA,         UI_STR_EXTRAS,
                                    UI_STR_OPT_REPORT_PICTURE,
 #if ICO_RC_TOOLS
                                    UI_STR_OPT_SHARE_REPORT,
 #endif
-                                   UI_STR_SECTION_DEVELOPER,
-                                   UI_STR_BACK};
+                                   UI_STR_SECTION_DEVELOPER,  UI_STR_BACK};
     static const int mainLinks[] = {UI_PAGE_DISPLAY,
                                     UI_PAGE_PICTURE,
                                     UI_PAGE_EFFECTS,
@@ -3904,6 +3899,7 @@ static void build(void)
                                     -1,
                                     -1,
                                     UI_PAGE_ACHIEVEMENTS,
+                                    UI_PAGE_RA,
                                     UI_PAGE_EXTRAS,
                                     -1,
 #if ICO_RC_TOOLS
@@ -4224,6 +4220,16 @@ static void build(void)
     buildOptionPage(UI_PAGE_UNUSED, UI_STR_SECTION_UNUSED, unusedOpts, unusedStrs, NULL,
                     N_OF(unusedOpts), UI_PAGE_EXTRAS);
     buildStatesPage();
+    {
+        /* RetroAchievements (settings_ra.c runs it): no option rows of the
+           pages' kind, Back to Main on its link */
+        Page *ra = &s_pages[UI_PAGE_RA];
+        memset(ra, 0, sizeof(*ra));
+        ra->parent = UI_PAGE_MAIN;
+        ra->version = ra->header = -1;
+        ra->markUp = ra->markDown = -1;
+        ra->layout = ui__ra_build();
+    }
     buildListPage(UI_PAGE_ACHIEVEMENTS, UI_STR_SECTION_ACHIEVEMENTS, &kAchDef, UI_PAGE_MAIN);
     buildListPage(UI_PAGE_REMAP, UI_STR_OPT_REMAP, &kRemapDef, UI_PAGE_CONTROLS);
     buildListPage(UI_PAGE_MUSIC, UI_STR_EXTRAS_MUSIC, &kGalDef, UI_PAGE_EXTRAS);
@@ -4648,6 +4654,7 @@ void ui_settings_reset(void)
     memset(s_noteStr, 0, sizeof(s_noteStr));
     memset(s_noteLang, 0, sizeof(s_noteLang));
     ui__newgame_reset();
+    ui__ra_reset();
     s_quitLayout = s_quitYesNo[0] = s_quitYesNo[1] = -1;
     s_quitChosen = 0;
     for (int i = 0; i < ICO_APP_PART_COUNT; i++) {
@@ -5010,6 +5017,12 @@ static int parentLayout(const Page *pg)
         return ui__newgame_customize_back(); /* the cursor on Customize */
     }
     return pg->parent >= 0 ? s_pages[pg->parent].layout : s_origin;
+}
+
+/* settings_ra.h: a page that runs itself leaves as Back does */
+int ui__settings_leave_page(int page)
+{
+    return leaveTo(page, parentLayout(&s_pages[page]));
 }
 
 /* settings_newgame.h: the New Game screen's Customize opens its page on its

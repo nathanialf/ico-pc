@@ -104,7 +104,7 @@ set(_ui_sources
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
 set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c
-                            settings_newgame.c settings_states.c settings_step.c ui_list.c
+                            settings_newgame.c settings_states.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
                             touch_edit_ui.c subtitle_text.c PROPERTIES
@@ -148,6 +148,9 @@ function(ico_ui_settings name)
     # Gameplay > Cutscenes > Keep zoom between shots' per-disc rule and step
     # (settings_zoom_keep.c)
     # Controls > Light bar's query: a connected pad with an RGB light (settings_light.c)
+    # Options > RetroAchievements: the account's page over port/ra/ra_host.h's
+    # calls (a host the window build installs), its fields and the character
+    # grid (settings_ra.c)
     # Controls > Trigger stages' row and the query that shows it (settings_stages.c)
     # the Upscaling rows: FSR 3.1 and its quality (settings_upscale.c)
     # held Left/Right on the value rows, L1/R1 on the colour rows (settings_step.c)
@@ -162,7 +165,7 @@ function(ico_ui_settings name)
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
     target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c
-                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
+                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
                                    settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_bobttz.c"
