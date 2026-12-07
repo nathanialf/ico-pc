@@ -209,6 +209,7 @@ int ico_pad_light_step(IcoPadLight *l, const IcoPadLightIn *in, IcoPadLightRgb *
     }
     if (hit && !l->over) {
         l->hit_ms = ICO_PAD_LIGHT_HIT_MS;
+        l->began_hits++;
     }
     /* the doors open for Yorda: the checkpoint the game makes at a scripted
        spot without her is another scene */
@@ -216,10 +217,12 @@ int ico_pad_light_step(IcoPadLight *l, const IcoPadLightIn *in, IcoPadLightRgb *
         l->idol = 1;
         l->idol_ms = 0;
         l->idol_held = 0;
+        l->began_idols++;
     }
     if (save && !l->over) {
         l->save = 1;
         l->save_ms = 0;
+        l->began_saves++;
     }
     if (!in->active) {
         /* the game-over screen counts as the game's pause (its layout's
@@ -352,6 +355,13 @@ void ico_pad_light_host_reset(void)
     s_host_ready = 0;
 }
 
+void ico_pad_light_host_began(unsigned int *hits, unsigned int *idols, unsigned int *saves)
+{
+    *hits = s_host_ready ? s_host.began_hits : 0;
+    *idols = s_host_ready ? s_host.began_idols : 0;
+    *saves = s_host_ready ? s_host.began_saves : 0;
+}
+
 /* --- the sender ------------------------------------------------------------ */
 
 void ico_pad_light_sender_init(IcoPadLightSender *s)
@@ -390,6 +400,7 @@ static int driven(const IcoPadLightSender *s, int i, unsigned int lights)
 static void failed(IcoPadLightSender *s, int i, const char *why)
 {
     s->slot[i].failed = 1;
+    s->slot[i].sum_fails++;
     s->fails++;
     if (s->fails <= 8 || s->fails % 100 == 0) {
         fprintf(stderr,
@@ -471,6 +482,7 @@ int ico_pad_light_send(IcoPadLightSender *s, unsigned long long now_ms, int on, 
         p->ever = 1;
         p->last = c;
         p->last_ms = now_ms;
+        p->sum_sends++;
         n++;
     }
     return n;
@@ -500,4 +512,73 @@ int ico_pad_light_caps_check(IcoPadLightSender *s, int slot, unsigned long long 
     }
     p->check_ms = now_ms + ICO_PAD_LIGHT_CAPS_EVERY_MS;
     return 1;
+}
+
+void ico_pad_light_sender_note_call(IcoPadLightSender *s, int slot, unsigned long long ns)
+{
+    if (slot < 0 || slot >= ICO_PAD_CAPS_SLOTS) {
+        return;
+    }
+    if (ns > s->slot[slot].sum_longest_ns) {
+        s->slot[slot].sum_longest_ns = ns;
+    }
+}
+
+int ico_pad_light_summary(IcoPadLightSender *s, unsigned long long now_ms, unsigned int hits,
+                          unsigned int idols, unsigned int saves, char *buf, size_t n)
+{
+    size_t len;
+    int i, any = 0;
+
+    if (n == 0) {
+        return 0;
+    }
+    buf[0] = '\0';
+    if (!s->sum_started) {
+        s->sum_started = 1;
+        s->sum_ms = now_ms;
+        s->sum_hits = hits;
+        s->sum_idols = idols;
+        s->sum_saves = saves;
+        return 0;
+    }
+    if (now_ms - s->sum_ms < ICO_PAD_LIGHT_SUMMARY_MS) {
+        return 0;
+    }
+    for (i = 0; i < ICO_PAD_CAPS_SLOTS; i++) {
+        any |= s->slot[i].sum_sends != 0 || s->slot[i].sum_fails != 0;
+    }
+    if (any) {
+        len = (size_t)snprintf(buf, n, "input: light bar: in the last %llu s",
+                               (now_ms - s->sum_ms + 500) / 1000);
+        for (i = 0; i < ICO_PAD_CAPS_SLOTS && len < n; i++) {
+            const IcoPadLightSlot *p = &s->slot[i];
+
+            if (p->sum_sends == 0 && p->sum_fails == 0) {
+                continue;
+            }
+            len += (size_t)snprintf(buf + len, n - len,
+                                    "%s gamepad slot %d took %u colours (the longest call %.2f "
+                                    "ms, %u refused)",
+                                    any > 1 ? ";" : "", i, p->sum_sends,
+                                    (double)p->sum_longest_ns / 1e6, p->sum_fails);
+            any = 2;
+        }
+        if (len < n) {
+            (void)snprintf(buf + len, n - len,
+                           "; events begun: %u hit flashes, %u idol-door flickers, %u couch "
+                           "swells",
+                           hits - s->sum_hits, idols - s->sum_idols, saves - s->sum_saves);
+        }
+    }
+    for (i = 0; i < ICO_PAD_CAPS_SLOTS; i++) {
+        s->slot[i].sum_sends = 0;
+        s->slot[i].sum_fails = 0;
+        s->slot[i].sum_longest_ns = 0;
+    }
+    s->sum_ms = now_ms;
+    s->sum_hits = hits;
+    s->sum_idols = idols;
+    s->sum_saves = saves;
+    return any != 0;
 }

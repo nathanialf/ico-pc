@@ -32,8 +32,14 @@
  *            game overs the snapshot shows (gameover_flag: Yorda taken; Ico
  *            or Yorda in DEAD), one end each; nothing with Permadeath off
  *   off      Normal: nothing counts, no line
+ *   blows    the light bar's hit: every blow that reaches the boy (a new
+ *            Act.attacker / Act.hitGroup pair in the snapshot), guarded,
+ *            flinched from or knocking him down, once; the same blow while
+ *            he holds it, after an unreadable spell or an exact load is not
+ *            a new one; the down act's hook counts none
  *   light    the light bar through the same game state (pad_light.c,
- *            ico_gs_pad_light_in as host_loop.c steps it): the game over's
+ *            ico_gs_pad_light_in as host_loop.c steps it): a flinch, a
+ *            guarded blow and a knock-down each flash red; the game over's
  *            fade reaching off with the game-over screen paused, an exact
  *            load from that screen into play and onto it, Continue, Quit to
  *            the title, New Game, the game's pause holding a hit's flash
@@ -47,7 +53,9 @@
  *            (StageManager.c not edited), the game over in gamestate.c's
  *            tick, host_loop.c's ico_difficulty_tick call and the light's
  *            step, state_host.c's light rebase after ico_gs_rebaseline, the
- *            snapshot's two fields
+ *            snapshot's two fields; the sampler's blow pair and the tick's
+ *            watch, AttackMail setting the pair in each disc's copy of
+ *            attackhit.c and AttackGenerate refusing the pair he holds
  *
  * CPU only; one run per disc (the slug selects the region row).  The log
  * lines are read back on POSIX hosts only.
@@ -618,6 +626,88 @@ static void test_off(void)
    counted as a spot checkpoint (the idol doors) only with the disc's spot
    flag up (region.h gflag_ckpt_spot; the last snapshot's flags in this
    build, the live flag in the program); a scene's hold on the boy */
+#define GUARD 19  /* actModeTbl's GUARD (actCommonGuard) on every disc */
+#define DAMAGE 20 /* DAMAGE (actCommonDamage): the flinch */
+
+/* three Shadows: their objects' addresses are all the snapshot compares */
+static int s_shadow[3];
+
+/* a blow reaching the boy as AttackMail leaves it: the attacker and the
+   attack's group (attackGroup | attack row << 16) set together; his act
+   then goes to mode */
+static void blow(int who, int row, int mode)
+{
+    g.boy_attacker = &s_shadow[who];
+    g.boy_hit_group = row << 16;
+    g.boy_act_mode = mode;
+}
+
+/* he stands again: ACTGame_BeforeFunc clears the attacker */
+static void stand(void)
+{
+    g.boy_attacker = NULL;
+    g.boy_hit_group = 0;
+    g.boy_act_mode = STAND;
+}
+
+/* The light bar's hit: every blow that reaches the boy, whatever his act
+   makes of it (Automatic guard's GUARD, a flinch, the down act), counted
+   once at the tick's snapshot; the pair he holds is the same blow until a
+   new one or a clear */
+static void test_blows(void)
+{
+    const unsigned int h = ico_gs_boy_hits();
+
+    blow(0, 14, GUARD);
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 1, "a guarded blow counts (%u)", ico_gs_boy_hits() - h);
+    ticks(5);
+    CHECK(ico_gs_boy_hits() == h + 1, "the same blow while he holds it (%u)",
+          ico_gs_boy_hits() - h);
+    stand();
+    tick();
+    blow(0, 14, DAMAGE);
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 2, "the same Shadow's same attack after a clear, a flinch (%u)",
+          ico_gs_boy_hits() - h);
+    blow(1, 14, DAMAGE);
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 3, "another Shadow while he flinches (%u)",
+          ico_gs_boy_hits() - h);
+    blow(1, 15, DOWN);
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 4, "the same Shadow's other attack, down (%u)",
+          ico_gs_boy_hits() - h);
+    blow(2, 14, DOWN); /* two blows between two ticks: the last one shows */
+    blow(0, 15, DOWN);
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 5, "two blows in one tick are one (%u)", ico_gs_boy_hits() - h);
+    /* his object unreadable for a while (a movie), the same blow after it */
+    g.actors_valid = 0;
+    ticks(3);
+    g.actors_valid = 1;
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 5, "the same blow after an unreadable spell (%u)",
+          ico_gs_boy_hits() - h);
+    /* an exact load of a state whose boy holds another blow: not a new one */
+    blow(2, 15, DAMAGE);
+    ico_gs_rebaseline();
+    ticks(3);
+    CHECK(ico_gs_boy_hits() == h + 5, "a loaded state's held blow (%u)", ico_gs_boy_hits() - h);
+    stand();
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 5, "a clear is no blow");
+    g.actors_valid = 0;
+    blow(1, 14, GUARD);
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 5, "nothing while his object is unreadable");
+    g.actors_valid = 1;
+    tick();
+    CHECK(ico_gs_boy_hits() == h + 6, "seen once it is readable (%u)", ico_gs_boy_hits() - h);
+    stand();
+    tick();
+}
+
 static void test_light_events(void)
 {
     const int spot = ico_region_cur()->gflag_ckpt_spot;
@@ -630,17 +720,16 @@ static void test_light_events(void)
     tick();
     CHECK(ico_gs_boy_hits() == 0 && ico_gs_spot_checkpoints() == 0 && !ico_gs_boy_control_off());
     hits = ico_gs_boy_hits();
+    /* the down act's hook counts no blow (the blow is the snapshot's) */
     g.boy_act_mode = DOWN;
     (void)knock();
-    CHECK(ico_gs_boy_hits() == hits + 1, "a blow counted at once (%u)", ico_gs_boy_hits());
     (void)ico_gs_knockdown(1, 1, 1, 0, 56);   /* the landing of that fall */
     (void)ico_gs_knockdown(1, 0, 0, 0, 290);  /* a ledge's fall */
     (void)ico_gs_knockdown(0, 0, 1, 0, MAIL); /* another actor */
-    CHECK(ico_gs_boy_hits() == hits + 1, "only blows (%u)", ico_gs_boy_hits());
+    CHECK(ico_gs_boy_hits() == hits, "the hook counts none (%u)", ico_gs_boy_hits());
     get_up();
-    (void)knock();
-    CHECK(ico_gs_boy_hits() == hits + 2, "the next blow (%u)", ico_gs_boy_hits());
-    get_up();
+    CHECK(ico_gs_boy_hits() == hits, "no blow in the snapshot, none counted");
+    test_blows();
 
     CHECK(spot > 0 && spot < ICO_GS_GFLAG_BYTES * 8, "the spot flag %d", spot);
     spots = ico_gs_spot_checkpoints();
@@ -803,17 +892,29 @@ static void test_light_game_over(void)
     CHECK(same_rgb(c, ico_pad_light_scale(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT)),
           "New Game: the state (%d %d %d)", c.r, c.g, c.b);
 
-    /* a hit, then the game's own pause (no game over): the flash holds */
-    g.boy_act_mode = DOWN;
+    /* a blow he only flinches from (no down act, no knock-down hook):
+       the flash; then the game's own pause (no game over): the flash holds */
+    blow(0, 14, DAMAGE);
+    c = light_tick();
+    CHECK(same_rgb(c, ico_pad_light_scale(ICO_PAD_LIGHT_RED, 100)), "a flinch flashes");
+    stand();
+    c = light_ticks(cross);
+    blow(1, 14, GUARD);
+    c = light_tick();
+    CHECK(same_rgb(c, ico_pad_light_scale(ICO_PAD_LIGHT_RED, 100)), "a guarded blow flashes");
+    stand();
+    c = light_ticks(cross);
+    blow(2, 15, DOWN);
     (void)knock();
     c = light_tick();
-    CHECK(same_rgb(c, ico_pad_light_scale(ICO_PAD_LIGHT_RED, 100)), "a hit flashes");
+    CHECK(same_rgb(c, ico_pad_light_scale(ICO_PAD_LIGHT_RED, 100)), "a knock-down flashes");
     g.system_status[5] = 1;
     for (i = 0; i < 100; i++) {
         CHECK(same_rgb(light_tick(), c), "the pause holds the flash (tick %d)", i);
     }
     g.system_status[5] = 0;
     get_up();
+    stand();
     ico_gs_reset();
     ico_gs_set_sampler(sampler);
     world();
@@ -1012,7 +1113,53 @@ static void test_hooks(void)
               count_of(t, "ico_difficulty_stage_enter(") == 1);
         CHECK(count_of(t, "s->boy_act_mode = a->actMode;") == 1 &&
               count_of(t, "s->boy_down_timer = ico_gs_game_down_timer(boyGObj);") == 1);
+        /* the light bar's hit: the blow's pair in the snapshot, watched at
+           the tick; the down act's hook counts none */
+        CHECK(count_of(t, "s->boy_attacker = (const void *)a->attacker;") == 1 &&
+                  count_of(t, "s->boy_hit_group = a->hitGroup;") == 1,
+              "gamestate.c: the sampler reads the blow's pair");
+        b = body_of(t, "void ico_gs_tick(void)");
+        CHECK(b != NULL && count_of(b, "blow_watch();") == 1, "gamestate.c: the tick's blow watch");
+        free(b);
+        b = body_of(t, "int ico_gs_knockdown(int is_boy, int landing, int by_hit,");
+        CHECK(b != NULL && count_of(b, "s_boy_hits") == 0, "gamestate.c: the hook counts no blow");
+        free(b);
+        CHECK(count_of(t, "s_boy_hits++;") == 1, "gamestate.c: one place counts a blow");
         free(t);
+    }
+    /* every blow on the boy passes AttackMail, which sets the pair together
+       in each disc's copy (attackhit.c beside commonact.c's folder) */
+    {
+        char path[1024];
+        const char *src = ICO_COMMONACT_SRC;
+        const char *slash = strrchr(src, '/');
+        const int dir = slash != NULL ? (int)(slash - src) + 1 : 0;
+        static const char *const heads[] = {
+            "static void AttackMail_ntsc(GObj *self, AttackPack *pack)",
+            "static void AttackMail_aug6jun26(GObj *self, AttackPack *pack)",
+            "static void AttackMail(GObj *self, AttackPack *pack)",
+        };
+        size_t i;
+
+        snprintf(path, sizeof(path), "%.*s../../omori/src/attackhit.c", dir, src);
+        t = read_source(path);
+        CHECK(t != NULL, "no %s", path);
+        if (t != NULL) {
+            for (i = 0; i < sizeof(heads) / sizeof(heads[0]); i++) {
+                b = body_of(t, heads[i]);
+                CHECK(b != NULL && count_of(b, "->attacker = attacker;") == 1 &&
+                          count_of(b, "->hitGroup = pack->group2;") == 1 &&
+                          count_of(b, "iosOmSendMail(self, ") == 1,
+                      "attackhit.c: %s sets the pair and mails the blow", heads[i]);
+                free(b);
+            }
+            /* a second blow with the pair he holds is refused (each
+               AttackGenerate copy) */
+            CHECK(count_of(t, "GOBJ_ACT(g)->attacker != 0 &&\n            "
+                              "GOBJ_ACT(g)->hitGroup == pack->group2) {") == 3,
+                  "attackhit.c: the held pair refused in the three AttackGenerate copies");
+            free(t);
+        }
     }
     /* the latch's poll, after the achievements' (it ticks the view) */
     t = read_source(ICO_HOST_LOOP_SRC);

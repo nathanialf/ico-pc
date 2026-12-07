@@ -338,13 +338,15 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   room's count again; the game over signal (and the June 2001 demo's `ico_gs_signal_game_over_once`, two
   calls, one game over) clears the due game over and the counts it should; the journey scope; Permadeath
   (any game over; the limit at once, before he lies; the snapshot's certain game overs: `gameover_flag`,
-  Ico or Yorda in DEAD, Ico in STONEDEAD; nothing with the row off); Normal counts nothing and logs nothing; the light bar's events (`test_light_events`: `ico_gs_boy_hits` counts a blow only, with the limit off too; `ico_gs_spot_checkpoints` counts CheckPoint's signal only with the disc's spot flag up; `ico_gs_boy_control_off`; a reset clears them); the light bar through the same game state
+  Ico or Yorda in DEAD, Ico in STONEDEAD; nothing with the row off); Normal counts nothing and logs nothing; the light bar's events (`test_light_events`: the knock-down hook counts no blow; `test_blows`: `ico_gs_boy_hits` counts every blow that reaches the boy, a new attacker / attack-group pair in the snapshot, whether he guards it, flinches or goes down, once, not again while he holds it, after an unreadable spell or across an exact load, two in one tick as one; `ico_gs_spot_checkpoints` counts CheckPoint's signal only with the disc's spot flag up; `ico_gs_boy_control_off`; a reset clears them); the light bar through the same game state
 (`test_light_game_over`, `port/input/pad_light.c` linked in, `ico_gs_pad_light_in` as host_loop.c
 uses it: the game over's fade reaching off with `systemStatus[5]` up on its screen, an exact load
-from that screen into play and onto it, Continue, Quit to the title and New Game, the game's pause
-holding a hit's flash); each log line's text (POSIX hosts); text scans of the hooks in
+from that screen into play and onto it, Continue, Quit to the title and New Game, a flinch, a
+guarded blow and a knock-down each flashing red, the game's pause holding a hit's flash); each log line's text (POSIX hosts); text scans of the hooks in
   commonact.c (four copies, the hold, the two game-over forms, `actAfterDown`), act.c (the after-proc at
-  every interrupt), StageManager.c, gamestate.c, host_loop.c (the light's step from
+  every interrupt), StageManager.c, gamestate.c (the sampler's blow pair, the tick's blow watch, one
+  place counting a blow), attackhit.c (each `AttackMail` copy setting the pair and mailing the blow,
+  each `AttackGenerate` copy refusing the held pair), host_loop.c (the light's step from
   `ico_gs_pad_light_in`), state_host.c (the light rebased right after `ico_gs_rebaseline`) and the
   header (`difficulty_knock`,
   `difficulty_knock_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`).
