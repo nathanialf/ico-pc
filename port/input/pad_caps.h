@@ -5,9 +5,17 @@
  * (input_sdl.c's slots, MAX_PADS): its SDL gamepad type (pad_kind.h's
  * IcoSdlPadType mirror), whether it has a light SDL can colour, how it is
  * connected, what its two triggers are (an axis, a button or nothing) and
- * whether it has trigger rumble.  input_sdl.c reads them once when it
- * opens a pad (ico_pad_caps_set) and clears the slot when it closes it;
- * nothing here calls SDL, so the headless build and the tests link it.
+ * whether it has trigger rumble.  input_sdl.c reads them when it opens a
+ * pad (ico_pad_caps_set), re-reads the properties (light, trigger rumble,
+ * connection) when asked or when SDL remaps the pad (ico_pad_caps_refresh)
+ * and clears the slot when it closes it; nothing here calls SDL, so the
+ * headless build and the tests link it.
+ *
+ * Two types: type is SDL_GetGamepadType, which under Steam Input can be
+ * the type Steam wrote for its virtual pad (a "ps5" that is an Xbox-style
+ * virtual pad with no light and no effects); realType is
+ * SDL_GetRealGamepadType, from the device's own GUID.  Whatever reaches
+ * the pad's hardware (the PS5 slots) answers from realType.
  *
  * Test fake: ICO_PAD_FAKE names pads that appear connected without SDL,
  * in the pattern of the renderer's ICO_VK_FAKE_* device fakes (read from
@@ -15,9 +23,10 @@
  * are separated by ',', a pad's words by '+': a type name of
  * ico_pad_sdl_type_name ("ps5", "ps4", "xboxone", ...), "light" (an RGB
  * light), "axis" or "button" (both triggers), "wired" or "wireless",
- * "rumble" (trigger rumble).  The pads fill slots 0, 1, ... in order; a pad
+ * "rumble" (trigger rumble), "real_" and a type name (the real type where
+ * it differs; without one the real type is the type).  The pads fill slots 0, 1, ... in order; a pad
  * input_sdl.c opens later in a slot replaces the fake one there.
- * Example: ICO_PAD_FAKE=ps5+light+axis+wireless,xboxone+axis+rumble
+ * Example: ICO_PAD_FAKE=ps5+light+axis+wireless,ps5+real_xbox360+axis
  */
 #ifndef ICO_PORT_INPUT_PAD_CAPS_H
 #define ICO_PORT_INPUT_PAD_CAPS_H
@@ -51,7 +60,8 @@ typedef enum IcoPadTrigger {
 enum { ICO_PAD_CAPS_LEFT = 0, ICO_PAD_CAPS_RIGHT = 1 };
 
 typedef struct IcoPadCaps {
-    int type;          /* IcoSdlPadType */
+    int type;          /* IcoSdlPadType: SDL_GetGamepadType */
+    int realType;      /* IcoSdlPadType: SDL_GetRealGamepadType */
     int rgbLight;      /* SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN */
     int connection;    /* IcoPadConnection */
     int trigger[2];    /* IcoPadTrigger, ICO_PAD_CAPS_LEFT / RIGHT */
@@ -71,7 +81,8 @@ int ico_pad_caps_get(int slot, IcoPadCaps *out);
    axis */
 int ico_pad_caps_any_rgb_light(void);
 int ico_pad_caps_any_axis_trigger(void);
-/* Bit n set: slot n holds a pad of SDL type PS5 (a DualSense) */
+/* Bit n set: slot n holds a pad whose real type is PS5 (a DualSense;
+   not a Steam virtual pad that only reports PS5) */
 unsigned int ico_pad_caps_ps5_slots(void);
 
 /* "wired", "wireless", "unknown"; "?" out of range */
@@ -80,8 +91,15 @@ const char *ico_pad_caps_connection_name(int connection);
 const char *ico_pad_caps_trigger_name(int trigger);
 /* One record for the log, at most n bytes with its NUL (n 0: nothing
    written): "type ps5, wireless, light rgb, triggers axis/axis, trigger
-   rumble no" (light none without one); the length snprintf gives */
+   rumble no" (light none without one; "type ps5 (real xbox360), ..." when
+   the real type differs); the length snprintf gives */
 int ico_pad_caps_text(const IcoPadCaps *caps, char *out, size_t n);
+
+/* The slot's properties read again after its open: rgbLight,
+   triggerRumble and connection taken from props (the types and triggers
+   kept); 1 when one of them changed, 0 when none did, the slot is empty or
+   out of range, or props is NULL */
+int ico_pad_caps_refresh(int slot, const IcoPadCaps *props);
 
 /* Tests: every slot cleared, and the fake (ICO_PAD_FAKE) read again at the
    next call */

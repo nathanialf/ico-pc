@@ -242,7 +242,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   PlayStation) and the changes counted once each (`pad_kind`).
 - `pad_caps_test.c`: what each connected controller can do (`port/input/pad_caps.c`,
   [INPUT.md](INPUT.md#what-each-controller-can-do)): records set, read and cleared per slot, the
-  any-pad queries (an RGB light, an axis trigger, the PS5 slots), the log's text form, a slot
+  any-pad queries (an RGB light, an axis trigger, the PS5 slots by the real type), the properties
+  read again after the open, the log's text form (both types when they differ), a slot
   reused, slots out of range, and the `ICO_PAD_FAKE` test fake from the environment and from
   text (`pad_caps`).
 - `pad_invert_test.c`: Invert camera X and Y (`[input] camera_invert_x`, `camera_invert_y`,

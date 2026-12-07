@@ -109,7 +109,7 @@ unsigned int ico_pad_caps_ps5_slots(void)
 
     fake_once();
     for (int i = 0; i < ICO_PAD_CAPS_SLOTS; i++) {
-        if (s_open[i] && s_caps[i].type == ICO_SDLPAD_PS5) {
+        if (s_open[i] && s_caps[i].realType == ICO_SDLPAD_PS5) {
             mask |= 1u << i;
         }
     }
@@ -131,6 +131,7 @@ const char *ico_pad_caps_trigger_name(int trigger)
 int ico_pad_caps_text(const IcoPadCaps *caps, char *out, size_t n)
 {
     IcoPadCaps none;
+    char real[32] = "";
 
     if (caps == NULL) {
         memset(&none, 0, sizeof(none));
@@ -139,12 +140,34 @@ int ico_pad_caps_text(const IcoPadCaps *caps, char *out, size_t n)
     if (out == NULL) {
         n = 0;
     }
-    return snprintf(out, n, "type %s, %s, light %s, triggers %s/%s, trigger rumble %s",
-                    ico_pad_sdl_type_name(caps->type),
+    if (caps->realType != caps->type) {
+        snprintf(real, sizeof real, " (real %s)", ico_pad_sdl_type_name(caps->realType));
+    }
+    return snprintf(out, n, "type %s%s, %s, light %s, triggers %s/%s, trigger rumble %s",
+                    ico_pad_sdl_type_name(caps->type), real,
                     ico_pad_caps_connection_name(caps->connection), caps->rgbLight ? "rgb" : "none",
                     ico_pad_caps_trigger_name(caps->trigger[ICO_PAD_CAPS_LEFT]),
                     ico_pad_caps_trigger_name(caps->trigger[ICO_PAD_CAPS_RIGHT]),
                     caps->triggerRumble ? "yes" : "no");
+}
+
+int ico_pad_caps_refresh(int slot, const IcoPadCaps *props)
+{
+    IcoPadCaps *c;
+
+    fake_once();
+    if (!slot_ok(slot) || props == NULL || !s_open[slot]) {
+        return 0;
+    }
+    c = &s_caps[slot];
+    if (c->rgbLight == props->rgbLight && c->triggerRumble == props->triggerRumble &&
+        c->connection == props->connection) {
+        return 0;
+    }
+    c->rgbLight = props->rgbLight;
+    c->triggerRumble = props->triggerRumble;
+    c->connection = props->connection;
+    return 1;
 }
 
 void ico_pad_caps_reset(void)
@@ -155,7 +178,7 @@ void ico_pad_caps_reset(void)
 }
 
 /* one word of a fake pad onto c; 0 for a word it does not know */
-static int fake_word(IcoPadCaps *c, const char *w, size_t len)
+static int fake_word(IcoPadCaps *c, const char *w, size_t len, int *realNamed)
 {
     char word[32];
 
@@ -177,9 +200,19 @@ static int fake_word(IcoPadCaps *c, const char *w, size_t len)
     } else if (strcmp(word, "rumble") == 0) {
         c->triggerRumble = 1;
     } else {
+        /* "real_<type>": the real type, where it differs (a Steam virtual
+           pad); else the type both are */
+        const int real = strncmp(word, "real_", 5) == 0;
+        const char *name = real ? word + 5 : word;
+
         for (int t = 0; t < ICO_SDLPAD_COUNT; t++) {
-            if (strcmp(word, ico_pad_sdl_type_name(t)) == 0) {
-                c->type = t;
+            if (strcmp(name, ico_pad_sdl_type_name(t)) == 0) {
+                if (real) {
+                    c->realType = t;
+                    *realNamed = 1;
+                } else {
+                    c->type = t;
+                }
                 return 1;
             }
         }
@@ -201,18 +234,22 @@ int ico_pad_caps_apply_fake(const char *spec)
     for (const char *p = spec; *p != '\0' && n < ICO_PAD_CAPS_SLOTS;) {
         const size_t padLen = strcspn(p, ",");
         IcoPadCaps c;
+        int realNamed = 0;
 
         memset(&c, 0, sizeof(c));
         for (size_t at = 0; at < padLen;) {
             const size_t wl = strcspn(p + at, "+,");
 
-            if (!fake_word(&c, p + at, wl)) {
+            if (!fake_word(&c, p + at, wl, &realNamed)) {
                 fprintf(stderr,
                         "input: %s: \"%.*s\" is not a known word (light, axis, button, "
-                        "wired, wireless, rumble, a type name); ignored\n",
+                        "wired, wireless, rumble, a type name, real_ and a type name); ignored\n",
                         ICO_PAD_CAPS_FAKE_ENV, (int)wl, p + at);
             }
             at += wl + (p[at + wl] == '+');
+        }
+        if (!realNamed) {
+            c.realType = c.type;
         }
         if (padLen > 0) {
             s_caps[n] = c;
