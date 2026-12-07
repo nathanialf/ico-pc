@@ -9,9 +9,10 @@
  *     subdomains are sent; anything else is answered ICO_NET_E_REFUSED
  *     without touching the network.  No redirect is followed.
  *   - TLS and its certificate check are the operating system's (WinHTTP on
- *     Windows, the system's libcurl loaded at run time on Linux); the check
- *     is never switched off.  Android, macOS and iOS have no backend yet:
- *     every request there is answered ICO_NET_E_UNAVAILABLE.
+ *     Windows, the system's libcurl loaded at run time on Linux,
+ *     HttpsURLConnection on Android, NSURLSession on macOS and iOS); the
+ *     check is never switched off.  Without one (Linux without a usable
+ *     libcurl) every request is answered ICO_NET_E_UNAVAILABLE.
  *   - ico_net_submit copies its strings; the reply comes from ico_net_pump
  *     on the thread that calls it, exactly once per accepted request, or
  *     from ico_net_destroy (ICO_NET_E_CLOSED for those that never ran).
@@ -78,7 +79,8 @@ typedef struct IcoNet IcoNet;
 IcoNet *ico_net_create(void);
 /* 1 when requests can be sent */
 int ico_net_available(const IcoNet *net);
-/* the backend's name ("winhttp", "libcurl", "none") */
+/* the backend's name ("winhttp", "libcurl", "HttpsURLConnection",
+   "NSURLSession", "none") */
 const char *ico_net_backend(const IcoNet *net);
 /* the most ico_net_destroy waits for a request in flight, in ms (0 without
    a backend) */

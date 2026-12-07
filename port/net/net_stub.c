@@ -1,10 +1,10 @@
 /*
  * port/net/net_stub.c
  *
- * Android, macOS and iOS: no HTTPS backend yet (docs/port/RA.md, "The
- * network layer").  Every request is answered ICO_NET_E_UNAVAILABLE by the
- * queue, so every target links and RetroAchievements reports itself
- * unavailable there.
+ * A system without any of the port's HTTPS backends (docs/port/RA.md, "The
+ * network layer"; every platform the port ships on has one).  Every
+ * request is answered ICO_NET_E_UNAVAILABLE by the queue, so such a target
+ * links and RetroAchievements reports itself unavailable there.
  */
 #include "net_backend.h"
 
@@ -12,7 +12,7 @@
 
 static void *stub_open(char *why, size_t n)
 {
-    snprintf(why, n, "this build has no HTTPS backend yet");
+    snprintf(why, n, "this build has no HTTPS backend");
     return NULL;
 }
 

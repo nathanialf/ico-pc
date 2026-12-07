@@ -364,7 +364,8 @@ the mounted disc's hash, the popup and the port's achievements' suspension.
   page reads is a plain copy.
 - **Start and end.** `main_host.c` calls `ico_ra_host_live_start` once the disc is mounted and
   the save state registry is set up, before the boot. With no network backend
-  (`ICO_RA_HOST_UNAVAILABLE`: Android, macOS and iOS today, or Linux without a usable libcurl)
+  (`ICO_RA_HOST_UNAVAILABLE`: a build with `net_stub.c`, or, found when the queue is first made,
+  Linux without a usable libcurl)
   or no kept account (`ICO_RA_HOST_SIGNED_OUT`) nothing is made: no client, no queue, no
   thread, no socket. With a kept account the queue and the client are made and the token signs
   in. A sign-in from the page makes them the same way; sign-out ends them. At the end
