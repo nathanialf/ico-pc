@@ -335,6 +335,7 @@ present_latency 0.03
 present_stall_block 0.01
 pump_watch 0.01
 ra_client 0.01  # estimate: by hand (RACORE), 0.00 s local (-O2, unsanitized, 0.001 s wall), CPU only: a fake server answering 5 requests and about 50 frames of a 3-achievement set
+ra_host 2.00  # estimate: by hand (RAHOST), not run locally (package agents do not build): a fake backend behind the queue, about 20 waits of a few ms for its worker, about 1000 Main ticks of a 3-achievement set
 ra_net 0.01  # estimate: by hand (RANET), not run locally (package agents do not build): a fake backend behind the queue, three sign-ins
 rc_tools_binary 0.31
 rc_tools_gate 0.61

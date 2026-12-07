@@ -26,7 +26,8 @@
  * POST body, content type and the User-Agent; the answer comes back through
  * ico_ra_reply, on the thread that calls ico_ra_frame and ico_ra_idle.
  *
- * Nothing in the game calls this yet.
+ * The program's one client is port/ra/ra_host.c's (ra_host.h): it signs in,
+ * loads the set, runs the frames and keeps the progress in save states.
  */
 #ifndef ICO_PORT_RA_CLIENT_H
 #define ICO_PORT_RA_CLIENT_H
@@ -79,6 +80,9 @@ typedef struct IcoRaEvent {
     int kind;
     unsigned int id;   /* the achievement's, for ICO_RA_EV_UNLOCK */
     const char *title; /* the achievement's, or the error's text; may be NULL */
+    /* the achievement's description (the server's text), for
+       ICO_RA_EV_UNLOCK; may be NULL */
+    const char *description;
 } IcoRaEvent;
 
 typedef void (*IcoRaEventFn)(void *user, const IcoRaEvent *ev);
@@ -109,6 +113,24 @@ int ico_ra_login_token(IcoRa *ra, const char *user, const char *token, IcoRaDone
 /* the signed-in user's name and token (what to keep), NULL before */
 const char *ico_ra_user_name(const IcoRa *ra);
 const char *ico_ra_user_token(const IcoRa *ra);
+
+/* How the last sign-in or set load ended (ICO_RA_END_NONE while none has):
+   REFUSED, the server turned the name and password or token down
+   (rcheevos's invalid credentials, expired token, access denied: keeping
+   the token is pointless); NO_ANSWER, no answer from the server (a
+   timeout, no network: worth trying again later); UNKNOWN_GAME, the server
+   knows no set for the hash; FAILED, anything else. */
+enum {
+    ICO_RA_END_NONE = 0,
+    ICO_RA_END_OK,
+    ICO_RA_END_REFUSED,
+    ICO_RA_END_NO_ANSWER,
+    ICO_RA_END_UNKNOWN_GAME,
+    ICO_RA_END_FAILED
+};
+
+int ico_ra_login_end(const IcoRa *ra);
+int ico_ra_load_end(const IcoRa *ra);
 
 /* Loads the set for the disc whose RetroAchievements hash (32 lowercase hex
    digits) is hash.  0 when the request started; done runs once the set is
@@ -146,8 +168,34 @@ unsigned int ico_ra_unserved_address(const IcoRa *ra, unsigned int i);
 /* every read that came back short (the same address counts each time) */
 unsigned int ico_ra_unserved_reads(const IcoRa *ra);
 
+/* The distinct addresses the set's load check read (rc_client reads one
+   byte at every address the set uses before it turns the set on), the
+   served ones too; counted up to ICO_RA_SET_ADDRESSES_MAX, 0 before a
+   load. */
+#define ICO_RA_SET_ADDRESSES_MAX 4096
+unsigned int ico_ra_set_addresses(const IcoRa *ra);
+
+/* the loaded set's game id, 0 without one */
+unsigned int ico_ra_game_id(const IcoRa *ra);
+/* the loaded set's achievements (its core set) and how many of them this
+   account has unlocked; both 0 without a set */
+void ico_ra_game_counts(const IcoRa *ra, unsigned int *unlocked, unsigned int *total);
+
 /* the bytes rc_client's progress takes for the loaded set (0 without one) */
 size_t ico_ra_progress_size(IcoRa *ra);
+/* The loaded set's progress (the conditions' hit counts and states) into
+   buf: the bytes written, 0 without a set or when it does not fit in n. */
+size_t ico_ra_progress_save(IcoRa *ra, void *buf, size_t n);
+/* Puts progress saved by ico_ra_progress_save back; buf NULL (a state
+   without progress, or another set's) resets every condition, as the
+   rcheevos integration guide asks.  0, or -1 when the bytes were refused
+   (every condition is then reset) or no set is loaded. */
+int ico_ra_progress_load(IcoRa *ra, const void *buf, size_t n);
+
+/* rcheevos's messages at every level from now on (the wrapper logs its
+   info level and above): the host's test reads them to check that no
+   level names a password or a token */
+void ico_ra_log_all(IcoRa *ra);
 
 #ifdef __cplusplus
 }

@@ -51,6 +51,9 @@
  *   camera_reset.c  Camera reset's last R3 level and stick mute (FRESH)
  *   yorda_look.c    Look at Yorda's last L3 level, toggle, stage and answer
  *                   (FRESH)
+ *   ra_host_live.c  RetroAchievements' progress in the loaded set (FRESH: a
+ *                   state made before it existed starts the set's
+ *                   conditions over, ico_ra_host_state_loaded)
  *
  * Not registered: the scheduler's tables (ico_sched_state_save/restore
  * move their pointers themselves: a scan of them here would move them
@@ -92,5 +95,6 @@ int ico_difficulty_state_register(void); /* port/game/difficulty.c: "difficulty.
 int ico_zoom_state_register(void);       /* port/game/zoom_toggle.c: "zoom_toggle.state" */
 int ico_cam_reset_state_register(void);  /* port/game/camera_reset.c: "camera_reset.state" */
 int ico_yorda_look_state_register(void); /* port/game/yorda_look.c: "yorda_look.state" */
+int ico_ra_host_state_register(void);    /* port/ra/ra_host_live.c: "ra.progress" */
 
 #endif /* ICO_PLATFORM_STATE_PORT_H */

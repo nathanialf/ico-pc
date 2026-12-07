@@ -1,0 +1,782 @@
+/*
+ * port/ra/test/ra_host_test.c
+ *
+ * RetroAchievements in the running game (port/ra/ra_host.c) with a fake
+ * network backend in this process that never touches the network, a fake
+ * disc hash, a fake popup and two of the European disc's peek rows; the
+ * account's file in a folder of the test's own (argv[1]).
+ *
+ * Checks: a platform without a backend is UNAVAILABLE and makes nothing;
+ * signed out with no file, nothing is made and nothing is sent over many
+ * vsyncs; a password sign-in sends the password once, writes the user name
+ * and the token (owner-only on POSIX) and never the password; the set loads
+ * and its addresses are summed up (one not served); an unlock raises one
+ * notice with the server's title and description; the progress goes into
+ * the save state's block and back (hit counts restored), and a state
+ * without the block starts the conditions over; sign-out deletes the file,
+ * ends the session and sends nothing more; a disc the server does not know
+ * ends as UNKNOWN; a kept token signs in at start; a token without an
+ * answer keeps the file and is tried again after ICO_RA_HOST_RETRY_MS; a
+ * refused token deletes the file and signs out; shutdown with a request
+ * held on the wire returns and frees in order.  The whole log (stderr, to a
+ * file, rcheevos at every level) never holds the password, the token or a
+ * request body, and names the user only in the sign-in line.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
+#include "host_fs.h"
+#include "ico_thread.h"
+#include "net.h"
+#include "net_backend.h"
+#include "ra_account.h"
+#include "ra_host.h"
+#include "ra_host_port.h"
+
+static int g_fail;
+
+#define CHECK(c)                                                                                   \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            printf("ra_host_test: FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);                      \
+            g_fail++;                                                                              \
+        }                                                                                          \
+    } while (0)
+
+#define PASSWORD "pw-SECRET-1"
+#define TOKEN "TestToken-SECRET"
+#define HASH "0123456789abcdef0123456789abcdef"
+
+/* --- the fake memory: two European peek rows (gamestate.c) ---------------------- */
+
+#define GFLAGS_ADDR 0x002A50C0u
+#define GFLAGS_BYTES 50u
+#define PREVIEW_ADDR 0x0029B9D0u
+#define PREVIEW_BYTES 24u
+#define STORY_BYTE 0x002A50C5u /* achievement 201 */
+#define COUNT_BYTE 0x002A50C6u /* achievement 202: true for 10 frames */
+
+static unsigned char s_gflags[GFLAGS_BYTES];
+static unsigned char s_preview[PREVIEW_BYTES];
+
+static int fake_peek(unsigned int addr, unsigned int size, unsigned int *out)
+{
+    const unsigned char *base = NULL;
+    unsigned int b;
+
+    if (out == NULL || (size != 1 && size != 2 && size != 4)) {
+        return -1;
+    }
+    if (addr >= GFLAGS_ADDR && addr - GFLAGS_ADDR + size <= GFLAGS_BYTES) {
+        base = s_gflags + (addr - GFLAGS_ADDR);
+    } else if (addr >= PREVIEW_ADDR && addr - PREVIEW_ADDR + size <= PREVIEW_BYTES) {
+        base = s_preview + (addr - PREVIEW_ADDR);
+    } else {
+        return -1;
+    }
+    *out = 0;
+    for (b = 0; b < size; b++) {
+        *out |= (unsigned int)base[b] << (8 * b);
+    }
+    return 0;
+}
+
+/* --- the fake server, on the queue's worker ------------------------------------------ */
+
+static const char k_login[] = "{\"Success\":true,\"User\":\"Tester\",\"Token\":\"" TOKEN "\","
+                              "\"Score\":0,\"SoftcoreScore\":0,\"Messages\":0}";
+static const char k_refused[] = "{\"Success\":false,\"Error\":\"Invalid user/token combination.\","
+                                "\"Code\":\"invalid_credentials\"}";
+static const char k_unknown[] = "{\"Success\":false,\"Error\":\"Unknown game\",\"Code\":"
+                                "\"not_found\"}";
+static const char k_set[] =
+    "{\"Success\":true,\"GameId\":1319,\"Title\":\"ICO\",\"ConsoleId\":21,"
+    "\"ImageIconUrl\":\"http://server/Images/0.png\",\"RichPresenceGameId\":1319,"
+    "\"RichPresencePatch\":\"\",\"Sets\":[{\"AchievementSetId\":1,\"GameId\":1319,"
+    "\"Title\":null,\"Type\":\"core\",\"ImageIconUrl\":\"http://server/Images/0.png\","
+    "\"Achievements\":["
+    "{\"ID\":201,\"Title\":\"Story flag\",\"Description\":\"Raise the story flag\",\"Flags\":3,"
+    "\"Points\":5,\"MemAddr\":\"0xH2a50c5=1\",\"Author\":\"t\",\"BadgeName\":\"00001\","
+    "\"Created\":1367266583,\"Modified\":1376929305},"
+    "{\"ID\":202,\"Title\":\"Ten frames\",\"Description\":\"Hold the flag for ten frames\","
+    "\"Flags\":3,\"Points\":5,\"MemAddr\":\"0xH2a50c6=1.10.\",\"Author\":\"t\","
+    "\"BadgeName\":\"00002\",\"Created\":1367266583,\"Modified\":1376929305},"
+    "{\"ID\":203,\"Title\":\"Unserved\",\"Description\":\"d\",\"Flags\":3,\"Points\":5,"
+    "\"MemAddr\":\"0xH28fe74=1\",\"Author\":\"t\",\"BadgeName\":\"00003\","
+    "\"Created\":1367266583,\"Modified\":1376929305}"
+    "],\"Leaderboards\":[]}]}";
+static const char k_session[] = "{\"Success\":true,\"Unlocks\":[],\"HardcoreUnlocks\":[]}";
+static const char k_award[] = "{\"Success\":true,\"Score\":5,\"SoftcoreScore\":5,"
+                              "\"AchievementID\":%ld,\"AchievementsRemaining\":1}";
+static const char k_ok[] = "{\"Success\":true}";
+
+enum { TOKEN_OK = 0, TOKEN_REFUSED, TOKEN_NO_ANSWER };
+
+static IcoMutex *s_m;
+
+static struct {
+    int opens, closes, performed;
+    int token_mode, set_unknown, hold_sets;
+    int pw_logins, token_logins, sets, sessions, awards[4], pings, other, held;
+    int password_seen; /* the password reached the backend */
+    char last_post[512];
+} B;
+
+static void *fake_open(char *why, size_t n)
+{
+    static int ctx;
+
+    (void)why;
+    (void)n;
+    ico_mutex_lock(s_m);
+    B.opens++;
+    ico_mutex_unlock(s_m);
+    return &ctx;
+}
+
+static void fake_close(void *ctx)
+{
+    (void)ctx;
+    ico_mutex_lock(s_m);
+    B.closes++;
+    ico_mutex_unlock(s_m);
+}
+
+/* the value of field key in an '&'-separated body ("" absent) */
+static void field(const char *body, const char *key, char *out, size_t n)
+{
+    size_t kl = strlen(key);
+    const char *p = body;
+
+    out[0] = '\0';
+    while (p != NULL && *p != '\0') {
+        const char *amp = strchr(p, '&');
+        size_t len = amp != NULL ? (size_t)(amp - p) : strlen(p);
+
+        if (len > kl && strncmp(p, key, kl) == 0 && p[kl] == '=') {
+            size_t v = len - kl - 1;
+
+            if (v >= n) {
+                v = n - 1;
+            }
+            memcpy(out, p + kl + 1, v);
+            out[v] = '\0';
+            return;
+        }
+        p = amp != NULL ? amp + 1 : NULL;
+    }
+}
+
+static void answer(IcoNetResult *out, int status, const char *body)
+{
+    if (ico_net_body_append(out, body, strlen(body)) == 0) {
+        out->error = ICO_NET_OK;
+        out->status = status;
+    }
+}
+
+static void fake_perform(void *ctx, const IcoNetJobView *job, IcoNetStopFn stop, void *arg,
+                         IcoNetResult *out)
+{
+    char r[32], a[16], award[200];
+    const char *post = job->post_data != NULL ? job->post_data : "";
+    int mode, hold, unknown;
+
+    (void)ctx;
+    ico_mutex_lock(s_m);
+    B.performed++;
+    snprintf(B.last_post, sizeof(B.last_post), "%s", post);
+    mode = B.token_mode;
+    hold = B.hold_sets;
+    unknown = B.set_unknown;
+    if (strstr(post, PASSWORD) != NULL) {
+        B.password_seen++;
+    }
+    ico_mutex_unlock(s_m);
+    field(post, "r", r, sizeof(r));
+    if (strcmp(r, "login2") == 0) {
+        char t[64];
+
+        field(post, "t", t, sizeof(t));
+        ico_mutex_lock(s_m);
+        if (t[0] != '\0') {
+            B.token_logins++;
+        } else {
+            B.pw_logins++;
+        }
+        ico_mutex_unlock(s_m);
+        if (t[0] != '\0' && mode == TOKEN_NO_ANSWER) {
+            ico_net_fail(out, ICO_NET_E_TRANSPORT, "the test's backend: no answer");
+        } else if (t[0] != '\0' && mode == TOKEN_REFUSED) {
+            answer(out, 401, k_refused);
+        } else {
+            answer(out, 200, k_login);
+        }
+        return;
+    }
+    if (strcmp(r, "achievementsets") == 0) {
+        ico_mutex_lock(s_m);
+        B.sets++;
+        ico_mutex_unlock(s_m);
+        if (hold) {
+            struct timespec ts = {0, 1000000};
+
+            ico_mutex_lock(s_m);
+            B.held++;
+            ico_mutex_unlock(s_m);
+            while (!stop(arg)) {
+                nanosleep(&ts, NULL);
+            }
+            ico_net_fail(out, ICO_NET_E_CLOSED, "the test's backend: stopped");
+            return;
+        }
+        if (unknown) {
+            answer(out, 404, k_unknown);
+        } else {
+            answer(out, 200, k_set);
+        }
+        return;
+    }
+    ico_mutex_lock(s_m);
+    if (strcmp(r, "startsession") == 0) {
+        B.sessions++;
+        ico_mutex_unlock(s_m);
+        answer(out, 200, k_session);
+        return;
+    }
+    if (strcmp(r, "awardachievement") == 0) {
+        long id;
+
+        field(post, "a", a, sizeof(a));
+        id = strtol(a, NULL, 10);
+        if (id >= 201 && id <= 203) {
+            B.awards[id - 200]++;
+        }
+        ico_mutex_unlock(s_m);
+        snprintf(award, sizeof(award), k_award, id);
+        answer(out, 200, award);
+        return;
+    }
+    if (strcmp(r, "ping") == 0) {
+        B.pings++;
+    } else {
+        B.other++;
+    }
+    ico_mutex_unlock(s_m);
+    answer(out, 200, k_ok);
+}
+
+static const IcoNetBackend k_fake = {"test-fake", ICO_NET_STOP_POLL_MS, fake_open, fake_perform,
+                                     fake_close};
+
+static void *none_open(char *why, size_t n)
+{
+    snprintf(why, n, "the test's platform has none");
+    return NULL;
+}
+
+static const IcoNetBackend k_none = {"none", 0, none_open, fake_perform, fake_close};
+
+static int counter(const int *p)
+{
+    int v;
+
+    ico_mutex_lock(s_m);
+    v = *p;
+    ico_mutex_unlock(s_m);
+    return v;
+}
+
+/* --- the fake program --------------------------------------------------------------------- */
+
+static double s_now;
+
+static double fake_now(void)
+{
+    return s_now;
+}
+
+static int s_hash_calls;
+
+static int fake_hash(char out[33], char *why, size_t n)
+{
+    (void)why;
+    (void)n;
+    s_hash_calls++;
+    memcpy(out, HASH, 33);
+    return 0;
+}
+
+static int s_notices;
+static char s_notice_title[128], s_notice_body[384];
+
+static int fake_notice(const char *title, const char *body)
+{
+    s_notices++;
+    snprintf(s_notice_title, sizeof(s_notice_title), "%s", title);
+    snprintf(s_notice_body, sizeof(s_notice_body), "%s", body);
+    return 0;
+}
+
+static char s_dir[600];
+static char s_path[700];
+static unsigned int s_main, s_vsync;
+
+static void start(const IcoNetBackend *backend)
+{
+    IcoRaHostEnv env;
+
+    memset(&env, 0, sizeof(env));
+    env.peek = fake_peek;
+    env.backend = backend;
+    env.dir = s_dir;
+    env.version = "v0.12.2";
+    env.platform = "Linux x64";
+    env.disc_hash = fake_hash;
+    env.notice = fake_notice;
+    env.now_ms = fake_now;
+    env.log_all = 1;
+    ico_ra_host_start(&env);
+}
+
+static IcoRaHostStatus status(void)
+{
+    IcoRaHostStatus st;
+
+    ico_ra_host_status(&st);
+    return st;
+}
+
+/* one Main tick of two vsyncs (the European disc's 25 Hz): two frames */
+static void tick(void)
+{
+    s_vsync++;
+    ico_ra_host_vsync(s_main, s_vsync);
+    s_vsync++;
+    s_main++;
+    ico_ra_host_vsync(s_main, s_vsync);
+}
+
+static void ticks(int n)
+{
+    while (n-- > 0) {
+        tick();
+    }
+}
+
+/* vsyncs until cond (an expression on st) holds, at most about 5 s */
+#define UNTIL(cond)                                                                                \
+    do {                                                                                           \
+        struct timespec ts_ = {0, 1000000};                                                        \
+        IcoRaHostStatus st;                                                                        \
+        int i_;                                                                                    \
+        for (i_ = 0; i_ < 5000; i_++) {                                                            \
+            tick();                                                                                \
+            st = status();                                                                         \
+            if (cond) {                                                                            \
+                break;                                                                             \
+            }                                                                                      \
+            nanosleep(&ts_, NULL);                                                                 \
+        }                                                                                          \
+        st = status();                                                                             \
+        (void)st;                                                                                  \
+        CHECK(cond);                                                                               \
+    } while (0)
+
+static int file_has(const char *path, const char *text)
+{
+    static char buf[1 << 20];
+    FILE *f = ico_fopen(path, "rb");
+    size_t n;
+
+    if (f == NULL) {
+        return 0;
+    }
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    return strstr(buf, text) != NULL;
+}
+
+/* --- the cases ----------------------------------------------------------------------------- */
+
+static void unavailable(void)
+{
+    IcoRaHostStatus st;
+
+    start(&k_none);
+    st = status();
+    CHECK(st.state == ICO_RA_HOST_UNAVAILABLE && st.message[0] != '\0');
+    ico_ra_host_sign_in("Tester", PASSWORD); /* ignored */
+    ticks(20);
+    st = status();
+    CHECK(st.state == ICO_RA_HOST_UNAVAILABLE);
+    CHECK(!ico_ra_host_session_open());
+    CHECK(B.opens == 0 && B.performed == 0);
+    ico_ra_host_shutdown();
+}
+
+static void signed_out_sends_nothing(void)
+{
+    IcoRaHostStatus st;
+
+    start(&k_fake);
+    st = status();
+    CHECK(st.state == ICO_RA_HOST_SIGNED_OUT && st.game == ICO_RA_GAME_NONE);
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
+    ticks(300);
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 0;
+    ico_ra_host_state_pack();
+    CHECK(!ico_ra_host_session_open());
+    CHECK(counter(&B.opens) == 0 &&
+          counter(&B.performed) == 0); /* no queue, no thread, no request */
+    CHECK(s_hash_calls == 0 && s_notices == 0);
+    ico_ra_host_sign_out(); /* nothing to forget: still nothing made */
+    CHECK(!ico_ra_host_session_open() && counter(&B.opens) == 0);
+    ico_ra_host_shutdown();
+}
+
+static unsigned char s_saved[ICO_RA_HOST_PROGRESS_BYTES];
+
+static void save_block(void)
+{
+    size_t n = 0;
+    void *p = ico_ra_host_state_block(&n);
+
+    CHECK(n == sizeof(s_saved));
+    ico_ra_host_state_pack();
+    memcpy(s_saved, p, sizeof(s_saved));
+}
+
+static void load_block(int absent)
+{
+    size_t n = 0;
+    void *p = ico_ra_host_state_block(&n);
+
+    /* the registry puts the block back, then the load's hook runs */
+    memcpy(p, s_saved, sizeof(s_saved));
+    ico_ra_host_state_loaded(absent);
+}
+
+/* one Main tick of one vsync: one frame */
+static void frame(void)
+{
+    s_vsync++;
+    s_main++;
+    ico_ra_host_vsync(s_main, s_vsync);
+}
+
+static void frames(int n)
+{
+    while (n-- > 0) {
+        frame();
+    }
+}
+
+static void password_session(void)
+{
+    IcoRaAccount a;
+    int r;
+
+    start(&k_fake);
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    {
+        IcoRaHostStatus st = status();
+
+        CHECK(st.state == ICO_RA_HOST_SIGNING_IN && strcmp(st.user, "Tester") == 0);
+    }
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
+    CHECK(strcmp(status().user, "Tester") == 0);
+    CHECK(counter(&B.pw_logins) == 1 && counter(&B.password_seen) == 1);
+    /* the file: the name and the token, never the password */
+    r = ico_ra_account_read(s_path, &a, NULL, 0);
+    CHECK(r == 0 && strcmp(a.user, "Tester") == 0 && strcmp(a.token, TOKEN) == 0);
+    CHECK(!file_has(s_path, PASSWORD) && file_has(s_path, "token = " TOKEN));
+#ifndef _WIN32
+    {
+        struct stat sb;
+
+        CHECK(stat(s_path, &sb) == 0 && (sb.st_mode & 077) == 0);
+    }
+#endif
+    /* the set, once signed in and the game runs */
+    UNTIL(st.game == ICO_RA_GAME_READY);
+    CHECK(s_hash_calls == 1);
+    {
+        IcoRaHostStatus st = status();
+
+        CHECK(st.total == 3 && st.unlocked == 0 && st.unserved == 1);
+    }
+
+    /* an unlock: one notice, the server's words, one request */
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
+    ticks(2);
+    CHECK(s_notices == 1);
+    CHECK(strcmp(s_notice_title, "Story flag") == 0);
+    CHECK(strcmp(s_notice_body, "Raise the story flag") == 0);
+    UNTIL(counter(&B.awards[1]) == 1);
+    ticks(30);
+    CHECK(s_notices == 1 && counter(&B.awards[1]) == 1);
+    CHECK(status().unlocked == 1);
+
+    /* progress: 4 of the 10 frames, saved; 3 more; the save put back (the
+       first vsync after a load takes the Main tick as it is: no frame) */
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
+    frames(4);
+    save_block();
+    frames(3);
+    load_block(0);
+    frame();
+    frames(5); /* 9 with the state's 4: not yet */
+    CHECK(s_notices == 1);
+    frame(); /* the 10th */
+    CHECK(s_notices == 2 && strcmp(s_notice_title, "Ten frames") == 0);
+    CHECK(strcmp(s_notice_body, "Hold the flag for ten frames") == 0);
+    UNTIL(counter(&B.awards[2]) == 1);
+    CHECK(counter(&B.awards[3]) == 0); /* the unserved one never */
+
+    /* sign-out: the file goes, the session ends, nothing more is sent */
+    ico_ra_host_sign_out();
+    CHECK(ico_path_kind(s_path, NULL, NULL) < 0);
+    CHECK(!ico_ra_host_session_open());
+    CHECK(status().state == ICO_RA_HOST_SIGNED_OUT && status().user[0] == '\0');
+    {
+        const int before = counter(&B.performed);
+
+        s_gflags[STORY_BYTE - GFLAGS_ADDR] = 0;
+        ticks(100);
+        s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
+        ticks(100);
+        CHECK(counter(&B.performed) == before);
+    }
+    CHECK(counter(&B.closes) == counter(&B.opens));
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 0;
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 0;
+    ico_ra_host_shutdown();
+}
+
+static void progress_absent_then_present(void)
+{
+    int before;
+
+    /* a new session: the fake's session reports no unlocks, so 202 counts
+       again */
+    start(&k_fake);
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_READY);
+    before = s_notices;
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
+    frames(6);
+    save_block();
+    /* another build's state without the block: every condition starts
+       over (rcheevos's reset: a condition true at the reset waits until it
+       has been false once), so 12 more true frames unlock nothing */
+    load_block(1);
+    frame();
+    frames(12);
+    CHECK(s_notices == before);
+    /* this build's state with the block: 6 counted, 4 to go */
+    load_block(0);
+    frame();
+    frames(3);
+    CHECK(s_notices == before);
+    frame();
+    CHECK(s_notices == before + 1 && strcmp(s_notice_title, "Ten frames") == 0);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 0;
+    ico_ra_host_sign_out();
+    ico_ra_host_shutdown();
+}
+
+static void unknown_disc(void)
+{
+    IcoRaHostStatus st;
+
+    B.set_unknown = 1;
+    start(&k_fake);
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    UNTIL(st.game == ICO_RA_GAME_UNKNOWN);
+    st = status();
+    CHECK(st.state == ICO_RA_HOST_SIGNED_IN && st.message[0] != '\0');
+    CHECK(st.total == 0 && st.unlocked == 0);
+    ico_ra_host_sign_out();
+    ico_ra_host_shutdown();
+    B.set_unknown = 0;
+}
+
+static void write_account(void)
+{
+    IcoRaAccount a;
+
+    memset(&a, 0, sizeof(a));
+    snprintf(a.user, sizeof(a.user), "Tester");
+    snprintf(a.token, sizeof(a.token), "%s", TOKEN);
+    CHECK(ico_ra_account_write(s_path, &a, NULL, 0) == 0);
+}
+
+static void kept_token(void)
+{
+    const int logins = counter(&B.token_logins);
+
+    write_account();
+    start(&k_fake);
+    CHECK(status().state == ICO_RA_HOST_SIGNING_IN && ico_ra_host_session_open());
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_READY);
+    CHECK(counter(&B.token_logins) == logins + 1);
+    CHECK(file_has(s_path, "token = " TOKEN));
+    ico_ra_host_shutdown();
+    CHECK(!ico_ra_host_session_open());
+    CHECK(ico_path_kind(s_path, NULL, NULL) == 0); /* the end keeps the account */
+}
+
+static void token_no_answer(void)
+{
+    const int logins = counter(&B.token_logins);
+
+    B.token_mode = TOKEN_NO_ANSWER;
+    s_now = 1000.0;
+    start(&k_fake);
+    UNTIL(st.state == ICO_RA_HOST_FAILED);
+    CHECK(status().message[0] != '\0');
+    CHECK(ico_path_kind(s_path, NULL, NULL) == 0); /* kept */
+    CHECK(counter(&B.token_logins) == logins + 1);
+    s_now += ICO_RA_HOST_RETRY_MS - 1000.0;
+    ticks(50);
+    CHECK(counter(&B.token_logins) == logins + 1); /* not yet */
+    B.token_mode = TOKEN_OK;
+    s_now += 2000.0;
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
+    CHECK(counter(&B.token_logins) == logins + 2);
+    ico_ra_host_shutdown();
+}
+
+static void token_refused(void)
+{
+    int before;
+
+    B.token_mode = TOKEN_REFUSED;
+    start(&k_fake);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_OUT);
+    CHECK(ico_path_kind(s_path, NULL, NULL) < 0); /* deleted */
+    ticks(2);
+    CHECK(!ico_ra_host_session_open());
+    before = counter(&B.performed);
+    ticks(100);
+    CHECK(counter(&B.performed) == before);
+    ico_ra_host_shutdown();
+    B.token_mode = TOKEN_OK;
+}
+
+static void shutdown_in_flight(void)
+{
+    struct timespec ts = {0, 1000000};
+    double t0;
+    int i;
+
+    write_account();
+    B.hold_sets = 1;
+    start(&k_fake);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_LOADING);
+    for (i = 0; i < 5000 && counter(&B.held) == 0; i++) {
+        nanosleep(&ts, NULL);
+    }
+    CHECK(counter(&B.held) == 1);
+    t0 = ico_thread_now_ms();
+    ico_ra_host_shutdown(); /* the queue (it answers the held request), then the client */
+    CHECK(ico_thread_now_ms() - t0 < 5000.0);
+    CHECK(!ico_ra_host_session_open());
+    CHECK(counter(&B.closes) == counter(&B.opens));
+    B.hold_sets = 0;
+    ico_ra_host_sign_out(); /* not started: nothing */
+    CHECK(ico_path_kind(s_path, NULL, NULL) == 0);
+    (void)ico_ra_account_remove(s_path);
+}
+
+/* the log: no password, no token, no request body; the user only in the
+   sign-in line */
+static void check_log(const char *log)
+{
+    static char buf[1 << 22];
+    FILE *f = ico_fopen(log, "rb");
+    size_t n;
+    char *line;
+    int signed_in = 0;
+
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    CHECK(n > 0 && n < sizeof(buf) - 1);
+    CHECK(strstr(buf, PASSWORD) == NULL);
+    CHECK(strstr(buf, TOKEN) == NULL);
+    CHECK(strstr(buf, "r=login2") == NULL && strstr(buf, "&p=") == NULL &&
+          strstr(buf, "&t=") == NULL);
+    CHECK(strstr(buf, "ra: rcheevos: ") != NULL); /* rcheevos's own lines are in it */
+    CHECK(strstr(buf, "ra: the set reads 3 addresses; the port does not serve 1 of them: "
+                      "0x0028FE74") != NULL);
+    CHECK(strstr(buf, "ra: the disc's RetroAchievements hash: " HASH) != NULL);
+    for (line = strtok(buf, "\n"); line != NULL; line = strtok(NULL, "\n")) {
+        if (strstr(line, "Tester") != NULL) {
+            if (strcmp(line, "ra: signed in as Tester") == 0) {
+                signed_in++;
+            } else {
+                printf("ra_host_test: FAIL: the user named outside the sign-in line: %s\n", line);
+                g_fail++;
+            }
+        }
+    }
+    CHECK(signed_in >= 5);
+}
+
+int main(int argc, char **argv)
+{
+    char log[700];
+
+    if (argc < 2) {
+        printf("usage: ra_host_test <folder>\n");
+        return 2;
+    }
+    setvbuf(stdout, NULL, _IONBF, 0);
+    s_m = ico_mutex_create();
+    snprintf(s_dir, sizeof(s_dir), "%s/ra_host_test", argv[1]);
+    (void)ico_remove_tree(s_dir);
+    if (ico_mkdir(s_dir) != 0 || ico_ra_account_path(s_path, sizeof(s_path), s_dir) != 0) {
+        printf("ra_host_test: cannot make %s\n", s_dir);
+        return 1;
+    }
+    snprintf(log, sizeof(log), "%s/log.txt", s_dir);
+    if (freopen(log, "w", stderr) == NULL) {
+        printf("ra_host_test: cannot write %s\n", log);
+        return 1;
+    }
+    setvbuf(stderr, NULL, _IONBF, 0);
+
+    unavailable();
+    signed_out_sends_nothing();
+    password_session();
+    progress_absent_then_present();
+    unknown_disc();
+    kept_token();
+    token_no_answer();
+    token_refused();
+    shutdown_in_flight();
+    fflush(stderr);
+    check_log(log);
+
+    if (g_fail != 0) {
+        printf("ra_host_test: %d failed (the log: %s)\n", g_fail, log);
+        return 1;
+    }
+    printf("ra_host_test: %d requests at the fake backend (sign-ins %d with a password, %d with "
+           "the token; sets %d; unlocks %d), %d notices; signed out: no queue, no request\n",
+           B.performed, B.pw_logins, B.token_logins, B.sets,
+           B.awards[1] + B.awards[2] + B.awards[3], s_notices);
+    return 0;
+}

@@ -1,6 +1,7 @@
 # port/net: the port's one network path, HTTPS to RetroAchievements only
-# (net.h, docs/port/RA.md "The network layer"). Built and tested; nothing
-# links it into the program yet.
+# (net.h, docs/port/RA.md "The network layer"). The program links it
+# through port/ra's ico_ra_host, which makes a queue only once someone signs
+# in or an account is kept.
 #
 # One backend per platform: WinHTTP on Windows (winhttp.dll, mingw-w64's
 # libwinhttp.a import library), the system's libcurl loaded at run time on

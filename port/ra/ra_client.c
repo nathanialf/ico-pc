@@ -39,6 +39,14 @@ struct IcoRa {
     unsigned int unserved_reads;
     unsigned int unserved_count;
     unsigned int unserved[ICO_RA_UNSERVED_MAX];
+    int login_end, load_end;
+    /* the load's address check: distinct addresses read while a load runs */
+    int counting;
+    unsigned int set_count;
+    unsigned int set_addr[ICO_RA_SET_ADDRESSES_MAX];
+    /* the name being signed in, kept out of rcheevos's own lines (the
+       sign-in line names it once) */
+    char login_name[128];
 };
 
 /* --- the User-Agent ------------------------------------------------------ */
@@ -177,6 +185,21 @@ static void note_unserved(IcoRa *ra, uint32_t address, uint32_t want, uint32_t g
     ra->unserved_count++;
 }
 
+static void note_set_address(IcoRa *ra, uint32_t address)
+{
+    unsigned int i;
+
+    for (i = 0; i < ra->set_count && i < ICO_RA_SET_ADDRESSES_MAX; i++) {
+        if (ra->set_addr[i] == address) {
+            return;
+        }
+    }
+    if (ra->set_count < ICO_RA_SET_ADDRESSES_MAX) {
+        ra->set_addr[ra->set_count] = address;
+    }
+    ra->set_count++;
+}
+
 static uint32_t RC_CCONV read_memory(uint32_t address, uint8_t *buffer, uint32_t num_bytes,
                                      rc_client_t *client)
 {
@@ -185,6 +208,9 @@ static uint32_t RC_CCONV read_memory(uint32_t address, uint8_t *buffer, uint32_t
 
     if (ra == NULL) {
         return 0;
+    }
+    if (ra->counting) {
+        note_set_address(ra, address);
     }
     for (i = 0; i < num_bytes; i++) {
         uint32_t a = address + i;
@@ -269,9 +295,43 @@ void ico_ra_reply(IcoRaReply *reply, int http_status, const char *body, size_t b
     free(reply);
 }
 
+/* the first of the names in message: its place and length */
+static const char *find_name(const char *message, const char *const names[2], size_t *len)
+{
+    const char *best = NULL;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        const char *hit =
+            names[i] != NULL && names[i][0] != '\0' ? strstr(message, names[i]) : NULL;
+
+        if (hit != NULL && (best == NULL || hit < best)) {
+            best = hit;
+            *len = strlen(names[i]);
+        }
+    }
+    return best;
+}
+
 static void RC_CCONV log_message(const char *message, const rc_client_t *client)
 {
-    (void)client;
+    const IcoRa *ra = (const IcoRa *)rc_client_get_userdata(client);
+    const rc_client_user_t *u = rc_client_get_user_info(client);
+    const char *names[2];
+    size_t nl = 0;
+    const char *hit;
+
+    /* rcheevos names the account in its sign-in lines ("Attempting to log
+       in <user> (with token)", "<user> logged in successfully"): the
+       wrapper's own sign-in line is the one that names it */
+    names[0] = ra != NULL ? ra->login_name : NULL;
+    names[1] = u != NULL ? u->display_name : NULL;
+    hit = find_name(message, names, &nl);
+    if (hit != NULL) {
+        fprintf(stderr, "ra: rcheevos: %.*sthe account%s\n", (int)(hit - message), message,
+                hit + nl);
+        return;
+    }
     fprintf(stderr, "ra: rcheevos: %s\n", message);
 }
 
@@ -290,6 +350,7 @@ static void RC_CCONV event_handler(const rc_client_event_t *event, rc_client_t *
         if (event->achievement != NULL) {
             ev.id = event->achievement->id;
             ev.title = event->achievement->title;
+            ev.description = event->achievement->description;
         }
         fprintf(stderr, "ra: achievement %u earned: %s\n", ev.id, ev.title != NULL ? ev.title : "");
         break;
@@ -380,6 +441,39 @@ static void keep_casual(IcoRa *ra)
     }
 }
 
+/* how a sign-in ended (ico_ra_login_end) */
+static int login_end_of(int result)
+{
+    switch (result) {
+    case RC_OK:
+        return ICO_RA_END_OK;
+    case RC_INVALID_CREDENTIALS:
+    case RC_EXPIRED_TOKEN:
+    case RC_ACCESS_DENIED:
+        return ICO_RA_END_REFUSED;
+    case RC_NO_RESPONSE:
+        return ICO_RA_END_NO_ANSWER;
+    default:
+        return ICO_RA_END_FAILED;
+    }
+}
+
+/* how a set's load ended (ico_ra_load_end): an unknown hash ends as "no
+   game loaded", "Unknown game" (rc_client.c rc_client_process_resolved_hash) */
+static int load_end_of(int result)
+{
+    switch (result) {
+    case RC_OK:
+        return ICO_RA_END_OK;
+    case RC_NO_GAME_LOADED:
+        return ICO_RA_END_UNKNOWN_GAME;
+    case RC_NO_RESPONSE:
+        return ICO_RA_END_NO_ANSWER;
+    default:
+        return ICO_RA_END_FAILED;
+    }
+}
+
 static void RC_CCONV login_done(int result, const char *error, rc_client_t *client, void *userdata)
 {
     IcoRa *ra = (IcoRa *)userdata;
@@ -389,6 +483,7 @@ static void RC_CCONV login_done(int result, const char *error, rc_client_t *clie
     (void)client;
     ra->login_done = NULL;
     ra->login_user = NULL;
+    ra->login_end = login_end_of(result);
     if (result == RC_OK) {
         fprintf(stderr, "ra: signed in as %s\n", ico_ra_user_name(ra));
     } else {
@@ -408,6 +503,8 @@ int ico_ra_login_password(IcoRa *ra, const char *user, const char *password, Ico
     }
     ra->login_done = done;
     ra->login_user = done_user;
+    ra->login_end = ICO_RA_END_NONE;
+    snprintf(ra->login_name, sizeof(ra->login_name), "%s", user != NULL ? user : "");
     rc_client_begin_login_with_password(ra->rc, user, password, login_done, ra);
     return 0;
 }
@@ -420,6 +517,8 @@ int ico_ra_login_token(IcoRa *ra, const char *user, const char *token, IcoRaDone
     }
     ra->login_done = done;
     ra->login_user = done_user;
+    ra->login_end = ICO_RA_END_NONE;
+    snprintf(ra->login_name, sizeof(ra->login_name), "%s", user != NULL ? user : "");
     rc_client_begin_login_with_token(ra->rc, user, token, login_done, ra);
     return 0;
 }
@@ -447,6 +546,8 @@ static void RC_CCONV load_done(int result, const char *error, rc_client_t *clien
 
     ra->load_done = NULL;
     ra->load_user = NULL;
+    ra->counting = 0;
+    ra->load_end = load_end_of(result);
     if (result == RC_OK) {
         const rc_client_game_t *g = rc_client_get_game_info(client);
 
@@ -468,6 +569,9 @@ int ico_ra_load_game(IcoRa *ra, const char *hash, IcoRaDoneFn done, void *done_u
     keep_casual(ra);
     ra->load_done = done;
     ra->load_user = done_user;
+    ra->load_end = ICO_RA_END_NONE;
+    ra->set_count = 0;
+    ra->counting = 1;
     rc_client_begin_load_game(ra->rc, hash, load_done, ra);
     return 0;
 }
@@ -475,6 +579,7 @@ int ico_ra_load_game(IcoRa *ra, const char *hash, IcoRaDoneFn done, void *done_u
 void ico_ra_unload_game(IcoRa *ra)
 {
     if (ra != NULL) {
+        ra->counting = 0;
         rc_client_unload_game(ra->rc);
     }
 }
@@ -516,4 +621,79 @@ unsigned int ico_ra_unserved_reads(const IcoRa *ra)
 size_t ico_ra_progress_size(IcoRa *ra)
 {
     return ra != NULL ? rc_client_progress_size(ra->rc) : 0;
+}
+
+int ico_ra_login_end(const IcoRa *ra)
+{
+    return ra != NULL ? ra->login_end : ICO_RA_END_NONE;
+}
+
+int ico_ra_load_end(const IcoRa *ra)
+{
+    return ra != NULL ? ra->load_end : ICO_RA_END_NONE;
+}
+
+unsigned int ico_ra_set_addresses(const IcoRa *ra)
+{
+    return ra != NULL ? ra->set_count : 0;
+}
+
+unsigned int ico_ra_game_id(const IcoRa *ra)
+{
+    const rc_client_game_t *g =
+        ra != NULL && rc_client_is_game_loaded(ra->rc) ? rc_client_get_game_info(ra->rc) : NULL;
+
+    return g != NULL ? g->id : 0;
+}
+
+void ico_ra_game_counts(const IcoRa *ra, unsigned int *unlocked, unsigned int *total)
+{
+    rc_client_user_game_summary_t sum;
+
+    memset(&sum, 0, sizeof(sum));
+    if (ra != NULL && rc_client_is_game_loaded(ra->rc)) {
+        rc_client_get_user_game_summary(ra->rc, &sum);
+    }
+    if (unlocked != NULL) {
+        *unlocked = sum.num_unlocked_achievements;
+    }
+    if (total != NULL) {
+        *total = sum.num_core_achievements;
+    }
+}
+
+size_t ico_ra_progress_save(IcoRa *ra, void *buf, size_t n)
+{
+    size_t need = ico_ra_progress_size(ra);
+
+    if (ra == NULL || buf == NULL || need == 0 || need > n) {
+        return 0;
+    }
+    if (rc_client_serialize_progress_sized(ra->rc, (uint8_t *)buf, need) != RC_OK) {
+        return 0;
+    }
+    return need;
+}
+
+int ico_ra_progress_load(IcoRa *ra, const void *buf, size_t n)
+{
+    int r;
+
+    if (ra == NULL || !rc_client_is_game_loaded(ra->rc)) {
+        return -1;
+    }
+    r = rc_client_deserialize_progress_sized(ra->rc, (const uint8_t *)buf, buf != NULL ? n : 0);
+    if (r != RC_OK) {
+        /* refused bytes: every condition starts over, as with none */
+        (void)rc_client_deserialize_progress_sized(ra->rc, NULL, 0);
+        return -1;
+    }
+    return 0;
+}
+
+void ico_ra_log_all(IcoRa *ra)
+{
+    if (ra != NULL) {
+        rc_client_enable_logging(ra->rc, RC_CLIENT_LOG_LEVEL_VERBOSE, log_message);
+    }
 }

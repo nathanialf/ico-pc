@@ -16,6 +16,7 @@
 #include "../include/ico_gamestate.h"
 #include "../include/ico_unused.h"
 #include "../input/pad_light.h"
+#include "../ra/ra_host_port.h"
 #include "../save/mc_host.h"
 #include "arena.h"
 #include "diag_host.h"
@@ -189,6 +190,12 @@ void ico_host_step(void)
        again on the page once the title's menu is back */
     ico_unused_host_poll();
     pad_light_poll();
+    /* RetroAchievements (ra_host_port.h): the network's answers, then the
+       set's frames at a new Main tick from the snapshot the poll above
+       took, else its idle work; nothing at all while signed out. After the
+       threads ran, before the quiescent point's state save or load
+       (main_host.c), so no frame runs inside a load or mid-tick */
+    ico_ra_host_vsync(ico_host_main_ticks(), vsyncs);
     profile.achMs = ms_since(&t);
     profile.totalMs = (double)(t - start) / 1e6;
     profile.switches = ico_sched_switch_count() - switches;
