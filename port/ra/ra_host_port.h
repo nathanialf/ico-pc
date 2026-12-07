@@ -47,7 +47,7 @@ struct IcoNetBackend;
 typedef struct IcoRaHostEnv {
     IcoRaPeekFn peek;                    /* ico_gs_peek */
     const struct IcoNetBackend *backend; /* NULL: the platform's (net_backend.h) */
-    const char *dir;                     /* the user folder: the account's file */
+    const char *dir;                     /* the account's file's folder (account_dir) */
     const char *version;                 /* the package label ("" for a development build) */
     const char *platform;                /* "Windows x64", for ico_os_text */
     /* the disc's hash: 0 with 32 lowercase hex digits and the end in out,

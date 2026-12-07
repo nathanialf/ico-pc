@@ -23,6 +23,13 @@
 #include "ra_host_live.h"
 #include "ra_host_port.h"
 
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#elif defined(ICO_IOS)
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_stdinc.h>
+#endif
+
 /* what the start's summary line names (window_host.c summary_platform):
    the User-Agent's system part where ico_os_text has no version to read */
 static const char *platform_text(void)
@@ -100,12 +107,63 @@ static int notice(const char *title, const char *body)
     return ui_popup_push(title != NULL ? title : "", text);
 }
 
+/* The account's file's folder (docs/port/RA.md, "The account's file"): the
+   user folder beside config.toml, except where that folder is one other
+   apps or the Files app can open.  Android: the user folder is the app's
+   folder on the shared storage (Android/data/<package>/files), which a USB
+   cable reaches and which, up to Android 9, any app with the storage
+   permission may read; the account goes in the app's internal files folder
+   (Context.getFilesDir()), which only the app can read and which the
+   backup rules (res/xml/backup_rules.xml, data_extraction_rules.xml) do
+   not name.  iOS: the user folder is Documents, which the Files app shows
+   (Info.plist UIFileSharingEnabled); the account goes in SDL's preference
+   folder under Library, which it does not.  0, or -1 (out ""). */
+static int account_dir(char *out, size_t n)
+{
+#if defined(__ANDROID__)
+    const char *p = SDL_GetAndroidInternalStoragePath();
+
+    if (p == NULL || p[0] == '\0' || strlen(p) >= n) {
+        out[0] = '\0';
+        return -1;
+    }
+    snprintf(out, n, "%s", p);
+    return 0;
+#elif defined(ICO_IOS)
+    char *p = SDL_GetPrefPath("ico-pc", "ico-pc"); /* made if missing */
+    size_t len;
+
+    if (p == NULL) {
+        out[0] = '\0';
+        return -1;
+    }
+    len = strlen(p);
+    while (len > 1 && p[len - 1] == '/') {
+        p[--len] = '\0';
+    }
+    if (len >= n) {
+        SDL_free(p);
+        out[0] = '\0';
+        return -1;
+    }
+    snprintf(out, n, "%s", p);
+    SDL_free(p);
+    return 0;
+#else
+    if (ico_host_pref_dir(out, n) != 0) {
+        out[0] = '\0';
+        return -1;
+    }
+    return 0;
+#endif
+}
+
 void ico_ra_host_live_start(void)
 {
     IcoRaHostEnv env;
     char dir[1024];
 
-    if (ico_host_pref_dir(dir, sizeof(dir)) != 0) {
+    if (account_dir(dir, sizeof(dir)) != 0) {
         dir[0] = '\0';
     }
     memset(&env, 0, sizeof(env));

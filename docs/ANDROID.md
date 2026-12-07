@@ -51,6 +51,10 @@
    **Install**.
 3. Open **ICO** from your apps.
 
+The game has internet access, which Android gives it at install without
+asking. It is used only for RetroAchievements, and only once you sign in to
+it; until then the game sends nothing.
+
 To update, install the new version over the old one in the same way. Your
 saves stay.
 Close other apps first: the game prepares its graphics in full once after

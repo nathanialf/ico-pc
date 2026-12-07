@@ -3,8 +3,10 @@
  *
  * The RetroAchievements account's file (docs/port/RA.md, "The account's
  * file"): the user name and the token the server gave at sign-in, in a file
- * of their own in the user folder beside config.toml (ico_host_pref_dir, the
- * portable folder in portable mode, the app's files on Android). Never in
+ * of their own: in the user folder beside config.toml (ico_host_pref_dir, the
+ * portable folder in portable mode) on Windows, Linux and macOS, in the
+ * app's private folders on Android and iOS (ra_host_live.c account_dir,
+ * folders other apps and the Files app cannot open). Never in
  * ico-pc.ini or config.toml: a bug report's zip carries both
  * (port/platform/report.c), and it never carries this file. The password
  * is never in it.
@@ -30,7 +32,7 @@
 extern "C" {
 #endif
 
-/* the file's name in the user folder */
+/* the file's name in its folder */
 #define ICO_RA_ACCOUNT_FILE "retroachievements-account.txt"
 /* the longest name and token kept, without the end; the file itself is read
    up to ICO_RA_ACCOUNT_FILE_MAX bytes (a longer one is refused) */
