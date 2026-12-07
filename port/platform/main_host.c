@@ -134,10 +134,12 @@
 #include "state_rules.h"              /* port/game: ico_state_parse_at, ico_state_can_save_here */
 #include "tables.h"
 #include "trace_host.h"
-#include "options.h"       /* the recording's effective stick_fix */
-#include "difficulty.h"    /* an older recording's difficulty rows; Permadeath's state lock */
-#include "mc_host.h"       /* ico_mc_host_second_card_changed */
-#include "video_options.h" /* the recording's frame: ico_video_frame */
+#include "options.h"            /* the recording's effective stick_fix */
+#include "difficulty.h"         /* an older recording's difficulty rows; Permadeath's state lock */
+#include "mc_host.h"            /* ico_mc_host_second_card_changed */
+#include "video_options.h"      /* the recording's frame: ico_video_frame */
+#include "../ra/ra_host_live.h" /* RetroAchievements: the start */
+#include "../ra/ra_host_port.h" /* and the end */
 
 extern int ScreenHeight;   /* ico2/seki/include/GsBase.h */
 extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
@@ -2811,6 +2813,12 @@ static int host_main(int argc, char **argv)
        built in the boot, the [dev] keys (state.h) */
     setup_states(&ini);
     ico_opt_set_second_memory_card_listener(second_card_changed);
+    /* RetroAchievements (port/ra/ra_host_port.h): the account's file read;
+       with one, the network queue and the client made and the kept token
+       signed in; without one nothing is made. Ended before the summary
+       (at_shutdown runs last first): the queue, then the client */
+    ico_ra_host_live_start();
+    at_shutdown(ico_ra_host_shutdown);
     ico_diag_milestone("boot starts (ico_host_init)");
     ico_host_init();
     ico_diag_milestone("boot ran until every thread waits");

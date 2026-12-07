@@ -2,10 +2,11 @@
 
 The port's client for [RetroAchievements](https://retroachievements.org), in casual mode
 only, as RetroAchievements' terms for this port ask: casual unlocks only, never hardcore; the
-existing set for the original game, used as it is; a clear, unique User-Agent. What exists so
-far is the library, its wrapper and the network layer it will use (Windows and Linux), built and
-tested on the host; nothing in the game or the window calls them, so the program makes no
-network calls.
+existing set for the original game, used as it is; a clear, unique User-Agent. The library, its
+wrapper, the network layer (Windows and Linux) and the host side that runs them in the game
+(`port/ra/ra_host.c`, "In the running game" below) are in the program; the settings page signs in
+through `port/ra/ra_host.h`. Until someone signs in, or while no account is kept, nothing is made
+and the program makes no network calls.
 
 This page is technical. The port's own 30 achievements (`port/game/achievements.c`) are separate
 and stay as they are.
@@ -21,7 +22,9 @@ external and RAIntegration clients, libretro support.
 
 `port/ra/CMakeLists.txt` builds it as the static library `ico_rcheevos` (warnings off, pthreads or
 a Windows critical section for its mutex, `fmod` from the C library) and the wrapper
-`port/ra/ra_client.c` as `ico_ra`. Neither is linked into `ico_pc`.
+`port/ra/ra_client.c` as `ico_ra`; `ico_ra_host` (`ra_host.c`, `ra_account.c`, `ra_hash.c`) links
+both and the network layer into `ico_pc`, with `ra_host_live.c` (the program's wiring, compiled
+into `ico_pc` only).
 
 ## Casual only: where it is enforced
 
@@ -112,8 +115,8 @@ set's answer is JSON with every achievement's title, description and condition.
 ## The network layer
 
 `port/net` is the port's only network code, and it sends one kind of request: HTTPS to
-RetroAchievements. It is built and tested but not linked into the program; nothing calls it yet
-and there is no config key.
+RetroAchievements. The program makes its queue only through `port/ra/ra_host.c`, once someone
+signs in or an account is kept; there is no config key.
 
 - **The rule.** `ico_net_submit` sends only a URL that starts `https://` and whose host is
   `retroachievements.org` or one of its subdomains (`ICO_NET_HOST`), with no port, no user
@@ -225,8 +228,8 @@ carries the User-Agent above: the port's name and version, the operating system'
 version, and rcheevos's version. The connection itself shows the server the player's IP address,
 as any connection does. Nothing else is sent: no host name, no user name of the computer, no
 hardware identifiers, no logs, no save data. The password is never stored; the user name and the
-token are (once the sign-in page exists), in a file of their own that a bug report never
-includes. No other host is contacted, and nothing is sent for the
+token are, in a file of their own (`retroachievements-account.txt` in the user folder) that a bug
+report and a backup never include, deleted at sign-out. No other host is contacted, and nothing is sent for the
 port's own achievements.
 
 ## The User-Agent
@@ -256,8 +259,16 @@ https://github.com/RetroAchievements/rcheevos/wiki/rc_client-integration#user-ag
 `ico_ra_user_token` give. Those two are what to keep; the password is never kept. Every later
 start uses `ico_ra_login_token`. Decided: the token is kept in a file of its own, never in
 `ico-pc.ini`, because a bug report's zip carries the whole `ico-pc.ini` (`port/platform/report.c`
-adds it) and the report must never hold the token. Nothing stores it yet. Sign-in log lines: `ra: signed in as <user>`, `ra: sign-in
-failed: <reason>`.
+adds it) and the report must never hold the token. `port/ra/ra_account.c` keeps it ("The account's
+file" below). Sign-in log lines: `ra: signed in as <user>`, `ra: sign-in failed: <reason>`.
+
+`ico_ra_login_end` tells the host how a sign-in ended (`ICO_RA_END_OK`, `_REFUSED` for rcheevos's
+`RC_INVALID_CREDENTIALS`, `RC_EXPIRED_TOKEN` and `RC_ACCESS_DENIED`, `_NO_ANSWER` for
+`RC_NO_RESPONSE`, `_FAILED` for the rest); rcheevos does not retry a sign-in itself, so the host
+does (below). rcheevos names the account in three of its own info lines ("Attempting to log in
+<user> (with token)", "<user> logged in successfully", "Logging <user> out",
+`src/rc_client.c:824,857,733,877`); the wrapper writes them with the name replaced by "the
+account", so `ra: signed in as <user>` is the only log line that names it.
 
 ## The game's hash
 
@@ -282,7 +293,98 @@ chunks for the memory references (16 bytes each), the achievements' and leaderbo
 states and the rich presence, then an end chunk and an MD5 (at least 28 bytes,
 `src/rcheevos/runtime_progress.c:21`). `ico_ra_progress_size` gives the size; the test's set of
 three achievements and one leaderboard takes 100 bytes. Loading a state without this block resets
-the runtime (`rc_client_deserialize_progress` with `NULL`).
+the runtime (`rc_client_deserialize_progress` with `NULL`). The wrapper's `ico_ra_progress_save`
+and `ico_ra_progress_load` do both (a refused block resets as well); the save state's block that
+carries it is in "In the running game".
+
+## In the running game
+
+`port/ra/ra_host.c` runs the wrapper in the program, behind two headers: `ra_host.h` for the
+settings page (the state, the game's set, sign-in and sign-out) and `ra_host_port.h` for the
+program (the start, the per-vsync poll, the save state's block, the end). `ra_host_live.c` gives
+it the program's parts: `ico_gs_peek`, the user folder (`ico_host_pref_dir`), the package label,
+the mounted disc's hash, the popup and the port's achievements' suspension.
+
+- **One thread.** Everything runs on the host loop's thread, the one that runs the game's
+  vsyncs and pumps the window (`port/platform/main_host.c`): the network queue's answers,
+  rc_client's callbacks and events, the frames and the settings page's calls. The status the
+  page reads is a plain copy.
+- **Start and end.** `main_host.c` calls `ico_ra_host_live_start` once the disc is mounted and
+  the save state registry is set up, before the boot. With no network backend
+  (`ICO_RA_HOST_UNAVAILABLE`: Android, macOS and iOS today, or Linux without a usable libcurl)
+  or no kept account (`ICO_RA_HOST_SIGNED_OUT`) nothing is made: no client, no queue, no
+  thread, no socket. With a kept account the queue and the client are made and the token signs
+  in. A sign-in from the page makes them the same way; sign-out ends them. At the end
+  (`at_shutdown`) and at sign-out `ico_net_destroy` runs first (it answers what is open while
+  the client can take it), then `ico_ra_destroy`.
+- **The account's file.** `retroachievements-account.txt` in the user folder, beside
+  `config.toml` (the portable folder in a portable install, as `ico_host_pref_dir` gives it):
+  three comment lines, then `user = <name>` and `token = <token>` (`ra_account.c`). Written
+  whole to `<file>.tmp` and renamed over the old one (`ico_rename_replace`, after `ico_fsync`);
+  on Linux and Android the file is made owner-only (mode 0600, `open` and `fchmod`); on Windows
+  it takes the user folder's permissions (the user's profile). Written after a password sign-in
+  and when the server's name or token differs from the kept ones; deleted at sign-out. Not in
+  `ico-pc.ini` or `config.toml`: a bug report's zip carries both (`port/platform/report.c`),
+  and neither the report nor the backup (`port/platform/backup.c`, an explicit list) takes this
+  file; `report_test` checks the zip.
+- **The kept sign-in.** At start the token signs in. Refused (`ICO_RA_END_REFUSED`): the file is
+  deleted, the state is `ICO_RA_HOST_SIGNED_OUT` with the server's words as the message, the
+  session ends, one log line. No answer (`ICO_RA_END_NO_ANSWER`): the file is kept, the state is
+  `ICO_RA_HOST_FAILED` with a message, and the token is tried again after
+  `ICO_RA_HOST_RETRY_MS` (2 minutes; `ra_host_port.h`). A password sign-in that fails ends the
+  session and keeps nothing; the password is handed to the queue (which copies it into the
+  request and wipes the copy before freeing it, `net_queue.c`, `net_winhttp.c`) and never kept.
+- **The disc's hash.** Worked out once per run, when signed in and the set is first wanted
+  (`ra_hash.c`, "The game's hash" above), from the mounted game data's `SYSTEM.CNF` and boot
+  file, and logged. A disc the server does not know (`RC_NO_GAME_LOADED`, its answer "Unknown
+  game") ends as `ICO_RA_GAME_UNKNOWN` with the message "RetroAchievements has no achievements
+  for this disc."; nothing is checked. A set that could not be fetched is tried again after
+  `ICO_RA_HOST_RETRY_MS`.
+- **Frames.** `port/platform/host_loop.c` calls `ico_ra_host_vsync` once per host vsync, after
+  the game's threads ran and the port's achievements' poll took the tick's snapshot
+  (`ico_ach_host_poll`), and outside every save state load (those run at the loop's quiescent
+  point, `ico_state_host_poll`, after the step). At a vsync where the game's Main tick moved,
+  rc_client runs as many frames as vsyncs passed since the tick before, at most
+  `ICO_RA_HOST_TICK_FRAMES_MAX` (4): RetroAchievements' PlayStation 2 frame is a vsync, and the
+  game's memory changes only at its Main ticks (2 vsyncs on the European disc, 1 or 2 on the
+  others). At every other vsync, and whenever the game is not stepping (menus, the pause, photo
+  mode: no Main tick moves), `ico_ra_idle` runs instead (rcheevos's retries and the session's
+  ping). While the port's own achievements are suspended (`ico_gs_achievements_suspended`:
+  developer mode, a jump to a stage, the model viewer, the Extras credits, an Unused content
+  room, the cheat-like variants) only the idle work runs, logged when it starts and ends. The
+  first vsync after a state load takes the tick as it is and runs no frame.
+- **Unlocks.** An unlock raises the port's achievement popup (`ui_popup_push`, the body wrapped
+  as the port's achievements wrap theirs, `ico_ach_popup_wrap`) with the server's title and
+  description, once, at the frame it happens, whether or not the server has answered; up to
+  `ICO_RA_HOST_NOTICES` (8) wait for room in the popup queue. They show whatever the port's own
+  achievements' `[game]` setting is. The popup's font covers ASCII, Latin-1, Latin Extended-A
+  and the typographic punctuation (`tools/subset_font_arimo.py`); a set's text outside those
+  shows the missing-glyph box. Offline: rcheevos sends the unlock again with a growing delay
+  (up to 120 s, `src/rc_client.c:4684`) and raises "disconnected"; the host turns that into
+  the status message "An unlock is waiting for RetroAchievements' answer; it is sent again
+  until the server takes it." and clears it at "reconnected". rcheevos keeps waiting unlocks in
+  memory only: one not taken by the end of the run is lost, and the achievement unlocks again
+  the next time its conditions are met.
+- **Progress in save states.** The registry block `ra.progress` (`ICO_STATE_FRESH`,
+  `ICO_RA_HOST_PROGRESS_BYTES`, 64 KiB; registered last in `state_port.c`): a 64-byte head (the
+  marker `ICORAPR1`, the game's id, the progress's size, the disc's hash) and
+  `ico_ra_progress_save`'s bytes. `state_host.c` packs it before every state's copy (saves and
+  the replay anchors); the progress only while a set is loaded (otherwise the head gives size 0).
+After an exact
+  load the progress is put back when the head matches the loaded set; a state without the block
+  (an earlier build's: `state_block_absent`), with none in it, of another set, or refused by
+  rcheevos starts every condition over (`ico_ra_progress_load(NULL)`), logged. A state that
+  continues from its checkpoint (`state_checkpoint_live.c`) starts them over too. FRESH means a
+  state saved before the block existed still loads and the block keeps this run's bytes until
+  the reset; the block is a port global outside the game's data ranges
+  (`port/platform/game_data_range.h`), so the game's code hashes and the legacy tables
+  (`port/state_legacy/README.md`) are unaffected.
+- **The set's addresses.** When the set loads, one line gives how many addresses it reads and
+  which of them the port does not serve (`ICO_RA_SET_ADDRESSES_MAX`, 4096, are listed), beside
+  the once-per-address line of "Memory: the peek rule".
+- **The password and the token never reach the log.** The host logs neither, nor any request's
+  body; rcheevos's lines name the account as "the account" (Sign-in, above). `ra_host_test`
+  reads its whole log, with rcheevos at every level, and checks it.
 
 ## Log lines
 
@@ -290,14 +392,28 @@ All start with `ra: `: `client ready, casual mode only; User-Agent ...`, `signed
 `game N loaded (title), casual mode`, `the game's set did not load: ...`, `achievement N earned:
 title`, `every achievement of the game earned`, `the server refused <api> (N): ...`, `an unlock is
 waiting for the server`, `the waiting unlocks went through`, the unserved-address and refusal
-lines above, and rcheevos's own messages at its info level as `ra: rcheevos: ...` (they name the
-user, never the password or the token).
+lines above, and rcheevos's own messages at its info level as `ra: rcheevos: ...` (the account
+named "the account"; never the password or the token).
+
+The host's (`ra_host.c`, `ra_host_live.c`): `signed out (no account kept); nothing is sent`,
+`unavailable on this system (this build has no HTTPS backend); nothing is sent`, `unavailable:
+the network layer has no HTTPS here (the line above says why); nothing is sent`, `signing in with
+the kept account`, `signing in with a password (used for this request only, never kept)`, `the
+account is kept in <path> (the user name and the token)`, `RetroAchievements refused the kept
+sign-in (<reason>); the account's file was deleted; signed out`, `the kept sign-in got no answer
+(<reason>); the account is kept and tried again in 2 minutes`, `signed out; the account's file
+is deleted; nothing more is sent`, `the hash is MD5 of the boot file's name SCES_507.60 and its
+N bytes`, `the disc's RetroAchievements hash: <32 hex digits>`, `the set is checked as the game
+runs: N achievements, K unlocked by this account`, `the set reads N addresses; the port does not
+serve K of them: 0x...` (or `the port serves every one`), `RetroAchievements knows no set for
+this disc (hash ...): nothing is checked`, `the set was not fetched (<reason>); tried again in 2
+minutes`, `frames held while the port's achievements are suspended (...)`, `frames run again`,
+`the state's achievement progress is back (N bytes)`, `no achievement progress put back
+(<reason>): the set's conditions start over`, `a state loaded from its checkpoint: the set's
+conditions start over`.
 
 ## Still to come
 
-The network layer on Android, macOS and iOS (Windows and Linux are above), the sign-in page and
-keeping the token,
-computing the disc's hash, the calls from the game loop (`ico_ra_frame` once per game frame,
-`ico_ra_idle` while paused or in menus), progress in save states, the Android network
-permission, the player documentation and its privacy note, and any addresses the set needs that
-the peek layer does not serve yet.
+The network layer on Android, macOS and iOS (Windows and Linux are above), the Android network
+permission, and any addresses the set needs that the peek layer does not serve yet (the set's
+summary line names them at load).

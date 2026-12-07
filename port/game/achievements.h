@@ -13,6 +13,8 @@
 #ifndef ICO_PORT_GAME_ACHIEVEMENTS_H
 #define ICO_PORT_GAME_ACHIEVEMENTS_H
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -96,6 +98,11 @@ int ico_ach_popups_enabled(void);
 void ico_ach_set_popups(int on);
 /* unlocks waiting for their popup */
 int ico_ach_pending_popups(void);
+/* A popup body broken into lines as the built-in achievements' are (a
+   space before the 45th column, a wide character counting two), into out
+   (size bytes with the end): RetroAchievements' unlock notices use it
+   (port/ra/ra_host_live.c) */
+void ico_ach_popup_wrap(const char *in, char *out, size_t size);
 
 /* the persisted counters */
 typedef struct IcoAchStats {

@@ -69,6 +69,7 @@
 #include "../include/ico_gamestate.h"
 #include "../input/input_record.h"
 #include "../input/pad_light.h"
+#include "../ra/ra_host_port.h"
 #include "../save/mc_host.h"
 #include "../save/state_checkpoint.h"
 #include "../save/state_verdicts.h"
@@ -689,6 +690,8 @@ static int copy_live(Copy *c, uint64_t *cap)
         pack_reg_to((unsigned char *)c->p[SEC_AUDIO], 1);
     }
     ico_audio_unlock();
+    /* RetroAchievements' progress into its block ("ra.progress") */
+    ico_ra_host_state_pack();
     c->n[SEC_REG] = reg_bytes(0);
     if (sec_buf(c, cap, SEC_REG, (size_t)c->n[SEC_REG]) != NULL) {
         pack_reg_to((unsigned char *)c->p[SEC_REG], 0);
@@ -4474,6 +4477,9 @@ static void perform_load(int slot)
     }
     settings_loaded(slot, saved.keys);
     ico_ach_host_state_loaded(ico_host_main_ticks());
+    /* RetroAchievements' progress from its block, or the set's conditions
+       started over for another build's state made before the block */
+    ico_ra_host_state_loaded(xb && state_block_absent(&xv, "ra.progress"));
     ico_input_record_state_loaded(slot, ico_host_main_ticks());
     ico_fpenv_sim_enter();
 
