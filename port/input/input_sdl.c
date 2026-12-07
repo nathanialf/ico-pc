@@ -1220,29 +1220,18 @@ static void sample_pads(void)
     for (i = 0; i < MAX_PADS; i++) {
         SDL_Gamepad *g = s_pad[i];
         IcoInputRaw *raw = &s_pad_raw[i];
-        float v;
 
         if (g == NULL) {
             continue;
         }
-        s_raw.gamepads++;
         raw->gamepads = 1;
         for (j = 1; j < ICO_GP_BUTTONS; j++) {
             if (btn[j] != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(g, btn[j])) {
                 raw->gp[j] = 1.0f;
-                s_raw.gp[j] = 1.0f;
             }
         }
-        v = axis_f(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
-        raw->gp[ICO_GP_LTRIGGER] = v;
-        if (v > s_raw.gp[ICO_GP_LTRIGGER]) {
-            s_raw.gp[ICO_GP_LTRIGGER] = v;
-        }
-        v = axis_f(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-        raw->gp[ICO_GP_RTRIGGER] = v;
-        if (v > s_raw.gp[ICO_GP_RTRIGGER]) {
-            s_raw.gp[ICO_GP_RTRIGGER] = v;
-        }
+        raw->gp[ICO_GP_LTRIGGER] = axis_f(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+        raw->gp[ICO_GP_RTRIGGER] = axis_f(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
         {
             /* the triggers' stages through this pad's own hysteresis (an
                axis trigger staged, a button one at half); the merged
@@ -1255,15 +1244,14 @@ static void sample_pads(void)
             axis[0] = caps.trigger[ICO_PAD_CAPS_LEFT] == ICO_PAD_TRIGGER_AXIS;
             axis[1] = caps.trigger[ICO_PAD_CAPS_RIGHT] == ICO_PAD_TRIGGER_AXIS;
             ico_trigger_stages_sample(&s_stage[i], raw, axis);
-            ico_trigger_stages_merge(&s_raw, raw);
         }
         for (j = 0; j < 4; j++) {
-            v = axis_f(g, ax[j]);
-            raw->axis[j] = v;
-            if (v * v > s_raw.axis[j] * s_raw.axis[j]) {
-                s_raw.axis[j] = v;
-            }
+            raw->axis[j] = axis_f(g, ax[j]);
         }
+        /* the merged snapshot (the remap capture's, the start sources');
+           each player steps with its own slot's (ico_kb2_player1_raw,
+           ico_kb2_player2) */
+        ico_input_raw_merge_pad(&s_raw, raw);
     }
 }
 
@@ -1718,11 +1706,9 @@ void ico_input_sdl_update(void)
         if (s_left_menu || (pointer_free() && ico_pointer_menu())) {
             s_raw.mouse[1] = 0;
         }
-        player_raw = s_raw;
-        /* Yorda's keys are hers while the switch is on (kb2.c) */
-        ico_kb2_mask(&s_bind, player_raw.key);
-        memcpy(player_raw.gp, s_pad_raw[0].gp, sizeof(player_raw.gp));
-        memcpy(player_raw.axis, s_pad_raw[0].axis, sizeof(player_raw.axis));
+        /* the keyboard and mouse (Yorda's keys hers while the switch is
+           on) with slot 0's pad alone, its trigger stages too (kb2.c) */
+        ico_kb2_player1_raw(&s_bind, &s_raw, &s_pad_raw[0], &player_raw);
         /* the Japanese disc's menus and photo mode: the mouse's Cross and
            Circle trade places for the step (pointer.h), so the right
            button goes back there as on the European disc */

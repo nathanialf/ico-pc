@@ -536,6 +536,19 @@ void ico_kb2_clear_all(IcoBindings *b);
    go in key[] (ICO_KEY_COUNT entries) before Ico's step; off, key[] is not
    touched. */
 void ico_kb2_mask(const IcoBindings *b, unsigned char *key);
+/* One open controller's snapshot (pad) into the merged one (merged, which
+   the remap capture and start sources read): gamepads counted, each button
+   and trigger at the largest value, each stick axis at the largest
+   magnitude, the triggers' stage bits OR'd (trigger_stages.h
+   ico_trigger_stages_merge). input_sdl.c sample_pads calls it once per
+   open slot. */
+void ico_input_raw_merge_pad(IcoInputRaw *merged, const IcoInputRaw *pad);
+/* Player 1's snapshot: merged's keyboard (Yorda's keys let go while
+   keyboard_p2 is on, ico_kb2_mask), mouse, dt and pad count, with the first
+   controller's (slot0: slot 0's own snapshot) buttons, triggers, sticks and
+   trigger stages alone: another controller's never reach player 1. */
+void ico_kb2_player1_raw(const IcoBindings *b, const IcoInputRaw *merged, const IcoInputRaw *slot0,
+                         IcoInputRaw *out);
 /* Player 2's pad: the second controller (pad: its gp, axis, gamepads; dt)
    through b's gamepad table with the keyboard and the mouse off, as
    before the switch existed; with keyboard_p2 on, merged (ico_vpad_merge)
