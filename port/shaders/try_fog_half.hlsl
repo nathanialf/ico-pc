@@ -70,11 +70,11 @@ DualOut try_fog_up_ps(FogPSIn i)
     float dd[4];
     float far = 0.0;
     int best = 0;
-    [unroll] for (int k = 0; k < 4; k++) {
-        const int2 at = clamp(h[k] * f + f / 2, int2(0, 0), size - 1);
-        dd[k] = abs(g_fogDepth.Load(int3(at, 0)) - d);
-        far = max(far, dd[k]);
-        best = dd[k] < dd[best] ? k : best;
+    [unroll] for (int k1 = 0; k1 < 4; k1++) {
+        const int2 at = clamp(h[k1] * f + f / 2, int2(0, 0), size - 1);
+        dd[k1] = abs(g_fogDepth.Load(int3(at, 0)) - d);
+        far = max(far, dd[k1]);
+        best = dd[k1] < dd[best] ? k1 : best;
     }
     float4 o;
     if (far <= 0.02 * d + 1e-7) {
@@ -82,9 +82,9 @@ DualOut try_fog_up_ps(FogPSIn i)
                              w.x * w.y};
         float a = 0.0;
         float3 c = float3(0.0, 0.0, 0.0);
-        [unroll] for (int k = 0; k < 4; k++) {
-            a += wk[k] * t[k].a;
-            c += wk[k] * t[k].a * t[k].rgb;
+        [unroll] for (int k2 = 0; k2 < 4; k2++) {
+            a += wk[k2] * t[k2].a;
+            c += wk[k2] * t[k2].a * t[k2].rgb;
         }
         o = float4(c / max(a, 1e-6), a);
     } else {
