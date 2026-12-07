@@ -834,6 +834,28 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   every request's `h` field 0 (and at least three of them carried one), the User-Agent on every
   request and its form, the hardcore check on bodies and URLs, and that `ra_client.h` names no
   rcheevos client type and no hardcore switch (`ra_client`).
+- `ra_net_test.c`: rc_client's server calls through the network queue (`port/ra/ra_net.c`,
+  [RA.md](RA.md) "The network layer") with a fake backend in the process, no network: a sign-in
+  reaches the backend with RetroAchievements' URL, the form body, its content type and the
+  client's User-Agent, and is answered from `ico_net_pump` only; the status mapping (HTTP status
+  as is, no answer retryable, the rest not retried); no answer fails the sign-in; shutdown in the
+  documented order answers the open sign-in once; the operating system text (`Linux
+  <major>.<minor>`, no host name) and the User-Agent made from it (`ra_net`).
+
+## port/net/test
+
+- `net_queue_test.c`: the network layer's queue (`port/net/net_queue.c`, [RA.md](RA.md) "The
+  network layer") with the system's libcurl against an HTTP server inside the test on
+  the loopback address, through `ico_net_loopback` (the queue built with `ICO_NET_TEST_LOOPBACK`, which also
+  lets plain http to the loopback address through; the program's `ico_net` has no such path). Asserts: a
+  POST's body, Content-Type and User-Agent as the server got them (no `Expect` header; a line
+  break in the User-Agent never makes a second header), a GET, an HTTP status passed through, a
+  1 MiB reply whole, a reply one byte over `ICO_NET_REPLY_MAX` dropped as too large, a refused
+  connection answered as no answer (retryable), the URL rule (http, other hosts, a port, user
+  information refused with no connection), shutdown with one request on the wire and three
+  queued (all answered "closed" within 5 s, a submit from a callback during shutdown answered
+  too), a queue without a backend answering "unavailable", and every callback exactly once. No
+  request leaves the machine. Skipped (77) when the system has no libcurl (`net_queue`).
 
 ## port/render/test
 

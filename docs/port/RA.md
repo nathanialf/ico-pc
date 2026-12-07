@@ -3,8 +3,9 @@
 The port's client for [RetroAchievements](https://retroachievements.org), in casual mode
 only, as RetroAchievements' terms for this port ask: casual unlocks only, never hardcore; the
 existing set for the original game, used as it is; a clear, unique User-Agent. What exists so
-far is the library and its wrapper, built and tested on the host; nothing in the game or the
-window calls it, and the port makes no network calls.
+far is the library, its wrapper and the network layer it will use (Windows and Linux), built and
+tested on the host; nothing in the game or the window calls them, so the program makes no
+network calls.
 
 This page is technical. The port's own 30 achievements (`port/game/achievements.c`) are separate
 and stay as they are.
@@ -108,6 +109,94 @@ growing delay up to 120 s while the server cannot be reached, `src/rc_client.c:4
 every 2 minutes with the rich presence text while frames run (`:5771`). Bodies are small; the
 set's answer is JSON with every achievement's title, description and condition.
 
+## The network layer
+
+`port/net` is the port's only network code, and it sends one kind of request: HTTPS to
+RetroAchievements. It is built and tested but not linked into the program; nothing calls it yet
+and there is no config key.
+
+- **The rule.** `ico_net_submit` sends only a URL that starts `https://` and whose host is
+  `retroachievements.org` or one of its subdomains (`ICO_NET_HOST`), with no port, no user
+  information and no spaces or control characters (`ico_net_url_allowed`). Anything else is
+  answered "refused" without a lookup or a connection, and logged (`net: refused a request to
+  example.invalid (only https to retroachievements.org is sent; not sent)`). No redirect is
+  followed (libcurl `CURLOPT_FOLLOWLOCATION` 0 and its protocols limited to `https`; WinHTTP
+  `WINHTTP_OPTION_REDIRECT_POLICY_NEVER` and the secure flag).
+- **TLS is the system's.** Windows: WinHTTP (`winhttp.dll`, part of Windows; linked through
+  mingw-w64's `libwinhttp.a`, which both toolchains carry), Schannel underneath, the system's
+  proxy settings (`WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`). Linux: the system's libcurl, loaded at
+  run time (`dlopen("libcurl.so.4")`, then `libcurl-gnutls.so.4`), with whatever TLS library and
+  certificate store the distribution built it with. The Linux package may need only SDL3, the C
+  library and its parts and the loader (`tools/package_linux.sh` fails on any other `NEEDED`
+  entry), and it already relies on loading system libraries by name for sound (SDL3's PipeWire,
+  PulseAudio and ALSA backends); libcurl follows the same route, so the program gains no
+  dependency. Without libcurl one line says so (`net: no HTTPS on this system (libcurl
+  (libcurl.so.4) is not installed): RetroAchievements is unavailable, the game is unaffected`)
+  and every request is answered "unavailable". The certificate check is never switched off:
+  libcurl's `CURLOPT_SSL_VERIFYPEER` 1 and `CURLOPT_SSL_VERIFYHOST` 2 are set explicitly,
+  WinHTTP's security flags are never touched. No TLS library is vendored. libcurl's option
+  numbers are its stable ABI, written in `net_curl.c` from `include/curl/curl.h`
+  (https://github.com/curl/curl/blob/curl-8_11_1/include/curl/curl.h); no curl header is needed
+  to build.
+- **Android, macOS and iOS** have no backend yet (`net_stub.c`): every request there is answered
+  "unavailable", so every target links. Android will use `HttpsURLConnection` through the JNI
+  bridge (with the `INTERNET` permission in the manifest), macOS and iOS `NSURLSession`.
+- **The queue.** `ico_net_submit(net, url, post_data or NULL, content_type, user_agent, done,
+  userdata)` copies every string (rc_client frees its request as soon as the server call
+  returns); a line break in the User-Agent or the content type becomes a space, so neither can
+  add a header. One worker thread (`ico_thread`) performs the requests one after another; a
+  POST carries `Content-Type` and the User-Agent and nothing else (libcurl's `Expect:` is
+  removed). `ico_net_pump` hands the finished replies back on the thread that calls it, each
+  exactly once, with the HTTP status and body, or an error kind and its text: `ICO_NET_E_TRANSPORT`
+  (no answer: lookup, connection, TLS, timeout; may work later), `_REFUSED`, `_UNAVAILABLE`,
+  `_TOO_LARGE`, `_CLOSED`, `_FAILED`. `ico_net_destroy` stops the worker (libcurl abandons a
+  request on the wire within about a second through its progress callback), joins it, and
+  answers every request still open, those that never ran with `ICO_NET_E_CLOSED`, a request
+  submitted from a callback meanwhile too.
+- **Named limits** (`port/net/net.h`): `ICO_NET_REPLY_MAX` (4 MiB) per reply body; a longer one
+  is dropped and logged (`net: a reply from retroachievements.org passed 4194304 bytes (the most
+  kept) and was dropped`), the request answered "too large"; a set's JSON is far smaller.
+  `ICO_NET_CONNECT_TIMEOUT_MS` (10 s) for the lookup and connection, `ICO_NET_TIMEOUT_MS` (30 s)
+  for the whole request on Linux and for sending and each wait for the answer on Windows.
+  WinHTTP cannot cancel a synchronous request (Microsoft's `WinHttpCloseHandle` page: "An
+  application should never call WinHttpCloseHandle on a synchronous request"), so on Windows
+  `ico_net_destroy` waits for a request already on the wire until it ends or times out.
+- **Log lines.** `net: HTTPS through libcurl (the system's TLS), to retroachievements.org only`,
+  `net: libcurl.so.4 loaded (<curl_version()>)`, `net: retroachievements.org: no answer: <reason>`,
+  and the refusal, unavailable and too-large lines above. They name the host, never the path,
+  the query or the body.
+- **The glue.** `port/ra/ra_net.c`: `ico_ra_net_send` is the `IcoRaHost.send` function (its user
+  pointer the `IcoNet`); each reply goes to `ico_ra_reply` from `ico_net_pump`. No answer
+  (`ICO_NET_E_TRANSPORT`) becomes `ICO_RA_REPLY_RETRY`, so rc_client retries an unlock later;
+  every other error becomes `ICO_RA_REPLY_FAILED`. The order is fixed: `ico_net_pump` on the game's
+  thread before `ico_ra_frame` or `ico_ra_idle`; at the end `ico_net_destroy` first (it answers
+  what is open while rc_client is there to take it; rc_client's callbacks touch the client, so
+  an answer after `ico_ra_destroy` would use freed memory), then `ico_ra_destroy`.
+- **Tests.** `net_queue` runs the queue and libcurl against an HTTP server inside the test on
+  the loopback address. Plain http to the loopback address is allowed only by `ICO_NET_TEST_LOOPBACK`, a compile
+  definition of the test's own build of the queue (`ico_net_loopback`); the program's `ico_net`
+  is compiled without it and refuses anything but https to RetroAchievements. `ra_net` runs the
+  glue with a fake backend. No test sends a request off the machine.
+
+## What is sent, to whom, when
+
+For the player documentation's privacy note, when RetroAchievements can be switched on:
+
+The port sends nothing over the network unless the player signs in to RetroAchievements. After
+that it sends HTTPS requests to RetroAchievements (`retroachievements.org`) only, and only for
+RetroAchievements: the sign-in (the user name and, once, the password, after that the token the
+server gave in place of the password), asking for the game's achievement set by the disc's hash
+(an MD5 of the boot file's name and bytes, which identifies the game's release, not the
+player's copy), starting a
+session, each achievement earned, and every two minutes while playing a ping carrying the game's
+rich presence text (where the player is in the game, as the set defines it). Every request
+carries the User-Agent above: the port's name and version, the operating system's name and
+version, and rcheevos's version. The connection itself shows the server the player's IP address,
+as any connection does. Nothing else is sent: no host name, no user name of the computer, no
+hardware identifiers, no logs, no save data. The password is never stored; the user name and the
+token are (once the sign-in page exists). No other host is contacted, and nothing is sent for the
+port's own achievements.
+
 ## The User-Agent
 
 `ICO-PC/<version> (<platform>) rcheevos/<its version>`, built once at creation by
@@ -116,12 +205,16 @@ set's answer is JSON with every achievement's title, description and condition.
 
 - version: the package label (`ICO_VERSION_LABEL`, `port/platform/ico_version.h.in`) without its
   leading `v`; `0.0.0-dev` for a development build (an empty label);
-- platform: the text the start's summary line names (`Windows x64`, `Linux arm64`, `Android
-  arm64`, ...); left out when empty. The port logs no operating system version today; when the
-  network layer adds one it goes into this part;
+- system: what `ico_os_text` (`port/net/os_text.c`) gives: `Windows 11` or `Windows 10` (from
+  ntdll's `RtlGetVersion`, which reports the real version whatever the program's manifest says;
+  11 is version 10.0 with build 22000 or later), `Linux 6.14` (the kernel release's major and minor
+  only, from `uname`: the rest of the release string can name a distribution's build); on
+  Android, macOS and iOS the platform text the start's summary line names (`Android arm64`).
+  Nothing else is read: no host name, no user name. Left out when empty;
 - in the version, spaces, `/` and parentheses become `-`; in the platform, parentheses do.
 
-Example: `ICO-PC/0.0.0-dev (Linux x64) rcheevos/12.5`. RetroAchievements' guide to the format:
+Example: `ICO-PC/<version> (Windows 11) rcheevos/12.5`; a development build on Linux:
+`ICO-PC/0.0.0-dev (Linux 6.14) rcheevos/12.5`. RetroAchievements' guide to the format:
 https://github.com/RetroAchievements/rcheevos/wiki/rc_client-integration#user-agent-header
 
 ## Sign-in
@@ -168,7 +261,8 @@ user, never the password or the token).
 
 ## Still to come
 
-The network layer per platform with the system's own TLS, the sign-in page and keeping the token,
+The network layer on Android, macOS and iOS (Windows and Linux are above), the sign-in page and
+keeping the token,
 computing the disc's hash, the calls from the game loop (`ico_ra_frame` once per game frame,
 `ico_ra_idle` while paused or in menus), progress in save states, the Android network
 permission, the player documentation and its privacy note, and any addresses the set needs that
