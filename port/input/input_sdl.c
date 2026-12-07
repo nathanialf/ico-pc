@@ -1342,9 +1342,17 @@ static int light_send(void *ctx, int slot, IcoPadLightRgb c, int first, char *wh
         snprintf(why, n, "no pad");
         return 0;
     }
-    if (!SDL_SetGamepadLED(s_pad[slot], c.r, c.g, c.b)) {
-        snprintf(why, n, "%s", SDL_GetError());
-        return 0;
+    {
+        /* the call's own time, for the summary line (pad_light.h
+           ico_pad_light_summary) */
+        const Uint64 t0 = SDL_GetTicksNS();
+        const bool ok = SDL_SetGamepadLED(s_pad[slot], c.r, c.g, c.b);
+
+        ico_pad_light_sender_note_call(&s_light, slot, SDL_GetTicksNS() - t0);
+        if (!ok) {
+            snprintf(why, n, "%s", SDL_GetError());
+            return 0;
+        }
     }
     if (first) {
         (void)ico_pad_caps_get(slot, &caps);
@@ -1407,6 +1415,17 @@ static void send_light(void)
     const int on = s_bind.light_bar != 0;
 
     (void)ico_pad_light_send(&s_light, now, on, has, c, light_slots(now, on), light_send, NULL);
+    {
+        /* once a minute at most, while colours went out: how many, the
+           longest call, the events begun */
+        char line[512];
+        unsigned int hits, idols, saves;
+
+        ico_pad_light_host_began(&hits, &idols, &saves);
+        if (ico_pad_light_summary(&s_light, now, hits, idols, saves, line, sizeof(line))) {
+            fprintf(stderr, "%s\n", line);
+        }
+    }
 }
 
 /* SDL_GamepadType's values as pad_kind.h mirrors them (SDL 3.4.18) */

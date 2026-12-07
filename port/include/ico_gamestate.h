@@ -103,6 +103,13 @@ typedef struct IcoGsSnapshot {
     int boy_down_timer; /* his get-up timer (actAfterDown sets it as he gets up) */
     /* Permadeath's certain game over (difficulty.h ico_difficulty_game_over_certain) */
     int girl_act_mode; /* the girl's actMode (0x16 her death), 0 while she is not there */
+    /* the light bar's hit (ico_gs_boy_hits): the boy's Act.attacker and
+       Act.hitGroup, which AttackMail (ico2/omori/src/attackhit.c, every
+       copy) sets together for every blow that reaches him, before his act
+       decides what it does (guard, flinch, down); the game clears attacker
+       only while he stands, walks or runs.  Compared, never followed. */
+    const void *boy_attacker;
+    int boy_hit_group;
 } IcoGsSnapshot;
 
 typedef void (*IcoGsSampler)(IcoGsSnapshot *out);
@@ -200,8 +207,10 @@ unsigned int ico_gs_enemies_killed(void);
 unsigned int ico_gs_game_overs(void);
 unsigned int ico_gs_saves(void);
 /* the light bar's (port/input/pad_light.h), counted as they happen (a
-   reader between ticks misses none), since ico_gs_reset: Ico put down by an
-   enemy's blow (ico_gs_knockdown with by_hit, not its landing), and the
+   reader between ticks misses none), since ico_gs_reset: the blows that
+   reached Ico (a new Act.attacker / Act.hitGroup pair in the tick's
+   snapshot: every blow, whether he guards it, flinches or is knocked
+   down; ico_gs_tick), and the
    checkpoints CheckPoint made with the scripts' spot flag up (region.h
    gflag_ckpt_spot: script.c scpSekizouCheckPoint, which every idol door's
    scene runs; also a few other scripted checkpoints: the cage falls in

@@ -119,6 +119,9 @@ void ico_gs_sample_live(IcoGsSnapshot *s)
         }
         s->boy_act_mode = a->actMode;
         s->boy_down_timer = ico_gs_game_down_timer(boyGObj);
+        /* the blow that reached him last (AttackMail sets both) */
+        s->boy_attacker = (const void *)a->attacker;
+        s->boy_hit_group = a->hitGroup;
     }
     if (girlGObj != 0 && GOBJ_ACT(girlGObj) != 0) {
         Act *g = GOBJ_ACT(girlGObj);
@@ -190,8 +193,11 @@ static int s_count[ICO_GS_EV_COUNT];
 static int s_arg[ICO_GS_EV_COUNT];
 
 /* the light bar's events (ico_gs_boy_hits, ico_gs_spot_checkpoints): counted
-   where they happen, so a reader polling between ticks misses none */
+   where they are seen (a blow at the tick's snapshot, blow_watch; a spot
+   checkpoint at its signal), so a reader polling between ticks misses none */
 static unsigned int s_boy_hits, s_spot_checkpoints;
+static const void *s_blow_attacker; /* the blow pair last seen (blow_watch) */
+static int s_blow_group;
 static int checkpoint_at_spot(void);
 
 void ico_gs_signal(int event, int arg)
@@ -313,6 +319,8 @@ void ico_gs_reset(void)
     s_knock_asked = 0;
     s_knock_entries = s_knock_away = s_knock_away_logged = 0;
     s_boy_hits = s_spot_checkpoints = 0;
+    s_blow_attacker = 0;
+    s_blow_group = 0;
 }
 
 void ico_gs_rebaseline(void)
@@ -331,6 +339,9 @@ void ico_gs_rebaseline(void)
     memset(s_count, 0, sizeof(s_count));
     memset(s_arg, 0, sizeof(s_arg));
     s_stage_entered = 0;
+    /* the loaded game's blow, if he holds one, is not a new one */
+    s_blow_attacker = s_snap.boy_attacker;
+    s_blow_group = s_snap.boy_hit_group;
     s_over_seen = 0;
     s_cap_hook_tick = 0;
     s_cap_hooked = 0;
@@ -400,11 +411,6 @@ int ico_gs_knockdown(int is_boy, int landing, int by_hit, int down_timer, int in
     d = ico_difficulty_active();
     was_in_fall = d->in_fall;
     journey = d->knocks_journey;
-    /* the light bar's hit: an enemy's blow put him down (not the landing
-       of that fall, not a ledge's fall) */
-    if (by_hit && !landing) {
-        s_boy_hits++;
-    }
     /* a landing, and a fall no hit caused (a ledge's), are passed as the
        same fall: not counted, and the limit's due game over still answered */
     over = ico_difficulty_knockdown(1, landing || !by_hit, down_timer);
@@ -482,6 +488,33 @@ static void knock_watch(void)
     }
 }
 
+/* The light bar's hit: a blow reached the boy since the last tick.
+   AttackMail (attackhit.c, every disc's copy) is the one place every blow
+   on him passes: it sets Act.attacker and Act.hitGroup together, then
+   mails him 13, which _ACTCorrectMsg (commonact.c) turns into his guard
+   (Automatic guard, a blow from the front), a flinch (DAMAGE: a blow
+   without attackData's down bit, e.g. a Shadow whose enemyKind battle type
+   is a "Low" one, the Queen's ball outside her room) or the down act.
+   Only the last passes ico_gs_knockdown, so the hook there missed the
+   rest.  The game clears attacker only while he stands, walks or runs
+   (ACTGame_BeforeFunc), and AttackGenerate refuses a second blow with the
+   pair he already holds, so a pair new since the last tick (or set again
+   after a clear) is a new blow.  Two blows in one tick are one flash.  The
+   pair last seen is kept over ticks where his object is unreadable (a
+   load, a movie), so a blow he still holds after them is not a new one. */
+static void blow_watch(void)
+{
+    if (!s_snap.actors_valid) {
+        return;
+    }
+    if (s_snap.boy_attacker != 0 &&
+        (s_snap.boy_attacker != s_blow_attacker || s_snap.boy_hit_group != s_blow_group)) {
+        s_boy_hits++;
+    }
+    s_blow_attacker = s_snap.boy_attacker;
+    s_blow_group = s_snap.boy_hit_group;
+}
+
 /* the game journal's game side after this tick's snapshot and signals
    (the program only) */
 static void journal_tick(void)
@@ -542,6 +575,7 @@ void ico_gs_tick(void)
         return;
     }
     knock_watch();
+    blow_watch();
     /* Permadeath: a game over that nothing can stop any more ends the
        journey now, not seconds later at the game-over screen (a pause and End
        Game in between would escape it): Yorda taken into the floor (the

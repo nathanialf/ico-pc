@@ -90,6 +90,9 @@ extern "C" {
    again this many times, this far apart, then given up (logged) */
 #define ICO_PAD_LIGHT_CAPS_CHECKS 10
 #define ICO_PAD_LIGHT_CAPS_EVERY_MS 1000
+/* the light's summary line (ico_pad_light_summary): at most one this often,
+   only when a colour was sent in it */
+#define ICO_PAD_LIGHT_SUMMARY_MS 60000
 
 /* What is sent when the port lets go of a pad's light (the option turned
    Off, the program quitting): ICO_PAD_LIGHT_LEAVE_AS_IS sends nothing, so
@@ -142,6 +145,9 @@ typedef struct IcoPadLight {
     int idol_held; /* the scene has held the boy */
     int save;      /* the couch save's swell runs */
     int save_ms;
+    /* the events begun (the summary line's): hit flashes, idol-door
+       flickers, couch swells */
+    unsigned int began_hits, began_idols, began_saves;
 } IcoPadLight;
 
 enum {
@@ -178,6 +184,8 @@ int ico_pad_light_now(IcoPadLightRgb *out);
 void ico_pad_light_host_rebase(const IcoPadLightIn *in);
 /* Tests: the program's copy back to its start */
 void ico_pad_light_host_reset(void);
+/* The program's copy's events begun since its start (0 before any step) */
+void ico_pad_light_host_began(unsigned int *hits, unsigned int *idols, unsigned int *saves);
 
 /* --- the sender ----------------------------------------------------------- */
 
@@ -196,12 +204,20 @@ typedef struct IcoPadLightSlot {
     int failed;                  /* a send failed: none until the pad reconnects */
     int checks;                  /* the light's capability checks made after the open */
     unsigned long long check_ms; /* when the next is due */
+    /* the summary line's, since the last line: colours sent, the longest
+       send call (ico_pad_light_sender_note_call), sends that failed */
+    unsigned int sum_sends, sum_fails;
+    unsigned long long sum_longest_ns;
 } IcoPadLightSlot;
 
 typedef struct IcoPadLightSender {
     IcoPadLightSlot slot[ICO_PAD_CAPS_SLOTS];
     int was_on;         /* the option at the last call */
     unsigned int fails; /* failed sends (the log's first 8, then every 100th) */
+    /* the summary line: when the last was due, the events begun then */
+    unsigned long long sum_ms;
+    int sum_started;
+    unsigned int sum_hits, sum_idols, sum_saves;
 } IcoPadLightSender;
 
 void ico_pad_light_sender_init(IcoPadLightSender *s);
@@ -229,6 +245,18 @@ int ico_pad_light_release(IcoPadLightSender *s, unsigned int lights, IcoPadLight
    ICO_PAD_LIGHT_CAPS_EVERY_MS after it turns On. */
 int ico_pad_light_caps_check(IcoPadLightSender *s, int slot, unsigned long long now_ms,
                              int has_light, int on);
+/* The send function's own time for one call to slot's pad (input_sdl.c:
+   SDL_SetGamepadLED's), for the summary's longest call */
+void ico_pad_light_sender_note_call(IcoPadLightSender *s, int slot, unsigned long long ns);
+/* The summary line, at most once per ICO_PAD_LIGHT_SUMMARY_MS: 1 and the
+   line's text (no newline) in buf when one is due and a pad was sent a
+   colour or refused one since the last; the counts then start again.
+   hits/idols/saves: the events begun so far (ico_pad_light_host_began).
+   Example: "input: light bar: in the last 60 s gamepad slot 0 took 34
+   colours (the longest call 0.04 ms, 0 refused); events begun: 2 hit
+   flashes, 0 idol-door flickers, 0 couch swells" */
+int ico_pad_light_summary(IcoPadLightSender *s, unsigned long long now_ms, unsigned int hits,
+                          unsigned int idols, unsigned int saves, char *buf, size_t n);
 
 #ifdef __cplusplus
 }

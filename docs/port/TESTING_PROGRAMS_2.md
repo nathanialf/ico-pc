@@ -258,7 +258,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   alone (other machines and the program's copy stepped between its ticks, a copy made mid-way); the
   sender over a fake (a change only, at most one send each 100 ms, a new pad, a failed send
   stopping its slot, Off, the release constant) and the light's re-reads after a connect
-  (none and no line while Light bar is off)
+  (none and no line while Light bar is off); the hit's flash on the pad with the step and the
+  sender together (every phase of a 7 ms pump against 30 ticks a second, the colour changing every
+  tick around the hit: full red at most 100 ms and a pump late, shown at least 300 ms less that);
+  the summary line (none in the first minute or a minute without a send, at most one a minute, its
+  text, two pads with a refusal, a short buffer)
   (`pad_light`).
 - `pad_invert_test.c`: Invert camera X and Y (`[input] camera_invert_x`, `camera_invert_y`,
   [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written, the superseded
