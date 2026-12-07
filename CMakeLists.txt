@@ -701,6 +701,9 @@ add_subdirectory(port/config)
 add_subdirectory(port/save)
 add_subdirectory(port/fmv)
 add_subdirectory(port/ui) # runtime text, layout extension, popups, the menus
+# RetroAchievements, casual mode only: rcheevos and its wrapper, built and
+# tested, not linked into ico_pc yet (port/ra/CMakeLists.txt)
+add_subdirectory(port/ra)
 
 # --- The window build: ico_pc on port/render --------------------------------
 if(TARGET ico_pc AND NOT ICO_HEADLESS)

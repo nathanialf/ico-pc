@@ -1,0 +1,156 @@
+/*
+ * port/ra/ra_client.h
+ *
+ * RetroAchievements in casual mode only: a small wrapper around rcheevos's
+ * rc_client (port/third_party/rcheevos, docs/port/RA.md).
+ *
+ * Casual only, by construction:
+ *   - the client is created with hardcore off, and nothing here can turn it
+ *     on: this header names no rc_client type and no hardcore switch, and
+ *     the rc_client object never leaves ra_client.c;
+ *   - every request passes ico_ra_request_is_hardcore before it reaches the
+ *     sender: a request whose `h` field is anything but 0 is refused, counted
+ *     and logged, and never sent;
+ *   - with hardcore off rc_client neither runs nor submits leaderboards.
+ *
+ * Memory: the game's memory as RetroAchievements addresses it (PlayStation 2
+ * EE RAM from 0, the scratchpad from 0x02000000) is read through a function
+ * of ico_gs_peek's shape (port/include/ico_gamestate.h), one byte at a time.
+ * An address it does not serve reads as 0 bytes, which rc_client takes as
+ * invalid memory (the achievement that reads it stays off); each distinct
+ * one is logged once and listed (ico_ra_unserved_*), so a signed-in run
+ * names every address the set needs.  Reads happen only inside ico_ra_frame
+ * and ico_ra_idle (background reads are off).
+ *
+ * Network: none here.  Every request goes to IcoRaHost.send with its URL,
+ * POST body, content type and the User-Agent; the answer comes back through
+ * ico_ra_reply, on the thread that calls ico_ra_frame and ico_ra_idle.
+ *
+ * Nothing in the game calls this yet.
+ */
+#ifndef ICO_PORT_RA_CLIENT_H
+#define ICO_PORT_RA_CLIENT_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct IcoRa IcoRa;
+
+/* ico_gs_peek's shape: size (1, 2 or 4) bytes at the EE address addr into
+   *out, little endian; 0, or -1 for an address it does not serve */
+typedef int (*IcoRaPeekFn)(unsigned int addr, unsigned int size, unsigned int *out);
+
+/* One request to the server.  post_data NULL: a GET (content_type NULL too).
+   The strings live for the send call only (rc_client frees the request when
+   it returns): a sender that answers later copies them. */
+typedef struct IcoRaRequest {
+    const char *url;
+    const char *post_data;
+    const char *content_type;
+    const char *user_agent;
+} IcoRaRequest;
+
+/* One outstanding request: answered exactly once with ico_ra_reply */
+typedef struct IcoRaReply IcoRaReply;
+typedef void (*IcoRaSendFn)(void *user, const IcoRaRequest *req, IcoRaReply *reply);
+
+/* http_status: the HTTP status, or ICO_RA_REPLY_FAILED (no answer, not to be
+   retried) or ICO_RA_REPLY_RETRY (no answer, rc_client may retry: a timeout,
+   no network); body is then the error's text.  Frees reply. */
+#define ICO_RA_REPLY_FAILED (-1) /* rcheevos RC_API_SERVER_RESPONSE_CLIENT_ERROR */
+#define ICO_RA_REPLY_RETRY (-2)  /* rcheevos RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR */
+void ico_ra_reply(IcoRaReply *reply, int http_status, const char *body, size_t body_len);
+
+/* the end of a login or a game load: ok 1, or 0 with the error's text */
+typedef void (*IcoRaDoneFn)(void *user, int ok, const char *error);
+
+enum {
+    ICO_RA_EV_UNLOCK = 1,     /* an achievement was earned (id, title) */
+    ICO_RA_EV_GAME_COMPLETED, /* every achievement of the game earned */
+    ICO_RA_EV_SERVER_ERROR,   /* a request failed and will not be retried */
+    ICO_RA_EV_DISCONNECTED,   /* an unlock is waiting for the server */
+    ICO_RA_EV_RECONNECTED     /* every waiting unlock went through */
+};
+
+typedef struct IcoRaEvent {
+    int kind;
+    unsigned int id;   /* the achievement's, for ICO_RA_EV_UNLOCK */
+    const char *title; /* the achievement's, or the error's text; may be NULL */
+} IcoRaEvent;
+
+typedef void (*IcoRaEventFn)(void *user, const IcoRaEvent *ev);
+
+typedef struct IcoRaHost {
+    IcoRaPeekFn peek; /* required */
+    IcoRaSendFn send; /* required */
+    void *send_user;
+    IcoRaEventFn event; /* NULL: events are only logged */
+    void *event_user;
+    /* the User-Agent's parts: the package label (ICO_VERSION_LABEL, "" for
+       a development build) and the platform text the start's summary
+       names ("Windows x64"); NULL or "" leaves the system part out */
+    const char *version;
+    const char *os;
+} IcoRaHost;
+
+/* NULL when host lacks peek or send, or out of memory */
+IcoRa *ico_ra_create(const IcoRaHost *host);
+void ico_ra_destroy(IcoRa *ra);
+
+/* Sign-in: a password once, then the token the server gave
+   (ico_ra_user_token) for every later start.  0 when the request started. */
+int ico_ra_login_password(IcoRa *ra, const char *user, const char *password, IcoRaDoneFn done,
+                          void *done_user);
+int ico_ra_login_token(IcoRa *ra, const char *user, const char *token, IcoRaDoneFn done,
+                       void *done_user);
+/* the signed-in user's name and token (what to keep), NULL before */
+const char *ico_ra_user_name(const IcoRa *ra);
+const char *ico_ra_user_token(const IcoRa *ra);
+
+/* Loads the set for the disc whose RetroAchievements hash (32 lowercase hex
+   digits) is hash.  0 when the request started; done runs once the set is
+   in place, which is at an ico_ra_frame or ico_ra_idle after the server's
+   last answer (memory is read there only). */
+int ico_ra_load_game(IcoRa *ra, const char *hash, IcoRaDoneFn done, void *done_user);
+void ico_ra_unload_game(IcoRa *ra);
+
+/* once per game frame (the achievements' conditions), and while the game
+   does not run frames (the queue: retries, the session's ping) */
+void ico_ra_frame(IcoRa *ra);
+void ico_ra_idle(IcoRa *ra);
+
+/* the User-Agent every request carries */
+const char *ico_ra_user_agent(const IcoRa *ra);
+/* "ICO-PC/<version> (<os>) <clause>" into out (at most n bytes with the
+   end): the version without a leading 'v', "0.0.0-dev" when empty; every
+   character that cannot stand in its part (space, '/', parentheses in the
+   version; parentheses in the system part) becomes '-'.  The length. */
+#define ICO_RA_USER_AGENT_MAX 256
+size_t ico_ra_user_agent_format(char *out, size_t n, const char *version, const char *os,
+                                const char *clause);
+
+/* 1 when the request's URL query or POST body has an `h` field that is not
+   "0" (the field rcheevos fills from its hardcore state) */
+int ico_ra_request_is_hardcore(const char *url, const char *post_data);
+/* requests refused by that check (always 0 unless something is wrong) */
+unsigned int ico_ra_refused(const IcoRa *ra);
+
+/* The addresses the set read that the port does not serve, in the order
+   first read, at most ICO_RA_UNSERVED_MAX listed (the rest counted). */
+#define ICO_RA_UNSERVED_MAX 256
+unsigned int ico_ra_unserved_count(const IcoRa *ra);
+unsigned int ico_ra_unserved_address(const IcoRa *ra, unsigned int i);
+/* every read that came back short (the same address counts each time) */
+unsigned int ico_ra_unserved_reads(const IcoRa *ra);
+
+/* the bytes rc_client's progress takes for the loaded set (0 without one) */
+size_t ico_ra_progress_size(IcoRa *ra);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

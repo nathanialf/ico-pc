@@ -333,6 +333,7 @@ present_hist 0.00
 present_latency 0.00
 present_stall_block 0.00
 pump_watch 0.00
+ra_client 0.01  # estimate: by hand (RACORE), 0.00 s local (-O2, unsanitized, 0.001 s wall), CPU only: a fake server answering 5 requests and about 50 frames of a 3-achievement set
 rc_tools_binary 0.19
 rc_tools_gate 48.71
 rd_a1x_form_ab 243.00  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 1.62

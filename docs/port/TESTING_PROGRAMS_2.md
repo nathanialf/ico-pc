@@ -822,6 +822,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   appended after a blank line and cut to the box with its NUL, the end box naming the report zip
   or the log and ending with the words, a full box unchanged.
 
+## port/ra/test
+
+- `ra_client_test.c`: RetroAchievements in casual mode (`port/ra/ra_client.c`,
+  [RA.md](RA.md)) against a fake server behind the send function: sign-in with a password and
+  then with the kept token, the game's set (two achievements on a served story-flag byte and the
+  served play-time word, one on an address the port does not serve, one leaderboard), the session
+  and the unlocks, with the memory of two of the European disc's peek rows. Asserts: no memory
+  read before a frame or idle, each unlock requested once while its condition stays true, the
+  unserved address listed once and its achievement never asked for, the leaderboard never sent,
+  every request's `h` field 0 (and at least three of them carried one), the User-Agent on every
+  request and its form, the hardcore check on bodies and URLs, and that `ra_client.h` names no
+  rcheevos client type and no hardcore switch (`ra_client`).
+
 ## port/render/test
 
 - `rd_release_mali_gate.cmake` (`rd_release_mali_gate`, `_enh`, `_full`: one setting a test on the list's
