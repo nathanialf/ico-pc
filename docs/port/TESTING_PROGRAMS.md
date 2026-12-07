@@ -1957,8 +1957,9 @@ The graphics layer's test programs have a page of their own:
 - `settings_light_test.c`: Controls > Light bar: shown only while the `ICO_PAD_FAKE` pads include
   one with an RGB light (hidden with no query, no pad, a pad without a light, a Steam virtual pad
   reporting PS5), title and pause, phone and computer; after Vibration, On by default, its note,
-  Right to Off saving `[input] light_bar = false` alone, read back; the fullest Controls page of
-  twenty-one rows fits (`settings_light`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#pages),
+  Right to Off saving `[input] light_bar = false` alone, read back; the fullest Controls page
+  (`ICO_PAD_FAKE=ps5+light+axis`: Light bar and Trigger stages both shown, in that order around
+  Button pictures) of twenty-two rows fits (`settings_light`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#pages),
   [INPUT.md](INPUT.md#the-light-bar)).
 - `settings_backup_test.c`: Options > Extras > Back up your data and Restore from a backup over
   a fake `UiBackupHost` (`settings_backup`, and on the other discs `_jpn`, `_kor`, `_cn`: the rows

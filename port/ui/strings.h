@@ -279,6 +279,12 @@ typedef enum UiStrId {
     UI_STR_PAD_DPAD_RIGHT,
     UI_STR_PAD_L2,
     UI_STR_PAD_R2,
+    UI_STR_PAD_MISC1, /* a pad's extra buttons (SDL's misc1..misc6) */
+    UI_STR_PAD_MISC2,
+    UI_STR_PAD_MISC3,
+    UI_STR_PAD_MISC4,
+    UI_STR_PAD_MISC5,
+    UI_STR_PAD_MISC6,
     UI_STR_PAD_LSTICK_LEFT,
     UI_STR_PAD_LSTICK_RIGHT,
     UI_STR_PAD_LSTICK_UP,
@@ -287,6 +293,8 @@ typedef enum UiStrId {
     UI_STR_PAD_RSTICK_RIGHT,
     UI_STR_PAD_RSTICK_UP,
     UI_STR_PAD_RSTICK_DOWN,
+    UI_STR_PAD_L2_FULL, /* the triggers' full pulls (port/input/trigger_stages.h) */
+    UI_STR_PAD_R2_FULL,
     UI_STR_VAL_UNCAPPED,
     UI_STR_FPS_UNIT,
     UI_STR_VIDEO_MODE_TITLE_ONLY,
@@ -1129,6 +1137,14 @@ typedef enum UiStrId {
        carry English */
     UI_STR_OPT_LIGHT_BAR,
     UI_STR_LIGHT_BAR_NOTE,
+    /* v0.12.2, Controls > Trigger stages ([input] trigger_stages,
+       port/input/trigger_stages.h) and its note; the plain triggers' names
+       on Remap controls while it is on (the full pulls' are with the
+       gamepad sources above); the community tables carry English */
+    UI_STR_OPT_TRIGGER_STAGES,
+    UI_STR_TRIGGER_STAGES_NOTE,
+    UI_STR_PAD_L2_HALF,
+    UI_STR_PAD_R2_HALF,
     UI_STR_COUNT
 } UiStrId;
 

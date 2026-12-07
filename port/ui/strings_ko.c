@@ -188,6 +188,12 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_PAD_DPAD_RIGHT] = "방향 키 오른쪽",
     [UI_STR_PAD_L2] = "L2",
     [UI_STR_PAD_R2] = "R2",
+    [UI_STR_PAD_MISC1] = "추가 버튼 1",
+    [UI_STR_PAD_MISC2] = "추가 버튼 2",
+    [UI_STR_PAD_MISC3] = "추가 버튼 3",
+    [UI_STR_PAD_MISC4] = "추가 버튼 4",
+    [UI_STR_PAD_MISC5] = "추가 버튼 5",
+    [UI_STR_PAD_MISC6] = "추가 버튼 6",
     [UI_STR_PAD_LSTICK_LEFT] = "왼쪽 스틱 왼쪽",
     [UI_STR_PAD_LSTICK_RIGHT] = "왼쪽 스틱 오른쪽",
     [UI_STR_PAD_LSTICK_UP] = "왼쪽 스틱 위",
@@ -196,6 +202,8 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_PAD_RSTICK_RIGHT] = "오른쪽 스틱 오른쪽",
     [UI_STR_PAD_RSTICK_UP] = "오른쪽 스틱 위",
     [UI_STR_PAD_RSTICK_DOWN] = "오른쪽 스틱 아래",
+    [UI_STR_PAD_L2_FULL] = "L2 (끝까지)",
+    [UI_STR_PAD_R2_FULL] = "R2 (끝까지)",
     [UI_STR_VAL_UNCAPPED] = "무제한",
     [UI_STR_FPS_UNIT] = "fps",
     [UI_STR_VIDEO_MODE_TITLE_ONLY] = "타이틀 화면에서만",
@@ -934,4 +942,9 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_LIGHT_BAR] = "라이트 바",
     [UI_STR_LIGHT_BAR_NOTE] =
         "컨트롤러의 빛이 게임에 맞게 바뀝니다(요르다, 공격받을 때, 저장, 게임 오버). 끔: 게임이 빛을 바꾸지 않습니다.",
+    [UI_STR_OPT_TRIGGER_STAGES] = "트리거 2단계",
+    [UI_STR_TRIGGER_STAGES_NOTE] =
+        "절반: 당기기 시작하면 L2나 R2입니다. 끝까지: 끝까지 당기면 다른 버튼이 되며, 키 할당에서 동작을 정하기 전에는 아무 일도 하지 않습니다.",
+    [UI_STR_PAD_L2_HALF] = "L2 (절반)",
+    [UI_STR_PAD_R2_HALF] = "R2 (절반)",
 };

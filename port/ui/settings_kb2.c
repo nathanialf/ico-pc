@@ -11,6 +11,7 @@
 #include "layout_ext.h"     /* LT_PAD_* */
 #include "layout_texture.h" /* lt_item_select_disable */
 #include "strings.h"
+#include "settings_remap.h" /* ui__pad_source_name */
 
 extern void CUR_SE(void); /* layout_action.c: the menus' sounds */
 extern void POSITIVE_SE(void);
@@ -85,8 +86,7 @@ static void rowText(const IcoBindings *b, int row, int gamepad, char *buf, size_
         if (src[i] == 0) {
             continue;
         }
-        const char *name = gamepad ? ui_str((UiStrId)(UI_STR_PAD_SOUTH + src[i] - ICO_GP_SOUTH))
-                                   : ico_key_name(src[i]);
+        const char *name = gamepad ? ui__pad_source_name(b, src[i]) : ico_key_name(src[i]);
         snprintf(buf + n, size - n, "%s%s", n ? ", " : "", name);
         n = strlen(buf);
     }

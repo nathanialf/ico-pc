@@ -46,6 +46,7 @@
 #include "settings_unused.h"     /* Extras > Unused content's host */
 #include "settings_variants.h"   /* the game variants rows' values, notes and rule */
 #include "settings_zoom_keep.h"  /* Gameplay > Cutscenes > Keep zoom between shots */
+#include "settings_stages.h"     /* Controls > Trigger stages */
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
 #include "settings_light.h"      /* Controls > Light bar */
@@ -222,9 +223,9 @@ static int entryGame(int e)
 #define PAL_NEW_GAME_Y 165
 #define PAL_COPYRIGHT_Y 195
 
-/* Controls' twenty-one (the most a page has: its Touch screen link and Back
+/* Controls' twenty-two (the most a page has: its Touch screen link and Back
    included), and the rc builds' Share a bug report on Main (ICO_RC_TOOLS) */
-#define MAX_ROWS (21 + ICO_RC_TOOLS)
+#define MAX_ROWS (22 + ICO_RC_TOOLS)
 
 typedef struct Row {
     int opt;   /* UiSettingsOpt */
@@ -2022,6 +2023,8 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return onOff(liveBindings()->camera_invert_y);
     case UI_OPT_KEYBOARD_P2:
         return onOff(liveBindings()->keyboard_p2); /* [input] keyboard_p2 */
+    case UI_OPT_TRIGGER_STAGES:
+        return onOff(liveBindings()->trigger_stages); /* [input] trigger_stages */
     case UI_OPT_MOUSE_SPEED: {
         const float v = liveBindings()->mouse_camera_speed;
         if (v >= kMouseCamSpeed[N_OF(kMouseCamSpeed) - 1]) {
@@ -2256,6 +2259,9 @@ static int optShown(int opt, int link)
     }
     if (opt == UI_OPT_ZOOM_KEEP) {
         return ui__zoom_keep_shown(); /* the discs with the cutscene look-around */
+    }
+    if (opt == UI_OPT_TRIGGER_STAGES) {
+        return ui__stages_shown(); /* a pad with an analog trigger connected */
     }
     if (isGameOpt(opt) && onTitle()) {
         return 0;
@@ -2713,6 +2719,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     case UI_OPT_KEYBOARD_P2:
         liveBindings()->keyboard_p2 = !liveBindings()->keyboard_p2;
+        s_dirtyBindings = 1;
+        break;
+    case UI_OPT_TRIGGER_STAGES: /* live from the next vsync (input_sdl.c) */
+        ui__stages_step();
         s_dirtyBindings = 1;
         break;
     case UI_OPT_MOUSE_SPEED: {
@@ -3366,6 +3376,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
         addNote(pg, UI_OPT_CAMERA_RESET, UI_STR_CAMERA_RESET_NOTE);
         addNote(pg, UI_OPT_YORDA_LOOK, UI_STR_YORDA_LOOK_NOTE);
         addNote(pg, UI_OPT_BUTTON_PICTURES, UI_STR_BUTTON_PICTURES_NOTE);
+        addNote(pg, UI_OPT_TRIGGER_STAGES, UI_STR_TRIGGER_STAGES_NOTE);
         addNote(pg, UI_OPT_STICK_FIX, UI_STR_STICK_FIX_ALSO_NOTE);
         addNote(pg, UI_OPT_CAMERA_INVERT_X, UI_STR_CAMERA_INVERT_NOTE);
         addNote(pg, UI_OPT_CAMERA_INVERT_Y, UI_STR_CAMERA_INVERT_NOTE);
@@ -4030,7 +4041,9 @@ static void build(void)
         UI_STR_OPT_VOICE_VOL, UI_STR_OPT_OUTPUT,    UI_STR_OPT_DEVICE,
         UI_STR_BACK};
     /* the game's Button configuration and Vibration after Remap, from the
-       pause menu, then Light bar (with a pad that has one), Button pictures, Hold type, Zoom type, Camera reset and Look at Yorda; Invert
+       pause menu, then Light bar (with a pad that has one, settings_light.h),
+       Button pictures, Trigger stages (with a pad whose triggers are analog,
+       settings_stages.h), Hold type, Zoom type, Camera reset and Look at Yorda; Invert
        camera left/right and up/down after Stick fix; the Touch screen page's
        link before Back, with a touch screen; the mouse camera's five rows
        (not on Android; its inversion is Invert camera up/down); Keyboard for player 2 after Circle back (settings_kb2.h) */
@@ -4039,6 +4052,7 @@ static void build(void)
                                   UI_OPT_VIBRATION,
                                   UI_OPT_LIGHT_BAR,
                                   UI_OPT_BUTTON_PICTURES,
+                                  UI_OPT_TRIGGER_STAGES,
                                   UI_OPT_HOLD_TYPE,
                                   UI_OPT_ZOOM_TYPE,
                                   UI_OPT_CAMERA_RESET,
@@ -4059,7 +4073,8 @@ static void build(void)
     static const int ctlStrs[] = {
         UI_STR_OPT_REMAP,           UI_STR_OPT_BUTTON_CONFIG, UI_STR_OPT_VIBRATION,
         UI_STR_OPT_LIGHT_BAR,
-        UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_HOLD_TYPE,     UI_STR_OPT_ZOOM_TYPE,
+        UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_TRIGGER_STAGES,
+        UI_STR_OPT_HOLD_TYPE,       UI_STR_OPT_ZOOM_TYPE,
         UI_STR_OPT_CAMERA_RESET,    UI_STR_OPT_YORDA_LOOK,    UI_STR_OPT_STICK_FIX,
         UI_STR_OPT_CAMERA_INVERT_X, UI_STR_OPT_CAMERA_INVERT_Y,
         UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,
@@ -4068,7 +4083,7 @@ static void build(void)
         UI_STR_BACK};
     /* clang-format on */
     static const int ctlLinks[] = {
-        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
         UI_PAGE_TOUCH, -1};
     /* Controls > Touch screen: the overlay's three rows, then the layout
        editor's (Edit layout opens UI_PAGE_TOUCH_LAYOUT) */

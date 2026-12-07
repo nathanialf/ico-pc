@@ -186,6 +186,12 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_PAD_DPAD_RIGHT] = "Kreuz rechts",
     [UI_STR_PAD_L2] = "L2",
     [UI_STR_PAD_R2] = "R2",
+    [UI_STR_PAD_MISC1] = "Extra-Taste 1",
+    [UI_STR_PAD_MISC2] = "Extra-Taste 2",
+    [UI_STR_PAD_MISC3] = "Extra-Taste 3",
+    [UI_STR_PAD_MISC4] = "Extra-Taste 4",
+    [UI_STR_PAD_MISC5] = "Extra-Taste 5",
+    [UI_STR_PAD_MISC6] = "Extra-Taste 6",
     [UI_STR_PAD_LSTICK_LEFT] = "L-Stick links",
     [UI_STR_PAD_LSTICK_RIGHT] = "L-Stick rechts",
     [UI_STR_PAD_LSTICK_UP] = "L-Stick oben",
@@ -194,6 +200,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_PAD_RSTICK_RIGHT] = "R-Stick rechts",
     [UI_STR_PAD_RSTICK_UP] = "R-Stick oben",
     [UI_STR_PAD_RSTICK_DOWN] = "R-Stick unten",
+    [UI_STR_PAD_L2_FULL] = "L2 (voll)",
+    [UI_STR_PAD_R2_FULL] = "R2 (voll)",
     [UI_STR_VAL_UNCAPPED] = "Unbegrenzt",
     [UI_STR_FPS_UNIT] = "fps",
     [UI_STR_VIDEO_MODE_TITLE_ONLY] = "nur Titel",
@@ -955,4 +963,9 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_LIGHT_BAR_NOTE] =
         ("Das Licht des Controllers folgt dem Spiel: Yorda, ein Treffer, das Speichern, "
          "Game Over. Aus: Das Spiel lässt das Licht, wie es ist."),
+    [UI_STR_OPT_TRIGGER_STAGES] = "Zweistufige Trigger",
+    [UI_STR_TRIGGER_STAGES_NOTE] =
+        "Halb: leicht ziehen, wie L2 oder R2. Voll: ganz durchziehen, eine eigene Taste für die Tastenbelegung.",
+    [UI_STR_PAD_L2_HALF] = "L2 (halb)",
+    [UI_STR_PAD_R2_HALF] = "R2 (halb)",
 };

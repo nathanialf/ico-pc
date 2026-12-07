@@ -977,4 +977,18 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_OPT_ZOOM_KEEP] = NULL, /* "Keep zoom between shots" */
     /* "In cutscenes, a zoom you hold with R2 (or turn on with Toggle) stays when the shot changes, instead of starting again." */
     [UI_STR_ZOOM_KEEP_NOTE] = NULL,
+    /* ---- new since v0.12.1: English until translated ---- */
+    [UI_STR_PAD_MISC1] = NULL,          /* "Extra 1" */
+    [UI_STR_PAD_MISC2] = NULL,          /* "Extra 2" */
+    [UI_STR_PAD_MISC3] = NULL,          /* "Extra 3" */
+    [UI_STR_PAD_MISC4] = NULL,          /* "Extra 4" */
+    [UI_STR_PAD_MISC5] = NULL,          /* "Extra 5" */
+    [UI_STR_PAD_MISC6] = NULL,          /* "Extra 6" */
+    [UI_STR_PAD_L2_FULL] = NULL,        /* "L2 (full)" */
+    [UI_STR_PAD_R2_FULL] = NULL,        /* "R2 (full)" */
+    [UI_STR_OPT_TRIGGER_STAGES] = NULL, /* "Trigger stages" */
+    /* "Half: a light pull, as L2 or R2. Full: all the way down, a button of its own for Remap controls." */
+    [UI_STR_TRIGGER_STAGES_NOTE] = NULL,
+    [UI_STR_PAD_L2_HALF] = NULL, /* "L2 (half)" */
+    [UI_STR_PAD_R2_HALF] = NULL, /* "R2 (half)" */
 };

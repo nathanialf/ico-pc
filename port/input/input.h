@@ -226,7 +226,13 @@ enum {
 
 /* Gamepad sources by position (SDL's gamepad layout names). The first
    ICO_GP_BUTTONS carry a value 0..1 (triggers are analog); the stick
-   directions are derived from the axes at half deflection. */
+   directions are derived from the axes at half deflection. MISC1..MISC6
+   are SDL's extra buttons (SDL_GAMEPAD_BUTTON_MISC1..6: a pad's share,
+   capture or microphone button, a GameCube controller's trigger clicks as
+   misc3 and misc4, ...), bindable like any button and bound to nothing by
+   default. The two full-pull sources come last: derived from the trigger's
+   value like the stick directions from the axes (trigger_stages.h), they
+   carry no value of their own. */
 enum {
     ICO_GP_NONE = 0,
     ICO_GP_SOUTH,
@@ -245,6 +251,12 @@ enum {
     ICO_GP_DPRIGHT,
     ICO_GP_LTRIGGER,
     ICO_GP_RTRIGGER,
+    ICO_GP_MISC1,
+    ICO_GP_MISC2,
+    ICO_GP_MISC3,
+    ICO_GP_MISC4,
+    ICO_GP_MISC5,
+    ICO_GP_MISC6,
     ICO_GP_BUTTONS, /* count of the value sources, with NONE */
     ICO_GP_LX_NEG = ICO_GP_BUTTONS,
     ICO_GP_LX_POS,
@@ -254,8 +266,17 @@ enum {
     ICO_GP_RX_POS,
     ICO_GP_RY_NEG,
     ICO_GP_RY_POS,
+    /* the full pull of each trigger ("lefttrigger_full",
+       "righttrigger_full"; trigger_stages.h): with [input] trigger_stages
+       off they read as the plain trigger */
+    ICO_GP_LTRIGGER_FULL,
+    ICO_GP_RTRIGGER_FULL,
     ICO_GP_COUNT
 };
+
+/* the end of the stick half-axes: the sources from ICO_GP_BUTTONS up to
+   here are derived from IcoInputRaw.axis */
+#define ICO_GP_AXIS_END ICO_GP_LTRIGGER_FULL
 
 /* Mouse buttons: 1 left, 2 right, 3 middle, 4 x1, 5 x2 (0 none). */
 #define ICO_MOUSE_BUTTONS 6
@@ -269,6 +290,12 @@ typedef struct IcoInputRaw {
     float gp[ICO_GP_BUTTONS]; /* 0..1; all gamepads merged (max) */
     float axis[4];            /* lx ly rx ry, -1..1, y down; merged (largest magnitude) */
     int gamepads;             /* how many are connected */
+    /* each trigger's stages (left, right; ICO_STAGE_* bits,
+       trigger_stages.h), from the pad's own hysteresis
+       (ico_trigger_stages_sample; merged: OR of the pads'); 0 when nothing
+       filled them (a test's snapshot, the headless build): the trigger then
+       reads at half as without the option */
+    unsigned char stage[2];
 } IcoInputRaw;
 
 #define ICO_BIND_MAX 4
@@ -351,6 +378,16 @@ typedef struct IcoBindings {
     int keyboard_p2;
     unsigned char kb2[ICO_T_COUNT][ICO_BIND_MAX];
     unsigned char walk2[ICO_BIND_MAX];
+    /* [input] trigger_stages (default off; Settings > Controls, shown
+       while a pad with an analog trigger is connected): each analog
+       trigger is two sources, the half pull (lefttrigger / righttrigger,
+       on from ICO_TRIGGER_HALF_ON and on through the full pull) and the
+       full pull (lefttrigger_full / righttrigger_full, on from
+       ICO_TRIGGER_FULL_ON), each with its own hysteresis per pad
+       (trigger_stages.h). Off: every trigger name reads at half
+       (BUTTON_ON), the _full ones as the plain trigger. The menus' word
+       (gp_menu_word) reads the triggers through the same stages. */
+    int trigger_stages;
 } IcoBindings;
 
 /* The defaults, the same on every platform. */
@@ -397,8 +434,11 @@ enum { ICO_SRC_NONE = 0, ICO_SRC_KEY = 1, ICO_SRC_MOUSE = 2, ICO_SRC_PAD = 3 };
 
 /* The device layer reports every new press here (input_sdl.c: a key down, a
    mouse button down, a gamepad button or trigger crossing half, a stick
-   axis crossing half: ICO_GP_*_NEG/POS); code is an ICO_KEY_*, a mouse
-   button 1..5 or an ICO_GP_*. */
+   axis crossing half: ICO_GP_*_NEG/POS; with [input] trigger_stages on, a
+   trigger when its pull is released instead: ICO_GP_*TRIGGER_FULL when the
+   pull reached the full stage, the plain trigger otherwise,
+   trigger_stages.h ico_trigger_capture_step); code is an ICO_KEY_*, a
+   mouse button 1..5 or an ICO_GP_*. */
 void ico_input_note_press(int kind, int code);
 /* The last press: returns a sequence number that changes with every press
    (0 before the first), kind and code when not NULL. The remap screen's
@@ -532,7 +572,7 @@ extern const char *const ico_mouse_names[ICO_MOUSE_BUTTONS];
    already in the file, as a string ("Space", "Tab, Backquote", "none";
    bindings.c splits a comma list like an array), [input.kb2] (Yorda's
    keys, kb2.c) for each row that holds a key or is already in the file,
-   keyboard_p2, mouse_sensitivity,
+   keyboard_p2, trigger_stages, mouse_sensitivity,
    mouse_camera, camera_invert_x, camera_invert_y (camera_invert_y also
    when it differs from what the file gives, the superseded mouse_invert_y
    included, so a change of the row from an old mouse_invert_y is kept;

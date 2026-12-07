@@ -189,6 +189,12 @@ const char *const
             [UI_STR_PAD_DPAD_RIGHT] = "Croix droite",
             [UI_STR_PAD_L2] = "L2",
             [UI_STR_PAD_R2] = "R2",
+            [UI_STR_PAD_MISC1] = "Bouton extra 1",
+            [UI_STR_PAD_MISC2] = "Bouton extra 2",
+            [UI_STR_PAD_MISC3] = "Bouton extra 3",
+            [UI_STR_PAD_MISC4] = "Bouton extra 4",
+            [UI_STR_PAD_MISC5] = "Bouton extra 5",
+            [UI_STR_PAD_MISC6] = "Bouton extra 6",
             [UI_STR_PAD_LSTICK_LEFT] = "Stick G gauche",
             [UI_STR_PAD_LSTICK_RIGHT] = "Stick G droite",
             [UI_STR_PAD_LSTICK_UP] = "Stick G haut",
@@ -197,6 +203,8 @@ const char *const
             [UI_STR_PAD_RSTICK_RIGHT] = "Stick D droite",
             [UI_STR_PAD_RSTICK_UP] = "Stick D haut",
             [UI_STR_PAD_RSTICK_DOWN] = "Stick D bas",
+            [UI_STR_PAD_L2_FULL] = "L2 (à fond)",
+            [UI_STR_PAD_R2_FULL] = "R2 (à fond)",
             [UI_STR_VAL_UNCAPPED] = "Illimité",
             [UI_STR_FPS_UNIT] = "fps",
             [UI_STR_VIDEO_MODE_TITLE_ONLY] = "titre seul",
@@ -966,4 +974,9 @@ const char *const
             [UI_STR_OPT_LIGHT_BAR] = "Barre lumineuse",
             [UI_STR_LIGHT_BAR_NOTE] =
                 "La lumière de la manette suit le jeu : Yorda, un coup reçu, une sauvegarde, la fin de partie. Désactivée : le jeu ne touche pas à la lumière.",
+            [UI_STR_OPT_TRIGGER_STAGES] = "Gâchettes en deux temps",
+            [UI_STR_TRIGGER_STAGES_NOTE] =
+                "Mi-course : une pression légère, comme L2 ou R2. À fond : un bouton à part, pour Configurer les touches.",
+            [UI_STR_PAD_L2_HALF] = "L2 (mi-course)",
+            [UI_STR_PAD_R2_HALF] = "R2 (mi-course)",
 };

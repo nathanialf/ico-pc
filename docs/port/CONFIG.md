@@ -384,6 +384,7 @@ The bindings and the input switches, applied over the defaults at start
 | `touch_size` | string | `"medium"` | `small`, `medium`, `large` |
 | `touch_opacity` | number | `75` | 10..100 |
 | `button_pictures` | string | `"auto"` | `auto`, `playstation`, `xbox`, `nintendo`, `wii_classic` (Options > Controls > Button pictures) |
+| `trigger_stages` | bool | `false` | Options > Controls > Trigger stages (the row shows only while a controller with an analog trigger is connected; hidden, it keeps its value): each analog trigger a half pull (`lefttrigger` / `righttrigger`, on at 0.20) and a full pull (`lefttrigger_full` / `righttrigger_full`, on at 0.90), [INPUT.md](INPUT.md#trigger-stages); off, every trigger name reads at half as before; not a simulation key (a pad recording keeps the frame after it); written when it differs from the default or is in the file |
 
 `button_pictures` is not read by the input layer: `port/game/options.c` (`ico_opt_button_pictures`,
 `ico_opt_button_pictures_store`) reads and writes it, and another word reads as `auto` with the
@@ -401,7 +402,8 @@ first-run file writes it under `[input]`.
 The bindings themselves are `kb.<target>`, `mouse.<target>` and `pad.<target>` for each pad target
 (`cross`, `circle`, `lstick_up`, ...; `bindings.c` (`target_names`)), plus `kb.walk`; a value is
 one name or an array of names from `port/input/keys.def`, the mouse buttons and the gamepad
-sources. A key or value that does not parse is logged and skipped (`ico_bindings_set`). The writer
+sources (among them the extra buttons `misc1` .. `misc6` and the full pulls `lefttrigger_full`,
+`righttrigger_full`, none bound by default; [INPUT.md](INPUT.md#trigger-stages)). A key or value that does not parse is logged and skipped (`ico_bindings_set`). The writer
 puts back only what differs from the defaults or is already in the file
 (`port/input/input.h` (`ico_input_write_bindings`)). [INPUT.md](INPUT.md) has the bindings.
 

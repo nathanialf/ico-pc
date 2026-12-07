@@ -143,6 +143,7 @@ void ico_kb2_player2(const IcoBindings *b, const IcoInputRaw *pad, const unsigne
     memset(&raw, 0, sizeof(raw));
     memcpy(raw.gp, pad->gp, sizeof(raw.gp));
     memcpy(raw.axis, pad->axis, sizeof(raw.axis));
+    memcpy(raw.stage, pad->stage, sizeof(raw.stage)); /* its triggers' stages */
     raw.gamepads = pad->gamepads;
     raw.dt = pad->dt;
     p2.keyboard = 0;

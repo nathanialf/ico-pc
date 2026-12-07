@@ -185,6 +185,12 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_PAD_DPAD_RIGHT] = "方向鍵右",
     [UI_STR_PAD_L2] = "L2",
     [UI_STR_PAD_R2] = "R2",
+    [UI_STR_PAD_MISC1] = "其他按鈕 1",
+    [UI_STR_PAD_MISC2] = "其他按鈕 2",
+    [UI_STR_PAD_MISC3] = "其他按鈕 3",
+    [UI_STR_PAD_MISC4] = "其他按鈕 4",
+    [UI_STR_PAD_MISC5] = "其他按鈕 5",
+    [UI_STR_PAD_MISC6] = "其他按鈕 6",
     [UI_STR_PAD_LSTICK_LEFT] = "左搖桿左",
     [UI_STR_PAD_LSTICK_RIGHT] = "左搖桿右",
     [UI_STR_PAD_LSTICK_UP] = "左搖桿上",
@@ -193,6 +199,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_PAD_RSTICK_RIGHT] = "右搖桿右",
     [UI_STR_PAD_RSTICK_UP] = "右搖桿上",
     [UI_STR_PAD_RSTICK_DOWN] = "右搖桿下",
+    [UI_STR_PAD_L2_FULL] = "L2（全按）",
+    [UI_STR_PAD_R2_FULL] = "R2（全按）",
     [UI_STR_VAL_UNCAPPED] = "不限制",
     [UI_STR_FPS_UNIT] = "fps",
     [UI_STR_VIDEO_MODE_TITLE_ONLY] = "僅標題畫面",
@@ -904,4 +912,9 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_LIGHT_BAR] = "控制器光色",
     [UI_STR_LIGHT_BAR_NOTE] =
         "控制器的光色會隨遊戲變化（Yorda、受到攻擊、存檔、遊戲結束）。關閉：遊戲不會改變光色。",
+    [UI_STR_OPT_TRIGGER_STAGES] = "L2/R2 兩階",
+    [UI_STR_TRIGGER_STAGES_NOTE] =
+        "輕按：輕輕按下即為 L2 或 R2。全按：完全按下是另一個按鈕，在按鍵對應中指定動作前不會有作用。",
+    [UI_STR_PAD_L2_HALF] = "L2（輕按）",
+    [UI_STR_PAD_R2_HALF] = "R2（輕按）",
 };

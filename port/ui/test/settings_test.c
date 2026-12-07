@@ -138,6 +138,7 @@ static void testBuild(void)
                                   UI_OPT_VIBRATION,
                                   UI_OPT_LIGHT_BAR,
                                   UI_OPT_BUTTON_PICTURES,
+                                  UI_OPT_TRIGGER_STAGES,
                                   UI_OPT_HOLD_TYPE,
                                   UI_OPT_ZOOM_TYPE,
                                   UI_OPT_CAMERA_RESET,
@@ -158,7 +159,8 @@ static void testBuild(void)
     static const int ctlStrs[] = {
         UI_STR_OPT_REMAP,           UI_STR_OPT_BUTTON_CONFIG, UI_STR_OPT_VIBRATION,
         UI_STR_OPT_LIGHT_BAR,
-        UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_HOLD_TYPE,     UI_STR_OPT_ZOOM_TYPE,
+        UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_TRIGGER_STAGES,
+        UI_STR_OPT_HOLD_TYPE,       UI_STR_OPT_ZOOM_TYPE,
         UI_STR_OPT_CAMERA_RESET,    UI_STR_OPT_YORDA_LOOK,    UI_STR_OPT_STICK_FIX,
         UI_STR_OPT_CAMERA_INVERT_X, UI_STR_OPT_CAMERA_INVERT_Y,
         UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,
@@ -283,8 +285,8 @@ static void testBuild(void)
     CHECK(labelsAre(UI_PAGE_DISPLAY, dispOpts, dispStrs, 9),
           "display rows (Frame rate without a framerate key)");
     CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 7), "audio rows");
-    CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 21),
-          "controls rows (Light bar among them, hidden without a lit pad)");
+    CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 22),
+          "controls rows (Light bar and Trigger stages among them, hidden without such a pad)");
     CHECK(labelsAre(UI_PAGE_TOUCH, touchOpts, touchStrs, 9), "touch screen rows");
     CHECK(ui_settings_page_rows(UI_PAGE_TOUCH_LAYOUT, NULL, NULL, NULL, 16) == 0,
           "the Edit layout page has no rows");
@@ -292,8 +294,8 @@ static void testBuild(void)
         /* Touch screen opens its page, Edit layout the editor's */
         int cl[24], co[24];
         const int cn = ui_settings_page_rows(UI_PAGE_CONTROLS, cl, co, NULL, 24);
-        CHECK(cn == 21 && co[19] == UI_OPT_LINK &&
-                  lt_ext_prop(cl[19])->right == ui_settings_page_layout(UI_PAGE_TOUCH),
+        CHECK(cn == 22 && co[20] == UI_OPT_LINK &&
+                  lt_ext_prop(cl[20])->right == ui_settings_page_layout(UI_PAGE_TOUCH),
               "Touch screen opens its page");
     }
     CHECK(labelsAre(UI_PAGE_GAMEPLAY, gameOpts, gameStrs, 11), "gameplay rows");

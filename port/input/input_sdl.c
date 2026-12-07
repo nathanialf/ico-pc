@@ -35,6 +35,7 @@
 #include "touch.h"
 #include "touch_eaten.h"
 #include "touch_edit.h"
+#include "trigger_stages.h"
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__)
 #include "remote_touch.h" /* the remote's fingers (ico_remote_finger_is) */
 #endif
@@ -83,6 +84,10 @@ static unsigned char s_gp_down[ICO_GP_COUNT];
 static unsigned char s_slot_gp_down[MAX_PADS][ICO_GP_COUNT];
 static SDL_JoystickID s_pad_id[MAX_PADS];
 static SDL_Gamepad *s_pad[MAX_PADS];
+/* each slot's trigger stages and their capture on release
+   (trigger_stages.h), reset when a pad opens or closes in the slot */
+static IcoTriggerStages s_stage[MAX_PADS];
+static IcoTriggerCapture s_stage_cap[MAX_PADS];
 
 typedef struct PadIdentity {
     SDL_GUID guid;
@@ -326,6 +331,8 @@ static void open_pad(SDL_JoystickID id)
     s_rumble_age[slot] = 0;
     s_rumble_took[slot] = 0;
     memset(s_slot_gp_down[slot], 0, sizeof(s_slot_gp_down[slot]));
+    ico_trigger_stages_reset(&s_stage[slot]);
+    memset(&s_stage_cap[slot], 0, sizeof(s_stage_cap[slot]));
     pad_caps_read(pad, &caps);
     ico_pad_caps_set(slot, &caps);
     ico_pad_light_sender_open(&s_light, slot, SDL_GetTicks()); /* the colour at the next pump */
@@ -586,6 +593,8 @@ static void close_pad(SDL_JoystickID id)
             s_pad[i] = NULL;
             ico_pad_caps_clear(i);
             ico_pad_light_sender_close(&s_light, i);
+            ico_trigger_stages_reset(&s_stage[i]);
+            memset(&s_stage_cap[i], 0, sizeof(s_stage_cap[i]));
             s_last_high[i] = s_last_low[i] = 0;
             s_rumble_age[i] = 0;
             s_rumble_took[i] = 0;
@@ -683,6 +692,18 @@ int ico_input_sdl_axis_trigger_present(void)
 unsigned int ico_input_sdl_ps5_slots(void)
 {
     return ico_pad_caps_ps5_slots();
+}
+
+int ico_input_sdl_full_stage_active(int slot, int trigger)
+{
+    IcoPadCaps caps;
+
+    if (slot < 0 || slot >= ICO_INPUT_PLAYERS || s_pad[slot] == NULL ||
+        !ico_pad_caps_get(slot, &caps) || trigger < 0 || trigger > 1 ||
+        caps.trigger[trigger] != ICO_PAD_TRIGGER_AXIS) {
+        return 0;
+    }
+    return ico_trigger_stages_full_bound(&s_bind, trigger);
 }
 
 int ico_input_sdl_pad_caps_text(SDL_JoystickID id, char *out, size_t n)
@@ -1125,13 +1146,17 @@ static void sample_pads(void)
         SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_DPAD_UP,
         SDL_GAMEPAD_BUTTON_DPAD_DOWN,      SDL_GAMEPAD_BUTTON_DPAD_LEFT,
         SDL_GAMEPAD_BUTTON_DPAD_RIGHT,     SDL_GAMEPAD_BUTTON_INVALID,
-        SDL_GAMEPAD_BUTTON_INVALID};
+        SDL_GAMEPAD_BUTTON_INVALID,        SDL_GAMEPAD_BUTTON_MISC1,
+        SDL_GAMEPAD_BUTTON_MISC2,          SDL_GAMEPAD_BUTTON_MISC3,
+        SDL_GAMEPAD_BUTTON_MISC4,          SDL_GAMEPAD_BUTTON_MISC5,
+        SDL_GAMEPAD_BUTTON_MISC6};
     static const SDL_GamepadAxis ax[4] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY,
                                           SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY};
     int i, j;
 
     memset(s_raw.gp, 0, sizeof(s_raw.gp));
     memset(s_raw.axis, 0, sizeof(s_raw.axis));
+    memset(s_raw.stage, 0, sizeof(s_raw.stage));
     memset(s_pad_raw, 0, sizeof(s_pad_raw));
     s_raw.gamepads = 0;
     for (i = 0; i < MAX_PADS; i++) {
@@ -1159,6 +1184,20 @@ static void sample_pads(void)
         raw->gp[ICO_GP_RTRIGGER] = v;
         if (v > s_raw.gp[ICO_GP_RTRIGGER]) {
             s_raw.gp[ICO_GP_RTRIGGER] = v;
+        }
+        {
+            /* the triggers' stages through this pad's own hysteresis (an
+               axis trigger staged, a button one at half); the merged
+               snapshot takes the OR of the pads' bits, never a stage of
+               the merged value (trigger_stages.h) */
+            IcoPadCaps caps;
+            int axis[2];
+
+            ico_pad_caps_get(i, &caps);
+            axis[0] = caps.trigger[ICO_PAD_CAPS_LEFT] == ICO_PAD_TRIGGER_AXIS;
+            axis[1] = caps.trigger[ICO_PAD_CAPS_RIGHT] == ICO_PAD_TRIGGER_AXIS;
+            ico_trigger_stages_sample(&s_stage[i], raw, axis);
+            ico_trigger_stages_merge(&s_raw, raw);
         }
         for (j = 0; j < 4; j++) {
             v = axis_f(g, ax[j]);
@@ -1355,7 +1394,7 @@ static void note_pad_kind_presses(void)
         if (s_pad[i] == NULL) {
             continue;
         }
-        for (j = 1; j < ICO_GP_COUNT; j++) {
+        for (j = 1; j < ICO_GP_AXIS_END; j++) {
             float v;
             int down;
 
@@ -1381,12 +1420,27 @@ static void note_pad_kind_presses(void)
 
 /* The gamepad's new presses for the remap screen's capture:
    a button, a trigger past half, a stick axis past half (as a direction
-   source); release below a quarter re-arms it. */
+   source); release below a quarter re-arms it. With [input]
+   trigger_stages on, a trigger is captured when its pull is released
+   instead, per pad: its full pull's source if the pull reached the full
+   stage, else the plain trigger (trigger_stages.h
+   ico_trigger_capture_step); the full-pull sources are never pressed as
+   such. */
 static void note_pad_presses(void)
 {
-    int j;
+    const int stages = s_bind.trigger_stages != 0;
+    int i, j;
 
-    for (j = 1; j < ICO_GP_COUNT; j++) {
+    for (i = 0; i < MAX_PADS; i++) {
+        for (j = 0; j < 2 && s_pad[i] != NULL; j++) {
+            const int src = ico_trigger_capture_step(&s_stage_cap[i], &s_pad_raw[i], j);
+
+            if (src != 0 && stages) {
+                ico_input_note_press(ICO_SRC_PAD, src);
+            }
+        }
+    }
+    for (j = 1; j < ICO_GP_AXIS_END; j++) {
         float v;
         int down;
 
@@ -1399,7 +1453,7 @@ static void note_pad_presses(void)
             v = (j - ICO_GP_LX_NEG) % 2 == 0 ? -x : x;
         }
         down = s_gp_down[j] ? v > 0.25f : v >= 0.5f;
-        if (down && !s_gp_down[j]) {
+        if (down && !s_gp_down[j] && !(stages && (j == ICO_GP_LTRIGGER || j == ICO_GP_RTRIGGER))) {
             ico_input_note_press(ICO_SRC_PAD, j);
         }
         s_gp_down[j] = (unsigned char)down;
@@ -1541,6 +1595,19 @@ void ico_input_sdl_update(void)
         return;
     }
     sample_pads();
+    {
+        /* Trigger stages switched on, or read as on at start: the
+           thresholds, once each time it goes on */
+        static int s_stagesSaid;
+
+        if (s_bind.trigger_stages && !s_stagesSaid) {
+            char text[160];
+
+            ico_trigger_stages_text(text, sizeof(text));
+            fprintf(stderr, "input: %s\n", text);
+        }
+        s_stagesSaid = s_bind.trigger_stages != 0;
+    }
     {
         /* keys kept down for a read they missed (key_hold.h): let go once
            the game's read after their press came */

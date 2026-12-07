@@ -184,6 +184,12 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_PAD_DPAD_RIGHT] = "方向キー右",
     [UI_STR_PAD_L2] = "L2",
     [UI_STR_PAD_R2] = "R2",
+    [UI_STR_PAD_MISC1] = "追加ボタン1",
+    [UI_STR_PAD_MISC2] = "追加ボタン2",
+    [UI_STR_PAD_MISC3] = "追加ボタン3",
+    [UI_STR_PAD_MISC4] = "追加ボタン4",
+    [UI_STR_PAD_MISC5] = "追加ボタン5",
+    [UI_STR_PAD_MISC6] = "追加ボタン6",
     [UI_STR_PAD_LSTICK_LEFT] = "左スティック左",
     [UI_STR_PAD_LSTICK_RIGHT] = "左スティック右",
     [UI_STR_PAD_LSTICK_UP] = "左スティック上",
@@ -192,6 +198,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_PAD_RSTICK_RIGHT] = "右スティック右",
     [UI_STR_PAD_RSTICK_UP] = "右スティック上",
     [UI_STR_PAD_RSTICK_DOWN] = "右スティック下",
+    [UI_STR_PAD_L2_FULL] = "L2（全押し）",
+    [UI_STR_PAD_R2_FULL] = "R2（全押し）",
     [UI_STR_VAL_UNCAPPED] = "無制限",
     [UI_STR_FPS_UNIT] = "fps",
     [UI_STR_VIDEO_MODE_TITLE_ONLY] = "タイトル画面のみ",
@@ -940,4 +948,9 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_LIGHT_BAR] = "ライトバー",
     [UI_STR_LIGHT_BAR_NOTE] =
         "コントローラーのライトがゲームに合わせて変わります（ヨルダ、攻撃を受けたとき、セーブ、ゲームオーバー）。オフ：ゲームはライトを変えません。",
+    [UI_STR_OPT_TRIGGER_STAGES] = "トリガーの2段階",
+    [UI_STR_TRIGGER_STAGES_NOTE] =
+        "半押し：軽く引くとL2かR2になります。全押し：最後まで引くと別のボタンになり、操作の割り当てで割り当てるまで何もしません。",
+    [UI_STR_PAD_L2_HALF] = "L2（半押し）",
+    [UI_STR_PAD_R2_HALF] = "R2（半押し）",
 };

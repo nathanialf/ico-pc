@@ -175,6 +175,13 @@ void ui_settings_set_touch_query(int (*fn)(void));
    hides it (settings_light.c) */
 void ui_settings_set_light_query(int (*fn)(void));
 
+/* Settings > Controls shows its Trigger stages row ([input]
+   trigger_stages) only while fn reports a pad with a trigger on an axis
+   (input_sdl.h ico_input_sdl_axis_trigger_present, served by pad_caps.h);
+   NULL, or 0, hides it.  A hidden row keeps its saved value
+   (settings_stages.c). */
+void ui_settings_set_trigger_stages_query(int (*fn)(void));
+
 /* Settings > Controls > Touch screen > Edit layout (the touch layout
    editor, port/input/touch_edit.h): the device layer's editor and its
    hooks. editor() the one IcoTouchEditor (NULL before init); begin()
@@ -788,6 +795,12 @@ typedef enum UiSettingsOpt {
     /* [input] button_pictures: Auto, PlayStation, Xbox, Nintendo, Wii Classic
        Controller (settings_pads.h), after Vibration */
     UI_OPT_BUTTON_PICTURES,
+    /* Controls > Trigger stages ([input] trigger_stages, Off/On, default
+       Off; port/input/trigger_stages.h): each analog trigger a half pull
+       and a full pull; after Button pictures, shown while a pad with an
+       analog trigger is connected (ui_settings_set_trigger_stages_query,
+       settings_stages.h) */
+    UI_OPT_TRIGGER_STAGES,
     /* Controls > Touch screen: the touch overlay ([input] touch_*) and
        its layout edits ([touch]), shown with a touch screen */
     UI_OPT_TOUCH_MODE,    /* Off, Auto, Always */

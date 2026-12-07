@@ -38,7 +38,8 @@ static const char *const scalar_keys[] = {"keyboard",
                                           "mouse_full_range",
                                           "mouse_return",
                                           "keyboard_p2",
-                                          "light_bar"};
+                                          "light_bar",
+                                          "trigger_stages"};
 
 static const char *const dev_prefix[3] = {"kb.", "mouse.", "pad."};
 
@@ -322,6 +323,14 @@ int ico_input_write_bindings(const IcoBindings *b)
     if (b->keyboard_p2 != def.keyboard_p2 ||
         ico_config_get_string("input.keyboard_p2", NULL) != NULL) {
         if (ico_config_set_bool("input.keyboard_p2", b->keyboard_p2 != 0) != 0) {
+            return -1;
+        }
+        n++;
+    }
+    /* the Trigger stages row */
+    if (b->trigger_stages != def.trigger_stages ||
+        ico_config_get_string("input.trigger_stages", NULL) != NULL) {
+        if (ico_config_set_bool("input.trigger_stages", b->trigger_stages != 0) != 0) {
             return -1;
         }
         n++;

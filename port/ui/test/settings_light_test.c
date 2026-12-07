@@ -11,8 +11,9 @@
  * - On by default, its note; Right steps it Off on the live table, the
  *   save writes [input] light_bar = false and no other key, the config read
  *   back gives Off; stepped On again;
- * - the fullest Controls page (pause menu, a touch screen, the light):
- *   twenty-one rows, the page fits its window.
+ * - the fullest Controls page (pause menu, a touch screen, and from the
+ *   environment's fake ICO_PAD_FAKE=ps5+light+axis both the Light bar and
+ *   the Trigger stages rows): twenty-two rows, the page fits its window.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "pad_caps.h"
@@ -166,8 +167,10 @@ static void testRow(void)
     fakePads(NULL);
 }
 
-/* the fullest Controls page: the pause menu, mouse rows, a touch screen and
-   the light: twenty-one rows, scrolled in its window */
+/* the fullest Controls page: the pause menu, mouse rows, a touch screen, and
+   a DualSense with its light and analog triggers from the environment's fake
+   (ICO_PAD_FAKE=ps5+light+axis): the Light bar and Trigger stages rows both
+   shown, twenty-two rows, scrolled in its window */
 static void testFits(void)
 {
     useConfig("version = 1\n");
@@ -175,23 +178,36 @@ static void testFits(void)
     s_touch = 1;
     ui_settings_set_touch_query(fakeTouch);
     ui_settings_set_light_query(ico_pad_caps_any_rgb_light);
-    fakePads("ps5+light");
+    ui_settings_set_trigger_stages_query(ico_pad_caps_any_axis_trigger);
+    fakePads("ps5+light+axis");
     const int mainL = enterMain(0);
     openPage(mainL, 4, UI_PAGE_CONTROLS);
     for (int k = 0; k < 4; k++) {
         frame(0);
     }
+    CHECK(lightShown(), "ICO_PAD_FAKE=ps5+light+axis: Light bar shown");
+    const int stages = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_TRIGGER_STAGES);
+    CHECK(stages >= 0 && ui_settings_row_shown(stages),
+          "ICO_PAD_FAKE=ps5+light+axis: Trigger stages shown");
+    /* Vibration, Light bar, Button pictures, Trigger stages */
+    const int pics = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_BUTTON_PICTURES);
+    CHECK(lt_ext_prop(ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_VIBRATION))->downItem ==
+                  lightRow() &&
+              lt_ext_prop(lightRow())->downItem == pics && lt_ext_prop(pics)->downItem == stages,
+          "Vibration, Light bar, Button pictures, Trigger stages");
     int labels[32], opts[32], shown = 0;
     const int n = ui_settings_page_rows(UI_PAGE_CONTROLS, labels, opts, NULL, 32);
     for (int j = 0; j < n; j++) {
         shown += ui_settings_row_shown(labels[j]);
     }
-    CHECK(shown == 21, "Controls shows twenty-one rows (%d)", shown);
-    checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-one rows (touch screen, light bar)");
+    CHECK(n == 22 && shown == 22, "Controls shows twenty-two rows (%d of %d)", shown, n);
+    checkPageFits(UI_PAGE_CONTROLS,
+                  "Controls, twenty-two rows (touch screen, light bar, trigger stages)");
     press(LT_PAD_TRIANGLE);
     CHECK(settle(mainL, 60), "Controls: back");
     ui_settings_set_touch_query(NULL);
     ui_settings_set_light_query(NULL);
+    ui_settings_set_trigger_stages_query(NULL);
     fakePads(NULL);
 }
 
