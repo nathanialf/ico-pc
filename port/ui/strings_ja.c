@@ -953,4 +953,6 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
         "半押し：軽く引くとL2かR2になります。全押し：最後まで引くと別のボタンになり、操作の割り当てで割り当てるまで何もしません。",
     [UI_STR_PAD_L2_HALF] = "L2（半押し）",
     [UI_STR_PAD_R2_HALF] = "R2（半押し）",
+    [UI_STR_GRAPHICS_KEEP_WAIT] =
+        ("この設定を使い続けますか？ いずれかのボタンを押すと %d s のカウントダウンが始まります"),
 };

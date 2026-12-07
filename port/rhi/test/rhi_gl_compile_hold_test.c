@@ -11,9 +11,11 @@
  *  - busy: 7 s on the CPU (a slow compiler): past the limit in time, never
  *    without progress, so the shader is made: a "compiling for" line whose
  *    last progress is the compile thread's CPU, the hold's "compiled in"
- *    line, no "no progress" line, the stalled hook not called;
+ *    line, no "no progress" line, the stalled hook not called, the moved
+ *    hook (the switch's watch) called 4 times or more;
  *  - blocked: 8 s asleep (a driver that does not answer): given up on after
- *    3 s without progress: no shader, the stalled hook called with its name,
+ *    3 s without progress: no shader, the moved hook never called, the
+ *    stalled hook called with its name,
  *    the "no progress for" line; the device shut down while the compile is
  *    still inside; then, with the window's pump (rhi_release_leftovers), the
  *    abandoned compile's return with its link status and its thread's end
@@ -80,6 +82,15 @@ static void stalled(void *ctx, const char *what, uint64_t heldNs)
 static void made(void *ctx)
 {
     (void)ctx;
+}
+
+/* RhiWaitHooks.moved: the compile made progress (the switch's watch) */
+static int s_moved;
+
+static void moved(void *ctx)
+{
+    (void)ctx;
+    s_moved++;
 }
 
 static void setHold(const char *v)
@@ -370,7 +381,7 @@ int main(int argc, char **argv)
     }
     s_win = win;
     printf("rhi_gl_compile_hold_test %s: video driver %s\n", argv[1], SDL_GetCurrentVideoDriver());
-    const RhiWaitHooks hooks = {pump, stalled, made, NULL, LIMIT_NS};
+    const RhiWaitHooks hooks = {pump, stalled, made, NULL, LIMIT_NS, moved};
     rhi_set_wait_hooks(&hooks);
     setHold(busy     ? HOLD_NAME ":busy:7000"
             : later  ? "rhi_gl_hold_b:blocked:7000"
@@ -399,11 +410,12 @@ int main(int argc, char **argv)
         printf("rhi_gl_compile_hold_test %s: ok\n", argv[1]);
         return 0;
     }
+    s_moved = 0;
     const uint64_t t0 = SDL_GetTicksNS();
     RhiShader vs = makeVs();
     const double took = (double)(SDL_GetTicksNS() - t0) / 1e9;
-    printf("the held compile: %s in %.1f s, %d pumps\n", vs.id ? "made" : "not made", took,
-           s_pumps);
+    printf("the held compile: %s in %.1f s, %d pumps, %d moved\n", vs.id ? "made" : "not made",
+           took, s_pumps, s_moved);
     char *log = readLog(logPath);
     want(log, "rhi_gl: shaders: compiled on a thread of their own", true);
     want(log, "rhi_gl: ICO_GL_COMPILE_TEST_HOLD: the compile of " HOLD_NAME " held", true);
@@ -421,6 +433,15 @@ int main(int argc, char **argv)
         want(log, "the last progress: the compile thread used the CPU", true);
         want(log, "rhi_gl: shader " HOLD_NAME ": compiled in ", true);
         want(log, "rhi_gl: shader " HOLD_NAME ": no progress for", false);
+        /* the 7 s on the CPU move the switch's watch about once a second
+           (gl_cpu_clock.h's 1 s windows; issue 233: a 60 s compile ended
+           the run without it) */
+        if (s_moved < 4) {
+            printf("FAIL: busy: the moved hook called %d times in 7 s on the CPU (4 or more "
+                   "wanted)\n",
+                   s_moved);
+            s_fail++;
+        }
         if (s_stalled[0]) {
             printf("FAIL: busy: the stalled hook called (%s)\n", s_stalled);
             s_fail++;
@@ -433,6 +454,10 @@ int main(int argc, char **argv)
         if (vs.id || took > 6.0) {
             printf("FAIL: blocked: the shader %s after %.1f s (none after about 3 s wanted)\n",
                    vs.id ? "made" : "not made", took);
+            s_fail++;
+        }
+        if (s_moved != 0) {
+            printf("FAIL: blocked: the moved hook called %d times by a compile asleep\n", s_moved);
             s_fail++;
         }
         if (strstr(s_stalled, HOLD_NAME) == NULL) {

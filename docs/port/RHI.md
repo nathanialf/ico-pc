@@ -1342,14 +1342,17 @@ its log lines are in [SHADERS.md](SHADERS.md#direct3d-11-run-time-compile).
 is) gives every later `rhi_init` the window's part in a driver call that may take long
 (`RhiWaitHooks`, handed over as `RhiDeviceDesc.waits` when the caller leaves it NULL): `pump(ctx,
 what, heldNs)` about every 50 ms while the calling thread waits, `stalled(ctx, what, heldNs)` once
-when the call passed `limitNs` and the backend gave up on it, and `made(ctx)`, which the dispatcher
-calls after every `rhi_create_shader` and `rhi_create_pipeline` on every backend. Only OpenGL waits
+when the call passed `limitNs` and the backend gave up on it, `made(ctx)`, which the dispatcher
+calls after every `rhi_create_shader` and `rhi_create_pipeline` on every backend, and `moved(ctx)`
+(the struct's last field), which OpenGL calls between two slices of a compile's wait when its
+compile thread used the CPU in a window since the last call (the progress rule `limitNs` is judged
+by, `gl_cpu_clock.h`). Only OpenGL waits
 this way: its shader compiles and its fence waits ([OpenGL](#opengl)); the Vulkan and Direct3D
 backends read nothing of it. The window sets them once before its first `rd_init`
 (`port/platform/window_switch.c` (`ico_window_switch_wait_hooks`)): the pump takes the window's
 events with `SDL_PumpEvents` when the waiting thread is the window's own (the render thread's waits
-take none), `stalled` keeps the shader's name for the switch's box, `made` is progress for the
-switch's watchdog limit ([PLATFORM.md](PLATFORM.md#diagnostics)), and `limitNs` is the GPU hang
+take none), `stalled` keeps the shader's name for the switch's box, `made` and `moved` are progress
+for the switch's watchdog limit ([PLATFORM.md](PLATFORM.md#diagnostics)), and `limitNs` is the GPU hang
 limit (`ico_diag_gpu_hang_limit`: half `watchdog=`, 15 s by default, 0 none). The tests and tools
 set none, so their OpenGL compiles run on the calling thread.
 
@@ -2541,7 +2544,8 @@ Labels are debug groups, only with the debug output.
 
 **Not implemented on OpenGL**: mailbox presents, exclusive fullscreen control, the display's timing
 of presents and frame statistics (OpenGL has none of them); the pipeline cache file (program
-binaries are for a later version; the driver's own shader cache applies); device loss (no robust
+binaries are for a later version; the driver's own shader cache applies, and the start's
+`rhi_gl: shader cache:` line says whether Mesa's is on: [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)); device loss (no robust
 context is asked for, so `rhi_device_lost` stays false); the memory gauges; the input-attachment
 shaders (GLSL cannot express them: `localRead` and `rasterOrderAttachment` are false).
 

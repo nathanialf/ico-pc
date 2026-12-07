@@ -485,6 +485,17 @@ reverting.
   `ui_popup_vsync`); the cursor goes to Revert (`gfxRefresh`), so a second Cross meant for Apply
   goes back. Keep and Revert share one note, `UI_STR_GRAPHICS_KEEP_ASK` with one `%d`, the
   seconds left rounded up, written each refresh (`gfxNote`, outside `setNote`'s cache).
+- A long switch: when the host's `switchSeconds()` (the window's `hostSwitchSeconds`, the time
+  of the switch Apply asked for: the device's start and its shaders) is over
+  `UI_GFX_KEEP_LONG_SWITCH_SECONDS` (10, `settings.h`), the countdown does not count until the
+  first button on the page (`gfxProc` calls `ui__gfx_input` with any flags; `ui__gfx_waiting`);
+  the note is then `UI_STR_GRAPHICS_KEEP_WAIT` (one `%d`, `UI_GFX_KEEP_SECONDS`). A player who
+  waited minutes for OpenGL's shaders on a slow driver may not be watching when they end, and a
+  timed-out switch back costs another start of the old renderer; a picture that never came is
+  still left by any button and the 10 s. The log says `settings: the keep countdown waits for the
+  first button (the switch took 200.4 s, over 10 s)` and, at the button, `settings: the keep
+  countdown starts (10 s; the first button after a switch of 200.4 s)`. A host without
+  `switchSeconds` (NULL) counts at once.
 - Keep: the trials into `video.backend` and `video.adapter` and `s_dirtyConfig` (written on
   leaving), the host's `kept()`.
 - Revert, Circle (`PAD_BACK`) or 0: `video.backend` and `video.adapter` back to the values the
@@ -497,7 +508,8 @@ reverting.
   Refused: nothing, the trials back in the keys.
 
 ctest `settings_extra` (`testGraphicsApply`); `settings_adapter` (`settings_adapter_test.c`: the
-Graphics card row, its link, Apply, Keep, Revert and a card that did not start).
+Graphics card row, its link, Apply, Keep, Revert and a card that did not start, and the
+countdown after a long switch).
 
 ### Extras > Export textures
 

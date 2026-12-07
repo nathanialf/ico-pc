@@ -965,4 +965,6 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "Medio: una pulsación ligera, como L2 o R2. A fondo: un botón aparte, para Configurar controles.",
         [UI_STR_PAD_L2_HALF] = "L2 (medio)",
         [UI_STR_PAD_R2_HALF] = "R2 (medio)",
+        [UI_STR_GRAPHICS_KEEP_WAIT] =
+            ("¿Mantener estos ajustes? Pulsa cualquier botón para iniciar la cuenta atrás de %d s"),
 };

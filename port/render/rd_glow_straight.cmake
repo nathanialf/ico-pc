@@ -67,4 +67,19 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     if(_dc_env)
         set_tests_properties(rd_glow_cleanup_ab PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
+    # rd_glow_cleanup_ab_gl: the same on OpenGL (llvmpipe), where fx_paste_ps is not made and the
+    # self-test draws the paste by fx_frame_ps (rd_glow_selftest.c pasteKey; issue 233: it asked
+    # for fx_paste_ps's pipeline there, which failed, and the skip was off for the run)
+    if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
+        add_test(NAME rd_glow_cleanup_ab_gl
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/glow_cleanup.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gl/glow_cleanup_ab"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_glow_cleanup_ab.cmake")
+        set_tests_properties(rd_glow_cleanup_ab_gl PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 600 LABELS gl
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengl;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+    endif()
 endif()

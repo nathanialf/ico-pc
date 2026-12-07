@@ -7,7 +7,11 @@
  * (0, 0, 0, 0) but for a block of 4 x 4 random texels (alpha at most 200),
  * onto a destination of random RGB whose alpha is cleanUpFB's (0, and 192
  * over a lamp box away from the block) or the random alpha of lists 0-3.
- * The paste is its edge rects by fx_paste_ps (rd__paste_spec_key) and its inside by each inside entry in force
+ * The paste is its edge rects by fx_paste_ps (rd__paste_spec_key), or where
+ * that module is not made (every backend but Vulkan: rd_paste_spec.c) by
+ * fx_frame_ps, which draws the paste there (rd__paste_spec_general_key;
+ * issue 233: on OpenGL the test asked for fx_paste_ps's pipeline, which
+ * failed, and never ran), and its inside by each inside entry in force
  * (fx_paste_straight_ps, fx_paste_lean_ps), whole.  Two cases: the Pixel 4
  * XL's scale (3.75 x 3.214 over a GS frame of 204 x 112) and the same under
  * Full pixel's crop, 9 texels a side.
@@ -141,6 +145,13 @@ static void fillDst(uint8_t *m, uint32_t pitch, const GtRun *g, int da)
     }
 }
 
+/* the paste whole as this device draws it: fx_paste_ps where it is made
+   (Vulkan), else fx_frame_ps's premultiplied add */
+static RdPipeKeyInt pasteKey(void)
+{
+    return g_rd.fs[RD_FS_FX_PASTE].id ? rd__paste_spec_key() : rd__paste_spec_general_key();
+}
+
 /* the arms of one case and entry, each read back into arm->back */
 static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms)
 {
@@ -174,7 +185,7 @@ static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms)
                                                       RHI_MEM_UPLOAD, "rd glow selftest"});
     uint8_t *m = up.id ? (uint8_t *)rhi_map_buffer(up) : NULL;
     const size_t backSize = (size_t)(w * 4u + 1024u) * h + 4096u;
-    const RdPipeKeyInt kBase = rd__paste_spec_key();
+    const RdPipeKeyInt kBase = pasteKey();
     RdPipeKeyInt kIn = kBase;
     kIn.fs = (uint8_t)(g->fs >= 0 ? g->fs : kBase.fs);
     const RhiPipeline pBase = rd__get_pipeline(&kBase);
@@ -347,9 +358,10 @@ static uint32_t entries(int fs[2])
 
 static const char *fsName(int fs)
 {
-    return fs == RD_FS_PL_PASTE ? "fx_paste_lean_ps"
-           : fs < 0             ? "fx_paste_ps"
-                                : "fx_paste_straight_ps";
+    return fs == RD_FS_PL_PASTE         ? "fx_paste_lean_ps"
+           : fs >= 0                    ? "fx_paste_straight_ps"
+           : g_rd.fs[RD_FS_FX_PASTE].id ? "fx_paste_ps"
+                                        : "fx_frame_ps";
 }
 
 /* ------------------------------------------------------------ the clean-up's */
@@ -364,7 +376,7 @@ bool rd__glow_cleanup_selftest(void)
     int fs[3];
     uint32_t nFs = entries(fs);
     if (nFs == 0) {
-        fs[nFs++] = -1; /* the paste whole by fx_paste_ps */
+        fs[nFs++] = -1; /* the paste whole by fx_paste_ps, or fx_frame_ps (pasteKey) */
     }
     const bool sab = rd__glow_cleanup_env(NULL) == 2;
     uint64_t texels = 0;

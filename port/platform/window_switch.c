@@ -40,10 +40,14 @@
 #endif
 
 /* the switch's watch (ico_diag_watchdog_switch): this long without a
-   step, a shader or a pipeline made ends the run with the report; a cold
-   driver's longest single pipeline batch is about 12 s (the 10 s
-   pipeline lines), one OpenGL shader compile is held to the GPU hang
-   limit (15 s by default) before the switch goes back */
+   step, a shader or a pipeline made, or an OpenGL compile that still uses
+   the CPU (waitMoved) ends the run with the report; a cold driver's
+   longest single pipeline batch is about 12 s (the 10 s pipeline lines);
+   an OpenGL compile is held to the GPU hang limit (15 s by default) of
+   time without progress before the switch goes back, but one that keeps
+   working may take minutes (issue 233: 58.8 s for one vertex shader on an
+   HD Graphics 2500, and past 60 s on the next run, which this watch ended
+   before waitMoved) */
 #define SWITCH_WATCH_S 60u
 
 extern int mpegPlay;
@@ -57,8 +61,9 @@ static struct {
     int why;               /* UI_GFX_WHY_* */
     /* what the last Apply changed: the renderer, the card (Keep's line) */
     bool backendChanged, adapterChanged;
-    int result; /* UI_GFX_SWITCH_* of the last one asked */
-    int ended;  /* -3: no renderer left (ico_window_switch_end_text) */
+    int result;  /* UI_GFX_SWITCH_* of the last one asked */
+    double secs; /* how long the last one the page asked for took (hostSwitchSeconds) */
+    int ended;   /* -3: no renderer left (ico_window_switch_end_text) */
     char endText[512];
     /* ico_window_switch_restart: the next switch is the renderer made
        again in place (the same backend and card), for why */
@@ -488,6 +493,7 @@ int ico_window_switch_pump(void)
                     how, secs);
         }
     }
+    s_sw.secs = secs;
     s_sw.result = r == 0    ? UI_GFX_SWITCH_DONE
                   : r == -2 ? UI_GFX_SWITCH_REFUSED
                             : UI_GFX_SWITCH_FAILED;
@@ -569,6 +575,14 @@ static void waitMade(void *ctx)
     ico_diag_shader_set(made, total, (double)(SDL_GetTicksNS() - s_setNs) / 1e9);
 }
 
+/* a long driver call made progress (OpenGL: its compile thread used the
+   CPU): the switch's watch moves (rhi.h RhiWaitHooks.moved) */
+static void waitMoved(void *ctx)
+{
+    (void)ctx;
+    ico_diag_switch_progress();
+}
+
 void ico_window_switch_wait_hooks(void)
 {
 #if ICO_DIAG179
@@ -583,6 +597,7 @@ void ico_window_switch_wait_hooks(void)
     h.pump = waitPump;
     h.stalled = waitStalled;
     h.made = waitMade;
+    h.moved = waitMoved;
     h.limitNs = limit > 0.0 ? (uint64_t)(limit * 1e9) : 0u;
     rhi_set_wait_hooks(&h);
 }
@@ -628,6 +643,13 @@ static void hostKept(void)
     }
 }
 
+/* the last switch's time: a long one starts the keep countdown at the
+   player's first button (settings.h UI_GFX_KEEP_LONG_SWITCH_SECONDS) */
+static double hostSwitchSeconds(void)
+{
+    return s_sw.secs;
+}
+
 static const char *hostRunningAdapter(void)
 {
     return rhi_adapter_name();
@@ -644,6 +666,8 @@ void ico_window_switch_install(void)
 {
     UiGraphicsHost h;
 
+    memset(&h, 0, sizeof(h));
+    h.switchSeconds = hostSwitchSeconds;
     h.running = ico_window_switch_running;
     h.switchBegin = hostBegin;
     h.switchPoll = hostPoll;

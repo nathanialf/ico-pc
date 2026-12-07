@@ -664,10 +664,28 @@ void gl_compile_init(void)
                                    : "each compile blocks the window until it returns");
 }
 
-/* between two slices: the slow lines, the window's pump, the screen */
-static void gl_compile_tick(const char *name, uint64_t heldNs, uint64_t idleNs,
-                            const GlProgress *pr, uint64_t *saidNs)
+/* the compile thread used the CPU in a window since the last call (*seen:
+   the caller's count of such windows): the window's moved hook (rhi.h
+   RhiWaitHooks.moved: the switch's watch, issue 233: one compile of 58.8 s
+   and, on the next run, one past 60 s on an HD Graphics 2500, which the
+   switch's 60 s watch ended the run in while the compile still used the
+   CPU) */
+static void gl_compile_moved(const GlProgress *pr, uint32_t *seen)
 {
+    if (pr->windowsThread != *seen) {
+        *seen = pr->windowsThread;
+        if (g_gl.waits.moved) {
+            g_gl.waits.moved(g_gl.waits.ctx);
+        }
+    }
+}
+
+/* between two slices: the slow lines, the window's pump and moved hooks,
+   the screen */
+static void gl_compile_tick(const char *name, uint64_t heldNs, uint64_t idleNs,
+                            const GlProgress *pr, uint64_t *saidNs, uint32_t *seen)
+{
+    gl_compile_moved(pr, seen);
     if (heldNs >= GL_COMPILE_SLOW_NS && (*saidNs == 0 || heldNs - *saidNs >= GL_COMPILE_EVERY_NS)) {
         *saidNs = heldNs;
         GL_LOG_DIRECT("shader %s: compiling for %.1f s (the window takes its events meanwhile): "
@@ -764,6 +782,7 @@ static bool waitJob(GlCompiler *c, GlJob *j, uint64_t t0, uint64_t *heldOut)
 {
     const uint64_t limit = g_gl.waits.limitNs;
     uint64_t said = 0;
+    uint32_t seen = 0; /* the compile thread's windows with progress, told (gl_compile_moved) */
     GlProgress pr;
     SDL_LockMutex(s_lock);
     GlCpuThread thr = c->cpu;
@@ -798,7 +817,7 @@ static bool waitJob(GlCompiler *c, GlJob *j, uint64_t t0, uint64_t *heldOut)
             return false;
         }
         SDL_UnlockMutex(s_lock);
-        gl_compile_tick(j->name, held, idle, &pr, &said);
+        gl_compile_tick(j->name, held, idle, &pr, &said, &seen);
         SDL_LockMutex(s_lock);
     }
 }
@@ -877,6 +896,7 @@ static GLuint gl_compile_polled(GLenum type, char *text, const char *name, GLint
     const uint64_t limit = g_gl.waits.limitNs;
     const GLchar *src = text;
     uint64_t said = 0;
+    uint32_t seen = 0; /* the compile thread's windows with progress, told (gl_compile_moved) */
     const GLuint program = glf.CreateShaderProgramv(type, 1, &src);
     free(text);
     if (!program) {
@@ -901,7 +921,7 @@ static GLuint gl_compile_polled(GLenum type, char *text, const char *name, GLint
             gl_compile_stalled(name, held);
             return 0;
         }
-        gl_compile_tick(name, held, idle, &pr, &said);
+        gl_compile_tick(name, held, idle, &pr, &said, &seen);
         SDL_DelayNS(2000000ull);
     }
     gl_compile_status(program, linked, log, logSize);
@@ -1107,6 +1127,7 @@ static void gl_compile_stop(GlCompiler *c)
     const uint64_t t0 = gl_now_ns();
     const uint64_t limit = g_gl.waits.limitNs;
     uint64_t said = 0;
+    uint32_t seen = 0; /* the compile thread's windows with progress, told (gl_compile_moved) */
     GlProgress pr;
     SDL_LockMutex(s_lock);
     c->quit = true;
@@ -1142,6 +1163,7 @@ static void gl_compile_stop(GlCompiler *c)
                           roleWords(c), (double)(now - t0) / 1e9, name,
                           (double)gl_progress_thread_used(&pr) / 1e9);
         }
+        gl_compile_moved(&pr, &seen);
         if (g_gl.waits.pump) {
             g_gl.waits.pump(g_gl.waits.ctx, "a shader compile", now - t0);
         }

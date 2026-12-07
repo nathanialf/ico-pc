@@ -5,6 +5,7 @@
  * window_host.c.
  */
 #include "window_lines.h"
+#include "count_since.h" /* the counts across a renderer made again */
 #include "window_scene.h"
 #include "window_stall.h" /* window_stall_memory */
 
@@ -411,12 +412,13 @@ void window_hold_line(double lateMs, unsigned long long heldMs, unsigned decodes
     ico_host_step_profile(&p);
     const RdTexCacheStats *tc = rdtex_stats();
     const RdStats *rs = rd_get_stats();
-    fprintf(stderr,
-            "window: the game step was late by %.0f ms (loading: %u disc reads of %u sectors, %u "
-            "texture decodes, %u pipelines, achievements %.1f ms): the sound was held back for "
-            "%llu ms (%u such steps)\n",
-            lateMs, p.cdReads, p.cdSectors, tc != NULL ? tc->decodes - decodes0 : 0u,
-            rs != NULL ? rs->pipelineCreates - pipes0 : 0u, p.achMs, held, s_events);
+    fprintf(
+        stderr,
+        "window: the game step was late by %.0f ms (loading: %u disc reads of %u sectors, %u "
+        "texture decodes, %u pipelines, achievements %.1f ms): the sound was held back for "
+        "%llu ms (%u such steps)\n",
+        lateMs, p.cdReads, p.cdSectors, tc != NULL ? ico_count_since(tc->decodes, decodes0) : 0u,
+        rs != NULL ? ico_count_since(rs->pipelineCreates, pipes0) : 0u, p.achMs, held, s_events);
 }
 
 /* a block that held this much sound back with no step past HOLD_LATE_MS */

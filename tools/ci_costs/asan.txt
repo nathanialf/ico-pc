@@ -682,6 +682,7 @@ rd_glow_box_checksabotage 365.50  # estimate: 152.62 x 2.39, the growth of this 
 rd_glow_box_sabotage 365.50  # estimate: 152.62 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_glow_cheap_ab 2713.56
 rd_glow_cleanup_ab 49.90  # estimate: SHEET40, the local lavapipe time (one fixture, two arms with the start-up checks; not CI)
+rd_glow_cleanup_ab_gl 99.80  # estimate: I233B, rd_glow_cleanup_ab's line twice (llvmpipe in place of lavapipe; not measured)
 rd_glow_light_ab 5904.05
 rd_glow_offset 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 2.03
 rd_glow_straight 0.05  # estimate: a CPU unit test, like rd_fx_straight (not run here)
@@ -1381,6 +1382,7 @@ rhi_gl_compile_hold_later 14.00  # measured 13.6 s standalone (gcc, address sani
 rhi_gl_compile_hold_others 10.00  # measured 9.4 s standalone (gcc, address sanitizer, xvfb-run, llvmpipe): 3 s to the limit, the 9 s busy hold waited for at the end, the reap
 rhi_gl_compute 0.13
 rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
+rhi_gl_cache_note 0.00
 rhi_gl_gl42 0.94  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
 rhi_gl_gl42_refused 0.47  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)
 rhi_gl_glsl 0.01
@@ -1564,6 +1566,7 @@ share_report 0.02
 sim_keys 0.03
 slice_watch 0.00  # estimate: by hand, a CPU-only table test like slow_judge's (not yet measured)
 slow_judge 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T203029Z.rest.log) x 2.68
+count_since 0.00
 sndn2 1.71
 softdouble 11.78
 softdouble_gate 3.17

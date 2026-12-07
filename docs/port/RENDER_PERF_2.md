@@ -2685,8 +2685,10 @@ it) and is placed from the recorded commands, so it does not move; after the pas
 holds only where nothing reads SCENE before a draw rewrites its alpha whole. Its self-test
 (port/render/rd_glow_selftest.c) draws the glow's paste as the session draws it (a source of WORK3's
 shape, 0 but for a block of 4 x 4 random texels) onto the clean-up's alpha and onto lists 0-3's
-random alpha (the same random RGB), by each inside entry in force, whole, at the Pixel 4 XL's scale
-and under Full pixel's crop, every byte compared. The sabotage twin leaves the paste out of the
+random alpha (the same random RGB), by each inside entry in force, whole (by `fx_paste_ps` where it
+is made, Vulkan, and elsewhere by `fx_frame_ps`, which draws the paste there: an OpenGL log showed
+the test asking for `fx_paste_ps`'s pipeline, which failed, so the skip was off for the run), at the
+Pixel 4 XL's scale and under Full pixel's crop, every byte compared. The sabotage twin leaves the paste out of the
 second arm, so the self-test must refuse; in a frame it leaves the clean-up out whatever the plan.
 
 How it is switched: on in a release and a release candidate alike (`RD_GLOW_CLEANUP_DEFAULT`, the
@@ -2709,7 +2711,8 @@ Measured on lavapipe (the lamps' worst frame at the Pixel 4 XL's matched setting
 3040 x 1440 with Full height and Full pixel): the self-test passed and the clean-up's two sprites
 were not drawn; the presented picture was the same bytes with the cut and without it. The test
 `rd_glow_cleanup_ab` holds it on the opening's lamps fixture (the skip on against off, its
-self-test passed, the two sprites not drawn, the same presented bytes).
+self-test passed, the two sprites not drawn, the same presented bytes), and `rd_glow_cleanup_ab_gl`
+on OpenGL (llvmpipe).
 
 The paste over its live cells (an instanced grid whose vertex shader read WORK3 to collapse the
 cells with nothing to add) was withdrawn: its verdict was a run-time loop of texture reads in the

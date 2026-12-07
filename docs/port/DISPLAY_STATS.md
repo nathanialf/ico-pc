@@ -365,7 +365,11 @@ the end of one pace and the start of the next, left out where the system has no 
 when none was counted in a step under `SLOW_JUDGE_CPU_ALWAYS_MS`, 100 ms: Windows counts it in
 15.6 ms ticks; a longer step with none counted says `CPU 0.0 ms of it`): a
 step far longer than its CPU time waited (a present, the render thread, a core), one near it
-computed (issue 179). The game threads' part names where that time went: `game threads 199.3 in 39
+computed (issue 179). Its texture decodes and pipelines created, the late step's (`window: the
+game step was late by ...`) and the 10 s block's frame numbers are counts since the span's start;
+the renderer's counters start again from 0 when it is made again (Options > Graphics > Apply), so
+a counter found below the span's start counts from 0 (`ico_count_since`,
+`port/platform/count_since.h`; the unsigned difference read `4294965789 texture decodes`). The game threads' part names where that time went: `game threads 199.3 in 39
 switches (longest Main 171.2 ms; on core 2)` is the longest single fiber switch of the step (one
 resume of a game thread until it next yields, the thread named as the thread lines name it: Main,
 the sound thread, the stage's), its time, and the core the game thread was on at the step's end

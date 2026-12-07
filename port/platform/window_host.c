@@ -76,6 +76,7 @@
 #include "window_pipe_finish.h"
 #include "window_present.h"
 #include "slow_judge.h"
+#include "count_since.h" /* the lines' counts across a renderer made again */
 #include "render_thread.h"
 #include "window_present_fallback.h"
 #include "cpu_place.h"
@@ -5192,8 +5193,8 @@ void window_pace_log(Uint64 now)
         "%s%s, display %.2f Hz (%.3f presents a refresh), window %dx%d%s; step late max %.1f "
         "ms; pump max %.1f ms; %s%s\n",
         s_pres.statPresents, movie - s_pres.statMovie, movieFailed, s_pres.statFrames,
-        fn - s_pres.statFrameNo, sec, s_pres.statPresents / sec, s_pres.statFrames / sec,
-        s_pres.statVsyncs, s_pres.statVsyncs / sec, s_pres.statResyncs,
+        ico_count_since(fn, s_pres.statFrameNo), sec, s_pres.statPresents / sec,
+        s_pres.statFrames / sec, s_pres.statVsyncs, s_pres.statVsyncs / sec, s_pres.statResyncs,
         (double)s_pres.statDropped / 1e6, s_pres.statSkipLate + s_pres.statSkipSlow,
         s_pres.statSkipLate, s_pres.statSkipSlow, ow, budget, maxMs, replays, s_perf.ph.over,
         s_pres.slowSteps, slowStepMsNow, ico_video_framerate_name(s_pres.framerate, fr, sizeof(fr)),
@@ -5350,8 +5351,9 @@ static void slow_step(double ms, double cpuMs)
         (unsigned long long)(cardTris - s_pres.stepCardTris), cardMs - s_pres.stepCardMs, p.achMs,
         s_pres.pumpMs, s_pres.pumpEventsMs, s_pres.pumpEvents, s_pres.pumpSettingsMs,
         s_pres.pumpInputMs, other > 0.0 ? other : 0.0, p.cdReads, p.cdSectors, p.cdWaitMs,
-        tc != NULL ? tc->decodes - s_pres.decodes : 0u,
-        rs != NULL ? rs->pipelineCreates - s_pres.pipeCreates : 0u, p.mcPending ? "busy" : "idle");
+        tc != NULL ? ico_count_since(tc->decodes, s_pres.decodes) : 0u,
+        rs != NULL ? ico_count_since(rs->pipelineCreates, s_pres.pipeCreates) : 0u,
+        p.mcPending ? "busy" : "idle");
 }
 
 /* Every 2 s of samples, resolution "auto"'s step (one down at
