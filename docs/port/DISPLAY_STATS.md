@@ -361,7 +361,9 @@ renderer's `rd: slow walk` line ([RENDER.md](PIPELINES.md#the-start-up-set)). `[
 the step's parts and the pump's, with the step's own card verdicts next to the game threads' time
 (`slow_step`). After the step's time, the game thread's own CPU time over the same span
 (`window: slow step 64.1 ms (CPU 9.8 ms of it; 54.3 ms off the CPU: the thread waited or was not scheduled) at vsync ...`; `cpu_place_thread_cpu_ns` read at
-the end of one pace and the start of the next, left out where the system has no thread clock): a
+the end of one pace and the start of the next, left out where the system has no thread clock, and
+when none was counted in a step under `SLOW_JUDGE_CPU_ALWAYS_MS`, 100 ms: Windows counts it in
+15.6 ms ticks; a longer step with none counted says `CPU 0.0 ms of it`): a
 step far longer than its CPU time waited (a present, the render thread, a core), one near it
 computed (issue 179). The game threads' part names where that time went: `game threads 199.3 in 39
 switches (longest Main 171.2 ms; on core 2)` is the longest single fiber switch of the step (one
