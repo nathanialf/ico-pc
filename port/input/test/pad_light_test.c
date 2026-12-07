@@ -13,7 +13,9 @@
  * colour at once, a failed send stopping that pad until it reconnects, Off
  * sending nothing (and On again sending the colour), the release leaving
  * the light as is, only the slots with a light, and the capability checks
- * after an open.  CPU only.
+ * after an open; the hit's flash reaching the pad in full red for a time a
+ * person sees at every phase of the pump and the send cap; the summary
+ * line.  CPU only.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -1007,6 +1009,138 @@ static void test_caps_checks(void)
           "Off part-way: still %d re-reads in all, %d line", checks, gave_up);
 }
 
+/* The hit's flash on the pad, as the program runs both halves: the Main
+   tick steps the colour (30 a second here, the game's rate), the window's
+   pump sends (every 7 ms, faster than any refresh) through the sender's
+   cap, and the light changes every tick around the hit (a cross-fade from
+   away to present runs across it), so the cap is always running.  At
+   every phase of the pump against the tick, full red reaches the pad no
+   later than ICO_PAD_LIGHT_SEND_MIN_MS and a pump after the hit's tick and
+   stays there at least ICO_PAD_LIGHT_HIT_MS less that: it cannot be lost.
+   (Not the carried-off pulse: its peak is the same full red.) */
+static void test_hit_on_pad(void)
+{
+    const int hz = 30, tick_ms = (1000 + hz / 2) / hz, pump_ms = 7;
+    const IcoPadLightRgb red = rgb(ICO_PAD_LIGHT_RED);
+    int phase, worst_late = 0, worst_shown = 1 << 30;
+
+    for (phase = 0; phase < 3 * ICO_PAD_LIGHT_SEND_MIN_MS; phase++) {
+        IcoPadLight l;
+        IcoPadLightSender s;
+        IcoPadLightIn in = play();
+        Fake f;
+        unsigned long long t, next_tick = 0, hit_at = 0;
+        unsigned long long red_on = 0, red_off = 0;
+        int ticks = 0;
+        const int hit_tick = 40;
+
+        in.tick_hz = hz;
+        ico_pad_light_init(&l);
+        ico_pad_light_sender_init(&s);
+        memset(&f, 0, sizeof(f));
+        f.fail_slot = -1;
+        ico_pad_light_sender_open(&s, 0, 0);
+        /* the pump's clock starts phase ms off the tick's */
+        for (t = (unsigned long long)phase; t < 4000; t += (unsigned long long)pump_ms) {
+            IcoPadLightRgb c;
+
+            while (next_tick <= t) {
+                if (ticks == hit_tick - 10) {
+                    in.yorda_present = 1; /* the cross-fade runs across the hit */
+                }
+                if (ticks == hit_tick) {
+                    in.hits = 1;
+                    hit_at = next_tick;
+                }
+                (void)ico_pad_light_step(&l, &in, &c);
+                ticks++;
+                next_tick += (unsigned long long)tick_ms;
+            }
+            (void)ico_pad_light_send(&s, t, 1, l.has, l.out, 0x1u, fake_send, &f);
+            if (f.sends[0] > 0 && eq(f.last[0], red) && red_on == 0) {
+                red_on = t;
+            } else if (red_on != 0 && red_off == 0 && !eq(f.last[0], red)) {
+                red_off = t;
+            }
+        }
+        CHECK(hit_at != 0 && red_on >= hit_at && red_off > red_on,
+              "phase %d: red reached the pad (hit %llu, on %llu, off %llu)", phase, hit_at, red_on,
+              red_off);
+        if (red_on >= hit_at && red_off > red_on) {
+            if ((int)(red_on - hit_at) > worst_late) {
+                worst_late = (int)(red_on - hit_at);
+            }
+            if ((int)(red_off - red_on) < worst_shown) {
+                worst_shown = (int)(red_off - red_on);
+            }
+        }
+    }
+    CHECK(worst_late <= ICO_PAD_LIGHT_SEND_MIN_MS + pump_ms,
+          "red on the pad at most %d ms late (%d)", ICO_PAD_LIGHT_SEND_MIN_MS + pump_ms,
+          worst_late);
+    CHECK(worst_shown >= ICO_PAD_LIGHT_HIT_MS - ICO_PAD_LIGHT_SEND_MIN_MS - pump_ms,
+          "red shown at least %d ms (%d)",
+          ICO_PAD_LIGHT_HIT_MS - ICO_PAD_LIGHT_SEND_MIN_MS - pump_ms, worst_shown);
+}
+
+/* The summary line: none in the first minute, none in a minute without a
+   send, one a minute while colours go out, with the sends, the longest
+   call, the refusals and the events begun in it, the counts then again
+   from 0 */
+static void test_summary(void)
+{
+    IcoPadLightSender s;
+    Fake f;
+    char line[512];
+    unsigned long long now = 5000;
+    int i;
+
+    memset(&f, 0, sizeof(f));
+    f.fail_slot = -1;
+    ico_pad_light_sender_init(&s);
+    ico_pad_light_sender_open(&s, 0, now);
+    CHECK(ico_pad_light_summary(&s, now, 3, 0, 1, line, sizeof(line)) == 0 && line[0] == '\0',
+          "the first call starts the minute");
+    for (i = 0; i < 34; i++) {
+        now += 1000;
+        (void)ico_pad_light_send(&s, now, 1, 1, pct(ICO_PAD_LIGHT_RED, 30 + i), 0x1u, fake_send,
+                                 &f);
+        ico_pad_light_sender_note_call(&s, 0, i == 7 ? 41000ull : 9000ull);
+        CHECK(ico_pad_light_summary(&s, now, 3, 0, 1, line, sizeof(line)) == 0,
+              "nothing before the minute (%d)", i);
+    }
+    now = 5000 + ICO_PAD_LIGHT_SUMMARY_MS;
+    CHECK(ico_pad_light_summary(&s, now, 5, 1, 1, line, sizeof(line)) == 1, "the minute's line");
+    CHECK(strcmp(line, "input: light bar: in the last 60 s gamepad slot 0 took 34 colours (the "
+                       "longest call 0.04 ms, 0 refused); events begun: 2 hit flashes, 1 "
+                       "idol-door flickers, 0 couch swells") == 0,
+          "the text: %s", line);
+    CHECK(ico_pad_light_summary(&s, now + 1000, 5, 1, 1, line, sizeof(line)) == 0,
+          "at most one a minute");
+    now += ICO_PAD_LIGHT_SUMMARY_MS;
+    CHECK(ico_pad_light_summary(&s, now, 5, 1, 1, line, sizeof(line)) == 0,
+          "none for a minute without a send");
+    /* a refusal is a send's news too: two pads, the second refusing */
+    ico_pad_light_sender_open(&s, 2, now);
+    f.fail_slot = 2;
+    now += 500;
+    (void)ico_pad_light_send(&s, now, 1, 1, rgb(ICO_PAD_LIGHT_WHITE), 0x5u, fake_send, &f);
+    now += ICO_PAD_LIGHT_SUMMARY_MS;
+    CHECK(ico_pad_light_summary(&s, now, 6, 1, 1, line, sizeof(line)) == 1 &&
+              strstr(line, "in the last 61 s gamepad slot 0 took 1 colours (the longest call "
+                           "0.00 ms, 0 refused); gamepad slot 2 took 0 colours (the longest "
+                           "call 0.00 ms, 1 refused); events begun: 1 hit flashes") != NULL,
+          "two pads: %s", line);
+    /* a short buffer: cut, never past it */
+    memset(line, 'x', sizeof(line));
+    now += 500;
+    (void)ico_pad_light_send(&s, now, 1, 1, rgb(ICO_PAD_LIGHT_AMBER), 0x1u, fake_send, &f);
+    now += ICO_PAD_LIGHT_SUMMARY_MS;
+    CHECK(ico_pad_light_summary(&s, now, 6, 1, 1, line, 24) == 1 && strlen(line) == 23 &&
+              line[24] == 'x',
+          "a short buffer");
+}
+
 int main(void)
 {
     test_scale();
@@ -1026,6 +1160,8 @@ int main(void)
     test_host_copy();
     test_sender();
     test_caps_checks();
+    test_hit_on_pad();
+    test_summary();
     if (s_fail != 0) {
         fprintf(stderr, "pad_light_test: %d of %d checks failed\n", s_fail, s_checks);
         return 1;

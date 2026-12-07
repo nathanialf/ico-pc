@@ -132,6 +132,11 @@ unsigned long ico_sched_switch_count(void);
    slow-step line's "longest Main 171.2 ms".  Two clock reads a switch. */
 void ico_sched_switch_max_reset(void);
 unsigned long long ico_sched_switch_max(int *id);
+/* The slice running now, for another thread (the watchdog's,
+   slice_watch.h): its start on ico_diag_now_ns's clock and its thread id
+   (*id), or 0 when no game thread runs.  Atomics set around each resume,
+   beside the switch's own clock reads. */
+unsigned long long ico_sched_slice_now(int *id);
 
 /* --- From a game thread ----------------------------------------------------- */
 

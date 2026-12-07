@@ -5393,8 +5393,11 @@ void ico_window_pace(int hz)
         s_pres.stepSumMs += ms;
         s_pres.stepMaxMs = ms > s_pres.stepMaxMs ? ms : s_pres.stepMaxMs;
         s_pres.stepCount++;
-        /* its CPU time: the game thread's own between the two reads */
-        const double cpuMs = s_pres.paceEndCpuNs != 0 && cpuNow > s_pres.paceEndCpuNs
+        /* its CPU time: the game thread's own between the two reads; -1
+           where the system has no thread clock (none counted is 0: a
+           long step that waited, slow_judge.h) */
+        const double cpuMs = s_pres.paceEndCpuNs == 0 || cpuNow == 0 ? -1.0
+                             : cpuNow > s_pres.paceEndCpuNs
                                  ? (double)(cpuNow - s_pres.paceEndCpuNs) / 1e6
                                  : 0.0;
         if (cpuMs > 0.0) {

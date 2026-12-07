@@ -852,7 +852,13 @@ width at its own offset, `<field>: <value>` padded with blanks and ended by a ch
 bytes (`[3fa1c2d0]`, 32-bit FNV-1a with the slot's index mixed in). It is rewritten in place with
 one positional write of the whole file at every heartbeat (2 s, not synced: a process the system
 kills leaves the system's page cache, which still reaches the disc) and at every phase change
-(synced, about ten a run); the background switch and the system's low-memory signal write it
+(synced, about ten a run). Play's stage changes come on the game's Main thread (trace_host.c's
+`stage_no` milestones, a fiber on the host loop's thread); once the watchdog's thread polls
+(`last_run_serve`, every 250 ms) their write and sync are its own, so the game never waits on the
+disc: a Windows run with its logs folder on a network drive held Main 1.3 s and 3.7 s at two stage
+changes, off the CPU all the while. A served write of `LAST_RUN_SLOW_SERVE_MS` (100) or more is
+logged: `ico_pc: last-run: a stage change's record took 3676 ms to write and sync to the disc (on
+the watchdog's thread; the game did not wait for it)`. The background switch and the system's low-memory signal write it
 without a sync and only when no other write is in flight (Android calls them on its UI thread,
 which must not wait on the disc; a skipped write is the next heartbeat's). A write the process did not finish leaves every slot whole, from one
 write or the other, or failing its check, which the reader marks as such: never a mix.
@@ -1522,7 +1528,24 @@ lines added beside them for issues 179 and 123:
   the picture interval in force 40.0 ms), slow steps against 19.2 ms ([dev] slow_step_ms 8.0 scaled
   by 40.0 / 16.7) (change 1 of the run)` comes at each change (the first 8, then every 100th). A
   slow step's CPU part says where the rest went: `(CPU 3.2 ms of it; 7.8 ms off the CPU: the thread
-  waited or was not scheduled)` or `(...: the thread's own work)`.
+  waited or was not scheduled)` or `(...: the thread's own work)`. Windows counts a thread's CPU
+  time in clock ticks (15.6 ms), so a short step with none counted says nothing; a step of
+  `SLOW_JUDGE_CPU_ALWAYS_MS` (100) or more always carries the part where the thread clock is known,
+  `(CPU 0.0 ms of it; 3697.1 ms off the CPU: the thread waited or was not scheduled)` included (the
+  part was left out of such steps as if not known).
+- **A game thread's long slice** (`port/platform/slice_watch.c`, `.h`; `diag_host.c`
+  `slice_watch_poll`; `sched.c` `ico_sched_slice_now`): the game's threads are fibers on the host
+  loop's thread, so one slice (a resume until the next yield) holds the whole game. When one has run
+  `SLICE_WATCH_MS` (500), the watchdog's thread looks once where the host loop's thread is and logs
+  `ico_pc: watchdog: a game thread's slice has run 512 ms (#12 Main, at Main tick 2900, vsync 5807;
+  the game waits for it): at KERNELBASE.dll+0x3a1b2; code on its stack (innermost first): ...`. On
+  Windows a SuspendThread and GetThreadContext (the pump wait's sampler; the program's offsets are
+  looked up in the release's link map). On Linux and Android no signal is sent (it would cut short
+  a wait that is not restarted): the kernel's `/proc/self/task/<tid>/syscall` says `in system call
+  <n> at <library+offset>`, `running, not in a system call: computing` or `blocked outside a system
+  call's entry`; elsewhere `not sampled on this system`. ` (the slice ended as it was sampled)` is
+  added when the slice was over by the time it was read. Once a slice; limited as the pump's
+  samples (the first 8, then every 100th).
 - **The worst second** (`port/platform/clock_trap.c`): each whole second with a picture is judged
   by its presented pictures against the rate in force (the same interval: 25 a second there), so a
   25 fps disc's dips (12-13 pictures a second, which the 20-frame rule left as `none judged`) are

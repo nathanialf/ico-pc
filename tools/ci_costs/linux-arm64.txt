@@ -1569,6 +1569,7 @@ shadow_clip 0.00
 shadow_spawn 0.00
 share_report 0.01
 sim_keys 0.01
+slice_watch 0.00  # estimate: by hand, a CPU-only table test like slow_judge's (not yet measured)
 slow_judge 0.00
 sndn2 0.47
 softdouble 2.93

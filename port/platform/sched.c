@@ -91,6 +91,10 @@ static int dispatching;
    SchedTables (a save state does not carry it) */
 static unsigned long long switch_max_ns;
 static int switch_max_id;
+/* the slice in progress for the watchdog's thread (ico_sched_slice_now):
+   its start, 0 none, and its thread; host-side as the two above */
+static unsigned long long slice_t0_ns;
+static int slice_id;
 
 static int interrupt_depth;
 
@@ -714,6 +718,8 @@ int ico_sched_run(void)
         tab.current_id = tab.last_id = id;
         tab.switch_count++;
         const unsigned long long switchT0 = ico_diag_now_ns();
+        __atomic_store_n(&slice_id, id, __ATOMIC_RELAXED);
+        __atomic_store_n(&slice_t0_ns, switchT0, __ATOMIC_RELEASE);
         if (ico_fiber_resume(t->fiber) != 0) {
             fatal("cannot resume a thread's fiber");
         }
@@ -730,6 +736,7 @@ int ico_sched_run(void)
             }
         }
         tab.current_id = 0;
+        __atomic_store_n(&slice_t0_ns, 0ull, __ATOMIC_RELEASE);
         {
             const unsigned long long took = ico_diag_now_ns() - switchT0;
 
@@ -761,6 +768,15 @@ unsigned long long ico_sched_switch_max(int *id)
         *id = switch_max_id;
     }
     return switch_max_ns;
+}
+
+unsigned long long ico_sched_slice_now(int *id)
+{
+    const unsigned long long t0 = __atomic_load_n(&slice_t0_ns, __ATOMIC_ACQUIRE);
+    if (id != NULL) {
+        *id = __atomic_load_n(&slice_id, __ATOMIC_RELAXED);
+    }
+    return t0;
 }
 
 void ico_sched_vsync_advance(void)

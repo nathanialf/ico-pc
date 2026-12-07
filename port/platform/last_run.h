@@ -11,7 +11,10 @@
  * rewritten in place with one positional write of the whole file: at every
  * heartbeat (2 s, not synced: a process the system kills leaves the
  * system's page cache, which still reaches the disc) and at every phase
- * change (synced: about ten a run).  A write the process did not finish
+ * change (synced: about ten a run; play's stage changes, which come on the
+ * game's Main thread, are written and synced by the watchdog's thread
+ * within its next poll, last_run_serve, so the game never waits on the
+ * disc).  A write the process did not finish
  * leaves each slot whole, from one write or the other, or failing its
  * check (last_run_parse marks it torn, never a mix).
  *
@@ -251,7 +254,21 @@ void last_run_set_pipelines_over(unsigned made);
 /* 1 when this present moved the run to the first picture (once a run;
    without the file too) */
 int last_run_present(void);
+/* A stage milestone (trace_host.c, on the game's Main thread): play at
+   that stage.  Once a thread serves (last_run_serve) the write and its
+   sync are left to it; before that (or with no watchdog thread) written
+   and synced here as any phase change */
 void last_run_milestone(const char *milestone);
+/* The serving thread's poll (diag_host.c's watchdog, every 250 ms; the
+   first call makes it the server): a milestone's write and sync if one is
+   pending.  The ms they took, or -1 when nothing was pending (or no
+   file) */
+double last_run_serve(void);
+/* 1 while a milestone's write waits for the serving thread */
+int last_run_pending(void);
+/* a served write this long or longer is logged (diag_host.c: "ico_pc:
+   last-run: a stage change's record took ...") */
+#define LAST_RUN_SLOW_SERVE_MS 100.0
 /* in front (0) or in the background (1) */
 void last_run_background(int background);
 /* an onTrimMemory level and its name */

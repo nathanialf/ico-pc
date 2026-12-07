@@ -189,13 +189,27 @@ light reaches off on that screen on time. The states, first match wins:
 | state | colour | source |
 | --- | --- | --- |
 | game over | fades from the current colour to off over `ICO_PAD_LIGHT_GAME_OVER_FADE_MS` (on the paused game-over screen too), then off until the next stage entry (Continue, New Game, a load through the game's own Load) or an exact state load | `ico_gs_game_overs()` (`ICO_GS_EV_GAME_OVER`) |
-| taking a hit | `ICO_PAD_LIGHT_RED` at full for `ICO_PAD_LIGHT_HIT_MS`, then the state under it at once | `ico_gs_boy_hits()`: `ico_gs_knockdown` counts the boy put into the down act by a blow (`by_hit`, not the landing of a fall), with the difficulty limit on or off (`port/game/gamestate.c`; the four `actCommonDown` hooks in `ico2/fumi/src/commonact.c`) |
+| taking a hit | `ICO_PAD_LIGHT_RED` at full for `ICO_PAD_LIGHT_HIT_MS`, then the state under it at once | `ico_gs_boy_hits()`: every blow that reaches the boy, whatever his act makes of it (a guard, a flinch, the down act), counted at the tick's snapshot (below) |
 | idol doors opening | `ICO_PAD_LIGHT_BLUE_WHITE` flickering through `ICO_PAD_LIGHT_FLICKER_PCT`, a level every `ICO_PAD_LIGHT_FLICKER_STEP_MS`, until the scene has held the boy and let him go, the stage changes, an exact state load, or `ICO_PAD_LIGHT_IDOL_MAX_MS`; then a cross-fade | `ico_gs_spot_checkpoints()`: CheckPoint's signal (`ICO_GS_EV_CHECKPOINT`) while the disc's spot flag is up (`region.h` `gflag_ckpt_spot`, set by `scpSekizouCheckPoint`), and only with Yorda present; the hold is `scpBoyControlReadDisable` (`ico_gs_boy_control_off()`) |
 | saving on a couch | `ICO_PAD_LIGHT_WHITE` swelling from the state under it to full and back over `ICO_PAD_LIGHT_SAVE_MS` | `ico_gs_saves()` (`ICO_GS_EV_SAVE_DONE`) |
 | Yorda carried off | `ICO_PAD_LIGHT_RED` pulsing between `ICO_PAD_LIGHT_PULSE_MIN_PCT` and full, one `ICO_PAD_LIGHT_PULSE_MS` period (fixed: the game state has no sink depth) | `ico_gs_yorda_captured()` |
 | holding Yorda's hand | `ICO_PAD_LIGHT_WHITE` at full | `ico_gs_yorda_held()` |
 | Yorda present, not held | `ICO_PAD_LIGHT_WHITE` at `ICO_PAD_LIGHT_PRESENT_PCT` | `ico_gs_yorda_present()` |
 | Yorda not with the boy | `ICO_PAD_LIGHT_AMBER` at `ICO_PAD_LIGHT_AWAY_PCT` | otherwise |
+
+The hit: every blow on the boy passes `AttackMail` (`ico2/omori/src/attackhit.c`, each disc's
+copy), which sets his `Act.attacker` and `Act.hitGroup` together and mails him 13; his
+`_ACTCorrectMsg` (`ico2/fumi/src/commonact.c`) then makes it his guard (Automatic guard, a blow from
+the front), a flinch (the DAMAGE act: a blow without the attack row's down bit, such as a Shadow
+whose kind has a "Low" battle type in `enemyKind`, or the Queen's ball outside her room) or the down
+act. The snapshot reads the pair (`IcoGsSnapshot.boy_attacker`, `boy_hit_group`) and the tick
+counts a pair it has not seen as a blow (`gamestate.c` `blow_watch`): the game clears `attacker`
+only while he stands, walks or runs (`ACTGame_BeforeFunc`), and `AttackGenerate` refuses a second
+blow with the pair he holds, so a held pair is the same blow; the pair is kept over ticks his object
+cannot be read and taken as it is at an exact load. The down act's hook (`ico_gs_knockdown`) counts
+no blow: the light once counted only there and so missed every guarded blow and every flinch. Two
+blows in one tick are one flash. A hit while Yorda is carried off shows the same red as the pulse's
+peak.
 
 The events are counters: a rise between two steps starts the event, so a backlog of ticks loses
 none, and the first step after the program starts only takes the counts. The last four rows are
@@ -265,10 +279,29 @@ The figures (`port/input/pad_light.h`):
 | `ICO_PAD_LIGHT_IDOL_MAX_MS` | 30000 | the idol doors' flicker at the longest |
 | `ICO_PAD_LIGHT_SEND_MIN_MS` | 100 | the least time between two sends to one pad |
 | `ICO_PAD_LIGHT_CAPS_CHECKS`, `ICO_PAD_LIGHT_CAPS_EVERY_MS` | 10, 1000 | the light's re-reads after a connect |
+| `ICO_PAD_LIGHT_SUMMARY_MS` | 60000 | the summary line at most this often |
 | `ICO_PAD_LIGHT_RELEASE` | `ICO_PAD_LIGHT_LEAVE_AS_IS` (-1) | what is sent on Off and at quit: nothing |
 
 The colours, the two levels and the four durations of the table are the owner's; the pulse, the
-flicker, the idol scene's cap and the sender's figures are the port's choices. A colour at a level
+flicker, the idol scene's cap, the sender's figures and the summary's period are the port's
+choices.
+
+The flash on the pad: the step turns red at the hit's tick with no fade in; the sender sends a
+changed colour at the next pump unless the pad was sent one less than `ICO_PAD_LIGHT_SEND_MIN_MS`
+ago, so full red reaches the pad at most that and one pump after the hit, and stays until the first
+send after the flash ends, which is at least `ICO_PAD_LIGHT_HIT_MS` less that later (`pad_light_test`
+`test_hit_on_pad`, every phase of the pump against the tick, with the colour changing every tick
+around the hit). `SDL_SetGamepadLED` hands a changed colour to the driver at once (SDL's
+`SDL_SetJoystickLED` passes an unchanged one on at most every `SDL_LED_MIN_REPEAT_MS`, 5000 ms in
+`src/joystick/SDL_sysjoystick.h`); the
+DualSense and DualShock 4 drivers queue the report for SDL's HIDAPI rumble thread, which writes it,
+so the call does not wait for the write (SDL 3.4.18 `src/joystick/SDL_joystick.c`
+`SDL_SetJoystickLED`, `src/joystick/hidapi/SDL_hidapi_ps5.c` `HIDAPI_DriverPS5_SetJoystickLED` and
+`HIDAPI_DriverPS5_InternalSendJoystickEffect`, `SDL_hidapi_rumble.c`
+`SDL_HIDAPI_SendRumbleWithCallbackAndUnlock`). One exception there: a DualSense not yet in SDL's
+enhanced report mode makes the first call wait 10 ms (`SDL_Delay(10)` in
+`HIDAPI_DriverPS5_InternalSendJoystickEffect`) and then refuses it, which stops the light on that
+pad until it reconnects. A colour at a level
 is each channel times the percent over 100, rounded.
 
 The log (stderr and the log file): the first colour a pad takes,
@@ -276,7 +309,9 @@ The log (stderr and the log file): the first colour a pad takes,
 a pad that reported no light at its open and still none after the re-reads (with Light bar on, any pad without one, once per connection, about ten seconds after it connects or after Light bar is turned on; nothing with Light bar off),
 `input: light bar: gamepad slot 0 "Xbox Series X Controller" reports no RGB light (SDL's RGB LED property false at its connection and in 10 re-reads 1000 ms apart); the light bar leaves it alone`;
 a send SDL refused (the first 8, then every 100th),
-`input: light bar: gamepad slot 0 did not take a colour (<SDL's error>); none is sent to it until it reconnects (1 failed so far)`.
+`input: light bar: gamepad slot 0 did not take a colour (<SDL's error>); none is sent to it until it reconnects (1 failed so far)`;
+and at most once every `ICO_PAD_LIGHT_SUMMARY_MS`, only when a colour was sent or refused in it, the colours each pad took, the longest single `SDL_SetGamepadLED` call and the events the light began,
+`input: light bar: in the last 60 s gamepad slot 0 took 34 colours (the longest call 0.04 ms, 0 refused); events begun: 2 hit flashes, 1 idol-door flickers, 0 couch swells`.
 
 While the menus' pointer is free and over a menu, the left mouse button is the pointer's click and
 not Cross, so a click off every row never confirms the row the cursor is on; the remap screen's
