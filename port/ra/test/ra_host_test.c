@@ -563,26 +563,32 @@ static void password_session(void)
     ico_ra_host_shutdown();
 }
 
+static void write_account(void);
+
 static void progress_absent_then_present(void)
 {
     int before;
 
-    /* a new session: the fake's session reports no unlocks, so 202 counts
+    /* a new session, with a kept account (one file write fewer than a
+       password): the fake's session reports no unlocks, so 202 counts
        again */
+    write_account();
     start(&k_fake);
-    ico_ra_host_sign_in("Tester", PASSWORD);
     UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_READY);
     before = s_notices;
     ticks(2); /* false once: the trigger counts from here */
     s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
     frames(6);
     save_block();
-    /* another build's state without the block: every condition starts
-       over (rcheevos's reset: a condition true at the reset waits until it
-       has been false once), so 12 more true frames unlock nothing */
+    /* another build's state without the block: the hit count starts over
+       from 0 (rc_reset_trigger; the trigger's WAITING state holds back only
+       a trigger that is true as a whole, and this one is not before its
+       10th hit, so it counts again at once: trigger.c rc_evaluate_trigger).
+       Kept, the 6 hits would unlock at the 4th true frame; reset, 9 true
+       frames unlock nothing */
     load_block(1);
-    frame();
-    frames(12);
+    frame(); /* the first vsync after a load: no frame */
+    frames(9);
     CHECK(s_notices == before);
     /* this build's state with the block: 6 counted, 4 to go */
     load_block(0);
@@ -592,8 +598,7 @@ static void progress_absent_then_present(void)
     frame();
     CHECK(s_notices == before + 1 && strcmp(s_notice_title, "Ten frames") == 0);
     s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 0;
-    ico_ra_host_sign_out();
-    ico_ra_host_shutdown();
+    ico_ra_host_shutdown(); /* the account stays for the cases below */
 }
 
 static void unknown_disc(void)
@@ -601,13 +606,11 @@ static void unknown_disc(void)
     IcoRaHostStatus st;
 
     B.set_unknown = 1;
-    start(&k_fake);
-    ico_ra_host_sign_in("Tester", PASSWORD);
+    start(&k_fake); /* the kept account */
     UNTIL(st.game == ICO_RA_GAME_UNKNOWN);
     st = status();
     CHECK(st.state == ICO_RA_HOST_SIGNED_IN && st.message[0] != '\0');
     CHECK(st.total == 0 && st.unlocked == 0);
-    ico_ra_host_sign_out();
     ico_ra_host_shutdown();
     B.set_unknown = 0;
 }
@@ -626,7 +629,7 @@ static void kept_token(void)
 {
     const int logins = counter(&B.token_logins);
 
-    write_account();
+    CHECK(ico_path_kind(s_path, NULL, NULL) == 0); /* kept from the cases above */
     start(&k_fake);
     CHECK(status().state == ICO_RA_HOST_SIGNING_IN && ico_ra_host_session_open());
     UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_READY);
@@ -749,7 +752,9 @@ int main(int argc, char **argv)
     }
     setvbuf(stdout, NULL, _IONBF, 0);
     s_m = ico_mutex_create();
-    snprintf(s_dir, sizeof(s_dir), "%s/ra_host_test", argv[1]);
+    /* not "<folder>/ra_host_test": in the build folder that is this
+       program's own file */
+    snprintf(s_dir, sizeof(s_dir), "%s/ra_host_test.d", argv[1]);
     (void)ico_remove_tree(s_dir);
     if (ico_mkdir(s_dir) != 0 || ico_ra_account_path(s_path, sizeof(s_path), s_dir) != 0) {
         printf("ra_host_test: cannot make %s\n", s_dir);
@@ -762,15 +767,34 @@ int main(int argc, char **argv)
     }
     setvbuf(stderr, NULL, _IONBF, 0);
 
-    unavailable();
-    signed_out_sends_nothing();
-    password_session();
-    progress_absent_then_present();
-    unknown_disc();
-    kept_token();
-    token_no_answer();
-    token_refused();
-    shutdown_in_flight();
+    {
+        /* each case's time on stdout: the test waits on nothing but the
+           fake backend's worker (1 ms steps) and the account file's syncs
+           (three writes, each an fsync of the file and of its folder) */
+        static const struct {
+            const char *name;
+            void (*run)(void);
+        } k_cases[] = {
+            {"unavailable", unavailable},
+            {"signed_out_sends_nothing", signed_out_sends_nothing},
+            {"password_session", password_session},
+            {"progress_absent_then_present", progress_absent_then_present},
+            {"unknown_disc", unknown_disc},
+            {"kept_token", kept_token},
+            {"token_no_answer", token_no_answer},
+            {"token_refused", token_refused},
+            {"shutdown_in_flight", shutdown_in_flight},
+        };
+
+        size_t i;
+
+        for (i = 0; i < sizeof(k_cases) / sizeof(k_cases[0]); i++) {
+            const double t0 = ico_thread_now_ms();
+
+            k_cases[i].run();
+            printf("ra_host_test: %s: %.0f ms\n", k_cases[i].name, ico_thread_now_ms() - t0);
+        }
+    }
     fflush(stderr);
     check_log(log);
 
