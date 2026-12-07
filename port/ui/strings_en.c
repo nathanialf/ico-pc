@@ -929,4 +929,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_OPT_CAMERA_INVERT_Y] = "Invert camera up/down",
     [UI_STR_CAMERA_INVERT_NOTE] =
         "The controller, touch screen, mouse and keys turn the camera the other way. Menus and photo mode are not changed.",
+    [UI_STR_OPT_LIGHT_BAR] = "Light bar",
+    [UI_STR_LIGHT_BAR_NOTE] =
+        "The controller's light follows the game: Yorda, a hit, a save, a game over. Off: the game leaves the light alone.",
 };

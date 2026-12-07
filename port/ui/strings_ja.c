@@ -937,4 +937,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_CAMERA_INVERT_Y] = "カメラの上下反転",
     [UI_STR_CAMERA_INVERT_NOTE] =
         "カメラの向きを反転します。コントローラー、タッチ、マウス、キーのどれでも同じです。メニューとフォトモードは変わりません。",
+    [UI_STR_OPT_LIGHT_BAR] = "ライトバー",
+    [UI_STR_LIGHT_BAR_NOTE] =
+        "コントローラーのライトがゲームに合わせて変わります（ヨルダ、攻撃を受けたとき、セーブ、ゲームオーバー）。オフ：ゲームはライトを変えません。",
 };

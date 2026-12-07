@@ -147,6 +147,7 @@ function(ico_ui_settings name)
     # the game variants rows' values, notes and per-disc rule (settings_variants.c)
     # Gameplay > Cutscenes > Keep zoom between shots' per-disc rule and step
     # (settings_zoom_keep.c)
+    # Controls > Light bar's query: a connected pad with an RGB light (settings_light.c)
     # the Upscaling rows: FSR 3.1 and its quality (settings_upscale.c)
     # held Left/Right on the value rows, L1/R1 on the colour rows (settings_step.c)
     # the Audio page's gain rows' keys and categories, Voice volume read from
@@ -160,7 +161,7 @@ function(ico_ui_settings name)
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
     target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c
-                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
+                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_light.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
                                    settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_bobttz.c"
@@ -276,6 +277,13 @@ ico_settings_test(settings_kb2_test test/settings_kb2_test.c)
 # the menus with the right stick held turned, and photo mode's free camera
 # taking the stick as pushed (its own [photo] invert_y alone)
 ico_settings_test(settings_invert_test test/settings_invert_test.c)
+# settings_light_test: Controls > Light bar ([input] light_bar): shown only
+# while a pad with an RGB light is connected (the ICO_PAD_FAKE pads: a light,
+# none, Steam's virtual pad reporting PS5 without one, no pad, no query), from
+# the title and the pause menu on a phone and a computer; its place after
+# Vibration, On by default, its note, Right to Off, the save writing that key
+# alone and read back; the fullest Controls page (twenty-one rows) fits
+ico_settings_test(settings_light_test test/settings_light_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
 # game's lt_analog2Pad through port/input's ico_pad_menu_stick_x)
@@ -345,6 +353,7 @@ if(ICO_RUN_TESTS)
                          settings_desktop settings_desktop_jpn settings_desktop_kor settings_desktop_cn
                          settings_kb2 settings_kb2_jpn settings_kb2_kor settings_kb2_cn
                          settings_invert settings_invert_jpn settings_invert_kor settings_invert_cn
+                         settings_light settings_light_jpn settings_light_kor settings_light_cn
                          subtitles_ru subtitles_ru_jpn subtitles_ru_kor subtitles_ru_cn
                          subtitles_ru_cobra838 subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
                          subtitles_ru_cobra838_cn subtitles_pt_br subtitles_pt_br_jpn

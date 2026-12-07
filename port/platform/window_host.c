@@ -2796,6 +2796,8 @@ open_window:
        touch screen) and the copy its drawing reads (port/ui/touch_ui.h) */
     touch_layout_update();
     ui_settings_set_touch_query(ico_input_sdl_touch_present);
+    /* Controls > Light bar: while a pad with an RGB light is connected */
+    ui_settings_set_light_query(ico_input_sdl_light_present);
     {
         UiTouchEditHost host;
 
@@ -5451,6 +5453,7 @@ void ico_window_close(void)
     ui_settings_set_window_mode_query(NULL);
     ui_settings_set_texture_pack_count(NULL);
     ui_settings_set_touch_query(NULL);
+    ui_settings_set_light_query(NULL);
     ui_settings_set_touch_edit_host(NULL);
 #if !defined(__ANDROID__) && !defined(ICO_IOS)
     ui_settings_set_steam_handler(NULL);

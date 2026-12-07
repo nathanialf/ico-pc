@@ -1124,6 +1124,11 @@ typedef enum UiStrId {
     UI_STR_OPT_CAMERA_INVERT_X,
     UI_STR_OPT_CAMERA_INVERT_Y,
     UI_STR_CAMERA_INVERT_NOTE,
+    /* v0.12.2, Controls > Light bar ([input] light_bar, shown while a pad
+       with an RGB light is connected) and its note; the community tables
+       carry English */
+    UI_STR_OPT_LIGHT_BAR,
+    UI_STR_LIGHT_BAR_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

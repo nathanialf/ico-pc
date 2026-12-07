@@ -949,4 +949,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_OPT_CAMERA_INVERT_Y] = "Cámara: invertir arriba/abajo",
         [UI_STR_CAMERA_INVERT_NOTE] =
             "Gira la cámara al revés con el mando, la pantalla táctil, el ratón y las teclas. Los menús y el modo foto no cambian.",
+        [UI_STR_OPT_LIGHT_BAR] = "Barra de luz",
+        [UI_STR_LIGHT_BAR_NOTE] =
+            "La luz del mando sigue el juego: Yorda, un golpe recibido, una partida guardada, el fin de la partida. Desactivada: el juego no toca la luz.",
 };

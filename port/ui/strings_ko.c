@@ -931,4 +931,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_CAMERA_INVERT_Y] = "카메라 상하 반전",
     [UI_STR_CAMERA_INVERT_NOTE] =
         "컨트롤러, 터치, 마우스, 키 모두 카메라를 반대로 돌립니다. 메뉴와 포토 모드는 그대로입니다.",
+    [UI_STR_OPT_LIGHT_BAR] = "라이트 바",
+    [UI_STR_LIGHT_BAR_NOTE] =
+        "컨트롤러의 빛이 게임에 맞게 바뀝니다(요르다, 공격받을 때, 저장, 게임 오버). 끔: 게임이 빛을 바꾸지 않습니다.",
 };

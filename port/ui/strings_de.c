@@ -951,4 +951,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_OPT_CAMERA_INVERT_Y] = "Kamera: oben/unten umkehren",
     [UI_STR_CAMERA_INVERT_NOTE] =
         "Dreht die Kamera andersherum, mit Controller, Touchscreen, Maus und Tasten gleich. Menüs und der Fotomodus bleiben, wie sie sind.",
+    [UI_STR_OPT_LIGHT_BAR] = "Leuchtleiste",
+    [UI_STR_LIGHT_BAR_NOTE] =
+        ("Das Licht des Controllers folgt dem Spiel: Yorda, ein Treffer, das Speichern, "
+         "Game Over. Aus: Das Spiel lässt das Licht, wie es ist."),
 };
