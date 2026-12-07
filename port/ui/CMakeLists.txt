@@ -372,6 +372,7 @@ if(ICO_RUN_TESTS)
                          settings_invert settings_invert_jpn settings_invert_kor settings_invert_cn
                          settings_light settings_light_jpn settings_light_kor settings_light_cn
                          settings_stages settings_stages_jpn settings_stages_kor settings_stages_cn
+                         settings_ra settings_ra_jpn settings_ra_kor settings_ra_cn
                          subtitles_ru subtitles_ru_jpn subtitles_ru_kor subtitles_ru_cn
                          subtitles_ru_cobra838 subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
                          subtitles_ru_cobra838_cn subtitles_pt_br subtitles_pt_br_jpn
