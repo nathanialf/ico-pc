@@ -265,6 +265,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Invert camera X and Mirror in the four combinations and by Invert camera Y, decaying to the
   centre after the lift; a finger on each of the 16 buttons pressing it; R2 held while another
   finger drags the look pad; a pad script's stick as written (`remote_touch`).
+- `trigger_feel_test.c`: the resistance step on a DualSense's staged trigger
+  (`port/input/trigger_feel.c`, [INPUT.md](INPUT.md#the-resistance-step-on-a-dualsense)) through
+  a fake sender: the 47-byte packet byte for byte against the recorded layout, the gate by real
+  type and vendor, a packet only on a change, the clears (binding, option, close, quit), a
+  refusal, the rumble's re-send after a packet, the log text (`trigger_feel`).
 
 ## port/platform/test
 

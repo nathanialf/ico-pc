@@ -34,6 +34,7 @@
 #include "touch.h"
 #include "touch_eaten.h"
 #include "touch_edit.h"
+#include "trigger_feel.h" /* the resistance step on a DualSense */
 #include "trigger_stages.h"
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__)
 #include "remote_touch.h" /* the remote's fingers (ico_remote_finger_is) */
@@ -577,6 +578,62 @@ static void touch_found(const char *how)
                                      : ICO_TOUCH_MODE_AUTO]);
 }
 
+/* The resistance step on a DualSense's staged trigger (trigger_feel.h):
+   each slot's wanted effect from Trigger stages and its bindings, a packet
+   only on a change, cleared before the pad closes and at quit, the rumble
+   re-sent after a packet (send_rumble).  Android never sends one: its SDL
+   reads the pad through the system's input devices, which take no effects. */
+static IcoTriggerFeel s_feel;
+
+#if !defined(__ANDROID__)
+static int feel_send(void *ctx, int slot, const IcoDsEffects *e, char *why, size_t n)
+{
+    (void)ctx;
+    if (s_pad[slot] == NULL) {
+        snprintf(why, n, "no pad");
+        return 0;
+    }
+    if (!SDL_SendGamepadEffect(s_pad[slot], e, (int)sizeof(*e))) {
+        snprintf(why, n, "%s", SDL_GetError());
+        return 0;
+    }
+    return 1;
+}
+#endif
+
+/* once a pump, before send_rumble */
+static void trigger_feel_update(void)
+{
+#if !defined(__ANDROID__)
+    for (int i = 0; i < ICO_INPUT_PLAYERS && i < MAX_PADS; i++) {
+        IcoTriggerFeelPad p;
+        IcoPadCaps caps;
+
+        memset(&p, 0, sizeof(p));
+        p.open = s_pad[i] != NULL && ico_pad_caps_get(i, &caps);
+        if (p.open) {
+            p.type = caps.type;
+            p.realType = caps.realType;
+            p.connection = caps.connection;
+            p.full[0] = ico_input_sdl_full_stage_active(i, ICO_PAD_CAPS_LEFT);
+            p.full[1] = ico_input_sdl_full_stage_active(i, ICO_PAD_CAPS_RIGHT);
+            p.vendor = p.full[0] || p.full[1] ? SDL_GetGamepadVendor(s_pad[i]) : 0u;
+        }
+        (void)ico_trigger_feel_step(&s_feel, i, &p, feel_send, NULL);
+    }
+#endif
+}
+
+/* the slot's pad is about to close (or the game to quit): its steps cleared */
+static void trigger_feel_release(int slot)
+{
+#if !defined(__ANDROID__)
+    (void)ico_trigger_feel_release(&s_feel, slot, feel_send, NULL);
+#else
+    (void)slot;
+#endif
+}
+
 static void close_pad(SDL_JoystickID id)
 {
     int i;
@@ -585,6 +642,7 @@ static void close_pad(SDL_JoystickID id)
         if (s_pad[i] != NULL && s_pad_id[i] == id) {
             fprintf(stderr, "input: gamepad slot %d \"%s\" removed\n", i,
                     SDL_GetGamepadName(s_pad[i]));
+            trigger_feel_release(i);
             SDL_CloseGamepad(s_pad[i]);
             s_pad[i] = NULL;
             ico_pad_caps_clear(i);
@@ -1229,15 +1287,20 @@ static void send_rumble(void)
             high = low = 0;
         }
         s_rumble_age[i]++;
-        changed = high != s_last_high[i] || low != s_last_low[i] ||
+        /* a trigger packet went out: the running rumble again at once,
+           handed so SDL does not skip it (trigger_feel.h) */
+        unsigned short sendHigh = high, sendLow = low;
+        const int owed = ico_trigger_feel_rumble_take(&s_feel, i, &sendHigh, &sendLow);
+
+        changed = owed || high != s_last_high[i] || low != s_last_low[i] ||
                   ((high != 0 || low != 0) && s_rumble_age[i] >= RUMBLE_REFRESH);
         if (changed) {
             s_rumble_age[i] = 0;
             s_last_high[i] = high;
             s_last_low[i] = low;
             s_rumble_took[i] =
-                s_pad[i] != NULL &&
-                SDL_RumbleGamepad(s_pad[i], low, high, high != 0 || low != 0 ? RUMBLE_MS : 0);
+                s_pad[i] != NULL && SDL_RumbleGamepad(s_pad[i], sendLow, sendHigh,
+                                                      high != 0 || low != 0 ? RUMBLE_MS : 0);
         } else if (s_pad[i] == NULL) {
             s_rumble_took[i] = 0;
         }
@@ -1610,6 +1673,7 @@ void ico_input_sdl_update(void)
         ico_bindings_mouse_merged(&s_bind, &v);
         start_src |= (v.menu_buttons & ICO_PAD_START) != 0 && start_src == 0 ? ICO_START_TOUCH : 0;
     }
+    trigger_feel_update(); /* before send_rumble: its re-send follows a packet */
     ico_input_set_start_sources(start_src);
     ico_input_set_vpad(&v);
     ico_input_set_vpad_for_port(1, &v2);
@@ -1625,6 +1689,7 @@ void ico_input_sdl_shutdown(void)
     }
     for (i = 0; i < MAX_PADS; i++) {
         if (s_pad[i] != NULL) {
+            trigger_feel_release(i);
             SDL_RumbleGamepad(s_pad[i], 0, 0, 0);
             SDL_CloseGamepad(s_pad[i]);
             s_pad[i] = NULL;

@@ -7,7 +7,8 @@
 # camera speed and range the game's hand camera asks for (mouse_camera.c),
 # the menus' mouse pointer (pointer.c) and the kind of controller pressed last
 # for the button pictures (pad_kind.c), what each connected controller can do
-# (pad_caps.c), two inputs per analog trigger (trigger_stages.c), and the
+# (pad_caps.c), two inputs per analog trigger (trigger_stages.c), the
+# resistance step on a DualSense's staged trigger (trigger_feel.c), and the
 # keyboard's second player,
 # Yorda's keys on port 1 (kb2.c). The SDL3 device layer
 # (input_sdl.c) is part of the window build only; the headless build has no
@@ -29,6 +30,7 @@ add_library(ico_input STATIC
     touch_edit.c
     touch_gap.c
     touch_gate.c
+    trigger_feel.c
     trigger_stages.c
     vpad.c)
 target_include_directories(ico_input
@@ -117,6 +119,18 @@ target_compile_options(trigger_stages_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO
 target_link_libraries(trigger_stages_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME trigger_stages COMMAND trigger_stages_test)
+endif()
+
+# the resistance step on a DualSense's staged trigger (trigger_feel.c),
+# through a fake sender: the 47-byte packet byte for byte, the gate (a Sony
+# DualSense by real type and vendor), a packet only on a change, the clear
+# when the option or binding goes, at close and at quit, a refusal, the
+# rumble's re-send after a packet, the log text
+add_executable(trigger_feel_test test/trigger_feel_test.c)
+target_compile_options(trigger_feel_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(trigger_feel_test PRIVATE ico_input)
+if(ICO_RUN_TESTS)
+    add_test(NAME trigger_feel COMMAND trigger_feel_test)
 endif()
 
 # a key pressed and let go before the game read the pad (key_hold.c, every

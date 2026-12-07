@@ -1652,6 +1652,7 @@ touch 0.01
 touch_edit 0.01
 touch_gap 0.00
 touch_scene 0.00
+trigger_feel 0.01  # estimate: by hand (DSFEEL), not run here (package agents do not build), CPU only: a few dozen 47-byte packets through a fake sender, no files
 trigger_stages 0.02  # estimate: by hand (STAGES), not run here (package agents do not build), CPU only: a few sweeps of 257..513 snapshots through the bindings, one small config file written and read
 ui 4.55
 ui_cn 0.01

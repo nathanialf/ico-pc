@@ -29,6 +29,7 @@ others.
 | `port/input/key_hold.h`, `key_hold.c` | a key pressed and let go before the game read the pad, kept down until that read |
 | `port/input/pad_kind.h`, `pad_kind.c` | the kind of controller pressed last (`ico_input_last_pad_kind`): SDL's gamepad types mapped, for the button pictures |
 | `port/input/trigger_stages.h`, `trigger_stages.c` | Trigger stages: each analog trigger's half pull and full pull, per pad, their merge, the capture on release, the log line's text |
+| `port/input/trigger_feel.h`, `trigger_feel.c` | the resistance step on a DualSense's staged trigger: the 47-byte effects packet, the gate, the change-only sending per slot, the clear at close and quit, the rumble's re-send after a packet |
 | `port/input/pad_caps.h`, `pad_caps.c` | what each connected controller can do, one record a gamepad slot: SDL type, RGB light, connection, trigger kinds, trigger rumble; the any-pad queries and the `ICO_PAD_FAKE` test fake |
 | `port/input/touch_edit.h`, `touch_edit.c` | the layout edits (per posture and control), their config text and rails, and the layout editor's state machine |
 | `port/input/CMakeLists.txt` | `ico_input` and the input tests |
@@ -380,8 +381,89 @@ The seam for a resistance step on the trigger: `ico_input_sdl_full_stage_active(
 (`port/input/input_sdl.h`) is 1 while that slot (0 or 1) holds a pad whose trigger is an axis, the
 option is on and a gamepad row holds that trigger's full-pull source
 (`ico_trigger_stages_full_bound`). Which pad it is (a DualSense by its real SDL type) is the
-caller's to judge from the slot's `pad_caps.h` record. Nothing calls it yet, and the port sends no
-trigger effect.
+caller's to judge from the slot's `pad_caps.h` record: the
+[resistance step](#the-resistance-step-on-a-dualsense) below.
+
+### The resistance step on a DualSense
+
+With Trigger stages on and a trigger's full pull bound, a Sony DualSense's trigger pushes back
+between the two stages (`port/input/trigger_feel.h`, header comment). No row and no key: it follows
+`[input] trigger_stages` and the bindings. Each pump, before the rumble, `input_sdl.c`
+(`trigger_feel_update`) hands each player slot (0 and 1) to `ico_trigger_feel_step`: the effect a
+trigger wants is the step while `ico_input_sdl_full_stage_active` is 1 for it and the pad is a
+DualSense, else none.
+
+**The gate** (`ico_trigger_feel_is_dualsense`): the slot's real type (`pad_caps.h` `realType`,
+`SDL_GetRealGamepadType`, from the device's GUID) is PS5 and its vendor id
+(`SDL_GetGamepadVendor`) is Sony's, `ICO_TRIGGER_FEEL_SONY_VENDOR` 0x054C. A Steam Input stand-in
+can report PS5 through `SDL_GetGamepadType` while its real type is not, and a pad of another make
+on SDL's PS5 driver may read the trigger bytes otherwise (SDL `src/joystick/hidapi/SDL_hidapi_ps5.c`
+accepts several makers' pads); neither is sent a packet. A DualShock 4 never is: SDL's PS4
+driver would read the same bytes as rumble and light. Android never sends one (`input_sdl.c` compiles
+the sender out): SDL's HIDAPI is off there by default and its Android joystick driver answers an
+effect as unsupported (`src/joystick/android/SDL_sysjoystick.c`, SDL 3.4.18). The return value of
+`SDL_SendGamepadEffect` is the last gate (SDL has no capability property for effects): on Linux
+without access to the pad's hidraw device SDL falls back to its evdev driver, which refuses, and so
+do the Windows XInput, Raw Input and WGI drivers a Steam Input stand-in goes through.
+
+**The packet** (`IcoDsEffects`, `ico_trigger_feel_packet`) is the pad's 47-byte effects block, the
+layout of SDL's `DS5EffectsState_t` (`SDL_hidapi_ps5.c`) and Linux's
+`dualsense_output_report_common` (`drivers/hid/hid-playstation.c`), with `_Static_assert` on its
+size and offsets: byte 0 the enable bits, `ICO_DS_ENABLE_RIGHT_TRIGGER` 0x04 and
+`ICO_DS_ENABLE_LEFT_TRIGGER` 0x08; the right trigger's 11 bytes at 10, the left's at 21; every
+other byte 0, so byte 1's light, player-light and microphone bits stay clear and the light bar is
+left alone. SDL copies the bytes as they are behind its USB report id or its Bluetooth header and
+CRC and keeps no copy. A trigger block is a mode byte and ten parameters:
+
+| effect | bytes | constants |
+| --- | --- | --- |
+| the step ("Weapon": resistance over a section, then it gives way) | `25 04 01 03 00 00 00 00 00 00 00` | `ICO_DS_TRIGGER_WEAPON` 0x25; zones `ICO_TRIGGER_FEEL_START_ZONE` 2 and `ICO_TRIGGER_FEEL_END_ZONE` 8 as the mask `(1 << 2) \| (1 << 8)` little endian; `ICO_TRIGGER_FEEL_STRENGTH` 4 of `ICO_TRIGGER_FEEL_STRENGTH_MAX` 8, sent as strength - 1 |
+| none | `05 00 00 00 00 00 00 00 00 00 00` | `ICO_DS_TRIGGER_OFF` 0x05 |
+
+The Weapon bytes are what the Linux tool dualsensectl builds for `trigger right weapon 2 8 4`, and
+the zone and strength ranges (start 2..7, end after it up to 8, strength 1..8) are its and John
+Klein's `TriggerEffectGenerator`'s; out-of-range values are refused at compile time.
+
+**Against the stages.** The pad divides the travel into ten zones; mapped as `round(position * 9)`
+(the `TriggerEffectGenerator`'s adapter), zone 2 is about 22 % of the pull and zone 8 about 89 %,
+the nearest zones to the stages' `ICO_TRIGGER_HALF_ON` 0.20 and `ICO_TRIGGER_FULL_ON` 0.90, which
+stay where they are. So the step starts just past the point where the half pull turns on and gives
+way just before the full pull turns on. The zones are the pad's own positions and 0.20 / 0.90 are
+SDL's axis values, so how closely they meet on a real pad is not known here.
+
+**Only on a change.** A packet goes out when a trigger's wanted effect differs from what it was last
+sent, never again while it stays (a change of the option, of the bindings, a pad opening); a
+trigger that was never sent the step is never sent a clear, so with the option off (the default)
+no packet is ever sent. Both triggers changing in one pump go in one packet (0x0C). The step is
+cleared (0x05 on each trigger that holds it) when the option goes off, the full pull is unbound,
+before the pad closes (`close_pad`) and at quit (`ico_input_sdl_shutdown`): SDL resets nothing on
+a pad when it closes it, so a crash leaves the step on the trigger until the pad is turned off.
+A refused packet stops the slot until its pad reconnects.
+
+**Rumble.** SDL's driver sets byte 0's 0x01 / 0x02 (and byte 38's 0x04) on every packet while it
+rumbles and leaves them clear otherwise ("Leaving emulated rumble bits off will restore audio
+haptics", `SDL_hidapi_ps5.c` `HIDAPI_DriverPS5_UpdateEffects`), reading them as a mode; the Linux
+driver sets them only when it updates the rumble, as flags. If the pad reads them SDL's way, the
+port's trigger packet stops a running rumble. So each packet leaves the slot owing the rumble a
+re-send, and `send_rumble` pays it on the same pump (`ico_trigger_feel_rumble_take`). SDL skips a
+call whose values equal its last ones (`SDL_RumbleJoystick`, "Just update the expiration",
+`src/joystick/SDL_joystick.c`), so the re-send hands SDL the running values with one of the
+lowest 8 bits changed: the DualSense driver sends only the top 8 bits, so the strength is the same
+and SDL sends it again. With no rumble running the debt is paid with no call.
+
+The log, once per pad (on its first packet; a refusal is always said):
+
+```
+input: trigger resistance: gamepad slot 0 (DualSense, wired): sent (right trigger: resistance from about 22 % of the pull, giving way at about 89 %, strength 4 of 8)
+input: trigger resistance: gamepad slot 0 (DualSense, wireless): refused (That operation is not supported): no resistance step on this pad until it reconnects
+input: trigger resistance: gamepad slot 0 (type ps5, real type xbox360, vendor 28DE): not a Sony DualSense (a Steam Input stand-in or another maker's pad), no resistance step; the full pull still works
+input: trigger resistance: gamepad slot 0: the step could not be cleared (...); a pad still on keeps it until it is turned off
+```
+
+The third line is written once for a pad that reports PS5 (either type) but fails the gate, when
+a full pull is live on it. The fourth comes from a clear that failed: `close_pad` runs on SDL's
+removed event, when an unplugged or switched-off pad is already gone, so that line after a
+removal is expected (whether a pad that stays on keeps the step then is not known here).
 
 ### The extra buttons
 
@@ -946,13 +1028,14 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
 | `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each |
 | `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
+| `trigger_feel` (`trigger_feel_test.c`) | the resistance step through a fake sender: the packet byte for byte (each trigger's step and clear, both in one, a step and a clear in one, nothing to send), the gate (a Steam Input stand-in, another maker's PS5 pad, a DualShock 4, an Xbox pad), nothing with the option off, one packet per change and none while it stays, the clear when the binding or the option goes, at close and at quit, a slot reopened, a refusal stopping the slot until it reconnects, the rumble's re-send at once after a packet with a changed low bit (twice in a row, the high motor alone, a value of 1, none with no rumble, none after a refusal), the log text |
 | `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots from the real type), the properties read again after the open (a light appearing, the connection, trigger rumble; types and triggers kept), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot) |
 | `pad_invert` (`pad_invert_test.c`) | Invert camera X and Y: the keys (off by default, read, written only when changed or named, read back), the superseded `mouse_invert_y` read as `camera_invert_y` without one, never written, and a change of the row from it kept; no source's step turning its stick (controller, touch, mouse, keys, player 2's controller); through `scePadRead`, for the controller, touch's look pad, the mouse and the keys, the four Mirror x Invert X cells of the frame and the turn on screen and Invert Y under both mirrors; the camera's bytes negated with their length kept, the menus' bytes (buttons, left stick through `ico_pad_menu_stick_x`, the word) unchanged, `ico_input_stick_as_pushed` giving the bytes as pushed with the stick fix and the mirror (the keys' stick too), and leaving other bytes and a read without a controller alone; y as pushed while Developer > Free movement is on; port 1 never turned; touch's buttons, overlay and layout editor the same with the rows on; a scan of `input_sdl.c`'s capture and editor step and `photo_ui.c`'s reads |
 | `mouse_camera` (`mouse_camera_test.c`) | the camera step arithmetic, and the speed and range applied only while the mouse drives the camera |
 | `pad_script` (`pad_script_test.c`) | the script reader and what libpad then shows the game's pad state machine, replayed from `pad.c`'s libpad calls in their order |
 | `movie_pad` (`port/platform/test/movie_pad_test.c`) | the Start edge through the game's own pad code during a movie ([FMV.md](FMV.md)) |
 
-The first ten are registered in `port/input/CMakeLists.txt`, `pad_script` in
+The first eleven are registered in `port/input/CMakeLists.txt`, `pad_script` in
 `port/null/CMakeLists.txt`, `movie_pad` in `port/platform/CMakeLists.txt`. Run them with
-`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_kind|trigger_stages|pad_caps|pad_invert|mouse_camera|pad_script|movie_pad)$'`
+`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_kind|trigger_stages|trigger_feel|pad_caps|pad_invert|mouse_camera|pad_script|movie_pad)$'`
 ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
