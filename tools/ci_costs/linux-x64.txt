@@ -274,7 +274,7 @@ movie_pad 0.00
 native_frame_check_selftest 0.08
 native_frame_gate_a 27.70  # estimate: 8.34 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 native_frame_gate_b 0.08
-net_queue 0.05  # estimate: by hand (RANET), not run locally (package agents do not build): a loopback HTTP server in the process and the system libcurl, 10 requests (one reply 1 MiB, one 4 MiB + 1 byte) and a shutdown; skipped without libcurl
+net_queue 0.05  # estimate: by hand (RANET), not run locally (package agents do not build): a loopback HTTP server in the process and the system libcurl, 10 requests (one reply 1 MiB, one 4 MiB + 1 byte) and three shutdowns with a reply held open (at most 5 s each, about 0.05 s expected); skipped without libcurl
 newlib 0.01
 no_shadows_census 0.10
 no_shadows_disc 0.01

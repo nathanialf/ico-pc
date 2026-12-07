@@ -149,20 +149,51 @@ and there is no config key.
   removed). `ico_net_pump` hands the finished replies back on the thread that calls it, each
   exactly once, with the HTTP status and body, or an error kind and its text: `ICO_NET_E_TRANSPORT`
   (no answer: lookup, connection, TLS, timeout; may work later), `_REFUSED`, `_UNAVAILABLE`,
-  `_TOO_LARGE`, `_CLOSED`, `_FAILED`. `ico_net_destroy` stops the worker (libcurl abandons a
-  request on the wire within about a second through its progress callback), joins it, and
-  answers every request still open, those that never ran with `ICO_NET_E_CLOSED`, a request
-  submitted from a callback meanwhile too.
+  `_TOO_LARGE`, `_CLOSED`, `_FAILED`. `ico_net_destroy` stops the worker (a request in flight
+  is abandoned, below), joins it, and answers every request still open with `ICO_NET_E_CLOSED`,
+  each once, a request submitted from a callback meanwhile too.
+- **Quitting never waits on the network.** A request in flight is waited on in slices of
+  `ICO_NET_STOP_POLL_MS` (50 ms) with the stop checked between them, and abandoned at the next
+  check; `ico_net_exit_wait_ms` gives the backend's bound, logged at start (`quitting waits at
+  most N ms for a request in flight`) and when a request was abandoned (`net: a request in
+  flight was abandoned at shutdown: stopped in 12 ms (at most 50)`).
+  - Linux: libcurl's multi interface, `curl_multi_poll` with a 50 ms timeout ("blocks until
+    activity is detected on at least one of the handles or timeout_ms has passed", and waits the
+    timeout even with no file descriptor: https://curl.se/libcurl/c/curl_multi_poll.html). The one
+    step that could hold a stop is a name lookup. A libcurl built without asynchronous lookups
+    times a lookup out with `SIGALRM` only, which the needed `CURLOPT_NOSIGNAL` turns off
+    (https://curl.se/libcurl/c/CURLOPT_CONNECTTIMEOUT_MS.html), so such a libcurl is not used; and
+    with the threaded resolver, removing a transfer waits for a lookup still in progress unless
+    `CURLOPT_QUICK_EXIT` is 1 ("canceling and/or forgetting about a resolver thread",
+    https://curl.se/libcurl/c/CURLOPT_QUICK_EXIT.html, added in 7.87.0; the code:
+    `Curl_resolver_kill` in https://github.com/curl/curl/blob/curl-8_11_1/lib/asyn-thread.c#L546-L558
+    waits unless `quick_exit` is 1, and `destroy_async_data` detaches a thread still in the
+    lookup, #L406-L419). So the port needs libcurl 7.87.0 or later with `AsynchDNS`
+    (`curl_version_info`); an older one is reported like a missing one (`net: no HTTPS on this
+    system (libcurl.so.4 is 7.81.0; the port needs 7.87.0 or later with asynchronous lookups)`).
+    Bound: `ICO_NET_STOP_POLL_MS` plus libcurl's non-blocking removal of the transfer (it closes
+    the socket; a blocked resolver thread is left to end by itself).
+  - Windows: WinHTTP in asynchronous mode (`WINHTTP_FLAG_ASYNC`, a status callback set on the
+    session and inherited by the request: Microsoft's `WinHttpSetStatusCallback` page, Remarks).
+    Each step's completion is awaited on an event in 50 ms slices; on a stop the request handle
+    is closed, which "can terminate an in-progress asynchronous request"
+    (https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpclosehandle,
+    Remarks; the same page says a synchronous request must never be closed that way, which is why
+    the layer does not use one). The page also says callbacks can still arrive for the closed
+    handle and the context must live until `WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING`: the request's
+    state (its body copy, read buffer, event) is freed only after that notification, awaited for
+    at most `ICO_NET_CANCEL_WAIT_MS` (1000 ms); if it has not come by then the state is left
+    allocated rather than waited on, with a line (`net: WinHTTP did not confirm the cancelled
+    request within 1000 ms; its N bytes are left allocated`). Bound: `ICO_NET_STOP_POLL_MS +
+    ICO_NET_CANCEL_WAIT_MS` (1050 ms), the second part only if WinHTTP is slow to confirm.
 - **Named limits** (`port/net/net.h`): `ICO_NET_REPLY_MAX` (4 MiB) per reply body; a longer one
   is dropped and logged (`net: a reply from retroachievements.org passed 4194304 bytes (the most
   kept) and was dropped`), the request answered "too large"; a set's JSON is far smaller.
   `ICO_NET_CONNECT_TIMEOUT_MS` (10 s) for the lookup and connection, `ICO_NET_TIMEOUT_MS` (30 s)
-  for the whole request on Linux and for sending and each wait for the answer on Windows.
-  WinHTTP cannot cancel a synchronous request (Microsoft's `WinHttpCloseHandle` page: "An
-  application should never call WinHttpCloseHandle on a synchronous request"), so on Windows
-  `ico_net_destroy` waits for a request already on the wire until it ends or times out.
+  for the whole request (a request that runs out is answered as no answer); these bound a
+  request, not quitting, which the two constants above bound.
 - **Log lines.** `net: HTTPS through libcurl (the system's TLS), to retroachievements.org only`,
-  `net: libcurl.so.4 loaded (<curl_version()>)`, `net: retroachievements.org: no answer: <reason>`,
+  `net: libcurl.so.4 loaded (libcurl <version>, <its build's host triplet>)`, `net: retroachievements.org: no answer: <reason>`,
   and the refusal, unavailable and too-large lines above. They name the host, never the path,
   the query or the body.
 - **The glue.** `port/ra/ra_net.c`: `ico_ra_net_send` is the `IcoRaHost.send` function (its user
@@ -194,7 +225,8 @@ carries the User-Agent above: the port's name and version, the operating system'
 version, and rcheevos's version. The connection itself shows the server the player's IP address,
 as any connection does. Nothing else is sent: no host name, no user name of the computer, no
 hardware identifiers, no logs, no save data. The password is never stored; the user name and the
-token are (once the sign-in page exists). No other host is contacted, and nothing is sent for the
+token are (once the sign-in page exists), in a file of their own that a bug report never
+includes. No other host is contacted, and nothing is sent for the
 port's own achievements.
 
 ## The User-Agent
@@ -222,7 +254,9 @@ https://github.com/RetroAchievements/rcheevos/wiki/rc_client-integration#user-ag
 `ico_ra_login_password` once; the server answers with the user name and a token
 (`src/rapi/rc_api_user.c`, the `User` and `Token` fields), which `ico_ra_user_name` and
 `ico_ra_user_token` give. Those two are what to keep; the password is never kept. Every later
-start uses `ico_ra_login_token`. Sign-in log lines: `ra: signed in as <user>`, `ra: sign-in
+start uses `ico_ra_login_token`. Decided: the token is kept in a file of its own, never in
+`ico-pc.ini`, because a bug report's zip carries the whole `ico-pc.ini` (`port/platform/report.c`
+adds it) and the report must never hold the token. Nothing stores it yet. Sign-in log lines: `ra: signed in as <user>`, `ra: sign-in
 failed: <reason>`.
 
 ## The game's hash

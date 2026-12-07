@@ -852,9 +852,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   break in the User-Agent never makes a second header), a GET, an HTTP status passed through, a
   1 MiB reply whole, a reply one byte over `ICO_NET_REPLY_MAX` dropped as too large, a refused
   connection answered as no answer (retryable), the URL rule (http, other hosts, a port, user
-  information refused with no connection), shutdown with one request on the wire and three
-  queued (all answered "closed" within 5 s, a submit from a callback during shutdown answered
-  too), a queue without a backend answering "unavailable", and every callback exactly once. No
+  information refused with no connection), shutdown with one request on the wire whose reply
+  the server holds open and three queued (all answered "closed" once, a submit from a callback
+  during shutdown answered too; three rounds, `ico_net_destroy` returning within
+  `ICO_NET_STOP_POLL_MS` plus 250 ms of slack at the quickest, not held under sanitizers; the
+  earlier form waited on libcurl's progress callback, which slows to about one call a second while
+  nothing arrives), a queue without a backend answering "unavailable", and every callback exactly once. No
   request leaves the machine. Skipped (77) when the system has no libcurl (`net_queue`).
 
 ## port/render/test

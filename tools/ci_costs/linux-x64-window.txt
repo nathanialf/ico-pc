@@ -281,7 +281,7 @@ movie_pad 0.00
 native_frame_check_selftest 0.06
 native_frame_gate_a 99.58  # estimate: 50.7 s local (merge-wt_FIX-P6b2-20261116T024421Z.lvp.log) x 1.96
 native_frame_gate_b 0.06
-net_queue 0.05  # estimate: by hand (RANET), not run locally (package agents do not build): a loopback HTTP server in the process and the system libcurl, 10 requests (one reply 1 MiB, one 4 MiB + 1 byte) and a shutdown; skipped without libcurl
+net_queue 0.05  # estimate: by hand (RANET), not run locally (package agents do not build): a loopback HTTP server in the process and the system libcurl, 10 requests (one reply 1 MiB, one 4 MiB + 1 byte) and three shutdowns with a reply held open (at most 5 s each, about 0.05 s expected); skipped without libcurl
 newlib 0.00
 no_shadows_census 0.08
 no_shadows_disc 0.00
