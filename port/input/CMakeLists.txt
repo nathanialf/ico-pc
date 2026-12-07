@@ -7,8 +7,8 @@
 # camera speed and range the game's hand camera asks for (mouse_camera.c),
 # the menus' mouse pointer (pointer.c) and the kind of controller pressed last
 # for the button pictures (pad_kind.c), what each connected controller can do
-# (pad_caps.c), and the keyboard's second player,
-# Yorda's keys on port 1 (kb2.c). The SDL3 device layer
+# (pad_caps.c), the light bar's colours and its sender's rules (pad_light.c),
+# and the keyboard's second player, Yorda's keys on port 1 (kb2.c). The SDL3 device layer
 # (input_sdl.c) is part of the window build only; the headless build has no
 # SDL dependency.
 add_library(ico_input STATIC
@@ -22,6 +22,7 @@ add_library(ico_input STATIC
     pad_caps.c
     pad_host.c
     pad_kind.c
+    pad_light.c
     pad_script.c
     pointer.c
     touch.c
@@ -100,6 +101,22 @@ target_compile_options(pad_caps_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_
 target_link_libraries(pad_caps_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME pad_caps COMMAND pad_caps_test)
+endif()
+
+# the light bar (pad_light.c, docs/port/INPUT.md "The light bar"): the
+# owner's colours and levels, each state's colour, the cross-fade, the hit
+# flash, the save swell, the idol doors' flicker, the game over's fade to off,
+# the events' order, a step with the game not running; the sender over a fake
+# (sends only a change, at most one each 100 ms, a failed send stops the slot,
+# Off and the release constant) and the capability checks after a connect
+add_executable(pad_light_test test/pad_light_test.c)
+target_compile_options(pad_light_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(pad_light_test PRIVATE ico_input)
+if(NOT WIN32)
+    target_link_libraries(pad_light_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME pad_light COMMAND pad_light_test)
 endif()
 
 # a key pressed and let go before the game read the pad (key_hold.c, every

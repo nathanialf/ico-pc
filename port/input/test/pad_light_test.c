@@ -1,0 +1,678 @@
+/*
+ * port/input/test/pad_light_test.c
+ *
+ * ctest pad_light: the light bar (pad_light.c).  The colour: every row of
+ * the owner's table (game over, taking a hit, idol doors, couch save, Yorda
+ * carried off, held, present, away), the first match winning, the
+ * cross-fade's two ends, the hit's flash returning to the state under it,
+ * the pulse's bounds, the game over reaching exactly off and staying there
+ * until a stage entry, the idol doors' flicker for the scene, nothing
+ * changing while the game does not step, and the same input giving the same
+ * colours.  The sender through a fake send function: only a changed colour,
+ * at most one send per ICO_PAD_LIGHT_SEND_MIN_MS, a new pad getting the
+ * colour at once, a failed send stopping that pad until it reconnects, Off
+ * sending nothing (and On again sending the colour), the release leaving
+ * the light as is, only the slots with a light, and the capability checks
+ * after an open.  CPU only.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pad_light.h"
+
+static int s_fail;
+static int s_checks;
+
+#define CHECK(c, ...)                                                                              \
+    do {                                                                                           \
+        s_checks++;                                                                                \
+        if (!(c)) {                                                                                \
+            s_fail++;                                                                              \
+            fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__);                                   \
+            fprintf(stderr, __VA_ARGS__);                                                          \
+            fputc('\n', stderr);                                                                   \
+        }                                                                                          \
+    } while (0)
+
+#define HZ 60
+#define TICK_MS ((1000 + HZ / 2) / HZ)
+/* ticks that cover ms */
+#define TICKS(ms) (((ms) + TICK_MS - 1) / TICK_MS)
+
+static int eq(IcoPadLightRgb a, IcoPadLightRgb b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b;
+}
+
+static IcoPadLightRgb rgb(unsigned int v)
+{
+    return ico_pad_light_scale(v, 100);
+}
+
+static IcoPadLightRgb pct(unsigned int v, int p)
+{
+    return ico_pad_light_scale(v, p);
+}
+
+static IcoPadLightIn play(void)
+{
+    IcoPadLightIn in;
+
+    memset(&in, 0, sizeof(in));
+    in.active = 1;
+    in.tick_hz = HZ;
+    return in;
+}
+
+static IcoPadLightRgb step(IcoPadLight *l, const IcoPadLightIn *in)
+{
+    IcoPadLightRgb c;
+
+    memset(&c, 0x5A, sizeof(c));
+    CHECK(ico_pad_light_step(l, in, &c) == 1, "a colour after an active tick");
+    return c;
+}
+
+static IcoPadLightRgb run(IcoPadLight *l, const IcoPadLightIn *in, int ticks)
+{
+    IcoPadLightRgb c = {0, 0, 0};
+
+    for (int i = 0; i < ticks; i++) {
+        c = step(l, in);
+    }
+    return c;
+}
+
+/* --- the colour ------------------------------------------------------------- */
+
+static void test_scale(void)
+{
+    const IcoPadLightRgb a = pct(ICO_PAD_LIGHT_AMBER, 30);
+
+    CHECK(a.r == 77 && a.g == 46 && a.b == 18, "amber at 30 %%: %d %d %d", a.r, a.g, a.b);
+    CHECK(eq(pct(ICO_PAD_LIGHT_WHITE, 100), rgb(0xFFF4E0)), "white");
+    CHECK(rgb(ICO_PAD_LIGHT_RED).r == 0xFF && rgb(ICO_PAD_LIGHT_RED).g == 0x20 &&
+              rgb(ICO_PAD_LIGHT_RED).b == 0x10,
+          "red");
+    CHECK(eq(pct(ICO_PAD_LIGHT_BLUE_WHITE, 0), rgb(0)), "0 %% is off");
+    CHECK(eq(pct(ICO_PAD_LIGHT_BLUE_WHITE, 140), rgb(ICO_PAD_LIGHT_BLUE_WHITE)), "past 100 %%");
+}
+
+static void test_first_and_inactive(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    IcoPadLightRgb c;
+
+    ico_pad_light_init(&l);
+    in.active = 0;
+    in.game_overs = 5; /* a session's counts: taken, no event */
+    in.saves = 3;
+    CHECK(ico_pad_light_step(&l, &in, &c) == 0, "no colour before the game is in play");
+    in.active = 1;
+    c = step(&l, &in);
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT)),
+          "the first colour: away at once, no fade, no event from the counts");
+    /* not stepping: Yorda comes, a hit, a save; nothing changes, no time */
+    in.active = 0;
+    in.yorda_present = 1;
+    in.hits = 1;
+    for (int i = 0; i < 200; i++) {
+        IcoPadLightRgb h;
+
+        CHECK(ico_pad_light_step(&l, &in, &h) == 1 && eq(h, c), "the last colour stays");
+    }
+    /* stepping again: the hit taken while it did not step flashes now */
+    in.active = 1;
+    CHECK(eq(step(&l, &in), rgb(ICO_PAD_LIGHT_RED)), "the hit's flash once it steps");
+}
+
+static void test_steady_rows(void)
+{
+    static const struct {
+        int present, held, captured;
+        unsigned int colour;
+        int level;
+    } kRows[] = {
+        {0, 0, 0, ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT},
+        {1, 0, 0, ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT},
+        {1, 1, 0, ICO_PAD_LIGHT_WHITE, 100},
+    };
+
+    for (unsigned int i = 0; i < sizeof(kRows) / sizeof(kRows[0]); i++) {
+        IcoPadLight l;
+        IcoPadLightIn in = play();
+
+        ico_pad_light_init(&l);
+        in.yorda_present = kRows[i].present;
+        in.yorda_held = kRows[i].held;
+        in.yorda_captured = kRows[i].captured;
+        const IcoPadLightRgb want = pct(kRows[i].colour, kRows[i].level);
+        for (int t = 0; t < 300; t++) {
+            const IcoPadLightRgb c = step(&l, &in);
+
+            CHECK(eq(c, want), "row %u steady at tick %d: %d %d %d", i, t, c.r, c.g, c.b);
+        }
+    }
+}
+
+static void test_pulse(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    const IcoPadLightRgb lo = pct(ICO_PAD_LIGHT_RED, ICO_PAD_LIGHT_PULSE_MIN_PCT);
+    const IcoPadLightRgb hi = rgb(ICO_PAD_LIGHT_RED);
+    int min_r = 256, max_r = -1, ups = 0, last = -1, rising = 0;
+
+    ico_pad_light_init(&l);
+    in.yorda_present = 1;
+    in.yorda_captured = 1; /* she can be counted present and carried */
+    for (int t = 0; t < TICKS(ICO_PAD_LIGHT_PULSE_MS) * 3; t++) {
+        const IcoPadLightRgb c = step(&l, &in);
+
+        CHECK(c.r >= lo.r && c.r <= hi.r && c.g >= lo.g && c.g <= hi.g && c.b >= lo.b &&
+                  c.b <= hi.b,
+              "the pulse within its bounds at tick %d: %d %d %d", t, c.r, c.g, c.b);
+        min_r = c.r < min_r ? c.r : min_r;
+        max_r = c.r > max_r ? c.r : max_r;
+        if (last >= 0 && c.r > last && !rising) {
+            ups++;
+            rising = 1;
+        } else if (last >= 0 && c.r < last) {
+            rising = 0;
+        }
+        last = c.r;
+    }
+    CHECK(min_r <= lo.r + 1 && max_r >= hi.r - 1, "the pulse reaches its ends (%d..%d)", min_r,
+          max_r);
+    CHECK(ups == 3, "one pulse a period over three (%d)", ups);
+}
+
+static void test_crossfade(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    const IcoPadLightRgb away = pct(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT);
+    const IcoPadLightRgb held = rgb(ICO_PAD_LIGHT_WHITE);
+    IcoPadLightRgb c, prev;
+    int t;
+
+    ico_pad_light_init(&l);
+    run(&l, &in, 10);
+    in.yorda_present = 1;
+    in.yorda_held = 1;
+    c = step(&l, &in);
+    CHECK(eq(c, away), "the change's first tick still shows the state before");
+    prev = c;
+    for (t = 1; t < TICKS(ICO_PAD_LIGHT_CROSSFADE_MS); t++) {
+        c = step(&l, &in);
+        CHECK(c.r >= prev.r && c.g >= prev.g && c.b >= prev.b, "towards white at tick %d", t);
+        CHECK(!eq(c, held) || t >= TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) - 2,
+              "not there before the fade's end (tick %d)", t);
+        prev = c;
+    }
+    c = step(&l, &in);
+    CHECK(eq(c, held), "the cross-fade's end is the new state: %d %d %d", c.r, c.g, c.b);
+    /* a change in the middle of a fade starts from where it is */
+    in.yorda_held = 0;
+    run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) / 2);
+    prev = step(&l, &in);
+    in.yorda_held = 1;
+    c = step(&l, &in);
+    CHECK(abs(c.r - prev.r) <= 4 && abs(c.g - prev.g) <= 4 && abs(c.b - prev.b) <= 4,
+          "a fade turned mid-way starts where the light was");
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, held), "and ends on the state");
+}
+
+static void test_hit(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    const IcoPadLightRgb present = pct(ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT);
+    int t, red = 0;
+
+    ico_pad_light_init(&l);
+    in.yorda_present = 1;
+    run(&l, &in, 5);
+    in.hits = 1;
+    for (t = 0; t < TICKS(ICO_PAD_LIGHT_HIT_MS) + 5; t++) {
+        const IcoPadLightRgb c = step(&l, &in);
+
+        if (eq(c, rgb(ICO_PAD_LIGHT_RED))) {
+            CHECK(red == t, "the flash is one run of ticks from the hit");
+            red++;
+        } else {
+            CHECK(eq(c, present), "after the flash, the state under it at once (tick %d)", t);
+        }
+    }
+    CHECK(red == TICKS(ICO_PAD_LIGHT_HIT_MS), "the flash lasts %d ms (%d ticks)",
+          ICO_PAD_LIGHT_HIT_MS, red);
+    /* the state under it changed during the flash: back to the new one,
+       which cross-fades from the old under it */
+    in.hits = 2;
+    in.yorda_present = 0;
+    run(&l, &in, TICKS(ICO_PAD_LIGHT_HIT_MS));
+    const IcoPadLightRgb c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS));
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT)), "the new state under it");
+}
+
+static void test_save(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    const IcoPadLightRgb held = rgb(ICO_PAD_LIGHT_WHITE);
+    const IcoPadLightRgb present = pct(ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT);
+    int peak = 0, peak_t = -1, t;
+
+    ico_pad_light_init(&l);
+    in.yorda_present = 1;
+    run(&l, &in, 5);
+    in.saves = 1;
+    for (t = 0; t < TICKS(ICO_PAD_LIGHT_SAVE_MS) + 3; t++) {
+        const IcoPadLightRgb c = step(&l, &in);
+
+        if (c.r + c.g + c.b > peak) {
+            peak = c.r + c.g + c.b;
+            peak_t = t;
+        }
+        if (t == 0 || t >= TICKS(ICO_PAD_LIGHT_SAVE_MS)) {
+            CHECK(eq(c, present), "the swell starts and ends on the state under it (tick %d)", t);
+        }
+    }
+    CHECK(peak >= held.r + held.g + held.b - 3, "the swell reaches full white (%d)", peak);
+    CHECK(abs(peak_t - TICKS(ICO_PAD_LIGHT_SAVE_MS) / 2) <= 5, "at its middle (tick %d)", peak_t);
+}
+
+static void test_idol(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    static const int kLevels[ICO_PAD_LIGHT_FLICKER_STEPS] = ICO_PAD_LIGHT_FLICKER_PCT;
+    const IcoPadLightRgb held = rgb(ICO_PAD_LIGHT_WHITE);
+    IcoPadLightRgb c;
+    int t, levels = 0;
+
+    /* without Yorda: not the doors */
+    ico_pad_light_init(&l);
+    run(&l, &in, 3);
+    in.idol_doors = 1;
+    c = step(&l, &in);
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT)),
+          "a scripted checkpoint without Yorda does not flicker");
+
+    ico_pad_light_init(&l);
+    in = play();
+    in.yorda_present = 1;
+    in.yorda_held = 1;
+    run(&l, &in, 3);
+    in.idol_doors = 1;
+    /* the scene: the boy free for a moment, then held a long while */
+    for (t = 0; t < 600; t++) {
+        in.boy_held = t >= 5;
+        c = step(&l, &in);
+        int found = 0;
+        for (int k = 0; k < ICO_PAD_LIGHT_FLICKER_STEPS; k++) {
+            found |= eq(c, pct(ICO_PAD_LIGHT_BLUE_WHITE, kLevels[k]));
+        }
+        CHECK(found, "a flicker level at tick %d", t);
+        const int k = (t * TICK_MS / ICO_PAD_LIGHT_FLICKER_STEP_MS) % ICO_PAD_LIGHT_FLICKER_STEPS;
+        CHECK(eq(c, pct(ICO_PAD_LIGHT_BLUE_WHITE, kLevels[k])), "the pattern's step at tick %d", t);
+        levels += t > 0 && !eq(c, pct(ICO_PAD_LIGHT_BLUE_WHITE, kLevels[0]));
+    }
+    CHECK(levels > 0, "it flickers");
+    /* the scene lets the boy go: the state again, by a cross-fade */
+    in.boy_held = 0;
+    c = step(&l, &in);
+    CHECK(!eq(c, held), "the end fades");
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, held), "then the state");
+
+    /* never let go: the longest flicker, then the state */
+    ico_pad_light_init(&l);
+    in = play();
+    in.yorda_present = 1;
+    run(&l, &in, 3);
+    in.idol_doors = 1;
+    in.boy_held = 1;
+    run(&l, &in, TICKS(ICO_PAD_LIGHT_IDOL_MAX_MS) - 1);
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 3);
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT)), "the longest flicker ends");
+
+    /* a stage entry ends it */
+    ico_pad_light_init(&l);
+    in = play();
+    in.yorda_present = 1;
+    run(&l, &in, 3);
+    in.idol_doors = 1;
+    run(&l, &in, 10);
+    in.stage_entered = 1;
+    step(&l, &in);
+    in.stage_entered = 0;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT)), "a stage entry ends it");
+}
+
+static void test_game_over(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    const IcoPadLightRgb off = {0, 0, 0};
+    IcoPadLightRgb c, prev;
+    int t;
+
+    ico_pad_light_init(&l);
+    in.yorda_present = 1;
+    in.yorda_captured = 1;
+    run(&l, &in, 30);
+    in.game_overs = 1;
+    prev = step(&l, &in);
+    CHECK(!eq(prev, off), "the fade starts from the light as it was");
+    for (t = 1; t < TICKS(ICO_PAD_LIGHT_GAME_OVER_FADE_MS); t++) {
+        c = step(&l, &in);
+        CHECK(c.r <= prev.r && c.g <= prev.g && c.b <= prev.b, "darker at tick %d", t);
+        prev = c;
+    }
+    c = step(&l, &in);
+    CHECK(eq(c, off), "exactly off after %d ms: %d %d %d", ICO_PAD_LIGHT_GAME_OVER_FADE_MS, c.r,
+          c.g, c.b);
+    /* off it stays, whatever comes (a hit, a save, Yorda), until a stage entry */
+    in.hits = 4;
+    in.saves = 2;
+    in.idol_doors = 1;
+    in.yorda_captured = 0;
+    in.yorda_held = 1;
+    for (t = 0; t < 400; t++) {
+        CHECK(eq(step(&l, &in), off), "off stays (tick %d)", t);
+    }
+    in.stage_entered = 1;
+    c = step(&l, &in);
+    in.stage_entered = 0;
+    CHECK(eq(c, off), "the Continue's first tick fades up from off");
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, rgb(ICO_PAD_LIGHT_WHITE)), "to the state");
+}
+
+static void test_priority(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    IcoPadLightRgb c;
+
+    /* save under the idol doors, the doors under a hit, the hit under the
+       game over */
+    ico_pad_light_init(&l);
+    in.yorda_present = 1;
+    in.yorda_captured = 1;
+    run(&l, &in, 3);
+    in.saves = 1;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_SAVE_MS) / 2);
+    CHECK(c.g > 0xC0, "the save over Yorda carried off (green %d)", c.g);
+    in.idol_doors = 1;
+    c = step(&l, &in);
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_BLUE_WHITE, 100)), "the idol doors over the save");
+    in.hits = 1;
+    c = step(&l, &in);
+    CHECK(eq(c, rgb(ICO_PAD_LIGHT_RED)), "the hit over the idol doors");
+    in.game_overs = 1;
+    c = run(&l, &in, 6); /* the flash would still run (HIT_MS) */
+    CHECK(c.r < 0xFF, "the game over over the hit (red %d)", c.r);
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_GAME_OVER_FADE_MS) + 1);
+    CHECK(c.r == 0 && c.g == 0 && c.b == 0, "the game over over everything");
+    /* carried off over held over present */
+    ico_pad_light_init(&l);
+    in = play();
+    in.yorda_present = in.yorda_held = in.yorda_captured = 1;
+    c = step(&l, &in);
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_RED, ICO_PAD_LIGHT_PULSE_MIN_PCT)),
+          "carried off over held (the pulse's low point first)");
+}
+
+static void test_determinism(void)
+{
+    IcoPadLight a, b;
+    IcoPadLightIn in = play();
+
+    ico_pad_light_init(&a);
+    ico_pad_light_init(&b);
+    for (int t = 0; t < 3000; t++) {
+        /* a mixed script: states, events, a pause, a stage entry */
+        in.yorda_present = (t / 97) % 3 != 0;
+        in.yorda_held = (t / 53) % 2 && in.yorda_present;
+        in.yorda_captured = (t / 400) % 4 == 2;
+        in.hits = (unsigned int)(t / 211);
+        in.saves = (unsigned int)(t / 700);
+        in.idol_doors = (unsigned int)(t / 900);
+        in.boy_held = (t % 900) > 20 && (t % 900) < 200;
+        in.game_overs = (unsigned int)(t / 1300);
+        in.stage_entered = t % 1300 == 600;
+        in.active = (t / 150) % 7 != 3;
+        IcoPadLightRgb x = {1, 2, 3}, y = {4, 5, 6};
+        const int ha = ico_pad_light_step(&a, &in, &x);
+        const int hb = ico_pad_light_step(&b, &in, &y);
+        CHECK(ha == hb && eq(x, y), "the same colour at tick %d", t);
+    }
+}
+
+static void test_host_copy(void)
+{
+    IcoPadLightIn in = play();
+    IcoPadLightRgb c;
+
+    ico_pad_light_host_reset();
+    CHECK(ico_pad_light_now(&c) == 0, "no colour before a step");
+    in.active = 0;
+    ico_pad_light_host_step(&in);
+    CHECK(ico_pad_light_now(&c) == 0, "none before an active tick");
+    in.active = 1;
+    in.yorda_present = 1;
+    in.yorda_held = 1;
+    ico_pad_light_host_step(&in);
+    CHECK(ico_pad_light_now(&c) == 1 && eq(c, rgb(ICO_PAD_LIGHT_WHITE)), "the program's colour");
+    ico_pad_light_host_reset();
+    CHECK(ico_pad_light_now(NULL) == 0, "reset");
+}
+
+/* --- the sender ------------------------------------------------------------- */
+
+typedef struct Fake {
+    int sends[ICO_PAD_CAPS_SLOTS];
+    int firsts[ICO_PAD_CAPS_SLOTS];
+    IcoPadLightRgb last[ICO_PAD_CAPS_SLOTS];
+    int fail_slot; /* -1 none */
+    int total;
+} Fake;
+
+static int fake_send(void *ctx, int slot, IcoPadLightRgb c, int first, char *why, size_t n)
+{
+    Fake *f = (Fake *)ctx;
+
+    f->total++;
+    if (slot == f->fail_slot) {
+        snprintf(why, n, "the fake refuses slot %d", slot);
+        return 0;
+    }
+    f->sends[slot]++;
+    f->firsts[slot] += first != 0;
+    f->last[slot] = c;
+    return 1;
+}
+
+static void test_sender(void)
+{
+    IcoPadLightSender s;
+    Fake f;
+    const IcoPadLightRgb a = rgb(ICO_PAD_LIGHT_WHITE);
+    const IcoPadLightRgb b = rgb(ICO_PAD_LIGHT_RED);
+    unsigned long long now = 1000;
+    int n;
+
+    memset(&f, 0, sizeof(f));
+    f.fail_slot = -1;
+    ico_pad_light_sender_init(&s);
+    ico_pad_light_sender_open(&s, 0, now);
+    ico_pad_light_sender_open(&s, 1, now); /* no light: never sent to */
+    ico_pad_light_sender_open(&s, 2, now);
+
+    /* nothing to send before the game gives a colour */
+    CHECK(ico_pad_light_send(&s, now, 1, 0, a, 0x5u, fake_send, &f) == 0 && f.total == 0,
+          "no colour, no send");
+    /* the first colour: each pad with a light at once, marked first */
+    n = ico_pad_light_send(&s, now, 1, 1, a, 0x5u, fake_send, &f);
+    CHECK(n == 2 && f.sends[0] == 1 && f.sends[2] == 1 && f.sends[1] == 0, "the lights get it");
+    CHECK(f.firsts[0] == 1 && f.firsts[2] == 1, "the first send is marked");
+    /* the same colour: nothing, pump after pump */
+    for (int i = 0; i < 100; i++) {
+        now += 16;
+        CHECK(ico_pad_light_send(&s, now, 1, 1, a, 0x5u, fake_send, &f) == 0, "unchanged: no send");
+    }
+    CHECK(f.total == 2, "two sends in all (%d)", f.total);
+    /* a colour changing every pump: at most one send per pad each
+       ICO_PAD_LIGHT_SEND_MIN_MS */
+    {
+        const int before = f.sends[0];
+        const unsigned long long t0 = now;
+
+        for (int i = 0; i < 125; i++) { /* 2 s at 16 ms */
+            IcoPadLightRgb c = a;
+
+            now += 16;
+            c.b = (unsigned char)i;
+            ico_pad_light_send(&s, now, 1, 1, c, 0x5u, fake_send, &f);
+        }
+        const int made = f.sends[0] - before;
+        /* a pump every 16 ms: a send every 7th pump (112 ms) */
+        const int most = (int)((now - t0) / ICO_PAD_LIGHT_SEND_MIN_MS) + 1;
+        const int least = (int)((now - t0) / (ICO_PAD_LIGHT_SEND_MIN_MS + 16)) - 1;
+        CHECK(made <= most && made >= least, "the cap: %d sends in %llu ms (%d to %d)", made,
+              now - t0, least, most);
+        CHECK(f.firsts[0] == 1, "first only once");
+    }
+    /* the last change lands once the cap allows: the pad ends on it */
+    now += ICO_PAD_LIGHT_SEND_MIN_MS;
+    ico_pad_light_send(&s, now, 1, 1, b, 0x5u, fake_send, &f);
+    CHECK(eq(f.last[0], b) && eq(f.last[2], b), "the newest colour arrives");
+
+    /* a new pad: the current colour at once, whatever the others had */
+    ico_pad_light_sender_open(&s, 3, now);
+    n = ico_pad_light_send(&s, now + 1, 1, 1, b, 0xDu, fake_send, &f);
+    CHECK(n == 1 && f.sends[3] == 1 && f.firsts[3] == 1 && eq(f.last[3], b),
+          "a pad opened gets the colour at once");
+
+    /* a failed send: logged, that pad stops, the others go on */
+    f.fail_slot = 2;
+    now += 1000;
+    ico_pad_light_send(&s, now, 1, 1, a, 0xDu, fake_send, &f);
+    CHECK(s.slot[2].failed == 1 && s.fails == 1, "the failure is kept");
+    {
+        const int tries = f.total;
+
+        for (int i = 0; i < 20; i++) {
+            IcoPadLightRgb c = a;
+
+            now += 200;
+            c.r = (unsigned char)(i * 7);
+            ico_pad_light_send(&s, now, 1, 1, c, 0xDu, fake_send, &f);
+        }
+        CHECK(f.total - tries == 40, "no more tries for the failed pad (%d calls)",
+              f.total - tries);
+    }
+    /* it reconnects: sent to again */
+    f.fail_slot = -1;
+    ico_pad_light_sender_close(&s, 2);
+    ico_pad_light_sender_open(&s, 2, now);
+    ico_pad_light_send(&s, now, 1, 1, a, 0xDu, fake_send, &f);
+    CHECK(f.firsts[2] == 2 && eq(f.last[2], a), "a reconnected pad is driven again");
+
+    /* Off: nothing, whatever changes; the release leaves the light as is */
+    {
+        const int before = f.total;
+
+        for (int i = 0; i < 50; i++) {
+            IcoPadLightRgb c = b;
+
+            now += 300;
+            c.g = (unsigned char)i;
+            CHECK(ico_pad_light_send(&s, now, 0, 1, c, 0xDu, fake_send, &f) == 0, "Off");
+        }
+        CHECK(f.total == before, "Off sends nothing (%d)", f.total - before);
+        CHECK(ICO_PAD_LIGHT_RELEASE == ICO_PAD_LIGHT_LEAVE_AS_IS &&
+                  ico_pad_light_release(&s, 0xDu, fake_send, &f) == 0 && f.total == before,
+              "leave as is: the release sends nothing");
+        /* On again: the colour now, at once */
+        now += 300;
+        n = ico_pad_light_send(&s, now, 1, 1, a, 0xDu, fake_send, &f);
+        CHECK(n == 3, "On again sends the colour to each light (%d)", n);
+    }
+    /* a slot whose light went away (its record) is not sent to */
+    now += 300;
+    n = ico_pad_light_send(&s, now, 1, 1, b, 0x1u, fake_send, &f);
+    CHECK(n == 1, "only the slots with a light (%d)", n);
+}
+
+static void test_caps_checks(void)
+{
+    IcoPadLightSender s;
+    unsigned long long now = 5000;
+    int checks = 0, gave_up = 0;
+
+    ico_pad_light_sender_init(&s);
+    ico_pad_light_sender_open(&s, 4, now);
+    CHECK(ico_pad_light_caps_check(&s, 4, now, 0) == 0, "not at the open itself");
+    for (int i = 0; i < 2000; i++) { /* 32 s at 16 ms */
+        const int r = ico_pad_light_caps_check(&s, 4, now, 0);
+
+        checks += r == 1;
+        gave_up += r == -1;
+        now += 16;
+    }
+    CHECK(checks == ICO_PAD_LIGHT_CAPS_CHECKS && gave_up == 1, "%d checks, then given up (%d)",
+          checks, gave_up);
+    /* a light reported: no checks */
+    ico_pad_light_sender_open(&s, 5, now);
+    for (int i = 0; i < 2000; i++) {
+        now += 16;
+        CHECK(ico_pad_light_caps_check(&s, 5, now, 1) == 0, "a light: no checks");
+    }
+    /* the light appears after two checks: they stop */
+    ico_pad_light_sender_open(&s, 6, now);
+    checks = 0;
+    for (int i = 0; i < 2000; i++) {
+        const int has = checks >= 2;
+        const int r = ico_pad_light_caps_check(&s, 6, now, has);
+
+        CHECK(r != -1, "no give-up once it is there");
+        checks += r == 1;
+        now += 16;
+    }
+    CHECK(checks == 2, "two checks (%d)", checks);
+    CHECK(ico_pad_light_caps_check(&s, 7, now, 0) == 0 &&
+              ico_pad_light_caps_check(&s, -1, now, 0) == 0 &&
+              ico_pad_light_caps_check(&s, ICO_PAD_CAPS_SLOTS, now, 0) == 0,
+          "an empty or out-of-range slot");
+}
+
+int main(void)
+{
+    test_scale();
+    test_first_and_inactive();
+    test_steady_rows();
+    test_pulse();
+    test_crossfade();
+    test_hit();
+    test_save();
+    test_idol();
+    test_game_over();
+    test_priority();
+    test_determinism();
+    test_host_copy();
+    test_sender();
+    test_caps_checks();
+    if (s_fail != 0) {
+        fprintf(stderr, "pad_light_test: %d of %d checks failed\n", s_fail, s_checks);
+        return 1;
+    }
+    printf("pad_light_test: ok (%d checks)\n", s_checks);
+    return 0;
+}

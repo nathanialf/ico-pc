@@ -2021,6 +2021,48 @@ static void test_kb2(void)
     remove(kKb2File);
 }
 
+/* Light bar ([input] light_bar, Settings > Controls): On by default, read
+   from the file, and written only once it differs or the file names it */
+static const char kLightFile[] = "input_light_test.toml";
+
+static void test_light_bar(void)
+{
+    IcoBindings b;
+    IcoToml *t;
+
+    ico_bindings_defaults(&b);
+    CHECK(b.light_bar == 1);
+    CHECK(strstr(ico_bindings_default_text(), "light_bar = true\n") != NULL);
+    CHECK(ico_bindings_set(&b, "light_bar", "false") == 0 && b.light_bar == 0);
+    CHECK(ico_bindings_set(&b, "light_bar", "true") == 0 && b.light_bar == 1);
+    t = ico_toml_parse("[input]\nlight_bar = false\n");
+    CHECK(t != NULL);
+    if (t != NULL) {
+        ico_bindings_defaults(&b);
+        CHECK(ico_input_apply_toml(&b, t) == 0 && b.light_bar == 0);
+        ico_toml_free(t);
+    }
+    /* a file without the key: On, and a write adds no line */
+    remove(kLightFile);
+    ico_config_reset(kLightFile, "");
+    ico_input_reload_bindings(&b);
+    CHECK(b.light_bar == 1);
+    CHECK(ico_input_write_bindings(&b) == 0);
+    /* the row stepped Off: the one line */
+    b.light_bar = 0;
+    CHECK(ico_input_write_bindings(&b) == 1);
+    CHECK(ico_config_save() == 0);
+    t = ico_toml_load(kLightFile);
+    CHECK(t != NULL && ico_toml_get_bool(t, "input.light_bar", 1) == 0);
+    if (t != NULL) {
+        ico_toml_free(t);
+    }
+    ico_config_reset(kLightFile, "");
+    ico_input_reload_bindings(&b);
+    CHECK(b.light_bar == 0);
+    remove(kLightFile);
+}
+
 int main(void)
 {
     test_toml();
@@ -2042,6 +2084,7 @@ int main(void)
     test_touch_file_without_l3_r3();
     test_hint_binding();
     test_kb2();
+    test_light_bar();
     if (failures != 0) {
         fprintf(stderr, "input_test: %d failure(s)\n", failures);
         return 1;
