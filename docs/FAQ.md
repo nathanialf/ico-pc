@@ -664,6 +664,14 @@ them again. Closing the game the usual way never turns any of them off. Leave th
 are: the log's first lines say what each note said, and the game puts the notes in a problem
 report by itself.
 
+## Does the game send anything over the internet?
+
+Not unless you sign in to RetroAchievements under
+[Options > RetroAchievements](OPTIONS.md#retroachievements). Then it talks to
+RetroAchievements only, and only while you are signed in. The Options page
+lists what it sends. Your password is never saved, and a bug report never
+includes your RetroAchievements account.
+
 ## Something went wrong. What now?
 
 Look at [When something goes wrong](TROUBLESHOOTING.md). It explains the
