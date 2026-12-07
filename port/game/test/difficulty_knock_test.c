@@ -605,6 +605,63 @@ static void test_off(void)
     }
 }
 
+/* The light bar's events (port/input/pad_light.h, read by host_loop.c):
+   Ico put down by a blow counted at the hook, with the limit off too (a
+   landing, a ledge's fall and another actor not); CheckPoint's signal
+   counted as a spot checkpoint (the idol doors) only with the disc's spot
+   flag up (region.h gflag_ckpt_spot; the last snapshot's flags in this
+   build, the live flag in the program); a scene's hold on the boy */
+static void test_light_events(void)
+{
+    const int spot = ico_region_cur()->gflag_ckpt_spot;
+    unsigned int hits, spots;
+
+    ico_gs_reset();
+    ico_gs_set_sampler(sampler);
+    world();
+    ico_difficulty_begin(NULL); /* Normal: no limit */
+    tick();
+    CHECK(ico_gs_boy_hits() == 0 && ico_gs_spot_checkpoints() == 0 && !ico_gs_boy_control_off());
+    hits = ico_gs_boy_hits();
+    g.boy_act_mode = DOWN;
+    (void)knock();
+    CHECK(ico_gs_boy_hits() == hits + 1, "a blow counted at once (%u)", ico_gs_boy_hits());
+    (void)ico_gs_knockdown(1, 1, 1, 0, 56);   /* the landing of that fall */
+    (void)ico_gs_knockdown(1, 0, 0, 0, 290);  /* a ledge's fall */
+    (void)ico_gs_knockdown(0, 0, 1, 0, MAIL); /* another actor */
+    CHECK(ico_gs_boy_hits() == hits + 1, "only blows (%u)", ico_gs_boy_hits());
+    get_up();
+    (void)knock();
+    CHECK(ico_gs_boy_hits() == hits + 2, "the next blow (%u)", ico_gs_boy_hits());
+    get_up();
+
+    CHECK(spot > 0 && spot < ICO_GS_GFLAG_BYTES * 8, "the spot flag %d", spot);
+    spots = ico_gs_spot_checkpoints();
+    ico_gs_signal(ICO_GS_EV_CHECKPOINT, g.stage_no); /* a stage script's, a couch's */
+    tick();
+    CHECK(ico_gs_spot_checkpoints() == spots, "a plain checkpoint");
+    g.gflags[spot >> 3] |= (unsigned char)(1u << (spot & 7));
+    tick();
+    ico_gs_signal(ICO_GS_EV_CHECKPOINT, g.stage_no); /* scpSekizouCheckPoint's */
+    CHECK(ico_gs_spot_checkpoints() == spots + 1, "a spot checkpoint counted at its signal");
+    g.gflags[spot >> 3] &= (unsigned char)~(1u << (spot & 7));
+    ico_gs_signal(ICO_GS_EV_GAME_OVER, 0); /* another signal with the flag up */
+    tick();
+    CHECK(ico_gs_spot_checkpoints() == spots + 1, "only CheckPoint's signal");
+
+    g.boy_control_off = 1;
+    tick();
+    CHECK(ico_gs_boy_control_off() == 1, "a scene holds the boy");
+    g.boy_control_off = 0;
+    tick();
+    CHECK(ico_gs_boy_control_off() == 0, "and lets him go");
+    ico_gs_reset();
+    CHECK(ico_gs_boy_hits() == 0 && ico_gs_spot_checkpoints() == 0, "a reset clears them");
+    ico_gs_set_sampler(sampler);
+    world();
+    tick();
+}
+
 /* --- the hooks ------------------------------------------------------------------------ */
 
 static char *read_source(const char *path)
@@ -846,6 +903,7 @@ int main(int argc, char **argv)
     test_checkpoint();
     test_permadeath();
     test_off();
+    test_light_events();
     test_hooks();
 
     ico_difficulty_set_listener(NULL);

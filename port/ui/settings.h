@@ -170,6 +170,10 @@ int ui_settings_version_row(void);
    while fn reports a touch screen (input_sdl.h ico_input_sdl_touch_present);
    NULL, or 0, hides it. */
 void ui_settings_set_touch_query(int (*fn)(void));
+/* Settings > Controls shows its Light bar row only while fn reports a pad
+   with an RGB light (input_sdl.h ico_input_sdl_light_present); NULL, or 0,
+   hides it (settings_light.c) */
+void ui_settings_set_light_query(int (*fn)(void));
 
 /* Settings > Controls shows its Trigger stages row ([input]
    trigger_stages) only while fn reports a pad with a trigger on an axis
@@ -783,6 +787,7 @@ typedef enum UiSettingsOpt {
     UI_OPT_KEYBOARD_P2,
     UI_OPT_CIRCLE_BACK,  /* [game] circle_back */
     UI_OPT_VIBRATION,    /* the game's iosPadActRequestEnable */
+    UI_OPT_LIGHT_BAR,    /* [input] light_bar, shown with a lit pad (settings_light.h) */
     UI_OPT_HOLD_TYPE,    /* [gameplay] hold_type: A (hold) or B (toggle) */
     UI_OPT_ZOOM_TYPE,    /* [gameplay] zoom_type: Hold or Toggle (port/game/zoom_toggle.h) */
     UI_OPT_CAMERA_RESET, /* [gameplay] camera_reset: Off/On (port/game/camera_reset.h) */

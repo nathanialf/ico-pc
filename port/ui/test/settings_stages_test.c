@@ -12,7 +12,7 @@
  * - a hidden row keeps its saved value: a config with trigger_stages = true
  *   and no pad keeps On, and a save writes it as it was;
  * - the fullest Controls page (pause menu, desktop, a touch screen and a
- *   pad with analog triggers: twenty-one rows) fits its window in every
+ *   pad with analog triggers and a light: twenty-two rows) fits its window in every
  *   language;
  * - Remap controls' names: L2 / R2 with the option off, "L2 (half)" /
  *   "R2 (half)" with it on, the full pulls and the extra buttons by their
@@ -187,14 +187,16 @@ static int fakeTouch(void)
     return 1;
 }
 
-/* the fullest Controls page: twenty-one rows fit in every language */
+/* the fullest Controls page (with the Light bar row too): twenty-two rows fit in
+   every language */
 static void testPageFits(void)
 {
     useConfig("version = 1\n");
     ico_video_set_android(0);
     ui_settings_set_touch_query(fakeTouch);
     ui_settings_set_trigger_stages_query(ico_pad_caps_any_axis_trigger);
-    ico_pad_caps_apply_fake("ps5+axis");
+    ui_settings_set_light_query(ico_pad_caps_any_rgb_light);
+    ico_pad_caps_apply_fake("ps5+light+axis");
     stage_no = 11;
     for (int lang = UI_LANG_EN; lang < UI_LANG_COUNT; lang++) {
         ui_set_language((UiLang)lang);
@@ -208,15 +210,16 @@ static void testPageFits(void)
         for (int j = 0; j < n; j++) {
             shown += ui_settings_row_shown(labels[j]);
         }
-        CHECK(n == 21 && shown == 21, "language %d: Controls shows twenty-one rows (%d of %d)",
+        CHECK(n == 22 && shown == 22, "language %d: Controls shows twenty-two rows (%d of %d)",
               lang, shown, n);
-        checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-one rows");
+        checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-two rows");
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "language %d: Controls: back", lang);
     }
     ui_set_language(UI_LANG_EN);
     ui_settings_set_touch_query(NULL);
     ui_settings_set_trigger_stages_query(NULL);
+    ui_settings_set_light_query(NULL);
     ico_pad_caps_apply_fake("");
     stage_no = 0;
     ui_settings_reset();

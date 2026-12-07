@@ -5,6 +5,7 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "../audio/audio_host.h"
 #include "../game/options.h"
 #include "../game/camera_reset.h"
@@ -15,6 +16,8 @@
 #include "../include/ico_credits.h"
 #include "../include/ico_gamestate.h"
 #include "../include/ico_unused.h"
+#include "../input/pad_light.h"
+#include "../core/region.h"
 #include "../save/mc_host.h"
 #include "arena.h"
 #include "diag_host.h"
@@ -109,6 +112,37 @@ void ico_host_init(void)
     ico_sched_run();
 }
 
+/* The light bar's colour (port/input/pad_light.h): one step per new Main
+   tick, from the snapshot the achievements' poll took (a backlog of ticks
+   is one step: the events are counters, none is lost).  Not in play (the
+   title, a movie, a load, the game's pause) nothing changes; while the game
+   does not step at all (menus, photo mode, the model viewer) this is not
+   reached with a new tick. */
+static void pad_light_poll(void)
+{
+    static unsigned int s_tick;
+    IcoPadLightIn in;
+
+    if (ico_gs_ticks() == s_tick) {
+        return;
+    }
+    s_tick = ico_gs_ticks();
+    memset(&in, 0, sizeof(in));
+    in.active = ico_gs_valid() && ico_gs_boy_act_mode() >= 0 && !ico_gs_paused() &&
+                ico_gs_stage() != ico_region_cur()->stage_title;
+    in.tick_hz = ico_gs_tick_hz();
+    in.yorda_present = ico_gs_yorda_present();
+    in.yorda_held = ico_gs_yorda_held();
+    in.yorda_captured = ico_gs_yorda_captured();
+    in.boy_held = ico_gs_boy_control_off();
+    in.stage_entered = ico_gs_stage_entered();
+    in.game_overs = ico_gs_game_overs();
+    in.hits = ico_gs_boy_hits();
+    in.idol_doors = ico_gs_spot_checkpoints();
+    in.saves = ico_gs_saves();
+    ico_pad_light_host_step(&in);
+}
+
 static double ms_since(unsigned long long *t)
 {
     const unsigned long long now = ico_diag_now_ns();
@@ -168,6 +202,7 @@ void ico_host_step(void)
     /* Extras > Unused content's test rooms: the same, and Options opened
        again on the page once the title's menu is back */
     ico_unused_host_poll();
+    pad_light_poll();
     profile.achMs = ms_since(&t);
     profile.totalMs = (double)(t - start) / 1e6;
     profile.switches = ico_sched_switch_count() - switches;

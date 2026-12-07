@@ -199,6 +199,9 @@ typedef struct IcoRegionInfo {
     int gflag_new_game;     /* gflagOn at New Game (layout_action.c) */
     int gflag_queen_dead;   /* st25a.c actSt25aQueenDeadChk */
     int gflag_beach_secret; /* end.c actSt27aEndChk */
+    /* the flag up around a checkpoint at a scripted spot (script.c
+       scpSekizouCheckPoint, the idol doors; gamestate.c's light bar event) */
+    int gflag_ckpt_spot;
     int gflag_count;
 
     /* --- the ending and the credits ------------------------------------ */

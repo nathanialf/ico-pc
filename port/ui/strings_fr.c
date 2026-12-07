@@ -971,6 +971,9 @@ const char *const
             [UI_STR_OPT_CAMERA_INVERT_Y] = "Caméra : inverser haut/bas",
             [UI_STR_CAMERA_INVERT_NOTE] =
                 "Tourne la caméra dans l’autre sens avec la manette, l’écran tactile, la souris et le clavier. Les menus et le mode photo ne changent pas.",
+            [UI_STR_OPT_LIGHT_BAR] = "Barre lumineuse",
+            [UI_STR_LIGHT_BAR_NOTE] =
+                "La lumière de la manette suit le jeu : Yorda, un coup reçu, une sauvegarde, la fin de partie. Désactivée : le jeu ne touche pas à la lumière.",
             [UI_STR_OPT_TRIGGER_STAGES] = "Gâchettes en deux temps",
             [UI_STR_TRIGGER_STAGES_NOTE] =
                 "Mi-course : une pression légère, comme L2 ou R2. À fond : un bouton à part, pour Configurer les touches.",

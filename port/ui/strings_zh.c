@@ -909,6 +909,9 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_CAMERA_INVERT_Y] = "視角上下反轉",
     [UI_STR_CAMERA_INVERT_NOTE] =
         "控制器、觸控、滑鼠與按鍵都會反向轉動視角。選單與照相模式不受影響。",
+    [UI_STR_OPT_LIGHT_BAR] = "控制器光色",
+    [UI_STR_LIGHT_BAR_NOTE] =
+        "控制器的光色會隨遊戲變化（Yorda、受到攻擊、存檔、遊戲結束）。關閉：遊戲不會改變光色。",
     [UI_STR_OPT_TRIGGER_STAGES] = "L2/R2 兩階",
     [UI_STR_TRIGGER_STAGES_NOTE] =
         "輕按：輕輕按下即為 L2 或 R2。全按：完全按下是另一個按鈕，在按鍵對應中指定動作前不會有作用。",

@@ -977,6 +977,9 @@ const char *const
                 [UI_STR_OPT_CAMERA_INVERT_Y] = "Visuale: inverti su/giù",
                 [UI_STR_CAMERA_INVERT_NOTE] =
                     "Gira la visuale al contrario con controller, schermo touch, mouse e tasti. I menu e la modalità foto non cambiano.",
+                [UI_STR_OPT_LIGHT_BAR] = "Barra luminosa",
+                [UI_STR_LIGHT_BAR_NOTE] =
+                    "La luce del controller segue il gioco: Yorda, un colpo subito, un salvataggio, il game over. Disattivata: il gioco non tocca la luce.",
                 [UI_STR_OPT_TRIGGER_STAGES] = "Grilletti a due stadi",
                 [UI_STR_TRIGGER_STAGES_NOTE] =
                     "Metà: una pressione leggera, come L2 o R2. A fondo: un tasto a parte, per Configura i comandi.",

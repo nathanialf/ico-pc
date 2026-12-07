@@ -156,6 +156,7 @@ const IcoRegionInfo ico_region_info_cn = {
     .gflag_new_game = 382,     /* layout_action.c gflagOn(382): no selector at the site */
     .gflag_queen_dead = 338,   /* st25a.c gflagOn(338): no selector at the site */
     .gflag_beach_secret = 354, /* end.c gflagOn(354): no selector at the site */
+    .gflag_ckpt_spot = 381,    /* script.c scpSekizouCheckPoint */
     .gflag_count = 400,        /* gflag.c has no region block */
 
     .credits_song = 47, /* adpcmFile[47] event/39_8.int, the table as PAL */

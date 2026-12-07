@@ -173,6 +173,12 @@ with no button or key: give it one and pressing it makes the hint that is
 waiting in the room play at once.
 The game's own **Button configuration** applies on top of your changes.
 
+A PlayStation 4 or PlayStation 5 controller's light follows the game: soft
+white while Yorda is with Ico, bright white while he holds her hand, dim amber
+while she is away, red when she is carried off or Ico is hit, and dark after a
+game over. **Options > Controls > Light bar** turns this off
+([more](OPTIONS.md#controls)).
+
 ## Two players on one keyboard
 
 The game's two-player mode lets a second player control Yorda. A second

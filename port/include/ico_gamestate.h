@@ -97,6 +97,7 @@ typedef struct IcoGsSnapshot {
     int hand_held;              /* ACTGame_FLAG_TETSUNAGI: holding hands */
     int yorda_carried_by_enemy; /* girl in the disc's carried actMode, carrier an enemy */
     const char *stage_name;     /* stageData[stage_no].name, or NULL */
+    int boy_control_off;        /* scpBoyControlReadDisable: a scene holds the boy */
     /* the knock-down limit's in-fall latch (port/game/difficulty.h) */
     int boy_act_mode;   /* the boy's actMode: 0x15 the down act, 0x16 his death */
     int boy_down_timer; /* his get-up timer (actAfterDown sets it as he gets up) */
@@ -198,6 +199,17 @@ int ico_gs_yorda_captured(void); /* carried by an enemy now */
 unsigned int ico_gs_enemies_killed(void);
 unsigned int ico_gs_game_overs(void);
 unsigned int ico_gs_saves(void);
+/* the light bar's (port/input/pad_light.h), counted as they happen (a
+   reader between ticks misses none), since ico_gs_reset: Ico put down by an
+   enemy's blow (ico_gs_knockdown with by_hit, not its landing), and the
+   checkpoints CheckPoint made with the scripts' spot flag up (region.h
+   gflag_ckpt_spot: script.c scpSekizouCheckPoint, which every idol door's
+   scene runs; also a few other scripted checkpoints: the cage falls in
+   e3.c and st13c.c, e3.c's capsule check, st25a.c's conte 11) */
+unsigned int ico_gs_boy_hits(void);
+unsigned int ico_gs_spot_checkpoints(void);
+/* a scene holds the boy (the game reads none of his pad) this tick */
+int ico_gs_boy_control_off(void);
 
 /* The run: from the title (stage 1) to the next return to it.  "Fresh"
    when it began with a new game (gflag 382) and nothing was loaded. */

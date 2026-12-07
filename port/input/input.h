@@ -354,6 +354,11 @@ typedef struct IcoBindings {
        gamepad, so it is what moves the camera (mouse_camera.h) */
     int mouse_drives;
     int rumble;
+    /* the light bar ([input] light_bar, default on; Settings > Controls >
+       Light bar, shown while a pad with an RGB light is connected): on, the
+       game's colour goes to every such pad (pad_light.h, input_sdl.c); off,
+       the port never sets a pad's light */
+    int light_bar;
     float mouse_x, mouse_y; /* the mouse's stick, state between steps */
     float look_x, look_y;   /* the held look offset, unit circle */
     float look_idle;        /* seconds since the last motion */

@@ -945,6 +945,9 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_CAMERA_INVERT_Y] = "カメラの上下反転",
     [UI_STR_CAMERA_INVERT_NOTE] =
         "カメラの向きを反転します。コントローラー、タッチ、マウス、キーのどれでも同じです。メニューとフォトモードは変わりません。",
+    [UI_STR_OPT_LIGHT_BAR] = "ライトバー",
+    [UI_STR_LIGHT_BAR_NOTE] =
+        "コントローラーのライトがゲームに合わせて変わります（ヨルダ、攻撃を受けたとき、セーブ、ゲームオーバー）。オフ：ゲームはライトを変えません。",
     [UI_STR_OPT_TRIGGER_STAGES] = "トリガーの2段階",
     [UI_STR_TRIGGER_STAGES_NOTE] =
         "半押し：軽く引くとL2かR2になります。全押し：最後まで引くと別のボタンになり、操作の割り当てで割り当てるまで何もしません。",

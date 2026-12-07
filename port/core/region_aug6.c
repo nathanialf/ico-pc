@@ -190,7 +190,8 @@ const IcoRegionInfo ico_region_info_aug6 = {
        gflagOn(354) when GetCharHeldItem is 3 is not in it): -1 for none
        (achievements.c must not test it; owed to the merge) */
     .gflag_beach_secret = -1,
-    .gflag_count = 368, /* ico2/script/src/gflag.c gFlag[46]: 368 flags (PAL 50 bytes, 400;
+    .gflag_ckpt_spot = 347, /* script.c scpSekizouCheckPoint */
+    .gflag_count = 368,     /* ico2/script/src/gflag.c gFlag[46]: 368 flags (PAL 50 bytes, 400;
                            credits_live.c asserts 400 on every disc: owed to the merge) */
 
     .credits_song = 47, /* adpcmFile[47] event/39_6.int, the ed6 request of
