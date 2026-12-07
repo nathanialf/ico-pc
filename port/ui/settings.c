@@ -6019,15 +6019,17 @@ static void charactersRefresh(Page *pg)
 }
 
 /* the countdown's question with the seconds left (a table string with one
-   %d); the note cache is cleared so setNote writes its own text again */
+   %d), or while it waits for the first button the question with its
+   length; the note cache is cleared so setNote writes its own text again */
 static void gfxNote(int row)
 {
     char text[160], buf[256];
     const int hz = ui_popup_vsync_hz();
     const int secs =
         ui__gfx_state() == UI__GFX_COUNTDOWN ? (ui__gfx_left() + hz - 1) / hz : UI_GFX_KEEP_SECONDS;
-    ui__settings_wrap_text(intText(UI_STR_GRAPHICS_KEEP_ASK, secs, text, sizeof(text)), NOTE_SIZE,
-                           580.0f, buf, sizeof(buf));
+    const UiStrId id = ui__gfx_waiting() ? UI_STR_GRAPHICS_KEEP_WAIT : UI_STR_GRAPHICS_KEEP_ASK;
+    ui__settings_wrap_text(intText(id, secs, text, sizeof(text)), NOTE_SIZE, 580.0f, buf,
+                           sizeof(buf));
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -6085,6 +6087,9 @@ static int gfxProc(const Row *r, int flags)
     const int st = ui__gfx_state();
     if (st == UI__GFX_APPLYING || st == UI__GFX_REVERTING) {
         return 1;
+    }
+    if (st == UI__GFX_COUNTDOWN) {
+        ui__gfx_input(flags); /* a countdown waiting for a button starts */
     }
     if (st == UI__GFX_COUNTDOWN && (flags & PAD_BACK)) {
         NEGATIVE_SE();

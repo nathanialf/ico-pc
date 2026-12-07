@@ -979,4 +979,6 @@ const char *const
                 "Mi-course : une pression légère, comme L2 ou R2. À fond : un bouton à part, pour Configurer les touches.",
             [UI_STR_PAD_L2_HALF] = "L2 (mi-course)",
             [UI_STR_PAD_R2_HALF] = "R2 (mi-course)",
+            [UI_STR_GRAPHICS_KEEP_WAIT] =
+                ("Garder ces réglages ? Appuyez sur un bouton pour lancer le compte à rebours de %d s"),
 };

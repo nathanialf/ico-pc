@@ -57,8 +57,9 @@ static struct {
     int why;               /* UI_GFX_WHY_* */
     /* what the last Apply changed: the renderer, the card (Keep's line) */
     bool backendChanged, adapterChanged;
-    int result; /* UI_GFX_SWITCH_* of the last one asked */
-    int ended;  /* -3: no renderer left (ico_window_switch_end_text) */
+    int result;  /* UI_GFX_SWITCH_* of the last one asked */
+    double secs; /* how long the last one the page asked for took (hostSwitchSeconds) */
+    int ended;   /* -3: no renderer left (ico_window_switch_end_text) */
     char endText[512];
     /* ico_window_switch_restart: the next switch is the renderer made
        again in place (the same backend and card), for why */
@@ -488,6 +489,7 @@ int ico_window_switch_pump(void)
                     how, secs);
         }
     }
+    s_sw.secs = secs;
     s_sw.result = r == 0    ? UI_GFX_SWITCH_DONE
                   : r == -2 ? UI_GFX_SWITCH_REFUSED
                             : UI_GFX_SWITCH_FAILED;
@@ -628,6 +630,13 @@ static void hostKept(void)
     }
 }
 
+/* the last switch's time: a long one starts the keep countdown at the
+   player's first button (settings.h UI_GFX_KEEP_LONG_SWITCH_SECONDS) */
+static double hostSwitchSeconds(void)
+{
+    return s_sw.secs;
+}
+
 static const char *hostRunningAdapter(void)
 {
     return rhi_adapter_name();
@@ -644,6 +653,8 @@ void ico_window_switch_install(void)
 {
     UiGraphicsHost h;
 
+    memset(&h, 0, sizeof(h));
+    h.switchSeconds = hostSwitchSeconds;
     h.running = ico_window_switch_running;
     h.switchBegin = hostBegin;
     h.switchPoll = hostPoll;

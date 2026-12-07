@@ -48,6 +48,8 @@ static struct {
     int state;                          /* UI__GFX_* */
     int left;                           /* the countdown's vsyncs left */
     int focus;                          /* the countdown began: the cursor goes to Revert */
+    int waiting;                        /* the countdown waits for the first button */
+    double switchSecs;                  /* how long Apply's switch took (the host's) */
     int haveEntry;                      /* entry and entryAdapter hold the values the page found */
     int backendChanged, adapterChanged; /* what Apply switched */
     char want[16];                      /* the renderer Apply asked for */
@@ -311,6 +313,16 @@ static void gfxResult(int r)
         s_gfx.state = UI__GFX_COUNTDOWN;
         s_gfx.left = UI_GFX_KEEP_SECONDS * ui_popup_vsync_hz();
         s_gfx.focus = 1;
+        /* a long switch (minutes of shaders on a slow driver): the player
+           may have looked away, so the countdown waits for a button */
+        s_gfx.switchSecs = s_gfxHost.switchSeconds != NULL ? s_gfxHost.switchSeconds() : 0.0;
+        s_gfx.waiting = s_gfx.switchSecs > (double)UI_GFX_KEEP_LONG_SWITCH_SECONDS;
+        if (s_gfx.waiting) {
+            fprintf(stderr,
+                    "settings: the keep countdown waits for the first button (the switch took "
+                    "%.1f s, over %d s)\n",
+                    s_gfx.switchSecs, UI_GFX_KEEP_LONG_SWITCH_SECONDS);
+        }
     } else if (r == UI_GFX_SWITCH_REFUSED && applying) {
         /* nothing tried: the rows keep the player's values */
         ico_config_set_string("video.backend", s_gfx.trial);
@@ -462,7 +474,24 @@ void ui__gfx_page_entered(void)
 
 void ui__gfx_vsync(void)
 {
-    if (s_gfx.state == UI__GFX_COUNTDOWN && --s_gfx.left <= 0) {
+    if (s_gfx.state == UI__GFX_COUNTDOWN && !s_gfx.waiting && --s_gfx.left <= 0) {
         ui__gfx_revert(UI_GFX_WHY_TIMEOUT);
     }
+}
+
+int ui__gfx_waiting(void)
+{
+    return s_gfx.state == UI__GFX_COUNTDOWN && s_gfx.waiting;
+}
+
+void ui__gfx_input(int flags)
+{
+    if (flags == 0 || !ui__gfx_waiting()) {
+        return;
+    }
+    s_gfx.waiting = 0;
+    fprintf(
+        stderr,
+        "settings: the keep countdown starts (%d s; the first button after a switch of %.1f s)\n",
+        UI_GFX_KEEP_SECONDS, s_gfx.switchSecs);
 }

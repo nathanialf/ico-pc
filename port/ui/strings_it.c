@@ -985,4 +985,6 @@ const char *const
                     "Metà: una pressione leggera, come L2 o R2. A fondo: un tasto a parte, per Configura i comandi.",
                 [UI_STR_PAD_L2_HALF] = "L2 (metà)",
                 [UI_STR_PAD_R2_HALF] = "R2 (metà)",
+                [UI_STR_GRAPHICS_KEEP_WAIT] =
+                    ("Tenere queste impostazioni? Premi un tasto qualsiasi per avviare il conto alla rovescia di %d s"),
 };

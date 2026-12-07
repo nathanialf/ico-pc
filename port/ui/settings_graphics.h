@@ -53,6 +53,12 @@ int ui__gfx_keep(void);
 void ui__gfx_poll(void);
 /* one vsync of the countdown */
 void ui__gfx_vsync(void);
+/* 1 while the countdown waits for the player's first button (a switch
+   longer than UI_GFX_KEEP_LONG_SWITCH_SECONDS, settings.h) */
+int ui__gfx_waiting(void);
+/* a button on the page during the countdown (flags not 0): the waiting
+   countdown starts */
+void ui__gfx_input(int flags);
 
 #ifdef __cplusplus
 }

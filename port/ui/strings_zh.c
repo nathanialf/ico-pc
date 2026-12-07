@@ -917,4 +917,5 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
         "輕按：輕輕按下即為 L2 或 R2。全按：完全按下是另一個按鈕，在按鍵對應中指定動作前不會有作用。",
     [UI_STR_PAD_L2_HALF] = "L2（輕按）",
     [UI_STR_PAD_R2_HALF] = "R2（輕按）",
+    [UI_STR_GRAPHICS_KEEP_WAIT] = ("要保留這些設定嗎？按下任一按鈕開始 %d 秒倒數"),
 };

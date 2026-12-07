@@ -991,4 +991,6 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_TRIGGER_STAGES_NOTE] = NULL,
     [UI_STR_PAD_L2_HALF] = NULL, /* "L2 (half)" */
     [UI_STR_PAD_R2_HALF] = NULL, /* "R2 (half)" */
+    [UI_STR_GRAPHICS_KEEP_WAIT] =
+        NULL, /* "Keep these settings? Press any button to start the %d s countdown" */
 };
