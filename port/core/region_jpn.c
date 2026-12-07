@@ -140,6 +140,7 @@ const IcoRegionInfo ico_region_info_jpn = {
     .gflag_new_game = 382,     /* targets/jpn/.../layout_action.c:747 */
     .gflag_queen_dead = 338,   /* targets/jpn/ico2/script/src/st25a.c:565 */
     .gflag_beach_secret = 354, /* targets/jpn/ico2/script/src/end.c:1063 */
+    .gflag_ckpt_spot = 381,    /* script.c scpSekizouCheckPoint */
     .gflag_count = 400,        /* gflag.c is not overlaid */
 
     .credits_song = 47, /* adpcmFile[47] event/39_8.int, the table as PAL */

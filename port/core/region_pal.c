@@ -111,6 +111,7 @@ const IcoRegionInfo ico_region_info_pal = {
     .gflag_new_game = 382,     /* gamestate.c:219, layout_action.c:747 */
     .gflag_queen_dead = 338,   /* achievements.c:42, st25a.c:565 */
     .gflag_beach_secret = 354, /* achievements.c:43, end.c:1063 */
+    .gflag_ckpt_spot = 381,    /* script.c scpSekizouCheckPoint */
     .gflag_count = 400,        /* credits_live.c:85 */
 
     .credits_song = 47,           /* credits_live.c:71 event/39_8.int */

@@ -194,7 +194,8 @@ const IcoRegionInfo ico_region_info_jun26 = {
        GetCharHeldItem is 3 is not in it); -1 for none (achievements.c must
        not test it; owed to the merge) */
     .gflag_beach_secret = -1,
-    .gflag_count = 352, /* ico2/script/src/gflag.c gFlag[44]: 352 flags (PAL 50 bytes, 400;
+    .gflag_ckpt_spot = 332, /* script.c scpSekizouCheckPoint */
+    .gflag_count = 352,     /* ico2/script/src/gflag.c gFlag[44]: 352 flags (PAL 50 bytes, 400;
                            credits_live.c asserts 400 on every disc: owed to the merge) */
 
     /* adpcmFile[46] event/39.int, the one song of this disc's ending:

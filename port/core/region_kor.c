@@ -170,6 +170,7 @@ const IcoRegionInfo ico_region_info_kor = {
     .gflag_new_game = 382,     /* layout_action.c:746,775 gflagOn(382) */
     .gflag_queen_dead = 338,   /* st25a.c:654 gflagOn(338) */
     .gflag_beach_secret = 354, /* end.c:1075 gflagOn(354) */
+    .gflag_ckpt_spot = 381,    /* script.c scpSekizouCheckPoint */
     .gflag_count = 400,        /* gflag.c has no region block */
 
     /* the ending: adpcmFile and exitData the Japanese tables (the kor and
