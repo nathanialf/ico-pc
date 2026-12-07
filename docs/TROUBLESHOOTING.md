@@ -1039,6 +1039,37 @@ message:
 The log has lines that start with `backup:` that say what happened, and a
 [problem report](#send-a-problem-report) carries them.
 
+## The trigger does not push back
+
+On a PlayStation 5 controller (DualSense), **Options > Controls > Trigger
+stages** makes a trigger push back when its full pull has an action under
+**Remap controls** (it shows there as **L2 (full)** or **R2 (full)**). If
+you feel nothing:
+
+- Check both: Trigger stages is On, and an action is on L2 (full) or R2
+  (full).
+- **On Linux**, the game can set the trigger only when it may talk to the
+  controller directly. Steam's controller rules give it that (installed
+  with Steam, or as a package often called `steam-devices`). Without them
+  the trigger still works as two buttons, with no resistance.
+- **With the game added to Steam and Steam Input on**, the game sees
+  Steam's stand-in controller, which cannot take it. Turning Steam Input
+  off for the game, in its controller settings in Steam, lets the game
+  see the controller itself.
+- **On a phone or tablet** it is never there.
+- Only Sony's own PlayStation 5 controller gets it. Other controllers that
+  work like one, and PlayStation 4 controllers, do not.
+
+If the game closed by itself while a trigger pushed back, the resistance
+stays on the trigger until you turn the controller off and on, or unplug
+it and plug it in again.
+
+The log says what happened: a line starting with `input: trigger
+resistance:` names the controller, whether it is wired or wireless, and
+whether the controller took it. Send the log with a
+[problem report](#send-a-problem-report) if a PlayStation 5 controller
+says it was sent and you still feel nothing.
+
 ## Texture packs and model packs
 
 If a texture or model from a pack does not show up, look in the log for

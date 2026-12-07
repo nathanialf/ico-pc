@@ -503,6 +503,15 @@ A change takes effect the next time you start the game.
   it Off, the triggers work as before, at about half their pull. If you
   unplug the controller the row goes away, and your choice stays. It
   shows from the title screen and the pause menu, on every disc.
+  On a PlayStation 5 controller (DualSense), a trigger whose full pull has
+  an action also pushes back: from about a fifth of the way down it gets
+  stiffer, and it gives way just before the full pull. Nothing else turns
+  it on or off: it is there while Trigger stages is On and the full pull
+  has an action, and goes when either changes. The game takes it away when
+  you quit; if the game closes by itself, the resistance stays on the
+  trigger until you turn the controller off. It is not there on a phone
+  or tablet, nor with Steam's own controller settings in the way
+  ([why](TROUBLESHOOTING.md#the-trigger-does-not-push-back)).
 - **Hold type** is **Disc's own**, **A (hold)**, where Yorda's hand stays
   held while you keep R1 down, or **B (toggle)**, where you press R1 once to
   take her hand and again to let go. **Disc's own** is how the disc you play

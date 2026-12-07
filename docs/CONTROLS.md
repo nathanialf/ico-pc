@@ -61,6 +61,8 @@ Trigger stages** makes each trigger two buttons: a light pull is L2 or R2
 (so the camera zooms as soon as you start to pull R2), and pulling it all
 the way down is a second button you can give any action under **Remap
 controls**. Nothing is on the full pull until you choose something.
+On a PlayStation 5 controller, a trigger with an action on its full pull
+also pushes back until it is nearly all the way down.
 [More about Trigger stages](OPTIONS.md#controls).
 
 A controller's extra buttons (a share, capture or microphone button, a
