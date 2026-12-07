@@ -701,6 +701,12 @@ add_subdirectory(port/config)
 add_subdirectory(port/save)
 add_subdirectory(port/fmv)
 add_subdirectory(port/ui) # runtime text, layout extension, popups, the menus
+# The one network path (HTTPS to RetroAchievements, the system's TLS) and
+# RetroAchievements in casual mode only: rcheevos, its wrapper and the glue
+# between them, built and tested, not linked into ico_pc yet
+# (port/net/CMakeLists.txt, port/ra/CMakeLists.txt)
+add_subdirectory(port/net)
+add_subdirectory(port/ra)
 
 # --- The window build: ico_pc on port/render --------------------------------
 if(TARGET ico_pc AND NOT ICO_HEADLESS)

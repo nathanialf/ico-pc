@@ -199,9 +199,6 @@ typedef struct IcoRegionInfo {
     int gflag_new_game;     /* gflagOn at New Game (layout_action.c) */
     int gflag_queen_dead;   /* st25a.c actSt25aQueenDeadChk */
     int gflag_beach_secret; /* end.c actSt27aEndChk */
-    /* the flag up around a checkpoint at a scripted spot (script.c
-       scpSekizouCheckPoint, the idol doors; gamestate.c's light bar event) */
-    int gflag_ckpt_spot;
     int gflag_count;
 
     /* --- the ending and the credits ------------------------------------ */
@@ -228,6 +225,15 @@ typedef struct IcoRegionInfo {
     int stream_voice_first; /* this..stream_voice_last: Yorda's hints */
     int stream_voice_last;
     int gallery_title_theme; /* adpcmFile row of the title's theme */
+
+    /* --- fields added after a release: here, at the end ------------------ */
+    /* A field added above moves the offsets of the ones after it, and the
+       code of every port function that reads them (v0.12.2-rc1's gallery
+       leave): the release's save states paused inside such a function then
+       go to their checkpoint (port/state_legacy/README.md, the package gate). */
+    /* the story flag up around a checkpoint at a scripted spot (script.c
+       scpSekizouCheckPoint, the idol doors; gamestate.c's light bar event) */
+    int gflag_ckpt_spot;
 } IcoRegionInfo;
 
 /* Each row's table (region_<slug>.c) and all of them in config/regions.txt's

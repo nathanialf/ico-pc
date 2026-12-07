@@ -52,6 +52,7 @@
 #include "bugreport_words.h" /* Android's end box: the phone's own bug report */
 #include "rhi_pass_crumb.h"
 #include "sched.h"
+#include "slice_watch.h" /* a game thread's long slice sampled */
 #include "startup_retry.h"
 #include "symmap.h"
 #include "vu_zero_mark.h"   /* the zero-area cull's mark (issue 179) */
@@ -91,6 +92,9 @@
 #include <ucontext.h>
 #endif
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/syscall.h> /* SYS_gettid */
+#endif
 #ifdef __ANDROID__
 
 #include <android/log.h>
@@ -4955,21 +4959,16 @@ static int code_address(uintptr_t a, char *out, size_t size)
    main thread is and the code modules on its stack, innermost first (each
    word of the copied stack that points into executable image memory: the
    return addresses and a few stale ones) */
-static void os_wait_sample(double held)
+/* The last sample's address and the code modules on its stack, innermost
+   first (each word of the copied stack that points into executable image
+   memory: the return addresses and a few stale ones): the words found */
+static int sample_words(char *where, size_t wsize, char *line, size_t lsize)
 {
-    static char line[LINE_MAX_BYTES - 200];
-    char where[96], a[80];
+    char a[80];
     size_t n = 0;
     int hits = 0;
-    if (sample_main() != 0) {
-        ico_log_limited("ico_pc: pump sample",
-                        "ico_pc: watchdog: %s has held the main thread for "
-                        "%.0f s; it could not be sampled",
-                        os_wait_name(), held);
-        return;
-    }
-    if (!code_address(sample_pc, where, sizeof where)) {
-        snprintf(where, sizeof where, "0x%llx", (unsigned long long)sample_pc);
+    if (!code_address(sample_pc, where, wsize)) {
+        snprintf(where, wsize, "0x%llx", (unsigned long long)sample_pc);
     }
     line[0] = '\0';
     for (size_t at = 0; at + sizeof(uintptr_t) <= sample_len && hits < 24;
@@ -4977,14 +4976,30 @@ static void os_wait_sample(double held)
         uintptr_t w;
         memcpy(&w, sample_stack + at, sizeof w);
         if (code_address(w, a, sizeof a)) {
-            const int k = snprintf(line + n, sizeof line - n, "%s%s", hits ? ", " : "", a);
-            if (k < 0 || (size_t)k >= sizeof line - n) {
+            const int k = snprintf(line + n, lsize - n, "%s%s", hits ? ", " : "", a);
+            if (k < 0 || (size_t)k >= lsize - n) {
                 break;
             }
             n += (size_t)k;
             hits++;
         }
     }
+    return hits;
+}
+
+static void os_wait_sample(double held)
+{
+    static char line[LINE_MAX_BYTES - 200];
+    char where[96];
+    int hits;
+    if (sample_main() != 0) {
+        ico_log_limited("ico_pc: pump sample",
+                        "ico_pc: watchdog: %s has held the main thread for "
+                        "%.0f s; it could not be sampled",
+                        os_wait_name(), held);
+        return;
+    }
+    hits = sample_words(where, sizeof where, line, sizeof line);
     ico_log_limited("ico_pc: pump sample",
                     "ico_pc: watchdog: %s has held the main thread for %.0f s: at %s; code on its "
                     "stack (innermost first): %s",
@@ -4992,6 +5007,88 @@ static void os_wait_sample(double held)
 }
 
 #endif
+
+/* --- A game thread's long slice (slice_watch.h) ------------------------- */
+
+#if defined(__linux__)
+/* the host loop's thread's kernel id (ico_diag_init), for its
+   /proc/self/task/<tid>/syscall */
+static long main_ktid;
+#endif
+
+/* Where the host loop's thread is (slice_watch.h): Windows its sample,
+   Linux and Android the kernel's system-call text (no signal), "" where
+   neither */
+static void slice_where(char *out, size_t size)
+{
+#ifdef _WIN32
+    static char line[LINE_MAX_BYTES - 400];
+    char where[96];
+    int hits;
+    if (sample_main() != 0) {
+        snprintf(out, size, "it could not be sampled");
+        return;
+    }
+    hits = sample_words(where, sizeof where, line, sizeof line);
+    snprintf(out, size, "at %s; code on its stack (innermost first): %s", where,
+             hits ? line : "none found");
+#elif defined(__linux__)
+    char path[64], text[256], a[160];
+    long nr = -1;
+    unsigned long long sp = 0, pc = 0;
+    ssize_t got = -1;
+    int fd, r;
+    snprintf(path, sizeof path, "/proc/self/task/%ld/syscall", main_ktid);
+    fd = main_ktid > 0 ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    if (fd >= 0) {
+        got = read(fd, text, sizeof text - 1);
+        close(fd);
+    }
+    if (got <= 0) {
+        snprintf(out, size, "not sampled (%s could not be read)", path);
+        return;
+    }
+    text[got] = '\0';
+    text[strcspn(text, "\n")] = '\0';
+    r = slice_watch_parse_syscall(text, &nr, &sp, &pc);
+    if (r == 1) {
+        describe((uintptr_t)pc, a, sizeof a);
+        snprintf(out, size, "in system call %ld at %s (%s)", nr, a, path);
+    } else if (r == 0) {
+        snprintf(out, size, "running, not in a system call: computing (%s)", path);
+    } else {
+        snprintf(out, size, "blocked outside a system call's entry (%s: %.60s)", path, text);
+    }
+#else
+    out[0] = '\0';
+#endif
+}
+
+/* The watchdog's poll: the slice in progress sampled once when it has run
+   SLICE_WATCH_MS (one line, limited as the pump's samples) */
+static void slice_watch_poll(void)
+{
+    static unsigned long long seen;
+    static char where[LINE_MAX_BYTES - 400];
+    static char text[LINE_MAX_BYTES - 64];
+    char tmp[80];
+    int id = 0;
+    const unsigned long long t0 = ico_sched_slice_now(&id);
+    const unsigned long long now = ico_diag_now_ns();
+    if (!slice_watch_due(t0, now, &seen)) {
+        return;
+    }
+    slice_where(where, sizeof where);
+    if (ico_sched_slice_now(NULL) != t0) {
+        /* ended while it was read: the place may be the next slice's */
+        const size_t n = strlen(where);
+        snprintf(where + n, sizeof where - n, " (the slice ended as it was sampled)");
+    }
+    (void)slice_watch_text(text, sizeof text, (double)(now - t0) / 1e6, id,
+                           thread_name(id, tmp, sizeof tmp), ticks_fn != NULL ? ticks_fn() : 0u,
+                           vsyncs_fn != NULL ? vsyncs_fn() : 0u, where);
+    ico_log_limited("ico_pc: long slice", "ico_pc: watchdog: %s", text);
+}
 
 void ico_diag_set_effects_program(int loaded)
 {
@@ -5571,6 +5668,19 @@ static void watchdog_loop(void)
         if (fatal_once || !main_alive) {
             continue;
         }
+        {
+            /* a stage change's last-run.txt record, written and synced here
+               rather than on the game's thread (last_run.h) */
+            const double served = last_run_serve();
+            if (served >= LAST_RUN_SLOW_SERVE_MS) {
+                ico_log_limited("ico_pc: last-run slow",
+                                "ico_pc: last-run: a stage change's record took %.0f ms to "
+                                "write and sync to the disc (on the watchdog's thread; the game "
+                                "did not wait for it)",
+                                served);
+            }
+        }
+        slice_watch_poll(); /* a game thread's long slice: where it is */
         now = ico_diag_uptime();
         os = os_wait_seconds(&os_cur, &os_since);
         if (os_since != os_gap_since) {
@@ -6435,6 +6545,9 @@ static void install_handlers(void)
     size_t i;
 
     main_thread = pthread_self();
+#if defined(__linux__)
+    main_ktid = (long)syscall(SYS_gettid); /* slice_watch_poll's /proc file */
+#endif
 #ifdef __APPLE__
     main_stack_hi = (uintptr_t)pthread_get_stackaddr_np(main_thread);
     main_stack_lo = main_stack_hi - pthread_get_stacksize_np(main_thread);

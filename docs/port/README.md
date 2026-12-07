@@ -59,6 +59,7 @@ In reading order.
 | [UI.md](UI.md) | The port's menus: the layout extension, the Settings menu, strings, the font, popups, touch and mouse. |
 | [GAME_FEATURES.md](GAME_FEATURES.md) | Gameplay options and their hooks, achievements, photo mode, the model viewer, gallery and credits. |
 | [HARD_MODE.md](HARD_MODE.md) | The difficulty's levers and presets: every row by Customize page with its mechanism and discs, the knock-down limit, Permadeath and the presets as shipped. |
+| [RA.md](RA.md) | RetroAchievements in casual mode: the vendored rcheevos, where casual-only is enforced, the memory and network seams, the User-Agent, the disc's hash, sign-in and progress. |
 | [GAME_JOURNAL.md](GAME_JOURNAL.md) | The game journal: one log line a gameplay event (stages, captures and how each went, fights, falls, saves), the values in effect with each one's source, their forms, budgets, cost, the report's entry and what cannot be read from outside the game. |
 | [REPLAY_CAPSULE.md](REPLAY_CAPSULE.md) | The replay capsule: a save state kept in memory from a stage change or a card save, the pad inputs since it (both ports) and a manifest, in every report; when it is taken, its cost, its files, how the owner replays one and what a replay reproduces. |
 | [SCENE_LEDGER.md](SCENE_LEDGER.md) | The scene ledger: what each stage contained and what was left out of its pictures, by model and reason, its lines, the report's entry, its cost, the drop sites' gate and what it does not see yet. |

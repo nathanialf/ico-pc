@@ -7,6 +7,8 @@
 
 ## Fixed
 
+- Android save states made with v0.12.1 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- An attempted fix for the game freezing for a few seconds as you enter some rooms when the game's folder is on a network drive.
 - After a renderer change under Options > Graphics that took longer than 10 seconds (OpenGL on some older Intel graphics took over three minutes), the game no longer goes back to the old renderer while you are not looking: the "Keep these settings?" countdown now waits for your first button press before it starts.
 - A change to OpenGL under Options > Graphics no longer gives up and goes back to the old renderer while the graphics driver is still busy preparing a large shader for a minute.
 - On OpenGL, a glow speed-up that a start-up check turned off now works.

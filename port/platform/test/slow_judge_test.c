@@ -94,6 +94,16 @@ int main(void)
     (void)slow_judge_step_cpu_text(t, sizeof t, 11.0, 9.1);
     CHECK_STR(t, " (CPU 9.1 ms of it; 1.9 ms off the CPU: the thread's own work)");
     CHECK(slow_judge_step_cpu_text(t, sizeof t, 11.0, 0.0) == 0 && t[0] == '\0');
+    /* a step past SLOW_JUDGE_CPU_ALWAYS_MS with no CPU counted: it waited,
+       and the line says so (the owner's 3.7 s stage change left it out);
+       not known (below 0): never */
+    (void)slow_judge_step_cpu_text(t, sizeof t, 3697.1, 0.0);
+    CHECK_STR(t, " (CPU 0.0 ms of it; 3697.1 ms off the CPU: the thread waited or was not "
+                 "scheduled)");
+    (void)slow_judge_step_cpu_text(t, sizeof t, SLOW_JUDGE_CPU_ALWAYS_MS, 0.0);
+    CHECK(t[0] != '\0');
+    CHECK(slow_judge_step_cpu_text(t, sizeof t, 3697.1, -1.0) == 0 && t[0] == '\0');
+    CHECK(slow_judge_step_cpu_text(t, sizeof t, 99.9, 0.0) == 0 && t[0] == '\0');
     {
         char s[12];
         const size_t n = slow_judge_step_cpu_text(s, sizeof s, 11.0, 3.2);

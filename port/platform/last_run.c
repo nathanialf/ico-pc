@@ -801,11 +801,25 @@ static void summary_hand_over(void)
     fn(text);
 }
 
-static void phase_to(int phase, const char *detail)
+/* The serving thread (last_run_serve: the watchdog's, diag_host.c) runs:
+   play's phase changes leave their write and sync to it.  They come on the
+   game's Main thread at a stage change (trace_host.c's milestones, a fiber
+   on the host loop's thread), where a sync held the game for as long as
+   the disc took (a network drive: 1.3 s and 3.7 s at two stage changes). */
+static volatile int s_server;
+/* a synced write asked of the serving thread */
+static volatile int s_pending;
+
+static void phase_set(int phase, const char *detail)
 {
     s_phase = phase;
     s_phaseSince = ico_diag_uptime();
     snprintf(s_phaseDetail, sizeof s_phaseDetail, "%s", detail != NULL ? detail : "");
+}
+
+static void phase_to(int phase, const char *detail)
+{
+    phase_set(phase, detail);
     write_all(1);
     summary();
 }
@@ -1070,7 +1084,35 @@ void last_run_milestone(const char *milestone)
     }
     s_stage = stage;
     s_playStep[0] = '\0';
-    phase_to(LAST_RUN_PHASE_PLAY, "");
+    if (!__atomic_load_n(&s_server, __ATOMIC_ACQUIRE)) {
+        phase_to(LAST_RUN_PHASE_PLAY, ""); /* nothing serves: written here, as before */
+        return;
+    }
+    /* the game's thread: the write and its sync are the serving thread's
+       (its next poll); the summary is kept here (no I/O) */
+    phase_set(LAST_RUN_PHASE_PLAY, "");
+    __atomic_store_n(&s_pending, 1, __ATOMIC_RELEASE);
+    summary();
+}
+
+double last_run_serve(void)
+{
+    unsigned long long t0;
+    if (s_path[0] == '\0') {
+        return -1.0;
+    }
+    __atomic_store_n(&s_server, 1, __ATOMIC_RELEASE);
+    if (!__atomic_exchange_n(&s_pending, 0, __ATOMIC_ACQ_REL)) {
+        return -1.0;
+    }
+    t0 = ico_diag_now_ns();
+    write_all(1);
+    return (double)(ico_diag_now_ns() - t0) / 1e6;
+}
+
+int last_run_pending(void)
+{
+    return __atomic_load_n(&s_pending, __ATOMIC_ACQUIRE);
 }
 
 void last_run_background(int background)

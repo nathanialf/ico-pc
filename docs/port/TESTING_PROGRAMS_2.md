@@ -258,7 +258,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   alone (other machines and the program's copy stepped between its ticks, a copy made mid-way); the
   sender over a fake (a change only, at most one send each 100 ms, a new pad, a failed send
   stopping its slot, Off, the release constant) and the light's re-reads after a connect
-  (none and no line while Light bar is off)
+  (none and no line while Light bar is off); the hit's flash on the pad with the step and the
+  sender together (every phase of a 7 ms pump against 30 ticks a second, the colour changing every
+  tick around the hit: full red at most 100 ms and a pump late, shown at least 300 ms less that);
+  the summary line (none in the first minute or a minute without a send, at most one a minute, its
+  text, two pads with a refusal, a short buffer)
   (`pad_light`).
 - `pad_invert_test.c`: Invert camera X and Y (`[input] camera_invert_x`, `camera_invert_y`,
   [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written, the superseded
@@ -821,6 +825,44 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   that line; nothing read off Android (`not read on this system`); the bug report's words
   appended after a blank line and cut to the box with its NUL, the end box naming the report zip
   or the log and ending with the words, a full box unchanged.
+
+## port/ra/test
+
+- `ra_client_test.c`: RetroAchievements in casual mode (`port/ra/ra_client.c`,
+  [RA.md](RA.md)) against a fake server behind the send function: sign-in with a password and
+  then with the kept token, the game's set (two achievements on a served story-flag byte and the
+  served play-time word, one on an address the port does not serve, one leaderboard), the session
+  and the unlocks, with the memory of two of the European disc's peek rows. Asserts: no memory
+  read before a frame or idle, each unlock requested once while its condition stays true, the
+  unserved address listed once and its achievement never asked for, the leaderboard never sent,
+  every request's `h` field 0 (and at least three of them carried one), the User-Agent on every
+  request and its form, the hardcore check on bodies and URLs, and that `ra_client.h` names no
+  rcheevos client type and no hardcore switch (`ra_client`).
+- `ra_net_test.c`: rc_client's server calls through the network queue (`port/ra/ra_net.c`,
+  [RA.md](RA.md) "The network layer") with a fake backend in the process, no network: a sign-in
+  reaches the backend with RetroAchievements' URL, the form body, its content type and the
+  client's User-Agent, and is answered from `ico_net_pump` only; the status mapping (HTTP status
+  as is, no answer retryable, the rest not retried); no answer fails the sign-in; shutdown in the
+  documented order answers the open sign-in once; the operating system text (`Linux
+  <major>.<minor>`, no host name) and the User-Agent made from it (`ra_net`).
+
+## port/net/test
+
+- `net_queue_test.c`: the network layer's queue (`port/net/net_queue.c`, [RA.md](RA.md) "The
+  network layer") with the system's libcurl against an HTTP server inside the test on
+  the loopback address, through `ico_net_loopback` (the queue built with `ICO_NET_TEST_LOOPBACK`, which also
+  lets plain http to the loopback address through; the program's `ico_net` has no such path). Asserts: a
+  POST's body, Content-Type and User-Agent as the server got them (no `Expect` header; a line
+  break in the User-Agent never makes a second header), a GET, an HTTP status passed through, a
+  1 MiB reply whole, a reply one byte over `ICO_NET_REPLY_MAX` dropped as too large, a refused
+  connection answered as no answer (retryable), the URL rule (http, other hosts, a port, user
+  information refused with no connection), shutdown with one request on the wire whose reply
+  the server holds open and three queued (all answered "closed" once, a submit from a callback
+  during shutdown answered too; three rounds, `ico_net_destroy` returning within
+  `ICO_NET_STOP_POLL_MS` plus 250 ms of slack at the quickest, not held under sanitizers; the
+  earlier form waited on libcurl's progress callback, which slows to about one call a second while
+  nothing arrives), a queue without a backend answering "unavailable", and every callback exactly once. No
+  request leaves the machine. Skipped (77) when the system has no libcurl (`net_queue`).
 
 ## port/render/test
 
