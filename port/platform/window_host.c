@@ -85,6 +85,7 @@
 #include "window_scene.h"
 #include "window_stall.h"
 #include "window_text.h" /* the RetroAchievements page's fields */
+#include "settings_ra.h" /* the RetroAchievements page's host: ra_host.h */
 #include "window_disc.h"
 #include "window_blended.h"
 #include "window_pause.h"
@@ -2831,6 +2832,13 @@ open_window:
     /* Controls > Trigger stages: with a pad whose trigger is analog */
     ui_settings_set_trigger_stages_query(ico_input_sdl_axis_trigger_present);
     {
+        /* Options > RetroAchievements: the account over port/ra/ra_host.h */
+        static const UiRaHost kRaHost = {ico_ra_host_status, ico_ra_host_sign_in,
+                                         ico_ra_host_sign_out};
+
+        ui_settings_set_ra_host(&kRaHost);
+    }
+    {
         UiTouchEditHost host;
 
         host.editor = ico_input_sdl_touch_editor;
@@ -5497,6 +5505,7 @@ void ico_window_close(void)
     ui_settings_set_touch_query(NULL);
     ui_settings_set_light_query(NULL);
     ui_settings_set_trigger_stages_query(NULL);
+    ui_settings_set_ra_host(NULL);
     ui_settings_set_touch_edit_host(NULL);
 #if !defined(__ANDROID__) && !defined(ICO_IOS)
     ui_settings_set_steam_handler(NULL);
