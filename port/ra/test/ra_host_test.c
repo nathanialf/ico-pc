@@ -513,7 +513,10 @@ static void password_session(void)
         CHECK(st.total == 3 && st.unlocked == 0 && st.unserved == 1);
     }
 
-    /* an unlock: one notice, the server's words, one request */
+    /* an unlock: one notice, the server's words, one request (rcheevos
+       holds a new trigger until it has been false once: frames with the
+       flags clear first) */
+    ticks(2);
     s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
     ticks(2);
     CHECK(s_notices == 1);
@@ -570,6 +573,7 @@ static void progress_absent_then_present(void)
     ico_ra_host_sign_in("Tester", PASSWORD);
     UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_READY);
     before = s_notices;
+    ticks(2); /* false once: the trigger counts from here */
     s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
     frames(6);
     save_block();
