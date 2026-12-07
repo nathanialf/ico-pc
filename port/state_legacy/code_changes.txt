@@ -21,3 +21,11 @@
 #
 # The lines of a table stop counting once a newer release's table is the
 # newest (the gate compares with that one).
+
+# v0.12.1-android: gallery_play.c's leave (Extras' sound gallery closing) reads
+# the disc's title theme (gallery.h GALLERY_TITLE_THEME, IcoRegionInfo's
+# gallery_title_theme: ldr w0, [x0, #0x22c] in v0.12.1). v0.12.2 adds the
+# field gflag_ckpt_spot before it (region.h, the light bar's checkpoint event,
+# df4bd151a), so the load's offset moves by 4: a layout change made on purpose,
+# no change of the function's source. The hash is v0.12.2-rc1's (df2ddac23).
+changed v0.12.1-android leave c0959e310b814d85

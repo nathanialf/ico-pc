@@ -6,3 +6,5 @@
 - On a PlayStation 5 controller, with Options > Controls > Trigger stages On, a trigger whose full pull has an action now pushes back from about a fifth of its pull and gives way just before the full pull. It is cleared when you quit, turn Trigger stages Off or take the action off the full pull. Not on phones or tablets; on Linux it needs Steam's controller rules. It has not yet been tried on a real controller.
 
 ## Fixed
+
+- Android save states made with v0.12.1 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
