@@ -19,6 +19,7 @@
 #include "../platform/state_registry.h"
 #include "../ui/popup.h"
 #include "ico_version.h" /* ICO_VERSION_LABEL, generated ("" in a development build) */
+#include "ra_account.h"
 #include "ra_hash.h"
 #include "ra_host_live.h"
 #include "ra_host_port.h"
@@ -113,8 +114,12 @@ static int notice(const char *title, const char *body)
    (Context.getFilesDir()), which only the app can read and which the
    backup rules (res/xml/backup_rules.xml, data_extraction_rules.xml) do
    not name.  iOS: the user folder is Documents, which the Files app shows
-   (Info.plist UIFileSharingEnabled); the account goes in SDL's preference
-   folder under Library, which it does not.  0, or -1 (out ""). */
+   (Info.plist UIFileSharingEnabled); the account goes in a folder of its
+   own, retroachievements in SDL's preference folder under Library, which
+   the Files app does not show, marked excluded from iCloud and device
+   backups (ra_account_apple.m) at every start, so the token never travels
+   to another device; when the mark cannot be set the folder is not used
+   (nothing is kept, the sign-in lasts the session).  0, or -1 (out ""). */
 static int account_dir(char *out, size_t n)
 {
 #if defined(__ANDROID__)
@@ -128,7 +133,9 @@ static int account_dir(char *out, size_t n)
     return 0;
 #elif defined(ICO_IOS)
     char *p = SDL_GetPrefPath("ico-pc", "ico-pc"); /* made if missing */
+    char why[160];
     size_t len;
+    int k;
 
     if (p == NULL) {
         out[0] = '\0';
@@ -138,13 +145,21 @@ static int account_dir(char *out, size_t n)
     while (len > 1 && p[len - 1] == '/') {
         p[--len] = '\0';
     }
-    if (len >= n) {
-        SDL_free(p);
+    k = snprintf(out, n, "%s/retroachievements", p);
+    SDL_free(p);
+    if (k < 0 || (size_t)k >= n || ico_make_dir(out) != 0) {
         out[0] = '\0';
         return -1;
     }
-    snprintf(out, n, "%s", p);
-    SDL_free(p);
+    if (ico_ra_account_no_backup(out, why, sizeof(why)) != 0) {
+        fprintf(stderr,
+                "ra: the account's folder %s could not be kept out of backups (%s): no account "
+                "is kept on this device\n",
+                out, why);
+        out[0] = '\0';
+        return -1;
+    }
+    fprintf(stderr, "ra: the account's folder %s is kept out of iCloud and device backups\n", out);
     return 0;
 #else
     if (ico_host_pref_dir(out, n) != 0) {

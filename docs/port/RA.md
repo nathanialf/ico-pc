@@ -282,8 +282,9 @@ version, and rcheevos's version. The connection itself shows the server the play
 as any connection does. Nothing else is sent: no host name, no user name of the computer, no
 hardware identifiers, no logs, no save data. The password is never stored; the user name and the
 token are, in a file of their own (`retroachievements-account.txt`; on a phone or tablet in the
-app's private storage) that a bug report and a backup never include, deleted at sign-out. No other host is contacted, and nothing is sent for the
-port's own achievements.
+app's private storage, left out of the phone's own backups and transfers to a new device) that a
+bug report and the game's backup never include, deleted at sign-out. No other host is contacted,
+and nothing is sent for the port's own achievements.
 
 ## The User-Agent
 
@@ -296,13 +297,21 @@ port's own achievements.
 - system: what `ico_os_text` (`port/net/os_text.c`) gives: `Windows 11` or `Windows 10` (from
   ntdll's `RtlGetVersion`, which reports the real version whatever the program's manifest says;
   11 is version 10.0 with build 22000 or later), `Linux 6.14` (the kernel release's major and minor
-  only, from `uname`: the rest of the release string can name a distribution's build); on
-  Android, macOS and iOS the platform text the start's summary line names (`Android arm64`).
-  Nothing else is read: no host name, no user name. Left out when empty;
+  only, from `uname`: the rest of the release string can name a distribution's build), `Android
+  13` (the system property `ro.build.version.release`, which is what `Build.VERSION.RELEASE`
+  reads, through `__system_property_get` in C: no Java call and no thread to attach for the same
+  text), `macOS 15.2` and `iOS 18.1` (`NSProcessInfo`'s `operatingSystemVersion`, in
+  `net_apple.m`). Android's, macOS's and iOS's become name and major[.minor] through
+  `ico_os_version_text` (`8.1.0` gives `Android 8.1`; text after the numbers is dropped; a release
+  that does not start with a digit, such as a preview's code name, is not used). When the version
+  cannot be read: the system's name alone (`Android`, `ra_host_live.c` `platform_text`). Never the
+  architecture, the device's model, the host name or a user name (the owner's rule). Left out when
+  empty;
 - in the version, spaces, `/` and parentheses become `-`; in the platform, parentheses do.
 
 Example: `ICO-PC/<version> (Windows 11) rcheevos/12.5`; a development build on Linux:
-`ICO-PC/0.0.0-dev (Linux 6.14) rcheevos/12.5`. RetroAchievements' guide to the format:
+`ICO-PC/0.0.0-dev (Linux 6.14) rcheevos/12.5`; `(Android 13)`, `(macOS 15.2)`, `(iOS 18.1)` on the
+others (`ra_net_test` checks the form). RetroAchievements' guide to the format:
 https://github.com/RetroAchievements/rcheevos/wiki/rc_client-integration#user-agent-header
 
 ## Sign-in
@@ -383,8 +392,24 @@ the mounted disc's hash, the popup and the port's achievements' suspension.
   The backup rules (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`) list the files they
   keep and do not name it, so Android's backup and device transfer leave it out. On iOS the user
   folder is `Documents`, which the Files app shows (`Info.plist` `UIFileSharingEnabled`); the
-  account goes in SDL's preference folder under `Library` instead (`SDL_GetPrefPath`), which the
-  Files app does not show. The `the account is kept in <path>` line names the folder. Its text:
+  account goes in a folder of its own, `retroachievements` in SDL's preference folder under
+  `Library` (`SDL_GetPrefPath`), which the Files app does not show. The token is a credential and
+  must not travel to another device, so at every start that folder is marked excluded from iCloud
+  and device backups (`NSURLIsExcludedFromBackupKey` on the folder, `ra_account_apple.m`). The mark
+  is on the folder rather than the file because the file is written as `<file>.tmp` and renamed
+  over the old one, a new file each time, which would drop a mark set on the file. A folder
+  that is never backed up (`Library/Caches`, `tmp`) was not used: the system may empty those when
+  space runs low, which would sign the player out. The keychain was not used either: the iOS app
+  is an unsigned IPA run inside LiveContainer, and its keychain access depends on LiveContainer's
+  signing. If the mark cannot be set, the folder is not used and nothing is kept (`ra: the
+  account's folder <dir> could not be kept out of backups (<reason>): no account is kept on this
+  device`; the sign-in lasts the session); else `ra: the account's folder <dir> is kept out of
+  iCloud and device backups`. macOS: the file stays in the user folder
+  (`~/Library/Application Support/ico-pc/ico-pc`), which Time Machine backs up as it backs up
+  `config.toml`. That backup is on the player's own disk, but Migration Assistant restoring from it
+  to another Mac would carry the token with it, as a Windows roaming profile would. This is left
+  as it is: keeping it out would need the same folder of its own and mark on macOS. The
+  `the account is kept in <path>` line names the folder. Its text:
   three comment lines, then `user = <name>` and `token = <token>` (`ra_account.c`). Written
   whole to `<file>.tmp` and renamed over the old one (`ico_rename_replace`, after `ico_fsync`);
   on Linux, Android, macOS and iOS the file is made owner-only (mode 0600, `open` and `fchmod`); on Windows

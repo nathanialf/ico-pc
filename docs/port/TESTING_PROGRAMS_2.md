@@ -844,7 +844,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   client's User-Agent, and is answered from `ico_net_pump` only; the status mapping (HTTP status
   as is, no answer retryable, the rest not retried); no answer fails the sign-in; shutdown in the
   documented order answers the open sign-in once; the operating system text (`Linux
-  <major>.<minor>`, no host name) and the User-Agent made from it (`ra_net`).
+  <major>.<minor>`, no host name) and the User-Agent made from it; the Android and Apple system
+  parts from `ico_os_version_text` (`Android 13`, `Android 8.1` of `8.1.0`, `macOS 15.2`, `iOS
+  18.1`; a code name, an empty or non-ASCII text refused) and the User-Agents `ICO-PC/<version>
+  (Android 13) rcheevos/12.5` and the like, printable ASCII (`ra_net`).
 - `ra_host_test.c`: RetroAchievements in the running game (`port/ra/ra_host.c`, [RA.md](RA.md)
   "In the running game") with a fake backend, disc hash and popup and two of the European disc's
   peek rows, the account's file in the test's folder: without a backend the state is unavailable

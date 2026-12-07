@@ -63,6 +63,13 @@ int ico_ra_account_read(const char *path, IcoRaAccount *out, char *why, size_t w
 /* Writes the account (atomically, owner-only where possible): 0, or -1
    with why */
 int ico_ra_account_write(const char *path, const IcoRaAccount *a, char *why, size_t why_n);
+#ifdef __APPLE__
+/* iOS (ra_account_apple.m, in the iOS program only): marks the folder
+   excluded from iCloud and device backups (NSURLIsExcludedFromBackupKey),
+   which covers every file in it: 0, or -1 with why */
+int ico_ra_account_no_backup(const char *dir, char *why, size_t why_n);
+#endif
+
 /* Deletes the file and a .tmp left beside it: 0 when neither is there
    afterwards, -1 when the file could not be deleted */
 int ico_ra_account_remove(const char *path);
