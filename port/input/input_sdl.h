@@ -54,8 +54,17 @@
  *                               connected
  *   ico_input_sdl_axis_trigger_present()  1 while a pad with a trigger on
  *                               an axis (an analog pull) is connected
- *   ico_input_sdl_ps5_slots()   bit n: slot n holds a DualSense (SDL type
- *                               PS5)
+ *   ico_input_sdl_ps5_slots()   bit n: slot n holds a DualSense (SDL's
+ *                               real type PS5, not a Steam virtual pad
+ *                               reporting PS5)
+ *   ico_input_sdl_pad_caps_refresh(slot)  the slot's light, trigger
+ *                               rumble and connection read again (SDL has
+ *                               no event for a property set after open;
+ *                               the remap event calls it too); 1 and a
+ *                               line "input: gamepad slot N now (...)"
+ *                               when one changed. For a caller that needs
+ *                               the light after open (a Bluetooth pad):
+ *                               call it a bounded number of times
  *   ico_input_sdl_pad_caps_text(id, out, n)  the open pad id's record as
  *                               the log writes it (pad_caps.h
  *                               ico_pad_caps_text); 0 and "" for a pad
@@ -96,6 +105,7 @@ int ico_input_sdl_axis_trigger_present(void);
 unsigned int ico_input_sdl_ps5_slots(void);
 int ico_input_sdl_pad_caps_text(SDL_JoystickID id, char *out, size_t n);
 void ico_input_sdl_open_pads(void);
+int ico_input_sdl_pad_caps_refresh(int slot);
 int ico_input_sdl_touch_overlay(IcoTouchOverlay *out);
 /* The touch layout of the last update whatever the controls' opacity (its
    safe area: the Frame rate counter's corner with the controls Hidden or

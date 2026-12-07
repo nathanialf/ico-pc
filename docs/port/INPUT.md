@@ -103,15 +103,24 @@ When `open_pad` puts a pad in a slot it reads, once, what the pad can do into th
 | field | read from | values |
 | --- | --- | --- |
 | `type` | `SDL_GetGamepadType` | `pad_kind.h`'s `IcoSdlPadType` mirror (`ps4`, `ps5`, `xboxone`, ...) |
+| `realType` | `SDL_GetRealGamepadType` | the same values, from the device's GUID: under Steam Input, `SDL_GetGamepadType` of Steam's virtual pad is the type Steam wrote for it (it can say `ps5` for an Xbox-style virtual pad with no light and no trigger effects), the real type is the virtual device's own |
 | `rgbLight` | `SDL_GetGamepadProperties`, `SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN` | a light SDL can colour (`SDL_SetGamepadLED`) |
 | `connection` | `SDL_GetGamepadConnectionState` | `wired`, `wireless`, `unknown` (SDL's invalid as unknown) |
 | `trigger[2]` | `SDL_GetGamepadBindings`: the bindings whose output is `SDL_GAMEPAD_AXIS_LEFT_TRIGGER` / `RIGHT_TRIGGER` | `axis` (bound to an axis input: an analog pull), `button` (a button or hat input: on or off, as a Switch Pro Controller's or a Joy-Con's), `none` (no binding); an axis binding wins over a button one |
 | `triggerRumble` | `SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN` | rumble motors in the triggers |
 
 The record is cleared when the pad's slot closes (`close_pad`, and every slot at
-`ico_input_sdl_shutdown`) and replaced whole by the slot's next pad. It is not read again while
-the pad stays connected: a property SDL sets only later (after the pad's first reports) is not
-seen until the pad reconnects. The bindings array SDL returns is freed at once (`SDL_free`).
+`ico_input_sdl_shutdown`) and replaced whole by the slot's next pad. The bindings array SDL
+returns is freed at once (`SDL_free`). The types and the triggers are read only at the open; the
+properties (light, trigger rumble, connection) can be read again: `ico_input_sdl_pad_caps_refresh(slot)`
+(`port/input/pad_caps.c` `ico_pad_caps_refresh` keeps the rest of the record). SDL 3.4.18 raises
+no event when a property is set after the open (its gamepad events: added, removed, remapped,
+the touchpad, sensors, update complete, Steam handle), so the device layer re-reads on
+`SDL_EVENT_GAMEPAD_REMAPPED` only, and a feature that needs a property set later (a Bluetooth
+pad's light) calls the refresh itself a bounded number of times after the open. With SDL's
+default enhanced reports the PS4 and PS5 drivers set the light before the open returns, over USB
+and Bluetooth (read in SDL's source, not on hardware), so the refresh is a safety net. A change
+writes one line, `input: gamepad slot N now (<the record>)`.
 
 The slot's line carries the record:
 
@@ -120,14 +129,14 @@ input: gamepad slot 0 "DualSense Wireless Controller" (type ps5, wireless, light
 ```
 
 (`port/input/pad_caps.c` (`ico_pad_caps_text`): `light rgb` or `light none`, the triggers left
-then right). The pads SDL has connected at start are opened just before the start's summary line
+then right; `type ps5 (real xbox360)` when the two types differ). The pads SDL has connected at start are opened just before the start's summary line
 (`ico_input_sdl_open_pads`, called by `port/platform/window_host.c` and again, without effect,
 by `ico_input_sdl_init`), so the summary names each pad with the same text
 ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-summary-line)).
 
 The queries over every connected pad (`port/input/pad_caps.h`): `ico_pad_caps_any_rgb_light`,
 `ico_pad_caps_any_axis_trigger` (either trigger on an axis) and `ico_pad_caps_ps5_slots` (bit n:
-slot n holds a DualSense). The window build exports them as `ico_input_sdl_light_present`,
+slot n's real type is PS5, so a Steam virtual pad that only reports PS5 is not counted). The window build exports them as `ico_input_sdl_light_present`,
 `ico_input_sdl_axis_trigger_present` and `ico_input_sdl_ps5_slots` beside
 `ico_input_sdl_touch_present`, in the `int (*)(void)` form a Settings row's query hook takes
 (`port/input/input_sdl.h`); `ico_input_sdl_pad_caps_text(id, ...)` gives one open pad's text.
@@ -139,10 +148,12 @@ The test fake: `ICO_PAD_FAKE` in the environment makes pads appear connected wit
 pattern of the renderer's `ICO_VK_FAKE_*` device fakes (read at the first call into
 `pad_caps.c`, `ico_pad_caps_reset` re-arms it; `ico_pad_caps_apply_fake` takes the same text
 directly). Pads are separated by `,`, a pad's words by `+`: a type name as above, `light`,
-`axis` or `button` (both triggers), `wired` or `wireless`, `rumble`. The pads fill slots 0, 1,
+`axis` or `button` (both triggers), `wired` or `wireless`, `rumble`, `real_` and a type name
+(the real type where it differs; without it the real type is the type). The pads fill slots 0, 1,
 ... in order, and a pad opened later in one of those slots replaces the fake one. The log says
 `input: ICO_PAD_FAKE=ps5+light+axis: 1 pad faked from slot 0`; an unknown word is named and
-ignored. Example: `ICO_PAD_FAKE=ps5+light+axis+wireless,xboxone+axis+rumble`.
+ignored. Example: `ICO_PAD_FAKE=ps5+light+axis+wireless,ps5+real_xbox360+axis` (a DualSense and a Steam
+virtual pad reporting PS5).
 
 Rumble: libpad maps the game's actuator bytes through `scePadSetActAlign`'s table (the small
 motor on or off to 0xFFFF, the large motor's level times 257; `port/input/pad_host.c`
@@ -935,7 +946,7 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
 | `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each |
 | `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
-| `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot) |
+| `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots from the real type), the properties read again after the open (a light appearing, the connection, trigger rumble; types and triggers kept), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot) |
 | `pad_invert` (`pad_invert_test.c`) | Invert camera X and Y: the keys (off by default, read, written only when changed or named, read back), the superseded `mouse_invert_y` read as `camera_invert_y` without one, never written, and a change of the row from it kept; no source's step turning its stick (controller, touch, mouse, keys, player 2's controller); through `scePadRead`, for the controller, touch's look pad, the mouse and the keys, the four Mirror x Invert X cells of the frame and the turn on screen and Invert Y under both mirrors; the camera's bytes negated with their length kept, the menus' bytes (buttons, left stick through `ico_pad_menu_stick_x`, the word) unchanged, `ico_input_stick_as_pushed` giving the bytes as pushed with the stick fix and the mirror (the keys' stick too), and leaving other bytes and a read without a controller alone; y as pushed while Developer > Free movement is on; port 1 never turned; touch's buttons, overlay and layout editor the same with the rows on; a scan of `input_sdl.c`'s capture and editor step and `photo_ui.c`'s reads |
 | `mouse_camera` (`mouse_camera_test.c`) | the camera step arithmetic, and the speed and range applied only while the mouse drives the camera |
 | `pad_script` (`pad_script_test.c`) | the script reader and what libpad then shows the game's pad state machine, replayed from `pad.c`'s libpad calls in their order |

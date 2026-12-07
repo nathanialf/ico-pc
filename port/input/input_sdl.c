@@ -246,18 +246,13 @@ static int trigger_kind(SDL_GamepadBinding *const *b, int n, SDL_GamepadAxis axi
     return kind;
 }
 
-/* the pad's capabilities (pad_caps.h), read once at its open: SDL's type,
-   its properties' RGB light and trigger rumble, its connection, and its
-   triggers' bindings */
-static void pad_caps_read(SDL_Gamepad *pad, IcoPadCaps *c)
+/* the pad's properties (pad_caps.h): its RGB light and trigger rumble
+   and its connection, cheap enough to read again (ico_pad_caps_refresh) */
+static void pad_props_read(SDL_Gamepad *pad, IcoPadCaps *c)
 {
     const SDL_PropertiesID props = SDL_GetGamepadProperties(pad);
     const SDL_JoystickConnectionState conn = SDL_GetGamepadConnectionState(pad);
-    int n = 0;
-    SDL_GamepadBinding **b = SDL_GetGamepadBindings(pad, &n);
 
-    memset(c, 0, sizeof(*c));
-    c->type = (int)SDL_GetGamepadType(pad);
     c->rgbLight =
         props != 0 && SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
     c->triggerRumble = props != 0 && SDL_GetBooleanProperty(
@@ -265,9 +260,42 @@ static void pad_caps_read(SDL_Gamepad *pad, IcoPadCaps *c)
     c->connection = conn == SDL_JOYSTICK_CONNECTION_WIRED      ? ICO_PAD_CONN_WIRED
                     : conn == SDL_JOYSTICK_CONNECTION_WIRELESS ? ICO_PAD_CONN_WIRELESS
                                                                : ICO_PAD_CONN_UNKNOWN;
+}
+
+/* the pad's capabilities (pad_caps.h), read at its open: SDL's type and
+   the real type (its GUID's: a Steam virtual pad can report the type Steam
+   wrote for it), its properties, and its triggers' bindings */
+static void pad_caps_read(SDL_Gamepad *pad, IcoPadCaps *c)
+{
+    int n = 0;
+    SDL_GamepadBinding **b = SDL_GetGamepadBindings(pad, &n);
+
+    memset(c, 0, sizeof(*c));
+    c->type = (int)SDL_GetGamepadType(pad);
+    c->realType = (int)SDL_GetRealGamepadType(pad);
+    pad_props_read(pad, c);
     c->trigger[ICO_PAD_CAPS_LEFT] = trigger_kind(b, n, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
     c->trigger[ICO_PAD_CAPS_RIGHT] = trigger_kind(b, n, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
     SDL_free(b);
+}
+
+int ico_input_sdl_pad_caps_refresh(int slot)
+{
+    IcoPadCaps now;
+    char text[128];
+
+    if (slot < 0 || slot >= MAX_PADS || s_pad[slot] == NULL) {
+        return 0;
+    }
+    memset(&now, 0, sizeof(now));
+    pad_props_read(s_pad[slot], &now);
+    if (!ico_pad_caps_refresh(slot, &now)) {
+        return 0;
+    }
+    ico_pad_caps_get(slot, &now);
+    ico_pad_caps_text(&now, text, sizeof(text));
+    fprintf(stderr, "input: gamepad slot %d now (%s)\n", slot, text);
+    return 1;
 }
 
 static void open_pad(SDL_JoystickID id)
@@ -1049,6 +1077,15 @@ void ico_input_sdl_event(const SDL_Event *e)
     case SDL_EVENT_GAMEPAD_REMOVED:
         close_pad(e->gdevice.which);
         ico_touch_set_gamepads(&s_touch, open_pads(), SDL_GetTicksNS());
+        break;
+    case SDL_EVENT_GAMEPAD_REMAPPED:
+        /* the only event SDL 3.4.18 raises for an open pad's description
+           changing (SDL_events.h): its properties read again */
+        for (int i = 0; i < MAX_PADS; i++) {
+            if (s_pad[i] != NULL && s_pad_id[i] == e->gdevice.which) {
+                (void)ico_input_sdl_pad_caps_refresh(i);
+            }
+        }
         break;
     default:
         break;

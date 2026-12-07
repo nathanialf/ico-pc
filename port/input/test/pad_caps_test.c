@@ -46,6 +46,7 @@ static IcoPadCaps caps(int type, int light, int conn, int left, int right, int r
 
     memset(&c, 0, sizeof(c));
     c.type = type;
+    c.realType = type;
     c.rgbLight = light;
     c.connection = conn;
     c.trigger[ICO_PAD_CAPS_LEFT] = left;
@@ -150,6 +151,62 @@ static void test_set_clear_queries(void)
     CHECK(none_open(), "cleared");
 }
 
+/* SDL's type against the real type (a Steam virtual pad reporting PS5),
+   and the properties read again after the open */
+static void test_real_type_refresh(void)
+{
+    IcoPadCaps virt = caps(ICO_SDLPAD_PS5, 0, ICO_PAD_CONN_UNKNOWN, ICO_PAD_TRIGGER_AXIS,
+                           ICO_PAD_TRIGGER_AXIS, 0);
+    IcoPadCaps ds = caps(ICO_SDLPAD_PS5, 0, ICO_PAD_CONN_WIRELESS, ICO_PAD_TRIGGER_AXIS,
+                         ICO_PAD_TRIGGER_AXIS, 0);
+    IcoPadCaps props, got;
+    char buf[128];
+
+    ico_pad_caps_reset();
+    virt.realType = ICO_SDLPAD_XBOX360;
+    ico_pad_caps_set(0, &virt);
+    CHECK(ico_pad_caps_ps5_slots() == 0, "a virtual pad reporting PS5 is not a PS5 slot");
+    ico_pad_caps_text(&virt, buf, sizeof buf);
+    CHECK(strcmp(buf, "type ps5 (real xbox360), unknown, light none, triggers axis/axis, "
+                      "trigger rumble no") == 0,
+          "both types in the text: \"%s\"", buf);
+    /* the reverse: SDL reports a type other than PS5 for a real DualSense */
+    virt.type = ICO_SDLPAD_XBOX360;
+    virt.realType = ICO_SDLPAD_PS5;
+    ico_pad_caps_set(0, &virt);
+    CHECK(ico_pad_caps_ps5_slots() == 1u, "the real type answers: 0x%x", ico_pad_caps_ps5_slots());
+    ico_pad_caps_clear(0);
+
+    /* a Bluetooth DualSense whose light shows up after the open */
+    ico_pad_caps_set(2, &ds);
+    CHECK(!ico_pad_caps_any_rgb_light(), "no light at open");
+    memset(&props, 0, sizeof(props));
+    props.connection = ICO_PAD_CONN_WIRELESS;
+    CHECK(ico_pad_caps_refresh(2, &props) == 0, "nothing changed: 0");
+    props.rgbLight = 1;
+    props.type = ICO_SDLPAD_UNKNOWN; /* types and triggers are not taken */
+    props.trigger[ICO_PAD_CAPS_LEFT] = ICO_PAD_TRIGGER_NONE;
+    CHECK(ico_pad_caps_refresh(2, &props) == 1, "the light appeared: 1");
+    CHECK(ico_pad_caps_any_rgb_light(), "the light now");
+    CHECK(ico_pad_caps_get(2, &got) && got.type == ICO_SDLPAD_PS5 &&
+              got.realType == ICO_SDLPAD_PS5 &&
+              got.trigger[ICO_PAD_CAPS_LEFT] == ICO_PAD_TRIGGER_AXIS,
+          "types and triggers kept");
+    CHECK(ico_pad_caps_refresh(2, &props) == 0, "again: no change");
+    props.connection = ICO_PAD_CONN_WIRED;
+    CHECK(ico_pad_caps_refresh(2, &props) == 1, "the connection changed: 1");
+    props.triggerRumble = 1;
+    CHECK(ico_pad_caps_refresh(2, &props) == 1 && ico_pad_caps_get(2, &got) && got.triggerRumble,
+          "trigger rumble changed: 1");
+    CHECK(ico_pad_caps_refresh(3, &props) == 0 && !ico_pad_caps_get(3, NULL),
+          "an empty slot: 0, still empty");
+    CHECK(ico_pad_caps_refresh(-1, &props) == 0 &&
+              ico_pad_caps_refresh(ICO_PAD_CAPS_SLOTS, &props) == 0 &&
+              ico_pad_caps_refresh(2, NULL) == 0,
+          "out of range, NULL: 0");
+    ico_pad_caps_reset();
+}
+
 static void test_text(void)
 {
     char buf[128];
@@ -250,6 +307,13 @@ static void test_fake(void)
     CHECK(ico_pad_caps_apply_fake("ps4+lamp++light,ps5") == 2 && ico_pad_caps_ps5_slots() == 2u &&
               ico_pad_caps_any_rgb_light(),
           "an unknown word ignored, its pad kept");
+    CHECK(ico_pad_caps_apply_fake("ps5+real_xbox360,real_ps5+xboxone") == 2 &&
+              ico_pad_caps_ps5_slots() == 2u && ico_pad_caps_get(0, &got) &&
+              got.type == ICO_SDLPAD_PS5 && got.realType == ICO_SDLPAD_XBOX360,
+          "real_: the real type; only slot 1 is a DualSense");
+    CHECK(ico_pad_caps_apply_fake("ps4") == 1 && ico_pad_caps_get(0, &got) &&
+              got.realType == ICO_SDLPAD_PS4,
+          "without real_: the real type is the type");
     CHECK(ico_pad_caps_apply_fake("ps5,ps5,ps5,ps5,ps5,ps5,ps5,ps5,ps5,ps5") ==
                   ICO_PAD_CAPS_SLOTS &&
               ico_pad_caps_ps5_slots() == (1u << ICO_PAD_CAPS_SLOTS) - 1u,
@@ -263,6 +327,7 @@ int main(void)
 {
     set_env(ICO_PAD_CAPS_FAKE_ENV, NULL);
     test_set_clear_queries();
+    test_real_type_refresh();
     test_text();
     test_fake();
     if (s_fail) {
