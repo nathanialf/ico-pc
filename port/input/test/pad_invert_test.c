@@ -734,7 +734,9 @@ static void test_scans(void)
         const char *axis = strstr(f, "s_raw.axis[a]");
 
         CHECK(axis != NULL && axis < end);
-        CHECK(strstr(f, "ico_input_note_press(ICO_SRC_PAD") < end);
+        const char *note = strstr(f, "ico_input_note_pad_press(&s_bind, j);");
+
+        CHECK(note != NULL && note < end);
     }
     CHECK(t != NULL && strstr(t, "editing ? ICO_TOUCH_MODE_OFF : mode") != NULL);
     free(t);

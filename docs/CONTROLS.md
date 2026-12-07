@@ -67,7 +67,8 @@ also pushes back until it is nearly all the way down.
 
 A controller's extra buttons (a share, capture or microphone button, a
 GameCube controller's trigger clicks) can be given an action under
-**Remap controls** too. They do nothing until you do.
+**Remap controls** too. They do nothing until you do, not even change the
+button pictures or photo mode's hints.
 
 The camera zooms in while you keep R2 held, on every disc. To zoom with one
 press instead, choose **Toggle** under **Options > Controls > Zoom type**:

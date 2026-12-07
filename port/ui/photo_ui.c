@@ -625,8 +625,7 @@ void ui_photo_draw_overlay(const struct RdOverlayCtx *ctx)
     hudTitle(title, sizeof(title), &st);
     /* your keys once a key or the mouse was the last thing pressed, the
        pad's buttons before that */
-    int kind = ICO_SRC_NONE;
-    ico_input_last_press(&kind, NULL);
+    const int kind = ico_input_last_seen_press_kind();
     static UiHudSet set;
     static UiHudPlaced at[UI_HUD_ITEMS];
     ui__photo_hud_build(&set, st.mode == ICO_PHOTO_CAM_FREE,

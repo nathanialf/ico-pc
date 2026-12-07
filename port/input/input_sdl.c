@@ -1458,7 +1458,9 @@ static void note_pad_kind_presses(void)
                 v = (j - ICO_GP_LX_NEG) % 2 == 0 ? -x : x;
             }
             down = s_slot_gp_down[i][j] ? v > 0.25f : v >= 0.5f;
-            pressed |= down && !s_slot_gp_down[i][j];
+            /* an extra button bound to nothing is no press of this pad's
+               (ico_bindings_press_seen) */
+            pressed |= down && !s_slot_gp_down[i][j] && ico_bindings_press_seen(&s_bind, j);
             s_slot_gp_down[i][j] = (unsigned char)down;
         }
         if (pressed) {
@@ -1487,7 +1489,7 @@ static void note_pad_presses(void)
             const int src = ico_trigger_capture_step(&s_stage_cap[i], &s_pad_raw[i], j);
 
             if (src != 0 && stages) {
-                ico_input_note_press(ICO_SRC_PAD, src);
+                ico_input_note_pad_press(&s_bind, src);
             }
         }
     }
@@ -1505,7 +1507,8 @@ static void note_pad_presses(void)
         }
         down = s_gp_down[j] ? v > 0.25f : v >= 0.5f;
         if (down && !s_gp_down[j] && !(stages && (j == ICO_GP_LTRIGGER || j == ICO_GP_RTRIGGER))) {
-            ico_input_note_press(ICO_SRC_PAD, j);
+            /* an extra button bound to nothing: the capture's only */
+            ico_input_note_pad_press(&s_bind, j);
         }
         s_gp_down[j] = (unsigned char)down;
     }

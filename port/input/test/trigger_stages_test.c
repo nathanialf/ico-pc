@@ -24,6 +24,8 @@
  *   option on and off: another slot's light or full pull never reaches
  *   player 1, slot 1's reaches player 2 alone, slot 0's player 1 alone, a
  *   lone pad in slot 1 drives player 2 only;
+ * - the extra buttons bound to nothing reach the remap capture only, not
+ *   photo mode's prompts or the controller kind; bound, they show;
  * - the capture on release: the plain source after a half pull, the full
  *   one after a full pull, nothing while held, a button trigger's plain;
  * - the seam for a resistance step (ico_trigger_stages_full_bound), the
@@ -667,6 +669,58 @@ static void testConfigAndNames(void)
     remove(kFile);
 }
 
+/* The extra buttons at the shipped defaults change nothing a player sees:
+   a press of one bound to nothing reaches the remap screen's capture
+   (ico_input_last_press) and not photo mode's prompts or the controller
+   kind (ico_input_last_seen_press_kind, ico_bindings_press_seen); bound to
+   an action, it shows like any button.  The device layer's path,
+   ico_input_note_pad_press, is the one tested. */
+static void testMiscPresses(void)
+{
+    IcoBindings b;
+    int kind = -1, code = -1;
+    unsigned int seq;
+
+    ico_bindings_defaults(&b);
+    for (int src = ICO_GP_MISC1; src <= ICO_GP_MISC6; src++) {
+        CHECK(!ico_bindings_pad_source_bound(&b, src) && !ico_bindings_press_seen(&b, src),
+              "defaults: extra button %d bound to nothing, its press not seen", src);
+    }
+    for (int src = 1; src < ICO_GP_COUNT; src++) {
+        if (src < ICO_GP_MISC1 || src > ICO_GP_MISC6) {
+            CHECK(ico_bindings_press_seen(&b, src), "source %d's press is seen", src);
+        }
+    }
+    /* the last press a key: photo mode shows the keys */
+    ico_input_note_press(ICO_SRC_KEY, 5);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_KEY, "a key pressed last");
+    for (int src = ICO_GP_MISC1; src <= ICO_GP_MISC6; src++) {
+        const unsigned int before = ico_input_last_press(NULL, NULL);
+
+        ico_input_note_pad_press(&b, src);
+        seq = ico_input_last_press(&kind, &code);
+        CHECK(seq != before && kind == ICO_SRC_PAD && code == src,
+              "extra button %d: the remap capture sees it", src);
+        CHECK(ico_input_last_seen_press_kind() == ICO_SRC_KEY,
+              "extra button %d bound to nothing: photo mode still shows the keys", src);
+    }
+    /* bound: it shows */
+    CHECK(ico_bindings_set(&b, "pad.circle", "east, misc2") == 0, "misc2 on Circle");
+    CHECK(ico_bindings_pad_source_bound(&b, ICO_GP_MISC2) &&
+              ico_bindings_press_seen(&b, ICO_GP_MISC2) &&
+              !ico_bindings_press_seen(&b, ICO_GP_MISC1),
+          "misc2 bound: seen; misc1 not");
+    ico_input_note_pad_press(&b, ICO_GP_MISC2);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_PAD, "a bound extra button shows");
+    /* any other gamepad source shows as before */
+    ico_input_note_press(ICO_SRC_MOUSE, 1);
+    ico_input_note_pad_press(&b, ICO_GP_SOUTH);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_PAD, "Cross shows");
+    ico_input_note_press(ICO_SRC_KEY, 5);
+    ico_input_note_pad_press(&b, ICO_GP_RTRIGGER_FULL);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_PAD, "a full pull shows");
+}
+
 int main(void)
 {
     testThresholds();
@@ -674,6 +728,7 @@ int main(void)
     testOn();
     testPerPad();
     testPlayers();
+    testMiscPresses();
     testCapture();
     testConfigAndNames();
     if (s_fail != 0) {
