@@ -180,6 +180,7 @@ static const char default_text[] = "[input]\n"
                                    "mouse_full_range = false\n"
                                    "mouse_return = true\n"
                                    "rumble = true\n"
+                                   "light_bar = true\n"
                                    "keyboard_p2 = false\n"
                                    "trigger_stages = false\n"
                                    "touch_mode = \"auto\"\n"
@@ -247,6 +248,7 @@ void ico_bindings_defaults(IcoBindings *b)
 {
     memset(b, 0, sizeof(*b));
     b->keyboard = b->mouse_on = b->gamepad = b->rumble = 1;
+    b->light_bar = 1;
     b->deadzone = 0.12f;
     b->walk_scale = 0.5f;
     b->mouse_sens = 1.0f;
@@ -430,6 +432,8 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
             b->gamepad = on;
         } else if (strcmp(key, "rumble") == 0 && parse_bool(value, &on) == 0) {
             b->rumble = on;
+        } else if (strcmp(key, "light_bar") == 0 && parse_bool(value, &on) == 0) {
+            b->light_bar = on;
         } else if (strcmp(key, "keyboard_p2") == 0 && parse_bool(value, &on) == 0) {
             b->keyboard_p2 = on;
         } else if (strcmp(key, "trigger_stages") == 0 && parse_bool(value, &on) == 0) {

@@ -333,6 +333,7 @@ static void test_jpn_values(void)
     NUM(gflag_new_game, 382);
     NUM(gflag_queen_dead, 338);
     NUM(gflag_beach_secret, 354);
+    NUM(gflag_ckpt_spot, 381);
     NUM(gflag_count, 400);
     NUM(credits_song, 47);
     NUM(credits_roll_ms, 151050);
@@ -469,6 +470,7 @@ static void test_kor_values(void)
     SAME(gflag_new_game);
     SAME(gflag_queen_dead);
     SAME(gflag_beach_secret);
+    SAME(gflag_ckpt_spot);
     SAME(gflag_count);
     SAME(credits_song);
     SAME(credits_roll_ms);
@@ -575,6 +577,7 @@ static void test_cn_values(void)
     SAME(gflag_new_game);
     SAME(gflag_queen_dead);
     SAME(gflag_beach_secret);
+    SAME(gflag_ckpt_spot);
     SAME(gflag_count);
     SAME(credits_song);
     SAME(credits_roll_ms);
@@ -687,6 +690,7 @@ static void test_ntsc_values(void)
     CHECK(x->gflag_new_game == 349);
     CHECK(x->gflag_queen_dead == 307);
     CHECK(x->gflag_beach_secret == -1);
+    CHECK(x->gflag_ckpt_spot == 348);
     CHECK(x->gflag_count == 368);
     CHECK(x->credits_song == 47);
     CHECK(x->credits_roll_ms == 151050);
@@ -820,6 +824,7 @@ static void test_aug6_values(void)
     CHECK(x->gflag_new_game == 348);
     CHECK(x->gflag_queen_dead == 306);
     CHECK(x->gflag_beach_secret == -1);
+    CHECK(x->gflag_ckpt_spot == 347);
     CHECK(x->gflag_count == 368);
     CHECK(x->credits_song == 47);
     CHECK(x->credits_roll_ms == 151050);
@@ -951,6 +956,7 @@ static void test_jun26_values(void)
     CHECK(x->gflag_new_game == 333);
     CHECK(x->gflag_queen_dead == 292);
     CHECK(x->gflag_beach_secret == -1);
+    CHECK(x->gflag_ckpt_spot == 332);
     CHECK(x->gflag_count == 352);
     CHECK(x->credits_song == 46);
     CHECK(x->credits_roll_ms == 151050);

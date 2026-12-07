@@ -49,6 +49,7 @@
 #include "settings_stages.h"     /* Controls > Trigger stages */
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
+#include "settings_light.h"      /* Controls > Light bar */
 #include "settings_kb2.h"        /* Remap controls: Yorda's keys */
 #include "settings_remap.h"      /* Remap controls: the capture, the rows' texts */
 #include "settings_wrap.h"       /* a note's lines */
@@ -222,9 +223,9 @@ static int entryGame(int e)
 #define PAL_NEW_GAME_Y 165
 #define PAL_COPYRIGHT_Y 195
 
-/* Controls' twenty-one (the most a page has: its Touch screen link and Back
+/* Controls' twenty-two (the most a page has: its Touch screen link and Back
    included), and the rc builds' Share a bug report on Main (ICO_RC_TOOLS) */
-#define MAX_ROWS (21 + ICO_RC_TOOLS)
+#define MAX_ROWS (22 + ICO_RC_TOOLS)
 
 typedef struct Row {
     int opt;   /* UiSettingsOpt */
@@ -2041,6 +2042,8 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return onOff(ico_opt_circle_back());
     case UI_OPT_VIBRATION:
         return onOff(iosPadActRequestEnable);
+    case UI_OPT_LIGHT_BAR:
+        return onOff(liveBindings()->light_bar); /* [input] light_bar */
     case UI_OPT_HOLD_TYPE: {
         /* Disc's own (A|B), A (hold) or B (toggle): the letter of the disc's
            own from the region table (hold_type_own) */
@@ -2180,6 +2183,9 @@ static int optShown(int opt, int link)
     }
     if (opt == UI_OPT_LINK && link == UI_PAGE_TOUCH) {
         return touchPresent(); /* Controls > Touch screen */
+    }
+    if (opt == UI_OPT_LIGHT_BAR) {
+        return ui__light_shown(); /* a pad with an RGB light */
     }
     if (opt == UI_OPT_LINK && link == UI_PAGE_CUSTOMIZE) {
         return !onTitle(); /* Gameplay > Difficulty: the journey's, from the pause menu only */
@@ -2701,6 +2707,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     case UI_OPT_CAMERA_INVERT_X: /* live from the game's next pad read (pad_host.c) */
         liveBindings()->camera_invert_x = !liveBindings()->camera_invert_x;
+        s_dirtyBindings = 1;
+        break;
+    case UI_OPT_LIGHT_BAR: /* live from the next pump (input_sdl.c send_light) */
+        liveBindings()->light_bar = !liveBindings()->light_bar;
         s_dirtyBindings = 1;
         break;
     case UI_OPT_CAMERA_INVERT_Y:
@@ -3360,6 +3370,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
         break;
     case UI_PAGE_CONTROLS:
         addNote(pg, UI_OPT_BUTTON_CONFIG, UI_STR_BUTTON_CONFIG_NOTE);
+        addNote(pg, UI_OPT_LIGHT_BAR, UI_STR_LIGHT_BAR_NOTE);
         addNote(pg, UI_OPT_HOLD_TYPE, UI_STR_HOLD_TYPE_NOTE);
         addNote(pg, UI_OPT_ZOOM_TYPE, UI_STR_ZOOM_TYPE_NOTE);
         addNote(pg, UI_OPT_CAMERA_RESET, UI_STR_CAMERA_RESET_NOTE);
@@ -4030,14 +4041,16 @@ static void build(void)
         UI_STR_OPT_VOICE_VOL, UI_STR_OPT_OUTPUT,    UI_STR_OPT_DEVICE,
         UI_STR_BACK};
     /* the game's Button configuration and Vibration after Remap, from the
-       pause menu, then Button pictures, Trigger stages (with a pad whose
-       triggers are analog, settings_stages.h), Hold type, Zoom type, Camera reset and Look at Yorda; Invert
+       pause menu, then Light bar (with a pad that has one, settings_light.h),
+       Button pictures, Trigger stages (with a pad whose triggers are analog,
+       settings_stages.h), Hold type, Zoom type, Camera reset and Look at Yorda; Invert
        camera left/right and up/down after Stick fix; the Touch screen page's
        link before Back, with a touch screen; the mouse camera's five rows
        (not on Android; its inversion is Invert camera up/down); Keyboard for player 2 after Circle back (settings_kb2.h) */
     static const int ctlOpts[] = {UI_OPT_LINK,
                                   UI_OPT_BUTTON_CONFIG,
                                   UI_OPT_VIBRATION,
+                                  UI_OPT_LIGHT_BAR,
                                   UI_OPT_BUTTON_PICTURES,
                                   UI_OPT_TRIGGER_STAGES,
                                   UI_OPT_HOLD_TYPE,
@@ -4059,6 +4072,7 @@ static void build(void)
     /* clang-format off */
     static const int ctlStrs[] = {
         UI_STR_OPT_REMAP,           UI_STR_OPT_BUTTON_CONFIG, UI_STR_OPT_VIBRATION,
+        UI_STR_OPT_LIGHT_BAR,
         UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_TRIGGER_STAGES,
         UI_STR_OPT_HOLD_TYPE,       UI_STR_OPT_ZOOM_TYPE,
         UI_STR_OPT_CAMERA_RESET,    UI_STR_OPT_YORDA_LOOK,    UI_STR_OPT_STICK_FIX,
@@ -4069,7 +4083,7 @@ static void build(void)
         UI_STR_BACK};
     /* clang-format on */
     static const int ctlLinks[] = {
-        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
         UI_PAGE_TOUCH, -1};
     /* Controls > Touch screen: the overlay's three rows, then the layout
        editor's (Edit layout opens UI_PAGE_TOUCH_LAYOUT) */

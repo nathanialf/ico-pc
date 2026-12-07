@@ -1078,6 +1078,30 @@ were found and why a file was not used.
 [Texture packs](TEXTURE_PACKS.md#check-that-the-game-found-it),
 [model packs](MODEL_PACKS.md#when-a-replacement-is-not-used).
 
+## The controller's light does not change
+
+**Options > Controls > Light bar** shows only while a controller with a
+light the game can colour is connected, such as a PlayStation 4 or
+PlayStation 5 controller. If the row is missing, or the light keeps its own
+colour:
+
+- **On Linux**, the game can colour the light only when it may talk to the
+  controller directly. Steam's controller rules give it that (installed with
+  Steam, or as a package often called `steam-devices`). Without them the
+  controller still plays, but the row stays hidden.
+- **On Android**, the light works only when the phone tells the game the
+  controller has a light it can colour. Many phones do not, and then the row
+  stays hidden.
+- **With the game added to Steam and Steam Input on**, the game sees Steam's
+  stand-in controller, which has no light, so the row stays hidden.
+- **A wireless controller** may tell the game about its light a few seconds
+  after it connects; the row shows from then.
+
+The log says which controller the game drives: a line with `light bar` and
+the controller's name, or a line saying no light was found on it. Send the
+log with a [problem report](#send-a-problem-report) if the row is missing
+on a controller that has a light.
+
 ## Linux
 
 The Linux version needs a fairly new system: Debian 13, Ubuntu 24.04 or

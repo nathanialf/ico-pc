@@ -30,6 +30,7 @@
 #include "options.h" /* port/game: Look at Yorda and Camera reset, for the touch gate */
 #include "pad_caps.h"
 #include "pad_kind.h"
+#include "pad_light.h" /* the light bar */
 #include "pointer.h"
 #include "touch.h"
 #include "touch_eaten.h"
@@ -106,6 +107,8 @@ static unsigned short s_last_high[MAX_PADS], s_last_low[MAX_PADS];
 static int s_rumble_age[MAX_PADS];
 static unsigned char s_rumble_took[MAX_PADS];
 static int s_phone_vibrating; /* the phone, not a controller, was last sent a rumble */
+/* the light bar's sender (pad_light.h): what each slot was sent and when */
+static IcoPadLightSender s_light;
 static void phone_vibrate_stop(void);
 static int s_ready;
 static Uint64 s_last_update; /* the snapshot's time, for its dt */
@@ -333,6 +336,7 @@ static void open_pad(SDL_JoystickID id)
     memset(&s_stage_cap[slot], 0, sizeof(s_stage_cap[slot]));
     pad_caps_read(pad, &caps);
     ico_pad_caps_set(slot, &caps);
+    ico_pad_light_sender_open(&s_light, slot, SDL_GetTicks()); /* the colour at the next pump */
     ico_pad_caps_text(&caps, capsText, sizeof(capsText));
     fprintf(stderr, "input: gamepad slot %d \"%s\" (%s)\n", slot, SDL_GetGamepadName(s_pad[slot]),
             capsText);
@@ -646,6 +650,7 @@ static void close_pad(SDL_JoystickID id)
             SDL_CloseGamepad(s_pad[i]);
             s_pad[i] = NULL;
             ico_pad_caps_clear(i);
+            ico_pad_light_sender_close(&s_light, i);
             ico_trigger_stages_reset(&s_stage[i]);
             memset(&s_stage_cap[i], 0, sizeof(s_stage_cap[i]));
             s_last_high[i] = s_last_low[i] = 0;
@@ -1336,6 +1341,84 @@ static void send_rumble(void)
     }
 }
 
+/* the light bar (pad_light.h): SDL_SetGamepadLED for one slot; the first
+   colour a pad takes since its open gets one line (Bluetooth: a DualSense
+   shows it once its connection light has finished, SDL holds it back until
+   then) */
+static int light_send(void *ctx, int slot, IcoPadLightRgb c, int first, char *why, size_t n)
+{
+    IcoPadCaps caps;
+
+    (void)ctx;
+    if (s_pad[slot] == NULL) {
+        snprintf(why, n, "no pad");
+        return 0;
+    }
+    if (!SDL_SetGamepadLED(s_pad[slot], c.r, c.g, c.b)) {
+        snprintf(why, n, "%s", SDL_GetError());
+        return 0;
+    }
+    if (first) {
+        (void)ico_pad_caps_get(slot, &caps);
+        fprintf(stderr,
+                "input: light bar: gamepad slot %d \"%s\" (%s) driven, first colour %02X%02X%02X\n",
+                slot, SDL_GetGamepadName(s_pad[slot]),
+                ico_pad_caps_connection_name(caps.connection), c.r, c.g, c.b);
+    }
+    return 1;
+}
+
+/* the slots whose pad has an RGB light (their capability records); a pad
+   that reported none at its open is read again a few times
+   (ico_pad_light_caps_check: a Bluetooth pad may report it later, and SDL
+   raises no event for it) */
+static unsigned int light_slots(Uint64 now)
+{
+    unsigned int lights = 0;
+    IcoPadCaps caps;
+
+    for (int i = 0; i < MAX_PADS; i++) {
+        int lit;
+
+        if (s_pad[i] == NULL) {
+            continue;
+        }
+        lit = ico_pad_caps_get(i, &caps) && caps.rgbLight;
+        switch (ico_pad_light_caps_check(&s_light, i, now, lit)) {
+        case 1:
+            (void)ico_input_sdl_pad_caps_refresh(i); /* logs a change */
+            lit = ico_pad_caps_get(i, &caps) && caps.rgbLight;
+            break;
+        case -1:
+            fprintf(stderr,
+                    "input: gamepad slot %d \"%s\": no RGB light reported in %d checks %d ms "
+                    "apart; the light bar is not driven on it\n",
+                    i, SDL_GetGamepadName(s_pad[i]), ICO_PAD_LIGHT_CAPS_CHECKS,
+                    ICO_PAD_LIGHT_CAPS_EVERY_MS);
+            break;
+        default:
+            break;
+        }
+        lights |= lit ? 1u << i : 0u;
+    }
+    return lights;
+}
+
+/* once a pump: the game's colour (pad_light.h) to each pad with a light,
+   only when it changed; nothing with [input] light_bar off */
+static void send_light(void)
+{
+    const Uint64 now = SDL_GetTicks();
+    IcoPadLightRgb c;
+    const int has = ico_pad_light_now(&c);
+
+    if (!has) {
+        memset(&c, 0, sizeof(c));
+    }
+    (void)ico_pad_light_send(&s_light, now, s_bind.light_bar != 0, has, c, light_slots(now),
+                             light_send, NULL);
+}
+
 /* SDL_GamepadType's values as pad_kind.h mirrors them (SDL 3.4.18) */
 _Static_assert(ICO_SDLPAD_UNKNOWN == (int)SDL_GAMEPAD_TYPE_UNKNOWN, "pad_kind.h");
 _Static_assert(ICO_SDLPAD_STANDARD == (int)SDL_GAMEPAD_TYPE_STANDARD, "pad_kind.h");
@@ -1678,6 +1761,7 @@ void ico_input_sdl_update(void)
     ico_input_set_vpad(&v);
     ico_input_set_vpad_for_port(1, &v2);
     send_rumble();
+    send_light();
 }
 
 void ico_input_sdl_shutdown(void)
@@ -1687,6 +1771,18 @@ void ico_input_sdl_shutdown(void)
     if (!s_ready) {
         return;
     }
+    /* the light bar let go: ICO_PAD_LIGHT_RELEASE (leave as is: nothing
+       sent, the pad keeps its last colour until it is turned off) */
+    if (s_bind.light_bar) {
+        unsigned int lights = 0;
+        IcoPadCaps caps;
+
+        for (i = 0; i < MAX_PADS; i++) {
+            lights |=
+                s_pad[i] != NULL && ico_pad_caps_get(i, &caps) && caps.rgbLight ? 1u << i : 0u;
+        }
+        (void)ico_pad_light_release(&s_light, lights, light_send, NULL);
+    }
     for (i = 0; i < MAX_PADS; i++) {
         if (s_pad[i] != NULL) {
             trigger_feel_release(i);
@@ -1694,6 +1790,7 @@ void ico_input_sdl_shutdown(void)
             SDL_CloseGamepad(s_pad[i]);
             s_pad[i] = NULL;
             ico_pad_caps_clear(i);
+            ico_pad_light_sender_close(&s_light, i);
         }
     }
     phone_vibrate_stop();

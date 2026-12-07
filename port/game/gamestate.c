@@ -53,6 +53,7 @@ extern int current_layout_id;               /* common/src/layout_texture.c */
 extern int IosMcPreviewInfo[];              /* fumi/ios/mcard.c, int[6] */
 extern int mpegPlay;                        /* common/src/StageManager.c */
 extern int stageManagerFreeResourceFlag;    /* common/src/StageManager.c */
+extern int scpBoyControlReadDisable;        /* script/src/script.c */
 int gflagChk(int bit_idx);                  /* script/src/gflag.c */
 int CheckWeaponKind(struct GObj *self);     /* sugipon/src/weapon.c */
 unsigned char ACTGame_FLAG_TETSUNAGI(void); /* fumi/src/act-game.c */
@@ -95,6 +96,7 @@ void ico_gs_sample_live(IcoGsSnapshot *s)
     }
     s->stage_name =
         (stage_no >= 0 && stage_no < STAGE_COUNT) ? stageData[stage_no].name : (const char *)0;
+    s->boy_control_off = scpBoyControlReadDisable != 0;
     s->weapon_kind = 0;
     /* The objects are followed only while no stage is being torn down or
        loaded and no movie runs: stop_free_resources (StageManager.c) frees
@@ -186,6 +188,11 @@ static unsigned int s_knock_entries, s_knock_away, s_knock_away_logged;
 static int s_count[ICO_GS_EV_COUNT];
 static int s_arg[ICO_GS_EV_COUNT];
 
+/* the light bar's events (ico_gs_boy_hits, ico_gs_spot_checkpoints): counted
+   where they happen, so a reader polling between ticks misses none */
+static unsigned int s_boy_hits, s_spot_checkpoints;
+static int checkpoint_at_spot(void);
+
 void ico_gs_signal(int event, int arg)
 {
     if (event <= ICO_GS_EV_NONE || event >= ICO_GS_EV_COUNT) {
@@ -198,6 +205,9 @@ void ico_gs_signal(int event, int arg)
            start_stage_Load_thread: a Continue comes through it too) */
         s_knock_away = 0;
         ico_difficulty_stage_enter(arg);
+    }
+    if (event == ICO_GS_EV_CHECKPOINT && checkpoint_at_spot()) {
+        s_spot_checkpoints++;
     }
     if (s_pending_n >= SIGNAL_QUEUE) {
         s_dropped++;
@@ -301,6 +311,7 @@ void ico_gs_reset(void)
     s_over_seen = 0;
     s_knock_asked = 0;
     s_knock_entries = s_knock_away = s_knock_away_logged = 0;
+    s_boy_hits = s_spot_checkpoints = 0;
 }
 
 void ico_gs_rebaseline(void)
@@ -354,6 +365,22 @@ static int flag_in(const IcoGsSnapshot *s, int n)
 #define PREVIEW_PLAY (ico_region_cur()->mc_preview_play)
 #define PREVIEW_SOFA (ico_region_cur()->mc_preview_sofa)
 #define STAGE_TITLE (ico_region_cur()->stage_title)
+/* the flag the scripts raise around a checkpoint at a scripted spot (script.c
+   scpSekizouCheckPoint: every idol door), so the boy stands there after a
+   load (381 on the European disc) */
+#define GFLAG_CKPT_SPOT (ico_region_cur()->gflag_ckpt_spot)
+
+/* CheckPoint's signal came with the spot flag up: the live flag in the
+   program (the scripts lower it right after CheckPoint returns); the
+   tests' sampler's flag from the last snapshot */
+static int checkpoint_at_spot(void)
+{
+#ifdef ICO_GS_LIVE
+    return GFLAG_CKPT_SPOT >= 0 && gflagChk(GFLAG_CKPT_SPOT) != 0;
+#else
+    return flag_in(&s_snap, GFLAG_CKPT_SPOT);
+#endif
+}
 
 /* --- the knock-down limit ------------------------------------------------ */
 
@@ -372,6 +399,11 @@ int ico_gs_knockdown(int is_boy, int landing, int by_hit, int down_timer, int in
     d = ico_difficulty_active();
     was_in_fall = d->in_fall;
     journey = d->knocks_journey;
+    /* the light bar's hit: an enemy's blow put him down (not the landing
+       of that fall, not a ledge's fall) */
+    if (by_hit && !landing) {
+        s_boy_hits++;
+    }
     /* a landing, and a fall no hit caused (a ledge's), are passed as the
        same fall: not counted, and the limit's due game over still answered */
     over = ico_difficulty_knockdown(1, landing || !by_hit, down_timer);
@@ -711,6 +743,21 @@ unsigned int ico_gs_game_overs(void)
 unsigned int ico_gs_saves(void)
 {
     return s_saves;
+}
+
+unsigned int ico_gs_boy_hits(void)
+{
+    return s_boy_hits;
+}
+
+unsigned int ico_gs_spot_checkpoints(void)
+{
+    return s_spot_checkpoints;
+}
+
+int ico_gs_boy_control_off(void)
+{
+    return s_snap.boy_control_off;
 }
 
 int ico_gs_run_fresh(void)

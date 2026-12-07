@@ -38,6 +38,7 @@ static const char *const scalar_keys[] = {"keyboard",
                                           "mouse_full_range",
                                           "mouse_return",
                                           "keyboard_p2",
+                                          "light_bar",
                                           "trigger_stages"};
 
 static const char *const dev_prefix[3] = {"kb.", "mouse.", "pad."};
@@ -398,6 +399,13 @@ int ico_input_write_bindings(const IcoBindings *b)
     if (b->mouse_return != def.mouse_return ||
         ico_config_get_string("input.mouse_return", NULL) != NULL) {
         if (ico_config_set_bool("input.mouse_return", b->mouse_return != 0) != 0) {
+            return -1;
+        }
+        n++;
+    }
+    /* the Light bar row */
+    if (b->light_bar != def.light_bar || ico_config_get_string("input.light_bar", NULL) != NULL) {
+        if (ico_config_set_bool("input.light_bar", b->light_bar != 0) != 0) {
             return -1;
         }
         n++;

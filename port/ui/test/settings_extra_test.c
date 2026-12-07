@@ -7,6 +7,7 @@
  * main in the same order.
  */
 #include "settings_fixture.h"
+#include "pad_caps.h"
 #include "popup.h"
 #include "pointer.h"
 #include "ui_mouse.h"
@@ -2276,23 +2277,31 @@ static void testMouseCamera(void)
     }
     ico_video_set_android(0);
 
-    /* twenty rows with a touch screen from the pause menu: the window's
+    /* twenty-two rows with a touch screen and a pad with a light and analog
+       triggers (Light bar, Trigger stages) from the pause menu: the window's
        slots full, the last box inside the 226 lines */
     s_i17aTouch = 1;
     ui_settings_set_touch_query(i17aTouch);
+    ui_settings_set_light_query(ico_pad_caps_any_rgb_light);
+    ui_settings_set_trigger_stages_query(ico_pad_caps_any_axis_trigger);
+    ico_pad_caps_apply_fake("ps5+light+axis");
     const int mainL = enterMain(0);
     openPage(mainL, 4, UI_PAGE_CONTROLS);
     for (int k = 0; k < 4; k++) {
         frame(0);
     }
     int n = 0, slots = 0;
-    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 20 &&
+    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 22 &&
               slots == WIN_SLOTS,
-          "twenty rows shown, %d in view (%d)", slots, n);
-    checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty rows (touch screen)");
+          "twenty-two rows shown, %d in view (%d)", slots, n);
+    checkPageFits(UI_PAGE_CONTROLS,
+                  "Controls, twenty-two rows (touch screen, light bar, trigger stages)");
     press(0x10);
     CHECK(settle(mainL, 60), "Controls: back");
     ui_settings_set_touch_query(NULL);
+    ui_settings_set_light_query(NULL);
+    ui_settings_set_trigger_stages_query(NULL);
+    ico_pad_caps_apply_fake("");
 }
 
 /* the title run unseen while Options is to reopen */
@@ -2973,11 +2982,14 @@ static void testDuplicatedRows(void)
               "row_of returns the first of several rows of one option");
     }
 
-    /* the fullest Controls page (pause menu, mouse and touch): twenty rows
-       fit in every language */
+    /* the fullest Controls page (pause menu, mouse, touch, a pad with a
+       light and analog triggers): twenty-two rows fit in every language */
     useConfig("version = 1\n");
     ico_video_set_android(0);
     ui_settings_set_touch_query(rowsFakeTouch);
+    ui_settings_set_light_query(ico_pad_caps_any_rgb_light);
+    ui_settings_set_trigger_stages_query(ico_pad_caps_any_axis_trigger);
+    ico_pad_caps_apply_fake("ps5+light+axis");
     stage_no = 11;
     for (int i = 0; i < 5; i++) {
         ui_set_language(kLangs[i]);
@@ -2991,16 +3003,19 @@ static void testDuplicatedRows(void)
         for (int j = 0; j < n; j++) {
             shown += ui_settings_row_shown(labels[j]);
         }
-        CHECK(shown == 20, "language %d: Controls shows twenty rows (%d)", i, shown);
+        CHECK(shown == 22, "language %d: Controls shows twenty-two rows (%d)", i, shown);
         CHECK(strcmp(lt_ext_row_text(ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX)),
                      ui_str(UI_STR_OPT_STICK_FIX)) == 0,
               "language %d: the stick fix label", i);
-        checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty rows");
+        checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-two rows");
         press(0x10);
         CHECK(settle(mainL, 60), "language %d: Controls: back", i);
     }
     ui_set_language(UI_LANG_EN);
     ui_settings_set_touch_query(NULL);
+    ui_settings_set_light_query(NULL);
+    ui_settings_set_trigger_stages_query(NULL);
+    ico_pad_caps_apply_fake("");
     ui_settings_reset();
     useConfig("version = 1\n");
     ico_opt_set_stick_fix(0);

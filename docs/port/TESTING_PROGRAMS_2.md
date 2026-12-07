@@ -246,6 +246,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   read again after the open, the log's text form (both types when they differ), a slot
   reused, slots out of range, and the `ICO_PAD_FAKE` test fake from the environment and from
   text (`pad_caps`).
+- `pad_light_test.c`: the light bar (`port/input/pad_light.c`,
+  [INPUT.md](INPUT.md#the-light-bar)): each state's colour and level, the pulse's bounds, the
+  cross-fade's ends, the hit's flash, the save's swell, the idol doors' flicker and its ends, the
+  game over's fade reaching exactly off, the events' order, an inactive step, two runs alike; the
+  sender over a fake (a change only, at most one send each 100 ms, a new pad, a failed send
+  stopping its slot, Off, the release constant) and the light's re-reads after a connect
+  (`pad_light`).
 - `pad_invert_test.c`: Invert camera X and Y (`[input] camera_invert_x`, `camera_invert_y`,
   [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written, the superseded
   `mouse_invert_y` read as `camera_invert_y` and a change of the row from it kept; no source's
