@@ -1371,3 +1371,11 @@ void ico_ach_stats(IcoAchStats *out)
 {
     *out = s_stats;
 }
+
+void ico_ach_popup_wrap(const char *in, char *out, size_t size)
+{
+    if (out == NULL || size == 0) {
+        return;
+    }
+    wrap(in != NULL ? in : "", out, size);
+}

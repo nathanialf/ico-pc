@@ -22,7 +22,10 @@
  * (a state said to be 30 MB is left out and named; a state held in memory
  * only gives the manifest and the inputs, and the status says so); issue 179's
  * mark files (vu-zero-mark.txt, ahead-mark.txt, nodiscard-mark.txt) go in
- * byte for byte when they are there, and one not there has no entry.
+ * byte for byte when they are there, and one not there has no entry; the
+ * RetroAchievements account's file in the user folder (port/ra/ra_account.h
+ * ICO_RA_ACCOUNT_FILE) never goes in, by name or by its token, while the
+ * user folder's config.toml does.
  * argv[1]: a folder the test may write in (the build folder).
  */
 #include <stdio.h>
@@ -44,6 +47,12 @@ static const char kZeroMark[] = "ico-pc vu-zero mark: stage on\n";
 static const char kAheadMark[] = "ico-pc ahead mark: on\n";
 static const char kOnepassMark[] = "counting v0.11.16\n";
 static const char kCompactMark[] = "failed v0.11.16\n";
+/* port/ra/ra_account.h's file name (ICO_RA_ACCOUNT_FILE) and format */
+static const char kRaAccountFile[] = "retroachievements-account.txt";
+static const char kRaToken[] = "ReportTestToken0123";
+static const char kRaAccount[] = "# ICO PC's RetroAchievements account\nuser = Tester\n"
+                                 "token = ReportTestToken0123\n";
+static const char kConfig[] = "# the test's config.toml\n";
 static const char kVerdict[] = "the previous run ended: it was killed (signal 9, SIGKILL) (...)";
 
 #define CHECK(cond)                                                                                \
@@ -209,6 +218,16 @@ int main(int argc, char **argv)
         CHECK(put(p, kCompactMark, sizeof kCompactMark - 1) == 0);
     }
     ico_report_set_exit_info(kVerdict, "exit-trace-1794862215000.pb");
+    {
+        /* the user folder (pref_dir, the same folder here): the settings,
+           and the RetroAchievements account's file beside them */
+        char p[600];
+
+        snprintf(p, sizeof p, "%s/config.toml", dir);
+        CHECK(put(p, kConfig, sizeof kConfig - 1) == 0);
+        snprintf(p, sizeof p, "%s/%s", dir, kRaAccountFile);
+        CHECK(put(p, kRaAccount, sizeof kRaAccount - 1) == 0);
+    }
 
     ico_report_set_paths(dir, dir, dir, NULL);
     ico_report_set_ledger(fakeLedger);
@@ -308,6 +327,40 @@ int main(int argc, char **argv)
                     sizeof kOnepassMark - 1, &st));
         CHECK(entry(&z, "compact-mark.txt", (const unsigned char *)kCompactMark,
                     sizeof kCompactMark - 1, &st));
+    }
+    {
+        /* the user folder's config.toml is in; the account's file is not,
+           under any name, and no entry holds its token */
+        mz_uint i, n = mz_zip_reader_get_num_files(&z);
+        int config = 0;
+
+        for (i = 0; i < n; i++) {
+            char nm[512];
+            size_t got = 0;
+            char *data;
+
+            nm[0] = '\0';
+            mz_zip_reader_get_filename(&z, i, nm, sizeof nm);
+            if (strstr(nm, "config.toml") != NULL) {
+                config = 1;
+            }
+            CHECK(strstr(nm, kRaAccountFile) == NULL);
+            CHECK(strstr(nm, "retroachievements") == NULL);
+            data = mz_zip_reader_extract_to_heap(&z, i, &got, 0);
+            if (data != NULL) {
+                size_t k, tl = sizeof kRaToken - 1;
+
+                for (k = 0; k + tl <= got; k++) {
+                    if (memcmp(data + k, kRaToken, tl) == 0) {
+                        printf("report_test: FAIL: %s holds the account's token\n", nm);
+                        fails++;
+                        break;
+                    }
+                }
+                mz_free(data);
+            }
+        }
+        CHECK(config);
     }
     {
         /* the verdict in report.txt's head, after the memory line */

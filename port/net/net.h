@@ -16,7 +16,8 @@
  *     on the thread that calls it, exactly once per accepted request, or
  *     from ico_net_destroy (ICO_NET_E_CLOSED for those that never ran).
  *
- * Nothing in the game calls this yet; there is no config key.
+ * The program uses it through port/ra/ra_host.c only, once someone signs in
+ * to RetroAchievements or an account is kept; there is no config key.
  */
 #ifndef ICO_PORT_NET_H
 #define ICO_PORT_NET_H

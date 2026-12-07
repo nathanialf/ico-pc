@@ -243,6 +243,10 @@ static void wh_release(WhReq *r)
     }
     CloseHandle(r->ev);
     DeleteCriticalSection(&r->cs);
+    if (r->post != NULL) {
+        /* the body holds the sign-in's password or the token */
+        SecureZeroMemory(r->post, r->post_len);
+    }
     free(r->post);
     free(r);
 }

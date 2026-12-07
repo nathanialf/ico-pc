@@ -845,6 +845,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   as is, no answer retryable, the rest not retried); no answer fails the sign-in; shutdown in the
   documented order answers the open sign-in once; the operating system text (`Linux
   <major>.<minor>`, no host name) and the User-Agent made from it (`ra_net`).
+- `ra_host_test.c`: RetroAchievements in the running game (`port/ra/ra_host.c`, [RA.md](RA.md)
+  "In the running game") with a fake backend, disc hash and popup and two of the European disc's
+  peek rows, the account's file in the test's folder: without a backend the state is unavailable
+  and nothing is opened; signed out with no file, 300 Main ticks make no queue and send nothing;
+  a password sign-in sends the password once and writes the user name and the token,
+  owner-only, never the password; the set loads with one address not served; an unlock raises
+  one notice with the server's title and description and one award; a hit count saved in the
+  save state's block and put back unlocks at the right frame, while a state without the block
+  starts it over; sign-out deletes the file and sends nothing more; an unknown disc ends as
+  unknown; a kept token signs in at start; a token without an answer keeps the file and is tried
+  again only after `ICO_RA_HOST_RETRY_MS`; a refused token deletes the file and signs out;
+  shutdown with a request held on the wire returns; the whole log (rcheevos at every level)
+  never holds the password, the token or a request body, and names the user only in `ra: signed
+  in as` (`ra_host`).
 
 ## port/net/test
 

@@ -219,9 +219,23 @@ static char *dup_bytes(const char *s, size_t n)
     return d;
 }
 
+/* n bytes at p set to 0 through a volatile pointer, so the stores are not
+   dropped as dead before the free */
+static void wipe(void *p, size_t n)
+{
+    volatile unsigned char *v = (volatile unsigned char *)p;
+
+    while (p != NULL && n-- > 0) {
+        *v++ = 0;
+    }
+}
+
 static void job_free(NetJob *j)
 {
     free(j->url);
+    /* the body holds the sign-in's password or the token: not left in the
+       heap's free memory */
+    wipe(j->post, j->post_len);
     free(j->post);
     free(j->ctype);
     free(j->ua);
