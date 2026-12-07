@@ -1303,7 +1303,8 @@ row keeps its saved value, which still applies. The step (`ui__stages_step`) cha
 table (`ico_input_live_bindings`), so it applies on the next vsync, and marks the bindings to be
 written when the page is left (`ico_input_write_bindings`: the key only when it differs from the
 default or is already in the file). With a touch screen and a pad with analog triggers and a light
-(Light bar shown too) the pause menu's Controls page has twenty-two rows and scrolls ([The window](#the-window)). ctest
+(Light bar shown too) the pause menu's Controls page has twenty-two rows and scrolls ([The window](#the-window));
+the test walks it in all eleven languages (`UI_LANG_TABLES`, the community translations too). ctest
 `settings_stages`.
 
 ## The touch overlay

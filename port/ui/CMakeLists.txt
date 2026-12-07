@@ -289,7 +289,7 @@ ico_settings_test(settings_light_test test/settings_light_test.c)
 # port/input/trigger_stages.h): the row (shown only with a pad whose triggers
 # are analog, through pad_caps.h's test fake; after Button pictures, Off, its
 # note, the save writing the key alone, a hidden row keeping its value), the
-# fullest Controls page fitting in every language, and Remap controls' names
+# fullest Controls page fitting in all eleven languages, and Remap controls' names
 # for the half and full pulls and the extra buttons with their capture
 ico_settings_test(settings_stages_test test/settings_stages_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and

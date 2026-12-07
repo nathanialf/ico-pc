@@ -12,8 +12,8 @@
  * - a hidden row keeps its saved value: a config with trigger_stages = true
  *   and no pad keeps On, and a save writes it as it was;
  * - the fullest Controls page (pause menu, desktop, a touch screen and a
- *   pad with analog triggers and a light: twenty-two rows) fits its window in every
- *   language;
+ *   pad with analog triggers and a light: twenty-two rows) fits its window in all
+ *   eleven languages, the three community translations too;
  * - Remap controls' names: L2 / R2 with the option off, "L2 (half)" /
  *   "R2 (half)" with it on, the full pulls and the extra buttons by their
  *   own names (every language: half and full differ and name L2), and the
@@ -188,7 +188,8 @@ static int fakeTouch(void)
 }
 
 /* the fullest Controls page (with the Light bar row too): twenty-two rows fit in
-   every language */
+   every language, the three community translations included (UI_LANG_TABLES;
+   their missing strings read in English) */
 static void testPageFits(void)
 {
     useConfig("version = 1\n");
@@ -198,8 +199,11 @@ static void testPageFits(void)
     ui_settings_set_light_query(ico_pad_caps_any_rgb_light);
     ico_pad_caps_apply_fake("ps5+light+axis");
     stage_no = 11;
-    for (int lang = UI_LANG_EN; lang < UI_LANG_COUNT; lang++) {
+    int langs = 0;
+    for (int lang = UI_LANG_EN; lang < UI_LANG_TABLES; lang++) {
         ui_set_language((UiLang)lang);
+        CHECK(ui_get_language() == (UiLang)lang, "language %d taken", lang);
+        langs++;
         const int mainL = enterMain(0);
         openPage(mainL, 4, UI_PAGE_CONTROLS);
         for (int k = 0; k < 4; k++) {
@@ -216,6 +220,7 @@ static void testPageFits(void)
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "language %d: Controls: back", lang);
     }
+    CHECK(langs == 11 && UI_LANG_TABLES == 11, "the page fit in all %d languages", langs);
     ui_set_language(UI_LANG_EN);
     ui_settings_set_touch_query(NULL);
     ui_settings_set_trigger_stages_query(NULL);
