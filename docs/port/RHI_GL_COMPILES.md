@@ -58,7 +58,11 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   (`rhi_gl_cpu_clock`), and on llvmpipe with a held compile while another thread holds a core
   (`rhi_gl_compile_hold_others`, `rhi_gl_compile_hold_later`). A compile thread that keeps using
   the CPU is waited for as long as it does (the report's driver returned after 49 to 54 s of it);
-  the window keeps taking its events meanwhile.
+  the window keeps taking its events meanwhile, and each window with progress calls the wait
+  hooks' `moved` (`gl_compile_moved`), which moves the switch's 60 s watch
+  ([PLATFORM.md](PLATFORM.md#diagnostics)): a later report's driver took 58.8 s for one vertex
+  shader during Graphics > Apply, and past 60 s on its next run, where the watch, which counted
+  only shaders made, ended the run while the compile still worked.
 - Past the limit the compile is abandoned: the thread stays inside the driver (a thread blocked in
   a driver call cannot be stopped safely), and the OpenGL library is loaded once more
   (`SDL_GL_LoadLibrary`: SDL unloads it with the last OpenGL window, which would unmap the code the

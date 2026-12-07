@@ -255,8 +255,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
 - `rhi_gl_compile_hold_test.c`: OpenGL's compile thread on a real window with the wait hooks set
   (the limit 3 s) and `ICO_GL_COMPILE_TEST_HOLD` holding one compile
   ([RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)): busy, 7 s on the CPU, made, its last progress the
-  compile thread's CPU, no `no progress` line (`rhi_gl_compile_hold_busy`); blocked, 8 s asleep,
-  given up on after 3 s with the stalled hook called, then after `rhi_shutdown` the window's pump
+  compile thread's CPU, no `no progress` line, the `moved` hook called 4 times or more
+  (`rhi_gl_compile_hold_busy`); blocked, 8 s asleep, given up on after 3 s with the stalled hook
+  called and `moved` never, then after `rhi_shutdown` the window's pump
   (`rhi_release_leftovers`) until the abandoned compile returns and its thread is reaped (context,
   own window, library load), then OpenGL again on the same window (`rhi_gl_compile_hold_blocked`);
   the after-the-start queue: a module made through a pipeline, one queued behind a module held 7 s

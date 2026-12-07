@@ -2099,8 +2099,10 @@ The switch runs under its own watchdog limit instead of the game's
 (`ico_diag_watchdog_switch(60, "switching the renderer from <old> to <new>")`, `SWITCH_WATCH_S`):
 the device's start and a cold pipeline set can take longer than the game's later limit, but a
 step that never ends is a hang. While it is on the game's limits do not count; 60 s without a
-step line, a shader or pipeline made (`RhiWaitHooks.made`, every backend) or a pipeline of the set
-finished ends the run with the watchdog's report (below), the main thread sampled where it
+step line, a shader or pipeline made (`RhiWaitHooks.made`, every backend), an OpenGL compile that
+still uses the CPU (`RhiWaitHooks.moved`, `waitMoved`: one vertex shader took 58.8 s on an Intel HD
+Graphics 2500 with Mesa, and past 60 s on the next run, which the watch ended while the compile still
+worked) or a pipeline of the set finished ends the run with the watchdog's report (below), the main thread sampled where it
 stands, inside the graphics driver when it hung there. Each step writes its line at once before it runs (`ico_diag_step`: stdout and stderr flushed
 first, then the diagnostics' unbuffered handle; stderr is fully buffered on Windows and the switch
 runs inside one pump, so its lines sat in the buffer), so a kill leaves the step it was in as the
