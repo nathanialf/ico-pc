@@ -84,6 +84,7 @@
 #include "window_perf_hint.h"
 #include "window_scene.h"
 #include "window_stall.h"
+#include "window_text.h" /* the RetroAchievements page's fields */
 #include "window_disc.h"
 #include "window_blended.h"
 #include "window_pause.h"
@@ -3427,6 +3428,9 @@ int ico_window_pump(void)
                     SDL_WINDOW_INPUT_FOCUS);
     pump_joysticks();
 #endif
+    /* the RetroAchievements page's field typed into: the text input on, its
+       keys the field's (window_text.h) */
+    window_text_sync(s_window);
     while (pump_poll(&e)) {
         const Uint64 h0 = SDL_GetTicksNS();
         const char *name = pump_event_name(e.type);
@@ -3435,6 +3439,9 @@ int ico_window_pump(void)
         if (name != NULL) {
             pump_watch_event(name, h0);
             pump_event_line(&e, name);
+        }
+        if (window_text_event(s_window, &e)) {
+            continue;
         }
         switch (e.type) {
         case SDL_EVENT_QUIT:
