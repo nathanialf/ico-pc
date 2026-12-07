@@ -437,7 +437,10 @@ A change takes effect the next time you start the game.
 
 - **Remap controls** lets you change which button or key does what. It
   has a Keyboard column (which includes the mouse buttons) and a Gamepad
-  column. Cross changes the one you are on, Square clears it, and the
+  column. Extra buttons that some controllers have (such as a share,
+  capture or microphone button, or the click at the bottom of a GameCube
+  controller's triggers) can be given an action too, and show as
+  **Extra 1** to **Extra 6**. Cross changes the one you are on, Square clears it, and the
   **Reset to defaults** row puts everything back. Giving a button to
   another action swaps the two. In the menus the gamepad's face buttons and
   d-pad always go by position. On the discs that have hints (not the North
@@ -473,6 +476,21 @@ A change takes effect the next time you start the game.
   first Xbox, Ouya, PSP, Vita, the Wii Remote) have no pictures yet. It
   shows from the title screen and the pause menu, on every disc. The
   pictures are by MesaBlack.
+- **Trigger stages** is Off or On. It starts Off. It is only there while
+  a controller with analog triggers is connected (most PlayStation and
+  Xbox controllers; not a Switch Pro Controller, whose triggers are plain
+  buttons). With it On, each trigger counts twice. A light pull is L2 (or
+  R2) everywhere: in play, in the menus and in photo mode. Pulling it all
+  the way down is a second button of its own. It does nothing until you
+  give it an action under **Remap controls**, where it shows as **L2
+  (full)** or **R2 (full)** and the light pull as **L2 (half)** or **R2
+  (half)**. To give an action the full pull, choose the action, then pull
+  the trigger all the way down and let it go; a lighter pull gives it the
+  half pull. The game's own button pictures still show the PlayStation
+  button the action is on, as they do for any change you make there. With
+  it Off, the triggers work as before, at about half their pull. If you
+  unplug the controller the row goes away, and your choice stays. It
+  shows from the title screen and the pause menu, on every disc.
 - **Hold type** is **Disc's own**, **A (hold)**, where Yorda's hand stays
   held while you keep R1 down, or **B (toggle)**, where you press R1 once to
   take her hand and again to let go. **Disc's own** is how the disc you play
@@ -1413,6 +1431,7 @@ Under `[input]`, for the camera, vibration and the button pictures:
 | `mouse_hold = 0.75` | How many seconds the mouse must stay still before the camera swings back behind Ico. |
 | `rumble = true` | `false` stops all vibration: a gamepad's rumble and, on a phone, the phone's own. |
 | `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"` or `"wii_classic"`. Any other word counts as `"auto"`. |
+| `trigger_stages = false` | The Trigger stages row. `true` turns it on, also while the row is hidden because no controller with analog triggers is connected. |
 
 Under `[game]`:
 

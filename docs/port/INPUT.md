@@ -28,6 +28,7 @@ others.
 | `port/input/touch.h`, `touch.c` | the touch overlay's input mapper |
 | `port/input/key_hold.h`, `key_hold.c` | a key pressed and let go before the game read the pad, kept down until that read |
 | `port/input/pad_kind.h`, `pad_kind.c` | the kind of controller pressed last (`ico_input_last_pad_kind`): SDL's gamepad types mapped, for the button pictures |
+| `port/input/trigger_stages.h`, `trigger_stages.c` | Trigger stages: each analog trigger's half pull and full pull, per pad, their merge, the capture on release, the log line's text |
 | `port/input/pad_caps.h`, `pad_caps.c` | what each connected controller can do, one record a gamepad slot: SDL type, RGB light, connection, trigger kinds, trigger rumble; the any-pad queries and the `ICO_PAD_FAKE` test fake |
 | `port/input/touch_edit.h`, `touch_edit.c` | the layout edits (per posture and control), their config text and rails, and the layout editor's state machine |
 | `port/input/CMakeLists.txt` | `ico_input` and the input tests |
@@ -139,7 +140,9 @@ slot n's real type is PS5, so a Steam virtual pad that only reports PS5 is not c
 `ico_input_sdl_axis_trigger_present` and `ico_input_sdl_ps5_slots` beside
 `ico_input_sdl_touch_present`, in the `int (*)(void)` form a Settings row's query hook takes
 (`port/input/input_sdl.h`); `ico_input_sdl_pad_caps_text(id, ...)` gives one open pad's text.
-Nothing reads them to change what the player sees yet.
+`ico_input_sdl_axis_trigger_present` shows the Trigger stages row on Controls
+(`port/platform/window_host.c`, [below](#trigger-stages)); the slot's `trigger` kinds decide which
+triggers are staged.
 
 The test fake: `ICO_PAD_FAKE` in the environment makes pads appear connected without SDL, in the
 pattern of the renderer's `ICO_VK_FAKE_*` device fakes (read at the first call into
@@ -168,12 +171,14 @@ capture still sees the press (`port/input/input_sdl.c` (`ico_input_sdl_update`))
 (`IcoBindings`, `port/input/input.h`) maps each of 24 targets (the sixteen buttons in the pad's
 bit order, then the eight stick directions) to up to four sources per device: keyboard keys,
 mouse buttons (`left`, `right`, `middle`, `x1`, `x2`) and gamepad sources by position in SDL's
-gamepad layout (`south`, `leftshoulder`, `dpup`, `lefttrigger`, the half-axes `leftx-` ..
-`righty+`, ...; `gp_names`).
+gamepad layout (`south`, `leftshoulder`, `dpup`, `lefttrigger`, the extra buttons `misc1` ..
+`misc6`, the half-axes `leftx-` .. `righty+`, the full pulls `lefttrigger_full` and
+`righttrigger_full`, ...; `gp_names`).
 
 `ico_bindings_step` (`port/input/bindings.c`):
 
-- Gamepad: a source is down at half its range or more; the analog sticks take the radial dead zone
+- Gamepad: a source is down at half its range or more (the triggers through their stages while
+  `trigger_stages` is on, [below](#trigger-stages)); the analog sticks take the radial dead zone
   (`ico_input_deadzone`: shorter than the zone is zero, the rest rescaled from the zone's edge);
   digital stick targets make a vector of length at most 1, merged with the analog stick by
   magnitude.
@@ -300,6 +305,98 @@ right stick (her pad is read with mode 0 only). The d-pad moves her on the Europ
 her stick is centred (`iosPadGetStick`'s `simulate`, `debug_stick_simulate` set at boot by
 `ico2/common/src/debug.c` `debug_VariableInit`), as her stick keys do; it has no row. Her Square's
 press is read, but no mode of hers is known to answer wish2 bit 44.
+
+### Trigger stages
+
+`[input] trigger_stages` (default `false`; Settings > Controls > Trigger stages) makes each analog
+trigger two inputs (`port/input/trigger_stages.h`, header comment):
+
+- the half pull, the plain names `lefttrigger` / `righttrigger`: on from `ICO_TRIGGER_HALF_ON`
+  0.20, off at `ICO_TRIGGER_HALF_OFF` 0.10, so it stays on through the full pull;
+- the full pull, `lefttrigger_full` / `righttrigger_full` (`ICO_GP_LTRIGGER_FULL`,
+  `ICO_GP_RTRIGGER_FULL`): on from `ICO_TRIGGER_FULL_ON` 0.90, off at `ICO_TRIGGER_FULL_OFF`
+  0.80. It is never on without the half pull.
+
+Both thresholds are inclusive (on at `>=` the on value, off at `<=` the off value; NaN is
+released; `port/input/trigger_stages.c` (`hyst`)). The device layer logs them once each time the
+option goes on, at start or from the menu (`port/input/input_sdl.c` (`ico_input_sdl_update`)):
+
+```
+input: trigger stages on: half pull on at 0.20, off at 0.10; full pull on at 0.90, off at 0.80 (analog triggers only)
+```
+
+Off, nothing is staged: every trigger name, the `_full` ones included, reads at half (0.5) as
+before the option existed, so a `_full` name in a file behaves as the plain trigger; the `trigger_stages`
+test sweeps both triggers 0..1..0 in steps of 1/256 through `ico_bindings_step` and compares every
+frame's pad with the option absent.
+
+Only a trigger on an axis is staged (the slot's `pad_caps.h` record, `trigger` `axis`,
+[above](#what-each-controller-can-do)). A trigger that is a button on the pad (a Switch Pro
+Controller's ZL and ZR) gives both names together at half. The state is kept per slot and per
+trigger (`IcoTriggerStages`, reset when a pad opens or closes in the slot) and sampled from that
+pad's own value in `sample_pads` (`ico_trigger_stages_sample`, into the pad's snapshot's
+`IcoInputRaw.stage`). The merge rule: the merged snapshot's bits are the OR of each pad's own bits
+(`ico_trigger_stages_merge`), never a stage of the merged (largest) value, so one pad's half pull
+and another pad's resting noise never add up to a full pull, and only a pad that crossed a
+threshold itself turns a stage on. Player 1 steps with slot 0's snapshot and player 2 with slot
+1's (`ico_kb2_player2` copies the stage bits), each through its own pad's stages.
+
+Who reads what, with the option on (`port/input/bindings.c`):
+
+| reader | word | the plain trigger | the full pull |
+| --- | --- | --- | --- |
+| Ico's actions (`iosPadConfCustom`, `ico2/fumi/src/boyact.c`) | play word (bytes 2-3) | 0.20 | 0.90 |
+| Yorda with Players 2 (port 1's play word) | play word | 0.20 | 0.90 |
+| the menus, the Options pages, the pause menu | menus' word (bytes 20-21) | 0.20 | 0.90 (on a non-face target) |
+| photo mode (`port/ui/photo_ui.c`, `pad[0]`) | menus' word | 0.20 | 0.90 (on a non-face target) |
+| the model viewer (`port/game/model_viewer.c`, `pad[0]`) | menus' word | 0.20 | 0.90 (on a non-face target) |
+| the touch layout editor (`port/ui/touch_edit_ui.c`, the menus' buttons) | menus' word | 0.20 | 0.90 (on a non-face target) |
+| the camera's zoom on R2 (`ico2/omori/src/camera-ico2.c`, `pad[0].now & 2`) | menus' word | 0.20 | 0.90 (on a non-face target) |
+
+`pad[0]` is filled through the default table by `ExecKeyInput` (`ico2/sugipon/src/keyInput.c`),
+and `iosPadRead` gives the default table the menus' word (`ico2/fumi/ios/pad.c` (`iosPadRead`)),
+so every reader of the default table takes it. `gp_menu_word` reads the triggers' names through the
+same stages as the play word (`ico_trigger_stages_on`): with the menus' word at 0.5 the camera's
+zoom, the most used trigger in play, would ignore the half pull the option adds. In the menus a
+light pull on L2 or R2 does what a half pull did before, which is the option's meaning there too.
+A full pull on a face or d-pad target does nothing in the menus, which go by position (the
+full-pull sources have no default target, `gp_default_target`). Nothing is bound to a full pull by
+default.
+
+The remap screen's capture, with the option on (`port/input/input_sdl.c` (`note_pad_presses`),
+`ico_trigger_capture_step`): a trigger is captured when its pull is released, per pad, as the full
+pull's source if the full pull was on at any time during the pull, else as the plain source; the
+merged press of the trigger is not noted. Off, a trigger is noted on its press at half as before.
+The remap page names the plain triggers "L2 (half)" and "R2 (half)" while the option is on and the
+full pulls "L2 (full)" and "R2 (full)" (`port/ui/settings_remap.c` (`ui__pad_source_name`)). The
+game's own button pictures and prompts show the PS2 button a source is bound to, never the source,
+as for any remap.
+
+`trigger_stages` is not a simulation key (`ICO_SIM_KEYS`, `port/platform/sim_keys.c`): a pad
+recording keeps the frame after the bindings ([Recordings](#recordings)), so a replay does not
+depend on it.
+
+The seam for a resistance step on the trigger: `ico_input_sdl_full_stage_active(slot, trigger)`
+(`port/input/input_sdl.h`) is 1 while that slot (0 or 1) holds a pad whose trigger is an axis, the
+option is on and a gamepad row holds that trigger's full-pull source
+(`ico_trigger_stages_full_bound`). Which pad it is (a DualSense by its real SDL type) is the
+caller's to judge from the slot's `pad_caps.h` record. Nothing calls it yet, and the port sends no
+trigger effect.
+
+### The extra buttons
+
+SDL's `SDL_GAMEPAD_BUTTON_MISC1` .. `MISC6` are the gamepad sources `misc1` .. `misc6` (no
+default target, nothing bound; `port/input/input_sdl.c` (`sample_pads`), `bindings.c`
+(`gp_names`)): the remap screen captures them and names them "Extra 1" .. "Extra 6", with no
+button picture. SDL documents MISC1 as, for example, the Xbox Series share button, the DualSense
+microphone button or the Switch Pro Controller's capture button, and MISC3 and MISC4 as the
+GameCube controller's left and right trigger clicks (`include/SDL3/SDL_gamepad.h`, the
+`SDL_GamepadButton` enum, SDL 3.4.18). On a GameCube controller through an adapter, SDL's
+mapping puts the analog trigger on an axis (`lefttrigger:a4`, `righttrigger:a5`) and the click at
+the bottom of the pull on `misc3:b11` / `misc4:b10` (SDL `src/joystick/SDL_gamepad.c`, the
+GameCube adapter mappings, and `src/joystick/hidapi/SDL_hidapi_gamecube.c`, "These two buttons are
+for the bottoms of the analog triggers", at the `release-3.4.18` tag). So the click is a button of
+its own, bindable as `misc3` / `misc4`, apart from the trigger's stages.
 
 ## The virtual pad and libpad
 
@@ -848,13 +945,14 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
 | `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each |
+| `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
 | `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots from the real type), the properties read again after the open (a light appearing, the connection, trigger rumble; types and triggers kept), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot) |
 | `pad_invert` (`pad_invert_test.c`) | Invert camera X and Y: the keys (off by default, read, written only when changed or named, read back), the superseded `mouse_invert_y` read as `camera_invert_y` without one, never written, and a change of the row from it kept; no source's step turning its stick (controller, touch, mouse, keys, player 2's controller); through `scePadRead`, for the controller, touch's look pad, the mouse and the keys, the four Mirror x Invert X cells of the frame and the turn on screen and Invert Y under both mirrors; the camera's bytes negated with their length kept, the menus' bytes (buttons, left stick through `ico_pad_menu_stick_x`, the word) unchanged, `ico_input_stick_as_pushed` giving the bytes as pushed with the stick fix and the mirror (the keys' stick too), and leaving other bytes and a read without a controller alone; y as pushed while Developer > Free movement is on; port 1 never turned; touch's buttons, overlay and layout editor the same with the rows on; a scan of `input_sdl.c`'s capture and editor step and `photo_ui.c`'s reads |
 | `mouse_camera` (`mouse_camera_test.c`) | the camera step arithmetic, and the speed and range applied only while the mouse drives the camera |
 | `pad_script` (`pad_script_test.c`) | the script reader and what libpad then shows the game's pad state machine, replayed from `pad.c`'s libpad calls in their order |
 | `movie_pad` (`port/platform/test/movie_pad_test.c`) | the Start edge through the game's own pad code during a movie ([FMV.md](FMV.md)) |
 
-The first nine are registered in `port/input/CMakeLists.txt`, `pad_script` in
+The first ten are registered in `port/input/CMakeLists.txt`, `pad_script` in
 `port/null/CMakeLists.txt`, `movie_pad` in `port/platform/CMakeLists.txt`. Run them with
-`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_kind|pad_caps|mouse_camera|pad_script|movie_pad)$'`
+`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_kind|trigger_stages|pad_caps|pad_invert|mouse_camera|pad_script|movie_pad)$'`
 ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).

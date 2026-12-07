@@ -10,6 +10,7 @@
 #include <string.h>
 #include "input.h"
 #include "touch.h"
+#include "trigger_stages.h"
 
 /* The mouse camera (input.h IcoBindings.mouse_camera): counts for the
    whole look offset at sensitivity 1, the stick's start just past the
@@ -30,11 +31,18 @@ static const char *const target_names[ICO_T_COUNT] = {
     "left",      "lstick_up",   "lstick_down", "lstick_left",  "lstick_right",
     "rstick_up", "rstick_down", "rstick_left", "rstick_right", "hint"};
 
+/* gamepad sources by position (input.h ICO_GP_*) */
 static const char *const gp_names[ICO_GP_COUNT] = {
-    "none",      "south",       "east",         "west",          "north",  "back",   "start",
-    "leftstick", "rightstick",  "leftshoulder", "rightshoulder", "dpup",   "dpdown", "dpleft",
-    "dpright",   "lefttrigger", "righttrigger", "leftx-",        "leftx+", "lefty-", "lefty+",
-    "rightx-",   "rightx+",     "righty-",      "righty+"};
+    /* SDL's mapping names */
+    "none", "south", "east", "west", "north", "back", "start", "leftstick", "rightstick",
+    "leftshoulder", "rightshoulder", "dpup", "dpdown", "dpleft", "dpright", "lefttrigger",
+    "righttrigger",
+    /* its extra buttons (SDL_GAMEPAD_BUTTON_MISC1..6) */
+    "misc1", "misc2", "misc3", "misc4", "misc5", "misc6",
+    /* the stick half-axes */
+    "leftx-", "leftx+", "lefty-", "lefty+", "rightx-", "rightx+", "righty-", "righty+",
+    /* the triggers' full pulls (trigger_stages.h) */
+    "lefttrigger_full", "righttrigger_full"};
 
 /* shared with input_config.c (input.h) */
 const char *const ico_mouse_names[ICO_MOUSE_BUTTONS] = {"none",   "left", "right",
@@ -173,6 +181,7 @@ static const char default_text[] = "[input]\n"
                                    "mouse_return = true\n"
                                    "rumble = true\n"
                                    "keyboard_p2 = false\n"
+                                   "trigger_stages = false\n"
                                    "touch_mode = \"auto\"\n"
                                    "touch_size = \"medium\"\n"
                                    "touch_opacity = 75\n"
@@ -423,6 +432,8 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
             b->rumble = on;
         } else if (strcmp(key, "keyboard_p2") == 0 && parse_bool(value, &on) == 0) {
             b->keyboard_p2 = on;
+        } else if (strcmp(key, "trigger_stages") == 0 && parse_bool(value, &on) == 0) {
+            b->trigger_stages = on;
         } else if (strcmp(key, "mouse_invert_y") == 0 && parse_bool(value, &on) == 0) {
             /* superseded by camera_invert_y (input.h): read as it, before
                it (input_config.c scalar_keys), so the new key wins */
@@ -547,6 +558,10 @@ static float gp_value(const IcoInputRaw *raw, int src)
     if (src < ICO_GP_BUTTONS) {
         return raw->gp[src];
     }
+    if (src == ICO_GP_LTRIGGER_FULL || src == ICO_GP_RTRIGGER_FULL) {
+        /* the plain trigger's value: the menus' word reads it at half */
+        return raw->gp[src == ICO_GP_LTRIGGER_FULL ? ICO_GP_LTRIGGER : ICO_GP_RTRIGGER];
+    }
     v = raw->axis[(src - ICO_GP_LX_NEG) >> 1];
     return ((src - ICO_GP_LX_NEG) & 1) ? (v > 0.0f ? v : 0.0f) : (v < 0.0f ? -v : 0.0f);
 }
@@ -588,8 +603,12 @@ static unsigned int gp_menu_word(const IcoInputRaw *raw, const IcoBindings *b)
 
     for (s = 1; s < ICO_GP_COUNT; s++) {
         const unsigned int def = gp_default_target[s];
+        /* the triggers' names through their stages, as in play: the game's
+           own readers of the default table (the camera's zoom on R2,
+           camera-ico2.c, through pad[0]) take this word (trigger_stages.h) */
+        const int st = ico_trigger_stages_on(raw, s, b->trigger_stages);
 
-        if (!(gp_value(raw, s) >= BUTTON_ON)) {
+        if (!(st >= 0 ? st != 0 : gp_value(raw, s) >= BUTTON_ON)) {
             continue;
         }
         if (def & POSITIONAL_BITS) {
@@ -607,13 +626,19 @@ static unsigned int gp_menu_word(const IcoInputRaw *raw, const IcoBindings *b)
     return menu;
 }
 
-static int gp_down(const IcoInputRaw *raw, const unsigned char *row)
+/* A row of gamepad sources held: at half, the triggers' names through
+   their stages while [input] trigger_stages is on (trigger_stages.h) */
+static int gp_down(const IcoBindings *b, const IcoInputRaw *raw, const unsigned char *row)
 {
     int i;
 
     for (i = 0; i < ICO_BIND_MAX; i++) {
-        if (row[i] != 0 && gp_value(raw, row[i]) >= BUTTON_ON) {
-            return 1;
+        if (row[i] != 0) {
+            const int st = ico_trigger_stages_on(raw, row[i], b->trigger_stages);
+
+            if (st >= 0 ? st != 0 : gp_value(raw, row[i]) >= BUTTON_ON) {
+                return 1;
+            }
         }
     }
     return 0;
@@ -624,7 +649,7 @@ unsigned int ico_bindings_start_sources(const IcoBindings *b, const IcoInputRaw 
     unsigned int m = 0;
 
     if (b->gamepad &&
-        (gp_down(raw, b->gp[ICO_T_START]) || (gp_menu_word(raw, b) & ICO_PAD_START) != 0)) {
+        (gp_down(b, raw, b->gp[ICO_T_START]) || (gp_menu_word(raw, b) & ICO_PAD_START) != 0)) {
         m |= ICO_START_GAMEPAD;
     }
     if (b->keyboard && key_down(raw, b->kb[ICO_T_START])) {
@@ -782,14 +807,14 @@ void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *ou
         int d[8];
 
         for (t = 0; t < ICO_T_BUTTONS; t++) {
-            if (gp_down(raw, b->gp[t])) {
+            if (gp_down(b, raw, b->gp[t])) {
                 gp.buttons |= 1u << t;
             }
         }
         for (t = 0; t < 8; t++) {
-            d[t] = gp_down(raw, b->gp[ICO_T_LSTICK_UP + t]);
+            d[t] = gp_down(b, raw, b->gp[ICO_T_LSTICK_UP + t]);
         }
-        b->hint_down = gp_down(raw, b->gp[ICO_T_HINT]);
+        b->hint_down = gp_down(b, raw, b->gp[ICO_T_HINT]);
         x = raw->axis[0];
         y = raw->axis[1];
         ico_input_deadzone(&x, &y, b->deadzone);

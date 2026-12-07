@@ -7,7 +7,8 @@
 # camera speed and range the game's hand camera asks for (mouse_camera.c),
 # the menus' mouse pointer (pointer.c) and the kind of controller pressed last
 # for the button pictures (pad_kind.c), what each connected controller can do
-# (pad_caps.c), and the keyboard's second player,
+# (pad_caps.c), two inputs per analog trigger (trigger_stages.c), and the
+# keyboard's second player,
 # Yorda's keys on port 1 (kb2.c). The SDL3 device layer
 # (input_sdl.c) is part of the window build only; the headless build has no
 # SDL dependency.
@@ -28,6 +29,7 @@ add_library(ico_input STATIC
     touch_edit.c
     touch_gap.c
     touch_gate.c
+    trigger_stages.c
     vpad.c)
 target_include_directories(ico_input
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -100,6 +102,21 @@ target_compile_options(pad_caps_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_
 target_link_libraries(pad_caps_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME pad_caps COMMAND pad_caps_test)
+endif()
+
+# two inputs per analog trigger ([input] trigger_stages, trigger_stages.c):
+# the thresholds and their hysteresis on a fine sweep, the option off the
+# same pad as without it on every frame, the half pull on through the full
+# pull, the menus' word at half, each pad's own state, the capture on
+# release, the seam for a resistance step, the log line, the config key and
+# the new source names (misc1..misc6, the _full pulls); config.toml's reader
+# compiled as input_test does
+add_executable(trigger_stages_test test/trigger_stages_test.c ../platform/host_config.c)
+target_include_directories(trigger_stages_test PRIVATE "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_options(trigger_stages_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(trigger_stages_test PRIVATE ico_input)
+if(ICO_RUN_TESTS)
+    add_test(NAME trigger_stages COMMAND trigger_stages_test)
 endif()
 
 # a key pressed and let go before the game read the pad (key_hold.c, every

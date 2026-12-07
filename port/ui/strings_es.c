@@ -187,6 +187,12 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_PAD_DPAD_RIGHT] = "Cruceta derecha",
         [UI_STR_PAD_L2] = "L2",
         [UI_STR_PAD_R2] = "R2",
+        [UI_STR_PAD_MISC1] = "Botón extra 1",
+        [UI_STR_PAD_MISC2] = "Botón extra 2",
+        [UI_STR_PAD_MISC3] = "Botón extra 3",
+        [UI_STR_PAD_MISC4] = "Botón extra 4",
+        [UI_STR_PAD_MISC5] = "Botón extra 5",
+        [UI_STR_PAD_MISC6] = "Botón extra 6",
         [UI_STR_PAD_LSTICK_LEFT] = "Stick izq. izquierda",
         [UI_STR_PAD_LSTICK_RIGHT] = "Stick izq. derecha",
         [UI_STR_PAD_LSTICK_UP] = "Stick izq. arriba",
@@ -195,6 +201,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_PAD_RSTICK_RIGHT] = "Stick der. derecha",
         [UI_STR_PAD_RSTICK_UP] = "Stick der. arriba",
         [UI_STR_PAD_RSTICK_DOWN] = "Stick der. abajo",
+        [UI_STR_PAD_L2_FULL] = "L2 (a fondo)",
+        [UI_STR_PAD_R2_FULL] = "R2 (a fondo)",
         [UI_STR_VAL_UNCAPPED] = "Sin límite",
         [UI_STR_FPS_UNIT] = "fps",
         [UI_STR_VIDEO_MODE_TITLE_ONLY] = "solo título",
@@ -949,4 +957,9 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_OPT_CAMERA_INVERT_Y] = "Cámara: invertir arriba/abajo",
         [UI_STR_CAMERA_INVERT_NOTE] =
             "Gira la cámara al revés con el mando, la pantalla táctil, el ratón y las teclas. Los menús y el modo foto no cambian.",
+        [UI_STR_OPT_TRIGGER_STAGES] = "Gatillos en dos fases",
+        [UI_STR_TRIGGER_STAGES_NOTE] =
+            "Medio: una pulsación ligera, como L2 o R2. A fondo: un botón aparte, para Configurar controles.",
+        [UI_STR_PAD_L2_HALF] = "L2 (medio)",
+        [UI_STR_PAD_R2_HALF] = "R2 (medio)",
 };
