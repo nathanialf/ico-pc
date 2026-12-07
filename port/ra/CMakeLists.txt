@@ -56,3 +56,22 @@ if(ICO_RUN_TESTS)
     add_test(NAME ra_client
              COMMAND ra_client_test "${CMAKE_CURRENT_SOURCE_DIR}/ra_client.h")
 endif()
+
+# rc_client's server calls through the network layer's queue (ra_net.c,
+# port/net): the send function and the answers from ico_net_pump. Nothing
+# links it into the program yet.
+add_library(ico_ra_net STATIC ra_net.c)
+target_include_directories(ico_ra_net PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(ico_ra_net PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(ico_ra_net PUBLIC ico_ra ico_net)
+
+# The glue with a fake backend in the process (no network): a sign-in
+# through the queue, answered from the pump only; the status mapping; no
+# answer failing the sign-in; shutdown in order answering once; the
+# operating system text and the User-Agent made from it.
+add_executable(ra_net_test test/ra_net_test.c)
+target_compile_options(ra_net_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(ra_net_test PRIVATE ico_ra_net)
+if(ICO_RUN_TESTS)
+    add_test(NAME ra_net COMMAND ra_net_test)
+endif()
