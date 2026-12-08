@@ -1228,14 +1228,28 @@ typedef enum RhiBackendKind {
     RHI_BACKEND_D3D12 = 1,
     RHI_BACKEND_METAL = 2, /* no backend of its own: Vulkan over MoltenVK */
     RHI_BACKEND_OPENGL = 3,
-    RHI_BACKEND_D3D11 = 4
+    RHI_BACKEND_D3D11 = 4,
+    /* the OpenGL library (port/rhi/gl) with its OpenGL ES profile: config
+       name "opengles" ("gles"), chosen by the player only, never by the
+       automatic pick (docs/port/BACKENDS.md) */
+    RHI_BACKEND_OPENGL_ES = 5
 } RhiBackendKind;
+
+/* The kind is one of the OpenGL library's (port/rhi/gl): OpenGL or OpenGL
+ * ES.  Behaviour that belongs to that library as a whole (one context
+ * current on one thread, GL error codes, the deferred compiles) tests this,
+ * not RHI_BACKEND_OPENGL alone (tools/check_gl_kind.py). */
+static inline bool rhi_backend_is_gl(RhiBackendKind kind)
+{
+    return kind == RHI_BACKEND_OPENGL || kind == RHI_BACKEND_OPENGL_ES;
+}
 
 bool rhi_init(const RhiDeviceDesc *desc);
 void rhi_shutdown(void);
 RhiBackendKind rhi_backend(void);
-/* "Vulkan", "D3D12", "Metal", "OpenGL", "D3D11": the kind's name for log
- * lines and summaries (not a backend entry point: rhi_backend.c) */
+/* "Vulkan", "D3D12", "Metal", "OpenGL", "D3D11", "OpenGL ES": the kind's
+ * name for log lines and summaries (not a backend entry point:
+ * rhi_backend.c) */
 const char *rhi_backend_kind_name(RhiBackendKind kind);
 const RhiLimits *rhi_limits(void);
 const char *rhi_adapter_name(void);
@@ -2496,10 +2510,11 @@ bool rhi_layer_switched_on(const char *layer, const char *(*env)(const char *nam
 
 /* --------------------------------------------------- backend selection
  * rhi_create_backend selects the backend every call
- * above goes to: "vulkan" ("vk"), "d3d12", "opengl" ("gl") or "d3d11"
- * (case-insensitive), NULL or "" for the default.  The default is the ICO_RHI_BACKEND environment variable when it
- * names a linked backend, else the first linked one (Vulkan when it is
- * linked).  Call it before rhi_init; without a call the default is used.
+ * above goes to: "vulkan" ("vk"), "d3d12", "opengl" ("gl"), "d3d11" or
+ * "opengles" ("gles") (case-insensitive), NULL or "" for the default.  The
+ * default is the ICO_RHI_BACKEND environment variable when it names a
+ * linked backend, else the first linked one that is not OpenGL ES (Vulkan
+ * when it is linked; OpenGL ES is never a default).  Call it before rhi_init; without a call the default is used.
  * Returns false, selection unchanged, for a name that is not linked into
  * this build or while a device is up (between rhi_init and rhi_shutdown).
  * rhi_backend_name lists the linked backends: index 0, 1, ... until NULL. */

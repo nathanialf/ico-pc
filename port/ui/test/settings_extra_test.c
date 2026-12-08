@@ -1012,6 +1012,32 @@ static void testGraphicsApi(void)
     ui_settings_step(UI_OPT_GRAPHICS_API, 1);
     CHECK(strcmp(ico_config_get_string("video.backend", "?"), "opengl") == 0,
           "Right from VK writes opengl");
+
+    /* OpenGL ES (listed on Linux and Android, last): shown as "OpenGL ES"
+       (a product name, as "OpenGL"), written as "opengles"; its alias
+       "gles" in any case shows by its name and steps from its place */
+    static const char *const kEs[] = {"vulkan", "opengl", "opengles"};
+    static const char *const kEsShown[] = {"Vulkan", "OpenGL", "OpenGL ES", "Automatic"};
+    static const char *const kEsKeys[] = {"vulkan", "opengl", "opengles", ""};
+    useConfig("version = 1\n");
+    ui_settings_set_backend_names(kEs, 3);
+    enterMainKeep(1);
+    for (int i = 0; i < 4; i++) {
+        ui_settings_step(UI_OPT_GRAPHICS_API, 1);
+        CHECK(strcmp(ui_settings_value_text(UI_OPT_GRAPHICS_API), kEsShown[i]) == 0,
+              "OpenGL ES list: Right %d shows %s (%s)", i, kEsShown[i],
+              ui_settings_value_text(UI_OPT_GRAPHICS_API));
+        CHECK(strcmp(ico_config_get_string("video.backend", "?"), kEsKeys[i]) == 0,
+              "OpenGL ES list: Right %d writes \"%s\" (%s)", i, kEsKeys[i],
+              ico_config_get_string("video.backend", "?"));
+    }
+    useConfig("version = 1\n[video]\nbackend = \"GLES\"\n");
+    enterMainKeep(1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_GRAPHICS_API), "OpenGL ES") == 0,
+          "GLES shows as OpenGL ES (%s)", ui_settings_value_text(UI_OPT_GRAPHICS_API));
+    ui_settings_step(UI_OPT_GRAPHICS_API, -1);
+    CHECK(strcmp(ico_config_get_string("video.backend", "?"), "opengl") == 0,
+          "Left from GLES writes opengl (%s)", ico_config_get_string("video.backend", "?"));
     ui_settings_set_backend_names(NULL, 0);
 }
 

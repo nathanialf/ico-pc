@@ -63,8 +63,15 @@
 
 /* ------------------------------------------------------------ the identity */
 
-/* the backend (rhi.h RhiBackendKind's values; Metal is never selected) */
-enum { RHI_DT_VULKAN = 0, RHI_DT_D3D12 = 1, RHI_DT_OPENGL = 3, RHI_DT_D3D11 = 4 };
+/* the backend (rhi.h RhiBackendKind's values; Metal is never selected).
+   OpenGL ES takes the OpenGL class's column (defaultOf's PROFILE_CLASS) */
+enum {
+    RHI_DT_VULKAN = 0,
+    RHI_DT_D3D12 = 1,
+    RHI_DT_OPENGL = 3,
+    RHI_DT_D3D11 = 4,
+    RHI_DT_OPENGL_ES = 5
+};
 
 /* the build's OS */
 enum {

@@ -153,7 +153,8 @@
 #define RHI__TABLE_FIELD(n) __typeof__(rhi_##n) *n;
 
 typedef struct RhiBackendTable {
-    const char *name; /* "vulkan", "d3d12", "opengl", "d3d11": the rhi_create_backend name */
+    const char *name; /* "vulkan", "d3d12", "opengl", "d3d11", "opengles": the
+                         rhi_create_backend name */
     RHI_BACKEND_FUNCS(RHI__TABLE_FIELD)
 } RhiBackendTable;
 
@@ -167,5 +168,8 @@ extern const RhiBackendTable rhi_backend_vk;
 extern const RhiBackendTable rhi_backend_d3d12;
 extern const RhiBackendTable rhi_backend_gl;
 extern const RhiBackendTable rhi_backend_d3d11;
+/* the OpenGL library's second table (gl_device.c): the same entry points,
+   its OpenGL ES profile (rhi_backend.c sets the profile at the selection) */
+extern const RhiBackendTable rhi_backend_gles;
 
 #endif /* PORT_RHI_RHI_BACKEND_H */

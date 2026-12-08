@@ -36,6 +36,8 @@
  *     macOS, on Android and iOS, with blend= or backend= in the settings,
  *     and a loss after a crash restart;
  *   - the variable's value written and read back, and bad values refused;
+ *   - no restart step's value names OpenGL ES from a run on any other
+ *     backend (OpenGL ES is the player's choice only);
  *   - the relaunch environment: the POSIX pointer list and the Windows
  *     block, each without an inherited ICO_STARTUP_RETRY and with the new
  *     one (a crash step and a loss step), and too-small buffers refused.
@@ -1086,9 +1088,31 @@ static void test_block(void)
     CHECK(memcmp(out, want2, sizeof want2) == 0);
 }
 
+/* every step's value from a run on each backend but OpenGL ES (and the
+   default, no name) names a backend that is not OpenGL ES */
+static void test_no_gles(void)
+{
+    static const char *const backends[] = {"", "vulkan", "d3d12", "opengl", "d3d11", "gl", "vk"};
+    int n = 0;
+    for (int step = STARTUP_RETRY_CACHE; step <= STARTUP_RETRY_LOSS_BACKEND; step++) {
+        for (size_t b = 0; b < sizeof backends / sizeof backends[0]; b++) {
+            char v[64];
+            if (startup_retry_value((StartupRetry)step, backends[b], v, sizeof v) != 0) {
+                continue;
+            }
+            const char *to = strchr(v, ':');
+            CHECK(to != NULL && strstr(to, "gles") == NULL && strstr(to, "GLES") == NULL,
+                  "step %d from \"%s\": %s", step, backends[b], v);
+            n++;
+        }
+    }
+    CHECK(n > 0, "no value made");
+}
+
 int main(void)
 {
     test_table();
+    test_no_gles();
     test_chain();
     test_loss_chain();
     test_dst_chain();

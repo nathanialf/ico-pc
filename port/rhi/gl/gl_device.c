@@ -410,7 +410,7 @@ static void gl_device_table(void)
 {
     RhiDeviceId id;
     memset(&id, 0, sizeof id);
-    id.backend = RHI_DT_OPENGL;
+    id.backend = gl_profile_es() ? RHI_DT_OPENGL_ES : RHI_DT_OPENGL;
     id.os = RHI_DT_OS_BUILD;
     id.vendorId = g_gl.limits.vendorId;
     id.deviceName = g_gl.adapterName[0] ? g_gl.adapterName : NULL;
@@ -1197,6 +1197,12 @@ bool rhi_init(const RhiDeviceDesc *desc)
     if (g_gl.initialised) {
         return true;
     }
+    if (gl_profile_es()) {
+        /* the selection is in place (the kind, the name, the settings row);
+           the OpenGL ES context and its replacements are not yet */
+        GL_LOG_DIRECT("OpenGL ES: not started: this build has no OpenGL ES device code yet");
+        return false;
+    }
     memset(&g_gl, 0, sizeof(g_gl));
     s_debugErrors = 0;
     s_debugActive = false;
@@ -1367,7 +1373,7 @@ void rhi_shutdown(void)
 
 RhiBackendKind rhi_backend(void)
 {
-    return RHI_BACKEND_OPENGL;
+    return gl_profile_es() ? RHI_BACKEND_OPENGL_ES : RHI_BACKEND_OPENGL;
 }
 
 const RhiLimits *rhi_limits(void)
@@ -1619,3 +1625,20 @@ RhiPipeline rhi_bench_pipeline(const RhiPipelineDesc *d, int driverCache, int *v
 }
 
 RHI_BACKEND_DEFINE(rhi_backend_gl, "opengl");
+/* the same entry points with the OpenGL ES profile (rhi_gl.h
+   rhi_gl_set_profile); registered by the dispatcher on Linux and Android
+   only (port/rhi/CMakeLists.txt ICO_RHI_HAVE_GLES) */
+RHI_BACKEND_DEFINE(rhi_backend_gles, "opengles");
+
+/* rhi_gl_set_profile's (rhi_gl.h): kept across rhi_shutdown */
+static bool s_profileEs;
+
+void rhi_gl_set_profile(bool es)
+{
+    s_profileEs = es;
+}
+
+bool gl_profile_es(void)
+{
+    return s_profileEs;
+}

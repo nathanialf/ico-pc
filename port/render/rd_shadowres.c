@@ -530,6 +530,8 @@ static const char *backendName(void)
         return "d3d12";
     case RHI_BACKEND_OPENGL:
         return "opengl";
+    case RHI_BACKEND_OPENGL_ES:
+        return "opengles";
     case RHI_BACKEND_D3D11:
         return "d3d11";
     default:

@@ -4612,6 +4612,8 @@ static const char *backendWords(void)
         return "Direct3D 12";
     case RHI_BACKEND_OPENGL:
         return "OpenGL";
+    case RHI_BACKEND_OPENGL_ES:
+        return "OpenGL ES";
     default:
         return "Vulkan";
     }

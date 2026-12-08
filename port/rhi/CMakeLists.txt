@@ -11,7 +11,9 @@
 #   ico_rhi_opengl  the OpenGL backend (option ICO_RHI_OPENGL, default ON on
 #                   the desktop targets other than Apple's; built where SDL3
 #                   is found: its context and every entry point come
-#                   through SDL, no GL library is linked)
+#                   through SDL, no GL library is linked), and its OpenGL ES
+#                   profile (option ICO_RHI_OPENGL_ES: the same library, a
+#                   second backend table registered on Linux and Android)
 #   ico_rhi         rhi_backend.c, the rhi.h entry points forwarded to the
 #                   backend rhi_create_backend selects; links the backends
 #   ico_rhi_vk      what port/render and the shader tests link (the name
@@ -58,7 +60,17 @@ if(ANDROID OR APPLE)
     set(_ico_gl_default OFF)
 endif()
 option(ICO_RHI_OPENGL "Build the OpenGL backend of port/rhi (ico_rhi_opengl)" ${_ico_gl_default})
+# The OpenGL ES profile of the same library (rhi_backend_gles, "opengles"):
+# on by default where ICO_RHI_OPENGL is; off on Android and Apple for now.
+# Either option builds ico_rhi_opengl.  The dispatcher registers the ES
+# table (ICO_RHI_HAVE_GLES) on Linux and Android only: a Windows build
+# compiles the library with both tables (its tests keep it buildable) and
+# lists no OpenGL ES (docs/port/BACKENDS.md).
+option(ICO_RHI_OPENGL_ES "Build the OpenGL ES profile of port/rhi's OpenGL backend"
+       ${_ico_gl_default})
 set(_ico_have_gl OFF)
+set(_ico_have_gl_lib OFF)
+set(_ico_have_gles OFF)
 set(_ico_have_d3d11 OFF)
 
 # --- The D3D12 plan test (CPU only, every target) ------------------------------
@@ -325,6 +337,27 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_adapter_match COMMAND rhi_adapter_match_test)
 endif()
 
+# --- The dispatcher's backend selection (CPU only, every target) ---------------
+# rhi_backend.c over fake backend tables (test/rhi_backend_select_test.c):
+# the names in order, OpenGL ES last, the aliases, the OpenGL library's
+# profile, and no automatic path that selects OpenGL ES; once with every
+# backend's table, once with OpenGL ES alone.
+set(_ico_rhi_select_sources test/rhi_backend_select_test.c rhi_backend.c rhi_traffic.c
+    rhi_ledger.c rhi_fold.c rhi_start_note.c)
+add_executable(rhi_backend_select_test ${_ico_rhi_select_sources})
+target_compile_definitions(rhi_backend_select_test PRIVATE ICO_RHI_HAVE_VK=1 ICO_RHI_HAVE_D3D12=1
+                           ICO_RHI_HAVE_GL=1 ICO_RHI_HAVE_D3D11=1 ICO_RHI_HAVE_GLES=1)
+add_executable(rhi_backend_select_es_only_test ${_ico_rhi_select_sources})
+target_compile_definitions(rhi_backend_select_es_only_test PRIVATE ICO_RHI_HAVE_GLES=1)
+foreach(_t rhi_backend_select_test rhi_backend_select_es_only_test)
+    target_include_directories(${_t} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(${_t} PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+endforeach()
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_backend_select COMMAND rhi_backend_select_test)
+    add_test(NAME rhi_backend_select_es_only COMMAND rhi_backend_select_es_only_test)
+endif()
+
 # --- SDL3 ---------------------------------------------------------------------
 # One prefix per target: the source builds for Linux x86-64 and arm64, SDL's
 # mingw development release for the two Windows targets, the NDK build for
@@ -425,16 +458,22 @@ if(ICO_RHI_D3D11)
 endif()
 
 # --- OpenGL: SDL3 makes the context and gives the entry points ---------------
-if(ICO_RHI_OPENGL)
+if(ICO_RHI_OPENGL OR ICO_RHI_OPENGL_ES)
     if(SDL3_FOUND AND NOT ICO_RHI_MOLTENVK)
-        set(_ico_have_gl ON)
+        set(_ico_have_gl_lib ON)
+        set(_ico_have_gl ${ICO_RHI_OPENGL})
+        # the ES table is listed on Linux and Android only (the owner's
+        # platforms for it)
+        if(ICO_RHI_OPENGL_ES AND (ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+            set(_ico_have_gles ON)
+        endif()
     else()
         message(STATUS "ico: OpenGL RHI not built: it needs SDL3 for this target (run "
                        "tools/fetch_deps.sh)")
     endif()
 endif()
 
-if(NOT _ico_have_vk AND NOT _ico_have_d3d12 AND NOT _ico_have_gl AND NOT _ico_have_d3d11)
+if(NOT _ico_have_vk AND NOT _ico_have_d3d12 AND NOT _ico_have_gl_lib AND NOT _ico_have_d3d11)
     return()
 endif()
 
@@ -550,7 +589,7 @@ endif()
 # --- ico_rhi_opengl -------------------------------------------------------------
 # gl/gl_glsl.c inflates the shader table's GLSL with miniz (ico_miniz,
 # port/data); d3d12/d3d12_plan.c gives the handle pools and the layout rules.
-if(_ico_have_gl)
+if(_ico_have_gl_lib)
     set(_ico_gl_sources
         rhi_bind_cache.c
         gl/gl_cache_note.c
@@ -577,7 +616,8 @@ if(_ico_have_gl)
         # d3d12_plan.c's floorf: lld does not take libm from SDL3's link line
         target_link_libraries(ico_rhi_opengl PUBLIC m)
     endif()
-    message(STATUS "ico: OpenGL RHI built (ico_rhi_opengl)")
+    message(STATUS "ico: OpenGL RHI built (ico_rhi_opengl; OpenGL listed: ${_ico_have_gl}, "
+                   "OpenGL ES listed: ${_ico_have_gles})")
 endif()
 
 # --- ico_rhi: the dispatcher ----------------------------------------------------
@@ -595,6 +635,11 @@ if(_ico_have_d3d12)
 endif()
 if(_ico_have_gl)
     target_compile_definitions(ico_rhi PRIVATE ICO_RHI_HAVE_GL=1)
+endif()
+if(_ico_have_gles)
+    target_compile_definitions(ico_rhi PRIVATE ICO_RHI_HAVE_GLES=1)
+endif()
+if(_ico_have_gl_lib)
     target_link_libraries(ico_rhi PUBLIC ico_rhi_opengl)
 endif()
 if(_ico_have_d3d11)
@@ -1241,6 +1286,21 @@ if(_ico_have_gl)
         add_test(NAME rhi_gl_compute COMMAND rhi_gl_test compute)
         set_tests_properties(rhi_gl_compute PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_gl_test_env}")
+    endif()
+endif()
+
+# rhi_gl_profile_test: the OpenGL library's OpenGL ES profile through the
+# real dispatcher, without a context: "opengles" listed last, "gles" gives
+# RHI_BACKEND_OPENGL_ES, rhi_init refuses with its one line (no device code
+# yet), "opengl" the desktop profile again. Where the build lists OpenGL ES.
+if(_ico_have_gles)
+    add_executable(rhi_gl_profile_test test/rhi_gl_profile_test.c)
+    target_compile_options(rhi_gl_profile_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                       ${ICO_PORT_WARNINGS})
+    target_link_libraries(rhi_gl_profile_test PRIVATE ico_rhi SDL3::SDL3)
+    ico_copy_sdl3_dll(rhi_gl_profile_test)
+    if(ICO_RUN_TESTS)
+        add_test(NAME rhi_gl_profile COMMAND rhi_gl_profile_test)
     endif()
 endif()
 

@@ -16,7 +16,10 @@ every backend prints the rows it matches after its device line. No row is keyed 
 ## Where the renderer branches on the backend
 
 `rhi_backend()` (`RhiBackendKind`, `port/rhi/rhi.h`) is read in these places outside `port/rhi`;
-everything else follows `RhiLimits`.
+everything else follows `RhiLimits`. The OpenGL column holds for [OpenGL ES](#opengl-es) too
+wherever the behaviour is the OpenGL library's (`rhi_backend_is_gl`), but not for the shader
+column (`rd__make_shader`, `optionalBuilt`, `planMade` in `port/render/rd_shader_plan.c`),
+which still names the desktop GLSL.
 
 | place | Vulkan | Direct3D 12 | OpenGL | Direct3D 11 |
 | --- | --- | --- | --- | --- |
@@ -194,9 +197,11 @@ happens only where the runtime emulates command lists (above).
 ## The window and the order the backends are tried in
 
 `[video] backend` (`backend=` in `ico-pc.ini`, the Options > Graphics row) names `vulkan`,
-`d3d12`, `opengl` or `d3d11` (`rhi_create_backend` also takes `vk` and `gl`); a name the build
-does not link logs `window: renderer backend "<name>" is not in this build; using vulkan`. Empty
-is Automatic. `window: Graphics API <name> (chosen in the settings or the config file|automatic)`
+`d3d12`, `opengl`, `d3d11` or `opengles` (`rhi_create_backend` also takes `vk`, `gl` and `gles`,
+in any case); a name the build does not link logs `window: renderer backend "<name>" is not in
+this build; using vulkan`. Empty is Automatic. Automatic never starts OpenGL ES: it is not in
+the fallback order below, no restart step names it, and `rhi_create_backend` without a name takes
+the first linked backend that is not OpenGL ES ([OpenGL ES](#opengl-es)). `window: Graphics API <name> (chosen in the settings or the config file|automatic)`
 says which.
 
 1. The chosen backend, or Vulkan for Automatic.
@@ -227,6 +232,42 @@ without `SDL_WINDOW_OPENGL`. Android and iOS link Vulkan only.
    `window_attach`, the start's own) and the renderer resumed; a backend that does not start
    brings back the one that ran. A switch is not a fallback: nothing else is tried. The steps,
    refusals and log lines are in [PLATFORM.md](PLATFORM.md#the-renderer-switched-from-the-menu).
+
+## OpenGL ES
+
+OpenGL ES is the OpenGL library (`port/rhi/gl`, `ico_rhi_opengl`) with its second profile, not a
+backend of its own: `gl_device.c` defines two backend tables over the same entry points,
+`rhi_backend_gl` (`opengl`) and `rhi_backend_gles` (`opengles`), and the dispatcher
+(`rhi_backend.c`) tells the library which one it selected (`rhi_gl_set_profile`, `rhi_gl.h`). The
+library's `rhi_backend()` then answers `RHI_BACKEND_OPENGL_ES` (5, "OpenGL ES" in the log lines)
+instead of `RHI_BACKEND_OPENGL`.
+
+- Built by `ICO_RHI_OPENGL_ES` (`port/rhi/CMakeLists.txt`): on where `ICO_RHI_OPENGL` is on by
+  default, off on Android and Apple targets; either option builds the library. The dispatcher
+  lists the table (`ICO_RHI_HAVE_GLES`) on Linux and Android only, last; a Windows build compiles
+  both tables and lists no OpenGL ES, so its Graphics API row never shows it.
+- Chosen by the player only: `[video] backend = "opengles"` (or `gles`) or the Graphics API row,
+  which shows it as `OpenGL ES` in every language (a product name, as `OpenGL`). The automatic
+  pick, its fallback order (`s_fallbackOrder`, `window_host.c`) and the restart steps
+  (`startup_retry.c`) never name it; `ICO_RHI_BACKEND=gles` (tests) selects it as a name does.
+- Where the renderer's behaviour belongs to the library as a whole it tests
+  `rhi_backend_is_gl(kind)` (`rhi.h`): the context current on one thread (the renderer's own
+  thread is refused, `render_thread.c` hands the context over), the deferred VU compiles
+  (`rd_later.c`), the GL error text of a failed pipeline, the merge build's failure, the fog's
+  depth copies, the window's `SDL_WINDOW_OPENGL` flag and the loss inside a switch
+  (`reopen_lost`). `tools/check_gl_kind.py` (ctest `gl_kind_check`) fails on a comparison with
+  `RHI_BACKEND_OPENGL` alone outside `port/rhi`, a `case RHI_BACKEND_OPENGL:` with no OpenGL ES
+  case beside it, or an OpenGL ES name in the fallback order; the sites that must tell the two
+  apart are listed with their reasons in `tools/check_gl_kind_allow.txt` (the shader column, the
+  device table's value assert, the desktop window's 4.3 core attributes).
+- The device profile: OpenGL ES takes the OpenGL class's column (`RHI_DT_OPENGL_ES` maps to
+  `RHI_DT_CLASS_OPENGL` in `rhi_device_table.c`), and `rd__profile_init` says so once a start:
+  `rd: profile: OpenGL ES takes the OpenGL column of the device table (no column of its own yet)`.
+  The device table's line names it (`device ...; OpenGL ES; Android`).
+- Until the library has its OpenGL ES device code, `rhi_init` with the ES profile refuses at once,
+  before any window or context, with `rhi_gl: OpenGL ES: not started: this build has no OpenGL ES
+  device code yet`; the failed-start box then says `OpenGL ES: it did not start.`
+  (`rhi_start_note.c` knows `opengles`).
 
 ## OpenGL 4.2
 
@@ -332,7 +373,10 @@ run's context line checked). `rhi_gl_gl42_refused` masks `GL_ARB_shader_storage_
 (`MESA_EXTENSION_OVERRIDE`) and expects the refusal naming it; `shaders_glsl_rewrite` runs the
 version line's rewrite over the whole table on the CPU; `rhi_gl_glsl` its cells; `rhi_gl` and
 `shaders_glsl` fail on any 4.2 line (on the driver's own version the path never runs);
-`start_box` the box's text from the notes.
+`start_box` the box's text from the notes. `rhi_backend_select` and `rhi_backend_select_es_only`
+run the dispatcher's selection over fake tables (the names, OpenGL ES last, the aliases, the
+profile, no automatic path to OpenGL ES); `rhi_gl_profile` the real library's ES profile and its
+refusal without a context.
 
 ## Not verified
 

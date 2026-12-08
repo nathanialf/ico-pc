@@ -714,7 +714,7 @@ static bool cpuBudgetApplies(const char *what)
     printf("%s: the CPU budget is not checked under a sanitizer\n", what);
     return false;
 #endif
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         printf("%s: the CPU budget is not checked on OpenGL (the driver shades inside the "
                "draw calls)\n",
                what);
@@ -903,6 +903,8 @@ static const char *bgApi(void)
         return "Direct3D 12";
     case RHI_BACKEND_OPENGL:
         return "OpenGL";
+    case RHI_BACKEND_OPENGL_ES:
+        return "OpenGL ES";
     case RHI_BACKEND_D3D11:
         return "Direct3D 11";
     default:
@@ -1443,6 +1445,7 @@ static void checkPassTexts(void)
     CHECK(!rd_perf_passes_arm_backend(RHI_BACKEND_VULKAN, false), "arm: Vulkan without a split");
     CHECK(!rd_perf_passes_arm_backend(RHI_BACKEND_OPENGL, true), "arm: OpenGL never");
     CHECK(!rd_perf_passes_arm_backend(RHI_BACKEND_OPENGL, false), "arm: OpenGL never (no split)");
+    CHECK(!rd_perf_passes_arm_backend(RHI_BACKEND_OPENGL_ES, true), "arm: OpenGL ES never");
     CHECK(!rd_perf_passes_arm_backend(RHI_BACKEND_D3D11, true), "arm: D3D11 never");
     CHECK(!rd_perf_passes_arm_backend(RHI_BACKEND_D3D12, true), "arm: D3D12 never");
 }
@@ -1592,7 +1595,7 @@ static void checkPieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_t n, 
        piece's busy time within its span and the timed record's within its
        GPU time; no other backend has one (checkPieces sees timed records
        only) */
-    const bool gl = rhi_backend() == RHI_BACKEND_OPENGL;
+    const bool gl = rhi_backend_is_gl(rhi_backend());
     for (uint32_t i = 0; i < n; i++) {
         CHECK(p[i].busyValid == (gl && p[i].gpuUs >= 0.0f) &&
                   (!p[i].busyValid ||

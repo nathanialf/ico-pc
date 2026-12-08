@@ -1383,7 +1383,7 @@ static void checkEdgeProbe(void)
     /* Vulkan and OpenGL copy a region of a depth into a buffer
      * (rd_fog_path.c depthRegionCopies); D3D12 a depth only whole, D3D11
      * only into a readback buffer */
-    if (rhi_backend() != RHI_BACKEND_VULKAN && rhi_backend() != RHI_BACKEND_OPENGL &&
+    if (rhi_backend() != RHI_BACKEND_VULKAN && !rhi_backend_is_gl(rhi_backend()) &&
         g_rd.fogPath != RD_FOG_BUFFER) {
         printf("  (o) skipped: this backend copies no region of a depth to a buffer\n");
         return;

@@ -42,7 +42,7 @@
  *                               switch asked already), said in a line
  *   ico_window_switch_running() the backend running, as the config key
  *                               [video] backend names it ("vulkan",
- *                               "opengl", "d3d12", "d3d11")
+ *                               "opengl", "d3d12", "d3d11", "opengles")
  *   ico_window_switch_install() the Graphics page's host and its card names
  *                               (installed again after every switch)
  *   ico_window_switch_pump()    a switch the page asked for, from

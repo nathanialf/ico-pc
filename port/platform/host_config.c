@@ -509,9 +509,11 @@ static const struct {
        (state.h ico_state_dev_set_dump; tools/state_region_diff.py): "<tick>" */
     {"dev.state_dump_at", "state_dump_at"},
     /* the renderer backend of the window build: "" (Automatic: Vulkan,
-       then Direct3D 12 where linked, then OpenGL), "vulkan" (also "vk"), "d3d12", "opengl" (also "gl") or
-       "d3d11", where the build links it (window_host.c, port/rhi/rhi.h
-       rhi_create_backend; the Options > Graphics row writes it) */
+       then Direct3D 12 where linked, then OpenGL; never OpenGL ES),
+       "vulkan" (also "vk"), "d3d12", "opengl" (also "gl"), "d3d11" or
+       "opengles" (also "gles"; Linux and Android), where the build links it
+       (window_host.c, port/rhi/rhi.h rhi_create_backend; the Options >
+       Graphics row writes it) */
     {"video.backend", "backend"},
     /* the graphics card by its name, "" automatic (window_host.c
        ico_window_open, port/rhi/rhi.h rhi_set_adapter_wanted; the Options >
