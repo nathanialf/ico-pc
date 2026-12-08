@@ -3860,7 +3860,8 @@ static void buildEntries(void)
 static void build(void)
 {
     /* Extras (after Achievements), from both entries (its Music,
-       Models and Credits only from the title, layoutPage) */
+       Models and Credits only from the title, layoutPage), then
+       RetroAchievements (settings_ra.c) */
     /* Display, Picture, Effects, Graphics, Graphics driver, Audio, Controls
        and Gameplay open their pages; Save a picture for a bug report stays
        on this page, always shown (with a host handler), and in an rc build
@@ -3875,18 +3876,26 @@ static void build(void)
         UI_OPT_SHARE_REPORT,
 #endif
         UI_OPT_LINK,         UI_OPT_BACK};
-    static const int mainStrs[] = {UI_STR_SECTION_DISPLAY,    UI_STR_SECTION_PICTURE,
-                                   UI_STR_SECTION_EFFECTS,    UI_STR_SECTION_GRAPHICS,
-                                   UI_STR_SECTION_GPU_DRIVER, UI_STR_SECTION_AUDIO,
-                                   UI_STR_SECTION_CONTROLS,   UI_STR_SECTION_GAMEPLAY,
-                                   UI_STR_SECTION_LANGUAGE,   UI_STR_OPT_MENU_LANGUAGE,
-                                   UI_STR_OPT_DISC,           UI_STR_SECTION_ACHIEVEMENTS,
-                                   UI_STR_SECTION_RA,         UI_STR_EXTRAS,
+    static const int mainStrs[] = {UI_STR_SECTION_DISPLAY,
+                                   UI_STR_SECTION_PICTURE,
+                                   UI_STR_SECTION_EFFECTS,
+                                   UI_STR_SECTION_GRAPHICS,
+                                   UI_STR_SECTION_GPU_DRIVER,
+                                   UI_STR_SECTION_AUDIO,
+                                   UI_STR_SECTION_CONTROLS,
+                                   UI_STR_SECTION_GAMEPLAY,
+                                   UI_STR_SECTION_LANGUAGE,
+                                   UI_STR_OPT_MENU_LANGUAGE,
+                                   UI_STR_OPT_DISC,
+                                   UI_STR_SECTION_ACHIEVEMENTS,
+                                   UI_STR_EXTRAS,
+                                   UI_STR_SECTION_RA,
                                    UI_STR_OPT_REPORT_PICTURE,
 #if ICO_RC_TOOLS
                                    UI_STR_OPT_SHARE_REPORT,
 #endif
-                                   UI_STR_SECTION_DEVELOPER,  UI_STR_BACK};
+                                   UI_STR_SECTION_DEVELOPER,
+                                   UI_STR_BACK};
     static const int mainLinks[] = {UI_PAGE_DISPLAY,
                                     UI_PAGE_PICTURE,
                                     UI_PAGE_EFFECTS,
@@ -3899,8 +3908,8 @@ static void build(void)
                                     -1,
                                     -1,
                                     UI_PAGE_ACHIEVEMENTS,
-                                    UI_PAGE_RA,
                                     UI_PAGE_EXTRAS,
+                                    UI_PAGE_RA,
                                     -1,
 #if ICO_RC_TOOLS
                                     -1,

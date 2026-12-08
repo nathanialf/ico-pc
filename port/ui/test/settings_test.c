@@ -116,8 +116,8 @@ static void testBuild(void)
                                    UI_STR_OPT_MENU_LANGUAGE,
                                    UI_STR_OPT_DISC,
                                    UI_STR_SECTION_ACHIEVEMENTS,
-                                   UI_STR_SECTION_RA,
                                    UI_STR_EXTRAS,
+                                   UI_STR_SECTION_RA,
                                    UI_STR_OPT_REPORT_PICTURE,
                                    UI_STR_SECTION_DEVELOPER,
                                    UI_STR_BACK};
