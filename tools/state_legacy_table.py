@@ -37,7 +37,10 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       own words, its hashes are of rules 2) writes the symbol file, the code hashes and the
       manifest alone ("record 3", "hash_verify_rules 2"), and carry.z; with --hashes-only no symbol file (the
       loader reads the code hashes alone; the gate reads the newest release table's symbol file,
-      so only that one keeps it, which check enforces).
+      so only that one keeps it, which check enforces).  With the symbol file, when it has pool
+      lines, also ro.z: every named .rodata symbol's and every merged constant pool piece's
+      address, size and contents hash (the gate's read-only check; the tables before v0.12.2
+      have none).
       Needs the NDK's llvm-readelf (tools/toolchain/android.env).
 
   state_legacy_table.py check [--root port/state_legacy]
@@ -57,6 +60,7 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
 
   state_legacy_table.py gate --so LIB --syms SYMS.gz --map MAP (--git WT | --changed FILE)
                              [--against NAME] [--root port/state_legacy]
+                             [--old-tree DIR] [--new-tree DIR]
       The package gate on the game's code hashes (tools/package_android.sh): every game
       function (an ico2/ or ico/ file's, by the link map MAP) that can hold a paused frame
       (it calls ico_fiber_yield or makes an indirect call, directly or through the functions
@@ -68,6 +72,24 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       port/state_legacy/code_changes.txt records no such change: a state of that release
       saved inside it would then go to its checkpoint for a change of the build, not of the
       game (v0.11.16-rc8: subBirdBrainMain, a linker patch site).
+      The same for the port functions a paused game thread can sit in.  Then the classes
+      that send a release's states to their checkpoint at a load, each failing unless
+      code_changes.txt records it (the line the message names):
+        the save state blocks (every ico_state_register call of the release's port/ sources,
+          git show of its commit in WT or --old-tree, and of this tree's or --new-tree's,
+          sized by the variable the call's sizeof names in each symbol file, or by
+          port/state_legacy/blocks.txt): gone, resized, or new and not FRESH;
+          "block <table> <name> <gone|new|size>";
+        the port's named data a game thread's code, the game's initialised data or a block
+          reaches (through ADRP-made addresses and the data's relocations): resized,
+          "resized <table> <key> <size>", unless port/platform/state_grown.h has its row
+          (grown at its end); gone or no longer the only one of its name,
+          "gone <table> <key>";
+        the read-only contents, from the first table with ro.z (built from v0.12.2 on; an
+          older table says it compares none): a reached named symbol's contents,
+          "rodata <table> <key> <hash>"; merged constant pieces in no pool here,
+          "pieces <table> all <count>".
+      A key is the symbol's name, or "<file>:<name>" for a repeated one.
 """
 import argparse
 import bisect
@@ -346,6 +368,11 @@ def build(a):
             files["syms.gzip"] = syms[:CAP]
             if len(syms) > CAP:
                 files["syms.gzip.1"] = syms[CAP:]
+            st = gzip.decompress(syms).decode()
+            if pool_rows(st):
+                # the read-only contents the next package gate compares (a symbol file
+                # without pool lines, before them: none)
+                files["ro.z"] = ro_pack(ro_rows(st, so))
         for name, b in files.items():
             if len(b) > CAP + 12000:
                 sys.exit("state_legacy_table: %s is %d bytes" % (name, len(b)))
@@ -455,6 +482,8 @@ def check(a):
                 # file, which the package gate names the functions by
                 want = ["carry.z", "hashes.z", "syms.gzip"] if d == newest_release(root) else \
                     ["carry.z", "hashes.z"]
+                if len(want) == 3 and "ro.z" in m["files"]:
+                    want.insert(2, "ro.z")  # its read-only contents (tables built from v0.12.2 on)
                 if sorted(f for f in m["files"] if f != "syms.gzip.1" or len(want) < 3) != want:
                     bad.append("%s: a record 3 table holds %s, not %s (the newest release's keeps its "
                                "symbol file for the gate, the others drop it: build --hashes-only)" %
@@ -680,6 +709,7 @@ def port_positions(units, so, loads, game):
         by_name.setdefault(nm, []).append(a)
     sx = code_hash_a64.sext
     callees, taken, host = {}, set(), set()
+    refs = {}  # each unit's ADRP-made data addresses (an ADD, a load or store through the page)
 
     def host_entry(c, k, a):
         """the next call within 12 words of word k is SDL's or pthread_create"""
@@ -721,6 +751,13 @@ def port_positions(units, so, loads, game):
             elif w & 0xFF800000 == 0x91000000 and (w >> 5) & 31 in page:  # ADD Xd, Xn, #imm
                 imm = (w >> 10) & 0xFFF
                 t = (page[(w >> 5) & 31] + (imm << 12 if (w >> 22) & 1 else imm)) & ((1 << 64) - 1)
+                refs.setdefault(a, set()).add(t)
+            elif w & 0x3B000000 == 0x39000000 and (w >> 5) & 31 in page:  # LDR/STR Rt, [Xn, #imm]
+                scale = (w >> 30) & 3
+                if (w >> 26) & 1 and (w >> 23) & 1:
+                    scale = 4  # a 128-bit SIMD register
+                refs.setdefault(a, set()).add((page[(w >> 5) & 31] + (((w >> 10) & 0xFFF) << scale))
+                                              & ((1 << 64) - 1))
             if t is not None and t in by_start:
                 taken.add(t)
                 if host_entry(c, k, a):
@@ -746,9 +783,13 @@ def port_positions(units, so, loads, game):
             if c not in seen:
                 seen.add(c)
                 work.append(c)
+    PORT_REACH["refs"] = set().union(*(refs.get(a, set()) for a in seen)) if seen else set()
     return ({by_start[a] for a in seen & chain if by_start[a] not in game and
              not by_start[a].startswith(("__AArch64", "__CortexA53843419_"))},
             {by_start[a] for a in taken})
+
+
+PORT_REACH = {}  # port_positions' data addresses made by the code a game thread can run ("refs")
 
 
 def after_call_units(units, so, loads, taken):
@@ -806,6 +847,262 @@ def newest_release(root):
             if best is None or v > best[0]:
                 best = (v, t[2])
     return best[1] if best else None
+
+
+DATA_TYPES = "DdBbRrVv"
+
+
+def data_rows(syms_text):
+    """the symbol file's data symbols: {key: (type, address, size)} for each key held once (a line
+    with a file column is "<file>:<name>", as port/platform/state_syms.c names it), and the sorted
+    [(address, size, key)] of all of them"""
+    rows, count, order = {}, {}, []
+    for line in syms_text.splitlines():
+        t = line.split()
+        if len(t) in (4, 5) and t[0] not in ("section", "pool") and len(t[2]) == 1 and t[2] in DATA_TYPES:
+            try:
+                a, z = int(t[0], 16), int(t[1], 16)
+            except ValueError:
+                continue
+            key = "%s:%s" % (t[4], t[3]) if len(t) == 5 else t[3]
+            count[key] = count.get(key, 0) + 1
+            rows[key] = (t[2], a, z)
+            order.append((a, z, key))
+    order.sort()
+    return {k: v for k, v in rows.items() if count[k] == 1}, order
+
+
+def section_rows(syms_text):
+    """[(start, size, flags, name)] of the symbol file's section lines, sorted"""
+    out = []
+    for line in syms_text.splitlines():
+        t = line.split()
+        if len(t) == 5 and t[0] == "section":
+            out.append((int(t[1], 16), int(t[2], 16), t[3], t[4]))
+    return sorted(out)
+
+
+def pool_rows(syms_text):
+    """[(start, size, piece)] of the symbol file's pool lines (tools/android_syms_lines.py pools)"""
+    out = []
+    for line in syms_text.splitlines():
+        t = line.split()
+        if len(t) == 4 and t[0] == "pool":
+            out.append((int(t[1], 16), int(t[2], 16), int(t[3])))
+    return sorted(out)
+
+
+def in_sections(secs, a, names):
+    i = bisect.bisect_right([x[0] for x in secs], a) - 1
+    return i >= 0 and a < secs[i][0] + secs[i][1] and secs[i][3] in names
+
+
+def rela_pairs(so):
+    """[(the address a dynamic relocation writes, the address it writes there)], sorted"""
+    shoff, = struct.unpack_from("<Q", so, 0x28)
+    shn, = struct.unpack_from("<H", so, 0x3C)
+    sh = [struct.unpack_from("<IIQQQQIIQQ", so, shoff + 64 * i) for i in range(shn if shoff else 0)]
+    out = []
+    for h in sh:
+        if h[1] != 4:  # SHT_RELA
+            continue
+        dsym = sh[h[6]] if h[6] < len(sh) else None
+        for j in range(h[5] // 24):
+            off, info, add = struct.unpack_from("<QQq", so, h[4] + 24 * j)
+            kind, sym = info & 0xFFFFFFFF, info >> 32
+            if kind == 1027:  # R_AARCH64_RELATIVE
+                out.append((off, add))
+            elif kind in (257, 1025) and dsym is not None and sym != 0:  # ABS64, GLOB_DAT
+                value, = struct.unpack_from("<Q", so, dsym[4] + 24 * sym + 8)
+                if value != 0:
+                    out.append((off, value + add))
+    return sorted(out)
+
+
+def reached_data(order, relas, roots, secs):
+    """the data keys a paused game thread or the saved bytes can hold an address into: every
+    data symbol holding one of roots (the addresses the code a game thread runs makes, the
+    initialised pointers of the game's data, the registered blocks' variables), then every one
+    the reached ones' initialised pointers name (their relocations), until none is new; a
+    .got entry stands for the address its relocation writes there"""
+    starts = [x[0] for x in order]
+    roffs = [x[0] for x in relas]
+
+    def keys_at(x):
+        """the symbols holding x (the nearest few below it: a symbol inside another)"""
+        i = bisect.bisect_right(starts, x) - 1
+        out = []
+        for j in range(i, max(i - 8, -1), -1):
+            a, z, k = order[j]
+            if a <= x < a + max(z, 1):
+                out.append(k)
+        return out
+
+    seen, work = set(), []
+
+    def add(x):
+        if in_sections(secs, x, (".got", ".got.plt")):
+            i = bisect.bisect_left(roffs, x)
+            if i < len(relas) and relas[i][0] == x:
+                x = relas[i][1]
+        for k in keys_at(x):
+            if k not in seen:
+                seen.add(k)
+                work.append(k)
+
+    for x in roots:
+        add(x)
+    span = {k: (a, z) for a, z, k in order}
+    while work:
+        a, z = span[work.pop()]
+        i = bisect.bisect_left(roffs, a)
+        while i < len(relas) and relas[i][0] < a + z:
+            add(relas[i][1])
+            i += 1
+    return seen
+
+
+REGISTER = re.compile(r"\bico_state_register\s*\(")
+BLOCKS = "blocks.txt"  # port/state_legacy: the blocks no source line sizes
+
+
+def call_args(text, at):
+    """the top-level arguments of the call whose "(" is at text[at], and its end"""
+    depth, cur, out, i, q = 0, "", [], at, None
+    while i < len(text):
+        c = text[i]
+        if q:
+            cur += c
+            if c == "\\":
+                cur += text[i + 1]
+                i += 1
+            elif c == q:
+                q = None
+        elif c in "\"'":
+            q = c
+            cur += c
+        elif c == "(":
+            depth += 1
+            if depth > 1:
+                cur += c
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                out.append(cur.strip())
+                return out, i
+            cur += c
+        elif c == "," and depth == 1:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    return None, i
+
+
+def block_rows(files, read, syms_text, sized_by):
+    """the save state blocks a tree registers (every ico_state_register call of its port/ C
+    files but tests): {name: (size, fresh, where, the variable's address)}, sized by the variable sizeof names in the
+    call (the symbol file's size of that file's variable), or by port/state_legacy/blocks.txt's
+    line for the name (a call whose name or size the line cannot give: a name from an array, a
+    size a function returns); and the calls neither sizes ([where])"""
+    rows, _ = data_rows(syms_text)
+    out, unsized, covered = {}, [], {}
+    for name, (site, vfile, var, fresh) in sized_by.items():
+        covered.setdefault(site, []).append(name)
+    for path in files:
+        text = read(path)
+        if text is None or "ico_state_register" not in text:
+            continue
+        for m in REGISTER.finditer(text):
+            args, _ = call_args(text, m.end() - 1)
+            line = text.count("\n", 0, m.start()) + 1
+            if args is None or len(args) != 4 or args[0].startswith("const char"):
+                continue  # the definition or a declaration
+            where = "%s:%d" % (path, line)
+            nm = re.fullmatch(r'"([^"]+)"', args[0])
+            sz = re.fullmatch(r"sizeof\s*\(?\s*([A-Za-z_]\w*)\s*\)?", args[2])
+            if nm and nm.group(1) in sized_by:
+                continue  # sized by its line
+            if nm and sz:
+                key = "%s:%s" % (os.path.basename(path), sz.group(1))
+                row = rows.get(key) or rows.get(sz.group(1))
+                if row is not None:
+                    fresh = "ICO_STATE_FRESH" in args[3] and "ICO_STATE_SCAN" not in args[3]
+                    out[nm.group(1)] = (row[2], fresh, where, row[1])
+                    continue
+            if path in covered:
+                continue  # its names and sizes are its blocks.txt lines'
+            unsized.append(where)
+    for name, (site, vfile, var, fresh) in sized_by.items():
+        key = "%s:%s" % (os.path.basename(vfile), var)
+        row = rows.get(key) or rows.get(var)
+        if row is None:
+            unsized.append("%s (%s's %s, %s)" % (name, vfile, var, BLOCKS))
+        else:
+            out[name] = (row[2], fresh, "%s (%s)" % (site, BLOCKS), row[1])
+    return out, unsized
+
+
+def read_sized_by(text):
+    """port/state_legacy/blocks.txt: {block: (the registering file, the variable's file, the
+    variable, fresh)}"""
+    out = {}
+    for line in (text or "").splitlines():
+        t = line.split()
+        if len(t) in (5, 6) and t[0] == "block":
+            out[t[1]] = (t[2], t[3], t[4], len(t) == 6 and t[5] == "fresh")
+    return out
+
+
+def recorded_lines(root, table, kind):
+    """port/state_legacy/code_changes.txt's lines "<kind> <table> <name> <value...>" of a table:
+    {name: the rest}"""
+    out = {}
+    p = os.path.join(root, CHANGES)
+    if os.path.isfile(p):
+        for line in open(p):
+            t = line.split()
+            if len(t) >= 4 and t[0] == kind and t[1] == table:
+                out[t[2]] = " ".join(t[3:])
+    return out
+
+
+def grown_rows(root):
+    """port/platform/state_grown.h's rows: {(name, old size, new size)}"""
+    p = os.path.join(root, "port/platform/state_grown.h")
+    if not os.path.isfile(p):
+        return set()
+    return {(m.group(1), int(m.group(2)), int(m.group(3)))
+            for m in re.finditer(r'\{\s*"([^"]+)"\s*,\s*(\d+)\s*,\s*(\d+)\s*\}', open(p).read())}
+
+
+def ro_rows(syms_text, so):
+    """ro.z's rows before deflate: every named read-only data symbol of .rodata (kind 0) and
+    every piece of a merged constant pool (kind: its size), as (kind, address, size, the first 8
+    bytes of its contents' BLAKE2b)"""
+    loads = load_map(so)
+    secs = section_rows(syms_text)
+    rows, _ = data_rows(syms_text)
+    out = []
+    for key, (ty, a, z) in sorted(rows.items(), key=lambda kv: kv[1][1]):
+        if ty in "Rr" and z > 0 and in_sections(secs, a, (".rodata",)):
+            b = va_bytes(so, loads, a, a + z)
+            if len(b) == z:
+                out.append((0, a, z, hashlib.blake2b(b, digest_size=8).digest()))
+    for a, z, piece in pool_rows(syms_text):
+        b = va_bytes(so, loads, a, a + z)
+        for k in range(0, len(b) - piece + 1, piece):
+            out.append((piece, a + k, piece, hashlib.blake2b(b[k:k + piece], digest_size=8).digest()))
+    return out
+
+
+def ro_pack(rows):
+    return deflate(b"".join(struct.pack("<BQI8s", k, a, z, h) for k, a, z, h in rows))
+
+
+def ro_unpack(raw):
+    return [struct.unpack_from("<BQI8s", raw, i) for i in range(0, len(raw), 21)]
 
 
 def gate(a):
@@ -951,8 +1248,202 @@ def gate(a):
               "rebuilt). Only when the game code changed on purpose (a compiler or flag change), add a line "
               "'changed %s <function> <hash>' for each to port/state_legacy/%s, knowing those states then "
               "take the checkpoint path." % (name, name, CHANGES))
-    if bad or port_bad:
+    more = gate_carry(a, root, name, commit, old_syms, syms, so)
+    if bad or port_bad or more:
         sys.exit(1)
+
+
+def port_c_files(names):
+    return sorted(p for p in names if p.startswith("port/") and p.endswith(".c") and "/test/" not in p
+                  and not p.startswith("port/third_party/"))
+
+
+def gate_carry(a, root, name, commit, old_syms, syms, so):
+    """the gate's other classes (every one a change that sends the release's states to their
+    checkpoint): the port's named data an older state can hold an address into that changed
+    size or is gone, the save state blocks, and the read-only contents.  Each difference
+    fails unless port/state_legacy/code_changes.txt records it (or port/platform/state_grown.h,
+    for data grown at its end); returns the number of unrecorded ones"""
+    tree = a.git if a.git is not None else ROOT
+    fails = []
+    secs_old, secs_now = section_rows(old_syms), section_rows(syms)
+    game_secs = ("ico_gdata", "ico_gbss")
+    old_rows, _ = data_rows(old_syms)
+    now_rows, now_order = data_rows(syms)
+    relas = rela_pairs(so)
+
+    # --- the save state blocks: the release's (its source and symbol file) against this tree's
+    g = re.search(r"-g([0-9a-f]{7,40})$", commit)
+    base = g.group(1) if g else commit
+    if a.old_tree is not None:
+        def read_old(p):
+            q = os.path.join(a.old_tree, p)
+            return open(q, errors="replace").read() if os.path.isfile(q) else None
+        old_files = port_c_files(os.path.relpath(os.path.join(dp, f), a.old_tree).replace(os.sep, "/")
+                                 for dp, _, fs in os.walk(os.path.join(a.old_tree, "port")) for f in fs)
+    elif a.git is not None:
+        def read_old(p):
+            r = subprocess.run(["git", "-C", a.git, "show", "%s:%s" % (base, p)], capture_output=True)
+            return r.stdout.decode(errors="replace") if r.returncode == 0 else None
+        r = subprocess.run(["git", "-C", a.git, "ls-tree", "-r", "--name-only", base, "--", "port"],
+                           capture_output=True, text=True)
+        old_files = port_c_files(r.stdout.split())
+    else:
+        read_old, old_files = None, []
+    new_root = a.new_tree if a.new_tree is not None else tree
+
+    def read_new(p):
+        q = os.path.join(new_root, p)
+        return open(q, errors="replace").read() if os.path.isfile(q) else None
+    new_files = port_c_files(os.path.relpath(os.path.join(dp, f), new_root).replace(os.sep, "/")
+                             for dp, _, fs in os.walk(os.path.join(new_root, "port")) for f in fs)
+    sized_now = read_sized_by(read_new("port/state_legacy/" + BLOCKS))
+    blocks_now, unsized_now = block_rows(new_files, read_new, syms, sized_now)
+    rec_block = recorded_lines(root, name, "block")
+    if read_old is None:
+        print("state_legacy_table: gate:   blocks not compared: no source of %s's tree (--git or "
+              "--old-tree)" % name)
+        fails.append("blocks")
+    else:
+        sized_old = read_sized_by(read_old("port/state_legacy/" + BLOCKS)) or sized_now
+        blocks_old, unsized_old = block_rows(old_files, read_old, old_syms, sized_old)
+        for w in unsized_now:
+            print("state_legacy_table: gate: FAIL a save state block this gate cannot size: %s (give it a "
+                  "line 'block <name> <registering file> <variable's file> <variable> [fresh]' in "
+                  "port/state_legacy/%s)" % (w, BLOCKS))
+            fails.append(w)
+        for w in unsized_old:
+            print("state_legacy_table: gate:   %s's block not sized there (its tree): %s" % (name, w))
+        nb = 0
+        for nm in sorted(set(blocks_old) | set(blocks_now)):
+            o, n = blocks_old.get(nm), blocks_now.get(nm)
+            if o is not None and n is not None and o[0] == n[0]:
+                continue
+            if o is None and n is not None and n[1]:
+                print("state_legacy_table: gate:   a new block %s (%d bytes), FRESH: %s's states load "
+                      "with this run's bytes in it" % (nm, n[0], name))
+                continue
+            if o is None and nm in [x.split(" ")[0] for x in unsized_old]:
+                continue
+            what = "gone" if n is None else "new" if o is None else str(n[0])
+            if rec_block.get(nm) == what:
+                print("state_legacy_table: gate:   recorded in %s: the block %s (%s)" % (CHANGES, nm, what))
+                continue
+            nb += 1
+            fails.append(nm)
+            print("state_legacy_table: gate: FAIL the save state block %s: %s (%s); record it as 'block %s "
+                  "%s %s' in port/state_legacy/%s, knowing %s's states then take the checkpoint path" % (
+                      nm, "gone (%s's states hold it: 'the block is missing here')" % name if n is None
+                      else "new and not FRESH ('the block exists only here' refuses %s's states)" % name
+                      if o is None else "%d bytes, %s's %d ('the block changed size')" % (n[0], name, o[0]),
+                      (n or o)[2], name, nm, what, CHANGES, name))
+        print("state_legacy_table: gate against %s: %d save state blocks there, %d here, %d differ "
+              "unrecorded" % (name, len(blocks_old), len(blocks_now), nb))
+
+    # --- the port's named data: resized or gone, where an older state can hold an address into it
+    roots = set(PORT_REACH.get("refs", ()))
+    roots |= {t for o, t in relas if in_sections(secs_now, o, game_secs)}
+    roots |= {v[3] for v in blocks_now.values()}
+    reach = reached_data(now_order, relas, roots, secs_now)
+    grown = grown_rows(new_root)
+    rec_resized, rec_gone = recorded_lines(root, name, "resized"), recorded_lines(root, name, "gone")
+    nd, unreached, kept = 0, 0, 0
+    for key, (ty, addr, size) in sorted(old_rows.items()):
+        if size == 0 or in_sections(secs_old, addr, game_secs):
+            continue
+        now = now_rows.get(key)
+        if now is None and ":" in key and key.split(":", 1)[1] in now_rows:
+            key = key.split(":", 1)[1]  # one of a repeated name there, the only one here
+            now = now_rows[key]
+        if now is not None and now[2] == size:
+            continue
+        if now is None:
+            if key in rec_gone:
+                print("state_legacy_table: gate:   recorded in %s: %s gone" % (CHANGES, key))
+                continue
+            nd += 1
+            fails.append(key)
+            print("state_legacy_table: gate: FAIL the port's %s (%c, %d bytes in %s) is gone or no longer "
+                  "the only one of its name: %s's states holding an address into it take their checkpoint "
+                  "('the variable is missing here'); if on purpose, record 'gone %s %s' in "
+                  "port/state_legacy/%s" % (key, ty, size, name, name, name, key, CHANGES))
+            continue
+        if key not in reach:
+            unreached += 1
+            continue
+        if (key, size, now[2]) in grown:
+            kept += 1
+            print("state_legacy_table: gate:   grown at its end (port/platform/state_grown.h): %s, %d -> %d"
+                  % (key, size, now[2]))
+            continue
+        if rec_resized.get(key) == str(now[2]):
+            print("state_legacy_table: gate:   recorded in %s: %s resized to %d" % (CHANGES, key, now[2]))
+            continue
+        nd += 1
+        fails.append(key)
+        print("state_legacy_table: gate: FAIL the port's %s (%c) is %d bytes, %s's %d: a game thread's code "
+              "or the saved bytes can hold an address into it, and %s's states that do take their "
+              "checkpoint ('the variable changed size'). Grown at its end with every old byte in place: a row "
+              "in port/platform/state_grown.h (the load then keeps them); else, if on purpose, record "
+              "'resized %s %s %d' in port/state_legacy/%s" % (key, ty, now[2], name, size, name, name, key,
+                                                              now[2], CHANGES))
+    print("state_legacy_table: gate against %s: the port's named data: %d resized or gone unrecorded, %d grown "
+          "at its end, %d resized where no game thread's code or saved byte reaches (%d reached of %d)" % (
+              name, nd, kept, unreached, len(reach), len(now_rows)))
+
+    # --- the read-only contents (ro.z, recorded from v0.12.2 on)
+    rz = os.path.join(root, name, "ro.z")
+    if not os.path.isfile(rz):
+        print("state_legacy_table: gate:   read-only contents not compared: the table %s records none "
+              "(ro.z: tables built from v0.12.2 on); named read-only data compared by size above" % name)
+    elif not pool_rows(syms):
+        print("state_legacy_table: gate: FAIL this build's symbol file has no pool lines "
+              "(tools/android_syms_lines.py pools): the merged constants cannot be compared")
+        fails.append("pools")
+    else:
+        old_ro = ro_unpack(inflate(open(rz, "rb").read()))
+        now_ro = ro_rows(syms, so)
+        by_addr = {v[1]: k for k, v in old_rows.items()}
+        addr_key = {v[1]: k for k, v in now_rows.items()}
+        now_named = {addr_key.get(ad): h for k, ad, z, h in now_ro if k == 0}
+        rec_ro = recorded_lines(root, name, "rodata")
+        nr = 0
+        for k, ad, z, h in old_ro:
+            if k != 0:
+                continue
+            key = by_addr.get(ad)
+            if key is None or key not in now_named or now_named[key] == h or key not in reach:
+                continue  # gone or resized: named above
+            if rec_ro.get(key) == now_named[key].hex():
+                print("state_legacy_table: gate:   recorded in %s: the read-only %s's contents" % (CHANGES, key))
+                continue
+            nr += 1
+            fails.append(key)
+            print("state_legacy_table: gate: FAIL the read-only %s's contents differ from %s's: its states "
+                  "holding an address into it find it nowhere; if on purpose, record 'rodata %s %s %s' in "
+                  "port/state_legacy/%s" % (key, name, name, key, now_named[key].hex(), CHANGES))
+        have = {}
+        for k, ad, z, h in now_ro:
+            if k != 0:
+                have[(k, h)] = have.get((k, h), 0) + 1
+        gone = [(k, ad, h) for k, ad, z, h in old_ro if k != 0 and (k, h) not in have]
+        rec_p = recorded_lines(root, name, "pieces")
+        if gone and rec_p.get("all") != str(len(gone)):
+            fails.append("pieces")
+            for k, ad, h in gone[:40]:
+                print("state_legacy_table: gate:   a merged constant of %s gone here: %d bytes at 0x%x" %
+                      (name, k, ad))
+            print("state_legacy_table: gate: FAIL %d merged constants of %s are in no pool here: %s's states "
+                  "holding an address into one take their checkpoint; if on purpose (the code that used "
+                  "them changed), record 'pieces %s all %d' in port/state_legacy/%s" % (
+                      len(gone), name, name, name, len(gone), CHANGES))
+        print("state_legacy_table: gate against %s: read-only contents: %d named differ unrecorded, %d merged "
+              "constants gone (%s)" % (name, nr, len(gone), "recorded" if gone and rec_p.get("all") ==
+                                       str(len(gone)) else "unrecorded" if gone else "none"))
+    print("state_legacy_table: gate:   a word inside a changed port function held only in the saved plain "
+          "data (the arena, the game's data, the blocks) is kept as it is at a load (state_held.h); one on "
+          "a thread is a position, gated above")
+    return len(fails)
 
 
 def main():
@@ -982,6 +1473,8 @@ def main():
     src.add_argument("--changed", help="a file listing the game source files changed since the release")
     g.add_argument("--against", help="the table to compare with (default: the newest release's)")
     g.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
+    g.add_argument("--old-tree", help="the release's source tree (default: git show of its commit in --git)")
+    g.add_argument("--new-tree", help="this build's source tree (default: --git, else this repository)")
     a = ap.parse_args()
     {"build": build, "check": check, "apkcheck": apkcheck, "gate": gate}[a.cmd](a)
 

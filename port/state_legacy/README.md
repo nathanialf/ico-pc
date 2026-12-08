@@ -40,7 +40,10 @@ A format 3 table (`record 3`, `hash_verify_rules 2` in its manifest) holds the
 code hashes and the ADRPs' verdicts alone, about 170 KB (`build
 --hashes-only`). The newest release's
 also keeps its symbol file (about 240 KB more): the package gate names the
-functions by it. `check` enforces both.
+functions by it. When that symbol file has pool lines (the merged constant
+pools, from v0.12.2 on), the newest release's table also keeps `ro.z`: each
+named `.rodata` symbol's and each pool piece's address, size and contents hash,
+which the package gate compares. `check` enforces all of this.
 
 `index.txt` lists the tables. Each line gives the platform, the kind, the
 folder and the commit text that the version's states carry.
@@ -150,3 +153,37 @@ them equal) and rebuild the tables. Only a game code change made on purpose
 with no source change (a compiler or flag change) goes in `code_changes.txt`
 as `changed <table> <function> <hash>`, as `layout.txt` records a layout
 change made on purpose, knowing those states then take the checkpoint path.
+
+## The gate's other classes
+
+The same gate then fails the package on every other change that sends the
+newest release's states to their checkpoint. Each failure names the line that
+records the change in `code_changes.txt` if it was made on purpose, knowing
+those states then take the checkpoint path:
+
+| Class | What fails | The line that records it |
+| --- | --- | --- |
+| Port functions a paused game thread can sit in | a different hash (or a `not_position <name> <why>` line in `not_positions.txt` when no state saves inside it) | `changed <table> <function> <hash>` |
+| Save state blocks | a block gone, resized, or new and not `ICO_STATE_FRESH` | `block <table> <name> gone`, `block <table> <name> new` or `block <table> <name> <size>` |
+| The port's named data | a variable resized, gone, or no longer the only one of its name, when a game thread's code, the game's initialised data or a block reaches it | `resized <table> <key> <size>`, `gone <table> <key>` |
+| Read-only contents | a reached named `.rodata` symbol's contents, or merged constants found in no pool | `rodata <table> <key> <hash>`, `pieces <table> all <count>` |
+
+A key is the symbol's name, or `<file>:<name>` for a name the symbol file
+repeats. A variable that grew at its end, every old byte in place, goes in
+`port/platform/state_grown.h` instead: the gate accepts the row and the load
+keeps those states (the old bytes are where they were).
+
+The gate sizes each block by the variable that the `sizeof` in its
+`ico_state_register` call names, in the release's tree (`git show` of its
+commit) and in this one. A call it cannot read that way (a name from an array,
+a size a function returns, a span of a struct) needs a line in `blocks.txt`:
+`block <name> <registering file> <variable's file> <variable> [fresh]`.
+
+The read-only contents are compared only against a table with `ro.z`. Against
+an older table the gate says so in its log and compares the named read-only
+symbols by size alone.
+
+A word inside a changed port function that only the saved plain data holds
+(the arena, the game's data, the blocks, the model tables: no thread's frame)
+does not refuse a state. The load keeps it as it is, so the gate does not
+check those functions.
