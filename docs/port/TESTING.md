@@ -317,6 +317,17 @@ fixtures of `lists/gl42.txt` at the driver's version and held to 4.2, every targ
 ([BACKENDS.md](BACKENDS.md#opengl-42)). `ctest -L gl42` runs them with `rhi_gl_gl42`,
 `rhi_gl_gl42_refused` and `shaders_glsl_gl42`.
 
+The OpenGL ES twins (`port/render/rd_gles.cmake`): `rd_layout_gles`, `rd_fog_gles`, `rd_tex_gles`,
+`rd_interp_gles`, `rd_raw_gles`, `rd_msaa_gles` and `rd_water_gles` take the base test's command
+and environment with `ICO_RHI_BACKEND=opengles` and `ICO_GL_EXPECT_CONTEXT=es3.2` on llvmpipe, a
+folder `<build>/port/render/gles/` and no skip code (a 77 fails), labels `gl` and `gles`;
+`rd_raw_gles_nodual` adds `ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended`,
+`rd_water_gles_noview` `ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view`;
+`rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL and on ES, every target
+byte for byte; `rd_gles_plan` walks the ES start set on the CPU
+([PIPELINES.md](PIPELINES.md#opengl-es)). `ctest -L gles` runs them with the backend's ES tests.
+They exist on Linux where `ICO_RHI_OPENGL`, `ICO_RHI_OPENGL_ES` and both GLSL columns are on.
+
 Not twinned: any test whose environment holds `ICO_VK_FAKE_*` or `ICO_VK_ATTACHMENT_READ`
 (OpenGL ignores them: `*_mali`, `*_minlimits`, `*_d24s8`, `*_static`, `rd_crack_d24s8`,
 `rd_crack_tiler`, `rd_crack_tiler_on`, `rd_crack_glow`, `rd_crack_aura`, `rd_blend_selftest*`, `rd_date_selftest_sabotage`,

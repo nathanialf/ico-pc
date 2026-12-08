@@ -4,8 +4,5 @@
 #     <file>  <category>  <snippet>  --  <reason>
 # The snippet is a piece of the comment-stripped, space-collapsed line. An
 # entry that matches nothing is stale and fails the check.
-port/render/rd_replay.c  case  case RHI_BACKEND_OPENGL:  --  the shader column (the desktop GLSL); OpenGL ES's column is chosen by the OpenGL ES renderer work, which converts this site
-port/render/rd_replay.c  compare  rhi_backend() != RHI_BACKEND_OPENGL || b->glsl  --  the shader column (an optional module built where the desktop GLSL has it); converted with OpenGL ES's column
-port/render/rd_shader_plan.c  compare  rhi_backend() != RHI_BACKEND_OPENGL || b->glsl  --  the shader column (the start-up plan counts the desktop GLSL modules); converted with OpenGL ES's column
 port/render/rd_profile.c  compare  (int)RHI_BACKEND_OPENGL == RHI_DT_OPENGL  --  the static assert that the kind values are the device table's (OpenGL ES has its own term beside it)
 port/platform/window_host.c  compare  if (rhi_backend() == RHI_BACKEND_OPENGL) {  --  window_create's desktop OpenGL attributes (4.3 core profile); an OpenGL ES window's attributes are the OpenGL ES window work's, not these

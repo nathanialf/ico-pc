@@ -595,6 +595,7 @@ rd_fog_early_sabotage 186.29  # scaled by the local lavapipe run's 74.52 s again
 rd_fog_fixed 5.13
 rd_fog_fixed_gl 7.04
 rd_fog_gl 6.86
+rd_fog_gles 6.86  # estimate: rd_fog_gl's line: its OpenGL ES twin (4.7 s local cold, 3.0 s warm), not yet in CI
 rd_fog_local 5.75
 rd_fog_local_gl 7.19
 rd_fog_mali 4.55
@@ -668,6 +669,7 @@ rd_fx_straight 0.05  # estimate: a CPU unit test, like rd_fx_box (not run here)
 rd_fx_straight_ab 3041.71
 rd_fx_straight_sabotage 1620.78
 rd_gl42_ab 133.80  # estimate: 55.87 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_gles_ab 200.70  # estimate: rd_gl42_ab's line x 1.5 (three fixtures to its two; 38.9 s local with a warm shader cache), not yet in CI
 rd_glass 0.01
 rd_glow_band 0.05  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
 rd_glow_band_ab 365.50  # estimate: 152.62 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
@@ -703,6 +705,7 @@ rd_icon_pass 0.05
 rd_inames 0.02
 rd_interp 7.06
 rd_interp_gl 12.87
+rd_interp_gles 12.87  # estimate: rd_interp_gl's line: its OpenGL ES twin (10.9 s local cold, 3.3 s warm), not yet in CI
 rd_interp_gl42 12.87  # estimate: rd_interp_gl (not run here)
 rd_interp_mali 7.82
 rd_interp_minlimits 10.70
@@ -727,6 +730,7 @@ rd_late_pass_gl 213.13  # estimate: 68.16 x 3.13, the growth of this suite's rd_
 rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 1.24
 rd_layout_gl 2.56
+rd_layout_gles 2.56  # estimate: rd_layout_gl's line: its OpenGL ES twin on the same llvmpipe (1.6 s local cold, 1.0 s warm), not yet in CI
 rd_layout_gl42 2.56  # estimate: rd_layout_gl (not run here)
 rd_layout_mali 0.55
 rd_ledger 0.50  # estimate: a CPU-only tally test with an 8 million step cost loop under asan (LEDGER)
@@ -805,6 +809,7 @@ rd_mirror_nodual 2.85
 rd_mirror_nodual_gl 6.67
 rd_msaa 3.96
 rd_msaa_gl 11.69
+rd_msaa_gles 11.69  # estimate: rd_msaa_gl's line: its OpenGL ES twin (7.7 s local cold, 2.3 s warm), not yet in CI
 rd_msaa_mvk 3.89
 rd_msaa_nodual 8.23
 rd_msaa_nodual_gl 14.94
@@ -953,9 +958,11 @@ rd_ratecard_mali 45.00  # estimate: rd_vuprepass_selftest_nodiscard x 2 runs + t
 rd_ratecard_rule 0.01  # estimate: a CPU unit test, like rd_nodiscard (not run here)
 rd_raw 7.17
 rd_raw_gl 12.15
+rd_raw_gles 12.15  # estimate: rd_raw_gl's line: its OpenGL ES twin (6.1 s local cold, 1.4 s warm), not yet in CI
 rd_raw_mali 3.66
 rd_raw_nodual 8.10
 rd_raw_nodual_gl 12.83
+rd_raw_gles_nodual 12.83  # estimate: rd_raw_nodual_gl's line: the OpenGL ES twin without GL_EXT_blend_func_extended (2.7 s local), not yet in CI
 rd_raw_vk10 5.67
 rd_raw_vk11 1.21
 rd_raw_vk11s 2.42
@@ -1109,6 +1116,7 @@ rd_tail_depth_ab 96.19  # estimate: the local lavapipe run's 107.22 s times this
 rd_tail_depth_sabotage 45.29  # estimate: the local lavapipe run's 50.49 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 662.94
 rd_tex 116.82  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
 rd_tex_gl 5.98
+rd_tex_gles 5.98  # estimate: rd_tex_gl's line: its OpenGL ES twin (4.2 s local cold, 1.6 s warm), not yet in CI
 rd_tex_mali 116.37  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
 rd_tex_pool 1.15
 rd_thread_ab 975.68  # estimate: 312.02 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
@@ -1158,6 +1166,7 @@ rd_vu_early_ab 1034.57  # estimate: 432.00 x 2.39, the growth of this suite's rd
 rd_vu_early_sabotage 1255.44
 rd_vu_early_selftest 851.06
 rd_vu_flat0 0.05
+rd_gles_plan 0.05  # estimate: a CPU unit test like rd_vu_flat0 (0.03 s local, standalone gcc build), not yet in CI
 rd_vu_flat0_ab 960.32  # estimate: 307.11 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_flat0_ab_pixel 289.84  # estimate: its linux-x64-window time 144.92 x 2.0 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 15.13 x 3.13 is less)
 rd_vu_flat0_gl 1441.81
@@ -1328,6 +1337,8 @@ rd_walk_keep 1.00  # estimate: a CPU unit test of the VU DrawCBs' memo over 40,0
 rd_walk_keep_ab 483.76  # estimate: 202.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_water 6.82
 rd_water_gl 19.48
+rd_water_gles_noview 19.48  # estimate: rd_water_gl's line: the OpenGL ES twin without the texture view extensions (4.3 s local), not yet in CI
+rd_water_gles 19.48  # estimate: rd_water_gl's line: its OpenGL ES twin (11.1 s local cold, 5.2 s warm), not yet in CI
 rd_water_mali 10.59
 rd_water_nodual 12.44
 rd_water_nodual_gl 23.13

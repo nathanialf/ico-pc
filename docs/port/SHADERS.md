@@ -1149,7 +1149,7 @@ tessellation, `sample` qualifiers, `interpolateAt*`, `fma`, multisample arrays o
 `embed_shaders.py` deflates each file into the table's `glsl_es` column, with the text length in
 `glsl_es_text_len` and in `glsl_es_noperspective` the locations of its `noperspective` varyings (bit
 n for location n); `rhi_gl_inflate_glsl_es` inflates it and refuses a text that does not start
-`#version 320 es`. The column holds 411 texts of 511 entries, 13.2 MB of text and 2.1 MB deflated
+`#version 320 es`. The column holds 409 texts of 511 entries, 13.2 MB of text and 2.1 MB deflated
 (the desktop column: 459 texts, 15.1 MB and 2.4 MB).
 
 What the translation step changes in SPIRV-Cross's ES output:
@@ -1164,8 +1164,8 @@ What the translation step changes in SPIRV-Cross's ES output:
 An entry gets no ES text (an empty file, none in the table) when: it has no desktop GLSL (the 21
 input-attachment builds above and the 31 compute builds); its `ico_add_shader` says
 `NO_GLSL_ES "Vulkan only"` (`snap_tile_quad_vs`, whose instance base ESSL cannot give, and
-`shadow_tile_mask_ps`, `shadow_tile_mark_ps`, `fx_blur4_ps`, which the renderer makes on Vulkan
-alone); it uses fragment-shader interlock (the 14 `_dstrov` builds: their `rgba8` image is read and
+`shadow_tile_mask_ps`, `shadow_tile_mark_ps`, `fx_blur4_ps`, `snap_tile_comp_ps` and its `_nodual`
+twin, which the renderer makes on Vulkan alone); it uses fragment-shader interlock (the 14 `_dstrov` builds: their `rgba8` image is read and
 written, which ESSL allows only for the `r32` formats); it is a vertex module that writes a storage
 buffer (the 30 `_store_pre_vs` builds: vertex stores are off on OpenGL). The script also leaves out
 a module that reads an instance base or asks a texture for its sample count (none besides those

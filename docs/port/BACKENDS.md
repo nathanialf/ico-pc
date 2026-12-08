@@ -17,23 +17,24 @@ every backend prints the rows it matches after its device line. No row is keyed 
 
 `rhi_backend()` (`RhiBackendKind`, `port/rhi/rhi.h`) is read in these places outside `port/rhi`;
 everything else follows `RhiLimits`. The OpenGL column holds for [OpenGL ES](#opengl-es) too
-wherever the behaviour is the OpenGL library's (`rhi_backend_is_gl`), but not for the shader
-column (`rd__make_shader`, `optionalBuilt`, `planMade` in `port/render/rd_shader_plan.c`),
-which still names the desktop GLSL.
+wherever the behaviour is the OpenGL library's (`rhi_backend_is_gl`); the shader column is the
+profile's own (`rd__shader_in_column`, `port/render/rd_shader_plan.c`), as the OpenGL ES column
+of the first rows says.
 
-| place | Vulkan | Direct3D 12 | OpenGL | Direct3D 11 |
-| --- | --- | --- | --- | --- |
-| `rd__make_shader` (`port/render/rd_replay.c`) | the SPIR-V | the DXIL | the GLSL text (deflated; an entry without one is missing) | the embedded HLSL, compiled by the backend |
-| optional modules (`optionalBuilt`, `rd_replay.c`) | every one the table has | every one the table has | only those with GLSL | every one the table has |
-| `classOf` (`port/render/rd_profile.c`) | by vendor, tiler and MoltenVK | `PC_D3D12` | `PC_OPENGL` | `PC_D3D11` |
-| `rd__blend_exact_name` (`port/render/rd_dst_read.c`) | `exact (interlock)` | `exact (rov)` | `exact (interlock)` | `exact (rov)` |
-| fog buffer path, probe and edge probe depth (`depthRegionCopies`, `port/render/rd_fog_path.c`) | yes | no (a depth only whole) | yes (`glReadPixels` of the depth aspect) | no (a texture only into a readback buffer) |
-| fog local path (`rd__fog_local_offered`) | where local read is offered | no | no | no |
-| pipeline failure text (`failReason`, `port/render/rd_pipeline.c`) | `VkResult <n> (<name>)` | `HRESULT 0x<8 digits>` | `GL error 0x<4 digits>` | `HRESULT 0x<8 digits>` |
-| VU pre-pass off line (`rd__vu_prepass_init`, `port/render/rd_replay_vu.c`) | the Apple A9/A10 rule (a tile-based GPU takes the pre-pass like any device) | on | on | on: the record copied by the backend's compute shader (`d3d11_cmd.c`, [RHI.md](RHI.md#direct3d-11)); off only by its start-up self-test (`off (self-test: ...)`, then `rd: VU pre-pass: self-test failed on Direct3D 11; its last draw: ...`) |
-| window flags (`window_flags`, `port/platform/window_host.c`) | `SDL_WINDOW_VULKAN` | none (the HWND) | `SDL_WINDOW_OPENGL` after `window_gl_attributes` | none (the HWND) |
-| robust access in the summary and the profile line | `RhiLimits.robustText` (`off (the default; ...)`) | `D3D12's own` | `off (OpenGL)` (`robustText`) | `D3D11's own` |
-| occlusion queries (`rhi_occlusion_supported`; `rd_replay_tool --occlusion`, [RENDER.md](RENDER_PERF.md#culling)) | a pool a frame slot, made at the first begin or `rhi_occlusion_prepare` (its range reset a frame), precise where offered | no (an occlusion query heap would be the form) | no (`GL_SAMPLES_PASSED`) | no (`D3D11_QUERY_OCCLUSION`); the tool exits 77 |
+| place | Vulkan | Direct3D 12 | OpenGL | OpenGL ES | Direct3D 11 |
+| --- | --- | --- | --- | --- | --- |
+| `rd__make_shader` (`port/render/rd_replay.c`) | the SPIR-V | the DXIL | the GLSL text (deflated; an entry without one is missing: `shader X has no GLSL build`) | the ESSL text (`glsl_es`; an entry without one is missing: `shader X has no OpenGL ES build`) | the embedded HLSL, compiled by the backend |
+| optional modules (`optionalBuilt`, `rd_replay.c`) and the start's count (`rd__shader_plan`) | every one the table has | every one the table has | only those with GLSL | only those with ESSL (the same set as OpenGL's: `rd_gles_plan`) | every one the table has |
+| the main VU shader's flat outputs (`rd__vu_flat0_init`, `port/render/rd_vu_flat0.c`) | the provoking-corner build | the provoking-corner build | the provoking-corner build | the every-corner twins (the last vertex provokes) | the provoking-corner build |
+| `classOf` (`port/render/rd_profile.c`) | by vendor, tiler and MoltenVK | `PC_D3D12` | `PC_OPENGL` | as OpenGL | `PC_D3D11` |
+| `rd__blend_exact_name` (`port/render/rd_dst_read.c`) | `exact (interlock)` | `exact (rov)` | `exact (interlock)` | never (no interlock, no ROV) | `exact (rov)` |
+| fog buffer path, probe and edge probe depth (`depthRegionCopies`, `port/render/rd_fog_path.c`) | yes | no (a depth only whole) | yes (`glReadPixels` of the depth aspect) | yes (the depth read by `GL_NV_read_depth` or by a draw, `gl_es_read.c`) | no (a texture only into a readback buffer) |
+| fog local path (`rd__fog_local_offered`) | where local read is offered | no | no | as OpenGL | no |
+| pipeline failure text (`failReason`, `port/render/rd_pipeline.c`) | `VkResult <n> (<name>)` | `HRESULT 0x<8 digits>` | `GL error 0x<4 digits>` | as OpenGL | `HRESULT 0x<8 digits>` |
+| VU pre-pass off line (`rd__vu_prepass_init`, `port/render/rd_replay_vu.c`) | the Apple A9/A10 rule (a tile-based GPU takes the pre-pass like any device) | on | on | on (the record drawn into render targets: no vertex stores) | on: the record copied by the backend's compute shader (`d3d11_cmd.c`, [RHI.md](RHI.md#direct3d-11)); off only by its start-up self-test (`off (self-test: ...)`, then `rd: VU pre-pass: self-test failed on Direct3D 11; its last draw: ...`) |
+| window flags (`window_flags`, `port/platform/window_host.c`) | `SDL_WINDOW_VULKAN` | none (the HWND) | `SDL_WINDOW_OPENGL` after `window_gl_attributes` | as OpenGL | none (the HWND) |
+| robust access in the summary and the profile line | `RhiLimits.robustText` (`off (the default; ...)`) | `D3D12's own` | `off (OpenGL)` (`robustText`) | `off (OpenGL ES)` (`robustText`) | `D3D11's own` |
+| occlusion queries (`rhi_occlusion_supported`; `rd_replay_tool --occlusion`, [RENDER.md](RENDER_PERF.md#culling)) | a pool a frame slot, made at the first begin or `rhi_occlusion_prepare` (its range reset a frame), precise where offered | no (an occlusion query heap would be the form) | no (`GL_SAMPLES_PASSED`) | as OpenGL | no (`D3D11_QUERY_OCCLUSION`); the tool exits 77 |
 
 The swapchain format is read from `rhi_swapchain_format` wherever it matters (`rd_present.c`,
 `rd_video.c`): Direct3D 12 and Direct3D 11 report BGRA8, OpenGL RGBA8, Vulkan the surface's
@@ -310,8 +311,23 @@ instead of `RHI_BACKEND_OPENGL`.
 - Shaders without an ES text: the compute entries, the input-attachment and interlock builds, the
   vertex-store builds and `NO_GLSL_ES` ones ([SHADERS.md](SHADERS.md#the-opengl-es-column)); the
   test shader `ps_depth_resolve` has none either (ESSL has no `textureSamples`).
+- The renderer on ES (`port/render/rd_gles.c`, [PIPELINES.md](PIPELINES.md#opengl-es)): every
+  module from the ES column, the start set the same as desktop OpenGL's name for name; the main
+  VU shader's flat outputs from the every-corner twins (the last vertex provokes); the two-pass
+  blend without `GL_EXT_blend_func_extended` (a module with a second output asked for there is
+  refused by the backend: `rhi_gl: shader X: refused: it has a second blend output and this
+  device has no dual-source blending (the caller takes its _nodual twin)`); the UINT views and the
+  stencil read only with a texture view extension. One line at the start says them:
+  `rd: OpenGL ES choices: flat outputs from every corner (...); blend one pass
+  (GL_EXT_blend_func_extended); UINT views on; stencil read through a view`, each part in its
+  other form where the device lacks the extension (`blend in two passes (no
+  GL_EXT_blend_func_extended: the _nodual twins)`, `UINT views off (no texture view extension:
+  ...)`, `stencil read off (...)`).
 - Test fakes (each logged at the start): `ICO_GL_FAKE_NO_EXT=<name,...>` reads extensions away
-  from the driver's list; `ICO_GL_FAKE_VERTEX_SSBO=<n>` replaces the vertex storage block count.
+  from the driver's list; `ICO_GL_FAKE_VERTEX_SSBO=<n>` replaces the vertex storage block count;
+  `ICO_GL_FAKE_PROVOKING_LAST=1` (desktop OpenGL alone) takes flat attributes from the last
+  vertex, as ES does, and reports `provokingLast` (`rhi_gl: ICO_GL_FAKE_PROVOKING_LAST=1: flat
+  attributes from the triangle's last vertex, as OpenGL ES takes them (tests)`).
   `ICO_GL_EXPECT_CONTEXT=es3.2` or `es3.1` ends a test run on any other context.
 
 ## OpenGL 4.2
@@ -418,7 +434,19 @@ run's context line checked). `rhi_gl_gl42_refused` masks `GL_ARB_shader_storage_
 (`MESA_EXTENSION_OVERRIDE`) and expects the refusal naming it; `shaders_glsl_rewrite` runs the
 version line's rewrite over the whole table on the CPU; `rhi_gl_glsl` its cells; `rhi_gl` and
 `shaders_glsl` fail on any 4.2 line (on the driver's own version the path never runs);
-`start_box` the box's text from the notes. `rhi_backend_select` and `rhi_backend_select_es_only`
+`start_box` the box's text from the notes. The renderer on OpenGL ES: `rd_gles_plan` walks the
+start set for an ES device on the CPU (every module the start needs has ES text, the set is
+desktop OpenGL's, a module with a second blend output only with dual-source blending);
+`rd_layout_gles`, `rd_fog_gles`, `rd_tex_gles`, `rd_interp_gles`, `rd_raw_gles`, `rd_msaa_gles`
+and `rd_water_gles` run those tests on llvmpipe's ES 3.2 context with no skip code,
+`rd_raw_gles_nodual` without `GL_EXT_blend_func_extended`, `rd_water_gles_noview` without the
+texture view extensions; `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL
+and on ES at Enhanced 2x, every target byte for byte. Its desktop run takes
+`ICO_GL_FAKE_PROVOKING_LAST=1`: llvmpipe's interpolation of the smooth attributes rounds by the
+provoking rule too, so on the first-vertex rule `fx-gate-102`'s pause-menu text (sprites with no
+flat attribute, bilinear at a fraction of a texel) came out a step apart on 24 SCENE pixels,
+and one pixel of `fx-vu-plain-0300`'s fog at 1440x1080 (Enhanced, the second of two replays);
+the fake alone made both the same bytes. `rhi_backend_select` and `rhi_backend_select_es_only`
 run the dispatcher's selection over fake tables (the names, OpenGL ES last, the aliases, the
 profile, no automatic path to OpenGL ES); `rhi_gl_profile` the real library's ES profile without a context. `rhi_gl_es_needs` checks the
 requirement lines, the read-back plans and the varying pairing on the CPU, `rhi_gl_loader_es` the

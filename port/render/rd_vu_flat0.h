@@ -7,10 +7,14 @@
  * flat outputs (VuVSOut a0, a1, x0, x1, y0, y1, r: the attribute planes)
  * are taken by the rasteriser from the triangle's provoking vertex, its
  * first index value, which is corner 0 in every list the replay draws and
- * on every backend; so the shipped build reads the planes (five record
- * loads) at corner 0 alone, and the later bias's own corner from the record
- * texels the corner's vertex was already read from.  The picture is the
- * same byte for byte (the test rd_vu_flat0_ab).
+ * on every backend but OpenGL ES; so the shipped build reads the planes
+ * (five record loads) at corner 0 alone, and the later bias's own corner
+ * from the record texels the corner's vertex was already read from.  The
+ * picture is the same byte for byte (the test rd_vu_flat0_ab).  OpenGL ES
+ * takes a flat output from the last corner (RhiLimits.provokingLast, no
+ * glProvokingVertex there): the twins below are made in place of the
+ * shipped modules there, every corner computing the same planes (the test
+ * rd_gles_ab holds its picture to desktop OpenGL's).
  *
  * The tests' switch ICO_RD_VU_FLAT0 (docs/port/TESTING_PROGRAMS_RENDER.md;
  * no setting): unset, empty or 1 the shipped build; 0 the twins built with
@@ -54,5 +58,12 @@ int rd_vu_flat0_line(char *buf, size_t size, bool on, const char *missing);
  * shipped one was made; a twin that cannot be made keeps both shipped
  * ones); the line. */
 void rd__vu_flat0_init(void);
+
+/* The start line's text after "rd: " into buf on a device that takes a
+ * flat output from the triangle's last corner (RhiLimits.provokingLast,
+ * OpenGL ES): the twins in place of the shipped modules whatever
+ * ICO_RD_VU_FLAT0 says; missing: the twin that could not be made (NULL:
+ * none) */
+int rd_vu_flat0_last_line(char *buf, size_t size, const char *missing);
 
 #endif
