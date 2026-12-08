@@ -864,7 +864,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in as`, and names the backend at a queue's first request; a backend that does not open (as the
   Android one did when asked from the game's Main fiber) leaves a sign-in FAILED, not
   unavailable, and the next sign-in opens it and signs in; with a kept account the file stays and
-  the queue is tried again after `ICO_RA_HOST_RETRY_MS`, then the token signs in (`ra_host`).
+  the queue is tried again after `ICO_RA_HOST_RETRY_MS`, then the token signs in; the set's list
+  for the Achievements page (`ico_ra_host_achievement_count`, `ico_ra_host_achievement`) is empty
+  before the set, then its three with the server's titles, descriptions and points, locked; an
+  unlock shows at the next vsync; past the end and after sign-out nothing (`ra_host`).
 
 ## port/net/test
 

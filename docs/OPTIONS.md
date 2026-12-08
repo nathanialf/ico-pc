@@ -1040,6 +1040,96 @@ it off. Off stops the pop-up when you earn an achievement. You still earn
 them, and the list shows them. The same switch is also on the Extras
 page, and it is the same setting in both places.
 
+### RetroAchievements
+
+[RetroAchievements](https://retroachievements.org) is a free website that
+keeps achievements for older games. The Achievements list has a
+RetroAchievements part after the game's own achievements. Signing in there
+with your RetroAchievements account means the achievements its community
+made for ICO are earned on your account as you play. They are separate from
+the game's own achievements, which work as before whether you sign in or
+not.
+
+- **Casual mode only.** There is no hardcore mode and no leaderboards.
+- **The European disc only.** RetroAchievements has a set for the European
+  disc. On another disc the list says it has no set for that disc.
+- Where RetroAchievements is not available yet, its row says **Not
+  available** and its page has one line saying so.
+
+**In the list.** Under the **RetroAchievements** heading, the first row is
+your account:
+
+- signed out, it says **Sign in**: choose it to open the sign-in page;
+- signed in, it shows your user name and, once the game has loaded the
+  set, how many of its achievements you have unlocked (for example
+  "12 / 32"). Choose it for the page with **Sign out**.
+
+Once you are signed in and playing the European disc, each of the set's
+achievements follows, with its name and **Unlocked** or **Locked** for your
+account. The line under the list shows what it asks and how many points it
+is worth. Some say **Not checked**: the set has them, but the game
+cannot watch what they ask for, so they cannot be unlocked here.
+The names and descriptions come from RetroAchievements as they are, mostly
+in English; a character the game has no letter for shows as "?". The list
+shows text only, without the achievements' pictures. Back from the sign-in
+page returns to the list, on your account row.
+
+**Sign in.** Choose **User name** and type it, press Enter, type your
+password and press Enter again: that signs you in. (Choosing **Password**
+and then **Sign in** works too.) While you sign in the page says so; going
+back does not stop it. Once you are in, the page shows your user name and
+how many of the set's achievements you have unlocked. If the sign-in fails,
+the page shows why and you can try again. You only sign in once: the game
+signs you in again by itself the next time you play.
+
+**Typing.** Choosing a field, with a button, a click or a tap, types with
+your device's own keyboard:
+
+- On a phone or tablet, the phone's keyboard opens every time, whatever
+  you chose the field with. Paste with the keyboard's own paste. Its Done
+  or Enter key goes on, as Enter does.
+- On a computer, type on the keyboard. Enter goes on, Tab goes to the other
+  field, Escape stops typing, and Ctrl+V (Cmd+V on a Mac) pastes. Where the
+  system has an on-screen keyboard and no keyboard is plugged in (Steam's,
+  for example), it opens.
+- **Done**, at the bottom while you type, stops typing, and so does
+  Triangle.
+
+Only on a computer with no keyboard at all, a grid of letters, digits and
+signs opens under the fields instead: move on it, press Cross to type a
+character, Square to delete the last one, and Triangle when you are done.
+
+A user name takes letters, digits and signs without spaces; a password
+takes those and spaces, and from a keyboard any other character as well.
+The password field asks the keyboard for a password: no suggestions, and
+nothing it learns. The password shows as dots and is never saved.
+
+**Sign out.** Choose **Sign out** and press again to confirm. The game
+forgets your account and sends nothing more.
+
+**What is sent, and when.** Nothing goes over the internet until you sign
+in. After that, the game talks to RetroAchievements only, and sends:
+
+- your user name, and your password once when you sign in (after that, a
+  key RetroAchievements gives in its place);
+- which game you play, worked out from the disc (it names the release, not
+  your copy);
+- each RetroAchievements achievement you unlock, and every two minutes a
+  line about where you are in the game, as RetroAchievements' set describes
+  it;
+- the game's version and your system's name (for example "Windows 11").
+
+Like any website, RetroAchievements sees your internet address. Nothing
+else is sent: no saves, no logs, nothing about your computer. When you sign
+out, all of it stops.
+
+**Where your account is kept.** Your user name and the key are kept in
+`retroachievements-account.txt`, in the same folder as your settings
+([where that is](PORTABLE_MODE.md#where-your-saves-are)). Your password is
+never kept. A bug report never includes this file, and neither does a
+backup, so on another computer or phone you sign in again. Signing out
+deletes it.
+
 ## Extras
 
 On the title screen's Options this page has Music, Models, Credits,
@@ -1209,77 +1299,6 @@ again. If Ico falls or is caught, either choice on the game over screen also
 takes you back to the title screen. Nothing is saved in a test room, it does
 not change your game, and achievements do not count there. You cannot save
 or load a state in a test room.
-
-## RetroAchievements
-
-[RetroAchievements](https://retroachievements.org) is a free website that
-keeps achievements for older games. This page signs you in with your
-RetroAchievements account, so the achievements its community made for ICO
-are earned on your account as you play. They are separate from the game's
-own [Achievements](#achievements), which work as before whether you sign in
-or not.
-
-- **Casual mode only.** There is no hardcore mode and no leaderboards.
-- **The European disc only.** RetroAchievements has a set for the European
-  disc. On another disc the page says it has no set for that disc.
-- Where RetroAchievements is not available yet, the page says so in one
-  line and has nothing else.
-
-**Sign in.** Choose **User name** and type it, press Enter, type your
-password and press Enter again: that signs you in. (Choosing **Password**
-and then **Sign in** works too.) While you sign in the page says so; going
-back does not stop it. Once you are in, the page shows your user name and
-how many of the set's achievements you have unlocked. If the sign-in fails,
-the page shows why and you can try again. You only sign in once: the game
-signs you in again by itself the next time you play.
-
-**Typing.** Choosing a field, with a button, a click or a tap, types with
-your device's own keyboard:
-
-- On a phone or tablet, the phone's keyboard opens every time, whatever
-  you chose the field with. Paste with the keyboard's own paste. Its Done
-  or Enter key goes on, as Enter does.
-- On a computer, type on the keyboard. Enter goes on, Tab goes to the other
-  field, Escape stops typing, and Ctrl+V (Cmd+V on a Mac) pastes. Where the
-  system has an on-screen keyboard and no keyboard is plugged in (Steam's,
-  for example), it opens.
-- **Done**, at the bottom while you type, stops typing, and so does
-  Triangle.
-
-Only on a computer with no keyboard at all, a grid of letters, digits and
-signs opens under the fields instead: move on it, press Cross to type a
-character, Square to delete the last one, and Triangle when you are done.
-
-A user name takes letters, digits and signs without spaces; a password
-takes those and spaces, and from a keyboard any other character as well.
-The password field asks the keyboard for a password: no suggestions, and
-nothing it learns. The password shows as dots and is never saved.
-
-**Sign out.** Choose **Sign out** and press again to confirm. The game
-forgets your account and sends nothing more.
-
-**What is sent, and when.** Nothing goes over the internet until you sign
-in. After that, the game talks to RetroAchievements only, and sends:
-
-- your user name, and your password once when you sign in (after that, a
-  key RetroAchievements gives in its place);
-- which game you play, worked out from the disc (it names the release, not
-  your copy);
-- each RetroAchievements achievement you unlock, and every two minutes a
-  line about where you are in the game, as RetroAchievements' set describes
-  it;
-- the game's version and your system's name (for example "Windows 11").
-
-Like any website, RetroAchievements sees your internet address. Nothing
-else is sent: no saves, no logs, nothing about your computer. When you sign
-out, all of it stops.
-
-**Where your account is kept.** Your user name and the key are kept in
-`retroachievements-account.txt`, in the same folder as your settings
-([where that is](PORTABLE_MODE.md#where-your-saves-are)). Your password is
-never kept. A bug report never includes this file, and neither does a
-backup, so on another computer or phone you sign in again. Signing out
-deletes it.
 
 ## Save states
 

@@ -4,8 +4,9 @@ The port's client for [RetroAchievements](https://retroachievements.org), in cas
 only, as RetroAchievements' terms for this port ask: casual unlocks only, never hardcore; the
 existing set for the original game, used as it is; a clear, unique User-Agent. The library, its
 wrapper, the network layer (Windows and Linux) and the host side that runs them in the game
-(`port/ra/ra_host.c`, "In the running game" below) are in the program; the settings page signs in
-through `port/ra/ra_host.h`. Until someone signs in, or while no account is kept, nothing is made
+(`port/ra/ra_host.c`, "In the running game" below) are in the program; Options > Achievements'
+RetroAchievements section signs in and lists the set through `port/ra/ra_host.h`
+([UI.md](UI.md#retroachievements)). Until someone signs in, or while no account is kept, nothing is made
 and the program makes no network calls.
 
 This page is technical. The port's own 30 achievements (`port/game/achievements.c`) are separate
@@ -389,6 +390,15 @@ the mounted disc's hash, the popup and the port's achievements' suspension.
   vsyncs and pumps the window (`port/platform/main_host.c`): the network queue's answers,
   rc_client's callbacks and events, the frames and the settings page's calls. The status the
   page reads is a plain copy.
+- **The set's list for the Achievements page.** `ico_ra_host_achievement_count` and
+  `ico_ra_host_achievement` (at the end of `ra_host.h`) give the loaded set's core achievements:
+  id, title, description, points, and locked, unlocked (casual) or not checked (rc_client's
+  `RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED`). The copy is taken on the host loop's thread from
+  `rc_client_create_achievement_list` (`ico_ra_achievements` in `ra_client.c`, grouped by lock
+  state, at most `ICO_RA_HOST_ACH_MAX`), again at most once a vsync and whenever the state or the
+  set changes, so an unlock shows at the next vsync; texts are cut at a whole UTF-8 character to
+  `ICO_RA_HOST_ACH_TITLE_MAX` and `_DESC_MAX`. Empty unless signed in with the set
+  `ICO_RA_GAME_READY`. `ra_host_test` `snapshot_list` checks it over the fake backend.
 - **Start and end.** `main_host.c` calls `ico_ra_host_live_start` once the disc is mounted and
   the save state registry is set up, before the boot. With no network backend
   (`ICO_RA_HOST_UNAVAILABLE`: a build with `net_stub.c`, for the run) or no kept account (`ICO_RA_HOST_SIGNED_OUT`) nothing is made: no client, no queue, no
