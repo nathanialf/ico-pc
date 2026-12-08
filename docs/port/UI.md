@@ -28,6 +28,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_audio.h`, `settings_audio.c` | the Audio page's gain rows (Music, Effects, Voice volume): each row's `[audio]` key and its category in the gains (`port/audio/mix_gain.h`) |
 | `port/ui/settings_variants.h`, `settings_variants.c` | the game variants rows' helpers: which options they are, their value text, the disc's note and whether a row shows on the disc ([Gameplay > Chains and Cutscenes](#gameplay--chains-and-cutscenes)) |
 | `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and F6's latch (`settings.c` builds, opens, leaves and ticks the page) |
+| `port/ui/settings_pause_rows.h`, `settings_pause_rows.c` | the pause menu's port rows' places (`ui__pause_geom`, End Game's data place), its Achievements row and where the page was opened from, the Achievements page's shortcut (`ui_settings_achievements_key`, its latch) and the shortcuts' blocked test (`ui_settings_shortcut_blocked`) ([Save states](#save-states): Pause rows) |
 | `port/ui/ui_list.h`, `ui_list.c` | the scrolling list pages (Achievements, Remap, Music) |
 | `port/ui/ui_hint.h`, `ui_hint.c` | a line of button prompts (glyphs and words) |
 | `port/ui/strings.h`, `strings.c`, `strings_{en,fr,de,it,es,ja,ko,zh}.c` | the UI strings, one table per language; the serial notes; the Japanese, Chinese and Korean line-break rules |
@@ -1958,16 +1959,57 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   and the Save screen have no prompt. Its rows' pointer role is `LT_POINTER_SQUARE`: a click (a
   tap) is Square and moves no cursor, and `ui_mouse.c` takes these rows in a layout with no cursor
   whatever the current layout has (the file select has none).
-- **Pause rows** (`placePause`): the port rows (Photo mode while a stage runs, Save states) are
-  chained one `PAUSE_PITCH` (20) apart under Options, or `PAUSE_PITCH_STATES` (16) when the states
-  row shows: Options 50, Photo mode 66, Save states 82, Back 98, End Game 120 where the data has it.
-  A row not shown is masked and skipped by the item links. On a Permadeath journey
-  (`ico_difficulty_states_locked`) the Save states row is greyed (`lt_ext_set_dim`) and still opens
-  the page (Delete), whose status line then reads `UI_STR_DIFF_STATES_SAVE_LOCKED` in place of the
-  note. `pauseRowsOk` accepts Back at 1 or 2 pitches
-  of 20, or (with the row) 1 to 3 of 16, and still wants End Game three pitches of 20 below Options.
-  The boxes keep Options' height, so the letters stay where they are in them and overlap
-  4 lines at the narrower pitch.
+- **Pause rows** (`placePause`, the places in `settings_pause_rows.c`): the port rows, Photo mode
+  (while a stage runs), Save states (with the host) and Achievements (always; `buildEntries` adds it
+  after the journey's lines, so it is the entry layout's last row; it opens the Achievements page,
+  `UI_STR_SECTION_ACHIEVEMENTS`), are chained in that order under Options. A row not shown is
+  masked and skipped by the item links. The places are offsets from the data's own (only Back =
+  Options + 20 is known on every disc, `menu_region_test`), from `ui__pause_geom`:
+
+  | rows shown | pitch | the rows | Back | End Game |
+  | --- | --- | --- | --- | --- |
+  | none | - | - | + 20 (the data's) | its data place |
+  | 1 | 20 (`UI_PAUSE_PITCH`) | + 20 | + 40 | its data place |
+  | 2 | 16 (`UI_PAUSE_PITCH_CLOSE`) | + 16, + 32 | + 48 | its data place |
+  | 3 | 16 | + 16, + 32, + 48 | + 64 | its data place + 16 (`UI_PAUSE_END_DROP`) |
+
+  On the European disc with all three: Options 50, Photo mode 66, Save states 82, Achievements 98,
+  Back 114, End Game 136 (120 in the data); its box ends on line 156, above the lower bar (200),
+  and the rows' boxes end at x 296, left of the journey's lines (x 300). End Game's data place
+  is taken in `repoint` on tables the check accepts (`ui__pause_end_capture`: its place under
+  Options, less the 16 when Back is at + 64, so a second install over moved rows finds the same
+  place), logged when it is found or changes (each build of the menus finds it again) as
+  `settings: the pause menu's End Game is N lines under Options in the data`; before that it is
+  not moved. On a Permadeath journey (`ico_difficulty_states_locked`)
+  the Save states row is greyed (`lt_ext_set_dim`) and still opens the page (Delete), whose
+  status line then reads `UI_STR_DIFF_STATES_SAVE_LOCKED` in place of the note. `pauseRowsOk`
+  accepts Back at 1 or 2 pitches of 20 or 1 to 4 of 16 (`ui__pause_back_ok`), Options and Back
+  linked to Back, Options or any port row, and still wants End Game three pitches of 20 below
+  Options. The boxes keep Options' height, so the letters stay where they are in them and
+  overlap 4 lines at the narrower pitch.
+- **The Achievements row's Back**: the page's first tick (`settingsProc`'s `first` block) sets
+  `ui__ach_set_from_pause` when the layout before it was the pause menu (`s_procLayout`: the row
+  or the shortcut opened it), keeps it when the page comes back from the sign-in page
+  (`ui__ra_ach_back`) and clears it otherwise. `achInput`'s Back (or its Back row) then returns
+  to the pause menu with the cursor on the row (`gameCursorOn`, `statesLeave`'s way), or to Main
+  as before.
+- **The Achievements shortcut** (`ui_settings_achievements_key`, `settings_pause_rows.c`, called
+  by the key delivery): F6's flow below with a latch of its own (`s_achKeyAt`,
+  `UI_ACH_KEY_TICKS` 60) and no Android exclusion. In play it returns 1 (the caller taps Start)
+  and logs `shortcut: Achievements page in play: Start pressed, the pause menu first`;
+  `entryProc` takes the latch once the pause menu's fade-in is done (`ui__ach_key_pause`: the
+  confirm sound, `lt_switch_layout`, `shortcut: Achievements page opened`); on the pause menu it
+  opens at the next tick. On the page `settingsProc` takes it before the list's input and closes
+  the page into the game (`ui__ach_key_close`: what changed saved, the cancel sound,
+  `la_host_resume_play`, the region's play layout, `shortcut: Achievements page closed (back to
+  the game)`). Ignored, each with `shortcut: Achievements page ignored: <why>` (the first 8,
+  then every 100th): the menus are not built, photo mode is open, on the title, the game cannot
+  be paused here, only in play, on the pause menu or on the Achievements page (another Options
+  page included), and a latch older than 60 frames (`the pause menu did not come up within 60
+  frames`). `ui_settings_shortcut_blocked` is the delivery's test before any shortcut: a reason
+  while Remap controls waits for a press or is in the ticks after one
+  (`ui__settings_capture_phase`), while the touch layout editor's page is current, and on the
+  game's Button configuration screen (`layout_key_config`); NULL otherwise.
 - **Entry by F6** (`ui_settings_states_key`, the keyboard only: [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)):
   the press is latched (`settings_states.c` `s_stKeyAt`, the flip it came at); in play the window taps Start first. The
   pause menu's `entryProc` takes the latch once the menu's fade-in is done (`lt_fade_status()`

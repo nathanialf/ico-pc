@@ -561,6 +561,24 @@ void ui_settings_sync_after_state_checkpoint(void);
    page's host, in photo mode, on the title, where the game cannot pause,
    anywhere else, and on Android. */
 int ui_settings_states_key(int startOpensPause);
+/* The Achievements page's shortcut (the key delivery's call,
+   settings_pause_rows.c), as F6 for Save states: startOpensPause is
+   ico_start_opens_pause's answer.  In play the press is latched and 1
+   returned: the caller taps Start and the pause menu opens the page once
+   its fade-in is done; on the pause menu the page opens at its next tick;
+   on the Achievements page it closes the page into the game.  A latch not
+   taken within 60 frames is dropped.  Ignored (0, a "shortcut: Achievements
+   page ignored: <why>" line): before the menus are built, in photo mode, on
+   the title, where the game cannot pause, and anywhere else (another
+   Options page included).  Back on a page opened from the pause menu (its
+   row or the shortcut) returns to the pause menu's Achievements row. */
+int ui_settings_achievements_key(int startOpensPause);
+/* The pause menu's Achievements row, -1 before the build (tests) */
+int ui_settings_achievements_row(void);
+/* Why no shortcut may act now (the key delivery asks first), NULL when one
+   may: Remap controls waiting for a press or in the ticks after one, the
+   touch layout editor open, the game's Button configuration screen shown. */
+const char *ui_settings_shortcut_blocked(void);
 /* Main > Save a picture for a bug report (always shown, directly above
    Developer mode: a player's row, no developer mode needed): fn arms the host's frame dump (window_host.c frame_dump: the
    picture, the frame's rd dump and the log in a zip in the dumps folder,

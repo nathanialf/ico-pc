@@ -51,7 +51,16 @@
  * - every language (the three community tables in English): the labels fit
  *   their boxes, the state's lines wrap to at most four lines and fit a
  *   row's text, the grid's prompts fit a line; the Achievements list's
- *   labels, column heads, marks and header fit, its lines in two lines.
+ *   labels, column heads, marks and header fit, its lines in two lines;
+ * - the pause menu's Achievements row (under Photo mode, the pitch of two
+ *   rows): it opens the page and Back returns to the row, also after the
+ *   sign-in page; from Main, Back returns to Main;
+ * - the shortcut (ui_settings_achievements_key): in play Start first and
+ *   the page after the pause menu's fade-in, on the pause menu the page, on
+ *   the page back to the game, a late press dropped, each ignore (not
+ *   built, the title, photo mode, no pause, a scene, another page) with its
+ *   line; ui_settings_shortcut_blocked during a Remap capture and its
+ *   cooldown, on Button configuration and in the touch layout editor.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "menu_font.h"
@@ -1169,6 +1178,276 @@ static void testSignOut(void)
     press(LT_PAD_TRIANGLE);
 }
 
+/* ------------------------------------------------ the pause menu's row */
+
+#define ACH_KEY_LATE 70 /* frames past the 60 a shortcut's press waits for the pause menu */
+
+/* the menus built fresh on stage (11 a stage, 1 the title), the game's
+   play layout up */
+static void pauseMenus(int stage)
+{
+    stage_no = stage;
+    useConfig("version = 1\n");
+    fakeTables();
+    lt_ext_reset();
+    ui_settings_reset();
+    memset(pad, 0, sizeof(pad));
+    pad[0].ana[0] = pad[0].ana[1] = pad[0].ana[2] = pad[0].ana[3] = 128;
+    NonLinearCameraMove = 2;
+    ui_set_language(UI_LANG_EN);
+    init_layout_texture(2);
+    settle(fxLayout(54), 4);
+}
+
+static void toPause(void)
+{
+    lt_switch_layout(fxLayout(57));
+    CHECK(settle(fxLayout(57), 40), "the pause menu (%d)", current_layout_id);
+}
+
+/* stderr into a file for the length of a call or a few ticks; its text */
+static int s_errFd = -1;
+
+static void logStart(void)
+{
+    char p[1100];
+    path(p, sizeof(p), "settings_ra_pause_log.txt");
+    fflush(stderr);
+    s_errFd = dup(2);
+    CHECK(freopen(p, "wb", stderr) != NULL, "stderr to %s", p);
+}
+
+static const char *logEnd(void)
+{
+    static char text[4096];
+    char p[1100];
+    path(p, sizeof(p), "settings_ra_pause_log.txt");
+    fflush(stderr);
+    dup2(s_errFd, 2);
+    close(s_errFd);
+    clearerr(stderr);
+    text[0] = '\0';
+    FILE *f = fopen(p, "rb");
+    if (f) {
+        const size_t got = fread(text, 1, sizeof(text) - 1, f);
+        text[got] = '\0';
+        fclose(f);
+    }
+    return text;
+}
+
+static const char *s_keyLog;
+
+/* the shortcut pressed: its answer, its line in s_keyLog */
+static int achKey(int startOpensPause)
+{
+    logStart();
+    const int r = ui_settings_achievements_key(startOpensPause);
+    s_keyLog = logEnd();
+    return r;
+}
+
+/* settle on layout with the log of the ticks in s_keyLog */
+static int settleLogged(int layout, int max)
+{
+    logStart();
+    const int ok = settle(layout, max);
+    s_keyLog = logEnd();
+    return ok;
+}
+
+/* The pause menu's Achievements row: under Options with Photo mode (no
+   Save states host here), at the pitch of two rows; Cross opens the page,
+   Back returns to the pause menu on the row, also through the sign-in page
+   and back; from Options' Main, Back still returns to Main. */
+static void testPauseRow(void)
+{
+    const int pause = fxLayout(57), achL = achLayout();
+    ui_settings_set_ra_host(&kHost);
+    setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
+    pauseMenus(11);
+    const int row = ui_settings_achievements_row(), o = fxRow(294);
+    CHECK(row >= LT_GAME_PROPERTY_COUNT && row > ui_settings_photo_row() &&
+              strcmp(lt_ext_row_text(row), ui_str(UI_STR_SECTION_ACHIEVEMENTS)) == 0,
+          "the row %d after Photo mode, \"%s\"", row, lt_ext_row_text(row));
+    toPause();
+    CHECK(lt_ext_prop(ui_settings_photo_row())->dispY == texProperty[o].dispY + 16 &&
+              lt_ext_prop(row)->dispY == texProperty[o].dispY + 32 &&
+              texProperty[fxRow(295)].dispY == texProperty[o].dispY + 48 &&
+              lt_ext_prop(row)->right == achL && !lt_ext_prop(row)->defaultMask,
+          "Photo mode %d, Achievements %d, Back %d under Options %d, the row opens the page",
+          lt_ext_prop(ui_settings_photo_row())->dispY, lt_ext_prop(row)->dispY,
+          texProperty[fxRow(295)].dispY, texProperty[o].dispY);
+
+    /* the row: the page; Back: the pause menu on the row */
+    texLayout[pause].curItem = row;
+    press(lt_ext_confirm_button());
+    CHECK(settle(achL, 60), "the row opens the Achievements page (%d)", current_layout_id);
+    ticks(2);
+    press(lt_ext_port_back_buttons());
+    CHECK(settle(pause, 60) && texLayout[pause].curItem == row,
+          "Back: the pause menu on the row (%d, cursor %d)", current_layout_id,
+          texLayout[pause].curItem);
+
+    /* through the sign-in page and back: still the pause menu's row */
+    texLayout[pause].curItem = row;
+    press(lt_ext_confirm_button());
+    CHECK(settle(achL, 60), "the row again");
+    reopenRa();
+    press(lt_ext_port_back_buttons());
+    CHECK(settle(achL, 60), "the sign-in page's Back: the list (%d)", current_layout_id);
+    ticks(2);
+    press(lt_ext_port_back_buttons());
+    CHECK(settle(pause, 60) && texLayout[pause].curItem == row,
+          "after the sign-in page, Back: the pause menu on the row (%d, cursor %d)",
+          current_layout_id, texLayout[pause].curItem);
+
+    /* from Options' Main: Back to Main, as before */
+    const int mainL = enterMain(0);
+    openPage(mainL, -1, UI_PAGE_ACHIEVEMENTS);
+    press(lt_ext_port_back_buttons());
+    CHECK(settle(mainL, 60) && lt_ext_layout(mainL)->curItem == mainLink(UI_PAGE_ACHIEVEMENTS),
+          "from Main: Back to Main on its row (%d)", current_layout_id);
+    ui_settings_set_ra_host(NULL);
+}
+
+/* The shortcut (ui_settings_achievements_key): in play it asks for Start
+   and the page opens once the pause menu is up (Back then returns to the
+   row); on the pause menu the page opens; again on the page, the game; a
+   press the pause menu does not take within 60 frames is dropped; ignored
+   on the title, in photo mode, from another page, where the game cannot
+   pause and before the menus are built, each with its line. */
+static void testAchKey(void)
+{
+    const int pause = fxLayout(57), play = fxLayout(54);
+    ui_settings_set_ra_host(NULL);
+
+    /* not built */
+    stage_no = 11;
+    lt_ext_reset();
+    ui_settings_reset();
+    CHECK(achKey(1) == 0 &&
+              strstr(s_keyLog, "shortcut: Achievements page ignored: the menus are not built"),
+          "not built: ignored (\"%s\")", s_keyLog);
+
+    /* the title */
+    pauseMenus(1);
+    toPause();
+    CHECK(achKey(0) == 0 && strstr(s_keyLog, "shortcut: Achievements page ignored: on the title"),
+          "the title: ignored (\"%s\")", s_keyLog);
+    ticks(5);
+    CHECK(current_layout_id == pause, "the title: nothing opened (%d)", current_layout_id);
+
+    /* in play: Start asked for; the page after the pause menu's fade-in */
+    pauseMenus(11);
+    const int achL = achLayout(), row = ui_settings_achievements_row();
+    CHECK(current_layout_id == play, "in play (%d)", current_layout_id);
+    CHECK(achKey(1) == 1 &&
+              strstr(s_keyLog, "shortcut: Achievements page in play: Start pressed, the pause "
+                               "menu first"),
+          "in play: Start asked for (\"%s\")", s_keyLog);
+    const int sounds = s_sounds[1];
+    lt_switch_layout(pause); /* what the caller's Start does through la_game_loop */
+    CHECK(settleLogged(achL, 80) && strstr(s_keyLog, "shortcut: Achievements page opened"),
+          "in play: the page after the pause menu (%d; \"%s\")", current_layout_id, s_keyLog);
+    CHECK(s_sounds[1] > sounds, "the page opens with the confirm sound");
+    press(lt_ext_port_back_buttons());
+    CHECK(settle(pause, 60) && texLayout[pause].curItem == row,
+          "Back: the pause menu on the row (%d, %d)", current_layout_id, texLayout[pause].curItem);
+
+    /* on the pause menu: the page; again on the page: the game */
+    CHECK(achKey(0) == 0 && strstr(s_keyLog, "ignored") == NULL,
+          "the pause menu: no Start, nothing ignored (\"%s\")", s_keyLog);
+    CHECK(settle(achL, 60), "the pause menu: the page (%d)", current_layout_id);
+    const int resumes = s_resumes;
+    CHECK(achKey(0) == 0, "the page: no Start");
+    CHECK(settleLogged(play, 60) && s_resumes == resumes + 1 &&
+              strstr(s_keyLog, "shortcut: Achievements page closed (back to the game)"),
+          "the page: back to the game (%d, %d resumes; \"%s\")", current_layout_id,
+          s_resumes - resumes, s_keyLog);
+    ticks(3);
+    CHECK(current_layout_id == play, "and it stays in the game (%d)", current_layout_id);
+
+    /* a press the pause menu does not take in time: dropped */
+    CHECK(achKey(1) == 1, "in play again: Start asked for");
+    ticks(ACH_KEY_LATE);
+    toPause();
+    logStart();
+    ticks(10);
+    s_keyLog = logEnd();
+    CHECK(current_layout_id == pause &&
+              strstr(s_keyLog, "shortcut: Achievements page ignored: the pause menu did not come "
+                               "up within 60 frames"),
+          "too late: the pause menu stays (%d; \"%s\")", current_layout_id, s_keyLog);
+
+    /* where the game cannot pause; a scene; photo mode; another page */
+    lt_switch_layout(play);
+    settle(play, 40);
+    enable_game_pause = 0;
+    CHECK(achKey(1) == 0 && strstr(s_keyLog, "ignored: the game cannot be paused here"),
+          "no pause allowed: ignored (\"%s\")", s_keyLog);
+    enable_game_pause = 1;
+    CHECK(achKey(0) == 0 && strstr(s_keyLog, "ignored: only in play, on the pause menu or on the "
+                                             "Achievements page"),
+          "a scene: ignored (\"%s\")", s_keyLog);
+    toPause();
+    ico_photo_enter();
+    CHECK(achKey(0) == 0 && strstr(s_keyLog, "ignored: photo mode is open"),
+          "photo mode: ignored (\"%s\")", s_keyLog);
+    ico_photo_exit();
+    pauseToMain();
+    const int mainL = ui_settings_page_layout(UI_PAGE_MAIN);
+    const int ctlL = openPage(mainL, -1, UI_PAGE_CONTROLS);
+    CHECK(achKey(0) == 0 && strstr(s_keyLog, "ignored: only in play"), "Controls: ignored (\"%s\")",
+          s_keyLog);
+    ticks(5);
+    CHECK(current_layout_id == ctlL, "Controls: nothing opened (%d)", current_layout_id);
+}
+
+/* ui_settings_shortcut_blocked: NULL in play and on the pause menu; its
+   reasons while Remap controls waits for a press and in the ticks after
+   one, on the game's Button configuration screen and in the touch layout
+   editor */
+static void testShortcutBlocked(void)
+{
+    pauseMenus(11);
+    CHECK(ui_settings_shortcut_blocked() == NULL, "in play: not blocked");
+    toPause();
+    CHECK(ui_settings_shortcut_blocked() == NULL, "the pause menu: not blocked");
+    pauseToMain();
+    const int mainL = ui_settings_page_layout(UI_PAGE_MAIN);
+    const int ctlL = openPage(mainL, -1, UI_PAGE_CONTROLS);
+    const int remapL = openLink(ctlL, UI_PAGE_CONTROLS, UI_PAGE_REMAP);
+    ticks(2);
+    CHECK(ui_settings_shortcut_blocked() == NULL, "Remap controls, no capture: not blocked");
+    press(lt_ext_confirm_button()); /* the first target: its capture */
+    frame(0);
+    const char *why = ui_settings_shortcut_blocked();
+    CHECK(ui_settings_capturing() && why != NULL && strstr(why, "waiting for a press"),
+          "capturing: blocked (\"%s\")", why ? why : "NULL");
+    ico_input_note_press(ICO_SRC_KEY, ICO_KEY_K);
+    frame(0);
+    why = ui_settings_shortcut_blocked();
+    CHECK(why != NULL && strstr(why, "has just taken a press"), "the cooldown: blocked (\"%s\")",
+          why ? why : "NULL");
+    ticks(UI_REMAP_COOLDOWN_TICKS + 2);
+    CHECK(current_layout_id == remapL && ui_settings_shortcut_blocked() == NULL,
+          "after the cooldown: not blocked (%d)", current_layout_id);
+    /* the game's Button configuration screen */
+    lt_switch_layout(ico_region_cur()->layout_key_config);
+    CHECK(settle(ico_region_cur()->layout_key_config, 60), "Button configuration");
+    why = ui_settings_shortcut_blocked();
+    CHECK(why != NULL && strstr(why, "Button configuration"), "Button configuration: \"%s\"",
+          why ? why : "NULL");
+    /* the touch layout editor's page (its layout current: the test) */
+    const int was = current_layout_id;
+    current_layout_id = ui_settings_page_layout(UI_PAGE_TOUCH_LAYOUT);
+    why = ui_settings_shortcut_blocked();
+    current_layout_id = was;
+    CHECK(why != NULL && strstr(why, "touch layout editor"), "the touch editor: \"%s\"",
+          why ? why : "NULL");
+}
+
 /* every language: the labels fit their boxes at 60 % or more (layout_ext.c
    sets a wider label smaller, down to 60 %), the state's lines wrap to at
    most four lines inside a row's text, the prompts fit a line */
@@ -1317,6 +1596,9 @@ int main(int argc, char **argv)
         testAchMouse();
         testSystem();
         testSignOut();
+        testPauseRow();
+        testAchKey();
+        testShortcutBlocked();
         CHECK(ico_region_select("pal") == 0, "the European region again");
         ui_settings_set_ra_host(NULL);
         printf("settings_ra_test %s: %s\n", argv[2], failures ? "failed" : "ok");
@@ -1330,6 +1612,9 @@ int main(int argc, char **argv)
     testSystem();
     testPassword();
     testSignOut();
+    testPauseRow();
+    testAchKey();
+    testShortcutBlocked();
     testLanguages();
     ui_settings_set_ra_host(NULL);
     if (failures) {

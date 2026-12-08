@@ -1092,9 +1092,15 @@ static void testRepoint(void)
               lt_ext_layout(ui_settings_entry_layout(57))->link == -1 &&
               lt_ext_layout(ui_settings_entry_layout(57))->first == ph,
           "57 -> the Photo mode row's layout");
-    CHECK(texProperty[294].downItem == 295 && texProperty[295].upItem == 294 &&
-              texProperty[295].dispY == 70 && lt_ext_prop(ph)->defaultMask,
-          "no stage: the row masked, Options <-> Back as in the PAL data");
+    /* no stage: Photo mode masked, Achievements alone under Options at the
+       game's pitch, Back one pitch lower */
+    const int ach = ui_settings_achievements_row();
+    CHECK(ach > ph && texProperty[294].downItem == ach && lt_ext_prop(ach)->upItem == 294 &&
+              lt_ext_prop(ach)->downItem == 295 && texProperty[295].upItem == ach &&
+              lt_ext_prop(ach)->dispY == 70 && texProperty[295].dispY == 90 &&
+              lt_ext_prop(ph)->defaultMask,
+          "no stage: the row masked, Options -> Achievements (%d) -> Back (%d)",
+          lt_ext_prop(ach)->dispY, texProperty[295].dispY);
     CHECK(texLayout[58].link == -1, "the Options screen's chain untouched");
     CHECK(texProperty[50].downItem == s12 && lt_ext_prop(s12)->upItem == 50, "title 12");
     CHECK(texProperty[51].downItem == s13 && lt_ext_prop(s13)->upItem == 51, "title 13");
@@ -1197,18 +1203,22 @@ static void testPlacement(void)
         CHECK(ng->defaultMask && s->defaultMask && q->defaultMask,
               "title %d: masked by default as New Game", g);
     }
-    /* the pause menu's Photo mode row one pitch under Options while a
-       stage runs, Back one pitch lower, End Game where it was; its letters
+    /* the pause menu's Photo mode row under Options while a stage runs,
+       Achievements under it at the pitch of two rows (16), Back under it,
+       End Game where it was; its letters
        start where Options' do (display_texture's box: x from dispX + 1/4;
        the game row's letters at dispX - 1/4 + the item's left anchor) */
     stage_no = 11;
     ui_settings_install();
     const LtProperty *r294 = &texProperty[294];
     const LtProperty *ph = lt_ext_prop(ui_settings_photo_row());
-    CHECK(ph->dispY == r294->dispY + 20 && texProperty[295].dispY == r294->dispY + 40 &&
-              texProperty[296].dispY == 120 && ph->dispH == r294->dispH && !ph->defaultMask,
-          "pause: Options %d, Photo mode %d, Back %d, End Game %d", r294->dispY, ph->dispY,
-          texProperty[295].dispY, texProperty[296].dispY);
+    CHECK(ph->dispY == r294->dispY + 16 &&
+              lt_ext_prop(ui_settings_achievements_row())->dispY == r294->dispY + 32 &&
+              texProperty[295].dispY == r294->dispY + 48 && texProperty[296].dispY == 120 &&
+              ph->dispH == r294->dispH && !ph->defaultMask,
+          "pause: Options %d, Photo mode %d, Achievements %d, Back %d, End Game %d", r294->dispY,
+          ph->dispY, lt_ext_prop(ui_settings_achievements_row())->dispY, texProperty[295].dispY,
+          texProperty[296].dispY);
     CHECK(lt_ext_row_size(ui_settings_photo_row()) == UI_MENU_TEXT_SIZE,
           "pause: the row at the game rows' size");
     const UiMenuTextItem *it = NULL;
@@ -1226,9 +1236,9 @@ static void testPlacement(void)
     }
     stage_no = 0;
     ui_settings_install();
-    CHECK(texProperty[295].dispY == r294->dispY + 20 &&
+    CHECK(texProperty[295].dispY == r294->dispY + 40 &&
               lt_ext_prop(ui_settings_photo_row())->masked,
-          "no stage: Back in its own place (%d)", texProperty[295].dispY);
+          "no stage: Back under Achievements (%d)", texProperty[295].dispY);
 }
 
 static void testNavigation(void)
@@ -1250,6 +1260,9 @@ static void testNavigation(void)
     lt_switch_layout(57);
     CHECK(settle(57, 40), "the pause menu");
     CHECK(texLayout[57].curItem == 295, "on Back (%d)", texLayout[57].curItem);
+    press(0x1000);
+    CHECK(texLayout[57].curItem == ui_settings_achievements_row(), "up: Achievements (%d)",
+          texLayout[57].curItem);
     press(0x1000);
     CHECK(texLayout[57].curItem == 294, "up: Options (%d)", texLayout[57].curItem);
     press(0x40); /* Cross */
@@ -1364,30 +1377,31 @@ static void testPhoto(void)
     settle(54, 4);
     lt_switch_layout(57);
     CHECK(settle(57, 40), "the pause menu");
-    CHECK(lt_ext_prop(ph)->masked && texProperty[294].downItem == 295 &&
-              texProperty[295].upItem == 294,
+    const int ach = ui_settings_achievements_row();
+    CHECK(lt_ext_prop(ph)->masked && texProperty[294].downItem == ach &&
+              texProperty[295].upItem == ach,
           "no stage: masked and stepped over");
     texLayout[57].curItem = 294;
     press(0x4000);
-    CHECK(texLayout[57].curItem == 295, "no stage: down from Options is Back (%d)",
+    CHECK(texLayout[57].curItem == ach, "no stage: down from Options is Achievements (%d)",
           texLayout[57].curItem);
     stage_no = 11; /* st04a: a stage runs */
     frame(0);
     CHECK(!lt_ext_prop(ph)->masked && texProperty[294].downItem == ph &&
-              lt_ext_prop(ph)->upItem == 294 && lt_ext_prop(ph)->downItem == 295 &&
-              texProperty[295].upItem == ph,
-          "a stage: shown under Options");
-    CHECK(lt_ext_prop(ph)->dispY == texProperty[294].dispY + 20 &&
-              texProperty[295].dispY == texProperty[294].dispY + 40,
-          "one pitch below Options, Back one lower (%d, %d)", lt_ext_prop(ph)->dispY,
-          texProperty[295].dispY);
+              lt_ext_prop(ph)->upItem == 294 && lt_ext_prop(ph)->downItem == ach &&
+              lt_ext_prop(ach)->downItem == 295 && texProperty[295].upItem == ach,
+          "a stage: shown under Options, Achievements under it");
+    CHECK(lt_ext_prop(ph)->dispY == texProperty[294].dispY + 16 &&
+              texProperty[295].dispY == texProperty[294].dispY + 48,
+          "two rows at 16: the row %d, Back %d", lt_ext_prop(ph)->dispY, texProperty[295].dispY);
     texLayout[57].curItem = 294;
     press(0x4000);
     CHECK(texLayout[57].curItem == ph, "down from Options: the row (%d)", texLayout[57].curItem);
     press(0x4000);
-    CHECK(texLayout[57].curItem == 295, "down from the row: Back (%d)", texLayout[57].curItem);
+    CHECK(texLayout[57].curItem == ach, "down from the row: Achievements (%d)",
+          texLayout[57].curItem);
     press(0x1000);
-    CHECK(texLayout[57].curItem == ph, "up from Back: the row (%d)", texLayout[57].curItem);
+    CHECK(texLayout[57].curItem == ph, "up from Achievements: the row (%d)", texLayout[57].curItem);
     press(0x40);
     CHECK(settle(pl, 60) && ico_photo_active(), "Cross: photo mode (%d)", current_layout_id);
     CHECK(lt_ext_layout(pl)->colA == 0.0f && lt_ext_prop(lt_ext_layout(pl)->first)->masked,
@@ -1460,7 +1474,8 @@ static int statLabel(const char *text)
     const LtProp *l = lt_ext_layout(ui_settings_entry_layout(57));
     for (int r = l->first; r < l->last; r++) {
         const char *t = lt_ext_row_text(r);
-        if (r != ui_settings_photo_row() && t && strcmp(t, text) == 0) {
+        if (r != ui_settings_photo_row() && r != ui_settings_achievements_row() && t &&
+            strcmp(t, text) == 0) {
             return r;
         }
     }
@@ -1487,7 +1502,7 @@ static int statsShown(int *placed)
     *placed = 1;
     for (int r = ui_settings_photo_row() + 1; r < l->last; r++) {
         const LtProperty *e = lt_ext_prop(r);
-        if (e->masked) {
+        if (e->masked || r == ui_settings_achievements_row()) {
             continue;
         }
         n++;
@@ -1544,9 +1559,10 @@ static void testPauseStats(void)
     init_layout_texture(2);
     const int ph = ui_settings_photo_row();
     const LtProp *el = lt_ext_layout(ui_settings_entry_layout(57));
+    /* (Achievements, the pause menu's row, is the layout's last) */
     CHECK(el->first == ph && el->last > ph + 2 * 7, "the lines after Photo mode (%d .. %d)",
           el->first, el->last);
-    for (int r = ph + 1; r < el->last; r++) {
+    for (int r = ph + 1; r < el->last && r != ui_settings_achievements_row(); r++) {
         CHECK(lt_ext_prop(r)->defaultMask && !lt_ext_prop(r)->selectable,
               "row %d hidden by default, not selectable", r);
     }
@@ -1599,8 +1615,8 @@ static void testPauseStats(void)
     CHECK(lt_ext_prop(ph)->dispX + lt_ext_prop(ph)->dispW < 300, "Photo mode's box ends at x %d",
           lt_ext_prop(ph)->dispX + lt_ext_prop(ph)->dispW);
     CHECK(texProperty[294].dispX == 40 && texProperty[294].dispY == 50 &&
-              texProperty[295].dispY == 90 && texProperty[296].dispY == 120,
-          "the pause rows at 50, 90, 120 (%d, %d, %d)", texProperty[294].dispY,
+              texProperty[295].dispY == 98 && texProperty[296].dispY == 120,
+          "the pause rows at 50, 98, 120 (%d, %d, %d)", texProperty[294].dispY,
           texProperty[295].dispY, texProperty[296].dispY);
 
     /* the game moves on: the values follow each frame */

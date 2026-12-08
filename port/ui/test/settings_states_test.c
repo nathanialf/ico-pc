@@ -1,5 +1,7 @@
-/* settings_states_test.c: the Save states page, the pause menu's row (no
- * Square prompt there) and the Continue screen's Square prompt (settings.c, "the
+/* settings_states_test.c: the Save states page, the pause menu's rows
+ * (Photo mode, Save states, Achievements: their places with three, two and
+ * one shown, End Game 16 lines lower with three, offsets from the data's
+ * own places; no Square prompt there) and the Continue screen's Square prompt (settings.c, "the
  * Save states page"), over the shared fixture (settings_fixture.h) with a
  * fake UiStatesHost, fake picture textures and a fake Continue screen; the
  * slot picture's box at its own shape (lt_ext_image_fit: 16:9, 4:3 and a
@@ -287,40 +289,83 @@ static void idle(int frames)
 
 /* ------------------------------------------------------------- tests */
 
-/* the pause menu's port rows: Options 50, Photo mode 66, Save states 82,
-   Back 98, End Game 120 with a stage and the host; the game's pitch
-   without the host; the menus' own check (pauseRowsOk) still accepts the
-   tables when they are installed again with the rows moved */
+/* the pause menu's lower bar (the OK and Back glyphs) starts on this line on
+   every disc; the journey's lines on its right from x 300 (pauseStats) */
+#define PAUSE_BAR_Y 200
+#define PAUSE_LINES_X 300
+
+/* the port rows' places on the pause menu: rows {Photo mode, Save states,
+   Achievements} (-1 for one not built or masked), Options at oy, Back and
+   End Game at by and ey; the rows shown are at Options' height and letters,
+   in that order, linked from Options to Back, the masked ones stepped over */
+static void pausePlaces(const char *what, const int rows[3], int oy, int by, int ey)
+{
+    const int o = fxRow(294), b = fxRow(295), e = fxRow(296);
+    const LtProperty *po = &texProperty[o], *pb = &texProperty[b], *pe = &texProperty[e];
+    const int built[3] = {ui_settings_photo_row(), ui_settings_states_row(),
+                          ui_settings_achievements_row()};
+    int prev = o, k = 0;
+    const int pitch = (rows[0] >= 0) + (rows[1] >= 0) + (rows[2] >= 0) >= 2 ? 16 : 20;
+    CHECK(po->dispY == oy && pb->dispY == by && pe->dispY == ey,
+          "%s: Options %d, Back %d, End Game %d (want %d, %d, %d)", what, po->dispY, pb->dispY,
+          pe->dispY, oy, by, ey);
+    for (int i = 0; i < 3; i++) {
+        if (built[i] < 0) {
+            continue;
+        }
+        const LtProperty *r = lt_ext_prop(built[i]);
+        if (rows[i] < 0) {
+            CHECK(r->defaultMask, "%s: row %d masked", what, i);
+            continue;
+        }
+        k++;
+        CHECK(!r->defaultMask && r->dispY == oy + k * pitch && r->dispH == po->dispH &&
+                  r->dispX == po->dispX + 6 && r->dispX + r->dispW < PAUSE_LINES_X,
+              "%s: row %d at %d (want %d), shown, Options' height and letters, ends at x %d", what,
+              i, r->dispY, oy + k * pitch, r->dispX + r->dispW);
+        CHECK(r->upItem == prev &&
+                  (prev == o ? po->downItem : lt_ext_prop(prev)->downItem) == built[i],
+              "%s: row %d after %d in the cursor's walk", what, i, prev);
+        prev = built[i];
+    }
+    CHECK((prev == o ? po->downItem : lt_ext_prop(prev)->downItem) == b && pb->upItem == prev &&
+              pb->downItem == e && pe->upItem == b,
+          "%s: then Back (from %d) and End Game", what, prev);
+    CHECK(pb->dispY + pb->dispH / 2 <= pe->dispY && pe->dispY + pe->dispH / 2 <= PAUSE_BAR_Y,
+          "%s: Back (to line %d) above End Game (%d to %d), above the bar (%d)", what,
+          pb->dispY + pb->dispH / 2, pe->dispY, pe->dispY + pe->dispH / 2, PAUSE_BAR_Y);
+}
+
+/* the pause menu's port rows: with a stage and the host, Options 50, Photo
+   mode 66, Save states 82, Achievements 98, Back 114, End Game 136 (16
+   under its place); two rows at 16 (End Game where the data has it); one
+   at the game's 20; the menus' own check (pauseRowsOk) still accepts the
+   tables when they are installed again with the rows moved; the places
+   are offsets from the data's own (other places in the tables move them
+   alike) */
 static void testPauseRows(void)
 {
     char log[512];
-    const int o = fxRow(294), b = fxRow(295), e = fxRow(296);
+    const int o = fxRow(294), e = fxRow(296);
 
     startMenus(1, 11);
     const int st = ui_settings_states_row(), ph = ui_settings_photo_row();
+    const int ac = ui_settings_achievements_row();
     const int mainL = ui_settings_page_layout(UI_PAGE_MAIN);
-    CHECK(st >= LT_GAME_PROPERTY_COUNT && ph >= LT_GAME_PROPERTY_COUNT && st > ph,
-          "the Save states row (%d) comes after Photo mode (%d)", st, ph);
-    CHECK(strcmp(txt(st), ui_str(UI_STR_STATES)) == 0, "its words \"%s\"", txt(st));
+    CHECK(st >= LT_GAME_PROPERTY_COUNT && ph >= LT_GAME_PROPERTY_COUNT && st > ph && ac > st,
+          "the rows: Photo mode %d, Save states %d, Achievements %d", ph, st, ac);
+    CHECK(strcmp(txt(st), ui_str(UI_STR_STATES)) == 0 &&
+              strcmp(txt(ac), ui_str(UI_STR_SECTION_ACHIEVEMENTS)) == 0,
+          "their words \"%s\", \"%s\"", txt(st), txt(ac));
     CHECK(texProperty[o].right == mainL, "Options opens the menu: the rows were accepted");
     toPause();
-    const LtProperty *po = &texProperty[o], *pb = &texProperty[b];
-    CHECK(po->dispY == 50 && lt_ext_prop(ph)->dispY == 66 && lt_ext_prop(st)->dispY == 82 &&
-              pb->dispY == 98 && texProperty[e].dispY == 120,
-          "pause: Options %d, Photo mode %d, Save states %d, Back %d, End Game %d", po->dispY,
-          lt_ext_prop(ph)->dispY, lt_ext_prop(st)->dispY, pb->dispY, texProperty[e].dispY);
-    CHECK(lt_ext_prop(st)->dispH == po->dispH && lt_ext_prop(st)->dispX == lt_ext_prop(ph)->dispX &&
-              !lt_ext_prop(st)->defaultMask && !lt_ext_prop(ph)->defaultMask,
-          "both rows at Options' height and letters, shown");
-    CHECK(pb->dispY + pb->dispH / 2 <= texProperty[e].dispY,
-          "Back (to line %d) ends above End Game (%d)", pb->dispY + pb->dispH / 2,
-          texProperty[e].dispY);
-    CHECK(po->downItem == ph && lt_ext_prop(ph)->upItem == o && lt_ext_prop(ph)->downItem == st &&
-              lt_ext_prop(st)->upItem == ph && lt_ext_prop(st)->downItem == b && pb->upItem == st,
-          "the cursor walks Options, Photo mode, Save states, Back");
-    CHECK(lt_ext_prop(st)->right == ui_settings_page_layout(UI_PAGE_STATES),
-          "the row opens the Save states page");
-    CHECK(lt_ext_row_size(st) == UI_MENU_TEXT_SIZE, "the row at the game rows' size");
+    const int all[3] = {ph, st, ac};
+    pausePlaces("three rows", all, 50, 114, 136);
+    CHECK(lt_ext_prop(st)->right == ui_settings_page_layout(UI_PAGE_STATES) &&
+              lt_ext_prop(ac)->right == ui_settings_page_layout(UI_PAGE_ACHIEVEMENTS),
+          "the rows open the Save states and Achievements pages");
+    CHECK(lt_ext_row_size(st) == UI_MENU_TEXT_SIZE && lt_ext_row_size(ac) == UI_MENU_TEXT_SIZE,
+          "the rows at the game rows' size");
 
     /* the same tables installed again, the rows where they were left */
     errCapture();
@@ -328,29 +373,42 @@ static void testPauseRows(void)
     errRelease(log, sizeof(log));
     CHECK(strstr(log, "not the expected ones") == NULL && texProperty[o].right == mainL,
           "installed again over the moved rows: accepted (\"%s\")", log);
+    frame(0);
+    pausePlaces("three rows, installed again", all, 50, 114, 136);
 
-    /* no stage: Photo mode out of the way, the row at the first place */
+    /* no stage: Photo mode out of the way, End Game back at its place */
     stage_no = 1;
     lt_switch_layout(fxLayout(54));
     settle(fxLayout(54), 20);
     toPause();
-    CHECK(lt_ext_prop(ph)->defaultMask && !lt_ext_prop(st)->defaultMask &&
-              lt_ext_prop(st)->dispY == 66 && pb->dispY == 82 && po->downItem == st &&
-              lt_ext_prop(st)->upItem == o && pb->upItem == st,
-          "no stage: Save states at %d, Back at %d, Photo mode masked", lt_ext_prop(st)->dispY,
-          pb->dispY);
+    const int noPhoto[3] = {-1, st, ac};
+    pausePlaces("no stage", noPhoto, 50, 98, 120);
 
-    /* no host: the game's pitch, no row, nothing else moved */
+    /* no host: Photo mode and Achievements at 16 */
     startMenus(0, 11);
     toPause();
-    CHECK(ui_settings_states_row() == -1 && lt_ext_prop(ui_settings_photo_row())->dispY == 70 &&
-              texProperty[b].dispY == 90 && texProperty[e].dispY == 120,
-          "no host: Photo mode %d, Back %d, End Game %d, no Save states row",
-          lt_ext_prop(ui_settings_photo_row())->dispY, texProperty[b].dispY, texProperty[e].dispY);
+    CHECK(ui_settings_states_row() == -1, "no host: no Save states row");
+    const int noHost[3] = {ui_settings_photo_row(), -1, ui_settings_achievements_row()};
+    pausePlaces("no host", noHost, 50, 98, 120);
+    /* and no stage: Achievements alone at the game's pitch */
     startMenus(0, 1);
     toPause();
-    CHECK(texProperty[b].dispY == 70 && texProperty[fxRow(294)].downItem == b,
-          "no host, no stage: Back where the data has it");
+    const int alone[3] = {-1, -1, ui_settings_achievements_row()};
+    pausePlaces("no host, no stage", alone, 50, 90, 120);
+
+    /* the data's places elsewhere (Options 46, End Game 124): the same
+       offsets from them */
+    startMenus(1, 11);
+    texProperty[o].dispY = 46;
+    texProperty[fxRow(295)].dispY = 66;
+    texProperty[e].dispY = 124;
+    lt_ext_reset();
+    ui_settings_reset();
+    ui_settings_install();
+    toPause();
+    const int all2[3] = {ui_settings_photo_row(), ui_settings_states_row(),
+                         ui_settings_achievements_row()};
+    pausePlaces("Options 46, End Game 124", all2, 46, 110, 140);
 }
 
 /* Extras: nine rows from both entries, host or not, none of them Save states */
