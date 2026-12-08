@@ -1531,6 +1531,10 @@ settings_light_cn 0.21  # estimate: by hand (LIGHT), local 0.58 s (-O2, unsaniti
 settings_light_jpn 0.28  # estimate: by hand (LIGHT), local 0.75 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
 settings_light_kor 0.34  # estimate: by hand (LIGHT), local 0.93 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
 settings_ntsc 0.03
+settings_ra 0.52  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
+settings_ra_cn 0.21  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
+settings_ra_jpn 0.28  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
+settings_ra_kor 0.34  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
 settings_render 204.82
 settings_render_aug6 0.63
 settings_render_cn 0.62
