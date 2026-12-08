@@ -927,6 +927,11 @@ static void state_file_round_trip(void)
     registry(1);
     CHECK(state_load(path_old) == ICO_STATE_OTHER_BUILD);
     ticks(2);
+    /* case (2) left 9 hits on "Ten frames": cleared first, or the 6 true
+       frames below unlock it before the load under test */
+    ico_ra_host_state_loaded(1);
+    frame();
+    before = s_notices;
     s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
     frames(6);
     ico_ra_host_state_loaded(1);
