@@ -38,6 +38,13 @@ if(Python3_FOUND)
     # strings_sync_selftest checks the tool's parse rules on fixed inputs
     add_test(NAME strings_sync COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/strings_sync.py" --check)
     add_test(NAME strings_sync_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/strings_sync.py" --self-test)
+    # button_pictures: every game button, action and controller source has a button picture
+    # (port/ui/pad_glyphs.cmake, port/assets/buttons) or a row with its reason in
+    # tools/check_button_pictures_allow.txt (tools/check_button_pictures.py --check); a new
+    # target or source added without either fails, and so does a row that went stale;
+    # button_pictures_selftest checks the rules on fixed inputs
+    add_test(NAME button_pictures COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_button_pictures.py" --check)
+    add_test(NAME button_pictures_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_button_pictures.py" --self-test)
 endif()
 
 # font_subset_arimo: the port's main font (tools/subset_font_arimo.py --check):

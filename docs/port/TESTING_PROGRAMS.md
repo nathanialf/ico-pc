@@ -1916,6 +1916,15 @@ The graphics layer's test programs have a page of their own:
   title's attract in `op.c`, whose literals the tool also checks are still in the source), the
   movie rows, the logo pack's and test rooms' models by who uses them, the stream motions and sound
   streams, the debug files. Skipped (77) without the image (`ICO_DISC_IMAGE`, `ICO_DISC_IMAGE_<DISC>`).
+- `button_pictures`, `button_pictures_selftest` (`tools/check_button_pictures.py --check` /
+  `--self-test`, `tools/check_button_pictures_allow.txt`; no C program): reads the targets
+  (`target_names` against the `ICO_T_*` enumerators), the controller sources (`gp_names` against
+  `ICO_GP_*`), `port/ui/pad_glyphs.cmake`'s lists and the `.svg` files of `port/assets/buttons/`.
+  Every (set, target) cell has its file or a row with a reason, every source has a source picture
+  or a row; a listed file that is missing, an `.svg` no list names, a row for something that has a
+  picture or names nothing that exists, and a row with fewer than three words of reason all fail.
+  The self-test runs those rules on fixed in-memory inputs, including a comment inside an enum
+  that starts with an id.
 - `layout_asserts.c`: the generated struct layout asserts, which hold at compile time
   (`layout_asserts`).
 - `gs_blend_test.c` is a standalone CPU program on the GS blender's drift, not a ctest.

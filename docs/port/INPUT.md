@@ -331,6 +331,10 @@ gamepad layout (`south`, `leftshoulder`, `dpup`, `lefttrigger`, the extra button
 `misc6`, the half-axes `leftx-` .. `righty+`, the full pulls `lefttrigger_full` and
 `righttrigger_full`, ...; `gp_names`).
 
+A new target or controller source needs a button picture (`port/ui/pad_glyphs.cmake`) or a row
+with its reason in `tools/check_button_pictures_allow.txt`: the `button_pictures` test fails
+without one.
+
 `ico_bindings_step` (`port/input/bindings.c`):
 
 - Gamepad: a source is down at half its range or more (the triggers through their stages while

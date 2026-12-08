@@ -1156,6 +1156,11 @@ recorded hash must pass with no cause line.
   `strings_sync` until every community table has the new row's line in its end block with the
   current English quoted (`tools/strings_sync.py --write` / `--refresh-comments`;
   `strings_sync_selftest` checks the tool's parse on fixed inputs). A new
+  game button, action or controller source (`target_names`, `gp_names`) needs a button picture
+  (`port/ui/pad_glyphs.cmake`) or a row with its reason in `tools/check_button_pictures_allow.txt`,
+  or `button_pictures` fails (`tools/check_button_pictures.py --check`; a row left behind for
+  something that has a picture fails too; `button_pictures_selftest` checks the rules on fixed
+  inputs). A new
   Japanese character needs `tools/subset_font_ja.py` run again (`font_subset_ja` fails until it
   is), a new Hangul syllable `tools/subset_font_ko.py` (`font_subset_ko`), a new character of the Chinese
   table `tools/subset_font_zh.py` (`font_subset_zh`), a community translation's character outside
