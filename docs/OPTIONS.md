@@ -1493,8 +1493,8 @@ Customize, whatever the difficulty.
   finished game's save, Difficulty starts with that save's rules.
 
 Two things follow from that choice. If you turn New Game+ On before you
-have finished the game, the ending does not offer to save a finished game,
-and finishing counts for the "Once More" achievement. If you turn it Off
+have finished the game, the ending does not offer to save a finished game.
+If you turn it Off
 after finishing, Film effect and Players are not in Options for that
 journey. All of these choices stay with that save.
 
