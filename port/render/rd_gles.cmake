@@ -1,0 +1,131 @@
+# rd_gles.cmake: the renderer on OpenGL ES (port/rhi/gl's ES profile; rd_gles.c,
+# rd_shader_plan.c rd__shader_in_column, rd_vu_flat0.c; docs/port/BACKENDS.md
+# and docs/port/PIPELINES.md, "OpenGL ES"), included from port/render/
+# CMakeLists.txt after rd_gl42.cmake (a file of its own: that file is near
+# the 256 KiB cap, tools/check_no_rom.sh).
+target_sources(ico_render PRIVATE rd_gles.c)
+
+# rd_gles_plan_test (ctest rd_gles_plan): OpenGL ES's start-up shader set
+# walked with no device (rd__shader_plan_walk): every module the start
+# cannot do without has ES text, the set is desktop OpenGL's name for name,
+# a module with a second blend output only with dual-source blending; CPU
+# only.  Exit 77 for a table without the ES column.
+if(ICO_SHADERS_GLSL_ES AND TARGET ico_rhi_opengl)
+    add_executable(rd_gles_plan_test test/rd_gles_plan_test.c)
+    target_compile_options(rd_gles_plan_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_include_directories(rd_gles_plan_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                          "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                          "${CMAKE_SOURCE_DIR}/port/rhi/gl"
+                                                          "${CMAKE_SOURCE_DIR}/port/shaders")
+    target_link_libraries(rd_gles_plan_test PRIVATE ico_render)
+    if(ICO_RUN_TESTS)
+        add_test(NAME rd_gles_plan COMMAND rd_gles_plan_test)
+        set_tests_properties(rd_gles_plan PROPERTIES SKIP_RETURN_CODE 77 LABELS "gles")
+    endif()
+endif()
+
+# <name><suffix> from <name>: its command and environment on OpenGL ES 3.2
+# (ICO_RHI_BACKEND=opengles, ICO_GL_EXPECT_CONTEXT=es3.2: the backend ends
+# the process with exit code 3 unless the context is OpenGL ES 3.2) on
+# llvmpipe, with the words in ARGN added (the tests' fakes), its own folder
+# <build>/gles for the files it writes, three times its timeout, the labels
+# gl and gles.  No skip code is taken from <name>: a 77 here (no device, or
+# a start set without its modules) fails.  A test that takes a Vulkan fake
+# has no twin, as on desktop OpenGL (ico_rd_gl_twin).
+function(ico_rd_gles_twin name suffix)
+    get_property(_cmd GLOBAL PROPERTY "ICO_TEST_COMMAND_${name}")
+    if(NOT _cmd)
+        message(WARNING "ico: ${name} is not a test, no OpenGL ES twin")
+        return()
+    endif()
+    get_test_property(${name} ENVIRONMENT _tenv)
+    set(_genv "ICO_RHI_BACKEND=opengles" "ICO_GL_EXPECT_CONTEXT=es3.2" "LIBGL_ALWAYS_SOFTWARE=1"
+              "SDL_VIDEO_DRIVER=offscreen" ${ARGN})
+    if(_tenv AND NOT _tenv STREQUAL "NOTFOUND")
+        foreach(_e IN LISTS _tenv)
+            if(_e MATCHES "^ICO_VK_(FAKE_|ATTACHMENT_READ)")
+                message(WARNING "ico: ${name} takes a Vulkan fake, no OpenGL ES twin")
+                return()
+            endif()
+            if(_e MATCHES "^(VK_ADD_LAYER_PATH|VK_KHRONOS_VALIDATION_|ICO_VK_VALIDATION)")
+                continue()
+            endif()
+            list(APPEND _genv "${_e}")
+        endforeach()
+    endif()
+    set(_bin "${CMAKE_CURRENT_BINARY_DIR}")
+    get_property(_wd GLOBAL PROPERTY "ICO_TEST_WORKING_DIRECTORY_${name}")
+    if(NOT _wd)
+        set(_wd "${_bin}")
+    endif()
+    string(REPLACE "${_bin}" "${_bin}/gles" _wd "${_wd}")
+    file(MAKE_DIRECTORY "${_wd}")
+    set(_gcmd)
+    foreach(_a IN LISTS _cmd)
+        if(IS_DIRECTORY "${_a}")
+            string(REPLACE "${_bin}" "${_bin}/gles" _a "${_a}")
+            file(MAKE_DIRECTORY "${_a}")
+        else()
+            string(REPLACE "${_bin}" "${_bin}/gles" _a "${_a}")
+        endif()
+        list(APPEND _gcmd "${_a}")
+    endforeach()
+    set(_t ${name}${suffix})
+    add_test(NAME ${_t} COMMAND ${_gcmd} WORKING_DIRECTORY "${_wd}")
+    set_tests_properties(${_t} PROPERTIES ENVIRONMENT "${_genv}")
+    get_test_property(${name} TIMEOUT _to)
+    if(NOT _to OR _to STREQUAL "NOTFOUND")
+        set(_to 1500)
+    endif()
+    math(EXPR _to "${_to} * 3")
+    get_test_property(${name} LABELS _labels)
+    if(NOT _labels OR _labels STREQUAL "NOTFOUND")
+        set(_labels "")
+    endif()
+    set_tests_properties(${_t} PROPERTIES TIMEOUT ${_to} LABELS "${_labels};gl;gles")
+    get_test_property(${name} RUN_SERIAL _serial)
+    if(_serial)
+        set_tests_properties(${_t} PROPERTIES RUN_SERIAL TRUE)
+    endif()
+endfunction()
+
+if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
+   AND ICO_SHADERS_GLSL_ES AND TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+   AND NOT ANDROID)
+    # a small set (about 40 s on the build host's llvmpipe, a cold shader
+    # cache): the attribute layout, the fog, the textures, the
+    # interpolation, the raw path, MSAA and the water (rd_state makes no
+    # device; rd_shadow's minutes are rd_gles_ab's shadow fixture's)
+    foreach(_n rd_layout rd_fog rd_tex rd_interp rd_raw rd_msaa rd_water)
+        if(TEST ${_n})
+            ico_rd_gles_twin(${_n} _gles)
+        endif()
+    endforeach()
+    # the two-pass blend: an ES driver without GL_EXT_blend_func_extended
+    # (the _nodual twins, no module with a second output asked for)
+    if(TEST rd_raw)
+        ico_rd_gles_twin(rd_raw _gles_nodual "ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended")
+    endif()
+    # no texture views: the UINT views and the stencil read off (the
+    # profile's own words)
+    if(TEST rd_water)
+        ico_rd_gles_twin(rd_water _gles_noview
+                         "ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view")
+    endif()
+    # rd_gles_ab (test/rd_gles_ab.cmake): the fixtures of lists/gles.txt on
+    # desktop OpenGL (on OpenGL ES's last-vertex rule, ICO_GL_FAKE_PROVOKING_LAST)
+    # and on OpenGL ES 3.2, Enhanced at 2x, every target byte for byte
+    if(TARGET rd_replay_tool)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab")
+        add_test(NAME rd_gles_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
+        set_tests_properties(rd_gles_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
+                             LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+    endif()
+endif()

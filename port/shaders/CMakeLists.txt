@@ -973,10 +973,12 @@ endforeach()
 # date_clear_ps), and the composite's straight-line entry sprite_straight_date_gt_ps with early
 # fragment tests (sprite_straight.hlsl SS_EARLY), its _nodual twin with it
 ico_add_shader(snap_tile_quad_vs snap_tile.hlsl snap_tile_quad_vs vertex NO_GLSL_ES "Vulkan only")
+# (the composite's two are made only on Vulkan as well, rd_snap_tile.c snSelftestRun: no ES text)
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
-               DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1)
+               DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1 NO_GLSL_ES "Vulkan only")
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
-               DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1 ICO_NO_DUAL=1 SUFFIX _nodual)
+               DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1 ICO_NO_DUAL=1 SUFFIX _nodual
+               NO_GLSL_ES "Vulkan only")
 # the aura's AURA_WORK into WORK0 above 1x by a fixed window of loads (aura_alpha.hlsl over
 # fx_sprite.hlsl's functions, behind fx_rect_vs: 9 x 14 loads at immediate offsets, the alpha
 # alone, no loop; the same bytes as fx_frame_ps's premultiplied add there;

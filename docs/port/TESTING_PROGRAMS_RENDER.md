@@ -174,6 +174,14 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the start-up set and every merge build (the self-test's four kept, 14 after the start with the
   merge on), a start on OpenGL with the pre-pass asked for, with the merge off, with the pre-pass
   off and on Vulkan, and the flag false outside a module (`rd_later`).
+- `rd_gles_plan_test.c` (`rd_gles_plan`; `rd_gles.cmake`, CPU): OpenGL ES's start-up shader set
+  (`rd__shader_plan_walk`, [PIPELINES.md](PIPELINES.md#opengl-es)) with the ES profile's limits and
+  the plain and native draws asked, with and without dual-source blending: every name asked for in
+  the table (an optional one may be absent), made exactly where it has ES text, one without ES text
+  optional and without desktop GLSL, each ES text inflating to `#version 320 es`, a second blend
+  output only with dual-source blending (and some with it), the set desktop OpenGL's name for name
+  with the same count; the control: the interlock twins asked for are named as without ES text
+  (77 for a table without the ES column).
 - `rd_fades_fold_test.c`: the fades fold ([RENDER_POST.md](RENDER_POST.md#the-fades-fold)) on the CPU,
   without a device: `gs_fold_ch` (`gs_math.hlsli`) with no rounding term against `gs_blend_reg_ch`
   of ALPHA 0x44 and 0x64 for every Cs, Cd and factor 0 to 0x80 (a texel stepped at scale 1 is the

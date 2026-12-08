@@ -635,6 +635,17 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
             GL_LOG("shader %s: no memory for its GLSL", name);
             return out;
         }
+        /* a second blend output on a device without dual-source blending:
+           the caller takes the _nodual twin there (the renderer's two-pass
+           form), so asking for this one is its mistake, refused and named
+           (the driver would compile it under its own extension list) */
+        if (!g_gl.limits.dualSourceBlend && strstr(text, "GL_EXT_blend_func_extended")) {
+            GL_LOG("shader %s: refused: it has a second blend output and this device has no "
+                   "dual-source blending (the caller takes its _nodual twin)",
+                   name);
+            free(text);
+            return out;
+        }
     } else if (desc->stage == RHI_STAGE_VERTEX) {
         text = gl_flip_vertex_y(gl_redeclare_per_vertex(text));
     }

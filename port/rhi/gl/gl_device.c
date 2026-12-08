@@ -49,6 +49,9 @@ bool rhi_gl_debug_active(void)
     return s_debugActive;
 }
 
+/* the tests' last-vertex convention on desktop OpenGL (the fakes' list below) */
+#define GL_FAKE_PROVOKING_LAST_ENV "ICO_GL_FAKE_PROVOKING_LAST"
+
 static bool gl_env_on(const char *name)
 {
     const char *v = getenv(name);
@@ -571,6 +574,10 @@ static void gl_fill_limits(void)
     o->driverText = g_gl.driverText;
     o->robustText = "off (OpenGL)";
     o->robustDefaultOff = false;
+    /* the tests' ICO_GL_FAKE_PROVOKING_LAST=1 (desktop OpenGL alone): flat
+       attributes from the last vertex as OpenGL ES takes them (gl_defaults),
+       so rd_gles_ab compares the two profiles under one convention */
+    o->provokingLast = !gl_profile_es() && gl_env_on(GL_FAKE_PROVOKING_LAST_ENV);
     if (gl_profile_es()) {
         gl_fill_limits_es(o);
     }
@@ -1235,7 +1242,8 @@ static void gl_defaults(void)
     glf.Enable(GL_SCISSOR_TEST);
     glf.Disable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
     if (!es) {
-        glf.ProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
+        glf.ProvokingVertex(gl_env_on(GL_FAKE_PROVOKING_LAST_ENV) ? GL_LAST_VERTEX_CONVENTION
+                                                                  : GL_FIRST_VERTEX_CONVENTION);
     }
     glf.DepthRangef(0.0f, 1.0f);
     glf.PixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -1758,7 +1766,11 @@ bool gl_profile_es(void)
  *   ICO_GL_FAKE_NO_EXT=<name,name,...>  gl_has_extension answers no for
  *                                       each (either profile)
  *   ICO_GL_FAKE_VERTEX_SSBO=<n>         an OpenGL ES context's
- *                                       GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS */
+ *                                       GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS
+ *   ICO_GL_FAKE_PROVOKING_LAST=1        desktop OpenGL takes flat
+ *                                       attributes from the last vertex, as
+ *                                       OpenGL ES does (RhiLimits.
+ *                                       provokingLast set) */
 #define GL_FAKE_NO_EXT_ENV "ICO_GL_FAKE_NO_EXT"
 #define GL_FAKE_VERTEX_SSBO_ENV "ICO_GL_FAKE_VERTEX_SSBO"
 
@@ -1799,6 +1811,11 @@ static void gl_fakes_said(void)
         GL_LOG_DIRECT("%s=%s: an OpenGL ES context's vertex shader storage blocks read as %d "
                       "(tests)",
                       GL_FAKE_VERTEX_SSBO_ENV, vs, atoi(vs));
+    }
+    if (!gl_profile_es() && gl_env_on(GL_FAKE_PROVOKING_LAST_ENV)) {
+        GL_LOG_DIRECT("%s=1: flat attributes from the triangle's last vertex, as OpenGL ES "
+                      "takes them (tests)",
+                      GL_FAKE_PROVOKING_LAST_ENV);
     }
 }
 

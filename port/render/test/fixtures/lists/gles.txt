@@ -1,0 +1,14 @@
+# rd_gles_ab (test/rd_gles_ab.cmake): each fixture replayed on llvmpipe on
+# desktop OpenGL and on OpenGL ES 3.2 (the ES shader column, the
+# every-corner flat outputs), Enhanced at 2x; every target byte for byte.
+#
+# the corpus plain scene at frame 300: the VU vertex shaders' storage
+# buffers (the stream, the record, the ring), the pre-pass and its attribute
+# planes (the flat outputs)
+fx-vu-plain-0300
+# the Pixel's opening frame at 21:9: shadow volumes, DATE, the stencil read
+fx-shadow-wide
+# the corpus profile's frame: the pause menu's text sprites, bilinear at a
+# fraction of a texel (on llvmpipe they come out a step apart when the two
+# runs take flat attributes from different corners, though they have none)
+fx-gate-102

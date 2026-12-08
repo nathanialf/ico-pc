@@ -55,8 +55,9 @@ static const char *const s_attach[] = {"date_stencil_ps", "fog_lut_local_ps",
                                        "fog_lut_local_ps_nodual", "fx_local_ps",
                                        "fx_local_mblur_ps"};
 /* NO_GLSL_ES "Vulkan only" (port/shaders/CMakeLists.txt) */
-static const char *const s_vulkan[] = {"snap_tile_quad_vs", "shadow_tile_mask_ps",
-                                       "shadow_tile_mark_ps", "fx_blur4_ps"};
+static const char *const s_vulkan[] = {"snap_tile_quad_vs",   "shadow_tile_mask_ps",
+                                       "shadow_tile_mark_ps", "fx_blur4_ps",
+                                       "snap_tile_comp_ps",   "snap_tile_comp_ps_nodual"};
 #define NAMES(a) (sizeof(a) / sizeof((a)[0]))
 
 static const char *expectedNone(const IcoShaderBlob *b)

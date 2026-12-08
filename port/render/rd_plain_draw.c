@@ -21,12 +21,17 @@
 /* rd_replay_vu.c: a ring range's first qword in t5 */
 bool rd__vu_ring_index(uint64_t off, uint64_t size, uint32_t *out);
 
+/* the list position of a triangle's provoking value (its flat planes):
+   0, or 2 on a device that takes flat outputs from the last corner (file
+   end) */
+static uint32_t planesCorner(void);
+
 /* ------------------------------------------------------------- the state */
 
 /* the bits of a value's verdict byte (PlainVar.ver): at | exact << 2 |
    beside << 3 | culled << 4 (verdictOf), then */
 #define VER_DENSE 32u  /* the corner is its vertex's dense record */
-#define VER_PLANES 64u /* a triangle's first value whose planes hold */
+#define VER_PLANES 64u /* a triangle's provoking value whose planes hold */
 #define VER_KEPT 128u  /* its triangle goes into the list */
 
 /* a draw the workers build: its range of the command's list, its flags, the
@@ -433,6 +438,7 @@ static void prepVar(const PlainCmd *c, Scratch *sc, PlainVar *v, uint8_t *ver, u
     const bool chain = (rule & ICO_VU_TRI_CHAIN) != 0u;
     const bool snapOn = (drawZ & ICO_VU_EXTENDED) != 0u;
     const bool planesOn = c->fr.vp[0] != 0.0f;
+    const uint32_t pk = planesCorner();
     const uint32_t kicks = c->count - 2u, base = c->first + 2u;
     const bool pastCull = chain && c->cb.batch[2] != 0u;
     const uint32_t *vf = c->soa.vf;
@@ -480,7 +486,9 @@ static void prepVar(const PlainCmd *c, Scratch *sc, PlainVar *v, uint8_t *ver, u
                      : (at == 1u || (at == 2u && ((bits & RD_PLAIN_VF_GSOK) != 0u ||
                                                   (snapOn && (bits & RD_PLAIN_VF_SNAP) != 0u)))));
             w |= dense ? VER_DENSE : 0u;
-            if (k == 0u && corner == 0u && !cul && (w & 4u) != 0u && planesOn) {
+            /* the provoking corner's value carries the planes (k == corner:
+               the triangle's own corner pk, as the lists give it) */
+            if (k == pk && corner == pk && !cul && (w & 4u) != 0u && planesOn) {
                 w |= VER_PLANES;
             }
             vv[k] = w;
@@ -497,10 +505,10 @@ static void prepVar(const PlainCmd *c, Scratch *sc, PlainVar *v, uint8_t *ver, u
                 sc->dStamp[jj[k] + (values[t + k] & 3u)] = sc->now;
             }
         }
-        if (keep && (vv[0] & VER_PLANES) != 0u) {
-            sc->dStamp[jj[0]] = sc->dStamp[jj[0] + 1u] = sc->dStamp[jj[0] + 2u] = sc->now;
+        if (keep && (vv[pk] & VER_PLANES) != 0u) {
+            sc->dStamp[jj[pk]] = sc->dStamp[jj[pk] + 1u] = sc->dStamp[jj[pk] + 2u] = sc->now;
         }
-        unshared += 3u * (4u * 16u + 4u) + ((vv[0] & VER_PLANES) != 0u ? 7u * 16u : 0u);
+        unshared += 3u * (4u * 16u + 4u) + ((vv[pk] & VER_PLANES) != 0u ? 7u * 16u : 0u);
     }
     if (count == 0u || hi - lo + 1u > count + 2u) {
         snprintf(v->why, sizeof(v->why), "its vertices spread wider than its list");
@@ -1835,4 +1843,13 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
     }
     free(ins);
     return ok;
+}
+
+/* OpenGL ES takes a flat output from the triangle's last corner
+   (RhiLimits.provokingLast): the planes go with its value 2, in the
+   triangle's own slot (form k 3: plain_corner.hlsl), the same planes */
+static uint32_t planesCorner(void)
+{
+    const RhiLimits *l = g_rd.hasDevice ? rhi_limits() : NULL;
+    return l != NULL && l->provokingLast ? 2u : 0u;
 }
