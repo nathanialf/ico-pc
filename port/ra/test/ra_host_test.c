@@ -282,6 +282,24 @@ static void *none_open(char *why, size_t n)
 
 static const IcoNetBackend k_none = {"none", 0, none_open, fake_perform, fake_close};
 
+/* a backend whose open fails while s_open_fails is above 0 (each failure
+   counts it down), as the Android one did when it was opened from the
+   game's Main fiber: the host must try again, not stay unavailable */
+static int s_open_fails;
+
+static void *flaky_open(char *why, size_t n)
+{
+    if (s_open_fails > 0) {
+        s_open_fails--;
+        snprintf(why, n, "the test's backend did not open (%d more)", s_open_fails);
+        return NULL;
+    }
+    return fake_open(why, n);
+}
+
+static const IcoNetBackend k_flaky = {"test-flaky", ICO_NET_STOP_POLL_MS, flaky_open, fake_perform,
+                                      fake_close};
+
 static int counter(const int *p)
 {
     int v;
@@ -661,6 +679,55 @@ static void token_no_answer(void)
     ico_ra_host_shutdown();
 }
 
+/* the kept account's queue does not open at start: FAILED (not
+   UNAVAILABLE), the file kept, nothing made; after ICO_RA_HOST_RETRY_MS
+   the queue opens and the token signs in */
+static void kept_open_fails(void)
+{
+    const int logins = counter(&B.token_logins);
+    const int opens = counter(&B.opens);
+
+    CHECK(ico_path_kind(s_path, NULL, NULL) == 0); /* kept from the cases above */
+    s_now = 5000.0;
+    s_open_fails = 1;
+    start(&k_flaky);
+    CHECK(status().state == ICO_RA_HOST_FAILED && status().message[0] != '\0');
+    CHECK(!ico_ra_host_session_open() && counter(&B.opens) == opens);
+    ticks(50);
+    CHECK(status().state == ICO_RA_HOST_FAILED && !ico_ra_host_session_open());
+    CHECK(ico_path_kind(s_path, NULL, NULL) == 0); /* kept */
+    s_now += ICO_RA_HOST_RETRY_MS + 1000.0;
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
+    CHECK(counter(&B.token_logins) == logins + 1 && counter(&B.opens) == opens + 1);
+    ico_ra_host_shutdown();
+}
+
+/* a sign-in whose queue does not open: FAILED with a message, the fields
+   offered again; the next sign-in opens it and signs in (no restart) */
+static void sign_in_open_fails(void)
+{
+    const int logins = counter(&B.pw_logins);
+    const int opens = counter(&B.opens);
+    const int performed = counter(&B.performed);
+
+    CHECK(ico_path_kind(s_path, NULL, NULL) < 0); /* none kept (token_refused) */
+    s_open_fails = 1;
+    start(&k_flaky);
+    CHECK(status().state == ICO_RA_HOST_SIGNED_OUT);
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    CHECK(status().state == ICO_RA_HOST_FAILED && status().message[0] != '\0');
+    CHECK(!ico_ra_host_session_open() && counter(&B.opens) == opens);
+    ticks(10);
+    CHECK(counter(&B.performed) == performed && !ico_ra_host_session_open());
+    ico_ra_host_sign_in("Tester", PASSWORD); /* again: the backend opens now */
+    CHECK(status().state == ICO_RA_HOST_SIGNING_IN && counter(&B.opens) == opens + 1);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
+    CHECK(counter(&B.pw_logins) == logins + 1);
+    ico_ra_host_sign_out();
+    CHECK(ico_path_kind(s_path, NULL, NULL) < 0);
+    ico_ra_host_shutdown();
+}
+
 static void token_refused(void)
 {
     int before;
@@ -729,6 +796,14 @@ static void check_log(const char *log)
     CHECK(strstr(buf, "ra: the set reads 3 addresses; the port does not serve 1 of them: "
                       "0x0028FE74") != NULL);
     CHECK(strstr(buf, "ra: the disc's RetroAchievements hash: " HASH) != NULL);
+    /* the backend a queue's first request went through, named once */
+    CHECK(strstr(buf, "net: the first request (to retroachievements.org) goes out through "
+                      "test-fake\n") != NULL);
+    /* a backend that did not open: said, and tried again */
+    CHECK(strstr(buf, "net: no HTTPS on this system (the test's backend did not open (0 "
+                      "more))") != NULL);
+    CHECK(strstr(buf, "ra: the network layer did not open (the line above says why; ") != NULL);
+    CHECK(strstr(buf, "ra: the account is kept; the queue is tried again in ") != NULL);
     for (line = strtok(buf, "\n"); line != NULL; line = strtok(NULL, "\n")) {
         if (strstr(line, "Tester") != NULL) {
             if (strcmp(line, "ra: signed in as Tester") == 0) {
@@ -782,7 +857,9 @@ int main(int argc, char **argv)
             {"unknown_disc", unknown_disc},
             {"kept_token", kept_token},
             {"token_no_answer", token_no_answer},
+            {"kept_open_fails", kept_open_fails},
             {"token_refused", token_refused},
+            {"sign_in_open_fails", sign_in_open_fails},
             {"shutdown_in_flight", shutdown_in_flight},
         };
 

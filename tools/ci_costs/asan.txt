@@ -274,7 +274,7 @@ movie_pad 0.03
 native_frame_check_selftest 0.10
 native_frame_gate_a 71.08  # estimate: 22.73 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 native_frame_gate_b 0.08
-net_queue 0.05  # estimate: by hand (RANET), not run locally (package agents do not build): a loopback HTTP server in the process and the system libcurl, 10 requests (one reply 1 MiB, one 4 MiB + 1 byte) and three shutdowns with a reply held open (at most 5 s each, about 0.05 s expected); skipped without libcurl
+net_queue 0.15  # estimate: by hand (RANET, RAPLAT), not run locally (package agents do not build): a loopback HTTP server in the process and the system libcurl, 10 requests (one reply 1 MiB, one 4 MiB + 1 byte) and three shutdowns with a reply held open (at most 5 s each, about 0.05 s expected); before that, the reply ceiling filled to 4 MiB once and one shutdown through a fake backend waiting in 50 ms slices (about 0.1 s); skipped without libcurl after those
 newlib 0.02
 no_shadows_census 0.31
 no_shadows_disc 0.03
@@ -1530,6 +1530,10 @@ settings_light_cn 0.44  # estimate: by hand (LIGHT), local 0.58 s (-O2, unsaniti
 settings_light_jpn 0.59  # estimate: by hand (LIGHT), local 0.75 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
 settings_light_kor 0.71  # estimate: by hand (LIGHT), local 0.93 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
 settings_ntsc 0.07
+settings_ra 1.09  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
+settings_ra_cn 0.44  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
+settings_ra_jpn 0.59  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
+settings_ra_kor 0.71  # estimate: by hand (RAUI), not run (the program could not be linked in the package session): settings_light's line on this suite, a settings program of the same size (four page walks, the grid, eleven languages' measures)
 settings_render 200.65
 settings_render_aug6 0.72
 settings_render_cn 0.78

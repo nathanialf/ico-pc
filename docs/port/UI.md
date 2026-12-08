@@ -19,6 +19,8 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_unused.h`, `settings_unused.c` | Settings > Extras > Unused content's host: whether each row and the link show, Cross's open ([Extras > Unused content](#extras--unused-content)) |
 | `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, and the set in force once a frame ([The setting](#the-setting)) |
 | `port/ui/settings_stages.h`, `settings_stages.c` | Controls > Trigger stages: the row's query (`ui_settings_set_trigger_stages_query`), whether it shows, its step ([Trigger stages](#trigger-stages)) |
+| `port/ui/settings_ra.h`, `settings_ra.c` | Options > RetroAchievements: the page's host (`ui_settings_set_ra_host`), its rows by the account's state, the character grid, the fields and their wipes, the window's text input side (`ui_settings_ra_text_*`) ([RetroAchievements](#retroachievements)) |
+| `port/platform/window_text.h`, `window_text.c` | the window build's text input for the RetroAchievements page's fields: SDL's text input on and off, the keys and the clipboard ([RetroAchievements](#retroachievements)) |
 | `port/ui/settings_kb2.h`, `settings_kb2.c` | Remap controls with Keyboard for player 2 on: the Player row and Yorda's keys ([Remap controls](#remap-controls)) |
 | `port/ui/settings_remap.h`, `settings_remap.c` | Remap controls' capture (`ui_remap_capture_start`, `ui_remap_capture_step`) and its rows' texts (a target's name, a device's sources) |
 | `port/ui/settings_wrap.h`, `settings_wrap.c` | a menu note broken into lines (`ui__settings_wrap_text`: notes, popups, status lines) |
@@ -203,7 +205,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 
 | page | rows |
 | --- | --- |
-| Main (`UI_PAGE_MAIN`) | Display, Picture (`UI_PAGE_PICTURE`), Effects, Graphics (`UI_PAGE_GRAPHICS`), Graphics driver, Audio, Controls, Gameplay, Language, Menu language, Disc, Achievements, Extras, Save a picture for a bug report, (an rc build on Android: Share a bug report,) Developer (`UI_PAGE_DEVELOPER`), Back |
+| Main (`UI_PAGE_MAIN`) | Display, Picture (`UI_PAGE_PICTURE`), Effects, Graphics (`UI_PAGE_GRAPHICS`), Graphics driver, Audio, Controls, Gameplay, Language, Menu language, Disc, Achievements, Extras, RetroAchievements (`UI_PAGE_RA`), Save a picture for a bug report, (an rc build on Android: Share a bug report,) Developer (`UI_PAGE_DEVELOPER`), Back |
 | Display | Preset, Resolution, Aspect, Window mode, Vsync, Frame rate, Frame rate counter (`UI_OPT_SHOW_FPS`, `[video] show_fps`, Off or On), Video mode, Back |
 | Picture | Anti-aliasing, Downsampling (`UI_OPT_DOWNSAMPLE`, `[video] downsample`, Off or To original size), Upscaling (`UI_OPT_UPSCALE`, `[video] upscaling`, Off, FSR 1.0 or FSR 3.1; the stepper skips FSR 3.1 unless `rd_upscale_temporal_supported()` (`ui_settings_set_temporal_query` in tests), and a saved one the device cannot run reads "FSR 3.1 (off: not available)" and is never rewritten), Upscaling quality (`UI_OPT_UPSCALE_QUALITY`, `[video] upscaling_quality`, Native AA / Quality / Balanced / Performance, shown while FSR 3.1 is offered and chosen) and Sharpness (`UI_OPT_UPSCALE_SHARPNESS`, `[video] upscaling_sharpness`, 0..100 in tens, default 80, held at both ends, shown while Upscaling is FSR 1.0 or a runnable FSR 3.1; one note under the three; the Anti-aliasing value says "(off: FSR 3.1)" while FSR 3.1 runs), Full height, Full height, Filtering, Full pixel, Brightness (pause menu only), CRT filter, CRT strength, Gamma, Picture brightness, Contrast, Saturation (`UI_OPT_TONE_GAMMA`..`UI_OPT_TONE_SATURATION`, `[video] gamma`, `brightness`, `contrast`, `saturation`: 1..100, 50 the game's picture, 1 a press (issue 194), Square puts 50 back, one shared note, 18 rows in all), Texture pack, Model pack (title only), Back |
 | Effects | the six game effects (Glow between frames, `UI_OPT_EFFECT_GLOW_SMOOTH`, Original or Smooth right after Glow, `[video] effect_glow_mode`, greyed by `glowSmoothLocked` at Frame rate Original or with Glow off, its note `UI_STR_EFFECT_GLOW_SMOOTH_NOTE` swapped for `UI_STR_EFFECT_GLOW_SMOOTH_LOCKED` while greyed; Motion blur Off, Original or Smooth, `UI_OPT_EFFECT_MOTION_BLUR`, stepped round with `stepIndex` and its note `UI_STR_EFFECT_MOTION_BLUR_NOTE`; Motion blur strength right after it, `UI_OPT_EFFECT_MOTION_BLUR_STRENGTH`, 10..100 % in tens held at both ends, `[video] effect_motion_blur_strength`, hidden by `optShown` while Motion blur is Off, its note `UI_STR_EFFECT_MOTION_BLUR_STRENGTH_NOTE`) with Fog, Cinematic bars last, Back (no Water reflections row: the reflections take the scene's scale always, `[video] effect_water_sharp` is retired) |
@@ -222,6 +224,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Rules (`UI_PAGE_RULES`) | Time to rescue Yorda (`UI_OPT_PIT_TIME`: `"15 s (Original)"` for Original with the base from `ico_opt_pit_base_seconds`, else `"8 s"`; a second a step, held at 4 and 30), Yorda trips, No hints (`UI_OPT_VAR_NO_HINTS`), Knock-down limit (`UI_OPT_DIFF_KNOCK_LIMIT`: Off, 1 .. 9 around), Knock-downs count (`UI_OPT_DIFF_KNOCK_SCOPE`: Each room, Whole journey; greyed while the limit is Off), Permadeath (`UI_OPT_DIFF_PERMADEATH`, never greyed), Back: the draft's rows |
 | Cutscenes (`UI_PAGE_CUTSCENES`) | Skip the opening (`UI_OPT_SKIP_OPENING`), No cutscene look-around, Keep zoom between shots (`UI_OPT_ZOOM_KEEP`, `[gameplay] zoom_keep_on_cut`; hidden on the North American disc and the 2001 previews: `settings_zoom_keep.c`), Ignore cutscene cameras (`UI_OPT_VAR_*`), Back |
 | Achievements | a list, the popups switch |
+| RetroAchievements (`UI_PAGE_RA`) | no table rows: the page's own rows by the account's state ([RetroAchievements](#retroachievements)) |
 | Extras | Music, Models, Credits, Characters, Unused content (`UI_PAGE_UNUSED`, a link), Add to Steam, Add to the applications menu (`UI_OPT_EXTRAS_DESKTOP`, Linux only), Export textures (`UI_OPT_EXTRAS_EXPORT_TEXTURES`), Back up your data (`UI_OPT_EXTRAS_BACKUP`), Restore from a backup (`UI_OPT_EXTRAS_RESTORE`), Achievement popups, Back |
 | Unused content (`UI_PAGE_UNUSED`) | Test room: arena, Test room: climbing, Attract movie (576 lines), Early show title art (`UI_OPT_UNUSED_ARENA` .. `_ART`, press rows), Back ([Extras > Unused content](#extras--unused-content)) |
 | Music | the music gallery, a list |
@@ -1318,6 +1321,87 @@ default or is already in the file). With a touch screen and a pad with analog tr
 (Light bar shown too) the pause menu's Controls page has twenty-two rows and scrolls ([The window](#the-window));
 the test walks it in all eleven languages (`UI_LANG_TABLES`, the community translations too). ctest
 `settings_stages`.
+
+### RetroAchievements
+
+Options > **RetroAchievements** (`UI_PAGE_RA`, a link on Main after Extras, every platform,
+title and pause) is a page with its own proc and rows (`port/ui/settings_ra.c`, built by
+`ui__ra_build` after the Save states page; `s_pages[UI_PAGE_RA]` has no table rows, so the
+`MAX_ROWS` tables are untouched and `settings.c` only links it and hands its Back to
+`ui__settings_leave_page`). Its host is ra_host.h's three calls (`UiRaHost`: `status`, `signIn`,
+`signOut`; [RA.md](RA.md)), which `port/platform/window_host.c` installs with
+`ui_settings_set_ra_host` and clears at shutdown; without one the page is the unavailable one. The
+proc reads the status once a tick and shows, by state:
+
+| state | rows |
+| --- | --- |
+| `ICO_RA_HOST_UNAVAILABLE` (or no host) | `UI_STR_RA_UNAVAILABLE`, Back |
+| `ICO_RA_HOST_SIGNED_OUT` | `UI_STR_RA_ABOUT`, User name, Password, Sign in (greyed while a field is empty), Back |
+| `ICO_RA_HOST_SIGNING_IN` | `UI_STR_RA_SIGNING_IN` with the name, Back (it cancels nothing) |
+| `ICO_RA_HOST_SIGNED_IN` | `UI_STR_RA_SIGNED_IN` and the set's line (`UI_STR_RA_GAME_*`: none yet, loading, N of M, no set, not fetched), Sign out, Back |
+| `ICO_RA_HOST_FAILED` | `UI_STR_RA_FAILED` with the host's message (`UI_STR_RA_FAILED_PLAIN` without one), User name, Password, Sign in, Back; the cursor on Password |
+
+The state's text is one text row wrapped to the page's width at the note size (four lines at most
+in every language). Sign out takes a second press (the label becomes `UI_STR_RA_SIGN_OUT_AGAIN`);
+moving off the row forgets the first, as Extras > Restore from a backup's confirmation does. The
+state's changes are logged (`settings: RetroAchievements: <state>`).
+
+**Text entry.** Cross, a click or a tap on User name or Password starts typing into it: the fields
+move to the page's first two slots (so a phone's keyboard below leaves them in sight), Sign in, Back
+and the text hide, and Done (`UI_RA_ROW_DONE`, `UI_STR_RA_DONE`) takes Back's slot. How the
+characters come is the window's answer to the page's text query
+(`ui_settings_set_ra_text_query`, asked once a tick while typing, logged when it changes):
+
+- `UI_RA_TEXT_SYSTEM`, the platform's keyboard: nothing more on the page; the cursor waits on Done
+  with no links (the layout's current item, which keeps it an item for the pointer). Cross or a
+  click on Done, Triangle, the back button, Start, Escape or Enter ends typing; Square deletes; the
+  pad moves nothing. `ui_settings_ra_text_system` is 1.
+- `UI_RA_TEXT_GRID` (or no query: the tests, the headless build): a character grid of 13 columns
+  and 8 rows shows three rows at a time (`UI_RA_GRID_*`, 39 cell rows reused as the view scrolls; ▲
+  and ▼ mark rows out of view) with a hint row (Cross Type, Square Delete, Triangle Done). The
+  game's cursor code moves left and right through the cells' links (in a loop); the proc moves up
+  and down (in a loop, the column clamped to the shorter last row) and types, deletes and ends
+  typing (the back button or Start). Done's Up and Down link to the grid's cell (a row with no
+  links that no row names is no item for the pointer: `ui_mouse_geom.c`); a click or Cross on it
+  ends typing, Up or Down from it puts the cursor back on the cell. A fallback while typing moves
+  the cursor from Done to the cell.
+
+Enter on the user name goes on to the password; Enter on the password signs in when the name is
+there and a password typed (with no name it goes on to the user name; with no password the cursor
+waits on the greyed Sign in). Tab goes to the other field.
+
+The characters: the grid is the 95 printable ASCII characters, the space a wide cell of its own. A
+user name takes them without the space; a password takes them with it and, from a keyboard or a
+paste, any other character but a control one (a password is never drawn: a dot a character,
+U+2022); a control character (a pasted line's end) is skipped; anything else, or a full field
+(`UI_RA_USER_MAX`, `UI_RA_PASSWORD_MAX` bytes), is refused with a line under the fields
+(`UI_STR_RA_REFUSED`, `UI_STR_RA_FULL`). The user name is ASCII so the menu font always has it.
+
+The window build's side is `port/platform/window_text.c`. Its `window_text_query` answers
+`UI_RA_TEXT_SYSTEM` where SDL reports a keyboard (`SDL_HasKeyboard`) or on-screen keyboard support
+(`SDL_HasScreenKeyboardSupport`: Android and iOS, Steam's keyboard), else the grid, and the grid
+after a start that failed. Once a pump (`window_text_sync`) it turns SDL's text input on while
+`ui_settings_ra_text_field` names a field, however typing began
+(`SDL_StartTextInputWithProperties`: `SDL_TEXTINPUT_TYPE_TEXT_USERNAME` or
+`SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN`, `SDL_CAPITALIZE_NONE`, autocorrect off, one line), its
+input area the field's box (`ui_settings_ra_text_area` through `ui_mouse_grid_box_unit` to window
+coordinates). On Android and iOS `SDL_HINT_ENABLE_SCREEN_KEYBOARD` is set to "1" first, so the
+system's keyboard opens every time (SDL's default "auto" keeps it closed while a keyboard is
+attached); a computer keeps "auto" (and Steam sets `SDL_HINT_ENABLE_STEAM_SCREEN_KEYBOARD` itself in
+Big Picture). While it is on, `window_text_event` takes `SDL_EVENT_TEXT_INPUT`
+(`ui_settings_ra_text_input`: typed text and a phone keyboard's own paste) and every key press but
+F1 to F12 and Alt+Enter, and the releases of the presses it took: Backspace (repeats too), Enter
+(a phone keyboard's Done), Escape and Android's Back, Tab (`ui_settings_ra_text_key`), Ctrl+V,
+Cmd+V and Shift+Insert (the clipboard's text, the copy wiped before `SDL_free`). The text input
+ended by the system, or a phone's keyboard hidden (`SDL_EVENT_SCREEN_KEYBOARD_HIDDEN`) and not shown
+again within four pumps, ends the typing as Escape does.
+
+**The password** lives in `settings_ra.c`'s buffer only while the page is up. It is never drawn
+and never logged. Every byte is wiped through a volatile pointer right after the host's sign-in call
+and whenever the page closes: Back (`pageClose`), another layout taking the screen
+(`ui__ra_vsync` from `ui_settings_vsync`) and a rebuild (`ui__ra_reset`). The user name is wiped
+with it. Budget: about 58 rows and one layout of the layout extension (`settings_test` keeps its
+margin). ctest `settings_ra` (and `_jpn`, `_kor`, `_cn`), over a fake host.
 
 ## The touch overlay
 

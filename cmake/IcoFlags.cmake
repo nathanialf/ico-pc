@@ -25,7 +25,12 @@ set(ICO_SEMANTIC_OPTIONS
     -fno-fast-math
     -fsigned-char
     -fno-common
-    -fgnu89-inline
+    # C sources only: an Objective-C source takes the system's headers, whose
+    # plain `inline` functions (CoreServices' LongDoubleToSInt64) would each
+    # become an external definition per .m file under this rule, and two .m
+    # files in one program then fail to link ("duplicate symbol
+    # '_LongDoubleToSInt64'": app_icon_mac.m and port/net/net_apple.m).
+    $<$<COMPILE_LANGUAGE:C>:-fgnu89-inline>
 )
 
 # Record layout of the game and data TUs only.

@@ -9,9 +9,10 @@
  *     subdomains are sent; anything else is answered ICO_NET_E_REFUSED
  *     without touching the network.  No redirect is followed.
  *   - TLS and its certificate check are the operating system's (WinHTTP on
- *     Windows, the system's libcurl loaded at run time on Linux); the check
- *     is never switched off.  Android, macOS and iOS have no backend yet:
- *     every request there is answered ICO_NET_E_UNAVAILABLE.
+ *     Windows, the system's libcurl loaded at run time on Linux,
+ *     HttpsURLConnection on Android, NSURLSession on macOS and iOS); the
+ *     check is never switched off.  Without one (Linux without a usable
+ *     libcurl) every request is answered ICO_NET_E_UNAVAILABLE.
  *   - ico_net_submit copies its strings; the reply comes from ico_net_pump
  *     on the thread that calls it, exactly once per accepted request, or
  *     from ico_net_destroy (ICO_NET_E_CLOSED for those that never ran).
@@ -78,7 +79,8 @@ typedef struct IcoNet IcoNet;
 IcoNet *ico_net_create(void);
 /* 1 when requests can be sent */
 int ico_net_available(const IcoNet *net);
-/* the backend's name ("winhttp", "libcurl", "none") */
+/* the backend's name ("winhttp", "libcurl", "HttpsURLConnection",
+   "NSURLSession", "none") */
 const char *ico_net_backend(const IcoNet *net);
 /* the most ico_net_destroy waits for a request in flight, in ms (0 without
    a backend) */
@@ -103,13 +105,34 @@ unsigned int ico_net_pending(const IcoNet *net);
    submitted from a callback meanwhile), then frees. */
 void ico_net_destroy(IcoNet *net);
 
+#ifdef __ANDROID__
+/* Android: finds the app's Java class for HTTPS (net_android.c) and keeps
+   it for the run.  Call at start on the program's main thread, on its own
+   stack (not from a game fiber: Java refuses calls made there); a queue
+   made later, from anywhere, then needs no Java call to open.  0, or -1
+   (ico_net_android_prepare_why says why; a later queue's open tries
+   again where it can).  Logs the success. */
+int ico_net_android_prepare(void);
+const char *ico_net_android_prepare_why(void);
+#endif
+
 /* 1 when url is https:// with RetroAchievements' host (the shipped rule) */
 int ico_net_url_allowed(const char *url);
 
 /* Operating system name and version for the User-Agent: "Windows 11",
-   "Windows 10", "Linux 6.14" (kernel major.minor only); elsewhere platform
-   as given ("Android arm64").  No host name, no user data.  The length. */
+   "Windows 10", "Linux 6.14" (kernel major.minor only), "Android 13"
+   (ro.build.version.release, the property Build.VERSION.RELEASE reads),
+   "macOS 15.2" and "iOS 18.1" (NSProcessInfo operatingSystemVersion,
+   major.minor); platform as given when the version cannot be read.  No host
+   name, no device model, no architecture, no user data.  The length. */
 size_t ico_os_text(char *out, size_t n, const char *platform);
+
+/* "<name> <major>[.<minor>]" from the leading numbers of release ("8.1.0"
+   gives "Android 8.1", "13" gives "Android 13", "18.1.1" "iOS 18.1"); the
+   rest of release is ignored.  0 (out "") when release does not start with
+   a digit, name is not printable ASCII or the text does not fit; else the
+   length. */
+size_t ico_os_version_text(char *out, size_t n, const char *name, const char *release);
 
 #ifdef __cplusplus
 }

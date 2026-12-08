@@ -82,6 +82,19 @@ void ui_mouse_reset(void)
     ico_pointer_reset();
 }
 
+int ui_mouse_grid_box_unit(const float grid[4], float unit[4])
+{
+    const UiMouseView *v = &s_m.view;
+    if (!s_m.haveView) {
+        return 0;
+    }
+    unit[0] = (v->x + grid[0] * v->w / 640.0f) / s_m.outW;
+    unit[1] = (v->y + (grid[1] - 2.0f) * v->h / 448.0f) / s_m.outH;
+    unit[2] = grid[2] * v->w / 640.0f / s_m.outW;
+    unit[3] = grid[3] * v->h / 448.0f / s_m.outH;
+    return 1;
+}
+
 int ui_mouse_menu_active(void)
 {
     return s_m.active && !s_m.hidden;

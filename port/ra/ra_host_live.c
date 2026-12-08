@@ -19,28 +19,35 @@
 #include "../platform/state_registry.h"
 #include "../ui/popup.h"
 #include "ico_version.h" /* ICO_VERSION_LABEL, generated ("" in a development build) */
+#include "ra_account.h"
 #include "ra_hash.h"
 #include "ra_host_live.h"
 #include "ra_host_port.h"
 
-/* what the start's summary line names (window_host.c summary_platform):
-   the User-Agent's system part where ico_os_text has no version to read */
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+
+#include "net.h" /* ico_net_android_prepare */
+#elif defined(ICO_IOS)
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_stdinc.h>
+#endif
+
+/* the User-Agent's system part where ico_os_text cannot read the system's
+   version: the system's name alone (the owner's rule: the system's name and
+   version, never the architecture or the device) */
 static const char *platform_text(void)
 {
 #if defined(__ANDROID__)
-    return "Android arm64";
+    return "Android";
 #elif defined(ICO_IOS)
-    return "iOS arm64";
+    return "iOS";
 #elif defined(__APPLE__)
-    return "macOS arm64";
-#elif defined(_WIN32) && (defined(__aarch64__) || defined(_M_ARM64))
-    return "Windows arm64";
+    return "macOS";
 #elif defined(_WIN32)
-    return "Windows x64";
-#elif defined(__aarch64__)
-    return "Linux arm64";
+    return "Windows";
 #else
-    return "Linux x64";
+    return "Linux";
 #endif
 }
 
@@ -100,14 +107,90 @@ static int notice(const char *title, const char *body)
     return ui_popup_push(title != NULL ? title : "", text);
 }
 
+/* The account's file's folder (docs/port/RA.md, "The account's file"): the
+   user folder beside config.toml, except where that folder is one other
+   apps or the Files app can open.  Android: the user folder is the app's
+   folder on the shared storage (Android/data/<package>/files), which a USB
+   cable reaches and which, up to Android 9, any app with the storage
+   permission may read; the account goes in the app's internal files folder
+   (Context.getFilesDir()), which only the app can read and which the
+   backup rules (res/xml/backup_rules.xml, data_extraction_rules.xml) do
+   not name.  iOS: the user folder is Documents, which the Files app shows
+   (Info.plist UIFileSharingEnabled); the account goes in a folder of its
+   own, retroachievements in SDL's preference folder under Library, which
+   the Files app does not show, marked excluded from iCloud and device
+   backups (ra_account_apple.m) at every start, so the token never travels
+   to another device; when the mark cannot be set the folder is not used
+   (nothing is kept, the sign-in lasts the session).  0, or -1 (out ""). */
+static int account_dir(char *out, size_t n)
+{
+#if defined(__ANDROID__)
+    const char *p = SDL_GetAndroidInternalStoragePath();
+
+    if (p == NULL || p[0] == '\0' || strlen(p) >= n) {
+        out[0] = '\0';
+        return -1;
+    }
+    snprintf(out, n, "%s", p);
+    return 0;
+#elif defined(ICO_IOS)
+    char *p = SDL_GetPrefPath("ico-pc", "ico-pc"); /* made if missing */
+    char why[160];
+    size_t len;
+    int k;
+
+    if (p == NULL) {
+        out[0] = '\0';
+        return -1;
+    }
+    len = strlen(p);
+    while (len > 1 && p[len - 1] == '/') {
+        p[--len] = '\0';
+    }
+    k = snprintf(out, n, "%s/retroachievements", p);
+    SDL_free(p);
+    if (k < 0 || (size_t)k >= n || ico_make_dir(out) != 0) {
+        out[0] = '\0';
+        return -1;
+    }
+    if (ico_ra_account_no_backup(out, why, sizeof(why)) != 0) {
+        fprintf(stderr,
+                "ra: the account's folder %s could not be kept out of backups (%s): no account "
+                "is kept on this device\n",
+                out, why);
+        out[0] = '\0';
+        return -1;
+    }
+    fprintf(stderr, "ra: the account's folder %s is kept out of iCloud and device backups\n", out);
+    return 0;
+#else
+    if (ico_host_pref_dir(out, n) != 0) {
+        out[0] = '\0';
+        return -1;
+    }
+    return 0;
+#endif
+}
+
 void ico_ra_host_live_start(void)
 {
     IcoRaHostEnv env;
     char dir[1024];
 
-    if (ico_host_pref_dir(dir, sizeof(dir)) != 0) {
+    if (account_dir(dir, sizeof(dir)) != 0) {
         dir[0] = '\0';
     }
+#if defined(__ANDROID__)
+    /* the network layer's Java class, found here on the main thread's own
+       stack before the boot: a sign-in from the Settings page runs in the
+       game's Main fiber, where Java refuses calls (net_android.c) */
+    if (ico_net_android_prepare() != 0) {
+        fprintf(stderr,
+                "net: the app's Java side for HTTPS was not found at start: %s; looked for "
+                "again when a queue is made on a thread's own stack\n",
+                ico_net_android_prepare_why());
+    }
+#endif
     memset(&env, 0, sizeof(env));
     env.peek = ico_gs_peek;
     env.dir = dir;

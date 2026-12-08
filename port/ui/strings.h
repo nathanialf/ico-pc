@@ -1146,6 +1146,35 @@ typedef enum UiStrId {
     UI_STR_PAD_L2_HALF,
     UI_STR_PAD_R2_HALF,
     UI_STR_GRAPHICS_KEEP_WAIT,
+    /* v0.12.2, Options > RetroAchievements (settings_ra.c): the Main row and
+       the page's header, what it is, the fields, Sign in and Sign out, the
+       states' lines (a %s is the user name or the server's message; the set's
+       line has the unlocked and the total, in that order), the grid's
+       refusals and prompts, the space cell; the community tables carry
+       English */
+    UI_STR_SECTION_RA,
+    UI_STR_RA_ABOUT,
+    UI_STR_RA_UNAVAILABLE,
+    UI_STR_RA_USER,
+    UI_STR_RA_PASSWORD,
+    UI_STR_RA_SIGN_IN,
+    UI_STR_RA_SIGNING_IN,
+    UI_STR_RA_SIGNED_IN,
+    UI_STR_RA_FAILED,
+    UI_STR_RA_FAILED_PLAIN,
+    UI_STR_RA_SIGN_OUT,
+    UI_STR_RA_SIGN_OUT_AGAIN,
+    UI_STR_RA_GAME_NONE,
+    UI_STR_RA_GAME_LOADING,
+    UI_STR_RA_GAME_READY,
+    UI_STR_RA_GAME_UNKNOWN,
+    UI_STR_RA_GAME_FAILED,
+    UI_STR_RA_REFUSED,
+    UI_STR_RA_FULL,
+    UI_STR_RA_TYPE,
+    UI_STR_RA_DELETE,
+    UI_STR_RA_DONE,
+    UI_STR_RA_SPACE,
     UI_STR_COUNT
 } UiStrId;
 

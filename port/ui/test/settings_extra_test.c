@@ -859,7 +859,7 @@ static void testGpuDriver(void)
     }
     CHECK(an22bLink() >= 0 && ui_settings_row_shown(an22bLink()), "Adreno again: the link shows");
 
-    /* the Main page with the link and Developer mode: thirteen rows, in
+    /* the Main page with the link and Developer mode: fourteen rows, in
        the window */
     ico_opt_set_developer_mode(1);
     for (int k = 0; k < 4; k++) {
@@ -868,10 +868,10 @@ static void testGpuDriver(void)
     {
         int labels[20], shown = 0;
         const int n = ui_settings_page_rows(UI_PAGE_MAIN, labels, NULL, NULL, 20);
-        CHECK(ui_settings_page_scroll(UI_PAGE_MAIN, &shown, NULL, NULL) == 1 && shown == 13,
-              "thirteen rows shown, the page scrolls (%d)", shown);
+        CHECK(ui_settings_page_scroll(UI_PAGE_MAIN, &shown, NULL, NULL) == 1 && shown == 14,
+              "fourteen rows shown, the page scrolls (%d)", shown);
         const LtProperty *back = lt_ext_prop(labels[n - 1]);
-        CHECK(!back->defaultMask && back->dispY == winBackY(13), "Back at %d", back->dispY);
+        CHECK(!back->defaultMask && back->dispY == winBackY(14), "Back at %d", back->dispY);
         checkPageFits(UI_PAGE_MAIN, "Main (Graphics driver, developer mode)");
     }
     ico_opt_set_developer_mode(0);
@@ -1382,7 +1382,8 @@ static int fakeDiscPresent(const char *archiveName)
    with two or more (the step visits only discs with game data), after Menu language; European disc / Japanese disc, written
    to [game] disc (read at the next start) with its note; with no pin it
    shows the disc playing.  With every Main row shown (the Graphics driver
-   link, Language, Disc and the Picture and Developer links: fourteen) the rows are
+   link, Language, Disc and the Picture, RetroAchievements and Developer links:
+   fifteen) the rows are
    10 apart and the page fits. */
 static void testDiscRow(void)
 {
@@ -1490,7 +1491,7 @@ static void testDiscRow(void)
     s_discHave = 3u;
     ui_settings_set_disc_handler(fakeDiscPresent);
 
-    /* every Main row: fourteen, 10 apart, Back's box inside the page */
+    /* every Main row: fifteen, 10 apart, Back's box inside the page */
     s_gpuN = 0;
     s_gpuSel = -1;
     s_gpuFailed = -1;
@@ -1512,8 +1513,8 @@ static void testDiscRow(void)
             }
         }
         const LtProperty *back = lt_ext_prop(labels[n - 1]);
-        CHECK(shown == 14, "disc: every Main row shown (%d of %d)", shown, n);
-        CHECK(back->dispY == winBackY(14), "disc: fourteen rows, Back in the last slot (%d)",
+        CHECK(shown == 15, "disc: every Main row shown (%d of %d)", shown, n);
+        CHECK(back->dispY == winBackY(15), "disc: fifteen rows, Back in the last slot (%d)",
               back->dispY);
         CHECK(back->dispY + back->dispH <= 226, "disc: Back's box ends at %d",
               back->dispY + back->dispH);
@@ -1792,8 +1793,8 @@ static void testExportTextures(void)
    mode on or off does not hide it; Cross calls the handler once (the host
    arms its frame dump) and shows the popup, the cursor staying on the
    page.
-   With every Main row shown (the Graphics driver link, Disc and the Picture and
-   Developer links: fifteen) the rows are 10 apart from 30 and the page
+   With every Main row shown (the Graphics driver link, Disc and the Picture,
+   RetroAchievements and Developer links: sixteen) the rows are 10 apart from 30 and the page
    fits.  The label fits its box in every language and every string is
    translated. */
 static int s_reportCalls;
@@ -1869,7 +1870,7 @@ static void testReportPicture(void)
     CHECK(current_layout_id == mainL, "report picture: stays on the page");
     ui_popup_reset();
 
-    /* every Main row: fifteen, from 30, 10 apart, Back's box inside */
+    /* every Main row: sixteen, from 30, 10 apart, Back's box inside */
     s_gpuN = 0;
     s_gpuSel = -1;
     s_gpuFailed = -1;
@@ -1889,9 +1890,9 @@ static void testReportPicture(void)
             shown += ui_settings_row_shown(labels[i]);
         }
         const LtProperty *back = lt_ext_prop(labels[n - 1]);
-        CHECK(shown == 15, "report picture: every Main row shown (%d of %d)", shown, n);
-        CHECK(back->dispY == winBackY(15),
-              "report picture: fifteen rows, Back in the last slot (%d)", back->dispY);
+        CHECK(shown == 16, "report picture: every Main row shown (%d of %d)", shown, n);
+        CHECK(back->dispY == winBackY(16),
+              "report picture: sixteen rows, Back in the last slot (%d)", back->dispY);
         CHECK(back->dispY + back->dispH <= 226, "report picture: Back's box ends at %d",
               back->dispY + back->dispH);
         checkPageFits(UI_PAGE_MAIN, "Main (every row, Save a picture)");
@@ -1922,7 +1923,7 @@ static void testReportPicture(void)
 /* Main > Share a bug report, an rc build's row alone (ICO_RC_TOOLS, the
    release candidates' tooling; docs/BUILDING.md).  rc_tools_off: in the
    default build, on a phone with every other Main row shown and a share
-   handler set, the page has its fifteen rows shown (sixteen built: the
+   handler set, the page has its sixteen rows shown (seventeen built: the
    Graphics link hides, a phone's build linking Vulkan alone), none of them
    the share row,
    and no string of the English table is its text (a release has no such
@@ -1930,7 +1931,7 @@ static void testReportPicture(void)
    ICO_RC_TOOLS: the row shows on a phone with a handler, directly below
    Save a picture for a bug report, with its note; not on a desktop, not
    without a handler; Cross calls the handler once and stays on the page;
-   the sixteen rows are 10 apart from 26 and the page fits; the label
+   the seventeen rows are 10 apart from 26 and the page fits; the label
    fits and both strings are translated. */
 static int s_shareCalls;
 
@@ -1979,8 +1980,8 @@ static void testShareReport(void)
         textRow = strcmp(lt_ext_row_text(labels[i]), kText) == 0 ? i : textRow;
     }
 #if !ICO_RC_TOOLS
-    CHECK(n == 16 && shown == 15,
-          "rc_tools_off: Main has its fifteen rows shown on a phone with a share handler (%d, %d "
+    CHECK(n == 17 && shown == 16,
+          "rc_tools_off: Main has its sixteen rows shown on a phone with a share handler (%d, %d "
           "shown)",
           n, shown);
     CHECK(textRow < 0, "rc_tools_off: no Main row is \"%s\" (row %d)", kText, textRow);
@@ -1997,7 +1998,7 @@ static void testShareReport(void)
         at = labels[i] == row ? i : at;
         picAt = labels[i] == pic ? i : picAt;
     }
-    CHECK(n == 17 && shown == 16, "rc tools: sixteen Main rows shown on a phone (%d, %d)", n,
+    CHECK(n == 18 && shown == 17, "rc tools: seventeen Main rows shown on a phone (%d, %d)", n,
           shown);
     CHECK(row >= 0 && an22bShown(UI_PAGE_MAIN, UI_OPT_SHARE_REPORT) && at == textRow,
           "rc tools: the row shows as \"%s\" (%d, %d)", kText, at, textRow);
@@ -2007,7 +2008,7 @@ static void testShareReport(void)
           "rc tools: the row has its note");
     {
         const LtProperty *back = lt_ext_prop(labels[n - 1]);
-        CHECK(back->dispY == winBackY(16), "rc tools: sixteen rows, Back in the last slot (%d)",
+        CHECK(back->dispY == winBackY(17), "rc tools: seventeen rows, Back in the last slot (%d)",
               back->dispY);
         CHECK(back->dispY + back->dispH <= 226, "rc tools: Back's box ends at %d",
               back->dispY + back->dispH);

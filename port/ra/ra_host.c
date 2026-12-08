@@ -45,7 +45,8 @@ static struct {
     IcoRaHostGame game;
     char user[ICO_RA_HOST_USER_MAX];
     char message[ICO_RA_HOST_MESSAGE_MAX];
-    int unavailable; /* no backend, or it could not start */
+    int unavailable; /* this build has no backend (net_stub.c): for the run */
+    int open_failed; /* the backend did not open: the next sign-in tries again */
 
     IcoRaAccount kept; /* the kept account while its sign-in is retried */
     int by_token;      /* the sign-in in flight uses the kept token */
@@ -153,7 +154,10 @@ static void drop_session(void)
 
 static void on_event(void *user, const IcoRaEvent *ev);
 
-/* the queue and the client; 0, or -1 (UNAVAILABLE set, nothing kept) */
+/* the queue and the client; 0, or -1 (FAILED set, nothing made).  A
+   backend that did not open is not final: the next sign-in (or the kept
+   account's retry) makes the queue again, so a failure that passes needs
+   no restart; only a build without a backend is UNAVAILABLE for the run. */
 static int open_session(void)
 {
     IcoRaHost host;
@@ -166,14 +170,15 @@ static int open_session(void)
     if (H.net == NULL || !ico_net_available(H.net)) {
         ico_net_destroy(H.net);
         H.net = NULL;
-        H.unavailable = 1;
-        H.state = ICO_RA_HOST_UNAVAILABLE;
+        H.open_failed++;
+        H.state = ICO_RA_HOST_FAILED;
         H.game = ICO_RA_GAME_NONE;
         H.user[0] = '\0';
-        set_message("This system offers no secure connection the game can use (on Linux, the "
-                    "libcurl library), so RetroAchievements is unavailable.");
-        fprintf(stderr, "ra: unavailable: the network layer has no HTTPS here (the line above "
-                        "says why); nothing is sent\n");
+        set_message("No secure connection could be opened. Try signing in again.");
+        fprintf(stderr,
+                "ra: the network layer did not open (the line above says why; %d time%s this "
+                "run); nothing is sent; the next sign-in tries again\n",
+                H.open_failed, H.open_failed == 1 ? "" : "s");
         return -1;
     }
     ico_os_text(os, sizeof(os), H.platform);
@@ -286,6 +291,21 @@ static void on_login(void *user, int ok, const char *error)
     H.drop_due = 1;
 }
 
+/* the kept account's queue did not open: the file stays, tried again
+   after ICO_RA_HOST_RETRY_MS (or at a sign-in) */
+static void open_retry_later(void)
+{
+    char text[ICO_RA_HOST_MESSAGE_MAX];
+
+    snprintf(text, sizeof(text),
+             "No secure connection could be opened; trying again in %d minutes.", retry_minutes());
+    set_message(text);
+    H.retry = 1;
+    H.retry_at = now_ms() + ICO_RA_HOST_RETRY_MS;
+    fprintf(stderr, "ra: the account is kept; the queue is tried again in %d minutes\n",
+            retry_minutes());
+}
+
 static void token_sign_in(void)
 {
     H.by_token = 1;
@@ -307,9 +327,11 @@ void ico_ra_host_sign_in(const char *user, const char *password)
         set_message("Enter the user name and the password.");
         return;
     }
-    /* a new sign-in replaces whatever session there was */
+    /* a new sign-in replaces whatever session there was (and a kept
+       account's retry) */
     drop_session();
     memset(&H.kept, 0, sizeof(H.kept));
+    H.retry = 0;
     H.game = ICO_RA_GAME_NONE;
     if (open_session() != 0) {
         return;
@@ -334,6 +356,7 @@ void ico_ra_host_sign_out(void)
     drop_session();
     gone = ico_ra_account_remove(H.path) == 0;
     memset(&H.kept, 0, sizeof(H.kept));
+    H.retry = 0;
     H.notice_n = 0;
     H.game = ICO_RA_GAME_NONE;
     H.user[0] = '\0';
@@ -542,8 +565,9 @@ void ico_ra_host_start(const IcoRaHostEnv *env)
         return;
     }
     if (open_session() != 0) {
-        /* UNAVAILABLE; the file is kept for a system that has HTTPS */
-        memset(&H.kept, 0, sizeof(H.kept));
+        /* the file is kept and the kept sign-in tried again later, as for
+           no answer */
+        open_retry_later();
         return;
     }
     token_sign_in();
@@ -602,6 +626,15 @@ void ico_ra_host_vsync(unsigned int main_ticks, unsigned int vsyncs)
     }
     if (H.drop_due) {
         drop_session();
+    }
+    if (H.ra == NULL && H.retry == 1 && now_ms() >= H.retry_at && H.kept.token[0] != '\0') {
+        /* the kept account's queue did not open at start: again */
+        H.retry = 0;
+        if (open_session() == 0) {
+            token_sign_in();
+        } else {
+            open_retry_later();
+        }
     }
     if (H.ra == NULL) {
         pump_notices();
