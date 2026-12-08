@@ -223,16 +223,21 @@ static int file_count(const char *needle)
 typedef struct PeekWant {
     unsigned int stageNo, gflags, gameClear, layout, preview;
     int rows, flagBytes, previewBytes;
+    unsigned int stageRequest; /* stageMgrMsg.stage: RetroAchievements' "Map ID" */
 } PeekWant;
 
 static const PeekWant kPeekWant[] = {
-    {0x00639D10u, 0x002A50C0u, 0x0063AA00u, 0x0063B60Cu, 0x0029B9D0u, 14, 50, 24}, /* pal */
-    {0x00633810u, 0x002A2FC0u, 0x006344C8u, 0x006350BCu, 0x002998C0u, 13, 50, 24}, /* jpn */
-    {0x00633610u, 0x002A3040u, 0x006342D8u, 0x00634ECCu, 0x00299940u, 13, 50, 24}, /* kor */
-    {0x00631990u, 0x0028A520u, 0, 0x0063314Cu, 0x00280F78u, 12, 46, 16},           /* ntsc */
-    {0x0062BB10u, 0x00286890u, 0, 0x0062D28Cu, 0x0027D2F8u, 12, 46, 16},           /* aug6 */
-    {0x00679410u, 0x00272D30u, 0, 0x0067AB3Cu, 0x002695B8u, 12, 44, 16},           /* jun26 */
-    {0x00633890u, 0x002A3040u, 0x00634548u, 0x0063513Cu, 0x00299940u, 13, 50, 24}, /* cn */
+    {0x00639D10u, 0x002A50C0u, 0x0063AA00u, 0x0063B60Cu, 0x0029B9D0u, 15, 50, 24,
+     0x0028FE74u}, /* pal */
+    {0x00633810u, 0x002A2FC0u, 0x006344C8u, 0x006350BCu, 0x002998C0u, 14, 50, 24,
+     0x0028DD74u}, /* jpn */
+    {0x00633610u, 0x002A3040u, 0x006342D8u, 0x00634ECCu, 0x00299940u, 14, 50, 24,
+     0x0028DDF4u},                                                                    /* kor */
+    {0x00631990u, 0x0028A520u, 0, 0x0063314Cu, 0x00280F78u, 13, 46, 16, 0x002757D4u}, /* ntsc */
+    {0x0062BB10u, 0x00286890u, 0, 0x0062D28Cu, 0x0027D2F8u, 13, 46, 16, 0x00271B54u}, /* aug6 */
+    {0x00679410u, 0x00272D30u, 0, 0x0067AB3Cu, 0x002695B8u, 13, 44, 16, 0x0025DE54u}, /* jun26 */
+    {0x00633890u, 0x002A3040u, 0x00634548u, 0x0063513Cu, 0x00299940u, 14, 50, 24,
+     0x0028DDF4u}, /* cn */
 };
 /* IosMcPreviewInfo's play time word on each disc, in config/regions.txt's
    order, as literals: [2] on the European program's discs (la_playtime_count
@@ -298,6 +303,7 @@ static void test_view(void)
         g.stage_no = 0x11223344;
         g.gflags[1] = 0xA5;
         g.layout = R->layout_save_complete;
+        g.stage_request = 0x3B;
         ticks(1);
         CHECK(ico_gs_peek(stageNo, 4, &v) == 0 && v == 0x11223344u);
         CHECK(ico_gs_peek(stageNo + 1, 2, &v) == 0 && v == 0x2233u);
@@ -314,15 +320,20 @@ static void test_view(void)
         CHECK(ico_gs_peek(preview + 4u * (unsigned)PLAY, 4, &v) == 0 && v == 50u * 3725u);
         CHECK(ico_gs_peek(preview + w->previewBytes - 4, 4, &v) == 0);
         CHECK(ico_gs_peek(preview + w->previewBytes, 4, &v) == -1);
+        /* the stage switch's stage word: the set's 8-bit read at its first
+           byte, the whole word, nothing past it */
+        CHECK(ico_gs_peek(w->stageRequest, 1, &v) == 0 && v == 0x3Bu);
+        CHECK(ico_gs_peek(w->stageRequest, 4, &v) == 0 && v == 0x3Bu);
+        CHECK(ico_gs_peek(w->stageRequest + 3, 2, &v) == -1);
         if (pal) {
             CHECK(ico_gs_peek(0x00639EA4u, 4, &v) == -1); /* boyGObj: a pointer, not served */
         }
         CHECK(ico_gs_peek(0x01000000u, 4, &v) == -1); /* heap */
         CHECK(ico_gs_peek(stageNo, 3, &v) == -1);
         n = ico_gs_peek_table(&table);
-        /* PAL's 14 rows; the Japanese, Korean and Asian discs 13 (no
+        /* PAL's 15 rows; the Japanese, Korean and Asian discs 14 (no
            NonLinearCameraMove row); the North American, August 2001 and June
-           2001 discs 12 (neither it nor gFlagGameClear) */
+           2001 discs 13 (neither it nor gFlagGameClear) */
         CHECK(n == w->rows && table[0].addr == gflags && table[0].size == (unsigned)w->flagBytes);
     }
 }

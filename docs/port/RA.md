@@ -486,9 +486,34 @@ After an exact
   the reset; the block is a port global outside the game's data ranges
   (`port/platform/game_data_range.h`), so the game's code hashes and the legacy tables
   (`port/state_legacy/README.md`) are unaffected.
-- **The set's addresses.** When the set loads, one line gives how many addresses it reads and
-  which of them the port does not serve (`ICO_RA_SET_ADDRESSES_MAX`, 4096, are listed), beside
-  the once-per-address line of "Memory: the peek rule".
+- **The set's addresses.** When the set loads, one line lists every address it reads, with the
+  bytes a frame reads there and whether the port serves all of them (`ICO_RA_SET_ADDRESSES_MAX`,
+  4096, are listed): `ra: the set reads 28 addresses, the port serves 28 of them (each with the
+  bytes a frame reads; one not served switches its achievements off): 0x0028FE74 1 B, ...`. The
+  list is rcheevos's own memory references of the loaded set (`ico_ra_set_address`; the
+  wrapper reads them from the vendored `src/rc_client_internal.h` and
+  `src/rcheevos/rc_internal.h`, built with the same switches as `ico_rcheevos`), each with the
+  bytes rcheevos reads for its size (`rc_memref_shared_size`, `src/rcheevos/memref.c:612`: 8 bits,
+  a bit or a nibble read 1 byte, 16 bits 2, 24 and 32 bits 4). The line before it counts the
+  core achievements: `ra: the set is checked as the game runs: 32 achievements, 0 unlocked by
+  this account; 32 checked, 0 switched off (...)` (`ico_ra_achievement_states`, from
+  `rc_client_create_achievement_list`).
+- **What switches an achievement off.** Three things in the vendored rcheevos: at the load, a
+  1-byte read at one of its addresses that the port does not serve
+  (`rc_client_validate_addresses`, `src/rc_client.c:1346`); in any frame, a read that comes back
+  shorter than its size, such as a 16-bit read at the last byte of a served global
+  (`rc_client_peek` and `rc_client_peek_le` → `rc_client_invalidate_processing_memref`,
+  `:5864-5899`), so an address served for its first byte only passes the load and is switched off
+  at the first frame (the summary's `not served` names it beforehand); and a condition that does
+  not parse (`Parse error`, `:2113-2128`). Reads through a pointer are not checked that way
+  (`processing_memref` is not set for them). rcheevos logs each (`Disabled achievement N. Invalid
+  address ...`).
+- **The European set's "Map ID".** RetroAchievements' code note names 0x28FE74 "Map ID" (an 8-bit
+  read); it is the stage word of `stageMgrMsg` (`ico2/common/src/main.c`; `StgMgrMsg`, main.h:
+  `int cmd; int stage; ...`), the stage the latest stage switch asked for
+  (`stgmgrForceSwitch*`, `ico2/common/src/StageManager.c`): the game's stage number, the room it
+  is in or going to. `ico_gs_peek` serves the word on every disc at its link's address
+  (`port/game/gamestate.c`, the source beside each row).
 - **The password and the token never reach the log.** The host logs neither, nor any request's
   body; rcheevos's lines name the account as "the account" (Sign-in, above). `ra_host_test`
   reads its whole log, with rcheevos at every level, and checks it.
@@ -514,8 +539,8 @@ sign-in (<reason>); the account's file was deleted; signed out`, `the kept sign-
 (<reason>); the account is kept and tried again in 2 minutes`, `signed out; the account's file
 is deleted; nothing more is sent`, `the hash is MD5 of the boot file's name SCES_507.60 and its
 N bytes`, `the disc's RetroAchievements hash: <32 hex digits>`, `the set is checked as the game
-runs: N achievements, K unlocked by this account`, `the set reads N addresses; the port does not
-serve K of them: 0x...` (or `the port serves every one`), `RetroAchievements knows no set for
+runs: N achievements, K unlocked by this account; A checked, D switched off (...)`, `the set
+reads N addresses, the port serves S of them (...): 0x... 1 B, 0x... 4 B not served, ...`, `RetroAchievements knows no set for
 this disc (hash ...): nothing is checked`, `the set was not fetched (<reason>); tried again in 2
 minutes`, `frames held while the port's achievements are suspended (...)`, `frames run again`,
 `the state's achievement progress is back (N bytes)`, `no achievement progress put back

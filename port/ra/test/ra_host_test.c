@@ -60,9 +60,18 @@ static int g_fail;
 #define PREVIEW_BYTES 24u
 #define STORY_BYTE 0x002A50C5u /* achievement 201 */
 #define COUNT_BYTE 0x002A50C6u /* achievement 202: true for 10 frames */
+/* stageMgrMsg.stage, the European row port/game/gamestate.c serves (a
+   4-byte word); the set reads its low byte, "Map ID" (achievement 203) */
+#define STAGE_ADDR 0x0028FE74u
+#define STAGE_BYTES 4u
+#define MAP_STAGE 59u
+/* gflags' last byte: achievement 204 reads 16 bits there, one past the row */
+#define FLAGS_LAST 0x002A50F1u
+#define UNSERVED_ADDR 0x00100000u /* achievement 205: never served */
 
 static unsigned char s_gflags[GFLAGS_BYTES];
 static unsigned char s_preview[PREVIEW_BYTES];
+static unsigned char s_stage[STAGE_BYTES];
 
 static int fake_peek(unsigned int addr, unsigned int size, unsigned int *out)
 {
@@ -76,6 +85,8 @@ static int fake_peek(unsigned int addr, unsigned int size, unsigned int *out)
         base = s_gflags + (addr - GFLAGS_ADDR);
     } else if (addr >= PREVIEW_ADDR && addr - PREVIEW_ADDR + size <= PREVIEW_BYTES) {
         base = s_preview + (addr - PREVIEW_ADDR);
+    } else if (addr >= STAGE_ADDR && addr - STAGE_ADDR + size <= STAGE_BYTES) {
+        base = s_stage + (addr - STAGE_ADDR);
     } else {
         return -1;
     }
@@ -106,8 +117,14 @@ static const char k_set[] =
     "{\"ID\":202,\"Title\":\"Ten frames\",\"Description\":\"Hold the flag for ten frames\","
     "\"Flags\":3,\"Points\":5,\"MemAddr\":\"0xH2a50c6=1.10.\",\"Author\":\"t\","
     "\"BadgeName\":\"00002\",\"Created\":1367266583,\"Modified\":1376929305},"
-    "{\"ID\":203,\"Title\":\"Unserved\",\"Description\":\"d\",\"Flags\":3,\"Points\":5,"
-    "\"MemAddr\":\"0xH28fe74=1\",\"Author\":\"t\",\"BadgeName\":\"00003\","
+    "{\"ID\":203,\"Title\":\"Map ID\",\"Description\":\"Reach room 59\",\"Flags\":3,"
+    "\"Points\":5,\"MemAddr\":\"0xH28fe74=59\",\"Author\":\"t\",\"BadgeName\":\"00003\","
+    "\"Created\":1367266583,\"Modified\":1376929305},"
+    "{\"ID\":204,\"Title\":\"Past the row\",\"Description\":\"d\",\"Flags\":3,\"Points\":5,"
+    "\"MemAddr\":\"0x2a50f1=1\",\"Author\":\"t\",\"BadgeName\":\"00004\","
+    "\"Created\":1367266583,\"Modified\":1376929305},"
+    "{\"ID\":205,\"Title\":\"Unserved\",\"Description\":\"d\",\"Flags\":3,\"Points\":5,"
+    "\"MemAddr\":\"0xH100000=1\",\"Author\":\"t\",\"BadgeName\":\"00005\","
     "\"Created\":1367266583,\"Modified\":1376929305}"
     "],\"Leaderboards\":[]}]}";
 static const char k_session[] = "{\"Success\":true,\"Unlocks\":[],\"HardcoreUnlocks\":[]}";
@@ -122,7 +139,7 @@ static IcoMutex *s_m;
 static struct {
     int opens, closes, performed;
     int token_mode, set_unknown, hold_sets;
-    int pw_logins, token_logins, sets, sessions, awards[4], pings, other, held;
+    int pw_logins, token_logins, sets, sessions, awards[6], pings, other, held;
     int password_seen; /* the password reached the backend */
     char last_post[512];
 } B;
@@ -254,7 +271,7 @@ static void fake_perform(void *ctx, const IcoNetJobView *job, IcoNetStopFn stop,
 
         field(post, "a", a, sizeof(a));
         id = strtol(a, NULL, 10);
-        if (id >= 201 && id <= 203) {
+        if (id >= 201 && id <= 205) {
             B.awards[id - 200]++;
         }
         ico_mutex_unlock(s_m);
@@ -528,7 +545,10 @@ static void password_session(void)
     {
         IcoRaHostStatus st = status();
 
-        CHECK(st.total == 3 && st.unlocked == 0 && st.unserved == 1);
+        /* the load's check: 205's address is not served (204's first
+           byte is; its 16-bit read in a frame, which may already have run
+           in the vsync that finished the load, is the second) */
+        CHECK(st.total == 5 && st.unlocked == 0 && st.unserved >= 1 && st.unserved <= 2);
     }
 
     /* an unlock: one notice, the server's words, one request (rcheevos
@@ -559,7 +579,22 @@ static void password_session(void)
     CHECK(s_notices == 2 && strcmp(s_notice_title, "Ten frames") == 0);
     CHECK(strcmp(s_notice_body, "Hold the flag for ten frames") == 0);
     UNTIL(counter(&B.awards[2]) == 1);
-    CHECK(counter(&B.awards[3]) == 0); /* the unserved one never */
+
+    /* "Map ID": the set's 8-bit read of the stage word, served from the
+       4-byte row, active from the load and fired by the stage */
+    s_stage[0] = (unsigned char)MAP_STAGE;
+    ticks(1);
+    CHECK(s_notices == 3 && strcmp(s_notice_title, "Map ID") == 0);
+    UNTIL(counter(&B.awards[3]) == 1);
+    s_stage[0] = 0;
+    /* 204 (16 bits past gflags' end, switched off at the first frame's
+       short read) and 205 (switched off at the load) never fire; the
+       first frame's short read counts as a second unserved address */
+    s_gflags[FLAGS_LAST - GFLAGS_ADDR] = 1;
+    ticks(5);
+    s_gflags[FLAGS_LAST - GFLAGS_ADDR] = 0;
+    CHECK(counter(&B.awards[4]) == 0 && counter(&B.awards[5]) == 0);
+    CHECK(s_notices == 3 && status().unserved == 2);
 
     /* sign-out: the file goes, the session ends, nothing more is sent */
     ico_ra_host_sign_out();
@@ -793,8 +828,25 @@ static void check_log(const char *log)
     CHECK(strstr(buf, "r=login2") == NULL && strstr(buf, "&p=") == NULL &&
           strstr(buf, "&t=") == NULL);
     CHECK(strstr(buf, "ra: rcheevos: ") != NULL); /* rcheevos's own lines are in it */
-    CHECK(strstr(buf, "ra: the set reads 3 addresses; the port does not serve 1 of them: "
-                      "0x0028FE74") != NULL);
+    /* the load's summary: every address with its bytes and whether
+       served; four achievements checked, one switched off at the load */
+    CHECK(strstr(buf,
+                 "ra: the set reads 5 addresses, the port serves 3 of them (each with the "
+                 "bytes a frame reads; one not served switches its achievements off):") != NULL);
+    CHECK(strstr(buf, " 0x0028FE74 1 B,") != NULL || strstr(buf, " 0x0028FE74 1 B\n") != NULL);
+    CHECK(strstr(buf, " 0x002A50F1 2 B not served") != NULL);
+    CHECK(strstr(buf, " 0x00100000 1 B not served") != NULL);
+    /* 204 is switched off by its first frame's short read: after the
+       summary, or already in the frame that finished the load */
+    CHECK(strstr(buf, "5 achievements, 0 unlocked by this account; 4 checked, 1 switched off") !=
+              NULL ||
+          strstr(buf, "5 achievements, 0 unlocked by this account; 3 checked, 2 switched off") !=
+              NULL);
+    /* rcheevos's own words for the two switched off: 205 at the load, 204
+       at the first frame's short read; 203 never */
+    CHECK(strstr(buf, "ra: rcheevos: Disabled achievement 205. Invalid address 100000") != NULL);
+    CHECK(strstr(buf, "ra: rcheevos: Disabled achievement 204. Invalid address 2A50F1") != NULL);
+    CHECK(strstr(buf, "Disabled achievement 203") == NULL);
     CHECK(strstr(buf, "ra: the disc's RetroAchievements hash: " HASH) != NULL);
     /* the backend a queue's first request went through, named once */
     CHECK(strstr(buf, "net: the first request (to retroachievements.org) goes out through "
@@ -882,6 +934,6 @@ int main(int argc, char **argv)
     printf("ra_host_test: %d requests at the fake backend (sign-ins %d with a password, %d with "
            "the token; sets %d; unlocks %d), %d notices; signed out: no queue, no request\n",
            B.performed, B.pw_logins, B.token_logins, B.sets,
-           B.awards[1] + B.awards[2] + B.awards[3], s_notices);
+           B.awards[1] + B.awards[2] + B.awards[3] + B.awards[4] + B.awards[5], s_notices);
     return 0;
 }
