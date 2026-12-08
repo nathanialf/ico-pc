@@ -17,7 +17,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_desktop.h`, `settings_desktop.c` | Settings > Extras > Add to the applications menu (Linux): the host's handler (`ui_settings_set_desktop_handler`), Cross and the done / failed popups |
 | `port/ui/settings_backup.h`, `settings_backup.c` | Settings > Extras > Back up your data and Restore from a backup: the rows' words and notes, Cross, the confirmations, the popups |
 | `port/ui/settings_unused.h`, `settings_unused.c` | Settings > Extras > Unused content's host: whether each row and the link show, Cross's open ([Extras > Unused content](#extras--unused-content)) |
-| `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, and the set in force once a frame ([The setting](#the-setting)) |
+| `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, the set in force and the full-pull pictures once a frame ([The setting](#the-setting)) |
 | `port/ui/settings_stages.h`, `settings_stages.c` | Controls > Trigger stages: the row's query (`ui_settings_set_trigger_stages_query`), whether it shows, its step ([Trigger stages](#trigger-stages)) |
 | `port/ui/settings_ra.h`, `settings_ra.c` | Options > Achievements' items after the pop-ups switch (`ui__ach_*`: the account row and the one list's rows with both marks) and the sign-in page: the page's host (`ui_settings_set_ra_host`), its rows by the account's state, the character grid, the fields and their wipes, the window's text input side (`ui_settings_ra_text_*`) ([RetroAchievements](#retroachievements)) |
 | `port/platform/window_text.h`, `window_text.c` | the window build's text input for the RetroAchievements page's fields: SDL's text input on and off, the keys and the clipboard ([RetroAchievements](#retroachievements)) |
@@ -1042,8 +1042,11 @@ keep the set's group fit). `pad_glyphs_draws(glyph)` is 1 when the override's pi
 `pad_glyphs_draw_key(glyph)` is `pad_glyphs_style() * 16 + glyph` without an override and
 `(ICO_PAD_GLYPHS_COUNT + src) * 16 + glyph` with one, so a draw key never mixes the two;
 `pad_glyphs_source_override(glyph)` reads it back. `pad_glyphs_has` is unchanged, and every caller
-that draws through `pad_glyphs_texture` draws the override (the touch buttons too), so the caller
-that decides when the pictures show sets it around its own draws. A source picture refused at
+that draws through `pad_glyphs_texture` draws the override. `ui_settings_pads_frame` sets it once a
+frame by its rule ([The setting](#the-setting)); the prompts (`layout_ext.c`) and photo mode
+(`photo_ui.c`) draw it, and the touch buttons, the screen's own PS2 buttons, do not: `touch_ui.c`
+clears the overrides around its art draw and puts them back after it (`artOverridesHold`,
+`artOverridesBack`). The Remap page shows words and draws no picture. A source picture refused at
 start is never drawn (the piece keeps its set's picture, one line the first time it is asked
 for). Each source picture is measured by itself: its ink is one lettering height tall
 (`pad_glyphs_height` 1).
@@ -1221,6 +1224,21 @@ Hold type, on the title and the pause menu, every disc and platform; note
   the first frame; so a style chosen by hand or by Auto is in force before the frame's first
   picture, in play as in Options. A change of the style or of where it came from logs `controls:
   button pictures: Xbox (Auto, the last pad used), change 2` (the first 8, then every 100th).
+- Then the full-pull pictures, each of the ten pieces (Cross, Circle, Square, Triangle, L1, R1, L2,
+  R2, L3, R3): the piece shows the full-pull L (R) picture (`pad_glyphs_set_source_override`) when
+  all hold: Trigger stages is On (`[input] trigger_stages`), the last press came from a pad
+  (`ico_input_last_press_from_pad`, [INPUT.md](INPUT.md#devices): a key, a mouse button or a touch
+  ends it, a pad's press brings it back) and the first gamepad source of the piece's PS2 button
+  (`ico_bindings_pad_first_source`) is `lefttrigger_full` (`righttrigger_full`); whatever the style
+  in force, PlayStation included, and whatever the pad. Otherwise the override is cleared. A change
+  logs `controls: button pictures: R1 shows the full-pull R picture (righttrigger_full is its first
+  controller button, Trigger stages On), change 1`, and its end, with why, `controls: button
+  pictures: R1 shows its own picture again, not the full-pull R picture (Trigger stages Off),
+  change 2` (or `its first controller button is no full pull`, or `the keyboard, the mouse or the
+  touch screen was used last`), the first `UI_PADS_FULL_LOG_FIRST` (16) changes, then every
+  `UI_PADS_FULL_LOG_EVERY`-th (100). ctest `settings_stages` (over the `ICO_PAD_FAKE` fake), `ui`
+  (a prompt row draws the source picture, its own draw key) and `settings_render` (the prompt line,
+  photo mode's panel, the touch buttons unchanged; `settings_pad_glyphs_r_full.png`).
 - A set `pad_glyphs_set_complete` refuses reads as Auto (`ui__pads_choice`; `controls: button
   pictures: Xbox is not a complete set: Auto`, once a set), and the row's stepping skips it
   (`ui__pads_step`: Auto, PlayStation, Xbox, Nintendo, Wii Classic Controller around).
@@ -1234,7 +1252,9 @@ sticks and the d-pad.
 
 While a set is in force (`pad_glyphs_active`), the art takes the place of the disc's picture of the
 eight buttons wherever the port or the game draws one; the two menu arrows (the Options values')
-stay the disc's, and with PlayStation in force nothing changes at all.
+stay the disc's, and with PlayStation in force nothing changes at all, except a button that shows a
+full-pull picture ([The setting](#the-setting)): the callers ask `pad_glyphs_draws(glyph)`, so that
+one button is drawn as the art is under any style, with its own draw key (`pad_glyphs_draw_key`).
 
 **The menus' rows** (`port/ui/layout_ext.c`). A row shows a button when it is a port glyph row of
 one (`lt_ext_add_glyph`: the prompt lines of `ui_hint.c`, the model viewer's among them, and the
@@ -1284,7 +1304,8 @@ disc's path (`lt_ext_is_text_row` asks for the texture first).
 **Photo mode's panel** (`photo_ui.c`) and **the touch overlay** (`touch_ui.c`) draw on the output:
 the art fitted and centred on its button there (the table above), rasterised at the size it is
 shown at in output pixels.
-`lt_ext_glyph_available` (a set in force, or the disc's texture there) decides whether the panel
+`lt_ext_glyph_available` (a set in force or a full-pull picture, `pad_glyphs_draws`, or the disc's
+texture there) decides whether the panel
 shows a picture or the button's name; the touch overlay needs no sheet in its slot for the art.
 Touch input itself counts as PlayStation under Auto, so the touch overlay shows another set only
 when the player picked one.
@@ -2179,7 +2200,11 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   one sprite from an atlas, centred in its disc box within a tenth of a unit (under half an output
   pixel) and wholly inside it, at the art's aspect, the size its group's fit for that box gives
   it (`pad_glyphs_fit_box`), the cell inside the atlas holding the
-  art, the sprite's colour and the packet's blend.
+  art, the sprite's colour and the packet's blend; with R1 on a full-pull picture
+  (`pad_glyphs_set_source_override`) under PlayStation, R1's row alone a text row and one sprite
+  from the source pictures' atlas inside its box and centred at that picture's own fit, the other
+  nine rows the texture path; under Xbox the same sprite, its draw key differing from the Xbox
+  picture's once the override is cleared.
 - `pad_glyphs` (`test/pad_glyphs_test.c`): the button pictures' core, CPU only
   ([Button pictures](#button-pictures)): every set's eight pieces read (Xbox and Nintendo ten with
   LS and RS, the Wii Classic Controller's stick presses missing and falling back), every piece at
@@ -2266,7 +2291,13 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   at its limit, and every button at 0.5 and 2 times its size giving pictures 0.5 and 2 times as
   large within a pixel, `ui__touch_art_quad`; then L3 and R3 on the screen, `ico_touch_gate_set`:
   their LS and RS art with Xbox and Nintendo, centred on the button and inside its circle, none
-  with PlayStation or the Wii Classic Controller).
+  with PlayStation or the Wii Classic Controller). The full-pull pictures (set directly with
+  `pad_glyphs_set_source_override`) under PlayStation: the prompt line with R1's
+  (`settings_pad_glyphs_r_full.png`: one sprite from the source pictures' atlas in R1's box and
+  centred, most of its pixels not the stand-in sheet's, every pixel outside that box the
+  PlayStation frame's); photo mode's panel with R1's and L3's (six sheet pictures, two from the
+  source pictures, R1's on its disc box); the touch buttons with Xbox and R1's set: the same art
+  zones, R1's quad and pixels unchanged, the override still set after the draw.
 - `settings_jpn`, `settings_extras_jpn`, `settings_extra_jpn`, `settings_render_jpn` (each program
   with `jpn`): the Japanese disc over the fixture's tables at its numbers (`fxLayout`, `fxRow`):
   the rows it has not and the Menu language row, Circle confirming and Cross or Triangle going

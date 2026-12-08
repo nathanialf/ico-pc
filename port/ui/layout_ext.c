@@ -411,7 +411,7 @@ int lt_ext_glyph_of_row(int row)
 
 int lt_ext_glyph_available(int glyph)
 {
-    if (glyph >= 0 && glyph < PAD_GLYPHS_REQUIRED && pad_glyphs_active()) {
+    if (glyph >= 0 && glyph < PAD_GLYPHS_REQUIRED && pad_glyphs_draws(glyph)) {
         return 1;
     }
     return lt_ext_glyph_texture(glyph) >= 0;
@@ -441,7 +441,7 @@ static float pixelsPerY(void)
 
 int lt_ext_art_fit(int glyph, const float in[4], float out[4], float *letter)
 {
-    if (glyph < 0 || glyph >= PAD_GLYPHS_REQUIRED || !pad_glyphs_active()) {
+    if (glyph < 0 || glyph >= PAD_GLYPHS_REQUIRED || !pad_glyphs_draws(glyph)) {
         return 0;
     }
     const int style = pad_glyphs_style();
@@ -468,21 +468,19 @@ int lt_ext_art_fit(int glyph, const float in[4], float out[4], float *letter)
     return 1;
 }
 
-/* The art's texture for row e while a set is in force: its button (*g),
+/* The art's texture for row e while a set is in force, or while its
+   button shows a full-pull picture (pad_glyphs_draws): its button (*g),
    the texture and the ink's cell (texels); 0 when the row shows no button,
-   no set is in force or no atlas can be made (then the disc's own path
-   draws the row).  The art is rasterised at the size it has in the
+   no picture of this module is drawn for it or no atlas can be made (then
+   the disc's own path draws the row).  The art is rasterised at the size it has in the
    row's own box (dispW pixels by dispH y units, the texture's size where
    they are 0; lt_ext_art_fit) at the picture's scale, for the label pass
    and the glow passes alike: a glow is the same picture stretched, as the
    disc's glow sprite is its texture stretched. */
 static int artOf(const LtProperty *e, int *g, unsigned *tex, float uv[4])
 {
-    if (!pad_glyphs_active()) {
-        return 0;
-    }
     const int b = buttonOf(e);
-    if (b < 0) {
+    if (b < 0 || !pad_glyphs_draws(b)) {
         return 0;
     }
     const float w = (float)(e->dispW ? e->dispW : e->texW);
@@ -537,7 +535,7 @@ static int drawArt(const LtProperty *e, const int box[4], const unsigned char rg
     ui__sync();
     const uint64_t owner = ui_set_draw_key(rowKey(e, glow));
     ui__draw_tex_quads(tex, &q, 1, rgba, flags, NULL,
-                       ui__text_key("pad glyph", flags, pad_glyphs_style() * 16 + g));
+                       ui__text_key("pad glyph", flags, pad_glyphs_draw_key(g)));
     ui_set_draw_key(owner);
     return 1;
 #else

@@ -1710,7 +1710,7 @@ static void testSizeSets(void)
  * unit: under half an output pixel), at its group's fit for that box
  * (pad_glyphs_fit_box: the four faces, or the four shoulders, one scale,
  * one of them touching the box), the sprite's colour and the packet's
- * blend. */
+ * blend.  Then a full-pull picture on R1 (artFullPull). */
 
 #define ART_ROWS 10
 
@@ -1721,6 +1721,7 @@ typedef struct ArtSnap {
     uint32_t nv[64];
     RdScreenVtx v[64][2];
     RdStateBlock st[64];
+    uint64_t key[64]; /* the draw's key (RdCmd keyLo, keyHi) */
 } ArtSnap;
 
 static void artCollect(void *user, int list, uint32_t index, const RdCmd *c, const RdStateBlock *s)
@@ -1738,6 +1739,7 @@ static void artCollect(void *user, int list, uint32_t index, const RdCmd *c, con
     memset(a->v[a->n], 0, sizeof(a->v[a->n]));
     memcpy(a->v[a->n], v, sizeof(RdScreenVtx) * (c->u[1] < 2 ? c->u[1] : 2));
     a->st[a->n] = *s;
+    a->key[a->n] = (uint64_t)c->keyHi << 32 | c->keyLo;
     a->n++;
 }
 
@@ -1779,6 +1781,112 @@ static void artRow(LtProperty *e, int x, int y, int w, int h)
     e->dispH = h;
     e->selectable = 0;
     e->masked = e->defaultMask = 0;
+}
+
+/* the batch of snap from an atlas whose centre is in row e's disc box, -1
+   for none (and *count the atlas batches there) */
+static int artBatchIn(const ArtSnap *snap, const LtProperty *e, int *count)
+{
+    int at = -1;
+    *count = 0;
+    for (int i = 0; i < snap->n; i++) {
+        if (!isArtTex(snap->tex[i])) {
+            continue;
+        }
+        const float cx = (gridX(snap->v[i][0].x) + gridX(snap->v[i][1].x)) * 0.5f;
+        const float cy = (gridY(snap->v[i][0].y) + gridY(snap->v[i][1].y)) * 0.5f;
+        const float bx = (float)e->dispX + 0.25f, by = 2.0f * (float)e->dispY + 0.5f;
+        if (cx > bx && cx < bx + (float)(e->dispW - 1) && cy > by &&
+            cy < by + (float)(e->dispH - 2)) {
+            at = i;
+            ++*count;
+        }
+    }
+    return at;
+}
+
+/* A full-pull picture (pad_glyphs_set_source_override, which
+   settings_pads.c sets by its rule; set here directly) on R1: under
+   PlayStation R1's row alone becomes a text row and draws one sprite from
+   the source pictures' atlas ("ui pad glyphs stages"), inside R1's disc box
+   and centred, at that picture's own fit, the other nine rows keeping the
+   disc's texture path; under Xbox R1's sprite comes from that atlas too and
+   its draw key differs from the Xbox picture's (pad_glyphs_draw_key) */
+static void artFullPull(const char *slug, const LtProperty *const drawnRow[ART_ROWS])
+{
+    static ArtSnap snap;
+    const LtProperty *e = drawnRow[LT_GLYPH_R1];
+    const int ps = ICO_PAD_GLYPHS_PLAYSTATION;
+
+    pad_glyphs_set_style(ps);
+    pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_R_FULL);
+    CHECK(pad_glyphs_draws(LT_GLYPH_R1) && !pad_glyphs_active() &&
+              lt_ext_glyph_available(LT_GLYPH_R1),
+          "%s: R1's full-pull picture drawn under PlayStation", slug);
+    for (int i = 0; i < 2; i++) {
+        s_texTransfers = 0;
+        artFrame(&snap);
+    }
+    int textRows = 0;
+    for (int r = 0; r < ART_ROWS; r++) {
+        textRows += lt_ext_is_text_row(drawnRow[r]);
+    }
+    int arts = 0, inR1 = 0;
+    for (int i = 0; i < snap.n; i++) {
+        arts += isArtTex(snap.tex[i]);
+    }
+    const int at = artBatchIn(&snap, e, &inR1);
+    CHECK(textRows == 1 && lt_ext_is_text_row(e) && s_texTransfers == ART_ROWS - 1 && arts == 1 &&
+              inR1 == 1,
+          "%s: PlayStation, R1 full pull: %d text row (1), %d texture transfers (%d), %d atlas "
+          "sprites, %d in R1's box (1)",
+          slug, textRows, s_texTransfers, ART_ROWS - 1, arts, inR1);
+    uint64_t keyFull = 0;
+    if (at >= 0) {
+        const RdTexRec *tr = rd__tex_rec(snap.tex[at]);
+        const RdScreenVtx *v = snap.v[at];
+        CHECK(tr && strncmp(tr->name, "ui pad glyphs stages", 20) == 0,
+              "%s: R1's sprite from the source pictures' atlas (%s)", slug, tr ? tr->name : "");
+        const float gx0 = gridX(v[0].x), gx1 = gridX(v[1].x);
+        const float gy0 = gridY(v[0].y), gy1 = gridY(v[1].y);
+        const float bx = (float)e->dispX + 0.25f, by = 2.0f * (float)e->dispY + 0.5f;
+        const float bw = (float)(e->dispW - 1), bh = (float)(e->dispH - 2);
+        const float a = pad_glyphs_aspect(ps, LT_GLYPH_R1);
+        const float L = pad_glyphs_fit_box(ps, LT_GLYPH_R1, bw / UI_X_PER_Y, bh);
+        const float wantH = L * pad_glyphs_height(ps, LT_GLYPH_R1), wantW = wantH * UI_X_PER_Y * a;
+        CHECK(a > 0.0f && L > 0.0f && gx0 >= bx - 0.1f && gx1 <= bx + bw + 0.1f &&
+                  gy0 >= by - 0.1f && gy1 <= by + bh + 0.1f &&
+                  fabsf((gx0 + gx1) * 0.5f - (bx + bw * 0.5f)) < 0.1f &&
+                  fabsf((gy0 + gy1) * 0.5f - (by + bh * 0.5f)) < 0.1f &&
+                  fabsf(gx1 - gx0 - wantW) < 0.15f && fabsf(gy1 - gy0 - wantH) < 0.15f,
+              "%s: R1's full-pull picture %.2f,%.2f-%.2f,%.2f inside its box, centred, %.2f x "
+              "%.2f (%.2f x %.2f)",
+              slug, (double)gx0, (double)gy0, (double)gx1, (double)gy1, (double)(gx1 - gx0),
+              (double)(gy1 - gy0), (double)wantW, (double)wantH);
+        keyFull = snap.key[at];
+    }
+    /* Xbox: the override's sprite, then the set's own with another key */
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_XBOX);
+    for (int i = 0; i < 2; i++) {
+        artFrame(&snap);
+    }
+    int n = 0;
+    int k = artBatchIn(&snap, e, &n);
+    const RdTexRec *tr = k >= 0 ? rd__tex_rec(snap.tex[k]) : NULL;
+    CHECK(n == 1 && tr && strncmp(tr->name, "ui pad glyphs stages", 20) == 0 &&
+              snap.key[k] == keyFull,
+          "%s: Xbox, R1 full pull: the source pictures' sprite, the same key", slug);
+    pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_NONE);
+    for (int i = 0; i < 2; i++) {
+        artFrame(&snap);
+    }
+    k = artBatchIn(&snap, e, &n);
+    tr = k >= 0 ? rd__tex_rec(snap.tex[k]) : NULL;
+    CHECK(n == 1 && tr && strncmp(tr->name, "ui pad glyphs xbox", 18) == 0 &&
+              snap.key[k] != keyFull,
+          "%s: Xbox, no override: R1's Xbox picture under another draw key (%s)", slug,
+          tr ? tr->name : "");
+    pad_glyphs_set_style(ps);
 }
 
 static void testGlyphArt(const char *slug)
@@ -2056,7 +2164,10 @@ static void testGlyphArt(const char *slug)
               ART_ROWS, artBatches);
     }
 
-    /* PlayStation again: the frame is the one before any set was in force */
+    artFullPull(slug, drawnRow);
+
+    /* PlayStation again: the frame is the one before any set was in force
+       (and after a full-pull picture was shown: artFullPull) */
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
     for (int i = 0; i < 2; i++) {
         artFrame(&snap);

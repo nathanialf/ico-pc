@@ -163,13 +163,17 @@ int lt_ext_glyph_source(int glyph, int uvwh[4]);
    size it is shown at the picture's scale, in the colour, fade and dimming
    the game gives the sprite, and the glow passes additive as the glow
    sprite.  Nothing of a picture lies outside its box.  No set in force
-   (PlayStation): nothing changes.  When no atlas can be made the disc's
+   (PlayStation): nothing changes, except a button that shows a trigger's
+   full-pull picture (pad_glyphs_draws; port/ui/settings_pads.h has the
+   rule), which is drawn the same way whatever the style; its draw key
+   differs (pad_glyphs_draw_key).  When no atlas can be made the disc's
    path draws the row.
 
    lt_ext_glyph_of_row: the button row index shows (LtExtGlyph, below
    LT_GLYPH_LEFT), -1 for none or an index outside the tables.
    lt_ext_glyph_available: a picture can be drawn for glyph: a set is in
-   force (the eight buttons), or its disc texture is there
+   force or the button shows a full-pull picture (the eight buttons,
+   pad_glyphs_draws), or its disc texture is there
    (lt_ext_glyph_texture >= 0). */
 int lt_ext_glyph_of_row(int row);
 int lt_ext_glyph_available(int glyph);
@@ -181,8 +185,10 @@ int lt_ext_glyph_available(int glyph);
    four face pictures, or all four shoulder pictures, of the set fit a box
    of this size, so they come out one size), so it scales with the box and
    never leaves it.  1 with out[4] the quad and *letter (may be NULL) the
-   lettering height in y units (the height to rasterise at), 0 when no set
-   is in force, the glyph has no art or the box is empty. */
+   lettering height in y units (the height to rasterise at), 0 when no
+   picture of pad_glyphs.h is drawn for glyph (pad_glyphs_draws: no set in
+   force and no full-pull picture), the glyph has no art or the box is
+   empty.  A full-pull picture fits by itself (pad_glyphs_fit_box). */
 int lt_ext_art_fit(int glyph, const float in[4], float out[4], float *letter);
 
 /* A filled rectangle on a port row (the music gallery's progress bar): the

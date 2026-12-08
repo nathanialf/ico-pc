@@ -994,3 +994,16 @@ int ico_bindings_held_source(const IcoBindings *b, const IcoInputRaw *raw, int t
     }
     return 0;
 }
+
+int ico_bindings_pad_first_source(const IcoBindings *b, int target)
+{
+    if (b == NULL || target < 0 || target >= ICO_T_COUNT) {
+        return ICO_GP_NONE;
+    }
+    for (int i = 0; i < ICO_BIND_MAX; i++) {
+        if (b->gp[target][i] != ICO_GP_NONE) {
+            return b->gp[target][i];
+        }
+    }
+    return ICO_GP_NONE;
+}

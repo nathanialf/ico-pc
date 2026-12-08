@@ -17,10 +17,21 @@
  * - Remap controls' names: L2 / R2 with the option off, "L2 (half)" /
  *   "R2 (half)" with it on, the full pulls and the extra buttons by their
  *   own names (every language: half and full differ and name L2), and the
- *   capture binding a full pull and an extra button.
+ *   capture binding a full pull and an extra button;
+ * - the full-pull pictures (settings_pads.h, testFullPull): with a pad whose
+ *   triggers are analog (ICO_PAD_FAKE=ps5+axis) and Trigger stages turned
+ *   On by its row, R1 on righttrigger_full first shows the full-pull R
+ *   picture once a controller was pressed; not with the full pull second,
+ *   not with Trigger stages Off, not after a key, a mouse button or a touch
+ *   (back at the controller's next press); under any Button pictures style
+ *   (Xbox chosen: still); L2 on lefttrigger_full the L picture; one log line
+ *   per change, with why it ended.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "pad_caps.h"
+#include "pad_glyphs.h" /* the full-pull pictures' overrides */
+#include "pad_kind.h"   /* ico_pad_kind_reset */
+#include "settings_pads.h"
 #include "settings_remap.h"
 
 /* the fixture's config file's [input] lines, the header not counted */
@@ -292,6 +303,166 @@ static void testRemapNames(void)
     ico_input_reload_bindings(b);
 }
 
+/* the overrides of the ten pieces as a string of digits (PAD_GLYPHS_SRC_*:
+   0 none, 1 L, 2 R), in pad_glyphs.h's order: Cross, Circle, Square,
+   Triangle, L1, R1, L2, R2, L3, R3 */
+static const char *overrides(void)
+{
+    static char out[PAD_GLYPHS_PIECES + 1];
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        out[g] = (char)('0' + pad_glyphs_source_override(g));
+    }
+    out[PAD_GLYPHS_PIECES] = '\0';
+    return out;
+}
+
+static void testFullPull(void)
+{
+    char p[1100];
+    static char logText[16384];
+    static const char kOn[] = "controls: button pictures: R1 shows the full-pull R picture "
+                              "(righttrigger_full is its first controller button, Trigger stages "
+                              "On)";
+
+    /* the pad, through the environment's fake: a PS5 pad with analog triggers */
+    setEnv(ICO_PAD_CAPS_FAKE_ENV, "ps5+axis");
+    ico_pad_caps_reset();
+    ui_settings_set_trigger_stages_query(ico_pad_caps_any_axis_trigger);
+    useConfig("version = 1\n");
+    IcoBindings *b = ico_input_live_bindings();
+    ico_input_reload_bindings(b);
+    ico_pad_kind_reset();
+    ui__pads_reset();
+    path(p, sizeof(p), "settings_stages_full_pull.log");
+    fflush(stderr);
+    const int saved = dup(2);
+    CHECK(freopen(p, "w", stderr) != NULL, "stderr to %s", p);
+
+    /* R1 on the right trigger's full pull, a controller pressed; Trigger
+       stages Off: nothing */
+    CHECK(ico_bindings_set(b, "pad.r1", "righttrigger_full") == 0 &&
+              ico_bindings_pad_first_source(b, ICO_T_R1) == ICO_GP_RTRIGGER_FULL,
+          "R1 on righttrigger_full");
+    ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "ps5");
+    ui_settings_pads_frame();
+    CHECK(b->trigger_stages == 0 && strcmp(overrides(), "0000000000") == 0 &&
+              ui__pads_full_changes() == 0,
+          "Trigger stages Off: no full-pull picture (%s)", overrides());
+
+    /* Trigger stages On by its row (shown: the fake pad's triggers are analog) */
+    const int mainL = enterMain(1);
+    const int ctlL = openPage(mainL, 4, UI_PAGE_CONTROLS);
+    const int row = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_TRIGGER_STAGES);
+    CHECK(row >= 0 && ui_settings_row_shown(row), "ICO_PAD_FAKE=ps5+axis: the row shown");
+    lt_ext_layout(ctlL)->curItem = row;
+    press(LT_PAD_RIGHT);
+    CHECK(b->trigger_stages == 1, "Right: Trigger stages On");
+    press(LT_PAD_TRIANGLE);
+    CHECK(settle(mainL, 60), "Controls: back");
+    ui_settings_pads_frame();
+    CHECK(strcmp(overrides(), "0000020000") == 0 &&
+              ui__pads_full_pull(5) == PAD_GLYPHS_SRC_R_FULL && pad_glyphs_draws(5) &&
+              ui__pads_full_changes() == 1 && strcmp(ui__pads_full_line(), kOn) == 0,
+          "On, a controller last: R1 shows the full-pull R picture (%s, %u changes, \"%s\")",
+          overrides(), ui__pads_full_changes(), ui__pads_full_line());
+    ui_settings_pads_frame();
+    CHECK(ui__pads_full_changes() == 1, "the next frame: no change");
+
+    /* the full pull second: not R1's first controller button */
+    ico_bindings_set(b, "pad.r1", "rightshoulder, righttrigger_full");
+    ui_settings_pads_frame();
+    CHECK(strcmp(overrides(), "0000000000") == 0 && ui__pads_full_changes() == 2 &&
+              strstr(ui__pads_full_line(), "R1 shows its own picture again") != NULL &&
+              strstr(ui__pads_full_line(), "(its first controller button is no full pull)") != NULL,
+          "the full pull second: none (%s, \"%s\")", overrides(), ui__pads_full_line());
+    ico_bindings_set(b, "pad.r1", "righttrigger_full");
+    ui_settings_pads_frame();
+    CHECK(strcmp(overrides(), "0000020000") == 0 && ui__pads_full_changes() == 3,
+          "first again: the picture back");
+
+    /* a key, a mouse button, a touch: cleared; the controller: back */
+    static const char *const kOther[3] = {"keyboard", "mouse", "touch"};
+    for (int i = 0; i < 3; i++) {
+        ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, kOther[i]);
+        ui_settings_pads_frame();
+        CHECK(strcmp(overrides(), "0000000000") == 0 &&
+                  ui__pads_full_changes() == (unsigned)(4 + 2 * i) &&
+                  strstr(ui__pads_full_line(),
+                         "(the keyboard, the mouse or the touch screen was used last)") != NULL,
+              "a %s press: cleared (%s, \"%s\")", kOther[i], overrides(), ui__pads_full_line());
+        ico_input_note_pad_kind(ICO_PAD_KIND_XBOX, "xboxone");
+        ui_settings_pads_frame();
+        CHECK(strcmp(overrides(), "0000020000") == 0 &&
+                  ui__pads_full_changes() == (unsigned)(5 + 2 * i) &&
+                  strcmp(ui__pads_full_line(), kOn) == 0,
+              "after the %s, a controller's press: back (%s)", kOther[i], overrides());
+    }
+
+    /* any style: Xbox chosen, then PlayStation; the override stays */
+    static const int kStyle[2] = {ICO_BUTTON_PICTURES_XBOX, ICO_BUTTON_PICTURES_PLAYSTATION};
+    for (int i = 0; i < 2; i++) {
+        ico_opt_set_button_pictures(kStyle[i]);
+        ui_settings_pads_frame();
+        CHECK(pad_glyphs_style() == kStyle[i] && strcmp(overrides(), "0000020000") == 0 &&
+                  pad_glyphs_draws(5) && ui__pads_full_changes() == 9,
+              "style %s: still the full-pull R picture on R1 (%s)",
+              pad_glyphs_style_name(kStyle[i]), overrides());
+    }
+    ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
+
+    /* L2 on the left trigger's full pull: the L picture */
+    ico_bindings_set(b, "pad.l2", "lefttrigger_full");
+    ui_settings_pads_frame();
+    CHECK(strcmp(overrides(), "0000021000") == 0 && ui__pads_full_changes() == 10 &&
+              strstr(ui__pads_full_line(), "L2 shows the full-pull L picture (lefttrigger_full") !=
+                  NULL,
+          "L2 on lefttrigger_full: the L picture (%s, \"%s\")", overrides(), ui__pads_full_line());
+
+    /* Trigger stages Off: both end, with why */
+    ui_settings_step(UI_OPT_TRIGGER_STAGES, -1);
+    CHECK(b->trigger_stages == 0, "Trigger stages Off again");
+    ui_settings_pads_frame();
+    CHECK(strcmp(overrides(), "0000000000") == 0 && ui__pads_full_changes() == 12 &&
+              strstr(ui__pads_full_line(), "(Trigger stages Off)") != NULL,
+          "Trigger stages Off: none (%s, \"%s\")", overrides(), ui__pads_full_line());
+
+    /* the log: one line a change */
+    fflush(stderr);
+    dup2(saved, 2);
+    close(saved);
+    clearerr(stderr);
+    FILE *f = fopen(p, "rb");
+    size_t got = 0;
+    if (f != NULL) {
+        got = fread(logText, 1, sizeof(logText) - 1, f);
+        fclose(f);
+    }
+    logText[got] = '\0';
+    int lines = 0, onLines = 0;
+    for (const char *q = logText; (q = strstr(q, "controls: button pictures: ")) != NULL; q++) {
+        const char *eol = strchr(q, '\n');
+        char one[256];
+        snprintf(one, sizeof(one), "%.*s", (int)(eol ? eol - q : (long)strlen(q)), q);
+        if (strstr(one, "full-pull") != NULL) {
+            lines++;
+            onLines += strncmp(q, kOn, sizeof(kOn) - 1) == 0;
+        }
+    }
+    CHECK(lines == 12 && onLines == 5 && strstr(logText, ", change 12\n") != NULL,
+          "one log line a change: %d (12), %d of them R1's start (5)", lines, onLines);
+
+    ico_bindings_set(b, "pad.r1", "rightshoulder");
+    ico_bindings_set(b, "pad.l2", "lefttrigger");
+    ui__pads_reset();
+    ico_pad_kind_reset();
+    setEnv(ICO_PAD_CAPS_FAKE_ENV, NULL);
+    ico_pad_caps_reset();
+    ico_pad_caps_apply_fake("");
+    ui_settings_set_trigger_stages_query(NULL);
+    useConfig("version = 1\n");
+    ico_input_reload_bindings(b);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
@@ -310,6 +481,7 @@ int main(int argc, char **argv)
     testRows();
     testPageFits();
     testRemapNames();
+    testFullPull();
     if (failures) {
         printf("settings_stages_test: %d failure(s)\n", failures);
         return 1;

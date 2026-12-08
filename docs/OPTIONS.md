@@ -502,9 +502,11 @@ A change takes effect the next time you start the game.
   button names written in sentences and the Remap controls page stay as
   they are, Start, Select and the sticks are still words, and other
   controllers (GameCube, Dreamcast, the
-  first Xbox, Ouya, PSP, Vita, the Wii Remote) have no pictures yet. It
-  shows from the title screen and the pause menu, on every disc. The
-  pictures are by MesaBlack.
+  first Xbox, Ouya, PSP, Vita, the Wii Remote) have no pictures yet. With
+  **Trigger stages** On, a button you put on a trigger's full pull shows a
+  pressed L or pressed R picture instead, whichever set you pick here
+  (see Trigger stages below). It shows from the title screen and the pause
+  menu, on every disc. The pictures are by MesaBlack.
 - **Trigger stages** is Off or On. It starts Off. It is only there while
   a controller with analog triggers is connected (most PlayStation and
   Xbox controllers; not a Switch Pro Controller, whose triggers are plain
@@ -515,8 +517,16 @@ A change takes effect the next time you start the game.
   (full)** or **R2 (full)** and the light pull as **L2 (half)** or **R2
   (half)**. To give an action the full pull, choose the action, then pull
   the trigger all the way down and let it go; a lighter pull gives it the
-  half pull. The game's own button pictures still show the PlayStation
-  button the action is on, as they do for any change you make there. With
+  half pull. When the first controller button listed for one of the
+  game's buttons under **Remap controls** is a full pull, that button
+  shows a pressed L or pressed R picture (the letter with a burst at its
+  foot) in the game's button prompts and in photo mode, with any
+  controller and any **Button pictures** choice, while you play with a
+  controller; after a key, a mouse click or a touch it shows its usual
+  picture until you press something on the controller again. The Remap
+  controls page keeps its words and the touch screen buttons their usual
+  pictures. Any other change you make there still shows the PlayStation
+  button the action is on. These two pictures are by MesaBlack too. With
   it Off, the triggers work as before, at about half their pull. If you
   unplug the controller the row goes away, and your choice stays. It
   shows from the title screen and the pause menu, on every disc.
