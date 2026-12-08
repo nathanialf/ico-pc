@@ -4688,7 +4688,7 @@ static int s_req;
 
 static void request(int action, int slot)
 {
-    if (slot < 1 || slot > ICO_STATE_SLOTS) {
+    if (slot < 1 || slot > ICO_STATE_SLOT_SWITCH) {
         return;
     }
     __atomic_store_n(&s_req, ((action + 1) << 8) | slot, __ATOMIC_RELEASE);

@@ -962,4 +962,6 @@ const char *const
             [UI_STR_REMAP_STATE_LOAD] = ("Charger l'état"),
             [UI_STR_REMAP_STATES_PAGE] = ("Page des états sauvegardés"),
             [UI_STR_REMAP_ACH_PAGE] = ("Page des succès"),
+            [UI_STR_GRAPHICS_RESTART_REFUSED] =
+                ("Changer de rendu redémarre le jeu, et ce moment ne peut pas être sauvegardé. Changez-le depuis l’écran titre."),
 };

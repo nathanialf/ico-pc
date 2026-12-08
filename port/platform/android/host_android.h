@@ -268,4 +268,11 @@ int ico_android_share_files(const char *title, const char *const *paths, int n, 
                             size_t why_size);
 #endif
 
+/* The app started again by itself (IcoActivity.restartApp: the launch
+   intent in a new task, then this process ends from the UI thread moments
+   later): Options > Graphics between Vulkan and OpenGL ES
+   (port/platform/gfx_trial.h).  On SDL's main thread, never a game fiber.
+   0 when asked; -1 with why. */
+int ico_android_restart(char *why, size_t n);
+
 #endif

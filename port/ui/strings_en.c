@@ -999,4 +999,6 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("Load state"),
     [UI_STR_REMAP_STATES_PAGE] = ("Save states page"),
     [UI_STR_REMAP_ACH_PAGE] = ("Achievements page"),
+    [UI_STR_GRAPHICS_RESTART_REFUSED] =
+        ("Changing the renderer restarts the game, and this moment cannot be saved. Change it from the title screen."),
 };

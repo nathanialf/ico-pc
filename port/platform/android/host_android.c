@@ -1610,4 +1610,56 @@ JNIEXPORT void JNICALL Java_com_defnf_icopc_IcoActivity_nativeTrimMemory(JNIEnv 
     ico_diag_note_low_memory((int)level);
 }
 
+/* IcoActivity.restartApp ()Ljava/lang/String; (host_android.h
+   ico_android_restart), as ico_android_task_icon calls its method: on SDL's
+   main thread (the window's pump, between two steps of the game, on the
+   host's own stack), every local reference deleted, a pending exception
+   cleared */
+int ico_android_restart(char *why, size_t n)
+{
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
+    jclass cls = NULL;
+    jstring answer = NULL;
+    int rc = -1;
+
+    if (env == NULL || act == NULL) {
+        snprintf(why, n, "no activity");
+        return -1;
+    }
+    cls = (*env)->GetObjectClass(env, act);
+    jmethodID mid = cls != NULL
+                        ? (*env)->GetStaticMethodID(env, cls, "restartApp", "()Ljava/lang/String;")
+                        : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        mid = NULL;
+    }
+    if (mid == NULL) {
+        snprintf(why, n, "this app has no IcoActivity.restartApp");
+    } else {
+        answer = (jstring)(*env)->CallStaticObjectMethod(env, cls, mid);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            snprintf(why, n, "a Java exception in restartApp");
+        } else if (answer == NULL) {
+            rc = 0;
+        } else {
+            const char *s = (*env)->GetStringUTFChars(env, answer, NULL);
+            snprintf(why, n, "%s", s != NULL ? s : "restartApp failed");
+            if (s != NULL) {
+                (*env)->ReleaseStringUTFChars(env, answer, s);
+            }
+        }
+    }
+    if (answer != NULL) {
+        (*env)->DeleteLocalRef(env, answer);
+    }
+    if (cls != NULL) {
+        (*env)->DeleteLocalRef(env, cls);
+    }
+    (*env)->DeleteLocalRef(env, act);
+    return rc;
+}
+
 #endif /* __ANDROID__ */

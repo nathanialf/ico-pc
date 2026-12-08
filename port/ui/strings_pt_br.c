@@ -1015,4 +1015,6 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = NULL,  /* "" */
     [UI_STR_REMAP_STATES_PAGE] = NULL, /* "" */
     [UI_STR_REMAP_ACH_PAGE] = NULL,    /* "" */
+    /* ---- new since v0.12.2: English until translated ---- */
+    [UI_STR_GRAPHICS_RESTART_REFUSED] = NULL, /* "" */
 };

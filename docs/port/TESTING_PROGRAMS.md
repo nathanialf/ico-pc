@@ -1075,8 +1075,20 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   and to Vulkan; the compile wait limit (OpenGL ES at least 60 s, the hang limit when longer, 0
   kept, other renderers the hang limit); the switch's watch (60 s, OpenGL ES the limit plus 30 s:
   90 by default, 0 limit 90); a failed OpenGL ES start going on with Vulkan only when Vulkan is
-  linked; and `window_switch.c` and `window_host.c` calling each rule (read through
-  `ICO_SOURCE_DIR`) (`gl_switch_rule`).
+  linked; Android's one window (`ico_window_reuse`: kept for the same kind, a restart between
+  Vulkan and OpenGL ES, a new one on a computer); the Graphics API row's names from the probe's
+  verdict (`ico_gles_row_names`); and `window_switch.c` and `window_host.c` calling each rule,
+  the reopen refusing a restart's switch instead of making a second window, the start's two ways
+  back guarded on Android (read through `ICO_SOURCE_DIR`) (`gl_switch_rule`).
+- `gfx_trial_test.c`: Android's renderer switch by a restart (`gfx_trial.h`,
+  [PLATFORM.md](PLATFORM.md#opengl-es-on-android)), each run played as the start's decision on the
+  marker the run before left: switch, restart, up, Keep; Revert and the countdown's end; a trial
+  renderer that did not start; a run that ended in the trial's start or its countdown; from the
+  title; a stale marker; the marker's text and texts that are not one (`gfx_trial`).
+- `gles_probe_test.c`: the OpenGL ES probe (`gles_probe.h`) on the host's driver (llvmpipe): the
+  cache's text, a probe that can run (ES 3.2), the same driver from the cache, and
+  `GL_EXT_clip_control` faked away (`ICO_GL_FAKE_NO_EXT`) giving `cannot run` and the row without
+  OpenGL ES; skipped (77) without libEGL or libGLESv2 (`gles_probe`).
 - `gpu_hang_test.c`: the GPU hang limit (`gpu_hang.h`, issue 123): half the watchdog (30 s gives
   15 s, 0 off, at least 2 s), the watch over four polls a second (issue 123's wait fires once at
   15 s, not before; a finished wait or none clears it; another submission's wait starts again

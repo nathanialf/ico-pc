@@ -579,3 +579,42 @@ int ui_settings_graphics_remote_state(void)
     }
     return s_gfx.state == UI__GFX_COUNTDOWN ? UI_GFX_SWITCH_DONE : UI_GFX_SWITCH_FAILED;
 }
+
+/* --- Android's switch by a restart (settings.h) -------------------------- */
+
+int ui_settings_graphics_trial_values(char *value, char *entry, unsigned n)
+{
+    if (!underWay()) {
+        return 0;
+    }
+    snprintf(value, n, "%s", s_gfx.trial);
+    snprintf(entry, n, "%s", s_gfx.entry);
+    return 1;
+}
+
+void ui_settings_graphics_trial_resume(const char *prev, const char *want, const char *value,
+                                       const char *entry, double secs)
+{
+    memset(&s_gfx, 0, sizeof(s_gfx));
+    s_gfx.haveEntry = 1;
+    s_gfx.backendChanged = 1;
+    snprintf(s_gfx.prev, sizeof(s_gfx.prev), "%s", prev != NULL ? prev : "vulkan");
+    snprintf(s_gfx.want, sizeof(s_gfx.want), "%s", want != NULL ? want : "");
+    snprintf(s_gfx.trial, sizeof(s_gfx.trial), "%s", value != NULL ? value : "");
+    snprintf(s_gfx.entry, sizeof(s_gfx.entry), "%s", entry != NULL ? entry : "");
+    snprintf(s_gfx.trialAdapter, sizeof(s_gfx.trialAdapter), "%s",
+             ico_config_get_string("video.adapter", ""));
+    snprintf(s_gfx.entryAdapter, sizeof(s_gfx.entryAdapter), "%s", s_gfx.trialAdapter);
+    snprintf(s_gfx.prevAdapter, sizeof(s_gfx.prevAdapter), "%s", runningAdapter());
+    snprintf(s_gfx.wantAdapter, sizeof(s_gfx.wantAdapter), "%s", s_gfx.trialAdapter);
+    s_gfx.state = UI__GFX_COUNTDOWN;
+    s_gfx.left = UI_GFX_KEEP_SECONDS * ui_popup_vsync_hz();
+    s_gfx.focus = 1;
+    s_gfx.switchSecs = secs;
+    s_gfx.waiting = secs > (double)UI_GFX_KEEP_LONG_SWITCH_SECONDS;
+    s_gfx.touchSeen = ico_pointer_touch_downs();
+    fprintf(stderr,
+            "settings: the keep countdown after the restart onto %s (from %s, %.1f s): %s\n",
+            s_gfx.want, s_gfx.prev, secs,
+            s_gfx.waiting ? "it waits for the first button or tap" : "it counts at once");
+}

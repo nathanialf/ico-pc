@@ -899,4 +899,6 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("讀取狀態"),
     [UI_STR_REMAP_STATES_PAGE] = ("存檔狀態畫面"),
     [UI_STR_REMAP_ACH_PAGE] = ("成就畫面"),
+    [UI_STR_GRAPHICS_RESTART_REFUSED] =
+        ("切換繪圖器會重新啟動遊戲，但此刻無法保存。請在標題畫面切換。"),
 };

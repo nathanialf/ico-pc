@@ -256,7 +256,10 @@ instead of `RHI_BACKEND_OPENGL`.
   lists the table (`ICO_RHI_HAVE_GLES`) on Linux and Android only, last; a Windows build compiles
   both tables and lists no OpenGL ES, so its Graphics API row never shows it.
 - Chosen by the player only: `[video] backend = "opengles"` (or `gles`) or the Graphics API row,
-  which shows it as `OpenGL ES` in every language (a product name, as `OpenGL`). The automatic
+  which shows it as `OpenGL ES` in every language (a product name, as `OpenGL`), and lists it only
+  once a probe at the start found the device runs it
+  ([PLATFORM.md](PLATFORM.md#opengl-es-on-android)); on Android the switch to or from it restarts
+  the app. The automatic
   pick, its fallback order (`s_fallbackOrder`, `window_host.c`) and the restart steps
   (`startup_retry.c`) never name it; `ICO_RHI_BACKEND=gles` (tests) selects it as a name does.
 - Where the renderer's behaviour belongs to the library as a whole it tests

@@ -1941,6 +1941,19 @@ def case_platform(root):
        "--env: none, the file removed")
 
 
+def case_restart(root):
+    """the app restarting itself (graphics-api on Android): its process gone
+    for a moment, the old run's status still there, then the new run's"""
+    f = Fake(root, {"status": [status(1, run="r1"), status(2, run="r1"),
+                               status(1, run="r2", main_tick=0), status(2, run="r2")],
+                    "pidof": ["4242", "", "", "5151"]})
+    st = f.phone().follow_restart("r1", 10)
+    ok(st is not None and st.get("run") == "r2" and pr.num(st, "main_tick") > 0,
+       "the new run followed: %s" % pr.brief(st))
+    f.put({"status": [status(1, run="r1")], "pidof": ["4242"]})
+    raises(lambda: f.phone().follow_restart("r1", 0.2), "timeout", "no new run")
+
+
 def case_verbs(root):
     """the tool's verbs are the game's (port/platform/remote_cmd.c k_verbs), each
     with a row in docs/port/ANDROID_REMOTE.md's commands; cmd refuses another
@@ -1981,6 +1994,7 @@ def main():
         case_sequence(root)
         case_release(root)
         case_touch_look(root)
+        case_restart(root)
         case_verbs(root)
         case_platform(root)
     finally:

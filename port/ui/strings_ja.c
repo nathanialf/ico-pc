@@ -937,4 +937,6 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("ステートを読み込み"),
     [UI_STR_REMAP_STATES_PAGE] = ("セーブステート画面"),
     [UI_STR_REMAP_ACH_PAGE] = ("実績画面"),
+    [UI_STR_GRAPHICS_RESTART_REFUSED] =
+        ("レンダラーを切り替えるとゲームが再起動しますが、この場面は保存できません。タイトル画面で切り替えてください。"),
 };

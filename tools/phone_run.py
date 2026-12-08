@@ -123,6 +123,16 @@ the game plays):
                      it; each finished step's config.toml pulled and its
                      numbers read by tools/phone_report.py; an index
                      <label>-sequence.txt and one summary
+  es-switch          Options > Graphics between Vulkan and OpenGL ES on
+                     Android, which restarts the app: a fresh start at the
+                     title (skip-opening), `graphics-api --es-to` (opengles)
+                     sent without waiting for its end (the process ends), the
+                     new run followed (the status's run changes, its Main
+                     tick moves), then `graphics-api --es-answer` (keep or
+                     revert) sent once the countdown takes it (revert: the
+                     second restart followed too); the log's renderer lines
+                     (the trial, the switch, the probe) in the summary and
+                     ico-pc.log pulled into <out>/<label>/
   release-check      a release build (no remote, no bench): --apk installed
                      (refused when its name or the log's version is a
                      release candidate's), a remote command file (ping) and a
@@ -275,7 +285,7 @@ REMOTE_VERBS = ("ping", "press", "hold", "release", "stick", "idle", "skip-openi
                 "play", "skip", "pause", "unpause", "state-load", "state-save", "bench-keep",
                 "bench-file", "bench-run", "bench-stop", "snap", "quit", "new-game",
                 "bench-save", "frame-save", "held-at", "held-worst", "held-save", "finger",
-                "drag")
+                "drag", "graphics-api")
 # a finger's or a drag's result (window_remote.c stick_words): the camera
 # stick given, as pushed, its source, the axes Invert turned and Mirror
 STICK_WORDS = re.compile(r"camera stick (\d+),(\d+) \(pushed (\d+),(\d+), ([a-z ]+), Invert "
@@ -658,6 +668,29 @@ class Phone:
         return cid, st
 
     # ------------------------------------------------------------ the app
+
+    def follow_restart(self, old_run, timeout):
+        """the app restarting itself (Options > Graphics between Vulkan and
+        OpenGL ES on Android: port/platform/gfx_trial.h): the status read
+        once a tick, the process allowed to be gone meanwhile, until a run
+        other than old_run has a Main tick; that status.  Not seen in
+        timeout s raises PhoneError("timeout")"""
+        t0 = time.monotonic()
+        tick = threading.Event()
+        gone = False
+        while True:
+            st = self.status()
+            if st is not None and st.get("run") not in (None, old_run) and \
+                    num(st, "main_tick") > 0 and self.pid():
+                self.log("the app started again (run %s, %s)" % (
+                    st.get("run"), "its process was seen gone" if gone else "quickly"))
+                return st
+            gone = gone or not self.pid()
+            if time.monotonic() - t0 >= timeout:
+                raise PhoneError("timeout", "the app's restart: no new run in %.0f s (last "
+                                 "status: %s; the process %s)" % (
+                                     timeout, brief(st), "was gone" if gone else "stayed"))
+            tick.wait(self.tick)
 
     def install(self, apk):
         self.log("installing %s (data kept)" % apk)
@@ -1248,6 +1281,58 @@ def plan_touch_look(ph, args, steps):
         raise PhoneError("failed", "the camera stick not as expected for %s (%s)"
                          % (", ".join(bad), path))
     return dest, [path]
+
+
+# the log's lines of the renderer switch by a restart, of its trial and of the
+# OpenGL ES probe (port/platform/window_gfx_restart.c, window_gles_probe.c)
+ES_LINES = re.compile(r"renderer (trial|switch)|OpenGL ES on this device|Graphics API|"
+                      r"keep countdown after the restart")
+
+
+def es_answer(ph, word, timeout, tick):
+    """graphics-api keep/revert, sent again while the countdown is not up yet
+    (refused); the status at its end"""
+    t0 = time.monotonic()
+    while True:
+        try:
+            if word == "revert":
+                cid = ph.send(["graphics-api", word])
+                ph.log("command %d: graphics-api revert (the app restarts)" % cid)
+                return None
+            return ph.cmd(["graphics-api", word], timeout=timeout)[1]
+        except PhoneError as e:
+            if e.kind != "refused" or time.monotonic() - t0 >= timeout:
+                raise
+        threading.Event().wait(tick)
+
+
+def plan_es_switch(ph, args, steps):
+    dest = os.path.join(args.out, args.label)
+    os.makedirs(dest, exist_ok=True)
+    ph.launch([["skip-opening"]], timeout=args.start_timeout)
+    _, st = ph.cmd(["title"], timeout=args.helper_timeout)
+    run0 = st.get("run")
+    steps.append("at the title (run %s)" % run0)
+    cid = ph.send(["graphics-api", args.es_to])
+    steps.append("command %d: graphics-api %s (the app restarts)" % (cid, args.es_to))
+    st = ph.follow_restart(run0, args.start_timeout)
+    run1 = st.get("run")
+    steps.append("started again (run %s)" % run1)
+    st = es_answer(ph, args.es_answer, args.helper_timeout, ph.tick)
+    if args.es_answer == "revert":
+        st = ph.follow_restart(run1, args.start_timeout)
+        steps.append("revert: started again (run %s)" % st.get("run"))
+    else:
+        steps.append("keep: %s" % (st or {}).get("cmd_last_result"))
+    local = os.path.join(dest, "ico-pc.log")
+    rc, out, err = ph.run(["pull", LOG, local], timeout=120)
+    if rc != 0:
+        raise PhoneError("failed", "ico-pc.log could not be pulled: %s" % (err or out).strip())
+    with open(local, errors="replace") as fh:
+        lines = [ln.rstrip() for ln in fh if ES_LINES.search(ln)]
+    steps.extend("log: " + ln for ln in lines[-12:])
+    steps.append(pull_config(ph, dest))
+    return dest, [local]
 
 
 def plan_new_game(ph, args, steps):
@@ -3044,7 +3129,8 @@ PLANS = {"new-game-through": (plan_new_game_through, None),
          "new-game": (plan_new_game, None),
          "touch-look": (plan_touch_look, None),
          "sequence": (plan_sequence, None),
-         "release-check": (plan_release_check, None)}
+         "release-check": (plan_release_check, None),
+         "es-switch": (plan_es_switch, None)}
 
 
 def main(argv, adb=None):
@@ -3078,6 +3164,10 @@ def main(argv, adb=None):
     r.add_argument("--kind", default="")
     r.add_argument("--frame", default="")
     r.add_argument("--restart", action="store_true")
+    r.add_argument("--es-to", default="opengles", choices=("opengles", "vulkan"),
+                   help="es-switch: the Graphics API switched to")
+    r.add_argument("--es-answer", default="keep", choices=("keep", "revert"),
+                   help="es-switch: the countdown's answer after the restart")
     r.add_argument("--skip-opening", action="store_true")
     r.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
                    help="a renderer or backend switch (ICO_VK_, ICO_RD_ or ICO_RHI_) for every "

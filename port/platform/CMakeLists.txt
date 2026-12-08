@@ -25,6 +25,7 @@ target_sources(ico_platform PRIVATE
     game_data_range.c
     gpu_hang.c
     gl_switch_rule.c
+    gfx_trial.c
     gpu_sysfs.c
     thermal_text.c
     hotkeys.c
@@ -878,6 +879,34 @@ target_compile_options(capture_trigger_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${IC
 target_include_directories(capture_trigger_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(ICO_RUN_TESTS)
     add_test(NAME capture_trigger COMMAND capture_trigger_test)
+endif()
+
+# gfx_trial: Android's renderer switch by a restart of the app (gfx_trial.c):
+# the marker's text, each start's decision (switch, restart, Keep, Revert,
+# the countdown's end, a renderer that did not start, a run that ended at
+# the start or in the countdown, a stale marker) and its events
+add_executable(gfx_trial_test test/gfx_trial_test.c gfx_trial.c gl_switch_rule.c)
+target_compile_options(gfx_trial_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(gfx_trial_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(gfx_trial_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(ICO_RUN_TESTS)
+    add_test(NAME gfx_trial COMMAND gfx_trial_test)
+endif()
+
+# gles_probe: whether this host's OpenGL ES runs the game (gles_probe.c), on
+# its own EGL context (llvmpipe on the build hosts), its cache, and a hard
+# requirement faked away (ICO_GL_FAKE_NO_EXT); skipped without libEGL or
+# libGLESv2 (libgles2)
+if(TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_executable(gles_probe_test test/gles_probe_test.c gles_probe.c gl_switch_rule.c
+                                   ${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_es_needs.c)
+    target_compile_options(gles_probe_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_include_directories(gles_probe_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(gles_probe_test PRIVATE ${CMAKE_DL_LIBS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME gles_probe COMMAND gles_probe_test)
+        set_tests_properties(gles_probe PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
 endif()
 
 # gl_switch_rule: the renderer switch's rules for OpenGL ES (gl_switch_rule.c):

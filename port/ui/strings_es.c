@@ -949,4 +949,6 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_REMAP_STATE_LOAD] = ("Cargar estado"),
         [UI_STR_REMAP_STATES_PAGE] = ("Página de estados guardados"),
         [UI_STR_REMAP_ACH_PAGE] = ("Página de logros"),
+        [UI_STR_GRAPHICS_RESTART_REFUSED] =
+            ("Cambiar el renderizador reinicia el juego y este momento no se puede guardar. Cámbialo desde la pantalla de título."),
 };

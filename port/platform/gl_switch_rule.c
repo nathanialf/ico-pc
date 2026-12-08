@@ -51,3 +51,35 @@ const char *ico_gles_start_fallback(const char *backend, int vulkanLinked)
 {
     return isEs(backend) && vulkanLinked ? "vulkan" : NULL;
 }
+
+int ico_gles_row_names(const char *const *all, int n, int verdict, const char *running,
+                       const char **out)
+{
+    int k = 0;
+
+    for (int i = 0; all != NULL && i < n; i++) {
+        if (all[i] == NULL) {
+            continue;
+        }
+        if (isEs(all[i]) && verdict != ICO_GLES_PROBE_CAN && !isEs(running)) {
+            continue;
+        }
+        out[k++] = all[i];
+    }
+    return k;
+}
+
+/* the window kind a renderer needs: 1 an OpenGL one (SDL_WINDOW_OPENGL),
+   0 another (Vulkan's SDL_WINDOW_VULKAN) */
+static int glWindow(const char *name)
+{
+    return isGl(name);
+}
+
+int ico_window_reuse(int android, const char *running, const char *want)
+{
+    if (!android) {
+        return ICO_WINDOW_NEW;
+    }
+    return glWindow(running) == glWindow(want) ? ICO_WINDOW_KEEP : ICO_WINDOW_RESTART;
+}
