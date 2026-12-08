@@ -667,9 +667,9 @@ report by itself.
 ## Does the game send anything over the internet?
 
 Not unless you sign in to RetroAchievements under
-[Options > RetroAchievements](OPTIONS.md#retroachievements). Then it talks to
-RetroAchievements only, and only while you are signed in. The Options page
-lists what it sends. Your password is never saved, and a bug report never
+[Options > Achievements](OPTIONS.md#retroachievements), in the list's
+RetroAchievements part. Then it talks to RetroAchievements only, and only
+while you are signed in. The Options guide lists what it sends. Your password is never saved, and a bug report never
 includes your RetroAchievements account.
 
 ## Something went wrong. What now?

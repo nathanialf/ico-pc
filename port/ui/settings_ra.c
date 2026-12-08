@@ -1,8 +1,9 @@
 /*
  * port/ui/settings_ra.c
  *
- * Options > RetroAchievements (settings_ra.h): the account's page, its
- * rows by the host's state, the two fields and the character grid.
+ * Options > Achievements > RetroAchievements (settings_ra.h): the account's
+ * page, its rows by the host's state, the two fields and the character
+ * grid; and the Achievements list's RetroAchievements section (at the end).
  *
  * The page, in the layouts' field lines (the Settings window's slots,
  * settings.h UI_SETTINGS_WIN_Y0 + UI_SETTINGS_WIN_PITCH * slot):
@@ -45,7 +46,8 @@
 #include "settings_wrap.h"
 #include "strings.h"
 #include "ui_hint.h"
-#include "ui_list.h" /* ui_settings_add_row */
+#include "ui_list.h"   /* ui_settings_add_row */
+#include "menu_font.h" /* ui_measure_menu_text */
 #include "ui_mouse.h"
 
 /* the game's side (common/; layout_texture.h declares the lt_* calls) */
@@ -75,6 +77,13 @@ extern void NEGATIVE_SE(void);
 #define RA_TEXT_Y 34
 #define RA_TEXT_W 560
 #define RA_TEXT_H 100
+/* Options > Achievements' list (settings.c buildListPage): the label's box
+   and size (a title is cut where even the shrink to 60 % leaves it wider,
+   layout_ext.c), the status line's width (achDecorate's) */
+#define RA_ACH_LABEL_SIZE 24.0f
+#define RA_ACH_LABEL_W 392.0f
+#define RA_ACH_STATUS_W 580.0f
+#define RA_ACH_STATUS_LINES 2
 /* where the rows sit, by slot */
 #define RA_SLOT_FIELD_USER 3
 #define RA_SLOT_FIELD_PASS 4
@@ -709,6 +718,20 @@ static void sync(const IcoRaHostStatus *st)
 
 /* ------------------------------------------------------------- the proc */
 
+static int s_achRow = -1; /* the Achievements list's row that opened the page */
+static int s_achBack;     /* the page left for that list: it keeps its place */
+
+/* Back: to the Achievements list, its cursor on the account row */
+static int leavePage(void)
+{
+    const int achL = ui_settings_page_layout(UI_PAGE_ACHIEVEMENTS);
+    if (achL >= 0 && s_achRow >= 0) {
+        lt_ext_layout(achL)->defaultItem = s_achRow;
+        s_achBack = 1;
+    }
+    return ui__settings_leave_page(UI_PAGE_RA);
+}
+
 static void pageClose(const char *how)
 {
     if (!s_open) {
@@ -851,14 +874,14 @@ static int raProc(int first, int item)
     }
     if (flags & PAD_BACK) {
         pageClose("Back");
-        return ui__settings_leave_page(UI_PAGE_RA);
+        return leavePage();
     }
     if (!(flags & PAD_OK)) {
         return -1;
     }
     if (cur == s_row[UI_RA_ROW_BACK]) {
         pageClose("Back");
-        return ui__settings_leave_page(UI_PAGE_RA);
+        return leavePage();
     }
     if (!s_hostSet) {
         return -1;
@@ -975,6 +998,8 @@ void ui__ra_reset(void)
 {
     pageClose("the menus were rebuilt");
     wipeFields();
+    s_achRow = -1;
+    s_achBack = 0;
     for (int k = 0; k < UI_RA_ROW_COUNT; k++) {
         s_row[k] = -1;
     }
@@ -1039,4 +1064,187 @@ int ui__ra_password_wiped(void)
         }
     }
     return 1;
+}
+
+/* --------------------------------- Options > Achievements' RetroAchievements
+ * The list's section after the port's own achievements (settings.c's list
+ * hooks): item 0 the heading, 1 the account row (Cross: this page), then
+ * the loaded set's achievements, in the host's order.  Nothing without a
+ * host.  The set's texts are the server's, drawn and measured with the
+ * menus' font as the unlock notice is (popup.c; a character no font of the
+ * port has a glyph for draws as '?', logged once: font.c noteMissing). */
+
+static IcoRaHostStatus s_achSt;
+static unsigned s_achN;
+static char s_achText[UI_LIST_SLOTS][ICO_RA_HOST_ACH_TITLE_MAX + 8];
+static char s_achAccount[ICO_RA_HOST_USER_MAX + 64], s_achAccountFit[ICO_RA_HOST_USER_MAX + 72];
+static char s_achCount[32];
+
+/* a title (or the account row's words) cut with an ellipsis where even the
+   label's shrink (to 60 %, layout_ext.c) leaves it wider than its box */
+static void fitTitle(const char *title, char *out, size_t size)
+{
+    size_t k = strlen(title);
+    snprintf(out, size, "%s", title);
+    while (k > 0 && ui_measure_menu_text(RA_ACH_LABEL_SIZE, out) * 0.6f > RA_ACH_LABEL_W) {
+        do {
+            k--;
+        } while (k > 0 && ((unsigned char)title[k] & 0xC0) == 0x80);
+        snprintf(out, size, "%.*s\xE2\x80\xA6", (int)k, title);
+    }
+}
+
+int ui__ra_ach_count(void)
+{
+    if (!s_hostSet) {
+        s_achN = 0;
+        return 0;
+    }
+    status(&s_achSt);
+    s_achN = 0;
+    if (s_achSt.state == ICO_RA_HOST_SIGNED_IN && s_achSt.game == ICO_RA_GAME_READY &&
+        s_host.achCount != NULL && s_host.ach != NULL) {
+        s_achN = s_host.achCount();
+        if (s_achN > ICO_RA_HOST_ACH_MAX) {
+            s_achN = ICO_RA_HOST_ACH_MAX;
+        }
+    }
+    return 2 + (int)s_achN;
+}
+
+int ui__ra_ach_heading(int k)
+{
+    return s_hostSet && k == 0;
+}
+
+int ui__ra_ach_fill(int k, UiListSlot *out)
+{
+    if (!s_hostSet || k < 0 || k >= 2 + (int)s_achN) {
+        return 0;
+    }
+    if (k == 0) {
+        out->labelStr = UI_STR_SECTION_RA;
+        return 1;
+    }
+    if (k == 1) {
+        switch (s_achSt.state) {
+        case ICO_RA_HOST_UNAVAILABLE:
+            out->labelStr = UI_STR_RA_NOT_AVAILABLE;
+            break;
+        case ICO_RA_HOST_SIGNING_IN:
+            fitTitle(ui__settings_fmt(UI_STR_RA_SIGNING_IN, "s", NULL, s_achSt.user, s_achAccount,
+                                      sizeof(s_achAccount)),
+                     s_achAccountFit, sizeof(s_achAccountFit));
+            out->label = s_achAccountFit;
+            break;
+        case ICO_RA_HOST_SIGNED_IN:
+            fitTitle(ui__settings_fmt(UI_STR_RA_ACCOUNT, "s", NULL, s_achSt.user, s_achAccount,
+                                      sizeof(s_achAccount)),
+                     s_achAccountFit, sizeof(s_achAccountFit));
+            out->label = s_achAccountFit;
+            if (s_achSt.game == ICO_RA_GAME_READY) {
+                snprintf(s_achCount, sizeof(s_achCount), "%u / %u", s_achSt.unlocked,
+                         s_achSt.total);
+                out->colA = s_achCount;
+            }
+            break;
+        default: /* signed out, failed */
+            out->labelStr = UI_STR_RA_SIGN_IN;
+            break;
+        }
+        return 1;
+    }
+    IcoRaHostAch a;
+    if (!s_host.ach((unsigned)(k - 2), &a)) {
+        return 1; /* gone since the count: an empty row this tick */
+    }
+    char *t = s_achText[(k - 2) % UI_LIST_SLOTS];
+    fitTitle(a.title, t, sizeof(s_achText[0]));
+    out->label = t;
+    out->colAStr = a.state == ICO_RA_HOST_ACH_UNLOCKED      ? UI_STR_ACH_STATE_UNLOCKED
+                   : a.state == ICO_RA_HOST_ACH_UNSUPPORTED ? UI_STR_RA_ACH_NOT_CHECKED
+                                                            : UI_STR_ACH_LOCKED;
+    return 1;
+}
+
+int ui__ra_ach_decorate(int k, int headerRow, int statusRow)
+{
+    char a[ICO_RA_HOST_ACH_DESC_MAX + 96], w[512], c[160];
+    if (!s_hostSet || k < 0 || k >= 2 + (int)s_achN) {
+        return 0;
+    }
+    if (s_achSt.state == ICO_RA_HOST_SIGNED_IN && s_achSt.game == ICO_RA_GAME_READY) {
+        snprintf(a, sizeof(a), "%s   %u / %u", ui_str(UI_STR_SECTION_RA), s_achSt.unlocked,
+                 s_achSt.total);
+        lt_ext_set_text(headerRow, a);
+    } else {
+        lt_ext_set_text(headerRow, ui_str(UI_STR_SECTION_RA));
+    }
+    a[0] = '\0';
+    if (k == 1) {
+        /* the account row: the page's own line for the state */
+        switch (s_achSt.state) {
+        case ICO_RA_HOST_UNAVAILABLE:
+            snprintf(a, sizeof(a), "%s", ui_str(UI_STR_RA_UNAVAILABLE));
+            break;
+        case ICO_RA_HOST_SIGNED_IN:
+            snprintf(a, sizeof(a), "%s", gameLine(&s_achSt, c, sizeof(c)));
+            break;
+        case ICO_RA_HOST_FAILED:
+            snprintf(a, sizeof(a), "%s",
+                     s_achSt.message[0] != '\0' ? ui__settings_fmt(UI_STR_RA_FAILED, "s", NULL,
+                                                                   s_achSt.message, c, sizeof(c))
+                                                : ui_str(UI_STR_RA_FAILED_PLAIN));
+            break;
+        case ICO_RA_HOST_SIGNED_OUT:
+            snprintf(a, sizeof(a), "%s", ui_str(UI_STR_RA_SIGN_IN_NOTE));
+            break;
+        default:
+            break;
+        }
+    } else if (k >= 2) {
+        /* an achievement: its description, then its points (and "not
+           checked by this port" for one rc_client does not check) */
+        IcoRaHostAch e;
+        if (s_host.ach((unsigned)(k - 2), &e)) {
+            const int v[1] = {(int)e.points};
+            const char *pts = ui__settings_fmt(UI_STR_RA_ACH_POINTS, "d", v, NULL, c, sizeof(c));
+            const int no = e.state == ICO_RA_HOST_ACH_UNSUPPORTED;
+            snprintf(a, sizeof(a), "%s%s%s%s%s", e.description, e.description[0] ? "   " : "", pts,
+                     no ? "   " : "", no ? ui_str(UI_STR_RA_ACH_NOT_CHECKED_NOTE) : "");
+        }
+    }
+    ui__settings_wrap_text(a, UI__NOTE_SIZE, RA_ACH_STATUS_W, w, sizeof(w));
+    /* at most RA_ACH_STATUS_LINES lines under the list (the notes' two):
+       a longer text (the server's) is cut at the last one's end with an
+       ellipsis */
+    char *at = w;
+    for (int line = 1; at != NULL && line < RA_ACH_STATUS_LINES; line++) {
+        at = strchr(at, '\n');
+        at = at != NULL ? at + 1 : NULL;
+    }
+    at = at != NULL ? strchr(at, '\n') : NULL;
+    if (at != NULL && at + 4 <= w + sizeof(w)) {
+        memcpy(at, "\xE2\x80\xA6", 4);
+    }
+    lt_ext_set_text(statusRow, w);
+    return 1;
+}
+
+int ui__ra_ach_open(int k, int cursorRow)
+{
+    if (!s_hostSet || k != 1) {
+        return -1;
+    }
+    POSITIVE_SE();
+    s_achRow = cursorRow;
+    fprintf(stderr, "settings: RetroAchievements: the account row opens the sign-in page\n");
+    return s_layout;
+}
+
+int ui__ra_ach_back(void)
+{
+    const int back = s_achBack;
+    s_achBack = 0;
+    return back;
 }

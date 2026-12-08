@@ -973,4 +973,11 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_RA_DELETE] = ("삭제"),
     [UI_STR_RA_DONE] = ("완료"),
     [UI_STR_RA_SPACE] = ("스페이스"),
+    [UI_STR_RA_ACCOUNT] = ("계정: %s"),
+    [UI_STR_RA_NOT_AVAILABLE] = ("사용할 수 없음"),
+    [UI_STR_RA_ACH_NOT_CHECKED] = ("확인하지 않음"),
+    [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("이 버전에서는 확인하지 않습니다."),
+    [UI_STR_RA_ACH_POINTS] = ("포인트: %d"),
+    [UI_STR_RA_SIGN_IN_NOTE] =
+        ("로그인하면 플레이하면서 이 디스크의 RetroAchievements 업적을 달성할 수 있습니다."),
 };

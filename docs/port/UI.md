@@ -19,7 +19,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_unused.h`, `settings_unused.c` | Settings > Extras > Unused content's host: whether each row and the link show, Cross's open ([Extras > Unused content](#extras--unused-content)) |
 | `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, and the set in force once a frame ([The setting](#the-setting)) |
 | `port/ui/settings_stages.h`, `settings_stages.c` | Controls > Trigger stages: the row's query (`ui_settings_set_trigger_stages_query`), whether it shows, its step ([Trigger stages](#trigger-stages)) |
-| `port/ui/settings_ra.h`, `settings_ra.c` | Options > RetroAchievements: the page's host (`ui_settings_set_ra_host`), its rows by the account's state, the character grid, the fields and their wipes, the window's text input side (`ui_settings_ra_text_*`) ([RetroAchievements](#retroachievements)) |
+| `port/ui/settings_ra.h`, `settings_ra.c` | Options > Achievements' RetroAchievements section (`ui__ra_ach_*`) and its sign-in page: the page's host (`ui_settings_set_ra_host`), its rows by the account's state, the character grid, the fields and their wipes, the window's text input side (`ui_settings_ra_text_*`) ([RetroAchievements](#retroachievements)) |
 | `port/platform/window_text.h`, `window_text.c` | the window build's text input for the RetroAchievements page's fields: SDL's text input on and off, the keys and the clipboard ([RetroAchievements](#retroachievements)) |
 | `port/ui/settings_kb2.h`, `settings_kb2.c` | Remap controls with Keyboard for player 2 on: the Player row and Yorda's keys ([Remap controls](#remap-controls)) |
 | `port/ui/settings_remap.h`, `settings_remap.c` | Remap controls' capture (`ui_remap_capture_start`, `ui_remap_capture_step`) and its rows' texts (a target's name, a device's sources) |
@@ -205,7 +205,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 
 | page | rows |
 | --- | --- |
-| Main (`UI_PAGE_MAIN`) | Display, Picture (`UI_PAGE_PICTURE`), Effects, Graphics (`UI_PAGE_GRAPHICS`), Graphics driver, Audio, Controls, Gameplay, Language, Menu language, Disc, Achievements, Extras, RetroAchievements (`UI_PAGE_RA`), Save a picture for a bug report, (an rc build on Android: Share a bug report,) Developer (`UI_PAGE_DEVELOPER`), Back |
+| Main (`UI_PAGE_MAIN`) | Display, Picture (`UI_PAGE_PICTURE`), Effects, Graphics (`UI_PAGE_GRAPHICS`), Graphics driver, Audio, Controls, Gameplay, Language, Menu language, Disc, Achievements, Extras, Save a picture for a bug report, (an rc build on Android: Share a bug report,) Developer (`UI_PAGE_DEVELOPER`), Back |
 | Display | Preset, Resolution, Aspect, Window mode, Vsync, Frame rate, Frame rate counter (`UI_OPT_SHOW_FPS`, `[video] show_fps`, Off or On), Video mode, Back |
 | Picture | Anti-aliasing, Downsampling (`UI_OPT_DOWNSAMPLE`, `[video] downsample`, Off or To original size), Upscaling (`UI_OPT_UPSCALE`, `[video] upscaling`, Off, FSR 1.0 or FSR 3.1; the stepper skips FSR 3.1 unless `rd_upscale_temporal_supported()` (`ui_settings_set_temporal_query` in tests), and a saved one the device cannot run reads "FSR 3.1 (off: not available)" and is never rewritten), Upscaling quality (`UI_OPT_UPSCALE_QUALITY`, `[video] upscaling_quality`, Native AA / Quality / Balanced / Performance, shown while FSR 3.1 is offered and chosen) and Sharpness (`UI_OPT_UPSCALE_SHARPNESS`, `[video] upscaling_sharpness`, 0..100 in tens, default 80, held at both ends, shown while Upscaling is FSR 1.0 or a runnable FSR 3.1; one note under the three; the Anti-aliasing value says "(off: FSR 3.1)" while FSR 3.1 runs), Full height, Full height, Filtering, Full pixel, Brightness (pause menu only), CRT filter, CRT strength, Gamma, Picture brightness, Contrast, Saturation (`UI_OPT_TONE_GAMMA`..`UI_OPT_TONE_SATURATION`, `[video] gamma`, `brightness`, `contrast`, `saturation`: 1..100, 50 the game's picture, 1 a press (issue 194), Square puts 50 back, one shared note, 18 rows in all), Texture pack, Model pack (title only), Back |
 | Effects | the six game effects (Glow between frames, `UI_OPT_EFFECT_GLOW_SMOOTH`, Original or Smooth right after Glow, `[video] effect_glow_mode`, greyed by `glowSmoothLocked` at Frame rate Original or with Glow off, its note `UI_STR_EFFECT_GLOW_SMOOTH_NOTE` swapped for `UI_STR_EFFECT_GLOW_SMOOTH_LOCKED` while greyed; Motion blur Off, Original or Smooth, `UI_OPT_EFFECT_MOTION_BLUR`, stepped round with `stepIndex` and its note `UI_STR_EFFECT_MOTION_BLUR_NOTE`; Motion blur strength right after it, `UI_OPT_EFFECT_MOTION_BLUR_STRENGTH`, 10..100 % in tens held at both ends, `[video] effect_motion_blur_strength`, hidden by `optShown` while Motion blur is Off, its note `UI_STR_EFFECT_MOTION_BLUR_STRENGTH_NOTE`) with Fog, Cinematic bars last, Back (no Water reflections row: the reflections take the scene's scale always, `[video] effect_water_sharp` is retired) |
@@ -223,8 +223,8 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Combat (`UI_PAGE_COMBAT`) | Automatic guard, Turn to face shadows, Shadows wait while Ico is down, One hit per swing, Shadows never dodge, Queen barrier, Back: the draft's rows |
 | Rules (`UI_PAGE_RULES`) | Time to rescue Yorda (`UI_OPT_PIT_TIME`: `"15 s (Original)"` for Original with the base from `ico_opt_pit_base_seconds`, else `"8 s"`; a second a step, held at 4 and 30), Yorda trips, No hints (`UI_OPT_VAR_NO_HINTS`), Knock-down limit (`UI_OPT_DIFF_KNOCK_LIMIT`: Off, 1 .. 9 around), Knock-downs count (`UI_OPT_DIFF_KNOCK_SCOPE`: Each room, Whole journey; greyed while the limit is Off), Permadeath (`UI_OPT_DIFF_PERMADEATH`, never greyed), Back: the draft's rows |
 | Cutscenes (`UI_PAGE_CUTSCENES`) | Skip the opening (`UI_OPT_SKIP_OPENING`), No cutscene look-around, Keep zoom between shots (`UI_OPT_ZOOM_KEEP`, `[gameplay] zoom_keep_on_cut`; hidden on the North American disc and the 2001 previews: `settings_zoom_keep.c`), Ignore cutscene cameras (`UI_OPT_VAR_*`), Back |
-| Achievements | a list, the popups switch |
-| RetroAchievements (`UI_PAGE_RA`) | no table rows: the page's own rows by the account's state ([RetroAchievements](#retroachievements)) |
+| Achievements | a list: the popups switch, the port's achievements, the RetroAchievements section (its heading, the account row that opens `UI_PAGE_RA`, the loaded set's achievements), Back ([RetroAchievements](#retroachievements)) |
+| RetroAchievements (`UI_PAGE_RA`) | no table rows: the page's own rows by the account's state, reached from the Achievements list's account row ([RetroAchievements](#retroachievements)) |
 | Extras | Music, Models, Credits, Characters, Unused content (`UI_PAGE_UNUSED`, a link), Add to Steam, Add to the applications menu (`UI_OPT_EXTRAS_DESKTOP`, Linux only), Export textures (`UI_OPT_EXTRAS_EXPORT_TEXTURES`), Back up your data (`UI_OPT_EXTRAS_BACKUP`), Restore from a backup (`UI_OPT_EXTRAS_RESTORE`), Achievement popups, Back |
 | Unused content (`UI_PAGE_UNUSED`) | Test room: arena, Test room: climbing, Attract movie (576 lines), Early show title art (`UI_OPT_UNUSED_ARENA` .. `_ART`, press rows), Back ([Extras > Unused content](#extras--unused-content)) |
 | Music | the music gallery, a list |
@@ -1324,14 +1324,38 @@ the test walks it in all eleven languages (`UI_LANG_TABLES`, the community trans
 
 ### RetroAchievements
 
-Options > **RetroAchievements** (`UI_PAGE_RA`, a link on Main after Extras, every platform,
-title and pause) is a page with its own proc and rows (`port/ui/settings_ra.c`, built by
-`ui__ra_build` after the Save states page; `s_pages[UI_PAGE_RA]` has no table rows, so the
-`MAX_ROWS` tables are untouched and `settings.c` only links it and hands its Back to
-`ui__settings_leave_page`). Its host is ra_host.h's three calls (`UiRaHost`: `status`, `signIn`,
-`signOut`; [RA.md](RA.md)), which `port/platform/window_host.c` installs with
-`ui_settings_set_ra_host` and clears at shutdown; without one the page is the unavailable one. The
-proc reads the status once a tick and shows, by state:
+RetroAchievements lives in Options > **Achievements** (every platform, title and pause; Main
+has no row of its own). The Achievements list (`kAchDef` in `settings.c`) puts a section after the
+port's own achievements, before Back, whose items `settings_ra.c` serves through
+`ui__ra_ach_count`, `_heading`, `_fill`, `_decorate` and `_open` (k counted from the section's
+first item; the section is empty without a host, so the older tests' lists are unchanged):
+
+| item | label | value | status line |
+| --- | --- | --- | --- |
+| 0, a heading (`UiListDef.heading`: shown, never the cursor's) | `UI_STR_SECTION_RA` | | |
+| 1, the account row | `UI_STR_RA_NOT_AVAILABLE`, `UI_STR_RA_SIGN_IN` (signed out, failed), `UI_STR_RA_SIGNING_IN` or `UI_STR_RA_ACCOUNT` with the name | "N / M" with the set loaded | `UI_STR_RA_UNAVAILABLE`, `UI_STR_RA_SIGN_IN_NOTE`, the set's line (`UI_STR_RA_GAME_*`) or the failure |
+| 2 .. the set's achievements, signed in with the set `ICO_RA_GAME_READY` | the server's title (cut with "…" where even the label's 60 % shrink leaves it wider than the box) | `UI_STR_ACH_STATE_UNLOCKED`, `UI_STR_ACH_LOCKED` or `UI_STR_RA_ACH_NOT_CHECKED` | the server's description, `UI_STR_RA_ACH_POINTS`, and `UI_STR_RA_ACH_NOT_CHECKED_NOTE` for one the client does not check |
+
+The status line keeps the notes' two lines (a longer server text is cut with "…"); while the cursor
+is in the section the header reads "RetroAchievements   N / M" (the set loaded) instead of the
+port's count. The set's entries come from the host's copy (`UiRaHost.achCount` and `ach`,
+`ico_ra_host_achievement_count` / `ico_ra_host_achievement` in [RA.md](RA.md)), asked only while
+signed in with the set ready. The server's text is drawn and measured with the menus' font as the
+unlock notice's is (`popup.c`); a character no font of the port has draws as '?', logged once
+(`font.c` `noteMissing`). Text only: badges would need each picture downloaded from the server
+(one request each, on the network queue), decoded (PNG), kept in a texture cache and drawn as a
+port row's picture.
+
+Cross (or a click or tap) on the account row opens the sign-in page, **RetroAchievements**
+(`UI_PAGE_RA`, `s_pages[UI_PAGE_RA].parent` is `UI_PAGE_ACHIEVEMENTS`), a page with its own proc
+and rows (`port/ui/settings_ra.c`, built by `ui__ra_build` after the Save states page;
+`s_pages[UI_PAGE_RA]` has no table rows, so the `MAX_ROWS` tables are untouched and `settings.c`
+only builds it and hands its Back to `ui__settings_leave_page`). Its Back returns to the list as it
+was (`ui__ra_ach_back`: the entry skips `ui_list_reset`), the cursor on the account row; the next
+entry from Main starts on the first row again. Its host is ra_host.h's calls (`UiRaHost`: `status`,
+`signIn`, `signOut`, `achCount`, `ach`; [RA.md](RA.md)), which `port/platform/window_host.c`
+installs with `ui_settings_set_ra_host` and clears at shutdown; without one the page is the
+unavailable one. The proc reads the status once a tick and shows, by state:
 
 | state | rows |
 | --- | --- |
@@ -1401,7 +1425,7 @@ and never logged. Every byte is wiped through a volatile pointer right after the
 and whenever the page closes: Back (`pageClose`), another layout taking the screen
 (`ui__ra_vsync` from `ui_settings_vsync`) and a rebuild (`ui__ra_reset`). The user name is wiped
 with it. Budget: about 58 rows and one layout of the layout extension (`settings_test` keeps its
-margin). ctest `settings_ra` (and `_jpn`, `_kor`, `_cn`), over a fake host.
+margin). ctest `settings_ra` (and `_jpn`, `_kor`, `_cn`), over a fake host with a fake set of three.
 
 ## The touch overlay
 

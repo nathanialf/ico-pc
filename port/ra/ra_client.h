@@ -210,6 +210,22 @@ int ico_ra_progress_load(IcoRa *ra, const void *buf, size_t n);
    level names a password or a token */
 void ico_ra_log_all(IcoRa *ra);
 
+/* One of the loaded set's achievements (its core set), as rc_client lists
+   them (rc_client_create_achievement_list, grouped by lock state): the
+   texts are rc_client's, valid until the set is unloaded */
+enum { ICO_RA_ACH_LOCKED = 0, ICO_RA_ACH_UNLOCKED = 1, ICO_RA_ACH_UNSUPPORTED = 2 };
+
+typedef struct IcoRaAchView {
+    unsigned int id, points;
+    int state; /* ICO_RA_ACH_*: unlocked for this account (casual), or one
+                  rc_client does not check (its bucket UNSUPPORTED) */
+    const char *title, *description;
+} IcoRaAchView;
+
+/* up to max of them into out, in rc_client's order; the number written
+   (0 without a set) */
+unsigned int ico_ra_achievements(IcoRa *ra, IcoRaAchView *out, unsigned int max);
+
 #ifdef __cplusplus
 }
 #endif

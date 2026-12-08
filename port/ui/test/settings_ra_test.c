@@ -2,8 +2,18 @@
  * over the shared fixture (settings_fixture.h) and a fake ra_host (the
  * page's UiRaHost: a state the test sets, the sign-in's arguments copied,
  * the sign-outs counted):
- * - Main's RetroAchievements row after Extras opens the page; Back
- *   returns to Main on that row; from the title and the pause menu;
+ * - Options > Achievements' RetroAchievements section (Main has no row of
+ *   its own): none without a host; its heading (never the cursor's), the
+ *   account row (Not available, Sign in, Signing in, Account with the
+ *   set's count) whose Cross opens the page, Back to the list on that row
+ *   (and the next entry from Main on the first row again); signed in with
+ *   the set loaded, the set's achievements from the host's copy (a title,
+ *   Unlocked / Locked / Not checked, the status line the description and
+ *   the points, "not checked by this port" for one the client does not
+ *   check), the server's text as it is (a character outside the fonts
+ *   included), a long title cut with an ellipsis, the header's count; no
+ *   list asked of the host before the set is ready; from the title and the
+ *   pause menu;
  * - each state's rows: unavailable (no host, and the host's UNAVAILABLE:
  *   one line and Back); signed out (what it is, User name, Password, Sign
  *   in greyed while a field is empty, Back); signing in (the waiting line,
@@ -73,7 +83,46 @@ static void fakeSignOut(void)
     s_st.user[0] = '\0';
 }
 
-static const UiRaHost kHost = {fakeStatus, fakeSignIn, fakeSignOut};
+/* the host's copy of the set's list: three, or none */
+static IcoRaHostAch s_ach[3];
+static unsigned s_achN, s_achCalls;
+
+static unsigned fakeAchCount(void)
+{
+    s_achCalls++;
+    return s_achN;
+}
+
+static int fakeAch(unsigned i, IcoRaHostAch *out)
+{
+    s_achCalls++;
+    if (i >= s_achN) {
+        memset(out, 0, sizeof(*out));
+        return 0;
+    }
+    *out = s_ach[i];
+    return 1;
+}
+
+static void fakeSet(void)
+{
+    memset(s_ach, 0, sizeof(s_ach));
+    s_ach[0] = (IcoRaHostAch){1, 5, ICO_RA_HOST_ACH_UNLOCKED, "First steps", "Open the gate"};
+    /* a title wider than the label's box, a description with characters
+       outside ASCII and one no font has (U+1F3C6) */
+    s_ach[1].id = 2;
+    s_ach[1].points = 10;
+    s_ach[1].state = ICO_RA_HOST_ACH_LOCKED;
+    snprintf(s_ach[1].title, sizeof(s_ach[1].title), "%s",
+             "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
+    snprintf(s_ach[1].description, sizeof(s_ach[1].description), "%s",
+             "Caf\xC3\xA9 \xF0\x9F\x8F\x86 \xE9\x9B\xAA");
+    s_ach[2] = (IcoRaHostAch){3, 25, ICO_RA_HOST_ACH_UNSUPPORTED, "Unsupported",
+                              "Needs a reading the port does not offer"};
+    s_achN = 3;
+}
+
+static const UiRaHost kHost = {fakeStatus, fakeSignIn, fakeSignOut, fakeAchCount, fakeAch};
 
 static void setState(IcoRaHostState state, IcoRaHostGame game, const char *user, const char *msg)
 {
@@ -136,25 +185,97 @@ static void ticks(int n)
     }
 }
 
-/* Main's RetroAchievements row */
-static int raLink(void)
+/* the Achievements list's rows: its slots' labels and values, the
+   header (the row before the first slot) and the status line (the row
+   after the last slot's value) */
+static int s_achLabels[UI_LIST_SLOTS], s_achValues[UI_LIST_SLOTS];
+
+static int achLayout(void)
 {
-    int labels[24], opts[24];
-    const int n = ui_settings_page_rows(UI_PAGE_MAIN, labels, opts, NULL, 24);
-    for (int i = 0; i < n; i++) {
-        if (lt_ext_prop(labels[i])->right == raLayout() && raLayout() >= 0) {
-            return labels[i];
+    return ui_settings_page_layout(UI_PAGE_ACHIEVEMENTS);
+}
+
+static int achCur(void)
+{
+    return lt_ext_layout(achLayout())->curItem;
+}
+
+static void achRows(void)
+{
+    ui_settings_page_rows(UI_PAGE_ACHIEVEMENTS, s_achLabels, NULL, s_achValues, UI_LIST_SLOTS);
+}
+
+static int achHeader(void)
+{
+    achRows();
+    return s_achLabels[0] - 1;
+}
+
+static int achStatus(void)
+{
+    achRows();
+    return s_achValues[UI_LIST_SLOTS - 1] + 1;
+}
+
+/* the value cell beside the cursor's label, -1 off the list */
+static int achValueOfCur(void)
+{
+    achRows();
+    for (int k = 0; k < UI_LIST_SLOTS; k++) {
+        if (s_achLabels[k] == achCur()) {
+            return s_achValues[k];
         }
     }
     return -1;
 }
 
+/* the account row's words for the host's state, in the active table */
+static const char *accountText(char *buf, unsigned size)
+{
+    switch (s_st.state) {
+    case ICO_RA_HOST_UNAVAILABLE:
+        return ui_str(UI_STR_RA_NOT_AVAILABLE);
+    case ICO_RA_HOST_SIGNING_IN:
+        return withName(UI_STR_RA_SIGNING_IN, s_st.user, buf, size);
+    case ICO_RA_HOST_SIGNED_IN:
+        return withName(UI_STR_RA_ACCOUNT, s_st.user, buf, size);
+    default:
+        return ui_str(UI_STR_RA_SIGN_IN);
+    }
+}
+
+/* Up from wherever the list's cursor is until it is on the account row: its
+   row, -1 when Up never reaches it (no section) */
+static int goAccount(void)
+{
+    char want[256];
+    for (int k = 0; k < 200; k++) {
+        ticks(1);
+        if (strcmp(lt_ext_row_text(achCur()), accountText(want, sizeof(want))) == 0) {
+            return achCur();
+        }
+        press(LT_PAD_UP);
+    }
+    return -1;
+}
+
+/* the list on screen: the account row, Cross, the sign-in page */
+static void reopenRa(void)
+{
+    const int row = goAccount();
+    CHECK(row >= 0, "the Achievements list has the account row");
+    press(lt_ext_confirm_button());
+    CHECK(settle(raLayout(), 60), "the account row opens the page (%d)", current_layout_id);
+    ticks(2);
+}
+
+/* Main, Achievements, the account row: the page; the list's layout */
 static int openRa(int title)
 {
     const int mainL = enterMain(title);
-    openPage(mainL, -1, UI_PAGE_RA);
-    ticks(2);
-    return mainL;
+    const int achL = openPage(mainL, -1, UI_PAGE_ACHIEVEMENTS);
+    reopenRa();
+    return achL;
 }
 
 /* the rows a state shows, besides the header and the grid */
@@ -177,48 +298,174 @@ static int rowsAre(const char *what, int text, int user, int pass, int signIn, i
     return ok;
 }
 
-static void testLink(void)
+static void testEntry(void)
 {
+    char want[256], buf[256];
     ui_settings_set_ra_host(NULL);
     for (int title = 1; title >= 0; title--) {
         const int mainL = enterMain(title);
-        const int link = raLink();
-        CHECK(link >= 0 && ui_settings_row_shown(link), "title %d: Main has the row", title);
-        CHECK(link >= 0 && strcmp(lt_ext_row_text(link), ui_str(UI_STR_SECTION_RA)) == 0,
-              "title %d: its label (%s)", title, link >= 0 ? lt_ext_row_text(link) : "");
-        /* Achievements, Extras, RetroAchievements: Extras keeps its place
-           right after Achievements */
-        const int ach = mainLink(UI_PAGE_ACHIEVEMENTS), ext = mainLink(UI_PAGE_EXTRAS);
-        CHECK(ach >= 0 && ext >= 0 && lt_ext_prop(ach)->downItem == ext &&
-                  lt_ext_prop(ext)->downItem == link,
-              "title %d: right after Extras", title);
-        openPage(mainL, -1, UI_PAGE_RA);
-        CHECK(current_layout_id == raLayout(), "title %d: the page opens", title);
+        /* Main: no row of its own (its rows as in v0.12.1) */
+        int labels[24];
+        const int n = ui_settings_page_rows(UI_PAGE_MAIN, labels, NULL, NULL, 24);
+        int onMain = 0;
+        for (int k = 0; k < n; k++) {
+            onMain |= lt_ext_prop(labels[k])->right == raLayout() ||
+                      strcmp(lt_ext_row_text(labels[k]), ui_str(UI_STR_SECTION_RA)) == 0;
+        }
+        CHECK(!onMain, "title %d: Main has no RetroAchievements row", title);
+        /* no host: the Achievements list has no section (Up from the
+           first row: Back, then the port's last achievement) */
+        const int achL = openPage(mainL, -1, UI_PAGE_ACHIEVEMENTS);
+        press(LT_PAD_UP);
+        press(LT_PAD_UP);
+        CHECK(strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_RA_SIGN_IN)) != 0 &&
+                  strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_SECTION_RA)) != 0 &&
+                  strcmp(lt_ext_row_text(achStatus()), "") != 0,
+              "title %d: no host, no section (\"%s\")", title, lt_ext_row_text(achCur()));
+        press(LT_PAD_TRIANGLE);
+        CHECK(settle(mainL, 60), "title %d: back to Main", title);
+
+        /* the host's UNAVAILABLE: the account row says so and opens the
+           page's one line and Back */
+        ui_settings_set_ra_host(&kHost);
+        setState(ICO_RA_HOST_UNAVAILABLE, ICO_RA_GAME_NONE, NULL, "no HTTPS on this system");
+        openPage(mainL, -1, UI_PAGE_ACHIEVEMENTS);
+        const int row = goAccount();
+        CHECK(row >= 0, "title %d: the account row: %s", title, ui_str(UI_STR_RA_NOT_AVAILABLE));
+        CHECK(strcmp(lt_ext_row_text(achStatus()), ui_str(UI_STR_RA_UNAVAILABLE)) == 0,
+              "title %d: its line (%s)", title, lt_ext_row_text(achStatus()));
+        CHECK(strcmp(lt_ext_row_text(achHeader()), ui_str(UI_STR_SECTION_RA)) == 0,
+              "title %d: the header in the section (%s)", title, lt_ext_row_text(achHeader()));
+        /* the heading above it: never the cursor's (Up goes past it) */
+        {
+            int headingShown = 0;
+            achRows();
+            for (int k = 0; k < UI_LIST_SLOTS; k++) {
+                headingShown |= s_achLabels[k] != row && strcmp(lt_ext_row_text(s_achLabels[k]),
+                                                                ui_str(UI_STR_SECTION_RA)) == 0;
+            }
+            CHECK(headingShown, "title %d: the section's heading shows", title);
+            press(LT_PAD_UP);
+            CHECK(strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_SECTION_RA)) != 0,
+                  "title %d: Up skips the heading (\"%s\")", title, lt_ext_row_text(achCur()));
+            CHECK(strcmp(lt_ext_row_text(achHeader()), ui_str(UI_STR_SECTION_RA)) != 0,
+                  "title %d: the port's own header again (%s)", title,
+                  lt_ext_row_text(achHeader()));
+            press(LT_PAD_DOWN);
+            CHECK(achCur() == row, "title %d: Down back to the account row", title);
+        }
+        press(lt_ext_confirm_button());
+        CHECK(settle(raLayout(), 60), "title %d: the page opens", title);
         ticks(2);
-        /* no host: one line and Back */
-        CHECK(rowsAre("no host", 1, 0, 0, 0, 0, 1), "title %d: no host: one line and Back", title);
+        CHECK(rowsAre("unavailable", 1, 0, 0, 0, 0, 1), "title %d: one line and Back", title);
         CHECK(strcmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)), ui_str(UI_STR_RA_UNAVAILABLE)) == 0,
               "title %d: the line (%s)", title, lt_ext_row_text(R(UI_RA_ROW_TEXT)));
         CHECK(cur() == R(UI_RA_ROW_BACK), "title %d: the cursor on Back", title);
         press(lt_ext_confirm_button());
-        CHECK(settle(mainL, 60), "title %d: Back to Main", title);
-        CHECK(lt_ext_layout(mainL)->curItem == link, "title %d: Main's cursor on the row", title);
+        CHECK(settle(achL, 60), "title %d: Back to Achievements", title);
+        CHECK(achCur() == row &&
+                  strcmp(lt_ext_row_text(achCur()), accountText(want, sizeof(want))) == 0,
+              "title %d: the list's cursor on the account row (%s)", title,
+              lt_ext_row_text(achCur()));
+        CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE, "title %d: no field up", title);
         /* the back button too */
-        openPage(mainL, -1, UI_PAGE_RA);
+        press(lt_ext_confirm_button());
+        CHECK(settle(raLayout(), 60), "title %d: again", title);
         ticks(2);
         press(LT_PAD_TRIANGLE);
-        CHECK(settle(mainL, 60) && lt_ext_layout(mainL)->curItem == link,
-              "title %d: Triangle back to Main on the row", title);
+        CHECK(settle(achL, 60) && achCur() == row, "title %d: Triangle back on the row", title);
+        /* the next entry from Main: the first row again */
+        press(LT_PAD_TRIANGLE);
+        CHECK(settle(mainL, 60), "title %d: Main", title);
+        openPage(mainL, -1, UI_PAGE_ACHIEVEMENTS);
+        achRows();
+        CHECK(achCur() == s_achLabels[0] &&
+                  strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_OPT_ACH_POPUPS)) == 0,
+              "title %d: a new entry on the first row (\"%s\")", title, lt_ext_row_text(achCur()));
+        ui_settings_set_ra_host(NULL);
     }
-    /* the host's own UNAVAILABLE: the same */
+
+    /* signed out: Sign in, the line asks to sign in */
     ui_settings_set_ra_host(&kHost);
-    setState(ICO_RA_HOST_UNAVAILABLE, ICO_RA_GAME_NONE, NULL, "no HTTPS on this system");
-    openRa(1);
-    CHECK(rowsAre("unavailable", 1, 0, 0, 0, 0, 1), "UNAVAILABLE: one line and Back");
-    CHECK(strcmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)), ui_str(UI_STR_RA_UNAVAILABLE)) == 0,
-          "UNAVAILABLE: the line");
+    fakeSet();
+    s_achCalls = 0;
+    setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
+    {
+        const int mainL = enterMain(1);
+        openPage(mainL, -1, UI_PAGE_ACHIEVEMENTS);
+    }
+    CHECK(goAccount() >= 0 && strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_RA_SIGN_IN)) == 0,
+          "signed out: the account row says Sign in (%s)", lt_ext_row_text(achCur()));
+    ui__settings_wrap_text(ui_str(UI_STR_RA_SIGN_IN_NOTE), UI__NOTE_SIZE, 580.0f, buf, sizeof(buf));
+    CHECK(strcmp(lt_ext_row_text(achStatus()), buf) == 0, "signed out: the line (%s)",
+          lt_ext_row_text(achStatus()));
+    /* signing in, and signed in before the set: the account row, no list
+       asked of the host */
+    setState(ICO_RA_HOST_SIGNING_IN, ICO_RA_GAME_NONE, "ada", NULL);
+    ticks(2);
+    CHECK(strcmp(lt_ext_row_text(achCur()), accountText(want, sizeof(want))) == 0,
+          "signing in: the account row (%s)", lt_ext_row_text(achCur()));
+    setState(ICO_RA_HOST_SIGNED_IN, ICO_RA_GAME_LOADING, "ada", NULL);
+    ticks(2);
+    CHECK(strcmp(lt_ext_row_text(achCur()), accountText(want, sizeof(want))) == 0 &&
+              strstr(lt_ext_row_text(achCur()), "ada") != NULL,
+          "signed in: the account row names the user (%s)", lt_ext_row_text(achCur()));
+    CHECK(s_achCalls == 0, "no list asked before the set is ready (%u calls)", s_achCalls);
+    press(LT_PAD_DOWN);
+    CHECK(strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_BACK)) == 0,
+          "the set loading: Back after the account row (%s)", lt_ext_row_text(achCur()));
+    press(LT_PAD_UP);
+
+    /* the set loaded: the count, the three, Back */
+    setState(ICO_RA_HOST_SIGNED_IN, ICO_RA_GAME_READY, "ada", NULL);
+    s_st.unlocked = 1;
+    s_st.total = 3;
+    ticks(2);
+    CHECK(strcmp(lt_ext_row_text(achCur()), accountText(want, sizeof(want))) == 0 &&
+              strcmp(lt_ext_row_text(achValueOfCur()), "1 / 3") == 0,
+          "the set: the account row and its count (%s, %s)", lt_ext_row_text(achCur()),
+          lt_ext_row_text(achValueOfCur()));
+    snprintf(want, sizeof(want), "%s   1 / 3", ui_str(UI_STR_SECTION_RA));
+    CHECK(strcmp(lt_ext_row_text(achHeader()), want) == 0, "the set: the header (%s)",
+          lt_ext_row_text(achHeader()));
+
+    static const struct {
+        int state;
+        int points;
+    } kWant[3] = {
+        {UI_STR_ACH_STATE_UNLOCKED, 5}, {UI_STR_ACH_LOCKED, 10}, {UI_STR_RA_ACH_NOT_CHECKED, 25}};
+
+    for (int k = 0; k < 3; k++) {
+        press(LT_PAD_DOWN);
+        const char *label = lt_ext_row_text(achCur());
+        if (k == 1) {
+            /* cut with an ellipsis, inside the box at the shrink's 60 % */
+            CHECK(strncmp(label, "WWWW", 4) == 0 && strlen(label) < strlen(s_ach[1].title) &&
+                      strcmp(label + strlen(label) - 3, "\xE2\x80\xA6") == 0 &&
+                      ui_measure_menu_text(24.0f, label) * 0.6f <= 392.0f,
+                  "the long title cut (%s)", label);
+        } else {
+            CHECK(strcmp(label, s_ach[k].title) == 0, "achievement %d: its title (%s)", k, label);
+        }
+        CHECK(strcmp(lt_ext_row_text(achValueOfCur()), ui_str((UiStrId)kWant[k].state)) == 0,
+              "achievement %d: its state (%s)", k, lt_ext_row_text(achValueOfCur()));
+        char pts[64], line[512];
+        const int v[1] = {kWant[k].points};
+        ui__settings_fmt(UI_STR_RA_ACH_POINTS, "d", v, NULL, pts, sizeof(pts));
+        snprintf(line, sizeof(line), "%s   %s%s%s", s_ach[k].description, pts, k == 2 ? "   " : "",
+                 k == 2 ? ui_str(UI_STR_RA_ACH_NOT_CHECKED_NOTE) : "");
+        ui__settings_wrap_text(line, UI__NOTE_SIZE, 580.0f, buf, sizeof(buf));
+        CHECK(strcmp(lt_ext_row_text(achStatus()), buf) == 0,
+              "achievement %d: the line (%s), wanted (%s)", k, lt_ext_row_text(achStatus()), buf);
+    }
+    CHECK(strstr(lt_ext_row_text(achStatus()), "port") != NULL || !english(),
+          "the one not checked says so (%s)", lt_ext_row_text(achStatus()));
+    press(LT_PAD_DOWN);
+    CHECK(strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_BACK)) == 0, "then Back (%s)",
+          lt_ext_row_text(achCur()));
     press(lt_ext_confirm_button());
-    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE, "no field up");
+    CHECK(settle(ui_settings_page_layout(UI_PAGE_MAIN), 60), "Back to Main");
+    s_achN = 0;
 }
 
 static void testStates(void)
@@ -570,7 +817,7 @@ static void testSystem(void)
     s_textWay = UI_RA_TEXT_SYSTEM;
     setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
     s_signIns = 0;
-    const int mainL = openRa(0);
+    const int achL = openRa(0);
     CHECK(cur() == R(UI_RA_ROW_USER), "system: on User name");
     press(lt_ext_confirm_button()); /* a pad button, not a tap */
     CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_USER && !ui_settings_ra_text_by_pointer() &&
@@ -608,12 +855,12 @@ static void testSystem(void)
     ticks(2);
     CHECK(rowsAre("signing in from Enter", 1, 0, 0, 0, 0, 1), "signing in: the line and Back");
     press(LT_PAD_TRIANGLE);
-    CHECK(settle(mainL, 60), "back to Main");
+    CHECK(settle(achL, 60), "back to Achievements");
 
     /* Enter on the password with no name yet: the user name next */
     setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
     s_signIns = 0;
-    openPage(mainL, -1, UI_PAGE_RA);
+    reopenRa();
     ticks(2);
     lt_ext_layout(raLayout())->curItem = R(UI_RA_ROW_PASS);
     press(lt_ext_confirm_button());
@@ -643,7 +890,7 @@ static void testSystem(void)
     }
     press(LT_PAD_TRIANGLE);
     press(LT_PAD_TRIANGLE);
-    settle(mainL, 60);
+    settle(achL, 60);
     ui_settings_set_ra_text_query(NULL);
 }
 
@@ -659,7 +906,7 @@ static void testPassword(void)
     fflush(stderr);
     const int saved = dup(2);
     CHECK(freopen(logPath, "w", stderr) != NULL, "stderr to %s", logPath);
-    const int mainL = openRa(0);
+    const int achL = openRa(0);
     press(lt_ext_confirm_button()); /* User name */
     ui_settings_ra_text_input("ada");
     ui_settings_ra_text_key(UI_RA_KEY_ENTER);
@@ -713,12 +960,12 @@ static void testPassword(void)
     CHECK(strcmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "Signing in as ada…") == 0,
           "signing in: the waiting line");
     press(LT_PAD_TRIANGLE);
-    CHECK(settle(mainL, 60), "Back from signing in");
+    CHECK(settle(achL, 60), "Back from signing in");
     CHECK(s_st.state == ICO_RA_HOST_SIGNING_IN && s_signOuts == 0, "Back cancels nothing");
 
     /* left by Back while a password is typed */
     setState(ICO_RA_HOST_FAILED, ICO_RA_GAME_NONE, "ada", "Invalid user/password combination.");
-    openPage(mainL, -1, UI_PAGE_RA);
+    reopenRa();
     ticks(2);
     CHECK(cur() == R(UI_RA_ROW_PASS), "failed: on Password");
     press(lt_ext_confirm_button());
@@ -726,20 +973,20 @@ static void testPassword(void)
     press(LT_PAD_TRIANGLE); /* typing ends */
     CHECK(!ui__ra_password_wiped(), "a password typed");
     press(LT_PAD_TRIANGLE); /* the page closes */
-    CHECK(settle(mainL, 60) && ui__ra_password_wiped() && ui__ra_user()[0] == '\0',
+    CHECK(settle(achL, 60) && ui__ra_password_wiped() && ui__ra_user()[0] == '\0',
           "Back: the fields wiped");
     /* left for another layout (the pause menu's Start, any switch) */
-    openPage(mainL, -1, UI_PAGE_RA);
+    reopenRa();
     ticks(2);
     press(lt_ext_confirm_button());
     ui_settings_ra_text_input(kPass);
-    lt_switch_layout(mainL);
-    settle(mainL, 60);
+    lt_switch_layout(achL);
+    settle(achL, 60);
     ui_settings_vsync();
     CHECK(ui__ra_password_wiped(), "left for another layout: wiped at the vsync");
     CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE, "no field up after leaving");
     /* the menus rebuilt */
-    openPage(mainL, -1, UI_PAGE_RA);
+    reopenRa();
     ticks(2);
     press(lt_ext_confirm_button());
     ui_settings_ra_text_input(kPass);
@@ -854,6 +1101,43 @@ static void testLanguages(void)
         }
         CHECK(hint <= 600.0f, "language %d: the grid's prompts fit a line (%.1f)", lang,
               (double)hint);
+        /* the Achievements list's section: the account row's words (a
+           20-character name) in the label's box, Not checked in the value's,
+           the status lines in the notes' two lines at 580 */
+        {
+            char a[256];
+            const char *acc[4] = {ui_str(UI_STR_RA_NOT_AVAILABLE), ui_str(UI_STR_RA_SIGN_IN),
+                                  withName(UI_STR_RA_ACCOUNT, "abcdefghijklmnopqrst", a, sizeof(a)),
+                                  NULL};
+            for (int k = 0; acc[k] != NULL; k++) {
+                const float w = ui_measure_menu_text(24.0f, acc[k]);
+                CHECK(w * 0.6f <= 392.0f, "language %d: the account row \"%s\" fits (%.1f)", lang,
+                      acc[k], (double)w);
+            }
+            const float nc = ui_measure_menu_text(21.0f, ui_str(UI_STR_RA_ACH_NOT_CHECKED));
+            CHECK(nc * 0.6f <= 160.0f, "language %d: Not checked fits its value box (%.1f)", lang,
+                  (double)nc);
+            char g[160], pts[64], line[512], buf[512];
+            const int v[2] = {32, 32};
+            const char *lines[8] = {
+                ui_str(UI_STR_RA_SIGN_IN_NOTE),
+                ui_str(UI_STR_RA_UNAVAILABLE),
+                ui_str(UI_STR_RA_GAME_NONE),
+                ui_str(UI_STR_RA_GAME_LOADING),
+                ui__settings_fmt(UI_STR_RA_GAME_READY, "dd", v, NULL, g, sizeof(g)),
+                ui_str(UI_STR_RA_GAME_UNKNOWN),
+                ui_str(UI_STR_RA_GAME_FAILED),
+                NULL};
+            ui__settings_fmt(UI_STR_RA_ACH_POINTS, "d", v, NULL, pts, sizeof(pts));
+            snprintf(line, sizeof(line), "%s   %s", pts, ui_str(UI_STR_RA_ACH_NOT_CHECKED_NOTE));
+            lines[7] = line;
+            for (int k = 0; k < 8; k++) {
+                ui__settings_wrap_text(lines[k], 19.0f, 580.0f, buf, sizeof(buf));
+                const char *nl = strchr(buf, '\n');
+                CHECK(nl == NULL || strchr(nl + 1, '\n') == NULL,
+                      "language %d: the list's line %d in two lines (%s)", lang, k, buf);
+            }
+        }
     }
     CHECK(langs == 11 && UI_LANG_TABLES == 11, "all %d languages", langs);
     ui_set_language(UI_LANG_EN);
@@ -868,7 +1152,7 @@ int main(int argc, char **argv)
         /* the other discs: the page on their numbers (their confirm and
            back buttons) */
         CHECK(ico_region_select(argv[2]) == 0, "the %s region", argv[2]);
-        testLink();
+        testEntry();
         testStates();
         testGrid();
         testMouse();
@@ -879,7 +1163,7 @@ int main(int argc, char **argv)
         printf("settings_ra_test %s: %s\n", argv[2], failures ? "failed" : "ok");
         return failures ? 1 : 0;
     }
-    testLink();
+    testEntry();
     testStates();
     testGrid();
     testMouse();
