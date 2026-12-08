@@ -973,10 +973,35 @@ Most rows fire when a story flag rises (`ico_gs_flag_rose`): the flag the game s
 from the region table (`port/core/region.h` (`ach_flags`, the `ICO_AF_*` slots); each disc's site
 is the comment beside its value in `port/core/region_<slug>.c`). The flags are the same on the
 European, Japanese, Korean and Asian discs (one program); the North American disc, the August 2001
-preview and the June 2001 demo number them their own way. A row fires only on a tick of play: not
-on the title's stage (a memory card's flags arrive there) and not in a load's tick
-(`ICO_GS_EV_LOAD`); a save state's load rebases the view (`ico_gs_rebaseline`), so the flags it
-brings are not new. The European program's sites (`ico2/script/src/`):
+preview and the June 2001 demo number them their own way. The European program's sites
+(`ico2/script/src/`) are in the table below.
+
+Only play counts (the owner's rule): a row unlocks on what happens while playing, never on what a
+loaded game brings in. One mechanism holds every row: when the game's state is replaced,
+`ico_gs_state_replaced` (`port/include/ico_gamestate.h`, `port/game/gamestate.c`) makes the view
+hold, and `ico_ach_tick` runs no condition until play has settled (`ico_gs_settled`): one second of
+Main ticks (`ico_gs_settle_ticks`) in a stage that is not the title, in the play layout, with no
+stage switch running or just done and no game over. The baseline is re-taken every tick meanwhile,
+so a flag a load raised is old by then, and a signal of the loaded game (the sword put in his
+hand, the ending's step) is dropped. Each replacement and each end of a hold is logged
+(`gamestate: the game's state was replaced (<why>) ...`, `gamestate: play settled ...`). The
+replacements:
+
+| replacement | where it is seen |
+| --- | --- |
+| a save state's exact load | `ico_gs_rebaseline` (called by `port/game/state_host.c`) |
+| a save state's checkpoint way | `port/game/state_checkpoint_live.c` (`journey_loaded`) |
+| a memory card's Continue or Load | `ICO_GS_EV_LOAD` (the layout entering `la_load_processing`) |
+| New Game | `ICO_GS_EV_NEW_GAME` (the disc's New Game flag rising) |
+| End Game, the title (and a card loaded there) | the title's stage entered |
+| a game over and the checkpoint's restart | `ICO_GS_EV_GAME_OVER` or `gameover_flag` rising |
+| another disc | the region row changed |
+| the start | the view's first valid tick |
+
+So the rule per kind of row: a flag row unlocks on the flag rising after the hold; a pick-up row
+(Riddle of Steel, The Blade Is the Key, Powered by Love) on the pick-up's signal after it; Long
+Live the Queen and Watermelon on their flag rising after it; You Were There and Master of the
+Castle on the ending's signal after it. A stage change in play is not a replacement.
 
 | # | id | title | condition | site |
 | --- | --- | --- | --- | --- |
@@ -1047,15 +1072,19 @@ row's text: that one table. The ctest `achievements` (`port/game/test/achievemen
 each row from a synthetic snapshot of the selected disc, with `achievements_<slug>` for the other
 six discs.
 
-The file is `<user folder>/achievements.toml`: `version` (3), a `[stats]` table (`clears`, the
+The file is `<user folder>/achievements.toml`: `version` (4), a `[stats]` table (`clears`, the
 endings seen, which keep the Extras credits open; the visited stages as a 128-bit hex set, which
 the run report reads) and one `[unlocked.ra_<id>]` table per unlock with its time, the game's play
 time and `account = true` when it was carried over from RetroAchievements
 (`port/game/achievements.c`, the file section). A file whose `version` is below 3 (the port's
 earlier list of 30) loses its `[unlocked.*]` tables once, at the first read: one line logs
-`achievements: N earlier unlock(s) dropped from <path> (file version V): ...` and version 3 is
-written at once, so it happens once; the counters, the slots' run entries and the keys the port
-does not read stay in the file (`drop_unlocked_sections`, `read_file`). Save states carry no
+`achievements: N earlier unlock(s) dropped from <path> (file version V): ...` and the current
+version is written at once, so it happens once; the counters, the slots' run entries and the keys the port
+does not read stay in the file (`drop_unlocked_sections`, `read_file`). A file of version 3 (the
+first builds of this list, which also unlocked a row from flags a loaded game brought in) loses its
+local unlocks once in the same way, keeping those with `account = true` (an unlock earned in play
+cannot be told apart from one a load gave; the account's come back at its next sign-in), logged as
+`achievements: N local unlock(s) dropped from <path> (file version 3, ...)`. Save states carry no
 achievement block, so every state loads as it did.
 The run state of each save slot is kept there too, keyed by the save's checksum as the mirror
 flag is: `la_save_processing` calls `ico_ach_slot_saved` and `la_load_processing`
