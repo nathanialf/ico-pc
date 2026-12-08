@@ -249,6 +249,16 @@ static void say_disc_rows(void)
                      ui_str_in(UI_LANG_EN, UI_STR_ACH_MACE), ico_region_cur()->slug,
                      ico_region_cur()->ach_flags[ICO_AF_MACE]);
     }
+    /* the two rows whose flag is the port's reading of a scene with more
+       than one candidate (docs/port/GAME_FEATURES.md, the achievements'
+       table): the moment may be a scene apart from RetroAchievements' */
+    ico_diag_log("achievements: \"%s\" (the bomb's blast, flag %d) and \"%s\" (the first "
+                 "drawbridge, flag %d) are the port's reading of their scene: they may unlock a "
+                 "scene apart from RetroAchievements' (two popups when over a minute apart)",
+                 ui_str_in(UI_LANG_EN, UI_STR_ACH_PROPERTY_DAMAGE),
+                 ico_region_cur()->ach_flags[ICO_AF_STAIRS_BOMB],
+                 ui_str_in(UI_LANG_EN, UI_STR_ACH_FAMILIAR_VENUE),
+                 ico_region_cur()->ach_flags[ICO_AF_DRAWBRIDGE_1]);
 }
 
 /* the visited stages (the run report's stats.stages line, port/platform/

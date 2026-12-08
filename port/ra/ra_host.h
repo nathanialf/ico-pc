@@ -66,7 +66,7 @@ void ico_ra_host_sign_out(void);
 
 typedef enum IcoRaHostAchState {
     ICO_RA_HOST_ACH_LOCKED = 0,
-    ICO_RA_HOST_ACH_UNLOCKED,   /* unlocked for this account (casual) */
+    ICO_RA_HOST_ACH_UNLOCKED,   /* unlocked for this account (either mode) */
     ICO_RA_HOST_ACH_UNSUPPORTED /* rc_client does not check it (not checked by this port) */
 } IcoRaHostAchState;
 
@@ -99,7 +99,7 @@ typedef enum IcoRaHostRowRa {
                                           European disc has one), the set not loaded yet,
                                           or rc_client does not check this achievement */
     ICO_RA_HOST_ROW_LOCKED,            /* checked, not unlocked for this account */
-    ICO_RA_HOST_ROW_UNLOCKED           /* unlocked for this account (casual) */
+    ICO_RA_HOST_ROW_UNLOCKED           /* unlocked for this account (either mode) */
 } IcoRaHostRowRa;
 
 typedef struct IcoRaHostRow {
