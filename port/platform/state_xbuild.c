@@ -3759,6 +3759,18 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         const unsigned df = get32(r + 32);
 
         if (w == NULL) {
+            /* the release's name given otherwise here (a "was" line: its
+               namesakes now told apart by their file, or the reverse) */
+            const char *nw = now->old_image_lo != 0 && get64(r) >= now->old_image_lo
+                                 ? ico_symtab_was(t, nm, get64(r) - now->old_image_lo, get64(r + 8))
+                                 : NULL;
+
+            if (nw != NULL) {
+                w = ico_symtab_data_named(t, ico_symtab_name_hash(nw), nw, 0);
+                v->data_was += w != NULL;
+            }
+        }
+        if (w == NULL) {
             BLOCK(v, ICO_XB_DATA, "the variable %s is missing here", nm);
         }
         if (ver >= 3 && (df & XD_MASKED) != 0) {

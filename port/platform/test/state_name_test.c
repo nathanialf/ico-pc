@@ -2007,6 +2007,8 @@ static void *wp_save2(const Pg *a, const uint64_t *stack, int ns, const uint64_t
 
 static int s_wp_not_android; /* wp_check as for a state of another platform */
 
+static uint64_t s_wp_old_lo; /* the saving image's start (0: the Android default below) */
+
 static int wp_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVerdict *v)
 {
     IcoXbNow now;
@@ -2018,7 +2020,7 @@ static int wp_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVe
     now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
     now.old_game_lo[1] = a->lo + a->bss;
     now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
-    now.old_image_lo = 0x0000007400000000ull;
+    now.old_image_lo = s_wp_old_lo != 0 ? s_wp_old_lo : 0x0000007400000000ull;
     now.android = !s_wp_not_android; /* an Android state (the synthetic arm64 builds) */
     return ico_xb_check(sec, n, &now, v);
 }
@@ -3651,6 +3653,79 @@ static void test_grown(void)
     printf("state_name: named data grown at its end, as state_grown.h records it\n");
 }
 
+/* --- a name held once in the release that this build repeats ("was" lines) ------- */
+
+/* A holds s_dup once; B holds two, told apart by their file ("a.c:s_dup",
+   "b.c:s_dup").  A word into A's: refused as missing without a was line;
+   with "was s_dup <A's address> 8 a.c:s_dup" it loads, translated into
+   a.c's, counted; the line naming b.c's sends it there (the line decides);
+   a line of another old address does not apply. */
+static void test_was(void)
+{
+    static const char extra_a[] = "000000000000a000 0000000000000008 d s_dup\n";
+
+    const struct {
+        const char *file; /* the was line's new key's file, NULL: no line */
+        long delta;       /* added to the line's old address */
+        int ok;
+        uint64_t to;
+    } c[] = {{NULL, 0, 0, 0}, {"a.c", 0, 1, 0xa400}, {"b.c", 0, 1, 0xa800}, {"a.c", 8, 0, 0}};
+
+    size_t i;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        Pg a, b;
+        IcoXbVerdict v;
+        uint64_t arena[1];
+        char extra_b[256];
+        void *sec;
+        size_t n = 0;
+        int k;
+
+        s_pg_extra = extra_a;
+        k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            return;
+        }
+        k = snprintf(extra_b, sizeof extra_b,
+                     "000000000000a400 0000000000000008 d s_dup a.c\n"
+                     "000000000000a800 0000000000000008 d s_dup b.c\n");
+        if (c[i].file != NULL) {
+            snprintf(extra_b + k, sizeof extra_b - (size_t)k, "was s_dup %llx 8 %s:s_dup\n",
+                     (unsigned long long)(0xa000 + c[i].delta), c[i].file);
+        }
+        s_pg_extra = extra_b;
+        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        arena[0] = a.lo + 0xa004u;
+        sec = wp_save2(&a, NULL, 0, arena, 1, &n);
+        s_wp_old_lo = a.lo;
+        k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+        s_wp_old_lo = 0;
+        if (c[i].ok) {
+            CHECK(k == ICO_XB_OK && v.data_was == 1 &&
+                      pg_xlate(&v, arena[0], 0) == b.lo + c[i].to + 4u,
+                  "case %zu: found by its was line, translated: %d %u %s", i, k, v.data_was, v.why);
+        } else {
+            CHECK(k == ICO_XB_DATA && v.data_was == 0 &&
+                      strstr(v.why, "the variable s_dup is missing here") != NULL,
+                  "case %zu: no was line for it: refused as missing: %d %s", i, k, v.why);
+        }
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    printf("state_name: a name held once that this build repeats, found by its was line\n");
+}
+
 int main(void)
 {
     test_sections();
@@ -3673,5 +3748,6 @@ int main(void)
     test_after_call();
     test_piece();
     test_grown();
+    test_was();
     return ico_check_summary("state_name");
 }

@@ -239,6 +239,19 @@ python3 -I "$wt/tools/android_syms_lines.py" relro "$map" >> "$symdir/libmain.sy
 # piece (port/platform/state_xbuild.c XW_PIECE)
 python3 -I "$wt/tools/android_syms_lines.py" pools "$map" >> "$symdir/libmain.syms" 2>>"$log" ||
     fail "tools/android_syms_lines.py pools $map: the link map names no merged constant pool"
+# each static's source file ("local" lines), then the release's data this
+# build names otherwise ("was" lines: the load finds a state's variable by
+# them) and the data a state holds by construction ("held" lines: the next
+# release's package gate judges this release's states by them)
+python3 -I "$wt/tools/android_syms_lines.py" locals "$so" >> "$symdir/libmain.syms" 2>>"$log" ||
+    fail "tools/android_syms_lines.py locals $so: no local data object after a FILE symbol"
+python3 -I "$wt/tools/state_legacy_table.py" was --syms "$symdir/libmain.syms" --git "$wt" \
+    > "$symdir/was.txt" 2>>"$log" ||
+    fail "tools/state_legacy_table.py was: the last release's tree cannot be read (the log says why)"
+python3 -I "$wt/tools/state_legacy_table.py" held --so "$so" --syms "$symdir/libmain.syms" --map "$map" \
+    --git "$wt" > "$symdir/held.txt" 2>>"$log" ||
+    fail "tools/state_legacy_table.py held: the held data could not be computed (the log says why)"
+cat "$symdir/was.txt" "$symdir/held.txt" >> "$symdir/libmain.syms"
 # the allocated sections but thread-local storage (its addresses are offsets)
 awk 'sub(/^ *\[ *[0-9]+\] */, "") && $7 ~ /A/ && $7 !~ /T/ && $3 ~ /^[0-9a-f]+$/ &&
      $5 ~ /^[0-9a-f]+$/ && $5 !~ /^0+$/ { print "section", $3, $5, $7, $1 }' \

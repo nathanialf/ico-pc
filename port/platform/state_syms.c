@@ -23,7 +23,8 @@ enum {
     IT_SYM = 0,
     IT_SEC = 1,
     IT_OSEC = 2,
-    IT_POOL = 3 /* a merged constant pool: code is its piece */
+    IT_POOL = 3, /* a merged constant pool: code is its piece */
+    IT_WAS = 4   /* a "was" line: addr and size the release's, name "<old> <new>" */
 };
 
 typedef struct Item {
@@ -357,6 +358,14 @@ static void parse_line(Build *b, ParseState *st, const char *line, const char *e
                     b->it[n0].code = piece;
                 }
             }
+        } else if (t.count == 5 && tok_is(t.s[0], t.n[0], "was") && hexnum(t.s[2], t.n[2], 0, &a) &&
+                   hexnum(t.s[3], t.n[3], 0, &s) && t.n[1] + t.n[4] + 2 < 512) {
+            /* tools/state_legacy_table.py was: "was <old key> <old address>
+               <old size> <new key>" */
+            char tmp[512];
+
+            snprintf(tmp, sizeof tmp, "%.*s %.*s", (int)t.n[1], t.s[1], (int)t.n[4], t.s[4]);
+            item_add(b, IT_WAS, a, s, 1, tmp, t.n[1] + t.n[4] + 1, NULL, 0);
         } else if (t.count == 3 && t.n[1] == 1 && hexnum(t.s[0], t.n[0], 0, &a) &&
                    nm_type(t.s[1][0])) {
             item_add(b, IT_SYM, a, 0, 0, t.s[2], t.n[2], NULL, 0);
@@ -911,6 +920,43 @@ static int pool_cmp(const void *a, const void *b)
     return x->start < y->start ? -1 : x->start > y->start ? 1 : 0;
 }
 
+/* The "was" lines, each "<old> <new>" split in the names' store (the
+   release's addresses: no bias). 0, or -1. */
+static int build_was(IcoSymTab *t, const Build *b)
+{
+    size_t i, n = 0;
+
+    for (i = 0; i < b->n; i++) {
+        n += b->it[i].kind == IT_WAS;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    t->was = (IcoSymWas *)calloc(n, sizeof *t->was);
+    if (t->was == NULL) {
+        return -1;
+    }
+    for (i = 0; i < b->n; i++) {
+        const Item *it = &b->it[i];
+        char *sp;
+
+        if (it->kind != IT_WAS) {
+            continue;
+        }
+        sp = strchr(b->str + it->name, ' ');
+        if (sp == NULL) {
+            continue;
+        }
+        *sp = '\0';
+        t->was[t->n_was].old_start = it->addr;
+        t->was[t->n_was].old_size = it->size;
+        t->was[t->n_was].old_name = it->name;
+        t->was[t->n_was].new_name = (uint32_t)(sp + 1 - b->str);
+        t->n_was++;
+    }
+    return 0;
+}
+
 /* The merged constant pools where they lie now, sorted (none overlapping:
    a pool that overlaps the one before it is dropped).  0, or -1. */
 static int build_pools(IcoSymTab *t, const Build *b, const IcoSymTabEnv *env)
@@ -963,7 +1009,7 @@ static int build_sections(IcoSymTab *t, const Build *b, const IcoSymTabEnv *env)
     t->code_lo = env->text_lo;
     t->code_hi = env->text_hi;
     t->code_from = 0;
-    if (build_pools(t, b, env) != 0) {
+    if (build_pools(t, b, env) != 0 || build_was(t, b) != 0) {
         return -1;
     }
     for (i = 0; i < b->n; i++) {
@@ -1103,8 +1149,8 @@ IcoSymTab *ico_symtab_parse(const char *text, size_t n, const IcoSymTabEnv *env,
         Pos *q;
         int r;
 
-        if (it->kind == IT_OSEC || it->kind == IT_POOL || at < env->image_lo ||
-            at >= env->image_hi || (it->kind == IT_SEC && it->size == 0)) {
+        if (it->kind == IT_OSEC || it->kind == IT_POOL || it->kind == IT_WAS ||
+            at < env->image_lo || at >= env->image_hi || (it->kind == IT_SEC && it->size == 0)) {
             continue;
         }
         if (at >= t->code_lo && at < t->code_hi) {
@@ -1169,6 +1215,7 @@ void ico_symtab_free(IcoSymTab *t)
     free(t->data);
     free(t->sec);
     free(t->pool);
+    free(t->was);
     free(t->game_start);
     free(t->str);
     free(t->unit_by_name);
@@ -1279,6 +1326,22 @@ const IcoSymSec *ico_symtab_section_at(const IcoSymTab *t, uint64_t addr)
     }
     if (lo > 0 && addr - t->sec[lo - 1].start < t->sec[lo - 1].size) {
         return &t->sec[lo - 1];
+    }
+    return NULL;
+}
+
+const char *ico_symtab_was(const IcoSymTab *t, const char *old_name, uint64_t old_start,
+                           uint64_t old_size)
+{
+    size_t i;
+
+    for (i = 0; t != NULL && i < t->n_was; i++) {
+        const IcoSymWas *w = &t->was[i];
+
+        if (w->old_start == old_start && w->old_size == old_size &&
+            strcmp(t->str + w->old_name, old_name) == 0) {
+            return t->str + w->new_name;
+        }
     }
     return NULL;
 }

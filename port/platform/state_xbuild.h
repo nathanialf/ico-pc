@@ -605,6 +605,9 @@ typedef struct IcoXbVerdict {
        their count and the first's name */
     unsigned grown;
     char grown_txt[96];
+    /* named data found by a "was" line of the symbol file (its key given
+       otherwise here: state_syms.h IcoSymTab.was) */
+    unsigned data_was;
 } IcoXbVerdict;
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX

@@ -156,22 +156,59 @@ change made on purpose, knowing those states then take the checkpoint path.
 
 ## The gate's other classes
 
-The same gate then fails the package on every other change that sends the
-newest release's states to their checkpoint. Each failure names the line that
-records the change in `code_changes.txt` if it was made on purpose, knowing
-those states then take the checkpoint path:
+The same gate then fails the package where the load would refuse the newest
+release's states, and no wider. Each failure names the line that records the
+change in `code_changes.txt` if it was made on purpose, knowing those states
+then take the checkpoint path:
 
 | Class | What fails | The line that records it |
 | --- | --- | --- |
 | Port functions a paused game thread can sit in | a different hash (or a `not_position <name> <why>` line in `not_positions.txt` when no state saves inside it) | `changed <table> <function> <hash>` |
 | Save state blocks | a block gone, resized, or new and not `ICO_STATE_FRESH` | `block <table> <name> gone`, `block <table> <name> new` or `block <table> <name> <size>` |
-| The port's named data | a variable resized, gone, or no longer the only one of its name, when a game thread's code, the game's initialised data or a block reaches it | `resized <table> <key> <size>`, `gone <table> <key>` |
-| Read-only contents | a reached named `.rodata` symbol's contents, or merged constants found in no pool | `rodata <table> <key> <hash>`, `pieces <table> all <count>` |
+| The port's named data that the release's states hold by construction | a variable resized, or not found under its name with no `was` line for it | `resized <table> <key> <size>`, `gone <table> <key>` |
+| Read-only data of a repeated name held by construction | its contents (pointers masked) | `rodata <table> <key> <hash>` |
 
 A key is the symbol's name, or `<file>:<name>` for a name the symbol file
-repeats. A variable that grew at its end, every old byte in place, goes in
-`port/platform/state_grown.h` instead: the gate accepts the row and the load
-keeps those states (the old bytes are where they were).
+repeats.
+
+**Why the named data is judged by what a state holds.** A save names a
+variable in its record only when a live word of that state points into it
+(`port/platform/state_xbuild.c`, `ico_xb_finish`). At the load, a named
+variable that is missing, no longer the only one of its name, or of another
+exact size refuses the state (`ico_xb_check`). So the refusal depends on each
+state. The gate fails only on the variables a state holds by construction: an
+address that the code of a paused frame makes (a unit on the yield chain, but
+not one `not_positions.txt` proves is never paused at a save), an address the
+game's own code makes, a pointer of the game's initialised data, and every
+variable those point to in turn. A registered block's variable is never named
+this way, because the save leaves a word into a block to the block. Every
+other resized or missing variable is a note with a count: a state names one
+only when other port code stored its address in the arena, the game's data or
+a block.
+
+The package writes these held keys into the symbol file as `held <key>` lines
+(`state_legacy_table.py held`), and the next release's gate judges this
+release's states by them. A table without them (before v0.12.2) is judged by
+this build's held set. A variable gone there with no namesake here is listed
+as not judged.
+
+**Fixed instead of recorded:**
+
+- A variable that grew at its end, every old byte in place, goes in
+  `port/platform/state_grown.h`. The gate accepts the row, and the load keeps
+  those states (the old bytes are where they were).
+- A name that the release held once and this build repeats (a new file with
+  a static of the same name) gets its file in this build's symbol file, so
+  the release's record no longer finds it by name. The package writes a line
+  `was <old key> <old address> <old size> <new key>` (`state_legacy_table.py
+  was`), and the load finds the variable by it. The new key comes from the
+  release's `local <address> <file>` line (`tools/android_syms_lines.py
+  locals`, every static's file, from v0.12.2 on), which makes it exact. For
+  an older release it is the one namesake of the same symbol type and size
+  whose file defined the name in the release's tree. The reverse (a name
+  repeated there and held once here) comes from this build's own `local`
+  line. Where none of these settles it, there is no line, and the gate
+  judges the variable as gone.
 
 The gate sizes each block by the variable that the `sizeof` in its
 `ico_state_register` call names, in the release's tree (`git show` of its
@@ -179,9 +216,11 @@ commit) and in this one. A call it cannot read that way (a name from an array,
 a size a function returns, a span of a struct) needs a line in `blocks.txt`:
 `block <name> <registering file> <variable's file> <variable> [fresh]`.
 
-The read-only contents are compared only against a table with `ro.z`. Against
-an older table the gate says so in its log and compares the named read-only
-symbols by size alone.
+The read-only contents are counted only against a table with `ro.z`. The load
+compares a unique name's contents not at all (its size only), and finds a
+text or a merged constant again by its bytes, so a changed text or a
+constant gone refuses only a state that holds a word into it. The gate counts
+those as notes. Against an older table it says that no contents are compared.
 
 A word inside a changed port function that only the saved plain data holds
 (the arena, the game's data, the blocks, the model tables: no thread's frame)

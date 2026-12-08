@@ -4198,12 +4198,13 @@ static void perform_load(int slot)
                 slot, sv, tv, xv.units, xv.data, xv.points, xv.n_span, xv.n_point, xv.soft_left,
                 xv.left, (unsigned long long)xv.first_left, xv.twins, xv.forward, xv.page_resolved,
                 xv.page_placed, xv.places);
-        if (xv.pieces > 0 || xv.grown > 0) {
+        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0) {
             fprintf(stderr,
                     "state: slot %d: %u pointers into merged constants found again by their "
                     "whole constant; %u variables grown at their end since it was saved, their "
-                    "old bytes where they were (%s)\n",
-                    slot, xv.pieces, xv.grown, xv.grown > 0 ? xv.grown_txt : "none");
+                    "old bytes where they were (%s); %u variables found by the name the symbol "
+                    "file's was lines give them here\n",
+                    slot, xv.pieces, xv.grown, xv.grown > 0 ? xv.grown_txt : "none", xv.data_was);
         }
         log_fresh_blocks(slot, &xv);
     }

@@ -76,9 +76,19 @@ for the save states' symbol table (port/platform/state_syms.h).
       piece, and a load finds the piece again only at a piece's place in this
       build's pool of that size (port/platform/state_xbuild.c, XW_PIECE): the
       neighbours of a piece change with every build, the piece itself does not.
+
+  android_syms_lines.py locals SO
+      Prints a line "local <address> <file>" for every local data object of the
+      library's symbol table (STT_OBJECT, STB_LOCAL, after its object's
+      STT_FILE symbol): the source file of each static, which the data lines
+      give only for a repeated name.  The next release's package gate reads
+      them from this release's legacy table (tools/state_legacy_table.py was):
+      a static this build holds once and a later build repeats is then known
+      by its file, exactly.
 """
 import os
 import re
+import struct
 import sys
 
 
@@ -417,8 +427,36 @@ def pool_lines(path):
         sys.exit("android_syms_lines: %s names no merged constant pool (<internal>:(.rodata.cst<N>))" % path)
 
 
+def local_lines(path):
+    """the "local <address> <file>" lines of the ELF library path"""
+    so = open(path, "rb").read()
+    shoff, = struct.unpack_from("<Q", so, 0x28)
+    shn, = struct.unpack_from("<H", so, 0x3C)
+    sh = [struct.unpack_from("<IIQQQQIIQQ", so, shoff + 64 * i) for i in range(shn)]
+    n = 0
+    for h in sh:
+        if h[1] != 2:  # SHT_SYMTAB
+            continue
+        strtab = sh[h[6]]
+        cur = None
+        for j in range(h[5] // 24):
+            st_name, info, _, _, value, _ = struct.unpack_from("<IBBHQQ", so, h[4] + 24 * j)
+            end = so.index(b"\0", strtab[4] + st_name)
+            nm = so[strtab[4] + st_name:end].decode(errors="replace")
+            kind, bind = info & 15, info >> 4
+            if kind == 4:  # STT_FILE
+                cur = nm or None
+            elif kind == 1 and bind == 0 and value != 0 and cur and " " not in cur:
+                print("local %016x %s" % (value, cur))
+                n += 1
+    if n == 0:
+        sys.exit("android_syms_lines: %s has no local data object after a FILE symbol" % path)
+
+
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "pools":
+    if len(sys.argv) == 3 and sys.argv[1] == "locals":
+        local_lines(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "pools":
         pool_lines(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "relro":
         relro_lines(sys.argv[2])

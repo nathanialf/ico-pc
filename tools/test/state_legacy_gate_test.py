@@ -15,11 +15,16 @@ not_positions.txt (no state saves inside it), it passes. A port
 function that ends in a call right before one whose address the code takes (pEnd before pNext,
 ico_fiber_slot_restore before slot_dealloc) is only noted when it changes. The other classes
 (carry_cases): port data whose address a gated port function makes, resized, fails; recorded,
-or a port/platform/state_grown.h row in the new tree, passes; a save state block gone,
-resized, or new and not FRESH fails naming its code_changes.txt line (recorded, passes; new
-and FRESH, named only); against a table with ro.z, the pool's pieces in another order pass,
-a piece gone fails (recorded, passes), a named read-only symbol's contents changed fail;
-against one without ro.z the gate says it compares none. The files are written under
+or a port/platform/state_grown.h row in the new tree, passes; the same where not_positions.txt
+proves that function never paused at a save is a note; a save state block gone, resized, or
+new and not FRESH fails naming its code_changes.txt line (recorded, passes; new and FRESH,
+named only); a name the release held once that this build repeats fails without this
+build's was line and passes with it (by the release's local line, exact, or by name, type,
+size and source); a variable gone fails only when the release's held lines list it
+(recorded, passes; without held lines it is listed as not judged); against a table with
+ro.z, the pool's pieces in another order, a piece gone and a unique read-only symbol's
+contents changed are counted as notes; against one without ro.z the gate says it compares
+none. The files are written under
 $TMPDIR."""
 import gzip
 import os
@@ -111,8 +116,8 @@ def library(patch=False, change=None, kro=0x11, pool=(0x21, 0x22, 0x23, 0x24)):
 DATA = {"pdat": (0x5010, 16), "blk": (0x5100, 32), "gvar": (0x5200, 8)}
 
 
-def syms(sizes=None):
-    """the symbol file; sizes: the data's sizes by name (DATA's by default)"""
+def syms(sizes=None, extra=""):
+    """the symbol file; sizes: the data's sizes by name (DATA's by default); extra: more lines"""
     lines = ["%016x T %s" % (at, name) for name, at, _ in FUNCS]
     lines.append("0000000000001000 T ico_diag_init")
     lines.append("%016x t __CortexA53843419_%x" % (STUB, STUB))  # lld names its patch stubs
@@ -122,7 +127,7 @@ def syms(sizes=None):
     for name, (at, z) in sorted(DATA.items()):
         lines.append("%016x %016x b %s" % (at, (sizes or {}).get(name, z), name))
     lines.append("pool %016x %06x 16" % (POOL, 0x40))
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + extra
 
 
 # the port's sources: one file registering two blocks (blk's and gvar's)
@@ -131,14 +136,18 @@ BLOCK_C = ("static char blk[32];\nstatic long gvar;\n\nvoid reg(void)\n{\n"
            "    ico_state_register(\"x.gone\", &gvar, sizeof(gvar), 0);\n}\n")
 
 
-def tree(path, block_c=BLOCK_C, grown=None):
-    """a source tree with port/x/blk.c (block_c) and, given grown, a state_grown.h row"""
+def tree(path, block_c=BLOCK_C, grown=None, more=()):
+    """a source tree with port/x/blk.c (block_c), given grown a state_grown.h row, and more
+    (path, text) files"""
     shutil.rmtree(path, ignore_errors=True)
     os.makedirs(os.path.join(path, "port", "x"))
     os.makedirs(os.path.join(path, "port", "platform"))
     write(os.path.join(path, "port", "x", "blk.c"), block_c)
     if grown:
         write(os.path.join(path, "port", "platform", "state_grown.h"), "    {\"%s\", %d, %d},\n" % grown)
+    for f, text in more:
+        os.makedirs(os.path.dirname(os.path.join(path, f)), exist_ok=True)
+        write(os.path.join(path, f), text)
 
 
 def link_map():
@@ -155,13 +164,13 @@ def write(path, data):
         f.write(data)
 
 
-def table(root, so, ro=False):
+def table(root, so, ro=False, extra=""):
     """a record 3 table "v9.9.9-android" of the release library so, as build --record 3 makes it
     (with ro.z, its read-only contents, given ro)"""
     d = os.path.join(root, "v9.9.9-android")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    sy = syms()
+    sy = syms(extra=extra)
     if ro:
         write(os.path.join(d, "ro.z"), state_legacy_table.ro_pack(state_legacy_table.ro_rows(sy, so)))
     sec = [l for l in sy.splitlines() if l.startswith("section ")]
@@ -176,9 +185,9 @@ def table(root, so, ro=False):
     write(os.path.join(root, "index.txt"), "android-arm64 release v9.9.9-android v9.9.8-1-g0123456789\n")
 
 
-def gate(tmp, root, so, changed=(), sizes=None):
+def gate(tmp, root, so, changed=(), sizes=None, extra=""):
     write(os.path.join(tmp, "new.so"), so)
-    write(os.path.join(tmp, "new.syms.gz"), gzip.compress(syms(sizes).encode()))
+    write(os.path.join(tmp, "new.syms.gz"), gzip.compress(syms(sizes, extra).encode()))
     write(os.path.join(tmp, "new.map"), link_map())
     write(os.path.join(tmp, "changed.txt"), "\n".join(changed) + "\n")
     p = subprocess.run([sys.executable, "-I", TOOL, "gate", "--so", os.path.join(tmp, "new.so"),
@@ -234,24 +243,62 @@ def carry_cases(tmp, root, rel):
                 not fails and (rc != 0 or "a new block x.new (8 bytes), FRESH" not in out):
             bad.append("a new block (%s): exit %d: %s" % (flags, rc, out))
     tree(os.path.join(tmp, "new"))
-    # the read-only contents: the same pieces in another order pass (a word into one is found
-    # by its whole piece); a piece gone fails, recorded passes; kRo's contents changed fail
+    # the read-only contents: the load compares a unique name's size alone and finds a merged
+    # constant by its bytes, so contents and pieces are counted, never failed
     table(root, rel, ro=True)
     rc, out = gate(tmp, root, library(pool=(0x24, 0x23, 0x21, 0x22)))
-    if rc != 0 or "read-only contents: 0 named differ unrecorded, 0 merged constants gone (none)" not in out:
+    if rc != 0 or "notes: 0 named symbols' contents changed" not in out or \
+            "0 merged constants of v9.9.9-android in no pool here" not in out:
         bad.append("the pool's pieces in another order: exit %d: %s" % (rc, out))
-    rc, out = gate(tmp, root, library(pool=(0x21, 0x22, 0x25, 0x24)))
-    if rc == 0 or "a merged constant of v9.9.9-android gone here: 16 bytes at 0x3d20" not in out or \
-            "'pieces v9.9.9-android all 1'" not in out:
-        bad.append("a piece gone: exit %d: %s" % (rc, out))
-    write(changes, "pieces v9.9.9-android all 1\n")
-    rc, out = gate(tmp, root, library(pool=(0x21, 0x22, 0x25, 0x24)))
-    if rc != 0 or "1 merged constants gone (recorded)" not in out:
-        bad.append("a piece gone, recorded: exit %d: %s" % (rc, out))
+    rc, out = gate(tmp, root, library(pool=(0x21, 0x22, 0x25, 0x24), kro=0x12))
+    if rc != 0 or "notes: 1 named symbols' contents changed" not in out or \
+            "1 merged constants of v9.9.9-android in no pool here" not in out or "16 bytes at 0x3d20" not in out:
+        bad.append("a piece gone, kRo's contents changed: exit %d: %s" % (rc, out))
+    # a name the release held once that this build repeats: its was line finds it (the release's
+    # "local" line names its file: exact; without one, by name, type, size and source); without
+    # the line the gate fails, as the load would not find it
+    new2 = ("0000000000005300 0000000000000008 b pdup a.c\n"
+            "0000000000005400 0000000000000010 b pdup b.c\n")
+    srcs = (("port/y/a.c", "static long pdup;\n"), ("port/y/b.c", "static char pdup[16];\n"))
+    tree(os.path.join(tmp, "old"), more=srcs[:1])
+    tree(os.path.join(tmp, "new"), more=srcs)
+    for old_extra, how in (("", "by name, type, size and source"), ("local 0000000000005300 a.c\n", "exact")):
+        table(root, rel, extra="0000000000005300 0000000000000008 b pdup\n" + old_extra)
+        rc, out = gate(tmp, root, rel, extra=new2)
+        if rc == 0 or "FAIL this build's symbol file has no line 'was pdup 5300 8 a.c:pdup'" not in out:
+            bad.append("a repeated name, no was line (%s): exit %d: %s" % (how, rc, out))
+        rc, out = gate(tmp, root, rel, extra=new2 + "was pdup 5300 8 a.c:pdup\n")
+        if rc != 0 or "v9.9.9-android's pdup is a.c:pdup here (%s;" % how not in out:
+            bad.append("a repeated name, its was line (%s): exit %d: %s" % (how, rc, out))
+    tree(os.path.join(tmp, "old"))
+    tree(os.path.join(tmp, "new"))
+    # the release's held lines: a variable gone fails only when it lists it (recorded, passes);
+    # without held lines one gone with no namesake is listed as not judged; a resized one that
+    # only a proven non-position (not_positions.txt) makes the address of is a note
+    table(root, rel, extra="0000000000005500 0000000000000008 b pgone\n")
+    rc, out = gate(tmp, root, rel)
+    if rc != 0 or "1 variables gone with no namesake here, not judged" not in out:
+        bad.append("a variable gone, no held lines: exit %d: %s" % (rc, out))
+    table(root, rel, extra="0000000000005500 0000000000000008 b pgone\nheld pgone\n")
+    rc, out = gate(tmp, root, rel)
+    if rc == 0 or "FAIL the port's pgone (b, 8 bytes in v9.9.9-android)" not in out or \
+            "'gone v9.9.9-android pgone'" not in out:
+        bad.append("a held variable gone: exit %d: %s" % (rc, out))
+    write(changes, "gone v9.9.9-android pgone\n")
+    rc, out = gate(tmp, root, rel)
+    if rc != 0 or "recorded in code_changes.txt: pgone gone" not in out:
+        bad.append("a held variable gone, recorded: exit %d: %s" % (rc, out))
     os.remove(changes)
-    rc, out = gate(tmp, root, library(kro=0x12))
-    if rc == 0 or "FAIL the read-only kRo's contents differ from v9.9.9-android's" not in out:
-        bad.append("kRo's contents changed: exit %d: %s" % (rc, out))
+    table(root, rel, extra="0000000000005500 0000000000000008 b pgone\nheld pdat\n")
+    rc, out = gate(tmp, root, rel)
+    if rc != 0 or "note: 1 variables not found under their name and no was line names" not in out:
+        bad.append("a variable gone the release does not hold: exit %d: %s" % (rc, out))
+    table(root, rel)
+    write(os.path.join(root, "not_positions.txt"), "not_position pWait only on the title\n")
+    rc, out = gate(tmp, root, rel, sizes={"pdat": 24})
+    if rc != 0 or "note: 1 variables resized" not in out or "pdat 16->24" not in out:
+        bad.append("resized data only a proven non-position reaches: exit %d: %s" % (rc, out))
+    os.remove(os.path.join(root, "not_positions.txt"))
     table(root, rel)
     return bad
 
@@ -276,7 +323,7 @@ def main():
         if (rc != 0 or "5 game functions that can hold a paused frame, 0 differ" not in out or
                 "2 port functions a paused game thread can sit in, 0 differ" not in out or
                 "2 save state blocks there, 2 here, 0 differ unrecorded" not in out or
-                "the port's named data: 0 resized or gone unrecorded" not in out or
+                "the port's named data: 0 unrecorded failures" not in out or
                 "read-only contents not compared: the table v9.9.9-android records none" not in out):
             bad.append("the same code: exit %d: %s" % (rc, out))
         # gYield's ldr x0, [x9] -> [x9, #8]: a real change, its file unchanged

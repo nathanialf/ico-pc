@@ -140,7 +140,19 @@ typedef struct IcoSymTab {
        files before v0.12.2 never do) */
     IcoSymPool *pool;
     size_t n_pool;
+    /* the file's "was <old key> <old address> <old size> <new key>" lines
+       (tools/state_legacy_table.py was): a variable of the last release
+       whose name this build's symbol file gives otherwise (a name held once
+       there that this build repeats, so its key is now "<file>:<name>", or
+       the reverse), by the release's address and size; offsets in str */
+    struct IcoSymWas *was;
+    size_t n_was;
 } IcoSymTab;
+
+typedef struct IcoSymWas {
+    uint64_t old_start, old_size;
+    uint32_t old_name, new_name;
+} IcoSymWas;
 
 /* The table from the symbol file's text (n bytes, not NUL-terminated).
    NULL with `why` naming the reason (no anchor, another build's file, no
@@ -172,6 +184,11 @@ int ico_symtab_starts_at(const IcoSymTab *t, uint64_t addr);
 const IcoSymSec *ico_symtab_section_at(const IcoSymTab *t, uint64_t addr);
 /* The merged constant pool holding addr, or NULL. */
 const IcoSymPool *ico_symtab_pool_at(const IcoSymTab *t, uint64_t addr);
+
+/* The name this build gives the variable a record names old_name at
+   old_start with old_size (a "was" line), or NULL. */
+const char *ico_symtab_was(const IcoSymTab *t, const char *old_name, uint64_t old_start,
+                           uint64_t old_size);
 /* The name of the unit or data symbol that starts nearest at or below
    `addr` (*off: addr minus its start), or NULL when none does. */
 const char *ico_symtab_nearest(const IcoSymTab *t, uint64_t addr, uint64_t *off);
