@@ -106,11 +106,13 @@ endif()
 # test's folder: unavailable and signed out make nothing and send nothing;
 # password and token sign-in, a refused and an unanswered token; the set's
 # load and its address summary, an unknown disc; an unlock's one notice;
-# progress through the save state's block; sign-out; shutdown with a request
-# held; the log never holds the password, the token or a request body.
+# progress through the save state's block, and through a whole state file
+# (port/platform's registry and state file: state_file_round_trip); sign-out;
+# shutdown with a request held; the log never holds the password, the token
+# or a request body.
 add_executable(ra_host_test test/ra_host_test.c)
 target_compile_options(ra_host_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-target_link_libraries(ra_host_test PRIVATE ico_ra_host)
+target_link_libraries(ra_host_test PRIVATE ico_ra_host ico_platform)
 if(ICO_RUN_TESTS)
     add_test(NAME ra_host COMMAND ra_host_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()

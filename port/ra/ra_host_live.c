@@ -257,5 +257,5 @@ int ico_ra_host_state_register(void)
     size_t n = 0;
     void *p = ico_ra_host_state_block(&n);
 
-    return ico_state_register("ra.progress", p, n, ICO_STATE_FRESH);
+    return ico_state_register(ICO_RA_HOST_STATE_BLOCK, p, n, ICO_STATE_FRESH);
 }
