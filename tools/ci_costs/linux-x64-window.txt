@@ -604,6 +604,7 @@ rd_fog_early_sabotage 100.36  # scaled by the local lavapipe run's 74.52 s again
 rd_fog_fixed 4.55
 rd_fog_fixed_gl 4.79
 rd_fog_gl 8.76
+rd_fog_gles 8.76  # estimate: rd_fog_gl's line: its OpenGL ES twin (4.7 s local cold, 3.0 s warm), not yet in CI
 rd_fog_local 3.10
 rd_fog_local_gl 5.10
 rd_fog_mali 4.83
@@ -677,6 +678,7 @@ rd_fx_straight 0.01
 rd_fx_straight_ab 904.05  # estimate: rd_fx_blend_ab x 1.67 (5 fixtures against 3, four settings; not run here)
 rd_fx_straight_sabotage 822.50  # estimate: rd_fx_blend_sabotage x 1.67 (5 fixtures against 3, two settings; not run here)
 rd_gl42_ab 53.07  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
+rd_gles_ab 79.61  # estimate: rd_gl42_ab's line x 1.5 (three fixtures to its two; 38.9 s local with a warm shader cache), not yet in CI
 rd_glass 0.00
 rd_glow_band 0.01
 rd_glow_band_ab 301.42  # estimate: rd_glow_box_ab x 1.0 (3 fixtures at 2 settings, two runs each; GLOW8, never run)
@@ -712,6 +714,7 @@ rd_icon_pass 0.01
 rd_inames 0.00
 rd_interp 6.95
 rd_interp_gl 9.16
+rd_interp_gles 9.16  # estimate: rd_interp_gl's line: its OpenGL ES twin (10.9 s local cold, 3.3 s warm), not yet in CI
 rd_interp_gl42 44.26
 rd_interp_mali 7.03
 rd_interp_minlimits 8.62
@@ -736,6 +739,7 @@ rd_late_pass_gl 142.00  # estimate: 72.3 s local (merge-wt_GLOWHOLD-20261116T005
 rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 0.54
 rd_layout_gl 3.93
+rd_layout_gles 3.93  # estimate: rd_layout_gl's line: its OpenGL ES twin on the same llvmpipe (1.6 s local cold, 1.0 s warm), not yet in CI
 rd_layout_gl42 4.40
 rd_layout_mali 0.27
 rd_ledger 0.10
@@ -814,6 +818,7 @@ rd_mirror_nodual 2.88
 rd_mirror_nodual_gl 6.89
 rd_msaa 2.59
 rd_msaa_gl 14.51
+rd_msaa_gles 14.51  # estimate: rd_msaa_gl's line: its OpenGL ES twin (7.7 s local cold, 2.3 s warm), not yet in CI
 rd_msaa_mvk 9.88
 rd_msaa_nodual 9.73
 rd_msaa_nodual_gl 9.36
@@ -962,9 +967,11 @@ rd_ratecard_mali 34.11
 rd_ratecard_rule 0.00
 rd_raw 4.29
 rd_raw_gl 14.46
+rd_raw_gles 14.46  # estimate: rd_raw_gl's line: its OpenGL ES twin (6.1 s local cold, 1.4 s warm), not yet in CI
 rd_raw_mali 8.39
 rd_raw_nodual 5.04
 rd_raw_nodual_gl 8.45
+rd_raw_gles_nodual 8.45  # estimate: rd_raw_nodual_gl's line: the OpenGL ES twin without GL_EXT_blend_func_extended (2.7 s local), not yet in CI
 rd_raw_vk10 7.28
 rd_raw_vk11 2.16
 rd_raw_vk11s 2.50
@@ -1118,6 +1125,7 @@ rd_tail_depth_ab 58.83  # estimate: the local lavapipe run's 107.22 s times this
 rd_tail_depth_sabotage 27.70  # estimate: the local lavapipe run's 50.49 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 493.50
 rd_tex 111.82
 rd_tex_gl 6.59
+rd_tex_gles 6.59  # estimate: rd_tex_gl's line: its OpenGL ES twin (4.2 s local cold, 1.6 s warm), not yet in CI
 rd_tex_mali 110.68
 rd_tex_pool 3.65
 rd_thread_ab 423.35  # estimate: 215.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
@@ -1167,6 +1175,7 @@ rd_vu_early_ab 882.00  # estimate: 450 s local (VOL7, never run: 12 tool runs at
 rd_vu_early_sabotage 1176.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 1.96
 rd_vu_early_selftest 1176.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 1.96
 rd_vu_flat0 0.00
+rd_gles_plan 0.00  # estimate: a CPU unit test like rd_vu_flat0 (0.03 s local, standalone gcc build), not yet in CI
 rd_vu_flat0_ab 498.91  # estimate: 254.0 s local (merge-wt_FIX-P4b-20261115T201517Z.lvp.log) x 1.96
 rd_vu_flat0_ab_pixel 144.92
 rd_vu_flat0_gl 424.53  # estimate: 216.1 s local (merge-wt_FIX-P4b-20261115T201517Z.lvp.log) x 1.96
@@ -1337,6 +1346,8 @@ rd_walk_keep 0.03
 rd_walk_keep_ab 103.00  # estimate: rd_vumerge_mali x 6 (about 31 tool runs: the Mali list's three runs of two pictures and the mutation and sabotage runs, the seven plain fixtures on and off; not run here)
 rd_water 8.95
 rd_water_gl 29.77
+rd_water_gles_noview 29.77  # estimate: rd_water_gl's line: the OpenGL ES twin without the texture view extensions (4.3 s local), not yet in CI
+rd_water_gles 29.77  # estimate: rd_water_gl's line: its OpenGL ES twin (11.1 s local cold, 5.2 s warm), not yet in CI
 rd_water_mali 5.76
 rd_water_nodual 6.54
 rd_water_nodual_gl 19.05

@@ -1391,7 +1391,8 @@ passes it); [TESTING.md](TESTING.md#environment-switches)).
 `VuVSOut`'s seven flat varyings (`a0`, `a1`, `x0`, `x1`, `y0`, `y1`, `r`: `nointerpolation` in the
 HLSL, `flat` in the GLSL SPIRV-Cross writes, constant interpolation in DXBC) reach the pixel
 shader from the triangle's provoking vertex alone, and that is its first vertex on every backend
-the port has: Vulkan's default (the port never chains `VK_EXT_provoking_vertex`; MoltenVK follows
+the port has but OpenGL ES ([OpenGL ES](#opengl-es): its last, every corner computes them there):
+Vulkan's default (the port never chains `VK_EXT_provoking_vertex`; MoltenVK follows
 Metal, whose flat attributes take the first vertex), Direct3D 11 and 12 (always the first), and
 OpenGL by `glProvokingVertex(GL_FIRST_VERTEX_CONVENTION)` (`port/rhi/gl/gl_device.c`
 (`gl_defaults`), set once on the context; [RHI.md](RHI.md)). Every list a main shader draws is a
@@ -1421,9 +1422,9 @@ the first figure):
 `vu_merge_main_vs`, with the compiler having dropped the later bias's unused planes 0 and 2 and
 the merge's unused `vu_strip`, `vu_mark`, `vu_lo` and `vu_hi`.) The merge's search and constants
 feed the position at every corner and no address in it is read twice, so they stay. A plain mesh
-triangle with its planes drops from 27 loads to 17. A future backend with the last vertex as its
-provoking one (OpenGL ES without `GL_EXT_provoking_vertex`) would need its own build of the corner
-test (a define naming that backend's corner), never a setting. The start line: `rd: VU flat
+triangle with its planes drops from 27 loads to 17. OpenGL ES (no `glProvokingVertex`: the last
+vertex provokes, `RhiLimits.provokingLast`) draws through the twins below, chosen by the device's
+limit and never a setting ([OpenGL ES](#opengl-es)). The start line: `rd: VU flat
 outputs: provoking corner only (9 loads a corner-0 invocation, 4 at the others: ...)`
 (`port/render/rd_vu_flat0.c`); the tests' `ICO_RD_VU_FLAT0=0` draws through the twins built with
 `ICO_VU_FLAT0=0` (`vu_all_main_vs`, `vu_merge_all_main_vs`: the shader before the change) and says `rd: VU
@@ -1433,6 +1434,56 @@ by construction: the pre-pass self-test (`rd_vuprepass_selftest.c`) compares the
 pictures with the programs' entries', which compute the planes at every corner, and the rasteriser
 takes corner 0's in both; the skin check counts samples covered (the position alone); the blend
 self-test draws no VU program.
+
+#### OpenGL ES
+
+The ES profile of the OpenGL library ([BACKENDS.md](BACKENDS.md#opengl-es)) draws what desktop
+OpenGL draws; what differs is chosen at the start, from the device's limits, never by a setting:
+
+- The shader column: every module from the table's ESSL text (`glsl_es`, `rd__shader_in_column`
+  in `port/render/rd_shader_plan.c`, used by `rd__make_shader`, `optionalBuilt` and the start's
+  count). An entry without ES text (the compute and input-attachment builds, the interlock and
+  vertex-store builds, `NO_GLSL_ES`: [SHADERS.md](SHADERS.md#the-opengl-es-column)) is never made
+  on ES: the start asks for none of them (no interlock, no ROV, no raster-order attachment, no
+  local read, no vertex or compute stores on ES; the shadow tiles and the two-pair blur are
+  Vulkan's alone), and an optional one is left out as it is on desktop OpenGL (`shader X has no
+  OpenGL ES build`). `snap_tile_comp_ps` and its `_nodual` are `NO_GLSL_ES`: the snapshot tiles'
+  composite runs only after its self-test, which runs on Vulkan alone (`rd_snap_tile.c`). The
+  test `rd_gles_plan` walks the start set for an ES device with and without dual-source blending
+  and holds it to desktop OpenGL's, name for name.
+- Dual-source blending (`GL_EXT_blend_func_extended`): with it the modules with a second blend
+  output, without it their `_nodual` twins and the two-pass blend, as on desktop OpenGL without
+  dual-source blending. The backend refuses a module with a second output on a device without
+  the extension (`rhi_gl: shader X: refused: ...`), so asking for one there fails visibly instead
+  of compiling under the driver's own extension list.
+- Flat outputs: ES takes them from the triangle's last vertex. Every `nointerpolation` output
+  of the port's shaders was read for it:
+  - `VuVSOut`'s planes in `vu_main_vs` and `vu_merge_main_vs` ([Flat outputs at the provoking
+    corner](#flat-outputs-at-the-provoking-corner)) are computed at corner 0 alone: on ES the
+    renderer draws through `vu_all_main_vs` and `vu_merge_all_main_vs` (every corner computes
+    them, the same words), whatever `ICO_RD_VU_FLAT0` says. Start line: `rd: VU flat outputs:
+    every corner (the device takes them from the triangle's last corner, OpenGL ES's rule: ...)`.
+  - The same outputs in the programs' fallback entries: `vu_attr_planes` is a function of the
+    triangle's three corners alone, the same at each, and the exact flag is the triangle's.
+  - `vu_particle_vs` and `vu_particle_main_vs`: one sprite's values at its four corners.
+  - The pre-pass entries' `VuPreOut`: points, one vertex each.
+  - The screen planes (`sprite_plane_*_vs`, `sprite_stq_plane_*_vs`): `rd__screen_planes`
+    (`port/render/rd_screen_planes.c`) copies one triangle's planes to its three vertices.
+  - The softening's wedge (`sprite_aa1_*_vs`): one band's values at all of its vertices
+    (`rd_replay_aa1.inc`).
+  - The tests' plain draw (`plain_corner_vs`, `ICO_RD_PLAIN_DRAW=1`): the planes on the
+    provoking corner's slot, corner 2 where the last vertex provokes (`planesCorner`,
+    `port/render/rd_plain_draw.c`).
+- The UINT views and the stencil read need a texture view extension (`GL_EXT_texture_view` or
+  `GL_OES_texture_view`); without one the profile's UINT views and `shadowOne` are off.
+
+One line at the start names the choices (`rd__gles_line`, `port/render/rd_gles.c`):
+`rd: OpenGL ES choices: flat outputs from every corner (the device takes them from the last
+corner: vu_all_main_vs and vu_merge_all_main_vs); blend one pass (GL_EXT_blend_func_extended);
+UINT views on; stencil read through a view`. The shaders a later thread compiles after the start
+(`rd_later.c`) are the same on ES (`rd_later`'s OpenGL ES case). The tests: `rd_gles_plan`, the
+`_gles` twins of the renderer's tests, `rd_raw_gles_nodual`, `rd_water_gles_noview` and
+`rd_gles_ab` ([BACKENDS.md](BACKENDS.md#tests)).
 
 #### The drop verdict first
 

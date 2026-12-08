@@ -80,10 +80,11 @@
 #include "rd_fog_straight.h" /* the fog's one case by its own entry (doFog) */
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
-#include "rd_comp_spec.h"  /* rd__comp_spec_joined */
-#include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
-#include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
-#include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
+#include "rd_comp_spec.h"   /* rd__comp_spec_joined */
+#include "rd_perf_hooks.h"  /* rd__perf_shadow_tris */
+#include "rd_native.h"      /* rd_native_draw_on: vu_native_prelit_vs */
+#include "rd_plain_draw.h"  /* rd_plain_draw_on: plain_corner_vs */
+#include "rd_shader_plan.h" /* rd__shader_in_column: the backend's column */
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
 #include "rd_try_rows.h" /* the experiment rows' fog (rd_try_fog_half.c) */
@@ -210,22 +211,26 @@ RhiShader rd__make_shader(const char *name)
     memset(&d, 0, sizeof(d));
     d.later = rd__later_now();
     d.stage = (RhiShaderStage)b->stage; /* ICO_SHADER_STAGE_* equal RhiShaderStage */
+    const bool es = rhi_backend() == RHI_BACKEND_OPENGL_ES;
     switch (rhi_backend()) {
     case RHI_BACKEND_D3D12:
         d.bytecode = b->dxil;
         d.bytecodeSize = b->dxil_len;
         break;
     case RHI_BACKEND_OPENGL:
-        /* the GLSL translated from the SPIR-V; an entry without one (the
-         * input-attachment builds, Vulkan only) is missing on this backend
-         * and its feature stays off, as a name not in the table */
-        if (!b->glsl) {
-            rd__log("shader %s has no GLSL build", name);
+    case RHI_BACKEND_OPENGL_ES:
+        /* the GLSL translated from the SPIR-V (OpenGL ES: its own column,
+         * ESSL 3.20); an entry without one (the input-attachment builds,
+         * Vulkan only; on OpenGL ES also the interlock and vertex-store
+         * builds) is missing on this backend and its feature stays off, as
+         * a name not in the table (rd_shader_plan.h rd__shader_in_column) */
+        if (!rd__shader_in_column(b, rhi_backend())) {
+            rd__log("shader %s has no %s build", name, es ? "OpenGL ES" : "GLSL");
             return (RhiShader){0};
         }
-        d.bytecode = b->glsl;
-        d.bytecodeSize = b->glsl_len;
-        d.textSize = b->glsl_text_len;
+        d.bytecode = es ? b->glsl_es : b->glsl;
+        d.bytecodeSize = es ? b->glsl_es_len : b->glsl_len;
+        d.textSize = es ? b->glsl_es_text_len : b->glsl_text_len;
         break;
     case RHI_BACKEND_D3D11:
         /* compiled by the backend from the embedded HLSL (the sources table
@@ -246,13 +251,12 @@ RhiShader rd__make_shader(const char *name)
 }
 
 /* an optional module (RD_VS/FS_OPTIONAL_FIRST on) is made when the table
- * has it in this backend's form: OpenGL has no GLSL for the input-attachment
- * builds (fog_lut_local_ps, date_stencil_ps, fx_local_ps), whose features
- * need local read, which OpenGL has not */
+ * has it in this backend's form: OpenGL (and OpenGL ES) has no GLSL for the
+ * input-attachment builds (fog_lut_local_ps, date_stencil_ps, fx_local_ps),
+ * whose features need local read, which OpenGL has not */
 static bool optionalBuilt(const char *name)
 {
-    const IcoShaderBlob *b = ico_find_shader(name);
-    return b && (rhi_backend() != RHI_BACKEND_OPENGL || b->glsl);
+    return rd__shader_in_column(ico_find_shader(name), rhi_backend());
 }
 
 /* rhi_init succeeded: rd__gpu_shutdown has a device to tear down (without a

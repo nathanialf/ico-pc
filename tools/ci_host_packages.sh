@@ -24,12 +24,13 @@ kind=${1:-}
 x11="libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev \
 libxfixes-dev libxrender-dev libasound2-dev libpulse-dev \
 libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev libxss-dev \
-libgl-dev libglx-dev libegl-dev libgl1 libegl1 libgl1-mesa-dri \
+libgl-dev libglx-dev libegl-dev libgl1 libegl1 libgles2 libgl1-mesa-dri \
 libvulkan1 mesa-vulkan-drivers"
 # lavapipe (mesa-vulkan-drivers): the render tests run on the CPU Vulkan
 # driver instead of skipping. llvmpipe (libgl1-mesa-dri, libgl1, libegl1):
-# the OpenGL tests run on the CPU OpenGL driver; the GL headers build SDL
-# with GLX and EGL.
+# the OpenGL tests run on the CPU OpenGL driver; libgles2 (libGLESv2.so.2,
+# which SDL loads for an OpenGL ES context through EGL): the OpenGL ES
+# tests run on it too; the GL headers build SDL with GLX and EGL.
 case $kind in
 x64) pkgs="build-essential gcc-14 curl xz-utils python3 python3-venv $x11" ;;
 arm64) pkgs="build-essential gcc-14 g++ git ccache curl xz-utils python3 python3-venv $x11 \
