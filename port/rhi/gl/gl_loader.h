@@ -166,6 +166,21 @@ enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
     X(1, GLES_N, GLES_NONE, PFNGLVALIDATEPROGRAMPIPELINEPROC, ValidateProgramPipeline)             \
     X(1, GLES_N, GLES_NONE, PFNGLGETPROGRAMPIPELINEIVPROC, GetProgramPipelineiv)                   \
     X(1, GLES_N, GLES_NONE, PFNGLGETPROGRAMPIPELINEINFOLOGPROC, GetProgramPipelineInfoLog)         \
+    /* a program made by hand and its binary (gl_binprog.c, the program                            \
+     * cache: OpenGL 2.0 and 4.1 core, OpenGL ES 3.0 and 3.1 core) */                              \
+    X(1, GLES_R, GLES_NONE, PFNGLCREATESHADERPROC, CreateShader)                                   \
+    X(1, GLES_R, GLES_NONE, PFNGLSHADERSOURCEPROC, ShaderSource)                                   \
+    X(1, GLES_R, GLES_NONE, PFNGLCOMPILESHADERPROC, CompileShader)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLGETSHADERIVPROC, GetShaderiv)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLGETSHADERINFOLOGPROC, GetShaderInfoLog)                           \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETESHADERPROC, DeleteShader)                                   \
+    X(1, GLES_R, GLES_NONE, PFNGLCREATEPROGRAMPROC, CreateProgram)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLATTACHSHADERPROC, AttachShader)                                   \
+    X(1, GLES_R, GLES_NONE, PFNGLDETACHSHADERPROC, DetachShader)                                   \
+    X(1, GLES_R, GLES_NONE, PFNGLLINKPROGRAMPROC, LinkProgram)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLPROGRAMPARAMETERIPROC, ProgramParameteri)                         \
+    X(1, GLES_R, GLES_NONE, PFNGLGETPROGRAMBINARYPROC, GetProgramBinary)                           \
+    X(1, GLES_R, GLES_NONE, PFNGLPROGRAMBINARYPROC, ProgramBinary)                                 \
     /* vertex input (ARB_vertex_attrib_binding, 4.3) */                                            \
     X(1, GLES_R, GLES_NONE, PFNGLGENVERTEXARRAYSPROC, GenVertexArrays)                             \
     X(1, GLES_R, GLES_NONE, PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays)                       \

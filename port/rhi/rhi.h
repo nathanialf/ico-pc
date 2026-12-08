@@ -2456,10 +2456,14 @@ bool rhi_present_statistics(uint64_t *presentCount, uint64_t *presentRefresh, ui
  * rhi_shutdown (path.tmp, then renamed over path), so a later start compiles
  * nothing a driver without its own disk cache already compiled.  NULL or ""
  * (the default; the tests): no file.  Call before rhi_init; the path is
- * copied.  D3D12: ignored (its drivers keep their own shader cache). */
+ * copied.  OpenGL and OpenGL ES: the program cache beside it,
+ * pipelines-<key>.glcache or .glescache (the linked programs' binaries,
+ * port/rhi/gl/gl_bincache.h).  D3D12: ignored (its drivers keep their own
+ * shader cache). */
 void rhi_set_pipeline_cache_path(const char *path);
 /* true when the last rhi_init created its pipeline cache from that file's
- * blob (Vulkan); false when it started empty, and always on D3D12 */
+ * blob (Vulkan) or loaded program binaries from it (OpenGL); false when it
+ * started empty, and always on D3D12 */
 bool rhi_pipeline_cache_loaded(void);
 /* Writes the pipeline cache to the file now, as rhi_shutdown does (path.tmp,
  * then renamed over path), keeping the cache; logs its size and the time
@@ -2468,13 +2472,14 @@ bool rhi_pipeline_cache_loaded(void);
  * set, so the file holds the set even when the run never reaches
  * rhi_shutdown (a phone's system ends it, or the device is lost).  Returns
  * whether the file holds the cache now (false with no path, after a device
- * loss, and always on D3D12). */
+ * loss, and always on D3D12).  OpenGL: the program cache written when an
+ * entry was made, dropped or evicted since the last write. */
 bool rhi_pipeline_cache_save(void);
 /* The pipeline cache's data size in bytes now (Vulkan
  * vkGetPipelineCacheData's size: what a save would write), for the start-up
  * set's and the lazy batches' lines (issues 93 and 107: whether the driver's
- * memory grows with it); 0 with no cache, after a device loss, and always on
- * D3D12. */
+ * memory grows with it); OpenGL: the program cache's binaries; 0 with no
+ * cache, after a device loss, and always on D3D12. */
 uint64_t rhi_pipeline_cache_size(void);
 
 /* The Vulkan loader rhi_init uses, as its

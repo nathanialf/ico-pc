@@ -1,12 +1,12 @@
 /* gl_cache_note.h: the OpenGL start's line on what keeps compiled shaders
  * between runs (gl_device.c, issue 233).
  *
- * The OpenGL backend keeps no program binaries of its own (gl_device.c's
- * pipeline cache entry points are empty): a driver's own on-disk shader
- * cache is what spares a second start the compiles.  Issue 233's Intel HD
- * Graphics 2500 under Mesa 25.0.7 compiled the same three VU vertex shaders
- * for about 50 s each on two runs in a row, so nothing was kept.  Mesa's
- * cache is off for a process where MESA_SHADER_CACHE_DISABLE (or the older
+ * The backend's own program cache (gl_bincache.h) and a driver's own
+ * on-disk shader cache are what spare a second start the compiles; both
+ * need what this line reads.  Issue 233's Intel HD Graphics 2500 under Mesa
+ * 25.0.7 compiled the same three VU vertex shaders for about 50 s each on
+ * two runs in a row, before the program cache, so Mesa's kept nothing.
+ * Mesa's cache is off for a process where MESA_SHADER_CACHE_DISABLE (or the older
  * MESA_GLSL_CACHE_DISABLE) is true, where Mesa was built with the cache off
  * by default, where the user and effective IDs differ, or where its folder
  * cannot be made (under MESA_SHADER_CACHE_DIR, else XDG_CACHE_HOME, else
@@ -16,14 +16,16 @@
  * was made (src/mesa/state_tracker/st_extensions.c: NumProgramBinaryFormats
  * = 1 when screen->get_disk_shader_cache returns one), so
  * GL_NUM_PROGRAM_BINARY_FORMATS tells, from the driver, whether Mesa's
- * cache is on in this process.
+ * cache is on in this process; with no format the game's own program cache
+ * is off too (glGetProgramBinary has nothing to give).
  *
  *   rhi_gl: shader cache: the driver offers 0 program binary formats: Mesa's
  *   on-disk shader cache is off in this process (MESA_SHADER_CACHE_DISABLE
  *   not set, MESA_GLSL_CACHE_DISABLE not set, MESA_SHADER_CACHE_DIR not
  *   set, XDG_CACHE_HOME not set, INTEL_DEBUG not set; else a folder it
  *   cannot make, a Mesa built with the cache off, or a user ID not the real
- *   one), so every start compiles every shader again
+ *   one); the game's own program cache needs such a format too and is off,
+ *   so every start compiles every shader again
  *
  * CPU only: gl_cache_note_test (rhi_gl_cache_note) builds this file alone. */
 #ifndef GL_CACHE_NOTE_H

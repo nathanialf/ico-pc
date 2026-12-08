@@ -36,25 +36,30 @@ void gl_cache_note(char *out, size_t size, int formats, bool mesa,
     if (formats < 0) {
         snprintf(out, size,
                  "the driver's program binary formats not read (OpenGL before 4.1 without "
-                 "ARB_get_program_binary); the game keeps no compiled shaders of its own on "
-                 "OpenGL: the driver's own cache is what spares the next start the compiles");
+                 "ARB_get_program_binary): the game's own program cache is off, so only the "
+                 "driver's own cache can spare the next start the compiles");
+    } else if (!mesa && formats == 0) {
+        snprintf(out, size,
+                 "the driver offers 0 program binary formats: the game's own program cache is "
+                 "off, so only the driver's own cache can spare the next start the compiles");
     } else if (!mesa) {
         snprintf(out, size,
-                 "the driver offers %d program binary format%s; the game keeps no compiled "
-                 "shaders of its own on OpenGL: the driver's own cache is what spares the next "
-                 "start the compiles",
+                 "the driver offers %d program binary format%s; the game keeps the programs it "
+                 "links in its own program cache (the program cache line)",
                  formats, formats == 1 ? "" : "s");
     } else if (formats > 0) {
         snprintf(out, size,
                  "the driver offers %d program binary format%s: Mesa's on-disk shader cache is on "
                  "in this process (%s), so the next start should find these shaders there (a "
-                 "compile as long again on the next start means it did not)",
+                 "compile as long again on the next start means it did not); the game keeps the "
+                 "programs it links in its own program cache as well",
                  formats, formats == 1 ? "" : "s", v);
     } else {
         snprintf(out, size,
                  "the driver offers 0 program binary formats: Mesa's on-disk shader cache is off "
                  "in this process (%s; else a folder it cannot make, a Mesa built with the cache "
-                 "off, or a user ID not the real one), so every start compiles every shader again",
+                 "off, or a user ID not the real one); the game's own program cache needs such a "
+                 "format too and is off, so every start compiles every shader again",
                  v);
     }
 }

@@ -209,6 +209,17 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_cache_note COMMAND rhi_gl_cache_note_test)
 endif()
 
+# gl/gl_bincache.c: the OpenGL program cache's file and rules (the key, the
+# file read back whole, corrupt and truncated files dropped under fuzz, a
+# driver or build change, the oldest-unused eviction, the paths and the
+# other shader sets' files), CPU only.
+add_executable(rhi_gl_bincache_test test/rhi_gl_bincache_test.c gl/gl_bincache.c rhi_cache_seal.c)
+target_include_directories(rhi_gl_bincache_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_bincache_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_bincache COMMAND rhi_gl_bincache_test)
+endif()
+
 # --- The driver version text (CPU only, every target) -----------------------
 # rhi_driver_version.c: a Vulkan driverVersion as the vendor writes it (the
 # adapter line of vk_device.c).
@@ -610,6 +621,8 @@ endif()
 if(_ico_have_gl_lib)
     set(_ico_gl_sources
         rhi_bind_cache.c
+        gl/gl_bincache.c
+        gl/gl_binprog.c
         gl/gl_cache_note.c
         gl/gl_cmd.c
         gl/gl_compile.c
@@ -626,8 +639,22 @@ if(_ico_have_gl_lib)
         gl/gl_start_screen.c
         gl/gl_swapchain.c
         gl/gl_sync_wait.c
+        rhi_cache_seal.c
         d3d12/d3d12_plan.c)
     add_library(ico_rhi_opengl STATIC ${_ico_gl_sources})
+    # the build's commit (ICO_BUILD_COMMIT, "git describe --always --dirty")
+    # in the program cache's key (gl/gl_binprog.c): written at every build by
+    # port/platform/build_commit.cmake, the header changed only with the commit
+    set(_ico_gl_commit_dir "${CMAKE_CURRENT_BINARY_DIR}/gl_generated")
+    add_custom_target(ico_gl_build_commit
+        COMMAND "${CMAKE_COMMAND}" -DSRC=${CMAKE_SOURCE_DIR}
+                -DOUT=${_ico_gl_commit_dir}/ico_build_commit.h
+                -P "${CMAKE_SOURCE_DIR}/port/platform/build_commit.cmake"
+        BYPRODUCTS "${_ico_gl_commit_dir}/ico_build_commit.h"
+        COMMENT "Build commit (OpenGL program cache)"
+        VERBATIM)
+    add_dependencies(ico_rhi_opengl ico_gl_build_commit)
+    target_include_directories(ico_rhi_opengl PRIVATE "${_ico_gl_commit_dir}")
     target_include_directories(ico_rhi_opengl PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_definitions(ico_rhi_opengl PRIVATE RHI_BACKEND_PREFIX=gl ICO_RHI_HAVE_SDL=1
                                ${_ico_rhi_debug_default})
@@ -1214,6 +1241,12 @@ if(_ico_have_gl)
                                                             ${ICO_PORT_WARNINGS})
     target_link_libraries(rhi_gl_compile_hold_test PRIVATE ico_rhi SDL3::SDL3)
     ico_copy_sdl3_dll(rhi_gl_compile_hold_test)
+    # the program cache's run test (rhi_gl_bincache_run, rhi_gles_bincache_run below)
+    add_executable(rhi_gl_bincache_run_test test/rhi_gl_bincache_run_test.c)
+    target_compile_options(rhi_gl_bincache_run_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                            ${ICO_PORT_WARNINGS})
+    target_link_libraries(rhi_gl_bincache_run_test PRIVATE ico_rhi SDL3::SDL3)
+    ico_copy_sdl3_dll(rhi_gl_bincache_run_test)
     if(ICO_RUN_TESTS)
         set(_ico_gl_test_env "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen")
         if(ICO_SANITIZE MATCHES "address")
@@ -1259,6 +1292,19 @@ if(_ico_have_gl)
         set(_ico_gl_nobindcache_env ${_ico_gl_test_env} "ICO_RHI_BIND_CACHE=0")
         set_tests_properties(rhi_gl_nobindcache PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_gl_nobindcache_env}")
+        # rhi_gl_bincache_run (test/rhi_gl_bincache_run_test.c): the program
+        # cache on llvmpipe, five devices in one process: no file (every
+        # program compiled and kept), the next start (every one loaded, the
+        # same bytes drawn), the window's compile threads (loaded there), one
+        # binary damaged (refused by the driver, compiled instead) and the
+        # start after it; Mesa's own disk cache in a folder of the test's
+        # (it gives the one binary format), so the home folder is not used
+        set(_ico_gl_bincache_env ${_ico_gl_test_env}
+            "MESA_SHADER_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_bincache_mesa")
+        add_test(NAME rhi_gl_bincache_run
+                 COMMAND rhi_gl_bincache_run_test "${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_bincache_run")
+        set_tests_properties(rhi_gl_bincache_run PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
+                             "${_ico_gl_bincache_env}" LABELS "rhi;gl" TIMEOUT 120)
         # rhi_gl_compile_hold_busy, rhi_gl_compile_hold_blocked (issue 233):
         # the compile thread on a real window with the wait hooks set and
         # ICO_GL_COMPILE_TEST_HOLD holding one compile past the 3 s limit
@@ -1331,6 +1377,16 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_refused PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_FAKE_NO_EXT=GL_EXT_clip_control,GL_NV_shader_noperspective_interpolation"
                                  LABELS "rhi;gles")
+            # rhi_gles_bincache_run: rhi_gl_bincache_run on the OpenGL ES
+            # profile, where the programs kept include the padded ones the
+            # pipelines link for their stages' varyings (six, not four); no
+            # skip code (llvmpipe offers OpenGL ES 3.2: a 77 here fails)
+            add_test(NAME rhi_gles_bincache_run
+                     COMMAND rhi_gl_bincache_run_test
+                             "${CMAKE_CURRENT_BINARY_DIR}/rhi_gles_bincache_run")
+            set_tests_properties(rhi_gles_bincache_run PROPERTIES ENVIRONMENT
+                                 "${_ico_gl_bincache_env};ICO_RHI_BACKEND=opengles" LABELS
+                                 "rhi;gles" TIMEOUT 120)
         endif()
         # rhi_vk_stores' twin (rhi_test_stores.c): SKIP (77) while the OpenGL
         # backend reports no vertex stores, which also checks that its store

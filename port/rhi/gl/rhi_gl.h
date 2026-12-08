@@ -48,4 +48,17 @@ void rhi_gl_set_profile(bool es);
 uint32_t rhi_gl_es_depth_draws(void);
 bool rhi_gl_es_reads_depth(void);
 
+/* The program cache's counts of the last device (gl_binprog.c; still
+ * readable after rhi_shutdown, cleared at the next rhi_init): the entries
+ * its file gave, the programs loaded from them, those compiled, the
+ * binaries the driver refused (each compiled instead), the compiled ones
+ * not kept (no binary, past the size limit), the file's writes and their
+ * bytes.  All 0 without a cache path or a binary format. */
+typedef struct RhiGlBinCounts {
+    uint32_t loaded, hits, misses, refused, notKept, writes;
+    uint64_t written;
+} RhiGlBinCounts;
+
+void rhi_gl_bincache_counts(RhiGlBinCounts *out);
+
 #endif /* PORT_RHI_GL_RHI_GL_H */

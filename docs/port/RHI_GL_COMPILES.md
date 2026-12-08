@@ -2,8 +2,8 @@
 
 How the OpenGL backend ([RHI.md](RHI.md#opengl)) makes its shaders without holding the window:
 the compile thread, the limit that follows the compile's progress, the modules compiled after the
-start, an abandoned compile's end, the tests' hold and the lines, then the backend's own progress
-screen. The wait hooks are [RHI.md](RHI.md#wait-hooks)'s; the start-up shader set and its count
+start, an abandoned compile's end, the tests' hold, the program cache that keeps the linked
+programs between runs, and the lines, then the backend's own progress screen. The wait hooks are [RHI.md](RHI.md#wait-hooks)'s; the start-up shader set and its count
 are [RHI.md](RHI.md)'s **The start-up shader set**.
 
 **Shader compiles** (`port/rhi/gl/gl_compile.c`). OpenGL compiles a program on the thread that asks
@@ -23,16 +23,17 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   driver (HD Graphics 2500) ended in a crash at close inside the Vulkan driver's swapchain destroy
   after an abandoned compile whose context had been current on the game's window, which the switch
   had destroyed under it; whether that caused the crash is not proven, so the thread does not
-  share the game's window. The thread keeps its own copies of the six entry points it calls
-  (`rhi_shutdown` clears `glf`). Its context counts as current only when it answers
+  share the game's window. The thread keeps its own copies of the entry points it calls, the
+  program cache's among them (`rhi_shutdown` clears `glf`). Its context counts as current only when it answers
   (`glGetString(GL_VERSION)` on the thread): SDL 3.4's EGL drivers that do not allow a context
   without a surface release the context and still return success for a NULL window (seen with
   its offscreen driver on Mesa: every compile on the thread then returned no program), so the
   thread then goes current on its hidden window. Its context current within 5 s, or the thread
   is left.
-- `rhi_create_shader` hands it the text (`gl_compile_program`); the thread makes the program, reads
-  its link status and its log, and calls `glFinish` so the program is complete before the device's
-  context uses it. The calling thread waits in 50 ms slices with the hooks' pump between them.
+- `rhi_create_shader` hands it the text (`gl_compile_program`); the thread makes the program (from
+  the program cache where it holds this text's, **Between runs** below), reads its link status and
+  its log, and calls `glFinish` so the program is complete before the device's context uses it.
+  The calling thread waits in 50 ms slices with the hooks' pump between them.
 - **The limit follows progress, not time** (`port/rhi/gl/gl_cpu_clock.c`). The same report's
   driver took 49 to 54 s for one 314 KB vertex shader, on the CPU the whole time, and was given up
   on at the 15 s limit. A compile is now given up on only after `limitNs` (the GPU hang limit)
@@ -128,23 +129,101 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   another thread holds a core) and `_others` (a start-up compile held asleep while the other
   compile thread works) use it under Xvfb ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
-- **Between runs** nothing of the backend's own is kept (no program binaries: `gl_device.c`'s
-  pipeline cache entry points are empty); the driver's own on-disk cache is what spares the next
-  start the compiles. A later report's Intel HD Graphics 2500 under Mesa 25.0.7 compiled the same
-  three VU vertex shaders for about 50 s each on two runs in a row, so its cache kept nothing. The
-  start's line `rhi_gl: shader cache: ...` (`gl_cache_note.c`) says what the driver reports:
-  `GL_NUM_PROGRAM_BINARY_FORMATS`, which Mesa's gallium drivers set to 1 exactly when the driver's
-  disk cache was made (Mesa 25.0.7 `src/mesa/state_tracker/st_extensions.c`), so on Mesa it tells
-  whether that cache is on in this process, with the variables that turn it off or move it
-  (`MESA_SHADER_CACHE_DISABLE`, `MESA_GLSL_CACHE_DISABLE`, `MESA_SHADER_CACHE_DIR`,
-  `XDG_CACHE_HOME`, `INTEL_DEBUG`) as found. A program binary cache of the port's own would need
-  those formats too, so it cannot help where Mesa's cache is off; where Mesa's cache is on and a
-  start still compiles for as long, the cause is not known yet. Example:
-  `rhi_gl: shader cache: the driver offers 0 program binary formats: Mesa's on-disk shader cache is
-  off in this process (MESA_SHADER_CACHE_DISABLE not set, MESA_GLSL_CACHE_DISABLE not set,
-  MESA_SHADER_CACHE_DIR not set, XDG_CACHE_HOME not set, INTEL_DEBUG not set; else a folder it
-  cannot make, a Mesa built with the cache off, or a user ID not the real one), so every start
-  compiles every shader again` (ctest `rhi_gl_cache_note`).
+- **Between runs** the backend keeps the programs it links in a file of its own, the program cache
+  (`port/rhi/gl/gl_binprog.c`; the file and its rules `gl_bincache.c`, `gl_bincache.h`). The
+  driver hands a linked program back as bytes (`glGetProgramBinary`, core in OpenGL 4.1 and OpenGL
+  ES 3.0) and takes them again without compiling (`glProgramBinary`). A driver whose own disk
+  cache keeps nothing compiles every program again at every start: a report's Intel HD Graphics
+  2500 under Mesa 25.0.7 took 49 to 59 s for one 300 KB vertex shader on two runs in a row, and a
+  phone's compiler cannot be tuned by the game. The cache serves both profiles.
+  - **The file**: `pipelines-<key>.glcache` (OpenGL ES: `.glescache`) beside the Vulkan cache file
+    the window names (`rhi_set_pipeline_cache_path`: the [user folder](ARCHITECTURE.md#terms), the
+    app's cache folder on Android; `<key>` the shader set's, so another set's file is removed at the
+    start with a line, `rhi_gl: program cache: dropped <name> (made for other shaders)`). A test's
+    path gets `.gl` or `.gles` appended and nothing beside it is removed. The file holds a header
+    (`ICOGLBIN`, the format `GL_BINCACHE_VERSION`, the entry count, the number of the run that
+    wrote it, the driver text), the entries (a key, the driver's binary format, the run that last
+    used it, the bytes) and the seal of everything before it ([RHI.md](RHI.md)'s **The pipeline
+    cache's seal**, `rhi_cache_seal.c`). It is written to `<path>.tmp`, put on the disk, then moved
+    over the file in one step, so a run the system ends mid-write leaves the old file or the new
+    one.
+  - **The key**: the file is keyed by the driver text: `GL_VENDOR`, `GL_RENDERER`, `GL_VERSION`,
+    `GL_SHADING_LANGUAGE_VERSION`, the profile and the build's commit (`ICO_BUILD_COMMIT`,
+    generated by `port/platform/build_commit.cmake` into the OpenGL library's build folder). Any
+    of them different drops the whole file with a line naming the one that changed. An entry is
+    keyed by the stage and two 64-bit hashes and the length of the program's final text, after
+    every rewrite: the version line, the y flip, the `gl_PerVertex` block (`gl_resource.c`), and
+    on OpenGL ES the varyings padded for a pipeline's pair (`gl_pipeline.c`
+    `gl_es_pair_programs`), so on OpenGL ES each program the pipelines actually link is an entry
+    of its own.
+  - **Making a program** (`gl_prog_begin`, `gl_prog_end`, on whichever thread compiles: the
+    compile thread, the after-the-start thread, the calling thread with the parallel poll or
+    without either). With the cache on, the program of a text the file holds is made with
+    `glProgramBinary` on a separable program; a binary the driver refuses (link status false
+    after it) is dropped from the cache, counted, named in the log (the first 8) and the program
+    compiled from its text. Any other program is compiled by hand: `glCreateShader`,
+    `glCompileShader`, a program marked separable and `GL_PROGRAM_BINARY_RETRIEVABLE_HINT`, then
+    attached and linked (`glCreateShaderProgramv` links inside the call, too late for the hint);
+    the log of a failed one is the shader's then the program's, as `glCreateShaderProgramv` gives
+    it. A linked program's binary goes into the cache. With the cache off (no path, as in the
+    tests and tools, or no binary format) a program is made with `glCreateShaderProgramv` as
+    before.
+  - **A program from the cache is no compile**: it is not in the compile counts, the
+    `compiled in` lines or the `shaders: N compiled` summary. A compile thread's slow line for a
+    text the cache holds reads `loading its program from the program cache (or compiling it,
+    should the driver refuse it)` in place of `compiling`. The hold, the limit, the pump and the
+    progress watch are the same for a load as for a compile, and the switch's watch still moves
+    with each shader made (the dispatcher's `made` hook).
+  - **When it is written**: at each `rhi_pipeline_cache_save` (the window's after the start-up
+    set, the renderer's batches) and at `rhi_shutdown`, only when an entry was made, dropped or
+    evicted since the last write. Past `GL_BINCACHE_MAX_BYTES` (64 MB) of binaries, the entries
+    the fewest runs ago used go first (a tie goes to the earliest kept), with the count in the
+    save's line. One binary past `GL_BINCACHE_ENTRY_MAX` (16 MB) is not kept. A file larger than
+    `GL_BINCACHE_FILE_MAX` is not read. A file whose seal, header, counts or sizes do not hold is
+    dropped whole with one line and the cache starts empty. The cache is held in memory for the
+    device's life.
+  - **Off**: without a path, and where the driver offers no program binary format
+    (`GL_NUM_PROGRAM_BINARY_FORMATS` 0). Mesa's gallium drivers offer their one format exactly
+    when their own disk cache was made (Mesa 25.0.7 `src/mesa/state_tracker/st_extensions.c`), so
+    where Mesa's cache is off the game's is off too. The start's line `rhi_gl: shader cache: ...`
+    (`gl_cache_note.c`) says what the driver reports, with the variables that turn Mesa's off or
+    move it (`MESA_SHADER_CACHE_DISABLE`, `MESA_GLSL_CACHE_DISABLE`, `MESA_SHADER_CACHE_DIR`,
+    `XDG_CACHE_HOME`, `INTEL_DEBUG`) as found. Example: `rhi_gl: shader cache: the driver offers 0
+    program binary formats: Mesa's on-disk shader cache is off in this process
+    (MESA_SHADER_CACHE_DISABLE not set, MESA_GLSL_CACHE_DISABLE not set, MESA_SHADER_CACHE_DIR not
+    set, XDG_CACHE_HOME not set, INTEL_DEBUG not set; else a folder it cannot make, a Mesa built
+    with the cache off, or a user ID not the real one); the game's own program cache needs such a
+    format too and is off, so every start compiles every shader again` (ctest
+    `rhi_gl_cache_note`).
+  - **Lines**: at the start `rhi_gl: program cache: N entries, N bytes from <path> (driver
+    <vendor>|<renderer>|<version>|<GLSL version>|<profile>|<commit>); N program binary format(s)`,
+    or `rhi_gl: program cache: empty (no file yet|an empty file|the file could not be read or is
+    past the size limit at <path>): the programs this run compiles are kept for the next start
+    (driver ...)`, or `rhi_gl: program cache: <path> dropped (<reason>; N bytes): starting empty`
+    (the reason: the seal's words, `not a program cache file (no header)`, `format N, not this
+    build's N`, `its header's counts are past the limits or the file`, `an entry past the file's
+    end`, `an entry's size is zero, past the limit or the file`, `two entries of one key`, `bytes
+    after its last entry`), or `rhi_gl: program cache: <path> dropped (written for another driver
+    or build: GL_RENDERER was "...", now "..."): starting empty`, or `rhi_gl: program cache: off:
+    the driver offers no program binary format (the shader cache line says why), so every start
+    compiles every shader`; `rhi_gl: program cache: the driver refused the kept program of <name>
+    (format 0x..., N bytes): compiled from its text instead` (the first 8, the eighth ending
+    `; further refusals are counted only`); at a save that has something new, and at the
+    device's end when anything changed since the last line, `rhi_gl: program cache[ at the
+    device's end]: N loaded from the cache, N compiled (N s of compile), N refused by the driver,
+    N not kept; N bytes written to <path> in N ms (N entries)|nothing new to write (N entries in
+    <path>)|<path> could not be written (the file before kept)[; N used longest ago dropped (N
+    bytes) past the cap of 64 MB]`. `N s of compile` is the compiled programs' time from the
+    driver's first call to the binary's read, on the thread that made them.
+  - **Tested**: the file's rules on the CPU (`rhi_gl_bincache`: the key, a file read back whole,
+    every truncation and every flipped byte of a file, files sealed whole but wrong inside, 2000
+    fuzzed files, a driver or build change, the eviction, the paths and the other sets' files),
+    and on llvmpipe five devices in one process on each profile (`rhi_gl_bincache_run`,
+    `rhi_gles_bincache_run`: every program compiled and kept, then every one loaded with the same
+    bytes drawn, then the same through the compile thread and the after-the-start thread, then
+    one binary damaged inside a sealed file, refused by the driver and compiled instead, then
+    loaded again). Not run on any other driver: whether NVIDIA's, AMD's, Intel's Windows driver
+    or a phone's take their binaries back is what the start's and the save's lines would show.
 
 Lines (written at once): `rhi_gl: shaders: compiled on a thread of their own (a context of the
 same share group, without a surface|on a hidden 1x1 window of its own|on the game's window); the
