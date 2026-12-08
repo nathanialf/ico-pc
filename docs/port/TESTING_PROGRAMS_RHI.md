@@ -245,6 +245,13 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   word for word, a `#version 450` text too; on 4.3 to 4.6 (and 5.0, 3.3) the same pointer and
   bytes; another first line kept
   (`rhi_gl_glsl`).
+- `rhi_gl_glsl_es_test.c`: the OpenGL ES column's text on the CPU (`port/rhi/gl/gl_glsl.c`): an ESSL
+  3.20 text round-trips through `rhi_gl_inflate_glsl_es` and a desktop text is refused; `precise`
+  and the sample variables found, nothing for a word in a comment, on a preprocessor line or inside
+  a longer name; on an ES 3.1 context `#version 310 es`, the extension lines in order, then the rest
+  byte for byte; on 3.2, 3.3, 4.0, 3.0 the same pointer and bytes; another first line kept; then
+  `gl_es_bind.h`: t0, t4, t5 and u6 at 0 to 3, one register a point, every other register without
+  one (`rhi_gl_glsl_es`).
 - `rhi_gl_cache_note_test.c` (`rhi_gl_cache_note`): the OpenGL start's shader cache line
   (`port/rhi/gl/gl_cache_note.c`): Mesa with no program binary format (its on-disk cache off, the
   variables named as found), Mesa with one, another driver, the query not read, a short buffer.
