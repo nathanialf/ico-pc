@@ -25,8 +25,12 @@
  * end word lies on the fibers only in a control page outside the saved
  * registers (never in a live stack word, never in a saved register), no
  * paused thread can sit in the function and nothing points into it: its
- * change does not block the state.  Any other finding keeps the refusal,
- * and the log says where the state holds the word.
+ * change does not block the state.  So also when the words inside it lie
+ * only in plain data (IcoXbRegion.data: the arena, the game's data, the
+ * blocks, the model tables; none on a fiber, none in the scheduler's table)
+ * and its end on no fiber: a value some code stored, no frame a thread
+ * returns to, kept as it is.  Any other finding keeps the refusal, and the
+ * log says where the state holds the word.
  */
 #ifndef ICO_PLATFORM_STATE_HELD_H
 #define ICO_PLATFORM_STATE_HELD_H

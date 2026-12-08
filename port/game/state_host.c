@@ -2699,17 +2699,20 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
     static IcoSchedImage img;
 
     /* the regions the save scans (build_syms_locked), whole */
+    /* data: plain data, where no thread's frame or saved context lies
+       (IcoXbRegion.data) */
     static const struct {
         int sec;
         const char *name;
-    } reg_secs[] = {{SEC_ARENA, "the arena"},
-                    {SEC_GDATA, "the game's data"},
-                    {SEC_GBSS, "the game's bss"},
-                    {SEC_REG, "the registered blocks"},
-                    {SEC_AUDIO, "the audio blocks"},
-                    {SEC_POBJ, "the model tables"},
-                    {SEC_SCHED, "the scheduler's table"},
-                    {SEC_FIBERS, "the fibers' section"}};
+        int data;
+    } reg_secs[] = {{SEC_ARENA, "the arena", 1},
+                    {SEC_GDATA, "the game's data", 1},
+                    {SEC_GBSS, "the game's bss", 1},
+                    {SEC_REG, "the registered blocks", 1},
+                    {SEC_AUDIO, "the audio blocks", 1},
+                    {SEC_POBJ, "the model tables", 1},
+                    {SEC_SCHED, "the scheduler's table", 0},
+                    {SEC_FIBERS, "the fibers' section", 0}};
 
     IcoXbRegion rg[sizeof reg_secs / sizeof reg_secs[0]];
     size_t nrg = 0;
@@ -2741,6 +2744,7 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
             rg[nrg].name = reg_secs[i].name;
             rg[nrg].p = (const unsigned char *)c.p[reg_secs[i].sec];
             rg[nrg].n = (size_t)c.n[reg_secs[i].sec];
+            rg[nrg].data = reg_secs[i].data;
             nrg++;
         }
     }
@@ -4194,6 +4198,14 @@ static void perform_load(int slot)
                 slot, sv, tv, xv.units, xv.data, xv.points, xv.n_span, xv.n_point, xv.soft_left,
                 xv.left, (unsigned long long)xv.first_left, xv.twins, xv.forward, xv.page_resolved,
                 xv.page_placed, xv.places);
+        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0) {
+            fprintf(stderr,
+                    "state: slot %d: %u pointers into merged constants found again by their "
+                    "whole constant; %u variables grown at their end since it was saved, their "
+                    "old bytes where they were (%s); %u variables found by the name the symbol "
+                    "file's was lines give them here\n",
+                    slot, xv.pieces, xv.grown, xv.grown > 0 ? xv.grown_txt : "none", xv.data_was);
+        }
         log_fresh_blocks(slot, &xv);
     }
     {
@@ -4479,7 +4491,7 @@ static void perform_load(int slot)
     ico_ach_host_state_loaded(ico_host_main_ticks());
     /* RetroAchievements' progress from its block, or the set's conditions
        started over for another build's state made before the block */
-    ico_ra_host_state_loaded(xb && state_block_absent(&xv, "ra.progress"));
+    ico_ra_host_state_loaded(xb && state_block_absent(&xv, ICO_RA_HOST_STATE_BLOCK));
     ico_input_record_state_loaded(slot, ico_host_main_ticks());
     ico_fpenv_sim_enter();
 

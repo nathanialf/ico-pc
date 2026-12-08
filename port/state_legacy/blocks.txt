@@ -1,0 +1,22 @@
+# The save state blocks the Android package gate cannot size from their
+# ico_state_register call (tools/state_legacy_table.py gate): a name from an
+# array, a size a function returns, a span of a struct's fields. The gate
+# sizes every other block by the variable `sizeof` names in its call, and
+# compares the release's blocks (its tree, its symbol file) with this tree's:
+# a block gone, resized, or new and not FRESH refuses the release's states.
+#
+#   block <name> <the file that registers it> <the variable's file> <the variable> [fresh]
+#
+# A line stands for every call of its registering file that the gate cannot
+# read; a block of the variable's whole size (a span of it: the variable's
+# size stands for the span's, so a change of the variable is named even when
+# the span kept its size).
+block ra.progress port/ra/ra_host_live.c port/ra/ra_host.c s_block fresh
+block spu2.state port/audio/audio_host.c port/audio/spu2.c S
+block spu2_sd.time port/audio/audio_host.c port/audio/spu2_sd.c sd_time
+block spu2_sd.effect_attr port/audio/audio_host.c port/audio/spu2_sd.c effect_attr
+block mix_gain.tag port/audio/audio_host.c port/audio/mix_gain.c tag
+block mix_gain.cache port/audio/audio_host.c port/audio/mix_gain.c cache
+block mix_gain.ready port/audio/audio_host.c port/audio/mix_gain.c tags_ready
+block cdvd.drive port/data/cdvd_host.c port/data/cdvd_host.c cd
+block cdvd.stream port/data/cdvd_host.c port/data/cdvd_host.c cd
