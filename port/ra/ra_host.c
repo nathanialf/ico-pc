@@ -791,3 +791,80 @@ void ico_ra_host_checkpoint_loaded(void)
 {
     H.reset_due = 1;
 }
+
+/* --- the loaded set's achievements (ra_host.h) ------------------------------------------ */
+
+static IcoRaHostAch s_ach[ICO_RA_HOST_ACH_MAX];
+static unsigned s_ach_n;
+static int s_ach_have;           /* the copy was taken at least once */
+static unsigned int s_ach_vsync; /* the vsync it was taken at */
+static const IcoRa *s_ach_ra;    /* the client it was taken from */
+static int s_ach_key;            /* the state and the set's state it was taken in */
+
+/* src into dst (n bytes), cut at a whole UTF-8 character */
+static void copy_text(char *dst, size_t n, const char *src)
+{
+    size_t k = strlen(src);
+
+    if (k >= n) {
+        k = n - 1;
+        while (k > 0 && ((unsigned char)src[k] & 0xC0) == 0x80) {
+            k--; /* not inside a character */
+        }
+    }
+    memcpy(dst, src, k);
+    dst[k] = '\0';
+}
+
+/* the copy, taken again once a vsync (an unlock shows at the next one) */
+static void ach_refresh(void)
+{
+    static IcoRaAchView view[ICO_RA_HOST_ACH_MAX];
+    unsigned n = 0;
+
+    const int key = (int)H.state * 16 + (int)H.game + (H.started ? 256 : 0);
+
+    if (s_ach_have && s_ach_vsync == H.last_vsync && s_ach_ra == H.ra && s_ach_key == key) {
+        return;
+    }
+    s_ach_have = 1;
+    s_ach_vsync = H.last_vsync;
+    s_ach_ra = H.ra;
+    s_ach_key = key;
+    if (H.started && H.state == ICO_RA_HOST_SIGNED_IN && H.game == ICO_RA_GAME_READY &&
+        H.ra != NULL) {
+        n = ico_ra_achievements(H.ra, view, ICO_RA_HOST_ACH_MAX);
+    }
+    for (unsigned i = 0; i < n; i++) {
+        IcoRaHostAch *a = &s_ach[i];
+
+        a->id = view[i].id;
+        a->points = view[i].points;
+        a->state = view[i].state == ICO_RA_ACH_UNLOCKED      ? ICO_RA_HOST_ACH_UNLOCKED
+                   : view[i].state == ICO_RA_ACH_UNSUPPORTED ? ICO_RA_HOST_ACH_UNSUPPORTED
+                                                             : ICO_RA_HOST_ACH_LOCKED;
+        copy_text(a->title, sizeof(a->title), view[i].title);
+        copy_text(a->description, sizeof(a->description), view[i].description);
+    }
+    s_ach_n = n;
+}
+
+unsigned ico_ra_host_achievement_count(void)
+{
+    ach_refresh();
+    return s_ach_n;
+}
+
+int ico_ra_host_achievement(unsigned i, IcoRaHostAch *out)
+{
+    if (out == NULL) {
+        return 0;
+    }
+    ach_refresh();
+    if (i >= s_ach_n) {
+        memset(out, 0, sizeof(*out));
+        return 0;
+    }
+    *out = s_ach[i];
+    return 1;
+}
