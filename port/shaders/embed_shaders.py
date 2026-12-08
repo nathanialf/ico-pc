@@ -2,12 +2,18 @@
 """embed_shaders.py: turn compiled shader blobs into shaders_gen.c/.h.
 
 Called by cmake/IcoShaders.cmake with a manifest, one shader per line:
-    name|stage|entry|spirv-file|dxil-file|glsl-file|hlsl-file|defines
+    name|stage|entry|spirv-file|dxil-file|glsl-file|hlsl-file|defines|glsl-es-file
 the output directory and a version string. A dxil-file of "-" means no
 DXIL for that shader (ICO_SHADERS_DXIL=OFF): its table entry has dxil NULL
 and dxil_len 0. A glsl-file of "-" likewise (ICO_SHADERS_GLSL=OFF, or an
 entry GLSL cannot express); a GLSL file is embedded deflated (zlib, so the
 OpenGL backend inflates it with miniz), with its text length kept.
+glsl-es-file is the OpenGL ES column the same way ("-" with ICO_SHADERS_GLSL_ES
+OFF; an empty file for an entry with no ES text): deflated, its text length
+kept, and the locations of its noperspective varyings as a bit mask (the
+text's `layout(location = N) noperspective in|out` declarations), which the
+OpenGL ES backend needs where GL_NV_shader_noperspective_interpolation is
+missing; a non-empty ES text must start with "#version 320 es".
 hlsl-file is the entry's HLSL file name and defines its macros ("A=1,B=2"):
 what the Direct3D 11 backend compiles at run time; with --sources FILE...
 every file given is embedded in g_icoShaderSources by its base name for the
@@ -22,6 +28,7 @@ usage: embed_shaders.py MANIFEST OUTDIR VERSION [--sources FILE...]
 """
 import argparse
 import os
+import re
 import struct
 import sys
 import zlib
@@ -58,6 +65,14 @@ typedef struct IcoShaderBlob {
     size_t glsl_text_len; /* the GLSL text's length once inflated */
     const char *hlslFile; /* the HLSL file the entry is in ("sprite.hlsl") */
     const char *defines;  /* the entry's macros, "A=1,B=2" ("" for none) */
+    /* the OpenGL ES column (ICO_SHADERS_GLSL_ES, tools/spirv_to_glsl.py --es):
+     * the ESSL 3.20 text, zlib-deflated; NULL when built without or for an
+     * entry with no ES text */
+    const uint8_t *glsl_es;
+    size_t glsl_es_len;      /* the deflated bytes */
+    size_t glsl_es_text_len; /* the ES text's length once inflated */
+    /* bit n: the varying at location n is noperspective (0 for none) */
+    uint32_t glsl_es_noperspective;
 } IcoShaderBlob;
 
 /* an embedded HLSL source file (ICO_SHADERS_HLSL_SOURCE): the Direct3D 11
@@ -84,17 +99,39 @@ const IcoShaderBlob *ico_find_shader(const char *name);
 """
 
 
-def check(name, spv, dxil, glsl):
+def check(name, spv, dxil, glsl, glsl_es):
     if len(spv) < 20 or len(spv) % 4 or struct.unpack("<I", spv[:4])[0] != 0x07230203:
         sys.exit(f"embed_shaders: {name}: SPIR-V is not a SPIR-V module")
     if glsl is not None and not glsl.lstrip().startswith(b"#version"):
         sys.exit(f"embed_shaders: {name}: GLSL does not start with #version")
+    if glsl_es is not None and not glsl_es.startswith(b"#version 320 es\n"):
+        sys.exit(f"embed_shaders: {name}: the ES text does not start with #version 320 es")
     if dxil is None:
         return
     if len(dxil) < 24 or dxil[:4] != b"DXBC":
         sys.exit(f"embed_shaders: {name}: DXIL is not a DXBC container")
     if dxil[4:20] == bytes(16):
         sys.exit(f"embed_shaders: {name}: DXIL is unsigned (is libdxil.so beside dxc?)")
+
+
+NOPERSPECTIVE = re.compile(rb"^layout\(location = (\d+)\) noperspective (?:in|out)\b", re.M)
+
+
+def noperspective_mask(name, text):
+    """Bit n set for each noperspective varying at location n; every
+    `noperspective` of the text must be one of those declarations."""
+    mask = 0
+    for m in NOPERSPECTIVE.finditer(text):
+        loc = int(m.group(1))
+        if loc >= 32:
+            sys.exit(f"embed_shaders: {name}: a noperspective varying at location {loc}, past the mask")
+        mask |= 1 << loc
+    decls = len(NOPERSPECTIVE.findall(text))
+    words = len(re.findall(rb"^[^#\n]*\bnoperspective\b", text, re.M))
+    if words != decls:
+        sys.exit(f"embed_shaders: {name}: a noperspective the mask does not read "
+                 f"({words} lines with the word, {decls} declarations)")
+    return mask
 
 
 def array(name, data):
@@ -113,7 +150,8 @@ def read_bytes(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("manifest",
-                    help="one shader per line: name|stage|entry|spirv-file|dxil-file|glsl-file|hlsl-file|defines")
+                    help="one shader per line: "
+                         "name|stage|entry|spirv-file|dxil-file|glsl-file|hlsl-file|defines|glsl-es-file")
     ap.add_argument("outdir", help="where shaders_gen.c and shaders_gen.h are written")
     ap.add_argument("version", help="the version string the generated files name")
     ap.add_argument("--sources", nargs="*", default=[],
@@ -127,16 +165,22 @@ def main():
         line = line.strip()
         if not line:
             continue
-        name, stage, entry, spv_path, dxil_path, glsl_path, hlsl_file, defines = line.split("|")
+        cols = line.split("|")
+        if len(cols) != 9:
+            sys.exit(f"embed_shaders: a manifest line of {len(cols)} columns, not 9: {line}")
+        name, stage, entry, spv_path, dxil_path, glsl_path, hlsl_file, defines, es_path = cols
         spv = read_bytes(spv_path)
         dxil = None if dxil_path == "-" else read_bytes(dxil_path)
         glsl = None if glsl_path == "-" else read_bytes(glsl_path)
         if glsl is not None and not glsl:
             glsl = None
-        check(name, spv, dxil, glsl)
+        glsl_es = None if es_path == "-" else read_bytes(es_path)
+        if glsl_es is not None and not glsl_es:
+            glsl_es = None
+        check(name, spv, dxil, glsl, glsl_es)
         if not hlsl_file or "/" in hlsl_file or '"' in hlsl_file or '"' in defines:
             sys.exit(f"embed_shaders: {name}: hlsl file or defines malformed")
-        rows.append((name, STAGES[stage], entry, spv, dxil, glsl, hlsl_file, defines))
+        rows.append((name, STAGES[stage], entry, spv, dxil, glsl, hlsl_file, defines, glsl_es))
     rows.sort(key=lambda r: r[0])
     names = [r[0] for r in rows]
     if len(set(names)) != len(names):
@@ -153,22 +197,26 @@ def main():
 
     out = [f"/* shaders_gen.c: generated by port/shaders/embed_shaders.py ({version}); do not edit. */",
            '#include "shaders_gen.h"', "#include <string.h>", ""]
-    for i, (_, _, _, spv, dxil, glsl, _, _) in enumerate(rows):
+    for i, (_, _, _, spv, dxil, glsl, _, _, glsl_es) in enumerate(rows):
         out.append(array(f"spv_{i}", spv))
         if dxil is not None:
             out.append(array(f"dxil_{i}", dxil))
         if glsl is not None:
             out.append(array(f"glsl_{i}", zlib.compress(glsl, 9)))
+        if glsl_es is not None:
+            out.append(array(f"glsl_es_{i}", zlib.compress(glsl_es, 9)))
         out.append("")
     for i, (_, text) in enumerate(sources):
         out.append(array(f"src_{i}", text + b"\0"))
         out.append("")
     out.append("const IcoShaderBlob g_icoShaders[] = {")
-    for i, (name, stage, entry, _, dxil, glsl, hlsl_file, defines) in enumerate(rows):
+    for i, (name, stage, entry, _, dxil, glsl, hlsl_file, defines, glsl_es) in enumerate(rows):
         dx = "NULL, 0" if dxil is None else f"dxil_{i}, sizeof(dxil_{i})"
         gl = "NULL, 0, 0" if glsl is None else f"glsl_{i}, sizeof(glsl_{i}), {len(glsl)}"
+        es = "NULL, 0, 0, 0u" if glsl_es is None else \
+            f"glsl_es_{i}, sizeof(glsl_es_{i}), {len(glsl_es)}, 0x{noperspective_mask(name, glsl_es):x}u"
         out.append(f'    {{"{name}", {stage}, spv_{i}, sizeof(spv_{i}), {dx}, "{entry}", {gl}, '
-                   f'"{hlsl_file}", "{defines}"}},')
+                   f'"{hlsl_file}", "{defines}", {es}}},')
     out += [
         "};",
         f"const unsigned g_icoShaderCount = {len(rows)};",

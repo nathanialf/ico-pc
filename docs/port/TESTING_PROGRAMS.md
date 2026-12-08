@@ -1846,6 +1846,14 @@ The graphics layer's test programs have a page of their own:
   line per construct found in order, then the rest byte for byte; the storage-block extension
   exactly where the text has a `std430` block; no extension beyond the storage block and arrays of
   arrays; `fx_blur4_ps`'s array of arrays found; on 4.3, 4.5 and 4.6 the text untouched.
+- `shaders_glsl_es_table_test.c` (`shaders_glsl_es_table`, CPU only, 77 for a table without the
+  OpenGL ES column): every entry's ES text against the rules of
+  [SHADERS.md](SHADERS.md#the-opengl-es-column): present exactly where expected (none for the
+  compute, input-attachment, `_dstrov`, `_store_pre_vs` and Vulkan-only builds, every listed name
+  in the table), `#version 320 es`, no `mediump` or `lowp`, the blend extension line exactly with an
+  `index = 1` output, storage blocks at `gl_es_bind.h`'s points and each at its desktop block's
+  point, the desktop text's `precise` count, `glsl_es_noperspective` against the text, no ESSL
+  3.20 construct the 3.1 rewrite does not know, and the 3.1 version line byte for byte.
 - `shaders_pixel_test.c`: sprite, blit and blend shaders through the Vulkan RHI
   (`shaders_pixel`, `_nodual`, `_mali`); first, on the CPU, `common.hlsli`'s above-1x kernels
   compiled as C against `above1x_ref.c`: the Bayer matrix, the B-spline's weights, the box, the

@@ -56,7 +56,10 @@
  *   gl_cmd.c        begin_commands, end_commands, submit, and every other
  *                   rhi_cmd_* entry point
  *   gl_glsl.c       rhi_gl_inflate_glsl (the deflated GLSL of the table),
- *                   rhi_gl_glsl_for_version (its #version line on 4.2)
+ *                   rhi_gl_glsl_for_version (its #version line on 4.2);
+ *                   rhi_gl_inflate_glsl_es, rhi_gl_glsl_es_for_version (the
+ *                   OpenGL ES column, its #version line on ES 3.1)
+ *   gl_es_bind.h    the ES column's storage binding points (gl_es_storage_point)
  */
 #ifndef PORT_RHI_GL_GL_INTERNAL_H
 #define PORT_RHI_GL_GL_INTERNAL_H

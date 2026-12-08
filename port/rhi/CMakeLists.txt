@@ -144,6 +144,18 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_glsl COMMAND rhi_gl_glsl_test)
 endif()
 
+# --- The OpenGL ES column's text (CPU only, every target) --------------------
+# gl/gl_glsl.c: the ES text's inflate and its version line on an ES 3.1
+# context (#version 320 es to 310 es plus the extensions it then needs), and
+# gl/gl_es_bind.h's storage binding points (rhi_gl_glsl_es_test.c)
+add_executable(rhi_gl_glsl_es_test test/rhi_gl_glsl_es_test.c gl/gl_glsl.c)
+target_include_directories(rhi_gl_glsl_es_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rhi_gl_glsl_es_test PRIVATE ico_miniz)
+target_compile_options(rhi_gl_glsl_es_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_glsl_es COMMAND rhi_gl_glsl_es_test)
+endif()
+
 # --- The OpenGL backend's fence wait with a limit (CPU only, every target) -----
 # gl/gl_sync_wait.c: gl_device.c's gl_wait_sync held to the GPU hang limit
 # in slices with the window's pump between them, on a stub fence and a fake

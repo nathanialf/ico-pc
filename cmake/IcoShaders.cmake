@@ -14,6 +14,9 @@
 #       the same entry compiled with the macros given (DXC -D); the table key
 #       is <name><s> (the *_nodual entries of the two-pass blend fallback,
 #       ICO_NO_DUAL=1).
+#   ico_add_shader(<name> ... NO_GLSL_ES <reason>)
+#       no OpenGL ES text for the entry (an empty file, the reason printed by
+#       tools/spirv_to_glsl.py --es-none): the Vulkan-only builds.
 #   ico_add_shader(<name> <file.hlsl> <entry> <stage> HLSL2018)
 #       compiled as HLSL 2018 (DXC -HV 2018) for SPIR-V and DXIL: the
 #       vendored AMD FidelityFX headers (port/third_party/fsr1, fsr1.hlsl)
@@ -26,8 +29,8 @@
 # table's dxil is NULL with dxil_len 0, for a target without the D3D12
 # backend.
 #
-# The table has three more columns for the other backends (the manifest
-# line is name|stage|entry|spv|dxil|glsl|hlslfile|defines):
+# The table has four more columns for the other backends (the manifest
+# line is name|stage|entry|spv|dxil|glsl|hlslfile|defines|glsl_es):
 #   glsl      the GLSL translated from the SPIR-V for the OpenGL backend
 #             (ICO_SHADERS_GLSL, tools/spirv_to_glsl.py: SPIRV-Cross, GLSL
 #             4.30; deflated by embed_shaders.py, inflated by the backend).
@@ -37,6 +40,15 @@
 #             ICO_RHI_OPENGL is ON and SPIRV-Cross is there
 #             (tools/fetch_deps.sh section 9; ICO_SPIRV_CROSS overrides the
 #             path); a build tool like DXC, never linked or shipped
+#   glsl_es   the OpenGL ES text, ESSL 3.20 (ICO_SHADERS_GLSL_ES,
+#             tools/spirv_to_glsl.py --es: highp throughout, the storage
+#             blocks at port/rhi/gl/gl_es_bind.h's points), in <name>.es.glsl
+#             beside the GLSL, deflated the same way with the noperspective
+#             varyings' locations (IcoShaderBlob.glsl_es_noperspective). An
+#             entry with no ES text (no GLSL, NO_GLSL_ES, the interlock builds,
+#             a vertex storage write) has an empty file and embeds as none.
+#             Independent of ICO_SHADERS_GLSL (each column on or off alone);
+#             the same default
 #   hlslfile  the HLSL file's name and defines the entry's -D macros
 #             ("A=1,B=2", "" for none): what the Direct3D 11 backend compiles
 #             at run time from the embedded sources (ICO_SHADERS_HLSL_SOURCE:
@@ -69,11 +81,15 @@ if(ICO_RHI_OPENGL AND EXISTS "${ICO_SPIRV_CROSS_EXE}")
     set(_ico_glsl_default ON)
 endif()
 option(ICO_SHADERS_GLSL "Also translate the shaders to GLSL for the OpenGL backend" ${_ico_glsl_default})
-if(ICO_SHADERS_GLSL AND NOT EXISTS "${ICO_SPIRV_CROSS_EXE}")
-    message(FATAL_ERROR "ICO_SHADERS_GLSL is ON but there is no SPIRV-Cross at ${ICO_SPIRV_CROSS_EXE} "
-                        "(run tools/fetch_deps.sh, or set ICO_SPIRV_CROSS)")
-endif()
-if(ICO_RHI_OPENGL AND NOT ICO_SHADERS_GLSL)
+option(ICO_SHADERS_GLSL_ES "Also translate the shaders to ESSL for the OpenGL ES backend"
+       ${_ico_glsl_default})
+foreach(_col ICO_SHADERS_GLSL ICO_SHADERS_GLSL_ES)
+    if(${_col} AND NOT EXISTS "${ICO_SPIRV_CROSS_EXE}")
+        message(FATAL_ERROR "${_col} is ON but there is no SPIRV-Cross at ${ICO_SPIRV_CROSS_EXE} "
+                            "(run tools/fetch_deps.sh, or set ICO_SPIRV_CROSS)")
+    endif()
+endforeach()
+if(ICO_RHI_OPENGL AND NOT ICO_SHADERS_GLSL AND NOT ICO_SHADERS_GLSL_ES)
     # the OpenGL backend links, but every shader it would load is missing:
     # the Graphics API row and Automatic's fallback still offer it
     message(WARNING "ICO_RHI_OPENGL is ON without GLSL shaders (no SPIRV-Cross at "
@@ -126,7 +142,7 @@ function(ico_add_shader name file entry stage)
     if(NOT ICO_SHADERS_AVAILABLE)
         return()
     endif()
-    cmake_parse_arguments(PARSE_ARGV 4 _ico_sh "HLSL2018" "SUFFIX" "DEFINES")
+    cmake_parse_arguments(PARSE_ARGV 4 _ico_sh "HLSL2018" "SUFFIX;NO_GLSL_ES" "DEFINES")
     set(name "${name}${_ico_sh_SUFFIX}")
     set(_ico_sh_d "")
     foreach(_d IN LISTS _ico_sh_DEFINES)
@@ -222,8 +238,29 @@ function(ico_add_shader name file entry stage)
             VERBATIM)
         set_property(GLOBAL APPEND PROPERTY ICO_SHADER_BLOBS "${glsl}")
     endif()
+    # the OpenGL ES column (ICO_SHADERS_GLSL_ES, tools/spirv_to_glsl.py --es;
+    # an empty file for an entry with no ES text), else "-"
+    set(glsl_es "-")
+    if(ICO_SHADERS_GLSL_ES)
+        set(glsl_es "${ICO_SHADER_OUT_DIR}/${name}.es.glsl")
+        set(_ico_sh_esnone "")
+        if(_ico_sh_NO_GLSL_ES)
+            set(_ico_sh_esnone --es-none "${_ico_sh_NO_GLSL_ES}")
+        endif()
+        add_custom_command(
+            OUTPUT "${glsl_es}"
+            COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/spirv_to_glsl.py"
+                    --spirv-cross "${ICO_SPIRV_CROSS_EXE}" --es ${_ico_sh_esnone}
+                    --es-bind "${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_es_bind.h"
+                    --in "${spv}" --out "${glsl_es}"
+            DEPENDS "${spv}" "${CMAKE_SOURCE_DIR}/tools/spirv_to_glsl.py" "${ICO_SPIRV_CROSS_EXE}"
+                    "${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_es_bind.h"
+            COMMENT "SPIRV-Cross ${name}: OpenGL ES"
+            VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY ICO_SHADER_BLOBS "${glsl_es}")
+    endif()
     set_property(GLOBAL APPEND PROPERTY ICO_SHADER_MANIFEST
-                 "${name}|${stage_n}|${entry}|${spv}|${dxil}|${glsl}|${_ico_sh_hlslfile}|${_ico_sh_defines}")
+                 "${name}|${stage_n}|${entry}|${spv}|${dxil}|${glsl}|${_ico_sh_hlslfile}|${_ico_sh_defines}|${glsl_es}")
     # shaders_d3d11_check's line for the entry (ico_shaders_library)
     set_property(GLOBAL APPEND PROPERTY ICO_SHADER_D3D11_CHECKS
                  "${name}|${profile}|${entry}|${src}|${_ico_sh_defines}")
@@ -278,6 +315,9 @@ function(ico_shaders_library target)
     endif()
     if(NOT ICO_SHADERS_GLSL)
         target_compile_definitions(${target} INTERFACE ICO_SHADERS_NO_GLSL=1)
+    endif()
+    if(NOT ICO_SHADERS_GLSL_ES)
+        target_compile_definitions(${target} INTERFACE ICO_SHADERS_NO_GLSL_ES=1)
     endif()
     if(NOT ICO_SHADERS_HLSL_SOURCE)
         target_compile_definitions(${target} INTERFACE ICO_SHADERS_NO_HLSL_SOURCE=1)

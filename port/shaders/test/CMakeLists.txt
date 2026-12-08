@@ -18,6 +18,11 @@
 #   shaders_glsl_gl42     the same on llvmpipe held to OpenGL 4.2 (each
 #                  entry's #version line rewritten for the 4.2 context)
 #   shaders_glsl_rewrite  that rewrite over the whole table, CPU only
+#   shaders_glsl_es_table  the OpenGL ES column over the whole table, CPU
+#                  only: which entries have an ES text, highp, the blend
+#                  extension line, the storage points of gl_es_bind.h, the
+#                  desktop column's precise count and blocks, the ES 3.1
+#                  version line (exit 77 for a table without the column)
 add_executable(shaders_table_test shaders_table_test.c)
 target_compile_options(shaders_table_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(shaders_table_test PRIVATE ico_shaders)
@@ -53,6 +58,14 @@ if(TARGET ico_rhi_vk)
     ico_copy_sdl3_dll(vu1_test)
 endif()
 
+# no context and no backend: gl_glsl.c (the inflate, the 3.1 version line)
+# compiled in, as rhi_gl_glsl_es_test does
+add_executable(shaders_glsl_es_table_test shaders_glsl_es_table_test.c
+               "${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_glsl.c")
+target_include_directories(shaders_glsl_es_table_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
+target_compile_options(shaders_glsl_es_table_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(shaders_glsl_es_table_test PRIVATE ico_shaders ico_miniz)
+
 if(TARGET ico_rhi_opengl)
     add_executable(shaders_glsl_test shaders_glsl_test.c)
     target_compile_options(shaders_glsl_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -64,6 +77,8 @@ if(ICO_RUN_TESTS)
     add_test(NAME shaders_table COMMAND shaders_table_test)
     add_test(NAME shaders_opaque_store COMMAND shaders_opaque_store_test)
     add_test(NAME gs_math COMMAND gs_math_test)
+    add_test(NAME shaders_glsl_es_table COMMAND shaders_glsl_es_table_test)
+    set_tests_properties(shaders_glsl_es_table PROPERTIES SKIP_RETURN_CODE 77)
     if(TARGET shaders_pixel_test)
         add_test(NAME shaders_pixel COMMAND shaders_pixel_test)
         set_tests_properties(shaders_pixel PROPERTIES SKIP_RETURN_CODE 77)
