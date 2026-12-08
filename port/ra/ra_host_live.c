@@ -26,6 +26,8 @@
 
 #if defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
+
+#include "net.h" /* ico_net_android_prepare */
 #elif defined(ICO_IOS)
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -178,6 +180,17 @@ void ico_ra_host_live_start(void)
     if (account_dir(dir, sizeof(dir)) != 0) {
         dir[0] = '\0';
     }
+#if defined(__ANDROID__)
+    /* the network layer's Java class, found here on the main thread's own
+       stack before the boot: a sign-in from the Settings page runs in the
+       game's Main fiber, where Java refuses calls (net_android.c) */
+    if (ico_net_android_prepare() != 0) {
+        fprintf(stderr,
+                "net: the app's Java side for HTTPS was not found at start: %s; looked for "
+                "again when a queue is made on a thread's own stack\n",
+                ico_net_android_prepare_why());
+    }
+#endif
     memset(&env, 0, sizeof(env));
     env.peek = ico_gs_peek;
     env.dir = dir;

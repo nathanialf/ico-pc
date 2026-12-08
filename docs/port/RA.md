@@ -145,11 +145,28 @@ signs in or an account is kept; there is no config key.
   to build.
 - **Android: `HttpsURLConnection`** (`net_android.c` and the app's own Java class
   `com.defnf.icopc.IcoNet`, `android/app/src/main/java/com/defnf/icopc/IcoNet.java`), with the
-  system's TLS (Conscrypt) and certificate store; no library is added. The queue's creation
-  (on SDL's thread, attached to Java) finds the class through the activity's class loader, as
-  `host_android.c` does for its own classes (a thread SDL started cannot `FindClass` the app's
-  classes), and keeps it with the `JavaVM`; the worker attaches itself to Java for each request
-  and detaches after. Each request runs on a Java thread of its own (`IcoNet.start`), so the
+  system's TLS (Conscrypt) and certificate store; no library is added.
+  `ico_net_android_prepare`, called by `ra_host_live.c` at start on the program's main thread
+  (`ico-main`, an SDL thread attached to Java) on its own stack, before the boot, finds the class
+  through the activity's class loader, as `host_android.c` does for its own classes (a thread
+  SDL started cannot `FindClass` the app's classes: it gets the system class loader), and keeps it
+  (a global reference), its methods and fields and the `JavaVM` for the run (`net:
+  com.defnf.icopc.IcoNet found through the activity's class loader on thread N "ico-main"; kept
+  for the run`). The queue's open and close make no Java call. Reason: the Settings page's
+  layouts run in the game's Main fiber (`lt_ext_add_layout` procs, run by `ExecIcoMisc`), so a
+  sign-in makes the queue on a fiber's stack in the fiber pool (`0x3c10000000` on the owner's
+  phone), far below the thread's own stack, and Android's runtime refuses a Java call made there:
+  before invoking a method it compares the frame's address with the thread's stack end and throws
+  `StackOverflowError`, returning null (`art/runtime/reflection.cc`, `InvokeWithVarArgs`, from AOSP's
+  source as remembered, not re-read here, and the fixed device run is what confirms it). That
+  is how `SDL_GetAndroidActivity` (SDL 3.4.18: `Android_JNI_GetEnv`, then
+  `CallStaticObjectMethod(SDLActivity.getContext)`, read from the shipped `libSDL3.so`'s code)
+  returned NULL in the first device test, with the environment itself valid. When the start's
+  search failed, an open looks again only where `on_thread_stack` (the frame inside
+  `pthread_getattr_np`'s stack) says Java can be called, and otherwise fails naming the thread and
+  the stack (`asked on thread N "ico-main" on a stack at 0x... outside the thread's 0x...-0x... (a
+  game fiber's), where Java refuses calls`). The worker (an `ico_thread`, its own stack) attaches
+  itself to Java for each request and detaches after. Each request runs on a Java thread of its own (`IcoNet.start`), so the
   worker only waits (`IcoNet.await`, 50 ms at a time). `setUseCaches(false)`; the app installs
   no `CookieHandler` or `ResponseCache` (a request made while one is installed fails rather
   than send a cookie); the User-Agent and `Content-Type` are set as given, the POST body with
@@ -174,8 +191,9 @@ signs in or an account is kept; there is no config key.
   no network entitlement either. Foundation copies the POST body (`HTTPBody` is a copy
   property): the port cannot wipe that copy.
 - **`net_stub.c`** (every request answered "unavailable") is built only for a system with none of
-  these; every platform the port ships on has a backend. So "unavailable" means a Linux system
-  without a usable libcurl, or an Android app missing its `IcoNet` class (a build error).
+  these; every platform the port ships on has a backend. A backend that does not open (a Linux
+  system without a usable libcurl, the Android class not found) fails that sign-in and is tried
+  again at the next one (`ra_host.c` `open_session`); it is not "unavailable" for the run.
 - **The queue.** `ico_net_submit(net, url, post_data or NULL, content_type, user_agent, done,
   userdata)` copies every string (rc_client frees its request as soon as the server call
   returns); a line break in the User-Agent or the content type becomes a space, so neither can
@@ -373,9 +391,7 @@ the mounted disc's hash, the popup and the port's achievements' suspension.
   page reads is a plain copy.
 - **Start and end.** `main_host.c` calls `ico_ra_host_live_start` once the disc is mounted and
   the save state registry is set up, before the boot. With no network backend
-  (`ICO_RA_HOST_UNAVAILABLE`: a build with `net_stub.c`, or, found when the queue is first made,
-  Linux without a usable libcurl)
-  or no kept account (`ICO_RA_HOST_SIGNED_OUT`) nothing is made: no client, no queue, no
+  (`ICO_RA_HOST_UNAVAILABLE`: a build with `net_stub.c`, for the run) or no kept account (`ICO_RA_HOST_SIGNED_OUT`) nothing is made: no client, no queue, no
   thread, no socket. With a kept account the queue and the client are made and the token signs
   in. A sign-in from the page makes them the same way; sign-out ends them. At the end
   (`at_shutdown`) and at sign-out `ico_net_destroy` runs first (it answers what is open while
@@ -487,8 +503,11 @@ lines above, and rcheevos's own messages at its info level as `ra: rcheevos: ...
 named "the account"; never the password or the token).
 
 The host's (`ra_host.c`, `ra_host_live.c`): `signed out (no account kept); nothing is sent`,
-`unavailable on this system (this build has no HTTPS backend); nothing is sent`, `unavailable:
-the network layer has no HTTPS here (the line above says why); nothing is sent`, `signing in with
+`unavailable on this system (this build has no HTTPS backend); nothing is sent`, `the network
+layer did not open (the line above says why; N times this run); nothing is sent; the next sign-in
+tries again` (the state is then FAILED with "No secure connection could be opened. Try signing in
+again.", so the page offers the fields again; with a kept account `the account is kept; the
+queue is tried again in 2 minutes` and the retry after `ICO_RA_HOST_RETRY_MS`), `signing in with
 the kept account`, `signing in with a password (used for this request only, never kept)`, `the
 account is kept in <path> (the user name and the token)`, `RetroAchievements refused the kept
 sign-in (<reason>); the account's file was deleted; signed out`, `the kept sign-in got no answer
