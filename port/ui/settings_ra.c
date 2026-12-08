@@ -1,8 +1,9 @@
 /*
  * port/ui/settings_ra.c
  *
- * Options > RetroAchievements (settings_ra.h): the account's page, its
- * rows by the host's state, the two fields and the character grid.
+ * Options > Achievements > RetroAchievements (settings_ra.h): the account's
+ * page, its rows by the host's state, the two fields and the character
+ * grid; and the Achievements list's RetroAchievements section (at the end).
  *
  * The page, in the layouts' field lines (the Settings window's slots,
  * settings.h UI_SETTINGS_WIN_Y0 + UI_SETTINGS_WIN_PITCH * slot):
@@ -997,6 +998,8 @@ void ui__ra_reset(void)
 {
     pageClose("the menus were rebuilt");
     wipeFields();
+    s_achRow = -1;
+    s_achBack = 0;
     for (int k = 0; k < UI_RA_ROW_COUNT; k++) {
         s_row[k] = -1;
     }

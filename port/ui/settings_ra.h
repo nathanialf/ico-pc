@@ -1,10 +1,12 @@
 /*
  * port/ui/settings_ra.h
  *
- * Options > RetroAchievements (settings_ra.c): the account's page over the
- * host port/ra/ra_host.h describes, and its text entry.  settings.c builds
- * the page with the others (a page of its own, UI_PAGE_RA, reached from
- * Main) and hands its Back here; the page draws and runs itself, so
+ * Options > Achievements > RetroAchievements (settings_ra.c): the account's
+ * page over the host port/ra/ra_host.h describes, its text entry, and the
+ * Achievements list's RetroAchievements section (the account row that opens
+ * the page, the loaded set's achievements).  settings.c builds the page
+ * with the others (a page of its own, UI_PAGE_RA, reached from that row)
+ * and hands its Back here; the page draws and runs itself, so
  * settings.c stays under the repository's 256 KiB file cap.
  *
  * The page by the host's state (ico_ra_host_status):
