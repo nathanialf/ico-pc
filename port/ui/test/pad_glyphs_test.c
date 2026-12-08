@@ -46,7 +46,29 @@
  *     other 24 never did from 1 to 400), each raster's alpha within 0x80;
  *   - pad_glyphs_has: the eight with any set in force, L3 and R3 with Xbox
  *     and Nintendo only, nothing with PlayStation; the Xbox and Nintendo LS
- *     and RS the same files (one ink box).
+ *     and RS the same files (one ink box);
+ *   - every set piece's texels as before the reader took gradients and two
+ *     paths: their hashes at 24 and 96 rows (kOldHash), before and after the
+ *     tests that load other files in their place;
+ *   - the full-pull pictures (stages/l_full.svg, r_full.svg: a letter and a
+ *     burst with a radial gradient, two paths) at 24 and 96 rows: their ink
+ *     boxes, the letter's grey in its stem and its black stroke beside it,
+ *     the burst's gradient worked out at a texel near its centre (nearer
+ *     #ffa300) and at its tip (nearer #ff5800), the burst painted over the
+ *     letter's foot, the corner clear;
+ *   - the reader's new forms: two paths, two rules, a gradient with and
+ *     without its matrix (the same texels), four stops; and each refusal
+ *     with its named reason (a linearGradient, objectBoundingBox or missing
+ *     units, a third path or rule, a url no gradient answers, descending,
+ *     too many or too few stops, offsets past 0 .. 1, a transform not one
+ *     invertible matrix, attributes on <defs>, a rule or gradient nothing
+ *     uses, a gradient stroke, the gradient's nesting, one class twice);
+ *   - the source override: a piece drawn as a full-pull picture with
+ *     PlayStation and with Xbox in force (pad_glyphs_draws, its aspect,
+ *     height, own fit and draw key), the group's other pieces untouched,
+ *     cleared, out of range, a refused picture never drawn, and the source
+ *     atlas the menus upload (both cells inked, one row, not a power of two
+ *     tall; without a refused picture).
  */
 #include <math.h>
 #include <stdio.h>
@@ -827,6 +849,429 @@ static void testSticks(void)
     }
 }
 
+/* ---- every set piece as it always was: the FNV-1a of its raster's width,
+   height and texels at 24 and 96 rows (style, glyph, at 24, at 96), taken
+   by this function from the reader before it read gradients and two paths
+   (the files of one path are drawn by the same arithmetic since) */
+static const struct {
+    int style, glyph;
+    unsigned at24, at96;
+} kOldHash[] = {
+    {1, 0, 0xdd350f29u, 0x073ada5cu}, {1, 1, 0x101ecbc8u, 0xe8dab0d4u},
+    {1, 2, 0x5e31de52u, 0xf2ea3d38u}, {1, 3, 0x946e33c2u, 0xec4186c6u},
+    {1, 4, 0x377fe1adu, 0xf07986b5u}, {1, 5, 0x6976a3a2u, 0x8263fb08u},
+    {1, 6, 0xc82463cau, 0x4b24c4ecu}, {1, 7, 0xe9b5e565u, 0x0109176fu},
+    {1, 8, 0x6638f78eu, 0x71195700u}, {1, 9, 0xe1b30fbfu, 0x5db0abceu},
+    {2, 0, 0x179bccb4u, 0x9f12ba34u}, {2, 1, 0x78963de6u, 0x3691eaceu},
+    {2, 2, 0xf524c65cu, 0xfcd2190cu}, {2, 3, 0x9ecb3053u, 0x821376f0u},
+    {2, 4, 0x4820729du, 0x75e6eac6u}, {2, 5, 0x8020a372u, 0x65fc9b1fu},
+    {2, 6, 0x712e3ba5u, 0x1d3f3d92u}, {2, 7, 0x2825fa70u, 0x350867e5u},
+    {2, 8, 0x6638f78eu, 0x71195700u}, {2, 9, 0xe1b30fbfu, 0x5db0abceu},
+    {3, 0, 0xdfc44d48u, 0xe713eb7eu}, {3, 1, 0xea6e3442u, 0xdb95917bu},
+    {3, 2, 0xa549bf0bu, 0xd4842a8cu}, {3, 3, 0x31d69309u, 0x9ca9af1cu},
+    {3, 4, 0x4820729du, 0x75e6eac6u}, {3, 5, 0x8020a372u, 0x65fc9b1fu},
+    {3, 6, 0x712e3ba5u, 0x1d3f3d92u}, {3, 7, 0x2825fa70u, 0x350867e5u},
+};
+
+static unsigned fnv(const uint8_t *p, size_t n, unsigned h)
+{
+    for (size_t i = 0; i < n; i++) {
+        h ^= p[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static unsigned rasterHash(int style, int glyph, int rows)
+{
+    int w = 0, h = 0;
+    if (pad_glyphs_raster_size(style, glyph, rows, &w, &h) != 0) {
+        return 0;
+    }
+    uint8_t *p = calloc((size_t)w * (size_t)h, 4);
+    unsigned x = 0;
+    if (p && pad_glyphs_raster(style, glyph, rows, p, w * 4) == 0) {
+        x = 2166136261u;
+        x = fnv((const uint8_t *)&w, sizeof(w), x);
+        x = fnv((const uint8_t *)&h, sizeof(h), x);
+        x = fnv(p, (size_t)w * (size_t)h * 4, x);
+    }
+    free(p);
+    return x;
+}
+
+static void testOldPieces(void)
+{
+    const int n = (int)(sizeof(kOldHash) / sizeof(kOldHash[0]));
+    int same = 0;
+    for (int i = 0; i < n; i++) {
+        const unsigned a = rasterHash(kOldHash[i].style, kOldHash[i].glyph, 24);
+        const unsigned b = rasterHash(kOldHash[i].style, kOldHash[i].glyph, 96);
+        CHECK(
+            a == kOldHash[i].at24 && b == kOldHash[i].at96,
+            "%s piece %d: texels changed (24 rows 0x%08x, not 0x%08x; 96 rows 0x%08x, not 0x%08x)",
+            pad_glyphs_style_name(kOldHash[i].style), kOldHash[i].glyph, a, kOldHash[i].at24, b,
+            kOldHash[i].at96);
+        same += a == kOldHash[i].at24 && b == kOldHash[i].at96;
+    }
+    CHECK(n == 28 && same == n, "%d of %d set pieces as before", same, n);
+}
+
+/* ---- the full-pull pictures (port/assets/buttons/stages/, by MesaBlack):
+   a letter (.s0: fill #e1e1e1, a black stroke 4 wide under it) and a burst
+   (.s1: fill url(#g1), evenodd) over its foot, on a 32 x 24 viewBox.  The
+   gradient: radialGradient cx 0 cy 0 r 1, userSpaceOnUse, matrix(0, 20,
+   -20, 0, 16, 28): its unit circle is the circle of radius 20 about (16,
+   28) in user units, so t = |p - (16, 28)| / 20, #ffa300 at 0 to #ff5800
+   at 1 (green 163 to 88).  The burst "m32 19l-4 5h-24l-4-5 7 2-1-4 7 4 3-5
+   3 5 7-4-1 4z": the points (32, 19) (28, 24) (4, 24) (0, 19) (7, 21) (6,
+   17) (13, 21) (16, 16) (19, 21) (26, 17) (25, 21), its band y 21 .. 24
+   whole, its tips at (0, 19) and (32, 19).  The L "m8 22v-18h4.23v15.46
+   h12.77v2.54z": the stem x 8 .. 12.23 from y 4, the foot y 19.46 .. 22 to
+   x 25; its stroke 2 out (square corners: miters to (6, 2)).  The R: the
+   stem x 6.5 .. 10.02 (its bowl's hole from x 10.02).  Both inks: the
+   burst's 0 .. 32 across, the stroke's top y 2 to the viewBox's foot 24. */
+#define FP_SVG "<svg version=\"1.2\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 24\">"
+#define FP_UNITS "gradientUnits=\"userSpaceOnUse\""
+#define FP_XF "gradientTransform=\"matrix(0,20,-20,0,16,28)\""
+#define FP_STOPS                                                                                   \
+    "<stop offset=\"0\" stop-color=\"#ffa300\"/><stop offset=\"1\" stop-color=\"#ff5800\"/>"
+#define FP_GRAD(units, xf, stops)                                                                  \
+    "<radialGradient id=\"g1\" cx=\"0\" cy=\"0\" r=\"1\" " units " " xf ">" stops                  \
+    "</radialGradient>"
+#define FP_DEFS "<defs>" FP_GRAD(FP_UNITS, FP_XF, FP_STOPS) "</defs>"
+#define FP_STYLE                                                                                   \
+    "<style>.s0 { fill: #e1e1e1;stroke: #000000;paint-order:stroke fill markers;"                  \
+    "stroke-miterlimit:100;stroke-width: 4 } .s1 { fill: url(#g1) }</style>"
+#define FP_L "<path class=\"s0\" d=\"m8 22v-18h4.23v15.46h12.77v2.54z\"/>"
+#define FP_BURST                                                                                   \
+    "<path fill-rule=\"evenodd\" class=\"s1\" d=\"m32 19l-4 5h-24l-4-5 7 2-1-4 7 4 3-5 3 5 7-4-1 " \
+    "4z\"/>"
+#define FP_END "</svg>"
+
+enum { SRC_L = PAD_GLYPHS_SRC_L_FULL, SRC_R = PAD_GLYPHS_SRC_R_FULL };
+
+static Img rasterSrc(int src, int rows)
+{
+    Img im = {0, 0, 0.0f, 0.0f, 1.0f, NULL};
+    float box[4];
+    if (!pad_glyphs_source_ink_box(src, box) ||
+        pad_glyphs_source_raster_size(src, rows, &im.w, &im.h) != 0) {
+        CHECK(0, "source %d: raster_size at %d refused", src, rows);
+        return im;
+    }
+    im.x0 = box[0];
+    im.y0 = box[1];
+    im.s = (float)rows / (box[3] - box[1]); /* its ink is one lettering height */
+    im.p = malloc((size_t)im.w * (size_t)im.h * 4);
+    if (!im.p || pad_glyphs_source_raster(src, rows, im.p, im.w * 4) != 0) {
+        CHECK(0, "source %d: raster at %d failed", src, rows);
+        free(im.p);
+        im.p = NULL;
+    }
+    return im;
+}
+
+/* the gradient at the centre of the texel holding user point (ux, uy) */
+static void gradExpect(const Img *im, float ux, float uy, int rgb[3])
+{
+    const int x = (int)floorf((ux - im->x0) * im->s), y = (int)floorf((uy - im->y0) * im->s);
+    const double cx = im->x0 + (x + 0.5) / im->s, cy = im->y0 + (y + 0.5) / im->s;
+    double t = hypot(cx - 16.0, cy - 28.0) / 20.0;
+    t = t < 0.0 ? 0.0 : t > 1.0 ? 1.0 : t;
+    rgb[0] = 255;
+    rgb[1] = (int)lround(163.0 + (88.0 - 163.0) * t);
+    rgb[2] = 0;
+}
+
+/* within one step of rgb in every channel */
+static int near(const uint8_t *t, const int rgb[3])
+{
+    return abs(t[0] - rgb[0]) <= 1 && abs(t[1] - rgb[1]) <= 1 && abs(t[2] - rgb[2]) <= 1;
+}
+
+/* green's distance to #ffa300 (163) is below its distance to #ff5800 (88) */
+static int nearerCentre(const uint8_t *t)
+{
+    return abs(t[1] - 163) < abs(t[1] - 88);
+}
+
+static void testFullPull(int rows)
+{
+    for (int src = SRC_L; src <= SRC_R; src++) {
+        CHECK(pad_glyphs_source_valid(src), "%s: read (%s)", pad_glyphs_source_name(src),
+              pad_glyphs_source_error(src) ? pad_glyphs_source_error(src) : "");
+        float box[4] = {0, 0, 0, 0};
+        CHECK(pad_glyphs_source_ink_box(src, box) && fabsf(box[0]) < 0.02f &&
+                  fabsf(box[1] - 2.0f) < 0.02f && fabsf(box[2] - 32.0f) < 0.02f &&
+                  fabsf(box[3] - 24.0f) < 0.02f,
+              "%s: the ink box %.3f,%.3f-%.3f,%.3f (0,2-32,24)", pad_glyphs_source_name(src),
+              (double)box[0], (double)box[1], (double)box[2], (double)box[3]);
+        Img im = rasterSrc(src, rows);
+        CHECK(im.h == rows && im.w == (int)ceilf(32.0f * (float)rows / 22.0f - 1e-3f),
+              "%s at %d rows: %d x %d", pad_glyphs_source_name(src), rows, im.w, im.h);
+        if (!im.p) {
+            continue;
+        }
+        /* the letter's grey inside its stem, its black stroke just left */
+        const float stemX = src == SRC_L ? 10.0f : 8.0f, strokeX = src == SRC_L ? 7.0f : 5.5f;
+        CHECK(isColour(at(&im, stemX, 10.0f), 0xe1e1e1, OPAQUE), "%s %d: the stem's grey",
+              pad_glyphs_source_name(src), rows);
+        CHECK(isColour(at(&im, strokeX, 10.0f), 0x000000, OPAQUE), "%s %d: the stroke's black",
+              pad_glyphs_source_name(src), rows);
+        /* the burst under the letter's foot, near the gradient's centre
+           (t 0.25 at (16, 23)): the gradient's colour there, nearer
+           #ffa300 than #ff5800 */
+        int want[3];
+        const uint8_t *t = at(&im, 16.0f, 23.0f);
+        gradExpect(&im, 16.0f, 23.0f, want);
+        CHECK(t[3] == OPAQUE && near(t, want) && nearerCentre(t),
+              "%s %d: the burst at (16, 23) %02x%02x%02x a %d, not %02x%02x%02x",
+              pad_glyphs_source_name(src), rows, t[0], t[1], t[2], t[3], want[0], want[1], want[2]);
+        /* near the rim (the left tip, t 0.88): nearer #ff5800, partly
+           covered (straight colour: its colour the gradient's all the same) */
+        t = at(&im, 0.6f, 19.45f);
+        gradExpect(&im, 0.6f, 19.45f, want);
+        CHECK(t[3] > 0 && near(t, want) && !nearerCentre(t),
+              "%s %d: the burst's tip %02x%02x%02x a %d, not %02x%02x%02x",
+              pad_glyphs_source_name(src), rows, t[0], t[1], t[2], t[3], want[0], want[1], want[2]);
+        /* over the letter's foot (inside both): the burst, painted second */
+        const float footX = src == SRC_L ? 10.0f : 8.0f;
+        t = at(&im, footX, 21.5f);
+        gradExpect(&im, footX, 21.5f, want);
+        CHECK(t[3] == OPAQUE && near(t, want) && !isColour(t, 0xe1e1e1, -1),
+              "%s %d: the burst over the letter's foot %02x%02x%02x", pad_glyphs_source_name(src),
+              rows, t[0], t[1], t[2]);
+        /* nothing at the top right corner; no alpha past 0x80 */
+        CHECK(px(&im, im.w - 1, 0)[3] == 0, "%s %d: the top right corner clear",
+              pad_glyphs_source_name(src), rows);
+        int over = 0;
+        for (int i = 0; i < im.w * im.h; i++) {
+            over += im.p[4 * i + 3] > OPAQUE;
+        }
+        CHECK(over == 0, "%s %d: alpha within 0x80", pad_glyphs_source_name(src), rows);
+        freeImg(&im);
+    }
+}
+
+/* the reader's new forms through a set piece's test entry: what it takes
+   and, with a named reason, what it refuses */
+static void testLayersRead(void)
+{
+    static const char *kGood[] = {
+        FP_SVG FP_DEFS FP_STYLE FP_L FP_BURST FP_END,
+        /* no transform (the identity), the centre and radius in user units */
+        FP_SVG "<defs><radialGradient id=\"g1\" cx=\"16\" cy=\"28\" r=\"20\" " FP_UNITS ">" FP_STOPS
+               "</radialGradient></defs>" FP_STYLE FP_L FP_BURST FP_END,
+        /* four stops, two at one offset */
+        FP_SVG "<defs>" FP_GRAD(
+            FP_UNITS, FP_XF,
+            "<stop offset=\"0\" stop-color=\"#ffa300\"/><stop offset=\"0.5\" "
+            "stop-color=\"#ff0000\"/><stop offset=\"0.5\" stop-color=\"#0f0\"/>"
+            "<stop offset=\"1\" stop-color=\"#ff5800\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+    };
+    for (int i = 0; i < (int)(sizeof(kGood) / sizeof(kGood[0])); i++) {
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, kGood[i]) == 1, "good file %d read: %s", i,
+              pad_glyphs_piece_error(ICO_PAD_GLYPHS_XBOX, CROSS));
+    }
+    /* the matrix and the identity forms: the same texels */
+    load(ICO_PAD_GLYPHS_XBOX, CROSS, kGood[0]);
+    Img a = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 48);
+    load(ICO_PAD_GLYPHS_XBOX, CROSS, kGood[1]);
+    Img b = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 48);
+    CHECK(a.p && b.p && differences(&a, &b) == 0, "matrix and identity gradients alike (%d)",
+          differences(&a, &b));
+    freeImg(&a);
+    freeImg(&b);
+
+    static const struct {
+        const char *svg, *why;
+    } kBad[] = {
+        {FP_SVG "<defs><linearGradient id=\"g1\"/></defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "<linearGradient>"},
+        {FP_SVG "<defs>" FP_GRAD("gradientUnits=\"objectBoundingBox\"", FP_XF,
+                                 FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "objectBoundingBox"},
+        {FP_SVG "<defs>" FP_GRAD("", FP_XF, FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "not userSpaceOnUse"},
+        {FP_SVG FP_DEFS FP_STYLE FP_L FP_BURST FP_BURST FP_END, "more than 2 <path>s"},
+        {FP_SVG FP_DEFS
+         "<style>.s0 { fill: #e1e1e1 } .s1 { fill: url(#g2) }</style>" FP_L FP_BURST FP_END,
+         "url(#g2) names no gradient"},
+        {FP_SVG
+         "<defs>" FP_GRAD(FP_UNITS, FP_XF,
+                          "<stop offset=\"0.6\" stop-color=\"#ffa300\"/><stop offset=\"0.4\" "
+                          "stop-color=\"#ff5800\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "stops descend"},
+        {FP_SVG "<defs id=\"d\">" FP_GRAD(FP_UNITS, FP_XF,
+                                          FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "the attribute id on <defs>"},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, FP_XF,
+                                 "<stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"0.25\" "
+                                 "stop-color=\"#fff\"/><stop offset=\"0.5\" stop-color=\"#fff\"/>"
+                                 "<stop offset=\"0.75\" stop-color=\"#fff\"/><stop offset=\"1\" "
+                                 "stop-color=\"#fff\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "more than 4 gradient stops"},
+        {FP_SVG "<defs>" FP_GRAD(
+             FP_UNITS, FP_XF,
+             "<stop offset=\"0\" stop-color=\"#fff\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "has 1 stop "},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, "gradientTransform=\"rotate(90)\"",
+                                 FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "matrix(a,b,c,d,e,f)"},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, "gradientTransform=\"matrix(0,0,0,0,16,28)\"",
+                                 FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "cannot be inverted"},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, FP_XF,
+                                 "<stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"50%\" "
+                                 "stop-color=\"#000\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "a stop's offset"},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, FP_XF,
+                                 "<stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"1.5\" "
+                                 "stop-color=\"#000\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "a stop's offset"},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, FP_XF,
+                                 "<stop offset=\"0\" stop-color=\"#fff\"/><stop offset=\"1\" "
+                                 "stop-color=\"none\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "a stop's colour"},
+        {FP_SVG FP_DEFS
+         "<style>.s0 { fill: #e1e1e1 } .s1 { fill: url(#g1) } .s2 { fill: #000 }</style>" FP_L
+             FP_BURST FP_END,
+         "more than 2 style rules"},
+        {FP_SVG FP_DEFS FP_STYLE FP_L FP_END, "the style rule .s1 that no path names"},
+        {FP_SVG FP_DEFS "<style>.s0 { fill: #e1e1e1 }</style>" FP_L FP_END,
+         "a gradient that no style rule names"},
+        {FP_SVG FP_DEFS
+         "<style>.s0 { fill: #e1e1e1 } .s1 { fill: #fff; stroke: url(#g1) }</style>" FP_L FP_BURST
+             FP_END,
+         "the stroke colour"},
+        {FP_SVG
+         "<defs><stop offset=\"0\" stop-color=\"#fff\"/></defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "other than a radialGradient in <defs>"},
+        {FP_SVG FP_GRAD(FP_UNITS, FP_XF, FP_STOPS) FP_STYLE FP_L FP_BURST FP_END,
+         "a radialGradient outside <defs>"},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, FP_XF, FP_STOPS)
+             FP_GRAD(FP_UNITS, FP_XF, FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "more than one gradient"},
+        {FP_SVG "<g>" FP_DEFS "</g>" FP_STYLE FP_L FP_BURST FP_END, "the root's one child <defs>"},
+        {FP_SVG FP_DEFS
+         "<style>.s0 { fill: #e1e1e1 } .s0 { fill: url(#g1) }</style>" FP_L FP_BURST FP_END,
+         "two style rules for the class s0"},
+    };
+
+    for (int i = 0; i < (int)(sizeof(kBad) / sizeof(kBad[0])); i++) {
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, kBad[i].svg) == 0, "layered file %d refused", i);
+        const char *why = pad_glyphs_piece_error(ICO_PAD_GLYPHS_XBOX, CROSS);
+        fprintf(stderr, "pad_glyphs_test: layered file %d: %s\n", i, why ? why : "(none)");
+        CHECK(why && strstr(why, kBad[i].why), "layered file %d: the reason \"%s\", not \"%s\"", i,
+              why ? why : "(none)", kBad[i].why);
+    }
+    CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, NULL) == 1, "xbox/cross.svg back");
+}
+
+/* the override: a set piece drawn as a full-pull picture whatever the
+   style (PlayStation too), sized by that picture alone */
+static void testOverride(void)
+{
+    float box[4];
+    CHECK(pad_glyphs_source_ink_box(SRC_L, box), "the L picture's ink");
+    const float aL = (box[2] - box[0]) / (box[3] - box[1]);
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+    CHECK(!pad_glyphs_draws(L2) && pad_glyphs_aspect(ICO_PAD_GLYPHS_PLAYSTATION, L2) == 0.0f &&
+              pad_glyphs_draw_key(L2) == L2,
+          "PlayStation, no override: nothing drawn here");
+    pad_glyphs_set_source_override(L2, SRC_L);
+    CHECK(pad_glyphs_source_override(L2) == SRC_L && pad_glyphs_draws(L2) && !pad_glyphs_draws(R2),
+          "PlayStation, L2 overridden: L2 drawn, R2 not");
+    CHECK(fabsf(pad_glyphs_aspect(ICO_PAD_GLYPHS_PLAYSTATION, L2) - aL) < 1e-6f &&
+              pad_glyphs_height(ICO_PAD_GLYPHS_PLAYSTATION, L2) == 1.0f,
+          "the override's aspect %.4f (%.4f) and height %.4f",
+          (double)pad_glyphs_aspect(ICO_PAD_GLYPHS_PLAYSTATION, L2), (double)aL,
+          (double)pad_glyphs_height(ICO_PAD_GLYPHS_PLAYSTATION, L2));
+    /* its own fit: a 20 x 20 box holds it at min(20, 20 / a) (its width
+       binds: a 32 / 22) */
+    const float fit = pad_glyphs_fit_box(ICO_PAD_GLYPHS_PLAYSTATION, L2, 20.0f, 20.0f);
+    CHECK(fabsf(fit - fminf(20.0f, 20.0f / aL)) < 1e-4f, "the override's own fit %.4f",
+          (double)fit);
+    CHECK(fabsf(pad_glyphs_fit_circle(ICO_PAD_GLYPHS_PLAYSTATION, L2, 10.0f) -
+                10.0f / sqrtf(1.0f + aL * aL)) < 1e-4f,
+          "the override's circle fit");
+    CHECK(pad_glyphs_draw_key(L2) == (ICO_PAD_GLYPHS_COUNT + SRC_L) * 16 + L2,
+          "the override's draw key %d", pad_glyphs_draw_key(L2));
+    /* with a set in force: still the override, the fit its own (the set's
+       shoulder group fits the LB, RB, LT and RT together) */
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_XBOX);
+    pad_glyphs_set_source_override(R2, SRC_R);
+    CHECK(pad_glyphs_draws(R1) && pad_glyphs_draws(R2) && pad_glyphs_source_override(R1) == 0,
+          "Xbox: R1 its own, R2 overridden");
+    CHECK(fabsf(pad_glyphs_aspect(ICO_PAD_GLYPHS_XBOX, L2) - aL) < 1e-6f,
+          "Xbox: L2's aspect the override's");
+    CHECK(fabsf(pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, L2, 20.0f, 20.0f) - fit) < 1e-4f,
+          "Xbox: L2's fit the override's own");
+    CHECK(pad_glyphs_draw_key(R1) == ICO_PAD_GLYPHS_XBOX * 16 + R1 &&
+              pad_glyphs_draw_key(R2) == (ICO_PAD_GLYPHS_COUNT + SRC_R) * 16 + R2,
+          "Xbox: the keys %d %d", pad_glyphs_draw_key(R1), pad_glyphs_draw_key(R2));
+    /* the shoulder group's fit for R1 is the set's alone (not the
+       override's L2 / R2) */
+    pad_glyphs_set_source_override(L2, PAD_GLYPHS_SRC_NONE);
+    pad_glyphs_set_source_override(R2, PAD_GLYPHS_SRC_NONE);
+    const float r1Plain = pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, R1, 20.0f, 20.0f);
+    const float l2Plain = pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, L2, 20.0f, 20.0f);
+    pad_glyphs_set_source_override(L2, SRC_L);
+    CHECK(pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, R1, 20.0f, 20.0f) == r1Plain,
+          "R1's group fit untouched by L2's override");
+    CHECK(fabsf(l2Plain - fit) > 1e-3f, "the override's fit is not the group's (%.4f, %.4f)",
+          (double)l2Plain, (double)fit);
+    /* cleared: the set's own again; under PlayStation nothing */
+    pad_glyphs_set_source_override(L2, PAD_GLYPHS_SRC_NONE);
+    CHECK(pad_glyphs_source_override(L2) == 0 &&
+              fabsf(pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, L2, 20.0f, 20.0f) - l2Plain) < 1e-6f &&
+              fabsf(pad_glyphs_aspect(ICO_PAD_GLYPHS_XBOX, L2) - aL) > 1e-3f,
+          "Xbox: L2 its own again");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+    CHECK(!pad_glyphs_draws(L2) && pad_glyphs_aspect(ICO_PAD_GLYPHS_PLAYSTATION, L2) == 0.0f,
+          "PlayStation, cleared: L2 not drawn");
+    /* out of range: a src is NONE, a glyph ignored */
+    pad_glyphs_set_source_override(L2, PAD_GLYPHS_SRC_COUNT);
+    pad_glyphs_set_source_override(PAD_GLYPHS_PIECES, SRC_L);
+    pad_glyphs_set_source_override(-1, SRC_L);
+    CHECK(pad_glyphs_source_override(L2) == 0 && !pad_glyphs_draws(L2) &&
+              pad_glyphs_source_override(PAD_GLYPHS_PIECES) == 0,
+          "out of range: nothing");
+    /* a refused source picture is never drawn: the piece keeps its own */
+    CHECK(pad_glyphs_test_source_picture(SRC_L, FP_SVG "<circle/>" FP_END,
+                                         strlen(FP_SVG "<circle/>" FP_END)) == 0 &&
+              !pad_glyphs_source_valid(SRC_L) && pad_glyphs_source_error(SRC_L) != NULL,
+          "a broken L picture refused");
+    pad_glyphs_set_source_override(L2, SRC_L);
+    CHECK(!pad_glyphs_draws(L2) && pad_glyphs_draw_key(L2) == L2,
+          "PlayStation, a refused override: not drawn");
+    PadGlyphsAtlasCpu at;
+    CHECK(pad_glyphs_source_atlas_cpu(48, &at) == 0 && at.inkW[SRC_L] == 0.0f &&
+              at.inkW[SRC_R] > 0.0f,
+          "the atlas without the refused L");
+    free(at.rgba);
+    CHECK(pad_glyphs_test_source_picture(SRC_L, NULL, 0) == 1 && pad_glyphs_draws(L2),
+          "the L picture back, drawn");
+    pad_glyphs_set_source_override(L2, PAD_GLYPHS_SRC_NONE);
+    /* both in the atlas the menus upload, their cells inked */
+    CHECK(pad_glyphs_source_atlas_cpu(48, &at) == 1 && at.rgba, "the source atlas at 48");
+    for (int src = SRC_L; src <= SRC_R && at.rgba; src++) {
+        int inked = 0;
+        for (int y = 0; y < (int)at.inkH[src]; y++) {
+            for (int x = 0; x < (int)at.inkW[src]; x++) {
+                inked += at.rgba[((size_t)(at.cellY[src] + y) * (size_t)at.texW +
+                                  (size_t)(at.cellX[src] + x)) *
+                                     4 +
+                                 3] != 0;
+            }
+        }
+        CHECK(at.inkH[src] > 47.9f && inked > 0, "source %d: its cell drawn (%d)", src, inked);
+    }
+    CHECK(at.texH > 0 && (at.texH & (at.texH - 1)) != 0, "the source atlas: no power of two tall");
+    free(at.rgba);
+}
+
 int main(void)
 {
     pad_glyphs_init();
@@ -848,6 +1293,12 @@ int main(void)
     testSticks();
     testEveryHeight();
     testAtlasCpu();
+    testOldPieces();
+    testFullPull(24);
+    testFullPull(96);
+    testLayersRead();
+    testOverride();
+    testOldPieces();
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         CHECK(pad_glyphs_set_complete(s) == 1, "%s complete at the end", pad_glyphs_style_name(s));
     }

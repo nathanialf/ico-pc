@@ -12,8 +12,16 @@
  *
  * Threading: every call on the thread that draws the menus (the one that
  * records rd lists, as font.c's), except the CPU-only entries at the end,
- * which touch no texture.  The first call of any of them reads the 28 files
- * and writes the start-up line.
+ * which touch no texture.  The first call of any of them reads the 30 files
+ * (the sets' 28 and the two full-pull pictures) and writes the start-up
+ * lines.
+ *
+ * The full-pull pictures (port/assets/buttons/stages/, PAD_GLYPHS_SRC_*)
+ * are the pictures of a controller SOURCE, not of a set: a trigger pulled
+ * all the way (its full-pull stage), on any controller.  They are not an
+ * IcoPadGlyphStyle and never a Button pictures choice; a caller puts one in
+ * a piece's place with pad_glyphs_set_source_override, whatever the style
+ * in force (PlayStation too).
  */
 #ifndef PORT_UI_PAD_GLYPHS_H
 #define PORT_UI_PAD_GLYPHS_H
@@ -50,9 +58,9 @@ typedef enum IcoPadGlyphStyle {
 #define PAD_GLYPHS_R3 9
 #define PAD_GLYPHS_PIECES 10
 
-/* Reads and checks the 28 files once and logs which sets are complete and
-   which have the stick presses (also done by the first call of anything
-   below). */
+/* Reads and checks the 30 files once and logs which sets are complete and
+   which have the stick presses, and whether the full-pull pictures were
+   read (also done by the first call of anything below). */
 void pad_glyphs_init(void);
 
 /* 1 when the set's eight required pictures parsed (PlayStation: always 1,
@@ -82,6 +90,48 @@ int pad_glyphs_active(void);
    "?" out of range */
 const char *pad_glyphs_style_name(int style);
 
+/* The source pictures: a trigger's full-pull stage (the controller sources
+   lefttrigger_full and righttrigger_full of the bindings), the files
+   stages/l_full.svg and stages/r_full.svg (pad_glyphs.cmake
+   _ui_pad_glyph_source_pictures).  NONE: no override. */
+enum {
+    PAD_GLYPHS_SRC_NONE = 0,
+    PAD_GLYPHS_SRC_L_FULL,
+    PAD_GLYPHS_SRC_R_FULL,
+    PAD_GLYPHS_SRC_COUNT
+};
+
+/* Piece glyph (0 .. PAD_GLYPHS_PIECES - 1) is drawn as source picture src
+   from now on (PAD_GLYPHS_SRC_NONE: its set's picture again), whatever the
+   style in force: pad_glyphs_texture, _aspect, _height, _fit_box and
+   _fit_circle then answer from that picture for glyph, with any style
+   argument (PlayStation included), and the fit is that picture's alone
+   (not its group's).  A src out of range is NONE; a glyph out of range is
+   ignored.  A source picture that was refused at start is never drawn: the
+   piece keeps its set's picture (logged once).  pad_glyphs_has is
+   unchanged (the set's own); every caller that draws through
+   pad_glyphs_texture (the prompts, photo mode, the touch buttons) draws the
+   override, so a caller that must not sets it only around its own draws.
+   Cheap: calling it every frame with the same value changes nothing. */
+void pad_glyphs_set_source_override(int glyph, int src);
+/* the override of glyph (PAD_GLYPHS_SRC_*: NONE when none, or out of
+   range) as set, whether or not its picture can be drawn */
+int pad_glyphs_source_override(int glyph);
+/* 1 when glyph is drawn by this module now: its override's picture is
+   valid, or a style is active and its set has a valid piece for glyph
+   (pad_glyphs_has); the caller draws the disc's picture or the word
+   otherwise.  A caller that returned early on !pad_glyphs_active() asks
+   this instead, so an override shows under PlayStation too. */
+int pad_glyphs_draws(int glyph);
+/* A small number that names the picture glyph is drawn with now, for a
+   draw key: pad_glyphs_style() * 16 + glyph without an override (the key
+   the prompts used before), (ICO_PAD_GLYPHS_COUNT + src) * 16 + glyph
+   with one, so the two never share a key. */
+int pad_glyphs_draw_key(int glyph);
+/* "stages/l_full", "stages/r_full" (log lines); "?" for NONE or out of
+   range */
+const char *pad_glyphs_source_name(int src);
+
 /* A piece is drawn by its INK, not its viewBox: the bounds of what it
    paints (the outline with the stroke's half width and its miter joins,
    clipped to the viewBox), which the contributed files place differently
@@ -98,7 +148,9 @@ const char *pad_glyphs_style_name(int style);
    capital or ascender letter, about 0.76 for the a and x, 1.0015 for the
    y's ascender-to-descender).  Both 0 for PlayStation, an invalid or
    missing piece or a glyph out of 0 .. PAD_GLYPHS_PIECES - 1.  A caller centres the ink box (a texture cell is
-   exactly that box) on its button. */
+   exactly that box) on its button.  A glyph with a source override
+   (pad_glyphs_set_source_override) answers with its source picture's, for
+   any style (its height 1: the picture is its own lettering). */
 float pad_glyphs_aspect(int style, int glyph);
 float pad_glyphs_height(int style, int glyph);
 
@@ -113,7 +165,8 @@ float pad_glyphs_height(int style, int glyph);
    that tall and pad_glyphs_aspect times as wide, centred on the button.
    Proportional: twice the button, twice the picture.  0 for PlayStation,
    a glyph out of range, a group with an invalid or missing piece or an
-   empty button. */
+   empty button.  A glyph with a source override: that picture's fit alone,
+   for any style; the group's other pieces keep the set's own group fit. */
 float pad_glyphs_fit_box(int style, int glyph, float w, float h);
 float pad_glyphs_fit_circle(int style, int glyph, float d);
 
@@ -132,7 +185,9 @@ int pad_glyphs_bucket(int pixelH);
    with two transparent texels around it) and *aspect as pad_glyphs_aspect.
    The quad is pad_glyphs_height lettering heights tall.  0 (and *tex 0) when no
    style is active, for a glyph out of range or one the set lacks, without
-   ICO_RD, or when no atlas can be made.
+   ICO_RD, or when no atlas can be made.  A glyph with a source override is
+   that picture, from the source pictures' own atlas (both pictures, one
+   row: pad_glyphs_source_atlas_cpu), whatever the style in force.
 
    The texels: RGBA8, straight (not premultiplied) colour, the alpha at the
    GS's scale (0x80 opaque), made with rd_create_texture(..., RD_TEXA_80_80)
@@ -147,7 +202,8 @@ int pad_glyphs_bucket(int pixelH);
    them; one texture upload; the menu font's
    pages are made at the same point of a draw), and lives until: the cache's
    six slots are full and it is the least recently drawn that no frame of
-   the last four can still name; the style in force changes (then it goes
+   the last four can still name; the source pictures' atlas once no piece
+   is overridden (as below); the style in force changes (then it goes
    at the first pad_glyphs_texture or pad_glyphs_set_style call once those
    frames have passed: calling pad_glyphs_set_style every frame with the
    same style is cheap and lets it go); ui_font_forget_textures (rd
@@ -187,6 +243,12 @@ typedef struct PadGlyphsAtlasCpu {
 } PadGlyphsAtlasCpu;
 
 int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *out);
+/* The source pictures' atlas at lettering height h (pad_glyphs_texture
+   uploads exactly this for an override): one row, cell src for picture src
+   (cell 0 unused, all 0), a picture that did not parse or rasterise left
+   out (all 0).  1 when both are in it, 0 when one is not, -1 when neither
+   has a size at h or memory ran out. */
+int pad_glyphs_source_atlas_cpu(int h, PadGlyphsAtlasCpu *out);
 /* Tests only (no setting): pad_glyphs_atlas_cpu treats piece glyph's
    raster as failed (-1: none). */
 void pad_glyphs__test_fail_raster(int glyph);
@@ -204,6 +266,20 @@ const char *pad_glyphs_piece_error(int style, int glyph);
    atlases dropped; svg NULL reads the embedded file again.  Returns 1 when
    the piece parsed, 0 when it was refused, -1 for a bad style or glyph. */
 int pad_glyphs_test_source(int style, int glyph, const char *svg, size_t len);
+/* The source pictures as the set pieces' entries above: 1 when src parsed,
+   its refusal or NULL; its ink box (user units of its file); its raster
+   size and texels at a lettering height of pixelH (its ink is one lettering
+   height tall: pad_glyphs_height 1).  0 / -1 as those entries for a src
+   that is NONE, out of range or refused. */
+int pad_glyphs_source_valid(int src);
+const char *pad_glyphs_source_error(int src);
+int pad_glyphs_source_ink_box(int src, float box[4]);
+int pad_glyphs_source_raster_size(int src, int pixelH, int *w, int *h);
+int pad_glyphs_source_raster(int src, int pixelH, uint8_t *rgba, int stride);
+/* Tests: source picture src read from svg (len bytes) instead of its
+   embedded file (NULL: the embedded file again), its atlases dropped.  1
+   when it parsed, 0 when refused, -1 for a bad src. */
+int pad_glyphs_test_source_picture(int src, const char *svg, size_t len);
 /* Tests: the atlases alive now (ICO_RD; 0 without) */
 int pad_glyphs_atlas_count(void);
 

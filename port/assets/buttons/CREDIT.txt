@@ -18,6 +18,13 @@ by the PlayStation 2 button whose place each one takes:
 The LS and RS pictures (l3.svg, r3.svg, the same two files in xbox/ and
 nintendo/) were added in November 2026 from the same issue.
 
-The pictures are letters only. Xbox, Nintendo, Nintendo Switch, Wii and
+  stages/       l_full, r_full: the pictures of a trigger pulled all the
+                way (L2 and R2 at their full-pull stage), on any controller
+
+Drawn by MesaBlack for ICO PC and contributed in
+https://github.com/nathanialf/ico-pc/issues/236 (December 2026). The
+files are the contributor's SVG files, unchanged.
+
+The pictures are letters and plain shapes. Xbox, Nintendo, Nintendo Switch, Wii and
 Wii U are trademarks of their owners; ICO PC is not affiliated with or
 endorsed by them.
