@@ -711,6 +711,24 @@ add_subdirectory(port/null)
 add_subdirectory(port/platform)
 add_subdirectory(port/test)
 add_subdirectory(port/rhi)
+
+# gles_probe: whether this host's OpenGL ES runs the game (gles_probe.c), on
+# its own EGL context (llvmpipe on the build hosts), its cache, and a hard
+# requirement faked away (ICO_GL_FAKE_NO_EXT); skipped without libEGL or
+# libGLESv2 (libgles2).  Here, after port/rhi: the condition reads its target
+# (inside port/platform, read before port/rhi, the test was never made)
+if(TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_executable(gles_probe_test port/platform/test/gles_probe_test.c port/platform/gles_probe.c
+                                   port/platform/gl_switch_rule.c
+                                   ${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_es_needs.c)
+    target_compile_options(gles_probe_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_include_directories(gles_probe_test PRIVATE ${CMAKE_SOURCE_DIR}/port/platform)
+    target_link_libraries(gles_probe_test PRIVATE ${CMAKE_DL_LIBS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME gles_probe COMMAND gles_probe_test)
+        set_tests_properties(gles_probe PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endif()
 add_subdirectory(port/shaders)
 add_subdirectory(port/render)
 add_subdirectory(port/audio)

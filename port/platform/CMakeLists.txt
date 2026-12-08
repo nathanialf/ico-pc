@@ -893,22 +893,6 @@ if(ICO_RUN_TESTS)
     add_test(NAME gfx_trial COMMAND gfx_trial_test)
 endif()
 
-# gles_probe: whether this host's OpenGL ES runs the game (gles_probe.c), on
-# its own EGL context (llvmpipe on the build hosts), its cache, and a hard
-# requirement faked away (ICO_GL_FAKE_NO_EXT); skipped without libEGL or
-# libGLESv2 (libgles2)
-if(TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    add_executable(gles_probe_test test/gles_probe_test.c gles_probe.c gl_switch_rule.c
-                                   ${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_es_needs.c)
-    target_compile_options(gles_probe_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-    target_include_directories(gles_probe_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(gles_probe_test PRIVATE ${CMAKE_DL_LIBS})
-    if(ICO_RUN_TESTS)
-        add_test(NAME gles_probe COMMAND gles_probe_test)
-        set_tests_properties(gles_probe PROPERTIES SKIP_RETURN_CODE 77)
-    endif()
-endif()
-
 # gl_switch_rule: the renderer switch's rules for OpenGL ES (gl_switch_rule.c):
 # the refusal between OpenGL and OpenGL ES while a compile thread is left in
 # the driver, the compile wait's limit and the switch's watch on OpenGL ES,
