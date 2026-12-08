@@ -19,7 +19,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_unused.h`, `settings_unused.c` | Settings > Extras > Unused content's host: whether each row and the link show, Cross's open ([Extras > Unused content](#extras--unused-content)) |
 | `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, and the set in force once a frame ([The setting](#the-setting)) |
 | `port/ui/settings_stages.h`, `settings_stages.c` | Controls > Trigger stages: the row's query (`ui_settings_set_trigger_stages_query`), whether it shows, its step ([Trigger stages](#trigger-stages)) |
-| `port/ui/settings_ra.h`, `settings_ra.c` | Options > Achievements' RetroAchievements section (`ui__ra_ach_*`) and its sign-in page: the page's host (`ui_settings_set_ra_host`), its rows by the account's state, the character grid, the fields and their wipes, the window's text input side (`ui_settings_ra_text_*`) ([RetroAchievements](#retroachievements)) |
+| `port/ui/settings_ra.h`, `settings_ra.c` | Options > Achievements' items after the pop-ups switch (`ui__ach_*`: the account row and the one list's rows with both marks) and the sign-in page: the page's host (`ui_settings_set_ra_host`), its rows by the account's state, the character grid, the fields and their wipes, the window's text input side (`ui_settings_ra_text_*`) ([RetroAchievements](#retroachievements)) |
 | `port/platform/window_text.h`, `window_text.c` | the window build's text input for the RetroAchievements page's fields: SDL's text input on and off, the keys and the clipboard ([RetroAchievements](#retroachievements)) |
 | `port/ui/settings_kb2.h`, `settings_kb2.c` | Remap controls with Keyboard for player 2 on: the Player row and Yorda's keys ([Remap controls](#remap-controls)) |
 | `port/ui/settings_remap.h`, `settings_remap.c` | Remap controls' capture (`ui_remap_capture_start`, `ui_remap_capture_step`) and its rows' texts (a target's name, a device's sources) |
@@ -223,7 +223,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Combat (`UI_PAGE_COMBAT`) | Automatic guard, Turn to face shadows, Shadows wait while Ico is down, One hit per swing, Shadows never dodge, Queen barrier, Back: the draft's rows |
 | Rules (`UI_PAGE_RULES`) | Time to rescue Yorda (`UI_OPT_PIT_TIME`: `"15 s (Original)"` for Original with the base from `ico_opt_pit_base_seconds`, else `"8 s"`; a second a step, held at 4 and 30), Yorda trips, No hints (`UI_OPT_VAR_NO_HINTS`), Knock-down limit (`UI_OPT_DIFF_KNOCK_LIMIT`: Off, 1 .. 9 around), Knock-downs count (`UI_OPT_DIFF_KNOCK_SCOPE`: Each room, Whole journey; greyed while the limit is Off), Permadeath (`UI_OPT_DIFF_PERMADEATH`, never greyed), Back: the draft's rows |
 | Cutscenes (`UI_PAGE_CUTSCENES`) | Skip the opening (`UI_OPT_SKIP_OPENING`), No cutscene look-around, Keep zoom between shots (`UI_OPT_ZOOM_KEEP`, `[gameplay] zoom_keep_on_cut`; hidden on the North American disc and the 2001 previews: `settings_zoom_keep.c`), Ignore cutscene cameras (`UI_OPT_VAR_*`), Back |
-| Achievements | a list: the popups switch, the port's achievements, the RetroAchievements section (its heading, the account row that opens `UI_PAGE_RA`, the loaded set's achievements), Back ([RetroAchievements](#retroachievements)) |
+| Achievements | a list: the popups switch, the account row that opens `UI_PAGE_RA`, the one list (RetroAchievements' 32, two marks a row), Back ([RetroAchievements](#retroachievements)) |
 | RetroAchievements (`UI_PAGE_RA`) | no table rows: the page's own rows by the account's state, reached from the Achievements list's account row ([RetroAchievements](#retroachievements)) |
 | Extras | Music, Models, Credits, Characters, Unused content (`UI_PAGE_UNUSED`, a link), Add to Steam, Add to the applications menu (`UI_OPT_EXTRAS_DESKTOP`, Linux only), Export textures (`UI_OPT_EXTRAS_EXPORT_TEXTURES`), Back up your data (`UI_OPT_EXTRAS_BACKUP`), Restore from a backup (`UI_OPT_EXTRAS_RESTORE`), Achievement popups, Back |
 | Unused content (`UI_PAGE_UNUSED`) | Test room: arena, Test room: climbing, Attract movie (576 lines), Early show title art (`UI_OPT_UNUSED_ARENA` .. `_ART`, press rows), Back ([Extras > Unused content](#extras--unused-content)) |
@@ -1325,26 +1325,31 @@ the test walks it in all eleven languages (`UI_LANG_TABLES`, the community trans
 ### RetroAchievements
 
 RetroAchievements lives in Options > **Achievements** (every platform, title and pause; Main
-has no row of its own). The Achievements list (`kAchDef` in `settings.c`) puts a section after the
-port's own achievements, before Back, whose items `settings_ra.c` serves through
-`ui__ra_ach_count`, `_heading`, `_fill`, `_decorate` and `_open` (k counted from the section's
-first item; the section is empty without a host, so the older tests' lists are unchanged):
+has no row of its own), whose list is the one list of achievements: RetroAchievements' 32 for ICO
+in the set's order ([GAME_FEATURES.md](GAME_FEATURES.md), `port/game/achievements.h`), each row
+with the game's own mark and the account's. The list (`kAchDef` in `settings.c`, its own style in
+`buildListPage`: the label 40..370, column A 380..480 and column B 490..600 centred, under the heads
+`UI_STR_ACH_COL_GAME` and `UI_STR_ACH_COL_ACCOUNT` at y 32, the slots from y 50) is item 0 the
+pop-ups switch, then the items `settings_ra.c` serves through `ui__ach_items`, `_fill`, `_decorate`
+and `_open` (k counted from 0), then Back:
 
-| item | label | value | status line |
-| --- | --- | --- | --- |
-| 0, a heading (`UiListDef.heading`: shown, never the cursor's) | `UI_STR_SECTION_RA` | | |
-| 1, the account row | `UI_STR_RA_NOT_AVAILABLE`, `UI_STR_RA_SIGN_IN` (signed out, failed), `UI_STR_RA_SIGNING_IN` or `UI_STR_RA_ACCOUNT` with the name | "N / M" with the set loaded | `UI_STR_RA_UNAVAILABLE`, `UI_STR_RA_SIGN_IN_NOTE`, the set's line (`UI_STR_RA_GAME_*`) or the failure |
-| 2 .. the set's achievements, signed in with the set `ICO_RA_GAME_READY` | the server's title (cut with "…" where even the label's 60 % shrink leaves it wider than the box) | `UI_STR_ACH_STATE_UNLOCKED`, `UI_STR_ACH_LOCKED` or `UI_STR_RA_ACH_NOT_CHECKED` | the server's description, `UI_STR_RA_ACH_POINTS`, and `UI_STR_RA_ACH_NOT_CHECKED_NOTE` for one the client does not check |
+| item | label | column A | column B | status line |
+| --- | --- | --- | --- | --- |
+| k 0, the account row | `UI_STR_RA_NOT_AVAILABLE` (no host, or the host's UNAVAILABLE), `UI_STR_RA_ACCOUNT_SIGN_IN` (signed out, failed), `UI_STR_RA_SIGNING_IN` or `UI_STR_RA_ACCOUNT` with the name | | "N / M" with the set loaded | `UI_STR_RA_UNAVAILABLE`, `UI_STR_RA_SIGN_IN_NOTE`, the set's line (`UI_STR_RA_GAME_*`) or the failure |
+| k 1 .. 32, the rows | the title (cut with "…" where even the label's 60 % shrink leaves it wider than the box) | `UI_STR_ACH_MARK_ON` (●) earned in the game, else `UI_STR_ACH_MARK_OFF` (○) | the account's: ● unlocked, ○ locked, `UI_STR_ACH_MARK_NONE` (–) not signed in or not checked (another disc, the set loading, or one rc_client does not check) | the notes first (never cut): `UI_STR_ACH_NOT_ON_DISC` (`ico_ach_on_disc` 0), `UI_STR_RA_ACH_NOT_CHECKED_NOTE` (not checked with the set `ICO_RA_GAME_READY`: switched off by RetroAchievements), `UI_STR_ACH_FROM_ACCOUNT` (`local_from_account`); then the description and `UI_STR_RA_ACH_POINTS` |
 
-The status line keeps the notes' two lines (a longer server text is cut with "…"); while the cursor
-is in the section the header reads "RetroAchievements   N / M" (the set loaded) instead of the
-port's count. The set's entries come from the host's copy (`UiRaHost.achCount` and `ach`,
-`ico_ra_host_achievement_count` / `ico_ra_host_achievement` in [RA.md](RA.md)), asked only while
-signed in with the set ready. The server's text is drawn and measured with the menus' font as the
-unlock notice's is (`popup.c`); a character no font of the port has draws as '?', logged once
-(`font.c` `noteMissing`). Text only: badges would need each picture downloaded from the server
-(one request each, on the network queue), decoded (PNG), kept in a texture cache and drawn as a
-port row's picture.
+The rows are the host's merged ones (`UiRaHost.rowCount` and `row`: `ico_ra_host_row_count` /
+`ico_ra_host_row`, [RA.md](RA.md)): the port's mark and RetroAchievements' mark of the same id, the
+server's text with the set loaded (`text_from_server`), the port's English copy otherwise. Without
+a host, or before it has rows, the page reads the port's list itself (`ico_ach_state`,
+`ico_ach_title_str`, `ico_ach_desc_str`, `ico_ach_points`, `ico_ach_from_account`), the account's
+mark not available. The header reads "Achievements   Game N / 32" and, signed in with the set
+loaded, "   Account N / M" after it (the host's status counts). The status line keeps the notes'
+two lines (a longer server text is cut with "…"). The server's text is drawn and measured with the
+menus' font as the unlock notice's is (`popup.c`); a character no font of the port has draws as
+'?', logged once (`font.c` `noteMissing`). Text only: badges would need each picture downloaded
+from the server (one request each, on the network queue), decoded (PNG), kept in a texture cache
+and drawn as a port row's picture.
 
 Cross (or a click or tap) on the account row opens the sign-in page, **RetroAchievements**
 (`UI_PAGE_RA`, `s_pages[UI_PAGE_RA].parent` is `UI_PAGE_ACHIEVEMENTS`), a page with its own proc
@@ -1353,7 +1358,7 @@ and rows (`port/ui/settings_ra.c`, built by `ui__ra_build` after the Save states
 only builds it and hands its Back to `ui__settings_leave_page`). Its Back returns to the list as it
 was (`ui__ra_ach_back`: the entry skips `ui_list_reset`), the cursor on the account row; the next
 entry from Main starts on the first row again. Its host is ra_host.h's calls (`UiRaHost`: `status`,
-`signIn`, `signOut`, `achCount`, `ach`; [RA.md](RA.md)), which `port/platform/window_host.c`
+`signIn`, `signOut`, `rowCount`, `row`; [RA.md](RA.md)), which `port/platform/window_host.c`
 installs with `ui_settings_set_ra_host` and clears at shutdown; without one the page is the
 unavailable one. The proc reads the status once a tick and shows, by state:
 
@@ -1425,7 +1430,7 @@ and never logged. Every byte is wiped through a volatile pointer right after the
 and whenever the page closes: Back (`pageClose`), another layout taking the screen
 (`ui__ra_vsync` from `ui_settings_vsync`) and a rebuild (`ui__ra_reset`). The user name is wiped
 with it. Budget: about 58 rows and one layout of the layout extension (`settings_test` keeps its
-margin). ctest `settings_ra` (and `_jpn`, `_kor`, `_cn`), over a fake host with a fake set of three.
+margin). ctest `settings_ra` (and `_jpn`, `_kor`, `_cn`), over a fake host with 32 fake merged rows.
 
 ## The touch overlay
 
