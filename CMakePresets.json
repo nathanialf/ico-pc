@@ -34,14 +34,16 @@
             "name": "linux-arm64",
             "inherits": "base",
             "displayName": "Linux arm64 (aarch64), host GCC",
-            "description": "Built on an arm64 Linux host (no cross toolchain). Window build with the program linked, Vulkan only: no Direct3D 12 and no DXIL shaders.",
+            "description": "Built on an arm64 Linux host (no cross toolchain). Window build with the program linked: Vulkan, OpenGL and OpenGL ES; no Direct3D 12 or 11 and no DXIL shaders.",
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "gcc",
                 "ICO_HEADLESS": "OFF",
                 "ICO_LINK_EXE": "ON",
                 "ICO_RHI_D3D12": "OFF",
                 "ICO_RHI_D3D11": "OFF",
-                "ICO_SHADERS_DXIL": "OFF"
+                "ICO_SHADERS_DXIL": "OFF",
+                "ICO_RHI_OPENGL_ES": "ON",
+                "ICO_SHADERS_GLSL_ES": "ON"
             }
         },
         {
@@ -108,7 +110,7 @@
             "inherits": "base",
             "displayName": "Android arm64-v8a, NDK clang (libmain.so)",
             "toolchainFile": "${sourceDir}/cmake/toolchains/android-arm64.cmake",
-            "description": "Compile check of the Android build without Gradle; tools/fetch_android.sh first. The APK is built by android/ (Gradle) with the same cache variables.",
+            "description": "Compile check of the Android build without Gradle; tools/fetch_android.sh first. The APK is built by android/ (Gradle) with the same cache variables (tools/check_android_build.py). Vulkan and OpenGL ES; no desktop OpenGL.",
             "cacheVariables": {
                 "ICO_HEADLESS": "OFF",
                 "ICO_LINK_EXE": "ON",
@@ -116,7 +118,9 @@
                 "ICO_RHI_D3D11": "OFF",
                 "ICO_SHADERS_DXIL": "OFF",
                 "ICO_RHI_OPENGL": "OFF",
-                "ICO_SHADERS_GLSL": "OFF"
+                "ICO_SHADERS_GLSL": "OFF",
+                "ICO_RHI_OPENGL_ES": "ON",
+                "ICO_SHADERS_GLSL_ES": "ON"
             }
         },
         {

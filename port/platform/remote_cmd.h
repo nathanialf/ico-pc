@@ -126,6 +126,8 @@
 #define ICO_REMOTE_TICKS_MAX 3600u
 #define ICO_REMOTE_HELPER_TICKS 3600u /* title, play and skip's bound by default */
 #define ICO_REMOTE_HELPER_TICKS_MAX 36000u
+/* graphics-api's word: a renderer's config name, keep or revert, shorter than this */
+#define ICO_REMOTE_API_MAX 16
 
 enum {
     ICO_RV_NONE = 0,
@@ -157,6 +159,7 @@ enum {
     ICO_RV_HELD_SAVE,
     ICO_RV_FINGER,
     ICO_RV_DRAG,
+    ICO_RV_GRAPHICS_API,
     ICO_RV_COUNT
 };
 
@@ -192,7 +195,8 @@ typedef struct IcoRemoteCmd {
     unsigned char x, y;             /* stick: 0 .. 255 */
     int slot;                       /* state-load, state-save: 1 .. 4 */
     int kind;                       /* bench-keep, bench-file: the bench's kind (bench_plan.h) */
-    char name[ICO_REMOTE_NAME_MAX]; /* bench-file, frame-save: the file's name (an .rddump) */
+    char name[ICO_REMOTE_NAME_MAX]; /* bench-file, frame-save: the file's name (an .rddump);
+                                       graphics-api: the renderer, keep or revert */
     char text[ICO_REMOTE_LINE_MAX]; /* the line as given, without its id */
     char rows[ICO_BENCH_ROWS_TEXT]; /* bench-run: ROWS as given ("" every row) */
     IcoBenchRows rowSel;            /* bench-run: ROWS read */

@@ -66,6 +66,13 @@ void ico_pointer_set_swap_face(int on);
 int ico_pointer_swap_face(void);
 /* everything back to the start (no place, nothing pending, no menu) */
 void ico_pointer_reset(void);
+/* A finger went down on the touch screen, anywhere (input_sdl.c, before
+   the layout editor, the menus' taps or the controls take it): counted, so
+   a screen that waits for "any button" takes a tap that hits no control
+   and no row (port/ui/settings_graphics.c: the keep countdown after a long
+   renderer switch).  ico_pointer_touch_downs gives the count. */
+void ico_pointer_touch_down(void);
+unsigned ico_pointer_touch_downs(void);
 
 #ifdef __cplusplus
 }

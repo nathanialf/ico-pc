@@ -287,7 +287,19 @@ bool rhi_recreate_surface(void *window)
        window's surface was destroyed under the context (the app in the
        background) and EGL binds the new one only at this call */
     if (!SDL_GL_MakeCurrent(w, g_gl.context)) {
-        GL_LOG("recreate: the context is not current on the window (%s)", SDL_GetError());
+        const char *err = SDL_GetError();
+        /* EGL's answer for a context the system took while the app was in
+           the background (SDL's error names the EGL error): the device is
+           lost and the window's loss path takes it (nothing brings it
+           back); any other refusal is the surface's, tried again later */
+        if (err != NULL && strstr(err, "EGL_CONTEXT_LOST") != NULL) {
+            GL_LOG_DIRECT("recreate: the OpenGL%s context was lost while the window had no "
+                          "surface (%s): the device is lost",
+                          gl_profile_es() ? " ES" : "", err);
+            g_gl.lost = true;
+            return false;
+        }
+        GL_LOG("recreate: the context is not current on the window (%s)", err != NULL ? err : "");
         return false;
     }
     if (!glf.GetString(GL_VERSION)) {

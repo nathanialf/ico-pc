@@ -160,8 +160,10 @@ android {
         }
         externalNativeBuild {
             cmake {
-                // the android-arm64 preset's (CMakePresets.json); the native
-                // code is built optimised in both variants
+                // the android-arm64 preset's (CMakePresets.json; the same
+                // ICO_* values, tools/check_android_build.py); the native
+                // code is built optimised in both variants. Vulkan and
+                // OpenGL ES (a manual Graphics API choice), no desktop OpenGL
                 arguments "-DCMAKE_TOOLCHAIN_FILE=${repoRoot}/cmake/toolchains/android-arm64.cmake",
                         '-DCMAKE_BUILD_TYPE=RelWithDebInfo',
                         '-DANDROID_STL=c++_static',
@@ -172,7 +174,12 @@ android {
                         "-DICO_DIAG179=${icoDiag179 ? 'ON' : 'OFF'}",
                         "-DICO_DIAG179_DRYLOSS=${icoDiag179Dry ? 'ON' : 'OFF'}",
                         '-DICO_RHI_D3D12=OFF',
+                        '-DICO_RHI_D3D11=OFF',
                         '-DICO_SHADERS_DXIL=OFF',
+                        '-DICO_RHI_OPENGL=OFF',
+                        '-DICO_SHADERS_GLSL=OFF',
+                        '-DICO_RHI_OPENGL_ES=ON',
+                        '-DICO_SHADERS_GLSL_ES=ON',
                         "-DCMAKE_JOB_POOLS=compile=${nativeJobs};link=1",
                         '-DCMAKE_JOB_POOL_COMPILE=compile',
                         '-DCMAKE_JOB_POOL_LINK=link'

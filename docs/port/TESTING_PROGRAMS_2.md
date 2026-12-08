@@ -303,7 +303,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,
   the helpers' presses on every screen and the boy in play; `held-at`'s moments kept as given,
   `held-worst` and `held-save`, and their refusals; `finger` and `drag` with their SPOTs (a
-  control's name and offset, window fractions or pixels) and refusals; the commands' section of
+  control's name and offset, window fractions or pixels) and refusals; `graphics-api` with a
+  name, `keep` and `revert`, refused without a word, with two, with a capital or a `.`, and at
+  16 characters; the commands' section of
   ANDROID_REMOTE.md naming every verb and frame kind, its fingers' section every control
   (`remote_cmd`).
 - `bench_held_test.c`: an rc build's held frames (`bench_held.h`,

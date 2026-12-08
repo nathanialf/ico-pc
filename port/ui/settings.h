@@ -349,6 +349,16 @@ typedef struct UiGraphicsHost {
 } UiGraphicsHost;
 
 void ui_settings_set_graphics_host(const UiGraphicsHost *host);
+/* An rc build's remote (port/platform/window_remote.c, graphics-api): what
+   is a renderer's config name (the Graphics API row's value set to it,
+   then Apply, as the player's Right and Cross), "keep" or "revert" (the
+   countdown's rows).  0 taken, -1 refused; why gets the words either way.
+   ui_settings_graphics_remote_state: UI_GFX_SWITCH_PENDING while the switch
+   (or the switch back) runs, DONE while the countdown waits for Keep or
+   Revert, FAILED when nothing is under way (after Keep, Revert, or a
+   switch that did not start). */
+int ui_settings_graphics_remote(const char *what, char *why, unsigned n);
+int ui_settings_graphics_remote_state(void);
 /* One vsync passed (ui_host.c ui_host_vsync, at the popups' rate,
    popup.h): the Apply countdown, and a switch the page waits for. */
 void ui_settings_vsync(void);

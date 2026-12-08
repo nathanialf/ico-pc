@@ -20,10 +20,16 @@
  *   of 200 s waits for the first button with its own note, a thousand
  *   vsyncs switch nothing back, a button (Down) starts the 10 s, which run
  *   out as before; a switch of exactly the bound counts at once;
+ * - a tap anywhere on the touch screen starts the waiting countdown too
+ *   (a tap before the switch does not);
+ * - Android's two renderers (Vulkan, OpenGL ES): the Graphics API row's
+ *   values, Automatic on Vulkan, and the rc remote's graphics-api through
+ *   the row's own Apply and Keep;
  * - the strings, translated in every language.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "popup.h"
+#include "pointer.h" /* a tap on the touch screen */
 
 static const char *const kCards[] = {"NVIDIA GeForce RTX 3060 Laptop GPU",
                                      "Intel(R) UHD Graphics 630"};
@@ -410,6 +416,123 @@ static void testKeepWait(void)
     ui_popup_reset();
 }
 
+/* a phone (OpenGL ES): the countdown after a long switch also starts at a
+   tap anywhere on the touch screen, one that hits no control and no row
+   (pointer.h ico_pointer_touch_down; the touch d-pad's presses are buttons
+   already); a tap before the switch does not count */
+static void testKeepWaitTap(void)
+{
+    static const char *const kOne[] = {"vulkan"};
+
+    snprintf(s_card, sizeof(s_card), "%s", kCards[0]);
+    s_answer = UI_GFX_SWITCH_DONE;
+    s_begins = s_kepts = 0;
+    ui_popup_reset();
+    ui_popup_set_vsync_hz(60);
+    ui_settings_set_backend_names(kOne, 1);
+    ui_settings_set_adapter_names(kCards, 2, kCards[0], kCards[0]);
+    ui_settings_set_graphics_host(&kHostTimed);
+    useConfig("version = 1\n");
+    const int mainL = enterMain(1);
+    frame(0);
+    const int pageL = openPage(mainL, -1, UI_PAGE_GRAPHICS);
+    const int apply = ui_settings_row_of(UI_PAGE_GRAPHICS, UI_OPT_GRAPHICS_APPLY);
+
+    s_switchSecs = 200.4;
+    ico_pointer_touch_down(); /* before the switch: not the first button */
+    ui_settings_step(UI_OPT_GRAPHICS_ADAPTER, 1);
+    ui_settings_step(UI_OPT_GRAPHICS_ADAPTER, 1);
+    frame(0);
+    lt_ext_layout(pageL)->curItem = apply;
+    press(0x40);
+    const int note = noteStarting(UI_PAGE_GRAPHICS, "Keep these settings?");
+    vsyncs(1000);
+    frame(0);
+    CHECK(s_begins == 1 && rowOn(UI_OPT_GRAPHICS_KEEP) && note >= 0 &&
+              strstr(lt_ext_row_text(note), "Press any button") != NULL,
+          "a tap before the switch: still waiting (%d)", s_begins);
+    ico_pointer_touch_down(); /* a tap on no control and no row */
+    vsyncs(1);
+    frame(0);
+    CHECK(note >= 0 && strstr(lt_ext_row_text(note), "Reverting in 10 s") != NULL,
+          "a tap: the countdown shows: %s", note >= 0 ? lt_ext_row_text(note) : "-");
+    vsyncs(598);
+    CHECK(s_begins == 1, "after the tap: 599 vsyncs, still counting (%d)", s_begins);
+    vsyncs(1);
+    CHECK(s_begins == 2 && s_askedWhy[1] == UI_GFX_WHY_TIMEOUT,
+          "600 vsyncs after the tap: back (%d)", s_begins);
+    s_switchSecs = 0.0;
+    ui_settings_set_graphics_host(NULL);
+    ui_settings_set_adapter_names(NULL, 0, NULL, NULL);
+    ui_settings_set_backend_names(NULL, 0);
+    ui_popup_set_vsync_hz(0);
+    ui_popup_reset();
+}
+
+/* Android with OpenGL ES (the android-arm64 build's two renderers): the
+   Graphics API row goes Automatic, Vulkan, OpenGL ES; Automatic is Vulkan
+   (no Apply on Vulkan); and an rc build's remote (settings.h
+   ui_settings_graphics_remote) takes the row's own path: a name the build
+   lacks and the renderer running refused, OpenGL ES applied (the host asked
+   for opengles), Keep writes it, Revert with nothing on trial refused */
+static void testAndroidRow(void)
+{
+    static const char *const kTwo[] = {"vulkan", "opengles"};
+    char why[160];
+
+    s_answer = UI_GFX_SWITCH_DONE;
+    s_begins = s_kepts = 0;
+    ui_popup_reset();
+    ui_popup_set_vsync_hz(60);
+    ui_settings_set_backend_names(kTwo, 2);
+    ui_settings_set_adapter_names(NULL, 0, NULL, NULL);
+    ui_settings_set_graphics_host(&kHostTimed);
+    useConfig("version = 1\n");
+    const int mainL = enterMain(1);
+    frame(0);
+    (void)openPage(mainL, -1, UI_PAGE_GRAPHICS);
+    CHECK(ui_settings_opt_shown(UI_OPT_GRAPHICS_API), "two renderers: the Graphics API row");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_GRAPHICS_API),
+                 ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC)) == 0 &&
+              !rowOn(UI_OPT_GRAPHICS_APPLY),
+          "Automatic on Vulkan: no Apply (%s)", ui_settings_value_text(UI_OPT_GRAPHICS_API));
+    static const char *const kLabels[] = {"Vulkan", "OpenGL ES"};
+    for (int i = 0; i < 2; i++) {
+        ui_settings_step(UI_OPT_GRAPHICS_API, 1);
+        frame(0);
+        CHECK(strcmp(ui_settings_value_text(UI_OPT_GRAPHICS_API), kLabels[i]) == 0 &&
+                  strcmp(ico_config_get_string("video.backend", "?"), kTwo[i]) == 0,
+              "Right %d: %s (%s)", i, kLabels[i], ui_settings_value_text(UI_OPT_GRAPHICS_API));
+    }
+    CHECK(rowOn(UI_OPT_GRAPHICS_APPLY), "OpenGL ES: Apply shows");
+    ui_settings_step(UI_OPT_GRAPHICS_API, 1);
+    frame(0);
+    CHECK(strcmp(ico_config_get_string("video.backend", "?"), "") == 0, "Right wraps to Automatic");
+
+    CHECK(ui_settings_graphics_remote("opengl", why, sizeof why) == -1 &&
+              strstr(why, "not a renderer") != NULL,
+          "remote: a renderer the build lacks: %s", why);
+    CHECK(ui_settings_graphics_remote("vulkan", why, sizeof why) == -1 &&
+              strstr(why, "runs already") != NULL && s_begins == 0 &&
+              strcmp(ico_config_get_string("video.backend", "?"), "") == 0,
+          "remote: the renderer running, the setting untouched: %s", why);
+    CHECK(ui_settings_graphics_remote("revert", why, sizeof why) == -1,
+          "remote: Revert with nothing on trial: %s", why);
+    CHECK(ui_settings_graphics_remote("GLES", why, sizeof why) == 0 && s_begins == 1 &&
+              strcmp(s_askedName[0], "opengles") == 0 && s_askedWhy[0] == UI_GFX_WHY_APPLY,
+          "remote: gles applied as opengles (%d, %s): %s", s_begins, s_askedName[0], why);
+    CHECK(ui_settings_graphics_remote_state() == UI_GFX_SWITCH_DONE, "remote: on trial");
+    CHECK(ui_settings_graphics_remote("keep", why, sizeof why) == 0 && s_kepts == 1 &&
+              strcmp(ico_config_get_string("video.backend", "?"), "opengles") == 0,
+          "remote: Keep writes opengles (%s): %s", ico_config_get_string("video.backend", "?"),
+          why);
+    CHECK(ui_settings_graphics_remote_state() == UI_GFX_SWITCH_FAILED, "remote: nothing left");
+    ui_settings_set_graphics_host(NULL);
+    ui_settings_set_backend_names(NULL, 0);
+    ui_popup_set_vsync_hz(0);
+    ui_popup_reset();
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
@@ -426,6 +549,8 @@ int main(int argc, char **argv)
     testRow();
     testApply();
     testKeepWait();
+    testKeepWaitTap();
+    testAndroidRow();
     if (failures) {
         printf("settings_adapter_test: %d failure(s)\n", failures);
         return 1;

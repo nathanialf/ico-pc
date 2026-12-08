@@ -492,14 +492,24 @@ reverting.
 - A long switch: when the host's `switchSeconds()` (the window's `hostSwitchSeconds`, the time
   of the switch Apply asked for: the device's start and its shaders) is over
   `UI_GFX_KEEP_LONG_SWITCH_SECONDS` (10, `settings.h`), the countdown does not count until the
-  first button on the page (`gfxProc` calls `ui__gfx_input` with any flags; `ui__gfx_waiting`);
+  first button on the page (`gfxProc` calls `ui__gfx_input` with any flags; `ui__gfx_waiting`)
+  or the first tap on the touch screen anywhere, on a control, a row or neither
+  (`ui__gfx_vsync` sees `ico_pointer_touch_downs()`, `port/input/pointer.h`, change from the
+  count it took when the wait began; a phone player may have nothing else to press);
   the note is then `UI_STR_GRAPHICS_KEEP_WAIT` (one `%d`, `UI_GFX_KEEP_SECONDS`). A player who
   waited minutes for OpenGL's shaders on a slow driver may not be watching when they end, and a
   timed-out switch back costs another start of the old renderer; a picture that never came is
   still left by any button and the 10 s. The log says `settings: the keep countdown waits for the
   first button (the switch took 200.4 s, over 10 s)` and, at the button, `settings: the keep
-  countdown starts (10 s; the first button after a switch of 200.4 s)`. A host without
+  countdown starts (10 s; the first button after a switch of 200.4 s)` (`a tap on the touch
+  screen` for a tap). A host without
   `switchSeconds` (NULL) counts at once.
+- An rc build's remote (`graphics-api`, [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)):
+  `ui_settings_graphics_remote` (`settings.h`) sets the row and chooses Apply as the page does
+  (refused while a switch runs, for a name the build lacks and for the renderer running, the
+  setting then untouched), or Keep or Revert in the countdown;
+  `ui_settings_graphics_remote_state` says pending, on trial or done. The line is `settings:
+  Graphics API set to <name> (the remote)`.
 - Keep: the trials into `video.backend` and `video.adapter` and `s_dirtyConfig` (written on
   leaving), the host's `kept()`.
 - Revert, Circle (`PAD_BACK`) or 0: `video.backend` and `video.adapter` back to the values the

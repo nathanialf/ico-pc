@@ -30,7 +30,7 @@ static const char *const k_verbs[ICO_RV_COUNT] = {
     "idle",       "skip-opening", "title",      "play",       "skip",       "pause",
     "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
     "bench-stop", "snap",         "quit",       "new-game",   "bench-save", "frame-save",
-    "held-at",    "held-worst",   "held-save",  "finger",     "drag",
+    "held-at",    "held-worst",   "held-save",  "finger",     "drag",       "graphics-api",
 };
 
 /* a SPOT's control names: touch.h's ICO_TOUCH_B_* in order, then the stick
@@ -595,6 +595,21 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
             return -1;
         }
         return frame_name(arg[2], out, why, n);
+    case ICO_RV_GRAPHICS_API: {
+        /* a renderer's config name (the Graphics API row's: vulkan, opengles,
+           ...), keep or revert; the window says whether the build has it */
+        size_t len = extra == 1 ? strlen(arg[2]) : 0;
+        int ok = len > 0 && len < ICO_REMOTE_API_MAX;
+        for (size_t i = 0; ok && i < len; i++) {
+            ok = (arg[2][i] >= 'a' && arg[2][i] <= 'z') || (arg[2][i] >= '0' && arg[2][i] <= '9');
+        }
+        if (!ok) {
+            snprintf(why, n, "graphics-api NAME|keep|revert (NAME: vulkan, opengles, opengl, ...)");
+            return -1;
+        }
+        snprintf(out->name, sizeof(out->name), "%s", arg[2]);
+        return 1;
+    }
     case ICO_RV_BENCH_KEEP:
     case ICO_RV_BENCH_FILE:
         if (extra != (out->verb == ICO_RV_BENCH_KEEP ? 1 : 2)) {
