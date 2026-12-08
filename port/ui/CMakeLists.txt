@@ -104,7 +104,7 @@ set(_ui_sources
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
 set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c
-                            settings_newgame.c settings_states.c settings_step.c ui_list.c settings_ra.c
+                            settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
                             touch_edit_ui.c subtitle_text.c PROPERTIES
@@ -143,6 +143,8 @@ function(ico_ui_settings name)
     # Extras' Back up your data and Restore from a backup (settings_backup.c)
     # Extras' Add to the applications menu (settings_desktop.c)
     # the Save states page's cards, actions and F6 latch (settings_states.c)
+    # the pause menu's port rows' places, its Achievements row and the
+    # Achievements page's shortcut (settings_pause_rows.c)
     # Extras > Unused content's host (settings_unused.c)
     # the game variants rows' values, notes and per-disc rule (settings_variants.c)
     # Gameplay > Cutscenes > Keep zoom between shots' per-disc rule and step
@@ -165,7 +167,7 @@ function(ico_ui_settings name)
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
     target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c
-                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
+                                   settings_states.c settings_pause_rows.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
                                    settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_bobttz.c"
@@ -257,7 +259,8 @@ ico_settings_test(settings_test test/settings_test.c)
 # settings_extras_test: the Extras and Characters pages and the pages that
 # hide the title's logo
 ico_settings_test(settings_extras_test test/settings_extras_test.c)
-# settings_states_test: the Save states page, the pause menu's row at pitch 16
+# settings_states_test: the Save states page, the pause menu's rows at pitch 16
+# (Photo mode, Save states, Achievements; End Game 16 lower with all three)
 # (Square there does nothing) and the Continue screen's Square prompt over a fake
 # host and a fake Continue screen; Extras has no Save states row (the other discs' runs: the pause
 # rows, Extras and the prompt on their numbers)
@@ -299,7 +302,9 @@ ico_settings_test(settings_stages_test test/settings_stages_test.c)
 # ra_host: Main's row, each state's rows, the character grid and the
 # keyboard's side, the password (dots only, never logged, handed over
 # exactly, wiped after the sign-in call and whenever the page closes), Sign
-# out's second press, every language's labels and lines
+# out's second press, every language's labels and lines; the pause menu's
+# Achievements row, the Achievements shortcut and the shortcuts' blocked test
+# (settings_pause_rows.c)
 ico_settings_test(settings_ra_test test/settings_ra_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
