@@ -395,8 +395,8 @@ ico_add_shader(date_stencil_ps sprite.hlsl date_stencil_ps fragment DEFINES ICO_
 ico_add_shader(fx_blur2_ps fx_sprite.hlsl fx_blur2_ps fragment)
 # two staticBlur pairs in one pass (port/render/rd_replay_tiler.c, the lamps' RD_LAMPS_FOLD4):
 # Vulkan only in use (rd_replay.c makes the module on Vulkan alone), its DXIL and GLSL plain
-# builds, never used
-ico_add_shader(fx_blur4_ps fx_sprite.hlsl fx_blur4_ps fragment)
+# builds, never used; no OpenGL ES text
+ico_add_shader(fx_blur4_ps fx_sprite.hlsl fx_blur4_ps fragment NO_GLSL_ES "Vulkan only")
 # The glow's blur chain in two passes (port/render/rd_glow_blur.c, the lamps' RD_LAMPS_GLOWBLUR):
 # a few hardware-bilinear taps a texel across, then down, behind fx_rect_vs; used on every
 # backend where it is asked for
@@ -460,9 +460,9 @@ ico_add_shader(shadow_count_load_ps blit.hlsl shadow_count_ps fragment DEFINES S
 # The shadow tiles (port/render/rd_shadow_tile.c): a shadow level's tile mask
 # (integer loads of the level's alpha) and the composite's dead tiles marked
 # in the stencil's bit 7 from it, behind blit_vs; made on Vulkan alone (the
-# path needs DATE through the stencil bit)
-ico_add_shader(shadow_tile_mask_ps blit.hlsl shadow_tile_mask_ps fragment)
-ico_add_shader(shadow_tile_mark_ps blit.hlsl shadow_tile_mark_ps fragment)
+# path needs DATE through the stencil bit; no OpenGL ES text)
+ico_add_shader(shadow_tile_mask_ps blit.hlsl shadow_tile_mask_ps fragment NO_GLSL_ES "Vulkan only")
+ico_add_shader(shadow_tile_mark_ps blit.hlsl shadow_tile_mark_ps fragment NO_GLSL_ES "Vulkan only")
 # The blur sprite's UINT-view build (fx_sprite_u_ps)
 # fx_sprite_ps reading its textures through their RGBA8_UINT views
 # (RHI_TEX_UINT_VIEW; rd_replay.c doBlurSpriteDraw)
@@ -972,7 +972,7 @@ endforeach()
 # self-test): the live mask texels' quads into the stencil's bit 7 (snap_tile.hlsl, behind
 # date_clear_ps), and the composite's straight-line entry sprite_straight_date_gt_ps with early
 # fragment tests (sprite_straight.hlsl SS_EARLY), its _nodual twin with it
-ico_add_shader(snap_tile_quad_vs snap_tile.hlsl snap_tile_quad_vs vertex)
+ico_add_shader(snap_tile_quad_vs snap_tile.hlsl snap_tile_quad_vs vertex NO_GLSL_ES "Vulkan only")
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
                DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1)
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment

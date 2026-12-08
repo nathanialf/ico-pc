@@ -1,5 +1,6 @@
 /* gl_glsl.c: inflating the table's GLSL, and its version line for an
- * OpenGL 4.2 context (gl_glsl.h). */
+ * OpenGL 4.2 context; the OpenGL ES column's text and its version line for
+ * an ES 3.1 context (gl_glsl.h). */
 #include "gl_glsl.h"
 #include "miniz.h"
 #include <stdlib.h>
@@ -290,6 +291,146 @@ char *rhi_gl_glsl_for_version(char *text, int major, int minor, unsigned *needs,
             memcpy(o, pre, sizeof pre - 1u);
             o += sizeof pre - 1u;
             memcpy(o, s_extNames[i], k);
+            o += k;
+            memcpy(o, post, sizeof post - 1u);
+            o += sizeof post - 1u;
+        }
+    }
+    memcpy(o, text + head, len - head + 1u);
+    free(text);
+    if (needs) {
+        *needs = bits;
+    }
+    if (rewritten) {
+        *rewritten = true;
+    }
+    return out;
+}
+
+/* ------------------------------------------------- the OpenGL ES column */
+static const char s_esVersion320[] = "#version 320 es\n";
+
+static const char *const s_esExtNames[RHI_GL_GLSL_ES_EXT_COUNT] = {
+    "GL_EXT_gpu_shader5",      /* RHI_GL_GLSL_ES_GPU_SHADER5 */
+    "GL_OES_sample_variables", /* RHI_GL_GLSL_ES_SAMPLE_VARIABLES */
+};
+
+char *rhi_gl_inflate_glsl_es(const void *deflated, size_t len, size_t textLen)
+{
+    char *text = rhi_gl_inflate_glsl(deflated, len, textLen);
+    if (text && strncmp(text, s_esVersion320, sizeof s_esVersion320 - 1u) != 0) {
+        free(text); /* the desktop column's text, or a stale table */
+        return NULL;
+    }
+    return text;
+}
+
+const char *rhi_gl_glsl_es_ext_name(unsigned bit)
+{
+    for (unsigned i = 0; i < RHI_GL_GLSL_ES_EXT_COUNT; i++) {
+        if (bit == (1u << i)) {
+            return s_esExtNames[i];
+        }
+    }
+    return NULL;
+}
+
+unsigned rhi_gl_glsl_es_310_needs(const char *text)
+{
+    unsigned needs = 0;
+    if (!text) {
+        return 0;
+    }
+    bool lineStart = true;
+    for (const char *p = text; *p;) {
+        const char c = *p;
+        if (c == '\n') {
+            lineStart = true;
+            p++;
+            continue;
+        }
+        if (c == ' ' || c == '\t' || c == '\r') {
+            p++;
+            continue;
+        }
+        if (lineStart && c == '#') {
+            /* a preprocessor line (its continuation lines too) */
+            while (*p && !(*p == '\n' && p[-1] != '\\')) {
+                p++;
+            }
+            continue;
+        }
+        lineStart = false;
+        if (c == '/' && p[1] == '/') {
+            while (*p && *p != '\n') {
+                p++;
+            }
+            continue;
+        }
+        if (c == '/' && p[1] == '*') {
+            const char *e = strstr(p + 2, "*/");
+            p = e ? e + 2 : p + strlen(p);
+            continue;
+        }
+        if (is_ident_start(c)) {
+            const char *w = p;
+            while (is_ident(*p)) {
+                p++;
+            }
+            const size_t n = (size_t)(p - w);
+            if (word_is(w, n, "precise")) {
+                needs |= RHI_GL_GLSL_ES_GPU_SHADER5;
+            } else if (word_is(w, n, "gl_SampleID") || word_is(w, n, "gl_SamplePosition") ||
+                       word_is(w, n, "gl_SampleMaskIn") || word_is(w, n, "gl_SampleMask")) {
+                needs |= RHI_GL_GLSL_ES_SAMPLE_VARIABLES;
+            }
+            continue;
+        }
+        p++;
+    }
+    return needs;
+}
+
+char *rhi_gl_glsl_es_for_version(char *text, int major, int minor, unsigned *needs, bool *rewritten)
+{
+    if (needs) {
+        *needs = 0;
+    }
+    if (rewritten) {
+        *rewritten = false;
+    }
+    if (!text || major != 3 || minor != 1) {
+        return text; /* OpenGL ES 3.2 or later: the table's text as it is */
+    }
+    const size_t head = sizeof s_esVersion320 - 1u;
+    if (strncmp(text, s_esVersion320, head) != 0) {
+        return text; /* not an ESSL 3.20 text: as it is, which 3.1 refuses */
+    }
+    const unsigned bits = rhi_gl_glsl_es_310_needs(text);
+    static const char v310[] = "#version 310 es\n";
+    static const char pre[] = "#extension ";
+    static const char post[] = " : require\n";
+    size_t add = sizeof v310 - 1u;
+    for (unsigned i = 0; i < RHI_GL_GLSL_ES_EXT_COUNT; i++) {
+        if (bits & (1u << i)) {
+            add += sizeof pre - 1u + strlen(s_esExtNames[i]) + sizeof post - 1u;
+        }
+    }
+    const size_t len = strlen(text);
+    char *out = malloc(len - head + add + 1u);
+    if (!out) {
+        free(text);
+        return NULL;
+    }
+    char *o = out;
+    memcpy(o, v310, sizeof v310 - 1u);
+    o += sizeof v310 - 1u;
+    for (unsigned i = 0; i < RHI_GL_GLSL_ES_EXT_COUNT; i++) {
+        if (bits & (1u << i)) {
+            const size_t k = strlen(s_esExtNames[i]);
+            memcpy(o, pre, sizeof pre - 1u);
+            o += sizeof pre - 1u;
+            memcpy(o, s_esExtNames[i], k);
             o += k;
             memcpy(o, post, sizeof post - 1u);
             o += sizeof post - 1u;
