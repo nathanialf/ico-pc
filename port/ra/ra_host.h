@@ -84,6 +84,42 @@ unsigned ico_ra_host_achievement_count(void);
 /* entry i of that copy into *out: 1, or 0 (out cleared) past the end */
 int ico_ra_host_achievement(unsigned i, IcoRaHostAch *out);
 
+/* --- the merged rows: the port's list and RetroAchievements' on one row ----------
+   One row per local achievement (port/game/achievements.h, ICO_ACH_COUNT rows
+   in its order, on every disc and signed out too), with RetroAchievements'
+   state of the same id beside the port's own mark.  Built in the same copy
+   as the list above (taken on the host loop's thread at most once a vsync,
+   never blocking); the window thread copies a row out with
+   ico_ra_host_row. */
+
+typedef enum IcoRaHostRowRa {
+    ICO_RA_HOST_ROW_NOT_SIGNED_IN = 0, /* no RetroAchievements account in use */
+    ICO_RA_HOST_ROW_NOT_CHECKED,       /* signed in, but RetroAchievements does not check
+                                          this row now: no set for this disc (only the
+                                          European disc has one), the set not loaded yet,
+                                          or rc_client does not check this achievement */
+    ICO_RA_HOST_ROW_LOCKED,            /* checked, not unlocked for this account */
+    ICO_RA_HOST_ROW_UNLOCKED           /* unlocked for this account (casual) */
+} IcoRaHostRowRa;
+
+typedef struct IcoRaHostRow {
+    unsigned ra_id;       /* the RetroAchievements achievement id (ico_ach_ra_id) */
+    unsigned points;      /* the set's points (the server's when loaded) */
+    int text_from_server; /* 1: title and description are the server's text (signed
+                              in, the set loaded); 0: the port's copy (English) */
+    char title[ICO_RA_HOST_ACH_TITLE_MAX];      /* UTF-8, ended */
+    char description[ICO_RA_HOST_ACH_DESC_MAX]; /* UTF-8, ended */
+    int local_unlocked;                         /* the port's own mark (ico_ach_state) */
+    long long local_time;     /* its unlock time, seconds since 1970 (0: locked) */
+    unsigned local_play_secs; /* the game's play time at that unlock (seconds) */
+    IcoRaHostRowRa ra;        /* RetroAchievements' mark */
+} IcoRaHostRow;
+
+/* how many rows (ICO_ACH_COUNT; 0 in a program without the port's list) */
+unsigned ico_ra_host_row_count(void);
+/* row i into *out: 1, or 0 (out cleared) past the end */
+int ico_ra_host_row(unsigned i, IcoRaHostRow *out);
+
 #ifdef __cplusplus
 }
 #endif

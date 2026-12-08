@@ -81,15 +81,37 @@ void ico_ach_writer_idle(void);
 void ico_ach_reread_file(void);
 void ico_ach_writer_counts(unsigned int *submitted, unsigned int *written, unsigned int *replaced);
 
+/* --- RetroAchievements' list for ICO (game 1319) ----------------------------
+   The one list: the set's 32 achievements, rows 0 .. ICO_ACH_COUNT - 1 in the
+   set's display order (its ids ascending, 382734 .. 382765).  Each row is
+   tracked by the port on every disc with no account (its condition reads the
+   game-state view, docs/port/GAME_FEATURES.md "Achievements"), and by
+   RetroAchievements when signed in (port/ra/ra_host.h's rows show both marks
+   on one row). */
+#define ICO_ACH_COUNT 32
+/* ico_ach_count() is ICO_ACH_COUNT */
 int ico_ach_count(void);
+/* row index's RetroAchievements achievement id (the stable key of the row in
+   achievements.toml as well); 0 for an index out of range */
+unsigned ico_ach_ra_id(int index);
+/* row index's points in the set; 0 for an index out of range */
+unsigned ico_ach_points(int index);
+/* the row of a RetroAchievements achievement id, or -1 */
+int ico_ach_find_ra(unsigned ra_id);
+/* the row's key in achievements.toml ("ra_<id>") */
 const char *ico_ach_id(int i);
 int ico_ach_find(const char *id);
+/* the row's local mark: ICO_ACH_UNLOCKED once the port saw its condition */
 IcoAchState ico_ach_state(int i);
+/* 0 for every row (RetroAchievements' list shows every title) */
 int ico_ach_hidden(int i);
-/* the unlock's time (seconds since 1970) and the game's play time then */
+/* the local unlock's time (seconds since 1970; 0 locked or unknown) and the
+   game's play time then (seconds) */
 long long ico_ach_time(int i);
 unsigned int ico_ach_play_time(int i);
-/* the title and description string ids (port/ui/strings.h UiStrId) */
+/* the title and description string ids (port/ui/strings.h UiStrId): the
+   set's English text, the port's copy for showing the row signed out (the
+   other language tables leave them NULL: English until translated) */
 int ico_ach_title_str(int i);
 int ico_ach_desc_str(int i);
 
