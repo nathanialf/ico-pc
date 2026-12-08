@@ -2300,6 +2300,69 @@ places new windows itself (Wayland ignores window positions), the exclusive full
 mode on a new window, and a frame the game keeps across ticks (`fbKeep` screens) that has no
 picture until the game draws a new one.
 
+## OpenGL ES on Android
+
+The Android build links Vulkan and OpenGL ES (the `android-arm64` preset and
+`android/app/build.gradle`, kept the same by ctest `android_build_check`); Vulkan is the game's
+renderer and OpenGL ES a manual choice on the Graphics API row (Automatic, Vulkan, OpenGL ES),
+never picked by the automatic order ([BACKENDS.md](BACKENDS.md#opengl-es)). The manifest asks for
+OpenGL ES 3.1 with `android:required="false"`, so a phone without it still sees the game; the
+Vulkan feature stays required. The window's side is `port/platform/window_gles.c`, its rules
+`port/platform/gl_switch_rule.c` (pure C, ctest `gl_switch_rule`).
+
+- **The window.** Before `SDL_CreateWindow` of an OpenGL ES window `window_gles_attributes` sets
+  the ES profile, 3.2, double-buffered, no depth, stencil or sRGB (the backend asks again for 3.2,
+  then 3.1), and on Linux SDL's `SDL_OPENGL_ES_DRIVER` hint to `1`, so the X11 driver makes the
+  context through EGL with the system's OpenGL ES library; a desktop OpenGL window resets the
+  hint. `window: OpenGL ES window: the ES profile 3.2 asked of SDL's <driver> driver (...)`. Once
+  the renderer is up, `window_gles_up` logs `window: OpenGL ES up on SDL's <driver> driver: the
+  context through EGL (EGL display <p>, window surface <p>); swap interval <n>`.
+- **Pacing.** The swap interval alone: `window: OpenGL ES paces by the swap interval alone: no
+  present timing, no FIFO from the start and no mailbox switch (Vulkan's), no pre-rotation (the
+  system turns an EGL surface)`. An EGL window surface has no turn of its own to match, so the
+  present's turn is 0 (`rhi_swapchain_rotation`, `gl_swapchain.c`;
+  [DISPLAY.md](DISPLAY.md#the-turned-swapchain) is Vulkan's). The
+  graphics driver packages are Vulkan's alone: on OpenGL ES no package is loaded (`window: OpenGL
+  ES runs on the phone's own driver ...`), and their loss and present hooks
+  (`gpu_driver_android.c`) return at once.
+- **A start that does not come up.** When the OpenGL ES window or the renderer's start fails,
+  `window_gles_start_back` logs `window: OpenGL ES did not start (the lines above say why): this
+  start goes on with vulkan; the Graphics API setting is kept (...)`, shows a box and goes on with
+  Vulkan (`ico_gles_start_fallback`). The setting is not written: Options > Graphics still names
+  OpenGL ES and Apply tries it again.
+- **The switch from the menu** ([below](#the-renderer-switched-from-the-menu)). SDL has no call
+  that gives a window `SDL_WINDOW_OPENGL` in place, so the switch on Android makes the one SDL
+  window again on the activity's surface, as on a computer. Each step is a line, `window: switch to
+  <name>: Android: <step> (ANativeWindow <p>, EGL surface <p>)` (`window_gles_android_step`); a
+  new window without the activity's `ANativeWindow` (`SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER`)
+  fails the switch, which goes back to the renderer before with the box. A switch between OpenGL
+  and OpenGL ES is refused while a thread is left in the driver (`rhi_left_in_driver`: a compile
+  the driver never finished holds the library's entry points), with the refusal's own text.
+- **The compile's wait and the switch's watch.** On OpenGL ES a deferred compile is given up
+  after at least `ICO_GLES_COMPILE_WALL_S` (60 s) without progress, the GPU hang limit when longer
+  (`ico_gl_wait_limit_s`): a phone's driver may compile on threads of its own, which the compile
+  thread's CPU clock does not count, so the time may be the wall's. The switch's watch is that
+  limit plus `ICO_SWITCH_WATCH_MARGIN_S` (30 s; 90 s by default), else `ICO_SWITCH_WATCH_S` (60
+  s) (`ico_switch_watch_s`). `window: <name>: a shader compile is given up after 60 s without
+  progress (the GPU hang limit is 30 s; ...); the switch's watch is 90 s`.
+- **The app in the background.** The [window lifecycle](#window-lifecycle) releases the surface
+  and makes it again as on Vulkan: SDL's Java side destroys the EGL surface with the activity's
+  surface and makes it again when the surface comes back (`SDLSurface.surfaceDestroyed`,
+  `surfaceChanged`), and `rhi_recreate_surface` makes the context current on it. A context the
+  system took meanwhile (an `EGL_CONTEXT_LOST` in SDL's error) is a lost device: `rhi_gl:
+  recreate: the OpenGL ES context was lost while the window had no surface (<error>): the device
+  is lost`, then the window's usual loss path.
+- **The keep countdown.** After a switch of over 10 s the countdown waits for the first button
+  or the first tap anywhere on the touch screen ([UI.md](UI.md)).
+- **The rc remote.** `graphics-api NAME`, `graphics-api keep` and `graphics-api revert`
+  ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)) go through the Graphics page's own Apply,
+  Keep and Revert (`ui_settings_graphics_remote`, `settings.h`).
+
+Not verified: nothing here has run on a phone (the game is not run in the container). Open for
+the first runs: whether SDL's error text for a lost context names `EGL_CONTEXT_LOST`, the
+Android window made again inside one activity, and the compile thread's shared context on
+Android's EGL.
+
 ## Android graphics driver packages
 
 See [ANDROID_DRIVERS.md](ANDROID_DRIVERS.md): the driver package picker, the drivers folder, the driver page and the fallback to the phone's own driver after a loss.

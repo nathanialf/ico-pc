@@ -923,6 +923,7 @@ static void touch_finger_at(uint64_t id, float x, float y, int kind, uint64_t ns
     touch_found("first touch");
     if (kind == ICO_TOUCH_DOWN) {
         ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "touch");
+        ico_pointer_touch_down(); /* "any button" counts a tap anywhere (pointer.h) */
     }
     if (s_touchEdit.active) {
         ico_touch_edit_event(&s_touchEdit, id, x, y, kind, ns);

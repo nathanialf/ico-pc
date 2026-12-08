@@ -125,3 +125,17 @@ void ico_pointer_reset(void)
 {
     memset(&s_p, 0, sizeof(s_p));
 }
+
+/* the touch screen's fingers that went down (pointer.h
+   ico_pointer_touch_down); never reset, so a reader compares counts */
+static unsigned s_touchDowns;
+
+void ico_pointer_touch_down(void)
+{
+    s_touchDowns++;
+}
+
+unsigned ico_pointer_touch_downs(void)
+{
+    return s_touchDowns;
+}

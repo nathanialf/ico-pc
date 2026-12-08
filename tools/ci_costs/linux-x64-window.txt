@@ -1653,6 +1653,9 @@ test_paths_check 2.14
 test_paths_selftest 0.03
 gl_kind_check 0.30  # estimate: by hand (ESKIND), not measured in CI: a Python scan of port/, 0.21 s locally
 gl_kind_selftest 0.05  # estimate: by hand (ESKIND), not measured in CI: Python on fixed sources, under 0.1 s locally
+gl_switch_rule 0.01  # estimate: by hand (ESWIN), not measured in CI: a CPU program, 0.001 s locally
+android_build_check 0.10  # estimate: by hand (ESWIN), not measured in CI: Python reads three files, 0.02 s locally
+android_build_selftest 0.05  # estimate: by hand (ESWIN), not measured in CI: Python on fixed texts, under 0.1 s locally
 texpack 0.28
 texpack_disc 0.00
 texpack_e2e 0.00

@@ -61,7 +61,9 @@ if(ANDROID OR APPLE)
 endif()
 option(ICO_RHI_OPENGL "Build the OpenGL backend of port/rhi (ico_rhi_opengl)" ${_ico_gl_default})
 # The OpenGL ES profile of the same library (rhi_backend_gles, "opengles"):
-# on by default where ICO_RHI_OPENGL is; off on Android and Apple for now.
+# on by default where ICO_RHI_OPENGL is; off by default on Android and Apple,
+# where the android-arm64 preset and android/app/build.gradle turn it on (with
+# ICO_SHADERS_GLSL_ES; tools/check_android_build.py keeps the two the same).
 # Either option builds ico_rhi_opengl.  The dispatcher registers the ES
 # table (ICO_RHI_HAVE_GLES) on Linux and Android only: a Windows build
 # compiles the library with both tables (its tests keep it buildable) and

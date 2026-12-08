@@ -100,6 +100,12 @@ static void verbs(void)
           "pause");
     CHECK(parse("20 unpause") == 1 && c.verb == ICO_RV_UNPAUSE, "unpause");
     CHECK(parse("21 state-load 4") == 1 && c.verb == ICO_RV_STATE_LOAD && c.slot == 4, "load");
+    CHECK(parse("22 graphics-api opengles") == 1 && c.verb == ICO_RV_GRAPHICS_API &&
+              strcmp(c.name, "opengles") == 0,
+          "graphics-api opengles (%s)", c.name);
+    CHECK(parse("23 graphics-api keep") == 1 && strcmp(c.name, "keep") == 0, "graphics-api keep");
+    CHECK(parse("24 graphics-api revert") == 1 && strcmp(c.name, "revert") == 0,
+          "graphics-api revert");
     CHECK(parse("22 state-save 1") == 1 && c.verb == ICO_RV_STATE_SAVE && c.slot == 1, "save");
     CHECK(parse("23 bench-keep effects") == 1 && c.verb == ICO_RV_BENCH_KEEP &&
               c.kind == ICO_BENCH_EFFECTS,
@@ -238,6 +244,11 @@ static void refusals(void)
     refused("5 play 40000", "TICKS is a number");
     refused("5 state-load 5", "state-load SLOT");
     refused("5 state-save", "state-save SLOT");
+    refused("5 graphics-api", "graphics-api NAME");
+    refused("5 graphics-api vulkan opengles", "graphics-api NAME");
+    refused("5 graphics-api OpenGL", "graphics-api NAME");
+    refused("5 graphics-api ../x", "graphics-api NAME");
+    refused("5 graphics-api abcdefghijklmnop", "graphics-api NAME");
     refused("5 bench-keep", "bench-keep KIND");
     refused("5 bench-keep pizza", "no frame kind");
     refused("5 bench-file room3", "bench-file KIND NAME");

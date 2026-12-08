@@ -529,6 +529,12 @@ if(Python3_FOUND)
     # (tools/check_gl_kind.py, tools/check_gl_kind_allow.txt; no build, no game)
     add_test(NAME gl_kind_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_gl_kind.py")
     add_test(NAME gl_kind_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_gl_kind.py" --selftest)
+    # the Android build's renderers the same in the android-arm64 preset and
+    # android/app/build.gradle's CMake arguments, and the manifest's Vulkan
+    # and OpenGL ES features to match (tools/check_android_build.py; no
+    # build, no game)
+    add_test(NAME android_build_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_android_build.py")
+    add_test(NAME android_build_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_android_build.py" --selftest)
     # every script run with cmake -P opens with cmake_policy(VERSION 3.10), so the
     # int build's CMake 3.31 reads its conditions as CI's CMake 4 does
     # (tools/check_cmake_policy.py; no build, no game)
@@ -730,6 +736,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                             "configure with -DICO_HEADLESS=ON")
     endif()
     target_sources(ico_pc PRIVATE port/platform/window_host.c port/platform/window_switch.c
+                                  port/platform/window_gles.c
                                   port/platform/window_pictures.c port/platform/window_pump.c
                                   port/platform/window_text.c
                                   port/platform/window_video.c port/platform/window_lines.c

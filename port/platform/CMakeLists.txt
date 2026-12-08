@@ -24,6 +24,7 @@ target_sources(ico_platform PRIVATE
     frame_mailbox.c
     game_data_range.c
     gpu_hang.c
+    gl_switch_rule.c
     gpu_sysfs.c
     thermal_text.c
     hotkeys.c
@@ -877,6 +878,19 @@ target_compile_options(capture_trigger_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${IC
 target_include_directories(capture_trigger_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(ICO_RUN_TESTS)
     add_test(NAME capture_trigger COMMAND capture_trigger_test)
+endif()
+
+# gl_switch_rule: the renderer switch's rules for OpenGL ES (gl_switch_rule.c):
+# the refusal between OpenGL and OpenGL ES while a compile thread is left in
+# the driver, the compile wait's limit and the switch's watch on OpenGL ES,
+# the start's way back to Vulkan, and that window_switch.c and window_host.c
+# call each (read from the sources)
+add_executable(gl_switch_rule_test test/gl_switch_rule_test.c gl_switch_rule.c)
+target_compile_options(gl_switch_rule_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(gl_switch_rule_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(gl_switch_rule_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(ICO_RUN_TESTS)
+    add_test(NAME gl_switch_rule COMMAND gl_switch_rule_test)
 endif()
 
 # An rc build's remote (docs/port/ANDROID_REMOTE.md): its commands' parser,
