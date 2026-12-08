@@ -2382,11 +2382,23 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   3. The next start reads the marker (`window: renderer trial: marker switching (...): the
      switch's start on the renderer on trial; this start on opengles`), writes `starting`, skips
      the opening in memory and starts the trial's renderer; once it is up the marker says
-     `on-trial`. At the title the moment loads (`window: renderer trial: back at the moment
-     before the switch`), which returns to the Graphics page it was saved on; from the title
-     Options opens on the Graphics page. There the countdown starts as after the page's own
-     Apply (`settings: the keep countdown after the restart onto opengles (...)`), waiting for
-     the first button or tap.
+     `on-trial`. Then the way to the countdown runs (`gfx_trial_resume_next`, `gfx_trial.h`;
+     `window: renderer trial: <step> -> <step> (Main tick <n>)` at each step). Options can
+     only open once the title's menu is up: its layout is current and faded in, its card check
+     has decided, and nothing is loading. Before that, `lt_switch_layout` does nothing (the
+     model viewer's way back follows the same rule).
+     - **From the title:** the title's menu is masked at the first Main tick (`the title's
+       menu masked at Main tick 1`). Once the menu is up, Options opens on the Graphics page
+       (`settings: Options > Graphics opened over the title for the keep countdown (layout
+       <n>)`).
+     - **From play:** the moment loads once the title's menu is up (`window: renderer trial:
+       back at the moment before the switch`), which returns to the Graphics page it was saved
+       on.
+     - **The countdown:** when the page shows, the countdown starts as after the page's own
+       Apply (`settings: the keep countdown after the restart onto opengles (...)`). A start
+       that took over 10 s waits for the first button or tap. A step that does not come in its
+       limit (3600 Main ticks for the title's menu or the load, 300 for the page) starts the
+       countdown anyway, with a line.
   4. Keep writes the setting and deletes the marker and the state. Revert or the countdown's end
      saves the moment again and restarts once more onto the renderer before (`reverting`): no
      box. A trial renderer that does not start (`back`), a run that ended in the trial's start

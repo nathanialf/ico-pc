@@ -139,6 +139,7 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
     put(out, cap, &at, "held_mb=%u\n", s->heldMb);
     put(out, cap, &at, "held_worst=%s\n", one_line(s->heldWorst, a, sizeof(a)));
     put(out, cap, &at, "held_at=%s\n", one_line(s->heldAt, a, sizeof(a)));
+    put(out, cap, &at, "trial=%s\n", s->trial[0] ? s->trial : "none");
     put(out, cap, &at, "end=1\n");
     return at;
 }
@@ -160,7 +161,8 @@ int ico_remote_status_changed(const IcoRemoteStatus *a, const IcoRemoteStatus *b
         a->cmdLast != b->cmdLast || strcmp(a->cmdLastState, b->cmdLastState) != 0 ||
         a->ready != b->ready || strcmp(a->load, b->load) != 0 || a->loadTick != b->loadTick ||
         strcmp(a->heldMode, b->heldMode) != 0 || strcmp(a->heldWorst, b->heldWorst) != 0 ||
-        strcmp(a->heldAt, b->heldAt) != 0 || a->heldFrames != b->heldFrames) {
+        strcmp(a->heldAt, b->heldAt) != 0 || a->heldFrames != b->heldFrames ||
+        strcmp(a->trial, b->trial) != 0) {
         return 1;
     }
     for (int i = 0; i < a->nPaths && i < ICO_REMOTE_PATHS; i++) {

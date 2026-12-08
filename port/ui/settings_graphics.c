@@ -18,6 +18,14 @@
 #include "pointer.h" /* ico_pointer_touch_downs: a tap anywhere */
 #include "popup.h"
 #include "strings.h"
+#include "../core/region.h" /* the title's stage and menu layouts */
+
+/* the game's side (layout_texture.h): Options opened over the title */
+extern int stage_no;
+extern int systemStatus[12];
+extern int current_layout_id;
+extern void lt_switch_layout(int no);
+extern int lt_fade_status(void);
 
 static int stepIndex(int i, int n, int dir)
 {
@@ -617,4 +625,35 @@ void ui_settings_graphics_trial_resume(const char *prev, const char *want, const
             "settings: the keep countdown after the restart onto %s (from %s, %.1f s): %s\n",
             s_gfx.want, s_gfx.prev, secs,
             s_gfx.waiting ? "it waits for the first button or tap" : "it counts at once");
+}
+
+/* --- the trial start's page at the title (window_gfx_restart.c) ------------ */
+
+int ui_settings_graphics_title_menu_up(void)
+{
+    const IcoRegionInfo *ri = ico_region_cur();
+
+    return stage_no == ri->stage_title && systemStatus[6] == 0 && lt_fade_status() == 2 &&
+           ui_settings_title_decided() &&
+           (current_layout_id == ri->layout_title_continue ||
+            current_layout_id == ri->layout_title_new);
+}
+
+int ui_settings_graphics_open_page(void)
+{
+    const int to = ui_settings_reopen_page(UI_PAGE_GRAPHICS);
+
+    if (to >= 0) {
+        lt_switch_layout(to);
+    }
+    fprintf(stderr,
+            "settings: Options > Graphics opened over the title for the keep countdown "
+            "(layout %d)\n",
+            to);
+    return to;
+}
+
+int ui_settings_graphics_countdown_waiting(void)
+{
+    return s_gfx.state == UI__GFX_COUNTDOWN ? (s_gfx.waiting ? 1 : 2) : 0;
 }
