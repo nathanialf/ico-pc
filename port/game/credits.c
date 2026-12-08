@@ -154,7 +154,7 @@ int ico_credits_unlocked(void)
     if (ico_config_get_bool("dev.unlock_credits", 0)) {
         return 1;
     }
-    i = ico_ach_find("finish");
+    i = ico_ach_find("ra_382763"); /* You Were There: the ending */
     if (i >= 0 && ico_ach_state(i) == ICO_ACH_UNLOCKED) {
         return 1;
     }

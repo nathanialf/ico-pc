@@ -136,7 +136,7 @@ void debug_assert(const char *file, int line)
 /* the achievements: none unlocked, no clears */
 int ico_ach_find(const char *id)
 {
-    return strcmp(id, "finish") == 0 ? 0 : -1;
+    return strcmp(id, "ra_382763") == 0 ? 0 : -1;
 }
 
 IcoAchState ico_ach_state(int i)

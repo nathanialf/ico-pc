@@ -64,7 +64,7 @@ void ico_roll_started(int discLines);
 /* --- the playback (credits.c, the engine in credits_live.c) -------------- */
 
 /* the ending has been reached: [dev] unlock_credits, or the port's
-   ending achievement ("finish") unlocked, or its clear count above 0 */
+   ending achievement (You Were There, ra_382763) unlocked, or its clear count above 0 */
 int ico_credits_unlocked(void);
 
 /* the engine the program installs (credits_live.c): begin starts the

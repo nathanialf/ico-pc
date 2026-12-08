@@ -693,12 +693,14 @@ static void testPopups(void)
         }
         longWord[60 * 3] = '\0';
         char jaTwice[UI_POPUP_TEXT];
-        snprintf(jaTwice, sizeof(jaTwice), "%s%s",
-                 ui_str_in(UI_LANG_JA, UI_STR_ACH_NO_CAPTURE_DESC),
-                 ui_str_in(UI_LANG_JA, UI_STR_ACH_NO_CAPTURE_DESC));
+        /* a Japanese line of an achievement's length (the port's own list's,
+           before the achievements became RetroAchievements' English) */
+        static const char kJa[] =
+            "はじめから始めたゲームを、ヨルダを一度も影にさらわれずにクリアする。";
+        snprintf(jaTwice, sizeof(jaTwice), "%s%s", kJa, kJa);
         CHECK(strlen(jaTwice) + 8u < sizeof(jaTwice), "the Japanese body has room for its breaks");
         float h[5], w[5];
-        const char *bodies[5] = {"B", ui_str_in(UI_LANG_EN, UI_STR_ACH_NO_CAPTURE_DESC), jaTwice,
+        const char *bodies[5] = {"B", ui_str_in(UI_LANG_EN, UI_STR_ACH_MOONLIT_GIRL_DESC), jaTwice,
                                  /* the Korean achievement line fits one line; a note
                                     long enough to wrap at its spaces */
                                  ui_str_in(UI_LANG_KO, UI_STR_OPT_AA_NOTE), longWord};

@@ -112,8 +112,13 @@ typedef struct IcoRaHostRow {
     int local_unlocked;                         /* the port's own mark (ico_ach_state) */
     long long local_time;     /* its unlock time, seconds since 1970 (0: locked) */
     unsigned local_play_secs; /* the game's play time at that unlock (seconds) */
+    int local_from_account;   /* the local mark came from the account's unlock
+                                 (carried over, achievements.h ico_ach_from_account) */
     IcoRaHostRowRa ra;        /* RetroAchievements' mark */
 } IcoRaHostRow;
+
+/* the most rows kept (the port's list has ICO_ACH_COUNT, 32) */
+#define ICO_RA_HOST_ROWS_MAX 64
 
 /* how many rows (ICO_ACH_COUNT; 0 in a program without the port's list) */
 unsigned ico_ra_host_row_count(void);

@@ -1,15 +1,17 @@
 /*
  * port/game/test/achievements_test.c
  *
- * The achievements on the CPU: the game-state
- * view over a synthetic snapshot, the signals, every achievement's
- * condition through crafted transitions (unlocked once, suspended in developer
- * mode, yorda_safe counting, no difficulty row suspending: One hit per swing,
- * Shadows never dodge and Peaceful shadows among them, Ignore cutscene
- * cameras still does), the achievements.toml round trip, the
- * popup rate limit and [game] achievements = false; the two discs' keys
- * in one file (stats.stages / stats.stages_jpn / stats.stages_kor, run.slot_N_* /
- * run.jpn_slot_N_* / run.kor_slot_N_*, one set of unlocks) and the popup gap in Main ticks.
+ * The achievements on the CPU: the game-state view over a synthetic
+ * snapshot, the signals, each of RetroAchievements' 32 rows from a crafted
+ * transition of the selected disc (its region table's ach_flags: no
+ * dumps), a row the disc has not staying locked, no unlock at the title,
+ * in a load's tick or after a save state's rebase, New Game vs New Game+,
+ * suspension (developer mode, start_stage, the Extras credits; yorda_safe
+ * counts), the achievements.toml round trip, the reset of the retired
+ * list's file (version 2: unlocks dropped once, counters kept), one popup
+ * per unlock with RetroAchievements' notice (ICO_ACH_PAIR_SECONDS), the
+ * account's unlocks carried over, the popup rate limit and [game]
+ * achievements = false, the discs' keys in one file and the writer.
  * argv[1]: a writable folder; argv[2]: the disc (a slug of
  * config/regions.txt, pal by default).
  */
@@ -28,23 +30,10 @@
 #include "variants.h"
 #include "region.h" /* port/core: the selected disc and its keys */
 #define R (ico_region_cur())
-/* the stages the achievements name, the selected disc's (region.h
-   ach_stages, in achievements.c's AS_* order; each disc's row resolved by
-   its stageData name: gate st04a, grave st18a, windmill st09a, symmetry_L
-   st04b, taki st02a, gondola st20a, watertower st10r, symmetry_R st05b,
-   cliff st22a, queen st25a, beach st27a) */
-#define ST_GATE (R->ach_stages[0])
-#define ST_GRAVE (R->ach_stages[1])
-#define ST_WINDMILL (R->ach_stages[2])
-#define ST_SYMMETRY_L (R->ach_stages[3])
-#define ST_WATERFALL (R->ach_stages[4])
-#define ST_GONDOLA (R->ach_stages[5])
-#define ST_WATERTOWER (R->ach_stages[6])
-#define ST_SYMMETRY_R (R->ach_stages[7])
-#define ST_CLIFF (R->ach_stages[8])
-#define ST_QUEEN (R->ach_stages[9])
-#define ST_BEACH (R->ach_stages[10])
-_Static_assert(ICO_REGION_ACH_STAGES == 11, "the eleven stages above, achievements.c's AS_*");
+/* two stage numbers of play (every disc has both: stageData's rows run
+   past 40 on each; the conditions do not name stages) */
+#define ST_PLAY 11
+#define ST_OTHER 15
 #include "strings.h"
 
 static int failures;
@@ -160,18 +149,6 @@ static void start(const char *name)
     ticks(1);
 }
 
-static IcoAchState st(const char *id)
-{
-    int i = ico_ach_find(id);
-
-    if (i < 0) {
-        fprintf(stderr, "no achievement %s\n", id);
-        failures++;
-        return ICO_ACH_LOCKED;
-    }
-    return ico_ach_state(i);
-}
-
 /* a new game from the title: the title's stage (1 on every disc), then the
    disc's New Game flag (382 on the European disc) */
 static void new_game(void)
@@ -260,7 +237,7 @@ static void test_view(void)
     int n;
 
     start("view");
-    g.stage_no = ST_WINDMILL;
+    g.stage_no = ST_OTHER;
     g.stage_name = "st09a (WINDMILL)";
     g.game_clear = 1;
     g.mc_preview[PLAY] = 50 * 3725; /* frames at 50 a second: 1 h 2 min 5 s */
@@ -270,7 +247,7 @@ static void test_view(void)
     flag(100, 1);
     ticks(1);
     CHECK(ico_gs_valid());
-    CHECK(ico_gs_stage() == ST_WINDMILL);
+    CHECK(ico_gs_stage() == ST_OTHER);
     CHECK(strcmp(ico_gs_stage_name(), "st09a (WINDMILL)") == 0);
     CHECK(ico_gs_stage_entered());
     CHECK(ico_gs_flag(100) && ico_gs_flag_rose(100) && !ico_gs_flag(101));
@@ -458,22 +435,6 @@ static void test_signals(void)
 #endif
 }
 
-/* --- every achievement ----------------------------------------------------------- */
-
-/* sets up, checks it is locked, runs the trigger, checks it unlocked once */
-#define EXPECT_UNLOCK(id, trigger)                                                                 \
-    do {                                                                                           \
-        int before_;                                                                               \
-        CHECK(st(id) == ICO_ACH_LOCKED);                                                           \
-        trigger;                                                                                   \
-        CHECK(st(id) == ICO_ACH_UNLOCKED);                                                         \
-        before_ = file_count("[unlocked." id "]");                                                 \
-        CHECK(before_ == 1);                                                                       \
-        trigger;                                                                                   \
-        ticks(2);                                                                                  \
-        CHECK(file_count("[unlocked." id "]") == 1);                                               \
-    } while (0)
-
 /* a capture counts once (issue 162): the hook fires when the shadow takes
    Yorda, her carried mode follows a tick or so later; the pause menu's
    count is ico_gs_run_captures */
@@ -481,7 +442,7 @@ static void capture_start(void)
 {
     start("capture_once");
     new_game();
-    g.stage_no = ST_GATE;
+    g.stage_no = ST_PLAY;
     g.girl_present = 1;
     ticks(1);
 }
@@ -549,7 +510,7 @@ static void test_capture_once(void)
     capture_start();
     ico_gs_signal(ICO_GS_EV_YORDA_GRABBED, 3757);
     ticks(1);
-    g.stage_no = ST_GRAVE;
+    g.stage_no = ST_OTHER;
     ticks(6);
     g.yorda_carried_by_enemy = 1;
     ticks(1);
@@ -564,7 +525,7 @@ static void test_capture_once(void)
     ico_gs_signal_game_over_once();
     ticks(1);
     CHECK(ico_gs_run_game_overs() == 1 && ico_gs_game_overs() == 1);
-    ico_gs_signal(ICO_GS_EV_STAGE_ENTER, ST_GATE); /* the retry reloads the stage */
+    ico_gs_signal(ICO_GS_EV_STAGE_ENTER, ST_PLAY); /* the retry reloads the stage */
     ico_gs_signal_game_over_once();
     ticks(1);
     CHECK(ico_gs_run_game_overs() == 2 && ico_gs_game_overs() == 2);
@@ -603,6 +564,7 @@ static void stage(int n)
     ticks(1);
 }
 
+/* enemies defeated (the session's and the run's counters, gamestate.c) */
 static void kills(int n)
 {
     while (n > 0) {
@@ -614,35 +576,6 @@ static void kills(int n)
         }
         ticks(1);
         n -= k;
-    }
-}
-
-static IcoAchStats stats(void)
-{
-    IcoAchStats a;
-
-    ico_ach_stats(&a);
-    return a;
-}
-
-/* kills up to total - 1 in all */
-static void kills_until_one_short(unsigned int total)
-{
-    unsigned int have = stats().enemies;
-
-    if (have + 1 < total) {
-        kills((int)(total - 1 - have));
-    }
-}
-
-/* holds hands (unpaused) until one tick short of ms */
-static void hand_until_one_short(unsigned long long ms)
-{
-    unsigned long long have = stats().hand_ms;
-
-    g.hand_held = 1;
-    if (have + 40 < ms) {
-        ticks((int)((ms - have) / 40 - 1));
     }
 }
 
@@ -689,244 +622,318 @@ static void opening(int skip_part)
     opening_parts(skip_part, 0);
 }
 
-#define HAND_MS_10 (10ull * 60ull * 1000ull)
-#define HAND_MS_60 (60ull * 60ull * 1000ull)
+/* --- every achievement ----------------------------------------------------------- */
+
+/* How each of the 32 rows fires, from the test's side: the region table's
+   flag (port/core/region.h ICO_AF_*), a pick-up, the Queen's flag, the
+   ending.  The rows' order and ids are RetroAchievements' (the set's ids
+   ascending) */
+enum { K_FLAG, K_MACE, K_LIGHT, K_SWORD, K_QSWORD, K_QUEEN, K_END, K_MELON, K_MASTER };
+
+typedef struct RowWant {
+    unsigned ra_id, points;
+    int kind;
+    int slot; /* ICO_AF_*, -1 none */
+} RowWant;
+
+static const RowWant kRows[ICO_ACH_COUNT] = {
+    {382734, 2, K_FLAG, ICO_AF_CAGE_FALL},
+    {382735, 3, K_FLAG, ICO_AF_BRIDGE_INTRO},
+    {382736, 5, K_FLAG, ICO_AF_TRUCK_BRIDGE},
+    {382737, 5, K_FLAG, ICO_AF_STAIRS_BOMB},
+    {382738, 3, K_FLAG, ICO_AF_GATE_ESCAPE},
+    {382739, 2, K_FLAG, ICO_AF_GRAVE_WAY},
+    {382740, 5, K_FLAG, ICO_AF_SHADOWS_IDOL},
+    {382741, 2, K_FLAG, ICO_AF_WINDMILL_BRIDGE},
+    {382742, 2, K_FLAG, ICO_AF_PLAZA_DOOR},
+    {382743, 3, K_FLAG, ICO_AF_STONE_CHAIN},
+    {382744, 3, K_FLAG, ICO_AF_RAMPART_L_IDOL},
+    {382745, 10, K_SWORD, -1},
+    {382746, 10, K_FLAG, ICO_AF_REFLECTOR_E},
+    {382747, 3, K_FLAG, ICO_AF_DRAWBRIDGE_1},
+    {382748, 3, K_FLAG, ICO_AF_SLUICE_DOOR},
+    {382749, 5, K_MACE, ICO_AF_MACE},
+    {382750, 10, K_LIGHT, ICO_AF_LIGHT_SWORD},
+    {382751, 2, K_FLAG, ICO_AF_UNDERGROUND},
+    {382752, 5, K_FLAG, ICO_AF_TOWER_BUMP},
+    {382753, 2, K_FLAG, ICO_AF_TOWER_IDOL},
+    {382754, 2, K_FLAG, ICO_AF_GATE_1},
+    {382755, 3, K_FLAG, ICO_AF_GATE_2},
+    {382756, 2, K_FLAG, ICO_AF_BOMB_PASSAGE},
+    {382757, 10, K_FLAG, ICO_AF_REFLECTOR_W},
+    {382758, 3, K_FLAG, ICO_AF_DRAWBRIDGE_2},
+    {382759, 5, K_FLAG, ICO_AF_ROAD_FREEDOM},
+    {382760, 10, K_QSWORD, ICO_AF_QUEEN_SWORD},
+    {382761, 10, K_FLAG, ICO_AF_ALTAR_IDOL},
+    {382762, 10, K_QUEEN, -1},
+    {382763, 25, K_END, -1},
+    {382764, 25, K_MELON, -1},
+    {382765, 50, K_MASTER, -1},
+};
+
+#define ST_PLAY 11 /* st04a (GATE_1ST): a stage of play on every disc */
+
+static int unlocked_count(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < ico_ach_count(); i++) {
+        n += ico_ach_state(i) == ICO_ACH_UNLOCKED;
+    }
+    return n;
+}
+
+static IcoAchState row(int i)
+{
+    return ico_ach_state(i);
+}
+
+static int row_key_count(int i)
+{
+    char key[48];
+
+    snprintf(key, sizeof(key), "[unlocked.ra_%u]", kRows[i].ra_id);
+    return file_count(key);
+}
+
+/* the flag the row needs on this disc, -1 none */
+static int row_flag(int i)
+{
+    switch (kRows[i].kind) {
+    case K_QUEEN:
+        return R->gflag_queen_dead;
+    case K_MELON:
+        return R->gflag_beach_secret;
+    default:
+        return kRows[i].slot >= 0 ? R->ach_flags[kRows[i].slot] : -1;
+    }
+}
+
+/* the row's scene is on this disc */
+static int row_on_disc(int i)
+{
+    switch (kRows[i].kind) {
+    case K_SWORD:
+    case K_END:
+    case K_MASTER:
+        return 1;
+    default:
+        return row_flag(i) >= 0;
+    }
+}
+
+/* the row's trigger: a fresh New Game (clear: a New Game+), a stage of
+   play, the change; the flags of earlier rows stay on */
+static void fire(int i, int clear)
+{
+    const int f = row_flag(i);
+
+    g.game_clear = clear;
+    switch (kRows[i].kind) {
+    case K_SWORD:
+        ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+        ticks(1);
+        break;
+    case K_END:
+        ending(clear, 9 * 3600);
+        break;
+    case K_MASTER:
+        ending(clear, 2 * 3600);
+        break;
+    default:
+        if (f >= 0) {
+            flag(f, 0);
+            ticks(1);
+            flag(f, 1);
+            ticks(1);
+        } else if (kRows[i].kind == K_LIGHT) {
+            ico_gs_signal(ICO_GS_EV_WEAPON, 9); /* a disc without the light sword */
+            ticks(1);
+        }
+        break;
+    }
+}
+
+static void each_start(const char *name)
+{
+    start(name);
+    new_game();
+    stage(ST_PLAY);
+}
 
 static void test_each(void)
 {
-    start("each");
-    CHECK(ico_ach_count() >= 20 && ico_ach_count() <= 30);
+    int i, k, before;
 
-    /* the opening: not when a part is skipped, nor without a new game */
-    opening(0);
-    CHECK(st("opening") == ICO_ACH_LOCKED);
-    new_game();
-    opening(2);
-    CHECK(st("opening") == ICO_ACH_LOCKED);
-    new_game();
-    EXPECT_UNLOCK("opening", opening(0));
+    CHECK(ico_ach_count() == ICO_ACH_COUNT && ICO_ACH_COUNT == 32);
+    for (i = 0; i < ICO_ACH_COUNT; i++) {
+        CHECK(ico_ach_ra_id(i) == kRows[i].ra_id && ico_ach_points(i) == kRows[i].points);
+        CHECK(ico_ach_find_ra(kRows[i].ra_id) == i && ico_ach_hidden(i) == 0);
+        CHECK(ico_ach_on_disc(i) == row_on_disc(i));
+        CHECK(ui_str_in(UI_LANG_EN, (UiStrId)ico_ach_title_str(i))[0] != '\0');
+        CHECK(ico_ach_title_str(i) == UI_STR_ACH_FIRST + 2 * i &&
+              ico_ach_desc_str(i) == UI_STR_ACH_FIRST + 2 * i + 1);
+    }
+    CHECK(ico_ach_ra_id(-1) == 0 && ico_ach_ra_id(ICO_ACH_COUNT) == 0 &&
+          ico_ach_points(ICO_ACH_COUNT) == 0 && ico_ach_find_ra(1) == -1);
+    CHECK(strcmp(ico_ach_id(0), "ra_382734") == 0 && ico_ach_find("ra_382765") == 31);
 
-    g.girl_present = 1;
-    EXPECT_UNLOCK("hand_in_hand", (g.hand_held = 1, ticks(1)));
-    g.hand_held = 0;
-    EXPECT_UNLOCK("gate", stage(ST_GATE));
-    EXPECT_UNLOCK("windmill", stage(ST_WINDMILL));
-    EXPECT_UNLOCK("graveyard", stage(ST_GRAVE));
-    EXPECT_UNLOCK("waterfall", stage(ST_WATERFALL));
-    EXPECT_UNLOCK("gondola", stage(ST_GONDOLA));
-    EXPECT_UNLOCK("water_tower", stage(ST_WATERTOWER));
-    EXPECT_UNLOCK("cliff", stage(ST_CLIFF));
-    stage(ST_SYMMETRY_L);
-    CHECK(st("east_and_west") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("east_and_west", stage(ST_SYMMETRY_R));
-    EXPECT_UNLOCK("queen", stage(ST_QUEEN));
-    /* the disc's queen flag (st25a.c actSt25aQueenDeadChk: gflagOn 338 on
-       the European, Japanese, Korean and Asian discs, 307 on the North
-       American, 306 on the August 2001 preview, 292 on the June 2001 demo) */
-    EXPECT_UNLOCK("queen_defeated", (flag(R->gflag_queen_dead, 1), ticks(1)));
-    flag(R->gflag_queen_dead, 0);
-    EXPECT_UNLOCK("shore", stage(ST_BEACH));
-    if (R->gflag_beach_secret >= 0) {
-        EXPECT_UNLOCK("shore_secret", (flag(R->gflag_beach_secret, 1), ticks(1)));
-        flag(R->gflag_beach_secret, 0);
-    } else {
-        /* the 2001 discs' actSt27aEndChk sets no flag for a held item
-           (end.c: gflagOn 323, 322 and 308 only, the European arm's
-           gflagOn(354) under GetCharHeldItem 3 is not in them): the
-           European disc's flag does not unlock it (achievements.c logs
-           "this disc has no beach secret" once) */
-        flag(354, 1);
+    /* each row on its own: locked, its trigger unlocks it and nothing else
+       (the Mace's scene in a New Game is the light sword's in a New Game+:
+       one flag, two rows), its record once */
+    each_start("each");
+    for (i = 0; i < ICO_ACH_COUNT; i++) {
+        const int clear = kRows[i].kind == K_LIGHT || kRows[i].kind == K_MELON;
+
+        before = unlocked_count();
+        CHECK(row(i) == ICO_ACH_LOCKED);
+        fire(i, clear);
+        if (!row_on_disc(i)) {
+            CHECK(row(i) == ICO_ACH_LOCKED && unlocked_count() == before);
+            continue;
+        }
+        if (row(i) != ICO_ACH_UNLOCKED) {
+            fprintf(stderr, "row %d (%u) did not unlock\n", i, kRows[i].ra_id);
+        }
+        CHECK(row(i) == ICO_ACH_UNLOCKED);
+        CHECK(unlocked_count() == before + 1);
+        CHECK(row_key_count(i) == 1);
+        fire(i, clear);
+        CHECK(row_key_count(i) == 1 && unlocked_count() == before + 1);
+    }
+    g.game_clear = 0;
+
+    /* the conditions' other sides, each from a fresh file */
+    for (i = 0; i < ICO_ACH_COUNT; i++) {
+        const int f = row_flag(i);
+
+        if (!row_on_disc(i) || f < 0) {
+            continue;
+        }
+        /* a save's flags arrive at the title (the card's load): not new */
+        each_start("each_title");
+        g.stage_no = R->stage_title;
+        ticks(1);
+        flag(f, 1);
+        ticks(1);
+        stage(ST_PLAY);
         ticks(2);
-        CHECK(st("shore_secret") == ICO_ACH_LOCKED);
-        CHECK(file_count("[unlocked.shore_secret]") == 0);
-        flag(354, 0);
+        CHECK(row(i) == ICO_ACH_LOCKED);
+        /* nor in the load's tick (layout la_load_processing) */
+        each_start("each_load");
+        g.layout = R->layout_load;
+        flag(f, 1);
         ticks(1);
+        g.layout = R->layout_play;
+        ticks(2);
+        CHECK(row(i) == ICO_ACH_LOCKED);
+        /* a save state's load brings it in: the view rebases, not new */
+        each_start("each_state");
+        flag(f, 1);
+        ico_gs_rebaseline();
+        ticks(2);
+        CHECK(row(i) == ICO_ACH_LOCKED);
     }
-
-    EXPECT_UNLOCK("first_shadow", kills(1));
-    kills_until_one_short(25);
-    CHECK(stats().enemies == 24);
-    CHECK(st("shadows_25") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("shadows_25", kills(1));
-    kills_until_one_short(100);
-    CHECK(st("shadows_100") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("shadows_100", kills(1));
-    CHECK(stats().enemies == 101);
-
-    g.girl_present = 1;
-    g.yorda_carried_by_enemy = 1;
-    ticks(2);
-    CHECK(st("rescue") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("rescue", (g.yorda_carried_by_enemy = 0, ticks(1)));
-
-    /* hand time: 40 ms a tick at 25 Hz, paused time not counted */
-    {
-        unsigned long long before = stats().hand_ms;
-
-        g.hand_held = 1;
-        g.system_status[5] = 1;
-        ticks(20000);
-        CHECK(stats().hand_ms == before);
-        g.system_status[5] = 0;
-        ticks(1);
-        CHECK(stats().hand_ms == before + 40);
-    }
-    hand_until_one_short(HAND_MS_10);
-    CHECK(st("hand_10_minutes") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("hand_10_minutes", ticks(1));
-    hand_until_one_short(HAND_MS_60);
-    CHECK(st("hand_60_minutes") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("hand_60_minutes", ticks(1));
-    g.hand_held = 0;
-
-    EXPECT_UNLOCK("first_save", save_on(1203));
-    save_on(1203); /* the same couch again */
-    save_on(1450);
-    save_on(-1); /* not on a couch (the ending's save) */
-    save_on(1461);
-    save_on(1470);
-    CHECK(stats().sofas == 4);
-    CHECK(st("couches_5") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("couches_5", save_on(1500));
-
-    EXPECT_UNLOCK("sword", (g.weapon_kind = 4, ticks(1)));
-    g.weapon_kind = 1;
-    EXPECT_UNLOCK("queen_sword", (ico_gs_signal(ICO_GS_EV_WEAPON, 5), ticks(1)));
-    EXPECT_UNLOCK("light_blade", (g.weapon_kind = 9, ticks(1)));
-    g.weapon_kind = 0;
-    CHECK(ico_ach_hidden(ico_ach_find("light_blade")));
-
-    /* challenges: a run from a new game */
-    new_game();
-    stage(4);
-    ico_gs_signal(ICO_GS_EV_YORDA_GRABBED, 3757);
-    ticks(1);
-    ico_gs_signal(ICO_GS_EV_GAME_OVER, 0);
-    ticks(1);
-    /* Extras > Credits opens once "finish" is unlocked */
-    CHECK(!ico_credits_unlocked());
-    ending(0, 4 * 3600);
-    CHECK(st("finish") == ICO_ACH_UNLOCKED);
-    CHECK(ico_credits_unlocked());
-    CHECK(st("never_taken") == ICO_ACH_LOCKED);
-    CHECK(st("unbroken") == ICO_ACH_LOCKED);
-    CHECK(st("swift") == ICO_ACH_LOCKED);
-    CHECK(st("finish_again") == ICO_ACH_LOCKED);
-    /* a loaded game is not a run from a new game */
-    new_game();
-    g.layout = R->layout_load;
-    ticks(1);
-    g.layout = R->layout_play;
-    ending(0, 3600);
-    CHECK(st("never_taken") == ICO_ACH_LOCKED && st("unbroken") == ICO_ACH_LOCKED);
-    CHECK(st("swift") == ICO_ACH_UNLOCKED);
-    new_game();
-    EXPECT_UNLOCK("never_taken", ending(0, 5 * 3600));
-    CHECK(st("unbroken") == ICO_ACH_UNLOCKED);
-    EXPECT_UNLOCK("finish_again", ending(1, 5 * 3600));
-    /* "finish" and "unbroken" were checked by the runs above */
-    CHECK(file_count("[unlocked.finish]") == 1);
-    CHECK(file_count("[unlocked.unbroken]") == 1);
-    CHECK(file_count("[unlocked.swift]") == 1);
-
-    /* every achievement has strings in every language */
-    {
-        int i, l;
-
-        for (i = 0; i < ico_ach_count(); i++) {
-            /* all unlocked above, but the beach secret on a disc without one */
-            if (R->gflag_beach_secret < 0 && strcmp(ico_ach_id(i), "shore_secret") == 0) {
-                CHECK(st(ico_ach_id(i)) == ICO_ACH_LOCKED);
-            } else {
-                CHECK(st(ico_ach_id(i)) == ICO_ACH_UNLOCKED);
-            }
-            for (l = 0; l < UI_LANG_COUNT; l++) {
-                CHECK(ui_str_in((UiLang)l, (UiStrId)ico_ach_title_str(i))[0] != '\0');
-                CHECK(ui_str_in((UiLang)l, (UiStrId)ico_ach_desc_str(i))[0] != '\0');
+    /* New Game only, New Game+ only */
+    for (i = 0; i < ICO_ACH_COUNT; i++) {
+        if (!row_on_disc(i) ||
+            (kRows[i].kind != K_MACE && kRows[i].kind != K_LIGHT && kRows[i].kind != K_MELON)) {
+            continue;
+        }
+        each_start("each_clear");
+        fire(i, kRows[i].kind == K_MACE); /* the other kind of game */
+        CHECK(row(i) == ICO_ACH_LOCKED);
+        for (k = 0; k < ICO_ACH_COUNT; k++) {
+            if (k != i && row(k) == ICO_ACH_UNLOCKED) {
+                CHECK((kRows[k].kind == K_MACE || kRows[k].kind == K_LIGHT) &&
+                      row_flag(k) == row_flag(i));
             }
         }
     }
+    /* the light sword picked up unlocks it where the disc has it */
+    each_start("each_light");
+    ico_gs_signal(ICO_GS_EV_WEAPON, 8);
+    ticks(1);
+    CHECK(row(16) == (R->ach_flags[ICO_AF_LIGHT_SWORD] >= 0 ? ICO_ACH_UNLOCKED : ICO_ACH_LOCKED));
+    /* the Queen's sword picked up */
+    each_start("each_qsword");
+    ico_gs_signal(ICO_GS_EV_WEAPON, 5);
+    ticks(1);
+    CHECK(row(26) == ICO_ACH_UNLOCKED && unlocked_count() == 1);
+    /* another weapon is not the sword */
+    each_start("each_stick");
+    ico_gs_signal(ICO_GS_EV_WEAPON, 1);
+    ticks(1);
+    CHECK(unlocked_count() == 0);
+    /* Master of the Castle: 2 h of play time, not a second more */
+    each_start("each_master");
+    ending(0, 2 * 3600 + 1);
+    CHECK(row(31) == ICO_ACH_LOCKED && row(29) == ICO_ACH_UNLOCKED);
+    ending(1, 2 * 3600);
+    CHECK(row(31) == ICO_ACH_UNLOCKED);
 }
 
-/* --- suspension ------------------------------------------------------------------ */
-
+/* developer mode, start_stage and the Extras credits suspend the rows for
+   the rest of the run; yorda_safe does not */
 static void test_suspended(void)
 {
-    start("suspended");
-    /* developer mode: nothing unlocks, no counter advances, no popup */
+    const int f = R->ach_flags[ICO_AF_GATE_ESCAPE];
+
+    each_start("suspended");
     ico_opt_set_developer_mode(1);
-    stage(ST_WINDMILL);
-    kills(3);
-    g.hand_held = 1;
-    ticks(5);
-    g.hand_held = 0;
-    CHECK(st("windmill") == ICO_ACH_LOCKED && st("first_shadow") == ICO_ACH_LOCKED);
-    CHECK(st("hand_in_hand") == ICO_ACH_LOCKED);
-    CHECK(stats().enemies == 0 && stats().hand_ms == 0);
-    CHECK(s_pushes == 0 && file_count("[unlocked.") <= 0);
+    flag(f, 1);
+    ticks(1);
+    CHECK(row(4) == ICO_ACH_LOCKED && s_pushes == 0 && file_count("[unlocked.") <= 0);
     /* switched off in the same run: still suspended */
     ico_opt_set_developer_mode(0);
-    stage(16);
-    stage(ST_WINDMILL);
-    kills(1);
-    CHECK(st("windmill") == ICO_ACH_LOCKED && stats().enemies == 0);
-    /* a new run without it: progress resumes and unlocks, once */
+    flag(f, 0);
+    ticks(1);
+    flag(f, 1);
+    ticks(1);
+    CHECK(row(4) == ICO_ACH_LOCKED);
+    /* a new run without it: unlocks */
     new_game();
-    stage(ST_WINDMILL);
-    kills(1);
-    CHECK(st("windmill") == ICO_ACH_UNLOCKED && st("first_shadow") == ICO_ACH_UNLOCKED);
-    CHECK(stats().enemies == 1 && file_count("[unlocked.windmill]") == 1);
-    CHECK(s_pushes == 1 && strstr(s_last_body, "Assisted") == NULL);
-    /* the Extras credits' playback of the ending suspends too, for the rest
-       of the run, as developer mode does */
+    stage(ST_PLAY);
+    flag(f, 0);
+    ticks(1);
+    flag(f, 1);
+    ticks(1);
+    CHECK(row(4) == ICO_ACH_UNLOCKED && file_count("[unlocked.ra_382738]") == 1);
+    /* the Extras credits' playback of the ending */
     new_game();
     ico_credits_set_active(1);
-    stage(ST_BEACH);
-    CHECK(st("shore") == ICO_ACH_LOCKED);
+    ending(0, 3600);
+    CHECK(row(29) == ICO_ACH_LOCKED);
     ico_credits_set_active(0);
-    stage(38);
-    stage(ST_BEACH);
-    CHECK(st("shore") == ICO_ACH_LOCKED);
+    ending(0, 3600);
+    CHECK(row(29) == ICO_ACH_LOCKED);
     new_game();
-    stage(ST_BEACH);
-    CHECK(st("shore") == ICO_ACH_UNLOCKED);
-    /* start_stage suspends too */
+    ending(0, 3600);
+    CHECK(row(29) == ICO_ACH_UNLOCKED);
 #ifndef _WIN32
     new_game();
-    {
-        char queen[16];
-
-        snprintf(queen, sizeof(queen), "%d", ST_QUEEN);
-        setenv("ICO_START_STAGE", queen, 1);
-    }
-    stage(ST_QUEEN);
-    kills(1);
-    CHECK(st("queen") == ICO_ACH_LOCKED && stats().enemies == 1);
-    unsetenv("ICO_START_STAGE");
+    setenv("ICO_START_STAGE", "37", 1);
+    stage(ST_PLAY);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
     ticks(1);
-    stage(ST_QUEEN);
-    CHECK(st("queen") == ICO_ACH_LOCKED); /* the run is still suspended */
+    CHECK(row(11) == ICO_ACH_LOCKED);
+    unsetenv("ICO_START_STAGE");
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(1);
+    CHECK(row(11) == ICO_ACH_LOCKED); /* the run is still suspended */
     new_game();
-    stage(ST_QUEEN);
-    CHECK(st("queen") == ICO_ACH_UNLOCKED);
+    stage(ST_PLAY);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(1);
+    CHECK(row(11) == ICO_ACH_UNLOCKED);
 #endif
-}
-
-/* yorda_safe is not an assist: its progress and unlocks count */
-static void test_yorda_safe_counts(void)
-{
-    start("yorda_safe");
-    new_game();
+    /* yorda_safe is not an assist */
+    each_start("yorda_safe");
     ico_opt_set_yorda_safe(1);
-    stage(ST_GATE);
-    CHECK(st("gate") == ICO_ACH_UNLOCKED);
-    kills(25);
-    CHECK(stats().enemies == 25 && st("shadows_25") == ICO_ACH_UNLOCKED);
-    stage(ST_SYMMETRY_L);
-    stage(ST_SYMMETRY_R);
-    CHECK(st("east_and_west") == ICO_ACH_UNLOCKED);
-    CHECK(file_count("[unlocked.gate]") == 1);
-    CHECK(!ico_gs_run_suspended());
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(1);
+    CHECK(row(11) == ICO_ACH_UNLOCKED && !ico_gs_run_suspended());
+    ico_opt_set_yorda_safe(0);
 }
 
 /* --- the file -------------------------------------------------------------------- */
@@ -935,43 +942,36 @@ static void test_persistence(void)
 {
     IcoAchStats a, b;
     int i;
-    int states[64];
-    long long times[64];
-    unsigned int plays[64];
-    int n;
+    int states[ICO_ACH_COUNT];
+    long long times[ICO_ACH_COUNT];
+    unsigned int plays[ICO_ACH_COUNT];
 
-    start("persist");
-    new_game();
+    each_start("persist");
     g.mc_preview[PLAY] = 50 * 754;
-    stage(ST_GATE);
-    stage(ST_WINDMILL);
-    kills(3);
-    save_on(77);
-    g.girl_present = 1;
-    g.hand_held = 1;
-    ticks(10);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(1);
+    ending(0, 754);
     ico_ach_flush();
     ico_ach_stats(&a);
-    CHECK(a.enemies == 3 && a.saves == 1 && a.sofas == 1 && a.hand_ms >= 400);
-    n = ico_ach_count();
-    for (i = 0; i < n; i++) {
+    CHECK(a.clears == 1);
+    for (i = 0; i < ICO_ACH_COUNT; i++) {
         states[i] = (int)ico_ach_state(i);
         times[i] = ico_ach_time(i);
         plays[i] = ico_ach_play_time(i);
     }
-    CHECK(ico_ach_state(ico_ach_find("gate")) == ICO_ACH_UNLOCKED);
-    CHECK(ico_ach_time(ico_ach_find("gate")) == fixed_clock());
-    CHECK(ico_ach_play_time(ico_ach_find("gate")) == 754);
+    CHECK(row(11) == ICO_ACH_UNLOCKED && ico_ach_time(11) == fixed_clock());
+    CHECK(ico_ach_play_time(11) == 754 && ico_ach_time(0) == 0 && ico_ach_play_time(0) == 0);
+    CHECK(file_count("[unlocked.ra_382745]") == 1 && file_count("[unlocked.ra_382763]") == 1);
     CHECK(file_count("time = \"2025-10-05T12:00:00Z\"") >= 2);
-    CHECK(file_count("category") == 0);
-    CHECK(file_count("play_time = 754") >= 2);
+    CHECK(file_count("play_time = 754") >= 2 && file_count("version = 3") == 1);
+    CHECK(file_count("clears = 1") == 1);
 
     /* read back */
     ico_config_reset(s_no_config, s_no_config);
     ico_ach_init(s_path);
     ico_ach_stats(&b);
     CHECK(memcmp(&a, &b, sizeof(a)) == 0);
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < ICO_ACH_COUNT; i++) {
         CHECK((int)ico_ach_state(i) == states[i]);
         CHECK(ico_ach_time(i) == times[i]);
         CHECK(ico_ach_play_time(i) == plays[i]);
@@ -979,17 +979,174 @@ static void test_persistence(void)
     /* unlocked ones stay unlocked: no second record, no popup */
     s_pushes = 0;
     ico_gs_set_sampler(sampler);
-    g.stage_no = ST_GATE;
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
     ticks(2);
-    CHECK(s_pushes == 0);
-    CHECK(file_count("[unlocked.gate]") == 1);
+    CHECK(s_pushes == 0 && file_count("[unlocked.ra_382745]") == 1);
     /* a missing file is an empty record */
     remove(s_path);
     ico_ach_init(s_path);
-    CHECK(ico_ach_state(ico_ach_find("gate")) == ICO_ACH_LOCKED);
+    CHECK(row(11) == ICO_ACH_LOCKED);
 }
 
-/* --- the opening's parts ------------------------------------------------------ */
+/* The retired list's file (version 2, the port's own 30): its unlocks are
+   dropped once at the first read, the counters and the save slots' run
+   entries kept; the new version is written at once, so a second start
+   drops nothing (the file's text is the proof: no [unlocked.*] of the old
+   ids, version 3, the old counters' lines as they were) */
+static void test_reset(void)
+{
+    static const char kOld[] = "version = 2\n"
+                               "[stats]\n"
+                               "enemies = 120\n"
+                               "hand_ms = 4000000\n"
+                               "saves = 9\n"
+                               "clears = 4\n"
+                               "couches = \"12,17\"\n"
+                               "stages = \"00000000000000000000000000008804\"\n"
+                               "[run]\n"
+                               "slot_2_sum = 55\n"
+                               "slot_2_fresh = true\n"
+                               "slot_2_saves = 3\n"
+                               "slot_2_enemies = 7\n"
+                               "[unlocked.gate]\n"
+                               "time = \"2025-10-05T12:00:00Z\"\n"
+                               "play_time = 1\n"
+                               "[unlocked.finish]\n"
+                               "time = \"2025-10-05T12:00:00Z\"\n"
+                               "play_time = 2\n"
+                               "[unlocked.shore_secret]\n"
+                               "time = \"2025-10-05T12:00:00Z\"\n"
+                               "play_time = 3\n";
+    IcoAchStats a;
+    FILE *f;
+    int i;
+
+    snprintf(s_path, sizeof(s_path), "%s/reset.toml", s_dir);
+    f = fopen(s_path, "wb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    fputs(kOld, f);
+    fclose(f);
+    ico_config_reset(s_no_config, s_no_config);
+    ico_ach_init(s_path);
+    ico_ach_set_clock(fixed_clock);
+    ico_gs_reset();
+    ico_gs_set_sampler(sampler);
+    fresh_world();
+    ticks(1);
+    CHECK(unlocked_count() == 0);
+    ico_ach_stats(&a);
+    CHECK(a.clears == 4);
+    CHECK(file_count("[unlocked.") == 0 && file_count("version = 3") == 1);
+    CHECK(file_count("enemies = 120") == 1 && file_count("hand_ms = 4000000") == 1);
+    if (ico_region == ICO_REGION_PAL) {
+        CHECK(file_count("stages = \"00000000000000000000000000008804\"") == 1);
+    }
+    /* the run entry answers its save (European keys: the European disc) */
+    CHECK(ico_ach_slot_loaded(2, 55u) == (ico_region == ICO_REGION_PAL));
+    /* the credits stay unlocked for a player who saw the ending */
+    CHECK(ico_credits_unlocked());
+    /* a second start: nothing to drop, the record as it was */
+    ico_ach_init(s_path);
+    CHECK(unlocked_count() == 0 && file_count("version = 3") == 1);
+    /* a new unlock after the reset is the new list's */
+    stage(ST_PLAY);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(1);
+    CHECK(file_count("[unlocked.ra_382745]") == 1);
+    ico_ach_init(s_path);
+    for (i = 0; i < ICO_ACH_COUNT; i++) {
+        CHECK(row(i) == (i == 11 ? ICO_ACH_UNLOCKED : ICO_ACH_LOCKED));
+    }
+    /* a file of version 1 (no version key) is the old list's too */
+    f = fopen(s_path, "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fputs("[stats]\nclears = 1\n[unlocked.queen]\ntime = \"2025-10-05T12:00:00Z\"\n", f);
+        fclose(f);
+    }
+    ico_ach_reread_file();
+    ico_ach_init(s_path);
+    CHECK(unlocked_count() == 0 && file_count("[unlocked.") == 0);
+}
+
+/* --- one unlock, one popup ------------------------------------------------------- */
+
+static int remote(unsigned id)
+{
+    return ico_ach_remote_unlocked(id, "Server title", "Server text");
+}
+
+/* the server's text for one id (the port's popup of a row uses it when the
+   set gives one) */
+static int remote_text(unsigned ra_id, char *title, size_t title_n, char *desc, size_t desc_n)
+{
+    if (ra_id != 382755) {
+        return 0;
+    }
+    snprintf(title, title_n, "Second gate, server");
+    snprintf(desc, desc_n, "The server's words");
+    return 1;
+}
+
+/* The port first, RetroAchievements' notice within ICO_ACH_PAIR_SECONDS:
+   one popup (the port's); after the window: a second.  RetroAchievements
+   first: its popup, the row unlocked locally from the account, the port's
+   own condition later shows nothing.  Only RetroAchievements, or an id the
+   list has not: one popup each.  The popup queue full: offered again.  The
+   port's popup is the server's text when the set gives one. */
+static void test_pairing(void)
+{
+    each_start("pairing");
+    CHECK(ICO_ACH_PAIR_SECONDS == 60);
+    CHECK(ico_ach_pair_ticks() == 60 * ico_gs_tick_hz());
+    s_pushes = 0;
+    flag(R->ach_flags[ICO_AF_GATE_ESCAPE], 1);
+    ticks(1);
+    CHECK(s_pushes == 1 && row(4) == ICO_ACH_UNLOCKED);
+    ticks(10);
+    CHECK(remote(382738) == 0 && s_pushes == 1);
+    /* the window's edge: still one */
+    flag(R->gflag_queen_dead, 1);
+    ticks(ico_ach_popup_gap_ticks() + 1);
+    CHECK(s_pushes == 2 && row(28) == ICO_ACH_UNLOCKED);
+    ticks(ico_ach_pair_ticks() - ico_ach_popup_gap_ticks() - 1);
+    CHECK(remote(382762) == 0 && s_pushes == 2);
+    /* past the window: RetroAchievements' notice shows too */
+    flag(R->ach_flags[ICO_AF_GRAVE_WAY], 1);
+    ticks(1);
+    CHECK(s_pushes == 3);
+    ticks(ico_ach_pair_ticks() + 1);
+    CHECK(remote(382739) == 0 && s_pushes == 4);
+    /* RetroAchievements first: its popup, the row unlocked from the
+       account; the port's condition later, near or far: nothing */
+    CHECK(remote(382745) == 0 && s_pushes == 5 && strcmp(s_last_title, "Server title") == 0);
+    CHECK(row(11) == ICO_ACH_UNLOCKED && ico_ach_from_account(11));
+    ticks(5);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(ico_ach_popup_gap_ticks() * 2);
+    CHECK(s_pushes == 5 && ico_ach_pending_popups() == 0);
+    /* only RetroAchievements (a disc or a moment the port missed), and an
+       id the list has not: one popup each */
+    CHECK(remote(382734) == 0 && remote(1) == 0 && s_pushes == 7);
+    CHECK(row(0) == ICO_ACH_UNLOCKED && ico_ach_from_account(0));
+    /* the popup queue full: offered again, not yet unlocked */
+    s_push_full = 1;
+    CHECK(remote(382735) == -1 && row(1) == ICO_ACH_LOCKED);
+    s_push_full = 0;
+    CHECK(remote(382735) == 0 && s_pushes == 8 && row(1) == ICO_ACH_UNLOCKED);
+    /* the port's popup in the server's words when the set gives them */
+    ico_ach_set_remote_text(remote_text);
+    flag(R->ach_flags[ICO_AF_GATE_2], 1);
+    ticks(ico_ach_popup_gap_ticks() * 2);
+    CHECK(s_pushes == 9 && strcmp(s_last_title, "Second gate, server") == 0 &&
+          strcmp(s_last_body, "The server's words") == 0);
+    ico_ach_set_remote_text(NULL);
+}
+
+/* --- the opening's parts (the run's record, no achievement) ------------------ */
 
 static void test_opening(void)
 {
@@ -997,26 +1154,18 @@ static void test_opening(void)
 
     start("opening");
     for (p = 1; p <= ICO_GS_OPENING_PARTS; p++) {
-        /* each part skipped on its own keeps it locked, with a part unseen
-           too */
+        /* each part skipped on its own: recorded, with a part unseen too */
         new_game();
         opening(p);
-        CHECK(st("opening") == ICO_ACH_LOCKED);
         CHECK(ico_gs_run_opening_skipped() == 1);
         new_game();
         opening_parts(0, 0x1Fu & ~(1u << (p - 1)));
-        CHECK(st("opening") == ICO_ACH_LOCKED);
         CHECK(ico_gs_run_opening_parts() == (0x1Fu & ~(1u << (p - 1))));
     }
-    /* four parts watched do not unlock; the fifth does, at its end */
     new_game();
     opening_parts(0, 0x0Fu);
-    CHECK(st("opening") == ICO_ACH_LOCKED);
-    EXPECT_UNLOCK("opening", opening_parts(0, 0x10u));
-    CHECK(ico_gs_run_opening_parts() == 0x1Fu);
-    start("opening_loaded");
-    opening(0); /* without a new game */
-    CHECK(st("opening") == ICO_ACH_LOCKED);
+    opening_parts(0, 0x10u);
+    CHECK(ico_gs_run_opening_parts() == 0x1Fu && ico_gs_run_opening_skipped() == 0);
 }
 
 /* --- run state per save slot ------------------------------------------------------- */
@@ -1033,7 +1182,7 @@ static void test_run_slots(void)
     start("runslots");
     new_game();
     opening_parts(0, 0x07u);
-    g.stage_no = ST_GATE;
+    g.stage_no = ST_PLAY;
     ico_gs_signal(ICO_GS_EV_YORDA_GRABBED, 5);
     ico_gs_signal(ICO_GS_EV_GAME_OVER, 0);
     ico_gs_signal(ICO_GS_EV_GAME_OVER, 0);
@@ -1077,11 +1226,7 @@ static void test_run_slots(void)
     CHECK(ico_ach_slot_loaded(-1, 0u) == 0);
     CHECK(ico_gs_run_fresh() == 0);
 
-    /* the fresh-run challenges across the quit: the ending of a restored
-       run with a capture and game overs unlocks neither */
     CHECK(ico_ach_slot_loaded(4, 77u) == 1);
-    ending(0, 3600);
-    CHECK(st("never_taken") == ICO_ACH_LOCKED && st("unbroken") == ICO_ACH_LOCKED);
 
     /* a skipped part and a suspended run are kept too */
     start("runslots2");
@@ -1125,9 +1270,7 @@ static void test_run_slots(void)
     ico_gs_set_sampler(sampler);
     fresh_world();
     ticks(1);
-    CHECK(ico_ach_slot_loaded(6, 9u) == 1);
-    ending(0, 3600);
-    CHECK(st("never_taken") == ICO_ACH_UNLOCKED && st("unbroken") == ICO_ACH_UNLOCKED);
+    CHECK(ico_ach_slot_loaded(6, 9u) == 1 && ico_gs_run_fresh() == 1);
 }
 
 /* The journey's saves and enemies defeated (the pause menu's lines): counted
@@ -1140,7 +1283,7 @@ static void test_run_counts(void)
 
     start("runcounts");
     new_game();
-    g.stage_no = ST_GATE;
+    g.stage_no = ST_PLAY;
     ticks(1);
     kills(3);
     CHECK(ico_gs_run_enemies() == 3 && ico_gs_enemies_killed() == 3);
@@ -1175,7 +1318,7 @@ static void test_run_counts(void)
     CHECK(ico_gs_saves() == 0 && ico_gs_enemies_killed() == 1);
     /* a New Game starts from nothing */
     new_game();
-    g.stage_no = ST_GATE;
+    g.stage_no = ST_PLAY;
     ticks(1);
     kills(2);
     save_on(331);
@@ -1230,33 +1373,81 @@ static void test_run_counts(void)
         CHECK(ico_ach_slot_loaded(7, 71u) == 1);
         new_game();
         CHECK(!ico_gs_run_partial());
-        g.stage_no = ST_GATE;
+        g.stage_no = ST_PLAY;
         ticks(1);
         save_slot(7, 72u);
         CHECK(ico_ach_slot_loaded(7, 72u) == 1 && !ico_gs_run_partial());
     }
 }
 
-/* --- the two discs ------------------------------------------------------------ */
+/* --- the account's unlocks ------------------------------------------------------- */
 
-/* a visited set as achievements.toml writes it (achievements.c hex_set: the
-   128 bits as 32 hex digits, stage 0 the lowest bit) with stages a, b, c */
-static void stages_hex(char *out, size_t size, int a, int b, int c)
+/* The owner's rule: what RetroAchievements has unlocked for the signed-in
+   account is unlocked in the port's list too (ra_host.c hands the ids over
+   at the set's load): with the account's time, play time 0, no popup, one
+   write and one log line; ids the list has not are ignored, rows already
+   unlocked keep their own record; a second hand-over (another load, another
+   account) adds nothing and writes nothing.  An unlock now (the notice)
+   unlocks the row too, with one popup.  The marks survive a restart (a
+   sign-out changes nothing in the file). */
+static void test_carry(void)
 {
-    unsigned long long w[2] = {0, 0};
-    const int s3[3] = {a, b, c};
-    int i;
+    static const unsigned kIds[4] = {382734, 382745, 999, 382738};
+    static const long long kTimes[4] = {1700000000LL, 0, 5, 1700000100LL};
+    unsigned int sub0, wr0, rep0, sub, wr, rep;
+    const int f = R->ach_flags[ICO_AF_GATE_ESCAPE];
 
-    for (i = 0; i < 3; i++) {
-        w[s3[i] >> 6] |= 1ull << (s3[i] & 63);
-    }
-    snprintf(out, size, "%016llx%016llx", w[1], w[0]);
+    each_start("carry");
+    /* row 4 (Explosive Entrance) earned here first: kept as the port's */
+    flag(f, 1);
+    ticks(ico_ach_popup_gap_ticks() + 1);
+    CHECK(row(4) == ICO_ACH_UNLOCKED && !ico_ach_from_account(4));
+    s_pushes = 0;
+    ico_ach_writer_idle();
+    ico_ach_writer_counts(&sub0, &wr0, &rep0);
+    CHECK(ico_ach_account_unlocks(kIds, kTimes, 4) == 2);
+    ico_ach_writer_idle();
+    ico_ach_writer_counts(&sub, &wr, &rep);
+    CHECK(sub == sub0 + 1);
+    ticks(ico_ach_popup_gap_ticks() * 2);
+    CHECK(s_pushes == 0 && ico_ach_pending_popups() == 0);
+    CHECK(row(0) == ICO_ACH_UNLOCKED && ico_ach_from_account(0) &&
+          ico_ach_time(0) == 1700000000LL && ico_ach_play_time(0) == 0);
+    CHECK(row(11) == ICO_ACH_UNLOCKED && ico_ach_from_account(11) &&
+          ico_ach_time(11) == fixed_clock());
+    CHECK(!ico_ach_from_account(4) && ico_ach_time(4) == fixed_clock());
+    CHECK(file_count("account = true") == 2 && file_count("[unlocked.ra_382734]") == 1);
+    /* again: nothing new, nothing written */
+    CHECK(ico_ach_account_unlocks(kIds, kTimes, 4) == 0);
+    ico_ach_writer_idle();
+    ico_ach_writer_counts(&sub, &wr, &rep);
+    CHECK(sub == sub0 + 1);
+    /* the port's own condition for a carried row: no popup */
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(ico_ach_popup_gap_ticks() * 2);
+    CHECK(s_pushes == 0);
+    /* an unlock on the account now: one popup, the row unlocked locally */
+    CHECK(ico_ach_remote_unlocked(382762, "Long Live the Queen", "Server text") == 0);
+    CHECK(s_pushes == 1 && row(28) == ICO_ACH_UNLOCKED && ico_ach_from_account(28));
+    flag(R->gflag_queen_dead, 1);
+    ticks(ico_ach_popup_gap_ticks() * 2);
+    CHECK(s_pushes == 1);
+    /* a restart (signed out or not): the marks stay */
+    ico_ach_flush();
+    ico_ach_init(s_path);
+    CHECK(row(0) == ICO_ACH_UNLOCKED && ico_ach_from_account(0) && ico_ach_time(0) == 1700000000LL);
+    CHECK(row(28) == ICO_ACH_UNLOCKED && ico_ach_from_account(28));
+    CHECK(row(4) == ICO_ACH_UNLOCKED && !ico_ach_from_account(4));
+    CHECK(ico_ach_account_unlocks(NULL, NULL, 0) == 0);
 }
 
-/* The file holds both discs: each disc's visited stages and per-slot runs
-   are its own keys (its stage rows and its saves are its own), the
-   unlocks and the counters one set for the player. The selected disc
-   reads and writes its keys; the other disc's stay as the file has them. */
+/* --- the discs ------------------------------------------------------------------- */
+
+/* The file holds every disc: each disc's visited stages and per-slot runs
+   are its own keys, the unlocks one set for the player (RetroAchievements'
+   ids carry no disc).  The selected disc reads and writes its keys; the
+   other disc's stay as the file has them.  The popup gap is 5 s of Main
+   ticks: 125 at 25 Hz, 150 at 30 Hz. */
 static void test_discs(void)
 {
     const int me = ico_region;
@@ -1267,27 +1458,17 @@ static void test_discs(void)
     const char *otherPfx = ico_region_at(other)->key_prefix;
     char key[96];
     char want[128];
-    char mine[40];
     IcoToml *t;
 
-    /* the set this disc writes below: stage 2 (fresh_world), its gate and
-       its windmill; 0x8804 with the European numbers 2, 11 and 15 */
-    stages_hex(mine, sizeof(mine), 2, 11, 15);
-    CHECK(strcmp(mine, "00000000000000000000000000008804") == 0);
-    stages_hex(mine, sizeof(mine), 2, ST_GATE, ST_WINDMILL);
-
-    /* the popup gap is 5 s of Main ticks: 125 at 25 Hz (the European
-       disc's 50 Hz mode), 150 at 30 Hz (60 Hz: the Japanese disc, and the
-       European disc's 60 Hz mode) */
-    start("discs");
+    each_start("discs");
     CHECK(ico_gs_tick_hz() == 25 && ico_ach_popup_gap_ticks() == 125);
     g.system_status[0] = 0;
     ticks(1);
     CHECK(ico_gs_tick_hz() == 30 && ico_ach_popup_gap_ticks() == 150);
     s_pushes = 0;
-    g.stage_no = ST_GATE; /* gate: shown now */
+    flag(R->ach_flags[ICO_AF_GATE_ESCAPE], 1); /* shown now */
     ticks(1);
-    g.stage_no = ST_GRAVE; /* grave: waits the gap */
+    flag(R->ach_flags[ICO_AF_GRAVE_WAY], 1); /* waits the gap */
     ticks(1);
     CHECK(s_pushes == 1 && ico_ach_pending_popups() == 1);
     ticks(150 - 2);
@@ -1299,22 +1480,22 @@ static void test_discs(void)
     /* the file as the other disc left it: its visited set (stage 0), a run
        in its slot 3, an unlock */
     snprintf(s_path, sizeof(s_path), "%s/discs.toml", s_dir);
-    ico_ach_writer_idle(); /* the unlocks above write in the background: let them land first */
+    ico_ach_writer_idle();
     remove(s_path);
     t = ico_toml_parse("");
     CHECK(t != NULL);
     if (t == NULL) {
         return;
     }
-    ico_toml_set_int(t, "version", 2);
+    ico_toml_set_int(t, "version", 3);
     snprintf(key, sizeof(key), "stats.stages%s", otherSfx);
     ico_toml_set_string(t, key, "00000000000000000000000000000001");
     snprintf(key, sizeof(key), "run.%sslot_3_sum", otherPfx);
     ico_toml_set_int(t, key, 4660);
     snprintf(key, sizeof(key), "run.%sslot_3_captures", otherPfx);
     ico_toml_set_int(t, key, 2);
-    ico_toml_set_string(t, "unlocked.gate.time", "2025-10-05T12:00:00Z");
-    ico_toml_set_int(t, "unlocked.gate.play_time", 1);
+    ico_toml_set_string(t, "unlocked.ra_382738.time", "2025-10-05T12:00:00Z");
+    ico_toml_set_int(t, "unlocked.ra_382738.play_time", 1);
     CHECK(ico_toml_save(t, s_path) == 0);
     ico_toml_free(t);
 
@@ -1326,24 +1507,19 @@ static void test_discs(void)
     s_pushes = 0;
     fresh_world(); /* stage 2 */
     ticks(1);
-    /* one set of unlocks: the other disc's gate is this disc's too */
-    CHECK(st("gate") == ICO_ACH_UNLOCKED);
-    g.stage_no = ST_GATE;
+    /* one set of unlocks: the other disc's is this disc's too */
+    CHECK(row(4) == ICO_ACH_UNLOCKED);
+    stage(ST_PLAY);
+    flag(R->ach_flags[ICO_AF_GATE_ESCAPE], 1);
     ticks(2);
     CHECK(s_pushes == 0);
     /* the other disc's slot 3 is not this disc's slot 3 */
     CHECK(ico_ach_slot_loaded(3, 4660u) == 0);
-    /* this disc visits its windmill and saves slot 5 */
-    g.stage_no = ST_WINDMILL;
-    ticks(1);
-    CHECK(st("windmill") == ICO_ACH_UNLOCKED);
     save_slot(5, 85u);
     ico_ach_flush();
-    /* its own keys: stages 2, its gate and its windmill in its set, the
-       other disc's set and slot as they were */
-    snprintf(want, sizeof(want), "\nstages%s = \"%s\"", meSfx, mine);
-    CHECK(file_count(want) == 1);
     snprintf(want, sizeof(want), "\nstages%s = \"00000000000000000000000000000001\"", otherSfx);
+    CHECK(file_count(want) == 1);
+    snprintf(want, sizeof(want), "\nstages%s = \"", meSfx);
     CHECK(file_count(want) == 1);
     snprintf(want, sizeof(want), "\n%sslot_5_sum = 85", mePfx);
     CHECK(file_count(want) == 1);
@@ -1351,20 +1527,8 @@ static void test_discs(void)
     CHECK(file_count(want) == 1);
     snprintf(want, sizeof(want), "\n%sslot_5_sum", otherPfx);
     CHECK(file_count(want) == 0);
-    /* the unlock keys carry no disc */
-    CHECK(file_count("[unlocked.gate]") == 1 && file_count("[unlocked.windmill]") == 1);
+    CHECK(file_count("[unlocked.ra_382738]") == 1 && file_count("version = 3") == 1);
     CHECK(file_count("unlocked.jpn") == 0 && file_count("_jpn]") == 0);
-    CHECK(file_count("unlocked.kor") == 0 && file_count("_kor]") == 0);
-    /* the two discs' keys by name: the selected one's and the other's
-       (PAL's are the bare names, the others' carry the slug) */
-    snprintf(want, sizeof(want), "\nstages%s = \"", meSfx);
-    CHECK(file_count(want) == 1);
-    snprintf(want, sizeof(want), "\nstages%s = \"", otherSfx);
-    CHECK(file_count(want) == 1);
-    snprintf(want, sizeof(want), "\n%sslot_", mePfx);
-    CHECK(file_count(want) >= 1);
-    snprintf(want, sizeof(want), "\n%sslot_", otherPfx);
-    CHECK(file_count(want) >= 1);
 
     /* the other disc reads its own: its slot 3 answers, this disc's slot 5
        does not, and its set is its own (stage 0, then 3: 0x9) */
@@ -1380,8 +1544,7 @@ static void test_discs(void)
     ico_ach_flush();
     snprintf(want, sizeof(want), "\nstages%s = \"00000000000000000000000000000009\"", otherSfx);
     CHECK(file_count(want) == 1);
-    snprintf(want, sizeof(want), "\nstages%s = \"%s\"", meSfx, mine);
-    CHECK(file_count(want) == 1);
+    CHECK(file_count("[unlocked.ra_382738]") == 1);
     ico_region = me;
     remove(s_path);
 }
@@ -1407,49 +1570,38 @@ static char *read_whole(const char *path)
     return buf;
 }
 
+/* a stage of play not seen yet: the visited set changes (written at the
+   period), nothing unlocks */
+static int s_next_stage = 20;
+
+static void new_stage(void)
+{
+    stage(s_next_stage++);
+}
+
 static void test_write_path(void)
 {
     unsigned int sub0, wr0, rep0, sub, wr, rep;
-    unsigned int hand_due;
-    char want[64];
     char *text;
     char *disk;
     char bad[700];
 
-    start("writepath");
-    new_game();
+    each_start("writepath");
     ico_ach_flush();
-    /* the first kill unlocks first_shadow, and an unlock writes at once: get
-       it out of the way so the kills below change a counter and nothing else */
-    kills(1);
-    ico_ach_writer_idle();
-    /* only the hand-held time changes: written every 60 s of Main ticks, not
-       every ICO_ACH_STATS_FLUSH_TICKS */
-    g.girl_present = 1;
-    g.hand_held = 1;
-    ticks(1);
-    hand_due = 60u * (unsigned int)ico_gs_tick_hz();
-    CHECK(ico_ach_flush_due_ticks() == (int)hand_due);
-    CHECK(hand_due > ICO_ACH_STATS_FLUSH_TICKS);
+    /* a counter's change (a stage visited) writes at the period */
     ico_ach_writer_counts(&sub0, &wr0, &rep0);
-    ticks((int)hand_due - 10);
-    ico_ach_writer_counts(&sub, &wr, &rep);
-    CHECK(sub == sub0); /* the short period has long passed: nothing was written */
-    ticks(20);
-    ico_ach_writer_counts(&sub, &wr, &rep);
-    CHECK(sub == sub0 + 1);
-    ico_ach_writer_idle();
-    CHECK(ico_ach_flush_due_ticks() == (int)hand_due); /* the write cleared the dirty mark */
-
-    /* any other change writes at the short period */
-    g.hand_held = 0;
-    kills(1);
-    CHECK(ico_ach_flush_due_ticks() == ICO_ACH_STATS_FLUSH_TICKS);
-    ico_ach_writer_counts(&sub0, &wr0, &rep0);
+    new_stage();
     ticks(ICO_ACH_STATS_FLUSH_TICKS - 20);
     ico_ach_writer_counts(&sub, &wr, &rep);
     CHECK(sub == sub0);
     ticks(40);
+    ico_ach_writer_counts(&sub, &wr, &rep);
+    CHECK(sub == sub0 + 1);
+    /* an unlock writes at once */
+    ico_ach_writer_idle();
+    ico_ach_writer_counts(&sub0, &wr0, &rep0);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    ticks(1);
     ico_ach_writer_counts(&sub, &wr, &rep);
     CHECK(sub == sub0 + 1);
 
@@ -1458,34 +1610,25 @@ static void test_write_path(void)
     ico_ach_writer_idle();
     ico_ach_writer_hold(1);
     ico_ach_writer_counts(&sub0, &wr0, &rep0);
-    kills(1);
+    new_stage();
     ticks(ICO_ACH_STATS_FLUSH_TICKS + 20);
-    kills(1);
+    new_stage();
     ticks(ICO_ACH_STATS_FLUSH_TICKS + 20);
     ico_ach_writer_counts(&sub, &wr, &rep);
     CHECK(sub == sub0 + 2);
-    CHECK(rep == rep0 + 1); /* the first waiting text was replaced */
-    CHECK(wr == wr0);       /* held: nothing was written */
+    CHECK(rep == rep0 + 1);
+    CHECK(wr == wr0);
     CHECK(ico_ach_written_text() != NULL);
     text = ico_ach_written_text() != NULL ? strdup(ico_ach_written_text()) : NULL;
-    snprintf(want, sizeof(want), "enemies = %u", stats().enemies);
-    CHECK(text != NULL && strstr(text, want) != NULL);
+    CHECK(text != NULL && strstr(text, "[unlocked.ra_382745]") != NULL);
     ico_ach_writer_hold(0);
     ico_ach_flush();
     ico_ach_writer_counts(&sub, &wr, &rep);
-    CHECK(wr == wr0 + 1); /* one file write for the two texts */
+    CHECK(wr == wr0 + 1);
     disk = read_whole(s_path);
     CHECK(disk != NULL && text != NULL && strcmp(disk, text) == 0);
     free(disk);
     free(text);
-
-    /* a flush writes a pending change and waits for it */
-    kills(1);
-    ico_ach_flush();
-    snprintf(want, sizeof(want), "enemies = %u", stats().enemies);
-    disk = read_whole(s_path);
-    CHECK(disk != NULL && strstr(disk, want) != NULL);
-    free(disk);
 
     /* a write that fails stays pending: the next period hands the text over again */
     snprintf(bad, sizeof(bad), "%s/no_such_folder_for_ach/x.toml", s_dir);
@@ -1494,14 +1637,17 @@ static void test_write_path(void)
     ico_gs_set_sampler(sampler);
     fresh_world();
     ticks(1);
-    kills(1);              /* first_shadow unlocks: its write fails at once */
-    ico_ach_writer_idle(); /* that write is over before the counts are taken */
+    new_game();
+    stage(ST_PLAY);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4); /* an unlock: its write fails at once */
+    ticks(1);
+    ico_ach_writer_idle();
     ico_ach_writer_counts(&sub0, &wr0, &rep0);
     ticks(ICO_ACH_STATS_FLUSH_TICKS + 20);
     ico_ach_writer_idle();
     ico_ach_writer_counts(&sub, &wr, &rep);
     CHECK(sub == sub0 + 1 && wr == wr0 + 1);
-    ticks(ICO_ACH_STATS_FLUSH_TICKS + 20); /* the failure was seen: pending again */
+    ticks(ICO_ACH_STATS_FLUSH_TICKS + 20);
     ico_ach_writer_counts(&sub, &wr, &rep);
     CHECK(sub == sub0 + 2);
     ico_ach_flush();
@@ -1514,24 +1660,23 @@ static void test_popups(void)
     char cfg[600];
     FILE *f;
 
-    start("popups");
+    each_start("popups");
     s_pushes = 0;
     /* three at once: one popup now, the next after the gap */
-    g.stage_no = ST_GATE;
-    ticks(1);
-    g.stage_no = ST_WINDMILL;
-    ticks(1);
-    g.stage_no = ST_GRAVE;
+    flag(R->ach_flags[ICO_AF_GATE_ESCAPE], 1);
+    flag(R->ach_flags[ICO_AF_GRAVE_WAY], 1);
+    flag(R->ach_flags[ICO_AF_GATE_1], 1);
     ticks(1);
     CHECK(s_pushes == 1);
-    CHECK(strcmp(s_last_title, ui_str_in(UI_LANG_EN, UI_STR_ACH_GATE)) == 0);
-    CHECK(strcmp(s_last_body, ui_str_in(UI_LANG_EN, UI_STR_ACH_GATE_DESC)) == 0);
+    /* in the list's order: End of All Hope, then Explosive Entrance */
+    CHECK(strcmp(s_last_title, ui_str_in(UI_LANG_EN, UI_STR_ACH_END_OF_HOPE)) == 0);
+    CHECK(strcmp(s_last_body, ui_str_in(UI_LANG_EN, UI_STR_ACH_END_OF_HOPE_DESC)) == 0);
     CHECK(ico_ach_pending_popups() == 2);
-    ticks(ico_ach_popup_gap_ticks() - 3);
+    ticks(ico_ach_popup_gap_ticks() - 1);
     CHECK(s_pushes == 1);
     ticks(1);
     CHECK(s_pushes == 2);
-    CHECK(strcmp(s_last_title, ui_str_in(UI_LANG_EN, UI_STR_ACH_WINDMILL)) == 0);
+    CHECK(strcmp(s_last_title, ui_str_in(UI_LANG_EN, UI_STR_ACH_EXPLOSIVE_ENTRANCE)) == 0);
     /* the UI queue full: kept and retried */
     s_push_full = 1;
     ticks(ico_ach_popup_gap_ticks() * 2);
@@ -1539,29 +1684,22 @@ static void test_popups(void)
     s_push_full = 0;
     ticks(1);
     CHECK(s_pushes == 3 && ico_ach_pending_popups() == 0);
-    /* the language at popup time */
-    ui_set_language(UI_LANG_DE);
-    g.stage_no = ST_WATERFALL;
-    ticks(ico_ach_popup_gap_ticks());
-    CHECK(strcmp(s_last_title, "Der Wasserfall") == 0);
-    ui_set_language(UI_LANG_EN);
     /* a long description is broken into lines of at most 44 letters */
     {
-        int i = ico_ach_find("never_taken");
+        const int i = 13; /* Familiar Venue: the longest */
         const char *d = ui_str_in(UI_LANG_EN, (UiStrId)ico_ach_desc_str(i));
         const char *b;
 
         CHECK(strlen(d) > 44);
-        new_game();
-        ending(0, 9 * 3600);
-        ticks(ico_ach_popup_gap_ticks() * 4);
+        flag(R->ach_flags[ICO_AF_DRAWBRIDGE_1], 1);
+        ticks(ico_ach_popup_gap_ticks() * 2);
         b = pushed_body(ui_str_in(UI_LANG_EN, (UiStrId)ico_ach_title_str(i)));
         CHECK(b != NULL);
         if (b != NULL) {
             const char *nl = strchr(b, '\n');
 
             CHECK(nl != NULL && nl - b <= 44 && strlen(nl + 1) <= 44);
-            CHECK(strlen(b) == strlen(d)); /* only a space became a line break */
+            CHECK(strlen(b) == strlen(d)); /* only spaces became line breaks */
         }
     }
 
@@ -1583,9 +1721,10 @@ static void test_popups(void)
     s_pushes = 0;
     fresh_world();
     ticks(1);
-    g.stage_no = ST_CLIFF;
+    stage(ST_PLAY);
+    ico_gs_signal(ICO_GS_EV_WEAPON, 4);
     ticks(ico_ach_popup_gap_ticks() * 2);
-    CHECK(st("cliff") == ICO_ACH_UNLOCKED);
+    CHECK(row(11) == ICO_ACH_UNLOCKED);
     CHECK(s_pushes == 0 && ico_ach_pending_popups() == 0);
     ico_config_reset(s_no_config, s_no_config);
 }
@@ -1610,8 +1749,10 @@ int main(int argc, char **argv)
     test_run_slots();
     test_run_counts();
     test_suspended();
-    test_yorda_safe_counts();
     test_persistence();
+    test_reset();
+    test_pairing();
+    test_carry();
     test_write_path();
     test_popups();
     test_discs();

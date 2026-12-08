@@ -44,6 +44,16 @@ struct IcoNetBackend;
    in its states, logged) */
 #define ICO_RA_HOST_PROGRESS_BYTES 65536u
 
+/* One row of the port's list, as the merged rows take it (env.local_row) */
+typedef struct IcoRaHostLocal {
+    unsigned ra_id, points;
+    const char *title, *description; /* the port's text (English) */
+    int unlocked;                    /* the port's own mark */
+    long long time;                  /* its time, seconds since 1970 */
+    unsigned play_secs;              /* the game's play time then */
+    int from_account;                /* carried over from RetroAchievements' account */
+} IcoRaHostLocal;
+
 typedef struct IcoRaHostEnv {
     IcoRaPeekFn peek;                    /* ico_gs_peek */
     const struct IcoNetBackend *backend; /* NULL: the platform's (net_backend.h) */
@@ -53,9 +63,20 @@ typedef struct IcoRaHostEnv {
     /* the disc's hash: 0 with 32 lowercase hex digits and the end in out,
        -1 with the reason in why */
     int (*disc_hash)(char out[33], char *why, size_t why_n);
-    /* shows an unlock (the server's title and description): 0, or -1 when
-       it cannot be queued now (offered again at the next vsync) */
-    int (*notice)(const char *title, const char *body);
+    /* shows an unlock (the achievement's id, the server's title and
+       description): 0, or -1 when it cannot be queued now (offered again at
+       the next vsync).  The program's (ra_host_live.c) is the port's list's
+       ico_ach_remote_unlocked: one popup when both sides unlock a row */
+    int (*notice)(unsigned int id, const char *title, const char *body);
+    /* the port's own list for the merged rows (ra_host.h IcoRaHostRow): how
+       many rows, and row i (1, or 0 for none); NULL: no rows */
+    unsigned (*local_count)(void);
+    /* the account's unlocks (ids, times in seconds since 1970, 0 none
+       given), once each time the set is loaded: the port's list takes
+       them as its own without a popup (achievements.h
+       ico_ach_account_unlocks); an unlock during play comes as notice */
+    void (*account_unlocks)(const unsigned *ids, const long long *times, unsigned n);
+    int (*local_row)(unsigned i, IcoRaHostLocal *out);
     /* milliseconds, any start (NULL: ico_thread_now_ms) */
     double (*now_ms)(void);
     /* 1 while the port's own achievements are suspended

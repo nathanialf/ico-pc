@@ -92,7 +92,11 @@ static void testTables(void)
         int missing = 0, english = 0;
         for (int id = 0; id < UI_STR_COUNT; id++) {
             const char *s = kTables[l][id];
-            if (s == NULL && community && id != UI_STR_NONE) {
+            /* the achievements' titles and descriptions (RetroAchievements'
+               English text, port/game/achievements.c) are NULL in every table
+               but English until translated, as a community table's ids are */
+            const int ach = id >= UI_STR_ACH_FIRST && id <= UI_STR_ACH_LAST;
+            if (s == NULL && (community || ach) && id != UI_STR_NONE) {
                 english++; /* not translated: English at run time */
                 CHECK(strcmp(ui_str_in((UiLang)l, (UiStrId)id), ui_strings_en[id]) == 0,
                       "%s: id %d falls back to English", kNames[l], id);
@@ -158,17 +162,17 @@ static void testTables(void)
               strcmp(ui_strings_pt_br[UI_STR_MT_NEW_GAME], "Novo Jogo") == 0,
           "pt-br: his words (%s, %s)", ui_strings_pt_br[UI_STR_SETTINGS],
           ui_strings_pt_br[UI_STR_MT_NEW_GAME]);
-    /* cobra838's corrections and fills (PR 180): the Shadow's typo, the
+    /* cobra838's corrections and fills (PR 180): the Shadow's capital (its achievement row is gone), the
        leading space the AA value is appended with, the mouse range's Full, a
        note his table has whole, a row Igor's CSV left empty, an id newer
        than the CSV */
-    CHECK(strstr(ui_strings_pt_br[UI_STR_ACH_NO_CAPTURE_DESC], "uma Sombra") != NULL &&
+    CHECK(strcmp(ui_strings_pt_br[UI_STR_MV_SHADOW], "Sombra") == 0 &&
               strcmp(ui_strings_pt_br[UI_STR_AA_UNAVAILABLE], " (desativado: indisponível)") == 0 &&
               strcmp(ui_strings_pt_br[UI_STR_VAL_RANGE_FULL], "Total") == 0 &&
               ui_strings_pt_br[UI_STR_GRAPHICS_API_NOTE] != NULL &&
               strcmp(ui_strings_pt_br[UI_STR_COLOUR_RED], "Vermelho") == 0 &&
               ui_strings_pt_br[UI_STR_OPT_GRAPHICS_ADAPTER] != NULL,
-          "pt-br: cobra838's rows (%s, [%s], %s)", ui_strings_pt_br[UI_STR_ACH_NO_CAPTURE_DESC],
+          "pt-br: cobra838's rows (%s, [%s], %s)", ui_strings_pt_br[UI_STR_MV_SHADOW],
           ui_strings_pt_br[UI_STR_AA_UNAVAILABLE], ui_strings_pt_br[UI_STR_VAL_RANGE_FULL]);
     CHECK(ui_strings_pt_br[UI_STR_EXTRAS] == NULL &&
               ui_strings_pt_br[UI_STR_VAL_ORIGINAL] == NULL &&

@@ -94,7 +94,6 @@ const IcoRegionInfo ico_region_info_jun26 = {
     .last_shipped_stage = 57, /* stageData[57] 26b4demo2 (56 is 26b4demo) */
     /* gate 11, grave 13, windmill 15, symmetry_L 18, taki 22, gondola 25,
        watertower 26, symmetry_R 27, cliff 31, queen 37, beach 39: as PAL */
-    .ach_stages = {11, 13, 15, 18, 22, 25, 26, 27, 31, 37, 39},
     .area_name_row_base = 98, /* layout_action.c _la_set_preview_info (the AUG6/JUN26 arm)
                                  lt_mask_property(n + 98) */
     /* _la_set_preview_info maps no stage on this disc (the `n == 61 -> 38`
@@ -194,6 +193,38 @@ const IcoRegionInfo ico_region_info_jun26 = {
        GetCharHeldItem is 3 is not in it); -1 for none (achievements.c must
        not test it; owed to the merge) */
     .gflag_beach_secret = -1,
+    /* the achievements' story flags (region.h ICO_AF_*): the setting site in
+       ico2/script/src/(this disc's arm) */
+    .ach_flags =
+        {
+            [ICO_AF_CAGE_FALL] = 21,       /* st13c.c:2481 */
+            [ICO_AF_BRIDGE_INTRO] = 32,    /* st17a.c:1088 */
+            [ICO_AF_TRUCK_BRIDGE] = -1,    /* no actSt08aHasi on this disc */
+            [ICO_AF_STAIRS_BOMB] = 110,    /* st07a.c:849 */
+            [ICO_AF_GATE_ESCAPE] = 116,    /* st04a.c:579 */
+            [ICO_AF_GRAVE_WAY] = 46,       /* st47a.c:1793 */
+            [ICO_AF_SHADOWS_IDOL] = 60,    /* st01b.c:373 */
+            [ICO_AF_WINDMILL_BRIDGE] = 77, /* st09a.c:230 */
+            [ICO_AF_PLAZA_DOOR] = 79,      /* st03t.c:662 */
+            [ICO_AF_STONE_CHAIN] = 252,    /* st10l.c:974 */
+            [ICO_AF_RAMPART_L_IDOL] = 135, /* st04b.c:92 */
+            [ICO_AF_REFLECTOR_E] = 117,    /* st04a.c:4717 */
+            [ICO_AF_DRAWBRIDGE_1] = 43,    /* st47a.c:746 */
+            [ICO_AF_SLUICE_DOOR] = 93,     /* st06a.c:1066 */
+            [ICO_AF_MACE] = 100,           /* st06a.c:1470 */
+            [ICO_AF_LIGHT_SWORD] = -1,     /* no light sword (weaponKind has no 8, 9) */
+            [ICO_AF_UNDERGROUND] = 107,    /* st02a.c:1246 */
+            [ICO_AF_TOWER_BUMP] = 263,     /* st10r.c:382 */
+            [ICO_AF_TOWER_IDOL] = 267,     /* st10r.c:1923 */
+            [ICO_AF_GATE_1] = 210,         /* st04r.c:1598 */
+            [ICO_AF_GATE_2] = 211,         /* st04r.c:1799 */
+            [ICO_AF_BOMB_PASSAGE] = 231,   /* st04r.c:4380 */
+            [ICO_AF_REFLECTOR_W] = 118,    /* st04a.c:4885 */
+            [ICO_AF_DRAWBRIDGE_2] = 44,    /* st47a.c:1090 */
+            [ICO_AF_ROAD_FREEDOM] = 119,   /* st04a.c:2700 */
+            [ICO_AF_QUEEN_SWORD] = 285,    /* st24a.c:88 */
+            [ICO_AF_ALTAR_IDOL] = 10,      /* st13b.c:1372 */
+        },
     .gflag_ckpt_spot = 332, /* script.c scpSekizouCheckPoint */
     .gflag_count = 352,     /* ico2/script/src/gflag.c gFlag[44]: 352 flags (PAL 50 bytes, 400;
                            credits_live.c asserts 400 on every disc: owed to the merge) */
