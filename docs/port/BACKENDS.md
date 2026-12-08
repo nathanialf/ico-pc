@@ -264,10 +264,55 @@ instead of `RHI_BACKEND_OPENGL`.
   `RHI_DT_CLASS_OPENGL` in `rhi_device_table.c`), and `rd__profile_init` says so once a start:
   `rd: profile: OpenGL ES takes the OpenGL column of the device table (no column of its own yet)`.
   The device table's line names it (`device ...; OpenGL ES; Android`).
-- Until the library has its OpenGL ES device code, `rhi_init` with the ES profile refuses at once,
-  before any window or context, with `rhi_gl: OpenGL ES: not started: this build has no OpenGL ES
-  device code yet`; the failed-start box then says `OpenGL ES: it did not start.`
-  (`rhi_start_note.c` knows `opengles`).
+- The context (`gl_create_context_es`, `gl_device.c`): an OpenGL ES 3.2 context first, then 3.1
+  (`rhi_gl: creating the OpenGL ES 3.2 context`; the driver line says `asked for 3.2, refused,
+  then 3.1` after a retry). On 3.1 every 3.2 entry point comes from its extension by the
+  extension's suffix (`gl_loader_load_es`, the ES column of `gl_loader.h`: `R` 3.1 core, `32` 3.2
+  core or its EXT/OES/KHR extension, `X` an extension only, `N` never loaded on ES). Mesa's EGL
+  answers any name with a pointer, so a feature is judged by the version and the extension list,
+  never by a non-NULL pointer; the shaders' `#version 320 es` is rewritten to `310 es` with an
+  `#extension` line per construct (`gl_glsl.c`).
+- The requirements (`gl_es_needs.c`), one line a start: `rhi_gl: OpenGL ES 3.2 requirements:
+  <item> <how it is met or MISSING>; ...; verdict: <every hard requirement met|refused>`. Hard
+  (absent: the start is refused with one line naming each missing item and what it is for, the
+  failed-start box saying `OpenGL ES: it did not start.`):
+
+  | Item | Met by |
+  |---|---|
+  | noperspective varyings | `GL_NV_shader_noperspective_interpolation` |
+  | precise | 3.2 core, else `GL_EXT_gpu_shader5` or `GL_OES_gpu_shader5` |
+  | vertex storage blocks | `GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS` at least 3 |
+  | storage bindings | `GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS` at least 4 |
+  | clip control | `GL_EXT_clip_control` |
+  | buffer storage | `GL_EXT_buffer_storage` |
+  | copy image, base vertex, indexed blend | 3.2 core, else the EXT or OES extension |
+  | RGBA16F targets | 3.2 core, else `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` |
+
+  Optional (absent: off and said in the line): texture views, sample variables, dual-source blend,
+  timestamps (`GL_EXT_disjoint_timer_query`, a disjoint result dropped), BC textures, debug output,
+  anisotropy. Replaced by the backend: the depth read (`GL_NV_read_depth`, else a draw of the
+  depth's bits with `floatBitsToUint` into an RGBA8 target, `gl_es_read.c`) and a fractional
+  viewport (`GL_OES_viewport_array`, else whole pixels, a fraction logged once). The same on every
+  ES context: the provoking vertex is the last (`RhiLimits.provokingLast`), colour read-backs read
+  RGBA bytes or words or the driver's own format, else wide and narrowed on the CPU
+  (`gl_es_pixels.c`), BGRA8 transfers are swapped on the CPU, depth textures sample through a
+  nearest sampler (ES does not filter them), LOD bias is not applied (a non-zero bias logged once).
+  `RhiLimits.vertexStorageBlocks` carries the device's count for the renderer.
+- The stages' varyings (`gl_es_iface.c`, `gl_es_pair_programs` in `gl_pipeline.c`): ES requires
+  the outputs of one separable program and the inputs of the next to match exactly by location,
+  type and qualifiers, where desktop OpenGL allows unread outputs (OpenGL ES 3.2 section 7.4.1;
+  on llvmpipe's ES context every draw of an unmatched pair failed with `GL_INVALID_OPERATION`).
+  Each (vertex, fragment) pair is relinked once from the kept ES texts with the missing
+  declarations added (`ico_es_pad_<location>`), cached per pair, and logged at the first:
+  `rhi_gl: OpenGL ES: the stages' varyings matched by declaration (the first, pipeline ...)`. A
+  pipeline without a fragment shader gets an empty fragment program padded the same way. A
+  location both stages declare differently is logged, not changed.
+- Shaders without an ES text: the compute entries, the input-attachment and interlock builds, the
+  vertex-store builds and `NO_GLSL_ES` ones ([SHADERS.md](SHADERS.md#the-opengl-es-column)); the
+  test shader `ps_depth_resolve` has none either (ESSL has no `textureSamples`).
+- Test fakes (each logged at the start): `ICO_GL_FAKE_NO_EXT=<name,...>` reads extensions away
+  from the driver's list; `ICO_GL_FAKE_VERTEX_SSBO=<n>` replaces the vertex storage block count.
+  `ICO_GL_EXPECT_CONTEXT=es3.2` or `es3.1` ends a test run on any other context.
 
 ## OpenGL 4.2
 
@@ -375,8 +420,13 @@ version line's rewrite over the whole table on the CPU; `rhi_gl_glsl` its cells;
 `shaders_glsl` fail on any 4.2 line (on the driver's own version the path never runs);
 `start_box` the box's text from the notes. `rhi_backend_select` and `rhi_backend_select_es_only`
 run the dispatcher's selection over fake tables (the names, OpenGL ES last, the aliases, the
-profile, no automatic path to OpenGL ES); `rhi_gl_profile` the real library's ES profile and its
-refusal without a context.
+profile, no automatic path to OpenGL ES); `rhi_gl_profile` the real library's ES profile without a context. `rhi_gl_es_needs` checks the
+requirement lines, the read-back plans and the varying pairing on the CPU, `rhi_gl_loader_es` the
+loader's ES column against a resolver that answers any name; on llvmpipe's OpenGL ES 3.2 `rhi_gles`
+runs `rhi_gl_test`'s cells (with the provoking vertex, both depth formats' read-back and every
+colour format's), `rhi_gles_depth_draw` the depth read by the draw, `rhi_gles_31` the 3.1 context
+(Mesa's `MESA_GLES_VERSION_OVERRIDE`), `rhi_gles_refused` the refusal with two hard extensions read
+away, and `shaders_glsl_es` compiles every ES module of the table.
 
 ## Not verified
 

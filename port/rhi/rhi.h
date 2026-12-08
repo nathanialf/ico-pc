@@ -1117,6 +1117,15 @@ typedef struct RhiLimits {
     const char *subpassWhy;
     const char *subpassVerdictFile;
     const char *subpassVerdictKey;
+    /* vertexStorageBlocks: the storage blocks a vertex shader may name
+     * (OpenGL ES GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, which ES lets be 0;
+     * the ES column's vertex shaders name up to 3, gl_es_bind.h); 0 where
+     * the backend states no bound (Vulkan, D3D12, Metal, desktop OpenGL take
+     * every one the game names).  provokingLast: a flat varying comes from
+     * the LAST vertex of a primitive (OpenGL ES has no glProvokingVertex);
+     * false for the first (D3D's rule, every other backend) */
+    uint32_t vertexStorageBlocks;
+    bool provokingLast;
 } RhiLimits;
 
 /* The window's part in a driver call that may take long (rhi_set_wait_hooks):

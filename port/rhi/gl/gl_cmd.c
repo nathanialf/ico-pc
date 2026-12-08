@@ -21,6 +21,7 @@
  * RHI_STATE_STORAGE (image loads and stores) takes a glMemoryBarrier. */
 #include "gl_internal.h"
 #include "../rhi_bind_cache.h"
+#include "gl_es_pixels.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -91,6 +92,12 @@ static struct {
     /* log rates */
     uint32_t badDraws, badPasses, badCopies, passArea, readOnlyClears, unboundVb;
 } s;
+
+/* OpenGL ES's own copies (the file's end) */
+static void gl_es_upload_bgra(const char *what, const GlBuffer *sb, uint64_t srcOffset,
+                              uint32_t rowPitch, const GlTexture *t, uint32_t mip, RhiRect region);
+static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region, const GlBuffer *db,
+                                 uint64_t dstOffset, uint32_t rowPitch);
 
 /* ------------------------------------------------------------ the shadow */
 static void gl_apply_raster(const GlRaster *w)
@@ -482,6 +489,10 @@ static GLuint gl_fbo_get(GlTexture *const *colour, uint32_t colourCount, const G
     if (colourCount) {
         glf.DrawBuffers((GLsizei)colourCount, bufs);
         glf.ReadBuffer(GL_COLOR_ATTACHMENT0);
+    } else if (gl_profile_es()) {
+        const GLenum none = GL_NONE; /* OpenGL ES has glDrawBuffers only */
+        glf.DrawBuffers(1, &none);
+        glf.ReadBuffer(GL_NONE);
     } else {
         glf.DrawBuffer(GL_NONE);
         glf.ReadBuffer(GL_NONE);
@@ -551,7 +562,11 @@ void gl_cmd_shutdown(void)
 /* --------------------------------------------------------- command lists */
 static void gl_apply_viewport(const RhiViewport *v)
 {
-    glf.ViewportIndexedf(0, v->x, v->y, v->w, v->h);
+    if (gl_profile_es()) {
+        gl_es_viewport(v->x, v->y, v->w, v->h); /* no glViewportIndexedf's plain name on ES */
+    } else {
+        glf.ViewportIndexedf(0, v->x, v->y, v->w, v->h);
+    }
     glf.DepthRangef(v->minDepth, v->maxDepth);
 }
 
@@ -1426,6 +1441,11 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
         gl_copy_refused(what, "the rows are outside the buffer");
         return;
     }
+    if (gl_profile_es() && fm->format == GL_BGRA) {
+        /* OpenGL ES takes BGRA only into a BGRA texture: swapped here */
+        gl_es_upload_bgra(what, sb, srcOffset, rowPitch, t, mip, region);
+        return;
+    }
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sb->name);
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
     glf.BindTexture(GL_TEXTURE_2D, t->name);
@@ -1531,6 +1551,13 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
         return;
     }
     GlTexture *const one[1] = {t};
+    if (gl_profile_es()) {
+        if (gl_es_copy_to_buffer(what, t, region, db, dstOffset, rowPitch)) {
+            g_gl.counts.copies++;
+        }
+        glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        return;
+    }
     const GLuint fbo = fm->depth
                            ? gl_fbo_get(NULL, 0, t, t->width, t->height, what, "nothing copied")
                            : gl_fbo_get(one, 1, NULL, t->width, t->height, what, "nothing copied");
@@ -1643,4 +1670,114 @@ void rhi_cmd_dispatch(RhiCommandList cl, uint32_t gx, uint32_t gy, uint32_t gz)
                "groups not recorded)",
                gx, gy, gz);
     }
+}
+
+/* ---------------------------------------------------------- OpenGL ES
+ * gl_internal.h gl_cmd_backend_draw */
+void gl_cmd_backend_draw(void)
+{
+    GlRaster w;
+    gl_default_raster(&w);
+    gl_apply_raster(&w);
+    if (s.discard) {
+        glf.Disable(GL_RASTERIZER_DISCARD);
+        s.discard = false;
+    }
+    s.ppo = s.vao = GL_UNKNOWN_NAME;
+    if (s.active) {
+        s.active->viewportSet = s.active->scissorSet = false;
+        s.active->vbVao = 0; /* the buffers are bound into the pipeline's VAO again */
+    }
+}
+
+/* A BGRA8 upload on OpenGL ES (stored as RGBA8): the rows from the upload
+ * buffer's mapping, swapped (gl_es_pixels.h), handed over from client
+ * memory; the first one logged.  A source the CPU cannot read (a device
+ * buffer) is refused. */
+static void gl_es_upload_bgra(const char *what, const GlBuffer *sb, uint64_t srcOffset,
+                              uint32_t rowPitch, const GlTexture *t, uint32_t mip, RhiRect region)
+{
+    static bool s_said;
+    if (!sb->mapped) {
+        gl_copy_refused(what, "a BGRA8 upload on OpenGL ES needs an upload buffer (swapped on "
+                              "the CPU)");
+        return;
+    }
+    const size_t tight = (size_t)region.w * 4u;
+    uint8_t *rgba = malloc(tight * region.h);
+    if (!rgba) {
+        gl_copy_refused(what, "no memory for the BGRA8 swap");
+        return;
+    }
+    gl_es_pix_swap_rb((const uint8_t *)sb->mapped + srcOffset, rowPitch, region.w, region.h, rgba,
+                      tight);
+    if (!s_said) {
+        s_said = true;
+        GL_LOG("OpenGL ES: BGRA8 uploads swapped to RGBA on the CPU (the first: %ux%u)", region.w,
+               region.h);
+    }
+    glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
+    glf.BindTexture(GL_TEXTURE_2D, t->name);
+    glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
+                      (GLsizei)region.h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    free(rgba);
+    g_gl.counts.copies++;
+}
+
+/* rhi_cmd_copy_texture_to_buffer on OpenGL ES: depth by GL_NV_read_depth or
+ * the backend's draw (gl_es_read.c), colour tight or wide and narrowed */
+static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region, const GlBuffer *db,
+                                 uint64_t dstOffset, uint32_t rowPitch)
+{
+    const GlFormat *fm = gl_format(t->format);
+    if (fm->depth && !g_gl.hasReadDepth) {
+        if (!gl_es_depth_draw(t->name, t->width, t->height)) {
+            return gl_copy_refused(what, "the depth could not be drawn for the read");
+        }
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, db->name);
+        if (rowPitch % 4u == 0) {
+            glf.PixelStorei(GL_PACK_ROW_LENGTH, (GLint)(rowPitch / 4u));
+            glf.ReadPixels(region.x, region.y, (GLsizei)region.w, (GLsizei)region.h, GL_RGBA,
+                           GL_UNSIGNED_BYTE, (void *)(uintptr_t)dstOffset);
+            glf.PixelStorei(GL_PACK_ROW_LENGTH, 0);
+        } else {
+            for (uint32_t r = 0; r < region.h; r++) {
+                glf.ReadPixels(region.x, region.y + (GLint)r, (GLsizei)region.w, 1, GL_RGBA,
+                               GL_UNSIGNED_BYTE,
+                               (void *)(uintptr_t)(dstOffset + (uint64_t)r * rowPitch));
+            }
+        }
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        glf.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return true;
+    }
+    GlTexture *const one[1] = {t};
+    const GLuint fbo = fm->depth
+                           ? gl_fbo_get(NULL, 0, t, t->width, t->height, what, "nothing copied")
+                           : gl_fbo_get(one, 1, NULL, t->width, t->height, what, "nothing copied");
+    if (!fbo) {
+        return gl_copy_refused(what, "the texture cannot be read through a framebuffer");
+    }
+    if (fm->depth) {
+        /* GL_NV_read_depth: the floats as on desktop */
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, db->name);
+        if (rowPitch % 4u == 0) {
+            glf.PixelStorei(GL_PACK_ROW_LENGTH, (GLint)(rowPitch / 4u));
+            glf.ReadPixels(region.x, region.y, (GLsizei)region.w, (GLsizei)region.h,
+                           GL_DEPTH_COMPONENT, GL_FLOAT, (void *)(uintptr_t)dstOffset);
+            glf.PixelStorei(GL_PACK_ROW_LENGTH, 0);
+        } else {
+            for (uint32_t r = 0; r < region.h; r++) {
+                glf.ReadPixels(region.x, region.y + (GLint)r, (GLsizei)region.w, 1,
+                               GL_DEPTH_COMPONENT, GL_FLOAT,
+                               (void *)(uintptr_t)(dstOffset + (uint64_t)r * rowPitch));
+            }
+        }
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        return true;
+    }
+    return gl_es_read_colour_to_buffer(t->format, region.x, region.y, region.w, region.h, db->name,
+                                       dstOffset, rowPitch);
 }

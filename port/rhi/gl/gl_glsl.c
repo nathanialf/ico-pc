@@ -393,6 +393,12 @@ unsigned rhi_gl_glsl_es_310_needs(const char *text)
 
 char *rhi_gl_glsl_es_for_version(char *text, int major, int minor, unsigned *needs, bool *rewritten)
 {
+    return rhi_gl_glsl_es_for_device(text, major, minor, NULL, needs, rewritten);
+}
+
+char *rhi_gl_glsl_es_for_device(char *text, int major, int minor, const char *gpuShader5,
+                                unsigned *needs, bool *rewritten)
+{
     if (needs) {
         *needs = 0;
     }
@@ -407,13 +413,21 @@ char *rhi_gl_glsl_es_for_version(char *text, int major, int minor, unsigned *nee
         return text; /* not an ESSL 3.20 text: as it is, which 3.1 refuses */
     }
     const unsigned bits = rhi_gl_glsl_es_310_needs(text);
+    /* the names written: the device's gpu_shader5 where it gave one */
+    const char *names[RHI_GL_GLSL_ES_EXT_COUNT];
+    for (unsigned i = 0; i < RHI_GL_GLSL_ES_EXT_COUNT; i++) {
+        names[i] = s_esExtNames[i];
+    }
+    if (gpuShader5 && gpuShader5[0]) {
+        names[0] = gpuShader5; /* bit 0: RHI_GL_GLSL_ES_GPU_SHADER5 */
+    }
     static const char v310[] = "#version 310 es\n";
     static const char pre[] = "#extension ";
     static const char post[] = " : require\n";
     size_t add = sizeof v310 - 1u;
     for (unsigned i = 0; i < RHI_GL_GLSL_ES_EXT_COUNT; i++) {
         if (bits & (1u << i)) {
-            add += sizeof pre - 1u + strlen(s_esExtNames[i]) + sizeof post - 1u;
+            add += sizeof pre - 1u + strlen(names[i]) + sizeof post - 1u;
         }
     }
     const size_t len = strlen(text);
@@ -427,10 +441,10 @@ char *rhi_gl_glsl_es_for_version(char *text, int major, int minor, unsigned *nee
     o += sizeof v310 - 1u;
     for (unsigned i = 0; i < RHI_GL_GLSL_ES_EXT_COUNT; i++) {
         if (bits & (1u << i)) {
-            const size_t k = strlen(s_esExtNames[i]);
+            const size_t k = strlen(names[i]);
             memcpy(o, pre, sizeof pre - 1u);
             o += sizeof pre - 1u;
-            memcpy(o, s_esExtNames[i], k);
+            memcpy(o, names[i], k);
             o += k;
             memcpy(o, post, sizeof post - 1u);
             o += sizeof post - 1u;

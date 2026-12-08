@@ -10,10 +10,24 @@
 #include "../rhi_start_note.h"
 #include "gl_sync_wait.h"
 #include "gl_cache_note.h"
+#include "gl_es_needs.h"
 #include <stdlib.h>
 #include <string.h>
 
 GlState g_gl;
+
+/* GL_GPU_DISJOINT_EXT (EXT_disjoint_timer_query; SDL's desktop header has
+ * no ES enums) */
+#define GL_ES_GPU_DISJOINT 0x8FBBu
+
+/* OpenGL ES (the file's end) */
+static bool gl_fake_no_ext(const char *name);
+static void gl_note_offer_es(const char *version);
+static bool gl_create_context_es(SDL_Window *target, bool onWindow, bool debug);
+static bool gl_check_version_es(void);
+static bool gl_es_has(GlEsItem item);
+static void gl_fill_limits_es(RhiLimits *o);
+static void gl_fakes_said(void);
 
 /* kept across rhi_shutdown (rhi_gl.h) */
 static bool s_fakeNoDual;
@@ -46,6 +60,9 @@ bool gl_has_extension(const char *name)
 {
     if (!glf.GetIntegerv || !glf.GetStringi || !name) {
         return false;
+    }
+    if (gl_fake_no_ext(name)) {
+        return false; /* ICO_GL_FAKE_NO_EXT (logged at the start) */
     }
     GLint n = 0;
     glf.GetIntegerv(GL_NUM_EXTENSIONS, &n);
@@ -181,9 +198,11 @@ static void gl_debug_setup(void)
  * stencil (the backend draws into textures), no sRGB. */
 static void gl_context_attributes(bool debug, int minor)
 {
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+    const bool es = gl_profile_es(); /* OpenGL ES 3.<minor> (gl_create_context) */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, es ? 3 : 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
+                        es ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, debug ? SDL_GL_CONTEXT_DEBUG_FLAG : 0);
 }
 
@@ -238,6 +257,10 @@ static void gl_short_version(const char *version, char *out, size_t cap)
  * the driver offers against the game's need */
 static void gl_note_offer(const char *version)
 {
+    if (gl_profile_es()) {
+        gl_note_offer_es(version);
+        return;
+    }
     if (!version) {
         rhi_start_note("opengl", "the graphics driver gave no OpenGL; the game needs OpenGL 4.3, "
                                  "or OpenGL 4.2 with some additions the log names");
@@ -257,9 +280,12 @@ static void gl_note_offer(const char *version)
  * driver offers, then destroyed; the start still fails */
 static void gl_probe_driver(SDL_Window *target)
 {
+    /* on OpenGL ES: an ES 2.0 request, which an ES driver answers with its
+     * newest compatible version */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gl_profile_es() ? 0 : 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
+                        gl_profile_es() ? SDL_GL_CONTEXT_PROFILE_ES : 0);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
     SDL_GLContext c = SDL_GL_CreateContext(target);
     if (!c) {
@@ -275,10 +301,18 @@ static void gl_probe_driver(SDL_Window *target)
     const char *version = getString ? (const char *)getString(GL_VERSION) : NULL;
     const char *vendor = getString ? (const char *)getString(GL_VENDOR) : NULL;
     const char *renderer = getString ? (const char *)getString(GL_RENDERER) : NULL;
-    GL_LOG_DIRECT("the driver's OpenGL (a context of its own choosing, made only to read this): "
-                  "version \"%s\", vendor \"%s\", renderer \"%s\"; the game needs OpenGL 4.3 "
-                  "core, or 4.2 core with the extensions docs/port/BACKENDS.md lists",
-                  version ? version : "?", vendor ? vendor : "?", renderer ? renderer : "?");
+    if (gl_profile_es()) {
+        GL_LOG_DIRECT("the driver's OpenGL ES (a context of its own choosing, made only to read "
+                      "this): version \"%s\", vendor \"%s\", renderer \"%s\"; the game needs "
+                      "OpenGL ES 3.2, or 3.1 with the extensions docs/port/BACKENDS.md lists",
+                      version ? version : "?", vendor ? vendor : "?", renderer ? renderer : "?");
+    } else {
+        GL_LOG_DIRECT(
+            "the driver's OpenGL (a context of its own choosing, made only to read "
+            "this): version \"%s\", vendor \"%s\", renderer \"%s\"; the game needs "
+            "OpenGL 4.3 core, or 4.2 core with the extensions docs/port/BACKENDS.md lists",
+            version ? version : "?", vendor ? vendor : "?", renderer ? renderer : "?");
+    }
     gl_note_offer(version);
     SDL_GL_MakeCurrent(target, NULL);
     SDL_GL_DestroyContext(c);
@@ -297,6 +331,9 @@ static bool gl_create_context(const RhiDeviceDesc *desc, bool debug)
         return false;
     }
     SDL_Window *target = w ? w : g_gl.ownWindow;
+    if (gl_profile_es()) {
+        return gl_create_context_es(target, w != NULL, debug);
+    }
     gl_context_attributes(debug, 3);
     if (w) {
         /* the driver's context start: a hang here leaves the line */
@@ -392,6 +429,16 @@ static uint32_t gl_vendor_id(const char *vendor, const char *renderer)
     if (strstr(v, "intel")) {
         return 0x8086u;
     }
+    /* the phone GPUs' PCI vendor ids (an OpenGL ES driver's strings) */
+    if (strstr(v, "qualcomm") || strstr(v, "adreno")) {
+        return 0x5143u;
+    }
+    if (strstr(v, "arm") || strstr(v, "mali")) {
+        return 0x13B5u;
+    }
+    if (strstr(v, "imagination") || strstr(v, "powervr")) {
+        return 0x1010u;
+    }
     return 0u;
 }
 
@@ -448,7 +495,10 @@ static void gl_fill_limits(void)
         }
     }
     o->maxRenderTargetSize = rt > 0 ? (uint32_t)rt : 0u;
-    o->dualSourceBlend = gl_int(GL_MAX_DUAL_SOURCE_DRAW_BUFFERS) >= 1 && !s_fakeNoDual &&
+    /* on OpenGL ES only with GL_EXT_blend_func_extended (the query is its
+       enum: without it an error) */
+    o->dualSourceBlend = (!gl_profile_es() || gl_es_has(GL_ES_DUAL_SOURCE)) &&
+                         gl_int(GL_MAX_DUAL_SOURCE_DRAW_BUFFERS) >= 1 && !s_fakeNoDual &&
                          !gl_env_on("ICO_GL_FAKE_NO_DUAL");
     o->depth32Attachment = true;
     o->stencilWrap = true; /* GL_INCR_WRAP / GL_DECR_WRAP: core since 1.4 */
@@ -521,6 +571,9 @@ static void gl_fill_limits(void)
     o->driverText = g_gl.driverText;
     o->robustText = "off (OpenGL)";
     o->robustDefaultOff = false;
+    if (gl_profile_es()) {
+        gl_fill_limits_es(o);
+    }
 }
 
 /* --------------------------------------------------------- frame model */
@@ -675,8 +728,8 @@ static void gl_collect_timestamps(GlFrame *f)
         if (!rhi_ts_has(f->tsWritten, i) || !f->tsQuery[i]) {
             continue;
         }
-        GLint avail = 0;
-        glf.GetQueryObjectiv(f->tsQuery[i], GL_QUERY_RESULT_AVAILABLE, &avail);
+        GLuint avail = 0; /* the uiv form: OpenGL ES has no glGetQueryObjectiv */
+        glf.GetQueryObjectuiv(f->tsQuery[i], GL_QUERY_RESULT_AVAILABLE, &avail);
         if (!avail) {
             continue;
         }
@@ -686,6 +739,13 @@ static void gl_collect_timestamps(GlFrame *f)
             g_gl.tsResult[i] = t;
             g_gl.tsCount = i + 1;
         }
+    }
+    if (gl_profile_es() && gl_int(GL_ES_GPU_DISJOINT) != 0) {
+        /* EXT_disjoint_timer_query: the GPU's clock jumped (a frequency
+         * change, a power state) since the last read; the slot's stamps are
+         * not comparable and read 0 */
+        g_gl.tsCount = 0;
+        memset(g_gl.tsResult, 0, sizeof(g_gl.tsResult));
     }
     if (f->tsNoIssue == 0) {
         gl_collect_busy(f);
@@ -812,7 +872,8 @@ static void gl_timestamps_init(void)
         return;
     }
     if (!g_gl.hasTimerQuery) {
-        GL_LOG("GPU timestamps: off (no ARB_timer_query)");
+        GL_LOG("GPU timestamps: off (no %s)",
+               gl_profile_es() ? "GL_EXT_disjoint_timer_query" : "ARB_timer_query");
         return;
     }
     g_gl.timestamps = true;
@@ -1008,20 +1069,29 @@ static void gl_expect_context(bool made)
     if (!want || !want[0]) {
         return;
     }
+    /* es3.2 / es3.1 on OpenGL ES (es3.1: reached after the 3.2 request was
+       refused) */
+    const bool es = gl_profile_es();
     char got[16];
-    snprintf(got, sizeof got, "%d.%d", made ? g_gl.major : 0, made ? g_gl.minor : 0);
-    const bool refusedOk = strcmp(want, "4.2") == 0 ? g_gl.refused43 : !g_gl.refused43;
+    snprintf(got, sizeof got, "%s%d.%d", es ? "es" : "", made ? g_gl.major : 0,
+             made ? g_gl.minor : 0);
+    const bool refusedOk = es ? (strcmp(want, "es3.1") == 0 ? g_gl.refused32 : !g_gl.refused32)
+                              : (strcmp(want, "4.2") == 0 ? g_gl.refused43 : !g_gl.refused43);
     if (made && strcmp(want, got) == 0 && refusedOk) {
         GL_LOG_DIRECT("ICO_GL_EXPECT_CONTEXT=%s: the context is OpenGL %s as expected (tests)",
                       want, got);
         return;
     }
-    GL_LOG_DIRECT("ICO_GL_EXPECT_CONTEXT=%s: %s (tests): ending the process with exit code 3", want,
-                  !made ? "no context was made"
-                        : (strcmp(want, got) != 0
-                               ? "the context is another version"
-                               : (g_gl.refused43 ? "the 4.3 request was refused"
-                                                 : "the 4.3 request was not refused")));
+    const bool refused = es ? g_gl.refused32 : g_gl.refused43;
+    GL_LOG_DIRECT(
+        "ICO_GL_EXPECT_CONTEXT=%s: %s (tests): ending the process with exit code 3", want,
+        !made
+            ? "no context was made"
+            : (strcmp(want, got) != 0
+                   ? "the context is another version"
+                   : (refused ? (es ? "the 3.2 request was refused" : "the 4.3 request was refused")
+                              : (es ? "the 3.2 request was not refused"
+                                    : "the 4.3 request was not refused"))));
     if (made) {
         GL_LOG_DIRECT("ICO_GL_EXPECT_CONTEXT: the context made is OpenGL %s", got);
     }
@@ -1147,16 +1217,26 @@ static bool gl_check_version(void)
  * either way; only the clip-to-window step's sign moves into the shader. */
 static void gl_defaults(void)
 {
+    /* OpenGL ES (GL_EXT_clip_control, the same enums): no sRGB, point size
+     * or depth clamp enable (off there: the shader's point size, no
+     * conversion, no clamp), no primitive restart but the fixed index's, and
+     * no glProvokingVertex: flat attributes come from the LAST vertex
+     * (RhiLimits.provokingLast) */
+    const bool es = gl_profile_es();
     glf.ClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
     glf.Disable(GL_DITHER);
-    glf.Disable(GL_FRAMEBUFFER_SRGB);
-    glf.Enable(GL_PROGRAM_POINT_SIZE);
+    if (!es) {
+        glf.Disable(GL_FRAMEBUFFER_SRGB);
+        glf.Enable(GL_PROGRAM_POINT_SIZE);
+        glf.Disable(GL_DEPTH_CLAMP);
+        glf.Disable(GL_PRIMITIVE_RESTART);
+    }
     glf.Disable(GL_CULL_FACE);
-    glf.Disable(GL_DEPTH_CLAMP);
     glf.Enable(GL_SCISSOR_TEST);
-    glf.Disable(GL_PRIMITIVE_RESTART);
     glf.Disable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
-    glf.ProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
+    if (!es) {
+        glf.ProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
+    }
     glf.DepthRangef(0.0f, 1.0f);
     glf.PixelStorei(GL_PACK_ALIGNMENT, 1);
     glf.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -1197,12 +1277,6 @@ bool rhi_init(const RhiDeviceDesc *desc)
     if (g_gl.initialised) {
         return true;
     }
-    if (gl_profile_es()) {
-        /* the selection is in place (the kind, the name, the settings row);
-           the OpenGL ES context and its replacements are not yet */
-        GL_LOG_DIRECT("OpenGL ES: not started: this build has no OpenGL ES device code yet");
-        return false;
-    }
     memset(&g_gl, 0, sizeof(g_gl));
     s_debugErrors = 0;
     s_debugActive = false;
@@ -1214,21 +1288,31 @@ bool rhi_init(const RhiDeviceDesc *desc)
     if (!gl_create_context(desc, debug)) {
         return gl_init_failed();
     }
-    unsigned optionalMissing = 0;
+    unsigned optionalMissing = 0, absent = 0;
+    gl_fakes_said();
     /* the version and extensions are checked even when an entry point is
-     * missing, so a 4.2 driver without an extension is refused by its name */
-    const bool loaded = gl_loader_load(&optionalMissing);
-    const bool versionOk = gl_check_version();
+     * missing, so a 4.2 driver without an extension is refused by its name;
+     * OpenGL ES: the ES column of the entry points (gl_loader.h) and the
+     * requirements (gl_es_needs.h) */
+    const bool es = gl_profile_es();
+    const bool loaded =
+        es ? gl_loader_load_es(gl_has_extension, NULL, NULL, &optionalMissing, &absent)
+           : gl_loader_load(&optionalMissing);
+    const bool versionOk = es ? gl_check_version_es() : gl_check_version();
     if (!loaded || !versionOk) {
         if (!loaded && versionOk) {
-            rhi_start_note("opengl", "the graphics driver lacks a part of OpenGL the game needs "
-                                     "(the log names it)");
+            rhi_start_note(es ? "opengles" : "opengl",
+                           "the graphics driver lacks a part of OpenGL%s the game needs (the log "
+                           "names it)",
+                           es ? " ES" : "");
         }
         gl_loader_clear(); /* nothing of a partial load is called at the shutdown */
         return gl_init_failed();
     }
-    if (debug) {
-        gl_debug_setup();
+    if (debug && glf.DebugMessageCallback && glf.DebugMessageControl) {
+        gl_debug_setup(); /* OpenGL ES 3.1: only with GL_KHR_debug */
+    } else if (debug) {
+        GL_LOG("debug output: off (no GL_KHR_debug on this OpenGL ES 3.1 context)");
     }
     gl_defaults();
     gl_fill_limits();
@@ -1257,20 +1341,32 @@ bool rhi_init(const RhiDeviceDesc *desc)
     char msaa[16];
     snprintf(msaa, sizeof(msaa), "1%s%s%s", (l->msaaCounts & 2u) ? "|2" : "",
              (l->msaaCounts & 4u) ? "|4" : "", (l->msaaCounts & 8u) ? "|8" : "");
-    GL_LOG_DIRECT("%s (OpenGL %d.%d %s, %s; GLSL %s)%s; index values up to %u", g_gl.adapterName,
-                  g_gl.major, g_gl.minor, g_gl.core ? "core" : "compatibility", g_gl.versionText,
+    GL_LOG_DIRECT("%s (OpenGL %s%d.%d %s, %s; GLSL %s)%s; index values up to %u", g_gl.adapterName,
+                  es ? "ES " : "", g_gl.major, g_gl.minor,
+                  es ? "context" : (g_gl.core ? "core" : "compatibility"), g_gl.versionText,
                   gl_str(GL_SHADING_LANGUAGE_VERSION), g_gl.window ? "" : ", headless",
                   l->maxDrawIndexedIndexValue);
     gl_device_table();
+    char esPart[384] = "";
+    if (es) {
+        snprintf(esPart, sizeof esPart,
+                 "; OpenGL ES: vertex storage blocks %u (%d needed), flat attributes from the "
+                 "last vertex, depth read %s, texture views %s, sample variables %s, timestamps "
+                 "%s, %u entry points not loaded (desktop only or unused)",
+                 l->vertexStorageBlocks, GL_ES_VERTEX_STORAGE_NEEDED,
+                 g_gl.hasReadDepth ? "GL_NV_read_depth" : "by a draw", l->uintView ? "yes" : "no",
+                 l->sampleRateShading ? "yes" : "no", g_gl.hasTimerQuery ? "yes" : "no", absent);
+    }
     GL_LOG_DIRECT(
         "limits: uniform align %u, dual-source %s, MSAA %s, interlock %s (image units %d), "
         "texture barrier %s, multi bind %s, BC %s, anisotropy %.0f, max texture %u, entry "
-        "points %u (%u optional missing), debug output %s, clip origin lower left (vertex y negated)",
+        "points %u (%u optional missing), debug output %s, clip origin lower left (vertex y "
+        "negated)%s",
         l->uniformAlign, l->dualSourceBlend ? "yes" : (s_fakeNoDual ? "no (faked)" : "no"), msaa,
         l->fragmentInterlock ? "yes" : "no", g_gl.maxImageUnits,
         g_gl.hasTextureBarrier ? "yes" : "no", g_gl.hasMultiBind ? "yes" : "no",
         l->bcTextures ? "yes" : "no", (double)l->maxAnisotropy, l->maxTextureSize,
-        gl_loader_count(), optionalMissing, g_gl.debug ? "on" : "off");
+        gl_loader_count(), optionalMissing, g_gl.debug ? "on" : "off", esPart);
     {
         /* what keeps the compiled shaders for the next start (gl_cache_note.h;
          * issue 233: minutes of compiles on every start of a Mesa driver) */
@@ -1278,7 +1374,8 @@ bool rhi_init(const RhiDeviceDesc *desc)
             getenv("MESA_SHADER_CACHE_DISABLE"), getenv("MESA_GLSL_CACHE_DISABLE"),
             getenv("MESA_SHADER_CACHE_DIR"), getenv("XDG_CACHE_HOME"), getenv("INTEL_DEBUG")};
         char note[1024];
-        const bool has41 = g_gl.major > 4 || (g_gl.major == 4 && g_gl.minor >= 1);
+        /* program binaries: core in OpenGL 4.1 and OpenGL ES 3.0 */
+        const bool has41 = es || g_gl.major > 4 || (g_gl.major == 4 && g_gl.minor >= 1);
         gl_cache_note(note, sizeof(note), has41 ? (int)gl_int(GL_NUM_PROGRAM_BINARY_FORMATS) : -1,
                       strstr(g_gl.versionText, "Mesa") != NULL, v);
         GL_LOG_DIRECT("shader cache: %s", note);
@@ -1293,7 +1390,9 @@ bool rhi_init(const RhiDeviceDesc *desc)
     const GLint ssboBindings = gl_int(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS);
     const GLint vertexSsbos = gl_int(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS);
     const GLint units = gl_int(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS);
-    if (ssboBindings <= (GLint)GL_UNIT_STORAGE_BASE + 6 || vertexSsbos < 3 ||
+    /* OpenGL ES: the storage limits are requirements (gl_es_needs.h), the
+       ES column's compact points; the texture units as here */
+    if ((!es && (ssboBindings <= (GLint)GL_UNIT_STORAGE_BASE + 6 || vertexSsbos < 3)) ||
         units <= (GLint)GL_UNIT_TEXTURE_BASE + 4) {
         GL_LOG("this driver's limits are below the shaders' bindings: storage buffer bindings %d "
                "(23 needed), vertex shader storage blocks %d (3 needed), texture units %d (21 "
@@ -1316,6 +1415,7 @@ void rhi_shutdown(void)
         }
         if (g_gl.initialised) {
             gl_cmd_shutdown();
+            gl_es_read_shutdown(); /* nothing made on desktop OpenGL */
         }
         gl_swapchain_destroy();
         for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
@@ -1641,4 +1741,240 @@ void rhi_gl_set_profile(bool es)
 bool gl_profile_es(void)
 {
     return s_profileEs;
+}
+
+/* ---------------------------------------------------------- OpenGL ES
+ * The OpenGL ES profile of the backend (rhi_gl_set_profile): the context
+ * ladder (3.2, else 3.1, else the probe of what the driver offers), the
+ * requirements (gl_es_needs.h, judged once the ES entry points are loaded)
+ * and the limits that differ from desktop OpenGL's. */
+
+/* the tests' fakes (no settings), each logged at the start when set:
+ *   ICO_GL_FAKE_NO_EXT=<name,name,...>  gl_has_extension answers no for
+ *                                       each (either profile)
+ *   ICO_GL_FAKE_VERTEX_SSBO=<n>         an OpenGL ES context's
+ *                                       GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS */
+#define GL_FAKE_NO_EXT_ENV "ICO_GL_FAKE_NO_EXT"
+#define GL_FAKE_VERTEX_SSBO_ENV "ICO_GL_FAKE_VERTEX_SSBO"
+
+static GlEsNeeds s_esNeeds;
+
+static bool gl_fake_no_ext(const char *name)
+{
+    const char *list = getenv(GL_FAKE_NO_EXT_ENV);
+    if (!list || !list[0] || !name) {
+        return false;
+    }
+    const size_t n = strlen(name);
+    for (const char *p = list; *p;) {
+        while (*p == ',' || *p == ' ') {
+            p++;
+        }
+        const char *end = p;
+        while (*end && *end != ',' && *end != ' ') {
+            end++;
+        }
+        if ((size_t)(end - p) == n && n > 0 && strncmp(p, name, n) == 0) {
+            return true;
+        }
+        p = end;
+    }
+    return false;
+}
+
+static void gl_fakes_said(void)
+{
+    const char *noExt = getenv(GL_FAKE_NO_EXT_ENV);
+    if (noExt && noExt[0]) {
+        GL_LOG_DIRECT("%s=%s: the driver's extension list read without them (tests)",
+                      GL_FAKE_NO_EXT_ENV, noExt);
+    }
+    const char *vs = getenv(GL_FAKE_VERTEX_SSBO_ENV);
+    if (vs && vs[0]) {
+        GL_LOG_DIRECT("%s=%s: an OpenGL ES context's vertex shader storage blocks read as %d "
+                      "(tests)",
+                      GL_FAKE_VERTEX_SSBO_ENV, vs, atoi(vs));
+    }
+}
+
+static bool gl_es_has(GlEsItem item)
+{
+    return (unsigned)item < GL_ES_ITEM_COUNT && s_esNeeds.item[item].how != GL_ES_HOW_OFF &&
+           s_esNeeds.item[item].how != GL_ES_HOW_MISSING &&
+           s_esNeeds.item[item].how != GL_ES_HOW_REPLACED;
+}
+
+static void gl_note_offer_es(const char *version)
+{
+    if (!version) {
+        rhi_start_note("opengles", "the graphics driver gave no OpenGL ES; the game needs OpenGL "
+                                   "ES 3.2, or OpenGL ES 3.1 with some additions the log names");
+        return;
+    }
+    rhi_start_note("opengles",
+                   "the graphics driver offers %s; the game needs OpenGL ES 3.2, or OpenGL ES 3.1 "
+                   "with some additions the log names",
+                   version);
+}
+
+static bool gl_create_context_es(SDL_Window *target, bool onWindow, bool debug)
+{
+    gl_context_attributes(debug, 2);
+    /* the driver's context start: a hang here leaves the line */
+    GL_LOG_DIRECT("creating the OpenGL ES 3.2 context%s", onWindow ? " on the window" : "");
+    g_gl.context = SDL_GL_CreateContext(target);
+    if (!g_gl.context) {
+        GL_LOG_DIRECT("no OpenGL ES 3.2 context (%s); asking for an OpenGL ES 3.1 context",
+                      SDL_GetError());
+        g_gl.refused32 = true;
+        gl_context_attributes(debug, 1);
+        g_gl.context = SDL_GL_CreateContext(target);
+        if (!g_gl.context) {
+            GL_LOG_DIRECT("no OpenGL ES 3.1 context either (%s)", SDL_GetError());
+            gl_probe_driver(target);
+            return false;
+        }
+    }
+    if (!SDL_GL_MakeCurrent(target, g_gl.context)) {
+        GL_LOG_DIRECT("the OpenGL ES context is not current (%s)", SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
+static bool gl_es_has_ext(const char *name, void *user)
+{
+    (void)user;
+    return gl_has_extension(name);
+}
+
+/* the entry points a hard item taken from an extension needs (the loader
+ * leaves them NULL when the suffixed name is not given) */
+static bool gl_es_entries_present(char *missing, size_t cap)
+{
+    struct {
+        const void *fn;
+        const char *name;
+    } const need[] = {
+        {(const void *)glf.ClipControl, "glClipControl"},
+        {(const void *)glf.BufferStorage, "glBufferStorage"},
+        {(const void *)glf.CopyImageSubData, "glCopyImageSubData"},
+        {(const void *)glf.DrawElementsBaseVertex, "glDrawElementsBaseVertex"},
+        {(const void *)glf.DrawElementsInstancedBaseVertex, "glDrawElementsInstancedBaseVertex"},
+        {(const void *)glf.Enablei, "glEnablei"},
+        {(const void *)glf.Disablei, "glDisablei"},
+        {(const void *)glf.BlendFuncSeparatei, "glBlendFuncSeparatei"},
+        {(const void *)glf.BlendEquationSeparatei, "glBlendEquationSeparatei"},
+        {(const void *)glf.ColorMaski, "glColorMaski"},
+    };
+
+    size_t len = 0;
+    missing[0] = '\0';
+    for (size_t i = 0; i < sizeof need / sizeof need[0]; i++) {
+        if (!need[i].fn && len < cap) {
+            const int k = snprintf(missing + len, cap - len, "%s%s", len ? ", " : "", need[i].name);
+            len += k > 0 ? (size_t)k : 0u;
+        }
+    }
+    return len == 0;
+}
+
+static bool gl_check_version_es(void)
+{
+    if (!glf.GetString || !glf.GetIntegerv || !glf.GetStringi) {
+        GL_LOG_DIRECT("the driver gives no glGetString, glGetIntegerv or glGetStringi");
+        gl_note_offer(NULL);
+        return false;
+    }
+    const char *version = gl_str(GL_VERSION);
+    g_gl.major = gl_int(GL_MAJOR_VERSION);
+    g_gl.minor = gl_int(GL_MINOR_VERSION);
+    g_gl.core = false; /* no profile mask on OpenGL ES */
+    GL_LOG_DIRECT("driver: OpenGL ES version \"%s\", vendor \"%s\", renderer \"%s\", GLSL \"%s\"; "
+                  "context made: OpenGL ES %d.%d (asked for %s)",
+                  version, gl_str(GL_VENDOR), gl_str(GL_RENDERER),
+                  gl_str(GL_SHADING_LANGUAGE_VERSION), g_gl.major, g_gl.minor,
+                  g_gl.refused32 ? "3.2, refused, then 3.1" : "3.2");
+    if (!gl_version_at_least(3, 1)) {
+        GL_LOG("OpenGL ES 3.2, or 3.1 with the extensions docs/port/BACKENDS.md lists, is needed; "
+               "this driver offers %s (%s)",
+               version, gl_str(GL_RENDERER));
+        gl_note_offer(version);
+        return false;
+    }
+    GLint vs = gl_int(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS);
+    const char *fakeVs = getenv(GL_FAKE_VERTEX_SSBO_ENV);
+    if (fakeVs && fakeVs[0]) {
+        vs = (GLint)atoi(fakeVs);
+    }
+    GlEsFacts facts;
+    memset(&facts, 0, sizeof facts);
+    facts.major = g_gl.major;
+    facts.minor = g_gl.minor;
+    facts.hasExt = gl_es_has_ext;
+    facts.vertexStorageBlocks = vs;
+    facts.storageBindings = gl_int(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS);
+    facts.version = version;
+    facts.renderer = gl_str(GL_RENDERER);
+    gl_es_needs_judge(&facts, &s_esNeeds);
+    GL_LOG_DIRECT("%s", s_esNeeds.line);
+    if (!s_esNeeds.ok) {
+        GL_LOG_DIRECT("%s", s_esNeeds.refusal);
+        rhi_start_note("opengles", "%s", s_esNeeds.note);
+        return false;
+    }
+    char missing[384];
+    if (!gl_es_entries_present(missing, sizeof missing)) {
+        GL_LOG_DIRECT("OpenGL ES %d.%d context: refused: the driver lists the extensions but "
+                      "gives no %s; it offers %s (%s)",
+                      g_gl.major, g_gl.minor, missing, version, gl_str(GL_RENDERER));
+        rhi_start_note("opengles", "the graphics driver lacks a part of OpenGL ES the game needs "
+                                   "(the log names it)");
+        return false;
+    }
+    g_gl.vertexStorageBlocks = vs;
+    g_gl.hasReadDepth = s_esNeeds.item[GL_ES_DEPTH_READ].how == GL_ES_HOW_EXT;
+    g_gl.esGpuShader5 = s_esNeeds.item[GL_ES_PRECISE].how == GL_ES_HOW_EXT
+                            ? s_esNeeds.item[GL_ES_PRECISE].ext
+                            : NULL;
+    g_gl.hasTextureBarrier = false;
+    g_gl.hasInterlock = false;
+    g_gl.hasMultiBind = false;
+    g_gl.hasAnisotropy = gl_es_has(GL_ES_ANISOTROPY);
+    g_gl.hasTimerQuery = gl_es_has(GL_ES_TIMESTAMPS) && glf.QueryCounter && glf.GetQueryObjectui64v;
+    g_gl.hasS3tc = g_gl.hasBptc = gl_es_has(GL_ES_BC);
+    snprintf(g_gl.adapterName, sizeof(g_gl.adapterName), "%s", gl_str(GL_RENDERER));
+    snprintf(g_gl.versionText, sizeof(g_gl.versionText), "%s", version);
+    snprintf(g_gl.driverText, sizeof(g_gl.driverText), "%s %s", gl_str(GL_RENDERER), version);
+    return true;
+}
+
+static void gl_fill_limits_es(RhiLimits *o)
+{
+    o->vertexStorageBlocks = g_gl.vertexStorageBlocks > 0 ? (uint32_t)g_gl.vertexStorageBlocks : 0u;
+    o->provokingLast = true; /* no glProvokingVertex on OpenGL ES */
+    o->sampleRateShading = gl_es_has(GL_ES_SAMPLE_VARIABLES);
+    o->uintView = gl_es_has(GL_ES_TEXTURE_VIEW) && glf.TextureView;
+    o->stencilView = o->uintView;
+    o->fragmentInterlock = false;
+    o->bcTextures = g_gl.hasS3tc && g_gl.hasBptc;
+    o->robustText = "off (OpenGL ES)";
+    /* the phone GPUs' vendor ids feed the device table's identity, nothing
+       else yet: no tiler path, the OpenGL column (rhi_device_table.c
+       defaultOf) */
+    o->tiler = false;
+    GL_LOG_DIRECT("OpenGL ES device: vendor id 0x%04x; the tiler paths stay off and the device "
+                  "table's OpenGL profile column applies (no OpenGL ES column of its own)",
+                  (unsigned)o->vendorId);
+}
+
+/* rhi_gl.h: the tests' check of the OpenGL ES depth read */
+uint32_t rhi_gl_es_depth_draws(void)
+{
+    return g_gl.esDepthDraws;
+}
+
+bool rhi_gl_es_reads_depth(void)
+{
+    return g_gl.hasReadDepth;
 }

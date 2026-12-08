@@ -199,7 +199,7 @@ static void gl_blit_backbuffer(const GlTexture *t, int ww, int wh)
     glf.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->name, 0);
     glf.ReadBuffer(GL_COLOR_ATTACHMENT0);
     glf.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glf.DrawBuffer(GL_BACK);
+    gl_draw_back();
     if (scissor) {
         glf.Disable(GL_SCISSOR_TEST);
     }
@@ -283,8 +283,20 @@ bool rhi_recreate_surface(void *window)
         GL_LOG("recreate: the window was made without SDL_WINDOW_OPENGL");
         return false;
     }
-    if (w != g_gl.window && !SDL_GL_MakeCurrent(w, g_gl.context)) {
-        GL_LOG("recreate: the context is not current on the new window (%s)", SDL_GetError());
+    /* current again on every recreate, the same window too: on Android the
+       window's surface was destroyed under the context (the app in the
+       background) and EGL binds the new one only at this call */
+    if (!SDL_GL_MakeCurrent(w, g_gl.context)) {
+        GL_LOG("recreate: the context is not current on the window (%s)", SDL_GetError());
+        return false;
+    }
+    if (!glf.GetString(GL_VERSION)) {
+        /* a context that answers nothing is gone (EGL_CONTEXT_LOST): the
+           device is lost, as a GL_CONTEXT_LOST error would say */
+        GL_LOG_DIRECT("recreate: the OpenGL%s context answers no glGetString (0x%04x): the device "
+                      "is lost",
+                      gl_profile_es() ? " ES" : "", (unsigned)glf.GetError());
+        g_gl.lost = true;
         return false;
     }
     g_gl.window = w;
@@ -294,4 +306,15 @@ bool rhi_recreate_surface(void *window)
         return false; /* no size yet: the caller tries again later */
     }
     return gl_swapchain_create((uint32_t)pw, (uint32_t)ph, g_gl.vsync);
+}
+
+/* gl_internal.h gl_draw_back */
+void gl_draw_back(void)
+{
+    if (gl_profile_es()) {
+        const GLenum back = GL_BACK; /* OpenGL ES has glDrawBuffers only */
+        glf.DrawBuffers(1, &back);
+    } else {
+        glf.DrawBuffer(GL_BACK);
+    }
 }

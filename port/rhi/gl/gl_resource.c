@@ -314,7 +314,8 @@ static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer)
     bool ok = gl_check("rhi_create_texture");
     /* the RGBA8_UINT view of an RGBA8 texture (RHI_ASPECT_UINT): the same
      * texels read as integers, without a float conversion */
-    if (ok && (desc->usage & RHI_TEX_UINT_VIEW) && desc->format == RHI_FMT_RGBA8_UNORM) {
+    if (ok && (desc->usage & RHI_TEX_UINT_VIEW) && desc->format == RHI_FMT_RGBA8_UNORM &&
+        g_gl.limits.uintView) {
         glf.GenTextures(1, &t->uintView);
         glf.TextureView(t->uintView, t->target, t->name, GL_RGBA8UI, 0, mips, 0, 1);
         glf.BindTexture(t->target, t->uintView);
@@ -446,7 +447,19 @@ RhiSampler rhi_create_sampler(const RhiSamplerDesc *desc)
     glf.SamplerParameteri(s->name, GL_TEXTURE_WRAP_S, wrap[desc->s & 1]);
     glf.SamplerParameteri(s->name, GL_TEXTURE_WRAP_T, wrap[desc->t & 1]);
     glf.SamplerParameteri(s->name, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-    glf.SamplerParameterf(s->name, GL_TEXTURE_LOD_BIAS, desc->lodBias);
+    if (!gl_profile_es()) {
+        glf.SamplerParameterf(s->name, GL_TEXTURE_LOD_BIAS, desc->lodBias);
+    } else if (desc->lodBias != 0.0f) {
+        /* OpenGL ES samplers have no LOD bias */
+        static bool s_biasSaid;
+        if (!s_biasSaid) {
+            s_biasSaid = true;
+            GL_LOG("OpenGL ES: a sampler with LOD bias %.3f made without it (no LOD bias on "
+                   "OpenGL ES samplers; reported once)",
+                   (double)desc->lodBias);
+        }
+    }
+    s->filters = minLinear || mipLinear || desc->mag == RHI_FILTER_LINEAR;
     glf.SamplerParameterf(s->name, GL_TEXTURE_MIN_LOD, desc->minLod);
     glf.SamplerParameterf(s->name, GL_TEXTURE_MAX_LOD, desc->maxLod);
     glf.SamplerParameteri(s->name, GL_TEXTURE_COMPARE_MODE, GL_NONE);
@@ -490,6 +503,12 @@ GlShader *gl_get_shader(RhiShader s)
 
 /* The text of a description: the table's deflated GLSL (textSize its
  * length), or plain GLSL text with textSize 0 (the tests).  malloc'd. */
+static char *gl_es_shader_text(char *text, const char *name);
+static char *gl_strdup(const char *text);
+static void gl_es_texture_sampler(const GlFormat *fm, GLuint *sampler, const RhiBindGroupDesc *d,
+                                  const D3dpLayout *l, uint32_t slot);
+static bool gl_es_readback(GlTexture *t, const GlFormat *fm, void *dst, uint32_t pitch);
+
 static char *gl_shader_text(const RhiShaderDesc *desc)
 {
     const char *bytes = (const char *)desc->bytecode;
@@ -497,7 +516,9 @@ static char *gl_shader_text(const RhiShaderDesc *desc)
         return NULL;
     }
     if (desc->textSize > 0) {
-        return rhi_gl_inflate_glsl(bytes, desc->bytecodeSize, desc->textSize);
+        /* the ES column's text on OpenGL ES (it must start #version 320 es) */
+        return gl_profile_es() ? rhi_gl_inflate_glsl_es(bytes, desc->bytecodeSize, desc->textSize)
+                               : rhi_gl_inflate_glsl(bytes, desc->bytecodeSize, desc->textSize);
     }
     if (desc->bytecodeSize < 8 || memcmp(bytes, "#version", 8) != 0) {
         return NULL;
@@ -601,15 +622,30 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
         }
         return out;
     }
-    if (desc->stage == RHI_STAGE_VERTEX) {
+    if (gl_profile_es()) {
+        /* OpenGL ES: an ES 3.1 context takes #version 310 es with the
+         * extensions the text uses (gl_glsl.h; precise through the
+         * gpu_shader5 the device offers), no gl_PerVertex redeclaration
+         * (ESSL has none without shader_io_blocks); the y flip as on desktop */
+        text = gl_es_shader_text(text, name);
+        if (text && desc->stage == RHI_STAGE_VERTEX) {
+            text = gl_flip_vertex_y(text);
+        }
+        if (!text) {
+            GL_LOG("shader %s: no memory for its GLSL", name);
+            return out;
+        }
+    } else if (desc->stage == RHI_STAGE_VERTEX) {
         text = gl_flip_vertex_y(gl_redeclare_per_vertex(text));
     }
     /* a 4.2 context: the version line #version 420 with the extensions the
-     * text uses (gl_glsl.h); on 4.3 or later the text as it is, the same
-     * bytes */
+     * text uses (gl_glsl.h); on 4.3 or later (and on OpenGL ES) the text as
+     * it is, the same bytes */
     unsigned needs = 0;
     bool rewritten = false;
-    text = rhi_gl_glsl_for_version(text, g_gl.major, g_gl.minor, &needs, &rewritten);
+    if (!gl_profile_es()) {
+        text = rhi_gl_glsl_for_version(text, g_gl.major, g_gl.minor, &needs, &rewritten);
+    }
     if (!text) {
         GL_LOG("shader %s: no memory for its GLSL", name);
         return out;
@@ -630,6 +666,16 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
                       name, el ? exts : "none");
     }
     const GLenum type = desc->stage == RHI_STAGE_VERTEX ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
+    /* OpenGL ES: the text kept for the pipelines' pairing (gl_es_iface.h) */
+    char *esText = NULL;
+    if (gl_profile_es()) {
+        esText = gl_strdup(text);
+        if (!esText) {
+            GL_LOG("shader %s: no memory for its GLSL", name);
+            free(text);
+            return out;
+        }
+    }
     /* one the caller draws with only later: queued on the after-the-start
        thread, the handle returned at once (gl_compile.c; NULL: compiled
        now, as any other) */
@@ -641,11 +687,13 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
             if (!id) {
                 GL_LOG("shader pool full (%u)", g_gl.shaders.cap);
                 gl_compile_later_forget(job);
+                free(esText);
                 return out;
             }
             s->program = 0;
             s->stage = desc->stage;
             s->job = job;
+            s->esText = esText;
             out.id = id;
             return out;
         }
@@ -680,6 +728,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
         if (program) {
             glf.DeleteProgram(program);
         }
+        free(esText);
         gl_check("rhi_create_shader");
         return out;
     }
@@ -688,11 +737,13 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     if (!id) {
         GL_LOG("shader pool full (%u)", g_gl.shaders.cap);
         glf.DeleteProgram(program);
+        free(esText);
         return out;
     }
     s->program = program;
     s->stage = desc->stage;
     s->job = NULL;
+    s->esText = esText;
     gl_label(GL_PROGRAM, program, desc->debugName);
     out.id = id;
     return out;
@@ -713,6 +764,11 @@ void rhi_destroy_shader(RhiShader h)
     /* a program pipeline made with it may still be in use this frame */
     if (s->program) {
         gl_defer(GL_GARBAGE_PROGRAM, s->program);
+    }
+    if (s->esText) {
+        gl_es_pairs_forget(h.id); /* OpenGL ES: its pairs' own programs */
+        free(s->esText);
+        s->esText = NULL;
     }
     d3dp_pool_release(&g_gl.shaders, h.id);
 }
@@ -822,7 +878,12 @@ static GLuint gl_null_buffer(void)
     }
     glf.GenBuffers(1, &g_gl.nullBuffer);
     glf.BindBuffer(GL_COPY_WRITE_BUFFER, g_gl.nullBuffer);
-    glf.BufferStorage(GL_COPY_WRITE_BUFFER, GL_NULL_BUFFER_SIZE, zeros, 0);
+    if (gl_profile_es()) {
+        /* plain storage: never written again, and no extension asked of it */
+        glf.BufferData(GL_COPY_WRITE_BUFFER, GL_NULL_BUFFER_SIZE, zeros, GL_STATIC_DRAW);
+    } else {
+        glf.BufferStorage(GL_COPY_WRITE_BUFFER, GL_NULL_BUFFER_SIZE, zeros, 0);
+    }
     glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
     free(zeros);
     gl_label(GL_BUFFER, g_gl.nullBuffer, "null binding");
@@ -854,6 +915,11 @@ static bool gl_make_entry(const RhiBindGroupDesc *d, const D3dpLayout *l, uint32
     e->dyn = GL_BIND_STATIC;
     e->point = (uint16_t)gl_bind_point(s->type, s->slot);
     const char *why = NULL;
+    if (e->point == GL_BIND_POINT_NONE) {
+        /* OpenGL ES: a storage register the ES column has no point for */
+        why = "no OpenGL ES binding point for the register (gl_es_bind.h)";
+        goto refused;
+    }
     switch (s->type) {
     case RHI_BIND_UNIFORM_BUFFER:
     case RHI_BIND_UNIFORM_BUFFER_DYNAMIC: {
@@ -925,6 +991,9 @@ static bool gl_make_entry(const RhiBindGroupDesc *d, const D3dpLayout *l, uint32
         e->sampler = (fm->integer || uintView || stencilView || t->samples > 1u)
                          ? 0u
                          : gl_texture_sampler(d, l, s->slot);
+        if (gl_profile_es() && fm->depth && e->sampler) {
+            gl_es_texture_sampler(fm, &e->sampler, d, l, s->slot);
+        }
         return true;
     }
     case RHI_BIND_STORAGE_TEXTURE: {
@@ -943,6 +1012,7 @@ static bool gl_make_entry(const RhiBindGroupDesc *d, const D3dpLayout *l, uint32
     default:
         return false; /* folded into the texture entries */
     }
+refused:
     if ((uint32_t)s->type < RHI_BIND_COUNT && !s_logged[s->type]) {
         s_logged[s->type] = true;
         GL_LOG("bind group: slot %u (type %d): %s (reported once a type)", s->slot, (int)s->type,
@@ -1049,7 +1119,11 @@ bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t 
     glf.FramebufferTexture2D(GL_READ_FRAMEBUFFER, attachment, GL_TEXTURE_2D, t->name, 0);
     glf.ReadBuffer(fm->depth ? GL_NONE : GL_COLOR_ATTACHMENT0);
     bool ok = glf.CheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    if (ok) {
+    if (ok && gl_profile_es()) {
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        glf.PixelStorei(GL_PACK_ALIGNMENT, 1);
+        ok = gl_es_readback(t, fm, dst, pitch);
+    } else if (ok) {
         glf.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         glf.PixelStorei(GL_PACK_ALIGNMENT, 1);
         glf.PixelStorei(GL_PACK_ROW_LENGTH, 0);
@@ -1109,7 +1183,12 @@ void gl_release_all_objects(void)
         if (s && s->program) {
             glf.DeleteProgram(s->program);
         }
+        if (s && s->esText) {
+            free(s->esText);
+            s->esText = NULL;
+        }
     }
+    gl_es_pairs_release();
     for (uint32_t i = 0; i < g_gl.pipelines.next; i++) {
         GlPipeline *p = d3dp_pool_at(&g_gl.pipelines, i);
         if (p) {
@@ -1121,4 +1200,96 @@ void gl_release_all_objects(void)
             }
         }
     }
+}
+
+/* ---------------------------------------------------------- OpenGL ES */
+/* The ES text for this context: on 3.1 the #version 310 es line with the
+ * extensions it uses (the first one rewritten logged) */
+static char *gl_es_shader_text(char *text, const char *name)
+{
+    unsigned needs = 0;
+    bool rewritten = false;
+    text = rhi_gl_glsl_es_for_device(text, g_gl.major, g_gl.minor, g_gl.esGpuShader5, &needs,
+                                     &rewritten);
+    if (text && rewritten && g_gl.glslEsRewritten++ == 0) {
+        char exts[160] = "";
+        size_t el = 0;
+        for (unsigned i = 0; i < RHI_GL_GLSL_ES_EXT_COUNT && el < sizeof exts; i++) {
+            if (needs & (1u << i)) {
+                const char *n = (i == 0 && g_gl.esGpuShader5) ? g_gl.esGpuShader5
+                                                              : rhi_gl_glsl_es_ext_name(1u << i);
+                const int k = snprintf(exts + el, sizeof exts - el, "%s%s", el ? ", " : "", n);
+                el += k > 0 ? (size_t)k : 0u;
+            }
+        }
+        GL_LOG_DIRECT("GLSL on the OpenGL ES 3.1 context: each shader's #version 320 es written as "
+                      "#version 310 es with an #extension line for each extension its text uses "
+                      "(the first, %s: %s)",
+                      name, el ? exts : "none");
+    }
+    return text;
+}
+
+/* OpenGL ES filters no depth texture (one under a filtering sampler is
+ * incomplete and reads zero): its own NEAREST state instead, as the
+ * renderer's depth reads (texelFetch) want; the first one logged */
+static void gl_es_texture_sampler(const GlFormat *fm, GLuint *sampler, const RhiBindGroupDesc *d,
+                                  const D3dpLayout *l, uint32_t slot)
+{
+    static bool s_said;
+    (void)fm;
+    for (uint32_t i = 0; i < l->slotCount; i++) {
+        const RhiBindSlot *s = &l->slots[i];
+        if (s->type != RHI_BIND_SAMPLER) {
+            continue;
+        }
+        const RhiBinding *b = gl_find_binding(d, s->slot, RHI_BIND_SAMPLER);
+        GlSampler *smp = b ? gl_get_sampler(b->sampler) : NULL;
+        if (smp && smp->name == *sampler && smp->filters) {
+            *sampler = 0u;
+            if (!s_said) {
+                s_said = true;
+                GL_LOG("OpenGL ES: a depth texture (slot %u) under a filtering sampler: sampled "
+                       "with its own NEAREST state (OpenGL ES filters no depth texture; reported "
+                       "once)",
+                       slot);
+            }
+            return;
+        }
+    }
+}
+
+/* rhi_readback_texture's read on OpenGL ES (the texture at the bound read
+ * framebuffer): depth by GL_NV_read_depth or the draw (gl_es_read.c),
+ * colour tight or wide and narrowed */
+static bool gl_es_readback(GlTexture *t, const GlFormat *fm, void *dst, uint32_t pitch)
+{
+    if (!fm->depth) {
+        return gl_es_read_colour(t->format, 0, 0, t->width, t->height, dst, pitch);
+    }
+    if (g_gl.hasReadDepth) {
+        glf.ReadPixels(0, 0, (GLsizei)t->width, (GLsizei)t->height, GL_DEPTH_COMPONENT, GL_FLOAT,
+                       dst);
+        return true;
+    }
+    GLint prevRead = 0;
+    glf.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
+    if (!gl_es_depth_draw(t->name, t->width, t->height)) {
+        glf.BindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prevRead);
+        return false;
+    }
+    glf.ReadPixels(0, 0, (GLsizei)t->width, (GLsizei)t->height, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+    glf.BindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prevRead);
+    return true;
+}
+
+/* a copy of text (OpenGL ES: the shader's text kept) */
+static char *gl_strdup(const char *text)
+{
+    const size_t n = strlen(text) + 1u;
+    char *c = malloc(n);
+    if (c) {
+        memcpy(c, text, n);
+    }
+    return c;
 }
