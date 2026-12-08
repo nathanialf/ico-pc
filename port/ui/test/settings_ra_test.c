@@ -249,6 +249,15 @@ static const char *markB(void)
     return k >= 0 ? lt_ext_row_text(s_achValues[k] + 1) : "";
 }
 
+/* the list's cursor for a failure's message: its row, slot and label */
+static const char *curDiag(void)
+{
+    static char d[160];
+    snprintf(d, sizeof(d), "row %d, slot %d, \"%s\"", achCur(), achSlotOfCur(),
+             lt_ext_row_text(achCur()));
+    return d;
+}
+
 /* the account row's words for the host's state, in the active table */
 static const char *accountText(char *buf, unsigned size)
 {
@@ -415,23 +424,31 @@ static void testEntry(void)
         press(LT_PAD_DOWN);
         CHECK(strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_BACK)) == 0,
               "title %d: Back after the 32 (%s)", title, lt_ext_row_text(achCur()));
-        /* the account row opens the page: one line and Back; Back and
-           Triangle return to the list on the row */
+        /* Up from Back through the 32 reaches the account row (the list
+           scrolled: the row is in another slot now, Pop-ups above the
+           window); it opens the page: one line and Back; Back and Triangle
+           return to the list on that row */
         press(LT_PAD_UP);
-        CHECK(goAccount() == row, "title %d: Up to the account row", title);
+        const int up = goAccount();
+        CHECK(up >= 0 && strcmp(lt_ext_row_text(achCur()), lt_ext_row_text(row)) == 0,
+              "title %d: Up to the account row (cursor: %s; wanted \"%s\")", title, curDiag(),
+              ui_str(UI_STR_RA_NOT_AVAILABLE));
         press(lt_ext_confirm_button());
         CHECK(settle(raLayout(), 60), "title %d: the page opens", title);
         ticks(2);
         CHECK(rowsAre("unavailable", 1, 0, 0, 0, 0, 1), "title %d: one line and Back", title);
         CHECK(cur() == R(UI_RA_ROW_BACK), "title %d: the cursor on Back", title);
         press(lt_ext_confirm_button());
-        CHECK(settle(achL, 60) && achCur() == row,
-              "title %d: Back to Achievements on the account row", title);
+        CHECK(settle(achL, 60) && achCur() == up,
+              "title %d: Back to Achievements on the account row (cursor: %s; wanted row %d)",
+              title, curDiag(), up);
         press(lt_ext_confirm_button());
         CHECK(settle(raLayout(), 60), "title %d: again", title);
         ticks(2);
         press(LT_PAD_TRIANGLE);
-        CHECK(settle(achL, 60) && achCur() == row, "title %d: Triangle back on the row", title);
+        CHECK(settle(achL, 60) && achCur() == up,
+              "title %d: Triangle back on the row (cursor: %s; wanted row %d)", title, curDiag(),
+              up);
         /* the next entry from Main: the first row again */
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "title %d: Main", title);
@@ -888,7 +905,12 @@ static void testAchMouse(void)
           current_layout_id);
     ticks(2);
     press(LT_PAD_TRIANGLE);
-    CHECK(settle(achL, 60) && achCur() == s_achLabels[1], "back on the account row");
+    CHECK(settle(achL, 60) && achCur() == s_achLabels[1], "back on the account row (cursor: %s)",
+          curDiag());
+    /* the pointer put away, as testMouse leaves it: a later button press
+       is a button's, not the pointer's */
+    ui_mouse_set_view(0, 0, 0, 0, 0, 0);
+    ui_mouse_reset();
     s_rowN = 0;
 }
 
