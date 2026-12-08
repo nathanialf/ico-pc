@@ -83,6 +83,11 @@ typedef struct IcoGsSnapshot {
     int game_clear; /* gFlagGameClear */
     int save_stage; /* gFlagSaveStage */
     int layout;     /* current_layout_id */
+    /* stageMgrMsg.stage (common/src/main.c, StgMgrMsg main.h): the stage
+       the latest stage switch asked for (stgmgrForceSwitch*,
+       StageManager.c), the room the game is in or going to;
+       RetroAchievements' set reads its low byte ("Map ID") */
+    int stage_request;
     int system_status[12];
     int mc_preview[6]; /* IosMcPreviewInfo: [0] stage, [1] clear, [2] play
                           time in frames, [3] couch id; on the 2001 discs

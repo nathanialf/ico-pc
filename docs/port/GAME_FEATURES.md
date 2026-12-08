@@ -1048,7 +1048,8 @@ Nothing in it writes game state: `ico_gs_tick` takes a snapshot once per Main ti
 only appends to a port-side queue (`port/include/ico_gamestate.h`, header comment;
 `port/game/gamestate.c`, header comment). The snapshot holds fixed globals (`stage_no`,
 `gameover_flag`, `frame_count`, the language, `gamesysTimeCount`, `gFlagGameClear`,
-`current_layout_id`, `systemStatus[12]`, `IosMcPreviewInfo`, the 50 bytes of `gflags`) and, when
+`current_layout_id`, the stage word of `stageMgrMsg` (the stage the latest stage switch asked for),
+`systemStatus[12]`, `IosMcPreviewInfo`, the 50 bytes of `gflags`) and, when
 the boy's and girl's objects are safe to follow, values derived through the game's own accessors
 (the weapon kind, holding hands, Yorda carried by an enemy) (`IcoGsSnapshot`).
 
@@ -1071,8 +1072,9 @@ The game raises signals through one-line calls (`ico_gs_signal(event, arg)`):
 `SAVE_DONE`, `YORDA_RESCUED`, `NEW_GAME` and `LOAD` are derived from the snapshot by `ico_gs_tick`
 (`IcoGsEvent`). The queue takes no lock: every caller is a [fiber](ARCHITECTURE.md#terms) on the
 host thread or the host loop between scheduler runs (`ico_gs_signal`). `ico_gs_peek` serves a few
-bytes at a retail PAL [EE](ARCHITECTURE.md#terms) address from the snapshot's fixed globals, with
-its table from `ico_gs_peek_table`; every other address is refused (`ico_gs_peek`).
+bytes at the selected disc's retail [EE](ARCHITECTURE.md#terms) address from the snapshot's fixed
+globals, with its table from `ico_gs_peek_table` (one table per disc, `port/game/gamestate.c`, each
+row's source beside it); every other address is refused (`ico_gs_peek`).
 
 ### How the pause menu's stats are counted
 

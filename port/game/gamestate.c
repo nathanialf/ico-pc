@@ -59,6 +59,8 @@ int gflagChk(int bit_idx);                  /* script/src/gflag.c */
 int CheckWeaponKind(struct GObj *self);     /* sugipon/src/weapon.c */
 unsigned char ACTGame_FLAG_TETSUNAGI(void); /* fumi/src/act-game.c */
 
+#include "main.h" /* stageMgrMsg, StgMgrMsg (common/src/main.c) */
+
 #define STAGE_COUNT (ico_region_cur()->stage_count) /* stageData[106], 104 on the Japanese disc */
 #define ENEMY_KIND 4 /* GObj.kind of an enemy (isEnemyActive, enemy_act.c) */
 
@@ -81,6 +83,7 @@ void ico_gs_sample_live(IcoGsSnapshot *s)
     s->game_clear = gFlagGameClear;
     s->save_stage = gFlagSaveStage;
     s->layout = current_layout_id;
+    s->stage_request = stageMgrMsg.stage;
     memcpy(s->system_status, systemStatus, sizeof(s->system_status));
     memcpy(s->mc_preview, IosMcPreviewInfo, sizeof(s->mc_preview));
     /* the disc's own flag count: gFlag is 46 bytes on the North American and
@@ -937,6 +940,15 @@ typedef struct PeekRow {
    served size is the disc's own) */
 #define ROWN(addr, field, bytes, name) {{(addr), (bytes), (name)}, offsetof(IcoGsSnapshot, field)}
 
+/* stageMgrMsg.stage on the European disc: main.c's .data run is VMA
+   0x0028F4C0..0x0028FEB8 (config/ico.pal.yaml, the main.c .data line: six
+   MAIN.MAP globals in map order, systemStatus first), and its last two are
+   stageMgrMsg (0x18 B) and SchedulerMsgQ (0x30 B), so stageMgrMsg is at
+   0x0028FEB8 - 0x30 - 0x18 = 0x0028FE70 and its stage word (StgMgrMsg's
+   second int, main.h) at 0x0028FE74.  The other links agree: each names
+   stageMgrMsg at systemStatus + 0x9B0 (config/symbol_addrs.jpn.data.txt
+   0x0028D3C0 and 0x0028DD70), as here (0x0028F4C0 + 0x9B0).  The rows of
+   the other discs are each link's stageMgrMsg + 4 (its data.txt). */
 static const PeekRow s_peek_pal[] = {
     ROW(0x002A50C0u, gflags, "gflags"),                             /* gflagChk 0x00181A48 */
     ROW(0x0028F4C0u, system_status, "systemStatus"),                /* la_game_loading */
@@ -952,6 +964,7 @@ static const PeekRow s_peek_pal[] = {
     ROW(0x0063AA04u, save_stage, "gFlagSaveStage"),                 /* gflagLoad, gp-24812 */
     ROW(0x0063B414u, time_count, "gamesysTimeCount"),               /* data.txt:355 */
     ROW(0x0063B60Cu, layout, "current_layout_id"),                  /* lt_switch_layout, gp-21732 */
+    ROW(0x0028FE74u, stage_request, "stageMgrMsg.stage"),           /* main.c .data, below */
 };
 
 /* The Japanese disc (SCPS-11003): no NonLinearCameraMove (the snapshot's
@@ -970,6 +983,7 @@ static const PeekRow s_peek_jpn[] = {
     ROW(0x006344CCu, save_stage, "gFlagSaveStage"),                 /* jpn.data.txt, map */
     ROW(0x00634ECCu, time_count, "gamesysTimeCount"),               /* jpn.data.txt, map */
     ROW(0x006350BCu, layout, "current_layout_id"),                  /* jpn.data.txt, map */
+    ROW(0x0028DD74u, stage_request, "stageMgrMsg.stage"),           /* jpn.data.txt +4 */
 };
 
 /* The Korean disc (SCPS-56001): the Japanese program's globals, at the
@@ -988,6 +1002,7 @@ static const PeekRow s_peek_kor[] = {
     ROW(0x006342DCu, save_stage, "gFlagSaveStage"),                 /* kor.data.txt, map */
     ROW(0x00634CDCu, time_count, "gamesysTimeCount"),               /* kor.data.txt, map */
     ROW(0x00634ECCu, layout, "current_layout_id"),                  /* kor.data.txt, map */
+    ROW(0x0028DDF4u, stage_request, "stageMgrMsg.stage"),           /* kor.data.txt +4 */
 };
 
 /* The North American disc (SCUS-97113), the August 2001 preview and the June
@@ -1012,6 +1027,7 @@ static const PeekRow s_peek_ntsc[] = {
     ROW(0x006325B0u, save_stage, "gFlagSaveStage"),                 /* ntsc.data.txt */
     ROW(0x00632F74u, time_count, "gamesysTimeCount"),               /* ntsc.data.txt */
     ROW(0x0063314Cu, layout, "current_layout_id"),                  /* ntsc.data.txt */
+    ROW(0x002757D4u, stage_request, "stageMgrMsg.stage"),           /* ntsc.data.txt +4 */
 };
 
 static const PeekRow s_peek_aug6[] = {
@@ -1027,6 +1043,7 @@ static const PeekRow s_peek_aug6[] = {
     ROW(0x0062C710u, save_stage, "gFlagSaveStage"),                 /* aug6.data.txt */
     ROW(0x0062D0B4u, time_count, "gamesysTimeCount"),               /* aug6.data.txt */
     ROW(0x0062D28Cu, layout, "current_layout_id"),                  /* aug6.data.txt */
+    ROW(0x00271B54u, stage_request, "stageMgrMsg.stage"),           /* aug6.data.txt +4 */
 };
 
 static const PeekRow s_peek_jun26[] = {
@@ -1042,6 +1059,7 @@ static const PeekRow s_peek_jun26[] = {
     ROW(0x0067A000u, save_stage, "gFlagSaveStage"),                 /* jun26.data.txt */
     ROW(0x0067A96Cu, time_count, "gamesysTimeCount"),               /* jun26.data.txt */
     ROW(0x0067AB3Cu, layout, "current_layout_id"),                  /* jun26.data.txt */
+    ROW(0x0025DE54u, stage_request, "stageMgrMsg.stage"),           /* jun26.data.txt +4 */
 };
 
 /* The Asian disc (SCPS-55001): the Korean program's globals at the Asian
@@ -1061,6 +1079,7 @@ static const PeekRow s_peek_cn[] = {
     ROW(0x0063454Cu, save_stage, "gFlagSaveStage"),                 /* cn.data.txt */
     ROW(0x00634F4Cu, time_count, "gamesysTimeCount"),               /* cn.data.txt */
     ROW(0x0063513Cu, layout, "current_layout_id"),                  /* cn.data.txt */
+    ROW(0x0028DDF4u, stage_request, "stageMgrMsg.stage"),           /* cn.data.txt +4 */
 };
 
 typedef struct PeekTable {

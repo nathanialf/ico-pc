@@ -40,7 +40,9 @@ endif()
 # memory through an ico_gs_peek-shaped function, the network through a
 # send function. The program links it through ico_ra_host (below).
 add_library(ico_ra STATIC ra_client.c)
-target_include_directories(ico_ra PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+# PRIVATE ${_rc}/src: rc_client_internal.h and rcheevos/rc_internal.h, for
+# the loaded set's memory references (ico_ra_set_address)
+target_include_directories(ico_ra PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRIVATE "${_rc}/src")
 target_compile_options(ico_ra PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(ico_ra PRIVATE ico_rcheevos)
 
