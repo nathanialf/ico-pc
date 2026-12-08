@@ -40,7 +40,7 @@
 #include "settings_graphics.h"   /* the Graphics page's rows and Apply */
 #include "settings_backup.h"     /* Extras' Back up your data and Restore from a backup */
 #include "settings_desktop.h"    /* Extras' Add to the applications menu */
-#include "settings_states.h"     /* the Save states page's cards, actions and F6 latch */
+#include "settings_states.h"     /* the Save states page's cards, actions and shortcut latch */
 #include "settings_pause_rows.h" /* the pause rows' places, Achievements' row and shortcut */
 #include "settings_newgame.h"    /* the New Game screen */
 #include "settings_difficulty.h" /* the New Game draft's rows on Customize's pages */
@@ -185,10 +185,9 @@ static int entryGame(int e)
 #define NOTE_Y 196
 #define HEADER_SIZE 30.0f
 #define NOTE_SIZE 19.0f
-/* the targets on this disc (Ask Yorda for a hint, the last, is for the discs
-   with hints), then Reset and Back */
-#define REMAP_TARGETS (ICO_NTSCAUG6JUN26 ? ICO_T_COUNT - 1 : ICO_T_COUNT)
-#define REMAP_ITEMS (REMAP_TARGETS + 2)
+/* Remap controls' rows on this disc (settings_remap.h ui__remap_item: Ask
+   Yorda for a hint, the last target, is for the discs with hints) */
+#define REMAP_HINTS (!ICO_NTSCAUG6JUN26)
 
 /* the pause menu's Photo mode row: under Options, its letters starting
    where the pause rows' do (menu_text.c's left anchor, 7 texels into the
@@ -331,14 +330,6 @@ static int s_dirtyVideo, s_dirtyConfig, s_dirtyBindings;
 static int s_dirtyTouch;
 static UiRemapCapture s_capture;
 static char s_text[256];
-
-/* the remap screen's order: the face buttons first, as a pad is read */
-static const int kRemapOrder[ICO_T_COUNT] = {
-    ICO_T_CROSS,     ICO_T_CIRCLE,      ICO_T_SQUARE,      ICO_T_TRIANGLE,     ICO_T_L1,
-    ICO_T_R1,        ICO_T_L2,          ICO_T_R2,          ICO_T_L3,           ICO_T_R3,
-    ICO_T_START,     ICO_T_SELECT,      ICO_T_UP,          ICO_T_DOWN,         ICO_T_LEFT,
-    ICO_T_RIGHT,     ICO_T_LSTICK_UP,   ICO_T_LSTICK_DOWN, ICO_T_LSTICK_LEFT,  ICO_T_LSTICK_RIGHT,
-    ICO_T_RSTICK_UP, ICO_T_RSTICK_DOWN, ICO_T_RSTICK_LEFT, ICO_T_RSTICK_RIGHT, ICO_T_HINT};
 
 /* --------------------------------------------------------------- rows */
 
@@ -3831,7 +3822,7 @@ static void buildEntries(void)
        picture's frame (contProc shows it), in a layout with no cursor that
        repoint chains after the file select, outside the pause menu's rows.
        The pause menu has no Square prompt and reads no Square: its Save
-       states row and F6 open the page */
+       states row and its shortcut open the page */
     s_contLayout = -1;
     if (s_statesAtBuild) {
         const int first = buildSquarePrompt(&s_contHint);
@@ -4965,12 +4956,12 @@ static int entryProc(int first, int item)
         s_restoreTitle = -1;
     }
     if (cur == LAYOUT_PAUSE && lt_fade_status() == 2 && s_statesRow >= 0 && ui__states_key_take()) {
-        /* F6 (ui_settings_states_key): the page as the row opens it; Back
+        /* the shortcut (ui_settings_states_key): the page as the row opens it; Back
            there returns to the row (statesLeave) */
         POSITIVE_SE();
         lt_switch_layout(s_pages[UI_PAGE_STATES].layout);
         if (ui__states_key_line(0)) {
-            fprintf(stderr, "hotkeys: F6 opened the Save states page\n");
+            fprintf(stderr, "shortcut: Save states page opened\n");
         }
     }
     if (cur == LAYOUT_PAUSE && lt_fade_status() == 2) {
@@ -5072,7 +5063,7 @@ int ui__settings_open_customize(void)
  * prompt (contProc), when a UiStatesHost was set before the menus were
  * built; the page's rows (four cards, the status line) are built here and
  * handed to settings_states.c, which holds the cards' texts and pictures,
- * the actions and F6's latch (settings_states.h). */
+ * the actions and its shortcut's latch (settings_states.h). */
 
 static void buildStatesPage(void)
 {
@@ -5269,9 +5260,6 @@ static int contProc(int first, int item)
 int ui_settings_states_key(int startOpensPause)
 {
     const char *why = NULL;
-#if defined(__ANDROID__)
-    why = "the keyboard's F6 is not used on Android";
-#else
     const int onPage = s_built && current_layout_id == s_pages[UI_PAGE_STATES].layout &&
                        s_pages[UI_PAGE_STATES].layout >= 0;
     if (!s_built || !ui__states_hosted() || s_statesRow < 0 || s_pages[UI_PAGE_STATES].layout < 0) {
@@ -5285,22 +5273,22 @@ int ui_settings_states_key(int startOpensPause)
     } else if (!startOpensPause && !onPage && current_layout_id != LAYOUT_PAUSE) {
         why = "only in play, on the pause menu or on the Save states page";
     }
-#endif
     if (why != NULL) {
         if (ui__states_key_line(1)) {
-            fprintf(stderr, "hotkeys: F6 ignored: %s\n", why);
+            fprintf(stderr, "shortcut: Save states page ignored: %s\n", why);
         }
         return 0;
     }
     (void)ui__states_key_take(); /* an earlier press never taken: its line */
     ui__states_key_arm();
     if (startOpensPause && ui__states_key_line(0)) {
-        fprintf(stderr, "hotkeys: F6 in play: Start pressed, the pause menu first\n");
+        fprintf(stderr,
+                "shortcut: Save states page in play: Start pressed, the pause menu first\n");
     }
     return startOpensPause;
 }
 
-/* the page closed by F6: what changed saved, the pictures released, back
+/* the page closed by its shortcut: what changed saved, the pictures released, back
    into the game as the pause menu's Back does (la_host_resume_play, then
    the region's play layout; closeForDebugMenu's way) */
 static int statesKeyClose(void)
@@ -5312,7 +5300,7 @@ static int statesKeyClose(void)
     ui_settings_save();
     la_host_resume_play();
     if (ui__states_key_line(0)) {
-        fprintf(stderr, "hotkeys: F6 closed the Save states page (back to the game)\n");
+        fprintf(stderr, "shortcut: Save states page closed (back to the game)\n");
     }
     return ico_region_cur()->layout_play;
 }
@@ -5323,7 +5311,7 @@ static int statesProc(Page *pg, int id, LtProp *lay, int flags)
     const int slot = ui__states_cursor_slot(lay->curItem);
     ui__states_tick(slot); /* the second press's time, the listing */
     if (ui__states_key_take()) {
-        return statesKeyClose(); /* F6 again: back to the game */
+        return statesKeyClose(); /* the shortcut again: back to the game */
     }
     if (flags & PAD_BACK) {
         return statesLeave(pg, id);
@@ -5403,7 +5391,14 @@ static const UiListDef kAchDef = {achCount, achFill, NULL, achInput, achDecorate
 static int remapCount(void *user)
 {
     (void)user;
-    return ui__kb2_count(liveBindings(), REMAP_ITEMS); /* the Player row, Yorda's keys */
+    /* the Player row, Yorda's keys */
+    return ui__kb2_count(liveBindings(), ui__remap_items(REMAP_HINTS));
+}
+
+static int remapHeading(void *user, int d)
+{
+    (void)user;
+    return ui__remap_heading(liveBindings(), d, REMAP_HINTS);
 }
 
 static void remapFill(void *user, int d, UiListSlot *out)
@@ -5413,8 +5408,8 @@ static void remapFill(void *user, int d, UiListSlot *out)
     if (ui__kb2_fill(liveBindings(), &d, out, &s_capture)) {
         return;
     }
-    if (d < REMAP_TARGETS) {
-        int t = kRemapOrder[d];
+    const int t = ui__remap_item(d, REMAP_HINTS);
+    if (t >= 0) {
         ui__remap_target_name(t, lab, sizeof(lab));
         out->label = lab;
         if (s_capture.active && s_capture.target == t) {
@@ -5427,7 +5422,9 @@ static void remapFill(void *user, int d, UiListSlot *out)
             out->colB = colB;
         }
     } else {
-        out->labelStr = d == REMAP_TARGETS ? UI_STR_REMAP_RESET : UI_STR_BACK;
+        out->labelStr = t == UI__REMAP_HEADING ? UI_STR_REMAP_SHORTCUTS
+                        : t == UI__REMAP_RESET ? UI_STR_REMAP_RESET
+                                               : UI_STR_BACK;
     }
 }
 
@@ -5474,20 +5471,21 @@ static int remapInput(void *user, int d, int flags)
     if (k != UI__KB2_PASS) {
         return k;
     }
-    if (d >= 0 && d < REMAP_TARGETS) {
+    const int t = ui__remap_item(d, REMAP_HINTS);
+    if (t >= 0) {
         if (flags & PAD_OK) {
             POSITIVE_SE();
-            ui_remap_capture_start(&s_capture, kRemapOrder[d]);
+            ui_remap_capture_start(&s_capture, t);
             lt_item_select_disable = 1;
             return -1;
         }
         if (flags & LT_PAD_SQUARE) {
             CUR_SE();
-            ico_bindings_clear(liveBindings(), kRemapOrder[d]);
+            ico_bindings_clear(liveBindings(), t);
             s_dirtyBindings = 1;
             return -1;
         }
-    } else if (d == REMAP_TARGETS && (flags & PAD_OK)) {
+    } else if (t == UI__REMAP_RESET && (flags & PAD_OK)) {
         /* the bindings only; sensitivity and the other [input] values stay */
         IcoBindings def, *b = liveBindings();
         ico_bindings_defaults(&def);
@@ -5498,13 +5496,13 @@ static int remapInput(void *user, int d, int flags)
         s_dirtyBindings = 1;
         POSITIVE_SE();
         return -1;
-    } else if (d == REMAP_TARGETS + 1 && (flags & PAD_OK)) {
+    } else if (t == UI__REMAP_BACK && (flags & PAD_OK)) {
         return leaveTo(UI_PAGE_REMAP, parentLayout(pg));
     }
     return UI_LIST_PASS;
 }
 
-static const UiListDef kRemapDef = {remapCount, remapFill, NULL, remapInput, remapDecorate};
+static const UiListDef kRemapDef = {remapCount, remapFill, remapHeading, remapInput, remapDecorate};
 
 /* --- the music gallery (gallery.h): its items, the play keys, and the
    engine's tick while the page is up */

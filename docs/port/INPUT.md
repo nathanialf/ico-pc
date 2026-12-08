@@ -16,13 +16,14 @@ others.
 | `port/input/bindings.c` | the default bindings and their config text, names, the per-vsync binding step, the mouse camera's stick |
 | `port/input/input_config.c` | `config.toml`'s `[input]` and `[gameplay]` onto the bindings, the live table, the remap screen's capture and writer; `[touch]` onto the live layout edits and back |
 | `port/input/kb2.c` | the keyboard for player 2: Yorda's keys onto libpad port 1, masked for port 0, port 1's presence, her rows |
+| `port/input/shortcuts.h`, `shortcuts.c` | the shortcuts (Save state, Load state, Save states page, Achievements page): the press latch the window takes, the press and summary lines' text (see [The shortcuts](#the-shortcuts)) |
 | `port/input/keys.def` | the keyboard keys a binding can name, with their SDL scancodes |
 | `port/input/vpad.c` | the virtual pad's arithmetic: merge, dead zone, stick fix, mirror, quantisation |
 | `port/input/pad_host.c` | libpad: the DualShock 2 the game reads |
 | `port/input/pad_script.h`, `pad_script.c` | the pad script reader and its timeline |
 | `port/input/pad-boot.txt` | a pad script from power-on through the boot signs and the title to New Game |
 | `port/input/input_record.h`, `input_record.c` | the pad recording |
-| `port/input/mouse_look.h`, `mouse_look.c` | the mouse capture rule, Escape's button, whether Start opens the pause menu (F6), photo mode's look accumulator |
+| `port/input/mouse_look.h`, `mouse_look.c` | the mouse capture rule, Escape's button, whether Start opens the pause menu (the page shortcuts), photo mode's look accumulator |
 | `port/input/mouse_camera.h`, `mouse_camera.c` | the mouse camera's speed and range for the game's hand camera |
 | `port/input/pointer.h`, `pointer.c` | the mouse pointer in the menus |
 | `port/input/touch.h`, `touch.c` | the touch overlay's input mapper |
@@ -358,7 +359,9 @@ same on every platform and live as config text, parsed by the same code as a pla
 
 The rows live in `[input.kb]`, `[input.mouse]` and `[input.pad]`, one key per target name (`l2`,
 `r2`, `l1`, `r1`, `triangle`, `circle`, `cross`, `square`, `select`, `l3`, `r3`, `start`, `up`,
-`right`, `down`, `left`, `lstick_up` .. `rstick_right`, and `hint`, an action: see below), the value a name, a comma list or an
+`right`, `down`, `left`, `lstick_up` .. `rstick_right`, `hint`, an action: see below, and the four
+shortcuts `state_save`, `state_load`, `states_page`, `achievements_page`: [The
+shortcuts](#the-shortcuts)), the value a name, a comma list or an
 array of names, or `"none"`; `[input.kb]` also has `walk`. `[input.kb2]` holds Yorda's keys (her
 rows' target names, the d-pad's and `walk`, keys only, every row empty by default) and `[input] keyboard_p2`
 turns them on ([below](#the-keyboard-for-player-2)). The default rows are in
@@ -385,17 +388,68 @@ in `ico_input_write_bindings`; the `input` test covers the parse, and
 
 `port/input/keys.def` lists the keys a binding can name as `KEY(ID, "config name", SDL
 scancode)`: physical positions, so WASD stays WASD on any layout. Escape, Android's Back and
-Alt+Enter are reserved and not listed (`port/input/keys.def`, header comment).
+Alt+Enter are reserved and not listed, nor are F11 and F12, the window's own keys
+([PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)); F5 to F10 are listed after the keys that were
+there before them, so no key's number changed (`port/input/keys.def`, header comment).
 
 `port/input/input_config.c` applies `config.toml`'s `[input]` keys and `[gameplay] stick_fix`
 (`ico_input_apply_toml`), owns the live table the Settings menu's remap screen edits in place
 (`ico_input_live_bindings`; a change applies on the next vsync), records every new press for the
 remap screen's capture (`ico_input_note_press`, `ico_input_last_press`), binds one source with
 swap semantics (`ico_bindings_assign`: one key, one action; the target that loses the source
-receives the old row), and writes the tables back through `port/config` for each row or setting
+receives the old row, unless it is a shortcut row, which is left without the source), and writes the tables back through `port/config` for each row or setting
 that differs from the default or is already in the file (`ico_input_write_bindings`). It is kept
 apart from `bindings.c` so that a build without `config.toml` does not pull in the TOML reader
 (`port/input/input_config.c`, header comment). The remap screen itself is [UI.md](UI.md)'s.
+
+### The shortcuts
+
+Four targets after `hint` are actions of the port, not pad buttons (`port/input/input.h`,
+`ICO_T_SHORTCUT_FIRST` .. `ICO_T_SHORTCUT_FIRST + ICO_T_SHORTCUTS - 1`): `state_save` (save
+states' slot 1), `state_load` (slot 1), `states_page` (the Save states page) and
+`achievements_page` (the Achievements page). Their defaults are `[input.kb]` `state_save = "F5"`,
+`state_load = "F9"` and `states_page = "F6"`; the Achievements page has none, and no shortcut has a
+mouse or gamepad default (`default_text`). Options > Controls > Remap controls lists them under the
+heading "Shortcuts" ([UI.md](UI.md)). A file that never changed them gains no line: the writer
+writes a row only when it differs from the default or the file names it (`ico_input_write_bindings`).
+Yorda's keys have no shortcut rows (`ico_kb2_row_read` refuses them: `input: ignoring
+"kb2.state_save" ...`).
+
+Delivery, as for the hint:
+
+- `ico_bindings_step` sets `IcoBindings.shortcut_down`, bit n for a held source of shortcut n: the
+  gamepad's while the gamepad is on, the mouse's while the mouse is on, and the keyboard's always,
+  whatever `[input] keyboard` says (F5, F9 and F6 worked with the keyboard off when they were
+  fixed keys, so they still do). `shortcut_pad_positional` bit n says every held source of it is a
+  gamepad source whose default target is a face button or the d-pad (`gp_default_target`,
+  `POSITIONAL_BITS`). A shortcut has no bit in the pad frame or the menus' word: a gamepad source
+  bound to a shortcut alone gives the menus nothing, except a face or d-pad source, which the menus
+  always read by position (`gp_menu_word`).
+- `input_sdl.c` hands the bits of the first player's step (the keyboard, the mouse and slot 0's
+  pad, `ico_kb2_player1_raw`) to `ico_shortcuts_note` (`port/input/shortcuts.c`), which latches the
+  press edges; player two's step works on a copy of the bindings and is never noted, so the second
+  controller never fires a shortcut.
+- The window's main pump takes the latch after `ico_input_sdl_update`
+  (`port/platform/window_host.c` (`shortcut_dispatch`); [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)).
+
+The rules: nothing while `ui_settings_shortcut_blocked` gives a reason (Remap controls waiting for
+a press or in the ticks after one, the touch layout editor, the game's Button configuration
+screen); outside play (`ico_start_opens_pause` 0) a press whose bit is positional is dropped, so a
+face button or d-pad direction given to a shortcut keeps its menu meaning in the menus; Save state
+and Load state then go to `ico_state_request_save(1)` / `ico_state_request_load(1)`, whose own
+rules and notices decide; the two pages go to `ui_settings_states_key` /
+`ui_settings_achievements_key`, and when that asks for Start (in play) the window taps it through
+the Escape latch (below). On Android the pages open as on a computer (a controller's button, or a
+hardware keyboard's key).
+
+The log lines: `input: shortcuts: save state F5, load state F9, save states page F6, achievements
+page none` at start and after a remap that changed them is saved (keys by name, `mouse <button>`,
+`pad <source>`, several joined by ` / `; written only when the text changed:
+`ico_shortcuts_log`); `input: shortcut <name> pressed (<keyboard|mouse|pad> <source>) (<n> this
+run)` for each press; `shortcut: <Name> ignored: <why>` for a press dropped by the rules above; the
+pages' own `shortcut: Save states page ...` and `shortcut: Achievements page ...` lines
+([UI.md](UI.md)). Each kind: the first `ICO_SHORTCUT_LINES_FIRST` (8), then every
+`ICO_SHORTCUT_LINES_EVERY`-th (100).
 
 ### The keyboard for player 2
 
@@ -882,8 +936,8 @@ press and held until the release, and a press lasts at least two steps
 (`ICO_ESCAPE_TAP_STEPS`), since the game reads the pad every second vsync (`ico_escape_latch`,
 `ico_escape_take`).
 
-F6 (the Save states page, [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)) uses the same latch
-for its Start in play: a press and a release at once, so Start stays on the pad for those two
+The two page shortcuts ([The shortcuts](#the-shortcuts)) use the same latch for their Start in
+play: a press and a release at once, so Start stays on the pad for those two
 steps. It asks first `ico_start_opens_pause`: play as for Escape's Start and the play layout itself,
 not a scene's layout, where Start would skip the scene (`port/input/mouse_look.c`).
 

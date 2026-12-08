@@ -5,7 +5,7 @@
  * page's shortcut (settings_pause_rows.h, settings.h).
  *
  * The shortcut (ui_settings_achievements_key, the key delivery's call) works
- * as F6 does for the Save states page (settings_states.c's latch): in play
+ * as the Save states page's shortcut does (settings_states.c's latch): in play
  * the caller taps Start and the pause menu opens the page once its fade-in
  * is done; on the pause menu the page opens at its next tick; on the page
  * it closes the page into the game.  Its lines: "shortcut: Achievements

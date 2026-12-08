@@ -59,7 +59,7 @@ void ui__ach_set_from_pause(int on);
 /* the menus uninstalled: no row, no place found, no latch */
 void ui__pause_rows_reset(void);
 
-/* The shortcut's latch, as F6's (settings_states.c): the flip a press came
+/* The shortcut's latch, as the Save states page's (settings_states.c): the flip a press came
    at, taken within UI_ACH_KEY_TICKS of it.  On the pause menu once its
    fade-in is done (entryProc): the page opens.  On the page after its
    fade-in: 1 is returned and the caller closes it into the game

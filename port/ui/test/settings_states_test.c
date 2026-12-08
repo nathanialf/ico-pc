@@ -5,7 +5,7 @@
  * Save states page"), over the shared fixture (settings_fixture.h) with a
  * fake UiStatesHost, fake picture textures and a fake Continue screen; the
  * slot picture's box at its own shape (lt_ext_image_fit: 16:9, 4:3 and a
- * tall picture in the 72 x 54 tile, centred, none stretched); F6
+ * tall picture in the 72 x 54 tile, centred, none stretched); the page's shortcut
  * (ui_settings_states_key): in play it asks for Start and the page opens
  * once the pause menu is up (Back then returns to the menu's row), on the
  * pause menu it opens the page, a second
@@ -1033,7 +1033,7 @@ static void testPictureBox(void)
     }
 }
 
-/* the F6 line of the last call, captured */
+/* the Save states page shortcut's line of the last call, captured */
 static int keyPress(int startOpensPause, char *log, size_t n)
 {
     errCapture();
@@ -1050,7 +1050,7 @@ static void testStatesKey(void)
     /* no host: nothing */
     startMenus(0, 11);
     CHECK(keyPress(1, log, sizeof(log)) == 0 &&
-              strstr(log, "hotkeys: F6 ignored: save states are off") != NULL,
+              strstr(log, "shortcut: Save states page ignored: save states are off") != NULL,
           "no host: ignored (\"%s\")", log);
     /* the title: nothing (Square on the Continue screen opens the page) */
     startMenus(1, 1);
@@ -1071,7 +1071,7 @@ static void testStatesKey(void)
     errCapture();
     const int opened = settle(sl, 80);
     errRelease(log, sizeof(log));
-    CHECK(opened && strstr(log, "hotkeys: F6 opened the Save states page") != NULL,
+    CHECK(opened && strstr(log, "shortcut: Save states page opened") != NULL,
           "in play: the page after the pause menu (%d; \"%s\")", current_layout_id, log);
     CHECK(s_sounds[1] > sounds, "the page opens with the confirm sound");
     /* Back as from the row: the pause menu, the cursor on the row */
@@ -1090,7 +1090,7 @@ static void testStatesKey(void)
     const int closed = settle(play, 60);
     errRelease(log, sizeof(log));
     CHECK(closed && s_resumes == resumes + 1 &&
-              strstr(log, "hotkeys: F6 closed the Save states page") != NULL,
+              strstr(log, "shortcut: Save states page closed (back to the game)") != NULL,
           "the page: back to the game (%d, %d resumes; \"%s\")", current_layout_id,
           s_resumes - resumes, log);
     idle(3);
@@ -1103,7 +1103,8 @@ static void testStatesKey(void)
     errCapture();
     idle(10);
     errRelease(log, sizeof(log));
-    CHECK(current_layout_id == pause && strstr(log, "F6 ignored: the pause menu did not") != NULL,
+    CHECK(current_layout_id == pause &&
+              strstr(log, "shortcut: Save states page ignored: the pause menu did not") != NULL,
           "too late: the pause menu stays (%d; \"%s\")", current_layout_id, log);
 
     /* where the game cannot pause, in photo mode, on another screen */
@@ -1234,7 +1235,7 @@ static int pausePromptRows(int out[4])
    it had its own): with the host no Square rows in the layouts chained after
    it, Square (the pad or the touch button) leaves it current with no line,
    in Normal and in photo mode, a Permadeath journey and a test room; the
-   Save states row and F6 still open the page; the Continue screen's prompt
+   Save states row and its shortcut still open the page; the Continue screen's prompt
    is unchanged (shown with the files, Square opens the page); no host: no
    rows, Square nothing */
 static void testPauseSquare(void)
@@ -1292,13 +1293,13 @@ static void testPauseSquare(void)
           "Back: the pause menu on the Save states row (%d, %d)", current_layout_id,
           texLayout[pause].curItem);
 
-    /* F6 on the pause menu opens the page */
+    /* the shortcut on the pause menu opens the page */
     errCapture();
     (void)ui_settings_states_key(0);
     const int opened = settle(sl, 60);
     errRelease(log, sizeof(log));
-    CHECK(opened && strstr(log, "hotkeys: F6 opened the Save states page") != NULL,
-          "F6 opens the page (%d; \"%s\")", current_layout_id, log);
+    CHECK(opened && strstr(log, "shortcut: Save states page opened") != NULL,
+          "the shortcut opens the page (%d; \"%s\")", current_layout_id, log);
     press(LT_PAD_TRIANGLE);
     CHECK(settle(pause, 60), "Back again (%d)", current_layout_id);
 

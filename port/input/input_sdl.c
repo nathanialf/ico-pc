@@ -21,6 +21,7 @@
 #include <string.h>
 #include "../core/region.h" /* ico_region_cur: the disc's confirm */
 #include "ico_rows.h"       /* port/game: ico_hint_ask_note */
+#include "shortcuts.h"      /* the shortcuts' press latch */
 #include "diag_host.h"      /* ico_log_limited */
 #include "host_config.h"
 #include "input.h"
@@ -685,6 +686,7 @@ void ico_input_sdl_init(const char *config_path)
             fprintf(stderr, "input: no %s, default bindings\n", config_path);
         }
     }
+    (void)ico_shortcuts_log(&s_bind); /* the shortcuts' sources (shortcuts.h) */
     /* the pads plugged in (window_host.c opened them already for the
        start's summary line: open_pad skips a pad in a slot) */
     ico_input_sdl_open_pads();
@@ -1660,6 +1662,8 @@ void ico_input_escape(int down, const IcoCaptureState *s)
     }
 }
 
+static void shortcuts_pressed(unsigned edge, const IcoInputRaw *raw);
+
 void ico_input_sdl_update(void)
 {
     IcoVirtualPad v, v2;
@@ -1745,6 +1749,10 @@ void ico_input_sdl_update(void)
             swap_mouse_face(&s_bind);
         }
         ico_hint_ask_note(s_bind.hint_down); /* Ask Yorda for a hint (ico_rows.h) */
+        /* the shortcuts (shortcuts.h): player 1's sources only, as the step
+           read them; the window acts on the presses (window_host.c) */
+        shortcuts_pressed(ico_shortcuts_note(s_bind.shortcut_down, s_bind.shortcut_pad_positional),
+                          &player_raw);
         start_src = ico_bindings_start_sources(&s_bind, &s_raw);
         s_raw.mouse[1] = left;
     }
@@ -1808,4 +1816,28 @@ void ico_input_sdl_shutdown(void)
     s_touchSnap.opacity = 0.0f;
     s_touchDevice = 0;
     s_ready = 0;
+}
+
+/* A shortcut's press, with the source that made it: `input: shortcut save
+   state pressed (keyboard F5) (1 this run)`, the first 8 then every 100th */
+static void shortcuts_pressed(unsigned edge, const IcoInputRaw *raw)
+{
+    for (int n = 0; n < ICO_T_SHORTCUTS; n++) {
+        const unsigned long count = ico_shortcuts_presses(n);
+        int kind = 0, code;
+
+        if (!(edge & (1u << n)) || !ico_shortcuts_line_due(count)) {
+            continue;
+        }
+        code = ico_bindings_held_source(&s_bind, raw, ICO_T_SHORTCUT_FIRST + n, &kind);
+        fprintf(stderr, "input: shortcut %s pressed (%s %s) (%lu this run)\n",
+                ico_shortcut_log_name(n),
+                kind == ICO_SRC_KEY     ? "keyboard"
+                : kind == ICO_SRC_MOUSE ? "mouse"
+                                        : "pad",
+                kind == ICO_SRC_KEY     ? ico_key_name(code)
+                : kind == ICO_SRC_MOUSE ? ico_mouse_name(code)
+                                        : ico_gp_name(code),
+                count);
+    }
 }

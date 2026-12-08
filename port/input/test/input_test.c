@@ -4,9 +4,12 @@
  * The input layers on the CPU (no SDL): binding resolution from config
  * text, the dead zone and quantisation, the stick fix, merging, the libpad
  * read buffer against a hand-written DualShock 2 frame, rumble,
- * Escape's button, whether Start opens the pause menu (F6's tap), and the
- * keyboard's second player (kb2.c: Yorda's keys on port 1, masked for
- * Ico, the presence rule, the config lines).
+ * Escape's button, whether Start opens the pause menu (the page shortcuts'
+ * tap), the keyboard's second player (kb2.c: Yorda's keys on port 1,
+ * masked for Ico, the presence rule, the config lines), and the shortcut
+ * rows (names, F5 to F10, defaults, their held bits from a key, a mouse
+ * button and a pad source with the keyboard switch off too, the
+ * positional bit, the menu word, no swap into them, the config lines).
  */
 #include <libpad.h>
 #include <stdio.h>
@@ -1685,7 +1688,8 @@ static void test_hint_binding(void)
     IcoToml *t;
     int d;
 
-    CHECK(ICO_T_HINT == ICO_T_RSTICK_RIGHT + 1 && ICO_T_COUNT == ICO_T_HINT + 1);
+    /* the hint after the stick directions, the four shortcuts after it */
+    CHECK(ICO_T_HINT == ICO_T_RSTICK_RIGHT + 1 && ICO_T_COUNT == ICO_T_HINT + 1 + ICO_T_SHORTCUTS);
     CHECK(ico_target_from_name("hint") == ICO_T_HINT);
     CHECK(strcmp(ico_target_name(ICO_T_HINT), "hint") == 0);
     ico_bindings_defaults(&b);
@@ -2063,6 +2067,200 @@ static void test_light_bar(void)
     remove(kLightFile);
 }
 
+/* --- the shortcuts (input.h ICO_T_SHORTCUT_FIRST, shortcuts.h) ------------- */
+
+static const char kShortcutFile[] = "input_shortcut_test.toml";
+
+static void test_shortcuts(void)
+{
+    IcoBindings b, def;
+    IcoInputRaw r;
+    IcoVirtualPad v, quiet;
+    IcoToml *t;
+    int i;
+
+    /* the four after the hint, in order, with their names */
+    CHECK(ICO_T_STATE_SAVE == ICO_T_HINT + 1 && ICO_T_ACH_PAGE == ICO_T_COUNT - 1);
+    CHECK(ICO_T_SHORTCUT_FIRST == ICO_T_STATE_SAVE && ICO_T_SHORTCUTS == 4);
+    CHECK(strcmp(ico_target_name(ICO_T_STATE_SAVE), "state_save") == 0 &&
+          strcmp(ico_target_name(ICO_T_STATE_LOAD), "state_load") == 0 &&
+          strcmp(ico_target_name(ICO_T_STATES_PAGE), "states_page") == 0 &&
+          strcmp(ico_target_name(ICO_T_ACH_PAGE), "achievements_page") == 0);
+    CHECK(ico_target_from_name("achievements_page") == ICO_T_ACH_PAGE &&
+          ico_target_from_name("states page") == ICO_T_STATES_PAGE);
+    /* F5 to F10 are keys now, after the keys that were there (their numbers
+       kept); F11 and F12 stay the window's */
+    CHECK(ico_key_from_name("F4") == ICO_KEY_F4 && ICO_KEY_F5 == ICO_KEY_F4 + 1 &&
+          ICO_KEY_F10 == ICO_KEY_COUNT - 1);
+    CHECK(ico_key_from_name("F5") == ICO_KEY_F5 && ico_key_from_name("f9") == ICO_KEY_F9 &&
+          ico_key_from_name("F10") == ICO_KEY_F10 && ico_key_from_name("F1") == ICO_KEY_F1);
+    CHECK(ico_key_from_name("F11") == ICO_KEY_NONE && ico_key_from_name("F12") == ICO_KEY_NONE);
+    CHECK(strcmp(ico_key_name(ICO_KEY_F6), "F6") == 0);
+
+    /* defaults: F5, F9 and F6 on the keyboard; the Achievements page none;
+       nothing on the mouse or the pad */
+    ico_bindings_defaults(&def);
+    CHECK(def.kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F5 && def.kb[ICO_T_STATE_SAVE][1] == 0);
+    CHECK(def.kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9 && def.kb[ICO_T_STATE_LOAD][1] == 0);
+    CHECK(def.kb[ICO_T_STATES_PAGE][0] == ICO_KEY_F6 && def.kb[ICO_T_STATES_PAGE][1] == 0);
+    CHECK(def.kb[ICO_T_ACH_PAGE][0] == 0);
+    for (i = ICO_T_SHORTCUT_FIRST; i < ICO_T_COUNT; i++) {
+        CHECK(def.gp[i][0] == 0 && def.mouse[i][0] == 0 && def.kb2[i][0] == 0);
+    }
+    CHECK(strstr(ico_bindings_default_text(), "state_save = \"F5\"\n") != NULL &&
+          strstr(ico_bindings_default_text(), "achievements_page") == NULL);
+
+    /* Yorda's keys have no shortcut rows: a hand-written line is refused */
+    b = def;
+    CHECK(ico_bindings_set(&b, "kb2.state_save", "F7") == -1 && b.kb2[ICO_T_STATE_SAVE][0] == 0);
+    CHECK(ico_bindings_set(&b, "kb2.achievements_page", "F7") == -1);
+    CHECK(!ico_kb2_row_read(ICO_T_STATE_SAVE) && !ico_kb2_row_read(ICO_T_ACH_PAGE));
+
+    /* the step: a key sets its bit and nothing of the pad frame; let go,
+       nothing */
+    b = def;
+    blank(&r);
+    ico_bindings_step(&b, &r, &quiet);
+    CHECK(b.shortcut_down == 0 && b.shortcut_pad_positional == 0);
+    r.key[ICO_KEY_F5] = 1;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 1u && b.shortcut_pad_positional == 0);
+    CHECK(v.buttons == quiet.buttons && v.menu_buttons == quiet.menu_buttons && v.lx == quiet.lx &&
+          v.rx == quiet.rx && b.hint_down == 0);
+    r.key[ICO_KEY_F9] = r.key[ICO_KEY_F6] = 1;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 7u);
+    blank(&r);
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 0);
+    /* the keyboard switch off: the shortcut keys still count (F5, F9 and F6
+       did before they were rows), the game's keys do not */
+    b.keyboard = 0;
+    r.key[ICO_KEY_F6] = 1;
+    r.key[ICO_KEY_SPACE] = 1;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 4u && (v.buttons & ICO_PAD_CROSS) == 0);
+    CHECK(ico_bindings_held_source(&b, &r, ICO_T_STATES_PAGE, &i) == ICO_KEY_F6 &&
+          i == ICO_SRC_KEY);
+    b.keyboard = 1;
+
+    /* a mouse button (mouse on only) */
+    b = def;
+    b.mouse[ICO_T_ACH_PAGE][0] = 4; /* x1 */
+    blank(&r);
+    r.mouse[4] = 1;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 8u && b.shortcut_pad_positional == 0);
+    CHECK(ico_bindings_held_source(&b, &r, ICO_T_ACH_PAGE, &i) == 4 && i == ICO_SRC_MOUSE);
+    b.mouse_on = 0;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 0);
+
+    /* a pad source: Back (Select's by default) on the Achievements page is
+       not positional and gives no menu bit; the gamepad off, nothing */
+    b = def;
+    CHECK(ico_bindings_assign(&b, ICO_T_ACH_PAGE, ICO_SRC_PAD, ICO_GP_BACK) == 0);
+    CHECK(b.gp[ICO_T_ACH_PAGE][0] == ICO_GP_BACK && b.gp[ICO_T_SELECT][0] == 0);
+    blank(&r);
+    r.gp[ICO_GP_BACK] = 1.0f;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 8u && b.shortcut_pad_positional == 0);
+    CHECK(v.buttons == 0 && v.menu_buttons == 0);
+    CHECK(ico_bindings_held_source(&b, &r, ICO_T_ACH_PAGE, &i) == ICO_GP_BACK && i == ICO_SRC_PAD);
+    b.gamepad = 0;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 0);
+    /* d-pad down on Save state: positional; play has no Down from it, the
+       menus keep it by position (the menu word as before) */
+    b = def;
+    CHECK(ico_bindings_assign(&b, ICO_T_STATE_SAVE, ICO_SRC_PAD, ICO_GP_DPDOWN) == 0);
+    blank(&r);
+    r.gp[ICO_GP_DPDOWN] = 1.0f;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 1u && b.shortcut_pad_positional == 1u);
+    CHECK((v.buttons & ICO_PAD_DOWN) == 0 && v.menu_buttons == ICO_PAD_DOWN);
+    /* the same with its key held too: not positional (the key is no menu
+       button) */
+    r.key[ICO_KEY_F5] = 1;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 1u && b.shortcut_pad_positional == 0);
+    /* a positional and a non-positional source of one row held: not
+       positional */
+    b.gp[ICO_T_STATE_SAVE][1] = ICO_GP_RSHOULDER;
+    r.key[ICO_KEY_F5] = 0;
+    r.gp[ICO_GP_RSHOULDER] = 1.0f;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 1u && b.shortcut_pad_positional == 0);
+    /* every source on a shortcut alone: the menu word gives nothing but
+       the eight positional ones */
+    for (int s = 1; s < ICO_GP_BUTTONS; s++) {
+        unsigned play, menu;
+
+        b = def;
+        memset(b.gp, 0, sizeof(b.gp));
+        b.gp[ICO_T_STATES_PAGE][0] = (unsigned char)s;
+        gp_press(&b, s, &play, &menu);
+        CHECK(play == 0);
+        CHECK(menu == (ico_bindings_gp_default_target(s) &
+                       (ICO_PAD_CROSS | ICO_PAD_CIRCLE | ICO_PAD_SQUARE | ICO_PAD_TRIANGLE |
+                        ICO_PAD_UP | ICO_PAD_DOWN | ICO_PAD_LEFT | ICO_PAD_RIGHT)));
+    }
+
+    /* no swap into a shortcut row: F9 bound to Cross leaves Load state
+       empty (not Space); Space bound to Save state gives Cross the row's
+       old key, as the hint row does */
+    b = def;
+    CHECK(ico_bindings_assign(&b, ICO_T_CROSS, ICO_SRC_KEY, ICO_KEY_F9) == 0);
+    CHECK(b.kb[ICO_T_CROSS][0] == ICO_KEY_F9 && b.kb[ICO_T_CROSS][1] == 0);
+    CHECK(b.kb[ICO_T_STATE_LOAD][0] == 0);
+    b = def;
+    CHECK(ico_bindings_assign(&b, ICO_T_STATE_SAVE, ICO_SRC_KEY, ICO_KEY_F9) == 0);
+    CHECK(b.kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F9 && b.kb[ICO_T_STATE_LOAD][0] == 0);
+    b = def;
+    CHECK(ico_bindings_assign(&b, ICO_T_STATE_SAVE, ICO_SRC_PAD, ICO_GP_SOUTH) == 0);
+    CHECK(b.gp[ICO_T_STATE_SAVE][0] == ICO_GP_SOUTH && b.gp[ICO_T_CROSS][0] == 0);
+    /* the hint keeps today's swap: its previous row goes to the loser */
+    b = def;
+    b.kb[ICO_T_HINT][0] = ICO_KEY_H;
+    CHECK(ico_bindings_assign(&b, ICO_T_HINT, ICO_SRC_KEY, ICO_KEY_SPACE) == 0);
+    CHECK(b.kb[ICO_T_CROSS][0] == ICO_KEY_H);
+
+    /* config: "F5" parses on any row; a row cleared reads "none" */
+    b = def;
+    t = ico_toml_parse("[input.kb]\ncross = \"F5\"\nstate_load = \"none\"\n"
+                       "achievements_page = \"F7\"\n[input.pad]\nachievements_page = \"back\"\n"
+                       "[input.mouse]\nstate_save = \"x2\"\n");
+    CHECK(t != NULL && ico_input_apply_toml(&b, t) == 0);
+    ico_toml_free(t);
+    CHECK(b.kb[ICO_T_CROSS][0] == ICO_KEY_F5 && b.kb[ICO_T_STATE_LOAD][0] == 0 &&
+          b.kb[ICO_T_ACH_PAGE][0] == ICO_KEY_F7 && b.gp[ICO_T_ACH_PAGE][0] == ICO_GP_BACK &&
+          b.mouse[ICO_T_STATE_SAVE][0] == 5);
+
+    /* the writer: a file that changed nothing gains no line (the defaults
+       F5 / F9 / F6 are not written); a changed row writes its line, a
+       cleared one "none" */
+    remove(kShortcutFile);
+    ico_config_reset(kShortcutFile, "");
+    ico_input_reload_bindings(&b);
+    CHECK(b.kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F5);
+    CHECK(ico_input_write_bindings(&b) == 0);
+    CHECK(ico_config_get_string("input.kb.state_save", NULL) == NULL);
+    ico_bindings_clear(&b, ICO_T_STATE_SAVE);
+    CHECK(ico_input_write_bindings(&b) == 1);
+    CHECK(strcmp(ico_config_get_string("input.kb.state_save", ""), "none") == 0);
+    CHECK(ico_bindings_assign(&b, ICO_T_ACH_PAGE, ICO_SRC_PAD, ICO_GP_BACK) == 0);
+    CHECK(ico_input_write_bindings(&b) == 3); /* state_save, pad achievements_page, pad select */
+    CHECK(strcmp(ico_config_get_string("input.pad.achievements_page", ""), "back") == 0 &&
+          strcmp(ico_config_get_string("input.pad.select", ""), "none") == 0);
+    CHECK(ico_config_save() == 0);
+    ico_config_reset(kShortcutFile, "");
+    ico_input_reload_bindings(&b);
+    CHECK(b.kb[ICO_T_STATE_SAVE][0] == 0 && b.gp[ICO_T_ACH_PAGE][0] == ICO_GP_BACK &&
+          b.kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9);
+    ico_config_reset(NULL, NULL);
+    remove(kShortcutFile);
+}
+
 int main(void)
 {
     test_toml();
@@ -2085,6 +2283,7 @@ int main(void)
     test_hint_binding();
     test_kb2();
     test_light_bar();
+    test_shortcuts();
     if (failures != 0) {
         fprintf(stderr, "input_test: %d failure(s)\n", failures);
         return 1;

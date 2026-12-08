@@ -894,4 +894,9 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_ACH_MARK_NONE] = ("–"),
     [UI_STR_ACH_NOT_ON_DISC] = ("此光碟無法取得。"),
     [UI_STR_ACH_FROM_ACCOUNT] = ("已從你的 RetroAchievements 帳號解鎖。"),
+    [UI_STR_REMAP_SHORTCUTS] = ("快速鍵"),
+    [UI_STR_REMAP_STATE_SAVE] = ("儲存狀態"),
+    [UI_STR_REMAP_STATE_LOAD] = ("讀取狀態"),
+    [UI_STR_REMAP_STATES_PAGE] = ("存檔狀態畫面"),
+    [UI_STR_REMAP_ACH_PAGE] = ("成就畫面"),
 };
