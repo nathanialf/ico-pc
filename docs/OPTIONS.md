@@ -1225,24 +1225,35 @@ or not.
 - Where RetroAchievements is not available yet, the page says so in one
   line and has nothing else.
 
-**Sign in.** Choose **User name**, type it, then **Password**, then **Sign
-in**. While you sign in the page says so; going back does not stop it.
-Once you are in, the page shows your user name and how many of the set's
-achievements you have unlocked. If the sign-in fails, the page shows why
-and you can try again. You only sign in once: the game signs you in again
-by itself the next time you play.
+**Sign in.** Choose **User name** and type it, press Enter, type your
+password and press Enter again: that signs you in. (Choosing **Password**
+and then **Sign in** works too.) While you sign in the page says so; going
+back does not stop it. Once you are in, the page shows your user name and
+how many of the set's achievements you have unlocked. If the sign-in fails,
+the page shows why and you can try again. You only sign in once: the game
+signs you in again by itself the next time you play.
 
-**Typing.** With a keyboard, choose or click a field and type as usual:
-Enter goes on (from the user name to the password, from the password to
-**Sign in**), Tab goes to the other field, Escape stops typing, and Ctrl+V
-(Cmd+V on a Mac) pastes. With a
-controller, a grid of letters, digits and signs opens under the fields:
-move on it, press Cross to type a character, Square to delete the last one,
-and Triangle when you are done. With a mouse, click the characters, then
-**Done** at the bottom. On a phone or tablet, tapping a field
-opens the phone's own keyboard. A user name takes letters, digits and signs
-without spaces; a password takes those and spaces, and from a keyboard any
-other character as well. The password shows as dots and is never saved.
+**Typing.** Choosing a field, with a button, a click or a tap, types with
+your device's own keyboard:
+
+- On a phone or tablet, the phone's keyboard opens every time, whatever
+  you chose the field with. Paste with the keyboard's own paste. Its Done
+  or Enter key goes on, as Enter does.
+- On a computer, type on the keyboard. Enter goes on, Tab goes to the other
+  field, Escape stops typing, and Ctrl+V (Cmd+V on a Mac) pastes. Where the
+  system has an on-screen keyboard and no keyboard is plugged in (Steam's,
+  for example), it opens.
+- **Done**, at the bottom while you type, stops typing, and so does
+  Triangle.
+
+Only on a computer with no keyboard at all, a grid of letters, digits and
+signs opens under the fields instead: move on it, press Cross to type a
+character, Square to delete the last one, and Triangle when you are done.
+
+A user name takes letters, digits and signs without spaces; a password
+takes those and spaces, and from a keyboard any other character as well.
+The password field asks the keyboard for a password: no suggestions, and
+nothing it learns. The password shows as dots and is never saved.
 
 **Sign out.** Choose **Sign out** and press again to confirm. The game
 forgets your account and sends nothing more.

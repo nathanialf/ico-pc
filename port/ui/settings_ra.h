@@ -18,15 +18,25 @@
  * Without a host (the headless build, the tests before they install one)
  * the page is UNAVAILABLE's.
  *
- * Text entry: Cross (the disc's confirm) on User name or Password starts
- * typing into it.  The fields move to the top of the page and a grid of
- * characters shows under them, 13 a row, 8 rows (three in view at a
- * time): the pad's directions move on it, Cross types the character,
- * Square deletes the last one, Triangle or the back button ends typing
- * (Start too), and so does Done, a row in Back's place, for a mouse or a
- * tap (Up or Down from it goes back to the grid).  A keyboard types at the same time through the window's
- * text input (ui_settings_ra_text_*, below), which on a phone or tablet
- * also shows the system's keyboard when the field was opened with a tap.
+ * Text entry: Cross (the disc's confirm), a click or a tap on User name or
+ * Password starts typing into it, however it began, and the fields move to
+ * the top of the page.  The platform's own keyboard types
+ * (ui_settings_ra_text_*, below; the window's text input,
+ * port/platform/window_text.c): on a phone or tablet the system's
+ * on-screen keyboard opens every time, with its own paste; on a computer
+ * the keyboard types (and an on-screen one SDL can ask for opens).  The
+ * cursor then waits on Done, a row in Back's place: Cross or a click on it,
+ * Triangle, the back button, Start, Enter or Escape ends typing.
+ * Only where the window says there is no keyboard to ask for (the text
+ * query below answers UI_RA_TEXT_GRID, or none is set: a controller-only
+ * computer, the tests) a grid of characters shows under the fields
+ * instead, 13 a row, 8 rows (three in view at a time): the pad's
+ * directions move on it, Cross types the character, Square deletes the
+ * last one, and Done is reached by the pointer (Up or Down from it goes
+ * back to the grid).
+ *
+ * Enter on the user name goes on to the password; Enter on the password
+ * signs in when both are filled (a phone keyboard's Done key is Enter).
  *
  * The characters: the grid has the 95 printable ASCII characters (space as
  * a wide cell of its own); a user name takes them without the space (a
@@ -79,8 +89,18 @@ void ui_settings_set_ra_host(const UiRaHost *host);
 enum { UI_RA_FIELD_NONE = 0, UI_RA_FIELD_USER, UI_RA_FIELD_PASSWORD };
 
 int ui_settings_ra_text_field(void);
+
+/* how typing goes, the window's answer: UI_RA_TEXT_SYSTEM, the platform's
+   keyboard (a physical one, or an on-screen one the window asks for);
+   UI_RA_TEXT_GRID, none to ask for (the character grid).  Asked once a
+   tick while typing; NULL (the default): the grid */
+enum { UI_RA_TEXT_GRID = 0, UI_RA_TEXT_SYSTEM = 1 };
+
+void ui_settings_set_ra_text_query(int (*query)(void));
+/* 1 while a field is typed into with the platform's keyboard (no grid) */
+int ui_settings_ra_text_system(void);
 /* 1 when typing began with a click or a tap (the pointer was in use:
-   ui_mouse_menu_active), when a phone shows its own keyboard */
+   ui_mouse_menu_active); the log's, the keyboard opens either way */
 int ui_settings_ra_text_by_pointer(void);
 /* text typed or pasted (UTF-8): each character the field takes is added,
    control characters (a pasted line's end) are skipped, any other is

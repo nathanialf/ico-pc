@@ -1346,37 +1346,55 @@ in every language). Sign out takes a second press (the label becomes `UI_STR_RA_
 moving off the row forgets the first, as Extras > Restore from a backup's confirmation does. The
 state's changes are logged (`settings: RetroAchievements: <state>`).
 
-**Text entry.** Cross on User name or Password starts typing into it: the fields move to the
-page's first two slots (so a phone's keyboard below leaves them in sight), Sign in, Back and the
-text hide, and a character grid of 13 columns and 8 rows shows three rows at a time
-(`UI_RA_GRID_*`, 39 cell rows reused as the view scrolls; ▲ and ▼ mark rows out of view) with a
-hint row (Cross Type, Square Delete, Triangle Done). The game's cursor code moves left and right
-through the cells' links (in a loop); the proc moves up and down (in a loop, the column clamped to
-the shorter last row) and types, deletes and ends typing (the back button or Start). Done
-(`UI_RA_ROW_DONE`, `UI_STR_RA_DONE`) takes Back's slot while typing, its Up and Down linked to the grid's cell (a row with no
-links that no row names is no item for the pointer: `ui_mouse_geom.c`): a click, a tap
-or Cross on it ends typing on the field (a mouse alone has no Triangle); Up or Down from it puts the
-cursor back on the grid's cell. The grid is
-the 95 printable ASCII characters, the space a wide cell of its own. A user name takes them
-without the space; a password takes them with it and, from a keyboard or a paste, any other
-character but a control one (a password is never drawn: a dot a character, U+2022); a control
-character (a pasted line's end) is skipped; anything else, or a full field
-(`UI_RA_USER_MAX`, `UI_RA_PASSWORD_MAX` bytes), is refused with a line under the grid
+**Text entry.** Cross, a click or a tap on User name or Password starts typing into it: the fields
+move to the page's first two slots (so a phone's keyboard below leaves them in sight), Sign in, Back
+and the text hide, and Done (`UI_RA_ROW_DONE`, `UI_STR_RA_DONE`) takes Back's slot. How the
+characters come is the window's answer to the page's text query
+(`ui_settings_set_ra_text_query`, asked once a tick while typing, logged when it changes):
+
+- `UI_RA_TEXT_SYSTEM`, the platform's keyboard: nothing more on the page; the cursor waits on Done
+  with no links (the layout's current item, which keeps it an item for the pointer). Cross or a
+  click on Done, Triangle, the back button, Start, Escape or Enter ends typing; Square deletes; the
+  pad moves nothing. `ui_settings_ra_text_system` is 1.
+- `UI_RA_TEXT_GRID` (or no query: the tests, the headless build): a character grid of 13 columns
+  and 8 rows shows three rows at a time (`UI_RA_GRID_*`, 39 cell rows reused as the view scrolls; ▲
+  and ▼ mark rows out of view) with a hint row (Cross Type, Square Delete, Triangle Done). The
+  game's cursor code moves left and right through the cells' links (in a loop); the proc moves up
+  and down (in a loop, the column clamped to the shorter last row) and types, deletes and ends
+  typing (the back button or Start). Done's Up and Down link to the grid's cell (a row with no
+  links that no row names is no item for the pointer: `ui_mouse_geom.c`); a click or Cross on it
+  ends typing, Up or Down from it puts the cursor back on the cell. A fallback while typing moves
+  the cursor from Done to the cell.
+
+Enter on the user name goes on to the password; Enter on the password signs in when the name is
+there and a password typed (with no name it goes on to the user name; with no password the cursor
+waits on the greyed Sign in). Tab goes to the other field.
+
+The characters: the grid is the 95 printable ASCII characters, the space a wide cell of its own. A
+user name takes them without the space; a password takes them with it and, from a keyboard or a
+paste, any other character but a control one (a password is never drawn: a dot a character,
+U+2022); a control character (a pasted line's end) is skipped; anything else, or a full field
+(`UI_RA_USER_MAX`, `UI_RA_PASSWORD_MAX` bytes), is refused with a line under the fields
 (`UI_STR_RA_REFUSED`, `UI_STR_RA_FULL`). The user name is ASCII so the menu font always has it.
 
-The window build's side is `port/platform/window_text.c`: once a pump (`window_text_sync`) it
-turns SDL's text input on while `ui_settings_ra_text_field` names a field
+The window build's side is `port/platform/window_text.c`. Its `window_text_query` answers
+`UI_RA_TEXT_SYSTEM` where SDL reports a keyboard (`SDL_HasKeyboard`) or on-screen keyboard support
+(`SDL_HasScreenKeyboardSupport`: Android and iOS, Steam's keyboard), else the grid, and the grid
+after a start that failed. Once a pump (`window_text_sync`) it turns SDL's text input on while
+`ui_settings_ra_text_field` names a field, however typing began
 (`SDL_StartTextInputWithProperties`: `SDL_TEXTINPUT_TYPE_TEXT_USERNAME` or
-`SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN`, no capitals, no autocorrect, one line), its input area
-the field's box (`ui_settings_ra_text_area` through `ui_mouse_grid_box_unit` to window
-coordinates); on Android and iOS only when typing began with the pointer
-(`ui_settings_ra_text_by_pointer`) or `SDL_HasKeyboard`, so a controller player gets the grid with
-no keyboard over it. While it is on, `window_text_event` takes `SDL_EVENT_TEXT_INPUT`
-(`ui_settings_ra_text_input`) and every key press but F1 to F12 and Alt+Enter, and the releases of
-the presses it took: Backspace (repeats too), Enter, Escape and Android's Back, Tab
-(`ui_settings_ra_text_key`), Ctrl+V, Cmd+V and Shift+Insert (the clipboard's text, the copy wiped
-before `SDL_free`). The text input ended by the system (a phone's keyboard closed) ends the typing
-as Escape does.
+`SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN`, `SDL_CAPITALIZE_NONE`, autocorrect off, one line), its
+input area the field's box (`ui_settings_ra_text_area` through `ui_mouse_grid_box_unit` to window
+coordinates). On Android and iOS `SDL_HINT_ENABLE_SCREEN_KEYBOARD` is set to "1" first, so the
+system's keyboard opens every time (SDL's default "auto" keeps it closed while a keyboard is
+attached); a computer keeps "auto" (and Steam sets `SDL_HINT_ENABLE_STEAM_SCREEN_KEYBOARD` itself in
+Big Picture). While it is on, `window_text_event` takes `SDL_EVENT_TEXT_INPUT`
+(`ui_settings_ra_text_input`: typed text and a phone keyboard's own paste) and every key press but
+F1 to F12 and Alt+Enter, and the releases of the presses it took: Backspace (repeats too), Enter
+(a phone keyboard's Done), Escape and Android's Back, Tab (`ui_settings_ra_text_key`), Ctrl+V,
+Cmd+V and Shift+Insert (the clipboard's text, the copy wiped before `SDL_free`). The text input
+ended by the system, or a phone's keyboard hidden (`SDL_EVENT_SCREEN_KEYBOARD_HIDDEN`) and not shown
+again within four pumps, ends the typing as Escape does.
 
 **The password** lives in `settings_ra.c`'s buffer only while the page is up. It is never drawn
 and never logged. Every byte is wiped through a volatile pointer right after the host's sign-in call

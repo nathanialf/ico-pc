@@ -15,7 +15,9 @@
  *             Sign out                        slot 3 (signed in)
  *                 Back                        slot 9
  *
- * and while a field is typed into:
+ * and while a field is typed into (the grid and its prompts only where
+ * there is no keyboard to ask for: settings_ra.h; else the fields and
+ * Done, the cursor on Done):
  *
  *            User name  ada_                  slot 0
  *             Password                        slot 1
@@ -108,13 +110,16 @@ static int s_row[UI_RA_ROW_COUNT];
 static int s_cell[UI_RA_GRID_VIEW][UI_RA_GRID_COLS];
 static UiHint s_hint;
 static int s_layout = -1;
-static int s_open;           /* the page is up (its proc ran, no close since) */
-static int s_lastState = -1; /* the state the rows were last laid out for */
-static int s_editing;        /* UI_RA_FIELD_* typed into, 0 none */
-static int s_byPointer;      /* typing began with a click or a tap */
-static int s_keys;           /* Enter, Escape, Tab waiting for the proc (bits 1 << key) */
-static int s_signOutAsked;   /* Sign out pressed once: the second press signs out */
-static int s_editNote = -1;  /* the line under the grid: a string id, -1 none */
+static int s_open;               /* the page is up (its proc ran, no close since) */
+static int s_lastState = -1;     /* the state the rows were last laid out for */
+static int s_editing;            /* UI_RA_FIELD_* typed into, 0 none */
+static int s_byPointer;          /* typing began with a click or a tap */
+static int s_system;             /* the platform's keyboard types (no grid): s_textQuery */
+static int s_systemLogged = -1;  /* the way logged for this typing (s_system), -1 none */
+static int (*s_textQuery)(void); /* UI_RA_TEXT_* now; NULL: the grid */
+static int s_keys;               /* Enter, Escape, Tab waiting for the proc (bits 1 << key) */
+static int s_signOutAsked;       /* Sign out pressed once: the second press signs out */
+static int s_editNote = -1;      /* the line under the grid: a string id, -1 none */
 static int s_gRow, s_gCol, s_gView;
 static int s_labelledView = -1, s_labelledLang = -1;
 static char s_user[UI_RA_USER_MAX];
@@ -272,6 +277,37 @@ void ui_settings_ra_text_input(const char *utf8)
         }
         addChar(s_editing, p, n);
         p += n;
+    }
+}
+
+void ui_settings_set_ra_text_query(int (*query)(void))
+{
+    s_textQuery = query;
+}
+
+int ui_settings_ra_text_system(void)
+{
+    return ui_settings_ra_text_field() != UI_RA_FIELD_NONE && s_system;
+}
+
+/* the way typing goes now: the platform's keyboard where the window says
+   it has one, else the grid; asked every tick (a keyboard plugged in or
+   out, the text input failing to start) and logged when it changes */
+static int gridCellNow(void);
+
+static void textWay(void)
+{
+    s_system = s_textQuery != NULL && s_textQuery() == UI_RA_TEXT_SYSTEM;
+    if (!s_system && s_systemLogged == 1 && s_layout >= 0) {
+        /* the window fell back to the grid while typing: the cursor from
+           Done to the grid's cell */
+        lt_ext_layout(s_layout)->curItem = gridCellNow();
+    }
+    if (s_system != s_systemLogged) {
+        s_systemLogged = s_system;
+        fprintf(stderr, "settings: RetroAchievements: typing the %s with %s\n",
+                s_editing == UI_RA_FIELD_PASSWORD ? "password" : "user name",
+                s_system ? "the system's keyboard" : "the character grid (no keyboard to ask for)");
     }
 }
 
@@ -535,6 +571,7 @@ static void endEdit(const char *why)
     s_editing = UI_RA_FIELD_NONE;
     s_editNote = -1;
     s_keys = 0;
+    s_systemLogged = -1;
 }
 
 static void beginEdit(int f)
@@ -546,11 +583,11 @@ static void beginEdit(int f)
     gridView();
     s_labelledView = -1; /* the cells' links and widths set again */
     gridLabel();
-    fprintf(stderr,
-            "settings: RetroAchievements: typing the %s (the character grid and the "
-            "keyboard; begun %s)\n",
+    fprintf(stderr, "settings: RetroAchievements: typing the %s (begun %s)\n",
             f == UI_RA_FIELD_PASSWORD ? "password" : "user name",
             s_byPointer ? "with the pointer" : "with a button");
+    s_systemLogged = -1;
+    textWay();
 }
 
 /* the rows for the state now: shown or masked, placed, linked; the
@@ -564,6 +601,10 @@ static void sync(const IcoRaHostStatus *st)
         endEdit("the state changed");
     }
     const int editing = s_editing != UI_RA_FIELD_NONE;
+    if (editing) {
+        textWay();
+    }
+    const int grid = editing && !s_system;
     show(s_row[UI_RA_ROW_HEADER], 1);
     show(s_row[UI_RA_ROW_TEXT], !editing);
     stateText(st);
@@ -588,23 +629,32 @@ static void sync(const IcoRaHostStatus *st)
     /* the grid */
     for (int v = 0; v < UI_RA_GRID_VIEW; v++) {
         for (int c = 0; c < UI_RA_GRID_COLS; c++) {
-            show(s_cell[v][c], editing && c < gridLen(s_gView + v));
+            show(s_cell[v][c], grid && c < gridLen(s_gView + v));
         }
     }
-    if (editing) {
+    if (grid) {
         gridLabel();
     }
-    show(s_row[UI_RA_ROW_MARK_UP], editing && s_gView > 0);
-    show(s_row[UI_RA_ROW_MARK_DOWN], editing && s_gView + UI_RA_GRID_VIEW < UI_RA_GRID_ROWS);
+    show(s_row[UI_RA_ROW_MARK_UP], grid && s_gView > 0);
+    show(s_row[UI_RA_ROW_MARK_DOWN], grid && s_gView + UI_RA_GRID_VIEW < UI_RA_GRID_ROWS);
     show(s_row[UI_RA_ROW_EDIT_NOTE], editing && s_editNote >= 0);
     if (s_editNote >= 0) {
         lt_ext_set_str(s_row[UI_RA_ROW_EDIT_NOTE], s_editNote);
     }
     for (int i = 0; i < s_hint.n; i++) {
-        ui_hint_show(&s_hint, i, editing);
+        ui_hint_show(&s_hint, i, grid);
     }
     ui_hint_layout(&s_hint);
     /* the cursor */
+    if (editing && s_system) {
+        /* the platform's keyboard types: the cursor on Done (Cross or a
+           click ends typing), no links (Done is the layout's current item,
+           which keeps it an item for the pointer) */
+        LtProperty *done = P(s_row[UI_RA_ROW_DONE]);
+        done->upItem = done->downItem = -1;
+        lay->curItem = s_row[UI_RA_ROW_DONE];
+        return;
+    }
     if (editing) {
         int on = 0;
         for (int v = 0; v < UI_RA_GRID_VIEW; v++) {
@@ -698,8 +748,16 @@ static void textKeys(void)
         endEdit("Enter");
         if (was == UI_RA_FIELD_USER) {
             beginEdit(UI_RA_FIELD_PASSWORD);
+        } else if (s_user[0] == '\0') {
+            beginEdit(UI_RA_FIELD_USER); /* no name yet: it next */
         } else {
+            /* Enter on the password signs in (the keyboard's Done on a
+               phone): the fewest steps; with no password the cursor waits
+               on the greyed Sign in */
             lt_ext_layout(s_layout)->curItem = s_row[UI_RA_ROW_SIGN_IN];
+            if (s_pass[0] != '\0' && s_hostSet) {
+                signIn();
+            }
         }
     } else if (keys & (1 << UI_RA_KEY_ESCAPE)) {
         const int was = s_editing;
@@ -747,6 +805,15 @@ static int raProc(int first, int item)
             CUR_SE();
             endEdit("Done");
             lay->curItem = s_row[was == UI_RA_FIELD_PASSWORD ? UI_RA_ROW_PASS : UI_RA_ROW_USER];
+            sync(&st);
+            return -1;
+        }
+        if (s_system) {
+            /* the platform's keyboard types; the pad ends it (above) or
+               deletes */
+            if ((flags & LT_PAD_SQUARE) && s_editing != UI_RA_FIELD_NONE) {
+                deleteChar(s_editing);
+            }
             sync(&st);
             return -1;
         }

@@ -2837,6 +2837,8 @@ open_window:
                                          ico_ra_host_sign_out};
 
         ui_settings_set_ra_host(&kRaHost);
+        /* its fields typed with the platform's keyboard (window_text.c) */
+        ui_settings_set_ra_text_query(window_text_query);
     }
     {
         UiTouchEditHost host;
@@ -5506,6 +5508,7 @@ void ico_window_close(void)
     ui_settings_set_light_query(NULL);
     ui_settings_set_trigger_stages_query(NULL);
     ui_settings_set_ra_host(NULL);
+    ui_settings_set_ra_text_query(NULL);
     ui_settings_set_touch_edit_host(NULL);
 #if !defined(__ANDROID__) && !defined(ICO_IOS)
     ui_settings_set_steam_handler(NULL);
