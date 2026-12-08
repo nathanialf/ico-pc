@@ -180,7 +180,7 @@ void ico_input_rumble_get_for_port(int port, unsigned short *high_freq, unsigned
 /* --- bindings (bindings.c) ------------------------------------------------ */
 
 /* Targets: the sixteen buttons in ICO_PAD_* bit order, then the eight stick
-   directions, then the hint action. */
+   directions, then the hint action, then the four shortcuts. */
 enum {
     ICO_T_L2,
     ICO_T_R2,
@@ -209,10 +209,24 @@ enum {
     /* an action, not a pad button: Ask Yorda for a hint (port/game/ico_rows.h;
        unbound by default, off the pad frame, shown on the discs with hints) */
     ICO_T_HINT,
+    /* the shortcuts, actions of the port and not pad buttons (shortcuts.h):
+       save state slot 1, load state slot 1, the Save states page and the
+       Achievements page. Off the pad frame and off the menus' word;
+       defaults F5, F9 and F6 on the keyboard and nothing else; read from
+       the keyboard whatever [input] keyboard says; Yorda's keys and player
+       2's pad have none */
+    ICO_T_STATE_SAVE,
+    ICO_T_STATE_LOAD,
+    ICO_T_STATES_PAGE,
+    ICO_T_ACH_PAGE,
     ICO_T_COUNT
 };
 
 #define ICO_T_BUTTONS 16
+/* the shortcuts: ICO_T_SHORTCUT_FIRST + n for n below ICO_T_SHORTCUTS, bit n
+   of IcoBindings shortcut_down */
+#define ICO_T_SHORTCUT_FIRST ICO_T_STATE_SAVE
+#define ICO_T_SHORTCUTS 4
 
 /* Keyboard keys (keys.def); 0 is none. */
 enum {
@@ -388,6 +402,16 @@ typedef struct IcoBindings {
        (BUTTON_ON), the _full ones as the plain trigger. The menus' word
        (gp_menu_word) reads the triggers through the same stages. */
     int trigger_stages;
+    /* set by each ico_bindings_step, as hint_down: bit n, a source of
+       target ICO_T_SHORTCUT_FIRST + n is held (the gamepad's when gamepad
+       is on, the mouse's when mouse is on, the keyboard's always); in
+       shortcut_pad_positional bit n also says every held source of it is a
+       gamepad source whose default target is a face button or the d-pad
+       (Cross, Circle, Square, Triangle, Up, Down, Left, Right), which the
+       menus keep by position (gp_menu_word): outside play such a press is
+       the menu's, not the shortcut's (window_host.c) */
+    unsigned shortcut_down;
+    unsigned shortcut_pad_positional;
 } IcoBindings;
 
 /* The defaults, the same on every platform. */
@@ -407,6 +431,11 @@ int ico_gp_from_name(const char *name);
 const char *ico_gp_name(int src);
 /* One snapshot to the virtual pad: advances the mouse stick by raw->dt. */
 void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *out);
+/* The first held source of target t in raw as ico_bindings_step reads it
+   (the gamepad's, then the keyboard's, then the mouse's), for the
+   shortcuts' press lines: its kind (ICO_SRC_*) in *kind and its code
+   returned; 0 when none is held. */
+int ico_bindings_held_source(const IcoBindings *b, const IcoInputRaw *raw, int t, int *kind);
 /* After another source was merged into ico_bindings_step's pad (the touch
    look pad, ico_touch_update): mouse_drives stays set only while the pad's
    right stick is still the mouse's own (mouse_x, mouse_y), so a stick that

@@ -994,4 +994,9 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_ACH_MARK_NONE] = ("–"),
     [UI_STR_ACH_NOT_ON_DISC] = ("Cannot be earned on this disc."),
     [UI_STR_ACH_FROM_ACCOUNT] = ("Unlocked from your RetroAchievements account."),
+    [UI_STR_REMAP_SHORTCUTS] = ("Shortcuts"),
+    [UI_STR_REMAP_STATE_SAVE] = ("Save state"),
+    [UI_STR_REMAP_STATE_LOAD] = ("Load state"),
+    [UI_STR_REMAP_STATES_PAGE] = ("Save states page"),
+    [UI_STR_REMAP_ACH_PAGE] = ("Achievements page"),
 };

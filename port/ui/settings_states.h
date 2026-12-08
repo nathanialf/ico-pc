@@ -2,7 +2,7 @@
  * port/ui/settings_states.h
  *
  * Settings > Extras > Save states: the host's listing and requests, the
- * cards' texts and pictures, the actions on a slot and F6's latch
+ * cards' texts and pictures, the actions on a slot and the page shortcut's latch
  * (settings_states.c), for the page settings.c builds, opens, leaves and
  * ticks.  The public side is settings.h's ui_settings_set_states_host,
  * ui_settings_set_states_tex_funcs, ui_settings_states_card and
@@ -42,7 +42,7 @@ void ui__states_tick(int slot);
 void ui__states_input(int slot, int dir, int ok);
 /* the cards' texts and the status line from the listing and the cursor */
 void ui__states_refresh(int cur);
-/* F6's latch: its log lines' limiter (ignored 0 or 1: the first 8, then
+/* The page shortcut's latch: its log lines' limiter (ignored 0 or 1: the first 8, then
    every 100th, each), taken (1 when a press is waiting and recent; a late
    one dropped with its line) and armed at this flip */
 int ui__states_key_line(int ignored);

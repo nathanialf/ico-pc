@@ -932,4 +932,9 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_ACH_MARK_NONE] = ("–"),
     [UI_STR_ACH_NOT_ON_DISC] = ("このディスクでは解除できません。"),
     [UI_STR_ACH_FROM_ACCOUNT] = ("RetroAchievementsのアカウントから解除されました。"),
+    [UI_STR_REMAP_SHORTCUTS] = ("ショートカット"),
+    [UI_STR_REMAP_STATE_SAVE] = ("ステートを保存"),
+    [UI_STR_REMAP_STATE_LOAD] = ("ステートを読み込み"),
+    [UI_STR_REMAP_STATES_PAGE] = ("セーブステート画面"),
+    [UI_STR_REMAP_ACH_PAGE] = ("実績画面"),
 };

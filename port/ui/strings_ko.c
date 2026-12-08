@@ -925,4 +925,9 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_ACH_MARK_NONE] = ("–"),
     [UI_STR_ACH_NOT_ON_DISC] = ("이 디스크에서는 달성할 수 없습니다."),
     [UI_STR_ACH_FROM_ACCOUNT] = ("RetroAchievements 계정에서 가져왔습니다."),
+    [UI_STR_REMAP_SHORTCUTS] = ("단축키"),
+    [UI_STR_REMAP_STATE_SAVE] = ("상태 저장"),
+    [UI_STR_REMAP_STATE_LOAD] = ("상태 불러오기"),
+    [UI_STR_REMAP_STATES_PAGE] = ("저장 상태 화면"),
+    [UI_STR_REMAP_ACH_PAGE] = ("업적 화면"),
 };

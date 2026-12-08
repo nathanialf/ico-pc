@@ -1571,6 +1571,7 @@ shaders_table 0.01
 shadow_clip 0.00
 shadow_spawn 0.00
 share_report 0.01
+shortcuts 0.00  # estimate: by hand (A-KEYS), this suite's key_hold line: 0.001 s local (hand-built from the integration build's objects), CPU only, a few made-up presses
 sim_keys 0.00
 slice_watch 0.00  # estimate: by hand, a CPU-only table test like slow_judge's (not yet measured)
 slow_judge 0.00

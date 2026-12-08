@@ -945,4 +945,9 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_ACH_MARK_NONE] = ("–"),
     [UI_STR_ACH_NOT_ON_DISC] = ("Auf dieser Disc nicht erreichbar."),
     [UI_STR_ACH_FROM_ACCOUNT] = ("Von deinem RetroAchievements-Konto übernommen."),
+    [UI_STR_REMAP_SHORTCUTS] = ("Kurzbefehle"),
+    [UI_STR_REMAP_STATE_SAVE] = ("Zustand speichern"),
+    [UI_STR_REMAP_STATE_LOAD] = ("Zustand laden"),
+    [UI_STR_REMAP_STATES_PAGE] = ("Seite Spielzustände"),
+    [UI_STR_REMAP_ACH_PAGE] = ("Seite Erfolge"),
 };
