@@ -1762,3 +1762,6 @@ rhi_gles_depth_draw 0.21  # estimate: by hand (ESDEV), rhi_gles with the depth r
 rhi_gles_31 0.61  # estimate: by hand (ESDEV), rhi_gles on llvmpipe held to OpenGL ES 3.1, 0.61 s locally
 rhi_gles_refused 0.05  # estimate: by hand (ESDEV), the start refused, no cell drawn, 0.05 s locally
 shaders_glsl_es 15.84  # estimate: by hand (ESDEV), 411 ES modules compiled on llvmpipe's OpenGL ES 3.2, 15.8 s locally (hand-built, no sanitizer)
+rhi_gl_bincache 0.01  # estimate: by hand (GLBIN), a CPU program (the file's rules, 2000 fuzzed files), 0.01 s locally, 0.04 s with ASan+UBSan
+rhi_gl_bincache_run 0.60  # estimate: by hand (GLBIN), five OpenGL devices on llvmpipe in one process, 0.57 s locally (hand-built, no sanitizer)
+rhi_gles_bincache_run 0.40  # estimate: by hand (GLBIN), five OpenGL ES devices on llvmpipe in one process, 0.39 s locally (hand-built, no sanitizer)

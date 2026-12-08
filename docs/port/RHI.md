@@ -759,8 +759,8 @@ last vblank's QPC time moved onto `SDL_GetTicksNS`'s clock; false on Vulkan, bef
 picture, without a window or while DXGI calls the counts disjoint (`port/rhi/rhi.h`;
 `port/rhi/d3d12/d3d12_swapchain.c` (`dx_frame_stats`)).
 
-**Other entry points.** `rhi_set_pipeline_cache_path` (Vulkan's cache file, below; D3D12 ignores
-it), `rhi_set_vulkan_loader` (a `vkGetInstanceProcAddr` the Android build loaded itself; MoltenVK
+**Other entry points.** `rhi_set_pipeline_cache_path` (Vulkan's cache file, below; OpenGL's
+program cache file beside it, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md); D3D12 ignores it), `rhi_set_vulkan_loader` (a `vkGetInstanceProcAddr` the Android build loaded itself; MoltenVK
 builds reject another loader), `rhi_injector_name` ("ReShade" or "vkBasalt") and `rhi_overlay_name`
 ("Steam overlay" or "Mesa overlay"), with the pure classifiers `rhi_injector_from_layer_name`,
 `rhi_overlay_from_layer_name` and `rhi_layer_switched_on`, which reads a layer's enable and disable
@@ -2351,8 +2351,10 @@ scratch framebuffer with `glReadPixels` (depth as 32-bit floats), the rows from 
 **Shader compiles and the start screen** are in [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md): the
 compile thread on a context of its own (`port/rhi/gl/gl_compile.c`), the limit that follows the
 compile's progress (`gl_cpu_clock.c`), the modules compiled after the start
-(`port/render/rd_later.c`), an abandoned compile's end, the tests' hold, the lines, and the
-backend's own "Preparing graphics for OpenGL" screen (`gl_start_screen.c`).
+(`port/render/rd_later.c`), an abandoned compile's end, the tests' hold, the program cache that
+keeps the linked programs between runs (`gl_binprog.c`, `gl_bincache.c`: program binaries in
+`pipelines-<key>.glcache`, or `.glescache` on OpenGL ES), the lines, and the backend's own
+"Preparing graphics for OpenGL" screen (`gl_start_screen.c`).
 
 **Frames** (`gl_device.c`). Command lists execute while they are recorded; `rhi_submit` places the
 slot's fence (`gl_frame_fence`: `glFenceSync`, then `glFlush`). `rhi_wait_frame` moves to the next
@@ -2547,14 +2549,14 @@ notifications are off; `rhi_shutdown` logs `rhi_gl: debug output: N errors, M ot
 Labels are debug groups, only with the debug output.
 
 **Not implemented on OpenGL**: mailbox presents, exclusive fullscreen control, the display's timing
-of presents and frame statistics (OpenGL has none of them); the pipeline cache file (program
-binaries are for a later version; the driver's own shader cache applies, and the start's
-`rhi_gl: shader cache:` line says whether Mesa's is on: [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)); device loss (no robust
+of presents and frame statistics (OpenGL has none of them); device loss (no robust
 context is asked for, so `rhi_device_lost` stays false); the memory gauges; the input-attachment
 shaders (GLSL cannot express them: `localRead` and `rasterOrderAttachment` are false).
 
 **Test extras** (`port/rhi/gl/rhi_gl.h`): `rhi_gl_fake_no_dual`, the debug output's error count and
-whether it was on.
+whether it was on, and the program cache's counts of the last device (`rhi_gl_bincache_counts`:
+the entries its file gave, the programs loaded from them, compiled, refused by the driver and not
+kept, the file's writes and bytes).
 
 ## Device loss
 

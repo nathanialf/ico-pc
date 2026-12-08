@@ -20,10 +20,12 @@
  *    context was current on the game's window, which a failed switch then
  *    destroyed under it; the game's window is taken only where the hidden
  *    one cannot be made, and the line says so).  The thread keeps its own
- *    copies of the six entry points it calls, since rhi_shutdown clears
- *    glf.
+ *    copies of the entry points it calls (GlProgFns among them), since
+ *    rhi_shutdown clears glf.
  *  - gl_compile_program: the text handed to the thread as a job, which makes
- *    the program, reads its link status (the compile's end) and its log, and
+ *    the program (from the program cache where it holds the text's,
+ *    gl_binprog.c; a hit is no compile: not in the counts or the compile
+ *    lines), reads its link status (the compile's end) and its log, and
  *    glFinish-es so the program is complete before the device's context
  *    uses it; the calling thread waits in 50 ms slices and runs the hooks'
  *    pump between them (the window takes its events: port/platform/
@@ -100,6 +102,10 @@ typedef struct GlJob {
     bool wanted;  /* a pipeline waits for it: taken next */
     bool dropped; /* nobody takes it */
     char log[1024];
+    /* the program cache (gl_binprog.c): it held this text's program at the
+       post (the slow line says it loads one), and the program came from it
+       (no compile counted) */
+    bool cached, hit;
 } GlJob;
 
 /* a compile thread's block (g_gl.compiler, g_gl.later); an abandoned one
@@ -112,10 +118,8 @@ typedef struct GlCompiler {
     bool later;         /* the after-the-start queue's */
     bool libraryHeld;   /* the extra SDL_GL_LoadLibrary of an abandoned one */
     SDL_Condition *cond;
-    /* its own entry points (glf is cleared at rhi_shutdown) */
-    PFNGLCREATESHADERPROGRAMVPROC createShaderProgramv;
-    PFNGLGETPROGRAMIVPROC getProgramiv;
-    PFNGLGETPROGRAMINFOLOGPROC getProgramInfoLog;
+    /* its own entry points (glf is cleared at rhi_shutdown; the compile's
+       own are prog's) */
     PFNGLDELETEPROGRAMPROC deleteProgram;
     PFNGLFINISHPROC finish;
     PFNGLGETSTRINGPROC getString;
@@ -128,6 +132,8 @@ typedef struct GlCompiler {
     GlJob *running;
     char leftName[96]; /* the compile it was abandoned in */
     uint64_t leftNs;   /* when */
+    /* the entry points gl_prog_begin and gl_prog_end call (gl_binprog.c) */
+    GlProgFns prog;
 } GlCompiler;
 
 /* every compiler's and job's state; made once, kept for the run (a left
@@ -348,19 +354,12 @@ static int SDLCALL gl_compile_main(void *arg)
 
         holdMaybe(name);
         const uint64_t cpu0 = threadCpu(&cpu);
-        const GLchar *src = text;
-        const GLuint program = c->createShaderProgramv(type, 1, &src);
+        /* from the program cache, else compiled (gl_binprog.c) */
+        GlProgBuild build;
+        gl_prog_begin(&c->prog, type, text, name, &build);
         GLint linked = GL_FALSE;
         char log[sizeof(j->log)];
-        log[0] = '\0';
-        if (program) {
-            c->getProgramiv(program, GL_LINK_STATUS, &linked);
-            if (linked != GL_TRUE) {
-                GLsizei n = 0;
-                c->getProgramInfoLog(program, (GLsizei)sizeof(log), &n, log);
-                log[n > 0 && n < (GLsizei)sizeof(log) ? n : 0] = '\0';
-            }
-        }
+        const GLuint program = gl_prog_end(&c->prog, &build, &linked, log, sizeof(log));
         /* the program complete before another context of the group uses it */
         c->finish();
         free(text);
@@ -413,6 +412,7 @@ static int SDLCALL gl_compile_main(void *arg)
         }
         j->program = program;
         j->linked = linked;
+        j->hit = build.hit;
         j->cpuNs = cpuNs;
         j->endedNs = endNs;
         memcpy(j->log, log, sizeof(j->log));
@@ -545,12 +545,10 @@ static GlCompiler *gl_compile_thread_make(bool later, const char **why)
         return NULL;
     }
     c->later = later;
-    c->createShaderProgramv = glf.CreateShaderProgramv;
-    c->getProgramiv = glf.GetProgramiv;
-    c->getProgramInfoLog = glf.GetProgramInfoLog;
     c->deleteProgram = glf.DeleteProgram;
     c->finish = glf.Finish;
     c->getString = glf.GetString;
+    gl_prog_fns(&c->prog);
     c->cond = SDL_CreateCondition();
     if (!c->cond) {
         *why = "no condition variable";
@@ -682,16 +680,20 @@ static void gl_compile_moved(const GlProgress *pr, uint32_t *seen)
 
 /* between two slices: the slow lines, the window's pump and moved hooks,
    the screen */
-static void gl_compile_tick(const char *name, uint64_t heldNs, uint64_t idleNs,
+static void gl_compile_tick(const char *name, bool cached, uint64_t heldNs, uint64_t idleNs,
                             const GlProgress *pr, uint64_t *saidNs, uint32_t *seen)
 {
     gl_compile_moved(pr, seen);
     if (heldNs >= GL_COMPILE_SLOW_NS && (*saidNs == 0 || heldNs - *saidNs >= GL_COMPILE_EVERY_NS)) {
         *saidNs = heldNs;
-        GL_LOG_DIRECT("shader %s: compiling for %.1f s (the window takes its events meanwhile): "
+        GL_LOG_DIRECT("shader %s: %s for %.1f s (the window takes its events meanwhile): "
                       "the compile thread's CPU %.1f s%s, the process's other threads %.1f s; "
                       "the last progress: %s; %.1f s without it of the limit %.0f s",
-                      name, (double)heldNs / 1e9, (double)gl_progress_thread_used(pr) / 1e9,
+                      name,
+                      cached ? "loading its program from the program cache (or compiling it, "
+                               "should the driver refuse it)"
+                             : "compiling",
+                      (double)heldNs / 1e9, (double)gl_progress_thread_used(pr) / 1e9,
                       pr->haveThr ? "" : " (no clock)", (double)gl_progress_others_used(pr) / 1e9,
                       pr->lastBy == GL_PROGRESS_NONE ? "none yet" : gl_progress_by_text(pr->lastBy),
                       (double)idleNs / 1e9, (double)g_gl.waits.limitNs / 1e9);
@@ -817,7 +819,7 @@ static bool waitJob(GlCompiler *c, GlJob *j, uint64_t t0, uint64_t *heldOut)
             return false;
         }
         SDL_UnlockMutex(s_lock);
-        gl_compile_tick(j->name, held, idle, &pr, &said, &seen);
+        gl_compile_tick(j->name, j->cached, held, idle, &pr, &said, &seen);
         SDL_LockMutex(s_lock);
     }
 }
@@ -851,14 +853,17 @@ static void postJob(GlCompiler *c, GlJob *j)
 
 /* on the compile thread; 0 when it was abandoned */
 static GLuint gl_compile_on_thread(GlCompiler *c, GLenum type, char *text, const char *name,
-                                   GLint *linked, char *log, size_t logSize, uint64_t *cpuNs)
+                                   GLint *linked, char *log, size_t logSize, uint64_t *cpuNs,
+                                   bool *hit)
 {
     const uint64_t t0 = gl_now_ns();
+    const bool cached = gl_binprog_has(type, text);
     GlJob *j = newJob(c, type, text, name);
     if (!j) {
         free(text);
         return 0;
     }
+    j->cached = cached;
     SDL_LockMutex(s_lock);
     postJob(c, j);
     SDL_UnlockMutex(s_lock);
@@ -871,36 +876,30 @@ static GLuint gl_compile_on_thread(GlCompiler *c, GLenum type, char *text, const
     const GLuint program = j->program;
     *linked = j->linked;
     *cpuNs = j->cpuNs;
+    *hit = j->hit;
     snprintf(log, logSize, "%s", j->log);
     free(j);
     return program;
 }
 
-/* the link status and log of a program made on this thread */
-static void gl_compile_status(GLuint program, GLint *linked, char *log, size_t logSize)
-{
-    glf.GetProgramiv(program, GL_LINK_STATUS, linked);
-    if (*linked != GL_TRUE && logSize > 0) {
-        GLsizei n = 0;
-        glf.GetProgramInfoLog(program, (GLsizei)logSize, &n, log);
-        log[n > 0 && (size_t)n < logSize ? n : 0] = '\0';
-    }
-}
-
 /* on this thread with KHR_parallel_shader_compile: polled; the driver
    compiles on threads of its own, so the progress is theirs */
 static GLuint gl_compile_polled(GLenum type, char *text, const char *name, GLint *linked, char *log,
-                                size_t logSize)
+                                size_t logSize, bool *hit)
 {
     const uint64_t t0 = gl_now_ns();
     const uint64_t limit = g_gl.waits.limitNs;
-    const GLchar *src = text;
     uint64_t said = 0;
     uint32_t seen = 0; /* the compile thread's windows with progress, told (gl_compile_moved) */
-    const GLuint program = glf.CreateShaderProgramv(type, 1, &src);
+    const bool cached = gl_binprog_has(type, text);
+    GlProgFns fns;
+    gl_prog_fns(&fns);
+    GlProgBuild build;
+    gl_prog_begin(&fns, type, text, name, &build); /* the program cache's, else compiled */
     free(text);
+    const GLuint program = build.program;
     if (!program) {
-        return 0;
+        return gl_prog_end(&fns, &build, linked, log, logSize);
     }
     GlProgress pr;
     progressBegin(&pr, NULL, gl_now_ns());
@@ -914,6 +913,9 @@ static GLuint gl_compile_polled(GLenum type, char *text, const char *name, GLint
         const uint64_t idle = progressStep(&pr, NULL, now);
         const uint64_t held = now - t0;
         if (limit && idle >= limit) {
+            if (build.shader) {
+                glf.DeleteShader(build.shader);
+            }
             glf.DeleteProgram(program);
             abandonLine(name, held, idle, &pr,
                         "the compile is abandoned (the program deleted), and OpenGL does not "
@@ -921,11 +923,11 @@ static GLuint gl_compile_polled(GLenum type, char *text, const char *name, GLint
             gl_compile_stalled(name, held);
             return 0;
         }
-        gl_compile_tick(name, held, idle, &pr, &said, &seen);
+        gl_compile_tick(name, cached, held, idle, &pr, &said, &seen);
         SDL_DelayNS(2000000ull);
     }
-    gl_compile_status(program, linked, log, logSize);
-    return program;
+    *hit = build.hit;
+    return gl_prog_end(&fns, &build, linked, log, logSize);
 }
 
 /* a compile's time into the counts and its lines */
@@ -967,26 +969,28 @@ GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *link
     const uint64_t t0 = gl_now_ns();
     uint64_t cpuNs = 0;
     bool haveCpu = false;
+    bool hit = false; /* from the program cache (gl_binprog.c): no compile to count */
     GLuint program;
     if (g_gl.compiler) {
-        program =
-            gl_compile_on_thread(g_gl.compiler, type, text, name, linked, log, logSize, &cpuNs);
+        program = gl_compile_on_thread(g_gl.compiler, type, text, name, linked, log, logSize,
+                                       &cpuNs, &hit);
         haveCpu = true;
     } else if (g_gl.parallelKhr) {
-        program = gl_compile_polled(type, text, name, linked, log, logSize);
+        program = gl_compile_polled(type, text, name, linked, log, logSize, &hit);
     } else {
         uint64_t c0 = 0, c1 = 0;
         haveCpu = gl_cpu_self_ns(&c0);
-        const GLchar *src = text;
-        program = glf.CreateShaderProgramv(type, 1, &src);
+        GlProgFns fns;
+        gl_prog_fns(&fns);
+        GlProgBuild build;
+        gl_prog_begin(&fns, type, text, name, &build);
         free(text);
-        if (program) {
-            gl_compile_status(program, linked, log, logSize);
-        }
+        program = gl_prog_end(&fns, &build, linked, log, logSize);
+        hit = build.hit;
         haveCpu = haveCpu && gl_cpu_self_ns(&c1);
         cpuNs = haveCpu ? c1 - c0 : 0u;
     }
-    if (!g_gl.compileStalled) {
+    if (!g_gl.compileStalled && !hit) {
         noteTime(name, gl_now_ns() - t0, cpuNs, haveCpu, planIndex);
     }
     return program;
@@ -1020,10 +1024,12 @@ GlJob *gl_compile_later_post(GLenum type, char *text, const char *name)
                       : g_gl.later->ownWindow ? "on a hidden 1x1 window of its own"
                                               : "on the game's window");
     }
+    const bool cached = gl_binprog_has(type, text);
     GlJob *j = newJob(g_gl.later, type, text, name);
     if (!j) {
         return NULL;
     }
+    j->cached = cached;
     SDL_LockMutex(s_lock);
     postJob(g_gl.later, j);
     SDL_UnlockMutex(s_lock);
@@ -1078,7 +1084,9 @@ GLuint gl_compile_later_take(GlJob *j)
     GLuint program = 0;
     if (j->state == GL_JOB_DONE) {
         program = j->program;
-        noteTime(name, j->endedNs - j->beganNs, j->cpuNs, true, 0u);
+        if (!j->hit) {
+            noteTime(name, j->endedNs - j->beganNs, j->cpuNs, true, 0u);
+        }
         if (program && j->linked != GL_TRUE) {
             char first[256];
             firstLine(j->log, first, sizeof(first));

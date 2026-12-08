@@ -254,7 +254,21 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   one (`rhi_gl_glsl_es`).
 - `rhi_gl_cache_note_test.c` (`rhi_gl_cache_note`): the OpenGL start's shader cache line
   (`port/rhi/gl/gl_cache_note.c`): Mesa with no program binary format (its on-disk cache off, the
-  variables named as found), Mesa with one, another driver, the query not read, a short buffer.
+  variables named as found, the program cache off with it), Mesa with one, another driver with
+  formats and without, the query not read, a short buffer.
+- `rhi_gl_bincache_test.c` (`rhi_gl_bincache`): the OpenGL program cache's file and rules
+  (`port/rhi/gl/gl_bincache.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)), CPU only: the key, a
+  file read back whole, every truncation and every flipped byte of a file dropped, files sealed
+  whole but wrong inside (the magic, the version, the counts, an entry's size, bytes after the last
+  entry, two entries of one key, a zero byte in the driver text), 2000 fuzzed files, a driver or
+  build change naming the line that changed, the oldest-unused eviction, the file's paths, the
+  write through `.tmp` and the other shader sets' files dropped.
+- `rhi_gl_bincache_run_test.c` (`rhi_gl_bincache_run`, `rhi_gles_bincache_run`): the program
+  cache on llvmpipe, five devices in one process on each profile: no file (every program compiled
+  and kept), the next start (every one loaded from the file, the same bytes drawn), a window with
+  the wait hooks (loaded through the compile thread and the after-the-start thread), one binary
+  damaged in a sealed file (refused by the driver and compiled instead), the start after it (the
+  replaced entry loaded); four programs on OpenGL, six on OpenGL ES (the padded pairs).
 - `rhi_gl_cpu_clock_test.c`: the OpenGL compile limit's progress rule
   (`port/rhi/gl/gl_cpu_clock.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)) on made-up clocks: a compile on the
   CPU never given up on, a blocked one given up on at the limit, also while the process's other

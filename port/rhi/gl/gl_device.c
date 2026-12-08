@@ -1376,9 +1376,11 @@ bool rhi_init(const RhiDeviceDesc *desc)
         char note[1024];
         /* program binaries: core in OpenGL 4.1 and OpenGL ES 3.0 */
         const bool has41 = es || g_gl.major > 4 || (g_gl.major == 4 && g_gl.minor >= 1);
-        gl_cache_note(note, sizeof(note), has41 ? (int)gl_int(GL_NUM_PROGRAM_BINARY_FORMATS) : -1,
-                      strstr(g_gl.versionText, "Mesa") != NULL, v);
+        const int formats = has41 ? (int)gl_int(GL_NUM_PROGRAM_BINARY_FORMATS) : -1;
+        gl_cache_note(note, sizeof(note), formats, strstr(g_gl.versionText, "Mesa") != NULL, v);
         GL_LOG_DIRECT("shader cache: %s", note);
+        /* the game's own program cache (gl_binprog.c): its file, its line */
+        gl_binprog_open(formats);
     }
     /* the translated shaders' storage buffers (bindings 16 + t, t up to 5,
      * read by the VU vertex shaders: the stream t0, the record t4, the
@@ -1408,6 +1410,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
 void rhi_shutdown(void)
 {
     gl_compile_shutdown(); /* before the contexts go (gl_compile.c) */
+    gl_binprog_close();    /* the program cache written if anything is new, then freed */
     const bool loaded = glf.GetString != NULL;
     if (loaded && g_gl.context) {
         if (!g_gl.lost) {
@@ -1627,26 +1630,28 @@ int rhi_present_timing_next(uint64_t *id, uint64_t *ns)
 }
 
 /* ------------------------------------------------------- pipeline cache
- * Program binaries (ARB_get_program_binary) are for a later version: the
- * driver's own shader cache applies. */
+ * The program cache (gl_binprog.c, gl_bincache.h): the linked programs'
+ * binaries kept in pipelines-<key>.glcache (.glescache on OpenGL ES) beside
+ * the path the window sets, loaded at rhi_init, written here and at
+ * rhi_shutdown. */
 void rhi_set_pipeline_cache_path(const char *path)
 {
-    (void)path;
+    gl_binprog_set_path(path);
 }
 
 bool rhi_pipeline_cache_loaded(void)
 {
-    return false;
+    return gl_binprog_loaded();
 }
 
 bool rhi_pipeline_cache_save(void)
 {
-    return false;
+    return gl_binprog_save(false);
 }
 
 uint64_t rhi_pipeline_cache_size(void)
 {
-    return 0;
+    return gl_binprog_size();
 }
 
 void rhi_set_vulkan_loader(void *getInstanceProcAddr)

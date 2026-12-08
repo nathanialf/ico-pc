@@ -682,4 +682,72 @@ void gl_es_pairs_release(void);
  * (glDrawBuffer(GL_BACK); glDrawBuffers on OpenGL ES) */
 void gl_draw_back(void);
 
+/* gl_binprog.c: the program cache (gl_bincache.h; docs/port/
+ * RHI_GL_COMPILES.md, "Between runs").  A separable program of one stage
+ * is made in two steps on the thread that compiles it, with the entry
+ * points of GlProgFns (a compile thread keeps its own copy: glf is cleared
+ * at rhi_shutdown):
+ *  - gl_prog_begin: with the cache on, the program loaded from the cache
+ *    by the key of its final text and stage (glProgramBinary; hit true), a
+ *    binary the driver refuses dropped, counted and logged (the first 8),
+ *    else compiled by hand (glCreateShader, glCompileShader, a program
+ *    separable with GL_PROGRAM_BINARY_RETRIEVABLE_HINT, attached and
+ *    linked: glCreateShaderProgramv links inside, too late for the hint);
+ *    with the cache off, glCreateShaderProgramv as before;
+ *  - between the two the driver may still compile (KHR_parallel_shader_
+ *    compile: GL_COMPLETION_STATUS_KHR polled);
+ *  - gl_prog_end: the link status, the log (the shader's and the
+ *    program's, as glCreateShaderProgramv gives them) where not linked, and
+ *    a linked program's binary kept in the cache; the program (0 none).
+ * gl_binprog_open (rhi_init, the context current: the driver's strings and
+ * formats read, the file loaded, its line), gl_binprog_save (rhi.h
+ * rhi_pipeline_cache_save), gl_binprog_close (rhi_shutdown after the compile
+ * threads: written when anything is new, then freed). */
+typedef struct GlProgFns {
+    PFNGLCREATESHADERPROGRAMVPROC CreateShaderProgramv;
+    PFNGLCREATESHADERPROC CreateShader;
+    PFNGLSHADERSOURCEPROC ShaderSource;
+    PFNGLCOMPILESHADERPROC CompileShader;
+    PFNGLGETSHADERIVPROC GetShaderiv;
+    PFNGLGETSHADERINFOLOGPROC GetShaderInfoLog;
+    PFNGLDELETESHADERPROC DeleteShader;
+    PFNGLCREATEPROGRAMPROC CreateProgram;
+    PFNGLATTACHSHADERPROC AttachShader;
+    PFNGLDETACHSHADERPROC DetachShader;
+    PFNGLLINKPROGRAMPROC LinkProgram;
+    PFNGLPROGRAMPARAMETERIPROC ProgramParameteri;
+    PFNGLGETPROGRAMIVPROC GetProgramiv;
+    PFNGLGETPROGRAMINFOLOGPROC GetProgramInfoLog;
+    PFNGLDELETEPROGRAMPROC DeleteProgram;
+    PFNGLGETPROGRAMBINARYPROC GetProgramBinary;
+    PFNGLPROGRAMBINARYPROC ProgramBinary;
+    PFNGLGETERRORPROC GetError;
+} GlProgFns;
+
+typedef struct GlProgBuild {
+    GLuint program, shader;
+    bool hit;   /* loaded from the cache */
+    bool keyed; /* the cache was on at the begin: the key and gen hold */
+    uint64_t h1, h2;
+    uint32_t len, stage, gen;
+    uint64_t t0;
+    char name[96];
+} GlProgBuild;
+
+void gl_prog_fns(GlProgFns *f);
+void gl_prog_begin(const GlProgFns *f, GLenum type, const char *text, const char *name,
+                   GlProgBuild *b);
+GLuint gl_prog_end(const GlProgFns *f, GlProgBuild *b, GLint *linked, char *log, size_t logSize);
+/* the cache holds a binary for this text (a compile thread's slow line
+   then says it loads one) */
+bool gl_binprog_has(GLenum type, const char *text);
+void gl_binprog_set_path(const char *path);
+/* formats: GL_NUM_PROGRAM_BINARY_FORMATS (0: the cache is off) */
+void gl_binprog_open(int formats);
+bool gl_binprog_save(bool atExit);
+void gl_binprog_close(void);
+bool gl_binprog_loaded(void);
+uint64_t gl_binprog_size(void);
+bool gl_binprog_on(void);
+
 #endif /* PORT_RHI_GL_GL_INTERNAL_H */
