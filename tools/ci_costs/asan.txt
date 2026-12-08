@@ -1775,3 +1775,22 @@ shaders_glsl_es 15.84  # estimate: by hand (ESDEV), 411 ES modules compiled on l
 rhi_gl_bincache 0.01  # estimate: by hand (GLBIN), a CPU program (the file's rules, 2000 fuzzed files), 0.01 s locally, 0.04 s with ASan+UBSan
 rhi_gl_bincache_run 0.60  # estimate: by hand (GLBIN), five OpenGL devices on llvmpipe in one process, 0.57 s locally (hand-built, no sanitizer)
 rhi_gles_bincache_run 0.40  # estimate: by hand (GLBIN), five OpenGL ES devices on llvmpipe in one process, 0.39 s locally (hand-built, no sanitizer)
+rd_layout_gles_noperspective 3.67  # estimate: 0.81 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_layout_gles_vertex_blocks 3.22  # estimate: 0.71 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_layout_gles_buffer_copies 3.44  # estimate: 0.76 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_interp_gles_noperspective 10.60  # estimate: 2.34 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_interp_gles_vertex_blocks 9.74  # estimate: 2.15 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_interp_gles_buffer_copies 10.01  # estimate: 2.21 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_fog_gles_noperspective 12.41  # estimate: 2.74 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_fog_gles_vertex_blocks 12.46  # estimate: 2.75 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_fog_gles_buffer_copies 12.19  # estimate: 2.69 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_layout_gles_fall_all 4.26  # estimate: 0.94 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_interp_gles_fall_all 13.09  # estimate: 2.89 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_fog_gles_fall_all 14.09  # estimate: 3.11 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_water_gles_fall_all 24.06  # estimate: 5.31 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_gles_ab_fall 208.13  # estimate: this suite's rd_gles_ab line x 1.04 (36.4 s local to rd_gles_ab's 35.1, every replacement on the OpenGL ES side; ESFALL), not yet in CI
+rhi_gles_buffer_copies 0.20  # estimate: by hand (ESFALL), rhi_gl_test without GL_EXT_buffer_storage, 0.19 s locally
+shaders_glsl_es_noperspective 7.36  # estimate: this suite's shaders_glsl_es line x 190/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
+shaders_glsl_es_vertex_blocks0 3.37  # estimate: this suite's shaders_glsl_es line x 87/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
+shaders_glsl_es_vertex_blocks2 0.19  # estimate: this suite's shaders_glsl_es line x 5/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
+shaders_glsl_es_fall_all 15.84  # estimate: this suite's shaders_glsl_es line x 409/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI

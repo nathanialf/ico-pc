@@ -1173,6 +1173,10 @@ static void gl_bind_groups(GlCmdList *c)
                 break;
             }
             case GL_BIND_STORAGE:
+                if (g_gl.esFall) {
+                    /* OpenGL ES's vertex textures read what the point holds */
+                    gl_es_fall_storage_bound(pt, e->name, e->offset, e->size);
+                }
                 skipped = cache && gl_range_bound(s.storage, pt, e->name, e->offset, e->size);
                 if (!skipped) {
                     glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, pt, e->name, (GLintptr)e->offset,
@@ -1317,6 +1321,11 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
         c->ibDirty = false;
     }
     gl_bind_groups(c);
+    if (g_gl.esFall) {
+        /* OpenGL ES's replacements: the CPU copies' new bytes, the vertex
+           textures (gl_es_fall.c) */
+        gl_es_fall_draw(c, p);
+    }
     GlRaster w;
     gl_want_raster(c, p, &w);
     gl_apply_raster(&w);
@@ -1331,6 +1340,9 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
     const GlPipeline *p = c ? gl_flush(c, false) : NULL;
     if (!p) {
         return;
+    }
+    if (g_gl.esFall) {
+        gl_es_fall_vertices(c, p, firstVertex, vertexCount, instanceCount, 0u, 0);
     }
     if (instanceCount > 1u) {
         glf.DrawArraysInstanced(p->mode, (GLint)firstVertex, (GLsizei)vertexCount,
@@ -1348,6 +1360,9 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
     const GlPipeline *p = c ? gl_flush(c, true) : NULL;
     if (!p) {
         return;
+    }
+    if (g_gl.esFall) {
+        gl_es_fall_vertices(c, p, firstIndex, indexCount, instanceCount, indexCount, vertexOffset);
     }
     const GLenum type = c->ibU32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
     const uintptr_t at = (uintptr_t)(c->ibOffset + (uint64_t)firstIndex * (c->ibU32 ? 4u : 2u));
@@ -1400,12 +1415,18 @@ void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, R
         gl_copy_refused("rhi_cmd_copy_buffer", "the range is outside a buffer");
         return;
     }
+    if (g_gl.esFall) {
+        gl_es_fall_read(c, sb, srcOffset, srcOffset + size); /* OpenGL ES: its new bytes sent */
+    }
     glf.BindBuffer(GL_COPY_READ_BUFFER, sb->name);
     glf.BindBuffer(GL_COPY_WRITE_BUFFER, db->name);
     glf.CopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, (GLintptr)srcOffset,
                           (GLintptr)dstOffset, (GLsizeiptr)size);
     glf.BindBuffer(GL_COPY_READ_BUFFER, 0);
     glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    if (g_gl.esFall) {
+        gl_es_fall_wrote(db, dstOffset, dstOffset + size); /* its vertex texture stale there */
+    }
     g_gl.counts.copies++;
 }
 
@@ -1445,6 +1466,10 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
         /* OpenGL ES takes BGRA only into a BGRA texture: swapped here */
         gl_es_upload_bgra(what, sb, srcOffset, rowPitch, t, mip, region);
         return;
+    }
+    if (g_gl.esFall) {
+        /* OpenGL ES without buffer storage: the rows' new bytes sent */
+        gl_es_fall_read(c, sb, srcOffset, srcOffset + (uint64_t)rowPitch * (rows - 1u) + rowBytes);
     }
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sb->name);
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
@@ -1554,6 +1579,9 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
     if (gl_profile_es()) {
         if (gl_es_copy_to_buffer(what, t, region, db, dstOffset, rowPitch)) {
             g_gl.counts.copies++;
+            /* a vertex texture of the buffer is stale there (gl_es_fall.c) */
+            gl_es_fall_wrote(db, dstOffset,
+                             dstOffset + (uint64_t)rowPitch * (region.h - 1u) + rowBytes);
         }
         glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
         return;

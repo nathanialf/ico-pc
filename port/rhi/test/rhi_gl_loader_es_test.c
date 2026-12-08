@@ -154,13 +154,16 @@ int main(void)
     NAMED(ViewportIndexedf, "glViewportIndexedfOES");
     NAMED(MaxShaderCompilerThreadsKHR, "glMaxShaderCompilerThreadsKHR");
     NAMED(GetQueryObjectuiv, "glGetQueryObjectuiv");
+    /* the replacements' (gl_es_fall.c): the buffers' copies sent, the
+       vertex textures' bases */
+    NAMED(BufferSubData, "glBufferSubData");
+    NAMED(ProgramUniform1ui, "glProgramUniform1ui");
     NONE(ProvokingVertex);
     NONE(DrawBuffer);
     NONE(GetTexImage);
     NONE(BindBuffersRange);
     NONE(TextureBarrier);
     NONE(MinSampleShading);
-    NONE(BufferSubData);
     NONE(DrawElementsInstancedBaseVertexBaseInstance);
     CHECK(!asked("glProvokingVertex") && !asked("glDrawBuffer") && !asked("glGetTexImage") &&
               !asked("glViewportIndexedf") && !asked("glMaxShaderCompilerThreadsKHRKHR"),

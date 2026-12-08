@@ -31,8 +31,12 @@ endif()
 # <build>/gles for the files it writes, three times its timeout, the labels
 # gl and gles.  No skip code is taken from <name>: a 77 here (no device, or
 # a start set without its modules) fails.  A test that takes a Vulkan fake
-# has no twin, as on desktop OpenGL (ico_rd_gl_twin).
+# has no twin, as on desktop OpenGL (ico_rd_gl_twin).  CHECK <regex...>
+# after the words: the twin runs through port/rhi/test/
+# rhi_gles_fall_run.cmake, which also wants a line matching each (the
+# replacements' twins: the replacement ran).
 function(ico_rd_gles_twin name suffix)
+    cmake_parse_arguments(PARSE_ARGV 2 _tw "" "" "CHECK")
     get_property(_cmd GLOBAL PROPERTY "ICO_TEST_COMMAND_${name}")
     if(NOT _cmd)
         message(WARNING "ico: ${name} is not a test, no OpenGL ES twin")
@@ -40,7 +44,7 @@ function(ico_rd_gles_twin name suffix)
     endif()
     get_test_property(${name} ENVIRONMENT _tenv)
     set(_genv "ICO_RHI_BACKEND=opengles" "ICO_GL_EXPECT_CONTEXT=es3.2" "LIBGL_ALWAYS_SOFTWARE=1"
-              "SDL_VIDEO_DRIVER=offscreen" ${ARGN})
+              "SDL_VIDEO_DRIVER=offscreen" ${_tw_UNPARSED_ARGUMENTS})
     if(_tenv AND NOT _tenv STREQUAL "NOTFOUND")
         foreach(_e IN LISTS _tenv)
             if(_e MATCHES "^ICO_VK_(FAKE_|ATTACHMENT_READ)")
@@ -71,7 +75,26 @@ function(ico_rd_gles_twin name suffix)
         list(APPEND _gcmd "${_a}")
     endforeach()
     set(_t ${name}${suffix})
-    add_test(NAME ${_t} COMMAND ${_gcmd} WORKING_DIRECTORY "${_wd}")
+    if(_tw_CHECK)
+        # exit 0 and the lines CHECK names (port/rhi/test/rhi_gles_fall_run.cmake)
+        # a test named by its target (add_test resolves that only as COMMAND's
+        # first word): the program's file, for the script's own run
+        set(_fcmd)
+        foreach(_a IN LISTS _gcmd)
+            if(TARGET "${_a}")
+                set(_a "$<TARGET_FILE:${_a}>")
+            endif()
+            list(APPEND _fcmd "${_a}")
+        endforeach()
+        string(REPLACE ";" "$<SEMICOLON>" _c "${_fcmd}")
+        string(REPLACE ";" "$<SEMICOLON>" _r "${_tw_CHECK}")
+        add_test(NAME ${_t}
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=${_t} "-DCMD=${_c}" "-DREGEX=${_r}"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake"
+                 WORKING_DIRECTORY "${_wd}")
+    else()
+        add_test(NAME ${_t} COMMAND ${_gcmd} WORKING_DIRECTORY "${_wd}")
+    endif()
     set_tests_properties(${_t} PROPERTIES ENVIRONMENT "${_genv}")
     get_test_property(${name} TIMEOUT _to)
     if(NOT _to OR _to STREQUAL "NOTFOUND")
@@ -112,6 +135,30 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         ico_rd_gles_twin(rd_water _gles_noview
                          "ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view")
     endif()
+    # the replacements' twins (port/rhi/gl/gl_es_fall.c; BACKENDS.md "OpenGL
+    # ES"): each fake alone on rd_layout, rd_interp and rd_fog, then every
+    # one at once (with no dual-source blend, texture view or timer query
+    # either) on those and rd_water; each must say its replacement ran
+    set(_ran "OpenGL ES replacement ran: the first")
+    set(_np "${_ran} shader rewritten for noperspective varyings")
+    set(_vb "${_ran} shader rewritten for vertex storage blocks")
+    set(_bc "${_ran} written range sent from a buffer's copy")
+    foreach(_n rd_layout rd_interp rd_fog rd_water)
+        if(NOT TEST ${_n})
+            continue()
+        endif()
+        if(NOT _n STREQUAL "rd_water")
+            ico_rd_gles_twin(${_n} _gles_noperspective
+                             "ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation"
+                             CHECK "${_np}")
+            ico_rd_gles_twin(${_n} _gles_vertex_blocks "ICO_GL_FAKE_VERTEX_SSBO=0" CHECK "${_vb}")
+            ico_rd_gles_twin(${_n} _gles_buffer_copies "ICO_GL_FAKE_NO_EXT=GL_EXT_buffer_storage"
+                             CHECK "${_bc}")
+        endif()
+        ico_rd_gles_twin(${_n} _gles_fall_all "ICO_GL_FAKE_VERTEX_SSBO=0"
+                         "ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation,GL_EXT_buffer_storage,GL_EXT_blend_func_extended,GL_EXT_texture_view,GL_OES_texture_view,GL_EXT_disjoint_timer_query"
+                         CHECK "${_np}" "${_vb}" "${_bc}")
+    endforeach()
     # rd_gles_ab (test/rd_gles_ab.cmake): the fixtures of lists/gles.txt on
     # desktop OpenGL (on OpenGL ES's last-vertex rule, ICO_GL_FAKE_PROVOKING_LAST)
     # and on OpenGL ES 3.2, Enhanced at 2x, every target byte for byte
@@ -125,6 +172,24 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
         set_tests_properties(rd_gles_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
+                             LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_gles_ab_fall: the same with every replacement of gl_es_fall.c
+        # on the OpenGL ES side (no noperspective extension, no buffer
+        # storage, no vertex storage block): the same bytes as desktop
+        # OpenGL, and each replacement's line in every OpenGL ES run
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_fall")
+        set(_ran "OpenGL ES replacement ran: the first")
+        add_test(NAME rd_gles_ab_fall
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_fall" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         "-DES_ENV=ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation,GL_EXT_buffer_storage$<SEMICOLON>ICO_GL_FAKE_VERTEX_SSBO=0"
+                         "-DES_REGEX=${_ran} shader rewritten for noperspective varyings$<SEMICOLON>${_ran} shader rewritten for vertex storage blocks$<SEMICOLON>${_ran} vertex texture filled$<SEMICOLON>${_ran} written range sent from a buffer's copy"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
+        set_tests_properties(rd_gles_ab_fall PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
     endif()

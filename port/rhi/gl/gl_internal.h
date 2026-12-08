@@ -96,12 +96,36 @@ typedef struct GlFormat {
 const GlFormat *gl_format(RhiFormat f);
 
 /* ------------------------------------------------------------ objects */
+/* sorted, disjoint byte ranges of a buffer (gl_es_fall.c) */
+typedef struct GlEsSpans {
+    uint32_t n;
+    uint64_t lo[8], hi[8];
+} GlEsSpans;
+
 typedef struct GlBuffer {
     GLuint name;
     uint64_t size;
     uint32_t usage; /* RhiBufferUsage bits */
     RhiMemory memory;
     void *mapped; /* UPLOAD and READBACK: persistently mapped at creation */
+    /* OpenGL ES replacements (gl_es_fall.c): without GL_EXT_buffer_storage
+     * the CPU copy of an UPLOAD or READBACK buffer (`mapped` points at it);
+     * the frame it was last noted in (rhi_buffer_note_written: append-only
+     * in that frame) and its mark; the ranges sent since the CPU last
+     * could write them (the noted frame, else the command list: sentKey):
+     * read whole (sent) and through a storage view (viewed);
+     * the vertex texture of a buffer the vertex shaders read through
+     * textures, its rows and the ranges of the buffer it does not hold
+     * yet */
+    uint8_t *shadow;
+    uint64_t noteFrame, noteHi;
+    uint64_t sentKey;
+    GlEsSpans sent, viewed;
+    GLuint vtex;
+    uint32_t vtexRows;
+    uint32_t staleCount;
+    uint64_t staleLo[4], staleHi[4];
+    bool noted; /* noteFrame is set */
 } GlBuffer;
 
 typedef struct GlTexture {
@@ -134,6 +158,9 @@ typedef struct GlShader {
     /* OpenGL ES: the text compiled (the pipeline pairs the stages'
      * varyings from it: gl_es_iface.h), NULL on desktop OpenGL */
     char *esText;
+    /* OpenGL ES without enough vertex storage blocks: the ES storage points
+     * this vertex program reads through textures (gl_es_fall.c) */
+    uint32_t esVsbPoints;
 } GlShader;
 
 typedef struct GlLayout {
@@ -162,6 +189,13 @@ typedef struct GlPipeline {
     uint32_t dynamic; /* RHI_DYN_* */
     uint32_t layoutCount;
     uint32_t layoutIds[RHI_MAX_BIND_SLOTS];
+    /* OpenGL ES: the vertex program it draws with (its own, or the padded
+     * pair's) and the points that program reads through textures */
+    GLuint esVsProg;
+    uint32_t esVsbPoints;
+    /* the vertex buffer bindings stepped per instance (OpenGL ES's buffer
+     * copies: the bytes a draw reads, gl_es_fall.c) */
+    uint32_t instanceMask;
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups
@@ -488,6 +522,11 @@ typedef struct GlState {
     const char *esGpuShader5;
     uint32_t glslEsRewritten;
     GLint vertexStorageBlocks;
+    /* OpenGL ES replacements in use (gl_es_fall.c, GL_ES_FALL_*: what the
+     * device lacks, chosen at the start) and the vertex textures' width
+     * (1 << esFallShift texels) */
+    unsigned esFall;
+    unsigned esFallShift;
 } GlState;
 
 extern GlState g_gl;
@@ -749,5 +788,54 @@ void gl_binprog_close(void);
 bool gl_binprog_loaded(void);
 uint64_t gl_binprog_size(void);
 bool gl_binprog_on(void);
+
+/* gl_es_fall.c: the OpenGL ES replacements for a device that lacks a
+ * feature (docs/port/BACKENDS.md, "OpenGL ES", "Replacements"), each used
+ * only where the requirement check found it missing (gl_es_needs.h
+ * CLS_REPLACE), no setting:
+ *   GL_ES_FALL_NOPERSPECTIVE, _VERTEX_BLOCKS  the shader text
+ *       rewrites (gl_glsl.h rhi_gl_glsl_es_fall), at rhi_create_shader;
+ *   GL_ES_FALL_BUFFER_COPIES  no GL_EXT_buffer_storage: mutable buffers,
+ *       a CPU copy per UPLOAD and READBACK buffer, the written ranges sent
+ *       (glBufferSubData) before the draws and copies that read them, a
+ *       READBACK buffer copied out at each rhi_map_buffer.
+ * The vertex textures (_VERTEX_BLOCKS) hold each buffer a rewritten vertex
+ * program reads, kept to the buffer's bytes by copies from the buffer
+ * (glTexSubImage2D from GL_PIXEL_UNPACK_BUFFER) of the ranges written since,
+ * before each draw that reads them.  The bytes sent either way are counted
+ * in RhiStats.uploadWriteBytes. */
+#define GL_ES_FALL_NOPERSPECTIVE RHI_GL_ES_FALL_NOPERSPECTIVE
+#define GL_ES_FALL_VERTEX_BLOCKS RHI_GL_ES_FALL_VERTEX_BLOCKS
+#define GL_ES_FALL_BUFFER_COPIES (1u << 8)
+/* at the start (the requirements judged): what the device lacks, logged a
+ * line each; false when a replacement cannot run on this device (the
+ * line says why: the start is refused) */
+bool gl_es_fall_start(unsigned what);
+/* the ES text's rewrites for this device (rhi_create_shader): *points the
+ * vertex texture points, *wrapped whether the y negation is in it; NULL
+ * (the text freed, a line) when the text cannot be rewritten */
+char *gl_es_fall_text(char *text, bool vertex, const char *name, uint32_t *points, bool *wrapped);
+/* buffers: made without buffer storage (false: not made, the caller
+ * releases), made (any profile: registered by name), destroyed, mapped,
+ * noted (rhi_buffer_note_written) */
+bool gl_es_fall_buffer_make(GlBuffer *b, uint64_t size);
+void gl_es_fall_buffer_made(GlBuffer *b, uint32_t id);
+void gl_es_fall_buffer_gone(GlBuffer *b);
+void gl_es_fall_map(GlBuffer *b);
+void gl_es_fall_note(GlBuffer *b, uint64_t hi);
+/* gl_cmd.c: a storage range bound at an ES point; a draw's buffers (after
+ * its binds: the CPU copies' new bytes sent, the vertex textures filled and
+ * bound, their bases set); a copy's source read and destination written */
+void gl_es_fall_storage_bound(uint32_t point, GLuint name, uint64_t offset, uint64_t size);
+void gl_es_fall_draw(const GlCmdList *c, const GlPipeline *p);
+/* a draw's vertex and index bytes, from its counts (before the draw call;
+ * indexCount 0: not indexed) */
+void gl_es_fall_vertices(const GlCmdList *c, const GlPipeline *p, uint32_t first, uint32_t count,
+                         uint32_t instances, uint32_t indexCount, int32_t vertexOffset);
+void gl_es_fall_read(const GlCmdList *c, GlBuffer *b, uint64_t lo, uint64_t hi);
+void gl_es_fall_wrote(GlBuffer *b, uint64_t lo, uint64_t hi);
+/* rhi_shutdown: every buffer's copy and texture released (the context
+ * current) */
+void gl_es_fall_shutdown(void);
 
 #endif /* PORT_RHI_GL_GL_INTERNAL_H */

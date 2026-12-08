@@ -109,7 +109,7 @@ enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
     X(1, GLES_R, GLES_NONE, PFNGLBINDBUFFERRANGEPROC, BindBufferRange)                             \
     X(1, GLES_N, GLES_NONE, PFNGLBINDBUFFERBASEPROC, BindBufferBase)                               \
     X(1, GLES_R, GLES_NONE, PFNGLBUFFERDATAPROC, BufferData)                                       \
-    X(1, GLES_N, GLES_NONE, PFNGLBUFFERSUBDATAPROC, BufferSubData)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLBUFFERSUBDATAPROC, BufferSubData)                                 \
     X(1, GLES_R, GLES_NONE, PFNGLMAPBUFFERRANGEPROC, MapBufferRange)                               \
     X(1, GLES_R, GLES_NONE, PFNGLUNMAPBUFFERPROC, UnmapBuffer)                                     \
     X(1, GLES_N, GLES_NONE, PFNGLFLUSHMAPPEDBUFFERRANGEPROC, FlushMappedBufferRange)               \
@@ -229,7 +229,9 @@ enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
     X(0, GLES_X, GLES_BUF, PFNGLBUFFERSTORAGEPROC, BufferStorage)                                  \
     X(0, GLES_N, GLES_NONE, PFNGLTEXTUREBARRIERPROC, TextureBarrier)                               \
     X(0, GLES_N, GLES_NONE, PFNGLBINDBUFFERSRANGEPROC, BindBuffersRange)                           \
-    X(0, GLES_X, GLES_PSC, PFNGLMAXSHADERCOMPILERTHREADSKHRPROC, MaxShaderCompilerThreadsKHR)
+    X(0, GLES_X, GLES_PSC, PFNGLMAXSHADERCOMPILERTHREADSKHRPROC, MaxShaderCompilerThreadsKHR)    \
+    /* OpenGL ES's vertex textures' base (gl_es_fall.c; 4.1 core) */                               \
+    X(1, GLES_R, GLES_NONE, PFNGLPROGRAMUNIFORM1UIPROC, ProgramUniform1ui)
 /* clang-format on */
 
 #define GL__FIELD(req, es, ext, type, name) type name;

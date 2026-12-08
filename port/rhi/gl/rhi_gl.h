@@ -61,4 +61,20 @@ typedef struct RhiGlBinCounts {
 
 void rhi_gl_bincache_counts(RhiGlBinCounts *out);
 
+/* The tests' check of the OpenGL ES replacements (gl_es_fall.c): the ones
+ * this device uses (RHI_GL_ES_FALL_NOPERSPECTIVE and _VERTEX_BLOCKS of
+ * gl_glsl.h, RHI_GL_ES_FALL_BUFFERS for the buffers' CPU copies), the shader
+ * texts each text rewrite changed, and the bytes the buffers' copies and
+ * the vertex textures were sent (still readable after rhi_shutdown,
+ * cleared at the next rhi_init; all 0 on desktop OpenGL). */
+#define RHI_GL_ES_FALL_BUFFERS (1u << 8)
+
+typedef struct RhiGlEsFallCounts {
+    unsigned used;
+    uint32_t noperspective, vertexBlocks;
+    uint64_t bufferBytes, textureBytes;
+} RhiGlEsFallCounts;
+
+void rhi_gl_es_fall_counts(RhiGlEsFallCounts *out);
+
 #endif /* PORT_RHI_GL_RHI_GL_H */

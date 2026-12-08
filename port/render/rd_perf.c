@@ -262,6 +262,8 @@ static void push(const RdPerfRecord *r)
  * vuFuseSame, vuFuseKept) */
 static uint64_t s_backendBytes;
 static uint32_t s_backendReplays, s_reshownReplays, s_glowHeldReplays;
+static void rd__perf_backend_span(double startMs);
+static double rd__perf_backend_rate(uint64_t bytes, uint32_t replays);
 static uint64_t s_mergeIn, s_mergeGpu, s_mergeAlone, s_mergeBlocked[5];
 static uint64_t s_fusePairs, s_fuseSame, s_fuseKept[RD_VU_FUSE_WHY_COUNT];
 /* the visibility test (rd_vis.c; RdPerfRecord cull*) */
@@ -313,6 +315,7 @@ bool rd_perf_pop(RdPerfRecord *out)
     }
     s_backendBytes += s_queue[s_head].backendWriteBytes;
     s_backendReplays++;
+    rd__perf_backend_span(s_queue[s_head].startMs);
     s_reshownReplays += s_queue[s_head].reshown;
     s_glowHeldReplays += s_queue[s_head].glowHeld && !s_queue[s_head].reshown;
     s_mergeIn += s_queue[s_head].vuMergeIn;
@@ -582,7 +585,16 @@ const char *rd_perf_backend_text(void)
     static char s_text[4608];
     size_t at = 0;
     s_text[0] = '\0';
-    if (s_backendBytes && s_backendReplays) {
+    if (s_backendBytes && s_backendReplays && rhi_backend() == RHI_BACKEND_OPENGL_ES) {
+        /* OpenGL ES's replacements (port/rhi/gl/gl_es_fall.c): the bytes
+           the buffers' CPU copies sent and the vertex textures were filled
+           with, a replay and a second over the replays' starts */
+        at = (size_t)snprintf(s_text, sizeof(s_text),
+                              "; OpenGL ES's replacements uploaded %.0f KB a replay (buffer "
+                              "copies and vertex textures), %.0f KB/s",
+                              (double)s_backendBytes / s_backendReplays / 1024.0,
+                              rd__perf_backend_rate(s_backendBytes, s_backendReplays) / 1024.0);
+    } else if (s_backendBytes && s_backendReplays) {
         at = (size_t)snprintf(s_text, sizeof(s_text),
                               "; Direct3D 11 submits wrote %.0f KB to the GPU",
                               (double)s_backendBytes / s_backendReplays / 1024.0);
@@ -811,6 +823,7 @@ const char *rd_perf_backend_text(void)
     }
     s_backendBytes = 0;
     s_backendReplays = 0;
+    rd__perf_backend_span(-1.0);
     s_reshownReplays = 0;
     s_glowHeldReplays = 0;
     s_mergeIn = s_mergeGpu = s_mergeAlone = 0;
@@ -2511,4 +2524,31 @@ int rd_perf_pass_kinds_text(const double kinds[RD_PERF_PASS_KIND_COUNT],
     }
 #undef ADD
     return (int)strlen(buf);
+}
+
+/* the first and the last start (rd's ms clock) of the replays the backend's
+ * bytes were summed over (rd_perf_pop); startMs below 0 begins a window */
+static double s_backendFirstMs = -1.0, s_backendLastMs;
+
+static void rd__perf_backend_span(double startMs)
+{
+    if (startMs < 0.0) {
+        s_backendFirstMs = -1.0;
+        return;
+    }
+    if (s_backendFirstMs < 0.0) {
+        s_backendFirstMs = startMs;
+    }
+    s_backendLastMs = startMs;
+}
+
+/* bytes a second: a replay's mean times the replays a second between the
+ * first start and the last (0 with fewer than two replays) */
+static double rd__perf_backend_rate(uint64_t bytes, uint32_t replays)
+{
+    const double spanMs = s_backendLastMs - s_backendFirstMs;
+    if (replays < 2u || s_backendFirstMs < 0.0 || spanMs <= 0.0) {
+        return 0.0;
+    }
+    return (double)bytes / replays * ((double)(replays - 1u) * 1000.0 / spanMs);
 }
