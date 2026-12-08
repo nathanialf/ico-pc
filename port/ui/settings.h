@@ -349,6 +349,16 @@ typedef struct UiGraphicsHost {
 } UiGraphicsHost;
 
 void ui_settings_set_graphics_host(const UiGraphicsHost *host);
+/* An rc build's remote (port/platform/window_remote.c, graphics-api): what
+   is a renderer's config name (the Graphics API row's value set to it,
+   then Apply, as the player's Right and Cross), "keep" or "revert" (the
+   countdown's rows).  0 taken, -1 refused; why gets the words either way.
+   ui_settings_graphics_remote_state: UI_GFX_SWITCH_PENDING while the switch
+   (or the switch back) runs, DONE while the countdown waits for Keep or
+   Revert, FAILED when nothing is under way (after Keep, Revert, or a
+   switch that did not start). */
+int ui_settings_graphics_remote(const char *what, char *why, unsigned n);
+int ui_settings_graphics_remote_state(void);
 /* One vsync passed (ui_host.c ui_host_vsync, at the popups' rate,
    popup.h): the Apply countdown, and a switch the page waits for. */
 void ui_settings_vsync(void);
@@ -550,19 +560,20 @@ int ui_settings_reapply_after_state_load(const char *saved_keys);
    play as after a load, from the title the page closes on the game's empty
    layout. */
 void ui_settings_sync_after_state_checkpoint(void);
-/* F6 (port/platform/hotkeys.h ICO_HOTKEY_STATES_PAGE, the window's key
-   down): startOpensPause is mouse_look.h ico_start_opens_pause's answer.
+/* The Save states page's shortcut (Remap controls' Save states page row,
+   F6 by default; window_host.c shortcut_dispatch): startOpensPause is
+   mouse_look.h ico_start_opens_pause's answer.
    In play the press is latched and 1 returned: the window then taps Start
    (the pause menu opens) and the menu opens the page once its fade-in is
    done; on the pause menu the page opens the same way; on the Save states
    page (from the pause menu or Extras) the page closes into the game, as
    the pause menu's Back does.  A latch not taken within 60 frames is
-   dropped.  Ignored (0, a "hotkeys: F6 ignored: <why>" line): without the
-   page's host, in photo mode, on the title, where the game cannot pause,
-   anywhere else, and on Android. */
+   dropped.  Ignored (0, a "shortcut: Save states page ignored: <why>"
+   line): without the page's host, in photo mode, on the title, where the
+   game cannot pause, and anywhere else. */
 int ui_settings_states_key(int startOpensPause);
 /* The Achievements page's shortcut (the key delivery's call,
-   settings_pause_rows.c), as F6 for Save states: startOpensPause is
+   settings_pause_rows.c), as the Save states page's: startOpensPause is
    ico_start_opens_pause's answer.  In play the press is latched and 1
    returned: the caller taps Start and the pause menu opens the page once
    its fade-in is done; on the pause menu the page opens at its next tick;

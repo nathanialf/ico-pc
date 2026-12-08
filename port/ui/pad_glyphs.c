@@ -2,18 +2,31 @@
  * port/ui/pad_glyphs.c
  *
  * The button pictures of other controllers (pad_glyphs.h): the 28
- * contributed SVG files read by a reader of what they use, rasterised at
- * the size they are drawn and kept as one RGBA atlas per set and height.
+ * contributed SVG files of the sets and the two full-pull pictures (30 in
+ * all) read by a reader of what they use, rasterised at the size they are
+ * drawn and kept as one RGBA atlas per set (or the full-pull pair) and
+ * height.
  *
  * What a file may hold (anything else refuses the piece, and a set with a
  * refused piece can never be the style in force):
  *   <?xml ...?> and comments; one root <svg> (version, xmlns, width, height,
  *   id, and a viewBox, which is required); <g> (id only: no transform);
- *   <style> (type) holding one rule ".<class> { ... }" with fill, stroke
- *   (#rgb, #rrggbb or none), stroke-width, stroke-miterlimit and
- *   paint-order; exactly one <path> (id, class naming the rule, d,
+ *   <style> (type) holding one or two rules ".<class> { ... }" with fill
+ *   (#rgb, #rrggbb, none or url(#<the gradient's id>)), stroke (#rgb,
+ *   #rrggbb or none), stroke-width, stroke-miterlimit and paint-order; one
+ *   or two <path>s (id, class naming a rule, each path its own rule, d,
  *   fill-rule nonzero or evenodd) whose data uses M L H V Q C Z in absolute
- *   and relative forms with implicit repeats, every subpath closed.
+ *   and relative forms with implicit repeats, every subpath closed; painted
+ *   in file order, the second over the first.  A fill url names the one
+ *   gradient the file may have: <defs> (no attributes, a child of the root)
+ *   holding one <radialGradient> (id, cx, cy, r over 0,
+ *   gradientUnits="userSpaceOnUse", which is required, and an optional
+ *   gradientTransform of one matrix(a,b,c,d,e,f) that can be inverted)
+ *   holding 2 to 4 <stop>s (offset a number in 0 .. 1, never below the one
+ *   before; stop-color #rgb or #rrggbb).  Refused with a named reason: a
+ *   linearGradient, objectBoundingBox units, a third path or rule, two paths
+ *   on one rule, a url no gradient answers, descending stops, attributes on
+ *   <defs>, a rule or gradient nothing uses.
  *
  * How a piece is drawn, as a browser draws the file: the curves flattened
  * into segments at the output size; the fill by the file's rule; the stroke
@@ -28,7 +41,13 @@
  * evenodd fill's contours are oriented by how deeply each is nested inside
  * the others (even depths one way, odd ones the other), which makes a hole
  * inside an outline cancel to zero, the even-odd result for outlines that
- * do not cross (the letters' holes: A, B, R, a, b ...).
+ * do not cross (the letters' holes: A, B, R, a, b ...).  A file of two
+ * paths is two layers, each drawn so, composited bottom to top in straight
+ * colour; a gradient fill takes its colour at each texel's centre (the
+ * point taken back through the gradient's transform, t its distance from
+ * the centre over r, clamped to 0 .. 1, the stops' bytes interpolated).  A
+ * file of one path is layer 0 alone, drawn with the arithmetic it always
+ * had (pad_glyphs_test holds every set piece's texels to their hashes).
  *
  * What is drawn is the piece's ink, not its viewBox (pad_glyphs.h): the
  * files place their letters differently in boxes of three sizes, so each
@@ -123,15 +142,43 @@ typedef struct PgOp {
     float p[6];
 } PgOp;
 
+/* a file's paths (layers, painted in file order), its style rules and its
+   gradient's stops */
+#define PG_MAX_LAYERS 2
+#define PG_MAX_RULES 2
+#define PG_MIN_STOPS 2
+#define PG_MAX_STOPS 4
+
+/* one path and the paint of the rule it names */
+typedef struct PgLayer {
+    uint8_t fill[3], stroke[3];
+    int hasFill, hasStroke, evenodd, strokeFirst;
+    int fillGrad; /* the fill is the piece's gradient (fill: url(#id)) */
+    float strokeW, miter;
+    int nops;
+    PgOp *ops; /* malloc'd, nops */
+} PgLayer;
+
+/* the one radialGradient (userSpaceOnUse): centre and radius in its own
+   space, m = matrix(a, b, c, d, e, f) into user space, inv the inverse of
+   its 2 x 2 part (a c / b d) */
+typedef struct PgGrad {
+    int on;
+    char id[32];
+    float cx, cy, r;
+    float m[6], inv[4];
+    int nstops;
+    float off[PG_MAX_STOPS];
+    uint8_t rgb[PG_MAX_STOPS][3];
+} PgGrad;
+
 typedef struct PgPiece {
     int valid;
     char why[160];
     float vbx, vby, vbw, vbh;
-    uint8_t fill[3], stroke[3];
-    int hasFill, hasStroke, evenodd, strokeFirst;
-    float strokeW, miter;
-    int nops;
-    PgOp *ops; /* malloc'd, nops */
+    int nlayers;
+    PgLayer layer[PG_MAX_LAYERS];
+    PgGrad grad;
     /* the ink box (user units from the viewBox's corner), the outline's
        own top and height (no stroke), whether the piece is a capital or
        ascender letter (tall) and its lettering height in user units (ref:
@@ -153,6 +200,16 @@ static struct {
 
 #ifdef ICO_RD
 static void atlasSweep(void);
+#endif
+
+/* the source pictures (the full-pull pair, PAD_GLYPHS_SRC_*): their pieces,
+   the override of each set piece and their own atlases' key and staleness,
+   kept at the file's end (srcInit .. srcStale) */
+static void srcInit(void);
+static const PgPiece *overrideOf(int glyph);
+#ifdef ICO_RD
+static unsigned srcStale(void);
+static int srcAnyOverride(void);
 #endif
 
 /* ============================================================ the reader */
@@ -369,87 +426,147 @@ static void trim(const char **v, size_t *n)
     }
 }
 
-/* the <style> text: exactly one rule ".class { ... }" */
-static int pgCss(PgPiece *pc, const char *p, const char *e, char *cls, size_t clsSize)
+/* a style rule: its class, the paint it gives a path (no ops) and the id
+   its fill url names (resolved against the gradient at the end of the
+   parse) */
+typedef struct PgRule {
+    char cls[32];
+    PgLayer paint;
+    char url[32];
+} PgRule;
+
+/* SVG's initial values: a black fill, no stroke, width 1, miter limit 4 */
+static void pgPaintDefaults(PgLayer *ly)
 {
+    memset(ly, 0, sizeof(*ly));
+    ly->hasFill = 1;
+    ly->strokeW = 1.0f;
+    ly->miter = 4.0f;
+}
+
+/* fill: url(#id): 1 with the id copied, 0 when v is not that form */
+static int pgUrl(const char *v, size_t n, char *id, size_t idSize)
+{
+    if (n < 7 || memcmp(v, "url(#", 5) != 0 || v[n - 1] != ')') {
+        return 0;
+    }
+    const size_t k = n - 6;
+    if (k == 0 || k >= idSize) {
+        return 0;
+    }
+    for (size_t i = 0; i < k; i++) {
+        if (!isNameCh(v[5 + i])) {
+            return 0;
+        }
+    }
+    memcpy(id, v + 5, k);
+    id[k] = '\0';
+    return 1;
+}
+
+/* the <style> text: one or two rules ".class { ... }" (PG_MAX_RULES) */
+static int pgCss(PgPiece *pc, const char *p, const char *e, PgRule *rules, int *nrules)
+{
+    *nrules = 0;
     skipWs(&p, e);
-    if (p >= e || *p != '.') {
+    if (p >= e) {
         return pgFail(pc, "the style is not one class rule");
     }
-    p++;
-    const char *c0 = p;
-    while (p < e && (isAlpha(*p) || isDigit(*p) || *p == '-' || *p == '_')) {
-        p++;
-    }
-    const size_t cn = (size_t)(p - c0);
-    if (cn == 0 || cn >= clsSize) {
-        return pgFail(pc, "the style's class name");
-    }
-    memcpy(cls, c0, cn);
-    cls[cn] = '\0';
-    skipWs(&p, e);
-    if (p >= e || *p != '{') {
-        return pgFail(pc, "the style is not one class rule");
-    }
-    p++;
-    for (;;) {
-        skipWs(&p, e);
-        if (p >= e) {
-            return pgFail(pc, "the style rule is not closed");
+    while (p < e) {
+        if (*nrules >= PG_MAX_RULES) {
+            return pgFail(pc, "more than %d style rules", PG_MAX_RULES);
         }
-        if (*p == '}') {
-            p++;
-            break;
-        }
-        const char *n0 = p;
-        while (p < e && (isAlpha(*p) || *p == '-')) {
-            p++;
-        }
-        const size_t nn = (size_t)(p - n0);
-        skipWs(&p, e);
-        if (nn == 0 || p >= e || *p != ':') {
-            return pgFail(pc, "a style declaration that cannot be read");
+        PgRule *ru = &rules[*nrules];
+        memset(ru, 0, sizeof(*ru));
+        pgPaintDefaults(&ru->paint);
+        if (*p != '.') {
+            return pgFail(pc, "the style is not one class rule");
         }
         p++;
-        const char *v = p;
-        while (p < e && *p != ';' && *p != '}') {
+        const char *c0 = p;
+        while (p < e && (isAlpha(*p) || isDigit(*p) || *p == '-' || *p == '_')) {
             p++;
         }
-        size_t vn = (size_t)(p - v);
-        trim(&v, &vn);
-        if (p < e && *p == ';') {
+        const size_t cn = (size_t)(p - c0);
+        if (cn == 0 || cn >= sizeof(ru->cls)) {
+            return pgFail(pc, "the style's class name");
+        }
+        memcpy(ru->cls, c0, cn);
+        ru->cls[cn] = '\0';
+        for (int k = 0; k < *nrules; k++) {
+            if (strcmp(rules[k].cls, ru->cls) == 0) {
+                return pgFail(pc, "two style rules for the class %s", ru->cls);
+            }
+        }
+        skipWs(&p, e);
+        if (p >= e || *p != '{') {
+            return pgFail(pc, "the style is not one class rule");
+        }
+        p++;
+        PgLayer *ly = &ru->paint;
+        for (;;) {
+            skipWs(&p, e);
+            if (p >= e) {
+                return pgFail(pc, "the style rule is not closed");
+            }
+            if (*p == '}') {
+                p++;
+                break;
+            }
+            const char *n0 = p;
+            while (p < e && (isAlpha(*p) || *p == '-')) {
+                p++;
+            }
+            const size_t nn = (size_t)(p - n0);
+            skipWs(&p, e);
+            if (nn == 0 || p >= e || *p != ':') {
+                return pgFail(pc, "a style declaration that cannot be read");
+            }
             p++;
+            const char *v = p;
+            while (p < e && *p != ';' && *p != '}') {
+                p++;
+            }
+            size_t vn = (size_t)(p - v);
+            trim(&v, &vn);
+            if (p < e && *p == ';') {
+                p++;
+            }
+            float f = 0.0f;
+            if (nameIs(n0, nn, "fill")) {
+                if (pgUrl(v, vn, ru->url, sizeof(ru->url))) {
+                    ly->hasFill = 1;
+                    ly->fillGrad = 1;
+                } else if (!pgColour(v, vn, &ly->hasFill, ly->fill)) {
+                    return pgFail(pc, "the fill colour is not #rgb, #rrggbb, none or url(#id)");
+                } else {
+                    ly->fillGrad = 0;
+                    ru->url[0] = '\0';
+                }
+            } else if (nameIs(n0, nn, "stroke")) {
+                if (!pgColour(v, vn, &ly->hasStroke, ly->stroke)) {
+                    return pgFail(pc, "the stroke colour is not #rgb, #rrggbb or none");
+                }
+            } else if (nameIs(n0, nn, "stroke-width")) {
+                if (!pgValueNum(v, vn, &f) || f < 0.0f || f > 64.0f) {
+                    return pgFail(pc, "the stroke width");
+                }
+                ly->strokeW = f;
+            } else if (nameIs(n0, nn, "stroke-miterlimit")) {
+                if (!pgValueNum(v, vn, &f) || f < 1.0f || f > 1000.0f) {
+                    return pgFail(pc, "the stroke miter limit");
+                }
+                ly->miter = f;
+            } else if (nameIs(n0, nn, "paint-order")) {
+                if (!pgPaintOrder(v, vn, &ly->strokeFirst)) {
+                    return pgFail(pc, "the paint order");
+                }
+            } else {
+                return pgFail(pc, "the style property \"%.*s\"", (int)(nn > 40 ? 40 : nn), n0);
+            }
         }
-        float f = 0.0f;
-        if (nameIs(n0, nn, "fill")) {
-            if (!pgColour(v, vn, &pc->hasFill, pc->fill)) {
-                return pgFail(pc, "the fill colour is not #rgb, #rrggbb or none");
-            }
-        } else if (nameIs(n0, nn, "stroke")) {
-            if (!pgColour(v, vn, &pc->hasStroke, pc->stroke)) {
-                return pgFail(pc, "the stroke colour is not #rgb, #rrggbb or none");
-            }
-        } else if (nameIs(n0, nn, "stroke-width")) {
-            if (!pgValueNum(v, vn, &f) || f < 0.0f || f > 64.0f) {
-                return pgFail(pc, "the stroke width");
-            }
-            pc->strokeW = f;
-        } else if (nameIs(n0, nn, "stroke-miterlimit")) {
-            if (!pgValueNum(v, vn, &f) || f < 1.0f || f > 1000.0f) {
-                return pgFail(pc, "the stroke miter limit");
-            }
-            pc->miter = f;
-        } else if (nameIs(n0, nn, "paint-order")) {
-            if (!pgPaintOrder(v, vn, &pc->strokeFirst)) {
-                return pgFail(pc, "the paint order");
-            }
-        } else {
-            return pgFail(pc, "the style property \"%.*s\"", (int)(nn > 40 ? 40 : nn), n0);
-        }
-    }
-    skipWs(&p, e);
-    if (p != e) {
-        return pgFail(pc, "more than one style rule");
+        (*nrules)++;
+        skipWs(&p, e);
     }
     return 1;
 }
@@ -651,16 +768,87 @@ static int pgAttr(const char **pp, const char *e, const char **name, size_t *nam
     return 1;
 }
 
-enum { EL_SVG = 1, EL_STYLE, EL_G, EL_PATH };
+enum { EL_SVG = 1, EL_STYLE, EL_G, EL_PATH, EL_DEFS, EL_RADIAL, EL_STOP };
+
+/* gradientTransform: exactly one matrix(a, b, c, d, e, f) */
+static int pgMatrix(const char *v, size_t n, float m[6])
+{
+    const char *p = v, *e = v + n;
+    skipWs(&p, e);
+    if (!startsWith(p, e, "matrix")) {
+        return 0;
+    }
+    p += 6;
+    skipWs(&p, e);
+    if (p >= e || *p != '(') {
+        return 0;
+    }
+    p++;
+    for (int i = 0; i < 6; i++) {
+        if (!pgNum(&p, e, &m[i])) {
+            return 0;
+        }
+    }
+    skipWs(&p, e);
+    if (p >= e || *p != ')') {
+        return 0;
+    }
+    p++;
+    skipWs(&p, e);
+    return p == e;
+}
+
+/* the gradient read whole: its id, centre, radius, units and stops, and
+   the inverse of its transform; 1, or 0 with the refusal */
+static int pgGradDone(PgPiece *pc, int haveC, int units)
+{
+    PgGrad *g = &pc->grad;
+    if (!g->id[0]) {
+        return pgFail(pc, "a gradient without an id");
+    }
+    if (haveC != 7 || !(g->r > 0.0f)) {
+        return pgFail(pc, "the gradient's cx, cy and r (r over 0) are required");
+    }
+    if (units != 1) {
+        return pgFail(pc, "the gradient's units are not userSpaceOnUse (objectBoundingBox, "
+                          "SVG's default, is not drawn)");
+    }
+    if (g->nstops < PG_MIN_STOPS) {
+        return pgFail(pc, "the gradient has %d stop%s (%d to %d)", g->nstops,
+                      g->nstops == 1 ? "" : "s", PG_MIN_STOPS, PG_MAX_STOPS);
+    }
+    const double det = (double)g->m[0] * g->m[3] - (double)g->m[1] * g->m[2];
+    if (!(fabs(det) > 1e-12)) {
+        return pgFail(pc, "a gradient transform that cannot be inverted");
+    }
+    g->inv[0] = (float)(g->m[3] / det);
+    g->inv[1] = (float)(-g->m[1] / det);
+    g->inv[2] = (float)(-g->m[2] / det);
+    g->inv[3] = (float)(g->m[0] / det);
+    return 1;
+}
+
+static void pgFreeOps(PgPiece *pc)
+{
+    for (int i = 0; i < PG_MAX_LAYERS; i++) {
+        free(pc->layer[i].ops);
+        pc->layer[i].ops = NULL;
+        pc->layer[i].nops = 0;
+    }
+}
+
+/* one path's attributes as read */
+typedef struct PgPathSrc {
+    const char *d;
+    size_t dn;
+    char cls[32];
+    int hasCls, evenodd;
+} PgPathSrc;
 
 /* the whole file into pc (its ops malloc'd); 1, or 0 with pc->why */
 static int pgParse(PgPiece *pc, const char *src, size_t n)
 {
     memset(pc, 0, sizeof(*pc));
-    /* SVG's initial values */
-    pc->hasFill = 1;
-    pc->strokeW = 1.0f;
-    pc->miter = 4.0f;
     if (!src || n == 0) {
         return pgFail(pc, "an empty file");
     }
@@ -669,11 +857,11 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
     }
     const char *p = src, *e = src + n;
     int stack[PG_MAX_DEPTH], depth = 0, sawSvg = 0, rootClosed = 0, paths = 0, styles = 0;
-    int haveViewBox = 0;
-    char cls[32] = "", pathCls[32] = "";
-    int pathHasCls = 0;
-    const char *d = NULL;
-    size_t dn = 0;
+    int haveViewBox = 0, defs = 0, grads = 0, gradC = 0, gradUnits = 0;
+    PgRule rules[PG_MAX_RULES];
+    int nrules = 0;
+    PgPathSrc ps[PG_MAX_LAYERS];
+    memset(ps, 0, sizeof(ps));
 
     while (p < e) {
         if (*p != '<') {
@@ -685,7 +873,7 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
                 if (styles++) {
                     return pgFail(pc, "more than one style text");
                 }
-                if (!pgCss(pc, t, p, cls, sizeof(cls))) {
+                if (!pgCss(pc, t, p, rules, &nrules)) {
                     return 0;
                 }
             } else {
@@ -741,6 +929,12 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
             el = EL_G;
         } else if (nameIs(n0, nn, "path")) {
             el = EL_PATH;
+        } else if (nameIs(n0, nn, "defs")) {
+            el = EL_DEFS;
+        } else if (nameIs(n0, nn, "radialGradient")) {
+            el = EL_RADIAL;
+        } else if (nameIs(n0, nn, "stop")) {
+            el = EL_STOP;
         } else {
             return pgFail(pc, "the element <%.*s>", (int)(nn > 32 ? 32 : nn), n0);
         }
@@ -754,6 +948,9 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
             if (depth == 0) {
                 rootClosed = 1;
             }
+            if (el == EL_RADIAL && !pgGradDone(pc, gradC, gradUnits)) {
+                return 0;
+            }
             continue;
         }
         if (rootClosed) {
@@ -765,12 +962,41 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
         if (depth > 0 && (stack[depth - 1] == EL_STYLE || stack[depth - 1] == EL_PATH)) {
             return pgFail(pc, "an element inside <style> or <path>");
         }
+        /* the gradient's nesting: <defs> a child of the root, the gradient
+           <defs>' only kind of child, <stop> the gradient's */
+        const int parent = depth > 0 ? stack[depth - 1] : 0;
+        if (parent == EL_STOP) {
+            return pgFail(pc, "an element inside <stop>");
+        }
+        if ((parent == EL_DEFS) != (el == EL_RADIAL)) {
+            return pgFail(pc, el == EL_RADIAL ? "a radialGradient outside <defs>"
+                                              : "an element other than a radialGradient in <defs>");
+        }
+        if ((parent == EL_RADIAL) != (el == EL_STOP)) {
+            return pgFail(pc, el == EL_STOP ? "a <stop> outside the gradient"
+                                            : "an element other than <stop> in the gradient");
+        }
+        if (el == EL_DEFS && (parent != EL_SVG || defs++)) {
+            return pgFail(pc, "a <defs> that is not the root's one child <defs>");
+        }
+        if (el == EL_RADIAL && grads++) {
+            return pgFail(pc, "more than one gradient");
+        }
+        if (el == EL_RADIAL) {
+            pc->grad.on = 1;
+            pc->grad.m[0] = pc->grad.m[3] = 1.0f; /* no transform: the identity */
+        }
+        if (el == EL_STOP && pc->grad.nstops >= PG_MAX_STOPS) {
+            return pgFail(pc, "more than %d gradient stops", PG_MAX_STOPS);
+        }
         if (el == EL_SVG) {
             sawSvg = 1;
         }
-        if (el == EL_PATH && paths++) {
-            return pgFail(pc, "more than one <path>");
+        if (el == EL_PATH && paths >= PG_MAX_LAYERS) {
+            return pgFail(pc, "more than %d <path>s", PG_MAX_LAYERS);
         }
+        PgPathSrc *path = el == EL_PATH ? &ps[paths++] : NULL;
+        int stopOff = 0, stopCol = 0;
         for (;;) {
             const char *an = NULL, *av = NULL;
             size_t ann = 0, avn = 0;
@@ -781,7 +1007,7 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
             if (r == 0) {
                 break;
             }
-            int ok = nameIs(an, ann, "id");
+            int ok = el != EL_DEFS && nameIs(an, ann, "id");
             if (el == EL_SVG) {
                 if (nameIs(an, ann, "viewBox")) {
                     const char *vp = av, *ve = av + avn;
@@ -815,8 +1041,8 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
                 ok = nameIs(an, ann, "type");
             } else if (el == EL_PATH) {
                 if (nameIs(an, ann, "d")) {
-                    d = av;
-                    dn = avn;
+                    path->d = av;
+                    path->dn = avn;
                     ok = 1;
                 } else if (nameIs(an, ann, "class")) {
                     const char *cv = av;
@@ -827,19 +1053,82 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
                             return pgFail(pc, "more than one class on the path");
                         }
                     }
-                    if (cvn == 0 || cvn >= sizeof(pathCls)) {
+                    if (cvn == 0 || cvn >= sizeof(path->cls)) {
                         return pgFail(pc, "the path's class");
                     }
-                    memcpy(pathCls, cv, cvn);
-                    pathCls[cvn] = '\0';
-                    pathHasCls = 1;
+                    memcpy(path->cls, cv, cvn);
+                    path->cls[cvn] = '\0';
+                    path->hasCls = 1;
                     ok = 1;
                 } else if (nameIs(an, ann, "fill-rule")) {
                     if (nameIs(av, avn, "evenodd")) {
-                        pc->evenodd = 1;
+                        path->evenodd = 1;
                     } else if (!nameIs(av, avn, "nonzero")) {
                         return pgFail(pc, "the fill rule");
                     }
+                    ok = 1;
+                }
+            } else if (el == EL_RADIAL) {
+                PgGrad *g = &pc->grad;
+                float f = 0.0f;
+                if (nameIs(an, ann, "id")) {
+                    if (avn == 0 || avn >= sizeof(g->id)) {
+                        return pgFail(pc, "the gradient's id");
+                    }
+                    memcpy(g->id, av, avn);
+                    g->id[avn] = '\0';
+                } else if (nameIs(an, ann, "cx") || nameIs(an, ann, "cy") || nameIs(an, ann, "r")) {
+                    if (!pgValueNum(av, avn, &f)) {
+                        return pgFail(pc, "the gradient's %.*s is not a number", (int)ann, an);
+                    }
+                    if (an[0] == 'r') {
+                        g->r = f;
+                        gradC |= 4;
+                    } else if (an[1] == 'x') {
+                        g->cx = f;
+                        gradC |= 1;
+                    } else {
+                        g->cy = f;
+                        gradC |= 2;
+                    }
+                    ok = 1;
+                } else if (nameIs(an, ann, "gradientUnits")) {
+                    if (nameIs(av, avn, "userSpaceOnUse")) {
+                        gradUnits = 1;
+                    } else if (nameIs(av, avn, "objectBoundingBox")) {
+                        return pgFail(pc, "the gradient's units objectBoundingBox (userSpaceOnUse "
+                                          "only)");
+                    } else {
+                        return pgFail(pc, "the gradient's units");
+                    }
+                    ok = 1;
+                } else if (nameIs(an, ann, "gradientTransform")) {
+                    if (!pgMatrix(av, avn, g->m)) {
+                        return pgFail(pc,
+                                      "the gradient's transform is not one matrix(a,b,c,d,e,f)");
+                    }
+                    ok = 1;
+                }
+            } else if (el == EL_STOP) {
+                PgGrad *g = &pc->grad;
+                const int k = g->nstops;
+                if (nameIs(an, ann, "offset")) {
+                    float f = 0.0f;
+                    if (!pgValueNum(av, avn, &f) || f < 0.0f || f > 1.0f) {
+                        return pgFail(pc, "a stop's offset (a number from 0 to 1)");
+                    }
+                    if (k > 0 && f < g->off[k - 1]) {
+                        return pgFail(pc, "the gradient's stops descend");
+                    }
+                    g->off[k] = f;
+                    stopOff = 1;
+                    ok = 1;
+                } else if (nameIs(an, ann, "stop-color")) {
+                    int on = 0;
+                    if (!pgColour(av, avn, &on, g->rgb[k]) || !on) {
+                        return pgFail(pc, "a stop's colour is not #rgb or #rrggbb");
+                    }
+                    stopCol = 1;
                     ok = 1;
                 }
             }
@@ -847,6 +1136,12 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
                 return pgFail(pc, "the attribute %.*s on <%.*s>", (int)(ann > 32 ? 32 : ann), an,
                               (int)nn, n0);
             }
+        }
+        if (el == EL_STOP) {
+            if (!stopOff || !stopCol) {
+                return pgFail(pc, "a stop without its offset and stop-color");
+            }
+            pc->grad.nstops++;
         }
         if (p >= e) {
             return pgFail(pc, "an unclosed tag");
@@ -858,6 +1153,9 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
             p += 2;
             if (el == EL_SVG) {
                 rootClosed = 1;
+            }
+            if (el == EL_RADIAL && !pgGradDone(pc, gradC, gradUnits)) {
+                return 0;
             }
             continue;
         }
@@ -873,29 +1171,78 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
     if (!haveViewBox) {
         return pgFail(pc, "no viewBox");
     }
-    if (paths != 1 || !d) {
+    if (paths < 1) {
         return pgFail(pc, "no <path> with data");
     }
-    if (pathHasCls != (cls[0] != '\0') || (pathHasCls && strcmp(pathCls, cls) != 0)) {
-        return pgFail(pc, "the path's class is not the style's rule");
+    /* each path names its own rule (none when the file has no style); each
+       rule is named by a path */
+    int ruleOf[PG_MAX_LAYERS], named[PG_MAX_RULES] = {0};
+    for (int i = 0; i < paths; i++) {
+        if (!ps[i].d) {
+            return pgFail(pc, "no <path> with data");
+        }
+        ruleOf[i] = -1;
+        for (int k = 0; k < nrules && ps[i].hasCls; k++) {
+            if (strcmp(rules[k].cls, ps[i].cls) == 0) {
+                ruleOf[i] = k;
+            }
+        }
+        if (ps[i].hasCls != (nrules > 0) || (ps[i].hasCls && ruleOf[i] < 0)) {
+            return pgFail(pc, "the path's class is not the style's rule");
+        }
+        if (paths > 1 && (ruleOf[i] < 0 || named[ruleOf[i]])) {
+            return pgFail(pc, "two paths with one style rule (each path names its own)");
+        }
+        if (ruleOf[i] >= 0) {
+            named[ruleOf[i]] = 1;
+        }
+    }
+    int urls = 0;
+    for (int k = 0; k < nrules; k++) {
+        if (!named[k]) {
+            return pgFail(pc, "the style rule .%s that no path names", rules[k].cls);
+        }
+        if (rules[k].url[0]) {
+            if (!pc->grad.on || strcmp(rules[k].url, pc->grad.id) != 0) {
+                return pgFail(pc, "the fill url(#%s) names no gradient of the file", rules[k].url);
+            }
+            urls++;
+        }
+    }
+    if (pc->grad.on && !urls) {
+        return pgFail(pc, "a gradient that no style rule names");
     }
     PgOp *ops = malloc(sizeof(PgOp) * PG_MAX_OPS);
     if (!ops) {
         return pgFail(pc, "no memory");
     }
-    int nops = 0;
-    if (!pgPath(pc, d, dn, ops, &nops)) {
-        free(ops);
-        return 0;
+    for (int i = 0; i < paths; i++) {
+        PgLayer *ly = &pc->layer[i];
+        if (ruleOf[i] >= 0) {
+            *ly = rules[ruleOf[i]].paint;
+        } else {
+            pgPaintDefaults(ly);
+        }
+        ly->evenodd = ps[i].evenodd;
+        ly->ops = NULL;
+        ly->nops = 0;
+        int nops = 0;
+        if (!pgPath(pc, ps[i].d, ps[i].dn, ops, &nops)) {
+            free(ops);
+            pgFreeOps(pc);
+            return 0;
+        }
+        ly->ops = malloc(sizeof(PgOp) * (size_t)nops);
+        if (!ly->ops) {
+            free(ops);
+            pgFreeOps(pc);
+            return pgFail(pc, "no memory");
+        }
+        memcpy(ly->ops, ops, sizeof(PgOp) * (size_t)nops);
+        ly->nops = nops;
     }
-    pc->ops = malloc(sizeof(PgOp) * (size_t)nops);
-    if (!pc->ops) {
-        free(ops);
-        return pgFail(pc, "no memory");
-    }
-    memcpy(pc->ops, ops, sizeof(PgOp) * (size_t)nops);
     free(ops);
-    pc->nops = nops;
+    pc->nlayers = paths;
     pc->valid = 1;
     pc->why[0] = '\0';
     return 1;
@@ -1151,21 +1498,21 @@ static int curveSegs(float L)
     return n < 2 ? 2 : n;
 }
 
-/* the ops as closed contours of points (user units less the viewBox's
-   origin); sx, sy: pixels per unit (the curves' segment counts) */
-static int flatten(const PgPiece *pc, float sx, float sy, PgFlat *f)
+/* layer ly's ops as closed contours of points (user units less the
+   viewBox's origin); sx, sy: pixels per unit (the curves' segment counts) */
+static int flatten(const PgPiece *pc, const PgLayer *ly, float sx, float sy, PgFlat *f)
 {
     memset(f, 0, sizeof(*f));
     f->xy = malloc(sizeof(float) * 2 * PG_MAX_FLAT);
-    f->start = malloc(sizeof(int) * (size_t)(pc->nops + 1));
-    f->len = malloc(sizeof(int) * (size_t)(pc->nops + 1));
+    f->start = malloc(sizeof(int) * (size_t)(ly->nops + 1));
+    f->len = malloc(sizeof(int) * (size_t)(ly->nops + 1));
     if (!f->xy || !f->start || !f->len) {
         flatFree(f);
         return 0;
     }
     float cx = 0.0f, cy = 0.0f;
-    for (int i = 0; i < pc->nops; i++) {
-        const PgOp *o = &pc->ops[i];
+    for (int i = 0; i < ly->nops; i++) {
+        const PgOp *o = &ly->ops[i];
         float q[6];
         for (int k = 0; k < 6; k++) {
             q[k] = o->p[k] - (k & 1 ? pc->vby : pc->vbx);
@@ -1257,7 +1604,7 @@ static int insideContour(const PgFlat *f, int c, float x, float y)
 
 /* the fill's polygons in pixels: the file's orientation (non-zero), or for
    evenodd each contour turned by its nesting depth */
-static int fillPolys(const PgPiece *pc, const PgFlat *f, float sx, float sy, float W, float H,
+static int fillPolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, float W, float H,
                      PgPolys *ps)
 {
     float *buf = malloc(sizeof(float) * 2 * (size_t)(f->npts + 1));
@@ -1276,7 +1623,7 @@ static int fillPolys(const PgPiece *pc, const PgFlat *f, float sx, float sy, flo
             buf[2 * i + 1] = p[2 * i + 1] * sy;
         }
         int orient = 0;
-        if (pc->evenodd) {
+        if (ly->evenodd) {
             int depth = 0;
             for (int o = 0; o < f->ncont; o++) {
                 if (o != c && f->len[o] >= 3 && insideContour(f, o, p[0], p[1])) {
@@ -1294,10 +1641,10 @@ static int fillPolys(const PgPiece *pc, const PgFlat *f, float sx, float sy, flo
 /* the stroke's outline pieces in pixels, all of one orientation: a band of
    half-width hw along each segment, at each vertex the outer side's miter
    (or bevel past the miter limit) */
-static int strokePolys(const PgPiece *pc, const PgFlat *f, float sx, float sy, float W, float H,
+static int strokePolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, float W, float H,
                        PgPolys *ps)
 {
-    const float hw = pc->strokeW * 0.5f;
+    const float hw = ly->strokeW * 0.5f;
     for (int c = 0; c < f->ncont; c++) {
         const int n = f->len[c];
         const float *p = &f->xy[2 * f->start[c]];
@@ -1349,7 +1696,7 @@ static int strokePolys(const PgPiece *pc, const PgFlat *f, float sx, float sy, f
             q[m++] = cu[1] * sy;
             q[m++] = ax * sx;
             q[m++] = ay * sy;
-            if (half > 1e-6f && 1.0f / half <= pc->miter) {
+            if (half > 1e-6f && 1.0f / half <= ly->miter) {
                 float mx = o0x + o1x, my = o0y + o1y;
                 const float ml = hypotf(mx, my);
                 if (ml > 1e-6f) {
@@ -1380,20 +1727,27 @@ static int strokePolys(const PgPiece *pc, const PgFlat *f, float sx, float sy, f
    letter (pgRefs).  1, or 0 with the refusal in pc->why. */
 static int pgInk(PgPiece *pc)
 {
-    PgFlat f;
-    if (!flatten(pc, PG_INK_SCALE, PG_INK_SCALE, &f)) {
-        return pgFail(pc, "the outline is past the reader's bounds");
-    }
+    /* every layer's polygons in one list: the ink box is their union */
     float oy0 = PG_MAX_COORD * 4.0f, oy1 = -PG_MAX_COORD * 4.0f;
-    for (int i = 0; i < f.npts; i++) {
-        oy0 = fminf(oy0, f.xy[2 * i + 1]);
-        oy1 = fmaxf(oy1, f.xy[2 * i + 1]);
-    }
     PgPolys ps;
     memset(&ps, 0, sizeof(ps));
-    int ok = !pc->hasFill || fillPolys(pc, &f, 1.0f, 1.0f, pc->vbw, pc->vbh, &ps);
-    if (ok && pc->hasStroke && pc->strokeW > 0.0f) {
-        ok = strokePolys(pc, &f, 1.0f, 1.0f, pc->vbw, pc->vbh, &ps);
+    int ok = 1;
+    for (int l = 0; ok && l < pc->nlayers; l++) {
+        const PgLayer *ly = &pc->layer[l];
+        PgFlat f;
+        if (!flatten(pc, ly, PG_INK_SCALE, PG_INK_SCALE, &f)) {
+            polysFree(&ps);
+            return pgFail(pc, "the outline is past the reader's bounds");
+        }
+        for (int i = 0; i < f.npts; i++) {
+            oy0 = fminf(oy0, f.xy[2 * i + 1]);
+            oy1 = fmaxf(oy1, f.xy[2 * i + 1]);
+        }
+        ok = !ly->hasFill || fillPolys(ly, &f, 1.0f, 1.0f, pc->vbw, pc->vbh, &ps);
+        if (ok && ly->hasStroke && ly->strokeW > 0.0f) {
+            ok = strokePolys(ly, &f, 1.0f, 1.0f, pc->vbw, pc->vbh, &ps);
+        }
+        flatFree(&f);
     }
     float x0 = pc->vbw, y0 = pc->vbh, x1 = 0.0f, y1 = 0.0f;
     for (int i = 0; ok && i < ps.npts; i++) {
@@ -1403,7 +1757,6 @@ static int pgInk(PgPiece *pc)
         y1 = fmaxf(y1, ps.xy[2 * i + 1]);
     }
     polysFree(&ps);
-    flatFree(&f);
     if (!ok) {
         return pgFail(pc, "the outline is past the reader's bounds");
     }
@@ -1438,15 +1791,14 @@ static int pgSize(const PgPiece *pc, int pixelH, int *w, int *h)
     return 0;
 }
 
-/* the piece at a lettering height of pixelH into rgba (W x H texels of
-   pgSize, stride bytes a row), the ink box's corner at texel (0, 0):
-   straight colour, the alpha at GS scale */
-static int pgRaster(const PgPiece *pc, int pixelH, int W, int H, uint8_t *rgba, int stride)
+/* layer ly's fill and stroke coverage at s pixels a unit into covF and
+   covS (W x H), the ink box's corner at texel (0, 0); 0 past the bounds */
+static int layerCover(const PgPiece *pc, const PgLayer *ly, float s, int W, int H, uint8_t *covF,
+                      uint8_t *covS)
 {
-    const float s = (float)pixelH / pc->ref;
     PgFlat f;
-    if (!flatten(pc, s, s, &f)) {
-        return -1;
+    if (!flatten(pc, ly, s, s, &f)) {
+        return 0;
     }
     /* the ink box's corner to the origin: clipping to the ink box is the
        viewBox's clip (the box is the bounds of what lies inside it) */
@@ -1458,22 +1810,19 @@ static int pgRaster(const PgPiece *pc, int pixelH, int W, int H, uint8_t *rgba, 
        thousandth of a texel past a whole one down) */
     const float cw = fminf((pc->ix1 - pc->ix0) * s, (float)W);
     const float ch = fminf((pc->iy1 - pc->iy0) * s, (float)H);
-    const size_t px = (size_t)W * (size_t)H;
-    uint8_t *covF = calloc(px, 1), *covS = calloc(px, 1);
     PgPolys ps;
     memset(&ps, 0, sizeof(ps));
-    int ok = covF && covS;
-    if (ok && pc->hasFill) {
-        ok = fillPolys(pc, &f, s, s, cw, ch, &ps);
+    int ok = 1;
+    if (ly->hasFill) {
+        ok = fillPolys(ly, &f, s, s, cw, ch, &ps);
         if (ok) {
             polysLevel(&ps);
             ok = ui__raster_polys(covF, W, H, W, ps.xy, ps.cnt, ps.n) == 0;
         }
     }
-    const int stroke = pc->hasStroke && pc->strokeW > 0.0f;
-    if (ok && stroke) {
+    if (ok && ly->hasStroke && ly->strokeW > 0.0f) {
         ps.n = ps.npts = 0;
-        ok = strokePolys(pc, &f, s, s, cw, ch, &ps);
+        ok = strokePolys(ly, &f, s, s, cw, ch, &ps);
         if (ok) {
             polysLevel(&ps);
             ok = ui__raster_polys(covS, W, H, W, ps.xy, ps.cnt, ps.n) == 0;
@@ -1481,21 +1830,133 @@ static int pgRaster(const PgPiece *pc, int pixelH, int W, int H, uint8_t *rgba, 
     }
     polysFree(&ps);
     flatFree(&f);
+    return ok;
+}
+
+/* the gradient's colour at user point (ux, uy): the point taken back
+   through the transform, t its distance from the centre over r (clamped to
+   0 .. 1: SVG's pad), the two stops around t interpolated in bytes */
+static void gradAt(const PgGrad *g, float ux, float uy, uint8_t rgb[3])
+{
+    const float dx = ux - g->m[4], dy = uy - g->m[5];
+    const float gx = g->inv[0] * dx + g->inv[2] * dy, gy = g->inv[1] * dx + g->inv[3] * dy;
+    float t = hypotf(gx - g->cx, gy - g->cy) / g->r;
+    t = t > 0.0f ? (t < 1.0f ? t : 1.0f) : 0.0f;
+    const int n = g->nstops;
+    if (t <= g->off[0] || t >= g->off[n - 1]) {
+        memcpy(rgb, t <= g->off[0] ? g->rgb[0] : g->rgb[n - 1], 3);
+        return;
+    }
+    int k = 0;
+    while (k + 2 < n && t >= g->off[k + 1]) {
+        k++;
+    }
+    const float span = g->off[k + 1] - g->off[k];
+    const float u = span > 0.0f ? (t - g->off[k]) / span : 1.0f;
+    for (int c = 0; c < 3; c++) {
+        const long v =
+            lrintf((float)g->rgb[k][c] + ((float)g->rgb[k + 1][c] - (float)g->rgb[k][c]) * u);
+        rgb[c] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+    }
+}
+
+/* a piece of more than one layer: each transparent texel takes the colour
+   of its most opaque neighbour (of eight), so bilinear filtering at an edge
+   brings in that edge's colour (a piece of one layer gives its transparent
+   texels its stroke's colour, or its fill's without a stroke) */
+static void bleedEdges(uint8_t *rgba, int W, int H, int stride)
+{
+    for (int y = 0; y < H; y++) {
+        for (int x = 0; x < W; x++) {
+            uint8_t *o = rgba + (size_t)y * (size_t)stride + 4 * (size_t)x;
+            if (o[3]) {
+                continue;
+            }
+            const uint8_t *best = NULL;
+            for (int j = -1; j <= 1; j++) {
+                for (int i = -1; i <= 1; i++) {
+                    const int nx = x + i, ny = y + j;
+                    if (nx < 0 || ny < 0 || nx >= W || ny >= H) {
+                        continue;
+                    }
+                    const uint8_t *q = rgba + (size_t)ny * (size_t)stride + 4 * (size_t)nx;
+                    if (q[3] && (!best || q[3] > best[3])) {
+                        best = q;
+                    }
+                }
+            }
+            if (best) {
+                memcpy(o, best, 3);
+            }
+        }
+    }
+}
+
+/* the piece at a lettering height of pixelH into rgba (W x H texels of
+   pgSize, stride bytes a row), the ink box's corner at texel (0, 0):
+   straight colour, the alpha at GS scale.  Each layer's stroke and fill in
+   its paint order, then the layers bottom to top (file order), over each
+   other in straight colour; a piece of one layer is exactly that layer. */
+static int pgRaster(const PgPiece *pc, int pixelH, int W, int H, uint8_t *rgba, int stride)
+{
+    const float s = (float)pixelH / pc->ref;
+    const int nl = pc->nlayers;
+    const size_t px = (size_t)W * (size_t)H;
+    /* layer l's fill coverage at cov + 2 l px, its stroke's after it */
+    uint8_t *cov = nl > 0 ? calloc(px, 2 * (size_t)nl) : NULL;
+    int ok = cov != NULL;
+    for (int l = 0; ok && l < nl; l++) {
+        ok = layerCover(pc, &pc->layer[l], s, W, H, cov + 2 * (size_t)l * px,
+                        cov + (2 * (size_t)l + 1) * px);
+    }
     if (ok) {
-        /* paint order: the bottom layer, then the top one over it */
-        const uint8_t *bot = pc->strokeFirst ? pc->stroke : pc->fill;
-        const uint8_t *top = pc->strokeFirst ? pc->fill : pc->stroke;
-        const uint8_t *bare = stroke ? pc->stroke : pc->fill;
+        const PgLayer *l0 = &pc->layer[0];
+        const int stroke0 = l0->hasStroke && l0->strokeW > 0.0f;
+        const uint8_t *bare = stroke0 ? l0->stroke : l0->fill;
         for (int y = 0; y < H; y++) {
             uint8_t *row = rgba + (size_t)y * (size_t)stride;
             for (int x = 0; x < W; x++) {
                 const size_t i = (size_t)y * (size_t)W + (size_t)x;
-                const float af = pc->hasFill ? (float)covF[i] / 255.0f : 0.0f;
-                const float as = stroke ? (float)covS[i] / 255.0f : 0.0f;
-                const float ab = pc->strokeFirst ? as : af, at = pc->strokeFirst ? af : as;
-                const float a = at + ab * (1.0f - at);
+                float acc[3] = {0.0f, 0.0f, 0.0f}, accA = 0.0f;
+                for (int l = 0; l < nl; l++) {
+                    const PgLayer *ly = &pc->layer[l];
+                    const int stroke = ly->hasStroke && ly->strokeW > 0.0f;
+                    const uint8_t *covF = cov + 2 * (size_t)l * px, *covS = covF + px;
+                    const float af = ly->hasFill ? (float)covF[i] / 255.0f : 0.0f;
+                    const float as = stroke ? (float)covS[i] / 255.0f : 0.0f;
+                    const float ab = ly->strokeFirst ? as : af, at = ly->strokeFirst ? af : as;
+                    const float a = at + ab * (1.0f - at);
+                    if (a <= 0.0f) {
+                        continue;
+                    }
+                    uint8_t gradRgb[3];
+                    const uint8_t *fill = ly->fill;
+                    if (ly->fillGrad && af > 0.0f) {
+                        gradAt(&pc->grad, pc->vbx + pc->ix0 + ((float)x + 0.5f) / s,
+                               pc->vby + pc->iy0 + ((float)y + 0.5f) / s, gradRgb);
+                        fill = gradRgb;
+                    }
+                    /* paint order: the bottom, then the top over it */
+                    const uint8_t *bot = ly->strokeFirst ? ly->stroke : fill;
+                    const uint8_t *top = ly->strokeFirst ? fill : ly->stroke;
+                    float c[3];
+                    for (int k = 0; k < 3; k++) {
+                        c[k] = ((float)top[k] * at + (float)bot[k] * ab * (1.0f - at)) / a;
+                    }
+                    if (accA <= 0.0f) {
+                        memcpy(acc, c, sizeof(acc));
+                        accA = a;
+                        continue;
+                    }
+                    /* this layer over the ones below */
+                    const float A = a + accA * (1.0f - a);
+                    for (int k = 0; k < 3; k++) {
+                        acc[k] = (c[k] * a + acc[k] * accA * (1.0f - a)) / A;
+                    }
+                    accA = A;
+                }
                 uint8_t *o = row + 4 * x;
-                if (a <= 0.0f) {
+                if (accA <= 0.0f) {
                     o[0] = bare[0];
                     o[1] = bare[1];
                     o[2] = bare[2];
@@ -1503,18 +1964,19 @@ static int pgRaster(const PgPiece *pc, int pixelH, int W, int H, uint8_t *rgba, 
                     continue;
                 }
                 for (int k = 0; k < 3; k++) {
-                    const float c = ((float)top[k] * at + (float)bot[k] * ab * (1.0f - at)) / a;
-                    const long v = lrintf(c);
+                    const long v = lrintf(acc[k]);
                     o[k] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
                 }
-                const long a255 = lrintf(a * 255.0f);
+                const long a255 = lrintf(accA * 255.0f);
                 const int ai = a255 < 0 ? 0 : a255 > 255 ? 255 : (int)a255;
                 o[3] = (uint8_t)((ai * 128 + 127) / 255); /* GS alpha: 255 -> 0x80 */
             }
         }
+        if (nl > 1) {
+            bleedEdges(rgba, W, H, stride);
+        }
     }
-    free(covF);
-    free(covS);
+    free(cov);
     return ok ? 0 : -1;
 }
 
@@ -1583,7 +2045,7 @@ static int pgMissing(int s, int g)
 static void pgLoad(int s, int g, const char *src, size_t n)
 {
     PgPiece *pc = &s_pg.piece[s][g];
-    free(pc->ops);
+    pgFreeOps(pc);
     if (src == NULL) {
         memset(pc, 0, sizeof(*pc));
         snprintf(pc->why, sizeof(pc->why), "this set has no %s picture", kPieceName[g]);
@@ -1636,6 +2098,7 @@ void pad_glyphs_init(void)
         }
     }
     fprintf(stderr, "ui: button pictures: %s; PlayStation: the disc's own\n", line);
+    srcInit();
 }
 
 int pad_glyphs_set_complete(int style)
@@ -1703,30 +2166,49 @@ static const PgPiece *pieceOf(int style, int glyph)
     return &s_pg.piece[style - 1][glyph];
 }
 
+static float pieceAspect(const PgPiece *pc)
+{
+    return pc && pc->valid ? (pc->ix1 - pc->ix0) / (pc->iy1 - pc->iy0) : 0.0f;
+}
+
+static float pieceHeight(const PgPiece *pc)
+{
+    return pc && pc->valid && pc->ref > 0.0f ? (pc->iy1 - pc->iy0) / pc->ref : 0.0f;
+}
+
+/* the piece glyph is drawn with: its override's source picture, else the
+   style's piece (NULL for PlayStation or out of range) */
+static const PgPiece *drawnPiece(int style, int glyph)
+{
+    const PgPiece *o = overrideOf(glyph);
+    return o ? o : pieceOf(style, glyph);
+}
+
 float pad_glyphs_aspect(int style, int glyph)
 {
-    const PgPiece *pc = pieceOf(style, glyph);
-    return pc && pc->valid ? (pc->ix1 - pc->ix0) / (pc->iy1 - pc->iy0) : 0.0f;
+    return pieceAspect(drawnPiece(style, glyph));
 }
 
 float pad_glyphs_height(int style, int glyph)
 {
-    const PgPiece *pc = pieceOf(style, glyph);
-    return pc && pc->valid && pc->ref > 0.0f ? (pc->iy1 - pc->iy0) / pc->ref : 0.0f;
+    return pieceHeight(drawnPiece(style, glyph));
 }
 
 /* the group's fit: for each piece the lettering height it may have (the
-   box's or circle's limit over its ink at a lettering of 1), the least */
+   box's or circle's limit over its ink at a lettering of 1), the least;
+   a piece drawn as a source picture: that picture's alone */
 static float groupFit(int style, int glyph, float w, float h, float d)
 {
-    if (!pieceOf(style, glyph)) {
+    const PgPiece *over = overrideOf(glyph);
+    if (!over && !pieceOf(style, glyph)) {
         return 0.0f;
     }
-    const int first = glyph < 4 ? 0 : glyph < 8 ? 4 : 8;
-    const int count = first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
+    const int first = over ? glyph : glyph < 4 ? 0 : glyph < 8 ? 4 : 8;
+    const int count = over ? 1 : first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
     float L = -1.0f;
     for (int g = first; g < first + count; g++) {
-        const float hk = pad_glyphs_height(style, g), a = pad_glyphs_aspect(style, g);
+        const PgPiece *pc = over ? over : pieceOf(style, g);
+        const float hk = pieceHeight(pc), a = pieceAspect(pc);
         if (!(hk > 0.0f) || !(a > 0.0f)) {
             return 0.0f;
         }
@@ -1909,6 +2391,15 @@ int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *a)
 }
 
 #ifdef ICO_RD
+/* the atlas cache's key for the source pictures (a set's is its style) */
+#define PG_SRC_KEY ICO_PAD_GLYPHS_COUNT
+
+/* the staleness counter of an atlas key */
+static unsigned keyStale(int key)
+{
+    return key == PG_SRC_KEY ? srcStale() : s_pg.stale[key];
+}
+
 #define PG_ATLASES 6
 #define PG_EVICT_FRAMES 4 /* as font.c's: a frame still replayed may name a texture */
 
@@ -1968,7 +2459,8 @@ static int evictable(const PgAtlas *a, uint32_t now)
 static int atlasMake(PgAtlas *a, int style, int h)
 {
     PadGlyphsAtlasCpu c;
-    const int built = pad_glyphs_atlas_cpu(style, h, &c);
+    const int src = style == PG_SRC_KEY;
+    const int built = src ? pad_glyphs_source_atlas_cpu(h, &c) : pad_glyphs_atlas_cpu(style, h, &c);
     if (built < 0) {
         return 0;
     }
@@ -1978,10 +2470,13 @@ static int atlasMake(PgAtlas *a, int style, int h)
     memcpy(a->inkH, c.inkH, sizeof(a->inkH));
     const int texW = c.texW, texH = c.texH;
     uint8_t *rgba = c.rgba;
-    int ok = built == 1;
+    /* the source pictures' atlas: the pictures that rasterised (one that
+       did not is drawn as the set's piece: its cell is empty) */
+    int ok = src ? built >= 0 : built == 1;
     if (ok) {
         char name[48];
-        snprintf(name, sizeof(name), "ui pad glyphs %s %dpx", kSetDir[style - 1], h);
+        snprintf(name, sizeof(name), "ui pad glyphs %s %dpx", src ? "stages" : kSetDir[style - 1],
+                 h);
         a->tex = rd_create_texture((uint32_t)texW, (uint32_t)texH, rgba, RD_TEXA_80_80, name).id;
         if (!a->tex) {
             ok = 0;
@@ -2000,7 +2495,7 @@ static int atlasMake(PgAtlas *a, int style, int h)
     a->failed = !ok;
     a->style = style;
     a->h = h;
-    a->stale = s_pg.stale[style];
+    a->stale = keyStale(style);
     if (!s_hooked) {
         s_hooked = 1;
         ui__set_pad_glyph_hooks(pgShutdown, pgForget);
@@ -2015,8 +2510,9 @@ static void atlasSweep(void)
     const uint32_t now = rd_frame_number();
     for (int i = 0; i < PG_ATLASES; i++) {
         PgAtlas *a = &s_atlas[i];
-        if (a->h && (a->style != s_pg.style || a->stale != s_pg.stale[a->style]) &&
-            evictable(a, now)) {
+        /* the source pictures' atlas: gone once no piece is overridden */
+        const int wanted = a->style == PG_SRC_KEY ? srcAnyOverride() : a->style == s_pg.style;
+        if (a->h && (!wanted || a->stale != keyStale(a->style)) && evictable(a, now)) {
             atlasFree(a, 1);
         }
     }
@@ -2037,7 +2533,7 @@ static PgAtlas *atlasFor(int style, int h)
             }
             continue;
         }
-        const int current = a->style == style && a->stale == s_pg.stale[style];
+        const int current = a->style == style && a->stale == keyStale(style);
         if (current && a->h == h) {
             if (a->failed) {
                 return NULL;
@@ -2095,23 +2591,26 @@ int pad_glyphs_texture(int glyph, int pixelH, unsigned *tex, float uv[4], float 
     if (tex) {
         *tex = 0;
     }
-    if (!tex || !uv || !pad_glyphs_has(glyph)) {
+    const int src = overrideOf(glyph) ? pad_glyphs_source_override(glyph) : PAD_GLYPHS_SRC_NONE;
+    if (!tex || !uv || (!src && !pad_glyphs_has(glyph))) {
         return 0;
     }
 #ifdef ICO_RD
     const int style = s_pg.style;
-    const PgAtlas *a = atlasFor(style, pad_glyphs_bucket(pixelH));
+    /* an override: the source pictures' atlas, its cell src */
+    const int cell = src ? src : glyph;
+    const PgAtlas *a = atlasFor(src ? PG_SRC_KEY : style, pad_glyphs_bucket(pixelH));
     if (!a || !a->tex) {
         return 0;
     }
-    if (glyph >= PAD_GLYPHS_REQUIRED && !(a->inkW[glyph] > 0.0f)) {
+    if ((src || glyph >= PAD_GLYPHS_REQUIRED) && !(a->inkW[cell] > 0.0f)) {
         return 0; /* not in this atlas (atlasMake): the word */
     }
     *tex = a->tex;
-    uv[0] = (float)a->cellX[glyph];
-    uv[1] = (float)a->cellY[glyph];
-    uv[2] = (float)a->cellX[glyph] + a->inkW[glyph];
-    uv[3] = (float)a->cellY[glyph] + a->inkH[glyph];
+    uv[0] = (float)a->cellX[cell];
+    uv[1] = (float)a->cellY[cell];
+    uv[2] = (float)a->cellX[cell] + a->inkW[cell];
+    uv[3] = (float)a->cellY[cell] + a->inkH[cell];
     if (aspect) {
         *aspect = pad_glyphs_aspect(style, glyph);
     }
@@ -2121,4 +2620,270 @@ int pad_glyphs_texture(int glyph, int pixelH, unsigned *tex, float uv[4], float 
     (void)aspect;
     return 0;
 #endif
+}
+
+/* ============================================================ the source pictures */
+
+/* The pictures of a controller source rather than of a set: a trigger
+   pulled all the way (its full-pull stage), on any controller
+   (pad_glyphs.cmake _ui_pad_glyph_source_pictures, one entry per
+   PAD_GLYPHS_SRC_* after NONE).  Each is measured by itself: its ink is one
+   lettering height tall. */
+PG_SVG(stages, l_full)
+PG_SVG(stages, r_full)
+
+#define PG_SRCS (PAD_GLYPHS_SRC_COUNT - 1)
+
+static const PgSource s_srcEmbedded[PG_SRCS] = {PG_REF(stages, l_full), PG_REF(stages, r_full)};
+static const char *const kSrcName[PG_SRCS] = {"stages/l_full", "stages/r_full"};
+
+static struct {
+    int inited;
+    PgPiece piece[PG_SRCS];
+    unsigned char override[PAD_GLYPHS_PIECES]; /* PAD_GLYPHS_SRC_* */
+    unsigned char refusedLogged[PG_SRCS];
+    unsigned stale; /* bumped when a source picture changes (tests) */
+} s_src;
+
+static void srcLoad(int i, const char *svg, size_t n)
+{
+    PgPiece *pc = &s_src.piece[i];
+    pgFreeOps(pc);
+    if (pgParse(pc, svg, n) && pgInk(pc)) {
+        pc->tall = 1;
+        pc->ref = pc->iy1 - pc->iy0;
+    }
+    s_src.stale++;
+}
+
+/* pad_glyphs_init's: the two files read, one line saying what came of them */
+static void srcInit(void)
+{
+    if (s_src.inited) {
+        return;
+    }
+    s_src.inited = 1;
+    char line[160];
+    size_t at = 0;
+    for (int i = 0; i < PG_SRCS; i++) {
+        srcLoad(i, (const char *)s_srcEmbedded[i].data, *s_srcEmbedded[i].size);
+        const PgPiece *pc = &s_src.piece[i];
+        if (!pc->valid) {
+            fprintf(stderr, "ui: button pictures: %s.svg refused: %s\n", kSrcName[i], pc->why);
+        }
+        const int k = snprintf(line + at, sizeof(line) - at, "%s%s %s", i ? ", " : "", kSrcName[i],
+                               pc->valid ? "read" : "refused");
+        if (k > 0 && (size_t)k < sizeof(line) - at) {
+            at += (size_t)k;
+        }
+    }
+    fprintf(stderr, "ui: button pictures: the full-pull pictures (any controller): %s\n", line);
+}
+
+/* the source picture src (1 .. PG_SRCS) when it parsed, else NULL */
+static const PgPiece *srcPiece(int src)
+{
+    pad_glyphs_init();
+    if (src <= PAD_GLYPHS_SRC_NONE || src >= PAD_GLYPHS_SRC_COUNT) {
+        return NULL;
+    }
+    const PgPiece *pc = &s_src.piece[src - 1];
+    return pc->valid ? pc : NULL;
+}
+
+static const PgPiece *overrideOf(int glyph)
+{
+    if (glyph < 0 || glyph >= PAD_GLYPHS_PIECES) {
+        return NULL;
+    }
+    pad_glyphs_init();
+    const int src = s_src.override[glyph];
+    if (src == PAD_GLYPHS_SRC_NONE) {
+        return NULL;
+    }
+    const PgPiece *pc = srcPiece(src);
+    if (!pc && !s_src.refusedLogged[src - 1]) {
+        s_src.refusedLogged[src - 1] = 1;
+        fprintf(stderr,
+                "ui: button pictures: %s.svg asked for but refused at start (%s): the button's "
+                "own picture stays\n",
+                kSrcName[src - 1], s_src.piece[src - 1].why);
+    }
+    return pc;
+}
+
+#ifdef ICO_RD
+static unsigned srcStale(void)
+{
+    return s_src.stale;
+}
+
+static int srcAnyOverride(void)
+{
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        if (s_src.override[g] != PAD_GLYPHS_SRC_NONE) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
+void pad_glyphs_set_source_override(int glyph, int src)
+{
+    if (glyph < 0 || glyph >= PAD_GLYPHS_PIECES) {
+        return;
+    }
+    pad_glyphs_init();
+    s_src.override[glyph] =
+        (unsigned char)(src > PAD_GLYPHS_SRC_NONE && src < PAD_GLYPHS_SRC_COUNT ? src : 0);
+#ifdef ICO_RD
+    atlasSweep();
+#endif
+}
+
+int pad_glyphs_source_override(int glyph)
+{
+    if (glyph < 0 || glyph >= PAD_GLYPHS_PIECES) {
+        return PAD_GLYPHS_SRC_NONE;
+    }
+    pad_glyphs_init();
+    return s_src.override[glyph];
+}
+
+int pad_glyphs_draws(int glyph)
+{
+    return overrideOf(glyph) != NULL || pad_glyphs_has(glyph);
+}
+
+int pad_glyphs_draw_key(int glyph)
+{
+    if (overrideOf(glyph)) {
+        return (ICO_PAD_GLYPHS_COUNT + s_src.override[glyph]) * 16 + glyph;
+    }
+    return pad_glyphs_style() * 16 + glyph;
+}
+
+const char *pad_glyphs_source_name(int src)
+{
+    return src > PAD_GLYPHS_SRC_NONE && src < PAD_GLYPHS_SRC_COUNT ? kSrcName[src - 1] : "?";
+}
+
+int pad_glyphs_source_valid(int src)
+{
+    return srcPiece(src) != NULL;
+}
+
+const char *pad_glyphs_source_error(int src)
+{
+    pad_glyphs_init();
+    if (src <= PAD_GLYPHS_SRC_NONE || src >= PAD_GLYPHS_SRC_COUNT) {
+        return "no such source picture";
+    }
+    const PgPiece *pc = &s_src.piece[src - 1];
+    return pc->valid ? NULL : pc->why;
+}
+
+int pad_glyphs_source_ink_box(int src, float box[4])
+{
+    const PgPiece *pc = srcPiece(src);
+    if (!pc || !box) {
+        return 0;
+    }
+    box[0] = pc->ix0;
+    box[1] = pc->iy0;
+    box[2] = pc->ix1;
+    box[3] = pc->iy1;
+    return 1;
+}
+
+int pad_glyphs_source_raster_size(int src, int pixelH, int *w, int *h)
+{
+    const PgPiece *pc = srcPiece(src);
+    if (!pc || pixelH < 1 || pixelH > PG_MAX_PX || !w || !h) {
+        return -1;
+    }
+    return pgSize(pc, pixelH, w, h);
+}
+
+int pad_glyphs_source_raster(int src, int pixelH, uint8_t *rgba, int stride)
+{
+    int w = 0, h = 0;
+    if (pad_glyphs_source_raster_size(src, pixelH, &w, &h) != 0 || !rgba || stride < 4 * w) {
+        return -1;
+    }
+    return pgRaster(srcPiece(src), pixelH, w, h, rgba, stride);
+}
+
+int pad_glyphs_source_atlas_cpu(int h, PadGlyphsAtlasCpu *a)
+{
+    int w[PAD_GLYPHS_SRC_COUNT] = {0}, hh[PAD_GLYPHS_SRC_COUNT] = {0};
+    int has[PAD_GLYPHS_SRC_COUNT] = {0}, n = 0, texW = PG_GUTTER, rowH = 0;
+    memset(a, 0, sizeof(*a));
+    for (int src = 1; src < PAD_GLYPHS_SRC_COUNT; src++) {
+        if (pad_glyphs_source_raster_size(src, h, &w[src], &hh[src]) != 0) {
+            continue;
+        }
+        const PgPiece *pc = srcPiece(src);
+        const float s = (float)h / pc->ref;
+        has[src] = 1;
+        n++;
+        a->cellX[src] = texW;
+        a->cellY[src] = PG_GUTTER;
+        a->inkW[src] = (pc->ix1 - pc->ix0) * s;
+        a->inkH[src] = (pc->iy1 - pc->iy0) * s;
+        texW += w[src] + PG_GUTTER;
+        rowH = hh[src] > rowH ? hh[src] : rowH;
+    }
+    if (!n) {
+        return -1;
+    }
+    /* one row, PG_GUTTER around each cell; never a power of two tall (no
+       mip chain averages the cells: atlasMake) */
+    int texH = rowH + 2 * PG_GUTTER;
+    if ((texH & (texH - 1)) == 0) {
+        texH++;
+    }
+    uint8_t *rgba = calloc((size_t)texW * (size_t)texH, 4);
+    if (!rgba) {
+        memset(a, 0, sizeof(*a));
+        return -1;
+    }
+    a->texW = texW;
+    a->texH = texH;
+    a->rgba = rgba;
+    for (int src = 1; src < PAD_GLYPHS_SRC_COUNT; src++) {
+        if (!has[src]) {
+            continue;
+        }
+        uint8_t *cell = rgba + ((size_t)a->cellY[src] * (size_t)texW + (size_t)a->cellX[src]) * 4;
+        if (pad_glyphs_source_raster(src, h, cell, texW * 4) == 0) {
+            continue;
+        }
+        /* did not rasterise: left out, its cell cleared */
+        for (int y = 0; y < hh[src]; y++) {
+            memset(cell + (size_t)y * (size_t)texW * 4, 0, (size_t)w[src] * 4);
+        }
+        has[src] = 0;
+        n--;
+        a->inkW[src] = a->inkH[src] = 0.0f;
+        a->cellX[src] = a->cellY[src] = 0;
+    }
+    return n == PG_SRCS ? 1 : 0;
+}
+
+int pad_glyphs_test_source_picture(int src, const char *svg, size_t len)
+{
+    pad_glyphs_init();
+    if (src <= PAD_GLYPHS_SRC_NONE || src >= PAD_GLYPHS_SRC_COUNT) {
+        return -1;
+    }
+    const PgSource *e = &s_srcEmbedded[src - 1];
+    if (svg) {
+        srcLoad(src - 1, svg, len);
+    } else {
+        srcLoad(src - 1, (const char *)e->data, *e->size);
+    }
+    s_src.refusedLogged[src - 1] = 0;
+    return s_src.piece[src - 1].valid;
 }

@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "pointer.h" /* ico_pointer_touch_downs: a tap anywhere */
 #include "popup.h"
 #include "strings.h"
 
@@ -45,12 +46,13 @@ static UiGraphicsHost s_gfxHost;
 static int s_gfxHostSet;
 
 static struct {
-    int state;                          /* UI__GFX_* */
-    int left;                           /* the countdown's vsyncs left */
-    int focus;                          /* the countdown began: the cursor goes to Revert */
-    int waiting;                        /* the countdown waits for the first button */
-    double switchSecs;                  /* how long Apply's switch took (the host's) */
-    int haveEntry;                      /* entry and entryAdapter hold the values the page found */
+    int state;          /* UI__GFX_* */
+    int left;           /* the countdown's vsyncs left */
+    int focus;          /* the countdown began: the cursor goes to Revert */
+    int waiting;        /* the countdown waits for the first button */
+    double switchSecs;  /* how long Apply's switch took (the host's) */
+    unsigned touchSeen; /* the touch screen's fingers down when the wait began (pointer.h) */
+    int haveEntry;      /* entry and entryAdapter hold the values the page found */
     int backendChanged, adapterChanged; /* what Apply switched */
     char want[16];                      /* the renderer Apply asked for */
     char prev[16];                      /* the renderer running before Apply */
@@ -325,6 +327,7 @@ static void gfxResult(int r)
         s_gfx.switchSecs = s_gfxHost.switchSeconds != NULL ? s_gfxHost.switchSeconds() : 0.0;
         s_gfx.waiting = s_gfx.switchSecs > (double)UI_GFX_KEEP_LONG_SWITCH_SECONDS;
         if (s_gfx.waiting) {
+            s_gfx.touchSeen = ico_pointer_touch_downs(); /* a later tap starts it */
             fprintf(stderr,
                     "settings: the keep countdown waits for the first button (the switch took "
                     "%.1f s, over %d s)\n",
@@ -479,8 +482,22 @@ void ui__gfx_page_entered(void)
     }
 }
 
+/* the waiting countdown starts, after what (a log line) */
+static void gfxWaitEnds(const char *what)
+{
+    s_gfx.waiting = 0;
+    fprintf(stderr, "settings: the keep countdown starts (%d s; %s after a switch of %.1f s)\n",
+            UI_GFX_KEEP_SECONDS, what, s_gfx.switchSecs);
+}
+
 void ui__gfx_vsync(void)
 {
+    if (ui__gfx_waiting() && ico_pointer_touch_downs() != s_gfx.touchSeen) {
+        /* a phone: a tap anywhere is the first button, on a control, a row
+           or neither (the menus take a tap on a row only with the touch
+           d-pad, Cross or Circle off: input_sdl.c touch_menu_tap) */
+        gfxWaitEnds("a tap on the touch screen");
+    }
     if (s_gfx.state == UI__GFX_COUNTDOWN && !s_gfx.waiting && --s_gfx.left <= 0) {
         ui__gfx_revert(UI_GFX_WHY_TIMEOUT);
     }
@@ -496,9 +513,69 @@ void ui__gfx_input(int flags)
     if (flags == 0 || !ui__gfx_waiting()) {
         return;
     }
-    s_gfx.waiting = 0;
-    fprintf(
-        stderr,
-        "settings: the keep countdown starts (%d s; the first button after a switch of %.1f s)\n",
-        UI_GFX_KEEP_SECONDS, s_gfx.switchSecs);
+    gfxWaitEnds("the first button");
+}
+
+/* --- an rc build's remote (settings.h ui_settings_graphics_remote) ------- */
+
+int ui_settings_graphics_remote(const char *what, char *why, unsigned n)
+{
+    char buf[32];
+    const char *name = backendCanon(what, buf, sizeof(buf));
+
+    if (!s_gfxHostSet) {
+        snprintf(why, n, "no renderer switch in this build");
+        return -1;
+    }
+    if (strcmp(name, "keep") == 0 || strcmp(name, "revert") == 0) {
+        if (s_gfx.state != UI__GFX_COUNTDOWN) {
+            snprintf(why, n, "no switch waits for Keep or Revert");
+            return -1;
+        }
+        if (name[0] == 'k') {
+            (void)ui__gfx_keep();
+            snprintf(why, n, "kept %s", s_gfxHost.running());
+        } else {
+            ui__gfx_revert(UI_GFX_WHY_REVERT);
+            snprintf(why, n, "reverting to %s", s_gfx.prev);
+        }
+        return 0;
+    }
+    int listed = 0;
+    for (int i = 0; i < s_backendCount; i++) {
+        listed |= strcmp(name, s_backendNames[i]) == 0;
+    }
+    if (!listed) {
+        snprintf(why, n, "\"%s\" is not a renderer of this build", name);
+        return -1;
+    }
+    if (s_gfx.state != UI__GFX_IDLE) {
+        snprintf(why, n, "a switch is under way");
+        return -1;
+    }
+    if (strcmp(name, s_gfxHost.running()) == 0) {
+        snprintf(why, n, "%s runs already", name);
+        return -1;
+    }
+    char before[32];
+    snprintf(before, sizeof(before), "%s", ico_config_get_string("video.backend", ""));
+    gfxEntry();
+    ico_config_set_string("video.backend", name);
+    if (!ui__gfx_apply_shown()) {
+        ico_config_set_string("video.backend", before); /* as it was */
+        snprintf(why, n, "Apply is not offered for %s now", name);
+        return -1;
+    }
+    fprintf(stderr, "settings: Graphics API set to %s (the remote)\n", name);
+    ui__gfx_apply();
+    snprintf(why, n, "applied: switching to %s", name);
+    return 0;
+}
+
+int ui_settings_graphics_remote_state(void)
+{
+    if (s_gfx.state == UI__GFX_APPLYING || s_gfx.state == UI__GFX_REVERTING) {
+        return UI_GFX_SWITCH_PENDING;
+    }
+    return s_gfx.state == UI__GFX_COUNTDOWN ? UI_GFX_SWITCH_DONE : UI_GFX_SWITCH_FAILED;
 }

@@ -126,7 +126,7 @@ What differs from an x86-64 host:
   `libdxcompiler.so` only; there is no `libdxil.so`, and the arm64 preset
   compiles no DXIL (`ICO_SHADERS_DXIL=OFF`).
 - The preset is the [window build](port/ARCHITECTURE.md#terms) with the program linked, Vulkan and OpenGL
-  (`ICO_RHI_D3D12=OFF`, `ICO_RHI_D3D11=OFF`), where `android-arm64` is Vulkan only (`ICO_RHI_OPENGL=OFF` too). The movie decoder uses
+  (`ICO_RHI_D3D12=OFF`, `ICO_RHI_D3D11=OFF`), where `android-arm64` is Vulkan and OpenGL ES (`ICO_RHI_OPENGL=OFF`, `ICO_RHI_OPENGL_ES=ON`; the same in `android/app/build.gradle`, ctest `android_build_check`); `linux-arm64` adds OpenGL ES to Vulkan and OpenGL. The movie decoder uses
   libmpeg2's NEON routines, as on Android.
 
 ## Android: `tools/fetch_android.sh`
@@ -300,7 +300,7 @@ how several configurations of one preset live side by side under
 | `fptrap` | `linux-x64` with float divide-by-zero and invalid unmasked in the simulation | host `gcc` |
 | `linux-x64-clang`, `win-x64-clang` | the same two targets, headless | llvm-mingw clang 23 (the host glibc for Linux) |
 | `linux-arm64` | Linux arm64 (aarch64), built on an arm64 host ([below](#linux-arm64)); window build, `ICO_LINK_EXE=ON`, no Direct3D 12, no Direct3D 11 and no DXIL shaders | host `gcc` |
-| `android-arm64` | Android arm64-v8a, `libmain.so` alone: a compile check without Gradle (`tools/fetch_android.sh` first); window build, `ICO_LINK_EXE=ON`, Vulkan only (no Direct3D 12, Direct3D 11 or OpenGL) and no DXIL shaders | NDK clang |
+| `android-arm64` | Android arm64-v8a, `libmain.so` alone: a compile check without Gradle (`tools/fetch_android.sh` first); window build, `ICO_LINK_EXE=ON`, Vulkan and OpenGL ES (`ICO_RHI_OPENGL_ES=ON`, `ICO_SHADERS_GLSL_ES=ON`; no Direct3D 12, Direct3D 11 or desktop OpenGL) and no DXIL shaders | NDK clang |
 | `ios-moltenvk`, `macos-moltenvk` | iOS 15 and macOS 12 arm64, the renderer libraries over MoltenVK, built on a Mac ([above](#apple-vulkan-renderer-moltenvk)) | Xcode clang |
 | `ios-app`, `macos-app` | the iOS app (unsigned) and the macOS app bundle, `ICO_LINK_EXE=ON` | Xcode clang |
 
@@ -322,10 +322,11 @@ and macOS).
 | `ICO_RHI_D3D12` | `ON` for 64-bit Windows | builds the Direct3D 12 renderer backend next to the Vulkan one |
 | `ICO_RHI_D3D11` | `ON` for 64-bit Windows | builds the Direct3D 11 renderer backend next to the others (it compiles; it has not run on any Windows machine). It needs the toolchain's `d3d11.h`, `d3d11_1.h`, `dxgi1_6.h` and `d3dcompiler.h`, and turns `ICO_SHADERS_HLSL_SOURCE` on, which embeds the HLSL sources the backend compiles at run time |
 | `ICO_RHI_OPENGL` | `ON` except on Android and Apple targets (their presets set it `OFF`) | builds the OpenGL 4.3 renderer backend (also on a 4.2 core context with the extensions [port/BACKENDS.md](port/BACKENDS.md#opengl-42) lists; `ico_rhi_opengl`, [port/RHI.md](port/RHI.md#opengl)) where SDL3 is found; its context and entry points come through SDL3, so nothing links a GL library. It also turns `ICO_SHADERS_GLSL` on |
+| `ICO_RHI_OPENGL_ES` | `ON` where `ICO_RHI_OPENGL` is on by default; `OFF` on Android and Apple targets without a preset (the `android-arm64` and `linux-arm64` presets and `android/app/build.gradle` set it `ON`) | builds the same library's OpenGL ES profile, `opengles`, a manual Graphics API choice ([port/BACKENDS.md](port/BACKENDS.md#opengl-es)); either option builds `ico_rhi_opengl` |
 | `ICO_RHI_MOLTENVK` | `ON` on Apple | links the Vulkan backend to MoltenVK |
 | `ICO_SHADERS_DXIL` | `ON` | also compiles the shaders to DXIL for the Direct3D 12 backend; the arm64 and Apple presets turn it off |
 | `ICO_SHADERS_GLSL` | `ON` with `ICO_RHI_OPENGL` when `tools/fetch_deps.sh` fetched SPIRV-Cross, else `OFF` | also translates the shaders to GLSL 4.30 with SPIRV-Cross for the OpenGL backend (`ICO_SPIRV_CROSS` names another executable; `SKIP_SPIRV_CROSS=1` skips the fetch). With `ICO_RHI_OPENGL` on and this and `ICO_SHADERS_GLSL_ES` off, the configure step warns: the OpenGL backend is built but has no shaders and cannot draw |
-| `ICO_SHADERS_GLSL_ES` | the same as `ICO_SHADERS_GLSL` | also translates the shaders to ESSL 3.20 with SPIRV-Cross, the table's OpenGL ES column ([port/SHADERS.md](port/SHADERS.md#the-opengl-es-column)); on or off independently of `ICO_SHADERS_GLSL`; `ICO_SHADERS_NO_GLSL_ES` is defined for the table's users when it is off |
+| `ICO_SHADERS_GLSL_ES` | the same as `ICO_SHADERS_GLSL` (the `android-arm64` and `linux-arm64` presets set it `ON`) | also translates the shaders to ESSL 3.20 with SPIRV-Cross, the table's OpenGL ES column ([port/SHADERS.md](port/SHADERS.md#the-opengl-es-column)); on or off independently of `ICO_SHADERS_GLSL`; `ICO_SHADERS_NO_GLSL_ES` is defined for the table's users when it is off |
 | `ICO_VERSION_LABEL` | empty | with `ICO_LINK_EXE`: the package label (`vX.Y.Z` or `vX.Y.Z-rcN`). Its numbers go into the Windows version information and the Apple bundles' Info.plist; the label itself, written to `generated/ico_version.h`, is shown in the log header and on the Settings menu's Main page, and is empty (nothing shown) when it does not parse as a version (`CMakeLists.txt`, `ICO_VERSION_LABEL_C`). The package scripts and `android/app/build.gradle` pass it; a build without it has an all-zero version |
 | `ICO_STATE_FIXED_IMAGE` | `ON` in `linux-x64`, `linux-x64-clang`, `win-x64`, `win-x64-clang` (and `asan`, `fptrap`, which inherit `linux-x64`); `OFF` otherwise | links the programs at a fixed image address ([Fixed image](#fixed-image)); `ICO_STATE_FIXED_IMAGE=1` in every source |
 | `ICO_FFX` | `ON` in `linux-x64` (and `asan`, `linux-x64-asan`, `fptrap`, which inherit it) and `win-x64`; `OFF` otherwise | builds the FidelityFX FSR 3.1 upscaler from the fetched SDK source: `ico_ffx_sc`, the Vulkan permutation headers, `ico_ffx_upscaler` (linked into the renderer, so into the program: Options > Picture > Upscaling: FSR 3.1) and `ffx_link_test` ([FidelityFX upscaler](#fidelityfx-upscaler-fsr-31)). `ICO_FFX_DIR` and `ICO_FFX_GLSLANG` name another SDK install or glslangValidator |

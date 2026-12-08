@@ -455,6 +455,19 @@ A change takes effect the next time you start the game.
   on. With **Keyboard for player 2** on (below), the page starts with a
   **Player** row: press Left or Right on it to switch between Ico's controls
   and Yorda's keys.
+  Under the heading **Shortcuts**, before the hint row, are four actions of
+  their own: **Save state** (F5 at first: saves to slot 1), **Load state**
+  (F9: loads slot 1), **Save states page** (F6: opens the
+  [Save states](#save-states) page) and **Achievements page** (no key at
+  first: opens the [Achievements](#achievements) page). Give one any key, a
+  mouse button or a controller button; none of them is on a controller at
+  first. A shortcut works whether you are in play or in the pause menu, with
+  two exceptions: a face button or a d-pad direction given to one works
+  during play only (in the menus it keeps its usual job), and nothing
+  happens while this page waits for a press. Giving a shortcut's key to
+  another action leaves the shortcut without one instead of swapping. Only
+  the first player's controller uses them. **Reset to defaults** puts F5, F9
+  and F6 back.
 - **Button configuration** opens the game's own screen for choosing which
   button does what. It applies on top of Remap controls. Pause menu only.
 - **Vibration** is On or Off, as the game's own setting. Pause menu only.
@@ -489,9 +502,11 @@ A change takes effect the next time you start the game.
   button names written in sentences and the Remap controls page stay as
   they are, Start, Select and the sticks are still words, and other
   controllers (GameCube, Dreamcast, the
-  first Xbox, Ouya, PSP, Vita, the Wii Remote) have no pictures yet. It
-  shows from the title screen and the pause menu, on every disc. The
-  pictures are by MesaBlack.
+  first Xbox, Ouya, PSP, Vita, the Wii Remote) have no pictures yet. With
+  **Trigger stages** On, a button you put on a trigger's full pull shows a
+  pressed L or pressed R picture instead, whichever set you pick here
+  (see Trigger stages below). It shows from the title screen and the pause
+  menu, on every disc. The pictures are by MesaBlack.
 - **Trigger stages** is Off or On. It starts Off. It is only there while
   a controller with analog triggers is connected (most PlayStation and
   Xbox controllers; not a Switch Pro Controller, whose triggers are plain
@@ -502,8 +517,16 @@ A change takes effect the next time you start the game.
   (full)** or **R2 (full)** and the light pull as **L2 (half)** or **R2
   (half)**. To give an action the full pull, choose the action, then pull
   the trigger all the way down and let it go; a lighter pull gives it the
-  half pull. The game's own button pictures still show the PlayStation
-  button the action is on, as they do for any change you make there. With
+  half pull. When the first controller button listed for one of the
+  game's buttons under **Remap controls** is a full pull, that button
+  shows a pressed L or pressed R picture (the letter with a burst at its
+  foot) in the game's button prompts and in photo mode, with any
+  controller and any **Button pictures** choice, while you play with a
+  controller; after a key, a mouse click or a touch it shows its usual
+  picture until you press something on the controller again. The Remap
+  controls page keeps its words and the touch screen buttons their usual
+  pictures. Any other change you make there still shows the PlayStation
+  button the action is on. These two pictures are by MesaBlack too. With
   it Off, the triggers work as before, at about half their pull. If you
   unplug the controller the row goes away, and your choice stays. It
   shows from the title screen and the pause menu, on every disc.
@@ -1041,7 +1064,11 @@ pause menu has an **Achievements** row of its own, the last one before
 **Back** (under **Photo mode** and **Save states** when they show). Going
 back from the page you opened from the pause menu returns you to the
 pause menu, on that row; going back from the page you opened in Options
-returns you to Options.
+returns you to Options. The **Achievements page** row under
+[Remap controls](#controls) has no key at first: give it a key or a
+controller button and pressing it during play pauses the game and opens
+the page, in the pause menu opens the page, and on the page takes you back
+to the game.
 
 **Two marks on every row.** The column **Game** shows whether you have
 earned the achievement in this game, and the column **Account** whether
@@ -1340,7 +1367,9 @@ you saved.
   Back on that page returns to the pause menu.
   On a keyboard, **F6** does both: it pauses the game and opens the page.
   In the pause menu F6 opens the page, and on the page F6 takes you back to
-  the game. F6 does nothing on the title screen or in photo mode.
+  the game. F6 does nothing on the title screen or in photo mode. F6 is the
+  **Save states page** row under [Remap controls](#controls): change it
+  there, or give it a controller button (on a phone too).
 - **On the title screen:** choose **Continue**. Under the list of your memory
   card saves the screen shows **Square Save states**: press Square (or click
   it, or tap it). Continue is there once the memory card has a save of the
@@ -1359,7 +1388,9 @@ you restart the game. A state keeps the journey's [Difficulty](#difficulty) with
 loading one brings back the difficulty and the knock-down count it was
 saved with. On a journey with Permadeath on, save states are off: none can be
 saved or loaded, and a state made on such a journey never loads. After a load the game is back on the pause menu, on **Save states**. On
-a computer, F5 saves to slot 1 and F9 loads it. On Windows and Android a
+a computer, F5 saves to slot 1 and F9 loads it; both are rows of
+[Remap controls](#controls), where they can have another key or a
+controller button. On Windows and Android a
 state carries over to a later version of the game when the part of the game
 it was saved in has not changed and the game can be sure it resumes it
 exactly. On Linux, the Steam Deck and Mac count on a state resuming where it

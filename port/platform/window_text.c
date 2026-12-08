@@ -194,7 +194,10 @@ int window_text_event(SDL_Window *window, const SDL_Event *e)
 
         if ((key >= SDLK_F1 && key <= SDLK_F12) ||
             ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && (mod & SDL_KMOD_ALT) != 0)) {
-            return 0; /* the hotkeys, the fullscreen switch */
+            /* the window's keys (F11, F12), the shortcuts' function keys
+               (F5, F9, F6 by default: the bindings read them), the
+               fullscreen switch */
+            return 0;
         }
         if (sc < SDL_SCANCODE_COUNT) {
             s_taken[sc] = 1;

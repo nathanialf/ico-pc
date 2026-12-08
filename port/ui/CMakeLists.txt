@@ -85,8 +85,9 @@ set(_ui_string_srcs strings.c strings_en.c strings_fr.c strings_de.c strings_it.
                     strings_ja.c strings_ko.c strings_zh.c strings_ru_bobttz.c
                     strings_ru_cobra838.c strings_pt_br.c)
 
-# the button pictures of other controllers (pad_glyphs.c over the 28 SVG files
-# pad_glyphs.cmake embeds: _ui_pad_glyph_data)
+# the button pictures of other controllers and the two full-pull pictures
+# (pad_glyphs.c over the 30 SVG files pad_glyphs.cmake embeds:
+# _ui_pad_glyph_data)
 include("${CMAKE_CURRENT_SOURCE_DIR}/pad_glyphs.cmake")
 
 set(_ui_sources
@@ -295,8 +296,11 @@ ico_settings_test(settings_light_test test/settings_light_test.c)
 # port/input/trigger_stages.h): the row (shown only with a pad whose triggers
 # are analog, through pad_caps.h's test fake; after Button pictures, Off, its
 # note, the save writing the key alone, a hidden row keeping its value), the
-# fullest Controls page fitting in all eleven languages, and Remap controls' names
-# for the half and full pulls and the extra buttons with their capture
+# fullest Controls page fitting in all eleven languages, Remap controls' names
+# for the half and full pulls and the extra buttons with their capture, and
+# the full-pull pictures' rule (settings_pads.c: a button whose first
+# controller source is a full pull, Trigger stages On, a pad pressed last;
+# any style; one log line a change)
 ico_settings_test(settings_stages_test test/settings_stages_test.c)
 # settings_ra_test: Options > RetroAchievements (settings_ra.c) over a fake
 # ra_host: Main's row, each state's rows, the character grid and the
@@ -588,14 +592,17 @@ if(ICO_RUN_TESTS)
     add_test(NAME ui_mouse COMMAND ui_mouse_test)
 endif()
 
-# pad_glyphs_test: the button pictures' core (pad_glyphs.c over the embedded
-# files, font.c's rasteriser): every shipped set has eight valid pieces,
-# broken files given through the test entry are refused and make their set
-# incomplete (it can then not be the style in force), the absolute and
-# relative path forms draw alike, and the rasters at 24 and 96 rows: the
+# pad_glyphs_test: the button pictures' core (pad_glyphs.c over the 30
+# embedded files, font.c's rasteriser): every shipped set has eight valid
+# pieces, broken files given through the test entry are refused and make
+# their set incomplete (it can then not be the style in force), the absolute
+# and relative path forms draw alike, and the rasters at 24 and 96 rows: the
 # fill inside a letter, the stroke just outside it, the corners clear, the
 # evenodd holes of the Xbox A and B without fill, the 40 x 24 and 24 x 32
-# sizes. CPU only (no ICO_RD: no texture is made).
+# sizes; the 28 set pieces' texels as before gradients and two paths were
+# read (hashes); the two full-pull pictures (a letter and a radial-gradient
+# burst), the reader's new forms and their refusals, and the per-piece
+# source override. CPU only (no ICO_RD: no texture is made).
 add_executable(pad_glyphs_test test/pad_glyphs_test.c pad_glyphs.c font.c ${_ui_pad_glyph_data}
     ${_ui_font_srcs})
 target_include_directories(pad_glyphs_test PRIVATE "${CMAKE_SOURCE_DIR}/port/third_party/stb")

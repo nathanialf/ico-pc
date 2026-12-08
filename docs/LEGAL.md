@@ -98,7 +98,7 @@ them, not the images.
 
 The controller button pictures under `port/assets/buttons/` are the one
 exception to "no images": they are a contributor's own drawings (letters
-only, no logos, nothing from the disc), credited in
+and plain shapes, no logos, nothing from the disc), credited in
 `port/assets/buttons/CREDIT.txt`. Xbox, Nintendo, Nintendo Switch, Wii and
 Wii U are trademarks of their owners.
 

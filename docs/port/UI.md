@@ -17,7 +17,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_desktop.h`, `settings_desktop.c` | Settings > Extras > Add to the applications menu (Linux): the host's handler (`ui_settings_set_desktop_handler`), Cross and the done / failed popups |
 | `port/ui/settings_backup.h`, `settings_backup.c` | Settings > Extras > Back up your data and Restore from a backup: the rows' words and notes, Cross, the confirmations, the popups |
 | `port/ui/settings_unused.h`, `settings_unused.c` | Settings > Extras > Unused content's host: whether each row and the link show, Cross's open ([Extras > Unused content](#extras--unused-content)) |
-| `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, and the set in force once a frame ([The setting](#the-setting)) |
+| `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, the set in force and the full-pull pictures once a frame ([The setting](#the-setting)) |
 | `port/ui/settings_stages.h`, `settings_stages.c` | Controls > Trigger stages: the row's query (`ui_settings_set_trigger_stages_query`), whether it shows, its step ([Trigger stages](#trigger-stages)) |
 | `port/ui/settings_ra.h`, `settings_ra.c` | Options > Achievements' items after the pop-ups switch (`ui__ach_*`: the account row and the one list's rows with both marks) and the sign-in page: the page's host (`ui_settings_set_ra_host`), its rows by the account's state, the character grid, the fields and their wipes, the window's text input side (`ui_settings_ra_text_*`) ([RetroAchievements](#retroachievements)) |
 | `port/platform/window_text.h`, `window_text.c` | the window build's text input for the RetroAchievements page's fields: SDL's text input on and off, the keys and the clipboard ([RetroAchievements](#retroachievements)) |
@@ -27,7 +27,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_step.h`, `settings_step.c` | holding Left or Right on the value rows (the tracker and the rows that repeat), L1/R1 on the Picture colour rows, the colour rows' field and step |
 | `port/ui/settings_audio.h`, `settings_audio.c` | the Audio page's gain rows (Music, Effects, Voice volume): each row's `[audio]` key and its category in the gains (`port/audio/mix_gain.h`) |
 | `port/ui/settings_variants.h`, `settings_variants.c` | the game variants rows' helpers: which options they are, their value text, the disc's note and whether a row shows on the disc ([Gameplay > Chains and Cutscenes](#gameplay--chains-and-cutscenes)) |
-| `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and F6's latch (`settings.c` builds, opens, leaves and ticks the page) |
+| `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and the page shortcut's latch (`settings.c` builds, opens, leaves and ticks the page) |
 | `port/ui/settings_pause_rows.h`, `settings_pause_rows.c` | the pause menu's port rows' places (`ui__pause_geom`, End Game's data place), its Achievements row and where the page was opened from, the Achievements page's shortcut (`ui_settings_achievements_key`, its latch) and the shortcuts' blocked test (`ui_settings_shortcut_blocked`) ([Save states](#save-states): Pause rows) |
 | `port/ui/ui_list.h`, `ui_list.c` | the scrolling list pages (Achievements, Remap, Music) |
 | `port/ui/ui_hint.h`, `ui_hint.c` | a line of button prompts (glyphs and words) |
@@ -214,7 +214,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Graphics driver | Driver, Add a driver, Add from the drivers folder (`UI_OPT_GPU_ADD_FILE`, stepped over `fileName(i)`, shown while `fileCount()` is above 0, Cross calls `installFileBegin`), Remove this driver, Back (Android) |
 | Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on, Debug menu not on the June 2001 demo), Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
 | Audio | Volume, Music, Effects, Voice, Output, Device, Back |
-| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
+| Controls | Remap (a list: the pad rows, the Shortcuts heading and its four rows, Ask Yorda for a hint last on the discs with hints: `REMAP_HINTS` in `settings.c`, `ui__remap_items` in `settings_remap.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
 | Edit layout (`UI_PAGE_TOUCH_LAYOUT`) | no shown rows: the editor's own screen ([The touch layout editor](#the-touch-layout-editor)) |
 | Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's ten slots scroll. The rows a journey's difficulty holds are Customize's (below) |
@@ -492,14 +492,24 @@ reverting.
 - A long switch: when the host's `switchSeconds()` (the window's `hostSwitchSeconds`, the time
   of the switch Apply asked for: the device's start and its shaders) is over
   `UI_GFX_KEEP_LONG_SWITCH_SECONDS` (10, `settings.h`), the countdown does not count until the
-  first button on the page (`gfxProc` calls `ui__gfx_input` with any flags; `ui__gfx_waiting`);
+  first button on the page (`gfxProc` calls `ui__gfx_input` with any flags; `ui__gfx_waiting`)
+  or the first tap on the touch screen anywhere, on a control, a row or neither
+  (`ui__gfx_vsync` sees `ico_pointer_touch_downs()`, `port/input/pointer.h`, change from the
+  count it took when the wait began; a phone player may have nothing else to press);
   the note is then `UI_STR_GRAPHICS_KEEP_WAIT` (one `%d`, `UI_GFX_KEEP_SECONDS`). A player who
   waited minutes for OpenGL's shaders on a slow driver may not be watching when they end, and a
   timed-out switch back costs another start of the old renderer; a picture that never came is
   still left by any button and the 10 s. The log says `settings: the keep countdown waits for the
   first button (the switch took 200.4 s, over 10 s)` and, at the button, `settings: the keep
-  countdown starts (10 s; the first button after a switch of 200.4 s)`. A host without
+  countdown starts (10 s; the first button after a switch of 200.4 s)` (`a tap on the touch
+  screen` for a tap). A host without
   `switchSeconds` (NULL) counts at once.
+- An rc build's remote (`graphics-api`, [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)):
+  `ui_settings_graphics_remote` (`settings.h`) sets the row and chooses Apply as the page does
+  (refused while a switch runs, for a name the build lacks and for the renderer running, the
+  setting then untouched), or Keep or Revert in the countdown;
+  `ui_settings_graphics_remote_state` says pending, on trial or done. The line is `settings:
+  Graphics API set to <name> (the remote)`.
 - Keep: the trials into `video.backend` and `video.adapter` and `s_dirtyConfig` (written on
   leaving), the host's `kept()`.
 - Revert, Circle (`PAD_BACK`) or 0: `video.backend` and `video.adapter` back to the values the
@@ -1027,22 +1037,57 @@ them; the Button pictures setting chooses the set in force (`pad_glyphs_set_styl
 the controller pressed last, [INPUT.md](INPUT.md#devices) `ico_input_last_pad_kind`), and the glyph
 rows ask for the picture they show (`pad_glyphs_texture`).
 
-**Embedding.** `port/ui/pad_glyphs.cmake` turns the 28 files into C arrays at build time
+Two more pictures belong to a controller **source**, not to a set (issue 236):
+`port/assets/buttons/stages/l_full.svg` and `r_full.svg`, a trigger pulled all the way (the
+full-pull stage of [INPUT.md](INPUT.md) Trigger stages, the sources `lefttrigger_full` and
+`righttrigger_full`), on any controller: an L or R letter with a burst over its foot. They are not
+an `IcoPadGlyphStyle` and never a Button pictures choice; `PAD_GLYPHS_SRC_L_FULL` and
+`PAD_GLYPHS_SRC_R_FULL` name them (`PAD_GLYPHS_SRC_NONE` none). **The override**
+`pad_glyphs_set_source_override(glyph, src)` puts one in a piece's place, whatever the style in
+force, PlayStation included: `pad_glyphs_texture`, `pad_glyphs_aspect`, `pad_glyphs_height`,
+`pad_glyphs_fit_box` and `pad_glyphs_fit_circle` then answer for that glyph from the source
+picture, with any style argument, and the fit is that picture's alone (the group's other pieces
+keep the set's group fit). `pad_glyphs_draws(glyph)` is 1 when the override's picture is valid or
+`pad_glyphs_has(glyph)`, so a caller that returned early on `pad_glyphs_active()` asks it instead;
+`pad_glyphs_draw_key(glyph)` is `pad_glyphs_style() * 16 + glyph` without an override and
+`(ICO_PAD_GLYPHS_COUNT + src) * 16 + glyph` with one, so a draw key never mixes the two;
+`pad_glyphs_source_override(glyph)` reads it back. `pad_glyphs_has` is unchanged, and every caller
+that draws through `pad_glyphs_texture` draws the override. `ui_settings_pads_frame` sets it once a
+frame by its rule ([The setting](#the-setting)); the prompts (`layout_ext.c`) and photo mode
+(`photo_ui.c`) draw it, and the touch buttons, the screen's own PS2 buttons, do not: `touch_ui.c`
+clears the overrides around its art draw and puts them back after it (`artOverridesHold`,
+`artOverridesBack`). The Remap page shows words and draws no picture. A source picture refused at
+start is never drawn (the piece keeps its set's picture, one line the first time it is asked
+for). Each source picture is measured by itself: its ink is one lettering height tall
+(`pad_glyphs_height` 1).
+
+**Embedding.** `port/ui/pad_glyphs.cmake` turns the 30 files into C arrays at build time
 (`embed_font.cmake`, `ui_pad_<set>_<button>_svg`; `_ui_pad_glyph_stick_sets` names the sets with
-`l3` and `r3`), part of every program that compiles `pad_glyphs.c` (`_ui_sources`,
-`pad_glyphs_test`). Configure stops with a message naming the file when one of the 28 is
+`l3` and `r3`; `_ui_pad_glyph_source_pictures` lists the source pictures one entry a line as
+`<dir>/<file>:<controller source>`, `stages/l_full:lefttrigger_full` and
+`stages/r_full:righttrigger_full`, embedded as `ui_pad_stages_l_full_svg` and
+`ui_pad_stages_r_full_svg`), part of every program that compiles `pad_glyphs.c` (`_ui_sources`,
+`pad_glyphs_test`). Configure stops with a message naming the file when one of the 30 is
 missing.
 
 **The reader.** A file may hold exactly what the contributed files use, and anything else refuses
 the piece: an `<?xml?>` line and comments; one root `<svg>` with a `viewBox` (required; `version`,
 `xmlns`, `width`, `height`, `id`); `<g>` with an `id` only (no `transform`); one `<style>` with one
-rule `.<class> { ... }` of `fill` and `stroke` (`#rgb`, `#rrggbb` or `none`), `stroke-width`,
-`stroke-miterlimit` and `paint-order`; and exactly one `<path>` (`id`, `class` naming that rule,
+or two rules `.<class> { ... }` of `fill` (`#rgb`, `#rrggbb`, `none` or `url(#<id>)`), `stroke`
+(`#rgb`, `#rrggbb` or `none`), `stroke-width`, `stroke-miterlimit` and `paint-order`; and one or
+two `<path>`s (`id`, `class` naming a rule, each path its own rule and each rule named by a path,
 `d`, `fill-rule` `nonzero` or `evenodd`) whose data uses `M L H V Q C Z` in their absolute and
-relative forms with implicit repeats, every subpath closed. Another element, attribute, property
-or path command, an entity, more than 8192 bytes, more than 512 path commands or nesting deeper
-than 8 refuses it; the reader's buffers are bounded by those limits and by 16384 flattened points
-a picture.
+relative forms with implicit repeats, every subpath closed. A `fill: url(#<id>)` names the one
+gradient a file may have: `<defs>` (no attributes, a child of the root) holding one
+`<radialGradient>` (`id`; `cx`, `cy` and `r` over 0, required; `gradientUnits="userSpaceOnUse"`,
+required; `gradientTransform` of exactly one `matrix(a,b,c,d,e,f)` that can be inverted,
+optional) holding 2 to 4 `<stop>`s (`offset` a number from 0 to 1, never below the one before;
+`stop-color` `#rgb` or `#rrggbb`). Another element (a `linearGradient`, a `circle`), attribute,
+property or path command, `objectBoundingBox` units, a third path or rule, two paths on one rule, a
+rule or gradient nothing uses, a `url` no gradient answers, descending or out-of-range offsets, a
+transform that is not one invertible matrix, an attribute on `<defs>`, an entity, more than 8192
+bytes, more than 512 path commands a path or nesting deeper than 8 refuses it, each with a named
+reason; the reader's buffers are bounded by those limits and by 16384 flattened points a path.
 
 **The ink, not the viewBox.** The contributed files do not place their letters alike: the
 viewBoxes are 24 x 24 (the face letters, the Nintendo and Wii Classic L and R), 40 x 24 (LB, RB,
@@ -1051,8 +1096,8 @@ different bearings and heights (the capitals' outlines are 19.10, 19.54 or 20.00
 lower case sit at x height or hang a descender). Fitted by its viewBox, a Wii letter came out 3/4
 the size and a two-letter piece in a square box 3/5. So each piece's **ink box** is measured once
 when it is read (`pgInk`): the bounds of every polygon its raster draws (the fill, the stroke's
-bands and miter joins, flattened finely), clipped to the viewBox; the stroke's 4 units belong to
-the ink. Each piece then has a **lettering height** in its file's units (`pgRefs`, per set): a
+bands and miter joins, flattened finely, of every path: the union of the layers), clipped to the
+viewBox; the stroke's 4 units belong to the ink. Each piece then has a **lettering height** in its file's units (`pgRefs`, per set): a
 capital or ascender letter (its outline's top within a quarter of its own height of the viewBox's
 top) is its own ink height, so every capital of every set fills the same height whatever its
 file's units; a short letter (the Wii Classic a, x and y: their outlines start 7.63 and 7.98 units
@@ -1087,12 +1132,22 @@ an `evenodd` fill's contours are turned by how deeply each lies inside the other
 one way, odd ones the other), which empties a hole inside an outline: the even-odd result for
 outlines that do not cross, as the letters' holes (A, B, R, a, b) are. A `nonzero` fill keeps the
 file's own orientations, which is the non-zero rule for windings of one sign.
+A file of two paths is two **layers** (`PgLayer`), each drawn as above with its own rule's paint,
+then composited bottom to top in straight colour (the second path over the first, as a browser
+paints them in document order). A gradient fill takes its colour at each texel's centre: the
+point in user units taken back through the inverse of the gradient's matrix, `t` its distance from
+(`cx`, `cy`) over `r`, clamped to 0 .. 1 (SVG's default `pad`), and the two stops around `t`
+interpolated in bytes. A file of one path is layer 0 alone and is drawn with the arithmetic it
+always had: `pad_glyphs_test` holds every set piece's raster at 24 and 96 rows to the hash it had
+before the reader took gradients and two paths.
 
 **The texels.** RGBA8, straight colour (not premultiplied), the alpha at the GS's scale (0x80
 opaque: coverage 255 is 0x80), uploaded with `rd_create_texture(..., RD_TEXA_80_80)` and drawn
 through `ui__draw_tex_quads` (modulate, the texture's alpha, the blend `RD_BLEND_LERP_AS`), so a
-vertex colour of 0x80 draws the art as it is. A transparent texel carries the stroke's colour, so
-bilinear filtering at the outline brings in no other colour.
+vertex colour of 0x80 draws the art as it is. A transparent texel carries the stroke's colour (the
+fill's without a stroke), so bilinear filtering at the outline brings in no other colour; in a
+picture of two layers a transparent texel takes the colour of its most opaque neighbour of eight
+(`bleedEdges`), so the burst's edge brings in the burst's own colour.
 
 **The cache.** One atlas per set and lettering height holds the set's pictures, the four face
 buttons on one row, the four shoulders on the next and the stick presses on a third where the set
@@ -1115,6 +1170,11 @@ passed, at the next `pad_glyphs_texture` or `pad_glyphs_set_style`; `ui_font_for
 forgets them (rd started again) and `ui_font_shutdown` destroys them, through
 `ui__set_pad_glyph_hooks`, the pair beside the menu font's. A failed upload is logged once and
 not tried again for that set and height until the textures are forgotten.
+The source pictures have their own atlas per height in the same cache (`PG_SRC_KEY`;
+`pad_glyphs_source_atlas_cpu`): one row, the L picture's cell then the R's, two transparent texels
+around each, not a power of two tall; a picture that does not rasterise is left out of it (the
+override then shows the set's picture or the word). It goes once no piece is overridden and the
+four frames have passed.
 
 **The completeness gate.** A set is complete when all eight of its required pieces were read
 (`pad_glyphs_set_complete`; PlayStation always is: the disc's own); the stick presses are not
@@ -1129,6 +1189,15 @@ ui: button pictures: Xbox complete with L3 and R3, Nintendo complete with L3 and
 and a refused piece has its own line before it, e.g. `ui: button pictures: xbox/cross.svg refused:
 the element <circle>`, the set then `Xbox incomplete, cannot be chosen (7 of 8)`. A refused style:
 `ui: button pictures: Xbox (1) asked for, not a complete set: PlayStation's drawn`.
+The source pictures have a line of their own after it:
+
+```
+ui: button pictures: the full-pull pictures (any controller): stages/l_full read, stages/r_full read
+```
+
+a refused one its reason before it (`ui: button pictures: stages/l_full.svg refused: ...`, then
+`stages/l_full refused`), and an override asking for it, once: `ui: button pictures:
+stages/l_full.svg asked for but refused at start (...): the button's own picture stays`.
 
 **The API** (`port/ui/pad_glyphs.h`): `pad_glyphs_init`, `pad_glyphs_set_complete`,
 `pad_glyphs_set_style`, `pad_glyphs_style`, `pad_glyphs_active`, `pad_glyphs_has`, `pad_glyphs_style_name`,
@@ -1142,6 +1211,11 @@ cell's texels exactly), `pad_glyphs_ink_box` (the ink box in the file's units),
 `pad_glyphs_atlas_cpu` (the atlas's texels, cells and ink exactly as the texture holds them; the
 upload is the only part left to `ICO_RD`), `pad_glyphs__test_fail_raster` (a piece's raster taken
 as failed) and `pad_glyphs_atlas_count`. Without `ICO_RD` no texture is made (`pad_glyphs_texture` returns 0).
+The source pictures: `PAD_GLYPHS_SRC_*`, `pad_glyphs_set_source_override`,
+`pad_glyphs_source_override`, `pad_glyphs_draws`, `pad_glyphs_draw_key`, `pad_glyphs_source_name`;
+for tests and tools, CPU only, as the set pieces' entries: `pad_glyphs_source_valid`,
+`pad_glyphs_source_error`, `pad_glyphs_source_ink_box`, `pad_glyphs_source_raster_size`,
+`pad_glyphs_source_raster`, `pad_glyphs_source_atlas_cpu` and `pad_glyphs_test_source_picture`.
 
 ### The setting
 
@@ -1160,6 +1234,21 @@ Hold type, on the title and the pause menu, every disc and platform; note
   the first frame; so a style chosen by hand or by Auto is in force before the frame's first
   picture, in play as in Options. A change of the style or of where it came from logs `controls:
   button pictures: Xbox (Auto, the last pad used), change 2` (the first 8, then every 100th).
+- Then the full-pull pictures, each of the ten pieces (Cross, Circle, Square, Triangle, L1, R1, L2,
+  R2, L3, R3): the piece shows the full-pull L (R) picture (`pad_glyphs_set_source_override`) when
+  all hold: Trigger stages is On (`[input] trigger_stages`), the last press came from a pad
+  (`ico_input_last_press_from_pad`, [INPUT.md](INPUT.md#devices): a key, a mouse button or a touch
+  ends it, a pad's press brings it back) and the first gamepad source of the piece's PS2 button
+  (`ico_bindings_pad_first_source`) is `lefttrigger_full` (`righttrigger_full`); whatever the style
+  in force, PlayStation included, and whatever the pad. Otherwise the override is cleared. A change
+  logs `controls: button pictures: R1 shows the full-pull R picture (righttrigger_full is its first
+  controller button, Trigger stages On), change 1`, and its end, with why, `controls: button
+  pictures: R1 shows its own picture again, not the full-pull R picture (Trigger stages Off),
+  change 2` (or `its first controller button is no full pull`, or `the keyboard, the mouse or the
+  touch screen was used last`), the first `UI_PADS_FULL_LOG_FIRST` (16) changes, then every
+  `UI_PADS_FULL_LOG_EVERY`-th (100). ctest `settings_stages` (over the `ICO_PAD_FAKE` fake), `ui`
+  (a prompt row draws the source picture, its own draw key) and `settings_render` (the prompt line,
+  photo mode's panel, the touch buttons unchanged; `settings_pad_glyphs_r_full.png`).
 - A set `pad_glyphs_set_complete` refuses reads as Auto (`ui__pads_choice`; `controls: button
   pictures: Xbox is not a complete set: Auto`, once a set), and the row's stepping skips it
   (`ui__pads_step`: Auto, PlayStation, Xbox, Nintendo, Wii Classic Controller around).
@@ -1173,7 +1262,9 @@ sticks and the d-pad.
 
 While a set is in force (`pad_glyphs_active`), the art takes the place of the disc's picture of the
 eight buttons wherever the port or the game draws one; the two menu arrows (the Options values')
-stay the disc's, and with PlayStation in force nothing changes at all.
+stay the disc's, and with PlayStation in force nothing changes at all, except a button that shows a
+full-pull picture ([The setting](#the-setting)): the callers ask `pad_glyphs_draws(glyph)`, so that
+one button is drawn as the art is under any style, with its own draw key (`pad_glyphs_draw_key`).
 
 **The menus' rows** (`port/ui/layout_ext.c`). A row shows a button when it is a port glyph row of
 one (`lt_ext_add_glyph`: the prompt lines of `ui_hint.c`, the model viewer's among them, and the
@@ -1223,7 +1314,8 @@ disc's path (`lt_ext_is_text_row` asks for the texture first).
 **Photo mode's panel** (`photo_ui.c`) and **the touch overlay** (`touch_ui.c`) draw on the output:
 the art fitted and centred on its button there (the table above), rasterised at the size it is
 shown at in output pixels.
-`lt_ext_glyph_available` (a set in force, or the disc's texture there) decides whether the panel
+`lt_ext_glyph_available` (a set in force or a full-pull picture, `pad_glyphs_draws`, or the disc's
+texture there) decides whether the panel
 shows a picture or the button's name; the touch overlay needs no sheet in its slot for the art.
 Touch input itself counts as PlayStation under Auto, so the touch overlay shows another set only
 when the player picked one.
@@ -1275,10 +1367,18 @@ heading moves on in the direction it came from. The rows are port rows made with
 
 ### Remap controls
 
-The Remap page (`UI_PAGE_REMAP`) lists Ico's targets in `kRemapOrder` with the keyboard and mouse
-in one column and the gamepad in the other, then Reset to defaults and Back; Cross starts a capture
-(`ui_remap_capture_start`: the next key, mouse button or gamepad source is bound by
-`ico_bindings_assign`), Square clears a row (`port/ui/settings.c` (`remapFill`, `remapInput`)).
+The Remap page (`UI_PAGE_REMAP`) lists Ico's 24 pad targets in `kRemapPadOrder`
+(`port/ui/settings_remap.c`), then the heading "Shortcuts" (`UI_STR_REMAP_SHORTCUTS`, the list's
+`heading` callback `remapHeading`: shown, never selected, the cursor passes it), the four shortcuts
+(Save state, Load state, Save states page, Achievements page: [INPUT.md](INPUT.md#the-shortcuts)),
+Ask Yorda for a hint last on the discs with hints, then Reset to defaults and Back, with the
+keyboard and mouse in one column and the gamepad in the other. One mapping from an item to a target
+or the heading, Reset or Back (`ui__remap_item`, `ui__remap_items`, `ui__remap_heading`: after the
+Player row and Yorda's view, which the kb2 calls take first, and no heading in Yorda's view) serves
+`remapFill`, `remapInput` and `remapHeading`. Cross starts a capture (`ui_remap_capture_start`:
+the next key, mouse button or gamepad source is bound by `ico_bindings_assign`; a shortcut row that
+loses its source is left empty, not swapped), Square clears a row (`port/ui/settings.c`
+(`remapFill`, `remapInput`)). Reset to defaults puts F5, F9 and F6 back on the shortcuts.
 
 With Controls > Keyboard for player 2 on (`[input] keyboard_p2`, [INPUT.md](INPUT.md#the-keyboard-for-player-2)),
 the page gains a first row, Player, whose value is Ico or Yorda; Left, Right or Cross on it
@@ -1924,12 +2024,12 @@ costs one layout and 30 rows of the extension's budget (`testBudget`); with the 
 and the prompt add three rows and one layout. `port/ui/settings.c` builds the page's rows, the ways
 in and out (`statesOpen`, `statesLeave`, `statesLeaveQuiet`, `statesKeyClose`, `contProc`) and the
 tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the cards' texts
-(`ui__states_refresh`), the pictures, the actions (`statesPerform`) and F6's latch, through the
+(`ui__states_refresh`), the pictures, the actions (`statesPerform`) and the page shortcut's latch, through the
 `ui__states_*` calls of `settings_states.h`.
 
 - **Entry from the pause menu**: under Photo mode a pause menu row `UI_STR_STATES`, in the port
   layout chained after the pause menu (`s_statesRow`, built in `buildEntries` before the journey's
-  lines), whose `right` is the page's layout, and F6. The pause menu has no Square prompt and
+  lines), whose `right` is the page's layout, and the Save states page shortcut. The pause menu has no Square prompt and
   `entryProc` reads no Square there: Square on the pause menu does nothing and logs nothing.
 - **Entry from the title** (the Continue screen's prompt, `contProc`): the Continue screen's file
   select is `la_mc_load_file_select` (region `layout_load_files`: 19 on the European disc, 16 on the
@@ -1994,8 +2094,8 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   to the pause menu with the cursor on the row (`gameCursorOn`, `statesLeave`'s way), or to Main
   as before.
 - **The Achievements shortcut** (`ui_settings_achievements_key`, `settings_pause_rows.c`, called
-  by the key delivery): F6's flow below with a latch of its own (`s_achKeyAt`,
-  `UI_ACH_KEY_TICKS` 60) and no Android exclusion. In play it returns 1 (the caller taps Start)
+  by the window's `shortcut_dispatch`): the Save states page shortcut's flow below with a latch of
+  its own (`s_achKeyAt`, `UI_ACH_KEY_TICKS` 60). In play it returns 1 (the caller taps Start)
   and logs `shortcut: Achievements page in play: Start pressed, the pause menu first`;
   `entryProc` takes the latch once the pause menu's fade-in is done (`ui__ach_key_pause`: the
   confirm sound, `lt_switch_layout`, `shortcut: Achievements page opened`); on the pause menu it
@@ -2010,7 +2110,8 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   while Remap controls waits for a press or is in the ticks after one
   (`ui__settings_capture_phase`), while the touch layout editor's page is current, and on the
   game's Button configuration screen (`layout_key_config`); NULL otherwise.
-- **Entry by F6** (`ui_settings_states_key`, the keyboard only: [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)):
+- **Entry by the shortcut** (`ui_settings_states_key`, the Save states page row of Remap
+  controls, F6 by default: [INPUT.md](INPUT.md#the-shortcuts), [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)):
   the press is latched (`settings_states.c` `s_stKeyAt`, the flip it came at); in play the window taps Start first. The
   pause menu's `entryProc` takes the latch once the menu's fade-in is done (`lt_fade_status()`
   2, after its own default restore so nothing it sets is undone) and opens the page as the row does:
@@ -2018,11 +2119,13 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   (`s_procLayout`), so Back returns to the row. On the page `statesProc` takes it before Back and
   closes the page into the game (`statesKeyClose`: the pictures released, what changed saved, the
   cancel sound, `la_host_resume_play` and the region's play layout, `closeForDebugMenu`'s way). The
-  cursor of the pause menu is not moved to the row when F6 opens the page (`gameCursorOn` would
-  leave the next pause on the row after an F6 close); Back puts it there as for the row. A latch
+  cursor of the pause menu is not moved to the row when the shortcut opens the page (`gameCursorOn`
+  would leave the next pause on the row after a shortcut close); Back puts it there as for the row. A latch
   older than 60 frames (`ST_KEY_TICKS`) is dropped with a line. Ignored on the title (stage up to
   the region's `stage_title`), without the host, in photo mode, where Start cannot pause
-  (`enable_game_pause`), on any other screen and on Android.
+  (`enable_game_pause`) and on any other screen. Android is not excluded: when the key was F6
+  alone, a keyboard key on a phone, the page was refused there; as a row it can be a controller's
+  button, which a phone has.
 - **Cards** (`buildStatesPage`): the header, then four cards `ST_PITCH` (44) field lines apart from
   line `ST_Y0` (40): an image row 72 x 54 at x 40 (`lt_ext_add_image`; the picture drawn at its own
   shape inside it, centred: `lt_ext_image_fit`, a 16:9 picture as wide as the tile with bands above
@@ -2107,7 +2210,11 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   one sprite from an atlas, centred in its disc box within a tenth of a unit (under half an output
   pixel) and wholly inside it, at the art's aspect, the size its group's fit for that box gives
   it (`pad_glyphs_fit_box`), the cell inside the atlas holding the
-  art, the sprite's colour and the packet's blend.
+  art, the sprite's colour and the packet's blend; with R1 on a full-pull picture
+  (`pad_glyphs_set_source_override`) under PlayStation, R1's row alone a text row and one sprite
+  from the source pictures' atlas inside its box and centred at that picture's own fit, the other
+  nine rows the texture path; under Xbox the same sprite, its draw key differing from the Xbox
+  picture's once the override is cleared.
 - `pad_glyphs` (`test/pad_glyphs_test.c`): the button pictures' core, CPU only
   ([Button pictures](#button-pictures)): every set's eight pieces read (Xbox and Nintendo ten with
   LS and RS, the Wii Classic Controller's stick presses missing and falling back), every piece at
@@ -2123,7 +2230,14 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   bowls' clear ones, the holes without fill); a ring of two same-way squares, empty with `evenodd`
   and filled without; the 40 x 24 LB's and 24 x 32 b's ink boxes and sizes; the absolute path forms
   drawing as the relative ones; broken files refused, their set incomplete and refused as the style
-  in force. Every sample point comes from the file's path data.
+  in force; every set piece's raster at 24 and 96 rows equal to its hash from before the reader
+  took gradients and two paths; the full-pull pictures at 24 and 96 rows (their ink boxes, the
+  letter's grey and black stroke, the burst's gradient worked out at a texel near its centre and at
+  its tip, the burst over the letter's foot); two paths, two rules and a gradient read, with and
+  without its matrix alike, and each new refusal with its named reason; the source override with
+  PlayStation and with Xbox in force (drawn, its aspect, height, own fit and draw key, the group
+  untouched, cleared, out of range, a refused picture never drawn) and the source atlas. Every
+  sample point comes from the file's path data.
 - `strings_complete` (`test/strings_complete_test.c`): every table defines every id with the
   English entry's conversions, the serial notes on every disc, the sheet language, the menu
   language's rule, the Japanese line-break rules.
@@ -2187,7 +2301,13 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   at its limit, and every button at 0.5 and 2 times its size giving pictures 0.5 and 2 times as
   large within a pixel, `ui__touch_art_quad`; then L3 and R3 on the screen, `ico_touch_gate_set`:
   their LS and RS art with Xbox and Nintendo, centred on the button and inside its circle, none
-  with PlayStation or the Wii Classic Controller).
+  with PlayStation or the Wii Classic Controller). The full-pull pictures (set directly with
+  `pad_glyphs_set_source_override`) under PlayStation: the prompt line with R1's
+  (`settings_pad_glyphs_r_full.png`: one sprite from the source pictures' atlas in R1's box and
+  centred, most of its pixels not the stand-in sheet's, every pixel outside that box the
+  PlayStation frame's); photo mode's panel with R1's and L3's (six sheet pictures, two from the
+  source pictures, R1's on its disc box); the touch buttons with Xbox and R1's set: the same art
+  zones, R1's quad and pixels unchanged, the override still set after the draw.
 - `settings_jpn`, `settings_extras_jpn`, `settings_extra_jpn`, `settings_render_jpn` (each program
   with `jpn`): the Japanese disc over the fixture's tables at its numbers (`fxLayout`, `fxRow`):
   the rows it has not and the Menu language row, Circle confirming and Cross or Triangle going

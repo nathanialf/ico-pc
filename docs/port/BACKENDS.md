@@ -226,7 +226,11 @@ The OpenGL window gets a double-buffered pixel format without depth, stencil or 
 4.3 core context attributes before `SDL_CreateWindow` (`window_gl_attributes`), since WGL and GLX
 pick the pixel format with the window; `gl_device.c` sets the context attributes again (with its
 debug flag, and 4.2 core when 4.3 is refused: [OpenGL 4.2](#opengl-42)) and refuses a window made
-without `SDL_WINDOW_OPENGL`. Android and iOS link Vulkan only.
+without `SDL_WINDOW_OPENGL`. Android links Vulkan and OpenGL ES (no desktop OpenGL); iOS links
+Vulkan only. An OpenGL ES window gets the ES profile's 3.2 attributes instead, and on Linux
+SDL's `SDL_OPENGL_ES_DRIVER` hint, so the X11 driver makes the context through EGL with the
+system's OpenGL ES library rather than an ES profile of GLX (`window_gles_attributes`,
+`port/platform/window_gles.c`; [PLATFORM.md](PLATFORM.md#opengl-es-on-android)).
 
 4. During the run, Options > Graphics > Apply switches to the row's backend in the process: the
    renderer is suspended, the window made again with the new backend's flags (`window_create`,
@@ -244,7 +248,11 @@ library's `rhi_backend()` then answers `RHI_BACKEND_OPENGL_ES` (5, "OpenGL ES" i
 instead of `RHI_BACKEND_OPENGL`.
 
 - Built by `ICO_RHI_OPENGL_ES` (`port/rhi/CMakeLists.txt`): on where `ICO_RHI_OPENGL` is on by
-  default, off on Android and Apple targets; either option builds the library. The dispatcher
+  default, off by default on Android and Apple targets, where the `android-arm64` and
+  `linux-arm64` presets and `android/app/build.gradle` turn it on with `ICO_SHADERS_GLSL_ES`
+  (`tools/check_android_build.py`, ctest `android_build_check`, keeps the preset and Gradle's
+  arguments the same and the manifest's `glEsVersion` feature not required); either option
+  builds the library. The dispatcher
   lists the table (`ICO_RHI_HAVE_GLES`) on Linux and Android only, last; a Windows build compiles
   both tables and lists no OpenGL ES, so its Graphics API row never shows it.
 - Chosen by the player only: `[video] backend = "opengles"` (or `gles`) or the Graphics API row,
@@ -260,7 +268,8 @@ instead of `RHI_BACKEND_OPENGL`.
   `RHI_BACKEND_OPENGL` alone outside `port/rhi`, a `case RHI_BACKEND_OPENGL:` with no OpenGL ES
   case beside it, or an OpenGL ES name in the fallback order; the sites that must tell the two
   apart are listed with their reasons in `tools/check_gl_kind_allow.txt` (the shader column, the
-  device table's value assert, the desktop window's 4.3 core attributes).
+  device table's value assert); the window's attributes tell the two apart by
+  `RHI_BACKEND_OPENGL_ES` first and `rhi_backend_is_gl` after (`window_create`).
 - The device profile: OpenGL ES takes the OpenGL class's column (`RHI_DT_OPENGL_ES` maps to
   `RHI_DT_CLASS_OPENGL` in `rhi_device_table.c`), and `rd__profile_init` says so once a start:
   `rd: profile: OpenGL ES takes the OpenGL column of the device table (no column of its own yet)`.

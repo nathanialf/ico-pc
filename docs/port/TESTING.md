@@ -1057,6 +1057,14 @@ tell the two apart on purpose are listed with a reason each in `tools/check_gl_k
 an entry that matches nothing fails too. `gl_kind_selftest` runs its rules on fixed sources.
 Python only, no build.
 
+`android_build_check` runs `tools/check_android_build.py`: the `android-arm64` preset's
+`ICO_RHI_*` and `ICO_SHADERS_*` cache variables (with those it inherits) and
+`android/app/build.gradle`'s `-D` arguments name the same variables with the same values (a
+variable in one alone fails), and `AndroidManifest.xml` keeps the Vulkan version feature
+required and, with `ICO_RHI_OPENGL_ES` on, one `android:glEsVersion="0x00030001"` feature not
+required (none with it off) ([BACKENDS.md](BACKENDS.md#opengl-es)). `android_build_selftest`
+runs its rules on fixed texts. Python only, no build.
+
 `cmake_policy_check` runs `tools/check_cmake_policy.py`: every script a CMake file or a `tools/`
 shell script runs with `cmake -P` opens with `cmake_policy(VERSION 3.10)` (or a later version). A
 `-P` script starts with no policy set: CMake 3.31 (the build host's) then reads every policy unset,
@@ -1167,6 +1175,11 @@ recorded hash must pass with no cause line.
   `strings_sync` until every community table has the new row's line in its end block with the
   current English quoted (`tools/strings_sync.py --write` / `--refresh-comments`;
   `strings_sync_selftest` checks the tool's parse on fixed inputs). A new
+  game button, action or controller source (`target_names`, `gp_names`) needs a button picture
+  (`port/ui/pad_glyphs.cmake`) or a row with its reason in `tools/check_button_pictures_allow.txt`,
+  or `button_pictures` fails (`tools/check_button_pictures.py --check`; a row left behind for
+  something that has a picture fails too; `button_pictures_selftest` checks the rules on fixed
+  inputs). A new
   Japanese character needs `tools/subset_font_ja.py` run again (`font_subset_ja` fails until it
   is), a new Hangul syllable `tools/subset_font_ko.py` (`font_subset_ko`), a new character of the Chinese
   table `tools/subset_font_zh.py` (`font_subset_zh`), a community translation's character outside

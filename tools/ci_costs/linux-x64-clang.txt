@@ -43,6 +43,8 @@ backup 0.04
 bench_held 0.00
 bench_plan 0.00
 bones_ladder 0.00
+button_pictures 0.03
+button_pictures_selftest 0.03
 camera_reset 0.00
 camera_wall 0.00
 camera_wall_stage 0.00
@@ -1582,6 +1584,7 @@ shaders_table 0.01
 shadow_clip 0.00
 shadow_spawn 0.00
 share_report 0.01
+shortcuts 0.00  # estimate: by hand (A-KEYS), this suite's key_hold line: 0.001 s local (hand-built from the integration build's objects), CPU only, a few made-up presses
 sim_keys 0.00
 slice_watch 0.00  # estimate: by hand, a CPU-only table test like slow_judge's (not yet measured)
 slow_judge 0.00
@@ -1654,6 +1657,9 @@ test_paths_check 2.48
 test_paths_selftest 0.02
 gl_kind_check 0.30  # estimate: by hand (ESKIND), not measured in CI: a Python scan of port/, 0.21 s locally
 gl_kind_selftest 0.05  # estimate: by hand (ESKIND), not measured in CI: Python on fixed sources, under 0.1 s locally
+gl_switch_rule 0.01  # estimate: by hand (ESWIN), not measured in CI: a CPU program, 0.001 s locally
+android_build_check 0.10  # estimate: by hand (ESWIN), not measured in CI: Python reads three files, 0.02 s locally
+android_build_selftest 0.05  # estimate: by hand (ESWIN), not measured in CI: Python on fixed texts, under 0.1 s locally
 texpack 0.30
 texpack_disc 0.00
 texpack_e2e 0.00

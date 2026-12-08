@@ -6,7 +6,9 @@
  * SDL_GamepadType (mirrored in pad_kind.h, checked against SDL by
  * input_sdl.c's _Static_asserts) to its kind, values out of range, and the
  * kind the reported presses leave (keyboard, mouse and touch give
- * PlayStation), with the changes counted once per change.
+ * PlayStation), with the changes counted once per change; whether the
+ * last press came from a controller (ico_input_last_press_from_pad: not
+ * before any, not after a key, a mouse button or a touch).
  */
 #include <stdio.h>
 
@@ -70,22 +72,32 @@ int main(void)
     ico_pad_kind_reset();
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION && ico_pad_kind_changes() == 0,
           "PlayStation before any press");
+    CHECK(!ico_input_last_press_from_pad(), "no controller press before any press");
     ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "keyboard");
     CHECK(ico_pad_kind_changes() == 0, "the keyboard first: no change");
+    CHECK(!ico_input_last_press_from_pad(), "the keyboard: not a controller");
+    ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "ps5");
+    CHECK(ico_pad_kind_changes() == 0 && ico_input_last_press_from_pad(),
+          "a PS5 pad's press: a controller, the kind unchanged");
+    ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "keyboard");
+    CHECK(!ico_input_last_press_from_pad(), "the keyboard again: not a controller");
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_XBOXONE), "xboxone");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_XBOX && ico_pad_kind_changes() == 1,
           "an Xbox One pad's press: Xbox");
+    CHECK(ico_input_last_press_from_pad(), "an Xbox One pad's press: a controller");
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_STEAM), "steam");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_XBOX && ico_pad_kind_changes() == 1,
           "a Steam pad after it: Xbox still, no change");
     ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "touch");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION && ico_pad_kind_changes() == 2,
           "a touch: PlayStation");
+    CHECK(!ico_input_last_press_from_pad(), "a touch: not a controller");
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_NINTENDO_SWITCH_PRO), "switch_pro");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_NINTENDO && ico_pad_kind_changes() == 3,
           "a Switch Pro Controller: Nintendo");
     ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "mouse");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION, "a mouse button: PlayStation");
+    CHECK(!ico_input_last_press_from_pad(), "a mouse button: not a controller");
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT),
                             "joycon_left");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION && ico_pad_kind_changes() == 4,
@@ -98,6 +110,8 @@ int main(void)
         ico_input_note_pad_kind(i % 2 ? ICO_PAD_KIND_PLAYSTATION : ICO_PAD_KIND_XBOX, "test");
     }
     CHECK(ico_pad_kind_changes() == 250, "%u changes", ico_pad_kind_changes());
+    ico_pad_kind_reset();
+    CHECK(!ico_input_last_press_from_pad(), "a fresh start: no controller press");
 
     if (s_fail) {
         fprintf(stderr, "pad_kind_test: %d failures\n", s_fail);

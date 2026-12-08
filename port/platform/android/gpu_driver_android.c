@@ -445,6 +445,9 @@ void ico_gpu_driver_android_init_failed(void)
 
 void ico_gpu_driver_android_presented(void)
 {
+    if (rhi_backend() != RHI_BACKEND_VULKAN) {
+        return; /* OpenGL ES's presents are not the package's (a package is Vulkan's) */
+    }
     if (SDL_GetAtomicInt(&s_custom) && SDL_GetAtomicU32(&s_firstPresentMs) == 0) {
         /* never 0 once set; the first one wins */
         (void)SDL_CompareAndSwapAtomicU32(&s_firstPresentMs, 0, (Uint32)SDL_GetTicks() | 1u);
@@ -478,7 +481,10 @@ void ico_gpu_driver_android_device_lost(void)
     window_diag179_device_lost();
 #endif
 
-    if (!SDL_GetAtomicInt(&s_custom) || !SDL_CompareAndSwapAtomicInt(&s_done, 0, 1)) {
+    /* a package is Vulkan's: a loss on OpenGL ES (a switch from it in
+       play) is not the package's */
+    if (!SDL_GetAtomicInt(&s_custom) || rhi_backend() != RHI_BACKEND_VULKAN ||
+        !SDL_CompareAndSwapAtomicInt(&s_done, 0, 1)) {
         return;
     }
     const Uint32 first = SDL_GetAtomicU32(&s_firstPresentMs);
@@ -861,7 +867,8 @@ const char *ico_gpu_driver_android_hang_note(void)
 {
     /* English, as the boxes it ends are (one language in a box); the
        Options rows keep the menu's language */
-    return s_onStock && ico_gpu_driver_android_supported()
+    /* the Turnip suggestion is for the phone's own Vulkan driver */
+    return s_onStock && rhi_backend() == RHI_BACKEND_VULKAN && ico_gpu_driver_android_supported()
                ? ui_str_in(UI_LANG_EN, UI_STR_GPU_HANG_TURNIP)
                : NULL;
 }

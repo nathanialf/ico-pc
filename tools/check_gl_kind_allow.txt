@@ -5,4 +5,3 @@
 # The snippet is a piece of the comment-stripped, space-collapsed line. An
 # entry that matches nothing is stale and fails the check.
 port/render/rd_profile.c  compare  (int)RHI_BACKEND_OPENGL == RHI_DT_OPENGL  --  the static assert that the kind values are the device table's (OpenGL ES has its own term beside it)
-port/platform/window_host.c  compare  if (rhi_backend() == RHI_BACKEND_OPENGL) {  --  window_create's desktop OpenGL attributes (4.3 core profile); an OpenGL ES window's attributes are the OpenGL ES window work's, not these

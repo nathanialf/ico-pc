@@ -335,14 +335,15 @@ static void addIcon(UiHudSet *set, UiHudItem *it, HudBtn b, int keyboard)
         return;
     }
     /* L3 and R3 have no picture on the disc's sheets: the set in force's
-       where it has one (Xbox, Nintendo: LS, RS) drawn in the word's place,
-       else the word */
+       where it has one (Xbox, Nintendo: LS, RS), or a full-pull picture
+       (settings_pads.h), drawn in the word's place, else the word */
     if ((b == BTN_L3 || b == BTN_R3) &&
-        pad_glyphs_has(b == BTN_L3 ? PAD_GLYPHS_L3 : PAD_GLYPHS_R3)) {
+        pad_glyphs_draws(b == BTN_L3 ? PAD_GLYPHS_L3 : PAD_GLYPHS_R3)) {
         ic->piece = b == BTN_L3 ? PAD_GLYPHS_L3 : PAD_GLYPHS_R3;
     }
     /* the disc's picture where its sheet has one, or the button pictures'
-       art while a set is in force (layout_ext.h lt_ext_glyph_available) */
+       art while a set is in force or the button shows a full-pull picture
+       (layout_ext.h lt_ext_glyph_available) */
     if (kBtn[b].glyph >= 0 && lt_ext_glyph_available(kBtn[b].glyph)) {
         ic->glyph = kBtn[b].glyph;
         return;
@@ -487,15 +488,16 @@ float ui__photo_hud_fit(const UiHudItem *items, int n, float *size, float room, 
     return w;
 }
 
-/* The button pictures' art (pad_glyphs.h) while a set is in force, in the
-   disc glyph's box at the same place (its left edge x, its middle on mid):
+/* The button pictures' art (pad_glyphs.h) while a set is in force or the
+   button shows a full-pull picture (pad_glyphs_draws), in the disc glyph's
+   box at the same place (its left edge x, its middle on mid):
    its ink fitted inside the box and centred on it (lt_ext_art_fit), so the
    panel's gaps between pictures and words stay, rasterised at the size it
    is shown on the output (the overlay's pixels per y unit); 1 when drawn,
    0 to draw the disc's picture instead. */
 static int hudArt(int glyph, float x, float mid, float size)
 {
-    if (!pad_glyphs_active()) {
+    if (!pad_glyphs_draws(glyph)) {
         return 0;
     }
     int w = 0, h = 0;

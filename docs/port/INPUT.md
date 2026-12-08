@@ -16,18 +16,19 @@ others.
 | `port/input/bindings.c` | the default bindings and their config text, names, the per-vsync binding step, the mouse camera's stick |
 | `port/input/input_config.c` | `config.toml`'s `[input]` and `[gameplay]` onto the bindings, the live table, the remap screen's capture and writer; `[touch]` onto the live layout edits and back |
 | `port/input/kb2.c` | the keyboard for player 2: Yorda's keys onto libpad port 1, masked for port 0, port 1's presence, her rows |
+| `port/input/shortcuts.h`, `shortcuts.c` | the shortcuts (Save state, Load state, Save states page, Achievements page): the press latch the window takes, the press and summary lines' text (see [The shortcuts](#the-shortcuts)) |
 | `port/input/keys.def` | the keyboard keys a binding can name, with their SDL scancodes |
 | `port/input/vpad.c` | the virtual pad's arithmetic: merge, dead zone, stick fix, mirror, quantisation |
 | `port/input/pad_host.c` | libpad: the DualShock 2 the game reads |
 | `port/input/pad_script.h`, `pad_script.c` | the pad script reader and its timeline |
 | `port/input/pad-boot.txt` | a pad script from power-on through the boot signs and the title to New Game |
 | `port/input/input_record.h`, `input_record.c` | the pad recording |
-| `port/input/mouse_look.h`, `mouse_look.c` | the mouse capture rule, Escape's button, whether Start opens the pause menu (F6), photo mode's look accumulator |
+| `port/input/mouse_look.h`, `mouse_look.c` | the mouse capture rule, Escape's button, whether Start opens the pause menu (the page shortcuts), photo mode's look accumulator |
 | `port/input/mouse_camera.h`, `mouse_camera.c` | the mouse camera's speed and range for the game's hand camera |
 | `port/input/pointer.h`, `pointer.c` | the mouse pointer in the menus |
 | `port/input/touch.h`, `touch.c` | the touch overlay's input mapper |
 | `port/input/key_hold.h`, `key_hold.c` | a key pressed and let go before the game read the pad, kept down until that read |
-| `port/input/pad_kind.h`, `pad_kind.c` | the kind of controller pressed last (`ico_input_last_pad_kind`): SDL's gamepad types mapped, for the button pictures |
+| `port/input/pad_kind.h`, `pad_kind.c` | the kind of controller pressed last (`ico_input_last_pad_kind`): SDL's gamepad types mapped, for the button pictures; whether the last press came from a pad (`ico_input_last_press_from_pad`) |
 | `port/input/trigger_stages.h`, `trigger_stages.c` | Trigger stages: each analog trigger's half pull and full pull, per pad, their merge, the capture on release, the log line's text |
 | `port/input/trigger_feel.h`, `trigger_feel.c` | the resistance step on a DualSense's staged trigger: the 47-byte effects packet, the gate, the change-only sending per slot, the clear at close and quit, the rumble's re-send after a packet |
 | `port/input/pad_caps.h`, `pad_caps.c` | what each connected controller can do, one record a gamepad slot: SDL type, RGB light, connection, trigger kinds, trigger rumble; the any-pad queries and the `ICO_PAD_FAKE` test fake |
@@ -92,7 +93,10 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
   and in the headless build, it is PlayStation. `pad_kind.h` mirrors SDL 3.4.18's
   `SDL_GamepadType` values so the mapping's test needs no SDL; `input_sdl.c` checks each with
   `_Static_assert`. A change writes `input: last pad kind Xbox (was PlayStation; the press:
-  xboxone), change 1` (the first 8, then every 100th). The buttons are read by position
+  xboxone), change 1` (the first 8, then every 100th). `ico_input_last_press_from_pad` says
+  whether that last press came from a pad (every report but `keyboard`, `mouse` and `touch`; 0
+  before any press and in the headless build): the full-pull pictures follow it
+  ([Trigger stages](#trigger-stages)). The buttons are read by position
   (`SDL_GAMEPAD_BUTTON_SOUTH` is Cross on every pad, SDL_gamepad.h's button comment: B on a
   Switch pad, A on an Xbox pad) and the port sets no hint that trades them, so the pictures are
   mapped by position too.
@@ -327,6 +331,10 @@ gamepad layout (`south`, `leftshoulder`, `dpup`, `lefttrigger`, the extra button
 `misc6`, the half-axes `leftx-` .. `righty+`, the full pulls `lefttrigger_full` and
 `righttrigger_full`, ...; `gp_names`).
 
+A new target or controller source needs a button picture (`port/ui/pad_glyphs.cmake`) or a row
+with its reason in `tools/check_button_pictures_allow.txt`: the `button_pictures` test fails
+without one.
+
 `ico_bindings_step` (`port/input/bindings.c`):
 
 - Gamepad: a source is down at half its range or more (the triggers through their stages while
@@ -358,7 +366,9 @@ same on every platform and live as config text, parsed by the same code as a pla
 
 The rows live in `[input.kb]`, `[input.mouse]` and `[input.pad]`, one key per target name (`l2`,
 `r2`, `l1`, `r1`, `triangle`, `circle`, `cross`, `square`, `select`, `l3`, `r3`, `start`, `up`,
-`right`, `down`, `left`, `lstick_up` .. `rstick_right`, and `hint`, an action: see below), the value a name, a comma list or an
+`right`, `down`, `left`, `lstick_up` .. `rstick_right`, `hint`, an action: see below, and the four
+shortcuts `state_save`, `state_load`, `states_page`, `achievements_page`: [The
+shortcuts](#the-shortcuts)), the value a name, a comma list or an
 array of names, or `"none"`; `[input.kb]` also has `walk`. `[input.kb2]` holds Yorda's keys (her
 rows' target names, the d-pad's and `walk`, keys only, every row empty by default) and `[input] keyboard_p2`
 turns them on ([below](#the-keyboard-for-player-2)). The default rows are in
@@ -385,17 +395,68 @@ in `ico_input_write_bindings`; the `input` test covers the parse, and
 
 `port/input/keys.def` lists the keys a binding can name as `KEY(ID, "config name", SDL
 scancode)`: physical positions, so WASD stays WASD on any layout. Escape, Android's Back and
-Alt+Enter are reserved and not listed (`port/input/keys.def`, header comment).
+Alt+Enter are reserved and not listed, nor are F11 and F12, the window's own keys
+([PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)); F5 to F10 are listed after the keys that were
+there before them, so no key's number changed (`port/input/keys.def`, header comment).
 
 `port/input/input_config.c` applies `config.toml`'s `[input]` keys and `[gameplay] stick_fix`
 (`ico_input_apply_toml`), owns the live table the Settings menu's remap screen edits in place
 (`ico_input_live_bindings`; a change applies on the next vsync), records every new press for the
 remap screen's capture (`ico_input_note_press`, `ico_input_last_press`), binds one source with
 swap semantics (`ico_bindings_assign`: one key, one action; the target that loses the source
-receives the old row), and writes the tables back through `port/config` for each row or setting
+receives the old row, unless it is a shortcut row, which is left without the source), and writes the tables back through `port/config` for each row or setting
 that differs from the default or is already in the file (`ico_input_write_bindings`). It is kept
 apart from `bindings.c` so that a build without `config.toml` does not pull in the TOML reader
 (`port/input/input_config.c`, header comment). The remap screen itself is [UI.md](UI.md)'s.
+
+### The shortcuts
+
+Four targets after `hint` are actions of the port, not pad buttons (`port/input/input.h`,
+`ICO_T_SHORTCUT_FIRST` .. `ICO_T_SHORTCUT_FIRST + ICO_T_SHORTCUTS - 1`): `state_save` (save
+states' slot 1), `state_load` (slot 1), `states_page` (the Save states page) and
+`achievements_page` (the Achievements page). Their defaults are `[input.kb]` `state_save = "F5"`,
+`state_load = "F9"` and `states_page = "F6"`; the Achievements page has none, and no shortcut has a
+mouse or gamepad default (`default_text`). Options > Controls > Remap controls lists them under the
+heading "Shortcuts" ([UI.md](UI.md)). A file that never changed them gains no line: the writer
+writes a row only when it differs from the default or the file names it (`ico_input_write_bindings`).
+Yorda's keys have no shortcut rows (`ico_kb2_row_read` refuses them: `input: ignoring
+"kb2.state_save" ...`).
+
+Delivery, as for the hint:
+
+- `ico_bindings_step` sets `IcoBindings.shortcut_down`, bit n for a held source of shortcut n: the
+  gamepad's while the gamepad is on, the mouse's while the mouse is on, and the keyboard's always,
+  whatever `[input] keyboard` says (F5, F9 and F6 worked with the keyboard off when they were
+  fixed keys, so they still do). `shortcut_pad_positional` bit n says every held source of it is a
+  gamepad source whose default target is a face button or the d-pad (`gp_default_target`,
+  `POSITIONAL_BITS`). A shortcut has no bit in the pad frame or the menus' word: a gamepad source
+  bound to a shortcut alone gives the menus nothing, except a face or d-pad source, which the menus
+  always read by position (`gp_menu_word`).
+- `input_sdl.c` hands the bits of the first player's step (the keyboard, the mouse and slot 0's
+  pad, `ico_kb2_player1_raw`) to `ico_shortcuts_note` (`port/input/shortcuts.c`), which latches the
+  press edges; player two's step works on a copy of the bindings and is never noted, so the second
+  controller never fires a shortcut.
+- The window's main pump takes the latch after `ico_input_sdl_update`
+  (`port/platform/window_host.c` (`shortcut_dispatch`); [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)).
+
+The rules: nothing while `ui_settings_shortcut_blocked` gives a reason (Remap controls waiting for
+a press or in the ticks after one, the touch layout editor, the game's Button configuration
+screen); outside play (`ico_start_opens_pause` 0) a press whose bit is positional is dropped, so a
+face button or d-pad direction given to a shortcut keeps its menu meaning in the menus; Save state
+and Load state then go to `ico_state_request_save(1)` / `ico_state_request_load(1)`, whose own
+rules and notices decide; the two pages go to `ui_settings_states_key` /
+`ui_settings_achievements_key`, and when that asks for Start (in play) the window taps it through
+the Escape latch (below). On Android the pages open as on a computer (a controller's button, or a
+hardware keyboard's key).
+
+The log lines: `input: shortcuts: save state F5, load state F9, save states page F6, achievements
+page none` at start and after a remap that changed them is saved (keys by name, `mouse <button>`,
+`pad <source>`, several joined by ` / `; written only when the text changed:
+`ico_shortcuts_log`); `input: shortcut <name> pressed (<keyboard|mouse|pad> <source>) (<n> this
+run)` for each press; `shortcut: <Name> ignored: <why>` for a press dropped by the rules above; the
+pages' own `shortcut: Save states page ...` and `shortcut: Achievements page ...` lines
+([UI.md](UI.md)). Each kind: the first `ICO_SHORTCUT_LINES_FIRST` (8), then every
+`ICO_SHORTCUT_LINES_EVERY`-th (100).
 
 ### The keyboard for player 2
 
@@ -525,7 +586,12 @@ merged press of the trigger is not noted. Off, a trigger is noted on its press a
 The remap page names the plain triggers "L2 (half)" and "R2 (half)" while the option is on and the
 full pulls "L2 (full)" and "R2 (full)" (`port/ui/settings_remap.c` (`ui__pad_source_name`)). The
 game's own button pictures and prompts show the PS2 button a source is bound to, never the source,
-as for any remap.
+as for any remap, with one exception: while the option is on and a pad was pressed last
+(`ico_input_last_press_from_pad`), a PS2 button whose first gamepad source
+(`ico_bindings_pad_first_source`: the first set place of its `gp` row, the one the remap page lists
+first) is `lefttrigger_full` or `righttrigger_full` shows that trigger's full-pull picture in the
+prompts and photo mode, on any pad and under any Button pictures set
+([UI.md](UI.md#the-setting), `ui_settings_pads_frame`).
 
 `trigger_stages` is not a simulation key (`ICO_SIM_KEYS`, `port/platform/sim_keys.c`): a pad
 recording keeps the frame after the bindings ([Recordings](#recordings)), so a replay does not
@@ -882,8 +948,8 @@ press and held until the release, and a press lasts at least two steps
 (`ICO_ESCAPE_TAP_STEPS`), since the game reads the pad every second vsync (`ico_escape_latch`,
 `ico_escape_take`).
 
-F6 (the Save states page, [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)) uses the same latch
-for its Start in play: a press and a release at once, so Start stays on the pad for those two
+The two page shortcuts ([The shortcuts](#the-shortcuts)) use the same latch for their Start in
+play: a press and a release at once, so Start stays on the pad for those two
 steps. It asks first `ico_start_opens_pause`: play as for Escape's Start and the play layout itself,
 not a scene's layout, where Start would skip the scene (`port/input/mouse_look.c`).
 
@@ -1184,12 +1250,12 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 
 | test | checks |
 | --- | --- |
-| `input` (`input_test.c`) | binding resolution from config text, the keyboard for player 2 (`test_kb2`: switch off, both pads as before the switch to the byte; on, Yorda's keys and walk key on port 1 only through libpad and let go for Ico; the presence rule, on with none bound not connected; one key, one row; a key released from her rows for Ico; `[input.kb2]` lines read for her rows and the d-pad only (`kb2.start`, `l2`, `hint`, `rstick_up` ignored); `[input.kb2]` and `keyboard_p2` read, written only once bound, a config without them saved back byte for byte), the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button |
+| `input` (`input_test.c`) | binding resolution from config text, the keyboard for player 2 (`test_kb2`: switch off, both pads as before the switch to the byte; on, Yorda's keys and walk key on port 1 only through libpad and let go for Ico; the presence rule, on with none bound not connected; one key, one row; a key released from her rows for Ico; `[input.kb2]` lines read for her rows and the d-pad only (`kb2.start`, `l2`, `hint`, `rstick_up` ignored); `[input.kb2]` and `keyboard_p2` read, written only once bound, a config without them saved back byte for byte), the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button, a target's first gamepad source (`ico_bindings_pad_first_source`: the first set place, none for an empty row or a target out of range) |
 | `input_record` (`input_record_test.c`) | the recording's line format, the round trip through the script reader over a long session, the "only when it changes" rule, a second read in a tick, the poll's timing, a scripted session recorded through libpad and loaded back |
 | `touch` (`touch_test.c`) | the mapper's layouts over phones, a notch, foldables, a tablet and monitors at every size, the hinge rule, the floating stick, the d-pad and face buttons, sliding, cancel, the look pad's decay, hiding and fades, the merged pad with the stick fix off and on |
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
-| `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each |
+| `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each, and whether the last press came from a pad (`ico_input_last_press_from_pad`) |
 | `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; both players' paths with two and three pads, option on and off (another slot's pull, light or full, never reaches player 1; slot 1's reaches player 2 alone; slot 0's reaches player 1 alone; a lone pad in slot 1); the extra buttons bound to nothing reaching the remap capture only (not photo mode's prompts or the controller kind), bound ones counting as presses; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
 | `trigger_feel` (`trigger_feel_test.c`) | the resistance step through a fake sender: the packet byte for byte (each trigger's step and clear, both in one, a step and a clear in one, nothing to send), the gate (a Steam Input stand-in, another maker's PS5 pad, a DualShock 4, an Xbox pad), nothing with the option off, one packet per change and none while it stays, the clear when the binding or the option goes, at close and at quit, a slot reopened, a refusal stopping the slot until it reconnects, the rumble's re-send at once after a packet with a changed low bit (twice in a row, the high motor alone, a value of 1, none with no rumble, none after a refusal), the log text |
 | `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots from the real type), the properties read again after the open (a light appearing, the connection, trigger rumble; types and triggers kept), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot); the start summary's controller field with four fake pads with long names (whole records or none in every room from the least to 448 bytes, the ones left out counted, the summary's later fields never cut whatever the other fields take) |

@@ -37,7 +37,7 @@ typedef struct {
     /* Gameplay > Light sword colour (both entries): the disc has the
        light sword's kinds 8 and 9 (ico_variant_offered); Stick on every disc */
     int lightSword;
-    /* Controls > Remap controls > Ask Yorda for a hint: the discs with the
+    /* Controls > Remap controls > Ask Yorda for a hint (after the shortcuts): the discs with the
        hint system (not the North American disc or the 2001 builds) */
     int hints;
     /* Hard's Shadow toughness (plan "Presets"); whether the disc offers
@@ -303,9 +303,16 @@ static void checkTitleRows(const Expect *e)
           "%s: no Debug menu or Free movement row without Developer mode", e->slug);
 }
 
-/* Controls > Remap controls ends with Ask Yorda for a hint on the discs with
-   hints, then Reset to defaults and Back; the other discs go from the right
-   stick's last direction straight to Reset */
+/* Controls > Remap controls: the right stick's last direction, the
+   "Shortcuts" heading (the cursor skips it, both ways), Save state, Load
+   state, Save states page, Achievements page, then Ask Yorda for a hint on
+   the discs with hints, then Reset to defaults and Back; the other discs go
+   from the Achievements page straight to Reset */
+static const char *curText(int remapL)
+{
+    return lt_ext_row_text(lt_ext_layout(remapL)->curItem);
+}
+
 static void checkHintRemap(const Expect *e)
 {
     useConfig("version = 1\n[ui]\nlanguage = \"en\"\n");
@@ -317,20 +324,34 @@ static void checkHintRemap(const Expect *e)
     for (int i = 0; i < ICO_T_RSTICK_RIGHT; i++) {
         press(0x4000); /* from Cross to the right stick's Right: 23 steps */
     }
-    CHECK(strcmp(lt_ext_row_text(lt_ext_layout(remapL)->curItem), "Right stick right") == 0,
-          "%s: the 24th row is the right stick's Right (\"%s\")", e->slug,
-          lt_ext_row_text(lt_ext_layout(remapL)->curItem));
+    CHECK(strcmp(curText(remapL), "Right stick right") == 0,
+          "%s: the 24th row is the right stick's Right (\"%s\")", e->slug, curText(remapL));
+    static const char *const kAfter[] = {"Save state", "Load state", "Save states page",
+                                         "Achievements page"};
+    for (int i = 0; i < 4; i++) {
+        press(0x4000);
+        CHECK(strcmp(curText(remapL), kAfter[i]) == 0, "%s: then %s (\"%s\")", e->slug, kAfter[i],
+              curText(remapL));
+        if (i == 0) {
+            /* the heading above it shows, and is not a stop on the way up */
+            CHECK(rowWithText(UI_PAGE_REMAP, "Shortcuts") >= 0, "%s: the Shortcuts heading shows",
+                  e->slug);
+            press(0x1000);
+            CHECK(strcmp(curText(remapL), "Right stick right") == 0,
+                  "%s: Up from Save state passes the heading (\"%s\")", e->slug, curText(remapL));
+            press(0x4000);
+            CHECK(strcmp(curText(remapL), "Save state") == 0, "%s: Down again: Save state (\"%s\")",
+                  e->slug, curText(remapL));
+        }
+    }
     press(0x4000);
-    CHECK(strcmp(lt_ext_row_text(lt_ext_layout(remapL)->curItem),
-                 e->hints ? "Ask Yorda for a hint" : "Reset to defaults") == 0,
-          "%s: after the right stick: %s (\"%s\")", e->slug,
-          e->hints ? "Ask Yorda for a hint" : "Reset to defaults",
-          lt_ext_row_text(lt_ext_layout(remapL)->curItem));
+    CHECK(strcmp(curText(remapL), e->hints ? "Ask Yorda for a hint" : "Reset to defaults") == 0,
+          "%s: after the shortcuts: %s (\"%s\")", e->slug,
+          e->hints ? "Ask Yorda for a hint" : "Reset to defaults", curText(remapL));
     press(0x4000);
-    CHECK(strcmp(lt_ext_row_text(lt_ext_layout(remapL)->curItem),
-                 e->hints ? "Reset to defaults" : "Back") == 0,
+    CHECK(strcmp(curText(remapL), e->hints ? "Reset to defaults" : "Back") == 0,
           "%s: then %s (\"%s\")", e->slug, e->hints ? "Reset to defaults" : "Back",
-          lt_ext_row_text(lt_ext_layout(remapL)->curItem));
+          curText(remapL));
 }
 
 static void checkPauseRows(const Expect *e)

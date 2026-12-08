@@ -39,7 +39,8 @@ const char *ico_pad_sdl_type_name(int t);
 /* "PlayStation", "Xbox", "Nintendo"; "?" out of range */
 const char *ico_pad_kind_name(int kind);
 /* Tests: the kind changes ico_input_note_pad_kind has seen (logged as the
-   first 8, then every 100th), and a fresh start (PlayStation, no change) */
+   first 8, then every 100th), and a fresh start (PlayStation, no change,
+   no press: ico_input_last_press_from_pad 0) */
 unsigned int ico_pad_kind_changes(void);
 void ico_pad_kind_reset(void);
 

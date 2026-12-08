@@ -957,4 +957,9 @@ const char *const
             [UI_STR_ACH_MARK_NONE] = ("–"),
             [UI_STR_ACH_NOT_ON_DISC] = ("Impossible à obtenir sur ce disque."),
             [UI_STR_ACH_FROM_ACCOUNT] = ("Débloqué depuis votre compte RetroAchievements."),
+            [UI_STR_REMAP_SHORTCUTS] = ("Raccourcis"),
+            [UI_STR_REMAP_STATE_SAVE] = ("Sauvegarder l'état"),
+            [UI_STR_REMAP_STATE_LOAD] = ("Charger l'état"),
+            [UI_STR_REMAP_STATES_PAGE] = ("Page des états sauvegardés"),
+            [UI_STR_REMAP_ACH_PAGE] = ("Page des succès"),
 };

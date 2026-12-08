@@ -1,0 +1,68 @@
+# tools/check_button_pictures_allow.txt: the allow-list of tools/check_button_pictures.py.
+#
+# Every game button or action (bindings.c target_names) needs a picture in every set of
+# port/ui/pad_glyphs.cmake, and every controller source (bindings.c gp_names) a source
+# picture there, or a row here saying why it has none.  A row for something that has a
+# picture now, or for a name that no longer exists, fails as stale: this list only holds
+# what has no picture.  `#` starts a comment.  One row a line, three tab-separated fields:
+#   target<TAB><set or *>/<target name><TAB><reason of at least three words>
+#   source<TAB><controller source name><TAB><reason of at least three words>
+# Each reason was checked against the code (pad_glyphs.h lists ten pieces: the eight
+# face and shoulder buttons and the two stick presses; layout_ext.c and photo_ui.c draw
+# the piece of the game button a prompt stands for; the Remap page and the touch buttons
+# show words).
+# the game's buttons without a piece in pad_glyphs.h: the prompts show the word
+target	*/start	shown as a word, no set has a piece for it
+target	*/select	shown as a word, no set has a piece for it
+target	*/up	shown as a word, no set has a piece for it
+target	*/right	shown as a word, no set has a piece for it
+target	*/down	shown as a word, no set has a piece for it
+target	*/left	shown as a word, no set has a piece for it
+target	*/lstick_up	a stick direction shown as words, no set has a piece for it
+target	*/rstick_up	a stick direction shown as words, no set has a piece for it
+target	*/lstick_down	a stick direction shown as words, no set has a piece for it
+target	*/rstick_down	a stick direction shown as words, no set has a piece for it
+target	*/lstick_left	a stick direction shown as words, no set has a piece for it
+target	*/rstick_left	a stick direction shown as words, no set has a piece for it
+target	*/lstick_right	a stick direction shown as words, no set has a piece for it
+target	*/rstick_right	a stick direction shown as words, no set has a piece for it
+# the Wii Classic Controller has no stick buttons (pad_glyphs.h)
+target	wii_classic/l3	that controller has no stick buttons
+target	wii_classic/r3	that controller has no stick buttons
+# actions of the port, not pad buttons: shown as words
+target	*/hint	a port action shown as words, no set has a piece for it
+target	*/state_save	a port shortcut shown as words, no set has a piece for it
+target	*/state_load	a port shortcut shown as words, no set has a piece for it
+target	*/states_page	a port shortcut shown as words, no set has a piece for it
+target	*/achievements_page	a port shortcut shown as words, no set has a piece for it
+# controller sources: a prompt draws the picture of the game button a source is bound to (by position), the Remap page shows the source's name
+source	south	no picture of its own: prompts draw the picture of the game button it is bound to
+source	east	no picture of its own: prompts draw the picture of the game button it is bound to
+source	west	no picture of its own: prompts draw the picture of the game button it is bound to
+source	north	no picture of its own: prompts draw the picture of the game button it is bound to
+source	back	no picture of its own: prompts draw the picture of the game button it is bound to
+source	start	no picture of its own: prompts draw the picture of the game button it is bound to
+source	leftstick	no picture of its own: prompts draw the picture of the game button it is bound to
+source	rightstick	no picture of its own: prompts draw the picture of the game button it is bound to
+source	leftshoulder	no picture of its own: prompts draw the picture of the game button it is bound to
+source	rightshoulder	no picture of its own: prompts draw the picture of the game button it is bound to
+source	dpup	no picture of its own: prompts draw the picture of the game button it is bound to
+source	dpdown	no picture of its own: prompts draw the picture of the game button it is bound to
+source	dpleft	no picture of its own: prompts draw the picture of the game button it is bound to
+source	dpright	no picture of its own: prompts draw the picture of the game button it is bound to
+source	lefttrigger	no picture of its own: prompts draw the picture of the game button it is bound to
+source	righttrigger	no picture of its own: prompts draw the picture of the game button it is bound to
+source	misc1	shown as the words Extra 1, no picture has been contributed
+source	misc2	shown as the words Extra 2, no picture has been contributed
+source	misc3	shown as the words Extra 3, no picture has been contributed
+source	misc4	shown as the words Extra 4, no picture has been contributed
+source	misc5	shown as the words Extra 5, no picture has been contributed
+source	misc6	shown as the words Extra 6, no picture has been contributed
+source	leftx-	a stick half-axis shown as words, no picture has been contributed
+source	leftx+	a stick half-axis shown as words, no picture has been contributed
+source	lefty-	a stick half-axis shown as words, no picture has been contributed
+source	lefty+	a stick half-axis shown as words, no picture has been contributed
+source	rightx-	a stick half-axis shown as words, no picture has been contributed
+source	rightx+	a stick half-axis shown as words, no picture has been contributed
+source	righty-	a stick half-axis shown as words, no picture has been contributed
+source	righty+	a stick half-axis shown as words, no picture has been contributed

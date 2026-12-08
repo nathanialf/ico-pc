@@ -25,11 +25,11 @@
 #define BUTTON_ON 0.5f
 
 static const char *const target_names[ICO_T_COUNT] = {
-    "l2",        "r2",          "l1",          "r1",           "triangle",
-    "circle",    "cross",       "square",      "select",       "l3",
-    "r3",        "start",       "up",          "right",        "down",
-    "left",      "lstick_up",   "lstick_down", "lstick_left",  "lstick_right",
-    "rstick_up", "rstick_down", "rstick_left", "rstick_right", "hint"};
+    "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square", "select", "l3", "r3", "start",
+    "up", "right", "down", "left", "lstick_up", "lstick_down", "lstick_left", "lstick_right",
+    "rstick_up", "rstick_down", "rstick_left", "rstick_right", "hint",
+    /* the shortcuts (input.h ICO_T_SHORTCUT_FIRST) */
+    "state_save", "state_load", "states_page", "achievements_page"};
 
 /* gamepad sources by position (input.h ICO_GP_*) */
 static const char *const gp_names[ICO_GP_COUNT] = {
@@ -213,6 +213,9 @@ static const char default_text[] = "[input]\n"
                                    "r3 = \"B\"\n"
                                    "start = \"Enter\"\n"
                                    "select = \"Backspace\"\n"
+                                   "state_save = \"F5\"\n"
+                                   "state_load = \"F9\"\n"
+                                   "states_page = \"F6\"\n"
                                    "\n"
                                    "[input.mouse]\n"
                                    "cross = \"left\"\n"
@@ -811,6 +814,9 @@ static void merge_stick(float *dx, float *dy, float sx, float sy)
     }
 }
 
+static void shortcuts_pad(IcoBindings *b, const IcoInputRaw *raw);
+static void shortcuts_keys(IcoBindings *b, const IcoInputRaw *raw);
+
 void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *out)
 {
     IcoVirtualPad gp, kb;
@@ -821,6 +827,8 @@ void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *ou
     memset(&kb, 0, sizeof(kb));
     memset(out, 0, sizeof(*out));
     b->hint_down = 0;
+    b->shortcut_down = 0;
+    b->shortcut_pad_positional = 0;
 
     /* the mouse camera's stick */
     if (b->mouse_on && b->mouse_camera) {
@@ -842,6 +850,7 @@ void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *ou
             d[t] = gp_down(b, raw, b->gp[ICO_T_LSTICK_UP + t]);
         }
         b->hint_down = gp_down(b, raw, b->gp[ICO_T_HINT]);
+        shortcuts_pad(b, raw);
         x = raw->axis[0];
         y = raw->axis[1];
         ico_input_deadzone(&x, &y, b->deadzone);
@@ -872,10 +881,11 @@ void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *ou
                 }
             } else if (t < ICO_T_HINT) {
                 d[t - ICO_T_LSTICK_UP] = on;
-            } else if (on) {
-                b->hint_down = 1;
+            } else if (t == ICO_T_HINT) {
+                b->hint_down |= on;
             }
         }
+        shortcuts_keys(b, raw);
         dirs(d[0], d[1], d[2], d[3], &kb.lx, &kb.ly);
         if (b->keyboard && key_down(raw, b->walk)) {
             kb.lx *= b->walk_scale;
@@ -907,4 +917,93 @@ void ico_bindings_mouse_merged(IcoBindings *b, const IcoVirtualPad *v)
     if (b->mouse_drives && (v->rx != b->mouse_x || v->ry != b->mouse_y)) {
         b->mouse_drives = 0;
     }
+}
+
+/* --- the shortcuts (input.h ICO_T_SHORTCUT_FIRST) -------------------------- */
+
+/* The gamepad's part of shortcut_down (gamepad on): a held row sets its
+   bit, and its positional bit while every held source of it is a face
+   button or d-pad source by default (gp_menu_word keeps those by
+   position in the menus) */
+static void shortcuts_pad(IcoBindings *b, const IcoInputRaw *raw)
+{
+    for (int n = 0; n < ICO_T_SHORTCUTS; n++) {
+        const unsigned char *row = b->gp[ICO_T_SHORTCUT_FIRST + n];
+        int held = 0, other = 0;
+
+        for (int i = 0; i < ICO_BIND_MAX; i++) {
+            const unsigned char one[ICO_BIND_MAX] = {row[i]};
+
+            if (row[i] != 0 && gp_down(b, raw, one)) {
+                held = 1;
+                other |= (gp_default_target[row[i]] & POSITIONAL_BITS) == 0;
+            }
+        }
+        if (held) {
+            b->shortcut_down |= 1u << n;
+            if (!other) {
+                b->shortcut_pad_positional |= 1u << n;
+            }
+        }
+    }
+}
+
+/* The keyboard's (whatever [input] keyboard says: F5, F9 and F6 worked
+   with it off before they were rows) and the mouse's (mouse on) part; a
+   key or button held clears the positional bit */
+static void shortcuts_keys(IcoBindings *b, const IcoInputRaw *raw)
+{
+    for (int n = 0; n < ICO_T_SHORTCUTS; n++) {
+        const int t = ICO_T_SHORTCUT_FIRST + n;
+
+        if (key_down(raw, b->kb[t]) || (b->mouse_on && mouse_down(raw, b->mouse[t]))) {
+            b->shortcut_down |= 1u << n;
+            b->shortcut_pad_positional &= ~(1u << n);
+        }
+    }
+}
+
+int ico_bindings_held_source(const IcoBindings *b, const IcoInputRaw *raw, int t, int *kind)
+{
+    if (t < 0 || t >= ICO_T_COUNT) {
+        return 0;
+    }
+    for (int i = 0; i < ICO_BIND_MAX && b->gamepad; i++) {
+        const unsigned char one[ICO_BIND_MAX] = {b->gp[t][i]};
+
+        if (one[0] != 0 && gp_down(b, raw, one)) {
+            *kind = ICO_SRC_PAD;
+            return one[0];
+        }
+    }
+    for (int i = 0; i < ICO_BIND_MAX; i++) {
+        const int k = b->kb[t][i];
+
+        if (k != 0 && raw->key[k] && (b->keyboard || t >= ICO_T_SHORTCUT_FIRST)) {
+            *kind = ICO_SRC_KEY;
+            return k;
+        }
+    }
+    for (int i = 0; i < ICO_BIND_MAX && b->mouse_on; i++) {
+        const int m = b->mouse[t][i];
+
+        if (m != 0 && raw->mouse[m]) {
+            *kind = ICO_SRC_MOUSE;
+            return m;
+        }
+    }
+    return 0;
+}
+
+int ico_bindings_pad_first_source(const IcoBindings *b, int target)
+{
+    if (b == NULL || target < 0 || target >= ICO_T_COUNT) {
+        return ICO_GP_NONE;
+    }
+    for (int i = 0; i < ICO_BIND_MAX; i++) {
+        if (b->gp[target][i] != ICO_GP_NONE) {
+            return b->gp[target][i];
+        }
+    }
+    return ICO_GP_NONE;
 }

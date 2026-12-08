@@ -28,6 +28,7 @@
 #include "../input/remote_touch.h" /* the fingers' places and ids */
 #include "android/host_android.h"
 #include "bench_plan.h"   /* the first room's stage, the kept frames' kinds */
+#include "config.h"       /* graphics-api keep: the settings written */
 #include "diag179_plan.h" /* the title's presses towards New Game (ico_d179_journey_press) */
 #include "diag_host.h"    /* ico_diag_uptime */
 #include "host_config.h"  /* ico_host_logs_dir, ICO_PATH_MAX */
@@ -36,6 +37,7 @@
 #include "ico_build_commit.h"
 #include "ico_version.h"
 #include "rd.h"
+#include "rhi.h" /* graphics-api: the renderer running */
 #include "rd_rc_paths.h"
 #include "remote_cmd.h"
 #include "remote_status.h"
@@ -64,6 +66,9 @@ extern int mpegPlayReturnStage; /* StageManager.c: the stage a movie returns to 
 #define STILL_MS 60000.0     /* the Main tick standing still this long fails a command */
 #define STATE_WAIT_MS 120000.0
 #define HELPER_WALL_MS 600000.0 /* a helper's bound in time, beside its ticks */
+/* graphics-api: the renderer switch's bound (its own watch ends a hung one
+   sooner: gl_switch_rule.h) */
+#define GRAPHICS_WAIT_MS 600000.0
 #define PRESS_TICKS 3u
 
 static int s_started, s_off; /* s_off: issue 179's test build drives the game */
@@ -89,6 +94,8 @@ typedef struct Run {
     IcoD179Journey j;
     /* state-load, state-save: waiting for the result */
     int stateWait;
+    /* graphics-api: waiting for the switch (or the switch back) */
+    int gfxWait;
     /* finger, drag, idle with the remote's fingers down: the places (0 .. 1
        of the window: drag's from, to and last sent), drag's start */
     float from[2], to[2], at[2];
@@ -957,6 +964,20 @@ static void begin(const IcoRemoteCmd *c)
         }
         break;
     }
+    case ICO_RV_GRAPHICS_API:
+        /* the Graphics page's own path: the row's value, then Apply (or
+           its Keep, its Revert), so the countdown, the trial and the box
+           are the player's (settings.h ui_settings_graphics_remote) */
+        if (ui_settings_graphics_remote(c->name, why, (unsigned)sizeof(why)) != 0) {
+            finish("refused", "%s", why);
+        } else if (strcmp(c->name, "keep") == 0) {
+            finish("done", "%s; the settings written: %s", why,
+                   ico_config_save() == 0 ? "yes" : "no (the log says why)");
+        } else {
+            fprintf(stderr, "window: remote: command %u (%s): %s\n", c->id, c->text, why);
+            s_cur.gfxWait = 1;
+        }
+        break;
     case ICO_RV_SNAP:
         report_picture_arm();
         finish("done", "the bug report's picture armed: its dump follows in about 3 s (logs)");
@@ -1129,6 +1150,23 @@ static void step(void)
             return;
         }
         break;
+    case ICO_RV_GRAPHICS_API:
+        if (s_cur.gfxWait) {
+            const int st = ui_settings_graphics_remote_state();
+            if (st == UI_GFX_SWITCH_DONE && strcmp(s_cur.c.name, "revert") != 0) {
+                finish("done",
+                       "on trial on %s after %.1f s: graphics-api keep or graphics-api revert "
+                       "(the 10 s countdown, or a tap or button first after a switch over 10 s)",
+                       rhi_backend_kind_name(rhi_backend()), (now - s_cur.startMs) / 1000.0);
+            } else if (st == UI_GFX_SWITCH_FAILED) {
+                finish(strcmp(s_cur.c.name, "revert") == 0 ? "done" : "failed",
+                       "running %s after %.1f s (the window's lines say how)",
+                       rhi_backend_kind_name(rhi_backend()), (now - s_cur.startMs) / 1000.0);
+            } else if (now - s_cur.startMs > GRAPHICS_WAIT_MS) {
+                finish("failed", "the switch had no result in %.0f s", GRAPHICS_WAIT_MS / 1000.0);
+            }
+        }
+        return; /* the switch holds the Main tick: not a standstill */
     case ICO_RV_STATE_LOAD:
     case ICO_RV_STATE_SAVE:
         if (s_cur.stateWait && now - s_cur.startMs > STATE_WAIT_MS) {

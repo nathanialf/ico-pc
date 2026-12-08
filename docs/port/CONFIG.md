@@ -412,13 +412,20 @@ default: a row gets its line only once a key is bound to it on the Remap page in
 the file already names it, written back as `"none"` once cleared), so a config with no key for
 Yorda has no `[input.kb2]` at all. They do anything only with `keyboard_p2 = true`; then each of
 them drives Yorda's pad (libpad port 1, the second player of Players 2) and is not read for
-Ico ([INPUT.md](INPUT.md#the-keyboard-for-player-2)). Any target may be named; the remap page shows
+Ico ([INPUT.md](INPUT.md#the-keyboard-for-player-2)). Only her rows and the d-pad may be named, another target is ignored (`ico_kb2_row_read`); the remap page shows
 the ones the game reads from her pad (the left stick, `walk`, `cross`, `circle`, `triangle`,
 `square`, `r1`).
 
 One target is an action, not a pad button: `hint` (Ask Yorda for a hint; `kb.hint`, `mouse.hint`,
 `pad.hint`; no default on any device; `ICO_T_HINT`). Settings > Controls > Remap controls lists it
 last, and only on the discs with the hint system (not `ntsc`, `aug6`, `jun26`).
+
+Four more are the shortcuts ([INPUT.md](INPUT.md#the-shortcuts)): `state_save`, `state_load`,
+`states_page` and `achievements_page` (`kb.`, `mouse.`, `pad.`). Their defaults are `kb.state_save =
+"F5"`, `kb.state_load = "F9"` and `kb.states_page = "F6"`; `achievements_page` and every mouse and
+pad row have none. Like every row, a shortcut gets a line only when it differs from the default or
+the file already names it (`state_save = "none"` once cleared). Remap controls lists them under
+the heading Shortcuts, before the hint. `kb2.<shortcut>` is not read (`ico_kb2_row_read`).
 
 ### [touch]
 

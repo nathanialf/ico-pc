@@ -52,6 +52,7 @@
 #include "rhi_start_note.h" /* the failed-start box's reasons */
 #include "sched.h"
 #include "settings.h"
+#include "shortcuts.h" /* the shortcuts' presses: shortcut_dispatch */
 #include "startup_retry.h"
 #include "texpack.h"
 #include "texpack_export.h"
@@ -100,8 +101,10 @@
 #include "window_pictures.h"
 #include "window_switch.h"
 #include "window_video.h"
-#include "state.h"    /* save states: F5/F9 and the picture */
-#include "exit_bus.h" /* the quit's kind; SDL's quit signals watched (Linux) */
+#include "gl_switch_rule.h" /* OpenGL ES's way back at the start */
+#include "window_gles.h"    /* the OpenGL ES window */
+#include "state.h"          /* save states: the shortcuts and the picture */
+#include "exit_bus.h"       /* the quit's kind; SDL's quit signals watched (Linux) */
 #ifdef __ANDROID__
 #include "bugreport_words.h"
 #include "android/gpu_driver_android.h"
@@ -137,9 +140,6 @@
 _Static_assert(SDLK_F11 == ICO_HOTKEY_KEY_F11, "hotkeys.h: SDL3's SDLK_F11");
 
 _Static_assert(SDLK_F12 == ICO_HOTKEY_KEY_F12, "hotkeys.h: SDL3's SDLK_F12");
-_Static_assert(SDLK_F5 == ICO_HOTKEY_KEY_F5, "hotkeys.h: SDL3's SDLK_F5");
-_Static_assert(SDLK_F6 == ICO_HOTKEY_KEY_F6, "hotkeys.h: SDL3's SDLK_F6");
-_Static_assert(SDLK_F9 == ICO_HOTKEY_KEY_F9, "hotkeys.h: SDL3's SDLK_F9");
 
 _Static_assert(SDL_EVENT_TERMINATING == ICO_SDL_EVENT_TERMINATING &&
                    SDL_EVENT_LOW_MEMORY == ICO_SDL_EVENT_LOW_MEMORY &&
@@ -1892,7 +1892,12 @@ static void window_gpu_hang(void);
    NULL with SDL's error */
 static SDL_Window *window_create(int mode, int w, int h, int x, int y)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    const RhiBackendKind kind = rhi_backend();
+
+    if (kind == RHI_BACKEND_OPENGL_ES) {
+        window_gles_attributes(); /* the ES profile, EGL on Linux (window_gles.h) */
+    } else if (rhi_backend_is_gl(kind)) {
+        window_gles_desktop();
         window_gl_attributes();
     }
     SDL_PropertiesID p = SDL_CreateProperties();
@@ -2278,6 +2283,10 @@ open_window:
         if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend)) {
             goto open_window;
         }
+        if (ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
+            window_gles_start_back(&backend); /* no OpenGL ES window: Vulkan */
+            goto open_window;
+        }
         window_stall_gpu_close(); /* a sampler a failed open started */
         window_sdl_end(0);
         return -1;
@@ -2293,7 +2302,8 @@ open_window:
     /* the player's graphics driver (Options > Graphics
        driver), or the phone's own; one that does not start falls back to
        the phone's with a message */
-    const int customDriver = ico_gpu_driver_android_start();
+    const int customDriver =
+        rhi_backend() == RHI_BACKEND_VULKAN ? ico_gpu_driver_android_start() : 0; /* Vulkan's */
 #endif
     /* the previous run lost the device and left its loss dump: the pass
        that loses it, found before the game starts (once). Only on a start
@@ -2431,6 +2441,12 @@ open_window:
         window_sdl_end(0);
         return -3;
     }
+    if (!up && ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
+        SDL_DestroyWindow(s_window); /* OpenGL ES's way back (gl_switch_rule.h) */
+        s_window = NULL;
+        window_gles_start_back(&backend);
+        goto open_window;
+    }
     if (!up) {
         fprintf(stderr,
                 "window: no usable %s device (rd_init failed; the rhi lines above say "
@@ -2493,6 +2509,9 @@ open_window:
 #endif
     /* Apply's switch back to the start's choice (window_switch.c) */
     ico_window_switch_started(backendExplicit, backend);
+    if (rhi_backend() == RHI_BACKEND_OPENGL_ES) {
+        window_gles_up(s_window); /* its context's and pacing's lines */
+    }
     /* whether the crash handler's first step would be to delete the file */
     ico_diag_set_pipeline_cache(rhi_pipeline_cache_loaded(), NULL);
     /* a device loss takes the loss order's robust step when robust access
@@ -2933,6 +2952,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
             window_disp_clock_stop();
         }
         ico_diag_step("window: switch to %s: destroying the old window", backend);
+        (void)window_gles_android_step(backend, "the old window's surface back to SDL", s_window);
         SDL_DestroyWindow(s_window);
         s_window = NULL;
         /* the old backend's driver libraries, unloaded with its last
@@ -2947,8 +2967,13 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
                   s_re.mode == ICO_WINDOW_WINDOWED ? "windowed" : "full screen");
     s_window = window_create(s_re.mode, s_re.w, s_re.h, s_re.place ? s_re.x : at,
                              s_re.place ? s_re.y : at);
-    if (s_window == NULL) {
-        fprintf(stderr, "window: SDL_CreateWindow: %s\n", SDL_GetError());
+    if (s_window == NULL || !window_gles_android_step(backend, "the new window made", s_window)) {
+        fprintf(stderr, "window: SDL_CreateWindow: %s\n",
+                s_window == NULL ? SDL_GetError() : "no surface");
+        if (s_window != NULL) {
+            SDL_DestroyWindow(s_window);
+            s_window = NULL;
+        }
         return 0;
     }
     ico_diag_step("window: switch to %s: attaching the window (its mode and display)", backend);
@@ -2972,6 +2997,9 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     ico_diag_set_pipeline_cache(rhi_pipeline_cache_loaded(), NULL);
     ico_diag_set_robust_off_default(rhi_limits() != NULL && rhi_limits()->robustDefaultOff);
     window_pipe_floor_driver(); /* the free-memory floor's rule (memory_floor.h) */
+    if (rhi_backend() == RHI_BACKEND_OPENGL_ES) {
+        window_gles_up(s_window);
+    }
     ico_diag_set_startup_retry((int)s_retry, window_have_d3d12(), backendExplicit, s_blendExplicit,
                                backend);
     ico_diag_step("window: switch to %s: the blend self-test", backend);
@@ -3400,6 +3428,8 @@ static void window_fullscreen_event(int entered)
 #endif
 }
 
+static void shortcut_dispatch(void);
+
 int ico_window_pump(void)
 {
     SDL_Event e;
@@ -3472,19 +3502,6 @@ int ico_window_pump(void)
                 window_sweep_start();
             } else if (hotkey == ICO_HOTKEY_STATS_FAST) {
                 stats_fast_toggle();
-            } else if (hotkey == ICO_HOTKEY_STATE_SAVE || hotkey == ICO_HOTKEY_STATE_LOAD) {
-                /* save states' slot 1 (state.h; performed at the next poll) */
-                (hotkey == ICO_HOTKEY_STATE_SAVE ? ico_state_request_save
-                                                 : ico_state_request_load)(1);
-            } else if (hotkey == ICO_HOTKEY_STATES_PAGE) {
-                /* the Save states page (settings.h); in play Start first */
-                IcoCaptureState c;
-
-                capture_state(&c);
-                if (ui_settings_states_key(ico_start_opens_pause(&c))) {
-                    ico_input_escape(1, &c);
-                    ico_input_escape(0, NULL);
-                }
             } else if (e.key.key == SDLK_F11 || e.key.key == SDLK_F12) {
                 /* a held key's repeats: nothing */
             } else if (escape_key(e.key.key)) {
@@ -3662,6 +3679,7 @@ int ico_window_pump(void)
         const Uint64 t1 = SDL_GetTicksNS();
 
         ico_input_sdl_update(); /* the pads sampled, the rumble sent */
+        shortcut_dispatch();    /* the shortcuts pressed in it (shortcuts.h) */
         s_pres.pumpInputMs = (double)(SDL_GetTicksNS() - t1) / 1e6;
         pump_slow("pads' reading and rumble (ico_input_sdl_update)", t1);
     }
@@ -5557,4 +5575,61 @@ void ico_window_close(void)
        restores the defaults as it always did (exit_bus.h) */
     ico_exit_quit_unwatch_signals();
     window_sdl_end(ico_audio_sdl_open_left()); /* audio_host.h */
+}
+
+/* The shortcuts pressed in this pump's input step (port/input/shortcuts.h;
+   the main pump only): nothing while Remap controls captures, in the touch
+   layout editor or on the game's Button configuration screen
+   (ui_settings_shortcut_blocked); outside play a face button or d-pad
+   source keeps its menu meaning (the menus read those by position), so
+   such a press is dropped there; Save state and Load state ask for slot 1
+   (state.h: the save states' own rules and notices decide), the two pages
+   go through their keys as F6 did (in play the window taps Start, the
+   pause menu opens the page). Each dropped press: `shortcut: <name>
+   ignored: <why>`, the first 8 then every 100th. */
+static void shortcut_dispatch(void)
+{
+    static unsigned long s_ignored;
+    unsigned positional;
+    const unsigned bits = ico_shortcuts_take(&positional);
+    IcoCaptureState c;
+
+    if (bits == 0) {
+        return;
+    }
+    capture_state(&c);
+    const int inPlay = ico_start_opens_pause(&c);
+    const char *blocked = ui_settings_shortcut_blocked();
+    for (int n = 0; n < ICO_T_SHORTCUTS; n++) {
+        const char *why = blocked;
+
+        if (!(bits & (1u << n))) {
+            continue;
+        }
+        if (why == NULL && !inPlay && (positional & (1u << n)) != 0) {
+            why = "a face button or the d-pad keeps its menu meaning outside play";
+        }
+        if (why != NULL) {
+            if (ico_shortcuts_line_due(++s_ignored)) {
+                fprintf(stderr, "shortcut: %s ignored: %s\n", ico_shortcut_title(n), why);
+            }
+            continue;
+        }
+        switch (ICO_T_SHORTCUT_FIRST + n) {
+        case ICO_T_STATE_SAVE:
+            ico_state_request_save(1);
+            break;
+        case ICO_T_STATE_LOAD:
+            ico_state_request_load(1);
+            break;
+        default:
+            if ((ICO_T_SHORTCUT_FIRST + n == ICO_T_STATES_PAGE
+                     ? ui_settings_states_key
+                     : ui_settings_achievements_key)(inPlay)) {
+                ico_input_escape(1, &c);
+                ico_input_escape(0, NULL);
+            }
+            break;
+        }
+    }
 }

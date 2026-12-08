@@ -28,6 +28,7 @@
 #include "config.h" /* [dev] backend_switch_test */
 #include "diag_host.h"
 #include "font.h" /* ui_font_forget_textures */
+#include "gl_switch_rule.h"
 #include "input_sdl.h"
 #include "options.h" /* ico_mv_active */
 #include "photo_mode.h"
@@ -47,8 +48,9 @@
    time without progress before the switch goes back, but one that keeps
    working may take minutes (issue 233: 58.8 s for one vertex shader on an
    HD Graphics 2500, and past 60 s on the next run, which this watch ended
-   before waitMoved) */
-#define SWITCH_WATCH_S 60u
+   before waitMoved).  ICO_SWITCH_WATCH_S, and on OpenGL ES the longer
+   compile limit and watch of gl_switch_rule.h (a phone's driver may
+   compile on threads of its own: wall time) */
 
 extern int mpegPlay;
 /* ico2/seki/src/GifPacket.c: the placeholder textures it made */
@@ -79,7 +81,8 @@ static bool s_force;
    "sprite_aa1_ps", "" none) and how long it had held */
 static char s_stalled[128];
 static double s_stalledS;
-static bool selftestOn(void); /* [dev] backend_switch_test drives this run */
+static bool selftestOn(void);               /* [dev] backend_switch_test drives this run */
+static void waitLimitFor(const char *name); /* the wait hooks for a start of name */
 
 /* the start's choice (ico_window_switch_started), Keep's after it: the
    crash and loss steps' explicit flag and backend for a switch back; and
@@ -219,7 +222,9 @@ static const char *refusal(const char *name)
     if (e != NULL && e->active) {
         return "the touch layout editor is open";
     }
-    return NULL;
+    /* Linux: OpenGL and OpenGL ES each load their own library, which a
+       compile thread left in the driver holds (gl_switch_rule.h) */
+    return ico_gl_switch_refusal(name, ico_window_switch_running(), rhi_left_in_driver(NULL, NULL));
 }
 
 int ico_window_switch_backend(const char *name, const char *adapter, int trial)
@@ -254,6 +259,7 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
     ui_font_forget_textures();
     /* on trial from before its pipeline set (the likeliest crash) */
     ico_diag_set_backend_trial(trial ? name : NULL);
+    waitLimitFor(name);
     if (ico_window_reopen(name, trial ? true : explicitFor(name))) {
         rd_resume_frame();
         installAdapters();
@@ -274,6 +280,7 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
     ico_diag_set_backend_trial(trial ? NULL : old);
     rhi_set_adapter_wanted(oldWanted);
     ico_diag_step("window: switch: %s did not start; back to %s", name, old);
+    waitLimitFor(old);
     if (ico_window_reopen(old, trial ? explicitFor(old) : true)) {
         rd_resume_frame();
         installAdapters();
@@ -449,7 +456,7 @@ int ico_window_switch_pump(void)
         char what[96];
 
         snprintf(what, sizeof(what), "switching the renderer from %s to %s", old, want);
-        ico_diag_watchdog_switch(SWITCH_WATCH_S, what);
+        ico_diag_watchdog_switch(ico_switch_watch_s(want, ico_diag_gpu_hang_limit()), what);
     }
     s_force = restart;
     const int r =
@@ -595,16 +602,7 @@ void ico_window_switch_wait_hooks(void)
        start-time settings for this start's part (window_diag179.h) */
     window_diag179_env();
 #endif
-    const double limit = ico_diag_gpu_hang_limit();
-    RhiWaitHooks h;
-
-    memset(&h, 0, sizeof(h));
-    h.pump = waitPump;
-    h.stalled = waitStalled;
-    h.made = waitMade;
-    h.moved = waitMoved;
-    h.limitNs = limit > 0.0 ? (uint64_t)(limit * 1e9) : 0u;
-    rhi_set_wait_hooks(&h);
+    waitLimitFor(ico_window_switch_running());
 }
 
 /* --- the Graphics page's host (settings.h UiGraphicsHost) --------------- */
@@ -681,4 +679,30 @@ void ico_window_switch_install(void)
     h.runningAdapter = hostRunningAdapter;
     ui_settings_set_graphics_host(&h);
     installAdapters();
+}
+
+/* the wait hooks (rhi.h RhiWaitHooks) for a start of the renderer name,
+   handed to its rhi_init: the compile wait's limit is the GPU hang limit,
+   on OpenGL ES at least ICO_GLES_COMPILE_WALL_S (gl_switch_rule.h; logged
+   when it differs) */
+static void waitLimitFor(const char *name)
+{
+    const double hang = ico_diag_gpu_hang_limit();
+    const double limit = ico_gl_wait_limit_s(name, hang);
+    RhiWaitHooks h;
+
+    memset(&h, 0, sizeof(h));
+    h.pump = waitPump;
+    h.stalled = waitStalled;
+    h.made = waitMade;
+    h.moved = waitMoved;
+    h.limitNs = limit > 0.0 ? (uint64_t)(limit * 1e9) : 0u;
+    rhi_set_wait_hooks(&h);
+    if (limit != hang) {
+        fprintf(stderr,
+                "window: %s: a shader compile is given up after %.0f s without progress (the GPU "
+                "hang limit is %.0f s; a phone's driver may compile on threads of its own, so "
+                "the time is the wall's); the switch's watch is %u s\n",
+                properName(name), limit, hang, ico_switch_watch_s(name, hang));
+    }
 }

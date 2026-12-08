@@ -3,7 +3,7 @@
  *
  * Settings > Extras > Save states (settings_states.h): the host's listing
  * and requests, the four cards' texts and pictures, the actions on a slot
- * with their second press, and F6's latch.  settings.c builds the page (its
+ * with their second press, and the shortcut's latch.  settings.c builds the page (its
  * rows, handed here), opens and leaves it and runs its tick through the
  * ui__states_* calls.
  *
@@ -483,7 +483,7 @@ int ui_settings_states_card(int slot, int out[8])
     return 8;
 }
 
-/* F6 (port/platform/hotkeys.h ICO_HOTKEY_STATES_PAGE): a press latched as
+/* The page's shortcut (settings.h ui_settings_states_key): a press latched as
    the flip it came at (frame_count + 1; 0 none) and taken within
    ST_KEY_TICKS of it by the pause menu once its fade-in is done (entryProc:
    the page opens) or by the page (back to the game), so the pause menu a
@@ -512,7 +512,9 @@ int ui__states_key_take(void)
         return 1;
     }
     if (ui__states_key_line(1)) {
-        fprintf(stderr, "hotkeys: F6 ignored: the pause menu did not come up within %d frames\n",
+        fprintf(stderr,
+                "shortcut: Save states page ignored: the pause menu did not come up within %d "
+                "frames\n",
                 ST_KEY_TICKS);
     }
     return 0;
