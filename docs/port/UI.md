@@ -1027,22 +1027,54 @@ them; the Button pictures setting chooses the set in force (`pad_glyphs_set_styl
 the controller pressed last, [INPUT.md](INPUT.md#devices) `ico_input_last_pad_kind`), and the glyph
 rows ask for the picture they show (`pad_glyphs_texture`).
 
-**Embedding.** `port/ui/pad_glyphs.cmake` turns the 28 files into C arrays at build time
+Two more pictures belong to a controller **source**, not to a set (issue 236):
+`port/assets/buttons/stages/l_full.svg` and `r_full.svg`, a trigger pulled all the way (the
+full-pull stage of [INPUT.md](INPUT.md) Trigger stages, the sources `lefttrigger_full` and
+`righttrigger_full`), on any controller: an L or R letter with a burst over its foot. They are not
+an `IcoPadGlyphStyle` and never a Button pictures choice; `PAD_GLYPHS_SRC_L_FULL` and
+`PAD_GLYPHS_SRC_R_FULL` name them (`PAD_GLYPHS_SRC_NONE` none). **The override**
+`pad_glyphs_set_source_override(glyph, src)` puts one in a piece's place, whatever the style in
+force, PlayStation included: `pad_glyphs_texture`, `pad_glyphs_aspect`, `pad_glyphs_height`,
+`pad_glyphs_fit_box` and `pad_glyphs_fit_circle` then answer for that glyph from the source
+picture, with any style argument, and the fit is that picture's alone (the group's other pieces
+keep the set's group fit). `pad_glyphs_draws(glyph)` is 1 when the override's picture is valid or
+`pad_glyphs_has(glyph)`, so a caller that returned early on `pad_glyphs_active()` asks it instead;
+`pad_glyphs_draw_key(glyph)` is `pad_glyphs_style() * 16 + glyph` without an override and
+`(ICO_PAD_GLYPHS_COUNT + src) * 16 + glyph` with one, so a draw key never mixes the two;
+`pad_glyphs_source_override(glyph)` reads it back. `pad_glyphs_has` is unchanged, and every caller
+that draws through `pad_glyphs_texture` draws the override (the touch buttons too), so the caller
+that decides when the pictures show sets it around its own draws. A source picture refused at
+start is never drawn (the piece keeps its set's picture, one line the first time it is asked
+for). Each source picture is measured by itself: its ink is one lettering height tall
+(`pad_glyphs_height` 1).
+
+**Embedding.** `port/ui/pad_glyphs.cmake` turns the 30 files into C arrays at build time
 (`embed_font.cmake`, `ui_pad_<set>_<button>_svg`; `_ui_pad_glyph_stick_sets` names the sets with
-`l3` and `r3`), part of every program that compiles `pad_glyphs.c` (`_ui_sources`,
-`pad_glyphs_test`). Configure stops with a message naming the file when one of the 28 is
+`l3` and `r3`; `_ui_pad_glyph_source_pictures` lists the source pictures one entry a line as
+`<dir>/<file>:<controller source>`, `stages/l_full:lefttrigger_full` and
+`stages/r_full:righttrigger_full`, embedded as `ui_pad_stages_l_full_svg` and
+`ui_pad_stages_r_full_svg`), part of every program that compiles `pad_glyphs.c` (`_ui_sources`,
+`pad_glyphs_test`). Configure stops with a message naming the file when one of the 30 is
 missing.
 
 **The reader.** A file may hold exactly what the contributed files use, and anything else refuses
 the piece: an `<?xml?>` line and comments; one root `<svg>` with a `viewBox` (required; `version`,
 `xmlns`, `width`, `height`, `id`); `<g>` with an `id` only (no `transform`); one `<style>` with one
-rule `.<class> { ... }` of `fill` and `stroke` (`#rgb`, `#rrggbb` or `none`), `stroke-width`,
-`stroke-miterlimit` and `paint-order`; and exactly one `<path>` (`id`, `class` naming that rule,
+or two rules `.<class> { ... }` of `fill` (`#rgb`, `#rrggbb`, `none` or `url(#<id>)`), `stroke`
+(`#rgb`, `#rrggbb` or `none`), `stroke-width`, `stroke-miterlimit` and `paint-order`; and one or
+two `<path>`s (`id`, `class` naming a rule, each path its own rule and each rule named by a path,
 `d`, `fill-rule` `nonzero` or `evenodd`) whose data uses `M L H V Q C Z` in their absolute and
-relative forms with implicit repeats, every subpath closed. Another element, attribute, property
-or path command, an entity, more than 8192 bytes, more than 512 path commands or nesting deeper
-than 8 refuses it; the reader's buffers are bounded by those limits and by 16384 flattened points
-a picture.
+relative forms with implicit repeats, every subpath closed. A `fill: url(#<id>)` names the one
+gradient a file may have: `<defs>` (no attributes, a child of the root) holding one
+`<radialGradient>` (`id`; `cx`, `cy` and `r` over 0, required; `gradientUnits="userSpaceOnUse"`,
+required; `gradientTransform` of exactly one `matrix(a,b,c,d,e,f)` that can be inverted,
+optional) holding 2 to 4 `<stop>`s (`offset` a number from 0 to 1, never below the one before;
+`stop-color` `#rgb` or `#rrggbb`). Another element (a `linearGradient`, a `circle`), attribute,
+property or path command, `objectBoundingBox` units, a third path or rule, two paths on one rule, a
+rule or gradient nothing uses, a `url` no gradient answers, descending or out-of-range offsets, a
+transform that is not one invertible matrix, an attribute on `<defs>`, an entity, more than 8192
+bytes, more than 512 path commands a path or nesting deeper than 8 refuses it, each with a named
+reason; the reader's buffers are bounded by those limits and by 16384 flattened points a path.
 
 **The ink, not the viewBox.** The contributed files do not place their letters alike: the
 viewBoxes are 24 x 24 (the face letters, the Nintendo and Wii Classic L and R), 40 x 24 (LB, RB,
@@ -1051,8 +1083,8 @@ different bearings and heights (the capitals' outlines are 19.10, 19.54 or 20.00
 lower case sit at x height or hang a descender). Fitted by its viewBox, a Wii letter came out 3/4
 the size and a two-letter piece in a square box 3/5. So each piece's **ink box** is measured once
 when it is read (`pgInk`): the bounds of every polygon its raster draws (the fill, the stroke's
-bands and miter joins, flattened finely), clipped to the viewBox; the stroke's 4 units belong to
-the ink. Each piece then has a **lettering height** in its file's units (`pgRefs`, per set): a
+bands and miter joins, flattened finely, of every path: the union of the layers), clipped to the
+viewBox; the stroke's 4 units belong to the ink. Each piece then has a **lettering height** in its file's units (`pgRefs`, per set): a
 capital or ascender letter (its outline's top within a quarter of its own height of the viewBox's
 top) is its own ink height, so every capital of every set fills the same height whatever its
 file's units; a short letter (the Wii Classic a, x and y: their outlines start 7.63 and 7.98 units
@@ -1087,12 +1119,22 @@ an `evenodd` fill's contours are turned by how deeply each lies inside the other
 one way, odd ones the other), which empties a hole inside an outline: the even-odd result for
 outlines that do not cross, as the letters' holes (A, B, R, a, b) are. A `nonzero` fill keeps the
 file's own orientations, which is the non-zero rule for windings of one sign.
+A file of two paths is two **layers** (`PgLayer`), each drawn as above with its own rule's paint,
+then composited bottom to top in straight colour (the second path over the first, as a browser
+paints them in document order). A gradient fill takes its colour at each texel's centre: the
+point in user units taken back through the inverse of the gradient's matrix, `t` its distance from
+(`cx`, `cy`) over `r`, clamped to 0 .. 1 (SVG's default `pad`), and the two stops around `t`
+interpolated in bytes. A file of one path is layer 0 alone and is drawn with the arithmetic it
+always had: `pad_glyphs_test` holds every set piece's raster at 24 and 96 rows to the hash it had
+before the reader took gradients and two paths.
 
 **The texels.** RGBA8, straight colour (not premultiplied), the alpha at the GS's scale (0x80
 opaque: coverage 255 is 0x80), uploaded with `rd_create_texture(..., RD_TEXA_80_80)` and drawn
 through `ui__draw_tex_quads` (modulate, the texture's alpha, the blend `RD_BLEND_LERP_AS`), so a
-vertex colour of 0x80 draws the art as it is. A transparent texel carries the stroke's colour, so
-bilinear filtering at the outline brings in no other colour.
+vertex colour of 0x80 draws the art as it is. A transparent texel carries the stroke's colour (the
+fill's without a stroke), so bilinear filtering at the outline brings in no other colour; in a
+picture of two layers a transparent texel takes the colour of its most opaque neighbour of eight
+(`bleedEdges`), so the burst's edge brings in the burst's own colour.
 
 **The cache.** One atlas per set and lettering height holds the set's pictures, the four face
 buttons on one row, the four shoulders on the next and the stick presses on a third where the set
@@ -1115,6 +1157,11 @@ passed, at the next `pad_glyphs_texture` or `pad_glyphs_set_style`; `ui_font_for
 forgets them (rd started again) and `ui_font_shutdown` destroys them, through
 `ui__set_pad_glyph_hooks`, the pair beside the menu font's. A failed upload is logged once and
 not tried again for that set and height until the textures are forgotten.
+The source pictures have their own atlas per height in the same cache (`PG_SRC_KEY`;
+`pad_glyphs_source_atlas_cpu`): one row, the L picture's cell then the R's, two transparent texels
+around each, not a power of two tall; a picture that does not rasterise is left out of it (the
+override then shows the set's picture or the word). It goes once no piece is overridden and the
+four frames have passed.
 
 **The completeness gate.** A set is complete when all eight of its required pieces were read
 (`pad_glyphs_set_complete`; PlayStation always is: the disc's own); the stick presses are not
@@ -1129,6 +1176,15 @@ ui: button pictures: Xbox complete with L3 and R3, Nintendo complete with L3 and
 and a refused piece has its own line before it, e.g. `ui: button pictures: xbox/cross.svg refused:
 the element <circle>`, the set then `Xbox incomplete, cannot be chosen (7 of 8)`. A refused style:
 `ui: button pictures: Xbox (1) asked for, not a complete set: PlayStation's drawn`.
+The source pictures have a line of their own after it:
+
+```
+ui: button pictures: the full-pull pictures (any controller): stages/l_full read, stages/r_full read
+```
+
+a refused one its reason before it (`ui: button pictures: stages/l_full.svg refused: ...`, then
+`stages/l_full refused`), and an override asking for it, once: `ui: button pictures:
+stages/l_full.svg asked for but refused at start (...): the button's own picture stays`.
 
 **The API** (`port/ui/pad_glyphs.h`): `pad_glyphs_init`, `pad_glyphs_set_complete`,
 `pad_glyphs_set_style`, `pad_glyphs_style`, `pad_glyphs_active`, `pad_glyphs_has`, `pad_glyphs_style_name`,
@@ -1142,6 +1198,11 @@ cell's texels exactly), `pad_glyphs_ink_box` (the ink box in the file's units),
 `pad_glyphs_atlas_cpu` (the atlas's texels, cells and ink exactly as the texture holds them; the
 upload is the only part left to `ICO_RD`), `pad_glyphs__test_fail_raster` (a piece's raster taken
 as failed) and `pad_glyphs_atlas_count`. Without `ICO_RD` no texture is made (`pad_glyphs_texture` returns 0).
+The source pictures: `PAD_GLYPHS_SRC_*`, `pad_glyphs_set_source_override`,
+`pad_glyphs_source_override`, `pad_glyphs_draws`, `pad_glyphs_draw_key`, `pad_glyphs_source_name`;
+for tests and tools, CPU only, as the set pieces' entries: `pad_glyphs_source_valid`,
+`pad_glyphs_source_error`, `pad_glyphs_source_ink_box`, `pad_glyphs_source_raster_size`,
+`pad_glyphs_source_raster`, `pad_glyphs_source_atlas_cpu` and `pad_glyphs_test_source_picture`.
 
 ### The setting
 
@@ -2134,7 +2195,14 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   bowls' clear ones, the holes without fill); a ring of two same-way squares, empty with `evenodd`
   and filled without; the 40 x 24 LB's and 24 x 32 b's ink boxes and sizes; the absolute path forms
   drawing as the relative ones; broken files refused, their set incomplete and refused as the style
-  in force. Every sample point comes from the file's path data.
+  in force; every set piece's raster at 24 and 96 rows equal to its hash from before the reader
+  took gradients and two paths; the full-pull pictures at 24 and 96 rows (their ink boxes, the
+  letter's grey and black stroke, the burst's gradient worked out at a texel near its centre and at
+  its tip, the burst over the letter's foot); two paths, two rules and a gradient read, with and
+  without its matrix alike, and each new refusal with its named reason; the source override with
+  PlayStation and with Xbox in force (drawn, its aspect, height, own fit and draw key, the group
+  untouched, cleared, out of range, a refused picture never drawn) and the source atlas. Every
+  sample point comes from the file's path data.
 - `strings_complete` (`test/strings_complete_test.c`): every table defines every id with the
   English entry's conversions, the serial notes on every disc, the sheet language, the menu
   language's rule, the Japanese line-break rules.
