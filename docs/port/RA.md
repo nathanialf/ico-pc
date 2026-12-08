@@ -568,6 +568,11 @@ from a client). Both trackers mark the same rows:
   the same way. Signing out removes nothing; another account signing in adds its unlocks and
   removes nothing. `ra_host_test` `carried_over` checks the hand-over (two unlocked on the fake
   account, one of them hardcore) and `achievements_test` `test_carry` the list's side.
+- **Only play counts.** The port's list unlocks nothing from a loaded game: after any
+  replacement of the game's state (a save state, either way; a card's Continue or Load; New Game;
+  the title; a game over; another disc; the start) its rows wait for a second of calm play
+  (`ico_gs_state_replaced`, [GAME_FEATURES.md](GAME_FEATURES.md#achievements-and-the-game-state-view)).
+  rc_client's own conditions start over at a state load as before.
 - **One way.** The port's own unlocks never ask RetroAchievements for anything: nothing in the
   port's list reaches rc_client, and only the set's own conditions, evaluated by rc_client in
   casual mode, award on the account. Every guarantee in "Casual only" above holds as it was.

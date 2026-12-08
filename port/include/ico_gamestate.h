@@ -176,6 +176,25 @@ void ico_gs_reset(void);
    overs) and the session's counters are kept: a load does not rewind them
    (docs/port/DIVERGENCES.md). */
 void ico_gs_rebaseline(void);
+
+/* The game's state replaced: the achievements' one rule (the owner's
+   option a): a condition counts only what happens in play, never what a
+   loaded game brings in.  From this call the view holds (ico_gs_settled
+   0), its baseline re-taken every tick as always, until a second of calm
+   play (ico_gs_settle_ticks: a stage that is not the title, the play
+   layout, no stage switch or game over); the achievements run no condition
+   meanwhile, so neither a flag already up nor a signal of the loaded game
+   (a weapon put in his hand) unlocks.  The view calls it itself for its
+   first valid tick, another disc, a memory card's Continue or Load
+   (ICO_GS_EV_LOAD), New Game, the title (End Game), a game over;
+   ico_gs_rebaseline (a save state's exact load) calls it, and so does a
+   save state's checkpoint way (state_checkpoint_live.c).  why: a short
+   phrase for the log line. */
+void ico_gs_state_replaced(const char *why);
+/* 1 when no replacement holds the view (play has settled) */
+int ico_gs_settled(void);
+/* the calm ticks a hold needs: one second of Main ticks */
+int ico_gs_settle_ticks(void);
 /* Main ticks seen by ico_gs_tick */
 unsigned int ico_gs_ticks(void);
 
