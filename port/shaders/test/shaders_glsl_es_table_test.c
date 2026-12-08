@@ -21,7 +21,17 @@
  *     that needs one fails here until gl_glsl.c's list takes it)
  *   - through rhi_gl_glsl_es_for_version on ES 3.1: "#version 310 es", one
  *     extension line per construct found (GL_EXT_gpu_shader5 exactly when it
- *     has `precise`), then the rest byte for byte; on 3.2 the same pointer.
+ *     has `precise`), then the rest byte for byte; on 3.2 the same pointer
+ *   - the OpenGL ES replacements' rewrites (rhi_gl_glsl_es_fall,
+ *     port/rhi/gl/gl_es_fall.c) for a device without
+ *     GL_NV_shader_noperspective_interpolation and with no vertex storage
+ *     block, and with two: a text with noperspective varyings rewritten
+ *     (no noperspective word, no extension line, its count of declarations
+ *     the mask's, each product `precise`, a vertex text wrapped once), every
+ *     other text untouched (the same bytes); a vertex text with more
+ *     storage blocks than the limit has none left, one texture and one base
+ *     per block at its point, no `._m0[` read left; then on ES 3.1
+ *     GL_EXT_gpu_shader5 asked for (the `precise` added).
  *
  * Exit 0 on success, 1 on a failure, 77 (skipped) when the table was built
  * without the ES column (ICO_SHADERS_GLSL_ES=OFF). */
@@ -34,6 +44,8 @@
 #include <string.h>
 
 #ifndef ICO_SHADERS_NO_GLSL_ES
+static void checkFall(const IcoShaderBlob *b, const char *es, unsigned *np, unsigned *vb);
+
 static bool endsWith(const char *s, const char *tail)
 {
     const size_t n = strlen(s), k = strlen(tail);
@@ -311,6 +323,7 @@ int main(void)
     return 77;
 #else
     unsigned modules = 0, none = 0, dual = 0, noperspective = 0, precise = 0, sampleVars = 0;
+    unsigned fallNp = 0, fallVb = 0;
     size_t text = 0, deflated = 0;
     bool attachSeen[NAMES(s_attach)] = {false}, vulkanSeen[NAMES(s_vulkan)] = {false};
     for (unsigned i = 0; i < g_icoShaderCount; i++) {
@@ -351,6 +364,7 @@ int main(void)
         noperspective += b->glsl_es_noperspective != 0;
         sampleVars += (rhi_gl_glsl_es_310_needs(es) & RHI_GL_GLSL_ES_SAMPLE_VARIABLES) != 0;
         checkText(b, es, &precise);
+        checkFall(b, es, &fallNp, &fallVb);
         free(es);
     }
     for (size_t k = 0; k < NAMES(s_attach); k++) {
@@ -367,6 +381,15 @@ int main(void)
            "source, %u noperspective, %u precise (GL_EXT_gpu_shader5 on 3.1), %u sample "
            "variables, %u failed\n",
            modules, text, deflated, none, dual, noperspective, precise, sampleVars, s_failed);
+    printf("shaders_glsl_es_table: the replacements' rewrites: %u texts without noperspective, "
+           "%u vertex texts through textures with no vertex storage block\n",
+           fallNp, fallVb);
+    if (fallNp != noperspective || fallVb == 0) {
+        printf("FAIL shaders_glsl_es_table: %u noperspective texts rewritten of %u, %u vertex "
+               "texts through textures\n",
+               fallNp, noperspective, fallVb);
+        return 1;
+    }
     if (modules == 0) {
         printf("FAIL shaders_glsl_es_table: no module with an ES text\n");
         return 1;
@@ -374,3 +397,124 @@ int main(void)
     return s_failed ? 1 : 0;
 #endif
 }
+
+#ifndef ICO_SHADERS_NO_GLSL_ES
+/* one rewrite of es (copied) for a device of what and vertexBlocks; NULL on
+ * a failure (said) */
+static char *fallOne(const IcoShaderBlob *b, const char *es, unsigned what, int vertexBlocks,
+                     RhiGlEsFallDone *d, bool *same)
+{
+    const size_t len = strlen(es);
+    char *copy = malloc(len + 1);
+    if (!copy) {
+        FAIL("%s: no memory", b->name);
+        return NULL;
+    }
+    memcpy(copy, es, len + 1);
+    RhiGlEsFall f;
+    memset(&f, 0, sizeof f);
+    f.what = what;
+    f.vertexBlocks = vertexBlocks;
+    f.texShift = 12;
+    f.unitBase = 1;
+    f.locationBase = 0;
+    char *t = rhi_gl_glsl_es_fall(copy, b->stage == ICO_SHADER_STAGE_VERTEX, &f, d);
+    if (!t) {
+        FAIL("%s: the replacements' rewrite refused it: %s", b->name,
+             d->error ? d->error : "no memory");
+        return NULL;
+    }
+    /* untouched: no rewrite said, the bytes the same (the pointer may
+       come back for a new text once the old one is freed) */
+    *same = !d->done && strcmp(t, es) == 0;
+    return t;
+}
+
+static void checkFall(const IcoShaderBlob *b, const char *es, unsigned *np, unsigned *vb)
+{
+    const char *name = b->name;
+    const bool vertex = b->stage == ICO_SHADER_STAGE_VERTEX;
+    RhiGlEsFallDone d;
+    bool same = false;
+    /* noperspective */
+    char *t = fallOne(b, es, RHI_GL_ES_FALL_NOPERSPECTIVE, 16, &d, &same);
+    if (!t) {
+        return;
+    }
+    const unsigned want = (unsigned)__builtin_popcount(b->glsl_es_noperspective);
+    if (want == 0) {
+        if (!same) {
+            FAIL("%s: no noperspective varying, and the text was rewritten", name);
+        }
+    } else {
+        (*np)++;
+        if (!(d.done & RHI_GL_ES_FALL_NOPERSPECTIVE) || d.varyings != want ||
+            countWord(t, "noperspective") ||
+            strstr(t, "GL_NV_shader_noperspective_interpolation")) {
+            FAIL("%s: noperspective: %u declarations rewritten of %u, the word or the extension "
+                 "left",
+                 name, d.varyings, want);
+        }
+        const char *w = vertex ? "* gl_Position.w;" : "* gl_FragCoord.w;";
+        unsigned products = 0;
+        for (const char *p = strstr(t, w); p; p = strstr(p + 1, w)) {
+            products++;
+        }
+        if (products != want || countWord(t, "precise") < countWord(es, "precise") + want) {
+            FAIL("%s: noperspective: %u products by %s, %u wanted, each precise", name, products,
+                 vertex ? "w" : "gl_FragCoord.w", want);
+        }
+        if (vertex && (!d.wrapped || countWord(t, "ico_gl_vertex_main") < 2)) {
+            FAIL("%s: noperspective: a vertex text not wrapped", name);
+        }
+        unsigned needs = 0;
+        bool rw = false;
+        char *t31 = rhi_gl_glsl_es_for_version(t, 3, 1, &needs, &rw);
+        t = NULL;
+        if (!t31 || !(needs & RHI_GL_GLSL_ES_GPU_SHADER5)) {
+            FAIL("%s: noperspective: on ES 3.1 no GL_EXT_gpu_shader5 for the products", name);
+        }
+        t = t31;
+    }
+    free(t);
+    /* vertex storage blocks: none, then two */
+    int bind[16];
+    bool ro[16];
+    const unsigned nb = storageBlocks(es, bind, ro, 16);
+    for (int limit = 0; limit <= 2; limit += 2) {
+        t = fallOne(b, es, RHI_GL_ES_FALL_VERTEX_BLOCKS, limit, &d, &same);
+        if (!t) {
+            return;
+        }
+        if (!vertex || nb <= (unsigned)limit) {
+            if (!same) {
+                FAIL("%s: %u storage blocks under a vertex limit of %d, and rewritten", name, nb,
+                     limit);
+            }
+            free(t);
+            continue;
+        }
+        *vb += limit == 0;
+        uint32_t points = 0;
+        for (unsigned i = 0; i < nb && i < 16; i++) {
+            points |= 1u << bind[i];
+        }
+        int left[16];
+        bool leftRo[16];
+        char fetch[48];
+        unsigned fetches = 0;
+        for (unsigned i = 0; i < nb && i < 16; i++) {
+            snprintf(fetch, sizeof fetch, "ico_vsb_fetch%d(", bind[i]);
+            fetches += strstr(t, fetch) != NULL;
+        }
+        if (!(d.done & RHI_GL_ES_FALL_VERTEX_BLOCKS) || d.points != points ||
+            storageBlocks(t, left, leftRo, 16) != 0 || strstr(t, "._m0[") || fetches != nb) {
+            FAIL("%s: vertex limit %d: points 0x%x of 0x%x, blocks left %u, reads left %s, %u of "
+                 "%u fetch helpers",
+                 name, limit, d.points, points, storageBlocks(t, left, leftRo, 16),
+                 strstr(t, "._m0[") ? "yes" : "no", fetches, nb);
+        }
+        free(t);
+    }
+}
+#endif
