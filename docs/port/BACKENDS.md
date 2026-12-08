@@ -395,6 +395,16 @@ instead of `RHI_BACKEND_OPENGL`.
   vertex, as ES does, and reports `provokingLast` (`rhi_gl: ICO_GL_FAKE_PROVOKING_LAST=1: flat
   attributes from the triangle's last vertex, as OpenGL ES takes them (tests)`).
   `ICO_GL_EXPECT_CONTEXT=es3.2` or `es3.1` ends a test run on any other context.
+- The state audit (`gl_cmd.c` `gl_es_state_audit`): at each pipeline's first draw, after its state
+  is applied, draw buffer 0's blend enable, factors, equations and write mask, the bound program
+  pipeline and the plain program are read back with `glGetIntegerv` and compared with what the
+  backend set; the first 8 differences each print `rhi_gl: state audit: a pipeline's first draw
+  (program pipeline N) differs from what the backend set: ...`, and `rhi_gl: state audit: N
+  pipelines' first draws checked, M differed from what the backend set (blend, write mask,
+  program)` follows the 32nd pipeline and every 256th. It is there for picture self-tests that
+  fail on a phone driver and pass on llvmpipe (an Adreno 640's first run: the reference draw kept
+  the destination's colour and wrote its alpha): no difference rules the state out and leaves the
+  shader's output.
 
 ## OpenGL 4.2
 

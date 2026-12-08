@@ -731,6 +731,8 @@ static void fhBand(RhiCommandList cl, const FhCase *c, uint32_t b, int k, bool s
     }
 }
 
+static void fhBandsNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2]);
+
 static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, uint8_t got[4],
                   uint8_t want[4], uint64_t *texels)
 {
@@ -895,6 +897,9 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
                 *bad = (int)i;
             }
         }
+        if (!*why && *bad >= 0) {
+            fhBandsNote(c, back, rp); /* each band's first difference (a failure alone) */
+        }
         /* the depth band's depth (where the device reads depth back): the
            same floats, the Z write's of both arms; a difference is reported
            past the colour's texels */
@@ -1014,4 +1019,52 @@ bool rd__flat_hw_selftest(void)
     }
     stateNote();
     return s_fh.test == 1;
+}
+
+/* the bands' words for a failure's lines (fhBandsNote) */
+static const char *const kFhBandWords[FH_BANDS] = {
+    "the dim, LERP As at As 76", "LERP As with PABE",
+    "LERP FIX 0x30 with FBA",    "Cs As + Cd",
+    "no blend, alpha test",      "LERP As at As 0, the alpha plan",
+    "the bars over a depth",
+};
+
+/* a failed run's line for each band: its first texel the arms differ at,
+ * the reference arm's bytes (sprite_ps), the twin's and the destination's
+ * before the draws (fhLevel), or "the same"; read from the read-backs the
+ * comparison already holds (no GPU work).  Which bands fail and whether the
+ * reference kept the destination's colour tells a blend or write-mask state
+ * fault from a shader's output */
+static void fhBandsNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2])
+{
+    for (uint32_t b = 0; b < FH_BANDS; b++) {
+        const uint32_t y0 = c->h * b / FH_BANDS, y1 = c->h * (b + 1u) / FH_BANDS;
+        uint32_t n = 0, fx = 0, fy = 0;
+        for (uint32_t y = y0; y < y1; y++) {
+            for (uint32_t x = 0; x < c->w; x++) {
+                if (memcmp(back[0] + (size_t)y * rp[0] + x * 4u,
+                           back[1] + (size_t)y * rp[1] + x * 4u, 4) != 0) {
+                    if (n++ == 0) {
+                        fx = x;
+                        fy = y;
+                    }
+                }
+            }
+        }
+        if (n == 0) {
+            rd__log("flat: self-test band %u (%s): the same", b, kFhBandWords[b]);
+            continue;
+        }
+        const uint8_t *r = back[0] + (size_t)fy * rp[0] + fx * 4u;
+        const uint8_t *t = back[1] + (size_t)fy * rp[1] + fx * 4u;
+        uint8_t d[4];
+        for (uint32_t i = 0; i < 4; i++) {
+            d[i] = fhLevel(fy * c->w * 4u + fx * 4u + i, 1u);
+        }
+        rd__log("flat: self-test band %u (%s): %u texels differ, the first (%u, %u): sprite_ps "
+                "%02X%02X%02X%02X, the twin %02X%02X%02X%02X, the destination before "
+                "%02X%02X%02X%02X",
+                b, kFhBandWords[b], n, fx, fy, r[0], r[1], r[2], r[3], t[0], t[1], t[2], t[3], d[0],
+                d[1], d[2], d[3]);
+    }
 }

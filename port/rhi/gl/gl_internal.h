@@ -196,6 +196,9 @@ typedef struct GlPipeline {
     /* the vertex buffer bindings stepped per instance (OpenGL ES's buffer
      * copies: the bytes a draw reads, gl_es_fall.c) */
     uint32_t instanceMask;
+    /* OpenGL ES: its first draw's state read back against the shadow
+       (gl_cmd.c gl_es_state_audit) */
+    bool audited;
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups

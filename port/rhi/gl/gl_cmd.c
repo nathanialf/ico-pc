@@ -99,6 +99,9 @@ static void gl_es_upload_bgra(const char *what, const GlBuffer *sb, uint64_t src
 static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region, const GlBuffer *db,
                                  uint64_t dstOffset, uint32_t rowPitch);
 
+/* OpenGL ES: a pipeline's first draw's state read back (the file's end) */
+static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p);
+
 /* ------------------------------------------------------------ the shadow */
 static void gl_apply_raster(const GlRaster *w)
 {
@@ -1330,6 +1333,9 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     gl_want_raster(c, p, &w);
     gl_apply_raster(&w);
     gl_count_dynamic(c, p);
+    if (gl_profile_es() && !p->audited) {
+        gl_es_state_audit(c, (GlPipeline *)p);
+    }
     return p;
 }
 
@@ -1808,4 +1814,71 @@ static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region,
     }
     return gl_es_read_colour_to_buffer(t->format, region.x, region.y, region.w, region.h, db->name,
                                        dstOffset, rowPitch);
+}
+
+/* OpenGL ES (the Adreno 640's first run: picture self-tests that pass on
+ * Vulkan and on llvmpipe's OpenGL ES failed with the reference draw's
+ * colour kept and its alpha written): at each pipeline's first draw, after
+ * its state is applied, draw buffer 0's blend enable, factors, equations
+ * and write mask, the bound program pipeline and the plain program read
+ * back with glGetIntegerv and compared with what the backend set (the
+ * shadow, s.raster) and bound (p->ppo, no plain program).  Once a pipeline
+ * (a handful of state reads: no GPU work); the first GL_ES_AUDIT_LINES
+ * differences each get a line, and a summary line follows every
+ * GL_ES_AUDIT_SUMMARY pipelines checked (and the GL_ES_AUDIT_FIRST-th) */
+#define GL_ES_AUDIT_LINES 8u
+#define GL_ES_AUDIT_SUMMARY 256u
+#define GL_ES_AUDIT_FIRST 32u
+
+static uint32_t s_auditChecked, s_auditDiffer;
+
+static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p)
+{
+    (void)c;
+    p->audited = true;
+    if (!s.rasterValid) {
+        return;
+    }
+    const GlRaster *h = &s.raster;
+    GLint v[12];
+    memset(v, 0, sizeof(v));
+    glf.GetIntegerv(GL_BLEND, &v[0]);
+    glf.GetIntegerv(GL_BLEND_SRC_RGB, &v[1]);
+    glf.GetIntegerv(GL_BLEND_DST_RGB, &v[2]);
+    glf.GetIntegerv(GL_BLEND_SRC_ALPHA, &v[3]);
+    glf.GetIntegerv(GL_BLEND_DST_ALPHA, &v[4]);
+    glf.GetIntegerv(GL_BLEND_EQUATION_RGB, &v[5]);
+    glf.GetIntegerv(GL_BLEND_EQUATION_ALPHA, &v[6]);
+    glf.GetIntegerv(GL_COLOR_WRITEMASK, &v[7]); /* four values: v[7..10] */
+    GLint ppo = 0, prog = 0;
+    glf.GetIntegerv(GL_PROGRAM_PIPELINE_BINDING, &ppo);
+    glf.GetIntegerv(GL_CURRENT_PROGRAM, &prog);
+    const uint8_t mask =
+        (uint8_t)((v[7] ? 1u : 0u) | (v[8] ? 2u : 0u) | (v[9] ? 4u : 0u) | (v[10] ? 8u : 0u));
+    s_auditChecked++;
+    const bool same = (v[0] != 0) == h->blend[0] &&
+                      (!h->blend[0] || ((GLenum)v[1] == h->src[0] && (GLenum)v[2] == h->dst[0] &&
+                                        (GLenum)v[3] == h->srcA[0] && (GLenum)v[4] == h->dstA[0] &&
+                                        (GLenum)v[5] == h->eq[0] && (GLenum)v[6] == h->eqA[0])) &&
+                      mask == h->mask[0] && (GLuint)ppo == p->ppo && prog == 0;
+    if (!same) {
+        s_auditDiffer++;
+        if (s_auditDiffer <= GL_ES_AUDIT_LINES) {
+            GL_LOG_DIRECT("state audit: a pipeline's first draw (program pipeline %u) differs from "
+                          "what the backend set: blend %d (set %d), factors 0x%04x 0x%04x 0x%04x "
+                          "0x%04x (set 0x%04x 0x%04x 0x%04x 0x%04x), equations 0x%04x 0x%04x "
+                          "(set 0x%04x 0x%04x), write mask 0x%x (set 0x%x), program pipeline %d, "
+                          "plain program %d",
+                          p->ppo, v[0] != 0, (int)h->blend[0], (unsigned)v[1], (unsigned)v[2],
+                          (unsigned)v[3], (unsigned)v[4], (unsigned)h->src[0], (unsigned)h->dst[0],
+                          (unsigned)h->srcA[0], (unsigned)h->dstA[0], (unsigned)v[5],
+                          (unsigned)v[6], (unsigned)h->eq[0], (unsigned)h->eqA[0], (unsigned)mask,
+                          (unsigned)h->mask[0], (int)ppo, (int)prog);
+        }
+    }
+    if (s_auditChecked == GL_ES_AUDIT_FIRST || s_auditChecked % GL_ES_AUDIT_SUMMARY == 0u) {
+        GL_LOG_DIRECT("state audit: %u pipelines' first draws checked, %u differed from what the "
+                      "backend set (blend, write mask, program)",
+                      s_auditChecked, s_auditDiffer);
+    }
 }
