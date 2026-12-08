@@ -2,7 +2,7 @@
  * over the shared fixture (settings_fixture.h) and a fake ra_host (the
  * page's UiRaHost: a state the test sets, the sign-in's arguments copied,
  * the sign-outs counted):
- * - Main's RetroAchievements row after Achievements opens the page; Back
+ * - Main's RetroAchievements row after Extras opens the page; Back
  *   returns to Main on that row; from the title and the pause menu;
  * - each state's rows: unavailable (no host, and the host's UNAVAILABLE:
  *   one line and Back); signed out (what it is, User name, Password, Sign
@@ -15,6 +15,10 @@
  *   three following (the marks), Up from the first row to the last, the
  *   space refused in a user name with the line under the grid, Triangle
  *   ends typing on the field;
+ * - a mouse alone: a click on a field types into it (begun with the
+ *   pointer), a click on a cell types it, Done (in Back's place while
+ *   typing) ends typing on a click or Cross, Up from it goes back to the
+ *   grid's cell;
  * - the keyboard's side (ui_settings_ra_text_*): typed text, a character
  *   outside ASCII refused in the user name and taken in the password,
  *   control characters skipped, Backspace, Enter on to the password and to
@@ -31,8 +35,11 @@
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "menu_font.h"
-#include "settings_backup.h" /* ui__settings_fmt */
+#include "settings_backup.h"  /* ui__settings_fmt */
+#include "settings_newgame.h" /* UI__NOTE_SIZE */
 #include "settings_ra.h"
+#include "pointer.h"
+#include "ui_mouse.h"
 #include "settings_wrap.h"
 
 static IcoRaHostStatus s_st;
@@ -79,6 +86,31 @@ static int R(int which)
 static int shown(int row)
 {
     return row >= 0 && !lt_ext_prop(row)->masked;
+}
+
+/* the state's text row is text (before its wrap) in the active table,
+   wrapped as the page wraps it (the notes' size, 560 wide) */
+static int textIs(const char *text)
+{
+    char w[512];
+    ui__settings_wrap_text(text, UI__NOTE_SIZE, 560.0f, w, sizeof(w));
+    const char *got = lt_ext_row_text(ui__ra_row(UI_RA_ROW_TEXT));
+    if (strcmp(got, w) != 0) {
+        printf("  the text row: \"%s\", wanted \"%s\"\n", got, w);
+        return 0;
+    }
+    return 1;
+}
+
+/* the active table's string id with the user name (or message) put in */
+static const char *withName(int id, const char *name, char *buf, unsigned size)
+{
+    return ui__settings_fmt(id, "s", NULL, name, buf, size);
+}
+
+static int english(void)
+{
+    return ui_get_language() == UI_LANG_EN;
 }
 
 static int raLayout(void)
@@ -135,7 +167,7 @@ static int rowsAre(const char *what, int text, int user, int pass, int signIn, i
     }
     ok &= shown(R(UI_RA_ROW_HEADER));
     ok &= shown(R(UI_RA_ROW_USER_VALUE)) == user && shown(R(UI_RA_ROW_PASS_VALUE)) == pass;
-    ok &= !shown(ui__ra_cell(0, 0));
+    ok &= !shown(ui__ra_cell(0, 0)) && !shown(R(UI_RA_ROW_DONE));
     return ok;
 }
 
@@ -146,11 +178,14 @@ static void testLink(void)
         const int mainL = enterMain(title);
         const int link = raLink();
         CHECK(link >= 0 && ui_settings_row_shown(link), "title %d: Main has the row", title);
-        CHECK(link >= 0 && strcmp(lt_ext_row_text(link), "RetroAchievements") == 0,
+        CHECK(link >= 0 && strcmp(lt_ext_row_text(link), ui_str(UI_STR_SECTION_RA)) == 0,
               "title %d: its label (%s)", title, link >= 0 ? lt_ext_row_text(link) : "");
-        const int ach = mainLink(UI_PAGE_ACHIEVEMENTS);
-        CHECK(ach >= 0 && lt_ext_prop(ach)->downItem == link, "title %d: right after Achievements",
-              title);
+        /* Achievements, Extras, RetroAchievements: Extras keeps its place
+           right after Achievements */
+        const int ach = mainLink(UI_PAGE_ACHIEVEMENTS), ext = mainLink(UI_PAGE_EXTRAS);
+        CHECK(ach >= 0 && ext >= 0 && lt_ext_prop(ach)->downItem == ext &&
+                  lt_ext_prop(ext)->downItem == link,
+              "title %d: right after Extras", title);
         openPage(mainL, -1, UI_PAGE_RA);
         CHECK(current_layout_id == raLayout(), "title %d: the page opens", title);
         ticks(2);
@@ -187,8 +222,10 @@ static void testStates(void)
     setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
     openRa(0);
     CHECK(rowsAre("signed out", 1, 1, 1, 1, 0, 1), "signed out: the text, the fields, Sign in");
-    CHECK(strncmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "Earn the European disc", 22) == 0,
-          "signed out: what it is (%s)", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
+    CHECK(textIs(ui_str(UI_STR_RA_ABOUT)), "signed out: what it is, in the active table");
+    CHECK(!english() ||
+              strncmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "Earn the European disc", 22) == 0,
+          "signed out: the English words (%s)", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
     CHECK(cur() == R(UI_RA_ROW_USER), "signed out: the cursor on User name");
     CHECK(lt_ext_row_dim(R(UI_RA_ROW_SIGN_IN)) == 1, "Sign in greyed with empty fields");
     /* the loop: User name, Password, Sign in, Back */
@@ -205,19 +242,28 @@ static void testStates(void)
     setState(ICO_RA_HOST_SIGNING_IN, ICO_RA_GAME_NONE, "ada", NULL);
     ticks(2);
     CHECK(rowsAre("signing in", 1, 0, 0, 0, 0, 1), "signing in: the line and Back");
-    CHECK(strcmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "Signing in as ada…") == 0,
-          "signing in: the line (%s)", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
+    {
+        char a[256];
+        CHECK(textIs(withName(UI_STR_RA_SIGNING_IN, "ada", a, sizeof(a))),
+              "signing in: the line in the active table");
+        CHECK(strstr(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "ada") != NULL,
+              "signing in: the user name is in the line (%s)", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
+        CHECK(!english() || strcmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "Signing in as ada…") == 0,
+              "signing in: the English line (%s)", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
+    }
     CHECK(cur() == R(UI_RA_ROW_BACK), "signing in: the cursor on Back");
 
     static const struct {
         IcoRaHostGame game;
-        const char *line;
+        int str;
+        const char *line; /* English */
     } kGames[] = {
-        {ICO_RA_GAME_NONE, "The achievements load when you play."},
-        {ICO_RA_GAME_LOADING, "Loading the achievements…"},
-        {ICO_RA_GAME_READY, "3 of 32 achievements unlocked."},
-        {ICO_RA_GAME_UNKNOWN, "RetroAchievements has no set for this disc."},
-        {ICO_RA_GAME_FAILED, "The achievements could not be fetched."},
+        {ICO_RA_GAME_NONE, UI_STR_RA_GAME_NONE, "The achievements load when you play."},
+        {ICO_RA_GAME_LOADING, UI_STR_RA_GAME_LOADING, "Loading the achievements…"},
+        {ICO_RA_GAME_READY, UI_STR_RA_GAME_READY, "3 of 32 achievements unlocked."},
+        {ICO_RA_GAME_UNKNOWN, UI_STR_RA_GAME_UNKNOWN,
+         "RetroAchievements has no set for this disc."},
+        {ICO_RA_GAME_FAILED, UI_STR_RA_GAME_FAILED, "The achievements could not be fetched."},
     };
 
     for (unsigned k = 0; k < sizeof(kGames) / sizeof(kGames[0]); k++) {
@@ -226,21 +272,44 @@ static void testStates(void)
         s_st.total = 32;
         ticks(2);
         CHECK(rowsAre("signed in", 1, 0, 0, 0, 1, 1), "signed in %d: the lines, Sign out, Back", k);
-        snprintf(want, sizeof(want), "Signed in as ada. %s", kGames[k].line);
-        char flat[256];
-        snprintf(flat, sizeof(flat), "%s", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
-        for (char *p = flat; *p; p++) {
-            *p = *p == '\n' ? ' ' : *p;
+        /* the active table's two sentences: a space after a full stop of
+           ASCII (the Latin and Hangul tables), none after 。 */
+        char a[256], g[160];
+        const int v[2] = {3, 32};
+        const char *in = withName(UI_STR_RA_SIGNED_IN, "ada", a, sizeof(a));
+        const char *line = kGames[k].str == UI_STR_RA_GAME_READY
+                               ? ui__settings_fmt(UI_STR_RA_GAME_READY, "dd", v, NULL, g, sizeof(g))
+                               : ui_str((UiStrId)kGames[k].str);
+        snprintf(want, sizeof(want), "%s%s%s", in,
+                 (unsigned char)in[strlen(in) - 1] < 0x80 ? " " : "", line);
+        CHECK(textIs(want), "signed in, game %d: the lines in the active table", k);
+        CHECK(strstr(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "ada") != NULL &&
+                  (kGames[k].game != ICO_RA_GAME_READY ||
+                   strstr(lt_ext_row_text(R(UI_RA_ROW_TEXT)), "32") != NULL),
+              "signed in, game %d: the name (and the counts) put in", k);
+        if (english()) {
+            char flat[256];
+            snprintf(flat, sizeof(flat), "%s", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
+            for (char *p = flat; *p; p++) {
+                *p = *p == '\n' ? ' ' : *p;
+            }
+            snprintf(want, sizeof(want), "Signed in as ada. %s", kGames[k].line);
+            CHECK(strcmp(flat, want) == 0, "signed in, game %d: \"%s\" (\"%s\")", k, flat, want);
         }
-        CHECK(strcmp(flat, want) == 0, "signed in, game %d: \"%s\" (\"%s\")", k, flat, want);
     }
 
     setState(ICO_RA_HOST_FAILED, ICO_RA_GAME_NONE, "ada", "Invalid user/password combination.");
     ticks(2);
     CHECK(rowsAre("failed", 1, 1, 1, 1, 0, 1), "failed: the message, the fields again");
-    CHECK(strcmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)),
-                 "Sign-in failed: Invalid user/password combination.") == 0,
-          "failed: the message (%s)", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
+    {
+        char a[256];
+        CHECK(
+            textIs(withName(UI_STR_RA_FAILED, "Invalid user/password combination.", a, sizeof(a))),
+            "failed: the message in the active table");
+        CHECK(!english() || strcmp(lt_ext_row_text(R(UI_RA_ROW_TEXT)),
+                                   "Sign-in failed: Invalid user/password combination.") == 0,
+              "failed: the English message (%s)", lt_ext_row_text(R(UI_RA_ROW_TEXT)));
+    }
     CHECK(cur() == R(UI_RA_ROW_PASS), "failed: the cursor on Password");
     setState(ICO_RA_HOST_FAILED, ICO_RA_GAME_NONE, "ada", NULL);
     ticks(2);
@@ -308,7 +377,8 @@ static void testGrid(void)
     CHECK(r == 7 && c == 3 && v == UI_RA_GRID_ROWS - UI_RA_GRID_VIEW,
           "Down to the last row: the space cell, the view at the end (%d, %d, %d)", r, c, v);
     CHECK(gridChar() == ' ', "the space cell");
-    CHECK(strcmp(lt_ext_row_text(cur()), "Space") == 0 && lt_ext_prop(cur())->dispW > 300,
+    CHECK(strcmp(lt_ext_row_text(cur()), ui_str(UI_STR_RA_SPACE)) == 0 &&
+              lt_ext_prop(cur())->dispW > 300,
           "the space cell: its word, wide (%s, %d)", lt_ext_row_text(cur()),
           lt_ext_prop(cur())->dispW);
     CHECK(shown(R(UI_RA_ROW_MARK_UP)) && !shown(R(UI_RA_ROW_MARK_DOWN)),
@@ -364,6 +434,85 @@ static void testGrid(void)
     ticks(1);
     CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_USER),
           "Escape: typing ends on User name");
+    press(LT_PAD_TRIANGLE);
+}
+
+/* one Main tick as main.c runs it: the pointer's tick, then the layouts */
+static void mouseFrame(void)
+{
+    pad[0].flags = pad[0].now = 0;
+    ui_mouse_tick();
+    frame(pad[0].flags);
+}
+
+/* the pointer on the middle of row j (a 640 x 480 view), one tick */
+static void pointAt(int j)
+{
+    const LtProperty *e = lt_ext_prop(j);
+    const float gx = (float)e->dispX + (float)(e->dispW ? e->dispW : e->texW) * 0.5f;
+    const float gy = 2.0f * (float)e->dispY + (float)(e->dispH ? e->dispH : e->texH) * 0.5f;
+    ico_pointer_move(gx / 640.0f, (gy - 2.0f) / 448.0f);
+    mouseFrame();
+}
+
+static void click(int j)
+{
+    pointAt(j);
+    ico_pointer_button(1);
+    ico_pointer_button(0);
+    mouseFrame();
+    mouseFrame();
+}
+
+/* a mouse alone: a click on User name types into it (begun with the
+   pointer), a click on a cell types its character, Done (in Back's place
+   while typing) ends the typing on the field; Up from Done goes back to
+   the grid's cell, Cross on Done ends it too */
+static void testMouse(void)
+{
+    ui_settings_set_ra_host(&kHost);
+    setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
+    openRa(1);
+    CHECK(!shown(R(UI_RA_ROW_DONE)), "no Done before typing");
+    ui_mouse_reset();
+    ui_mouse_set_view(640, 480, 0, 0, 640, 480);
+    click(R(UI_RA_ROW_USER));
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_USER && ui_settings_ra_text_by_pointer(),
+          "a click on User name: typing it, begun with the pointer (%d, %d)",
+          ui_settings_ra_text_field(), ui_settings_ra_text_by_pointer());
+    CHECK(shown(R(UI_RA_ROW_DONE)) && !shown(R(UI_RA_ROW_BACK)) &&
+              lt_ext_prop(R(UI_RA_ROW_DONE))->dispY == lt_ext_prop(R(UI_RA_ROW_BACK))->dispY &&
+              strcmp(lt_ext_row_text(R(UI_RA_ROW_DONE)), ui_str(UI_STR_RA_DONE)) == 0,
+          "typing: Done in Back's place (%s)", lt_ext_row_text(R(UI_RA_ROW_DONE)));
+    click(ui__ra_cell(1, 2)); /* p */
+    click(ui__ra_cell(0, 3)); /* d */
+    CHECK(strcmp(ui__ra_user(), "pd") == 0, "clicks on cells type (%s)", ui__ra_user());
+    pointAt(R(UI_RA_ROW_DONE));
+    CHECK(cur() == R(UI_RA_ROW_DONE) && ui_settings_ra_text_field() == UI_RA_FIELD_USER,
+          "the pointer on Done: the cursor there, still typing");
+    click(R(UI_RA_ROW_DONE));
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_USER),
+          "a click on Done: typing ends on User name (%d)", ui_settings_ra_text_field());
+    CHECK(strcmp(ui__ra_user(), "pd") == 0 && !shown(R(UI_RA_ROW_DONE)) && shown(R(UI_RA_ROW_BACK)),
+          "the name kept, Done gone, Back again");
+    /* the pad: on Done (the pointer put it there), Up goes back to the
+       grid's cell; Cross on Done ends typing on Password */
+    lt_ext_layout(raLayout())->curItem = R(UI_RA_ROW_PASS);
+    press(lt_ext_confirm_button());
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_PASSWORD, "Cross on Password: typing it");
+    int r0, c0, v0, r1, c1, v1;
+    ui__ra_grid_cursor(&r0, &c0, &v0);
+    pointAt(R(UI_RA_ROW_DONE));
+    press(LT_PAD_UP);
+    ui__ra_grid_cursor(&r1, &c1, &v1);
+    CHECK(r1 == r0 && c1 == c0 && cur() == ui__ra_cell(r1 - v1, c1),
+          "Up from Done: the grid's cell as it was (%d,%d / %d,%d)", r0, c0, r1, c1);
+    pointAt(R(UI_RA_ROW_DONE));
+    press(lt_ext_confirm_button());
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_PASS),
+          "Cross on Done: typing ends on Password");
+    ui_mouse_set_view(0, 0, 0, 0, 0, 0);
+    ui_mouse_reset();
     press(LT_PAD_TRIANGLE);
 }
 
@@ -587,6 +736,7 @@ int main(int argc, char **argv)
         testLink();
         testStates();
         testGrid();
+        testMouse();
         testSignOut();
         CHECK(ico_region_select("pal") == 0, "the European region again");
         ui_settings_set_ra_host(NULL);
@@ -596,6 +746,7 @@ int main(int argc, char **argv)
     testLink();
     testStates();
     testGrid();
+    testMouse();
     testPassword();
     testSignOut();
     testLanguages();

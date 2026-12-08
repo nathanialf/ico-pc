@@ -24,9 +24,11 @@
  *     A B C D E F G H I J K L M
  *     (a refused character's line)            line 134
  *     Cross Type  Square Delete  Triangle Done   line 160
+ *                 Done                        slot 9 (Back's place)
  *
  * The fields are at the top while typing so a phone's keyboard, which
- * covers the lower part of the screen, leaves them in view.
+ * covers the lower part of the screen, leaves them in view (Done may be
+ * under it there: the keyboard's own Enter ends typing too).
  */
 #include "settings_ra.h"
 
@@ -485,7 +487,11 @@ static void stateText(const IcoRaHostStatus *st)
         break;
     case ICO_RA_HOST_SIGNED_IN:
         ui__settings_fmt(UI_STR_RA_SIGNED_IN, "s", NULL, st->user, a, sizeof(a));
-        snprintf(b, sizeof(b), "%s %s", a, gameLine(st, c, sizeof(c)));
+        /* a space between the two sentences after a Latin or Hangul
+           table's full stop, none after a Japanese or Chinese one (。) */
+        snprintf(b, sizeof(b), "%s%s%s", a,
+                 a[0] != '\0' && (unsigned char)a[strlen(a) - 1] < 0x80 ? " " : "",
+                 gameLine(st, c, sizeof(c)));
         textLines(b);
         break;
     case ICO_RA_HOST_FAILED:
@@ -576,6 +582,9 @@ static void sync(const IcoRaHostStatus *st)
     lt_ext_set_str(s_row[UI_RA_ROW_SIGN_OUT],
                    s_signOutAsked ? UI_STR_RA_SIGN_OUT_AGAIN : UI_STR_RA_SIGN_OUT);
     show(s_row[UI_RA_ROW_BACK], !editing);
+    /* Done in Back's place while typing: a click or a tap ends it (a mouse
+       alone has no Triangle) */
+    show(s_row[UI_RA_ROW_DONE], editing);
     /* the grid */
     for (int v = 0; v < UI_RA_GRID_VIEW; v++) {
         for (int c = 0; c < UI_RA_GRID_COLS; c++) {
@@ -607,6 +616,8 @@ static void sync(const IcoRaHostStatus *st)
             gridFollow(lay->curItem); /* a left or right move, a click */
             gridView();
             gridLabel();
+        } else if (lay->curItem == s_row[UI_RA_ROW_DONE]) {
+            return; /* the pointer on Done */
         }
         lay->curItem = gridCellNow();
         return;
@@ -724,6 +735,20 @@ static int raProc(int first, int item)
             sync(&st);
             return -1;
         }
+        if ((flags & PAD_OK) && cur == s_row[UI_RA_ROW_DONE]) {
+            const int was = s_editing;
+            CUR_SE();
+            endEdit("Done");
+            lay->curItem = s_row[was == UI_RA_FIELD_PASSWORD ? UI_RA_ROW_PASS : UI_RA_ROW_USER];
+            sync(&st);
+            return -1;
+        }
+        if ((flags & (LT_PAD_UP | LT_PAD_DOWN)) && cur == s_row[UI_RA_ROW_DONE]) {
+            CUR_SE();
+            lay->curItem = gridCellNow(); /* back on the grid where it was */
+            sync(&st);
+            return -1;
+        }
         if (flags & PAD_OK) {
             const char ch = kGrid[s_gRow][s_gCol];
             const int note = s_editNote;
@@ -830,6 +855,8 @@ int ui__ra_build(void)
                                    -1, UI_STR_RA_SIGN_OUT, NULL, 0.0f, UI_ALIGN_RIGHT);
     r[UI_RA_ROW_BACK] = addRow(RA_SLOT_Y(RA_SLOT_BACK), RA_LABEL_X, RA_LABEL_W, RA_ROW_H, 1, -1,
                                UI_STR_BACK, NULL, 0.0f, UI_ALIGN_RIGHT);
+    r[UI_RA_ROW_DONE] = addRow(RA_SLOT_Y(RA_SLOT_BACK), RA_LABEL_X, RA_LABEL_W, RA_ROW_H, 1, -1,
+                               UI_STR_RA_DONE, NULL, 0.0f, UI_ALIGN_RIGHT);
     r[UI_RA_ROW_EDIT_NOTE] = addRow(RA_EDIT_NOTE_Y, 20, 600, 30, 0, -1, UI_STR_RA_REFUSED, NULL,
                                     UI__NOTE_SIZE, UI_ALIGN_CENTER);
     r[UI_RA_ROW_MARK_UP] = addRow(RA_GRID_Y, RA_MARK_X, RA_MARK_W, RA_ROW_H, 0, -1, 0,
@@ -843,6 +870,9 @@ int ui__ra_build(void)
         }
     }
     P(r[UI_RA_ROW_EDIT_NOTE])->centerX = 1;
+    /* Done: no links (the proc takes Up and Down back to the grid) */
+    P(r[UI_RA_ROW_DONE])->upItem = P(r[UI_RA_ROW_DONE])->downItem = -1;
+    P(r[UI_RA_ROW_DONE])->leftItem = P(r[UI_RA_ROW_DONE])->rightItem = -1;
     lt_ext_set_dim(r[UI_RA_ROW_MARK_UP], 1);
     lt_ext_set_dim(r[UI_RA_ROW_MARK_DOWN], 1);
     lt_ext_set_pointer_role(r[UI_RA_ROW_MARK_UP], LT_POINTER_NONE);

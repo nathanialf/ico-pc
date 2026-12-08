@@ -205,7 +205,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 
 | page | rows |
 | --- | --- |
-| Main (`UI_PAGE_MAIN`) | Display, Picture (`UI_PAGE_PICTURE`), Effects, Graphics (`UI_PAGE_GRAPHICS`), Graphics driver, Audio, Controls, Gameplay, Language, Menu language, Disc, Achievements, RetroAchievements (`UI_PAGE_RA`), Extras, Save a picture for a bug report, (an rc build on Android: Share a bug report,) Developer (`UI_PAGE_DEVELOPER`), Back |
+| Main (`UI_PAGE_MAIN`) | Display, Picture (`UI_PAGE_PICTURE`), Effects, Graphics (`UI_PAGE_GRAPHICS`), Graphics driver, Audio, Controls, Gameplay, Language, Menu language, Disc, Achievements, Extras, RetroAchievements (`UI_PAGE_RA`), Save a picture for a bug report, (an rc build on Android: Share a bug report,) Developer (`UI_PAGE_DEVELOPER`), Back |
 | Display | Preset, Resolution, Aspect, Window mode, Vsync, Frame rate, Frame rate counter (`UI_OPT_SHOW_FPS`, `[video] show_fps`, Off or On), Video mode, Back |
 | Picture | Anti-aliasing, Downsampling (`UI_OPT_DOWNSAMPLE`, `[video] downsample`, Off or To original size), Upscaling (`UI_OPT_UPSCALE`, `[video] upscaling`, Off, FSR 1.0 or FSR 3.1; the stepper skips FSR 3.1 unless `rd_upscale_temporal_supported()` (`ui_settings_set_temporal_query` in tests), and a saved one the device cannot run reads "FSR 3.1 (off: not available)" and is never rewritten), Upscaling quality (`UI_OPT_UPSCALE_QUALITY`, `[video] upscaling_quality`, Native AA / Quality / Balanced / Performance, shown while FSR 3.1 is offered and chosen) and Sharpness (`UI_OPT_UPSCALE_SHARPNESS`, `[video] upscaling_sharpness`, 0..100 in tens, default 80, held at both ends, shown while Upscaling is FSR 1.0 or a runnable FSR 3.1; one note under the three; the Anti-aliasing value says "(off: FSR 3.1)" while FSR 3.1 runs), Full height, Full height, Filtering, Full pixel, Brightness (pause menu only), CRT filter, CRT strength, Gamma, Picture brightness, Contrast, Saturation (`UI_OPT_TONE_GAMMA`..`UI_OPT_TONE_SATURATION`, `[video] gamma`, `brightness`, `contrast`, `saturation`: 1..100, 50 the game's picture, 1 a press (issue 194), Square puts 50 back, one shared note, 18 rows in all), Texture pack, Model pack (title only), Back |
 | Effects | the six game effects (Glow between frames, `UI_OPT_EFFECT_GLOW_SMOOTH`, Original or Smooth right after Glow, `[video] effect_glow_mode`, greyed by `glowSmoothLocked` at Frame rate Original or with Glow off, its note `UI_STR_EFFECT_GLOW_SMOOTH_NOTE` swapped for `UI_STR_EFFECT_GLOW_SMOOTH_LOCKED` while greyed; Motion blur Off, Original or Smooth, `UI_OPT_EFFECT_MOTION_BLUR`, stepped round with `stepIndex` and its note `UI_STR_EFFECT_MOTION_BLUR_NOTE`; Motion blur strength right after it, `UI_OPT_EFFECT_MOTION_BLUR_STRENGTH`, 10..100 % in tens held at both ends, `[video] effect_motion_blur_strength`, hidden by `optShown` while Motion blur is Off, its note `UI_STR_EFFECT_MOTION_BLUR_STRENGTH_NOTE`) with Fog, Cinematic bars last, Back (no Water reflections row: the reflections take the scene's scale always, `[video] effect_water_sharp` is retired) |
@@ -1324,7 +1324,7 @@ the test walks it in all eleven languages (`UI_LANG_TABLES`, the community trans
 
 ### RetroAchievements
 
-Options > **RetroAchievements** (`UI_PAGE_RA`, a link on Main after Achievements, every platform,
+Options > **RetroAchievements** (`UI_PAGE_RA`, a link on Main after Extras, every platform,
 title and pause) is a page with its own proc and rows (`port/ui/settings_ra.c`, built by
 `ui__ra_build` after the Save states page; `s_pages[UI_PAGE_RA]` has no table rows, so the
 `MAX_ROWS` tables are untouched and `settings.c` only links it and hands its Back to
@@ -1352,7 +1352,10 @@ text hide, and a character grid of 13 columns and 8 rows shows three rows at a t
 (`UI_RA_GRID_*`, 39 cell rows reused as the view scrolls; ▲ and ▼ mark rows out of view) with a
 hint row (Cross Type, Square Delete, Triangle Done). The game's cursor code moves left and right
 through the cells' links (in a loop); the proc moves up and down (in a loop, the column clamped to
-the shorter last row) and types, deletes and ends typing (the back button or Start). The grid is
+the shorter last row) and types, deletes and ends typing (the back button or Start). Done
+(`UI_RA_ROW_DONE`, `UI_STR_RA_DONE`) takes Back's slot while typing, with no links: a click, a tap
+or Cross on it ends typing on the field (a mouse alone has no Triangle); Up or Down from it puts the
+cursor back on the grid's cell. The grid is
 the 95 printable ASCII characters, the space a wide cell of its own. A user name takes them
 without the space; a password takes them with it and, from a keyboard or a paste, any other
 character but a control one (a password is never drawn: a dot a character, U+2022); a control

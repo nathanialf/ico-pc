@@ -23,7 +23,8 @@
  * characters shows under them, 13 a row, 8 rows (three in view at a
  * time): the pad's directions move on it, Cross types the character,
  * Square deletes the last one, Triangle or the back button ends typing
- * (Start too).  A keyboard types at the same time through the window's
+ * (Start too), and so does Done, a row in Back's place, for a mouse or a
+ * tap (Up or Down from it goes back to the grid).  A keyboard types at the same time through the window's
  * text input (ui_settings_ra_text_*, below), which on a phone or tablet
  * also shows the system's keyboard when the field was opened with a tap.
  *
@@ -128,6 +129,7 @@ enum {
     UI_RA_ROW_EDIT_NOTE, /* under the grid: a refused character, a full field */
     UI_RA_ROW_MARK_UP,   /* the grid's rows above and below the view */
     UI_RA_ROW_MARK_DOWN,
+    UI_RA_ROW_DONE, /* while typing, in Back's place: ends typing (a click, a tap, Cross) */
     UI_RA_ROW_COUNT
 };
 
