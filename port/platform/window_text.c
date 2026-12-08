@@ -14,18 +14,29 @@
 
 static int s_field;   /* the field the text input was last set for (UI_RA_FIELD_*) */
 static int s_started; /* SDL's text input is on for it */
+static int s_failed;  /* it could not start: the grid until typing ends */
+/* a phone's keyboard hidden while typing: pumps left before typing ends
+   (a field change hides it and shows it again within them) */
+static int s_hiddenWait;
 /* the presses taken while the text input was on: their releases too */
 static unsigned char s_taken[SDL_SCANCODE_COUNT];
 
-/* whether to turn SDL's text input on, which on a phone shows the
-   system's keyboard: there, only for a tap or with a keyboard attached */
-static int want_text_input(void)
-{
 #if defined(__ANDROID__) || defined(ICO_IOS)
-    return ui_settings_ra_text_by_pointer() || SDL_HasKeyboard();
+#define PHONE 1
 #else
-    return 1;
+#define PHONE 0
 #endif
+
+int window_text_query(void)
+{
+    if (s_failed) {
+        return UI_RA_TEXT_GRID;
+    }
+    /* a phone or tablet: its on-screen keyboard (SDL reports it there) or
+       an attached one; a computer: its keyboard, or an on-screen one SDL can
+       show (Steam's in Big Picture and the Steam Deck's Gaming Mode) */
+    return SDL_HasKeyboard() || SDL_HasScreenKeyboardSupport() ? UI_RA_TEXT_SYSTEM
+                                                               : UI_RA_TEXT_GRID;
 }
 
 /* the field's box, in the window's coordinates, as the input area */
@@ -46,6 +57,18 @@ static void set_area(SDL_Window *window)
 static void start(SDL_Window *window, int field)
 {
     SDL_PropertiesID p = SDL_CreateProperties();
+    const char *name = field == UI_RA_FIELD_PASSWORD ? "password" : "user name";
+
+    /* a phone or tablet: the system's keyboard every time, however typing
+       began (the default, "auto", leaves it closed while a keyboard is
+       attached, and Android can count a controller as one); a computer
+       keeps SDL's default: an on-screen keyboard only with no keyboard */
+    if (PHONE) {
+        SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "1");
+    }
+    /* a password field: hidden, no suggestions, nothing learned; a user
+       name: no capitals, no corrections; one line (Enter is a phone
+       keyboard's Done) */
 
     SDL_SetNumberProperty(p, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
                           field == UI_RA_FIELD_PASSWORD ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN
@@ -58,12 +81,18 @@ static void start(SDL_Window *window, int field)
     if (p != 0) {
         SDL_DestroyProperties(p);
     }
+    s_hiddenWait = 0;
     if (s_started) {
-        fprintf(stderr, "window: text input on for the %s (keys go to the field)\n",
-                field == UI_RA_FIELD_PASSWORD ? "password" : "user name");
+        fprintf(stderr,
+                "window: text input on for the %s (%s; on-screen keyboard support %s, a "
+                "keyboard %s)\n",
+                name, PHONE ? "the system's keyboard asked for" : "keys go to the field",
+                SDL_HasScreenKeyboardSupport() ? "yes" : "no",
+                SDL_HasKeyboard() ? "attached" : "not attached");
     } else {
-        fprintf(stderr, "window: text input could not start (%s): the character grid only\n",
-                SDL_GetError());
+        s_failed = 1;
+        fprintf(stderr, "window: text input could not start for the %s (%s): the character grid\n",
+                name, SDL_GetError());
     }
 }
 
@@ -71,13 +100,19 @@ void window_text_sync(SDL_Window *window)
 {
     const int field = window != NULL ? ui_settings_ra_text_field() : UI_RA_FIELD_NONE;
 
-    if (s_started && field != UI_RA_FIELD_NONE && field == s_field &&
-        !SDL_TextInputActive(window)) {
-        /* the system ended it (a phone's keyboard closed): typing ends */
-        s_started = 0;
-        ui_settings_ra_text_key(UI_RA_KEY_ESCAPE);
-        fprintf(stderr, "window: the system ended the text input; typing ended\n");
-        return;
+    if (s_started && field != UI_RA_FIELD_NONE && field == s_field) {
+        int ended = !SDL_TextInputActive(window);
+        if (!ended && s_hiddenWait > 0 && --s_hiddenWait == 0) {
+            ended = !SDL_ScreenKeyboardShown(window);
+        }
+        if (ended) {
+            /* the system ended it (a phone's keyboard closed): typing ends */
+            (void)SDL_StopTextInput(window);
+            s_started = 0;
+            ui_settings_ra_text_key(UI_RA_KEY_ESCAPE);
+            fprintf(stderr, "window: the system's keyboard was closed; typing ended\n");
+            return;
+        }
     }
     if (field == s_field) {
         return;
@@ -91,14 +126,12 @@ void window_text_sync(SDL_Window *window)
     }
     s_field = field;
     if (field == UI_RA_FIELD_NONE) {
+        s_failed = 0; /* the next typing tries again */
         return;
     }
-    if (!want_text_input()) {
-        fprintf(stderr, "window: no system keyboard (typing began with a button and no "
-                        "keyboard is attached): the character grid\n");
-        return;
+    if (!s_failed) {
+        start(window, field);
     }
-    start(window, field);
 }
 
 /* the clipboard's text into the field; the copy wiped before it is freed
@@ -138,8 +171,19 @@ int window_text_event(SDL_Window *window, const SDL_Event *e)
     }
     switch (e->type) {
     case SDL_EVENT_TEXT_INPUT:
+        /* typed, or pasted with the system's own paste on a phone */
         ui_settings_ra_text_input(e->text.text);
         return 1;
+    case SDL_EVENT_SCREEN_KEYBOARD_HIDDEN:
+        /* on a phone: typing ends unless it shows again within four pumps
+           (a field change stops and starts the text input) */
+        if (PHONE) {
+            s_hiddenWait = 4;
+        }
+        return 0;
+    case SDL_EVENT_SCREEN_KEYBOARD_SHOWN:
+        s_hiddenWait = 0;
+        return 0;
     case SDL_EVENT_TEXT_EDITING:
     case SDL_EVENT_TEXT_EDITING_CANDIDATES:
         return 1; /* an input method's composition: its text comes as TEXT_INPUT */
@@ -160,7 +204,7 @@ int window_text_event(SDL_Window *window, const SDL_Event *e)
         } else if (e->key.repeat) {
             /* a held key's repeats: Backspace alone repeats */
         } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
-            ui_settings_ra_text_key(UI_RA_KEY_ENTER);
+            ui_settings_ra_text_key(UI_RA_KEY_ENTER); /* a phone keyboard's Done too */
         } else if (key == SDLK_ESCAPE || key == SDLK_AC_BACK) {
             ui_settings_ra_text_key(UI_RA_KEY_ESCAPE);
         } else if (key == SDLK_TAB) {

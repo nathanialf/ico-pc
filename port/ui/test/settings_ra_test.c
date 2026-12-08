@@ -15,6 +15,12 @@
  *   three following (the marks), Up from the first row to the last, the
  *   space refused in a user name with the line under the grid, Triangle
  *   ends typing on the field;
+ * - the platform's keyboard (a fake text query): typing begun with a
+ *   button types with it, no grid, the cursor on Done; Square deletes;
+ *   Enter on the user name goes to the password, Enter on the password
+ *   signs in (or goes to an empty user name); Cross on Done ends typing;
+ *   the window's fallback brings the grid (the tests without a query get
+ *   the grid);
  * - a mouse alone: a click on a field types into it (begun with the
  *   pointer), a click on a cell types it, Done (in Back's place while
  *   typing) ends typing on a click or Cross, Up from it goes back to the
@@ -532,6 +538,115 @@ static void testMouse(void)
     press(LT_PAD_TRIANGLE);
 }
 
+/* the window's text query, faked: the platform's keyboard (a phone's
+   on-screen one, a computer's), or none (the grid) */
+static int s_textWay = UI_RA_TEXT_SYSTEM;
+
+static int fakeTextQuery(void)
+{
+    return s_textWay;
+}
+
+static int gridShown(void)
+{
+    int n = 0;
+    for (int v = 0; v < UI_RA_GRID_VIEW; v++) {
+        for (int c = 0; c < UI_RA_GRID_COLS; c++) {
+            n += shown(ui__ra_cell(v, c));
+        }
+    }
+    return n + shown(R(UI_RA_ROW_MARK_UP)) + shown(R(UI_RA_ROW_MARK_DOWN));
+}
+
+/* a phone (or a computer with a keyboard): typing begun with a button
+   types with the platform's keyboard, no grid; the cursor on Done; Enter
+   on the user name goes to the password, Enter on the password signs in;
+   Square deletes; Cross on Done ends typing; the window falling back (its
+   text input failed) brings the grid */
+static void testSystem(void)
+{
+    ui_settings_set_ra_host(&kHost);
+    ui_settings_set_ra_text_query(fakeTextQuery);
+    s_textWay = UI_RA_TEXT_SYSTEM;
+    setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
+    s_signIns = 0;
+    const int mainL = openRa(0);
+    CHECK(cur() == R(UI_RA_ROW_USER), "system: on User name");
+    press(lt_ext_confirm_button()); /* a pad button, not a tap */
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_USER && !ui_settings_ra_text_by_pointer() &&
+              ui_settings_ra_text_system(),
+          "a button on User name: typing it with the system's keyboard (%d, %d, %d)",
+          ui_settings_ra_text_field(), ui_settings_ra_text_by_pointer(),
+          ui_settings_ra_text_system());
+    CHECK(gridShown() == 0, "system: no grid, no marks (%d shown)", gridShown());
+    CHECK(shown(R(UI_RA_ROW_DONE)) && cur() == R(UI_RA_ROW_DONE) && !shown(R(UI_RA_ROW_BACK)),
+          "system: Done in Back's place, the cursor on it (cursor %d, Done %d)", cur(),
+          R(UI_RA_ROW_DONE));
+    CHECK(lt_ext_prop(R(UI_RA_ROW_USER))->dispY == UI_SETTINGS_WIN_Y0,
+          "system: the fields at the top, above a phone's keyboard (%d)",
+          lt_ext_prop(R(UI_RA_ROW_USER))->dispY);
+    ui_settings_ra_text_input("adx");
+    press(LT_PAD_SQUARE);
+    ui_settings_ra_text_input("a");
+    CHECK(strcmp(ui__ra_user(), "ada") == 0, "system: typed, Square deleted (%s)", ui__ra_user());
+    press(LT_PAD_DOWN); /* the pad moves nothing */
+    CHECK(cur() == R(UI_RA_ROW_DONE) && ui_settings_ra_text_field() == UI_RA_FIELD_USER,
+          "system: Down keeps the cursor on Done (cursor %d)", cur());
+    ui_settings_ra_text_key(UI_RA_KEY_ENTER);
+    ticks(1);
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_PASSWORD && ui_settings_ra_text_system() &&
+              cur() == R(UI_RA_ROW_DONE),
+          "Enter on the user name: the password, still the system's keyboard (%d)",
+          ui_settings_ra_text_field());
+    ui_settings_ra_text_input("pw");
+    ui_settings_ra_text_key(UI_RA_KEY_ENTER);
+    ticks(1);
+    CHECK(s_signIns == 1 && strcmp(s_gotUser, "ada") == 0 && strcmp(s_gotPass, "pw") == 0,
+          "Enter on the password signs in (%d, %s)", s_signIns, s_gotUser);
+    CHECK(ui__ra_password_wiped() && ui_settings_ra_text_field() == UI_RA_FIELD_NONE,
+          "signed in from Enter: the password wiped, typing over");
+    ticks(2);
+    CHECK(rowsAre("signing in from Enter", 1, 0, 0, 0, 0, 1), "signing in: the line and Back");
+    press(LT_PAD_TRIANGLE);
+    CHECK(settle(mainL, 60), "back to Main");
+
+    /* Enter on the password with no name yet: the user name next */
+    setState(ICO_RA_HOST_SIGNED_OUT, ICO_RA_GAME_NONE, NULL, NULL);
+    s_signIns = 0;
+    openPage(mainL, -1, UI_PAGE_RA);
+    ticks(2);
+    lt_ext_layout(raLayout())->curItem = R(UI_RA_ROW_PASS);
+    press(lt_ext_confirm_button());
+    ui_settings_ra_text_input("pw");
+    ui_settings_ra_text_key(UI_RA_KEY_ENTER);
+    ticks(1);
+    CHECK(s_signIns == 0 && ui_settings_ra_text_field() == UI_RA_FIELD_USER,
+          "Enter on the password without a name: on to the user name (%d, %d)", s_signIns,
+          ui_settings_ra_text_field());
+    /* Cross on Done ends typing on the field */
+    press(lt_ext_confirm_button());
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_USER),
+          "Cross on Done: typing ends on User name (cursor %d)", cur());
+    /* the window falls back (its text input could not start): the grid,
+       the cursor on a cell */
+    press(lt_ext_confirm_button());
+    CHECK(ui_settings_ra_text_system() && gridShown() == 0, "typing with the system's keyboard");
+    s_textWay = UI_RA_TEXT_GRID;
+    ticks(2);
+    {
+        int r, c, v;
+        ui__ra_grid_cursor(&r, &c, &v);
+        CHECK(!ui_settings_ra_text_system() && gridShown() > 0 && cur() == ui__ra_cell(r - v, c),
+              "the window's fallback: the grid, the cursor on its cell (%d shown, cursor %d, "
+              "cell %d)",
+              gridShown(), cur(), ui__ra_cell(r - v, c));
+    }
+    press(LT_PAD_TRIANGLE);
+    press(LT_PAD_TRIANGLE);
+    settle(mainL, 60);
+    ui_settings_set_ra_text_query(NULL);
+}
+
 /* the password: dots, the log, the host's copy, the wipes */
 static void testPassword(void)
 {
@@ -580,11 +695,15 @@ static void testPassword(void)
     ui_settings_ra_text_key(UI_RA_KEY_TAB);
     ticks(1);
     CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_PASSWORD, "Tab: the password again");
-    ui_settings_ra_text_key(UI_RA_KEY_ENTER);
+    /* Escape, then Sign in by its row (Enter on the password signs in at
+       once: testSystem) */
+    ui_settings_ra_text_key(UI_RA_KEY_ESCAPE);
     ticks(1);
-    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_SIGN_IN),
-          "Enter on the password: the cursor on Sign in");
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_PASS),
+          "Escape on the password: typing ends on Password");
+    CHECK(s_signIns == 0, "Escape signs nothing in");
     CHECK(lt_ext_row_dim(R(UI_RA_ROW_SIGN_IN)) == 0, "Sign in no longer greyed");
+    lt_ext_layout(raLayout())->curItem = R(UI_RA_ROW_SIGN_IN);
     press(lt_ext_confirm_button());
     CHECK(s_signIns == 1 && strcmp(s_gotUser, "ada") == 0 && strcmp(s_gotPass, kPass) == 0,
           "the host got the name and the password (%d, %s)", s_signIns, s_gotUser);
@@ -753,6 +872,7 @@ int main(int argc, char **argv)
         testStates();
         testGrid();
         testMouse();
+        testSystem();
         testSignOut();
         CHECK(ico_region_select("pal") == 0, "the European region again");
         ui_settings_set_ra_host(NULL);
@@ -763,6 +883,7 @@ int main(int argc, char **argv)
     testStates();
     testGrid();
     testMouse();
+    testSystem();
     testPassword();
     testSignOut();
     testLanguages();
