@@ -264,6 +264,7 @@ static void gl_texture_params(GLenum target, uint32_t mips)
 
 static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer);
 static GLenum gl_stencil_view_internal(GLenum internal);
+static void gl_storage_range_note(uint64_t size, GLuint name);
 
 /* timed into RhiStats.createNs */
 RhiTexture rhi_create_texture(const RhiTextureDesc *desc)
@@ -1012,6 +1013,7 @@ static bool gl_make_entry(const RhiBindGroupDesc *d, const D3dpLayout *l, uint32
         e->name = buf->name;
         e->offset = b->offset;
         e->size = size;
+        gl_storage_range_note(size, buf->name);
         return true;
     }
     case RHI_BIND_SAMPLED_TEXTURE: {
@@ -1420,4 +1422,23 @@ static GLenum gl_stencil_view_internal(GLenum internal)
 {
     const char *fake = getenv("ICO_GL_FAKE_STENCIL_VIEW");
     return fake && strcmp(fake, "refused") == 0 ? (GLenum)GL_RGBA8 : internal;
+}
+
+/* a storage range larger than the driver's largest storage block
+ * (GL_MAX_SHADER_STORAGE_BLOCK_SIZE, RhiLimits.maxStorageRange): a shader's
+ * reads past that size are undefined, so the first such bind is named (the
+ * Adreno 640's first run drew some meshes as long streaks; the VU record
+ * and the upload ring are the largest ranges the renderer binds) */
+static bool s_storageRangeNoted;
+
+static void gl_storage_range_note(uint64_t size, GLuint name)
+{
+    const uint64_t max = g_gl.limits.maxStorageRange;
+    if (s_storageRangeNoted || max == 0u || size <= max) {
+        return;
+    }
+    s_storageRangeNoted = true;
+    GL_LOG_DIRECT("a storage range of %llu bytes (buffer object %u) is past the driver's largest "
+                  "storage block, %llu bytes: a shader's reads past it are undefined (noted once)",
+                  (unsigned long long)size, (unsigned)name, (unsigned long long)max);
 }

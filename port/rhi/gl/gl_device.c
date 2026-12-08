@@ -1358,15 +1358,17 @@ bool rhi_init(const RhiDeviceDesc *desc)
                   gl_str(GL_SHADING_LANGUAGE_VERSION), g_gl.window ? "" : ", headless",
                   l->maxDrawIndexedIndexValue);
     gl_device_table();
-    char esPart[384] = "";
+    char esPart[512] = "";
     if (es) {
         snprintf(esPart, sizeof esPart,
                  "; OpenGL ES: vertex storage blocks %u (%d needed), flat attributes from the "
                  "last vertex, depth read %s, texture views %s, sample variables %s, timestamps "
-                 "%s, %u entry points not loaded (desktop only or unused)",
+                 "%s, %u entry points not loaded (desktop only or unused), storage blocks up to "
+                 "%llu bytes at offsets of %u",
                  l->vertexStorageBlocks, GL_ES_VERTEX_STORAGE_NEEDED,
                  g_gl.hasReadDepth ? "GL_NV_read_depth" : "by a draw", l->uintView ? "yes" : "no",
-                 l->sampleRateShading ? "yes" : "no", g_gl.hasTimerQuery ? "yes" : "no", absent);
+                 l->sampleRateShading ? "yes" : "no", g_gl.hasTimerQuery ? "yes" : "no", absent,
+                 (unsigned long long)l->maxStorageRange, (unsigned)g_gl.ssboAlign);
     }
     GL_LOG_DIRECT(
         "limits: uniform align %u, dual-source %s, MSAA %s, interlock %s (image units %d), "
