@@ -3726,6 +3726,168 @@ static void test_was(void)
     printf("state_name: a name held once that this build repeats, found by its was line\n");
 }
 
+/* --- a text found by its whole literal (ICO_XB_LITERAL_RULE) ------------------------ */
+
+/* the saving build's merged strings for lit_check: [WP_RO, WP_RO + 0x2000) as
+   offsets from A's image start, or none */
+static int s_lit_strings;
+
+static int lit_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVerdict *v)
+{
+    static const uint64_t lo[1] = {WP_RO}, hi[1] = {WP_RO + 0x2000u};
+    IcoXbNow now;
+
+    memset(&now, 0, sizeof now);
+    now.tab = b->tab;
+    wp_image(b, &now.image);
+    now.game_lo[1] = b->lo + b->bss;
+    now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
+    now.old_game_lo[1] = a->lo + a->bss;
+    now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
+    now.old_image_lo = a->lo;
+    now.android = 1;
+    if (s_lit_strings) {
+        now.old_str_lo = lo;
+        now.old_str_hi = hi;
+        now.n_old_str = 1;
+    }
+    return ico_xb_check(sec, n, &now, v);
+}
+
+/* the owner's v0.12.2 state in small: a paused thread's stack holds the
+   game's assert text "0", a literal of the merged strings that occurs twice,
+   so the save grew its window into its neighbours (") (out of memory)" and
+   "Xbox"); the next build put another string after it ("stop-color"), and
+   the window is found nowhere.  Without the saving build's merged strings
+   that refuses it (the rc's line); with them it loads, the word at the
+   first literal "0" here; as the tail of "10" when no literal "0" is left;
+   refused when the word lay outside those strings, or the literal is gone;
+   a window found whole still wins. */
+static void test_literal(void)
+{
+    static const char a_txt[] = " (out of memory)\0"
+                                "0\0"
+                                "Xbox\0"
+                                "Only One\0";
+    static const char a_two[] = "Yes\0"
+                                "0\0"
+                                "No\0";
+    static const char b_txt[] = " (out of memory)\0"
+                                "0\0"
+                                "stop-color\0"
+                                "Xbox\0";
+    static const char b_tail[] = "x10\0"
+                                 "Xbox\0";
+
+    static const struct {
+        const char *what;
+        int strings; /* the saving build's merged strings given */
+        int b_kind;  /* 0 B's new neighbour, 1 the tail of "10" alone, 2 no "0" at all, 3 A's
+                          bytes (the window found whole) */
+        int ok;
+        uint64_t to; /* the word's offset in B */
+    } c[] = {
+        {"no merged strings (the rc's refusal)", 0, 0, 0, 0},
+        {"its literal at a literal start", 1, 0, 1, WP_RO + 0x190u + 17u},
+        {"the tail of a longer literal", 1, 1, 1, WP_RO + 0x502u},
+        {"the literal gone", 1, 2, 0, 0},
+        {"the window found whole", 1, 3, 1, WP_RO + 0x111u},
+    };
+
+    size_t i;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        Pg a, b;
+        IcoXbVerdict v;
+        uint64_t stack[1];
+        void *sec;
+        size_t n = 0;
+        int k;
+
+        if (pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000) != 0 ||
+            pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        memcpy(a.mem + WP_RO + 0x100u, a_txt, sizeof a_txt);
+        memcpy(a.mem + WP_RO + 0x300u, a_two, sizeof a_two);
+        if (c[i].b_kind == 0) {
+            memcpy(b.mem + WP_RO + 0x190u, b_txt, sizeof b_txt);
+            memcpy(b.mem + WP_RO + 0x500u, b_tail, sizeof b_tail);
+        } else if (c[i].b_kind == 1) {
+            memcpy(b.mem + WP_RO + 0x500u, b_tail, sizeof b_tail);
+        } else if (c[i].b_kind == 3) {
+            memcpy(b.mem + WP_RO + 0x100u, a_txt, sizeof a_txt);
+            memcpy(b.mem + WP_RO + 0x300u, a_two, sizeof a_two);
+        } else {
+            memcpy(b.mem + WP_RO + 0x500u, "Xbox", 5);
+        }
+        stack[0] = a.lo + WP_RO + 0x111u; /* "0" */
+        sec = wp_save(&a, stack, 1, NULL, 0, &n);
+        s_lit_strings = c[i].strings;
+        k = sec != NULL ? lit_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+        s_lit_strings = 0;
+        if (c[i].ok) {
+            CHECK(k == ICO_XB_OK && pg_xlate(&v, stack[0], 1) == b.lo + c[i].to &&
+                      v.literals == (c[i].b_kind == 3 ? 0u : 1u) && v.forward == 0,
+                  "%s: loads, the word at its literal: %d %u %s", c[i].what, k, v.literals, v.why);
+        } else {
+            CHECK(k == ICO_XB_DATA && v.literals == 0 &&
+                      strstr(v.why, "the text \"0\" is missing here, a word of fiber slot 0's "
+                                    "stack") != NULL,
+                  "%s: refused, the text named: %d %s", c[i].what, k, v.why);
+        }
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    {
+        /* the word outside the saving build's merged strings: the window rule alone */
+        static const uint64_t lo[1] = {WP_RO + 0x1000u}, hi[1] = {WP_RO + 0x2000u};
+        Pg a, b;
+        IcoXbVerdict v;
+        IcoXbNow now;
+        uint64_t stack[1];
+        void *sec;
+        size_t n = 0;
+        int k;
+
+        if (pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000) != 0 ||
+            pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        memcpy(a.mem + WP_RO + 0x100u, a_txt, sizeof a_txt);
+        memcpy(a.mem + WP_RO + 0x300u, a_two, sizeof a_two);
+        memcpy(b.mem + WP_RO + 0x190u, b_txt, sizeof b_txt);
+        stack[0] = a.lo + WP_RO + 0x111u;
+        sec = wp_save(&a, stack, 1, NULL, 0, &n);
+        memset(&now, 0, sizeof now);
+        now.tab = b.tab;
+        wp_image(&b, &now.image);
+        now.game_lo[1] = b.lo + b.bss;
+        now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
+        now.old_game_lo[1] = a.lo + a.bss;
+        now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
+        now.old_image_lo = a.lo;
+        now.android = 1;
+        now.old_str_lo = lo;
+        now.old_str_hi = hi;
+        now.n_old_str = 1;
+        k = sec != NULL ? ico_xb_check(sec, n, &now, &v) : ICO_XB_BAD;
+        CHECK(k == ICO_XB_DATA && v.literals == 0 && strstr(v.why, "the text \"0\"") != NULL,
+              "a word outside the merged strings: refused: %d %s", k, v.why);
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    printf("state_name: a text of the merged strings found by its whole literal\n");
+}
+
 int main(void)
 {
     test_sections();
@@ -3749,5 +3911,6 @@ int main(void)
     test_piece();
     test_grown();
     test_was();
+    test_literal();
     return ico_check_summary("state_name");
 }

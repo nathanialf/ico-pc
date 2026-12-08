@@ -2794,6 +2794,10 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
     return k;
 }
 
+/* the saving build's merged strings from its legacy table (at the file's
+   end) */
+static void xb_old_strings(const char *commit, IcoXbNow *now);
+
 static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v)
 {
     static const char *names[ICO_STATE_MAX_ENTRIES];
@@ -2928,6 +2932,9 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
                 now.xlate_name = lt->name;
                 now.carry_lt = lt->carry != NULL ? lt : NULL;
             }
+        }
+        if (c.n[SEC_SYMS] >= 20 && sy[4] == 3 && sy[16] == ICO_CODE_A64) {
+            xb_old_strings(commit, &now);
         }
         k = xb_check_fibers(path, c.p[SEC_SYMS], (size_t)c.n[SEC_SYMS], &now, v);
         xb_log_extra(v);
@@ -4198,13 +4205,15 @@ static void perform_load(int slot)
                 slot, sv, tv, xv.units, xv.data, xv.points, xv.n_span, xv.n_point, xv.soft_left,
                 xv.left, (unsigned long long)xv.first_left, xv.twins, xv.forward, xv.page_resolved,
                 xv.page_placed, xv.places);
-        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0) {
+        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0 || xv.literals > 0) {
             fprintf(stderr,
                     "state: slot %d: %u pointers into merged constants found again by their "
                     "whole constant; %u variables grown at their end since it was saved, their "
                     "old bytes where they were (%s); %u variables found by the name the symbol "
-                    "file's was lines give them here\n",
-                    slot, xv.pieces, xv.grown, xv.grown > 0 ? xv.grown_txt : "none", xv.data_was);
+                    "file's was lines give them here; %u texts found again by their whole "
+                    "literal (the saving build's merged strings)\n",
+                    slot, xv.pieces, xv.grown, xv.grown > 0 ? xv.grown_txt : "none", xv.data_was,
+                    xv.literals);
         }
         log_fresh_blocks(slot, &xv);
     }
@@ -5032,4 +5041,41 @@ void ico_state_host_poll(void)
         perform_delete(req & 0xFF);
         break;
     }
+}
+
+/* IcoXbNow.old_str_lo: the merged strings of the build that saved a state
+   of `commit`, by its version's legacy table (state_legacy.h
+   ico_legacy_strings; the xb lock held: the ranges stay in these statics
+   until the next probe).  A version with no table (a release candidate's
+   state in a release, this build's own) or a table without the lines keeps
+   the window rule alone, said once per table in a row */
+static void xb_old_strings(const char *commit, IcoXbNow *now)
+{
+    static uint64_t s_str_lo[ICO_LEGACY_STRINGS_MAX], s_str_hi[ICO_LEGACY_STRINGS_MAX];
+    static char s_said[64]; /* the last table the line below named: once each, not per listing */
+    char name[64], why[200];
+    int n;
+
+    if (strcmp(commit, ICO_BUILD_COMMIT) == 0 ||
+        ico_legacy_find(legacy_read, NULL, ico_state_platform_tag(), commit, name, sizeof name) !=
+            1) {
+        return;
+    }
+    why[0] = '\0';
+    n = ico_legacy_strings(legacy_read, NULL, name, s_str_lo, s_str_hi, ICO_LEGACY_STRINGS_MAX, why,
+                           sizeof why);
+    if (n <= 0) {
+        if (strcmp(s_said, name) == 0) {
+            return;
+        }
+        snprintf(s_said, sizeof s_said, "%s", name);
+        fprintf(stderr,
+                "state: the legacy table %s gives no merged strings (%s): its version's texts are "
+                "found by their windows alone\n",
+                name, n < 0 ? why : "a table built before they were recorded");
+        return;
+    }
+    now->old_str_lo = s_str_lo;
+    now->old_str_hi = s_str_hi;
+    now->n_old_str = n;
 }

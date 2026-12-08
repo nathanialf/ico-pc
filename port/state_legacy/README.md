@@ -43,7 +43,12 @@ also keeps its symbol file (about 240 KB more): the package gate names the
 functions by it. When that symbol file has pool lines (the merged constant
 pools, from v0.12.2 on), the newest release's table also keeps `ro.z`: each
 named `.rodata` symbol's and each pool piece's address, size and contents hash,
-which the package gate compares. `check` enforces all of this.
+which the package gate compares. A table built with the release's link map
+(`build --map`) also has `strings <offset> <size>` lines in its manifest (the
+release's merged strings, `<internal>:(.rodata.str1.1)`, from the image's
+start), which the load uses for the literal rule below, and `rohold.z`: the
+read-only windows the release's states hold by construction (below), which
+the package gate judges. `check` enforces all of this.
 
 `index.txt` lists the tables. Each line gives the platform, the kind, the
 folder and the commit text that the version's states carry.
@@ -116,8 +121,12 @@ package gate over a fake pair of builds.
 ```
 python3 -I tools/state_legacy_table.py build --apk <the release APK> \
     --commit <the commit text its states carry> --name <version>-android [--kind rc] \
-    [--record 3 [--hashes-only]]
+    [--record 3 [--hashes-only]] [--map <the release's link map>]
 ```
+
+`--map` takes the release package's `dist/stage/android/ico_pc.map` (staged
+with the unstripped library it describes). A newest release table is built
+with it. A rebuild without it keeps the manifest's `strings` lines.
 
 `--record 3` for v0.11.9 and later. The commit text is the one the library
 holds (`git describe` of the build's commit, as `v0.11.14-94-g5396fcfcd2`).
@@ -168,6 +177,7 @@ then take the checkpoint path:
 | Save state blocks | a block gone, resized, or new and not `ICO_STATE_FRESH` | `block <table> <name> gone`, `block <table> <name> new` or `block <table> <name> <size>` |
 | The port's named data that the release's states hold by construction | a variable resized, or not found under its name with no `was` line for it | `resized <table> <key> <size>`, `gone <table> <key>` |
 | Read-only data of a repeated name held by construction | its contents (pointers masked) | `rodata <table> <key> <hash>` |
+| Read-only windows held by construction (`rohold.z`) | a text, a constant or a merged constant's piece the load would not find again | `window <table> <word offset>` |
 
 A key is the symbol's name, or `<file>:<name>` for a name the symbol file
 repeats.
@@ -227,3 +237,39 @@ A word inside a changed port function that only the saved plain data holds
 (the arena, the game's data, the blocks, the model tables: no thread's frame)
 does not refuse a state. The load keeps it as it is, so the gate does not
 check those functions.
+
+## Texts and the literal rule
+
+A save names a word that points at a text by a window of the bytes around
+it, grown on both sides until it is unique in the saving build's read-only
+data (`port/platform/state_xbuild.c`, `grow_window`). A short text such as
+`"0"` takes its neighbours into the window. The linker merges every literal
+of the program into one section and orders them anew whenever a literal is
+added or removed, so the window can be gone while the text itself still
+exists: a v0.12.2 state saved in a message wait held the address of `"0"`
+next to `"Xbox"`, and a new `"stop-color"` came between them.
+
+The literal rule finds such a text again by its whole literal: the bytes
+from the word to the first zero byte, at a literal start (the byte before it
+zero) or as the tail of a longer literal (the linker may share one literal's
+tail with another). It applies only when the saving build's table proves the
+word lay in its merged strings (the manifest's `strings` lines, from the
+image's start): there every literal is a whole C string, so any copy of it
+holds the same text, and a pointer at one reads the same bytes as a pointer
+at another. The load counts these in its "found again" line. A table without
+`strings` lines leaves its texts to their windows alone, and the load says
+so.
+
+**The read-only windows held by construction.** `build --map` records the
+windows the release's save would make for every read-only address a state
+holds by construction: one the code of a paused frame or the game's own code
+makes (an ADRP and its ADD, or an ADR), but one made only into registers a
+call clobbers before the next call (AAPCS64's x0 to x18, never stored or
+passed), the targets of the relative lookup tables those make, and the
+read-only addresses of the data they reach. The gate runs the load's own
+window rules on each against this build (the window once, the identical
+twins, the merged constant's piece, the literal rule when this tree's
+`state_xbuild.h` defines `ICO_XB_LITERAL_RULE`, and the bytes from the word
+on found once) and fails on every one the load would refuse, naming the text
+or the bytes, the function that makes it and the `window` line that records
+it.

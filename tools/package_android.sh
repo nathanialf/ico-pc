@@ -301,10 +301,12 @@ python3 -I "$wt/tools/android_syms_lines.py" layout "$symdir/carry.txt" "$wt" >>
 # while its source did not change fails the package (v0.11.16-rc8's
 # subBirdBrainMain: a linker patch the code hash counted as code); so do the
 # port functions a paused game thread can sit in, the save state blocks, the
-# port's named data a game thread's code reaches and the read-only contents
+# port's named data a game thread's code reaches, the read-only contents and
+# the read-only windows (texts, constants) its states hold by construction:
+# each the load would not find again here fails, named (the table's rohold.z)
 python3 -I "$wt/tools/state_legacy_table.py" gate --so "$so" --syms "$symdir/libmain.syms.gz" \
     --map "$map" --git "$wt" >>"$log" 2>&1 ||
-    fail "tools/state_legacy_table.py gate: a change that sends the last release's save states to their checkpoint is not recorded (game or port functions that hash apart, a save state block gone, resized or new and not FRESH, port data resized or gone, read-only contents): the log's FAIL lines name each and the line to add to port/state_legacy/code_changes.txt ('changed|block|resized|gone|rodata|pieces <table> ...') if it is on purpose"
+    fail "tools/state_legacy_table.py gate: a change that sends the last release's save states to their checkpoint is not recorded (game or port functions that hash apart, a save state block gone, resized or new and not FRESH, port data resized or gone, read-only contents, a text or read-only window the load cannot find again): the log's FAIL lines name each and the line to add to port/state_legacy/code_changes.txt ('changed|block|resized|gone|rodata|pieces|window <table> ...') if it is on purpose"
 withsyms="$root/build-host/tmp/android-$label-syms.apk"
 cp "$unsigned" "$withsyms"
 run python3 - "$withsyms" "$symdir/libmain.syms.gz" <<'PY'
