@@ -1874,7 +1874,7 @@ static void failReason(const RhiStats *a, const RhiStats *b, char *out, size_t s
     if (b->pipelineLastError != 0 && (kind == RHI_BACKEND_D3D12 || kind == RHI_BACKEND_D3D11)) {
         snprintf(drv, sizeof(drv), "the driver's error HRESULT 0x%08X",
                  (unsigned)(uint32_t)b->pipelineLastError);
-    } else if (b->pipelineLastError != 0 && kind == RHI_BACKEND_OPENGL) {
+    } else if (b->pipelineLastError != 0 && rhi_backend_is_gl(kind)) {
         /* gl_pipeline.c: the glGetError after the program pipeline and VAO */
         snprintf(drv, sizeof(drv), "the driver's error GL error 0x%04X",
                  (unsigned)(uint32_t)b->pipelineLastError);
@@ -1975,7 +1975,7 @@ static RhiPipeline keepPipeline(const RdPipeKeyInt *k, RhiPipeline p, uint32_t a
            rd__vu_merge_fallback); a full pool is not the build's fault */
         if (viaMerge && strstr(why, "pipeline pool") == NULL &&
             (rhi_backend() == RHI_BACKEND_D3D11 ||
-             (rhi_backend() == RHI_BACKEND_OPENGL && rd__later_count() > 0) || fakeMergeFail())) {
+             (rhi_backend_is_gl(rhi_backend()) && rd__later_count() > 0) || fakeMergeFail())) {
             rd__vu_merge_build_failed(vsName);
         }
         /* a failed entry where there is room (its own probe: a caller's

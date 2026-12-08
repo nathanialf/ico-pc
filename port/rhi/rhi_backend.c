@@ -2,16 +2,19 @@
  * rhi_create_backend selected (rhi_backend.h describes the scheme).
  *
  * The backends linked into the build are listed by ICO_RHI_HAVE_VK,
- * ICO_RHI_HAVE_D3D12, ICO_RHI_HAVE_GL and ICO_RHI_HAVE_D3D11
- * (port/rhi/CMakeLists.txt), Vulkan first, so it is the default; [video]
- * backend or ICO_RHI_BACKEND picks another. */
+ * ICO_RHI_HAVE_D3D12, ICO_RHI_HAVE_GL, ICO_RHI_HAVE_D3D11 and
+ * ICO_RHI_HAVE_GLES (port/rhi/CMakeLists.txt), Vulkan first, so it is the
+ * default; [video] backend or ICO_RHI_BACKEND picks another.  OpenGL ES,
+ * the OpenGL library's second table, is listed last and is never the
+ * default (defaultBackend): the player chooses it. */
 #include "rhi_backend.h"
 #include "rhi_ledger.h"
 #include "rhi_traffic.h"
 #include "rhi_fold.h" /* the tests' command fold (ICO_RHI_FOLD) */
 #include "rhi_start_note.h"
-#ifdef ICO_RHI_HAVE_GL
-#include "gl/rhi_gl.h" /* rhi_gl_release_leftovers */
+#if defined(ICO_RHI_HAVE_GL) || defined(ICO_RHI_HAVE_GLES)
+#include "gl/rhi_gl.h" /* rhi_gl_release_leftovers, rhi_gl_set_profile */
+#define RHI_HAVE_GL_LIBRARY 1
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,7 +51,13 @@ static const RhiBackendTable *const s_backends[] = {
 #ifdef ICO_RHI_HAVE_D3D11
     &rhi_backend_d3d11,
 #endif
+#ifdef ICO_RHI_HAVE_GLES
+    &rhi_backend_gles, /* last: never the default (defaultBackend) */
+#endif
     NULL};
+
+static void selectTable(const RhiBackendTable *t);
+static const RhiBackendTable *firstDefault(void);
 
 static const RhiBackendTable *s_sel;
 /* rhi_set_call_guard's (rhi.h): copied, so the caller's struct may go */
@@ -95,11 +104,14 @@ static bool nameEq(const char *a, const char *b)
 
 static const RhiBackendTable *find(const char *name)
 {
-    /* "vk" is accepted for "vulkan", "gl" for "opengl" */
+    /* "vk" is accepted for "vulkan", "gl" for "opengl", "gles" for
+       "opengles" */
     if (name && nameEq(name, "vk")) {
         name = "vulkan";
     } else if (name && nameEq(name, "gl")) {
         name = "opengl";
+    } else if (name && nameEq(name, "gles")) {
+        name = "opengles";
     }
     for (const RhiBackendTable *const *p = s_backends; *p; p++) {
         if (name && nameEq(name, (*p)->name)) {
@@ -115,9 +127,9 @@ static const RhiBackendTable *defaultBackend(void)
     const RhiBackendTable *t = (env && *env) ? find(env) : NULL;
     if (env && *env && !t) {
         fprintf(stderr, "rhi: ICO_RHI_BACKEND=%s is not linked into this build; using %s\n", env,
-                s_backends[0] ? s_backends[0]->name : "nothing");
+                firstDefault() ? firstDefault()->name : "nothing");
     }
-    return t ? t : s_backends[0];
+    return t ? t : firstDefault();
 }
 
 bool rhi_create_backend(const char *name)
@@ -132,7 +144,7 @@ bool rhi_create_backend(const char *name)
                 name ? name : "(default)");
         return false;
     }
-    s_sel = t;
+    selectTable(t);
     return true;
 }
 
@@ -159,6 +171,8 @@ const char *rhi_backend_kind_name(RhiBackendKind kind)
         return "OpenGL";
     case RHI_BACKEND_D3D11:
         return "D3D11";
+    case RHI_BACKEND_OPENGL_ES:
+        return "OpenGL ES";
     }
     return "?";
 }
@@ -166,7 +180,7 @@ const char *rhi_backend_kind_name(RhiBackendKind kind)
 static const RhiBackendTable *be(void)
 {
     if (!s_sel) {
-        s_sel = defaultBackend();
+        selectTable(defaultBackend());
         if (!s_sel) {
             fprintf(stderr, "rhi: no backend linked into this build\n");
             abort();
@@ -357,14 +371,14 @@ void rhi_plan_end(void)
 
 void rhi_release_leftovers(void)
 {
-#ifdef ICO_RHI_HAVE_GL
+#ifdef RHI_HAVE_GL_LIBRARY
     rhi_gl_release_leftovers(NULL);
 #endif
 }
 
 uint32_t rhi_left_in_driver(const void *window, bool *holdsWindow)
 {
-#ifdef ICO_RHI_HAVE_GL
+#ifdef RHI_HAVE_GL_LIBRARY
     return rhi_gl_left_in_driver(window, holdsWindow);
 #else
     (void)window;
@@ -1468,4 +1482,29 @@ bool rhi_layer_switched_on(const char *layer, const char *(*env)(const char *nam
                listNames(env("VK_LOADER_LAYERS_ENABLE"), layer, false);
     }
     return true;
+}
+
+/* The selection: the table every call goes to, and for the OpenGL
+ * library's two tables its profile (rhi_gl.h rhi_gl_set_profile: the
+ * library's rhi_backend answers by it and rhi_init starts that API) */
+static void selectTable(const RhiBackendTable *t)
+{
+    s_sel = t;
+#ifdef RHI_HAVE_GL_LIBRARY
+    if (t == &rhi_backend_gl || t == &rhi_backend_gles) {
+        rhi_gl_set_profile(t == &rhi_backend_gles);
+    }
+#endif
+}
+
+/* The first linked backend that is not OpenGL ES (the default without a
+ * name: OpenGL ES is chosen by the player only), NULL when there is none */
+static const RhiBackendTable *firstDefault(void)
+{
+    for (const RhiBackendTable *const *p = s_backends; *p; p++) {
+        if (!nameEq((*p)->name, "opengles")) {
+            return *p;
+        }
+    }
+    return NULL;
 }

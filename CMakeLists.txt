@@ -522,6 +522,13 @@ if(Python3_FOUND)
     # committed fixtures yet, docs/port/TESTING_FIXTURES.md; no build, no game)
     add_test(NAME test_paths_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_test_paths.py")
     add_test(NAME test_paths_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_test_paths.py" --selftest)
+    # outside port/rhi no comparison with RHI_BACKEND_OPENGL alone (the OpenGL
+    # library's behaviour tests rhi_backend_is_gl, so OpenGL ES has it too),
+    # no switch case of it without OpenGL ES's, and the automatic fallback
+    # never names OpenGL ES; the sites kept by hand in its allow list
+    # (tools/check_gl_kind.py, tools/check_gl_kind_allow.txt; no build, no game)
+    add_test(NAME gl_kind_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_gl_kind.py")
+    add_test(NAME gl_kind_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_gl_kind.py" --selftest)
     # every script run with cmake -P opens with cmake_policy(VERSION 3.10), so the
     # int build's CMake 3.31 reads its conditions as CI's CMake 4 does
     # (tools/check_cmake_policy.py; no build, no game)

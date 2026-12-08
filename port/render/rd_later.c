@@ -51,9 +51,9 @@ void rd__later_start(const RhiLimits *lim)
     s_count = 0;
     const char *m = getenv("ICO_RD_VU_MERGE");
     s_merge = !(m && strcmp(m, "0") == 0);
-    s_on = rhi_backend() == RHI_BACKEND_OPENGL && rd__vu_prepass_maybe(lim);
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
-        rd__log("VU shaders on OpenGL: %s",
+    s_on = rhi_backend_is_gl(rhi_backend()) && rd__vu_prepass_maybe(lim);
+    if (rhi_backend_is_gl(rhi_backend())) {
+        rd__log("VU shaders on %s: %s", rhi_backend_kind_name(rhi_backend()),
                 s_on ? "the program entries the vertex pre-pass draws without (all but the "
                        "start-up self-test's) and their merge builds compiled after the start, "
                        "the first pipeline that needs one waiting for it"

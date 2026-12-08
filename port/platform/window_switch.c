@@ -111,6 +111,9 @@ static const char *properName(const char *name)
     if (strcmp(name, "opengl") == 0) {
         return "OpenGL";
     }
+    if (strcmp(name, "opengles") == 0) {
+        return "OpenGL ES";
+    }
     if (strcmp(name, "d3d12") == 0) {
         return "Direct3D 12";
     }
@@ -129,6 +132,8 @@ const char *ico_window_switch_running(void)
         return "d3d12";
     case RHI_BACKEND_D3D11:
         return "d3d11";
+    case RHI_BACKEND_OPENGL_ES:
+        return "opengles";
     default:
         return "vulkan"; /* Metal is Vulkan over MoltenVK */
     }

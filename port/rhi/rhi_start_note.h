@@ -21,9 +21,9 @@
 #endif
 
 /* The reason of backend (its config name: "vulkan", "d3d12", "d3d11",
- * "opengl"; any other name is ignored), a sentence without its final full
- * stop; kept only when the backend has none yet.  At most 4 backends, a
- * reason up to 239 bytes (longer is cut). */
+ * "opengl", "opengles"; any other name is ignored), a sentence without its
+ * final full stop; kept only when the backend has none yet.  At most 5
+ * backends, a reason up to 239 bytes (longer is cut). */
 void rhi_start_note(const char *backend, const char *fmt, ...) RHI_START_NOTE_FMT;
 /* The system gave the backend no window (SDL_CreateWindow refused it): for
  * Vulkan that is no Vulkan driver (SDL refuses an SDL_WINDOW_VULKAN window
@@ -33,7 +33,7 @@ void rhi_start_note_no_window(const char *backend);
 bool rhi_start_note_has(const char *backend);
 /* The notes in the order they were made, one line each: "<Name>: <reason>.\n"
  * with the player's name of the backend (Vulkan, Direct3D 12, Direct3D 11,
- * OpenGL), into out (NUL-terminated, cut at cap); the length written.  0 and
+ * OpenGL, OpenGL ES), into out (NUL-terminated, cut at cap); the length written.  0 and
  * "" with no note. */
 size_t rhi_start_note_text(char *out, size_t cap);
 /* Forgets every note (the tests). */

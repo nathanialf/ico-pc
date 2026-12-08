@@ -1376,6 +1376,8 @@ remote_touch 0.01  # estimate: by hand (REMOTETOUCH), under 0.1 s local, CPU onl
 report 0.01
 report_read 1.19
 rhi_adapter_match 0.00
+rhi_backend_select 0.01  # estimate: by hand (ESKIND), not measured in CI: CPU only, the dispatcher over fake tables, about 1 ms locally
+rhi_backend_select_es_only 0.01  # estimate: by hand (ESKIND), not measured in CI: CPU only, the dispatcher over fake tables, about 1 ms locally
 rhi_cache_seal 0.00
 rhi_d3d11_shader_plan 1.15
 rhi_d3d12_plan 0.04
@@ -1391,6 +1393,7 @@ rhi_gl_compile_hold_others 10.00  # measured 9.4 s standalone (gcc, address sani
 rhi_gl_compute 0.04
 rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
 rhi_gl_cache_note 0.00
+rhi_gl_profile 0.01  # estimate: by hand (ESKIND), not measured in CI: no context: the selection and the OpenGL ES refusal, about 1 ms locally
 rhi_gl_gl42 0.73
 rhi_gl_gl42_refused 0.05
 rhi_gl_glsl 0.01
@@ -1645,6 +1648,8 @@ system_log 0.00
 template_audit 45.95
 test_paths_check 2.14
 test_paths_selftest 0.03
+gl_kind_check 0.30  # estimate: by hand (ESKIND), not measured in CI: a Python scan of port/, 0.21 s locally
+gl_kind_selftest 0.05  # estimate: by hand (ESKIND), not measured in CI: Python on fixed sources, under 0.1 s locally
 texpack 0.28
 texpack_disc 0.00
 texpack_e2e 0.00

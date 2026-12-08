@@ -166,7 +166,7 @@ int main(void)
         return 77;
     }
     /* the backend ICO_RHI_BACKEND names (rhi_create_backend's default) */
-    const bool gl = rhi_backend() == RHI_BACKEND_OPENGL;
+    const bool gl = rhi_backend_is_gl(rhi_backend());
     if (gl) {
         /* window_host.c window_gl_attributes' pixel format */
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -198,7 +198,7 @@ int main(void)
     }
     /* Vulkan and OpenGL; Direct3D runs only on Windows, where this test is
        built but not run (ICO_RUN_TESTS) */
-    if ((rhi_backend() != RHI_BACKEND_VULKAN && rhi_backend() != RHI_BACKEND_OPENGL) ||
+    if ((rhi_backend() != RHI_BACKEND_VULKAN && !rhi_backend_is_gl(rhi_backend())) ||
         rhi_swapchain_format() == RHI_FMT_UNKNOWN) {
         printf("SKIP rd_video_window_test: not a Vulkan or OpenGL window device\n");
         rd_shutdown();

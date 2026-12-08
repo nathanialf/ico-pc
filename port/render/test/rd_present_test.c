@@ -4952,7 +4952,7 @@ static void checkOverlayThread(void)
         return;
     }
     const bool a = threadOverlayRun(0, w, h, off, &m, &t);
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         printf("  overlay thread: not with OpenGL (rd_thread.h): the thread's run skipped\n");
     } else if (a && threadOverlayRun(1, w, h, on, &m, &t)) {
         size_t diff = 0;
@@ -5303,7 +5303,7 @@ static void checkShotDeferred(RdTex t, const RhiRect *box, int crt)
     for (int th = 0; th < 2; th++) {
         uint8_t *px = NULL;
         uint32_t dw = 0, dh = 0;
-        if (th && rhi_backend() == RHI_BACKEND_OPENGL) {
+        if (th && rhi_backend_is_gl(rhi_backend())) {
             break; /* the renderer's own thread: not with OpenGL (rd_thread.h) */
         }
         const bool started = th && rd_thread_local_start(RD_THREAD_ON);

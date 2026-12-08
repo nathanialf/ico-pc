@@ -354,8 +354,8 @@ int main(void)
     checkNoneMade("the start at Original", &start);
 
     /* the change with the renderer's own thread and a progress screen */
-    const bool thread = rhi_backend() != RHI_BACKEND_OPENGL && rd_thread_local_start(RD_THREAD_ON);
-    CHECK(thread || rhi_backend() == RHI_BACKEND_OPENGL, "the renderer's own thread did not start");
+    const bool thread = !rhi_backend_is_gl(rhi_backend()) && rd_thread_local_start(RD_THREAD_ON);
+    CHECK(thread || rhi_backend_is_gl(rhi_backend()), "the renderer's own thread did not start");
     memset(&s_prog, 0, sizeof(s_prog));
     rd_set_display_progress(progress, NULL);
     Shot enh;

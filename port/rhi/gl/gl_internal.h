@@ -460,6 +460,9 @@ typedef struct GlState {
 
 extern GlState g_gl;
 
+/* the profile rhi_gl_set_profile (rhi_gl.h) recorded: OpenGL ES (gl_device.c) */
+bool gl_profile_es(void);
+
 #define GL_LOG(...)                                                                                \
     do {                                                                                           \
         fprintf(stderr, "rhi_gl: " __VA_ARGS__);                                                   \

@@ -1557,8 +1557,9 @@ bool rd_thread_local_start(RdThreadMode mode)
     if (mode == RD_THREAD_OFF || s_loc.th != NULL) {
         return false;
     }
-    if (g_rd.hasDevice && rhi_backend() == RHI_BACKEND_OPENGL) {
-        rd__log("render thread: not with OpenGL here (its context is the calling thread's)");
+    if (g_rd.hasDevice && rhi_backend_is_gl(rhi_backend())) {
+        rd__log("render thread: not with %s here (its context is the calling thread's)",
+                rhi_backend_kind_name(rhi_backend()));
         return false;
     }
     memset(&s_loc, 0, sizeof(s_loc));

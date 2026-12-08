@@ -4,10 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#define NOTE_MAX 4
+#define NOTE_MAX 5
 
 typedef struct StartNote {
-    char backend[8];
+    char backend[12]; /* "opengles" the longest */
     char reason[240];
 } StartNote;
 
@@ -27,6 +27,9 @@ static const char *player_name(const char *backend)
     }
     if (strcmp(backend, "opengl") == 0) {
         return "OpenGL";
+    }
+    if (strcmp(backend, "opengles") == 0) {
+        return "OpenGL ES";
     }
     return NULL;
 }

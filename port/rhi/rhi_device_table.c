@@ -918,7 +918,7 @@ const char *rhi_device_choice_default_words(RhiDeviceChoice choice)
 {
     switch (choice) {
     case RHI_DC_PROFILE_CLASS:
-        return "by backend: desktop (Vulkan), d3d12, opengl, d3d11";
+        return "by backend: desktop (Vulkan), d3d12, opengl (OpenGL ES too), d3d11";
     case RHI_DC_TILE_CLASS:
         return "2 on the desktop classes, else 0";
     case RHI_DC_LAMPS_AREA:
@@ -1082,10 +1082,12 @@ static int32_t defaultOf(int c, const RhiDeviceId *id, const int32_t *v)
 {
     switch (c) {
     case RHI_DC_PROFILE_CLASS:
-        return id->backend == RHI_DT_D3D12    ? RHI_DT_CLASS_D3D12
-               : id->backend == RHI_DT_OPENGL ? RHI_DT_CLASS_OPENGL
-               : id->backend == RHI_DT_D3D11  ? RHI_DT_CLASS_D3D11
-                                              : RHI_DT_CLASS_DESKTOP;
+        /* OpenGL ES: the OpenGL column, no column of its own yet */
+        return id->backend == RHI_DT_D3D12 ? RHI_DT_CLASS_D3D12
+               : id->backend == RHI_DT_OPENGL || id->backend == RHI_DT_OPENGL_ES
+                   ? RHI_DT_CLASS_OPENGL
+               : id->backend == RHI_DT_D3D11 ? RHI_DT_CLASS_D3D11
+                                             : RHI_DT_CLASS_DESKTOP;
     case RHI_DC_TILE_CLASS: {
         const int32_t k = v[RHI_DC_PROFILE_CLASS];
         return k == RHI_DT_CLASS_DESKTOP || k == RHI_DT_CLASS_D3D12 || k == RHI_DT_CLASS_OPENGL ||
@@ -1477,9 +1479,10 @@ size_t rhi_device_table_header(char *out, size_t cap, const RhiDeviceId *id,
                  (unsigned)(id->apiVersion >> 12) & 0x3FFu, (unsigned)id->apiVersion & 0xFFFu);
     } else {
         snprintf(api, sizeof api, "%s",
-                 id->backend == RHI_DT_D3D12    ? "D3D12"
-                 : id->backend == RHI_DT_OPENGL ? "OpenGL"
-                                                : "D3D11");
+                 id->backend == RHI_DT_D3D12       ? "D3D12"
+                 : id->backend == RHI_DT_OPENGL    ? "OpenGL"
+                 : id->backend == RHI_DT_OPENGL_ES ? "OpenGL ES"
+                                                   : "D3D11");
     }
     size_t at = 0;
     out[0] = '\0';

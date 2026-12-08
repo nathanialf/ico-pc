@@ -1,6 +1,6 @@
 /* rd_later_test.c: which VU modules OpenGL compiles after the start
  * (rd_later.c; rd_later.h says why), CPU only, rd_later.c alone with stubs
- * for the three calls it makes outside itself.
+ * for the four calls it makes outside itself.
  *
  *  - the rule: with the draw merge asked for, the nine program entries the
  *    pre-pass's self-test does not draw (vu_prelit_vs and vu_lit_vs among
@@ -13,7 +13,9 @@
  *    rd__make_shader's rd__later_now follow the rule over the same loops as
  *    rd__gpu_init and vuMergeInit, 14 modules in all, and its line says so;
  *    on Vulkan, or with the pre-pass off before the start, none, and
- *    rd__later_now is false outside a begin/end pair.
+ *    rd__later_now is false outside a begin/end pair;
+ *  - OpenGL ES (the same library, rhi.h rhi_backend_is_gl): the same 14,
+ *    its line naming OpenGL ES.
  *
  * Prints `rd_later_test: ok` and exits 0, or names each failure and exits
  * 1. */
@@ -46,6 +48,18 @@ static int s_fail;
 RhiBackendKind rhi_backend(void)
 {
     return s_backend;
+}
+
+const char *rhi_backend_kind_name(RhiBackendKind kind)
+{
+    switch (kind) {
+    case RHI_BACKEND_OPENGL:
+        return "OpenGL";
+    case RHI_BACKEND_OPENGL_ES:
+        return "OpenGL ES";
+    default:
+        return "another";
+    }
 }
 
 bool rd__vu_prepass_maybe(const RhiLimits *lim)
@@ -213,6 +227,15 @@ int main(void)
     CHECK(n == 0u, "OpenGL, pre-pass off: %u", n);
     CHECK(strstr(s_lastLog, "every program entry in the start-up set") != NULL, "the line: %s",
           s_lastLog);
+
+    s_backend = RHI_BACKEND_OPENGL_ES;
+    s_prepass = true;
+    s_lastLog[0] = '\0';
+    n = runStart();
+    CHECK(n == 14u, "OpenGL ES, pre-pass asked: %u modules after the start (14 wanted)", n);
+    CHECK(strncmp(s_lastLog, "VU shaders on OpenGL ES: ", 25) == 0 &&
+              strstr(s_lastLog, "compiled after the start") != NULL,
+          "the OpenGL ES line: %s", s_lastLog);
 
     s_backend = RHI_BACKEND_VULKAN;
     s_prepass = true;

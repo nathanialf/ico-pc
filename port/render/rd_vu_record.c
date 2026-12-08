@@ -50,6 +50,8 @@ static const char *noStoresWhy(const RhiLimits *lim)
         return "Direct3D 12: not in this release";
     case RHI_BACKEND_OPENGL:
         return "OpenGL: not in this release";
+    case RHI_BACKEND_OPENGL_ES:
+        return "OpenGL ES: not in this release";
     default:
         return "the device has no vertexPipelineStoresAndAtomics (or "
                "ICO_VK_FAKE_NO_VERTEX_STORES)";

@@ -357,7 +357,7 @@ gate (`rd_release_mali_gate`) runs its arms with their words at 0, as the device
 | --- | --- | --- |
 | `TILER` | no | - |
 | `TILE_PHONE` | no | - |
-| `PROFILE_CLASS` | by backend: desktop (Vulkan), d3d12, opengl, d3d11 | - |
+| `PROFILE_CLASS` | by backend: desktop (Vulkan), d3d12, opengl (OpenGL ES too), d3d11 | - |
 | `TILE_CLASS` | 2 on the desktop classes, else 0 | - |
 | `DYNAMIC_STATE_OFF` | no | - |
 | `MEMORY_BUDGET_OFF` | no | - |

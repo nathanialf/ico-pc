@@ -1001,9 +1001,9 @@ static SDL_WindowFlags window_flags(int mode)
        OpenGL context (gl_device.c refuses a window made without
        SDL_WINDOW_OPENGL); Direct3D takes the window's HWND as it is */
     const RhiBackendKind kind = rhi_backend();
-    const SDL_WindowFlags vk = kind == RHI_BACKEND_VULKAN   ? SDL_WINDOW_VULKAN
-                               : kind == RHI_BACKEND_OPENGL ? SDL_WINDOW_OPENGL
-                                                            : 0;
+    const SDL_WindowFlags vk = kind == RHI_BACKEND_VULKAN ? SDL_WINDOW_VULKAN
+                               : rhi_backend_is_gl(kind)  ? SDL_WINDOW_OPENGL
+                                                          : 0;
 
 #if defined(__ANDROID__) || defined(ICO_IOS)
     (void)mode;
@@ -2061,8 +2061,9 @@ int ico_window_open(unsigned int gsW, unsigned int gsH)
        Options > Graphics > Graphics API row: "", the default, is Vulkan first,
        OpenGL when Vulkan does not start (below, after rd_init) and Direct3D
        12 on a restart after a crash or loss (startup_retry.h); "vulkan",
-       "opengl", "d3d12" or "d3d11" where the build has it (rhi_create_backend
-       also takes "vk" and "gl") */
+       "opengl", "d3d12", "d3d11" or "opengles" where the build has it
+       (rhi_create_backend also takes "vk", "gl" and "gles"; OpenGL ES only
+       by this choice) */
     const char *chosen = ico_config_get_string("video.backend", NULL);
     const bool backendExplicit = chosen != NULL && chosen[0] != '\0';
     const char *backend = backendExplicit ? chosen : "vulkan";
@@ -2876,7 +2877,7 @@ open_window:
    their path (the pump's loss box) */
 static int reopen_lost(const char *backend)
 {
-    if (rhi_backend() != RHI_BACKEND_OPENGL || !rhi_device_lost()) {
+    if (!rhi_backend_is_gl(rhi_backend()) || !rhi_device_lost()) {
         return 0;
     }
     fprintf(stderr,

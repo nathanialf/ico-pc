@@ -1,5 +1,5 @@
 /* rhi_gl.h: test-only extras of the OpenGL backend, and the dispatcher's
- * call for its leftovers; port/render never includes it. */
+ * calls for its leftovers and its profile; port/render never includes it. */
 #ifndef PORT_RHI_GL_RHI_GL_H
 #define PORT_RHI_GL_RHI_GL_H
 
@@ -32,5 +32,12 @@ void rhi_gl_release_leftovers(const char *when);
  * window's close leaves SDL's video to the process's end while any is
  * (rhi.h rhi_left_in_driver). */
 uint32_t rhi_gl_left_in_driver(const void *window, bool *holdsWindow);
+
+/* The library's profile for the next rhi_init (es: OpenGL ES; else desktop
+ * OpenGL), set by the dispatcher (rhi_backend.c) when it selects one of the
+ * library's two tables (rhi_backend_gl "opengl", rhi_backend_gles
+ * "opengles").  The library's rhi_backend answers RHI_BACKEND_OPENGL_ES
+ * while it is ES.  Kept across rhi_shutdown. */
+void rhi_gl_set_profile(bool es);
 
 #endif /* PORT_RHI_GL_RHI_GL_H */

@@ -278,7 +278,7 @@ typedef struct UiGpuDriverHost {
 void ui_settings_set_gpu_driver_host(const UiGpuDriverHost *host);
 /* Settings > Graphics (the page after Effects on the main page): the
    renderers this build links, as the names the config key [video] backend
-   takes ("vulkan", "opengl", "d3d12", "d3d11"), in the order the Graphics
+   takes ("vulkan", "opengl", "d3d12", "d3d11", "opengles"), in the order the Graphics
    API row steps them after Automatic.  At most 8 are kept; the strings must
    outlive the menu (the renderer's own names do).  The page and its link
    show only with two or more names; NULL or a count under two hides them.

@@ -473,8 +473,7 @@ int main(int argc, char **argv)
         snprintf(cls, sizeof(cls), "%s):", rhi_backend_kind_name(rhi_backend()));
         CHECK(strstr(rd__profile_text(), cls) != NULL, "the profile \"%s\" lacks \"%s\"",
               rd__profile_text(), cls);
-        const bool desktop =
-            rhi_backend() == RHI_BACKEND_OPENGL || rhi_backend() == RHI_BACKEND_D3D11;
+        const bool desktop = rhi_backend_is_gl(rhi_backend()) || rhi_backend() == RHI_BACKEND_D3D11;
         CHECK(!desktop || strncmp(rd__profile_text(), "immediate-mode GPU (", 20) == 0,
               "the %s profile is not the desktop column: \"%s\"",
               rhi_backend_kind_name(rhi_backend()), rd__profile_text());

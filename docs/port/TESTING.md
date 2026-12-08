@@ -1038,6 +1038,14 @@ rules on fixed lines. `rdfix_check` runs `tools/rdfix_check.py --all`: every com
 parses with no art section ([TESTING_FIXTURES.md](TESTING_FIXTURES.md#the-checks)). All three need
 Python only, and the first runs in the pre-commit hook and CI's hygiene steps.
 
+`gl_kind_check` runs `tools/check_gl_kind.py`: outside `port/rhi` no comparison with
+`RHI_BACKEND_OPENGL` alone (behaviour of the OpenGL library tests `rhi_backend_is_gl`, so OpenGL
+ES has it too), no `case RHI_BACKEND_OPENGL:` without OpenGL ES's case beside it, and no OpenGL
+ES name in the automatic fallback order ([BACKENDS.md](BACKENDS.md#opengl-es)). The sites that
+tell the two apart on purpose are listed with a reason each in `tools/check_gl_kind_allow.txt`;
+an entry that matches nothing fails too. `gl_kind_selftest` runs its rules on fixed sources.
+Python only, no build.
+
 `cmake_policy_check` runs `tools/check_cmake_policy.py`: every script a CMake file or a `tools/`
 shell script runs with `cmake -P` opens with `cmake_policy(VERSION 3.10)` (or a later version). A
 `-P` script starts with no policy set: CMake 3.31 (the build host's) then reads every policy unset,
