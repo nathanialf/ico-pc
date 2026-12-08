@@ -21,6 +21,9 @@
 #include <SDL3/SDL_locale.h>
 #endif
 
+/* the host's answers asked once on the host's own stack (the file's end) */
+static int host_primed(int set, int *lang, int *ja);
+
 static const struct {
     const char *name;
     int code;
@@ -91,6 +94,10 @@ static const char *env_locale(void)
 int ico_sysconf_host_language(void)
 {
 #ifdef ICO_CONFIG_SDL
+    int primedLang = -1, primedJa = 0;
+    if (host_primed(0, &primedLang, &primedJa)) {
+        return primedLang; /* asked before the boot: never SDL from a game fiber */
+    }
     int n = 0;
     SDL_Locale **loc = SDL_GetPreferredLocales(&n);
 
@@ -120,6 +127,10 @@ int ico_sysconf_locale_is_japanese(const char *locale)
 int ico_sysconf_host_japanese(void)
 {
 #ifdef ICO_CONFIG_SDL
+    int primedLang = -1, primedJa = 0;
+    if (host_primed(0, &primedLang, &primedJa)) {
+        return primedJa;
+    }
     int n = 0;
     SDL_Locale **loc = SDL_GetPreferredLocales(&n);
 
@@ -274,4 +285,37 @@ int sceScfGetTimeZone(void)
 int sceScfGetSummerTime(void)
 {
     return 0;
+}
+
+/* --- the host's locale asked before the boot ------------------------------- */
+
+/* set 1: keep *lang and *ja; 0: give them back when kept (1), else 0 */
+static int host_primed(int set, int *lang, int *ja)
+{
+    static int s_primed, s_lang, s_ja;
+
+    if (set) {
+        s_lang = *lang;
+        s_ja = *ja;
+        s_primed = 1;
+        return 1;
+    }
+    if (s_primed) {
+        *lang = s_lang;
+        *ja = s_ja;
+    }
+    return s_primed;
+}
+
+void ico_sysconf_host_prime(void)
+{
+    int lang = ico_sysconf_host_language();
+    int ja = ico_sysconf_host_japanese();
+
+    (void)host_primed(1, &lang, &ja);
+    fprintf(stderr,
+            "scf: the system's locale asked before the boot, on the host's own stack (the "
+            "game's sceScfGetLanguage runs on a fiber, where Android refuses Java calls): "
+            "language %d, Japanese %s\n",
+            lang, ja ? "yes" : "no");
 }

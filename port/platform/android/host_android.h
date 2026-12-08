@@ -275,4 +275,13 @@ int ico_android_share_files(const char *title, const char *const *paths, int n, 
    0 when asked; -1 with why. */
 int ico_android_restart(char *why, size_t n);
 
+/* A Java exception left pending on the calling thread (a Java call made
+   from a game fiber's stack is refused with a StackOverflowError that SDL's
+   own calls never clear; left there, it ends the process when the thread
+   ends): named and cleared, where says when (the pump, the thread's end).
+   Only on the thread's own stack.  1 when there was one; its line the
+   first ICO_JNI_PENDING_SAID times. */
+#define ICO_JNI_PENDING_SAID 8u
+int ico_android_jni_clear_pending(const char *where);
+
 #endif

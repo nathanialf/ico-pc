@@ -34,6 +34,13 @@ int ico_sysconf_locale_is_japanese(const char *locale);
    (SDL_GetPreferredLocales in the window build, else LC_ALL, LC_MESSAGES,
    LANG, not "C" or "POSIX"). For the Menu language's auto rule. */
 int ico_sysconf_host_japanese(void);
+/* The host's language and Japanese answers asked now and kept for the run
+   (main_host.c, before the boot, on the host's own stack): the game asks
+   sceScfGetLanguage from a fiber, and on Android SDL_GetPreferredLocales is
+   a Java call (SDL's Android_JNI_GetLocale, CallStaticObjectMethod with no
+   exception check), which Android refuses there with a StackOverflowError
+   left pending on the thread. */
+void ico_sysconf_host_prime(void);
 /* Forget the answer sceScfGetLanguage cached (tests). */
 void ico_sysconf_reset(void);
 

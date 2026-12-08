@@ -35,6 +35,9 @@ static int SDLCALL main_thread(void *user)
     MainArgs *a = (MainArgs *)user;
 
     a->status = ico_host_main(a->argc, a->argv);
+    /* SDL detaches this thread from Java as it ends: an exception left
+       pending then ends the process as a crash in Java code */
+    (void)ico_android_jni_clear_pending("at the game thread's end");
     return a->status;
 }
 

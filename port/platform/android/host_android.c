@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <math.h>
 #include <poll.h>
+#include <pthread.h> /* the restart's stack check (pthread_getattr_np) */
 #include <sys/ioctl.h>
 #include <stdio.h>
 #include <string.h>
@@ -1610,38 +1611,61 @@ JNIEXPORT void JNICALL Java_com_defnf_icopc_IcoActivity_nativeTrimMemory(JNIEnv 
     ico_diag_note_low_memory((int)level);
 }
 
+/* the helpers at the file's end (the stack, a pending exception) */
+static int jni_on_thread_stack(char *where, size_t n);
+static int jni_pending(JNIEnv *env, char *what, size_t n);
+
 /* IcoActivity.restartApp ()Ljava/lang/String; (host_android.h
-   ico_android_restart), as ico_android_task_icon calls its method: on SDL's
-   main thread (the window's pump, between two steps of the game, on the
-   host's own stack), every local reference deleted, a pending exception
-   cleared */
+   ico_android_restart), as ico_android_task_icon calls its method, from the
+   window's pump between two steps of the game (window_gfx_restart.c): on
+   the host loop's own stack, checked here first, since Android refuses a
+   Java call from a game fiber's stack with a StackOverflowError.  An
+   exception another call left pending on this thread (SDL's own calls do
+   not clear theirs) is named and cleared before the lookup, so it is not
+   taken for the lookup's; a lookup or call that fails names its own. */
 int ico_android_restart(char *why, size_t n)
 {
+    char where[200], what[200];
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject act = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
+    jobject act = NULL;
     jclass cls = NULL;
     jstring answer = NULL;
+    jmethodID mid = NULL;
     int rc = -1;
 
-    if (env == NULL || act == NULL) {
-        snprintf(why, n, "no activity");
+    if (env == NULL) {
+        snprintf(why, n, "no Java environment on this thread");
+        return -1;
+    }
+    if (!jni_on_thread_stack(where, sizeof(where))) {
+        snprintf(why, n, "asked %s, where Java refuses calls", where);
+        return -1;
+    }
+    if (jni_pending(env, what, sizeof(what))) {
+        fprintf(stderr,
+                "host: a Java exception was pending on this thread before restartApp (an "
+                "earlier call left it): %s; cleared\n",
+                what);
+    }
+    act = (jobject)SDL_GetAndroidActivity();
+    if (act == NULL) {
+        snprintf(why, n, "no activity%s%s", jni_pending(env, what, sizeof(what)) ? ": " : "",
+                 what[0] != '\0' ? what : "");
         return -1;
     }
     cls = (*env)->GetObjectClass(env, act);
-    jmethodID mid = cls != NULL
-                        ? (*env)->GetStaticMethodID(env, cls, "restartApp", "()Ljava/lang/String;")
-                        : NULL;
-    if ((*env)->ExceptionCheck(env)) {
-        (*env)->ExceptionClear(env);
-        mid = NULL;
+    if (cls != NULL) {
+        mid = (*env)->GetStaticMethodID(env, cls, "restartApp", "()Ljava/lang/String;");
     }
-    if (mid == NULL) {
-        snprintf(why, n, "this app has no IcoActivity.restartApp");
+    if (jni_pending(env, what, sizeof(what)) || mid == NULL) {
+        snprintf(why, n, "IcoActivity.restartApp not found (%s)",
+                 what[0] != '\0' ? what : "no exception named");
+        mid = NULL;
     } else {
         answer = (jstring)(*env)->CallStaticObjectMethod(env, cls, mid);
-        if ((*env)->ExceptionCheck(env)) {
-            (*env)->ExceptionClear(env);
-            snprintf(why, n, "a Java exception in restartApp");
+        if (jni_pending(env, what, sizeof(what))) {
+            snprintf(why, n, "restartApp threw %s", what);
+            answer = NULL;
         } else if (answer == NULL) {
             rc = 0;
         } else {
@@ -1660,6 +1684,104 @@ int ico_android_restart(char *why, size_t n)
     }
     (*env)->DeleteLocalRef(env, act);
     return rc;
+}
+
+/* 1 when this call runs on the calling thread's own stack (net_android.c's
+   rule: Android's runtime compares a Java call's frame with the thread's
+   stack end and, on a game fiber's stack in the fiber pool, throws
+   StackOverflowError and returns null); where says which stack */
+static int jni_on_thread_stack(char *where, size_t n)
+{
+    pthread_attr_t attr;
+    void *lo = NULL;
+    size_t size = 0;
+    const char *here = (const char *)__builtin_frame_address(0);
+    int ok;
+
+    if (pthread_getattr_np(pthread_self(), &attr) != 0) {
+        snprintf(where, n, "the thread's stack could not be read");
+        return 1; /* not known: let Java decide */
+    }
+    ok = pthread_attr_getstack(&attr, &lo, &size) == 0;
+    pthread_attr_destroy(&attr);
+    if (!ok || (here >= (const char *)lo && here < (const char *)lo + size)) {
+        snprintf(where, n, "on the thread's stack");
+        return 1;
+    }
+    snprintf(where, n, "on a stack at %p outside the thread's %p..%p (a game fiber's)",
+             (const void *)here, lo, (const void *)((const char *)lo + size));
+    return 0;
+}
+
+/* a pending Java exception: cleared, its class's name (and message) into
+   what; 1 when there was one, else 0 with what "".  Only on the thread's
+   own stack (its name is a Java call: Class.getName) */
+static int jni_pending(JNIEnv *env, char *what, size_t n)
+{
+    jthrowable ex;
+    jclass exCls = NULL, classCls = NULL;
+    jmethodID getName = NULL;
+    jstring name = NULL;
+
+    what[0] = '\0';
+    if (!(*env)->ExceptionCheck(env)) {
+        return 0;
+    }
+    ex = (*env)->ExceptionOccurred(env);
+    (*env)->ExceptionClear(env);
+    snprintf(what, n, "an exception");
+    if (ex == NULL) {
+        return 1;
+    }
+    exCls = (*env)->GetObjectClass(env, ex);
+    classCls = exCls != NULL ? (*env)->GetObjectClass(env, exCls) : NULL;
+    getName = classCls != NULL
+                  ? (*env)->GetMethodID(env, classCls, "getName", "()Ljava/lang/String;")
+                  : NULL;
+    name = getName != NULL ? (jstring)(*env)->CallObjectMethod(env, exCls, getName) : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        name = NULL;
+    }
+    if (name != NULL) {
+        const char *s = (*env)->GetStringUTFChars(env, name, NULL);
+        if (s != NULL) {
+            snprintf(what, n, "%s", s);
+            (*env)->ReleaseStringUTFChars(env, name, s);
+        }
+        (*env)->DeleteLocalRef(env, name);
+    }
+    if (classCls != NULL) {
+        (*env)->DeleteLocalRef(env, classCls);
+    }
+    if (exCls != NULL) {
+        (*env)->DeleteLocalRef(env, exCls);
+    }
+    (*env)->DeleteLocalRef(env, ex);
+    return 1;
+}
+
+/* host_android.h ico_android_jni_clear_pending */
+int ico_android_jni_clear_pending(const char *where)
+{
+    static unsigned s_said;
+    char here[200], what[200];
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+
+    if (env == NULL || !(*env)->ExceptionCheck(env)) {
+        return 0;
+    }
+    if (!jni_on_thread_stack(here, sizeof(here))) {
+        return 0; /* named only where Java can be called */
+    }
+    (void)jni_pending(env, what, sizeof(what));
+    if (s_said++ < ICO_JNI_PENDING_SAID) {
+        fprintf(stderr,
+                "host: a Java exception was left pending on this thread by an earlier call "
+                "(a Java call made from a game fiber, or SDL's own): %s; cleared %s\n",
+                what, where);
+    }
+    return 1;
 }
 
 #endif /* __ANDROID__ */

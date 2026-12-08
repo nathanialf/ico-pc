@@ -1952,6 +1952,15 @@ def case_restart(root):
        "the new run followed: %s" % pr.brief(st))
     f.put({"status": [status(1, run="r1")], "pidof": ["4242"]})
     raises(lambda: f.phone().follow_restart("r1", 0.2), "timeout", "no new run")
+    # a failure while the game still boots: stopped, never sent a quit
+    f.put({"status": [status(1, main_tick=0, stage_no=0)], "pidof": ["4242"]})
+    words = pr.stop_after_failure(f.phone())
+    ok("still in its boot" in words and not f.get().get("sent"), "no quit in the boot: %s" % words)
+    # es-switch waits for the boot's first stage before its title command
+    src = open(pr.__file__).read()
+    plan = src.split("def plan_es_switch", 1)[-1].split("\ndef ", 1)[0]
+    ok(plan.find("ph.wait(") >= 0 and plan.find("ph.wait(") < plan.find('["title"]'),
+       "es-switch waits for the title by the status before its title command")
 
 
 def case_verbs(root):

@@ -1660,6 +1660,8 @@ gl_kind_selftest 0.05  # estimate: by hand (ESKIND), not measured in CI: Python 
 gl_switch_rule 0.01  # estimate: by hand (ESWIN), not measured in CI: a CPU program, 0.001 s locally
 gfx_trial 0.01  # estimate: by hand (ESWIN2), not measured in CI: a CPU program, 0.007 s locally
 gles_probe 0.1  # estimate: by hand (ESWIN2), not measured in CI: llvmpipe EGL context, 0.044 s locally (skips without libEGL)
+jni_stack_check 0.3  # estimate: by hand (ESWIN2), not measured in CI: a source check, 0.27 s locally
+jni_stack_selftest 0.1  # estimate: by hand (ESWIN2), not measured in CI: fixed texts, 0.05 s locally
 android_build_check 0.10  # estimate: by hand (ESWIN), not measured in CI: Python reads three files, 0.02 s locally
 android_build_selftest 0.05  # estimate: by hand (ESWIN), not measured in CI: Python on fixed texts, under 0.1 s locally
 texpack 0.30

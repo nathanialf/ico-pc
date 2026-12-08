@@ -2424,6 +2424,40 @@ the first runs: whether SDL's error text for a lost context names `EGL_CONTEXT_L
 restart and the state's load at the title after it, the probe on a phone's EGL, and the compile
 thread's shared context on Android's EGL.
 
+## Java calls and the game's fibers
+
+The game's code runs on fibers whose stacks are in the fiber pool, outside the game thread's own
+stack. Android's runtime refuses a Java call made from there. The call returns null and leaves a
+`StackOverflowError` pending on the thread (see [RA.md](RA.md) for the network queue's first
+device run). SDL's own Java calls never check for it, so it stays pending until the next call
+that clears one. If the thread ends with it still pending, SDL detaches the thread from Java and
+the process ends as a crash in Java code (`java.lang.StackOverflowError: stack size 31MB` on
+`Thread-N`, the 32 MB game thread).
+
+The rules:
+
+- **Where the calls are made.** Every Java call is made on the game thread's own stack: before
+  the boot, or from the window's pump between two steps of the game (the host loop). A request
+  from the game or the menus, which run on fibers, is latched and performed by the pump. Examples
+  are the share menu (`share_report_arm`, `share_report_pump`) and the renderer switch's restart
+  (`window_gfx_restart_begin`, then `restart_step` in `window_gfx_restart_pump`).
+- **The system's locale.** On Android, `SDL_GetPreferredLocales` is a Java call (SDL's
+  `Android_JNI_GetLocale`: `CallStaticObjectMethod` with no exception check, read from the
+  shipped `libSDL3.so`). The game asks for the language through `sceScfGetLanguage` on a fiber
+  in its boot. So `main_host.c` asks once before `ico_host_init` (`ico_sysconf_host_prime`), and
+  both host answers come from that value: `scf: the system's locale asked before the boot, on the
+  host's own stack (...): language <n>, Japanese <yes|no>`.
+- **A pending exception.** `ico_android_jni_clear_pending` names and clears an exception left
+  pending on the thread. It runs at every pump (`window_gfx_restart_pump`) and at the game
+  thread's end (`main_android.c`), and only where Java can be called. It logs `host: a Java
+  exception was left pending on this thread by an earlier call (...): <class>; cleared <where>`,
+  the first 8 times.
+- **The restart's guard.** `ico_android_restart` checks the stack (`jni_on_thread_stack`, the
+  network queue's rule) and a pending exception before its first Java call, and names the
+  exception's class when a lookup or the call fails.
+- **The check.** ctest `jni_stack_check` (`tools/check_jni_stack.py`) keeps these rules in the
+  sources.
+
 ## Android graphics driver packages
 
 See [ANDROID_DRIVERS.md](ANDROID_DRIVERS.md): the driver package picker, the drivers folder, the driver page and the fallback to the phone's own driver after a loss.

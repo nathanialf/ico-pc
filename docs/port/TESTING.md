@@ -1065,6 +1065,16 @@ required and, with `ICO_RHI_OPENGL_ES` on, one `android:glEsVersion="0x00030001"
 required (none with it off) ([BACKENDS.md](BACKENDS.md#opengl-es)). `android_build_selftest`
 runs its rules on fixed texts. Python only, no build.
 
+`jni_stack_check` runs `tools/check_jni_stack.py`: Android's Java calls stay off the game's
+fiber stacks ([PLATFORM.md](PLATFORM.md#java-calls-and-the-games-fibers)): `SDL_GetPreferredLocales`
+only in `sysconf.c`'s two host answers, each answering from the value primed before the boot,
+and `main_host.c` priming it before `ico_host_init`; `ico_android_restart` called only through
+the restart's chain down to the host loop (`ask_restart`, `restart_step` or `start_back`, the
+window's pump or start, `ico_window_pump`, `host_main`); and `ico_android_restart` checking the
+stack and a pending exception before its first Java call. `jni_stack_selftest` runs its rules on
+fixed texts (a call from the Settings page, an unprimed locale, a guard after the call). Python
+only, no build.
+
 `cmake_policy_check` runs `tools/check_cmake_policy.py`: every script a CMake file or a `tools/`
 shell script runs with `cmake -P` opens with `cmake_policy(VERSION 3.10)` (or a later version). A
 `-P` script starts with no policy set: CMake 3.31 (the build host's) then reads every policy unset,
