@@ -430,9 +430,11 @@ static void testEntry(void)
            return to the list on that row */
         press(LT_PAD_UP);
         const int up = goAccount();
-        CHECK(up >= 0 && strcmp(lt_ext_row_text(achCur()), lt_ext_row_text(row)) == 0,
-              "title %d: Up to the account row (cursor: %s; wanted \"%s\")", title, curDiag(),
-              ui_str(UI_STR_RA_NOT_AVAILABLE));
+        /* against the words, not the row kept from the entry: the list
+           scrolled, and that row index now holds another item's text */
+        CHECK(up >= 0 && strcmp(lt_ext_row_text(achCur()), ui_str(UI_STR_RA_NOT_AVAILABLE)) == 0,
+              "title %d: Up to the account row (goAccount %d; cursor: %s; wanted \"%s\")", title,
+              up, curDiag(), ui_str(UI_STR_RA_NOT_AVAILABLE));
         press(lt_ext_confirm_button());
         CHECK(settle(raLayout(), 60), "title %d: the page opens", title);
         ticks(2);
