@@ -853,7 +853,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   peek rows, the account's file in the test's folder: without a backend the state is unavailable
   and nothing is opened; signed out with no file, 300 Main ticks make no queue and send nothing;
   a password sign-in sends the password once and writes the user name and the token,
-  owner-only, never the password; the set loads with one address not served; an unlock raises
+  owner-only, never the password; the set loads with its summary (every address with its bytes
+  and whether served; achievements checked and switched off): an 8-bit read of the European
+  stage word (0x28FE74, "Map ID") from its 4-byte row is checked and fires, a 16-bit read at
+  gflags' last byte passes the load and is switched off at the first frame, an unserved address
+  is switched off at the load; an unlock raises
   one notice with the server's title and description and one award; a hit count saved in the
   save state's block and put back unlocks at the right frame, while a state without the block
   starts it over; sign-out deletes the file and sends nothing more; an unknown disc ends as

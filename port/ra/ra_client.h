@@ -168,12 +168,25 @@ unsigned int ico_ra_unserved_address(const IcoRa *ra, unsigned int i);
 /* every read that came back short (the same address counts each time) */
 unsigned int ico_ra_unserved_reads(const IcoRa *ra);
 
-/* The distinct addresses the set's load check read (rc_client reads one
-   byte at every address the set uses before it turns the set on), the
-   served ones too; counted up to ICO_RA_SET_ADDRESSES_MAX, 0 before a
-   load. */
+/* The distinct addresses the set reads, the served ones too; counted up to
+   ICO_RA_SET_ADDRESSES_MAX, 0 before a load.  While the set loads, the
+   addresses of the load check (rc_client reads one byte at each before it
+   turns the set on); once it loaded, rcheevos's own list of the set's memory
+   references, each with the bytes a frame reads there. */
 #define ICO_RA_SET_ADDRESSES_MAX 4096
 unsigned int ico_ra_set_addresses(const IcoRa *ra);
+/* The i-th of them (i < ico_ra_set_addresses and < ICO_RA_SET_ADDRESSES_MAX):
+   the address, the most bytes a frame reads there (1, 2 or 4: rcheevos reads
+   a 24-bit value as 4 bytes, a bit or a nibble as 1) and 1 when the peek
+   function serves every one of those bytes (a reference read short in a
+   frame switches its achievements off then).  0, or -1 past the list. */
+int ico_ra_set_address(const IcoRa *ra, unsigned int i, unsigned int *address, unsigned int *bytes,
+                       int *served);
+/* The loaded set's core achievements by state: active (checked as the game
+   runs), unlocked by this account, switched off (an address the port does
+   not serve, or a condition rcheevos could not read); all 0 without a set */
+void ico_ra_achievement_states(const IcoRa *ra, unsigned int *active, unsigned int *unlocked,
+                               unsigned int *off);
 
 /* the loaded set's game id, 0 without one */
 unsigned int ico_ra_game_id(const IcoRa *ra);

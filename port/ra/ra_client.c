@@ -12,6 +12,13 @@
 
 #include "rc_api_request.h"
 #include "rc_client.h"
+/* the loaded set's memory references (ico_ra_set_address): rcheevos's own
+   structures, from the vendored release (src/rc_client_internal.h
+   rc_client_t.game, src/rcheevos/rc_internal.h rc_memrefs_t); ico_rcheevos
+   is built with none of the RC_CLIENT_SUPPORTS_* switches, and so is this
+   file, so the layouts are the same */
+#include "rc_client_internal.h"
+#include "rcheevos/rc_internal.h"
 
 /* the PlayStation 2's map as rcheevos numbers it
    (src/rcheevos/consoleinfo.c, _rc_memory_regions_playstation2): EE RAM
@@ -44,6 +51,8 @@ struct IcoRa {
     int counting;
     unsigned int set_count;
     unsigned int set_addr[ICO_RA_SET_ADDRESSES_MAX];
+    unsigned char set_bytes[ICO_RA_SET_ADDRESSES_MAX]; /* 1 for a load check's */
+    unsigned char set_served[ICO_RA_SET_ADDRESSES_MAX];
     /* the name being signed in, kept out of rcheevos's own lines (the
        sign-in line names it once) */
     char login_name[128];
@@ -196,8 +205,31 @@ static void note_set_address(IcoRa *ra, uint32_t address)
     }
     if (ra->set_count < ICO_RA_SET_ADDRESSES_MAX) {
         ra->set_addr[ra->set_count] = address;
+        ra->set_bytes[ra->set_count] = 1;
+        ra->set_served[ra->set_count] = 0; /* read_memory sets it */
     }
     ra->set_count++;
+}
+
+/* one byte at rcheevos's address a through the peek function: 0, or -1
+   where it serves nothing */
+static int peek_byte(const IcoRa *ra, uint32_t a, uint8_t *out)
+{
+    unsigned int ee;
+    unsigned int v = 0;
+
+    if (a < RA_PS2_RAM_END) {
+        ee = a;
+    } else if (a >= RA_PS2_SPR_BEGIN && a < RA_PS2_SPR_END) {
+        ee = RA_PS2_SPR_EE + (a - RA_PS2_SPR_BEGIN);
+    } else {
+        return -1;
+    }
+    if (ra->host.peek(ee, 1, &v) != 0) {
+        return -1;
+    }
+    *out = (uint8_t)v;
+    return 0;
 }
 
 static uint32_t RC_CCONV read_memory(uint32_t address, uint8_t *buffer, uint32_t num_bytes,
@@ -213,21 +245,19 @@ static uint32_t RC_CCONV read_memory(uint32_t address, uint8_t *buffer, uint32_t
         note_set_address(ra, address);
     }
     for (i = 0; i < num_bytes; i++) {
-        uint32_t a = address + i;
-        unsigned int ee;
-        unsigned int v = 0;
+        if (peek_byte(ra, address + i, &buffer[i]) != 0) {
+            break;
+        }
+    }
+    if (ra->counting && i == num_bytes) {
+        unsigned int k;
 
-        if (a < RA_PS2_RAM_END) {
-            ee = a;
-        } else if (a >= RA_PS2_SPR_BEGIN && a < RA_PS2_SPR_END) {
-            ee = RA_PS2_SPR_EE + (a - RA_PS2_SPR_BEGIN);
-        } else {
-            break;
+        for (k = 0; k < ra->set_count && k < ICO_RA_SET_ADDRESSES_MAX; k++) {
+            if (ra->set_addr[k] == address) {
+                ra->set_served[k] = 1;
+                break;
+            }
         }
-        if (ra->host.peek(ee, 1, &v) != 0) {
-            break;
-        }
-        buffer[i] = (uint8_t)v;
     }
     if (i < num_bytes) {
         note_unserved(ra, address, num_bytes, i);
@@ -537,6 +567,72 @@ const char *ico_ra_user_token(const IcoRa *ra)
     return u != NULL ? u->token : NULL;
 }
 
+/* the bytes rcheevos reads for a reference of size (an RC_MEMSIZE_*):
+   memref.c rc_peek_value through rc_memref_shared_size */
+static unsigned int memref_bytes(uint8_t size)
+{
+    switch (rc_memref_shared_size(size)) {
+    case RC_MEMSIZE_16_BITS:
+        return 2;
+    case RC_MEMSIZE_32_BITS:
+        return 4;
+    default:
+        return 1;
+    }
+}
+
+/* the loaded set's addresses from rcheevos's memory references (every
+   achievement's, leaderboard's and the rich presence's direct reads; reads
+   through a pointer are rcheevos's modified references and start from one of
+   these), each with the most bytes read there and whether the peek function
+   serves them all */
+static void list_set(IcoRa *ra)
+{
+    const rc_memref_list_t *list;
+    unsigned int k;
+
+    if (ra->rc == NULL || ra->rc->game == NULL || ra->rc->game->runtime.memrefs == NULL) {
+        return;
+    }
+    ra->set_count = 0;
+    for (list = &ra->rc->game->runtime.memrefs->memrefs; list != NULL; list = list->next) {
+        const rc_memref_t *m = list->items;
+        const rc_memref_t *end = m != NULL ? m + list->count : NULL;
+
+        for (; m != NULL && m < end; m++) {
+            const unsigned int bytes = memref_bytes(m->value.size);
+
+            for (k = 0; k < ra->set_count && k < ICO_RA_SET_ADDRESSES_MAX; k++) {
+                if (ra->set_addr[k] == m->address) {
+                    break;
+                }
+            }
+            if (k < ra->set_count) {
+                if (k < ICO_RA_SET_ADDRESSES_MAX && bytes > ra->set_bytes[k]) {
+                    ra->set_bytes[k] = (unsigned char)bytes;
+                }
+                continue;
+            }
+            if (ra->set_count < ICO_RA_SET_ADDRESSES_MAX) {
+                ra->set_addr[ra->set_count] = m->address;
+                ra->set_bytes[ra->set_count] = (unsigned char)bytes;
+            }
+            ra->set_count++;
+        }
+    }
+    for (k = 0; k < ra->set_count && k < ICO_RA_SET_ADDRESSES_MAX; k++) {
+        unsigned int b;
+        uint8_t v;
+
+        for (b = 0; b < ra->set_bytes[k]; b++) {
+            if (peek_byte(ra, ra->set_addr[k] + b, &v) != 0) {
+                break;
+            }
+        }
+        ra->set_served[k] = b == ra->set_bytes[k];
+    }
+}
+
 static void RC_CCONV load_done(int result, const char *error, rc_client_t *client, void *userdata)
 {
     IcoRa *ra = (IcoRa *)userdata;
@@ -548,6 +644,9 @@ static void RC_CCONV load_done(int result, const char *error, rc_client_t *clien
     ra->load_user = NULL;
     ra->counting = 0;
     ra->load_end = load_end_of(result);
+    if (result == RC_OK) {
+        list_set(ra);
+    }
     if (result == RC_OK) {
         const rc_client_game_t *g = rc_client_get_game_info(client);
 
@@ -731,4 +830,67 @@ unsigned int ico_ra_achievements(IcoRa *ra, IcoRaAchView *out, unsigned int max)
     }
     rc_client_destroy_achievement_list(list);
     return n;
+}
+
+int ico_ra_set_address(const IcoRa *ra, unsigned int i, unsigned int *address, unsigned int *bytes,
+                       int *served)
+{
+    if (ra == NULL || i >= ra->set_count || i >= ICO_RA_SET_ADDRESSES_MAX) {
+        return -1;
+    }
+    if (address != NULL) {
+        *address = ra->set_addr[i];
+    }
+    if (bytes != NULL) {
+        *bytes = ra->set_bytes[i];
+    }
+    if (served != NULL) {
+        *served = ra->set_served[i];
+    }
+    return 0;
+}
+
+void ico_ra_achievement_states(const IcoRa *ra, unsigned int *active, unsigned int *unlocked,
+                               unsigned int *off)
+{
+    unsigned int a = 0, u = 0, o = 0;
+
+    if (ra != NULL && rc_client_is_game_loaded(ra->rc)) {
+        rc_client_achievement_list_t *list =
+            rc_client_create_achievement_list(ra->rc, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE,
+                                              RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
+        uint32_t b, i;
+
+        for (b = 0; list != NULL && b < list->num_buckets; b++) {
+            const rc_client_achievement_bucket_t *bk = &list->buckets[b];
+
+            for (i = 0; i < bk->num_achievements; i++) {
+                switch (bk->achievements[i]->state) {
+                case RC_CLIENT_ACHIEVEMENT_STATE_ACTIVE:
+                    a++;
+                    break;
+                case RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED:
+                    u++;
+                    break;
+                case RC_CLIENT_ACHIEVEMENT_STATE_DISABLED:
+                    o++;
+                    break;
+                default:
+                    break; /* inactive: not processed yet */
+                }
+            }
+        }
+        if (list != NULL) {
+            rc_client_destroy_achievement_list(list);
+        }
+    }
+    if (active != NULL) {
+        *active = a;
+    }
+    if (unlocked != NULL) {
+        *unlocked = u;
+    }
+    if (off != NULL) {
+        *off = o;
+    }
 }

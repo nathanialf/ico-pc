@@ -368,31 +368,48 @@ void ico_ra_host_sign_out(void)
 
 /* --- the set ------------------------------------------------------------------------ */
 
+/* one line: every address the loaded set reads, the bytes a frame reads
+   there, and whether the port serves them (ico_ra_set_address) */
+#define ADDRESS_TEXT 32 /* ", 0x0028FE74 4 B not served" and its end */
+
 static void log_addresses(void)
 {
-    char line[4096];
+    const unsigned int n = ico_ra_set_addresses(H.ra);
+    const unsigned int listed = n < ICO_RA_SET_ADDRESSES_MAX ? n : ICO_RA_SET_ADDRESSES_MAX;
+    const size_t size = 256 + (size_t)listed * ADDRESS_TEXT;
+    char *line = (char *)malloc(size);
+    unsigned int i, served = 0;
     size_t at;
-    unsigned int i, n = ico_ra_unserved_count(H.ra);
-    const unsigned int shown = n < ICO_RA_UNSERVED_MAX ? n : ICO_RA_UNSERVED_MAX;
     int k;
 
-    k = snprintf(line, sizeof(line), "ra: the set reads %u address%s; ", ico_ra_set_addresses(H.ra),
-                 ico_ra_set_addresses(H.ra) == 1 ? "" : "es");
-    at = k > 0 ? (size_t)k : 0;
-    if (n == 0) {
-        snprintf(line + at, sizeof(line) - at, "the port serves every one");
-        fprintf(stderr, "%s\n", line);
+    for (i = 0; i < listed; i++) {
+        int ok = 0;
+
+        if (ico_ra_set_address(H.ra, i, NULL, NULL, &ok) == 0 && ok) {
+            served++;
+        }
+    }
+    if (line == NULL) {
+        fprintf(stderr, "ra: the set reads %u address%s, the port serves %u of them\n", n,
+                n == 1 ? "" : "es", served);
         return;
     }
-    k = snprintf(line + at, sizeof(line) - at, "the port does not serve %u of them%s:", n,
-                 n > shown ? " (the first listed)" : "");
-    at += k > 0 ? (size_t)k : 0;
-    for (i = 0; i < shown && at + 16 < sizeof(line); i++) {
-        k = snprintf(line + at, sizeof(line) - at, "%s 0x%08X", i == 0 ? "" : ",",
-                     ico_ra_unserved_address(H.ra, i));
+    k = snprintf(line, size,
+                 "ra: the set reads %u address%s, the port serves %u of them%s (each with the "
+                 "bytes a frame reads; one not served switches its achievements off):",
+                 n, n == 1 ? "" : "es", served, n > listed ? " (the first listed)" : "");
+    at = k > 0 ? (size_t)k : 0;
+    for (i = 0; i < listed && at + ADDRESS_TEXT < size; i++) {
+        unsigned int addr = 0, bytes = 0;
+        int ok = 0;
+
+        (void)ico_ra_set_address(H.ra, i, &addr, &bytes, &ok);
+        k = snprintf(line + at, size - at, "%s 0x%08X %u B%s", i == 0 ? "" : ",", addr, bytes,
+                     ok ? "" : " not served");
         at += k > 0 ? (size_t)k : 0;
     }
     fprintf(stderr, "%s\n", line);
+    free(line);
 }
 
 static void on_load(void *user, int ok, const char *error)
@@ -404,16 +421,18 @@ static void on_load(void *user, int ok, const char *error)
         return;
     }
     if (ok) {
-        unsigned int unlocked = 0, total = 0;
+        unsigned int unlocked = 0, total = 0, active = 0, off = 0;
 
         H.game = ICO_RA_GAME_READY;
         set_message("");
         H.retry = 0;
         ico_ra_game_counts(H.ra, &unlocked, &total);
+        ico_ra_achievement_states(H.ra, &active, NULL, &off);
         fprintf(stderr,
                 "ra: the set is checked as the game runs: %u achievements, %u unlocked by "
-                "this account\n",
-                total, unlocked);
+                "this account; %u checked, %u switched off (an address the port does not "
+                "serve, or a condition rcheevos cannot read)\n",
+                total, unlocked, active, off);
         log_addresses();
         return;
     }
