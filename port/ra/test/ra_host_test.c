@@ -37,6 +37,8 @@
 #include "ra_account.h"
 #include "ra_host.h"
 #include "ra_host_port.h"
+#include "../../platform/state_file.h"     /* the save state file, as state_host.c writes it */
+#include "../../platform/state_registry.h" /* the blocks a state carries */
 
 static int g_fail;
 
@@ -702,6 +704,248 @@ static void progress_absent_then_present(void)
     ico_ra_host_shutdown(); /* the account stays for the cases below */
 }
 
+/* --- a whole state file with the block (the owner's "new states work
+   going forward") -------------------------------------------------------------------
+   The harness is the save state file's own (state_file.h, as
+   port/game/state_host.c uses it and port/game/test/state_host_test.c
+   tests it) over the registry (state_registry.h): the registered blocks
+   packed back to back into the "reg" section as state_host.c pack_reg_to
+   does, written by the writer thread, read back, the header checked
+   against this run's, the blocks put back as unpack_reg does (same build:
+   back to back), then the load's hook.  The game's own sections (arena,
+   game data, fibers) need the game and are not part of it: state_host
+   loads them before the blocks and they do not touch this block. */
+
+static unsigned char s_before[32], s_after[16];
+
+/* the registry as the program has it around the block: one block before,
+   the block (when with_block), one after */
+static void registry(int with_block)
+{
+    size_t n = 0;
+    void *p = ico_ra_host_state_block(&n);
+
+    ico_state_registry_reset();
+    CHECK(ico_state_register("test.before", s_before, sizeof(s_before), 0) == 0);
+    if (with_block) {
+        /* as ra_host_live.c ico_ra_host_state_register */
+        CHECK(ico_state_register(ICO_RA_HOST_STATE_BLOCK, p, n, ICO_STATE_FRESH) == 0);
+    }
+    CHECK(ico_state_register("test.after", s_after, sizeof(s_after), 0) == 0);
+}
+
+static size_t reg_total(void)
+{
+    size_t t = 0;
+
+    for (int i = 0; i < ico_state_registry_count(); i++) {
+        t += ico_state_registry_entry(i)->n;
+    }
+    return t;
+}
+
+static void this_run(IcoStateHeader *h)
+{
+    ico_state_header_init(h, "ra_host_test");
+    snprintf(h->disc, sizeof(h->disc), "pal");
+    snprintf(h->keys, sizeof(h->keys), "gameplay.mirror=false\n");
+}
+
+static unsigned char *s_reg_in;
+static size_t s_reg_in_n, s_reg_got;
+
+static void *want_reg(void *user, const IcoStateSectionInfo *si)
+{
+    (void)user;
+    if (strcmp(si->name, "reg") != 0 || si->raw_bytes > s_reg_in_n) {
+        return NULL;
+    }
+    s_reg_got = (size_t)si->raw_bytes;
+    return s_reg_in;
+}
+
+/* a save: the block packed (copy_live), the blocks into "reg", the file */
+static void state_save(const char *path)
+{
+    IcoStateHeader h;
+    IcoStateSection sec;
+    IcoStateWriteResult w;
+    const size_t total = reg_total();
+    unsigned char *reg = (unsigned char *)malloc(total);
+    size_t at = 0;
+
+    CHECK(reg != NULL);
+    if (reg == NULL) {
+        return;
+    }
+    ico_ra_host_state_pack();
+    for (int i = 0; i < ico_state_registry_count(); i++) {
+        const IcoStateEntry *e = ico_state_registry_entry(i);
+
+        memcpy(reg + at, e->p, e->n);
+        at += e->n;
+    }
+    this_run(&h);
+    memset(&sec, 0, sizeof(sec));
+    sec.name = "reg";
+    sec.data = reg;
+    sec.bytes = total;
+    CHECK(ico_state_file_write(path, &h, &sec, 1) == ICO_STATE_OK);
+    CHECK(ico_state_file_flush(&w) == 1 && w.result == ICO_STATE_OK);
+    free(reg);
+}
+
+/* a load in this build: the file read, its header this run's (else the
+   result: another build's state goes through state_xbuild.c), the blocks
+   put back, the hook; ICO_STATE_OK or the refusal */
+static IcoStateResult state_load(const char *path)
+{
+    IcoStateHeader saved, now;
+    IcoStateResult r;
+    char detail[128];
+    size_t at = 0;
+
+    s_reg_in_n = reg_total();
+    s_reg_in = (unsigned char *)malloc(s_reg_in_n);
+    s_reg_got = 0;
+    if (s_reg_in == NULL) {
+        return ICO_STATE_IO;
+    }
+    r = ico_state_file_read(path, &saved, want_reg, NULL);
+    if (r == ICO_STATE_OK) {
+        this_run(&now);
+        r = ico_state_header_check(&saved, &now, detail, sizeof(detail));
+    }
+    if (r == ICO_STATE_OK && s_reg_got != s_reg_in_n) {
+        r = ICO_STATE_BAD_FILE;
+    }
+    if (r == ICO_STATE_OK) {
+        for (int i = 0; i < ico_state_registry_count(); i++) {
+            const IcoStateEntry *e = ico_state_registry_entry(i);
+
+            memcpy(e->p, s_reg_in + at, e->n);
+            at += e->n;
+        }
+        ico_ra_host_state_loaded(0);
+    }
+    free(s_reg_in);
+    s_reg_in = NULL;
+    return r;
+}
+
+static void state_file_round_trip(void)
+{
+    static unsigned char saved_block[ICO_RA_HOST_PROGRESS_BYTES];
+    char path[720], path_out[720], path_old[720];
+    size_t n = 0;
+    unsigned char *blk = (unsigned char *)ico_ra_host_state_block(&n);
+    const IcoStateEntry *e;
+    int before;
+
+    /* the name and size every v0.12.2 state carries (ra_host_port.h: keep
+       both, or those states fall back to their checkpoint) */
+    CHECK(strcmp(ICO_RA_HOST_STATE_BLOCK, "ra.progress") == 0);
+    CHECK(ICO_RA_HOST_PROGRESS_BYTES == 65536u && n == 65536u);
+    snprintf(path, sizeof(path), "%s/ra_state_in.ics", s_dir);
+    snprintf(path_out, sizeof(path_out), "%s/ra_state_out.ics", s_dir);
+    snprintf(path_old, sizeof(path_old), "%s/ra_state_old.ics", s_dir);
+    memset(s_before, 0x5A, sizeof(s_before));
+    memset(s_after, 0xA5, sizeof(s_after));
+    registry(1);
+    e = ico_state_registry_entry(1);
+    /* FRESH without SCAN or AUDIO: what state_xbuild.c's absent rule needs */
+    CHECK(e != NULL && strcmp(e->name, ICO_RA_HOST_STATE_BLOCK) == 0 &&
+          e->n == ICO_RA_HOST_PROGRESS_BYTES && e->flags == ICO_STATE_FRESH);
+
+    /* (1) signed in, 202 ("Ten frames") at 6 of its 10 hits: saved, 3 more
+       frames, loaded: the block back byte for byte, rc_client's progress
+       the saved one (packed again it is the same bytes), the other blocks
+       back, then 4 more true frames unlock it, not 1 */
+    write_account();
+    start(&k_fake);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_READY);
+    before = s_notices;
+    ticks(2);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
+    frames(6);
+    state_save(path);
+    memcpy(saved_block, blk, sizeof(saved_block));
+    CHECK(memcmp(saved_block, "ICORAPR1", 8) == 0 && saved_block[12] != 0);
+    frames(3);
+    memset(s_before, 0, sizeof(s_before));
+    CHECK(state_load(path) == ICO_STATE_OK);
+    CHECK(memcmp(blk, saved_block, sizeof(saved_block)) == 0 && s_before[0] == 0x5A &&
+          s_after[15] == 0xA5);
+    ico_ra_host_state_pack();
+    CHECK(memcmp(blk, saved_block, sizeof(saved_block)) == 0);
+    frame(); /* the first vsync after a load: no frame */
+    frames(3);
+    CHECK(s_notices == before);
+    frame();
+    CHECK(s_notices == before + 1 && strcmp(s_notice_title, "Ten frames") == 0);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 0;
+
+    /* (2) a state of this account mid-progress loaded signed out: loads
+       (the block is put back and left: no client to give it to) */
+    ticks(2);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
+    frames(6);
+    state_save(path_out);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 0;
+    ico_ra_host_sign_out();
+    tick();
+    before = s_notices;
+    CHECK(state_load(path_out) == ICO_STATE_OK);
+    tick();
+    CHECK(status().state == ICO_RA_HOST_SIGNED_OUT && s_notices == before);
+    /* a state saved signed out: the block there, holding none */
+    state_save(path_out);
+    CHECK(memcmp(blk, "ICORAPR1", 8) == 0 && blk[12] == 0 && blk[13] == 0);
+    /* loaded signed in, the set loaded: loads; the conditions start over
+       (a new session: 202 locked again, its 6 hits not put back, 9 true
+       frames unlock nothing) */
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_READY);
+    before = s_notices;
+    ticks(2);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
+    frames(6);
+    CHECK(state_load(path_out) == ICO_STATE_OK);
+    frame();
+    frames(9);
+    CHECK(s_notices == before && status().state == ICO_RA_HOST_SIGNED_IN);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 0;
+
+    /* (3) a state from before the block (v0.12.1): its registry had no
+       "ra.progress"; the block list is part of the build id, so it is
+       another build's state here (state_xbuild.c matches blocks by name:
+       a FRESH one the state lacks keeps this run's bytes, checked above);
+       the load's hook with absent 1 starts the conditions over, no
+       refusal */
+    registry(0);
+    state_save(path_old);
+    registry(1);
+    CHECK(state_load(path_old) == ICO_STATE_OTHER_BUILD);
+    ticks(2);
+    /* case (2) left 9 hits on "Ten frames": cleared first, or the 6 true
+       frames below unlock it before the load under test */
+    ico_ra_host_state_loaded(1);
+    frame();
+    before = s_notices;
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 1;
+    frames(6);
+    ico_ra_host_state_loaded(1);
+    frame();
+    frames(9);
+    CHECK(s_notices == before && status().state == ICO_RA_HOST_SIGNED_IN);
+    s_gflags[COUNT_BYTE - GFLAGS_ADDR] = 0;
+    ico_ra_host_shutdown();
+    ico_state_registry_reset();
+    remove(path);
+    remove(path_out);
+    remove(path_old);
+}
+
 static void unknown_disc(void)
 {
     IcoRaHostStatus st;
@@ -1140,6 +1384,7 @@ int main(int argc, char **argv)
             {"signed_out_sends_nothing", signed_out_sends_nothing},
             {"password_session", password_session},
             {"progress_absent_then_present", progress_absent_then_present},
+            {"state_file_round_trip", state_file_round_trip},
             {"unknown_disc", unknown_disc},
             {"kept_token", kept_token},
             {"token_no_answer", token_no_answer},

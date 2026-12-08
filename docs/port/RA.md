@@ -503,6 +503,22 @@ After an exact
   the reset; the block is a port global outside the game's data ranges
   (`port/platform/game_data_range.h`), so the game's code hashes and the legacy tables
   (`port/state_legacy/README.md`) are unaffected.
+- **The block's name and size are fixed.** Every state that holds the block carries
+  `ra.progress` at 65536 bytes (`ICO_RA_HOST_STATE_BLOCK`, `ICO_RA_HOST_PROGRESS_BYTES`,
+  `port/ra/ra_host_port.h`, the one place both are written; `ra_host_live.c` registers it and
+  `state_host.c` looks it up by that name). A state's blocks are matched by name and size
+  (`state_xbuild.c`): a later version that renames the block or changes its size refuses those
+  states' exact resume, and they continue from their checkpoint. Keep both. Grow only inside the
+  block, behind its head's marker, which a later reader can version. `ra_host_test`
+  `state_file_round_trip` pins both and runs whole state files through the registry and the
+  state file's writer and reader (`state_file.h`, as `state_host.c` uses them):
+  - a state saved signed in mid-progress loads with rc_client's progress exactly as saved;
+  - a state saved signed in loads signed out, and one saved signed out loads signed in, both
+    without a refusal (the conditions start over);
+  - a state whose registry had no block is another build's state here, and the load's hook
+    starts the conditions over.
+  The port's own list carries no block: a load holds it until play settles
+  (`ico_gs_state_replaced`, `achievements_test` `test_replaced`).
 - **The set's addresses.** When the set loads, one line lists every address it reads, with the
   bytes a frame reads there and whether the port serves all of them (`ICO_RA_SET_ADDRESSES_MAX`,
   4096, are listed): `ra: the set reads 28 addresses, the port serves 28 of them (each with the

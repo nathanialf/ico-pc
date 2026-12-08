@@ -1118,10 +1118,14 @@ static void replace_state(int e, int f, int sword)
 {
     switch (e) {
     case E_STATE:
+        /* as state_host.c's load: the view rebased, then the tracker's
+           hook (the port's list has no block in a state: its unlocks and
+           the file are not rewound by a load) */
         if (f >= 0) {
             flag(f, 1);
         }
         ico_gs_rebaseline();
+        ico_ach_host_state_loaded(ico_gs_ticks());
         break;
     case E_CKPT:
         ico_gs_state_replaced("the test's checkpoint");
