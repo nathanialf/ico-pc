@@ -338,6 +338,10 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   the cell checking the draw ran), `rhi_gles_31` (`MESA_GLES_VERSION_OVERRIDE=3.1`); its ES cells
   are the provoking vertex (the last on ES, the first on desktop), the depth read-back of D32F and
   D32F_S8 bit for bit, and every colour format's read-back and copy to a buffer at a wide pitch.
+  Its stencil view cell (every profile) makes a sampled D32F_S8 texture and checks
+  `RhiLimits.stencilView` against the start's probe; `rhi_gles_stencil_view_refused`
+  (`ICO_GL_FAKE_STENCIL_VIEW=refused`, a driver that refuses the view) checks the limit off from
+  the start with no debug output error.
   The MSAA cell is skipped on ES (its resolve shader has no ES text).
 - `rhi_gles_refused.cmake` (`rhi_gles_refused`): `rhi_gl_test` on the ES profile with
   `GL_EXT_clip_control` and `GL_NV_shader_noperspective_interpolation` read away: exit 77, the

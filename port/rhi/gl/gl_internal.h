@@ -196,6 +196,9 @@ typedef struct GlPipeline {
     /* the vertex buffer bindings stepped per instance (OpenGL ES's buffer
      * copies: the bytes a draw reads, gl_es_fall.c) */
     uint32_t instanceMask;
+    /* OpenGL ES: its first draw's state read back against the shadow
+       (gl_cmd.c gl_es_state_audit) */
+    bool audited;
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups
@@ -334,6 +337,11 @@ typedef struct GlCmdList {
      * groups set since the last draw (RhiStats.stateSetsSkipped counts
      * their commands found in force, gl_count_dynamic) */
     uint32_t dynFresh;
+    /* the open pass's attachments whose store is DONT_CARE (colour i as
+     * bit i, the depth as bit 8, the stencil as bit 9): invalidated at its
+     * end (gl_cmd.c gl_pass_store_end) */
+    uint32_t storeGone;
+    uint32_t storeInt; /* of storeGone's colour bits, the integer targets */
 } GlCmdList;
 
 /* ---------------------------------------------------- deferred deletes
@@ -703,6 +711,12 @@ bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h
 bool gl_es_read_colour_to_buffer(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h,
                                  GLuint buffer, uint64_t offset, uint32_t rowPitch);
 void gl_es_viewport(float x, float y, float w, float h);
+
+/* gl_resource.c: the stencil read through a view (RhiLimits.stencilView)
+ * probed on a 1x1 depth-stencil texture at the device's start, each step's
+ * error read apart: false with the refusing step and its error in why
+ * (no GL error left behind, none counted as the device's) */
+bool gl_stencil_view_probe(char *why, size_t whySize);
 void gl_es_read_shutdown(void);
 
 /* gl_pipeline.c, OpenGL ES: the programs a pipeline of the vertex shader

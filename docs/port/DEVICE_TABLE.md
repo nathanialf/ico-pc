@@ -357,7 +357,7 @@ gate (`rd_release_mali_gate`) runs its arms with their words at 0, as the device
 | --- | --- | --- |
 | `TILER` | no | - |
 | `TILE_PHONE` | no | - |
-| `PROFILE_CLASS` | by backend: desktop (Vulkan), d3d12, opengl (OpenGL ES too), d3d11 | - |
+| `PROFILE_CLASS` | by backend: desktop (Vulkan), d3d12, opengl (OpenGL ES too, where no tile-based vendor row sets it), d3d11 | - |
 | `TILE_CLASS` | 2 on the desktop classes, else 0 | - |
 | `DYNAMIC_STATE_OFF` | no | - |
 | `MEMORY_BUDGET_OFF` | no | - |
@@ -426,7 +426,7 @@ gate (`rd_release_mali_gate`) runs its arms with their words at 0, as the device
 
 #### `tile-vendors`
 
-Matches Vulkan on a Qualcomm, Arm, Imagination, Samsung, Apple or Broadcom GPU: backend Vulkan; vendor 0x5143, 0x13B5, 0x1010, 0x144D, 0x106B, 0x14E4.
+Matches Vulkan or OpenGL ES on a Qualcomm, Arm, Imagination, Samsung, Apple or Broadcom GPU: backend Vulkan, ?; vendor 0x5143, 0x13B5, 0x1010, 0x144D, 0x106B, 0x14E4.
 
 | Choice | Value | What | Issue | Since | Evidence | Revisit |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -695,7 +695,7 @@ Matches Vulkan through MoltenVK: backend Vulkan; MoltenVK yes; overrides other-t
 
 #### `other-tiler`
 
-Matches Vulkan, a tile-based GPU of no class row: backend Vulkan; a tile-based GPU (TILER) yes.
+Matches Vulkan or OpenGL ES, a tile-based GPU of no class row: backend Vulkan, ?; a tile-based GPU (TILER) yes.
 
 | Choice | Value | What | Issue | Since | Evidence | Revisit |
 | --- | --- | --- | --- | --- | --- | --- |

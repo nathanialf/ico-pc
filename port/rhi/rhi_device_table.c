@@ -13,6 +13,7 @@
 #include <string.h>
 
 #define VK (1u << RHI_DT_VULKAN)
+#define GLES (1u << RHI_DT_OPENGL_ES)
 #define OS_ANDROID (1u << RHI_DT_ANDROID)
 #define OS_IOS (1u << RHI_DT_IOS)
 #define N(a) ((uint8_t)(sizeof(a) / sizeof((a)[0])))
@@ -76,7 +77,8 @@ static const RhiDeviceSetting kIos[] = {
    rd_core.c (MSAA), rd_present.c (scene cap, MSAA budget, late shot),
    rd_late_pass.c, rd_uber.c, rd_fog_path.c, rd_vis.c.  The late pass reads
    the profile's tiler and the backend (Vulkan): RhiLimits.tiler is set on
-   Vulkan alone, so the backend term is that */
+   Vulkan and on OpenGL ES (a tile-based vendor's id, gl_device.c), so the
+   late pass keeps its backend term */
 static const RhiDeviceSetting kTiler[] = {
     {RHI_DC_DYNAMIC_STATE_OFF, 1, "dynamic depth and blend state off by default", NULL, "",
      "commit b6aed5556: a PowerVR phone's pictures shook between ticks with it on and were "
@@ -554,8 +556,8 @@ static const RhiDeviceSetting kTileClasses[] = {
 
 static const RhiDeviceRow kRows[] = {
     {"tile-vendors",
-     "Vulkan on a Qualcomm, Arm, Imagination, Samsung, Apple or Broadcom GPU",
-     {.backends = VK,
+     "Vulkan or OpenGL ES on a Qualcomm, Arm, Imagination, Samsung, Apple or Broadcom GPU",
+     {.backends = VK | GLES,
       .vendorCount = 6,
       .vendors = {0x5143u, 0x13B5u, 0x1010u, 0x144Du, 0x106Bu, 0x14E4u}},
      "",
@@ -747,8 +749,8 @@ static const RhiDeviceRow kRows[] = {
      kMoltenvk,
      N(kMoltenvk)},
     {"other-tiler",
-     "Vulkan, a tile-based GPU of no class row",
-     {.backends = VK, .tiler = RHI_DT_YES},
+     "Vulkan or OpenGL ES, a tile-based GPU of no class row",
+     {.backends = VK | GLES, .tiler = RHI_DT_YES},
      "",
      kOtherTiler,
      N(kOtherTiler)},
@@ -918,7 +920,8 @@ const char *rhi_device_choice_default_words(RhiDeviceChoice choice)
 {
     switch (choice) {
     case RHI_DC_PROFILE_CLASS:
-        return "by backend: desktop (Vulkan), d3d12, opengl (OpenGL ES too), d3d11";
+        return "by backend: desktop (Vulkan), d3d12, opengl (OpenGL ES too, where no tile-based "
+               "vendor row sets it), d3d11";
     case RHI_DC_TILE_CLASS:
         return "2 on the desktop classes, else 0";
     case RHI_DC_LAMPS_AREA:
@@ -1082,7 +1085,8 @@ static int32_t defaultOf(int c, const RhiDeviceId *id, const int32_t *v)
 {
     switch (c) {
     case RHI_DC_PROFILE_CLASS:
-        /* OpenGL ES: the OpenGL column, no column of its own yet */
+        /* OpenGL ES: the OpenGL column, unless a tile-based vendor's id
+           takes the tiler class (the tile-vendors and other-tiler rows) */
         return id->backend == RHI_DT_D3D12 ? RHI_DT_CLASS_D3D12
                : id->backend == RHI_DT_OPENGL || id->backend == RHI_DT_OPENGL_ES
                    ? RHI_DT_CLASS_OPENGL

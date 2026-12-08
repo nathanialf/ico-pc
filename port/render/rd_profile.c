@@ -420,8 +420,10 @@ void rd__profile_init(void)
     const ProfileClass c = classOf();
     if (rhi_backend() == RHI_BACKEND_OPENGL_ES) {
         /* the device table's PROFILE_CLASS default (rhi_device_table.c) */
-        rd__log("profile: OpenGL ES takes the OpenGL column of the device table (no column of "
-                "its own yet)");
+        rd__log("profile: OpenGL ES takes %s",
+                c == PC_OPENGL ? "the OpenGL column of the device table (not a tile-based vendor)"
+                               : "the tile-based class of the device table (a tile-based "
+                                 "vendor's GPU: the tile-vendors row)");
     }
     /* D3D12 and D3D11: no local read in the API ("n/a") and the API's own
      * bounds on buffer access (both report robustText NULL) */

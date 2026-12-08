@@ -8,3 +8,4 @@
 
 - Android save states made with v0.12.2 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - On OpenGL, the game now keeps its prepared shaders between runs itself, so a slow first start is not repeated on computers whose graphics driver does not keep them.
+- On OpenGL ES, phones with Qualcomm, Arm or Imagination graphics now use the drawing settings made for phone graphics, as they do on Vulkan.

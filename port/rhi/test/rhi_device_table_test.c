@@ -340,9 +340,13 @@ static void testOtherBackends(void)
         CHECK(rhi_device_table_noted() != NULL, "the clause noted at the start");
     }
 
-    /* OpenGL ES takes the OpenGL column: the Pixel 4 XL's Adreno 640 (and
-       llvmpipe) under OpenGL ES get every choice OpenGL gets, the profile
-       class OpenGL's; its header names OpenGL ES */
+    /* OpenGL ES: llvmpipe (no tile-based vendor) takes the OpenGL column,
+       every choice OpenGL gets; the Pixel 4 XL's Adreno 640 (vendor 0x5143
+       from its driver's strings) takes the tile-vendors and other-tiler
+       rows as Vulkan's identity does: TILER, the tiler row, the tile-based
+       class and its columns, and none of Vulkan's Adreno rows (the 640's
+       first OpenGL ES run had the immediate-mode profile at 7 fps); the
+       header names OpenGL ES */
     static const RhiDeviceId kEs[] = {
         {RHI_DT_OPENGL_ES, RHI_DT_ANDROID, 0, 0, 0x5143u, 0u, 0, 0, "Adreno (TM) 640",
          "OpenGL ES 3.2 V@0502.0 (GIT@...)", NULL},
@@ -350,20 +354,30 @@ static void testOtherBackends(void)
          "llvmpipe (LLVM 19.1.7, 256 bits) OpenGL ES 3.2 Mesa 25.0.7", NULL},
     };
     for (size_t i = 0; i < sizeof kEs / sizeof kEs[0]; i++) {
+        const bool tile = kEs[i].vendorId == 0x5143u;
         RhiDeviceId gl = kEs[i];
         gl.backend = RHI_DT_OPENGL;
         int32_t glValue[RHI_DC_COUNT];
         memcpy(glValue, rhi_device_table_start(&gl, NULL, NULL, NULL)->value, sizeof glValue);
         const RhiDeviceChoices *c = rhi_device_table_start(&kEs[i], NULL, NULL, NULL);
-        CHECK(c->value[RHI_DC_PROFILE_CLASS] == RHI_DT_CLASS_OPENGL,
-              "%s under OpenGL ES: profile class %d", kEs[i].deviceName,
-              (int)c->value[RHI_DC_PROFILE_CLASS]);
-        for (int d = 0; d < RHI_DC_COUNT; d++) {
+        const int32_t cls = tile ? RHI_DT_CLASS_TILER : RHI_DT_CLASS_OPENGL;
+        CHECK(c->value[RHI_DC_PROFILE_CLASS] == cls, "%s under OpenGL ES: profile class %d",
+              kEs[i].deviceName, (int)c->value[RHI_DC_PROFILE_CLASS]);
+        CHECK(c->value[RHI_DC_TILER] == (tile ? 1 : 0) &&
+                  c->value[RHI_DC_TILE_COLUMNS] == (tile ? 1 : 0) &&
+                  c->value[RHI_DC_TILE_PHONE] == 0,
+              "%s under OpenGL ES: tiler %d, tile columns %d, tile phone %d", kEs[i].deviceName,
+              (int)c->value[RHI_DC_TILER], (int)c->value[RHI_DC_TILE_COLUMNS],
+              (int)c->value[RHI_DC_TILE_PHONE]);
+        for (int d = 0; d < RHI_DC_COUNT && !tile; d++) {
             CHECK(c->value[d] == glValue[d], "%s: choice %d is %d under OpenGL ES, %d under OpenGL",
                   kEs[i].deviceName, d, (int)c->value[d], (int)glValue[d]);
         }
         rhi_device_table_header(line, sizeof line, &kEs[i], c);
         CHECK(strstr(line, "; OpenGL ES; ") != NULL, "the OpenGL ES header: %s", line);
+        CHECK(!tile || (strstr(line, "tile-vendors") != NULL &&
+                        strstr(line, "other-tiler") != NULL && strstr(line, "adreno") == NULL),
+              "the Adreno 640's OpenGL ES rows: %s", line);
     }
 }
 

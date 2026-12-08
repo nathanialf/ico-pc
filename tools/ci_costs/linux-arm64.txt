@@ -1800,8 +1800,12 @@ rd_layout_gles_fall_all 3.03  # estimate: 0.94 s local (ESFALL, hand-built, llvm
 rd_interp_gles_fall_all 9.33  # estimate: 2.89 s local (ESFALL, hand-built, llvmpipe) x 3.23, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_fog_gles_fall_all 10.04  # estimate: 3.11 s local (ESFALL, hand-built, llvmpipe) x 3.23, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_water_gles_fall_all 17.14  # estimate: 5.31 s local (ESFALL, hand-built, llvmpipe) x 3.23, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_fog_gles_tiler 10.26  # estimate: 2.70 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_water_gles_tiler 14.25  # estimate: 3.75 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_gles_ab_fall 81.81  # estimate: this suite's rd_gles_ab line x 1.04 (36.4 s local to rd_gles_ab's 35.1, every replacement on the OpenGL ES side; ESFALL), not yet in CI
 rhi_gles_buffer_copies 0.20  # estimate: by hand (ESFALL), rhi_gl_test without GL_EXT_buffer_storage, 0.19 s locally
+rhi_gles_stencil_view_refused 0.25  # estimate: by hand (ESPIX), rhi_gl_test with the stencil view refused, 0.22 s locally
+rhi_gles_compile_thread_egl 0.30  # estimate: by hand (ESPIX), rhi_gl_bincache_run_test with no hidden window, 0.27 s locally
 shaders_glsl_es_noperspective 7.36  # estimate: this suite's shaders_glsl_es line x 190/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
 shaders_glsl_es_vertex_blocks0 3.37  # estimate: this suite's shaders_glsl_es line x 87/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
 shaders_glsl_es_vertex_blocks2 0.19  # estimate: this suite's shaders_glsl_es line x 5/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI

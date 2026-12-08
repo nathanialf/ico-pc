@@ -70,6 +70,7 @@
 #include <string.h>
 
 #include "above1x_ref.h"
+#include "rd_fog_one.h"
 #include "rd_internal.h"
 #include "rd_jitter.h"
 #include "shader_consts.h"
@@ -1445,12 +1446,17 @@ int main(void)
                   ds ? ds : "?", d24 ? "24-bit steps" : "float depths");
         }
         /* the fog's path: as ICO_RD_FOG_PATH or ICO_RD_DEPTH_COPY says,
-         * else the copy on D24S8 and on a tile-based GPU, in place on the
-         * others; the depth copy (stencil kept) with every path but in place */
+         * else the copy on D24S8 and on a tile-based GPU whose order puts
+         * the copy first (rd_fog_path.c platformOrder: the tiler order reads
+         * in place first unless ICO_RD_FOG_TILER=0 or a loss row), in place
+         * on the others; the depth copy (stencil kept) with every path but
+         * in place.  A tile-based GPU on llvmpipe's OpenGL ES comes from
+         * ICO_GL_FAKE_VENDOR_ID (rd_fog_gles_tiler) */
         const char *fp = getenv("ICO_RD_FOG_PATH");
         const char *dc = getenv("ICO_RD_DEPTH_COPY");
         const bool d24 = ds && strcmp(ds, "D24S8") == 0;
-        int want = d24 || rhi_limits()->tiler ? RD_FOG_COPY : RD_FOG_INPLACE;
+        const bool tilerCopy = rhi_limits()->tiler && !rd__fog_tiler_inplace();
+        int want = d24 || tilerCopy ? RD_FOG_COPY : RD_FOG_INPLACE;
         if (fp && fp[0]) {
             /* local: the profile's local read where the device has it
              * (rd_fog_local), else the platform's first path */
