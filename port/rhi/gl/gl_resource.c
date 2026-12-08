@@ -160,21 +160,31 @@ static RhiBuffer createBuffer(const RhiBufferDesc *desc)
     gl_check("before rhi_create_buffer");
     glf.GenBuffers(1, &b->name);
     glf.BindBuffer(GL_COPY_WRITE_BUFFER, b->name);
-    glf.BufferStorage(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, NULL, flags);
-    if (flags) {
-        b->mapped = glf.MapBufferRange(GL_COPY_WRITE_BUFFER, 0, (GLsizeiptr)size, flags);
-    }
-    glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
-    if (!gl_check("rhi_create_buffer") || (flags && !b->mapped)) {
-        GL_LOG("buffer %s: %llu bytes not made", desc->debugName ? desc->debugName : "?",
-               (unsigned long long)size);
-        glf.DeleteBuffers(1, &b->name);
-        d3dp_pool_release(&g_gl.buffers, id);
-        return out;
-    }
     b->size = size;
     b->usage = desc->usage;
     b->memory = desc->memory;
+    /* OpenGL ES without buffer storage: a mutable buffer and a CPU copy
+       (gl_es_fall.c) */
+    const bool copies = (g_gl.esFall & GL_ES_FALL_BUFFER_COPIES) != 0;
+    bool made = true;
+    if (copies) {
+        made = gl_es_fall_buffer_make(b, size);
+    } else {
+        glf.BufferStorage(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, NULL, flags);
+        if (flags) {
+            b->mapped = glf.MapBufferRange(GL_COPY_WRITE_BUFFER, 0, (GLsizeiptr)size, flags);
+        }
+    }
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    if (!gl_check("rhi_create_buffer") || !made || (flags && !b->mapped)) {
+        GL_LOG("buffer %s: %llu bytes not made", desc->debugName ? desc->debugName : "?",
+               (unsigned long long)size);
+        glf.DeleteBuffers(1, &b->name);
+        free(b->shadow);
+        d3dp_pool_release(&g_gl.buffers, id);
+        return out;
+    }
+    gl_es_fall_buffer_made(b, id);
     gl_label(GL_BUFFER, b->name, desc->debugName);
     g_gl.counts.buffersCreated++;
     out.id = id;
@@ -187,6 +197,7 @@ void rhi_destroy_buffer(RhiBuffer h)
     if (!b) {
         return;
     }
+    gl_es_fall_buffer_gone(b);            /* OpenGL ES replacements: its copy, its vertex texture */
     gl_defer(GL_GARBAGE_BUFFER, b->name); /* deleting it unmaps it */
     g_gl.counts.buffersDestroyed++;
     d3dp_pool_release(&g_gl.buffers, h.id);
@@ -195,6 +206,9 @@ void rhi_destroy_buffer(RhiBuffer h)
 void *rhi_map_buffer(RhiBuffer h)
 {
     GlBuffer *b = gl_get_buffer(h);
+    if (b && b->shadow) {
+        gl_es_fall_map(b); /* OpenGL ES without buffer storage: a read-back copied out */
+    }
     return b ? b->mapped : NULL;
 }
 
@@ -204,11 +218,14 @@ void rhi_unmap_buffer(RhiBuffer h)
 }
 
 /* rhi.h: the GPU reads the mapped memory itself, so there is nothing to
- * write at a submit (Direct3D 11 uses the mark) */
+ * write at a submit (Direct3D 11 uses the mark); OpenGL ES's replacements
+ * send the bytes under it (gl_es_fall.c) */
 void rhi_buffer_note_written(RhiBuffer h, uint64_t hi)
 {
-    (void)h;
-    (void)hi;
+    GlBuffer *b = g_gl.esFall ? gl_get_buffer(h) : NULL;
+    if (b) {
+        gl_es_fall_note(b, hi);
+    }
 }
 
 /* -------------------------------------------------------------- textures */
@@ -622,13 +639,22 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
         }
         return out;
     }
+    uint32_t vsbPoints = 0;
     if (gl_profile_es()) {
         /* OpenGL ES: an ES 3.1 context takes #version 310 es with the
          * extensions the text uses (gl_glsl.h; precise through the
          * gpu_shader5 the device offers), no gl_PerVertex redeclaration
          * (ESSL has none without shader_io_blocks); the y flip as on desktop */
+        /* the replacements for what the device lacks first (gl_es_fall.c:
+           their `precise` seen by the 3.1 rewrite; a vertex text they wrap
+           has the y negation in its wrapper) */
+        bool wrapped = false;
+        text = gl_es_fall_text(text, desc->stage == RHI_STAGE_VERTEX, name, &vsbPoints, &wrapped);
+        if (!text && g_gl.esFall) {
+            return out; /* its line said why */
+        }
         text = gl_es_shader_text(text, name);
-        if (text && desc->stage == RHI_STAGE_VERTEX) {
+        if (text && desc->stage == RHI_STAGE_VERTEX && !wrapped) {
             text = gl_flip_vertex_y(text);
         }
         if (!text) {
@@ -705,6 +731,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
             s->stage = desc->stage;
             s->job = job;
             s->esText = esText;
+            s->esVsbPoints = vsbPoints;
             out.id = id;
             return out;
         }
@@ -755,6 +782,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     s->stage = desc->stage;
     s->job = NULL;
     s->esText = esText;
+    s->esVsbPoints = vsbPoints;
     gl_label(GL_PROGRAM, program, desc->debugName);
     out.id = id;
     return out;
@@ -1158,6 +1186,7 @@ bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t 
 /* ---------------------------------------------------------------- teardown */
 void gl_release_all_objects(void)
 {
+    gl_es_fall_shutdown(); /* the buffers' copies and vertex textures */
     if (g_gl.nullBuffer) {
         glf.DeleteBuffers(1, &g_gl.nullBuffer);
         g_gl.nullBuffer = 0;

@@ -158,9 +158,7 @@ static void eachHardMissing(void)
         const char *name = gl_es_item_name((GlEsItem)i);
         GlEsFacts f;
         Device d = {s_all31, NULL};
-        if (i == GL_ES_VERTEX_STORAGE) {
-            f = facts(3, 1, &d, 2);
-        } else if (i == GL_ES_STORAGE_BINDINGS) {
+        if (i == GL_ES_STORAGE_BINDINGS) {
             f = facts(3, 1, &d, 4);
             f.storageBindings = GL_ES_STORAGE_BINDINGS_NEEDED - 1;
         } else {
@@ -174,9 +172,7 @@ static void eachHardMissing(void)
                 {"GL_EXT_color_buffer_half_float", "GL_EXT_color_buffer_float"},
             };
             static const char *const only[] = {
-                [GL_ES_NOPERSPECTIVE] = "GL_NV_shader_noperspective_interpolation",
                 [GL_ES_CLIP_CONTROL] = "GL_EXT_clip_control",
-                [GL_ES_BUFFER_STORAGE] = "GL_EXT_buffer_storage",
                 [GL_ES_PRECISE] = "GL_EXT_gpu_shader5",
                 [GL_ES_COPY_IMAGE] = "GL_EXT_copy_image",
                 [GL_ES_BASE_VERTEX] = "GL_EXT_draw_elements_base_vertex",
@@ -202,20 +198,49 @@ static void eachHardMissing(void)
         CHECK(strstr(n.note, "without 1 of the features") != NULL, "%s: note \"%s\"", name, n.note);
         CHECK(strstr(n.line, "verdict: refused") != NULL, "%s: line", name);
     }
-    CHECK(hardSeen == 10, "%u hard items (10 in the brief's table)", hardSeen);
+    /* the hard list after the replacements (gl_es_fall.c): precise, copy
+       image, base vertex, indexed blend, RGBA16F targets, storage bindings,
+       and clip control (its replacement measured, not taken: BACKENDS.md) */
+    CHECK(hardSeen == 7, "%u hard items (7 after the replacements)", hardSeen);
+    static const GlEsItem replaced[] = {GL_ES_NOPERSPECTIVE, GL_ES_BUFFER_STORAGE,
+                                        GL_ES_VERTEX_STORAGE};
+    for (size_t r = 0; r < sizeof replaced / sizeof replaced[0]; r++) {
+        CHECK(!gl_es_item_hard(replaced[r]), "%s still hard", gl_es_item_name(replaced[r]));
+    }
 
-    /* zero vertex storage blocks: refused on a 3.2 device too */
+    /* zero vertex storage blocks: the textures' replacement on a 3.2 device */
     const Device a640 = {s_full32, NULL};
     GlEsFacts f = facts(3, 2, &a640, 0);
     gl_es_needs_judge(&f, &n);
-    CHECK(!n.ok && n.item[GL_ES_VERTEX_STORAGE].how == GL_ES_HOW_MISSING &&
+    CHECK(n.ok && n.item[GL_ES_VERTEX_STORAGE].how == GL_ES_HOW_REPLACED &&
               n.item[GL_ES_VERTEX_STORAGE].value == 0,
           "zero vertex storage blocks: %s", n.line);
-    CHECK(strstr(n.refusal, "vertex storage blocks 0 of 3 (storage buffers in the VU vertex "
-                            "shaders") != NULL,
-          "zero vertex storage blocks: \"%s\"", n.refusal);
-    CHECK(strstr(n.line, "vertex storage blocks 0, MISSING (3 needed)") != NULL, "line: %s",
-          n.line);
+    CHECK(strstr(n.line, "vertex storage blocks 0, replacement (3 needed): the data through "
+                         "textures") != NULL,
+          "line: %s", n.line);
+    /* two: the same (the shaders that read three take the textures) */
+    f = facts(3, 2, &a640, 2);
+    gl_es_needs_judge(&f, &n);
+    CHECK(n.ok && n.item[GL_ES_VERTEX_STORAGE].how == GL_ES_HOW_REPLACED, "two blocks: %s", n.line);
+
+    /* the two extensions replaced: each away alone */
+    static const struct {
+        GlEsItem item;
+        const char *ext, *said;
+    } gone[] = {
+        {GL_ES_NOPERSPECTIVE, "GL_NV_shader_noperspective_interpolation",
+         "noperspective varyings replacement: "},
+        {GL_ES_BUFFER_STORAGE, "GL_EXT_buffer_storage", "buffer storage replacement: "},
+    };
+
+    for (size_t g = 0; g < sizeof gone / sizeof gone[0]; g++) {
+        Device d = {s_full32, gone[g].ext};
+        f = facts(3, 2, &d, 16);
+        gl_es_needs_judge(&f, &n);
+        CHECK(n.ok && n.item[gone[g].item].how == GL_ES_HOW_REPLACED, "no %s: %s", gone[g].ext,
+              n.line);
+        CHECK(strstr(n.line, gone[g].said) != NULL, "no %s: line %s", gone[g].ext, n.line);
+    }
 
     /* nothing at all: every hard item in one line */
     static const char *const none[] = {NULL};
@@ -233,6 +258,10 @@ static void eachHardMissing(void)
     CHECK(strstr(n.refusal, "GL_EXT_copy_image or GL_OES_copy_image (core in OpenGL ES 3.2)") !=
               NULL,
           "bare 3.1: \"%s\"", n.refusal);
+    for (size_t r = 0; r < sizeof replaced / sizeof replaced[0]; r++) {
+        CHECK(n.item[replaced[r]].how == GL_ES_HOW_REPLACED, "bare 3.1: %s not replaced",
+              gl_es_item_name(replaced[r]));
+    }
     CHECK(n.item[GL_ES_TEXTURE_VIEW].how == GL_ES_HOW_OFF &&
               n.item[GL_ES_DEPTH_READ].how == GL_ES_HOW_REPLACED &&
               n.item[GL_ES_VIEWPORT].how == GL_ES_HOW_REPLACED,

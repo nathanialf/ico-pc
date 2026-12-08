@@ -628,6 +628,7 @@ if(_ico_have_gl_lib)
         gl/gl_compile.c
         gl/gl_cpu_clock.c
         gl/gl_device.c
+        gl/gl_es_fall.c
         gl/gl_es_iface.c
         gl/gl_es_needs.c
         gl/gl_es_pixels.c
@@ -1368,14 +1369,32 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_31 PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};MESA_GLES_VERSION_OVERRIDE=3.1;ICO_GL_EXPECT_CONTEXT=es3.1"
                                  LABELS "rhi;gles")
-            # rhi_gles_refused (test/rhi_gles_refused.cmake): two hard
-            # extensions read away: the start refused naming both (exit 77
-            # and the lines, or a failure)
+            # rhi_gles_refused (test/rhi_gles_refused.cmake): OpenGL ES 3.1
+            # with every hard item's extensions read away and the replaced
+            # ones too: the start refused naming the six missing, the three
+            # replaced not among them (exit 77 and the lines, or a failure)
             add_test(NAME rhi_gles_refused
                      COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rhi_gl_test>
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_refused.cmake")
+            set(_ico_gles_away "GL_EXT_gpu_shader5,GL_OES_gpu_shader5,GL_EXT_clip_control")
+            string(APPEND _ico_gles_away ",GL_EXT_copy_image,GL_OES_copy_image"
+                   ",GL_EXT_draw_elements_base_vertex,GL_OES_draw_elements_base_vertex"
+                   ",GL_EXT_draw_buffers_indexed,GL_OES_draw_buffers_indexed"
+                   ",GL_EXT_color_buffer_half_float,GL_EXT_color_buffer_float"
+                   ",GL_NV_shader_noperspective_interpolation,GL_EXT_buffer_storage")
             set_tests_properties(rhi_gles_refused PROPERTIES ENVIRONMENT
-                                 "${_ico_gles_env};ICO_GL_FAKE_NO_EXT=GL_EXT_clip_control,GL_NV_shader_noperspective_interpolation"
+                                 "${_ico_gles_env};MESA_GLES_VERSION_OVERRIDE=3.1;ICO_GL_FAKE_VERTEX_SSBO=0;ICO_GL_FAKE_NO_EXT=${_ico_gles_away}"
+                                 LABELS "rhi;gles")
+            # rhi_gles_buffer_copies (test/rhi_gles_fall_run.cmake): every
+            # cell with no GL_EXT_buffer_storage: the buffers' CPU copies
+            # (gl_es_fall.c), the line that says they sent bytes, exit 0
+            add_test(NAME rhi_gles_buffer_copies
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_buffer_copies
+                             -DCMD=$<TARGET_FILE:rhi_gl_test>
+                             "-DREGEX=buffer storage replacement: $<SEMICOLON>OpenGL ES replacement ran: the first written range sent from a buffer's copy"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_buffer_copies PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_NO_EXT=GL_EXT_buffer_storage"
                                  LABELS "rhi;gles")
             # rhi_gles_bincache_run: rhi_gl_bincache_run on the OpenGL ES
             # profile, where the programs kept include the padded ones the
@@ -1450,6 +1469,30 @@ if(_ico_have_gles)
             endif()
             add_test(NAME shaders_glsl_es COMMAND rhi_gl_shaders_es_test)
             set_tests_properties(shaders_glsl_es PROPERTIES ENVIRONMENT "${_env_glsl_es}"
+                                 LABELS "rhi;gles")
+            # a pass per replacement (gl_es_fall.c), each under its fake:
+            # the texts the rewrite changes compiled and linked alone
+            # (--only), the device using the replacement and its count of
+            # rewritten texts the test's own (--fall); then every
+            # replacement at once on OpenGL ES 3.1, every text
+            add_test(NAME shaders_glsl_es_noperspective
+                     COMMAND rhi_gl_shaders_es_test --fall noperspective --only)
+            set_tests_properties(shaders_glsl_es_noperspective PROPERTIES ENVIRONMENT
+                                 "${_env_glsl_es};ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation"
+                                 LABELS "rhi;gles")
+            foreach(_n 0 2)
+                add_test(NAME shaders_glsl_es_vertex_blocks${_n}
+                         COMMAND rhi_gl_shaders_es_test --fall vertex-blocks --only)
+                set_tests_properties(shaders_glsl_es_vertex_blocks${_n} PROPERTIES ENVIRONMENT
+                                     "${_env_glsl_es};ICO_GL_FAKE_VERTEX_SSBO=${_n}"
+                                     LABELS "rhi;gles")
+            endforeach()
+            set(_env_glsl_es31 "${_env_glsl_es}")
+            list(REMOVE_ITEM _env_glsl_es31 "ICO_GL_EXPECT_CONTEXT=es3.2")
+            add_test(NAME shaders_glsl_es_fall_all
+                     COMMAND rhi_gl_shaders_es_test --fall noperspective,vertex-blocks,buffers)
+            set_tests_properties(shaders_glsl_es_fall_all PROPERTIES ENVIRONMENT
+                                 "${_env_glsl_es31};ICO_GL_EXPECT_CONTEXT=es3.1;MESA_GLES_VERSION_OVERRIDE=3.1;ICO_GL_FAKE_VERTEX_SSBO=0;ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation,GL_EXT_buffer_storage"
                                  LABELS "rhi;gles")
         endif()
     endif()

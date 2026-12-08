@@ -1286,6 +1286,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
         return true;
     }
     memset(&g_gl, 0, sizeof(g_gl));
+    gl_es_fall_start(0); /* the replacements of a device before cleared */
     s_debugErrors = 0;
     s_debugActive = false;
     if (desc && desc->waits) {
@@ -1874,26 +1875,31 @@ static bool gl_es_has_ext(const char *name, void *user)
  * leaves them NULL when the suffixed name is not given) */
 static bool gl_es_entries_present(char *missing, size_t cap)
 {
+    /* a replaced item's entry point is not called (gl_es_fall.c) */
+    const bool storage = s_esNeeds.item[GL_ES_BUFFER_STORAGE].how == GL_ES_HOW_REPLACED;
+
     struct {
         const void *fn;
         const char *name;
+        bool replaced;
     } const need[] = {
-        {(const void *)glf.ClipControl, "glClipControl"},
-        {(const void *)glf.BufferStorage, "glBufferStorage"},
-        {(const void *)glf.CopyImageSubData, "glCopyImageSubData"},
-        {(const void *)glf.DrawElementsBaseVertex, "glDrawElementsBaseVertex"},
-        {(const void *)glf.DrawElementsInstancedBaseVertex, "glDrawElementsInstancedBaseVertex"},
-        {(const void *)glf.Enablei, "glEnablei"},
-        {(const void *)glf.Disablei, "glDisablei"},
-        {(const void *)glf.BlendFuncSeparatei, "glBlendFuncSeparatei"},
-        {(const void *)glf.BlendEquationSeparatei, "glBlendEquationSeparatei"},
-        {(const void *)glf.ColorMaski, "glColorMaski"},
+        {(const void *)glf.ClipControl, "glClipControl", false},
+        {(const void *)glf.BufferStorage, "glBufferStorage", storage},
+        {(const void *)glf.CopyImageSubData, "glCopyImageSubData", false},
+        {(const void *)glf.DrawElementsBaseVertex, "glDrawElementsBaseVertex", false},
+        {(const void *)glf.DrawElementsInstancedBaseVertex, "glDrawElementsInstancedBaseVertex",
+         false},
+        {(const void *)glf.Enablei, "glEnablei", false},
+        {(const void *)glf.Disablei, "glDisablei", false},
+        {(const void *)glf.BlendFuncSeparatei, "glBlendFuncSeparatei", false},
+        {(const void *)glf.BlendEquationSeparatei, "glBlendEquationSeparatei", false},
+        {(const void *)glf.ColorMaski, "glColorMaski", false},
     };
 
     size_t len = 0;
     missing[0] = '\0';
     for (size_t i = 0; i < sizeof need / sizeof need[0]; i++) {
-        if (!need[i].fn && len < cap) {
+        if (!need[i].fn && !need[i].replaced && len < cap) {
             const int k = snprintf(missing + len, cap - len, "%s%s", len ? ", " : "", need[i].name);
             len += k > 0 ? (size_t)k : 0u;
         }
@@ -1955,6 +1961,18 @@ static bool gl_check_version_es(void)
         return false;
     }
     g_gl.vertexStorageBlocks = vs;
+    /* the replacements for what the device lacks (gl_es_fall.c), a line
+       each */
+    const unsigned fall =
+        (s_esNeeds.item[GL_ES_NOPERSPECTIVE].how == GL_ES_HOW_REPLACED ? GL_ES_FALL_NOPERSPECTIVE
+                                                                       : 0u) |
+        (s_esNeeds.item[GL_ES_VERTEX_STORAGE].how == GL_ES_HOW_REPLACED ? GL_ES_FALL_VERTEX_BLOCKS
+                                                                        : 0u) |
+        (s_esNeeds.item[GL_ES_BUFFER_STORAGE].how == GL_ES_HOW_REPLACED ? GL_ES_FALL_BUFFER_COPIES
+                                                                        : 0u);
+    if (!gl_es_fall_start(fall)) {
+        return false;
+    }
     g_gl.hasReadDepth = s_esNeeds.item[GL_ES_DEPTH_READ].how == GL_ES_HOW_EXT;
     g_gl.esGpuShader5 = s_esNeeds.item[GL_ES_PRECISE].how == GL_ES_HOW_EXT
                             ? s_esNeeds.item[GL_ES_PRECISE].ext

@@ -7,11 +7,12 @@
 #include <string.h>
 
 enum {
-    CLS_HARD = 0, /* absent: the start is refused */
-    CLS_OPTIONAL, /* absent: off, the renderer goes without */
-    CLS_REPLACE,  /* absent: the backend's replacement */
-    CLS_LIMIT,    /* a limit at or above a need, else refused */
-    CLS_FIXED     /* the same on every ES context: the backend's own way */
+    CLS_HARD = 0,     /* absent: the start is refused */
+    CLS_OPTIONAL,     /* absent: off, the renderer goes without */
+    CLS_REPLACE,      /* absent: the backend's replacement */
+    CLS_LIMIT,        /* a limit at or above a need, else refused */
+    CLS_FIXED,        /* the same on every ES context: the backend's own way */
+    CLS_LIMIT_REPLACE /* a limit at or above a need, else the backend's replacement */
 };
 
 typedef struct ItemDef {
@@ -29,11 +30,12 @@ static const ItemDef s_items[GL_ES_ITEM_COUNT] = {
     [GL_ES_NOPERSPECTIVE] = {"noperspective varyings",
                              "screen-space varyings (noperspective in the shaders that draw the "
                              "game's 2D and its sprites)",
-                             CLS_HARD,
+                             CLS_REPLACE,
                              0,
                              false,
                              {"GL_NV_shader_noperspective_interpolation", NULL, NULL},
-                             NULL,
+                             "the shaders rewritten (times w at the vertex, times gl_FragCoord.w "
+                             "at the pixel)",
                              0},
     [GL_ES_PRECISE] = {"precise",
                        "exact arithmetic (precise in the shaders' positions)",
@@ -46,11 +48,11 @@ static const ItemDef s_items[GL_ES_ITEM_COUNT] = {
     [GL_ES_VERTEX_STORAGE] = {"vertex storage blocks",
                               "storage buffers in the VU vertex shaders (the stream, the record "
                               "and the ring)",
-                              CLS_LIMIT,
+                              CLS_LIMIT_REPLACE,
                               0,
                               false,
                               {NULL, NULL, NULL},
-                              NULL,
+                              "the data through textures for the shaders that read more",
                               GL_ES_VERTEX_STORAGE_NEEDED},
     [GL_ES_STORAGE_BINDINGS] = {"storage bindings",
                                 "the storage buffers' binding points",
@@ -70,11 +72,11 @@ static const ItemDef s_items[GL_ES_ITEM_COUNT] = {
                             0},
     [GL_ES_BUFFER_STORAGE] = {"buffer storage",
                               "persistently mapped buffers (every upload)",
-                              CLS_HARD,
+                              CLS_REPLACE,
                               0,
                               false,
                               {"GL_EXT_buffer_storage", NULL, NULL},
-                              NULL,
+                              "a CPU copy per buffer, its written ranges sent",
                               0},
     [GL_ES_COPY_IMAGE] = {"copy image",
                           "texture copies",
@@ -290,9 +292,11 @@ static GlEsResult judgeOne(const GlEsFacts *f, GlEsItem i)
         r.how = GL_ES_HOW_REPLACED;
         return r;
     }
-    if (d->cls == CLS_LIMIT) {
+    if (d->cls == CLS_LIMIT || d->cls == CLS_LIMIT_REPLACE) {
         r.value = i == GL_ES_VERTEX_STORAGE ? f->vertexStorageBlocks : f->storageBindings;
-        r.how = r.value >= d->need ? GL_ES_HOW_LIMIT : GL_ES_HOW_MISSING;
+        r.how = r.value >= d->need            ? GL_ES_HOW_LIMIT
+                : d->cls == CLS_LIMIT_REPLACE ? GL_ES_HOW_REPLACED
+                                              : GL_ES_HOW_MISSING;
         return r;
     }
     if (atLeast(f, d->core)) {
@@ -350,7 +354,14 @@ void gl_es_needs_judge(const GlEsFacts *f, GlEsNeeds *out)
             add(out->line, sizeof out->line, &ll, "%d (%d needed)", r.value, d->need);
             break;
         case GL_ES_HOW_REPLACED:
-            add(out->line, sizeof out->line, &ll, "%s", d->otherwise);
+            if (d->cls == CLS_LIMIT_REPLACE) {
+                add(out->line, sizeof out->line, &ll, "%d, replacement (%d needed): %s", r.value,
+                    d->need, d->otherwise);
+            } else if (d->cls == CLS_REPLACE) {
+                add(out->line, sizeof out->line, &ll, "replacement: %s", d->otherwise);
+            } else {
+                add(out->line, sizeof out->line, &ll, "%s", d->otherwise);
+            }
             break;
         case GL_ES_HOW_OFF:
             add(out->line, sizeof out->line, &ll, "off (%s)", d->otherwise);
