@@ -145,7 +145,6 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_FPS_UNIT] = "fps",
     [UI_STR_VIDEO_MODE_TITLE_ONLY] = "nur Titel",
     [UI_STR_ACH_LOCKED] = "Gesperrt",
-    [UI_STR_ACH_STATE_UNLOCKED] = "Freigeschaltet",
     [UI_STR_MIRROR_SCREEN] =
         "Das ganze Spiel wird seitenverkehrt gespielt. Jeder Spielstand behält die Wahl.",
     [UI_STR_OPT_NEWGAME_PLUS] = "Neues Spiel +",
@@ -933,10 +932,17 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_RA_DONE] = ("Fertig"),
     [UI_STR_RA_SPACE] = ("Leerzeichen"),
     [UI_STR_RA_ACCOUNT] = ("Konto: %s"),
-    [UI_STR_RA_NOT_AVAILABLE] = ("Nicht verfügbar"),
-    [UI_STR_RA_ACH_NOT_CHECKED] = ("Nicht geprüft"),
-    [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("Wird von dieser Portierung nicht geprüft."),
+    [UI_STR_RA_NOT_AVAILABLE] = ("RetroAchievements: nicht verfügbar"),
+    [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("RetroAchievements erfasst diesen Erfolg hier nicht."),
     [UI_STR_RA_ACH_POINTS] = ("Punkte: %d"),
     [UI_STR_RA_SIGN_IN_NOTE] =
         ("Melde dich an, um beim Spielen die RetroAchievements dieser Disc freizuschalten."),
+    [UI_STR_RA_ACCOUNT_SIGN_IN] = ("RetroAchievements: Anmelden"),
+    [UI_STR_ACH_COL_GAME] = ("Spiel"),
+    [UI_STR_ACH_COL_ACCOUNT] = ("Konto"),
+    [UI_STR_ACH_MARK_ON] = ("●"),
+    [UI_STR_ACH_MARK_OFF] = ("○"),
+    [UI_STR_ACH_MARK_NONE] = ("–"),
+    [UI_STR_ACH_NOT_ON_DISC] = ("Auf dieser Disc nicht erreichbar."),
+    [UI_STR_ACH_FROM_ACCOUNT] = ("Von deinem RetroAchievements-Konto übernommen."),
 };

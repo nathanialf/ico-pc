@@ -3516,6 +3516,18 @@ static void buildListPage(int id, int header, const UiListDef *def, int parent)
         st.label = (UiListCol){40, 400, 24.0f, UI_ALIGN_LEFT};
         st.colA = (UiListCol){440, 160, 21.0f, UI_ALIGN_RIGHT};
         st.statusY = GAL_STATUS_Y;
+    } else if (id == UI_PAGE_ACHIEVEMENTS) {
+        /* the title, then the game's mark and the account's under their
+           heads (settings_ra.c ui__ach_*) */
+        ui_settings_add_row(380, 32, 100, 30, 0, -1, UI_STR_ACH_COL_GAME, NULL, NOTE_SIZE,
+                            UI_ALIGN_CENTER);
+        ui_settings_add_row(490, 32, 110, 30, 0, -1, UI_STR_ACH_COL_ACCOUNT, NULL, NOTE_SIZE,
+                            UI_ALIGN_CENTER);
+        st.y0 = 50;
+        st.label = (UiListCol){40, 330, 24.0f, UI_ALIGN_LEFT};
+        st.colA = (UiListCol){380, 100, 21.0f, UI_ALIGN_CENTER};
+        st.colB = (UiListCol){490, 110, 21.0f, UI_ALIGN_CENTER};
+        st.statusY = NOTE_Y;
     } else {
         st.y0 = 40;
         st.label = (UiListCol){40, 400, 24.0f, UI_ALIGN_LEFT};
@@ -3695,17 +3707,6 @@ const char *ui__settings_area_name(int stage)
 void ui__settings_play_time(unsigned int frames, char *buf, size_t size)
 {
     playTimeText(frames, buf, size);
-}
-
-/* the achievements unlocked (not ICO_ACH_LOCKED) */
-static int achUnlocked(void)
-{
-    const int n = ico_ach_count();
-    int got = 0;
-    for (int i = 0; i < n; i++) {
-        got += ico_ach_state(i) != ICO_ACH_LOCKED;
-    }
-    return got;
 }
 
 /* Shows the lines (show) or hides them, each pause frame: the layout code
@@ -5318,84 +5319,50 @@ static int statesProc(Page *pg, int id, LtProp *lay, int flags)
  * Achievements and the remap targets: what each page's items are; the
  * window, the scrolling and the rows are ui_list.c's. */
 
-/* the items: the pop-ups switch, the achievements, RetroAchievements'
-   section (settings_ra.c: its heading, the account row, the set's), Back */
+/* the items (settings_ra.c ui__ach_*): the pop-ups switch, the account
+   row, RetroAchievements' 32 with both marks, then Back */
 static int achCount(void *user)
 {
     (void)user;
-    return ico_ach_count() + 2 + ui__ra_ach_count();
-}
-
-static int achHeading(void *user, int d)
-{
-    (void)user;
-    return ui__ra_ach_heading(d - ico_ach_count() - 1);
+    return ui__ach_items() + 2;
 }
 
 static void achFill(void *user, int d, UiListSlot *out)
 {
     (void)user;
-    const int n = ico_ach_count();
     if (d == 0) {
         out->labelStr = UI_STR_OPT_ACH_POPUPS;
         out->colA = onOff(ico_ach_popups_enabled());
-        return;
-    }
-    if (ui__ra_ach_fill(d - n - 1, out)) {
-        return;
-    }
-    if (d == n + 1 + ui__ra_ach_count()) {
+    } else if (!ui__ach_fill(d - 1, out)) {
         out->labelStr = UI_STR_BACK;
-        return;
     }
-    const int a = d - 1;
-    IcoAchState st = ico_ach_state(a);
-    int hidden = ico_ach_hidden(a) && st == ICO_ACH_LOCKED;
-    out->label = hidden ? "???" : ui_str((UiStrId)ico_ach_title_str(a));
-    out->colAStr = st == ICO_ACH_UNLOCKED ? UI_STR_ACH_STATE_UNLOCKED : UI_STR_ACH_LOCKED;
 }
 
-/* the header carries the count; the status line is the cursor's
-   description; the pop-ups switch's value steps on a click, as an Options
-   row's value does */
+/* the header carries the counts, the status line the cursor's row; the
+   pop-ups switch's value steps on a click, as an Options row's value does */
 static void achDecorate(void *user, int d)
 {
     (void)user;
     Page *pg = &s_pages[UI_PAGE_ACHIEVEMENTS];
-    int n = ico_ach_count(), got = achUnlocked();
-    snprintf(s_text, sizeof(s_text), "%s   %d / %d", ui_str(UI_STR_SECTION_ACHIEVEMENTS), got, n);
-    lt_ext_set_text(pg->header, s_text);
-    char buf[256];
-    if (ui__ra_ach_decorate(d - n - 1, pg->header, pg->list.status)) {
-        /* RetroAchievements' section: its count and line */
-    } else if (d >= 1 && d <= n) {
-        int hidden = ico_ach_hidden(d - 1) && ico_ach_state(d - 1) == ICO_ACH_LOCKED;
-        ui__settings_wrap_text(hidden ? "???" : ui_str((UiStrId)ico_ach_desc_str(d - 1)), NOTE_SIZE,
-                               580.0f, buf, sizeof(buf));
-        lt_ext_set_text(pg->list.status, buf);
-    } else {
-        lt_ext_set_text(pg->list.status, "");
-    }
+    ui__ach_decorate(d - 1, pg->header, pg->list.status);
     const int s = 0 - pg->list.offset;
     if (s >= 0 && s < UI_LIST_SLOTS) {
         lt_ext_set_pointer_role(pg->list.colA[s], LT_POINTER_STEP);
     }
 }
 
-/* Left and Right flip the pop-ups switch, as on an Options row */
+/* Left and Right flip the pop-ups switch, as on an Options row; Cross on
+   the account row opens the sign-in page */
 static int achInput(void *user, int d, int flags)
 {
     (void)user;
     Page *pg = &s_pages[UI_PAGE_ACHIEVEMENTS];
-    const int n = ico_ach_count();
-    if ((flags & PAD_BACK) || ((flags & PAD_OK) && d == n + 1 + ui__ra_ach_count())) {
+    if ((flags & PAD_BACK) || ((flags & PAD_OK) && d == ui__ach_items() + 1)) {
         return leaveTo(UI_PAGE_ACHIEVEMENTS, parentLayout(pg));
     }
-    if (d > n && (flags & PAD_OK)) {
-        const int to = ui__ra_ach_open(d - n - 1, lt_ext_layout(pg->layout)->curItem);
-        if (to >= 0) {
-            return to; /* the account row: the sign-in page */
-        }
+    const int to = (flags & PAD_OK) ? ui__ach_open(d - 1, lt_ext_layout(pg->layout)->curItem) : -1;
+    if (to >= 0) {
+        return to;
     }
     if (d == 0 && (flags & (LT_PAD_LEFT | LT_PAD_RIGHT))) {
         ui_settings_step(UI_OPT_ACH_POPUPS, (flags & LT_PAD_LEFT) ? -1 : 1);
@@ -5405,7 +5372,7 @@ static int achInput(void *user, int d, int flags)
     return UI_LIST_PASS;
 }
 
-static const UiListDef kAchDef = {achCount, achFill, achHeading, achInput, achDecorate};
+static const UiListDef kAchDef = {achCount, achFill, NULL, achInput, achDecorate};
 
 static int remapCount(void *user)
 {

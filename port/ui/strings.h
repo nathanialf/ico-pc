@@ -305,7 +305,6 @@ typedef enum UiStrId {
     UI_STR_FPS_UNIT,
     UI_STR_VIDEO_MODE_TITLE_ONLY,
     UI_STR_ACH_LOCKED,
-    UI_STR_ACH_STATE_UNLOCKED,
     /* mirror mode */
     UI_STR_MIRROR_SCREEN, /* the New Game screen's explanation of Mirror mode */
     /* New Game+: the New Game screen's second row and its explanation */
@@ -1182,15 +1181,27 @@ typedef enum UiStrId {
     UI_STR_RA_DELETE,
     UI_STR_RA_DONE,
     UI_STR_RA_SPACE,
-    /* the Achievements list's section: the account row (signed in: a %s,
-       the user name; not available), Not checked (a value) and its
-       sentence, the points (a %d), the signed-out line */
+    /* Options > Achievements: the account row signed in (a %s, the user
+       name) and with no RetroAchievements, a row's note for one
+       RetroAchievements does not track, the points (a %d), the account row's
+       line signed out */
     UI_STR_RA_ACCOUNT,
     UI_STR_RA_NOT_AVAILABLE,
-    UI_STR_RA_ACH_NOT_CHECKED,
     UI_STR_RA_ACH_NOT_CHECKED_NOTE,
     UI_STR_RA_ACH_POINTS,
     UI_STR_RA_SIGN_IN_NOTE,
+    /* v0.12.2, Options > Achievements' one list: the account row signed
+       out, the two columns' heads, the marks (unlocked, locked, not
+       available), a row's notes (not on this disc, carried over from the
+       account) */
+    UI_STR_RA_ACCOUNT_SIGN_IN,
+    UI_STR_ACH_COL_GAME,
+    UI_STR_ACH_COL_ACCOUNT,
+    UI_STR_ACH_MARK_ON,
+    UI_STR_ACH_MARK_OFF,
+    UI_STR_ACH_MARK_NONE,
+    UI_STR_ACH_NOT_ON_DISC,
+    UI_STR_ACH_FROM_ACCOUNT,
     UI_STR_COUNT
 } UiStrId;
 
