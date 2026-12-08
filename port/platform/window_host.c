@@ -84,6 +84,8 @@
 #include "window_perf_hint.h"
 #include "window_scene.h"
 #include "window_stall.h"
+#include "window_text.h" /* the RetroAchievements page's fields */
+#include "settings_ra.h" /* the RetroAchievements page's host: ra_host.h */
 #include "window_disc.h"
 #include "window_blended.h"
 #include "window_pause.h"
@@ -2830,6 +2832,13 @@ open_window:
     /* Controls > Trigger stages: with a pad whose trigger is analog */
     ui_settings_set_trigger_stages_query(ico_input_sdl_axis_trigger_present);
     {
+        /* Options > RetroAchievements: the account over port/ra/ra_host.h */
+        static const UiRaHost kRaHost = {ico_ra_host_status, ico_ra_host_sign_in,
+                                         ico_ra_host_sign_out};
+
+        ui_settings_set_ra_host(&kRaHost);
+    }
+    {
         UiTouchEditHost host;
 
         host.editor = ico_input_sdl_touch_editor;
@@ -3427,6 +3436,9 @@ int ico_window_pump(void)
                     SDL_WINDOW_INPUT_FOCUS);
     pump_joysticks();
 #endif
+    /* the RetroAchievements page's field typed into: the text input on, its
+       keys the field's (window_text.h) */
+    window_text_sync(s_window);
     while (pump_poll(&e)) {
         const Uint64 h0 = SDL_GetTicksNS();
         const char *name = pump_event_name(e.type);
@@ -3435,6 +3447,9 @@ int ico_window_pump(void)
         if (name != NULL) {
             pump_watch_event(name, h0);
             pump_event_line(&e, name);
+        }
+        if (window_text_event(s_window, &e)) {
+            continue;
         }
         switch (e.type) {
         case SDL_EVENT_QUIT:
@@ -5490,6 +5505,7 @@ void ico_window_close(void)
     ui_settings_set_touch_query(NULL);
     ui_settings_set_light_query(NULL);
     ui_settings_set_trigger_stages_query(NULL);
+    ui_settings_set_ra_host(NULL);
     ui_settings_set_touch_edit_host(NULL);
 #if !defined(__ANDROID__) && !defined(ICO_IOS)
     ui_settings_set_steam_handler(NULL);

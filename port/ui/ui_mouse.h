@@ -44,6 +44,11 @@ void ui_mouse_tick(void);
 int ui_mouse_menu_active(void);
 /* Back to the start: no view, nothing hidden or queued (tests). */
 void ui_mouse_reset(void);
+/* A box in the layouts' grid (x, y, w, h: x 0..640, y 2..450,
+   ui_mouse_geom.h) as fractions of the output (0..1 across and down), the
+   inverse of ui_mouse_to_grid over the view: where the window's text input
+   puts the system keyboard's field (window_text.c).  0 before a view. */
+int ui_mouse_grid_box_unit(const float grid[4], float unit[4]);
 
 #if ICO_DIAG179 || (defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__))
 /* issue 179's test build (port/platform/window_diag179.c) and an rc build's

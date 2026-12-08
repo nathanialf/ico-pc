@@ -987,4 +987,30 @@ const char *const
                 [UI_STR_PAD_R2_HALF] = "R2 (metà)",
                 [UI_STR_GRAPHICS_KEEP_WAIT] =
                     ("Tenere queste impostazioni? Premi un tasto qualsiasi per avviare il conto alla rovescia di %d s"),
+                [UI_STR_SECTION_RA] = ("RetroAchievements"),
+                [UI_STR_RA_ABOUT] =
+                    ("Giocando ottieni sul tuo account i RetroAchievements del disco europeo. Solo modalità casual: niente hardcore, niente classifiche. Nulla viene inviato a RetroAchievements prima dell’accesso."),
+                [UI_STR_RA_UNAVAILABLE] =
+                    ("RetroAchievements non è disponibile su questo sistema."),
+                [UI_STR_RA_USER] = ("Nome utente"),
+                [UI_STR_RA_PASSWORD] = ("Password"),
+                [UI_STR_RA_SIGN_IN] = ("Accedi"),
+                [UI_STR_RA_SIGNING_IN] = ("Accesso come %s…"),
+                [UI_STR_RA_SIGNED_IN] = ("Accesso effettuato come %s."),
+                [UI_STR_RA_FAILED] = ("Accesso non riuscito: %s"),
+                [UI_STR_RA_FAILED_PLAIN] =
+                    ("Accesso non riuscito. Controlla nome utente e password."),
+                [UI_STR_RA_SIGN_OUT] = ("Esci"),
+                [UI_STR_RA_SIGN_OUT_AGAIN] = ("Premi di nuovo per uscire"),
+                [UI_STR_RA_GAME_NONE] = ("Gli obiettivi si caricano quando giochi."),
+                [UI_STR_RA_GAME_LOADING] = ("Caricamento degli obiettivi…"),
+                [UI_STR_RA_GAME_READY] = ("%d obiettivi sbloccati su %d."),
+                [UI_STR_RA_GAME_UNKNOWN] = ("RetroAchievements non ha obiettivi per questo disco."),
+                [UI_STR_RA_GAME_FAILED] = ("Non è stato possibile scaricare gli obiettivi."),
+                [UI_STR_RA_REFUSED] = ("Questo carattere non si può digitare qui."),
+                [UI_STR_RA_FULL] = ("Questo campo è pieno."),
+                [UI_STR_RA_TYPE] = ("Digita"),
+                [UI_STR_RA_DELETE] = ("Cancella"),
+                [UI_STR_RA_DONE] = ("Fatto"),
+                [UI_STR_RA_SPACE] = ("Spazio"),
 };

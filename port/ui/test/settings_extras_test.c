@@ -291,8 +291,8 @@ static void testExtras(void)
            (two or more renderers only, hidden here), Disc (with both discs'
            game data only) after Menu language, Save a picture for a bug
            report (with a host handler only, hidden here) and the Developer
-           link before Back */
-        CHECK(n == 16 && idx == 12, "Extras is the row after Achievements (index %d of %d)", idx,
+           link before Back; RetroAchievements after Extras */
+        CHECK(n == 17 && idx == 12, "Extras is the row after Achievements (index %d of %d)", idx,
               n);
         CHECK(lt_ext_prop(ex)->right == ui_settings_page_layout(UI_PAGE_EXTRAS), "Extras opens");
         CHECK(ui_settings_row_shown(ex),
@@ -304,10 +304,13 @@ static void testExtras(void)
         press(0x4000);
         CHECK(lt_ext_layout(mainL)->curItem == ex,
               "title %d: Down from Achievements lands on Extras", title);
-        /* the rows below follow: Back's y, twelve rows on both entries (the
-           window scrolls: Back in its last slot) */
-        CHECK(lt_ext_prop(labels[15])->dispY == winBackY(12), "title %d: Back at y %d", title,
-              lt_ext_prop(labels[16])->dispY);
+        CHECK(lt_ext_prop(ex)->downItem >= 0 && lt_ext_prop(lt_ext_prop(ex)->downItem)->right ==
+                                                    ui_settings_page_layout(UI_PAGE_RA),
+              "title %d: RetroAchievements after Extras", title);
+        /* the rows below follow: Back's y, thirteen rows on both entries
+           (the window scrolls: Back in its last slot) */
+        CHECK(lt_ext_prop(labels[n - 1])->dispY == winBackY(13), "title %d: Back at y %d", title,
+              lt_ext_prop(labels[n - 1])->dispY);
         checkPageFits(UI_PAGE_MAIN, title ? "Main (title)" : "Main (pause)");
         if (!title) {
             continue;

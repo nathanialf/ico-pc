@@ -104,7 +104,7 @@ set(_ui_sources
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
 set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c
-                            settings_newgame.c settings_states.c settings_step.c ui_list.c
+                            settings_newgame.c settings_states.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
                             touch_edit_ui.c subtitle_text.c PROPERTIES
@@ -148,6 +148,9 @@ function(ico_ui_settings name)
     # Gameplay > Cutscenes > Keep zoom between shots' per-disc rule and step
     # (settings_zoom_keep.c)
     # Controls > Light bar's query: a connected pad with an RGB light (settings_light.c)
+    # Options > RetroAchievements: the account's page over port/ra/ra_host.h's
+    # calls (a host the window build installs), its fields and the character
+    # grid (settings_ra.c)
     # Controls > Trigger stages' row and the query that shows it (settings_stages.c)
     # the Upscaling rows: FSR 3.1 and its quality (settings_upscale.c)
     # held Left/Right on the value rows, L1/R1 on the colour rows (settings_step.c)
@@ -162,7 +165,7 @@ function(ico_ui_settings name)
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
     target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c
-                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
+                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
                                    settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_bobttz.c"
@@ -292,6 +295,12 @@ ico_settings_test(settings_light_test test/settings_light_test.c)
 # fullest Controls page fitting in all eleven languages, and Remap controls' names
 # for the half and full pulls and the extra buttons with their capture
 ico_settings_test(settings_stages_test test/settings_stages_test.c)
+# settings_ra_test: Options > RetroAchievements (settings_ra.c) over a fake
+# ra_host: Main's row, each state's rows, the character grid and the
+# keyboard's side, the password (dots only, never logged, handed over
+# exactly, wiped after the sign-in call and whenever the page closes), Sign
+# out's second press, every language's labels and lines
+ico_settings_test(settings_ra_test test/settings_ra_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
 # game's lt_analog2Pad through port/input's ico_pad_menu_stick_x)
@@ -363,6 +372,7 @@ if(ICO_RUN_TESTS)
                          settings_invert settings_invert_jpn settings_invert_kor settings_invert_cn
                          settings_light settings_light_jpn settings_light_kor settings_light_cn
                          settings_stages settings_stages_jpn settings_stages_kor settings_stages_cn
+                         settings_ra settings_ra_jpn settings_ra_kor settings_ra_cn
                          subtitles_ru subtitles_ru_jpn subtitles_ru_kor subtitles_ru_cn
                          subtitles_ru_cobra838 subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
                          subtitles_ru_cobra838_cn subtitles_pt_br subtitles_pt_br_jpn
