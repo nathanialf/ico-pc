@@ -17,7 +17,7 @@
  *  - 5 s of progress, then nothing: the limit is reached 15 s after the
  *    last window with progress, not 15 s after the start;
  *  - without either clock the idle time is the wall time.
- * Then the real clocks: a thread that spins about 300 ms and one that
+ * Then the real clocks: a thread that spins for 300 ms of CPU time and one that
  * sleeps as long, each read from this thread through the clock it captured
  * on itself: the spinner's at least 150 ms, the sleeper's under 100 ms, the
  * process's clock at least the spinner's.
@@ -175,7 +175,7 @@ static void testRule(void)
 typedef struct Worker {
     bool spin;
     GlCpuThread clock;
-    volatile int captured, release;
+    volatile int captured, done, release;
     volatile unsigned sink;
 } Worker;
 
@@ -203,22 +203,54 @@ static void sleepMs(unsigned ms)
 #endif
 }
 
+/* the calling thread's CPU time from the system's own call, not through
+   gl_cpu_clock (the code under test) */
+static uint64_t ownCpuNs(void)
+{
+#if defined(_WIN32)
+    FILETIME c, e, k, u;
+    if (!GetThreadTimes(GetCurrentThread(), &c, &e, &k, &u)) {
+        return 0;
+    }
+    const uint64_t kn = ((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime;
+    const uint64_t un = ((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime;
+    return (kn + un) * 100ull;
+#else
+    struct timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0) {
+        return 0;
+    }
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+#endif
+}
+
+#define SPIN_CPU_MS 300ull        /* the CPU time the spinner uses */
+#define SPIN_WALL_CAP_MS 20000ull /* and the longest it may take to get it on a loaded machine */
+
 static void workerBody(Worker *w)
 {
     gl_cpu_thread_capture(&w->clock);
     w->captured = 1;
     const uint64_t t0 = wallNs();
     if (w->spin) {
+        /* until the thread has had SPIN_CPU_MS of CPU, however long that
+           takes: a loaded machine gave the spinner 149 ms of a 300 ms wall
+           spin (CI, the sanitizer run's shard 2 of 8) */
+        const uint64_t c0 = ownCpuNs();
         unsigned x = 1;
-        while (wallNs() - t0 < 300ull * MS) {
-            x = x * 1664525u + 1013904223u;
+        while (ownCpuNs() - c0 < SPIN_CPU_MS * MS && wallNs() - t0 < SPIN_WALL_CAP_MS * MS) {
+            for (int i = 0; i < 4096; i++) {
+                x = x * 1664525u + 1013904223u;
+            }
         }
         w->sink = x;
     } else {
         sleepMs(300);
     }
+    w->done = 1;
     while (!w->release) {
-        sleepMs(1); /* its clock read while it lives */
+        sleepMs(
+            20); /* its clock read while it lives (few wake-ups: the sleeper's clock stays small on a long wait) */
     }
 }
 
@@ -255,7 +287,12 @@ static void testClocks(void)
         CHECK(pthread_create(&th[i], NULL, workerMain, &w[i]) == 0, "thread %d not made", i);
     }
 #endif
-    sleepMs(450);
+    const uint64_t waitT0 = wallNs();
+    while (!(w[0].done && w[1].done) && wallNs() - waitT0 < (SPIN_WALL_CAP_MS + 5000ull) * MS) {
+        sleepMs(10);
+    }
+    CHECK(w[0].done && w[1].done, "the workers did not finish (spinner %d, sleeper %d)",
+          (int)w[0].done, (int)w[1].done);
     uint64_t spun = 0, slept = 0;
     CHECK(w[0].captured && w[1].captured, "the workers did not capture their clocks");
     const bool a = gl_cpu_thread_ns(&w[0].clock, &spun);
