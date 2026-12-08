@@ -942,4 +942,10 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_RA_DELETE] = ("刪除"),
     [UI_STR_RA_DONE] = ("完成"),
     [UI_STR_RA_SPACE] = ("空格"),
+    [UI_STR_RA_ACCOUNT] = ("帳號：%s"),
+    [UI_STR_RA_NOT_AVAILABLE] = ("無法使用"),
+    [UI_STR_RA_ACH_NOT_CHECKED] = ("不檢查"),
+    [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("此版本不檢查此成就。"),
+    [UI_STR_RA_ACH_POINTS] = ("點數：%d"),
+    [UI_STR_RA_SIGN_IN_NOTE] = ("登入後，遊玩時即可取得此光碟的 RetroAchievements 成就。"),
 };

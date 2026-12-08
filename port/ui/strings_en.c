@@ -971,4 +971,10 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_RA_DELETE] = ("Delete"),
     [UI_STR_RA_DONE] = ("Done"),
     [UI_STR_RA_SPACE] = ("Space"),
+    [UI_STR_RA_ACCOUNT] = ("Account: %s"),
+    [UI_STR_RA_NOT_AVAILABLE] = ("Not available"),
+    [UI_STR_RA_ACH_NOT_CHECKED] = ("Not checked"),
+    [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("Not checked by this port."),
+    [UI_STR_RA_ACH_POINTS] = ("Points: %d"),
+    [UI_STR_RA_SIGN_IN_NOTE] = ("Sign in to earn this disc's RetroAchievements as you play."),
 };

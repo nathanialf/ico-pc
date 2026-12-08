@@ -1006,4 +1006,11 @@ const char *const
             [UI_STR_RA_DELETE] = ("Effacer"),
             [UI_STR_RA_DONE] = ("Terminé"),
             [UI_STR_RA_SPACE] = ("Espace"),
+            [UI_STR_RA_ACCOUNT] = ("Compte : %s"),
+            [UI_STR_RA_NOT_AVAILABLE] = ("Indisponible"),
+            [UI_STR_RA_ACH_NOT_CHECKED] = ("Non vérifié"),
+            [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("Non vérifié par ce portage."),
+            [UI_STR_RA_ACH_POINTS] = ("Points : %d"),
+            [UI_STR_RA_SIGN_IN_NOTE] =
+                ("Connectez-vous pour obtenir les RetroAchievements de ce disque en jouant."),
 };
