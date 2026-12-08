@@ -27,7 +27,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_step.h`, `settings_step.c` | holding Left or Right on the value rows (the tracker and the rows that repeat), L1/R1 on the Picture colour rows, the colour rows' field and step |
 | `port/ui/settings_audio.h`, `settings_audio.c` | the Audio page's gain rows (Music, Effects, Voice volume): each row's `[audio]` key and its category in the gains (`port/audio/mix_gain.h`) |
 | `port/ui/settings_variants.h`, `settings_variants.c` | the game variants rows' helpers: which options they are, their value text, the disc's note and whether a row shows on the disc ([Gameplay > Chains and Cutscenes](#gameplay--chains-and-cutscenes)) |
-| `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and F6's latch (`settings.c` builds, opens, leaves and ticks the page) |
+| `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and the page shortcut's latch (`settings.c` builds, opens, leaves and ticks the page) |
 | `port/ui/settings_pause_rows.h`, `settings_pause_rows.c` | the pause menu's port rows' places (`ui__pause_geom`, End Game's data place), its Achievements row and where the page was opened from, the Achievements page's shortcut (`ui_settings_achievements_key`, its latch) and the shortcuts' blocked test (`ui_settings_shortcut_blocked`) ([Save states](#save-states): Pause rows) |
 | `port/ui/ui_list.h`, `ui_list.c` | the scrolling list pages (Achievements, Remap, Music) |
 | `port/ui/ui_hint.h`, `ui_hint.c` | a line of button prompts (glyphs and words) |
@@ -214,7 +214,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Graphics driver | Driver, Add a driver, Add from the drivers folder (`UI_OPT_GPU_ADD_FILE`, stepped over `fileName(i)`, shown while `fileCount()` is above 0, Cross calls `installFileBegin`), Remove this driver, Back (Android) |
 | Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on, Debug menu not on the June 2001 demo), Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
 | Audio | Volume, Music, Effects, Voice, Output, Device, Back |
-| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
+| Controls | Remap (a list: the pad rows, the Shortcuts heading and its four rows, Ask Yorda for a hint last on the discs with hints: `REMAP_HINTS` in `settings.c`, `ui__remap_items` in `settings_remap.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
 | Edit layout (`UI_PAGE_TOUCH_LAYOUT`) | no shown rows: the editor's own screen ([The touch layout editor](#the-touch-layout-editor)) |
 | Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's ten slots scroll. The rows a journey's difficulty holds are Customize's (below) |
@@ -1336,10 +1336,18 @@ heading moves on in the direction it came from. The rows are port rows made with
 
 ### Remap controls
 
-The Remap page (`UI_PAGE_REMAP`) lists Ico's targets in `kRemapOrder` with the keyboard and mouse
-in one column and the gamepad in the other, then Reset to defaults and Back; Cross starts a capture
-(`ui_remap_capture_start`: the next key, mouse button or gamepad source is bound by
-`ico_bindings_assign`), Square clears a row (`port/ui/settings.c` (`remapFill`, `remapInput`)).
+The Remap page (`UI_PAGE_REMAP`) lists Ico's 24 pad targets in `kRemapPadOrder`
+(`port/ui/settings_remap.c`), then the heading "Shortcuts" (`UI_STR_REMAP_SHORTCUTS`, the list's
+`heading` callback `remapHeading`: shown, never selected, the cursor passes it), the four shortcuts
+(Save state, Load state, Save states page, Achievements page: [INPUT.md](INPUT.md#the-shortcuts)),
+Ask Yorda for a hint last on the discs with hints, then Reset to defaults and Back, with the
+keyboard and mouse in one column and the gamepad in the other. One mapping from an item to a target
+or the heading, Reset or Back (`ui__remap_item`, `ui__remap_items`, `ui__remap_heading`: after the
+Player row and Yorda's view, which the kb2 calls take first, and no heading in Yorda's view) serves
+`remapFill`, `remapInput` and `remapHeading`. Cross starts a capture (`ui_remap_capture_start`:
+the next key, mouse button or gamepad source is bound by `ico_bindings_assign`; a shortcut row that
+loses its source is left empty, not swapped), Square clears a row (`port/ui/settings.c`
+(`remapFill`, `remapInput`)). Reset to defaults puts F5, F9 and F6 back on the shortcuts.
 
 With Controls > Keyboard for player 2 on (`[input] keyboard_p2`, [INPUT.md](INPUT.md#the-keyboard-for-player-2)),
 the page gains a first row, Player, whose value is Ico or Yorda; Left, Right or Cross on it
@@ -1985,12 +1993,12 @@ costs one layout and 30 rows of the extension's budget (`testBudget`); with the 
 and the prompt add three rows and one layout. `port/ui/settings.c` builds the page's rows, the ways
 in and out (`statesOpen`, `statesLeave`, `statesLeaveQuiet`, `statesKeyClose`, `contProc`) and the
 tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the cards' texts
-(`ui__states_refresh`), the pictures, the actions (`statesPerform`) and F6's latch, through the
+(`ui__states_refresh`), the pictures, the actions (`statesPerform`) and the page shortcut's latch, through the
 `ui__states_*` calls of `settings_states.h`.
 
 - **Entry from the pause menu**: under Photo mode a pause menu row `UI_STR_STATES`, in the port
   layout chained after the pause menu (`s_statesRow`, built in `buildEntries` before the journey's
-  lines), whose `right` is the page's layout, and F6. The pause menu has no Square prompt and
+  lines), whose `right` is the page's layout, and the Save states page shortcut. The pause menu has no Square prompt and
   `entryProc` reads no Square there: Square on the pause menu does nothing and logs nothing.
 - **Entry from the title** (the Continue screen's prompt, `contProc`): the Continue screen's file
   select is `la_mc_load_file_select` (region `layout_load_files`: 19 on the European disc, 16 on the
@@ -2055,8 +2063,8 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   to the pause menu with the cursor on the row (`gameCursorOn`, `statesLeave`'s way), or to Main
   as before.
 - **The Achievements shortcut** (`ui_settings_achievements_key`, `settings_pause_rows.c`, called
-  by the key delivery): F6's flow below with a latch of its own (`s_achKeyAt`,
-  `UI_ACH_KEY_TICKS` 60) and no Android exclusion. In play it returns 1 (the caller taps Start)
+  by the window's `shortcut_dispatch`): the Save states page shortcut's flow below with a latch of
+  its own (`s_achKeyAt`, `UI_ACH_KEY_TICKS` 60). In play it returns 1 (the caller taps Start)
   and logs `shortcut: Achievements page in play: Start pressed, the pause menu first`;
   `entryProc` takes the latch once the pause menu's fade-in is done (`ui__ach_key_pause`: the
   confirm sound, `lt_switch_layout`, `shortcut: Achievements page opened`); on the pause menu it
@@ -2071,7 +2079,8 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   while Remap controls waits for a press or is in the ticks after one
   (`ui__settings_capture_phase`), while the touch layout editor's page is current, and on the
   game's Button configuration screen (`layout_key_config`); NULL otherwise.
-- **Entry by F6** (`ui_settings_states_key`, the keyboard only: [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)):
+- **Entry by the shortcut** (`ui_settings_states_key`, the Save states page row of Remap
+  controls, F6 by default: [INPUT.md](INPUT.md#the-shortcuts), [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)):
   the press is latched (`settings_states.c` `s_stKeyAt`, the flip it came at); in play the window taps Start first. The
   pause menu's `entryProc` takes the latch once the menu's fade-in is done (`lt_fade_status()`
   2, after its own default restore so nothing it sets is undone) and opens the page as the row does:
@@ -2079,11 +2088,13 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   (`s_procLayout`), so Back returns to the row. On the page `statesProc` takes it before Back and
   closes the page into the game (`statesKeyClose`: the pictures released, what changed saved, the
   cancel sound, `la_host_resume_play` and the region's play layout, `closeForDebugMenu`'s way). The
-  cursor of the pause menu is not moved to the row when F6 opens the page (`gameCursorOn` would
-  leave the next pause on the row after an F6 close); Back puts it there as for the row. A latch
+  cursor of the pause menu is not moved to the row when the shortcut opens the page (`gameCursorOn`
+  would leave the next pause on the row after a shortcut close); Back puts it there as for the row. A latch
   older than 60 frames (`ST_KEY_TICKS`) is dropped with a line. Ignored on the title (stage up to
   the region's `stage_title`), without the host, in photo mode, where Start cannot pause
-  (`enable_game_pause`), on any other screen and on Android.
+  (`enable_game_pause`) and on any other screen. Android is not excluded: when the key was F6
+  alone, a keyboard key on a phone, the page was refused there; as a row it can be a controller's
+  button, which a phone has.
 - **Cards** (`buildStatesPage`): the header, then four cards `ST_PITCH` (44) field lines apart from
   line `ST_Y0` (40): an image row 72 x 54 at x 40 (`lt_ext_add_image`; the picture drawn at its own
   shape inside it, centred: `lt_ext_image_fit`, a 16:9 picture as wide as the tile with bands above

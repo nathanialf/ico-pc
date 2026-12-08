@@ -1202,6 +1202,13 @@ typedef enum UiStrId {
     UI_STR_ACH_MARK_NONE,
     UI_STR_ACH_NOT_ON_DISC,
     UI_STR_ACH_FROM_ACCOUNT,
+    /* Options > Controls > Remap controls: the shortcuts' heading and the
+       four rows, in ICO_T_SHORTCUT_FIRST's order (settings_remap.c) */
+    UI_STR_REMAP_SHORTCUTS,
+    UI_STR_REMAP_STATE_SAVE,
+    UI_STR_REMAP_STATE_LOAD,
+    UI_STR_REMAP_STATES_PAGE,
+    UI_STR_REMAP_ACH_PAGE,
     UI_STR_COUNT
 } UiStrId;
 

@@ -1578,6 +1578,7 @@ shaders_table 0.08
 shadow_clip 0.00
 shadow_spawn 0.00
 share_report 0.01
+shortcuts 0.00  # estimate: by hand (A-KEYS), this suite's key_hold line: 0.001 s local (hand-built from the integration build's objects), CPU only, a few made-up presses
 sim_keys 0.01
 slice_watch 0.00  # estimate: by hand, a CPU-only table test like slow_judge's (not yet measured)
 slow_judge 0.00
@@ -1756,3 +1757,10 @@ rd_ro_stencil 0.01  # estimate: a CPU unit test, 0.06 s on the build host (PASSB
 rd_ro_stencil_ab 116.49  # estimate: 68.93 s on the build host x 1.69, this suite's growth of rd_replay_tool tests in CI run 46977865974 (1 fixture at 1 setting, three runs with pass dumps: the layout arm; ROSTENCIL2)
 rhi_gl_glsl_es 0.01  # estimate: a CPU unit test of a few strings, as rhi_gl_glsl (ESGLSL)
 shaders_glsl_es_table 0.15  # estimate: both GLSL columns of the table inflated once, CPU only, as shaders_glsl_rewrite; not run here (ESGLSL)
+rhi_gl_es_needs 0.01  # estimate: by hand (ESDEV), a CPU unit test of the requirement lines, pixel plans and varyings, 0.01 s locally with ASan
+rhi_gl_loader_es 0.01  # estimate: by hand (ESDEV), the loader's ES column against a fake resolver, CPU only, 0.01 s locally with ASan
+rhi_gles 0.20  # estimate: by hand (ESDEV), rhi_gl_test on llvmpipe's OpenGL ES 3.2, 0.18 s locally (hand-built, no sanitizer)
+rhi_gles_depth_draw 0.21  # estimate: by hand (ESDEV), rhi_gles with the depth read by the draw, 0.21 s locally
+rhi_gles_31 0.61  # estimate: by hand (ESDEV), rhi_gles on llvmpipe held to OpenGL ES 3.1, 0.61 s locally
+rhi_gles_refused 0.05  # estimate: by hand (ESDEV), the start refused, no cell drawn, 0.05 s locally
+shaders_glsl_es 15.84  # estimate: by hand (ESDEV), 411 ES modules compiled on llvmpipe's OpenGL ES 3.2, 15.8 s locally (hand-built, no sanitizer)

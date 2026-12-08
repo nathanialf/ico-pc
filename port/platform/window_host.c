@@ -52,6 +52,7 @@
 #include "rhi_start_note.h" /* the failed-start box's reasons */
 #include "sched.h"
 #include "settings.h"
+#include "shortcuts.h" /* the shortcuts' presses: shortcut_dispatch */
 #include "startup_retry.h"
 #include "texpack.h"
 #include "texpack_export.h"
@@ -100,7 +101,7 @@
 #include "window_pictures.h"
 #include "window_switch.h"
 #include "window_video.h"
-#include "state.h"    /* save states: F5/F9 and the picture */
+#include "state.h"    /* save states: the shortcuts and the picture */
 #include "exit_bus.h" /* the quit's kind; SDL's quit signals watched (Linux) */
 #ifdef __ANDROID__
 #include "bugreport_words.h"
@@ -137,9 +138,6 @@
 _Static_assert(SDLK_F11 == ICO_HOTKEY_KEY_F11, "hotkeys.h: SDL3's SDLK_F11");
 
 _Static_assert(SDLK_F12 == ICO_HOTKEY_KEY_F12, "hotkeys.h: SDL3's SDLK_F12");
-_Static_assert(SDLK_F5 == ICO_HOTKEY_KEY_F5, "hotkeys.h: SDL3's SDLK_F5");
-_Static_assert(SDLK_F6 == ICO_HOTKEY_KEY_F6, "hotkeys.h: SDL3's SDLK_F6");
-_Static_assert(SDLK_F9 == ICO_HOTKEY_KEY_F9, "hotkeys.h: SDL3's SDLK_F9");
 
 _Static_assert(SDL_EVENT_TERMINATING == ICO_SDL_EVENT_TERMINATING &&
                    SDL_EVENT_LOW_MEMORY == ICO_SDL_EVENT_LOW_MEMORY &&
@@ -3400,6 +3398,8 @@ static void window_fullscreen_event(int entered)
 #endif
 }
 
+static void shortcut_dispatch(void);
+
 int ico_window_pump(void)
 {
     SDL_Event e;
@@ -3472,19 +3472,6 @@ int ico_window_pump(void)
                 window_sweep_start();
             } else if (hotkey == ICO_HOTKEY_STATS_FAST) {
                 stats_fast_toggle();
-            } else if (hotkey == ICO_HOTKEY_STATE_SAVE || hotkey == ICO_HOTKEY_STATE_LOAD) {
-                /* save states' slot 1 (state.h; performed at the next poll) */
-                (hotkey == ICO_HOTKEY_STATE_SAVE ? ico_state_request_save
-                                                 : ico_state_request_load)(1);
-            } else if (hotkey == ICO_HOTKEY_STATES_PAGE) {
-                /* the Save states page (settings.h); in play Start first */
-                IcoCaptureState c;
-
-                capture_state(&c);
-                if (ui_settings_states_key(ico_start_opens_pause(&c))) {
-                    ico_input_escape(1, &c);
-                    ico_input_escape(0, NULL);
-                }
             } else if (e.key.key == SDLK_F11 || e.key.key == SDLK_F12) {
                 /* a held key's repeats: nothing */
             } else if (escape_key(e.key.key)) {
@@ -3662,6 +3649,7 @@ int ico_window_pump(void)
         const Uint64 t1 = SDL_GetTicksNS();
 
         ico_input_sdl_update(); /* the pads sampled, the rumble sent */
+        shortcut_dispatch();    /* the shortcuts pressed in it (shortcuts.h) */
         s_pres.pumpInputMs = (double)(SDL_GetTicksNS() - t1) / 1e6;
         pump_slow("pads' reading and rumble (ico_input_sdl_update)", t1);
     }
@@ -5557,4 +5545,61 @@ void ico_window_close(void)
        restores the defaults as it always did (exit_bus.h) */
     ico_exit_quit_unwatch_signals();
     window_sdl_end(ico_audio_sdl_open_left()); /* audio_host.h */
+}
+
+/* The shortcuts pressed in this pump's input step (port/input/shortcuts.h;
+   the main pump only): nothing while Remap controls captures, in the touch
+   layout editor or on the game's Button configuration screen
+   (ui_settings_shortcut_blocked); outside play a face button or d-pad
+   source keeps its menu meaning (the menus read those by position), so
+   such a press is dropped there; Save state and Load state ask for slot 1
+   (state.h: the save states' own rules and notices decide), the two pages
+   go through their keys as F6 did (in play the window taps Start, the
+   pause menu opens the page). Each dropped press: `shortcut: <name>
+   ignored: <why>`, the first 8 then every 100th. */
+static void shortcut_dispatch(void)
+{
+    static unsigned long s_ignored;
+    unsigned positional;
+    const unsigned bits = ico_shortcuts_take(&positional);
+    IcoCaptureState c;
+
+    if (bits == 0) {
+        return;
+    }
+    capture_state(&c);
+    const int inPlay = ico_start_opens_pause(&c);
+    const char *blocked = ui_settings_shortcut_blocked();
+    for (int n = 0; n < ICO_T_SHORTCUTS; n++) {
+        const char *why = blocked;
+
+        if (!(bits & (1u << n))) {
+            continue;
+        }
+        if (why == NULL && !inPlay && (positional & (1u << n)) != 0) {
+            why = "a face button or the d-pad keeps its menu meaning outside play";
+        }
+        if (why != NULL) {
+            if (ico_shortcuts_line_due(++s_ignored)) {
+                fprintf(stderr, "shortcut: %s ignored: %s\n", ico_shortcut_title(n), why);
+            }
+            continue;
+        }
+        switch (ICO_T_SHORTCUT_FIRST + n) {
+        case ICO_T_STATE_SAVE:
+            ico_state_request_save(1);
+            break;
+        case ICO_T_STATE_LOAD:
+            ico_state_request_load(1);
+            break;
+        default:
+            if ((ICO_T_SHORTCUT_FIRST + n == ICO_T_STATES_PAGE
+                     ? ui_settings_states_key
+                     : ui_settings_achievements_key)(inPlay)) {
+                ico_input_escape(1, &c);
+                ico_input_escape(0, NULL);
+            }
+            break;
+        }
+    }
 }

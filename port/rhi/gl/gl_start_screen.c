@@ -166,7 +166,7 @@ static void paint(int ww, int wh, uint32_t done, uint32_t total, uint32_t index,
     GLint keep[4] = {0, 0, 0, 0};
     glf.GetIntegerv(GL_SCISSOR_BOX, keep);
     glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
-    glf.DrawBuffer(GL_BACK);
+    gl_draw_back();
     gl_cmd_open_colour_mask();   /* the colour write mask open, as the cache knows it */
     glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
     fillRect(0, 0, ww, wh, wh, s_black);
@@ -188,7 +188,8 @@ static void paint(int ww, int wh, uint32_t done, uint32_t total, uint32_t index,
     const int fillW = total ? (int)((double)(x1 - x0 - 2 * in) * shown / total + 0.5) : 0;
     fillRect(x0 + in, y0 + in, fillW, y1 - y0 - 2 * in, wh, s_fill);
     char line[96];
-    snprintf(line, sizeof(line), "Preparing graphics for OpenGL: %u of %u shaders", shown, total);
+    snprintf(line, sizeof(line), "Preparing graphics for OpenGL%s: %u of %u shaders",
+             gl_profile_es() ? " ES" : "", shown, total);
     const int px = (int)(1.6 * sy + 0.5) > 0 ? (int)(1.6 * sy + 0.5) : 1;
     drawText(line, GX(GRID_W / 2.0), GY(232.0), px, wh);
     if (heldNs >= GL_SCREEN_SLOW_LINE_NS) {

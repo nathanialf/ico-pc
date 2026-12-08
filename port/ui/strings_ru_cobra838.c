@@ -1003,4 +1003,10 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_ACH_MASTER_OF_THE_CASTLE] = NULL, /* "Master of the Castle" */
     /* "Complete the game in 2h or less (in-game time)" */
     [UI_STR_ACH_MASTER_OF_THE_CASTLE_DESC] = NULL,
+    /* ---- new since v0.12.2: English until translated ---- */
+    [UI_STR_REMAP_SHORTCUTS] = NULL,   /* "" */
+    [UI_STR_REMAP_STATE_SAVE] = NULL,  /* "" */
+    [UI_STR_REMAP_STATE_LOAD] = NULL,  /* "" */
+    [UI_STR_REMAP_STATES_PAGE] = NULL, /* "" */
+    [UI_STR_REMAP_ACH_PAGE] = NULL,    /* "" */
 };

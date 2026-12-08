@@ -1,8 +1,8 @@
 /*
  * port/ui/settings_remap.c
  *
- * Remap controls' capture and its rows' texts (settings_remap.h), moved out
- * of settings.c unchanged.
+ * Remap controls' capture, its rows' texts and its items' order
+ * (settings_remap.h), out of settings.c.
  */
 #include "settings_remap.h"
 
@@ -81,6 +81,13 @@ void ui__remap_target_name(int t, char *buf, unsigned size)
     case ICO_T_HINT:
         snprintf(buf, size, "%s", ui_str(UI_STR_REMAP_ASK_HINT));
         return;
+    case ICO_T_STATE_SAVE:
+    case ICO_T_STATE_LOAD:
+    case ICO_T_STATES_PAGE:
+    case ICO_T_ACH_PAGE:
+        snprintf(buf, size, "%s",
+                 ui_str((UiStrId)(UI_STR_REMAP_STATE_SAVE + t - ICO_T_SHORTCUT_FIRST)));
+        return;
     default:
         break;
     }
@@ -153,4 +160,59 @@ void ui__remap_sources_text(const IcoBindings *b, int t, int gamepad, char *buf,
     if (n == 0) {
         snprintf(buf, size, "-");
     }
+}
+
+/* ------------------------------------------------------------ the items */
+
+/* the pad rows: the face buttons first, as a pad is read */
+static const int kRemapPadOrder[UI__REMAP_PAD_ROWS] = {
+    ICO_T_CROSS,     ICO_T_CIRCLE,      ICO_T_SQUARE,      ICO_T_TRIANGLE,    ICO_T_L1,
+    ICO_T_R1,        ICO_T_L2,          ICO_T_R2,          ICO_T_L3,          ICO_T_R3,
+    ICO_T_START,     ICO_T_SELECT,      ICO_T_UP,          ICO_T_DOWN,        ICO_T_LEFT,
+    ICO_T_RIGHT,     ICO_T_LSTICK_UP,   ICO_T_LSTICK_DOWN, ICO_T_LSTICK_LEFT, ICO_T_LSTICK_RIGHT,
+    ICO_T_RSTICK_UP, ICO_T_RSTICK_DOWN, ICO_T_RSTICK_LEFT, ICO_T_RSTICK_RIGHT};
+
+_Static_assert(UI_STR_REMAP_ACH_PAGE - UI_STR_REMAP_STATE_SAVE == ICO_T_SHORTCUTS - 1 &&
+                   ICO_T_ACH_PAGE - ICO_T_SHORTCUT_FIRST == ICO_T_SHORTCUTS - 1,
+               "the shortcut rows' names follow the targets");
+
+int ui__remap_items(int hints)
+{
+    /* the pad rows, the heading, the shortcuts, the hint, Reset, Back */
+    return UI__REMAP_PAD_ROWS + 1 + ICO_T_SHORTCUTS + (hints != 0) + 2;
+}
+
+int ui__remap_item(int d, int hints)
+{
+    const int n = ui__remap_items(hints);
+
+    if (d < 0 || d >= n) {
+        return UI__REMAP_NONE;
+    }
+    if (d < UI__REMAP_PAD_ROWS) {
+        return kRemapPadOrder[d];
+    }
+    d -= UI__REMAP_PAD_ROWS;
+    if (d == 0) {
+        return UI__REMAP_HEADING;
+    }
+    if (d <= ICO_T_SHORTCUTS) {
+        return ICO_T_SHORTCUT_FIRST + d - 1;
+    }
+    if (hints && d == ICO_T_SHORTCUTS + 1) {
+        return ICO_T_HINT;
+    }
+    return d == n - UI__REMAP_PAD_ROWS - 2 ? UI__REMAP_RESET : UI__REMAP_BACK;
+}
+
+int ui__remap_heading(const IcoBindings *b, int d, int hints)
+{
+    if (b->keyboard_p2) {
+        /* the Player row first; Yorda's view has no heading */
+        if (d == 0 || ui__kb2_yorda()) {
+            return 0;
+        }
+        d--;
+    }
+    return ui__remap_item(d, hints) == UI__REMAP_HEADING;
 }

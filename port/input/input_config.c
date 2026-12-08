@@ -15,6 +15,7 @@
 #include "host_config.h"
 #include "input.h"
 #include "options.h"
+#include "shortcuts.h"
 
 /* mouse_invert_y is superseded by camera_invert_y and read before it, so
    the new key wins (input.h camera_invert_x) */
@@ -192,7 +193,8 @@ int ico_bindings_assign(IcoBindings *b, int target, int kind, int code)
     memcpy(prev, row_of(b, kind, target), ICO_BIND_MAX);
     /* one source, one action: take it off the device's other targets. The
        first target that held it is swapped in below, as the game's own
-       Button configuration does, so no action is left without a button */
+       Button configuration does, so no action is left without a button
+       (a shortcut row excepted) */
     for (t = 0; t < ICO_T_COUNT; t++) {
         unsigned char *row = row_of(b, kind, t);
 
@@ -213,7 +215,11 @@ int ico_bindings_assign(IcoBindings *b, int target, int kind, int code)
         memset(row, 0, ICO_BIND_MAX);
         row[0] = (unsigned char)code;
     }
-    if (loser >= 0) {
+    /* a shortcut row that lost the source is left without it, never given
+       the target's sources (F9 bound to Cross would put Space on Load
+       state); a shortcut needs no button */
+    if (loser >= 0 &&
+        !(loser >= ICO_T_SHORTCUT_FIRST && loser < ICO_T_SHORTCUT_FIRST + ICO_T_SHORTCUTS)) {
         unsigned char *row = row_of(b, kind, loser);
 
         for (o = 0; o < ICO_BIND_MAX && row[o] != 0; o++) {}
@@ -455,6 +461,7 @@ int ico_input_write_bindings(const IcoBindings *b)
         }
         n++;
     }
+    (void)ico_shortcuts_log(b); /* the shortcuts' sources when a remap changed them */
     return n;
 }
 

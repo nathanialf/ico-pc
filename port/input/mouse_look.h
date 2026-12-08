@@ -87,7 +87,7 @@ int ico_escape_target(const IcoCaptureState *s);
 
 /* 1 when Start opens the pause menu: play (as ico_escape_target's Start)
    on the play layout itself, not a scene's, where Start skips the scene
-   (layout_action.c la_game_demo).  F6 taps Start through the Escape latch
+   (layout_action.c la_game_demo).  The page shortcuts tap Start through the Escape latch
    only then (port/ui/settings.c ui_settings_states_key). */
 int ico_start_opens_pause(const IcoCaptureState *s);
 

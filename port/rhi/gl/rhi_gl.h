@@ -40,4 +40,12 @@ uint32_t rhi_gl_left_in_driver(const void *window, bool *holdsWindow);
  * while it is ES.  Kept across rhi_shutdown. */
 void rhi_gl_set_profile(bool es);
 
+/* The tests' check of the OpenGL ES depth read (gl_es_read.c): the depth
+ * reads this device made by a draw (no GL_NV_read_depth, or
+ * ICO_GL_FAKE_NO_EXT=GL_NV_read_depth), and whether it reads depth with
+ * glReadPixels instead; both 0 / false on desktop OpenGL and before
+ * rhi_init. */
+uint32_t rhi_gl_es_depth_draws(void);
+bool rhi_gl_es_reads_depth(void);
+
 #endif /* PORT_RHI_GL_RHI_GL_H */

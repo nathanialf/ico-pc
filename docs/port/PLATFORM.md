@@ -1408,8 +1408,8 @@ holds a `table` or `code` word.
 
 `port/game/state_host.c` (the program, both builds; `port/game/state_rules.c` holds the
 decisions without the game, unit-tested by `state_host`) implements `state.h`. Requests
-(`ico_state_request_save/load/delete`, from the Save states page's host in `main_host.c`, F5 and
-F9 in `window_host.c`) are latched and performed by `ico_state_host_poll`, which `main_host.c`
+(`ico_state_request_save/load/delete`, from the Save states page's host in `main_host.c`, the Save state
+and Load state shortcuts in `window_host.c` (`shortcut_dispatch`)) are latched and performed by `ico_state_host_poll`, which `main_host.c`
 calls right after `ico_host_step`: every game fiber waits in a kernel call, the scheduler is not
 dispatching, no interrupt or host call is open. The first call checks the build once: not a
 sanitizer build, the fibers on minicoro's assembly backend, `ico_state_register_port` complete,
@@ -1460,7 +1460,7 @@ filter's picture under the filter, never the port's popups); a thread box-filter
 960 x 960 (`ico_state_thumb_size`, `ICO_STATE_THUMB_W`/`_H`; 960 x 540 at 16:9, at most 2.8 MB as
 a stored PNG, inside the page's 8 MB read) and writes `<states>/<disc>/pause.png`. The picture is
 the game's until the game is back on the play layout (`shot_forget`) or a state is loaded, so a
-save from the pause menu, Options or Extras over it, or the Save states page, by F5 or the page,
+save from the pause menu, Options or Extras over it, or the Save states page, by the Save state shortcut or the page,
 gets it; every save in that pause gets the same one. A load (`shot_from_slot`) drops the picture
 of the game before it (one still being written is waited for and dropped) and copies the loaded
 slot's own picture to `pause.png` on the same writer thread (`ico_state_picture_to_pause`, its
@@ -1919,26 +1919,36 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   the tick before: ...)`).
 - **Shift+F12** in photo mode: the aspect sweep, the paused frame rendered at 4:3, 16:9, 32:9,
   48:9 and 60:9 into `sweep-<time>.zip` (`ico_sweep_zip`).
-- **F5** and **F9**: save slot 1 and load slot 1 of the save states (`ICO_HOTKEY_STATE_SAVE`, `ICO_HOTKEY_STATE_LOAD`; no Shift variant, repeats do nothing); the request is latched and done at the next quiescent point ([Saving and loading](#saving-and-loading)).
-- **F6**: the Save states page, from the keyboard only (`ICO_HOTKEY_STATES_PAGE`; no Shift
-  variant, repeats do nothing, not bindable: `keys.def` has F1 to F4). `window_host.c` asks
+- **The shortcuts** (F5, F9 and F6 by default; [INPUT.md](INPUT.md#the-shortcuts)): Save state,
+  Load state, the Save states page and the Achievements page are binding rows, not window keys
+  (`hotkeys.c` does not take F5, F6 or F9). Their presses come from the bindings' step
+  (`port/input/shortcuts.h`), and `shortcut_dispatch` (`port/platform/window_host.c`, the main pump
+  only, right after `ico_input_sdl_update`) acts on them: nothing while
+  `ui_settings_shortcut_blocked` gives a reason; outside play a press from a face or d-pad source
+  only is dropped (the menus keep those by position); Save state and Load state ask for slot 1
+  (`ico_state_request_save(1)`, `ico_state_request_load(1)`: latched and done at the next quiescent
+  point, [Saving and loading](#saving-and-loading)). The pages: `window_host.c` asks
   `ico_start_opens_pause` (`port/input/mouse_look.h`: play on the play layout itself, not a scene's,
-  where Start skips the scene) and hands the answer to `ui_settings_states_key`
-  (`port/ui/settings.c`), which latches the press as the flip it came at (`frame_count`) and, in
-  play, has the window tap Start through the Escape latch (`ico_input_escape` down and up: Start for
-  `ICO_ESCAPE_TAP_STEPS` steps), so the pause menu opens as from the pad. The pause menu's
-  `entryProc` takes the latch once its fade-in is done and opens the page as its row does (the
-  confirm sound, `lt_switch_layout`; Back there returns to the row); on the page `statesProc` takes
-  it and closes the page into the game as the pause menu's Back does (`la_host_resume_play`, the
-  region's play layout). A latch not taken within 60 frames is dropped. Ignored without the page's
-  host, in photo mode, on the title (Square on the Continue screen is the way there), where the game
-  cannot pause (`enable_game_pause` 0), on any other screen, and on Android. The lines (`hotkeys:`;
-  the ignored ones and the others each the first 8, then every 100th): `hotkeys: F6 in play: Start
-  pressed, the pause menu first`, `hotkeys: F6 opened the Save states page`, `hotkeys: F6 closed the
-  Save states page (back to the game)`, `hotkeys: F6 ignored: <save states are off|photo mode is
-  open|on the title (...)|the game cannot be paused here|only in play, on the pause menu or on the
-  Save states page|the keyboard's F6 is not used on Android>` and `hotkeys: F6 ignored: the pause
-  menu did not come up within 60 frames`.
+  where Start skips the scene) and hands the answer to `ui_settings_states_key` (`port/ui/settings.c`)
+  or `ui_settings_achievements_key` (`port/ui/settings_pause_rows.c`), which latch the press as the
+  flip it came at (`frame_count`) and, in play, have the window tap Start through the Escape latch
+  (`ico_input_escape` down and up: Start for `ICO_ESCAPE_TAP_STEPS` steps), so the pause menu opens
+  as from the pad. The pause menu's `entryProc` takes the latch once its fade-in is done and opens
+  the page as its row does (the confirm sound, `lt_switch_layout`; Back there returns to the row);
+  on the page its proc takes it and closes the page into the game as the pause menu's Back does
+  (`la_host_resume_play`, the region's play layout). A latch not taken within 60 frames is
+  dropped. The Save states page's shortcut is ignored without the page's host, in photo mode, on the
+  title (Square on the Continue screen is the way there), where the game cannot pause
+  (`enable_game_pause` 0) and on any other screen; on Android it works as elsewhere. The lines (the
+  ignored ones and the others each the first 8, then every 100th): `shortcut: <Name> ignored: <why>`
+  from the dispatch (`Remap controls is waiting for a press`, `the touch layout editor is open`, `a
+  face button or the d-pad keeps its menu meaning outside play`, ...), and the Save states page's
+  own: `shortcut: Save states page in play: Start pressed, the pause menu first`, `shortcut: Save
+  states page opened`, `shortcut: Save states page closed (back to the game)`, `shortcut: Save
+  states page ignored: <save states are off|photo mode is open|on the title (...)|the game cannot
+  be paused here|only in play, on the pause menu or on the Save states page>` and `shortcut: Save
+  states page ignored: the pause menu did not come up within 60 frames`; the Achievements page's
+  are in [UI.md](UI.md).
 - **F11**: stats lines every second for 30 s instead of every 10 s; again turns it off
   (`ico_stats_fast_toggle`).
 - **Settings > Save a picture for a bug report** (Main, directly above Developer mode, always shown): F12's

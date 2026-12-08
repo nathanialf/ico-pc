@@ -109,5 +109,12 @@ const char *rhi_gl_glsl_es_ext_name(unsigned bit);
  * (optional): whether the version line was rewritten. */
 char *rhi_gl_glsl_es_for_version(char *text, int major, int minor, unsigned *needs,
                                  bool *rewritten);
+/* rhi_gl_glsl_es_for_version with the gpu_shader5 extension the device
+ * offers (gpuShader5: "GL_OES_gpu_shader5" on a 3.1 driver that lists only
+ * the OES one; NULL or "" for GL_EXT_gpu_shader5) written in its #extension
+ * line; the backend passes the one its requirement check took
+ * (gl_es_needs.h). */
+char *rhi_gl_glsl_es_for_device(char *text, int major, int minor, const char *gpuShader5,
+                                unsigned *needs, bool *rewritten);
 
 #endif

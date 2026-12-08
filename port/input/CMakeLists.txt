@@ -10,7 +10,8 @@
 # (pad_caps.c), two inputs per analog trigger (trigger_stages.c), the
 # resistance step on a DualSense's staged trigger (trigger_feel.c), the light
 # bar's colours and its sender's rules (pad_light.c), and the keyboard's
-# second player, Yorda's keys on port 1 (kb2.c). The SDL3 device layer
+# second player, Yorda's keys on port 1 (kb2.c), and the shortcuts' press
+# latch and log lines (shortcuts.c). The SDL3 device layer
 # (input_sdl.c) is part of the window build only; the headless build has no
 # SDL dependency.
 add_library(ico_input STATIC
@@ -27,6 +28,7 @@ add_library(ico_input STATIC
     pad_light.c
     pad_script.c
     pointer.c
+    shortcuts.c
     touch.c
     touch_edit.c
     touch_gap.c
@@ -149,6 +151,18 @@ target_compile_options(trigger_feel_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_P
 target_link_libraries(trigger_feel_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME trigger_feel COMMAND trigger_feel_test)
+endif()
+
+# the shortcuts' press latch (shortcuts.c): a press latched once, a held
+# source nothing more, the take clears, the positional bits, the counts and
+# the line limiter, the sources' text and its line written once per change
+# (ico_input for the key and pad names; config.toml's reader as input_test)
+add_executable(shortcuts_test test/shortcuts_test.c ../platform/host_config.c)
+target_include_directories(shortcuts_test PRIVATE "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_options(shortcuts_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(shortcuts_test PRIVATE ico_input)
+if(ICO_RUN_TESTS)
+    add_test(NAME shortcuts COMMAND shortcuts_test)
 endif()
 
 # a key pressed and let go before the game read the pad (key_hold.c, every
