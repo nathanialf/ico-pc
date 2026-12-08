@@ -844,7 +844,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   client's User-Agent, and is answered from `ico_net_pump` only; the status mapping (HTTP status
   as is, no answer retryable, the rest not retried); no answer fails the sign-in; shutdown in the
   documented order answers the open sign-in once; the operating system text (`Linux
-  <major>.<minor>`, no host name) and the User-Agent made from it (`ra_net`).
+  <major>.<minor>`, no host name) and the User-Agent made from it; the Android and Apple system
+  parts from `ico_os_version_text` (`Android 13`, `Android 8.1` of `8.1.0`, `macOS 15.2`, `iOS
+  18.1`; a code name, an empty or non-ASCII text refused) and the User-Agents `ICO-PC/<version>
+  (Android 13) rcheevos/12.5` and the like, printable ASCII (`ra_net`).
 - `ra_host_test.c`: RetroAchievements in the running game (`port/ra/ra_host.c`, [RA.md](RA.md)
   "In the running game") with a fake backend, disc hash and popup and two of the European disc's
   peek rows, the account's file in the test's folder: without a backend the state is unavailable
@@ -857,8 +860,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   unknown; a kept token signs in at start; a token without an answer keeps the file and is tried
   again only after `ICO_RA_HOST_RETRY_MS`; a refused token deletes the file and signs out;
   shutdown with a request held on the wire returns; the whole log (rcheevos at every level)
-  never holds the password, the token or a request body, and names the user only in `ra: signed
-  in as` (`ra_host`).
+  never holds the password, the token or a request body, names the user only in `ra: signed
+  in as`, and names the backend at a queue's first request (`ra_host`).
 
 ## port/net/test
 
@@ -876,7 +879,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `ICO_NET_STOP_POLL_MS` plus 250 ms of slack at the quickest, not held under sanitizers; the
   earlier form waited on libcurl's progress callback, which slows to about one call a second while
   nothing arrives), a queue without a backend answering "unavailable", and every callback exactly once. No
-  request leaves the machine. Skipped (77) when the system has no libcurl (`net_queue`).
+  request leaves the machine. First, on every Linux host: the URL rule's cases, the header rule's
+  (`ico_net_header_ok`: printable ASCII only, what the Android and Apple backends hand their
+  system's classes), the reply ceiling of `ico_net_body_append`, which every backend appends
+  through (exactly `ICO_NET_REPLY_MAX` kept, one byte more refused as too large), and shutdown
+  through a fake backend that waits in `ICO_NET_STOP_POLL_MS` slices as the Android and Apple
+  backends do (one request held, two queued: all answered "closed" once, `ico_net_destroy`
+  within the bound plus 250 ms, not held under sanitizers). Skipped (77) after those when the
+  system has no libcurl (`net_queue`).
 
 ## port/render/test
 
