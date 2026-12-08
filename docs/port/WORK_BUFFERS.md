@@ -634,7 +634,11 @@ view is optional: a backend that cannot make it for a texture (Vulkan, OpenGL or
 MoltenVK stencil-aspect view or an old GL texture-view driver may refuse) keeps the texture with its
 depth, logs `texture NAME: the stencil view was not made: no stencil views on this device from now
 (the shadow count takes the seven draws)` once (Direct3D 11's line has no texture name) and turns
-`RhiLimits.stencilView` off; the next one-draw resolve then turns `shadowOne` off for good, `[dev]`
+`RhiLimits.stencilView` off. OpenGL and OpenGL ES first probe the view on a 1x1 depth-stencil at the
+start, each step's error read apart: a refusing driver logs `rhi_gl: stencil view: off: <the step>
+refused with GL error 0x....; the shadow count takes the seven stencil-tested draws (the same
+picture)` and no texture asks for it (an Adreno 640 raised GL_INVALID_OPERATION at the SCENE
+texture's view); OpenGL ES logs `rhi_gl: stencil view: on (...)` where it is made; the next one-draw resolve then turns `shadowOne` off for good, `[dev]`
 or not (`profile: shadow count one draw off (self-test)`), and the stencil aspect is never bound
 (Vulkan would otherwise sample the all-aspects view of a depth-stencil image). The self-test reports
 `not run (the backend could not make a stencil view)`. Direct3D 12 has the view off

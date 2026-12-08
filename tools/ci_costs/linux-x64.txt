@@ -1795,6 +1795,7 @@ rd_fog_gles_fall_all 11.80  # estimate: 3.11 s local (ESFALL, hand-built, llvmpi
 rd_water_gles_fall_all 20.15  # estimate: 5.31 s local (ESFALL, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_gles_ab_fall 199.99  # estimate: this suite's rd_gles_ab line x 1.04 (36.4 s local to rd_gles_ab's 35.1, every replacement on the OpenGL ES side; ESFALL), not yet in CI
 rhi_gles_buffer_copies 0.20  # estimate: by hand (ESFALL), rhi_gl_test without GL_EXT_buffer_storage, 0.19 s locally
+rhi_gles_stencil_view_refused 0.25  # estimate: by hand (ESPIX), rhi_gl_test with the stencil view refused, 0.22 s locally
 shaders_glsl_es_noperspective 7.36  # estimate: this suite's shaders_glsl_es line x 190/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
 shaders_glsl_es_vertex_blocks0 3.37  # estimate: this suite's shaders_glsl_es line x 87/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
 shaders_glsl_es_vertex_blocks2 0.19  # estimate: this suite's shaders_glsl_es line x 5/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI

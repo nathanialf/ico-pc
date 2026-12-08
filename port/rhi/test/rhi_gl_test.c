@@ -741,6 +741,8 @@ static int swapchainPass(void)
     return failures ? 1 : 0;
 }
 
+static int stencilViewCell(void);
+
 int main(int argc, char **argv)
 {
     const char *want = getenv("ICO_RHI_BACKEND");
@@ -772,6 +774,7 @@ int main(int argc, char **argv)
     failures += provokingCell();
     failures += depthReadCell();
     failures += readFormatCell();
+    failures += stencilViewCell();
     const int swap = swapchainPass();
     failures += swap == 1;
     if (failures) {
@@ -781,4 +784,42 @@ int main(int argc, char **argv)
     rhi_test_log("rhi_gl_test: all checks passed%s\n",
                  swap == 77 ? " (the swapchain skipped: no OpenGL window)" : "");
     return 0;
+}
+
+/* The stencil read's view (RhiLimits.stencilView, gl_resource.c): a
+ * sampled D32F_S8 texture made, with no debug output error.  Under the
+ * tests' ICO_GL_FAKE_STENCIL_VIEW=refused (a driver that refuses a view of
+ * a depth-stencil storage: the Adreno 640's GL error 0x0502 at the SCENE
+ * texture) the device's start probes it, so the limit is off before any
+ * texture asks for the view and no error is raised; otherwise llvmpipe
+ * makes the view and the limit is on. */
+static int stencilViewCell(void)
+{
+    enum { SW = 8, SH = 4 };
+
+    if (!startDevice("rhi_gl_test stencil view")) {
+        return 0;
+    }
+    int failures = 0;
+    const char *fake = getenv("ICO_GL_FAKE_STENCIL_VIEW");
+    const bool refused = fake && strcmp(fake, "refused") == 0;
+    const bool before = rhi_limits()->stencilView;
+    RhiTexture dep = rhi_create_texture(&(RhiTextureDesc){
+        SW, SH, 1, RHI_FMT_D32F_S8, RHI_TEX_DEPTH_STENCIL | RHI_TEX_SAMPLED, "stencil view", 0});
+    if (!dep.id) {
+        rhi_test_log("FAIL stencil view cell: the sampled D32F_S8 texture not made\n");
+        failures++;
+    } else {
+        rhi_destroy_texture(dep);
+    }
+    const bool after = rhi_limits()->stencilView;
+    if (before != !refused || after != before) {
+        rhi_test_log("FAIL stencil view cell: the limit %d at the start, %d after the texture "
+                     "(the view %s)\n",
+                     (int)before, (int)after, refused ? "refused by the fake" : "offered");
+        failures++;
+    } else {
+        rhi_test_log("rhi_gl_test: stencil view %s at the start\n", before ? "on" : "off");
+    }
+    return endDevice("stencil view cell", failures);
 }

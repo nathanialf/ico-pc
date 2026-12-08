@@ -263,6 +263,7 @@ static void gl_texture_params(GLenum target, uint32_t mips)
 }
 
 static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer);
+static GLenum gl_stencil_view_internal(GLenum internal);
 
 /* timed into RhiStats.createNs */
 RhiTexture rhi_create_texture(const RhiTextureDesc *desc)
@@ -350,7 +351,8 @@ static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer)
     if (ok && desc->format == RHI_FMT_D32F_S8 && (desc->usage & RHI_TEX_SAMPLED) && samples <= 1u &&
         g_gl.limits.stencilView) {
         glf.GenTextures(1, &t->stencilView);
-        glf.TextureView(t->stencilView, t->target, t->name, fm->internal, 0, mips, 0, 1);
+        glf.TextureView(t->stencilView, t->target, t->name, gl_stencil_view_internal(fm->internal),
+                        0, mips, 0, 1);
         glf.BindTexture(t->target, t->stencilView);
         gl_texture_params(t->target, mips);
         glf.TexParameteri(t->target, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX);
@@ -1332,4 +1334,90 @@ static char *gl_strdup(const char *text)
         memcpy(c, text, n);
     }
     return c;
+}
+
+/* the errors OpenGL holds, drained; the first one returned (GL_NO_ERROR
+   none), none counted in gl_check's tally (a probe's own) */
+static GLenum gl_take_error(void)
+{
+    GLenum first = GL_NO_ERROR;
+    for (int i = 0; i < 16 && glf.GetError; i++) {
+        const GLenum e = glf.GetError();
+        if (e == GL_NO_ERROR) {
+            break;
+        }
+        first = first == GL_NO_ERROR ? e : first;
+    }
+    return first;
+}
+
+/* gl_internal.h gl_stencil_view_probe: a 1x1 depth-stencil texture of the
+ * game's depth format (D32F_S8), its view and the view's stencil mode, each
+ * step's error read apart; everything made is deleted.  ICO_GL_FAKE_STENCIL_VIEW
+ * =refused (tests) asks the view in a colour format, which every driver
+ * refuses with GL_INVALID_OPERATION, the step a refusing driver gives */
+bool gl_stencil_view_probe(char *why, size_t whySize)
+{
+    if (whySize) {
+        why[0] = '\0';
+    }
+    if (!glf.TextureView || !glf.TexStorage2D) {
+        snprintf(why, whySize, "no glTextureView");
+        return false;
+    }
+    const bool refuse = gl_stencil_view_internal(GL_DEPTH32F_STENCIL8) != GL_DEPTH32F_STENCIL8;
+    (void)gl_take_error(); /* a leftover is not the probe's */
+    /* a refusal is the probe's answer, not a debug-output error: the
+       output paused for it where it is on (gl_device.c gl_debug_message) */
+    const bool debugOn = g_gl.debug;
+    if (debugOn) {
+        glf.Disable(GL_DEBUG_OUTPUT);
+    }
+    GLuint base = 0, view = 0;
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit (gl_internal.h) */
+    glf.GenTextures(1, &base);
+    glf.BindTexture(GL_TEXTURE_2D, base);
+    glf.TexStorage2D(GL_TEXTURE_2D, 1, gl_format(RHI_FMT_D32F_S8)->internal, 1, 1);
+    GLenum e = gl_take_error();
+    const char *step = "the depth-stencil texture (glTexStorage2D)";
+    if (e == GL_NO_ERROR) {
+        glf.GenTextures(1, &view);
+        glf.TextureView(view, GL_TEXTURE_2D, base,
+                        gl_stencil_view_internal(gl_format(RHI_FMT_D32F_S8)->internal), 0, 1, 0, 1);
+        e = gl_take_error();
+        step = "a view of the depth-stencil storage (glTextureView)";
+    }
+    if (e == GL_NO_ERROR) {
+        glf.BindTexture(GL_TEXTURE_2D, view);
+        glf.TexParameteri(GL_TEXTURE_2D, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX);
+        e = gl_take_error();
+        step = "the view's stencil mode (GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX)";
+    }
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    if (view) {
+        glf.DeleteTextures(1, &view);
+    }
+    if (base) {
+        glf.DeleteTextures(1, &base);
+    }
+    (void)gl_take_error();
+    if (debugOn) {
+        glf.Enable(GL_DEBUG_OUTPUT);
+    }
+    if (e != GL_NO_ERROR) {
+        snprintf(why, whySize, "%s refused with GL error 0x%04x%s", step, (unsigned)e,
+                 refuse ? " (ICO_GL_FAKE_STENCIL_VIEW=refused, tests)" : "");
+        return false;
+    }
+    return true;
+}
+
+/* the stencil view's format: the storage's own, or under the tests'
+   ICO_GL_FAKE_STENCIL_VIEW=refused a colour format every driver refuses
+   for a depth-stencil storage (GL_INVALID_OPERATION), at the probe and at a
+   texture's creation alike: a driver that refuses the view */
+static GLenum gl_stencil_view_internal(GLenum internal)
+{
+    const char *fake = getenv("ICO_GL_FAKE_STENCIL_VIEW");
+    return fake && strcmp(fake, "refused") == 0 ? (GLenum)GL_RGBA8 : internal;
 }

@@ -2541,6 +2541,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_NO_DST` | 1 reports no fragment interlock |
 | `ICO_GL_FAKE_NO_MSAA` | 1 reports single sampling only |
 | `ICO_GL_FAKE_NO_TIMESTAMPS` | 1 turns GPU timestamps off |
+| `ICO_GL_FAKE_STENCIL_VIEW` | `refused`: the stencil view asked in a colour format, which the driver refuses as a driver without views of a depth-stencil storage does (the start's probe and a texture's creation) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |
 | `ICO_GL_EXPECT_CONTEXT` | tests: `4.2` ends the process with exit code 3 unless the context made is OpenGL 4.2 after the 4.3 request was refused (`4.3`: 4.3 at the first request) ([BACKENDS.md](BACKENDS.md#opengl-42)) |

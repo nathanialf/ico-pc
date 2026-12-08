@@ -703,6 +703,12 @@ bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h
 bool gl_es_read_colour_to_buffer(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h,
                                  GLuint buffer, uint64_t offset, uint32_t rowPitch);
 void gl_es_viewport(float x, float y, float w, float h);
+
+/* gl_resource.c: the stencil read through a view (RhiLimits.stencilView)
+ * probed on a 1x1 depth-stencil texture at the device's start, each step's
+ * error read apart: false with the refusing step and its error in why
+ * (no GL error left behind, none counted as the device's) */
+bool gl_stencil_view_probe(char *why, size_t whySize);
 void gl_es_read_shutdown(void);
 
 /* gl_pipeline.c, OpenGL ES: the programs a pipeline of the vertex shader

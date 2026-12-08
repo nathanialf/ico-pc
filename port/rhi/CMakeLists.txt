@@ -1396,6 +1396,17 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_buffer_copies PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_NO_EXT=GL_EXT_buffer_storage"
                                  LABELS "rhi;gles")
+            # rhi_gles_stencil_view_refused: every cell with a driver that
+            # refuses a view of a depth-stencil storage (the Adreno 640's GL
+            # error 0x0502 at the SCENE texture), faked by
+            # ICO_GL_FAKE_STENCIL_VIEW=refused: the start's probe turns the
+            # stencil view off before any texture asks for it, so the stencil
+            # view cell finds the limit off from the start and no debug
+            # output error (gl_resource.c gl_stencil_view_probe)
+            add_test(NAME rhi_gles_stencil_view_refused COMMAND rhi_gl_test)
+            set_tests_properties(rhi_gles_stencil_view_refused PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_STENCIL_VIEW=refused"
+                                 LABELS "rhi;gles")
             # rhi_gles_bincache_run: rhi_gl_bincache_run on the OpenGL ES
             # profile, where the programs kept include the padded ones the
             # pipelines link for their stages' varyings (six, not four); no

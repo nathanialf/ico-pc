@@ -27,6 +27,7 @@ static bool gl_create_context_es(SDL_Window *target, bool onWindow, bool debug);
 static bool gl_check_version_es(void);
 static bool gl_es_has(GlEsItem item);
 static void gl_fill_limits_es(RhiLimits *o);
+static void gl_stencil_view_limit(RhiLimits *o);
 static void gl_fakes_said(void);
 
 /* kept across rhi_shutdown (rhi_gl.h) */
@@ -581,6 +582,7 @@ static void gl_fill_limits(void)
     if (gl_profile_es()) {
         gl_fill_limits_es(o);
     }
+    gl_stencil_view_limit(o);
 }
 
 /* --------------------------------------------------------- frame model */
@@ -2017,4 +2019,27 @@ uint32_t rhi_gl_es_depth_draws(void)
 bool rhi_gl_es_reads_depth(void)
 {
     return g_gl.hasReadDepth;
+}
+
+/* RhiLimits.stencilView where the API offers it, held to the probe
+ * (gl_resource.c gl_stencil_view_probe): a driver that refuses a view of a
+ * depth-stencil texture, or its stencil mode, keeps the seven draws of the
+ * shadow count (rd_profile.c shadowOne) from the start, with the refusing
+ * step and its error named once, and no GL error is left for a texture's
+ * creation to report */
+static void gl_stencil_view_limit(RhiLimits *o)
+{
+    if (!o->stencilView) {
+        return;
+    }
+    char why[200];
+    o->stencilView = gl_stencil_view_probe(why, sizeof why);
+    if (!o->stencilView) {
+        GL_LOG_DIRECT("stencil view: off: %s; the shadow count takes the seven stencil-tested "
+                      "draws (the same picture)",
+                      why);
+    } else if (gl_profile_es()) {
+        GL_LOG_DIRECT("stencil view: on (a view of a depth-stencil texture in the stencil mode "
+                      "made and dropped at the start)");
+    }
 }
