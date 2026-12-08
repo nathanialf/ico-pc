@@ -74,6 +74,36 @@ static void testStart(void)
     CHECK(ico_gles_start_fallback(NULL, 1) == NULL);
 }
 
+/* Android's one SDL window (it is never made again in the process): a
+   switch of the same window kind keeps it; Vulkan <-> OpenGL ES is the
+   restart's, never a destroy and create; desktops make a new one */
+static void testReuse(void)
+{
+    CHECK(ico_window_reuse(1, "vulkan", "opengles") == ICO_WINDOW_RESTART);
+    CHECK(ico_window_reuse(1, "opengles", "vulkan") == ICO_WINDOW_RESTART);
+    CHECK(ico_window_reuse(1, "vulkan", "vulkan") == ICO_WINDOW_KEEP);
+    CHECK(ico_window_reuse(1, "opengles", "opengles") == ICO_WINDOW_KEEP);
+    CHECK(ico_window_reuse(0, "vulkan", "opengles") == ICO_WINDOW_NEW);
+    CHECK(ico_window_reuse(0, "vulkan", "vulkan") == ICO_WINDOW_NEW);
+    CHECK(ico_window_reuse(1, NULL, "opengles") == ICO_WINDOW_RESTART);
+}
+
+/* the Graphics API row: OpenGL ES only after the probe's CAN, or running */
+static void testRow(void)
+{
+    static const char *const all[3] = {"vulkan", "opengles", "opengl"};
+    const char *out[3];
+
+    CHECK(ico_gles_row_names(all, 3, ICO_GLES_PROBE_PENDING, "vulkan", out) == 2);
+    CHECK_STR(out[0], "vulkan");
+    CHECK_STR(out[1], "opengl");
+    CHECK(ico_gles_row_names(all, 3, ICO_GLES_PROBE_CANNOT, "vulkan", out) == 2);
+    CHECK(ico_gles_row_names(all, 3, ICO_GLES_PROBE_NONE, "vulkan", out) == 2);
+    CHECK(ico_gles_row_names(all, 3, ICO_GLES_PROBE_CAN, "vulkan", out) == 3);
+    CHECK_STR(out[1], "opengles");
+    CHECK(ico_gles_row_names(all, 3, ICO_GLES_PROBE_CANNOT, "opengles", out) == 3);
+}
+
 static char *slurp(const char *rel)
 {
     char path[1024];
@@ -103,6 +133,22 @@ static void testWired(void)
     CHECK(sw != NULL && strstr(sw, "ico_gl_wait_limit_s(") != NULL, "limit not called");
     CHECK(sw != NULL && strstr(sw, "ico_switch_watch_s(") != NULL, "watch not called");
     CHECK(host != NULL && strstr(host, "ico_gles_start_fallback(") != NULL, "start not called");
+    /* the abort's path: on Android the reopen never destroys the window
+       for a restart's switch, the page's host restarts, the start's way
+       back for OpenGL ES restarts (not a second window) */
+    CHECK(host != NULL && strstr(host, "keep == ICO_WINDOW_RESTART") != NULL,
+          "the reopen does not refuse a restart's switch");
+    int guarded = 0;
+    for (const char *p = host; p != NULL && (p = strstr(p, "!ICO_ANDROID_BUILD")) != NULL; p++) {
+        guarded++;
+    }
+    CHECK(guarded >= 2, "the start's two ways back make a second window on Android (%d)", guarded);
+    CHECK(host != NULL && strstr(host, "window_gfx_start_result(") != NULL,
+          "the start does not report to the trial");
+    CHECK(sw != NULL && strstr(sw, "return window_gfx_restart_begin(") != NULL,
+          "the page's switch does not restart on Android");
+    CHECK(sw != NULL && strstr(sw, "ico_window_reuse(ICO_ANDROID_BUILD, old, name)") != NULL,
+          "the switch's backend call does not refuse a restart's switch");
     free(sw);
     free(host);
 }
@@ -113,6 +159,8 @@ int main(void)
     testLimit();
     testWatch();
     testStart();
+    testReuse();
+    testRow();
     testWired();
     return ico_check_summary("gl_switch_rule_test");
 }

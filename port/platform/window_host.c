@@ -101,10 +101,11 @@
 #include "window_pictures.h"
 #include "window_switch.h"
 #include "window_video.h"
-#include "gl_switch_rule.h" /* OpenGL ES's way back at the start */
-#include "window_gles.h"    /* the OpenGL ES window */
-#include "state.h"          /* save states: the shortcuts and the picture */
-#include "exit_bus.h"       /* the quit's kind; SDL's quit signals watched (Linux) */
+#include "gl_switch_rule.h"     /* OpenGL ES's way back at the start */
+#include "window_gles.h"        /* the OpenGL ES window */
+#include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
+#include "state.h"              /* save states: the shortcuts and the picture */
+#include "exit_bus.h"           /* the quit's kind; SDL's quit signals watched (Linux) */
 #ifdef __ANDROID__
 #include "bugreport_words.h"
 #include "android/gpu_driver_android.h"
@@ -2070,8 +2071,13 @@ int ico_window_open(unsigned int gsW, unsigned int gsH)
        (rhi_create_backend also takes "vk", "gl" and "gles"; OpenGL ES only
        by this choice) */
     const char *chosen = ico_config_get_string("video.backend", NULL);
-    const bool backendExplicit = chosen != NULL && chosen[0] != '\0';
-    const char *backend = backendExplicit ? chosen : "vulkan";
+    int pickExplicit = chosen != NULL && chosen[0] != '\0';
+    /* Android's switch by a restart (window_gfx_restart.h): its marker
+       chooses this start's renderer; and OpenGL ES set on a driver the
+       probe found not to run it starts the automatic one */
+    const char *picked = window_gfx_trial_start(pickExplicit ? chosen : "vulkan", &pickExplicit);
+    const bool backendExplicit = pickExplicit != 0;
+    const char *backend = picked;
     rhi_set_adapter_wanted(ico_config_get_string("video.adapter", "")); /* [video] adapter */
     /* the blending the player chose: [dev] blend / blend=, or ICO_RD_BLEND
        from the environment the game was started with (a loss step's or
@@ -2280,10 +2286,15 @@ open_window:
         fprintf(stderr, "window: SDL_CreateWindow: %s\n", SDL_GetError());
         /* no Vulkan loader: SDL refuses an SDL_WINDOW_VULKAN window */
         rhi_start_note_no_window(backend); /* the failed-start box's line */
+        if (window_gfx_start_result(0, backend)) {
+            window_sdl_end(0); /* the app starts again (window_gfx_restart.h) */
+            return -1;
+        }
         if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend)) {
             goto open_window;
         }
-        if (ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
+        if (!ICO_ANDROID_BUILD &&
+            ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
             window_gles_start_back(&backend); /* no OpenGL ES window: Vulkan */
             goto open_window;
         }
@@ -2441,7 +2452,18 @@ open_window:
         window_sdl_end(0);
         return -3;
     }
-    if (!up && ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
+    if (window_gfx_start_result(up, backend)) {
+        /* Android: the trial's renderer, or OpenGL ES, did not start: the
+           app starts again on the renderer before (SDL's one window is not
+           made again in the process) */
+        SDL_DestroyWindow(s_window);
+        s_window = NULL;
+        window_stall_gpu_close();
+        window_sdl_end(0);
+        return -1;
+    }
+    if (!up && !ICO_ANDROID_BUILD &&
+        ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
         SDL_DestroyWindow(s_window); /* OpenGL ES's way back (gl_switch_rule.h) */
         s_window = NULL;
         window_gles_start_back(&backend);
@@ -2807,13 +2829,8 @@ open_window:
     /* Graphics > Graphics API lists the renderers this build links (the page
        shows with two or more) */
     {
-        static const char *names[8];
-        int n = 0;
-        const char *name;
-        for (uint32_t i = 0; n < 8 && (name = rhi_backend_name(i)) != NULL; i++) {
-            names[n++] = name;
-        }
-        ui_settings_set_backend_names(names, n);
+        window_gles_probe_start();   /* whether OpenGL ES runs here (a thread of its own) */
+        ico_window_switch_names();   /* OpenGL ES once the probe found it runs */
         ico_window_switch_install(); /* its Apply row */
     }
     /* Main > Disc, shown with two or more discs' game data */
@@ -2927,7 +2944,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     } s_re;
 
     const Uint64 t0 = SDL_GetTicksNS();
-    int w = 0, h = 0;
+    int w = 0, h = 0, keep = ICO_WINDOW_NEW;
     RdSettings rs;
 
     if (s_window != NULL) {
@@ -2951,10 +2968,28 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         if (s_disp.clock != 0) {
             window_disp_clock_stop();
         }
-        ico_diag_step("window: switch to %s: destroying the old window", backend);
-        (void)window_gles_android_step(backend, "the old window's surface back to SDL", s_window);
-        SDL_DestroyWindow(s_window);
-        s_window = NULL;
+        keep = ico_window_reuse(ICO_ANDROID_BUILD, ico_window_switch_running(), backend);
+        if (keep == ICO_WINDOW_KEEP) {
+            /* Android: SDL's one window stays (it is never made again in the
+               process); the renderer is made again on it */
+            ico_diag_step("window: switch to %s: the window kept (Android: the renderer made "
+                          "again on SDL's one window)",
+                          backend);
+        } else if (keep == ICO_WINDOW_RESTART) {
+            /* never reached: the page's host restarts the app for this
+               (window_gfx_restart.h); refused, the renderer resumed */
+            fprintf(stderr,
+                    "window: switch to %s: refused: on Android this needs a restart of "
+                    "the app\n",
+                    backend);
+            return 0;
+        } else {
+            ico_diag_step("window: switch to %s: destroying the old window", backend);
+            (void)window_gles_android_step(backend, "the old window's surface back to SDL",
+                                           s_window);
+            SDL_DestroyWindow(s_window);
+            s_window = NULL;
+        }
         /* the old backend's driver libraries, unloaded with its last
            window, out of the crash report's table (diag_libs.h) */
         ico_diag_libs_refresh();
@@ -2963,14 +2998,16 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         return 0; /* rhi said why */
     }
     const int at = (int)SDL_WINDOWPOS_CENTERED_DISPLAY(s_re.disp);
-    ico_diag_step("window: switch to %s: creating the window (%s)", backend,
-                  s_re.mode == ICO_WINDOW_WINDOWED ? "windowed" : "full screen");
-    s_window = window_create(s_re.mode, s_re.w, s_re.h, s_re.place ? s_re.x : at,
-                             s_re.place ? s_re.y : at);
+    if (keep != ICO_WINDOW_KEEP || s_window == NULL) {
+        ico_diag_step("window: switch to %s: creating the window (%s)", backend,
+                      s_re.mode == ICO_WINDOW_WINDOWED ? "windowed" : "full screen");
+        s_window = window_create(s_re.mode, s_re.w, s_re.h, s_re.place ? s_re.x : at,
+                                 s_re.place ? s_re.y : at);
+    }
     if (s_window == NULL || !window_gles_android_step(backend, "the new window made", s_window)) {
         fprintf(stderr, "window: SDL_CreateWindow: %s\n",
                 s_window == NULL ? SDL_GetError() : "no surface");
-        if (s_window != NULL) {
+        if (s_window != NULL && keep != ICO_WINDOW_KEEP) {
             SDL_DestroyWindow(s_window);
             s_window = NULL;
         }
@@ -2990,8 +3027,10 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         fprintf(stderr,
                 "window: no usable %s device (rd_init failed; the rhi lines above say why)\n",
                 backend);
-        SDL_DestroyWindow(s_window);
-        s_window = NULL;
+        if (keep != ICO_WINDOW_KEEP) {
+            SDL_DestroyWindow(s_window);
+            s_window = NULL;
+        }
         return 0;
     }
     ico_diag_set_pipeline_cache(rhi_pipeline_cache_loaded(), NULL);

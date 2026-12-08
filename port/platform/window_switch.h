@@ -89,5 +89,9 @@ const char *ico_window_switch_end_text(void);
 void ico_window_switch_started(bool backendExplicit, const char *backend);
 int ico_window_reopen(const char *backend, bool backendExplicit);
 void ico_window_switch_wait_hooks(void);
+/* Graphics > Graphics API's names (settings.h ui_settings_set_backend_names):
+   the build's renderers, OpenGL ES only where the device was found to run it
+   (window_gfx_restart.h window_gles_probe_verdict) or it runs */
+void ico_window_switch_names(void);
 
 #endif /* ICO_PLATFORM_WINDOW_SWITCH_H */

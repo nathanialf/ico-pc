@@ -359,6 +359,19 @@ void ui_settings_set_graphics_host(const UiGraphicsHost *host);
    switch that did not start). */
 int ui_settings_graphics_remote(const char *what, char *why, unsigned n);
 int ui_settings_graphics_remote_state(void);
+/* Android's switch by a restart (port/platform/gfx_trial.h).
+   ui_settings_graphics_trial_values: while Apply's switch or the countdown
+   is under way, the Graphics API row's value on trial and the one the page
+   found ([video] backend until Keep) into value and entry (n bytes each):
+   1; 0 when nothing is under way.
+   ui_settings_graphics_trial_resume: after the restart onto want, the page
+   in the countdown as if its own Apply had switched from prev: Keep writes
+   value, Revert and the countdown's end ask the host for prev; the
+   countdown waits for the first button or tap (secs, the restart's time,
+   is past UI_GFX_KEEP_LONG_SWITCH_SECONDS); a line. */
+int ui_settings_graphics_trial_values(char *value, char *entry, unsigned n);
+void ui_settings_graphics_trial_resume(const char *prev, const char *want, const char *value,
+                                       const char *entry, double secs);
 /* One vsync passed (ui_host.c ui_host_vsync, at the popups' rate,
    popup.h): the Apply countdown, and a switch the page waits for. */
 void ui_settings_vsync(void);

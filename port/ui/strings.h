@@ -1209,6 +1209,10 @@ typedef enum UiStrId {
     UI_STR_REMAP_STATE_LOAD,
     UI_STR_REMAP_STATES_PAGE,
     UI_STR_REMAP_ACH_PAGE,
+    /* Options > Graphics > Apply on Android between Vulkan and OpenGL ES,
+       refused where the moment cannot be saved (the switch restarts the
+       app: port/platform/gfx_trial.h) */
+    UI_STR_GRAPHICS_RESTART_REFUSED,
     UI_STR_COUNT
 } UiStrId;
 

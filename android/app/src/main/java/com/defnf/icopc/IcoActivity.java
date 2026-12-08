@@ -659,6 +659,39 @@ public class IcoActivity extends SDLActivity {
         }
     }
 
+    // The app started again by itself (host_android.c ico_android_restart):
+    // Options > Graphics switching between Vulkan and OpenGL ES, which SDL's
+    // one window cannot do in the process (port/platform/gfx_trial.h).  From
+    // the foreground an app may start its own activity: the launch intent in
+    // a new, cleared task, then this process ends without the native exit
+    // handlers (the native side wrote what the next start reads before it
+    // asked), so the next start is a fresh one.  null when asked, else the
+    // reason, which the native side logs.
+    public static String restartApp() {
+        final IcoActivity a = sInstance;
+        if (a == null) {
+            return "no activity";
+        }
+        try {
+            final Intent i = a.getPackageManager().getLaunchIntentForPackage(a.getPackageName());
+            if (i == null) {
+                return "no launch intent for this app";
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            a.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    a.startActivity(i);
+                    a.finishAffinity();
+                    android.os.Process.killProcess(android.os.Process.myPid());
+                }
+            });
+            return null;
+        } catch (RuntimeException e) {
+            return "restartApp: " + e;
+        }
+    }
+
     // The recents card's icon (host_android.c ico_android_task_icon, on SDL's
     // main thread): the PNG the game made from the title's I
     // (<files>/icon/ico-pc-<disc>.png), decoded, kept, and set as the task's

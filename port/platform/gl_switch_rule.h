@@ -58,4 +58,37 @@ unsigned ico_switch_watch_s(const char *name, double hangLimitS);
    for none: "vulkan" after "opengles" when vulkanLinked. */
 const char *ico_gles_start_fallback(const char *backend, int vulkanLinked);
 
+/* The OpenGL ES probe's verdicts (window_gles_probe.c): whether this
+   device can run the OpenGL ES renderer, judged at the start on an
+   off-screen context of its own */
+#define ICO_GLES_PROBE_PENDING 0 /* not known yet (the probe runs) */
+#define ICO_GLES_PROBE_CAN 1     /* a context, every hard requirement met */
+#define ICO_GLES_PROBE_CANNOT 2  /* a context that lacks a hard requirement */
+#define ICO_GLES_PROBE_NONE 3    /* no OpenGL ES 3.1 context (or no answer in time) */
+
+/* The Graphics API row's renderers from the build's list all (n names):
+   "opengles" only when the probe said ICO_GLES_PROBE_CAN or it is the
+   renderer running; the others as they are, in order.  Returns the count
+   written to out (n at most). */
+int ico_gles_row_names(const char *const *all, int n, int verdict, const char *running,
+                       const char **out);
+
+/* What a switch from the renderer running to want does with the window:
+   ICO_WINDOW_NEW (destroyed and made again: every desktop),
+   ICO_WINDOW_KEEP (the same window, the renderer made again on it: Android
+   between two renderers of one window kind, Vulkan and Vulkan) or
+   ICO_WINDOW_RESTART (Android between Vulkan and OpenGL ES: SDL's one
+   window cannot be made again in the process, so the app restarts:
+   gfx_trial.h). android is 1 on Android. */
+#define ICO_WINDOW_NEW 0
+#define ICO_WINDOW_KEEP 1
+#define ICO_WINDOW_RESTART 2
+int ico_window_reuse(int android, const char *running, const char *want);
+/* 1 on an Android build (the first argument of ico_window_reuse) */
+#ifdef __ANDROID__
+#define ICO_ANDROID_BUILD 1
+#else
+#define ICO_ANDROID_BUILD 0
+#endif
+
 #endif /* ICO_PLATFORM_GL_SWITCH_RULE_H */

@@ -711,6 +711,24 @@ add_subdirectory(port/null)
 add_subdirectory(port/platform)
 add_subdirectory(port/test)
 add_subdirectory(port/rhi)
+
+# gles_probe: whether this host's OpenGL ES runs the game (gles_probe.c), on
+# its own EGL context (llvmpipe on the build hosts), its cache, and a hard
+# requirement faked away (ICO_GL_FAKE_NO_EXT); skipped without libEGL or
+# libGLESv2 (libgles2).  Here, after port/rhi: the condition reads its target
+# (inside port/platform, read before port/rhi, the test was never made)
+if(TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_executable(gles_probe_test port/platform/test/gles_probe_test.c port/platform/gles_probe.c
+                                   port/platform/gl_switch_rule.c
+                                   ${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_es_needs.c)
+    target_compile_options(gles_probe_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_include_directories(gles_probe_test PRIVATE ${CMAKE_SOURCE_DIR}/port/platform)
+    target_link_libraries(gles_probe_test PRIVATE ${CMAKE_DL_LIBS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME gles_probe COMMAND gles_probe_test)
+        set_tests_properties(gles_probe PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endif()
 add_subdirectory(port/shaders)
 add_subdirectory(port/render)
 add_subdirectory(port/audio)
@@ -735,8 +753,18 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                             "volk) and SDL3 for this target: run tools/fetch_deps.sh, or "
                             "configure with -DICO_HEADLESS=ON")
     endif()
+    # whether this device can run OpenGL ES, for the Graphics API row
+    # (port/platform/gles_probe.c): EGL and OpenGL ES opened at run time, the
+    # OpenGL library's own requirement table (gl/gl_es_needs.c)
+    if(TARGET ico_rhi_opengl)
+        target_sources(ico_pc PRIVATE port/platform/gles_probe.c)
+        target_compile_definitions(ico_pc PRIVATE ICO_GLES_PROBE=1)
+        target_link_libraries(ico_pc PRIVATE ${CMAKE_DL_LIBS})
+    endif()
     target_sources(ico_pc PRIVATE port/platform/window_host.c port/platform/window_switch.c
                                   port/platform/window_gles.c
+                                  port/platform/window_gfx_restart.c
+                                  port/platform/window_gles_probe.c
                                   port/platform/window_pictures.c port/platform/window_pump.c
                                   port/platform/window_text.c
                                   port/platform/window_video.c port/platform/window_lines.c

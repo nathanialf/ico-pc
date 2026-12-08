@@ -968,4 +968,6 @@ const char *const
                 [UI_STR_REMAP_STATE_LOAD] = ("Carica stato"),
                 [UI_STR_REMAP_STATES_PAGE] = ("Pagina Stati salvati"),
                 [UI_STR_REMAP_ACH_PAGE] = ("Pagina Obiettivi"),
+                [UI_STR_GRAPHICS_RESTART_REFUSED] =
+                    ("Cambiare renderer riavvia il gioco, e questo momento non si può salvare. Cambialo dalla schermata del titolo."),
 };

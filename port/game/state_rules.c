@@ -110,10 +110,11 @@ int ico_state_slot_path(char *out, size_t size, const char *dir, int slot, const
     if (size > 0) {
         out[0] = '\0';
     }
-    if (slot < 1 || slot > ICO_STATE_SLOTS || dir == NULL || dir[0] == '\0') {
+    if (slot < 1 || slot > ICO_STATE_SLOT_SWITCH || dir == NULL || dir[0] == '\0') {
         return -1;
     }
-    n = snprintf(out, size, "%s/slot%d%s", dir, slot, ext);
+    n = slot == ICO_STATE_SLOT_SWITCH ? snprintf(out, size, "%s/renderer-switch%s", dir, ext)
+                                      : snprintf(out, size, "%s/slot%d%s", dir, slot, ext);
     if (n < 0 || (size_t)n >= size) {
         if (size > 0) {
             out[0] = '\0';

@@ -25,6 +25,7 @@ target_sources(ico_platform PRIVATE
     game_data_range.c
     gpu_hang.c
     gl_switch_rule.c
+    gfx_trial.c
     gpu_sysfs.c
     thermal_text.c
     hotkeys.c
@@ -878,6 +879,18 @@ target_compile_options(capture_trigger_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${IC
 target_include_directories(capture_trigger_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(ICO_RUN_TESTS)
     add_test(NAME capture_trigger COMMAND capture_trigger_test)
+endif()
+
+# gfx_trial: Android's renderer switch by a restart of the app (gfx_trial.c):
+# the marker's text, each start's decision (switch, restart, Keep, Revert,
+# the countdown's end, a renderer that did not start, a run that ended at
+# the start or in the countdown, a stale marker) and its events
+add_executable(gfx_trial_test test/gfx_trial_test.c gfx_trial.c gl_switch_rule.c)
+target_compile_options(gfx_trial_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(gfx_trial_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(gfx_trial_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(ICO_RUN_TESTS)
+    add_test(NAME gfx_trial COMMAND gfx_trial_test)
 endif()
 
 # gl_switch_rule: the renderer switch's rules for OpenGL ES (gl_switch_rule.c):

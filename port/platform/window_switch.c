@@ -35,6 +35,7 @@
 #include "rd.h"
 #include "rhi.h"
 #include "settings.h"
+#include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
 #include "window_switch.h"
 #if ICO_DIAG179
 #include "window_diag179.h" /* issue 179's test build: its settings before rd_init */
@@ -242,6 +243,17 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
     if (strcmp(name, old) == 0 && adapterRunning(adapter) && !s_force) {
         return 0;
     }
+    if (ico_window_reuse(ICO_ANDROID_BUILD, old, name) == ICO_WINDOW_RESTART) {
+        /* SDL's one Android window is never made again in the process (it
+           finds no native window, and a second try aborted in the system's
+           Java runtime): this switch is the restart's (hostBegin); reached
+           otherwise, it is refused here, nothing touched */
+        fprintf(stderr,
+                "window: Graphics API %s not switched to in the process: on Android a switch "
+                "between %s and %s restarts the app (gfx_trial.h)\n",
+                name, old, name);
+        return -2;
+    }
     s_stalled[0] = '\0';
     /* each step's line goes to the log at once (diag_host.h ico_diag_step;
        the rest of the switch's lines sit in stderr's buffer on Windows
@@ -432,6 +444,10 @@ int ico_window_switch_pump(void)
        thread (rhi.h rhi_release_leftovers; issue 233) */
     rhi_release_leftovers();
     selftestPoll();
+    window_gfx_restart_pump(); /* Android's switch by a restart, the trial start's return */
+    if (window_gles_probe_pump()) {
+        ico_window_switch_names(); /* OpenGL ES on the row now */
+    }
     if (s_sw.want[0] == '\0') {
         return 0;
     }
@@ -616,6 +632,12 @@ static int hostBegin(const char *name, const char *adapter, int why)
                 name != NULL ? name : "(none)", no);
         return UI_GFX_SWITCH_REFUSED;
     }
+    if (ico_window_reuse(ICO_ANDROID_BUILD, ico_window_switch_running(), name) ==
+        ICO_WINDOW_RESTART) {
+        /* Android between Vulkan and OpenGL ES: the app restarts on it
+           (window_gfx_restart.h) */
+        return window_gfx_restart_begin(name, why);
+    }
     snprintf(s_sw.want, sizeof(s_sw.want), "%s", name);
     snprintf(s_sw.wantAdapter, sizeof(s_sw.wantAdapter), "%s", adapter != NULL ? adapter : "");
     s_sw.why = why;
@@ -625,6 +647,9 @@ static int hostBegin(const char *name, const char *adapter, int why)
 
 static int hostPoll(void)
 {
+    if (window_gfx_restart_active()) {
+        return window_gfx_restart_poll(); /* the restart's (it answers once) */
+    }
     return s_sw.result;
 }
 
@@ -635,6 +660,7 @@ static void hostKept(void)
     const char *now = ico_window_switch_running();
 
     ico_diag_set_backend_trial(NULL);
+    window_gfx_trial_kept(); /* after a restart: its marker and state gone */
     s_start.backendExplicit = true;
     snprintf(s_start.backend, sizeof(s_start.backend), "%s", now);
     ico_diag_set_backend_choice(1, now);
@@ -704,5 +730,28 @@ static void waitLimitFor(const char *name)
                 "hang limit is %.0f s; a phone's driver may compile on threads of its own, so "
                 "the time is the wall's); the switch's watch is %u s\n",
                 properName(name), limit, hang, ico_switch_watch_s(name, hang));
+    }
+}
+
+/* Graphics > Graphics API's renderers: the build's list, OpenGL ES only
+   where the probe found it runs or it runs now (gl_switch_rule.h
+   ico_gles_row_names; the page shows with two or more) */
+void ico_window_switch_names(void)
+{
+    static const char *all[8], *names[8];
+    int n = 0;
+    const char *name;
+
+    for (uint32_t i = 0; n < 8 && (name = rhi_backend_name(i)) != NULL; i++) {
+        all[n++] = name;
+    }
+    const int k =
+        ico_gles_row_names(all, n, window_gles_probe_verdict(), ico_window_switch_running(), names);
+    ui_settings_set_backend_names(names, k);
+    if (k != n) {
+        fprintf(stderr,
+                "window: Options > Graphics lists %d of the build's %d renderers (OpenGL "
+                "ES only once this device is found to run it)\n",
+                k, n);
     }
 }

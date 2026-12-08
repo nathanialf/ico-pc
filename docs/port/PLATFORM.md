@@ -2332,19 +2332,72 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   graphics driver packages are Vulkan's alone: on OpenGL ES no package is loaded (`window: OpenGL
   ES runs on the phone's own driver ...`), and their loss and present hooks
   (`gpu_driver_android.c`) return at once.
-- **A start that does not come up.** When the OpenGL ES window or the renderer's start fails,
-  `window_gles_start_back` logs `window: OpenGL ES did not start (the lines above say why): this
-  start goes on with vulkan; the Graphics API setting is kept (...)`, shows a box and goes on with
-  Vulkan (`ico_gles_start_fallback`). The setting is not written: Options > Graphics still names
-  OpenGL ES and Apply tries it again.
-- **The switch from the menu** ([below](#the-renderer-switched-from-the-menu)). SDL has no call
-  that gives a window `SDL_WINDOW_OPENGL` in place, so the switch on Android makes the one SDL
-  window again on the activity's surface, as on a computer. Each step is a line, `window: switch to
-  <name>: Android: <step> (ANativeWindow <p>, EGL surface <p>)` (`window_gles_android_step`); a
-  new window without the activity's `ANativeWindow` (`SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER`)
-  fails the switch, which goes back to the renderer before with the box. A switch between OpenGL
-  and OpenGL ES is refused while a thread is left in the driver (`rhi_left_in_driver`: a compile
-  the driver never finished holds the library's entry points), with the refusal's own text.
+- **A start that does not come up.** On Linux, when the OpenGL ES window or the renderer's start
+  fails, `window_gles_start_back` logs `window: OpenGL ES did not start (the lines above say why):
+  this start goes on with vulkan; the Graphics API setting is kept (...)`, shows a box and goes on
+  with Vulkan (`ico_gles_start_fallback`). On Android SDL's one window is never made again in the
+  process (after `SDL_DestroyWindow` the next `SDL_CreateWindow` finds no native window, and a
+  second try aborted in the system's Java runtime), so the same start goes back by a restart of
+  the app: the marker `BACK` is written and the next start runs Vulkan with the box
+  (`window_gfx_start_result`, `window_gfx_restart.c`). The setting is not written either way:
+  Options > Graphics still names OpenGL ES and Apply tries it again.
+- **Whether OpenGL ES is listed.** The Graphics API row lists OpenGL ES only on a device found to
+  run it (`ico_gles_row_names`, `gl_switch_rule.h`), or while it runs. After the renderer starts,
+  `window_gles_probe.c` makes one small off-screen OpenGL ES context on a thread of its own (never
+  the window's thread or a game fiber), through EGL and OpenGL ES opened at run time
+  (`port/platform/gles_probe.c`: `dlopen` of `libEGL` and `libGLESv2`, because SDL's own GL
+  context needs a window and the window's flag decides Vulkan or OpenGL for good). It uses a
+  surfaceless context where EGL offers one, else a 1 x 1 pbuffer, asks for 3.2 then 3.1, reads
+  the version, the limits and the extensions, runs the OpenGL library's own requirement table
+  (`gl_es_needs_judge`, `port/rhi/gl/gl_es_needs.h`), and destroys the context: nothing is drawn.
+  On Linux without a display it takes Mesa's surfaceless platform. One line: `window: OpenGL ES on
+  this device: can run (OpenGL ES 3.2, "<version>", "<renderer>"; every requirement the game has
+  is met) (<ms> ms; listed in Options > Graphics)`, `... cannot run: <items> (...; not listed in
+  Options > Graphics)` or `... no context: <why>`. The answer is awaited `GLES_PROBE_LIMIT_S` (10
+  s): a driver that does not answer keeps OpenGL ES off the row for the run (`no context: the
+  driver did not answer in 10 s`), and the start is never held. The verdict is kept in
+  `gles-probe.txt` in the logs folder, keyed by the EGL vendor and version and the driver's
+  loaded libraries (path, size, time), so later starts on the same driver make no context; a
+  start that ended inside a probe leaves its `probing <version>` line, and that build does not
+  probe again (`not probed: a start of this build ended while it probed`). On llvmpipe the
+  first probe takes about 30 ms (most of it `eglInitialize`), a kept verdict none. A config that
+  names `opengles` on a device whose kept verdict is `cannot run` starts on Vulkan with the
+  failed box, the setting untouched (`window: Graphics API opengles is set, but this device's
+  OpenGL ES was found not to run the game (...)`).
+- **The switch from the menu on Android: a restart.** Between Vulkan and OpenGL ES the window's
+  kind changes (SDL's `SDL_WINDOW_OPENGL` is a creation flag, and SDL has no call that moves one
+  window between Vulkan and EGL), and the one SDL window cannot be made again in the process, so
+  Apply restarts the app onto the new renderer (`window_gfx_restart.c`, the rules in
+  `port/platform/gfx_trial.c`, ctest `gfx_trial`):
+  1. In play (on the pause menu's pages, where Options is) the moment is saved first to the
+     switch's own state slot (`ICO_STATE_SLOT_SWITCH`, `renderer-switch.ics`, never one of the four
+     slots). Where it cannot be saved (Permadeath, a movie, the disc busy) the switch is refused
+     with a popup that says to change it from the title; from the title nothing needs saving.
+  2. The marker `renderer-trial.txt` (logs folder, beside the start's retry ladder; never the
+     player's config) is written with `switching`, the settings changed elsewhere are written,
+     the run is marked as ended cleanly, and `IcoActivity.restartApp` starts the launch intent in
+     a new, cleared task and ends the process (`ico_android_restart`, `host_android.c`).
+     `window: renderer switch: vulkan -> opengles on Android restarts the app (...)`, `window:
+     renderer switch: the app starts again on opengles`.
+  3. The next start reads the marker (`window: renderer trial: marker switching (...): the
+     switch's start on the renderer on trial; this start on opengles`), writes `starting`, skips
+     the opening in memory and starts the trial's renderer; once it is up the marker says
+     `on-trial`. At the title the moment loads (`window: renderer trial: back at the moment
+     before the switch`), which returns to the Graphics page it was saved on; from the title
+     Options opens on the Graphics page. There the countdown starts as after the page's own
+     Apply (`settings: the keep countdown after the restart onto opengles (...)`), waiting for
+     the first button or tap.
+  4. Keep writes the setting and deletes the marker and the state. Revert or the countdown's end
+     saves the moment again and restarts once more onto the renderer before (`reverting`): no
+     box. A trial renderer that does not start (`back`), a run that ended in the trial's start
+     (`starting` read again) or in its countdown (`on-trial` read again) all start on the
+     renderer before with the failed box, at the moment, the setting untouched. A marker read
+     `GFX_TRIAL_MAX_STARTS` (3) times is dropped. A restart that does not come in
+     `GFX_RESTART_WAIT_MS` (10 s) gives the switch up as failed.
+  A switch of the same kind (Vulkan to Vulkan on another adapter, the issue 123 in-place restart)
+  keeps the window and makes the renderer again on it. A destroy and create reached on Android
+  for a change of kind is refused with a line instead (`window: switch to <name>: refused: on
+  Android this needs a restart of the app`).
 - **The compile's wait and the switch's watch.** On OpenGL ES a deferred compile is given up
   after at least `ICO_GLES_COMPILE_WALL_S` (60 s) without progress, the GPU hang limit when longer
   (`ico_gl_wait_limit_s`): a phone's driver may compile on threads of its own, which the compile
@@ -2363,12 +2416,13 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   or the first tap anywhere on the touch screen ([UI.md](UI.md)).
 - **The rc remote.** `graphics-api NAME`, `graphics-api keep` and `graphics-api revert`
   ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)) go through the Graphics page's own Apply,
-  Keep and Revert (`ui_settings_graphics_remote`, `settings.h`).
+  Keep and Revert (`ui_settings_graphics_remote`, `settings.h`); on Android a switch between
+  Vulkan and OpenGL ES restarts the app, which `tools/phone_run.py run es-switch` follows.
 
 Not verified: nothing here has run on a phone (the game is not run in the container). Open for
-the first runs: whether SDL's error text for a lost context names `EGL_CONTEXT_LOST`, the
-Android window made again inside one activity, and the compile thread's shared context on
-Android's EGL.
+the first runs: whether SDL's error text for a lost context names `EGL_CONTEXT_LOST`, the app's
+restart and the state's load at the title after it, the probe on a phone's EGL, and the compile
+thread's shared context on Android's EGL.
 
 ## Android graphics driver packages
 

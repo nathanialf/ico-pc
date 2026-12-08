@@ -930,4 +930,6 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("상태 불러오기"),
     [UI_STR_REMAP_STATES_PAGE] = ("저장 상태 화면"),
     [UI_STR_REMAP_ACH_PAGE] = ("업적 화면"),
+    [UI_STR_GRAPHICS_RESTART_REFUSED] =
+        ("렌더러를 바꾸면 게임이 다시 시작되지만 지금 이 순간은 저장할 수 없습니다. 타이틀 화면에서 바꾸세요."),
 };

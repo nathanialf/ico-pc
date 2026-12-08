@@ -950,4 +950,6 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("Zustand laden"),
     [UI_STR_REMAP_STATES_PAGE] = ("Seite Spielzustände"),
     [UI_STR_REMAP_ACH_PAGE] = ("Seite Erfolge"),
+    [UI_STR_GRAPHICS_RESTART_REFUSED] =
+        ("Ein Wechsel des Renderers startet das Spiel neu, und dieser Moment kann nicht gesichert werden. Wechsle ihn im Titelbildschirm."),
 };

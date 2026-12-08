@@ -170,4 +170,12 @@ void ico_state_dev_set(unsigned int save_tick, int save_slot, unsigned int load_
  * the differing bytes by symbol).  0 = off. */
 void ico_state_dev_set_dump(unsigned int dump_tick);
 
+/* Android's renderer switch by a restart (port/platform/gfx_trial.h): the
+   moment before the switch, in a file of its own (renderer-switch.ics in
+   the disc's states folder), never one of the player's slots.  Requested,
+   performed and reported as a slot (ico_state_request_save/_load, the
+   completion callback's slot), never listed (ico_state_list fills slots 1
+   to ICO_STATE_SLOTS). */
+#define ICO_STATE_SLOT_SWITCH (ICO_STATE_SLOTS + 1)
+
 #endif /* ICO_PLATFORM_STATE_H */
