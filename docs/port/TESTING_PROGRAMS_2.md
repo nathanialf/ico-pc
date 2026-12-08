@@ -861,7 +861,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   again only after `ICO_RA_HOST_RETRY_MS`; a refused token deletes the file and signs out;
   shutdown with a request held on the wire returns; the whole log (rcheevos at every level)
   never holds the password, the token or a request body, names the user only in `ra: signed
-  in as`, and names the backend at a queue's first request (`ra_host`).
+  in as`, and names the backend at a queue's first request; a backend that does not open (as the
+  Android one did when asked from the game's Main fiber) leaves a sign-in FAILED, not
+  unavailable, and the next sign-in opens it and signs in; with a kept account the file stays and
+  the queue is tried again after `ICO_RA_HOST_RETRY_MS`, then the token signs in (`ra_host`).
 
 ## port/net/test
 

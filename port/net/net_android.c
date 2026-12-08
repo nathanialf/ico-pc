@@ -8,10 +8,13 @@
  * IcoNet.java; docs/port/RA.md, "The network layer").  No library of its
  * own; the app needs android.permission.INTERNET (AndroidManifest.xml).
  *
- *   - open (on the thread that makes the queue, which SDL attached to Java)
- *     finds the class through the activity's own class loader (a thread
- *     SDL started cannot FindClass the app's classes) and keeps it, its
- *     methods and fields, and the JavaVM;
+ *   - ico_net_android_prepare (net.h), called at start on the program's
+ *     main thread (ra_host_live.c, before the boot), finds the class
+ *     through the activity's own class loader (a thread SDL started cannot
+ *     FindClass the app's classes) and keeps it, its methods and fields and
+ *     the JavaVM for the run.  open and close make no Java call: a sign-in
+ *     from the Settings page makes the queue inside the game's Main fiber,
+ *     whose stack Java refuses (on_thread_stack below);
  *   - perform (on the queue's worker) attaches the worker to Java for the
  *     request and detaches it after, starts IcoNet.start on a Java thread of
  *     its own, and waits on it in ICO_NET_STOP_POLL_MS slices, the stop and
@@ -27,10 +30,14 @@
 #include "net_backend.h"
 
 #include <jni.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
+#include <unistd.h>
 
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_system.h>
 
 #include "ico_thread.h"
@@ -92,77 +99,166 @@ static jclass load_class(JNIEnv *env, jobject act)
     return cls;
 }
 
-static void *android_open(char *why, size_t n)
-{
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject act = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
-    AndroidNet *A;
-    jclass cls;
+/* --- the Java side, found once ------------------------------------------------ */
 
-    if (env == NULL || act == NULL) {
-        snprintf(why, n, "no Java environment or activity");
-        return NULL;
+/* The class, its methods and fields and the JavaVM, found once for the
+   process by ico_net_android_prepare and kept (a global reference): open
+   and close make no Java call, so the queue can be made and ended from a
+   game fiber, where Java refuses every call (below). */
+static AndroidNet s_java;
+static int s_java_ready;
+static char s_java_why[200]; /* why the last preparation failed */
+
+/* the calling thread's id and name, for the failure texts */
+static void thread_text(char *out, size_t n)
+{
+    char name[17];
+
+    memset(name, 0, sizeof(name));
+    if (prctl(PR_GET_NAME, (unsigned long)name, 0, 0, 0) != 0) {
+        snprintf(name, sizeof(name), "?");
+    }
+    snprintf(out, n, "thread %d \"%s\"", (int)gettid(), name);
+}
+
+/* 1 when this call runs on the calling thread's own stack.  A game fiber
+   (port/platform/fiber.c) runs on a stack of its own in the fiber pool,
+   outside the thread's; Android's runtime refuses a Java call made from
+   there: before it invokes a method it compares the frame's address with
+   the thread's stack end and, below it, throws StackOverflowError and
+   returns null (art/runtime/reflection.cc, InvokeWithVarArgs, from AOSP's
+   source as remembered; a fixed device run confirms it).  That is
+   how SDL_GetAndroidActivity returned NULL at a sign-in from the Settings
+   page, whose layouts run in the game's Main fiber.  where says which
+   stack. */
+static int on_thread_stack(char *where, size_t n)
+{
+    pthread_attr_t attr;
+    void *lo = NULL;
+    size_t size = 0;
+    const char *here = (const char *)__builtin_frame_address(0);
+    int ok;
+
+    if (pthread_getattr_np(pthread_self(), &attr) != 0) {
+        snprintf(where, n, "the thread's stack could not be read");
+        return 1; /* not known: let Java decide */
+    }
+    ok = pthread_attr_getstack(&attr, &lo, &size) == 0;
+    pthread_attr_destroy(&attr);
+    if (!ok) {
+        snprintf(where, n, "the thread's stack could not be read");
+        return 1;
+    }
+    if (here >= (const char *)lo && here < (const char *)lo + size) {
+        snprintf(where, n, "on the thread's stack");
+        return 1;
+    }
+    snprintf(where, n, "on a stack at %p outside the thread's %p..%p (a game fiber's)",
+             (const void *)here, lo, (const void *)((const char *)lo + size));
+    return 0;
+}
+
+int ico_net_android_prepare(void)
+{
+    char thr[64], where[160];
+    JNIEnv *env;
+    jobject act;
+    jclass cls;
+    AndroidNet A;
+
+    if (s_java_ready) {
+        return 0;
+    }
+    thread_text(thr, sizeof(thr));
+    if (!on_thread_stack(where, sizeof(where))) {
+        snprintf(s_java_why, sizeof(s_java_why), "asked on %s %s, where Java refuses calls", thr,
+                 where);
+        return -1;
+    }
+    env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    if (env == NULL) {
+        snprintf(s_java_why, sizeof(s_java_why), "SDL_GetAndroidJNIEnv returned NULL on %s (%s)",
+                 thr, SDL_GetError());
+        return -1;
+    }
+    act = (jobject)SDL_GetAndroidActivity();
+    if (act == NULL) {
+        const int threw = clear_exc(env);
+
+        snprintf(s_java_why, sizeof(s_java_why), "SDL_GetAndroidActivity returned NULL on %s %s%s",
+                 thr, where, threw ? " (a Java exception, cleared)" : "");
+        return -1;
     }
     cls = load_class(env, act);
     (*env)->DeleteLocalRef(env, act);
     if (cls == NULL) {
-        snprintf(why, n, "this app has no %s class", NA_CLASS);
-        return NULL;
+        snprintf(s_java_why, sizeof(s_java_why),
+                 "the activity's class loader has no %s class (on %s)", NA_CLASS, thr);
+        return -1;
     }
-    A = (AndroidNet *)calloc(1, sizeof(*A));
-    if (A == NULL) {
-        (*env)->DeleteLocalRef(env, cls);
-        snprintf(why, n, "out of memory");
-        return NULL;
-    }
-    A->start =
+    memset(&A, 0, sizeof(A));
+    A.start =
         (*env)->GetStaticMethodID(env, cls, "start",
                                   "(Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;III)L"
                                   "com/defnf/icopc/IcoNet;");
     clear_exc(env);
-    A->await_ = (*env)->GetMethodID(env, cls, "await", "(I)Z");
+    A.await_ = (*env)->GetMethodID(env, cls, "await", "(I)Z");
     clear_exc(env);
-    A->cancel = (*env)->GetMethodID(env, cls, "cancel", "()V");
+    A.cancel = (*env)->GetMethodID(env, cls, "cancel", "()V");
     clear_exc(env);
-    A->kind = (*env)->GetFieldID(env, cls, "kind", "I");
+    A.kind = (*env)->GetFieldID(env, cls, "kind", "I");
     clear_exc(env);
-    A->status = (*env)->GetFieldID(env, cls, "status", "I");
+    A.status = (*env)->GetFieldID(env, cls, "status", "I");
     clear_exc(env);
-    A->body = (*env)->GetFieldID(env, cls, "body", "[B");
+    A.body = (*env)->GetFieldID(env, cls, "body", "[B");
     clear_exc(env);
-    A->msg = (*env)->GetFieldID(env, cls, "msg", "Ljava/lang/String;");
+    A.msg = (*env)->GetFieldID(env, cls, "msg", "Ljava/lang/String;");
     clear_exc(env);
-    if (A->start == NULL || A->await_ == NULL || A->cancel == NULL || A->kind == NULL ||
-        A->status == NULL || A->body == NULL || A->msg == NULL ||
-        (*env)->GetJavaVM(env, &A->vm) != JNI_OK) {
+    if (A.start == NULL || A.await_ == NULL || A.cancel == NULL || A.kind == NULL ||
+        A.status == NULL || A.body == NULL || A.msg == NULL ||
+        (*env)->GetJavaVM(env, &A.vm) != JNI_OK) {
         (*env)->DeleteLocalRef(env, cls);
-        free(A);
-        snprintf(why, n, "%s lacks a method or field the port needs", NA_CLASS);
-        return NULL;
+        snprintf(s_java_why, sizeof(s_java_why), "%s lacks a method or field the port needs",
+                 NA_CLASS);
+        return -1;
     }
-    A->cls = (jclass)(*env)->NewGlobalRef(env, cls);
+    A.cls = (jclass)(*env)->NewGlobalRef(env, cls);
     (*env)->DeleteLocalRef(env, cls);
-    if (A->cls == NULL) {
+    if (A.cls == NULL) {
         clear_exc(env);
-        free(A);
-        snprintf(why, n, "out of memory");
+        snprintf(s_java_why, sizeof(s_java_why), "no global reference for %s", NA_CLASS);
+        return -1;
+    }
+    s_java = A;
+    s_java_ready = 1;
+    s_java_why[0] = '\0';
+    fprintf(stderr, "net: %s found through the activity's class loader on %s; kept for the run\n",
+            NA_CLASS, thr);
+    return 0;
+}
+
+const char *ico_net_android_prepare_why(void)
+{
+    return s_java_ready ? "" : s_java_why;
+}
+
+/* No Java call unless the class is not found yet (then it is looked for
+   here, when this is a thread's own stack): the queue is made where the
+   sign-in is asked, which can be a game fiber. */
+static void *android_open(char *why, size_t n)
+{
+    if (!s_java_ready && ico_net_android_prepare() != 0) {
+        snprintf(why, n, "the app's Java side is not reachable: %s", s_java_why);
         return NULL;
     }
-    return A;
+    return &s_java;
 }
 
 static void android_close(void *ctx)
 {
-    AndroidNet *A = (AndroidNet *)ctx;
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-
-    if (A == NULL) {
-        return;
-    }
-    if (env != NULL && A->cls != NULL) {
-        (*env)->DeleteGlobalRef(env, A->cls);
-    }
-    free(A);
+    /* the class stays for the run (a global reference): nothing to end,
+       and no Java call from whatever stack the queue ends on */
+    (void)ctx;
 }
 
 /* the outcome IcoNet set, into out */

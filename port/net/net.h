@@ -105,6 +105,17 @@ unsigned int ico_net_pending(const IcoNet *net);
    submitted from a callback meanwhile), then frees. */
 void ico_net_destroy(IcoNet *net);
 
+#ifdef __ANDROID__
+/* Android: finds the app's Java class for HTTPS (net_android.c) and keeps
+   it for the run.  Call at start on the program's main thread, on its own
+   stack (not from a game fiber: Java refuses calls made there); a queue
+   made later, from anywhere, then needs no Java call to open.  0, or -1
+   (ico_net_android_prepare_why says why; a later queue's open tries
+   again where it can).  Logs the success. */
+int ico_net_android_prepare(void);
+const char *ico_net_android_prepare_why(void);
+#endif
+
 /* 1 when url is https:// with RetroAchievements' host (the shipped rule) */
 int ico_net_url_allowed(const char *url);
 
