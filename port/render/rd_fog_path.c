@@ -167,7 +167,7 @@ static struct {
 static bool depthRegionCopies(void)
 {
     const RhiBackendKind k = rhi_backend();
-    return k == RHI_BACKEND_VULKAN || k == RHI_BACKEND_OPENGL;
+    return k == RHI_BACKEND_VULKAN || rhi_backend_is_gl(k);
 }
 
 const char *rd__fog_path_name(int path)

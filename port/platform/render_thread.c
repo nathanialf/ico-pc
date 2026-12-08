@@ -1654,7 +1654,7 @@ FmMode ico_render_thread_start(void)
         s_rt.stepPlanBetweenNs = s_rt.stepWidenNs = 0;
         s_rt.leftOut = 0;
         memset(&s_gl, 0, sizeof(s_gl));
-        if (rhi_backend() == RHI_BACKEND_OPENGL) {
+        if (rhi_backend_is_gl(rhi_backend())) {
             /* made current here at rhi_init: the render thread's from now */
             s_gl.win = SDL_GL_GetCurrentWindow();
             s_gl.ctx = SDL_GL_GetCurrentContext();

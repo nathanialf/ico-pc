@@ -130,7 +130,8 @@ int ui__gfx_adapter_count(void)
 }
 
 /* the config's value as rhi_create_backend reads it: any case, "vk" for
-   "vulkan" and "gl" for "opengl" (port/rhi/rhi_backend.c), into buf */
+   "vulkan", "gl" for "opengl" and "gles" for "opengles"
+   (port/rhi/rhi_backend.c), into buf */
 static const char *backendCanon(const char *v, char *buf, unsigned size)
 {
     unsigned n = 0;
@@ -144,6 +145,9 @@ static const char *backendCanon(const char *v, char *buf, unsigned size)
     }
     if (strcmp(buf, "gl") == 0) {
         return "opengl";
+    }
+    if (strcmp(buf, "gles") == 0) {
+        return "opengles";
     }
     return buf;
 }
@@ -174,6 +178,9 @@ static const char *backendLabel(const char *name)
     }
     if (strcmp(name, "opengl") == 0) {
         return "OpenGL";
+    }
+    if (strcmp(name, "opengles") == 0) {
+        return "OpenGL ES";
     }
     if (strcmp(name, "d3d12") == 0) {
         return "Direct3D 12";

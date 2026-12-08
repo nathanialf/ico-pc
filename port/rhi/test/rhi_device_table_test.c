@@ -339,6 +339,32 @@ static void testOtherBackends(void)
         CHECK(c == rhi_device_table_current(), "the current device's choices");
         CHECK(rhi_device_table_noted() != NULL, "the clause noted at the start");
     }
+
+    /* OpenGL ES takes the OpenGL column: the Pixel 4 XL's Adreno 640 (and
+       llvmpipe) under OpenGL ES get every choice OpenGL gets, the profile
+       class OpenGL's; its header names OpenGL ES */
+    static const RhiDeviceId kEs[] = {
+        {RHI_DT_OPENGL_ES, RHI_DT_ANDROID, 0, 0, 0x5143u, 0u, 0, 0, "Adreno (TM) 640",
+         "OpenGL ES 3.2 V@0502.0 (GIT@...)", NULL},
+        {RHI_DT_OPENGL_ES, RHI_DT_LINUX, 0, 0, 0u, 0u, 0, 0, "llvmpipe (LLVM 19.1.7, 256 bits)",
+         "llvmpipe (LLVM 19.1.7, 256 bits) OpenGL ES 3.2 Mesa 25.0.7", NULL},
+    };
+    for (size_t i = 0; i < sizeof kEs / sizeof kEs[0]; i++) {
+        RhiDeviceId gl = kEs[i];
+        gl.backend = RHI_DT_OPENGL;
+        int32_t glValue[RHI_DC_COUNT];
+        memcpy(glValue, rhi_device_table_start(&gl, NULL, NULL, NULL)->value, sizeof glValue);
+        const RhiDeviceChoices *c = rhi_device_table_start(&kEs[i], NULL, NULL, NULL);
+        CHECK(c->value[RHI_DC_PROFILE_CLASS] == RHI_DT_CLASS_OPENGL,
+              "%s under OpenGL ES: profile class %d", kEs[i].deviceName,
+              (int)c->value[RHI_DC_PROFILE_CLASS]);
+        for (int d = 0; d < RHI_DC_COUNT; d++) {
+            CHECK(c->value[d] == glValue[d], "%s: choice %d is %d under OpenGL ES, %d under OpenGL",
+                  kEs[i].deviceName, d, (int)c->value[d], (int)glValue[d]);
+        }
+        rhi_device_table_header(line, sizeof line, &kEs[i], c);
+        CHECK(strstr(line, "; OpenGL ES; ") != NULL, "the OpenGL ES header: %s", line);
+    }
 }
 
 /* The summary's room (the fix for DT1's clause of ids: issue 123's tablet

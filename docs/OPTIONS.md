@@ -1604,6 +1604,7 @@ settings file does the same. The names are:
 | `opengl` | OpenGL 4.3 or later, or OpenGL 4.2 with the additions the game needs (the log names any that are missing), for a graphics card or driver with no Vulkan. Checked on a software renderer, and started on one older Intel graphics chip, where getting ready took minutes; please tell us how it goes. | Windows and Linux |
 | `d3d12` | Direct3D 12 | Windows |
 | `d3d11` | Direct3D 11. Not tried on any computer yet: it may not start, or may draw wrongly. Please tell us how it goes. | Windows |
+| `opengles` | OpenGL ES | Linux and Android |
 
 **Automatic** (the empty choice) starts with Vulkan. If Vulkan does not start at all (no Vulkan
 driver, or a graphics card the game cannot use with it), it goes on with Direct3D 12 on Windows,

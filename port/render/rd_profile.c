@@ -282,7 +282,8 @@ _Static_assert((int)PC_DESKTOP == RHI_DT_CLASS_DESKTOP && (int)PC_D3D12 == RHI_D
                "ProfileClass is the table's PROFILE_CLASS");
 _Static_assert((int)RHI_BACKEND_VULKAN == RHI_DT_VULKAN && (int)RHI_BACKEND_D3D12 == RHI_DT_D3D12 &&
                    (int)RHI_BACKEND_OPENGL == RHI_DT_OPENGL &&
-                   (int)RHI_BACKEND_D3D11 == RHI_DT_D3D11,
+                   (int)RHI_BACKEND_D3D11 == RHI_DT_D3D11 &&
+                   (int)RHI_BACKEND_OPENGL_ES == RHI_DT_OPENGL_ES,
                "RhiBackendKind is the table's backend");
 
 int32_t rd__device_value(RhiDeviceChoice choice)
@@ -417,6 +418,11 @@ void rd__profile_init(void)
     const RhiLimits *lim = rhi_limits();
     memset(p, 0, sizeof(*p));
     const ProfileClass c = classOf();
+    if (rhi_backend() == RHI_BACKEND_OPENGL_ES) {
+        /* the device table's PROFILE_CLASS default (rhi_device_table.c) */
+        rd__log("profile: OpenGL ES takes the OpenGL column of the device table (no column of "
+                "its own yet)");
+    }
     /* D3D12 and D3D11: no local read in the API ("n/a") and the API's own
      * bounds on buffer access (both report robustText NULL) */
     const bool d3d = c == PC_D3D12 || c == PC_D3D11;

@@ -290,6 +290,19 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   name's index, the first of two equal names, no match for another case, a part of a name, a
   longer name, `""`, NULL or a NULL entry; the device-list text with and without scores, the
   unsuitable reasons, a short buffer cut (`rhi_adapter_match`).
+- `rhi_backend_select_test.c`: the dispatcher's backend selection (`port/rhi/rhi_backend.c`) over
+  fake backend tables, CPU only, compiled with every backend's table (`rhi_backend_select`) and
+  with OpenGL ES's alone (`rhi_backend_select_es_only`): the names in order with `opengles` last,
+  every kind's log name and `rhi_backend_is_gl`, `opengles`/`gles` in any case setting the OpenGL
+  library's ES profile and `opengl`/`gl` setting it back, no automatic path to OpenGL ES (the
+  first call without a selection, no name and `""` after ES was chosen, `ICO_RHI_BACKEND` naming
+  nothing linked; with ES alone the default is refused), unlinked names changing nothing, and
+  the failed-start note `OpenGL ES: it did not start.`
+- `rhi_gl_profile_test.c` (`rhi_gl_profile`, where the build lists OpenGL ES): the real library's
+  ES profile through the real dispatcher without a context: `opengles` listed last, `gles` giving
+  `RHI_BACKEND_OPENGL_ES`, `rhi_init` refused at once with the line `rhi_gl: OpenGL ES: not
+  started: this build has no OpenGL ES device code yet` and the start note, `opengl` giving the
+  desktop kind again.
 - `rhi_vk_pass_row_test.c`: the render pass driver row (`port/rhi/rhi_pass_row.c`), pure: Intel's
   Windows driver (driver id 5, or no id on a Windows build) at Vulkan 1.3.215 (the issue 123
   report's HD 530 on 101.2125), 1.3.200 and 1.2.182 takes `VkRenderPass` objects; 1.3.216, 1.3.289

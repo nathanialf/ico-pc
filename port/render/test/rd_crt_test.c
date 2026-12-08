@@ -1772,8 +1772,8 @@ int main(int argc, char **argv)
     s_llvmpipe =
         strstr(rhi_adapter_name(), "llvmpipe") != NULL && rhi_backend() == RHI_BACKEND_VULKAN;
     printf("rd_crt_test: adapter %s%s\n", rhi_adapter_name(),
-           rhi_backend() == RHI_BACKEND_OPENGL ? " (OpenGL: the recorded hashes are not checked)"
-                                               : "");
+           rhi_backend_is_gl(rhi_backend()) ? " (OpenGL: the recorded hashes are not checked)"
+                                            : "");
     rd_shutdown();
     checkOff();
     checkModes();

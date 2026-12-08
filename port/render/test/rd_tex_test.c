@@ -1203,7 +1203,7 @@ static void checkPixels(void)
  * report is a failure. */
 static void threadPixels(void)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         printf("render thread: not with OpenGL here (its context stays on the test's thread)\n");
         return;
     }
@@ -1354,7 +1354,7 @@ static void hookStop(void)
  * ICO_RD_SUBMIT_THREAD=0 (the render thread submits: always ahead). */
 static void threadSlotAhead(void)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         return;
     }
     for (int run = 0; run < 3; run++) {
@@ -1468,7 +1468,7 @@ static void threadSlotAhead(void)
  * doing (the walk); and the split's text names each part */
 static void threadFair(void)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         return;
     }
     if (!rd_thread_local_start(RD_THREAD_ON)) {
@@ -1588,7 +1588,7 @@ static unsigned roomCalls(void)
  * after the other device cells */
 static void threadRoomAhead(void)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         return;
     }
     rd_resize_output(256, 256);
@@ -1710,7 +1710,7 @@ static void threadRoomAhead(void)
  * until the drain */
 static void threadSync(void)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         return;
     }
     for (int on = 0; on < 2; on++) {
@@ -1832,7 +1832,7 @@ static bool readScene(uint8_t *scene, uint8_t *display, uint32_t *dw, uint32_t *
  * after threadRoomAhead: the output has a size, so the pictures present. */
 static void threadOriginal(void)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         return;
     }
     const int frames = 30;
@@ -2623,7 +2623,7 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
  * made.  SCENE and DISPLAY are byte for byte the reference's. */
 static void threadPresentFree(void)
 {
-    if (rhi_backend() == RHI_BACKEND_OPENGL) {
+    if (rhi_backend_is_gl(rhi_backend())) {
         return;
     }
     const unsigned ticksAll = 50;
