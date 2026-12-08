@@ -274,9 +274,24 @@ instead of `RHI_BACKEND_OPENGL`.
   device table's value assert); the window's attributes tell the two apart by
   `RHI_BACKEND_OPENGL_ES` first and `rhi_backend_is_gl` after (`window_create`).
 - The device profile: OpenGL ES takes the OpenGL class's column (`RHI_DT_OPENGL_ES` maps to
-  `RHI_DT_CLASS_OPENGL` in `rhi_device_table.c`), and `rd__profile_init` says so once a start:
-  `rd: profile: OpenGL ES takes the OpenGL column of the device table (no column of its own yet)`.
-  The device table's line names it (`device ...; OpenGL ES; Android`).
+  `RHI_DT_CLASS_OPENGL` in `rhi_device_table.c`) unless the GPU's vendor id (read from the
+  driver's strings) is a tile-based vendor's: the `tile-vendors` and `other-tiler` rows match
+  OpenGL ES as they match Vulkan, so a Qualcomm, Arm or Imagination GPU takes `TILER`, the `tiler`
+  row's settings, the tile-based class and its columns (glow fold off, UINT views off, the aura
+  box, the pass area and cut, the shadow merge), and `RhiLimits.tiler` is set from the table
+  (`gl_device_table`). The lines: `rhi_gl: OpenGL ES device: vendor id 0x5143; a tile-based GPU:
+  the tiler rows and the tile-based profile class apply (the device table's tile-vendors row)` and
+  `rd: profile: OpenGL ES takes the tile-based class of the device table (...)`, else `... takes
+  the OpenGL column of the device table (not a tile-based vendor)`. The tests' `ICO_GL_FAKE_VENDOR_ID=5143`
+  gives llvmpipe a phone vendor's rows. The device table's line names the backend (`device ...;
+  OpenGL ES; Android`).
+- The store ops: a pass's `RHI_STORE_DONT_CARE` attachments are invalidated at its end
+  (`glInvalidateFramebuffer`, `gl_cmd.c` `gl_pass_store_end`; a read-only depth never), as its
+  `RHI_LOAD_DONT_CARE` ones are at its start and its `RHI_LOAD_CLEAR` ones cleared; the first
+  pass that invalidates prints `rhi_gl: render pass stores: DONT_CARE attachments invalidated
+  (glInvalidateFramebuffer) at the pass's end (the first: ...)`. The tests'
+  `ICO_GL_FAKE_INVALIDATE=clear` clears them to values no picture holds instead (llvmpipe's
+  invalidate keeps the bytes), so a read of a DONT_CARE store shows in the pictures.
 - The context (`gl_create_context_es`, `gl_device.c`): an OpenGL ES 3.2 context first, then 3.1
   (`rhi_gl: creating the OpenGL ES 3.2 context`; the driver line says `asked for 3.2, refused,
   then 3.1` after a retry). On 3.1 every 3.2 entry point comes from its extension by the
@@ -516,7 +531,8 @@ desktop OpenGL's, a module with a second blend output only with dual-source blen
 `rd_layout_gles`, `rd_fog_gles`, `rd_tex_gles`, `rd_interp_gles`, `rd_raw_gles`, `rd_msaa_gles`
 and `rd_water_gles` run those tests on llvmpipe's ES 3.2 context with no skip code,
 `rd_raw_gles_nodual` without `GL_EXT_blend_func_extended`, `rd_water_gles_noview` without the
-texture view extensions; `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL
+texture view extensions, `rd_fog_gles_tiler` and `rd_water_gles_tiler` on a faked tile-based
+vendor with the DONT_CARE stores cleared; `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL
 and on ES at Enhanced 2x, every target byte for byte. Its desktop run takes
 `ICO_GL_FAKE_PROVOKING_LAST=1`: llvmpipe's interpolation of the smooth attributes rounds by the
 provoking rule too, so on the first-vertex rule `fx-gate-102`'s pause-menu text (sprites with no

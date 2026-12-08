@@ -28,6 +28,8 @@ static bool gl_check_version_es(void);
 static bool gl_es_has(GlEsItem item);
 static void gl_fill_limits_es(RhiLimits *o);
 static void gl_stencil_view_limit(RhiLimits *o);
+static void gl_fake_vendor(RhiLimits *o);
+static bool gl_fake_vendor_on(void);
 static void gl_fakes_said(void);
 
 /* kept across rhi_shutdown (rhi_gl.h) */
@@ -466,7 +468,20 @@ static void gl_device_table(void)
     id.vendorId = g_gl.limits.vendorId;
     id.deviceName = g_gl.adapterName[0] ? g_gl.adapterName : NULL;
     id.driverText = g_gl.limits.driverText;
-    (void)rhi_device_table_start(&id, NULL, gl_device_table_line, NULL);
+    const RhiDeviceChoices *c = rhi_device_table_start(&id, NULL, gl_device_table_line, NULL);
+    /* RhiLimits.tiler from the table (vk_device.c's way): OpenGL ES on a
+       tile-based vendor's GPU, never desktop OpenGL (its rows are Vulkan's
+       and OpenGL ES's) */
+    g_gl.limits.tiler = c != NULL && c->value[RHI_DC_TILER] != 0;
+    if (gl_profile_es()) {
+        GL_LOG_DIRECT("OpenGL ES device: vendor id 0x%04x%s; %s", (unsigned)g_gl.limits.vendorId,
+                      gl_fake_vendor_on() ? " (ICO_GL_FAKE_VENDOR_ID, tests)" : "",
+                      g_gl.limits.tiler
+                          ? "a tile-based GPU: the tiler rows and the tile-based profile class "
+                            "apply (the device table's tile-vendors row)"
+                          : "not a tile-based vendor: the device table's OpenGL profile column "
+                            "applies");
+    }
 }
 
 static void gl_fill_limits(void)
@@ -551,6 +566,7 @@ static void gl_fill_limits(void)
     o->moltenvk = false;
     o->localRead = false;
     o->vendorId = gl_vendor_id(gl_str(GL_VENDOR), gl_str(GL_RENDERER));
+    gl_fake_vendor(o);
     /* depth and blend state are plain GL state, set at any draw */
     o->dynamicDepth = true;
     o->dynamicBlend = true;
@@ -2003,13 +2019,11 @@ static void gl_fill_limits_es(RhiLimits *o)
     o->fragmentInterlock = false;
     o->bcTextures = g_gl.hasS3tc && g_gl.hasBptc;
     o->robustText = "off (OpenGL ES)";
-    /* the phone GPUs' vendor ids feed the device table's identity, nothing
-       else yet: no tiler path, the OpenGL column (rhi_device_table.c
-       defaultOf) */
+    /* the phone GPUs' vendor ids feed the device table's identity: a
+       tile-based vendor's takes the tiler rows (rhi_device_table.c
+       tile-vendors, other-tiler: the tile-based profile class), RhiLimits
+       .tiler set from the table's TILER (gl_device_table) */
     o->tiler = false;
-    GL_LOG_DIRECT("OpenGL ES device: vendor id 0x%04x; the tiler paths stay off and the device "
-                  "table's OpenGL profile column applies (no OpenGL ES column of its own)",
-                  (unsigned)o->vendorId);
 }
 
 /* rhi_gl.h: the tests' check of the OpenGL ES depth read */
@@ -2043,5 +2057,22 @@ static void gl_stencil_view_limit(RhiLimits *o)
     } else if (gl_profile_es()) {
         GL_LOG_DIRECT("stencil view: on (a view of a depth-stencil texture in the stencil mode "
                       "made and dropped at the start)");
+    }
+}
+
+/* the tests' ICO_GL_FAKE_VENDOR_ID=<hex id> (OpenGL ES alone): the identity's
+ * vendor id replaced, so llvmpipe takes a phone vendor's device-table rows
+ * (the tile-based profile on 0x5143) and its pictures are compared with the
+ * OpenGL column's; named on the OpenGL ES device line */
+static bool gl_fake_vendor_on(void)
+{
+    const char *e = getenv("ICO_GL_FAKE_VENDOR_ID");
+    return gl_profile_es() && e && e[0];
+}
+
+static void gl_fake_vendor(RhiLimits *o)
+{
+    if (gl_fake_vendor_on()) {
+        o->vendorId = (uint32_t)strtoul(getenv("ICO_GL_FAKE_VENDOR_ID"), NULL, 16);
     }
 }

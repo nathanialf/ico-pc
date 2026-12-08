@@ -135,6 +135,18 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         ico_rd_gles_twin(rd_water _gles_noview
                          "ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view")
     endif()
+    # a tile-based vendor (ICO_GL_FAKE_VENDOR_ID=5143: Qualcomm's tile-vendors
+    # and other-tiler rows, the tile-based profile class and its columns)
+    # with every DONT_CARE store cleared to values no picture holds
+    # (ICO_GL_FAKE_INVALIDATE=clear): the same pictures, the two lines said
+    set(_tile "a tile-based GPU: the tiler rows and the tile-based profile class apply")
+    set(_gone "render pass stores: DONT_CARE attachments cleared")
+    foreach(_n rd_fog rd_water)
+        if(TEST ${_n})
+            ico_rd_gles_twin(${_n} _gles_tiler "ICO_GL_FAKE_VENDOR_ID=5143"
+                             "ICO_GL_FAKE_INVALIDATE=clear" CHECK "${_tile}" "${_gone}")
+        endif()
+    endforeach()
     # the replacements' twins (port/rhi/gl/gl_es_fall.c; BACKENDS.md "OpenGL
     # ES"): each fake alone on rd_layout, rd_interp and rd_fog, then every
     # one at once (with no dual-source blend, texture view or timer query

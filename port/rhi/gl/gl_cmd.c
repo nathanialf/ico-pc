@@ -99,6 +99,12 @@ static void gl_es_upload_bgra(const char *what, const GlBuffer *sb, uint64_t src
 static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region, const GlBuffer *db,
                                  uint64_t dstOffset, uint32_t rowPitch);
 
+/* a pass's DONT_CARE stores: their bits at its start, invalidated at its
+   end (the file's end) */
+static uint32_t gl_pass_store_bits(const RhiRenderPassDesc *pass, bool depthWritable,
+                                   bool hasStencil);
+static void gl_pass_store_end(GlCmdList *c);
+
 /* OpenGL ES: a pipeline's first draw's state read back (the file's end) */
 static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p);
 
@@ -856,10 +862,15 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     if (n) {
         glf.InvalidateFramebuffer(GL_FRAMEBUFFER, n, discard);
     }
-    /* the store ops are not acted on: OpenGL keeps both aspects, which
-     * DONT_CARE allows (as D3D12).  The defaults are given whatever the
-     * list held (the bind cache forgets the viewport and scissor at a
-     * pass's start) */
+    /* the store ops: DONT_CARE attachments invalidated at the pass's end
+     * (gl_pass_store_end), so a tile-based GPU writes nothing of them back.
+     * The defaults are given whatever the list held (the bind cache forgets
+     * the viewport and scissor at a pass's start) */
+    c->storeGone = gl_pass_store_bits(pass, dt != NULL && !c->readOnlyDepth, hasStencil);
+    c->storeInt = 0;
+    for (uint32_t i = 0; i < pass->colorCount; i++) {
+        c->storeInt |= gl_format(colour[i]->format)->integer ? 1u << i : 0u;
+    }
     c->viewportSet = c->scissorSet = false;
     const RhiViewport vp = {0.0f, 0.0f, (float)areaW, (float)areaH, 0.0f, 1.0f};
     const RhiRect sc = {0, 0, areaW, areaH};
@@ -871,6 +882,10 @@ void rhi_cmd_end_render_pass(RhiCommandList cl)
 {
     GlCmdList *c = gl_cmd(cl);
     if (c) {
+        if (c->inPass && !c->passBad && c->passFbo && c->storeGone) {
+            gl_pass_store_end(c);
+        }
+        c->storeGone = 0;
         c->inPass = false;
         c->passBad = false;
         c->readOnlyDepth = false;
@@ -1880,5 +1895,106 @@ static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p)
         GL_LOG_DIRECT("state audit: %u pipelines' first draws checked, %u differed from what the "
                       "backend set (blend, write mask, program)",
                       s_auditChecked, s_auditDiffer);
+    }
+}
+
+/* ---------------------------------------------- the pass's store ops
+ * RHI_STORE_DONT_CARE: the attachment's contents after the pass are not
+ * needed, so glInvalidateFramebuffer at the pass's end tells the driver
+ * (a tile-based GPU then writes nothing of it back to memory; an
+ * immediate-mode one ignores it).  A read-only depth is never invalidated
+ * (the pass did not own it).  The tests' ICO_GL_FAKE_INVALIDATE=clear
+ * clears each such attachment to a value no picture holds instead (colour
+ * 1, 0, 1, 0.5 or the integer 0xDEAD, depth 0.123, stencil 0x5A), so a
+ * contents read after a DONT_CARE store differs from the reference on
+ * llvmpipe, whose invalidate keeps the bytes */
+#define GL_STORE_DEPTH_BIT 0x100u
+#define GL_STORE_STENCIL_BIT 0x200u
+
+/* the first pass's line (the next phone run's proof that the store ops
+   reach the driver) */
+static bool s_storeNoted;
+
+static void gl_store_note(uint32_t bits, bool cleared)
+{
+    if (s_storeNoted) {
+        return;
+    }
+    s_storeNoted = true;
+    GL_LOG_DIRECT("render pass stores: DONT_CARE attachments %s at the pass's end (the first: "
+                  "colour bits 0x%x%s%s)",
+                  cleared ? "cleared (ICO_GL_FAKE_INVALIDATE=clear, tests)"
+                          : "invalidated (glInvalidateFramebuffer)",
+                  bits & 0xFFu, (bits & GL_STORE_DEPTH_BIT) ? ", depth" : "",
+                  (bits & GL_STORE_STENCIL_BIT) ? ", stencil" : "");
+}
+
+static uint32_t gl_pass_store_bits(const RhiRenderPassDesc *pass, bool depthWritable,
+                                   bool hasStencil)
+{
+    uint32_t bits = 0;
+    for (uint32_t i = 0; i < pass->colorCount && i < RHI_MAX_COLOR_TARGETS; i++) {
+        bits |= pass->color[i].store == RHI_STORE_DONT_CARE ? 1u << i : 0u;
+    }
+    if (depthWritable) {
+        bits |= pass->depth.store == RHI_STORE_DONT_CARE ? GL_STORE_DEPTH_BIT : 0u;
+        bits |= hasStencil && pass->depth.stencilStore == RHI_STORE_DONT_CARE ? GL_STORE_STENCIL_BIT
+                                                                              : 0u;
+    }
+    return bits;
+}
+
+static void gl_pass_store_end(GlCmdList *c)
+{
+    const char *fake = getenv("ICO_GL_FAKE_INVALIDATE");
+    const bool clear = fake && strcmp(fake, "clear") == 0;
+    glf.BindFramebuffer(GL_FRAMEBUFFER, c->passFbo);
+    if (clear) {
+        gl_open_masks((1u << RHI_MAX_COLOR_TARGETS) - 1u, (c->storeGone & GL_STORE_DEPTH_BIT) != 0,
+                      (c->storeGone & GL_STORE_STENCIL_BIT) != 0);
+        glf.Disable(GL_SCISSOR_TEST);
+        static const GLfloat kColour[4] = {1.0f, 0.0f, 1.0f, 0.5f};
+        static const GLuint kWord[4] = {0xDEADu, 0xDEADu, 0xDEADu, 0xDEADu};
+        for (uint32_t i = 0; i < RHI_MAX_COLOR_TARGETS; i++) {
+            if (!(c->storeGone & (1u << i))) {
+                continue;
+            }
+            if (c->storeInt & (1u << i)) {
+                glf.ClearBufferuiv(GL_COLOR, (GLint)i, kWord);
+            } else {
+                glf.ClearBufferfv(GL_COLOR, (GLint)i, kColour);
+            }
+        }
+        const GLfloat z = 0.123f;
+        const GLint st = 0x5A;
+        if (c->storeGone & GL_STORE_DEPTH_BIT) {
+            glf.ClearBufferfv(GL_DEPTH, 0, &z);
+        }
+        if (c->storeGone & GL_STORE_STENCIL_BIT) {
+            glf.ClearBufferiv(GL_STENCIL, 0, &st);
+        }
+        glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+        gl_store_note(c->storeGone, true);
+        return;
+    }
+    GLenum gone[RHI_MAX_COLOR_TARGETS + 2];
+    GLsizei n = 0;
+    for (uint32_t i = 0; i < RHI_MAX_COLOR_TARGETS; i++) {
+        if (c->storeGone & (1u << i)) {
+            gone[n++] = GL_COLOR_ATTACHMENT0 + i;
+        }
+    }
+    const bool d = (c->storeGone & GL_STORE_DEPTH_BIT) != 0;
+    const bool st = (c->storeGone & GL_STORE_STENCIL_BIT) != 0;
+    if (d && st) {
+        gone[n++] = GL_DEPTH_STENCIL_ATTACHMENT;
+    } else if (d) {
+        gone[n++] = GL_DEPTH_ATTACHMENT;
+    } else if (st) {
+        gone[n++] = GL_STENCIL_ATTACHMENT;
+    }
+    if (n) {
+        glf.InvalidateFramebuffer(GL_FRAMEBUFFER, n, gone);
+        gl_store_note(c->storeGone, false);
     }
 }

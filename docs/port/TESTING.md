@@ -323,6 +323,9 @@ and environment with `ICO_RHI_BACKEND=opengles` and `ICO_GL_EXPECT_CONTEXT=es3.2
 folder `<build>/port/render/gles/` and no skip code (a 77 fails), labels `gl` and `gles`;
 `rd_raw_gles_nodual` adds `ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended`,
 `rd_water_gles_noview` `ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view`;
+`rd_fog_gles_tiler` and `rd_water_gles_tiler` `ICO_GL_FAKE_VENDOR_ID=5143` (Qualcomm's tile-based
+rows and class) with `ICO_GL_FAKE_INVALIDATE=clear` (every DONT_CARE store cleared to values no
+picture holds) and want both start lines;
 `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL and on ES, every target
 byte for byte; `rd_gles_plan` walks the ES start set on the CPU
 ([PIPELINES.md](PIPELINES.md#opengl-es)). `ctest -L gles` runs them with the backend's ES tests.

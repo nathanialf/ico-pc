@@ -337,6 +337,11 @@ typedef struct GlCmdList {
      * groups set since the last draw (RhiStats.stateSetsSkipped counts
      * their commands found in force, gl_count_dynamic) */
     uint32_t dynFresh;
+    /* the open pass's attachments whose store is DONT_CARE (colour i as
+     * bit i, the depth as bit 8, the stencil as bit 9): invalidated at its
+     * end (gl_cmd.c gl_pass_store_end) */
+    uint32_t storeGone;
+    uint32_t storeInt; /* of storeGone's colour bits, the integer targets */
 } GlCmdList;
 
 /* ---------------------------------------------------- deferred deletes

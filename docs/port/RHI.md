@@ -2541,6 +2541,8 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_NO_DST` | 1 reports no fragment interlock |
 | `ICO_GL_FAKE_NO_MSAA` | 1 reports single sampling only |
 | `ICO_GL_FAKE_NO_TIMESTAMPS` | 1 turns GPU timestamps off |
+| `ICO_GL_FAKE_VENDOR_ID` | OpenGL ES: a hex vendor id in place of the driver's (`5143`: Qualcomm's tile-based rows on llvmpipe) |
+| `ICO_GL_FAKE_INVALIDATE` | `clear`: a pass's DONT_CARE stores cleared to values no picture holds instead of invalidated |
 | `ICO_GL_FAKE_STENCIL_VIEW` | `refused`: the stencil view asked in a colour format, which the driver refuses as a driver without views of a depth-stencil storage does (the start's probe and a texture's creation) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |
