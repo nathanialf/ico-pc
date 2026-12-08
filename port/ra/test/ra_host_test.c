@@ -884,6 +884,32 @@ static const IcoRaHostAch *ach_by_id(unsigned id, IcoRaHostAch *out)
     return NULL;
 }
 
+/* the copy's count and each entry's id and state, on a failure */
+static int ach_list_is(unsigned want, int line)
+{
+    const unsigned n = ico_ra_host_achievement_count();
+    IcoRaHostAch a;
+    unsigned i;
+
+    if (n == want) {
+        return 1;
+    }
+    printf("ra_host_test: line %d: %u achievements in the copy, wanted %u:", line, n, want);
+    for (i = 0; i < n; i++) {
+        if (ico_ra_host_achievement(i, &a)) {
+            printf(" %u/%d", a.id, (int)a.state);
+        }
+    }
+    printf(" (id/state: 0 locked, 1 unlocked, 2 not checked)\n");
+    return 0;
+}
+
+/* the set's achievements for Options > Achievements: none before the set;
+   then all five of the fake set's (rc_client's core list), the server's
+   texts and points, 205 not checked from the load (its address is never
+   served), 204 not checked from the first frame (its short read), the rest
+   locked; an unlock shows at the next vsync; past the end nothing; signed
+   out none */
 static void snapshot_list(void)
 {
     IcoRaHostAch a;
@@ -894,16 +920,18 @@ static void snapshot_list(void)
     UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
     UNTIL(st.game == ICO_RA_GAME_READY);
     tick();
-    CHECK(ico_ra_host_achievement_count() == 3);
+    CHECK(ach_list_is(status().total, __LINE__) && status().total == 5);
     CHECK(ach_by_id(201, &a) != NULL && strcmp(a.title, "Story flag") == 0 &&
           strcmp(a.description, "Raise the story flag") == 0 && a.points == 5 &&
           a.state == ICO_RA_HOST_ACH_LOCKED);
     CHECK(ach_by_id(202, &a) != NULL && strcmp(a.title, "Ten frames") == 0 &&
           a.state == ICO_RA_HOST_ACH_LOCKED);
     CHECK(ach_by_id(203, &a) != NULL && a.state == ICO_RA_HOST_ACH_LOCKED);
-    CHECK(ico_ra_host_achievement(3, &a) == 0 && a.id == 0 && a.title[0] == '\0');
+    CHECK(ach_by_id(205, &a) != NULL && a.state == ICO_RA_HOST_ACH_UNSUPPORTED);
+    CHECK(ico_ra_host_achievement(5, &a) == 0 && a.id == 0 && a.title[0] == '\0');
     CHECK(ico_ra_host_achievement(0, NULL) == 0);
-    /* an unlock: unlocked at the next vsync, the others still locked */
+    /* an unlock: unlocked at the next vsync, the others still locked; 204
+       not checked once a frame has read it */
     ticks(2);
     s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
     ticks(2);
@@ -911,13 +939,14 @@ static void snapshot_list(void)
     tick();
     CHECK(ach_by_id(201, &a) != NULL && a.state == ICO_RA_HOST_ACH_UNLOCKED);
     CHECK(ach_by_id(202, &a) != NULL && a.state == ICO_RA_HOST_ACH_LOCKED);
-    CHECK(ico_ra_host_achievement_count() == 3);
+    CHECK(ach_by_id(204, &a) != NULL && a.state == ICO_RA_HOST_ACH_UNSUPPORTED);
+    CHECK(ach_list_is(5, __LINE__));
     /* signed out: none */
     ico_ra_host_sign_out();
-    CHECK(ico_ra_host_achievement_count() == 0);
+    CHECK(ach_list_is(0, __LINE__));
     s_gflags[STORY_BYTE - GFLAGS_ADDR] = 0;
     ico_ra_host_shutdown();
-    CHECK(ico_ra_host_achievement_count() == 0);
+    CHECK(ach_list_is(0, __LINE__));
 }
 
 int main(int argc, char **argv)
