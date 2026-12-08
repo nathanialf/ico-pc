@@ -1353,7 +1353,8 @@ text hide, and a character grid of 13 columns and 8 rows shows three rows at a t
 hint row (Cross Type, Square Delete, Triangle Done). The game's cursor code moves left and right
 through the cells' links (in a loop); the proc moves up and down (in a loop, the column clamped to
 the shorter last row) and types, deletes and ends typing (the back button or Start). Done
-(`UI_RA_ROW_DONE`, `UI_STR_RA_DONE`) takes Back's slot while typing, with no links: a click, a tap
+(`UI_RA_ROW_DONE`, `UI_STR_RA_DONE`) takes Back's slot while typing, its Up and Down linked to the grid's cell (a row with no
+links that no row names is no item for the pointer: `ui_mouse_geom.c`): a click, a tap
 or Cross on it ends typing on the field (a mouse alone has no Triangle); Up or Down from it puts the
 cursor back on the grid's cell. The grid is
 the 95 printable ASCII characters, the space a wide cell of its own. A user name takes them

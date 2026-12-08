@@ -616,7 +616,14 @@ static void sync(const IcoRaHostStatus *st)
             gridFollow(lay->curItem); /* a left or right move, a click */
             gridView();
             gridLabel();
-        } else if (lay->curItem == s_row[UI_RA_ROW_DONE]) {
+        }
+        /* Done's Up and Down: the grid's cell.  The links also make it an
+           item for the pointer (ui_mouse_geom.c skips a row with no links
+           that no row names: a heading's); the proc takes Up and Down from
+           it first, to the same cell */
+        LtProperty *done = P(s_row[UI_RA_ROW_DONE]);
+        done->upItem = done->downItem = gridCellNow();
+        if (!on && lay->curItem == s_row[UI_RA_ROW_DONE]) {
             return; /* the pointer on Done */
         }
         lay->curItem = gridCellNow();
@@ -870,7 +877,8 @@ int ui__ra_build(void)
         }
     }
     P(r[UI_RA_ROW_EDIT_NOTE])->centerX = 1;
-    /* Done: no links (the proc takes Up and Down back to the grid) */
+    /* Done: no left or right; its Up and Down, the grid's cell, are set
+       while typing (sync) */
     P(r[UI_RA_ROW_DONE])->upItem = P(r[UI_RA_ROW_DONE])->downItem = -1;
     P(r[UI_RA_ROW_DONE])->leftItem = P(r[UI_RA_ROW_DONE])->rightItem = -1;
     lt_ext_set_dim(r[UI_RA_ROW_MARK_UP], 1);

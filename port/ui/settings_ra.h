@@ -129,7 +129,8 @@ enum {
     UI_RA_ROW_EDIT_NOTE, /* under the grid: a refused character, a full field */
     UI_RA_ROW_MARK_UP,   /* the grid's rows above and below the view */
     UI_RA_ROW_MARK_DOWN,
-    UI_RA_ROW_DONE, /* while typing, in Back's place: ends typing (a click, a tap, Cross) */
+    UI_RA_ROW_DONE, /* while typing, in Back's place: ends typing (a click, a tap, Cross);
+                       Up and Down link to the grid's cell, so the pointer takes it */
     UI_RA_ROW_COUNT
 };
 

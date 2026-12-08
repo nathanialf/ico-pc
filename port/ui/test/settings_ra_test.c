@@ -464,6 +464,19 @@ static void click(int j)
     mouseFrame();
 }
 
+/* Done's state for a failure's message: its row, y, mask and links, the
+   cursor's row, the field typed into */
+static const char *doneDiag(void)
+{
+    static char b[200];
+    const int d = R(UI_RA_ROW_DONE);
+    const LtProperty *p = lt_ext_prop(d);
+    snprintf(b, sizeof(b),
+             "Done row %d, y %d, h %d, masked %d, up %d, down %d; cursor %d; field %d", d, p->dispY,
+             p->dispH, p->masked, p->upItem, p->downItem, cur(), ui_settings_ra_text_field());
+    return b;
+}
+
 /* a mouse alone: a click on User name types into it (begun with the
    pointer), a click on a cell types its character, Done (in Back's place
    while typing) ends the typing on the field; Up from Done goes back to
@@ -489,28 +502,31 @@ static void testMouse(void)
     CHECK(strcmp(ui__ra_user(), "pd") == 0, "clicks on cells type (%s)", ui__ra_user());
     pointAt(R(UI_RA_ROW_DONE));
     CHECK(cur() == R(UI_RA_ROW_DONE) && ui_settings_ra_text_field() == UI_RA_FIELD_USER,
-          "the pointer on Done: the cursor there, still typing");
+          "the pointer on Done: the cursor there, still typing (%s)", doneDiag());
     click(R(UI_RA_ROW_DONE));
     CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_USER),
-          "a click on Done: typing ends on User name (%d)", ui_settings_ra_text_field());
+          "a click on Done: typing ends on User name (%s)", doneDiag());
     CHECK(strcmp(ui__ra_user(), "pd") == 0 && !shown(R(UI_RA_ROW_DONE)) && shown(R(UI_RA_ROW_BACK)),
-          "the name kept, Done gone, Back again");
+          "the name kept, Done gone, Back again (%s, \"%s\")", doneDiag(), ui__ra_user());
     /* the pad: on Done (the pointer put it there), Up goes back to the
        grid's cell; Cross on Done ends typing on Password */
     lt_ext_layout(raLayout())->curItem = R(UI_RA_ROW_PASS);
     press(lt_ext_confirm_button());
-    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_PASSWORD, "Cross on Password: typing it");
+    CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_PASSWORD, "Cross on Password: typing it (%s)",
+          doneDiag());
     int r0, c0, v0, r1, c1, v1;
     ui__ra_grid_cursor(&r0, &c0, &v0);
     pointAt(R(UI_RA_ROW_DONE));
+    CHECK(cur() == R(UI_RA_ROW_DONE), "the pointer on Done again (%s)", doneDiag());
     press(LT_PAD_UP);
     ui__ra_grid_cursor(&r1, &c1, &v1);
     CHECK(r1 == r0 && c1 == c0 && cur() == ui__ra_cell(r1 - v1, c1),
-          "Up from Done: the grid's cell as it was (%d,%d / %d,%d)", r0, c0, r1, c1);
+          "Up from Done: the grid's cell as it was (%d,%d / %d,%d; %s)", r0, c0, r1, c1,
+          doneDiag());
     pointAt(R(UI_RA_ROW_DONE));
     press(lt_ext_confirm_button());
     CHECK(ui_settings_ra_text_field() == UI_RA_FIELD_NONE && cur() == R(UI_RA_ROW_PASS),
-          "Cross on Done: typing ends on Password");
+          "Cross on Done: typing ends on Password (%s)", doneDiag());
     ui_mouse_set_view(0, 0, 0, 0, 0, 0);
     ui_mouse_reset();
     press(LT_PAD_TRIANGLE);
