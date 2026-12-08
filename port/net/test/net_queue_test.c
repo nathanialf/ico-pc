@@ -21,7 +21,16 @@
  * scheduling slack at the quickest, not held under sanitizers), a queue without a backend
  * answering ICO_NET_E_UNAVAILABLE, and every callback exactly once.
  *
- * Exit 77 (skipped) when the system has no libcurl.
+ * Before libcurl, on every Linux host: the URL rule's and the header rule's
+ * cases (ico_net_header_ok: printable ASCII only, what the Android and
+ * Apple backends hand their system's classes), the reply ceiling of
+ * ico_net_body_append that every backend appends through (exactly
+ * ICO_NET_REPLY_MAX kept, one byte more refused), and shutdown through a
+ * fake backend that waits in ICO_NET_STOP_POLL_MS slices as the Android
+ * and Apple backends do (one request held, two queued: all answered
+ * ICO_NET_E_CLOSED once, destroy within the bound plus slack).
+ *
+ * Exit 77 (skipped) when the system has no libcurl, after those.
  */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -436,6 +445,109 @@ static void unavail_close(void *ctx)
     (void)ctx;
 }
 
+/* --- a backend in the pattern of the Android and Apple ones (net_android.c,
+   net_apple.m): the request runs elsewhere (here it never ends), perform
+   waits on it in ICO_NET_STOP_POLL_MS slices and checks the stop between
+   them, answering ICO_NET_E_CLOSED at the first one that says so --- */
+
+static int s_slices_entered;
+
+static void *slices_open(char *why, size_t n)
+{
+    (void)why;
+    (void)n;
+    return &s_slices_entered;
+}
+
+static void slices_perform(void *ctx, const IcoNetJobView *job, IcoNetStopFn stop, void *arg,
+                           IcoNetResult *out)
+{
+    struct timespec ts = {0, ICO_NET_STOP_POLL_MS * 1000000L};
+
+    (void)ctx;
+    (void)job;
+    __atomic_store_n(&s_slices_entered, 1, __ATOMIC_SEQ_CST);
+    for (;;) {
+        if (stop(arg)) {
+            ico_net_fail(out, ICO_NET_E_CLOSED, "the network layer is shutting down");
+            return;
+        }
+        nanosleep(&ts, NULL); /* the backend's wait for its request, one slice */
+    }
+}
+
+static void slices_close(void *ctx)
+{
+    (void)ctx;
+}
+
+/* the queue's stop reaches a backend that waits in slices: destroy returns
+   within the bound, every request answered "closed" once; returns the
+   destroy's time in ms */
+static double sliced_shutdown(void)
+{
+    static const IcoNetBackend slices = {"test-slices", ICO_NET_STOP_POLL_MS, slices_open,
+                                         slices_perform, slices_close};
+    IcoNet *net = ico_net_create_with(&slices);
+    struct timespec ts = {0, 1000000};
+    double t0, ms = -1;
+    int i;
+
+    memset(g_got, 0, sizeof(g_got));
+    __atomic_store_n(&s_slices_entered, 0, __ATOMIC_SEQ_CST);
+    CHECK(net != NULL && ico_net_available(net));
+    if (net == NULL) {
+        return -1;
+    }
+    CHECK(ico_net_exit_wait_ms(net) == ICO_NET_STOP_POLL_MS);
+    for (i = 0; i < 3; i++) {
+        CHECK(ico_net_submit(net, "https://retroachievements.org/dorequest.php", "r=ping", NULL,
+                             "ua", on_done, &g_got[i]) == 0);
+    }
+    t0 = now_ms();
+    while (!__atomic_load_n(&s_slices_entered, __ATOMIC_SEQ_CST) && now_ms() - t0 < 5000) {
+        nanosleep(&ts, NULL);
+    }
+    CHECK(__atomic_load_n(&s_slices_entered, __ATOMIC_SEQ_CST));
+    CHECK(ico_net_pending(net) == 3);
+    t0 = now_ms();
+    ico_net_destroy(net);
+    ms = now_ms() - t0;
+    for (i = 0; i < 3; i++) {
+        CHECK(g_got[i].calls == 1 && g_got[i].error == ICO_NET_E_CLOSED);
+    }
+    CHECK(ms < 5000);
+#if !SANITIZED
+    CHECK(ms <= (double)ICO_NET_STOP_POLL_MS + SHUT_SLACK_MS);
+#endif
+    memset(g_got, 0, sizeof(g_got));
+    return ms;
+}
+
+/* the reply ceiling every backend appends through (ico_net_body_append) */
+static void body_rule(void)
+{
+    static char chunk[65536];
+    IcoNetResult r;
+    size_t total = 0;
+
+    memset(&r, 0, sizeof(r));
+    memset(chunk, 'x', sizeof(chunk));
+    CHECK(ico_net_body_append(&r, "", 0) == 0 && r.body != NULL && r.len == 0 && r.body[0] == '\0');
+    while (total + sizeof(chunk) <= ICO_NET_REPLY_MAX) {
+        if (ico_net_body_append(&r, chunk, sizeof(chunk)) != 0) {
+            break;
+        }
+        total += sizeof(chunk);
+    }
+    CHECK(total == ICO_NET_REPLY_MAX && r.len == ICO_NET_REPLY_MAX && r.error == ICO_NET_OK);
+    CHECK(r.body != NULL && r.body[r.len] == '\0');
+    CHECK(ico_net_body_append(&r, "", 0) == 0); /* exactly the ceiling is kept */
+    CHECK(ico_net_body_append(&r, "y", 1) == -1 && r.error == ICO_NET_E_TOO_LARGE);
+    CHECK(r.len == ICO_NET_REPLY_MAX);
+    free(r.body);
+}
+
 static void url_rule(void)
 {
     CHECK(ico_net_url_allowed("https://retroachievements.org/dorequest.php"));
@@ -453,6 +565,18 @@ static void url_rule(void)
     CHECK(!ico_net_url_allowed("ftp://retroachievements.org/"));
     CHECK(!ico_net_url_allowed(""));
     CHECK(!ico_net_url_allowed(NULL));
+
+    /* what the Android and Apple backends hand their system's classes as
+       a URL or a header's value: printable ASCII only */
+    CHECK(ico_net_header_ok("ICO-PC/0.12.2 (Android arm64) rcheevos/12.5"));
+    CHECK(ico_net_header_ok("application/x-www-form-urlencoded"));
+    CHECK(ico_net_header_ok("https://retroachievements.org/dorequest.php?r=x&u=A~b"));
+    CHECK(ico_net_header_ok(""));
+    CHECK(!ico_net_header_ok(NULL));
+    CHECK(!ico_net_header_ok("ICO-PC/1 (x)\r\nX-Evil: 1"));
+    CHECK(!ico_net_header_ok("tab\there"));
+    CHECK(!ico_net_header_ok("del\x7f"));
+    CHECK(!ico_net_header_ok("caf\xc3\xa9"));
 }
 
 int main(void)
@@ -465,13 +589,15 @@ int main(void)
     size_t post_len = 100000;
     unsigned short dead;
     int seen0, i, total;
-    double t0, shut_ms = 0, best_ms;
+    double t0, shut_ms = 0, best_ms, sliced_ms;
     unsigned int bound_ms = 0;
     int round;
     char ua[128];
 
     setvbuf(stderr, NULL, _IONBF, 0);
     url_rule();
+    body_rule();
+    sliced_ms = sliced_shutdown();
 
     /* without a backend: answered, nothing sent */
     net = ico_net_create_with(&unavail);
@@ -489,8 +615,9 @@ int main(void)
         return 1;
     }
     if (!ico_net_available(net)) {
-        printf("net_queue_test: skipped: no libcurl on this system (backend %s)\n",
-               ico_net_backend(net));
+        printf("net_queue_test: skipped: no libcurl on this system (backend %s); the rules, "
+               "the ceiling and the sliced shutdown (%.0f ms) passed\n",
+               ico_net_backend(net), sliced_ms);
         ico_net_destroy(net);
         return g_fail ? 1 : 77;
     }
@@ -645,7 +772,8 @@ int main(void)
     }
     printf("net_queue_test: libcurl over loopback: 10 requests (5 sent, 4 refused by the rule, "
            "1 refused connection), a %u-byte reply whole, one over %u dropped; shutdown "
-           "with a reply held open answered 5 in %.0f ms at best of %d (bound %u ms)\n",
-           BIG_BYTES, (unsigned)ICO_NET_REPLY_MAX, best_ms, SHUT_ROUNDS, bound_ms);
+           "with a reply held open answered 5 in %.0f ms at best of %d (bound %u ms); a sliced "
+           "backend's shutdown answered 3 in %.0f ms\n",
+           BIG_BYTES, (unsigned)ICO_NET_REPLY_MAX, best_ms, SHUT_ROUNDS, bound_ms, sliced_ms);
     return 0;
 }

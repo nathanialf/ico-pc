@@ -3,8 +3,10 @@
  *
  * The RetroAchievements account's file (docs/port/RA.md, "The account's
  * file"): the user name and the token the server gave at sign-in, in a file
- * of their own in the user folder beside config.toml (ico_host_pref_dir, the
- * portable folder in portable mode, the app's files on Android). Never in
+ * of their own: in the user folder beside config.toml (ico_host_pref_dir, the
+ * portable folder in portable mode) on Windows, Linux and macOS, in the
+ * app's private folders on Android and iOS (ra_host_live.c account_dir,
+ * folders other apps and the Files app cannot open). Never in
  * ico-pc.ini or config.toml: a bug report's zip carries both
  * (port/platform/report.c), and it never carries this file. The password
  * is never in it.
@@ -30,7 +32,7 @@
 extern "C" {
 #endif
 
-/* the file's name in the user folder */
+/* the file's name in its folder */
 #define ICO_RA_ACCOUNT_FILE "retroachievements-account.txt"
 /* the longest name and token kept, without the end; the file itself is read
    up to ICO_RA_ACCOUNT_FILE_MAX bytes (a longer one is refused) */
@@ -61,6 +63,13 @@ int ico_ra_account_read(const char *path, IcoRaAccount *out, char *why, size_t w
 /* Writes the account (atomically, owner-only where possible): 0, or -1
    with why */
 int ico_ra_account_write(const char *path, const IcoRaAccount *a, char *why, size_t why_n);
+#ifdef __APPLE__
+/* iOS (ra_account_apple.m, in the iOS program only): marks the folder
+   excluded from iCloud and device backups (NSURLIsExcludedFromBackupKey),
+   which covers every file in it: 0, or -1 with why */
+int ico_ra_account_no_backup(const char *dir, char *why, size_t why_n);
+#endif
+
 /* Deletes the file and a .tmp left beside it: 0 when neither is there
    afterwards, -1 when the file could not be deleted */
 int ico_ra_account_remove(const char *path);

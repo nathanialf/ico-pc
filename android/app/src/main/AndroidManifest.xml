@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app: one activity, SDL's (IcoActivity), landscape, one permission
-     (VIBRATE), the file picker's intents it may see, and a file provider
+<!-- The app: one activity, SDL's (IcoActivity), landscape, three normal
+     permissions (VIBRATE, DETECT_SCREEN_RECORDING, INTERNET), the file
+     picker's intents it may see, and a file provider
      that only an rc build enables. The package name is app/build.gradle's
      namespace (com.defnf.icopc). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -35,6 +36,12 @@
          install, never asked for. -->
     <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
 
+    <!-- RetroAchievements (IcoNet.java, port/net/net_android.c): HTTPS to
+         retroachievements.org only, and only once the player signs in on
+         the Settings page or an account is kept; nothing is sent otherwise.
+         A normal permission: granted at install, never asked for. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- the file picker (IcoActivity.pickFile) and the backup's "save as"
          screen (IcoActivity.createFile): on Android 11 and later an app sees
          only the apps it names here, so the log can say which app takes the
@@ -68,6 +75,7 @@
         android:hardwareAccelerated="true"
         android:resizeableActivity="true"
         android:enableOnBackInvokedCallback="false"
+        android:usesCleartextTraffic="false"
         android:theme="@style/IcoTheme">
 
         <!-- Game Mode (Android 13 and later): the battery and performance

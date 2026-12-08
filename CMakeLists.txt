@@ -17,6 +17,13 @@ project(ico_pc LANGUAGES C)
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_compile_definitions(ICO_IOS=1)
 endif()
+if(APPLE)
+    # Objective-C on macOS and iOS: the network layer's NSURLSession backend
+    # (port/net/net_apple.m), which every program and test linking port/net
+    # carries, so the language is enabled here, above them all; macOS's Dock
+    # icon file (below) too
+    enable_language(OBJC)
+endif()
 
 include(cmake/IcoFlags.cmake)
 include(cmake/IcoSources.cmake)

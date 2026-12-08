@@ -91,6 +91,12 @@ target_link_libraries(ico_ra_host PUBLIC ico_ra_net ico_host_fs ico_thread PRIVA
 if(TARGET ico_pc)
     target_sources(ico_pc PRIVATE ra_host_live.c)
     target_link_libraries(ico_pc PRIVATE ico_ra_host)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        # the account's folder out of iCloud and device backups (Objective-C,
+        # NSURLIsExcludedFromBackupKey; OBJC is enabled at the top on Apple;
+        # Foundation comes through port/net's ico_net)
+        target_sources(ico_pc PRIVATE ra_account_apple.m)
+    endif()
 endif()
 
 # The host with a fake backend in the process (no network), a fake hash and

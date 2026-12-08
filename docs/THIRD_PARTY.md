@@ -89,11 +89,12 @@ manifest entry in the same change.
 The Vulkan loader and the GPU driver are the player's system components and
 are not shipped; neither is a driver package a player adds on Android
 (the app only loads what the player chose). The same holds for the HTTPS
-libraries the RetroAchievements network layer uses (`port/net`, not linked
-into the program yet): WinHTTP (`winhttp.dll`, imported through mingw-w64's
-`libwinhttp.a`) on Windows and the system's libcurl (`libcurl.so.4`, loaded
-at run time when present) on Linux, with the TLS each brings; nothing of
-them is shipped or vendored.
+libraries the RetroAchievements network layer uses (`port/net`): WinHTTP
+(`winhttp.dll`, imported through mingw-w64's `libwinhttp.a`) on Windows, the
+system's libcurl (`libcurl.so.4`, loaded at run time when present) on Linux,
+the platform's `HttpsURLConnection` on Android and Foundation's
+`NSURLSession` on macOS and iOS, with the TLS each brings; nothing of them is
+shipped or vendored.
 
 ## Build and test time only (nothing ships)
 

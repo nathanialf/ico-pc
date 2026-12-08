@@ -41,6 +41,7 @@ struct IcoNet {
     int stopping;
     int busy; /* the worker is in the backend's perform */
     int closed;
+    int first_sent; /* the worker's: the first request's line was logged */
     unsigned int pending;
 };
 
@@ -116,6 +117,19 @@ int ico_net_url_allowed(const char *url)
     }
     return len > sizeof(ICO_NET_HOST) && h[len - sizeof(ICO_NET_HOST)] == '.' &&
            ends_with_ci(h, len, ICO_NET_HOST);
+}
+
+int ico_net_header_ok(const char *s)
+{
+    if (s == NULL) {
+        return 0;
+    }
+    for (; *s != '\0'; s++) {
+        if ((unsigned char)*s < 0x20 || (unsigned char)*s > 0x7e) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 #ifdef ICO_NET_TEST_LOOPBACK
@@ -289,6 +303,15 @@ static void worker(void *arg)
         }
         ico_mutex_unlock(net->m);
 
+        if (!net->first_sent) {
+            char host[128];
+
+            /* one line, so a log shows which backend the requests took */
+            net->first_sent = 1;
+            ico_net_url_host(j->url, host, sizeof(host));
+            fprintf(stderr, "net: the first request (to %s) goes out through %s\n", host,
+                    net->be->name);
+        }
         v.url = j->url;
         v.post_data = j->post;
         v.post_len = j->post_len;
