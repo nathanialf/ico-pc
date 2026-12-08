@@ -47,6 +47,8 @@ backup 0.06
 bench_held 0.00
 bench_plan 0.01
 bones_ladder 0.00
+button_pictures 0.03
+button_pictures_selftest 0.03
 camera_reset 0.00
 camera_wall 0.00
 camera_wall_stage 0.00
