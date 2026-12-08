@@ -368,12 +368,30 @@ def build(a):
     hashes = unit_hashes(gzip.decompress(syms).decode(), sec_lines, so, vrules)
     out = os.path.join(a.out, a.name)
     os.makedirs(out, exist_ok=True)
+    # the merged strings (the load's literal rule, state_legacy.h ico_legacy_strings): from the
+    # release's link map, else as the table being rebuilt recorded them
+    if a.map is not None:
+        strings = map_strings(a.map)
+        if not strings:
+            sys.exit("state_legacy_table: the link map %s names no merged strings section" % a.map)
+    elif os.path.isfile(os.path.join(out, "manifest.txt")):
+        strings = manifest_strings(open(os.path.join(out, "manifest.txt")).read())
+    else:
+        strings = []
     for f in os.listdir(out):
         os.remove(os.path.join(out, f))
     hz = deflate(b"".join(struct.pack("<IQQ", a0, h1, h) for a0, h1, h in hashes))
     cz = deflate(carry_rows(gzip.decompress(syms).decode(), sec_lines, so))
     if a.record == 3:
         files = {"hashes.z": hz, "carry.z": cz}
+        if a.map is not None and not a.hashes_only:
+            # the read-only windows its states hold by construction (the next package gate's)
+            rows, dead = rohold_rows(so, gzip.decompress(syms).decode(), a.map, a.root_tree,
+                                     not_positions(a.out))
+            files["rohold.z"] = rohold_pack(rows)
+            print("state_legacy_table: %s: %d read-only windows its states hold by construction (%d texts), "
+                  "%d made only into registers dead before the next call" %
+                  (a.name, len(rows), sum(1 for r in rows if r[0] == 1), dead))
         if not a.hashes_only:
             files["syms.gzip"] = syms[:CAP]
             if len(syms) > CAP:
@@ -393,6 +411,8 @@ def build(a):
             f.write("commit %s\nplatform android-arm64\nkind %s\nrecord 3\n" % (a.commit, a.kind))
             f.write("apk %s\napk_sha256 %s\n" % (os.path.basename(a.apk), sha(apk)))
             f.write("hash_rules %d\nhash_verify_rules %d\nhashes %d\n" % (HASH_RULES, vrules, len(hashes)))
+            for lo, z in strings:
+                f.write("strings %x %x\n" % (lo, z))
             for name in sorted(files):
                 f.write("file %s %d %s\n" % (name, len(files[name]), sha(files[name])))
         write_index(a.out)
@@ -494,7 +514,13 @@ def check(a):
                     ["carry.z", "hashes.z"]
                 if len(want) == 3 and "ro.z" in m["files"]:
                     want.insert(2, "ro.z")  # its read-only contents (tables built from v0.12.2 on)
-                if sorted(f for f in m["files"] if f != "syms.gzip.1" or len(want) < 3) != want:
+                if len(want) >= 3 and "rohold.z" in m["files"]:
+                    want.insert(2, "rohold.z")  # its held read-only windows (build --map)
+                    rohold_unpack(open(os.path.join(p, "rohold.z"), "rb").read())
+                strs = manifest_strings(open(os.path.join(p, "manifest.txt")).read())
+                if any(x[0] + x[1] > y[0] for x, y in zip(strs, strs[1:])):
+                    bad.append("%s: its strings lines overlap" % d)
+                if sorted(f for f in m["files"] if f != "syms.gzip.1" or len(want) < 3) != sorted(want):
                     bad.append("%s: a record 3 table holds %s, not %s (the newest release's keeps its "
                                "symbol file for the gate, the others drop it: build --hashes-only)" %
                                (d, ", ".join(want), sorted(m["files"])))
@@ -791,6 +817,7 @@ def port_positions(units, so, loads, game):
     # the addresses a paused frame (a unit on the yield chain) or the game's own code makes
     frame = (seen & chain) | {a for a, _, nm in units if nm in game}
     PORT_REACH["frame"] = [(by_start[a], refs.get(a, set())) for a in frame]
+    PORT_REACH["frame_starts"] = sorted(frame)
     return ({by_start[a] for a in seen & chain if by_start[a] not in game and
              not by_start[a].startswith(("__AArch64", "__CortexA53843419_"))},
             {by_start[a] for a in taken})
@@ -1708,10 +1735,428 @@ def gate_carry(a, root, name, commit, old_syms, syms, so):
               "into one of them is refused; the first: %s)" % (
                   name, nr, other, len(gone), name,
                   ", ".join("%d bytes at 0x%x" % (k, ad) for k, ad, _ in gone[:8]) or "none"))
+    # --- the read-only windows the release's states hold by construction (rohold.z, from the
+    # tables built with --map): a text, a constant's window or a merged constant's piece the load
+    # finds again or refuses; each refusal fails
+    gate_rohold(root, name, syms, so, new_root, fails)
     print("state_legacy_table: gate:   a word inside a changed port function held only in the saved plain "
           "data (the arena, the game's data, the blocks) is kept as it is at a load (state_held.h); one on "
           "a thread is a position, gated above")
     return len(fails)
+
+
+# --- the read-only windows a release's states hold by construction (rohold.z) and the
+# merged strings (the manifest's "strings" lines): the load's text rule and the gate's class
+
+STR_SECTION = re.compile(r"^\s*([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s+<internal>:\(\.rodata\.str1\.\d+\)\s*$")
+RELTABLE = re.compile(r"^\s*([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s+\S+:\(\.rodata\.\.Lreltable\.[^)]*\)\s*$")
+XB_CONTENT = 24  # port/platform/state_xbuild.h ICO_XB_CONTENT
+FWD_PLACES = 8  # port/platform/state_xbuild.c FWD_PLACES
+LITERAL_RULE = "#define ICO_XB_LITERAL_RULE"  # port/platform/state_xbuild.h: the load has the rule
+ROHOLD_KINDS = ("data", "text", "piece")
+
+
+def map_strings(map_path):
+    """[(start, size)] of the link map's merged one-byte strings (lld's <internal>:(.rodata.str1.N):
+    every SHF_MERGE | SHF_STRINGS input section of entry size 1 merged into one), sorted"""
+    out = []
+    for line in open(map_path, errors="replace"):
+        m = STR_SECTION.match(line)
+        if m and int(m.group(2), 16) > 0:
+            out.append((int(m.group(1), 16), int(m.group(2), 16)))
+    return sorted(out)
+
+
+def map_reltables(map_path):
+    """{start: size} of the link map's relative lookup tables in .rodata (LLVM's .Lreltable.*: 32-bit
+    offsets from the table's start to each entry's target)"""
+    out = {}
+    for line in open(map_path, errors="replace"):
+        m = RELTABLE.match(line)
+        if m:
+            out[int(m.group(1), 16)] = int(m.group(2), 16)
+    return out
+
+
+def manifest_strings(m_text):
+    """the manifest's "strings <offset> <size>" lines: [(start, size)] (hexadecimal), or raises
+    ValueError on a damaged line"""
+    out = []
+    for line in m_text.splitlines():
+        t = line.split()
+        if t and t[0] == "strings":
+            if len(t) != 3 or int(t[2], 16) <= 0:
+                raise ValueError("a damaged strings line: %r" % line)
+            out.append((int(t[1], 16), int(t[2], 16)))
+    return sorted(out)
+
+
+def ro_spans(syms_text):
+    """the read-only data a save's windows and a load's search cover: every .rodata section line
+    (port/platform/state_xbuild.c ico_xb_image keeps the allocated sections before the code but
+    the dynamic linker's and the unwinder's, which in libmain.so leaves .rodata alone)"""
+    return [(a, a + z) for a, z, _, nm in section_rows(syms_text) if nm == ".rodata"]
+
+
+def text_len(b, i):
+    """state_xbuild.c text_len over the bytes b from i: the text's length with its zero byte, 0
+    when it is none"""
+    j = i
+    while j < len(b):
+        c = b[j]
+        if c == 0:
+            return j - i + 1
+        if c < 0x20 and c not in (9, 10, 13, 0x1B):
+            return 0
+        j += 1
+    return 0
+
+
+class RoImage:
+    """a library's read-only data (ro_spans) as one searchable byte string per span"""
+
+    def __init__(self, so, syms_text):
+        loads = load_map(so)
+        self.spans = [(lo, hi, va_bytes(so, loads, lo, hi)) for lo, hi in ro_spans(syms_text)]
+
+    def at(self, x):
+        for lo, hi, b in self.spans:
+            if lo <= x < hi:
+                return lo, hi, b
+        return None
+
+    def count(self, pat, stop=2, lstart=False):
+        """state_xbuild.c find_in: the places of pat (at a literal start: the byte before it zero,
+        never a span's first byte), at most stop, and the first"""
+        c, first = 0, None
+        for lo, _, b in self.spans:
+            i = b.find(pat)
+            while i >= 0:
+                if not lstart or (i > 0 and b[i - 1] == 0):
+                    c += 1
+                    first = lo + i if first is None else first
+                    if c >= stop:
+                        return c, first
+                i = b.find(pat, i + 1)
+        return c, first
+
+
+def grow_window(img, x, tl):
+    """state_xbuild.c grow_window: the save's window of the word x, [a, z), or None"""
+    sp = img.at(x)
+    if sp is None:
+        return None
+    rlo, rhi, b = sp
+    lo, hi = (x, x + tl) if tl else (max(x - 8, rlo), min(x + 8, rhi))
+    while True:
+        ext = hi - lo
+        if img.count(b[lo - rlo:hi - rlo])[0] == 1:
+            return lo, hi
+        if lo == rlo and hi == rhi:
+            return None
+        lo = lo - ext if lo - rlo > ext else rlo
+        hi = hi + ext if rhi - hi > ext else rhi
+
+
+def dead_at_make(c, k, rd, a):
+    """1 when the address an ADD or ADR (word k of the unit's code c, at a) makes into the
+    general register rd is provably on no paused frame: from there on, straight-line (an
+    unconditional branch followed), the value (and any register made from it by a move or an
+    add, but the target an add of an offset loaded through it makes: a relative lookup table's
+    entry) lies only in the caller-saved temporaries x8 to x18 at the next call, never stored,
+    passed in x0 to x7, kept in x19 to x30 or put in a SIMD register: AAPCS64 lets a callee
+    clobber those, so no callee holds it and the caller never reads it again (x8 is the indirect
+    result register only for a writable result, which read-only data never is).  Anything else
+    (a conditional branch, a store of it, a return with it, too many words): 0, held"""
+    S, off = {rd}, set()
+    n = len(c) // 4
+    j, steps = k + 1, 0
+    while 0 <= j < n and steps < 64:
+        steps += 1
+        w = code_hash_a64.rd32(c, 4 * j)
+        d, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
+        if S & set(range(19, 31)):
+            return 0
+        if w & 0xFC000000 == 0x14000000:  # B
+            j += code_hash_a64.sext(w & 0x3FFFFFF, 26)
+            continue
+        if w & 0xFC000000 == 0x94000000 or w & 0xFFFFFC1F == 0xD63F0000:  # BL, BLR
+            return 0 if S & set(range(8)) else 1
+        if w & 0xFFFFFC1F == 0xD65F0000:  # RET
+            return 0 if S & set(range(8)) else 1
+        if w & 0x1C000000 == 0x14000000:  # every other branch, exception, system
+            if w == 0xD503201F or w & 0xFFFFF01F == 0xD503201F:  # NOP and the hints
+                j += 1
+                continue
+            return 0
+        if w & 0x0A000000 == 0x08000000:  # loads and stores
+            v = (w >> 26) & 1
+            if w & 0x3A000000 == 0x28000000:  # LDP/STP (and their SIMD forms)
+                rt2 = (w >> 10) & 31
+                if (w >> 22) & 1:
+                    if not v:
+                        S.discard(d)
+                        S.discard(rt2)
+                        off.discard(d)
+                        off.discard(rt2)
+                elif not v and (d in S or rt2 in S):
+                    return 0
+            elif w & 0x3B000000 in (0x39000000, 0x38000000):  # LDR/STR, unsigned/register/indexed
+                load = (w >> 22) & 3 != 0
+                if not load:
+                    if not v and d in S:
+                        return 0
+                elif not v:
+                    S.discard(d)
+                    if rn in S:
+                        off.add(d)  # an offset loaded through it
+                    else:
+                        off.discard(d)
+            else:  # exclusives, literals, atomics: conservative
+                if d in S or rn in S or rm in S:
+                    return 0
+                S.discard(d)
+            j += 1
+            continue
+        if w & 0x0E000000 == 0x0E000000:  # SIMD and floating point
+            if rn in S or d in S or rm in S:
+                return 0
+            j += 1
+            continue
+        if w & 0x1C000000 == 0x10000000:  # data processing (immediate)
+            if w & 0x1F800000 == 0x12800000:  # MOVN/MOVZ/MOVK
+                if (w >> 29) & 3 != 3:
+                    S.discard(d)
+                    off.discard(d)
+            elif w & 0x1F000000 == 0x10000000:  # ADR/ADRP
+                S.discard(d)
+                off.discard(d)
+            elif rn in S:
+                S.add(d)
+            else:
+                S.discard(d)
+                off.discard(d)
+            j += 1
+            continue
+        # data processing (register)
+        if w & 0x1F000000 == 0x0B000000 and ((rn in S and rm in off) or (rm in S and rn in off)):
+            S.discard(d)  # a relative table's target: another item
+            off.discard(d)
+        elif rn in S or rm in S or ((w >> 10) & 31) in S:
+            S.add(d)
+        else:
+            S.discard(d)
+            off.discard(d)
+        j += 1
+    return 0
+
+
+def ro_made(units, so, loads, starts, ro):
+    """{address: [(unit name, the making word's offset, dead)]} of the read-only addresses the
+    units at starts make by an ADRP and the ADD after it or by an ADR (the save sees a word whose
+    whole address a register holds; a load through a page leaves only the page, which the page
+    rule names)"""
+    by_start = {a: (e, nm) for a, e, nm in units}
+    sx = code_hash_a64.sext
+    out = {}
+    for a in starts:
+        if a not in by_start:
+            continue
+        e, nm = by_start[a]
+        c = va_bytes(so, loads, a, e)
+        page, sink = {}, set()
+        for k in range(len(c) // 4):
+            w = code_hash_a64.rd32(c, 4 * k)
+            pc = a + 4 * k
+            t = None
+            if w & 0x9F000000 == 0x10000000:  # ADR
+                t = pc + sx(((w >> 5) & 0x7FFFF) << 2 | (w >> 29) & 3, 21)
+            elif w & 0xFF800000 == 0x91000000 and (w >> 5) & 31 in page:  # ADD Xd, Xn, #imm
+                imm = (w >> 10) & 0xFFF
+                t = (page[(w >> 5) & 31] + (imm << 12 if (w >> 22) & 1 else imm)) & ((1 << 64) - 1)
+            # each register's page, dropped when the code writes the register (ref_page)
+            ref_page(w, pc, page, sink)
+            if t is not None and ro.at(t) is not None:
+                out.setdefault(t, []).append((nm, pc - a, dead_at_make(c, k, w & 31, a)))
+    return out
+
+
+def rohold_rows(so, syms_text, map_path, root, exempt):
+    """the release's read-only windows its states hold by construction, as its save records them:
+    [(kind, word, window start, flags, bytes, maker)] (kind 0 data, 1 text, 2 a merged constant's
+    piece; flags XW_LSTART 4 as the record's).  The words: every read-only address the code of a
+    paused frame or the game's own code makes (port_positions' frame, but the units exempt proves
+    never paused at a save) and does not drop dead before its next call (dead_at_make), the targets
+    of the relative lookup tables those make, and the read-only addresses the initialised pointers
+    of the data they reach hold (reached_data); not one inside a named data symbol (the save names
+    it, judged by the named data class), a start-up value of the game's data (the save names it by
+    its offset there) or a word no save would window.  Then (for the log) the dead count."""
+    sec_lines = [l for l in syms_text.splitlines() if l.startswith("section ")]
+    lo, hi = code_range(sec_lines)
+    units = unit_starts(syms_text, lo, hi)
+    loads = load_map(so)
+    game = game_functions(map_path, root)
+    port_positions(units, so, loads, game)
+    by_start = {a: nm for a, _, nm in units}
+    starts = [a for a in PORT_REACH["frame_starts"] if by_start.get(a) not in exempt]
+    img = RoImage(so, syms_text)
+    made = ro_made(units, so, loads, starts, img)
+    words = {}
+    dead = 0
+    for t, sites in made.items():
+        live = [s for s in sites if not s[2]]
+        if live:
+            words[t] = "%s+0x%x" % (live[0][0], live[0][1])
+        else:
+            dead += 1
+    # the relative lookup tables' targets
+    for t0, z in map_reltables(map_path).items():
+        if t0 not in made:
+            continue
+        b = va_bytes(so, loads, t0, t0 + z)
+        for i in range(0, len(b) - 3, 4):
+            t = t0 + struct.unpack_from("<i", b, i)[0]
+            if img.at(t) is not None:
+                words.setdefault(t, "an entry of the relative table at 0x%x" % t0)
+    # the pointers the reached data holds
+    secs = section_rows(syms_text)
+    rows, order = data_rows(syms_text)
+    relas = rela_pairs(so)
+    snap = {t for o, t in relas if in_sections(secs, o, ("ico_gdata", "ico_gbss"))}
+    roots = set().union(*(r for nm, r in PORT_REACH.get("frame", []) if nm not in exempt)) | snap
+    span = {k: (a, z) for a, z, k in order}
+    for k in reached_data(order, relas, roots, secs):
+        a, z = span[k]
+        i = bisect.bisect_left(relas, (a, -1))
+        while i < len(relas) and relas[i][0] < a + z:
+            if img.at(relas[i][1]) is not None:
+                words.setdefault(relas[i][1], "a pointer of %s" % k)
+            i += 1
+    starts_d = [x[0] for x in order]
+    pools = pool_rows(syms_text)
+    out = []
+    for x in sorted(words):
+        if x in snap:
+            continue  # the save names a start-up value of the game's data by its offset
+        i = bisect.bisect_right(starts_d, x) - 1
+        named = False
+        for j in range(i, max(i - 8, -1), -1):
+            a, z, _ = order[j]
+            if a <= x <= a + z and (z > 0 or x == a) and not (x == a + z and x != a):
+                named = True
+                break
+        if named:
+            continue
+        pl = [p for p in pools if p[0] <= x < p[0] + p[1]]
+        rlo, _, b = img.at(x)
+        if pl and 0 < pl[0][2] <= XB_CONTENT + 8:
+            a = pl[0][0] + (x - pl[0][0]) // pl[0][2] * pl[0][2]
+            out.append((2, x, a, 0, b[a - rlo:a - rlo + pl[0][2]], words[x]))
+            continue
+        tl = text_len(b, x - rlo)
+        g = grow_window(img, x, tl)
+        if g is None:
+            continue  # the save keeps it as a number (no window is unique)
+        a, z = g
+        flags = 4 if tl and (b[a - rlo - 1] == 0 if a > rlo else False) else 0
+        out.append((1 if tl else 0, x, a, flags, b[a - rlo:z - rlo], words[x]))
+    return out, dead
+
+
+def rohold_pack(rows):
+    return deflate("".join("%d %x %x %d %s %s\n" % (k, x, a, f, b.hex(), m) for k, x, a, f, b, m in rows).encode())
+
+
+def rohold_unpack(raw):
+    out = []
+    for line in inflate(raw).decode().splitlines():
+        k, x, a, f, b, m = line.split(" ", 5)
+        out.append((int(k), int(x, 16), int(a, 16), int(f), bytes.fromhex(b), m))
+    return out
+
+
+def rohold_place(row, img, pools, strings, rule):
+    """the load's verdict on a rohold row in this build (port/platform/state_xbuild.c ico_xb_check,
+    the window branch): (how it is found, or None and why it is refused)"""
+    k, x, a, f, b, _ = row
+    at = x - a
+    text = k == 1
+    if k == 2:
+        same = [p for p in pools if p[2] == len(b)]
+        if same:
+            c = sum(1 for p0, z, pc in same for o in range(0, z - pc + 1, pc) if img_bytes(img, p0 + o, pc) == b)
+            return ("its piece", None) if c == 1 else (None, "missing" if c == 0 else "in more than one place")
+    c, _ = img.count(b, 2, lstart=bool(f & 4))
+    if c == 1:
+        return "its window", None
+    if c == 2 and text and f & 4 and b[-1] == 0:
+        return "its window (identical twins, the first taken)", None
+    if rule and text and k != 2 and any(lo <= x < lo + z for lo, z in strings) and \
+            (b[at - 1] == 0 if at > 0 else f & 4) and b.find(b"\0", at) >= 0:
+        lit = b[at:b.index(b"\0", at) + 1]
+        if img.count(lit, 1, lstart=True)[0] or img.count(lit, 1)[0]:
+            return "its literal", None
+    if not text and k != 2 and 0 < at and len(b) - at >= 8 and len(set(b[at:])) > 1 and x & 0xFFF:
+        cf, _ = img.count(b[at:], FWD_PLACES + 1)
+        if cf == 1:
+            return "its bytes from the word on (not proven)", None
+    return None, "missing" if c == 0 else "in more than one place"
+
+
+def img_bytes(img, x, n):
+    sp = img.at(x)
+    return sp[2][x - sp[0]:x - sp[0] + n] if sp is not None and x + n <= sp[1] else b""
+
+
+def show(b, at):
+    t = b[at:].split(b"\0", 1)[0][:40]
+    return t.decode("latin-1").encode("unicode_escape").decode()
+
+
+def gate_rohold(root, name, syms, so, new_root, fails):
+    """the gate's class of the read-only windows the release's states hold by construction (its
+    table's rohold.z): each the load would refuse here fails, unless code_changes.txt records it
+    ('window <table> <word>'); returns the rows judged"""
+    p = os.path.join(root, name, "rohold.z")
+    if not os.path.isfile(p):
+        print("state_legacy_table: gate:   read-only windows not judged: the table %s records none (rohold.z: "
+              "tables built with --map from v0.12.2's on)" % name)
+        return 0
+    rows = rohold_unpack(open(p, "rb").read())
+    strings = manifest_strings(open(os.path.join(root, name, "manifest.txt")).read())
+    h = os.path.join(new_root, "port", "platform", "state_xbuild.h")
+    rule = os.path.isfile(h) and LITERAL_RULE in open(h, errors="replace").read()
+    img = RoImage(so, syms)
+    pools = pool_rows(syms)
+    rec = recorded_lines(root, name, "window")
+    how, bad = {}, 0
+    for row in rows:
+        k, x, a, f, b, maker = row
+        ok, why = rohold_place(row, img, pools, strings, rule)
+        if ok is not None:
+            how[ok] = how.get(ok, 0) + 1
+            continue
+        key = "%x" % x
+        what = ("the text \"%s\"" % show(b, x - a) if k == 1 else
+                "the merged constant at 0x%x (%d bytes)" % (a, len(b)) if k == 2 else
+                "the read-only data at 0x%x (%d bytes)" % (a, len(b)))
+        if key in rec:
+            print("state_legacy_table: gate:   recorded in %s: %s's %s at 0x%x" % (CHANGES, name, what, x))
+            continue
+        bad += 1
+        fails.append(key)
+        print("state_legacy_table: gate: FAIL %s's %s at 0x%x (held by construction: %s) is %s here: its states "
+              "holding it take their checkpoint ('%s is %s here'); if on purpose, record 'window %s %s' in "
+              "port/state_legacy/%s" % (name, what, x, maker, why, what, why, name, key, CHANGES))
+    kinds = [sum(1 for r in rows if r[0] == i) for i in range(3)]
+    print("state_legacy_table: gate against %s: read-only windows its states hold by construction: %d (%d texts, "
+          "%d data, %d merged constants), %d unrecorded failures; found by %s; the load's literal rule %s "
+          "(%d merged strings ranges of %s)" % (
+              name, len(rows), kinds[1], kinds[0], kinds[2], bad,
+              ", ".join("%s %d" % kv for kv in sorted(how.items())) or "none",
+              "on (%s)" % LITERAL_RULE.split()[1] if rule else "off: this tree's state_xbuild.h has no " +
+              LITERAL_RULE.split()[1], len(strings), name))
+    return len(rows)
 
 
 def main():
@@ -1727,6 +2172,9 @@ def main():
     b.add_argument("--hashes-only", action="store_true",
                    help="record 3: no symbol file (every table but the newest release's: the gate reads it)")
     b.add_argument("--out", default=os.path.join(ROOT, "port/state_legacy"))
+    b.add_argument("--map", help="the release's link map (dist/stage/android/ico_pc.map of its package): its "
+                   "merged strings (the manifest's strings lines) and, without --hashes-only, rohold.z")
+    b.add_argument("--root-tree", default=ROOT, help="the source tree the map's game objects are named from")
     c = sub.add_parser("check")
     c.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     k = sub.add_parser("apkcheck")

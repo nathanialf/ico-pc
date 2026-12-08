@@ -1081,6 +1081,12 @@ names another layout before any other reason. Two more changes came with this wo
   comparing its address with a pointer the code computes afresh, and no game source compares a
   literal's address (`== "` found nowhere). A window into the middle of a literal, or one that
   does not end in a zero byte, is still refused when found twice.
+- A text window found nowhere, or more than once, whose word lay in the saving build's merged
+  strings (its legacy table's `strings` lines, `port/state_legacy/README.md`), is found again by
+  its whole literal: the bytes from the word to the first zero byte, at a literal start, else as
+  the tail of a longer literal. The linker orders the merged literals anew whenever one is added,
+  so a short text's window (its neighbours) can be gone while the text is not. Every literal there
+  is a whole C string, so any copy reads the same.
 - `port/data/reserved/tables.c` reproduces the released builds' loader statics (names, sizes,
   kinds and order) in the game's bss, so the layout hash is again `0x7e3463baa76b43a8`. Its
   function `ico_tables_room`, which `state_host.c` calls so the archive member joins the link,
@@ -1581,7 +1587,8 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: slot N refused: word I of X named by nothing: ...` (the same words) | a load refused for words nothing names, from a version 3 state's list, before the `refused` line |
 | `state: symbols: N functions, M data symbols, K game data items (layout <hash>) from <file> in T ms, S KB; the code 0x..-0x.. from <its code sections\|the loader's segments (it names no code section)> (C sections)`, or `state: symbols: none (<file>: <why>); a state saved here loads only into this build, and no other build's state loads here` | once, at the first save, load or listing that needs the table |
 | `state: slot N was saved by version <v>, this is <v>: everything it points into is unchanged here, so it is translated (U functions, D data symbols, K start-up values and texts, S spans, P points; L dead-frame words without one; X words naming nothing kept as numbers, first 0x..)` and, after the `loaded` line, `state: slot N from version <commit>: M program words in dead stack frames had no translation and were left as they were (first 0x..); 0 in live memory` | a load of another build's state |
-| `state: slot N: P pointers into merged constants found again by their whole constant; G variables grown at their end since it was saved, their old bytes where they were (<first>: <name> (<old> -> <new> bytes), or none); W variables found by the name the symbol file's was lines give them here` | a load of another build's state that used either rule |
+| `state: slot N: P pointers into merged constants found again by their whole constant; G variables grown at their end since it was saved, their old bytes where they were (<first>: <name> (<old> -> <new> bytes), or none); W variables found by the name the symbol file's was lines give them here; L texts found again by their whole literal (the saving build's merged strings)` | a load of another build's state that used any of these rules |
+| `state: the legacy table <name> gives no merged strings (<why>\|a table built before they were recorded): its version's texts are found by their windows alone` | the first probe of a state whose version's table has no `strings` lines (once per table in a row) |
 | `state: slot N (saved by <commit>) loads here`, or `... cannot be loaded here: <v> -> <v>: <blocker>` | each listing, per slot of another build |
 | `state: slot N cannot be moved into this run exactly: the <program's image\|arena\|fiber pool> it was saved with (0x..-0x..) lies elsewhere now (+0x..) and its addresses' upper half 0x.. is below 0x10, where the game's own pairs of numbers read as addresses in it (W words of the saved arena lie in it; which of them are addresses cannot be told), so nothing is moved and it continues from its checkpoint` | a load refused before its restore ([Relocation](#relocation)); the checkpoint's line follows |
 | `state: slot N from version V: K values in its data lie inside that version's code at no function's start, numbers next to a small integer rather than addresses (first 0x.., last 0x..): kept as they are`, or `state: slot N: <why>: it continues from its checkpoint` | a load of another build's state from an image below 0x10 (Windows; [Across versions](#across-versions)) |

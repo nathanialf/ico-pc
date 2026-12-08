@@ -368,6 +368,21 @@ int main(int argc, char **argv)
     check_table3(&d, "v0.12.0-android", "v0.11.16-843-gb25a043a05");
     check_table3(&d, "v0.12.1-android", "v0.12.0-504-g918e4ec717");
     check_table3(&d, "v0.12.2-android", "v0.12.1-150-g892ba242fc");
+    /* the merged strings (the load's literal rule): v0.12.2's table was built with its link
+       map (one strings line, the release's <internal>:(.rodata.str1.1)); v0.12.1's was not */
+    {
+        uint64_t lo[ICO_LEGACY_STRINGS_MAX], hi[ICO_LEGACY_STRINGS_MAX];
+        char why[200];
+        int n = ico_legacy_strings(dir_read, &d, "v0.12.2-android", lo, hi, ICO_LEGACY_STRINGS_MAX,
+                                   why, sizeof why);
+
+        CHECK(n == 1 && lo[0] == 0x1f4fb0u && hi[0] == 0x1f4fb0u + 0x12b754u,
+              "v0.12.2-android: its merged strings 0x1f4fb0-0x320704 (%d ranges: %s)", n,
+              n < 0 ? why : "");
+        CHECK(ico_legacy_strings(dir_read, &d, "v0.12.1-android", lo, hi, ICO_LEGACY_STRINGS_MAX,
+                                 why, sizeof why) == 0,
+              "v0.12.1-android: no strings lines");
+    }
     /* no table: another platform's, an unknown commit, no index */
     CHECK(ico_legacy_find(dir_read, &d, "windows-x64", "v0.11.7-68-gaeb00e6100", found,
                           sizeof found) == 0,

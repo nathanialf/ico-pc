@@ -132,4 +132,16 @@ struct IcoSymTab *ico_legacy_symtab(const IcoLegacyTable *t, const struct IcoSym
    *lo was zero), else 0. */
 int ico_legacy_run(const IcoLegacyTable *t, uint64_t off, uint64_t *lo, uint64_t *hi, int *lstart);
 
+/* The version's merged strings (the linker's SHF_MERGE | SHF_STRINGS
+   sections, from its link map), as its manifest's "strings <offset> <size>"
+   lines give them (hexadecimal, offsets from the image start; tables built
+   from v0.12.3's rule on, tools/state_legacy_table.py build --map): up to
+   max ranges into lo[] and hi[] (each [lo, hi)); their count, 0 when the
+   manifest has none, -1 with why when it cannot be read or a line is
+   damaged.  A load finds a text window inside one by its literal alone
+   (state_xbuild.h ICO_XB_LITERAL_RULE). */
+#define ICO_LEGACY_STRINGS_MAX 8
+int ico_legacy_strings(IcoLegacyRead rd, void *user, const char *name, uint64_t *lo, uint64_t *hi,
+                       int max, char *why, size_t why_n);
+
 #endif /* ICO_PLATFORM_STATE_LEGACY_H */
