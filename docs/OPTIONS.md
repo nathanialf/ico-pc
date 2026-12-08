@@ -1027,13 +1027,42 @@ up your data** already does).
 
 ## Achievements
 
-The list of achievements and what each one asks. Secret ones show as ???
-until you earn them. You cannot earn achievements while Developer mode is
-on. The
-[difficulty](#difficulty) you play on does not matter: no difficulty row
-switches achievements off. One secret achievement cannot be earned on the North American disc,
-the August 2001 preview or the June 2001 demo: those versions of the game
-do not have what it asks for.
+The game's achievements are the 32 that
+[RetroAchievements](https://retroachievements.org), a free website that
+keeps achievements for older games, has for ICO. The list shows them in
+RetroAchievements' order, with what each one asks and how many points it is
+worth on the line under the list. The game keeps track of them by itself on
+every disc, with no account and no internet. You cannot earn achievements
+while Developer mode is on. The [difficulty](#difficulty) you play on does
+not matter: no difficulty row switches achievements off.
+
+**Two marks on every row.** The column **Game** shows whether you have
+earned the achievement in this game, and the column **Account** whether
+your RetroAchievements account has it: a filled circle for earned, an empty
+circle for not yet. The **Account** column shows a dash where it has
+nothing to show: while you are not signed in, on a disc RetroAchievements
+has no set for, and for an achievement RetroAchievements does not track
+here (its line says so). The top of the page counts both, for example
+"Game 12 / 32   Account 10 / 32".
+
+- **A one-time reset.** Achievements saved from the game's earlier list
+  of 30 are cleared once, the first time the game starts with the 32, and
+  the 32 start locked. Your other records, such as how many times you
+  finished the game, are kept.
+- **Achievements already on your account** are marked earned in the game
+  too, without a pop-up, the first time the game loads RetroAchievements'
+  set after you sign in. Their line says they came from your account.
+  Signing out, or signing in with another account, never clears any.
+- Earning an achievement in the game does not add it to your account.
+  Your account only gets achievements you earn while you are signed in.
+- Three achievements cannot be earned on the North American disc, the
+  August 2001 preview or the June 2001 demo (**Shortcut, Got It**,
+  **Powered by Love** and **Watermelon Sharing**): those versions of the
+  game do not have what they ask for. Their line says so.
+- The names and descriptions are in English in every language. While you
+  are signed in and the set is loaded, they are RetroAchievements' own, as
+  they are; a character the game has no letter for shows as "?". The list
+  shows text only, without the achievements' pictures.
 
 **Achievement pop-ups**, the first row of the list, is on until you turn
 it off. Off stops the pop-up when you earn an achievement. You still earn
@@ -1042,37 +1071,27 @@ page, and it is the same setting in both places.
 
 ### RetroAchievements
 
-[RetroAchievements](https://retroachievements.org) is a free website that
-keeps achievements for older games. The Achievements list has a
-RetroAchievements part after the game's own achievements. Signing in there
-with your RetroAchievements account means the achievements its community
-made for ICO are earned on your account as you play. They are separate from
-the game's own achievements, which work as before whether you sign in or
-not.
+Signing in with your RetroAchievements account means the achievements you
+earn as you play are earned on your account too.
 
 - **Casual mode only.** There is no hardcore mode and no leaderboards.
 - **The European disc only.** RetroAchievements has a set for the European
-  disc. On another disc the list says it has no set for that disc.
-- Where RetroAchievements is not available yet, its row says **Not
-  available** and its page has one line saying so.
+  disc. On another disc the game still keeps its own marks, and the
+  account's column shows a dash.
+- Where RetroAchievements is not available yet, the account row says
+  **RetroAchievements: not available** and its page has one line saying
+  so.
 
-**In the list.** Under the **RetroAchievements** heading, the first row is
-your account:
+**The account row** is the second row of the list, under Achievement
+pop-ups:
 
-- signed out, it says **Sign in**: choose it to open the sign-in page;
+- signed out, it says **RetroAchievements: Sign in**: choose it to open
+  the sign-in page;
 - signed in, it shows your user name and, once the game has loaded the
-  set, how many of its achievements you have unlocked (for example
-  "12 / 32"). Choose it for the page with **Sign out**.
+  set, how many of its achievements your account has (for example
+  "10 / 32"). Choose it for the page with **Sign out**.
 
-Once you are signed in and playing the European disc, each of the set's
-achievements follows, with its name and **Unlocked** or **Locked** for your
-account. The line under the list shows what it asks and how many points it
-is worth. Some say **Not checked**: the set has them, but the game
-cannot watch what they ask for, so they cannot be unlocked here.
-The names and descriptions come from RetroAchievements as they are, mostly
-in English; a character the game has no letter for shows as "?". The list
-shows text only, without the achievements' pictures. Back from the sign-in
-page returns to the list, on your account row.
+Back from the sign-in page returns to the list, on the account row.
 
 **Sign in.** Choose **User name** and type it, press Enter, type your
 password and press Enter again: that signs you in. (Choosing **Password**

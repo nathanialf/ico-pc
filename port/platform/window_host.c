@@ -2832,11 +2832,11 @@ open_window:
     /* Controls > Trigger stages: with a pad whose trigger is analog */
     ui_settings_set_trigger_stages_query(ico_input_sdl_axis_trigger_present);
     {
-        /* Options > Achievements' RetroAchievements section and its sign-in
-           page: the account and the set's list over port/ra/ra_host.h */
+        /* Options > Achievements: the account row, the one list's two marks
+           and the sign-in page over port/ra/ra_host.h */
         static const UiRaHost kRaHost = {ico_ra_host_status, ico_ra_host_sign_in,
-                                         ico_ra_host_sign_out, ico_ra_host_achievement_count,
-                                         ico_ra_host_achievement};
+                                         ico_ra_host_sign_out, ico_ra_host_row_count,
+                                         ico_ra_host_row};
 
         ui_settings_set_ra_host(&kRaHost);
         /* its fields typed with the platform's keyboard (window_text.c) */

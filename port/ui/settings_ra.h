@@ -63,16 +63,17 @@ extern "C" {
 
 /* The page's host: ra_host.h's calls (window_host.c installs them).
    NULL, or any of the first three missing, and the page says
-   RetroAchievements is not available (Options > Achievements then has no
-   RetroAchievements section).  status is called once a Main tick while the
-   page is up; achCount and ach (may be NULL: no set's list) while the
-   Achievements list shows its section. */
+   RetroAchievements is not available (Options > Achievements' account row
+   too).  status is called once a Main tick while the page or the
+   Achievements list is up; rowCount and row (may be NULL, or 0 rows: the
+   list then shows the port's own marks, the account's not available) while
+   the Achievements list is up. */
 typedef struct UiRaHost {
     void (*status)(IcoRaHostStatus *out);
     void (*signIn)(const char *user, const char *password);
     void (*signOut)(void);
-    unsigned (*achCount)(void);
-    int (*ach)(unsigned i, IcoRaHostAch *out);
+    unsigned (*rowCount)(void);
+    int (*row)(unsigned i, IcoRaHostRow *out);
 } UiRaHost;
 
 void ui_settings_set_ra_host(const UiRaHost *host);
@@ -131,21 +132,25 @@ int ui_settings_ra_text_area(float box[4]);
    -1 when the layout extension is full */
 int ui__ra_build(void);
 
-/* Options > Achievements' RetroAchievements section (settings.c's list
-   hooks), k the item counted from the section's first: 0 its heading, 1
-   the account row (Sign in, or signed in as the user with the set's count;
-   Cross opens this page), then the loaded set's achievements (title;
-   Unlocked, Locked or Not checked; the status line their description and
-   points).  count: the section's items (0 without a host), read again at
-   each list refresh; fill and decorate 0 for a k outside it; open: the
-   page's layout for the account row (the list's cursor row kept for Back),
-   else -1; back: 1 once after this page's Back (the list keeps its place). */
+/* Options > Achievements' items after the pop-ups switch (settings.c's
+   list hooks), k counted from 0: the account row (RetroAchievements: Sign
+   in, Signing in, or Account: the user with the account's count in column
+   B; Cross opens this page), then the one list, RetroAchievements' 32 in
+   the set's order: the title, the game's mark (column A) and the account's
+   (column B: unlocked, locked, or not available while signed out, on a disc
+   without a set or for one RetroAchievements does not check); the status
+   line says what stops a row (not on this disc, not checked), that it came
+   from the account, then the description and points.  items: how many
+   (read again at each list refresh); fill 0 for a k outside them; decorate
+   sets the header's counts for any k and the status line (empty outside
+   them); open: the page's layout for the account row (the list's cursor row
+   kept for Back), else -1; back: 1 once after this page's Back (the list
+   keeps its place). */
 struct UiListSlot;
-int ui__ra_ach_count(void);
-int ui__ra_ach_heading(int k);
-int ui__ra_ach_fill(int k, struct UiListSlot *out);
-int ui__ra_ach_decorate(int k, int headerRow, int statusRow);
-int ui__ra_ach_open(int k, int cursorRow);
+int ui__ach_items(void);
+int ui__ach_fill(int k, struct UiListSlot *out);
+void ui__ach_decorate(int k, int headerRow, int statusRow);
+int ui__ach_open(int k, int cursorRow);
 int ui__ra_ach_back(void);
 /* forgets the rows and wipes both fields (ui_settings_reset) */
 void ui__ra_reset(void);
