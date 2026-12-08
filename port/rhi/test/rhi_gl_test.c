@@ -11,8 +11,20 @@
  * path (swapchainPass: six frames on an SDL offscreen window, cleared,
  * read back and presented, with a resize).
  *
- * Exit 0 on success, 1 on a mismatch or a debug output error, 77 (skipped)
- * when no OpenGL context can be made.  ctest runs it with
+ * Then the cells of the two profiles' differences: the provoking vertex
+ * (provokingCell: a flat colour from the first vertex, or the last where
+ * RhiLimits.provokingLast says so), the depth read-back (depthReadCell:
+ * rhi_readback_texture of D32F and D32F_S8 depth, bit-exact floats; on
+ * OpenGL ES by GL_NV_read_depth, or by the backend's draw when
+ * ICO_GL_FAKE_NO_EXT=GL_NV_read_depth hides it, each path checked to have
+ * run) and every colour format's read-back (readFormatCell: an upload read
+ * back by rhi_readback_texture and by a copy into a buffer, byte for byte;
+ * OpenGL ES reads some formats wide and narrows them).
+ *
+ * ICO_RHI_BACKEND=opengles (or gles) runs every check on the OpenGL ES
+ * profile (rhi_gles, rhi_gles_31, rhi_gles_depth_draw); anything else,
+ * desktop OpenGL.  Exit 0 on success, 1 on a mismatch or a debug output
+ * error, 77 (skipped) when no OpenGL context can be made.  ctest runs it with
  * LIBGL_ALWAYS_SOFTWARE=1 and SDL_VIDEO_DRIVER=offscreen (Mesa's llvmpipe
  * in the container), and again with ICO_GL_FAKE_NO_DUAL=1 (rhi_gl_nodual). */
 #include "gl/rhi_gl.h"
@@ -20,7 +32,12 @@
 #include "rhi_test_common.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+/* the profile under test (main: ICO_RHI_BACKEND) */
+static const char *s_backend = "opengl";
+static bool s_es;
 
 /* A pass that only clears the target (and its depth), into its state for
  * a copy. */
@@ -57,7 +74,7 @@ static int copyCell(void)
 {
     enum { CW = 8, CH = 4, PITCH = 64 };
 
-    if (!rhi_create_backend("opengl")) {
+    if (!rhi_create_backend(s_backend)) {
         return 0;
     }
     RhiDeviceDesc dd = {NULL, false, true, "rhi_gl_test copies", NULL};
@@ -201,7 +218,7 @@ static int busyCell(void)
 {
     enum { BW = 16, BH = 16 };
 
-    if (!rhi_create_backend("opengl")) {
+    if (!rhi_create_backend(s_backend)) {
         return 0;
     }
     RhiDeviceDesc dd = {NULL, false, true, "rhi_gl_test busy clock", NULL};
@@ -326,6 +343,329 @@ static int swapFrame(int n, uint32_t w, uint32_t h)
     return failures;
 }
 
+/* ------------------------------------------------- the profiles' differences */
+static int startDevice(const char *what)
+{
+    if (!rhi_create_backend(s_backend)) {
+        return 0;
+    }
+    RhiDeviceDesc dd = {NULL, false, true, what, NULL};
+    return rhi_init(&dd) ? 1 : 0;
+}
+
+static int endDevice(const char *cell, int failures)
+{
+    rhi_wait_idle();
+    rhi_shutdown();
+    if (rhi_gl_debug_error_count()) {
+        rhi_test_log("FAIL %s: %u debug output error(s)\n", cell, rhi_gl_debug_error_count());
+        failures++;
+    }
+    if (!failures) {
+        rhi_test_log("rhi_gl_test: %s passed\n", cell);
+    }
+    return failures;
+}
+
+static RhiShader textShader(RhiShaderStage stage, const char *text, const char *name)
+{
+    RhiShaderDesc d;
+    memset(&d, 0, sizeof(d));
+    d.stage = stage;
+    d.bytecode = text;
+    d.bytecodeSize = strlen(text);
+    d.entryPoint = "main";
+    d.debugName = name;
+    return rhi_create_shader(&d);
+}
+
+/* A flat colour per vertex of one triangle over a 4 x 4 target (vertex 0
+ * red, 1 green, 2 blue): every pixel the provoking vertex's colour, red
+ * where flat attributes come from the first vertex (D3D's rule, every
+ * backend but OpenGL ES), blue from the last (RhiLimits.provokingLast). */
+static int provokingCell(void)
+{
+    static const char vsDesk[] =
+        "#version 430\n"
+        "layout(location = 0) flat out vec4 c;\n"
+        "void main()\n"
+        "{\n"
+        "    vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));\n"
+        "    vec4 k[3] = vec4[3](vec4(1.0, 0.0, 0.0, 1.0), vec4(0.0, 1.0, 0.0, 1.0),\n"
+        "                        vec4(0.0, 0.0, 1.0, 1.0));\n"
+        "    gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);\n"
+        "    c = k[gl_VertexID];\n"
+        "}\n";
+    static const char psDesk[] = "#version 430\n"
+                                 "layout(location = 0) flat in vec4 c;\n"
+                                 "layout(location = 0) out vec4 o;\n"
+                                 "void main()\n"
+                                 "{\n"
+                                 "    o = c;\n"
+                                 "}\n";
+    static const char vsEs[] =
+        "#version 320 es\n"
+        "layout(location = 0) flat out highp vec4 c;\n"
+        "void main()\n"
+        "{\n"
+        "    vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));\n"
+        "    vec4 k[3] = vec4[3](vec4(1.0, 0.0, 0.0, 1.0), vec4(0.0, 1.0, 0.0, 1.0),\n"
+        "                        vec4(0.0, 0.0, 1.0, 1.0));\n"
+        "    gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);\n"
+        "    c = k[gl_VertexID];\n"
+        "}\n";
+    static const char psEs[] = "#version 320 es\n"
+                               "precision highp float;\n"
+                               "layout(location = 0) flat in highp vec4 c;\n"
+                               "layout(location = 0) out highp vec4 o;\n"
+                               "void main()\n"
+                               "{\n"
+                               "    o = c;\n"
+                               "}\n";
+
+    enum { PW = 4, PH = 4 };
+
+    if (!startDevice("rhi_gl_test provoking vertex")) {
+        return 0;
+    }
+    int failures = 0;
+    const bool last = rhi_limits()->provokingLast;
+    if (last != s_es) {
+        rhi_test_log("FAIL provoking cell: RhiLimits.provokingLast %d on %s\n", (int)last,
+                     s_backend);
+        failures++;
+    }
+    RhiShader vs = textShader(RHI_STAGE_VERTEX, s_es ? vsEs : vsDesk, "provoking vs");
+    RhiShader ps = textShader(RHI_STAGE_FRAGMENT, s_es ? psEs : psDesk, "provoking ps");
+    RhiTexture col = rhi_create_texture(&(RhiTextureDesc){PW, PH, 1, RHI_FMT_RGBA8_UNORM,
+                                                          RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC,
+                                                          "provoking colour", 0});
+    RhiPipelineDesc pd;
+    memset(&pd, 0, sizeof(pd));
+    pd.vertex = vs;
+    pd.fragment = ps;
+    pd.topology = RHI_TOPO_TRIANGLE_LIST;
+    pd.cullNone = true;
+    pd.blend[0].writeMask = 0xF;
+    pd.colorFormats[0] = RHI_FMT_RGBA8_UNORM;
+    pd.colorCount = 1;
+    pd.debugName = "provoking";
+    RhiPipeline pipe = (vs.id && ps.id) ? rhi_create_pipeline(&pd) : (RhiPipeline){0};
+    if (!col.id || !pipe.id) {
+        rhi_test_log("FAIL provoking cell: resources (shaders %u %u, pipeline %u)\n", vs.id, ps.id,
+                     pipe.id);
+        return endDevice("provoking cell", failures + 1);
+    }
+    rhi_wait_frame();
+    RhiCommandList cl = rhi_begin_commands();
+    RhiTextureBarrier to = {col, RHI_STATE_UNDEFINED, RHI_STATE_RENDER_TARGET};
+    rhi_cmd_barrier(cl, &to, 1);
+    RhiRenderPassDesc rp;
+    memset(&rp, 0, sizeof(rp));
+    rp.color[0].texture = col;
+    rp.color[0].load = RHI_LOAD_CLEAR;
+    rp.colorCount = 1;
+    rp.width = PW;
+    rp.height = PH;
+    rhi_cmd_begin_render_pass(cl, &rp);
+    rhi_cmd_set_viewport(cl, &(RhiViewport){0.0f, 0.0f, (float)PW, (float)PH, 0.0f, 1.0f});
+    rhi_cmd_set_scissor(cl, &(RhiRect){0, 0, PW, PH});
+    rhi_cmd_set_pipeline(cl, pipe);
+    rhi_cmd_draw(cl, 3, 0, 1);
+    rhi_cmd_end_render_pass(cl);
+    RhiTextureBarrier back = {col, RHI_STATE_RENDER_TARGET, RHI_STATE_COPY_SRC};
+    rhi_cmd_barrier(cl, &back, 1);
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    uint8_t px[PW * PH * 4];
+    uint32_t pitch = 0;
+    memset(px, 0, sizeof(px));
+    const uint8_t want[4] = {last ? 0 : 255, 0, last ? 255 : 0, 255};
+    if (!rhi_readback_texture(col, RHI_ASPECT_COLOR, px, sizeof(px), &pitch)) {
+        rhi_test_log("FAIL provoking cell: readback\n");
+        failures++;
+    } else {
+        int bad = 0;
+        for (int i = 0; i < PW * PH; i++) {
+            bad += memcmp(px + i * 4, want, 4) != 0;
+        }
+        if (bad) {
+            rhi_test_log("FAIL provoking cell: %d pixels not the %s vertex's colour (first: %u %u "
+                         "%u %u)\n",
+                         bad, last ? "last" : "first", px[0], px[1], px[2], px[3]);
+            failures++;
+        }
+    }
+    rhi_destroy_pipeline(pipe);
+    rhi_destroy_shader(vs);
+    rhi_destroy_shader(ps);
+    rhi_destroy_texture(col);
+    return endDevice(
+        last ? "provoking cell (the last vertex)" : "provoking cell (the first vertex)", failures);
+}
+
+/* D32F and D32F_S8 depth cleared to a value whose float has every byte
+ * distinct, read back by rhi_readback_texture: the same bits.  On OpenGL ES
+ * the path is checked as well: the backend's draw where
+ * ICO_GL_FAKE_NO_EXT names GL_NV_read_depth (or the driver lacks it),
+ * glReadPixels otherwise. */
+static int depthReadCell(void)
+{
+    enum { DW = 8, DH = 4 };
+
+    if (!startDevice("rhi_gl_test depth read")) {
+        return 0;
+    }
+    int failures = 0;
+    const float z = 0.3141592f;
+    const RhiFormat formats[2] = {RHI_FMT_D32F, RHI_FMT_D32F_S8};
+    const RhiTexture noTex = {0};
+    for (int f = 0; f < 2; f++) {
+        RhiTexture dep = rhi_create_texture(&(RhiTextureDesc){
+            DW, DH, 1, formats[f], RHI_TEX_DEPTH_STENCIL | RHI_TEX_COPY_SRC, "depth read", 0});
+        if (!dep.id) {
+            rhi_test_log("FAIL depth read cell: format %d not made\n", (int)formats[f]);
+            failures++;
+            continue;
+        }
+        rhi_wait_frame();
+        RhiCommandList cl = rhi_begin_commands();
+        clearPass(cl, noTex, (const float[4]){0, 0, 0, 0}, dep, z, DW, DH);
+        rhi_end_commands(cl);
+        rhi_submit(cl);
+        float got[DW * DH];
+        uint32_t pitch = 0;
+        memset(got, 0, sizeof(got));
+        int bad = 0;
+        if (!rhi_readback_texture(dep, RHI_ASPECT_DEPTH, got, sizeof(got), &pitch) ||
+            pitch != DW * 4) {
+            rhi_test_log("FAIL depth read cell: format %d: readback (pitch %u)\n", (int)formats[f],
+                         pitch);
+            failures++;
+        } else {
+            for (int i = 0; i < DW * DH; i++) {
+                bad += memcmp(&got[i], &z, 4) != 0;
+            }
+            if (bad) {
+                rhi_test_log("FAIL depth read cell: format %d: %d values wrong (first %.9g)\n",
+                             (int)formats[f], bad, (double)got[0]);
+                failures++;
+            }
+        }
+        rhi_destroy_texture(dep);
+    }
+    if (s_es) {
+        const char *fake = getenv("ICO_GL_FAKE_NO_EXT");
+        const bool hidden = fake && strstr(fake, "GL_NV_read_depth") != NULL;
+        const uint32_t draws = rhi_gl_es_depth_draws();
+        const bool byRead = rhi_gl_es_reads_depth();
+        if ((hidden && (byRead || draws < 2u)) || (byRead && draws != 0u) ||
+            (!byRead && draws < 2u)) {
+            rhi_test_log(
+                "FAIL depth read cell: GL_NV_read_depth %s, glReadPixels path %d, %u draws\n",
+                hidden ? "hidden" : "offered", (int)byRead, draws);
+            failures++;
+        } else {
+            rhi_test_log("rhi_gl_test: depth read on OpenGL ES by %s (%u draws)\n",
+                         byRead ? "GL_NV_read_depth" : "the backend's draw", draws);
+        }
+    }
+    return endDevice("depth read cell", failures);
+}
+
+/* Every colour format the backend has (not BC): a 4 x 2 upload of known
+ * bytes (halves for RGBA16F), read back by rhi_readback_texture and copied
+ * into a buffer at a row pitch wider than the rows, byte for byte. */
+static int readFormatCell(void)
+{
+    enum { RW = 4, RH = 2, RPITCH = 160 };
+
+    static const struct {
+        RhiFormat f;
+        uint32_t texel;
+        bool half;
+    } k[] = {
+        {RHI_FMT_RGBA8_UNORM, 4, false},  {RHI_FMT_RGBA8_UINT, 4, false},
+        {RHI_FMT_R8_UNORM, 1, false},     {RHI_FMT_R8_UINT, 1, false},
+        {RHI_FMT_R16_UINT, 2, false},     {RHI_FMT_RGBA16F, 8, true},
+        {RHI_FMT_BGRA8_UNORM, 4, false},  {RHI_FMT_R32_UINT, 4, false},
+        {RHI_FMT_RGBA32_UINT, 16, false}, {RHI_FMT_RGBA16_UINT, 8, false},
+    };
+
+    if (!startDevice("rhi_gl_test read formats")) {
+        return 0;
+    }
+    int failures = 0;
+    RhiBuffer up = rhi_create_buffer(
+        &(RhiBufferDesc){4096, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "read formats upload"});
+    RhiBuffer rb = rhi_create_buffer(&(RhiBufferDesc){4096, RHI_BUF_READBACK | RHI_BUF_COPY_DST,
+                                                      RHI_MEM_READBACK, "read formats readback"});
+    uint8_t *upMap = up.id ? rhi_map_buffer(up) : NULL;
+    const uint8_t *rbMap = rb.id ? rhi_map_buffer(rb) : NULL;
+    if (!upMap || !rbMap) {
+        rhi_test_log("FAIL read format cell: buffers\n");
+        return endDevice("read format cell", failures + 1);
+    }
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        const uint32_t rowBytes = RW * k[i].texel;
+        uint8_t src[RW * RH * 16];
+        for (uint32_t b = 0; b < rowBytes * RH; b++) {
+            src[b] = (uint8_t)(17u * b + 3u * (uint32_t)i + 1u);
+        }
+        if (k[i].half) { /* finite halves: 0x3000 + n, exact through a float */
+            for (uint32_t h = 0; h < rowBytes * RH / 2u; h++) {
+                const uint16_t v = (uint16_t)(0x3000u + 37u * h);
+                memcpy(src + 2u * h, &v, 2);
+            }
+        }
+        memcpy(upMap, src, (size_t)rowBytes * RH);
+        RhiTexture t = rhi_create_texture(&(RhiTextureDesc){
+            RW, RH, 1, k[i].f, RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST,
+            "read format", 0});
+        if (!t.id) {
+            rhi_test_log("FAIL read format cell: format %d not made\n", (int)k[i].f);
+            failures++;
+            continue;
+        }
+        rhi_wait_frame();
+        RhiCommandList cl = rhi_begin_commands();
+        RhiTextureBarrier toDst = {t, RHI_STATE_UNDEFINED, RHI_STATE_COPY_DST};
+        rhi_cmd_barrier(cl, &toDst, 1);
+        rhi_cmd_copy_buffer_to_texture(cl, up, 0, rowBytes, t, 0, (RhiRect){0, 0, RW, RH});
+        RhiTextureBarrier toSrc = {t, RHI_STATE_COPY_DST, RHI_STATE_COPY_SRC};
+        rhi_cmd_barrier(cl, &toSrc, 1);
+        rhi_cmd_copy_texture_to_buffer(cl, t, RHI_ASPECT_COLOR, (RhiRect){0, 0, RW, RH}, rb, 64,
+                                       RPITCH);
+        rhi_end_commands(cl);
+        rhi_submit(cl);
+        rhi_wait_idle();
+        uint8_t got[RW * RH * 16];
+        uint32_t pitch = 0;
+        memset(got, 0, sizeof(got));
+        if (!rhi_readback_texture(t, RHI_ASPECT_COLOR, got, sizeof(got), &pitch) ||
+            pitch != rowBytes || memcmp(got, src, (size_t)rowBytes * RH) != 0) {
+            rhi_test_log("FAIL read format cell: format %d: rhi_readback_texture (pitch %u; first "
+                         "bytes %02x %02x %02x %02x, want %02x %02x %02x %02x)\n",
+                         (int)k[i].f, pitch, got[0], got[1], got[2], got[3], src[0], src[1], src[2],
+                         src[3]);
+            failures++;
+        }
+        for (uint32_t y = 0; y < RH; y++) {
+            if (memcmp(rbMap + 64 + (size_t)y * RPITCH, src + (size_t)y * rowBytes, rowBytes) !=
+                0) {
+                rhi_test_log("FAIL read format cell: format %d: the copy into a buffer, row %u\n",
+                             (int)k[i].f, y);
+                failures++;
+                break;
+            }
+        }
+        rhi_destroy_texture(t);
+    }
+    rhi_destroy_buffer(up);
+    rhi_destroy_buffer(rb);
+    return endDevice("read format cell", failures);
+}
+
 /* The window path on an SDL offscreen window: 0 passed, 1 failed, 77 no
  * OpenGL window. */
 static int swapchainPass(void)
@@ -343,7 +683,7 @@ static int swapchainPass(void)
     }
     int failures = 0;
     RhiDeviceDesc dd = {win, true, true, "rhi_gl_test swapchain", NULL};
-    if (!rhi_create_backend("opengl") || !rhi_init(&dd)) {
+    if (!rhi_create_backend(s_backend) || !rhi_init(&dd)) {
         rhi_test_log("FAIL swapchain: rhi_init with a window failed (see above)\n");
         SDL_DestroyWindow(win);
         SDL_Quit();
@@ -399,7 +739,13 @@ static int swapchainPass(void)
 
 int main(int argc, char **argv)
 {
-    const RhiTestConfig cfg = {"opengl", "rhi_gl_test", true, NULL, rhi_gl_debug_error_count};
+    const char *want = getenv("ICO_RHI_BACKEND");
+    if (want && (strcmp(want, "opengles") == 0 || strcmp(want, "gles") == 0)) {
+        s_backend = "opengles";
+        s_es = true;
+    }
+    const RhiTestConfig cfg = {s_backend, s_es ? "rhi_gl_test (OpenGL ES)" : "rhi_gl_test", true,
+                               NULL, rhi_gl_debug_error_count};
     if (argc > 1 && strcmp(argv[1], "stores") == 0) {
         /* rhi_gl_stores: the vertex shaders' stores (rhi_test_stores.c): 77
            until the OpenGL backend reports them (RhiLimits.vertexStores) */
@@ -419,6 +765,9 @@ int main(int argc, char **argv)
     int failures = rc != 0;
     failures += copyCell();
     failures += busyCell();
+    failures += provokingCell();
+    failures += depthReadCell();
+    failures += readFormatCell();
     const int swap = swapchainPass();
     failures += swap == 1;
     if (failures) {

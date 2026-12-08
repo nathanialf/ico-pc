@@ -156,6 +156,22 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_glsl_es COMMAND rhi_gl_glsl_es_test)
 endif()
 
+# --- The OpenGL ES profile's pure parts (CPU only, every target) --------------
+# gl/gl_es_needs.c (the requirements and their lines on made-up devices: a
+# full 3.2 device, a 3.1 device with every extension, each hard item missing,
+# no vertex storage blocks, GL_OES_gpu_shader5 alone through gl_glsl.c's 3.1
+# rewrite), gl/gl_es_pixels.c (each colour format's read-back plan and the
+# CPU narrowing) and gl/gl_es_iface.c (the stages' varyings paired)
+# (test/rhi_gl_es_needs_test.c)
+add_executable(rhi_gl_es_needs_test test/rhi_gl_es_needs_test.c gl/gl_es_needs.c
+               gl/gl_es_pixels.c gl/gl_es_iface.c gl/gl_glsl.c)
+target_include_directories(rhi_gl_es_needs_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rhi_gl_es_needs_test PRIVATE ico_miniz)
+target_compile_options(rhi_gl_es_needs_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_es_needs COMMAND rhi_gl_es_needs_test)
+endif()
+
 # --- The OpenGL backend's fence wait with a limit (CPU only, every target) -----
 # gl/gl_sync_wait.c: gl_device.c's gl_wait_sync held to the GPU hang limit
 # in slices with the window's pump between them, on a stub fence and a fake
@@ -597,6 +613,10 @@ if(_ico_have_gl_lib)
         gl/gl_compile.c
         gl/gl_cpu_clock.c
         gl/gl_device.c
+        gl/gl_es_iface.c
+        gl/gl_es_needs.c
+        gl/gl_es_pixels.c
+        gl/gl_es_read.c
         gl/gl_glsl.c
         gl/gl_loader.c
         gl/gl_pipeline.c
@@ -1274,6 +1294,42 @@ if(_ico_have_gl)
                 set_tests_properties(rhi_gl_compile_hold_${_mode} PROPERTIES SKIP_RETURN_CODE 77)
             endif()
         endforeach()
+        if(_ico_have_gles)
+            # rhi_gles: the same program on the OpenGL ES profile
+            # (ICO_RHI_BACKEND=opengles): every cell, the copies, the busy
+            # clock, the provoking vertex (the last), the depth read by
+            # GL_NV_read_depth, every colour format's read-back, the
+            # swapchain; ICO_GL_EXPECT_CONTEXT=es3.2 ends the run with exit
+            # code 3 on any other context, and no skip code is taken (llvmpipe
+            # offers OpenGL ES 3.2 with every hard requirement)
+            set(_ico_gles_env ${_ico_gl_test_env} "ICO_RHI_BACKEND=opengles")
+            add_test(NAME rhi_gles COMMAND rhi_gl_test)
+            set_tests_properties(rhi_gles PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2" LABELS "rhi;gles")
+            # rhi_gles_depth_draw: the depth read by the backend's draw
+            # (GL_NV_read_depth read away from the driver's list), the cell
+            # checking that the draw path ran
+            add_test(NAME rhi_gles_depth_draw COMMAND rhi_gl_test)
+            set_tests_properties(rhi_gles_depth_draw PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_NO_EXT=GL_NV_read_depth"
+                                 LABELS "rhi;gles")
+            # rhi_gles_31: llvmpipe held to OpenGL ES 3.1 (Mesa's override):
+            # the 3.2 request refused, the 3.1 context made, every 3.2
+            # feature from its extension, the shaders' version line rewritten
+            add_test(NAME rhi_gles_31 COMMAND rhi_gl_test)
+            set_tests_properties(rhi_gles_31 PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};MESA_GLES_VERSION_OVERRIDE=3.1;ICO_GL_EXPECT_CONTEXT=es3.1"
+                                 LABELS "rhi;gles")
+            # rhi_gles_refused (test/rhi_gles_refused.cmake): two hard
+            # extensions read away: the start refused naming both (exit 77
+            # and the lines, or a failure)
+            add_test(NAME rhi_gles_refused
+                     COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rhi_gl_test>
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_refused.cmake")
+            set_tests_properties(rhi_gles_refused PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_FAKE_NO_EXT=GL_EXT_clip_control,GL_NV_shader_noperspective_interpolation"
+                                 LABELS "rhi;gles")
+        endif()
         # rhi_vk_stores' twin (rhi_test_stores.c): SKIP (77) while the OpenGL
         # backend reports no vertex stores, which also checks that its store
         # bracket refuses
@@ -1291,8 +1347,9 @@ endif()
 
 # rhi_gl_profile_test: the OpenGL library's OpenGL ES profile through the
 # real dispatcher, without a context: "opengles" listed last, "gles" gives
-# RHI_BACKEND_OPENGL_ES, rhi_init refuses with its one line (no device code
-# yet), "opengl" the desktop profile again. Where the build lists OpenGL ES.
+# RHI_BACKEND_OPENGL_ES, rhi_init on SDL's dummy video driver fails at the
+# context's window (not the refusal of the build before the ES device code),
+# "opengl" the desktop profile again. Where the build lists OpenGL ES.
 if(_ico_have_gles)
     add_executable(rhi_gl_profile_test test/rhi_gl_profile_test.c)
     target_compile_options(rhi_gl_profile_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
@@ -1301,6 +1358,42 @@ if(_ico_have_gles)
     ico_copy_sdl3_dll(rhi_gl_profile_test)
     if(ICO_RUN_TESTS)
         add_test(NAME rhi_gl_profile COMMAND rhi_gl_profile_test)
+    endif()
+    # rhi_gl_loader_es_test: the entry points' OpenGL ES column
+    # (gl/gl_loader.c gl_loader_load_es) against a resolver that answers any
+    # name, as Mesa's EGL does: the 3.2 core names, the extensions' suffixed
+    # names on 3.1 (EXT, OES, KHR), nothing fetched of the desktop-only rows;
+    # CPU only (SDL's headers and its library for the default resolver)
+    add_executable(rhi_gl_loader_es_test test/rhi_gl_loader_es_test.c gl/gl_loader.c)
+    target_include_directories(rhi_gl_loader_es_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(rhi_gl_loader_es_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                         ${ICO_PORT_WARNINGS})
+    target_link_libraries(rhi_gl_loader_es_test PRIVATE SDL3::SDL3)
+    ico_copy_sdl3_dll(rhi_gl_loader_es_test)
+    if(ICO_RUN_TESTS)
+        add_test(NAME rhi_gl_loader_es COMMAND rhi_gl_loader_es_test)
+    endif()
+    # rhi_gl_shaders_es_test (ctest shaders_glsl_es): every embedded entry
+    # with an OpenGL ES text compiled and linked on the OpenGL ES profile,
+    # the debug output on (the desktop column's twin: shaders_glsl,
+    # port/shaders/test); only where the table has the ES column, so no
+    # skip code is taken (a 77 here fails)
+    if(_ico_have_gl AND ICO_SHADERS_GLSL_ES)
+        add_executable(rhi_gl_shaders_es_test test/rhi_gl_shaders_es_test.c)
+        target_compile_options(rhi_gl_shaders_es_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                              ${ICO_PORT_WARNINGS})
+        target_link_libraries(rhi_gl_shaders_es_test PRIVATE ico_shaders ico_rhi SDL3::SDL3)
+        ico_copy_sdl3_dll(rhi_gl_shaders_es_test)
+        if(ICO_RUN_TESTS)
+            set(_env_glsl_es "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen"
+                "ICO_GL_EXPECT_CONTEXT=es3.2")
+            if(ICO_SANITIZE MATCHES "address")
+                list(APPEND _env_glsl_es "ASAN_OPTIONS=detect_leaks=0")
+            endif()
+            add_test(NAME shaders_glsl_es COMMAND rhi_gl_shaders_es_test)
+            set_tests_properties(shaders_glsl_es PROPERTIES ENVIRONMENT "${_env_glsl_es}"
+                                 LABELS "rhi;gles")
+        endif()
     endif()
 endif()
 

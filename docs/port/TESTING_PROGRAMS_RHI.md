@@ -307,9 +307,29 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   the failed-start note `OpenGL ES: it did not start.`
 - `rhi_gl_profile_test.c` (`rhi_gl_profile`, where the build lists OpenGL ES): the real library's
   ES profile through the real dispatcher without a context: `opengles` listed last, `gles` giving
-  `RHI_BACKEND_OPENGL_ES`, `rhi_init` refused at once with the line `rhi_gl: OpenGL ES: not
-  started: this build has no OpenGL ES device code yet` and the start note, `opengl` giving the
-  desktop kind again.
+  `RHI_BACKEND_OPENGL_ES`, `rhi_init` on SDL's dummy video driver failing at the context's window
+  (`rhi_gl: headless: no hidden window for the context on SDL's dummy driver`, not a refusal of the
+  profile) and the start note, `opengl` giving the desktop kind again.
+- `rhi_gl_es_needs_test.c` (`rhi_gl_es_needs`, CPU): the OpenGL ES requirement lines and verdicts
+  (`port/rhi/gl/gl_es_needs.c`) on made-up devices: a full 3.2 device modelled on an Adreno 640, a
+  3.1 device with every extension, each hard item missing alone, no vertex storage blocks,
+  `GL_OES_gpu_shader5` alone through the 3.1 rewrite; each colour format's read-back plan and the
+  CPU narrowing (`gl_es_pixels.c`); the varyings' parse, comparison and padding (`gl_es_iface.c`).
+- `rhi_gl_loader_es_test.c` (`rhi_gl_loader_es`, CPU): the loader's ES column against a resolver
+  that answers any name (as Mesa's EGL does): the 3.2 core names, the EXT, OES and KHR names on
+  3.1, no doubled suffix, nothing fetched of the desktop-only rows, a missing core entry failing
+  the load.
+- `rhi_gl_test.c` on the ES profile (`ICO_RHI_BACKEND=opengles`): `rhi_gles` (llvmpipe's OpenGL ES
+  3.2), `rhi_gles_depth_draw` (`ICO_GL_FAKE_NO_EXT=GL_NV_read_depth`: the depth read by the draw,
+  the cell checking the draw ran), `rhi_gles_31` (`MESA_GLES_VERSION_OVERRIDE=3.1`); its ES cells
+  are the provoking vertex (the last on ES, the first on desktop), the depth read-back of D32F and
+  D32F_S8 bit for bit, and every colour format's read-back and copy to a buffer at a wide pitch.
+  The MSAA cell is skipped on ES (its resolve shader has no ES text).
+- `rhi_gles_refused.cmake` (`rhi_gles_refused`): `rhi_gl_test` on the ES profile with
+  `GL_EXT_clip_control` and `GL_NV_shader_noperspective_interpolation` read away: exit 77, the
+  requirement line's two MISSING items and the refusal line naming both.
+- `rhi_gl_shaders_es_test.c` (`shaders_glsl_es`): every embedded entry with an ES text compiled and
+  linked on the ES profile with the debug output on (exit 77 for a table without the ES column).
 - `rhi_vk_pass_row_test.c`: the render pass driver row (`port/rhi/rhi_pass_row.c`), pure: Intel's
   Windows driver (driver id 5, or no id on a Windows build) at Vulkan 1.3.215 (the issue 123
   report's HD 530 on 101.2125), 1.3.200 and 1.2.182 takes `VkRenderPass` objects; 1.3.216, 1.3.289

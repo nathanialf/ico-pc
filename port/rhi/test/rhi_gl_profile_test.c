@@ -5,10 +5,13 @@
  *
  *  - "opengles" is listed last; "gles" selects it and the library's
  *    rhi_backend answers RHI_BACKEND_OPENGL_ES ("OpenGL ES");
- *  - its rhi_init refuses at once, before any window or context, with the
- *    one line "rhi_gl: OpenGL ES: not started: this build has no OpenGL ES
- *    device code yet" (gl_device.c), and the failed-start box's note is
- *    OpenGL ES's;
+ *  - its rhi_init goes as far as the window for its context: on SDL's
+ *    dummy video driver (SDL_VIDEO_DRIVER=dummy, set here: no OpenGL) it
+ *    fails there, naming the driver ("headless: no hidden window for the
+ *    context on SDL's dummy driver", gl_device.c), without the refusal of
+ *    the build before the ES device code ("OpenGL ES: not started: this
+ *    build has no OpenGL ES device code yet"), and the failed-start box's
+ *    note is OpenGL ES's;
  *  - "opengl" selects the desktop profile again (RHI_BACKEND_OPENGL), no
  *    rhi_init needed.
  *
@@ -17,6 +20,7 @@
 #include "rhi.h"
 #include "rhi_start_note.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #if !defined(_WIN32)
 #include <fcntl.h>
@@ -35,7 +39,9 @@ static int s_fail;
         }                                                                                          \
     } while (0)
 
-#define REFUSAL "rhi_gl: OpenGL ES: not started: this build has no OpenGL ES device code yet\n"
+/* the line of the build before the ES device code: never again */
+#define OLD_REFUSAL "OpenGL ES: not started"
+#define NO_WINDOW "rhi_gl: headless: no hidden window for the context on SDL's dummy driver"
 
 /* rhi_init with stderr caught into out (cap bytes, NUL-terminated); "" where
    it cannot be caught (Windows: the test is built there, not run) */
@@ -70,6 +76,13 @@ static bool initCaught(char *out, size_t cap)
 
 int main(void)
 {
+    /* no OpenGL anywhere: the start fails at its window (the environment
+       outranks the backend's own "offscreen" hint) */
+#if defined(_WIN32)
+    _putenv("SDL_VIDEO_DRIVER=dummy");
+#else
+    setenv("SDL_VIDEO_DRIVER", "dummy", 1);
+#endif
     uint32_t n = 0;
     while (rhi_backend_name(n) != NULL) {
         n++;
@@ -85,9 +98,13 @@ int main(void)
 
     rhi_start_note_reset();
     char said[1024];
-    CHECK(!initCaught(said, sizeof said), "OpenGL ES started without its device code");
+    CHECK(!initCaught(said, sizeof said), "OpenGL ES started on SDL's dummy driver");
 #if !defined(_WIN32)
-    CHECK(strstr(said, REFUSAL) != NULL, "the refusal line is missing: \"%s\"", said);
+    CHECK(strstr(said, OLD_REFUSAL) == NULL,
+          "the refusal of the build before the ES device code: "
+          "\"%s\"",
+          said);
+    CHECK(strstr(said, NO_WINDOW) != NULL, "the window line is missing: \"%s\"", said);
 #endif
     CHECK(rhi_start_note_has("opengles"), "no note for OpenGL ES's start");
 

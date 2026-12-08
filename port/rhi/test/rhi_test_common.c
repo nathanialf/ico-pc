@@ -32,6 +32,7 @@
 #include "rhi_bind_cache.h"
 #include "rhi_test_dxil.h"
 #include "rhi_test_glsl.h"
+#include "rhi_test_glsl_es.h"
 #include "rhi_test_hlsl.h"
 #include "rhi_test_spv.h"
 #include "ico_thread.h"
@@ -1054,6 +1055,12 @@ static void msaaCell(const Ctx *c)
     const RhiLimits *lim = rhi_limits();
     const RhiFormat CF = RHI_FMT_RGBA8_UNORM, DF = RHI_FMT_D32F_S8;
     const uint8_t red[4] = {255, 0, 0, 255}, green[4] = {0, 255, 0, 255};
+    if (!c->psDepthResolve.id) {
+        rhi_test_log("SKIP %s: the multisample cell (no ps_depth_resolve on this backend: ESSL "
+                     "has no textureSamples)\n",
+                     s_label);
+        return;
+    }
     for (uint32_t n = 2u; n <= 8u; n *= 2u) {
         if ((lim->msaaCounts & n) == 0u) {
             rhi_test_log("SKIP %s: %u samples (msaaCounts 0x%x)\n", s_label, n, lim->msaaCounts);
@@ -2155,7 +2162,7 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
     }
     /* rhi_vk_nodual, rhi_gl_nodual */
     const char *fakeDualName =
-        rhi_backend() == RHI_BACKEND_OPENGL ? "ICO_GL_FAKE_NO_DUAL" : "ICO_VK_FAKE_NO_DUAL";
+        rhi_backend_is_gl(rhi_backend()) ? "ICO_GL_FAKE_NO_DUAL" : "ICO_VK_FAKE_NO_DUAL";
     const char *fake = getenv(fakeDualName);
     if (dual && fake && fake[0] && fake[0] != '0') {
         rhi_test_log("FAIL %s set but dualSourceBlend reported\n", fakeDualName);
@@ -2167,9 +2174,9 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
     /* the destination read (dstReadCell): reported, and off when faked off */
     rhi_test_log("%s: destination read: fragmentInterlock %d, rov %d, rasterOrderAttachment %d\n",
                  s_label, lim->fragmentInterlock, lim->rov, lim->rasterOrderAttachment);
-    const char *fakeDst = getenv(rhi_backend() == RHI_BACKEND_D3D12    ? "ICO_DX_FAKE_NO_DST"
-                                 : rhi_backend() == RHI_BACKEND_OPENGL ? "ICO_GL_FAKE_NO_DST"
-                                                                       : "ICO_VK_FAKE_NO_DST");
+    const char *fakeDst = getenv(rhi_backend() == RHI_BACKEND_D3D12 ? "ICO_DX_FAKE_NO_DST"
+                                 : rhi_backend_is_gl(rhi_backend()) ? "ICO_GL_FAKE_NO_DST"
+                                                                    : "ICO_VK_FAKE_NO_DST");
     if (fakeDst && fakeDst[0] && fakeDst[0] != '0' &&
         (lim->fragmentInterlock || lim->rov || lim->rasterOrderAttachment)) {
         rhi_test_log("FAIL the destination read faked off but reported\n");
@@ -2195,16 +2202,20 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
     c.layouts[1] = c.l1;
     c.layouts[2] = c.l2;
     /* the blob the backend understands: DXIL for D3D12, GLSL text for
-     * OpenGL (plain, with textSize 0: rhi.h RhiShaderDesc), SPIR-V
-     * otherwise (Direct3D 11 takes the HLSL instead: makeShader) */
+     * OpenGL (plain, with textSize 0: rhi.h RhiShaderDesc; the ES column's
+     * ESSL on OpenGL ES), SPIR-V otherwise (Direct3D 11 takes the HLSL
+     * instead: makeShader) */
     const bool dxil = rhi_backend() == RHI_BACKEND_D3D12;
     const bool glsl = rhi_backend() == RHI_BACKEND_OPENGL;
+    const bool essl = rhi_backend() == RHI_BACKEND_OPENGL_ES;
 #define BLOB(n)                                                                                    \
     (dxil   ? (const void *)dxil_##n                                                               \
      : glsl ? (const void *)glsl_##n                                                               \
+     : essl ? (const void *)glsl_es_##n                                                            \
             : (const void *)spv_##n),                                                              \
         (dxil   ? sizeof(dxil_##n)                                                                 \
          : glsl ? sizeof(glsl_##n)                                                                 \
+         : essl ? sizeof(glsl_es_##n)                                                              \
                 : sizeof(spv_##n))
     c.vs = makeShader(RHI_STAGE_VERTEX, BLOB(vs_main), "vs_main");
     c.psDual = (RhiShader){0};
@@ -2214,7 +2225,12 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
     c.psColor = makeShader(RHI_STAGE_FRAGMENT, BLOB(ps_color), "ps_color");
     c.psTex = makeShader(RHI_STAGE_FRAGMENT, BLOB(ps_tex), "ps_tex");
     c.psUint = makeShader(RHI_STAGE_FRAGMENT, BLOB(ps_uint), "ps_uint");
-    c.psDepthResolve = makeShader(RHI_STAGE_FRAGMENT, BLOB(ps_depth_resolve), "ps_depth_resolve");
+    /* OpenGL ES: no text (ESSL has no textureSamples; msaaCell skips) */
+    c.psDepthResolve = (RhiShader){0};
+    if (!essl || sizeof(glsl_es_ps_depth_resolve) > 1) {
+        c.psDepthResolve =
+            makeShader(RHI_STAGE_FRAGMENT, BLOB(ps_depth_resolve), "ps_depth_resolve");
+    }
     /* a destination-read shader only where its capability is enabled: the
      * interlock's SPIR-V declares FragmentShaderPixelInterlockEXT, which a
      * device without VK_EXT_fragment_shader_interlock enabled rejects */

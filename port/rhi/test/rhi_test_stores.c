@@ -20,6 +20,7 @@
 #include "rhi_test_common.h"
 #include "rhi_test_dxil.h"
 #include "rhi_test_glsl.h"
+#include "rhi_test_glsl_es.h"
 #include "rhi_test_spv.h"
 #include <stdint.h>
 #include <string.h>
@@ -102,14 +103,17 @@ int rhi_test_vertex_stores(const RhiTestConfig *cfg)
     }
     const bool dxil = rhi_backend() == RHI_BACKEND_D3D12;
     const bool glsl = rhi_backend() == RHI_BACKEND_OPENGL;
+    const bool essl = rhi_backend() == RHI_BACKEND_OPENGL_ES; /* the ES column (empty: no stores) */
     RhiShaderDesc sd;
     memset(&sd, 0, sizeof(sd));
     sd.stage = RHI_STAGE_VERTEX;
     sd.bytecode = dxil   ? (const void *)dxil_vs_store
                   : glsl ? (const void *)glsl_vs_store
+                  : essl ? (const void *)glsl_es_vs_store
                          : (const void *)spv_vs_store;
     sd.bytecodeSize = dxil   ? sizeof(dxil_vs_store)
                       : glsl ? sizeof(glsl_vs_store)
+                      : essl ? sizeof(glsl_es_vs_store)
                              : sizeof(spv_vs_store);
     sd.entryPoint = "vs_store";
     sd.debugName = "vs_store";

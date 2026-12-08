@@ -77,6 +77,8 @@
 /* gl_glsl.c (port/rhi/gl/gl_glsl.h): the text of a table entry's deflated
  * GLSL, and its version line on a 4.2 context (rhi_gl_glsl_for_version) */
 #include "gl_glsl.h"
+/* the OpenGL ES column's storage binding points (gl_bind_point) */
+#include "gl_es_bind.h"
 
 /* ------------------------------------------------------------ formats */
 typedef struct GlFormat {
@@ -118,6 +120,7 @@ typedef struct GlTexture {
 
 typedef struct GlSampler {
     GLuint name;
+    bool filters; /* a LINEAR min, mag or mip filter (OpenGL ES depth textures take none) */
 } GlSampler;
 
 /* A separable program of one stage (glCreateShaderProgramv). */
@@ -128,6 +131,9 @@ typedef struct GlShader {
     GLuint program;
     RhiShaderStage stage;
     struct GlJob *job;
+    /* OpenGL ES: the text compiled (the pipeline pairs the stages'
+     * varyings from it: gl_es_iface.h), NULL on desktop OpenGL */
+    char *esText;
 } GlShader;
 
 typedef struct GlLayout {
@@ -200,7 +206,15 @@ typedef struct GlBindGroup {
     uint32_t dynCount;     /* the bind-time offsets it takes */
 } GlBindGroup;
 
-/* The binding point of an RHI slot of a type (the map above):
+/* the profile rhi_gl_set_profile (rhi_gl.h) recorded: OpenGL ES (gl_device.c) */
+bool gl_profile_es(void);
+
+/* gl_bind_point's answer for a storage register the OpenGL ES column has no
+ * point for (the bind group gets no entry, logged) */
+#define GL_BIND_POINT_NONE 0xFFFFu
+
+/* The binding point of an RHI slot of a type (the map above; on OpenGL ES a
+ * storage buffer at gl_es_bind.h's point instead):
  * b -> b, storage buffer t -> 16 + t (a written one, u: 16 + u), sampled texture t -> unit 16 + t,
  * storage texture u -> image unit u (the translation step takes the SPIR-V's 48 off). */
 static inline uint32_t gl_bind_point(RhiBindType type, uint32_t slot)
@@ -211,6 +225,12 @@ static inline uint32_t gl_bind_point(RhiBindType type, uint32_t slot)
         return slot;
     case RHI_BIND_STORAGE_BUFFER:
     case RHI_BIND_STORAGE_BUFFER_RW: /* u -> 16 + u (tools/spirv_to_glsl.py moves the SSBO there) */
+        if (gl_profile_es()) {
+            /* the ES column's compact points (gl_es_bind.h), GL_BIND_POINT_NONE
+               for a register it has none for */
+            const int p = gl_es_storage_point(type == RHI_BIND_STORAGE_BUFFER_RW, slot);
+            return p < 0 ? GL_BIND_POINT_NONE : (uint32_t)p;
+        }
         return GL_UNIT_STORAGE_BASE + slot;
     case RHI_BIND_STORAGE_TEXTURE:
         return GL_UNIT_IMAGE_BASE + slot;
@@ -456,12 +476,21 @@ typedef struct GlState {
     uint64_t laterWaitNs;
     /* the progress screen while the start-up set compiles (gl_start_screen.c) */
     GlStartScreen screen;
+    /* OpenGL ES (gl_device.c): the 3.2 request refused and 3.1 asked for;
+     * depth read by glReadPixels (GL_NV_read_depth), else by a draw
+     * (gl_es_read.c) and the draws made; the gpu_shader5 extension written
+     * for `precise` on 3.1 (gl_es_needs.c's pick); the shaders whose
+     * #version line was rewritten for 3.1; the vertex shaders' storage
+     * blocks (GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, or ICO_GL_FAKE_VERTEX_SSBO) */
+    bool refused32;
+    bool hasReadDepth;
+    uint32_t esDepthDraws;
+    const char *esGpuShader5;
+    uint32_t glslEsRewritten;
+    GLint vertexStorageBlocks;
 } GlState;
 
 extern GlState g_gl;
-
-/* the profile rhi_gl_set_profile (rhi_gl.h) recorded: OpenGL ES (gl_device.c) */
-bool gl_profile_es(void);
 
 #define GL_LOG(...)                                                                                \
     do {                                                                                           \
@@ -609,5 +638,48 @@ void gl_start_screen_end(void);
 /* gl_cmd.c: colour attachment 0's write mask opened through the command
  * code's raster cache (the start screen's clears of framebuffer 0) */
 void gl_cmd_open_colour_mask(void);
+
+/* gl_cmd.c: the backend is about to draw on its own (gl_es_read.c's depth
+ * read): the program pipeline and vertex array the command code shadows
+ * become unknown, the raster state OpenGL's defaults (no blend, every
+ * channel, no depth or stencil test), rasterizer discard off, the active
+ * list's viewport and scissor given again at its next use. */
+void gl_cmd_backend_draw(void);
+
+/* ------------------------------------------------------- OpenGL ES reads
+ * gl_es_read.c (its header says how).  gl_es_depth_draw: the depth texture
+ * (w x h, single-sampled) drawn into the backend's RGBA8 target as the
+ * float's bytes; true leaves that target bound as GL_READ_FRAMEBUFFER for a
+ * glReadPixels(GL_RGBA, GL_UNSIGNED_BYTE) of any region inside w x h.
+ * gl_es_read_colour / _to_buffer: a colour region of the bound read
+ * framebuffer, of RhiFormat f, into client memory (rows dstPitch apart) or
+ * a buffer (rows rowPitch apart from offset), tight where OpenGL ES allows,
+ * else wide and narrowed.  gl_es_viewport: viewport 0 (GL_OES_viewport_array,
+ * else whole pixels, a fraction logged once).  gl_es_read_shutdown: its
+ * objects, the context current. */
+bool gl_es_depth_draw(GLuint depthTex, uint32_t w, uint32_t h);
+void gl_es_read_impl(GLenum *format, GLenum *type);
+bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h, void *dst,
+                       size_t dstPitch);
+bool gl_es_read_colour_to_buffer(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h,
+                                 GLuint buffer, uint64_t offset, uint32_t rowPitch);
+void gl_es_viewport(float x, float y, float w, float h);
+void gl_es_read_shutdown(void);
+
+/* gl_pipeline.c, OpenGL ES: the programs a pipeline of the vertex shader
+ * vsId and the fragment shader fsId (0: none) draws with, their varyings
+ * made to match (gl_es_iface.h; the pairs kept until a shader of theirs
+ * goes); false when a padded program was not made (logged).
+ * gl_es_pairs_forget: the pairs of a shader being destroyed, their own
+ * programs deferred; gl_es_pairs_release: every pair (rhi_shutdown, the
+ * context current). */
+bool gl_es_pair_programs(uint32_t vsId, const GlShader *vs, uint32_t fsId, const GlShader *fs,
+                         const char *name, GLuint *vsProg, GLuint *fsProg);
+void gl_es_pairs_forget(uint32_t shaderId);
+void gl_es_pairs_release(void);
+
+/* gl_swapchain.c: the default framebuffer's back buffer as the draw buffer
+ * (glDrawBuffer(GL_BACK); glDrawBuffers on OpenGL ES) */
+void gl_draw_back(void);
 
 #endif /* PORT_RHI_GL_GL_INTERNAL_H */
