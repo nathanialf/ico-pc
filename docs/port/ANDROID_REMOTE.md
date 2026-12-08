@@ -261,6 +261,7 @@ replays keeps the status written. One `key=value` a line, in this order, the las
 | `held_frames`, `held_mb` | the frames held in memory now (not yet written by `held-save`) and their MB |
 | `held_worst` | each stage's worst so far: `<stage>@<tick>#<frame>:<ms>/<own>` joined by `,`, `ms` the score that kept it, `own` the copied frame's own GPU time (`-` until its record came), `:saved` once written, as `40@11716#11716:57.40/58.10:saved` |
 | `held_at` | each moment: `<stage>@<tick>:pending`, `:missed` (its stage went past the tick and the late bound), `:refused` (no frame could be kept), or `<stage>@<tick>#<frame>:held` / `:saved` |
+| `trial` | Android's renderer switch by a restart ([PLATFORM.md](PLATFORM.md#opengl-es-on-android)). `none`; on the trial start, `waiting-title` (the title's menu not up yet), `loading` (the moment loads), `opening` (the Graphics page awaited); then the page's countdown, `waiting-button` (it waits for the first button or tap) or `counting`. `graphics-api keep` and `revert` sent before the countdown exists are held until it does; `phone_run.py run es-switch` waits for `waiting-button` or `counting` before it sends one |
 
 **The rc paths** (`rd_rc_paths.c` `rd_rc_path`, and the window's two): `remote` and `bench` (on
 or off), then the renderer's paths behind a self-test, each `on`, `off (...)`, `failed: <its

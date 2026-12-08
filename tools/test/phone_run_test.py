@@ -1956,6 +1956,17 @@ def case_restart(root):
     f.put({"status": [status(1, main_tick=0, stage_no=0)], "pidof": ["4242"]})
     words = pr.stop_after_failure(f.phone())
     ok("still in its boot" in words and not f.get().get("sent"), "no quit in the boot: %s" % words)
+    # keep is sent once the status says the countdown exists, once
+    f.put({"status": [status(1, trial="waiting-title"), status(2, trial="opening"),
+                      status(3, trial="waiting-button"), status(4, trial="waiting-button"),
+                      status(5, trial="waiting-button", cmd_seen=1, cmd_last=1,
+                             cmd_last_state="done", cmd_last_result="kept opengles")],
+           "pidof": ["4242"]})
+    st = pr.es_answer(f.phone(hung_after=60), "keep", 10)
+    sent = f.get().get("sent", [])
+    ok(len(sent) == 1 and sent[0]["line"].endswith("graphics-api keep") and
+       st.get("cmd_last_result") == "kept opengles",
+       "keep sent once, after trial=waiting-button: %s" % sent)
     # es-switch waits for the boot's first stage before its title command
     src = open(pr.__file__).read()
     plan = src.split("def plan_es_switch", 1)[-1].split("\ndef ", 1)[0]

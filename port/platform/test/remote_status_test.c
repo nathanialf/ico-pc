@@ -138,6 +138,7 @@ static const char *const k_keys[] = {
     "held_mb",
     "held_worst",
     "held_at",
+    "trial",
     "end",
 };
 
@@ -228,10 +229,13 @@ static void text(void)
     s.heldFrames = 2;
     s.heldMb = 21;
     (void)ico_remote_status_text(&s, out, sizeof(out));
-    CHECK(strstr(out, "\nheld_mode=worst+at\nheld_frames=2\nheld_mb=21\nheld_worst=40@11716#"
-                      "11716:57.40/-,42@4430#4429:41.10/40.20\nheld_at=45@9923:pending\nend=1\n") !=
-              NULL,
-          "the held frames' lines: %s", out);
+    CHECK(
+        strstr(
+            out,
+            "\nheld_mode=worst+at\nheld_frames=2\nheld_mb=21\nheld_worst=40@11716#"
+            "11716:57.40/-,42@4430#4429:41.10/40.20\nheld_at=45@9923:pending\ntrial=none\nend=1\n") !=
+            NULL,
+        "the held frames' lines: %s", out);
     memset(s.heldMode, 0, sizeof(s.heldMode));
     memset(s.heldWorst, 0, sizeof(s.heldWorst));
     memset(s.heldAt, 0, sizeof(s.heldAt));
@@ -320,6 +324,7 @@ static void changes(void)
     FIELD(snprintf(b.heldWorst, sizeof(b.heldWorst), "40@1#1:1.00/-"), "held_worst");
     FIELD(snprintf(b.heldAt, sizeof(b.heldAt), "45@9923:missed"), "held_at");
     FIELD(b.heldFrames = 1, "held_frames");
+    FIELD(snprintf(b.trial, sizeof(b.trial), "waiting-button"), "trial");
 #undef FIELD
 }
 

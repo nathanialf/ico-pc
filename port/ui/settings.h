@@ -372,6 +372,16 @@ int ui_settings_graphics_remote_state(void);
 int ui_settings_graphics_trial_values(char *value, char *entry, unsigned n);
 void ui_settings_graphics_trial_resume(const char *prev, const char *want, const char *value,
                                        const char *entry, double secs);
+/* The trial start at the title: whether the title's menu is up (the title's
+   stage, nothing loading, faded in, the card check decided, a title menu
+   layout current: lt_switch_layout works only then);
+   ui_settings_graphics_open_page opens Options on the Graphics page over
+   it (ui_settings_reopen_page, then the switch; the layout or -1; a line);
+   ui_settings_graphics_countdown_waiting: 1 while the keep countdown waits
+   for the first button or tap, 2 while it counts, 0 without one. */
+int ui_settings_graphics_title_menu_up(void);
+int ui_settings_graphics_open_page(void);
+int ui_settings_graphics_countdown_waiting(void);
 /* One vsync passed (ui_host.c ui_host_vsync, at the popups' rate,
    popup.h): the Apply countdown, and a switch the page waits for. */
 void ui_settings_vsync(void);

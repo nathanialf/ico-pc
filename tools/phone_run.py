@@ -129,7 +129,8 @@ the game plays):
                      sent without waiting for its end (the process ends), the
                      new run followed (the status's run changes, its Main
                      tick moves), then `graphics-api --es-answer` (keep or
-                     revert) sent once the countdown takes it (revert: the
+                     revert) sent once the status says the countdown exists
+                     (trial=waiting-button or counting; revert: the
                      second restart followed too); the log's renderer lines
                      (the trial, the switch, the probe) in the summary and
                      ico-pc.log pulled into <out>/<label>/
@@ -1289,21 +1290,22 @@ ES_LINES = re.compile(r"renderer (trial|switch)|OpenGL ES on this device|Graphic
                       r"keep countdown after the restart")
 
 
-def es_answer(ph, word, timeout, tick):
-    """graphics-api keep/revert, sent again while the countdown is not up yet
-    (refused); the status at its end"""
-    t0 = time.monotonic()
-    while True:
-        try:
-            if word == "revert":
-                cid = ph.send(["graphics-api", word])
-                ph.log("command %d: graphics-api revert (the app restarts)" % cid)
-                return None
-            return ph.cmd(["graphics-api", word], timeout=timeout)[1]
-        except PhoneError as e:
-            if e.kind != "refused" or time.monotonic() - t0 >= timeout:
-                raise
-        threading.Event().wait(tick)
+# the status's trial= words once the trial start's keep countdown exists
+# (window_gfx_restart.h window_gfx_trial_word)
+ES_COUNTDOWN = ("waiting-button", "counting")
+
+
+def es_answer(ph, word, timeout):
+    """graphics-api keep/revert, sent once the status says the countdown
+    exists (trial=waiting-button or counting), not before; the status at its
+    end (None for revert: the app restarts)"""
+    ph.wait(lambda s: s.get("trial") in ES_COUNTDOWN,
+            "the trial's keep countdown (status trial=%s)" % "|".join(ES_COUNTDOWN), timeout)
+    if word == "revert":
+        cid = ph.send(["graphics-api", word])
+        ph.log("command %d: graphics-api revert (the app restarts)" % cid)
+        return None
+    return ph.cmd(["graphics-api", word], timeout=timeout)[1]
 
 
 def plan_es_switch(ph, args, steps):
@@ -1322,7 +1324,7 @@ def plan_es_switch(ph, args, steps):
     st = ph.follow_restart(run0, args.start_timeout)
     run1 = st.get("run")
     steps.append("started again (run %s)" % run1)
-    st = es_answer(ph, args.es_answer, args.helper_timeout, ph.tick)
+    st = es_answer(ph, args.es_answer, args.start_timeout)
     if args.es_answer == "revert":
         st = ph.follow_restart(run1, args.start_timeout)
         steps.append("revert: started again (run %s)" % st.get("run"))

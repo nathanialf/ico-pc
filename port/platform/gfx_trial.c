@@ -190,3 +190,84 @@ int gfx_trial_revert(GfxTrial *t, int haveState)
     t->haveState = haveState != 0;
     return 1;
 }
+
+/* --- the trial start's way to the countdown -------------------------------- */
+
+void gfx_trial_resume_begin(GfxResume *r, int loadDue)
+{
+    memset(r, 0, sizeof(*r));
+    r->step = GFX_RESUME_WAIT_TITLE;
+    r->loadDue = loadDue != 0;
+}
+
+static int resume_to(GfxResume *r, int step, unsigned tick, int action)
+{
+    r->step = step;
+    r->since = tick;
+    return action;
+}
+
+int gfx_trial_resume_next(GfxResume *r, const GfxResumeView *v)
+{
+    switch (r->step) {
+    case GFX_RESUME_WAIT_TITLE:
+        if (v->tick == 0) {
+            return GFX_RESUME_NOTHING; /* the boot: no menu exists yet */
+        }
+        if (r->since == 0) {
+            r->since = v->tick;
+        }
+        if (!r->armed && !r->loadDue) {
+            r->armed = 1;
+            return GFX_RESUME_ARM;
+        }
+        if (v->titleMenuUp) {
+            return r->loadDue ? resume_to(r, GFX_RESUME_LOADING, v->tick, GFX_RESUME_LOAD)
+                              : resume_to(r, GFX_RESUME_WAIT_PAGE, v->tick, GFX_RESUME_OPEN);
+        }
+        if (v->tick - r->since > GFX_RESUME_TITLE_TICKS) {
+            return resume_to(r, GFX_RESUME_COUNTDOWN, v->tick, GFX_RESUME_START_LATE);
+        }
+        return GFX_RESUME_NOTHING;
+    case GFX_RESUME_LOADING:
+        if (v->loaded) {
+            return resume_to(r, GFX_RESUME_WAIT_PAGE, v->tick, GFX_RESUME_NOTHING);
+        }
+        if (v->loadFailed) {
+            /* the title's Options instead: masked, then opened */
+            r->loadDue = 0;
+            r->armed = 0;
+            return resume_to(r, GFX_RESUME_WAIT_TITLE, v->tick, GFX_RESUME_NOTHING);
+        }
+        if (v->tick - r->since > GFX_RESUME_TITLE_TICKS) {
+            return resume_to(r, GFX_RESUME_COUNTDOWN, v->tick, GFX_RESUME_START_LATE);
+        }
+        return GFX_RESUME_NOTHING;
+    case GFX_RESUME_WAIT_PAGE:
+        if (v->pageShown) {
+            return resume_to(r, GFX_RESUME_COUNTDOWN, v->tick, GFX_RESUME_START);
+        }
+        if (v->tick - r->since > GFX_RESUME_PAGE_TICKS) {
+            return resume_to(r, GFX_RESUME_COUNTDOWN, v->tick, GFX_RESUME_START_LATE);
+        }
+        return GFX_RESUME_NOTHING;
+    default:
+        return GFX_RESUME_NOTHING;
+    }
+}
+
+const char *gfx_trial_resume_word(int step)
+{
+    switch (step) {
+    case GFX_RESUME_WAIT_TITLE:
+        return "waiting-title";
+    case GFX_RESUME_LOADING:
+        return "loading";
+    case GFX_RESUME_WAIT_PAGE:
+        return "opening";
+    case GFX_RESUME_COUNTDOWN:
+        return "countdown";
+    default:
+        return "none";
+    }
+}

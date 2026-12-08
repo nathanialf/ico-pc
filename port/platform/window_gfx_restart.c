@@ -29,6 +29,7 @@
 #include "settings.h"
 #include "state.h"
 #include "strings.h"
+#include "trace_host.h"    /* ico_host_main_ticks */
 #include "window_switch.h" /* ico_window_switch_running */
 #ifdef __ANDROID__
 #include "android/host_android.h"
@@ -48,9 +49,6 @@ extern int data_loading;
    refusal that passes (the disc busy) every this many ms, at most so many */
 #define GFX_LOAD_RETRY_MS 1000u
 #define GFX_LOAD_TRIES 30
-/* after the moment loaded, the Graphics page awaited this long before the
-   countdown starts anyway (the state was saved on the page) */
-#define GFX_PAGE_WAIT_MS 2000u
 
 /* the switch under way (Apply, Revert or the countdown's end) */
 enum { RS_IDLE = 0, RS_SAVING, RS_RESTART, RS_WAITING, RS_DONE };
@@ -77,8 +75,10 @@ static struct {
     int loadAsked, loadTries, loaded;
     Uint64 loadAt; /* the next try */
     Uint64 loadedAt;
-    int promptDue; /* the countdown once the page is up */
-    int titleArmed;
+    int promptDue;  /* the countdown once the page is up */
+    int loadGo;     /* the way to the countdown asked for the load (GFX_RESUME_LOAD) */
+    int loadFailed; /* the load ended otherwise: the title's Options instead */
+    GfxResume rs;   /* the way to the countdown (gfx_trial.h) */
 } s_tr;
 
 static void hook_state_done(void);
@@ -381,6 +381,7 @@ static void state_done(int action, int slot, IcoStateResult r, const char *detai
                     "the game stays at the title\n",
                     ico_state_result_text(r));
             s_tr.loadDue = 0;
+            s_tr.loadFailed = 1;
         }
     }
 }
@@ -513,10 +514,12 @@ static void restart_step(void)
     s_rs.step = RS_WAITING;
 }
 
-/* the trial start: the moment loaded at the title, then the countdown */
+/* the trial start: the moment loaded at the title, then the countdown
+   (gfx_trial.h's way: the page opens only once the title's menu is up) */
 static void trial_pump(void)
 {
     const Uint64 now = SDL_GetTicks();
+    const int menuUp = ui_settings_graphics_title_menu_up();
 
     if (s_tr.boxDue) {
         char body[UI_POPUP_TEXT];
@@ -529,44 +532,100 @@ static void trial_pump(void)
         fprintf(stderr, "window: renderer trial: the popup says %s did not start, %s kept\n",
                 s_tr.failed, s_tr.kept);
     }
-    if (s_tr.loadDue && !s_tr.loaded && !s_tr.loadAsked && now >= s_tr.loadAt && on_title() &&
-        mpegPlay == 0 && data_loading == 0) {
+    /* the moment's load: at the title's menu (never in the boot), asked by
+       the way to the countdown when there is one */
+    if (s_tr.loadDue && !s_tr.loaded && !s_tr.loadAsked && now >= s_tr.loadAt &&
+        (!s_tr.promptDue || s_tr.loadGo) && menuUp && mpegPlay == 0 && data_loading == 0) {
         if (s_tr.loadTries++ >= GFX_LOAD_TRIES) {
             fprintf(stderr,
                     "window: renderer trial: the moment did not load in %d tries: the "
                     "game stays at the title\n",
                     GFX_LOAD_TRIES);
             s_tr.loadDue = 0;
+            s_tr.loadFailed = 1;
         } else {
             hook_state_done();
             s_tr.loadAsked = 1;
             ico_state_request_load(ICO_STATE_SLOT_SWITCH);
+            fprintf(stderr,
+                    "window: renderer trial: the moment before the switch asked to load "
+                    "(try %d)\n",
+                    s_tr.loadTries);
         }
     }
-    if (!s_tr.promptDue || (s_tr.loadDue && !s_tr.loaded)) {
+    if (!s_tr.promptDue) {
         return;
     }
-    const int page = ui_settings_page_layout(UI_PAGE_GRAPHICS);
-    if (!s_tr.loaded && !s_tr.titleArmed && on_title()) {
-        /* from the title (or a moment that did not load): Options opens
-           on the Graphics page once the title has decided */
-        s_tr.titleArmed = 1;
-        ui_settings_title_return(UI_PAGE_GRAPHICS);
-        fprintf(stderr, "window: renderer trial: Options > Graphics opens at the title for the "
-                        "countdown\n");
+    if (s_tr.rs.step == GFX_RESUME_OFF) {
+        gfx_trial_resume_begin(&s_tr.rs, s_tr.loadDue);
     }
-    if (page >= 0 &&
-        (current_layout_id == page || (s_tr.loaded && now - s_tr.loadedAt > GFX_PAGE_WAIT_MS))) {
+    const int page = ui_settings_page_layout(UI_PAGE_GRAPHICS);
+    GfxResumeView v;
+    v.tick = ico_host_main_ticks();
+    v.titleMenuUp = menuUp;
+    v.pageShown = page >= 0 && current_layout_id == page;
+    v.loaded = s_tr.loaded;
+    v.loadFailed = s_tr.loadFailed;
+    const int before = s_tr.rs.step;
+    switch (gfx_trial_resume_next(&s_tr.rs, &v)) {
+    case GFX_RESUME_ARM:
+        ui_settings_title_return(UI_PAGE_GRAPHICS);
+        fprintf(stderr,
+                "window: renderer trial: the title's menu masked at Main tick %u; "
+                "Options > Graphics opens once it is up\n",
+                v.tick);
+        break;
+    case GFX_RESUME_LOAD:
+        s_tr.loadGo = 1;
+        fprintf(stderr,
+                "window: renderer trial: the title's menu is up at Main tick %u: the "
+                "moment loads\n",
+                v.tick);
+        break;
+    case GFX_RESUME_OPEN:
+        fprintf(stderr, "window: renderer trial: the title's menu is up at Main tick %u\n", v.tick);
+        (void)ui_settings_graphics_open_page();
+        break;
+    case GFX_RESUME_START:
+    case GFX_RESUME_START_LATE:
         s_tr.promptDue = 0;
+        if (s_tr.rs.step == GFX_RESUME_COUNTDOWN && !v.pageShown) {
+            fprintf(stderr,
+                    "window: renderer trial: the countdown starts with the Graphics page not "
+                    "shown (layout %d, %s at Main tick %u)\n",
+                    current_layout_id, gfx_trial_resume_word(before), v.tick);
+        }
         ui_settings_graphics_trial_resume(s_tr.t.from, s_tr.t.to, s_tr.t.value, s_tr.t.entry,
                                           (double)time(NULL) - s_tr.t.askedAt);
-        if (current_layout_id != page) {
-            fprintf(stderr,
-                    "window: renderer trial: the countdown runs with the Graphics page "
-                    "not shown (layout %d)\n",
-                    current_layout_id);
-        }
+        break;
+    default:
+        break;
     }
+    if (s_tr.rs.step != before) {
+        fprintf(stderr, "window: renderer trial: %s -> %s (Main tick %u)\n",
+                gfx_trial_resume_word(before), gfx_trial_resume_word(s_tr.rs.step), v.tick);
+    }
+}
+
+const char *window_gfx_trial_word(void)
+{
+    if (s_tr.promptDue) {
+        return gfx_trial_resume_word(s_tr.rs.step == GFX_RESUME_OFF ? GFX_RESUME_WAIT_TITLE
+                                                                    : s_tr.rs.step);
+    }
+    switch (ui_settings_graphics_countdown_waiting()) {
+    case 1:
+        return "waiting-button";
+    case 2:
+        return "counting";
+    default:
+        return "none";
+    }
+}
+
+int window_gfx_trial_pending(void)
+{
+    return s_tr.promptDue;
 }
 
 void window_gfx_restart_pump(void)
