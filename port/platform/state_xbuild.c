@@ -92,6 +92,12 @@ enum {
 #define WHERE_MAX 1024
 #define WHERE_BYTES 48
 
+/* a text window found by its literal alone (ICO_XB_LITERAL_RULE; at the
+   file's end) */
+static int literal_place(const IcoStateImage *im, const uint32_t *freq, const IcoXbNow *now,
+                         uint64_t old, const unsigned char *b, size_t stored, size_t at,
+                         unsigned wf, uint64_t *place);
+
 static void put32(unsigned char *p, uint32_t v)
 {
     p[0] = (unsigned char)v;
@@ -3876,6 +3882,16 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 found = 1;
                 v->twins++;
             }
+            /* a literal of the saving build's merged strings: by its own
+               bytes alone (ICO_XB_LITERAL_RULE) */
+            if (found != 1 && text &&
+                literal_place(&im, freq, now, old, pool + pool_at, stored, at, wf, &w)) {
+                v->literals++;
+                span_add(&points, old, old, w);
+                v->windows++;
+                v->points++;
+                continue;
+            }
             if (found != 1) {
                 if (text) {
                     char shown[48];
@@ -4332,4 +4348,48 @@ void ico_xb_verdict_free(IcoXbVerdict *v)
     v->span = v->point = NULL;
     v->block_off = NULL;
     v->n_span = v->n_point = 0;
+}
+
+/* ICO_XB_LITERAL_RULE: the place here of the literal a text window's word
+   lay at the start of, inside the saving build's merged strings; 1 and
+   *place, else 0 (the record does not prove the word's literal: outside
+   those strings, not at a literal's start, its zero byte past the stored
+   bytes; or the literal is nowhere here) */
+static int literal_place(const IcoStateImage *im, const uint32_t *freq, const IcoXbNow *now,
+                         uint64_t old, const unsigned char *b, size_t stored, size_t at,
+                         unsigned wf, uint64_t *place)
+{
+    const unsigned char *z;
+    uint64_t off;
+    size_t n;
+    int i, in = 0;
+
+    *place = 0;
+    if ((wf & XW_TEXT) == 0 || (wf & XW_PIECE) != 0 || now->n_old_str <= 0 ||
+        now->old_str_lo == NULL || now->old_str_hi == NULL || now->old_image_lo == 0 ||
+        old < now->old_image_lo || at >= stored) {
+        return 0;
+    }
+    off = old - now->old_image_lo;
+    for (i = 0; i < now->n_old_str; i++) {
+        in |= off >= now->old_str_lo[i] && off < now->old_str_hi[i];
+    }
+    /* the word starts a literal: the byte before it there was zero (the
+       window's own, or its flag when the window starts at the word) */
+    if (!in || (at > 0 ? b[at - 1] != 0 : (wf & XW_LSTART) == 0)) {
+        return 0;
+    }
+    z = (const unsigned char *)memchr(b + at, 0, stored - at);
+    if (z == NULL) {
+        return 0;
+    }
+    n = (size_t)(z - (b + at)) + 1;
+    /* a literal start first (the piece itself), else the tail of a longer
+       literal (the linker may merge a string into another's end) */
+    if (find_in(im, 0, freq, b + at, n, n, 0, 0, 1, 1, place) >= 1 ||
+        find_in(im, 0, freq, b + at, n, n, 0, 0, 0, 1, place) >= 1) {
+        return 1;
+    }
+    *place = 0;
+    return 0;
 }

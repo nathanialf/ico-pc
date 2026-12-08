@@ -24,7 +24,14 @@ size and source); a variable gone fails only when the release's held lines list 
 (recorded, passes; without held lines it is listed as not judged); against a table with
 ro.z, the pool's pieces in another order, a piece gone and a unique read-only symbol's
 contents changed are counted as notes; against one without ro.z the gate says it compares
-none. The files are written under
+none. The read-only windows (rohold_cases): a table with rohold.z holding the window of a
+short text ("0" between two other literals, as build --map records it) and a strings line;
+a new library where another literal came between them fails naming the text and its
+code_changes.txt line while the new tree's state_xbuild.h lacks ICO_XB_LITERAL_RULE, and
+passes found by its literal with it; recorded, it passes; the release's own library finds
+the window; a table without rohold.z judges none.  dead_at_make: an address made into x8
+and used only as a relative table's base before a call is dead there; stored, kept in x19
+or passed in x0, it is held. The files are written under
 $TMPDIR."""
 import gzip
 import os
@@ -62,12 +69,16 @@ RO = 0x3c00  # the read-only data: kRo (16 bytes), then a pool of four 16-byte c
 POOL = 0x3d00
 
 
-def library(patch=False, change=None, kro=0x11, pool=(0x21, 0x22, 0x23, 0x24)):
+STR = 0x3e00  # merged strings (library's text), in .rodata after the pool
+
+
+def library(patch=False, change=None, kro=0x11, pool=(0x21, 0x22, 0x23, 0x24), text=b""):
     """the ELF bytes; gYield's ADRP x9 at page offset 0xff8 and the load through it 8 bytes
     later (lld's erratum sequence), patched into a B to a stub when patch; kRo's bytes kro,
-    the pool's pieces' bytes pool in their order"""
+    the pool's pieces' bytes pool in their order, text at STR"""
     img = bytearray(TEXT_HI)
     img[RO:RO + 16] = bytes([kro]) * 16
+    img[STR:STR + len(text)] = text
     for k, b in enumerate(pool):
         img[POOL + 16 * k:POOL + 16 * k + 16] = bytes([b]) * 16
     code = {
@@ -164,9 +175,10 @@ def write(path, data):
         f.write(data)
 
 
-def table(root, so, ro=False, extra=""):
+def table(root, so, ro=False, extra="", rohold=None, strings=()):
     """a record 3 table "v9.9.9-android" of the release library so, as build --record 3 makes it
-    (with ro.z, its read-only contents, given ro)"""
+    (with ro.z, its read-only contents, given ro; with rohold.z of the rows rohold and the
+    manifest's strings lines (start, size), as build --map makes them)"""
     d = os.path.join(root, "v9.9.9-android")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
@@ -180,8 +192,11 @@ def table(root, so, ro=False, extra=""):
     write(os.path.join(d, "syms.gzip"), gz[:len(gz) // 2])
     write(os.path.join(d, "syms.gzip.1"), gz[len(gz) // 2:])
     write(os.path.join(d, "hashes.z"), state_legacy_table.deflate(b"".join(struct.pack("<IQQ", *h) for h in hs)))
+    if rohold is not None:
+        write(os.path.join(d, "rohold.z"), state_legacy_table.rohold_pack(rohold))
     write(os.path.join(d, "manifest.txt"), "commit v9.9.8-1-g0123456789\nplatform android-arm64\nkind release\n"
-          "record 3\nhash_rules %d\nhash_verify_rules 2\nhashes %d\n" % (state_legacy_table.HASH_RULES, len(hs)))
+          "record 3\nhash_rules %d\nhash_verify_rules 2\nhashes %d\n" % (state_legacy_table.HASH_RULES, len(hs)) +
+          "".join("strings %x %x\n" % st for st in strings))
     write(os.path.join(root, "index.txt"), "android-arm64 release v9.9.9-android v9.9.8-1-g0123456789\n")
 
 
@@ -303,6 +318,66 @@ def carry_cases(tmp, root, rel):
     return bad
 
 
+# the merged strings: "0" twice, so its window takes its neighbours; the new build put another
+# literal between " (out of memory)" and "Xbox" (v0.12.3's "stop-color")
+TEXT_REL = b"Yes\0" b"0\0" b"No\0" b" (out of memory)\0" b"0\0" b"Xbox\0"
+TEXT_NEW = b"Yes\0" b"0\0" b"No\0" b" (out of memory)\0" b"0\0" b"stop-color\0" b"Xbox\0"
+WORD = STR + TEXT_REL.index(b"y)\0") + 3  # the second "0"
+
+
+def rohold_cases(tmp, root):
+    """the read-only windows the release's states hold by construction (rohold.z)"""
+    bad = []
+    rel_t = library(text=TEXT_REL)
+    img = state_legacy_table.RoImage(rel_t, syms())
+    g = state_legacy_table.grow_window(img, WORD, 2)
+    if g is None or g[0] >= WORD or g[1] <= WORD + 2:
+        return ["the window of \"0\" did not take its neighbours: %r" % (g,)]
+    a, z = g
+    row = (1, WORD, a, 4 if rel_t[a - 1] == 0 else 0, rel_t[a:z], "pWait+0x20")
+    table(root, rel_t, rohold=[row], strings=[(STR, 0x100)])
+    new_t = library(text=TEXT_NEW)
+    rc, out = gate(tmp, root, new_t)
+    if rc == 0 or 'FAIL v9.9.9-android\'s the text "0" at 0x%x (held by construction: pWait+0x20) is missing ' \
+            'here' % WORD not in out or "'window v9.9.9-android %x'" % WORD not in out or \
+            "the load's literal rule off" not in out:
+        bad.append("a text whose window is gone, no literal rule: exit %d: %s" % (rc, out))
+    tree(os.path.join(tmp, "new"), more=(("port/platform/state_xbuild.h", "#define ICO_XB_LITERAL_RULE 1\n"),))
+    rc, out = gate(tmp, root, new_t)
+    if rc != 0 or "0 unrecorded failures; found by its literal 1" not in out or \
+            "the load's literal rule on" not in out:
+        bad.append("a text whose window is gone, the literal rule: exit %d: %s" % (rc, out))
+    # outside the merged strings the literal rule does not apply
+    table(root, rel_t, rohold=[row], strings=[(STR + 0x80, 0x80)])
+    rc, out = gate(tmp, root, new_t)
+    if rc == 0 or "FAIL v9.9.9-android's the text \"0\"" not in out:
+        bad.append("a text outside the merged strings: exit %d: %s" % (rc, out))
+    tree(os.path.join(tmp, "new"))
+    write(os.path.join(root, "code_changes.txt"), "window v9.9.9-android %x\n" % WORD)
+    rc, out = gate(tmp, root, new_t)
+    if rc != 0 or "recorded in code_changes.txt: v9.9.9-android's the text \"0\"" not in out:
+        bad.append("a text whose window is gone, recorded: exit %d: %s" % (rc, out))
+    os.remove(os.path.join(root, "code_changes.txt"))
+    rc, out = gate(tmp, root, rel_t)
+    if rc != 0 or "0 unrecorded failures; found by its window 1" not in out:
+        bad.append("the release's own library: exit %d: %s" % (rc, out))
+    table(root, rel_t)
+    rc, out = gate(tmp, root, new_t)
+    if rc != 0 or "read-only windows not judged: the table v9.9.9-android records none" not in out:
+        bad.append("a table without rohold.z: exit %d: %s" % (rc, out))
+    # dead_at_make: add x8, x8, #0x10 then ...; bl
+    bl = 0x94000000
+    for name, ws, dead in (("a relative table's base (ldrsw x10, [x8, x11, lsl #2]; add x1, x8, x10)",
+                            (0xB8AB790A, 0x8B0A0101), 1),
+                           ("stored (str x8, [sp, #8])", (0xF90007E8,), 0),
+                           ("kept in x19 (mov x19, x8)", (0xAA0803F3,), 0),
+                           ("passed (mov x0, x8)", (0xAA0803E0,), 0)):
+        c = struct.pack("<%dI" % (len(ws) + 2), 0x91004108, *ws, bl)
+        if state_legacy_table.dead_at_make(c, 0, 8, 0) != dead:
+            bad.append("dead_at_make, %s: want %d" % (name, dead))
+    return bad
+
+
 def main():
     bad = []
     tmp = tempfile.mkdtemp(prefix="state_legacy_gate-")
@@ -387,6 +462,8 @@ def main():
         if rc != 0 or "0 differ" not in out:
             bad.append("the new library with an erratum patch site: exit %d: %s" % (rc, out))
         bad += carry_cases(tmp, root, rel)
+        bad += rohold_cases(tmp, root)
+        table(root, rel)
         t_rel = code_hash_a64.Text(rel[TEXT_LO:TEXT_HI], TEXT_LO)
         t_new = code_hash_a64.Text(patched[TEXT_LO:TEXT_HI], TEXT_LO)
         r2 = [code_hash_a64.code_hash(lib[0x1ff0:0x2014], 0x1ff0, 2, t) for lib, t in ((rel, t_rel), (patched, t_new))]

@@ -441,6 +441,15 @@ typedef struct IcoXbNow {
        splits functions into cold parts; Apple passes variadic arguments on
        the stack and keeps a red zone) */
     int android;
+    /* the saving build's merged strings (its legacy table's "strings"
+       lines, state_legacy.h ico_legacy_strings): n_old_str ranges
+       [old_str_lo[i], old_str_hi[i]) as offsets from its image start
+       (old_image_lo); 0 when its table records none or it has no table.
+       A text window inside one is found by its literal alone
+       (ICO_XB_LITERAL_RULE) */
+    const uint64_t *old_str_lo;
+    const uint64_t *old_str_hi;
+    int n_old_str;
 } IcoXbNow;
 
 /* what blocks a state (the first blocker found) */
@@ -608,7 +617,26 @@ typedef struct IcoXbVerdict {
     /* named data found by a "was" line of the symbol file (its key given
        otherwise here: state_syms.h IcoSymTab.was) */
     unsigned data_was;
+    /* text windows found again by their whole literal alone
+       (ICO_XB_LITERAL_RULE): the word lay at a literal's start inside the
+       saving build's merged strings (IcoXbNow.old_str_lo) */
+    unsigned literals;
 } IcoXbVerdict;
+
+/* A text window whose word lay at the start of a literal inside the saving
+   build's merged strings (the linker's SHF_MERGE | SHF_STRINGS section, as
+   the version's legacy table records it: IcoXbNow.old_str_lo) and whose
+   window holds the literal's zero byte is found again by that literal
+   alone, at the first literal start that holds it here, else as the tail
+   of a longer one.  The linker splits such a section at every zero byte and
+   places, merges and drops the pieces freely, so the bytes a program reads
+   through a pointer to a piece's start are its own up to its zero byte and
+   nothing around it: the neighbours the window grew into (lld orders the
+   pieces anew whenever a string is added) never mattered.  The window
+   itself is tried first.  The package gate mirrors the rule
+   (tools/state_legacy_table.py gate) and names this define to know the
+   load has it. */
+#define ICO_XB_LITERAL_RULE 1
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
 

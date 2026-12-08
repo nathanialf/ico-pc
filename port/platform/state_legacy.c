@@ -479,3 +479,48 @@ int ico_legacy_run(const IcoLegacyTable *t, uint64_t off, uint64_t *lo, uint64_t
     }
     return 0;
 }
+
+int ico_legacy_strings(IcoLegacyRead rd, void *user, const char *name, uint64_t *lo, uint64_t *hi,
+                       int max, char *why, size_t why_n)
+{
+    void *man = NULL;
+    size_t man_n = 0;
+    const char *p, *end;
+    int n = 0, bad = 0;
+
+    if (rd == NULL || read_file(rd, user, name, "manifest.txt", &man, &man_n, why, why_n) != 0) {
+        return -1;
+    }
+    p = (const char *)man;
+    end = p + man_n;
+    while (p < end && !bad) {
+        const char *le;
+        const char *next = line_of(p, end, &le);
+        char l[128];
+
+        if (le - p > 8 && le - p < (long)sizeof l && memcmp(p, "strings ", 8) == 0) {
+            unsigned long long a = 0, s = 0;
+            char tail = 0;
+
+            memcpy(l, p, (size_t)(le - p));
+            l[le - p] = '\0';
+            if (sscanf(l + 8, "%llx %llx %c", &a, &s, &tail) != 2 || s == 0 || a + s < a ||
+                n >= max) {
+                bad = 1;
+            } else {
+                lo[n] = a;
+                hi[n] = a + s;
+                n++;
+            }
+        }
+        p = next;
+    }
+    free(man);
+    if (bad) {
+        if (why != NULL && why_n > 0) {
+            snprintf(why, why_n, "its manifest's strings lines are damaged or more than %d", max);
+        }
+        return -1;
+    }
+    return n;
+}
