@@ -3,6 +3,7 @@
 
 usage: spirv_to_glsl.py --spirv-cross EXE --in NAME.spv --out NAME.glsl [--list]
        spirv_to_glsl.py --list --in A.spv [B.spv ...]      (no --out: table only)
+       spirv_to_glsl.py --es [--es-none REASON] [--es-bind HEADER] ... (the OpenGL ES column)
 
 Runs `spirv-cross --version 430 --no-es --combined-samplers-inherit-bindings`
 (SPIRV-Cross from tools/fetch_deps.sh section 9; a build tool, never linked
@@ -45,6 +46,38 @@ decoration and no `precise` fails). The extensions a module needs are listed
 on stderr (--list: a table); a name with a trailing ? is behind an
 `#if defined(...)` guard (the control-flow attributes are optional; the
 fragment-shader-interlock modules, the *_dstrov builds, #error without it).
+
+--es writes the OpenGL ES column instead (the same SPIR-V, a second file):
+`spirv-cross --version 320 --es --combined-samplers-inherit-bindings` (ESSL
+3.20 only: at 310 SPIRV-Cross drops `precise` without a word; the OpenGL ES
+backend turns the version line into 310 plus extensions on an ES 3.1 context,
+port/rhi/gl/gl_glsl.c rhi_gl_glsl_es_for_version), then:
+  precision        every default precision highp (SPIRV-Cross writes
+                   `precision mediump float;` in a fragment module, and
+                   mediump on its row-major workaround); any mediump or lowp
+                   left, or a sampler or image declared without highp,
+                   fails the module
+  storage buffers  the four blocks at the ES points of
+                   port/rhi/gl/gl_es_bind.h (GL_ES_STORAGE_POINTS: t0 0,
+                   t4 1, t5 2, u6 3; OpenGL ES 3.1 guarantees 4 binding
+                   points); a block at a register the table lacks fails
+  dual source      a module with an `index = 1` output gets
+                   `#extension GL_EXT_blend_func_extended : require` as its
+                   second line (SPIRV-Cross does not write it)
+  noperspective    kept, with SPIRV-Cross's
+                   `#extension GL_NV_shader_noperspective_interpolation :
+                   require` (the device decides; embed_shaders.py records the
+                   locations per module)
+An EMPTY ES file (no ES text) for: what has no desktop GLSL (an input
+attachment, a compute module), a module whose ico_add_shader says NO_GLSL_ES
+(--es-none: the Vulkan-only builds), the fragment-shader-interlock builds
+(the *_dstrov: their rgba8 image is read and written, which ESSL allows only
+for the r32 formats, and they need an interlock extension),
+a vertex module that writes a storage buffer (the *_store_pre_vs: vertex
+stores are off on OpenGL), a module that reads an instance base (ESSL has no
+gl_BaseInstance: SPIRV-Cross writes a loose uniform nothing sets) and one that
+asks a texture for its sample count (no ESSL form).  --list prints the reason
+for each empty one.
 """
 import argparse
 import os
@@ -193,25 +226,173 @@ def translate(exe, src, out):
     return text, nocontr, precise, extensions(text)
 
 
+# ------------------------------------------------------------ the ES column
+ES_FLAGS = ["--version", "320", "--es", "--combined-samplers-inherit-bindings"]
+ES_VERSION_LINE = "#version 320 es\n"
+ES_BLEND_EXT = "#extension GL_EXT_blend_func_extended : require\n"
+MODEL_VERTEX = 0
+MODEL_FRAGMENT = 4
+ES_BIND_DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "port", "rhi",
+                               "gl", "gl_es_bind.h")
+DUAL_OUT = re.compile(r"^layout\(location = \d+, index = 1\) out\b", re.M)
+OPAQUE_UNIFORM = re.compile(r"^.*\buniform\b[^;{]*\b[iu]?(?:sampler|image)\w*\b[^;]*;", re.M)
+
+
+def entry_model(spv):
+    """The execution model of the module's first OpEntryPoint (0 vertex, 4
+    fragment, 5 compute), None without one."""
+    w = struct.unpack(f"<{len(spv) // 4}I", spv)
+    i = 5
+    while i < len(w):
+        n, op = w[i] >> 16, w[i] & 0xFFFF
+        if n == 0:
+            break
+        if op == OP_ENTRY_POINT and n >= 2:
+            return w[i + 1]
+        i += n
+    return None
+
+
+def es_bind_table(path):
+    """{(kind, register): point} from port/rhi/gl/gl_es_bind.h's
+    GL_ES_STORAGE_POINTS lines, held to GL_ES_STORAGE_POINT_COUNT."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as e:
+        sys.exit(f"spirv_to_glsl: the ES binding table {path}: {e}")
+    m = re.search(r"#define GL_ES_STORAGE_POINTS\(X\)(.*?)\n\s*\n", text, re.S)
+    c = re.search(r"#define GL_ES_STORAGE_POINT_COUNT (\d+)u", text)
+    if not m or not c:
+        sys.exit(f"spirv_to_glsl: {path}: no GL_ES_STORAGE_POINTS / GL_ES_STORAGE_POINT_COUNT")
+    rows = re.findall(r"X\('([tu])', (\d+), (\d+)\)", m.group(1))
+    table = {(k, int(r)): int(p) for k, r, p in rows}
+    points = sorted(table.values())
+    if not rows or len(table) != len(rows) or len(set(points)) != len(points) or \
+            points[-1] >= int(c.group(1)):
+        sys.exit(f"spirv_to_glsl: {path}: GL_ES_STORAGE_POINTS is not one point per register "
+                 f"below GL_ES_STORAGE_POINT_COUNT")
+    return table
+
+
+def es_unusable(text, model):
+    """The reason a translated module has no ES text, else None."""
+    if re.search(r"\bGL_(?:ARB|NV|INTEL)_fragment_shader_(?:interlock|ordering)\b|"
+                 r"\bbeginInvocationInterlock", text):
+        return "fragment shader interlock"
+    if model == MODEL_VERTEX:
+        for m in SSBO_ANY.finditer(text):
+            if not re.search(r"\breadonly\b", m.group(0)):
+                return "a vertex storage write (vertex stores are off on OpenGL)"
+    if re.search(r"\bSPIRV_Cross_BaseInstance\b", text):
+        return "an instance base (ESSL has no gl_BaseInstance)"
+    return None
+
+
+def es_precision(src, text, model):
+    """Every default precision highp; fails on a mediump or lowp left, or a
+    sampler or image declared without highp."""
+    text = re.sub(r"^precision (?:mediump|lowp) (float|int);$", r"precision highp \1;", text,
+                  flags=re.M)
+    # SPIRV-Cross's row-major matrix workaround in a mediump float module
+    text = re.sub(r"^mediump (\w+) spvWorkaroundRowMajorMP\(mediump (\w+) wrap\)",
+                  r"highp \1 spvWorkaroundRowMajorMP(highp \2 wrap)", text, flags=re.M)
+    left = re.search(r"^.*\b(?:mediump|lowp)\b.*$", text, re.M)
+    if left:
+        sys.exit(f"spirv_to_glsl: {src}: ES text keeps a precision below highp: {left.group(0).strip()}")
+    if model == MODEL_FRAGMENT and not re.search(r"^precision highp float;$", text, re.M):
+        sys.exit(f"spirv_to_glsl: {src}: ES fragment text without `precision highp float;`")
+    for m in OPAQUE_UNIFORM.finditer(text):
+        if not re.search(r"\bhighp\b", m.group(0)):
+            sys.exit(f"spirv_to_glsl: {src}: ES sampler or image without highp: {m.group(0).strip()}")
+    return text
+
+
+def es_remap_storage(src, text, table):
+    """Each storage block from its SPIR-V binding (16 + t read, 48 + u
+    written) to its ES point (gl_es_bind.h)."""
+    def sub(m):
+        b = int(m.group(1))
+        key = ("u", b - IMAGE_BASE) if b >= IMAGE_BASE else ("t", b - SSBO_BASE)
+        if key[1] < 0 or key not in table:
+            sys.exit(f"spirv_to_glsl: {src}: a storage buffer at {key[0]}{key[1]} (SPIR-V binding {b}) "
+                     f"has no OpenGL ES point (port/rhi/gl/gl_es_bind.h GL_ES_STORAGE_POINTS)")
+        return f"layout(binding = {table[key]}, std430) {m.group(2)}"
+    text = SSBO_DECL.sub(sub, text)
+    points = set(table.values())
+    for m in SSBO_ANY.finditer(text):
+        if int(m.group(1)) not in points:
+            sys.exit(f"spirv_to_glsl: {src}: a storage buffer at binding {m.group(1)} after the ES "
+                     f"remap (a declaration form SSBO_DECL does not match): {m.group(0).strip()}")
+    return text
+
+
+def translate_es(exe, src, out, none_reason, table):
+    """The ES column: (text, nocontraction, precise, extensions), or the
+    reason as a string for a module with no ES text (an empty file)."""
+    with open(src, "rb") as f:
+        spv = f.read()
+    subpass, nocontr, samples = scan(spv)
+    reason = subpass or none_reason or (
+        "a sample-count query (ESSL has no textureSamples)" if samples else None)
+    text = None
+    model = entry_model(spv)
+    if not reason:
+        r = subprocess.run([exe] + ES_FLAGS + [src], capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit(f"spirv_to_glsl: {src}: spirv-cross --es failed: {r.stderr.strip()}")
+        text = r.stdout
+        if not text.startswith(ES_VERSION_LINE):
+            sys.exit(f"spirv_to_glsl: {src}: ES output does not start with {ES_VERSION_LINE.strip()}")
+        reason = es_unusable(text, model)
+    if reason:
+        if out:
+            open(out, "wb").close()
+        return reason
+    text = es_precision(src, text, model)
+    text = remap_images(text)
+    text = es_remap_storage(src, text, table)
+    if DUAL_OUT.search(text):
+        text = ES_VERSION_LINE + ES_BLEND_EXT + text[len(ES_VERSION_LINE):]
+    precise = len(re.findall(r"\bprecise\b", text))
+    if nocontr and not precise:
+        sys.exit(f"spirv_to_glsl: {src}: {nocontr} NoContraction decorations, no `precise` in the ES text")
+    if out:
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    return text, nocontr, precise, extensions(text)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--spirv-cross", default=None, help="the spirv-cross executable")
     ap.add_argument("--in", dest="inp", nargs="+", required=True, help="SPIR-V module(s)")
     ap.add_argument("--out", help="the GLSL file (empty for a module GLSL cannot express)")
     ap.add_argument("--list", action="store_true", help="print name, bytes, extensions per module")
+    ap.add_argument("--es", action="store_true", help="write the OpenGL ES column (ESSL 3.20)")
+    ap.add_argument("--es-none", metavar="REASON",
+                    help="--es: no ES text for this module, for REASON (ico_add_shader NO_GLSL_ES)")
+    ap.add_argument("--es-bind", metavar="HEADER", default=ES_BIND_DEFAULT,
+                    help="--es: the storage binding table (default port/rhi/gl/gl_es_bind.h)")
     a = ap.parse_args()
     if a.out and len(a.inp) != 1:
         sys.exit("spirv_to_glsl: --out takes exactly one --in")
     if not a.out and not a.list:
         sys.exit("spirv_to_glsl: nothing to do: give --out or --list")
+    if a.es_none is not None and not a.es:
+        sys.exit("spirv_to_glsl: --es-none needs --es")
     exe = a.spirv_cross
     if not exe or not os.access(exe, os.X_OK):
         sys.exit("spirv_to_glsl: --spirv-cross must name the spirv-cross executable")
+    table = es_bind_table(a.es_bind) if a.es else None
     for src in a.inp:
         name = os.path.splitext(os.path.basename(src))[0]
-        res = translate(exe, src, a.out)
+        if a.es:
+            res = translate_es(exe, src, a.out, a.es_none, table)
+        else:
+            res = translate(exe, src, a.out)
         if isinstance(res, str):
-            msg = f"{name}\tno GLSL ({res})"
+            msg = f"{name}\tno {'ES text' if a.es else 'GLSL'} ({res})"
             print(msg, file=sys.stdout if a.list else sys.stderr)
             continue
         text, nocontr, precise, exts = res

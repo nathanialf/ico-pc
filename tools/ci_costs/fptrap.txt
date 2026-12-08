@@ -1743,3 +1743,5 @@ yorda_trip_ntsc 0.01
 zoom_toggle 0.00
 rd_ro_stencil 0.01  # estimate: a CPU unit test, 0.06 s on the build host (PASSBREAK)
 rd_ro_stencil_ab 68.93  # estimate: 68.93 s on the build host (1 fixture at 1 setting, three runs with pass dumps: the layout arm; ROSTENCIL2)
+rhi_gl_glsl_es 0.01  # estimate: a CPU unit test of a few strings, as rhi_gl_glsl (ESGLSL)
+shaders_glsl_es_table 0.15  # estimate: both GLSL columns of the table inflated once, CPU only, as shaders_glsl_rewrite; not run here (ESGLSL)

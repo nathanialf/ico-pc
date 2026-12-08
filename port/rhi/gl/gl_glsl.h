@@ -65,4 +65,49 @@ const char *rhi_gl_glsl_ext_name(unsigned bit);
  * version line was rewritten. */
 char *rhi_gl_glsl_for_version(char *text, int major, int minor, unsigned *needs, bool *rewritten);
 
+/* ---- the OpenGL ES column (IcoShaderBlob.glsl_es, glsl_es_len,
+ * glsl_es_text_len; tools/spirv_to_glsl.py --es writes ESSL 3.20) */
+
+/* rhi_gl_inflate_glsl for the ES column: also NULL for a text that does not
+ * start "#version 320 es\n" (the desktop column's text passed by mistake, a
+ * stale table). */
+char *rhi_gl_inflate_glsl_es(const void *deflated, size_t len, size_t textLen);
+
+/* The ESSL 3.20 constructs the table's ES texts use that ESSL 3.10 has only
+ * from an extension, as bits (rhi_gl_glsl_es_310_needs):
+ *   GPU_SHADER5        `precise`: GL_EXT_gpu_shader5
+ *   SAMPLE_VARIABLES   gl_SampleID, gl_SamplePosition, gl_SampleMaskIn,
+ *                      gl_SampleMask: GL_OES_sample_variables
+ * Comments and preprocessor lines are not read.  Every other construct of
+ * the ES texts (storage blocks, sampler2DMS, textureGather with a constant
+ * offset, arrays of arrays, early_fragment_tests, layout(binding)) is ESSL
+ * 3.10; the extensions SPIRV-Cross writes itself
+ * (GL_NV_shader_noperspective_interpolation, GL_EXT_blend_func_extended
+ * from the translation step, the guarded control-flow attributes) are the
+ * same on 3.1 and 3.2.  shaders_glsl_es_table fails on a module that uses a
+ * 3.20 construct outside this list. */
+enum {
+    RHI_GL_GLSL_ES_GPU_SHADER5 = 1u << 0,
+    RHI_GL_GLSL_ES_SAMPLE_VARIABLES = 1u << 1,
+    RHI_GL_GLSL_ES_EXT_COUNT = 2
+};
+
+unsigned rhi_gl_glsl_es_310_needs(const char *text);
+/* The extension's name of one bit ("GL_EXT_gpu_shader5"), NULL for anything
+ * else. */
+const char *rhi_gl_glsl_es_ext_name(unsigned bit);
+
+/* The ES text for a context of OpenGL ES major.minor.  Only on an ES 3.1
+ * context, and only a text whose first line is "#version 320 es": that line
+ * becomes "#version 310 es" followed by one "#extension <name> : require"
+ * line for each construct rhi_gl_glsl_es_310_needs finds, in the bit order
+ * above; the rest of the text is kept byte for byte.  Takes `text`
+ * (malloc'd) and returns it untouched on ES 3.2 or later (the same pointer,
+ * the same bytes) and for any other first line, or a new malloc'd text (the
+ * old one freed), NULL on no memory (the old one freed).  *needs
+ * (optional): the bits written, 0 when nothing was rewritten; *rewritten
+ * (optional): whether the version line was rewritten. */
+char *rhi_gl_glsl_es_for_version(char *text, int major, int minor, unsigned *needs,
+                                 bool *rewritten);
+
 #endif
