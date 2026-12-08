@@ -761,6 +761,51 @@ static void testPhotoPanel(void)
                   pad_glyphs_style_name(st));
         }
     }
+    /* full-pull pictures (settings_pads.h's rule, set here directly) under
+       PlayStation: R1 on the right trigger's (its picture from the source
+       pictures' atlas on R1's disc box, psBox[1], centred and inside it;
+       the other six from the sheets) and L3 on the left trigger's (the L
+       picture in L3's word place) */
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+    pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_R_FULL);
+    pad_glyphs_set_source_override(PAD_GLYPHS_L3, PAD_GLYPHS_SRC_L_FULL);
+    {
+        UiHudSet hs;
+        ui__photo_hud_build(&hs, 1, 0, "t", "f");
+        CHECK(hs.item[4].icon[1].glyph == LT_GLYPH_R1 &&
+                  hs.item[6].icon[0].piece == PAD_GLYPHS_L3 && hs.item[7].icon[0].piece == -1,
+              "PlayStation, full pulls: R1 a picture, L3's piece (%d), R3 none (%d)",
+              hs.item[6].icon[0].piece, hs.item[7].icon[0].piece);
+        s_pn = 0;
+        ui_photo_draw_overlay(&ctx);
+        int sheets = 0, stages = 0, onR1 = 0;
+        for (uint32_t i = 2; i + 1 < s_pn; i++) {
+            if (s_ptex[i + 1] != s_ptex[i]) {
+                continue;
+            }
+            const RdTexRec *tr = isArtTex(s_ptex[i]) ? rd__tex_rec(s_ptex[i]) : NULL;
+            if (isSheet(s_ptex[i])) {
+                sheets++;
+                i++;
+            } else if (tr && strncmp(tr->name, "ui pad glyphs stages", 20) == 0) {
+                const float cx = (float)(s_pv[i].x + s_pv[i + 1].x) / 32.0f;
+                const float cy = (float)(s_pv[i].y + s_pv[i + 1].y) / 32.0f;
+                const float *bx = psBox[1];
+                onR1 += psN == 7 && fabsf(cx - (bx[0] + bx[2]) * 0.5f) <= 0.5f &&
+                        fabsf(cy - (bx[1] + bx[3]) * 0.5f) <= 0.5f &&
+                        (float)(s_pv[i + 1].x - s_pv[i].x) / 16.0f <= bx[2] - bx[0] + 0.5f &&
+                        (float)(s_pv[i + 1].y - s_pv[i].y) / 16.0f <= bx[3] - bx[1] + 0.5f;
+                stages++;
+                i++;
+            }
+        }
+        CHECK(sheets == 6 && stages == 2 && onR1 == 1,
+              "PlayStation, full pulls: %d sheet pictures (6), %d from the source pictures (2), "
+              "%d on R1's box (1)",
+              sheets, stages, onR1);
+    }
+    pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_NONE);
+    pad_glyphs_set_source_override(PAD_GLYPHS_L3, PAD_GLYPHS_SRC_NONE);
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
     ui__set_overlay_sink(NULL);
 
@@ -829,6 +874,101 @@ static float artGridY(int32_t y16)
 static float artPix(int32_t v16)
 {
     return (float)v16 / 16.0f - 1792.0f;
+}
+
+/* grid units (the 640 x 448 grid) to SCENE pixels at 1x (artGridX's and
+   artPix's inverse) */
+static float gridPixX(float gx)
+{
+    return (gx - UI_GRID_CX) * 512.0f / 640.0f + 256.0f;
+}
+
+static float gridPixY(float gy)
+{
+    return (gy - UI_GRID_CY) * 512.0f / 448.0f + 256.0f;
+}
+
+/* The viewer's prompt lines with R1 on its full pull (settings_pads.h's
+   rule, set here directly) under PlayStation: R1's row is the one sprite
+   from an atlas, the source pictures' ("ui pad glyphs stages"), inside
+   R1's disc box and centred on it, most of its pixels not the stand-in
+   sheet's; every SCENE pixel outside that box (a pixel round it) is the
+   PlayStation frame's (ps: the other six glyph rows and the words
+   unchanged).  settings_pad_glyphs_r_full.png.  px: a 512 x 512 buffer. */
+static void artFullPullPixels(const uint8_t *ps, uint8_t *px, int first, int last)
+{
+    uint32_t w = 0, h = 0;
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+    pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_R_FULL);
+    frame(0);
+    frame(0);
+    const int quads = artQuads();
+    const RdTexRec *tr = quads == 1 ? rd__tex_rec(s_artQ[0].tex) : NULL;
+    CHECK(quads == 1 && tr && strncmp(tr->name, "ui pad glyphs stages", 20) == 0,
+          "PlayStation, R1 on its full pull: one sprite from the source pictures' atlas (%d, %s)",
+          quads, tr ? tr->name : "");
+    snap("settings_pad_glyphs_r_full.png");
+    if (quads != 1 ||
+        !rd__read_target(rd_target(RD_TARGET_SCENE), px, (size_t)512 * 512 * 4, &w, &h) ||
+        w != 512 || h != 512) {
+        CHECK(0, "SCENE readback (R1's full pull)");
+        pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_NONE);
+        return;
+    }
+    const RdScreenVtx *v = s_artQ[0].v;
+    const float gx0 = artGridX(v[0].x), gx1 = artGridX(v[1].x);
+    const float gy0 = artGridY(v[0].y), gy1 = artGridY(v[1].y);
+    const LtProperty *box = NULL;
+    for (int i = first; i < last; i++) {
+        const LtProperty *e = lt_ext_prop(i);
+        if (!lt_ext_is_glyph_row(e) || e->defaultMask) {
+            continue;
+        }
+        const float bx = (float)e->dispX + 0.25f, by = 2.0f * (float)e->dispY + 0.5f;
+        const float bw = (float)(e->dispW - 1), bh = (float)(e->dispH - 2);
+        if (gx0 >= bx - 0.1f && gx1 <= bx + bw + 0.1f && gy0 >= by - 0.1f &&
+            gy1 <= by + bh + 0.1f && fabsf((gx0 + gx1) * 0.5f - (bx + bw * 0.5f)) < 0.1f &&
+            fabsf((gy0 + gy1) * 0.5f - (by + bh * 0.5f)) < 0.1f) {
+            CHECK(box == NULL && lt_ext_glyph_of_row(i) == LT_GLYPH_R1,
+                  "R1's full-pull sprite in R1's row (row %d shows %d)", i, lt_ext_glyph_of_row(i));
+            box = e;
+        }
+    }
+    CHECK(box != NULL,
+          "R1's full-pull sprite %.1f,%.1f-%.1f,%.1f inside a glyph row's box, centred",
+          (double)gx0, (double)gy0, (double)gx1, (double)gy1);
+    if (box) {
+        const float bx = (float)box->dispX + 0.25f, by = 2.0f * (float)box->dispY + 0.5f;
+        const int x0 = (int)floorf(gridPixX(bx)) - 1, y0 = (int)floorf(gridPixY(by)) - 1;
+        const int x1 = (int)ceilf(gridPixX(bx + (float)(box->dispW - 1))) + 1;
+        const int y1 = (int)ceilf(gridPixY(by + (float)(box->dispH - 2))) + 1;
+        int outside = 0, inside = 0, area = 0;
+        for (int y = 0; y < 512; y++) {
+            for (int x = 0; x < 512; x++) {
+                const size_t k = ((size_t)y * 512 + (size_t)x) * 4;
+                const int d = memcmp(&ps[k], &px[k], 3) != 0;
+                if (x >= x0 && x < x1 && y >= y0 && y < y1) {
+                    const float X0 = artPix(v[0].x), X1 = artPix(v[1].x);
+                    const float Y0 = artPix(v[0].y), Y1 = artPix(v[1].y);
+                    if ((float)x >= ceilf(X0) && (float)x + 1.0f <= floorf(X1) &&
+                        (float)y >= ceilf(Y0) && (float)y + 1.0f <= floorf(Y1)) {
+                        area++;
+                        inside += d;
+                    }
+                } else {
+                    outside += d;
+                }
+            }
+        }
+        CHECK(outside == 0 && area > 0 && inside * 8 >= area,
+              "R1's full pull: %d pixels outside R1's box differ (0), %d of the sprite's %d not "
+              "the stand-in sheet's",
+              outside, inside, area);
+        printf("settings_render: R1's full-pull picture: %d sprite pixels, %d differ from "
+               "PlayStation's sheet, none outside its box\n",
+               area, inside);
+    }
+    pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_NONE);
 }
 
 /* The model viewer's prompt lines (ui_hint.c: seven glyph rows among the
@@ -992,6 +1132,7 @@ static void testArtPixels(void)
                name, quads, checked, worst);
     }
     CHECK(flatAll >= 15, "the three sets: %d sprites' fill colours checked", flatAll);
+    artFullPullPixels(ps, px, first, last);
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
     frame(0);
     free(ps);
@@ -1200,6 +1341,47 @@ static void testTouchArt(void)
             }
         }
         CHECK(differ > 0, "Xbox: Cross's middle differs from PlayStation's (%d pixels)", differ);
+    }
+    /* a full-pull picture on R1 (settings_pads.h's rule, set here
+       directly) is the prompts' and photo mode's: the touch buttons keep
+       the set's pieces (touch_ui.c artOverridesHold): the same art zones,
+       R1's quad and its pixels the same, the override still set after the
+       draw */
+    {
+        float q0[4], q1[4];
+        const int had = ui__touch_art_quad(ICO_TOUCH_B_R1, q0);
+        const unsigned zones = ui__touch_art_zones();
+        uint8_t *c = malloc((size_t)W * H * 4);
+        pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_R_FULL);
+        frame(0);
+        const int okC = c && rd_read_presented(c, &ow, &oh) && ow == W && oh == H;
+        const int has = ui__touch_art_quad(ICO_TOUCH_B_R1, q1);
+        CHECK(had && has && ui__touch_art_zones() == zones && memcmp(q0, q1, sizeof(q0)) == 0 &&
+                  pad_glyphs_source_override(LT_GLYPH_R1) == PAD_GLYPHS_SRC_R_FULL,
+              "Xbox, R1 on its full pull: the touch R1 keeps the Xbox piece (zones %#x, %#x; "
+              "quad %.1f,%.1f-%.1f,%.1f, %.1f,%.1f-%.1f,%.1f)",
+              zones, ui__touch_art_zones(), (double)q0[0], (double)q0[1], (double)q0[2],
+              (double)q0[3], (double)q1[0], (double)q1[1], (double)q1[2], (double)q1[3]);
+        if (okB && okC) {
+            const IcoTouchRect *r = &o.layout.button[ICO_TOUCH_B_R1].rect;
+            int differ = 0, area = 0;
+            for (int y = (int)r->y; y < (int)(r->y + r->h); y++) {
+                for (int x = (int)r->x; x < (int)(r->x + r->w); x++) {
+                    if (x >= 0 && y >= 0 && x < (int)W && y < (int)H) {
+                        const size_t k = ((size_t)y * W + (size_t)x) * 4;
+                        differ += memcmp(&b[k], &c[k], 3) != 0;
+                        area++;
+                    }
+                }
+            }
+            CHECK(area > 0 && differ == 0,
+                  "Xbox, R1 on its full pull: the touch R1's %d pixels the same (%d differ)", area,
+                  differ);
+        } else {
+            CHECK(0, "the touch overlay's presented output with R1's full pull");
+        }
+        pad_glyphs_set_source_override(LT_GLYPH_R1, PAD_GLYPHS_SRC_NONE);
+        free(c);
     }
     /* L3 and R3 on the screen (Look at Yorda and Camera reset on, touch.h
        ico_touch_gate_set): with Xbox and Nintendo their LS and RS art,

@@ -2,6 +2,7 @@
 
 - The pause menu has an Achievements row.
 - Save state, Load state, the Save states page and the Achievements page can be given a key or a controller button in Options > Controls > Remap controls. F5, F9 and F6 still do what they did; the Achievements page starts with none.
+- With Options > Controls > Trigger stages On, a button you put on a trigger's full pull shows MesaBlack's pressed-L or pressed-R picture in the game's button prompts and in photo mode.
 
 ## Fixed
 

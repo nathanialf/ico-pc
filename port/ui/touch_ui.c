@@ -532,6 +532,10 @@ static int glyphBox(const IcoTouchButton *b, int glyph, float *w, float *h, floa
 static uint32_t s_artZones;
 static float s_artQuad[ICO_TOUCH_BUTTONS][4];
 
+/* kept at the file's end (the full-pull pictures held off the buttons) */
+static void artOverridesHold(unsigned char held[PAD_GLYPHS_PIECES]);
+static void artOverridesBack(const unsigned char held[PAD_GLYPHS_PIECES]);
+
 unsigned ui__touch_art_zones(void)
 {
     return (unsigned)s_artZones;
@@ -648,7 +652,13 @@ static uint32_t drawGlyphs(const IcoTouchOverlay *o, float th)
 
     s_artZones = 0;
     if (pad_glyphs_active()) {
-        return s_artZones = drawArtGlyphs(o, th);
+        /* the set's own pieces: a full-pull picture is the prompts' and
+           photo mode's, never a touch button's (artOverridesHold) */
+        unsigned char held[PAD_GLYPHS_PIECES];
+        artOverridesHold(held);
+        s_artZones = drawArtGlyphs(o, th);
+        artOverridesBack(held);
+        return s_artZones;
     }
 
     for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
@@ -1340,4 +1350,29 @@ int ui_touch_safe_corner(const struct RdOverlayCtx *ctx, float margin, float *x,
     return 0;
 }
 
+#endif
+
+#ifdef ICO_RD
+/* The touch buttons are the screen's own PS2 buttons: the full-pull
+   pictures (pad_glyphs_set_source_override, set once a frame by
+   settings_pads.c for the prompts and photo mode) are cleared for their
+   draw and put back after it, so a button keeps its set's piece. */
+static void artOverridesHold(unsigned char held[PAD_GLYPHS_PIECES])
+{
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        held[g] = (unsigned char)pad_glyphs_source_override(g);
+        if (held[g] != PAD_GLYPHS_SRC_NONE) {
+            pad_glyphs_set_source_override(g, PAD_GLYPHS_SRC_NONE);
+        }
+    }
+}
+
+static void artOverridesBack(const unsigned char held[PAD_GLYPHS_PIECES])
+{
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        if (held[g] != PAD_GLYPHS_SRC_NONE) {
+            pad_glyphs_set_source_override(g, held[g]);
+        }
+    }
+}
 #endif

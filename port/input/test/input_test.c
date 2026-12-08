@@ -2261,6 +2261,32 @@ static void test_shortcuts(void)
     remove(kShortcutFile);
 }
 
+/* ico_bindings_pad_first_source: a target's first controller source (the
+   Remap page's first, the full-pull pictures' rule), the first one set
+   when a hand-edited row starts with an empty place; NONE for an empty
+   row, a target out of range and no table */
+static void test_pad_first_source(void)
+{
+    IcoBindings b;
+
+    ico_bindings_defaults(&b);
+    CHECK(ico_bindings_pad_first_source(&b, ICO_T_CROSS) == ICO_GP_SOUTH);
+    CHECK(ico_bindings_pad_first_source(&b, ICO_T_R2) == ICO_GP_RTRIGGER);
+    CHECK(ico_bindings_pad_first_source(&b, ICO_T_HINT) == ICO_GP_NONE);
+    CHECK(ico_bindings_set(&b, "pad.r1", "righttrigger_full, rightshoulder") == 0);
+    CHECK(ico_bindings_pad_first_source(&b, ICO_T_R1) == ICO_GP_RTRIGGER_FULL);
+    CHECK(ico_bindings_set(&b, "pad.r1", "rightshoulder, righttrigger_full") == 0);
+    CHECK(ico_bindings_pad_first_source(&b, ICO_T_R1) == ICO_GP_RSHOULDER);
+    b.gp[ICO_T_L1][0] = ICO_GP_NONE;
+    b.gp[ICO_T_L1][1] = ICO_GP_LTRIGGER_FULL;
+    CHECK(ico_bindings_pad_first_source(&b, ICO_T_L1) == ICO_GP_LTRIGGER_FULL);
+    memset(b.gp[ICO_T_L1], 0, sizeof(b.gp[ICO_T_L1]));
+    CHECK(ico_bindings_pad_first_source(&b, ICO_T_L1) == ICO_GP_NONE);
+    CHECK(ico_bindings_pad_first_source(&b, -1) == ICO_GP_NONE &&
+          ico_bindings_pad_first_source(&b, ICO_T_COUNT) == ICO_GP_NONE &&
+          ico_bindings_pad_first_source(NULL, ICO_T_CROSS) == ICO_GP_NONE);
+}
+
 int main(void)
 {
     test_toml();
@@ -2284,6 +2310,7 @@ int main(void)
     test_kb2();
     test_light_bar();
     test_shortcuts();
+    test_pad_first_source();
     if (failures != 0) {
         fprintf(stderr, "input_test: %d failure(s)\n", failures);
         return 1;

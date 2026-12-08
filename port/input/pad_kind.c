@@ -9,6 +9,7 @@
 #include "pad_kind.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "input.h"
 
@@ -47,8 +48,13 @@ const char *ico_pad_kind_name(int kind)
 static int s_kind;
 static unsigned int s_changes;
 
+/* kept at the file's end (the last press's device) */
+static void noteFromPad(const char *from);
+static void resetFromPad(void);
+
 void ico_input_note_pad_kind(int kind, const char *from)
 {
+    noteFromPad(from);
     if (kind != ICO_PAD_KIND_XBOX && kind != ICO_PAD_KIND_NINTENDO) {
         kind = ICO_PAD_KIND_PLAYSTATION;
     }
@@ -78,4 +84,26 @@ void ico_pad_kind_reset(void)
 {
     s_kind = ICO_PAD_KIND_PLAYSTATION;
     s_changes = 0;
+    resetFromPad();
+}
+
+/* whether the last press came from a controller: every report but the
+   keyboard's, the mouse's and the touch screen's ("keyboard", "mouse",
+   "touch", input.h ico_input_note_pad_kind); 0 before the first */
+static int s_fromPad;
+
+static void noteFromPad(const char *from)
+{
+    s_fromPad = from == NULL || (strcmp(from, "keyboard") != 0 && strcmp(from, "mouse") != 0 &&
+                                 strcmp(from, "touch") != 0);
+}
+
+int ico_input_last_press_from_pad(void)
+{
+    return s_fromPad;
+}
+
+static void resetFromPad(void)
+{
+    s_fromPad = 0;
 }

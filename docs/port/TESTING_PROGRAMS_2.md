@@ -239,7 +239,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   [INPUT.md](INPUT.md#devices)): every value of SDL 3.4.18's gamepad type to its kind (Xbox 360,
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; the rest PlayStation) and name,
   values out of range, the kind a sequence of reported presses leaves (keyboard, mouse and touch
-  PlayStation) and the changes counted once each (`pad_kind`).
+  PlayStation) and the changes counted once each, and whether the last press came from a
+  controller (`ico_input_last_press_from_pad`: not before any press, not after a key, a mouse
+  button or a touch, yes after a pad's press of an unchanged kind) (`pad_kind`).
 - `pad_caps_test.c`: what each connected controller can do (`port/input/pad_caps.c`,
   [INPUT.md](INPUT.md#what-each-controller-can-do)): records set, read and cleared per slot, the
   any-pad queries (an RGB light, an axis trigger, the PS5 slots by the real type), the properties
@@ -794,7 +796,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in developer mode loaded with it off also marks the run (achievements off) and puts the bound
   Debug-menu switches back; one saved without it marks nothing.
 - `pad_glyphs_test.c`: the button pictures' core (`port/ui/pad_glyphs.c`,
-  [UI.md](UI.md#button-pictures)), CPU only: the 28 embedded files read, each set complete, each
+  [UI.md](UI.md#button-pictures)), CPU only: the 30 embedded files read (the sets' 28 and the two
+  full-pull pictures), each set complete, each
   piece's aspect, fill colour and black stroke present at 96 rows, the alpha never past 0x80; the
   Xbox B at 24 and 96 rows (the fill in its stem, the stroke left of it, the four corners clear,
   the upper hole's middle clear at 96 rows) and A (the fill in its left leg, the stroke's black in
@@ -802,13 +805,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   without; the 40 x 24 LB and the 24 x 32 b at their sizes with fill in their letters; LT, ZL and a
   curved shape in absolute forms drawing as the relative ones; a file reading as `xbox/cross.svg`
   drawing as it, byte for byte; eleven broken files (an element that draws, a transform, an arc,
-  an open subpath, no viewBox, two paths, a style property, a fill attribute, no closing tag, over
-  8192 bytes, over 512 commands) refused through `pad_glyphs_test_source` with a reason, their
+  an open subpath, no viewBox, two paths on one style rule, a style property, a fill attribute, no
+  closing tag, over 8192 bytes, over 512 commands) refused through `pad_glyphs_test_source` with a
+  reason, their
   set incomplete and refused as the style in force, a set broken while in force falling back to
   PlayStation, the files back after; the atlas the menus upload (`pad_glyphs_atlas_cpu`) at 48
   rows with every piece inked, an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
   alone with its cell clear and the rest kept, a Cross raster failed dropping the atlas; the raster
-  range 1 to 256 rows (`pad_glyphs`).
+  range 1 to 256 rows; the 28 set pieces' texels at 24 and 96 rows as before the reader took
+  gradients and two paths (their hashes, before and after the tests that load other files); the
+  two full-pull pictures (`stages/l_full.svg`, `r_full.svg`) at 24 and 96 rows: their ink boxes,
+  the letter's grey and black stroke, the burst's radial gradient worked out at a texel near its
+  centre and at its tip, the burst over the letter's foot; the reader's new forms (two paths, two
+  rules, a gradient with and without its matrix, four stops) and each of their refusals with its
+  reason; the source override (`pad_glyphs_set_source_override`) under PlayStation and Xbox: the
+  piece drawn as the full-pull picture (`pad_glyphs_draws`, its aspect, height, own fit and draw
+  key), the group's other pieces untouched, cleared, out of range, a refused picture never drawn,
+  and the source atlas (`pad_glyphs_source_atlas_cpu`) (`pad_glyphs`).
 - `gsl_faults_test.c` (`gsl_faults`; [CRASH_LOGS.md](CRASH_LOGS.md#the-gpu-drivers-fault-lines)),
   CPU only, writing under the build folder: lines in the form of a phone's loss counted (two
   `EPROTO` answers at 1.337 and 1.760 s from the first stamped line, two `EDEADLK` at 2.612 s, an

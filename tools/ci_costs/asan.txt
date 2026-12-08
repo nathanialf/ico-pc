@@ -300,7 +300,7 @@ pace_policy 0.04
 pace_rate 8.34  # estimate: 4.05 x 1.70 x 1.12 x 1.05 x 1.02 x 1.01 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local; PACE2: the phone's slots, 48 cells of 40 s on the 384 phone cells of 40 s, the quickest of three 2.13 s before and 2.01 s after on a loaded host; PACE3/PACE4: 20 more runs of 40 s on the 432 (the keep frames' 6, their plan before 6, the cutscene's 8), the quickest of three 2.45 s before and 2.48 s after on a loaded host; PACE6: 6 more runs of 40 s on the 452 (the back-off's 4, the fades' 2); PACE7: 3 more runs of 40 s on the 458 (the fades: a load's run 1, keep frames at random 4 for the 2))
 package_textures 1.55
 pad_caps 0.01  # estimate: by hand (PADCAPS), 0.00 s local (-O2, unsanitized), CPU only: a table of 8 records, a few calls and text forms
-pad_glyphs 6.00  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
+pad_glyphs 6.00  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 30 SVG files parsed (the sets' 28 and the two full-pull pictures), about 1300 rasters (the stick presses at every height to 256 rows)
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
 pad_light 0.01  # estimate: by hand (LIGHT), 0.01 s local (ASan+UBSan), CPU only: a few thousand steps of a small state machine and a fake sender
