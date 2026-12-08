@@ -29,10 +29,10 @@
  * (docs/port/GAME_FEATURES.md "Achievements" names the site of each): a
  * story flag the scene raises (port/core/region.h ICO_AF_*, the disc's own
  * number), a weapon picked up, the Queen's flag, the ending.  A row fires on
- * the change (the flag rising this tick, the pick-up's signal), never on a
- * state already held: a save loaded at the title brings its flags in at
- * once, and those are not new (the title and the load's tick are left out,
- * a save state's load rebases the view, ico_gs_rebaseline). */
+ * the change (the flag rising this tick, the pick-up's signal) in play,
+ * never on a state a load brought in: after any replacement of the game's
+ * state (a save state, a card's Continue, New Game, the title, a game over,
+ * the start) no row runs until play has settled (ico_gs_state_replaced). */
 
 /* weapon kinds (weaponKind[10]) */
 #define WK_SWORD 4
@@ -43,15 +43,14 @@
 /* Master of the Castle: the ending within 2 h of the game's own play time */
 #define MASTER_SECONDS (2u * 3600u)
 
-#define TITLE_STAGE (ico_region_cur()->stage_title)
-
-/* this tick may raise a flag row: the game runs a stage that is not the
-   title, and no card load ran (its flags come in whole) */
-static int s_play_tick;
-
+/* A row fires only on what happens in play: ico_ach_tick runs no
+   condition while the view holds after the game's state was replaced
+   (ico_gs_settled, ico_gs_state_replaced: a load of any kind, New Game,
+   the title, a game over, the start), so a flag rising here, a pick-up or
+   the ending is the game's own in play */
 static int story_rose(int n)
 {
-    return s_play_tick && n >= 0 && ico_gs_flag_rose(n);
+    return n >= 0 && ico_gs_flag_rose(n);
 }
 
 static int af_rose(int slot)
@@ -118,7 +117,7 @@ static int c_powered_by_love(void)
     /* the same scene in a New Game+ shows the light sword (object 1772,
        gFlagGameClear set); or the light sword picked up */
     return (af_rose(ICO_AF_LIGHT_SWORD) && new_game_plus()) ||
-           (ico_region_cur()->ach_flags[ICO_AF_LIGHT_SWORD] >= 0 && s_play_tick &&
+           (ico_region_cur()->ach_flags[ICO_AF_LIGHT_SWORD] >= 0 &&
             (picked_up(WK_LIGHT_A) || picked_up(WK_LIGHT_B)));
 }
 
@@ -375,7 +374,12 @@ static long long parse_time(const char *s)
  * Unknown keys are ignored and kept.  A file of an earlier version (the
  * port's own 30 achievements, versions 1 and 2) has its [unlocked.*]
  * sections dropped once at the first read (ACH_FILE_RESET): the list is
- * RetroAchievements' now; its counters and run.* entries stay.
+ * RetroAchievements' now; its counters and run.* entries stay.  A file of
+ * version 3 (the first builds of this list, which also unlocked a row from
+ * the story flags a loaded game brought in) has its local unlocks dropped
+ * once, the ones carried over from the account (account = true) kept: an
+ * unlock earned in play cannot be told apart from one a load gave, and the
+ * account's come back at its next sign-in.
  */
 
 static void hex_set(const unsigned long long *set, char *out, size_t size)
@@ -399,7 +403,7 @@ static void hex_parse(const char *s, unsigned long long *set)
     set[0] = strtoull(lo, NULL, 16);
 }
 
-#define FILE_VERSION 3
+#define FILE_VERSION 4
 
 /* stats.<name>, def when absent or not a number; a negative or too large
    value from a hand-edited file is read as def */
@@ -646,15 +650,43 @@ static int section_header(const char *line, const char *end)
     return line < end && *line == '[';
 }
 
+/* "account = true" (any spacing) among the lines [b, end) */
+static int has_account_line(const char *b, const char *end)
+{
+    while (b < end) {
+        const char *nl = memchr(b, '\n', (size_t)(end - b));
+        const char *e = nl != NULL ? nl : end;
+        const char *p = b;
+
+        while (p < e && (*p == ' ' || *p == '\t')) {
+            p++;
+        }
+        if ((size_t)(e - p) >= 7 && memcmp(p, "account", 7) == 0) {
+            p += 7;
+            while (p < e && (*p == ' ' || *p == '\t' || *p == '=')) {
+                p++;
+            }
+            if ((size_t)(e - p) >= 4 && memcmp(p, "true", 4) == 0) {
+                return 1;
+            }
+        }
+        b = nl != NULL ? nl + 1 : end;
+    }
+    return 0;
+}
+
 /* ACH_FILE_RESET: the base text without its [unlocked.*] sections (each
-   header to the next header); the number of sections dropped */
-static int drop_unlocked_sections(void)
+   header to the next header), or (keep_account) without those that have no
+   account = true line; the number of sections dropped, *kept the number
+   kept */
+static int drop_unlocked_sections(int keep_account, int *kept)
 {
     const char *b = s_base;
     char *out;
     size_t n, o = 0;
-    int in_unlocked = 0, dropped = 0;
+    int dropped = 0;
 
+    *kept = 0;
     if (b == NULL) {
         return 0;
     }
@@ -667,14 +699,31 @@ static int drop_unlocked_sections(void)
         const char *nl = strchr(b, '\n');
         const char *end = nl != NULL ? nl + 1 : b + strlen(b);
 
-        if (section_header(b, end)) {
-            in_unlocked = unlocked_header(b, end);
-            dropped += in_unlocked;
+        if (section_header(b, end) && unlocked_header(b, end)) {
+            /* the section: its header to the next header or the end */
+            const char *sec_end = end;
+
+            while (*sec_end != '\0') {
+                const char *nl2 = strchr(sec_end, '\n');
+                const char *e2 = nl2 != NULL ? nl2 + 1 : sec_end + strlen(sec_end);
+
+                if (section_header(sec_end, e2)) {
+                    break;
+                }
+                sec_end = e2;
+            }
+            if (keep_account && has_account_line(end, sec_end)) {
+                memcpy(out + o, b, (size_t)(sec_end - b));
+                o += (size_t)(sec_end - b);
+                (*kept)++;
+            } else {
+                dropped++;
+            }
+            b = sec_end;
+            continue;
         }
-        if (!in_unlocked) {
-            memcpy(out + o, b, (size_t)(end - b));
-            o += (size_t)(end - b);
-        }
+        memcpy(out + o, b, (size_t)(end - b));
+        o += (size_t)(end - b);
         b = end;
     }
     out[o] = '\0';
@@ -702,14 +751,24 @@ static void read_file(void)
         /* ACH_FILE_RESET: the port's own achievements are retired; their
            unlocks are dropped once, the counters and the save slots' run
            entries kept */
-        int dropped;
+        int dropped, kept;
 
         ico_toml_free(t);
-        dropped = drop_unlocked_sections();
-        ico_diag_log("achievements: %d earlier unlock(s) dropped from %s (file version %lld): the "
-                     "achievements are now RetroAchievements' 32 for ICO and start locked; the "
-                     "counters are kept",
-                     dropped, s_path, version);
+        if (version < 3) {
+            dropped = drop_unlocked_sections(0, &kept);
+            ico_diag_log("achievements: %d earlier unlock(s) dropped from %s (file version %lld): "
+                         "the achievements are now RetroAchievements' 32 for ICO and start "
+                         "locked; the counters are kept",
+                         dropped, s_path, version);
+        } else {
+            dropped = drop_unlocked_sections(1, &kept);
+            ico_diag_log("achievements: %d local unlock(s) dropped from %s (file version %lld, "
+                         "whose builds also unlocked from the story flags a loaded game brought "
+                         "in): only what happens in play counts now; %d carried over from the "
+                         "RetroAchievements account kept (the account's come back at its next "
+                         "sign-in)",
+                         dropped, s_path, version, kept);
+        }
         t = base_parse();
         if (t == NULL) {
             return;
@@ -917,7 +976,6 @@ static void clear_state(void)
     s_stats_dirty = 0;
     s_reset_due = 0;
     s_stats_written_tick = 0;
-    s_play_tick = 0;
     s_popq_n = 0;
     s_last_push_tick = 0;
     s_pushed_any = 0;
@@ -1233,7 +1291,6 @@ void ico_ach_tick(void)
     if (!ico_gs_valid()) {
         return;
     }
-    s_play_tick = ico_gs_stage() != TITLE_STAGE && !ico_gs_signaled(ICO_GS_EV_LOAD);
     if (ico_gs_signaled(ICO_GS_EV_NEW_GAME)) {
         run_slot_clear();
     }
@@ -1242,7 +1299,9 @@ void ico_ach_tick(void)
        the file's write still run */
     if (!ico_gs_achievements_suspended() && !ico_gs_run_suspended()) {
         update_stats();
-        for (i = 0; i < ACH_COUNT; i++) {
+        /* the game's state replaced a moment ago: the rows wait for play
+           (the one rule, ico_gs_state_replaced) */
+        for (i = 0; ico_gs_settled() && i < ACH_COUNT; i++) {
             if (!s_rec[i].unlocked && s_defs[i].check()) {
                 unlock(i);
             }

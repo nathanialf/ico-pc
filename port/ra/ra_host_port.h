@@ -38,10 +38,18 @@ struct IcoNetBackend;
 #define ICO_RA_HOST_RETRY_MS 120000.0
 /* Unlock notices waiting for the popup queue */
 #define ICO_RA_HOST_NOTICES 8
-/* The save state's block for the set's progress ("ra.progress", FRESH):
-   a header and rc_client's serialised progress (16 bytes a memory
-   reference and the conditions' states; a set that needs more keeps none
-   in its states, logged) */
+/* The save state's block for the set's progress, registered FRESH (no
+   host pointers; a state made before it existed keeps this run's bytes and
+   the set's conditions start over): a header and rc_client's serialised
+   progress (16 bytes a memory reference and the conditions' states; a set
+   that needs more keeps none in its states, logged).
+   Its name and size are part of every state since v0.12.2: a state's
+   blocks are matched by name and size (state_xbuild.c), so a later version
+   that renames this block or changes its size makes every v0.12.2 state
+   fall back to its checkpoint.  Keep both; grow only inside the block, behind
+   its header's magic (ra_host.c BLOCK_MAGIC).  ra_host_test
+   state_file_round_trip pins them. */
+#define ICO_RA_HOST_STATE_BLOCK "ra.progress"
 #define ICO_RA_HOST_PROGRESS_BYTES 65536u
 
 /* One row of the port's list, as the merged rows take it (env.local_row) */

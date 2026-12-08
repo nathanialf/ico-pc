@@ -4491,7 +4491,7 @@ static void perform_load(int slot)
     ico_ach_host_state_loaded(ico_host_main_ticks());
     /* RetroAchievements' progress from its block, or the set's conditions
        started over for another build's state made before the block */
-    ico_ra_host_state_loaded(xb && state_block_absent(&xv, "ra.progress"));
+    ico_ra_host_state_loaded(xb && state_block_absent(&xv, ICO_RA_HOST_STATE_BLOCK));
     ico_input_record_state_loaded(slot, ico_host_main_ticks());
     ico_fpenv_sim_enter();
 

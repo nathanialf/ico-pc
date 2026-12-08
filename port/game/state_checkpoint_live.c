@@ -137,7 +137,10 @@ static int put_difficulty(void)
      file, left as the game leaves it at a New Game;
    - ico_gs_rebaseline: not run, as Continue does not (the exact state load
      needs it because it replaces all of the memory at once; here the game's
-     own load runs and the signals follow it as they follow a card load). */
+     own load runs and the signals follow it as they follow a card load);
+   - ico_gs_state_replaced: run, so the achievements count nothing the
+     loaded game brings in (its story flags rise over the next ticks, and
+     no card load's layout marks it). */
 static void journey_loaded(void)
 {
     IcoGsRun run;
@@ -146,6 +149,7 @@ static void journey_loaded(void)
     run.fresh = 0;
     ico_gs_run_set(&run);
     (void)ico_ach_slot_loaded(-1, 0);
+    ico_gs_state_replaced("a save state's checkpoint");
 }
 
 static void tick(void)

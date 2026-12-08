@@ -274,6 +274,14 @@ static int s_stage_entered;
 
 static unsigned int s_enemies, s_game_overs, s_saves;
 
+/* The game's state replaced (ico_gs_state_replaced): the play view holds
+   until the game has run a second of calm play, re-taking its baseline
+   every tick, so nothing the replacement brought in reads as new */
+static int s_hold;
+static unsigned int s_hold_calm, s_hold_since, s_hold_logged;
+static const char *s_hold_why = "";
+static const IcoRegionInfo *s_hold_region;
+
 /* Counting a capture once.  The hook (ICO_GS_EV_YORDA_GRABBED) fires the
    moment the shadow sets `carrier`; her actMode (the snapshot's
    yorda_carried_by_enemy) changes only when her own fiber reads the reserve
@@ -324,6 +332,9 @@ void ico_gs_reset(void)
     s_boy_hits = s_spot_checkpoints = 0;
     s_blow_attacker = 0;
     s_blow_group = 0;
+    s_hold = 0; /* the first valid sample holds (settle_tick) */
+    s_hold_calm = 0;
+    s_hold_region = NULL;
 }
 
 void ico_gs_rebaseline(void)
@@ -355,9 +366,82 @@ void ico_gs_rebaseline(void)
     ico_diag_log("stats: the baseline taken again after a save state's load (stage %d); the "
                  "run's counters kept",
                  s_snap.stage_no);
+    ico_gs_state_replaced("a save state's load");
 #ifdef ICO_GS_LIVE
     ico_journal_live_state_loaded();
 #endif
+}
+
+void ico_gs_state_replaced(const char *why)
+{
+    if (!s_hold) {
+        s_hold_since = s_ticks;
+        if (log_this(++s_hold_logged)) {
+            ico_diag_log("gamestate: the game's state was replaced (%s) at tick %u: achievements "
+                         "wait for a second of play and count only what changes after it",
+                         why != NULL ? why : "", s_ticks);
+        }
+    }
+    s_hold = 1;
+    s_hold_calm = 0;
+    s_hold_why = why != NULL ? why : "";
+}
+
+int ico_gs_settle_ticks(void)
+{
+    return ico_gs_tick_hz(); /* one second of Main ticks */
+}
+
+int ico_gs_settled(void)
+{
+    return !s_hold;
+}
+
+/* The replacements the view sees itself, then the hold's end: a second of
+   ticks in a stage of play (not the title), the play layout, no stage
+   switch running or just done, no game over */
+static void settle_tick(void)
+{
+    const IcoRegionInfo *r = ico_region_cur();
+
+    if (!s_snap.valid) {
+        return;
+    }
+    if (!s_prev.valid) {
+        ico_gs_state_replaced("the first ticks after the start");
+    } else if (s_hold_region != NULL && s_hold_region != r) {
+        ico_gs_state_replaced("another disc");
+    }
+    s_hold_region = r;
+    if (s_count[ICO_GS_EV_LOAD]) {
+        ico_gs_state_replaced("a memory card's Continue or Load");
+    }
+    if (s_count[ICO_GS_EV_NEW_GAME]) {
+        ico_gs_state_replaced("New Game");
+    }
+    if (s_stage_entered && s_snap.stage_no == r->stage_title) {
+        ico_gs_state_replaced("the title (End Game, or the game's start)");
+    }
+    if (s_count[ICO_GS_EV_GAME_OVER] || (s_snap.gameover_flag && !s_prev.gameover_flag)) {
+        ico_gs_state_replaced("a game over (the checkpoint's restart)");
+    }
+    if (!s_hold) {
+        return;
+    }
+    if (s_snap.stage_no != r->stage_title && s_snap.layout == r->layout_play &&
+        s_snap.system_status[6] == 0 && !s_snap.gameover_flag && !s_stage_entered) {
+        s_hold_calm++;
+    } else {
+        s_hold_calm = 0;
+    }
+    if (s_hold_calm >= (unsigned int)ico_gs_settle_ticks()) {
+        s_hold = 0;
+        if (log_this(s_hold_logged)) {
+            ico_diag_log("gamestate: play settled at tick %u, stage %d, %u tick(s) after %s: "
+                         "achievements count again",
+                         s_ticks, s_snap.stage_no, s_ticks - s_hold_since, s_hold_why);
+        }
+    }
 }
 
 static int flag_in(const IcoGsSnapshot *s, int n)
@@ -673,6 +757,7 @@ void ico_gs_tick(void)
     s_enemies += (unsigned int)s_count[ICO_GS_EV_ENEMY_KILLED];
     s_game_overs += (unsigned int)s_count[ICO_GS_EV_GAME_OVER];
     s_saves += (unsigned int)s_count[ICO_GS_EV_SAVE_DONE];
+    settle_tick();
     journal_tick();
 }
 

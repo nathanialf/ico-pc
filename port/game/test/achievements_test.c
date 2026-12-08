@@ -754,11 +754,25 @@ static void fire(int i, int clear)
     }
 }
 
+/* a second of calm play: the hold after a replacement of the game's state
+   ends (ico_gs_state_replaced) */
+static void settle(void)
+{
+    ticks(ico_gs_settle_ticks() + 1);
+}
+
+static void play(void)
+{
+    stage(ST_PLAY);
+    settle();
+    CHECK(ico_gs_settled());
+}
+
 static void each_start(const char *name)
 {
     start(name);
     new_game();
-    stage(ST_PLAY);
+    play();
 }
 
 static void test_each(void)
@@ -803,37 +817,6 @@ static void test_each(void)
     }
     g.game_clear = 0;
 
-    /* the conditions' other sides, each from a fresh file */
-    for (i = 0; i < ICO_ACH_COUNT; i++) {
-        const int f = row_flag(i);
-
-        if (!row_on_disc(i) || f < 0) {
-            continue;
-        }
-        /* a save's flags arrive at the title (the card's load): not new */
-        each_start("each_title");
-        g.stage_no = R->stage_title;
-        ticks(1);
-        flag(f, 1);
-        ticks(1);
-        stage(ST_PLAY);
-        ticks(2);
-        CHECK(row(i) == ICO_ACH_LOCKED);
-        /* nor in the load's tick (layout la_load_processing) */
-        each_start("each_load");
-        g.layout = R->layout_load;
-        flag(f, 1);
-        ticks(1);
-        g.layout = R->layout_play;
-        ticks(2);
-        CHECK(row(i) == ICO_ACH_LOCKED);
-        /* a save state's load brings it in: the view rebases, not new */
-        each_start("each_state");
-        flag(f, 1);
-        ico_gs_rebaseline();
-        ticks(2);
-        CHECK(row(i) == ICO_ACH_LOCKED);
-    }
     /* New Game only, New Game+ only */
     for (i = 0; i < ICO_ACH_COUNT; i++) {
         if (!row_on_disc(i) ||
@@ -893,7 +876,7 @@ static void test_suspended(void)
     CHECK(row(4) == ICO_ACH_LOCKED);
     /* a new run without it: unlocks */
     new_game();
-    stage(ST_PLAY);
+    play();
     flag(f, 0);
     ticks(1);
     flag(f, 1);
@@ -901,6 +884,7 @@ static void test_suspended(void)
     CHECK(row(4) == ICO_ACH_UNLOCKED && file_count("[unlocked.ra_382738]") == 1);
     /* the Extras credits' playback of the ending */
     new_game();
+    play();
     ico_credits_set_active(1);
     ending(0, 3600);
     CHECK(row(29) == ICO_ACH_LOCKED);
@@ -908,12 +892,13 @@ static void test_suspended(void)
     ending(0, 3600);
     CHECK(row(29) == ICO_ACH_LOCKED);
     new_game();
+    play();
     ending(0, 3600);
     CHECK(row(29) == ICO_ACH_UNLOCKED);
 #ifndef _WIN32
     new_game();
     setenv("ICO_START_STAGE", "37", 1);
-    stage(ST_PLAY);
+    play();
     ico_gs_signal(ICO_GS_EV_WEAPON, 4);
     ticks(1);
     CHECK(row(11) == ICO_ACH_LOCKED);
@@ -922,7 +907,7 @@ static void test_suspended(void)
     ticks(1);
     CHECK(row(11) == ICO_ACH_LOCKED); /* the run is still suspended */
     new_game();
-    stage(ST_PLAY);
+    play();
     ico_gs_signal(ICO_GS_EV_WEAPON, 4);
     ticks(1);
     CHECK(row(11) == ICO_ACH_UNLOCKED);
@@ -963,7 +948,7 @@ static void test_persistence(void)
     CHECK(ico_ach_play_time(11) == 754 && ico_ach_time(0) == 0 && ico_ach_play_time(0) == 0);
     CHECK(file_count("[unlocked.ra_382745]") == 1 && file_count("[unlocked.ra_382763]") == 1);
     CHECK(file_count("time = \"2025-10-05T12:00:00Z\"") >= 2);
-    CHECK(file_count("play_time = 754") >= 2 && file_count("version = 3") == 1);
+    CHECK(file_count("play_time = 754") >= 2 && file_count("version = 4") == 1);
     CHECK(file_count("clears = 1") == 1);
 
     /* read back */
@@ -1039,7 +1024,7 @@ static void test_reset(void)
     CHECK(unlocked_count() == 0);
     ico_ach_stats(&a);
     CHECK(a.clears == 4);
-    CHECK(file_count("[unlocked.") == 0 && file_count("version = 3") == 1);
+    CHECK(file_count("[unlocked.") == 0 && file_count("version = 4") == 1);
     CHECK(file_count("enemies = 120") == 1 && file_count("hand_ms = 4000000") == 1);
     if (ico_region == ICO_REGION_PAL) {
         CHECK(file_count("stages = \"00000000000000000000000000008804\"") == 1);
@@ -1050,9 +1035,9 @@ static void test_reset(void)
     CHECK(ico_credits_unlocked());
     /* a second start: nothing to drop, the record as it was */
     ico_ach_init(s_path);
-    CHECK(unlocked_count() == 0 && file_count("version = 3") == 1);
+    CHECK(unlocked_count() == 0 && file_count("version = 4") == 1);
     /* a new unlock after the reset is the new list's */
-    stage(ST_PLAY);
+    play();
     ico_gs_signal(ICO_GS_EV_WEAPON, 4);
     ticks(1);
     CHECK(file_count("[unlocked.ra_382745]") == 1);
@@ -1070,6 +1055,226 @@ static void test_reset(void)
     ico_ach_reread_file();
     ico_ach_init(s_path);
     CHECK(unlocked_count() == 0 && file_count("[unlocked.") == 0);
+
+    /* version 3 (whose builds also unlocked from a loaded game's flags):
+       its local unlocks go once, the account's carried ones stay, the
+       counters stay */
+    f = fopen(s_path, "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fputs("version = 3\n"
+              "[stats]\n"
+              "clears = 2\n"
+              "[unlocked.ra_382735]\n"
+              "time = \"2025-10-05T12:00:00Z\"\n"
+              "play_time = 1147\n"
+              "[unlocked.ra_382734]\n"
+              "time = \"2025-10-05T12:00:00Z\"\n"
+              "play_time = 0\n"
+              "account = true\n"
+              "[unlocked.ra_382738]\n"
+              "time = \"2025-10-05T12:00:00Z\"\n"
+              "play_time = 1147\n"
+              "account = false\n",
+              f);
+        fclose(f);
+    }
+    ico_ach_reread_file();
+    ico_ach_init(s_path);
+    CHECK(unlocked_count() == 1 && row(0) == ICO_ACH_UNLOCKED && ico_ach_from_account(0));
+    CHECK(row(1) == ICO_ACH_LOCKED && row(4) == ICO_ACH_LOCKED);
+    ico_ach_stats(&a);
+    CHECK(a.clears == 2);
+    CHECK(file_count("[unlocked.ra_382734]") == 1 && file_count("[unlocked.ra_382735]") == 0 &&
+          file_count("[unlocked.ra_382738]") == 0 && file_count("version = 4") == 1);
+    /* once: a second start keeps the record as it is */
+    ico_ach_init(s_path);
+    CHECK(unlocked_count() == 1 && row(0) == ICO_ACH_UNLOCKED);
+}
+
+/* --- the game's state replaced: only play counts --------------------------------- */
+
+/* The ways a game's state is replaced, as the view sees each (the owner's
+   rule: a row unlocks only on what happens in play, never from a loaded
+   game).  Each leaves a flag already up (the loaded game's) and, with
+   sword, a pick-up signal (a weapon the loaded game puts in his hand). */
+enum {
+    E_STATE,     /* a save state's exact load: ico_gs_rebaseline */
+    E_CKPT,      /* a save state's checkpoint way: state_checkpoint_live.c, a stage switch */
+    E_CARD,      /* a memory card's Continue or Load: la_load_processing, then the stage */
+    E_NEW_GAME,  /* New Game */
+    E_TITLE,     /* End Game: the title, a card loaded there, then play */
+    E_GAME_OVER, /* a game over: the checkpoint's restart */
+    E_DISC,      /* another disc selected */
+    E_BOOT,      /* the first ticks after the start */
+    E_COUNT
+};
+
+static const char *const kEntry[E_COUNT] = {"state", "checkpoint", "card", "new game",
+                                            "title", "game over",  "disc", "boot"};
+
+/* the replacement, with flag f (-1 none) up and, with sword, the pick-up */
+static void replace_state(int e, int f, int sword)
+{
+    switch (e) {
+    case E_STATE:
+        /* as state_host.c's load: the view rebased, then the tracker's
+           hook (the port's list has no block in a state: its unlocks and
+           the file are not rewound by a load) */
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        ico_gs_rebaseline();
+        ico_ach_host_state_loaded(ico_gs_ticks());
+        break;
+    case E_CKPT:
+        ico_gs_state_replaced("the test's checkpoint");
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        g.stage_no = ST_OTHER;
+        g.system_status[6] = 1; /* the stage switch it asks for */
+        ticks(1);
+        g.system_status[6] = 0;
+        break;
+    case E_CARD:
+        g.layout = R->layout_load;
+        ticks(1);
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        ticks(3);
+        g.layout = R->layout_play;
+        g.stage_no = ST_OTHER;
+        break;
+    case E_NEW_GAME:
+        g.stage_no = R->stage_title;
+        flag(R->gflag_new_game, 0);
+        ticks(1);
+        flag(R->gflag_new_game, 1);
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        ticks(1);
+        g.stage_no = ST_PLAY;
+        break;
+    case E_TITLE:
+        g.stage_no = R->stage_title;
+        ticks(2);
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        ticks(1);
+        g.stage_no = ST_PLAY;
+        break;
+    case E_GAME_OVER:
+        g.gameover_flag = 1;
+        ico_gs_signal(ICO_GS_EV_GAME_OVER, 0);
+        ticks(3);
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        ticks(1);
+        g.gameover_flag = 0;
+        ico_gs_signal(ICO_GS_EV_STAGE_ENTER, ST_PLAY);
+        break;
+    case E_DISC: {
+        const int me = ico_region;
+
+        ico_region = me == 0 ? 1 : 0;
+        ticks(1);
+        ico_region = me;
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        break;
+    }
+    case E_BOOT:
+        ico_gs_reset();
+        ico_gs_set_sampler(sampler);
+        ticks(1);
+        if (f >= 0) {
+            flag(f, 1);
+        }
+        break;
+    default:
+        break;
+    }
+    if (sword) {
+        ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+    }
+    ticks(1);
+}
+
+static void test_replaced(void)
+{
+    int e, i;
+
+    for (e = 0; e < E_COUNT; e++) {
+        /* every flag row a game from New Game can give: up in the loaded
+           game, nothing; up again in play after the hold, unlocked */
+        for (i = 0; i < ICO_ACH_COUNT; i++) {
+            const int f = row_flag(i);
+
+            if (!row_on_disc(i) || f < 0 || kRows[i].kind == K_LIGHT || kRows[i].kind == K_MELON) {
+                continue;
+            }
+            each_start("replaced");
+            replace_state(e, f, 0);
+            CHECK(!ico_gs_settled());
+            settle();
+            CHECK(ico_gs_settled());
+            if (row(i) != ICO_ACH_LOCKED || unlocked_count() != 0) {
+                fprintf(stderr, "%s: row %d (%u) unlocked from the loaded game\n", kEntry[e], i,
+                        kRows[i].ra_id);
+            }
+            CHECK(row(i) == ICO_ACH_LOCKED && unlocked_count() == 0);
+            flag(f, 0);
+            ticks(1);
+            flag(f, 1);
+            ticks(1);
+            CHECK(row(i) == ICO_ACH_UNLOCKED);
+        }
+        /* the sword in the loaded game's hand: nothing; picked up in play:
+           Riddle of Steel */
+        each_start("replaced_sword");
+        replace_state(e, -1, 1);
+        settle();
+        CHECK(row(11) == ICO_ACH_LOCKED);
+        ico_gs_signal(ICO_GS_EV_WEAPON, 4);
+        ticks(1);
+        CHECK(row(11) == ICO_ACH_UNLOCKED);
+        /* the ending's signal inside the hold (a state loaded at the
+           ending): nothing; the next ending in play counts */
+        each_start("replaced_end");
+        replace_state(e, -1, 0);
+        ending(0, 3600);
+        CHECK(row(29) == ICO_ACH_LOCKED);
+        settle();
+        ending(0, 3600);
+        CHECK(row(29) == ICO_ACH_UNLOCKED && row(31) == ICO_ACH_UNLOCKED);
+    }
+    /* the owner's case: a checkpoint state whose flags (Fly Away, End of
+       All Hope, Property Damage) are up unlocks none of them; Moonlit Girl
+       raised in play afterwards does */
+    each_start("replaced_owner");
+    ico_gs_state_replaced("the test's checkpoint");
+    flag(R->ach_flags[ICO_AF_BRIDGE_INTRO], 1);
+    flag(R->ach_flags[ICO_AF_GATE_ESCAPE], 1);
+    ticks(1);
+    g.stage_no = ST_OTHER;
+    flag(R->ach_flags[ICO_AF_STAIRS_BOMB], 1);
+    ticks(1);
+    settle();
+    CHECK(unlocked_count() == 0);
+    flag(R->ach_flags[ICO_AF_CAGE_FALL], 1);
+    ticks(1);
+    CHECK(row(0) == ICO_ACH_UNLOCKED && unlocked_count() == 1);
+    /* a stage change in play is not a replacement: the next room's rise counts at once */
+    stage(ST_PLAY);
+    flag(R->ach_flags[ICO_AF_GRAVE_WAY], 1);
+    ticks(1);
+    CHECK(ico_gs_settled() && row(5) == ICO_ACH_UNLOCKED);
 }
 
 /* --- one unlock, one popup ------------------------------------------------------- */
@@ -1487,7 +1692,7 @@ static void test_discs(void)
     if (t == NULL) {
         return;
     }
-    ico_toml_set_int(t, "version", 3);
+    ico_toml_set_int(t, "version", 4);
     snprintf(key, sizeof(key), "stats.stages%s", otherSfx);
     ico_toml_set_string(t, key, "00000000000000000000000000000001");
     snprintf(key, sizeof(key), "run.%sslot_3_sum", otherPfx);
@@ -1509,7 +1714,7 @@ static void test_discs(void)
     ticks(1);
     /* one set of unlocks: the other disc's is this disc's too */
     CHECK(row(4) == ICO_ACH_UNLOCKED);
-    stage(ST_PLAY);
+    play();
     flag(R->ach_flags[ICO_AF_GATE_ESCAPE], 1);
     ticks(2);
     CHECK(s_pushes == 0);
@@ -1527,7 +1732,7 @@ static void test_discs(void)
     CHECK(file_count(want) == 1);
     snprintf(want, sizeof(want), "\n%sslot_5_sum", otherPfx);
     CHECK(file_count(want) == 0);
-    CHECK(file_count("[unlocked.ra_382738]") == 1 && file_count("version = 3") == 1);
+    CHECK(file_count("[unlocked.ra_382738]") == 1 && file_count("version = 4") == 1);
     CHECK(file_count("unlocked.jpn") == 0 && file_count("_jpn]") == 0);
 
     /* the other disc reads its own: its slot 3 answers, this disc's slot 5
@@ -1638,7 +1843,7 @@ static void test_write_path(void)
     fresh_world();
     ticks(1);
     new_game();
-    stage(ST_PLAY);
+    play();
     ico_gs_signal(ICO_GS_EV_WEAPON, 4); /* an unlock: its write fails at once */
     ticks(1);
     ico_ach_writer_idle();
@@ -1721,7 +1926,7 @@ static void test_popups(void)
     s_pushes = 0;
     fresh_world();
     ticks(1);
-    stage(ST_PLAY);
+    play();
     ico_gs_signal(ICO_GS_EV_WEAPON, 4);
     ticks(ico_ach_popup_gap_ticks() * 2);
     CHECK(row(11) == ICO_ACH_UNLOCKED);
@@ -1751,6 +1956,7 @@ int main(int argc, char **argv)
     test_suspended();
     test_persistence();
     test_reset();
+    test_replaced();
     test_pairing();
     test_carry();
     test_write_path();
