@@ -19,7 +19,13 @@
 
 /* a symbol, an input section, an output section (IT_OSEC: never a unit or
    a data item; the table's sections) */
-enum { IT_SYM = 0, IT_SEC = 1, IT_OSEC = 2 };
+enum {
+    IT_SYM = 0,
+    IT_SEC = 1,
+    IT_OSEC = 2,
+    IT_POOL = 3, /* a merged constant pool: code is its piece */
+    IT_WAS = 4   /* a "was" line: addr and size the release's, name "<old> <new>" */
+};
 
 typedef struct Item {
     uint64_t addr, size; /* the file's address; size when sized */
@@ -336,6 +342,30 @@ static void parse_line(Build *b, ParseState *st, const char *line, const char *e
             /* tools/package_android.sh: "section <address> <size> <ELF flags>
                <name>" */
             osec_add(b, a, s, t.s[4], t.n[4], memchr(t.s[3], 'X', t.n[3]) != NULL);
+        } else if (t.count == 4 && tok_is(t.s[0], t.n[0], "pool") &&
+                   hexnum(t.s[1], t.n[1], 0, &a) && hexnum(t.s[2], t.n[2], 0, &s) &&
+                   (tok_is(t.s[3], t.n[3], "4") || tok_is(t.s[3], t.n[3], "8") ||
+                    tok_is(t.s[3], t.n[3], "16") || tok_is(t.s[3], t.n[3], "32"))) {
+            /* tools/android_syms_lines.py pools: "pool <address> <size> <piece>" */
+            const size_t n0 = b->n;
+            const uint8_t piece =
+                (uint8_t)(t.n[3] == 1 ? t.s[3][0] - '0'
+                                      : (t.s[3][0] - '0') * 10 + (t.s[3][1] - '0'));
+
+            if (s > 0 && s % piece == 0) {
+                item_add(b, IT_POOL, a, s, 1, "pool", 4, NULL, 0);
+                if (b->n > n0) {
+                    b->it[n0].code = piece;
+                }
+            }
+        } else if (t.count == 5 && tok_is(t.s[0], t.n[0], "was") && hexnum(t.s[2], t.n[2], 0, &a) &&
+                   hexnum(t.s[3], t.n[3], 0, &s) && t.n[1] + t.n[4] + 2 < 512) {
+            /* tools/state_legacy_table.py was: "was <old key> <old address>
+               <old size> <new key>" */
+            char tmp[512];
+
+            snprintf(tmp, sizeof tmp, "%.*s %.*s", (int)t.n[1], t.s[1], (int)t.n[4], t.s[4]);
+            item_add(b, IT_WAS, a, s, 1, tmp, t.n[1] + t.n[4] + 1, NULL, 0);
         } else if (t.count == 3 && t.n[1] == 1 && hexnum(t.s[0], t.n[0], 0, &a) &&
                    nm_type(t.s[1][0])) {
             item_add(b, IT_SYM, a, 0, 0, t.s[2], t.n[2], NULL, 0);
@@ -883,6 +913,92 @@ static int sec_cmp(const void *a, const void *b)
     return x->size < y->size ? -1 : x->size > y->size;
 }
 
+static int pool_cmp(const void *a, const void *b)
+{
+    const IcoSymPool *x = (const IcoSymPool *)a, *y = (const IcoSymPool *)b;
+
+    return x->start < y->start ? -1 : x->start > y->start ? 1 : 0;
+}
+
+/* The "was" lines, each "<old> <new>" split in the names' store (the
+   release's addresses: no bias). 0, or -1. */
+static int build_was(IcoSymTab *t, const Build *b)
+{
+    size_t i, n = 0;
+
+    for (i = 0; i < b->n; i++) {
+        n += b->it[i].kind == IT_WAS;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    t->was = (IcoSymWas *)calloc(n, sizeof *t->was);
+    if (t->was == NULL) {
+        return -1;
+    }
+    for (i = 0; i < b->n; i++) {
+        const Item *it = &b->it[i];
+        char *sp;
+
+        if (it->kind != IT_WAS) {
+            continue;
+        }
+        sp = strchr(b->str + it->name, ' ');
+        if (sp == NULL) {
+            continue;
+        }
+        *sp = '\0';
+        t->was[t->n_was].old_start = it->addr;
+        t->was[t->n_was].old_size = it->size;
+        t->was[t->n_was].old_name = it->name;
+        t->was[t->n_was].new_name = (uint32_t)(sp + 1 - b->str);
+        t->n_was++;
+    }
+    return 0;
+}
+
+/* The merged constant pools where they lie now, sorted (none overlapping:
+   a pool that overlaps the one before it is dropped).  0, or -1. */
+static int build_pools(IcoSymTab *t, const Build *b, const IcoSymTabEnv *env)
+{
+    size_t i, n = 0, k = 0;
+
+    for (i = 0; i < b->n; i++) {
+        n += b->it[i].kind == IT_POOL;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    t->pool = (IcoSymPool *)calloc(n, sizeof *t->pool);
+    if (t->pool == NULL) {
+        return -1;
+    }
+    for (i = 0; i < b->n; i++) {
+        const Item *it = &b->it[i];
+        const uint64_t at = it->addr + (uint64_t)t->bias;
+
+        if (it->kind != IT_POOL || at < env->image_lo || at >= env->image_hi ||
+            it->size > env->image_hi - at) {
+            continue;
+        }
+        t->pool[t->n_pool].start = at;
+        t->pool[t->n_pool].size = it->size;
+        t->pool[t->n_pool].piece = it->code;
+        t->n_pool++;
+    }
+    if (t->n_pool > 1) {
+        qsort(t->pool, t->n_pool, sizeof *t->pool, pool_cmp);
+    }
+    for (i = 0; i < t->n_pool; i++) {
+        if (k > 0 && t->pool[i].start < t->pool[k - 1].start + t->pool[k - 1].size) {
+            continue;
+        }
+        t->pool[k++] = t->pool[i];
+    }
+    t->n_pool = k;
+    return 0;
+}
+
 /* The output sections where they lie now, and the code range: the span of
    the code sections inside the caller's text range, or that range itself
    when the file names none there.  0, or -1 (no memory). */
@@ -893,6 +1009,9 @@ static int build_sections(IcoSymTab *t, const Build *b, const IcoSymTabEnv *env)
     t->code_lo = env->text_lo;
     t->code_hi = env->text_hi;
     t->code_from = 0;
+    if (build_pools(t, b, env) != 0 || build_was(t, b) != 0) {
+        return -1;
+    }
     for (i = 0; i < b->n; i++) {
         n += b->it[i].kind == IT_OSEC;
     }
@@ -1030,8 +1149,8 @@ IcoSymTab *ico_symtab_parse(const char *text, size_t n, const IcoSymTabEnv *env,
         Pos *q;
         int r;
 
-        if (it->kind == IT_OSEC || at < env->image_lo || at >= env->image_hi ||
-            (it->kind == IT_SEC && it->size == 0)) {
+        if (it->kind == IT_OSEC || it->kind == IT_POOL || it->kind == IT_WAS ||
+            at < env->image_lo || at >= env->image_hi || (it->kind == IT_SEC && it->size == 0)) {
             continue;
         }
         if (at >= t->code_lo && at < t->code_hi) {
@@ -1095,6 +1214,8 @@ void ico_symtab_free(IcoSymTab *t)
     free(t->unit);
     free(t->data);
     free(t->sec);
+    free(t->pool);
+    free(t->was);
     free(t->game_start);
     free(t->str);
     free(t->unit_by_name);
@@ -1205,6 +1326,45 @@ const IcoSymSec *ico_symtab_section_at(const IcoSymTab *t, uint64_t addr)
     }
     if (lo > 0 && addr - t->sec[lo - 1].start < t->sec[lo - 1].size) {
         return &t->sec[lo - 1];
+    }
+    return NULL;
+}
+
+const char *ico_symtab_was(const IcoSymTab *t, const char *old_name, uint64_t old_start,
+                           uint64_t old_size)
+{
+    size_t i;
+
+    for (i = 0; t != NULL && i < t->n_was; i++) {
+        const IcoSymWas *w = &t->was[i];
+
+        if (w->old_start == old_start && w->old_size == old_size &&
+            strcmp(t->str + w->old_name, old_name) == 0) {
+            return t->str + w->new_name;
+        }
+    }
+    return NULL;
+}
+
+const IcoSymPool *ico_symtab_pool_at(const IcoSymTab *t, uint64_t addr)
+{
+    size_t lo = 0, hi;
+
+    if (t == NULL) {
+        return NULL;
+    }
+    hi = t->n_pool;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+
+        if (t->pool[mid].start <= addr) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo > 0 && addr - t->pool[lo - 1].start < t->pool[lo - 1].size) {
+        return &t->pool[lo - 1];
     }
     return NULL;
 }

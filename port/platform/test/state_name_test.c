@@ -2007,6 +2007,8 @@ static void *wp_save2(const Pg *a, const uint64_t *stack, int ns, const uint64_t
 
 static int s_wp_not_android; /* wp_check as for a state of another platform */
 
+static uint64_t s_wp_old_lo; /* the saving image's start (0: the Android default below) */
+
 static int wp_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVerdict *v)
 {
     IcoXbNow now;
@@ -2018,7 +2020,7 @@ static int wp_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVe
     now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
     now.old_game_lo[1] = a->lo + a->bss;
     now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
-    now.old_image_lo = 0x0000007400000000ull;
+    now.old_image_lo = s_wp_old_lo != 0 ? s_wp_old_lo : 0x0000007400000000ull;
     now.android = !s_wp_not_android; /* an Android state (the synthetic arm64 builds) */
     return ico_xb_check(sec, n, &now, v);
 }
@@ -3304,6 +3306,9 @@ static void *ac_save(const Pg *a, int split, const uint64_t *arena, int na, size
     return sec;
 }
 
+/* the arena region's IcoXbRegion.data (state_held.h: plain data) */
+static int s_ac_data;
+
 /* bytes: the slot and the arena given as the state's saved bytes */
 static int ac_check(const void *sec, size_t n, const Pg *b, const Pg *a, int bytes,
                     const uint64_t *arena, int na, IcoXbVerdict *v)
@@ -3330,9 +3335,11 @@ static int ac_check(const void *sec, size_t n, const Pg *b, const Pg *a, int byt
     f.stack = (const unsigned char *)(s_ac + 32);
     f.stack_off = 256u;
     f.stack_bytes = 256u;
+    memset(&rg, 0, sizeof rg);
     rg.name = "the arena";
     rg.p = (const unsigned char *)arena;
     rg.n = (size_t)na * 8u;
+    rg.data = s_ac_data;
     if (bytes) {
         now.fibers = &f;
         now.n_fibers = 1;
@@ -3422,19 +3429,301 @@ static void test_after_call(void)
     }
     free(sec);
 
-    /* a word inside g_end in the arena: refused, the place named */
+    /* a word inside g_end in the arena, a region not said to be plain
+       data: refused, the place named */
     ac_slot(&a, 0);
     arena[1] = a.lo + AC_END + 4;
     sec = ac_save(&a, 0, arena, 2, &n);
     if (sec != NULL) {
+        s_ac_data = 0;
         k = ac_check(sec, n, &b, &a, 1, arena, 2, &v);
         CHECK(k == ICO_XB_CODE && strstr(v.held, "inside it (+0x4) in the arena at +0x8") != NULL,
               "a word inside g_end: refused where it is held: %d %s / %s", k, v.why, v.held);
         ico_xb_verdict_free(&v);
+        /* the arena as plain data (state_host.c): a stored value, no
+           thread's frame (v0.11.7-66's state: a word inside rdtex_find in
+           the arena): it loads, the word kept as it is */
+        s_ac_data = 1;
+        k = ac_check(sec, n, &b, &a, 1, arena, 2, &v);
+        CHECK(k == ICO_XB_OK && v.not_held == 1 &&
+                  strstr(v.not_held_txt, "g_end: a word inside it (+0x4) lies only in the arena "
+                                         "at +0x8, plain data") != NULL,
+              "a word inside g_end only in plain data: loads: %d %s / %s", k, v.why,
+              v.not_held_txt);
+        if (k == ICO_XB_OK) {
+            /* no span maps g_end: the arena's word is left as the state holds it */
+            uint64_t w = arena[1];
+            size_t i;
+            int moved = 0;
+
+            for (i = 0; i < v.n_span; i++) {
+                moved |= w >= v.span[i].lo && w <= v.span[i].hi;
+            }
+            CHECK(!moved, "the word inside g_end is kept as it is (no span holds 0x%llx)",
+                  (unsigned long long)w);
+        }
+        ico_xb_verdict_free(&v);
+        s_ac_data = 0;
+    }
+    free(sec);
+
+    /* the same with the word inside g_end on the fiber's stack too: a thread
+       may sit there, refused even with the arena as plain data */
+    ac_slot(&a, 0);
+    s_ac[34] = a.lo + AC_END + 4;
+    arena[1] = a.lo + AC_END + 4;
+    sec = ac_save(&a, 0, arena, 2, &n);
+    if (sec != NULL) {
+        s_ac_data = 1;
+        k = ac_check(sec, n, &b, &a, 1, arena, 2, &v);
+        CHECK(k == ICO_XB_CODE && strstr(v.why, "the function g_end changed") != NULL,
+              "a word inside g_end on the stack and in plain data: refused: %d %s / %s", k, v.why,
+              v.held);
+        ico_xb_verdict_free(&v);
+        s_ac_data = 0;
     }
     free(sec);
     pg_free(&a);
     pg_free(&b);
+}
+
+/* --- a word into a merged constant pool (XW_PIECE) ------------------------------- */
+
+/* A's pool of 16-byte constants at WP_RO + 0x1000 (4 pieces), the word at
+   its third piece's start (the owner's slot 3: a word at an anonymous
+   constant between named objects).  The save names the whole piece, never
+   its neighbours.  B's pool lies elsewhere, its pieces in another order
+   and the piece's first 8 bytes again outside the pool (a decoy): found by
+   the piece at its place in B's pool, translated there.  B's pool without
+   the piece (its 8 bytes still once outside): refused, named a merged
+   constant, never placed by forward bytes.  B with no pool lines (a symbol
+   file before them): the piece's bytes searched in the read-only data,
+   found once.  A save without pool lines keeps the window of before (its
+   two-sided bytes; the forward placement decides as ever). */
+static void test_piece(void)
+{
+    static const char extra_a[] = "pool 0000000000009000 000040 16\n"
+                                  "0000000000008f00 00000000000000f0 r kObjA\n";
+    static const char extra_b[] = "pool 0000000000008400 000040 16\n"
+                                  "0000000000008f00 00000000000000f0 r kObjA\n";
+    static const char extra_b0[] = "0000000000008f00 00000000000000f0 r kObjA\n";
+    Pg a, b;
+    IcoXbVerdict v;
+    IcoXbProc p;
+    IcoXbRefs *r;
+    IcoXbStats st;
+    uint64_t stack[1];
+    void *sec = NULL;
+    size_t n = 0;
+    int k, i;
+
+    s_pg_extra = extra_a;
+    k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+    s_pg_extra = extra_b;
+    if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
+        s_pg_extra = NULL;
+        pg_free(&a);
+        pg_free(&b);
+        return;
+    }
+    s_pg_extra = NULL;
+    CHECK(a.tab->n_pool == 1 && a.tab->pool[0].start == a.lo + WP_RO + 0x1000u &&
+              a.tab->pool[0].size == 0x40 && a.tab->pool[0].piece == 16 &&
+              ico_symtab_pool_at(a.tab, a.lo + WP_RO + 0x1020u) == &a.tab->pool[0] &&
+              ico_symtab_pool_at(a.tab, a.lo + WP_RO + 0x1040u) == NULL,
+          "the pool line parsed: %zu pools", a.tab->n_pool);
+    for (i = 0; i < 4; i++) {
+        wp_put(&a, WP_RO + 0x1000u + 16u * (unsigned)i, (uint8_t)(0x30 + 0x20 * i), 16);
+    }
+    /* B: the same four in another order, and the third's first 8 bytes at
+       the decoy outside the pool */
+    for (i = 0; i < 4; i++) {
+        wp_put(&b, WP_RO + 0x400u + 16u * (unsigned)i, (uint8_t)(0x30 + 0x20 * (3 - i)), 16);
+    }
+    wp_put(&b, WP_RO + 0x1800u, 0x70, 8);
+    stack[0] = a.lo + WP_RO + 0x1020u;
+
+    memset(&p, 0, sizeof p);
+    p.tab = a.tab;
+    wp_image(&a, &p.image);
+    p.game_lo[1] = a.lo + a.bss;
+    p.game_hi[1] = p.game_lo[1] + PG_BSS_N;
+    p.any_address = 1;
+    p.judge_lo = 0x0000007400000000ull;
+    r = ico_xb_begin(&p);
+    if (r != NULL) {
+        ico_xb_frames(r, 1);
+        ico_xb_where(r, "fiber slot 0's stack");
+        ico_xb_scan(r, stack, 8u, (uint64_t)(uintptr_t)stack, 1);
+        ico_xb_frames(r, 0);
+        CHECK(ico_xb_finish(r, &sec, &n, &st) == 0 && st.windows == 1 && st.pieces == 1,
+              "the save names the word by its whole piece: %u windows, %u pieces", st.windows,
+              st.pieces);
+    }
+    k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_OK && v.pieces == 1 && v.forward == 0 &&
+              pg_xlate(&v, stack[0], 1) == b.lo + WP_RO + 0x410u,
+          "found by its piece in B's pool, never the decoy: %d %u %s", k, v.pieces, v.why);
+    ico_xb_verdict_free(&v);
+    /* the piece gone from B's pool: refused, named a merged constant */
+    memset(b.mem + WP_RO + 0x410u, 0x02, 16);
+    k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_DATA && v.forward == 0 && v.pieces == 0 &&
+              strstr(v.why, "the merged constant at kObjA+0x120 (16 bytes) is missing here, a "
+                            "word of fiber slot 0's stack") != NULL,
+          "the piece gone from B's pool: refused: %d %s", k, v.why);
+    ico_xb_verdict_free(&v);
+    pg_free(&b);
+    /* B's symbol file without pool lines: the piece by its bytes, once */
+    s_pg_extra = extra_b0;
+    k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+    s_pg_extra = NULL;
+    if (k == 0) {
+        wp_put(&b, WP_RO + 0x600u, 0x70, 16);
+        k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+        CHECK(k == ICO_XB_OK && v.pieces == 0 && pg_xlate(&v, stack[0], 1) == b.lo + WP_RO + 0x600u,
+              "no pool lines here: the piece found by its bytes: %d %s", k, v.why);
+        ico_xb_verdict_free(&v);
+        pg_free(&b);
+    }
+    free(sec);
+    pg_free(&a);
+    printf("state_name: a word into a merged constant pool: by its whole piece\n");
+}
+
+/* --- named data that grew at its end (state_grown.h) ----------------------------- */
+
+/* A word in the arena 0x10 into a variable that grew from 560 to 672
+   bytes: refused under a name state_grown.h does not list; under
+   ico_region_info_pal (a row: 560 -> 672) it loads, the word translated
+   into B's variable at the same offset, counted and named for the log;
+   another pair of sizes for that name: refused. */
+static void test_grown(void)
+{
+    static const struct {
+        const char *a, *b;
+        int ok;
+    } c[] = {
+        {"000000000000a000 0000000000000230 d some_table\n",
+         "000000000000a400 00000000000002a0 d some_table\n", 0},
+        {"000000000000a000 0000000000000230 d ico_region_info_pal\n",
+         "000000000000a400 00000000000002a0 d ico_region_info_pal\n", 1},
+        {"000000000000a000 0000000000000230 d ico_region_info_pal\n",
+         "000000000000a400 00000000000002a8 d ico_region_info_pal\n", 0},
+    };
+
+    size_t i;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        Pg a, b;
+        IcoXbVerdict v;
+        uint64_t arena[1];
+        void *sec;
+        size_t n = 0;
+        int k;
+
+        s_pg_extra = c[i].a;
+        k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+        s_pg_extra = c[i].b;
+        if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
+            s_pg_extra = NULL;
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        s_pg_extra = NULL;
+        arena[0] = a.lo + 0xa010u;
+        sec = wp_save2(&a, NULL, 0, arena, 1, &n);
+        k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+        if (c[i].ok) {
+            CHECK(k == ICO_XB_OK && v.grown == 1 &&
+                      strcmp(v.grown_txt, "ico_region_info_pal (560 -> 672 bytes)") == 0 &&
+                      pg_xlate(&v, arena[0], 0) == b.lo + 0xa410u,
+                  "grown at its end (a row): loads, translated: %d %u %s / %s", k, v.grown, v.why,
+                  v.grown_txt);
+        } else {
+            CHECK(k == ICO_XB_DATA && v.grown == 0 && strstr(v.why, "changed size") != NULL,
+                  "case %zu, no row for it: refused: %d %s", i, k, v.why);
+        }
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    printf("state_name: named data grown at its end, as state_grown.h records it\n");
+}
+
+/* --- a name held once in the release that this build repeats ("was" lines) ------- */
+
+/* A holds s_dup once; B holds two, told apart by their file ("a.c:s_dup",
+   "b.c:s_dup").  A word into A's: refused as missing without a was line;
+   with "was s_dup <A's address> 8 a.c:s_dup" it loads, translated into
+   a.c's, counted; the line naming b.c's sends it there (the line decides);
+   a line of another old address does not apply. */
+static void test_was(void)
+{
+    static const char extra_a[] = "000000000000a000 0000000000000008 d s_dup\n";
+
+    const struct {
+        const char *file; /* the was line's new key's file, NULL: no line */
+        long delta;       /* added to the line's old address */
+        int ok;
+        uint64_t to;
+    } c[] = {{NULL, 0, 0, 0}, {"a.c", 0, 1, 0xa400}, {"b.c", 0, 1, 0xa800}, {"a.c", 8, 0, 0}};
+
+    size_t i;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        Pg a, b;
+        IcoXbVerdict v;
+        uint64_t arena[1];
+        char extra_b[256];
+        void *sec;
+        size_t n = 0;
+        int k;
+
+        s_pg_extra = extra_a;
+        k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            return;
+        }
+        k = snprintf(extra_b, sizeof extra_b,
+                     "000000000000a400 0000000000000008 d s_dup a.c\n"
+                     "000000000000a800 0000000000000008 d s_dup b.c\n");
+        if (c[i].file != NULL) {
+            snprintf(extra_b + k, sizeof extra_b - (size_t)k, "was s_dup %llx 8 %s:s_dup\n",
+                     (unsigned long long)(0xa000 + c[i].delta), c[i].file);
+        }
+        s_pg_extra = extra_b;
+        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        arena[0] = a.lo + 0xa004u;
+        sec = wp_save2(&a, NULL, 0, arena, 1, &n);
+        s_wp_old_lo = a.lo;
+        k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+        s_wp_old_lo = 0;
+        if (c[i].ok) {
+            CHECK(k == ICO_XB_OK && v.data_was == 1 &&
+                      pg_xlate(&v, arena[0], 0) == b.lo + c[i].to + 4u,
+                  "case %zu: found by its was line, translated: %d %u %s", i, k, v.data_was, v.why);
+        } else {
+            CHECK(k == ICO_XB_DATA && v.data_was == 0 &&
+                      strstr(v.why, "the variable s_dup is missing here") != NULL,
+                  "case %zu: no was line for it: refused as missing: %d %s", i, k, v.why);
+        }
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    printf("state_name: a name held once that this build repeats, found by its was line\n");
 }
 
 int main(void)
@@ -3457,5 +3746,8 @@ int main(void)
     test_page_place();
     test_page_cold();
     test_after_call();
+    test_piece();
+    test_grown();
+    test_was();
     return ico_check_summary("state_name");
 }

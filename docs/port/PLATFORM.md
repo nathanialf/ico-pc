@@ -830,9 +830,10 @@ unchanged. Each distinct word is classed:
 | at a unit's start (a function pointer) | the unit; START | the unit; the same hash too when its name is not unique |
 | into the game's data or bss range (the end included) | nothing: the range moves whole | the same layout hash |
 | into a registered block | the block (every block is recorded: name, size, flags, old address, offset in its packed section) | the block by name, with the same size and flags; every block of either build in the other |
-| into a named variable of a unique name | the variable: name, ordinal, old start, size (exact when the file gave one); without a size (a GNU ld map names globals only, so its span runs to the next item and may hold the object's statics) also its input section's size and its offset in it | the variable, still unique, of the same exact size; without one, in an input section of the same size at the same offset (`the data around the variable <name> changed`) |
+| into a named variable of a unique name | the variable: name, ordinal, old start, size (exact when the file gave one); without a size (a GNU ld map names globals only, so its span runs to the next item and may hold the object's statics) also its input section's size and its offset in it | the variable (or the one a `was` line names for it), still unique, of the same exact size, or of a larger one that `state_grown.h` lists for that name and pair of sizes (grown at its end, its old bytes where they were); without one, in an input section of the same size at the same offset (`the data around the variable <name> changed`) |
 | into a sized variable of a repeated name in data read-only once loaded (the read-only data, a section named `.data.rel.ro*`, `.rodata*` or `.rdata*`) | the variable by name and ordinal, its size and the XXH3-64 of its bytes with every 8-byte-aligned word that lies in the image masked (a relocated pointer: another value in every build and run; where the pointers lie stays in the hash) | the variable of that name and ordinal, of the same size and masked hash (`the read-only data <name> (number N of its name) changed`) |
 | at a value the game's data held at start-up (an initialised table's pointer, or one the game copied from it) | a point: the value's offset in the data range | its own start-up value at that offset, in its image |
+| into a merged constant pool (Android: the symbol file's `pool <start> <size> <piece>` lines, lld's `.rodata.cst4`, `cst8`, `cst16` and `cst32`) | a window of the whole piece the word lies in, flagged as a piece | the piece's bytes at a piece's place in a pool of that piece size, once (`the merged constant at <symbol>+0x.. (N bytes) is missing here` or `... in more than one place`); a build whose symbol file has no pool lines searches its read-only data as for any window |
 | into read-only data (a text of any length or encoding, a constant without a symbol, a sized constant's end address) | a window: bytes around it, grown until they occur once in the saving image's read-only data, and the word's offset in them (the bytes whole, or their length, hash and first 24 bytes past the record's pool) | the bytes in exactly one place of its read-only data (`the text "<text>" is missing here`, `... is in more than one place here`; `the read-only data at <symbol>+0x.. (N bytes) ...` for no text, then where the save found the word, `, a word of <region> at 0x..`, and for a missing window, how often its bytes from the word on lie here (`; its N bytes from the word on lie here more than once`); found once, they place the word, not proven (below)) |
 
 The start-up values are a copy of the game data range taken by a constructor in `state_host.c`,
@@ -857,6 +858,14 @@ saving build: a return address after a call) in fiber slot N's stack at sp+0x.. 
 `... a word inside it (+0x..) in the arena at +0x..`, `... in fiber slot N's saved x30`, or `the
 state holds its start (a function pointer) in ...` for a start of a repeated name.
 
+A word inside such a function that only plain data holds does not refuse the state: the arena,
+the game's data and bss, the registered blocks, the audio blocks and the model tables, never a
+fiber's stack, saved registers or control page, nor the scheduler's table, and the function's end
+on no fiber. That word is a value some code stored (a texture finder's last address, for one),
+not a frame a thread returns to. The load keeps it as it is and names it in the not-a-position
+line: `... a word inside it (+0x..) lies only in <region>, plain data (a value some code stored,
+no thread's frame): kept as it is`.
+
 **The windows.** A text is the bytes from the word to the first NUL inside its read-only range, none
 of them a control character but tab, newline, carriage return and escape: what C's string
 functions read, so EUC-JP, UTF-8 and Korean literals are texts too; it starts as its whole
@@ -880,6 +889,28 @@ the nearest symbol, the texts of where, the section and the symbol, the reason),
 in version 3 the pool of the windows' bytes. Version 3 is written; versions 1 and 2 are read as
 they were written (a version 2 point holds a text of at most 24 bytes, found at the first place
 that holds them). The save's line gives the size.
+
+**Merged constants.** lld merges the 4, 8, 16 and 32-byte constants of every object into one pool
+per size and drops repeats, so each value lies once in its pool, at a multiple of its size from
+the pool's start. Its neighbours there come from other objects in an order every link reshuffles.
+A window grown across two pieces until it is unique then names bytes that the next build may not
+hold side by side: a 16-byte window across two such pieces refuses a state that way. The save
+therefore names a word in a pool by its whole piece and no more. The code that reads a merged
+constant reads that piece (the compiler put it in the pool by its size), so no byte outside it
+can matter. The load looks for the piece only at piece places in its own pools of that size, where
+it lies at most once, and translates the word there. Records saved before the pool lines keep
+their windows and their refusal.
+
+**A name the earlier build held once** (Android: the symbol file's `was <old key> <old address>
+<old size> <new key>` lines). A static whose name a new file repeats gets its file in the
+symbol file (`<file>:<name>`), so an earlier state's record, which names it alone, finds nothing
+by that name. A `was` line for that name, the earlier build's address (from its image start)
+and size gives the name it has here, and the load looks the variable up by it.
+
+**Data grown at its end** (`port/platform/state_grown.h`). A row names a variable and its size in
+an earlier release and now, for a struct whose fields were only added after its last one (the
+region tables, `IcoRegionInfo`, from 560 to 672 bytes). The load keeps the old extent where it
+was and counts it.
 
 **Page words (arm64).** clang keeps an ADRP's page address in a callee-saved register across
 calls and adds a variable's offset in its page (the next load's or add's low 12 bits) to it, so a
@@ -1550,6 +1581,7 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: slot N refused: word I of X named by nothing: ...` (the same words) | a load refused for words nothing names, from a version 3 state's list, before the `refused` line |
 | `state: symbols: N functions, M data symbols, K game data items (layout <hash>) from <file> in T ms, S KB; the code 0x..-0x.. from <its code sections\|the loader's segments (it names no code section)> (C sections)`, or `state: symbols: none (<file>: <why>); a state saved here loads only into this build, and no other build's state loads here` | once, at the first save, load or listing that needs the table |
 | `state: slot N was saved by version <v>, this is <v>: everything it points into is unchanged here, so it is translated (U functions, D data symbols, K start-up values and texts, S spans, P points; L dead-frame words without one; X words naming nothing kept as numbers, first 0x..)` and, after the `loaded` line, `state: slot N from version <commit>: M program words in dead stack frames had no translation and were left as they were (first 0x..); 0 in live memory` | a load of another build's state |
+| `state: slot N: P pointers into merged constants found again by their whole constant; G variables grown at their end since it was saved, their old bytes where they were (<first>: <name> (<old> -> <new> bytes), or none); W variables found by the name the symbol file's was lines give them here` | a load of another build's state that used either rule |
 | `state: slot N (saved by <commit>) loads here`, or `... cannot be loaded here: <v> -> <v>: <blocker>` | each listing, per slot of another build |
 | `state: slot N cannot be moved into this run exactly: the <program's image\|arena\|fiber pool> it was saved with (0x..-0x..) lies elsewhere now (+0x..) and its addresses' upper half 0x.. is below 0x10, where the game's own pairs of numbers read as addresses in it (W words of the saved arena lie in it; which of them are addresses cannot be told), so nothing is moved and it continues from its checkpoint` | a load refused before its restore ([Relocation](#relocation)); the checkpoint's line follows |
 | `state: slot N from version V: K values in its data lie inside that version's code at no function's start, numbers next to a small integer rather than addresses (first 0x.., last 0x..): kept as they are`, or `state: slot N: <why>: it continues from its checkpoint` | a load of another build's state from an image below 0x10 (Windows; [Across versions](#across-versions)) |

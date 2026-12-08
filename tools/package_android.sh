@@ -235,6 +235,23 @@ awk 'FNR == NR {
 # initialisers, compound literals), which nm cannot name, from the link map
 python3 -I "$wt/tools/android_syms_lines.py" relro "$map" >> "$symdir/libmain.syms" 2>>"$log" ||
     fail "tools/android_syms_lines.py relro $map"
+# the merged constant pools: a save names a pointer into one by its whole
+# piece (port/platform/state_xbuild.c XW_PIECE)
+python3 -I "$wt/tools/android_syms_lines.py" pools "$map" >> "$symdir/libmain.syms" 2>>"$log" ||
+    fail "tools/android_syms_lines.py pools $map: the link map names no merged constant pool"
+# each static's source file ("local" lines), then the release's data this
+# build names otherwise ("was" lines: the load finds a state's variable by
+# them) and the data a state holds by construction ("held" lines: the next
+# release's package gate judges this release's states by them)
+python3 -I "$wt/tools/android_syms_lines.py" locals "$so" >> "$symdir/libmain.syms" 2>>"$log" ||
+    fail "tools/android_syms_lines.py locals $so: no local data object after a FILE symbol"
+python3 -I "$wt/tools/state_legacy_table.py" was --syms "$symdir/libmain.syms" --git "$wt" \
+    > "$symdir/was.txt" 2>>"$log" ||
+    fail "tools/state_legacy_table.py was: the last release's tree cannot be read (the log says why)"
+python3 -I "$wt/tools/state_legacy_table.py" held --so "$so" --syms "$symdir/libmain.syms" --map "$map" \
+    --git "$wt" > "$symdir/held.txt" 2>>"$log" ||
+    fail "tools/state_legacy_table.py held: the held data could not be computed (the log says why)"
+cat "$symdir/was.txt" "$symdir/held.txt" >> "$symdir/libmain.syms"
 # the allocated sections but thread-local storage (its addresses are offsets)
 awk 'sub(/^ *\[ *[0-9]+\] */, "") && $7 ~ /A/ && $7 !~ /T/ && $3 ~ /^[0-9a-f]+$/ &&
      $5 ~ /^[0-9a-f]+$/ && $5 !~ /^0+$/ { print "section", $3, $5, $7, $1 }' \
@@ -277,10 +294,12 @@ python3 -I "$wt/tools/android_syms_lines.py" layout "$symdir/carry.txt" "$wt" >>
 # the previous release's states resume exactly only where every game function
 # that can hold a paused frame hashes as it did there: one that hashes apart
 # while its source did not change fails the package (v0.11.16-rc8's
-# subBirdBrainMain: a linker patch the code hash counted as code)
+# subBirdBrainMain: a linker patch the code hash counted as code); so do the
+# port functions a paused game thread can sit in, the save state blocks, the
+# port's named data a game thread's code reaches and the read-only contents
 python3 -I "$wt/tools/state_legacy_table.py" gate --so "$so" --syms "$symdir/libmain.syms.gz" \
     --map "$map" --git "$wt" >>"$log" 2>&1 ||
-    fail "tools/state_legacy_table.py gate: game functions hash apart from the last release's with no change to their source, or port functions a paused game thread can sit in hash apart unrecorded (the log names them and says what to do)"
+    fail "tools/state_legacy_table.py gate: a change that sends the last release's save states to their checkpoint is not recorded (game or port functions that hash apart, a save state block gone, resized or new and not FRESH, port data resized or gone, read-only contents): the log's FAIL lines name each and the line to add to port/state_legacy/code_changes.txt ('changed|block|resized|gone|rodata|pieces <table> ...') if it is on purpose"
 withsyms="$root/build-host/tmp/android-$label-syms.apk"
 cp "$unsigned" "$withsyms"
 run python3 - "$withsyms" "$symdir/libmain.syms.gz" <<'PY'

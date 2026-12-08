@@ -336,6 +336,9 @@ typedef struct IcoXbStats {
     IcoXbUnnamed list[ICO_XB_LIST];
     int code_from; /* the table's code range from its sections (1) or the loader (0) */
     size_t bytes;
+    /* of the windows: whole pieces of a merged constant pool (XW_PIECE in
+       state_xbuild.c; the symbol file's "pool" lines) */
+    unsigned pieces;
 } IcoXbStats;
 
 /* The section's bytes (malloc'd, *n long) and what it holds.  0, or -1
@@ -380,6 +383,12 @@ typedef struct IcoXbRegion {
     const char *name;
     const unsigned char *p;
     size_t n;
+    /* 1: plain data no thread's frame or saved context lies in (the arena,
+       the game's data and bss, the registered blocks, the model tables):
+       a code word there is a value some code stored, never a return
+       address a thread will take (state_held.h); 0: the scheduler's table,
+       the fibers' section, or not said */
+    int data;
 } IcoXbRegion;
 
 /* This process and the saving one's ranges (from the state's own record). */
@@ -588,6 +597,17 @@ typedef struct IcoXbVerdict {
        name and where its end word is held */
     unsigned not_held;
     char not_held_txt[256];
+    /* window points found again as a whole piece of a merged constant pool
+       (XW_PIECE) */
+    unsigned pieces;
+    /* named data that grew at its end since the saving build, as
+       port/platform/state_grown.h records (its old bytes keep their meaning):
+       their count and the first's name */
+    unsigned grown;
+    char grown_txt[96];
+    /* named data found by a "was" line of the symbol file (its key given
+       otherwise here: state_syms.h IcoSymTab.was) */
+    unsigned data_was;
 } IcoXbVerdict;
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
