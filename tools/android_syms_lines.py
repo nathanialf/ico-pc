@@ -67,6 +67,15 @@ for the save states' symbol table (port/platform/state_syms.h).
       per non-empty input section, "<range> <offset> <size> <section>
       <object>", the offset from its range's start (the hash's,
       port/platform/state_syms.c); record it with the hash.
+
+  android_syms_lines.py pools MAP
+      Prints a line "pool <address> <size> <piece>" for every merged constant
+      pool in lld's link map ("<internal>:(.rodata.cst<N>)": the compiler's
+      unnamed constants of exactly N bytes, each once, at a multiple of N from
+      the pool's start). A save names a pointer into such a pool by its whole
+      piece, and a load finds the piece again only at a piece's place in this
+      build's pool of that size (port/platform/state_xbuild.c, XW_PIECE): the
+      neighbours of a piece change with every build, the piece itself does not.
 """
 import os
 import re
@@ -392,8 +401,26 @@ def layout(carry, root, platform="android", map_path=None):
     print("android_syms_lines: the %s game data layout hash %s is the recorded one" % (platform, got))
 
 
+POOL = re.compile(r"^\s*([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s+<internal>:\(\.rodata\.cst(\d+)\)\s*$")
+
+
+def pool_lines(path):
+    n = 0
+    for line in open(path, encoding="utf-8", errors="replace"):
+        m = POOL.match(line)
+        if m:
+            a, s, piece = int(m.group(1), 16), int(m.group(2), 16), int(m.group(3))
+            if piece in (4, 8, 16, 32) and s > 0 and s % piece == 0:
+                print("pool %016x %06x %d" % (a, s, piece))
+                n += 1
+    if n == 0:
+        sys.exit("android_syms_lines: %s names no merged constant pool (<internal>:(.rodata.cst<N>))" % path)
+
+
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "relro":
+    if len(sys.argv) == 3 and sys.argv[1] == "pools":
+        pool_lines(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "relro":
         relro_lines(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "check":
         check(sys.argv[2])

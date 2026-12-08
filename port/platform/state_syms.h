@@ -101,6 +101,15 @@ typedef struct IcoSymSec {
     uint8_t code; /* holds code (above) */
 } IcoSymSec;
 
+/* A merged constant pool where it lies now (a "pool <address> <size>
+   <piece>" line, tools/android_syms_lines.py pools: lld's
+   <internal>:(.rodata.cst<N>)): the compiler's unnamed constants of exactly
+   `piece` bytes, each held once, at a multiple of `piece` from `start`. */
+typedef struct IcoSymPool {
+    uint64_t start, size;
+    uint32_t piece;
+} IcoSymPool;
+
 typedef struct IcoSymTab {
     IcoSymUnit *unit;
     size_t n_unit;
@@ -127,6 +136,10 @@ typedef struct IcoSymTab {
     uint32_t *data_by_name;
     IcoSymTabEnv env;
     int64_t bias; /* the running address minus the file's */
+    /* the merged constant pools, sorted by start (NULL: the file names none;
+       files before v0.12.2 never do) */
+    IcoSymPool *pool;
+    size_t n_pool;
 } IcoSymTab;
 
 /* The table from the symbol file's text (n bytes, not NUL-terminated).
@@ -157,6 +170,8 @@ int ico_symtab_starts_at(const IcoSymTab *t, uint64_t addr);
 
 /* The output section holding `addr`, or NULL. */
 const IcoSymSec *ico_symtab_section_at(const IcoSymTab *t, uint64_t addr);
+/* The merged constant pool holding addr, or NULL. */
+const IcoSymPool *ico_symtab_pool_at(const IcoSymTab *t, uint64_t addr);
 /* The name of the unit or data symbol that starts nearest at or below
    `addr` (*off: addr minus its start), or NULL when none does. */
 const char *ico_symtab_nearest(const IcoSymTab *t, uint64_t addr, uint64_t *off);

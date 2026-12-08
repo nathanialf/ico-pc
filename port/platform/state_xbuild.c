@@ -15,6 +15,7 @@
 
 #include "code_hash.h"
 #include "state_frames.h"
+#include "state_grown.h"
 #include "state_held.h"
 #include "state_registry.h"
 #include "xxh3.h"
@@ -83,6 +84,10 @@ enum {
 #define XW_HASHED 2u /* the pool holds its prefix only: found by the hash */
 #define XW_LSTART                                                                                  \
     4u /* a text that starts a literal (a NUL before it): found only where one starts */
+#define XW_PIECE                                                                                   \
+    8u /* the whole piece of a merged constant pool holding the word (its length the
+          pool's piece): found only at a piece's place in this build's pool of that
+          piece, where each value lies once (the symbol file's "pool" lines) */
 /* the labels ico_xb_where keeps */
 #define WHERE_MAX 1024
 #define WHERE_BYTES 48
@@ -612,6 +617,46 @@ static int grow_window(const IcoStateImage *im, int64_t delta, const uint32_t *f
         lo = lo - rlo > ext ? lo - ext : rlo;
         hi = rhi - hi > ext ? hi + ext : rhi;
     }
+}
+
+/* A window that is the whole piece of a merged constant pool (XW_PIECE):
+   its places among the pieces of this build's pools of that piece (each
+   value lies once in a pool, so 1 is the constant itself, never a twin);
+   the count (0, 1, or 2 for more) and the first, or 3 when this build has
+   no pool of that piece (the caller then searches by the bytes). */
+static unsigned find_piece(const IcoSymTab *t, const unsigned char *b, size_t n, size_t len,
+                           int hashed, uint64_t hash, uint64_t *first)
+{
+    unsigned c = 0;
+    int any = 0;
+    size_t i;
+
+    *first = 0;
+    if (t == NULL || n == 0 || len < n) {
+        return 3;
+    }
+    for (i = 0; i < t->n_pool; i++) {
+        const IcoSymPool *pl = &t->pool[i];
+        uint64_t off;
+
+        if (pl->piece != len) {
+            continue;
+        }
+        any = 1;
+        for (off = 0; off + len <= pl->size; off += len) {
+            const unsigned char *at = (const unsigned char *)(uintptr_t)(pl->start + off);
+
+            if (memcmp(at, b, n) == 0 && (!hashed || xxh3_64(at, len) == hash)) {
+                if (c++ == 0) {
+                    *first = pl->start + off;
+                }
+                if (c >= 2) {
+                    return 2;
+                }
+            }
+        }
+    }
+    return any ? c : 3;
 }
 
 void ico_xb_image(const IcoSymTab *t, IcoStateImage *im)
@@ -1759,7 +1804,7 @@ static void note_unnamed(const IcoXbRefs *r, const IcoSymTab *t, size_t slot, ui
    (a legacy run's flag from its table, else 0).  0, or -1 (no memory). */
 static int put_window(Out *points, Out *pool, Out *strs, const IcoSymTab *t, int64_t delta,
                       uint64_t w, uint64_t a, uint64_t z, int text, uint64_t rlo, int rlo_lstart,
-                      const char *where, uint64_t where_at)
+                      const char *where, uint64_t where_at, unsigned extra)
 {
     const size_t len = (size_t)(z - a);
     const unsigned char *b = (const unsigned char *)(uintptr_t)(a + (uint64_t)delta);
@@ -1781,7 +1826,7 @@ static int put_window(Out *points, Out *pool, Out *strs, const IcoSymTab *t, int
     put32(q + 8, XP_WINDOW);
     put32(q + 12, (uint32_t)len);
     put32(q + 16, (uint32_t)(w - a));
-    put32(q + 20, (text ? XW_TEXT : 0u) | (whole ? 0u : XW_HASHED) |
+    put32(q + 20, (text ? XW_TEXT : 0u) | (whole ? 0u : XW_HASHED) | extra |
                       (text && (a > rlo ? b[-1] == 0 : rlo_lstart) ? XW_LSTART : 0u));
     put64(q + 24, xxh3_64(b, len));
     put32(q + 32, pool_at);
@@ -1971,10 +2016,25 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
         if (ro) {
             /* read-only data: its window */
             const size_t tl = text_len(w, rhi, r->delta);
+            const IcoSymPool *pl = p->legacy == NULL ? ico_symtab_pool_at(t, w) : NULL;
             uint64_t a = 0, z = 0;
 
             if (np == ICO_XB_MAX_POINTS) {
                 flags |= ICO_XB_OVERFLOW;
+                continue;
+            }
+            if (pl != NULL && pl->piece > 0 && pl->piece <= ICO_XB_CONTENT + 8) {
+                /* a merged constant: its whole piece, whatever its
+                   neighbours (they change with every build; a reader of the
+                   constant reads its piece alone, of exactly that size) */
+                a = pl->start + (w - pl->start) / pl->piece * pl->piece;
+                if (put_window(&points, &pool, &strs, t, r->delta, w, a, a + pl->piece, 0, rlo, 0,
+                               r->labels[r->lab[i]], r->at[i], XW_PIECE) != 0) {
+                    goto done;
+                }
+                np++;
+                nwin++;
+                st->pieces++;
                 continue;
             }
             if (freq == NULL) {
@@ -1986,7 +2046,7 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
             }
             if (grow_window(&p->image, r->delta, freq, w, rlo, rhi, tl, &a, &z)) {
                 if (put_window(&points, &pool, &strs, t, r->delta, w, a, z, tl > 0, rlo, rlo_lstart,
-                               r->labels[r->lab[i]], r->at[i]) != 0) {
+                               r->labels[r->lab[i]], r->at[i], 0u) != 0) {
                     goto done;
                 }
                 np++;
@@ -3310,6 +3370,32 @@ static int held_check(const IcoXbNow *now, uint64_t start, uint64_t size, unsign
     }
     if (size > 1 && ico_xb_held_in(now->regions, now->n_regions, now->fibers, now->n_fibers,
                                    start + 1, start + size, &h)) {
+        IcoXbHeld fh, fo;
+        size_t k;
+        int copy = 1;
+
+        /* the words inside it lie only in plain data (IcoXbRegion.data):
+           there a code word is a value some code stored (a stack word copied
+           with a struct's padding), never a return address a thread will
+           take, so the load leaves it as it is, byte for byte; a thread's
+           frame lies only on a fiber (its stack, its registers, its control
+           page) and in the regions that hold those */
+        for (k = 0; k < now->n_regions && copy; k++) {
+            IcoXbHeld rh;
+
+            copy = now->regions[k].data ||
+                   !ico_xb_held_in(&now->regions[k], 1, NULL, 0, start + 1, start + size, &rh);
+        }
+        if (copy &&
+            !ico_xb_held_in(NULL, 0, now->fibers, now->n_fibers, start + 1, start + size, &fh) &&
+            ico_xb_held_fibers(now->fibers, now->n_fibers, start + size, &fh, &fo) == 0 && !cold) {
+            ico_xb_held_text(&h, at, sizeof at);
+            snprintf(txt, tn,
+                     "a word inside it (+0x%llx) lies only in %s, plain data (a value some code "
+                     "stored, no thread's frame): kept as it is",
+                     (unsigned long long)(h.word - start), at);
+            return 1;
+        }
         ico_xb_held_text(&h, at, sizeof at);
         snprintf(txt, tn,
                  "the state holds a word inside it (+0x%llx) in %s; whether a call ends there in "
@@ -3693,7 +3779,15 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             BLOCK(v, ICO_XB_DATA, "the variable %s is not the only one of its name here", nm);
         }
         if ((df & XD_EXACT) != 0 && w->exact && w->size != get64(r + 8)) {
-            BLOCK(v, ICO_XB_DATA, "the variable %s changed size", nm);
+            if (!ico_xb_grown_kept(nm, get64(r + 8), w->size)) {
+                BLOCK(v, ICO_XB_DATA, "the variable %s changed size", nm);
+            }
+            /* grown at its end, its old bytes where they were
+               (state_grown.h): the old extent maps as it is */
+            if (v->grown++ == 0) {
+                snprintf(v->grown_txt, sizeof v->grown_txt, "%.60s (%llu -> %llu bytes)", nm,
+                         (unsigned long long)get64(r + 8), (unsigned long long)w->size);
+            }
         }
         /* a size the file did not give: a word past the symbol may point at
            a static of its object, at the same offset only while the object's
@@ -3748,8 +3842,16 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 ro_freq(&im, 0, freq);
                 have_freq = 1;
             }
-            found = find_in(&im, 0, freq, pool + pool_at, stored, len, hashed, get64(r + 24),
-                            (wf & XW_LSTART) != 0, 2, &w);
+            found = 3;
+            if ((wf & XW_PIECE) != 0 && !text) {
+                found = find_piece(t, pool + pool_at, stored, len, hashed, get64(r + 24), &w);
+                v->pieces += found == 1;
+            }
+            if (found == 3) {
+                /* no pool of that piece here (or not a piece): by its bytes */
+                found = find_in(&im, 0, freq, pool + pool_at, stored, len, hashed, get64(r + 24),
+                                (wf & XW_LSTART) != 0, 2, &w);
+            }
             /* whole literals (the window starts where a literal starts and
                ends in its zero byte) found at several literal starts: the
                copies hold the same bytes, which C code reads alike; a word
@@ -3768,6 +3870,12 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
 
                     show_text(shown, sizeof shown, pool + pool_at, stored, at);
                     snprintf(what, sizeof what, "the text \"%s\"", shown);
+                } else if ((wf & XW_PIECE) != 0) {
+                    const char *sym = NAME_AT(get32(r + 40));
+
+                    snprintf(what, sizeof what, "the merged constant at %s+0x%llx (%u bytes)",
+                             sym[0] != '\0' ? sym : "?", (unsigned long long)get64(r + 48),
+                             (unsigned)len);
                 } else {
                     const char *sym = NAME_AT(get32(r + 40));
 
@@ -3784,7 +3892,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                    the Android states; the desktop programs' records were never
                    in it, so they keep the proven reading only */
                 if (found == 0 && stored == len && (int)get32(sec + H_ARCH) == ICO_CODE_A64 &&
-                    now->android &&
+                    now->android && (wf & XW_PIECE) == 0 &&
                     forward_place(&im, freq, t, pool + pool_at, stored, at, text, hashed, pg, npg,
                                   old, NAME_AT(get32(r + 40)), get64(r + 48), &fw, &fc)) {
                     /* placed by its bytes from the word on alone (not proven) */

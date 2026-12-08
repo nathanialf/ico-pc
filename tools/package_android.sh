@@ -235,6 +235,10 @@ awk 'FNR == NR {
 # initialisers, compound literals), which nm cannot name, from the link map
 python3 -I "$wt/tools/android_syms_lines.py" relro "$map" >> "$symdir/libmain.syms" 2>>"$log" ||
     fail "tools/android_syms_lines.py relro $map"
+# the merged constant pools: a save names a pointer into one by its whole
+# piece (port/platform/state_xbuild.c XW_PIECE)
+python3 -I "$wt/tools/android_syms_lines.py" pools "$map" >> "$symdir/libmain.syms" 2>>"$log" ||
+    fail "tools/android_syms_lines.py pools $map: the link map names no merged constant pool"
 # the allocated sections but thread-local storage (its addresses are offsets)
 awk 'sub(/^ *\[ *[0-9]+\] */, "") && $7 ~ /A/ && $7 !~ /T/ && $3 ~ /^[0-9a-f]+$/ &&
      $5 ~ /^[0-9a-f]+$/ && $5 !~ /^0+$/ { print "section", $3, $5, $7, $1 }' \
