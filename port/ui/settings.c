@@ -41,6 +41,7 @@
 #include "settings_backup.h"     /* Extras' Back up your data and Restore from a backup */
 #include "settings_desktop.h"    /* Extras' Add to the applications menu */
 #include "settings_states.h"     /* the Save states page's cards, actions and F6 latch */
+#include "settings_pause_rows.h" /* the pause rows' places, Achievements' row and shortcut */
 #include "settings_newgame.h"    /* the New Game screen */
 #include "settings_difficulty.h" /* the New Game draft's rows on Customize's pages */
 #include "settings_unused.h"     /* Extras > Unused content's host */
@@ -151,12 +152,7 @@ extern int enable_game_pause; /* layout_action.c: 0 where Start does not pause *
 #define ROW_TITLE_NEW_ONLY (ico_region_cur()->row_title_new_only)
 #define ROW_TITLE_COPYRIGHT (ico_region_cur()->row_title_copyright)
 #define ROW_TITLE_COPYRIGHT2 (ico_region_cur()->row_title_copyright2)
-/* the pause menu's pitch in the PAL data (Options 50, Back 70) */
-#define PAUSE_PITCH 20
-/* the pitch with the Save states row shown: Options 50, Photo mode 66, Save
-   states 82, Back 98, End Game 120 where it was (the boxes are 20 lines
-   tall; the letters stay where they are in them) */
-#define PAUSE_PITCH_STATES 16
+/* the pause menu's pitches and places: settings_pause_rows.h */
 
 /* the brightness step's range (la_adjust_screen) */
 #define BRIGHTNESS_MAX 14
@@ -3817,8 +3813,20 @@ static void buildEntries(void)
         }
     }
     int last = buildStats();
+    /* "Achievements" under them (placePause), the layout's last row: opens
+       the page (Back returns to the row) */
+    const int ach = ui_settings_add_row(0, 0, PAUSE_ROW_W, 40, 1, -1, UI_STR_SECTION_ACHIEVEMENTS,
+                                        NULL, 0.0f, UI_ALIGN_LEFT);
+    ui__pause_set_ach_row(ach);
+    if (ach >= 0) {
+        P(ach)->defaultMask = 1;
+        P(ach)->right = s_pages[UI_PAGE_ACHIEVEMENTS].layout;
+    }
     addEntryLayout(ENTRY_PAUSE, s_photoRow,
-                   last >= 0 ? last : (s_statesRow >= 0 ? s_statesRow : s_photoRow));
+                   ach >= 0           ? ach
+                   : last >= 0        ? last
+                   : s_statesRow >= 0 ? s_statesRow
+                                      : s_photoRow);
     /* Square and "Save states" on the Continue screen only, under the file
        picture's frame (contProc shows it), in a layout with no cursor that
        repoint chains after the file select, outside the pause menu's rows.
@@ -4472,14 +4480,15 @@ static void placeTitle(void)
 }
 
 /* The pause menu: the port's rows (Photo mode while a stage runs,
-   ui_photo_available, and Save states when the host was set) one pitch
-   apart under Options, with Back (295) below them to make room (End Game,
-   296, is further down in the PAL data); a row not shown is masked and
-   stepped over through the item links (layout_texture.c's visibility skip
-   does not look at masks), and with neither, Back is in its own place:
-   Options -> Back and Back -> Options directly, as without the rows.  The
-   pitch is the game's 20 lines, 16 while the Save states row shows (Options
-   50, Photo mode 66, Save states 82, Back 98, End Game 120).  The rows'
+   ui_photo_available, Save states when the host was set, Achievements)
+   under Options, with Back (295) below them to make room; a row not shown
+   is masked and stepped over through the item links (layout_texture.c's
+   visibility skip does not look at masks), and with none, Back is in its
+   own place: Options -> Back and Back -> Options directly, as without the
+   rows.  The places are ui__pause_geom's from Options' line: the game's 20
+   lines with one row, 16 with two or more (Options 50, Photo mode 66, Save
+   states 82, Achievements 98, Back 114, End Game 136: with all three End
+   Game moves 16 lines below its data place, ui__pause_end_dy).  The rows'
    letters start where the pause rows' do. */
 static void placePause(void)
 {
@@ -4487,11 +4496,12 @@ static void placePause(void)
     if (s_photoRow < 0) {
         return;
     }
-    const int rowOf[2] = {s_photoRow, s_statesRow};
-    const int shown[2] = {ui_photo_available(), s_statesRow >= 0 && ui__states_hosted()};
-    const int pitch = shown[1] ? PAUSE_PITCH_STATES : PAUSE_PITCH;
+    const int rowOf[UI_PAUSE_PORT_ROWS] = {s_photoRow, s_statesRow, ui__pause_ach_row()};
+    const int shown[UI_PAUSE_PORT_ROWS] = {ui_photo_available(),
+                                           s_statesRow >= 0 && ui__states_hosted(), rowOf[2] >= 0};
+    const UiPauseGeom g = ui__pause_geom(shown[0] + shown[1] + shown[2]);
     int prev = ROW_PAUSE_OPTIONS, n = 0;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < UI_PAUSE_PORT_ROWS; i++) {
         if (rowOf[i] < 0) {
             continue;
         }
@@ -4504,7 +4514,7 @@ static void placePause(void)
         r->downItem = ROW_PAUSE_BACK;
         if (shown[i]) {
             n++;
-            r->dispY = opt->dispY + n * pitch;
+            r->dispY = opt->dispY + n * g.pitch;
             r->upItem = prev;
             if (prev == ROW_PAUSE_OPTIONS) {
                 opt->downItem = rowOf[i];
@@ -4513,10 +4523,13 @@ static void placePause(void)
             }
             prev = rowOf[i];
         } else {
-            r->dispY = opt->dispY + pitch;
+            r->dispY = opt->dispY + g.pitch;
         }
     }
-    back->dispY = opt->dispY + (n + 1) * pitch;
+    back->dispY = opt->dispY + g.back;
+    if (ui__pause_end_dy() >= 0) {
+        texProperty[ROW_PAUSE_END].dispY = opt->dispY + ui__pause_end_dy() + g.endDrop;
+    }
     if (prev == ROW_PAUSE_OPTIONS) {
         opt->downItem = ROW_PAUSE_BACK;
     } else {
@@ -4532,21 +4545,20 @@ static void placePause(void)
 
 /* whether the pause menu's rows are the PAL ones (or as placePause and
    repoint left them: the port's rows chained between Options and Back, at
-   the game's pitch or the Save states row's) */
+   a pitch ui__pause_geom gives) */
 static int pauseRowsOk(void)
 {
     const LtProperty *o = &texProperty[ROW_PAUSE_OPTIONS], *b = &texProperty[ROW_PAUSE_BACK];
-    const int ph = s_photoRow, st = s_statesRow;
-    const int dy = b->dispY - o->dispY;
-    const int pitchOk = dy == PAUSE_PITCH || dy == 2 * PAUSE_PITCH ||
-                        (st >= 0 && (dy == PAUSE_PITCH_STATES || dy == 2 * PAUSE_PITCH_STATES ||
-                                     dy == 3 * PAUSE_PITCH_STATES));
+    const int ph = s_photoRow, st = s_statesRow, ac = ui__pause_ach_row();
     return texLayout[LAYOUT_PAUSE].first == ico_region_cur()->pause_first &&
            texLayout[LAYOUT_PAUSE].last == ico_region_cur()->pause_last &&
            (o->right == LAYOUT_GAME_OPTIONS || o->right == s_pages[UI_PAGE_MAIN].layout) &&
-           (o->downItem == ROW_PAUSE_BACK || o->downItem == ph || o->downItem == st) &&
-           (b->upItem == ROW_PAUSE_OPTIONS || b->upItem == ph || b->upItem == st) && pitchOk &&
-           texProperty[ROW_PAUSE_END].dispY >= o->dispY + 3 * PAUSE_PITCH;
+           (o->downItem == ROW_PAUSE_BACK || o->downItem == ph || o->downItem == st ||
+            o->downItem == ac) &&
+           (b->upItem == ROW_PAUSE_OPTIONS || b->upItem == ph || b->upItem == st ||
+            b->upItem == ac) &&
+           ui__pause_back_ok(b->dispY - o->dispY) &&
+           texProperty[ROW_PAUSE_END].dispY >= o->dispY + 3 * UI_PAUSE_PITCH;
 }
 
 /* The game's rows, pointed at the entry rows.  Checked against the loaded
@@ -4565,6 +4577,8 @@ static void repoint(void)
         return;
     }
     placeTitle();
+    ui__pause_end_capture(texProperty[ROW_PAUSE_OPTIONS].dispY, texProperty[ROW_PAUSE_BACK].dispY,
+                          texProperty[ROW_PAUSE_END].dispY);
     /* the pause menu's Options opens Settings (the game's Options
        screen, 58, is not reached: its settings are on the pages) */
     texProperty[ROW_PAUSE_OPTIONS].right = s_pages[UI_PAGE_MAIN].layout;
@@ -4645,6 +4659,7 @@ void ui_settings_reset(void)
     s_photoRow = -1;
     ui__states_reset(); /* the pictures released, the cards' rows -1 */
     s_statesRow = -1;
+    ui__pause_rows_reset();
     s_statesAtBuild = 0;
     s_contLayout = -1;
     s_contWarned = 0;
@@ -4957,6 +4972,10 @@ static int entryProc(int first, int item)
         if (ui__states_key_line(0)) {
             fprintf(stderr, "hotkeys: F6 opened the Save states page\n");
         }
+    }
+    if (cur == LAYOUT_PAUSE && lt_fade_status() == 2) {
+        /* the Achievements shortcut: the page as the row opens it */
+        ui__ach_key_pause(s_pages[UI_PAGE_ACHIEVEMENTS].layout);
     }
     return -1;
 }
@@ -5358,7 +5377,14 @@ static int achInput(void *user, int d, int flags)
     (void)user;
     Page *pg = &s_pages[UI_PAGE_ACHIEVEMENTS];
     if ((flags & PAD_BACK) || ((flags & PAD_OK) && d == ui__ach_items() + 1)) {
-        return leaveTo(UI_PAGE_ACHIEVEMENTS, parentLayout(pg));
+        /* opened from the pause menu: back to its row (statesLeave's way) */
+        const int pause = ui__ach_from_pause();
+        ui__ach_set_from_pause(0);
+        const int r = leaveTo(UI_PAGE_ACHIEVEMENTS, pause ? LAYOUT_PAUSE : parentLayout(pg));
+        if (pause) {
+            gameCursorOn(LAYOUT_PAUSE, ui__pause_ach_row());
+        }
+        return r;
     }
     const int to = (flags & PAD_OK) ? ui__ach_open(d - 1, lt_ext_layout(pg->layout)->curItem) : -1;
     if (to >= 0) {
@@ -6300,6 +6326,8 @@ static int settingsProc(int first, int item)
             lt_ext_layout(pg->layout)->defaultItem = pageFirstNav(pg);
         } else if (pg->isList) {
             ui_list_reset(&pg->list);
+            /* opened from the pause menu (kept when back from sign-in) */
+            ui__ach_set_from_pause(id == UI_PAGE_ACHIEVEMENTS && prevLayout == LAYOUT_PAUSE);
         }
         memset(&s_capture, 0, sizeof(s_capture));
         if (id == UI_PAGE_REMAP) {
@@ -6317,6 +6345,9 @@ static int settingsProc(int first, int item)
     int flags = pad[0].flags;
     if (id == UI_PAGE_MUSIC && gallery_script_leave()) {
         return galLeave(); /* the ICO_GALLERY_PLAY script's leave entry */
+    }
+    if (id == UI_PAGE_ACHIEVEMENTS && ui__ach_key_take()) {
+        return ui__ach_key_close(); /* the shortcut again: back to the game */
     }
     if (pg->isList) {
         int r = ui_list_proc(&pg->list, lay, flags);
@@ -6532,4 +6563,9 @@ int ui_settings_covers_title(void)
         return 1;
     }
     return s_built && onTitle() && pageOfLayout(current_layout_id, NULL) != NULL;
+}
+
+int ui__settings_capture_phase(void)
+{
+    return s_capture.active ? 1 : s_capture.cooldown > 0 ? 2 : 0;
 }

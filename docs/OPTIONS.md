@@ -1036,6 +1036,13 @@ every disc, with no account and no internet. You cannot earn achievements
 while Developer mode is on. The [difficulty](#difficulty) you play on does
 not matter: no difficulty row switches achievements off.
 
+**Where to find it.** The page is **Options > Achievements**, and the
+pause menu has an **Achievements** row of its own, the last one before
+**Back** (under **Photo mode** and **Save states** when they show). Going
+back from the page you opened from the pause menu returns you to the
+pause menu, on that row; going back from the page you opened in Options
+returns you to Options.
+
 **Two marks on every row.** The column **Game** shows whether you have
 earned the achievement in this game, and the column **Account** whether
 your RetroAchievements account has it: a filled circle for earned, an empty
