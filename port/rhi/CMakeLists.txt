@@ -1417,6 +1417,20 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_bincache_run PROPERTIES ENVIRONMENT
                                  "${_ico_gl_bincache_env};ICO_RHI_BACKEND=opengles" LABELS
                                  "rhi;gles" TIMEOUT 120)
+            # rhi_gles_compile_thread_egl: the same with no hidden window
+            # for the compile threads (ICO_GL_FAKE_NO_HIDDEN_WINDOW=1, as
+            # Android's SDL makes one window): their contexts made through
+            # EGL on SDL's display and config (gl_compile.c gl_egl_make; the
+            # Pixel 4 XL's first OpenGL ES run had none, "its context could
+            # not be made current on the thread"), exit 0 and the line
+            add_test(NAME rhi_gles_compile_thread_egl
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_compile_thread_egl
+                             "-DCMD=$<TARGET_FILE:rhi_gl_bincache_run_test>$<SEMICOLON>${CMAKE_CURRENT_BINARY_DIR}/rhi_gles_compile_thread_egl"
+                             "-DREGEX=shaders: compiled on a thread of their own \\(a context of the same share group, made through EGL on SDL's display and config"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_compile_thread_egl PROPERTIES ENVIRONMENT
+                                 "${_ico_gl_bincache_env};ICO_RHI_BACKEND=opengles;ICO_GL_FAKE_NO_HIDDEN_WINDOW=1"
+                                 LABELS "rhi;gles" TIMEOUT 120)
         endif()
         # rhi_vk_stores' twin (rhi_test_stores.c): SKIP (77) while the OpenGL
         # backend reports no vertex stores, which also checks that its store

@@ -18,8 +18,17 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   device's) on a hidden 1x1 window of the thread's own (`SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN`,
   made on the window's thread), and the device's context made current again at once; a thread
   `ico_gl_compile` makes the new one current without a surface where SDL allows it (EGL with
-  `KHR_surfaceless_context`), else on its own window. Only when that window cannot be made does
-  the context go current on the game's window, with a line saying so. A report on Mesa's Intel
+  `KHR_surfaceless_context`), else on its own window. On OpenGL ES, where SDL makes no second
+  window (Android), the context is made through EGL instead (`gl_egl_make`): SDL's display and
+  config (`SDL_EGL_GetCurrentDisplay`, `SDL_EGL_GetCurrentConfig`), `eglCreateContext` sharing
+  the device's context at its OpenGL ES version, current on the thread without a surface where
+  EGL offers `EGL_KHR_surfaceless_context`, else on a 1x1 pbuffer of the same config. Before it,
+  the context made for the game's window could not go current on the thread (the window's thread
+  holds that surface current, and EGL lets a surface be current on one thread), so a Pixel 4 XL
+  compiled all 150 start-up shaders on the window's thread (`no compile thread (its context could
+  not be made current on the thread)`). The tests' `ICO_GL_FAKE_NO_HIDDEN_WINDOW=1` makes no
+  hidden window (ctest `rhi_gles_compile_thread_egl`). Only when neither can be made does the
+  context go current on the game's window, with a line saying so. A report on Mesa's Intel
   driver (HD Graphics 2500) ended in a crash at close inside the Vulkan driver's swapchain destroy
   after an abandoned compile whose context had been current on the game's window, which the switch
   had destroyed under it; whether that caused the crash is not proven, so the thread does not
@@ -226,7 +235,8 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
     or a phone's take their binaries back is what the start's and the save's lines would show.
 
 Lines (written at once): `rhi_gl: shaders: compiled on a thread of their own (a context of the
-same share group, without a surface|on a hidden 1x1 window of its own|on the game's window); the
+same share group, without a surface|on a hidden 1x1 window of its own|made through EGL on SDL's
+display and config, without a surface|..., on a 1x1 pbuffer of its own|on the game's window); the
 window takes its events meanwhile; a compile is given up on after N s without progress (the GPU
 hang limit|no limit; progress is the compile thread's own CPU, the wall time without its clock),
 past it OpenGL does not start`, or `rhi_gl: shaders: no compile thread (<why>); ...`;

@@ -134,7 +134,18 @@ typedef struct GlCompiler {
     uint64_t leftNs;   /* when */
     /* the entry points gl_prog_begin and gl_prog_end call (gl_binprog.c) */
     GlProgFns prog;
+    /* OpenGL ES where SDL can make no second window (Android): a context
+       made through EGL on SDL's display and config, current without a
+       surface (EGL_KHR_surfaceless_context) or on a 1x1 pbuffer of its own
+       (the file's end, gl_egl_make); ctx and window unused then */
+    bool egl;
+    void *eglDisplay, *eglContext, *eglSurface;
 } GlCompiler;
+
+/* the EGL context of a compile thread (the file's end) */
+static bool gl_egl_make(GlCompiler *c, const char **why);
+static bool gl_egl_current(GlCompiler *c, bool on);
+static void gl_egl_free(GlCompiler *c);
 
 /* every compiler's and job's state; made once, kept for the run (a left
  * thread may take it at any time) */
@@ -297,6 +308,16 @@ static void failQueued(GlCompiler *c)
     c->tail = NULL;
 }
 
+/* on the compile thread: its context released (EGL's or SDL's) */
+static void gl_compile_release_current(GlCompiler *c)
+{
+    if (c->egl) {
+        (void)gl_egl_current(c, false);
+    } else {
+        SDL_GL_MakeCurrent(NULL, NULL);
+    }
+}
+
 /* on the compile thread: a context is current there (GL_VERSION read) */
 static bool contextAnswers(const GlCompiler *c)
 {
@@ -315,8 +336,15 @@ static int SDLCALL gl_compile_main(void *arg)
        without a surface (gl_allow_no_surface false: its offscreen driver,
        seen on Mesa) release the context and still return true for a NULL
        window, and every compile then returned no program */
-    bool noSurface = SDL_GL_MakeCurrent(NULL, c->ctx) && contextAnswers(c);
-    const bool up = noSurface || (SDL_GL_MakeCurrent(c->window, c->ctx) && contextAnswers(c));
+    bool noSurface = false;
+    bool up = false;
+    if (c->egl) {
+        up = gl_egl_current(c, true) && contextAnswers(c);
+        noSurface = up && c->eglSurface == NULL;
+    } else {
+        noSurface = SDL_GL_MakeCurrent(NULL, c->ctx) && contextAnswers(c);
+        up = noSurface || (SDL_GL_MakeCurrent(c->window, c->ctx) && contextAnswers(c));
+    }
 
     SDL_LockMutex(s_lock);
     c->cpu = cpu;
@@ -327,7 +355,7 @@ static int SDLCALL gl_compile_main(void *arg)
         /* not current, or the device gave up waiting for it */
         SDL_UnlockMutex(s_lock);
         if (up) {
-            SDL_GL_MakeCurrent(NULL, NULL);
+            gl_compile_release_current(c);
         }
         SDL_LockMutex(s_lock);
         c->ended = true;
@@ -401,7 +429,7 @@ static int SDLCALL gl_compile_main(void *arg)
             }
             if (abandoned) {
                 c->finish();
-                SDL_GL_MakeCurrent(NULL, NULL);
+                gl_compile_release_current(c);
                 SDL_LockMutex(s_lock);
                 c->ended = true;
                 SDL_UnlockMutex(s_lock);
@@ -420,7 +448,7 @@ static int SDLCALL gl_compile_main(void *arg)
         SDL_BroadcastCondition(c->cond);
     }
     SDL_UnlockMutex(s_lock);
-    SDL_GL_MakeCurrent(NULL, NULL);
+    gl_compile_release_current(c);
     SDL_LockMutex(s_lock);
     c->ended = true;
     SDL_BroadcastCondition(c->cond);
@@ -432,6 +460,7 @@ static int SDLCALL gl_compile_main(void *arg)
    made); on the window's thread */
 static void gl_compile_free(GlCompiler *c)
 {
+    gl_egl_free(c);
     if (c->ctx) {
         SDL_GL_DestroyContext(c->ctx);
     }
@@ -558,16 +587,33 @@ static GlCompiler *gl_compile_thread_make(bool later, const char **why)
     /* its own drawable (issue 233): a hidden 1x1 OpenGL window made here,
        on the window's thread, with the attributes the device's window was
        made with; the game's window only where it cannot be made */
-    if (SDL_IsMainThread()) {
+    const char *noWindow = getenv("ICO_GL_FAKE_NO_HIDDEN_WINDOW");
+    const bool fakeNoWindow = noWindow && noWindow[0] == '1';
+    if (SDL_IsMainThread() && !fakeNoWindow) {
         c->window = SDL_CreateWindow("ico_gl_compile", 1, 1, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         c->ownWindow = c->window != NULL;
-        if (!c->window) {
-            GL_LOG_DIRECT("%s: no hidden window of its own (%s): its context goes current on the "
-                          "game's window where it has no surface",
-                          roleWords(c), SDL_GetError());
+    }
+    if (!c->window && gl_profile_es()) {
+        /* OpenGL ES without a second window (Android: SDL makes one window):
+           a context of the device's share group made through EGL, current
+           on the thread without a surface or on a pbuffer of its own (the
+           game's window surface is current on the window's thread, and EGL
+           lets a surface be current on one thread at a time) */
+        const char *eglWhy = NULL;
+        if (gl_egl_make(c, &eglWhy)) {
+            goto made;
         }
+        GL_LOG_DIRECT("%s: no hidden window of its own (%s) and no EGL context (%s)", roleWords(c),
+                      fakeNoWindow ? "ICO_GL_FAKE_NO_HIDDEN_WINDOW=1, tests" : SDL_GetError(),
+                      eglWhy ? eglWhy : "?");
     }
     if (!c->window) {
+        if (!gl_profile_es()) {
+            GL_LOG_DIRECT("%s: no hidden window of its own (%s): its context goes current on the "
+                          "game's window where it has no surface",
+                          roleWords(c),
+                          fakeNoWindow ? "ICO_GL_FAKE_NO_HIDDEN_WINDOW=1, tests" : SDL_GetError());
+        }
         c->window = g_gl.window;
     }
     /* a context of the device's share group, made on its own window; SDL
@@ -585,6 +631,7 @@ static GlCompiler *gl_compile_thread_make(bool later, const char **why)
         gl_compile_free(c);
         return NULL;
     }
+made:
     c->thread = SDL_CreateThread(gl_compile_main, later ? "ico_gl_later" : "ico_gl_compile", c);
     if (!c->thread) {
         *why = SDL_GetError();
@@ -644,7 +691,12 @@ void gl_compile_init(void)
                       "on after %.0f s without progress (%s; progress is the compile thread's "
                       "own CPU, the wall time without its clock), past it OpenGL does not "
                       "start",
-                      g_gl.compiler->noSurface   ? "without a surface"
+                      g_gl.compiler->egl
+                          ? (g_gl.compiler->noSurface
+                                 ? "made through EGL on SDL's display and config, without a surface"
+                                 : "made through EGL on SDL's display and config, on a 1x1 pbuffer "
+                                   "of its own")
+                      : g_gl.compiler->noSurface ? "without a surface"
                       : g_gl.compiler->ownWindow ? "on a hidden 1x1 window of its own"
                                                  : "on the game's window",
                       limitS, limitS > 0.0 ? "the GPU hang limit" : "no limit");
@@ -1020,7 +1072,10 @@ GlJob *gl_compile_later_post(GLenum type, char *text, const char *name)
                       "the renderer draws with only later (the VU program entries under the "
                       "vertex pre-pass), in the order asked; a pipeline that needs one before it "
                       "is ready waits for it",
-                      g_gl.later->noSurface   ? "without a surface"
+                      g_gl.later->egl
+                          ? (g_gl.later->noSurface ? "made through EGL, without a surface"
+                                                   : "made through EGL, on a 1x1 pbuffer")
+                      : g_gl.later->noSurface ? "without a surface"
                       : g_gl.later->ownWindow ? "on a hidden 1x1 window of its own"
                                               : "on the game's window");
     }
@@ -1213,4 +1268,163 @@ void gl_compile_shutdown(void)
         gl_compile_stop(c);
     }
     rhi_gl_release_leftovers("the OpenGL device's end");
+}
+
+/* ------------------------------------------------- the EGL compile context
+ * OpenGL ES where SDL makes no second window (Android): the Pixel 4 XL's
+ * first OpenGL ES run had no compile thread ("its context could not be made
+ * current on the thread": the context was made for the game's window, whose
+ * surface the window's thread holds current, and EGL makes a surface current
+ * on one thread at a time), so each of the start's 150 compiles blocked the
+ * window (55.8 s).  Here, on the window's thread with the device's context
+ * current: SDL's EGL display and config (SDL_EGL_GetCurrentDisplay,
+ * SDL_EGL_GetCurrentConfig), a context of the device's share group of the
+ * same OpenGL ES version made with eglCreateContext, and a surface only
+ * where EGL_KHR_surfaceless_context is missing (a 1x1 pbuffer of the same
+ * config, which must allow one).  The entry points come from SDL's EGL
+ * library (SDL_EGL_GetProcAddress) */
+#if !defined(EGL_CONTEXT_MAJOR_VERSION)
+#define EGL_CONTEXT_MAJOR_VERSION 0x3098
+#endif
+#if !defined(EGL_CONTEXT_MINOR_VERSION)
+#define EGL_CONTEXT_MINOR_VERSION 0x30FB
+#endif
+
+typedef struct GlEgl {
+    bool loaded, ok;
+    void *(*createContext)(void *, void *, void *, const int32_t *);
+    unsigned (*destroyContext)(void *, void *);
+    unsigned (*makeCurrent)(void *, void *, void *, void *);
+    void *(*createPbuffer)(void *, void *, const int32_t *);
+    unsigned (*destroySurface)(void *, void *);
+    const char *(*queryString)(void *, int32_t);
+    unsigned (*getConfigAttrib)(void *, void *, int32_t, int32_t *);
+    int32_t (*getError)(void);
+    unsigned (*bindApi)(unsigned);
+} GlEgl;
+
+static GlEgl s_egl;
+
+#define GL_EGL_EXTENSIONS 0x3055
+#define GL_EGL_SURFACE_TYPE 0x3033
+#define GL_EGL_PBUFFER_BIT 0x0001
+#define GL_EGL_WIDTH 0x3057
+#define GL_EGL_HEIGHT 0x3056
+#define GL_EGL_NONE 0x3038
+#define GL_EGL_OPENGL_ES_API 0x30A0
+
+static bool gl_egl_load(void)
+{
+    if (s_egl.loaded) {
+        return s_egl.ok;
+    }
+    s_egl.loaded = true;
+    s_egl.createContext = (void *(*)(void *, void *, void *,
+                                     const int32_t *))SDL_EGL_GetProcAddress("eglCreateContext");
+    s_egl.destroyContext =
+        (unsigned (*)(void *, void *))SDL_EGL_GetProcAddress("eglDestroyContext");
+    s_egl.makeCurrent =
+        (unsigned (*)(void *, void *, void *, void *))SDL_EGL_GetProcAddress("eglMakeCurrent");
+    s_egl.createPbuffer = (void *(*)(void *, void *, const int32_t *))SDL_EGL_GetProcAddress(
+        "eglCreatePbufferSurface");
+    s_egl.destroySurface =
+        (unsigned (*)(void *, void *))SDL_EGL_GetProcAddress("eglDestroySurface");
+    s_egl.queryString = (const char *(*)(void *, int32_t))SDL_EGL_GetProcAddress("eglQueryString");
+    s_egl.getConfigAttrib = (unsigned (*)(void *, void *, int32_t,
+                                          int32_t *))SDL_EGL_GetProcAddress("eglGetConfigAttrib");
+    s_egl.getError = (int32_t (*)(void))SDL_EGL_GetProcAddress("eglGetError");
+    s_egl.bindApi = (unsigned (*)(unsigned))SDL_EGL_GetProcAddress("eglBindAPI");
+    s_egl.ok = s_egl.createContext && s_egl.destroyContext && s_egl.makeCurrent &&
+               s_egl.createPbuffer && s_egl.destroySurface && s_egl.queryString &&
+               s_egl.getConfigAttrib && s_egl.getError && s_egl.bindApi;
+    return s_egl.ok;
+}
+
+/* an extension in EGL's list for the display, as a whole word */
+static bool gl_egl_has(void *dpy, const char *name)
+{
+    const char *list = s_egl.queryString(dpy, GL_EGL_EXTENSIONS);
+    const size_t n = strlen(name);
+    for (const char *p = list; p && (p = strstr(p, name)) != NULL; p += n) {
+        if ((p == list || p[-1] == ' ') && (p[n] == ' ' || p[n] == '\0')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool gl_egl_make(GlCompiler *c, const char **why)
+{
+    static char err[160];
+    void *dpy = (void *)SDL_EGL_GetCurrentDisplay();
+    void *cfg = (void *)SDL_EGL_GetCurrentConfig();
+    if (!dpy || !cfg) {
+        *why = "SDL's video driver is not on EGL";
+        return false;
+    }
+    if (!gl_egl_load()) {
+        *why = "EGL's entry points not found through SDL";
+        return false;
+    }
+    if (!g_gl.context) {
+        *why = "no device context to share with";
+        return false;
+    }
+    /* the device's context is SDL's EGLContext (SDL_GLContext is it on
+       SDL's EGL drivers) */
+    const int32_t attrs[] = {EGL_CONTEXT_MAJOR_VERSION, g_gl.major, EGL_CONTEXT_MINOR_VERSION,
+                             g_gl.minor, GL_EGL_NONE};
+    (void)s_egl.bindApi(GL_EGL_OPENGL_ES_API);
+    void *ctx = s_egl.createContext(dpy, cfg, (void *)g_gl.context, attrs);
+    if (!ctx) {
+        snprintf(err, sizeof err, "eglCreateContext failed, EGL error 0x%04x",
+                 (unsigned)s_egl.getError());
+        *why = err;
+        return false;
+    }
+    void *surf = NULL;
+    if (!gl_egl_has(dpy, "EGL_KHR_surfaceless_context")) {
+        int32_t types = 0;
+        (void)s_egl.getConfigAttrib(dpy, cfg, GL_EGL_SURFACE_TYPE, &types);
+        const int32_t pb[] = {GL_EGL_WIDTH, 1, GL_EGL_HEIGHT, 1, GL_EGL_NONE};
+        surf = (types & GL_EGL_PBUFFER_BIT) ? s_egl.createPbuffer(dpy, cfg, pb) : NULL;
+        if (!surf) {
+            (void)s_egl.destroyContext(dpy, ctx);
+            snprintf(err, sizeof err,
+                     "no EGL_KHR_surfaceless_context and no 1x1 pbuffer of SDL's config (%s)",
+                     (types & GL_EGL_PBUFFER_BIT) ? "eglCreatePbufferSurface failed"
+                                                  : "the config allows none");
+            *why = err;
+            return false;
+        }
+    }
+    c->egl = true;
+    c->eglDisplay = dpy;
+    c->eglContext = ctx;
+    c->eglSurface = surf;
+    return true;
+}
+
+static bool gl_egl_current(GlCompiler *c, bool on)
+{
+    if (on) {
+        (void)s_egl.bindApi(GL_EGL_OPENGL_ES_API); /* per thread */
+        return s_egl.makeCurrent(c->eglDisplay, c->eglSurface, c->eglSurface, c->eglContext) != 0;
+    }
+    return s_egl.makeCurrent(c->eglDisplay, NULL, NULL, NULL) != 0;
+}
+
+static void gl_egl_free(GlCompiler *c)
+{
+    if (!c->egl) {
+        return;
+    }
+    if (c->eglContext) {
+        (void)s_egl.destroyContext(c->eglDisplay, c->eglContext);
+    }
+    if (c->eglSurface) {
+        (void)s_egl.destroySurface(c->eglDisplay, c->eglSurface);
+    }
+    c->egl = false;
+    c->eglContext = c->eglSurface = NULL;
 }
