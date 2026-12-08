@@ -346,7 +346,7 @@ ntsc_slot_1_sum = 4660
 
 `achievements.toml`, the other per-user file, keys its per-disc entries the same way:
 `run.slot_N_*`, `run.jpn_slot_N_*`, `run.kor_slot_N_*` (and the other discs' prefixes) for each save slot's run state, `stats.stages` and
-`stats.stages_jpn`, `stats.stages_kor` (and the other discs' suffixes) for the visited stages; the unlocks (`[unlocked.<id>]`) and the other counters
+`stats.stages_jpn`, `stats.stages_kor` (and the other discs' suffixes) for the visited stages; the unlocks (`[unlocked.ra_<RetroAchievements id>]`) and the other counters
 are one set for all discs (`port/game/achievements.c` (`run_key`, `write_file`, `read_file`);
 [GAME_FEATURES.md](GAME_FEATURES.md)).
 

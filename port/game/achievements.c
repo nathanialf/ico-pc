@@ -24,55 +24,15 @@
 #endif
 
 /* --- conditions ------------------------------------------------------------
- * Each returns nonzero when its achievement's condition holds.  They read
- * only the game-state view and the counters below. */
-
-/* stages (stageData rows; the names are the game's), the disc's own
-   numbers from the region table (port/core/region.h ach_stages, in this
-   order; the same rows on all seven discs, 11 .. 39: each disc's stageData
-   read by name) */
-enum {
-    AS_GATE,       /* st04a (GATE_1ST), 11 */
-    AS_GRAVE,      /* st18a (GRAVE), 13 */
-    AS_WINDMILL,   /* st09a (WINDMILL), 15 */
-    AS_SYMMETRY_L, /* st04b (SYMMETRY_L), 18 */
-    AS_WATERFALL,  /* st02a (WATERFALL), 22 */
-    AS_GONDOLA,    /* st20a (GONDOLA), 25 */
-    AS_WATERTOWER, /* st10r (WATERTOWER), 26 */
-    AS_SYMMETRY_R, /* st05b (SYMMETRY_R), 27 */
-    AS_CLIFF,      /* st22a (CLIFF), 31 */
-    AS_QUEEN,      /* st25a (QUEEN), 37 */
-    AS_BEACH,      /* st27a (BEACH), 39 */
-    AS_COUNT
-};
-
-_Static_assert(AS_COUNT == ICO_REGION_ACH_STAGES, "region.h ach_stages is this list");
-#define ST(as) (ico_region_cur()->ach_stages[as])
-#define ST_GATE ST(AS_GATE)
-#define ST_GRAVE ST(AS_GRAVE)
-#define ST_WINDMILL ST(AS_WINDMILL)
-#define ST_SYMMETRY_L ST(AS_SYMMETRY_L)
-#define ST_WATERFALL ST(AS_WATERFALL)
-#define ST_GONDOLA ST(AS_GONDOLA)
-#define ST_WATERTOWER ST(AS_WATERTOWER)
-#define ST_SYMMETRY_R ST(AS_SYMMETRY_R)
-#define ST_CLIFF ST(AS_CLIFF)
-#define ST_QUEEN ST(AS_QUEEN)
-#define ST_BEACH ST(AS_BEACH)
-/* the visited set's bits: every disc's stageData fits (106 rows on the
-   European disc, the most; 104 on the Japanese); a disc's set holds its
-   own rows only, 0 .. stage_count - 1 */
-#define STAGE_BITS 128
-_Static_assert(STAGE_BITS >= 106, "the European disc's stageData rows fit");
-
-/* story flags, the disc's (region.h: the queen 338 on the European,
-   Japanese, Korean and Asian discs, 307 on the North American, 306 on the
-   August 2001 preview, 292 on the June 2001 demo; the beach secret 354 on
-   the first four, none (-1) on the three 2001 discs) */
-#define GF_QUEEN_DEAD (ico_region_cur()->gflag_queen_dead) /* actSt25aQueenDeadChk */
-#define GF_BEACH_SECRET                                                                            \
-    (ico_region_cur()->gflag_beach_secret) /* actSt27aEndChk: item
-                                                                  kind 3 held */
+ * RetroAchievements' 32 for ICO (game 1319), each the port's own condition
+ * on the game-state view, written from the game's code
+ * (docs/port/GAME_FEATURES.md "Achievements" names the site of each): a
+ * story flag the scene raises (port/core/region.h ICO_AF_*, the disc's own
+ * number), a weapon picked up, the Queen's flag, the ending.  A row fires on
+ * the change (the flag rising this tick, the pick-up's signal), never on a
+ * state already held: a save loaded at the title brings its flags in at
+ * once, and those are not new (the title and the load's tick are left out,
+ * a save state's load rebases the view, ico_gs_rebaseline). */
 
 /* weapon kinds (weaponKind[10]) */
 #define WK_SWORD 4
@@ -80,19 +40,239 @@ _Static_assert(STAGE_BITS >= 106, "the European disc's stageData rows fit");
 #define WK_LIGHT_A 8
 #define WK_LIGHT_B 9
 
-#define FAST_SECONDS (3u * 3600u)
-#define HAND_10_MIN_MS (10ull * 60ull * 1000ull)
-#define HAND_60_MIN_MS (60ull * 60ull * 1000ull)
-#define SOFA_MAX 64
+/* Master of the Castle: the ending within 2 h of the game's own play time */
+#define MASTER_SECONDS (2u * 3600u)
+
+#define TITLE_STAGE (ico_region_cur()->stage_title)
+
+/* this tick may raise a flag row: the game runs a stage that is not the
+   title, and no card load ran (its flags come in whole) */
+static int s_play_tick;
+
+static int story_rose(int n)
+{
+    return s_play_tick && n >= 0 && ico_gs_flag_rose(n);
+}
+
+static int af_rose(int slot)
+{
+    return story_rose(ico_region_cur()->ach_flags[slot]);
+}
+
+static int picked_up(int kind)
+{
+    return ico_gs_signaled(ICO_GS_EV_WEAPON) && ico_gs_signal_arg(ICO_GS_EV_WEAPON) == kind;
+}
+
+static int new_game_plus(void)
+{
+    return ico_gs_game_clear() != 0;
+}
+
+#define AF_ROW(fn, slot)                                                                           \
+    static int fn(void)                                                                            \
+    {                                                                                              \
+        return af_rose(slot);                                                                      \
+    }
+
+AF_ROW(c_moonlit_girl, ICO_AF_CAGE_FALL)
+AF_ROW(c_fly_away, ICO_AF_BRIDGE_INTRO)
+AF_ROW(c_shortcut, ICO_AF_TRUCK_BRIDGE)
+AF_ROW(c_property_damage, ICO_AF_STAIRS_BOMB)
+AF_ROW(c_end_of_hope, ICO_AF_GATE_ESCAPE)
+AF_ROW(c_explosive_entrance, ICO_AF_GRAVE_WAY)
+AF_ROW(c_back_to_life, ICO_AF_SHADOWS_IDOL)
+AF_ROW(c_cover, ICO_AF_WINDMILL_BRIDGE)
+AF_ROW(c_twisting_turns, ICO_AF_PLAZA_DOOR)
+AF_ROW(c_dont_look_down, ICO_AF_STONE_CHAIN)
+AF_ROW(c_empty_ramparts, ICO_AF_RAMPART_L_IDOL)
+AF_ROW(c_light_in_the_dark, ICO_AF_REFLECTOR_E)
+AF_ROW(c_familiar_venue, ICO_AF_DRAWBRIDGE_1)
+AF_ROW(c_big_door, ICO_AF_SLUICE_DOOR)
+AF_ROW(c_belly, ICO_AF_UNDERGROUND)
+AF_ROW(c_platforming_bump, ICO_AF_TOWER_BUMP)
+AF_ROW(c_rampart_flight, ICO_AF_TOWER_IDOL)
+AF_ROW(c_first_gate, ICO_AF_GATE_1)
+AF_ROW(c_second_gate, ICO_AF_GATE_2)
+AF_ROW(c_bombs_away, ICO_AF_BOMB_PASSAGE)
+AF_ROW(c_path_is_open, ICO_AF_REFLECTOR_W)
+AF_ROW(c_full_loop, ICO_AF_DRAWBRIDGE_2)
+AF_ROW(c_road_to_freedom, ICO_AF_ROAD_FREEDOM)
+AF_ROW(c_last_horned_boy, ICO_AF_ALTAR_IDOL)
+
+static int c_riddle_of_steel(void)
+{
+    /* the sword picked up (weapon.c PickupWeapon's signal) */
+    return picked_up(WK_SWORD);
+}
+
+static int c_mace(void)
+{
+    /* the sluice's weapon scene (st06a.c actSt06aHeadChk) in a game from
+       New Game: gFlagGameClear 0 shows the Mace (object 1771) */
+    return af_rose(ICO_AF_MACE) && !new_game_plus();
+}
+
+static int c_powered_by_love(void)
+{
+    /* the same scene in a New Game+ shows the light sword (object 1772,
+       gFlagGameClear set); or the light sword picked up */
+    return (af_rose(ICO_AF_LIGHT_SWORD) && new_game_plus()) ||
+           (ico_region_cur()->ach_flags[ICO_AF_LIGHT_SWORD] >= 0 && s_play_tick &&
+            (picked_up(WK_LIGHT_A) || picked_up(WK_LIGHT_B)));
+}
+
+static int c_blade_key(void)
+{
+    /* st24a.c actSt24aSwordChk's flag, or the Queen's sword picked up */
+    return af_rose(ICO_AF_QUEEN_SWORD) || picked_up(WK_QUEEN_SWORD);
+}
+
+static int c_long_live_the_queen(void)
+{
+    return story_rose(ico_region_cur()->gflag_queen_dead); /* actSt25aQueenDeadChk */
+}
+
+static int c_you_were_there(void)
+{
+    /* the ending's save step (end.c actEndingSave) */
+    return ico_gs_signaled(ICO_GS_EV_ENDING) != 0;
+}
+
+static int c_watermelon(void)
+{
+    /* actSt27aEndChk: the beach's last walk with a watermelon (held item 3)
+       in a New Game+ */
+    return story_rose(ico_region_cur()->gflag_beach_secret) && new_game_plus();
+}
+
+static int c_master(void)
+{
+    /* the ending with the play time the save screen shows (IosMcPreviewInfo,
+       la_playtime_count) at 2 h or less */
+    return ico_gs_signaled(ICO_GS_EV_ENDING) && ico_gs_play_seconds() <= MASTER_SECONDS;
+}
+
+/* --- the table ------------------------------------------------------------ */
+
+typedef struct AchDef {
+    unsigned ra_id; /* RetroAchievements' id: the row's key, never changed */
+    unsigned points;
+    UiStrId title;
+    UiStrId desc;
+    int (*check)(void);
+    int slot; /* the region.h ICO_AF_* row it needs, -1: none (always on the disc) */
+} AchDef;
+
+#define ACH(id, pts, name, fn, slot)                                                               \
+    {id, pts, UI_STR_ACH_##name, UI_STR_ACH_##name##_DESC, fn, slot}
+
+/* RetroAchievements' display order (the set's ids ascending) */
+static const AchDef s_defs[] = {
+    ACH(382734, 2, MOONLIT_GIRL, c_moonlit_girl, ICO_AF_CAGE_FALL),
+    ACH(382735, 3, FLY_AWAY, c_fly_away, ICO_AF_BRIDGE_INTRO),
+    ACH(382736, 5, SHORTCUT, c_shortcut, ICO_AF_TRUCK_BRIDGE),
+    ACH(382737, 5, PROPERTY_DAMAGE, c_property_damage, ICO_AF_STAIRS_BOMB),
+    ACH(382738, 3, END_OF_HOPE, c_end_of_hope, ICO_AF_GATE_ESCAPE),
+    ACH(382739, 2, EXPLOSIVE_ENTRANCE, c_explosive_entrance, ICO_AF_GRAVE_WAY),
+    ACH(382740, 5, BACK_TO_LIFE, c_back_to_life, ICO_AF_SHADOWS_IDOL),
+    ACH(382741, 2, COVER, c_cover, ICO_AF_WINDMILL_BRIDGE),
+    ACH(382742, 2, TWISTING_TURNS, c_twisting_turns, ICO_AF_PLAZA_DOOR),
+    ACH(382743, 3, DONT_LOOK_DOWN, c_dont_look_down, ICO_AF_STONE_CHAIN),
+    ACH(382744, 3, EMPTY_RAMPARTS, c_empty_ramparts, ICO_AF_RAMPART_L_IDOL),
+    ACH(382745, 10, RIDDLE_OF_STEEL, c_riddle_of_steel, -1),
+    ACH(382746, 10, LIGHT_IN_THE_DARK, c_light_in_the_dark, ICO_AF_REFLECTOR_E),
+    ACH(382747, 3, FAMILIAR_VENUE, c_familiar_venue, ICO_AF_DRAWBRIDGE_1),
+    ACH(382748, 3, BIG_DOOR, c_big_door, ICO_AF_SLUICE_DOOR),
+    ACH(382749, 5, MACE, c_mace, ICO_AF_MACE),
+    ACH(382750, 10, POWERED_BY_LOVE, c_powered_by_love, ICO_AF_LIGHT_SWORD),
+    ACH(382751, 2, BELLY_OF_THE_BEAST, c_belly, ICO_AF_UNDERGROUND),
+    ACH(382752, 5, PLATFORMING_BUMP, c_platforming_bump, ICO_AF_TOWER_BUMP),
+    ACH(382753, 2, RAMPART_FLIGHT, c_rampart_flight, ICO_AF_TOWER_IDOL),
+    ACH(382754, 2, FIRST_GATE, c_first_gate, ICO_AF_GATE_1),
+    ACH(382755, 3, SECOND_GATE, c_second_gate, ICO_AF_GATE_2),
+    ACH(382756, 2, BOMBS_AWAY, c_bombs_away, ICO_AF_BOMB_PASSAGE),
+    ACH(382757, 10, PATH_IS_OPEN, c_path_is_open, ICO_AF_REFLECTOR_W),
+    ACH(382758, 3, FULL_LOOP, c_full_loop, ICO_AF_DRAWBRIDGE_2),
+    ACH(382759, 5, ROAD_TO_FREEDOM, c_road_to_freedom, ICO_AF_ROAD_FREEDOM),
+    ACH(382760, 10, BLADE_KEY, c_blade_key, ICO_AF_QUEEN_SWORD),
+    ACH(382761, 10, LAST_HORNED_BOY, c_last_horned_boy, ICO_AF_ALTAR_IDOL),
+    ACH(382762, 10, LONG_LIVE_THE_QUEEN, c_long_live_the_queen, -1),
+    ACH(382763, 25, YOU_WERE_THERE, c_you_were_there, -1),
+    ACH(382764, 25, WATERMELON, c_watermelon, -1),
+    ACH(382765, 50, MASTER_OF_THE_CASTLE, c_master, -1),
+};
+
+#define ACH_COUNT ((int)(sizeof(s_defs) / sizeof(s_defs[0])))
+_Static_assert(sizeof(s_defs) / sizeof(s_defs[0]) == ICO_ACH_COUNT,
+               "RetroAchievements' 32 for ICO, one row each");
+
+/* the row can be earned on this disc: its scene is on it */
+static int row_on_disc(int i)
+{
+    if (s_defs[i].slot >= 0) {
+        return ico_region_cur()->ach_flags[s_defs[i].slot] >= 0;
+    }
+    if (s_defs[i].check == c_watermelon) {
+        return ico_region_cur()->gflag_beach_secret >= 0;
+    }
+    return 1;
+}
+
+/* Says once per disc which rows the disc cannot give, and the one row whose
+   weapon is not established from the source (the sluice's scene off the
+   European program's discs shows one weapon whatever gFlagGameClear says,
+   st06a.c actSt06aHeadChk_ntsc/_aug6/_jun26; which weapon it is was not
+   identified: the row fires on the scene in a game from New Game). */
+static void say_disc_rows(void)
+{
+    static const IcoRegionInfo *s_said;
+    int i;
+
+    if (s_said == ico_region_cur()) {
+        return;
+    }
+    s_said = ico_region_cur();
+    for (i = 0; i < ACH_COUNT; i++) {
+        if (!row_on_disc(i)) {
+            ico_diag_log("achievements: \"%s\" (RetroAchievements %u) cannot be earned on the %s "
+                         "disc: its scene is not on it",
+                         ui_str_in(UI_LANG_EN, s_defs[i].title), s_defs[i].ra_id,
+                         ico_region_cur()->slug);
+        }
+    }
+    if (ico_region_cur()->ach_flags[ICO_AF_LIGHT_SWORD] < 0 &&
+        ico_region_cur()->ach_flags[ICO_AF_MACE] >= 0) {
+        ico_diag_log("achievements: \"%s\" on the %s disc fires on the sluice's weapon scene "
+                     "(flag %d) in a game from New Game; the weapon that scene shows on this disc "
+                     "was not identified from the game's code",
+                     ui_str_in(UI_LANG_EN, UI_STR_ACH_MACE), ico_region_cur()->slug,
+                     ico_region_cur()->ach_flags[ICO_AF_MACE]);
+    }
+    /* the two rows whose flag is the port's reading of a scene with more
+       than one candidate (docs/port/GAME_FEATURES.md, the achievements'
+       table): the moment may be a scene apart from RetroAchievements' */
+    ico_diag_log("achievements: \"%s\" (the bomb's blast, flag %d) and \"%s\" (the first "
+                 "drawbridge, flag %d) are the port's reading of their scene: they may unlock a "
+                 "scene apart from RetroAchievements' (two popups when over a minute apart)",
+                 ui_str_in(UI_LANG_EN, UI_STR_ACH_PROPERTY_DAMAGE),
+                 ico_region_cur()->ach_flags[ICO_AF_STAIRS_BOMB],
+                 ui_str_in(UI_LANG_EN, UI_STR_ACH_FAMILIAR_VENUE),
+                 ico_region_cur()->ach_flags[ICO_AF_DRAWBRIDGE_1]);
+}
+
+/* the visited stages (the run report's stats.stages line, port/platform/
+   report.c): every disc's stageData fits (106 rows on the European disc,
+   the most); a disc's set holds its own rows only */
+#define STAGE_BITS 128
+_Static_assert(STAGE_BITS >= 106, "the European disc's stageData rows fit");
 
 /* persisted counters and sets */
 static IcoAchStats s_stats;
-static int s_sofa[SOFA_MAX];
 static unsigned long long s_visited[STAGE_BITS / 64];
 static int s_stats_dirty;
-static int s_dirty_other; /* dirty by more than the hand's milliseconds */
+static int s_reset_due; /* ACH_FILE_RESET ran at the read: write the new version at once */
 static unsigned int s_stats_written_tick;
-static unsigned int s_hand_rem; /* hand_ms's sub-millisecond carry, in 1/hz ms */
 
 /* the disc's stageData rows (at most STAGE_BITS) */
 static int stage_rows(void)
@@ -107,244 +287,17 @@ static int visited(const unsigned long long *set, int stage)
     return stage >= 0 && stage < stage_rows() && ((set[stage >> 6] >> (stage & 63)) & 1u);
 }
 
-static int in_stage(int stage)
-{
-    return ico_gs_valid() && ico_gs_stage() == stage;
-}
-
-static int c_opening(void)
-{
-    /* a run from a new game in which every opening part was watched to its
-       end: op.c's three, st13b's conte 02 and deja.c's (DEMO_END parts 1 to
-       5), none skipped with START; true from the last part's end on */
-    return ico_gs_run_fresh() && !ico_gs_run_opening_skipped() &&
-           ico_gs_run_opening_parts() == (1u << ICO_GS_OPENING_PARTS) - 1u;
-}
-
-static int c_hand(void)
-{
-    return ico_gs_yorda_held();
-}
-
-static int c_gate(void)
-{
-    return in_stage(ST_GATE);
-}
-
-static int c_windmill(void)
-{
-    return in_stage(ST_WINDMILL);
-}
-
-static int c_grave(void)
-{
-    return in_stage(ST_GRAVE);
-}
-
-static int c_waterfall(void)
-{
-    return in_stage(ST_WATERFALL);
-}
-
-static int c_gondola(void)
-{
-    return in_stage(ST_GONDOLA);
-}
-
-static int c_watertower(void)
-{
-    return in_stage(ST_WATERTOWER);
-}
-
-static int c_cliff(void)
-{
-    return in_stage(ST_CLIFF);
-}
-
-static int c_wings(void)
-{
-    return visited(s_visited, ST_SYMMETRY_L) && visited(s_visited, ST_SYMMETRY_R);
-}
-
-static int c_queen(void)
-{
-    return in_stage(ST_QUEEN);
-}
-
-static int c_queen_defeated(void)
-{
-    return ico_gs_flag(GF_QUEEN_DEAD);
-}
-
-static int c_beach(void)
-{
-    return in_stage(ST_BEACH);
-}
-
-static int c_clear(void)
-{
-    return ico_gs_signaled(ICO_GS_EV_ENDING) != 0;
-}
-
-static int c_clear2(void)
-{
-    /* the ending of a New Game+ journey, from a cleared save or chosen on the
-       New Game screen (gFlagGameClear 1 as the ending starts; actEndingSave
-       only saves when it is 0) */
-    return ico_gs_signaled(ICO_GS_EV_ENDING) && ico_gs_signal_arg(ICO_GS_EV_ENDING) != 0;
-}
-
-static int c_first_kill(void)
-{
-    return s_stats.enemies >= 1;
-}
-
-static int c_kills_25(void)
-{
-    return s_stats.enemies >= 25;
-}
-
-static int c_kills_100(void)
-{
-    return s_stats.enemies >= 100;
-}
-
-static int c_rescue(void)
-{
-    return ico_gs_signaled(ICO_GS_EV_YORDA_RESCUED) != 0;
-}
-
-static int c_hand_10(void)
-{
-    return s_stats.hand_ms >= HAND_10_MIN_MS;
-}
-
-static int c_hand_60(void)
-{
-    return s_stats.hand_ms >= HAND_60_MIN_MS;
-}
-
-static int c_first_save(void)
-{
-    return ico_gs_signaled(ICO_GS_EV_SAVE_DONE) != 0;
-}
-
-static int c_sofas_5(void)
-{
-    return s_stats.sofas >= 5;
-}
-
-static int weapon_is(int k)
-{
-    return ico_gs_weapon_kind() == k ||
-           (ico_gs_signaled(ICO_GS_EV_WEAPON) && ico_gs_signal_arg(ICO_GS_EV_WEAPON) == k);
-}
-
-static int c_sword(void)
-{
-    return weapon_is(WK_SWORD);
-}
-
-static int c_queen_sword(void)
-{
-    return weapon_is(WK_QUEEN_SWORD);
-}
-
-static int c_light_blade(void)
-{
-    return weapon_is(WK_LIGHT_A) || weapon_is(WK_LIGHT_B);
-}
-
-static int c_no_capture(void)
-{
-    return ico_gs_signaled(ICO_GS_EV_ENDING) && ico_gs_run_fresh() && ico_gs_run_captures() == 0;
-}
-
-static int c_no_gameover(void)
-{
-    return ico_gs_signaled(ICO_GS_EV_ENDING) && ico_gs_run_fresh() && ico_gs_run_game_overs() == 0;
-}
-
-static int c_fast(void)
-{
-    return ico_gs_signaled(ICO_GS_EV_ENDING) && ico_gs_play_seconds() < FAST_SECONDS;
-}
-
-static int c_secret(void)
-{
-    /* the 2001 builds have no beach secret (region.h: -1): the achievement is out of reach
-       there, said once */
-    if (GF_BEACH_SECRET < 0) {
-        static int s_said = 0;
-
-        if (!s_said) {
-            s_said = 1;
-            fprintf(stderr, "achievements: this disc has no beach secret; that achievement "
-                            "cannot be earned\n");
-        }
-        return 0;
-    }
-    return ico_gs_flag(GF_BEACH_SECRET);
-}
-
-/* --- the table ------------------------------------------------------------ */
-
-typedef struct AchDef {
-    const char *id; /* the key in achievements.toml; never renamed */
-    UiStrId title;
-    UiStrId desc;
-    int (*check)(void);
-    int hidden; /* the Extras list shows it as hidden until it is unlocked */
-} AchDef;
-
-#define ACH(id, name, fn, hidden) {id, UI_STR_ACH_##name, UI_STR_ACH_##name##_DESC, fn, hidden}
-
-static const AchDef s_defs[] = {
-    /* story */
-    ACH("opening", OPENING, c_opening, 0),
-    ACH("hand_in_hand", HAND, c_hand, 0),
-    ACH("gate", GATE, c_gate, 0),
-    ACH("windmill", WINDMILL, c_windmill, 0),
-    ACH("graveyard", GRAVE, c_grave, 0),
-    ACH("waterfall", WATERFALL, c_waterfall, 0),
-    ACH("gondola", GONDOLA, c_gondola, 0),
-    ACH("water_tower", WATERTOWER, c_watertower, 0),
-    ACH("cliff", CLIFF, c_cliff, 0),
-    ACH("east_and_west", WINGS, c_wings, 0),
-    ACH("queen", QUEEN, c_queen, 0),
-    ACH("queen_defeated", QUEEN_DEFEATED, c_queen_defeated, 0),
-    ACH("shore", BEACH, c_beach, 0),
-    ACH("finish", CLEAR, c_clear, 0),
-    ACH("finish_again", CLEAR2, c_clear2, 0),
-    /* shadows and Yorda */
-    ACH("first_shadow", FIRST_KILL, c_first_kill, 0),
-    ACH("shadows_25", KILLS_25, c_kills_25, 0),
-    ACH("shadows_100", KILLS_100, c_kills_100, 0),
-    ACH("rescue", RESCUE, c_rescue, 0),
-    ACH("hand_10_minutes", HAND_10, c_hand_10, 0),
-    ACH("hand_60_minutes", HAND_60, c_hand_60, 0),
-    /* couches */
-    ACH("first_save", FIRST_SAVE, c_first_save, 0),
-    ACH("couches_5", SOFAS_5, c_sofas_5, 0),
-    /* weapons */
-    ACH("sword", SWORD, c_sword, 0),
-    ACH("queen_sword", QUEEN_SWORD, c_queen_sword, 0),
-    ACH("light_blade", LIGHT_BLADE, c_light_blade, 1),
-    /* challenges */
-    ACH("never_taken", NO_CAPTURE, c_no_capture, 0),
-    ACH("unbroken", NO_GAMEOVER, c_no_gameover, 0),
-    ACH("swift", FAST, c_fast, 0),
-    ACH("shore_secret", SECRET, c_secret, 1),
-};
-
-#define ACH_COUNT ((int)(sizeof(s_defs) / sizeof(s_defs[0])))
-
 /* --- state ------------------------------------------------------------------ */
 
 typedef struct AchRec {
     int unlocked;
     long long time;         /* seconds since 1970 */
     unsigned int play_secs; /* the game's play time at the unlock */
+    int from_account;       /* carried over from RetroAchievements' account */
+    /* this session: the port's own unlock and its Main tick (pairing with
+       RetroAchievements' notice) */
+    int local_now;
+    unsigned int local_tick;
 } AchRec;
 
 static AchRec s_rec[ACH_COUNT];
@@ -360,6 +313,8 @@ static int s_popq[POPUP_QUEUE];
 static int s_popq_n;
 static unsigned int s_last_push_tick;
 static int s_pushed_any;
+/* RetroAchievements' own text for a row (ico_ach_set_remote_text) */
+static IcoAchRemoteTextFn s_remote_text;
 
 static long long now_seconds(void)
 {
@@ -410,41 +365,18 @@ static long long parse_time(const char *s)
 }
 
 /* --- the file --------------------------------------------------------------
- *   version = 2
- *   [stats]  enemies, hand_ms, saves, clears, couches ("id,id,..."),
- *            stages (128-bit hex, the European disc's stageData rows),
- *            stages_jpn, stages_kor (the other discs': their rows are other numbers)
- *   [unlocked.<id>]  time = "2026-10-05T12:00:00Z", play_time = <seconds>.
- * Unknown keys are ignored.
+ *   version = 3
+ *   [stats]  clears, stages (128-bit hex, the European disc's stageData
+ *            rows), stages_jpn, stages_kor, ... (the other discs': their rows
+ *            are other numbers)
+ *   [unlocked.ra_<RetroAchievements id>]  time = "2026-12-08T12:00:00Z",
+ *            play_time = <seconds>, account = true when it was carried
+ *            over from the RetroAchievements account (play_time 0).
+ * Unknown keys are ignored and kept.  A file of an earlier version (the
+ * port's own 30 achievements, versions 1 and 2) has its [unlocked.*]
+ * sections dropped once at the first read (ACH_FILE_RESET): the list is
+ * RetroAchievements' now; its counters and run.* entries stay.
  */
-
-static void sofa_list(const int *set, int n, char *out, size_t size)
-{
-    int i;
-    size_t len = 0;
-
-    out[0] = '\0';
-    for (i = 0; i < n && len + 16 < size; i++) {
-        len += (size_t)snprintf(out + len, size - len, i ? ",%d" : "%d", set[i]);
-    }
-}
-
-static int sofa_parse(const char *s, int *set)
-{
-    int n = 0;
-
-    while (s != NULL && *s != '\0' && n < SOFA_MAX) {
-        char *end;
-        long v = strtol(s, &end, 10);
-
-        if (end == s) {
-            break;
-        }
-        set[n++] = (int)v;
-        s = *end == ',' ? end + 1 : end;
-    }
-    return n;
-}
 
 static void hex_set(const unsigned long long *set, char *out, size_t size)
 {
@@ -467,11 +399,10 @@ static void hex_parse(const char *s, unsigned long long *set)
     set[0] = strtoull(lo, NULL, 16);
 }
 
-#define FILE_VERSION 2
+#define FILE_VERSION 3
 
 /* stats.<name>, def when absent or not a number; a negative or too large
-   value from a hand-edited file is not wrapped into a huge count (which
-   would unlock the counting achievements) but read as def */
+   value from a hand-edited file is read as def */
 static long long get_counter(const IcoToml *t, const char *name, long long def, long long max)
 {
     char key[64];
@@ -482,12 +413,9 @@ static long long get_counter(const IcoToml *t, const char *name, long long def, 
     return v < 0 || v > max ? def : v;
 }
 
-static const char *get_counter_str(const IcoToml *t, const char *name)
+static void unlock_key(int i, const char *name, char *key, size_t size)
 {
-    char key[64];
-
-    snprintf(key, sizeof(key), "stats.%s", name);
-    return ico_toml_get(t, key);
+    snprintf(key, size, "unlocked.ra_%u.%s", s_defs[i].ra_id, name);
 }
 
 /* --- the file's writer ---------------------------------------------------------
@@ -649,25 +577,20 @@ static int commit(IcoToml *t)
 static int write_file(void)
 {
     IcoToml *t = base_parse();
-    char buf[SOFA_MAX * 12 + 8];
+    char buf[64];
     char key[160];
     int i;
     int rc;
 
     if (t == NULL) {
-        s_stats_dirty = s_dirty_other = 1; /* retried, as a failed write below */
+        s_stats_dirty = 1; /* retried, as a failed write below */
         return -1;
     }
     ico_toml_set_int(t, "version", FILE_VERSION);
-    ico_toml_set_int(t, "stats.enemies", s_stats.enemies);
-    ico_toml_set_int(t, "stats.hand_ms", (long long)s_stats.hand_ms);
-    ico_toml_set_int(t, "stats.saves", s_stats.saves);
     ico_toml_set_int(t, "stats.clears", s_stats.clears);
-    sofa_list(s_sofa, s_stats.sofas, buf, sizeof(buf));
-    ico_toml_set_string(t, "stats.couches", buf);
     hex_set(s_visited, buf, sizeof(buf));
-    /* the disc's own set (the region's key_suffix): the other disc's key
-       stays as the file has it */
+    /* the disc's own set (the region's key_suffix): the other discs' keys
+       stay as the file has them */
     if (ico_region_key_suffixed("stats.stages", key, (int)sizeof(key)) == 0) {
         ico_toml_set_string(t, key, buf);
     }
@@ -676,10 +599,14 @@ static int write_file(void)
             continue;
         }
         fmt_time(s_rec[i].time, buf, sizeof(buf));
-        snprintf(key, sizeof(key), "unlocked.%s.time", s_defs[i].id);
+        unlock_key(i, "time", key, sizeof(key));
         ico_toml_set_string(t, key, buf);
-        snprintf(key, sizeof(key), "unlocked.%s.play_time", s_defs[i].id);
+        unlock_key(i, "play_time", key, sizeof(key));
         ico_toml_set_int(t, key, s_rec[i].play_secs);
+        if (s_rec[i].from_account) {
+            unlock_key(i, "account", key, sizeof(key));
+            ico_toml_set_bool(t, key, 1);
+        }
     }
     rc = commit(t);
     if (rc != 0) {
@@ -690,7 +617,6 @@ static int write_file(void)
        not lost to one failure (a locked file, a full disk); the writer
        thread's failure comes back through s_wfailed (take_write_failure) */
     s_stats_dirty = rc != 0;
-    s_dirty_other = rc != 0;
     s_stats_written_tick = ico_gs_ticks();
     return rc;
 }
@@ -699,14 +625,69 @@ static int write_file(void)
 static void take_write_failure(void)
 {
     if (__atomic_exchange_n(&s_wfailed, 0, __ATOMIC_RELAXED) != 0) {
-        s_stats_dirty = s_dirty_other = 1;
+        s_stats_dirty = 1;
     }
+}
+
+/* the line's first non-blank character, at a "[unlocked." section header */
+static int unlocked_header(const char *line, const char *end)
+{
+    while (line < end && (*line == ' ' || *line == '\t')) {
+        line++;
+    }
+    return (size_t)(end - line) >= 10 && memcmp(line, "[unlocked.", 10) == 0;
+}
+
+static int section_header(const char *line, const char *end)
+{
+    while (line < end && (*line == ' ' || *line == '\t')) {
+        line++;
+    }
+    return line < end && *line == '[';
+}
+
+/* ACH_FILE_RESET: the base text without its [unlocked.*] sections (each
+   header to the next header); the number of sections dropped */
+static int drop_unlocked_sections(void)
+{
+    const char *b = s_base;
+    char *out;
+    size_t n, o = 0;
+    int in_unlocked = 0, dropped = 0;
+
+    if (b == NULL) {
+        return 0;
+    }
+    n = strlen(b);
+    out = malloc(n + 1);
+    if (out == NULL) {
+        return 0;
+    }
+    while (*b != '\0') {
+        const char *nl = strchr(b, '\n');
+        const char *end = nl != NULL ? nl + 1 : b + strlen(b);
+
+        if (section_header(b, end)) {
+            in_unlocked = unlocked_header(b, end);
+            dropped += in_unlocked;
+        }
+        if (!in_unlocked) {
+            memcpy(out + o, b, (size_t)(end - b));
+            o += (size_t)(end - b);
+        }
+        b = end;
+    }
+    out[o] = '\0';
+    free(s_base);
+    s_base = out;
+    return dropped;
 }
 
 static void read_file(void)
 {
     IcoToml *t;
     char key[160];
+    long long version;
     int i;
 
     if (base_text() == NULL) {
@@ -716,26 +697,43 @@ static void read_file(void)
     if (t == NULL) {
         return;
     }
-    s_stats.enemies = (unsigned int)get_counter(t, "enemies", 0, 0xFFFFFFFFLL);
-    s_stats.hand_ms = (unsigned long long)get_counter(t, "hand_ms", 0, 0x7FFFFFFFFFFFFFFFLL);
-    s_stats.saves = (unsigned int)get_counter(t, "saves", 0, 0xFFFFFFFFLL);
+    version = ico_toml_get_int(t, "version", 0);
+    if (version < FILE_VERSION) {
+        /* ACH_FILE_RESET: the port's own achievements are retired; their
+           unlocks are dropped once, the counters and the save slots' run
+           entries kept */
+        int dropped;
+
+        ico_toml_free(t);
+        dropped = drop_unlocked_sections();
+        ico_diag_log("achievements: %d earlier unlock(s) dropped from %s (file version %lld): the "
+                     "achievements are now RetroAchievements' 32 for ICO and start locked; the "
+                     "counters are kept",
+                     dropped, s_path, version);
+        t = base_parse();
+        if (t == NULL) {
+            return;
+        }
+        s_reset_due = 1; /* written at once with the new version */
+    }
     s_stats.clears = (unsigned int)get_counter(t, "clears", 0, 0xFFFFFFFFLL);
-    s_stats.sofas = sofa_parse(get_counter_str(t, "couches"), s_sofa);
-    /* stats.stages is the European disc's, stats.stages_jpn and
-       stats.stages_kor the Japanese and Korean discs': the stage numbers differ */
+    /* stats.stages is the European disc's, stats.stages_jpn ... the
+       other discs': the stage numbers differ */
     if (ico_region_key_suffixed("stats.stages", key, (int)sizeof(key)) == 0) {
         hex_parse(ico_toml_get(t, key), s_visited);
     }
     for (i = 0; i < ACH_COUNT; i++) {
-        snprintf(key, sizeof(key), "unlocked.%s.time", s_defs[i].id);
+        unlock_key(i, "time", key, sizeof(key));
         /* an unlock is a record with a time */
         if (!ico_toml_has(t, key)) {
             continue;
         }
         s_rec[i].unlocked = 1;
         s_rec[i].time = parse_time(ico_toml_get(t, key));
-        snprintf(key, sizeof(key), "unlocked.%s.play_time", s_defs[i].id);
+        unlock_key(i, "play_time", key, sizeof(key));
         s_rec[i].play_secs = (unsigned int)ico_toml_get_int(t, key, 0);
+        unlock_key(i, "account", key, sizeof(key));
+        s_rec[i].from_account = ico_toml_get_bool(t, key, 0) != 0;
     }
     ico_toml_free(t);
 }
@@ -913,13 +911,13 @@ static void clear_state(void)
     free(s_base);
     s_base = NULL;
     s_base_read = 0;
-    s_dirty_other = 0;
     memset(&s_stats, 0, sizeof(s_stats));
     memset(s_rec, 0, sizeof(s_rec));
     memset(s_visited, 0, sizeof(s_visited));
     s_stats_dirty = 0;
+    s_reset_due = 0;
     s_stats_written_tick = 0;
-    s_hand_rem = 0;
+    s_play_tick = 0;
     s_popq_n = 0;
     s_last_push_tick = 0;
     s_pushed_any = 0;
@@ -1007,14 +1005,6 @@ void ico_ach_writer_counts(unsigned int *submitted, unsigned int *written, unsig
     }
 }
 
-int ico_ach_flush_due_ticks(void)
-{
-    int hz = ico_gs_tick_hz();
-
-    return s_dirty_other ? ICO_ACH_STATS_FLUSH_TICKS
-                         : ICO_ACH_HAND_FLUSH_SECONDS * (hz > 0 ? hz : 25);
-}
-
 void ico_ach_init(const char *path)
 {
     int i, n = 0;
@@ -1033,8 +1023,13 @@ void ico_ach_init(const char *path)
     for (i = 0; i < ACH_COUNT; i++) {
         n += s_rec[i].unlocked;
     }
-    ico_diag_log("achievements: %d of %d unlocked, popups %s, %s", n, ACH_COUNT,
-                 s_popups ? "on" : "off", s_path);
+    ico_diag_log("achievements: %d of %d unlocked (RetroAchievements' list for ICO), popups %s, %s",
+                 n, ACH_COUNT, s_popups ? "on" : "off", s_path);
+    if (s_reset_due) {
+        s_reset_due = 0;
+        write_file(); /* the new version: the reset is not done twice */
+    }
+    say_disc_rows();
     if (!s_inited) {
 #if defined(__ANDROID__) || defined(ICO_IOS)
         /* Mobile: Quit returns from ico_host_main, which runs this */
@@ -1048,20 +1043,6 @@ void ico_ach_init(const char *path)
 
 /* --- per tick ------------------------------------------------------------------- */
 
-static void add_sofa(int *set, int *n, int id)
-{
-    int i;
-
-    for (i = 0; i < *n; i++) {
-        if (set[i] == id) {
-            return;
-        }
-    }
-    if (*n < SOFA_MAX) {
-        set[(*n)++] = id;
-    }
-}
-
 static void mark_stage(unsigned long long *set, int stage)
 {
     if (stage >= 0 && stage < stage_rows()) {
@@ -1071,44 +1052,18 @@ static void mark_stage(unsigned long long *set, int stage)
 
 static void update_stats(void)
 {
-    int kills = ico_gs_signaled(ICO_GS_EV_ENEMY_KILLED);
-    int saves = ico_gs_signaled(ICO_GS_EV_SAVE_DONE);
     int endings = ico_gs_signaled(ICO_GS_EV_ENDING);
 
-    if (kills) {
-        s_stats.enemies += (unsigned int)kills;
-        s_dirty_other = s_stats_dirty = 1;
-    }
-    if (ico_gs_yorda_held() && !ico_gs_paused()) {
-        /* a tick's milliseconds, the remainder carried: 30 ticks a second
-           (60 Hz) count 33, 33, 34, not 33 every tick (1 % short) */
-        int hz = ico_gs_tick_hz();
-        unsigned int n = hz > 0 ? (unsigned int)hz : 25u;
-        unsigned int ms = (1000u + s_hand_rem) / n;
-
-        s_hand_rem = (1000u + s_hand_rem) % n;
-        s_stats.hand_ms += ms;
-        s_stats_dirty = 1;
-    }
-    if (saves) {
-        int sofa = ico_gs_signal_arg(ICO_GS_EV_SAVE_DONE);
-
-        s_stats.saves += (unsigned int)saves;
-        if (sofa >= 0) {
-            add_sofa(s_sofa, &s_stats.sofas, sofa);
-        }
-        s_dirty_other = s_stats_dirty = 1;
-    }
     if (endings) {
         s_stats.clears += (unsigned int)endings;
-        s_dirty_other = s_stats_dirty = 1;
+        s_stats_dirty = 1;
     }
     if (ico_gs_valid()) {
         int st = ico_gs_stage();
 
         if (!visited(s_visited, st)) {
             mark_stage(s_visited, st);
-            s_dirty_other = s_stats_dirty = 1;
+            s_stats_dirty = 1;
         }
     }
 }
@@ -1127,14 +1082,26 @@ static void queue_popup(int i)
     }
 }
 
+int ico_ach_pair_ticks(void)
+{
+    int hz = ico_gs_tick_hz();
+
+    return ICO_ACH_PAIR_SECONDS * (hz > 0 ? hz : 25);
+}
+
 static void unlock(int i)
 {
+    const unsigned int now = ico_gs_ticks();
+
     s_rec[i].unlocked = 1;
     s_rec[i].time = now_seconds();
     s_rec[i].play_secs = ico_gs_play_seconds();
-    ico_diag_log("achievements: unlocked \"%s\" at Main tick %u, stage %d %s, play time %us",
-                 s_defs[i].id, ico_gs_ticks(), ico_gs_stage(), ico_gs_stage_name(),
-                 s_rec[i].play_secs);
+    s_rec[i].local_now = 1;
+    s_rec[i].local_tick = now;
+    ico_diag_log("achievements: unlocked \"%s\" (RetroAchievements %u) at Main tick %u, stage %d "
+                 "%s, play time %us",
+                 ui_str_in(UI_LANG_EN, s_defs[i].title), s_defs[i].ra_id, now, ico_gs_stage(),
+                 ico_gs_stage_name(), s_rec[i].play_secs);
     write_file();
     if (s_popups) {
         queue_popup(i);
@@ -1232,9 +1199,22 @@ static void pump_popups(void)
         return;
     }
     i = s_popq[0];
-    wrap(ui_str(s_defs[i].desc), text, sizeof(text));
-    if (ui_popup_push(ui_str(s_defs[i].title), text) != 0) {
-        return; /* the popup queue is full: try again next tick */
+    {
+        char title[UI_POPUP_TEXT];
+        char desc[UI_POPUP_TEXT];
+        int pushed;
+
+        /* signed in with the set loaded: the server's text, else the port's */
+        if (s_remote_text == NULL ||
+            s_remote_text(s_defs[i].ra_id, title, sizeof(title), desc, sizeof(desc)) == 0) {
+            snprintf(title, sizeof(title), "%s", ui_str(s_defs[i].title));
+            snprintf(desc, sizeof(desc), "%s", ui_str(s_defs[i].desc));
+        }
+        wrap(desc, text, sizeof(text));
+        pushed = ui_popup_push(title, text);
+        if (pushed != 0) {
+            return; /* the popup queue is full: try again next tick */
+        }
     }
     memmove(s_popq, s_popq + 1, (size_t)(s_popq_n - 1) * sizeof(s_popq[0]));
     s_popq_n--;
@@ -1253,6 +1233,7 @@ void ico_ach_tick(void)
     if (!ico_gs_valid()) {
         return;
     }
+    s_play_tick = ico_gs_stage() != TITLE_STAGE && !ico_gs_signaled(ICO_GS_EV_LOAD);
     if (ico_gs_signaled(ICO_GS_EV_NEW_GAME)) {
         run_slot_clear();
     }
@@ -1270,7 +1251,7 @@ void ico_ach_tick(void)
     pump_popups();
     take_write_failure();
     if (s_stats_dirty &&
-        ico_gs_ticks() - s_stats_written_tick >= (unsigned int)ico_ach_flush_due_ticks()) {
+        ico_gs_ticks() - s_stats_written_tick >= (unsigned int)ICO_ACH_STATS_FLUSH_TICKS) {
         write_file();
     }
 }
@@ -1302,21 +1283,56 @@ int ico_ach_count(void)
     return ACH_COUNT;
 }
 
+unsigned ico_ach_ra_id(int index)
+{
+    return index >= 0 && index < ACH_COUNT ? s_defs[index].ra_id : 0u;
+}
+
+unsigned ico_ach_points(int index)
+{
+    return index >= 0 && index < ACH_COUNT ? s_defs[index].points : 0u;
+}
+
+int ico_ach_find_ra(unsigned ra_id)
+{
+    int i;
+
+    for (i = 0; i < ACH_COUNT; i++) {
+        if (s_defs[i].ra_id == ra_id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 const char *ico_ach_id(int i)
 {
-    return i >= 0 && i < ACH_COUNT ? s_defs[i].id : "";
+    static char s_ids[ICO_ACH_COUNT][16];
+
+    if (i < 0 || i >= ACH_COUNT) {
+        return "";
+    }
+    if (s_ids[i][0] == '\0') {
+        snprintf(s_ids[i], sizeof(s_ids[i]), "ra_%u", s_defs[i].ra_id);
+    }
+    return s_ids[i];
 }
 
 int ico_ach_find(const char *id)
 {
     int i;
 
-    for (i = 0; i < ACH_COUNT; i++) {
-        if (strcmp(s_defs[i].id, id) == 0) {
+    for (i = 0; id != NULL && i < ACH_COUNT; i++) {
+        if (strcmp(ico_ach_id(i), id) == 0) {
             return i;
         }
     }
     return -1;
+}
+
+int ico_ach_on_disc(int i)
+{
+    return i >= 0 && i < ACH_COUNT && row_on_disc(i);
 }
 
 IcoAchState ico_ach_state(int i)
@@ -1326,7 +1342,8 @@ IcoAchState ico_ach_state(int i)
 
 int ico_ach_hidden(int i)
 {
-    return i >= 0 && i < ACH_COUNT ? s_defs[i].hidden : 0;
+    (void)i;
+    return 0;
 }
 
 long long ico_ach_time(int i)
@@ -1378,4 +1395,85 @@ void ico_ach_popup_wrap(const char *in, char *out, size_t size)
         return;
     }
     wrap(in != NULL ? in : "", out, size);
+}
+
+void ico_ach_set_remote_text(IcoAchRemoteTextFn fn)
+{
+    s_remote_text = fn;
+}
+
+int ico_ach_remote_unlocked(unsigned ra_id, const char *title, const char *body)
+{
+    const int i = ico_ach_find_ra(ra_id);
+    const unsigned int now = ico_gs_ticks();
+    char text[UI_POPUP_TEXT];
+
+    if (!s_inited) {
+        ico_ach_init(NULL);
+    }
+    if (i >= 0 && s_rec[i].local_now &&
+        now - s_rec[i].local_tick <= (unsigned int)ico_ach_pair_ticks()) {
+        /* the port unlocked this row a moment ago: its popup is the one */
+        ico_diag_log("achievements: RetroAchievements unlocked %u, the port's \"%s\" %u Main "
+                     "tick(s) before: one popup",
+                     ra_id, ui_str_in(UI_LANG_EN, s_defs[i].title), now - s_rec[i].local_tick);
+        return 0;
+    }
+    wrap(body != NULL ? body : "", text, sizeof(text));
+    if (ui_popup_push(title != NULL ? title : "", text) != 0) {
+        return -1; /* offered again at the next vsync */
+    }
+    if (i >= 0) {
+        if (!s_rec[i].unlocked) {
+            /* the owner's rule: the account's unlock is the port's too (its
+               popup was this one; the port's own condition, later, finds it
+               unlocked) */
+            s_rec[i].unlocked = 1;
+            s_rec[i].from_account = 1;
+            s_rec[i].time = now_seconds();
+            s_rec[i].play_secs = ico_gs_play_seconds();
+            ico_diag_log("achievements: \"%s\" (RetroAchievements %u) unlocked from the account "
+                         "at Main tick %u",
+                         ui_str_in(UI_LANG_EN, s_defs[i].title), ra_id, now);
+            write_file();
+        }
+    }
+    return 0;
+}
+
+int ico_ach_account_unlocks(const unsigned *ids, const long long *times, int n)
+{
+    char list[ICO_ACH_COUNT * 8 + 8];
+    size_t len = 0;
+    int k, got = 0;
+
+    if (!s_inited) {
+        ico_ach_init(NULL);
+    }
+    list[0] = '\0';
+    for (k = 0; ids != NULL && k < n; k++) {
+        const int i = ico_ach_find_ra(ids[k]);
+
+        if (i < 0 || s_rec[i].unlocked) {
+            continue;
+        }
+        s_rec[i].unlocked = 1;
+        s_rec[i].from_account = 1;
+        s_rec[i].time = times != NULL && times[k] > 0 ? times[k] : now_seconds();
+        s_rec[i].play_secs = 0; /* earned elsewhere: no play time of this game's */
+        got++;
+        if (len + 9 < sizeof(list)) {
+            len += (size_t)snprintf(list + len, sizeof(list) - len, len ? " %u" : "%u", ids[k]);
+        }
+    }
+    if (got > 0) {
+        ico_diag_log("achievements: %d carried over from the account: %s", got, list);
+        write_file();
+    }
+    return got;
+}
+
+int ico_ach_from_account(int i)
+{
+    return i >= 0 && i < ACH_COUNT && s_rec[i].unlocked && s_rec[i].from_account;
 }

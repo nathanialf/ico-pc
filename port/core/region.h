@@ -56,7 +56,43 @@ typedef struct IcoGlyphRow {
     short disp_h;     /* the height the game shows it at (that row's dispH, y units) */
 } IcoGlyphRow;
 
-#define ICO_REGION_ACH_STAGES 11
+/* The story flags RetroAchievements' list for ICO is tracked by
+   (port/game/achievements.c, one row each; docs/port/GAME_FEATURES.md
+   "Achievements"): the disc's own number of each, -1 where the disc has no
+   such scene.  The European, Japanese, Korean and Asian discs share one
+   numbering, the North American disc and the two 2001 discs have their own
+   (the scripts' PAL_NTSCAUG6JUN26 selectors and _ntsc/_aug6/_jun26 arms;
+   each region table names the setting site). */
+enum {
+    ICO_AF_CAGE_FALL,       /* Moonlit Girl: the cage hits the floor */
+    ICO_AF_BRIDGE_INTRO,    /* Fly Away: the bridge's first scene */
+    ICO_AF_TRUCK_BRIDGE,    /* Shortcut, Got It: the cart room's drawbridge up */
+    ICO_AF_STAIRS_BOMB,     /* Property Damage: the bomb breaks the stairs */
+    ICO_AF_GATE_ESCAPE,     /* End of All Hope: the first gate's scene */
+    ICO_AF_GRAVE_WAY,       /* Explosive Entrance: the barricade blown */
+    ICO_AF_SHADOWS_IDOL,    /* Back to Life: the idol door out */
+    ICO_AF_WINDMILL_BRIDGE, /* It Looked Different on the Cover!: the lever's bridge */
+    ICO_AF_PLAZA_DOOR,      /* Twisting Turns: the outer sewer door */
+    ICO_AF_STONE_CHAIN,     /* Just Don't Look Down!: the chain lowered */
+    ICO_AF_RAMPART_L_IDOL,  /* Empty Ramparts: the left rampart's idol door */
+    ICO_AF_REFLECTOR_E,     /* Light in the Dark: the first reflector lit */
+    ICO_AF_DRAWBRIDGE_1,    /* Familiar Venue: the first drawbridge lowered */
+    ICO_AF_SLUICE_DOOR,     /* Big Door, Big Lever: the sluice's door */
+    ICO_AF_MACE,            /* Mace-ive Advantage: the sluice's weapon scene */
+    ICO_AF_LIGHT_SWORD,     /* Powered by Love: the same scene, the light sword's */
+    ICO_AF_UNDERGROUND,     /* Belly of the Beast: the waterfall's idol door */
+    ICO_AF_TOWER_BUMP,      /* Platforming Bump: the water tower's bridge */
+    ICO_AF_TOWER_IDOL,      /* Rampart Flight: the water tower's idol door */
+    ICO_AF_GATE_1,          /* First Gate */
+    ICO_AF_GATE_2,          /* Now Where Did I Put My Sword? */
+    ICO_AF_BOMB_PASSAGE,    /* Bombs Away */
+    ICO_AF_REFLECTOR_W,     /* The Path Is Open: the second reflector lit */
+    ICO_AF_DRAWBRIDGE_2,    /* Full Loop: the last drawbridge lowered */
+    ICO_AF_ROAD_FREEDOM,    /* Road to Freedom: the gate's second scene */
+    ICO_AF_QUEEN_SWORD,     /* The Blade Key: the sword's scene */
+    ICO_AF_ALTAR_IDOL,      /* Only One Horned Boy Remains: the altar's idol wall */
+    ICO_AF_COUNT
+};
 
 typedef struct IcoRegionInfo {
     /* --- the disc ------------------------------------------------------ */
@@ -143,11 +179,10 @@ typedef struct IcoRegionInfo {
     int stage_veil;    /* deja, the deja vision */
     int gallery_first; /* the game's own stages (1 logo, 2 title, 3..) */
     int gallery_last;
-    int last_shipped_stage;                /* the last cutscene stage (26b4demo2) */
-    int ach_stages[ICO_REGION_ACH_STAGES]; /* achievements.c's, in its order */
-    int area_name_row_base;                /* the save screen's stage name row: stage + it */
-    int area_name_end_as;                  /* stage_end shows as this stage's name */
-    int start_stage_max;                   /* the highest stage start_stage/switch_to take */
+    int last_shipped_stage; /* the last cutscene stage (26b4demo2) */
+    int area_name_row_base; /* the save screen's stage name row: stage + it */
+    int area_name_end_as;   /* stage_end shows as this stage's name */
+    int start_stage_max;    /* the highest stage start_stage/switch_to take */
 
     /* --- layouts (texLayout rows) -------------------------------------- */
     int layout_count;          /* LT_GAME_LAYOUT_COUNT */
@@ -196,9 +231,10 @@ typedef struct IcoRegionInfo {
     int mv_orient_rows;    /* motionOrient rows */
 
     /* --- story flags ---------------------------------------------------- */
-    int gflag_new_game;     /* gflagOn at New Game (layout_action.c) */
-    int gflag_queen_dead;   /* st25a.c actSt25aQueenDeadChk */
-    int gflag_beach_secret; /* end.c actSt27aEndChk */
+    int gflag_new_game;          /* gflagOn at New Game (layout_action.c) */
+    int gflag_queen_dead;        /* st25a.c actSt25aQueenDeadChk */
+    int gflag_beach_secret;      /* end.c actSt27aEndChk */
+    int ach_flags[ICO_AF_COUNT]; /* the achievements' story flags (above), -1: none */
     int gflag_count;
 
     /* --- the ending and the credits ------------------------------------ */

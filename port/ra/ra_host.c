@@ -25,6 +25,7 @@
 #define BLOCK_DATA (ICO_RA_HOST_PROGRESS_BYTES - BLOCK_HEAD)
 
 typedef struct Notice {
+    unsigned int id; /* the achievement's */
     char title[128];
     char body[384];
 } Notice;
@@ -62,6 +63,7 @@ static struct {
     int held;      /* frames held: the port's achievements are suspended */
     int waiting;   /* an unlock waits for the server */
     int block_too_big_said;
+    int carry_due; /* the set was loaded: carry the account's unlocks over */
 
     Notice notices[ICO_RA_HOST_NOTICES];
     int notice_n;
@@ -424,6 +426,7 @@ static void on_load(void *user, int ok, const char *error)
         unsigned int unlocked = 0, total = 0, active = 0, off = 0;
 
         H.game = ICO_RA_GAME_READY;
+        H.carry_due = 1; /* the account's unlocks into the port's list (carry_over) */
         set_message("");
         H.retry = 0;
         ico_ra_game_counts(H.ra, &unlocked, &total);
@@ -488,9 +491,35 @@ static void begin_load(void)
     (void)ico_ra_load_game(H.ra, H.hash, on_load, NULL);
 }
 
+/* --- the account's unlocks into the port's list ---------------------------------------
+   The owner's rule: what RetroAchievements has unlocked for the signed-in
+   account (either mode) is unlocked in the port's list too, with the
+   account's time, no popup (it was earned before).  One way: the port's
+   own unlocks never ask RetroAchievements for anything. */
+static void carry_over(void)
+{
+    static IcoRaAchView view[ICO_RA_HOST_ACH_MAX];
+    static unsigned ids[ICO_RA_HOST_ACH_MAX];
+    static long long times[ICO_RA_HOST_ACH_MAX];
+    unsigned n, k = 0;
+
+    if (H.env.account_unlocks == NULL || H.ra == NULL || H.game != ICO_RA_GAME_READY) {
+        return;
+    }
+    n = ico_ra_achievements(H.ra, view, ICO_RA_HOST_ACH_MAX);
+    for (unsigned i = 0; i < n; i++) {
+        if (view[i].state == ICO_RA_ACH_UNLOCKED) {
+            ids[k] = view[i].id;
+            times[k] = view[i].unlock_time;
+            k++;
+        }
+    }
+    H.env.account_unlocks(ids, times, k);
+}
+
 /* --- events and notices --------------------------------------------------------------- */
 
-static void queue_notice(const char *title, const char *body)
+static void queue_notice(unsigned int id, const char *title, const char *body)
 {
     Notice *n;
 
@@ -500,6 +529,7 @@ static void queue_notice(const char *title, const char *body)
         return;
     }
     n = &H.notices[H.notice_n++];
+    n->id = id;
     put_text(n->title, sizeof(n->title), title);
     put_text(n->body, sizeof(n->body), body);
 }
@@ -507,7 +537,7 @@ static void queue_notice(const char *title, const char *body)
 static void pump_notices(void)
 {
     while (H.notice_n > 0 && H.env.notice != NULL) {
-        if (H.env.notice(H.notices[0].title, H.notices[0].body) != 0) {
+        if (H.env.notice(H.notices[0].id, H.notices[0].title, H.notices[0].body) != 0) {
             return; /* the popup queue is full: the next vsync */
         }
         memmove(H.notices, H.notices + 1, (size_t)(H.notice_n - 1) * sizeof(H.notices[0]));
@@ -523,7 +553,7 @@ static void on_event(void *user, const IcoRaEvent *ev)
     }
     switch (ev->kind) {
     case ICO_RA_EV_UNLOCK:
-        queue_notice(ev->title, ev->description);
+        queue_notice(ev->id, ev->title, ev->description);
         break;
     case ICO_RA_EV_DISCONNECTED:
         H.waiting = 1;
@@ -689,6 +719,10 @@ void ico_ra_host_vsync(unsigned int main_ticks, unsigned int vsyncs)
     }
     if (H.state == ICO_RA_HOST_SIGNED_IN && H.game == ICO_RA_GAME_NONE) {
         begin_load();
+    }
+    if (H.carry_due) {
+        H.carry_due = 0;
+        carry_over();
     }
     pump_notices();
 }
@@ -866,6 +900,102 @@ static void ach_refresh(void)
         copy_text(a->description, sizeof(a->description), view[i].description);
     }
     s_ach_n = n;
+}
+
+/* --- the merged rows (ra_host.h) ------------------------------------------------- */
+
+static IcoRaHostRow s_rows[ICO_RA_HOST_ROWS_MAX];
+static unsigned s_rows_n;
+static int s_rows_have;
+static unsigned int s_rows_vsync;
+static int s_rows_key;
+
+/* RetroAchievements' mark of an id from the copy above: the entry, or NULL */
+static const IcoRaHostAch *ach_by_id(unsigned id)
+{
+    for (unsigned i = 0; i < s_ach_n; i++) {
+        if (s_ach[i].id == id) {
+            return &s_ach[i];
+        }
+    }
+    return NULL;
+}
+
+/* the rows, taken again once a vsync from the port's list (env.local_*) and
+   the copy above */
+static void rows_refresh(void)
+{
+    const int signed_in = H.started && H.state == ICO_RA_HOST_SIGNED_IN;
+    unsigned n = 0;
+
+    ach_refresh();
+    if (s_rows_have && s_rows_vsync == H.last_vsync && s_rows_key == s_ach_key) {
+        return;
+    }
+    s_rows_have = 1;
+    s_rows_vsync = H.last_vsync;
+    s_rows_key = s_ach_key; /* the state and the set's state: a sign-out shows at once */
+    if (H.env.local_count != NULL && H.env.local_row != NULL) {
+        n = H.env.local_count();
+    }
+    if (n > ICO_RA_HOST_ROWS_MAX) {
+        n = ICO_RA_HOST_ROWS_MAX;
+    }
+    for (unsigned i = 0; i < n; i++) {
+        IcoRaHostRow *r = &s_rows[i];
+        IcoRaHostLocal l;
+        const IcoRaHostAch *a;
+
+        memset(r, 0, sizeof(*r));
+        memset(&l, 0, sizeof(l));
+        if (H.env.local_row(i, &l) == 0) {
+            continue;
+        }
+        r->ra_id = l.ra_id;
+        r->points = l.points;
+        r->local_unlocked = l.unlocked != 0;
+        r->local_time = l.unlocked ? l.time : 0;
+        r->local_play_secs = l.unlocked ? l.play_secs : 0;
+        r->local_from_account = l.unlocked && l.from_account;
+        a = signed_in ? ach_by_id(l.ra_id) : NULL;
+        if (a != NULL) {
+            r->text_from_server = 1;
+            r->points = a->points;
+            copy_text(r->title, sizeof(r->title), a->title);
+            copy_text(r->description, sizeof(r->description), a->description);
+            r->ra = a->state == ICO_RA_HOST_ACH_UNLOCKED      ? ICO_RA_HOST_ROW_UNLOCKED
+                    : a->state == ICO_RA_HOST_ACH_UNSUPPORTED ? ICO_RA_HOST_ROW_NOT_CHECKED
+                                                              : ICO_RA_HOST_ROW_LOCKED;
+        } else {
+            copy_text(r->title, sizeof(r->title), l.title != NULL ? l.title : "");
+            copy_text(r->description, sizeof(r->description),
+                      l.description != NULL ? l.description : "");
+            /* signed in: no set for this disc, the set not loaded yet, or the
+               set has no such id */
+            r->ra = signed_in ? ICO_RA_HOST_ROW_NOT_CHECKED : ICO_RA_HOST_ROW_NOT_SIGNED_IN;
+        }
+    }
+    s_rows_n = n;
+}
+
+unsigned ico_ra_host_row_count(void)
+{
+    rows_refresh();
+    return s_rows_n;
+}
+
+int ico_ra_host_row(unsigned i, IcoRaHostRow *out)
+{
+    if (out == NULL) {
+        return 0;
+    }
+    rows_refresh();
+    if (i >= s_rows_n) {
+        memset(out, 0, sizeof(*out));
+        return 0;
+    }
+    *out = s_rows[i];
+    return 1;
 }
 
 unsigned ico_ra_host_achievement_count(void)

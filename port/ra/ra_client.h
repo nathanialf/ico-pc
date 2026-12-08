@@ -217,8 +217,11 @@ enum { ICO_RA_ACH_LOCKED = 0, ICO_RA_ACH_UNLOCKED = 1, ICO_RA_ACH_UNSUPPORTED = 
 
 typedef struct IcoRaAchView {
     unsigned int id, points;
-    int state; /* ICO_RA_ACH_*: unlocked for this account (casual), or one
-                  rc_client does not check (its bucket UNSUPPORTED) */
+    int state;             /* ICO_RA_ACH_*: unlocked for this account (either mode: the
+                  softcore or the hardcore bit), else one rc_client does not
+                  check (its bucket UNSUPPORTED), else locked */
+    long long unlock_time; /* the account's unlock, seconds since 1970 (0:
+                              locked or not given) */
     const char *title, *description;
 } IcoRaAchView;
 

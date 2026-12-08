@@ -128,6 +128,12 @@ static const char k_set[] =
     "\"Created\":1367266583,\"Modified\":1376929305}"
     "],\"Leaderboards\":[]}]}";
 static const char k_session[] = "{\"Success\":true,\"Unlocks\":[],\"HardcoreUnlocks\":[]}";
+/* the account with two of the set's five unlocked: 202 casual, 203 in
+   hardcore by another client (carried_over) */
+static const char k_session_two[] =
+    "{\"Success\":true,\"Unlocks\":[{\"ID\":202,\"When\":1759665600}],"
+    "\"HardcoreUnlocks\":[{\"ID\":203,\"When\":1759665700}]}";
+static const char *s_session = k_session;
 static const char k_award[] = "{\"Success\":true,\"Score\":5,\"SoftcoreScore\":5,"
                               "\"AchievementID\":%ld,\"AchievementsRemaining\":1}";
 static const char k_ok[] = "{\"Success\":true}";
@@ -263,7 +269,7 @@ static void fake_perform(void *ctx, const IcoNetJobView *job, IcoNetStopFn stop,
     if (strcmp(r, "startsession") == 0) {
         B.sessions++;
         ico_mutex_unlock(s_m);
-        answer(out, 200, k_session);
+        answer(out, 200, s_session);
         return;
     }
     if (strcmp(r, "awardachievement") == 0) {
@@ -348,14 +354,53 @@ static int fake_hash(char out[33], char *why, size_t n)
 }
 
 static int s_notices;
+static unsigned int s_notice_id;
 static char s_notice_title[128], s_notice_body[384];
 
-static int fake_notice(const char *title, const char *body)
+static int fake_notice(unsigned int id, const char *title, const char *body)
 {
     s_notices++;
+    s_notice_id = id;
     snprintf(s_notice_title, sizeof(s_notice_title), "%s", title);
     snprintf(s_notice_body, sizeof(s_notice_body), "%s", body);
     return 0;
+}
+
+/* the port's list for the merged rows: none but in merged_rows */
+static unsigned s_local_n;
+static const IcoRaHostLocal k_local[3] = {
+    {201, 5, "Port title 201", "Port text 201", 1, 1759665600LL, 754, 1},
+    {205, 1, "Port title 205", "Port text 205", 0, 0, 0, 0},
+    {999, 7, "Port title 999", "Port text 999", 0, 0, 0, 0},
+};
+
+static unsigned fake_local_count(void)
+{
+    return s_local_n;
+}
+
+static int fake_local_row(unsigned i, IcoRaHostLocal *out)
+{
+    if (i >= s_local_n || i >= 3) {
+        return 0;
+    }
+    *out = k_local[i];
+    return 1;
+}
+
+/* the account's unlocks the host hands the port's list at the set's load */
+static int s_carry_calls;
+static unsigned s_carry_n, s_carry_ids[8];
+static long long s_carry_times[8];
+
+static void fake_account_unlocks(const unsigned *ids, const long long *times, unsigned n)
+{
+    s_carry_calls++;
+    s_carry_n = n;
+    for (unsigned i = 0; i < n && i < 8; i++) {
+        s_carry_ids[i] = ids[i];
+        s_carry_times[i] = times[i];
+    }
 }
 
 static char s_dir[600];
@@ -374,6 +419,9 @@ static void start(const IcoNetBackend *backend)
     env.platform = "Linux x64";
     env.disc_hash = fake_hash;
     env.notice = fake_notice;
+    env.local_count = fake_local_count;
+    env.local_row = fake_local_row;
+    env.account_unlocks = fake_account_unlocks;
     env.now_ms = fake_now;
     env.log_all = 1;
     ico_ra_host_start(&env);
@@ -949,6 +997,112 @@ static void snapshot_list(void)
     CHECK(ach_list_is(0, __LINE__));
 }
 
+/* the merged rows: one per row of the port's list, in its order, signed
+   out too (the port's texts, not signed in); signed in with the set: the
+   server's texts and points for an id the set has, RetroAchievements'
+   state beside the port's own mark, an id rc_client does not check (205)
+   and one the set has not (999) not checked; the unlock's notice carries
+   its id; signed out again: not signed in */
+static int row_is(unsigned i, unsigned id, IcoRaHostRowRa ra, int server, int line)
+{
+    IcoRaHostRow r;
+
+    if (ico_ra_host_row(i, &r) && r.ra_id == id && r.ra == ra && r.text_from_server == server) {
+        return 1;
+    }
+    printf("ra_host_test: line %d: row %u is id %u, RetroAchievements %d, server text %d; wanted "
+           "%u, %d, %d\n",
+           line, i, r.ra_id, (int)r.ra, r.text_from_server, id, (int)ra, server);
+    return 0;
+}
+
+static void merged_rows(void)
+{
+    IcoRaHostRow r;
+
+    s_local_n = 3;
+    start(&k_fake);
+    CHECK(ico_ra_host_row_count() == 3);
+    CHECK(row_is(0, 201, ICO_RA_HOST_ROW_NOT_SIGNED_IN, 0, __LINE__));
+    CHECK(row_is(2, 999, ICO_RA_HOST_ROW_NOT_SIGNED_IN, 0, __LINE__));
+    CHECK(ico_ra_host_row(0, &r) && strcmp(r.title, "Port title 201") == 0 &&
+          strcmp(r.description, "Port text 201") == 0 && r.points == 5 && r.local_unlocked &&
+          r.local_time == 1759665600LL && r.local_play_secs == 754 && r.local_from_account);
+    CHECK(ico_ra_host_row(1, &r) && !r.local_unlocked && r.local_time == 0);
+    CHECK(ico_ra_host_row(3, &r) == 0 && r.ra_id == 0 && ico_ra_host_row(0, NULL) == 0);
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
+    UNTIL(st.game == ICO_RA_GAME_READY);
+    tick();
+    CHECK(row_is(0, 201, ICO_RA_HOST_ROW_LOCKED, 1, __LINE__));
+    CHECK(row_is(1, 205, ICO_RA_HOST_ROW_NOT_CHECKED, 1, __LINE__));
+    CHECK(row_is(2, 999, ICO_RA_HOST_ROW_NOT_CHECKED, 0, __LINE__));
+    CHECK(ico_ra_host_row(0, &r) && strcmp(r.title, "Story flag") == 0 && r.points == 5 &&
+          r.local_unlocked);
+    CHECK(ico_ra_host_row(2, &r) && strcmp(r.title, "Port title 999") == 0 && r.points == 7);
+    ticks(2);
+    s_notices = 0;
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
+    ticks(2);
+    UNTIL(st.unlocked == 1);
+    tick();
+    CHECK(s_notices == 1 && s_notice_id == 201);
+    CHECK(row_is(0, 201, ICO_RA_HOST_ROW_UNLOCKED, 1, __LINE__));
+    ico_ra_host_sign_out();
+    tick();
+    CHECK(row_is(0, 201, ICO_RA_HOST_ROW_NOT_SIGNED_IN, 0, __LINE__));
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 0;
+    ico_ra_host_shutdown();
+    s_local_n = 0;
+}
+
+/* the owner's rule, the host's side: at the set's load the account's
+   unlocks (casual and another client's hardcore) go to the port's list
+   once, with the account's times, and no notice; a later unlock comes as
+   one notice with its id; the account's unlocks show unlocked in the rows;
+   another load (a second sign-in) hands them again (the list adds, never
+   removes); the host never awards from the port's side (the fake counts
+   every award request: only the set's own trigger's) */
+static void carried_over(void)
+{
+    s_session = k_session_two;
+    s_carry_calls = 0;
+    s_carry_n = 0;
+    s_notices = 0;
+    s_local_n = 0;
+    start(&k_fake);
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
+    UNTIL(st.game == ICO_RA_GAME_READY);
+    tick();
+    tick();
+    CHECK(s_carry_calls == 1 && s_carry_n == 2 && s_notices == 0 && status().unlocked == 2);
+    CHECK(s_carry_n == 2 &&
+          ((s_carry_ids[0] == 202 && s_carry_ids[1] == 203 && s_carry_times[0] == 1759665600LL &&
+            s_carry_times[1] == 1759665700LL) ||
+           (s_carry_ids[0] == 203 && s_carry_ids[1] == 202 && s_carry_times[0] == 1759665700LL &&
+            s_carry_times[1] == 1759665600LL)));
+    /* an unlock now: one notice, not handed over as a carry */
+    ticks(2);
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
+    ticks(2);
+    UNTIL(st.unlocked == 3); /* 202 and 203 from the session, 201 now */
+    tick();
+    CHECK(s_notices == 1 && s_notice_id == 201 && s_carry_calls == 1);
+    /* signed in again: the set's load hands the account's over again */
+    ico_ra_host_sign_out();
+    tick();
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 0;
+    ico_ra_host_sign_in("Tester", PASSWORD);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN);
+    UNTIL(st.game == ICO_RA_GAME_READY);
+    tick();
+    tick();
+    CHECK(s_carry_calls == 2 && s_carry_n == 2);
+    ico_ra_host_shutdown();
+    s_session = k_session;
+}
+
 int main(int argc, char **argv)
 {
     char log[700];
@@ -994,6 +1148,8 @@ int main(int argc, char **argv)
             {"sign_in_open_fails", sign_in_open_fails},
             {"shutdown_in_flight", shutdown_in_flight},
             {"snapshot_list", snapshot_list},
+            {"merged_rows", merged_rows},
+            {"carried_over", carried_over},
         };
 
         size_t i;

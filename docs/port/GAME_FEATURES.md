@@ -22,7 +22,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/pit_time.h` | Time to rescue Yorda: the length of each disc's pull-in (the five SINK motions), header-only so the disc test checks the numbers the option reads |
 | `port/game/variants.h`, `variants.c` | the game variants ([variants]): values, config keys, the achievements rule, the debug switches and debug-menu opener the game binds, the hint rule, the enemy row reader |
 | `port/render/rd_chain.h`, `rd_content_chain.c` | Natural chains: the two chains, the Null's transform, the links' clip planes |
-| `port/game/achievements.h`, `achievements.c` | the achievement table, its conditions, the counters, `achievements.toml`, the popups |
+| `port/game/achievements.h`, `achievements.c` | RetroAchievements' 32 as the port's list, their conditions, the counters, `achievements.toml`, the popups, the pairing with RetroAchievements' notices |
 | `port/include/ico_gamestate.h`, `port/game/gamestate.c` | the read-only game-state view: the snapshot, the signals, the run, the retail address table |
 | `port/game/photo_mode.h`, `photo_mode.c` | photo mode's state: the free and orbit cameras, the controls, the `[photo]` keys |
 | `port/game/photo_view.h`, `photo_view.c` | photo mode's camera put into the game's own matrices |
@@ -767,7 +767,7 @@ Local reads.
 | Automatic guard | `ico_variant_auto_guard()` (key `auto_guard`, On = the game's): the guard rule of `_ACTCorrectMsg` case 13 (`ico2/fumi/src/commonact.c`: the European arm, `_ACTCorrectMsg_jun26`, `_aug6` and `_ntsc`, one copy each) is `_AbsRotyGV(orient, attackDir) < 60 && ... && !(flags18 >> n & 1)`, then `iosOmSendMail(self, 256 / 264 / 267 / 283, param)`; one conjunct `(self != boyGObj \|\| ico_variant_auto_guard())` so only Ico's guard is switched (the same rule runs for every actor). Off: the guard mail is not sent and the hit falls on to the damage message the function goes on to build (`dir + 260`, the down message 264, or the death message 265) as a hit from behind does. The stone-hit paths above it and `unguardable` are untouched. The guard act (`actCommonGuard`) is not entered, so its recoil and effect do not play |
 | Turn to face shadows | `ico_variant_attack_turn()` (key `attack_turn`, On = the game's): `actBoyAttack` (`ico2/fumi/src/boyact.c`; the European, `_ntsc` and `_jun26` copies) searches for the nearest enemy within 300 units and 90 degrees (`searchEnemy`, kept so `attackTurn` is as the game sets it) and turns Ico toward it every frame with `SetMotionDirectionWithLimit` (5 degrees a frame up to 45 bare-handed, 10 up to 90 with a weapon); Off skips the turn only (`attackTurn && ico_variant_attack_turn()`). The swing's hit volume is the weapon's own and is not narrowed. `actEnemyAttack`'s own use of `attackTurn` (`enemy_act.c`) and `actCommonDodge` are not changed |
 | Shadows wait while Ico is down | `ico_variant_shadows_wait_down()` (key `shadows_wait_down`, On = the game's): `IsBoyStatus_EnemyMustWait` (`ico2/fumi/src/boyact.c`), read by `ebrain.c` (`enemiesWait`, which holds every Shadow's brain in status 8) returns 1 for act modes 0x16 and 0x17, for 0x13..0x15 while the boy is stone (`stoneLevel != 0`), and for act mode 0x15 or `downTimer > 0` (`actAfterDown`, `commonact.c`: 130 frames at 60 Hz, 108 at 50 Hz, on every disc). Off drops only the last pair (mode 0x15 and the get-up timer); the stone part and modes 0x16..0x17 stay. The Shadows' dodge decisions (`IsBoyStatus_NotDanger`) are not touched. The second mechanism is the `hit` flag: the down action (`actCommonDown`, four copies: `_ntsc`, `_jun26`, `_aug6` and the European/Japanese/Korean/Chinese body, `commonact.c`) sets `GOBJ_ACT(self)->hit = 1` every frame of its loop for every actor but kind 4, and `AttackGenerate*` (`ico2/omori/src/attackhit.c`) skips a target with `hit != 0` (the game's "invincible ok"), so a swing passes through a lying Ico; the flag clears again in act mode 1 (NTSC and 2001 discs) or 1 to 3 (the European family) (`act-game.c`). The loops now set it only when `ico_variant_down_keeps_hit(self == boyGObj)` (`variants.c`): 1 for every other actor and for Ico with the row On (the game's), 0 for Ico with it Off. A second knockdown while he is down follows the game's own damage handling (`_ACTCorrectMsg` case 13: the guard check, then the down message), which can chain knockdowns. Log line (first 8, then every 600th): `variants: down_keeps_hit: Ico's down action leaves his hit flag clear (hittable while down) is off (N)`. The lever list of a hard mode is in [HARD_MODE.md](HARD_MODE.md) |
-| Light sword colour | `ico_variant_weapon_kind(kind)` (key `sword_colour`, `"original"` or `"red"`): each disc's `InitWeaponGeo` (`ico2/sugipon/src/weapon.c`: the European body and `_ntsc`, `_aug6`, `_jun26`) sets `w->kind` from the layout's `lay->obj & 0xFF` (`objLayout` `initArg`, `sceneManager.c` `initSceneGObj`) through it: with Red, kind 9 (the light sword of a cleared game, `objLayout` 1772 and the makers' row 87) is made as kind 8. The two kinds share `InitWeaponGeo`'s case (the blade's two models, `setWeaponOffsetMode(g, 1)`), `WeaponGeo`'s blade branch (`kind >= 8 && kind < 10`), `dispLaserSword`, model 85 and accessary 19; their `weaponKind` rows are the same bytes but the trail's colour (8: 255, 32, 32, 80; 9: 215, 255, 248, 80), which `dispBlur` reads. Two kind tests differ: `dispBlur`'s `kind == 8` block (an empty packet with alpha mode 5, then an unmatched `gif_EndPacket` while the blade is under 12; on the host only a flush and a DMA tag no one replays) and `PutWeapon`'s `kind == 9` offset (`ico2/fumi/src/boyact.c`), which reads `ico_variant_weapon_put_kind` (8 reads as 9 on every disc that offers Red, so a red sword still in play after the row goes back to Original is set down as kind 9 is; the only other kind-8 placements, `objLayout` 12 and 86, are the makers' unused rows), so the sword set down stands as the game's. The achievements count 8 and 9 alike (`light_blade`). Only the European, Japanese, Korean and Asian discs have the kinds (10 rows); Red is not offered elsewhere (`ico_variant_offered`) and the row is hidden there (`settings_variants.c` `ui__variant_shown`). From the next room: the kind is read when the weapon object is made |
+| Light sword colour | `ico_variant_weapon_kind(kind)` (key `sword_colour`, `"original"` or `"red"`): each disc's `InitWeaponGeo` (`ico2/sugipon/src/weapon.c`: the European body and `_ntsc`, `_aug6`, `_jun26`) sets `w->kind` from the layout's `lay->obj & 0xFF` (`objLayout` `initArg`, `sceneManager.c` `initSceneGObj`) through it: with Red, kind 9 (the light sword of a cleared game, `objLayout` 1772 and the makers' row 87) is made as kind 8. The two kinds share `InitWeaponGeo`'s case (the blade's two models, `setWeaponOffsetMode(g, 1)`), `WeaponGeo`'s blade branch (`kind >= 8 && kind < 10`), `dispLaserSword`, model 85 and accessary 19; their `weaponKind` rows are the same bytes but the trail's colour (8: 255, 32, 32, 80; 9: 215, 255, 248, 80), which `dispBlur` reads. Two kind tests differ: `dispBlur`'s `kind == 8` block (an empty packet with alpha mode 5, then an unmatched `gif_EndPacket` while the blade is under 12; on the host only a flush and a DMA tag no one replays) and `PutWeapon`'s `kind == 9` offset (`ico2/fumi/src/boyact.c`), which reads `ico_variant_weapon_put_kind` (8 reads as 9 on every disc that offers Red, so a red sword still in play after the row goes back to Original is set down as kind 9 is; the only other kind-8 placements, `objLayout` 12 and 86, are the makers' unused rows), so the sword set down stands as the game's. The achievements count 8 and 9 alike (Powered by Love). Only the European, Japanese, Korean and Asian discs have the kinds (10 rows); Red is not offered elsewhere (`ico_variant_offered`) and the row is hidden there (`settings_variants.c` `ui__variant_shown`). From the next room: the kind is read when the weapon object is made |
 | Stick | `ico_variant_weapon_kind(kind)` (key `weapon`, `"original"` or `"net"`): the same read; with Insect net, kind 1 (the stick, the only kind that makes a torch in `InitWeaponGeo` and the only one `ACTGame_isWeaponCombustible` lights, `act-game.c`) is made as `ico_variant_net_kind()`: 7, or 6 on the June 2001 demo, whose `WeaponDL_jun26` draws `dispInsectNet` at case 6 (its table has seven rows). The net's row on every disc: length 120, grip 40, power 0 (`attackhit.c`: attackData's power times the row's: no damage), weight 1500 (the stick's), flags 0, request kind 0. `WeaponDL` (every copy) draws it with `dispInsectNet`: 17 Gouraud lines in list 11 (the handle from z -50 to 100 and a 16-segment hoop of radius 30 at z 130), grey 128, no model. It is a weapon to the boy (`ACTGame_NoWeapon` is kind 0 only; `CheckSwapableWeapon` passes over kind 0 only), so he picks it up, holds and carries it; his swing asks the motion-orient table for the weapon's request kind (`ACTGetOrientFromIntrK` cases 205-207 European, 189-191 and the 2001 twins: `ACTGame_GetMotOrientFromWeapon`), 0 for the net, and no row of any disc's table has request 0, so `getMotionOrient` answers the table's last row, the "no motion" row (id = next = 1145 European, 1084 NTSC, 1086 AUG6, 1165 JUN26), and the swing does not start (inference from the tables: no game run). No layout row of any disc places the net. From the next room, as Light sword colour |
 | Debug menu | the row's press (`port/ui/settings.c`) calls `ico_variants_debug_menu_pressed`, which opens the menu through the bound `debug_MenuOpen` (`menuState` 1 as SELECT sets it, `debugBackGroundDisableFlag` 1, the first row) and returns 1; Options then closes (`closeForDebugMenu`): from the title back to the title, from the pause menu into the game as the pause menu's Back does (`la_host_resume_play`, `ico2/common/src/layout_action.c`: the sound resumed, `la_game_loop`). `debug_Menu` runs in developer mode only (`main.c`), and the row shows only then. Unbound, the press logs, Options stays and nothing is marked used (achievements stay on). PC port: on the June 2001 demo the row is never shown (`settings.c` `optShown`): its `debug.c` option table (67 rows against the demo's 62) and stage-select flags are the preview's; `variants: the Debug menu is not offered on the June 2001 demo (its debug tables are the preview's)` once, when Developer mode would show it. SELECT in Developer mode still opens the game's menu there (game code) |
 
@@ -885,7 +885,7 @@ hold the rest.
 | Extras > Export textures, Add to Steam | W | W | W | W | W | W | W | the running disc's `DATA.DF`; disc-independent |
 | Extras > Back up your data, Restore from a backup (title) | W | W | W | W | W | W | W | the user folder's files, every disc's at once (the card folders hold each disc's directory; `states/<slug>/`); the manifest names the disc played; `backup`, `settings_backup`, `settings_backup_<slug>` (jpn, kor, cn) |
 | Photo mode (Film effect 1 to 4, Deja vu) | W | W | W | W | W | W | W | the grain is `gsb_filmNoise` on every disc (the 2001 arm's call is the port's); no reel scratches where `reel_row` is -1 (logged) |
-| Achievements | W | W | W | W | W | W | W | `ach_stages`, `key_suffix`; `achievements_<slug>` |
+| Achievements | W | W | W | W | W | W | W | `ach_flags`, `key_suffix`; `achievements_<slug>` |
 | The New Game screen (Mirror mode, New Game+) | W | W | W | W | W | W | W | the start flag `gflag_new_game` (issue 147); `settings` `testNewGameStartFlags`, `settings_discs` |
 | The title's Settings and Quit rows, the quit screen | W | W | W | W | W | W | W | `row_title_*` (placeTitle); `settings_<slug>`, `settings_render_<slug>` |
 | The pause menu's Options (and its Extras) | W | W | W | W | W | W | W | `row_pause_options`, `layout_pause`; `settings_<slug>`, `settings_extra_<slug>` |
@@ -961,54 +961,102 @@ Players 2, a new game starts with 1.
 
 ## Achievements and the game-state view
 
-The achievements are a data table of 30 entries, each an id (the key in `achievements.toml`, never
-renamed), a title and description string, a condition and a hidden flag
-(`port/game/achievements.c` (`s_defs`)):
+The achievements are RetroAchievements' 32 for ICO (game 1319), in the set's order, each keyed
+by its RetroAchievements id (the key in `achievements.toml`, `[unlocked.ra_<id>]`, never changed),
+with its points, a title and description string and a condition (`port/game/achievements.c`
+(`s_defs`); `port/game/achievements.h` (`ICO_ACH_COUNT`, `ico_ach_ra_id`, `ico_ach_points`,
+`ico_ach_find_ra`)). The port tracks every row itself, with no account, on every disc; signed in,
+RetroAchievements tracks the same rows ([RA.md](RA.md#the-achievements-list)). The conditions are
+the port's own, written from the game's code: the set's own logic is not used. None is hidden.
 
-| group | ids |
-| --- | --- |
-| story | `opening`, `hand_in_hand`, `gate`, `windmill`, `graveyard`, `waterfall`, `gondola`, `water_tower`, `cliff`, `east_and_west`, `queen`, `queen_defeated`, `shore`, `finish`, `finish_again` |
-| shadows and Yorda | `first_shadow`, `shadows_25`, `shadows_100`, `rescue`, `hand_10_minutes`, `hand_60_minutes` |
-| couches | `first_save`, `couches_5` |
-| weapons | `sword`, `queen_sword`, `light_blade` (hidden) |
-| challenges | `never_taken`, `unbroken`, `swift`, `shore_secret` (hidden) |
+Most rows fire when a story flag rises (`ico_gs_flag_rose`): the flag the game sets at the scene,
+from the region table (`port/core/region.h` (`ach_flags`, the `ICO_AF_*` slots); each disc's site
+is the comment beside its value in `port/core/region_<slug>.c`). The flags are the same on the
+European, Japanese, Korean and Asian discs (one program); the North American disc, the August 2001
+preview and the June 2001 demo number them their own way. A row fires only on a tick of play: not
+on the title's stage (a memory card's flags arrive there) and not in a load's tick
+(`ICO_GS_EV_LOAD`); a save state's load rebases the view (`ico_gs_rebaseline`), so the flags it
+brings are not new. The European program's sites (`ico2/script/src/`):
 
-The conditions read only the game-state view and the persisted counters: a stage by its `stageData`
-number, a story flag, a signalled event, a run property (fresh from a new game, no capture, no game
-over, every opening part watched) or a counter (enemies, milliseconds holding hands, saves, distinct
-couches) (`port/game/achievements.c`, the `c_*` functions). The host loop calls `ico_ach_host_poll`
-once per [vsync](ARCHITECTURE.md#terms), which runs `ico_ach_tick` once per new
-[Main tick](ARCHITECTURE.md#terms): `ico_gs_tick`, every locked condition, the popup queue, and the
-counters' write every 750 ticks when changed (`port/platform/host_loop.c`;
-`port/game/achievements.h` (`ICO_ACH_STATS_FLUSH_TICKS`)). Popups are at least 5 seconds of Main
-ticks apart, `5 * ico_gs_tick_hz()`: 125 ticks at 25 Hz (the European disc's 50 Hz mode), 150 at
-30 Hz (the Japanese and Korean discs, and the European disc's 60 Hz mode); they can be turned off with
-`[game] achievements = false`, and unlocks are recorded either way
-(`port/game/achievements.h` (`ico_ach_popup_gap_ticks`, `ico_ach_popups_enabled`)). The stages and
-story flags the conditions name are the disc's, from the region table (`port/core/region.h`
-(`ach_stages`, `gflag_queen_dead`, `gflag_beach_secret`); the Korean disc's equal the Japanese disc's.
-The eleven stages are the same rows on all seven discs (each disc's `stageData` read by name). The
-queen's flag is 338 on the European, Japanese, Korean and Asian discs, 307 on the North American,
-306 on the August 2001 preview and 292 on the June 2001 demo (`ico2/script/src/st25a.c`
-(`actSt25aQueenDeadChk` and its `_ntsc`, `_aug6`, `_jun26` arms)). The beach secret is flag 354 on
-the first four; the three 2001 discs' `actSt27aEndChk` arms set no flag for a held item
-(`ico2/script/src/end.c`), so their row is -1 and `shore_secret` cannot be earned there, logged once
-as `achievements: this disc has no beach secret; that achievement cannot be earned`.
+| # | id | title | condition | site |
+| --- | --- | --- | --- | --- |
+| 1 | 382734 | Moonlit Girl | flag 22 | `st13c.c` `actSt13cCageFallEffect` (the cage falls) |
+| 2 | 382735 | Fly Away | flag 34 | `st17a.c` `actSt17aIntroChk` (the bridge's scene) |
+| 3 | 382736 | Shortcut | flag 79 | `st08a.c` `actSt08aHasiUp` (the truck's bridge); not on the three 2001-program discs |
+| 4 | 382737 | Property Damage | flag 128 | `st07a.c` `actSt07aTsuroChk` (the bomb's blast; the scene's end sets 133) |
+| 5 | 382738 | End of All Hope | flag 137 | `st04a.c` `actSt04aGateChk` |
+| 6 | 382739 | Explosive Entrance | flag 50 | `st47a.c` `actSt47aBarricadeChk` |
+| 7 | 382740 | Back to Life | flag 65 | `st01b.c` `actSt01bSekizo` (the idol wall) |
+| 8 | 382741 | It Looked Different on the Cover | flag 86 | `st09a.c` `actSt09aBrgDown` |
+| 9 | 382742 | Twisting Turns | flag 90 | `st03t.c` `actSt03tSwitchRChk` |
+| 10 | 382743 | Just Don't Look Down | flag 287 | `st10l.c` `actSt10lChainMove` |
+| 11 | 382744 | Empty Ramparts | flag 159 | `st04b.c` `actSt04bSekizoChk` |
+| 12 | 382745 | Riddle of Steel | the sword picked up (`ICO_GS_EV_WEAPON` kind 4) | `weapon.c` |
+| 13 | 382746 | A Light in the Dark | flag 138 | `st04a.c` `actSt04aGateLChk` |
+| 14 | 382747 | Familiar Venue | flag 47 | `st47a.c` `actSt47aHane1Down` (the first drawbridge; the hint flag 54 follows it) |
+| 15 | 382748 | The Big Door | flag 107 | `st06a.c` `actSt06aShutterOpen` |
+| 16 | 382749 | Mace | flag 114 in a game from New Game (`gFlagGameClear` 0) | `st06a.c` `actSt06aHeadChk` |
+| 17 | 382750 | Powered by Love | flag 114 in a New Game+, or the light sword picked up (kinds 8, 9) | `st06a.c` `actSt06aHeadChk`; not on the three 2001-program discs |
+| 18 | 382751 | Belly of the Beast | flag 123 | `st02a.c` `actSt02aSekizo` |
+| 19 | 382752 | Platforming Bump | flag 300 | `st10r.c` `actSt10rFloorChk` |
+| 20 | 382753 | Rampart Flight | flag 305 | `st10r.c` `actSt10rSekizo` |
+| 21 | 382754 | First Gate | flag 244 | `st04r.c` `Crest2Main` |
+| 22 | 382755 | Second Gate | flag 245 | `st04r.c` `Crest3Main` |
+| 23 | 382756 | Bombs Away | flag 265 | `st04r.c` `actSt04rBarricadeChk` |
+| 24 | 382757 | The Path Is Open | flag 139 | `st04a.c` `actSt04aGateRChk` |
+| 25 | 382758 | Full Loop | flag 48 | `st47a.c` `actSt47aHane2Down` |
+| 26 | 382759 | Road to Freedom | flag 140 | `st04a.c` `actSt04aGateOpenChk` |
+| 27 | 382760 | The Blade Is the Key | flag 329, or the Queen's sword picked up (kind 5) | `st24a.c` `actSt24aSwordChk` |
+| 28 | 382761 | Only One Horned Boy Remains | flag 10 | `st13b.c` `actSt13bSekizoChk` (the altar's idol wall) |
+| 29 | 382762 | Long Live the Queen | the Queen's flag (`gflag_queen_dead`, 338) | `st25a.c` `actSt25aQueenDeadChk` |
+| 30 | 382763 | You Were There | the ending (`ICO_GS_EV_ENDING`) | `end.c` `actEndingSave` |
+| 31 | 382764 | Watermelon | the beach secret's flag (`gflag_beach_secret`, 354) in a New Game+ | `end.c` `actSt27aEndChk`; not on the three 2001-program discs |
+| 32 | 382765 | Master of the Castle | the ending at 2 hours of play time or less (the save screen's) | `end.c` `actEndingSave` |
 
-To add one: a row in `s_defs` (`ACH(id, NAME, c_fn, hidden)`, `port/game/achievements.c`), its
-condition `c_fn` over the game-state view, and the strings `UI_STR_ACH_<NAME>` and
-`UI_STR_ACH_<NAME>_DESC`, which the `ACH` macro names, in `port/ui/strings.h` and each of
-`port/ui/strings_en.c`, `strings_fr.c`, `strings_de.c`, `strings_it.c` and `strings_es.c`. An event
-the view does not have yet needs an `IcoGsEvent` value (`port/include/ico_gamestate.h`) and an
-`ico_gs_signal` call at its site in `ico2/`. The Extras list and `achievements.toml` pick the row up
-from the table. The ctest `achievements` (`port/game/test/achievements_test.c`) drives every
-condition and bounds the table's size: `test_each` checks `ico_ach_count() <= 30`, and the table
-has 30 entries, so the bound is raised with the 31st. `font_coverage` checks the new strings'
-characters.
+New Game+ is `gFlagGameClear` set (`ico_gs_game_clear`). On the three 2001-program discs the
+sluice's scene (`actSt06aHeadChk_ntsc`, `_aug6`, `_jun26`) shows one weapon whatever the clear
+flag says; which one was not identified from the code, so row 16 fires there on the scene in a
+game from New Game, and the program logs it once. The rows a disc cannot give stay locked and are
+logged once: `achievements: "<title>" (RetroAchievements <id>) cannot be earned on the <slug> disc:
+its scene is not on it` (`say_disc_rows`, `ico_ach_on_disc`). Rows 4 and 14 are the port's reading
+of a scene with two candidate flags, logged once as such: their moment may be a scene apart from
+RetroAchievements'.
 
-The file is `<user folder>/achievements.toml`: `version`, a `[stats]` table (the counters, the
-couches as a list of ids, the visited stages as a 128-bit hex set) and one `[unlocked.<id>]` table
-per unlock with its time and the game's play time (`port/game/achievements.c`, the file section).
+The host loop calls `ico_ach_host_poll` once per [vsync](ARCHITECTURE.md#terms), which runs
+`ico_ach_tick` once per new [Main tick](ARCHITECTURE.md#terms): `ico_gs_tick`, every locked
+condition, the popup queue, and the counters' write every 750 ticks when changed
+(`port/platform/host_loop.c`; `port/game/achievements.h` (`ICO_ACH_STATS_FLUSH_TICKS`)). Popups
+are at least 5 seconds of Main ticks apart, `5 * ico_gs_tick_hz()`: 125 ticks at 25 Hz (the
+European disc's 50 Hz mode), 150 at 30 Hz (the Japanese and Korean discs, and the European disc's
+60 Hz mode); they can be turned off with `[game] achievements = false`, and unlocks are recorded
+either way (`port/game/achievements.h` (`ico_ach_popup_gap_ticks`, `ico_ach_popups_enabled`)).
+
+One unlock, one popup: RetroAchievements' notice of a row the port unlocked within
+`ICO_ACH_PAIR_SECONDS` (60 s of Main ticks, `ico_ach_pair_ticks`) shows no second popup
+(`ico_ach_remote_unlocked`, which the RetroAchievements notice calls). When RetroAchievements is
+first, its notice is the popup and the row is unlocked locally too (marked as from the account),
+so the port's own condition later shows nothing. The account's unlocks are carried into the list
+when the set is loaded ([RA.md](RA.md#the-achievements-list); `ico_ach_account_unlocks`). The
+popup's text is the server's when the set is loaded (`ico_ach_set_remote_text`), else the port's.
+
+The titles and descriptions are `UI_STR_ACH_<NAME>` and `UI_STR_ACH_<NAME>_DESC`
+(`port/ui/strings.h`, between `UI_STR_ACH_FIRST` and `UI_STR_ACH_LAST`), in English in
+`port/ui/strings_en.c` only, matching the set: every other table leaves them NULL, so English shows
+until they are translated (`strings_complete_test` allows the NULLs in that range). To change a
+row's text: that one table. The ctest `achievements` (`port/game/test/achievements_test.c`) fires
+each row from a synthetic snapshot of the selected disc, with `achievements_<slug>` for the other
+six discs.
+
+The file is `<user folder>/achievements.toml`: `version` (3), a `[stats]` table (`clears`, the
+endings seen, which keep the Extras credits open; the visited stages as a 128-bit hex set, which
+the run report reads) and one `[unlocked.ra_<id>]` table per unlock with its time, the game's play
+time and `account = true` when it was carried over from RetroAchievements
+(`port/game/achievements.c`, the file section). A file whose `version` is below 3 (the port's
+earlier list of 30) loses its `[unlocked.*]` tables once, at the first read: one line logs
+`achievements: N earlier unlock(s) dropped from <path> (file version V): ...` and version 3 is
+written at once, so it happens once; the counters, the slots' run entries and the keys the port
+does not read stay in the file (`drop_unlocked_sections`, `read_file`). Save states carry no
+achievement block, so every state loads as it did.
 The run state of each save slot is kept there too, keyed by the save's checksum as the mirror
 flag is: `la_save_processing` calls `ico_ach_slot_saved` and `la_load_processing`
 `ico_ach_slot_loaded` (`ico2/common/src/layout_action.c`). The visited stages and the slots are
@@ -1025,16 +1073,14 @@ reading the disk again), and `writer_submit` hands a copy to one writer thread
 (`port/platform/ico_thread.h`), which writes `achievements.toml.tmp`, syncs and renames it
 (`ico_toml_write_text`). At most one text waits: a newer one replaces it (the latest wins). An
 unlock, a save slot and the counters all go through the same `commit`, so the base always holds
-every key. The counters write `ICO_ACH_STATS_FLUSH_TICKS` after the last write, but while the only
-change is the hand-held time (it changes every tick Yorda is led) the period is
-`ICO_ACH_HAND_FLUSH_SECONDS` (60 s) at the Main tick rate (`ico_ach_flush_due_ticks`). A write that
+every key. The counters write `ICO_ACH_STATS_FLUSH_TICKS` after the last write. A write that
 fails on the thread makes the counters pending again at the next tick; `ico_ach_flush` (the exit
 and shutdown hook) writes what is dirty, joins the thread and tries once more after a failure. A
 write over 20 ms logs `achievements: the file write took N ms (<path>)` (the first 8, then every
 100th). The game thread's cost per write is the render (a few hundred bytes to a few KiB), so the
 slow-step line's `achievements` component holds the render alone, not the drive. `test_write_path` in
-`achievements_test.c` holds the writer (`ico_ach_writer_hold`) to check the replaced text, the two
-periods and the retry after a failed write.
+`achievements_test.c` holds the writer (`ico_ach_writer_hold`) to check the replaced text, the
+period and the retry after a failed write.
 
 Achievements are suspended, no counter advancing and nothing unlocking, while developer mode or
 `[dev] start_stage` is on, the model viewer is up or the Extras credits are playing, and for the

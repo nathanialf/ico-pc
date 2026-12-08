@@ -254,11 +254,52 @@ static void test_consistency(void)
     CHECK(ico_region_info_pal.credits_boy_label == 54 && ico_region_info_pal.girl_label == 148);
 }
 
+/* The achievements' story flags (region.h ICO_AF_*) on every disc, pinned as
+   the scripts set them (each table names the site): in range, one flag per
+   row but the sluice's weapon scene (the Mace and the light sword are one
+   scene, told apart by gFlagGameClear), -1 only for a scene the disc lacks
+   (the cart room's drawbridge and the light sword off the European
+   program's discs) */
+static void test_ach_flags(void)
+{
+    static const int kPal[ICO_AF_COUNT] = {22,  34,  79,  128, 137, 50,  65,  86,  90,
+                                           287, 159, 138, 47,  107, 114, 114, 123, 300,
+                                           305, 244, 245, 265, 139, 48,  140, 329, 10};
+    static const int kNtsc[ICO_AF_COUNT] = {21,  32,  -1,  114, 123, 47,  61,  79,  81,
+                                            261, 142, 124, 44,  96,  103, -1,  110, 274,
+                                            278, 219, 220, 240, 125, 45,  126, 300, 10};
+    static const int kAug6[ICO_AF_COUNT] = {21,  32,  -1,  114, 123, 47,  61,  79,  81,
+                                            261, 142, 124, 44,  96,  103, -1,  110, 273,
+                                            277, 219, 220, 240, 125, 45,  126, 299, 10};
+    static const int kJun26[ICO_AF_COUNT] = {21,  32,  -1,  110, 116, 46,  60,  77,  79,
+                                             252, 135, 117, 43,  93,  100, -1,  107, 263,
+                                             267, 210, 211, 231, 118, 44,  119, 285, 10};
+    const IcoRegionInfo *const rows[] = {
+        &ico_region_info_pal,  &ico_region_info_jpn,  &ico_region_info_kor,  &ico_region_info_cn,
+        &ico_region_info_ntsc, &ico_region_info_aug6, &ico_region_info_jun26};
+    const int *const want[] = {kPal, kPal, kPal, kPal, kNtsc, kAug6, kJun26};
+    size_t r;
+    int i, k;
+
+    for (r = 0; r < sizeof(rows) / sizeof(rows[0]); r++) {
+        const IcoRegionInfo *x = rows[r];
+
+        for (i = 0; i < ICO_AF_COUNT; i++) {
+            CHECK(x->ach_flags[i] == want[r][i]);
+            CHECK(x->ach_flags[i] >= -1 && x->ach_flags[i] < x->gflag_count);
+            for (k = i + 1; k < ICO_AF_COUNT; k++) {
+                CHECK(x->ach_flags[i] < 0 || x->ach_flags[i] != x->ach_flags[k] ||
+                      (i == ICO_AF_MACE && k == ICO_AF_LIGHT_SWORD));
+            }
+            CHECK(x->ach_flags[i] != x->gflag_queen_dead && x->ach_flags[i] != x->gflag_new_game);
+        }
+    }
+}
+
 /* the Japanese values, as region_jpn.c resolved them by name: every field */
 static void test_jpn_values(void)
 {
     const IcoRegionInfo *j = &ico_region_info_jpn;
-    static const int ach[] = {11, 13, 15, 18, 22, 25, 26, 27, 31, 37, 39};
     int i;
 
 #define STR(f, v) CHECK_STR(j->f, v)
@@ -363,9 +404,8 @@ static void test_jpn_values(void)
 #undef STR
 #undef NUM
 #undef GLYPH
-    CHECK(sizeof(ach) == sizeof(j->ach_stages));
-    for (i = 0; i < ICO_REGION_ACH_STAGES; i++) {
-        CHECK(j->ach_stages[i] == ach[i]);
+    for (i = 0; i < ICO_AF_COUNT; i++) {
+        CHECK(j->ach_flags[i] == ico_region_info_pal.ach_flags[i]); /* one numbering */
     }
 }
 
@@ -491,8 +531,8 @@ static void test_kor_values(void)
 #undef NUM
 #undef SAME
 #undef GLYPH
-    for (i = 0; i < ICO_REGION_ACH_STAGES; i++) {
-        CHECK(k->ach_stages[i] == j->ach_stages[i]);
+    for (i = 0; i < ICO_AF_COUNT; i++) {
+        CHECK(k->ach_flags[i] == j->ach_flags[i]);
     }
 }
 
@@ -602,8 +642,8 @@ static void test_cn_values(void)
               c->glyph[i].v == j->glyph[i].v && c->glyph[i].w == j->glyph[i].w &&
               c->glyph[i].h == j->glyph[i].h && c->glyph[i].disp_h == j->glyph[i].disp_h);
     }
-    for (i = 0; i < ICO_REGION_ACH_STAGES; i++) {
-        CHECK(c->ach_stages[i] == j->ach_stages[i]);
+    for (i = 0; i < ICO_AF_COUNT; i++) {
+        CHECK(c->ach_flags[i] == j->ach_flags[i]);
     }
 }
 
@@ -638,17 +678,6 @@ static void test_ntsc_values(void)
     CHECK(x->gallery_first == 1);
     CHECK(x->gallery_last == 39);
     CHECK(x->last_shipped_stage == 56);
-    CHECK(x->ach_stages[0] == 11);
-    CHECK(x->ach_stages[1] == 13);
-    CHECK(x->ach_stages[2] == 15);
-    CHECK(x->ach_stages[3] == 18);
-    CHECK(x->ach_stages[4] == 22);
-    CHECK(x->ach_stages[5] == 25);
-    CHECK(x->ach_stages[6] == 26);
-    CHECK(x->ach_stages[7] == 27);
-    CHECK(x->ach_stages[8] == 31);
-    CHECK(x->ach_stages[9] == 37);
-    CHECK(x->ach_stages[10] == 39);
     CHECK(x->area_name_row_base == 98);
     CHECK(x->area_name_end_as == 61);
     CHECK(x->start_stage_max == 103);
@@ -772,17 +801,6 @@ static void test_aug6_values(void)
     CHECK(x->gallery_first == 1);
     CHECK(x->gallery_last == 39);
     CHECK(x->last_shipped_stage == 56);
-    CHECK(x->ach_stages[0] == 11);
-    CHECK(x->ach_stages[1] == 13);
-    CHECK(x->ach_stages[2] == 15);
-    CHECK(x->ach_stages[3] == 18);
-    CHECK(x->ach_stages[4] == 22);
-    CHECK(x->ach_stages[5] == 25);
-    CHECK(x->ach_stages[6] == 26);
-    CHECK(x->ach_stages[7] == 27);
-    CHECK(x->ach_stages[8] == 31);
-    CHECK(x->ach_stages[9] == 37);
-    CHECK(x->ach_stages[10] == 39);
     CHECK(x->area_name_row_base == 98);
     CHECK(x->area_name_end_as == 61);
     CHECK(x->start_stage_max == 103);
@@ -904,17 +922,6 @@ static void test_jun26_values(void)
     CHECK(x->gallery_first == 1);
     CHECK(x->gallery_last == 39);
     CHECK(x->last_shipped_stage == 57);
-    CHECK(x->ach_stages[0] == 11);
-    CHECK(x->ach_stages[1] == 13);
-    CHECK(x->ach_stages[2] == 15);
-    CHECK(x->ach_stages[3] == 18);
-    CHECK(x->ach_stages[4] == 22);
-    CHECK(x->ach_stages[5] == 25);
-    CHECK(x->ach_stages[6] == 26);
-    CHECK(x->ach_stages[7] == 27);
-    CHECK(x->ach_stages[8] == 31);
-    CHECK(x->ach_stages[9] == 37);
-    CHECK(x->ach_stages[10] == 39);
     CHECK(x->area_name_row_base == 98);
     CHECK(x->area_name_end_as == 61);
     CHECK(x->start_stage_max == 102);
@@ -1148,6 +1155,7 @@ int main(int argc, char **argv)
     test_select();
     test_regions_txt(argc > 1 ? argv[1] : NULL);
     test_consistency();
+    test_ach_flags();
     test_jpn_values();
     test_kor_values();
     test_cn_values();

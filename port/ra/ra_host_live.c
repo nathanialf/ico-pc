@@ -18,9 +18,11 @@
 #include "../platform/state_port.h"
 #include "../platform/state_registry.h"
 #include "../ui/popup.h"
+#include "../ui/strings.h"
 #include "ico_version.h" /* ICO_VERSION_LABEL, generated ("" in a development build) */
 #include "ra_account.h"
 #include "ra_hash.h"
+#include "ra_host.h"
 #include "ra_host_live.h"
 #include "ra_host_port.h"
 
@@ -97,14 +99,58 @@ static int disc_hash(char out[33], char *why, size_t why_n)
     return 0;
 }
 
-/* an unlock: the built-in achievements' popup, its body broken into lines
-   the same way */
-static int notice(const char *title, const char *body)
+/* an unlock: the port's list shows it (one popup when the port unlocked the
+   same row a moment before, achievements.h ICO_ACH_PAIR_SECONDS) */
+static int notice(unsigned int id, const char *title, const char *body)
 {
-    char text[UI_POPUP_TEXT];
+    return ico_ach_remote_unlocked(id, title, body);
+}
 
-    ico_ach_popup_wrap(body != NULL ? body : "", text, sizeof(text));
-    return ui_popup_push(title != NULL ? title : "", text);
+/* the port's list for the merged rows (ra_host.h IcoRaHostRow) */
+static unsigned local_count(void)
+{
+    return (unsigned)ico_ach_count();
+}
+
+static int local_row(unsigned i, IcoRaHostLocal *out)
+{
+    const int k = (int)i;
+
+    if (k >= ico_ach_count()) {
+        return 0;
+    }
+    out->ra_id = ico_ach_ra_id(k);
+    out->points = ico_ach_points(k);
+    out->title = ui_str((UiStrId)ico_ach_title_str(k));
+    out->description = ui_str((UiStrId)ico_ach_desc_str(k));
+    out->unlocked = ico_ach_state(k) == ICO_ACH_UNLOCKED;
+    out->time = ico_ach_time(k);
+    out->play_secs = ico_ach_play_time(k);
+    out->from_account = ico_ach_from_account(k);
+    return 1;
+}
+
+/* the account's unlocks at the set's load: the port's list takes them */
+static void account_unlocks(const unsigned *ids, const long long *times, unsigned n)
+{
+    (void)ico_ach_account_unlocks(ids, times, (int)n);
+}
+
+/* RetroAchievements' own text of an achievement, for the port's popup of the
+   same row: from the loaded set's list (signed in, the set loaded) */
+static int remote_text(unsigned ra_id, char *title, size_t title_n, char *desc, size_t desc_n)
+{
+    const unsigned n = ico_ra_host_achievement_count();
+    IcoRaHostAch a;
+
+    for (unsigned i = 0; i < n; i++) {
+        if (ico_ra_host_achievement(i, &a) && a.id == ra_id) {
+            snprintf(title, title_n, "%s", a.title);
+            snprintf(desc, desc_n, "%s", a.description);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* The account's file's folder (docs/port/RA.md, "The account's file"): the
@@ -198,8 +244,12 @@ void ico_ra_host_live_start(void)
     env.platform = platform_text();
     env.disc_hash = disc_hash;
     env.notice = notice;
+    env.local_count = local_count;
+    env.local_row = local_row;
+    env.account_unlocks = account_unlocks;
     env.suspended = ico_gs_achievements_suspended;
     ico_ra_host_start(&env);
+    ico_ach_set_remote_text(remote_text);
 }
 
 int ico_ra_host_state_register(void)

@@ -821,11 +821,14 @@ unsigned int ico_ra_achievements(IcoRa *ra, IcoRaAchView *out, unsigned int max)
             v->points = a->points;
             v->title = a->title != NULL ? a->title : "";
             v->description = a->description != NULL ? a->description : "";
-            v->state = bucket->bucket_type == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED
+            /* unlocked on the account in either mode (another client's
+               hardcore unlock sets both bits, a casual one the softcore
+               bit): unlocked, even where this port does not check it */
+            v->state = a->unlocked != 0 ? ICO_RA_ACH_UNLOCKED
+                       : bucket->bucket_type == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED
                            ? ICO_RA_ACH_UNSUPPORTED
-                       : (a->unlocked & RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE) != 0
-                           ? ICO_RA_ACH_UNLOCKED
                            : ICO_RA_ACH_LOCKED;
+            v->unlock_time = a->unlocked != 0 ? (long long)a->unlock_time : 0;
         }
     }
     rc_client_destroy_achievement_list(list);

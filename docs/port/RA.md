@@ -9,8 +9,9 @@ RetroAchievements section signs in and lists the set through `port/ra/ra_host.h`
 ([UI.md](UI.md#retroachievements)). Until someone signs in, or while no account is kept, nothing is made
 and the program makes no network calls.
 
-This page is technical. The port's own 30 achievements (`port/game/achievements.c`) are separate
-and stay as they are.
+This page is technical. The port's achievements list is this set's 32, tracked by the port on
+every disc and, when signed in, by RetroAchievements on the same rows ("The achievements list"
+below; [GAME_FEATURES.md](GAME_FEATURES.md#achievements-and-the-game-state-view)).
 
 ## What is vendored
 
@@ -303,7 +304,8 @@ hardware identifiers, no logs, no save data. The password is never stored; the u
 token are, in a file of their own (`retroachievements-account.txt`; on a phone or tablet in the
 app's private storage, left out of the phone's own backups and transfers to a new device) that a
 bug report and the game's backup never include, deleted at sign-out. No other host is contacted,
-and nothing is sent for the port's own achievements.
+and nothing is sent for the port's own marks on the achievements list ("The achievements list"
+below).
 
 ## The User-Agent
 
@@ -392,8 +394,9 @@ the mounted disc's hash, the popup and the port's achievements' suspension.
   page reads is a plain copy.
 - **The set's list for the Achievements page.** `ico_ra_host_achievement_count` and
   `ico_ra_host_achievement` (at the end of `ra_host.h`) give the loaded set's core achievements:
-  id, title, description, points, and locked, unlocked (casual) or not checked (rc_client's
-  `RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED`). The copy is taken on the host loop's thread from
+  id, title, description, points, and unlocked for the account (either mode: rc_client's
+  softcore or hardcore bit), else not checked (rc_client's
+  `RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED`), else locked. The copy is taken on the host loop's thread from
   `rc_client_create_achievement_list` (`ico_ra_achievements` in `ra_client.c`, grouped by lock
   state, at most `ICO_RA_HOST_ACH_MAX`), again at most once a vsync and whenever the state or the
   set changes, so an unlock shows at the next vsync; texts are cut at a whole UTF-8 character to
@@ -470,9 +473,11 @@ the mounted disc's hash, the popup and the port's achievements' suspension.
   developer mode, a jump to a stage, the model viewer, the Extras credits, an Unused content
   room, the cheat-like variants) only the idle work runs, logged when it starts and ends. The
   first vsync after a state load takes the tick as it is and runs no frame.
-- **Unlocks.** An unlock raises the port's achievement popup (`ui_popup_push`, the body wrapped
-  as the port's achievements wrap theirs, `ico_ach_popup_wrap`) with the server's title and
-  description, once, at the frame it happens, whether or not the server has answered; up to
+- **Unlocks.** An unlock is handed to the port's list (`env.notice` with the achievement's id,
+  `ico_ach_remote_unlocked` in `ra_host_live.c`), which raises the popup (`ui_popup_push`, the
+  body wrapped as the port's achievements wrap theirs) with the server's title and description,
+  once, at the frame it happens, whether or not the server has answered, unless the port unlocked
+  the same row within `ICO_ACH_PAIR_SECONDS` ("The achievements list" below); up to
   `ICO_RA_HOST_NOTICES` (8) wait for room in the popup queue. They show whatever the port's own
   achievements' `[game]` setting is. The popup's font covers ASCII, Latin-1, Latin Extended-A
   and the typographic punctuation (`tools/subset_font_arimo.py`); a set's text outside those
@@ -527,6 +532,43 @@ After an exact
 - **The password and the token never reach the log.** The host logs neither, nor any request's
   body; rcheevos's lines name the account as "the account" (Sign-in, above). `ra_host_test`
   reads its whole log, with rcheevos at every level, and checks it.
+
+## The achievements list
+
+The port's list (`port/game/achievements.c`) is this set's 32 core achievements, keyed by their
+ids, with conditions the port wrote from the game's code (the set's logic is not used or read
+from a client). Both trackers mark the same rows:
+
+- **The merged rows.** `ico_ra_host_row_count` and `ico_ra_host_row` (`ra_host.h`,
+  `IcoRaHostRow`) give the page one row per achievement of the port's list, in its order: the id,
+  the points, the title and description (the server's when signed in with the set loaded and the
+  id in it, `text_from_server`; else the port's English), the port's own mark and its time
+  (`local_unlocked`, `local_time`, `local_play_secs`, `local_from_account`), and
+  RetroAchievements' state: `ICO_RA_HOST_ROW_NOT_SIGNED_IN`, `_NOT_CHECKED` (signed in, but no
+  set for the disc, the set not loaded yet, the id not in it, or rc_client cannot check it),
+  `_LOCKED` or `_UNLOCKED`. The rows are taken on the host loop's thread from the port's list
+  (`env.local_count`, `env.local_row`) and the set's copy above, at most once a vsync and
+  whenever the state or the set changes. `ra_host_test` `merged_rows` checks them with a fake
+  list.
+- **One unlock, one popup.** The port's popup for a row and RetroAchievements' notice of the
+  same achievement within `ICO_ACH_PAIR_SECONDS` (60 s of the game's Main ticks,
+  `port/game/achievements.h`) show one popup. RetroAchievements first: its notice is the popup
+  and the row is unlocked locally too. Only one side (another disc, signed out, a switched-off
+  achievement, a moment more than the window apart): that side's popup, once.
+- **The account's unlocks carried over.** Each time the set is loaded for the signed-in account
+  (`H.carry_due` at `on_load`, `carry_over` at the next vsync), every achievement the account
+  has unlocked, in either mode (rc_client's softcore or hardcore bit: another client's hardcore
+  unlock counts), is handed to the port's list (`env.account_unlocks`,
+  `ico_ach_account_unlocks`), which marks each row it has not yet unlocked with the account's
+  unlock time (rc_client's `unlock_time`; now when none is given) and play time 0, with no popup
+  (they were earned before), writes `achievements.toml` once and logs `achievements: N carried
+  over from the account: <ids>`. An unlock during play comes as the notice above and is carried
+  the same way. Signing out removes nothing; another account signing in adds its unlocks and
+  removes nothing. `ra_host_test` `carried_over` checks the hand-over (two unlocked on the fake
+  account, one of them hardcore) and `achievements_test` `test_carry` the list's side.
+- **One way.** The port's own unlocks never ask RetroAchievements for anything: nothing in the
+  port's list reaches rc_client, and only the set's own conditions, evaluated by rc_client in
+  casual mode, award on the account. Every guarantee in "Casual only" above holds as it was.
 
 ## Log lines
 

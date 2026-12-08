@@ -63,7 +63,6 @@ const IcoRegionInfo ico_region_info_jpn = {
     .last_shipped_stage = 56, /* stageData[56] 26b4demo2, as PAL */
     /* gate 11, grave 13, windmill 15, symmetry_L 18, taki 22, gondola 25,
        watertower 26, symmetry_R 27, cliff 31, queen 37, beach 39: as PAL */
-    .ach_stages = {11, 13, 15, 18, 22, 25, 26, 27, 31, 37, 39},
     .area_name_row_base = 105, /* layout_action.c:1127 lt_mask_property(n + 105) */
     .area_name_end_as = 38,    /* layout_action.c:1115-1116 */
     .start_stage_max = 103,
@@ -140,8 +139,40 @@ const IcoRegionInfo ico_region_info_jpn = {
     .gflag_new_game = 382,     /* targets/jpn/.../layout_action.c:747 */
     .gflag_queen_dead = 338,   /* targets/jpn/ico2/script/src/st25a.c:565 */
     .gflag_beach_secret = 354, /* targets/jpn/ico2/script/src/end.c:1063 */
-    .gflag_ckpt_spot = 381,    /* script.c scpSekizouCheckPoint */
-    .gflag_count = 400,        /* gflag.c is not overlaid */
+    /* the achievements' story flags (region.h ICO_AF_*): the setting site in
+       ico2/script/src/(the European arm; the Japanese, Korean and Asian discs run the same lines) */
+    .ach_flags =
+        {
+            [ICO_AF_CAGE_FALL] = 22,       /* st13c.c:2481 actSt13cCageFallEffect */
+            [ICO_AF_BRIDGE_INTRO] = 34,    /* st17a.c:1132 actSt17aIntroChk */
+            [ICO_AF_TRUCK_BRIDGE] = 79,    /* st08a.c:553 actSt08aHasiUp */
+            [ICO_AF_STAIRS_BOMB] = 128,    /* st07a.c:1014 actSt07aTsuroChk */
+            [ICO_AF_GATE_ESCAPE] = 137,    /* st04a.c:832 actSt04aGateChk */
+            [ICO_AF_GRAVE_WAY] = 50,       /* st47a.c:1837 actSt47aBarricadeChk */
+            [ICO_AF_SHADOWS_IDOL] = 65,    /* st01b.c:373 actSt01bSekizo (scpSekizou) */
+            [ICO_AF_WINDMILL_BRIDGE] = 86, /* st09a.c:276 actSt09aBrgDown */
+            [ICO_AF_PLAZA_DOOR] = 90,      /* st03t.c:718 actSt03tSwitchRChk */
+            [ICO_AF_STONE_CHAIN] = 287,    /* st10l.c:1022 actSt10lChainMove */
+            [ICO_AF_RAMPART_L_IDOL] = 159, /* st04b.c:240 actSt04bSekizoChk */
+            [ICO_AF_REFLECTOR_E] = 138,    /* st04a.c:4780 actSt04aGateLChk */
+            [ICO_AF_DRAWBRIDGE_1] = 47,    /* st47a.c:810 actSt47aHane1Down */
+            [ICO_AF_SLUICE_DOOR] = 107,    /* st06a.c:1122 actSt06aShutterOpen */
+            [ICO_AF_MACE] = 114,           /* st06a.c:1556 actSt06aHeadChk */
+            [ICO_AF_LIGHT_SWORD] = 114,    /* st06a.c:1556 actSt06aHeadChk */
+            [ICO_AF_UNDERGROUND] = 123,    /* st02a.c:1246 actSt02aSekizo (scpSekizou) */
+            [ICO_AF_TOWER_BUMP] = 300,     /* st10r.c:463 actSt10rFloorChk */
+            [ICO_AF_TOWER_IDOL] = 305,     /* st10r.c:1923 actSt10rSekizo (scpSekizou) */
+            [ICO_AF_GATE_1] = 244,         /* st04r.c:1739 actSt04rCrest2Main */
+            [ICO_AF_GATE_2] = 245,         /* st04r.c:1932 actSt04rCrest3Main */
+            [ICO_AF_BOMB_PASSAGE] = 265,   /* st04r.c:4419 actSt04rBarricadeChk */
+            [ICO_AF_REFLECTOR_W] = 139,    /* st04a.c:4982 actSt04aGateRChk */
+            [ICO_AF_DRAWBRIDGE_2] = 48,    /* st47a.c:1154 actSt47aHane2Down */
+            [ICO_AF_ROAD_FREEDOM] = 140,   /* st04a.c:2453 actSt04aGateOpenChk */
+            [ICO_AF_QUEEN_SWORD] = 329,    /* st24a.c:132 actSt24aSwordChk */
+            [ICO_AF_ALTAR_IDOL] = 10,      /* st13b.c:1447 actSt13bSekizoChk */
+        },
+    .gflag_ckpt_spot = 381, /* script.c scpSekizouCheckPoint */
+    .gflag_count = 400,     /* gflag.c is not overlaid */
 
     .credits_song = 47, /* adpcmFile[47] event/39_8.int, the table as PAL */
     /* the song's position at the roll at 30 Hz: the Japanese end.c runs
