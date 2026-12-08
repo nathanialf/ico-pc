@@ -117,4 +117,62 @@ int gfx_trial_failed(GfxTrial *t);
    with haveState as the new save gave it (1), else 0. */
 int gfx_trial_revert(GfxTrial *t, int haveState);
 
+/* --- the trial start's way to the countdown ------------------------------
+   (window_gfx_restart.c, once a pump).  The page cannot open before the
+   title's menu is up (faded in, its card check decided: lt_switch_layout
+   works only then), so the steps are: wait for the title's menu (the
+   title's menu masked meanwhile: GFX_RESUME_ARM once a Main tick ran), load
+   the moment there when one was saved (the state returns to the Graphics
+   page it was saved on), else open Options > Graphics over the title; then
+   the countdown once the page shows (as after the page's own Apply: a
+   switch over UI_GFX_KEEP_LONG_SWITCH_SECONDS waits for the first button or
+   tap).  A step that does not come in its limit starts the countdown
+   anyway (a countdown that cannot be answered goes back by itself). */
+typedef enum GfxResumeStep {
+    GFX_RESUME_OFF = 0,    /* nothing to resume */
+    GFX_RESUME_WAIT_TITLE, /* the title's menu awaited */
+    GFX_RESUME_LOADING,    /* the moment's load asked */
+    GFX_RESUME_WAIT_PAGE,  /* the Graphics page awaited (opened, or the load's) */
+    GFX_RESUME_COUNTDOWN   /* the countdown started: done */
+} GfxResumeStep;
+
+typedef enum GfxResumeAction {
+    GFX_RESUME_NOTHING = 0,
+    GFX_RESUME_ARM,       /* ui_settings_title_return(UI_PAGE_GRAPHICS): the title masked */
+    GFX_RESUME_LOAD,      /* the switch's state loaded */
+    GFX_RESUME_OPEN,      /* Options opened on the Graphics page over the title */
+    GFX_RESUME_START,     /* the countdown started (ui_settings_graphics_trial_resume) */
+    GFX_RESUME_START_LATE /* the same, the page not shown in its limit */
+} GfxResumeAction;
+
+/* Main ticks a step may take before the countdown starts anyway: the
+   title's menu (from the first Main tick; the boot's logos and the card
+   check come first), the page after the open or the load */
+#define GFX_RESUME_TITLE_TICKS 3600u
+#define GFX_RESUME_PAGE_TICKS 300u
+
+typedef struct GfxResume {
+    int step;       /* GfxResumeStep */
+    int armed;      /* GFX_RESUME_ARM given */
+    int loadDue;    /* a moment to load at the title */
+    unsigned since; /* the Main tick the step began */
+} GfxResume;
+
+/* what the pump sees, sampled */
+typedef struct GfxResumeView {
+    unsigned tick;   /* the Main tick (0 before the first) */
+    int titleMenuUp; /* the title's menu current, faded in, decided, nothing loading */
+    int pageShown;   /* the Graphics page is the current layout */
+    int loaded;      /* the moment's load ended well */
+    int loadFailed;  /* it ended otherwise (the title's Options then) */
+} GfxResumeView;
+
+/* step 0 to begin, with a moment to load or not */
+void gfx_trial_resume_begin(GfxResume *r, int loadDue);
+/* the next action from what the pump sees (one at a time) */
+int gfx_trial_resume_next(GfxResume *r, const GfxResumeView *v);
+/* the status file's word: "none", "waiting-title", "loading", "opening",
+   or "countdown" (the page's own state then says waiting or counting) */
+const char *gfx_trial_resume_word(int step);
+
 #endif /* ICO_PLATFORM_GFX_TRIAL_H */

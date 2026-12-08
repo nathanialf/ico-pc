@@ -145,6 +145,14 @@ static void testWired(void)
     CHECK(guarded >= 2, "the start's two ways back make a second window on Android (%d)", guarded);
     CHECK(host != NULL && strstr(host, "window_gfx_start_result(") != NULL,
           "the start does not report to the trial");
+    /* the trial start's countdown: opened by the way to it once the title's
+       menu is up, never by the bare title request (it only masks) */
+    char *tr = slurp("port/platform/window_gfx_restart.c");
+    CHECK(tr != NULL && strstr(tr, "gfx_trial_resume_next(") != NULL &&
+              strstr(tr, "ui_settings_graphics_open_page(") != NULL &&
+              strstr(tr, "ui_settings_graphics_title_menu_up(") != NULL,
+          "the trial start does not open the Graphics page once the title's menu is up");
+    free(tr);
     CHECK(sw != NULL && strstr(sw, "return window_gfx_restart_begin(") != NULL,
           "the page's switch does not restart on Android");
     CHECK(sw != NULL && strstr(sw, "ico_window_reuse(ICO_ANDROID_BUILD, old, name)") != NULL,

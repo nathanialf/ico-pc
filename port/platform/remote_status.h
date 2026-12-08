@@ -101,6 +101,10 @@ typedef struct IcoRemoteStatus {
     char heldAt[400];
     int heldFrames;
     unsigned heldMb;
+    /* Android's renderer switch by a restart (window_gfx_restart.h
+       window_gfx_trial_word): "none", "waiting-title", "loading", "opening",
+       "waiting-button", "counting" */
+    char trial[16];
 } IcoRemoteStatus;
 
 /* The text of s (seq as given), "key=value\n" lines; its length (as

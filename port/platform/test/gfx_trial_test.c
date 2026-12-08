@@ -212,8 +212,85 @@ static void testText(void)
     CHECK(strcmp(gfx_trial_phase_name(GFX_TRIAL_ON_TRIAL), "on-trial") == 0, "phase words");
 }
 
+/* the trial start's way to the countdown (gfx_trial_resume_next): the
+   rc4 Pixel run's order: the request made in the boot (no Main tick), the
+   title's menu up some 190 ticks later, then the page */
+static int step(GfxResume *r, unsigned tick, int menuUp, int page, int loaded, int failed)
+{
+    GfxResumeView v;
+
+    v.tick = tick;
+    v.titleMenuUp = menuUp;
+    v.pageShown = page;
+    v.loaded = loaded;
+    v.loadFailed = failed;
+    return gfx_trial_resume_next(r, &v);
+}
+
+static void testResumeTitle(void)
+{
+    GfxResume r;
+
+    gfx_trial_resume_begin(&r, 0);
+    CHECK(strcmp(gfx_trial_resume_word(r.step), "waiting-title") == 0, "begins waiting");
+    /* the boot: the page cannot open, nothing is asked (the rc4 run asked
+       here and nothing ever opened it) */
+    CHECK(step(&r, 0, 0, 0, 0, 0) == GFX_RESUME_NOTHING, "nothing before the first Main tick");
+    CHECK(step(&r, 1, 0, 0, 0, 0) == GFX_RESUME_ARM, "the title masked at the first tick");
+    for (unsigned t = 2; t < 187; t++) {
+        CHECK(step(&r, t, 0, 0, 0, 0) == GFX_RESUME_NOTHING, "the menu screens settle (%u)", t);
+    }
+    CHECK(r.step == GFX_RESUME_WAIT_TITLE, "still waiting for the title's menu");
+    CHECK(step(&r, 187, 1, 0, 0, 0) == GFX_RESUME_OPEN, "the menu up: the page opened");
+    CHECK(step(&r, 188, 1, 0, 0, 0) == GFX_RESUME_NOTHING && r.step == GFX_RESUME_WAIT_PAGE,
+          "the page awaited");
+    CHECK(step(&r, 190, 0, 1, 0, 0) == GFX_RESUME_START && r.step == GFX_RESUME_COUNTDOWN,
+          "the page shows: the countdown");
+    CHECK(step(&r, 191, 0, 1, 0, 0) == GFX_RESUME_NOTHING, "once");
+}
+
+static void testResumeLoad(void)
+{
+    GfxResume r;
+
+    gfx_trial_resume_begin(&r, 1);
+    CHECK(step(&r, 1, 0, 0, 0, 0) == GFX_RESUME_NOTHING, "a moment to load: the title not masked");
+    CHECK(step(&r, 50, 1, 0, 0, 0) == GFX_RESUME_LOAD && r.step == GFX_RESUME_LOADING,
+          "the menu up: the load");
+    CHECK(step(&r, 51, 0, 0, 0, 0) == GFX_RESUME_NOTHING, "loading");
+    CHECK(step(&r, 60, 0, 0, 1, 0) == GFX_RESUME_NOTHING && r.step == GFX_RESUME_WAIT_PAGE,
+          "loaded: the state's page awaited");
+    CHECK(step(&r, 61, 0, 1, 1, 0) == GFX_RESUME_START, "the state's page: the countdown");
+
+    gfx_trial_resume_begin(&r, 1);
+    (void)step(&r, 1, 0, 0, 0, 0);
+    (void)step(&r, 50, 1, 0, 0, 0);
+    CHECK(step(&r, 55, 0, 0, 0, 1) == GFX_RESUME_NOTHING && r.step == GFX_RESUME_WAIT_TITLE,
+          "a failed load: back to the title's Options");
+    CHECK(step(&r, 56, 0, 0, 0, 1) == GFX_RESUME_ARM, "masked");
+    CHECK(step(&r, 70, 1, 0, 0, 1) == GFX_RESUME_OPEN, "then opened");
+}
+
+static void testResumeLate(void)
+{
+    GfxResume r;
+
+    gfx_trial_resume_begin(&r, 0);
+    (void)step(&r, 1, 0, 0, 0, 0);
+    CHECK(step(&r, 2 + GFX_RESUME_TITLE_TICKS, 0, 0, 0, 0) == GFX_RESUME_START_LATE,
+          "no title's menu in its limit: the countdown anyway");
+    gfx_trial_resume_begin(&r, 0);
+    (void)step(&r, 1, 0, 0, 0, 0);
+    (void)step(&r, 10, 1, 0, 0, 0);
+    CHECK(step(&r, 11 + GFX_RESUME_PAGE_TICKS, 0, 0, 0, 0) == GFX_RESUME_START_LATE,
+          "no page in its limit: the countdown anyway");
+}
+
 int main(void)
 {
+    testResumeTitle();
+    testResumeLoad();
+    testResumeLate();
     testKeep();
     testRevert();
     testFailedStart();

@@ -49,6 +49,12 @@ void window_gfx_trial_kept(void);
    steps, the trial start's load of the moment at the title, the failed
    popup, the countdown once the Graphics page is up, the probe's result. */
 void window_gfx_restart_pump(void);
+/* The trial start's state for the rc remote's status file (trial=):
+   "none", "waiting-title", "loading", "opening" (the way to the countdown,
+   gfx_trial.h), then "waiting-button" or "counting" (the page's countdown).
+   window_gfx_trial_pending: 1 while the countdown is still to come. */
+const char *window_gfx_trial_word(void);
+int window_gfx_trial_pending(void);
 
 /* --- the OpenGL ES probe ------------------------------------------------- */
 

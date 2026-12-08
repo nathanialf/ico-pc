@@ -46,8 +46,9 @@
 #include "trace_host.h" /* ico_host_main_ticks */
 #include "ui_mouse.h"   /* the title menu's cursor (ui_mouse_d179_menu) */
 #include "window_bench.h"
-#include "window_held.h"     /* held-at, held-worst, held-save (bench_held.h) */
-#include "window_pictures.h" /* report_picture_arm: snap */
+#include "window_gfx_restart.h" /* the trial start's way to the countdown */
+#include "window_held.h"        /* held-at, held-worst, held-save (bench_held.h) */
+#include "window_pictures.h"    /* report_picture_arm: snap */
 #include "window_thermal.h"
 
 extern void *boyGObj;
@@ -100,6 +101,9 @@ typedef struct Run {
        of the window: drag's from, to and last sent), drag's start */
     float from[2], to[2], at[2];
     int idleWait;
+    /* graphics-api keep or revert after a restart: held until the trial
+       start's countdown exists (window_gfx_trial_pending) */
+    int gfxHold;
 } Run;
 
 static Run s_cur;
@@ -968,7 +972,15 @@ static void begin(const IcoRemoteCmd *c)
         /* the Graphics page's own path: the row's value, then Apply (or
            its Keep, its Revert), so the countdown, the trial and the box
            are the player's (settings.h ui_settings_graphics_remote) */
-        if (ui_settings_graphics_remote(c->name, why, (unsigned)sizeof(why)) != 0) {
+        if ((strcmp(c->name, "keep") == 0 || strcmp(c->name, "revert") == 0) &&
+            window_gfx_trial_pending()) {
+            /* after a restart, before the countdown exists: held (step) */
+            fprintf(stderr,
+                    "window: remote: command %u (%s): held until the trial's countdown "
+                    "exists (now %s)\n",
+                    c->id, c->text, window_gfx_trial_word());
+            s_cur.gfxHold = 1;
+        } else if (ui_settings_graphics_remote(c->name, why, (unsigned)sizeof(why)) != 0) {
             finish("refused", "%s", why);
         } else if (strcmp(c->name, "keep") == 0) {
             finish("done", "%s; the settings written: %s", why,
@@ -1151,6 +1163,27 @@ static void step(void)
         }
         break;
     case ICO_RV_GRAPHICS_API:
+        if (s_cur.gfxHold) {
+            if (window_gfx_trial_pending()) {
+                if (now - s_cur.startMs > GRAPHICS_WAIT_MS) {
+                    finish("failed", "no keep countdown in %.0f s (the trial at %s)",
+                           GRAPHICS_WAIT_MS / 1000.0, window_gfx_trial_word());
+                }
+                return;
+            }
+            char why[200];
+            s_cur.gfxHold = 0;
+            if (ui_settings_graphics_remote(s_cur.c.name, why, (unsigned)sizeof(why)) != 0) {
+                finish("refused", "%s", why);
+            } else if (strcmp(s_cur.c.name, "keep") == 0) {
+                finish("done", "%s after %.1f s held; the settings written: %s", why,
+                       (now - s_cur.startMs) / 1000.0,
+                       ico_config_save() == 0 ? "yes" : "no (the log says why)");
+            } else {
+                s_cur.gfxWait = 1;
+            }
+            return;
+        }
         if (s_cur.gfxWait) {
             const int st = ui_settings_graphics_remote_state();
             if (st == UI_GFX_SWITCH_DONE && strcmp(s_cur.c.name, "revert") != 0) {
@@ -1300,6 +1333,7 @@ static void status_fill(IcoRemoteStatus *s)
     s->uptime = ico_diag_uptime();
     seen_now(&g);
     snprintf(s->stage, sizeof(s->stage), "%s", stage_word(&g));
+    snprintf(s->trial, sizeof(s->trial), "%s", window_gfx_trial_word());
     s->stageNo = stage_no;
     s->layout = current_layout_id;
     s->control = g.control;
