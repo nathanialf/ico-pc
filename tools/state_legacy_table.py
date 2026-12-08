@@ -182,6 +182,9 @@ def va_bytes(so, loads, a, e):
 
 def code_range(sec_lines):
     code = [l.split() for l in sec_lines if "X" in l.split()[3]]
+    if not code:
+        sys.exit("state_legacy_table: the symbol file has no executable \"section\" line: "
+                 "give the whole symbol file, its section lines included")
     return (min(int(t[1], 16) for t in code), max(int(t[1], 16) + int(t[2], 16) for t in code))
 
 

@@ -248,14 +248,19 @@ python3 -I "$wt/tools/android_syms_lines.py" locals "$so" >> "$symdir/libmain.sy
 python3 -I "$wt/tools/state_legacy_table.py" was --syms "$symdir/libmain.syms" --git "$wt" \
     > "$symdir/was.txt" 2>>"$log" ||
     fail "tools/state_legacy_table.py was: the last release's tree cannot be read (the log says why)"
-python3 -I "$wt/tools/state_legacy_table.py" held --so "$so" --syms "$symdir/libmain.syms" --map "$map" \
-    --git "$wt" > "$symdir/held.txt" 2>>"$log" ||
-    fail "tools/state_legacy_table.py held: the held data could not be computed (the log says why)"
-cat "$symdir/was.txt" "$symdir/held.txt" >> "$symdir/libmain.syms"
-# the allocated sections but thread-local storage (its addresses are offsets)
+# the allocated sections but thread-local storage (its addresses are offsets);
+# worked out before the held step, which reads the code's range from them
+# (the file keeps its order: the was and held lines, then the sections)
 awk 'sub(/^ *\[ *[0-9]+\] */, "") && $7 ~ /A/ && $7 !~ /T/ && $3 ~ /^[0-9a-f]+$/ &&
      $5 ~ /^[0-9a-f]+$/ && $5 !~ /^0+$/ { print "section", $3, $5, $7, $1 }' \
-    "$symdir/sections.txt" >> "$symdir/libmain.syms"
+    "$symdir/sections.txt" > "$symdir/section_lines.txt"
+[ -s "$symdir/section_lines.txt" ] || fail "no allocated section read from $symdir/sections.txt"
+cat "$symdir/libmain.syms" "$symdir/section_lines.txt" > "$symdir/held_in.syms"
+python3 -I "$wt/tools/state_legacy_table.py" held --so "$so" --syms "$symdir/held_in.syms" --map "$map" \
+    --git "$wt" > "$symdir/held.txt" 2>>"$log" ||
+    fail "tools/state_legacy_table.py held: the held data could not be computed (the log says why)"
+cat "$symdir/was.txt" "$symdir/held.txt" "$symdir/section_lines.txt" >> "$symdir/libmain.syms"
+rm -f "$symdir/held_in.syms"
 grep -q ' [DdBb] systemStatus$' "$symdir/libmain.syms" ||
     fail "libmain.syms lacks the game's data symbols (systemStatus)"
 grep -q ' T ico_diag_init$' "$symdir/libmain.syms" ||
