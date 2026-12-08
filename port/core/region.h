@@ -180,6 +180,11 @@ typedef struct IcoRegionInfo {
     int gallery_first; /* the game's own stages (1 logo, 2 title, 3..) */
     int gallery_last;
     int last_shipped_stage; /* the last cutscene stage (26b4demo2) */
+    /* the v0.12.1 struct's eleven stage numbers of the retired achievements,
+       unused: kept as space so every field after them keeps its offset (the
+       note at this struct's end; the package gate named the gallery's leave
+       again when they were removed) */
+    int layout_v0121_ach_stages[11];
     int area_name_row_base; /* the save screen's stage name row: stage + it */
     int area_name_end_as;   /* stage_end shows as this stage's name */
     int start_stage_max;    /* the highest stage start_stage/switch_to take */
@@ -231,10 +236,9 @@ typedef struct IcoRegionInfo {
     int mv_orient_rows;    /* motionOrient rows */
 
     /* --- story flags ---------------------------------------------------- */
-    int gflag_new_game;          /* gflagOn at New Game (layout_action.c) */
-    int gflag_queen_dead;        /* st25a.c actSt25aQueenDeadChk */
-    int gflag_beach_secret;      /* end.c actSt27aEndChk */
-    int ach_flags[ICO_AF_COUNT]; /* the achievements' story flags (above), -1: none */
+    int gflag_new_game;     /* gflagOn at New Game (layout_action.c) */
+    int gflag_queen_dead;   /* st25a.c actSt25aQueenDeadChk */
+    int gflag_beach_secret; /* end.c actSt27aEndChk */
     int gflag_count;
 
     /* --- the ending and the credits ------------------------------------ */
@@ -270,6 +274,9 @@ typedef struct IcoRegionInfo {
     /* the story flag up around a checkpoint at a scripted spot (script.c
        scpSekizouCheckPoint, the idol doors; gamestate.c's light bar event) */
     int gflag_ckpt_spot;
+    /* the achievements' story flags (the enum above), -1: none; at the end
+       for the reason above */
+    int ach_flags[ICO_AF_COUNT];
 } IcoRegionInfo;
 
 /* Each row's table (region_<slug>.c) and all of them in config/regions.txt's
