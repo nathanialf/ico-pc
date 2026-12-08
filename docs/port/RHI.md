@@ -61,6 +61,9 @@ window paces and presents is [DISPLAY.md](DISPLAY.md).
 | `port/rhi/gl/gl_cmd.c` | command lists, submission, barriers, render passes and the framebuffer cache, draws, copies, resolves |
 | `port/rhi/gl/gl_glsl.h`, `gl_glsl.c` | the shader table's deflated GLSL inflated, and its OpenGL ES column's ([SHADERS.md](SHADERS.md#the-opengl-es-column)) |
 | `port/rhi/gl/gl_es_bind.h` | the OpenGL ES column's storage binding points, read by `tools/spirv_to_glsl.py --es` too |
+| `port/rhi/gl/gl_es_needs.h`, `gl_es_needs.c` | the OpenGL ES profile's requirements, their line and the refusal ([BACKENDS.md](BACKENDS.md#opengl-es)) |
+| `port/rhi/gl/gl_es_read.c`, `gl_es_pixels.h`, `gl_es_pixels.c` | OpenGL ES read-backs: depth by `GL_NV_read_depth` or a draw, colour formats narrowed on the CPU |
+| `port/rhi/gl/gl_es_iface.h`, `gl_es_iface.c` | OpenGL ES varyings matched between the stages by added declarations |
 | `port/rhi/d3d11/d3d11_shader.h`, `d3d11_shader.c` | the Direct3D 11 backend's run-time HLSL compile through `d3dcompiler_47.dll` and its DXBC cache file ([SHADERS.md](SHADERS.md#direct3d-11-run-time-compile)) |
 | `port/rhi/d3d11/d3d11_internal.h`, `rhi_d3d11.h` | the Direct3D 11 backend's shared state and the contract between its files; its test extras |
 | `port/rhi/d3d11/d3d11_device.c` | runtime loading, adapter pick, device, debug layer, limits, frame slots, submission, timestamps, the DXBC cache folder |

@@ -4,11 +4,30 @@
  * SDL_GL_GetProcAddress once the context is current (gl_loader_load) into
  * the struct the other files call through, glf.BindBuffer(...), with the
  * types and enums of SDL's own headers (SDL_opengl.h, SDL_opengl_glext.h).
- * GL_FUNCS lists them: X(required, type, Name) for glName.  A required entry
- * (OpenGL 4.3 core; on a 4.2 context the extension gl_device.c requires
- * gives it under the same name) that the driver does not give fails the
- * load with a line naming it; an optional one (core in a later version, an
- * extension the backend checks before use) is left NULL. */
+ * GL_FUNCS lists them: X(required, es, extensions, type, Name) for glName.
+ *
+ * Desktop OpenGL (`required`): a required entry (OpenGL 4.3 core; on a 4.2
+ * context the extension gl_device.c requires gives it under the same name)
+ * that the driver does not give fails the load with a line naming it; an
+ * optional one (core in a later version, an extension the backend checks
+ * before use) is left NULL.
+ *
+ * OpenGL ES (`es`, gl_loader_load_es), one of:
+ *   GLES_R   core in OpenGL ES 3.1: required, by its plain name;
+ *   GLES_32  core in OpenGL ES 3.2 (its plain name there), else from one of
+ *            `extensions` on a 3.1 context, tried in their order, by the
+ *            name with the extension's suffix (glCopyImageSubDataEXT,
+ *            glDebugMessageCallbackKHR); NULL when none is offered;
+ *   GLES_X   only from one of `extensions` (glClipControlEXT,
+ *            glTextureViewOES), else NULL;
+ *   GLES_N   not loaded on ES: absent there (glProvokingVertex,
+ *            glDrawBuffer, glViewportIndexedf's plain name) or never
+ *            called by the backend (glGetTexImage, glBufferSubData...),
+ *            so a driver that hands out a pointer for any name (Mesa's
+ *            EGL does) cannot have one called.
+ * Whether an ES context may start without a GLES_32 or GLES_X entry is
+ * gl_es_needs.c's (a hard requirement refuses the start by its name); the
+ * backend checks the optional ones before use. */
 #ifndef PORT_RHI_GL_GL_LOADER_H
 #define PORT_RHI_GL_GL_LOADER_H
 
@@ -17,169 +36,188 @@
 #define SDL_OPENGL_1_FUNCTION_TYPEDEFS 1
 #endif
 #include <SDL3/SDL_opengl.h>
+#include <SDL3/SDL_video.h>
 #include <stdbool.h>
 
+/* the extensions an ES entry may come from (gl_loader_load_es), in the order
+ * tried; the suffix of the name is the extension's vendor prefix */
+#define GLES_NONE ""
+#define GLES_DBI "EXT_draw_buffers_indexed OES_draw_buffers_indexed"
+#define GLES_BV "EXT_draw_elements_base_vertex OES_draw_elements_base_vertex"
+#define GLES_VIEW "EXT_texture_view OES_texture_view"
+#define GLES_COPY "EXT_copy_image OES_copy_image"
+#define GLES_TQ "EXT_disjoint_timer_query"
+#define GLES_DBG "KHR_debug"
+#define GLES_VPA "OES_viewport_array"
+#define GLES_CLIP "EXT_clip_control"
+#define GLES_BUF "EXT_buffer_storage"
+#define GLES_PSC "KHR_parallel_shader_compile"
+
+enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
+
 /* clang-format off */
-#define GL_FUNCS(X)                                                                      \
-    /* state and queries */                                                              \
-    X(1, PFNGLGETSTRINGPROC, GetString)                                                  \
-    X(1, PFNGLGETSTRINGIPROC, GetStringi)                                                \
-    X(1, PFNGLGETINTEGERVPROC, GetIntegerv)                                              \
-    X(1, PFNGLGETINTEGER64VPROC, GetInteger64v)                                          \
-    X(1, PFNGLGETINTEGERI_VPROC, GetIntegeri_v)                                          \
-    X(1, PFNGLGETFLOATVPROC, GetFloatv)                                                  \
-    X(1, PFNGLGETERRORPROC, GetError)                                                    \
-    X(1, PFNGLENABLEPROC, Enable)                                                        \
-    X(1, PFNGLDISABLEPROC, Disable)                                                      \
-    X(1, PFNGLENABLEIPROC, Enablei)                                                      \
-    X(1, PFNGLDISABLEIPROC, Disablei)                                                    \
-    X(1, PFNGLISENABLEDPROC, IsEnabled)                                                  \
-    X(1, PFNGLFINISHPROC, Finish)                                                        \
-    X(1, PFNGLFLUSHPROC, Flush)                                                          \
-    X(1, PFNGLPIXELSTOREIPROC, PixelStorei)                                              \
-    X(1, PFNGLHINTPROC, Hint)                                                            \
-    /* rasterizer, viewport, output merger */                                            \
-    X(1, PFNGLVIEWPORTPROC, Viewport)                                                    \
-    X(1, PFNGLVIEWPORTINDEXEDFPROC, ViewportIndexedf)                                    \
-    X(1, PFNGLSCISSORPROC, Scissor)                                                      \
-    X(1, PFNGLDEPTHRANGEFPROC, DepthRangef)                                              \
-    X(1, PFNGLCULLFACEPROC, CullFace)                                                    \
-    X(1, PFNGLFRONTFACEPROC, FrontFace)                                                  \
-    X(1, PFNGLPROVOKINGVERTEXPROC, ProvokingVertex)                                      \
-    X(1, PFNGLPOLYGONOFFSETPROC, PolygonOffset)                                          \
-    X(1, PFNGLLINEWIDTHPROC, LineWidth)                                                  \
-    X(1, PFNGLMINSAMPLESHADINGPROC, MinSampleShading)                                    \
-    X(1, PFNGLSAMPLEMASKIPROC, SampleMaski)                                              \
-    X(1, PFNGLCLEARBUFFERFVPROC, ClearBufferfv)                                          \
-    X(1, PFNGLCLEARBUFFERUIVPROC, ClearBufferuiv)                                        \
-    X(1, PFNGLCLEARBUFFERIVPROC, ClearBufferiv)                                          \
-    X(1, PFNGLCLEARBUFFERFIPROC, ClearBufferfi)                                          \
-    X(1, PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate)                                  \
-    X(1, PFNGLBLENDFUNCSEPARATEIPROC, BlendFuncSeparatei)                                \
-    X(1, PFNGLBLENDEQUATIONSEPARATEPROC, BlendEquationSeparate)                          \
-    X(1, PFNGLBLENDEQUATIONSEPARATEIPROC, BlendEquationSeparatei)                        \
-    X(1, PFNGLBLENDCOLORPROC, BlendColor)                                                \
-    X(1, PFNGLCOLORMASKPROC, ColorMask)                                                  \
-    X(1, PFNGLCOLORMASKIPROC, ColorMaski)                                                \
-    X(1, PFNGLDEPTHFUNCPROC, DepthFunc)                                                  \
-    X(1, PFNGLDEPTHMASKPROC, DepthMask)                                                  \
-    X(1, PFNGLSTENCILFUNCSEPARATEPROC, StencilFuncSeparate)                              \
-    X(1, PFNGLSTENCILOPSEPARATEPROC, StencilOpSeparate)                                  \
-    X(1, PFNGLSTENCILMASKSEPARATEPROC, StencilMaskSeparate)                              \
-    /* buffers */                                                                        \
-    X(1, PFNGLGENBUFFERSPROC, GenBuffers)                                                \
-    X(1, PFNGLDELETEBUFFERSPROC, DeleteBuffers)                                          \
-    X(1, PFNGLBINDBUFFERPROC, BindBuffer)                                                \
-    X(1, PFNGLBINDBUFFERRANGEPROC, BindBufferRange)                                      \
-    X(1, PFNGLBINDBUFFERBASEPROC, BindBufferBase)                                        \
-    X(1, PFNGLBUFFERDATAPROC, BufferData)                                                \
-    X(1, PFNGLBUFFERSUBDATAPROC, BufferSubData)                                          \
-    X(1, PFNGLMAPBUFFERRANGEPROC, MapBufferRange)                                        \
-    X(1, PFNGLUNMAPBUFFERPROC, UnmapBuffer)                                              \
-    X(1, PFNGLFLUSHMAPPEDBUFFERRANGEPROC, FlushMappedBufferRange)                        \
-    X(1, PFNGLCOPYBUFFERSUBDATAPROC, CopyBufferSubData)                                  \
-    X(1, PFNGLGETBUFFERSUBDATAPROC, GetBufferSubData)                                    \
-    /* textures and samplers */                                                          \
-    X(1, PFNGLGENTEXTURESPROC, GenTextures)                                              \
-    X(1, PFNGLDELETETEXTURESPROC, DeleteTextures)                                        \
-    X(1, PFNGLBINDTEXTUREPROC, BindTexture)                                              \
-    X(1, PFNGLACTIVETEXTUREPROC, ActiveTexture)                                          \
-    X(1, PFNGLTEXSTORAGE2DPROC, TexStorage2D)                                            \
-    X(1, PFNGLTEXSTORAGE2DMULTISAMPLEPROC, TexStorage2DMultisample)                      \
-    X(1, PFNGLTEXSUBIMAGE2DPROC, TexSubImage2D)                                          \
-    X(1, PFNGLCOMPRESSEDTEXSUBIMAGE2DPROC, CompressedTexSubImage2D)                      \
-    X(1, PFNGLTEXPARAMETERIPROC, TexParameteri)                                          \
-    X(1, PFNGLTEXPARAMETERFPROC, TexParameterf)                                          \
-    X(1, PFNGLTEXTUREVIEWPROC, TextureView)                                              \
-    X(1, PFNGLCOPYIMAGESUBDATAPROC, CopyImageSubData)                                    \
-    X(1, PFNGLGETINTERNALFORMATIVPROC, GetInternalformativ)                              \
-    X(1, PFNGLBINDIMAGETEXTUREPROC, BindImageTexture)                                    \
-    X(1, PFNGLGETTEXIMAGEPROC, GetTexImage)                                              \
-    X(1, PFNGLGENSAMPLERSPROC, GenSamplers)                                              \
-    X(1, PFNGLDELETESAMPLERSPROC, DeleteSamplers)                                        \
-    X(1, PFNGLBINDSAMPLERPROC, BindSampler)                                              \
-    X(1, PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri)                                  \
-    X(1, PFNGLSAMPLERPARAMETERFPROC, SamplerParameterf)                                  \
-    /* framebuffers */                                                                   \
-    X(1, PFNGLGENFRAMEBUFFERSPROC, GenFramebuffers)                                      \
-    X(1, PFNGLDELETEFRAMEBUFFERSPROC, DeleteFramebuffers)                                \
-    X(1, PFNGLBINDFRAMEBUFFERPROC, BindFramebuffer)                                      \
-    X(1, PFNGLFRAMEBUFFERTEXTURE2DPROC, FramebufferTexture2D)                            \
-    X(1, PFNGLFRAMEBUFFERTEXTUREPROC, FramebufferTexture)                                \
-    X(1, PFNGLFRAMEBUFFERPARAMETERIPROC, FramebufferParameteri)                          \
-    X(1, PFNGLCHECKFRAMEBUFFERSTATUSPROC, CheckFramebufferStatus)                        \
-    X(1, PFNGLDRAWBUFFERSPROC, DrawBuffers)                                              \
-    X(1, PFNGLDRAWBUFFERPROC, DrawBuffer)                                                \
-    X(1, PFNGLREADBUFFERPROC, ReadBuffer)                                                \
-    X(1, PFNGLBLITFRAMEBUFFERPROC, BlitFramebuffer)                                      \
-    X(1, PFNGLINVALIDATEFRAMEBUFFERPROC, InvalidateFramebuffer)                          \
-    X(1, PFNGLINVALIDATESUBFRAMEBUFFERPROC, InvalidateSubFramebuffer)                    \
-    X(1, PFNGLREADPIXELSPROC, ReadPixels)                                                \
-    /* programs (separable) and program pipelines */                                     \
-    X(1, PFNGLCREATESHADERPROGRAMVPROC, CreateShaderProgramv)                            \
-    X(1, PFNGLGETPROGRAMIVPROC, GetProgramiv)                                            \
-    X(1, PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog)                                  \
-    X(1, PFNGLGETPROGRAMINTERFACEIVPROC, GetProgramInterfaceiv)                          \
-    X(1, PFNGLGETPROGRAMRESOURCEIVPROC, GetProgramResourceiv)                            \
-    X(1, PFNGLDELETEPROGRAMPROC, DeleteProgram)                                          \
-    X(1, PFNGLUSEPROGRAMPROC, UseProgram)                                                \
-    X(1, PFNGLGENPROGRAMPIPELINESPROC, GenProgramPipelines)                              \
-    X(1, PFNGLDELETEPROGRAMPIPELINESPROC, DeleteProgramPipelines)                        \
-    X(1, PFNGLBINDPROGRAMPIPELINEPROC, BindProgramPipeline)                              \
-    X(1, PFNGLUSEPROGRAMSTAGESPROC, UseProgramStages)                                    \
-    X(1, PFNGLVALIDATEPROGRAMPIPELINEPROC, ValidateProgramPipeline)                      \
-    X(1, PFNGLGETPROGRAMPIPELINEIVPROC, GetProgramPipelineiv)                            \
-    X(1, PFNGLGETPROGRAMPIPELINEINFOLOGPROC, GetProgramPipelineInfoLog)                  \
-    /* vertex input (ARB_vertex_attrib_binding, 4.3) */                                  \
-    X(1, PFNGLGENVERTEXARRAYSPROC, GenVertexArrays)                                      \
-    X(1, PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays)                                \
-    X(1, PFNGLBINDVERTEXARRAYPROC, BindVertexArray)                                      \
-    X(1, PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray)                      \
-    X(1, PFNGLDISABLEVERTEXATTRIBARRAYPROC, DisableVertexAttribArray)                    \
-    X(1, PFNGLVERTEXATTRIBFORMATPROC, VertexAttribFormat)                                \
-    X(1, PFNGLVERTEXATTRIBIFORMATPROC, VertexAttribIFormat)                              \
-    X(1, PFNGLVERTEXATTRIBBINDINGPROC, VertexAttribBinding)                              \
-    X(1, PFNGLVERTEXBINDINGDIVISORPROC, VertexBindingDivisor)                            \
-    X(1, PFNGLBINDVERTEXBUFFERPROC, BindVertexBuffer)                                    \
-    /* draws */                                                                          \
-    X(1, PFNGLDRAWARRAYSPROC, DrawArrays)                                                \
-    X(1, PFNGLDRAWARRAYSINSTANCEDPROC, DrawArraysInstanced)                              \
-    X(1, PFNGLDRAWARRAYSINSTANCEDBASEINSTANCEPROC, DrawArraysInstancedBaseInstance)      \
-    X(1, PFNGLDRAWELEMENTSBASEVERTEXPROC, DrawElementsBaseVertex)                        \
-    X(1, PFNGLDRAWELEMENTSINSTANCEDBASEVERTEXPROC, DrawElementsInstancedBaseVertex)      \
-    X(1, PFNGLDRAWELEMENTSINSTANCEDBASEVERTEXBASEINSTANCEPROC,                           \
-      DrawElementsInstancedBaseVertexBaseInstance)                                       \
-    /* synchronisation */                                                                \
-    X(1, PFNGLFENCESYNCPROC, FenceSync)                                                  \
-    X(1, PFNGLCLIENTWAITSYNCPROC, ClientWaitSync)                                        \
-    X(1, PFNGLWAITSYNCPROC, WaitSync)                                                    \
-    X(1, PFNGLDELETESYNCPROC, DeleteSync)                                                \
-    X(1, PFNGLGETSYNCIVPROC, GetSynciv)                                                  \
-    X(1, PFNGLMEMORYBARRIERPROC, MemoryBarrier)                                          \
-    /* queries (ARB_timer_query, 3.3) */                                                 \
-    X(1, PFNGLGENQUERIESPROC, GenQueries)                                                \
-    X(1, PFNGLDELETEQUERIESPROC, DeleteQueries)                                          \
-    X(1, PFNGLQUERYCOUNTERPROC, QueryCounter)                                            \
-    X(1, PFNGLGETQUERYOBJECTIVPROC, GetQueryObjectiv)                                    \
-    X(1, PFNGLGETQUERYOBJECTUI64VPROC, GetQueryObjectui64v)                              \
-    /* KHR_debug (4.3) */                                                                \
-    X(1, PFNGLDEBUGMESSAGECALLBACKPROC, DebugMessageCallback)                            \
-    X(1, PFNGLDEBUGMESSAGECONTROLPROC, DebugMessageControl)                              \
-    X(1, PFNGLDEBUGMESSAGEINSERTPROC, DebugMessageInsert)                                \
-    X(1, PFNGLPUSHDEBUGGROUPPROC, PushDebugGroup)                                        \
-    X(1, PFNGLPOPDEBUGGROUPPROC, PopDebugGroup)                                          \
-    X(1, PFNGLOBJECTLABELPROC, ObjectLabel)                                              \
-    /* later than 4.3: ARB_clip_control and ARB_texture_barrier (4.5),                   \
-     * ARB_buffer_storage (4.4), KHR_parallel_shader_compile; gl_device.c                \
-     * and gl_compile.c check them */                                                    \
-    X(0, PFNGLCLIPCONTROLPROC, ClipControl)                                              \
-    X(0, PFNGLBUFFERSTORAGEPROC, BufferStorage)                                          \
-    X(0, PFNGLTEXTUREBARRIERPROC, TextureBarrier)                                        \
-    X(0, PFNGLBINDBUFFERSRANGEPROC, BindBuffersRange)                                    \
-    X(0, PFNGLMAXSHADERCOMPILERTHREADSKHRPROC, MaxShaderCompilerThreadsKHR)
+#define GL_FUNCS(X)                                                                                \
+    /* state and queries */                                                                        \
+    X(1, GLES_R, GLES_NONE, PFNGLGETSTRINGPROC, GetString)                                         \
+    X(1, GLES_R, GLES_NONE, PFNGLGETSTRINGIPROC, GetStringi)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLGETINTEGERVPROC, GetIntegerv)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLGETINTEGER64VPROC, GetInteger64v)                                 \
+    X(1, GLES_N, GLES_NONE, PFNGLGETINTEGERI_VPROC, GetIntegeri_v)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLGETFLOATVPROC, GetFloatv)                                         \
+    X(1, GLES_R, GLES_NONE, PFNGLGETERRORPROC, GetError)                                           \
+    X(1, GLES_R, GLES_NONE, PFNGLENABLEPROC, Enable)                                               \
+    X(1, GLES_R, GLES_NONE, PFNGLDISABLEPROC, Disable)                                             \
+    X(1, GLES_32, GLES_DBI, PFNGLENABLEIPROC, Enablei)                                             \
+    X(1, GLES_32, GLES_DBI, PFNGLDISABLEIPROC, Disablei)                                           \
+    X(1, GLES_R, GLES_NONE, PFNGLISENABLEDPROC, IsEnabled)                                         \
+    X(1, GLES_R, GLES_NONE, PFNGLFINISHPROC, Finish)                                               \
+    X(1, GLES_R, GLES_NONE, PFNGLFLUSHPROC, Flush)                                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLPIXELSTOREIPROC, PixelStorei)                                     \
+    X(1, GLES_N, GLES_NONE, PFNGLHINTPROC, Hint)                                                   \
+    /* rasterizer, viewport, output merger */                                                      \
+    X(1, GLES_R, GLES_NONE, PFNGLVIEWPORTPROC, Viewport)                                           \
+    X(1, GLES_X, GLES_VPA, PFNGLVIEWPORTINDEXEDFPROC, ViewportIndexedf)                            \
+    X(1, GLES_R, GLES_NONE, PFNGLSCISSORPROC, Scissor)                                             \
+    X(1, GLES_R, GLES_NONE, PFNGLDEPTHRANGEFPROC, DepthRangef)                                     \
+    X(1, GLES_N, GLES_NONE, PFNGLCULLFACEPROC, CullFace)                                           \
+    X(1, GLES_N, GLES_NONE, PFNGLFRONTFACEPROC, FrontFace)                                         \
+    X(1, GLES_N, GLES_NONE, PFNGLPROVOKINGVERTEXPROC, ProvokingVertex)                             \
+    X(1, GLES_N, GLES_NONE, PFNGLPOLYGONOFFSETPROC, PolygonOffset)                                 \
+    X(1, GLES_N, GLES_NONE, PFNGLLINEWIDTHPROC, LineWidth)                                         \
+    X(1, GLES_N, GLES_NONE, PFNGLMINSAMPLESHADINGPROC, MinSampleShading)                           \
+    X(1, GLES_N, GLES_NONE, PFNGLSAMPLEMASKIPROC, SampleMaski)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLCLEARBUFFERFVPROC, ClearBufferfv)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLCLEARBUFFERUIVPROC, ClearBufferuiv)                               \
+    X(1, GLES_R, GLES_NONE, PFNGLCLEARBUFFERIVPROC, ClearBufferiv)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLCLEARBUFFERFIPROC, ClearBufferfi)                                 \
+    X(1, GLES_N, GLES_NONE, PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate)                         \
+    X(1, GLES_32, GLES_DBI, PFNGLBLENDFUNCSEPARATEIPROC, BlendFuncSeparatei)                       \
+    X(1, GLES_N, GLES_NONE, PFNGLBLENDEQUATIONSEPARATEPROC, BlendEquationSeparate)                 \
+    X(1, GLES_32, GLES_DBI, PFNGLBLENDEQUATIONSEPARATEIPROC, BlendEquationSeparatei)               \
+    X(1, GLES_R, GLES_NONE, PFNGLBLENDCOLORPROC, BlendColor)                                       \
+    X(1, GLES_N, GLES_NONE, PFNGLCOLORMASKPROC, ColorMask)                                         \
+    X(1, GLES_32, GLES_DBI, PFNGLCOLORMASKIPROC, ColorMaski)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLDEPTHFUNCPROC, DepthFunc)                                         \
+    X(1, GLES_R, GLES_NONE, PFNGLDEPTHMASKPROC, DepthMask)                                         \
+    X(1, GLES_R, GLES_NONE, PFNGLSTENCILFUNCSEPARATEPROC, StencilFuncSeparate)                     \
+    X(1, GLES_R, GLES_NONE, PFNGLSTENCILOPSEPARATEPROC, StencilOpSeparate)                         \
+    X(1, GLES_R, GLES_NONE, PFNGLSTENCILMASKSEPARATEPROC, StencilMaskSeparate)                     \
+    /* buffers */                                                                                  \
+    X(1, GLES_R, GLES_NONE, PFNGLGENBUFFERSPROC, GenBuffers)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETEBUFFERSPROC, DeleteBuffers)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDBUFFERPROC, BindBuffer)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDBUFFERRANGEPROC, BindBufferRange)                             \
+    X(1, GLES_N, GLES_NONE, PFNGLBINDBUFFERBASEPROC, BindBufferBase)                               \
+    X(1, GLES_R, GLES_NONE, PFNGLBUFFERDATAPROC, BufferData)                                       \
+    X(1, GLES_N, GLES_NONE, PFNGLBUFFERSUBDATAPROC, BufferSubData)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLMAPBUFFERRANGEPROC, MapBufferRange)                               \
+    X(1, GLES_R, GLES_NONE, PFNGLUNMAPBUFFERPROC, UnmapBuffer)                                     \
+    X(1, GLES_N, GLES_NONE, PFNGLFLUSHMAPPEDBUFFERRANGEPROC, FlushMappedBufferRange)               \
+    X(1, GLES_R, GLES_NONE, PFNGLCOPYBUFFERSUBDATAPROC, CopyBufferSubData)                         \
+    X(1, GLES_N, GLES_NONE, PFNGLGETBUFFERSUBDATAPROC, GetBufferSubData)                           \
+    /* textures and samplers */                                                                    \
+    X(1, GLES_R, GLES_NONE, PFNGLGENTEXTURESPROC, GenTextures)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETETEXTURESPROC, DeleteTextures)                               \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDTEXTUREPROC, BindTexture)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLACTIVETEXTUREPROC, ActiveTexture)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLTEXSTORAGE2DPROC, TexStorage2D)                                   \
+    X(1, GLES_R, GLES_NONE, PFNGLTEXSTORAGE2DMULTISAMPLEPROC, TexStorage2DMultisample)             \
+    X(1, GLES_R, GLES_NONE, PFNGLTEXSUBIMAGE2DPROC, TexSubImage2D)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLCOMPRESSEDTEXSUBIMAGE2DPROC, CompressedTexSubImage2D)             \
+    X(1, GLES_R, GLES_NONE, PFNGLTEXPARAMETERIPROC, TexParameteri)                                 \
+    X(1, GLES_N, GLES_NONE, PFNGLTEXPARAMETERFPROC, TexParameterf)                                 \
+    X(1, GLES_X, GLES_VIEW, PFNGLTEXTUREVIEWPROC, TextureView)                                     \
+    X(1, GLES_32, GLES_COPY, PFNGLCOPYIMAGESUBDATAPROC, CopyImageSubData)                          \
+    X(1, GLES_R, GLES_NONE, PFNGLGETINTERNALFORMATIVPROC, GetInternalformativ)                     \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDIMAGETEXTUREPROC, BindImageTexture)                           \
+    X(1, GLES_N, GLES_NONE, PFNGLGETTEXIMAGEPROC, GetTexImage)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLGENSAMPLERSPROC, GenSamplers)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETESAMPLERSPROC, DeleteSamplers)                               \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDSAMPLERPROC, BindSampler)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri)                         \
+    X(1, GLES_R, GLES_NONE, PFNGLSAMPLERPARAMETERFPROC, SamplerParameterf)                         \
+    /* framebuffers */                                                                             \
+    X(1, GLES_R, GLES_NONE, PFNGLGENFRAMEBUFFERSPROC, GenFramebuffers)                             \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETEFRAMEBUFFERSPROC, DeleteFramebuffers)                       \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDFRAMEBUFFERPROC, BindFramebuffer)                             \
+    X(1, GLES_R, GLES_NONE, PFNGLFRAMEBUFFERTEXTURE2DPROC, FramebufferTexture2D)                   \
+    X(1, GLES_N, GLES_NONE, PFNGLFRAMEBUFFERTEXTUREPROC, FramebufferTexture)                       \
+    X(1, GLES_R, GLES_NONE, PFNGLFRAMEBUFFERPARAMETERIPROC, FramebufferParameteri)                 \
+    X(1, GLES_R, GLES_NONE, PFNGLCHECKFRAMEBUFFERSTATUSPROC, CheckFramebufferStatus)               \
+    X(1, GLES_R, GLES_NONE, PFNGLDRAWBUFFERSPROC, DrawBuffers)                                     \
+    X(1, GLES_N, GLES_NONE, PFNGLDRAWBUFFERPROC, DrawBuffer)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLREADBUFFERPROC, ReadBuffer)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLBLITFRAMEBUFFERPROC, BlitFramebuffer)                             \
+    X(1, GLES_R, GLES_NONE, PFNGLINVALIDATEFRAMEBUFFERPROC, InvalidateFramebuffer)                 \
+    X(1, GLES_N, GLES_NONE, PFNGLINVALIDATESUBFRAMEBUFFERPROC, InvalidateSubFramebuffer)           \
+    X(1, GLES_R, GLES_NONE, PFNGLREADPIXELSPROC, ReadPixels)                                       \
+    /* programs (separable) and program pipelines */                                               \
+    X(1, GLES_R, GLES_NONE, PFNGLCREATESHADERPROGRAMVPROC, CreateShaderProgramv)                   \
+    X(1, GLES_R, GLES_NONE, PFNGLGETPROGRAMIVPROC, GetProgramiv)                                   \
+    X(1, GLES_R, GLES_NONE, PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog)                         \
+    X(1, GLES_R, GLES_NONE, PFNGLGETPROGRAMINTERFACEIVPROC, GetProgramInterfaceiv)                 \
+    X(1, GLES_R, GLES_NONE, PFNGLGETPROGRAMRESOURCEIVPROC, GetProgramResourceiv)                   \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETEPROGRAMPROC, DeleteProgram)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLUSEPROGRAMPROC, UseProgram)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLGENPROGRAMPIPELINESPROC, GenProgramPipelines)                     \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETEPROGRAMPIPELINESPROC, DeleteProgramPipelines)               \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDPROGRAMPIPELINEPROC, BindProgramPipeline)                     \
+    X(1, GLES_R, GLES_NONE, PFNGLUSEPROGRAMSTAGESPROC, UseProgramStages)                           \
+    X(1, GLES_N, GLES_NONE, PFNGLVALIDATEPROGRAMPIPELINEPROC, ValidateProgramPipeline)             \
+    X(1, GLES_N, GLES_NONE, PFNGLGETPROGRAMPIPELINEIVPROC, GetProgramPipelineiv)                   \
+    X(1, GLES_N, GLES_NONE, PFNGLGETPROGRAMPIPELINEINFOLOGPROC, GetProgramPipelineInfoLog)         \
+    /* vertex input (ARB_vertex_attrib_binding, 4.3) */                                            \
+    X(1, GLES_R, GLES_NONE, PFNGLGENVERTEXARRAYSPROC, GenVertexArrays)                             \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays)                       \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDVERTEXARRAYPROC, BindVertexArray)                             \
+    X(1, GLES_R, GLES_NONE, PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray)             \
+    X(1, GLES_N, GLES_NONE, PFNGLDISABLEVERTEXATTRIBARRAYPROC, DisableVertexAttribArray)           \
+    X(1, GLES_R, GLES_NONE, PFNGLVERTEXATTRIBFORMATPROC, VertexAttribFormat)                       \
+    X(1, GLES_R, GLES_NONE, PFNGLVERTEXATTRIBIFORMATPROC, VertexAttribIFormat)                     \
+    X(1, GLES_R, GLES_NONE, PFNGLVERTEXATTRIBBINDINGPROC, VertexAttribBinding)                     \
+    X(1, GLES_R, GLES_NONE, PFNGLVERTEXBINDINGDIVISORPROC, VertexBindingDivisor)                   \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDVERTEXBUFFERPROC, BindVertexBuffer)                           \
+    /* draws */                                                                                    \
+    X(1, GLES_R, GLES_NONE, PFNGLDRAWARRAYSPROC, DrawArrays)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLDRAWARRAYSINSTANCEDPROC, DrawArraysInstanced)                     \
+    X(1, GLES_N, GLES_NONE, PFNGLDRAWARRAYSINSTANCEDBASEINSTANCEPROC,                              \
+      DrawArraysInstancedBaseInstance)                                                             \
+    X(1, GLES_32, GLES_BV, PFNGLDRAWELEMENTSBASEVERTEXPROC, DrawElementsBaseVertex)                \
+    X(1, GLES_32, GLES_BV, PFNGLDRAWELEMENTSINSTANCEDBASEVERTEXPROC,                               \
+      DrawElementsInstancedBaseVertex)                                                             \
+    X(1, GLES_N, GLES_NONE, PFNGLDRAWELEMENTSINSTANCEDBASEVERTEXBASEINSTANCEPROC,                  \
+      DrawElementsInstancedBaseVertexBaseInstance)                                                 \
+    /* synchronisation */                                                                          \
+    X(1, GLES_R, GLES_NONE, PFNGLFENCESYNCPROC, FenceSync)                                         \
+    X(1, GLES_R, GLES_NONE, PFNGLCLIENTWAITSYNCPROC, ClientWaitSync)                               \
+    X(1, GLES_N, GLES_NONE, PFNGLWAITSYNCPROC, WaitSync)                                           \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETESYNCPROC, DeleteSync)                                       \
+    X(1, GLES_N, GLES_NONE, PFNGLGETSYNCIVPROC, GetSynciv)                                         \
+    X(1, GLES_R, GLES_NONE, PFNGLMEMORYBARRIERPROC, MemoryBarrier)                                 \
+    /* queries (ARB_timer_query, 3.3) */                                                           \
+    X(1, GLES_R, GLES_NONE, PFNGLGENQUERIESPROC, GenQueries)                                       \
+    X(1, GLES_R, GLES_NONE, PFNGLDELETEQUERIESPROC, DeleteQueries)                                 \
+    X(1, GLES_X, GLES_TQ, PFNGLQUERYCOUNTERPROC, QueryCounter)                                     \
+    X(1, GLES_R, GLES_NONE, PFNGLGETQUERYOBJECTUIVPROC, GetQueryObjectuiv)                         \
+    X(1, GLES_X, GLES_TQ, PFNGLGETQUERYOBJECTUI64VPROC, GetQueryObjectui64v)                       \
+    /* KHR_debug (4.3) */                                                                          \
+    X(1, GLES_32, GLES_DBG, PFNGLDEBUGMESSAGECALLBACKPROC, DebugMessageCallback)                   \
+    X(1, GLES_32, GLES_DBG, PFNGLDEBUGMESSAGECONTROLPROC, DebugMessageControl)                     \
+    X(1, GLES_N, GLES_NONE, PFNGLDEBUGMESSAGEINSERTPROC, DebugMessageInsert)                       \
+    X(1, GLES_32, GLES_DBG, PFNGLPUSHDEBUGGROUPPROC, PushDebugGroup)                               \
+    X(1, GLES_32, GLES_DBG, PFNGLPOPDEBUGGROUPPROC, PopDebugGroup)                                 \
+    X(1, GLES_32, GLES_DBG, PFNGLOBJECTLABELPROC, ObjectLabel)                                     \
+    /* later than 4.3: ARB_clip_control and ARB_texture_barrier (4.5),                             \
+     * ARB_buffer_storage (4.4), KHR_parallel_shader_compile; gl_device.c                          \
+     * and gl_compile.c check them */                                                              \
+    X(0, GLES_X, GLES_CLIP, PFNGLCLIPCONTROLPROC, ClipControl)                                     \
+    X(0, GLES_X, GLES_BUF, PFNGLBUFFERSTORAGEPROC, BufferStorage)                                  \
+    X(0, GLES_N, GLES_NONE, PFNGLTEXTUREBARRIERPROC, TextureBarrier)                               \
+    X(0, GLES_N, GLES_NONE, PFNGLBINDBUFFERSRANGEPROC, BindBuffersRange)                           \
+    X(0, GLES_X, GLES_PSC, PFNGLMAXSHADERCOMPILERTHREADSKHRPROC, MaxShaderCompilerThreadsKHR)
 /* clang-format on */
 
-#define GL__FIELD(req, type, name) type name;
+#define GL__FIELD(req, es, ext, type, name) type name;
 
 typedef struct GlFuncs {
     GL_FUNCS(GL__FIELD)
@@ -201,6 +239,22 @@ extern GlFuncs rhi_gl_funcs;
  * so the version check can run before the caller clears them
  * (gl_loader_clear).  *optionalMissing counts the optional ones left NULL. */
 bool gl_loader_load(unsigned *optionalMissing);
+/* The OpenGL ES column (an ES context current): the GLES_R entries by their
+ * plain names, then GL_MAJOR_VERSION / GL_MINOR_VERSION read through them
+ * into *major, *minor, then the GLES_32 entries (plain names on 3.2, else
+ * the first extension hasExt says the driver offers, its suffix appended)
+ * and the GLES_X entries (by extension only); GLES_N entries stay NULL.
+ * False when a GLES_R entry, or a GLES_32 one on a 3.2 context, is missing:
+ * "rhi_gl: the driver has no glName (OpenGL ES 3.1 core)" names each (the
+ * first 8).  *optionalMissing counts the GLES_32 / GLES_X entries left NULL,
+ * *absent the GLES_N ones (both may be NULL).  hasExt takes the full name
+ * ("GL_EXT_copy_image"). */
+bool gl_loader_load_es(bool (*hasExt)(const char *name), int *major, int *minor,
+                       unsigned *optionalMissing, unsigned *absent);
+/* The tests' resolver for gl_loader_load_es (rhi_gl_loader_es_test: a
+ * driver that, like Mesa's EGL, answers any name); NULL: SDL's
+ * SDL_GL_GetProcAddress again. */
+void gl_loader_set_resolver(SDL_FunctionPointer (*resolve)(const char *name));
 /* Clears every entry point (rhi_shutdown). */
 void gl_loader_clear(void);
 /* How many entry points GL_FUNCS lists (the test and the log line). */

@@ -11,6 +11,7 @@
  * first draw), so rhi_create_pipelines makes its batch on the calling
  * thread. */
 #include "gl_internal.h"
+#include "gl_es_iface.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -295,9 +296,18 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     const uint64_t t0 = gl_now_ns();
     gl_check("before rhi_create_pipeline");
 
+    /* OpenGL ES: the two programs' varyings made to match (gl_es_iface.h),
+       and a fragment program where the pipeline has none */
+    GLuint vsProg = vs->program, fsProg = fs ? fs->program : 0u;
+    if (gl_profile_es() && !gl_es_pair_programs(d->vertex.id, vs, fs ? d->fragment.id : 0u, fs,
+                                                name, &vsProg, &fsProg)) {
+        d3dp_pool_release(&g_gl.pipelines, id);
+        gl_pipe_failed(GL_NO_ERROR);
+        return out;
+    }
     glf.GenProgramPipelines(1, &p->ppo);
-    glf.UseProgramStages(p->ppo, GL_VERTEX_SHADER_BIT, vs->program);
-    glf.UseProgramStages(p->ppo, GL_FRAGMENT_SHADER_BIT, fs ? fs->program : 0u);
+    glf.UseProgramStages(p->ppo, GL_VERTEX_SHADER_BIT, vsProg);
+    glf.UseProgramStages(p->ppo, GL_FRAGMENT_SHADER_BIT, fsProg);
 
     /* the vertex layout; the VAO bound before is bound again after */
     GLint prevVao = 0;
@@ -331,7 +341,7 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
         gl_pipe_failed(err);
         return out;
     }
-    gl_check_inputs(d, vs->program, name);
+    gl_check_inputs(d, vsProg, name);
 
     p->mode = s_topology[d->topology];
     memcpy(p->blend, d->blend, sizeof(p->blend));
@@ -439,4 +449,171 @@ bool rhi_create_pipelines_end(RhiPipelineJobs *jobs, bool wait, RhiPipeline *out
     (void)ms;
     (void)threads;
     return false;
+}
+
+/* ---------------------------------------------------------- OpenGL ES
+ * gl_internal.h gl_es_pair_programs: one entry per (vertex, fragment)
+ * shader pair a pipeline was made of, with the programs it draws with:
+ * the shaders' own where their varyings match, else padded copies
+ * (gl_es_iface.h) the entry owns. */
+typedef struct GlEsPair {
+    uint32_t vsId, fsId;
+    GLuint vsProg, fsProg;
+    bool ownVs, ownFs;
+} GlEsPair;
+
+static GlEsPair *s_esPairs;
+static uint32_t s_esPairCount, s_esPairCap;
+static uint32_t s_esPadded;
+
+static GLuint gl_es_pad_compile(GLenum type, const char *text, const GlEsVarying *add, int n,
+                                bool asOutputs, const char *name)
+{
+    char *padded = gl_es_iface_pad(text, add, n, asOutputs);
+    if (!padded) {
+        GL_LOG("pipeline %s: no memory for the matched varyings", name);
+        return 0;
+    }
+    GLint linked = GL_FALSE;
+    char log[1024];
+    log[0] = '\0';
+    const GLuint p = gl_compile_program(type, padded, name, &linked, log, sizeof(log), 0u);
+    if (!p || linked != GL_TRUE) {
+        GL_LOG("pipeline %s: the %s program with matched varyings was not made: %s", name,
+               type == GL_VERTEX_SHADER ? "vertex" : "fragment", log[0] ? log : "no log");
+        if (p) {
+            glf.DeleteProgram(p);
+        }
+        return 0;
+    }
+    return p;
+}
+
+bool gl_es_pair_programs(uint32_t vsId, const GlShader *vs, uint32_t fsId, const GlShader *fs,
+                         const char *name, GLuint *vsProg, GLuint *fsProg)
+{
+    for (uint32_t i = 0; i < s_esPairCount; i++) {
+        if (s_esPairs[i].vsId == vsId && s_esPairs[i].fsId == fsId) {
+            *vsProg = s_esPairs[i].vsProg;
+            *fsProg = s_esPairs[i].fsProg;
+            return true;
+        }
+    }
+    if (!vs->esText) {
+        return true; /* nothing to pair from: the programs as they are */
+    }
+    const char *fsText = fs ? fs->esText : gl_es_iface_empty_fragment;
+    if (!fsText) {
+        return true;
+    }
+    GlEsVarying outs[GL_ES_IFACE_MAX], ins[GL_ES_IFACE_MAX];
+    GlEsVarying addFs[GL_ES_IFACE_MAX], addVs[GL_ES_IFACE_MAX];
+    const int no = gl_es_iface_list(vs->esText, true, outs, GL_ES_IFACE_MAX);
+    const int ni = gl_es_iface_list(fsText, false, ins, GL_ES_IFACE_MAX);
+    int nf = 0, nv = 0;
+    for (int o = 0; o < no; o++) {
+        int match = -1;
+        for (int i = 0; i < ni && match < 0; i++) {
+            match = ins[i].location == outs[o].location ? i : -1;
+        }
+        if (match < 0) {
+            addFs[nf++] = outs[o];
+        } else if (gl_es_iface_differs(&outs[o], &ins[match]) != 0) {
+            GL_LOG("pipeline %s: the varyings at location %d differ (vertex \"%s\", fragment "
+                   "\"%s\"): OpenGL ES fails its draws",
+                   name, outs[o].location, outs[o].line, ins[match].line);
+        }
+    }
+    for (int i = 0; i < ni; i++) {
+        bool found = false;
+        for (int o = 0; o < no && !found; o++) {
+            found = outs[o].location == ins[i].location;
+        }
+        if (!found) {
+            addVs[nv++] = ins[i];
+        }
+    }
+    GlEsPair e;
+    memset(&e, 0, sizeof(e));
+    e.vsId = vsId;
+    e.fsId = fsId;
+    e.vsProg = vs->program;
+    e.fsProg = fs ? fs->program : 0u;
+    if (nv > 0) {
+        e.vsProg = gl_es_pad_compile(GL_VERTEX_SHADER, vs->esText, addVs, nv, true, name);
+        e.ownVs = e.vsProg != 0;
+    }
+    if (nf > 0 || !fs) {
+        e.fsProg = gl_es_pad_compile(GL_FRAGMENT_SHADER, fsText, addFs, nf, false, name);
+        e.ownFs = e.fsProg != 0;
+    }
+    if (!e.vsProg || !e.fsProg) {
+        if (e.ownVs) {
+            glf.DeleteProgram(e.vsProg);
+        }
+        if (e.ownFs) {
+            glf.DeleteProgram(e.fsProg);
+        }
+        return false;
+    }
+    if (s_esPairCount == s_esPairCap) {
+        const uint32_t cap = s_esPairCap ? s_esPairCap * 2u : 64u;
+        GlEsPair *grown = realloc(s_esPairs, (size_t)cap * sizeof(GlEsPair));
+        if (!grown) {
+            GL_LOG("pipeline %s: no memory for the pairs of OpenGL ES programs", name);
+            if (e.ownVs) {
+                glf.DeleteProgram(e.vsProg);
+            }
+            if (e.ownFs) {
+                glf.DeleteProgram(e.fsProg);
+            }
+            return false;
+        }
+        s_esPairs = grown;
+        s_esPairCap = cap;
+    }
+    s_esPairs[s_esPairCount++] = e;
+    if ((nf > 0 || nv > 0) && s_esPadded++ == 0) {
+        GL_LOG("OpenGL ES: the stages' varyings matched by declaration (the first, pipeline %s: %d "
+               "declared unread in the fragment program, %d unwritten in the vertex program; "
+               "OpenGL ES fails a draw whose programs' varyings differ)",
+               name, nf, nv);
+    }
+    *vsProg = e.vsProg;
+    *fsProg = e.fsProg;
+    return true;
+}
+
+void gl_es_pairs_forget(uint32_t shaderId)
+{
+    for (uint32_t i = 0; i < s_esPairCount;) {
+        GlEsPair *e = &s_esPairs[i];
+        if (e->vsId != shaderId && e->fsId != shaderId) {
+            i++;
+            continue;
+        }
+        if (e->ownVs) {
+            gl_defer(GL_GARBAGE_PROGRAM, e->vsProg);
+        }
+        if (e->ownFs) {
+            gl_defer(GL_GARBAGE_PROGRAM, e->fsProg);
+        }
+        s_esPairs[i] = s_esPairs[--s_esPairCount];
+    }
+}
+
+void gl_es_pairs_release(void)
+{
+    for (uint32_t i = 0; i < s_esPairCount; i++) {
+        if (s_esPairs[i].ownVs && glf.DeleteProgram) {
+            glf.DeleteProgram(s_esPairs[i].vsProg);
+        }
+        if (s_esPairs[i].ownFs && glf.DeleteProgram) {
+            glf.DeleteProgram(s_esPairs[i].fsProg);
+        }
+    }
+    free(s_esPairs);
+    s_esPairs = NULL;
+    s_esPairCount = s_esPairCap = 0;
+    s_esPadded = 0;
 }
