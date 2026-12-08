@@ -571,6 +571,12 @@ static void trial_pump(void)
 
 void window_gfx_restart_pump(void)
 {
+#ifdef __ANDROID__
+    /* here, between two steps of the game on the host's own stack: an
+       exception a fiber's Java call left on this thread named and cleared
+       (before the restart's own calls, and before the thread's end) */
+    (void)ico_android_jni_clear_pending("at the window's pump");
+#endif
     switch (s_rs.step) {
     case RS_RESTART:
         restart_step();

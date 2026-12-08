@@ -535,6 +535,12 @@ if(Python3_FOUND)
     # build, no game)
     add_test(NAME android_build_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_android_build.py")
     add_test(NAME android_build_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_android_build.py" --selftest)
+    # Android's Java calls kept off the game's fiber stacks: the locale primed
+    # before the boot, the restart's call chain down to the host loop, its
+    # stack and pending-exception guard (tools/check_jni_stack.py; no build,
+    # no game)
+    add_test(NAME jni_stack_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_jni_stack.py")
+    add_test(NAME jni_stack_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_jni_stack.py" --selftest)
     # every script run with cmake -P opens with cmake_policy(VERSION 3.10), so the
     # int build's CMake 3.31 reads its conditions as CI's CMake 4 does
     # (tools/check_cmake_policy.py; no build, no game)

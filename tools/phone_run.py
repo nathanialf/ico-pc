@@ -1310,6 +1310,10 @@ def plan_es_switch(ph, args, steps):
     dest = os.path.join(args.out, args.label)
     os.makedirs(dest, exist_ok=True)
     ph.launch([["skip-opening"]], timeout=args.start_timeout)
+    # the title helper refuses the boot's stage 0 as "past the title"
+    # (frames_start's rule): the game's first stage waited for first
+    ph.wait(lambda s: s.get("stage") in ("opening", "title", "menu", "movie"),
+            "the boot reaching the opening or the title", args.start_timeout)
     _, st = ph.cmd(["title"], timeout=args.helper_timeout)
     run0 = st.get("run")
     steps.append("at the title (run %s)" % run0)
@@ -3398,6 +3402,8 @@ def gentle_stop(ph, dest, what, quit_words):
     except PhoneError as e2:
         words.append("no bench files pulled (%s)" % e2.msg)
     try:
+        if in_boot(ph):
+            raise PhoneError("usage", "still in the boot: no quit sent")
         ph.send(["quit"])
         ph.wait(lambda s: not ph.pid(), "the game to close", 30, running=False)
     except PhoneError:
@@ -3410,6 +3416,14 @@ def gentle_stop(ph, dest, what, quit_words):
     return what + ": " + "; ".join(words)
 
 
+def in_boot(ph):
+    """the game still in its boot (no Main tick yet, or its first stage not
+    reached): a quit then is not sent (a quit during the boot ended in a
+    crash on the phone); the app is stopped instead"""
+    st = ph.status() or {}
+    return num(st, "main_tick") <= 0 or st.get("stage_no") == "0"
+
+
 def stop_after_failure(ph):
     """after a failed run's status and files are taken: the game quit (its
     own quit first, then a force stop), so the phone is not left drawing at
@@ -3418,6 +3432,9 @@ def stop_after_failure(ph):
         ph.guard = False
         if not ph.pid():
             return "no game process left"
+        if in_boot(ph):
+            ph.shell("am force-stop %s" % APP, timeout=30)
+            return "then the game stopped (still in its boot: no quit sent)"
         try:
             ph.send(["quit"])
             ph.wait(lambda s: not ph.pid(), "the game to close", 30, running=False)

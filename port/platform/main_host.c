@@ -112,6 +112,7 @@
 #include "archive.h"
 #include "cdvd_host.h"
 #include "config.h"
+#include "sysconf.h" /* ico_sysconf_host_prime: the locale before the boot */
 #include "diag_host.h"
 #include "exit_bus.h" /* the AppImage's program files resident at the start (Linux) */
 #include "extract.h"
@@ -2819,6 +2820,10 @@ static int host_main(int argc, char **argv)
        (at_shutdown runs last first): the queue, then the client */
     ico_ra_host_live_start();
     at_shutdown(ico_ra_host_shutdown);
+    /* the system's locale asked here, on this thread's own stack: the game
+       asks it from a fiber (sceScfGetLanguage), where SDL's Android call
+       into Java is refused (sysconf.h ico_sysconf_host_prime) */
+    ico_sysconf_host_prime();
     ico_diag_milestone("boot starts (ico_host_init)");
     ico_host_init();
     ico_diag_milestone("boot ran until every thread waits");
