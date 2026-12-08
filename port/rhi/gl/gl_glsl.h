@@ -12,6 +12,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /* The text of a deflated GLSL stream (RhiShaderDesc.glsl, glslSize and
  * textSize), as a malloc'd NUL-terminated string the caller frees; NULL for
@@ -116,5 +117,72 @@ char *rhi_gl_glsl_es_for_version(char *text, int major, int minor, unsigned *nee
  * (gl_es_needs.h). */
 char *rhi_gl_glsl_es_for_device(char *text, int major, int minor, const char *gpuShader5,
                                 unsigned *needs, bool *rewritten);
+
+/* ---- the OpenGL ES column's replacements for a device that lacks a
+ * feature (docs/port/BACKENDS.md, "OpenGL ES", "Replacements"; each chosen
+ * from the device at the start, gl_es_needs.h CLS_REPLACE):
+ *   NOPERSPECTIVE  no GL_NV_shader_noperspective_interpolation: its
+ *                  #extension line dropped; a vertex text's noperspective
+ *                  outputs declared without the qualifier (perspective
+ *                  interpolation) and multiplied by gl_Position.w after
+ *                  its main; a fragment text's noperspective inputs read
+ *                  as <name>_ico_np and multiplied by gl_FragCoord.w before
+ *                  its main into a global <name>.  Perspective
+ *                  interpolation of v*w gives (sum b_i v_i) / (sum b_i /
+ *                  w_i) with b_i the screen-space weights, and
+ *                  gl_FragCoord.w is sum b_i / w_i (1/w interpolated in
+ *                  screen space), so the product is sum b_i v_i: the
+ *                  screen-linear value noperspective gives.  Each product
+ *                  through a `precise` temporary.
+ *   VERTEX_BLOCKS  a vertex text declaring more storage blocks than the
+ *                  device's vertex limit (f->vertexBlocks): each block
+ *                  (only `readonly buffer X { uvec4 _m0[]; } name;`, the
+ *                  table's one form) becomes an RGBA32UI texture at unit
+ *                  f->unitBase + its binding and a uint at uniform location
+ *                  f->locationBase + its binding (the bound range's first
+ *                  element), and each `name._m0[i]` a texelFetch of element
+ *                  base + i at (j & (2^texShift - 1), j >> texShift) through
+ *                  ico_vsb_fetch<binding>(uint(i)).
+ *   DEPTH_REMAP    no GL_EXT_clip_control (depth -1..1): a vertex text's
+ *                  gl_Position.z becomes 2 z - w after its main (through a
+ *                  `precise` temporary), so the window depth (z'/w + 1) / 2
+ *                  is z / w, the 0..1 range's, before rounding.  Not
+ *                  used by the backend: measured on llvmpipe it moved
+ *                  colours and failed rd_fog's 1-LSB check, so clip
+ *                  control stays a hard requirement (BACKENDS.md).
+ * A vertex text with a rewrite after its main gets the backend's wrapper
+ * (its main renamed ico_gl_vertex_main by a #define after the version
+ * line), the y negation included (out->wrapped: the caller adds none). */
+enum {
+    RHI_GL_ES_FALL_NOPERSPECTIVE = 1u << 0,
+    RHI_GL_ES_FALL_VERTEX_BLOCKS = 1u << 1,
+    RHI_GL_ES_FALL_DEPTH_REMAP = 1u << 2
+};
+
+typedef struct RhiGlEsFall {
+    unsigned what;         /* RHI_GL_ES_FALL_* the device needs */
+    int vertexBlocks;      /* the device's vertex storage blocks */
+    unsigned texShift;     /* the fetch textures' width: 1 << texShift texels */
+    unsigned unitBase;     /* the texture unit of binding 0's texture */
+    unsigned locationBase; /* the uniform location of binding 0's base */
+} RhiGlEsFall;
+
+typedef struct RhiGlEsFallDone {
+    unsigned done;     /* RHI_GL_ES_FALL_* rewritten in this text */
+    uint32_t points;   /* VERTEX_BLOCKS: the bindings fetched through textures */
+    unsigned varyings; /* NOPERSPECTIVE: the declarations rewritten */
+    unsigned fetches;  /* VERTEX_BLOCKS: the element reads rewritten */
+    bool wrapped;      /* a vertex text's main wrapped, the y negation in it */
+    const char *error; /* NULL, or why the text was not rewritten (static) */
+} RhiGlEsFallDone;
+
+/* The text with the replacements f asks for that it needs (a vertex text
+ * when `vertex`, else a fragment text).  Takes `text` (malloc'd) and
+ * returns it untouched (the same pointer) when none applies, else a new
+ * malloc'd text (the old one freed); NULL on no memory or on a text in a
+ * form the rewrite does not know (out->error says which; the old one
+ * freed).  Run on the table's ESSL 3.20 text before
+ * rhi_gl_glsl_es_for_device (whose scan then sees the `precise` added). */
+char *rhi_gl_glsl_es_fall(char *text, bool vertex, const RhiGlEsFall *f, RhiGlEsFallDone *out);
 
 #endif

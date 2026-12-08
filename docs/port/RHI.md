@@ -64,6 +64,7 @@ window paces and presents is [DISPLAY.md](DISPLAY.md).
 | `port/rhi/gl/gl_es_needs.h`, `gl_es_needs.c` | the OpenGL ES profile's requirements, their line and the refusal ([BACKENDS.md](BACKENDS.md#opengl-es)) |
 | `port/rhi/gl/gl_es_read.c`, `gl_es_pixels.h`, `gl_es_pixels.c` | OpenGL ES read-backs: depth by `GL_NV_read_depth` or a draw, colour formats narrowed on the CPU |
 | `port/rhi/gl/gl_es_iface.h`, `gl_es_iface.c` | OpenGL ES varyings matched between the stages by added declarations |
+| `port/rhi/gl/gl_es_fall.c` | the OpenGL ES replacements for a device without noperspective varyings, enough vertex storage blocks or buffer storage: the shader texts rewritten (`gl_glsl.c` `rhi_gl_glsl_es_fall`), the vertex textures, the buffers' CPU copies ([BACKENDS.md](BACKENDS.md#opengl-es)) |
 | `port/rhi/d3d11/d3d11_shader.h`, `d3d11_shader.c` | the Direct3D 11 backend's run-time HLSL compile through `d3dcompiler_47.dll` and its DXBC cache file ([SHADERS.md](SHADERS.md#direct3d-11-run-time-compile)) |
 | `port/rhi/d3d11/d3d11_internal.h`, `rhi_d3d11.h` | the Direct3D 11 backend's shared state and the contract between its files; its test extras |
 | `port/rhi/d3d11/d3d11_device.c` | runtime loading, adapter pick, device, debug layer, limits, frame slots, submission, timestamps, the DXBC cache folder |
@@ -665,8 +666,10 @@ null groups included, where Vulkan counts only the slots it binds a caller's gro
 (`port/rhi/vk/vk_cmd.c` (`vkr_flush_bind_groups`)). So for the same draws D3D12's two bind group
 figures read higher than Vulkan's.
 Both backends fill the pipeline pool's fields ([The pipeline pool](#the-pipeline-pool)).
-`uploadWriteBytes` is Direct3D 11's alone: the bytes its submits wrote from upload buffers' CPU
-copies into their GPU buffers ([Direct3D 11](#direct3d-11), **The written mark**); 0 elsewhere.
+`uploadWriteBytes` is Direct3D 11's and OpenGL ES's replacements': the bytes Direct3D 11's submits
+wrote from upload buffers' CPU copies into their GPU buffers ([Direct3D 11](#direct3d-11), **The
+written mark**), and on OpenGL ES the bytes its buffer copies sent and its vertex textures were
+filled with ([BACKENDS.md](BACKENDS.md#opengl-es), Replacements); 0 elsewhere.
 `videoMemBudget`, `videoMemUsage` and `videoMemAvailable` are Direct3D 11's and 12's: the adapter's
 local video memory segment as `IDXGIAdapter3::QueryVideoMemoryInfo` gives it (the budget Windows
 grants this process, its current usage, and what it can still reserve), in bytes. The backends ask

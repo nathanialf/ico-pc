@@ -124,6 +124,9 @@ static int copyCell(void)
     rhi_submit(cl);
     rhi_wait_idle();
     rhi_get_stats(&s1);
+    /* mapped again past the copies, as rhi.h asks of a read-back (OpenGL
+       ES without buffer storage copies it out here: gl_es_fall.c) */
+    map = rhi_map_buffer(rb);
 
     int bad = 0;
     for (int y = 0; y < 2; y++) {
@@ -639,6 +642,7 @@ static int readFormatCell(void)
         rhi_end_commands(cl);
         rhi_submit(cl);
         rhi_wait_idle();
+        rbMap = rhi_map_buffer(rb); /* past the copy (rhi.h), as in copyCell */
         uint8_t got[RW * RH * 16];
         uint32_t pitch = 0;
         memset(got, 0, sizeof(got));

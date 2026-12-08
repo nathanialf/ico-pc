@@ -286,20 +286,22 @@ instead of `RHI_BACKEND_OPENGL`.
   never by a non-NULL pointer; the shaders' `#version 320 es` is rewritten to `310 es` with an
   `#extension` line per construct (`gl_glsl.c`).
 - The requirements (`gl_es_needs.c`), one line a start: `rhi_gl: OpenGL ES 3.2 requirements:
-  <item> <how it is met or MISSING>; ...; verdict: <every hard requirement met|refused>`. Hard
-  (absent: the start is refused with one line naming each missing item and what it is for, the
-  failed-start box saying `OpenGL ES: it did not start.`):
+  <item> <how it is met, replacement: <what> or MISSING>; ...; verdict: <every hard requirement
+  met|refused>`. Hard items (absent: the start is refused with one line naming each missing item
+  and what it is for, the failed-start box saying `OpenGL ES: it did not start.`) and the ones the
+  backend replaces where the device lacks them (each chosen from the device at the start, no
+  setting; see Replacements below):
 
-  | Item | Met by |
-  |---|---|
-  | noperspective varyings | `GL_NV_shader_noperspective_interpolation` |
-  | precise | 3.2 core, else `GL_EXT_gpu_shader5` or `GL_OES_gpu_shader5` |
-  | vertex storage blocks | `GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS` at least 3 |
-  | storage bindings | `GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS` at least 4 |
-  | clip control | `GL_EXT_clip_control` |
-  | buffer storage | `GL_EXT_buffer_storage` |
-  | copy image, base vertex, indexed blend | 3.2 core, else the EXT or OES extension |
-  | RGBA16F targets | 3.2 core, else `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` |
+  | Item | Met by | Absent |
+  |---|---|---|
+  | precise | 3.2 core, else `GL_EXT_gpu_shader5` or `GL_OES_gpu_shader5` | hard |
+  | storage bindings | `GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS` at least 4 | hard |
+  | clip control | `GL_EXT_clip_control` | hard (its replacement measured, not taken: below) |
+  | copy image, base vertex, indexed blend | 3.2 core, else the EXT or OES extension | hard |
+  | RGBA16F targets | 3.2 core, else `GL_EXT_color_buffer_half_float` or `GL_EXT_color_buffer_float` | hard |
+  | noperspective varyings | `GL_NV_shader_noperspective_interpolation` | replacement: the shaders rewritten |
+  | vertex storage blocks | `GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS` at least 3 | replacement: textures for the shaders that read more |
+  | buffer storage | `GL_EXT_buffer_storage` | replacement: a CPU copy per buffer |
 
   Optional (absent: off and said in the line): texture views, sample variables, dual-source blend,
   timestamps (`GL_EXT_disjoint_timer_query`, a disjoint result dropped), BC textures, debug output,
@@ -311,6 +313,57 @@ instead of `RHI_BACKEND_OPENGL`.
   (`gl_es_pixels.c`), BGRA8 transfers are swapped on the CPU, depth textures sample through a
   nearest sampler (ES does not filter them), LOD bias is not applied (a non-zero bias logged once).
   `RhiLimits.vertexStorageBlocks` carries the device's count for the renderer.
+- Replacements (`gl_es_fall.c`, the text rewrites in `gl_glsl.c` `rhi_gl_glsl_es_fall`), each
+  said at the start in plain words (`rhi_gl: OpenGL ES replacement: <item>: ...`) and at its
+  first use (`rhi_gl: OpenGL ES replacement ran: the first ...`). The shader texts are rewritten
+  before `#version 320 es` becomes `310 es` and before the program cache's key is taken
+  (`rhi_create_shader`), so a binary kept for one device's text is never loaded for another's.
+  - noperspective varyings: the `#extension` line dropped; a vertex text's noperspective outputs
+    declared without the qualifier and multiplied by `gl_Position.w` after its main, a fragment
+    text's inputs read under another name and multiplied by `gl_FragCoord.w` before its main,
+    each product through a `precise` temporary. With screen-space weights `b_i` of a pixel and
+    clip-space `w_i` at the corners, perspective interpolation of `v*w` gives
+    `(sum b_i v_i w_i / w_i) / (sum b_i / w_i)` and `gl_FragCoord.w` is `sum b_i / w_i`, so the
+    product is `sum b_i v_i`, the screen-linear value noperspective gives. `v*w` is linear in clip
+    coordinates (a screen-linear `v` is `a x/w + b y/w + c`), so a triangle the GPU clips keeps it
+    too; the result differs from the extension's only by rounding (DIVERGENCES.md VD-39).
+  - vertex storage blocks: a vertex text that names more storage blocks than the device allows
+    reads each one through an RGBA32UI texture (`texelFetch`, 4096 texels wide or the largest the
+    device takes, at unit 1 plus its ES storage point) and a `uint` base uniform (the bound
+    range's first element) set in the pipeline's vertex program at each draw. Each buffer read so
+    keeps one texture, filled from the buffer on the GPU (`glTexSubImage2D` from
+    `GL_PIXEL_UNPACK_BUFFER`) over the ranges written since: copies into it, and the upload
+    buffers' ranges as the draws read them. The same bytes as the storage blocks. Refused (one
+    line) where the vertex stage has fewer than 4 texture units.
+  - buffer storage: upload and read-back buffers are made with `glBufferData` and keep a copy in
+    memory that `rhi_map_buffer` returns; before each draw and copy the ranges it reads that were
+    not sent since the CPU could last write them go to the GPU (`glBufferSubData`): a bound uniform
+    range, a copy's source and a draw's indices once, a storage view (which reaches past what its
+    shader reads) cut at the ring's written mark and sent again where a whole read needs it (the
+    late uploads' window, `rd_upload_late.h`, lies under that mark and is written after it), a
+    draw's vertices each draw. A buffer noted this frame (`rhi_buffer_note_written`) is
+    append-only in the frame, another is written before the command list that reads it, as
+    Direct3D 11 assumes. A read-back buffer is copied out at each `rhi_map_buffer`. The same bytes.
+  - The bytes both send (`RhiStats.uploadWriteBytes`) are in the 10 s line, `; OpenGL ES's
+    replacements uploaded N KB a replay (buffer copies and vertex textures), M KB/s`
+    (`rd_perf_backend_text`), and in `rd_replay_tool --stats`. Measured on llvmpipe at Enhanced 2x
+    on `rd_gles_ab`'s three fixtures, the `--stats` line: 0.5 to 3.0 MB with the buffer copies
+    alone, 5.6 to 56 MB with the vertex textures alone; per frame of `fx-vu-plain-0300` the VU
+    record's texture 12.6 MB (refilled whole: the record is copied in whole each frame), the
+    ring's VU blocks 2.0 MB, the stream 43 KB.
+  - clip control: the replacement measured (`2z - w` written to `gl_Position.z` after each
+    vertex main, `RHI_GL_ES_FALL_DEPTH_REMAP` of `gl_glsl.h`, depth then -1 to 1) moved 4 SCENE
+    pixels and 1 DISPLAY pixel by one level in `rd_gles_ab`'s fixtures and failed `rd_fog`'s
+    1-LSB check on 2048 pixels, so it is not used and clip control stays hard.
+  - Tests: `rhi_gl_es_needs` (the classes), `shaders_glsl_es_table` (both rewrites over every ES
+    text on the CPU), `shaders_glsl_es_noperspective`, `shaders_glsl_es_vertex_blocks0` and `2`,
+    `shaders_glsl_es_fall_all` (OpenGL ES 3.1 with every replacement: each text compiled, the
+    backend's count of rewritten texts the test's own), `rhi_gles_buffer_copies`,
+    `rhi_gles_refused` (3.1 with every hard item's extensions and the replaced ones away), the
+    renderer's twins `rd_layout`, `rd_interp`, `rd_fog` `_gles_noperspective`,
+    `_gles_vertex_blocks`, `_gles_buffer_copies` and with `rd_water` `_gles_fall_all`, each also
+    wanting its replacement's `ran` line, and `rd_gles_ab_fall` (every replacement on the OpenGL
+    ES side, the same bytes as desktop OpenGL).
 - The stages' varyings (`gl_es_iface.c`, `gl_es_pair_programs` in `gl_pipeline.c`): ES requires
   the outputs of one separable program and the inputs of the next to match exactly by location,
   type and qualifiers, where desktop OpenGL allows unread outputs (OpenGL ES 3.2 section 7.4.1;
@@ -336,7 +389,8 @@ instead of `RHI_BACKEND_OPENGL`.
   GL_EXT_blend_func_extended: the _nodual twins)`, `UINT views off (no texture view extension:
   ...)`, `stencil read off (...)`).
 - Test fakes (each logged at the start): `ICO_GL_FAKE_NO_EXT=<name,...>` reads extensions away
-  from the driver's list; `ICO_GL_FAKE_VERTEX_SSBO=<n>` replaces the vertex storage block count;
+  from the driver's list (the replacements' tests read away the extension each replaces);
+  `ICO_GL_FAKE_VERTEX_SSBO=<n>` replaces the vertex storage block count;
   `ICO_GL_FAKE_PROVOKING_LAST=1` (desktop OpenGL alone) takes flat attributes from the last
   vertex, as ES does, and reports `provokingLast` (`rhi_gl: ICO_GL_FAKE_PROVOKING_LAST=1: flat
   attributes from the triangle's last vertex, as OpenGL ES takes them (tests)`).

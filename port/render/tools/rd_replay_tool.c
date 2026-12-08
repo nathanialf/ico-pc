@@ -297,8 +297,8 @@
  *                         apart), bind group and pipeline binds, ring bytes,
  *                         pipeline barriers and copies, the screen-prim
  *                         draws one per command and merged (on Direct3D
- *                         11 a line of the bytes its submits wrote to the
- *                         GPU, RdPerfRecord.backendWriteBytes), then "stats:
+ *                         11 and OpenGL ES's replacements a line of the
+ *                         bytes uploaded, RdPerfRecord.backendWriteBytes), then "stats:
  *                         bind cache: P pipeline, G bind group and S state
  *                         repeats skipped" (the binds the RHI found in
  *                         force and recorded nothing for: RhiStats
@@ -479,8 +479,8 @@
  *                         per replay: ring, uniform and interp KB, draws,
  *                         pipeline and bind group binds", then "time: bind
  *                         cache: P pipeline, G bind group and S state
- *                         repeats skipped a replay" (on Direct3D 11 a line
- *                         of the KB its submits wrote to the GPU),
+ *                         repeats skipped a replay" (as stats', in KB a
+ *                         replay),
  *                         then the first replay's interp alone; with
  *                         --interp DISPLAY after the first and the last of
  *                         them compared byte for byte ("pictures
@@ -2197,7 +2197,9 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
                dump, skipPipes / m, skipGroups / m, skipStates / m);
         if (d3d11 > 0.0) {
             /* the ring's bytes Direct3D 11's submits copied to the GPU */
-            printf("%s: time: Direct3D 11 submits wrote %.1f KB to the GPU a replay\n", dump,
+            printf("%s: time: %s %.1f KB to the GPU a replay\n", dump,
+                   rhi_backend() == RHI_BACKEND_OPENGL_ES ? "OpenGL ES's replacements uploaded"
+                                                          : "Direct3D 11 submits wrote",
                    d3d11 / m / 1024.0);
         }
         printf("%s: time: the first replay: interp %.3f ms, total %.3f\n", dump, first.interpMs,
@@ -3581,7 +3583,10 @@ int main(int argc, char **argv)
                (double)pr->depthStoreBytes / 1048576.0, (double)pr->clearBytes / 1048576.0,
                (double)pr->copyBytes / 1048576.0, pr->renderPasses, pr->passUntracked);
         if (pr->backendWriteBytes) {
-            printf("%s: stats: Direct3D 11 submits wrote %llu bytes to the GPU\n", dump,
+            printf("%s: stats: %s %llu bytes to the GPU\n", dump,
+                   rhi_backend() == RHI_BACKEND_OPENGL_ES
+                       ? "OpenGL ES's replacements uploaded" /* port/rhi/gl/gl_es_fall.c */
+                       : "Direct3D 11 submits wrote",
                    (unsigned long long)pr->backendWriteBytes);
         }
         printf("%s: stats: %u destination-read draws, %u storage passes, %u pass switches for the "

@@ -29,6 +29,9 @@
 # [-DES_ENV=<VAR=value;...>] words added to the OpenGL ES run alone (the
 # rd_gles_ab_nodual twin: ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended
 # against desktop OpenGL's ICO_GL_FAKE_NO_DUAL=1, both two-pass)
+# [-DES_REGEX=<regex;...>] lines the OpenGL ES run must also print (the
+# replacement twins: the backend's "OpenGL ES replacement ran" line for
+# the fake's replacement, docs/port/BACKENDS.md "Replacements")
 # [-DGL_ENV=<VAR=value;...>] words added to the desktop run alone
 # [-DARGS=<word;...>] the replay's settings (rd_replay_tool's words, both
 # runs; the test gives the Enhanced preset at 2x: a frame wider than 512
@@ -125,6 +128,12 @@ foreach(e IN LISTS dumps)
       foreach(re re_es re_esexpect re_esflat re_eschoices)
         if(NOT text MATCHES "${${re}}")
           message(SEND_ERROR "${name} es: no line matching ${${re}}:\n${err}")
+          math(EXPR failures "${failures} + 1")
+        endif()
+      endforeach()
+      foreach(re IN LISTS ES_REGEX)
+        if(NOT text MATCHES "${re}")
+          message(SEND_ERROR "${name} es: no line matching ${re}:\n${err}")
           math(EXPR failures "${failures} + 1")
         endif()
       endforeach()

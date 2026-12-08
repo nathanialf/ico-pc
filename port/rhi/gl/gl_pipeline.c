@@ -305,6 +305,10 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
         gl_pipe_failed(GL_NO_ERROR);
         return out;
     }
+    /* the vertex program the draws set the vertex textures' bases in
+       (OpenGL ES without enough vertex storage blocks: gl_es_fall.c) */
+    p->esVsProg = vsProg;
+    p->esVsbPoints = vs->esVsbPoints;
     glf.GenProgramPipelines(1, &p->ppo);
     glf.UseProgramStages(p->ppo, GL_VERTEX_SHADER_BIT, vsProg);
     glf.UseProgramStages(p->ppo, GL_FRAGMENT_SHADER_BIT, fsProg);
@@ -330,6 +334,7 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
         const RhiVertexBinding *b = &d->vertexBindings[i];
         p->strides[b->binding] = b->stride;
         glf.VertexBindingDivisor(b->binding, b->perInstance ? 1u : 0u);
+        p->instanceMask |= b->perInstance ? 1u << b->binding : 0u;
     }
     glf.BindVertexArray((GLuint)prevVao);
     const GLenum err = gl_first_error();
