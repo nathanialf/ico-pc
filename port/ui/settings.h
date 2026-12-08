@@ -715,8 +715,8 @@ typedef enum UiSettingsPage {
        Permadeath) */
     UI_PAGE_CUSTOMIZE,
     UI_PAGE_RULES,
-    /* RetroAchievements (Main, after Extras; every platform): the
-       account's page, which runs itself (settings_ra.h: its rows by the
+    /* RetroAchievements' sign-in (from Options > Achievements' account
+       row; every platform): the account's page, which runs itself (settings_ra.h: its rows by the
        host's state, the fields, the character grid); no option rows of the
        other pages' kind, so ui_settings_page_rows gives none */
     UI_PAGE_RA,

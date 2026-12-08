@@ -1,7 +1,7 @@
 /*
  * port/platform/window_text.h
  *
- * The window's text input for Options > RetroAchievements' fields
+ * The window's text input for the RetroAchievements sign-in page's fields
  * (port/ui/settings_ra.h): SDL's text input on while a field is typed
  * into, the typed text and the editing keys handed to the page, a paste
  * from the clipboard.  Window build only (SDL).

@@ -58,6 +58,32 @@ void ico_ra_host_sign_in(const char *user, const char *password);
    is sent. */
 void ico_ra_host_sign_out(void);
 
+/* --- the loaded set's achievements, for Options > Achievements ------------- */
+
+#define ICO_RA_HOST_ACH_MAX 128      /* the most the list keeps */
+#define ICO_RA_HOST_ACH_TITLE_MAX 96 /* a title, ended (cut at a character) */
+#define ICO_RA_HOST_ACH_DESC_MAX 256 /* a description, ended (cut at a character) */
+
+typedef enum IcoRaHostAchState {
+    ICO_RA_HOST_ACH_LOCKED = 0,
+    ICO_RA_HOST_ACH_UNLOCKED,   /* unlocked for this account (casual) */
+    ICO_RA_HOST_ACH_UNSUPPORTED /* rc_client does not check it (not checked by this port) */
+} IcoRaHostAchState;
+
+typedef struct IcoRaHostAch {
+    unsigned id, points;
+    IcoRaHostAchState state;
+    char title[ICO_RA_HOST_ACH_TITLE_MAX];      /* the server's text, UTF-8 */
+    char description[ICO_RA_HOST_ACH_DESC_MAX]; /* the server's text, UTF-8 */
+} IcoRaHostAch;
+
+/* How many achievements the loaded set has (0 unless signed in with the set
+   READY), from a copy taken on the host loop's thread at most once a vsync
+   (the thread every call here runs on: ra_host_port.h); never blocks. */
+unsigned ico_ra_host_achievement_count(void);
+/* entry i of that copy into *out: 1, or 0 (out cleared) past the end */
+int ico_ra_host_achievement(unsigned i, IcoRaHostAch *out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -992,4 +992,11 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_RA_DELETE] = ("Borrar"),
         [UI_STR_RA_DONE] = ("Listo"),
         [UI_STR_RA_SPACE] = ("Espacio"),
+        [UI_STR_RA_ACCOUNT] = ("Cuenta: %s"),
+        [UI_STR_RA_NOT_AVAILABLE] = ("No disponible"),
+        [UI_STR_RA_ACH_NOT_CHECKED] = ("Sin comprobar"),
+        [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("Esta versión no lo comprueba."),
+        [UI_STR_RA_ACH_POINTS] = ("Puntos: %d"),
+        [UI_STR_RA_SIGN_IN_NOTE] =
+            ("Inicia sesión para conseguir los RetroAchievements de este disco mientras juegas."),
 };

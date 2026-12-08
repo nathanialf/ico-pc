@@ -980,4 +980,11 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_RA_DELETE] = ("削除"),
     [UI_STR_RA_DONE] = ("完了"),
     [UI_STR_RA_SPACE] = ("スペース"),
+    [UI_STR_RA_ACCOUNT] = ("アカウント：%s"),
+    [UI_STR_RA_NOT_AVAILABLE] = ("利用できません"),
+    [UI_STR_RA_ACH_NOT_CHECKED] = ("対象外"),
+    [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("このバージョンでは判定されません。"),
+    [UI_STR_RA_ACH_POINTS] = ("ポイント：%d"),
+    [UI_STR_RA_SIGN_IN_NOTE] =
+        ("サインインすると、プレイ中にこのディスクのRetroAchievementsの実績を解除できます。"),
 };

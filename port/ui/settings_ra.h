@@ -1,10 +1,12 @@
 /*
  * port/ui/settings_ra.h
  *
- * Options > RetroAchievements (settings_ra.c): the account's page over the
- * host port/ra/ra_host.h describes, and its text entry.  settings.c builds
- * the page with the others (a page of its own, UI_PAGE_RA, reached from
- * Main) and hands its Back here; the page draws and runs itself, so
+ * Options > Achievements > RetroAchievements (settings_ra.c): the account's
+ * page over the host port/ra/ra_host.h describes, its text entry, and the
+ * Achievements list's RetroAchievements section (the account row that opens
+ * the page, the loaded set's achievements).  settings.c builds the page
+ * with the others (a page of its own, UI_PAGE_RA, reached from that row)
+ * and hands its Back here; the page draws and runs itself, so
  * settings.c stays under the repository's 256 KiB file cap.
  *
  * The page by the host's state (ico_ra_host_status):
@@ -59,13 +61,18 @@
 extern "C" {
 #endif
 
-/* The page's host: ra_host.h's three calls (window_host.c installs them).
-   NULL, or any call missing, and the page says RetroAchievements is not
-   available.  status is called once a Main tick while the page is up. */
+/* The page's host: ra_host.h's calls (window_host.c installs them).
+   NULL, or any of the first three missing, and the page says
+   RetroAchievements is not available (Options > Achievements then has no
+   RetroAchievements section).  status is called once a Main tick while the
+   page is up; achCount and ach (may be NULL: no set's list) while the
+   Achievements list shows its section. */
 typedef struct UiRaHost {
     void (*status)(IcoRaHostStatus *out);
     void (*signIn)(const char *user, const char *password);
     void (*signOut)(void);
+    unsigned (*achCount)(void);
+    int (*ach)(unsigned i, IcoRaHostAch *out);
 } UiRaHost;
 
 void ui_settings_set_ra_host(const UiRaHost *host);
@@ -123,6 +130,23 @@ int ui_settings_ra_text_area(float box[4]);
 /* the page's rows and layout (its proc runs the page); returns the layout,
    -1 when the layout extension is full */
 int ui__ra_build(void);
+
+/* Options > Achievements' RetroAchievements section (settings.c's list
+   hooks), k the item counted from the section's first: 0 its heading, 1
+   the account row (Sign in, or signed in as the user with the set's count;
+   Cross opens this page), then the loaded set's achievements (title;
+   Unlocked, Locked or Not checked; the status line their description and
+   points).  count: the section's items (0 without a host), read again at
+   each list refresh; fill and decorate 0 for a k outside it; open: the
+   page's layout for the account row (the list's cursor row kept for Back),
+   else -1; back: 1 once after this page's Back (the list keeps its place). */
+struct UiListSlot;
+int ui__ra_ach_count(void);
+int ui__ra_ach_heading(int k);
+int ui__ra_ach_fill(int k, struct UiListSlot *out);
+int ui__ra_ach_decorate(int k, int headerRow, int statusRow);
+int ui__ra_ach_open(int k, int cursorRow);
+int ui__ra_ach_back(void);
 /* forgets the rows and wipes both fields (ui_settings_reset) */
 void ui__ra_reset(void);
 /* once a vsync (ui_settings_vsync): the page left by any way but its own

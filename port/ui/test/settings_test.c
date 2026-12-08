@@ -40,10 +40,10 @@
 static void testBuild(void)
 {
     static const int mainOpts[] = {
-        UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LINK,     UI_OPT_LINK,
-        UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LANGUAGE, UI_OPT_MENU_LANGUAGE,
-        UI_OPT_DISC, UI_OPT_LINK, UI_OPT_LINK, UI_OPT_LINK,     UI_OPT_REPORT_PICTURE,
-        UI_OPT_LINK, UI_OPT_BACK};
+        UI_OPT_LINK,     UI_OPT_LINK,           UI_OPT_LINK, UI_OPT_LINK,
+        UI_OPT_LINK,     UI_OPT_LINK,           UI_OPT_LINK, UI_OPT_LINK,
+        UI_OPT_LANGUAGE, UI_OPT_MENU_LANGUAGE,  UI_OPT_DISC, UI_OPT_LINK,
+        UI_OPT_LINK,     UI_OPT_REPORT_PICTURE, UI_OPT_LINK, UI_OPT_BACK};
     static const int apiOpts[] = {UI_OPT_GRAPHICS_API,    UI_OPT_GRAPHICS_ADAPTER,
                                   UI_OPT_GRAPHICS_APPLY,  UI_OPT_GRAPHICS_KEEP,
                                   UI_OPT_GRAPHICS_REVERT, UI_OPT_BACK};
@@ -117,7 +117,6 @@ static void testBuild(void)
                                    UI_STR_OPT_DISC,
                                    UI_STR_SECTION_ACHIEVEMENTS,
                                    UI_STR_EXTRAS,
-                                   UI_STR_SECTION_RA,
                                    UI_STR_OPT_REPORT_PICTURE,
                                    UI_STR_SECTION_DEVELOPER,
                                    UI_STR_BACK};
@@ -254,7 +253,7 @@ static void testBuild(void)
     ui_settings_reset();
     ui_set_language(UI_LANG_EN);
     ui_settings_install();
-    CHECK(labelsAre(UI_PAGE_MAIN, mainOpts, mainStrs, 17), "main page rows");
+    CHECK(labelsAre(UI_PAGE_MAIN, mainOpts, mainStrs, 16), "main page rows");
     CHECK(labelsAre(UI_PAGE_GRAPHICS, apiOpts, apiStrs, 6), "Graphics page rows");
     CHECK(labelsAre(UI_PAGE_EFFECTS, fxOpts, fxStrs, 9), "effects rows");
     CHECK(labelsAre(UI_PAGE_PICTURE, picOpts, picStrs, 18), "picture rows");

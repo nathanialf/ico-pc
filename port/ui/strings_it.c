@@ -1013,4 +1013,11 @@ const char *const
                 [UI_STR_RA_DELETE] = ("Cancella"),
                 [UI_STR_RA_DONE] = ("Fatto"),
                 [UI_STR_RA_SPACE] = ("Spazio"),
+                [UI_STR_RA_ACCOUNT] = ("Account: %s"),
+                [UI_STR_RA_NOT_AVAILABLE] = ("Non disponibile"),
+                [UI_STR_RA_ACH_NOT_CHECKED] = ("Non verificato"),
+                [UI_STR_RA_ACH_NOT_CHECKED_NOTE] = ("Non verificato da questa versione."),
+                [UI_STR_RA_ACH_POINTS] = ("Punti: %d"),
+                [UI_STR_RA_SIGN_IN_NOTE] =
+                    ("Accedi per ottenere i RetroAchievements di questo disco mentre giochi."),
 };

@@ -797,6 +797,41 @@ void ico_ra_log_all(IcoRa *ra)
     }
 }
 
+unsigned int ico_ra_achievements(IcoRa *ra, IcoRaAchView *out, unsigned int max)
+{
+    rc_client_achievement_list_t *list;
+    unsigned int n = 0;
+
+    if (ra == NULL || out == NULL || max == 0 || !rc_client_is_game_loaded(ra->rc)) {
+        return 0;
+    }
+    list = rc_client_create_achievement_list(ra->rc, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE,
+                                             RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
+    if (list == NULL) {
+        return 0;
+    }
+    for (uint32_t b = 0; b < list->num_buckets && n < max; b++) {
+        const rc_client_achievement_bucket_t *bucket = &list->buckets[b];
+
+        for (uint32_t i = 0; i < bucket->num_achievements && n < max; i++) {
+            const rc_client_achievement_t *a = bucket->achievements[i];
+            IcoRaAchView *v = &out[n++];
+
+            v->id = a->id;
+            v->points = a->points;
+            v->title = a->title != NULL ? a->title : "";
+            v->description = a->description != NULL ? a->description : "";
+            v->state = bucket->bucket_type == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED
+                           ? ICO_RA_ACH_UNSUPPORTED
+                       : (a->unlocked & RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE) != 0
+                           ? ICO_RA_ACH_UNLOCKED
+                           : ICO_RA_ACH_LOCKED;
+        }
+    }
+    rc_client_destroy_achievement_list(list);
+    return n;
+}
+
 int ico_ra_set_address(const IcoRa *ra, unsigned int i, unsigned int *address, unsigned int *bytes,
                        int *served)
 {

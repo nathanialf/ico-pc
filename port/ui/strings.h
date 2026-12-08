@@ -1146,8 +1146,9 @@ typedef enum UiStrId {
     UI_STR_PAD_L2_HALF,
     UI_STR_PAD_R2_HALF,
     UI_STR_GRAPHICS_KEEP_WAIT,
-    /* v0.12.2, Options > RetroAchievements (settings_ra.c): the Main row and
-       the page's header, what it is, the fields, Sign in and Sign out, the
+    /* v0.12.2, Options > Achievements' RetroAchievements section and its
+       sign-in page (settings_ra.c): the section's heading and the page's
+       header, what it is, the fields, Sign in and Sign out, the
        states' lines (a %s is the user name or the server's message; the set's
        line has the unlocked and the total, in that order), the grid's
        refusals and prompts, the space cell; the community tables carry
@@ -1175,6 +1176,15 @@ typedef enum UiStrId {
     UI_STR_RA_DELETE,
     UI_STR_RA_DONE,
     UI_STR_RA_SPACE,
+    /* the Achievements list's section: the account row (signed in: a %s,
+       the user name; not available), Not checked (a value) and its
+       sentence, the points (a %d), the signed-out line */
+    UI_STR_RA_ACCOUNT,
+    UI_STR_RA_NOT_AVAILABLE,
+    UI_STR_RA_ACH_NOT_CHECKED,
+    UI_STR_RA_ACH_NOT_CHECKED_NOTE,
+    UI_STR_RA_ACH_POINTS,
+    UI_STR_RA_SIGN_IN_NOTE,
     UI_STR_COUNT
 } UiStrId;
 
