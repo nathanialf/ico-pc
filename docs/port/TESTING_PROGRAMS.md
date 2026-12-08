@@ -618,12 +618,16 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
 
 - `input_record_test.c`: the pad recording's format, round trip through the script reader, the
   change-only rule and the sample point (`input_record`).
-- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`), an old `[touch]` file kept byte for byte (`input`).
-  [libpad](ARCHITECTURE.md#terms) buffer, rumble, Escape, whether Start opens the pause menu (F6's
-  tap: the play layout only, not a scene) (`input`).
+- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`), an old `[touch]` file kept byte for byte, the shortcuts (`test_shortcuts`: their names and order after the hint, F5 to F10 named and F11 and F12 not, the defaults F5, F9 and F6 on the keyboard alone, `kb2.state_save` refused, `shortcut_down` from a key (also with `[input] keyboard` off), a mouse button (only with the mouse on) and a gamepad source, the positional bit for a face or d-pad source alone, the pad frame and the menus' word unchanged, no swap into a shortcut row while the hint keeps its swap, `state_save = "F7"` parsed, a default table writing no row and a changed one writing one) (`input`).
+  [libpad](ARCHITECTURE.md#terms) buffer, rumble, Escape, whether Start opens the pause menu (the page
+  shortcuts' tap: the play layout only, not a scene) (`input`).
 - `mouse_camera_test.c`: the mouse camera's speed and range for the hand camera (`mouse_camera`).
 - `pad_script_test.c`: the `--pad-script` reader and what the null pad then shows the game's pad
   code (`pad_script`).
+- `shortcuts_test.c`: the shortcuts' press latch (one press latched once and taken once, a held
+  source giving nothing more, two presses before a take one, each bit apart with its positional
+  bit), the line limiter (the first 8, then every 100th), the names and the `input: shortcuts:`
+  text, written once per change (`shortcuts`).
 - `touch_test.c`: the menu row tap's finger mark (`touch_eaten.h`: let go at its lift, when the touch editor opens or closes, and at a new DOWN of its id, so the next finger 0 reaches the controls); the touch overlay's layouts over a table of screens (`test/touch_shapes.h`), the
   sticks and buttons, every default layout's alpha 1 and `editGen` 0, an Off L2 pressing nothing,
   and `test_hidden_off`: a Hidden Start pressing Start and an Off one nothing, a Hidden stick and
@@ -1056,8 +1060,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   states and Achievements at pitch 16, End Game 16 lines lower with all three, two rows at 16,
   one at 20, the places as offsets from the data's own; Square doing nothing there) and the
   Continue screen's Square prompt ([UI.md](UI.md#save-states)), the pictures' box at their own
-  shape, and F6 (the page from play and from the pause menu, back to the game, a late press, each
-  ignore), on a Permadeath journey (the pause row greyed and still shown, the page's line
+  shape, and the Save states page shortcut (the page from play and from the pause menu, back to the
+  game, a late press, each ignore, on Android as elsewhere), on a Permadeath journey (the pause row greyed and still shown, the page's line
   "cannot be made", the Continue screen's prompt hidden with its line and Square opening nothing,
   all back with Normal), after a load the hold type, language and Debug menu set back to this
   run's, on each disc's layout (`settings_states`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`,
@@ -1121,8 +1125,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   as `host_config_portable_test` (`host_config`, `host_config_portable`).
 - `host_fs_test.c`: the file helpers on a UTF-8 path outside ASCII, the drive's kind and its file
   system's name (`ico_host_drive_fs_name`: tmpfs for `/dev/shm` on Linux) (`host_fs`).
-- `hotkeys_test.c`: F12, Shift+F12, F11, F5, F9 and F6 (SDL3's codes), repeats ignored, no other
-  key taken (`hotkeys`).
+- `hotkeys_test.c`: F12, Shift+F12 and F11 (SDL3's codes), repeats ignored, no other key taken,
+  F5 to F9 among them (the shortcuts are binding rows: [INPUT.md](INPUT.md#the-shortcuts))
+  (`hotkeys`).
 - `ios_chain_test.c`: the game's thread, message and memory layer on the fiber scheduler under
   simulated vsyncs (`ios_chain`).
 - `inflate_test.c`: the game's inflate (`fumi/ios/inflate.c`) over its allocator and code-table
@@ -1977,7 +1982,8 @@ The graphics layer's test programs have a page of their own:
   Steam with its words, Down from Add to Steam lands on it, Cross runs the handler once and its
   answer is the popup (done, failed, an unknown answer as failed), the page kept, the strings
   translated in every built-in language.
-- `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls
+- `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls, the
+  Shortcuts heading one item lower with the Player row and none in Yorda's view (`testShortcutRows`)
   (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
 - `settings_invert_test.c`: Controls > Invert camera left/right and up/down (no Invert mouse
   up/down row; an old `mouse_invert_y = true` shown as up/down On), the menus with the right stick
@@ -2113,10 +2119,16 @@ The graphics layer's test programs have a page of their own:
   key set and saved), its note on the cursor, Developer mode off leaving the row's value and
   switching the movement off, Left turning it off; `settings_test.c`'s Developer page now lists six
   rows (five on the demo); `settings_discs_test.c` shows the row on every disc with Developer mode
-  and walks Remap controls to its end: Ask Yorda for a hint after the right stick's Right on the
-  hint discs (pal, jpn, kor, cn), Reset to defaults straight after it on ntsc, aug6 and jun26
-  (`settings_discs`, `settings_discs_<slug>`); `strings_complete_test.c` checks the three new
-  strings in the eight tables.
+  and walks Remap controls to its end: after the right stick's Right the Shortcuts heading passed
+  and its four rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
+  defaults straight after Achievements page on ntsc, aug6 and jun26 (`settings_discs`,
+  `settings_discs_<slug>`); `strings_complete_test.c` checks the three new strings, and the
+  shortcuts' five, in the eight tables. `settings_test.c`'s `testRemapShortcuts` (`settings` and
+  each disc's): the page's order (24 pad rows, the heading, the four shortcuts, the hint where the
+  disc has hints, Reset, Back), every target once, the five labels within the 180-unit label
+  column in the eight languages, the cursor passing the heading both ways, F7 captured for
+  Achievements page and written as `achievements_page = "F7"`, Square clearing Save state
+  (`state_save = "none"`), Reset putting F5 back.
 - `settings_extra_test.c`'s `testScroll` (the Options window, [UI.md](UI.md#the-window)): Controls
   from the pause menu, with a touch screen, opens at the top with the down mark only (Effects and Display fit in the window and do not scroll); Down on the window's last row scrolls one
   row, Up on its first scrolls back; Up on the first row wraps to Back and Up on Back shows the end
