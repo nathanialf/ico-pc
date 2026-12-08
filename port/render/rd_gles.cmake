@@ -77,7 +77,16 @@ function(ico_rd_gles_twin name suffix)
     set(_t ${name}${suffix})
     if(_tw_CHECK)
         # exit 0 and the lines CHECK names (port/rhi/test/rhi_gles_fall_run.cmake)
-        string(REPLACE ";" "$<SEMICOLON>" _c "${_gcmd}")
+        # a test named by its target (add_test resolves that only as COMMAND's
+        # first word): the program's file, for the script's own run
+        set(_fcmd)
+        foreach(_a IN LISTS _gcmd)
+            if(TARGET "${_a}")
+                set(_a "$<TARGET_FILE:${_a}>")
+            endif()
+            list(APPEND _fcmd "${_a}")
+        endforeach()
+        string(REPLACE ";" "$<SEMICOLON>" _c "${_fcmd}")
         string(REPLACE ";" "$<SEMICOLON>" _r "${_tw_CHECK}")
         add_test(NAME ${_t}
                  COMMAND "${CMAKE_COMMAND}" -DNAME=${_t} "-DCMD=${_c}" "-DREGEX=${_r}"
