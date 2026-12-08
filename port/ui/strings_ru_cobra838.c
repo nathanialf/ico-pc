@@ -926,4 +926,81 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_ACH_MARK_NONE] = NULL,      /* "–" */
     [UI_STR_ACH_NOT_ON_DISC] = NULL,    /* "Cannot be earned on this disc." */
     [UI_STR_ACH_FROM_ACCOUNT] = NULL,   /* "Unlocked from your RetroAchievements account." */
+    /* ---- new since v0.12.1: English until translated ---- */
+    [UI_STR_ACH_MOONLIT_GIRL] = NULL,      /* "Moonlit Girl" */
+    [UI_STR_ACH_MOONLIT_GIRL_DESC] = NULL, /* "Free the strange pale girl from her cage" */
+    [UI_STR_ACH_FLY_AWAY] = NULL,          /* "Fly Away" */
+    [UI_STR_ACH_FLY_AWAY_DESC] = NULL,     /* "Breathe in the fresh air, don't mind the birds" */
+    [UI_STR_ACH_SHORTCUT] = NULL,          /* "Shortcut, Got It" */
+    [UI_STR_ACH_SHORTCUT_DESC] = NULL, /* "Connect the drawbridge after your exciting cage ride" */
+    [UI_STR_ACH_PROPERTY_DAMAGE] = NULL,         /* "Property Damage" */
+    [UI_STR_ACH_PROPERTY_DAMAGE_DESC] = NULL,    /* "Destroy the stairs in the Chandelier room" */
+    [UI_STR_ACH_END_OF_HOPE] = NULL,             /* "End of All Hope" */
+    [UI_STR_ACH_END_OF_HOPE_DESC] = NULL,        /* "Attempt to escape from the Castle" */
+    [UI_STR_ACH_EXPLOSIVE_ENTRANCE] = NULL,      /* "Explosive Entrance" */
+    [UI_STR_ACH_EXPLOSIVE_ENTRANCE_DESC] = NULL, /* "Open the way to the Graveyard" */
+    [UI_STR_ACH_BACK_TO_LIFE] = NULL,            /* "Back to Life" */
+    [UI_STR_ACH_BACK_TO_LIFE_DESC] = NULL,       /* "Escape the Shadows, onward to the Mill" */
+    [UI_STR_ACH_COVER] = NULL,                   /* "It Looked Different on the Cover!" */
+    [UI_STR_ACH_COVER_DESC] = NULL,              /* "Clear the path out of the Windmill" */
+    [UI_STR_ACH_TWISTING_TURNS] = NULL,          /* "Twisting Turns" */
+    /* "Get out of the Plaza. You shouldn't bring girls into the sewer young man..." */
+    [UI_STR_ACH_TWISTING_TURNS_DESC] = NULL,
+    [UI_STR_ACH_DONT_LOOK_DOWN] = NULL, /* "Just Don't Look Down!" */
+    /* "Activate the switch to lower the chain in Stone Pillar" */
+    [UI_STR_ACH_DONT_LOOK_DOWN_DESC] = NULL,
+    [UI_STR_ACH_EMPTY_RAMPARTS] = NULL,         /* "Empty Ramparts" */
+    [UI_STR_ACH_EMPTY_RAMPARTS_DESC] = NULL,    /* "Enjoy walking along the left side ramparts" */
+    [UI_STR_ACH_RIDDLE_OF_STEEL] = NULL,        /* "Riddle of Steel" */
+    [UI_STR_ACH_RIDDLE_OF_STEEL_DESC] = NULL,   /* "Obtain your first proper weapon" */
+    [UI_STR_ACH_LIGHT_IN_THE_DARK] = NULL,      /* "Light in the Dark" */
+    [UI_STR_ACH_LIGHT_IN_THE_DARK_DESC] = NULL, /* "Activate the Eastern Reflector" */
+    [UI_STR_ACH_FAMILIAR_VENUE] = NULL,         /* "Familiar Venue" */
+    /* "After your eastern adventures, proceed toward the Waterfall from the Drawbridge map" */
+    [UI_STR_ACH_FAMILIAR_VENUE_DESC] = NULL,
+    [UI_STR_ACH_BIG_DOOR] = NULL, /* "Big Door, Big Lever" */
+    /* "Open the Sluice door. Hope you enjoyed that Piston Jump!" */
+    [UI_STR_ACH_BIG_DOOR_DESC] = NULL,
+    [UI_STR_ACH_MACE] = NULL,            /* "Mace-ive Advantage" */
+    [UI_STR_ACH_MACE_DESC] = NULL,       /* "Obtain the secret Mace weapon [New Game Only]" */
+    [UI_STR_ACH_POWERED_BY_LOVE] = NULL, /* "Powered by Love" */
+    /* "Obtain the secret Light Saber weapon [New Game Plus Only]" */
+    [UI_STR_ACH_POWERED_BY_LOVE_DESC] = NULL,
+    [UI_STR_ACH_BELLY_OF_THE_BEAST] = NULL,      /* "Belly of the Beast" */
+    [UI_STR_ACH_BELLY_OF_THE_BEAST_DESC] = NULL, /* "Enter the underground passage" */
+    [UI_STR_ACH_PLATFORMING_BUMP] = NULL,        /* "Platforming Bump" */
+    /* "Lower the Water Tower bridge thanks to the laws of physics" */
+    [UI_STR_ACH_PLATFORMING_BUMP_DESC] = NULL,
+    [UI_STR_ACH_RAMPART_FLIGHT] = NULL, /* "Rampart Flight" */
+    /* "Exit the Water Tower and make your way toward the western ramparts" */
+    [UI_STR_ACH_RAMPART_FLIGHT_DESC] = NULL,
+    [UI_STR_ACH_FIRST_GATE] = NULL,        /* "First Gate" */
+    [UI_STR_ACH_FIRST_GATE_DESC] = NULL,   /* "Open the first gate of the West Idol Stairs" */
+    [UI_STR_ACH_SECOND_GATE] = NULL,       /* "Now Where Did I Put My Sword?" */
+    [UI_STR_ACH_SECOND_GATE_DESC] = NULL,  /* "Open the second gate of the West Idol Stairs" */
+    [UI_STR_ACH_BOMBS_AWAY] = NULL,        /* "Bombs Away" */
+    [UI_STR_ACH_BOMBS_AWAY_DESC] = NULL,   /* "Use a bomb to open up the passage" */
+    [UI_STR_ACH_PATH_IS_OPEN] = NULL,      /* "The Path Is Open" */
+    [UI_STR_ACH_PATH_IS_OPEN_DESC] = NULL, /* "Activate the Western Reflector" */
+    [UI_STR_ACH_FULL_LOOP] = NULL,         /* "Full Loop" */
+    /* "Active the last Drawbridge lever, giving you access to all the castle shortcuts" */
+    [UI_STR_ACH_FULL_LOOP_DESC] = NULL,
+    [UI_STR_ACH_ROAD_TO_FREEDOM] = NULL,      /* "Road to Freedom" */
+    [UI_STR_ACH_ROAD_TO_FREEDOM_DESC] = NULL, /* "Open the way and get your freedom" */
+    [UI_STR_ACH_BLADE_KEY] = NULL,            /* "The Blade Key" */
+    /* "Obtain the Queen Sword. You're not leaving this castle alone!" */
+    [UI_STR_ACH_BLADE_KEY_DESC] = NULL,
+    [UI_STR_ACH_LAST_HORNED_BOY] = NULL, /* "Only One Horned Boy Remains" */
+    /* "Defeat all the Horned Shadows and make your way to the Queen" */
+    [UI_STR_ACH_LAST_HORNED_BOY_DESC] = NULL,
+    [UI_STR_ACH_LONG_LIVE_THE_QUEEN] = NULL,      /* "Long Live the Queen" */
+    [UI_STR_ACH_LONG_LIVE_THE_QUEEN_DESC] = NULL, /* "The Queen is dead" */
+    [UI_STR_ACH_YOU_WERE_THERE] = NULL,           /* "You Were There" */
+    [UI_STR_ACH_YOU_WERE_THERE_DESC] = NULL,      /* "The End" */
+    [UI_STR_ACH_WATERMELON] = NULL,               /* "Watermelon Sharing" */
+    /* "Eating watermelons with a friend [New Game Plus Only]" */
+    [UI_STR_ACH_WATERMELON_DESC] = NULL,
+    [UI_STR_ACH_MASTER_OF_THE_CASTLE] = NULL, /* "Master of the Castle" */
+    /* "Complete the game in 2h or less (in-game time)" */
+    [UI_STR_ACH_MASTER_OF_THE_CASTLE_DESC] = NULL,
 };
