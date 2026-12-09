@@ -73,8 +73,7 @@ attachment, a compute module), a module whose ico_add_shader says NO_GLSL_ES
 (--es-none: the Vulkan-only builds), the fragment-shader-interlock builds
 (the *_dstrov: their rgba8 image is read and written, which ESSL allows only
 for the r32 formats, and they need an interlock extension),
-a vertex module that writes a storage buffer (the *_store_pre_vs: vertex
-stores are off on OpenGL), a module that reads an instance base (ESSL has no
+a module that reads an instance base (ESSL has no
 gl_BaseInstance: SPIRV-Cross writes a loose uniform nothing sets) and one that
 asks a texture for its sample count (no ESSL form).  --list prints the reason
 for each empty one.
@@ -280,10 +279,6 @@ def es_unusable(text, model):
     if re.search(r"\bGL_(?:ARB|NV|INTEL)_fragment_shader_(?:interlock|ordering)\b|"
                  r"\bbeginInvocationInterlock", text):
         return "fragment shader interlock"
-    if model == MODEL_VERTEX:
-        for m in SSBO_ANY.finditer(text):
-            if not re.search(r"\breadonly\b", m.group(0)):
-                return "a vertex storage write (vertex stores are off on OpenGL)"
     if re.search(r"\bSPIRV_Cross_BaseInstance\b", text):
         return "an instance base (ESSL has no gl_BaseInstance)"
     return None

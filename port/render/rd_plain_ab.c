@@ -9,6 +9,8 @@
 #include "rd_plain_ab.h"
 #include "rd_plain_eval.h"
 #include "rd_plain_tri.h"
+#include "rd_rc_words.h"  /* RD_RC_DEFAULT_WORDS: the check's start line */
+#include "rd_vu_record.h" /* rd__vu_record_name: the check's line */
 
 /* an entry copied for the readback: its vertices' three planes (count
    texels each) from rbAt, then slot A's three planes and slot B's (kicks
@@ -19,6 +21,9 @@ typedef struct AbCopy {
     uint32_t count, kicks, cpuAt, triAt;
     uint8_t ticks;
     char mesh[24];
+    /* the record's texels copied (the in-play check's second read): the
+       vertices' first, slots A, B and C's (C ~0: none) */
+    uint64_t srcV, srcA, srcB, srcC;
 } AbCopy;
 
 typedef struct AbSlot {
@@ -31,6 +36,12 @@ typedef struct AbSlot {
     uint32_t nTri, capTri;
     RhiBuffer rb;
     uint64_t rbBytes, used;
+    /* the in-play check (the end of the file): this slot's copies are a
+       check's, its record buffer and plane, the second read's half of rb */
+    uint8_t check, again;
+    uint32_t checkNo;
+    RhiBuffer rec;
+    uint64_t plane, half;
 } AbSlot;
 
 static struct {
@@ -59,6 +70,11 @@ bool rd_plain_ab_on(void)
     return s_ab.on == 1;
 }
 
+static bool checkNow(void);
+static void judgeCheck(AbSlot *s, const uint32_t *m);
+static void copyOne(RhiCommandList cl, const AbSlot *s, const AbCopy *k, uint64_t to);
+static bool checkFake(bool again);
+
 /* the slot's copies judged (their frame done) */
 static void judgeSlot(AbSlot *s)
 {
@@ -70,6 +86,13 @@ static void judgeSlot(AbSlot *s)
     if (m == NULL) {
         s_ab.unread += s->n;
         s->n = s->nCpu = s->nTri = 0;
+        return;
+    }
+    if (s->check) {
+        judgeCheck(s, m);
+        rhi_unmap_buffer(s->rb);
+        s->n = s->nCpu = s->nTri = 0;
+        s->check = s->again = 0;
         return;
     }
     s_ab.pictures++;
@@ -130,16 +153,18 @@ static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
 
 void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices)
 {
-    if (!rd_plain_ab_on() || slot >= RHI_FRAMES_IN_FLIGHT) {
+    if ((!rd_plain_ab_on() && !checkNow()) || slot >= RHI_FRAMES_IN_FLIGHT) {
         return;
     }
     AbSlot *s = &s_ab.slot[slot];
     judgeSlot(s);
     s->replay = g_rd.replayCounter;
     s->used = 0;
+    s->check = checkNow() ? 1u : 0u;
+    s->again = 0;
     /* a vertex's 48 bytes, and at most one triangle's slots a vertex (A
-       and B 48 bytes each, C 16) */
-    const uint64_t bytes = (uint64_t)vertices * 160u;
+       and B 48 bytes each, C 16); the check's second read as much again */
+    const uint64_t bytes = (uint64_t)vertices * 160u * (s->check ? 2u : 1u);
     if (bytes > s->rbBytes) {
         if (s->rb.id) {
             rhi_destroy_buffer(s->rb);
@@ -157,6 +182,7 @@ void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices)
                     (unsigned long long)size);
         }
     }
+    s->half = s->check ? s->rbBytes / 2u : 0u;
     (void)grow((void **)&s->cpu, &s->capCpu, vertices, sizeof(*s->cpu));
     (void)grow((void **)&s->tri, &s->capTri, vertices, sizeof(*s->tri));
 }
@@ -164,23 +190,28 @@ void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices)
 void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t plane,
                        const RdPlainAbEntry *e)
 {
-    if (!rd_plain_ab_on() || slot >= RHI_FRAMES_IN_FLIGHT || !rec.id || e->count < 3u) {
+    if ((!rd_plain_ab_on() && !checkNow()) || slot >= RHI_FRAMES_IN_FLIGHT || !rec.id ||
+        e->count < 3u) {
         return;
     }
     AbSlot *s = &s_ab.slot[slot];
-    const uint32_t kicks = e->count - 2u;
+    /* the window (the check's sample): vertices [w0, w0 + count) */
+    const uint32_t w0 = e->take >= 3u && e->first + e->take <= e->count ? e->first : 0u;
+    const uint32_t count = e->take >= 3u && e->first + e->take <= e->count ? e->take : e->count;
+    const uint32_t kicks = count - 2u;
     const bool ticks = e->slotC != ~0u;
-    const uint64_t bytes = (uint64_t)e->count * 48u + (uint64_t)kicks * (ticks ? 112u : 96u);
-    if (!s->rb.id || s->used + bytes > s->rbBytes || (uint64_t)s->nCpu + e->count > s->capCpu ||
+    const uint64_t bytes = (uint64_t)count * 48u + (uint64_t)kicks * (ticks ? 112u : 96u);
+    const uint64_t room = s->half ? s->half : s->rbBytes;
+    if (!s->rb.id || s->used + bytes > room || (uint64_t)s->nCpu + count > s->capCpu ||
         (uint64_t)s->nTri + kicks > s->capTri || s->replay != g_rd.replayCounter ||
         !grow((void **)&s->copies, &s->cap, s->n + 1u, sizeof(*s->copies)) ||
-        !grow((void **)&s_ab.vtx, &s_ab.vtxCap, e->count, sizeof(*s_ab.vtx))) {
+        !grow((void **)&s_ab.vtx, &s_ab.vtxCap, count, sizeof(*s_ab.vtx))) {
         s_ab.unread++;
         return;
     }
     AbCopy *k = &s->copies[s->n++];
     k->rbAt = s->used;
-    k->count = e->count;
+    k->count = count;
     k->kicks = kicks;
     k->cpuAt = s->nCpu;
     k->triAt = s->nTri;
@@ -194,35 +225,28 @@ void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t
     }
     const IcoVuCB *cb = e->cb;
     const uint32_t clip = cb->draw[2] & ICO_VU_CLIP_MASK;
-    for (uint32_t id = 0; id < e->count; id++) {
-        rd_plain_prelit_vertex(cb, e->stream, e->streamQw, cb->rec[2] + id, clip, &s_ab.vtx[id]);
+    for (uint32_t id = 0; id < count; id++) {
+        rd_plain_prelit_vertex(cb, e->stream, e->streamQw, cb->rec[2] + w0 + id, clip,
+                               &s_ab.vtx[id]);
         rd_plain_record_words(&s_ab.vtx[id], s->cpu[s->nCpu + id]);
     }
     const RdPlainTriIn in = {cb, e->fr, e->bones, e->stream, e->streamQw, e->zeroWord, NULL, 0, 0};
     for (uint32_t j = 0; j < kicks; j++) {
-        rd_plain_tri(&in, cb->rec[2] + 2u + j, &s_ab.vtx[j], &s_ab.vtx[j + 1u], &s_ab.vtx[j + 2u],
-                     &s->tri[s->nTri + j]);
+        rd_plain_tri(&in, cb->rec[2] + w0 + 2u + j, &s_ab.vtx[j], &s_ab.vtx[j + 1u],
+                     &s_ab.vtx[j + 2u], &s->tri[s->nTri + j]);
     }
     if (mode != FE_TONEAREST) {
         fesetround(mode);
     }
-    s->nCpu += e->count;
+    s->nCpu += count;
     s->nTri += kicks;
-    const uint64_t pb = (uint64_t)e->count * 16u, tb = (uint64_t)kicks * 16u;
-    for (uint32_t p = 0; p < 3u; p++) {
-        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->base) * 16u, s->rb, k->rbAt + p * pb,
-                            pb);
-    }
-    const uint64_t at = k->rbAt + 3u * pb;
-    for (uint32_t p = 0; p < 3u; p++) {
-        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->slotA) * 16u, s->rb, at + p * tb,
-                            tb);
-        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->slotB) * 16u, s->rb,
-                            at + (3u + p) * tb, tb);
-    }
-    if (ticks) {
-        rhi_cmd_copy_buffer(cl, rec, (uint64_t)e->slotC * 16u, s->rb, at + 6u * tb, tb);
-    }
+    k->srcV = (uint64_t)e->base + w0;
+    k->srcA = (uint64_t)e->slotA + w0;
+    k->srcB = (uint64_t)e->slotB + w0;
+    k->srcC = ticks ? (uint64_t)e->slotC + w0 : ~0ull;
+    s->rec = rec;
+    s->plane = plane;
+    copyOne(cl, s, k, 0u);
     s->used += bytes;
 }
 
@@ -284,4 +308,229 @@ int rd_plain_ab_stats_text(char *out, size_t cap)
         (unsigned long long)t->within, (unsigned long long)t->past, (unsigned long long)s_ab.unread,
         RD_PLAIN_EXACT, RD_PLAIN_EXACT ? "every word the same" : "within the bound",
         pass ? "pass" : "fail", first[0] ? "; first: " : "", first);
+}
+
+/* copy k's texels of the slot's record into its readback buffer at
+   k->rbAt + to: the vertices' three planes, slots A's and B's, C's plane 0 */
+static void copyOne(RhiCommandList cl, const AbSlot *s, const AbCopy *k, uint64_t to)
+{
+    const RhiBuffer rec = s->rec;
+    const uint64_t plane = s->plane;
+    const uint64_t pb = (uint64_t)k->count * 16u, tb = (uint64_t)k->kicks * 16u;
+    const uint64_t base = k->rbAt + to;
+    /* the tests' ICO_RD_FAKE_RECORD_CHECK=first (=again): the first
+       (second) read's vertices a record slot on, as a wrong record (a
+       record changed after its passes) would read */
+    const uint64_t shift = checkFake(to != 0u) && k->srcV + k->count < plane ? 1u : 0u;
+    for (uint32_t p = 0; p < 3u; p++) {
+        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + k->srcV + shift) * 16u, s->rb,
+                            base + p * pb, pb);
+    }
+    const uint64_t at = base + 3u * pb;
+    for (uint32_t p = 0; p < 3u; p++) {
+        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + k->srcA) * 16u, s->rb, at + p * tb, tb);
+        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + k->srcB) * 16u, s->rb,
+                            at + (3u + p) * tb, tb);
+    }
+    if (k->ticks) {
+        rhi_cmd_copy_buffer(cl, rec, k->srcC * 16u, s->rb, at + 6u * tb, tb);
+    }
+}
+
+/* ------------------------------------------------ the in-play record check
+ * (rd_plain_ab.h): on in a release candidate, or as ICO_RD_RECORD_CHECK
+ * says; at most RD_REC_CHECK_PICTURES pictures, each a few windows of the
+ * prelit commands' record copied twice (after the record passes, at the
+ * replay's end) and judged when its frame slot comes round */
+static struct {
+    int on;        /* -1 not read, 0, 1 */
+    uint32_t from; /* the first replay checked (0: not yet set) */
+    uint32_t every, done, next;
+    bool now; /* this replay is a checked one */
+} s_chk = {.on = -1};
+
+static bool checkNow(void)
+{
+    return s_chk.now;
+}
+
+static bool checkFake(bool again)
+{
+    static int fake = -1; /* 0 none, 1 first, 2 again */
+    if (fake < 0) {
+        const char *e = getenv("ICO_RD_FAKE_RECORD_CHECK");
+        fake = e == NULL ? 0 : strcmp(e, "first") == 0 ? 1 : strcmp(e, "again") == 0 ? 2 : 0;
+        if (fake) {
+            rd__log("VU record check: ICO_RD_FAKE_RECORD_CHECK=%s (the tests): the %s read's "
+                    "vertices taken a record slot on",
+                    e, fake == 1 ? "first" : "second");
+        }
+    }
+    return s_chk.on == 1 && fake == (again ? 2 : 1);
+}
+
+static bool checkOn(void)
+{
+    if (s_chk.on < 0) {
+        const char *e = getenv("ICO_RD_RECORD_CHECK");
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+        s_chk.on = 1;
+#else
+        s_chk.on = 0;
+#endif
+        s_chk.every = RD_REC_CHECK_EVERY;
+        if (e != NULL && e[0] != '\0') {
+            const int n = atoi(e);
+            s_chk.on = n > 0 ? 1 : 0;
+            s_chk.every = n > 0 ? (uint32_t)n : RD_REC_CHECK_EVERY;
+        }
+        if (rd_plain_ab_on()) {
+            s_chk.on = 0; /* the tests' whole A/B instead */
+        }
+        if (s_chk.on) {
+            rd__log("VU record check: on (%s): %u pictures, %u replays apart, each up to %u "
+                    "windows of %u prelit vertices and their triangles read back after the "
+                    "record passes and again at the picture's end, compared with the CPU's "
+                    "evaluation (the plain path's) when the frame slot comes round",
+                    e != NULL && e[0] != '\0' ? "ICO_RD_RECORD_CHECK" : RD_RC_DEFAULT_WORDS,
+                    RD_REC_CHECK_PICTURES, s_chk.every, RD_REC_CHECK_DRAWS, RD_REC_CHECK_TAKE);
+        }
+    }
+    return s_chk.on == 1;
+}
+
+bool rd__plain_check_take(uint32_t slot)
+{
+    if (slot < RHI_FRAMES_IN_FLIGHT && s_ab.slot[slot].check) {
+        judgeSlot(&s_ab.slot[slot]); /* its fence passed (rd__wait_frame) */
+    }
+    s_chk.now = false;
+    if (!checkOn() || s_chk.done >= RD_REC_CHECK_PICTURES) {
+        return false;
+    }
+    const uint32_t r = g_rd.replayCounter;
+    if (s_chk.from == 0u) {
+        /* under the env the first replay with a pass T, else
+           RD_REC_CHECK_FROM after it */
+        const char *e = getenv("ICO_RD_RECORD_CHECK");
+        s_chk.from = r + (e != NULL && e[0] != '\0' ? 0u : RD_REC_CHECK_FROM);
+        s_chk.from += s_chk.from == 0u ? 1u : 0u;
+        s_chk.next = s_chk.from;
+    }
+    if (r < s_chk.next) {
+        return false;
+    }
+    s_chk.next = r + s_chk.every;
+    s_chk.done++;
+    s_chk.now = true;
+    return true;
+}
+
+void rd__plain_check_again(RhiCommandList cl)
+{
+    if (!s_chk.now) {
+        return;
+    }
+    s_chk.now = false;
+    for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
+        AbSlot *s = &s_ab.slot[i];
+        if (!s->check || s->replay != g_rd.replayCounter || s->n == 0u || !s->rb.id) {
+            continue;
+        }
+        s->checkNo = s_chk.done;
+        for (uint32_t c = 0; c < s->n; c++) {
+            copyOne(cl, s, &s->copies[c], s->half);
+        }
+        s->again = 1;
+    }
+}
+
+/* the check's words: the CPU's against the first read, the first read
+   against the second; a line */
+static void judgeCheck(AbSlot *s, const uint32_t *m)
+{
+    RdPlainDiff d;
+    RdPlainTriDiff t;
+    memset(&d, 0, sizeof d);
+    memset(&t, 0, sizeof t);
+    uint64_t moved = 0, words = 0;
+    char movedFirst[160] = "";
+    for (uint32_t c = 0; c < s->n; c++) {
+        const AbCopy *k = &s->copies[c];
+        const uint32_t *p0 = m + k->rbAt / 4u;
+        const uint32_t *p1 = p0 + (uint64_t)k->count * 4u;
+        const uint32_t *p2 = p1 + (uint64_t)k->count * 4u;
+        for (uint32_t i = 0; i < k->count; i++) {
+            uint32_t gpu[RD_PLAIN_REC_WORDS];
+            memcpy(gpu, p0 + (uint64_t)i * 4u, 16);
+            memcpy(gpu + 4, p1 + (uint64_t)i * 4u, 16);
+            memcpy(gpu + 8, p2 + (uint64_t)i * 4u, 16);
+            char what[96];
+            snprintf(what, sizeof(what), "mesh %.23s, record slot %llu", k->mesh,
+                     (unsigned long long)(k->srcV + i));
+            (void)rd_plain_compare(s->cpu[k->cpuAt + i], gpu, what, &d);
+        }
+        const uint32_t *a0 = p2 + (uint64_t)k->count * 4u;
+        const uint64_t kw = (uint64_t)k->kicks * 4u;
+        const uint32_t *b0 = a0 + 3u * kw;
+        const uint32_t *c0 = b0 + 3u * kw;
+        for (uint32_t j = 0; j < k->kicks; j++) {
+            uint32_t ga[RD_PLAIN_REC_WORDS], gb[RD_PLAIN_REC_WORDS], gc[2] = {0u, 0u};
+            if (k->ticks) {
+                memcpy(gc, c0 + (uint64_t)j * 4u, 8);
+            }
+            for (uint32_t p = 0; p < 3u; p++) {
+                memcpy(ga + 4u * p, a0 + p * kw + (uint64_t)j * 4u, 16);
+                memcpy(gb + 4u * p, b0 + p * kw + (uint64_t)j * 4u, 16);
+            }
+            char what[96];
+            snprintf(what, sizeof(what), "mesh %.23s, slot A %llu", k->mesh,
+                     (unsigned long long)(k->srcA + j));
+            (void)rd_plain_tri_compare(&s->tri[k->triAt + j], ga, gb, k->ticks ? gc : NULL, what,
+                                       &t);
+        }
+        /* the second read, word for word */
+        const uint64_t n =
+            ((uint64_t)k->count * 48u + (uint64_t)k->kicks * (k->ticks ? 112u : 96u)) / 4u;
+        const uint32_t *a = m + k->rbAt / 4u, *b = m + (k->rbAt + s->half) / 4u;
+        for (uint64_t w = 0; s->again && w < n; w++) {
+            words++;
+            if (a[w] != b[w]) {
+                if (moved++ == 0u) {
+                    snprintf(movedFirst, sizeof movedFirst,
+                             "; the first change: mesh %.23s, byte %llu of its copy: 0x%08X after "
+                             "the record passes, 0x%08X at the end",
+                             k->mesh, (unsigned long long)(w * 4u), a[w], b[w]);
+                }
+            }
+        }
+    }
+    const char *first = d.first[0] ? d.first : t.first;
+    rd__log("VU record check %u of %u (replay %u, record path %s): %llu prelit vertices and "
+            "%llu triangles of %u windows read back after the record passes: %llu of %llu vertex "
+            "words and %llu of %llu triangle words differ from the CPU's evaluation; read again "
+            "at the picture's end: %s%llu of %llu words changed%s%s%s",
+            s->checkNo, RD_REC_CHECK_PICTURES, s->replay, rd__vu_record_name(),
+            (unsigned long long)d.vertices, (unsigned long long)t.triangles, s->n,
+            (unsigned long long)d.differ, (unsigned long long)d.words, (unsigned long long)t.differ,
+            (unsigned long long)t.words, s->again ? "" : "not read (", (unsigned long long)moved,
+            (unsigned long long)words, s->again ? "" : ")",
+            first[0] ? "; the first difference: " : "", first);
+    if (moved != 0u) {
+        rd__log("VU record check %u: the record changed after its passes%s", s->checkNo,
+                movedFirst);
+    }
+}
+
+void rd_plain_check_flush(void)
+{
+    if (s_chk.on != 1 || !g_rd.hasDevice) {
+        return;
+    }
+    rhi_wait_idle();
+    for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
+        if (s_ab.slot[i].check) {
+            judgeSlot(&s_ab.slot[i]);
+        }
+    }
 }

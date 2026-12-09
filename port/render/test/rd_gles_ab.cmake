@@ -32,6 +32,8 @@
 # [-DES_REGEX=<regex;...>] lines the OpenGL ES run must also print (the
 # replacement twins: the backend's "OpenGL ES replacement ran" line for
 # the fake's replacement, docs/port/BACKENDS.md "Replacements")
+# [-DES_FORBID=<regex;...>] lines the OpenGL ES run must not print (the
+# in-play record check's twins: a check that found words apart)
 # [-DGL_ENV=<VAR=value;...>] words added to the desktop run alone
 # [-DARGS=<word;...>] the replay's settings (rd_replay_tool's words, both
 # runs; the test gives the Enhanced preset at 2x: a frame wider than 512
@@ -134,6 +136,12 @@ foreach(e IN LISTS dumps)
       foreach(re IN LISTS ES_REGEX)
         if(NOT text MATCHES "${re}")
           message(SEND_ERROR "${name} es: no line matching ${re}:\n${err}")
+          math(EXPR failures "${failures} + 1")
+        endif()
+      endforeach()
+      foreach(re IN LISTS ES_FORBID)
+        if(text MATCHES "${re}")
+          message(SEND_ERROR "${name} es: a line matching ${re}:\n${err}")
           math(EXPR failures "${failures} + 1")
         endif()
       endforeach()

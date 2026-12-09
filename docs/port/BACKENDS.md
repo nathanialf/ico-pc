@@ -31,7 +31,7 @@ of the first rows says.
 | fog buffer path, probe and edge probe depth (`depthRegionCopies`, `port/render/rd_fog_path.c`) | yes | no (a depth only whole) | yes (`glReadPixels` of the depth aspect) | yes (the depth read by `GL_NV_read_depth` or by a draw, `gl_es_read.c`) | no (a texture only into a readback buffer) |
 | fog local path (`rd__fog_local_offered`) | where local read is offered | no | no | as OpenGL | no |
 | pipeline failure text (`failReason`, `port/render/rd_pipeline.c`) | `VkResult <n> (<name>)` | `HRESULT 0x<8 digits>` | `GL error 0x<4 digits>` | as OpenGL | `HRESULT 0x<8 digits>` |
-| VU pre-pass off line (`rd__vu_prepass_init`, `port/render/rd_replay_vu.c`) | the Apple A9/A10 rule (a tile-based GPU takes the pre-pass like any device) | on | on | on (the record drawn into render targets: no vertex stores) | on: the record copied by the backend's compute shader (`d3d11_cmd.c`, [RHI.md](RHI.md#direct3d-11)); off only by its start-up self-test (`off (self-test: ...)`, then `rd: VU pre-pass: self-test failed on Direct3D 11; its last draw: ...`) |
+| VU pre-pass off line (`rd__vu_prepass_init`, `port/render/rd_replay_vu.c`) | the Apple A9/A10 rule (a tile-based GPU takes the pre-pass like any device) | on | on | on (the record stored by the vertex shaders where the vertex stage takes 3 storage blocks, `gl_es_vertex_stores`; else drawn into render targets) | on: the record copied by the backend's compute shader (`d3d11_cmd.c`, [RHI.md](RHI.md#direct3d-11)); off only by its start-up self-test (`off (self-test: ...)`, then `rd: VU pre-pass: self-test failed on Direct3D 11; its last draw: ...`) |
 | window flags (`window_flags`, `port/platform/window_host.c`) | `SDL_WINDOW_VULKAN` | none (the HWND) | `SDL_WINDOW_OPENGL` after `window_gl_attributes` | as OpenGL | none (the HWND) |
 | robust access in the summary and the profile line | `RhiLimits.robustText` (`off (the default; ...)`) | `D3D12's own` | `off (OpenGL)` (`robustText`) | `off (OpenGL ES)` (`robustText`) | `D3D11's own` |
 | occlusion queries (`rhi_occlusion_supported`; `rd_replay_tool --occlusion`, [RENDER.md](RENDER_PERF.md#culling)) | a pool a frame slot, made at the first begin or `rhi_occlusion_prepare` (its range reset a frame), precise where offered | no (an occlusion query heap would be the form) | no (`GL_SAMPLES_PASSED`) | as OpenGL | no (`D3D11_QUERY_OCCLUSION`); the tool exits 77 |
@@ -388,8 +388,8 @@ instead of `RHI_BACKEND_OPENGL`.
   `rhi_gl: OpenGL ES: the stages' varyings matched by declaration (the first, pipeline ...)`. A
   pipeline without a fragment shader gets an empty fragment program padded the same way. A
   location both stages declare differently is logged, not changed.
-- Shaders without an ES text: the compute entries, the input-attachment and interlock builds, the
-  vertex-store builds and `NO_GLSL_ES` ones ([SHADERS.md](SHADERS.md#the-opengl-es-column)); the
+- Shaders without an ES text: the compute entries, the input-attachment and interlock builds and
+  `NO_GLSL_ES` ones ([SHADERS.md](SHADERS.md#the-opengl-es-column)); the
   test shader `ps_depth_resolve` has none either (ESSL has no `textureSamples`).
 - The renderer on ES (`port/render/rd_gles.c`, [PIPELINES.md](PIPELINES.md#opengl-es)): every
   module from the ES column, the start set the same as desktop OpenGL's name for name; the main

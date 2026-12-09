@@ -43,6 +43,9 @@ static const char *noStoresWhy(const RhiLimits *lim)
     if (lim == NULL) {
         return "no device";
     }
+    if (lim->vertexStoresOff != NULL && lim->vertexStoresOff[0] != '\0') {
+        return lim->vertexStoresOff; /* the backend's own words (OpenGL ES) */
+    }
     switch (rhi_backend()) {
     case RHI_BACKEND_D3D11:
         return "Direct3D 11: feature level 11_0 has no vertex shader UAVs";
@@ -51,7 +54,7 @@ static const char *noStoresWhy(const RhiLimits *lim)
     case RHI_BACKEND_OPENGL:
         return "OpenGL: not in this release";
     case RHI_BACKEND_OPENGL_ES:
-        return "OpenGL ES: not in this release";
+        return "OpenGL ES: the device's vertex storage blocks";
     default:
         return "the device has no vertexPipelineStoresAndAtomics (or "
                "ICO_VK_FAKE_NO_VERTEX_STORES)";

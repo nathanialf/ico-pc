@@ -1,0 +1,6 @@
+# rd_gles_ab_record_check (port/render/rd_gles.cmake): the in-play record
+# check on OpenGL ES against desktop OpenGL's pictures.
+#
+# the corpus plain scene at frame 300: prelit commands through the VU
+# pre-pass (the check's windows)
+fx-vu-plain-0300

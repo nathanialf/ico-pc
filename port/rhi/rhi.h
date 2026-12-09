@@ -871,10 +871,13 @@ typedef struct RhiLimits {
     /* Vertex shaders may store to storage buffers (RHI_BIND_STORAGE_BUFFER_RW,
      * RhiPipelineDesc.noRaster, rhi_cmd_buffer_store_begin / _end): Vulkan
      * vertexPipelineStoresAndAtomics, enabled with it (ICO_VK_FAKE_NO_VERTEX_STORES=1
-     * reports it absent); false on D3D12 and OpenGL in this release (the
-     * bracket is a no-op there), and on Direct3D 11 always (feature level
-     * 11_0 has no vertex shader UAVs).  The VU record is written by the
-     * vertex shaders where it is true (port/render/rd_vu_record.c). */
+     * reports it absent); OpenGL ES where the vertex stage takes the store
+     * builds' 3 storage blocks (GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, ES 3.1
+     * lets it be 0; ICO_GL_FAKE_NO_VERTEX_STORES=1 reports it absent); false
+     * on D3D12 and desktop OpenGL in this release (the bracket is a no-op
+     * there), and on Direct3D 11 always (feature level 11_0 has no vertex
+     * shader UAVs).  The VU record is written by the vertex shaders where
+     * it is true (port/render/rd_vu_record.c). */
     bool vertexStores;
     /* Compute pipelines may store to storage buffers (RhiPipelineDesc.compute,
      * RHI_BIND_STORAGE_BUFFER_RW visible to RHI_STAGE_COMPUTE,
@@ -1126,6 +1129,12 @@ typedef struct RhiLimits {
      * false for the first (D3D's rule, every other backend) */
     uint32_t vertexStorageBlocks;
     bool provokingLast;
+    /* Why vertexStores is false in the backend's own words (OpenGL ES: the
+     * device's GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS below the store builds'
+     * 3, the vertex blocks replaced, or ICO_GL_FAKE_NO_VERTEX_STORES); NULL
+     * where the backend gives none (port/render/rd_vu_record.c then names
+     * the backend) */
+    const char *vertexStoresOff;
 } RhiLimits;
 
 /* The window's part in a driver call that may take long (rhi_set_wait_hooks):
@@ -1678,10 +1687,11 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
  * uniform, storage and copy read, as a copy into the buffer would be
  * (rhi_cmd_copy_texture_to_buffer).  Vulkan: memory barriers from the read
  * stages to the vertex shader's stores and back, the second held back with
- * the next pass's or copy's barriers.  Both return false and do nothing
- * where the backend has no vertex stores (RhiLimits.vertexStores false:
- * D3D12, Direct3D 11 and OpenGL in this release), so a caller never
- * stores there. */
+ * the next pass's or copy's barriers.  OpenGL ES: glMemoryBarrier with the
+ * storage bit at _begin, with every read's bit at _end.  Both return false
+ * and do nothing where the backend has no vertex stores
+ * (RhiLimits.vertexStores false: D3D12, Direct3D 11 and desktop OpenGL in
+ * this release), so a caller never stores there. */
 bool rhi_cmd_buffer_store_begin(RhiCommandList cl, RhiBuffer buf);
 bool rhi_cmd_buffer_store_end(RhiCommandList cl, RhiBuffer buf);
 

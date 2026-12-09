@@ -519,7 +519,9 @@ rasterizer-ordered storage texture, no colour target) or ATTACHMENT (colour atta
 input attachment in rasterization order, Vulkan only), and `noRaster`: no rasterization, no
 fragment shader and no colour target, the vertex shader's stores the pipeline's whole work (Vulkan
 `rasterizerDiscardEnable`, OpenGL `GL_RASTERIZER_DISCARD` while it is bound and off again at the pass's end, since it makes `glClear` a no-op, ignored by D3D12 and
-Direct3D 11, which never report vertex stores), drawn in a pass without attachments (a size and
+Direct3D 11, which never report vertex stores; OpenGL ES reports them where the vertex stage takes
+3 storage blocks, its store bracket a `glMemoryBarrier` with the storage bit at the begin and every
+read's bit at the end), drawn in a pass without attachments (a size and
 nothing else; the legacy path's subpass without attachments) or in one whose colour target the
 pipeline names with a write mask of 0 (the renderer's store passes: `port/render/rd_vu_rec_sink.h`,
 no pass of its begins without an attachment). Culling is always off: the GS has none. A
@@ -2546,6 +2548,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_INVALIDATE` | `clear`: a pass's DONT_CARE stores cleared to values no picture holds instead of invalidated |
 | `ICO_GL_FAKE_STENCIL_VIEW` | `refused`: the stencil view asked in a colour format, which the driver refuses as a driver without views of a depth-stencil storage does (the start's probe and a texture's creation) |
 | `ICO_GL_FAKE_DUAL_LOST` | OpenGL ES: the named fragment modules (comma-separated, `*` every one) write their first output as their second, so the blend reads the first output's colour as the second source, as the Adreno 640's driver drew the flat self-test's reference draw (`rd_blend_selftest_gles_dual_lost`) |
+| `ICO_GL_FAKE_NO_VERTEX_STORES` | OpenGL ES: 1 reports no vertex stores (`RhiLimits.vertexStores` false, `vertexStoresOff` naming the fake): the VU record drawn into render targets (`rd_vuprepass_gles_no_stores`) |
 | `ICO_GL_FAKE_UPLOAD_TRIAL` | OpenGL ES: the texture uploads' measured form from this present on, over 8 uploads in place of 64 (`rd_gles_ab_upload`) |
 | `ICO_GL_FAKE_INVALIDATE=clear-loads` | OpenGL ES and OpenGL: a pass's DONT_CARE loads cleared to values no picture holds instead of invalidated, as a tile-based GPU leaves the pixels no draw writes |
 | `ICO_GL_FAKE_RECORD_STALE` | OpenGL ES: 1 leaves out one picture's copies in the record copy self-test's arm without a barrier, so it reads an older picture's values and the run takes the barrier (`rhi_gles_record_copy_stale`) |

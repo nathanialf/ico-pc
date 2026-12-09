@@ -1160,8 +1160,13 @@ compute stores (`RhiLimits.computeStores`: Vulkan where the graphics queue takes
 else the targets, on every device: Vulkan in this release, so the desktop and lavapipe runs take
 the paths the phones take), `targets`, `stores` (where the vertex shaders cannot store: auto's next
 rung, with `[dev] vu_record = stores not taken` in the words) or `compute` (where the device has
-no compute stores: the targets, `[dev] vu_record = compute not taken`); D3D12 and OpenGL report
-neither yet and Direct3D 11 never stores from its vertex shaders, so they keep the targets. The
+no compute stores: the targets, `[dev] vu_record = compute not taken`); OpenGL ES reports vertex
+stores where the vertex stage takes the store builds' 3 storage blocks
+(`GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS`; `port/rhi/gl/gl_device.c` `gl_es_vertex_stores`, its line
+`rhi_gl: vertex stores on OpenGL ES: on: the VU record written by the vertex shaders (vertex storage
+blocks N, 3 needed; storage bindings N)` or the reason, which the record's line repeats after `no
+vertex stores:`), the targets elsewhere; D3D12 and desktop OpenGL report neither yet and Direct3D
+11 never stores from its vertex shaders, so they keep the targets. The
 start line names the write (`...; the record stored by the vertex shaders into the frame slot's
 record buffer: no render targets, no copies (...)`; `the record stored by compute dispatches into
 the frame slot's record buffer: no render targets, no copies (no vertex stores: <why>; [dev]
@@ -1446,10 +1451,11 @@ OpenGL draws; what differs is chosen at the start, from the device's limits, nev
 
 - The shader column: every module from the table's ESSL text (`glsl_es`, `rd__shader_in_column`
   in `port/render/rd_shader_plan.c`, used by `rd__make_shader`, `optionalBuilt` and the start's
-  count). An entry without ES text (the compute and input-attachment builds, the interlock and
-  vertex-store builds, `NO_GLSL_ES`: [SHADERS.md](SHADERS.md#the-opengl-es-column)) is never made
-  on ES: the start asks for none of them (no interlock, no ROV, no raster-order attachment, no
-  local read, no vertex or compute stores on ES; the shadow tiles and the two-pair blur are
+  count). An entry without ES text (the compute and input-attachment builds, the interlock
+  builds, `NO_GLSL_ES`: [SHADERS.md](SHADERS.md#the-opengl-es-column)) is never made on ES: the
+  start asks for none of them (no interlock, no ROV, no raster-order attachment, no local read, no
+  compute stores on ES; the vertex-store builds have ES texts, made where the device reports
+  vertex stores (above, "The record's three writes"); the shadow tiles and the two-pair blur are
   Vulkan's alone), and an optional one is left out as it is on desktop OpenGL (`shader X has no
   OpenGL ES build`). `snap_tile_comp_ps` and its `_nodual` are `NO_GLSL_ES`: the snapshot tiles'
   composite runs only after its self-test, which runs on Vulkan alone (`rd_snap_tile.c`). The
@@ -2830,6 +2836,28 @@ the Arm fakes with the record by compute dispatches, and `rd_plain_eval` holds t
 hand vectors, to `vu1_ref`'s card test (the same IEEE arithmetic, bit for bit) and to `vu1_ref`'s
 `normal_c` program (the PS2's divider: the same words wherever `ps2_div` gives the IEEE quotient,
 within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+**The in-play record check** (`rd_plain_ab.c`, the end; `rd_plain_ab.h`): the same comparison on
+a small sample of a few pictures, on by default in a release candidate (`ICO_RC_TOOLS`) and under
+`ICO_RD_RECORD_CHECK=<n>` in any build (n replays apart from the first with a pass T; 0: off). It
+takes `RD_REC_CHECK_PICTURES` (24) pictures, `RD_REC_CHECK_EVERY` (45) replays apart from
+`RD_REC_CHECK_FROM` (30) replays after the first; each takes up to `RD_REC_CHECK_DRAWS` (4) of the
+picture's prelit commands spread over its list, a window of `RD_REC_CHECK_TAKE` (96) vertices of
+each and their kicks' slots (`rd_replay_vu.c` `vuCheckWindow`; the spread and the window's offset
+turn with the replay's number), copied once right after the record passes and once more at the
+replay's end, after every draw that reads the record (`rd__plain_check_again`): at most 384
+vertices, about 60 KB a picture. When the frame slot comes round (or at the replay tool's
+`--stats`) a line a picture: `VU record check K of 24 (replay R, record path P): V prelit vertices
+and T triangles of W windows read back after the record passes: a of b vertex words and c of d
+triangle words differ from the CPU's evaluation; read again at the picture's end: e of f words
+changed` with the first difference (`mesh M, record slot S: N words differ, the first word i
+(field): CPU 0x.., GPU 0x..`), and `VU record check K: the record changed after its passes; the
+first change: ...` where the two reads differ. Words apart from the CPU's say the record is
+written wrong; the same words with a wrong picture say the main draws read it wrong; a change
+between the reads says something wrote the record after its passes. `rd_gles_ab_record_check`
+runs it on OpenGL ES (the words the CPU's and unchanged), its `_first` and `_again` twins under
+`ICO_RD_FAKE_RECORD_CHECK=first` and `=again` (the first or the second read a record slot on) must
+report the words apart and the change.
 
 ### The native draw
 
