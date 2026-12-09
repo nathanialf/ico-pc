@@ -189,6 +189,9 @@ void rd__vu_rec_usage_changed(void);
 uint32_t rd__pipeline_drop_vs(uint8_t vs);
 /* rd_pipeline.c: the made pipelines of vertex shader vs */
 uint32_t rd__pipeline_count_vs(uint8_t vs);
+/* rd_pipeline.c: fragment module fs's made pipelines made again from its
+   module (the module made again: rd_crack_straight.c); the count */
+uint32_t rd__pipeline_remake_fs(uint8_t fs);
 /* the lattice word of a pre-pass entry drawn under st (its target, offset),
    0 when off or refused (*why; RD_VU_ZERO_TRIAL at the in-play judge's off
    arm, where the cull also says it had work: rd__ab_used) */

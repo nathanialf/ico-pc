@@ -319,8 +319,15 @@ int main(void)
         CHECK(rd__crack_straight_why(&kCount, &cb, &e) == RD_CRS_WHY_KEY, "count key");
         CHECK(rd__crack_straight_why(&kOne, &cb, &e) == RD_CRS_WHY_KEY, "fill1 key");
         RdPipeKeyInt kz = kFill;
-        kz.depthFmt = RHI_FMT_D32F_S8; /* rd_fill11.c's twin */
-        CHECK(rd__crack_straight_why(&kz, &cb, &e) == RD_CRS_WHY_KEY, "depth twin");
+        kz.depthFmt = RHI_FMT_D32F_S8; /* rd_fill11.c's twin: Z ALWAYS, no write */
+        kz.gs.ztst = RD_ZTST_ALWAYS;
+        kz.gs.zwrite = RD_ZWRITE_OFF;
+        CHECK(rd__crack_straight_why(&kz, &cb, &e) == RD_CRS_WHY_NONE && e == r, "depth twin");
+        kz.gs.zwrite = RD_ZWRITE_ON; /* a depth the draw writes */
+        CHECK(rd__crack_straight_why(&kz, &cb, &e) == RD_CRS_WHY_KEY, "depth written");
+        kz.gs.zwrite = RD_ZWRITE_OFF;
+        kz.gs.ztst = RD_ZTST_GEQUAL; /* a depth the draw tests */
+        CHECK(rd__crack_straight_why(&kz, &cb, &e) == RD_CRS_WHY_KEY, "depth tested");
         RdPipeKeyInt km = kFill;
         km.gs.msaa = 4;
         CHECK(rd__crack_straight_why(&km, &cb, &e) == RD_CRS_WHY_KEY, "msaa");

@@ -22,6 +22,7 @@
 #include "rd_bench.h"  /* rd__crack_gather_on: the fill's early test by gathers */
 #include "rd_fx_box.h" /* rd__fx_box_rest: the rects beside the inside */
 #include "rd_replay.h"
+#include "rd_vu_zero.h" /* rd__pipeline_remake_fs */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -40,6 +41,8 @@ static const char *const kWhy[RD_CRS_WHY_COUNT] = {
 
 static const char *const kName[RD_CRS_COUNT] = {RD_CRS_22_NAME, RD_CRS_32_NAME};
 static const uint32_t kReach[RD_CRS_COUNT][2] = {{2u, 2u}, {3u, 2u}};
+
+static bool depthNone(const RdPipeKeyInt *k);
 
 const char *rd__crack_straight_why_text(int why)
 {
@@ -73,6 +76,7 @@ static struct {
     bool said[RD_CRS_WHY_COUNT], firstSaid[RD_CRS_COUNT];
     char stateSaid[480];
     char apart[384]; /* a failed self-test's texels apart by block (csApart) */
+    bool fixed;      /* the modules made again with the fetch rewrite (csRefetch) */
 } s_cs = {.env = -1};
 
 static struct {
@@ -148,7 +152,8 @@ void rd__crack_straight_reach(int e, uint32_t *rx, uint32_t *ry)
 int rd__crack_straight_why(const RdPipeKeyInt *k, const IcoDrawCB *cb, int *e)
 {
     *e = -1;
-    if (k->fs != RD_FS_CRACK_FILL || k->depthFmt != RHI_FMT_UNKNOWN || k->gs.msaa > 1u) {
+    if (k->fs != RD_FS_CRACK_FILL || (k->depthFmt != RHI_FMT_UNKNOWN && !depthNone(k)) ||
+        k->gs.msaa > 1u) {
         return RD_CRS_WHY_KEY;
     }
     const uint32_t need = RD_CRS_MODE_COPY | RD_CRS_MODE_EARLY;
@@ -206,7 +211,8 @@ uint32_t rd__crack_straight_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, ui
             continue; /* made only once its self-test passed */
         }
         for (uint32_t i = 0; i < n0 && i < max; i++) {
-            if (out[i].fs == RD_FS_CRACK_FILL && out[i].depthFmt == RHI_FMT_UNKNOWN) {
+            if (out[i].fs == RD_FS_CRACK_FILL &&
+                (out[i].depthFmt == RHI_FMT_UNKNOWN || depthNone(&out[i]))) {
                 const RdPipeKeyInt t = twin(e, &out[i]);
                 n = rd__add_pipe_key(out, max, n, &t);
             }
@@ -532,6 +538,7 @@ static void blockCb(uint32_t b, IcoDrawCB *cb, int *e)
 }
 
 static void csApart(uint8_t *const back[3], const uint32_t rp[3], CsOut *o);
+static bool csRefetch(const CsOut *o);
 
 static void csRun(bool sabotage, CsOut *o)
 {
@@ -756,6 +763,12 @@ bool rd__crack_straight_selftest(void)
             memset(&o, 0, sizeof(o));
             o.bad = -1;
             csRun(sabotage, &o);
+            if (!o.why && o.bad >= 0 && !sabotage && csRefetch(&o)) {
+                memset(&o, 0, sizeof(o));
+                o.bad = -1;
+                csRun(false, &o); /* again with the fetch rewrite (csRefetch) */
+                s_cs.fixed = true;
+            }
             snprintf(s_cs.apart, sizeof(s_cs.apart), "%s", o.apart);
             if (!o.why && o.bad < 0 && o.inside == 0) {
                 o.why = "no texel inside: the path did not run";
@@ -765,8 +778,11 @@ bool rd__crack_straight_selftest(void)
                 s_cs.test = 1;
                 snprintf(s_cs.words, sizeof(s_cs.words),
                          "passed: %llu texels the same, %llu of them by the entries, reaches "
-                         "2x2 and 3x2, three modes each",
-                         (unsigned long long)o.texels, (unsigned long long)o.inside);
+                         "2x2 and 3x2, three modes each%s",
+                         (unsigned long long)o.texels, (unsigned long long)o.inside,
+                         s_cs.fixed ? ", the texts' constant-offset fetches as texelFetch at "
+                                      "P + offset"
+                                    : "");
             } else if (o.why) {
                 snprintf(s_cs.words, sizeof(s_cs.words), "not run: %s", o.why);
             } else {
@@ -828,4 +844,63 @@ static void csApart(uint8_t *const back[3], const uint32_t rp[3], CsOut *o)
         }
         at += (size_t)w;
     }
+}
+
+/* The texts as written failed on OpenGL ES: both modules made again with
+ * their constant-offset fetches written as texelFetch(P + offset)
+ * (RHI_TEXT_FIX_FETCH, port/rhi/gl/gl_es_fix.c: the same value by the GLSL
+ * ES specification; the Adreno 640's driver read the constant-offset fetch
+ * wrong here and the rewrite passed there), their pipelines made again;
+ * true when the self-test is to run again.  Decided by this self-test on
+ * the device, not by its vendor; logged with the first failure. */
+static bool csRefetch(const CsOut *o)
+{
+    if (rhi_backend() != RHI_BACKEND_OPENGL_ES || s_cs.fixed) {
+        return false;
+    }
+    rhi_wait_idle();
+    bool ok = true;
+    for (int e = 0; e < RD_CRS_COUNT; e++) {
+        const int fs = rd__crack_straight_fs(e);
+        const IcoShaderBlob *b = ico_find_shader(kName[e]);
+        RhiShaderDesc d;
+        memset(&d, 0, sizeof(d));
+        if (b) {
+            d.stage = (RhiShaderStage)b->stage;
+            d.bytecode = b->glsl_es;
+            d.bytecodeSize = b->glsl_es_len;
+            d.textSize = b->glsl_es_text_len;
+            d.entryPoint = b->entry;
+            d.debugName = b->name;
+            d.textFix = RHI_TEXT_FIX_FETCH;
+        }
+        const RhiShader m = b && b->glsl_es ? rhi_create_shader(&d) : (RhiShader){0};
+        if (m.id) {
+            const RhiShader old = g_rd.fs[fs];
+            g_rd.fs[fs] = m;
+            (void)rd__pipeline_remake_fs((uint8_t)fs); /* the old ones destroyed */
+            rhi_destroy_shader(old);
+        }
+        ok = ok && m.id != 0;
+    }
+    const uint32_t x = (uint32_t)o->bad % CS_W, y = (uint32_t)o->bad / CS_W;
+    rd__log("crack straight: the self-test failed with the texts as written at texel %d, %u, %u, "
+            "block %u: %02X%02X%02X%02X for %02X%02X%02X%02X; %s",
+            o->bad, x, y, x / CS_BW, o->got[0], o->got[1], o->got[2], o->got[3], o->want[0],
+            o->want[1], o->want[2], o->want[3],
+            ok ? "both modules made again with their constant-offset fetches as texelFetch at "
+                 "P + offset (the same value), the self-test run again"
+               : "the modules with the fetch rewrite not made: not run again");
+    return ok;
+}
+
+/* a key with a depth attached that its draw neither tests nor writes (Z
+ * ALWAYS, no write, D32F_S8: rd_fill11.c's twin, the crack fill drawn as
+ * the first draw of list 11's pass over a scratch depth): the entries'
+ * colour does not depend on it, as the fill's own does not (rd_fill11.c's
+ * argument), so the inside is drawn by them there as well */
+static bool depthNone(const RdPipeKeyInt *k)
+{
+    return k->depthFmt == RHI_FMT_D32F_S8 && k->gs.ztst == RD_ZTST_ALWAYS &&
+           k->gs.zwrite == RD_ZWRITE_OFF;
 }

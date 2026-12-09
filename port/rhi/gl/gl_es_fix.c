@@ -13,8 +13,17 @@
  *          from").
  * The crack straight self-test (rd_crack_straight.c) failed on the Adreno
  * 640 with every rc on OpenGL ES and passed on Vulkan and llvmpipe; its
- * texts hold both constructs.  The first rewritten text and its counts are
- * logged once. */
+ * texts hold both constructs, and on that driver it passed with the fetch
+ * rewrite alone.  The first rewritten text and its counts are logged once.
+ *
+ * The module's own (RhiShaderDesc.textFix, RHI_TEXT_FIX_FETCH): the
+ * renderer makes a module again with the fetch rewrite where its self-test
+ * failed with the text as written (rd_crack_straight.c), each such text
+ * logged.  The tests' ICO_GL_FAKE_FETCH_OFFSET=<name,...|*> makes the
+ * named modules' texelFetchOffset calls that are left after the rewrites
+ * read the texel at P, the offset dropped: a driver that reads the
+ * constant-offset fetch wrong, the build host's way to the renderer's
+ * retry. */
 #include "gl_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,18 +32,35 @@
 enum { FIX_FETCH = 1, FIX_MIX = 2 };
 
 static int fx_mode(void);
-static char *fx_fetch(char *text, unsigned *count);
+static char *fx_fetch(char *text, unsigned *count, bool drop);
+static bool fx_fake(const char *name);
 static char *fx_mix(char *text, unsigned *count);
 
-char *gl_es_text_fix(char *text, const char *name)
+char *gl_es_text_fix(char *text, const char *name, uint32_t asked)
 {
-    const int mode = gl_profile_es() && text ? fx_mode() : 0;
-    if (!mode) {
+    if (!gl_profile_es() || !text) {
         return text;
     }
-    unsigned fetch = 0, mix = 0;
+    const int mode = fx_mode() | ((asked & RHI_TEXT_FIX_FETCH) ? FIX_FETCH : 0);
+    unsigned fetch = 0, mix = 0, dropped = 0;
     if (mode & FIX_FETCH) {
-        text = fx_fetch(text, &fetch);
+        text = fx_fetch(text, &fetch, false);
+    }
+    if (text && (asked & RHI_TEXT_FIX_FETCH)) {
+        GL_LOG_DIRECT("shader %s: its ES text's %u texelFetchOffset calls written as "
+                      "texelFetch(P + offset), the renderer's ask (its self-test)",
+                      name ? name : "?", fetch);
+    }
+    if (text && fx_fake(name)) {
+        text = fx_fetch(text, &dropped, true);
+        if (text && dropped) {
+            GL_LOG_DIRECT("shader %s: ICO_GL_FAKE_FETCH_OFFSET: %u texelFetchOffset calls read "
+                          "the texel at P, the offset dropped (tests)",
+                          name ? name : "?", dropped);
+        }
+    }
+    if (!fx_mode()) {
+        return text; /* the env switch's log below only */
     }
     if (text && (mode & FIX_MIX)) {
         text = fx_mix(text, &mix);
@@ -161,7 +187,7 @@ static bool fx_ident_before(const char *t, size_t at)
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
 
-static char *fx_fetch(char *text, unsigned *count)
+static char *fx_fetch(char *text, unsigned *count, bool drop)
 {
     static const char kCall[] = "texelFetchOffset(";
     if (!strstr(text, kCall)) {
@@ -183,8 +209,10 @@ static char *fx_fetch(char *text, unsigned *count)
         fx_put(&b, text + s[0], e[0] - s[0]);
         fx_puts(&b, ", (");
         fx_put(&b, text + s[1], e[1] - s[1]);
-        fx_puts(&b, ") + (");
-        fx_put(&b, text + s[3], e[3] - s[3]);
+        if (!drop) {
+            fx_puts(&b, ") + (");
+            fx_put(&b, text + s[3], e[3] - s[3]);
+        }
         fx_puts(&b, "), ");
         fx_put(&b, text + s[2], e[2] - s[2]);
         fx_puts(&b, ")");
@@ -278,4 +306,23 @@ static char *fx_mix(char *text, unsigned *count)
     }
     fx_puts(&h, main + 1);
     return fx_done(out, &h);
+}
+
+/* ICO_GL_FAKE_FETCH_OFFSET names the module (or is "*") */
+static bool fx_fake(const char *name)
+{
+    const char *list = getenv("ICO_GL_FAKE_FETCH_OFFSET");
+    if (!list || !list[0] || !name) {
+        return false;
+    }
+    const size_t nl = strlen(name);
+    for (const char *p = list; p && *p;) {
+        const char *e = strchr(p, ',');
+        const size_t k = e ? (size_t)(e - p) : strlen(p);
+        if ((k == nl && strncmp(p, name, k) == 0) || (k == 1 && p[0] == '*')) {
+            return true;
+        }
+        p = e ? e + 1 : NULL;
+    }
+    return false;
 }

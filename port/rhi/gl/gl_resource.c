@@ -712,8 +712,9 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
                       "(the first, %s: %s)",
                       name, el ? exts : "none");
     }
-    text = gl_fake_dual_lost(text, name);            /* the tests' ICO_GL_FAKE_DUAL_LOST */
-    text = text ? gl_es_text_fix(text, name) : NULL; /* ICO_RHI_GL_TEXT_FIX (gl_es_fix.c) */
+    text = gl_fake_dual_lost(text, name); /* the tests' ICO_GL_FAKE_DUAL_LOST */
+    /* ICO_RHI_GL_TEXT_FIX and RhiShaderDesc.textFix (gl_es_fix.c) */
+    text = text ? gl_es_text_fix(text, name, desc->textFix) : NULL;
     if (!text) {
         GL_LOG("shader %s: no memory for its GLSL", name);
         return out;

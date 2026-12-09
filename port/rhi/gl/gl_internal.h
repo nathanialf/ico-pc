@@ -811,9 +811,11 @@ void gl_es_read_impl(GLenum *format, GLenum *type);
 /* gl_es_local.c: OpenGL ES's local read (the framebuffer fetch, coherent)
    held to its start-up self-test: true where taken, else why not in why */
 bool gl_es_local_read_test(char *why, size_t whySize);
-/* gl_es_fix.c: ICO_RHI_GL_TEXT_FIX's rewrite of an ES text (the text freed
- * and a new one returned, or the text itself; NULL: no memory) */
-char *gl_es_text_fix(char *text, const char *name);
+/* gl_es_fix.c: an ES text's rewrite, ICO_RHI_GL_TEXT_FIX's and the
+ * module's own (RhiShaderDesc.textFix, RHI_TEXT_FIX_*), and the tests'
+ * ICO_GL_FAKE_FETCH_OFFSET (the text freed and a new one returned, or the
+ * text itself; NULL: no memory) */
+char *gl_es_text_fix(char *text, const char *name, uint32_t asked);
 bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h, void *dst,
                        size_t dstPitch);
 bool gl_es_read_colour_to_buffer(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h,
