@@ -32,6 +32,7 @@
 #include "rd_pace_even.h"
 #include "rd_pace_rules.h"
 #include "rd_internal.h"
+#include "rd_cpu_phase.h" /* a release candidate's split of the begin */
 #include "rd_hold.h"
 #include "rd_passring.h"
 #include "rd_perf_clock.h"
@@ -2005,10 +2006,16 @@ static void stageStamp(RhiCommandList cl)
 
 void rd__perf_stamp(RhiCommandList cl, uint32_t index)
 {
+    if (index == RD_PERF_TS_BEGIN) {
+        rd_cpu_mark_begin(RD_CPU_UB_COMMANDS); /* rhi_begin_commands, before (rd_cpu_phase.h) */
+    }
     if (index == RD_PERF_TS_LATE || index == RD_PERF_TS_LISTS) {
         stageStamp(cl); /* the pre-pass's end */
     }
     stamp(cl, index);
+    if (index == RD_PERF_TS_BEGIN) {
+        rd_cpu_mark_begin(RD_CPU_UB_STAMP);
+    }
     s_post = -1;
     if (index >= RD_PERF_TS_LIST0 && index < RD_PERF_TS_LIST0 + RD_LIST_COUNT) {
         /* the list's CPU time: from the lists' start or the list before */

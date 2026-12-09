@@ -333,6 +333,9 @@ static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer)
     gl_texture_params(t->target, mips);
     glf.BindTexture(t->target, 0);
     bool ok = gl_check("rhi_create_texture");
+    if (ok && !backbuffer) {
+        gl_poison_texture(t->name, t->target, desc->format, mips);
+    }
     /* the RGBA8_UINT view of an RGBA8 texture (RHI_ASPECT_UINT): the same
      * texels read as integers, without a float conversion */
     if (ok && (desc->usage & RHI_TEX_UINT_VIEW) && desc->format == RHI_FMT_RGBA8_UNORM &&
@@ -1545,6 +1548,7 @@ GLuint gl_texture_storage_again(const GlTexture *t)
         glf.DeleteTextures(1, &name);
         return 0;
     }
+    gl_poison_texture(name, GL_TEXTURE_2D, t->format, t->mips);
     gl_label(GL_TEXTURE, name, t->debugName);
     return name;
 }
@@ -1598,4 +1602,45 @@ bool gl_stencil_mode_probe(char *why, size_t whySize)
         return false;
     }
     return true;
+}
+
+/* gl_internal.h gl_poison_texture: each level of a colour texture cleared through the scratch
+ * draw framebuffer (depth, stencil and BC storage left as made); the framebuffer binding put back */
+void gl_poison_texture(GLuint name, GLenum target, RhiFormat format, uint32_t mips)
+{
+    static int s_on = -1;
+    if (s_on < 0) {
+        const char *e = getenv("ICO_GL_FAKE_POISON_TEXTURES");
+        s_on = e && e[0] == '1';
+        if (s_on) {
+            GL_LOG("textures: new storage cleared to values no picture holds "
+                   "(ICO_GL_FAKE_POISON_TEXTURES=1, tests)");
+        }
+    }
+    const GlFormat *fm = gl_format(format);
+    if (!s_on || !name || fm->block || fm->depth || !g_gl.scratchDraw) {
+        return;
+    }
+    GLint prevDraw = 0;
+    glf.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevDraw);
+    glf.BindFramebuffer(GL_DRAW_FRAMEBUFFER, g_gl.scratchDraw);
+    gl_cmd_open_colour_mask();
+    glf.Disable(GL_SCISSOR_TEST);
+    static const GLfloat kColour[4] = {1.0f, 0.0f, 1.0f, 0.5f};
+    static const GLuint kWord[4] = {0xDEADu, 0xDEADu, 0xDEADu, 0xDEADu};
+    for (uint32_t l = 0; l < (mips ? mips : 1u); l++) {
+        glf.FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, target, name, (GLint)l);
+        if (glf.CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            break; /* not renderable: left as made */
+        }
+        if (fm->integer) {
+            glf.ClearBufferuiv(GL_COLOR, 0, kWord);
+        } else {
+            glf.ClearBufferfv(GL_COLOR, 0, kColour);
+        }
+    }
+    glf.FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, target, 0, 0);
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    glf.BindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prevDraw);
+    (void)gl_check("the poisoned texture (ICO_GL_FAKE_POISON_TEXTURES)");
 }

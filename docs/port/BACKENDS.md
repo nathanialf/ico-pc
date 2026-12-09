@@ -293,6 +293,16 @@ instead of `RHI_BACKEND_OPENGL`.
   (glInvalidateFramebuffer) at the pass's end (the first: ...)`. The tests'
   `ICO_GL_FAKE_INVALIDATE=clear` clears them to values no picture holds instead (llvmpipe's
   invalidate keeps the bytes), so a read of a DONT_CARE store shows in the pictures.
+- The read order (`gl_cmd.c` `gl_read_order`): on Mesa's llvmpipe a copy that reads a texture
+  (`rhi_cmd_copy_texture`'s source, `rhi_cmd_copy_texture_to_buffer`) waits for the driver's
+  queue first (`glFinish`) when the texture was an attachment of a pass begun since the last such
+  wait. llvmpipe asks its scenes in their slots' order whether one writes the texture and takes
+  the first that names it (`lp_setup.c` `lp_setup_is_resource_referenced`); a scene that only
+  sampled it answers "read" and hides a later scene that draws into it, so the copy reads the
+  texels from before those draws. OpenGL orders the copy after them, and other drivers keep that
+  order themselves: no wait there. The start prints `rhi_gl: read order: ...` with the choice,
+  the first wait `rhi_gl: read order: waited before <copy> out of <texture> (N waits so far)`
+  (again every 1000th). `rhi_gl_test`'s read order cell makes the case every round.
 - The context (`gl_create_context_es`, `gl_device.c`): an OpenGL ES 3.2 context first, then 3.1
   (`rhi_gl: creating the OpenGL ES 3.2 context`; the driver line says `asked for 3.2, refused,
   then 3.1` after a retry). On 3.1 every 3.2 entry point comes from its extension by the

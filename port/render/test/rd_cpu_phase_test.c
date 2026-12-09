@@ -58,7 +58,7 @@ int main(void)
     rd_cpu_phase_take(&w);
     CHECK(w.pictures == 0 && w.reads == 0, "taken twice: %llu pictures",
           (unsigned long long)w.pictures);
-    char out[1024];
+    char out[1536];
     CHECK(!rd_cpu_phase_format(&w, out, sizeof out) && out[0] == '\0', "a line with no picture");
 
     /* 2. the words */
@@ -81,12 +81,36 @@ int main(void)
         "CPU phases ms a picture over 2 pictures (2.0 a tick): interp copy 1.00, index 2.00 (3 "
         "pairings made for 7 blended pictures), blend 3.00, morph 4.00, unmatched 5.00, hash "
         "6.00 (1 of the pictures hashed), the rest 7.00; upload cull 8.00, ring 9.00, acquire "
-        "and begin 10.00, join 11.00, meshes 12.00, "
+        "and begin 235.00 (the display's wait 21.00, the last picture's submit 22.00, acquire "
+        "23.00, the command list 24.00, the begin stamp 25.00, the pass ring 26.00, the decodes' "
+        "settle 27.00, the textures 28.00, the late ring 29.00, the rest 10.00), join 11.00, "
+        "meshes 12.00, "
         "scans: layer 13.00, fades 14.00, the store plan's walk 15.00, present plan 16.00, clears "
         "17.00; walk pre-pass 18.00, late uploads 19.00, lists 20.00; per picture 500 pipeline "
         "look-ups (450 hits), 600 uniform blocks looked up (150 hits); 22.0 clock reads a "
         "picture";
     CHECK(ok && strcmp(out, want) == 0, "the line:\n  %s\nexpected\n  %s", out, want);
+
+    /* 3. the begin's own marks (rd_cpu_mark_begin): counted only between the ring's mark and the
+       begin's, and only in a release candidate; with none the line keeps its old form */
+    rd_cpu_phase_take(&w);
+    rd_cpu_start();
+    rd_cpu_mark_begin(RD_CPU_UB_DISPLAY); /* before the ring's mark: not counted */
+    rd_cpu_mark(RD_CPU_U_RING);
+    rd_cpu_mark_begin(RD_CPU_UB_COMMANDS);
+    rd_cpu_mark(RD_CPU_U_BEGIN);
+    rd_cpu_mark_begin(RD_CPU_UB_STAMP); /* after the begin's mark: not counted */
+    rd_cpu_picture(11);
+    rd_cpu_phase_take(&w);
+    const unsigned want3 = rd_cpu_begin_marks_on() ? 5u : 4u; /* one begin mark taken, or none */
+    CHECK(w.reads == want3, "%llu clock reads, %u expected", (unsigned long long)w.reads, want3);
+    memset(&w, 0, sizeof(w));
+    w.pictures = 1;
+    w.ticks = 1;
+    w.ns[RD_CPU_U_BEGIN] = 2000000u;
+    CHECK(rd_cpu_phase_format(&w, out, sizeof out) &&
+              strstr(out, "acquire and begin 2.00, join") != NULL,
+          "no begin marks: the old form: %s", out);
     if (failures) {
         printf("rd_cpu_phase_test: %d failures\n", failures);
         return 1;

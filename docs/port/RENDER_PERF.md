@@ -438,7 +438,7 @@ window: CPU phases ms a picture over N pictures (R a tick): interp copy C, index
   velocity's attach;
 - upload (`rd_replay.c` `replayFrame`): cull `rd__vis_frame`; ring the overlay's collection and the
   ring's size; acquire and begin the present's acquire, the command list and the late uploads'
-  reserve; join `rd__join_parts`; meshes `rd__upload_meshes`; the scans `rd__layer_scan`,
+  reserve (a release candidate splits it, see below); join `rd__join_parts`; meshes `rd__upload_meshes`; the scans `rd__layer_scan`,
   `rd__fades_fold_scan` and the store plan's one walk with every consumer (pass area, pass cut, the
   glow's fold and light plan, DATE's cut, the shadow box, the window with no volume, the late
   pass, the volumes' merge); present plan `rd__present_scene_begin`; clears
@@ -447,6 +447,25 @@ window: CPU phases ms a picture over N pictures (R a tick): interp copy C, index
   `rd__store_plan_end` (bind time inside them, as in the CPU line);
 - the per-draw look-ups: `rd__get_pipeline`'s index probes and hits, `uniformOffset`'s cached
   blocks (256 bytes or less) and hits; R is pictures over the distinct frames replayed.
+
+In a release candidate (`ICO_RC_TOOLS`) "acquire and begin" carries its parts, so the line names
+the call the render thread waits in at a picture's start:
+
+```
+acquire and begin A (the display's wait D, the last picture's submit S, acquire Q, the command list C, the begin stamp B, the pass ring P, the decodes' settle T, the textures X, the late ring G, the rest R)
+```
+
+A is their sum. The display's wait is `rd__room_ahead_take` inside `rd__present_acquire`; the last
+picture's submit `rd__submit_drain_acquire` (the submit thread's last job reaped or the submit
+drained); acquire the rest of `rd__present_acquire` (the swapchain's image, the output's sizes);
+the command list `rhi_begin_commands`; the begin stamp `rd__perf_stamp(RD_PERF_TS_BEGIN)` (the
+GPU timer's query); the pass ring `rd__passring_push` and `rd__perf_pass`; the decodes' settle
+`rdtex_settle`; the textures, on the wide scopes, `rd__upload_dirty_textures`'s uploads, the fog's
+table and the motion blur's table; the late ring, on the narrow scopes, the late uploads' ring
+window and the dummy's upload; the rest what no part took. Each part is one clock read
+(`rd_cpu_mark_begin`, `rd_cpu_phase.c`), taken only between the ring's mark and the begin's, so
+the same call sites elsewhere (the video's present, the late uploads after the meshes) read no
+clock; a build that is not a release candidate reads none and prints A alone.
 
 The cost of the timers: a clock read (`rd__now_ms`: `clock_gettime(CLOCK_MONOTONIC)`,
 `QueryPerformanceCounter` on Windows) at each group's start and each phase's end: 8 an

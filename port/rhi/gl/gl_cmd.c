@@ -249,6 +249,9 @@ static void gl_default_raster(GlRaster *w)
 /* the write masks a clear honours, opened (colour draw buffers in
  * colourBits, the depth, the stencil) */
 static void gl_open_masks(uint32_t colourBits, bool depth, bool stencil);
+/* the read order (at the file's end) */
+static void gl_read_order_pass(GlTexture *const *colour, uint32_t colourCount, GlTexture *depth);
+static void gl_read_order(const GlTexture *src, const char *what);
 
 void gl_cmd_open_colour_mask(void)
 {
@@ -862,6 +865,7 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     c->passBad = false;
     c->readOnlyDepth = dt && pass->depth.readOnlyDepth;
     g_gl.counts.renderPasses++;
+    gl_read_order_pass(colour, pass->colorCount, dt);
 
     /* the clears: unscissored, through open write masks */
     uint32_t clearBits = 0;
@@ -1667,6 +1671,7 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
        write of the destination in this picture */
     st->esReadFrame = g_gl.frameIndex + 1u;
     dt->esWriteFrame = g_gl.frameIndex + 1u;
+    gl_read_order(st, what);
     /* depth and stencil together for a depth-stencil format */
     glf.CopyImageSubData(st->name, st->target, 0, srcRegion.x, srcRegion.y, 0, dt->name, dt->target,
                          0, dstX, dstY, 0, (GLsizei)srcRegion.w, (GLsizei)srcRegion.h, 1);
@@ -1705,6 +1710,7 @@ static void gl_copy_texture_to_buffer_body(RhiCommandList cl, RhiTexture src, Rh
         gl_copy_refused(what, "the region is outside the texture");
         return;
     }
+    gl_read_order(t, what);
     const uint32_t texel = fm->depth ? 4u : fm->texelBytes;
     const GLenum format = fm->depth ? GL_DEPTH_COMPONENT : fm->format;
     const GLenum type = fm->depth ? GL_FLOAT : fm->type;
@@ -3734,4 +3740,62 @@ static void gl_binds_line(double pics)
            (double)s_binds.n[3] / pics, (double)s_binds.n[4] / pics, (unsigned long long)ppoShared,
            (unsigned long long)made, ppos, (unsigned long long)vaoShared, vaos);
     memset(&s_binds, 0, sizeof(s_binds));
+}
+
+/* ------------------------------------------------------- the read order
+ * Mesa's llvmpipe (its rasterizer threads on) runs a copy that reads a
+ * texture (glCopyImageSubData's source, glReadPixels into a buffer) at once
+ * when no scene it still holds writes the texture; to learn that it asks its
+ * scenes in their slots' order and takes the first answer that names the
+ * texture at all (lp_setup.c lp_setup_is_resource_referenced,
+ * lp_scene_is_resource_referenced: "read" for a texture a scene samples).  A
+ * scene in an earlier slot that only sampled the texture (one done, its slot
+ * not yet reused, or one still queued) hides a later scene that draws into
+ * it, and the copy reads the texels from before that scene's draws.  OpenGL
+ * orders the copy after them (glCopyImageSubData is a command like any
+ * other), so the backend waits for the driver's queue (glFinish) before such
+ * a read on that driver: when the source was an attachment of a pass begun
+ * since the last wait.  The held scene's border repeat (rd_blur_border.c,
+ * after rd_hold.c's restore) read the picture before list 11's draws this
+ * way, 1 run in 3 to 6 on llvmpipe; rhi_gl_test's read order cell makes the
+ * case every round.  Other drivers order the copy themselves: no wait */
+static struct {
+    int on; /* -1 not read yet, 0 off, 1 llvmpipe */
+    uint64_t passes, waited, waits;
+} s_ro = {-1, 0, 0, 0};
+
+static void gl_read_order_pass(GlTexture *const *colour, uint32_t colourCount, GlTexture *depth)
+{
+    s_ro.passes++;
+    for (uint32_t i = 0; i < colourCount && i < RHI_MAX_COLOR_TARGETS; i++) {
+        if (colour[i]) {
+            colour[i]->readOrderPass = s_ro.passes;
+        }
+    }
+    if (depth) {
+        depth->readOrderPass = s_ro.passes;
+    }
+}
+
+static void gl_read_order(const GlTexture *src, const char *what)
+{
+    if (s_ro.on < 0) {
+        const char *r = (const char *)glf.GetString(GL_RENDERER);
+        s_ro.on = r && strstr(r, "llvmpipe") != NULL;
+        GL_LOG("read order: %s", s_ro.on ? "a copy out of a texture drawn since the last wait "
+                                           "waits for the driver's queue first (glFinish): "
+                                           "Mesa's llvmpipe can start it before the draws "
+                                           "(gl_cmd.c gl_read_order)"
+                                         : "the driver's own (no wait before a copy)");
+    }
+    if (!s_ro.on || !src || src->readOrderPass <= s_ro.waited) {
+        return;
+    }
+    glf.Finish();
+    s_ro.waited = s_ro.passes;
+    s_ro.waits++;
+    if (s_ro.waits == 1u || s_ro.waits % 1000u == 0u) {
+        GL_LOG("read order: waited before %s out of %s (%llu waits so far)", what, src->debugName,
+               (unsigned long long)s_ro.waits);
+    }
 }
