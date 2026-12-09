@@ -76,6 +76,7 @@ R_PREPASS = re.compile(r"^rd: VU pre-pass: (?:on|off) \(self-test.*?, (record [a
 R_RECORD = re.compile(r"^rd: VU record: ([^(;\n]*)", re.M)
 WHERE = "window: where: stage"
 LOADED = "state: loaded slot"
+REFUSED = "state: refused load"
 # adb input keyevent codes: F9 (load the quick slot's state), Escape
 KEY_F9 = 139
 KEY_ESCAPE = 111
@@ -178,6 +179,14 @@ def run(args, adb=None):
     rows = []
     for n in range(1, args.count + 1):
         due = t0 + (n - 1) * args.every
+        if getattr(args, "load_state", False) and \
+                due - began[args.screen] > args.title_timeout - args.state_margin:
+            # F9 is taken at the title only: the shots stop before it times out
+            print("[phone_shots] shots stopped at %d of %d: shot %d would fall %.1f s into the "
+                  "title, past --title-timeout %g less --state-margin %g"
+                  % (n - 1, args.count, n, due - began[args.screen], args.title_timeout,
+                     args.state_margin), flush=True)
+            break
         left = due - time.monotonic()
         if left > 0:
             threading.Event().wait(left)
@@ -209,18 +218,50 @@ def log_matches(ph, words):
     return [l for l in out.splitlines() if words in l] if rc == 0 else []
 
 
+def to_title(ph, args):
+    """back to the title menu when the status's screen has left it (the
+    title times out into the attract movie): Escape, then the screen waited for"""
+    st = ph.status() or {}
+    if str(st.get("screen")) in TITLE_SCREENS:
+        return
+    print("[phone_shots] the screen is %s, not the title: Escape pressed, screen %s waited for"
+          % (st.get("screen"), args.screen), flush=True)
+    ph.shell("input keyevent %d" % KEY_ESCAPE, timeout=30)
+    ph.wait(lambda s: str(s.get("screen")) == args.screen,
+            "the status's screen %s (the title menu) after Escape" % args.screen,
+            args.start_timeout)
+
+
 def load_state(ph, args):
-    """F9, the load waited for, Escape, args.state_wait seconds there: the
-    title's last where line and the loaded place's into args.where"""
+    """F9 at the title, the load waited for, Escape, args.state_wait seconds
+    there: the title's last where line and the loaded place's into
+    args.where.  A refused load is tried once more at the title, then the
+    run fails naming the refusal."""
     title = log_matches(ph, WHERE)
-    loads = len(log_matches(ph, LOADED))
-    ph.shell("input keyevent %d" % KEY_F9, timeout=30)
-    print("[phone_shots] F9 pressed: waiting for a new \"%s\" line" % LOADED, flush=True)
-    end = time.monotonic() + 120.0
-    while len(log_matches(ph, LOADED)) <= loads:
-        if time.monotonic() > end:
-            raise phone_run.PhoneError("timeout", "no \"%s\" line in 120 s after F9" % LOADED)
-        threading.Event().wait(2.0)
+    for attempt in (1, 2):
+        to_title(ph, args)
+        loads = len(log_matches(ph, LOADED))
+        refusals = len(log_matches(ph, REFUSED))
+        ph.shell("input keyevent %d" % KEY_F9, timeout=30)
+        print("[phone_shots] F9 pressed at the title: waiting for a new \"%s\" line" % LOADED,
+              flush=True)
+        end = time.monotonic() + 120.0
+        refused = None
+        while len(log_matches(ph, LOADED)) <= loads:
+            now = log_matches(ph, REFUSED)
+            if len(now) > refusals:
+                refused = now[-1]
+                break
+            if time.monotonic() > end:
+                raise phone_run.PhoneError("timeout", "no \"%s\" line in 120 s after F9" % LOADED)
+            threading.Event().wait(2.0)
+        if refused is None:
+            break
+        if attempt == 2:
+            raise phone_run.PhoneError("failed", "the load refused twice at the title: %s"
+                                       % refused)
+        print("[phone_shots] the load refused (%s): tried once more at the title" % refused,
+              flush=True)
     ph.shell("input keyevent %d" % KEY_ESCAPE, timeout=30)
     print("[phone_shots] state loaded, Escape pressed: %.0f s there" % args.state_wait,
           flush=True)
@@ -280,6 +321,10 @@ def main(argv, adb=None):
     r.add_argument("--load-state", action="store_true",
                    help="after the shots: F9, the load waited for, Escape, then --state-wait s")
     r.add_argument("--state-wait", type=float, default=20.0)
+    r.add_argument("--title-timeout", type=float, default=22.0,
+                   help="with --load-state: seconds from the title's start to its attract movie")
+    r.add_argument("--state-margin", type=float, default=5.0,
+                   help="with --load-state: no shot this close to --title-timeout")
     s = sub.add_parser("score")
     s.add_argument("--ref", required=True)
     s.add_argument("shots", nargs="+")

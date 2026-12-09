@@ -242,6 +242,12 @@ typedef struct GlPipeline {
     /* its fragment shader's name ("none" without one), for the draw clock's
        line (gl_cmd.c gl_dc_draw) */
     char fsName[40];
+    /* OpenGL ES: its fragment shader reads the depth by the framebuffer
+       fetch (gl_LastFragDepthARM, gl_es_local.c): drawn with the depth test
+       on, ALWAYS and no write where it asks none (gl_cmd.c gl_want_raster),
+       since a driver may give the read only with the test on (Mesa's
+       llvmpipe: 0 without it, the self-test's finding) */
+    bool depthFetch;
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups
@@ -797,6 +803,9 @@ void gl_es_storage_read_test(uint32_t presentNo);
    g_gl.esPackBarrier */
 void gl_es_record_copy_test(uint32_t presentNo);
 void gl_es_read_impl(GLenum *format, GLenum *type);
+/* gl_es_local.c: OpenGL ES's local read (the framebuffer fetch, coherent)
+   held to its start-up self-test: true where taken, else why not in why */
+bool gl_es_local_read_test(char *why, size_t whySize);
 bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h, void *dst,
                        size_t dstPitch);
 bool gl_es_read_colour_to_buffer(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h,

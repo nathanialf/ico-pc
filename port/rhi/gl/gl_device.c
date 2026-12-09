@@ -67,6 +67,7 @@ static void gl_es_tile_exts_note(void); /* the file's end */
 static void gl_stencil_mode_limit(RhiLimits *o, const char *noView);
 static void gl_vertex_blocks_switch(GLint *vs);
 static void gl_es_prepass_limit(RhiLimits *o);
+static void gl_es_local_read_limit(RhiLimits *o);
 
 /* ------------------------------------------------------------- queries */
 bool gl_has_extension(const char *name)
@@ -607,6 +608,7 @@ static void gl_fill_limits(void)
         gl_fill_limits_es(o);
         gl_es_vertex_stores(o);
         gl_es_prepass_limit(o);
+        gl_es_local_read_limit(o);
     }
     gl_stencil_view_limit(o);
     gl_es_text_exts_note();
@@ -2291,4 +2293,22 @@ static void gl_es_prepass_limit(RhiLimits *o)
     o->vuPrepassOff = "OpenGL ES: off by default, the main draws that read the record measured "
                       "slower than without it: the Adreno 640's title 26.6 fps without it, 19.0 "
                       "with it; ICO_RD_VU_PREPASS=1 draws with it";
+}
+
+/* RhiLimits.localRead on OpenGL ES: the framebuffer fetch's reads, held to
+ * gl_es_local.c's self-test; the line says which and why */
+static void gl_es_local_read_limit(RhiLimits *o)
+{
+    char why[200];
+    o->localRead = gl_es_local_read_test(why, sizeof why);
+    if (o->localRead) {
+        GL_LOG_DIRECT("local read: on (the pass's colour by GL_EXT_shader_framebuffer_fetch, "
+                      "its depth by GL_ARM_shader_framebuffer_fetch_depth_stencil, coherent: "
+                      "no barrier; self-test passed: two colour reads in one draw and the "
+                      "depth's bits the same on 64 texels; ICO_RHI_GL_LOCAL_READ=0 draws "
+                      "without it)");
+    } else {
+        GL_LOG_DIRECT("local read: off (%s): the passes' own reads through snapshots and copies",
+                      why);
+    }
 }

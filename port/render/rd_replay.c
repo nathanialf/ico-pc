@@ -251,9 +251,9 @@ RhiShader rd__make_shader(const char *name)
 }
 
 /* an optional module (RD_VS/FS_OPTIONAL_FIRST on) is made when the table
- * has it in this backend's form: OpenGL (and OpenGL ES) has no GLSL for the
- * input-attachment builds (fog_lut_local_ps, date_stencil_ps, fx_local_ps),
- * whose features need local read, which OpenGL has not */
+ * has it in this backend's form: no GLSL for the local read's builds
+ * (fog_lut_local_ps, date_stencil_ps, fx_local_ps), ES texts made where
+ * the device has the read (rd__shader_in_column) */
 static bool optionalBuilt(const char *name)
 {
     return rd__shader_in_column(ico_find_shader(name), rhi_backend());

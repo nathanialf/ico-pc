@@ -31,6 +31,8 @@
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
+static bool esLocalRead(int set);
+
 uint32_t rd__shader_plan(const RhiLimits *lim, bool dstStorage, bool dstAttach)
 {
     return rd__shader_plan_walk(rhi_backend(), lim, dstStorage, dstAttach, NULL, NULL);
@@ -54,6 +56,7 @@ uint32_t rd__shader_plan_walk(RhiBackendKind kind, const RhiLimits *lim, bool ds
 {
     const RdPlanWalk w = {kind, visit, ctx};
     uint32_t n = 0;
+    (void)esLocalRead(lim && lim->localRead ? 1 : 0);
     char twin[64];
 
     /* the optional entries where built (rd__gpu_init's optionalBuilt is the
@@ -124,8 +127,23 @@ bool rd__shader_in_column(const IcoShaderBlob *b, RhiBackendKind kind)
     case RHI_BACKEND_OPENGL:
         return b->glsl != NULL; /* the desktop GLSL */
     case RHI_BACKEND_OPENGL_ES:
-        return b->glsl_es != NULL; /* the ESSL column (none: tools/spirv_to_glsl.py --es) */
+        /* the ESSL column (none: tools/spirv_to_glsl.py --es); a text that
+           reads the pass's attachments only where the device has the
+           local read (the last walk's limits) */
+        return b->glsl_es != NULL && (!b->glsl_es_local_read || esLocalRead(-1));
     default:
         return true; /* SPIR-V, DXIL, the HLSL: every entry */
     }
+}
+
+/* the last walk's RhiLimits.localRead (set 0 or 1; -1 reads it): OpenGL
+ * ES's local-read texts need the driver's framebuffer fetch, so before a
+ * walk (no limits seen) they are not in the column */
+static bool esLocalRead(int set)
+{
+    static bool s_on;
+    if (set >= 0) {
+        s_on = set == 1;
+    }
+    return s_on;
 }

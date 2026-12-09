@@ -1471,10 +1471,11 @@ OpenGL draws; what differs is chosen at the start, from the device's limits, nev
 
 - The shader column: every module from the table's ESSL text (`glsl_es`, `rd__shader_in_column`
   in `port/render/rd_shader_plan.c`, used by `rd__make_shader`, `optionalBuilt` and the start's
-  count). An entry without ES text (the compute and input-attachment builds, the interlock
+  count). An entry without ES text (the compute and `_dstatt` builds, the interlock
   builds, `NO_GLSL_ES`: [SHADERS.md](SHADERS.md#the-opengl-es-column)) is never made on ES: the
-  start asks for none of them (no interlock, no ROV, no raster-order attachment, no local read, no
-  compute stores on ES; the vertex-store builds have ES texts, made where the device reports
+  start asks for none of them (no interlock, no ROV, no raster-order attachment, no compute
+  stores on ES; the five local-read builds are made only where the device reports the local read,
+  [BACKENDS.md](BACKENDS.md#opengl-es); the vertex-store builds have ES texts, made where the device reports
   vertex stores (above, "The record's three writes"); the shadow tiles and the two-pair blur are
   Vulkan's alone), and an optional one is left out as it is on desktop OpenGL (`shader X has no
   OpenGL ES build`). `snap_tile_comp_ps` and its `_nodual` are `NO_GLSL_ES`: the snapshot tiles'

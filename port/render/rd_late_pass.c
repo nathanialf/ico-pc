@@ -258,9 +258,16 @@ unsigned rd__late_pass_bits(void)
     } else if (s_sw.bits >= 0) {
         bits = (unsigned)s_sw.bits;
         why = "ICO_RD_LATE_PASS";
-    } else if (g_rd.hasDevice && g_rd.profile.tiler && rhi_backend() == RHI_BACKEND_VULKAN) {
+    } else if (g_rd.hasDevice && g_rd.profile.tiler &&
+               (rhi_backend() == RHI_BACKEND_VULKAN ||
+                (rhi_backend() == RHI_BACKEND_OPENGL_ES && rhi_limits()->localRead))) {
+        /* OpenGL ES with the local read (the framebuffer fetch,
+           port/rhi/gl/gl_es_local.c): the paste passes read their
+           destination in the open pass as Vulkan's do */
         bits = RD_LATE_DEFAULT;
-        why = "a tile-based GPU's default";
+        why = rhi_backend() == RHI_BACKEND_VULKAN ? "a tile-based GPU's default"
+                                                  : "a tile-based GPU's default (OpenGL ES with "
+                                                    "the local read)";
     } else if (g_rd.hasDevice) {
         /* the join, an accepted divergence (DIVERGENCES.md VD-31), wherever
          * it applies (rd__late_pass_join: the fx plan's local read); the

@@ -337,6 +337,13 @@ static void gl_want_raster(const GlCmdList *c, const GlPipeline *p, GlRaster *w)
         w->depthTest = d.test;
         w->depthWrite = d.write && !c->readOnlyDepth;
         w->depthFunc = d.func;
+        if (p->depthFetch && !w->depthTest) {
+            /* the same draw (every fragment passes, nothing written), the
+               depth read by the fetch where a driver reads it only so */
+            w->depthTest = true;
+            w->depthWrite = false;
+            w->depthFunc = GL_ALWAYS;
+        }
     }
     w->stencilTest = ds->stencilTest && df->stencil;
     const RhiStencilFace *faces[2] = {&ds->front, &ds->back};
@@ -757,8 +764,9 @@ void rhi_cmd_barrier(RhiCommandList cl, const RhiTextureBarrier *barriers, uint3
     }
 }
 
-/* Inside a pass, between draws: Vulkan's by-region barrier (no local read
- * on OpenGL: RhiLimits.localRead is false) */
+/* Inside a pass, between draws: Vulkan's by-region barrier.  OpenGL ES's
+ * local read is the coherent framebuffer fetch (gl_es_local.c), ordered
+ * without one; desktop OpenGL has none (RhiLimits.localRead false) */
 void rhi_cmd_local_read_barrier(RhiCommandList cl, uint32_t mask)
 {
     (void)cl;

@@ -948,7 +948,11 @@ typedef struct RhiLimits {
      * extension), enabled wherever offered, whatever the destination read
      * says (vk_device.c; the device line's "local read yes|no"): a pass's
      * own attachments can be read as input attachments after
-     * rhi_cmd_local_read_barrier.  vendorId: the PCI vendor id (0 where
+     * rhi_cmd_local_read_barrier; OpenGL ES: the coherent framebuffer
+     * fetch (colour by GL_EXT_shader_framebuffer_fetch, depth by
+     * GL_ARM_shader_framebuffer_fetch_depth_stencil), held to its start-up
+     * self-test (gl/gl_es_local.c), the layouts' input-attachment slots
+     * left out (the shader reads the attachment itself).  vendorId: the PCI vendor id (0 where
      * unknown).  dynamicDepth: pipelines may leave the depth test, write and
      * compare to rhi_cmd_set_depth_state (Vulkan 1.3 or
      * VK_EXT_extended_dynamic_state); dynamicBlend: the blend enable,

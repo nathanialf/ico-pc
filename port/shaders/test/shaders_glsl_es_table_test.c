@@ -1,19 +1,25 @@
 /* shaders_glsl_es_table_test.c: the embedded table's OpenGL ES column on the
  * CPU (no context), ctest shaders_glsl_es_table.  For every entry:
  *   - an ES text exactly where one is expected: none for a compute entry,
- *     the input-attachment builds (every *_dstatt and the five named below),
+ *     the input-attachment builds of the destination read (every *_dstatt),
  *     the interlock builds (*_dstrov) and the Vulkan-only builds
  *     (ico_add_shader NO_GLSL_ES); every name of the lists is in the
  *     table; the vertex-store builds (*_store_pre_vs) have one, with a
  *     written block at u6's point; where the
  *     desktop column is built, an entry without GLSL has no ES text either
+ *     (but the local-read builds)
  *   - the text inflates (rhi_gl_inflate_glsl_es: it starts "#version 320
  *     es"), has no mediump or lowp, has "#extension
  *     GL_EXT_blend_func_extended : require" as its second line exactly when
  *     it has an `index = 1` output, declares its storage blocks only at the
  *     points of port/rhi/gl/gl_es_bind.h, and IcoShaderBlob.
  *     glsl_es_noperspective equals the locations of its noperspective
- *     declarations
+ *     declarations; the five local-read builds named below (and no other)
+ *     have IcoShaderBlob.glsl_es_local_read set and read by the framebuffer
+ *     fetch: the colour ones through an `inout` output 0 under
+ *     GL_EXT_shader_framebuffer_fetch, the depth ones gl_LastFragDepthARM
+ *     under GL_ARM_shader_framebuffer_fetch_depth_stencil, no sampler of the
+ *     attachment left
  *   - against the desktop column (when built): the same count of `precise`
  *     and the same storage blocks in the same order, each at
  *     gl_es_storage_point of its desktop binding (16 + register; written
@@ -48,6 +54,7 @@
 
 #ifndef ICO_SHADERS_NO_GLSL_ES
 static void checkFall(const IcoShaderBlob *b, const char *es, unsigned *np, unsigned *vb);
+static unsigned checkLocal(const IcoShaderBlob *b, const char *es);
 static unsigned writtenBlocks(const char *text);
 
 static bool endsWith(const char *s, const char *tail)
@@ -66,10 +73,10 @@ static bool inList(const char *name, const char *const *list, size_t n)
     return false;
 }
 
-/* the input-attachment builds besides the *_dstatt ones */
-static const char *const s_attach[] = {"date_stencil_ps", "fog_lut_local_ps",
-                                       "fog_lut_local_ps_nodual", "fx_local_ps",
-                                       "fx_local_mblur_ps"};
+/* the local read's input-attachment builds (an ES text by the framebuffer
+   fetch, tools/spirv_to_glsl.py); the first three read the colour */
+static const char *const s_attach[] = {"date_stencil_ps", "fx_local_ps", "fx_local_mblur_ps",
+                                       "fog_lut_local_ps", "fog_lut_local_ps_nodual"};
 /* NO_GLSL_ES "Vulkan only" (port/shaders/CMakeLists.txt) */
 static const char *const s_vulkan[] = {"snap_tile_quad_vs",   "shadow_tile_mask_ps",
                                        "shadow_tile_mark_ps", "fx_blur4_ps",
@@ -81,7 +88,7 @@ static const char *expectedNone(const IcoShaderBlob *b)
     if (b->stage == ICO_SHADER_STAGE_COMPUTE) {
         return "compute";
     }
-    if (endsWith(b->name, "_dstatt") || inList(b->name, s_attach, NAMES(s_attach))) {
+    if (endsWith(b->name, "_dstatt")) {
         return "input attachment";
     }
     if (endsWith(b->name, "_dstrov")) {
@@ -274,7 +281,9 @@ static void checkText(const IcoShaderBlob *b, const char *es, unsigned *precise3
             }
             free(desk);
         }
-    } else {
+    } else if (!b->glsl_es_local_read) {
+        /* the local-read builds: an ES text alone (desktop OpenGL has no
+           framebuffer fetch here) */
         FAIL("%s: an ES text without desktop GLSL", name);
     }
 #endif
@@ -329,7 +338,7 @@ int main(void)
     return 77;
 #else
     unsigned modules = 0, none = 0, dual = 0, noperspective = 0, precise = 0, sampleVars = 0;
-    unsigned fallNp = 0, fallVb = 0;
+    unsigned fallNp = 0, fallVb = 0, localRead = 0;
     size_t text = 0, deflated = 0;
     bool attachSeen[NAMES(s_attach)] = {false}, vulkanSeen[NAMES(s_vulkan)] = {false};
     for (unsigned i = 0; i < g_icoShaderCount; i++) {
@@ -346,7 +355,8 @@ int main(void)
             if (!why) {
                 FAIL("%s: no ES text, none expected", b->name);
             }
-            if (b->glsl_es_len || b->glsl_es_text_len || b->glsl_es_noperspective) {
+            if (b->glsl_es_len || b->glsl_es_text_len || b->glsl_es_noperspective ||
+                b->glsl_es_local_read) {
                 FAIL("%s: no ES text but its lengths or mask set", b->name);
             }
             continue;
@@ -370,6 +380,7 @@ int main(void)
         noperspective += b->glsl_es_noperspective != 0;
         sampleVars += (rhi_gl_glsl_es_310_needs(es) & RHI_GL_GLSL_ES_SAMPLE_VARIABLES) != 0;
         checkText(b, es, &precise);
+        localRead += checkLocal(b, es);
         checkFall(b, es, &fallNp, &fallVb);
         free(es);
     }
@@ -387,6 +398,12 @@ int main(void)
            "source, %u noperspective, %u precise (GL_EXT_gpu_shader5 on 3.1), %u sample "
            "variables, %u failed\n",
            modules, text, deflated, none, dual, noperspective, precise, sampleVars, s_failed);
+    printf("shaders_glsl_es_table: %u local-read texts (the framebuffer fetch)\n", localRead);
+    if (localRead != NAMES(s_attach)) {
+        printf("FAIL shaders_glsl_es_table: %u local-read texts, %zu named\n", localRead,
+               NAMES(s_attach));
+        return 1;
+    }
     printf("shaders_glsl_es_table: the replacements' rewrites: %u texts without noperspective, "
            "%u vertex texts through textures with no vertex storage block\n",
            fallNp, fallVb);
@@ -543,5 +560,42 @@ static unsigned writtenBlocks(const char *text)
         }
     }
     return n;
+}
+#endif
+
+#ifndef ICO_SHADERS_NO_GLSL_ES
+/* a local-read build's text (1) or another's (0): the flag, the extension,
+   the read's form */
+static unsigned checkLocal(const IcoShaderBlob *b, const char *es)
+{
+    const char *name = b->name;
+    size_t k = 0;
+    while (k < NAMES(s_attach) && strcmp(name, s_attach[k]) != 0) {
+        k++;
+    }
+    const bool local = k < NAMES(s_attach), colour = k < 3;
+    const bool fetch = strstr(es, "#extension GL_EXT_shader_framebuffer_fetch : require\n") != NULL;
+    const bool depth =
+        strstr(es, "#extension GL_ARM_shader_framebuffer_fetch_depth_stencil : require\n") != NULL;
+    if (b->glsl_es_local_read != local) {
+        FAIL("%s: glsl_es_local_read %d, %s", name, (int)b->glsl_es_local_read,
+             local ? "a local-read build" : "not one");
+    }
+    if (!local) {
+        if (fetch || depth || strstr(es, "inout")) {
+            FAIL("%s: a framebuffer fetch in a text that is not a local-read build", name);
+        }
+        return 0;
+    }
+    const bool form = colour ? fetch && !depth &&
+                                   strstr(es, "layout(location = 0) inout highp "
+                                              "vec4 ") != NULL
+                             : depth && !fetch && countWord(es, "gl_LastFragDepthARM") > 0 &&
+                                   !strstr(es, "inout");
+    if (!form || countWord(es, "g_fogDepthIn") || strstr(es, "sampler2D g_dateIn") ||
+        strstr(es, "sampler2D g_destIn")) {
+        FAIL("%s: the local read is not the %s fetch's form", name, colour ? "colour" : "depth");
+    }
+    return 1;
 }
 #endif

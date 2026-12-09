@@ -206,6 +206,63 @@ check("its summary names the title's and the loaded place's where lines (%s)" % 
       last.endswith("; title: window: where: stage 1 title (logo): limit GPU-bound; 19.2 of 90.0 "
                     "fps; loaded state: window: where: stage 3 castle: limit GPU-bound; 24.0 of "
                     "90.0 fps"))
+
+
+# the title timed out into the attract movie (screen 55) and the first F9
+# refused: Escape back to the title, F9 again there
+class MoviePhone(StatePhone):
+    screens = ["55"]
+    refuse = 1
+
+    def status(self):
+        return {"screen": MoviePhone.screens.pop(0) if MoviePhone.screens else "12"}
+
+    def shell(self, command, timeout=60, check=False):
+        if command == "input keyevent %d" % phone_shots.KEY_F9 and MoviePhone.refuse:
+            MoviePhone.refuse -= 1
+            MoviePhone.keys.append(phone_shots.KEY_F9)
+            StatePhone.lines += ["state: refused load slot 1: the disc is busy"]
+            return 0, "", ""
+        return StatePhone.shell(self, command, timeout, check)
+
+
+StatePhone.keys = []
+StatePhone.lines = StatePhone.lines[:2]
+MoviePhone.screens = ["12", "55"]  # the shot's status read, then the movie at the load
+phone_shots.phone_run.Phone = MoviePhone
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "--settle", "0", "run", "--label", "state", "--ref",
+                           ref, "--count", "1", "--every", "0", "--load-state", "--state-wait",
+                           "0"], adb=["adb"])
+check("off the title: Escape, F9 refused, F9 again, Escape (%d, %s)" % (rc, StatePhone.keys),
+      rc == 0 and StatePhone.keys == [phone_shots.KEY_ESCAPE, phone_shots.KEY_F9,
+                                      phone_shots.KEY_F9, phone_shots.KEY_ESCAPE])
+check("the refusal named (%s)" % out.getvalue(),
+      "the load refused (state: refused load slot 1: the disc is busy): tried once more at "
+      "the title" in out.getvalue())
+StatePhone.keys = []
+StatePhone.lines = StatePhone.lines[:2]
+MoviePhone.screens, MoviePhone.refuse = [], 2
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "--settle", "0", "run", "--label", "state", "--ref",
+                           ref, "--count", "1", "--every", "0", "--load-state", "--state-wait",
+                           "0"], adb=["adb"])
+check("refused twice: the run fails naming the refusal (%d, %s)" % (rc, out.getvalue()),
+      rc == 1 and "the load refused twice at the title: state: refused load slot 1: the disc "
+      "is busy" in out.getvalue())
+shots.clear()
+StatePhone.lines = StatePhone.lines[:2]
+phone_shots.phone_run.Phone = StatePhone
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "--settle", "0", "run", "--label", "state", "--ref",
+                           ref, "--count", "3", "--every", "2", "--load-state", "--state-wait",
+                           "0", "--title-timeout", "5", "--state-margin", "2"], adb=["adb"])
+check("--load-state: no shot within --state-margin of --title-timeout (%d shots)" % len(shots),
+      len(shots) == 2 and "shots stopped at 2 of 3: shot 3 would fall 4.0 s into the title"
+      in out.getvalue())
 phone_shots.phone_run.Phone = FakePhone
 err = io.StringIO()
 with contextlib.redirect_stderr(err):

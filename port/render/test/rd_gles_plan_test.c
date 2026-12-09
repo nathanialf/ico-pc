@@ -15,7 +15,11 @@
  *       cannot do without has ES text; an optional one without ES text is
  *       one desktop OpenGL leaves out as well (no desktop GLSL): OpenGL ES
  *       makes the set desktop OpenGL makes, name for name, under the same
- *       limits; every ES text made inflates and starts #version 320 es
+ *       limits; every ES text made inflates and starts #version 320 es.
+ *       A text that reads the pass's attachments (IcoShaderBlob.
+ *       glsl_es_local_read: the framebuffer fetch) is made only with
+ *       RhiLimits.localRead, and then on OpenGL ES alone: the walks run
+ *       without it and again with it (the local-read texts counted)
  *   t2  a module with a second blend output (`index = 1`, the blend
  *       extension line) is made only with dual-source blending; without it
  *       none is, and with it some are (the check ran)
@@ -89,10 +93,13 @@ static bool hasSecondOutput(const char *text)
            strstr(text, "#extension GL_EXT_blend_func_extended") != NULL;
 }
 
+static bool s_localRead; /* the walks' RhiLimits.localRead */
+
 static RhiLimits esLimits(bool dual)
 {
     RhiLimits l;
     memset(&l, 0, sizeof(l));
+    l.localRead = s_localRead;
     l.sampleRateShading = true; /* GL_OES_sample_variables or 3.2: the per-sample fog asked */
     l.dualSourceBlend = dual;
     l.provokingLast = true;
@@ -111,7 +118,7 @@ static unsigned walkOnce(bool dual)
     const uint32_t nGl = rd__shader_plan_walk(RHI_BACKEND_OPENGL, &lim, false, false, visit, &gl);
     const char *how = dual ? "dual-source" : "no dual-source";
     CHECK(es.n > 100u && es.n < MAX_NAMES, "%s: the walk asked for %u names", how, es.n);
-    unsigned made = 0, dualMade = 0, leftOut = 0;
+    unsigned made = 0, dualMade = 0, leftOut = 0, local = 0;
     for (unsigned i = 0; i < es.n; i++) {
         const char *name = es.name[i];
         const IcoShaderBlob *b = ico_find_shader(name);
@@ -122,8 +129,13 @@ static unsigned walkOnce(bool dual)
             leftOut++;
             continue;
         }
-        CHECK(es.made[i] == (b->glsl_es != NULL), "%s: %s made %d with ES text %d", how, name,
-              (int)es.made[i], (int)(b->glsl_es != NULL));
+        const bool inColumn = b->glsl_es != NULL && (!b->glsl_es_local_read || lim.localRead);
+        CHECK(es.made[i] == inColumn, "%s: %s made %d with ES text %d (local read %d)", how, name,
+              (int)es.made[i], (int)(b->glsl_es != NULL), (int)b->glsl_es_local_read);
+        if (b->glsl_es && !inColumn) {
+            leftOut++;
+            continue;
+        }
         if (!b->glsl_es) {
             CHECK(es.optional[i], "%s: %s is asked for at every start and has no ES text", how,
                   name);
@@ -143,6 +155,10 @@ static unsigned walkOnce(bool dual)
                   how, name);
         }
         free(text);
+        if (b->glsl_es_local_read) {
+            local++;
+            continue;
+        }
         CHECK(madeIn(&gl, name), "%s: %s made on OpenGL ES, not on desktop OpenGL", how, name);
     }
     for (unsigned i = 0; i < gl.n; i++) {
@@ -151,11 +167,12 @@ static unsigned walkOnce(bool dual)
                   gl.name[i]);
         }
     }
-    CHECK(nEs == made && nEs == nGl, "%s: counts: OpenGL ES %u (%u walked), desktop OpenGL %u", how,
-          nEs, made, nGl);
-    printf("%s: %u names asked for, %u made on OpenGL ES (desktop OpenGL %u), %u left out as on "
-           "desktop OpenGL, %u with a second blend output\n",
-           how, es.n, nEs, nGl, leftOut, dualMade);
+    CHECK(nEs == made && nEs == nGl + local && (local > 0u) == lim.localRead,
+          "%s: counts: OpenGL ES %u (%u walked, %u local-read), desktop OpenGL %u", how, nEs, made,
+          local, nGl);
+    printf("%s%s: %u names asked for, %u made on OpenGL ES (desktop OpenGL %u, %u local-read "
+           "texts), %u left out, %u with a second blend output\n",
+           how, lim.localRead ? ", local read" : "", es.n, nEs, nGl, local, leftOut, dualMade);
     return dualMade;
 }
 
@@ -198,6 +215,10 @@ int main(void)
     const unsigned dualOff = walkOnce(false);
     CHECK(dualOn > 0u, "with dual-source blending no module with a second output was made");
     CHECK(dualOff == 0u, "without dual-source blending %u were made", dualOff);
+    s_localRead = true;
+    (void)walkOnce(true);
+    (void)walkOnce(false);
+    s_localRead = false;
     t3();
     if (s_fail) {
         printf("rd_gles_plan_test: %d failures\n", s_fail);
