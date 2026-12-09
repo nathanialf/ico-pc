@@ -586,7 +586,7 @@ rd_fixtures_selfcheck 0.00
 rd_flat_hw 0.00
 rd_flat_hw_ab 542.43  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
 rd_flat_hw_sabotage 493.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
-rd_flick_ab 196.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 1.96
+rd_flick_ab 164.64  # estimate: 84 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080 on lavapipe, the fault, window and scene runs with their checks) x 1.96
 rd_flick_lone 143.08  # estimate: 73 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080, two on lavapipe and two on llvmpipe) x 1.96, as rd_flick_ab
 rd_floor_ab 289.10  # estimate: 784.00 x 59/160, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_fog 3.51
