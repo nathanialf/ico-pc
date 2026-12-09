@@ -152,4 +152,20 @@ void rd__replay_dispatch(RhiCommandList cl, uint32_t points);
  * skipped under [dev] vu_prepass_min (counted) */
 bool rd__vu_record_skip(uint64_t slots);
 
+/* The record's ranges of the replay just ended (its pre-pass entries,
+ * those drawn into the record), for the start-up self-test's comparison of
+ * the stores' record with the render targets' (rd_vuprepass_selftest.c):
+ * per entry its vertex shader (RD_VS_*), whether a particle command or
+ * under the tick cameras, pass V's slots [v0, v0 + vn) (a particle
+ * command's slots A and B, sprite after sprite), and its kicks' slots A, B
+ * and C from a, b and c (one a kick); *rec the frame slot's record buffer
+ * and *plane its slots a plane.  The count of entries written (at most cap) */
+typedef struct RdVuPreRange {
+    uint8_t vs, particle, ticks;
+    uint32_t v0, vn, kicks;
+    uint32_t a, b, c;
+} RdVuPreRange;
+
+uint32_t rd__vu_pre_ranges(RdVuPreRange *out, uint32_t cap, RhiBuffer *rec, uint64_t *plane);
+
 #endif /* PORT_RENDER_RD_VU_RECORD_H */

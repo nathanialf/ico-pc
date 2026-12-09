@@ -5,12 +5,19 @@ the title").
 
   phone_shots.py run --label LABEL --ref PNG [--count N] [--every S]
                  [--env NAME=VALUE]... [--no-start] [--screen 12]
+                 [--expect-api vulkan|opengles]
   phone_shots.py score --ref PNG PNG...
 
 run: a fresh start of the app with phone_run.py's own start (its stale
 commands removed, --env's switches written for the start, skip-opening),
 the title helper sent, then the status waited for until its screen is
---screen (12: the title menu); then --count screenshots (adb exec-out
+--screen (12: the title menu); then the run's log read for its Graphics
+API (the last "window: Graphics API NAME" line; the status file names
+none) and, on OpenGL ES, the VU record's path (the pre-pass self-test
+line's "record stores|targets ..." part, else the "rd: VU record:" line):
+with --expect-api the run fails here, before any shot, when the API is
+not the one asked (or the log names none), naming what it found; then
+--count screenshots (adb exec-out
 screencap -p), one every --every seconds counted from the first, each into
 <out>/<label>/shot-<n>.png, the status's screen read beside each; then the
 app's log pulled into <out>/<label>/ico-pc.log.  Every shot is scored
@@ -19,8 +26,13 @@ run's on the same phone): both scaled to 380x180 (bilinear), a pixel
 counted where any of its red, green and blue values is more than 40 levels
 apart, the score the counted pixels' fraction; a score above --streak-at
 (0.10; a clean title scores near 0.003, a title with the streaks 0.3 and
-more) is "streaks".  One line a shot, then the summary line last:
-  phone_shots: LABEL: streaks in K of N (scores ...; the reference REF)
+more) is "streaks".  One line a shot, then the summary line last, which
+counts the title's pictures only (a shot whose screen is 12 or 13, the
+title menu and its options; any shot of the score command) and gives the
+other screens' scores apart:
+  phone_shots: LABEL: streaks in K of N title pictures (scores ...; other
+  screens: none | screen S SCORE ...); API NAME[, record ...]; the
+  reference REF
 score: the same scoring of PNG files already taken, no phone.
 
 Exits 0 when every shot was taken and scored, 1 when the run failed (the
@@ -29,6 +41,7 @@ phone part is phone_run.py's.
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -39,6 +52,13 @@ import phone_run  # noqa: E402  (beside this file; python3 -I leaves it off the 
 
 SIZE = (380, 180)
 LEVELS = 40
+# the status's screens of the title (its menu, its options)
+TITLE_SCREENS = ("12", "13")
+APIS = ("vulkan", "opengles")
+R_API = re.compile(r"^window: Graphics API (\w+)", re.M)
+R_PREPASS = re.compile(r"^rd: VU pre-pass: (?:on|off) \(self-test.*?, (record [a-z]+(?:, the [a-z ,]+ "
+                       r"failed the self-test)?)\s*$", re.M)
+R_RECORD = re.compile(r"^rd: VU record: ([^(;\n]*)", re.M)
 
 
 def score(ref_path, shot_path):
@@ -70,6 +90,46 @@ def screencap(ph, path):
         f.write(r.stdout)
 
 
+def api_of(text):
+    """the last "window: Graphics API NAME" line's NAME, None without one"""
+    names = R_API.findall(text or "")
+    return names[-1] if names else None
+
+
+def record_of(text):
+    """the VU record's path the log names: the pre-pass self-test line's
+    "record ..." part, else the "rd: VU record:" line's words, None
+    without either"""
+    m = R_PREPASS.findall(text or "")
+    if m:
+        return m[-1]
+    m = R_RECORD.findall(text or "")
+    return "record: " + m[-1].strip() if m else None
+
+
+def api_words(api, record):
+    """the summary's API part"""
+    if api is None:
+        return ""
+    return "; API %s%s" % (api, ", " + record if api == "opengles" and record else "")
+
+
+def read_log_lines(ph):
+    """the run's log lines the API check reads (grep on the phone)"""
+    rc, out, err = ph.shell("grep -e 'window: Graphics API' -e 'rd: VU pre-pass: o' "
+                            "-e 'rd: VU record: ' %s" % phone_run.LOG, timeout=60)
+    return out if rc == 0 else ""
+
+
+def check_api(want, text):
+    """None when the log's API is want, else why not (the run fails)"""
+    api = api_of(text)
+    if api == want:
+        return None
+    return ("the run's Graphics API is %s, not %s (--expect-api)"
+            % (api if api else "not named in its log (no \"window: Graphics API\" line)", want))
+
+
 def run(args, adb=None):
     dest = os.path.join(args.out, args.label)
     os.makedirs(dest, exist_ok=True)
@@ -83,8 +143,15 @@ def run(args, adb=None):
         ph.cmd(["title"], timeout=args.start_timeout)
     ph.wait(lambda s: str(s.get("screen")) == args.screen,
             "the status's screen %s (the title menu)" % args.screen, args.start_timeout)
-    print("[phone_shots] at screen %s; %d shots, one every %.1f s"
-          % (args.screen, args.count, args.every), flush=True)
+    text = read_log_lines(ph)
+    args.api, args.record = api_of(text), record_of(text)
+    if args.expect_api:
+        why = check_api(args.expect_api, text)
+        if why:
+            raise phone_run.PhoneError("failed", why)
+    print("[phone_shots] at screen %s; %d shots, one every %.1f s; API %s%s"
+          % (args.screen, args.count, args.every, args.api or "not named",
+             ", " + args.record if args.record else ""), flush=True)
     t0 = time.monotonic()
     rows = []
     for n in range(1, args.count + 1):
@@ -106,10 +173,18 @@ def run(args, adb=None):
     return rows
 
 
-def summary(label, rows, ref, at):
-    k = sum(1 for r in rows if r[3] > at)
-    return ("phone_shots: %s: streaks in %d of %d (scores %s; the reference %s)"
-            % (label, k, len(rows), " ".join("%.3f" % r[3] for r in rows), ref))
+def summary(label, rows, ref, at, api=None, record=None):
+    """the title's pictures counted (rows whose screen is a title screen,
+    or not known: the score command), the others' scores apart"""
+    title = [r for r in rows if str(r[2]) in TITLE_SCREENS or r[2] in ("", None)]
+    other = [r for r in rows if r not in title]
+    k = sum(1 for r in title if r[3] > at)
+    others = ("none" if not other
+              else " ".join("screen %s %.3f" % (r[2], r[3]) for r in other))
+    return ("phone_shots: %s: streaks in %d of %d title pictures (scores %s; other screens: %s)%s; "
+            "the reference %s"
+            % (label, k, len(title), " ".join("%.3f" % r[3] for r in title) or "none", others,
+               api_words(api, record), ref))
 
 
 def main(argv, adb=None):
@@ -128,6 +203,7 @@ def main(argv, adb=None):
     r.add_argument("--env", action="append", default=[], metavar="NAME=VALUE")
     r.add_argument("--no-start", action="store_true")
     r.add_argument("--start-timeout", type=float, default=600.0)
+    r.add_argument("--expect-api", choices=APIS, default=None)
     s = sub.add_parser("score")
     s.add_argument("--ref", required=True)
     s.add_argument("shots", nargs="+")
@@ -161,7 +237,7 @@ def main(argv, adb=None):
     except phone_run.PhoneError as e:
         print("phone_shots: %s: failed (%s): %s" % (args.label, e.kind, e.msg))
         return 1
-    print(summary(args.label, rows, args.ref, args.streak_at))
+    print(summary(args.label, rows, args.ref, args.streak_at, args.api, args.record))
     return 0
 
 

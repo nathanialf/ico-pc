@@ -1813,6 +1813,7 @@ shaders_glsl_es_vertex_blocks0 3.37  # estimate: this suite's shaders_glsl_es li
 shaders_glsl_es_vertex_blocks2 0.19  # estimate: this suite's shaders_glsl_es line x 5/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
 shaders_glsl_es_fall_all 15.84  # estimate: this suite's shaders_glsl_es line x 409/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI
 rd_vuprepass_gles_stores 8.00  # estimate: about 5 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test once with the record stored by the vertex shaders (their programs compiled first)
+rd_vuprepass_gles_stores_dropped 10.00  # estimate: about 6 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test twice (the stores' draws left out, then the render targets) and the two records read back
 rd_vuprepass_gles_no_stores 4.00  # estimate: 1.5 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test once with the render targets (ICO_GL_FAKE_NO_VERTEX_STORES)
 rd_gles_ab_targets 60.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the record in render targets
 rd_gles_ab_record_check 20.00  # estimate: 11 s local (ESPIX, hand-built, llvmpipe, nice), one fixture on desktop OpenGL and OpenGL ES with the in-play record check

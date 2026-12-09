@@ -206,6 +206,9 @@ typedef struct GlPipeline {
      * that reads no second source (or none), 2 with one that does */
     uint8_t blendSeen;
     uint8_t blendBefore; /* blendSeen before the draw being audited */
+    /* a noRaster pipeline's vertex shader name, for its draws' check
+       (gl_cmd.c gl_store_draw_check) */
+    char vsName[40];
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups
