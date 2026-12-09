@@ -12,7 +12,7 @@
  * expansion is not expanded again (C's rule for a macro's own name), so
  * the call made is the pointer's, with the same arguments, timed or not.
  * Included after vk_internal.h by the files that record: vk_cmd.c,
- * vk_renderpass.c, vk_crumb.c (vk_cmd.c's own barrier trace macro names
+ * vk_renderpass.c, vk_crumb.c, vk_dclock.c (vk_cmd.c's own barrier trace macro names
  * VKR_DRV itself, so vkCmdPipelineBarrier is left to it there:
  * VKR_DRV_OWN_BARRIER).  The calls through the device's own pointers
  * (g_vkr.cmdBeginRendering, g_vkr.cmdSetDepthTestEnable, ...) are wrapped

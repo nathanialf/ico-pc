@@ -119,6 +119,8 @@ typedef struct VkrShader {
     VkShaderModule module;
     RhiShaderStage stage;
     char entry[64];
+    /* its debug name ("" without one), for the draw clock (vk_dclock.c) */
+    char name[64];
 } VkrShader;
 
 typedef struct VkrLayout {
@@ -169,6 +171,9 @@ typedef struct VkrPipeline {
     bool depthBounds;
     VkrDepthDyn depthDefault;
     VkrBlendDyn blendDefault;
+    /* its fragment shader's name ("none" without one), for the draw
+     * clock's line (vk_dclock.c) */
+    char fsName[64];
 } VkrPipeline;
 
 /* vk_pipeline.c: an RHI blend state as Vulkan's attachment state (blending
@@ -1355,5 +1360,21 @@ void vkr_d179_robust_pick(void);
 #else
 #define VKR_D179_ROBUST() ((void)0)
 #endif
+
+/* the draw clock (vk_dclock.c; a release candidate's, docs/port/BACKENDS.md):
+ * rhi_wait_frame's slot recycled (its results read, the next picture
+ * chosen), a list begun (the pool's reset in the slot's first), a pass's
+ * begin (before vkr_pass_begin, after its barriers) and a begin that
+ * failed, a draw recorded, a pass ended, the device's end */
+void vkr_dclock_frame(VkrFrame *f);
+void vkr_dclock_list_begun(VkrCmdList *c);
+void vkr_dclock_pass_begin(VkrCmdList *c, const VkrPassDesc *d, uint32_t w, uint32_t h);
+void vkr_dclock_pass_failed(VkrCmdList *c);
+void vkr_dclock_draw(VkrCmdList *c, uint32_t count, uint32_t inst);
+void vkr_dclock_pass_end(VkrCmdList *c);
+void vkr_dclock_shutdown(void);
+/* vk_sync.c: a test's held submission (rhi_vk.h vkr_test_hold_next_submit)
+ * made and not destroyed */
+bool vkr_test_hold_alive(void);
 
 #endif /* PORT_RHI_VK_VK_INTERNAL_H */

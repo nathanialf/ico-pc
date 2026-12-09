@@ -46,6 +46,7 @@ In reading order.
 | [DISPLAY.md](DISPLAY.md) | The native frame, the video options and presets, pacing and the vsync lock, presentation, interpolation and the CRT filter. |
 | [DISPLAY_STATS.md](DISPLAY_STATS.md) | The window's 10 s and event lines: the presents, the pacing, the step rule, the render and submit threads, the slow pictures (moved out of DISPLAY.md). |
 | [RHI.md](RHI.md) | The render hardware interface and its Vulkan, Direct3D 12, Direct3D 11, OpenGL and MoltenVK backends. |
+| [RHI_D3D11.md](RHI_D3D11.md) | The Direct3D 11 backend of the render hardware interface (moved out of RHI.md) |
 | [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md) | OpenGL's shader compiles: the compile thread, the limit that follows the compile's progress, the modules compiled after the start, an abandoned compile's end, and the backend's own start screen. |
 | [BACKENDS.md](BACKENDS.md) | The four backends as the renderer sees them: its branches, limits and policies, the OpenGL and Direct3D 11 profile rows, the window and the fallback order. |
 | [DEVICE_TABLE.md](DEVICE_TABLE.md) | The device table: the hardware rows that set renderer-internal choices, how a choice is resolved, the start-up lines, adding a row and the generated list of rows. |
