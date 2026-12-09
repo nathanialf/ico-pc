@@ -97,6 +97,51 @@ void rd__plain_ab_shutdown(void);
 #define RD_REC_CHECK_TAKE 96u
 bool rd__plain_check_take(uint32_t slot);
 void rd__plain_check_again(RhiCommandList cl);
+
+/* Record words compared two by two (the check's CPU and GPU words, the
+ * self-test's stores and render targets, rd_vuprepass_selftest.c): each
+ * differing word classed by its distance (a float's in units in the last
+ * place when the two have the same sign and are finite, an integer's as
+ * a difference, a colour's by its largest channel, a flags word's or a
+ * lane's any difference far) and counted by field; the first far word
+ * named.  Classes: the same, 1-4, 5-255, far (256 or more, another sign,
+ * not finite, a flag or lane apart, a colour channel more than 64 apart).
+ * Groups: a vertex slot's words 0-2 and 4-5 the position, 3 w, 6 GS Z, 7
+ * the colour, 8-10 S T Q, 11 the flags; a triangle's slot A word 0 and slot
+ * C's lanes the flags, slot A word 1 the colour, its other words floats */
+enum { RD_WC_SAME, RD_WC_NEAR, RD_WC_MID, RD_WC_FAR, RD_WC_N };
+
+enum {
+    RD_WG_POS,
+    RD_WG_W,
+    RD_WG_Z,
+    RD_WG_COLOUR,
+    RD_WG_ST,
+    RD_WG_FLAGS,
+    RD_WG_TRI_FLOAT,
+    RD_WG_TRI_COLOUR,
+    RD_WG_TRI_FLAGS,
+    RD_WG_N
+};
+
+typedef struct RdWordClasses {
+    uint64_t cls[2][RD_WC_N]; /* [0] vertex words, [1] triangle words */
+    uint64_t far[RD_WG_N];
+    const char *nameA, *nameB; /* the two sides' names in firstFar */
+    char firstFar[200];
+} RdWordClasses;
+
+/* group of vertex word w (0-11); of triangle slot s (0 A, 1 B, 2 C) word w */
+int rd__word_group_vertex(uint32_t w);
+int rd__word_group_tri(uint32_t slot, uint32_t w);
+/* the class of a against b in group g */
+int rd__word_class(uint32_t a, uint32_t b, int g);
+/* a and b counted into c; what names the slot for the first far word */
+void rd__word_note(RdWordClasses *c, uint32_t a, uint32_t b, int g, uint32_t word,
+                   const char *what);
+/* the counts in words ("vertex words: ...; triangle words: ...; far by
+   field: ...; the first far: ..."); the text's length */
+int rd__word_classes_text(const RdWordClasses *c, char *out, size_t cap);
 #endif
 
 #endif /* PORT_RENDER_RD_PLAIN_AB_H */

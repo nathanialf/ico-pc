@@ -1377,6 +1377,26 @@ rd: VU record: drawn into 3 RGBA32_UINT render targets and copied into the frame
 rd: VU pre-pass: on (self-test: ...) on SCENE <w>x<h> at <tw>x<th> texels in <t> ms, record targets, the stores and compute failed the self-test
 ```
 
+When the stores fail and the render targets then run the test, the two runs' records of their
+first replay (the same frames, so the same entries) are read back and compared word for word,
+the targets' as the reference, with the classes of the in-play record check below: a line an entry
+(its vertex shader, its slots, how many words differ, how many of the stores' words are 0, the
+first difference) and a line of the classes with the first far word:
+
+```
+rd: VU pre-pass: the stores' record against the render targets' (the first replay's), entry 1 of 5 (vu_prelit_vs, 12 vertex slots, 10 triangles): 308 of 384 words differ, 384 of the stores' words 0; the first: vertex slot 0 word 0: stores 0x00000000, targets 0x4585199A
+rd: VU pre-pass: the stores' record against the render targets': vertex words: 36 the same, 0 1-4 apart, 0 5-255, 540 far; triangle words: ...; far by field: position 240, ...; the first far: entry 1 (vu_prelit_vs), vertex slot 0 word 0: stores 0x00000000, targets 0x4585199A
+```
+
+On OpenGL the backend checks the first eight draws of a pipeline without rasterization (the store
+draws) and every later one that leaves a GL error, up to eight more: `rhi_gl: store draw check N
+(vertex shader NAME, points, first F, count C, 1 instance): GL error before none, after 0x0502;
+the program pipeline valid | not valid: <the driver's log>; storage points: 0 buffer B at O size S,
+...; draw framebuffer F complete | status 0x...`. The driver's validation log names why a draw is
+refused with `GL_INVALID_OPERATION`. `rd_vuprepass_gles_stores_dropped` leaves every store draw out
+with that error raised (`ICO_GL_FAKE_STORE_DRAW_DROP=1`) and wants the check's line, the stores
+failed, the records compared (every stores word 0, far words counted) and the render targets passed.
+
 A start whose pre-pass is already off (the settings, the device, the host's
 `rd_set_vu_prepass_off`: a restart step or an end in its compile) runs nothing and logs `rd: VU
 pre-pass: off (self-test not run)`; a frame it could not build, or one in which neither replay of a pair
@@ -2850,14 +2870,20 @@ vertices, about 60 KB a picture. When the frame slot comes round (or at the repl
 `--stats`) a line a picture: `VU record check K of 24 (replay R, record path P): V prelit vertices
 and T triangles of W windows read back after the record passes: a of b vertex words and c of d
 triangle words differ from the CPU's evaluation; read again at the picture's end: e of f words
-changed` with the first difference (`mesh M, record slot S: N words differ, the first word i
-(field): CPU 0x.., GPU 0x..`), and `VU record check K: the record changed after its passes; the
-first change: ...` where the two reads differ. Words apart from the CPU's say the record is
+changed; vertex words: ... the same, ... 1-4 apart, ... 5-255, ... far; triangle words: ...; far by
+field: position, w, Z, colour, STQ, flags, triangle floats, triangle colour, triangle flags; the
+first far: ...; the first difference: ...`, and `VU record check K: the record changed after its passes; the
+first change: ...` where the two reads differ. Each differing word is classed by its distance
+(`rd_plain_ab.h` `RdWordClasses`): a float's in units in the last place when the two are finite and
+of one sign, GS Z's as an integer, a colour's by its largest channel (more than 64 levels is far),
+any flag or slot C lane difference far; the classes are 1-4, 5-255 and far (256 or more, another
+sign, not finite). A real GPU's record differs from the CPU by a few units in the last place (its
+own float order and contraction), which the 1-4 class holds; a wrong corner shows as far words. Words apart from the CPU's say the record is
 written wrong; the same words with a wrong picture say the main draws read it wrong; a change
 between the reads says something wrote the record after its passes. `rd_gles_ab_record_check`
 runs it on OpenGL ES (the words the CPU's and unchanged), its `_first` and `_again` twins under
 `ICO_RD_FAKE_RECORD_CHECK=first` and `=again` (the first or the second read a record slot on) must
-report the words apart and the change.
+report the words apart and the change (the `_first` one far words).
 
 ### The native draw
 

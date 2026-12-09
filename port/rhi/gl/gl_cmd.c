@@ -123,6 +123,14 @@ static void gl_pass_store_end(GlCmdList *c);
 static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p);
 static bool gl_es_audit_due(GlPipeline *p);
 
+/* a store draw's check: the GL error before and after it, the program
+   pipeline's validation, the storage points and the framebuffer (the
+   file's end); returns the error before, given to _after */
+static GLenum gl_store_draw_before(const GlPipeline *p);
+static bool gl_store_draw_fake(const GlPipeline *p);
+static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
+                                GLsizei instances);
+
 /* ------------------------------------------------------------ the shadow */
 static void gl_apply_raster(const GlRaster *w)
 {
@@ -1385,11 +1393,19 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
     if (g_gl.esFall) {
         gl_es_fall_vertices(c, p, firstVertex, vertexCount, instanceCount, 0u, 0);
     }
-    if (instanceCount > 1u) {
+    const GLenum storeBefore = p->noRaster ? gl_store_draw_before(p) : GL_NO_ERROR;
+    if (p->noRaster && gl_store_draw_fake(p)) {
+        /* the tests' ICO_GL_FAKE_STORE_DRAW_DROP=1: the draw left out with
+           GL_INVALID_OPERATION raised, as the Adreno 640's stores read */
+    } else if (instanceCount > 1u) {
         glf.DrawArraysInstanced(p->mode, (GLint)firstVertex, (GLsizei)vertexCount,
                                 (GLsizei)instanceCount);
     } else {
         glf.DrawArrays(p->mode, (GLint)firstVertex, (GLsizei)vertexCount);
+    }
+    if (p->noRaster) {
+        gl_store_draw_after(p, storeBefore, (GLint)firstVertex, (GLsizei)vertexCount,
+                            (GLsizei)instanceCount);
     }
     gl_calls_end(GL_CALL_DRAW, ct);
     g_gl.counts.draws++;
@@ -2504,4 +2520,141 @@ static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t
         }
     }
     return true;
+}
+
+/* ------------------------------------------------- the store draws' check
+ * A noRaster pipeline's draws (the VU record's store passes: rhi.h
+ * RhiPipelineDesc.noRaster), the first GL_STORE_DRAW_CHECKS of a run: the
+ * GL error left before the draw (drained, so it is not taken for the
+ * draw's), the error after it, the program pipeline's validation
+ * (glValidateProgramPipeline, whose log names why a draw would fail with
+ * GL_INVALID_OPERATION) and the storage points 0-3 (gl_es_bind.h: the
+ * buffer, its offset and size) and the draw framebuffer and its status.  The Adreno 640 (OpenGL ES, rc11) logged one GL error
+ * 0x0502 in the stores' start-up self-test, the first since its start, and
+ * the stores drew nothing a picture could show; this line names the call.
+ * After the first GL_STORE_DRAW_CHECKS only a draw whose error is not
+ * GL_NO_ERROR is written, up to GL_STORE_DRAW_CHECKS more; the checks cost
+ * a few queries a draw, so they end there.  Logged:
+ *   store draw check N (vertex shader NAME, points, first F, count C, 1
+ *   instance): GL error before none | 0x..., after none | 0x...; the program
+ *   pipeline valid | not valid: LOG; storage points: 0 buffer B at O size S,
+ *   ...; draw framebuffer F complete | status 0x... */
+#define GL_STORE_DRAW_CHECKS 8u
+
+static struct {
+    uint32_t checked, errors;
+} s_sdc;
+
+static bool gl_store_draw_due(void)
+{
+    return s_sdc.checked < GL_STORE_DRAW_CHECKS || s_sdc.errors < GL_STORE_DRAW_CHECKS;
+}
+
+static GLenum gl_store_draw_before(const GlPipeline *p)
+{
+    (void)p;
+    if (!gl_store_draw_due() || !glf.GetError) {
+        return GL_NO_ERROR;
+    }
+    GLenum first = GL_NO_ERROR;
+    for (int i = 0; i < 16; i++) {
+        const GLenum e = glf.GetError();
+        if (e == GL_NO_ERROR) {
+            break;
+        }
+        first = first == GL_NO_ERROR ? e : first;
+    }
+    return first;
+}
+
+static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
+                                GLsizei instances)
+{
+    if (!gl_store_draw_due() || !glf.GetError) {
+        return;
+    }
+    const GLenum after = glf.GetError();
+    for (int i = 0; i < 15 && after != GL_NO_ERROR; i++) {
+        if (glf.GetError() == GL_NO_ERROR) {
+            break;
+        }
+    }
+    const bool bad = before != GL_NO_ERROR || after != GL_NO_ERROR;
+    if (s_sdc.checked >= GL_STORE_DRAW_CHECKS && !bad) {
+        return;
+    }
+    if (s_sdc.checked >= GL_STORE_DRAW_CHECKS) {
+        s_sdc.errors++;
+    }
+    s_sdc.checked++;
+    char valid[300] = "not asked (no entry point)";
+    if (glf.ValidateProgramPipeline && glf.GetProgramPipelineiv) {
+        glf.ValidateProgramPipeline(p->ppo);
+        GLint ok = GL_FALSE;
+        glf.GetProgramPipelineiv(p->ppo, GL_VALIDATE_STATUS, &ok);
+        char log[240] = "";
+        if (glf.GetProgramPipelineInfoLog) {
+            glf.GetProgramPipelineInfoLog(p->ppo, (GLsizei)sizeof log, NULL, log);
+        }
+        for (char *q = log; *q; q++) {
+            *q = *q == '\n' || *q == '\r' ? ' ' : *q;
+        }
+        snprintf(valid, sizeof valid, "%s%s%s", ok == GL_TRUE ? "valid" : "not valid",
+                 log[0] ? ": " : "", log);
+    }
+    char points[200] = "not read";
+    if (glf.GetIntegeri_v) {
+        int n = 0;
+        for (GLuint k = 0; k < 4u; k++) {
+            GLint buf = 0, at = 0, size = 0;
+            glf.GetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING, k, &buf);
+            glf.GetIntegeri_v(GL_SHADER_STORAGE_BUFFER_START, k, &at);
+            glf.GetIntegeri_v(GL_SHADER_STORAGE_BUFFER_SIZE, k, &size);
+            n += snprintf(points + n, sizeof points - (size_t)n, "%s%u buffer %d at %d size %d",
+                          k ? ", " : "", k, buf, at, size);
+            if (n < 0 || n >= (int)sizeof points) {
+                break;
+            }
+        }
+    }
+    const GLenum fb =
+        glf.CheckFramebufferStatus ? glf.CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) : 0u;
+    GLint fbo = 0;
+    glf.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
+    char fbs[24] = "complete";
+    if (fb != GL_FRAMEBUFFER_COMPLETE) {
+        snprintf(fbs, sizeof fbs, "status 0x%04x", (unsigned)fb);
+    }
+    (void)glf.GetError(); /* the queries' own, if any, not the next draw's */
+    char eb[16] = "none", ea[16] = "none";
+    if (before != GL_NO_ERROR) {
+        snprintf(eb, sizeof eb, "0x%04x", (unsigned)before);
+    }
+    if (after != GL_NO_ERROR) {
+        snprintf(ea, sizeof ea, "0x%04x", (unsigned)after);
+    }
+    GL_LOG("store draw check %u (vertex shader %s, %s, first %d, count %d, %d instance%s): GL "
+           "error before %s, after %s; the program pipeline %s; storage points: %s; "
+           "draw framebuffer %d %s",
+           s_sdc.checked, p->vsName, p->mode == GL_POINTS ? "points" : "not points", (int)first,
+           (int)count, (int)(instances > 1 ? instances : 1), instances > 1 ? "s" : "", eb, ea,
+           valid, points, (int)fbo, fbs);
+}
+
+/* the tests' ICO_GL_FAKE_STORE_DRAW_DROP=1 (gl_store_draw_after's tests):
+   true, with GL_INVALID_OPERATION raised (a program pipeline name never
+   made bound, then the draw's bound again), for a noRaster draw to be
+   left out */
+static bool gl_store_draw_fake(const GlPipeline *p)
+{
+    static int s_on = -1;
+    if (s_on < 0) {
+        const char *e = getenv("ICO_GL_FAKE_STORE_DRAW_DROP");
+        s_on = e != NULL && e[0] == '1';
+    }
+    if (s_on) {
+        glf.BindProgramPipeline(0x7FFFFFF0u);
+        glf.BindProgramPipeline(p->ppo);
+    }
+    return s_on != 0;
 }

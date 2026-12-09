@@ -335,7 +335,10 @@ targets (`ICO_RD_VU_RECORD=targets`) and
 tile-based GPU leaves the pixels no draw writes) and wants it passed with the record at play's size;
 `rd_vuprepass_gles_stores` wants it passed with the record stored by the vertex shaders (the
 backend's `vertex stores on OpenGL ES: on` line) and `rd_vuprepass_gles_no_stores` with the render
-targets under `ICO_GL_FAKE_NO_VERTEX_STORES=1`;
+targets under `ICO_GL_FAKE_NO_VERTEX_STORES=1`; `rd_vuprepass_gles_stores_dropped` leaves every
+store draw out with `GL_INVALID_OPERATION` raised (`ICO_GL_FAKE_STORE_DRAW_DROP=1`) and wants the
+backend's store draw check naming the error, the stores failed, their record compared with the
+render targets' (every stores word 0, far words counted) and the render targets passed;
 `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL and on ES, every target
 byte for byte, the record stored by the vertex shaders on ES and drawn into render targets on
 desktop OpenGL; `rd_gles_ab_targets` does the same with ES's record in render targets
