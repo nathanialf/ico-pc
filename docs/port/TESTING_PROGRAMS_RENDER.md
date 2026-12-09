@@ -2288,6 +2288,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   triangles, its halves the draw); the vertex shaders that draw a VU mesh (`vu_main_vs`, the
   native draw's six, the plain path's, the program entries but the particles'); no account line
   before it is armed ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced)).
+- `rd_vfetch_rows_test.c` (`rd_vfetch_rows`, CPU): the rc bench's vertex fetch rows
+  (`rd_vfetch_rows.h`): the rows' names (under 96 bytes, distinct, each beginning "vfetch" and its
+  letter), the scene's counts (34220 triangles, 290 draws of 118); every triangle's words (each a
+  finite float's bits, the verdict word drawing it, its corners inside the target, the grid's
+  areas summing to the target's); the picture hash; the ranking line from synthetic results
+  ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-vertex-fetch-rows)).
 - `rd_gpuclock_test.c` (`rd_gpuclock`, CPU): the rc bench's calibration pass (`rd_gpuclock.h`):
   the span of its two stamps and what it takes out of the picture's GPU time and display wait
   (a wait shorter than the span held at 0; a missing stamp or one out of order changes nothing),

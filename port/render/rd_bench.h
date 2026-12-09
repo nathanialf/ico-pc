@@ -601,6 +601,10 @@ enum {
        TWICE and SPLIT exact, the others priced (the scene family) */
     RD_BENCH_S_VTXP0,
     RD_BENCH_S_VTXP_LAST = RD_BENCH_S_VTXP0 + 8,
+    /* the vertex fetch rows (rd_vfetch_rows.h): row k (RD_VF_*) is RD_BENCH_S_VF0 + k; exact, the
+       frame's picture the same (their pass draws on a scratch target of their own) */
+    RD_BENCH_S_VF0,
+    RD_BENCH_S_VF_LAST = RD_BENCH_S_VF0 + 7,
     RD_BENCH_S_COUNT
 };
 

@@ -101,7 +101,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * them), and the rc bench's
  * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c) and reduction rows
  * (reduce_rows.hlsl; port/render/rd_reduce_rows.c), and the reduction's draw in float
- * (reduce_float.hlsl; port/render/rd_reduce_float.c) */
+ * (reduce_float.hlsl; port/render/rd_reduce_float.c), and the rc bench's vertex fetch rows
+ * (vfetch_probe.hlsl; port/render/rd_vfetch_rows.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -328,7 +329,15 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_pmfix_lod_s_ps_nodual",
                                            "vu_pmfix_lod_a_ps_nodual",
                                            "vu_pmfix_lod_b_ps_nodual",
-                                           "fog_straight_ps_nodual"};
+                                           "fog_straight_ps_nodual",
+                                           "vf_attr_vs",
+                                           "vf_gather_vs",
+                                           "vf_btex_vs",
+                                           "vf_inst_vs",
+                                           "vf_dead_vs",
+                                           "vf_wide_vs",
+                                           "vf_ps",
+                                           "vf_wide_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

@@ -594,7 +594,7 @@ static void testRows(void)
             ico_bench_rows_match(&r, "a planted fault", ICO_BENCH_FAM_ALL),
         "floor: its rows alone (%s)", why);
     CHECK(strcmp(ico_bench_fam_words(ICO_BENCH_FAM_ALL, words, sizeof(words)),
-                 "effects+scene+shadows+glow+nodual+floor+adreno") == 0 &&
+                 "effects+scene+shadows+glow+nodual+floor+adreno+vfetch") == 0 &&
               strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "floor") == 0,
           "the floor's words: %s", words);
     /* offered only where ROWS takes them: not without ROWS, not under all */
@@ -633,6 +633,23 @@ static void testRows(void)
               ico_bench_rows_offer(&r, "adreno: lists 0-2's blended draws without their Z write",
                                    ICO_BENCH_FAM_ADRENO),
           "all leaves the adreno rows out; floor+adreno takes both");
+    /* the vertex fetch rows (port/render/rd_vfetch_rows.h): a family of their own, offered as
+       the adreno rows, and not under adreno: its runs keep their rows */
+    CHECK(ico_bench_rows_parse("vfetch", &r, why, sizeof(why)) == 0 && r.any &&
+              r.fam == ICO_BENCH_FAM_VFETCH && r.nWords == 0 &&
+              ico_bench_rows_offer(&r, "vfetch b: storage-block gather of vu_main_vs's reads",
+                                   ICO_BENCH_FAM_VFETCH) &&
+              !ico_bench_rows_offer(&r, "adreno: the same empty draw at list 2's end",
+                                    ICO_BENCH_FAM_ADRENO) &&
+              !ico_bench_rows_offer(NULL, "vfetch b: storage-block gather of vu_main_vs's reads",
+                                    ICO_BENCH_FAM_VFETCH) &&
+              strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "vfetch") == 0 &&
+              ico_bench_rows_parse("adreno", &r, why, sizeof(why)) == 0 &&
+              !ico_bench_rows_offer(&r, "vfetch b: storage-block gather of vu_main_vs's reads",
+                                    ICO_BENCH_FAM_VFETCH) &&
+              ico_bench_rows_parse("all", &r, why, sizeof(why)) == 0 &&
+              !ico_bench_rows_offer(&r, "vfetch a: plain vertex attributes", ICO_BENCH_FAM_VFETCH),
+          "vfetch: its rows alone, not under adreno or all, never without ROWS (%s)", why);
 }
 
 /* the floor's account (ico_bench_floor_line): each layer over the nearest one below it the run

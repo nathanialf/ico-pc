@@ -656,3 +656,5 @@ endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_vu_pp_rows COMMAND rd_vu_pp_rows_test)
 endif()
+
+include(rd_vfetch_rows.cmake) # the vertex fetch rows: one synthetic scene read six ways

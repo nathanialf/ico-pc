@@ -1606,6 +1606,7 @@ any other test (they matter before a release candidate is built). The label's te
 | `rd_cost_split_ab`, `rd_cost_split_glow_ab`, `rd_cost_split_lamps_ab` | the same for list 3 and list 0, for the glow, and for a lamps frame's glow (`rd_cost_split.c`), and the traffic line |
 | `rd_floor_ab` | the floor's rows and account (`rd_floor.c`), on the bench's rows alone |
 | `rd_adreno_ab`, `rd_adreno_edge_ab`, `rd_adreno_probes_ab`, `rd_adreno_mbprobes_ab` | the adreno rows (`rd_adreno_rows.c`), on the bench's rows alone |
+| `rd_vfetch_ab`, `rd_gles_vfetch_ab` | the vertex fetch rows (`rd_vfetch_rows.c`), on the bench's rows alone, on Vulkan and on OpenGL ES |
 | `rd_why_ab` | the why's steps (`rd_bench_why.c`, in `rd_replay_tool` alone) |
 | `rd_live_held_ab` | the live check's held bytes written back (`rd_live_held.c`, off unless the live check turns it on); the threaded picture against its quiet redraw stays held by `rd_live_pic_ab` |
 | `rd_flick_ab` | the flicker watch (`rd_live_flick.c`, which no release program links) |

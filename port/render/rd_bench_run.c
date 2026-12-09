@@ -18,6 +18,7 @@
 #include "rd_pass_order.h"   /* the baseline's pieces in their order */
 #include "rd_nodiscard.h"    /* rd__pipeline_twin_tick (the priming's background pipelines) */
 #include "rd_shadow_count.h" /* the count's form held for the run */
+#include "rd_vfetch_rows.h"  /* the vertex fetch rows ranked */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
@@ -1149,6 +1150,12 @@ static void listUnder(const IcoBenchRows *sel)
 {
     s_namedSel = sel;
     rd_bench_variants_rows(sel && sel->any && sel->fam == 0u ? rowsNamed : NULL);
+    /* the vertex fetch rows listed only where ROWS takes them (rd_vfetch_rows.h) */
+    uint32_t vf = 0;
+    for (int k = 0; sel && k < RD_VF_ROWS; k++) {
+        vf |= ico_bench_rows_offer(sel, rd__vf_name(k), ICO_BENCH_FAM_VFETCH) ? 1u << k : 0u;
+    }
+    rd__vf_listed(vf);
 }
 
 static int chooseRows(const IcoBenchRows *sel, RdBenchVariant *v, int n)
@@ -1488,6 +1495,13 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
            ico_bench_floor_line; none without a floor row) */
         static char line[1024];
         for (int i = 0; ico_bench_floor_line(line, sizeof(line), &s_run, s_res, i) > 0; i++) {
+            say(cb, line);
+        }
+    }
+    {
+        /* the vertex fetch rows ranked (rd_vfetch_rows.h; none without one) */
+        static char line[1024];
+        if (rd__vf_rank_line(line, sizeof(line), &s_run, s_res) > 0) {
             say(cb, line);
         }
     }

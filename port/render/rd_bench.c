@@ -98,6 +98,7 @@
 #include "rd_l0_price.h"    /* LIST0PRICE: list 0's fragment work priced (RD_BENCH_S_L0P*) */
 #include "rd_try_rows.h"    /* TRYREV: the experiment rows (RD_BENCH_S_TR*) */
 #include "rd_vtx_price.h"   /* VTXPRICE: the vertex and binning side priced (RD_BENCH_S_VTXP*) */
+#include "rd_vfetch_rows.h" /* the vertex fetch rows (RD_BENCH_S_VF*) */
 #include "rd_reduce_rows.h" /* the reduction rows */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
@@ -792,6 +793,11 @@ static void switchesRestore(void)
             rd__vtxp_force(-1); /* VTXPRICE: the vertex price row off */
         }
     }
+    for (int sw = RD_BENCH_S_VF0; sw <= RD_BENCH_S_VF_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__vf_force(-1); /* the vertex fetch row off (rd_vfetch_rows.h) */
+        }
+    }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
@@ -894,6 +900,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_VTXP0 && sw <= RD_BENCH_S_VTXP_LAST) {
         rd__vtxp_force(sw - RD_BENCH_S_VTXP0); /* VTXPRICE: rd_vtx_price.h RD_VTXP_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_VF0 && sw <= RD_BENCH_S_VF_LAST) {
+        rd__vf_force(sw - RD_BENCH_S_VF0); /* rd_vfetch_rows.h RD_VF_* */
         return;
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
@@ -3349,6 +3359,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  rd__adreno_exact(k) ? 1 : 0);
         }
     }
+    /* the vertex fetch rows (rd_vfetch_rows.h): a synthetic scene of their
+     * own after the walk, read a different way in each; their own family
+     * (vfetch), run only where ROWS names them; exact, each */
+    rd__vf_plan();
+    for (int k = 0; k < RD_VF_ROWS && k <= RD_BENCH_S_VF_LAST - RD_BENCH_S_VF0; k++) {
+        if (rd__vf_offer(k)) {
+            cand(out, max, &n, rd__vf_name(k), RD_BENCH_S_VF0 + k, 1);
+        }
+    }
     /* SHEETPRICE's block: the sheet fold's price (rd_sheet_price.h), where
      * the frame has a run of stacked additive sheets; the adreno family's
      * rule (run only where ROWS names them); priced, each */
@@ -4005,6 +4024,11 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     } else if (v->sw >= RD_BENCH_S_PP0 && v->sw <= RD_BENCH_S_PP_LAST) {
         /* PREPASS: the scene family, no work left out (rd_vu_pp_rows.h) */
         fam |= ICO_BENCH_FAM_SCENE;
+        removes = false;
+    } else if (v->sw >= RD_BENCH_S_VF0 && v->sw <= RD_BENCH_S_VF_LAST) {
+        /* the vertex fetch rows: their own family alone (not in adreno's runs), nothing left
+           out (rd_vfetch_rows.h) */
+        fam |= ICO_BENCH_FAM_VFETCH;
         removes = false;
     } else if (v->sw >= RD_BENCH_S_TR0 && v->sw <= RD_BENCH_S_TR_LAST) {
         /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h) */
