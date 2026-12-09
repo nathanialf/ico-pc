@@ -1634,6 +1634,8 @@ static void testLiveFlick(void)
           "the let-go reason: %s", line);
 }
 
+static void testOffWord(void);
+
 int main(void)
 {
     testLive();
@@ -1654,10 +1656,26 @@ int main(void)
     testRows();
     testFloor();
     testUndo();
+    testOffWord();
     if (fails) {
         printf("bench_plan_test: %d failures\n", fails);
         return 1;
     }
     printf("bench_plan_test: ok\n");
     return 0;
+}
+
+/* ICO_RD_BENCH_OFF's word (ico_bench_off_word): 1 and on keep the bench
+   from starting by itself, unset, empty, 0 and off leave it as the build
+   has it, anything else is not a word of it */
+static void testOffWord(void)
+{
+    CHECK(ico_bench_off_word(NULL) == 0, "unset: %d", ico_bench_off_word(NULL));
+    CHECK(ico_bench_off_word("") == 0, "empty: %d", ico_bench_off_word(""));
+    CHECK(ico_bench_off_word("0") == 0, "0: %d", ico_bench_off_word("0"));
+    CHECK(ico_bench_off_word("off") == 0, "off: %d", ico_bench_off_word("off"));
+    CHECK(ico_bench_off_word("1") == 1, "1: %d", ico_bench_off_word("1"));
+    CHECK(ico_bench_off_word("on") == 1, "on: %d", ico_bench_off_word("on"));
+    CHECK(ico_bench_off_word("yes") == -1, "yes: %d", ico_bench_off_word("yes"));
+    CHECK(ico_bench_off_word("10") == -1, "10: %d", ico_bench_off_word("10"));
 }

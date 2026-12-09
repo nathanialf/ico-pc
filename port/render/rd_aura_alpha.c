@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_crack_straight.h" /* rd__refetch_module: the retry with the fetch rewrite */
 #include "rd_paste_spec.h" /* rd__paste_spec_general_key: the premultiplied add's start-up key */
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -38,6 +39,7 @@ static struct {
     char words[240];
     uint64_t taken, seen, why[RD_AAL_WHY_COUNT];
     bool said[RD_AAL_WHY_COUNT], saidTaken;
+    bool fixed; /* the module made again with the fetch rewrite (aalRefetch) */
 } s_aal = {.env = -2, .asked = -1, .force = -1, .test = -1};
 
 /* the 10 s line's sums (the window's thread takes them) */
@@ -207,6 +209,7 @@ void rd__aura_alpha_init(void)
     memset(s_aal.why, 0, sizeof(s_aal.why));
     memset(s_aal.said, 0, sizeof(s_aal.said));
     s_aal.saidTaken = false;
+    s_aal.fixed = false;
     memset(&s_blk, 0, sizeof(s_blk));
 }
 
@@ -633,6 +636,8 @@ static bool aalNotRun(const char *words)
     return false;
 }
 
+static bool aalRefetch(const char *words);
+
 static bool aalFail(const char *words)
 {
     s_aal.test = 0;
@@ -679,14 +684,41 @@ bool rd__aura_alpha_selftest(void)
                      o.badArm == 2 ? "fx_frame_ps not steady" : "the fixed taps apart", o.got[0],
                      o.got[1], o.got[2], o.got[3], o.want[0], o.want[1], o.want[2], o.want[3],
                      sabotage ? ", ICO_RD_AURA_ALPHA=sabotage" : "");
+            if (o.badArm != 2 && !sabotage && aalRefetch(words)) {
+                texels = 0;
+                i = UINT32_MAX; /* every case again from the first (the loop's ++) */
+                continue;
+            }
             return aalFail(words);
         }
     }
     s_aal.test = 1;
     snprintf(s_aal.words, sizeof(s_aal.words),
              "passed: %llu texels of WORK0 the same as fx_frame_ps's at steps 240 x 411, 128 x "
-             "256 and 134 x 304, three forms each",
-             (unsigned long long)texels);
+             "256 and 134 x 304, three forms each%s",
+             (unsigned long long)texels,
+             s_aal.fixed ? ", the text's constant-offset fetches as texelFetch at P + offset" : "");
     rd__log("aura alpha: %s (self-test %s)", rd__aura_alpha_asked() ? "on" : "off", s_aal.words);
     return true;
+}
+
+/* The text as written failed on OpenGL ES with the fixed taps apart: the
+ * module made again with its constant-offset fetches written as
+ * texelFetch(P + offset) (rd__refetch_module, the same value by the GLSL
+ * ES specification; crack straight's retry, rd_crack_straight.c csRefetch),
+ * once; true when the self-test is to run again.  Decided by this
+ * self-test on the device; logged with the first failure. */
+static bool aalRefetch(const char *words)
+{
+    if (rhi_backend() != RHI_BACKEND_OPENGL_ES || s_aal.fixed) {
+        return false;
+    }
+    const bool ok = rd__refetch_module(RD_AURA_ALPHA_NAME, &g_rd.fs[RD_FS_AURA_ALPHA],
+                                       (uint8_t)RD_FS_AURA_ALPHA);
+    s_aal.fixed = ok;
+    rd__log("aura alpha: the self-test with the text as written %s; %s", words,
+            ok ? "the module made again with its constant-offset fetches as texelFetch at P + "
+                 "offset (the same value), the self-test run again"
+               : "the module with the fetch rewrite not made: not run again");
+    return ok;
 }

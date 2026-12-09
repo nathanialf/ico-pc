@@ -637,7 +637,13 @@ instead of `RHI_BACKEND_OPENGL`.
   itself (`RhiShaderDesc.textFix`, `RHI_TEXT_FIX_FETCH`; each such text logged): the crack straight
   self-test makes its two modules again with it when it fails with the texts as written on OpenGL
   ES, and runs again (`rd_crack_straight.c` `csRefetch`; decided by the self-test on the device, not
-  by the vendor). The tests' `ICO_GL_FAKE_FETCH_OFFSET=<name,...|*>` makes the named modules'
+  by the vendor); so do the self-tests of the box entries of the softening and the aura, whose texts
+  load their taps at constant offsets: the fixed taps (`rd_a1x_form.c` `fmRefetch`, each entry that
+  failed at a texel), the rows of the softening's box (`rd_aa0_rows.c` `arRefetch`), the aura's rows
+  (`rd_aura_rows.c` `afrRefetch`) and the aura's alpha (`rd_aura_alpha.c` `aalRefetch`), each once,
+  through `rd__refetch_module` (`rd_crack_straight.c`). On the Pixel 4 XL (Adreno 640) the fixed
+  taps' self-test failed at texel 0 with `DF282CEF for 87639073`, the very bytes it gives on
+  llvmpipe when the constant-offset fetches read the texel at P (`ICO_GL_FAKE_FETCH_OFFSET`). The tests' `ICO_GL_FAKE_FETCH_OFFSET=<name,...|*>` makes the named modules'
   remaining `texelFetchOffset` calls read the texel at P, the offset dropped, so the retry runs on
   the build host (`rd_gles_refetch_ab`).
 - The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):

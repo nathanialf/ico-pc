@@ -109,6 +109,7 @@ static uint32_t s_replayBefore;
    the picture read now, the kept frame being run (rd_bench_run_kept) */
 static IcoBenchPicTally s_tally[ICO_BENCH_VARIANTS];
 static uint8_t *s_ref, *s_cur;
+static void heldOut(const RdBenchRunCb *cb);
 static size_t s_picCap;
 static const RdBenchKept *s_keptNow;
 
@@ -1342,6 +1343,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
            kept") and the run exited 1 (every variant ran: N - 1 of N) */
         for (int more = 0; more <= RD_BENCH_WARM_MORE && !stopped; more++) {
             rd_bench_settle();
+            if (v == 0 && more == 0) {
+                heldOut(cb); /* the baseline's picture, before any candidate's */
+            }
             for (int t = 0; t < 8; t++) {
                 rd__pipeline_twin_tick(true);
             }
@@ -1802,7 +1806,7 @@ int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, con
         }
         cfg.rows = &rows;
     }
-    RdBenchRunCb cb = {NULL, NULL, toolLine, toolCsv, &pics, picDir ? toolPicture : NULL};
+    RdBenchRunCb cb = {NULL, NULL, toolLine, toolCsv, &pics, picDir ? toolPicture : NULL, NULL};
     RdBenchRunOut out;
     memset(&out, 0, sizeof(out));
     if (ok) {
@@ -1862,4 +1866,15 @@ static int rd__why_factors_most(void)
     const char *e = getenv("ICO_RD_BENCH_WHY_FACTORS");
     const int n = e ? atoi(e) : 0;
     return n >= 1 ? n : ICO_BENCH_VARIANTS;
+}
+
+/* the baseline's picture handed to cb->held (RdBenchRunCb.held): DISPLAY
+   read after the frame's first untimed replay of the baseline, the threads
+   idle; nothing read without the callback (the tool's runs) */
+static void heldOut(const RdBenchRunCb *cb)
+{
+    uint32_t w = 0, h = 0;
+    if (cb && cb->held && readPicture(&w, &h) && w > 0 && h > 0) {
+        cb->held(cb->user, s_cur, w, h);
+    }
 }

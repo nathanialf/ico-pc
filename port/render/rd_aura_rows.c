@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_crack_straight.h" /* rd__refetch_module: the retry with the fetch rewrite */
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -44,6 +45,7 @@ static struct {
     char words[240];
     uint64_t fixed[2], kept, why[RD_AFR_WHY_COUNT];
     bool said[RD_AFR_WHY_COUNT], saidFixed[2];
+    bool refetched; /* the modules made again with the fetch rewrite (afrRefetch) */
 } s_afr = {.env = -2, .asked = -1, .force = -1, .test = -1};
 
 /* the 10 s line's sums (the window's thread takes them) */
@@ -210,6 +212,7 @@ void rd__aura_rows_init(void)
     memset(s_afr.fixed, 0, sizeof(s_afr.fixed));
     s_afr.kept = 0;
     memset(s_afr.why, 0, sizeof(s_afr.why));
+    s_afr.refetched = false;
     memset(s_afr.said, 0, sizeof(s_afr.said));
     memset(s_afr.saidFixed, 0, sizeof(s_afr.saidFixed));
     memset(&s_blk, 0, sizeof(s_blk));
@@ -581,6 +584,8 @@ static bool afrRun(const AfrCase *c, bool sabotage, AfrOut *o, uint64_t *texels,
     return o->why == NULL;
 }
 
+static bool afrRefetch(const char *words);
+
 static bool afrFail(const char *words)
 {
     s_afr.test = 0;
@@ -628,6 +633,12 @@ bool rd__aura_rows_selftest(void)
                      (unsigned)o.got[0], (unsigned)o.got[1], (unsigned)o.got[2], (unsigned)o.got[3],
                      (unsigned)o.want[0], (unsigned)o.want[1], (unsigned)o.want[2],
                      (unsigned)o.want[3], sabotage ? ", ICO_RD_AURA_ROWS=sabotage" : "");
+            if (o.badArm != 2 && !sabotage && afrRefetch(words)) {
+                texels = 0;
+                used[0] = used[1] = false;
+                i = UINT32_MAX; /* every case again from the first (the loop's ++) */
+                continue;
+            }
             return afrFail(words);
         }
         used[wx == 24 ? 1 : 0] = true;
@@ -638,8 +649,34 @@ bool rd__aura_rows_selftest(void)
     s_afr.test = 1;
     snprintf(s_afr.words, sizeof(s_afr.words),
              "passed: %llu texels of ROWBOX the same as fx_aura_rows_ps's at steps 480, 590 and "
-             "262, windows 16 and 24",
-             (unsigned long long)texels);
+             "262, windows 16 and 24%s",
+             (unsigned long long)texels,
+             s_afr.refetched ? ", the texts' constant-offset fetches as texelFetch at P + offset"
+                             : "");
     rd__log("aura rows: %s (self-test %s)", rd__aura_rows_asked() ? "on" : "off", s_afr.words);
     return true;
+}
+
+/* The texts as written failed on OpenGL ES with the fixed taps apart: both
+ * modules made again with their constant-offset fetches written as
+ * texelFetch(P + offset) (rd__refetch_module, the same value by the GLSL
+ * ES specification; crack straight's retry, rd_crack_straight.c csRefetch),
+ * once; true when the self-test is to run again.  Decided by this
+ * self-test on the device; logged with the first failure. */
+static bool afrRefetch(const char *words)
+{
+    if (rhi_backend() != RHI_BACKEND_OPENGL_ES || s_afr.refetched) {
+        return false;
+    }
+    bool ok = true;
+    for (int i = 0; i < 2; i++) {
+        ok =
+            rd__refetch_module(kEntry[i].name, &g_rd.fs[kEntry[i].fs], (uint8_t)kEntry[i].fs) && ok;
+    }
+    s_afr.refetched = ok;
+    rd__log("aura rows: the self-test with the texts as written %s; %s", words,
+            ok ? "both modules made again with their constant-offset fetches as texelFetch at "
+                 "P + offset (the same value), the self-test run again"
+               : "the modules with the fetch rewrite not made: not run again");
+    return ok;
 }

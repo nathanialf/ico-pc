@@ -579,4 +579,10 @@ enum {
 int ico_bench_floor_line(char *out, size_t size, const IcoBenchRun *run, const IcoBenchResult *res,
                          int i);
 
+/* ICO_RD_BENCH_OFF's word (a release candidate's run switch, no config
+   key: the flicker hunt's runs, tools/phone_shots.py flicker): 1 for "1"
+   or "on" (the bench neither keeps frames nor starts by itself), 0 for
+   unset, empty, "0" or "off" (the build's bench), -1 for any other word */
+int ico_bench_off_word(const char *v);
+
 #endif /* ICO_PLATFORM_BENCH_PLAN_H */

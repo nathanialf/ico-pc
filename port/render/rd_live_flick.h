@@ -159,6 +159,12 @@ int rd_live_flick_poll(RdFlickRec *out);
 int rd_live_flick_find(uint32_t id, RdFlickRec *out);
 /* the counts since the watch was turned on */
 void rd_live_flick_counts(IcoFlickCounts *out);
+/* the lone pictures' counts since the watch began (flick_watch.h's lone
+   picture's rule, over every picture watched) */
+void rd_live_flick_lone_counts(IcoFlickLoneCounts *out);
+/* the next of the first lone pictures' words not yet read (at most twelve
+   a watch): false none */
+bool rd_live_flick_lone_poll(char *out, size_t size);
 /* the record's picture inside the jump (its kept replay from the jump's
    first picture to its last) */
 bool rd_live_flick_in_jump(const RdFlickRec *r);

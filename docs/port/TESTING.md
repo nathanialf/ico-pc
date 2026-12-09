@@ -340,11 +340,12 @@ the fog in place;
 the second run with `ICO_RHI_GL_TEXT_FIX=both` (the ES texts' `texelFetchOffset` and integer `mix`
 rewritten, `port/rhi/gl/gl_es_fix.c`), every target byte for byte, the rewrite's line and the
 crack straight self-test passing with it;
-`rd_gles_refetch_ab` the same list, the second run with `ICO_GL_FAKE_FETCH_OFFSET` on
-`crack_straight_22_ps` and `crack_straight_32_ps` (their constant-offset fetches read the texel at
-P), and wants the self-test's failure with the texts as written, the modules made again with the
-fetch rewrite (the backend's line for `crack_straight_22_ps`) and the self-test passing with it,
-every target byte for byte;
+`rd_gles_refetch_ab` the same list with the fixed taps, the softening's rows, the aura's rows and
+the aura's alpha asked in both runs, the second run with `ICO_GL_FAKE_FETCH_OFFSET` on
+`crack_straight_22_ps`, `crack_straight_32_ps` and those entries (their constant-offset fetches
+read the texel at P), and wants each self-test's failure with the texts as written, its modules
+made again with the fetch rewrite (the backend's line for `crack_straight_22_ps`) and the
+self-test passing with it, every target byte for byte;
 `rd_gles_stencil_cut_ab` the same list with the game's self-tests and the store plan's poison,
 the first run without the local read and with `ICO_RD_STENCIL_PACKED=1`, the second the default:
 the stencil inside the shadow window only on OpenGL ES's local path by its self-test
@@ -1618,6 +1619,7 @@ any other test (they matter before a release candidate is built). The label's te
 | `rd_why_ab` | the why's steps (`rd_bench_why.c`, in `rd_replay_tool` alone) |
 | `rd_live_held_ab` | the live check's held bytes written back (`rd_live_held.c`, off unless the live check turns it on); the threaded picture against its quiet redraw stays held by `rd_live_pic_ab` |
 | `rd_flick_ab` | the flicker watch (`rd_live_flick.c`, which no release program links) |
+| `rd_flick_lone` | the flicker watch's lone pictures on lavapipe and llvmpipe (`rd_live_flick.c`, which no release program links) |
 | `rd_cut_ab` | the cut watch (`rd_live_flick.c`, `cut_watch.c`) |
 
 The bench's tests that stay in the gate, because an assertion of theirs holds a release's path:

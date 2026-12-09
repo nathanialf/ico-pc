@@ -587,6 +587,7 @@ rd_flat_hw 0.01
 rd_flat_hw_ab 588.82  # estimate: 347.90 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flat_hw_sabotage 468.96  # estimate: 277.08 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flick_ab 154.02  # estimate: 91.00 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_flick_lone 123.37  # estimate: 73 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080, two on lavapipe and two on llvmpipe) x 1.69, as rd_flick_ab
 rd_floor_ab 227.18  # estimate: 616.07 x 59/160, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_fog 3.56
 rd_fog_attachment 3.57

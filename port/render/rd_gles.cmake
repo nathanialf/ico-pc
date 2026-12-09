@@ -467,12 +467,28 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         # rd_gles_refetch_ab (the same script, the same list): the second run
-        # with ICO_GL_FAKE_FETCH_OFFSET on the crack straight entries (their
-        # constant-offset fetches read the texel at P, as a driver that gets
-        # them wrong): the self-test fails with the texts as written, makes the
-        # modules again with the fetch rewrite (rd_crack_straight.c csRefetch,
-        # RHI_TEXT_FIX_FETCH) and passes; every target byte for byte
+        # with ICO_GL_FAKE_FETCH_OFFSET on the crack straight entries and the
+        # box entries of the softening and the aura (their constant-offset
+        # fetches read the texel at P, as a driver that gets them wrong): each
+        # self-test fails with the texts as written, makes its modules again
+        # with the fetch rewrite (rd__refetch_module, RHI_TEXT_FIX_FETCH) and
+        # passes; the box entries asked in both runs; every target byte for byte
         set(_rf "crack straight: the self-test failed with the texts as written at texel [0-9]+, [0-9]+, [0-9]+, block [0-9]+: [0-9A-F]+ for [0-9A-F]+; both modules made again with their constant-offset fetches as texelFetch at P \\+ offset$<SEMICOLON>shader crack_straight_22_ps: its ES text's [1-9][0-9]* texelFetchOffset calls written as texelFetch\\(P \\+ offset\\), the renderer's ask$<SEMICOLON>crack straight: self-test of crack_straight_22_ps and crack_straight_32_ps against crack_fill_ps whole: passed: [0-9]+ texels the same, [0-9]+ of them by the entries, reaches 2x2 and 3x2, three modes each, the texts' constant-offset fetches as texelFetch at P \\+ offset")
+        set(_rfo "texelFetch at P \\+ offset")
+        string(APPEND _rf "$<SEMICOLON>a1x forms: the self-test of sprite_a1x_fixed_240x206_ps[a-z_]* with the text as written failed at texel [0-9]+ .*. made again with its constant-offset fetches as ${_rfo}"
+               "$<SEMICOLON>aa0 fixed: on \\(self-test passed"
+               "$<SEMICOLON>aa0 rows: the self-test with the texts as written failed at texel [0-9]+ .*. the four modules made again with their constant-offset fetches as ${_rfo}"
+               "$<SEMICOLON>aa0 rows: on \\(self-test passed: [0-9]+ texels [^)]*, the texts' constant-offset fetches as ${_rfo}\\)"
+               "$<SEMICOLON>aura rows: the self-test with the texts as written failed at texel [0-9]+, .*. both modules made again with their constant-offset fetches as ${_rfo}"
+               "$<SEMICOLON>aura rows: on \\(self-test passed: [0-9]+ texels [^)]*, the texts' constant-offset fetches as ${_rfo}\\)"
+               "$<SEMICOLON>aura alpha: the self-test with the text as written failed at texel [0-9]+, .*. the module made again with its constant-offset fetches as ${_rfo}"
+               "$<SEMICOLON>aura alpha: on \\(self-test passed: [0-9]+ texels [^)]*, the text's constant-offset fetches as ${_rfo}\\)")
+        set(_rfb "ICO_RD_AA0_FIXED=1$<SEMICOLON>ICO_RD_AA0_ROWS=1$<SEMICOLON>ICO_RD_AURA_ROWS=1$<SEMICOLON>ICO_RD_AURA_ALPHA=1")
+        set(_rff "crack_straight_22_ps,crack_straight_32_ps")
+        foreach(_m sprite_a1x_fixed_240x206_ps sprite_a1x_fixed_239x180_ps sprite_a1x_fixed_380x161_ps aa0_col8_ps aa0_col13_ps)
+            string(APPEND _rff ",${_m},${_m}_nodual")
+        endforeach()
+        string(APPEND _rff ",aa0_rows9_ps,aa0_rows13_ps,fx_aura_rows16_ps,fx_aura_rows24_ps,fx_aura_alpha_ps")
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/refetch_ab")
         add_test(NAME rd_gles_refetch_ab
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
@@ -481,8 +497,8 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_text_fix.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/refetch_ab"
                          "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>3x"
-                         "-DA_ENV=ICO_RD_LATE_PASS=0"
-                         "-DB_ENV=ICO_RD_LATE_PASS=0$<SEMICOLON>ICO_GL_FAKE_FETCH_OFFSET=crack_straight_22_ps,crack_straight_32_ps"
+                         "-DA_ENV=ICO_RD_LATE_PASS=0$<SEMICOLON>${_rfb}"
+                         "-DB_ENV=ICO_RD_LATE_PASS=0$<SEMICOLON>${_rfb}$<SEMICOLON>ICO_GL_FAKE_FETCH_OFFSET=${_rff}"
                          "-DB_REGEX=${_rf}"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_local_ab.cmake")
         set_tests_properties(rd_gles_refetch_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600

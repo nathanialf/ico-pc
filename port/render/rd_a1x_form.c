@@ -12,10 +12,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_a1x_hw.h"    /* the gate, the twin, rd__a1x_hw_on */
-#include "rd_aa0_fixed.h" /* the fixed taps' switch */
-#include "rd_aa0_quads.h" /* the quads' switch */
-#include "rd_aa0_rows.h"  /* the column over its rows */
+#include "rd_a1x_hw.h"         /* the gate, the twin, rd__a1x_hw_on */
+#include "rd_aa0_fixed.h"      /* the fixed taps' switch */
+#include "rd_aa0_quads.h"      /* the quads' switch */
+#include "rd_aa0_rows.h"       /* the column over its rows */
+#include "rd_crack_straight.h" /* rd__refetch_module: the retry with the fetch rewrite */
 #include "rd_device_rows.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -50,6 +51,7 @@ static struct {
     char words[RD_A1XF_COUNT][200];
     int cur;
     bool said[RD_A1XF_COUNT];
+    bool refetched; /* the failed entries made again with the fetch rewrite (fmRefetch) */
 } s_fm = {.env = -2, .asked = -1, .force = -1};
 
 static uint64_t s_fmBlock[RD_A1XF_COUNT], s_fmRun[RD_A1XF_COUNT];
@@ -135,6 +137,7 @@ void rd__a1x_form_init(void)
         s_fm.said[f] = false;
     }
     s_fm.ran = false;
+    s_fm.refetched = false;
     s_fm.cur = 0;
     if (!g_rd.hasDevice || !wantedHere()) {
         return;
@@ -682,6 +685,8 @@ static bool fmRun(const FmCase *c, bool formSabotage, bool fixedSabotage, FmResu
     return res->why == NULL;
 }
 
+static bool fmRefetch(const bool ok[RD_A1XF_COUNT], char why[RD_A1XF_COUNT][200], bool sab);
+
 static void fmSet(int form, int test, const char *words)
 {
     s_fm.test[form] = test;
@@ -737,6 +742,14 @@ bool rd__a1x_form_selftest(void)
                              res.want[k][3]);
                 }
             }
+            if (i == 2u && fmRefetch(ok, why, formSab || fixedSab)) {
+                for (int f = 0; f < RD_A1XF_COUNT; f++) {
+                    ok[f] = true;
+                }
+                memset(why, 0, sizeof(why));
+                texels = 0;
+                i = UINT32_MAX; /* every case again from the first (the loop's ++) */
+            }
         }
         for (int f = RD_A1XF_LOADS; f <= RD_A1XF_OWN_LAST; f++) {
             if (f == RD_A1XF_QUADS) {
@@ -746,7 +759,10 @@ bool rd__a1x_form_selftest(void)
             if (ok[f] && f >= RD_A1XF_FIX240) {
                 snprintf(words, sizeof(words),
                          "passed: the same bytes as sprite_a1x_ps's loads at its steps, three "
-                         "forms");
+                         "forms%s",
+                         s_fm.refetched ? ", the texts' constant-offset fetches as texelFetch at "
+                                          "P + offset"
+                                        : "");
             } else if (ok[f]) {
                 snprintf(words, sizeof(words),
                          "passed: %llu texels the same as sprite_a1x_ps's at steps 240x206, "
@@ -766,4 +782,41 @@ bool rd__a1x_form_selftest(void)
                 rd__a1x_form_on() ? "passed" : "failed or not run");
     }
     return rd__a1x_form_on();
+}
+
+/* The texts as written failed on OpenGL ES at a texel: each entry of its
+ * own that failed so (the loads, the pairs, the fixed taps) made again
+ * with its constant-offset fetches written as texelFetch(P + offset)
+ * (rd__refetch_module, the same value by the GLSL ES specification; crack
+ * straight's retry, rd_crack_straight.c csRefetch), once; true when the
+ * self-test is to run again.  Decided by this self-test on the device;
+ * logged with the first failures. */
+static bool fmRefetch(const bool ok[RD_A1XF_COUNT], char why[RD_A1XF_COUNT][200], bool sab)
+{
+    if (rhi_backend() != RHI_BACKEND_OPENGL_ES || s_fm.refetched || sab) {
+        return false;
+    }
+    const bool dual = rhi_limits()->dualSourceBlend;
+    bool any = false, made = true;
+    for (int f = RD_A1XF_LOADS; f <= RD_A1XF_OWN_LAST; f++) {
+        if (f == RD_A1XF_QUADS || ok[f] || strncmp(why[f], "failed", 6) != 0) {
+            continue; /* the quads: rd_aa0_quads.c's own gate; "not run": no texel */
+        }
+        any = true;
+        RhiShader *slot = dual ? &g_rd.fs[kForm[f].fs] : &g_rd.fsNoDual[kForm[f].fs];
+        const bool m =
+            rd__refetch_module(dual ? kForm[f].name : kForm[f].nodual, slot, (uint8_t)kForm[f].fs);
+        made = made && m;
+        rd__log("a1x forms: the self-test of %s with the text as written %s; %s",
+                dual ? kForm[f].name : kForm[f].nodual, why[f],
+                m ? "made again with its constant-offset fetches as texelFetch at P + offset (the "
+                    "same value)"
+                  : "the module with the fetch rewrite not made");
+    }
+    if (!any) {
+        return false;
+    }
+    s_fm.refetched = made;
+    rd__log("a1x forms: %s", made ? "the self-test run again" : "not run again");
+    return made;
 }

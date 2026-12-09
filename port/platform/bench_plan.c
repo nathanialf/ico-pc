@@ -1280,3 +1280,11 @@ int ico_bench_floor_line(char *out, size_t size, const IcoBenchRun *run, const I
     }
     return 0;
 }
+
+int ico_bench_off_word(const char *v)
+{
+    if (v == NULL || v[0] == '\0' || strcmp(v, "0") == 0 || strcmp(v, "off") == 0) {
+        return 0;
+    }
+    return strcmp(v, "1") == 0 || strcmp(v, "on") == 0 ? 1 : -1;
+}

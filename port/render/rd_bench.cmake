@@ -508,6 +508,28 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     endif()
 endif()
 
+# rd_flick_lone (test/rd_flick_lone.cmake): the flicker watch's lone
+# picture's rule (../platform/flick_watch.h) end to end on lavapipe
+# (Vulkan) and llvmpipe (OpenGL ES, where the watch reads its tiles back at
+# the frame slot's recycle too): rd_replay_tool --render-thread on
+# --live-check with ICO_RD_LIVE_FLICK=clean and lone over the first fixture
+# of test/fixtures/lists/native_live.txt at the PowerVR phone's setting
+# with the native draw on, 21 pictures of one frame; no lone picture
+# without a fault; the native draw's fault in one picture alone: lone
+# picture 1 at its frame.  No device on a backend: SKIP there.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/flick_lone")
+    add_test(NAME rd_flick_lone
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/native_live.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/flick_lone"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_flick_lone.cmake")
+    set_tests_properties(rd_flick_lone PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
+                         ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;${_env}")
+endif()
+
 # rd_cut_ab (test/rd_cut_ab.cmake): rd_replay_tool --render-thread on
 # --live-check with ICO_RD_LIVE_CUT on lavapipe over the fixture pair of
 # test/fixtures/lists/cut_watch.txt at the PowerVR phone's setting with the
