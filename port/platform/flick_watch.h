@@ -278,4 +278,78 @@ typedef struct IcoFlickCounts {
    difference d of two counts; the length written, as snprintf */
 int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double seconds);
 
+/* ------------------------------------------------- the lone picture's rule
+ * The jump's rule above looks only at still tiles; in play the camera and
+ * the player move, so a picture drawn wrong once while everything moves
+ * (the hunt for a shard or a picture that flashes, tools/phone_shots.py
+ * flicker) is looked at apart.  Picture s, between s - 1 and s + 1 (three
+ * consecutive pictures watched), is lone where at least ICO_FLICK_LONE_TILES
+ * tiles have, in some channel, a = v[s] - v[s - 1] and b = v[s + 1] - v[s]
+ * of opposite signs, each at least ICO_FLICK_LONE_T levels, while
+ * c = v[s + 1] - v[s - 1] is at most a quarter of the smaller: the picture
+ * differs from both neighbours and they agree (a fade, a pan, an edge
+ * moving step the same way, a lasting change keeps c large).  The steps are
+ * the tiles' own (a whole picture shown once is lone too: a picture of
+ * another frame, a candidate's of a bench).  Its shape, by the lone tiles'
+ * centres in the unit square (u = x / gx, v = y / gy; the tiles are square):
+ *   one triangle  of a diagonal (top-left to bottom-right, v = u, or
+ *                 top-right to bottom-left, v = 1 - u): the tiles more than
+ *                 a tile from it on one side covered at least
+ *                 ICO_FLICK_LONE_FILL_PCT %, on the other at most
+ *                 ICO_FLICK_LONE_EMPTY_PCT % (a draw's two triangles, one
+ *                 drawn wrong);
+ *   along a diagonal  at least ICO_FLICK_LONE_ALONG_PCT % of the lone tiles
+ *                 within one and a half tiles of it, spanning at least half
+ *                 the width (a shard along the seam);
+ *   elsewhere     neither. */
+#define ICO_FLICK_LONE_T 8
+#define ICO_FLICK_LONE_TILES 6
+#define ICO_FLICK_LONE_FILL_PCT 60
+#define ICO_FLICK_LONE_EMPTY_PCT 10
+#define ICO_FLICK_LONE_ALONG_PCT 80
+
+enum {
+    ICO_FLICK_SHAPE_OTHER = 0,
+    ICO_FLICK_SHAPE_DIAG_TLBR, /* along the top-left to bottom-right diagonal */
+    ICO_FLICK_SHAPE_DIAG_TRBL, /* along the top-right to bottom-left diagonal */
+    ICO_FLICK_SHAPE_TRI_TLBR,  /* one triangle of the top-left to bottom-right diagonal */
+    ICO_FLICK_SHAPE_TRI_TRBL,  /* one triangle of the top-right to bottom-left diagonal */
+    ICO_FLICK_SHAPE_COUNT
+};
+
+typedef struct IcoFlickLone {
+    uint32_t replay, frame; /* the lone picture's */
+    int stage, scene;
+    int tiles;              /* lone tiles */
+    int jump;               /* the largest of their smaller steps */
+    int tx0, ty0, tx1, ty1; /* their box, tx1 and ty1 past it */
+    int shape;              /* ICO_FLICK_SHAPE_* */
+    int side;               /* a triangle's: 0 above its diagonal, 1 below */
+} IcoFlickLone;
+
+/* the picture before the newest pushed, by the rule above: 1 lone (out
+   filled), 0 not or fewer than three consecutive pictures */
+int ico_flick_lone(const IcoFlick *f, IcoFlickLone *out);
+/* the shape of the tiles hit (gx * gy, rows of gx), *side a triangle's */
+int ico_flick_shape(const uint8_t *hit, int gx, int gy, int *side);
+/* "along the top-left to bottom-right diagonal" ... */
+const char *ico_flick_shape_words(int shape, int side);
+/* "lone picture 3: frame 4567 (replay 8910, stage 43), 40 tiles 0,0-35,16
+   of 35x16, steps of 30 levels each way, along the top-left to
+   bottom-right diagonal"; the length written, as snprintf */
+int ico_flick_lone_text(char *out, size_t size, uint32_t no, const IcoFlickLone *l, int gx, int gy);
+
+typedef struct IcoFlickLoneCounts {
+    uint64_t looked, lone;                 /* pictures looked at, lone */
+    uint64_t shape[ICO_FLICK_SHAPE_COUNT]; /* lone pictures by shape */
+    int largest;                           /* the most lone tiles of one */
+} IcoFlickLoneCounts;
+
+/* "flicker watch: lone pictures in 10.0 s: 3 of 600 pictures looked at (2
+   along the top-left to bottom-right diagonal, 0 along the top-right to
+   bottom-left diagonal, 0 filling one triangle of the top-left to
+   bottom-right diagonal, 0 filling one triangle of the top-right to
+   bottom-left diagonal, 1 elsewhere; the largest 40 tiles)" */
+int ico_flick_lone_ten_text(char *out, size_t size, const IcoFlickLoneCounts *d, double seconds);
+
 #endif /* ICO_PLATFORM_FLICK_WATCH_H */

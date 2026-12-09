@@ -152,7 +152,8 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
                the redraws read P2): the picture differs;
      ...-wrong another sample's bytes (P2 in the kept layout) written back:
                it differs.
-   The tests' flicker sequence (ICO_RD_LIVE_FLICK=fault or clean, no dump):
+   The tests' flicker sequence (ICO_RD_LIVE_FLICK=fault, lone or clean, no
+   dump; lone: the fault in picture RD_BENCH_LIVE_FLICK_FIRST alone):
    the flicker watch on (rd_live_flick.h), the frame posted
    RD_BENCH_LIVE_FLICK_POSTS times back to back, numbered from its own
    number + 1; with fault, the native draw's fault (rd_native.h
@@ -161,7 +162,9 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
    RD_BENCH_LIVE_FLICK_COUNT - 1 alone, and in the quiet redraws of a
    picture of those (its frame carries the fault); the watch's lines, its
    counts ("bench: live check: flicker watch in ..."), and the kept
-   picture of an event checked as a live sample with its verdict line.
+   picture of an event checked as a live sample with its verdict line;
+   the lone pictures' lines and counts (flick_watch.h's lone picture's
+   rule: "bench: live check: flicker watch: lone pictures in ...").
    0 when the sequence ran (the tests read the lines), 1 when it could not. */
 #define RD_BENCH_LIVE_FLICK_POSTS 21
 #define RD_BENCH_LIVE_FLICK_FIRST 7

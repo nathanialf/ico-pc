@@ -1339,7 +1339,8 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   watchdog, marks the run's phase as `the bench (a release candidate's measurement)`
   (`ico_diag_set_probe`: a device loss or GPU hang inside it is not counted on the loss ladder), and
   draws a line over the picture: `Measuring the picture (a test build's bench)`, `Measuring the
-  picture: frame 2 of 4, 37 %`, `Tap to skip it; the game goes on after it`. A new tap, key or
+  picture: frame 2 of 4, 37 %`, `Tap to skip it; the game goes on after it`, over the baseline's
+  picture ([the screen](ANDROID_DIAGNOSTICS_FLICKER.md#the-bench-and-the-screen)). A new tap, key or
   button press skips the rest: one whose own moment (the event's timestamp) is half a second or more
   after the bench began (`bench_plan.c` `ico_bench_input_verdict`). A press from before it (the touch
   on the on-screen control that opened the pause), one inside its first half second and a held
@@ -1731,12 +1732,10 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   picture); the 10 s line counts the pictures read from each. The 10 s line carries the pass's own counters (the RHI's traffic counters around it,
   a picture: passes, draws, bytes stored and loaded, texels read) and its GPU time by the
   device's per-pass timing (its own piece, with the piece before it beside it, since a
-  tile-based GPU can book one's work to the other). The first form of the watch, two box
-  passes (DISPLAY read whole into 280 x 128 texels, then 35 x 16), cost the PowerVR phone 4 to
-  7 ms of GPU a picture: its per-pass timing booked it to the reduction just before (1.1 to 1.3
-  ms a picture before the watch, 5.6 to 7.8 with it, at the same 1 pass and 9.7 MB stored,
-  DISPLAY's own 2366 x 1080 store), and the watch's own piece read 0.1 to 1.4 ms. On the render
-  thread the rule (measured and logged a picture) and the 2.2 KB read. Vulkan only.
+  tile-based GPU can book one's work to the other). Its first form cost more
+  ([ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md#the-watchs-first-form)). On the render
+  thread the rule (measured and logged a picture) and the 2.2 KB read. On Vulkan, OpenGL and
+  OpenGL ES; an event's picture is kept on Vulkan alone.
 - **The rule** (`flick_watch.h`), per tile and colour channel over the last 16 pictures, from
   first principles: a few triangles that vanish and come back are a tile mean that steps one
   way and, a few pictures later, steps back to exactly where it was, while its surroundings do
@@ -1883,6 +1882,8 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   half the pictures read from SCENE and the fault caught alike (none from SCENE in the other
   two); all at 35 x 16 tiles and 2240 bytes a picture, the pass one render pass and one draw a
   picture storing 2240 bytes, loading none and reading 35840 texels.
+
+The lone pictures and the flicker hunt: [ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md).
 
 ## The cut watch
 

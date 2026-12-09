@@ -207,6 +207,12 @@ typedef struct RdBenchRunCb {
     void *user;
     /* the picture check's first difference of a variant (NULL: not saved) */
     void (*picture)(void *user, const RdBenchPicSave *s);
+    /* the frame's baseline picture (DISPLAY, tightly packed RGBA8), read
+       once a frame after its first untimed replay, before any other
+       variant's (NULL: not read): the window shows it in place of every
+       replay's picture while the bench runs, so a person never sees a
+       candidate's picture (a priced row changes it by design) */
+    void (*held)(void *user, const uint8_t *rgba, uint32_t w, uint32_t h);
 } RdBenchRunCb;
 #if ICO_DIAG179
 /* a frame's numbers at the end of each rd_bench_run_frame (issue 179's

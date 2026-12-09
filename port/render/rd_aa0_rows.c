@@ -7,9 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_a1x_form.h" /* the column's forms, the forms' force */
-#include "rd_a1x_hw.h"   /* the twin, rd__a1x_hw_on */
-#include "rd_jitter.h"   /* rd__frame_jitter_of */
+#include "rd_a1x_form.h"       /* the column's forms, the forms' force */
+#include "rd_a1x_hw.h"         /* the twin, rd__a1x_hw_on */
+#include "rd_crack_straight.h" /* rd__refetch_module: the retry with the fetch rewrite */
+#include "rd_jitter.h"         /* rd__frame_jitter_of */
 #include "rd_post_cost.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -63,6 +64,7 @@ static struct {
 
     uint64_t two, one, why[RD_A0R_WHY_COUNT];
     bool said[RD_A0R_WHY_COUNT], saidTwo;
+    bool refetched; /* the modules made again with the fetch rewrite (arRefetch) */
 } s_ar = {.env = -2, .asked = -1, .force = -1, .test = -1};
 
 static struct {
@@ -303,6 +305,7 @@ void rd__aa0_rows_init(void)
     memset(s_ar.why, 0, sizeof(s_ar.why));
     memset(s_ar.said, 0, sizeof(s_ar.said));
     s_ar.saidTwo = false;
+    s_ar.refetched = false;
     memset(&s_ar.armed, 0, sizeof(s_ar.armed));
     memset(&s_blk, 0, sizeof(s_blk));
 }
@@ -989,6 +992,8 @@ static bool arRun(const ArCase *c, bool sabotage, ArResult *res)
     return res->why == NULL;
 }
 
+static bool arRefetch(const char *words);
+
 static bool arFail(const char *words)
 {
     s_ar.test = 0;
@@ -1029,6 +1034,11 @@ bool rd__aa0_rows_selftest(void)
                      res.bad, (uint32_t)res.bad % c->w, (uint32_t)res.bad / c->w, c->name, c->w,
                      c->h, res.got[0], res.got[1], res.got[2], res.got[3], res.want[0], res.want[1],
                      res.want[2], res.want[3], sabotage ? " (ICO_RD_AA0_ROWS=sabotage)" : "");
+            if (!sabotage && arRefetch(words)) {
+                texels = 0;
+                i = UINT32_MAX; /* every case again from the first (the loop's ++) */
+                continue;
+            }
             return arFail(words);
         }
         texels += res.texels;
@@ -1036,8 +1046,37 @@ bool rd__aa0_rows_selftest(void)
     s_ar.test = 1;
     snprintf(s_ar.words, sizeof(s_ar.words),
              "passed: %llu texels the same as sprite_a1x_ps's box at steps 240x206, 380x180 and "
-             "224x308, three forms each",
-             (unsigned long long)texels);
+             "224x308, three forms each%s",
+             (unsigned long long)texels,
+             s_ar.refetched ? ", the texts' constant-offset fetches as texelFetch at P + offset"
+                            : "");
     rd__log("aa0 rows: %s (self-test %s)", rd__aa0_rows_asked() ? "on" : "off", s_ar.words);
     return true;
+}
+
+/* The texts as written failed on OpenGL ES: the four modules (the slots
+ * modulesMake filled) made again with their constant-offset fetches
+ * written as texelFetch(P + offset) (rd__refetch_module, the same value by
+ * the GLSL ES specification; crack straight's retry, rd_crack_straight.c
+ * csRefetch), once; true when the self-test is to run again.  Decided by
+ * this self-test on the device; logged with the first failure. */
+static bool arRefetch(const char *words)
+{
+    if (rhi_backend() != RHI_BACKEND_OPENGL_ES || s_ar.refetched) {
+        return false;
+    }
+    bool ok = true;
+    for (int i = 0; i < 4; i++) {
+        const bool col = i >= 2;
+        const char *n = col && g_rd.noDual ? kEntry[i].nodual : kEntry[i].name;
+        RhiShader *slot =
+            col && g_rd.noDual ? &g_rd.fsNoDual[kEntry[i].fs] : &g_rd.fs[kEntry[i].fs];
+        ok = rd__refetch_module(n, slot, (uint8_t)kEntry[i].fs) && ok;
+    }
+    s_ar.refetched = ok;
+    rd__log("aa0 rows: the self-test with the texts as written %s; %s", words,
+            ok ? "the four modules made again with their constant-offset fetches as texelFetch "
+                 "at P + offset (the same value), the self-test run again"
+               : "the modules with the fetch rewrite not made: not run again");
+    return ok;
 }

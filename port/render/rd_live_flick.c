@@ -190,6 +190,9 @@ static void tilesPass(RhiCommandList cl, RhiPipeline pipe, const RdPipeKeyInt *k
 }
 
 /* the end of a presented picture's scene list (rd_live_pic.h's record) */
+static void loneLook(void);
+static void loneReset(void);
+
 static void flickRecord(RhiCommandList cl)
 {
     const uint64_t seq = ++s_g.seq;
@@ -763,6 +766,7 @@ static void flickCollect(uint32_t slot)
     p.rgba = m;
     IcoFlickOut out;
     const int bits = ico_flick_push(&s_w, &p, &out);
+    loneLook(); /* the picture before this one against both its neighbours; locked */
     for (int i = 0; i < out.nexpired; i++) {
         onExpired(out.expired[i]);
     }
@@ -795,12 +799,20 @@ static const RdLivePicWatch s_hooks = {flickRecord, flickCollect, flickPieces};
 
 bool rd_live_flick_on(void)
 {
-    if (!g_rd.hasDevice || rhi_backend() != RHI_BACKEND_VULKAN) {
+    /* the tiles read back at the frame slot's recycle, after its fence
+       (rd_perf.c rd__perf_collect_gpu): on Vulkan, OpenGL and OpenGL ES the
+       copy is done there and the map waits for nothing (the OpenGL
+       backends' pixel buffer, as the paused scene's readback, rd_hold.c);
+       the live check's picture stays Vulkan's (rd_live_pic.c) */
+    const RhiBackendKind be = rhi_backend();
+    if (!g_rd.hasDevice ||
+        (be != RHI_BACKEND_VULKAN && be != RHI_BACKEND_OPENGL && be != RHI_BACKEND_OPENGL_ES)) {
         if (!s_g.said) {
             s_g.said = true;
             rd__log("flicker watch: not offered: %s",
                     !g_rd.hasDevice ? "no graphics device"
-                                    : "the readback without a wait is the Vulkan backend's");
+                                    : "the readback at the slot's recycle is the Vulkan and "
+                                      "OpenGL backends'");
         }
         return false;
     }
@@ -809,6 +821,7 @@ bool rd_live_flick_on(void)
     lk();
     memset(s_rec, 0, sizeof(s_rec));
     memset(&s_counts, 0, sizeof(s_counts));
+    loneReset();
     s_recNext = s_evNo = s_ownId = 0;
     memset(&s_w, 0, sizeof(s_w));
     ulk();
@@ -1113,4 +1126,60 @@ int rd_live_flick_words(char *out, size_t size, const RdFlickRec *r)
                  blocked);
     }
     return n + snprintf(out + n, size - (size_t)n, "; its picture: %s", pic);
+}
+
+/* ------------------------------------------------- the lone pictures
+ * flick_watch.h's lone picture's rule over every picture watched (the one
+ * before the newest, between its neighbours): counted by shape, the first
+ * RD_FLICK_LONE_SAY kept as words for the window to print (the hunt's
+ * runs, tools/phone_shots.py flicker); no GPU work of its own. */
+#define RD_FLICK_LONE_SAY 12
+static IcoFlickLoneCounts s_lone;
+static char s_loneWords[RD_FLICK_LONE_SAY][200];
+static int s_loneN, s_loneRead;
+
+static void loneReset(void)
+{
+    memset(&s_lone, 0, sizeof(s_lone));
+    s_loneN = s_loneRead = 0;
+}
+
+/* locked */
+static void loneLook(void)
+{
+    if (s_w.count < 3) {
+        return;
+    }
+    s_lone.looked++;
+    IcoFlickLone l;
+    if (!ico_flick_lone(&s_w, &l)) {
+        return;
+    }
+    s_lone.lone++;
+    s_lone.shape[l.shape]++;
+    s_lone.largest = l.tiles > s_lone.largest ? l.tiles : s_lone.largest;
+    if (s_loneN < RD_FLICK_LONE_SAY) {
+        (void)ico_flick_lone_text(s_loneWords[s_loneN], sizeof(s_loneWords[s_loneN]),
+                                  (uint32_t)s_lone.lone, &l, s_w.gx, s_w.gy);
+        s_loneN++;
+    }
+}
+
+void rd_live_flick_lone_counts(IcoFlickLoneCounts *out)
+{
+    lk();
+    *out = s_lone;
+    ulk();
+}
+
+bool rd_live_flick_lone_poll(char *out, size_t size)
+{
+    bool got = false;
+    lk();
+    if (s_loneRead < s_loneN) {
+        snprintf(out, size, "%s", s_loneWords[s_loneRead++]);
+        got = true;
+    }
+    ulk();
+    return got;
 }

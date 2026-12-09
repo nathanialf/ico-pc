@@ -858,30 +858,10 @@ static bool csRefetch(const CsOut *o)
     if (rhi_backend() != RHI_BACKEND_OPENGL_ES || s_cs.fixed) {
         return false;
     }
-    rhi_wait_idle();
     bool ok = true;
     for (int e = 0; e < RD_CRS_COUNT; e++) {
         const int fs = rd__crack_straight_fs(e);
-        const IcoShaderBlob *b = ico_find_shader(kName[e]);
-        RhiShaderDesc d;
-        memset(&d, 0, sizeof(d));
-        if (b) {
-            d.stage = (RhiShaderStage)b->stage;
-            d.bytecode = b->glsl_es;
-            d.bytecodeSize = b->glsl_es_len;
-            d.textSize = b->glsl_es_text_len;
-            d.entryPoint = b->entry;
-            d.debugName = b->name;
-            d.textFix = RHI_TEXT_FIX_FETCH;
-        }
-        const RhiShader m = b && b->glsl_es ? rhi_create_shader(&d) : (RhiShader){0};
-        if (m.id) {
-            const RhiShader old = g_rd.fs[fs];
-            g_rd.fs[fs] = m;
-            (void)rd__pipeline_remake_fs((uint8_t)fs); /* the old ones destroyed */
-            rhi_destroy_shader(old);
-        }
-        ok = ok && m.id != 0;
+        ok = rd__refetch_module(kName[e], &g_rd.fs[fs], (uint8_t)fs) && ok;
     }
     const uint32_t x = (uint32_t)o->bad % CS_W, y = (uint32_t)o->bad / CS_W;
     rd__log("crack straight: the self-test failed with the texts as written at texel %d, %u, %u, "
@@ -903,4 +883,44 @@ static bool depthNone(const RdPipeKeyInt *k)
 {
     return k->depthFmt == RHI_FMT_D32F_S8 && k->gs.ztst == RD_ZTST_ALWAYS &&
            k->gs.zwrite == RD_ZWRITE_OFF;
+}
+
+/* A module made again from its OpenGL ES text with its constant-offset
+ * fetches written as texelFetch(P + offset) (RHI_TEXT_FIX_FETCH,
+ * port/rhi/gl/gl_es_fix.c: the same value by the GLSL ES specification),
+ * put in *slot, the pipelines of fs made again with it and the old module
+ * destroyed; false where the backend is not OpenGL ES or it could not be
+ * made (the old one kept).  The self-tests' retry where they failed with
+ * the texts as written (csRefetch here, rd_a1x_form.c, rd_aa0_rows.c,
+ * rd_aura_rows.c, rd_aura_alpha.c). */
+bool rd__refetch_module(const char *name, RhiShader *slot, uint8_t fs)
+{
+    if (rhi_backend() != RHI_BACKEND_OPENGL_ES || !slot) {
+        return false;
+    }
+    const IcoShaderBlob *b = ico_find_shader(name);
+    if (!b || !b->glsl_es) {
+        return false;
+    }
+    RhiShaderDesc d;
+    memset(&d, 0, sizeof(d));
+    d.stage = (RhiShaderStage)b->stage;
+    d.bytecode = b->glsl_es;
+    d.bytecodeSize = b->glsl_es_len;
+    d.textSize = b->glsl_es_text_len;
+    d.entryPoint = b->entry;
+    d.debugName = b->name;
+    d.textFix = RHI_TEXT_FIX_FETCH;
+    const RhiShader m = rhi_create_shader(&d);
+    if (!m.id) {
+        return false;
+    }
+    rhi_wait_idle(); /* the old module's draws done before it goes */
+    const RhiShader old = *slot;
+    *slot = m;
+    (void)rd__pipeline_remake_fs(fs); /* the old ones destroyed */
+    if (old.id) {
+        rhi_destroy_shader(old);
+    }
+    return true;
 }

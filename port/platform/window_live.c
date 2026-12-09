@@ -578,6 +578,8 @@ static void flickResolved(const RdFlickRec *r)
     }
 }
 
+static void loneSay(Uint64 now, Uint64 since);
+
 /* the flicker watch: on once in play, told the stage and the places left,
    its resolved records read, its 10 s line */
 static void flickPump(int stage, int inMenu, int scene, Uint64 now)
@@ -651,6 +653,7 @@ static void flickPump(int stage, int inMenu, int scene, Uint64 now)
     while (rd_live_flick_poll(&r)) {
         flickResolved(&r);
     }
+    loneSay(now, now - s_flickSince >= 10000000000ull ? s_flickSince : 0u);
     if (now - s_flickSince >= 10000000000ull) {
         IcoFlickCounts c, d;
         rd_live_flick_counts(&c);
@@ -836,5 +839,34 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
     s_sceneTaken = 0;
     ico_live_cover_reset(&s_cover);
     s_coverStage = -1; /* the stage play goes on in is seen again */
+}
+
+/* the flicker watch's lone pictures (flick_watch.h's lone picture's rule):
+   each of the first ones a line as it is read, and the counts of the 10 s
+   since `since` (0: not this pump) where any picture was looked at */
+static void loneSay(Uint64 now, Uint64 since)
+{
+    static IcoFlickLoneCounts s_last;
+    char line[256];
+    while (rd_live_flick_lone_poll(line, sizeof(line))) {
+        fprintf(stderr, "window: flicker watch: %s\n", line);
+    }
+    if (since == 0u) {
+        return;
+    }
+    IcoFlickLoneCounts c, d;
+    rd_live_flick_lone_counts(&c);
+    d = c;
+    d.looked -= s_last.looked;
+    d.lone -= s_last.lone;
+    for (int k = 0; k < ICO_FLICK_SHAPE_COUNT; k++) {
+        d.shape[k] -= s_last.shape[k];
+    }
+    if (d.looked > 0) {
+        char ten[512];
+        (void)ico_flick_lone_ten_text(ten, sizeof(ten), &d, (double)(now - since) / 1e9);
+        fprintf(stderr, "window: %s\n", ten);
+    }
+    s_last = c;
 }
 #endif

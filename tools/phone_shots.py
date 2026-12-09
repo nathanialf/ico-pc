@@ -8,6 +8,9 @@ the title").
                  [--expect-api vulkan|opengles] [--settle 10]
                  [--load-state [--state-wait 20]]
   phone_shots.py score --ref PNG PNG...
+  phone_shots.py flicker --label LABEL [--env NAME=VALUE]... [--ab NAME=VALUE]...
+                 [--expect-api vulkan|opengles] [--title-wait 30] [--play 60]
+                 [--no-state] [--state-wait 5]
 
 run: a fresh start of the app with phone_run.py's own start (its stale
 commands removed, --env's switches written for the start, skip-opening),
@@ -49,6 +52,36 @@ written after the load kept; the log is pulled after that, and the summary
 line gets both: "; title: <where line>; loaded state: <where line>" (each
 "none" when the log has no such line).
 score: the same scoring of PNG files already taken, no phone.
+
+flicker: the flicker hunt with no one's eyes (docs/port/ANDROID_DIAGNOSTICS.md,
+"The flicker watch", the lone pictures): a release candidate's flicker
+watch reads every presented picture back as tile means on the GPU
+(port/render/rd_live_flick.h, on Vulkan, OpenGL and OpenGL ES) and its
+lone picture's rule (port/platform/flick_watch.h) flags a picture that
+differs from both its neighbours over many tiles while they agree, with its
+shape: along the top-left to bottom-right diagonal or the other, filling
+one triangle of either, or elsewhere; the jump's rule's events beside it.
+Each run starts the app plainly (no skip-opening: the opening plays and is
+watched) with ICO_RD_BENCH_OFF=1 and --env's switches (the bench keeps no
+frame and never starts by itself, so it neither holds the picture nor
+lays its banner over it; under it the title is watched as play is), waits
+for the title (--title-wait seconds there), then, unless --no-state, F9 (the
+quick slot's state), the pause menu left when it loaded paused, and
+--play seconds of play with the left stick pushed up and the right stick
+turning the camera in turn (the remote's stick, 30 ticks a push); then the
+log is pulled into <out>/<label>[-<n>]/ico-pc.log and read: its lone
+picture lines, its 10 s lone counts and its 10 s event counts summed, the
+Graphics API, and whether the bench started at all (it must not).  With
+--ab, one run without the --ab switches first (the A run), then one run
+per --ab switch with it added (each B run), the same steps: a switch that
+changes the counts names a path to look at; the switch list to bisect on is
+in the doc.  One line a run:
+  phone_shots: LABEL[ +SWITCH]: lone pictures L of P looked at (along the
+  top-left to bottom-right diagonal A, along the top-right to bottom-left B,
+  one triangle of the first C, of the second D, elsewhere E); events V of
+  W pictures watched; API NAME; the bench: not started | STARTED
+then the first lone pictures' lines.  Exits 1 when a run failed or the
+bench started in one.
 
 Exits 0 when every shot was taken and scored, 1 when the run failed (the
 reason named), 2 for a bad call.  Needs Pillow (PIL) for the scoring; the
@@ -362,6 +395,115 @@ def summary(label, rows, ref, at, api=None, record=None, settle=10.0):
                api_words(api, record), ref))
 
 
+R_LONE = re.compile(r"^window: flicker watch: (lone picture \d+: [^\n]*)", re.M)
+R_LONE_TEN = re.compile(
+    r"^window: flicker watch: lone pictures in [\d.]+ s: (\d+) of (\d+) pictures looked at "
+    r"\((\d+) along the top-left to bottom-right diagonal, (\d+) along the top-right to "
+    r"bottom-left diagonal, (\d+) filling one triangle of the top-left to bottom-right "
+    r"diagonal, (\d+) filling one triangle of the top-right to bottom-left diagonal, (\d+) "
+    r"elsewhere", re.M)
+R_FLICK_TEN = re.compile(r"^window: flicker watch in [\d.]+ s: (\d+) pictures watched [^\n]*?; "
+                         r"\d+ jumps \(\d+ armed, \d+ past the bounds\), (\d+) events", re.M)
+BENCH_STARTS = "window: bench: starts "
+BENCH_OFF_ENV = "ICO_RD_BENCH_OFF=1"
+
+
+def flicker_read(text):
+    """the log's flicker hunt numbers: lone counts (lone, looked, the five
+    shapes), events and pictures watched, the lone lines, the API, whether
+    the bench started"""
+    lone = [0] * 7
+    for m in R_LONE_TEN.finditer(text or ""):
+        for i in range(7):
+            lone[i] += int(m.group(i + 1))
+    watched = events = 0
+    for m in R_FLICK_TEN.finditer(text or ""):
+        watched += int(m.group(1))
+        events += int(m.group(2))
+    return {"lone": lone, "watched": watched, "events": events,
+            "lines": R_LONE.findall(text or ""), "api": api_of(text),
+            "bench": BENCH_STARTS in (text or "")}
+
+
+def flicker_words(name, r):
+    """the run's summary line"""
+    lo = r["lone"]
+    return ("phone_shots: %s: lone pictures %d of %d looked at (along the top-left to "
+            "bottom-right diagonal %d, along the top-right to bottom-left %d, one triangle of "
+            "the first %d, of the second %d, elsewhere %d); events %d of %d pictures watched; "
+            "API %s; the bench: %s"
+            % (name, lo[0], lo[1], lo[2], lo[3], lo[4], lo[5], lo[6], r["events"],
+               r["watched"], r["api"] or "not named", "STARTED" if r["bench"] else "not started"))
+
+
+def flicker_play(ph, args):
+    """args.play seconds of play: the left stick up and the right stick
+    turning the camera, in turn, 30 ticks a push"""
+    end = time.monotonic() + args.play
+    turns = ("right", "left", "up-right", "down-left")
+    n = 0
+    while time.monotonic() < end:
+        ph.cmd(["stick", "l", "up", "30"], timeout=args.start_timeout)
+        ph.cmd(["stick", "r", turns[n % len(turns)], "30"], timeout=args.start_timeout)
+        n += 1
+
+
+def flicker_run(args, env, dest, adb=None):
+    os.makedirs(dest, exist_ok=True)
+    ph = phone_run.Phone(adb or phone_run.find_adb(args.adb), args.device)
+    ph.env_lines = [BENCH_OFF_ENV] + list(env)
+    ph.connect()
+    ph.launch([], timeout=args.start_timeout)  # a plain start: the opening plays
+    ph.wait(lambda s: str(s.get("screen")) in TITLE_SCREENS,
+            "the title after the opening", args.start_timeout)
+    if args.expect_api:
+        why = check_api(args.expect_api, read_log_lines(ph))
+        if why:
+            raise phone_run.PhoneError("failed", why)
+    print("[phone_shots] at the title: %.0f s there" % args.title_wait, flush=True)
+    threading.Event().wait(args.title_wait)
+    if not args.no_state:
+        to_title(ph, args)
+        loads = len(log_matches(ph, LOADED))
+        ph.shell("input keyevent %d" % KEY_F9, timeout=30)
+        end = time.monotonic() + 120.0
+        while len(log_matches(ph, LOADED)) <= loads:
+            if time.monotonic() > end:
+                raise phone_run.PhoneError("timeout", "no \"%s\" line in 120 s after F9" % LOADED)
+            threading.Event().wait(2.0)
+        if (ph.status() or {}).get("stage") == "pause":
+            threading.Event().wait(args.state_wait)
+            ph.cmd(["unpause"], timeout=60)
+            ph.wait(lambda st: st.get("stage") == "play", "the status's stage play after unpause",
+                    args.start_timeout)
+        print("[phone_shots] state loaded, in play: %.0f s of the sticks" % args.play, flush=True)
+        flicker_play(ph, args)
+        if args.play > 0:
+            threading.Event().wait(11.0)  # the last 10 s lines written
+    path = os.path.join(dest, "ico-pc.log")
+    rc, out, err = ph.run(["pull", phone_run.LOG, path], timeout=120)
+    if rc != 0:
+        raise phone_run.PhoneError("failed", "ico-pc.log not pulled: %s" % (err or out).strip())
+    with open(path, errors="replace") as f:
+        return flicker_read(f.read())
+
+
+def flicker(args, adb=None):
+    """the A run, then one B run per --ab switch; 1 when the bench started"""
+    runs = [(args.label, list(args.env))]
+    for n, e in enumerate(args.ab, 1):
+        runs.append(("%s +%s" % (args.label, e), list(args.env) + [e]))
+    started = False
+    for n, (name, env) in enumerate(runs):
+        dest = os.path.join(args.out, args.label if n == 0 else "%s-%d" % (args.label, n))
+        r = flicker_run(args, env, dest, adb)
+        print(flicker_words(name, r), flush=True)
+        for ln in r["lines"]:
+            print("  " + ln, flush=True)
+        started = started or r["bench"]
+    return 1 if started else 0
+
+
 def main(argv, adb=None):
     ap = argparse.ArgumentParser(prog="phone_shots.py")
     ap.add_argument("--device", default=os.environ.get("ICO_PHONE", ""))
@@ -392,10 +534,33 @@ def main(argv, adb=None):
     s = sub.add_parser("score")
     s.add_argument("--ref", required=True)
     s.add_argument("shots", nargs="+")
+    k = sub.add_parser("flicker")
+    k.add_argument("--label", required=True)
+    k.add_argument("--env", action="append", default=[], metavar="NAME=VALUE")
+    k.add_argument("--ab", action="append", default=[], metavar="NAME=VALUE",
+                   help="a B run with this switch added, after the A run without")
+    k.add_argument("--expect-api", choices=APIS, default=None)
+    k.add_argument("--title-wait", type=float, default=30.0)
+    k.add_argument("--play", type=float, default=60.0)
+    k.add_argument("--no-state", action="store_true")
+    k.add_argument("--state-wait", type=float, default=5.0)
+    k.add_argument("--start-timeout", type=float, default=600.0)
+    k.add_argument("--screen", default="12")
     args = ap.parse_args(argv)
     if args.what is None:
         ap.print_usage(sys.stderr)
         return 2
+    if args.what == "flicker":
+        bad = [e for e in args.env + args.ab if not phone_run.ENV_LINE.match(e) or len(e) > 95]
+        if bad or not phone_run.TOKEN.match(args.label) or args.play < 0:
+            print("phone_shots: --env and --ab take NAME=VALUE (ICO_VK_, ICO_RD_ or ICO_RHI_), "
+                  "--label letters, digits and _.,+-", file=sys.stderr)
+            return 2
+        try:
+            return flicker(args, adb)
+        except phone_run.PhoneError as e:
+            print("phone_shots: %s: failed (%s): %s" % (args.label, e.kind, e.msg))
+            return 1
     try:
         import PIL  # noqa: F401
     except ImportError:

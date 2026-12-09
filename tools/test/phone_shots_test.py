@@ -8,7 +8,10 @@ first; the score command's summary line; the summary's title pictures
 (screens 12 and 13) counted apart from the others; the log's Graphics API
 and VU record path read from made-up lines; run --expect-api against a
 made-up phone (another API fails before any shot, the asked one shoots and
-names the API and record in its summary); a bad --env refused (2).  Skipped
+names the API and record in its summary); a bad --env refused (2); flicker
+against a made-up phone (plain starts with ICO_RD_BENCH_OFF=1, the A run
+and a B run per --ab switch, the log's lone and event counts summed, the
+lone lines, a run whose bench started failing, a bad --ab refused).  Skipped
 (77) without Pillow.  Run with python3 -I.
 """
 import contextlib
@@ -328,5 +331,81 @@ err = io.StringIO()
 with contextlib.redirect_stderr(err):
     rc = phone_shots.main(["run", "--label", "x", "--ref", ref, "--env", "ICO_GL_DEBUG=1"])
 check("a switch outside ICO_VK_, ICO_RD_ and ICO_RHI_ refused (2)", rc == 2)
+# flicker: a plain start with ICO_RD_BENCH_OFF=1 and the run's switches, the
+# title, F9, the log pulled and read: the lone pictures' and the events'
+# counts summed over the 10 s lines, the lone lines, the API, the bench
+FLICK_LOG = "\n".join([
+    "window: Graphics API opengles",
+    "window: flicker watch in 10.0 s: 600 pictures watched (35x16 tiles, 2240 bytes read back a "
+    "picture, 0.020 ms of the render thread a picture), 0 not watched; 1 jumps (0 armed, 1 past "
+    "the bounds), 1 events, 0 pictures kept in the jump, 0 let go",
+    "window: flicker watch: lone picture 1: frame 812 (replay 2000, stage 3), 40 tiles 0,0-35,16 "
+    "of 35x16, steps of 30 levels each way, along the top-left to bottom-right diagonal",
+    "window: flicker watch: lone pictures in 10.0 s: 1 of 598 pictures looked at (1 along the "
+    "top-left to bottom-right diagonal, 0 along the top-right to bottom-left diagonal, 0 filling "
+    "one triangle of the top-left to bottom-right diagonal, 0 filling one triangle of the "
+    "top-right to bottom-left diagonal, 0 elsewhere; the largest 40 tiles)",
+    "window: flicker watch: lone pictures in 10.0 s: 2 of 600 pictures looked at (0 along the "
+    "top-left to bottom-right diagonal, 0 along the top-right to bottom-left diagonal, 0 filling "
+    "one triangle of the top-left to bottom-right diagonal, 1 filling one triangle of the "
+    "top-right to bottom-left diagonal, 1 elsewhere; the largest 40 tiles)",
+])
+
+
+class FlickPhone(StatePhone):
+    envs = []
+    boots = []
+    bench = False
+
+    def launch(self, cmds, timeout=0):
+        FlickPhone.boots.append(list(cmds))
+        FlickPhone.envs.append(list(self.env_lines))
+
+    def run(self, args, timeout=60, serial=True, check=False):
+        if args and args[0] == "pull":
+            with open(args[2], "w") as f:
+                f.write(FLICK_LOG + ("\nwindow: bench: starts at the title: 2 frames"
+                                     if FlickPhone.bench else ""))
+        return 0, "", ""
+
+
+StatePhone.lines = StatePhone.lines[:2]
+phone_shots.phone_run.Phone = FlickPhone
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "flicker", "--label", "fl", "--env",
+                           "ICO_RD_SCENE_HOLD=0", "--ab", "ICO_RHI_GL_LOCAL_READ=0",
+                           "--title-wait", "0", "--play", "0", "--state-wait", "0"], adb=["adb"])
+lines = out.getvalue().splitlines()
+summ = [l for l in lines if l.startswith("phone_shots: fl")]
+check("flicker: two runs, the A run and one B run (%d, %s)" % (rc, summ),
+      rc == 0 and len(summ) == 2 and summ[1].startswith("phone_shots: fl +ICO_RHI_GL_LOCAL_READ=0:"))
+check("flicker: plain starts (no skip-opening) with the bench off and the switches (%s, %s)"
+      % (FlickPhone.boots, FlickPhone.envs),
+      FlickPhone.boots == [[], []] and
+      FlickPhone.envs == [["ICO_RD_BENCH_OFF=1", "ICO_RD_SCENE_HOLD=0"],
+                          ["ICO_RD_BENCH_OFF=1", "ICO_RD_SCENE_HOLD=0",
+                           "ICO_RHI_GL_LOCAL_READ=0"]])
+check("flicker: its line sums the 10 s lines (%s)" % summ[:1],
+      summ and summ[0] == "phone_shots: fl: lone pictures 3 of 1198 looked at (along the "
+      "top-left to bottom-right diagonal 1, along the top-right to bottom-left 0, one triangle of "
+      "the first 0, of the second 1, elsewhere 1); events 1 of 600 pictures watched; API "
+      "opengles; the bench: not started")
+check("flicker: the lone picture's line after it (%s)" % lines,
+      "  lone picture 1: frame 812 (replay 2000, stage 3), 40 tiles 0,0-35,16 of 35x16, steps "
+      "of 30 levels each way, along the top-left to bottom-right diagonal" in lines)
+check("flicker: F9 pressed once a run (%s)" % StatePhone.keys,
+      StatePhone.keys.count(phone_shots.KEY_F9) >= 2)
+FlickPhone.bench = True
+with contextlib.redirect_stdout(io.StringIO()) as o2:
+    rc = phone_shots.main(["--out", DIR, "flicker", "--label", "fl", "--no-state",
+                           "--title-wait", "0"], adb=["adb"])
+check("flicker: a run whose bench started fails (1) and says so (%d, %s)"
+      % (rc, o2.getvalue()), rc == 1 and "the bench: STARTED" in o2.getvalue())
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rc = phone_shots.main(["--out", DIR, "flicker", "--label", "fl", "--ab", "BAD=1"],
+                          adb=["adb"])
+check("flicker: a bad --ab refused (2, %d)" % rc, rc == 2)
+
 print("phone_shots_test: %s" % ("ok" if not fails else "%d failed" % len(fails)))
 sys.exit(1 if fails else 0)

@@ -592,3 +592,143 @@ int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double s
                         d->gpuMs / (double)d->gpuN, (unsigned long long)d->gpuN,
                         d->before[0] ? d->before : "none", d->beforeMs / (double)d->gpuN);
 }
+
+/* ------------------------------------------------- the lone picture's rule */
+
+int ico_flick_lone(const IcoFlick *f, IcoFlickLone *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (f->count < 3 || f->n <= 0) {
+        return 0;
+    }
+    const uint64_t s = f->seq - 1u; /* the picture between the newest and the one before it */
+    const int sb = slotOf(s - 1u), ss = slotOf(s), sa = slotOf(s + 1u);
+    static uint8_t hit[ICO_FLICK_TILES_MAX];
+    int tiles = 0, jump = 0, x0 = f->gx, y0 = f->gy, x1 = 0, y1 = 0;
+    for (int j = 0; j < f->n; j++) {
+        hit[j] = 0;
+        for (int c = 0; c < 3; c++) {
+            const int a = (int)f->v[ss][j][c] - (int)f->v[sb][j][c];
+            const int b = (int)f->v[sa][j][c] - (int)f->v[ss][j][c];
+            const int d = (int)f->v[sa][j][c] - (int)f->v[sb][j][c];
+            const int lo = absi(a) < absi(b) ? absi(a) : absi(b);
+            if (lo >= ICO_FLICK_LONE_T && (a > 0) != (b > 0) && 4 * absi(d) <= lo) {
+                hit[j] = 1;
+                jump = lo > jump ? lo : jump;
+            }
+        }
+        if (hit[j]) {
+            tiles++;
+            boxAdd(j, f->gx, &x0, &y0, &x1, &y1);
+        }
+    }
+    if (tiles < ICO_FLICK_LONE_TILES) {
+        return 0;
+    }
+    const IcoFlickMeta *m = &f->meta[ss];
+    out->replay = m->replay;
+    out->frame = m->frame;
+    out->stage = m->stage;
+    out->scene = m->scene;
+    out->tiles = tiles;
+    out->jump = jump;
+    out->tx0 = x0;
+    out->ty0 = y0;
+    out->tx1 = x1;
+    out->ty1 = y1;
+    out->shape = ico_flick_shape(hit, f->gx, f->gy, &out->side);
+    return 1;
+}
+
+int ico_flick_shape(const uint8_t *hit, int gx, int gy, int *side)
+{
+    /* per diagonal: the tiles on each side more than a tile from it, those
+       hit, and the hits within one and a half tiles of it with their span */
+    int total[2][2] = {{0, 0}, {0, 0}}, hits[2][2] = {{0, 0}, {0, 0}};
+    int near[2] = {0, 0}, all = 0;
+    double umin[2] = {2.0, 2.0}, umax[2] = {-1.0, -1.0};
+    const double tile = 1.0 / (double)gy, nearBand = 1.5 / (double)gy;
+    *side = 0;
+    for (int y = 0; y < gy; y++) {
+        for (int x = 0; x < gx; x++) {
+            const double u = ((double)x + 0.5) / (double)gx, v = ((double)y + 0.5) / (double)gy;
+            const int h = hit[y * gx + x] != 0;
+            all += h;
+            for (int g = 0; g < 2; g++) {
+                const double d = g == 0 ? v - u : v - (1.0 - u);
+                if (d < -tile || d > tile) {
+                    const int below = d > 0.0;
+                    total[g][below]++;
+                    hits[g][below] += h;
+                }
+                if (h && fabs(d) <= nearBand) {
+                    near[g]++;
+                    umin[g] = u < umin[g] ? u : umin[g];
+                    umax[g] = u > umax[g] ? u : umax[g];
+                }
+            }
+        }
+    }
+    if (all == 0) {
+        return ICO_FLICK_SHAPE_OTHER;
+    }
+    for (int g = 0; g < 2; g++) {
+        for (int below = 0; below < 2; below++) {
+            const int t = total[g][below], o = total[g][1 - below];
+            if (t > 0 && o > 0 && 100 * hits[g][below] >= ICO_FLICK_LONE_FILL_PCT * t &&
+                100 * hits[g][1 - below] <= ICO_FLICK_LONE_EMPTY_PCT * o) {
+                *side = below;
+                return g == 0 ? ICO_FLICK_SHAPE_TRI_TLBR : ICO_FLICK_SHAPE_TRI_TRBL;
+            }
+        }
+    }
+    for (int g = 0; g < 2; g++) {
+        if (100 * near[g] >= ICO_FLICK_LONE_ALONG_PCT * all && umax[g] - umin[g] >= 0.5) {
+            return g == 0 ? ICO_FLICK_SHAPE_DIAG_TLBR : ICO_FLICK_SHAPE_DIAG_TRBL;
+        }
+    }
+    return ICO_FLICK_SHAPE_OTHER;
+}
+
+const char *ico_flick_shape_words(int shape, int side)
+{
+    switch (shape) {
+    case ICO_FLICK_SHAPE_DIAG_TLBR:
+        return "along the top-left to bottom-right diagonal";
+    case ICO_FLICK_SHAPE_DIAG_TRBL:
+        return "along the top-right to bottom-left diagonal";
+    case ICO_FLICK_SHAPE_TRI_TLBR:
+        return side ? "filling the triangle below the top-left to bottom-right diagonal"
+                    : "filling the triangle above the top-left to bottom-right diagonal";
+    case ICO_FLICK_SHAPE_TRI_TRBL:
+        return side ? "filling the triangle below the top-right to bottom-left diagonal"
+                    : "filling the triangle above the top-right to bottom-left diagonal";
+    default:
+        return "elsewhere";
+    }
+}
+
+int ico_flick_lone_text(char *out, size_t size, uint32_t no, const IcoFlickLone *l, int gx, int gy)
+{
+    return snprintf(out, size,
+                    "lone picture %u: frame %u (replay %u, stage %d), %d tiles %d,%d-%d,%d of "
+                    "%dx%d, steps of %d levels each way, %s",
+                    no, l->frame, l->replay, l->stage, l->tiles, l->tx0, l->ty0, l->tx1, l->ty1, gx,
+                    gy, l->jump, ico_flick_shape_words(l->shape, l->side));
+}
+
+int ico_flick_lone_ten_text(char *out, size_t size, const IcoFlickLoneCounts *d, double seconds)
+{
+    return snprintf(out, size,
+                    "flicker watch: lone pictures in %.1f s: %llu of %llu pictures looked at (%llu "
+                    "along the top-left to bottom-right diagonal, %llu along the top-right to "
+                    "bottom-left diagonal, %llu filling one triangle of the top-left to "
+                    "bottom-right diagonal, %llu filling one triangle of the top-right to "
+                    "bottom-left diagonal, %llu elsewhere; the largest %d tiles)",
+                    seconds, (unsigned long long)d->lone, (unsigned long long)d->looked,
+                    (unsigned long long)d->shape[ICO_FLICK_SHAPE_DIAG_TLBR],
+                    (unsigned long long)d->shape[ICO_FLICK_SHAPE_DIAG_TRBL],
+                    (unsigned long long)d->shape[ICO_FLICK_SHAPE_TRI_TLBR],
+                    (unsigned long long)d->shape[ICO_FLICK_SHAPE_TRI_TRBL],
+                    (unsigned long long)d->shape[ICO_FLICK_SHAPE_OTHER], d->largest);
+}

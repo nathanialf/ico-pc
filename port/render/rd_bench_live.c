@@ -1101,8 +1101,11 @@ static void toolFlickPoll(RdLivePic *kept, RdFlickRec *rec, bool *have)
 }
 
 /* the tests' flicker sequence (rd_bench_live.h rd_bench_live_tool) */
-static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
+static int toolFlick(RdFrame *f, const char *dir, const char *dump, int faultKind)
 {
+    /* 1 the fault in RD_BENCH_LIVE_FLICK_COUNT pictures, 2 in the first of
+       them alone (a lone picture: flick_watch.h's lone picture's rule) */
+    const bool fault = faultKind != 0;
     static RdBenchFrame b;
     static char words[1024], text[1024];
     if (!rd_bench_frame_adopt(&b, f)) {
@@ -1118,7 +1121,7 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
     rd_live_flick_room(ICO_FLICK_HELD);
     const uint32_t n0 = b.f.number;
     const uint32_t first = n0 + RD_BENCH_LIVE_FLICK_FIRST,
-                   last = first + RD_BENCH_LIVE_FLICK_COUNT - 1u;
+                   last = faultKind == 2 ? first : first + RD_BENCH_LIVE_FLICK_COUNT - 1u;
     if (fault) {
         rd__native_fault_frames(RD_BENCH_LIVE_FLICK_TRIS, first, last);
     }
@@ -1132,7 +1135,7 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
         printf("bench: live check: the tests' flicker sequence: the fault in frames %u to %u "
                "(pictures %d to %d), and in the quiet redraws of a picture of them\n",
                first, last, RD_BENCH_LIVE_FLICK_FIRST,
-               RD_BENCH_LIVE_FLICK_FIRST + RD_BENCH_LIVE_FLICK_COUNT - 1);
+               RD_BENCH_LIVE_FLICK_FIRST + (int)(last - first));
     }
     const double t0 = rd__now_ms();
     RdLivePic p;
@@ -1154,6 +1157,16 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
     rd_live_flick_counts(&c);
     (void)ico_flick_ten_text(text, sizeof(text), &c, (rd__now_ms() - t0) / 1000.0);
     printf("bench: live check: %s\n", text);
+    {
+        /* the lone pictures (flick_watch.h): each of the first a line, the counts */
+        IcoFlickLoneCounts lc;
+        while (rd_live_flick_lone_poll(words, sizeof(words))) {
+            printf("bench: live check: flicker watch: %s\n", words);
+        }
+        rd_live_flick_lone_counts(&lc);
+        (void)ico_flick_lone_ten_text(text, sizeof(text), &lc, (rd__now_ms() - t0) / 1000.0);
+        printf("bench: live check: %s\n", text);
+    }
     rd_live_pic_cancel();
     int rc = ok && c.pictures > 0 ? 0 : 1;
     RdFlickRec now;
@@ -1181,7 +1194,7 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
         memset(&cfg, 0, sizeof(cfg));
         cfg.startMs = rd__now_ms();
         ToolLive t = {dir, dump, 0};
-        RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture};
+        RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture, NULL};
         RdBenchLiveOut out;
         rd_bench_live_flick((int)c.events, 1);
         (void)rd_bench_live_run(&smp, 1, NULL, f, NULL, &cfg, &cb, &out);
@@ -1396,7 +1409,7 @@ static int toolCut(RdFrame *f, const char *dir, const char *dump, const char *mo
         memset(&cfg, 0, sizeof(cfg));
         cfg.startMs = rd__now_ms();
         ToolLive t = {dir, smp.frameBytes != NULL ? pair : dump, 0};
-        RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture};
+        RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture, NULL};
         RdBenchLiveOut out;
         snprintf(tmp, sizeof(tmp), "%s/cut-check.rddump", dir);
         (void)rd_bench_live_run(&smp, 1, tmp, smp.frameBytes != NULL ? NULL : f, NULL, &cfg, &cb,
@@ -1430,7 +1443,10 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
     }
     const char *flick = getenv("ICO_RD_LIVE_FLICK");
     if (flick != NULL && flick[0] != '\0') {
-        return toolFlick(f, dir, dump, strcmp(flick, "fault") == 0);
+        return toolFlick(f, dir, dump,
+                         strcmp(flick, "fault") == 0  ? 1
+                         : strcmp(flick, "lone") == 0 ? 2
+                                                      : 0);
     }
     int fake = TOOL_FAKE_NONE;
     const int mode = toolHeldMode(&fake);
@@ -1577,7 +1593,7 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
     memset(&cfg, 0, sizeof(cfg));
     cfg.startMs = rd__now_ms();
     ToolLive t = {dir, dump, 0};
-    RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture};
+    RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture, NULL};
     RdBenchLiveOut out;
     (void)rd_bench_live_run(&smp, 1, NULL, f, NULL, &cfg, &cb, &out);
     free(p.px);

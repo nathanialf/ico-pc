@@ -148,6 +148,13 @@ void rd__crack_straight_counts(uint64_t *taken, uint64_t *seen, uint64_t *inTexe
  * crack_fill_ps[; last kept whole: WHY]" */
 void rd__crack_straight_text(char *out, size_t size);
 
+/* a module made again from its OpenGL ES text with its constant-offset
+ * fetches written as texelFetch(P + offset) (RHI_TEXT_FIX_FETCH), put in
+ * *slot, the pipelines of fs made again with it, the old module destroyed;
+ * false where not OpenGL ES or not made (the old one kept): the self-tests'
+ * retry where they failed with the texts as written */
+bool rd__refetch_module(const char *name, RhiShader *slot, uint8_t fs);
+
 #ifdef __cplusplus
 }
 #endif

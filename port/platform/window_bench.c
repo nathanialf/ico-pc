@@ -196,6 +196,8 @@ static int plan_of(uint32_t glowLight)
     }
 }
 
+static int benchOff(void);
+
 void window_bench_start(void)
 {
     if (s_started) {
@@ -218,6 +220,7 @@ void window_bench_start(void)
                         "measured in this build)\n");
         return;
     }
+    (void)benchOff(); /* ICO_RD_BENCH_OFF's line, before the bench's own */
     rd_png_prepare(); /* the picture check's PNGs are written on this thread */
     {
         /* the kgsl clock files opened from the app's own process, once: what
@@ -262,7 +265,7 @@ void window_bench_picture(const struct RdPerfRecord *r)
     return;
 #endif
     window_held_picture(r); /* the remote's held frames: the worst mode's records */
-    if (!WINDOW_BENCH_DEFAULT || s_nKept >= ICO_BENCH_FRAMES || s_remoteKeeps) {
+    if (!WINDOW_BENCH_DEFAULT || s_nKept >= ICO_BENCH_FRAMES || s_remoteKeeps || benchOff()) {
         return;
     }
     const int opening = in_opening();
@@ -360,6 +363,10 @@ static int keep(int kind, uint32_t number)
 
 /* ------------------------------------------------------------ the run */
 
+static void heldDraw(const RdOverlayCtx *ctx);
+static void bench_held(void *user, const uint8_t *rgba, uint32_t w, uint32_t h);
+static void heldFree(void);
+
 static void bench_overlay(const RdOverlayCtx *ctx, void *user)
 {
     static const uint8_t title[4] = {0x80, 0x7C, 0x70, 0x80};
@@ -367,6 +374,7 @@ static void bench_overlay(const RdOverlayCtx *ctx, void *user)
     static const uint8_t back[4] = {0, 0, 0, 0x60};
 
     (void)user;
+    heldDraw(ctx); /* the baseline's picture over every replay's */
     ui_begin_overlay(ctx);
     ui_draw_rect(96.0f, 14.0f, 544.0f, 92.0f, back);
     ui_draw_text(UI_GRID_CX, 38.0f, 20.0f, title, "Measuring the picture (a test build's bench)",
@@ -656,7 +664,8 @@ static void run(const char *where)
     void *prevUser = NULL, *prevTopUser = NULL;
     RdOverlayFn prev, prevTop;
     RdBenchRunCfg cfg;
-    RdBenchRunCb cb = {bench_poll, bench_status, bench_line, bench_csv, NULL, bench_picture};
+    RdBenchRunCb cb = {bench_poll, bench_status,  bench_line, bench_csv,
+                       NULL,       bench_picture, bench_held};
     RdBenchRunOut out;
     int framesRun = 0;
     const Uint64 t0 = SDL_GetTicksNS();
@@ -754,6 +763,7 @@ static void run(const char *where)
     }
     rd_set_present_overlay(prev, prevUser);
     rd_set_present_overlay_top(prevTop, prevTopUser);
+    heldFree(); /* after the overlay's last present (the set drains the threads) */
     if (!(out.stopped == RD_BENCH_LEFT && s_background)) {
         /* where the app went to the background, its own lifecycle holds
            the sound and the watchdog and gives them back */
@@ -851,7 +861,7 @@ int window_bench_diag_run(const RdBenchKept *kept, int n, const WindowBenchDiag 
     void *prevUser = NULL, *prevTopUser = NULL;
     RdOverlayFn prev, prevTop;
     RdBenchRunCfg cfg;
-    RdBenchRunCb cb = {bench_poll, bench_status, bench_line, bench_csv, NULL, bench_picture};
+    RdBenchRunCb cb = {bench_poll, bench_status, bench_line, bench_csv, NULL, bench_picture, NULL};
     const Uint64 t0 = SDL_GetTicksNS();
 
     memset(out, 0, sizeof(*out));
@@ -947,7 +957,9 @@ void window_bench_pump(void)
         return;
     }
     /* the live picture check: a picture of play armed and kept (window_live.h) */
-    window_live_pump(stage_no, in_title() || in_pause(),
+    /* under ICO_RD_BENCH_OFF (the flicker hunt) the title's pictures are
+       watched as play's: no bench runs there to hold them */
+    window_live_pump(stage_no, (in_title() && !benchOff()) || in_pause(),
                      current_layout_id == ico_region_cur()->layout_scene);
     /* an armed frame the ring let go before its record came (a GPU-bound
        device: the record arrives several frames after its frame closed):
@@ -1085,7 +1097,7 @@ void window_bench_pump(void)
         s_titleSince = 0;
     }
     if (s_titleSince && now - s_titleSince >= BENCH_TITLE_HOLD_NS && !s_remoteDrives &&
-        !s_remoteKeeps && (s_firstHeld < s_nKept || window_live_held() > 0)) {
+        !s_remoteKeeps && (s_firstHeld < s_nKept || window_live_held() > 0) && !benchOff()) {
         run("at the title");
         s_titleSince = 0;
         return;
@@ -1097,7 +1109,7 @@ void window_bench_pump(void)
         s_pauseSince = 0;
         s_pauseDone = 0;
     }
-    if (s_pauseSince && !s_pauseDone && !s_remoteDrives && !s_remoteKeeps &&
+    if (s_pauseSince && !s_pauseDone && !s_remoteDrives && !s_remoteKeeps && !benchOff() &&
         now - s_pauseSince >= BENCH_PAUSE_HOLD_NS) {
         s_pauseDone = 1;
         /* the paused picture once a run; the scenes' frames held since */
@@ -1317,4 +1329,124 @@ void window_bench_stop(const char *why)
     snprintf(s_remoteWhy, sizeof(s_remoteWhy), "%s", why != NULL ? why : "a command");
     s_remoteStop = s_rep.running;
 }
+
+/* ------------------------------------------------ the picture on the screen
+ * Every replay of the bench is presented as play presents one, and a priced
+ * row changes the picture by design (a knock-out leaves the fog, the
+ * softening or the aura out): shown, a person sees the picture flicker
+ * between the rows.  So while the bench's overlay is up, the output is
+ * covered first (opaque black) and the frame's baseline picture (DISPLAY
+ * after its first untimed replay, rd_bench_run.c heldOut) drawn over the
+ * presentation box, the same draw at every replay whatever the row: the
+ * rows' pictures are drawn and timed as before (the picture check reads
+ * DISPLAY, not the output), and the screen holds one picture a frame. */
+static struct {
+    RdTex tex;
+    uint32_t w, h;
+    int said;
+} s_held;
+
+static void bench_held(void *user, const uint8_t *rgba, uint32_t w, uint32_t h)
+{
+    (void)user;
+    if (rgba == NULL || w == 0 || h == 0 || w > 4096u || h > 4096u) {
+        return;
+    }
+    uint8_t *px = malloc((size_t)w * h * 4u);
+    if (px == NULL) {
+        return;
+    }
+    memcpy(px, rgba, (size_t)w * h * 4u);
+    for (size_t i = 0; i < (size_t)w * h; i++) {
+        px[i * 4u + 3u] = 0x80; /* GS 1.0: the picture opaque (MODULATE, TCC RGBA) */
+    }
+    if (s_held.tex.id != 0 && s_held.w == w && s_held.h == h) {
+        rd_update_texture(s_held.tex, px);
+    } else {
+        heldFree();
+        s_held.tex = rd_create_texture(w, h, px, RD_TEXA_80_80, "bench held picture");
+        s_held.w = s_held.tex.id != 0 ? w : 0;
+        s_held.h = s_held.tex.id != 0 ? h : 0;
+    }
+    free(px);
+    if (!s_held.said) {
+        s_held.said = 1;
+        fprintf(stderr,
+                "window: bench: the screen holds each frame's baseline picture (%ux%u) while the "
+                "bench runs, over an opaque cover: no row's picture is shown%s\n",
+                w, h, s_held.tex.id != 0 ? "" : " (its texture not made: the cover alone)");
+    }
+}
+
+static void heldFree(void)
+{
+    if (s_held.tex.id != 0) {
+        rd_destroy_texture(s_held.tex);
+    }
+    s_held.tex = (RdTex){0};
+    s_held.w = s_held.h = 0;
+}
+
+static void heldDraw(const RdOverlayCtx *ctx)
+{
+    if (ctx == NULL || ctx->outW == 0 || ctx->outH == 0) {
+        return;
+    }
+    RdScreenVtx v[2];
+    memset(v, 0, sizeof(v));
+    v[1].x = (int32_t)ctx->outW * 16;
+    v[1].y = (int32_t)ctx->outH * 16;
+    v[0].q = v[1].q = 1.0f;
+    v[0].rgba[3] = v[1].rgba[3] = 0x80; /* black, opaque */
+    rd_overlay_prims(RD_PRIM_SPRITES, v, 2, (RdTex){0}, RD_BLEND_LERP_AS);
+    if (s_held.tex.id == 0 || ctx->box.w == 0 || ctx->box.h == 0) {
+        return;
+    }
+    memset(v, 0, sizeof(v));
+    v[0].x = ctx->box.x * 16;
+    v[0].y = ctx->box.y * 16;
+    v[1].x = (ctx->box.x + (int32_t)ctx->box.w) * 16;
+    v[1].y = (ctx->box.y + (int32_t)ctx->box.h) * 16;
+    v[0].s = ctx->mirror ? (float)s_held.w * 16.0f : 0.0f;
+    v[1].s = ctx->mirror ? 0.0f : (float)s_held.w * 16.0f;
+    v[1].t = (float)s_held.h * 16.0f;
+    v[0].q = v[1].q = 1.0f;
+    for (int i = 0; i < 2; i++) {
+        v[i].rgba[0] = v[i].rgba[1] = v[i].rgba[2] = v[i].rgba[3] = 0x80;
+    }
+    rd_overlay_prims(RD_PRIM_SPRITES, v, 2, s_held.tex, RD_BLEND_LERP_AS);
+}
+
+/* ICO_RD_BENCH_OFF=1 (a release candidate's run switch, no config key;
+ * bench_plan.h ico_bench_off_word): the bench keeps no frame of its own
+ * picks and never starts by itself (at the title, at a pause), so a run
+ * that watches the presented pictures (tools/phone_shots.py flicker, the
+ * flicker watch) sees the game's pictures alone: no held picture, no
+ * banner; and the flicker watch looks at the title's pictures as at
+ * play's (the opening and play are watched in every rc).  The live
+ * check's pictures are still armed and the remote's bench-run still runs
+ * what it is given.  Read once, its line once. */
+static int benchOff(void)
+{
+    static int s_off = -1;
+    if (s_off < 0) {
+        const char *e = getenv("ICO_RD_BENCH_OFF");
+        const int w = ico_bench_off_word(e);
+        s_off = w == 1;
+        if (w == 1) {
+            fprintf(stderr,
+                    "window: bench: ICO_RD_BENCH_OFF=%s: no frame kept by the bench's "
+                    "picks and no run by itself (at the title or a pause) this run; the "
+                    "flicker watch looks at the title's pictures as at play's\n",
+                    e);
+        } else if (w < 0) {
+            fprintf(stderr,
+                    "window: bench: ICO_RD_BENCH_OFF=%s is none of 0, 1, on, off: "
+                    "the bench as the build has it\n",
+                    e);
+        }
+    }
+    return s_off;
+}
+
 #endif

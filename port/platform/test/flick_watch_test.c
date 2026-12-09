@@ -781,6 +781,8 @@ static void testTen(void)
     CHECK(strcmp(line, want) == 0, "the 10 s words, measured:\n  %s\nnot\n  %s", line, want);
 }
 
+static void testLone(void);
+
 int main(void)
 {
     ico_flick_grid(W, H, &s_gx, &s_gy);
@@ -795,6 +797,7 @@ int main(void)
     testSmallest();
     testThroughTaps();
     testTen();
+    testLone();
 #ifdef ICO_FLICK_MUTANT_NO_RETURN
     /* the mutant: the checks the return decides must fail */
     if (s_failReturn == 0) {
@@ -814,4 +817,152 @@ int main(void)
     printf("flick_watch_test: every check passed\n");
     return 0;
 #endif
+}
+
+/* ------------------------------------------------ the lone picture's rule
+ * ico_flick_lone over three pictures pushed (before, the picture, after):
+ * a picture that differs from both its neighbours over many tiles while
+ * they agree fires, also over a pan (each picture a step brighter); its
+ * shape: along the top-left to bottom-right diagonal, along the other,
+ * one triangle of the screen on either side of either diagonal, elsewhere.
+ * A fade (each step the same way), a lasting change (the after picture
+ * keeps it), a few tiles, a step under the threshold and neighbours that
+ * disagree (a lone step on a moving part) do not. */
+enum { LONE_DIAG1 = 1, LONE_DIAG2, LONE_TRI1_UP, LONE_TRI1_LOW, LONE_TRI2_UP, LONE_BLOB };
+
+static int loneHit(int kind, int x, int y)
+{
+    /* tile centres in the unit square (the tiles are square: gx / gy is the
+       picture's aspect) */
+    const double u = ((double)x + 0.5) / (double)s_gx, v = ((double)y + 0.5) / (double)s_gy;
+    const double band = 0.8 / (double)s_gy;
+    switch (kind) {
+    case LONE_DIAG1:
+        return fabs(v - u) <= band;
+    case LONE_DIAG2:
+        return fabs(v - (1.0 - u)) <= band;
+    case LONE_TRI1_UP:
+        return v < u - band; /* above the top-left to bottom-right diagonal */
+    case LONE_TRI1_LOW:
+        return v > u + band;
+    case LONE_TRI2_UP:
+        return v < (1.0 - u) - band; /* above the top-right to bottom-left diagonal */
+    case LONE_BLOB:
+        return x >= 4 && x < 8 && y >= 3 && y < 6;
+    default:
+        return 0;
+    }
+}
+
+/* three pictures: base + d0, base + d1 (+ the step in the kind's tiles),
+   base + d2; the lone rule's answer at the third push */
+static int loneRun(int kind, int step, int d0, int d1, int d2, int keepAfter, IcoFlickLone *out)
+{
+    static IcoFlick f;
+    static uint8_t px[ICO_FLICK_TILES_MAX * 4];
+    IcoFlickOut o;
+    ico_flick_reset(&f, W, H);
+    for (int k = 0; k < 6; k++) {
+        const int d = k < 3 ? d0 * (k - 2) : k == 3 ? d0 : k == 4 ? d1 : d2;
+        for (int j = 0; j < s_n; j++) {
+            const int x = j % s_gx, y = j / s_gx;
+            int val = 80 + (x * 3 + y * 5) % 40 + d;
+            if ((k == 4 || (k == 5 && keepAfter)) && loneHit(kind, x, y)) {
+                val += step;
+            }
+            px[j * 4] = px[j * 4 + 1] = px[j * 4 + 2] = (uint8_t)val;
+            px[j * 4 + 3] = 255;
+        }
+        IcoFlickPic p;
+        memset(&p, 0, sizeof(p));
+        p.replay = 500u + (uint32_t)k;
+        p.frame = 50u + (uint32_t)k;
+        p.alpha = -1.0f;
+        p.stage = 3;
+        p.rgba = px;
+        (void)ico_flick_push(&f, &p, &o);
+    }
+    memset(out, 0, sizeof(*out));
+    return ico_flick_lone(&f, out);
+}
+
+static void testLone(void)
+{
+    IcoFlickLone l;
+    CHECK(loneRun(LONE_DIAG1, 30, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_DIAG_TLBR &&
+              l.frame == 54u && l.replay == 504u && l.jump >= 30,
+          "the top-left to bottom-right band: %d (shape %d, frame %u, jump %d)",
+          loneRun(LONE_DIAG1, 30, 0, 0, 0, 0, &l), l.shape, l.frame, l.jump);
+    CHECK(loneRun(LONE_DIAG2, -30, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_DIAG_TRBL,
+          "the top-right to bottom-left band: shape %d", l.shape);
+    CHECK(loneRun(LONE_TRI1_UP, 25, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_TRI_TLBR &&
+              l.side == 0,
+          "the upper triangle of the top-left to bottom-right diagonal: shape %d side %d", l.shape,
+          l.side);
+    CHECK(loneRun(LONE_TRI1_LOW, 25, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_TRI_TLBR &&
+              l.side == 1,
+          "the lower triangle of the top-left to bottom-right diagonal: shape %d side %d", l.shape,
+          l.side);
+    CHECK(loneRun(LONE_TRI2_UP, 25, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_TRI_TRBL &&
+              l.side == 0,
+          "the upper triangle of the top-right to bottom-left diagonal: shape %d side %d", l.shape,
+          l.side);
+    CHECK(loneRun(LONE_BLOB, 30, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_OTHER &&
+              l.tiles == 12 && l.tx0 == 4 && l.ty0 == 3 && l.tx1 == 8 && l.ty1 == 6,
+          "a 4 x 3 patch: shape %d, %d tiles, box %d,%d-%d,%d", l.shape, l.tiles, l.tx0, l.ty0,
+          l.tx1, l.ty1);
+    /* over a pan: every tile two levels a picture brighter */
+    CHECK(loneRun(LONE_DIAG1, 30, 2, 4, 6, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_DIAG_TLBR,
+          "the band over a pan: shape %d", l.shape);
+    /* not lone */
+    CHECK(loneRun(LONE_DIAG1, 30, 0, 0, 0, 1, &l) == 0, "a lasting change fired");
+    CHECK(loneRun(LONE_DIAG1, 30, 0, 15, 30, 0, &l) == 0, "a fade (each step the same way) fired");
+    CHECK(loneRun(LONE_DIAG1, ICO_FLICK_LONE_T - 1, 0, 0, 0, 0, &l) == 0,
+          "a step one level under the threshold fired");
+    CHECK(loneRun(LONE_DIAG1, ICO_FLICK_LONE_T, 0, 0, 0, 0, &l) == 1,
+          "a step at the threshold did not fire");
+    CHECK(loneRun(LONE_DIAG1, 30, 0, 0, 20, 0, &l) == 0,
+          "neighbours that disagree by 20 levels fired");
+    /* a few tiles: under ICO_FLICK_LONE_TILES */
+    {
+        static IcoFlick f;
+        static uint8_t px[ICO_FLICK_TILES_MAX * 4];
+        IcoFlickOut o;
+        ico_flick_reset(&f, W, H);
+        for (int k = 0; k < 3; k++) {
+            memset(px, 100, sizeof(px));
+            if (k == 1) {
+                for (int j = 0; j < ICO_FLICK_LONE_TILES - 1; j++) {
+                    px[j * 4] = 160;
+                }
+            }
+            IcoFlickPic p;
+            memset(&p, 0, sizeof(p));
+            p.alpha = -1.0f;
+            p.rgba = px;
+            (void)ico_flick_push(&f, &p, &o);
+        }
+        CHECK(ico_flick_lone(&f, &l) == 0, "%d tiles fired", ICO_FLICK_LONE_TILES - 1);
+    }
+    /* the words */
+    (void)loneRun(LONE_DIAG1, 30, 0, 0, 0, 0, &l);
+    char line[512];
+    ico_flick_lone_text(line, sizeof(line), 1u, &l, s_gx, s_gy);
+    CHECK(strstr(line, "lone picture 1: frame 54 (replay 504, stage 3)") == line &&
+              strstr(line, "along the top-left to bottom-right diagonal") != NULL,
+          "the lone picture's words: %s", line);
+    IcoFlickLoneCounts c;
+    memset(&c, 0, sizeof(c));
+    c.looked = 600;
+    c.lone = 3;
+    c.shape[ICO_FLICK_SHAPE_DIAG_TLBR] = 2;
+    c.shape[ICO_FLICK_SHAPE_OTHER] = 1;
+    c.largest = 40;
+    ico_flick_lone_ten_text(line, sizeof(line), &c, 10.0);
+    const char *want = "flicker watch: lone pictures in 10.0 s: 3 of 600 pictures looked at (2 "
+                       "along the top-left to bottom-right diagonal, 0 along the top-right to "
+                       "bottom-left diagonal, 0 filling one triangle of the top-left to "
+                       "bottom-right diagonal, 0 filling one triangle of the top-right to "
+                       "bottom-left diagonal, 1 elsewhere; the largest 40 tiles)";
+    CHECK(strcmp(line, want) == 0, "the lone 10 s words:\n  %s\nnot\n  %s", line, want);
 }

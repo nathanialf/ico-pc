@@ -186,7 +186,7 @@ static int runStep(RdBenchFrame *b, int step, const IcoD179CmpFilter *flt, int d
     cfg.set = RD_BENCH_SET_ONE;
     cfg.picRounds = st->exact || differ ? ICO_BENCH_PIC_ROUNDS_LEAST : 0;
     cfg.picBudgetMs = 0.0;
-    RdBenchRunCb cb = {poll, NULL, line, NULL, NULL, NULL};
+    RdBenchRunCb cb = {poll, NULL, line, NULL, NULL, NULL, NULL};
     RdBenchRunOut out;
     memset(&s_sum, 0, sizeof(s_sum));
     s_sumStep = step;
