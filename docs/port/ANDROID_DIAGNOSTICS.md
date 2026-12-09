@@ -1878,9 +1878,9 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   64 triangles or more draws nothing) in pictures 7 to 9 alone, by frame number so the kept
   picture's quiet redraws carry it, one event at the fault's first frame, back after 3, its
   picture kept inside the jump, the verdict naming the command, the pair saved and the end
-  line's counts; without it no jump; the fault again with `ICO_RD_PRESENT_SCENE=1`: more than
-  half the pictures read from SCENE and the fault caught alike (none from SCENE in the other
-  two); all at 35 x 16 tiles and 2240 bytes a picture, the pass one render pass and one draw a
+  line's counts; without it no jump (both `ICO_RD_REDUCE_WINDOW=0`: none from SCENE); the
+  fault at the default (the reduction into the window) and with `ICO_RD_PRESENT_SCENE=1`: over
+  half from SCENE, caught alike; all at 35 x 16 tiles and 2240 bytes a picture, the pass one render pass and one draw a
   picture storing 2240 bytes, loading none and reading 35840 texels.
 
 The lone pictures and the flicker hunt: [ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md).

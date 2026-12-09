@@ -34,28 +34,73 @@ looks at the title's pictures as at play's`. The remote's `bench-run` still runs
 ## The lone pictures
 
 The jump's rule looks only at still tiles; in play the camera and the player move, so a picture
-drawn wrong once while everything moves would pass it by. Every picture watched is also looked at
-apart, between its two neighbours (`flick_watch.h`, the lone picture's rule; `rd_live_flick.c`
-`loneLook`): picture s is lone where at least 6 tiles have, in some channel, a step into it from
-the picture before and a step out of it to the picture after of opposite signs, each 8 levels or
-more, while the two neighbours differ by at most a quarter of the smaller step. A fade, a pan, an
-edge moving and a lasting change step one way or keep the neighbours apart, so they are not lone;
-a whole picture shown once (another frame's, a candidate's of a bench) is. Its shape, by the lone
-tiles' centres in the unit square (the tiles are square): filling one triangle of a diagonal (the
-tiles more than a tile from the top-left to bottom-right diagonal, or from the other, covered 60 %
-or more on one side and 10 % or less on the other: one of a draw's two triangles drawn wrong);
-along a diagonal (80 % of the lone tiles within one and a half tiles of it, spanning half the
-width or more: a shard along a seam); or elsewhere. The first 12 a watch are a line each, `window:
-flicker watch: lone picture 1: frame 812 (replay 2000, stage 3), 40 tiles 0,0-35,16 of 35x16,
-steps of 30 levels each way, along the top-left to bottom-right diagonal`, and every 10 s `window:
+drawn wrong once while everything moves would pass it by. Every picture watched is also judged
+apart, two pictures after it arrives, over five pictures: itself, the two before and the two after
+(`flick_watch.h`, the lone picture's rule; `rd_live_flick.c` `loneLook`). In a tile, each step
+between two pictures is the sum of its three channels' sizes; the picture differs from both
+neighbours where both steps into and out of it are 8 or more and the neighbours differ by at most
+a quarter of the smaller. Three pictures are not enough: with the camera turning more than about a
+tile a picture, each tile shows a new part of the scene each picture, and in a few dozen of the
+544 tiles a picture's mean falls between two neighbours that agree by chance (a release
+candidate's picture panned steadily gives 5 to 48 such tiles a picture from 1.2 to 9 tiles a
+picture; a phone run with the right stick turning flagged every picture in play that way). So a
+tile counts only with a fourth and fifth picture agreeing too, which chance under motion does not
+give:
+
+- **Shown once**: the two pictures before agree, and the two after, each within a quarter of the
+  smaller step; and the picture is quiet, 80 % of its tiles or more moving at most 4 levels in
+  every channel between those four pictures. In a picture in motion a thin thing crossing a tile
+  in one picture is lone in that tile, so no single picture is judged there; such pictures are
+  counted as in motion.
+- **Two in turn**: the picture after next agrees with this one as the two neighbours agree with
+  each other (A B A B), judged in a still or a moving picture.
+
+A picture is lone where 6 tiles or more count one way (two in turn first where both do). Its shape,
+by the lone tiles' centres in the unit square (the tiles are square): filling one triangle of a
+diagonal (the tiles more than a tile from the top-left to bottom-right diagonal, or from the
+other, covered 60 % or more on one side and 10 % or less on the other: one of a draw's two
+triangles drawn wrong); along a diagonal (80 % of the lone tiles within one and a half tiles of
+it, spanning half the width or more: a shard along a seam); or elsewhere. The first 12 a watch are
+a line each, `window: flicker watch: lone picture 1: frame 812 (replay 2000, stage 3), 40 tiles
+0,0-35,16 of 35x16, steps of 30 levels each way (the channels summed), along the top-left to
+bottom-right diagonal, shown once` (or `two pictures shown in turn`), and every 10 s `window:
 flicker watch: lone pictures in 10.0 s: L of P pictures looked at (A along the top-left to
-bottom-right diagonal, B along the top-right to bottom-left diagonal, C filling one triangle of
-the top-left to bottom-right diagonal, D filling one triangle of the top-right to bottom-left
-diagonal, E elsewhere; the largest N tiles)` (the largest since the watch began). No GPU work of
-its own. `flick_watch_test` holds the rule (each shape, a pan, a fade, a lasting change, a few
-tiles, the threshold's edge, neighbours that disagree); `rd_flick_lone` the whole path on lavapipe
-and llvmpipe (OpenGL ES): the native draw's fault in one picture alone (`ICO_RD_LIVE_FLICK=lone`)
-is lone picture 1 at its frame, no fault none.
+bottom-right diagonal, B along the top-right to bottom-left diagonal, C filling one triangle of the
+top-left to bottom-right diagonal, D filling one triangle of the top-right to bottom-left diagonal,
+E elsewhere; the largest N tiles); T of them two pictures shown in turn, O shown once; M of the
+pictures looked at in motion (a picture shown once not judged there)` (the largest since the watch
+began). No GPU work of its own. `flick_watch_test` holds the rule (each shape, a slow brightening,
+a fade, a lasting change, a few tiles, the threshold's edge, neighbours that disagree, five
+pictures needed; a textured scene panned at half a tile to nine tiles a picture never lone; a
+whole picture 30 % darker every other picture lone as two in turn, still and panned a tile a
+picture); `rd_flick_lone` the whole path on lavapipe and llvmpipe (OpenGL ES): the native draw's
+fault in one picture alone (`ICO_RD_LIVE_FLICK=lone`) is lone picture 1 at its frame, no fault
+none; on OpenGL ES also the fault in every other picture (`alt`) lone as two in turn, and the
+watch's read panned 72 pixels a picture (`pan`, about a tile, `rd_live_flick_test_pan`) none
+lone.
+
+## The swap peek
+
+The watch reads what the renderer draws; what reaches the screen is one blit and a swap further.
+On OpenGL and OpenGL ES the run switch `ICO_RHI_GL_SWAP_PEEK=N[,P]` (no config key;
+`gl_swapchain.c`) reads it there: windows of N consecutive presents (1 to 300), the first P seconds
+after the first present and every P seconds after (5 to 600, 30 when not given; 0 for one window
+from the first present). Each present of a window reads framebuffer 0 after the backbuffer's
+blit, just before `SDL_GL_SwapWindow`: scaled by a quarter on each axis into a texture (a linear
+blit) and read into a pixel buffer behind a fence, mapped at a later present once the fence has
+passed (no wait; at most 4 reads in flight, a present with none free is not read and the count
+logged), and logged as 64 x 36 cells, each the mean of its pixels, top row first:
+
+`rhi_gl: swap peek: present 1234 (window 2, 5 of 60, 33.4 ms after the present before): mean
+82,75,61; luma from the present before 3.2, from the one before it 6.1 (the mean over the cells);
+the same picture as the present before: no; 64x36 luma: 4a4b.../...` (two hex digits a cell, rows
+apart by `/`).
+
+Two pictures shown in turn read as a step from the present before well above the step from the
+one before it; a steady pan the other way round; a present repeated without a new picture as the
+same picture. The reads still in flight when the surface ends are waited for (100 ms each at most)
+and logged. `rhi_gles_swap_peek` holds it on llvmpipe's OpenGL ES over `rhi_gl_test`'s swapchain
+frames: each present's line its frame's colour, one luma over the cells, the steps between them.
 
 ## The flicker hunt
 
@@ -65,7 +110,9 @@ the app plainly (the opening plays and is watched) with `ICO_RD_BENCH_OFF=1` (th
 keeps frames nor starts by itself, so it never holds the picture or lays its line over it, and the
 title is watched as play is), waits at the title, loads the quick slot's state (F9) and plays with
 the left stick up and the right stick turning the camera, then reads the log's lone picture lines,
-its 10 s lone and event counts and its API, and fails when the bench started. `--ab NAME=VALUE`
+its 10 s lone and event counts and its API, and fails when the bench started. `--peek N[,P]`
+adds the swap peek's switch and counts its presents (those stepping from the present before at
+least twice as far as from the one before it, those the other way, those repeated). `--ab NAME=VALUE`
 runs the A run, then one B run per switch with it added, the same steps. The switches to bisect a
 picture fault on OpenGL ES with, each a path of the renderer put back or forced:
 `ICO_RHI_GL_LOCAL_READ=0` (no framebuffer fetch), `ICO_RD_SCENE_HOLD=0` (the held scene off),

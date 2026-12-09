@@ -152,8 +152,12 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
                the redraws read P2): the picture differs;
      ...-wrong another sample's bytes (P2 in the kept layout) written back:
                it differs.
-   The tests' flicker sequence (ICO_RD_LIVE_FLICK=fault, lone or clean, no
-   dump; lone: the fault in picture RD_BENCH_LIVE_FLICK_FIRST alone):
+   The tests' flicker sequence (ICO_RD_LIVE_FLICK=fault, lone, alt, pan or
+   clean, no dump; lone: the fault in picture RD_BENCH_LIVE_FLICK_FIRST
+   alone; alt: in every other picture of RD_BENCH_LIVE_FLICK_FIRST to
+   RD_BENCH_LIVE_FLICK_ALT_LAST, two pictures shown in turn; pan: no fault,
+   the watch's read moved RD_BENCH_LIVE_FLICK_PAN pixels a picture over the
+   picture's left two thirds' width, a camera turning steadily):
    the flicker watch on (rd_live_flick.h), the frame posted
    RD_BENCH_LIVE_FLICK_POSTS times back to back, numbered from its own
    number + 1; with fault, the native draw's fault (rd_native.h
@@ -170,6 +174,8 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
 #define RD_BENCH_LIVE_FLICK_FIRST 7
 #define RD_BENCH_LIVE_FLICK_COUNT 3
 #define RD_BENCH_LIVE_FLICK_TRIS 64
+#define RD_BENCH_LIVE_FLICK_ALT_LAST 15
+#define RD_BENCH_LIVE_FLICK_PAN 72
 /* The tests' cut sequence (ICO_RD_LIVE_CUT=clean, fault or bisect, with
    ICO_RD_LIVE_CUT_PAIR the path of a second dump, the fixture pair): the
    flicker watch and its cut watch on (rd_live_flick.h), the tool's frame

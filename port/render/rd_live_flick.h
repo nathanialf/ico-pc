@@ -210,4 +210,11 @@ int rd_live_cut_bisect_state(uint32_t *startNo);
 int rd_live_cut_tiles_take(IcoCutTiles *out, IcoCutWindow *win, uint32_t *no);
 void rd_live_cut_fault(int pictures, int sw, int once);
 
+/* The tests' pan (rd_bench_live.h's flicker sequence, ICO_RD_LIVE_FLICK=
+   pan): px > 0 reads a window two thirds narrower than the picture, moved
+   px pixels right a picture (a camera turning steadily, as the lone
+   picture's rule must pass over); 0 the whole picture again.  The render
+   thread idle. */
+void rd_live_flick_test_pan(int px);
+
 #endif /* RD_LIVE_FLICK_H */

@@ -11,7 +11,9 @@ made-up phone (another API fails before any shot, the asked one shoots and
 names the API and record in its summary); a bad --env refused (2); flicker
 against a made-up phone (plain starts with ICO_RD_BENCH_OFF=1, the A run
 and a B run per --ab switch, the log's lone and event counts summed, the
-lone lines, a run whose bench started failing, a bad --ab refused).  Skipped
+lone lines, the lone kinds and the swap peek's presents summed (--peek
+adds its switch), a run whose bench started failing, a bad --ab or --peek
+refused).  Skipped
 (77) without Pillow.  Run with python3 -I.
 """
 import contextlib
@@ -340,15 +342,35 @@ FLICK_LOG = "\n".join([
     "picture, 0.020 ms of the render thread a picture), 0 not watched; 1 jumps (0 armed, 1 past "
     "the bounds), 1 events, 0 pictures kept in the jump, 0 let go",
     "window: flicker watch: lone picture 1: frame 812 (replay 2000, stage 3), 40 tiles 0,0-35,16 "
-    "of 35x16, steps of 30 levels each way, along the top-left to bottom-right diagonal",
+    "of 35x16, steps of 30 levels each way (the channels summed), along the top-left to "
+    "bottom-right diagonal, shown once",
     "window: flicker watch: lone pictures in 10.0 s: 1 of 598 pictures looked at (1 along the "
     "top-left to bottom-right diagonal, 0 along the top-right to bottom-left diagonal, 0 filling "
     "one triangle of the top-left to bottom-right diagonal, 0 filling one triangle of the "
-    "top-right to bottom-left diagonal, 0 elsewhere; the largest 40 tiles)",
+    "top-right to bottom-left diagonal, 0 elsewhere; the largest 40 tiles); 0 of them two "
+    "pictures shown in turn, 1 shown once; 300 of the pictures looked at in motion (a picture "
+    "shown once not judged there)",
     "window: flicker watch: lone pictures in 10.0 s: 2 of 600 pictures looked at (0 along the "
     "top-left to bottom-right diagonal, 0 along the top-right to bottom-left diagonal, 0 filling "
     "one triangle of the top-left to bottom-right diagonal, 1 filling one triangle of the "
-    "top-right to bottom-left diagonal, 1 elsewhere; the largest 40 tiles)",
+    "top-right to bottom-left diagonal, 1 elsewhere; the largest 40 tiles); 2 of them two "
+    "pictures shown in turn, 0 shown once; 250 of the pictures looked at in motion (a picture "
+    "shown once not judged there)",
+    "rhi_gl: swap peek: present 900 (window 1, 1 of 3, 33.0 ms after the present before): mean "
+    "80,70,60; luma from the present before -, from the one before it - (the mean over the "
+    "cells); the same picture as the present before: -; 64x36 luma: 00",
+    "rhi_gl: swap peek: present 901 (window 1, 2 of 3, 33.0 ms after the present before): mean "
+    "80,70,60; luma from the present before 12.0, from the one before it - (the mean over the "
+    "cells); the same picture as the present before: no; 64x36 luma: 00",
+    "rhi_gl: swap peek: present 902 (window 1, 3 of 3, 33.0 ms after the present before): mean "
+    "80,70,60; luma from the present before 12.0, from the one before it 1.5 (the mean over the "
+    "cells); the same picture as the present before: no; 64x36 luma: 00",
+    "rhi_gl: swap peek: present 1900 (window 2, 1 of 3, 33.0 ms after the present before): mean "
+    "80,70,60; luma from the present before 4.0, from the one before it 7.5 (the mean over the "
+    "cells); the same picture as the present before: no; 64x36 luma: 00",
+    "rhi_gl: swap peek: present 1901 (window 2, 2 of 3, 33.0 ms after the present before): mean "
+    "80,70,60; luma from the present before 0.0, from the one before it 4.0 (the mean over the "
+    "cells); the same picture as the present before: yes; 64x36 luma: 00",
 ])
 
 
@@ -375,7 +397,8 @@ out = io.StringIO()
 with contextlib.redirect_stdout(out):
     rc = phone_shots.main(["--out", DIR, "flicker", "--label", "fl", "--env",
                            "ICO_RD_SCENE_HOLD=0", "--ab", "ICO_RHI_GL_LOCAL_READ=0",
-                           "--title-wait", "0", "--play", "0", "--state-wait", "0"], adb=["adb"])
+                           "--title-wait", "0", "--play", "0", "--state-wait", "0",
+                           "--peek", "60,20"], adb=["adb"])
 lines = out.getvalue().splitlines()
 summ = [l for l in lines if l.startswith("phone_shots: fl")]
 check("flicker: two runs, the A run and one B run (%d, %s)" % (rc, summ),
@@ -383,17 +406,22 @@ check("flicker: two runs, the A run and one B run (%d, %s)" % (rc, summ),
 check("flicker: plain starts (no skip-opening) with the bench off and the switches (%s, %s)"
       % (FlickPhone.boots, FlickPhone.envs),
       FlickPhone.boots == [[], []] and
-      FlickPhone.envs == [["ICO_RD_BENCH_OFF=1", "ICO_RD_SCENE_HOLD=0"],
+      FlickPhone.envs == [["ICO_RD_BENCH_OFF=1", "ICO_RD_SCENE_HOLD=0",
+                           "ICO_RHI_GL_SWAP_PEEK=60,20"],
                           ["ICO_RD_BENCH_OFF=1", "ICO_RD_SCENE_HOLD=0",
-                           "ICO_RHI_GL_LOCAL_READ=0"]])
+                           "ICO_RHI_GL_SWAP_PEEK=60,20", "ICO_RHI_GL_LOCAL_READ=0"]])
 check("flicker: its line sums the 10 s lines (%s)" % summ[:1],
       summ and summ[0] == "phone_shots: fl: lone pictures 3 of 1198 looked at (along the "
       "top-left to bottom-right diagonal 1, along the top-right to bottom-left 0, one triangle of "
-      "the first 0, of the second 1, elsewhere 1); events 1 of 600 pictures watched; API "
-      "opengles; the bench: not started")
+      "the first 0, of the second 1, elsewhere 1; two shown in turn 2; looked at in motion "
+      "550); events 1 of 600 pictures watched; API opengles; the bench: not started; swap "
+      "peek: 5 presents read in 2 windows, 1 stepping from the present before at least twice "
+      "as far as from the one before it (two pictures in turn), 2 the other way (motion), 1 "
+      "the same as the present before")
 check("flicker: the lone picture's line after it (%s)" % lines,
       "  lone picture 1: frame 812 (replay 2000, stage 3), 40 tiles 0,0-35,16 of 35x16, steps "
-      "of 30 levels each way, along the top-left to bottom-right diagonal" in lines)
+      "of 30 levels each way (the channels summed), along the top-left to bottom-right "
+      "diagonal, shown once" in lines)
 check("flicker: F9 pressed once a run (%s)" % StatePhone.keys,
       StatePhone.keys.count(phone_shots.KEY_F9) >= 2)
 FlickPhone.bench = True
@@ -406,6 +434,10 @@ with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.St
     rc = phone_shots.main(["--out", DIR, "flicker", "--label", "fl", "--ab", "BAD=1"],
                           adb=["adb"])
 check("flicker: a bad --ab refused (2, %d)" % rc, rc == 2)
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rc = phone_shots.main(["--out", DIR, "flicker", "--label", "fl", "--peek", "6 0"],
+                          adb=["adb"])
+check("flicker: a bad --peek refused (2, %d)" % rc, rc == 2)
 
 print("phone_shots_test: %s" % ("ok" if not fails else "%d failed" % len(fails)))
 sys.exit(1 if fails else 0)

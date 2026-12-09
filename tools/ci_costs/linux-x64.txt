@@ -579,8 +579,8 @@ rd_fixtures_selfcheck 0.00
 rd_flat_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
 rd_flat_hw_ab 1387.89
 rd_flat_hw_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_flick_ab 123.03  # estimate: 46.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_flick_lone 194.91  # estimate: 73 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080, two on lavapipe and two on llvmpipe) x 2.67, as rd_flick_ab
+rd_flick_ab 224.28  # estimate: 84 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080 on lavapipe, the fault, window and scene runs with their checks) x 2.67
+rd_flick_lone 221.61  # estimate: 83 s local (ESPIX, measured 2026-12-09: six tool runs of 21 posts at 2364x1080, two on lavapipe and four on llvmpipe) x 2.67, as rd_flick_ab
 rd_floor_ab 181.48  # estimate: 492.14 x 59/160, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_fog 2.53
 rd_fog_attachment 3.77
@@ -1776,6 +1776,7 @@ shaders_glsl_es_table 0.15  # estimate: both GLSL columns of the table inflated 
 rhi_gl_es_needs 0.01  # estimate: by hand (ESDEV), a CPU unit test of the requirement lines, pixel plans and varyings, 0.01 s locally with ASan
 rhi_gl_loader_es 0.01  # estimate: by hand (ESDEV), the loader's ES column against a fake resolver, CPU only, 0.01 s locally with ASan
 rhi_gles 0.20  # estimate: by hand (ESDEV), rhi_gl_test on llvmpipe's OpenGL ES 3.2, 0.18 s locally (hand-built, no sanitizer)
+rhi_gles_swap_peek 2.67  # estimate: 1 s local (ESPIX, measured 2026-12-09: rhi_gl_test on llvmpipe OpenGL ES with six presents read) x 2.67
 rhi_gles_depth_draw 0.21  # estimate: by hand (ESDEV), rhi_gles with the depth read by the draw, 0.21 s locally
 rhi_gles_31 0.61  # estimate: by hand (ESDEV), rhi_gles on llvmpipe held to OpenGL ES 3.1, 0.61 s locally
 rhi_gles_refused 0.05  # estimate: by hand (ESDEV), the start refused, no cell drawn, 0.05 s locally

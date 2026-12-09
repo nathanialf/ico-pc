@@ -15,13 +15,23 @@
 #          saved and there, and the end line counts 1 seen, 1 kept, 1 with
 #          a verdict
 #   clean  the same sequence without the fault: no jump and no event
+#   (both with the reduction into the window off, ICO_RD_REDUCE_WINDOW=0,
+#   as on a device whose table row holds it back: every picture's
+#   reduction is drawn into DISPLAY and the watch reads DISPLAY alone)
+#   window the fault's sequence at the build's default, the reduction
+#          drawn straight into the window's image (rd_reduce_window.h,
+#          RD_REDUCE_WINDOW_DEFAULT; the present from SCENE's exact form):
+#          the watch reads SCENE through the reduction's steps as the
+#          present does on those pictures (more than half the pictures
+#          watched), and the fault is caught as in the fault run (the same
+#          assertions)
 #   scene  the fault's sequence with the present from SCENE on
 #          (ICO_RD_PRESENT_SCENE=1, set here: off by default on every
 #          device; rd_present_scene.c: the reduction not drawn, the present
 #          sampling SCENE): the watch reads SCENE as the present does on
 #          those pictures (the 10 s line's "of SCENE through the reduction's
 #          steps" more than half the pictures watched; the clean and fault
-#          runs none, ICO_RD_PRESENT_SCENE=0), at the same tiles and cost,
+#          runs none), at the same tiles and cost,
 #          and the fault is caught as in the fault run (the same
 #          assertions): the live check's picture is DISPLAY drawn from SCENE
 #          in its present's list (rd_live_pic.c), the bytes its quiet
@@ -53,18 +63,22 @@ rd_fixture_expand(${name} "${OUT}/fixtures" dump)
 
 set(args --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(posts 21)
-foreach(mode clean fault scene)
+foreach(mode clean fault window scene)
   set(pics "${OUT}/${mode}")
   file(MAKE_DIRECTORY "${pics}")
   set(flick ${mode})
   set(sceneOn 0)
+  set(rwin 0)
   if(mode STREQUAL "scene")
     set(flick fault)
     set(sceneOn 1)
+  elseif(mode STREQUAL "window")
+    set(flick fault)
+    set(rwin "")
   endif()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_VK_FAKE_LIMITS=moltenvk
                           ICO_RD_NATIVE_DRAW=1 ICO_RD_LIVE_FLICK=${flick}
-                          ICO_RD_PRESENT_SCENE=${sceneOn}
+                          ICO_RD_PRESENT_SCENE=${sceneOn} ICO_RD_REDUCE_WINDOW=${rwin}
                           "${TOOL}" "${dump}" "${OUT}/${mode}.png" ${args}
                           --render-thread on --live-check "${pics}"
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -144,9 +158,21 @@ foreach(mode clean fault scene)
                           "from SCENE (more than half: the present from SCENE's pictures are "
                           "watched) (${log})")
     endif()
+  elseif(mode STREQUAL "window")
+    if(NOT "${out}${err}" MATCHES "reduce window: [^\n]*: on \\(the build's default\\)" OR
+       NOT "${out}${err}" MATCHES "present from SCENE: the reduction not drawn \\(frame")
+      message(FATAL_ERROR "${dump} (window): the reduction into the window was not on by the "
+                          "build's default or never taken (${log})")
+    endif()
+    math(EXPR twice "${fromScene} * 2")
+    if(NOT twice GREATER watched)
+      message(FATAL_ERROR "${dump} (window): ${fromScene} of ${watched} pictures watched read "
+                          "from SCENE (more than half: the reduction into the window's pictures "
+                          "are watched) (${log})")
+    endif()
   elseif(NOT fromScene EQUAL 0)
     message(FATAL_ERROR "${dump} (${mode}): ${fromScene} pictures read from SCENE with the "
-                        "present from SCENE off (${log})")
+                        "present from SCENE and the reduction into the window off (${log})")
   endif()
   message(STATUS "${dump} (${mode}): ${watched} pictures watched (${fromDisplay} from DISPLAY, "
                  "${fromScene} from SCENE) at ${gx}x${gy} tiles, ${bytes} "
@@ -162,7 +188,7 @@ foreach(mode clean fault scene)
     endif()
     continue()
   endif()
-  # the fault (the fault and scene runs)
+  # the fault (the fault, window and scene runs)
   if(NOT out MATCHES "the fault in frames ([0-9]+) to ([0-9]+) \\(pictures 7 to 9\\)")
     message(FATAL_ERROR "${dump} (${mode}): the fault was not set (${log})")
   endif()

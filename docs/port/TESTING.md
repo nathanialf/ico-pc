@@ -1619,7 +1619,7 @@ any other test (they matter before a release candidate is built). The label's te
 | `rd_why_ab` | the why's steps (`rd_bench_why.c`, in `rd_replay_tool` alone) |
 | `rd_live_held_ab` | the live check's held bytes written back (`rd_live_held.c`, off unless the live check turns it on); the threaded picture against its quiet redraw stays held by `rd_live_pic_ab` |
 | `rd_flick_ab` | the flicker watch (`rd_live_flick.c`, which no release program links) |
-| `rd_flick_lone` | the flicker watch's lone pictures on lavapipe and llvmpipe (`rd_live_flick.c`, which no release program links) |
+| `rd_flick_lone` | the flicker watch's lone pictures on lavapipe and llvmpipe, and on llvmpipe two pictures shown in turn and a steady pan (`rd_live_flick.c`, which no release program links) |
 | `rd_cut_ab` | the cut watch (`rd_live_flick.c`, `cut_watch.c`) |
 
 The bench's tests that stay in the gate, because an assertion of theirs holds a release's path:
