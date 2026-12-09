@@ -59,11 +59,17 @@ static int s_layoutCount;
 static int s_propCount;
 static int s_circleBack = 1; /* [game] circle_back's default */
 
+/* lt_ext_set_rim_of's table and the rim a row's label is drawn with (at
+   the file's end) */
+static void rimOfReset(void);
+static int rowRim(const LtProperty *e);
+
 void lt_ext_reset(void)
 {
     memset(s_layouts, 0, sizeof(s_layouts));
     memset(s_props, 0, sizeof(s_props));
     memset(s_rows, 0, sizeof(s_rows));
+    rimOfReset();
     s_layoutCount = 0;
     s_propCount = 0;
 }
@@ -872,9 +878,11 @@ void lt_ext_draw_row(const LtProperty *e, const int box[4], const unsigned char 
        the glow), so a row that moves or fades blends between ticks */
     const uint64_t owner = ui_set_draw_key(rowKey(e, glow));
     /* the menus' text in the sheets' look, light ink
-       (menu_font.h), into the scene list at 1x in every preset */
+       (menu_font.h), into the scene list at 1x in every preset; the full
+       rim, or the game row's the row is lettered as (lt_ext_set_rim_of) */
+    const int rim = rowRim(e);
     if (!glow) {
-        ui_draw_menu_text(x, y, size, rgba, text, flags, UI_INK_LIGHT, NULL);
+        ui_draw_menu_text_rim(x, y, size, rgba, text, flags, UI_INK_LIGHT, NULL, rim);
         ui_menu_text_set_title(wasTitle);
         ui_set_draw_key(owner);
         return;
@@ -888,7 +896,7 @@ void lt_ext_draw_row(const LtProperty *e, const int box[4], const unsigned char 
     xf.offsetX = ((float)box[0] / 16.0f + UI_GRID_CX) - bx;
     xf.offsetY = ((float)box[1] / 8.0f + UI_GRID_CY) - by;
     /* the glow sprite's blend (ALPHA 0x48), which the packet holds */
-    ui_draw_menu_text(x, y, size, rgba, text, flags | UI_ADDITIVE, UI_INK_LIGHT, &xf);
+    ui_draw_menu_text_rim(x, y, size, rgba, text, flags | UI_ADDITIVE, UI_INK_LIGHT, &xf, rim);
     ui_menu_text_set_title(wasTitle);
     ui_set_draw_key(owner);
 }
@@ -996,4 +1004,58 @@ int lt_ext_rect_color(int index, unsigned char rgba[4])
     }
     memcpy(rgba, r->rgba, 4);
     return 0;
+}
+
+/* per port row: the game row (+ 1) whose words' rim its label takes, 0
+   none (the full rim) */
+static int s_rimOf[LT_EXT_MAX_PROPERTIES];
+static int s_rimLogged = -1; /* the halo last logged for such a row */
+
+static void rimOfReset(void)
+{
+    memset(s_rimOf, 0, sizeof(s_rimOf));
+}
+
+int lt_ext_set_rim_of(int index, int gameRow)
+{
+    const int i = index - LT_GAME_PROPERTY_COUNT;
+    if (i < 0 || i >= s_propCount || gameRow >= LT_GAME_PROPERTY_COUNT) {
+        return -1;
+    }
+    s_rimOf[i] = gameRow >= 0 ? gameRow + 1 : 0;
+    return 0;
+}
+
+int lt_ext_rim_of(int index)
+{
+    const int i = index - LT_GAME_PROPERTY_COUNT;
+    return i >= 0 && i < s_propCount ? s_rimOf[i] - 1 : -1;
+}
+
+/* the rim row e's label is drawn with: the full one, or the rim the game
+   row it is lettered as has on the running disc's sheet in the sheet
+   language, as ui_menu_word_draw picks it (a row drawn from its texture,
+   another disc's: the full one, as before) */
+static int rowRim(const LtProperty *e)
+{
+    const int i = (int)(e - s_props);
+    if (i < 0 || i >= s_propCount || s_rimOf[i] <= 0) {
+        return UI_RIM_FULL;
+    }
+    const UiMenuTextItem *it = ui_menu_text_item_of(&texProperty[s_rimOf[i] - 1]);
+    if (!it || it->ink != UI_INK_LIGHT) {
+        return UI_RIM_FULL;
+    }
+    const int lang = ui_sheet_language();
+    const int rim = it->rim[lang >= 0 && lang < UI_LANG_PAL_COUNT ? lang : UI_LANG_EN];
+    if (rim != s_rimLogged) {
+        /* an event: the first such row drawn, and a language that changes it */
+        static const char *const kRim[] = {"none", "faint", "full"};
+        s_rimLogged = rim;
+        fprintf(stderr,
+                "ui: port rows lettered as the game's: the %s halo (game row %d, sheet "
+                "language %d)\n",
+                rim >= 0 && rim <= UI_RIM_FULL ? kRim[rim] : "?", s_rimOf[i] - 1, lang);
+    }
+    return rim;
 }

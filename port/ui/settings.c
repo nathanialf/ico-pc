@@ -4499,6 +4499,7 @@ static void placePause(void)
         LtProperty *r = P(rowOf[i]);
         r->dispX = opt->dispX + PAUSE_LETTERS_IN;
         r->dispH = opt->dispH;
+        lt_ext_set_rim_of(rowOf[i], ROW_PAUSE_OPTIONS); /* Options' halo, as Back's */
         r->defaultMask = shown[i] ? 0 : 1;
         lt_mask_property(rowOf[i], shown[i] ? 0 : 1);
         r->upItem = ROW_PAUSE_OPTIONS;

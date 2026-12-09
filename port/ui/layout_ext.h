@@ -95,6 +95,16 @@ int lt_ext_row_dim(int index);
    disc's title sheet spaces its words apart more than the others).
    Cleared by lt_ext_reset; -1 if index is not a port row. */
 int lt_ext_set_title_sheet(int index, int on);
+/* Letters port row index as game row gameRow (a texProperty index; -1:
+   the full rim again): its label takes the halo that row's words have on
+   the running disc's sheet in the sheet language (menu_text.h
+   UiMenuTextItem.rim: none, faint or full), in both passes, so a port row
+   among the game's rows looks like them (settings.c: the pause menu's rows
+   as Options).  A game row drawn from its texture (not in the menu text
+   table, another disc's) leaves the full rim.  Cleared by lt_ext_reset; -1
+   if index is not a port row.  lt_ext_rim_of: the row set, -1 none. */
+int lt_ext_set_rim_of(int index, int gameRow);
+int lt_ext_rim_of(int index);
 /* the label as it would be drawn now (tests) */
 const char *lt_ext_row_text(int index);
 /* the label's size before any shrink to fit (UI_MENU_TEXT_SIZE for 0), 0

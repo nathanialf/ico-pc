@@ -7,7 +7,9 @@
  * then each screen presented at Enhanced 1920 x 1080
  * (settings_<screen>_1080.png).  The port's rows and the game's menu words
  * are sheet strips in the scene list at 1x (no RDC_OVERLAY_TEXT item on any
- * screen), and photo mode's help panel is laid out in every language. */
+ * screen), and photo mode's help panel is laid out in every language.
+ * The pause menu's rows are measured on the presented picture: the port's
+ * rows have the halo the game's have (pauseHaloCheck). */
 #include "settings_fixture.h"
 
 #include "options.h" /* ICO_YORDA_LOOK_HOLD, for the touch gate */
@@ -302,6 +304,120 @@ static void snap1080(const char *name)
     rd_write_png(p, px, w, h, w * 4, 0);
     printf("settings_render: %s\n", p);
     free(px);
+}
+
+/* The pause menu's rows as presented at 1920 x 1080 match in halo: the
+   rows are found as bands of the letters' neutral grey (the backdrop is
+   warm, 150 140 120) in the left part of the 4:3 picture (x 260 to 880,
+   left of the journey's lines), and each band's halo (pixels darker than
+   PAUSE_HALO_DARK) is counted against its letters.  The row under the
+   cursor (more than PAUSE_SELECTED_TEXELS white pixels, PAUSE_SELECTED_GREY
+   and up: the others' letters are grey 125) has the glow over its halo
+   and is measured apart: its ratio is returned, -1 with no
+   such row.  English, where the sheet's pause words have a faint halo,
+   measured 0.00 on every row with them lettered alike, against 2.1 on the
+   port's rows and 0.01 on Options with the port's rows in the full one:
+   the other rows' ratios within PAUSE_HALO_SPREAD of each other, and want
+   bands in all. */
+#define PAUSE_HALO_DARK 100
+#define PAUSE_SELECTED_GREY 230
+#define PAUSE_SELECTED_TEXELS 100
+#define PAUSE_HALO_SPREAD 0.25f
+#define PAUSE_BANDS_MAX 8
+
+static float pauseHaloCheck(const char *what, int want)
+{
+    const uint32_t w = 1920, h = 1080;
+    uint8_t *px = malloc((size_t)w * h * 4);
+    uint32_t ow = 0, oh = 0;
+    frame(0);
+    if (!px || !rd_read_presented(px, &ow, &oh) || ow != w || oh != h) {
+        CHECK(0, "%s: the presented output", what);
+        free(px);
+        return -1.0f;
+    }
+
+    enum { X0 = 260, X1 = 880 };
+
+    int band[PAUSE_BANDS_MAX][2], n = 0;
+    for (uint32_t y = 0; y < h; y++) {
+        int letters = 0;
+        for (int x = X0; x < X1 && !letters; x++) {
+            const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
+            letters = abs(p[0] - p[2]) < 12 && p[0] + p[1] + p[2] >= 3 * 95;
+        }
+        if (letters && n > 0 && (int)y - band[n - 1][1] <= 3) {
+            band[n - 1][1] = (int)y;
+        } else if (letters && n < PAUSE_BANDS_MAX) {
+            band[n][0] = band[n][1] = (int)y;
+            n++;
+        }
+    }
+    float lo = 1e9f, hi = -1.0f, sel = -1.0f;
+    int rows = 0, sels = 0;
+    for (int b = 0; b < n; b++) {
+        if (band[b][1] - band[b][0] < 10) {
+            continue; /* a stray texel, not a row */
+        }
+        int fill = 0, halo = 0, white = 0;
+        long grey = 0;
+        for (int y = band[b][0] - 4; y <= band[b][1] + 4; y++) {
+            for (int x = X0; x < X1; x++) {
+                const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
+                const int l = (p[0] + p[1] + p[2]) / 3;
+                if (abs(p[0] - p[2]) < 12 && l >= 95) {
+                    fill++;
+                    grey += l;
+                    white += l >= PAUSE_SELECTED_GREY;
+                } else if (l < PAUSE_HALO_DARK) {
+                    halo++;
+                }
+            }
+        }
+        const float r = fill > 0 ? (float)halo / (float)fill : 0.0f;
+        const int under = white > PAUSE_SELECTED_TEXELS;
+        printf("settings_render: %s: row %d (lines %d..%d): letters %d (grey %ld), halo %d "
+               "(%.2f)%s\n",
+               what, rows, band[b][0], band[b][1], fill, fill > 0 ? grey / fill : 0, halo, r,
+               under ? ", under the cursor" : "");
+        if (under) {
+            sel = r;
+            sels++;
+        } else {
+            lo = r < lo ? r : lo;
+            hi = r > hi ? r : hi;
+        }
+        rows++;
+    }
+    CHECK(rows == want && sels == 1 && hi - lo <= PAUSE_HALO_SPREAD,
+          "%s: %d rows (%d), %d under the cursor (1), the others' halo per letter from %.2f to "
+          "%.2f (within %.2f)",
+          what, rows, want, sels, lo, hi, PAUSE_HALO_SPREAD);
+    free(px);
+    return sel;
+}
+
+/* the pause menu with the cursor on the game's Options, then on the port's
+   Achievements (snapped as name and name_port_cursor): the rows match in
+   each, and the row under the cursor has the same halo either way */
+static void pauseLook(const char *name, const char *lang, int check)
+{
+    char what[96], port[96];
+    const int kept = texLayout[57].curItem;
+    texLayout[57].curItem = fxRow(294);
+    snap1080(name);
+    snprintf(what, sizeof(what), "the pause menu (%s), the cursor on Options", lang);
+    const float game = check ? pauseHaloCheck(what, 5) : 0.0f;
+    texLayout[57].curItem = ui_settings_achievements_row();
+    snprintf(port, sizeof(port), "%s_port_cursor", name);
+    snap1080(port);
+    snprintf(what, sizeof(what), "the pause menu (%s), the cursor on Achievements", lang);
+    const float own = check ? pauseHaloCheck(what, 5) : 0.0f;
+    CHECK(fabsf(game - own) <= PAUSE_HALO_SPREAD,
+          "the pause menu (%s): the row under the cursor's halo per letter %.2f on Options, %.2f "
+          "on Achievements",
+          lang, game, own);
+    texLayout[57].curItem = kept;
 }
 
 /* the save screen's values: layout 14's
@@ -1909,12 +2025,43 @@ static int render(void)
             stage_no = 11;
             gFlagGameClear = 1;
             ico_opt_set_yorda_safe(1);
+            /* Back and End Game in their PAL rectangles, so the game's
+               three rows are drawn as text beside the port's (the menu
+               text table's; other discs draw their texture stand-ins) */
+            const int gameRow[2] = {fxRow(295), fxRow(296)};
+            int keptUv[2][4];
+            const int text = ui_menu_text_applies();
+            for (int k = 0; k < 2; k++) {
+                LtProperty *e = &texProperty[gameRow[k]];
+                keptUv[k][0] = e->texU;
+                keptUv[k][1] = e->texV;
+                keptUv[k][2] = e->texW;
+                keptUv[k][3] = e->texH;
+                for (int i = 0; text && i < ui_menu_text_row_count; i++) {
+                    if (ui_menu_text_rows[i].row == 295 + k) {
+                        const UiMenuTextItem *it = &ui_menu_text_items[ui_menu_text_rows[i].item];
+                        e->texU = it->u;
+                        e->texV = it->v;
+                        e->texW = it->w;
+                        e->texH = it->h;
+                    }
+                }
+            }
             lt_switch_layout(57);
             CHECK(settle(57, 60), "the pause menu at 1080p");
-            snap1080("settings_pause_stats");
+            /* Options, Photo mode, Achievements, Back and End Game (the
+               halo checks where the game's rows are text) */
+            pauseLook("settings_pause_stats", "English", text);
             NonLinearCameraMove = 3;
             frame(0);
-            snap1080("settings_pause_stats_fr");
+            pauseLook("settings_pause_stats_fr", "French", text);
+            for (int k = 0; k < 2; k++) {
+                LtProperty *e = &texProperty[gameRow[k]];
+                e->texU = keptUv[k][0];
+                e->texV = keptUv[k][1];
+                e->texW = keptUv[k][2];
+                e->texH = keptUv[k][3];
+            }
             NonLinearCameraMove = 2;
             ico_opt_set_yorda_safe(0);
             gFlagGameClear = 0;
