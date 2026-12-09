@@ -20,7 +20,7 @@
 #          (ICO_VK_FAKE_LIMITS=mali, ICO_VK_FAKE_NO_DST=1: the fog's copy path,
 #          DATE by the snapshot);
 # a fixture a setting cannot show ("cannot show") is skipped there.  Each pair:
-#   - every PNG the =1 run writes (SCENE, DISPLAY, PRESENT, SHADOW0-2 and
+#   - every PNG the =1 run writes (SCENE, DISPLAY, SHADOW0-2 and
 #     every other target) the =0 run's byte for byte, the same number;
 #   - the same draws and passes; colour MB loaded and stored and MB copied
 #     the same (the cut moves stencil only; the poison is applied after the
@@ -43,22 +43,35 @@
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DOUT=<a folder the test may write>
+# Short form (the merge check's two minutes; docs/port/TESTING.md "The fixture A/B tests' short
+# forms"): the list's fx-shadow-wide (the volumes' wide window), fx-opening-sun (the most stencil
+# stores and loads the cut leaves out: 4/4 at phone, 6/4 at mali) and fx-mali-frame (issue 179's
+# frame, the one with a single load) at both settings; described, not run: fx-opening-dark,
+# fx-maingate and fx-phone-4657 (3/2 at phone and 4/2 at mali, as fx-shadow-wide).  Both runs set
+# ICO_RD_CHECKS_ONLY=none (the cut is forced by ICO_RD_STENCIL_PACKED in both; the other units
+# off in both alike, their own A/B tests hold them) and no --present (PRESENT is DISPLAY through
+# the presenter: DISPLAY compared byte for byte holds it).
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(dumps "")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+set(shortForm fx-shadow-wide fx-opening-sun fx-mali-frame)
 foreach(name IN LISTS names)
+  if(NOT name IN_LIST shortForm)
+    message(STATUS "${name}: described, not run (the short form)")
+    continue()
+  endif()
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   list(APPEND dumps "${d}")
   set(name_${d} "${name}")
 endforeach()
 list(LENGTH dumps ndumps)
 
-set(common ICO_RD_STORE_PLAN=1 ICO_RD_STORE_POISON=1 ICO_RD_VU_PREPASS=0)
-set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
+set(common ICO_RD_STORE_PLAN=1 ICO_RD_STORE_POISON=1 ICO_RD_VU_PREPASS=0 ICO_RD_CHECKS_ONLY=none)
+set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk)
-set(args_mali --present 1612x720)
+set(args_mali "")
 set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1)
 set(settings phone mali)
 

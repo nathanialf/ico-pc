@@ -33,6 +33,12 @@ if(DUMP AND EXISTS "${DUMP}")
   list(APPEND wants "-")
 endif()
 rd_fixture_list("${LIST}" fxNames)
+# the short form (docs/port/TESTING.md "The fixture A/B tests' short forms"): the desktop setting
+# (the tool's own, a 640x480 present) on the list's first fixture, in place of rd_pixel's dump
+# (the registration passes none: rd_pixel, 139 s on lavapipe, is not its
+# setup), and the phone's path at half its size each way (1182x540: the same variants, a
+# quarter of the pixels a replay); described, not run: 2364x1080
+set(deskName "")
 foreach(name IN LISTS fxNames)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   rd_fixture_list_props(${name})
@@ -46,7 +52,19 @@ foreach(name IN LISTS fxNames)
   list(APPEND dumps "${d}")
   list(APPEND wants "${names}")
   set(name_${d} "${name}")
+  if(NOT deskName)
+    set(deskName "${name}")
+    set(deskDump "${d}")
+  endif()
 endforeach()
+if(deskName AND NOT DUMP)
+  # the first fixture again at the tool's own setting (its variant lines are the phone's: not
+  # required there, every variant ran and the picture after the bench is)
+  string(REGEX REPLACE "\\.rddump$" "-desk.rddump" DUMP "${deskDump}")
+  configure_file("${deskDump}" "${DUMP}" COPYONLY)
+  list(APPEND dumps "${DUMP}")
+  list(APPEND wants "-")
+endif()
 list(LENGTH dumps ndumps)
 if(ndumps EQUAL 0)
   message(STATUS "SKIP: no dump is here")
@@ -58,12 +76,15 @@ math(EXPR last "${ndumps} - 1")
 foreach(i RANGE ${last})
   list(GET dumps ${i} dump)
   list(GET wants ${i} want)
+  # no start-up check (ICO_RD_CHECKS_ONLY=none, docs/port/TESTING.md: about 8 s a run; the
+  # units they arm left off, so the variants those units offer are not on the frames: the bench's
+  # own path, every variant it offers ran and the named lines, is what is asserted)
   if(dump STREQUAL "${DUMP}")
-    set(envs "")
+    set(envs ICO_RD_CHECKS_ONLY=none)
     set(args --present 640x480)
   else()
-    set(envs "ICO_VK_FAKE_LIMITS=moltenvk")
-    set(args --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
+    set(envs ICO_RD_CHECKS_ONLY=none ICO_VK_FAKE_LIMITS=moltenvk)
+    set(args --enhanced --resolution 1182x540 --full-height --full-pixel --present 1182x540)
   endif()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs}
                           "${TOOL}" "${dump}" "${OUT}/d${i}.png" ${args} --bench 1

@@ -334,6 +334,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_fall" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         -DCHECKS=none
                          "-DES_ENV=ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation,GL_EXT_buffer_storage$<SEMICOLON>ICO_GL_FAKE_VERTEX_SSBO=0$<SEMICOLON>ICO_GL_FAKE_NO_TEXTURE_BUFFER=1"
                          "-DES_REGEX=${_ran} shader rewritten for noperspective varyings$<SEMICOLON>${_ran} shader rewritten for vertex storage blocks$<SEMICOLON>${_ran} vertex texture filled$<SEMICOLON>${_ran} written range sent from a buffer's copy"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
@@ -352,6 +353,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_upload" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         -DCHECKS=none
                          "-DES_ENV=ICO_GL_FAKE_UPLOAD_TRIAL=0"
                          "-DES_REGEX=texture uploads on OpenGL ES: from the upload buffer [0-9.]+ ms, from client memory [0-9.]+ ms a call \\(4 of each, from present 0\\)"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
@@ -368,6 +370,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_targets" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         -DCHECKS=none
                          "-DES_ENV=ICO_RD_VU_RECORD=targets"
                          "-DES_REGEX=stats: VU record targets: drawn into 3 RGBA32_UINT render targets"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
@@ -411,6 +414,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                              "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                              "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_${_v}" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         -DCHECKS=none
                              "-DES_ENV=${_env}"
                              "-DES_REGEX=${_re}${_bt}"
                              "-DES_FORBID=${_forbid}" "-DGL_ENV=${_glenv}"
@@ -547,6 +551,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_record.txt"
                              "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}" "-DARGS=${_args}"
                              "-DES_ENV=${_env}" "-DES_REGEX=${_re}" "-DES_FORBID=${_forbid}"
+                             -DCHECKS=none
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
             set_tests_properties(rd_gles_ab_record_check${_v} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                                  TIMEOUT 600 LABELS "gl;gles"

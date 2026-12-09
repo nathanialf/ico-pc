@@ -17,8 +17,9 @@
 #   gl      desktop OpenGL (llvmpipe), Enhanced 2x at 4:3;
 # (no start-up check of the table, ICO_RD_CHECKS_ONLY=none: the hold's self-test is its own,
 # the others cost about 25 s a run and leave their units off in both runs alike)
-# "targets" and "clear" at tablet and gles ("picture" described, not run: the targets hold
-# PRESENT), "targets" alone at late, desk and gl and for a refused fixture (at tablet and gles): "targets" (--pass-dump: every named target after the last
+# "targets" and "clear" at tablet and gles ("picture" described, not run: the clear mode's
+# picture is the last tick's presented one; the targets run without --present, whose pass-dump
+# PRESENT was a fresh context's own replay, never a held picture), "targets" alone at late, desk and gl and for a refused fixture (at tablet and gles): "targets" (--pass-dump: every named target after the last
 # tick), "picture" (the presented picture of the last tick) and "clear" (the
 # picture with ICO_RD_WORK_CLEAR=FF00FF in both runs: every target but SCENE,
 # DISPLAY and the feedback cleared before every replay, so a held picture that
@@ -83,8 +84,8 @@ foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   foreach(s IN LISTS SETTINGS)
     foreach(mode targets picture clear)
-      # the targets and the clear at the tablet's setting (the targets hold PRESENT, so the
-      # picture mode is not run), the targets alone at late and desk; a refused fixture at the
+      # the targets and the clear at the tablet's setting (the clear mode's picture is the
+      # last tick's presented one, so the picture mode is not run), the targets alone at late and desk; a refused fixture at the
       # tablet's targets alone (it holds nothing: its reason, the same bytes)
       set(modes targets)
       if(DEFINED modes_${s})
@@ -108,14 +109,23 @@ foreach(name IN LISTS names)
         if(mode STREQUAL "clear")
           set(extraEnv ICO_RD_WORK_CLEAR=FF00FF)
         endif()
+        set(runArgs ${args_${s}})
         if(mode STREQUAL "targets")
           set(outArgs - --pass-dump "${dir}")
+          # no --present here: the pass dump's PRESENT is a second replay in a fresh context
+          # (rd_replay_tool), never a held picture, and it doubled the run; the clear mode's
+          # out.png is the last tick's presented picture, held or not
+          list(FIND runArgs --present at)
+          if(at GREATER_EQUAL 0)
+            list(REMOVE_AT runArgs ${at})
+            list(REMOVE_AT runArgs ${at})
+          endif()
         else()
           set(outArgs "${dir}/out.png")
         endif()
         execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ICO_RD_CHECKS_ONLY=none ${env_${s}} ${sw}
                                 ${extraEnv} "${TOOL}" "${dump}" ${outArgs} --stats --repeat ${N}
-                                ${args_${s}}
+                                ${runArgs}
                         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
         if(rc EQUAL 77)
           message(STATUS "SKIP: no device: ${err}")

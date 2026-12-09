@@ -9,6 +9,15 @@
 #   phone   the PowerVR phone's (2364x1080, full height, Full pixel, the late pass;
 #           rd_crack_work_ab's setting);
 #   desk3x  Enhanced 3x at 4:3, full height (lavapipe's desktop class).
+# Short form (the merge check's two minutes; docs/port/TESTING.md "The fixture A/B tests' short
+# forms"): each setting runs the fixtures that give it a distinct entry, p4xl fx-phone-4761 (22)
+# and fx-title-0300 (32), phone fx-phone-4761 (22) and fx-lightning-0300 (32), desk3x
+# fx-phone-4761 (22: the only entry at 3x); described, not run: fx-163-blended (32 at p4xl, 22 at
+# desk3x, none split at phone: the entries the others give) and the title and lightning frames at
+# the settings where the other gives the same entry at the same reach.  Both arms set
+# ICO_RD_CHECKS_ONLY="crack straight" (the unit's own check alone: the other units off in both arms
+# alike) and no --present (PRESENT is DISPLAY through the Original presenter: DISPLAY compared
+# byte for byte holds it; the present's second context doubled each run).
 # With -DSABOTAGE=1, p4xl alone.  Per fixture and setting: every PNG the same bytes; the same
 # passes, no fewer draws and at most four more a fill split (the rects beside the inside); the same
 # fills seen; arm 0 off with none split; arm 1 on and passed with none more
@@ -28,9 +37,13 @@ if(SABOTAGE)
 endif()
 list(LENGTH names ndumps)
 
-set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
-set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
-set(args_desk3x --enhanced --resolution 3x --aspect 1.3333 --full-height --present 1920x1440)
+set(args_p4xl --enhanced --resolution 3040x1440 --full-height)
+set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel)
+set(args_desk3x --enhanced --resolution 3x --aspect 1.3333 --full-height)
+# the fixtures each setting runs (the short form above)
+set(only_p4xl fx-phone-4761 fx-title-0300)
+set(only_phone fx-phone-4761 fx-lightning-0300)
+set(only_desk3x fx-phone-4761)
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(env_desk3x "")
@@ -51,16 +64,30 @@ set(taken22 0)
 set(taken32 0)
 
 foreach(index IN LISTS names)
+  set(runs FALSE)
+  foreach(s IN LISTS settings)
+    if(SABOTAGE OR index IN_LIST only_${s})
+      set(runs TRUE)
+    endif()
+  endforeach()
+  if(NOT runs)
+    message(STATUS "${index}: described, not run (the short form)")
+    continue()
+  endif()
   rd_fixture_expand(${index} "${OUT}/fixtures" dump)
   rd_fixture_list_props(${index})
   set(checked FALSE)
   foreach(s IN LISTS settings)
+    if(NOT SABOTAGE AND NOT index IN_LIST only_${s})
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ${env_${s}} ${arm${arm}}
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0
+                              "ICO_RD_CHECKS_ONLY=crack straight" ${env_${s}} ${arm${arm}}
                               "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(rc EQUAL 77)

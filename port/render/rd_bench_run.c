@@ -881,6 +881,8 @@ static char s_why[ICO_BENCH_VARIANTS][1024];
 static RdWhyResult s_steps[WHY_STEPS_MAX];
 static int s_stepsOf[WHY_STEPS_MAX], s_nSteps;
 
+static int rd__why_factors_most(void); /* at the file's end */
+
 /* the steps for variant v (A the baseline, B the variant: the baseline's
    own difference with itself both) */
 static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
@@ -951,7 +953,8 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
         size_t at = 0;
         int zero = 0, tried = 0, zeroAt = -1;
         list[0] = '\0';
-        for (int f = 1; f < s_run.nVariants && !stopped; f++) {
+        const int most = rd__why_factors_most();
+        for (int f = 1; f < s_run.nVariants && !stopped && tried < most; f++) {
             const int sw = s_var[f].sw;
             if (f == v || !s_var[f].exact || sw == RD_BENCH_S_FAKE || sw == RD_BENCH_S_WHY_FAKE ||
                 sw == s_var[v].sw) {
@@ -1770,6 +1773,13 @@ int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, con
         cfg.set = RD_BENCH_SET_CANDIDATES;
         cfg.picRounds = ICO_BENCH_PIC_ROUNDS_LEAST; /* the tests' rounds, no budget cut */
         cfg.picBudgetMs = 1.0e12;
+        /* the tests' ICO_RD_BENCH_PIC_ROUNDS=N (2 .. the least): fewer rounds where a test's
+           frame has many exact candidates (rd_bench_pic_ab: two still count the fake's
+           difference at every second application, 1 of 2) */
+        const char *pr = getenv("ICO_RD_BENCH_PIC_ROUNDS");
+        if (pr && atoi(pr) >= 2 && atoi(pr) < cfg.picRounds) {
+            cfg.picRounds = atoi(pr);
+        }
     }
     /* the tests' words (no config key): the paired schedule's alternations
        (ICO_RD_BENCH_PAIRED=N, 1 .. ICO_BENCH_PAIRS_MAX) and the rows chosen as
@@ -1841,4 +1851,15 @@ int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, con
     }
     rd_bench_frame_free(&b);
     return rc;
+}
+
+/* the tests' ICO_RD_BENCH_WHY_FACTORS=N (N >= 1; no config key): at most N factors tried a
+   variant in the why's condition step (rd_bench_pic_ab: its fake differs at every second
+   application whatever else changes, so a few factors give its verdict; each factor costs
+   WHY_ROUNDS x 2 replays); unset, every exact factor of the frame */
+static int rd__why_factors_most(void)
+{
+    const char *e = getenv("ICO_RD_BENCH_WHY_FACTORS");
+    const int n = e ? atoi(e) : 0;
+    return n >= 1 ? n : ICO_BENCH_VARIANTS;
 }

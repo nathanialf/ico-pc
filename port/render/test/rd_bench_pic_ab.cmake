@@ -57,11 +57,21 @@ foreach(i RANGE ${last})
   set(pics "${OUT}/pics${i}")
   file(MAKE_DIRECTORY "${pics}")
   if(dump STREQUAL "${DUMP}")
-    set(envs ICO_RD_BENCH_FAKE=1)
+    set(envs ICO_RD_BENCH_FAKE=1 ICO_RD_BENCH_PIC_ROUNDS=2 ICO_RD_BENCH_WHY_FACTORS=3)
     set(args --present 640x480)
   else()
-    set(envs ICO_RD_BENCH_FAKE=1 ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_CLEAR_SKIP=1)
-    set(args --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
+    set(envs ICO_RD_BENCH_FAKE=1 ICO_RD_BENCH_PIC_ROUNDS=2 ICO_RD_BENCH_WHY_FACTORS=3
+             ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_CLEAR_SKIP=1)
+    # the short form (docs/port/TESTING.md "The fixture A/B tests' short forms"): the phone's
+    # path at half its size each way (1182x540: the same 102 candidates offered and the same
+    # 56 exact, each replay a quarter of the pixels) and the picture check's two rounds
+    # (ICO_RD_BENCH_PIC_ROUNDS=2, rd_bench_run.c) in place of four: every exact candidate's
+    # picture twice against the baseline's, the fake's difference at every second application
+    # still seen (0 < K < N); the why's condition step over three factors
+    # (ICO_RD_BENCH_WHY_FACTORS=3: the fake differs whatever else changes, its verdict "no
+    # factor" the same; each factor 12 replays, 53 of them were 636); described, not run:
+    # 2364x1080, rounds three and four, the why's other factors (rd_why_ab runs its steps)
+    set(args --enhanced --resolution 1182x540 --full-height --full-pixel --present 1182x540)
   endif()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs}
                           "${TOOL}" "${dump}" "${OUT}/d${i}.png" ${args} --bench 1
