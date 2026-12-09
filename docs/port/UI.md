@@ -940,8 +940,10 @@ the plain font)`), each at its first, tenth, hundredth and every further power o
 once-a-run `ui: the menu text pages are full` (`ui_menu_font_fallbacks`,
 `ui_menu_font_shelf_reclaims`; ctest `menu_text` draws the counter for 600 frames at 3x and 1x).
 
-The inks (`UiMenuTextInk`): light letters with the dark rim (the menu rows; the port's text always
-has the full rim), and dark, plain and grey letters without one (the white panel's prompts, the
+The inks (`UiMenuTextInk`): light letters with the dark rim (the menu rows; the port's text has
+the full rim, except a port row lettered as a game row: `lt_ext_set_rim_of` gives it that row's
+rim on the running disc's sheet in the sheet language, in both passes, as the pause menu's rows take
+Options'), and dark, plain and grey letters without one (the white panel's prompts, the
 save screens' play time and slot numbers). The light ink's rim level and fill are per sheet
 language (`kSheetInk`, `ui_menu_sheet_ink`: the European disc's five the outline's grey 100 and the
 sheets' white 255, `menu_look` pinning both, and `UI_SHEET_JA`, the Japanese disc's, measured by `menu_look_jpn` on the pause and
@@ -2064,7 +2066,12 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   after the journey's lines, so it is the entry layout's last row; it opens the Achievements page,
   `UI_STR_SECTION_ACHIEVEMENTS`), are chained in that order under Options. A row not shown is
   masked and skipped by the item links. The places are offsets from the data's own (only Back =
-  Options + 20 is known on every disc, `menu_region_test`), from `ui__pause_geom`:
+  Options + 20 is known on every disc, `menu_region_test`), from `ui__pause_geom`. The rows are
+  lettered as Options (`lt_ext_set_rim_of`): the European disc's English sheet gives Options, Back
+  and End Game a faint halo (`menu_text.c`, their `rim`), the other languages the full one, and the
+  port rows take the same, so all six rows match in each state (their colour, the half colour off
+  the cursor and the fade are the game's sprite colour for every row, `layout_texture.c`). On the
+  other discs the game's rows draw their own texture and the port rows keep the full halo.
 
   | rows shown | pitch | the rows | Back | End Game |
   | --- | --- | --- | --- | --- |

@@ -366,6 +366,10 @@ static void testPauseRows(void)
           "the rows open the Save states and Achievements pages");
     CHECK(lt_ext_row_size(st) == UI_MENU_TEXT_SIZE && lt_ext_row_size(ac) == UI_MENU_TEXT_SIZE,
           "the rows at the game rows' size");
+    /* lettered as Options, Back and End Game are (their halo on the sheet) */
+    CHECK(lt_ext_rim_of(ph) == o && lt_ext_rim_of(st) == o && lt_ext_rim_of(ac) == o,
+          "the rows lettered as Options (%d): %d %d %d", o, lt_ext_rim_of(ph), lt_ext_rim_of(st),
+          lt_ext_rim_of(ac));
 
     /* the same tables installed again, the rows where they were left */
     errCapture();
@@ -409,6 +413,8 @@ static void testPauseRows(void)
     const int all2[3] = {ui_settings_photo_row(), ui_settings_states_row(),
                          ui_settings_achievements_row()};
     pausePlaces("Options 46, End Game 124", all2, 46, 110, 140);
+    CHECK(lt_ext_rim_of(all2[0]) == o && lt_ext_rim_of(all2[1]) == o && lt_ext_rim_of(all2[2]) == o,
+          "built again: the rows lettered as Options");
 }
 
 /* Extras: nine rows from both entries, host or not, none of them Save states */

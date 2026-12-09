@@ -11,3 +11,4 @@
 - On OpenGL ES, phones with Qualcomm, Arm or Imagination graphics now use the drawing settings made for phone graphics, as they do on Vulkan.
 - On OpenGL ES, the loading screen names OpenGL ES.
 - On OpenGL ES, the first start no longer prepares two groups of shaders at the same time, which made it slower on a Pixel 4 XL.
+- In English, Photo mode, Save states and Achievements on the pause menu now have the same light outline as Options, Back and End Game, instead of a heavier dark one.

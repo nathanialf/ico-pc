@@ -1058,7 +1058,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   commands past the file's end are refused (`macho_image_check`).
 - `settings_states_test.c`: the Save states page, the pause menu's rows (Photo mode, Save
   states and Achievements at pitch 16, End Game 16 lines lower with all three, two rows at 16,
-  one at 20, the places as offsets from the data's own; Square doing nothing there) and the
+  one at 20, the places as offsets from the data's own, the rows lettered as Options; Square doing nothing there) and the
   Continue screen's Square prompt ([UI.md](UI.md#save-states)), the pictures' box at their own
   shape, and the Save states page shortcut (the page from play and from the pause menu, back to the
   game, a late press, each ignore, on Android as elsewhere), on a Permadeath journey (the pause row greyed and still shown, the page's line
@@ -2004,7 +2004,11 @@ The graphics layer's test programs have a page of their own:
   round it on every frame, and a frame that empties shelves uploads under a quarter of the
   texture); `testStaleRowReturns`: four upper rows at another size leave for 100 frames, their
   shelf is emptied meanwhile (the first row's old cell then holds other texels) and they come
-  back with the same letters, no word in the plain font (`menu_text`).
+  back with the same letters, no word in the plain font (`menu_text`); `testPauseRowsLook`: the
+  PAL pause menu (Options, Back, End Game and three port rows lettered as Options) through the real
+  `layout_texture.c` with the cursor on a port row and on Options, in English and French: every
+  row's strip on the game's page set (faint in English, full in French), the rows off the cursor
+  one colour, the row under it the same colour whether the game's or the port's.
 - `settings_desktop_test.c`: Options > Extras > Add to the applications menu over a fake handler
   (`settings_desktop`, and on the other discs `_jpn`, `_kor`, `_cn`: the row and the disc's confirm
   button): hidden without a handler and on the pause menu, shown on the title right after Add to
@@ -2081,7 +2085,7 @@ The graphics layer's test programs have a page of their own:
   (`ico_pad_menu_stick_x`, `docs/port/INPUT.md`).
 - `settings_photo_test.c`: the Settings screens through rd on a device, written as PNGs
   (`settings_render`, which also draws the Touch screen page, the editor page and the main page
-  scrolled by nine Downs, `settings_main_scrolled.png`, the Picture and Developer pages, `settings_picture.png` and `settings_developer.png`, and Gameplay's Chains, Shadows and Cutscenes pages opened through Gameplay, `settings_gameplay_chains.png`, `settings_gameplay_shadows.png` and `settings_gameplay_cutscenes.png`, also at 1080p); with `jpn` or `kor`, that disc's title and main page (`settings_render_jpn`,
+  scrolled by nine Downs, `settings_main_scrolled.png`, the Picture and Developer pages, `settings_picture.png` and `settings_developer.png`, and Gameplay's Chains, Shadows and Cutscenes pages opened through Gameplay, `settings_gameplay_chains.png`, `settings_gameplay_shadows.png` and `settings_gameplay_cutscenes.png`, also at 1080p; the pause menu with the cursor on Options and on Achievements, in English and French, `settings_pause_stats_1080.png`, `settings_pause_stats_port_cursor_1080.png` and their `_fr` twins, where each row's halo per letter is measured off the presented picture and the rows off the cursor must match within 0.25, the row under it the same on Options as on Achievements); with `jpn` or `kor`, that disc's title and main page (`settings_render_jpn`,
   `settings_render_kor`); `cn` the same for the Asian disc (`settings_cn`, `settings_extra_cn`,
   `settings_extras_cn`, `settings_render_cn`, `ui_cn`, `gallery_cn`, `model_viewer_cn`); `ntsc`,
   `aug6` and `jun26` run settings_extra_test's game variants pages, the Options window

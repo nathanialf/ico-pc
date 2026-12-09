@@ -1441,14 +1441,14 @@ static void noteLast(const MfStrip *s, uint32_t tex, float ax, float ay)
 
 /* ---------------------------------------------------------------- draws */
 
-void ui_draw_menu_text(float x, float y, float size, const uint8_t rgba[4], const char *utf8,
-                       unsigned flags, int ink, const UiXform *xf)
+void ui_draw_menu_text_rim(float x, float y, float size, const uint8_t rgba[4], const char *utf8,
+                           unsigned flags, int ink, const UiXform *xf, int rim)
 {
 #ifdef ICO_RD
     int cls;
     uint8_t col[4];
     if (!utf8 || !*utf8 || !(size > 0.0f) || !ui_font_init() ||
-        !inkColour(ink, UI_RIM_FULL, rgba, (flags & UI_ADDITIVE) != 0, &cls, col)) {
+        !inkColour(ink, rim, rgba, (flags & UI_ADDITIVE) != 0, &cls, col)) {
         return;
     }
     int lang = ui_sheet_language();
@@ -1493,6 +1493,7 @@ void ui_draw_menu_text(float x, float y, float size, const uint8_t rgba[4], cons
     (void)flags;
     (void)ink;
     (void)xf;
+    (void)rim;
 #endif
 }
 
@@ -1593,4 +1594,22 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
     (void)rgba;
     (void)glow;
 #endif
+}
+
+void ui_draw_menu_text(float x, float y, float size, const uint8_t rgba[4], const char *utf8,
+                       unsigned flags, int ink, const UiXform *xf)
+{
+    ui_draw_menu_text_rim(x, y, size, rgba, utf8, flags, ink, xf, UI_RIM_FULL);
+}
+
+int ui_menu_font_page_class(uint32_t tex)
+{
+    for (int c = 0; tex && c < MF_CLASSES; c++) {
+        for (int p = 0; p < MF_PAGES; p++) {
+            if (s_mf.pages[c][p].tex == tex) {
+                return c;
+            }
+        }
+    }
+    return -1;
 }

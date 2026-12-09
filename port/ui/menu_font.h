@@ -112,6 +112,11 @@ void ui_menu_font_metrics(float size, float *ascent, float *descent, float *capH
    the 1x strip's.  Without ICO_RD nothing is drawn. */
 void ui_draw_menu_text(float x, float y, float size, const uint8_t rgba[4], const char *utf8,
                        unsigned flags, int ink, const UiXform *xf);
+/* ui_draw_menu_text with the light ink's rim rim (UI_RIM_*) instead of the
+   full one: a port row lettered as a game row beside it is (layout_ext.h
+   lt_ext_set_rim_of), the same pages and levels as that row's words */
+void ui_draw_menu_text_rim(float x, float y, float size, const uint8_t rgba[4], const char *utf8,
+                           unsigned flags, int ink, const UiXform *xf, int rim);
 
 /* The port's rows on the title screen (layout_ext.c lt_ext_set_title_sheet):
    on != 0 measures and draws the text after it in the Japanese title
@@ -146,6 +151,9 @@ typedef struct UiMenuStrip {
 int ui_menu_font_last_strip(UiMenuStrip *out);
 /* whether tex is one of the pages' textures */
 int ui_menu_font_is_page(uint32_t tex);
+/* the page set tex is a page of (UiMenuStrip.cls: 0 light, 1 faint rim,
+   2 plain), -1 when it is none */
+int ui_menu_font_page_class(uint32_t tex);
 /* a page's coverage (w x h bytes), NULL when it does not exist */
 const uint8_t *ui_menu_font_page(int cls, int page, int *w, int *h);
 /* the strips cached now */

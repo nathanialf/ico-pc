@@ -19,6 +19,10 @@
  *     are strips on the plain pages in their inks' colours;
  *   - a port row on a game row's box puts its capitals where the sheet's
  *     lettering has them;
+ *   - the pause menu's port rows lettered as Options (lt_ext_set_rim_of):
+ *     with the game's Options, Back and End Game, every row's strip on the
+ *     game's page set in English (faint) and French (full), the rows off
+ *     the cursor one colour, the row under it the same on either kind;
  *   - no deferral: under the Enhanced preset the layout records no
  *     RDC_OVERLAY_TEXT item or op and no tagged glyph quads, everything in
  *     the scene list at 1x.
@@ -1088,6 +1092,140 @@ static void testPortRowAnchor(void)
     lt_ext_reset();
 }
 
+/* ----------------------------------------------- the pause menu's look */
+
+#define PAUSE_LAYOUT 57
+static uint8_t s_gameSel[4], s_portSel[4];
+
+enum { PAUSE_ROWS = 6 };
+
+typedef struct RowDraw {
+    int cls;         /* the strip's page set (0 light, 1 faint rim, 2 plain), -1 none */
+    uint8_t rgba[4]; /* its vertex colour */
+} RowDraw;
+
+/* the label strips of the last frame's list 11, in draw order */
+static int rowDraws(RowDraw *d, int max)
+{
+    const RdFrame *f = rd__last_frame();
+    Walk *w = calloc(1, sizeof(Walk));
+    RdStateBlock st = f->startState;
+    rd__walk(f, 0, &st, collect, w);
+    int n = 0;
+    for (int i = 0; i < w->n && n < max; i++) {
+        if (w->st[i].ds.texEnabled && ui_menu_font_is_page(w->st[i].tex) && w->cmd[i]->u[1] == 2) {
+            const RdScreenVtx *v = (const RdScreenVtx *)(f->payload + w->cmd[i]->u[0]);
+            d[n].cls = ui_menu_font_page_class(w->st[i].tex);
+            memcpy(d[n].rgba, v[1].rgba, 4);
+            n++;
+        }
+    }
+    free(w);
+    return n;
+}
+
+/* The PAL pause menu (Options 294, Back 295, End Game 296) with the port's
+   three rows between Options and Back as settings.c placePause chains and
+   letters them (lt_ext_set_rim_of Options): drawn through the real
+   layout_texture.c with the cursor on a port row and on a game row, in
+   English (the sheet's pause words have a faint halo) and French (full):
+   every row a strip of the same page set as the game's rows, the rows not
+   under the cursor one colour, the row under it the same colour whether it
+   is the game's or the port's */
+static void testPauseRowsLook(void)
+{
+    static const char *const kName[PAUSE_ROWS] = {"Options",    "Back",        "End Game",
+                                                  "Photo mode", "Save states", "Achievements"};
+    static const UiLang kLang[2] = {UI_LANG_EN, UI_LANG_FR};
+    const UiMenuTextItem *opt = itemOfRow(294);
+    CHECK(opt && itemOfRow(295) && itemOfRow(296), "the pause rows 294..296 in the table");
+    if (!opt) {
+        return;
+    }
+    for (int l = 0; l < 2; l++) {
+        ui_set_sheet_language(kLang[l]);
+        const int want = opt->rim[kLang[l]] == UI_RIM_FAINT  ? 1
+                         : opt->rim[kLang[l]] == UI_RIM_NONE ? 2
+                                                             : 0;
+        for (int cursor = 0; cursor < 2; cursor++) {
+            memset(texLayout, 0, sizeof(texLayout));
+            lt_ext_reset();
+            setRow(294, 40, 50, 40, 0);
+            setRow(295, 40, 114, 40, 0);
+            setRow(296, 40, 136, 40, 0);
+            const int p[3] = {addPortRow("Photo mode", 46, 66, 250, 40, 0, UI_ALIGN_LEFT),
+                              addPortRow("Save states", 46, 82, 250, 40, 0, UI_ALIGN_LEFT),
+                              addPortRow("Achievements", 46, 98, 250, 40, 0, UI_ALIGN_LEFT)};
+            const int order[PAUSE_ROWS] = {294, p[0], p[1], p[2], 295, 296};
+            for (int i = 0; i < PAUSE_ROWS; i++) {
+                LtProperty *e = lt_ext_prop(order[i]);
+                e->upItem = i > 0 ? order[i - 1] : -1;
+                e->downItem = i + 1 < PAUSE_ROWS ? order[i + 1] : -1;
+            }
+            for (int i = 0; i < 3; i++) {
+                CHECK(lt_ext_set_rim_of(p[i], 294) == 0 && lt_ext_rim_of(p[i]) == 294,
+                      "%s lettered as Options", kName[3 + i]);
+            }
+            LtProp *pl = &texLayout[PAUSE_LAYOUT];
+            pl->first = 294;
+            pl->last = 297;
+            pl->defaultItem = pl->curItem = cursor == 0 ? p[1] : 294;
+            /* the port rows in a layout without a cursor chained after
+               the pause layout, as addEntryLayout's */
+            LtProp port;
+            memset(&port, 0, sizeof(port));
+            port.first = p[0];
+            port.last = p[2] + 1;
+            port.defaultItem = port.curItem = -1;
+            port.link = -1;
+            pl->link = lt_ext_add_layout(&port);
+            current_layout_id = PAUSE_LAYOUT;
+            layoutFrame();
+            RowDraw d[16];
+            const int n = rowDraws(d, 16);
+            /* draw order: the game layout's rows, then the linked port rows */
+            const int sel = cursor == 0 ? 4 : 0;
+            int sameCls = n == PAUSE_ROWS, sameDim = n == PAUSE_ROWS;
+            for (int i = 0; i < n && i < PAUSE_ROWS; i++) {
+                printf("menu_text_test: pause, %s, cursor on %s: %-12s page set %d, colour %d %d "
+                       "%d %d\n",
+                       kLang[l] == UI_LANG_EN ? "English" : "French", kName[sel], kName[i],
+                       d[i].cls, d[i].rgba[0], d[i].rgba[1], d[i].rgba[2], d[i].rgba[3]);
+                sameCls &= d[i].cls == want;
+                if (i != sel) {
+                    const int ref = sel == 0 ? 1 : 0;
+                    sameDim &= memcmp(d[i].rgba, d[ref].rgba, 4) == 0;
+                }
+            }
+            CHECK(sameCls, "%s, cursor on %s: %d rows, every one on page set %d (the game's)",
+                  kLang[l] == UI_LANG_EN ? "English" : "French", kName[sel], n, want);
+            CHECK(sameDim && n == PAUSE_ROWS && memcmp(d[sel].rgba, d[sel == 0 ? 1 : 0].rgba, 4),
+                  "%s, cursor on %s: the rows not under the cursor one colour, the one under it "
+                  "another",
+                  kLang[l] == UI_LANG_EN ? "English" : "French", kName[sel]);
+            if (cursor == 1 && n == PAUSE_ROWS && l == 0) {
+                memcpy(s_gameSel, d[0].rgba, 4);
+            } else if (cursor == 0 && n == PAUSE_ROWS && l == 0) {
+                memcpy(s_portSel, d[4].rgba, 4);
+            }
+        }
+    }
+    CHECK(memcmp(s_gameSel, s_portSel, 4) == 0,
+          "the row under the cursor: Options %d %d %d %d, Save states %d %d %d %d", s_gameSel[0],
+          s_gameSel[1], s_gameSel[2], s_gameSel[3], s_portSel[0], s_portSel[1], s_portSel[2],
+          s_portSel[3]);
+    /* the full rim again with -1, and without a row the port rows keep it */
+    lt_ext_reset();
+    const int q = addPortRow("Photo mode", 46, 66, 250, 40, 0, UI_ALIGN_LEFT);
+    CHECK(lt_ext_rim_of(q) == -1 && lt_ext_set_rim_of(q, 294) == 0 &&
+              lt_ext_set_rim_of(q, -1) == 0 && lt_ext_rim_of(q) == -1 &&
+              lt_ext_set_rim_of(294, 294) == -1,
+          "lt_ext_set_rim_of: cleared by -1, refused on a game row");
+    ui_set_sheet_language(UI_LANG_EN);
+    lt_ext_reset();
+    memset(texLayout, 0, sizeof(texLayout));
+}
+
 static void testHook(void)
 {
     CHECK(itemOfRow(50) && itemOfRow(49) && !itemOfRow(48),
@@ -1145,6 +1283,7 @@ static void testHook(void)
     testNoDeferral();
     testScaledStrips();
     testPortRowAnchor();
+    testPauseRowsLook();
     testDigits();
     testCounterStream(3, 64);
     testStaleRowReturns();
