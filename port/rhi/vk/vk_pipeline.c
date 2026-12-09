@@ -1299,6 +1299,8 @@ static bool vkr_pipe_prepare(const RhiPipelineDesc *d, VkrPipeJob *j)
     p->depthBounds = d->depthStencil.depthBounds && d->depthFormat != RHI_FMT_UNKNOWN;
     j->id = id;
     j->layout = p->layout;
+    /* the draw clock's name for its draws (vk_dclock.c) */
+    snprintf(p->fsName, sizeof(p->fsName), "%s", fs ? fs->name : "none");
 
     j->stages[0] = (VkPipelineShaderStageCreateInfo){
         .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,

@@ -1437,6 +1437,7 @@ rhi_vk_pass_row 0.00
 rhi_vk_pipeline_stats 0.24
 rhi_vk_present_mode 0.00
 rhi_vk_qcom_passes 4.13
+rhi_vk_draw_clock 4.13  # estimate: by hand (VKCLOCK), this suite's rhi_vk_qcom_passes line (the same cells on the same row with the draw clock at every picture), 2.2 s locally
 rhi_vk_qcom_passes_off 0.26
 rhi_vk_qprio 0.01
 rhi_vk_qprio_granted 0.52

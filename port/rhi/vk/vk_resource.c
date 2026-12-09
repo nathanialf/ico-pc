@@ -1053,6 +1053,9 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     }
     s->stage = desc->stage;
     snprintf(s->entry, sizeof(s->entry), "%s", desc->entryPoint ? desc->entryPoint : "main");
+    /* the draw clock's name for it (vk_dclock.c): the debug name, else the entry */
+    snprintf(s->name, sizeof(s->name), "%s",
+             desc->debugName && desc->debugName[0] ? desc->debugName : s->entry);
     vkr_set_name(VK_OBJECT_TYPE_SHADER_MODULE, VKR_H(s->module), desc->debugName);
     vkr_note_fragment_storage(desc);
     out.id = id;

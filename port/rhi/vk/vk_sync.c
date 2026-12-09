@@ -399,3 +399,11 @@ uint32_t vkr_test_sync_recycle_waits(void)
 {
     return g_vkr.fenceRecycleWaits;
 }
+
+/* vk_dclock.c: a test's hold made and not yet destroyed (the draw clock
+ * leaves its read to a later recycle: lavapipe's query read waits for its
+ * queue thread, which the held submission blocks until the host's signal) */
+bool vkr_test_hold_alive(void)
+{
+    return s_testHold != VK_NULL_HANDLE;
+}

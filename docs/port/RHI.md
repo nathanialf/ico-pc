@@ -1010,7 +1010,7 @@ driver's recording: no `vkCmd*` call answers anything, so a worker could make th
 same order while every cache stays on the walk. The backend measures that part on the player's own
 pictures (`port/rhi/vk/vk_drv_time.h`, `vk_drv_time.c`):
 
-- Every `vkCmd*` call of `vk_cmd.c`, `vk_renderpass.c` and `vk_crumb.c` goes through `VKR_DRV`: each
+- Every `vkCmd*` call of `vk_cmd.c`, `vk_renderpass.c`, `vk_crumb.c` and `vk_dclock.c` goes through `VKR_DRV`: each
   `vkCmd*` name is a macro over volk's function pointer of the same name (C does not expand a macro
   again inside its own expansion, so the pointer is what is called), and the calls through the
   device's own pointers (`g_vkr.cmdBeginRendering`, the dynamic depth and blend sets, the
@@ -1510,6 +1510,8 @@ transfer features (`vkr_choose_depth_stencil`).
 | `ICO_VK_ATTACHMENT_READ` | 1 offers the attachment read on Qualcomm's driver too; ico-pc.ini `attachment_read` |
 | `ICO_VK_LEGACY_PASSES` | 1 records the render passes as `VkRenderPass` objects on any device (the Intel driver row's path, `rd_display_change_2x_legacy`), 0 keeps dynamic rendering on a device of the row; unset, the row; ico-pc.ini `[dev] legacy_passes` ([Vulkan](#vulkan), **Render passes**) |
 | `ICO_VK_FAKE_PASS_ROW` | tests only: `qualcomm` puts the device on Qualcomm's driver row alone (its passes `VkRenderPass` objects, `RhiLimits.passObjectsRow` set; nothing else of the driver faked): `rhi_vk_qcom_passes`, `_off`, `rd_pass_objects_ab` ([Vulkan](#vulkan), **Render passes**) |
+| `ICO_VK_FAKE_DRAW_CLOCK` | tests only: 1 the [draw clock](BACKENDS.md#the-draw-clock-on-vulkan) at every picture |
+| `ICO_RHI_VK_DRAW_CLOCK` | 0 turns the rc [draw clock](BACKENDS.md#the-draw-clock-on-vulkan) off |
 | `ICO_VK_SUBPASS_READ` | `[dev] subpass_read`: 1 turns [the subpass read](#local-read) on without its probe on any `VkRenderPass` path (the device's own, the driver rows' and `[dev] legacy_passes`': `rhi_vk_subpass_vk11`, `_legacy_on`); 0 off; unset, [the probe's verdict](#the-subpass-reads-probe) decides |
 | `ICO_VK_SUBPASS_PROBE_CLASS` | tests only: 1 runs [the subpass read's probe](#the-subpass-reads-probe) on a class off by default this release (Arm's under `ICO_VK_FAKE_VENDOR=0x13B5`, lavapipe's own), 0 keeps it off on any class: `rhi_vk_subpass_verdict`, `rd_subpass_probe_*` |
 | `ICO_VK_SUBPASS_VERDICT` | tests only: the subpass read's verdict file (the game's is `ico-subpass-read.txt` beside its pipeline cache file; without either the read is off): `rhi_vk_subpass_verdict`, `rd_subpass_probe_*` |

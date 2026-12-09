@@ -377,7 +377,11 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   and `vkCmdBeginRendering`. On lavapipe (`rhi_vk_test`): `rhi_vk_qcom_passes` every cell with the
   device put on the row alone (`ICO_VK_FAKE_PASS_ROW=qualcomm`), failing if the device line says
   `render passes dynamic;`; `rhi_vk_qcom_passes_off` the clock cell with `ICO_VK_LEGACY_PASSES=0`
-  over the row, failing if it says `render passes legacy`.
+  over the row, failing if it says `render passes legacy`. `rhi_vk_draw_clock` every cell on the
+  row with the draw clock at every picture it is free for (`ICO_VK_FAKE_DRAW_CLOCK=1`,
+  [BACKENDS.md](BACKENDS.md#the-draw-clock-on-vulkan)), through `test/rhi_gles_fall_run.cmake`: exit 0 (the cells'
+  bytes and the validation layer's count as without the clock), its line with the slowest draws,
+  the sums by fragment shader and the passes' loads and stores, and no picture dropped.
 - `rhi_qprio_source.cmake` (ctest `rhi_vk_qprio_source`, a CMake script, every target): no
   code path asks a global queue priority (the high priority asked on Qualcomm's own driver under
   Android for issue 123 was taken off, issues 215 and 123): every C, C++ and Objective-C source and
