@@ -820,14 +820,19 @@ int main(void)
 }
 
 /* ------------------------------------------------ the lone picture's rule
- * ico_flick_lone over three pictures pushed (before, the picture, after):
- * a picture that differs from both its neighbours over many tiles while
- * they agree fires, also over a pan (each picture a step brighter); its
- * shape: along the top-left to bottom-right diagonal, along the other,
- * one triangle of the screen on either side of either diagonal, elsewhere.
- * A fade (each step the same way), a lasting change (the after picture
- * keeps it), a few tiles, a step under the threshold and neighbours that
- * disagree (a lone step on a moving part) do not. */
+ * ico_flick_lone over seven pictures pushed (the judged one fifth, two
+ * before and two after it, two more before them): a picture that differs
+ * from both its neighbours over many tiles while they agree, the pictures
+ * around them steady, fires as shown once, also over a slow brightening
+ * (each picture two levels brighter); its shape: along the top-left to
+ * bottom-right diagonal, along the other, one triangle of the screen on
+ * either side of either diagonal, elsewhere.  A fade (each step the same
+ * way), a lasting change (the after pictures keep it), a few tiles, a step
+ * under the threshold and neighbours that disagree (a lone step on a
+ * moving part) do not.  testLonePan: a textured scene panned steadily at
+ * half a tile to nine tiles a picture never fires (the three-picture rule
+ * did, from about a tile a picture); two pictures shown in turn fire as
+ * such, still and over a pan of a tile a picture. */
 enum { LONE_DIAG1 = 1, LONE_DIAG2, LONE_TRI1_UP, LONE_TRI1_LOW, LONE_TRI2_UP, LONE_BLOB };
 
 static int loneHit(int kind, int x, int y)
@@ -854,20 +859,21 @@ static int loneHit(int kind, int x, int y)
     }
 }
 
-/* three pictures: base + d0, base + d1 (+ the step in the kind's tiles),
-   base + d2; the lone rule's answer at the third push */
+/* seven pictures: base + d0 * (k - 2) for k < 3, then base + d0, base + d1
+   (+ the step in the kind's tiles, the judged picture), base + d2,
+   base + 2 d2 - d1; the lone rule's answer at the seventh push */
 static int loneRun(int kind, int step, int d0, int d1, int d2, int keepAfter, IcoFlickLone *out)
 {
     static IcoFlick f;
     static uint8_t px[ICO_FLICK_TILES_MAX * 4];
     IcoFlickOut o;
     ico_flick_reset(&f, W, H);
-    for (int k = 0; k < 6; k++) {
-        const int d = k < 3 ? d0 * (k - 2) : k == 3 ? d0 : k == 4 ? d1 : d2;
+    for (int k = 0; k < 7; k++) {
+        const int d = k < 3 ? d0 * (k - 2) : k == 3 ? d0 : k == 4 ? d1 : k == 5 ? d2 : 2 * d2 - d1;
         for (int j = 0; j < s_n; j++) {
             const int x = j % s_gx, y = j / s_gx;
             int val = 80 + (x * 3 + y * 5) % 40 + d;
-            if ((k == 4 || (k == 5 && keepAfter)) && loneHit(kind, x, y)) {
+            if ((k == 4 || (k >= 5 && keepAfter)) && loneHit(kind, x, y)) {
                 val += step;
             }
             px[j * 4] = px[j * 4 + 1] = px[j * 4 + 2] = (uint8_t)val;
@@ -886,13 +892,16 @@ static int loneRun(int kind, int step, int d0, int d1, int d2, int keepAfter, Ic
     return ico_flick_lone(&f, out);
 }
 
+static void testLonePan(void);
+
 static void testLone(void)
 {
     IcoFlickLone l;
     CHECK(loneRun(LONE_DIAG1, 30, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_DIAG_TLBR &&
-              l.frame == 54u && l.replay == 504u && l.jump >= 30,
-          "the top-left to bottom-right band: %d (shape %d, frame %u, jump %d)",
-          loneRun(LONE_DIAG1, 30, 0, 0, 0, 0, &l), l.shape, l.frame, l.jump);
+              l.frame == 54u && l.replay == 504u && l.jump >= 30 && l.kind == ICO_FLICK_LONE_ONCE &&
+              !l.moving,
+          "the top-left to bottom-right band: %d (shape %d, frame %u, jump %d, kind %d, moving %d)",
+          loneRun(LONE_DIAG1, 30, 0, 0, 0, 0, &l), l.shape, l.frame, l.jump, l.kind, l.moving);
     CHECK(loneRun(LONE_DIAG2, -30, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_DIAG_TRBL,
           "the top-right to bottom-left band: shape %d", l.shape);
     CHECK(loneRun(LONE_TRI1_UP, 25, 0, 0, 0, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_TRI_TLBR &&
@@ -911,16 +920,20 @@ static void testLone(void)
               l.tiles == 12 && l.tx0 == 4 && l.ty0 == 3 && l.tx1 == 8 && l.ty1 == 6,
           "a 4 x 3 patch: shape %d, %d tiles, box %d,%d-%d,%d", l.shape, l.tiles, l.tx0, l.ty0,
           l.tx1, l.ty1);
-    /* over a pan: every tile two levels a picture brighter */
+    /* over a slow brightening: every tile two levels a picture brighter */
     CHECK(loneRun(LONE_DIAG1, 30, 2, 4, 6, 0, &l) == 1 && l.shape == ICO_FLICK_SHAPE_DIAG_TLBR,
-          "the band over a pan: shape %d", l.shape);
+          "the band over a slow brightening: shape %d", l.shape);
     /* not lone */
     CHECK(loneRun(LONE_DIAG1, 30, 0, 0, 0, 1, &l) == 0, "a lasting change fired");
     CHECK(loneRun(LONE_DIAG1, 30, 0, 15, 30, 0, &l) == 0, "a fade (each step the same way) fired");
-    CHECK(loneRun(LONE_DIAG1, ICO_FLICK_LONE_T - 1, 0, 0, 0, 0, &l) == 0,
-          "a step one level under the threshold fired");
-    CHECK(loneRun(LONE_DIAG1, ICO_FLICK_LONE_T, 0, 0, 0, 0, &l) == 1,
-          "a step at the threshold did not fire");
+    /* the threshold is on the three channels' sum: a grey step of k levels
+       is 3 k */
+    CHECK(loneRun(LONE_DIAG1, (ICO_FLICK_LONE_T - 1) / 3, 0, 0, 0, 0, &l) == 0,
+          "a grey step of %d levels (under the threshold summed) fired",
+          (ICO_FLICK_LONE_T - 1) / 3);
+    CHECK(loneRun(LONE_DIAG1, (ICO_FLICK_LONE_T + 2) / 3, 0, 0, 0, 0, &l) == 1,
+          "a grey step of %d levels (at the threshold summed) did not fire",
+          (ICO_FLICK_LONE_T + 2) / 3);
     CHECK(loneRun(LONE_DIAG1, 30, 0, 0, 20, 0, &l) == 0,
           "neighbours that disagree by 20 levels fired");
     /* a few tiles: under ICO_FLICK_LONE_TILES */
@@ -929,9 +942,9 @@ static void testLone(void)
         static uint8_t px[ICO_FLICK_TILES_MAX * 4];
         IcoFlickOut o;
         ico_flick_reset(&f, W, H);
-        for (int k = 0; k < 3; k++) {
+        for (int k = 0; k < 7; k++) {
             memset(px, 100, sizeof(px));
-            if (k == 1) {
+            if (k == 4) {
                 for (int j = 0; j < ICO_FLICK_LONE_TILES - 1; j++) {
                     px[j * 4] = 160;
                 }
@@ -942,14 +955,30 @@ static void testLone(void)
             p.rgba = px;
             (void)ico_flick_push(&f, &p, &o);
         }
-        CHECK(ico_flick_lone(&f, &l) == 0, "%d tiles fired", ICO_FLICK_LONE_TILES - 1);
+        CHECK(ico_flick_lone(&f, &l) == 0 && l.judged, "%d tiles fired", ICO_FLICK_LONE_TILES - 1);
+    }
+    /* fewer than five pictures: not judged */
+    {
+        static IcoFlick f;
+        static uint8_t px[ICO_FLICK_TILES_MAX * 4];
+        IcoFlickOut o;
+        ico_flick_reset(&f, W, H);
+        for (int k = 0; k < 4; k++) {
+            memset(px, k == 2 ? 200 : 100, sizeof(px));
+            IcoFlickPic p;
+            memset(&p, 0, sizeof(p));
+            p.alpha = -1.0f;
+            p.rgba = px;
+            (void)ico_flick_push(&f, &p, &o);
+        }
+        CHECK(ico_flick_lone(&f, &l) == 0 && !l.judged, "four pictures judged (%d)", l.judged);
     }
     /* the words */
     (void)loneRun(LONE_DIAG1, 30, 0, 0, 0, 0, &l);
-    char line[512];
+    char line[640];
     ico_flick_lone_text(line, sizeof(line), 1u, &l, s_gx, s_gy);
     CHECK(strstr(line, "lone picture 1: frame 54 (replay 504, stage 3)") == line &&
-              strstr(line, "along the top-left to bottom-right diagonal") != NULL,
+              strstr(line, "along the top-left to bottom-right diagonal, shown once") != NULL,
           "the lone picture's words: %s", line);
     IcoFlickLoneCounts c;
     memset(&c, 0, sizeof(c));
@@ -958,11 +987,135 @@ static void testLone(void)
     c.shape[ICO_FLICK_SHAPE_DIAG_TLBR] = 2;
     c.shape[ICO_FLICK_SHAPE_OTHER] = 1;
     c.largest = 40;
+    c.turns = 1;
+    c.moving = 250;
     ico_flick_lone_ten_text(line, sizeof(line), &c, 10.0);
     const char *want = "flicker watch: lone pictures in 10.0 s: 3 of 600 pictures looked at (2 "
                        "along the top-left to bottom-right diagonal, 0 along the top-right to "
                        "bottom-left diagonal, 0 filling one triangle of the top-left to "
                        "bottom-right diagonal, 0 filling one triangle of the top-right to "
-                       "bottom-left diagonal, 1 elsewhere; the largest 40 tiles)";
+                       "bottom-left diagonal, 1 elsewhere; the largest 40 tiles); 1 of them two "
+                       "pictures shown in turn, 2 shown once; 250 of the pictures looked at in "
+                       "motion (a picture shown once not judged there)";
     CHECK(strcmp(line, want) == 0, "the lone 10 s words:\n  %s\nnot\n  %s", line, want);
+    testLonePan();
+}
+
+/* a textured scene 8 sub-pixels a tile, wide enough for a pan: random
+   rectangles of random greys and colours over noise (an LCG), each tile
+   the mean of its 8 x 8 sub-pixels at a pan's offset */
+#define PAN_SUB 8
+#define PAN_W 2000
+static uint8_t s_scene[ICO_FLICK_GY * PAN_SUB][PAN_W][3];
+
+static uint32_t panRand(uint32_t *st)
+{
+    *st = *st * 1664525u + 1013904223u;
+    return *st >> 8;
+}
+
+static void panScene(void)
+{
+    uint32_t st = 12345u;
+    const int hh = s_gy * PAN_SUB;
+    for (int y = 0; y < hh; y++) {
+        for (int x = 0; x < PAN_W; x++) {
+            for (int c = 0; c < 3; c++) {
+                s_scene[y][x][c] = (uint8_t)(60 + panRand(&st) % 24);
+            }
+        }
+    }
+    for (int r = 0; r < 900; r++) {
+        const int w = 1 + (int)(panRand(&st) % 24), h = 1 + (int)(panRand(&st) % 40);
+        const int x0 = (int)(panRand(&st) % (PAN_W - w)), y0 = (int)(panRand(&st) % (hh - h + 1));
+        uint8_t col[3];
+        for (int c = 0; c < 3; c++) {
+            col[c] = (uint8_t)(panRand(&st) % 256);
+        }
+        for (int y = y0; y < y0 + h; y++) {
+            for (int x = x0; x < x0 + w; x++) {
+                memcpy(s_scene[y][x], col, 3);
+            }
+        }
+    }
+}
+
+/* the tiles at a pan's offset (sub-pixels), every tile darker by dark % in
+   the pictures asked */
+static void panTiles(uint8_t *px, int off, int dark)
+{
+    for (int j = 0; j < s_n; j++) {
+        const int tx = j % s_gx, ty = j / s_gx;
+        for (int c = 0; c < 3; c++) {
+            int sum = 0;
+            for (int y = 0; y < PAN_SUB; y++) {
+                for (int x = 0; x < PAN_SUB; x++) {
+                    sum += s_scene[ty * PAN_SUB + y][off + tx * PAN_SUB + x][c];
+                }
+            }
+            const int mean = (sum + PAN_SUB * PAN_SUB / 2) / (PAN_SUB * PAN_SUB);
+            px[j * 4 + c] = (uint8_t)(mean * (100 - dark) / 100);
+        }
+        px[j * 4 + 3] = 255;
+    }
+}
+
+/* n pictures panned step sub-pixels each (every other one dark % darker):
+   the lone pictures, those two shown in turn, those in motion */
+static void panRun(int step, int dark, int n, int *lone, int *turns, int *moving)
+{
+    static IcoFlick f;
+    static uint8_t px[ICO_FLICK_TILES_MAX * 4];
+    IcoFlickOut o;
+    IcoFlickLone l;
+    ico_flick_reset(&f, W, H);
+    *lone = *turns = *moving = 0;
+    for (int k = 0; k < n; k++) {
+        panTiles(px, k * step, k % 2 ? dark : 0);
+        IcoFlickPic p;
+        memset(&p, 0, sizeof(p));
+        p.replay = 900u + (uint32_t)k;
+        p.frame = 1800u + 2u * (uint32_t)k;
+        p.alpha = -1.0f;
+        p.rgba = px;
+        (void)ico_flick_push(&f, &p, &o);
+        const int r = ico_flick_lone(&f, &l);
+        *lone += r;
+        *turns += r && l.kind == ICO_FLICK_LONE_TURN;
+        *moving += l.moving;
+    }
+}
+
+static void testLonePan(void)
+{
+    panScene();
+    const int maxStep = (PAN_W - s_gx * PAN_SUB) / 20;
+    /* a steady pan: half a tile to nine tiles a picture, 20 pictures */
+    const int steps[] = {PAN_SUB / 2, PAN_SUB, 2 * PAN_SUB, 4 * PAN_SUB, 9 * PAN_SUB};
+    for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        const int st = steps[i] < maxStep ? steps[i] : maxStep;
+        int lone, turns, moving;
+        panRun(st, 0, 20, &lone, &turns, &moving);
+        CHECK(lone == 0,
+              "a pan of %.1f tiles a picture: %d lone pictures of 16 judged (%d two "
+              "in turn, %d in motion)",
+              (double)st / PAN_SUB, lone, turns, moving);
+        if (st >= PAN_SUB) {
+            CHECK(moving >= 14, "a pan of %.1f tiles a picture: %d of 16 judged in motion",
+                  (double)st / PAN_SUB, moving);
+        }
+    }
+    /* two pictures shown in turn: still, a whole picture 30 % darker every
+       other picture; over a pan of a tile a picture */
+    int lone, turns, moving;
+    panRun(0, 30, 20, &lone, &turns, &moving);
+    CHECK(lone == 16 && turns == 16,
+          "still, every other picture 30 %% darker: %d lone of 16 "
+          "judged, %d two in turn",
+          lone, turns);
+    panRun(PAN_SUB, 30, 20, &lone, &turns, &moving);
+    CHECK(lone == 16 && turns == 16,
+          "a pan of a tile a picture, every other picture 30 %% "
+          "darker: %d lone of 16 judged, %d two in turn",
+          lone, turns);
 }

@@ -1386,6 +1386,16 @@ if(_ico_have_gl)
             add_test(NAME rhi_gles COMMAND rhi_gl_test)
             set_tests_properties(rhi_gles PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2" LABELS "rhi;gles")
+            # rhi_gles_swap_peek (test/rhi_gles_swap_peek.cmake): the release
+            # candidates' swap peek (ICO_RHI_GL_SWAP_PEEK, gl_swapchain.c) over
+            # the swapchain cell's six frames: each present's line its frame's
+            # colour, one luma over the 64x36 cells, the steps between presents
+            add_test(NAME rhi_gles_swap_peek
+                     COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rhi_gl_test>
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_swap_peek.cmake")
+            set_tests_properties(rhi_gles_swap_peek PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_RHI_GL_SWAP_PEEK=6,0" LABELS "rhi;gles"
+                                 TIMEOUT 300)
             # rhi_gles_depth_draw: the depth read by the backend's draw
             # (GL_NV_read_depth read away from the driver's list), the cell
             # checking that the draw path ran

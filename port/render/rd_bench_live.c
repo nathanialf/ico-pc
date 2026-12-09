@@ -1104,8 +1104,12 @@ static void toolFlickPoll(RdLivePic *kept, RdFlickRec *rec, bool *have)
 static int toolFlick(RdFrame *f, const char *dir, const char *dump, int faultKind)
 {
     /* 1 the fault in RD_BENCH_LIVE_FLICK_COUNT pictures, 2 in the first of
-       them alone (a lone picture: flick_watch.h's lone picture's rule) */
-    const bool fault = faultKind != 0;
+       them alone (a lone picture: flick_watch.h's lone picture's rule), 3 in
+       every other picture of RD_BENCH_LIVE_FLICK_FIRST to
+       RD_BENCH_LIVE_FLICK_ALT_LAST (two pictures shown in turn), 4 none with
+       the watch's read panned RD_BENCH_LIVE_FLICK_PAN pixels a picture (a
+       camera turning steadily, rd_live_flick_test_pan) */
+    const bool fault = faultKind != 0 && faultKind != 4;
     static RdBenchFrame b;
     static char words[1024], text[1024];
     if (!rd_bench_frame_adopt(&b, f)) {
@@ -1122,16 +1126,26 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, int faultKin
     const uint32_t n0 = b.f.number;
     const uint32_t first = n0 + RD_BENCH_LIVE_FLICK_FIRST,
                    last = faultKind == 2 ? first : first + RD_BENCH_LIVE_FLICK_COUNT - 1u;
-    if (fault) {
+    if (fault && faultKind != 3) {
         rd__native_fault_frames(RD_BENCH_LIVE_FLICK_TRIS, first, last);
     }
+    rd_live_flick_test_pan(faultKind == 4 ? RD_BENCH_LIVE_FLICK_PAN : 0);
     printf("bench: live check: the tests' flicker sequence: frame %u posted %d times back to back "
            "as frames %u to %u%s\n",
            n0, RD_BENCH_LIVE_FLICK_POSTS, n0 + 1u, n0 + (uint32_t)RD_BENCH_LIVE_FLICK_POSTS,
            fault ? "; the native draw's fault (a native draw of 64 triangles or more draws "
                    "nothing) in some of them"
                  : "; no fault");
-    if (fault) {
+    if (faultKind == 3) {
+        printf("bench: live check: the tests' flicker sequence: the fault in every other frame "
+               "of %u to %u (pictures %d, %d, ... %d): two pictures shown in turn\n",
+               first, n0 + RD_BENCH_LIVE_FLICK_ALT_LAST, RD_BENCH_LIVE_FLICK_FIRST,
+               RD_BENCH_LIVE_FLICK_FIRST + 2, RD_BENCH_LIVE_FLICK_ALT_LAST);
+    } else if (faultKind == 4) {
+        printf("bench: live check: the tests' flicker sequence: the watch's read panned %d "
+               "pixels a picture (a camera turning steadily)\n",
+               RD_BENCH_LIVE_FLICK_PAN);
+    } else if (fault) {
         printf("bench: live check: the tests' flicker sequence: the fault in frames %u to %u "
                "(pictures %d to %d), and in the quiet redraws of a picture of them\n",
                first, last, RD_BENCH_LIVE_FLICK_FIRST,
@@ -1145,12 +1159,21 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, int faultKin
     bool have = false, ok = true;
     for (int j = 1; j <= RD_BENCH_LIVE_FLICK_POSTS && ok; j++) {
         b.f.number = n0 + (uint32_t)j;
+        if (faultKind == 3) {
+            /* the fault in this picture alone, or in none (frame n0 is never
+               posted) */
+            const bool on = j >= RD_BENCH_LIVE_FLICK_FIRST && j <= RD_BENCH_LIVE_FLICK_ALT_LAST &&
+                            (j - RD_BENCH_LIVE_FLICK_FIRST) % 2 == 0;
+            rd__native_fault_frames(RD_BENCH_LIVE_FLICK_TRIS, on ? b.f.number : n0,
+                                    on ? b.f.number : n0);
+        }
         ok = rd_bench_post(&b);
         rd_bench_settle(); /* each picture recorded before the next is posted */
         toolFlickPoll(&p, &rec, &have);
     }
     rd_bench_settle();
     toolFlickPoll(&p, &rec, &have);
+    rd_live_flick_test_pan(0);
     b.f.number = n0;
     rd_bench_frame_free(&b);
     IcoFlickCounts c;
@@ -1446,6 +1469,8 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
         return toolFlick(f, dir, dump,
                          strcmp(flick, "fault") == 0  ? 1
                          : strcmp(flick, "lone") == 0 ? 2
+                         : strcmp(flick, "alt") == 0  ? 3
+                         : strcmp(flick, "pan") == 0  ? 4
                                                       : 0);
     }
     int fake = TOOL_FAKE_NONE;

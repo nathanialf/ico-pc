@@ -338,7 +338,11 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   the load.
 - `rhi_gl_test.c` on the ES profile (`ICO_RHI_BACKEND=opengles`): `rhi_gles` (llvmpipe's OpenGL ES
   3.2), `rhi_gles_depth_draw` (`ICO_GL_FAKE_NO_EXT=GL_NV_read_depth`: the depth read by the draw,
-  the cell checking the draw ran), `rhi_gles_31` (`MESA_GLES_VERSION_OVERRIDE=3.1`); its ES cells
+  the cell checking the draw ran), `rhi_gles_31` (`MESA_GLES_VERSION_OVERRIDE=3.1`),
+  `rhi_gles_swap_peek` (`ICO_RHI_GL_SWAP_PEEK=6,0`, `test/rhi_gles_swap_peek.cmake`: the swapchain
+  cell's six presents read as sent to the swap, `gl_swapchain.c`, each line its frame's colour and
+  one luma over the 64x36 cells, the steps between presents; the last reads logged at the
+  surface's end); its ES cells
   are the provoking vertex (the last on ES, the first on desktop), the depth read-back of D32F and
   D32F_S8 bit for bit, and every colour format's read-back and copy to a buffer at a wide pitch.
   Its read order cell (every profile) copies a column out of a target cleared after a pass

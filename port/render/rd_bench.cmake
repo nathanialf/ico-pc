@@ -518,7 +518,10 @@ endif()
 # of test/fixtures/lists/native_live.txt at the PowerVR phone's setting
 # with the native draw on, 21 pictures of one frame; no lone picture
 # without a fault; the native draw's fault in one picture alone: lone
-# picture 1 at its frame.  No device on a backend: SKIP there.
+# picture 1 at its frame; on llvmpipe also the fault in every other picture
+# (alt: lone pictures, each two shown in turn) and the watch's read panned
+# about a tile a picture (pan: none lone).  No device on a backend: SKIP
+# there.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/flick_lone")
     add_test(NAME rd_flick_lone

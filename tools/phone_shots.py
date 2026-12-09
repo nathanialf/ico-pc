@@ -10,7 +10,7 @@ the title").
   phone_shots.py score --ref PNG PNG...
   phone_shots.py flicker --label LABEL [--env NAME=VALUE]... [--ab NAME=VALUE]...
                  [--expect-api vulkan|opengles] [--title-wait 30] [--play 60]
-                 [--no-state] [--state-wait 5]
+                 [--no-state] [--state-wait 5] [--peek N[,P]]
 
 run: a fresh start of the app with phone_run.py's own start (its stale
 commands removed, --env's switches written for the start, skip-opening),
@@ -58,9 +58,17 @@ flicker: the flicker hunt with no one's eyes (docs/port/ANDROID_DIAGNOSTICS.md,
 watch reads every presented picture back as tile means on the GPU
 (port/render/rd_live_flick.h, on Vulkan, OpenGL and OpenGL ES) and its
 lone picture's rule (port/platform/flick_watch.h) flags a picture that
-differs from both its neighbours over many tiles while they agree, with its
+differs from both its neighbours over many tiles while they agree, the
+pictures beyond them agreeing too (shown once, judged in a quiet picture
+only, or two pictures shown in turn, judged in motion too), with its
 shape: along the top-left to bottom-right diagonal or the other, filling
 one triangle of either, or elsewhere; the jump's rule's events beside it.
+--peek N[,P] adds ICO_RHI_GL_SWAP_PEEK=N[,P] (OpenGL ES: N presents read
+as sent to the swap, every P seconds, port/rhi/gl/gl_swapchain.c): the
+summary counts the presents read, those stepping from the present before
+at least twice as far as from the one before it (two pictures shown in
+turn), those the other way (motion) and those the same as the present
+before.
 Each run starts the app plainly (no skip-opening: the opening plays and is
 watched) with ICO_RD_BENCH_OFF=1 and --env's switches (the bench keeps no
 frame and never starts by itself, so it neither holds the picture nor
@@ -78,8 +86,12 @@ changes the counts names a path to look at; the switch list to bisect on is
 in the doc.  One line a run:
   phone_shots: LABEL[ +SWITCH]: lone pictures L of P looked at (along the
   top-left to bottom-right diagonal A, along the top-right to bottom-left B,
-  one triangle of the first C, of the second D, elsewhere E); events V of
-  W pictures watched; API NAME; the bench: not started | STARTED
+  one triangle of the first C, of the second D, elsewhere E; two shown in
+  turn T; looked at in motion M); events V of W pictures watched; API NAME;
+  the bench: not started | STARTED[; swap peek: R presents read in K
+  windows, X stepping from the present before at least twice as far as
+  from the one before it (two pictures in turn), Y the other way (motion),
+  Z the same as the present before]
 then the first lone pictures' lines.  Exits 1 when a run failed or the
 bench started in one.
 
@@ -402,6 +414,15 @@ R_LONE_TEN = re.compile(
     r"bottom-left diagonal, (\d+) filling one triangle of the top-left to bottom-right "
     r"diagonal, (\d+) filling one triangle of the top-right to bottom-left diagonal, (\d+) "
     r"elsewhere", re.M)
+R_LONE_KINDS = re.compile(
+    r"^window: flicker watch: lone pictures in [^\n]*?; the largest \d+ tiles\); (\d+) of them two "
+    r"pictures shown in turn, \d+ shown once; (\d+) of the pictures looked at in motion", re.M)
+R_PEEK = re.compile(
+    r"^rhi_gl: swap peek: present (\d+) \(window (\d+), \d+ of \d+, [\d.]+ ms after the present "
+    r"before\): mean [^;]*; luma from the present before ([\d.]+|-), from the one before it "
+    r"([\d.]+|-) \(the mean over the cells\); the same picture as the present before: ([a-z-]+);",
+    re.M)
+PEEK_ENV = "ICO_RHI_GL_SWAP_PEEK"
 R_FLICK_TEN = re.compile(r"^window: flicker watch in [\d.]+ s: (\d+) pictures watched [^\n]*?; "
                          r"\d+ jumps \(\d+ armed, \d+ past the bounds\), (\d+) events", re.M)
 BENCH_STARTS = "window: bench: starts "
@@ -416,13 +437,35 @@ def flicker_read(text):
     for m in R_LONE_TEN.finditer(text or ""):
         for i in range(7):
             lone[i] += int(m.group(i + 1))
-    watched = events = 0
+    watched = events = turns = moving = 0
     for m in R_FLICK_TEN.finditer(text or ""):
         watched += int(m.group(1))
         events += int(m.group(2))
-    return {"lone": lone, "watched": watched, "events": events,
-            "lines": R_LONE.findall(text or ""), "api": api_of(text),
-            "bench": BENCH_STARTS in (text or "")}
+    for m in R_LONE_KINDS.finditer(text or ""):
+        turns += int(m.group(1))
+        moving += int(m.group(2))
+    return {"lone": lone, "watched": watched, "events": events, "turns": turns,
+            "moving": moving, "lines": R_LONE.findall(text or ""), "api": api_of(text),
+            "bench": BENCH_STARTS in (text or ""), "peek": peek_read(text)}
+
+
+def peek_read(text):
+    """the swap peek's lines (gl_swapchain.c): presents read, windows, those
+    whose step from the present before is at least twice the step from the
+    one before it and at least 3 levels (two pictures shown in turn), those
+    the other way round (motion), those the same as the present before"""
+    read, windows, turn, motion, same = 0, set(), 0, 0, 0
+    for m in R_PEEK.finditer(text or ""):
+        read += 1
+        windows.add(int(m.group(2)))
+        d1, d2 = m.group(3), m.group(4)
+        same += m.group(5) == "yes"
+        if d1 != "-" and d2 != "-":
+            d1, d2 = float(d1), float(d2)
+            turn += d1 >= 3.0 and d1 >= 2.0 * d2
+            motion += d2 > d1
+    return {"read": read, "windows": len(windows), "turn": turn, "motion": motion,
+            "same": same}
 
 
 def flicker_words(name, r):
@@ -430,10 +473,21 @@ def flicker_words(name, r):
     lo = r["lone"]
     return ("phone_shots: %s: lone pictures %d of %d looked at (along the top-left to "
             "bottom-right diagonal %d, along the top-right to bottom-left %d, one triangle of "
-            "the first %d, of the second %d, elsewhere %d); events %d of %d pictures watched; "
-            "API %s; the bench: %s"
-            % (name, lo[0], lo[1], lo[2], lo[3], lo[4], lo[5], lo[6], r["events"],
-               r["watched"], r["api"] or "not named", "STARTED" if r["bench"] else "not started"))
+            "the first %d, of the second %d, elsewhere %d; two shown in turn %d; looked at in "
+            "motion %d); events %d of %d pictures watched; API %s; the bench: %s%s"
+            % (name, lo[0], lo[1], lo[2], lo[3], lo[4], lo[5], lo[6], r["turns"], r["moving"],
+               r["events"], r["watched"], r["api"] or "not named",
+               "STARTED" if r["bench"] else "not started", peek_words(r["peek"])))
+
+
+def peek_words(p):
+    """the swap peek's part of the summary line (none without its lines)"""
+    if not p["read"]:
+        return ""
+    return ("; swap peek: %d presents read in %d windows, %d stepping from the present before "
+            "at least twice as far as from the one before it (two pictures in turn), %d the "
+            "other way (motion), %d the same as the present before"
+            % (p["read"], p["windows"], p["turn"], p["motion"], p["same"]))
 
 
 def flicker_play(ph, args):
@@ -490,9 +544,10 @@ def flicker_run(args, env, dest, adb=None):
 
 def flicker(args, adb=None):
     """the A run, then one B run per --ab switch; 1 when the bench started"""
-    runs = [(args.label, list(args.env))]
+    base = list(args.env) + (["%s=%s" % (PEEK_ENV, args.peek)] if args.peek else [])
+    runs = [(args.label, base)]
     for n, e in enumerate(args.ab, 1):
-        runs.append(("%s +%s" % (args.label, e), list(args.env) + [e]))
+        runs.append(("%s +%s" % (args.label, e), base + [e]))
     started = False
     for n, (name, env) in enumerate(runs):
         dest = os.path.join(args.out, args.label if n == 0 else "%s-%d" % (args.label, n))
@@ -546,12 +601,17 @@ def main(argv, adb=None):
     k.add_argument("--state-wait", type=float, default=5.0)
     k.add_argument("--start-timeout", type=float, default=600.0)
     k.add_argument("--screen", default="12")
+    k.add_argument("--peek", default="", metavar="N[,P]",
+                   help="OpenGL ES: %s=N[,P], N presents read as sent to the swap every P s "
+                        "(gl_swapchain.c), summed in the summary" % PEEK_ENV)
     args = ap.parse_args(argv)
     if args.what is None:
         ap.print_usage(sys.stderr)
         return 2
     if args.what == "flicker":
-        bad = [e for e in args.env + args.ab if not phone_run.ENV_LINE.match(e) or len(e) > 95]
+        peek = ["%s=%s" % (PEEK_ENV, args.peek)] if args.peek else []
+        bad = [e for e in args.env + args.ab + peek
+               if not phone_run.ENV_LINE.match(e) or len(e) > 95]
         if bad or not phone_run.TOKEN.match(args.label) or args.play < 0:
             print("phone_shots: --env and --ab take NAME=VALUE (ICO_VK_, ICO_RD_ or ICO_RHI_), "
                   "--label letters, digits and _.,+-", file=sys.stderr)

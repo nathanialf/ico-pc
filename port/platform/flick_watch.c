@@ -598,44 +598,75 @@ int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double s
 int ico_flick_lone(const IcoFlick *f, IcoFlickLone *out)
 {
     memset(out, 0, sizeof(*out));
-    if (f->count < 3 || f->n <= 0) {
+    if (f->count < 5 || f->n <= 0) {
         return 0;
     }
-    const uint64_t s = f->seq - 1u; /* the picture between the newest and the one before it */
-    const int sb = slotOf(s - 1u), ss = slotOf(s), sa = slotOf(s + 1u);
-    static uint8_t hit[ICO_FLICK_TILES_MAX];
-    int tiles = 0, jump = 0, x0 = f->gx, y0 = f->gy, x1 = 0, y1 = 0;
+    out->judged = 1;
+    const uint64_t s = f->seq - 2u; /* the judged picture: two after it pushed */
+    const int s0 = slotOf(s - 2u), sb = slotOf(s - 1u), ss = slotOf(s), sa = slotOf(s + 1u),
+              s4 = slotOf(s + 2u);
+    static uint8_t once[ICO_FLICK_TILES_MAX], turn[ICO_FLICK_TILES_MAX];
+    int nOnce = 0, nTurn = 0, quiet = 0, jOnce = 0, jTurn = 0;
     for (int j = 0; j < f->n; j++) {
-        hit[j] = 0;
+        once[j] = turn[j] = 0;
+        /* the steps as colours: each the sum of its three channels' sizes */
+        int a = 0, b = 0, d = 0, before = 0, after = 0, again = 0, move = 0;
         for (int c = 0; c < 3; c++) {
-            const int a = (int)f->v[ss][j][c] - (int)f->v[sb][j][c];
-            const int b = (int)f->v[sa][j][c] - (int)f->v[ss][j][c];
-            const int d = (int)f->v[sa][j][c] - (int)f->v[sb][j][c];
-            const int lo = absi(a) < absi(b) ? absi(a) : absi(b);
-            if (lo >= ICO_FLICK_LONE_T && (a > 0) != (b > 0) && 4 * absi(d) <= lo) {
-                hit[j] = 1;
-                jump = lo > jump ? lo : jump;
-            }
+            const int p0 = f->v[s0][j][c], p1 = f->v[sb][j][c], p2 = f->v[ss][j][c],
+                      p3 = f->v[sa][j][c], p4 = f->v[s4][j][c];
+            a += absi(p2 - p1);
+            b += absi(p3 - p2);
+            d += absi(p3 - p1);
+            before += absi(p1 - p0);
+            after += absi(p4 - p3);
+            again += absi(p4 - p2);
+            const int m = absi(p1 - p0) > absi(p3 - p1) ? absi(p1 - p0) : absi(p3 - p1);
+            move = m > move ? m : move;
+            move = absi(p4 - p3) > move ? absi(p4 - p3) : move;
         }
+        quiet += move <= ICO_FLICK_LONE_T / 2;
+        const int lo = a < b ? a : b;
+        if (lo < ICO_FLICK_LONE_T || 4 * d > lo) {
+            continue; /* not apart from both neighbours, or they disagree */
+        }
+        if (4 * before <= lo && 4 * after <= lo) {
+            once[j] = 1;
+            nOnce++;
+            jOnce = lo > jOnce ? lo : jOnce;
+        }
+        if (4 * again <= lo) {
+            turn[j] = 1;
+            nTurn++;
+            jTurn = lo > jTurn ? lo : jTurn;
+        }
+    }
+    out->moving = 100 * quiet < ICO_FLICK_LONE_QUIET_PCT * f->n;
+    if (out->moving) {
+        nOnce = 0; /* a picture in motion: no single picture judged */
+    }
+    const int isTurn = nTurn >= ICO_FLICK_LONE_TILES && nTurn >= nOnce;
+    if (!isTurn && nOnce < ICO_FLICK_LONE_TILES) {
+        return 0;
+    }
+    const uint8_t *hit = isTurn ? turn : once;
+    int x0 = f->gx, y0 = f->gy, x1 = 0, y1 = 0;
+    for (int j = 0; j < f->n; j++) {
         if (hit[j]) {
-            tiles++;
             boxAdd(j, f->gx, &x0, &y0, &x1, &y1);
         }
-    }
-    if (tiles < ICO_FLICK_LONE_TILES) {
-        return 0;
     }
     const IcoFlickMeta *m = &f->meta[ss];
     out->replay = m->replay;
     out->frame = m->frame;
     out->stage = m->stage;
     out->scene = m->scene;
-    out->tiles = tiles;
-    out->jump = jump;
+    out->tiles = isTurn ? nTurn : nOnce;
+    out->jump = isTurn ? jTurn : jOnce;
     out->tx0 = x0;
     out->ty0 = y0;
     out->tx1 = x1;
     out->ty1 = y1;
+    out->kind = isTurn ? ICO_FLICK_LONE_TURN : ICO_FLICK_LONE_ONCE;
     out->shape = ico_flick_shape(hit, f->gx, f->gy, &out->side);
     return 1;
 }
@@ -712,9 +743,10 @@ int ico_flick_lone_text(char *out, size_t size, uint32_t no, const IcoFlickLone 
 {
     return snprintf(out, size,
                     "lone picture %u: frame %u (replay %u, stage %d), %d tiles %d,%d-%d,%d of "
-                    "%dx%d, steps of %d levels each way, %s",
+                    "%dx%d, steps of %d levels each way (the channels summed), %s, %s",
                     no, l->frame, l->replay, l->stage, l->tiles, l->tx0, l->ty0, l->tx1, l->ty1, gx,
-                    gy, l->jump, ico_flick_shape_words(l->shape, l->side));
+                    gy, l->jump, ico_flick_shape_words(l->shape, l->side),
+                    l->kind == ICO_FLICK_LONE_TURN ? "two pictures shown in turn" : "shown once");
 }
 
 int ico_flick_lone_ten_text(char *out, size_t size, const IcoFlickLoneCounts *d, double seconds)
@@ -724,11 +756,15 @@ int ico_flick_lone_ten_text(char *out, size_t size, const IcoFlickLoneCounts *d,
                     "along the top-left to bottom-right diagonal, %llu along the top-right to "
                     "bottom-left diagonal, %llu filling one triangle of the top-left to "
                     "bottom-right diagonal, %llu filling one triangle of the top-right to "
-                    "bottom-left diagonal, %llu elsewhere; the largest %d tiles)",
+                    "bottom-left diagonal, %llu elsewhere; the largest %d tiles); %llu of them two "
+                    "pictures shown in turn, %llu shown once; %llu of the pictures looked at in "
+                    "motion (a picture shown once not judged there)",
                     seconds, (unsigned long long)d->lone, (unsigned long long)d->looked,
                     (unsigned long long)d->shape[ICO_FLICK_SHAPE_DIAG_TLBR],
                     (unsigned long long)d->shape[ICO_FLICK_SHAPE_DIAG_TRBL],
                     (unsigned long long)d->shape[ICO_FLICK_SHAPE_TRI_TLBR],
                     (unsigned long long)d->shape[ICO_FLICK_SHAPE_TRI_TRBL],
-                    (unsigned long long)d->shape[ICO_FLICK_SHAPE_OTHER], d->largest);
+                    (unsigned long long)d->shape[ICO_FLICK_SHAPE_OTHER], d->largest,
+                    (unsigned long long)d->turns, (unsigned long long)(d->lone - d->turns),
+                    (unsigned long long)d->moving);
 }

@@ -587,7 +587,7 @@ rd_flat_hw 0.01
 rd_flat_hw_ab 588.82  # estimate: 347.90 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flat_hw_sabotage 468.96  # estimate: 277.08 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flick_ab 141.96  # estimate: 84 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080 on lavapipe, the fault, window and scene runs with their checks) x 1.69
-rd_flick_lone 123.37  # estimate: 73 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080, two on lavapipe and two on llvmpipe) x 1.69, as rd_flick_ab
+rd_flick_lone 140.27  # estimate: 83 s local (ESPIX, measured 2026-12-09: six tool runs of 21 posts at 2364x1080, two on lavapipe and four on llvmpipe) x 1.69, as rd_flick_ab
 rd_floor_ab 227.18  # estimate: 616.07 x 59/160, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_fog 3.56
 rd_fog_attachment 3.57
@@ -1783,6 +1783,7 @@ shaders_glsl_es_table 0.15  # estimate: both GLSL columns of the table inflated 
 rhi_gl_es_needs 0.01  # estimate: by hand (ESDEV), a CPU unit test of the requirement lines, pixel plans and varyings, 0.01 s locally with ASan
 rhi_gl_loader_es 0.01  # estimate: by hand (ESDEV), the loader's ES column against a fake resolver, CPU only, 0.01 s locally with ASan
 rhi_gles 0.20  # estimate: by hand (ESDEV), rhi_gl_test on llvmpipe's OpenGL ES 3.2, 0.18 s locally (hand-built, no sanitizer)
+rhi_gles_swap_peek 1.69  # estimate: 1 s local (ESPIX, measured 2026-12-09: rhi_gl_test on llvmpipe OpenGL ES with six presents read) x 1.69
 rhi_gles_depth_draw 0.21  # estimate: by hand (ESDEV), rhi_gles with the depth read by the draw, 0.21 s locally
 rhi_gles_31 0.61  # estimate: by hand (ESDEV), rhi_gles on llvmpipe held to OpenGL ES 3.1, 0.61 s locally
 rhi_gles_refused 0.05  # estimate: by hand (ESDEV), the start refused, no cell drawn, 0.05 s locally

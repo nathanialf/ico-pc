@@ -833,7 +833,9 @@ profile, no automatic path to OpenGL ES); `rhi_gl_profile` the real library's ES
 requirement lines, the read-back plans and the varying pairing on the CPU, `rhi_gl_loader_es` the
 loader's ES column against a resolver that answers any name; on llvmpipe's OpenGL ES 3.2 `rhi_gles`
 runs `rhi_gl_test`'s cells (with the provoking vertex, both depth formats' read-back and every
-colour format's), `rhi_gles_depth_draw` the depth read by the draw, `rhi_gles_31` the 3.1 context
+colour format's), `rhi_gles_depth_draw` the depth read by the draw, `rhi_gles_swap_peek` the
+release candidates' read of what goes to the swap (`ICO_RHI_GL_SWAP_PEEK`,
+[ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md#the-swap-peek)), `rhi_gles_31` the 3.1 context
 (Mesa's `MESA_GLES_VERSION_OVERRIDE`), `rhi_gles_refused` the refusal with two hard extensions read
 away, and `shaders_glsl_es` compiles every ES module of the table.
 

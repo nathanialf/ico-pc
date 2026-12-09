@@ -192,6 +192,7 @@ static void tilesPass(RhiCommandList cl, RhiPipeline pipe, const RdPipeKeyInt *k
 /* the end of a presented picture's scene list (rd_live_pic.h's record) */
 static void loneLook(void);
 static void loneReset(void);
+static void panRead(uint64_t seq, uint32_t *crop, uint32_t *w);
 
 static void flickRecord(RhiCommandList cl)
 {
@@ -217,9 +218,11 @@ static void flickRecord(RhiCommandList cl)
         return; /* no picture, or SCENE no longer the present's: a gap */
     }
     /* the picture rd_read_display gives (Full pixel's guard columns left out) */
-    const uint32_t guard =
-        t->ox > 0.0f && t->tw > 2u * RD_FULL_PIXEL_GUARD ? RD_FULL_PIXEL_GUARD : 0u;
-    const uint32_t w = t->tw - 2u * guard, h = t->th;
+    uint32_t guard = t->ox > 0.0f && t->tw > 2u * RD_FULL_PIXEL_GUARD ? RD_FULL_PIXEL_GUARD : 0u;
+    const uint32_t guard0 = guard;
+    uint32_t w = t->tw - 2u * guard;
+    const uint32_t h = t->th;
+    panRead(seq, &guard, &w); /* the tests' pan: a narrower window moved a picture */
     int gx = 0, gy = 0;
     ico_flick_grid(w, h, &gx, &gy);
     if (w < (uint32_t)gx * ICO_FLICK_TAPS * 2u || h < (uint32_t)gy * ICO_FLICK_TAPS * 2u) {
@@ -246,7 +249,7 @@ static void flickRecord(RhiCommandList cl)
         cutArm();
     }
     if (!fromScene) {
-        cutFault(cl, t, guard);
+        cutFault(cl, t, guard0);
     }
     /* its own piece of the per-pass timing (a render pass of DISPLAY, its
        sub RD_PERF_SUB_FLICK), whose GPU time the pieces hook reads */
@@ -766,7 +769,7 @@ static void flickCollect(uint32_t slot)
     p.rgba = m;
     IcoFlickOut out;
     const int bits = ico_flick_push(&s_w, &p, &out);
-    loneLook(); /* the picture before this one against both its neighbours; locked */
+    loneLook(); /* the picture two before this one against its four neighbours; locked */
     for (int i = 0; i < out.nexpired; i++) {
         onExpired(out.expired[i]);
     }
@@ -1147,15 +1150,18 @@ static void loneReset(void)
 /* locked */
 static void loneLook(void)
 {
-    if (s_w.count < 3) {
-        return;
+    IcoFlickLone l;
+    const int lone = ico_flick_lone(&s_w, &l);
+    if (!l.judged) {
+        return; /* fewer than five consecutive pictures */
     }
     s_lone.looked++;
-    IcoFlickLone l;
-    if (!ico_flick_lone(&s_w, &l)) {
+    s_lone.moving += l.moving != 0;
+    if (!lone) {
         return;
     }
     s_lone.lone++;
+    s_lone.turns += l.kind == ICO_FLICK_LONE_TURN;
     s_lone.shape[l.shape]++;
     s_lone.largest = l.tiles > s_lone.largest ? l.tiles : s_lone.largest;
     if (s_loneN < RD_FLICK_LONE_SAY) {
@@ -1182,4 +1188,22 @@ bool rd_live_flick_lone_poll(char *out, size_t size)
     }
     ulk();
     return got;
+}
+
+/* ------------------------------------------------------- the tests' pan */
+static int s_testPan;
+
+void rd_live_flick_test_pan(int px)
+{
+    s_testPan = px > 0 ? px : 0;
+}
+
+static void panRead(uint64_t seq, uint32_t *crop, uint32_t *w)
+{
+    if (s_testPan <= 0 || *w < 3u) {
+        return;
+    }
+    const uint32_t span = *w * 2u / 3u;
+    *crop += (uint32_t)((seq * (uint64_t)s_testPan) % span);
+    *w -= span;
 }

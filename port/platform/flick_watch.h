@@ -282,16 +282,35 @@ int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double s
  * The jump's rule above looks only at still tiles; in play the camera and
  * the player move, so a picture drawn wrong once while everything moves
  * (the hunt for a shard or a picture that flashes, tools/phone_shots.py
- * flicker) is looked at apart.  Picture s, between s - 1 and s + 1 (three
- * consecutive pictures watched), is lone where at least ICO_FLICK_LONE_TILES
- * tiles have, in some channel, a = v[s] - v[s - 1] and b = v[s + 1] - v[s]
- * of opposite signs, each at least ICO_FLICK_LONE_T levels, while
- * c = v[s + 1] - v[s - 1] is at most a quarter of the smaller: the picture
- * differs from both neighbours and they agree (a fade, a pan, an edge
- * moving step the same way, a lasting change keeps c large).  The steps are
- * the tiles' own (a whole picture shown once is lone too: a picture of
- * another frame, a candidate's of a bench).  Its shape, by the lone tiles'
- * centres in the unit square (u = x / gx, v = y / gy; the tiles are square):
+ * flicker) is looked at apart, over five consecutive pictures watched, the
+ * judged one s = the newest less 2.  Per tile, with each difference of
+ * two pictures' colours |p - q| the sum of its three channels' sizes,
+ * a = |v[s] - v[s - 1]|, b = |v[s + 1] - v[s]| and lo the smaller: the
+ * tile's picture differs from both neighbours where lo >= ICO_FLICK_LONE_T
+ * and 4 |v[s + 1] - v[s - 1]| <= lo (the neighbours agree, so the two
+ * steps go opposite ways).  Three pictures alone are not
+ * enough: a camera turning more than about a tile a picture brings every
+ * tile a new part of the scene each picture, and in a few dozen of 544
+ * tiles a picture's mean then falls between two neighbours that agree by
+ * chance (a pan of a release candidate's picture, flick_watch_test
+ * testLonePan: 5 to 48 such tiles a picture from 1.2 to 9 tiles a picture).
+ * So a tile counts in one of two ways, each needing a fourth and fifth
+ * picture to agree too, which chance under motion does not give:
+ *   shown once     4 |v[s - 1] - v[s - 2]| <= lo and 4 |v[s + 2] - v[s + 1]|
+ *                  <= lo (the neighbours steady on both sides), and the
+ *                  picture quiet: at least ICO_FLICK_LONE_QUIET_PCT % of the
+ *                  tiles move at most ICO_FLICK_LONE_T / 2 levels in every
+ *                  channel from s - 2 to s - 1, s - 1 to s + 1 and s + 1 to
+ *                  s + 2 (a thin thing crossing a tile in one picture of a
+ *                  pan is lone in that tile; a picture in motion is counted
+ *                  apart, its single pictures not judged);
+ *   two in turn    4 |v[s + 2] - v[s]| <= lo (A B A B: s and s + 2 agree as
+ *                  s - 1 and s + 1 do), in a still or a moving picture.
+ * Picture s is lone where at least ICO_FLICK_LONE_TILES tiles count one way
+ * (two in turn first when both do).  A whole picture shown once is lone
+ * too (a picture of another frame, a candidate's of a bench).  Its shape,
+ * by the lone tiles' centres in the unit square (u = x / gx, v = y / gy;
+ * the tiles are square):
  *   one triangle  of a diagonal (top-left to bottom-right, v = u, or
  *                 top-right to bottom-left, v = 1 - u): the tiles more than
  *                 a tile from it on one side covered at least
@@ -307,6 +326,9 @@ int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double s
 #define ICO_FLICK_LONE_FILL_PCT 60
 #define ICO_FLICK_LONE_EMPTY_PCT 10
 #define ICO_FLICK_LONE_ALONG_PCT 80
+#define ICO_FLICK_LONE_QUIET_PCT 80
+#define ICO_FLICK_LONE_ONCE 0 /* IcoFlickLone.kind: a picture shown once */
+#define ICO_FLICK_LONE_TURN 1 /* two pictures shown in turn */
 
 enum {
     ICO_FLICK_SHAPE_OTHER = 0,
@@ -325,10 +347,14 @@ typedef struct IcoFlickLone {
     int tx0, ty0, tx1, ty1; /* their box, tx1 and ty1 past it */
     int shape;              /* ICO_FLICK_SHAPE_* */
     int side;               /* a triangle's: 0 above its diagonal, 1 below */
+    int kind;               /* ICO_FLICK_LONE_ONCE or _TURN */
+    int moving;             /* 1: the picture not quiet (no single picture judged) */
+    int judged;             /* 1: five consecutive pictures there to judge */
 } IcoFlickLone;
 
-/* the picture before the newest pushed, by the rule above: 1 lone (out
-   filled), 0 not or fewer than three consecutive pictures */
+/* the picture two before the newest pushed, by the rule above: 1 lone (out
+   filled), 0 not or fewer than five consecutive pictures (out->judged,
+   out->moving set either way) */
 int ico_flick_lone(const IcoFlick *f, IcoFlickLone *out);
 /* the shape of the tiles hit (gx * gy, rows of gx), *side a triangle's */
 int ico_flick_shape(const uint8_t *hit, int gx, int gy, int *side);
@@ -336,20 +362,25 @@ int ico_flick_shape(const uint8_t *hit, int gx, int gy, int *side);
 const char *ico_flick_shape_words(int shape, int side);
 /* "lone picture 3: frame 4567 (replay 8910, stage 43), 40 tiles 0,0-35,16
    of 35x16, steps of 30 levels each way, along the top-left to
-   bottom-right diagonal"; the length written, as snprintf */
+   bottom-right diagonal, shown once" (or ", two pictures shown in turn");
+   the length written, as snprintf */
 int ico_flick_lone_text(char *out, size_t size, uint32_t no, const IcoFlickLone *l, int gx, int gy);
 
 typedef struct IcoFlickLoneCounts {
     uint64_t looked, lone;                 /* pictures looked at, lone */
     uint64_t shape[ICO_FLICK_SHAPE_COUNT]; /* lone pictures by shape */
     int largest;                           /* the most lone tiles of one */
+    uint64_t turns;                        /* lone pictures two shown in turn */
+    uint64_t moving;                       /* pictures looked at in motion */
 } IcoFlickLoneCounts;
 
 /* "flicker watch: lone pictures in 10.0 s: 3 of 600 pictures looked at (2
    along the top-left to bottom-right diagonal, 0 along the top-right to
    bottom-left diagonal, 0 filling one triangle of the top-left to
    bottom-right diagonal, 0 filling one triangle of the top-right to
-   bottom-left diagonal, 1 elsewhere; the largest 40 tiles)" */
+   bottom-left diagonal, 1 elsewhere; the largest 40 tiles); 1 of them two
+   pictures shown in turn, 2 shown once; 250 of the pictures looked at in
+   motion (a picture shown once not judged there)" */
 int ico_flick_lone_ten_text(char *out, size_t size, const IcoFlickLoneCounts *d, double seconds);
 
 #endif /* ICO_PLATFORM_FLICK_WATCH_H */
