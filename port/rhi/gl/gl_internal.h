@@ -141,6 +141,10 @@ typedef struct GlTexture {
     uint32_t samples;   /* 1, or the multisampled count */
     bool backbuffer;    /* the swapchain's image (gl_swapchain.c owns it) */
     char debugName[32]; /* RhiTextureDesc.debugName (the 10 s upload lines) */
+    /* OpenGL ES's uploads into a texture an unfinished picture reads
+     * (gl_cmd.c gl_tex_rename): the frame index + 1 of the last draw that
+     * sampled it and of the last GPU copy that wrote it (0 never) */
+    uint64_t esReadFrame, esWriteFrame;
 } GlTexture;
 
 typedef struct GlSampler {
@@ -249,6 +253,10 @@ typedef struct GlBindEntry {
     GLuint sampler; /* GL_BIND_TEXTURE: the sampler object, 0 for none */
     GLenum target;  /* GL_BIND_TEXTURE: GL_TEXTURE_2D or GL_TEXTURE_2D_MULTISAMPLE */
     uint64_t offset, size; /* buffers: the range (a dynamic uniform's base and per-draw size) */
+    /* GL_BIND_TEXTURE of the texture itself (no view): its handle, so a
+     * bind takes the name it has now (gl_cmd.c gl_tex_rename) and marks
+     * the read; 0 for a view or another kind */
+    uint32_t texId;
 } GlBindEntry;
 
 typedef struct GlBindGroup {
@@ -641,6 +649,9 @@ static inline const GlBindEntry *gl_bind_entries(const GlBindGroup *g)
 
 /* A GL name deleted when the current frame slot is recycled. */
 void gl_defer(uint8_t kind, GLuint name);
+/* A fresh name with a one-level texture's storage and sampling state
+ * (gl_cmd.c gl_tex_rename), 0 where GL refused it. */
+GLuint gl_texture_storage_again(const GlTexture *t);
 /* Runs a slot's deferred deletes. */
 void gl_destroy_garbage(GlFrame *f);
 /* The backbuffer texture (gl_swapchain.c): made and released outside the

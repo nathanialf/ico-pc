@@ -1406,6 +1406,21 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_buffer_copies PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_NO_EXT=GL_EXT_buffer_storage"
                                  LABELS "rhi;gles")
+            # rhi_gles_tex_busy (test/rhi_gles_fall_run.cmake): every cell
+            # with each texture the frames in flight sampled taken as busy
+            # (ICO_GL_FAKE_TEX_BUSY=1): its uploads go into a fresh texture,
+            # the rest of the old one copied on the GPU (gl_cmd.c
+            # gl_tex_rename; the sampled texture cell's second row alone on
+            # its later frames), the cells' bytes unchanged and the 10 s
+            # line (at every picture) naming the fresh textures and copies
+            add_test(NAME rhi_gles_tex_busy
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_tex_busy
+                             -DCMD=$<TARGET_FILE:rhi_gl_test>
+                             "-DREGEX=uploads into a texture an unfinished picture reads, a picture's mean: [0-9.]+ uploads into textures, [0-9.]*[1-9][0-9.]* of them busy: [0-9.]*[1-9][0-9.]* into a fresh texture \\([0-9.]*[1-9][0-9.]* GPU copies of the rest"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_tex_busy PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_TEX_BUSY=1;ICO_GL_FAKE_CALLS_MS=0"
+                                 LABELS "rhi;gles")
             # rhi_gles_stencil_view_refused: every cell with a driver that
             # refuses a view of a depth-stencil storage (the Adreno 640's GL
             # error 0x0502 at the SCENE texture), faked by

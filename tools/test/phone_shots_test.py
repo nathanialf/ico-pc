@@ -13,6 +13,7 @@ names the API and record in its summary); a bad --env refused (2).  Skipped
 """
 import contextlib
 import io
+import re
 import os
 import sys
 
@@ -67,16 +68,27 @@ with contextlib.redirect_stdout(out):
 check("score exits 0", rc == 0)
 check("the summary line (%s)" % out.getvalue().splitlines()[-1],
       out.getvalue().splitlines()[-1].startswith("phone_shots: score: streaks in 1 of 2 title "
-                                                 "pictures (scores 0.000 0.400; other screens: "
-                                                 "none); the reference "))
+                                                 "pictures (scores 0.000 0.400; settling, the "
+                                                 "first 10 s of a title screen: none; other "
+                                                 "screens: none); the reference "))
 # the summary counts the title's pictures (screens 12 and 13) only
 line = phone_shots.summary("t", [(1, 0.0, "12", 0.4), (2, 3.0, "13", 0.0), (3, 6.0, "7", 0.5)],
                            "r.png", 0.10, "opengles", "record targets, the stores failed the "
                            "self-test")
 check("the title's pictures apart (%s)" % line,
-      line == "phone_shots: t: streaks in 1 of 2 title pictures (scores 0.400 0.000; other "
-              "screens: screen 7 0.500); API opengles, record targets, the stores failed the "
-              "self-test; the reference r.png")
+      line == "phone_shots: t: streaks in 1 of 2 title pictures (scores 0.400 0.000; settling, "
+              "the first 10 s of a title screen: none; other screens: screen 7 0.500); API "
+              "opengles, record targets, the stores failed the self-test; the reference r.png")
+# the title's fade-in (rc13: 0.99, 0.1-0.66 and 0.92 at 0, 3.5 and 7 s on every API) apart:
+# shots under --settle seconds into their screen are not counted
+line = phone_shots.summary("t", [(1, 0.0, "12", 0.99, 0.2), (2, 3.5, "12", 0.66, 3.7),
+                                 (3, 7.0, "12", 0.92, 7.2), (4, 10.5, "12", 0.003, 10.7),
+                                 (5, 14.0, "12", 0.4, 14.2), (6, 17.0, "13", 0.0, 0.1)],
+                           "r.png", 0.10, settle=10.0)
+check("the fade-in's shots apart (%s)" % line,
+      line == "phone_shots: t: streaks in 1 of 2 title pictures (scores 0.003 0.400; settling, "
+              "the first 10 s of a title screen: 0.990 0.660 0.920 0.000; other screens: none); "
+              "the reference r.png")
 line = phone_shots.summary("t", [(1, 0.0, "12", 0.0)], "r.png", 0.10, "vulkan", "record stores")
 check("Vulkan's summary names the API alone (%s)" % line,
       line.endswith("other screens: none); API vulkan; the reference r.png"))
@@ -141,6 +153,20 @@ with contextlib.redirect_stdout(out):
     rc = phone_shots.main(["--out", DIR, "run", "--label", "api", "--ref", ref, "--count", "1",
                            "--every", "0", "--expect-api", "opengles"], adb=["adb"])
 check("--expect-api opengles passes and shoots (%d, %d)" % (rc, len(shots)), rc == 0 and shots)
+check("a shot under 10 s into the title settling, none counted (%s)"
+      % out.getvalue().splitlines()[-1],
+      "streaks in 0 of 0 title pictures (scores none; settling, the first 10 s of a title "
+      "screen: 0.000;" in out.getvalue().splitlines()[-1])
+check("its shot line names the time into the screen (%s)" % out.getvalue(),
+      re.search(r"phone_shots: shot 1 at [0-9.]+ s, screen 12 \([0-9.]+ s into it\): 0\.000 "
+                r"clean", out.getvalue()) is not None)
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "--settle", "0", "run", "--label", "api", "--ref", ref,
+                           "--count", "1", "--every", "0", "--expect-api", "opengles"],
+                          adb=["adb"])
+check("--settle 0 counts it (%s)" % out.getvalue().splitlines()[-1],
+      "streaks in 0 of 1 title pictures (scores 0.000;" in out.getvalue().splitlines()[-1])
 check("the summary names the API and the record (%s)" % out.getvalue().splitlines()[-1],
       out.getvalue().splitlines()[-1].endswith(
           "; API opengles, record targets, the stores failed the self-test; the reference " + ref))

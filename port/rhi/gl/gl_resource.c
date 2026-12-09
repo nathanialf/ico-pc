@@ -1036,6 +1036,7 @@ static bool gl_make_entry(const RhiBindGroupDesc *d, const D3dpLayout *l, uint32
         const bool stencilView = b->aspect == RHI_ASPECT_STENCIL && t->stencilView;
         e->kind = GL_BIND_TEXTURE;
         e->name = uintView ? t->uintView : stencilView ? t->stencilView : t->name;
+        e->texId = uintView || stencilView ? 0u : b->texture.id;
         e->target = t->target;
         /* GL filters neither integer nor multisampled textures (an
          * integer texture under a filtering sampler is incomplete); the
@@ -1502,4 +1503,27 @@ bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t 
     const bool ok = gl_readback_texture_body(h, aspect, dst, dstSize, outRowPitch);
     gl_calls_end(GL_CALL_READ, t);
     return ok;
+}
+
+/* OpenGL ES's uploads into a texture an unfinished picture reads (gl_cmd.c
+ * gl_tex_rename): a fresh name with the same storage (one level, the
+ * texture's format and size) and sampling state, labelled as the texture;
+ * 0 where GL refused it (the GL error taken) */
+GLuint gl_texture_storage_again(const GlTexture *t)
+{
+    const GlFormat *fm = gl_format(t->format);
+    GLuint name = 0;
+    gl_check("before an upload's fresh texture");
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit (gl_internal.h) */
+    glf.GenTextures(1, &name);
+    glf.BindTexture(GL_TEXTURE_2D, name);
+    glf.TexStorage2D(GL_TEXTURE_2D, 1, fm->internal, (GLsizei)t->width, (GLsizei)t->height);
+    gl_texture_params(GL_TEXTURE_2D, 1u);
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    if (!gl_check("an upload's fresh texture")) {
+        glf.DeleteTextures(1, &name);
+        return 0;
+    }
+    gl_label(GL_TEXTURE, name, t->debugName);
+    return name;
 }
