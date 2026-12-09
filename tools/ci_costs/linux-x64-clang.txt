@@ -362,11 +362,11 @@ rd_aa0_rows_sabotage 364.50  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures
 rd_ab 0.01
 rd_ab_zero_ab 125.40  # estimate: rd_vu_zero_ab x 1.1 (30 runs of 2 or 4 replays to its 40 of one; not run here)
 rd_ab_zero_stop 14.82  # estimate: rd_vu_zero_fault x 1.3 (one run of 4 replays a fixture; not run here)
-rd_adreno_ab 29.36  # estimate: the local lavapipe run's 65.06 s times this table's ratio on rd_reduce_hw_ab (TESTFAST); before: 1135.00
-rd_adreno_mbprobes_ab 46.96  # estimate: the local lavapipe run's 104.08 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_probes_ab 52.42  # estimate: the local lavapipe run's 116.18 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_edge_ab 25.26  # estimate: the local lavapipe run's 55.99 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_rej_ab 172.53  # estimate: 106.5 s local (one --bench 1 --bench-candidates run of fx-adreno at 3040x1440 with the four rejection rows alone) x 1.62
+rd_adreno_ab 10.36  # estimate: 29.36 x 12/34, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_mbprobes_ab 18.98  # estimate: 46.96 x 19/47, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_probes_ab 19.66  # estimate: 52.42 x 21/56, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_edge_ab 13.23  # estimate: 25.26 x 11/21, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_rej_ab 75.48  # estimate: 172.53 x 14/32, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_alpha_drop 0.00
 rd_alpha_drop_ab 356.34  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
 rd_alpha_drop_sabotage 118.78  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)

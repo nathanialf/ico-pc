@@ -362,11 +362,11 @@ rd_aa0_rows_sabotage 276.83  # estimate: 103.50 x 2.67, the growth of this suite
 rd_ab 0.01  # estimate: a CPU unit test of the judge over made-up streams, like rd_vu_zero (not run here)
 rd_ab_zero_ab 204.72  # estimate: 76.54 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_ab_zero_stop 24.21  # estimate: 9.05 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_adreno_ab 110.71  # estimate: the local lavapipe run's 65.06 s times this table's ratio on rd_reduce_hw_ab (TESTFAST); before: 855.90
-rd_adreno_mbprobes_ab 177.11  # estimate: the local lavapipe run's 104.08 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_probes_ab 197.70  # estimate: the local lavapipe run's 116.18 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_edge_ab 95.28  # estimate: the local lavapipe run's 55.99 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_rej_ab 284.36  # estimate: 106.5 s local (one --bench 1 --bench-candidates run of fx-adreno at 3040x1440 with the four rejection rows alone) x 2.67
+rd_adreno_ab 39.07  # estimate: 110.71 x 12/34, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_mbprobes_ab 71.60  # estimate: 177.11 x 19/47, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_probes_ab 74.14  # estimate: 197.70 x 21/56, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_edge_ab 49.91  # estimate: 95.28 x 11/21, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_rej_ab 124.41  # estimate: 284.36 x 14/32, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
 rd_alpha_drop_ab 511.40  # estimate: 191.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_alpha_drop_sabotage 170.46  # estimate: 63.73 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
