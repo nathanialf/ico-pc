@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_cpu_phase.h"   /* a release candidate's split of the begin */
 #include "rd_arena_guard.h" /* a rewrite into a fresh range */
 #include "rd_plain_draw.h"
 #include "rd_diag_notes.h" /* the grow line's words */
@@ -525,7 +526,8 @@ static void uploadDummy(void)
 
 void rd__upload_dirty_textures(void)
 {
-    rdtex_settle(); /* no texture is uploaded before its decode is in it */
+    rdtex_settle();                      /* no texture is uploaded before its decode is in it */
+    rd_cpu_mark_begin(RD_CPU_UB_SETTLE); /* inside the begin only (rd_cpu_phase.h) */
     const uint32_t pitchA = rhi_limits()->copyRowPitchAlign;
     const uint32_t offA = rhi_limits()->copyOffsetAlign;
     uploadDummy();
@@ -732,6 +734,7 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
 {
     const RhiLimits *lim = rhi_limits();
     s_lateDone = false;
+    rd_cpu_mark_begin(RD_CPU_UB_PASSRING); /* the pass ring's push, before (rd_cpu_phase.h) */
     if (lim->wideBarriers) {
         /* v0.11.2's order (rhi.h RhiLimits.wideBarriers, rhi_tile_rule.h: a
            tile-based phone GPU by default but where the device table's
@@ -743,6 +746,7 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
         g_rdPerf.uploadTextureBytes = rd__ring_alloc(0, 1) - texOff;
         rd__fog_lut_upload(f, keep); /* the fog's table, outside any pass (doFog) */
         rd__mblur_axis_upload();     /* the motion blur's table (rd_mblur_axis.c) */
+        rd_cpu_mark_begin(RD_CPU_UB_TEXTURES);
         s_lateDone = true;
         return ~0ull;
     }
@@ -751,9 +755,11 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
     /* the dummy's 4 bytes and the fog's 256 texels, each at its alignment */
     const uint64_t lut = (256u * 4u + pitchA - 1u) / pitchA * pitchA;
     rdtex_settle(); /* the decodes in flight into their textures first, as the uploads do */
+    rd_cpu_mark_begin(RD_CPU_UB_SETTLE);
     s_lateBytes = lateTextureBytes() + (4u + offA) + (lut + offA);
     const uint64_t win = rd__ring_alloc(s_lateBytes, 256);
     uploadDummy(); /* the dummy's first upload stays first in the list */
+    rd_cpu_mark_begin(RD_CPU_UB_RING);
     return win;
 }
 

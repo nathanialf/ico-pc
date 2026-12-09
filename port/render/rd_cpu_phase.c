@@ -41,6 +41,7 @@ static struct {
     double ms[RD_CPU_PHASES];
     uint32_t reads, hashed, lastFrame;
     bool haveFrame;
+    int lastPhase; /* the last rd_cpu_mark's phase (rd_cpu_mark_begin's window) */
 } s_pic;
 
 /* the 10 s sums (atomics: the line runs on another thread) */
@@ -55,6 +56,7 @@ void rd_cpu_start(void)
 {
     s_pic.last = rd__now_ms();
     s_pic.reads++;
+    s_pic.lastPhase = -1;
 }
 
 void rd_cpu_mark(int phase)
@@ -65,6 +67,7 @@ void rd_cpu_mark(int phase)
     }
     s_pic.last = now;
     s_pic.reads++;
+    s_pic.lastPhase = phase;
 }
 
 void rd_cpu_mark_hash(bool hashed)
@@ -130,6 +133,8 @@ void rd_cpu_phase_take(RdCpuWindow *w)
     w->paired = take(&s_sum.paired);
 }
 
+static void beginText(const double *ms, char *out, size_t size);
+
 bool rd_cpu_phase_format(const RdCpuWindow *w, char *out, size_t size)
 {
     if (size == 0) {
@@ -144,12 +149,14 @@ bool rd_cpu_phase_format(const RdCpuWindow *w, char *out, size_t size)
     for (int k = 0; k < RD_CPU_PHASES; k++) {
         ms[k] = (double)w->ns[k] / 1.0e6 / n;
     }
+    char begin[320];
+    beginText(ms, begin, sizeof begin);
     snprintf(
         out, size,
         "CPU phases ms a picture over %llu pictures (%.1f a tick): interp copy %.2f, index "
         "%.2f (%llu pairings made for %llu blended pictures), blend %.2f, morph %.2f, unmatched "
         "%.2f, hash %.2f (%llu of the pictures hashed), the rest %.2f; upload cull %.2f, ring "
-        "%.2f, acquire and begin %.2f, join %.2f, meshes %.2f, scans: layer %.2f, fades %.2f, the store plan's walk %.2f, present "
+        "%.2f, acquire and begin %s, join %.2f, meshes %.2f, scans: layer %.2f, fades %.2f, the store plan's walk %.2f, present "
         "plan %.2f, clears "
         "%.2f; walk pre-pass %.2f, late uploads %.2f, lists %.2f; per picture %.0f pipeline "
         "look-ups (%.0f hits), %.0f uniform blocks looked up (%.0f hits); %.1f clock reads a "
@@ -158,11 +165,10 @@ bool rd_cpu_phase_format(const RdCpuWindow *w, char *out, size_t size)
         ms[RD_CPU_I_INDEX], (unsigned long long)w->pairings, (unsigned long long)w->paired,
         ms[RD_CPU_I_BLEND], ms[RD_CPU_I_MORPH], ms[RD_CPU_I_UNMATCHED], ms[RD_CPU_I_HASH],
         (unsigned long long)w->hashed, ms[RD_CPU_I_REST], ms[RD_CPU_U_CULL], ms[RD_CPU_U_RING],
-        ms[RD_CPU_U_BEGIN], ms[RD_CPU_U_JOIN], ms[RD_CPU_U_MESHES], ms[RD_CPU_U_LAYER],
-        ms[RD_CPU_U_FADES], ms[RD_CPU_U_SCANS], ms[RD_CPU_U_PRESENT], ms[RD_CPU_U_CLEARS],
-        ms[RD_CPU_W_PREPASS], ms[RD_CPU_W_LATE], ms[RD_CPU_W_LISTS], (double)w->pipeLookups / n,
-        (double)w->pipeHits / n, (double)w->uniformLookups / n, (double)w->uniformHits / n,
-        (double)w->reads / n);
+        begin, ms[RD_CPU_U_JOIN], ms[RD_CPU_U_MESHES], ms[RD_CPU_U_LAYER], ms[RD_CPU_U_FADES],
+        ms[RD_CPU_U_SCANS], ms[RD_CPU_U_PRESENT], ms[RD_CPU_U_CLEARS], ms[RD_CPU_W_PREPASS],
+        ms[RD_CPU_W_LATE], ms[RD_CPU_W_LISTS], (double)w->pipeLookups / n, (double)w->pipeHits / n,
+        (double)w->uniformLookups / n, (double)w->uniformHits / n, (double)w->reads / n);
     return true;
 }
 
@@ -170,8 +176,53 @@ void rd_cpu_phase_line(void)
 {
     RdCpuWindow w;
     rd_cpu_phase_take(&w);
-    char line[1024];
+    char line[1536];
     if (rd_cpu_phase_format(&w, line, sizeof line)) {
         fprintf(stderr, "window: %s\n", line);
     }
+}
+
+/* ------------------------------------------------ the begin's own parts */
+void rd_cpu_mark_begin(int phase)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    /* inside the begin: after the ring's mark, or after another of the begin's own */
+    const int last = s_pic.lastPhase;
+    if (last == RD_CPU_U_RING || (last >= RD_CPU_UB_DISPLAY && last <= RD_CPU_UB_RING)) {
+        rd_cpu_mark(phase);
+    }
+#else
+    (void)phase;
+#endif
+}
+
+bool rd_cpu_begin_marks_on(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    return true;
+#else
+    return false;
+#endif
+}
+
+/* the line's "acquire and begin": the begin's sum (RD_CPU_U_BEGIN, what no part of it took,
+ * and its parts), the parts named after it where any was marked */
+static void beginText(const double *ms, char *out, size_t size)
+{
+    double parts = 0.0;
+    for (int k = RD_CPU_UB_DISPLAY; k <= RD_CPU_UB_RING; k++) {
+        parts += ms[k];
+    }
+    if (parts <= 0.0) {
+        snprintf(out, size, "%.2f", ms[RD_CPU_U_BEGIN]);
+        return;
+    }
+    snprintf(out, size,
+             "%.2f (the display's wait %.2f, the last picture's submit %.2f, acquire %.2f, the "
+             "command list %.2f, the begin stamp %.2f, the pass ring %.2f, the decodes' settle "
+             "%.2f, the textures %.2f, the late ring %.2f, the rest %.2f)",
+             ms[RD_CPU_U_BEGIN] + parts, ms[RD_CPU_UB_DISPLAY], ms[RD_CPU_UB_DRAIN],
+             ms[RD_CPU_UB_ACQUIRE], ms[RD_CPU_UB_COMMANDS], ms[RD_CPU_UB_STAMP],
+             ms[RD_CPU_UB_PASSRING], ms[RD_CPU_UB_SETTLE], ms[RD_CPU_UB_TEXTURES],
+             ms[RD_CPU_UB_RING], ms[RD_CPU_U_BEGIN]);
 }

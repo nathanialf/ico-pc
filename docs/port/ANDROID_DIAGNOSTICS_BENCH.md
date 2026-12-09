@@ -815,6 +815,23 @@ the baseline), e ... ms (+x over the baseline, +y over a), ... | pictures: 5 the
 differing, 0 not read | 34220 triangles, 290 draws, 102660 vertices submitted a row (pipeline
 statistics not read)`. Without the GPU's stamps it ranks by the picture time and says so.
 
+What the rows priced on the Pixel 4 XL (the first room in play's kept frame, every row's picture
+the same as row a's), GPU ms a picture over row a:
+
+| row | OpenGL ES | Vulkan |
+| --- | --- | --- |
+| `vfetch e` (blocks bound, reads dead) | +0.01 | +0.21 |
+| `vfetch d` (per-instance attributes) | +1.66 | +1.72 |
+| `vfetch c` (buffer texture) | +2.78 | not offered |
+| `vfetch b` (the gather) | +2.80 | +3.76 |
+| `vfetch f` (the gather, ten outputs) | +4.26 | +4.42 |
+
+The gather costs about the same on both APIs, the buffer texture the same as the storage block,
+and a declared block nothing: the read form is not why the vertex pre-pass was slower on OpenGL
+ES. The per-instance attribute form is priced and not built: about 1.1 ms less than the gather on
+OpenGL ES (2.0 ms on Vulkan) a picture of 34k triangles, for a rewrite of `vu_main_vs`'s inputs
+and every draw's vertex binding.
+
 Test: `rd_vfetch_ab`, `rd_gles_vfetch_ab`
 ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
 

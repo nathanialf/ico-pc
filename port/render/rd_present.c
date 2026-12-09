@@ -94,6 +94,7 @@
 #include <string.h>
 #include "rd_try_rows.h" /* the rc bench's scale rows */
 #include "rd_internal.h"
+#include "rd_cpu_phase.h"   /* a release candidate's split of the begin */
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_diag_notes.h"  /* the display line once more at the width's first change */
 #include "rd_shot_late.h"
@@ -692,14 +693,17 @@ bool rd__present_acquire(void)
 {
     rd__thread_phase(RD_READ_ACQUIRE); /* the read waits' split (rd_thread.h) */
     rd__room_ahead_take();             /* the display's wait made ahead, or inside (rd_thread.h) */
+    rd_cpu_mark_begin(RD_CPU_UB_DISPLAY); /* a release candidate's split of the begin */
     const bool ok = presentAcquire();
     rd__thread_phase(RD_READ_UPLOAD);
+    rd_cpu_mark_begin(RD_CPU_UB_ACQUIRE);
     return ok;
 }
 
 static bool presentAcquire(void)
 {
     rd__submit_drain_acquire(); /* the last picture's present reads what this sets (rd_submit.h) */
+    rd_cpu_mark_begin(RD_CPU_UB_DRAIN);
     s_backbuffer = (RhiTexture){0};
     s_window = rhi_swapchain_format() != RHI_FMT_UNKNOWN;
     s_turns = 0;

@@ -35,6 +35,17 @@ enum {
     RD_CPU_W_PREPASS, /* rd__vu_prepass (its recording) */
     RD_CPU_W_LATE,    /* rd__upload_late (the textures) */
     RD_CPU_W_LISTS,   /* the lists, to rd__store_plan_end */
+    /* RD_CPU_U_BEGIN's own parts (a release candidate's, rd_cpu_mark_begin; what is left of
+       it stays RD_CPU_U_BEGIN, "the rest"): the line's "acquire and begin" is their sum */
+    RD_CPU_UB_DISPLAY,  /* rd__present_acquire's display wait (rd__room_ahead_take) */
+    RD_CPU_UB_DRAIN,    /* the picture before's submit drained (rd__submit_drain_acquire) */
+    RD_CPU_UB_ACQUIRE,  /* the rest of rd__present_acquire: the swapchain image (rd_present.c) */
+    RD_CPU_UB_COMMANDS, /* rhi_begin_commands, to the begin's stamp (rd_perf.c) */
+    RD_CPU_UB_STAMP,    /* the begin's GPU stamp (rd__perf_stamp RD_PERF_TS_BEGIN) */
+    RD_CPU_UB_PASSRING, /* the pass ring's push and the uploads' pass mark */
+    RD_CPU_UB_SETTLE,   /* rdtex_settle: the texture lock and the decodes in flight */
+    RD_CPU_UB_TEXTURES, /* the wide scopes' texture uploads and tables (rd_upload.c) */
+    RD_CPU_UB_RING,     /* the late uploads' ring window */
     RD_CPU_PHASES
 };
 
@@ -51,6 +62,13 @@ extern RdCpuCounts g_rdCpu;
 void rd_cpu_start(void);
 /* the time since the last start or mark charged to phase */
 void rd_cpu_mark(int phase);
+/* one of RD_CPU_U_BEGIN's parts (RD_CPU_UB_*): the time since the last mark charged to it,
+ * only between RD_CPU_U_RING's mark and RD_CPU_U_BEGIN's and only in a release candidate
+ * (elsewhere nothing, no clock read: the same call sites serve the video's present and the
+ * walk's late uploads) */
+void rd_cpu_mark_begin(int phase);
+/* rd_cpu_mark_begin counts in this build (a release candidate) */
+bool rd_cpu_begin_marks_on(void);
 /* RD_CPU_I_HASH's mark, and whether the still picture's hash was taken */
 void rd_cpu_mark_hash(bool hashed);
 /* a blended picture's pairing (rd_interp_pair.c rd__pair_begin): made, or
