@@ -478,21 +478,29 @@ instead of `RHI_BACKEND_OPENGL`.
   call (K of each, from present P): ... kept`. Both forms measured near 0.1 ms a call there, so
   the form was not the wait.
 - Uploads into a texture an unfinished picture reads (`gl_cmd.c` `gl_tex_rename`). On the Adreno
-  640's title the render thread spent 62.8 ms of its 80.6 ms a picture in 17 uploads into the
-  game's textures, the slowest a 4 KB region at 75 ms: `glTexSubImage2D` into a texture an earlier
-  picture still samples waits for that picture. Vulkan records the copy behind a barrier instead.
-  On OpenGL ES such an upload goes into a fresh texture of the same storage: the rectangle first,
-  then the rest of the old texels copied into it on the GPU (`glCopyImageSubData`, outside the
-  rectangle), the old name deleted when the frame slot is recycled. Bind groups take a texture's
-  name at the bind, so draws after the upload see the new texels and draws before it the old
-  ones: the same bytes as an upload in place. Busy means sampled or written by a GPU copy in this
-  picture, or in an earlier one whose frame slot's fence has not signalled. A texture with
-  levels, a view, a block format, a render target or depth stays in place. The 10 s line:
+  640's title the render thread spent about 61 ms a picture in 3 uploads into game textures that
+  an earlier picture still sampled, 20.4 ms each, against 0.036 ms for the other 14:
+  `glTexSubImage2D` into a texture the GPU still reads waits for it. None of them lands inside an
+  open pass: the uploads come before the picture's first pass (`rd_upload.c` `rd__upload_late`),
+  the order Vulkan records them in, where the copy waits behind a barrier instead. On OpenGL ES
+  such an upload goes into another storage of the texture: a pool of up to frames in flight + 1
+  storages a texture, each with the frame of its last use, one no unfinished picture uses taken
+  (made at its first need, kept until the texture is destroyed). A one-level texture gets the
+  rest of its old texels copied on the GPU (`glCopyImageSubData`, outside the rectangle); a
+  texture with levels (the game's textures at Enhanced) takes level 0 whole, each level the
+  caller uploads next is taken off the levels owed, and the ones still owed are copied from the
+  old storage at the next render pass's start or the texture's next bind. Bind groups take a texture's name
+  at the bind, so draws after the upload see the new texels and draws before it the old ones:
+  the same bytes as an upload in place. Busy means used in this picture, or in an earlier one
+  whose frame slot's fence has not signalled. The 10 s line, and one at the end:
   `rhi_gl: uploads into a texture an unfinished picture reads, a picture's mean: U uploads into
-  textures, B of them busy: R into a fresh texture (C GPU copies of the rest, K KB), P kept in
-  place (form F, no copy C, refused X, switched off O in the 10 s); ms a call: fresh R, busy in
-  place P, not busy N`. `ICO_RHI_GL_TEX_RENAME=0` keeps every upload in place (a release
-  candidate's A/B).
+  textures, B of them busy (the reader this picture X, the picture before Y, older Z): R into
+  another storage (A storages made, C GPU copies of the rest, K KB, L levels copied later), P
+  kept in place (form, levels, region, no copy, pool, refused, switched off in the 10 s; the
+  first: NAME WxH format F, N levels, level M, region x,y wxh, WHY), D of them with the reader
+  done after the call; ms a call: another storage S (its making M, its copies C), busy in place
+  P, not busy N`. `ICO_RHI_GL_TEX_RENAME=0` keeps every upload in place (a release candidate's
+  A/B).
 
 ## OpenGL 4.2
 

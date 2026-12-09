@@ -2518,6 +2518,16 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
     RhiTextureDesc r8d = {4, 4, 1, RHI_FMT_R8_UNORM, RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST, "r8", 0};
     RhiTexture r8a = rhi_create_texture(&r8d);
     RhiTexture r8b = rhi_create_texture(&r8d);
+    /* OpenGL ES: a texture with levels uploaded every frame (level 0, level
+       1 on the first frame alone) and copied from (its read), so its later
+       uploads find it busy under ICO_GL_FAKE_TEX_BUSY=1 and owe level 1
+       (gl_cmd.c gl_tex_rename; rhi_gles_tex_busy) */
+    const bool esLevels = rhi_backend() == RHI_BACKEND_OPENGL_ES;
+    RhiTextureDesc lvd = {
+        2, 2, 2, CF, RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST, "levels2x2", 0};
+    RhiTextureDesc lcd = {2, 2, 1, CF, RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST, "levels copy", 0};
+    RhiTexture lev = esLevels ? rhi_create_texture(&lvd) : (RhiTexture){0};
+    RhiTexture levCopy = esLevels ? rhi_create_texture(&lcd) : (RhiTexture){0};
     RhiSamplerDesc sd = {RHI_FILTER_NEAREST,
                          RHI_FILTER_NEAREST,
                          RHI_FILTER_NEAREST,
@@ -2605,6 +2615,15 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
                                            (RhiRect){0, 0, 2, 2});
         }
         rhi_cmd_copy_buffer_to_texture(cl, ring, offR8, pitchR8, r8a, 0, (RhiRect){0, 0, 4, 4});
+        if (lev.id && levCopy.id) {
+            rhi_cmd_copy_buffer_to_texture(cl, ring, offTexels, pitchTex, lev, 0,
+                                           (RhiRect){0, 0, 2, 2});
+            if (frame == 0) {
+                rhi_cmd_copy_buffer_to_texture(cl, ring, offTexels, pitchTex, lev, 1,
+                                               (RhiRect){0, 0, 1, 1});
+            }
+            rhi_cmd_copy_texture(cl, lev, (RhiRect){0, 0, 2, 2}, levCopy, 0, 0);
+        }
         RhiTextureBarrier r8s = {r8a, RHI_STATE_COPY_DST, RHI_STATE_COPY_SRC};
         rhi_cmd_barrier(cl, &r8s, 1);
         /* full copy, then a 2x2 block from (2,2) over (0,0) */
@@ -2786,6 +2805,14 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
             }
         }
 
+        uint8_t lv[16];
+        if (levCopy.id &&
+            (!rhi_readback_texture(levCopy, RHI_ASPECT_COLOR, lv, sizeof(lv), &pitch) ||
+             pitch != 8 || memcmp(lv, texels, sizeof(lv)) != 0)) {
+            rhi_test_log("FAIL frame %d: the texture with levels' level 0 after its uploads\n",
+                         frame);
+            failures++;
+        }
         uint8_t r8[16];
         if (!rhi_readback_texture(r8b, RHI_ASPECT_COLOR, r8, sizeof(r8), &pitch) || pitch != 4) {
             rhi_test_log("FAIL r8 readback\n");
@@ -2845,6 +2872,10 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
     /* destroys are deferred; the frames in flight retire them */
     rhi_destroy_pipeline(pUint);
     rhi_destroy_texture(r8b);
+    if (esLevels) {
+        rhi_destroy_texture(lev);
+        rhi_destroy_texture(levCopy);
+    }
     rhi_destroy_buffer(vbuf);
     rhi_destroy_sampler(smp);
     rhi_destroy_shader(c.psUint);

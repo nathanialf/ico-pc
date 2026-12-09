@@ -128,6 +128,10 @@ typedef struct GlBuffer {
     bool noted; /* noteFrame is set */
 } GlBuffer;
 
+/* the storages a texture can have for uploads into it while an unfinished
+ * picture reads it (gl_cmd.c gl_tex_rename): frames in flight and one */
+#define GL_TEX_POOL (RHI_FRAMES_IN_FLIGHT + 1)
+
 typedef struct GlTexture {
     GLuint name;
     GLuint uintView; /* RHI_TEX_UINT_VIEW: the GL_RGBA8UI view (glTextureView), 0 none */
@@ -145,6 +149,15 @@ typedef struct GlTexture {
      * (gl_cmd.c gl_tex_rename): the frame index + 1 of the last draw that
      * sampled it and of the last GPU copy that wrote it (0 never) */
     uint64_t esReadFrame, esWriteFrame;
+    /* its storages (the first name and the ones made for uploads into it
+     * while busy), each with the frame index + 1 of its last use; the
+     * levels above 0 still owed by the storage in use since such an
+     * upload (a bit a level) and the storage they are copied from */
+    GLuint esPool[GL_TEX_POOL];
+    uint64_t esPoolUse[GL_TEX_POOL];
+    uint32_t esPoolN;
+    uint32_t esLevelsDue;
+    GLuint esDueFrom;
 } GlTexture;
 
 typedef struct GlSampler {
@@ -649,7 +662,7 @@ static inline const GlBindEntry *gl_bind_entries(const GlBindGroup *g)
 
 /* A GL name deleted when the current frame slot is recycled. */
 void gl_defer(uint8_t kind, GLuint name);
-/* A fresh name with a one-level texture's storage and sampling state
+/* A fresh name with a texture's storage (its levels) and sampling state
  * (gl_cmd.c gl_tex_rename), 0 where GL refused it. */
 GLuint gl_texture_storage_again(const GlTexture *t);
 /* Runs a slot's deferred deletes. */
