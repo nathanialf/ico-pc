@@ -366,6 +366,7 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     p->dstRead = d->dstRead;
     p->noRaster = d->noRaster;
     snprintf(p->vsName, sizeof p->vsName, "%s", vs->name);
+    snprintf(p->fsName, sizeof p->fsName, "%s", fs ? fs->name : "none");
     /* as Vulkan's (vk_pipeline.c): depth dynamic only with a depth target,
      * blend only on a pipeline with one colour target */
     if ((d->dynamic & RHI_DYN_DEPTH) && g_gl.limits.dynamicDepth &&

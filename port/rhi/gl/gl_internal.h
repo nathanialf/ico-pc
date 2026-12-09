@@ -230,6 +230,9 @@ typedef struct GlPipeline {
        and whether its first draw validated it (gl_cmd.c gl_pipe_first_check) */
     int esVsVer, esFsVer;
     bool validated;
+    /* its fragment shader's name ("none" without one), for the draw clock's
+       line (gl_cmd.c gl_dc_draw) */
+    char fsName[40];
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups
@@ -660,6 +663,9 @@ static inline const GlBindEntry *gl_bind_entries(const GlBindGroup *g)
     return &gl_cur_frame()->entries[g->first];
 }
 
+/* OpenGL ES's draw clock (gl_cmd.c): a frame slot's turn begins
+ * (rhi_wait_frame) */
+void gl_draw_clock_frame(void);
 /* A GL name deleted when the current frame slot is recycled. */
 void gl_defer(uint8_t kind, GLuint name);
 /* A fresh name with a texture's storage (its levels) and sampling state

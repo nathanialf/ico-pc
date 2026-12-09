@@ -849,6 +849,7 @@ void rhi_wait_frame(void)
     }
     g_gl.frameIndex++;
     gl_recycle_frame(gl_cur_frame());
+    gl_draw_clock_frame(); /* OpenGL ES's draw clock (gl_cmd.c) */
 }
 
 uint32_t rhi_frame_slot(void)
