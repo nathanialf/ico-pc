@@ -792,7 +792,10 @@ int main(int argc, char **argv)
  * a depth-stencil storage: the Adreno 640's GL error 0x0502 at the SCENE
  * texture) the device's start probes it, so the limit is off before any
  * texture asks for the view and no error is raised; otherwise llvmpipe
- * makes the view and the limit is on. */
+ * makes the view and the limit is on.  On OpenGL ES a refused view leaves
+ * the stencil read to the texture's own mode (gl_device.c
+ * gl_stencil_mode_limit): the limit stays on there, unless
+ * ICO_RHI_GL_STENCIL_MODE=0 switches that off. */
 static int stencilViewCell(void)
 {
     enum { SW = 8, SH = 4 };
@@ -803,6 +806,10 @@ static int stencilViewCell(void)
     int failures = 0;
     const char *fake = getenv("ICO_GL_FAKE_STENCIL_VIEW");
     const bool refused = fake && strcmp(fake, "refused") == 0;
+    const char *modeEnv = getenv("ICO_RHI_GL_STENCIL_MODE");
+    const bool byMode =
+        strcmp(s_backend, "opengles") == 0 && !(modeEnv && strcmp(modeEnv, "0") == 0);
+    const bool want = !refused || byMode;
     const bool before = rhi_limits()->stencilView;
     RhiTexture dep = rhi_create_texture(&(RhiTextureDesc){
         SW, SH, 1, RHI_FMT_D32F_S8, RHI_TEX_DEPTH_STENCIL | RHI_TEX_SAMPLED, "stencil view", 0});
@@ -813,10 +820,13 @@ static int stencilViewCell(void)
         rhi_destroy_texture(dep);
     }
     const bool after = rhi_limits()->stencilView;
-    if (before != !refused || after != before) {
+    if (before != want || after != before) {
         rhi_test_log("FAIL stencil view cell: the limit %d at the start, %d after the texture "
                      "(the view %s)\n",
-                     (int)before, (int)after, refused ? "refused by the fake" : "offered");
+                     (int)before, (int)after,
+                     refused ? (byMode ? "refused by the fake, the texture's own mode instead"
+                                       : "refused by the fake")
+                             : "offered");
         failures++;
     } else {
         rhi_test_log("rhi_gl_test: stencil view %s at the start\n", before ? "on" : "off");

@@ -1448,16 +1448,35 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_draw_clock PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_DRAW_CLOCK=1"
                                  LABELS "rhi;gles")
+            # rhi_gles_draw_clock_passes: the same with ICO_RHI_GL_DRAW_CLOCK=
+            # flush (a glFlush after each sampled draw): the passes' line, each
+            # pass with its load and store ops and its four spans (its start
+            # to its first draw, the draws, the last draw to its end, the end
+            # to the next pass's start; gl_cmd.c gl_dc_passes_line)
+            add_test(NAME rhi_gles_draw_clock_passes
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_draw_clock_passes
+                             -DCMD=$<TARGET_FILE:rhi_gl_test>
+                             "-DREGEX=draw clock passes: picture [0-9]+ \\(flush after each draw: yes\\): pass 1 [0-9]+x[0-9]+ c [LCD-]/[SD-] d [LCD-]/[SDR-] s [LCD-]/[SDR-], [0-9]+ draws: [0-9.]+ \\+ [0-9.]+ \\+ [0-9.]+ \\+ [0-9.]+ ms[^\n]*; the spans summed: start to the first draw [0-9.]+, the draws [0-9.]+, the last draw to the end [0-9.]+, the end to the next pass [0-9.]+ ms"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_draw_clock_passes PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_DRAW_CLOCK=1;ICO_RHI_GL_DRAW_CLOCK=flush"
+                                 LABELS "rhi;gles")
             # rhi_gles_stencil_view_refused: every cell with a driver that
             # refuses a view of a depth-stencil storage (the Adreno 640's GL
             # error 0x0502 at the SCENE texture), faked by
             # ICO_GL_FAKE_STENCIL_VIEW=refused: the start's probe turns the
-            # stencil view off before any texture asks for it, so the stencil
-            # view cell finds the limit off from the start and no debug
-            # output error (gl_resource.c gl_stencil_view_probe)
+            # stencil view off before any texture asks for it, and the
+            # stencil read goes to the texture's own mode (gl_device.c
+            # gl_stencil_mode_limit): the stencil view cell finds the limit
+            # on from the start and no debug output error; the _mode_off
+            # twin (ICO_RHI_GL_STENCIL_MODE=0) finds it off from the start
             add_test(NAME rhi_gles_stencil_view_refused COMMAND rhi_gl_test)
             set_tests_properties(rhi_gles_stencil_view_refused PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_STENCIL_VIEW=refused"
+                                 LABELS "rhi;gles")
+            add_test(NAME rhi_gles_stencil_view_refused_mode_off COMMAND rhi_gl_test)
+            set_tests_properties(rhi_gles_stencil_view_refused_mode_off PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_STENCIL_VIEW=refused;ICO_RHI_GL_STENCIL_MODE=0"
                                  LABELS "rhi;gles")
             # rhi_gles_gl_calls: every cell with the GL calls' line at
             # every picture (ICO_GL_FAKE_CALLS_MS=0, 10 s in a run): the

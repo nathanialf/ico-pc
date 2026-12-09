@@ -1810,6 +1810,9 @@ rhi_gles_buffer_copies 0.20  # estimate: by hand (ESFALL), rhi_gl_test without G
 rhi_gles_tex_busy 0.50  # estimate: by hand (ESPIX), rhi_gl_test with every used texture busy, no wait taken (renamed), 0.3 s locally
 rhi_gles_tex_busy_off 1.80  # estimate: by hand (ESPIX), rhi_gl_test with 6 busy uploads kept in place at 200 ms each, 1.5 s locally
 rhi_gles_draw_clock 0.40  # estimate: by hand (ESPIX), rhi_gl_test with the draw clock at every frame, 0.3 s locally
+rhi_gles_draw_clock_passes 0.50  # estimate: by hand (ESPIX), rhi_gl_test with the draw clock and a flush after each draw, 0.4 s locally
+rhi_gles_stencil_view_refused_mode_off 0.40  # estimate: by hand (ESPIX), rhi_gl_test with the view refused and the stencil mode off, 0.3 s locally
+rd_shadow_selftest_gles_mode 9.00  # estimate: by hand (ESPIX), rd_fog_selftest_test on OpenGL ES without texture views, 8 s locally
 rhi_gles_stencil_view_refused 0.25  # estimate: by hand (ESPIX), rhi_gl_test with the stencil view refused, 0.22 s locally
 rhi_gles_compile_thread_egl 0.30  # estimate: by hand (ESPIX), rhi_gl_bincache_run_test with no hidden window, 0.27 s locally
 rd_blend_selftest_gles_dual_lost 5.00  # estimate: 2 s locally (ESPIX, hand-built, llvmpipe): rd_blend_selftest_test fixed on OpenGL ES

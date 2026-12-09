@@ -352,7 +352,7 @@ static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer)
      * RhiLimits.stencilView goes false for the context (logged once),
      * which turns the one draw off (rd_shadow_one.c: the seven draws) */
     if (ok && desc->format == RHI_FMT_D32F_S8 && (desc->usage & RHI_TEX_SAMPLED) && samples <= 1u &&
-        g_gl.limits.stencilView) {
+        g_gl.limits.stencilView && !g_gl.stencilByMode) {
         glf.GenTextures(1, &t->stencilView);
         glf.TextureView(t->stencilView, t->target, t->name, gl_stencil_view_internal(fm->internal),
                         0, mips, 0, 1);
@@ -1039,14 +1039,19 @@ static bool gl_make_entry(const RhiBindGroupDesc *d, const D3dpLayout *l, uint32
         const GlFormat *fm = gl_format(t->format);
         const bool uintView = b->aspect == RHI_ASPECT_UINT && t->uintView;
         const bool stencilView = b->aspect == RHI_ASPECT_STENCIL && t->stencilView;
+        /* no view: the stencil read through the texture's own mode, set at
+           the bind (g_gl.stencilByMode; gl_cmd.c gl_ds_mode) */
+        const bool byMode = g_gl.stencilByMode && t->format == RHI_FMT_D32F_S8 && !t->stencilView;
+        const bool stencilMode = byMode && b->aspect == RHI_ASPECT_STENCIL;
         e->kind = GL_BIND_TEXTURE;
         e->name = uintView ? t->uintView : stencilView ? t->stencilView : t->name;
         e->texId = uintView || stencilView ? 0u : b->texture.id;
+        e->dsMode = (uint8_t)(!byMode ? 0u : stencilMode ? GL_DS_MODE_STENCIL : GL_DS_MODE_DEPTH);
         e->target = t->target;
         /* GL filters neither integer nor multisampled textures (an
          * integer texture under a filtering sampler is incomplete); the
          * stencil index is an integer (its view's own NEAREST state) */
-        e->sampler = (fm->integer || uintView || stencilView || t->samples > 1u)
+        e->sampler = (fm->integer || uintView || stencilView || stencilMode || t->samples > 1u)
                          ? 0u
                          : gl_texture_sampler(d, l, s->slot);
         if (gl_profile_es() && fm->depth && e->sampler) {
@@ -1333,6 +1338,7 @@ static bool gl_es_readback(GlTexture *t, const GlFormat *fm, void *dst, uint32_t
     }
     GLint prevRead = 0;
     glf.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
+    gl_ds_mode_depth(t); /* the stencil mode a draw left (gl_cmd.c gl_ds_mode) */
     if (!gl_es_depth_draw(t->name, t->width, t->height)) {
         glf.BindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prevRead);
         return false;
@@ -1532,4 +1538,55 @@ GLuint gl_texture_storage_again(const GlTexture *t)
     }
     gl_label(GL_TEXTURE, name, t->debugName);
     return name;
+}
+
+/* gl_internal.h gl_stencil_mode_probe: OpenGL ES 3.1's GL_DEPTH_STENCIL_
+ * TEXTURE_MODE on a 1x1 depth-stencil texture of the game's depth format
+ * (D32F_S8), set to GL_STENCIL_INDEX and back to GL_DEPTH_COMPONENT, each
+ * step's error read apart; the texture deleted.  The stencil read without
+ * a view: the texture's mode switched where a draw binds it (gl_cmd.c
+ * gl_ds_mode); the renderer's shadow count compares its one draw with the
+ * seven draws byte for byte before it takes it (rd_shadow_selftest.c) */
+bool gl_stencil_mode_probe(char *why, size_t whySize)
+{
+    if (whySize) {
+        why[0] = '\0';
+    }
+    if (!glf.TexStorage2D) {
+        snprintf(why, whySize, "no glTexStorage2D");
+        return false;
+    }
+    (void)gl_take_error(); /* a leftover is not the probe's */
+    const bool debugOn = g_gl.debug;
+    if (debugOn) {
+        glf.Disable(GL_DEBUG_OUTPUT);
+    }
+    GLuint base = 0;
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit (gl_internal.h) */
+    glf.GenTextures(1, &base);
+    glf.BindTexture(GL_TEXTURE_2D, base);
+    glf.TexStorage2D(GL_TEXTURE_2D, 1, gl_format(RHI_FMT_D32F_S8)->internal, 1, 1);
+    GLenum e = gl_take_error();
+    const char *step = "the depth-stencil texture (glTexStorage2D)";
+    if (e == GL_NO_ERROR) {
+        glf.TexParameteri(GL_TEXTURE_2D, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX);
+        e = gl_take_error();
+        step = "its stencil mode (GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX)";
+    }
+    if (e == GL_NO_ERROR) {
+        glf.TexParameteri(GL_TEXTURE_2D, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_DEPTH_COMPONENT);
+        e = gl_take_error();
+        step = "its depth mode again (GL_DEPTH_COMPONENT)";
+    }
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    glf.DeleteTextures(1, &base);
+    (void)gl_take_error();
+    if (debugOn) {
+        glf.Enable(GL_DEBUG_OUTPUT);
+    }
+    if (e != GL_NO_ERROR) {
+        snprintf(why, whySize, "%s refused with GL error 0x%04x", step, (unsigned)e);
+        return false;
+    }
+    return true;
 }

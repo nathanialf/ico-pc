@@ -158,6 +158,10 @@ typedef struct GlTexture {
     uint32_t esPoolN;
     uint32_t esLevelsDue;
     GLuint esDueFrom;
+    /* OpenGL ES without texture views: GL_DEPTH_STENCIL_TEXTURE_MODE set on
+     * the texture itself (GL_DS_MODE_*, 0 the default depth; gl_cmd.c
+     * gl_ds_mode) */
+    uint8_t esDsMode;
 } GlTexture;
 
 typedef struct GlSampler {
@@ -273,6 +277,9 @@ typedef struct GlBindEntry {
      * bind takes the name it has now (gl_cmd.c gl_tex_rename) and marks
      * the read; 0 for a view or another kind */
     uint32_t texId;
+    /* a depth-stencil texture read by its own mode (g_gl.stencilByMode):
+     * GL_DS_MODE_DEPTH or GL_DS_MODE_STENCIL, 0 none */
+    uint8_t dsMode;
 } GlBindEntry;
 
 typedef struct GlBindGroup {
@@ -577,7 +584,15 @@ typedef struct GlState {
      * texture into a buffer (gl_es_read.c's record copy self-test: set
      * when the copies read without it differed and with it did not) */
     bool esPackBarrier;
+    /* OpenGL ES without texture views: a depth-stencil texture's stencil
+     * read through the texture itself, its GL_DEPTH_STENCIL_TEXTURE_MODE
+     * switched at the bind (RhiLimits.stencilView; gl_device.c
+     * gl_stencil_mode_limit, gl_cmd.c gl_ds_mode) */
+    bool stencilByMode;
 } GlState;
+
+#define GL_DS_MODE_DEPTH 1u
+#define GL_DS_MODE_STENCIL 2u
 
 extern GlState g_gl;
 
@@ -671,6 +686,11 @@ void gl_defer(uint8_t kind, GLuint name);
 /* A fresh name with a texture's storage (its levels) and sampling state
  * (gl_cmd.c gl_tex_rename), 0 where GL refused it. */
 GLuint gl_texture_storage_again(const GlTexture *t);
+/* gl_resource.c: the stencil read by the texture's own mode, probed (a
+ * 1x1 depth-stencil texture switched to GL_STENCIL_INDEX and back) */
+bool gl_stencil_mode_probe(char *why, size_t whySize);
+/* gl_cmd.c: the depth mode put back before a depth read outside the bind loop */
+void gl_ds_mode_depth(GlTexture *t);
 /* Runs a slot's deferred deletes. */
 void gl_destroy_garbage(GlFrame *f);
 /* The backbuffer texture (gl_swapchain.c): made and released outside the

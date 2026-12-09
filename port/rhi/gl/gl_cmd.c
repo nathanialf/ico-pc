@@ -148,7 +148,10 @@ static void gl_tex_rename_finish(RhiTexture dst, uint32_t mip, RhiRect region, G
                                  uint64_t t0);
 static void gl_tex_rename_line(double pics, const char *span);
 static void gl_tex_due_all(void);
-static void gl_dc_pass_begun(GLsizei w, GLsizei h);
+static void gl_dc_pass_begun(GLsizei w, GLsizei h, const RhiRenderPassDesc *pass, bool stencil,
+                             bool readOnlyDepth);
+static void gl_dc_pass_end(void);
+static bool gl_ds_mode(const GlBindEntry *e, uint32_t pt);
 static void gl_dc_shutdown(void);
 static void gl_dc_draw(const GlCmdList *c, const GlPipeline *p, uint32_t count, uint32_t inst);
 static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
@@ -926,7 +929,8 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     const RhiRect sc = {0, 0, areaW, areaH};
     rhi_cmd_set_viewport(cl, &vp);
     rhi_cmd_set_scissor(cl, &sc);
-    gl_dc_pass_begun((GLsizei)areaW, (GLsizei)areaH); /* the draw clock's pass start */
+    gl_dc_pass_begun((GLsizei)areaW, (GLsizei)areaH, pass, hasStencil,
+                     c->readOnlyDepth); /* the draw clock's pass start */
 }
 
 void rhi_cmd_end_render_pass(RhiCommandList cl)
@@ -936,6 +940,9 @@ void rhi_cmd_end_render_pass(RhiCommandList cl)
     if (c) {
         if (c->inPass && !c->passBad && c->passFbo && c->storeGone) {
             gl_pass_store_end(c);
+        }
+        if (c->inPass && !c->passBad && c->passFbo) {
+            gl_dc_pass_end(); /* after the stores' invalidation */
         }
         c->storeGone = 0;
         c->inPass = false;
@@ -1274,6 +1281,9 @@ static void gl_bind_groups(GlCmdList *c)
                     s.sampler[pt] = e->sampler;
                 }
                 skipped = texSame && samplerSame;
+                if (e->dsMode && gl_ds_mode(e, pt)) {
+                    skipped = false; /* the texture's mode switched */
+                }
                 break;
             }
             case GL_BIND_IMAGE:
@@ -1884,6 +1894,7 @@ static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region,
 {
     const GlFormat *fm = gl_format(t->format);
     if (fm->depth && !g_gl.hasReadDepth) {
+        gl_ds_mode_depth(t); /* the stencil mode a draw left (gl_cmd.c gl_ds_mode) */
         if (!gl_es_depth_draw(t->name, t->width, t->height)) {
             return gl_copy_refused(what, "the depth could not be drawn for the read");
         }
@@ -3188,6 +3199,10 @@ static void gl_tex_rename_line(double pics, const char *span)
 #define GL_DC_TOP 12u
 #define GL_DC_BY 10u
 
+#define GL_DC_DRAW 0u
+#define GL_DC_START 1u
+#define GL_DC_END 2u
+
 typedef struct GlDcEvent {
     char fs[40]; /* "" a pass's start */
     uint32_t count, inst;
@@ -3195,11 +3210,18 @@ typedef struct GlDcEvent {
     uint16_t w, h;
     uint8_t blend; /* 0 off, 1 on, 2 dual-source */
     uint8_t depthTest, depthWrite;
+    uint8_t kind; /* GL_DC_DRAW, GL_DC_START, GL_DC_END */
+    char ops[20]; /* a pass start's load and store ops, "c L/S d L/S s L/S" */
 } GlDcEvent;
+
+static void gl_dc_ops(GlDcEvent *ev, const RhiRenderPassDesc *pass, bool stencil,
+                      bool readOnlyDepth);
+static void gl_dc_passes_line(const GLuint64 *ts);
 
 static struct {
     int state; /* 0 idle, 1 recording this picture, 2 waiting for its results */
     bool queried, on;
+    bool flush; /* ICO_RHI_GL_DRAW_CLOCK=flush */
     uint64_t picture, lastNs;
     uint32_t n, passes;
     uint16_t passW, passH, drawInPass;
@@ -3220,6 +3242,10 @@ static bool gl_dc_enabled(void)
         if (off && off[0] == '0') {
             on = false;
         }
+        if (off && strcmp(off, "flush") == 0) {
+            on = true;
+            s_dc.flush = true;
+        }
         s_dc.on =
             on && gl_profile_es() && glf.QueryCounter && glf.GetQueryObjectui64v && glf.GenQueries;
         if (s_dc.on) {
@@ -3239,7 +3265,8 @@ static void gl_dc_stamp(const GlDcEvent *ev)
     s_dc.n++;
 }
 
-static void gl_dc_pass_begun(GLsizei w, GLsizei h)
+static void gl_dc_pass_begun(GLsizei w, GLsizei h, const RhiRenderPassDesc *pass, bool stencil,
+                             bool readOnlyDepth)
 {
     if (s_dc.state != 1) {
         return;
@@ -3251,6 +3278,10 @@ static void gl_dc_pass_begun(GLsizei w, GLsizei h)
     GlDcEvent ev;
     memset(&ev, 0, sizeof(ev));
     ev.pass = (uint16_t)s_dc.passes;
+    ev.kind = GL_DC_START;
+    ev.w = s_dc.passW;
+    ev.h = s_dc.passH;
+    gl_dc_ops(&ev, pass, stencil, readOnlyDepth);
     gl_dc_stamp(&ev);
 }
 
@@ -3278,6 +3309,9 @@ static void gl_dc_draw(const GlCmdList *c, const GlPipeline *p, uint32_t count, 
     ev.depthTest = p->depthStencil.depthTest;
     ev.depthWrite = p->depthStencil.depthWrite && !c->readOnlyDepth;
     gl_dc_stamp(&ev);
+    if (s_dc.flush) {
+        glf.Flush(); /* ICO_RHI_GL_DRAW_CLOCK=flush: each draw rendered before the next */
+    }
 }
 
 typedef struct GlDcRow {
@@ -3313,8 +3347,8 @@ static void gl_dc_read(void)
     }
     uint32_t nr = 0, draws = 0;
     for (uint32_t i = 1; i < s_dc.n; i++) {
-        if (!s_dc.e[i].fs[0]) {
-            continue; /* a pass's start */
+        if (s_dc.e[i].kind != GL_DC_DRAW) {
+            continue; /* a pass's start or end */
         }
         draws++;
         const double ms = ts[i] >= ts[i - 1] ? (double)(ts[i] - ts[i - 1]) / 1e6 : 0.0;
@@ -3378,6 +3412,7 @@ static void gl_dc_read(void)
            (unsigned long long)s_dc.picture, draws, s_dc.passes,
            s_dc.n >= GL_DC_MAX ? " (the stamps' limit reached)" : "", span, top[0] ? top : "none",
            by[0] ? by : "none");
+    gl_dc_passes_line(ts);
 }
 
 void gl_draw_clock_frame(void)
@@ -3410,4 +3445,181 @@ static void gl_dc_shutdown(void)
     }
     memset(&s_dc, 0, sizeof(s_dc));
     s_dueN = 0;
+}
+
+/* ---------------------------------------- the draw clock: the passes' line
+ * A tile-based GPU bins a pass's draws and renders its tiles where the
+ * pass's work is flushed (the end of the pass, the next framebuffer's
+ * first work): stamps after each draw then differ by almost nothing, and
+ * the time lands at a pass's edges (rc16: 294 draws, 80.5 ms between the
+ * first and the last stamp, the draws' differences about 14 ms of it).
+ * Each pass gets a stamp at its start (after its framebuffer's bind, its
+ * clears and its load invalidation), after each draw and at its end
+ * (after its store invalidation, gl_pass_store_end); the line gives each
+ * pass's four spans: its start to its first draw, its first draw to its
+ * last, its last draw to its end, and its end to the next pass's start
+ * (where the next bind lands the work the end left), with the pass's load
+ * and store ops (c, d, s: colour, depth, stencil; L load, C clear, D
+ * DONT_CARE, R read-only; S store, D DONT_CARE).  ICO_RHI_GL_DRAW_CLOCK=
+ * flush (a release candidate's switch) calls glFlush after each sampled
+ * draw, so a driver that renders what a flush hands it puts each draw's
+ * tiles before the next stamp (the picture sampled is slower for it).
+ * The line:
+ *   draw clock passes: picture P (flush after each draw: yes|no): pass J
+ *   WxH c L/S d L/S s L/S, N draws: A + B + C + D ms; ...; the spans
+ *   summed: start to the first draw A, the draws B, the last draw to the
+ *   end C, the end to the next pass D */
+static char gl_dc_load_letter(RhiLoadOp op)
+{
+    return op == RHI_LOAD_CLEAR ? 'C' : op == RHI_LOAD_DONT_CARE ? 'D' : 'L';
+}
+
+static char gl_dc_store_letter(RhiStoreOp op)
+{
+    return op == RHI_STORE_DONT_CARE ? 'D' : 'S';
+}
+
+static void gl_dc_ops(GlDcEvent *ev, const RhiRenderPassDesc *pass, bool stencil,
+                      bool readOnlyDepth)
+{
+    char c[4] = "-/-", d[4] = "-/-", st[4] = "-/-";
+    if (pass && pass->colorCount) {
+        c[0] = gl_dc_load_letter(pass->color[0].load);
+        c[2] = gl_dc_store_letter(pass->color[0].store);
+    }
+    if (pass && pass->depth.texture.id) {
+        d[0] = gl_dc_load_letter(pass->depth.depthLoad);
+        d[2] = readOnlyDepth ? 'R' : gl_dc_store_letter(pass->depth.store);
+        if (stencil) {
+            st[0] = gl_dc_load_letter(pass->depth.stencilLoad);
+            st[2] = readOnlyDepth ? 'R' : gl_dc_store_letter(pass->depth.stencilStore);
+        }
+    }
+    snprintf(ev->ops, sizeof ev->ops, "c %s d %s s %s", c, d, st);
+}
+
+static void gl_dc_pass_end(void)
+{
+    if (s_dc.state != 1 || s_dc.passes == 0) {
+        return;
+    }
+    GlDcEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.pass = (uint16_t)s_dc.passes;
+    ev.kind = GL_DC_END;
+    ev.w = s_dc.passW;
+    ev.h = s_dc.passH;
+    gl_dc_stamp(&ev);
+}
+
+static double gl_dc_ms(const GLuint64 *ts, uint32_t a, uint32_t b)
+{
+    return ts[b] >= ts[a] ? (double)(ts[b] - ts[a]) / 1e6 : 0.0;
+}
+
+static void gl_dc_passes_line(const GLuint64 *ts)
+{
+    static char line[6144];
+    size_t at = 0;
+    double sum[4] = {0.0, 0.0, 0.0, 0.0};
+    line[0] = '\0';
+    for (uint32_t i = 0; i < s_dc.n; i++) {
+        if (s_dc.e[i].kind != GL_DC_START) {
+            continue;
+        }
+        const GlDcEvent *st = &s_dc.e[i];
+        uint32_t first = UINT32_MAX, last = UINT32_MAX, end = UINT32_MAX, next = UINT32_MAX;
+        uint32_t draws = 0;
+        for (uint32_t j = i + 1u; j < s_dc.n; j++) {
+            const GlDcEvent *e = &s_dc.e[j];
+            if (e->kind == GL_DC_START) {
+                next = j;
+                break;
+            }
+            if (e->kind == GL_DC_END && e->pass == st->pass) {
+                end = j;
+            } else if (e->kind == GL_DC_DRAW && e->pass == st->pass) {
+                first = first == UINT32_MAX ? j : first;
+                last = j;
+                draws++;
+            }
+        }
+        double span[4] = {0.0, 0.0, 0.0, 0.0};
+        const uint32_t closed = end != UINT32_MAX ? end : last;
+        if (first != UINT32_MAX) {
+            span[0] = gl_dc_ms(ts, i, first);
+            span[1] = gl_dc_ms(ts, first, last);
+            span[2] = end != UINT32_MAX ? gl_dc_ms(ts, last, end) : 0.0;
+        } else if (end != UINT32_MAX) {
+            span[2] = gl_dc_ms(ts, i, end);
+        }
+        if (next != UINT32_MAX) {
+            span[3] = gl_dc_ms(ts, closed != UINT32_MAX ? closed : i, next);
+        }
+        for (int k = 0; k < 4; k++) {
+            sum[k] += span[k];
+        }
+        if (at < sizeof line) {
+            const int w = snprintf(line + at, sizeof line - at,
+                                   "%spass %u %ux%u %s, %u draws: %.2f + %.2f + %.2f + %.2f ms",
+                                   at ? "; " : "", st->pass, st->w, st->h, st->ops, draws, span[0],
+                                   span[1], span[2], span[3]);
+            at += w > 0 ? (size_t)w : 0u;
+        }
+    }
+    GL_LOG("draw clock passes: picture %llu (flush after each draw: %s): %s; the spans summed: "
+           "start to the first draw %.2f, the draws %.2f, the last draw to the end %.2f, the end "
+           "to the next pass %.2f ms",
+           (unsigned long long)s_dc.picture, s_dc.flush ? "yes" : "no", line[0] ? line : "none",
+           sum[0], sum[1], sum[2], sum[3]);
+}
+
+/* ------------------------- OpenGL ES: the stencil read by the texture's mode
+ * g_gl.stencilByMode (gl_device.c gl_stencil_mode_limit): a depth-stencil
+ * texture's GL_DEPTH_STENCIL_TEXTURE_MODE switched where a draw binds it,
+ * to GL_STENCIL_INDEX for its stencil (RHI_ASPECT_STENCIL, no sampler: the
+ * texture's own NEAREST filters) and to GL_DEPTH_COMPONENT for its depth,
+ * on the draw's own unit right before the draw (the bind loop has just
+ * bound it there or found it bound).  The mode is left as the last draw
+ * set it: a switch at a pass's end through the scratch unit, with the
+ * texture still bound on the draw's unit, gave the fog's next read of it
+ * other bytes on llvmpipe (Mesa 25.0.7: rd_gles_ab's fx-vu-plain-0300
+ * replayed without texture views, SCENE apart over its geometry), the
+ * switch at the bind the same bytes as the view.  The backend's own depth read through a draw
+ * (gl_es_depth_draw) puts the depth mode back first (gl_ds_mode_depth) */
+static bool gl_ds_mode(const GlBindEntry *e, uint32_t pt)
+{
+    GlTexture *t = e->texId ? gl_get_texture((RhiTexture){e->texId}) : NULL;
+    if (!t) {
+        return false;
+    }
+    const uint8_t now = t->esDsMode ? t->esDsMode : (uint8_t)GL_DS_MODE_DEPTH;
+    if (now == e->dsMode) {
+        return false;
+    }
+    glf.ActiveTexture(GL_TEXTURE0 + pt);
+    glf.TexParameteri(e->target, GL_DEPTH_STENCIL_TEXTURE_MODE,
+                      e->dsMode == GL_DS_MODE_STENCIL ? GL_STENCIL_INDEX : GL_DEPTH_COMPONENT);
+    t->esDsMode = e->dsMode;
+    return true;
+}
+
+/* gl_internal.h: the texture in the depth mode before a read of its depth
+ * outside the bind loop (the scratch unit; the bind cache forgets every
+ * unit that holds it, so the next draw binds it again) */
+void gl_ds_mode_depth(GlTexture *t)
+{
+    if (!t || t->esDsMode != GL_DS_MODE_STENCIL) {
+        return;
+    }
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
+    glf.BindTexture(t->target, t->name);
+    glf.TexParameteri(t->target, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_DEPTH_COMPONENT);
+    glf.BindTexture(t->target, 0);
+    t->esDsMode = GL_DS_MODE_DEPTH;
+    for (uint32_t pt = 0; pt < GL_SHADOW_POINTS; pt++) {
+        if (s.texName[pt] == t->name) {
+            s.texName[pt] = 0;
+        }
+    }
 }
