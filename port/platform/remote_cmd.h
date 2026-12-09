@@ -277,6 +277,10 @@ typedef struct IcoRemoteSeen {
        the title's start, init_layout_texture, puts it back to 0), from the
        switch on, before the movie plays as while it plays */
     int attract;
+    /* the boot: no stage entered yet (stage_no 0, main.c's start, until the first stage switch;
+       the window's remote takes commands from its opening, about 0.1 to 1 s before it on the
+       phone): a title or new-game command waits for the title's stage */
+    int boot;
 } IcoRemoteSeen;
 
 /* the boy is in play: past the title, on the play layout, no movie, no

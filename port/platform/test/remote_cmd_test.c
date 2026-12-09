@@ -441,6 +441,21 @@ static void helpers(void)
     CHECK(ico_remote_go(ICO_RV_TITLE, &sign, &w) == ICO_RG_MENU, "title: a sign");
     CHECK(ico_remote_go(ICO_RV_TITLE, &titleLoad, &w) == ICO_RG_WAIT, "title: loading");
     CHECK(ico_remote_go(ICO_RV_TITLE, &play, &w) == ICO_RG_FAILED, "title: from play");
+    /* rc25 on the phone: the title command taken at Main tick 0, before the first stage switch
+       (stage 0), failed as "the game is past it"; the boot is waited for */
+    {
+        IcoRemoteSeen boot = seen(0, 0, 0, 0, 0, 0, 0, 0);
+        boot.boot = 1;
+        w = NULL;
+        CHECK(ico_remote_go(ICO_RV_TITLE, &boot, &w) == ICO_RG_WAIT && w != NULL &&
+                  strstr(w, "boot") != NULL,
+              "title: the boot before the first stage is waited for, not failed (%s)",
+              w != NULL ? w : "");
+        w = NULL;
+        CHECK(ico_remote_go(ICO_RV_NEW_GAME, &boot, &w) == ICO_RG_WAIT && w != NULL &&
+                  strstr(w, "boot") != NULL,
+              "new-game: the boot is not the new game (%s)", w != NULL ? w : "");
+    }
 
     CHECK(ico_remote_go(ICO_RV_PLAY, &opening, &w) == ICO_RG_START, "play: opening");
     CHECK(ico_remote_go(ICO_RV_PLAY, &menu, &w) == ICO_RG_MENU, "play: the menu (New Game)");
