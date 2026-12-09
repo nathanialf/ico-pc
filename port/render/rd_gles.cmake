@@ -269,6 +269,15 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              "fog: depth path local")
         endif()
     endforeach()
+    # ICO_RHI_GL_LOCAL_READ=noncoherent (gl_es_local.c, the QCOM form) on a
+    # driver without GL_QCOM_shader_framebuffer_fetch_noncoherent (llvmpipe):
+    # the local read off naming it, the fog in place
+    if(TEST rd_fog)
+        ico_rd_gles_twin(rd_fog _gles_tiler_noncoherent "ICO_GL_FAKE_VENDOR_ID=5143"
+                         "ICO_GL_FAKE_INVALIDATE=clear" "ICO_RHI_GL_LOCAL_READ=noncoherent"
+                         CHECK "rhi_gl: local read: off \\(ICO_RHI_GL_LOCAL_READ=noncoherent without GL_QCOM_shader_framebuffer_fetch_noncoherent\\)"
+                         "fog: depth path inplace")
+    endif()
     # the replacements' twins (port/rhi/gl/gl_es_fall.c; BACKENDS.md "OpenGL
     # ES"): each fake alone on rd_layout, rd_interp and rd_fog, then every
     # one at once (with no dual-source blend, texture view or timer query
@@ -430,6 +439,27 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DB_REGEX=${_lr}"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_local_ab.cmake")
         set_tests_properties(rd_gles_local_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 900
+                             LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_gles_text_fix_ab (the same script): the ES texts as written
+        # (and the script's run without the local read) against
+        # ICO_RHI_GL_TEXT_FIX=both (port/rhi/gl/gl_es_fix.c) on
+        # lists/gles_text_fix.txt at 3x, every target byte for byte, the
+        # rewrite logged and the crack straight self-test passing with it
+        set(_tf "ICO_RHI_GL_TEXT_FIX: the ES texts' texelFetchOffset calls written as texelFetch\\(P \\+ offset\\) on, their integer mix by a bool vector as a selecting function on$<SEMICOLON>crack straight: self-test of crack_straight_22_ps and crack_straight_32_ps against crack_fill_ps whole: passed")
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/text_fix_ab")
+        add_test(NAME rd_gles_text_fix_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_text_fix.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/text_fix_ab"
+                         "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>3x"
+                         "-DA_ENV=ICO_RD_LATE_PASS=0"
+                         "-DB_ENV=ICO_RD_LATE_PASS=0$<SEMICOLON>ICO_RHI_GL_TEXT_FIX=both"
+                         "-DB_REGEX=${_tf}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_local_ab.cmake")
+        set_tests_properties(rd_gles_text_fix_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         # rd_gles_ab_record_check: the in-play record check

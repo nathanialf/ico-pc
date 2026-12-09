@@ -136,6 +136,7 @@ int main(void)
                                         "GL_EXT_disjoint_timer_query",
                                         "GL_OES_viewport_array",
                                         "GL_KHR_parallel_shader_compile",
+                                        "GL_QCOM_shader_framebuffer_fetch_noncoherent",
                                         NULL};
     unsigned optional = 99, absent = 0;
     CHECK(load(3, 2, ext32, NULL, &optional, &absent), "3.2: the load failed");
@@ -153,6 +154,7 @@ int main(void)
     NAMED(GetQueryObjectui64v, "glGetQueryObjectui64vEXT");
     NAMED(ViewportIndexedf, "glViewportIndexedfOES");
     NAMED(MaxShaderCompilerThreadsKHR, "glMaxShaderCompilerThreadsKHR");
+    NAMED(FramebufferFetchBarrierQCOM, "glFramebufferFetchBarrierQCOM");
     NAMED(GetQueryObjectuiv, "glGetQueryObjectuiv");
     /* the replacements' (gl_es_fall.c): the buffers' copies sent, the
        vertex textures' bases */
@@ -166,7 +168,8 @@ int main(void)
     NONE(MinSampleShading);
     NONE(DrawElementsInstancedBaseVertexBaseInstance);
     CHECK(!asked("glProvokingVertex") && !asked("glDrawBuffer") && !asked("glGetTexImage") &&
-              !asked("glViewportIndexedf") && !asked("glMaxShaderCompilerThreadsKHRKHR"),
+              !asked("glViewportIndexedf") && !asked("glMaxShaderCompilerThreadsKHRKHR") &&
+              !asked("glFramebufferFetchBarrierQCOMQCOM"),
           "a GLES_N name or a doubled suffix asked of the driver");
 
     /* 3.1, the EXT and KHR extensions */
@@ -187,6 +190,7 @@ int main(void)
     NONE(TextureView);
     NONE(QueryCounter);
     NONE(ViewportIndexedf);
+    NONE(FramebufferFetchBarrierQCOM);
     CHECK(optional >= 4, "3.1 EXT: %u optional entries missing (views, timer, viewport...)",
           optional);
     CHECK(!asked("glCopyImageSubData"), "3.1: the 3.2 core name asked");

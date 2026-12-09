@@ -592,6 +592,20 @@ instead of `RHI_BACKEND_OPENGL`.
   against 26.45 and 50.33, and 13.12 / 15.00 MB of depth and stencil loaded / stored against
   20.00 / 20.00. `ICO_RHI_GL_LOCAL_READ=0` (a release candidate's A/B) turns it off before the
   self-test; `rd_gles_local_ab` holds the pictures to the same bytes without it.
+  `ICO_RHI_GL_LOCAL_READ=noncoherent` takes `GL_QCOM_shader_framebuffer_fetch_noncoherent`
+  instead (the same shader texts): `GL_FRAMEBUFFER_FETCH_NONCOHERENT_QCOM` enabled for the run,
+  `rhi_cmd_local_read_barrier` a `glFramebufferFetchBarrierQCOM` where Vulkan's by-region barrier
+  is (a read of a sample touched earlier in the same pass is undefined until one, the Khronos
+  registry's `QCOM_shader_framebuffer_fetch_noncoherent.txt`), and the self-test's two colour
+  reads in two draws with a barrier before each; a driver without the extension keeps the local
+  read off and names it (`rd_fog_gles_tiler_noncoherent`).
+- The ES texts' rewrite, `ICO_RHI_GL_TEXT_FIX=fetch|mix|both` (a release candidate's A/B,
+  `gl_es_fix.c`): before a text is compiled, `texelFetchOffset(s, P, lod, offset)` written as
+  `texelFetch(s, (P) + (offset), lod)` and an integer `mix` by a bool vector as a function of the
+  text's own selecting each component, the values the GLSL ES 3.20 specification gives either
+  form (sections 8.9.2 and 8.3). A self-test that fails on a driver with the texts as written
+  and passes with one of them names the construct that driver gets wrong; the first rewritten
+  text and its counts are logged. `rd_gles_text_fix_ab` holds the pictures to the same bytes.
 - The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):
   ...` names, yes or no, the extensions that would let a pass read its own colour, depth or
   stencil in place (the framebuffer fetch families), keep a pass in tile memory

@@ -5,14 +5,23 @@
  * inout output 0, the depth by GL_ARM_shader_framebuffer_fetch_depth_stencil's
  * gl_LastFragDepthARM).
  *
- * The coherent form only: each read sees every earlier primitive's write
- * to its pixel, the draw's own included, in rasterization order, as
+ * The coherent form by default: each read sees every earlier primitive's
+ * write to its pixel, the draw's own included, in rasterization order, as
  * Vulkan's local read after its by-region barrier does, so
- * rhi_cmd_local_read_barrier stays a no-op (gl_cmd.c).  A driver with only
- * the non-coherent forms (GL_EXT_shader_framebuffer_fetch_non_coherent,
- * GL_QCOM_shader_framebuffer_fetch_noncoherent) needs a barrier between
- * overlapping draws and a layout qualifier in every text: not taken (off,
- * its reason in the line).
+ * rhi_cmd_local_read_barrier stays a no-op (gl_cmd.c).
+ * ICO_RHI_GL_LOCAL_READ=noncoherent (a release candidate's A/B: the
+ * coherent form may cost a tile-based driver its own order) takes
+ * GL_QCOM_shader_framebuffer_fetch_noncoherent instead, the same shader
+ * texts: GL_FRAMEBUFFER_FETCH_NONCOHERENT_QCOM enabled for the run, a read
+ * of a sample touched earlier in the same pass undefined until
+ * glFramebufferFetchBarrierQCOM (the Khronos registry's
+ * QCOM_shader_framebuffer_fetch_noncoherent.txt), which
+ * rhi_cmd_local_read_barrier calls where Vulkan's by-region barrier is: the
+ * passes' own discipline (Vulkan's input attachments read nothing of the
+ * same draw's earlier primitives either, RhiLimits.rasterOrderAttachment
+ * false here), so the same picture.  The self-test then draws each of the
+ * two colour reads alone with a barrier before it.  A driver with only the
+ * non-coherent forms is not taken by default (off, its reason in the line).
  *
  * Held to a start-up self-test on the device (an 8 x 8 RGBA8 target with a
  * D32F_S8 depth of the backend's own, made and deleted here): a draw
@@ -35,6 +44,7 @@
 #define LR_SIZE 8u
 #define LR_FETCH "GL_EXT_shader_framebuffer_fetch"
 #define LR_DEPTH "GL_ARM_shader_framebuffer_fetch_depth_stencil"
+#define LR_NC "GL_QCOM_shader_framebuffer_fetch_noncoherent"
 
 static const char s_vs[] = "#version 310 es\n"
                            "void main()\n"
@@ -116,7 +126,8 @@ static void lr_draw(GLuint ppo, GLuint fs, GLuint vs, GLsizei vertices)
 }
 
 /* the self-test's draws and reads; true when every texel is right */
-static bool lr_run(GLuint vs, GLuint fill, GLuint colour, GLuint depth, char *why, size_t whySize)
+static bool lr_run(GLuint vs, GLuint fill, GLuint colour, GLuint depth, bool nc, char *why,
+                   size_t whySize)
 {
     GLuint tex[2] = {0, 0}, fbo = 0, ppo = 0, vao = 0;
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
@@ -151,7 +162,16 @@ static bool lr_run(GLuint vs, GLuint fill, GLuint colour, GLuint depth, char *wh
         lr_draw(ppo, fill, vs, 3);
         glf.Disable(GL_DEPTH_TEST);
         glf.DepthMask(GL_FALSE);
-        lr_draw(ppo, colour, vs, 6); /* two triangles over each other: + 2 */
+        if (nc) {
+            /* two draws, a barrier before each read: + 2 */
+            glf.FramebufferFetchBarrierQCOM();
+            lr_draw(ppo, colour, vs, 3);
+            glf.FramebufferFetchBarrierQCOM();
+            lr_draw(ppo, colour, vs, 3);
+            glf.FramebufferFetchBarrierQCOM();
+        } else {
+            lr_draw(ppo, colour, vs, 6); /* two triangles over each other: + 2 */
+        }
         glf.ReadPixels(0, 0, LR_SIZE, LR_SIZE, GL_RGBA, GL_UNSIGNED_BYTE, got[0]);
         /* the depth test on, ALWAYS, no write: as the backend draws a
            depth-reading pipeline (gl_cmd.c gl_want_raster; Mesa's llvmpipe
@@ -186,8 +206,9 @@ static bool lr_run(GLuint vs, GLuint fill, GLuint colour, GLuint depth, char *wh
             const uint8_t *h = got[0] + i * 4u;
             snprintf(why, whySize,
                      "the self-test's colour read failed at (%u, %u): %02X%02X%02X%02X for "
-                     "%02X%02X%02X%02X (two reads in one draw)",
-                     x, y, h[0], h[1], h[2], h[3], c[0], c[1], c[2], c[3]);
+                     "%02X%02X%02X%02X (%s)",
+                     x, y, h[0], h[1], h[2], h[3], c[0], c[1], c[2], c[3],
+                     nc ? "two draws, a barrier before each" : "two reads in one draw");
             ok = false;
         } else if (gotBits != bits) {
             snprintf(why, whySize, "the self-test's depth read failed at (%u, %u): %08X for %08X",
@@ -203,9 +224,15 @@ bool gl_es_local_read_test(char *why, size_t whySize)
     if (whySize) {
         why[0] = '\0';
     }
+    g_gl.localNonCoherent = false;
     const char *e = getenv("ICO_RHI_GL_LOCAL_READ");
     if (e && e[0] == '0') {
         snprintf(why, whySize, "ICO_RHI_GL_LOCAL_READ=0");
+        return false;
+    }
+    const bool nc = e && strcmp(e, "noncoherent") == 0;
+    if (nc && (!gl_has_extension(LR_NC) || !glf.FramebufferFetchBarrierQCOM)) {
+        snprintf(why, whySize, "ICO_RHI_GL_LOCAL_READ=noncoherent without %s", LR_NC);
         return false;
     }
     const bool fetch = gl_has_extension(LR_FETCH), depth = gl_has_extension(LR_DEPTH);
@@ -228,7 +255,10 @@ bool gl_es_local_read_test(char *why, size_t whySize)
         fill ? lr_program(GL_FRAGMENT_SHADER, s_colour, why, whySize, "colour read") : 0u;
     const GLuint depthFs =
         colour ? lr_program(GL_FRAGMENT_SHADER, s_depth, why, whySize, "depth read") : 0u;
-    bool ok = depthFs != 0u && lr_run(vs, fill, colour, depthFs, why, whySize);
+    if (nc) {
+        glf.Enable(GL_FRAMEBUFFER_FETCH_NONCOHERENT_QCOM);
+    }
+    bool ok = depthFs != 0u && lr_run(vs, fill, colour, depthFs, nc, why, whySize);
     const GLuint progs[4] = {vs, fill, colour, depthFs};
     for (int i = 0; i < 4; i++) {
         if (progs[i]) {
@@ -240,6 +270,11 @@ bool gl_es_local_read_test(char *why, size_t whySize)
         snprintf(why, whySize, "GL error 0x%04x in the self-test", (unsigned)err);
         ok = false;
     }
+    if (nc && !ok) {
+        glf.Disable(GL_FRAMEBUFFER_FETCH_NONCOHERENT_QCOM);
+        (void)lr_error();
+    }
+    g_gl.localNonCoherent = nc && ok;
     return ok;
 }
 
