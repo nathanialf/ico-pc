@@ -917,7 +917,8 @@ bool gl_binprog_on(void);
 #define GL_ES_FALL_VERTEX_BLOCKS RHI_GL_ES_FALL_VERTEX_BLOCKS
 #define GL_ES_FALL_BUFFER_COPIES (1u << 8)
 /* the vertex textures as buffer textures over the buffers themselves (no
- * copies: ICO_RHI_GL_BUFFER_TEX=1, a release candidate's A/B), and the VU
+ * copies: where the blocks are replaced and the context has texture
+ * buffers), and the VU
  * record alone read through one where the vertex storage blocks suffice
  * (ICO_RHI_GL_RECORD_TEX=1); gl_es_fall.c gl_es_fall_switches */
 #define GL_ES_FALL_BUFFER_TEX (1u << 9)

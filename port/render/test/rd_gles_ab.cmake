@@ -59,7 +59,9 @@ if(ndumps EQUAL 0)
 endif()
 
 set(env_gl ICO_RHI_BACKEND=opengl ICO_GL_FAKE_PROVOKING_LAST=1 ${GL_ENV})
-set(env_es ICO_RHI_BACKEND=opengles ICO_GL_EXPECT_CONTEXT=es3.2 ${ES_ENV})
+# the VU pre-pass forced on (OpenGL ES's default is off): ES_ENV, after it,
+# can name ICO_RD_VU_PREPASS itself (rd_gles_ab_prepass_default: empty)
+set(env_es ICO_RHI_BACKEND=opengles ICO_GL_EXPECT_CONTEXT=es3.2 ICO_RD_VU_PREPASS=on ${ES_ENV})
 set(re_gl "rhi_gl: driver: OpenGL version \"[^\n]*; context made: OpenGL 4\\.[0-9] core")
 set(re_notgl "context made: OpenGL ES")
 set(re_gllast "rhi_gl: ICO_GL_FAKE_PROVOKING_LAST=1: flat attributes from the triangle's last vertex")

@@ -72,6 +72,7 @@ static struct {
     int lastWhy;
     bool said[RD_CRS_WHY_COUNT], firstSaid[RD_CRS_COUNT];
     char stateSaid[480];
+    char apart[384]; /* a failed self-test's texels apart by block (csApart) */
 } s_cs = {.env = -1};
 
 static struct {
@@ -515,6 +516,7 @@ typedef struct CsOut {
     int badArm;      /* 1 the split, 2 the reference again */
     uint8_t got[4], want[4];
     uint64_t inside, texels;
+    char apart[384]; /* the split's texels apart by block (csApart), "" none */
 } CsOut;
 
 /* block b's draw: its entry, its mode, its DrawCB */
@@ -528,6 +530,8 @@ static void blockCb(uint32_t b, IcoDrawCB *cb, int *e)
     cb->param[3] = 0.0f;
     cb->mode[0] = csMode(b % CS_MODES);
 }
+
+static void csApart(uint8_t *const back[3], const uint32_t rp[3], CsOut *o);
 
 static void csRun(bool sabotage, CsOut *o)
 {
@@ -697,6 +701,9 @@ static void csRun(bool sabotage, CsOut *o)
     }
     if (!o->why) {
         o->texels = (uint64_t)CS_W * CS_H;
+        if (o->bad >= 0 && o->badArm == 1) {
+            csApart(back, rp, o);
+        }
     }
     if (m) {
         rhi_unmap_buffer(up);
@@ -723,6 +730,7 @@ bool rd__crack_straight_selftest(void)
 {
     s_cs.test = 0;
     s_cs.words[0] = '\0';
+    s_cs.apart[0] = '\0';
     if (!g_rd.inited || !g_rd.hasDevice || s_cs.lost > 0 || !wanted()) {
         stateNote(); /* not asked here: nothing made, nothing to check */
         return true;
@@ -748,6 +756,7 @@ bool rd__crack_straight_selftest(void)
             memset(&o, 0, sizeof(o));
             o.bad = -1;
             csRun(sabotage, &o);
+            snprintf(s_cs.apart, sizeof(s_cs.apart), "%s", o.apart);
             if (!o.why && o.bad < 0 && o.inside == 0) {
                 o.why = "no texel inside: the path did not run";
             }
@@ -775,6 +784,48 @@ bool rd__crack_straight_selftest(void)
     rd__log("crack straight: self-test of crack_straight_22_ps and crack_straight_32_ps against "
             "crack_fill_ps whole: %s",
             s_cs.words);
+    if (s_cs.test == 2 && s_cs.apart[0]) {
+        rd__log("crack straight: self-test's texels apart by block (entry, mode): %s", s_cs.apart);
+    }
     stateNote();
     return s_cs.test != 2;
+}
+
+/* a failed split's texels apart from crack_fill_ps's, block by block: how
+ * many, how many of them the split left the texel's own colour (its early
+ * leave or no end found) where the fill took an end's, and how many the
+ * fill left its own; the texel's colour is the snapshot's (csHash), the
+ * reference the arm 0 read-back */
+static void csApart(uint8_t *const back[3], const uint32_t rp[3], CsOut *o)
+{
+    size_t at = 0;
+    o->apart[0] = '\0';
+    for (uint32_t b = 0; b < CS_BLOCKS; b++) {
+        uint32_t n = 0, splitOwn = 0, fillOwn = 0;
+        for (uint32_t y = 0; y < CS_H; y++) {
+            for (uint32_t x = b * CS_BW; x < (b + 1u) * CS_BW; x++) {
+                const uint8_t *r0 = back[0] + (size_t)y * rp[0] + x * 4u;
+                const uint8_t *r1 = back[1] + (size_t)y * rp[1] + x * 4u;
+                if (memcmp(r0, r1, 4) == 0) {
+                    continue;
+                }
+                n++;
+                uint8_t own[4];
+                for (uint32_t ch = 0; ch < 4u; ch++) {
+                    own[ch] = (uint8_t)(csHash(x * 4u + ch, y, 0x3C6EF372u) >> 24);
+                }
+                splitOwn += memcmp(r1, own, 3) == 0 ? 1u : 0u;
+                fillOwn += memcmp(r0, own, 3) == 0 ? 1u : 0u;
+            }
+        }
+        const int w = snprintf(o->apart + at, sizeof(o->apart) - at,
+                               "%sblock %u (%s, mode %u) %u apart, %u the split's own, %u the "
+                               "fill's own",
+                               b ? "; " : "", b, kName[b / CS_MODES], csMode(b % CS_MODES), n,
+                               splitOwn, fillOwn);
+        if (w < 0 || (size_t)w >= sizeof(o->apart) - at) {
+            break;
+        }
+        at += (size_t)w;
+    }
 }

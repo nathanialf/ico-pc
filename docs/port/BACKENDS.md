@@ -541,17 +541,29 @@ instead of `RHI_BACKEND_OPENGL`.
   the VU record drawn into render targets, the tests' `ICO_GL_FAKE_VERTEX_SSBO=0` (the same
   bytes) on a phone.
 - The vertex textures as buffer textures (`port/rhi/gl/gl_es_fall.c`, OpenGL ES 3.2's
-  `glTexBuffer`; a release candidate's A/B each, logged at the start):
-  `ICO_RHI_GL_BUFFER_TEX=1`, where the vertex storage blocks are replaced, reads each replaced
-  block through a `usamplerBuffer` over the buffer itself (`texelFetch` at the bound range's first
-  element plus the index; a buffer wider than `GL_MAX_TEXTURE_BUFFER_SIZE` through a window from
-  that element): no copies into RGBA32UI 2D textures and no stale ranges to track. On the Adreno
-  640 the 2D form (`ICO_RHI_GL_VERTEX_BLOCKS=0`) drew wrong geometry at the title and uploaded
-  about 13.7 MB a replay. `ICO_RHI_GL_RECORD_TEX=1`, where the blocks are not replaced, reads the
-  VU record's block (`vu_rec_buf`) alone that way in the draws that read it, the other blocks
-  kept, and adds `GL_TEXTURE_FETCH_BARRIER_BIT` to the record stores' barrier: the record read
-  through the texture path in place of the storage path. Both are the same bytes
-  (`rd_gles_ab_record_tex`, `rd_gles_ab_buffer_tex`).
+  `glTexBuffer`): where the vertex storage blocks are replaced, each replaced block is read through
+  a `usamplerBuffer` over the buffer itself (`texelFetch` at the bound range's first element plus
+  the index; a buffer wider than `GL_MAX_TEXTURE_BUFFER_SIZE` through a window from that element):
+  no copies, no stale ranges to track (`rhi_gl: OpenGL ES replacement: vertex storage blocks: ...
+  through buffer textures over the buffers themselves ...`). On the Adreno 640
+  (`ICO_RHI_GL_VERTEX_BLOCKS=0`) the earlier form, the written ranges copied into RGBA32UI 2D
+  textures (about 13.7 MB a replay), drew wrong geometry at the title, the buffer textures the
+  right pictures. A context without texture buffers (OpenGL ES 3.1, or the tests'
+  `ICO_GL_FAKE_NO_TEXTURE_BUFFER=1`) keeps the 2D textures and their copies, its line naming why.
+  `ICO_RHI_GL_RECORD_TEX=1` (a release candidate's A/B), where the blocks are not replaced, reads
+  the VU record's block (`vu_rec_buf`) alone that way and adds `GL_TEXTURE_FETCH_BARRIER_BIT` to
+  the record stores' barrier; on the Adreno 640 it changed neither the frame rate nor the GPU time
+  at the title. The same bytes (`rd_gles_ab_record_tex`, `rd_gles_ab_buffer_tex`,
+  `rd_gles_ab_fall` for the 2D form).
+- The VU pre-pass is off by default on OpenGL ES (`gl_device.c` `gl_es_prepass_limit`, through
+  `RhiLimits.vuPrepassOff`: `rd: VU pre-pass: off by the device table (OpenGL ES: off by default,
+  ...)`). Measured on the Adreno 640 at the title: 26.6 fps and 37.0 ms of GPU time a picture
+  without it, 19.0 fps and 51.7 ms with it, the render thread 16 ms against 47; the main draws
+  that read the record cost about 29 ms in list 0 against 10 ms evaluating the VU program
+  themselves, with the record read as a storage block or a buffer texture, stored by the vertex
+  shaders or drawn into render targets alike. The cause is not found. `ICO_RD_VU_PREPASS=1` (a
+  release candidate's measurement) draws with it; the OpenGL ES tests force it on
+  (`ICO_RD_VU_PREPASS=on`) but `rd_gles_ab_prepass_default`.
 - The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):
   ...` names, yes or no, the extensions that would let a pass read its own colour, depth or
   stencil in place (the framebuffer fetch families), keep a pass in tile memory

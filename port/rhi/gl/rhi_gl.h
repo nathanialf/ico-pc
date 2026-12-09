@@ -73,7 +73,8 @@ typedef struct RhiGlEsFallCounts {
     unsigned used;
     uint32_t noperspective, vertexBlocks;
     uint64_t bufferBytes, textureBytes;
-    uint32_t btexWindows; /* buffer textures' ranges set past the first (ICO_RHI_GL_BUFFER_TEX) */
+    uint32_t
+        btexWindows; /* buffer textures' ranges set past the first (the replaced vertex blocks) */
 } RhiGlEsFallCounts;
 
 void rhi_gl_es_fall_counts(RhiGlEsFallCounts *out);
