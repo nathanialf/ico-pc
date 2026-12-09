@@ -343,8 +343,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   D32F_S8 bit for bit, and every colour format's read-back and copy to a buffer at a wide pitch.
   Its stencil view cell (every profile) makes a sampled D32F_S8 texture and checks
   `RhiLimits.stencilView` against the start's probe; `rhi_gles_stencil_view_refused`
-  (`ICO_GL_FAKE_STENCIL_VIEW=refused`, a driver that refuses the view) checks the limit off from
-  the start with no debug output error. `rhi_gles_gl_calls` (`ICO_GL_FAKE_CALLS_MS=0`, the GL
+  (`ICO_GL_FAKE_STENCIL_VIEW=refused`, a driver that refuses the view) checks the limit on from
+  the start through the texture's own stencil mode with no debug output error, and
+  `rhi_gles_stencil_view_refused_mode_off` (`ICO_RHI_GL_STENCIL_MODE=0` with it) the limit off. `rhi_gles_gl_calls` (`ICO_GL_FAKE_CALLS_MS=0`, the GL
   calls' line at every picture) wants the swapchain cell's presents to write the render thread's
   GL calls by class with a read-back counted. `rhi_gles_storage_read` wants the storage read
   self-test's line at the first present "the same" (`gl_es_read.c`: three rounds of 4096 values

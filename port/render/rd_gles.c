@@ -16,8 +16,9 @@ int rd_gles_choices_line(char *buf, size_t size, bool everyCorner, bool dual, bo
         dual ? "one pass (GL_EXT_blend_func_extended)"
              : "in two passes (no GL_EXT_blend_func_extended: the _nodual twins)",
         uintView ? "on" : "off (no texture view extension: the profile's UINT views off)",
-        stencilView ? "through a view"
-                    : "off (no texture view extension: the profile's shadowOne off)");
+        stencilView ? "on (a view, or the texture's own stencil mode: the backend's stencil view "
+                      "line says which)"
+                    : "off (no view and no stencil mode: the profile's shadowOne off)");
 }
 
 void rd__gles_line(bool everyCorner)

@@ -63,6 +63,9 @@ static bool gl_env_on(const char *name)
     return v && v[0] && v[0] != '0';
 }
 
+static void gl_es_tile_exts_note(void); /* the file's end */
+static void gl_stencil_mode_limit(RhiLimits *o, const char *noView);
+
 /* ------------------------------------------------------------- queries */
 bool gl_has_extension(const char *name)
 {
@@ -604,6 +607,7 @@ static void gl_fill_limits(void)
     }
     gl_stencil_view_limit(o);
     gl_es_text_exts_note();
+    gl_es_tile_exts_note();
 }
 
 /* --------------------------------------------------------- frame model */
@@ -2054,11 +2058,16 @@ bool rhi_gl_es_reads_depth(void)
 static void gl_stencil_view_limit(RhiLimits *o)
 {
     if (!o->stencilView) {
+        gl_stencil_mode_limit(o, "no texture view extension");
         return;
     }
     char why[200];
     o->stencilView = gl_stencil_view_probe(why, sizeof why);
     if (!o->stencilView) {
+        if (gl_profile_es()) {
+            gl_stencil_mode_limit(o, why);
+            return;
+        }
         GL_LOG_DIRECT("stencil view: off: %s; the shadow count takes the seven stencil-tested "
                       "draws (the same picture)",
                       why);
@@ -2153,4 +2162,90 @@ static void gl_es_vertex_stores(RhiLimits *o)
                   "bindings %d)",
                   o->vertexStores ? "on: the VU record written by the vertex shaders" : why,
                   g_gl.vertexStorageBlocks, (unsigned)GL_ES_VERTEX_STORAGE_NEEDED, (int)bindings);
+}
+
+/* OpenGL ES: the extensions that would let a pass read its own attachments
+ * in place on a tile-based GPU (the colour, the depth and the stencil by
+ * framebuffer fetch), view a packed depth-stencil's stencil, keep a pass in
+ * tile memory across a flush, or render multisampled into a single-sampled
+ * texture, as the driver lists them: what of Vulkan's in-place reads
+ * (the fog in place, the stencil view of the shadow count, the read-only
+ * depth pass) this device could take on OpenGL ES (docs/port/BACKENDS.md
+ * "OpenGL ES: the passes after list 0") */
+static void gl_es_tile_exts_note(void)
+{
+    if (!gl_profile_es()) {
+        return;
+    }
+    static const char *const kExt[] = {"GL_EXT_shader_framebuffer_fetch",
+                                       "GL_EXT_shader_framebuffer_fetch_non_coherent",
+                                       "GL_ARM_shader_framebuffer_fetch",
+                                       "GL_ARM_shader_framebuffer_fetch_depth_stencil",
+                                       "GL_QCOM_shader_framebuffer_fetch_noncoherent",
+                                       "GL_QCOM_shader_framebuffer_fetch_rate",
+                                       "GL_QCOM_tiled_rendering",
+                                       "GL_QCOM_frame_extrapolation",
+                                       "GL_EXT_shader_pixel_local_storage",
+                                       "GL_EXT_shader_pixel_local_storage2",
+                                       "GL_OES_texture_view",
+                                       "GL_EXT_texture_view",
+                                       "GL_OES_texture_stencil8",
+                                       "GL_EXT_multisampled_render_to_texture",
+                                       "GL_EXT_multisampled_render_to_texture2",
+                                       "GL_EXT_discard_framebuffer",
+                                       "GL_QCOM_render_shared_exponent",
+                                       "GL_EXT_depth_clamp"};
+    char line[1100];
+    size_t n = 0;
+    for (size_t i = 0; i < sizeof kExt / sizeof kExt[0] && n < sizeof line; i++) {
+        const int k = snprintf(line + n, sizeof line - n, "%s%s %s", i ? ", " : "", kExt[i],
+                               gl_has_extension(kExt[i]) ? "yes" : "no");
+        n += k > 0 ? (size_t)k : 0u;
+    }
+    GLint count = 0;
+    glf.GetIntegerv(GL_NUM_EXTENSIONS, &count);
+    GL_LOG("OpenGL ES tile extensions offered (%d extensions in all): %s", (int)count, line);
+}
+
+/* OpenGL ES without a view of a depth-stencil storage (no
+ * GL_EXT_texture_view or GL_OES_texture_view, or a driver that refuses the
+ * view): the stencil read through the texture itself, its
+ * GL_DEPTH_STENCIL_TEXTURE_MODE (core in OpenGL ES 3.1) switched to
+ * GL_STENCIL_INDEX where a draw binds its stencil and back where one binds
+ * its depth (gl_cmd.c gl_ds_mode), held to the start's probe
+ * (gl_resource.c gl_stencil_mode_probe).  RhiLimits.stencilView on: the
+ * shadow count's one draw where the renderer's check finds it equal to
+ * the seven draws (rd_shadow_selftest.c), the Vulkan backend's count (the
+ * Adreno 640 under Vulkan: the count's own pass 0.01 ms with no draws,
+ * against the seven draws' full-size pass and its reduction under OpenGL
+ * ES, rc16).  ICO_RHI_GL_STENCIL_MODE=0 (a release candidate's switch)
+ * keeps the seven draws */
+static void gl_stencil_mode_limit(RhiLimits *o, const char *noView)
+{
+    o->stencilView = false;
+    g_gl.stencilByMode = false;
+    if (!gl_profile_es()) {
+        return;
+    }
+    const char *e = getenv("ICO_RHI_GL_STENCIL_MODE");
+    if (e && strcmp(e, "0") == 0) {
+        GL_LOG_DIRECT("stencil view: off (%s; the texture's own stencil mode switched off by "
+                      "ICO_RHI_GL_STENCIL_MODE=0): the shadow count takes the seven "
+                      "stencil-tested draws (the same picture)",
+                      noView);
+        return;
+    }
+    char why[200];
+    if (!gl_stencil_mode_probe(why, sizeof why)) {
+        GL_LOG_DIRECT("stencil view: off (%s; the texture's own stencil mode: %s): the shadow "
+                      "count takes the seven stencil-tested draws (the same picture)",
+                      noView, why);
+        return;
+    }
+    o->stencilView = true;
+    g_gl.stencilByMode = true;
+    GL_LOG_DIRECT("stencil view: on by the texture's own mode (%s: GL_DEPTH_STENCIL_TEXTURE_MODE "
+                  "switched to the stencil index where a draw reads the stencil, back to the "
+                  "depth where one reads the depth, probed at the start)",
+                  noView);
 }

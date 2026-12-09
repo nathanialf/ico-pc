@@ -69,6 +69,8 @@
 
 RdContext g_rd;
 
+static void sceneScaleEnv(RdSettings *st); /* the file's end */
+
 static RdHostCall s_hostCall;
 static RdReplayGate s_replayGate; /* rd_set_replay_gate: Frame rate Original's skip */
 static int s_origBusyBy;          /* rd_original_busy_by: the gate's busy, by what (game thread) */
@@ -1802,6 +1804,7 @@ static void initCommon(uint32_t gsW, uint32_t gsH, const RdSettings *settings)
     if (settings) {
         g_rd.settings = *settings;
     }
+    sceneScaleEnv(&g_rd.settings); /* ICO_RD_SCENE_SCALE (a release candidate's switch) */
     g_rd.textures = calloc(RD_MAX_TEXTURES, sizeof(RdTexRec));
     g_rd.meshes = calloc(RD_MAX_MESHES, sizeof(RdMeshRec));
     g_rd.recIndex = -1;
@@ -2569,6 +2572,7 @@ void rd_begin_frame(void)
         const bool aaChanged = g_rd.settings.antiAlias != g_rd.pendingSettings.antiAlias;
         rd__tone_log(&g_rd.settings, &g_rd.pendingSettings); /* from the next present */
         g_rd.settings = g_rd.pendingSettings;
+        sceneScaleEnv(&g_rd.settings);
         g_rd.settingsPending = false;
         if (packOff) {
             rdtex_revert_replacements();
@@ -3553,4 +3557,38 @@ const RdStats *rd_get_stats(void)
     RdStats *s = rd__stats_here();
     s->pipelines = rd__pipeline_count();
     return s;
+}
+
+/* ICO_RD_SCENE_SCALE=<1..8> (a release candidate's switch; tools/phone_run.py
+ * sets no resolution): the scene drawn at that factor of the GS size
+ * whatever the Resolution row says (RdSettings.sceneScale, sceneWidth and
+ * sceneHeight 0), so a phone run tells the passes' fill (which scales with
+ * the texels) from their fixed costs (which do not).  Said once a value */
+static void sceneScaleEnv(RdSettings *st)
+{
+    static char s_said[16];
+    const char *e = getenv("ICO_RD_SCENE_SCALE");
+    if (!e || !e[0]) {
+        return;
+    }
+    char *end = NULL;
+    const float v = strtof(e, &end);
+    const bool ok = end && *end == '\0' && v >= 1.0f && v <= 8.0f;
+    if (strncmp(s_said, e, sizeof s_said - 1u) != 0) {
+        snprintf(s_said, sizeof s_said, "%s", e);
+        if (ok) {
+            rd__log("scene scale: ICO_RD_SCENE_SCALE=%.15s: the scene drawn at %g times the GS "
+                    "size, the Resolution row set aside (a release candidate's switch)",
+                    e, (double)v);
+        } else {
+            rd__log("scene scale: ICO_RD_SCENE_SCALE=%.15s is not a factor from 1 to 8: the "
+                    "Resolution row's",
+                    e);
+        }
+    }
+    if (ok) {
+        st->sceneScale = v;
+        st->sceneWidth = 0;
+        st->sceneHeight = 0;
+    }
 }
