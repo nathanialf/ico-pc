@@ -135,16 +135,19 @@ static bool gl_pipe_first_check(GlPipeline *p);
 
 /* OpenGL ES's uploads into a texture an unfinished picture reads */
 typedef struct GlTexRename {
-    GLuint old; /* the name it had, 0 when not renamed */
-    int busy;   /* 1 an unfinished picture reads it or a GPU copy writes it */
-    int why;    /* GL_TR_* when busy and kept */
+    GLuint old;       /* the name it had, 0 when not renamed */
+    int busy;         /* 1 an unfinished picture reads it or a GPU copy writes it */
+    int why;          /* GL_TR_* when busy and kept */
+    uint64_t lastUse; /* busy: the frame index + 1 of its last use */
 } GlTexRename;
 
 static GLuint gl_tex_bound_name(const GlBindEntry *e);
 static GlTexRename gl_tex_rename(RhiBuffer src, uint64_t srcOffset, uint32_t rowPitch,
                                  RhiTexture dst, uint32_t mip, RhiRect region);
-static void gl_tex_rename_finish(RhiTexture dst, RhiRect region, GlTexRename rn, uint64_t t0);
-static void gl_tex_rename_line(double pics);
+static void gl_tex_rename_finish(RhiTexture dst, uint32_t mip, RhiRect region, GlTexRename rn,
+                                 uint64_t t0);
+static void gl_tex_rename_line(double pics, const char *span);
+static void gl_tex_due_all(void);
 static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
                                 GLsizei instances);
 
@@ -602,6 +605,7 @@ void gl_cmd_init(void)
 
 void gl_cmd_shutdown(void)
 {
+    gl_tex_rename_line(1.0, "the counts since the last line, at the end");
     while (s.fboCount) {
         gl_fbo_delete_at(s.fboCount - 1u);
     }
@@ -793,6 +797,7 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     if (c->inPass) {
         GL_LOG("rhi_cmd_begin_render_pass inside a render pass");
     }
+    gl_tex_due_all(); /* the uploads' levels still owed, outside any pass (gl_tex_rename) */
     c->inPass = true;
     c->passBad = true; /* until the framebuffer is bound */
     c->passFbo = 0;
@@ -2286,7 +2291,7 @@ void gl_calls_picture(void)
            s_calls.worstName[0] ? ", texture " : "", s_calls.worstName);
     gl_calls_names_line(pics);
     gl_passes_line(pics);
-    gl_tex_rename_line(pics);
+    gl_tex_rename_line(pics, "a picture's mean");
     s_calls.since = 0; /* the next present starts the next 10 s */
 }
 
@@ -2309,7 +2314,7 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
     const uint64_t tw = gl_now_ns();
     const GlTexRename rn = gl_tex_rename(src, srcOffset, rowPitch, dst, mip, region);
     gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
-    gl_tex_rename_finish(dst, region, rn, tw);
+    gl_tex_rename_finish(dst, mip, region, rn, tw);
     gl_calls_upload_name(dst, t); /* before gl_calls_upload takes the slowest */
     gl_calls_upload(1, t, (uint64_t)rowPitch * region.h, region.w, region.h);
     s_calls.uploadsIn += s_calls.inPass ? 1u : 0u;
@@ -2769,60 +2774,88 @@ static bool gl_pipe_first_check(GlPipeline *p)
 }
 
 /* ------------------------------------- OpenGL ES: uploads into a busy texture
- * The Adreno 640's title on OpenGL ES (rc13): the render thread's 80 ms a
- * picture held 62.8 ms of uploads, 17 a picture into the game's textures,
- * the slowest a 4 KB region (32x32) at 75 ms, where the same calls took
- * 0.116 ms each in the upload trial at present 120 (gl_es_upload_client):
- * glTexSubImage2D into a texture an earlier, unfinished picture samples
- * waits there for that picture (the driver keeps no copy).  Vulkan records
- * the copy in the command buffer behind its barrier and does not wait.
+ * The Adreno 640's title on OpenGL ES (rc13, rc14): the render thread's
+ * 80-86 ms a picture held about 61 ms of uploads into the game's textures,
+ * 3 a picture into a texture an earlier, unfinished picture samples at
+ * 20.4 ms each (rc14's line), the other 14 at 0.036 ms: glTexSubImage2D
+ * into a texture the GPU still reads waits there (the driver keeps no
+ * copy).  None of them lands inside an open pass (rc14: "while a pass is
+ * open: 0.0 texture uploads"): the uploads come before the picture's first
+ * pass (rd_upload.c rd__upload_late), the order Vulkan records them in.
+ * Vulkan records the copy behind a barrier and does not wait.  rc14's
+ * fix in v1 refused all three as "form": at Enhanced the game's textures
+ * carry mip levels (rd_upload.c texLevels), and v1 took one level only.
  *
- * Here such an upload goes into a fresh texture of the same storage
- * (gl_texture_storage_again): the rectangle uploaded first, then the rest
- * of the old texture's texels copied into it on the GPU
- * (glCopyImageSubData, after the upload in the GPU's order and outside its
- * rectangle), the old name deleted when this frame slot is recycled (the
- * pictures that read it are done then); the bind groups take a texture's
- * name at the bind (gl_tex_bound_name), so every draw after the upload
- * samples the new texels and every draw before it the old ones: the same
- * bytes as the upload in place.
+ * Here such an upload goes into another storage of the texture, from a
+ * pool of up to GL_TEX_POOL storages a texture (its first name and the
+ * ones made here, each with the frame of its last use): one no unfinished
+ * picture uses, made where there is none (glTexStorage2D at its first
+ * need, the pool's storages kept until the texture is destroyed, so play
+ * makes none once a texture has its storages).  The rectangle uploaded
+ * first; then
+ *   - one level: the rest of the old texels copied into it on the GPU
+ *     (glCopyImageSubData, after the upload in the GPU's order and outside
+ *     its rectangle);
+ *   - levels (level 0 whole only, as rd_upload.c uploads a texture with
+ *     levels): each level above 0 the caller uploads next clears it from
+ *     the levels owed; the ones still owed at the next render pass's start
+ *     or the texture's next bind are copied from the old storage on the GPU.
+ * The bind groups take a texture's name at the bind (gl_tex_bound_name),
+ * so every draw after the upload samples the new texels and every draw
+ * before it the old ones: the same bytes as the upload in place.
  *
- * Busy: the texture was sampled (a bind) or written by a GPU copy in this
- * picture, or in an earlier one whose frame slot's fence has not signalled
- * (glClientWaitSync with no wait); a slot recycled is done.  Kept in place:
- * a texture with levels, a view, a block format, a render target or depth,
- * a level other than 0; without glCopyImageSubData a region short of the
- * whole texture; where GL refused the fresh texture; ICO_RHI_GL_TEX_RENAME=0
- * (a release candidate's A/B switch).  The tests' ICO_GL_FAKE_TEX_BUSY=1
- * takes every texture sampled in the frames in flight as busy.
+ * Busy: sampled (a bind) or written by a GPU copy in this picture, or in an
+ * earlier one whose frame slot's fence has not signalled (glClientWaitSync
+ * with no wait); a slot recycled is done.  Kept in place (each counted
+ * apart, the window's first named with its size, format, levels and
+ * region): a view, multisampled, a block format, a render target, depth or
+ * storage, the backbuffer (form); a level above 0 or a part of a texture
+ * with levels (levels); a region outside the texture or the buffer
+ * (region); no glCopyImageSubData where a copy is owed (no copy); every
+ * storage busy with the pool full (pool); GL refused a new storage
+ * (refused); ICO_RHI_GL_TEX_RENAME=0 (switched off, a release candidate's
+ * A/B).  The tests' ICO_GL_FAKE_TEX_BUSY=1 takes every texture used in the
+ * frames in flight as busy; ICO_GL_FAKE_BUSY_WAIT_MS=<ms> makes each upload
+ * kept in place into a busy texture wait that long (the device's wait).
  *
- * The line, every 10 s with the GL calls' (gl_calls_picture):
- *   uploads into a texture an unfinished picture reads, a picture's mean
- *   over N pictures: U uploads into textures, B of them busy: R into a
- *   fresh texture (C GPU copies of the rest, K KB), P kept in place (form
- *   F, no copy C, refused X, switched off O); ms a call: fresh R.RRR, busy
- *   in place P.PPP, not busy N.NNN */
-enum { GL_TR_FORM = 1, GL_TR_NOCOPY, GL_TR_REFUSED, GL_TR_OFF, GL_TR_KINDS };
+ * The line, every 10 s with the GL calls' (gl_calls_picture), and once at
+ * the end with the counts since the last one:
+ *   uploads into a texture an unfinished picture reads, a picture's mean:
+ *   U uploads into textures, B of them busy (the reader this picture X,
+ *   the picture before Y, older Z): R into another storage (A storages
+ *   made, C GPU copies of the rest, K KB, L levels copied later), P kept
+ *   in place (form, levels, region, no copy, pool, refused, switched off
+ *   in the 10 s; the first: NAME WxH format F, N levels, level M, region
+ *   x,y wxh, WHY), D of them with the reader done after the call; ms a
+ *   call: another storage S (its making M, its copies C), busy in place P,
+ *   not busy N */
+enum {
+    GL_TR_FORM = 1,
+    GL_TR_LEVELS,
+    GL_TR_REGION,
+    GL_TR_NOCOPY,
+    GL_TR_POOL,
+    GL_TR_REFUSED,
+    GL_TR_OFF,
+    GL_TR_KINDS
+};
+
+#define GL_TEX_DUE_MAX 64u
 
 static struct {
-    uint64_t n, busy, renamed, kept[GL_TR_KINDS], copies, copyBytes;
-    uint64_t nsRenamed, nsKept, nsIdle;
+    uint64_t n, busy, renamed, kept[GL_TR_KINDS], copies, copyBytes, made, levelsLater;
+    uint64_t reader[3], doneAfter;
+    uint64_t nsRenamed, nsMade, nsCopies, nsKept, nsIdle;
+    char first[200];
 } s_tr;
 
-static GLuint gl_tex_bound_name(const GlBindEntry *e)
-{
-    GlTexture *t = e->texId ? gl_get_texture((RhiTexture){e->texId}) : NULL;
-    if (!t) {
-        return e->name;
-    }
-    t->esReadFrame = g_gl.frameIndex + 1u;
-    return t->name;
-}
+/* textures owing levels (gl_tex_rename), their handles */
+static uint32_t s_due[GL_TEX_DUE_MAX], s_dueN;
 
-/* 1 when an unfinished picture reads or writes the texture */
-static int gl_tex_busy(const GlTexture *t)
+/* 1 while an unfinished picture may use what was last used at frame last
+ * - 1 (0 never) */
+static int gl_use_busy(uint64_t last)
 {
-    const uint64_t last = t->esReadFrame > t->esWriteFrame ? t->esReadFrame : t->esWriteFrame;
     if (!last) {
         return 0;
     }
@@ -2845,50 +2878,171 @@ static int gl_tex_busy(const GlTexture *t)
     return r == GL_ALREADY_SIGNALED || r == GL_CONDITION_SATISFIED ? 0 : 1;
 }
 
+static uint64_t gl_tex_last_use(const GlTexture *t)
+{
+    return t->esReadFrame > t->esWriteFrame ? t->esReadFrame : t->esWriteFrame;
+}
+
+/* the levels a texture still owes copied from its old storage on the GPU */
+static void gl_tex_due(GlTexture *t)
+{
+    if (!t->esLevelsDue) {
+        return;
+    }
+    const uint64_t t0 = gl_now_ns();
+    const GlFormat *fm = gl_format(t->format);
+    for (uint32_t l = 1; l < t->mips && l < 32u; l++) {
+        if (!(t->esLevelsDue & (1u << l))) {
+            continue;
+        }
+        const uint32_t w = t->width >> l ? t->width >> l : 1u;
+        const uint32_t h = t->height >> l ? t->height >> l : 1u;
+        glf.CopyImageSubData(t->esDueFrom, GL_TEXTURE_2D, (GLint)l, 0, 0, 0, t->name, GL_TEXTURE_2D,
+                             (GLint)l, 0, 0, 0, (GLsizei)w, (GLsizei)h, 1);
+        s_tr.copies++;
+        s_tr.levelsLater++;
+        s_tr.copyBytes += (uint64_t)w * h * fm->texelBytes;
+    }
+    t->esLevelsDue = 0;
+    t->esDueFrom = 0;
+    t->esWriteFrame = g_gl.frameIndex + 1u;
+    s_tr.nsCopies += gl_now_ns() - t0;
+}
+
+static void gl_tex_due_all(void)
+{
+    for (uint32_t i = 0; i < s_dueN; i++) {
+        GlTexture *t = gl_get_texture((RhiTexture){s_due[i]});
+        if (t) {
+            gl_tex_due(t);
+        }
+    }
+    s_dueN = 0;
+}
+
+static GLuint gl_tex_bound_name(const GlBindEntry *e)
+{
+    GlTexture *t = e->texId ? gl_get_texture((RhiTexture){e->texId}) : NULL;
+    if (!t) {
+        return e->name;
+    }
+    gl_tex_due(t); /* owed levels before the first draw that samples it */
+    t->esReadFrame = g_gl.frameIndex + 1u;
+    return t->name;
+}
+
+static void gl_tex_refusal(const GlTexture *t, uint32_t mip, RhiRect region, int why)
+{
+    static const char *const words[GL_TR_KINDS] = {"?",       "form", "levels",  "region",
+                                                   "no copy", "pool", "refused", "switched off"};
+    if (s_tr.first[0]) {
+        return;
+    }
+    snprintf(s_tr.first, sizeof s_tr.first,
+             "%s %ux%u format %d, %u levels, level %u, region %d,%d %ux%u, %s", t->debugName,
+             t->width, t->height, (int)t->format, t->mips, mip, region.x, region.y, region.w,
+             region.h, words[why > 0 && why < GL_TR_KINDS ? why : 0]);
+}
+
 static GlTexRename gl_tex_rename(RhiBuffer src, uint64_t srcOffset, uint32_t rowPitch,
                                  RhiTexture dst, uint32_t mip, RhiRect region)
 {
-    GlTexRename rn = {0, 0, 0};
+    GlTexRename rn = {0, 0, 0, 0};
     GlTexture *t = gl_get_texture(dst);
     const GlBuffer *sb = gl_get_buffer(src);
     if (!gl_profile_es() || !t || !sb) {
         return rn;
     }
-    rn.busy = gl_tex_busy(t);
+    if (t->esLevelsDue && mip == 0u) {
+        gl_tex_due(t); /* level 0 again before its owed levels were taken */
+    }
+    rn.lastUse = gl_tex_last_use(t);
+    rn.busy = gl_use_busy(rn.lastUse);
     if (!rn.busy) {
         return rn;
     }
     const GlFormat *fm = gl_format(t->format);
+    const uint32_t lw = t->width >> mip ? t->width >> mip : 1u;
+    const uint32_t lh = t->height >> mip ? t->height >> mip : 1u;
     const uint64_t rowBytes = (uint64_t)region.w * fm->texelBytes;
-    const bool fits = region.x >= 0 && region.y >= 0 && region.w > 0 && region.h > 0 &&
-                      (uint64_t)region.x + region.w <= t->width &&
-                      (uint64_t)region.y + region.h <= t->height && rowPitch >= rowBytes &&
+    const bool fits = mip < t->mips && region.x >= 0 && region.y >= 0 && region.w > 0 &&
+                      region.h > 0 && (uint64_t)region.x + region.w <= lw &&
+                      (uint64_t)region.y + region.h <= lh && rowPitch >= rowBytes &&
                       srcOffset <= sb->size &&
                       (uint64_t)rowPitch * (region.h - 1u) + rowBytes <= sb->size - srcOffset;
-    const bool whole =
-        region.x == 0 && region.y == 0 && region.w == t->width && region.h == t->height;
+    const bool whole = region.x == 0 && region.y == 0 && region.w == lw && region.h == lh;
     const char *off = getenv("ICO_RHI_GL_TEX_RENAME");
     if (off && off[0] == '0') {
         rn.why = GL_TR_OFF;
-    } else if (mip != 0u || t->mips != 1u || t->samples > 1u || t->uintView || t->stencilView ||
-               t->backbuffer || fm->block || fm->depth || t->target != GL_TEXTURE_2D || !fits ||
+    } else if (t->samples > 1u || t->uintView || t->stencilView || t->backbuffer || fm->block ||
+               fm->depth || t->target != GL_TEXTURE_2D ||
                (t->usage & (RHI_TEX_RENDER_TARGET | RHI_TEX_DEPTH_STENCIL | RHI_TEX_STORAGE))) {
         rn.why = GL_TR_FORM;
-    } else if (!whole && !glf.CopyImageSubData) {
+    } else if (!fits) {
+        rn.why = GL_TR_REGION;
+    } else if (t->mips > 1u && (mip != 0u || !whole || t->mips > 32u)) {
+        rn.why = GL_TR_LEVELS;
+    } else if ((t->mips > 1u || !whole) && !glf.CopyImageSubData) {
         rn.why = GL_TR_NOCOPY;
     }
     if (rn.why) {
+        gl_tex_refusal(t, mip, region, rn.why);
         return rn;
     }
-    const GLuint fresh = gl_texture_storage_again(t);
-    if (!fresh) {
-        rn.why = GL_TR_REFUSED;
+    /* the pool: the current storage's use noted, another one no
+       unfinished picture uses taken, or one made */
+    if (!t->esPoolN) {
+        t->esPool[0] = t->name;
+        t->esPoolN = 1;
+    }
+    int cur = -1, pick = -1;
+    for (uint32_t i = 0; i < t->esPoolN; i++) {
+        if (t->esPool[i] == t->name) {
+            cur = (int)i;
+        }
+    }
+    if (cur < 0) {
+        rn.why = GL_TR_REFUSED; /* not reached: the name is always in its pool */
+        gl_tex_refusal(t, mip, region, rn.why);
+        return rn;
+    }
+    t->esPoolUse[cur] = rn.lastUse;
+    for (uint32_t i = 0; i < t->esPoolN && pick < 0; i++) {
+        if ((int)i != cur && !gl_use_busy(t->esPoolUse[i])) {
+            pick = (int)i;
+        }
+    }
+    if (pick < 0 && t->esPoolN < GL_TEX_POOL) {
+        const uint64_t m0 = gl_now_ns();
+        const GLuint made = gl_texture_storage_again(t);
+        s_tr.nsMade += gl_now_ns() - m0;
+        if (!made) {
+            rn.why = GL_TR_REFUSED;
+            gl_tex_refusal(t, mip, region, rn.why);
+            return rn;
+        }
+        s_tr.made++;
+        pick = (int)t->esPoolN++;
+        t->esPool[pick] = made;
+        t->esPoolUse[pick] = 0;
+    }
+    if (pick < 0) {
+        rn.why = GL_TR_POOL;
+        gl_tex_refusal(t, mip, region, rn.why);
         return rn;
     }
     rn.old = t->name;
-    t->name = fresh;
+    t->name = t->esPool[pick];
     t->esReadFrame = 0;
     t->esWriteFrame = 0;
+    if (t->mips > 1u) {
+        /* every level above 0 owed until the caller uploads it */
+        t->esLevelsDue = (t->mips >= 32u ? 0xFFFFFFFFu : (1u << t->mips) - 1u) & ~1u;
+        t->esDueFrom = rn.old;
+        if (s_dueN < GL_TEX_DUE_MAX) {
+            s_due[s_dueN++] = dst.id;
+        }
+    }
     /* the bind caches forget the old name: every group binds again */
     for (uint32_t pt = 0; pt < GL_SHADOW_POINTS; pt++) {
         if (s.texName[pt] == rn.old) {
@@ -2901,15 +3055,17 @@ static GlTexRename gl_tex_rename(RhiBuffer src, uint64_t srcOffset, uint32_t row
     return rn;
 }
 
-static void gl_tex_rename_finish(RhiTexture dst, RhiRect region, GlTexRename rn, uint64_t t0)
+static void gl_tex_rename_finish(RhiTexture dst, uint32_t mip, RhiRect region, GlTexRename rn,
+                                 uint64_t t0)
 {
     if (!gl_profile_es()) {
         return;
     }
     GlTexture *t = gl_get_texture(dst);
-    if (rn.old && t) {
+    if (t && rn.old && t->mips == 1u) {
         /* the rest of the old texels: the bands above and below the
            rectangle, then its left and right */
+        const uint64_t c0 = gl_now_ns();
         const int32_t W = (int32_t)t->width, H = (int32_t)t->height;
         const int32_t x1 = region.x + (int32_t)region.w, y1 = region.y + (int32_t)region.h;
         const int32_t r[4][4] = {{0, 0, W, region.y},
@@ -2927,38 +3083,71 @@ static void gl_tex_rename_finish(RhiTexture dst, RhiRect region, GlTexRename rn,
             s_tr.copyBytes += (uint64_t)r[i][2] * (uint64_t)r[i][3] * fm->texelBytes;
             t->esWriteFrame = g_gl.frameIndex + 1u;
         }
-        gl_defer(GL_GARBAGE_TEXTURE, rn.old);
+        s_tr.nsCopies += gl_now_ns() - c0;
+    }
+    if (t && !rn.old && !rn.busy && t->esLevelsDue) {
+        /* a level above 0 uploaded whole into the new storage: no longer
+           owed (the caller's next upload of a level with levels) */
+        const uint32_t w = t->width >> mip ? t->width >> mip : 1u;
+        const uint32_t h = t->height >> mip ? t->height >> mip : 1u;
+        if (mip > 0u && mip < 32u && region.x == 0 && region.y == 0 && region.w == w &&
+            region.h == h) {
+            t->esLevelsDue &= ~(1u << mip);
+        }
+    }
+    if (rn.busy && !rn.old) {
+        /* the in place wait the device pays (the tests' fake) */
+        const char *fw = getenv("ICO_GL_FAKE_BUSY_WAIT_MS");
+        if (fw && fw[0]) {
+            SDL_Delay((Uint32)atoi(fw));
+        }
     }
     const uint64_t ns = gl_now_ns() - t0;
     s_tr.n++;
-    if (rn.old) {
+    if (rn.busy) {
+        const uint64_t f = rn.lastUse ? rn.lastUse - 1u : g_gl.frameIndex;
+        const uint64_t ago = g_gl.frameIndex - f;
+        s_tr.reader[ago < 2u ? ago : 2u]++;
         s_tr.busy++;
+    }
+    if (rn.old) {
         s_tr.renamed++;
         s_tr.nsRenamed += ns;
     } else if (rn.busy) {
-        s_tr.busy++;
         s_tr.kept[rn.why > 0 && rn.why < GL_TR_KINDS ? rn.why : 0]++;
         s_tr.nsKept += ns;
+        s_tr.doneAfter += gl_use_busy(rn.lastUse) ? 0u : 1u;
     } else {
         s_tr.nsIdle += ns;
     }
 }
 
-static void gl_tex_rename_line(double pics)
+static void gl_tex_rename_line(double pics, const char *span)
 {
     if (s_tr.n) {
         const uint64_t kept = s_tr.busy - s_tr.renamed, idle = s_tr.n - s_tr.busy;
         GL_LOG(
-            "uploads into a texture an unfinished picture reads, a picture's mean: %.1f "
-            "uploads into textures, %.1f of them busy: %.1f into a fresh texture (%.1f GPU "
-            "copies of the rest, %.1f KB), %.1f kept in place (form %llu, no copy %llu, "
-            "refused %llu, switched off %llu in the 10 s); ms a call: fresh %.3f, busy in "
+            "uploads into a texture an unfinished picture reads, %s: %.1f uploads into "
+            "textures, %.1f of them busy (the reader this picture %.1f, the picture before "
+            "%.1f, older %.1f): %.1f into another storage (%llu storages made, %.1f GPU copies "
+            "of the rest, %.1f KB, %llu levels copied later), %.1f kept in place (form %llu, "
+            "levels %llu, region %llu, no copy %llu, pool %llu, refused %llu, switched off "
+            "%llu in the 10 s; the first: %s), %llu of them with the reader done after the "
+            "call; ms a call: another storage %.3f (its making %.3f, its copies %.3f), busy in "
             "place %.3f, not busy %.3f",
-            (double)s_tr.n / pics, (double)s_tr.busy / pics, (double)s_tr.renamed / pics,
-            (double)s_tr.copies / pics, (double)s_tr.copyBytes / 1024.0 / pics, (double)kept / pics,
-            (unsigned long long)s_tr.kept[GL_TR_FORM], (unsigned long long)s_tr.kept[GL_TR_NOCOPY],
+            span, (double)s_tr.n / pics, (double)s_tr.busy / pics, (double)s_tr.reader[0] / pics,
+            (double)s_tr.reader[1] / pics, (double)s_tr.reader[2] / pics,
+            (double)s_tr.renamed / pics, (unsigned long long)s_tr.made, (double)s_tr.copies / pics,
+            (double)s_tr.copyBytes / 1024.0 / pics, (unsigned long long)s_tr.levelsLater,
+            (double)kept / pics, (unsigned long long)s_tr.kept[GL_TR_FORM],
+            (unsigned long long)s_tr.kept[GL_TR_LEVELS],
+            (unsigned long long)s_tr.kept[GL_TR_REGION],
+            (unsigned long long)s_tr.kept[GL_TR_NOCOPY], (unsigned long long)s_tr.kept[GL_TR_POOL],
             (unsigned long long)s_tr.kept[GL_TR_REFUSED], (unsigned long long)s_tr.kept[GL_TR_OFF],
+            s_tr.first[0] ? s_tr.first : "none", (unsigned long long)s_tr.doneAfter,
             s_tr.renamed ? (double)s_tr.nsRenamed / 1e6 / (double)s_tr.renamed : 0.0,
+            s_tr.renamed ? (double)s_tr.nsMade / 1e6 / (double)s_tr.renamed : 0.0,
+            s_tr.renamed ? (double)s_tr.nsCopies / 1e6 / (double)s_tr.renamed : 0.0,
             kept ? (double)s_tr.nsKept / 1e6 / (double)kept : 0.0,
             idle ? (double)s_tr.nsIdle / 1e6 / (double)idle : 0.0);
     }

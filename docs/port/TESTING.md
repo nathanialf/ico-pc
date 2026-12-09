@@ -353,9 +353,12 @@ desktop OpenGL; `rd_gles_ab_targets` does the same with ES's record in render ta
 in-play record check every replay (`ICO_RD_RECORD_CHECK=1`) and wants every check's words the
 CPU's and unchanged, its `_first` and `_again` twins (`ICO_RD_FAKE_RECORD_CHECK`) the words apart
 and the change reported; `rhi_gles_tex_busy` runs every `rhi_gl_test` cell on OpenGL ES with
-every texture the frames in flight sampled taken as busy (`ICO_GL_FAKE_TEX_BUSY=1`), the sampled
-texture cell's later frames uploading its second row alone, and wants the cells' bytes unchanged
-and the line naming fresh textures and GPU copies; `rd_gles_ab_upload` does the same with `ICO_GL_FAKE_UPLOAD_TRIAL=0` (the texture
+every texture the frames in flight used taken as busy (`ICO_GL_FAKE_TEX_BUSY=1`) and a busy
+upload kept in place made to wait 200 ms (`ICO_GL_FAKE_BUSY_WAIT_MS`): the sampled texture
+cell's later frames upload its second row alone and a texture with two levels its level 0 alone,
+and the test wants the cells' bytes unchanged, other storages made, GPU copies, levels copied
+later and none kept in place; `rhi_gles_tex_busy_off` adds `ICO_RHI_GL_TEX_RENAME=0` and wants
+every busy upload kept in place with the 200 ms in its line; `rd_gles_ab_upload` does the same with `ICO_GL_FAKE_UPLOAD_TRIAL=0` (the texture
 uploads' measured form from the first picture, eight uploads alternating between the upload buffer and
 its bytes as client memory) and wants the trial's line in every ES run; `rd_gles_plan` walks the ES start set on the CPU
 ([PIPELINES.md](PIPELINES.md#opengl-es)). `ctest -L gles` runs them with the backend's ES tests.

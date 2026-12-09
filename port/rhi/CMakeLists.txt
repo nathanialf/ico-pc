@@ -1407,19 +1407,32 @@ if(_ico_have_gl)
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_NO_EXT=GL_EXT_buffer_storage"
                                  LABELS "rhi;gles")
             # rhi_gles_tex_busy (test/rhi_gles_fall_run.cmake): every cell
-            # with each texture the frames in flight sampled taken as busy
-            # (ICO_GL_FAKE_TEX_BUSY=1): its uploads go into a fresh texture,
-            # the rest of the old one copied on the GPU (gl_cmd.c
-            # gl_tex_rename; the sampled texture cell's second row alone on
-            # its later frames), the cells' bytes unchanged and the 10 s
-            # line (at every picture) naming the fresh textures and copies
+            # with each texture the frames in flight used taken as busy
+            # (ICO_GL_FAKE_TEX_BUSY=1) and an upload kept in place into one
+            # made to wait 200 ms (ICO_GL_FAKE_BUSY_WAIT_MS): the uploads go
+            # into another storage of the texture (gl_cmd.c gl_tex_rename),
+            # the rest of a one-level texture copied on the GPU and the
+            # levels a texture with levels still owes copied later (the
+            # sampled texture cell's second row alone on its later frames,
+            # its texture with levels' level 0 alone), the cells' bytes
+            # unchanged, none kept in place; _off: ICO_RHI_GL_TEX_RENAME=0,
+            # every busy upload kept in place and its wait in the line
+            set(_ico_tb "uploads into a texture an unfinished picture reads, the counts since the last line, at the end: [0-9.]+ uploads into textures, [0-9.]*[1-9][0-9.]* of them busy")
             add_test(NAME rhi_gles_tex_busy
                      COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_tex_busy
                              -DCMD=$<TARGET_FILE:rhi_gl_test>
-                             "-DREGEX=uploads into a texture an unfinished picture reads, a picture's mean: [0-9.]+ uploads into textures, [0-9.]*[1-9][0-9.]* of them busy: [0-9.]*[1-9][0-9.]* into a fresh texture \\([0-9.]*[1-9][0-9.]* GPU copies of the rest"
+                             "-DREGEX=${_ico_tb}[^\n]*: [0-9.]*[1-9][0-9.]* into another storage \\([1-9][0-9]* storages made, [0-9.]*[1-9][0-9.]* GPU copies of the rest, [0-9.]+ KB, [1-9][0-9]* levels copied later\\), 0\\.0 kept in place"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
             set_tests_properties(rhi_gles_tex_busy PROPERTIES ENVIRONMENT
-                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_TEX_BUSY=1;ICO_GL_FAKE_CALLS_MS=0"
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_TEX_BUSY=1;ICO_GL_FAKE_BUSY_WAIT_MS=200"
+                                 LABELS "rhi;gles")
+            add_test(NAME rhi_gles_tex_busy_off
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_tex_busy_off
+                             -DCMD=$<TARGET_FILE:rhi_gl_test>
+                             "-DREGEX=${_ico_tb}[^\n]*: 0\\.0 into another storage[^\n]*, [0-9.]*[1-9][0-9.]* kept in place \\(form 0, levels 0, region 0, no copy 0, pool 0, refused 0, switched off [1-9][^\n]*busy in place [2-9][0-9][0-9]\\.[0-9]+"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_tex_busy_off PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_TEX_BUSY=1;ICO_GL_FAKE_BUSY_WAIT_MS=200;ICO_RHI_GL_TEX_RENAME=0"
                                  LABELS "rhi;gles")
             # rhi_gles_stencil_view_refused: every cell with a driver that
             # refuses a view of a depth-stencil storage (the Adreno 640's GL

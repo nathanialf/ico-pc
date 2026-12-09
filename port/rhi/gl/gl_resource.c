@@ -407,6 +407,11 @@ void rhi_destroy_texture(RhiTexture h)
     gl_defer(GL_GARBAGE_TEXTURE, t->uintView);
     gl_defer(GL_GARBAGE_TEXTURE, t->stencilView);
     gl_defer(GL_GARBAGE_TEXTURE, t->name);
+    for (uint32_t i = 0; i < t->esPoolN && i < GL_TEX_POOL; i++) {
+        if (t->esPool[i] != t->name) {
+            gl_defer(GL_GARBAGE_TEXTURE, t->esPool[i]); /* the uploads' other storages */
+        }
+    }
     g_gl.counts.texturesDestroyed++;
     d3dp_pool_release(&g_gl.textures, h.id);
 }
@@ -1506,19 +1511,20 @@ bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t 
 }
 
 /* OpenGL ES's uploads into a texture an unfinished picture reads (gl_cmd.c
- * gl_tex_rename): a fresh name with the same storage (one level, the
- * texture's format and size) and sampling state, labelled as the texture;
- * 0 where GL refused it (the GL error taken) */
+ * gl_tex_rename): a fresh name with the same storage (the texture's levels,
+ * format and size) and sampling state, labelled as the texture; 0 where GL
+ * refused it (one GL error read, after: a read before would wait for the
+ * driver's queue too) */
 GLuint gl_texture_storage_again(const GlTexture *t)
 {
     const GlFormat *fm = gl_format(t->format);
     GLuint name = 0;
-    gl_check("before an upload's fresh texture");
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit (gl_internal.h) */
     glf.GenTextures(1, &name);
     glf.BindTexture(GL_TEXTURE_2D, name);
-    glf.TexStorage2D(GL_TEXTURE_2D, 1, fm->internal, (GLsizei)t->width, (GLsizei)t->height);
-    gl_texture_params(GL_TEXTURE_2D, 1u);
+    glf.TexStorage2D(GL_TEXTURE_2D, (GLsizei)t->mips, fm->internal, (GLsizei)t->width,
+                     (GLsizei)t->height);
+    gl_texture_params(GL_TEXTURE_2D, t->mips);
     glf.BindTexture(GL_TEXTURE_2D, 0);
     if (!gl_check("an upload's fresh texture")) {
         glf.DeleteTextures(1, &name);
