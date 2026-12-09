@@ -227,6 +227,23 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         ico_rd_gles_twin(rd_water _gles_noview
                          "ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view")
     endif()
+    # no texture views, the stencil read by the texture's own mode
+    # (port/rhi/gl gl_stencil_mode_limit: the Adreno 640's OpenGL ES, which
+    # lists no texture view extension): the shadow count's one draw equal to
+    # the seven draws byte for byte at both of the tool's scene sizes
+    if(TARGET rd_fog_selftest_test)
+        add_test(NAME rd_shadow_selftest_gles_mode
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test>
+                         "-DPATH=one draw"
+                         "-DRESULTS=equal to the seven draws over [0-9]+x[0-9]+, 142 band centres ok"
+                         "-DEXTRA=stencil view: on by the texture's own mode"
+                         "-DEXTRA2=profile: .*shadow count one draw"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
+        set_tests_properties(rd_shadow_selftest_gles_mode PROPERTIES
+                             SKIP_REGULAR_EXPRESSION "SKIP:"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view"
+                             LABELS "gl;gles" TIMEOUT 300)
+    endif()
     # a tile-based vendor (ICO_GL_FAKE_VENDOR_ID=5143: Qualcomm's tile-vendors
     # and other-tiler rows, the tile-based profile class and its columns)
     # with every DONT_CARE store cleared to values no picture holds

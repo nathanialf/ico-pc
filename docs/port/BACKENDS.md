@@ -513,6 +513,40 @@ instead of `RHI_BACKEND_OPENGL`.
   passes, S ms between the first and the last stamp; the slowest draws: pass J WxH draw I FS (C
   vertices x I, blend off|on|dual, depth test T write W) X ms; ...; by fragment shader: FS N draws
   X ms; ...`.
+  A GPU that bins a pass renders its tiles where the pass's work is flushed: on the Adreno 640's
+  title the stamps of 294 draws were 80.5 ms apart and their differences summed to about 14 ms,
+  so most of the time lies at the passes' edges. Each pass also gets a stamp at its end (after
+  its store invalidation), and a second line gives each pass's load and store ops and four spans:
+  `rhi_gl: draw clock passes: picture P (flush after each draw: yes|no): pass J WxH c L/S d L/S
+  s L/S, N draws: A + B + C + D ms; ...; the spans summed: start to the first draw A, the draws
+  B, the last draw to the end C, the end to the next pass D ms` (A its start to its first draw,
+  B its first draw to its last, C its last draw to its end, D its end to the next pass's start;
+  c, d and s the colour, depth and stencil, L load, C clear, D DONT_CARE, R read-only, S store).
+  `ICO_RHI_GL_DRAW_CLOCK=flush` calls `glFlush` after each sampled draw, so a driver that renders
+  what a flush hands it puts each draw's tiles before the next stamp (that picture is slower for
+  it).
+- The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):
+  ...` names, yes or no, the extensions that would let a pass read its own colour, depth or
+  stencil in place (the framebuffer fetch families), keep a pass in tile memory
+  (`GL_QCOM_tiled_rendering`), view a depth-stencil's stencil (`GL_OES_texture_view`,
+  `GL_EXT_texture_view`) or render multisampled into a single-sampled texture.
+- The stencil read without a view. The shadow count's one draw reads SCENE's stencil as a
+  texture (`RHI_ASPECT_STENCIL`); on OpenGL ES that takes a view of the depth-stencil storage
+  (`GL_EXT_texture_view` or `GL_OES_texture_view`), which the Adreno 640's driver does not list,
+  so its count took the seven stencil-tested draws, a full-size pass and its reduction. Without a
+  view (or with one the driver refuses) the stencil is read through the texture itself: its
+  `GL_DEPTH_STENCIL_TEXTURE_MODE` (core in OpenGL ES 3.1) is switched to `GL_STENCIL_INDEX` where
+  a draw binds its stencil and back to `GL_DEPTH_COMPONENT` where a draw binds its depth, on the
+  draw's own unit right before the draw (`gl_cmd.c gl_ds_mode`), held to a probe at the start
+  (`gl_resource.c gl_stencil_mode_probe`). The line: `rhi_gl: stencil view: on by the texture's
+  own mode (...)`. The renderer's shadow count compares its one draw with the seven draws byte
+  for byte before taking it. A switch made at a pass's end instead, through another unit while
+  the texture was still bound on the draw's unit, gave the next depth read other bytes on
+  llvmpipe; the switch at the bind gives the view's bytes (`rd_gles_ab`'s three frames replayed
+  without texture views: every target the same).
+  The backend's own depth read through a draw puts the depth mode back first
+  (`gl_ds_mode_depth`). `ICO_RHI_GL_STENCIL_MODE=0` keeps the seven draws (a release candidate's
+  A/B).
 
 ## OpenGL 4.2
 

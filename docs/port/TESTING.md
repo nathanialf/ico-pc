@@ -354,7 +354,10 @@ in-play record check every replay (`ICO_RD_RECORD_CHECK=1`) and wants every chec
 CPU's and unchanged, its `_first` and `_again` twins (`ICO_RD_FAKE_RECORD_CHECK`) the words apart
 and the change reported; `rhi_gles_draw_clock` runs every `rhi_gl_test` cell on OpenGL ES with the draw clock at every
 frame slot's turn (`ICO_GL_FAKE_DRAW_CLOCK=1`) and wants its line with the slowest draws and the
-sums by fragment shader; `rhi_gles_tex_busy` runs every `rhi_gl_test` cell on OpenGL ES with
+sums by fragment shader, `rhi_gles_draw_clock_passes` (with `ICO_RHI_GL_DRAW_CLOCK=flush`) the
+passes' line with each pass's ops and four spans; `rd_shadow_selftest_gles_mode` runs the shadow
+count's self-test on OpenGL ES without texture views (the stencil read by the texture's own mode)
+and wants the one draw equal to the seven draws; `rhi_gles_tex_busy` runs every `rhi_gl_test` cell on OpenGL ES with
 every texture the frames in flight used taken as busy (`ICO_GL_FAKE_TEX_BUSY=1`) and a busy
 upload kept in place made to wait 200 ms (`ICO_GL_FAKE_BUSY_WAIT_MS`): the sampled texture
 cell's later frames upload its second row alone and a texture with two levels its level 0 alone,
@@ -801,6 +804,7 @@ switches the tests and their registrations use:
 | `ICO_RD_SHADOW_MERGE` | `rd_shadow_merge.c` | 1: the shadow volumes drawn in the scene's open pass where it cleared the stencil and the count target's new-target clear left undrawn where nothing reads it before its resolve, 0: in a pass of their own and cleared, unset: the profile's (on on a tile-based GPU; no `[dev]` key; `rd_shadow_merge_ab`, `rd_shadow` case m) |
 | `ICO_RD_AURA_KERNEL` | `rd_aura_kernel.c` | `gs`: the aura's read of SCENE into FEED128 with the GS's own taps instead of the box above 1x, a measurement (`[dev] aura_kernel = gs`; the picture differs) |
 | `ICO_RD_VU_PREPASS` | `rd_replay_vu.c` | 0: no VU vertex pre-pass, every VU draw the old way (`[dev] vu_prepass = false`); the tests switch it with `rd__set_vu_prepass` ([RENDER.md](PIPELINES.md#the-vertex-and-triangle-pre-passes)) |
+| `ICO_RD_SCENE_SCALE` | `rd_core.c` | 1 to 8: the scene drawn at that factor of the GS size whatever the Resolution row says, said once (a release candidate's switch: a phone run's passes at another size tell their fill from their fixed costs; `tools/phone_run.py` sets no resolution) |
 | `ICO_RD_VU_PREPASS_BATCH` | `rd_replay_vu.c` | 0: the VU pre-pass's draws one an entry and stage instead of batched (`[dev] vu_prepass_batch = false`; `rd_vubatch_ab`, `rd_vuprepass_selftest_unbatched`; [VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-pre-passs-batches)) |
 | `ICO_RD_VU_MERGE` | `rd_replay_vu.c` | 0: every VU draw a GPU draw of its own instead of the draw merge (`[dev] vu_merge = false`; `rd_vumerge_ab`, `rd_vuprepass_selftest_unmerged`; [VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-draw-merge)) |
 | `ICO_RD_VU_FLAT0` | `rd_vu_flat0.c` | 0: `vu_main_vs` and `vu_merge_main_vs` replaced by their twins built with `ICO_VU_FLAT0=0` (`vu_all_main_vs`, `vu_merge_all_main_vs`, also `ICO_VU_EARLY=0`: every corner computing the flat outputs and a culled triangle computed in full, the shader before both changes); unset, empty or 1: the shipped build (the planes read at the provoking corner alone); no setting (`rd_vu_flat0_ab`, `rd_vu_flat0`; [PIPELINES.md](PIPELINES.md#flat-outputs-at-the-provoking-corner)) |

@@ -2557,7 +2557,8 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_STORAGE_STALE` | OpenGL ES: 1 leaves out the storage read self-test's third round of writes, so it reads the wrapped segment's older values (`rhi_gles_storage_read_stale`) |
 | `ICO_GL_FAKE_TEX_BUSY` | OpenGL ES: 1 takes every texture used in the frames in flight as busy, so its uploads go into another storage (`rhi_gles_tex_busy`, [BACKENDS.md](BACKENDS.md)) |
 | `ICO_GL_FAKE_DRAW_CLOCK` | OpenGL ES: 1 takes the draw clock on in any build, at every frame slot's turn (`rhi_gles_draw_clock`, [BACKENDS.md](BACKENDS.md)) |
-| `ICO_RHI_GL_DRAW_CLOCK` | OpenGL ES: 0 turns the release candidates' draw clock off |
+| `ICO_RHI_GL_DRAW_CLOCK` | OpenGL ES: 0 turns the release candidates' draw clock off; `flush` takes it on and calls `glFlush` after each sampled draw (`rhi_gles_draw_clock_passes`, [BACKENDS.md](BACKENDS.md)) |
+| `ICO_RHI_GL_STENCIL_MODE` | OpenGL ES: 0 keeps the stencil read off where there is no texture view (the seven draws of the shadow count), in place of the texture's own stencil mode (`rhi_gles_stencil_view_refused_mode_off`, [BACKENDS.md](BACKENDS.md)) |
 | `ICO_GL_FAKE_BUSY_WAIT_MS` | OpenGL ES: each upload kept in place into a busy texture waits this many ms, the device's wait (`rhi_gles_tex_busy_off`) |
 | `ICO_RHI_GL_TEX_RENAME` | OpenGL ES: 0 keeps every upload into a busy texture in place (a release candidate's A/B of `gl_tex_rename`) |
 | `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`) |
