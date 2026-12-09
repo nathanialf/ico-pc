@@ -53,8 +53,16 @@
 #define GLES_BUF "EXT_buffer_storage"
 #define GLES_PSC "KHR_parallel_shader_compile"
 #define GLES_TBUF "EXT_texture_buffer OES_texture_buffer"
+#define GLES_FFNC "QCOM_shader_framebuffer_fetch_noncoherent"
 
 enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
+
+/* GL_QCOM_shader_framebuffer_fetch_noncoherent (not in SDL's headers):
+ * the Khronos registry's QCOM_shader_framebuffer_fetch_noncoherent.txt */
+#ifndef GL_FRAMEBUFFER_FETCH_NONCOHERENT_QCOM
+#define GL_FRAMEBUFFER_FETCH_NONCOHERENT_QCOM 0x96A2
+#endif
+typedef void(APIENTRYP PFNGLFRAMEBUFFERFETCHBARRIERQCOMPROC)(void);
 
 /* clang-format off */
 #define GL_FUNCS(X)                                                                                \
@@ -234,7 +242,10 @@ enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
     X(0, GLES_N, GLES_NONE, PFNGLBINDBUFFERSRANGEPROC, BindBuffersRange)                           \
     X(0, GLES_X, GLES_PSC, PFNGLMAXSHADERCOMPILERTHREADSKHRPROC, MaxShaderCompilerThreadsKHR)    \
     /* OpenGL ES's vertex textures' base (gl_es_fall.c; 4.1 core) */                               \
-    X(1, GLES_R, GLES_NONE, PFNGLPROGRAMUNIFORM1UIPROC, ProgramUniform1ui)
+    X(1, GLES_R, GLES_NONE, PFNGLPROGRAMUNIFORM1UIPROC, ProgramUniform1ui)                         \
+    /* the non-coherent framebuffer fetch's barrier (gl_es_local.c, the                            \
+     * ICO_RHI_GL_LOCAL_READ=noncoherent form) */                                                  \
+    X(0, GLES_X, GLES_FFNC, PFNGLFRAMEBUFFERFETCHBARRIERQCOMPROC, FramebufferFetchBarrierQCOM)
 /* clang-format on */
 
 #define GL__FIELD(req, es, ext, type, name) type name;

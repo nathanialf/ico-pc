@@ -233,9 +233,10 @@ def to_title(ph, args):
 
 
 def load_state(ph, args):
-    """F9 at the title, the load waited for, Escape, args.state_wait seconds
-    there: the title's last where line and the loaded place's into
-    args.where.  A refused load is tried once more at the title, then the
+    """F9 at the title, the load waited for, args.state_wait seconds on the
+    pause menu when the state loaded paused, the helper's unpause, the status
+    waited for in play, args.state_wait seconds there: the title's last
+    where line and the loaded place's (paused, in play) into args.where.  A refused load is tried once more at the title, then the
     run fails naming the refusal."""
     title = log_matches(ph, WHERE)
     for attempt in (1, 2):
@@ -262,20 +263,35 @@ def load_state(ph, args):
                                        % refused)
         print("[phone_shots] the load refused (%s): tried once more at the title" % refused,
               flush=True)
-    ph.shell("input keyevent %d" % KEY_ESCAPE, timeout=30)
-    print("[phone_shots] state loaded, Escape pressed: %.0f s there" % args.state_wait,
-          flush=True)
+    # a state saved on the pause menu loads paused: sampled there, then the
+    # helper's unpause and the status waited for in play, sampled again
+    paused = None
+    seen = len(title)
+    if (ph.status() or {}).get("stage") == "pause":
+        print("[phone_shots] state loaded on the pause menu: %.0f s there" % args.state_wait,
+              flush=True)
+        threading.Event().wait(args.state_wait)
+        now = log_matches(ph, WHERE)
+        paused = now[-1] if len(now) > seen else None
+        seen = len(now)
+        ph.cmd(["unpause"], timeout=60)
+        ph.wait(lambda st: st.get("stage") == "play", "the status's stage play after unpause",
+                args.start_timeout)
+    print("[phone_shots] state loaded, in play: %.0f s there" % args.state_wait, flush=True)
     threading.Event().wait(args.state_wait)
     after = log_matches(ph, WHERE)
-    args.where = (title[-1] if title else None,
-                  after[-1] if len(after) > len(title) else None)
+    args.where = (title[-1] if title else None, paused,
+                  after[-1] if len(after) > seen else None)
 
 
 def where_words(where):
-    """the summary's where part (--load-state), "" without it"""
+    """the summary's where part (--load-state), "" without it: the title's,
+    the loaded state's on its pause menu (when it loaded paused) and in play"""
     if not where:
         return ""
-    return "; title: %s; loaded state: %s" % (where[0] or "none", where[1] or "none")
+    return "; title: %s%s; loaded state in play: %s" % (
+        where[0] or "none", "; loaded state paused: %s" % where[1] if where[1] else "",
+        where[2] or "none")
 
 
 def summary(label, rows, ref, at, api=None, record=None, settle=10.0):
@@ -319,7 +335,8 @@ def main(argv, adb=None):
     r.add_argument("--start-timeout", type=float, default=600.0)
     r.add_argument("--expect-api", choices=APIS, default=None)
     r.add_argument("--load-state", action="store_true",
-                   help="after the shots: F9, the load waited for, Escape, then --state-wait s")
+                   help="after the shots: F9 at the title, the load waited for, --state-wait s paused "
+                        "(a state saved paused) and in play")
     r.add_argument("--state-wait", type=float, default=20.0)
     r.add_argument("--title-timeout", type=float, default=22.0,
                    help="with --load-state: seconds from the title's start to its attract movie")

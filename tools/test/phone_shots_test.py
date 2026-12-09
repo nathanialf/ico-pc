@@ -200,12 +200,52 @@ with contextlib.redirect_stdout(out):
                            ref, "--count", "1", "--every", "0", "--load-state", "--state-wait",
                            "0"], adb=["adb"])
 last = out.getvalue().splitlines()[-1]
-check("--load-state presses F9 then Escape (%s)" % StatePhone.keys,
-      rc == 0 and StatePhone.keys == [phone_shots.KEY_F9, phone_shots.KEY_ESCAPE])
+check("--load-state presses F9 alone in play (%s)" % StatePhone.keys,
+      rc == 0 and StatePhone.keys == [phone_shots.KEY_F9])
 check("its summary names the title's and the loaded place's where lines (%s)" % last,
       last.endswith("; title: window: where: stage 1 title (logo): limit GPU-bound; 19.2 of 90.0 "
-                    "fps; loaded state: window: where: stage 3 castle: limit GPU-bound; 24.0 of "
-                    "90.0 fps"))
+                    "fps; loaded state in play: window: where: stage 3 castle: limit GPU-bound; "
+                    "24.0 of 90.0 fps"))
+
+
+# a state saved on the pause menu: sampled paused, unpaused, sampled in play
+class PausePhone(StatePhone):
+    stage = "title"
+    cmds = []
+
+    def status(self):
+        return {"screen": "12"} if PausePhone.stage == "title" else {"stage": PausePhone.stage,
+                                                                      "screen": "56"}
+
+    def cmd(self, words, timeout=0):
+        PausePhone.cmds.append(words)
+        if words == ["unpause"]:
+            PausePhone.stage = "play"
+            StatePhone.lines.append("window: where: stage 3 play: limit GPU-bound; 28.2 of "
+                                    "90.0 fps")
+
+    def shell(self, command, timeout=60, check=False):
+        r = StatePhone.shell(self, command, timeout, check)
+        if command == "input keyevent %d" % phone_shots.KEY_F9:
+            PausePhone.stage = "pause"
+        return r
+
+
+StatePhone.keys = []
+StatePhone.lines = StatePhone.lines[:2]
+phone_shots.phone_run.Phone = PausePhone
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "--settle", "0", "run", "--label", "state", "--ref",
+                           ref, "--count", "1", "--every", "0", "--load-state", "--state-wait",
+                           "0"], adb=["adb"])
+last = out.getvalue().splitlines()[-1]
+check("loaded paused: the helper's unpause after the paused sample (%d, %s)"
+      % (rc, PausePhone.cmds), rc == 0 and PausePhone.cmds == [["title"], ["unpause"]])
+check("its summary names the paused and the in-play where lines (%s)" % last,
+      last.endswith("; loaded state paused: window: where: stage 3 castle: limit GPU-bound; 24.0 "
+                    "of 90.0 fps; loaded state in play: window: where: stage 3 play: limit "
+                    "GPU-bound; 28.2 of 90.0 fps"))
 
 
 # the title timed out into the attract movie (screen 55) and the first F9
@@ -235,9 +275,9 @@ with contextlib.redirect_stdout(out):
     rc = phone_shots.main(["--out", DIR, "--settle", "0", "run", "--label", "state", "--ref",
                            ref, "--count", "1", "--every", "0", "--load-state", "--state-wait",
                            "0"], adb=["adb"])
-check("off the title: Escape, F9 refused, F9 again, Escape (%d, %s)" % (rc, StatePhone.keys),
+check("off the title: Escape, F9 refused, F9 again (%d, %s)" % (rc, StatePhone.keys),
       rc == 0 and StatePhone.keys == [phone_shots.KEY_ESCAPE, phone_shots.KEY_F9,
-                                      phone_shots.KEY_F9, phone_shots.KEY_ESCAPE])
+                                      phone_shots.KEY_F9])
 check("the refusal named (%s)" % out.getvalue(),
       "the load refused (state: refused load slot 1: the disc is busy): tried once more at "
       "the title" in out.getvalue())

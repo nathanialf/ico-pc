@@ -333,6 +333,13 @@ read-only pass, `rd_fog_ro.c`, is the pass whose depth and stencil are not store
 `rd_fog_gles_tiler_local` and `rd_water_gles_tiler_local` the same with the local read and want
 `local read: on` and `fog: depth path local` (no read-only pass there: the fog draws inside the
 scene pass);
+`rd_fog_gles_tiler_noncoherent` with `ICO_RHI_GL_LOCAL_READ=noncoherent` on llvmpipe (no
+`GL_QCOM_shader_framebuffer_fetch_noncoherent`) wants the local read off naming the extension and
+the fog in place;
+`rd_gles_text_fix_ab` replays `lists/gles_text_fix.txt` at 3x with `rd_gles_local_ab`'s script,
+the second run with `ICO_RHI_GL_TEXT_FIX=both` (the ES texts' `texelFetchOffset` and integer `mix`
+rewritten, `port/rhi/gl/gl_es_fix.c`), every target byte for byte, the rewrite's line and the
+crack straight self-test passing with it;
 `rd_blend_selftest_gles_dual_lost` runs the blend self-test on ES with
 `ICO_GL_FAKE_DUAL_LOST=sprite_ps` (every `sprite_ps` draw's second source equal to its first output)
 and wants the fixed-function blend failed and the two-pass blend passing;

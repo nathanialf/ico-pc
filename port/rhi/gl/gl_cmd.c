@@ -765,12 +765,16 @@ void rhi_cmd_barrier(RhiCommandList cl, const RhiTextureBarrier *barriers, uint3
 }
 
 /* Inside a pass, between draws: Vulkan's by-region barrier.  OpenGL ES's
- * local read is the coherent framebuffer fetch (gl_es_local.c), ordered
- * without one; desktop OpenGL has none (RhiLimits.localRead false) */
+ * coherent framebuffer fetch (gl_es_local.c) is ordered without one; its
+ * non-coherent form (ICO_RHI_GL_LOCAL_READ=noncoherent) takes
+ * glFramebufferFetchBarrierQCOM, where Vulkan takes its barrier; desktop
+ * OpenGL has no local read (RhiLimits.localRead false) */
 void rhi_cmd_local_read_barrier(RhiCommandList cl, uint32_t mask)
 {
-    (void)cl;
     (void)mask;
+    if (g_gl.localNonCoherent && gl_get_cmd(cl)) {
+        glf.FramebufferFetchBarrierQCOM();
+    }
 }
 
 /* ------------------------------------------------------------ render passes */

@@ -600,6 +600,11 @@ typedef struct GlState {
      * switched at the bind (RhiLimits.stencilView; gl_device.c
      * gl_stencil_mode_limit, gl_cmd.c gl_ds_mode) */
     bool stencilByMode;
+    /* OpenGL ES's local read by the non-coherent framebuffer fetch
+     * (ICO_RHI_GL_LOCAL_READ=noncoherent, gl_es_local.c):
+     * GL_FRAMEBUFFER_FETCH_NONCOHERENT_QCOM enabled for the run and
+     * rhi_cmd_local_read_barrier a glFramebufferFetchBarrierQCOM */
+    bool localNonCoherent;
 } GlState;
 
 #define GL_DS_MODE_DEPTH 1u
@@ -806,6 +811,9 @@ void gl_es_read_impl(GLenum *format, GLenum *type);
 /* gl_es_local.c: OpenGL ES's local read (the framebuffer fetch, coherent)
    held to its start-up self-test: true where taken, else why not in why */
 bool gl_es_local_read_test(char *why, size_t whySize);
+/* gl_es_fix.c: ICO_RHI_GL_TEXT_FIX's rewrite of an ES text (the text freed
+ * and a new one returned, or the text itself; NULL: no memory) */
+char *gl_es_text_fix(char *text, const char *name);
 bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h, void *dst,
                        size_t dstPitch);
 bool gl_es_read_colour_to_buffer(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h,

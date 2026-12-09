@@ -1,0 +1,10 @@
+# rd_gles_text_fix_ab (test/rd_gles_local_ab.cmake): the fixture replayed on
+# llvmpipe's OpenGL ES 3.2 as a tile-based vendor with the ES texts as
+# written without the local read and with it and ICO_RHI_GL_TEXT_FIX=both
+# (port/rhi/gl/gl_es_fix.c: texelFetchOffset as texelFetch(P + offset), the
+# integer mix by a bool vector as a selecting function), Enhanced at 3x;
+# every target byte for byte.
+#
+# the title at frame 300: the crack fill by crack_straight_22_ps (both
+# constructs in its text), its self-test passing with the rewrite
+fx-title-0300

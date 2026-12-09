@@ -2303,10 +2303,16 @@ static void gl_es_local_read_limit(RhiLimits *o)
     o->localRead = gl_es_local_read_test(why, sizeof why);
     if (o->localRead) {
         GL_LOG_DIRECT("local read: on (the pass's colour by GL_EXT_shader_framebuffer_fetch, "
-                      "its depth by GL_ARM_shader_framebuffer_fetch_depth_stencil, coherent: "
-                      "no barrier; self-test passed: two colour reads in one draw and the "
-                      "depth's bits the same on 64 texels; ICO_RHI_GL_LOCAL_READ=0 draws "
-                      "without it)");
+                      "its depth by GL_ARM_shader_framebuffer_fetch_depth_stencil, %s; "
+                      "self-test passed: %s and the depth's bits the same on 64 texels; "
+                      "ICO_RHI_GL_LOCAL_READ=0 draws without it)",
+                      g_gl.localNonCoherent
+                          ? "non-coherent (ICO_RHI_GL_LOCAL_READ=noncoherent): "
+                            "GL_QCOM_shader_framebuffer_fetch_noncoherent, "
+                            "glFramebufferFetchBarrierQCOM at each local read barrier"
+                          : "coherent: no barrier",
+                      g_gl.localNonCoherent ? "two colour reads in two draws, a barrier before each"
+                                            : "two colour reads in one draw");
     } else {
         GL_LOG_DIRECT("local read: off (%s): the passes' own reads through snapshots and copies",
                       why);
