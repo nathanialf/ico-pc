@@ -328,7 +328,11 @@ after the configure does not leave the twin "Not Run";
 `rd_water_gles_noview` `ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view`;
 `rd_fog_gles_tiler` and `rd_water_gles_tiler` `ICO_GL_FAKE_VENDOR_ID=5143` (Qualcomm's tile-based
 rows and class) with `ICO_GL_FAKE_INVALIDATE=clear` (every DONT_CARE store cleared to values no
-picture holds) and want both start lines;
+picture holds) and `ICO_RHI_GL_LOCAL_READ=0`, and want both start lines (the in-place fog's
+read-only pass, `rd_fog_ro.c`, is the pass whose depth and stencil are not stored);
+`rd_fog_gles_tiler_local` and `rd_water_gles_tiler_local` the same with the local read and want
+`local read: on` and `fog: depth path local` (no read-only pass there: the fog draws inside the
+scene pass);
 `rd_blend_selftest_gles_dual_lost` runs the blend self-test on ES with
 `ICO_GL_FAKE_DUAL_LOST=sprite_ps` (every `sprite_ps` draw's second source equal to its first output)
 and wants the fixed-function blend failed and the two-pass blend passing;

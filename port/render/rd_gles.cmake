@@ -252,12 +252,21 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
     # and other-tiler rows, the tile-based profile class and its columns)
     # with every DONT_CARE store cleared to values no picture holds
     # (ICO_GL_FAKE_INVALIDATE=clear): the same pictures, the two lines said
+    # without the local read (ICO_RHI_GL_LOCAL_READ=0: the in-place fog,
+    # whose pass ends with a DONT_CARE depth store), and _tiler_local with it
+    # (port/rhi/gl/gl_es_local.c: the fog's depth by the framebuffer fetch;
+    # the depth is kept for its copy, so rd_fog stores no DONT_CARE there)
     set(_tile "a tile-based GPU: the tiler rows and the tile-based profile class apply")
     set(_gone "render pass stores: DONT_CARE attachments cleared")
+    set(_lron "rhi_gl: local read: on")
     foreach(_n rd_fog rd_water)
         if(TEST ${_n})
             ico_rd_gles_twin(${_n} _gles_tiler "ICO_GL_FAKE_VENDOR_ID=5143"
-                             "ICO_GL_FAKE_INVALIDATE=clear" CHECK "${_tile}" "${_gone}")
+                             "ICO_GL_FAKE_INVALIDATE=clear" "ICO_RHI_GL_LOCAL_READ=0"
+                             CHECK "${_tile}" "${_gone}")
+            ico_rd_gles_twin(${_n} _gles_tiler_local "ICO_GL_FAKE_VENDOR_ID=5143"
+                             "ICO_GL_FAKE_INVALIDATE=clear" CHECK "${_tile}" "${_lron}"
+                             "fog: depth path local")
         endif()
     endforeach()
     # the replacements' twins (port/rhi/gl/gl_es_fall.c; BACKENDS.md "OpenGL

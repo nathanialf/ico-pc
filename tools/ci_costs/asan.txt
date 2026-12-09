@@ -1795,7 +1795,9 @@ rd_interp_gles_fall_all 13.09  # estimate: 2.89 s local (ESFALL, hand-built, llv
 rd_fog_gles_fall_all 14.09  # estimate: 3.11 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_water_gles_fall_all 24.06  # estimate: 5.31 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_fog_gles_tiler 10.26  # estimate: 2.70 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_fog_gles_tiler_local 11.40  # estimate: 3.00 s local (ESPIX, hand-built, llvmpipe) x 3.80, as rd_fog_gles_tiler; not yet in CI
 rd_water_gles_tiler 14.25  # estimate: 3.75 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_water_gles_tiler_local 19.00  # estimate: 5.00 s local (ESPIX, hand-built, llvmpipe) x 3.80, as rd_water_gles_tiler; not yet in CI
 rd_vuprepass_gles_loads_poisoned 4.00  # estimate: 1.5 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test once at play's record size
 rd_gles_ab_upload 60.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES
 rd_gles_ab_fall 208.13  # estimate: this suite's rd_gles_ab line x 1.04 (36.4 s local to rd_gles_ab's 35.1, every replacement on the OpenGL ES side; ESFALL), not yet in CI

@@ -767,7 +767,7 @@ desktop OpenGL's, a module with a second blend output only with dual-source blen
 and `rd_water_gles` run those tests on llvmpipe's ES 3.2 context with no skip code,
 `rd_raw_gles_nodual` without `GL_EXT_blend_func_extended`, `rd_water_gles_noview` without the
 texture view extensions, `rd_fog_gles_tiler` and `rd_water_gles_tiler` on a faked tile-based
-vendor with the DONT_CARE stores cleared; `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL
+vendor with the DONT_CARE stores cleared (without the local read; the `_local` twins with it); `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL
 and on ES at Enhanced 2x, every target byte for byte. Its desktop run takes
 `ICO_GL_FAKE_PROVOKING_LAST=1`: llvmpipe's interpolation of the smooth attributes rounds by the
 provoking rule too, so on the first-vertex rule `fx-gate-102`'s pause-menu text (sprites with no
