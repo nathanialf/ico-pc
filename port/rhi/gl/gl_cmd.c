@@ -151,6 +151,7 @@ static void gl_tex_due_all(void);
 static void gl_dc_pass_begun(GLsizei w, GLsizei h, const RhiRenderPassDesc *pass, bool stencil,
                              bool readOnlyDepth);
 static void gl_dc_pass_end(void);
+static GLbitfield gl_store_end_bits(void);
 static bool gl_ds_mode(const GlBindEntry *e, uint32_t pt);
 static void gl_dc_shutdown(void);
 static void gl_dc_draw(const GlCmdList *c, const GlPipeline *p, uint32_t count, uint32_t inst);
@@ -1796,10 +1797,7 @@ bool rhi_cmd_buffer_store_end(RhiCommandList cl, RhiBuffer buf)
     if (!g_gl.limits.vertexStores || !gl_get_buffer(buf)) {
         return false;
     }
-    glf.MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT |
-                      GL_ELEMENT_ARRAY_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT |
-                      GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT |
-                      GL_PIXEL_BUFFER_BARRIER_BIT);
+    glf.MemoryBarrier(gl_store_end_bits());
     return true;
 }
 
@@ -3217,11 +3215,13 @@ typedef struct GlDcEvent {
 static void gl_dc_ops(GlDcEvent *ev, const RhiRenderPassDesc *pass, bool stencil,
                       bool readOnlyDepth);
 static void gl_dc_passes_line(const GLuint64 *ts);
+static uint32_t gl_dc_odd_stamps(GLuint64 *ts, uint32_t n);
 
 static struct {
     int state; /* 0 idle, 1 recording this picture, 2 waiting for its results */
     bool queried, on;
-    bool flush; /* ICO_RHI_GL_DRAW_CLOCK=flush */
+    bool flush;   /* ICO_RHI_GL_DRAW_CLOCK=flush */
+    uint32_t odd; /* the picture's stamps out of order, taken as the one before */
     uint64_t picture, lastNs;
     uint32_t n, passes;
     uint16_t passW, passH, drawInPass;
@@ -3345,6 +3345,7 @@ static void gl_dc_read(void)
                (unsigned long long)s_dc.picture);
         return;
     }
+    s_dc.odd = gl_dc_odd_stamps(ts, s_dc.n);
     uint32_t nr = 0, draws = 0;
     for (uint32_t i = 1; i < s_dc.n; i++) {
         if (s_dc.e[i].kind != GL_DC_DRAW) {
@@ -3567,11 +3568,11 @@ static void gl_dc_passes_line(const GLuint64 *ts)
             at += w > 0 ? (size_t)w : 0u;
         }
     }
-    GL_LOG("draw clock passes: picture %llu (flush after each draw: %s): %s; the spans summed: "
-           "start to the first draw %.2f, the draws %.2f, the last draw to the end %.2f, the end "
-           "to the next pass %.2f ms",
-           (unsigned long long)s_dc.picture, s_dc.flush ? "yes" : "no", line[0] ? line : "none",
-           sum[0], sum[1], sum[2], sum[3]);
+    GL_LOG("draw clock passes: picture %llu (flush after each draw: %s; %u stamps out of order "
+           "taken as the one before): %s; the spans summed: start to the first draw %.2f, the "
+           "draws %.2f, the last draw to the end %.2f, the end to the next pass %.2f ms",
+           (unsigned long long)s_dc.picture, s_dc.flush ? "yes" : "no", s_dc.odd,
+           line[0] ? line : "none", sum[0], sum[1], sum[2], sum[3]);
 }
 
 /* ------------------------- OpenGL ES: the stencil read by the texture's mode
@@ -3622,4 +3623,51 @@ void gl_ds_mode_depth(GlTexture *t)
             s.texName[pt] = 0;
         }
     }
+}
+
+/* ------------------------------------- OpenGL ES: the record stores' barrier
+ * rhi_cmd_buffer_store_end's bits: every read rhi.h names (vertex, index,
+ * uniform, storage, copy, the buffer as a texture's source).  The draws
+ * after the VU record read it as a read-only storage block in their vertex
+ * shaders alone (vu_rec_buf), so ICO_RHI_GL_STORE_BARRIER=storage (a
+ * release candidate's A/B) asks GL_SHADER_STORAGE_BARRIER_BIT alone: on a
+ * driver that drains more work for the wider set, the difference shows in
+ * the passes after the record.  Said once */
+static GLbitfield gl_store_end_bits(void)
+{
+    static int s_narrow = -1;
+    if (s_narrow < 0) {
+        const char *e = getenv("ICO_RHI_GL_STORE_BARRIER");
+        s_narrow = e && strcmp(e, "storage") == 0 ? 1 : 0;
+        GL_LOG("VU record stores' barrier: %s",
+               s_narrow ? "GL_SHADER_STORAGE_BARRIER_BIT alone (ICO_RHI_GL_STORE_BARRIER=storage)"
+                        : "every read's bit (storage, vertex, index, uniform, command, buffer "
+                          "update, pixel buffer)");
+    }
+    return s_narrow
+               ? (GLbitfield)GL_SHADER_STORAGE_BARRIER_BIT
+               : (GLbitfield)(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT |
+                              GL_ELEMENT_ARRAY_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT |
+                              GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT |
+                              GL_PIXEL_BUFFER_BARRIER_BIT);
+}
+
+/* a stamp before the one before it, or more than 10 s after the picture's
+ * first, is out of order (the Adreno 640 gave pass starts 608030 ms and
+ * 939971 ms before their first draws): taken as the one before, so no span
+ * holds it, and counted on the passes' line */
+static uint32_t gl_dc_odd_stamps(GLuint64 *ts, uint32_t n)
+{
+    uint32_t odd = 0;
+    if (n > 1u && (ts[1] < ts[0] || ts[1] - ts[0] > 10000000000ull)) {
+        ts[0] = ts[1]; /* the first itself out of order */
+        odd++;
+    }
+    for (uint32_t i = 1; i < n; i++) {
+        if (ts[i] < ts[i - 1u] || ts[i] - ts[0] > 10000000000ull) {
+            ts[i] = ts[i - 1u];
+            odd++;
+        }
+    }
+    return odd;
 }

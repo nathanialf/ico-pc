@@ -65,6 +65,7 @@ static bool gl_env_on(const char *name)
 
 static void gl_es_tile_exts_note(void); /* the file's end */
 static void gl_stencil_mode_limit(RhiLimits *o, const char *noView);
+static void gl_vertex_blocks_switch(GLint *vs);
 
 /* ------------------------------------------------------------- queries */
 bool gl_has_extension(const char *name)
@@ -1967,6 +1968,7 @@ static bool gl_check_version_es(void)
     if (fakeVs && fakeVs[0]) {
         vs = (GLint)atoi(fakeVs);
     }
+    gl_vertex_blocks_switch(&vs); /* ICO_RHI_GL_VERTEX_BLOCKS=0 (a release candidate's A/B) */
     GlEsFacts facts;
     memset(&facts, 0, sizeof facts);
     facts.major = g_gl.major;
@@ -2248,4 +2250,22 @@ static void gl_stencil_mode_limit(RhiLimits *o, const char *noView)
                   "switched to the stencil index where a draw reads the stencil, back to the "
                   "depth where one reads the depth, probed at the start)",
                   noView);
+}
+
+/* ICO_RHI_GL_VERTEX_BLOCKS=0 (a release candidate's A/B; ICO_GL_FAKE_VERTEX_SSBO=0 is the
+ * tests' form of the same): the context's vertex shader storage blocks taken as 0, so the
+ * vertex shaders read their storage through vertex textures (gl_es_fall.c, the
+ * rd_*_gles_vertex_blocks twins: the same bytes) and the VU record is drawn into render
+ * targets and copied (no vertex stores): the draws after the record read it through a
+ * texture, not a storage block, and no glMemoryBarrier orders the record */
+static void gl_vertex_blocks_switch(GLint *vs)
+{
+    const char *e = getenv("ICO_RHI_GL_VERTEX_BLOCKS");
+    if (e && strcmp(e, "0") == 0) {
+        GL_LOG_DIRECT("ICO_RHI_GL_VERTEX_BLOCKS=0: the vertex shaders' storage blocks taken as 0 "
+                      "(%d offered): their storage read through vertex textures, the VU record "
+                      "drawn into render targets",
+                      (int)*vs);
+        *vs = 0;
+    }
 }
