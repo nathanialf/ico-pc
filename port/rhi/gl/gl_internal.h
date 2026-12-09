@@ -167,6 +167,9 @@ typedef struct GlTexture {
      * the texture itself (GL_DS_MODE_*, 0 the default depth; gl_cmd.c
      * gl_ds_mode) */
     uint8_t esDsMode;
+    /* the read order's pass mark (gl_cmd.c gl_read_order): the pass count
+     * when a pass last had it as an attachment, 0 never */
+    uint64_t readOrderPass;
 } GlTexture;
 
 typedef struct GlSampler {
@@ -983,5 +986,11 @@ void gl_es_fall_wrote(GlBuffer *b, uint64_t lo, uint64_t hi);
 /* rhi_shutdown: every buffer's copy and texture released (the context
  * current) */
 void gl_es_fall_shutdown(void);
+
+/* the tests' ICO_GL_FAKE_POISON_TEXTURES=1 (gl_resource.c): a new texture's colour storage, and
+ * the uploads' fresh name (gl_texture_storage_again), cleared to a value no picture holds
+ * (magenta at half alpha, the integer words 0xDEAD), so a read of texels nothing wrote differs
+ * from the reference on llvmpipe, whose new storage often holds zeros or an old texture's bytes */
+void gl_poison_texture(GLuint name, GLenum target, RhiFormat format, uint32_t mips);
 
 #endif /* PORT_RHI_GL_GL_INTERNAL_H */

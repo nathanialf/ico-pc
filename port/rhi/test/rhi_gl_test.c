@@ -19,7 +19,9 @@
  * ICO_GL_FAKE_NO_EXT=GL_NV_read_depth hides it, each path checked to have
  * run) and every colour format's read-back (readFormatCell: an upload read
  * back by rhi_readback_texture and by a copy into a buffer, byte for byte;
- * OpenGL ES reads some formats wide and narrows them).
+ * OpenGL ES reads some formats wide and narrows them), and the read order
+ * (readOrderCell: a copy out of a target drawn after a pass that sampled it
+ * reads the draw's texels).
  *
  * ICO_RHI_BACKEND=opengles (or gles) runs every check on the OpenGL ES
  * profile (rhi_gles, rhi_gles_31, rhi_gles_depth_draw); anything else,
@@ -742,6 +744,7 @@ static int swapchainPass(void)
 }
 
 static int stencilViewCell(void);
+static int readOrderCell(void);
 
 int main(int argc, char **argv)
 {
@@ -775,6 +778,7 @@ int main(int argc, char **argv)
     failures += depthReadCell();
     failures += readFormatCell();
     failures += stencilViewCell();
+    failures += readOrderCell();
     const int swap = swapchainPass();
     failures += swap == 1;
     if (failures) {
@@ -832,4 +836,168 @@ static int stencilViewCell(void)
         rhi_test_log("rhi_gl_test: stencil view %s at the start\n", before ? "on" : "off");
     }
     return endDevice("stencil view cell", failures);
+}
+
+/* A copy out of a target drawn since a pass that sampled it (gl_cmd.c gl_read_order): per round,
+ * A gets the held picture by a copy, a pass on B samples A, a pass on A clears it to the
+ * round's colour, a pass clears D (the framebuffer moves on), and A's column 4 is copied into
+ * C, read back.  The copy reads the round's colour every round.  Mesa's llvmpipe with its
+ * rasterizer threads asks its scenes whether one writes A and stops at the first that names A
+ * at all (lp_setup.c lp_setup_is_resource_referenced): the earlier scene that only samples A
+ * answers "read", so the copy (a read of A) starts before the scene that writes A has run, and
+ * reads the held picture; the backend's wait before such a copy on that driver keeps it in
+ * order (the held scene's border columns, rd_hold.c and rd_blur_border.c, read this way) */
+static int readOrderCell(void)
+{
+    static const char vsDesk[] =
+        "#version 430\n"
+        "void main()\n"
+        "{\n"
+        "    vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));\n"
+        "    gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);\n"
+        "}\n";
+    static const char psDesk[] = "#version 430\n"
+                                 "layout(binding = 16) uniform sampler2D s;\n"
+                                 "layout(location = 0) out vec4 o;\n"
+                                 "void main()\n"
+                                 "{\n"
+                                 "    o = texelFetch(s, ivec2(gl_FragCoord.xy), 0) * 0.5;\n"
+                                 "}\n";
+    static const char vsEs[] =
+        "#version 320 es\n"
+        "void main()\n"
+        "{\n"
+        "    vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));\n"
+        "    gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);\n"
+        "}\n";
+    static const char psEs[] = "#version 320 es\n"
+                               "precision highp float;\n"
+                               "layout(binding = 16) uniform highp sampler2D s;\n"
+                               "layout(location = 0) out highp vec4 o;\n"
+                               "void main()\n"
+                               "{\n"
+                               "    o = texelFetch(s, ivec2(gl_FragCoord.xy), 0) * 0.5;\n"
+                               "}\n";
+
+    enum { OW = 256, OH = 128, ROUNDS = 8 };
+
+    if (!startDevice("rhi_gl_test read order")) {
+        return 0;
+    }
+    int failures = 0;
+    const uint32_t rt = RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC;
+    RhiTexture a = rhi_create_texture(&(RhiTextureDesc){
+        OW, OH, 1, RHI_FMT_RGBA8_UNORM, rt | RHI_TEX_SAMPLED | RHI_TEX_COPY_DST, "order A", 0});
+    RhiTexture b =
+        rhi_create_texture(&(RhiTextureDesc){OW, OH, 1, RHI_FMT_RGBA8_UNORM, rt, "order B", 0});
+    RhiTexture d =
+        rhi_create_texture(&(RhiTextureDesc){OW, OH, 1, RHI_FMT_RGBA8_UNORM, rt, "order D", 0});
+    RhiTexture held =
+        rhi_create_texture(&(RhiTextureDesc){OW, OH, 1, RHI_FMT_RGBA8_UNORM, rt, "order held", 0});
+    RhiTexture c = rhi_create_texture(&(RhiTextureDesc){
+        2, OH, 1, RHI_FMT_RGBA8_UNORM, RHI_TEX_COPY_DST | RHI_TEX_COPY_SRC, "order C", 0});
+    RhiShader vs = textShader(RHI_STAGE_VERTEX, s_es ? vsEs : vsDesk, "order vs");
+    RhiShader ps = textShader(RHI_STAGE_FRAGMENT, s_es ? psEs : psDesk, "order ps");
+    const RhiBindSlot slot = {0, RHI_BIND_SAMPLED_TEXTURE, 1u << RHI_STAGE_FRAGMENT};
+    const RhiBindGroupLayout layout =
+        rhi_create_bind_group_layout(&(RhiBindGroupLayoutDesc){&slot, 1, "order group"});
+    RhiPipelineDesc pd;
+    memset(&pd, 0, sizeof(pd));
+    pd.vertex = vs;
+    pd.fragment = ps;
+    pd.layouts = &layout;
+    pd.layoutCount = 1;
+    pd.topology = RHI_TOPO_TRIANGLE_LIST;
+    pd.cullNone = true;
+    pd.blend[0].writeMask = 0xF;
+    pd.colorFormats[0] = RHI_FMT_RGBA8_UNORM;
+    pd.colorCount = 1;
+    pd.debugName = "order sample A";
+    RhiPipeline pipe = vs.id && ps.id && layout.id ? rhi_create_pipeline(&pd) : (RhiPipeline){0};
+    if (!a.id || !b.id || !d.id || !held.id || !c.id || !pipe.id) {
+        rhi_test_log("FAIL read order cell: resources (pipeline %u)\n", pipe.id);
+        return endDevice("read order cell", failures + 1);
+    }
+    static const float heldCol[4] = {55.0f / 255.0f, 64.0f / 255.0f, 71.0f / 255.0f, 0.0f};
+    static const float none[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const RhiTexture noTex = {0};
+    int bad = 0;
+    uint8_t first[4] = {0, 0, 0, 0};
+    for (int r = 0; r < ROUNDS; r++) {
+        const uint8_t v = (uint8_t)(10 + 20 * r);
+        const float col[4] = {(float)v / 255.0f, 26.0f / 255.0f, 29.0f / 255.0f, 76.0f / 255.0f};
+        rhi_wait_frame();
+        RhiCommandList cl = rhi_begin_commands();
+        clearPass(cl, held, heldCol, noTex, 0.0f, OW, OH); /* left in COPY_SRC */
+        RhiTextureBarrier toDst = {a, r ? RHI_STATE_COPY_SRC : RHI_STATE_UNDEFINED,
+                                   RHI_STATE_COPY_DST};
+        rhi_cmd_barrier(cl, &toDst, 1);
+        rhi_cmd_copy_texture(cl, held, (RhiRect){0, 0, OW, OH}, a, 0, 0);
+        RhiTextureBarrier toRead[2] = {{a, RHI_STATE_COPY_DST, RHI_STATE_SHADER_READ},
+                                       {b, RHI_STATE_UNDEFINED, RHI_STATE_RENDER_TARGET}};
+        rhi_cmd_barrier(cl, toRead, 2);
+        RhiRenderPassDesc rp;
+        memset(&rp, 0, sizeof(rp));
+        rp.color[0].texture = b;
+        rp.color[0].load = RHI_LOAD_CLEAR;
+        rp.colorCount = 1;
+        rp.width = OW;
+        rp.height = OH;
+        rhi_cmd_begin_render_pass(cl, &rp);
+        rhi_cmd_set_viewport(cl, &(RhiViewport){0.0f, 0.0f, (float)OW, (float)OH, 0.0f, 1.0f});
+        rhi_cmd_set_scissor(cl, &(RhiRect){0, 0, OW, OH});
+        rhi_cmd_set_pipeline(cl, pipe);
+        RhiBinding tb;
+        memset(&tb, 0, sizeof(tb));
+        tb.slot = 0;
+        tb.type = RHI_BIND_SAMPLED_TEXTURE;
+        tb.texture = a;
+        rhi_cmd_set_bind_group(cl, 0, rhi_create_bind_group(&(RhiBindGroupDesc){layout, &tb, 1}));
+        rhi_cmd_draw(cl, 3, 0, 1);
+        rhi_cmd_end_render_pass(cl);
+        RhiTextureBarrier toTarget = {a, RHI_STATE_SHADER_READ, RHI_STATE_UNDEFINED};
+        rhi_cmd_barrier(cl, &toTarget, 1);
+        clearPass(cl, a, col, noTex, 0.0f, OW, OH);  /* A written, left in COPY_SRC */
+        clearPass(cl, d, none, noTex, 0.0f, OW, OH); /* the framebuffer moves on */
+        RhiTextureBarrier toC = {c, r ? RHI_STATE_COPY_SRC : RHI_STATE_UNDEFINED,
+                                 RHI_STATE_COPY_DST};
+        rhi_cmd_barrier(cl, &toC, 1);
+        rhi_cmd_copy_texture(cl, a, (RhiRect){4, 0, 2, OH}, c, 0, 0);
+        RhiTextureBarrier back[2] = {{c, RHI_STATE_COPY_DST, RHI_STATE_COPY_SRC},
+                                     {b, RHI_STATE_RENDER_TARGET, RHI_STATE_UNDEFINED}};
+        rhi_cmd_barrier(cl, back, 2);
+        rhi_end_commands(cl);
+        rhi_submit(cl);
+        uint8_t px[2 * OH * 4];
+        uint32_t pitch = 0;
+        memset(px, 0, sizeof(px));
+        if (!rhi_readback_texture(c, RHI_ASPECT_COLOR, px, sizeof(px), &pitch)) {
+            rhi_test_log("FAIL read order cell: readback\n");
+            failures++;
+            break;
+        }
+        const uint8_t *q = px + (size_t)(OH / 2) * pitch;
+        if (q[0] != v || q[1] != 26 || q[2] != 29 || q[3] != 76) {
+            if (!bad) {
+                memcpy(first, q, 4);
+            }
+            bad++;
+        }
+    }
+    if (bad) {
+        rhi_test_log("FAIL read order cell: %d of %d rounds' copies read A before its clear "
+                     "(the first: %u %u %u %u, the held picture is 55 64 71 0)\n",
+                     bad, ROUNDS, first[0], first[1], first[2], first[3]);
+        failures++;
+    }
+    rhi_destroy_pipeline(pipe);
+    rhi_destroy_bind_group_layout(layout);
+    rhi_destroy_shader(vs);
+    rhi_destroy_shader(ps);
+    rhi_destroy_texture(a);
+    rhi_destroy_texture(b);
+    rhi_destroy_texture(d);
+    rhi_destroy_texture(held);
+    rhi_destroy_texture(c);
+    return endDevice("read order cell", failures);
 }
