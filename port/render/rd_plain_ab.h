@@ -15,7 +15,9 @@
  * The run's line, rd_plain_ab_stats_text: the vertices and words compared,
  * the words that differ by field, the vertices within the bound and past
  * it, and the gate's verdict under RD_PLAIN_EXACT (rd_plain_eval.h).
- * Nothing the GPU draws changes: the check only reads. */
+ * Nothing the GPU draws changes: the check only reads.  The in-play
+ * record check (below) runs the same comparison on a small sample of a few
+ * pictures in a release candidate. */
 #ifndef PORT_RENDER_RD_PLAIN_AB_H
 #define PORT_RENDER_RD_PLAIN_AB_H
 
@@ -33,6 +35,10 @@ bool rd_plain_ab_on(void);
 /* the run's line (every copy read first, after a full wait); the text's
    length.  "plain path A/B: not run" when the check is off */
 int rd_plain_ab_stats_text(char *out, size_t cap);
+
+/* the in-play record check's pictures not judged yet judged now, after a
+   full wait (rd_replay_tool's --stats; below) */
+void rd_plain_check_flush(void);
 
 #ifdef PORT_RENDER_RD_INTERNAL_H
 /* the frame slot's earlier replay read back and judged (its fence passed:
@@ -58,12 +64,39 @@ typedef struct RdPlainAbEntry {
     uint32_t streamQw;
     uint32_t zeroWord;
     const char *mesh;
+    /* a window of the entry (the in-play check's sample): vertices
+       [first, first + take) and their kicks' slots; take 0: every vertex */
+    uint32_t first, take;
 } RdPlainAbEntry;
 
 void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t plane,
                        const RdPlainAbEntry *e);
 /* the readback buffers freed (rd__vu_prepass_shutdown) */
 void rd__plain_ab_shutdown(void);
+
+/* The in-play record check (rd_plain_ab.c, the end): on by default in a
+ * release candidate (ICO_RC_TOOLS) and under ICO_RD_RECORD_CHECK=<n> (n
+ * pictures apart from the first; 0: off) in any build.  A few pictures
+ * (RD_REC_CHECK_PICTURES, RD_REC_CHECK_EVERY replays apart from
+ * RD_REC_CHECK_FROM), each a small sample of the prelit commands' record
+ * (at most RD_REC_CHECK_DRAWS windows of RD_REC_CHECK_TAKE vertices and
+ * their triangles): read back right after the record passes and evaluated
+ * on the CPU as the plain path A/B does, and read again at the replay's
+ * end, after every draw that reads it; when the frame slot comes round, a
+ * line a picture: the words that differ from the CPU's, the words that
+ * changed between the two reads, the first of each.
+ *
+ * rd__plain_check_take: once a replay with a pass T (vuPlainAb), the slot's
+ * earlier check judged (its fence passed), true when this replay is a
+ * checked one.  rd__plain_check_again: the replay's end, outside every
+ * pass: the same words copied again. */
+#define RD_REC_CHECK_PICTURES 24u
+#define RD_REC_CHECK_EVERY 45u
+#define RD_REC_CHECK_FROM 30u
+#define RD_REC_CHECK_DRAWS 4u
+#define RD_REC_CHECK_TAKE 96u
+bool rd__plain_check_take(uint32_t slot);
+void rd__plain_check_again(RhiCommandList cl);
 #endif
 
 #endif /* PORT_RENDER_RD_PLAIN_AB_H */

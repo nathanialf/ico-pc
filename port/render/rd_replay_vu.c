@@ -3597,22 +3597,38 @@ static const uint32_t (*vuPlainStream(const RdMeshRec *m, uint32_t *qwOut))[4]
     return (const uint32_t (*)[4])s_abStream;
 }
 
+static bool vuCheckWindow(uint32_t idx, uint32_t n, uint32_t count, uint32_t *first,
+                          uint32_t *take);
+
 static void vuPlainAb(void)
 {
-    if (!rd_plain_ab_on()) {
+    const uint32_t slot = rd__ring_slot();
+    /* the in-play record check (rd_plain_ab.h): its pictures take a few
+       windows of the entries (vuCheckWindow) */
+    const bool check = rd__plain_check_take(slot);
+    if (!rd_plain_ab_on() && !check) {
         return;
     }
-    const uint32_t slot = rd__ring_slot();
     uint64_t vertices = 0;
+    uint32_t eligible = 0;
     for (uint32_t i = 0; i < s_preN; i++) {
         vertices += vuPlainAbEntry(&s_pre[i]) ? s_pre[i].count : 0u;
+        eligible += vuPlainAbEntry(&s_pre[i]) ? 1u : 0u;
+    }
+    if (check && vertices > (uint64_t)RD_REC_CHECK_DRAWS * RD_REC_CHECK_TAKE) {
+        vertices = (uint64_t)RD_REC_CHECK_DRAWS * RD_REC_CHECK_TAKE;
     }
     rd__plain_ab_slot_begin(slot, vertices > UINT32_MAX ? UINT32_MAX : (uint32_t)vertices);
     const uint64_t plane = (uint64_t)s_recBufRows[slot] * ICO_VU_REC_W;
     const uint8_t *ring = g_rd.ringMap[slot];
+    uint32_t at = 0;
     for (uint32_t i = 0; i < s_preN && ring != NULL; i++) {
         const VuPre *e = &s_pre[i];
         if (!vuPlainAbEntry(e)) {
+            continue;
+        }
+        uint32_t first = 0, take = 0;
+        if (check && !vuCheckWindow(at++, eligible, e->count, &first, &take)) {
             continue;
         }
         const RdMeshRec *m = e->src.m;
@@ -3637,6 +3653,8 @@ static void vuPlainAb(void)
             qw,
             e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
             m->name,
+            first,
+            take,
         };
         rd__plain_ab_copy(rd__replay_cl(), slot, s_recBuf[slot], plane, &ae);
     }
@@ -5652,4 +5670,28 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (oneFused && on && extra && !fusedRefused) {
         rd__native_extra(extraUncut, extraTris); /* the line's (second review M6) */
     }
+}
+
+/* The in-play record check's sample (vuPlainAb): of the n entries the
+ * plain path A/B can take, RD_REC_CHECK_DRAWS spread over the picture (the
+ * spread turned by the replay's number), each a window of
+ * RD_REC_CHECK_TAKE vertices at an offset the replay's number turns too;
+ * false: entry idx is not in the sample */
+static bool vuCheckWindow(uint32_t idx, uint32_t n, uint32_t count, uint32_t *first, uint32_t *take)
+{
+    if (n == 0u || count < 3u) {
+        return false;
+    }
+    const uint32_t want = n < RD_REC_CHECK_DRAWS ? n : RD_REC_CHECK_DRAWS;
+    const uint32_t turn = (g_rd.replayCounter * 7u) % n;
+    bool in = false;
+    for (uint32_t k = 0; k < want && !in; k++) {
+        in = idx == ((uint32_t)(((uint64_t)k * n) / want) + turn) % n;
+    }
+    if (!in) {
+        return false;
+    }
+    *take = count < RD_REC_CHECK_TAKE ? count : RD_REC_CHECK_TAKE;
+    *first = (g_rd.replayCounter * 37u) % (count - *take + 1u);
+    return true;
 }

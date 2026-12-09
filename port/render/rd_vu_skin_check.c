@@ -82,6 +82,8 @@
 #include "rd_vu_skin_check.h"
 #include "shader_consts.h"
 
+#include "rd_plain_ab.h" /* after rd_internal.h: rd__plain_check_again */
+
 bool g_rdSkinArm;
 bool g_rdSkinTwin;
 
@@ -1938,6 +1940,9 @@ static bool slotEnsure(SkSlot *sl, uint32_t cols, uint32_t n)
 
 void rd__vu_skin_end(void)
 {
+    /* the replay's end, outside every pass (rd_replay.c replayFrame): the
+       in-play record check's second read first (rd_plain_ab.h) */
+    rd__plain_check_again(rd__replay_cl());
     g_rdSkinArm = false;
     s_cur = NULL;
     g_rdSkinTwin = false;

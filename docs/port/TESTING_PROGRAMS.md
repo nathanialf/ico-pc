@@ -1875,8 +1875,8 @@ The graphics layer's test programs have a page of their own:
 - `shaders_glsl_es_table_test.c` (`shaders_glsl_es_table`, CPU only, 77 for a table without the
   OpenGL ES column): every entry's ES text against the rules of
   [SHADERS.md](SHADERS.md#the-opengl-es-column): present exactly where expected (none for the
-  compute, input-attachment, `_dstrov`, `_store_pre_vs` and Vulkan-only builds, every listed name
-  in the table), `#version 320 es`, no `mediump` or `lowp`, the blend extension line exactly with an
+  compute, input-attachment, `_dstrov` and Vulkan-only builds, every listed name in the table; a
+  written storage block in the `_store_pre_vs` builds alone, at u6's point), `#version 320 es`, no `mediump` or `lowp`, the blend extension line exactly with an
   `index = 1` output, storage blocks at `gl_es_bind.h`'s points and each at its desktop block's
   point, the desktop text's `precise` count, `glsl_es_noperspective` against the text, no ESSL
   3.20 construct the 3.1 rewrite does not know, and the 3.1 version line byte for byte.

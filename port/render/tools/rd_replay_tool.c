@@ -4605,6 +4605,7 @@ int main(int argc, char **argv)
                 (void)rd_plain_ab_stats_text(plain, sizeof(plain));
                 printf("%s: stats: %s\n", dump, plain);
             }
+            rd_plain_check_flush(); /* the in-play record check's last pictures */
             if (rd_plain_draw_mode() != RD_PLAIN_DRAW_OFF) {
                 char pd[4096]; /* the line with its threads and reasons */
                 (void)rd_plain_draw_stats_text(pd, sizeof(pd));

@@ -27,6 +27,7 @@ static bool gl_create_context_es(SDL_Window *target, bool onWindow, bool debug);
 static bool gl_check_version_es(void);
 static bool gl_es_has(GlEsItem item);
 static void gl_fill_limits_es(RhiLimits *o);
+static void gl_es_vertex_stores(RhiLimits *o);
 static void gl_es_text_exts_note(void);
 static void gl_stencil_view_limit(RhiLimits *o);
 static void gl_fake_vendor(RhiLimits *o);
@@ -558,8 +559,9 @@ static void gl_fill_limits(void)
     o->stencilAttachRo = false;      /* rhi.h: not wired */
     o->rasterOrderAttachment = false;
     o->rasterOrderOff = NULL;
-    /* no vertex stores this release (rhi.h RhiLimits.vertexStores): the
-     * bracket is a no-op here, the record drawn into render targets */
+    /* no vertex stores on desktop OpenGL this release (rhi.h
+     * RhiLimits.vertexStores): the bracket is a no-op there, the record
+     * drawn into render targets; OpenGL ES's set by gl_es_vertex_stores */
     o->vertexStores = false;
     /* no compute dispatches either (rhi.h RhiLimits.computeStores) */
     o->computeStores = false;
@@ -598,6 +600,7 @@ static void gl_fill_limits(void)
     o->provokingLast = !gl_profile_es() && gl_env_on(GL_FAKE_PROVOKING_LAST_ENV);
     if (gl_profile_es()) {
         gl_fill_limits_es(o);
+        gl_es_vertex_stores(o);
     }
     gl_stencil_view_limit(o);
     gl_es_text_exts_note();
@@ -2114,4 +2117,39 @@ void rhi_cmd_write_timestamp(RhiCommandList cl, uint32_t index)
     const uint64_t t = gl_calls_begin();
     gl_write_timestamp_body(cl, index);
     gl_calls_end(GL_CALL_QUERY, t);
+}
+
+/* RhiLimits.vertexStores on OpenGL ES: OpenGL ES 3.1 lets a vertex shader
+ * write a storage block where GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS is above
+ * 0; the record's store builds name 3 in the vertex stage (t0 vu_stream, t5
+ * vu_ring, u6 vu_rec_out at the points of gl_es_bind.h, the 4 storage
+ * bindings ES 3.1 guarantees), the count of GL_ES_VERTEX_STORAGE_NEEDED.  Off
+ * where the vertex blocks are replaced by textures (gl_es_fall.c: a written
+ * block has no texture form), where the device names fewer, and under the
+ * tests' ICO_GL_FAKE_NO_VERTEX_STORES=1; the why in vertexStoresOff, logged
+ * once a start */
+static void gl_es_vertex_stores(RhiLimits *o)
+{
+    static char why[160];
+    const GLint bindings = gl_int(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS);
+    why[0] = '\0';
+    if (gl_env_on("ICO_GL_FAKE_NO_VERTEX_STORES")) {
+        snprintf(why, sizeof why, "OpenGL ES: ICO_GL_FAKE_NO_VERTEX_STORES");
+    } else if (g_gl.esFall & GL_ES_FALL_VERTEX_BLOCKS) {
+        snprintf(why, sizeof why,
+                 "OpenGL ES: the vertex storage blocks replaced by textures (%d of %u)",
+                 g_gl.vertexStorageBlocks, (unsigned)GL_ES_VERTEX_STORAGE_NEEDED);
+    } else if (g_gl.vertexStorageBlocks < (GLint)GL_ES_VERTEX_STORAGE_NEEDED) {
+        snprintf(why, sizeof why, "OpenGL ES: vertex storage blocks %d (%u needed)",
+                 g_gl.vertexStorageBlocks, (unsigned)GL_ES_VERTEX_STORAGE_NEEDED);
+    } else if (bindings < (GLint)GL_ES_STORAGE_POINT_COUNT) {
+        snprintf(why, sizeof why, "OpenGL ES: storage bindings %d (%u needed)", (int)bindings,
+                 (unsigned)GL_ES_STORAGE_POINT_COUNT);
+    }
+    o->vertexStores = why[0] == '\0';
+    o->vertexStoresOff = o->vertexStores ? NULL : why;
+    GL_LOG_DIRECT("vertex stores on OpenGL ES: %s (vertex storage blocks %d, %u needed; storage "
+                  "bindings %d)",
+                  o->vertexStores ? "on: the VU record written by the vertex shaders" : why,
+                  g_gl.vertexStorageBlocks, (unsigned)GL_ES_VERTEX_STORAGE_NEEDED, (int)bindings);
 }

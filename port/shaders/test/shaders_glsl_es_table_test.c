@@ -2,9 +2,10 @@
  * CPU (no context), ctest shaders_glsl_es_table.  For every entry:
  *   - an ES text exactly where one is expected: none for a compute entry,
  *     the input-attachment builds (every *_dstatt and the five named below),
- *     the interlock builds (*_dstrov), the vertex-store builds
- *     (*_store_pre_vs) and the Vulkan-only builds (ico_add_shader
- *     NO_GLSL_ES); every name of the lists is in the table; where the
+ *     the interlock builds (*_dstrov) and the Vulkan-only builds
+ *     (ico_add_shader NO_GLSL_ES); every name of the lists is in the
+ *     table; the vertex-store builds (*_store_pre_vs) have one, with a
+ *     written block at u6's point; where the
  *     desktop column is built, an entry without GLSL has no ES text either
  *   - the text inflates (rhi_gl_inflate_glsl_es: it starts "#version 320
  *     es"), has no mediump or lowp, has "#extension
@@ -30,7 +31,9 @@
  *     the mask's, each product `precise`, a vertex text wrapped once), every
  *     other text untouched (the same bytes); a vertex text with more
  *     storage blocks than the limit has none left, one texture and one base
- *     per block at its point, no `._m0[` read left; then on ES 3.1
+ *     per block at its point, no `._m0[` read left (not for a text with a
+ *     written block: a store build, made only where the vertex stage takes
+ *     its blocks, port/rhi/gl/gl_device.c gl_es_vertex_stores); then on ES 3.1
  *     GL_EXT_gpu_shader5 asked for (the `precise` added).
  *
  * Exit 0 on success, 1 on a failure, 77 (skipped) when the table was built
@@ -45,6 +48,7 @@
 
 #ifndef ICO_SHADERS_NO_GLSL_ES
 static void checkFall(const IcoShaderBlob *b, const char *es, unsigned *np, unsigned *vb);
+static unsigned writtenBlocks(const char *text);
 
 static bool endsWith(const char *s, const char *tail)
 {
@@ -82,9 +86,6 @@ static const char *expectedNone(const IcoShaderBlob *b)
     }
     if (endsWith(b->name, "_dstrov")) {
         return "interlock";
-    }
-    if (endsWith(b->name, "_store_pre_vs")) {
-        return "vertex store";
     }
     if (inList(b->name, s_vulkan, NAMES(s_vulkan))) {
         return "Vulkan only";
@@ -230,6 +231,11 @@ static void checkText(const IcoShaderBlob *b, const char *es, unsigned *precise3
         if (!known || bind[i] < 0 || (unsigned)bind[i] >= GL_ES_STORAGE_POINT_COUNT) {
             FAIL("%s: a storage block at binding %d, not a point of gl_es_bind.h", name, bind[i]);
         }
+    }
+    const bool store = endsWith(name, "_store_pre_vs");
+    if ((writtenBlocks(es) != 0) != store) {
+        FAIL("%s: %u written storage blocks in the ES text (%s)", name, writtenBlocks(es),
+             store ? "a store build has one" : "only the store builds write one");
     }
     if (noperspectiveMask(es) != b->glsl_es_noperspective) {
         FAIL("%s: glsl_es_noperspective 0x%x, the text's noperspective locations 0x%x", name,
@@ -481,6 +487,9 @@ static void checkFall(const IcoShaderBlob *b, const char *es, unsigned *np, unsi
     int bind[16];
     bool ro[16];
     const unsigned nb = storageBlocks(es, bind, ro, 16);
+    if (writtenBlocks(es) != 0) {
+        return; /* a store build: never under the replacement (above) */
+    }
     for (int limit = 0; limit <= 2; limit += 2) {
         t = fallOne(b, es, RHI_GL_ES_FALL_VERTEX_BLOCKS, limit, &d, &same);
         if (!t) {
@@ -516,5 +525,23 @@ static void checkFall(const IcoShaderBlob *b, const char *es, unsigned *np, unsi
         }
         free(t);
     }
+}
+#endif
+#ifndef ICO_SHADERS_NO_GLSL_ES
+/* the storage blocks of a text without readonly, each at the ES point of
+ * u6 (gl_es_storage_point(true, 6)); a block elsewhere counts twice, so a
+ * wrong point fails the store builds' check */
+static unsigned writtenBlocks(const char *text)
+{
+    int bind[16];
+    bool ro[16];
+    const unsigned nb = storageBlocks(text, bind, ro, 16);
+    unsigned n = 0;
+    for (unsigned i = 0; i < nb && i < 16; i++) {
+        if (!ro[i]) {
+            n += bind[i] == gl_es_storage_point(true, 6) ? 1u : 2u;
+        }
+    }
+    return n;
 }
 #endif

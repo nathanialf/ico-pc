@@ -15,8 +15,8 @@
  *
  * No GL header: the unit is plain C for the tests on every host.  The blocks
  * (port/shaders/vu_common.hlsli): t0 vu_stream, t4 vu_rec_buf, t5 vu_ring,
- * u6 vu_rec_out (the vertex stores, never on OpenGL ES: those modules have no
- * ES text). */
+ * u6 vu_rec_out (the vertex stores: the store builds, made on OpenGL ES where
+ * the vertex stage takes their 3 blocks, gl_device.c gl_es_vertex_stores). */
 #ifndef PORT_RHI_GL_GL_ES_BIND_H
 #define PORT_RHI_GL_GL_ES_BIND_H
 

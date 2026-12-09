@@ -130,10 +130,12 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         ico_rd_gles_twin(rd_raw _gles_nodual "ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended")
     endif()
     # rd_vuprepass_gles_loads_poisoned: the VU pre-pass self-test on OpenGL
-    # ES with every DONT_CARE load cleared to values no picture holds
-    # (ICO_GL_FAKE_INVALIDATE=clear-loads: as a tile-based GPU leaves the
-    # pixels no draw writes) passes with the record at play's size: no slot
-    # a main draw reads is left unwritten by the record's passes
+    # ES with the record in render targets (ICO_RD_VU_RECORD=targets: a
+    # device without the vertex storage blocks) and every DONT_CARE load
+    # cleared to values no picture holds (ICO_GL_FAKE_INVALIDATE=clear-loads:
+    # as a tile-based GPU leaves the pixels no draw writes) passes with the
+    # record at play's size: no slot a main draw reads is left unwritten by
+    # the record's passes
     if(TARGET rd_vuprepass_selftest_test)
         add_test(NAME rd_vuprepass_gles_loads_poisoned
                  COMMAND "${CMAKE_COMMAND}" -DNAME=rd_vuprepass_gles_loads_poisoned
@@ -141,7 +143,28 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DREGEX=DONT_CARE loads cleared to values no picture holds.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_vuprepass_gles_loads_poisoned PROPERTIES
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_INVALIDATE=clear-loads"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_INVALIDATE=clear-loads;ICO_RD_VU_RECORD=targets"
+                             LABELS "gl;gles" TIMEOUT 300)
+        # rd_vuprepass_gles_stores: the self-test on OpenGL ES as a device
+        # with the vertex storage blocks runs it (the record stored by the
+        # vertex shaders, port/rhi/gl/gl_device.c gl_es_vertex_stores);
+        # rd_vuprepass_gles_no_stores: ICO_GL_FAKE_NO_VERTEX_STORES=1, the
+        # render targets and the backend's reason in the record's line
+        add_test(NAME rd_vuprepass_gles_stores
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_vuprepass_gles_stores
+                         "-DCMD=$<TARGET_FILE:rd_vuprepass_selftest_test>$<SEMICOLON>on"
+                         "-DREGEX=vertex stores on OpenGL ES: on: the VU record written by the vertex shaders.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras and particles byte for byte[^\n]*, record stores"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        add_test(NAME rd_vuprepass_gles_no_stores
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_vuprepass_gles_no_stores
+                         "-DCMD=$<TARGET_FILE:rd_vuprepass_selftest_test>$<SEMICOLON>on"
+                         "-DREGEX=vertex stores on OpenGL ES: OpenGL ES: ICO_GL_FAKE_NO_VERTEX_STORES.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_vuprepass_gles_stores PROPERTIES
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen"
+                             LABELS "gl;gles" TIMEOUT 300)
+        set_tests_properties(rd_vuprepass_gles_no_stores PROPERTIES
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_NO_VERTEX_STORES=1"
                              LABELS "gl;gles" TIMEOUT 300)
     endif()
     # rd_blend_selftest_gles_dual_lost: the blend self-test on OpenGL ES with
@@ -203,7 +226,10 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
     endforeach()
     # rd_gles_ab (test/rd_gles_ab.cmake): the fixtures of lists/gles.txt on
     # desktop OpenGL (on OpenGL ES's last-vertex rule, ICO_GL_FAKE_PROVOKING_LAST)
-    # and on OpenGL ES 3.2, Enhanced at 2x, every target byte for byte
+    # and on OpenGL ES 3.2, Enhanced at 2x, every target byte for byte; the
+    # VU record stored by the vertex shaders on OpenGL ES, drawn into render
+    # targets on desktop OpenGL (the two forms' pictures the same bytes)
+    set(_stores "stats: VU record stores: stored by the vertex shaders")
     if(TARGET rd_replay_tool)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab")
         add_test(NAME rd_gles_ab
@@ -212,6 +238,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         "-DES_REGEX=${_stores}"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
         set_tests_properties(rd_gles_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
                              LABELS "gl;gles"
@@ -252,5 +279,58 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set_tests_properties(rd_gles_ab_upload PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_gles_ab_targets: the same with OpenGL ES's record in render
+        # targets (ICO_RD_VU_RECORD=targets, a device without the vertex
+        # storage blocks): the same bytes as desktop OpenGL
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_targets")
+        add_test(NAME rd_gles_ab_targets
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_targets" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         "-DES_ENV=ICO_RD_VU_RECORD=targets"
+                         "-DES_REGEX=stats: VU record targets: drawn into 3 RGBA32_UINT render targets"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
+        set_tests_properties(rd_gles_ab_targets PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
+                             LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_gles_ab_record_check: the in-play record check
+        # (rd_plain_ab.h) on OpenGL ES every replay (ICO_RD_RECORD_CHECK=1)
+        # on the plain scene (lists/gles_record.txt): the pictures the same
+        # bytes as desktop OpenGL, every check's words the CPU's and
+        # unchanged at the picture's end; its _first twin
+        # (ICO_RD_FAKE_RECORD_CHECK=first: the first read a slot on) must
+        # report the vertex words apart, its _again twin (=again: the second
+        # read a slot on) the words changed
+        set(_chk "VU record check [0-9]+ of 24 \\(replay [0-9]+, record path stores\\): [1-9][0-9]* prelit vertices and [1-9][0-9]* triangles of [1-9][0-9]* windows read back after the record passes")
+        set(_chkok "${_chk}: 0 of [0-9]+ vertex words and 0 of [0-9]+ triangle words differ from the CPU's evaluation; read again at the picture's end: 0 of [1-9][0-9]* words changed")
+        set(_chkbad "passes: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>and [1-9][0-9]* of [0-9]+ triangle words$<SEMICOLON>at the picture's end: [1-9]$<SEMICOLON>the record changed after its passes")
+        foreach(_v "" _first _again)
+            file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}")
+            set(_env "ICO_RD_RECORD_CHECK=1")
+            set(_re "${_chkok}")
+            set(_forbid "${_chkbad}")
+            if(_v STREQUAL "_first")
+                set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=first")
+                set(_re "${_chk}: [1-9][0-9]* of [0-9]+ vertex words")
+                set(_forbid "")
+            elseif(_v STREQUAL "_again")
+                set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=again")
+                set(_re "${_chk}: 0 of [0-9]+ vertex words and 0 of [0-9]+ triangle words differ from the CPU's evaluation; read again at the picture's end: [1-9][0-9]* of [0-9]+ words changed$<SEMICOLON>the record changed after its passes; the first change: ")
+                set(_forbid "")
+            endif()
+            add_test(NAME rd_gles_ab_record_check${_v}
+                     COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                             -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                             "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                             "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_record.txt"
+                             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                             "-DES_ENV=${_env}" "-DES_REGEX=${_re}" "-DES_FORBID=${_forbid}"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
+            set_tests_properties(rd_gles_ab_record_check${_v} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                 TIMEOUT 600 LABELS "gl;gles"
+                                 ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        endforeach()
     endif()
 endif()

@@ -1707,21 +1707,37 @@ void rhi_cmd_resolve_color(RhiCommandList cl, RhiTexture src, RhiTexture dst)
     glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-/* rhi.h rhi_cmd_buffer_store_begin / _end: no vertex stores on OpenGL this release (RhiLimits.vertexStores false;
- * a later one would put glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | ...)
- * here): the renderer draws the VU record into render targets */
+/* rhi.h rhi_cmd_buffer_store_begin / _end: where the vertex shaders store
+ * (RhiLimits.vertexStores: OpenGL ES with the blocks, gl_device.c
+ * gl_es_vertex_stores) a glMemoryBarrier each.  _begin: the storage bit, so
+ * the record passes' stores come after the stores of earlier passes into
+ * the buffer (reads and copies are ordered by OpenGL itself: the
+ * glMemoryBarrier reference page orders the incoherent writes of shaders
+ * only).  _end: the bits of every read rhi.h names (vertex, index, uniform,
+ * storage, copy, and the buffer as a texture's source), so the main draws
+ * see the record.  Nothing and false on desktop OpenGL this release: the
+ * renderer draws the VU record into render targets there */
 bool rhi_cmd_buffer_store_begin(RhiCommandList cl, RhiBuffer buf)
 {
     (void)cl;
-    (void)buf;
-    return false;
+    if (!g_gl.limits.vertexStores || !gl_get_buffer(buf)) {
+        return false;
+    }
+    glf.MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+    return true;
 }
 
 bool rhi_cmd_buffer_store_end(RhiCommandList cl, RhiBuffer buf)
 {
     (void)cl;
-    (void)buf;
-    return false;
+    if (!g_gl.limits.vertexStores || !gl_get_buffer(buf)) {
+        return false;
+    }
+    glf.MemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT |
+                      GL_ELEMENT_ARRAY_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT |
+                      GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT |
+                      GL_PIXEL_BUFFER_BARRIER_BIT);
+    return true;
 }
 
 /* rhi.h rhi_cmd_buffer_compute_begin / _end, rhi_cmd_dispatch: no compute
