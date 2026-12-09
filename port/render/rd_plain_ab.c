@@ -405,7 +405,7 @@ bool rd__plain_check_take(uint32_t slot)
         judgeSlot(&s_ab.slot[slot]); /* its fence passed (rd__wait_frame) */
     }
     s_chk.now = false;
-    if (!checkOn() || s_chk.done >= RD_REC_CHECK_PICTURES) {
+    if (!checkOn()) {
         return false;
     }
     const uint32_t r = g_rd.replayCounter;
@@ -420,7 +420,9 @@ bool rd__plain_check_take(uint32_t slot)
     if (r < s_chk.next) {
         return false;
     }
-    s_chk.next = r + s_chk.every;
+    /* the first RD_REC_CHECK_PICTURES every s_chk.every replays, then one
+       every RD_REC_CHECK_LATER for the rest of the run (rd_plain_ab.h) */
+    s_chk.next = r + (s_chk.done + 1u >= RD_REC_CHECK_PICTURES ? RD_REC_CHECK_LATER : s_chk.every);
     s_chk.done++;
     s_chk.now = true;
     return true;
@@ -457,6 +459,11 @@ static void judgeCheck(AbSlot *s, const uint32_t *m)
     uint64_t moved = 0, words = 0;
     char movedFirst[160] = "";
     char first[200] = "";
+    /* the area's sign from the record's corners (GS units, vu_ftoi4 of
+       p.x and p.y: what the zero-area rule and the rasterizer take), the
+       GPU's words against the CPU's */
+    uint64_t areaApart = 0, areaZero = 0;
+    char areaFirst[200] = "";
     for (uint32_t c = 0; c < s->n; c++) {
         const AbCopy *k = &s->copies[c];
         const uint32_t *p0 = m + k->rbAt / 4u;
@@ -480,6 +487,35 @@ static void judgeCheck(AbSlot *s, const uint32_t *m)
                              cpu[w], gpu[w]);
                 }
                 rd__word_note(&wc, cpu[w], gpu[w], rd__word_group_vertex(w), w, what);
+            }
+        }
+        for (uint32_t j = 0; j + 2u < k->count && j < k->kicks; j++) {
+            int sg[2];
+            int64_t ar[2];
+            for (int side = 0; side < 2; side++) {
+                int64_t x[3], y[3];
+                for (uint32_t q = 0; q < 3u; q++) {
+                    const uint32_t *w =
+                        side == 0 ? &s->cpu[k->cpuAt + j + q][4] : p1 + (uint64_t)(j + q) * 4u;
+                    float fx, fy;
+                    memcpy(&fx, &w[0], 4);
+                    memcpy(&fy, &w[1], 4);
+                    x[q] = rd_plain_ftoi4(fx);
+                    y[q] = rd_plain_ftoi4(fy);
+                }
+                ar[side] = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+                sg[side] = ar[side] > 0 ? 1 : ar[side] < 0 ? -1 : 0;
+            }
+            if (sg[0] != sg[1]) {
+                areaZero += sg[0] == 0 || sg[1] == 0;
+                if (areaApart++ == 0u) {
+                    snprintf(areaFirst, sizeof areaFirst,
+                             "mesh %.23s, the triangle of record slots %llu-%llu: twice its area "
+                             "%lld on the CPU, %lld from the GPU's corners",
+                             k->mesh, (unsigned long long)(k->srcV + j),
+                             (unsigned long long)(k->srcV + j + 2u), (long long)ar[0],
+                             (long long)ar[1]);
+                }
             }
         }
         const uint32_t *a0 = p2 + (uint64_t)k->count * 4u;
@@ -530,18 +566,54 @@ static void judgeCheck(AbSlot *s, const uint32_t *m)
             }
         }
     }
-    char classes[640];
+    char classes[1024];
     (void)rd__word_classes_text(&wc, classes, sizeof classes);
-    rd__log("VU record check %u of %u (replay %u, record path %s): %llu prelit vertices and "
+    char area[320];
+    snprintf(area, sizeof area,
+             "; the area's sign from the record's corners (GS units): %llu of %llu triangles apart "
+             "from the CPU's (%llu of them zero on one side)%s%s",
+             (unsigned long long)areaApart, (unsigned long long)triangles,
+             (unsigned long long)areaZero, areaFirst[0] ? ", the first: " : "", areaFirst);
+    /* after the first RD_REC_CHECK_PICTURES: a line only for a picture
+       with something apart, a count every RD_REC_CHECK_LATER_SUMMARY */
+    if (s->checkNo > RD_REC_CHECK_PICTURES) {
+        static uint64_t s_later, s_lines, s_far, s_sign, s_area, s_moved;
+        const bool far = wc.cls[0][RD_WC_FAR] + wc.cls[1][RD_WC_FAR] != 0u;
+        const bool sign = wc.nearSign[0] + wc.nearSign[1] != 0u;
+        s_later++;
+        s_far += far;
+        s_sign += sign;
+        s_area += areaApart != 0u;
+        s_moved += moved != 0u;
+        if (s_later % RD_REC_CHECK_LATER_SUMMARY == 0u) {
+            rd__log("VU record check: %llu later pictures judged (one every %u replays): %llu "
+                    "with far words, %llu with a near-zero word of another sign, %llu with a "
+                    "triangle's area sign apart, %llu with the record changed after its passes",
+                    (unsigned long long)s_later, RD_REC_CHECK_LATER, (unsigned long long)s_far,
+                    (unsigned long long)s_sign, (unsigned long long)s_area,
+                    (unsigned long long)s_moved);
+        }
+        if (!(far || sign || areaApart || moved) || s_lines >= RD_REC_CHECK_LATER_LINES) {
+            return;
+        }
+        s_lines++;
+    }
+    char head[48];
+    if (s->checkNo > RD_REC_CHECK_PICTURES) {
+        snprintf(head, sizeof head, "%u (later, one every %u replays)", s->checkNo,
+                 RD_REC_CHECK_LATER);
+    } else {
+        snprintf(head, sizeof head, "%u of %u", s->checkNo, RD_REC_CHECK_PICTURES);
+    }
+    rd__log("VU record check %s (replay %u, record path %s): %llu prelit vertices and "
             "%llu triangles of %u windows read back after the record passes: %llu of %llu vertex "
             "words and %llu of %llu triangle words differ from the CPU's evaluation; read again "
-            "at the picture's end: %s%llu of %llu words changed%s; %s%s%s",
-            s->checkNo, RD_REC_CHECK_PICTURES, s->replay, rd__vu_record_name(),
-            (unsigned long long)vertices, (unsigned long long)triangles, s->n,
-            (unsigned long long)vDiffer, (unsigned long long)vWords, (unsigned long long)tDiffer,
-            (unsigned long long)tWords, s->again ? "" : "not read (", (unsigned long long)moved,
-            (unsigned long long)words, s->again ? "" : ")", classes,
-            first[0] ? "; the first difference: " : "", first);
+            "at the picture's end: %s%llu of %llu words changed%s; %s%s%s%s",
+            head, s->replay, rd__vu_record_name(), (unsigned long long)vertices,
+            (unsigned long long)triangles, s->n, (unsigned long long)vDiffer,
+            (unsigned long long)vWords, (unsigned long long)tDiffer, (unsigned long long)tWords,
+            s->again ? "" : "not read (", (unsigned long long)moved, (unsigned long long)words,
+            s->again ? "" : ")", classes, first[0] ? "; the first difference: " : "", first, area);
     if (moved != 0u) {
         rd__log("VU record check %u: the record changed after its passes%s", s->checkNo,
                 movedFirst);
@@ -614,10 +686,19 @@ int rd__word_class(uint32_t a, uint32_t b, int g)
         if (ma == 0u && mb == 0u) {
             return RD_WC_SAME;
         }
-        if (ma >= 0x7F800000u || mb >= 0x7F800000u || (a ^ b) >> 31) {
+        if (ma >= 0x7F800000u || mb >= 0x7F800000u) {
             return RD_WC_FAR;
         }
-        return classOf(ma > mb ? ma - mb : mb - ma);
+        const int k = (a ^ b) >> 31 ? RD_WC_FAR : classOf(ma > mb ? ma - mb : mb - ma);
+        if (k == RD_WC_FAR && ma < 0x3C800000u && mb < 0x3C800000u) {
+            /* near zero: both under 2^-6, under 2^-14 apart */
+            float fa, fb;
+            memcpy(&fa, &a, 4);
+            memcpy(&fb, &b, 4);
+            const float d = fa > fb ? fa - fb : fb - fa;
+            return d < 6.103515625e-05f ? RD_WC_ZERO : RD_WC_FAR;
+        }
+        return k;
     }
     }
 }
@@ -627,6 +708,14 @@ void rd__word_note(RdWordClasses *c, uint32_t a, uint32_t b, int g, uint32_t wor
     const int k = rd__word_class(a, b, g);
     const int tri = g >= RD_WG_TRI_FLOAT ? 1 : 0;
     c->cls[tri][k]++;
+    if (k == RD_WC_ZERO) {
+        c->nearSign[tri] += (a ^ b) >> 31;
+        if (c->firstNear[0] == '\0') {
+            snprintf(c->firstNear, sizeof c->firstNear, "%s word %u: %s 0x%08X, %s 0x%08X",
+                     what ? what : "?", word, c->nameA ? c->nameA : "A", a,
+                     c->nameB ? c->nameB : "B", b);
+        }
+    }
     if (k != RD_WC_FAR) {
         return;
     }
@@ -642,15 +731,19 @@ int rd__word_classes_text(const RdWordClasses *c, char *out, size_t cap)
 {
     const uint64_t *v = c->cls[0], *t = c->cls[1], *f = c->far;
     return snprintf(out, cap,
-                    "vertex words: %llu the same, %llu 1-4 apart, %llu 5-255, %llu far; triangle "
-                    "words: %llu the same, %llu 1-4, %llu 5-255, %llu far; far by field: position "
-                    "%llu, w %llu, Z %llu, colour %llu, STQ %llu, flags %llu, triangle floats "
-                    "%llu, triangle colour %llu, triangle flags %llu%s%s",
+                    "vertex words: %llu the same, %llu 1-4 apart, %llu 5-255, %llu near zero (%llu "
+                    "of another sign), %llu far; triangle words: %llu the same, %llu 1-4, %llu "
+                    "5-255, %llu near zero (%llu of another sign), %llu far; far by field: "
+                    "position %llu, w %llu, Z %llu, colour %llu, STQ %llu, flags %llu, triangle "
+                    "floats %llu, triangle colour %llu, triangle flags %llu%s%s%s%s",
                     (unsigned long long)v[0], (unsigned long long)v[1], (unsigned long long)v[2],
-                    (unsigned long long)v[3], (unsigned long long)t[0], (unsigned long long)t[1],
-                    (unsigned long long)t[2], (unsigned long long)t[3], (unsigned long long)f[0],
-                    (unsigned long long)f[1], (unsigned long long)f[2], (unsigned long long)f[3],
-                    (unsigned long long)f[4], (unsigned long long)f[5], (unsigned long long)f[6],
-                    (unsigned long long)f[7], (unsigned long long)f[8],
+                    (unsigned long long)v[3], (unsigned long long)c->nearSign[0],
+                    (unsigned long long)v[4], (unsigned long long)t[0], (unsigned long long)t[1],
+                    (unsigned long long)t[2], (unsigned long long)t[3],
+                    (unsigned long long)c->nearSign[1], (unsigned long long)t[4],
+                    (unsigned long long)f[0], (unsigned long long)f[1], (unsigned long long)f[2],
+                    (unsigned long long)f[3], (unsigned long long)f[4], (unsigned long long)f[5],
+                    (unsigned long long)f[6], (unsigned long long)f[7], (unsigned long long)f[8],
+                    c->firstNear[0] ? "; the first near zero: " : "", c->firstNear,
                     c->firstFar[0] ? "; the first far: " : "", c->firstFar);
 }

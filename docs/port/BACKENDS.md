@@ -388,6 +388,24 @@ instead of `RHI_BACKEND_OPENGL`.
   `rhi_gl: OpenGL ES: the stages' varyings matched by declaration (the first, pipeline ...)`. A
   pipeline without a fragment shader gets an empty fragment program padded the same way. A
   location both stages declare differently is logged, not changed.
+- One `#version` for both stages of a pipeline. The Adreno 640's driver (V@0490.0, an OpenGL ES 3.2
+  context) refuses every draw of a program pipeline whose stages' `#version` lines differ: its
+  validation log says `shader version mismatch` and each draw fails with `GL_INVALID_OPERATION`.
+  Mesa draws such a pipeline. The empty fragment program was `#version 310 es` while the shader
+  table's texts are `#version 320 es` on a 3.2 context, so every draw of the VU record's store
+  pipelines (no fragment shader) was refused there and the stores failed their self-test. The
+  empty fragment text now takes the vertex text's `#version` line
+  (`gl_es_iface_empty_fragment_for`), and `gl_es_pair_programs` refuses a pair whose texts' versions
+  differ with `rhi_gl: pipeline NAME: refused: its stages' #version lines differ (vertex 320,
+  fragment 310 (...))`. The table's texts are all one version (`#version 320 es`, written as
+  `#version 310 es` on a 3.1 context); the hand-written test programs of `gl_es_read.c` are
+  `#version 310 es` in pairs of their own.
+- In a release candidate (`ICO_RC_TOOLS`) every pipeline's program pipeline is validated at its
+  first draw (`glValidateProgramPipeline`): `rhi_gl: pipeline check: N pipelines validated at their
+  first draw, K not valid`, and a line for each one not valid with the driver's log (at most 24).
+  `ICO_GL_FAKE_VERSION_STRICT=1` does the same in any build and refuses every draw of a pipeline
+  whose stages' versions differ with `GL_INVALID_OPERATION`, as that driver does
+  (`rd_vuprepass_gles_stores_strict`).
 - Shaders without an ES text: the compute entries, the input-attachment and interlock builds and
   `NO_GLSL_ES` ones ([SHADERS.md](SHADERS.md#the-opengl-es-column)); the
   test shader `ps_depth_resolve` has none either (ESSL has no `textureSamples`).

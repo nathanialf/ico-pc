@@ -1312,7 +1312,7 @@ static void rsCompare(const RecSnap *st, const RecSnap *tg)
         }
         at += n;
     }
-    char classes[640];
+    char classes[1024];
     (void)rd__word_classes_text(&wc, classes, sizeof classes);
     rd__log("VU pre-pass: the stores' record against the render targets': %s", classes);
 }

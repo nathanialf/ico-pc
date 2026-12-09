@@ -242,3 +242,33 @@ char *gl_es_iface_pad(const char *text, const GlEsVarying *add, int n, bool asOu
     out[o] = '\0';
     return out;
 }
+
+/* gl_es_iface.h gl_es_text_version */
+int gl_es_text_version(const char *text)
+{
+    static const char v[] = "#version ";
+    if (text == NULL || strncmp(text, v, sizeof v - 1u) != 0) {
+        return 0;
+    }
+    int n = 0;
+    for (const char *s = text + sizeof v - 1u; *s >= '0' && *s <= '9' && n < 10000; s++) {
+        n = n * 10 + (*s - '0');
+    }
+    return n;
+}
+
+char *gl_es_iface_empty_fragment_for(const char *vsText)
+{
+    const char *nl = vsText != NULL ? strchr(vsText, '\n') : NULL;
+    const char *body = strchr(gl_es_iface_empty_fragment, '\n');
+    if (gl_es_text_version(vsText) == 0 || nl == NULL || body == NULL) {
+        return NULL;
+    }
+    const size_t a = (size_t)(nl - vsText), b = strlen(body);
+    char *out = malloc(a + b + 1u);
+    if (out != NULL) {
+        memcpy(out, vsText, a);
+        memcpy(out + a, body, b + 1u);
+    }
+    return out;
+}

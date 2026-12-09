@@ -320,7 +320,10 @@ fixtures of `lists/gl42.txt` at the driver's version and held to 4.2, every targ
 The OpenGL ES twins (`port/render/rd_gles.cmake`): `rd_layout_gles`, `rd_fog_gles`, `rd_tex_gles`,
 `rd_interp_gles`, `rd_raw_gles`, `rd_msaa_gles` and `rd_water_gles` take the base test's command
 and environment with `ICO_RHI_BACKEND=opengles` and `ICO_GL_EXPECT_CONTEXT=es3.2` on llvmpipe, a
-folder `<build>/port/render/gles/` and no skip code (a 77 fails), labels `gl` and `gles`;
+folder `<build>/port/render/gles/` and no skip code (a 77 fails), labels `gl` and `gles`. Each
+twin runs through `port/rhi/test/rhi_gles_fall_run.cmake` from the render build folder, and the
+script makes its `gles` folders (`-DWD`, `-DMKDIRS`) before the command runs, so a folder removed
+after the configure does not leave the twin "Not Run";
 `rd_raw_gles_nodual` adds `ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended`,
 `rd_water_gles_noview` `ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view`;
 `rd_fog_gles_tiler` and `rd_water_gles_tiler` `ICO_GL_FAKE_VENDOR_ID=5143` (Qualcomm's tile-based
@@ -339,6 +342,10 @@ targets under `ICO_GL_FAKE_NO_VERTEX_STORES=1`; `rd_vuprepass_gles_stores_droppe
 store draw out with `GL_INVALID_OPERATION` raised (`ICO_GL_FAKE_STORE_DRAW_DROP=1`) and wants the
 backend's store draw check naming the error, the stores failed, their record compared with the
 render targets' (every stores word 0, far words counted) and the render targets passed;
+`rd_vuprepass_gles_stores_strict` runs it under `ICO_GL_FAKE_VERSION_STRICT=1` (every draw of a
+pipeline whose stages' `#version` lines differ refused, as the Adreno 640 does) and wants the stores
+passed with every pipeline validated and none refused (it failed before the empty fragment text took
+the vertex text's version);
 `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL and on ES, every target
 byte for byte, the record stored by the vertex shaders on ES and drawn into render targets on
 desktop OpenGL; `rd_gles_ab_targets` does the same with ES's record in render targets

@@ -301,8 +301,9 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     /* OpenGL ES: the two programs' varyings made to match (gl_es_iface.h),
        and a fragment program where the pipeline has none */
     GLuint vsProg = vs->program, fsProg = fs ? fs->program : 0u;
+    int vsVer = 0, fsVer = 0;
     if (gl_profile_es() && !gl_es_pair_programs(d->vertex.id, vs, fs ? d->fragment.id : 0u, fs,
-                                                name, &vsProg, &fsProg)) {
+                                                name, &vsProg, &fsProg, &vsVer, &fsVer)) {
         d3dp_pool_release(&g_gl.pipelines, id);
         gl_pipe_failed(GL_NO_ERROR);
         return out;
@@ -310,6 +311,8 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     /* the vertex program the draws set the vertex textures' bases in
        (OpenGL ES without enough vertex storage blocks: gl_es_fall.c) */
     p->esVsProg = vsProg;
+    p->esVsVer = vsVer;
+    p->esFsVer = fsVer;
     p->esVsbPoints = vs->esVsbPoints;
     glf.GenProgramPipelines(1, &p->ppo);
     glf.UseProgramStages(p->ppo, GL_VERTEX_SHADER_BIT, vsProg);
@@ -471,6 +474,7 @@ typedef struct GlEsPair {
     uint32_t vsId, fsId;
     GLuint vsProg, fsProg;
     bool ownVs, ownFs;
+    int vsVer, fsVer;
 } GlEsPair;
 
 static GlEsPair *s_esPairs;
@@ -501,21 +505,32 @@ static GLuint gl_es_pad_compile(GLenum type, const char *text, const GlEsVarying
 }
 
 bool gl_es_pair_programs(uint32_t vsId, const GlShader *vs, uint32_t fsId, const GlShader *fs,
-                         const char *name, GLuint *vsProg, GLuint *fsProg)
+                         const char *name, GLuint *vsProg, GLuint *fsProg, int *vsVer, int *fsVer)
 {
     for (uint32_t i = 0; i < s_esPairCount; i++) {
         if (s_esPairs[i].vsId == vsId && s_esPairs[i].fsId == fsId) {
             *vsProg = s_esPairs[i].vsProg;
             *fsProg = s_esPairs[i].fsProg;
+            *vsVer = s_esPairs[i].vsVer;
+            *fsVer = s_esPairs[i].fsVer;
             return true;
         }
     }
     if (!vs->esText) {
         return true; /* nothing to pair from: the programs as they are */
     }
-    const char *fsText = fs ? fs->esText : gl_es_iface_empty_fragment;
+    /* a pipeline without a fragment shader: the empty fragment text with
+       the vertex text's #version line (gl_es_iface.h: one version rule) */
+    char *emptyFs = fs ? NULL : gl_es_iface_empty_fragment_for(vs->esText);
+    const char *fsText = fs ? fs->esText : emptyFs ? emptyFs : gl_es_iface_empty_fragment;
     if (!fsText) {
         return true;
+    }
+    *vsVer = gl_es_text_version(vs->esText);
+    *fsVer = gl_es_text_version(fsText);
+    if (!gl_es_versions_agree(name, *vsVer, *fsVer, fs ? fs->name : NULL)) {
+        free(emptyFs);
+        return false;
     }
     GlEsVarying outs[GL_ES_IFACE_MAX], ins[GL_ES_IFACE_MAX];
     GlEsVarying addFs[GL_ES_IFACE_MAX], addVs[GL_ES_IFACE_MAX];
@@ -558,6 +573,9 @@ bool gl_es_pair_programs(uint32_t vsId, const GlShader *vs, uint32_t fsId, const
         e.fsProg = gl_es_pad_compile(GL_FRAGMENT_SHADER, fsText, addFs, nf, false, name);
         e.ownFs = e.fsProg != 0;
     }
+    free(emptyFs);
+    e.vsVer = *vsVer;
+    e.fsVer = *fsVer;
     if (!e.vsProg || !e.fsProg) {
         if (e.ownVs) {
             glf.DeleteProgram(e.vsProg);
@@ -685,4 +703,28 @@ static void gl_dual_outputs_note(GLuint program, bool padded, const char *module
            padded ? "its padded copy, gl_es_iface.h" : "the shader's own", (int)n,
            l ? list : "none read", err != GL_NO_ERROR ? "; the query refused with a GL error" : "",
            second ? "" : ": NO output at index 1, the second source reads undefined");
+}
+
+/* OpenGL ES's one version rule (gl_es_iface.h gl_es_text_version): a
+ * pair whose texts' #version lines differ is refused, as the Adreno 640's
+ * driver refuses its draws ("shader version mismatch" in the program
+ * pipeline's validation, GL_INVALID_OPERATION at each draw) while Mesa
+ * draws it.  The first GL_ES_VERSION_LINES refusals each get a line:
+ *   pipeline NAME: refused: its stages' #version lines differ (vertex 320,
+ *   fragment 310 (the empty fragment text)); OpenGL ES drivers may refuse
+ *   every draw of it */
+#define GL_ES_VERSION_LINES 16u
+
+bool gl_es_versions_agree(const char *name, int vsVer, int fsVer, const char *fsName)
+{
+    static uint32_t s_refused;
+    if (vsVer == fsVer) {
+        return true;
+    }
+    if (s_refused++ < GL_ES_VERSION_LINES) {
+        GL_LOG("pipeline %s: refused: its stages' #version lines differ (vertex %d, fragment %d "
+               "(%s)); OpenGL ES drivers may refuse every draw of it (%u so far)",
+               name, vsVer, fsVer, fsName ? fsName : "the empty fragment text", s_refused);
+    }
+    return false;
 }

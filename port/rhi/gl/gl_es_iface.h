@@ -62,4 +62,17 @@ char *gl_es_iface_pad(const char *text, const GlEsVarying *add, int n, bool asOu
  * draws nothing without one): no output, padded as any other. */
 extern const char gl_es_iface_empty_fragment[];
 
+/* The number of a GLSL text's first line "#version N[ es]" (320, 310), 0
+ * when it has none.  OpenGL ES's one version rule (the Adreno 640's driver
+ * refuses a program pipeline whose stages' #version lines differ, "shader
+ * version mismatch", while Mesa draws it): every stage of a pipeline
+ * carries the vertex text's version; gl_pipeline.c gl_es_pair_programs
+ * makes the fragment text of a pipeline without a fragment shader with it
+ * and refuses a pair whose texts differ. */
+int gl_es_text_version(const char *text);
+
+/* gl_es_iface_empty_fragment with the #version line of vsText (malloc'd;
+ * NULL: no memory, or vsText has no #version line) */
+char *gl_es_iface_empty_fragment_for(const char *vsText);
+
 #endif /* PORT_RHI_GL_GL_ES_IFACE_H */
