@@ -11,10 +11,10 @@ made-up phone (another API fails before any shot, the asked one shoots and
 names the API and record in its summary); a bad --env refused (2); flicker
 against a made-up phone (plain starts with ICO_RD_BENCH_OFF=1, the A run
 and a B run per --ab switch, the log's lone and event counts summed, the
-lone lines, the lone kinds and the swap peek's presents summed (--peek
-adds its switch), a run whose bench started failing, a bad --ab or --peek
-refused).  Skipped
-(77) without Pillow.  Run with python3 -I.
+lone lines, the state loaded through the remote's title and state-load
+with the attract movie up, the lone kinds and the swap peek's presents
+summed (--peek adds its switch), a run whose bench started failing, a bad
+--ab or --peek refused).  Skipped (77) without Pillow.  Run with python3 -I.
 """
 import contextlib
 import io
@@ -378,6 +378,24 @@ class FlickPhone(StatePhone):
     envs = []
     boots = []
     bench = False
+    cmds = []
+
+    # the title has given way to the attract movie by the time the wait
+    # at it ends: a key press there loads nothing (the game refuses a load
+    # during the movie); the remote's title brings the title menu back and
+    # its state-load names the load's result
+    def status(self):
+        return {"stage": "movie", "screen": "12"}
+
+    def shell(self, command, timeout=60, check=False):
+        if command.startswith("input keyevent "):
+            StatePhone.keys.append(int(command.split()[-1]))
+            return 0, "", ""
+        return StatePhone.shell(self, command, timeout, check)
+
+    def cmd(self, words, timeout=0):
+        FlickPhone.cmds.append(list(words))
+        return 1, {"load": "exact"} if words[:1] == ["state-load"] else {}
 
     def launch(self, cmds, timeout=0):
         FlickPhone.boots.append(list(cmds))
@@ -392,6 +410,7 @@ class FlickPhone(StatePhone):
 
 
 StatePhone.lines = StatePhone.lines[:2]
+StatePhone.keys = []
 phone_shots.phone_run.Phone = FlickPhone
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
@@ -422,8 +441,13 @@ check("flicker: the lone picture's line after it (%s)" % lines,
       "  lone picture 1: frame 812 (replay 2000, stage 3), 40 tiles 0,0-35,16 of 35x16, steps "
       "of 30 levels each way (the channels summed), along the top-left to bottom-right "
       "diagonal, shown once" in lines)
-check("flicker: F9 pressed once a run (%s)" % StatePhone.keys,
-      StatePhone.keys.count(phone_shots.KEY_F9) >= 2)
+check("flicker: the state loaded through the remote's title then state-load 1, each run, no "
+      "key pressed (%s, %s)" % (FlickPhone.cmds, StatePhone.keys),
+      [c for c in FlickPhone.cmds if c[:1] != ["stick"]] ==
+      [["title"], ["state-load", "1"], ["title"], ["state-load", "1"]] and
+      phone_shots.KEY_F9 not in StatePhone.keys)
+check("flicker: the load's result printed (%s)" % lines,
+      "[phone_shots] slot 1 loaded: exact" in lines)
 FlickPhone.bench = True
 with contextlib.redirect_stdout(io.StringIO()) as o2:
     rc = phone_shots.main(["--out", DIR, "flicker", "--label", "fl", "--no-state",
