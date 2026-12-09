@@ -1343,7 +1343,11 @@ batches in a log), so in parallel the self-test costs about the slowest one, and
 once the pipeline cache holds them. It passes when every replay with the pre-passes drew every
 command through them (`RdPerfRecord.vuPrePasses` 2, `vuPreDraws` 16, 11 without the tick copy,
 `vuPreSprites` 4, `vuPreFallbacks` 0) and each replay's block equals its own reference's byte for
-byte. A difference, a
+byte. Under the render targets (OpenGL, OpenGL ES, Direct3D 11) the test makes the record at
+play's size first (`rd_vu_rec_early.h`, kept for play), so the targets are as tall as play's, and
+the line says `, the record at <rows> rows (play's size)`. An Adreno 640 on OpenGL ES drew one
+corner of a family of triangles far off in some pictures of play, with the pre-pass alone, after the
+test had passed at the first 16 rows. A difference, a
 pipeline the pre-passes could not make or a device error turns the pre-pass off for the run, so
 the start-up set made next holds the programs' keys:
 

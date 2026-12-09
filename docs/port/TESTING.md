@@ -329,8 +329,13 @@ picture holds) and want both start lines;
 `rd_blend_selftest_gles_dual_lost` runs the blend self-test on ES with
 `ICO_GL_FAKE_DUAL_LOST=sprite_ps` (every `sprite_ps` draw's second source equal to its first output)
 and wants the fixed-function blend failed and the two-pass blend passing;
+`rd_vuprepass_gles_loads_poisoned` runs the VU pre-pass self-test on ES with
+`ICO_GL_FAKE_INVALIDATE=clear-loads` (every DONT_CARE load cleared to values no picture holds, as a
+tile-based GPU leaves the pixels no draw writes) and wants it passed with the record at play's size;
 `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL and on ES, every target
-byte for byte; `rd_gles_plan` walks the ES start set on the CPU
+byte for byte; `rd_gles_ab_upload` does the same with `ICO_GL_FAKE_UPLOAD_TRIAL=0` (the texture
+uploads' measured form from the first picture, eight uploads alternating between the upload buffer and
+its bytes as client memory) and wants the trial's line in every ES run; `rd_gles_plan` walks the ES start set on the CPU
 ([PIPELINES.md](PIPELINES.md#opengl-es)). `ctest -L gles` runs them with the backend's ES tests.
 They exist on Linux where `ICO_RHI_OPENGL`, `ICO_RHI_OPENGL_ES` and both GLSL columns are on.
 

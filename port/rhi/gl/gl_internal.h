@@ -138,8 +138,9 @@ typedef struct GlTexture {
     GLenum target; /* GL_TEXTURE_2D or GL_TEXTURE_2D_MULTISAMPLE */
     RhiFormat format;
     uint32_t width, height, mips, usage;
-    uint32_t samples; /* 1, or the multisampled count */
-    bool backbuffer;  /* the swapchain's image (gl_swapchain.c owns it) */
+    uint32_t samples;   /* 1, or the multisampled count */
+    bool backbuffer;    /* the swapchain's image (gl_swapchain.c owns it) */
+    char debugName[32]; /* RhiTextureDesc.debugName (the 10 s upload lines) */
 } GlTexture;
 
 typedef struct GlSampler {

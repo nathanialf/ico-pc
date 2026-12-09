@@ -1803,6 +1803,8 @@ rd_fog_gles_fall_all 21.53  # estimate: 3.11 s local (ESFALL, hand-built, llvmpi
 rd_water_gles_fall_all 36.76  # estimate: 5.31 s local (ESFALL, hand-built, llvmpipe) x 6.92, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_fog_gles_tiler 10.26  # estimate: 2.70 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_water_gles_tiler 14.25  # estimate: 3.75 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
+rd_vuprepass_gles_loads_poisoned 4.00  # estimate: 1.5 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test once at play's record size
+rd_gles_ab_upload 60.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES
 rd_gles_ab_fall 82.56  # estimate: this suite's rd_gles_ab line x 1.04 (36.4 s local to rd_gles_ab's 35.1, every replacement on the OpenGL ES side; ESFALL), not yet in CI
 rhi_gles_buffer_copies 0.20  # estimate: by hand (ESFALL), rhi_gl_test without GL_EXT_buffer_storage, 0.19 s locally
 rhi_gles_stencil_view_refused 0.25  # estimate: by hand (ESPIX), rhi_gl_test with the stencil view refused, 0.22 s locally
