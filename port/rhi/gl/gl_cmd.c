@@ -69,6 +69,13 @@ static void gl_passes_count(const RhiRenderPassDesc *pass, GlTexture *const *col
                             GLuint fbo);
 static void gl_passes_gone(uint32_t invalidated);
 static void gl_passes_line(double pics);
+static void gl_calls_upload_name(RhiTexture dst, uint64_t t0);
+static void gl_calls_names_line(double pics);
+static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t rowPitch,
+                                const GlTexture *t, const GlFormat *fm, uint32_t mip,
+                                RhiRect region);
+static bool gl_load_poison(const RhiRenderPassDesc *pass, GlTexture *const *colour,
+                           const GlTexture *dt, bool readOnlyDepth);
 
 static struct {
     bool rasterValid; /* raster is what OpenGL holds */
@@ -867,7 +874,7 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
             discard[n++] = GL_STENCIL_ATTACHMENT;
         }
     }
-    if (n) {
+    if (n && !gl_load_poison(pass, colour, dt, c->readOnlyDepth)) {
         glf.InvalidateFramebuffer(GL_FRAMEBUFFER, n, discard);
     }
     /* the store ops: DONT_CARE attachments invalidated at the pass's end
@@ -1511,6 +1518,10 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
         /* OpenGL ES without buffer storage: the rows' new bytes sent */
         gl_es_fall_read(c, sb, srcOffset, srcOffset + (uint64_t)rowPitch * (rows - 1u) + rowBytes);
     }
+    if (gl_es_upload_client(sb, srcOffset, rowPitch, t, fm, mip, region)) {
+        g_gl.counts.copies++;
+        return;
+    }
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sb->name);
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
     glf.BindTexture(GL_TEXTURE_2D, t->name);
@@ -2124,6 +2135,14 @@ static struct {
     bool inPass;
     uint32_t worstW, worstH;
     int worstKind;
+    char worstName[32];
+
+    /* buffer-to-texture uploads by texture name (the first GL_UP_NAMES
+       names of the 10 s; the rest "other") */
+    struct {
+        char name[32];
+        uint64_t n, ns;
+    } byName[8];
 } s_calls;
 
 /* an upload's share of the 10 s line (OpenGL ES) */
@@ -2201,12 +2220,14 @@ void gl_calls_picture(void)
         (double)(g_gl.presentNs - s_calls.swapNs0) / 1e6 / pics);
     GL_LOG("GL calls' uploads apart, a picture's mean: buffer to buffer %.1f (%.1f KB, %.2f ms), "
            "buffer to texture %.1f (%.1f KB, %.2f ms); the slowest in the 10 s %.2f ms, %s of "
-           "%.1f KB (%ux%u)",
+           "%.1f KB (%ux%u%s%s)",
            (double)s_calls.upN[0] / pics, (double)s_calls.upBytes[0] / 1024.0 / pics,
            (double)s_calls.upNs[0] / 1e6 / pics, (double)s_calls.upN[1] / pics,
            (double)s_calls.upBytes[1] / 1024.0 / pics, (double)s_calls.upNs[1] / 1e6 / pics,
            (double)s_calls.worstNs / 1e6, s_calls.worstKind ? "a texture region" : "a buffer range",
-           (double)s_calls.worstBytes / 1024.0, s_calls.worstW, s_calls.worstH);
+           (double)s_calls.worstBytes / 1024.0, s_calls.worstW, s_calls.worstH,
+           s_calls.worstName[0] ? ", texture " : "", s_calls.worstName);
+    gl_calls_names_line(pics);
     gl_passes_line(pics);
     s_calls.since = 0; /* the next present starts the next 10 s */
 }
@@ -2225,6 +2246,7 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
 {
     const uint64_t t = gl_calls_begin();
     gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
+    gl_calls_upload_name(dst, t); /* before gl_calls_upload takes the slowest */
     gl_calls_upload(1, t, (uint64_t)rowPitch * region.h, region.w, region.h);
     s_calls.uploadsIn += s_calls.inPass ? 1u : 0u;
     gl_calls_end(GL_CALL_UPLOAD, t);
@@ -2308,4 +2330,162 @@ static void gl_passes_line(double pics)
            (double)s_calls.cleared / pics, (double)s_calls.startGone / pics,
            (double)s_calls.endGone / pics, (double)s_calls.stampsIn / pics,
            (double)s_calls.uploadsIn / pics);
+}
+
+/* The tests' ICO_GL_FAKE_INVALIDATE=clear-loads: a pass's DONT_CARE loads
+ * cleared to values no picture holds (the colour words 0xDEAD, the floats
+ * magenta at half alpha; depth 0.123, stencil 0x5A) in place of
+ * glInvalidateFramebuffer, as a tile-based GPU leaves an invalidated
+ * attachment's pixels no draw of the pass writes (llvmpipe keeps them);
+ * true when it cleared */
+static bool gl_load_poison(const RhiRenderPassDesc *pass, GlTexture *const *colour,
+                           const GlTexture *dt, bool readOnlyDepth)
+{
+    const char *fake = getenv("ICO_GL_FAKE_INVALIDATE");
+    if (!fake || strcmp(fake, "clear-loads") != 0) {
+        return false;
+    }
+    static bool s_said;
+    if (!s_said) {
+        s_said = true;
+        GL_LOG("render pass: DONT_CARE loads cleared to values no picture holds "
+               "(ICO_GL_FAKE_INVALIDATE=clear-loads, tests)");
+    }
+    gl_open_masks((1u << RHI_MAX_COLOR_TARGETS) - 1u, dt != NULL, dt != NULL);
+    glf.Disable(GL_SCISSOR_TEST);
+    static const GLfloat kColour[4] = {1.0f, 0.0f, 1.0f, 0.5f};
+    static const GLuint kWord[4] = {0xDEADu, 0xDEADu, 0xDEADu, 0xDEADu};
+    for (uint32_t i = 0; i < pass->colorCount; i++) {
+        if (pass->color[i].load != RHI_LOAD_DONT_CARE) {
+            continue;
+        }
+        if (gl_format(colour[i]->format)->integer) {
+            glf.ClearBufferuiv(GL_COLOR, (GLint)i, kWord);
+        } else {
+            glf.ClearBufferfv(GL_COLOR, (GLint)i, kColour);
+        }
+    }
+    if (dt && !readOnlyDepth && pass->depth.depthLoad == RHI_LOAD_DONT_CARE) {
+        const GLfloat z = 0.123f;
+        glf.ClearBufferfv(GL_DEPTH, 0, &z);
+    }
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    return true;
+}
+
+/* a buffer-to-texture upload's time by its texture's name (the 10 s
+   line's names; t0 from gl_calls_begin, 0 off OpenGL ES) */
+static void gl_calls_upload_name(RhiTexture dst, uint64_t t0)
+{
+    const GlTexture *t = gl_get_texture(dst);
+    if (!t0 || !t) {
+        return;
+    }
+    const uint64_t ns = gl_now_ns() - t0;
+    if (ns > s_calls.worstNs) {
+        snprintf(s_calls.worstName, sizeof s_calls.worstName, "%s", t->debugName);
+    }
+    const size_t n = sizeof s_calls.byName / sizeof s_calls.byName[0];
+    for (size_t i = 0; i < n; i++) {
+        if (s_calls.byName[i].name[0] == '\0' || i == n - 1u ||
+            strcmp(s_calls.byName[i].name, t->debugName) == 0) {
+            if (s_calls.byName[i].name[0] == '\0') {
+                snprintf(s_calls.byName[i].name, sizeof s_calls.byName[i].name, "%s",
+                         i == n - 1u ? "other" : t->debugName);
+            }
+            s_calls.byName[i].n++;
+            s_calls.byName[i].ns += ns;
+            return;
+        }
+    }
+}
+
+static void gl_calls_names_line(double pics)
+{
+    char text[512] = "";
+    size_t at = 0;
+    const size_t n = sizeof s_calls.byName / sizeof s_calls.byName[0];
+    for (size_t i = 0; i < n && s_calls.byName[i].name[0]; i++) {
+        const int w = snprintf(text + at, sizeof text - at, "%s%s %.1f (%.2f ms)", at ? ", " : "",
+                               s_calls.byName[i].name, (double)s_calls.byName[i].n / pics,
+                               (double)s_calls.byName[i].ns / 1e6 / pics);
+        if (w < 0 || (size_t)w >= sizeof text - at) {
+            break;
+        }
+        at += (size_t)w;
+    }
+    GL_LOG("GL calls' uploads into textures by name, a picture's mean: %s", at ? text : "none");
+}
+
+/* OpenGL ES's uploads into textures, the form measured on the device (the
+ * Adreno 640's title: 17 uploads a picture of 172 KB took 81 ms on the
+ * render thread, the slowest a 32x32 region at 95 ms: a GL call that
+ * waits for the GPU).  From the 120th present, GL_UP_TRIAL uploads that
+ * can take either form (the source mapped, no block format; BGRA8 has its
+ * own) alternate between the upload buffer as the pixel unpack buffer (the
+ * form so far) and its mapped bytes handed over as client memory, each
+ * timed (the tests' ICO_GL_FAKE_UPLOAD_TRIAL: the first present, and 8
+ * uploads); then the form whose mean is under half the other's is kept for
+ * the run, else the unpack buffer, and the line says which:
+ *   texture uploads on OpenGL ES: from the upload buffer M ms, from client
+ *   memory N ms a call (K of each, from present P): ... kept
+ * True when this upload was made from client memory */
+#define GL_UP_TRIAL 64u
+
+static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t rowPitch,
+                                const GlTexture *t, const GlFormat *fm, uint32_t mip,
+                                RhiRect region)
+{
+    static struct {
+        uint32_t n[2];
+        uint64_t ns[2];
+        int chosen; /* -1 measuring, 0 unpack buffer, 1 client memory */
+        uint64_t from;
+    } u = {{0, 0}, {0, 0}, -1, 0};
+
+    /* the tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present>: the trial's first
+       present (120 without it) */
+    const char *fake = getenv("ICO_GL_FAKE_UPLOAD_TRIAL");
+    const uint64_t first = fake && fake[0] ? (uint64_t)strtoull(fake, NULL, 10) : 120u;
+    if (!gl_profile_es() || !sb->mapped || fm->block || g_gl.esFall || g_gl.presents < first ||
+        rowPitch % fm->texelBytes != 0 || u.chosen == 0) {
+        return false;
+    }
+    int form = 1;
+    if (u.chosen < 0) {
+        u.from = u.from ? u.from : g_gl.presents;
+        form = (int)((u.n[0] + u.n[1]) & 1u);
+    }
+    const uint64_t t0 = gl_now_ns();
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
+    glf.BindTexture(GL_TEXTURE_2D, t->name);
+    glf.PixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)(rowPitch / fm->texelBytes));
+    if (form) {
+        glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
+                          (GLsizei)region.h, fm->format, fm->type,
+                          (const uint8_t *)sb->mapped + srcOffset);
+    } else {
+        glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sb->name);
+        glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
+                          (GLsizei)region.h, fm->format, fm->type,
+                          (const void *)(uintptr_t)srcOffset);
+        glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    }
+    glf.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    if (u.chosen < 0) {
+        u.n[form]++;
+        u.ns[form] += gl_now_ns() - t0;
+        if (u.n[0] + u.n[1] >= (fake && fake[0] ? 8u : GL_UP_TRIAL)) {
+            const double m0 = (double)u.ns[0] / 1e6 / (double)u.n[0];
+            const double m1 = (double)u.ns[1] / 1e6 / (double)u.n[1];
+            u.chosen = m1 * 2.0 < m0 ? 1 : 0;
+            GL_LOG("texture uploads on OpenGL ES: from the upload buffer %.3f ms, from client "
+                   "memory %.3f ms a call (%u of each, from present %llu): %s kept",
+                   m0, m1, u.n[0], (unsigned long long)u.from,
+                   u.chosen ? "client memory (under half the other)" : "the upload buffer");
+        }
+    }
+    return true;
 }

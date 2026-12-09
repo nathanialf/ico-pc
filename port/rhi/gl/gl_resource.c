@@ -317,6 +317,7 @@ static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer)
         return out;
     }
     memset(t, 0, sizeof(*t));
+    snprintf(t->debugName, sizeof t->debugName, "%s", desc->debugName ? desc->debugName : "?");
     t->target = samples > 1u ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
     gl_check("before rhi_create_texture");
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit (gl_internal.h) */

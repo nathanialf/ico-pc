@@ -661,6 +661,8 @@ static void judge(Verdict *v, const PreRun *run, const uint8_t *ref, const uint8
              r->vuPreDraws, r->vuPrePasses, r->vuTriSlots, drawn, size / 4u);
 }
 
+static bool targetsAtPlaySize(void);
+
 static void runSelftest(RdTargetRec *t, Verdict *v)
 {
     v->on = true;
@@ -675,7 +677,8 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
        work was signalled finished, or a clock restart with work queued,
        fails it */
     uint32_t cmpRows = 0;
-    if (cmpCopy) {
+    const bool playSize = cmpCopy || targetsAtPlaySize();
+    if (playSize) {
         const uint32_t want =
             rd_early_start_rows(rd_interpolation_active(), rd__velocity_on(), rd__vu_rec_rows_min(),
                                 rd__vu_rec_rows_max(), ICO_VU_REC_W);
@@ -684,6 +687,8 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
         } else {
             cmpRows = rd__vu_rec_rows();
         }
+    }
+    if (cmpCopy) {
         rd__vu_compact_selftest_far(true);
     }
     sceneBones();
@@ -787,7 +792,11 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
                      "%u of the fourth plane, the record at %u rows; no stamp of the test's %u "
                      "pictures unwritten)",
                      rd__vu_compact_far_at(), cmpRows, stN);
-            judge(v, run, ref, pre, size, wantDraws, ticksCopy, cmpCopy ? cmpWords : NULL);
+            if (!cmpCopy) {
+                snprintf(cmpWords, sizeof cmpWords, ", the record at %u rows (play's size)",
+                         cmpRows);
+            }
+            judge(v, run, ref, pre, size, wantDraws, ticksCopy, playSize ? cmpWords : NULL);
             if (v->on && v->pass && stBad != 0u) {
                 /* the pictures matched, but the GPU left part of the test's
                    own work undone (issue 179's sign): not a pass */
@@ -1083,4 +1092,17 @@ bool rd_vuprepass_selftest(void)
        which knows both attempts' states */
     rd__vu_zero_start_line();
     return v.on;
+}
+
+/* Under the render targets (rd_vu_record.h: OpenGL, OpenGL ES, Direct3D 11)
+ * the test runs with the record at play's size, made here and kept for
+ * play (rd_vu_rec_early.h), as the index compaction's class does: the
+ * Adreno 640's OpenGL ES play drew one corner of a family of triangles far
+ * off in some pictures, with the pre-pass alone (rc9: none with
+ * ICO_RD_VU_PREPASS=0), after this test had passed with the record at its
+ * first 16 rows: the targets then 1024 x 16 texels of 48 bytes, play's 1024
+ * x 256 */
+static bool targetsAtPlaySize(void)
+{
+    return !rd__vu_record_buffered();
 }

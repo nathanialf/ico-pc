@@ -129,6 +129,21 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
     if(TEST rd_raw)
         ico_rd_gles_twin(rd_raw _gles_nodual "ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended")
     endif()
+    # rd_vuprepass_gles_loads_poisoned: the VU pre-pass self-test on OpenGL
+    # ES with every DONT_CARE load cleared to values no picture holds
+    # (ICO_GL_FAKE_INVALIDATE=clear-loads: as a tile-based GPU leaves the
+    # pixels no draw writes) passes with the record at play's size: no slot
+    # a main draw reads is left unwritten by the record's passes
+    if(TARGET rd_vuprepass_selftest_test)
+        add_test(NAME rd_vuprepass_gles_loads_poisoned
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_vuprepass_gles_loads_poisoned
+                         "-DCMD=$<TARGET_FILE:rd_vuprepass_selftest_test>$<SEMICOLON>on"
+                         "-DREGEX=DONT_CARE loads cleared to values no picture holds.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_vuprepass_gles_loads_poisoned PROPERTIES
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_INVALIDATE=clear-loads"
+                             LABELS "gl;gles" TIMEOUT 300)
+    endif()
     # rd_blend_selftest_gles_dual_lost: the blend self-test on OpenGL ES with
     # every sprite_ps draw's second source equal to its first output
     # (ICO_GL_FAKE_DUAL_LOST=sprite_ps, gl_resource.c): the run-wide fault
@@ -217,6 +232,24 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DES_REGEX=${_ran} shader rewritten for noperspective varyings$<SEMICOLON>${_ran} shader rewritten for vertex storage blocks$<SEMICOLON>${_ran} vertex texture filled$<SEMICOLON>${_ran} written range sent from a buffer's copy"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
         set_tests_properties(rd_gles_ab_fall PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
+                             LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_gles_ab_upload: the same with the texture uploads' measured
+        # form from the first picture (ICO_GL_FAKE_UPLOAD_TRIAL=0: eight
+        # uploads alternate between the upload buffer and its bytes as
+        # client memory, gl_cmd.c gl_es_upload_client): the same bytes as
+        # desktop OpenGL, and the trial's line in every OpenGL ES run
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_upload")
+        add_test(NAME rd_gles_ab_upload
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_upload" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         "-DES_ENV=ICO_GL_FAKE_UPLOAD_TRIAL=0"
+                         "-DES_REGEX=texture uploads on OpenGL ES: from the upload buffer [0-9.]+ ms, from client memory [0-9.]+ ms a call \\(4 of each, from present 0\\)"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
+        set_tests_properties(rd_gles_ab_upload PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
     endif()

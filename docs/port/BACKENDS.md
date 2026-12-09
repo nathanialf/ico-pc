@@ -448,6 +448,16 @@ instead of `RHI_BACKEND_OPENGL`.
       invalidate);
     - the attachments cleared, and those invalidated at the pass's start and at its end;
     - the timestamps and texture uploads made while a pass is open.
+  - `rhi_gl: GL calls' uploads into textures by name, ...`: each texture's uploads (its
+    `debugName`) with their CPU times; the slowest upload names its texture too.
+- The texture uploads' form (`gl_cmd.c` `gl_es_upload_client`), measured on the device. On an
+  Adreno 640 the title's uploads into textures took 81 ms of render-thread time a picture, and the
+  slowest was a 32x32 region at 95 ms: a GL call waiting for the GPU. From the 120th present, 64
+  uploads that can take either form alternate between two forms: the upload buffer bound as the
+  pixel unpack buffer, and its mapped bytes handed over as client memory. Each is timed. The form
+  whose mean is under half the other's is kept for the run, else the unpack buffer, logged as
+  `rhi_gl: texture uploads on OpenGL ES: from the upload buffer M ms, from client memory N ms a
+  call (K of each, from present P): ... kept`.
 
 ## OpenGL 4.2
 
