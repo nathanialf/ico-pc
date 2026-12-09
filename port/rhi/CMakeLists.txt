@@ -1456,7 +1456,7 @@ if(_ico_have_gl)
             add_test(NAME rhi_gles_draw_clock_passes
                      COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_draw_clock_passes
                              -DCMD=$<TARGET_FILE:rhi_gl_test>
-                             "-DREGEX=draw clock passes: picture [0-9]+ \\(flush after each draw: yes\\): pass 1 [0-9]+x[0-9]+ c [LCD-]/[SD-] d [LCD-]/[SDR-] s [LCD-]/[SDR-], [0-9]+ draws: [0-9.]+ \\+ [0-9.]+ \\+ [0-9.]+ \\+ [0-9.]+ ms[^\n]*; the spans summed: start to the first draw [0-9.]+, the draws [0-9.]+, the last draw to the end [0-9.]+, the end to the next pass [0-9.]+ ms"
+                             "-DREGEX=draw clock passes: picture [0-9]+ \\(flush after each draw: yes; [0-9]+ stamps out of order taken as the one before\\): pass 1 [0-9]+x[0-9]+ c [LCD-]/[SD-] d [LCD-]/[SDR-] s [LCD-]/[SDR-], [0-9]+ draws: [0-9.]+ \\+ [0-9.]+ \\+ [0-9.]+ \\+ [0-9.]+ ms[^\n]*; the spans summed: start to the first draw [0-9.]+, the draws [0-9.]+, the last draw to the end [0-9.]+, the end to the next pass [0-9.]+ ms"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
             set_tests_properties(rhi_gles_draw_clock_passes PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_DRAW_CLOCK=1;ICO_RHI_GL_DRAW_CLOCK=flush"

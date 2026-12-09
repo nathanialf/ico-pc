@@ -525,6 +525,21 @@ instead of `RHI_BACKEND_OPENGL`.
   `ICO_RHI_GL_DRAW_CLOCK=flush` calls `glFlush` after each sampled draw, so a driver that renders
   what a flush hands it puts each draw's tiles before the next stamp (that picture is slower for
   it).
+  A stamp before the one before it, or more than 10 s after the picture's first, is taken as the
+  one before and counted on the line (`N stamps out of order taken as the one before`; the Adreno
+  640 gave a pass start 939971 ms before its first draw). On the Adreno 640 the stamps of a pass
+  with a depth-stencil attachment land after its tiles are drawn: on its title the span from the
+  VU record's last pass to list 0's start held 25.5 ms while list 0's own draws took 0.3 ms, and
+  with a flush after each draw the same span was 2.6 ms and list 0's draws 18.9 ms. A piece of the
+  passes' line that ends where such a pass begins holds that pass's work (the VU record's piece
+  held list 0's).
+- The VU record stores' barrier (`rhi_cmd_buffer_store_end`): every read's bit by default;
+  `ICO_RHI_GL_STORE_BARRIER=storage` asks `GL_SHADER_STORAGE_BARRIER_BIT` alone, the draws after
+  the record reading it as a read-only storage block (a release candidate's A/B; its line `rhi_gl:
+  VU record stores' barrier: ...`). `ICO_RHI_GL_VERTEX_BLOCKS=0` takes the vertex shaders'
+  storage blocks as 0 on a device that has them: their storage read through vertex textures and
+  the VU record drawn into render targets, the tests' `ICO_GL_FAKE_VERTEX_SSBO=0` (the same
+  bytes) on a phone.
 - The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):
   ...` names, yes or no, the extensions that would let a pass read its own colour, depth or
   stencil in place (the framebuffer fetch families), keep a pass in tile memory
