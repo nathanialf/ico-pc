@@ -517,6 +517,12 @@ if(Python3_FOUND)
     # rate per scene of a log's 10 s blocks (no phone, no game)
     add_test(NAME phone_report COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_report_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    # the title's screenshots' scoring (tools/phone_shots.py,
+    # docs/port/ANDROID_REMOTE.md) over made-up pictures written into the
+    # build folder (no phone, no game; skipped without Pillow)
+    add_test(NAME phone_shots COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_shots_test.py"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    set_tests_properties(phone_shots PROPERTIES SKIP_RETURN_CODE 77)
     # no test list or test script names a path outside the repository
     # (tools/check_test_paths.py, its allow-list of the lists not converted to
     # committed fixtures yet, docs/port/TESTING_FIXTURES.md; no build, no game)

@@ -63,6 +63,13 @@ typedef struct GlFbo {
     uint64_t used;
 } GlFbo;
 
+/* the 10 s line's render pass counts (OpenGL ES; at the file's end) */
+static void gl_passes_count(const RhiRenderPassDesc *pass, GlTexture *const *colour,
+                            const GlTexture *dt, bool readOnlyDepth, uint32_t invalidated,
+                            GLuint fbo);
+static void gl_passes_gone(uint32_t invalidated);
+static void gl_passes_line(double pics);
+
 static struct {
     bool rasterValid; /* raster is what OpenGL holds */
     GlRaster raster;
@@ -872,6 +879,7 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     for (uint32_t i = 0; i < pass->colorCount; i++) {
         c->storeInt |= gl_format(colour[i]->format)->integer ? 1u << i : 0u;
     }
+    gl_passes_count(pass, colour, dt, c->readOnlyDepth, (uint32_t)n, fbo); /* the 10 s line */
     c->viewportSet = c->scissorSet = false;
     const RhiViewport vp = {0.0f, 0.0f, (float)areaW, (float)areaH, 0.0f, 1.0f};
     const RhiRect sc = {0, 0, areaW, areaH};
@@ -881,6 +889,7 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
 
 void rhi_cmd_end_render_pass(RhiCommandList cl)
 {
+    gl_passes_end();
     GlCmdList *c = gl_cmd(cl);
     if (c) {
         if (c->inPass && !c->passBad && c->passFbo && c->storeGone) {
@@ -1610,6 +1619,9 @@ static void gl_copy_texture_to_buffer_body(RhiCommandList cl, RhiTexture src, Rh
     if (gl_profile_es()) {
         if (gl_es_copy_to_buffer(what, t, region, db, dstOffset, rowPitch)) {
             g_gl.counts.copies++;
+            if (g_gl.esPackBarrier) {
+                glf.MemoryBarrier(GL_ALL_BARRIER_BITS); /* gl_es_read.c's record copy test */
+            }
             /* a vertex texture of the buffer is stale there (gl_es_fall.c) */
             gl_es_fall_wrote(db, dstOffset,
                              dstOffset + (uint64_t)rowPitch * (region.h - 1u) + rowBytes);
@@ -2011,6 +2023,7 @@ static void gl_pass_store_end(GlCmdList *c)
     if (n) {
         glf.InvalidateFramebuffer(GL_FRAMEBUFFER, n, gone);
         gl_store_note(c->storeGone, false);
+        gl_passes_gone((uint32_t)n);
     }
 }
 
@@ -2101,6 +2114,14 @@ static struct {
     /* the uploads apart: [0] buffer to buffer, [1] buffer to texture */
     uint64_t upN[2], upBytes[2], upNs[2];
     uint64_t worstNs, worstBytes;
+    /* render passes (gl_passes_count): begun, attachments loaded (kept:
+       no clear, no invalidate: a tiler's restore) and their bytes, cleared,
+       invalidated at the start and at the end; timestamps and uploads made
+       while a pass is open (a tiler's pass split), the framebuffer of the
+       pass before begun again */
+    uint64_t passes, loaded, loadedBytes, cleared, startGone, endGone, stampsIn, uploadsIn, again;
+    GLuint lastFbo;
+    bool inPass;
     uint32_t worstW, worstH;
     int worstKind;
 } s_calls;
@@ -2153,6 +2174,7 @@ void gl_calls_picture(void)
         return;
     }
     s_calls.pictures++;
+    s_calls.inPass = false;
     /* the tests' ICO_GL_FAKE_CALLS_MS: a shorter period than 10 s (0: a
        line at every picture) */
     const char *fake = getenv("ICO_GL_FAKE_CALLS_MS");
@@ -2185,6 +2207,7 @@ void gl_calls_picture(void)
            (double)s_calls.upBytes[1] / 1024.0 / pics, (double)s_calls.upNs[1] / 1e6 / pics,
            (double)s_calls.worstNs / 1e6, s_calls.worstKind ? "a texture region" : "a buffer range",
            (double)s_calls.worstBytes / 1024.0, s_calls.worstW, s_calls.worstH);
+    gl_passes_line(pics);
     s_calls.since = 0; /* the next present starts the next 10 s */
 }
 
@@ -2203,6 +2226,7 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
     const uint64_t t = gl_calls_begin();
     gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
     gl_calls_upload(1, t, (uint64_t)rowPitch * region.h, region.w, region.h);
+    s_calls.uploadsIn += s_calls.inPass ? 1u : 0u;
     gl_calls_end(GL_CALL_UPLOAD, t);
 }
 
@@ -2213,4 +2237,75 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
     const uint64_t t = gl_calls_begin();
     gl_copy_texture_to_buffer_body(cl, src, aspect, region, dst, dstOffset, rowPitch);
     gl_calls_end(GL_CALL_READ, t);
+}
+
+/* ------------------------------------------- the render passes' counts
+ * OpenGL ES (the Adreno 640's title at 117-175 ms of GPU work a picture
+ * where Vulkan keeps the display's rate): what a tile-based GPU pays for
+ * at a pass's edges.  A colour or depth attachment whose load is LOAD is
+ * restored from memory into the tiles at the pass's start (no clear, no
+ * glInvalidateFramebuffer tells the driver the contents may go); a
+ * timestamp or an upload while a pass is open may make the driver end
+ * the tiles' pass and begin it again (a store and a restore of every
+ * attachment).  Counted a picture, printed in the 10 s line's third line */
+static void gl_passes_count(const RhiRenderPassDesc *pass, GlTexture *const *colour,
+                            const GlTexture *dt, bool readOnlyDepth, uint32_t invalidated,
+                            GLuint fbo)
+{
+    if (!gl_profile_es() || !s_calls.since) {
+        return;
+    }
+    s_calls.passes++;
+    s_calls.startGone += invalidated;
+    for (uint32_t i = 0; i < pass->colorCount; i++) {
+        if (pass->color[i].load == RHI_LOAD_LOAD) {
+            s_calls.loaded++;
+            s_calls.loadedBytes += (uint64_t)colour[i]->width * colour[i]->height *
+                                   gl_format(colour[i]->format)->texelBytes;
+        } else if (pass->color[i].load == RHI_LOAD_CLEAR) {
+            s_calls.cleared++;
+        }
+    }
+    if (dt) {
+        const bool kept = readOnlyDepth || pass->depth.depthLoad == RHI_LOAD_LOAD;
+        if (kept) {
+            s_calls.loaded++;
+            s_calls.loadedBytes += (uint64_t)dt->width * dt->height * 4u;
+        } else if (pass->depth.depthLoad == RHI_LOAD_CLEAR) {
+            s_calls.cleared++;
+        }
+    }
+    s_calls.again += fbo == s_calls.lastFbo ? 1u : 0u;
+    s_calls.lastFbo = fbo;
+    s_calls.inPass = true;
+}
+
+static void gl_passes_gone(uint32_t invalidated)
+{
+    s_calls.endGone += invalidated;
+}
+
+/* a pass's end (rhi_cmd_end_render_pass's wrapper) and a timestamp's
+   (gl_device.c) */
+void gl_passes_end(void)
+{
+    s_calls.inPass = false;
+}
+
+void gl_passes_stamp(void)
+{
+    s_calls.stampsIn += s_calls.inPass ? 1u : 0u;
+}
+
+static void gl_passes_line(double pics)
+{
+    GL_LOG("GL render passes, a picture's mean: %.1f begun (%.1f on the framebuffer of the pass "
+           "before), %.1f attachments loaded (%.1f MB restored: no clear, no invalidate), %.1f "
+           "cleared, %.1f invalidated at the start and %.1f at the end; while a pass is open: "
+           "%.1f timestamps, %.1f texture uploads",
+           (double)s_calls.passes / pics, (double)s_calls.again / pics,
+           (double)s_calls.loaded / pics, (double)s_calls.loadedBytes / 1048576.0 / pics,
+           (double)s_calls.cleared / pics, (double)s_calls.startGone / pics,
+           (double)s_calls.endGone / pics, (double)s_calls.stampsIn / pics,
+           (double)s_calls.uploadsIn / pics);
 }

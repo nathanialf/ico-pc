@@ -351,6 +351,13 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   written through a persistent coherent mapping and read by the vertex stage from a storage block,
   the third after a fence on the wrapped segment); `rhi_gles_storage_read_stale`
   (`ICO_GL_FAKE_STORAGE_STALE=1`) wants round 3 named with the stale values.
+  `rhi_gles_record_copy` wants the record copy self-test's line at the first present the same in
+  both arms (`gl_es_read.c`: eight pictures in a row, each an RGBA32UI target drawn in two
+  invalidated row passes, copied into one of two buffers by `glReadPixels` into a pixel pack buffer
+  and read by the vertex stage from a storage block; without a barrier and with
+  `glMemoryBarrier(GL_ALL_BARRIER_BITS)` after each copy); `rhi_gles_record_copy_stale`
+  (`ICO_GL_FAKE_RECORD_STALE=1`) wants the first arm's picture 3 named with picture 1's value and
+  the barrier taken for the run.
   The MSAA cell is skipped on ES (its resolve shader has no ES text).
 - `rhi_gles_refused.cmake` (`rhi_gles_refused`): `rhi_gl_test` on the ES profile with
   `GL_EXT_clip_control` and `GL_NV_shader_noperspective_interpolation` read away: exit 77, the

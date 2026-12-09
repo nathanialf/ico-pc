@@ -2110,6 +2110,7 @@ static void gl_es_text_exts_note(void)
 /* rhi.h; timed as a query (gl_cmd.c gl_calls_picture) */
 void rhi_cmd_write_timestamp(RhiCommandList cl, uint32_t index)
 {
+    gl_passes_stamp();
     const uint64_t t = gl_calls_begin();
     gl_write_timestamp_body(cl, index);
     gl_calls_end(GL_CALL_QUERY, t);

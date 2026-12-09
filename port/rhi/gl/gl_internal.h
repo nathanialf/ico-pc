@@ -541,6 +541,10 @@ typedef struct GlState {
      * (1 << esFallShift texels) */
     unsigned esFall;
     unsigned esFallShift;
+    /* OpenGL ES: glMemoryBarrier(GL_ALL_BARRIER_BITS) after each copy of a
+     * texture into a buffer (gl_es_read.c's record copy self-test: set
+     * when the copies read without it differed and with it did not) */
+    bool esPackBarrier;
 } GlState;
 
 extern GlState g_gl;
@@ -553,6 +557,10 @@ enum { GL_CALL_DRAW, GL_CALL_BIND, GL_CALL_UPLOAD, GL_CALL_READ, GL_CALL_QUERY, 
 uint64_t gl_calls_begin(void);
 void gl_calls_end(int cls, uint64_t t0);
 void gl_calls_picture(void);
+/* gl_cmd.c: a render pass's end and a timestamp, for the 10 s line's pass
+   counts (OpenGL ES) */
+void gl_passes_end(void);
+void gl_passes_stamp(void);
 
 #define GL_LOG(...)                                                                                \
     do {                                                                                           \
@@ -722,6 +730,9 @@ void gl_cmd_backend_draw(void);
 bool gl_es_depth_draw(GLuint depthTex, uint32_t w, uint32_t h);
 /* gl_es_read.c: the storage read self-test (OpenGL ES), logged */
 void gl_es_storage_read_test(uint32_t presentNo);
+/* gl_es_read.c: the record copy self-test (OpenGL ES), logged; sets
+   g_gl.esPackBarrier */
+void gl_es_record_copy_test(uint32_t presentNo);
 void gl_es_read_impl(GLenum *format, GLenum *type);
 bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h, void *dst,
                        size_t dstPitch);

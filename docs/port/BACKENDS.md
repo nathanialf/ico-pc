@@ -420,6 +420,34 @@ instead of `RHI_BACKEND_OPENGL`.
   fail on a phone driver and pass on llvmpipe (an Adreno 640's first run: the reference draw kept
   the destination's colour and wrote its alpha): no difference rules the state out and leaves the
   shader's output.
+- Buffer self-tests (`gl_es_read.c`), at the first present and the 600th, one line each:
+  - `rhi_gl: storage read self-test (at present N): ...` writes values through a persistent
+    coherent mapping and reads them in the vertex stage from a storage block. It runs three rounds
+    on a two-segment ring, the last after the ring wraps.
+  - `rhi_gl: record copy self-test (at present N): ...` copies a record the way the VU pre-pass
+    does on OpenGL ES:
+    - eight pictures in a row with no wait;
+    - each picture draws an RGBA32UI target in two row passes, invalidated at each;
+    - each pass's rows are copied into one of two buffers by `glReadPixels` into a pixel pack
+      buffer;
+    - the vertex stage reads them from a storage block.
+
+    It runs without a barrier, then with `glMemoryBarrier(GL_ALL_BARRIER_BITS)` after each copy.
+    The specification asks for no barrier there. If the copies differ without it and match with it,
+    every copy of a texture into a buffer takes the barrier from then on, logged as `rhi_gl: record
+    copy: every copy of a texture into a buffer takes glMemoryBarrier(GL_ALL_BARRIER_BITS) from
+    now`.
+- The GL calls' lines (`gl_cmd.c` `gl_calls_picture`), every 10 s, each a picture's mean:
+  - `rhi_gl: GL calls on the render thread, ...`: the draws, binds, uploads, read-backs, queries,
+    fence waits and the swap, with their CPU times.
+  - `rhi_gl: GL calls' uploads apart, ...`: the uploads split into buffer-to-buffer and
+    buffer-to-texture, and the slowest single upload.
+  - `rhi_gl: GL render passes, ...`: what a tile-based GPU pays at a pass's edges.
+    - the passes begun, and those begun on the framebuffer of the pass before;
+    - the attachments loaded and the bytes they restore (loaded means no clear and no
+      invalidate);
+    - the attachments cleared, and those invalidated at the pass's start and at its end;
+    - the timestamps and texture uploads made while a pass is open.
 
 ## OpenGL 4.2
 

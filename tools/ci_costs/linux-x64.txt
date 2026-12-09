@@ -312,6 +312,7 @@ perf_block 0.00
 perf_hint 0.01
 perf_secs 0.00  # estimate: 0.0 s local (merge-wt_REVA-20261121T160834Z.rest.log) x 1.55
 phone_report 0.56  # estimate x1.1 for the passes view's case (TRYPASS, 0.69 s local on a loaded host); before it: estimate x1.3 for the rate view's thermal and rate-compare case (THERMAL, 0.3 -> 0.4 s local); before it: x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local); was: 0.1 s local (BENCHREAD, by hand), python over five made-up runs and the script once under python3 -I
+phone_shots 0.50  # estimate: 0.3 s local (ESPIX, by hand), python and Pillow over five made-up 3040x1440 pictures
 phone_run 61.48  # estimate x1.06 for the thermal gate case (THERMAL, 55.8 -> 58.9 s local); before it: 40.4 s local (TOOLS1, by hand: the set, sequence and release-check cases added), python with a fake adb (a small python script per adb call)
 photo 0.02
 pic_log 0.06  # estimate: a CPU unit test of one pure file, 0.06 s here (8292 rows written and read twice; not run under CI yet)
@@ -1801,6 +1802,8 @@ rhi_gles_stencil_view_refused 0.25  # estimate: by hand (ESPIX), rhi_gl_test wit
 rhi_gles_compile_thread_egl 0.30  # estimate: by hand (ESPIX), rhi_gl_bincache_run_test with no hidden window, 0.27 s locally
 rd_blend_selftest_gles_dual_lost 5.00  # estimate: 2 s locally (ESPIX, hand-built, llvmpipe): rd_blend_selftest_test fixed on OpenGL ES
 rhi_gles_storage_read 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
+rhi_gles_record_copy 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
+rhi_gles_record_copy_stale 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_storage_read_stale 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_gl_calls 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_compile_hold_order 3.50  # estimate: 3 s locally (ESPIX, hand-built, llvmpipe): a 2 s start-up hold, then l's 0.5 s
