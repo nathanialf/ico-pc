@@ -3,7 +3,9 @@
 # written without the local read and with it and ICO_RHI_GL_TEXT_FIX=both
 # (port/rhi/gl/gl_es_fix.c: texelFetchOffset as texelFetch(P + offset), the
 # integer mix by a bool vector as a selecting function), Enhanced at 3x;
-# every target byte for byte.
+# every target byte for byte.  rd_gles_refetch_ab: the same with
+# ICO_GL_FAKE_FETCH_OFFSET on the crack straight entries in the second run,
+# the self-test's retry with the fetch rewrite (rd_crack_straight.c).
 #
 # the title at frame 300: the crack fill by crack_straight_22_ps (both
 # constructs in its text), its self-test passing with the rewrite

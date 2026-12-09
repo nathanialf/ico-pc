@@ -6128,3 +6128,19 @@ RdPipeKeyInt rd__blur_fold_key(const RdStateBlock *s, RhiFormat colorFmt)
     k.fs = RD_FS_FX_BLUR2;
     return k;
 }
+
+/* rd_vu_zero.h: fragment module fs's made pipelines made again from its
+   module now (made again, rd_crack_straight.c); the count */
+uint32_t rd__pipeline_remake_fs(uint8_t fs)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < s_used && g_rd.hasDevice; i++) {
+        if (s_cache[i].key.fs == fs && s_cache[i].pipe.id) {
+            rhi_destroy_pipeline(s_cache[i].pipe);
+            s_cache[i].pipe = createPipeline(&s_cache[i].key);
+            s_count -= s_cache[i].pipe.id == 0u;
+            n++;
+        }
+    }
+    return n;
+}

@@ -2718,6 +2718,15 @@ The walk (`rd__fill11_take`, `rd__fill11_at`, `rd__fill11_draw`):
   depth, the draw itself) and at the walk's end; the pass the fill would have had (`endPassFor`: a
   clear pending on another target keeps its carry), the same bytes as at its place.
 
+- **The straight-line entries in the merged pass** (`rd_crack_straight.c` `depthNone`): the fill's
+  twin over the scratch depth (D32F_S8, Z ALWAYS, no write) takes the crack straight entries for its
+  inside as the fill's own key does, by the same argument (nothing tests or writes the attached
+  depth, so the colour does not depend on it), their twins in the start-up set beside the fill's.
+  Before, the key's depth refused them ("not the fill's own key") and every merged fill was drawn
+  whole by `crack_fill_ps`: on the Pixel 4 XL with the entries' self-test passing, the title took
+  2.0 and 1.9 ms more a picture with the merge than without it in its two phases (36.5 against
+  34.5, 40.1 against 38.2 ms), the merged fills kept whole in the run's lines.
+
 The switch: **off by default in this release** (`RD_FILL11_DEFAULT 0`): on the owner's PowerVR phone
 the build with this alone on (the no-volume shadow window off) drew the bottom right quarter of the
 picture wrong, and the cause was not found by reading the code; the black flicker of the title's

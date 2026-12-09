@@ -340,6 +340,11 @@ the fog in place;
 the second run with `ICO_RHI_GL_TEXT_FIX=both` (the ES texts' `texelFetchOffset` and integer `mix`
 rewritten, `port/rhi/gl/gl_es_fix.c`), every target byte for byte, the rewrite's line and the
 crack straight self-test passing with it;
+`rd_gles_refetch_ab` the same list, the second run with `ICO_GL_FAKE_FETCH_OFFSET` on
+`crack_straight_22_ps` and `crack_straight_32_ps` (their constant-offset fetches read the texel at
+P), and wants the self-test's failure with the texts as written, the modules made again with the
+fetch rewrite (the backend's line for `crack_straight_22_ps`) and the self-test passing with it,
+every target byte for byte;
 `rd_blend_selftest_gles_dual_lost` runs the blend self-test on ES with
 `ICO_GL_FAKE_DUAL_LOST=sprite_ps` (every `sprite_ps` draw's second source equal to its first output)
 and wants the fixed-function blend failed and the two-pass blend passing;

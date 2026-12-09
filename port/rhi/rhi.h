@@ -359,7 +359,17 @@ typedef struct RhiShaderDesc {
      * compile thread, gl_compile.c; issue 233).  The other backends ignore
      * it; a failed compile then shows as that pipeline's failure. */
     bool later;
+    /* OpenGL ES: rewrites of the text before it is compiled, RHI_TEXT_FIX_*
+     * (gl/gl_es_fix.c), each one a form the GLSL ES specification gives the
+     * same value: a module whose start-up self-test failed with the text as
+     * written is made again with them (rd_crack_straight.c).  The other
+     * backends ignore it. */
+    uint32_t textFix;
 } RhiShaderDesc;
+
+/* RhiShaderDesc.textFix: texelFetchOffset(s, P, lod, offset) written as
+ * texelFetch(s, (P) + (offset), lod) */
+#define RHI_TEXT_FIX_FETCH 1u
 
 /* --------------------------------------------------------- bind groups
  * Fixed slot model shared by all programs (see port/shaders/common.hlsli):

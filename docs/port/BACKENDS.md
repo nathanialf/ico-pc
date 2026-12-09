@@ -598,14 +598,26 @@ instead of `RHI_BACKEND_OPENGL`.
   is (a read of a sample touched earlier in the same pass is undefined until one, the Khronos
   registry's `QCOM_shader_framebuffer_fetch_noncoherent.txt`), and the self-test's two colour
   reads in two draws with a barrier before each; a driver without the extension keeps the local
-  read off and names it (`rd_fog_gles_tiler_noncoherent`).
+  read off and names it (`rd_fog_gles_tiler_noncoherent`). Measured on the Pixel 4 XL (Adreno 640,
+  a release candidate's runs): the title and the paused first room took no less GPU time a picture
+  with it than with the coherent form, so the coherent form stays the default and this one stays
+  behind its switch.
 - The ES texts' rewrite, `ICO_RHI_GL_TEXT_FIX=fetch|mix|both` (a release candidate's A/B,
   `gl_es_fix.c`): before a text is compiled, `texelFetchOffset(s, P, lod, offset)` written as
   `texelFetch(s, (P) + (offset), lod)` and an integer `mix` by a bool vector as a function of the
   text's own selecting each component, the values the GLSL ES 3.20 specification gives either
   form (sections 8.9.2 and 8.3). A self-test that fails on a driver with the texts as written
   and passes with one of them names the construct that driver gets wrong; the first rewritten
-  text and its counts are logged. `rd_gles_text_fix_ab` holds the pictures to the same bytes.
+  text and its counts are logged. `rd_gles_text_fix_ab` holds the pictures to the same bytes. On
+  the Adreno 640 (Qualcomm's driver V@0490.0) the crack straight self-test failed with the texts
+  as written at the same texel in every run and passed with `fetch` alone (not with `mix`): the
+  constant-offset fetch is what that driver reads wrong. A module can ask for the fetch rewrite
+  itself (`RhiShaderDesc.textFix`, `RHI_TEXT_FIX_FETCH`; each such text logged): the crack straight
+  self-test makes its two modules again with it when it fails with the texts as written on OpenGL
+  ES, and runs again (`rd_crack_straight.c` `csRefetch`; decided by the self-test on the device, not
+  by the vendor). The tests' `ICO_GL_FAKE_FETCH_OFFSET=<name,...|*>` makes the named modules'
+  remaining `texelFetchOffset` calls read the texel at P, the offset dropped, so the retry runs on
+  the build host (`rd_gles_refetch_ab`).
 - The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):
   ...` names, yes or no, the extensions that would let a pass read its own colour, depth or
   stencil in place (the framebuffer fetch families), keep a pass in tile memory

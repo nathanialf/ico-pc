@@ -75,6 +75,11 @@ R_PREPASS = re.compile(r"^rd: VU pre-pass: (?:on|off) \(self-test.*?, (record [a
                        r"failed the self-test)?)\s*$", re.M)
 R_RECORD = re.compile(r"^rd: VU record: ([^(;\n]*)", re.M)
 WHERE = "window: where: stage"
+# the log's 10 s title blocks: pictures, keep frames, triangles and draws a
+# picture, the GPU's span a picture
+R_TITLE = re.compile(r"^window: compare: stage 1 title [^:]*: (\d+) pictures \((\d+) keep frames\); "
+                     r"a picture ([\d.]+)k triangles, (\d+) draws[^;]*; GPU ms a picture: "
+                     r"span ([\d.]+)", re.M)
 LOADED = "state: loaded slot"
 REFUSED = "state: refused load"
 # adb input keyevent codes: F9 (load the quick slot's state), Escape
@@ -209,7 +214,46 @@ def run(args, adb=None):
                           timeout=120)
     if rc != 0:
         print("[phone_shots] ico-pc.log not pulled: %s" % (err or out).strip(), flush=True)
+    else:
+        try:
+            with open(os.path.join(dest, "ico-pc.log"), errors="replace") as f:
+                args.phases = title_phases(f.read())
+        except OSError:
+            args.phases = None
     return rows
+
+
+def title_phases(text):
+    """the title's phases from the log's 10 s title blocks without keep
+    frames: consecutive blocks whose draws a picture stay within a tenth of
+    the phase's first are one phase (the title's camera shows more of the
+    castle later: more triangles and draws a picture, more GPU time; a run
+    may start in either), in the log's order; each (draws, k triangles, GPU
+    span ms, blocks), the blocks' mean.  A phase is named by its draws and
+    triangles: two runs compare only where those match"""
+    blocks = [(int(m.group(4)), float(m.group(3)), float(m.group(5)))
+              for m in R_TITLE.finditer(text or "") if m.group(2) == "0"]
+    groups = []
+    for b in blocks:
+        if groups and abs(b[0] - groups[-1][0][0]) <= groups[-1][0][0] / 10.0:
+            groups[-1].append(b)
+        else:
+            groups.append([b])
+    out = []
+    for g in groups:
+        n = len(g)
+        out.append((round(sum(b[0] for b in g) / n), sum(b[1] for b in g) / n,
+                    sum(b[2] for b in g) / n, n))
+    return out
+
+
+def phase_words(phases):
+    """the summary's title phases part, "" without the log's title blocks"""
+    if not phases:
+        return ""
+    return "; title phases (the log's 10 s title blocks, apart by draws a picture): " + "; ".join(
+        "%d draws, %.0fk triangles: GPU %.1f ms (%d block%s)"
+        % (p[0], p[1], p[2], p[3], "" if p[3] == 1 else "s") for p in phases)
 
 
 def log_matches(ph, words):
@@ -376,7 +420,8 @@ def main(argv, adb=None):
         print("phone_shots: %s: failed (%s): %s" % (args.label, e.kind, e.msg))
         return 1
     print(summary(args.label, rows, args.ref, args.streak_at, args.api, args.record,
-                  args.settle) + where_words(getattr(args, "where", None)))
+                  args.settle) + where_words(getattr(args, "where", None)) +
+          phase_words(getattr(args, "phases", None)))
     return 0
 
 
