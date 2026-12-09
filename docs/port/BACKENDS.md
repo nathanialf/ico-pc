@@ -563,6 +563,47 @@ instead of `RHI_BACKEND_OPENGL`.
   (`gl_ds_mode_depth`). `ICO_RHI_GL_STENCIL_MODE=0` keeps the seven draws (a release candidate's
   A/B).
 
+## The draw clock on Vulkan
+
+A release candidate's GPU clock of one picture's draws and pass boundaries (`port/rhi/vk/vk_dclock.c`;
+OpenGL ES has the same clock, [OpenGL ES](#opengl-es)). The passes' line (`window: GPU
+passes in order`) times each pass of the renderer whole; this one splits a pass into its loads,
+its draws and its stores, and times the work between passes:
+
+- One frame slot's use every 10 s, where the queue writes timestamps, gets a `vkCmdWriteTimestamp`
+  at the bottom of the pipe before each render pass's begin (after the barriers the pass needs),
+  after each of its draws and after its end, at most 384 a picture, in a query pool of the clock's
+  own (`VKR_DC_MAX`). The pool is reset in the slot's first list and read when the slot is recycled
+  (`rhi_wait_frame`), after the wait the recycle makes anyway: `vkGetQueryPoolResults` without the
+  wait bit. A stamp not available then drops the picture (`draw clock: picture P dropped (K of N
+  stamps not available at its frame slot's recycle; result R)`). Under a test's held submission
+  (`vkr_test_hold_next_submit`) the read waits for the slot's next recycle: lavapipe's query read
+  waits for its queue thread, which the held submission blocks.
+- Only timestamps are recorded: the draws, their order and the barriers are as without the clock.
+- A GPU that bins a pass runs its draws per bin, not in the stamps' order: each figure is the
+  difference between two stamps, not a draw's own cost. Timestamps are ordered within one
+  submission only (Vulkan, "Timestamp Queries"); a picture of two submissions (the scene's list
+  and the present's) has one difference across them, the time before the present's pass.
+- On in a release candidate (`ICO_RC_TOOLS`); `ICO_RHI_VK_DRAW_CLOCK=0` turns it off; the tests'
+  `ICO_VK_FAKE_DRAW_CLOCK=1` takes it on in any build at every slot use the clock is free for. At
+  the device's start: `rhi_vk: draw clock: on (one picture every 10 s; at most 384 stamps a
+  picture, read at its frame slot's recycle, never waited for; ICO_RHI_VK_DRAW_CLOCK=0 turns it
+  off)`, or `draw clock: off (...)` with the reason.
+
+The line: `rhi_vk: draw clock (one picture every 10 s; GPU stamps after each draw and at each
+pass's begin and end, the differences in the recorded order, not the draws' own cost on a GPU that
+bins): picture P, N draws in K passes, S ms between the first and the last stamp; the slowest
+draws: pass J WxH draw I FS (C vertices x I, blend off|on|dual, depth test T write W) X ms; ...; by
+fragment shader: FS N draws X ms; ...; by pass (...): pass J WxH c LS d LS N draws B/D/E ms; ...`.
+A draw's figure is its stamp less the one before (a pass's first draw holds the pass's loads and
+clears); per pass B is the time before its begin since the stamp before (the barriers, copies and
+dispatches between passes), D its begin to its last draw, E its last draw to its end (its stores),
+`-` without an end stamp; `c` and `d` the colour's and depth's load (`L` load, `C` clear, `X` don't
+care, `N` none) and store (`S`, `X`, `N`), `-` without the attachment. The line names the 12
+slowest draws, 10 shaders and 24 passes.
+
+Test: `rhi_vk_draw_clock` ([TESTING_PROGRAMS_RHI.md](TESTING_PROGRAMS_RHI.md)).
+
 ## OpenGL 4.2
 
 A driver that refuses the 4.3 core context (Mesa's crocus on Ivy Bridge offers 4.2 core) gets a

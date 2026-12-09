@@ -519,7 +519,7 @@ if(_ico_have_vk)
     set(_ico_vk_sources rhi_adapter.c rhi_bind_cache.c rhi_cache_seal.c rhi_driver_version.c rhi_pass_row.c rhi_tile_rule.c vk/vk_cmd.c vk/vk_device.c vk/vk_memory.c vk/vk_native.c
                         vk/vk_pipeline.c vk/vk_present_mode.c vk/vk_renderpass.c vk/vk_resource.c
                         vk/vk_spirv_scan.c vk/vk_swapchain.c vk/vk_sync.c vk/vk_tsclock.c vk/vk_range.c
-                        vk/vk_glass.c vk/vk_device_table.c vk/vk_drv_time.c)
+                        vk/vk_glass.c vk/vk_device_table.c vk/vk_drv_time.c vk/vk_dclock.c)
     if(ANDROID)
         # the window's surface through the loader in use (a
         # driver the program loaded, or the system's)
@@ -1134,6 +1134,25 @@ if(_ico_have_vk)
         set_tests_properties(rhi_vk_qcom_passes PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_vk_qcom_env}" FAIL_REGULAR_EXPRESSION
                              "render passes dynamic;")
+        # rhi_vk_draw_clock: every cell on Qualcomm's row (VkRenderPass
+        # objects, as on the Adreno 640) with the draw clock at every picture
+        # it is free for (ICO_VK_FAKE_DRAW_CLOCK=1; vk_dclock.c, a release
+        # candidate's one picture every 10 s): GPU stamps at each pass's
+        # begin and end and after each draw, the line with the slowest
+        # draws, the sums by fragment shader and the passes' loads and
+        # stores; the cells' bytes and the validation layer's count unchanged
+        # (test/rhi_gles_fall_run.cmake: exit 0 and the lines, no picture
+        # dropped)
+        add_test(NAME rhi_vk_draw_clock
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_vk_draw_clock
+                         -DCMD=$<TARGET_FILE:rhi_vk_test>
+                         "-DWD=${CMAKE_CURRENT_BINARY_DIR}/draw_clock"
+                         "-DREGEX=rhi_vk: draw clock \\(one picture every 10 s. GPU stamps after each draw[^\n]*: picture [0-9]+, [1-9][0-9]* draws in [1-9][0-9]* passes, [0-9.]+ ms between the first and the last stamp. the slowest draws: pass [0-9]+ [0-9]+x[0-9]+ draw [0-9]+ [a-z_0-9]+ \\([0-9]+ vertices x [0-9]+, blend (off|on|dual), depth test [01] write [01]\\) [0-9.]+ ms[^\n]*. by fragment shader: [a-z_0-9]+ [1-9][0-9]* draws [0-9.]+ ms[^\n]*. by pass \\([^\n]*\\): pass [0-9]+ [0-9]+x[0-9]+ c [LCXN-][SXN-] d [LCXN-][SXN-] [0-9]+ draws [0-9.]+/[0-9.]+/([0-9.]+|-) ms;render passes legacy"
+                         "-DFORBID=draw clock: picture [0-9]+ dropped"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+        set(_ico_vk_dclock_env ${_ico_vk_qcom_env} "ICO_VK_FAKE_DRAW_CLOCK=1")
+        set_tests_properties(rhi_vk_draw_clock PROPERTIES ENVIRONMENT "${_ico_vk_dclock_env}"
+                             LABELS "rhi")
         add_test(NAME rhi_vk_qcom_passes_off COMMAND rhi_vk_test clock)
         set(_ico_vk_qcomoff_env ${_ico_vk_qcom_env} "ICO_VK_LEGACY_PASSES=0")
         set_tests_properties(rhi_vk_qcom_passes_off PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT

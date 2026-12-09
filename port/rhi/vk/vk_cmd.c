@@ -173,6 +173,7 @@ bool vkr_frames_init(void)
 void vkr_frames_shutdown(void)
 {
     vkr_drv_reset();
+    vkr_dclock_shutdown(); /* the draw clock's pool (vk_dclock.c) */
     for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
         VkrFrame *f = &g_vkr.frames[i];
         vkr_destroy_garbage(f);
@@ -629,6 +630,7 @@ void rhi_wait_frame(void)
     f->tagFrame = prev->tagFrame;
     /* the driver's recording time: this slot timed or not (vk_drv_time.h) */
     vkr_drv_frame(g_vkr.frameIndex);
+    vkr_dclock_frame(f); /* the draw clock (vk_dclock.c): read, or this slot clocked */
 }
 
 uint32_t rhi_frame_slot(void)
@@ -762,6 +764,7 @@ RhiCommandList rhi_begin_commands(void)
         f->occReset = true;
         f->occResetN = g_vkr.occRange;
     }
+    vkr_dclock_list_begun(c); /* the draw clock's reset (vk_dclock.c) */
     out.id = (f->gen << VKR_GEN_SHIFT) | f->listCount;
     return out;
 }
@@ -2052,7 +2055,10 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     if (d.stencilMix) {
         vkr_mix_transition(c->cb, depthTex, true);
     }
+    /* the draw clock's stamp before the begin (vk_dclock.c) */
+    vkr_dclock_pass_begin(c, &d, passW, passH);
     if (!vkr_pass_begin(c, &d)) {
+        vkr_dclock_pass_failed(c);
         if (d.stencilMix) {
             vkr_mix_transition(c->cb, depthTex, false);
         }
@@ -2104,6 +2110,7 @@ void rhi_cmd_end_render_pass(RhiCommandList cl)
         vkr_mix_transition(c->cb, c->passMixTex, false);
         c->passMixTex = NULL;
     }
+    vkr_dclock_pass_end(c); /* the draw clock's stamp after the end (vk_dclock.c) */
 }
 
 void rhi_cmd_set_viewport(RhiCommandList cl, const RhiViewport *v)
@@ -2660,6 +2667,7 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
     vkr_flush_bind_groups(c);
     vkr_flush_dynamic(c);
     vkCmdDraw(c->cb, vertexCount, instanceCount ? instanceCount : 1u, firstVertex, 0);
+    vkr_dclock_draw(c, vertexCount, instanceCount);
     g_vkr.stats.draws++;
 }
 
@@ -2681,6 +2689,7 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
     vkr_range_index(c, firstIndex, indexCount);
     vkCmdDrawIndexed(c->cb, indexCount, instanceCount ? instanceCount : 1u, firstIndex,
                      vertexOffset, 0);
+    vkr_dclock_draw(c, indexCount, instanceCount);
     g_vkr.stats.draws++;
 }
 
