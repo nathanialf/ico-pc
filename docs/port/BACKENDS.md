@@ -540,6 +540,18 @@ instead of `RHI_BACKEND_OPENGL`.
   storage blocks as 0 on a device that has them: their storage read through vertex textures and
   the VU record drawn into render targets, the tests' `ICO_GL_FAKE_VERTEX_SSBO=0` (the same
   bytes) on a phone.
+- The vertex textures as buffer textures (`port/rhi/gl/gl_es_fall.c`, OpenGL ES 3.2's
+  `glTexBuffer`; a release candidate's A/B each, logged at the start):
+  `ICO_RHI_GL_BUFFER_TEX=1`, where the vertex storage blocks are replaced, reads each replaced
+  block through a `usamplerBuffer` over the buffer itself (`texelFetch` at the bound range's first
+  element plus the index; a buffer wider than `GL_MAX_TEXTURE_BUFFER_SIZE` through a window from
+  that element): no copies into RGBA32UI 2D textures and no stale ranges to track. On the Adreno
+  640 the 2D form (`ICO_RHI_GL_VERTEX_BLOCKS=0`) drew wrong geometry at the title and uploaded
+  about 13.7 MB a replay. `ICO_RHI_GL_RECORD_TEX=1`, where the blocks are not replaced, reads the
+  VU record's block (`vu_rec_buf`) alone that way in the draws that read it, the other blocks
+  kept, and adds `GL_TEXTURE_FETCH_BARRIER_BIT` to the record stores' barrier: the record read
+  through the texture path in place of the storage path. Both are the same bytes
+  (`rd_gles_ab_record_tex`, `rd_gles_ab_buffer_tex`).
 - The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):
   ...` names, yes or no, the extensions that would let a pass read its own colour, depth or
   stencil in place (the framebuffer fetch families), keep a pass in tile memory

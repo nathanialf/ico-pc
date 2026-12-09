@@ -28,6 +28,9 @@ _Static_assert(GL_ES_FALL_BUFFER_COPIES == RHI_GL_ES_FALL_BUFFERS,
 /* the stale ranges a buffer's vertex texture keeps apart (more are merged) */
 #define GL_ES_FALL_STALE ((uint32_t)(sizeof(((GlBuffer *)0)->staleLo) / sizeof(uint64_t)))
 
+static unsigned fall_switches(unsigned what);
+static bool fall_btex(GlBuffer *b, uint32_t unit, uint64_t offset, uint64_t size, uint32_t *base);
+
 static struct {
     /* the storage range bound at each ES point (gl_cmd.c gl_bind_groups) */
     GLuint name[GL_ES_FALL_POINTS];
@@ -40,6 +43,10 @@ static struct {
     GLint maxTexture, vertexUnits;
     /* the first of each kind of rewrite and of each fault, said once */
     bool saidText[2], saidBig, saidUnknown, saidOffset, saidSent, saidTexture, saidIndices;
+    /* GL_ES_FALL_BUFFER_TEX: the largest buffer texture (bytes), its offset
+     * alignment, said once each */
+    uint64_t btexMax, btexAlign;
+    bool saidBtex, saidBtexCut;
     uint32_t refused;
     /* the tests' counts (rhi_gl_es_fall_counts) */
     RhiGlEsFallCounts counts;
@@ -51,6 +58,9 @@ bool gl_es_fall_start(unsigned what)
     free(s.keys);
     free(s.ids);
     memset(&s, 0, sizeof(s));
+    if (gl_profile_es() && g_gl.major >= 3 && glf.GetIntegerv) {
+        what |= fall_switches(what); /* the context's, at its requirement check */
+    }
     s.counts.used = what;
     g_gl.esFall = what;
     g_gl.esFallShift = 0;
@@ -109,13 +119,17 @@ char *gl_es_fall_text(char *text, bool vertex, const char *name, uint32_t *point
 {
     *points = 0;
     *wrapped = false;
-    const unsigned textFall = g_gl.esFall & (GL_ES_FALL_NOPERSPECTIVE | GL_ES_FALL_VERTEX_BLOCKS);
+    const unsigned textFall =
+        g_gl.esFall & (GL_ES_FALL_NOPERSPECTIVE | GL_ES_FALL_VERTEX_BLOCKS | GL_ES_FALL_RECORD_TEX);
     if (!text || !textFall) {
         return text;
     }
     RhiGlEsFall f;
     memset(&f, 0, sizeof(f));
-    f.what = textFall;
+    f.what = (textFall & ~(unsigned)GL_ES_FALL_RECORD_TEX) |
+             ((textFall & GL_ES_FALL_RECORD_TEX) ? (unsigned)RHI_GL_ES_FALL_ONLY_BLOCK : 0u);
+    f.bufferTex = (g_gl.esFall & GL_ES_FALL_BUFFER_TEX) != 0;
+    f.only = (textFall & GL_ES_FALL_RECORD_TEX) ? "vu_rec_buf" : NULL;
     f.vertexBlocks = g_gl.vertexStorageBlocks;
     f.texShift = g_gl.esFallShift;
     f.unitBase = GL_ES_FALL_UNIT_BASE;
@@ -201,7 +215,9 @@ static GlBuffer *fall_find(GLuint name)
 
 void gl_es_fall_buffer_made(GlBuffer *b, uint32_t id)
 {
-    if (!(g_gl.esFall & (GL_ES_FALL_VERTEX_BLOCKS | GL_ES_FALL_BUFFER_COPIES)) || !b->name) {
+    if (!(g_gl.esFall &
+          (GL_ES_FALL_VERTEX_BLOCKS | GL_ES_FALL_BUFFER_COPIES | GL_ES_FALL_RECORD_TEX)) ||
+        !b->name) {
         return;
     }
     if ((s.used + 1u) * 2u > s.cap && !fall_grow()) {
@@ -259,6 +275,10 @@ void gl_es_fall_buffer_gone(GlBuffer *b)
     if (b->vtex) {
         gl_defer(GL_GARBAGE_TEXTURE, b->vtex);
         b->vtex = 0;
+    }
+    if (b->btex) {
+        gl_defer(GL_GARBAGE_TEXTURE, b->btex);
+        b->btex = 0;
     }
     free(b->shadow);
     b->shadow = NULL;
@@ -624,6 +644,14 @@ void gl_es_fall_draw(const GlCmdList *c, const GlPipeline *p)
                    "bytes): its texture reads from the element below (reported once)",
                    (unsigned long long)s.offset[pt]);
         }
+        if (g_gl.esFall & GL_ES_FALL_BUFFER_TEX) {
+            /* the buffer itself through a buffer texture: nothing copied */
+            uint32_t base = 0;
+            if (fall_btex(b, GL_ES_FALL_UNIT_BASE + pt, s.offset[pt], s.size[pt], &base)) {
+                glf.ProgramUniform1ui(p->esVsProg, (GLint)(GL_ES_FALL_LOCATION_BASE + pt), base);
+            }
+            continue;
+        }
         /* with buffer storage the CPU's writes go straight to the buffer:
            only the texture is told */
         if (!(g_gl.esFall & GL_ES_FALL_BUFFER_COPIES)) {
@@ -647,6 +675,10 @@ void gl_es_fall_shutdown(void)
             if (b && b->vtex) {
                 glf.DeleteTextures(1, &b->vtex);
                 b->vtex = 0;
+            }
+            if (b && b->btex) {
+                glf.DeleteTextures(1, &b->btex);
+                b->btex = 0;
             }
         }
     }
@@ -746,4 +778,99 @@ void gl_es_fall_vertices(const GlCmdList *c, const GlPipeline *p, uint32_t first
            so the range is sent and not remembered */
         fall_cpu_read_as(c, b, lo, hi, GL_ES_FALL_ONCE);
     }
+}
+
+/* ----------------------------------------------------- buffer textures
+ * The rc switches (a release candidate's A/B, each logged at the start):
+ *   ICO_RHI_GL_BUFFER_TEX=1  where the vertex storage blocks are replaced,
+ *       each replaced block read through a buffer texture over the buffer
+ *       itself (usamplerBuffer, texelFetch at the bound range's first
+ *       element + i): no copies into 2D textures, no stale ranges;
+ *   ICO_RHI_GL_RECORD_TEX=1  where they are not, the VU record's block
+ *       (vu_rec_buf) alone read that way in the main draws, the other
+ *       blocks kept: the record's read through the texture path in place
+ *       of the storage path, the same bytes.
+ * Both need texture buffers (OpenGL ES 3.2 core: the ES texts are ESSL
+ * 3.20 there; not on a 3.1 context). */
+static unsigned fall_switches(unsigned what)
+{
+    const char *bt = getenv("ICO_RHI_GL_BUFFER_TEX");
+    const char *rt = getenv("ICO_RHI_GL_RECORD_TEX");
+    const bool askBt = bt && strcmp(bt, "1") == 0 && (what & GL_ES_FALL_VERTEX_BLOCKS);
+    const bool askRt = rt && strcmp(rt, "1") == 0 && !(what & GL_ES_FALL_VERTEX_BLOCKS);
+    if (!askBt && !askRt) {
+        return 0;
+    }
+    GLint maxTexels = 0, align = 0;
+    const bool can = g_gl.minor >= 2 && glf.TexBuffer && glf.TexBufferRange;
+    if (can) {
+        glf.GetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxTexels);
+        glf.GetIntegerv(GL_TEXTURE_BUFFER_OFFSET_ALIGNMENT, &align);
+    }
+    s.btexMax = maxTexels > 0 ? (uint64_t)maxTexels * 16u : 0u;
+    s.btexAlign = align > 0 ? (uint64_t)align : 16u;
+    const char *name = askBt ? "ICO_RHI_GL_BUFFER_TEX=1" : "ICO_RHI_GL_RECORD_TEX=1";
+    if (!can || !s.btexMax) {
+        GL_LOG_DIRECT("%s: not taken: no texture buffers on this OpenGL ES %d.%d context "
+                      "(OpenGL ES 3.2's glTexBuffer)",
+                      name, g_gl.major, g_gl.minor);
+        return 0;
+    }
+    GL_LOG_DIRECT("%s: %s read through buffer textures over the buffers themselves "
+                  "(usamplerBuffer, RGBA32UI; no copies; largest %d texels, offsets aligned to "
+                  "%d bytes)",
+                  name,
+                  askBt ? "the vertex shaders' replaced storage blocks"
+                        : "the VU record's block in the main draws (the other blocks kept)",
+                  (int)maxTexels, (int)s.btexAlign);
+    return GL_ES_FALL_BUFFER_TEX | (askRt ? GL_ES_FALL_RECORD_TEX : 0u);
+}
+
+/* the buffer's texture bound at unit over a range that holds the bound
+ * range's first element and as much of the range after it as the device's
+ * largest buffer texture allows; *base the first element's index in it */
+static bool fall_btex(GlBuffer *b, uint32_t unit, uint64_t offset, uint64_t size, uint32_t *base)
+{
+    glf.ActiveTexture(GL_TEXTURE0 + unit);
+    if (!b->btex) {
+        glf.GenTextures(1, &b->btex);
+        b->btexOff = b->btexSize = 0;
+    }
+    glf.BindTexture(GL_TEXTURE_BUFFER, b->btex);
+    glf.BindSampler(unit, 0);
+    if (b->size <= s.btexMax) {
+        if (!b->btexSize) {
+            glf.TexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, b->name);
+            b->btexOff = 0;
+            b->btexSize = b->size;
+        }
+    } else {
+        const uint64_t want = size < s.btexMax - s.btexAlign ? size : s.btexMax - s.btexAlign;
+        if (!b->btexSize || offset < b->btexOff || offset + want > b->btexOff + b->btexSize) {
+            const uint64_t lo = offset / s.btexAlign * s.btexAlign;
+            uint64_t n = b->size - lo < s.btexMax ? b->size - lo : s.btexMax;
+            n &= ~(uint64_t)15u;
+            glf.TexBufferRange(GL_TEXTURE_BUFFER, GL_RGBA32UI, b->name, (GLintptr)lo,
+                               (GLsizeiptr)n);
+            b->btexOff = lo;
+            b->btexSize = n;
+            s.counts.btexWindows++;
+        }
+        if (size > want && !s.saidBtexCut) {
+            s.saidBtexCut = true;
+            GL_LOG("OpenGL ES replacement: a storage range of %llu bytes is wider than the largest "
+                   "buffer texture (%llu bytes): read through a window from its first element "
+                   "(reported once)",
+                   (unsigned long long)size, (unsigned long long)s.btexMax);
+        }
+    }
+    *base = (uint32_t)((offset - b->btexOff) / 16u);
+    if (!s.saidBtex) {
+        s.saidBtex = true;
+        GL_LOG("OpenGL ES replacement ran: the first buffer texture bound: a buffer of %llu bytes, "
+               "%llu of them from %llu",
+               (unsigned long long)b->size, (unsigned long long)b->btexSize,
+               (unsigned long long)b->btexOff);
+    }
+    return true;
 }
