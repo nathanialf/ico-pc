@@ -5,7 +5,7 @@ the title").
 
   phone_shots.py run --label LABEL --ref PNG [--count N] [--every S]
                  [--env NAME=VALUE]... [--no-start] [--screen 12]
-                 [--expect-api vulkan|opengles]
+                 [--expect-api vulkan|opengles] [--settle 10]
   phone_shots.py score --ref PNG PNG...
 
 run: a fresh start of the app with phone_run.py's own start (its stale
@@ -28,9 +28,15 @@ apart, the score the counted pixels' fraction; a score above --streak-at
 (0.10; a clean title scores near 0.003, a title with the streaks 0.3 and
 more) is "streaks".  One line a shot, then the summary line last, which
 counts the title's pictures only (a shot whose screen is 12 or 13, the
-title menu and its options; any shot of the score command) and gives the
-other screens' scores apart:
-  phone_shots: LABEL: streaks in K of N title pictures (scores ...; other
+title menu and its options, taken --settle seconds (10) or more after the
+tool first saw that screen in the status; any shot of the score command)
+and gives the settling shots' and the other screens' scores apart (the
+title fades in from black, its menu rows first and the logo glowing in
+after them: rc13's first three shots, at 0, 3.5 and 7 s, scored 0.99,
+0.1-0.66 and 0.92 against a settled title on every API, the fourth at
+10.5 s the settled title):
+  phone_shots: LABEL: streaks in K of N title pictures (scores ...;
+  settling, the first S s of a title screen: none | SCORE ...; other
   screens: none | screen S SCORE ...); API NAME[, record ...]; the
   reference REF
 score: the same scoring of PNG files already taken, no phone.
@@ -143,6 +149,8 @@ def run(args, adb=None):
         ph.cmd(["title"], timeout=args.start_timeout)
     ph.wait(lambda s: str(s.get("screen")) == args.screen,
             "the status's screen %s (the title menu)" % args.screen, args.start_timeout)
+    # the screen's start as the tool saw it (at most one status read late)
+    began = {args.screen: time.monotonic()}
     text = read_log_lines(ph)
     args.api, args.record = api_of(text), record_of(text)
     if args.expect_api:
@@ -160,12 +168,18 @@ def run(args, adb=None):
         if left > 0:
             threading.Event().wait(left)
         st = ph.status() or {}
+        scr = str(st.get("screen"))
+        if rows and str(rows[-1][2]) != scr:
+            began.pop(scr, None)  # left and entered again: a new start
+        now = time.monotonic()
+        since = now - began.setdefault(scr, now)
         path = os.path.join(dest, "shot-%d.png" % n)
         screencap(ph, path)
         s = score(args.ref, path)
-        rows.append((n, time.monotonic() - t0, st.get("screen"), s))
-        print("phone_shots: shot %d at %.1f s, screen %s: %.3f %s"
-              % (n, rows[-1][1], st.get("screen"), s, verdict(s, args.streak_at)), flush=True)
+        rows.append((n, now - t0, st.get("screen"), s, since))
+        print("phone_shots: shot %d at %.1f s, screen %s (%.1f s into it): %.3f %s"
+              % (n, rows[-1][1], st.get("screen"), since, s, verdict(s, args.streak_at)),
+              flush=True)
     rc, out, err = ph.run(["pull", phone_run.LOG, os.path.join(dest, "ico-pc.log")],
                           timeout=120)
     if rc != 0:
@@ -173,17 +187,24 @@ def run(args, adb=None):
     return rows
 
 
-def summary(label, rows, ref, at, api=None, record=None):
-    """the title's pictures counted (rows whose screen is a title screen,
-    or not known: the score command), the others' scores apart"""
-    title = [r for r in rows if str(r[2]) in TITLE_SCREENS or r[2] in ("", None)]
-    other = [r for r in rows if r not in title]
+def summary(label, rows, ref, at, api=None, record=None, settle=10.0):
+    """the title's pictures counted (rows whose screen is a title screen
+    taken settle seconds or more into it, or not known: the score command),
+    the settling ones' and the other screens' scores apart; a row is (n,
+    time, screen, score[, seconds into its screen])"""
+    def into(r):
+        return r[4] if len(r) > 4 and r[4] is not None else None
+    on_title = [r for r in rows if str(r[2]) in TITLE_SCREENS or r[2] in ("", None)]
+    settling = [r for r in on_title if into(r) is not None and into(r) < settle]
+    title = [r for r in on_title if r not in settling]
+    other = [r for r in rows if r not in on_title]
     k = sum(1 for r in title if r[3] > at)
     others = ("none" if not other
               else " ".join("screen %s %.3f" % (r[2], r[3]) for r in other))
-    return ("phone_shots: %s: streaks in %d of %d title pictures (scores %s; other screens: %s)%s; "
-            "the reference %s"
-            % (label, k, len(title), " ".join("%.3f" % r[3] for r in title) or "none", others,
+    return ("phone_shots: %s: streaks in %d of %d title pictures (scores %s; settling, the first "
+            "%g s of a title screen: %s; other screens: %s)%s; the reference %s"
+            % (label, k, len(title), " ".join("%.3f" % r[3] for r in title) or "none", settle,
+               " ".join("%.3f" % r[3] for r in settling) or "none", others,
                api_words(api, record), ref))
 
 
@@ -193,6 +214,8 @@ def main(argv, adb=None):
     ap.add_argument("--adb", default="")
     ap.add_argument("--out", default=os.environ.get("ICO_PHONE_OUT", "phone-runs"))
     ap.add_argument("--streak-at", type=float, default=0.10)
+    ap.add_argument("--settle", type=float, default=10.0,
+                    help="a title screen's first seconds, its fade-in: not counted")
     sub = ap.add_subparsers(dest="what")
     r = sub.add_parser("run")
     r.add_argument("--label", required=True)
@@ -237,7 +260,8 @@ def main(argv, adb=None):
     except phone_run.PhoneError as e:
         print("phone_shots: %s: failed (%s): %s" % (args.label, e.kind, e.msg))
         return 1
-    print(summary(args.label, rows, args.ref, args.streak_at, args.api, args.record))
+    print(summary(args.label, rows, args.ref, args.streak_at, args.api, args.record,
+                  args.settle))
     return 0
 
 

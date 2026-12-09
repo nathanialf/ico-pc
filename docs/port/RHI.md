@@ -2555,6 +2555,8 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_INVALIDATE=clear-loads` | OpenGL ES and OpenGL: a pass's DONT_CARE loads cleared to values no picture holds instead of invalidated, as a tile-based GPU leaves the pixels no draw writes |
 | `ICO_GL_FAKE_RECORD_STALE` | OpenGL ES: 1 leaves out one picture's copies in the record copy self-test's arm without a barrier, so it reads an older picture's values and the run takes the barrier (`rhi_gles_record_copy_stale`) |
 | `ICO_GL_FAKE_STORAGE_STALE` | OpenGL ES: 1 leaves out the storage read self-test's third round of writes, so it reads the wrapped segment's older values (`rhi_gles_storage_read_stale`) |
+| `ICO_GL_FAKE_TEX_BUSY` | OpenGL ES: 1 takes every texture sampled in the frames in flight as busy, so its uploads go into a fresh texture (`rhi_gles_tex_busy`, [BACKENDS.md](BACKENDS.md)) |
+| `ICO_RHI_GL_TEX_RENAME` | OpenGL ES: 0 keeps every upload into a busy texture in place (a release candidate's A/B of `gl_tex_rename`) |
 | `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |

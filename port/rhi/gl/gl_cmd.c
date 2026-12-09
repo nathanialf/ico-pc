@@ -132,6 +132,19 @@ static bool gl_store_draw_fake(const GlPipeline *p);
    ICO_GL_FAKE_VERSION_STRICT, which also refuses every draw of a pipeline
    whose stages' versions differ); true: the draw refused (the file's end) */
 static bool gl_pipe_first_check(GlPipeline *p);
+
+/* OpenGL ES's uploads into a texture an unfinished picture reads */
+typedef struct GlTexRename {
+    GLuint old; /* the name it had, 0 when not renamed */
+    int busy;   /* 1 an unfinished picture reads it or a GPU copy writes it */
+    int why;    /* GL_TR_* when busy and kept */
+} GlTexRename;
+
+static GLuint gl_tex_bound_name(const GlBindEntry *e);
+static GlTexRename gl_tex_rename(RhiBuffer src, uint64_t srcOffset, uint32_t rowPitch,
+                                 RhiTexture dst, uint32_t mip, RhiRect region);
+static void gl_tex_rename_finish(RhiTexture dst, RhiRect region, GlTexRename rn, uint64_t t0);
+static void gl_tex_rename_line(double pics);
 static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
                                 GLsizei instances);
 
@@ -1234,18 +1247,19 @@ static void gl_bind_groups(GlCmdList *c)
                 /* the texture (per target: a unit holds one of each) and the
                    sampler apart */
                 const bool known = pt < GL_SHADOW_POINTS;
+                const GLuint texName = gl_tex_bound_name(e); /* its name now, the read marked */
                 const bool texSame =
-                    cache && known && s.texName[pt] == e->name && s.texTarget[pt] == e->target;
+                    cache && known && s.texName[pt] == texName && s.texTarget[pt] == e->target;
                 const bool samplerSame = cache && known && s.sampler[pt] == e->sampler;
                 if (!texSame) {
                     glf.ActiveTexture(GL_TEXTURE0 + pt);
-                    glf.BindTexture(e->target, e->name);
+                    glf.BindTexture(e->target, texName);
                 }
                 if (!samplerSame) {
                     glf.BindSampler(pt, e->sampler);
                 }
                 if (known) {
-                    s.texName[pt] = e->name;
+                    s.texName[pt] = texName;
                     s.texTarget[pt] = e->target;
                     s.sampler[pt] = e->sampler;
                 }
@@ -1602,6 +1616,10 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
         gl_copy_refused(what, "a region is outside its texture");
         return;
     }
+    /* the uploads' rename (gl_tex_rename): a read of the source and a GPU
+       write of the destination in this picture */
+    st->esReadFrame = g_gl.frameIndex + 1u;
+    dt->esWriteFrame = g_gl.frameIndex + 1u;
     /* depth and stencil together for a depth-stencil format */
     glf.CopyImageSubData(st->name, st->target, 0, srcRegion.x, srcRegion.y, 0, dt->name, dt->target,
                          0, dstX, dstY, 0, (GLsizei)srcRegion.w, (GLsizei)srcRegion.h, 1);
@@ -2268,6 +2286,7 @@ void gl_calls_picture(void)
            s_calls.worstName[0] ? ", texture " : "", s_calls.worstName);
     gl_calls_names_line(pics);
     gl_passes_line(pics);
+    gl_tex_rename_line(pics);
     s_calls.since = 0; /* the next present starts the next 10 s */
 }
 
@@ -2284,7 +2303,13 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
                                     uint32_t rowPitch, RhiTexture dst, uint32_t mip, RhiRect region)
 {
     const uint64_t t = gl_calls_begin();
+    /* OpenGL ES: a texture an unfinished picture reads is written into a
+       fresh one (gl_tex_rename), the rest of its texels copied on the GPU
+       after the upload, where the driver would wait for that picture */
+    const uint64_t tw = gl_now_ns();
+    const GlTexRename rn = gl_tex_rename(src, srcOffset, rowPitch, dst, mip, region);
     gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
+    gl_tex_rename_finish(dst, region, rn, tw);
     gl_calls_upload_name(dst, t); /* before gl_calls_upload takes the slowest */
     gl_calls_upload(1, t, (uint64_t)rowPitch * region.h, region.w, region.h);
     s_calls.uploadsIn += s_calls.inPass ? 1u : 0u;
@@ -2741,4 +2766,201 @@ static bool gl_pipe_first_check(GlPipeline *p)
         return true;
     }
     return false;
+}
+
+/* ------------------------------------- OpenGL ES: uploads into a busy texture
+ * The Adreno 640's title on OpenGL ES (rc13): the render thread's 80 ms a
+ * picture held 62.8 ms of uploads, 17 a picture into the game's textures,
+ * the slowest a 4 KB region (32x32) at 75 ms, where the same calls took
+ * 0.116 ms each in the upload trial at present 120 (gl_es_upload_client):
+ * glTexSubImage2D into a texture an earlier, unfinished picture samples
+ * waits there for that picture (the driver keeps no copy).  Vulkan records
+ * the copy in the command buffer behind its barrier and does not wait.
+ *
+ * Here such an upload goes into a fresh texture of the same storage
+ * (gl_texture_storage_again): the rectangle uploaded first, then the rest
+ * of the old texture's texels copied into it on the GPU
+ * (glCopyImageSubData, after the upload in the GPU's order and outside its
+ * rectangle), the old name deleted when this frame slot is recycled (the
+ * pictures that read it are done then); the bind groups take a texture's
+ * name at the bind (gl_tex_bound_name), so every draw after the upload
+ * samples the new texels and every draw before it the old ones: the same
+ * bytes as the upload in place.
+ *
+ * Busy: the texture was sampled (a bind) or written by a GPU copy in this
+ * picture, or in an earlier one whose frame slot's fence has not signalled
+ * (glClientWaitSync with no wait); a slot recycled is done.  Kept in place:
+ * a texture with levels, a view, a block format, a render target or depth,
+ * a level other than 0; without glCopyImageSubData a region short of the
+ * whole texture; where GL refused the fresh texture; ICO_RHI_GL_TEX_RENAME=0
+ * (a release candidate's A/B switch).  The tests' ICO_GL_FAKE_TEX_BUSY=1
+ * takes every texture sampled in the frames in flight as busy.
+ *
+ * The line, every 10 s with the GL calls' (gl_calls_picture):
+ *   uploads into a texture an unfinished picture reads, a picture's mean
+ *   over N pictures: U uploads into textures, B of them busy: R into a
+ *   fresh texture (C GPU copies of the rest, K KB), P kept in place (form
+ *   F, no copy C, refused X, switched off O); ms a call: fresh R.RRR, busy
+ *   in place P.PPP, not busy N.NNN */
+enum { GL_TR_FORM = 1, GL_TR_NOCOPY, GL_TR_REFUSED, GL_TR_OFF, GL_TR_KINDS };
+
+static struct {
+    uint64_t n, busy, renamed, kept[GL_TR_KINDS], copies, copyBytes;
+    uint64_t nsRenamed, nsKept, nsIdle;
+} s_tr;
+
+static GLuint gl_tex_bound_name(const GlBindEntry *e)
+{
+    GlTexture *t = e->texId ? gl_get_texture((RhiTexture){e->texId}) : NULL;
+    if (!t) {
+        return e->name;
+    }
+    t->esReadFrame = g_gl.frameIndex + 1u;
+    return t->name;
+}
+
+/* 1 when an unfinished picture reads or writes the texture */
+static int gl_tex_busy(const GlTexture *t)
+{
+    const uint64_t last = t->esReadFrame > t->esWriteFrame ? t->esReadFrame : t->esWriteFrame;
+    if (!last) {
+        return 0;
+    }
+    const uint64_t f = last - 1u;
+    if (f == g_gl.frameIndex) {
+        return 1;
+    }
+    if (g_gl.frameIndex - f >= RHI_FRAMES_IN_FLIGHT) {
+        return 0; /* its slot recycled: waited for */
+    }
+    const char *fake = getenv("ICO_GL_FAKE_TEX_BUSY");
+    if (fake && fake[0] == '1') {
+        return 1;
+    }
+    const GlFrame *fr = &g_gl.frames[f % RHI_FRAMES_IN_FLIGHT];
+    if (!fr->fence) {
+        return fr->needFinish ? 1 : 0;
+    }
+    const GLenum r = glf.ClientWaitSync(fr->fence, 0, 0);
+    return r == GL_ALREADY_SIGNALED || r == GL_CONDITION_SATISFIED ? 0 : 1;
+}
+
+static GlTexRename gl_tex_rename(RhiBuffer src, uint64_t srcOffset, uint32_t rowPitch,
+                                 RhiTexture dst, uint32_t mip, RhiRect region)
+{
+    GlTexRename rn = {0, 0, 0};
+    GlTexture *t = gl_get_texture(dst);
+    const GlBuffer *sb = gl_get_buffer(src);
+    if (!gl_profile_es() || !t || !sb) {
+        return rn;
+    }
+    rn.busy = gl_tex_busy(t);
+    if (!rn.busy) {
+        return rn;
+    }
+    const GlFormat *fm = gl_format(t->format);
+    const uint64_t rowBytes = (uint64_t)region.w * fm->texelBytes;
+    const bool fits = region.x >= 0 && region.y >= 0 && region.w > 0 && region.h > 0 &&
+                      (uint64_t)region.x + region.w <= t->width &&
+                      (uint64_t)region.y + region.h <= t->height && rowPitch >= rowBytes &&
+                      srcOffset <= sb->size &&
+                      (uint64_t)rowPitch * (region.h - 1u) + rowBytes <= sb->size - srcOffset;
+    const bool whole =
+        region.x == 0 && region.y == 0 && region.w == t->width && region.h == t->height;
+    const char *off = getenv("ICO_RHI_GL_TEX_RENAME");
+    if (off && off[0] == '0') {
+        rn.why = GL_TR_OFF;
+    } else if (mip != 0u || t->mips != 1u || t->samples > 1u || t->uintView || t->stencilView ||
+               t->backbuffer || fm->block || fm->depth || t->target != GL_TEXTURE_2D || !fits ||
+               (t->usage & (RHI_TEX_RENDER_TARGET | RHI_TEX_DEPTH_STENCIL | RHI_TEX_STORAGE))) {
+        rn.why = GL_TR_FORM;
+    } else if (!whole && !glf.CopyImageSubData) {
+        rn.why = GL_TR_NOCOPY;
+    }
+    if (rn.why) {
+        return rn;
+    }
+    const GLuint fresh = gl_texture_storage_again(t);
+    if (!fresh) {
+        rn.why = GL_TR_REFUSED;
+        return rn;
+    }
+    rn.old = t->name;
+    t->name = fresh;
+    t->esReadFrame = 0;
+    t->esWriteFrame = 0;
+    /* the bind caches forget the old name: every group binds again */
+    for (uint32_t pt = 0; pt < GL_SHADOW_POINTS; pt++) {
+        if (s.texName[pt] == rn.old) {
+            s.texName[pt] = 0;
+        }
+    }
+    for (uint32_t g = 0; g < RHI_MAX_BIND_SLOTS; g++) {
+        s.grp[g].id = 0;
+    }
+    return rn;
+}
+
+static void gl_tex_rename_finish(RhiTexture dst, RhiRect region, GlTexRename rn, uint64_t t0)
+{
+    if (!gl_profile_es()) {
+        return;
+    }
+    GlTexture *t = gl_get_texture(dst);
+    if (rn.old && t) {
+        /* the rest of the old texels: the bands above and below the
+           rectangle, then its left and right */
+        const int32_t W = (int32_t)t->width, H = (int32_t)t->height;
+        const int32_t x1 = region.x + (int32_t)region.w, y1 = region.y + (int32_t)region.h;
+        const int32_t r[4][4] = {{0, 0, W, region.y},
+                                 {0, y1, W, H - y1},
+                                 {0, region.y, region.x, (int32_t)region.h},
+                                 {x1, region.y, W - x1, (int32_t)region.h}};
+        const GlFormat *fm = gl_format(t->format);
+        for (int i = 0; i < 4; i++) {
+            if (r[i][2] <= 0 || r[i][3] <= 0) {
+                continue;
+            }
+            glf.CopyImageSubData(rn.old, GL_TEXTURE_2D, 0, r[i][0], r[i][1], 0, t->name,
+                                 GL_TEXTURE_2D, 0, r[i][0], r[i][1], 0, r[i][2], r[i][3], 1);
+            s_tr.copies++;
+            s_tr.copyBytes += (uint64_t)r[i][2] * (uint64_t)r[i][3] * fm->texelBytes;
+            t->esWriteFrame = g_gl.frameIndex + 1u;
+        }
+        gl_defer(GL_GARBAGE_TEXTURE, rn.old);
+    }
+    const uint64_t ns = gl_now_ns() - t0;
+    s_tr.n++;
+    if (rn.old) {
+        s_tr.busy++;
+        s_tr.renamed++;
+        s_tr.nsRenamed += ns;
+    } else if (rn.busy) {
+        s_tr.busy++;
+        s_tr.kept[rn.why > 0 && rn.why < GL_TR_KINDS ? rn.why : 0]++;
+        s_tr.nsKept += ns;
+    } else {
+        s_tr.nsIdle += ns;
+    }
+}
+
+static void gl_tex_rename_line(double pics)
+{
+    if (s_tr.n) {
+        const uint64_t kept = s_tr.busy - s_tr.renamed, idle = s_tr.n - s_tr.busy;
+        GL_LOG(
+            "uploads into a texture an unfinished picture reads, a picture's mean: %.1f "
+            "uploads into textures, %.1f of them busy: %.1f into a fresh texture (%.1f GPU "
+            "copies of the rest, %.1f KB), %.1f kept in place (form %llu, no copy %llu, "
+            "refused %llu, switched off %llu in the 10 s); ms a call: fresh %.3f, busy in "
+            "place %.3f, not busy %.3f",
+            (double)s_tr.n / pics, (double)s_tr.busy / pics, (double)s_tr.renamed / pics,
+            (double)s_tr.copies / pics, (double)s_tr.copyBytes / 1024.0 / pics, (double)kept / pics,
+            (unsigned long long)s_tr.kept[GL_TR_FORM], (unsigned long long)s_tr.kept[GL_TR_NOCOPY],
+            (unsigned long long)s_tr.kept[GL_TR_REFUSED], (unsigned long long)s_tr.kept[GL_TR_OFF],
+            s_tr.renamed ? (double)s_tr.nsRenamed / 1e6 / (double)s_tr.renamed : 0.0,
+            kept ? (double)s_tr.nsKept / 1e6 / (double)kept : 0.0,
+            idle ? (double)s_tr.nsIdle / 1e6 / (double)idle : 0.0);
+    }
+    memset(&s_tr, 0, sizeof(s_tr));
 }

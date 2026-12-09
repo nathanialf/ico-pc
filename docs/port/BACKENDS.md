@@ -475,7 +475,24 @@ instead of `RHI_BACKEND_OPENGL`.
   pixel unpack buffer, and its mapped bytes handed over as client memory. Each is timed. The form
   whose mean is under half the other's is kept for the run, else the unpack buffer, logged as
   `rhi_gl: texture uploads on OpenGL ES: from the upload buffer M ms, from client memory N ms a
-  call (K of each, from present P): ... kept`.
+  call (K of each, from present P): ... kept`. Both forms measured near 0.1 ms a call there, so
+  the form was not the wait.
+- Uploads into a texture an unfinished picture reads (`gl_cmd.c` `gl_tex_rename`). On the Adreno
+  640's title the render thread spent 62.8 ms of its 80.6 ms a picture in 17 uploads into the
+  game's textures, the slowest a 4 KB region at 75 ms: `glTexSubImage2D` into a texture an earlier
+  picture still samples waits for that picture. Vulkan records the copy behind a barrier instead.
+  On OpenGL ES such an upload goes into a fresh texture of the same storage: the rectangle first,
+  then the rest of the old texels copied into it on the GPU (`glCopyImageSubData`, outside the
+  rectangle), the old name deleted when the frame slot is recycled. Bind groups take a texture's
+  name at the bind, so draws after the upload see the new texels and draws before it the old
+  ones: the same bytes as an upload in place. Busy means sampled or written by a GPU copy in this
+  picture, or in an earlier one whose frame slot's fence has not signalled. A texture with
+  levels, a view, a block format, a render target or depth stays in place. The 10 s line:
+  `rhi_gl: uploads into a texture an unfinished picture reads, a picture's mean: U uploads into
+  textures, B of them busy: R into a fresh texture (C GPU copies of the rest, K KB), P kept in
+  place (form F, no copy C, refused X, switched off O in the 10 s); ms a call: fresh R, busy in
+  place P, not busy N`. `ICO_RHI_GL_TEX_RENAME=0` keeps every upload in place (a release
+  candidate's A/B).
 
 ## OpenGL 4.2
 

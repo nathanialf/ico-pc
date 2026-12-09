@@ -2593,8 +2593,17 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
                                    {r8a, RHI_STATE_UNDEFINED, RHI_STATE_COPY_DST},
                                    {r8b, RHI_STATE_UNDEFINED, RHI_STATE_COPY_DST}};
         rhi_cmd_barrier(cl, up, 3);
-        rhi_cmd_copy_buffer_to_texture(cl, ring, offTexels, pitchTex, tex, 0,
-                                       (RhiRect){0, 0, 2, 2});
+        if (frame > 0 && rhi_backend() == RHI_BACKEND_OPENGL_ES) {
+            /* OpenGL ES: the second row alone into the texture the frame
+               before sampled (the same texels), so the upload into a busy
+               texture copies the first row on the GPU (gl_cmd.c
+               gl_tex_rename; rhi_gles_tex_busy) */
+            rhi_cmd_copy_buffer_to_texture(cl, ring, offTexels + pitchTex, pitchTex, tex, 0,
+                                           (RhiRect){0, 1, 2, 1});
+        } else {
+            rhi_cmd_copy_buffer_to_texture(cl, ring, offTexels, pitchTex, tex, 0,
+                                           (RhiRect){0, 0, 2, 2});
+        }
         rhi_cmd_copy_buffer_to_texture(cl, ring, offR8, pitchR8, r8a, 0, (RhiRect){0, 0, 4, 4});
         RhiTextureBarrier r8s = {r8a, RHI_STATE_COPY_DST, RHI_STATE_COPY_SRC};
         rhi_cmd_barrier(cl, &r8s, 1);
