@@ -56,7 +56,9 @@ window paces and presents is [DISPLAY.md](DISPLAY.md).
 | `port/rhi/gl/gl_start_screen.c` | the progress screen while the start-up shaders compile: scissored clears of the window's framebuffer, no shader, its block letters |
 | `port/rhi/gl/gl_sync_wait.h`, `gl_sync_wait.c` | the fence wait held to a limit in slices, apart from GL for its test |
 | `port/rhi/gl/gl_resource.c` | buffers, textures, samplers, separable programs, bind group layouts and bind groups, deferred deletes, readback |
-| `port/rhi/gl/gl_swapchain.c` | the backbuffer texture, its blit to the window and the swap |
+| `port/rhi/gl/gl_swapchain.c` | the backbuffer texture, its blit to the window and the swap; the release candidates' swap peek (`ICO_RHI_GL_SWAP_PEEK`, [ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md#the-swap-peek)) |
+| `port/rhi/gl/gl_es_local.c` | OpenGL ES's local read by the coherent framebuffer fetch and its start-up self-test ([BACKENDS.md](BACKENDS.md#opengl-es)) |
+| `port/rhi/gl/gl_es_fix.c` | OpenGL ES's text rewrites of constant-offset fetches and integer `mix` (`ICO_RHI_GL_TEXT_FIX`, `RhiShaderDesc.textFix`; [BACKENDS.md](BACKENDS.md#opengl-es)) |
 | `port/rhi/gl/gl_pipeline.c` | pipelines: program pipeline objects, vertex array objects, the fixed-function state; the enum maps |
 | `port/rhi/gl/gl_cmd.c` | command lists, submission, barriers, render passes and the framebuffer cache, draws, copies, resolves |
 | `port/rhi/gl/gl_glsl.h`, `gl_glsl.c` | the shader table's deflated GLSL inflated, and its OpenGL ES column's ([SHADERS.md](SHADERS.md#the-opengl-es-column)) |
@@ -2204,6 +2206,9 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_RHI_GL_STENCIL_MODE` | OpenGL ES: 0 keeps the stencil read off where there is no texture view (the seven draws of the shadow count), in place of the texture's own stencil mode (`rhi_gles_stencil_view_refused_mode_off`, [BACKENDS.md](BACKENDS.md)) |
 | `ICO_GL_FAKE_BUSY_WAIT_MS` | OpenGL ES: each upload kept in place into a busy texture waits this many ms, the device's wait (`rhi_gles_tex_busy_off`) |
 | `ICO_RHI_GL_TEX_RENAME` | OpenGL ES: 0 keeps every upload into a busy texture in place (a release candidate's A/B of `gl_tex_rename`) |
+| `ICO_RHI_GL_LOCAL_READ` | OpenGL ES: 0 keeps the local read off before its self-test; `noncoherent` takes the Qualcomm non-coherent fetch with its barrier (a release candidate's A/B) |
+| `ICO_RHI_GL_TEXT_FIX` | OpenGL ES: `fetch`, `mix` or `both` rewrites every text's constant-offset fetches, integer `mix` or both before the compile (a release candidate's A/B) |
+| `ICO_RHI_GL_SWAP_PEEK` | OpenGL and OpenGL ES: `N[,P]` reads N presents as sent to the swap every P s and logs each as 64x36 cells (a release candidate's diagnosis, `rhi_gles_swap_peek`) |
 | `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |
@@ -2218,7 +2223,9 @@ Labels are debug groups, only with the debug output.
 **Not implemented on OpenGL**: mailbox presents, exclusive fullscreen control, the display's timing
 of presents and frame statistics (OpenGL has none of them); device loss (no robust
 context is asked for, so `rhi_device_lost` stays false); the memory gauges; the input-attachment
-shaders (GLSL cannot express them: `localRead` and `rasterOrderAttachment` are false).
+shaders (GLSL cannot express them: `rasterOrderAttachment` is false, and so is `localRead` on
+desktop OpenGL; on OpenGL ES a pass's shaders read its attachments themselves by the framebuffer
+fetch where the device passes the self-test, [BACKENDS.md](BACKENDS.md#opengl-es)).
 
 **Test extras** (`port/rhi/gl/rhi_gl.h`): `rhi_gl_fake_no_dual`, the debug output's error count and
 whether it was on, and the program cache's counts of the last device (`rhi_gl_bincache_counts`:

@@ -475,12 +475,22 @@ On an iPhone with iOS 15 or newer, it runs inside LiveContainer.
 
 ## Does it work on my ARM Linux handheld?
 
-Only if its graphics driver offers Vulkan 1.1 or later and the system is
-fairly new (Debian 13, Ubuntu 24.04 or newer). The game does not draw with
-OpenGL ES, which is all that many handhelds offer (for example the ones built
-on the RK3326 chip with Mali-G31 graphics), so on those it stops with a
-message that says, for each way of drawing it tried, why it did not start. On
-an older system it does not start at all; the libraries it needs are too new.
+It needs a fairly new system (Debian 13, Ubuntu 24.04 or newer); on an older
+one it does not start at all, because the libraries it needs are too new.
+
+With a graphics driver that offers Vulkan 1.1 or later it starts by itself.
+Many handhelds offer only OpenGL ES (for example the ones built on the RK3326
+chip with Mali-G31 graphics). On those the game stops at its first start with a
+message that says, for each way of drawing it tried, why it did not start: it
+never chooses OpenGL ES by itself. You can choose it: write
+`backend = "opengles"` under `[video]` in `config.toml`
+([where that file is](OPTIONS.md#settings-you-can-only-change-in-a-file)) and
+start the game again. It needs OpenGL ES 3.2, or OpenGL ES 3.1 with the
+additions the game needs; if something is missing, the game says so and the
+lines starting with `rhi_gl:` in `logs/ico-pc.log` name it. The first start
+takes a while to prepare the graphics. OpenGL ES has not yet been tried on such
+a handheld (only on a phone, where it ran slower than Vulkan), so please tell
+us how it goes, with the log.
 
 ## Which graphics drivers does it need on a computer?
 

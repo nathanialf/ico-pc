@@ -205,8 +205,8 @@ updating the graphics driver usually fixes it.
 **A black screen that never changes.** If the picture freezes or stays
 black and nothing changes, the graphics driver may have stopped
 responding without saying so. Wait: the game closes by itself, after
-about 15 seconds when it draws with Vulkan (always on a phone) and after
-about a minute with the other Graphics API choices. Windows, Linux and
+about 15 seconds when it draws with Vulkan (as a phone does unless you
+chose OpenGL ES) and after about a minute with the other Graphics API choices. Windows, Linux and
 Android show a message ("The graphics card stopped responding while the
 game was drawing", on a phone "The graphics driver stopped responding while
 the game was drawing"). Your last save is kept. On a phone that uses its own
@@ -669,6 +669,20 @@ or OpenGL 4.2 with the additions the game needs; the log says which version your
 and names anything missing. OpenGL has been checked on a software renderer and started on one
 older Intel graphics chip, so if it fails or looks wrong, send `logs/ico-pc.log` (the lines starting `window:`
 and `rhi_gl:`) with your graphics card and driver.
+
+**Vulkan crashes, freezes or draws wrongly on my phone or ARM device: try OpenGL ES.** On
+Android and Linux the game can also draw with OpenGL ES. It is never chosen for you: set
+Options > Graphics > Graphics API to OpenGL ES (on Linux, or where the game does not open, write
+`backend = "opengles"` under `[video]` in `config.toml`, [more](OPTIONS.md#choosing-the-renderer)).
+The row lists OpenGL ES only when the device can run it: OpenGL ES 3.2, or OpenGL ES 3.1 with
+the additions the game needs. The log's line that starts with `window: OpenGL ES on this device:`
+says whether it can, and when it cannot, what is missing; if the line says it cannot run, OpenGL
+ES will not help on that device. On Android, changing it restarts the game, which then asks
+whether to keep it. The first start with OpenGL ES shows "Preparing graphics for OpenGL ES" for
+a while; later starts reuse what it prepared. If OpenGL ES does not start, a message says so and
+the game uses Vulkan that time; the log's lines that start with `rhi_gl:` say why. On the one
+phone it has been tried on it runs slower than Vulkan, so keep Vulkan when Vulkan works. Send
+`logs/ico-pc.log` with your device's name if it fails or looks wrong.
 
 **The window goes black and "Not Responding" after switching the Graphics API to OpenGL.**
 Some graphics drivers take a very long time, or never finish, getting OpenGL's graphics ready.

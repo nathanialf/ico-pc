@@ -18,6 +18,18 @@
   Adreno chip (most phones with a Qualcomm Snapdragon processor; see
   [Using a different graphics driver](#using-a-different-graphics-driver)).
   Graphics driver packages need Android 9 or later.
+- **OpenGL ES, a second way to draw, if you choose it.** On a phone whose
+  graphics can run it (OpenGL ES 3.2, or OpenGL ES 3.1 with the additions
+  the game needs), **Options > Graphics > Graphics API** offers OpenGL ES
+  beside Vulkan. The game never picks it by itself; it is there to try when
+  Vulkan crashes, freezes or draws wrongly on your phone. Changing it
+  restarts the game, which then asks whether to keep it, and the first
+  start with it takes a while to prepare the graphics. It does not replace
+  Vulkan: the game starts with Vulkan until you choose OpenGL ES, so a
+  phone without Vulkan still cannot run it. It
+  has been tried on one phone, a Pixel 4 XL, where it runs slower than
+  Vulkan, and not yet on phones with Mali or PowerVR graphics. More:
+  [Choosing the renderer](OPTIONS.md#choosing-the-renderer).
 - **Android 11 devices such as the Logitech G Cloud (Adreno 618)** ship an
   older graphics driver (Vulkan 1.1). The game is built to run on it, but no
   one has confirmed it on a real device yet. If you try it, look in
@@ -622,7 +634,10 @@ Graphics driver**.
   driver package can help; see
   [When the game cannot start with the phone's driver](#when-the-game-cannot-start-with-the-phones-driver).
   Graphics driver packages need Android 9 or later: on Android 8 the game always uses the phone's
-  own driver.
+  own driver. OpenGL ES, where your phone offers it in Options > Graphics, does not remove the
+  need for Vulkan.
+- On OpenGL ES the game is slower than on Vulkan on the phone we tested; keep Vulkan unless it
+  gives you trouble. The Graphics driver page and its driver packages work with Vulkan only.
 - Phones from the Vulkan 1.0 years (most Android 8 phones) have older graphics drivers. The first
   start can spend several minutes preparing the game's graphics, and some of these phones may not
   manage it. If the game closes during that first start, start it again: the next start prepares
