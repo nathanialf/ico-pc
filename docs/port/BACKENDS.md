@@ -469,6 +469,18 @@ instead of `RHI_BACKEND_OPENGL`.
     - the timestamps and texture uploads made while a pass is open.
   - `rhi_gl: GL calls' uploads into textures by name, ...`: each texture's uploads (its
     `debugName`) with their CPU times; the slowest upload names its texture too.
+  - `rhi_gl: GL binds at the draws, ...` (`gl_cmd.c` `gl_binds_line`): the pipeline changes a
+    picture, and what they bound: program pipelines, VAOs, vertex buffers, index buffers; then the
+    pipelines made that share another's program pipeline and another's VAO.
+- Shared program pipelines and VAOs (`gl_pipeline.c` `gl_share_ppo`, `gl_share_vao`). A program
+  pipeline object is its two programs and a VAO is its vertex layout (each attribute's location,
+  format, offset and binding, each binding's stride and divisor), so every pipeline with the same
+  programs, or the same layout, gets the one object, counted by reference and deleted with its
+  last pipeline. Pipelines that differ only in blend, depth, stencil or raster state then switch
+  with no `glBindProgramPipeline`, no `glBindVertexArray` and no vertex buffer bound again (the
+  VAO holds them): the same programs and layout, so the same pictures. On the build host's
+  `fx-gate` at the phone's OpenGL ES path, 90 of 92 pipelines share a VAO and a replay binds 15
+  VAOs for 47 pipeline changes.
 - The texture uploads' form (`gl_cmd.c` `gl_es_upload_client`), measured on the device. On an
   Adreno 640 the title's uploads into textures took 81 ms of render-thread time a picture, and the
   slowest was a 32x32 region at 95 ms: a GL call waiting for the GPU. From the 120th present, 64

@@ -314,39 +314,25 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     p->esVsVer = vsVer;
     p->esFsVer = fsVer;
     p->esVsbPoints = vs->esVsbPoints;
-    glf.GenProgramPipelines(1, &p->ppo);
-    glf.UseProgramStages(p->ppo, GL_VERTEX_SHADER_BIT, vsProg);
-    glf.UseProgramStages(p->ppo, GL_FRAGMENT_SHADER_BIT, fsProg);
-
-    /* the vertex layout; the VAO bound before is bound again after */
-    GLint prevVao = 0;
-    glf.GetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVao);
-    glf.GenVertexArrays(1, &p->vao);
-    glf.BindVertexArray(p->vao);
+    /* the program pipeline and the VAO shared with every pipeline of the same two programs and
+       the same vertex layout (gl_share_ppo, gl_share_vao): a change between two such pipelines
+       binds neither again, nor the vertex buffers the VAO holds */
+    bool vaoMade = false;
+    p->ppo = gl_share_ppo(vsProg, fsProg);
+    p->vao = gl_share_vao(d, &vaoMade);
     for (uint32_t i = 0; i < d->vertexAttrCount; i++) {
-        const RhiVertexAttr *a = &d->vertexAttrs[i];
-        const GlVertexFormat *vf = &s_vertexFormats[a->format];
-        glf.EnableVertexAttribArray(a->location);
-        if (vf->integer) {
-            glf.VertexAttribIFormat(a->location, vf->size, vf->type, a->offset);
-        } else {
-            glf.VertexAttribFormat(a->location, vf->size, vf->type, vf->normalized, a->offset);
-        }
-        glf.VertexAttribBinding(a->location, a->binding);
-        p->bindingMask |= 1u << a->binding;
+        p->bindingMask |= 1u << d->vertexAttrs[i].binding;
     }
     for (uint32_t i = 0; i < d->vertexBindingCount; i++) {
         const RhiVertexBinding *b = &d->vertexBindings[i];
         p->strides[b->binding] = b->stride;
-        glf.VertexBindingDivisor(b->binding, b->perInstance ? 1u : 0u);
         p->instanceMask |= b->perInstance ? 1u << b->binding : 0u;
     }
-    glf.BindVertexArray((GLuint)prevVao);
     const GLenum err = gl_first_error();
-    if (err != GL_NO_ERROR) {
+    if (err != GL_NO_ERROR || !p->ppo || !p->vao) {
         GL_LOG("pipeline %s not created: GL error 0x%04x", name, (unsigned)err);
-        glf.DeleteProgramPipelines(1, &p->ppo);
-        glf.DeleteVertexArrays(1, &p->vao);
+        gl_unshare_ppo(p->ppo, false);
+        gl_unshare_vao(p->vao, false);
         d3dp_pool_release(&g_gl.pipelines, id);
         gl_pipe_failed(err);
         return out;
@@ -384,7 +370,7 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     }
     /* the VAO has been bound, so it exists for the label; the program
      * pipeline object only once a draw binds it */
-    if (g_gl.debug && d->debugName) {
+    if (g_gl.debug && d->debugName && vaoMade) {
         glf.ObjectLabel(GL_VERTEX_ARRAY, p->vao, -1, d->debugName);
     }
     if (ms) {
@@ -439,8 +425,8 @@ void rhi_destroy_pipeline(RhiPipeline h)
         return;
     }
     /* a list recorded this frame may still name them */
-    gl_defer(GL_GARBAGE_PIPELINE, p->ppo);
-    gl_defer(GL_GARBAGE_VAO, p->vao);
+    gl_unshare_ppo(p->ppo, true);
+    gl_unshare_vao(p->vao, true);
     d3dp_pool_release(&g_gl.pipelines, h.id);
 }
 
@@ -730,4 +716,205 @@ bool gl_es_versions_agree(const char *name, int vsVer, int fsVer, const char *fs
                name, vsVer, fsVer, fsName ? fsName : "the empty fragment text", s_refused);
     }
     return false;
+}
+
+/* ------------------------------------- the shared program pipelines and VAOs
+ * A program pipeline object is its two programs; a VAO is the vertex layout (each attribute's
+ * location, format, offset and binding, each binding's divisor; the strides go with
+ * glBindVertexBuffer, gl_cmd.c gl_flush, so they are in the key too: a shared VAO keeps the
+ * buffers bound with them).  Pipelines that differ only in their fixed-function state (blend,
+ * depth, stencil, raster) share both, so gl_flush's shadow (s.ppo, s.vao, the command list's
+ * vbVao) binds neither again between them: the same programs and the same layout, the same
+ * draws.  Counted; the last pipeline's release defers the object's delete as before. */
+#define GL_SHARE_MAX 1024u
+
+typedef struct GlVaoKey {
+    uint32_t attrCount, bindingCount;
+    uint32_t attr[RHI_MAX_VERTEX_ATTRS][4];    /* location, format, offset, binding */
+    uint32_t binding[RHI_MAX_VERTEX_ATTRS][3]; /* binding, stride, per instance */
+} GlVaoKey;
+
+static struct {
+    struct {
+        GLuint vs, fs, ppo;
+        uint32_t refs;
+    } ppo[GL_SHARE_MAX];
+
+    uint32_t ppoN;
+
+    struct {
+        GlVaoKey key;
+        GLuint vao;
+        uint32_t refs;
+    } vao[GL_SHARE_MAX];
+
+    uint32_t vaoN;
+    uint64_t ppoShared, vaoShared; /* pipelines given an object another one holds */
+    uint64_t asked;                /* pipelines made (each asks for its program pipeline) */
+} s_share;
+
+static void gl_vao_key(const RhiPipelineDesc *d, GlVaoKey *k)
+{
+    memset(k, 0, sizeof(*k));
+    k->attrCount =
+        d->vertexAttrCount < RHI_MAX_VERTEX_ATTRS ? d->vertexAttrCount : RHI_MAX_VERTEX_ATTRS;
+    k->bindingCount =
+        d->vertexBindingCount < RHI_MAX_VERTEX_ATTRS ? d->vertexBindingCount : RHI_MAX_VERTEX_ATTRS;
+    for (uint32_t i = 0; i < k->attrCount; i++) {
+        const RhiVertexAttr *a = &d->vertexAttrs[i];
+        k->attr[i][0] = a->location;
+        k->attr[i][1] = (uint32_t)a->format;
+        k->attr[i][2] = a->offset;
+        k->attr[i][3] = a->binding;
+    }
+    for (uint32_t i = 0; i < k->bindingCount; i++) {
+        const RhiVertexBinding *b = &d->vertexBindings[i];
+        k->binding[i][0] = b->binding;
+        k->binding[i][1] = b->stride;
+        k->binding[i][2] = b->perInstance ? 1u : 0u;
+    }
+}
+
+GLuint gl_share_ppo(GLuint vsProg, GLuint fsProg)
+{
+    uint32_t freeAt = s_share.ppoN;
+    s_share.asked++;
+    for (uint32_t i = 0; i < s_share.ppoN; i++) {
+        if (s_share.ppo[i].refs && s_share.ppo[i].vs == vsProg && s_share.ppo[i].fs == fsProg) {
+            s_share.ppo[i].refs++;
+            s_share.ppoShared++;
+            return s_share.ppo[i].ppo;
+        }
+        if (!s_share.ppo[i].refs && freeAt == s_share.ppoN) {
+            freeAt = i;
+        }
+    }
+    GLuint ppo = 0;
+    glf.GenProgramPipelines(1, &ppo);
+    glf.UseProgramStages(ppo, GL_VERTEX_SHADER_BIT, vsProg);
+    glf.UseProgramStages(ppo, GL_FRAGMENT_SHADER_BIT, fsProg);
+    if (freeAt < GL_SHARE_MAX) {
+        /* past the table's size a pipeline keeps an object of its own (refs 0 never matches) */
+        s_share.ppo[freeAt].vs = vsProg;
+        s_share.ppo[freeAt].fs = fsProg;
+        s_share.ppo[freeAt].ppo = ppo;
+        s_share.ppo[freeAt].refs = 1;
+        s_share.ppoN += freeAt == s_share.ppoN ? 1u : 0u;
+    }
+    return ppo;
+}
+
+GLuint gl_share_vao(const RhiPipelineDesc *d, bool *made)
+{
+    GlVaoKey k;
+    gl_vao_key(d, &k);
+    *made = false;
+    uint32_t freeAt = s_share.vaoN;
+    for (uint32_t i = 0; i < s_share.vaoN; i++) {
+        if (s_share.vao[i].refs && memcmp(&s_share.vao[i].key, &k, sizeof(k)) == 0) {
+            s_share.vao[i].refs++;
+            s_share.vaoShared++;
+            return s_share.vao[i].vao;
+        }
+        if (!s_share.vao[i].refs && freeAt == s_share.vaoN) {
+            freeAt = i;
+        }
+    }
+    /* the vertex layout; the VAO bound before is bound again after */
+    GLint prevVao = 0;
+    GLuint vao = 0;
+    glf.GetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVao);
+    glf.GenVertexArrays(1, &vao);
+    glf.BindVertexArray(vao);
+    for (uint32_t i = 0; i < d->vertexAttrCount; i++) {
+        const RhiVertexAttr *a = &d->vertexAttrs[i];
+        const GlVertexFormat *vf = &s_vertexFormats[a->format];
+        glf.EnableVertexAttribArray(a->location);
+        if (vf->integer) {
+            glf.VertexAttribIFormat(a->location, vf->size, vf->type, a->offset);
+        } else {
+            glf.VertexAttribFormat(a->location, vf->size, vf->type, vf->normalized, a->offset);
+        }
+        glf.VertexAttribBinding(a->location, a->binding);
+    }
+    for (uint32_t i = 0; i < d->vertexBindingCount; i++) {
+        const RhiVertexBinding *b = &d->vertexBindings[i];
+        glf.VertexBindingDivisor(b->binding, b->perInstance ? 1u : 0u);
+    }
+    glf.BindVertexArray((GLuint)prevVao);
+    *made = true;
+    if (freeAt < GL_SHARE_MAX && d->vertexAttrCount <= RHI_MAX_VERTEX_ATTRS &&
+        d->vertexBindingCount <= RHI_MAX_VERTEX_ATTRS) {
+        s_share.vao[freeAt].key = k;
+        s_share.vao[freeAt].vao = vao;
+        s_share.vao[freeAt].refs = 1;
+        s_share.vaoN += freeAt == s_share.vaoN ? 1u : 0u;
+    }
+    return vao;
+}
+
+/* a pipeline's release: the object deleted when no other pipeline holds it (deferred past the
+   frames in flight where the pipeline was live, at once where its creation failed) */
+void gl_unshare_ppo(GLuint ppo, bool deferred)
+{
+    if (!ppo) {
+        return;
+    }
+    for (uint32_t i = 0; i < s_share.ppoN; i++) {
+        if (s_share.ppo[i].refs && s_share.ppo[i].ppo == ppo) {
+            if (--s_share.ppo[i].refs) {
+                return;
+            }
+            break;
+        }
+    }
+    if (deferred) {
+        gl_defer(GL_GARBAGE_PIPELINE, ppo);
+    } else {
+        glf.DeleteProgramPipelines(1, &ppo);
+    }
+}
+
+void gl_unshare_vao(GLuint vao, bool deferred)
+{
+    if (!vao) {
+        return;
+    }
+    for (uint32_t i = 0; i < s_share.vaoN; i++) {
+        if (s_share.vao[i].refs && s_share.vao[i].vao == vao) {
+            if (--s_share.vao[i].refs) {
+                return;
+            }
+            break;
+        }
+    }
+    if (deferred) {
+        gl_defer(GL_GARBAGE_VAO, vao);
+    } else {
+        glf.DeleteVertexArrays(1, &vao);
+    }
+}
+
+/* the shutdown (gl_resource.c): every shared object deleted once, the table emptied */
+void gl_share_release(GLuint ppo, GLuint vao)
+{
+    gl_unshare_ppo(ppo, false);
+    gl_unshare_vao(vao, false);
+}
+
+void gl_share_counts(uint64_t *ppoShared, uint64_t *vaoShared, uint64_t *made, uint32_t *ppos,
+                     uint32_t *vaos)
+{
+    *made = s_share.asked;
+    uint32_t a = 0, b = 0;
+    for (uint32_t i = 0; i < s_share.ppoN; i++) {
+        a += s_share.ppo[i].refs ? 1u : 0u;
+    }
+    for (uint32_t i = 0; i < s_share.vaoN; i++) {
+        b += s_share.vao[i].refs ? 1u : 0u;
+    }
+    *ppoShared = s_share.ppoShared;
+    *vaoShared = s_share.vaoShared;
+    *ppos = a;
+    *vaos = b;
 }

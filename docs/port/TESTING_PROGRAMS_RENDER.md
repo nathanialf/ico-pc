@@ -1182,7 +1182,11 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   (`ICO_RD_SCENE_HOLD=paused`) against `=0`, at the tablet's 3x path with and without the late pass
   and at Enhanced 2x 4:3: every target after the last tick, the last picture, and that picture under
   `ICO_RD_WORK_CLEAR=FF00FF`, byte for byte; a `held` fixture's run holds 3 pictures or more with its
-  self-test `equal`, a `refused` one none with its reason counted.
+  self-test `equal`, a `refused` one none with its reason counted. `rd_gles_hold_ab` and
+  `rd_gl_hold_ab` (`rd_hold.cmake`, llvmpipe): the same script at `gles` (OpenGL ES 3.2 as the
+  Pixel 4 XL's Qualcomm path, `ICO_GL_FAKE_VENDOR_ID=5143`: the local read, the fx plan, list 11's
+  draws joined to the aura's paste pass, Enhanced 3x, Full height, Full pixel at 3040x1440: the
+  targets and the work clear) and `gl` (desktop OpenGL, Enhanced 2x 4:3: the targets).
 - `rd_still_test.c`: the still re-present's hash and decision (`rd_still`, no device): two ticks with
   the same sprites and a still camera hash the same at alpha 0.25, 0.5, 0.75 and 0.999 (the presenter's top), as a first and as
   a later present (the head copies are not in it); one colour word of the second tick, a sprite that

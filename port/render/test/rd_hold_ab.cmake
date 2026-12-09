@@ -11,10 +11,14 @@
 #   late    the same with the late pass on (ICO_RD_LATE_PASS=1: the crack fill
 #           held to the glow's or the aura's paste, as on the tablet itself);
 #   desk    Enhanced 2x at 4:3, lavapipe's own profile (a desktop class);
+#   gles    OpenGL ES 3.2 (llvmpipe) as the Pixel 4 XL's Qualcomm path (ICO_RHI_BACKEND=opengles,
+#           ICO_GL_FAKE_VENDOR_ID=5143: the local read, the fx plan, list 11's draws joined to the
+#           aura's paste pass, VD-31), Enhanced 3x, Full height, Full pixel, at 3040x1440;
+#   gl      desktop OpenGL (llvmpipe), Enhanced 2x at 4:3;
 # (no start-up check of the table, ICO_RD_CHECKS_ONLY=none: the hold's self-test is its own,
 # the others cost about 25 s a run and leave their units off in both runs alike)
-# "targets" and "clear" at tablet ("picture" described, not run: the targets hold PRESENT),
-# "targets" alone at late and desk and for a refused fixture: "targets" (--pass-dump: every named target after the last
+# "targets" and "clear" at tablet and gles ("picture" described, not run: the targets hold
+# PRESENT), "targets" alone at late, desk and gl and for a refused fixture (at tablet and gles): "targets" (--pass-dump: every named target after the last
 # tick), "picture" (the presented picture of the last tick) and "clear" (the
 # picture with ICO_RD_WORK_CLEAR=FF00FF in both runs: every target but SCENE,
 # DISPLAY and the feedback cleared before every replay, so a held picture that
@@ -53,6 +57,13 @@ set(env_late ${tablet} ICO_RD_LATE_PASS=1)
 set(args_late ${args_tablet})
 set(env_desk "")
 set(args_desk --enhanced --resolution 2x --aspect 1.3333 --present 1280x960)
+set(env_gles ICO_RHI_BACKEND=opengles ICO_GL_EXPECT_CONTEXT=es3.2 ICO_GL_FAKE_VENDOR_ID=5143)
+set(args_gles --enhanced --resolution 3x --full-height --full-pixel --present 3040x1440)
+set(env_gl ICO_RHI_BACKEND=opengl)
+set(args_gl ${args_desk})
+# the modes each setting runs (a refused fixture: targets, where its setting runs clear too)
+set(modes_tablet targets clear)
+set(modes_gles targets clear)
 
 set(heldRe "window: still scene: ([0-9]+) pictures from the held scene")
 set(selfRe "still scene: self-test: the first held picture against the same picture in full: ([a-z ]+) \\(")
@@ -75,10 +86,14 @@ foreach(name IN LISTS names)
       # the targets and the clear at the tablet's setting (the targets hold PRESENT, so the
       # picture mode is not run), the targets alone at late and desk; a refused fixture at the
       # tablet's targets alone (it holds nothing: its reason, the same bytes)
-      if(mode STREQUAL "picture" OR (NOT s STREQUAL "tablet" AND NOT mode STREQUAL "targets"))
+      set(modes targets)
+      if(DEFINED modes_${s})
+        set(modes ${modes_${s}})
+      endif()
+      if(mode STREQUAL "picture" OR NOT mode IN_LIST modes)
         continue()
       endif()
-      if(NOT "${word}" STREQUAL "held" AND (NOT s STREQUAL "tablet" OR NOT mode STREQUAL "targets"))
+      if(NOT "${word}" STREQUAL "held" AND (NOT DEFINED modes_${s} OR NOT mode STREQUAL "targets"))
         continue()
       endif()
       foreach(w 0 1)

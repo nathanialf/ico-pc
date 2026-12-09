@@ -347,7 +347,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   the start through the texture's own stencil mode with no debug output error, and
   `rhi_gles_stencil_view_refused_mode_off` (`ICO_RHI_GL_STENCIL_MODE=0` with it) the limit off. `rhi_gles_gl_calls` (`ICO_GL_FAKE_CALLS_MS=0`, the GL
   calls' line at every picture) wants the swapchain cell's presents to write the render thread's
-  GL calls by class with a read-back counted. `rhi_gles_storage_read` wants the storage read
+  GL calls by class with a read-back counted; `rhi_gles_gl_binds` (the same run) the draws' binds
+  line beside it, with pipelines that share another's program pipeline and another's VAO.
+  `rhi_gles_storage_read` wants the storage read
   self-test's line at the first present "the same" (`gl_es_read.c`: three rounds of 4096 values
   written through a persistent coherent mapping and read by the vertex stage from a storage block,
   the third after a fence on the wrapped segment); `rhi_gles_storage_read_stale`

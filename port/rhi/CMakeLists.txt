@@ -1511,6 +1511,17 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_gl_calls PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_CALLS_MS=0"
                                  LABELS "rhi;gles")
+            # rhi_gles_gl_binds: the draws' binds line beside it (gl_cmd.c gl_binds_line), and
+            # the pipelines of the same programs and vertex layout sharing one program
+            # pipeline and one VAO (gl_pipeline.c gl_share_ppo, gl_share_vao)
+            add_test(NAME rhi_gles_gl_binds
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_gl_binds
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=GL binds at the draws, a picture's mean: pipeline changes [0-9.]+, program pipelines bound [0-9.]+, VAOs bound [0-9.]+, .*sharing another's program pipeline [1-9][0-9]* of [1-9][0-9]* made .* another's VAO [1-9]"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_gl_binds PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_CALLS_MS=0"
+                                 LABELS "rhi;gles")
             # rhi_gles_storage_read: the swapchain cell's first present runs
             # the storage read self-test (gl_es_read.c): its line "the same";
             # rhi_gles_storage_read_stale with its round 3 writes left out

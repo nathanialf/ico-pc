@@ -105,6 +105,8 @@ static struct {
     uint32_t fboEvicted, fboIncomplete;
     /* log rates */
     uint32_t badDraws, badPasses, badCopies, passArea, readOnlyClears, unboundVb;
+    /* the pipeline of the draw before (gl_flush's pipeline changes, gl_binds_note) */
+    uint32_t lastPipe;
 } s;
 
 /* OpenGL ES's own copies (the file's end) */
@@ -157,6 +159,8 @@ static void gl_dc_shutdown(void);
 static void gl_dc_draw(const GlCmdList *c, const GlPipeline *p, uint32_t count, uint32_t inst);
 static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
                                 GLsizei instances);
+static void gl_binds_note(int kind);
+static void gl_binds_line(double pics);
 
 /* ------------------------------------------------------------ the shadow */
 static void gl_apply_raster(const GlRaster *w)
@@ -1373,9 +1377,14 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     /* the bind cache off (rhi_bind_cache.h): the program pipeline, the
      * VAO and its buffers bound again at every draw */
     const bool cache = rhi_bind_cache_enabled();
+    if (c->pipeline != s.lastPipe) {
+        gl_binds_note(0); /* a pipeline change */
+        s.lastPipe = c->pipeline;
+    }
     if (!cache || s.ppo != p->ppo) {
         glf.BindProgramPipeline(p->ppo);
         s.ppo = p->ppo;
+        gl_binds_note(1);
     }
     if (gl_pipe_first_check((GlPipeline *)p)) {
         return NULL; /* the tests' ICO_GL_FAKE_VERSION_STRICT refused it */
@@ -1383,6 +1392,7 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     if (!cache || s.vao != p->vao) {
         glf.BindVertexArray(p->vao);
         s.vao = p->vao;
+        gl_binds_note(2);
     }
     if (!cache || s.discard != p->noRaster) {
         /* rhi.h RhiPipelineDesc.noRaster: on while such a pipeline draws */
@@ -1412,10 +1422,12 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
         }
         glf.BindVertexBuffer(b, c->vbName[b], (GLintptr)c->vbOffset[b], (GLsizei)p->strides[b]);
         c->vbDirty &= ~(1u << b);
+        gl_binds_note(3);
     }
     if (indexed && c->ibDirty) {
         glf.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, c->ibName);
         c->ibDirty = false;
+        gl_binds_note(4);
     }
     gl_bind_groups(c);
     if (g_gl.esFall) {
@@ -2320,6 +2332,7 @@ void gl_calls_picture(void)
     gl_calls_names_line(pics);
     gl_passes_line(pics);
     gl_tex_rename_line(pics, "a picture's mean");
+    gl_binds_line(pics);
     s_calls.since = 0; /* the next present starts the next 10 s */
 }
 
@@ -3687,4 +3700,38 @@ static uint32_t gl_dc_odd_stamps(GLuint64 *ts, uint32_t n)
         }
     }
     return odd;
+}
+
+/* ------------------------------------------------ the draws' object binds
+ * gl_flush's binds a picture, by kind: the pipeline changes (another RhiPipeline than the draw
+ * before's), the program pipelines and VAOs bound (a change between two pipelines that share
+ * them binds neither: gl_pipeline.c gl_share_ppo, gl_share_vao), the vertex buffers bound into
+ * a VAO and the index buffers.  The 10 s line, after the GL calls' lines:
+ *   GL binds at the draws, a picture's mean: pipeline changes C, program pipelines bound P,
+ *   VAOs bound V, vertex buffers B, index buffers I; pipelines sharing another's program
+ *   pipeline S of N made (K program pipelines live), another's VAO T (L VAOs live) */
+static struct {
+    uint64_t n[5];
+} s_binds;
+
+static void gl_binds_note(int kind)
+{
+    if (kind >= 0 && kind < 5) {
+        s_binds.n[kind]++;
+    }
+}
+
+static void gl_binds_line(double pics)
+{
+    uint64_t ppoShared = 0, vaoShared = 0, made = 0;
+    uint32_t ppos = 0, vaos = 0;
+    gl_share_counts(&ppoShared, &vaoShared, &made, &ppos, &vaos);
+    GL_LOG("GL binds at the draws, a picture's mean: pipeline changes %.1f, program pipelines "
+           "bound %.1f, VAOs bound %.1f, vertex buffers %.1f, index buffers %.1f; pipelines "
+           "sharing another's program pipeline %llu of %llu made (%u program pipelines live), "
+           "another's VAO %llu (%u VAOs live)",
+           (double)s_binds.n[0] / pics, (double)s_binds.n[1] / pics, (double)s_binds.n[2] / pics,
+           (double)s_binds.n[3] / pics, (double)s_binds.n[4] / pics, (unsigned long long)ppoShared,
+           (unsigned long long)made, ppos, (unsigned long long)vaoShared, vaos);
+    memset(&s_binds, 0, sizeof(s_binds));
 }

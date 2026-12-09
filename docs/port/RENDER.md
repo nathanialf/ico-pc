@@ -2283,13 +2283,25 @@ picture before (DISPLAY, DISPLAY_HELD, the display layer's slots: the motion blu
 only into SCENE and DISPLAY, read no target but SCENE's colour, test no depth, DATE or PRIM.AA1,
 and hold only screen prims, post sprites other than the fog, clears of SCENE or DISPLAY, overlay
 text and NOPs. The targets lists 0-10 carry from one replay to the next (FEED128, FEED_HELD,
-WORK3_HELD) are named for the settling. **The device**: Vulkan; list 11's draws not joined to the
-open pass (`rd_late_pass.c`: where the fx plan reads destinations by the local read the join draws
-them with other pipelines, [DIVERGENCES.md](DIVERGENCES.md) VD-31, which the copy would change); no
-MSAA, exact blend or GS state as shader data, temporal upscaler (the display layer is in force only
-under its split), present from
-SCENE, Motion blur: Smooth, pass window, upscaler capture or video. OpenGL and Direct3D 11 draw
-every paused picture in full.
+WORK3_HELD) are named for the settling. **The device**: Vulkan, OpenGL or OpenGL ES; on Vulkan,
+list 11's draws not joined to the open pass (`rd_late_pass.c`: where the fx plan reads destinations
+by the local read the join draws them with other pipelines, [DIVERGENCES.md](DIVERGENCES.md) VD-31,
+which the copy would change); no MSAA, exact blend or GS state as shader data, temporal upscaler
+(the display layer is in force only under its split), present from SCENE, Motion blur: Smooth, pass
+window, upscaler capture or video. Direct3D 11 draws every paused picture in full.
+
+**OpenGL and OpenGL ES.** The hold was built for issue 123's tablet on Vulkan and left the other
+APIs out; nothing in the OpenGL back end stood in its way: the copy, the read-back, the map and the
+frame slots are the same RHI calls, and SCENE, its copy and DISPLAY are textures of their own, so
+nothing reads the default framebuffer's contents across a swap (the present and the re-present,
+`rd_reshow.c`, draw from DISPLAY). Two rules differ from Vulkan's. A pass begun readable is the
+local read's on OpenGL ES (no input attachment or subpass to keep), so it ends at list 11 as any
+other pass and the take goes on. Where list 11's draws join the aura's paste pass (VD-31: the phone's
+OpenGL ES, local read and fx plan on), the take records whether list 11 began in an open pass on
+SCENE without the depth (`rd_hold.c` `joinOpenHere`); in the take and the held pictures list 11's
+first draw then begins that pass itself (`rd__hold_join_open`, read by `rd__late_pass_join`), so the
+joined draws use the same no-depth pipelines as in the full picture, and the self-test holds the
+bytes. `rd_gles_hold_ab` and `rd_gl_hold_ab` (llvmpipe) prove it byte for byte.
 
 **The key** (`rd__hold_lists_key`, `rd__hold_state_key`): lists 0-10, each command with its payload
 offsets left out and the payload bytes they name hashed instead (a menu that records its payload
@@ -2435,7 +2447,8 @@ unwritten stamp (`it holds the first unwritten stamp`) and its lists; the 10 s l
 pictures were held and why the others were drawn in full; the tally's `H of them hangs` against the
 reporter's last log: 10 hangs in 22 s of menus, each in a scene replay's list 0.
 
-**Lines.** At the first paused picture `rd: still scene: on (Vulkan): ...` or `rd: still scene: off
+**Lines.** At the first paused picture `rd: still scene: on (Vulkan): ...` (`on (OpenGL): ...`,
+`on (OpenGL ES): ...`) or `rd: still scene: off
 on this device or with these settings: <why>`; in each 10 s block with a paused picture `window:
 still scene: N pictures from the held scene (M under a menu), K replayed (... lists differ, ...
 feedback not settled, ... first, ... settings, ... uploads, ... lists 11-12 the hold cannot keep,

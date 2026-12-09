@@ -1659,22 +1659,33 @@ static struct {
     char text[768];
 } s_drop;
 
-/* whether the host's rows name a row, while the variants are listed (rd_bench_variants_rows),
+/* whether the host's rows take a row, while the variants are listed (rd_bench_variants_rows),
    or NULL */
-static int (*s_rowsNamed)(const char *name);
+static int (*s_rowsNamed)(const char *name, unsigned fam);
 
-void rd_bench_variants_rows(int (*named)(const char *name))
+void rd_bench_variants_rows(int (*taken)(const char *name, unsigned fam))
 {
-    s_rowsNamed = named;
+    s_rowsNamed = taken;
 }
 
 static void put(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes,
                 uint32_t lists, int sw, int knock, int sum)
 {
-    if (s_rowsNamed && *n > 0 && !s_rowsNamed(name)) {
-        return; /* a row the host's words do not name: not listed, so the bench's cap of
-                   variants counts the named rows alone (VTXPRICE: rows past 160 were
-                   never offered on a frame with many rows) */
+    if (s_rowsNamed && *n > 0) {
+        /* a row the host's rows do not take, by its words or its families: not listed, so
+           the bench's cap of variants counts the rows the run takes (VTXPRICE: rows past 160
+           were never offered on a frame with many rows; ROWS=floor: the floor's rows fell past
+           it once every other candidate was listed before them) */
+        static RdBenchVariant t;
+        memset(&t, 0, sizeof(t));
+        snprintf(t.name, sizeof(t.name), "%s", name);
+        t.classes = classes;
+        t.lists = lists;
+        t.sw = sw;
+        rd_bench_variant_marks(&t);
+        if (!s_rowsNamed(name, t.fam)) {
+            return;
+        }
     }
     if (*n >= max) {
         s_drop.n++;

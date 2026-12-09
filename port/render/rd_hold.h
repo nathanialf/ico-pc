@@ -274,6 +274,10 @@ void rd__hold_list(struct Replay *r, int l);
 /* this replay is a take (SCENE copied at list 11) or a held one (the copy
  * drawn back there): rd_soft_fold.c leaves the softening in SCENE then */
 bool rd__hold_active(void);
+/* rd__late_pass_join (OpenGL and OpenGL ES): this replay is a take or a held one whose take
+   found list 11's start in an open pass on SCENE without the depth, which the take ended: list
+   11's draws that join that pass in a full picture join the pass they begin on SCENE */
+bool rd__hold_join_open(void);
 /* rd__replay_frame_here: the first held picture of the run is made twice
  * (rd__hold_selftest_due true once: the held one without a present, then
  * this one in full, rd__hold_selftest_end compares their pictures) */

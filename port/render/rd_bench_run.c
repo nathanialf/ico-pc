@@ -1138,18 +1138,19 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
 /* the host's rows (../platform/bench_rows.h): the baseline and the rows sel
    takes, in their order (the floor's only where sel names them:
    ico_bench_rows_offer); the count */
-/* the rows the variants are listed under (rd_bench_variants_rows): words alone, no family */
+/* the rows the variants are listed under (rd_bench_variants_rows): words and families, as
+   chooseRows takes them */
 static const IcoBenchRows *s_namedSel;
 
-static int rowsNamed(const char *name)
+static int rowsNamed(const char *name, unsigned fam)
 {
-    return ico_bench_rows_match(s_namedSel, name, 0u);
+    return ico_bench_rows_offer(s_namedSel, name, fam);
 }
 
 static void listUnder(const IcoBenchRows *sel)
 {
     s_namedSel = sel;
-    rd_bench_variants_rows(sel && sel->any && sel->fam == 0u ? rowsNamed : NULL);
+    rd_bench_variants_rows(sel && sel->any ? rowsNamed : NULL);
     /* the vertex fetch rows listed only where ROWS takes them (rd_vfetch_rows.h) */
     uint32_t vf = 0;
     for (int k = 0; sel && k < RD_VF_ROWS; k++) {

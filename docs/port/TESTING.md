@@ -1563,6 +1563,7 @@ runs and what is described but not run:
 | `rd_sstr_own_run_ab` | the list's first three | four frames |
 | `rd_tail_depth_ab`, `rd_shadow_rects_ab` | the first two frames (the tail depth's settings but p4xl on the first) | two and three frames |
 | `rd_hold_ab`, `rd_hold_ab_late` | 6 ticks (8 before); the targets and the clear at the tablet's setting, the refused frame at the tablet's targets; the targets alone at late and desk (`_late`) | the picture mode (the targets hold PRESENT), five pairs of the refused frame |
+| `rd_gles_hold_ab`, `rd_gl_hold_ab` | the same script on OpenGL ES (the targets and the clear) and desktop OpenGL (the targets) | as `rd_hold_ab` |
 | `rd_lamps_ab`, `rd_lamps_ab_desk` | the title's lamps and dark frames at phone with the two sequences; at phonep, desk and mali (`_desk`) | three frames |
 | `rd_lamps_fillpaste_ab` | three frames, the poison arm on the first | five frames |
 | `rd_crack_work_ab`, `rd_crack_work_ab_desk` | every frame at phone (the reach of 3 is one frame's); desk21 and desk3x on the first (`_desk`: its pairs byte for byte and its declared crack pixels, the swap or early leave at work) | the desktop settings on four frames |

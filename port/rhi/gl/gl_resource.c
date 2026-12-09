@@ -1270,12 +1270,7 @@ void gl_release_all_objects(void)
     for (uint32_t i = 0; i < g_gl.pipelines.next; i++) {
         GlPipeline *p = d3dp_pool_at(&g_gl.pipelines, i);
         if (p) {
-            if (p->ppo) {
-                glf.DeleteProgramPipelines(1, &p->ppo);
-            }
-            if (p->vao) {
-                glf.DeleteVertexArrays(1, &p->vao);
-            }
+            gl_share_release(p->ppo, p->vao); /* the shared objects deleted once */
         }
     }
 }
