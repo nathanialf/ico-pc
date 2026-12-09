@@ -757,13 +757,16 @@ artifacts that come and go picture by picture, which one screenshot cannot settl
   `state: refused load` line after F9 is tried once more the same way, and a second refusal fails
   the run naming the line. The summary ends `; title: <line>; loaded state paused: <line>; loaded state in play: <line>`
   (the paused part only for a state that loaded paused; `none` for a line the log does not have).
-- The title has two phases: its camera shows more of the castle later, so its pictures take more
+- The title has phases: its camera shows more of the castle later, so its pictures take more
   triangles, draws and GPU time (on the Pixel 4 XL, 30k triangles and 242 draws a picture against
-  34k and 294). A run's shots can land in either, so the summary ends with the pulled log's title
-  phases: the log's 10 s title blocks without keep frames, consecutive blocks whose draws a picture
-  stay within a tenth of the phase's first taken as one, each named by its draws and triangles
-  with its mean GPU time a picture (`; title phases (...): 242 draws, 30k triangles: GPU 34.5 ms
-  (2 blocks); ...`). Two runs compare only within a phase of the same draws.
+  34k and 294; a block of 31k and 273 to 275 between them takes 37 to 43 ms, a phase of its own).
+  A run's shots can land in any, so the summary ends with the pulled log's title phases: the
+  log's 10 s title blocks without keep frames, consecutive blocks with the same thousands of
+  triangles whose draws a picture stay within a twentieth of the phase's first taken as one, each
+  named by its draws and triangles with its mean GPU time a picture (`; title phases (...): 242
+  draws, 30k triangles: GPU 34.5 ms (2 blocks); ...`). Two runs compare only within a phase of the
+  same triangles and draws (a tenth of the draws alone once took the 31k block into the 34k
+  phase: 40.5 ms for a phase whose own blocks read 38.1 and 38.2).
 - The title fades in from black, its menu rows first and the logo glowing in after them, so its
   first shots score high on every API (0.99, 0.1 to 0.66 and 0.92 at 0, 3.5 and 7 s; the shot at
   10.5 s is the settled title). A shot taken less than `--settle` seconds (10) after the tool

@@ -26,7 +26,14 @@
  *   - the local path: the window only where the device profile's class is
  *     Imagination's (PowerVR; never an Adreno class, rd__profile_adreno)
  *     and the self-test below passed on this renderer; forced on every other
- *     class in this release, before the self-test and after a failed one.
+ *     class in this release, before the self-test and after a failed one;
+ *   - the local path on OpenGL ES, any class (the Adreno 640's among them):
+ *     the window only where the self-test passed, forced before it and after
+ *     a failed one.  OpenGL has no read-only depth attachment and no store
+ *     op NONE: where Vulkan draws list 3's pass with the stencil untouched
+ *     (the fog in place), OpenGL ES's local path loaded and stored 4.4 MB of
+ *     stencil each way on it at 3042x1440; ICO_RD_STENCIL_PACKED=1 is the
+ *     A/B's switch back.
  *
  * The self-test (rd__stencil_cut_selftest, from rd_fog_selftest once a
  * renderer after the fog's path is chosen; only where the class and the
@@ -112,6 +119,8 @@ static struct {
     uint32_t replays;
 } s_sum;
 
+static bool scEs(void);
+
 static void readEnv(void)
 {
     const char *e = getenv("ICO_RD_STENCIL_PACKED");
@@ -148,6 +157,18 @@ static bool decide(char *why, size_t n)
                  s_sc.path == RD_FOG_COPY ? "a copy of the depth"
                                           : "the depth's words through a buffer");
         return true;
+    }
+    if (scEs()) {
+        /* OpenGL ES's local path, any class: by the self-test alone */
+        if (s_sc.test != SC_OK) {
+            snprintf(why, n, "OpenGL ES: self-test %s",
+                     s_sc.test == SC_NOT_RUN ? "not run yet"
+                     : s_sc.testWords[0]     ? s_sc.testWords
+                                             : "failed");
+            return true;
+        }
+        snprintf(why, n, "OpenGL ES: self-test ok");
+        return false;
     }
     if (rd__profile_adreno()) {
         snprintf(why, n,
@@ -569,7 +590,7 @@ bool rd__stencil_cut_selftest(void)
     s_sc.test = SC_NOT_RUN;
     s_sc.testWords[0] = '\0';
     const bool want = s_sc.env == 0 || (s_sc.env < 0 && s_sc.path == RD_FOG_LOCAL &&
-                                        rd__device_value(RHI_DC_STENCIL_CUT) != 0);
+                                        (rd__device_value(RHI_DC_STENCIL_CUT) != 0 || scEs()));
     if (want && g_rd.inited && g_rd.hasDevice) {
         runTest();
     }
@@ -712,4 +733,11 @@ void rd__stencil_cut_stats(const RdPerfRecord *rec, char *out, size_t size)
              rec->stencilCutStores, rec->stencilCutLoads,
              (double)rec->stencilCutStoreTexels / 1048576.0,
              (double)rec->stencilCutLoadTexels / 1048576.0);
+}
+
+/* the renderer draws through OpenGL ES (its local path takes the cut by the
+ * self-test, whatever the class) */
+static bool scEs(void)
+{
+    return g_rd.hasDevice && rhi_backend() == RHI_BACKEND_OPENGL_ES;
 }

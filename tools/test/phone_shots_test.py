@@ -313,13 +313,15 @@ TITLE_LOG = "\n".join([
     "triangles, 296 draws, 77.6 passes, 1.9 breaks; GPU ms a picture: span 35.4, before list 0 0.4",
     "window: compare: stage 1 title (logo): 250 pictures (0 keep frames); a picture 34k "
     "triangles, 293 draws, 11.0 passes, 3.0 breaks; GPU ms a picture: span 38.2, before list 0 0.1",
+    "window: compare: stage 1 title (logo): 227 pictures (0 keep frames); a picture 31k "
+    "triangles, 273 draws, 11.9 passes, 3.0 breaks; GPU ms a picture: span 42.8, before list 0 0.1",
 ])
 ph = phone_shots.title_phases(TITLE_LOG)
 words = phone_shots.phase_words(ph)
-check("two title phases apart by draws a picture (%s)" % words,
-      words == "; title phases (the log's 10 s title blocks, apart by draws a picture): 242 "
-      "draws, 30k triangles: GPU 34.5 ms (2 blocks); 293 draws, 34k triangles: GPU 38.2 ms "
-      "(1 block)")
+check("three title phases apart by triangles and draws a picture (%s)" % words,
+      words == "; title phases (the log's 10 s title blocks, apart by triangles and draws a "
+      "picture): 242 draws, 30k triangles: GPU 34.5 ms (2 blocks); 293 draws, 34k triangles: "
+      "GPU 38.2 ms (1 block); 273 draws, 31k triangles: GPU 42.8 ms (1 block)")
 check("no title block: no phases part", phone_shots.phase_words(phone_shots.title_phases("")) == "")
 phone_shots.phone_run.Phone = FakePhone
 err = io.StringIO()

@@ -1826,11 +1826,26 @@ The crack fill still samples SCENE's depth in place (`rd_crack_fill.c` `fillTake
 | in place (the desktop) | inside the window only (never forced there) |
 | copy, buffer | with the depth on every pass, as a54e2f896 has it |
 | local read, the PowerVR class (`rd__profile_powervr`), its self-test passed | inside the window only |
-| local read, any other class (every Adreno class first), before the self-test or after a failed one | with the depth on every pass |
+| local read on OpenGL ES, any class (the Adreno 640's among them), its self-test passed | inside the window only |
+| local read, any other class (every Adreno class first on Vulkan), before the self-test or after a failed one | with the depth on every pass |
 
 No setting; `ICO_RD_STENCIL_PACKED=1` (with the depth everywhere) or `=0` (inside the window only,
 whatever the class and path; the self-test still runs where the renderer runs its self-tests) are
 the tests' switch ([TESTING.md](TESTING.md)).
+
+**OpenGL ES.** OpenGL has no read-only depth attachment and no store op NONE. On the Pixel 4 XL's
+title (late phase, 34k triangles a picture) the Vulkan run's list 3 pass was the fog's read-only
+pass: depth loaded, never stored, the stencil neither loaded nor stored (33.9 MB loaded, 17.2 MB
+stored for list 3 by the 10 s ranked line). OpenGL ES's local path draws the same list in a pass
+that loads and stores depth and stencil (38.1 MB each way; the draw clock's `c L/S d L/S s L/S`
+at 3042 x 1440). The stencil part of that, 4.4 MB each way, is what this cut takes: on OpenGL ES
+the local path takes it on any class where the self-test passes (`scEs`), and
+`ICO_RD_STENCIL_PACKED=1` is the A/B's switch back. The depth's store stays (the crack fill reads
+the depth after the pass, and OpenGL can only invalidate it, which leaves it undefined).
+`rd_gles_stencil_cut_ab` replays the title on llvmpipe's OpenGL ES as the Qualcomm class with the
+store plan's poison: every target the same bytes as without the cut, and stencil stores and loads
+left out (its `--stats` line); with `ICO_GL_FAKE_DRAW_CLOCK=1` the list 3 pass reads
+`s D/D` there.
 
 **The self-test** (`rd__stencil_cut_selftest`, from `rd_fog_selftest` once a renderer, after the
 fog's path is chosen and the other self-tests; nothing runs where the class or the path keeps the
