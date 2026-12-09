@@ -720,6 +720,8 @@ void gl_cmd_backend_draw(void);
  * else whole pixels, a fraction logged once).  gl_es_read_shutdown: its
  * objects, the context current. */
 bool gl_es_depth_draw(GLuint depthTex, uint32_t w, uint32_t h);
+/* gl_es_read.c: the storage read self-test (OpenGL ES), logged */
+void gl_es_storage_read_test(uint32_t presentNo);
 void gl_es_read_impl(GLenum *format, GLenum *type);
 bool gl_es_read_colour(RhiFormat f, int32_t x, int32_t y, uint32_t w, uint32_t h, void *dst,
                        size_t dstPitch);

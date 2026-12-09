@@ -310,3 +310,183 @@ void gl_es_read_shutdown(void)
     }
     memset(&s_r, 0, sizeof(s_r));
 }
+
+/* ---------------------------------------- the storage read self-test
+ * OpenGL ES (the Pixel 4 XL's streaks, rc5 and rc7: a family of triangles
+ * at the title's fly-by stretched into parallel streaks, as from corners
+ * read from the wrong place): what the vertex stage reads from a storage
+ * block bound on a buffer the CPU writes through the game's own mapping
+ * (glBufferStorage with GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT |
+ * GL_MAP_COHERENT_BIT, gl_resource.c), checked against what was written.
+ * Three rounds on a ring of two 64 KB segments: a pattern into segment 0
+ * drawn and read back; a second into segment 1 with no wait (the ring
+ * moving on while the GPU may still hold the first); a third into segment
+ * 0 again after a fence (the ring wrapped).  Each value drawn as a point
+ * into a 64 x 64 R32UI target by a vertex shader that reads it
+ * (gl_VertexID's slot), then read back.  At the first present and at the
+ * 600th (after the game's own rings have wrapped many times); logged
+ *   storage read self-test (at present N): 3 rounds of 4096 values through
+ *   a vertex-stage storage block on a persistent coherent mapping: the
+ *   same | round R: K of 4096 differ, the first at slot S: read X for Y */
+#define GL_SRT_W 64
+#define GL_SRT_N (GL_SRT_W * GL_SRT_W)
+#define GL_SRT_SEG 65536u
+
+static const char s_srtVs[] =
+    "#version 310 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "layout(std430, binding = 0) readonly buffer B { uint v[]; } b;\n"
+    "flat out highp uint c;\n"
+    "void main()\n"
+    "{\n"
+    "    int i = gl_VertexID;\n"
+    "    vec2 p = (vec2(float(i % 64), float(i / 64)) + 0.5) / 32.0 - 1.0;\n"
+    "    gl_Position = vec4(p, 0.0, 1.0);\n"
+    "    gl_PointSize = 1.0;\n"
+    "    c = b.v[i];\n"
+    "}\n";
+static const char s_srtFs[] = "#version 310 es\n"
+                              "precision highp float;\n"
+                              "precision highp int;\n"
+                              "flat in highp uint c;\n"
+                              "layout(location = 0) out highp uvec4 o;\n"
+                              "void main() { o = uvec4(c, 0u, 0u, 1u); }\n";
+
+static uint32_t gl_srt_value(int round, int i)
+{
+    return 0x9E3779B9u * (uint32_t)(i + 1) ^ (0x5A5A0000u + (uint32_t)round * 0x01010101u);
+}
+
+void gl_es_storage_read_test(uint32_t presentNo)
+{
+    if (!gl_profile_es() || g_gl.lost || !glf.BufferStorage || !glf.MapBufferRange ||
+        !glf.BindBufferRange || !glf.ReadPixels) {
+        return;
+    }
+    const char *bad = NULL;
+    const GLuint vs = gl_es_program(GL_VERTEX_SHADER, s_srtVs, "storage read test vertex");
+    const GLuint fs =
+        vs ? gl_es_program(GL_FRAGMENT_SHADER, s_srtFs, "storage read test fragment") : 0u;
+    GLuint ppo = 0, vao = 0, tex = 0, fbo = 0, buf = 0;
+    uint32_t *map = NULL;
+    uint32_t *back = malloc((size_t)GL_SRT_N * 16u);
+    char result[256] = "the same";
+    if (!vs || !fs || !back) {
+        bad = "its programs not made (the line above) or no memory";
+    }
+    if (!bad) {
+        gl_cmd_backend_draw();
+        glf.GenProgramPipelines(1, &ppo);
+        glf.UseProgramStages(ppo, GL_VERTEX_SHADER_BIT, vs);
+        glf.UseProgramStages(ppo, GL_FRAGMENT_SHADER_BIT, fs);
+        glf.GenVertexArrays(1, &vao);
+        glf.ActiveTexture(GL_TEXTURE0);
+        glf.GenTextures(1, &tex);
+        glf.BindTexture(GL_TEXTURE_2D, tex);
+        glf.TexStorage2D(GL_TEXTURE_2D, 1, GL_R32UI, GL_SRT_W, GL_SRT_W);
+        glf.BindTexture(GL_TEXTURE_2D, 0);
+        glf.GenFramebuffers(1, &fbo);
+        glf.BindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glf.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        const GLenum db = GL_COLOR_ATTACHMENT0;
+        glf.DrawBuffers(1, &db);
+        glf.ReadBuffer(GL_COLOR_ATTACHMENT0);
+        if (glf.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            bad = "its R32UI target incomplete";
+        }
+        glf.GenBuffers(1, &buf);
+        glf.BindBuffer(GL_COPY_WRITE_BUFFER, buf);
+        const GLbitfield fl = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+        glf.BufferStorage(GL_COPY_WRITE_BUFFER, 2 * GL_SRT_SEG, NULL, fl);
+        map = (uint32_t *)glf.MapBufferRange(GL_COPY_WRITE_BUFFER, 0, 2 * GL_SRT_SEG, fl);
+        glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        if (!map && !bad) {
+            bad = "its buffer not mapped";
+        }
+    }
+    int differ = 0;
+    for (int round = 0; round < 3 && !bad; round++) {
+        const uint32_t seg = round == 1 ? 1u : 0u;
+        if (round == 2) {
+            GLsync f = glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (f) {
+                glf.ClientWaitSync(f, GL_SYNC_FLUSH_COMMANDS_BIT, 2000000000ull);
+                glf.DeleteSync(f);
+            }
+        }
+        uint32_t *w = map + seg * (GL_SRT_SEG / 4u);
+        /* the tests' ICO_GL_FAKE_STORAGE_STALE=1: round 3's writes left out,
+           as a driver that reads the wrapped segment's older bytes */
+        const char *stale = getenv("ICO_GL_FAKE_STORAGE_STALE");
+        for (int i = 0; i < GL_SRT_N && !(round == 2 && stale && stale[0] == '1'); i++) {
+            w[i] = gl_srt_value(round, i);
+        }
+        glf.BindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glf.Viewport(0, 0, GL_SRT_W, GL_SRT_W);
+        glf.Disable(GL_SCISSOR_TEST);
+        const GLuint zero[4] = {0, 0, 0, 0};
+        glf.ClearBufferuiv(GL_COLOR, 0, zero);
+        glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, buf, (GLintptr)(seg * GL_SRT_SEG),
+                            (GLsizeiptr)(GL_SRT_N * 4));
+        glf.BindProgramPipeline(ppo);
+        glf.BindVertexArray(vao);
+        glf.DrawArrays(GL_POINTS, 0, GL_SRT_N);
+        glf.BindVertexArray(0);
+        glf.ReadPixels(0, 0, GL_SRT_W, GL_SRT_W, GL_RGBA_INTEGER, GL_UNSIGNED_INT, back);
+        int n = 0, first = -1;
+        for (int i = 0; i < GL_SRT_N; i++) {
+            if (back[i * 4] != gl_srt_value(round, i)) {
+                first = first < 0 ? i : first;
+                n++;
+            }
+        }
+        if (n && !differ) {
+            snprintf(result, sizeof result,
+                     "round %d (%s): %d of %d differ, the first at slot %d: read 0x%08x for "
+                     "0x%08x%s",
+                     round + 1,
+                     round == 0   ? "segment 0"
+                     : round == 1 ? "segment 1, no wait"
+                                  : "segment 0 again after a fence",
+                     n, GL_SRT_N, first, back[first * 4], gl_srt_value(round, first),
+                     round == 2 && back[first * 4] == gl_srt_value(0, first)
+                         ? " (the segment's value from round 1: stale)"
+                         : "");
+        }
+        differ += n;
+    }
+    const GLenum err = glf.GetError();
+    if (buf) {
+        glf.DeleteBuffers(1, &buf); /* unmapped with it */
+    }
+    if (fbo) {
+        glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        glf.DeleteFramebuffers(1, &fbo);
+    }
+    if (tex) {
+        glf.DeleteTextures(1, &tex);
+    }
+    if (vao) {
+        glf.DeleteVertexArrays(1, &vao);
+    }
+    if (ppo) {
+        glf.DeleteProgramPipelines(1, &ppo);
+    }
+    if (vs) {
+        glf.DeleteProgram(vs);
+    }
+    if (fs) {
+        glf.DeleteProgram(fs);
+    }
+    free(back);
+    glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, 0, 0, 0); /* no BindBufferBase on ES here */
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    gl_cmd_backend_draw();
+    GL_LOG("storage read self-test (at present %u): 3 rounds of %d values through a vertex-stage "
+           "storage block on a persistent coherent mapping: %s",
+           presentNo, GL_SRT_N, bad ? bad : result);
+    if (err != GL_NO_ERROR) {
+        GL_LOG("storage read self-test: GL error 0x%04x", (unsigned)err);
+    }
+}

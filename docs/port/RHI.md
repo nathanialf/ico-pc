@@ -2545,7 +2545,8 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_VENDOR_ID` | OpenGL ES: a hex vendor id in place of the driver's (`5143`: Qualcomm's tile-based rows on llvmpipe) |
 | `ICO_GL_FAKE_INVALIDATE` | `clear`: a pass's DONT_CARE stores cleared to values no picture holds instead of invalidated |
 | `ICO_GL_FAKE_STENCIL_VIEW` | `refused`: the stencil view asked in a colour format, which the driver refuses as a driver without views of a depth-stencil storage does (the start's probe and a texture's creation) |
-| `ICO_GL_FAKE_DUAL_LOST` | OpenGL ES: the named fragment modules (comma-separated, `*` every one) write their first output as their second, so the blend reads the first output's colour as the second source, as the Adreno 640's driver drew `sprite_ps`'s draws in the flat self-test (`rd_gles_dual_lost`) |
+| `ICO_GL_FAKE_DUAL_LOST` | OpenGL ES: the named fragment modules (comma-separated, `*` every one) write their first output as their second, so the blend reads the first output's colour as the second source, as the Adreno 640's driver drew the flat self-test's reference draw (`rd_blend_selftest_gles_dual_lost`) |
+| `ICO_GL_FAKE_STORAGE_STALE` | OpenGL ES: 1 leaves out the storage read self-test's third round of writes, so it reads the wrapped segment's older values (`rhi_gles_storage_read_stale`) |
 | `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |

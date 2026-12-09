@@ -1799,7 +1799,9 @@ rd_gles_ab_fall 67.88  # estimate: this suite's rd_gles_ab line x 1.04 (36.4 s l
 rhi_gles_buffer_copies 0.20  # estimate: by hand (ESFALL), rhi_gl_test without GL_EXT_buffer_storage, 0.19 s locally
 rhi_gles_stencil_view_refused 0.25  # estimate: by hand (ESPIX), rhi_gl_test with the stencil view refused, 0.22 s locally
 rhi_gles_compile_thread_egl 0.30  # estimate: by hand (ESPIX), rhi_gl_bincache_run_test with no hidden window, 0.27 s locally
-rd_gles_dual_lost 19.00  # estimate: 5 s local (ESPIX, hand-built, llvmpipe, fx-title-0300 at 2x) x 3.80, as rd_fog_gles_tiler; not yet in CI
+rd_blend_selftest_gles_dual_lost 5.00  # estimate: 2 s locally (ESPIX, hand-built, llvmpipe): rd_blend_selftest_test fixed on OpenGL ES
+rhi_gles_storage_read 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
+rhi_gles_storage_read_stale 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_gl_calls 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_compile_hold_order 3.50  # estimate: 3 s locally (ESPIX, hand-built, llvmpipe): a 2 s start-up hold, then l's 0.5 s
 shaders_glsl_es_noperspective 7.36  # estimate: this suite's shaders_glsl_es line x 190/409 (the texts it compiles; ESFALL, cold-cache compiles 12-13 s for all 409 locally), not yet in CI

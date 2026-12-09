@@ -346,7 +346,11 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   (`ICO_GL_FAKE_STENCIL_VIEW=refused`, a driver that refuses the view) checks the limit off from
   the start with no debug output error. `rhi_gles_gl_calls` (`ICO_GL_FAKE_CALLS_MS=0`, the GL
   calls' line at every picture) wants the swapchain cell's presents to write the render thread's
-  GL calls by class with a read-back counted.
+  GL calls by class with a read-back counted. `rhi_gles_storage_read` wants the storage read
+  self-test's line at the first present "the same" (`gl_es_read.c`: three rounds of 4096 values
+  written through a persistent coherent mapping and read by the vertex stage from a storage block,
+  the third after a fence on the wrapped segment); `rhi_gles_storage_read_stale`
+  (`ICO_GL_FAKE_STORAGE_STALE=1`) wants round 3 named with the stale values.
   The MSAA cell is skipped on ES (its resolve shader has no ES text).
 - `rhi_gles_refused.cmake` (`rhi_gles_refused`): `rhi_gl_test` on the ES profile with
   `GL_EXT_clip_control` and `GL_NV_shader_noperspective_interpolation` read away: exit 77, the

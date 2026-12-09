@@ -2098,7 +2098,31 @@ static void gl_es_audit_dual_note(const GlPipeline *p, const GlRaster *h, const 
 static struct {
     uint64_t n[GL_CALL_COUNT], ns[GL_CALL_COUNT];
     uint64_t since, pictures, waits0, waitNs0, swaps0, swapNs0;
+    /* the uploads apart: [0] buffer to buffer, [1] buffer to texture */
+    uint64_t upN[2], upBytes[2], upNs[2];
+    uint64_t worstNs, worstBytes;
+    uint32_t worstW, worstH;
+    int worstKind;
 } s_calls;
+
+/* an upload's share of the 10 s line (OpenGL ES) */
+static void gl_calls_upload(int kind, uint64_t t0, uint64_t bytes, uint32_t w, uint32_t h)
+{
+    if (!t0) {
+        return;
+    }
+    const uint64_t ns = gl_now_ns() - t0;
+    s_calls.upN[kind]++;
+    s_calls.upBytes[kind] += bytes;
+    s_calls.upNs[kind] += ns;
+    if (ns > s_calls.worstNs) {
+        s_calls.worstNs = ns;
+        s_calls.worstBytes = bytes;
+        s_calls.worstW = w;
+        s_calls.worstH = h;
+        s_calls.worstKind = kind;
+    }
+}
 
 uint64_t gl_calls_begin(void)
 {
@@ -2153,6 +2177,14 @@ void gl_calls_picture(void)
         (double)(g_gl.fenceWaitNs - s_calls.waitNs0) / 1e6 / pics,
         (double)(g_gl.presents - s_calls.swaps0) / pics,
         (double)(g_gl.presentNs - s_calls.swapNs0) / 1e6 / pics);
+    GL_LOG("GL calls' uploads apart, a picture's mean: buffer to buffer %.1f (%.1f KB, %.2f ms), "
+           "buffer to texture %.1f (%.1f KB, %.2f ms); the slowest in the 10 s %.2f ms, %s of "
+           "%.1f KB (%ux%u)",
+           (double)s_calls.upN[0] / pics, (double)s_calls.upBytes[0] / 1024.0 / pics,
+           (double)s_calls.upNs[0] / 1e6 / pics, (double)s_calls.upN[1] / pics,
+           (double)s_calls.upBytes[1] / 1024.0 / pics, (double)s_calls.upNs[1] / 1e6 / pics,
+           (double)s_calls.worstNs / 1e6, s_calls.worstKind ? "a texture region" : "a buffer range",
+           (double)s_calls.worstBytes / 1024.0, s_calls.worstW, s_calls.worstH);
     s_calls.since = 0; /* the next present starts the next 10 s */
 }
 
@@ -2161,6 +2193,7 @@ void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, R
 {
     const uint64_t t = gl_calls_begin();
     gl_copy_buffer_body(cl, src, srcOffset, dst, dstOffset, size);
+    gl_calls_upload(0, t, size, 0, 0);
     gl_calls_end(GL_CALL_UPLOAD, t);
 }
 
@@ -2169,6 +2202,7 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
 {
     const uint64_t t = gl_calls_begin();
     gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
+    gl_calls_upload(1, t, (uint64_t)rowPitch * region.h, region.w, region.h);
     gl_calls_end(GL_CALL_UPLOAD, t);
 }
 

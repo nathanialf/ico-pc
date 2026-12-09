@@ -1429,6 +1429,25 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_gl_calls PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_CALLS_MS=0"
                                  LABELS "rhi;gles")
+            # rhi_gles_storage_read: the swapchain cell's first present runs
+            # the storage read self-test (gl_es_read.c): its line "the same";
+            # rhi_gles_storage_read_stale with its round 3 writes left out
+            # (ICO_GL_FAKE_STORAGE_STALE=1): the stale values named
+            add_test(NAME rhi_gles_storage_read
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_storage_read
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=storage read self-test \\(at present 1\\): 3 rounds of 4096 values through a vertex-stage storage block on a persistent coherent mapping: the same"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_storage_read PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2" LABELS "rhi;gles")
+            add_test(NAME rhi_gles_storage_read_stale
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_storage_read_stale
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=storage read self-test \\(at present 1\\): .*round 3 \\(segment 0 again after a fence\\): 4096 of 4096 differ, the first at slot 0: .*stale"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_storage_read_stale PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_STORAGE_STALE=1"
+                                 LABELS "rhi;gles")
             # rhi_gles_bincache_run: rhi_gl_bincache_run on the OpenGL ES
             # profile, where the programs kept include the padded ones the
             # pipelines link for their stages' varyings (six, not four); no

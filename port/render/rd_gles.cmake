@@ -129,25 +129,20 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
     if(TEST rd_raw)
         ico_rd_gles_twin(rd_raw _gles_nodual "ICO_GL_FAKE_NO_EXT=GL_EXT_blend_func_extended")
     endif()
-    # rd_gles_dual_lost: a driver that blends sprite_ps's draws with the
-    # second source equal to the first output (the Adreno 640's flat
-    # self-test bands, ICO_GL_FAKE_DUAL_LOST=sprite_ps, gl_resource.c): the
-    # flat self-test's band 0 seen, the two-pass blend planned and passing
-    # (rd_flat_hw.c fhDualRetry), on the title's fixture at Enhanced 2x;
-    # the driver's outputs line for sprite_ps (index 1 present)
-    if(TARGET rd_replay_tool AND TARGET rd_fixture_tool)
-        add_test(NAME rd_gles_dual_lost
-                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                         "-DARGS=%FIXTURE%|${CMAKE_CURRENT_BINARY_DIR}/rd_gles_dual_lost.png|--enhanced|--resolution|2x|--stats"
-                         -DFIXTURE=fx-title-0300 -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
-                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles_dual_lost"
-                         "-DEXPECT=rd: blend: two-pass blend planned for the run: the flat self-test passed under it"
-                         "-DEXPECT2=dual-source outputs: sprite_ps, fragment program [0-9]+ \\(the shader's own\\): 2 outputs \\(location 0 index 0, location 0 index 1\\)"
-                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_crack.cmake")
-        set_tests_properties(rd_gles_dual_lost PROPERTIES
+    # rd_blend_selftest_gles_dual_lost: the blend self-test on OpenGL ES with
+    # every sprite_ps draw's second source equal to its first output
+    # (ICO_GL_FAKE_DUAL_LOST=sprite_ps, gl_resource.c): the run-wide fault
+    # is caught and the two-pass blend kept (the Adreno 640's flat self-test
+    # arm showed the same blend on one draw, its game draws did not)
+    if(TARGET rd_blend_selftest_test)
+        add_test(NAME rd_blend_selftest_gles_dual_lost
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_blend_selftest_gles_dual_lost
+                         "-DCMD=$<TARGET_FILE:rd_blend_selftest_test>$<SEMICOLON>fixed"
+                         "-DREGEX=self-test: fixed-function fail [0-9]+ -> two-pass ok 1"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_blend_selftest_gles_dual_lost PROPERTIES
                              ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_DUAL_LOST=sprite_ps"
-                             LABELS "gl;gles" TIMEOUT 600)
+                             LABELS "gl;gles" TIMEOUT 300)
     endif()
     # no texture views: the UINT views and the stencil read off (the
     # profile's own words)

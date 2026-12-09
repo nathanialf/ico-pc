@@ -236,6 +236,9 @@ void rhi_present(void)
     g_gl.presentNs += gl_now_ns() - t0; /* RhiStats */
     g_gl.presents++;
     gl_calls_picture(); /* OpenGL ES's GL calls by class, every 10 s */
+    if (gl_profile_es() && (g_gl.presents == 1u || g_gl.presents == 600u)) {
+        gl_es_storage_read_test((uint32_t)g_gl.presents); /* gl_es_read.c */
+    }
     if (!swapped) {
         static uint32_t s_failed;
         if (gl_log_rate(&s_failed)) {

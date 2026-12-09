@@ -737,7 +737,6 @@ static void fhBand(RhiCommandList cl, const FhCase *c, uint32_t b, int k, bool s
 
 static void fhBandsNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2]);
 static void fhWordsNote(const RdDrawPass *dp, int np);
-static bool fhDualRetry(const char *badWords);
 
 static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, uint8_t got[4],
                   uint8_t want[4], uint64_t *texels)
@@ -1025,8 +1024,16 @@ bool rd__flat_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_FLAT_HW=sabotage)" : "");
-        if (s_fh.dualLost && !sabotage && fhDualRetry(s_fh.words)) {
-            return s_fh.test == 1; /* run again under the two-pass blend: passed */
+        if (s_fh.dualLost && !sabotage) {
+            /* the reference arm alone: the game's own one-pass draws are the
+               blend self-test's to judge (rd_blend_selftest.c), which passed
+               through the same sprite_ps on the Adreno 640, and the game's
+               pictures there matched Vulkan's with the one-pass blend (rc6);
+               so no run-wide two-pass blend for this arm */
+            rd__log("flat: self-test band 0: sprite_ps's reference draw blended with the second "
+                    "source equal to the first output (the destination's colour kept, As "
+                    "written); the flat entry stays off, the one-pass blend kept (the blend "
+                    "self-test judges the game's draws)");
         }
     }
     stateNote();
@@ -1100,40 +1107,4 @@ static void fhWordsNote(const RdDrawPass *dp, int np)
                 j + 1, np, cb.mode[0], cb.mode[1], cb.mode[2], cb.mode[3], cb.blend[0], cb.blend[1],
                 cb.blend[2]);
     }
-}
-
-/* A device whose sprite_ps draws blend with the second source equal to the
- * first output (band 0: the destination's colour kept, As written, while
- * sprite_flat_ps blended the same words; the Adreno 640 on Qualcomm's
- * OpenGL ES driver V@0490.0, its bands 0-2 matched by the tests' fake
- * ICO_GL_FAKE_DUAL_LOST, gl_resource.c) draws the game's LERPs wrong
- * through it.  The two-pass blend (the _nodual modules, no
- * second output: rd_set_no_dual, the path a driver without dual-source
- * blending takes) is planned and the self-test run again under it; kept
- * where it passes, else the one-pass blend again.  Once a run */
-static bool fhDualRetry(const char *badWords)
-{
-    static bool tried;
-    if (tried || rd_no_dual() || !g_rd.hasDevice || !rhi_limits()->dualSourceBlend) {
-        return false;
-    }
-    tried = true;
-    char was[240];
-    snprintf(was, sizeof was, "%s", badWords);
-    if (!rd_set_no_dual(true)) {
-        return false;
-    }
-    rd__log("blend: the device blended sprite_ps's draws with the second source equal to the "
-            "first output (flat self-test band 0: %s): the two-pass blend (the _nodual modules) "
-            "tried",
-            was);
-    s_fh.dualLost = false;
-    const bool ok = rd__flat_hw_selftest();
-    if (!ok) {
-        rd_set_no_dual(false);
-        rd__log("blend: the two-pass blend failed the flat self-test too: the one-pass blend kept");
-        return false;
-    }
-    rd__log("blend: two-pass blend planned for the run: the flat self-test passed under it");
-    return true;
 }
