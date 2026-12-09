@@ -490,3 +490,293 @@ void gl_es_storage_read_test(uint32_t presentNo)
         GL_LOG("storage read self-test: GL error 0x%04x", (unsigned)err);
     }
 }
+
+/* ----------------------------------------- the record copy self-test
+ * OpenGL ES (the Pixel 4 XL's streaks, rc8: a picture either the same as
+ * Vulkan's or with one family of triangles stretched, picture by picture,
+ * while the storage read self-test above passed).  The VU pre-pass's
+ * record on OpenGL ES (rd_replay_vu.c, "3 render targets copied") is drawn
+ * into RGBA32UI targets in row passes, each pass begun with the targets
+ * invalidated (its load DONT_CARE) and its rows copied into the frame
+ * slot's buffer by glReadPixels into a pixel pack buffer, which the main
+ * draws' vertex stage then reads through a storage block.  The same here,
+ * GL_RC_PICS pictures in a row with no wait, the frame slots' two buffers
+ * in turn: a pattern drawn into a 1024 x 64 RGBA32UI target in two row
+ * passes (rows 0-31, then 32-63 after the target invalidated), each
+ * pass's rows copied into the slot's buffer, then 65536 points whose
+ * vertex stage reads the buffer drawn into an R32UI target and copied into
+ * a pack buffer of the picture's own; all read at the end.  Two arms:
+ * without a barrier (the backend's way so far), and with
+ * glMemoryBarrier(GL_ALL_BARRIER_BITS) after each copy.  Where the first
+ * differs and the second does not, every copy of a texture into a buffer
+ * takes the barrier from then on (g_gl.esPackBarrier, logged).  The ES
+ * specification asks no barrier there (glMemoryBarrier orders shader
+ * writes; a pack is an ordinary command), so a difference is the
+ * driver's.  Logged:
+ *   record copy self-test (at present N): ...: without a barrier: the same
+ *   | P of 8 pictures differ, the first picture p slot s: read X for Y
+ *   (the value of picture q) ; with a barrier after each copy: ... */
+#define GL_RC_W 1024
+#define GL_RC_H 64
+#define GL_RC_N (GL_RC_W * GL_RC_H)
+#define GL_RC_OUT 256
+#define GL_RC_PICS 8
+
+static const char s_rcFillVs[] = "#version 310 es\n"
+                                 "void main()\n"
+                                 "{\n"
+                                 "    vec2 p = vec2(float((gl_VertexID & 1) * 4 - 1),\n"
+                                 "                  float((gl_VertexID & 2) * 2 - 1));\n"
+                                 "    gl_Position = vec4(p, 0.0, 1.0);\n"
+                                 "}\n";
+static const char s_rcFillFs[] = "#version 310 es\n"
+                                 "precision highp float;\n"
+                                 "precision highp int;\n"
+                                 "layout(location = 0) uniform highp uint pic;\n"
+                                 "layout(location = 0) out highp uvec4 o;\n"
+                                 "void main()\n"
+                                 "{\n"
+                                 "    uvec2 q = uvec2(gl_FragCoord.xy);\n"
+                                 "    uint p = (q.y * 1024u + q.x) * 2654435761u + pic * 40503u;\n"
+                                 "    o = uvec4(p, p ^ 0xA5A5A5A5u, p * 3u, pic);\n"
+                                 "}\n";
+static const char s_rcReadVs[] =
+    "#version 310 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "layout(std430, binding = 0) readonly buffer B { uvec4 v[]; } b;\n"
+    "flat out highp uint c;\n"
+    "void main()\n"
+    "{\n"
+    "    int i = gl_VertexID;\n"
+    "    vec2 p = (vec2(float(i % 256), float(i / 256)) + 0.5) / 128.0 "
+    "- 1.0;\n"
+    "    gl_Position = vec4(p, 0.0, 1.0);\n"
+    "    gl_PointSize = 1.0;\n"
+    "    uvec4 t = b.v[i];\n"
+    "    c = t.x + t.y * 3u + t.z * 5u + t.w * 7u;\n"
+    "}\n";
+
+static uint32_t gl_rc_value(uint32_t pic, uint32_t i)
+{
+    const uint32_t p = i * 2654435761u + pic * 40503u;
+    return p + (p ^ 0xA5A5A5A5u) * 3u + p * 3u * 5u + pic * 7u;
+}
+
+typedef struct GlRcArm {
+    int bad, firstPic, firstSlot;
+    uint32_t got, want, fromPic; /* fromPic: ~0u none matched */
+} GlRcArm;
+
+/* one arm: GL_RC_PICS pictures, then every result read; false: not run */
+static bool gl_rc_arm(bool barrier, GLuint fillFs, GLuint fill, GLuint read, GLuint vao,
+                      const GLuint *fbo, const GLuint *slotBuf, uint32_t *back, GlRcArm *a)
+{
+    const GLuint fboPat = fbo[0], fboOut = fbo[1];
+    GLuint packs[GL_RC_PICS] = {0};
+    const GLsizeiptr outBytes = (GLsizeiptr)GL_RC_OUT * GL_RC_OUT * 16;
+    glf.GenBuffers(GL_RC_PICS, packs);
+    const char *stale = getenv("ICO_GL_FAKE_RECORD_STALE");
+    for (uint32_t pic = 0; pic < GL_RC_PICS; pic++) {
+        const GLuint buf = slotBuf[pic & 1u];
+        glf.ProgramUniform1ui(fillFs, 0, pic); /* the picture's own number */
+        glf.BindFramebuffer(GL_FRAMEBUFFER, fboPat);
+        glf.Viewport(0, 0, GL_RC_W, GL_RC_H);
+        glf.Enable(GL_SCISSOR_TEST);
+        glf.BindProgramPipeline(fill);
+        glf.BindVertexArray(vao);
+        for (int half = 0; half < 2; half++) {
+            const GLenum att = GL_COLOR_ATTACHMENT0;
+            glf.InvalidateFramebuffer(GL_FRAMEBUFFER, 1, &att); /* the load's DONT_CARE */
+            glf.Scissor(0, half * (GL_RC_H / 2), GL_RC_W, GL_RC_H / 2);
+            glf.DrawArrays(GL_TRIANGLES, 0, 3);
+            /* the tests' ICO_GL_FAKE_RECORD_STALE=1: picture 3's copies
+               left out without the barrier (its slot keeps picture 1's) */
+            if (!barrier && stale && stale[0] == '1' && pic == 3u) {
+                continue;
+            }
+            glf.BindBuffer(GL_PIXEL_PACK_BUFFER, buf);
+            glf.PixelStorei(GL_PACK_ROW_LENGTH, GL_RC_W);
+            glf.ReadPixels(0, half * (GL_RC_H / 2), GL_RC_W, GL_RC_H / 2, GL_RGBA_INTEGER,
+                           GL_UNSIGNED_INT,
+                           (void *)(uintptr_t)((size_t)half * (GL_RC_H / 2) * GL_RC_W * 16u));
+            glf.PixelStorei(GL_PACK_ROW_LENGTH, 0);
+            glf.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            if (barrier) {
+                glf.MemoryBarrier(GL_ALL_BARRIER_BITS);
+            }
+        }
+        glf.Disable(GL_SCISSOR_TEST);
+        glf.BindFramebuffer(GL_FRAMEBUFFER, fboOut);
+        glf.Viewport(0, 0, GL_RC_OUT, GL_RC_OUT);
+        const GLuint zero[4] = {0, 0, 0, 0};
+        glf.ClearBufferuiv(GL_COLOR, 0, zero);
+        glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, buf, 0, (GLsizeiptr)GL_RC_N * 16);
+        glf.BindProgramPipeline(read);
+        glf.DrawArrays(GL_POINTS, 0, GL_RC_N);
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, packs[pic]);
+        glf.BufferData(GL_PIXEL_PACK_BUFFER, outBytes, NULL, GL_STREAM_READ);
+        glf.ReadPixels(0, 0, GL_RC_OUT, GL_RC_OUT, GL_RGBA_INTEGER, GL_UNSIGNED_INT, NULL);
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    }
+    glf.BindVertexArray(0);
+    bool ok = true;
+    memset(a, 0, sizeof *a);
+    a->firstPic = -1;
+    for (uint32_t pic = 0; pic < GL_RC_PICS && ok; pic++) {
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, packs[pic]);
+        const uint32_t *m = glf.MapBufferRange(GL_PIXEL_PACK_BUFFER, 0, outBytes, GL_MAP_READ_BIT);
+        if (!m) {
+            ok = false;
+        } else {
+            memcpy(back, m, (size_t)outBytes);
+            glf.UnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            int n = 0, first = -1;
+            for (uint32_t i = 0; i < GL_RC_N; i++) {
+                if (back[i * 4] != gl_rc_value(pic, i)) {
+                    first = first < 0 ? (int)i : first;
+                    n++;
+                }
+            }
+            if (n) {
+                a->bad++;
+            }
+            if (n && a->firstPic < 0) {
+                a->firstPic = (int)pic;
+                a->firstSlot = first;
+                a->got = back[first * 4];
+                a->want = gl_rc_value(pic, (uint32_t)first);
+                a->fromPic = ~0u;
+                for (uint32_t q = 0; q < GL_RC_PICS; q++) {
+                    if (q != pic && a->got == gl_rc_value(q, (uint32_t)first)) {
+                        a->fromPic = q;
+                    }
+                }
+            }
+        }
+        glf.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    }
+    glf.DeleteBuffers(GL_RC_PICS, packs);
+    return ok;
+}
+
+static void gl_rc_words(const GlRcArm *a, bool ran, char *out, size_t n)
+{
+    if (!ran) {
+        snprintf(out, n, "not read (a result buffer not mapped)");
+    } else if (!a->bad) {
+        snprintf(out, n, "the same");
+    } else {
+        char from[48] = "";
+        if (a->fromPic != ~0u) {
+            snprintf(from, sizeof from, " (picture %u's value)", a->fromPic);
+        }
+        snprintf(out, n,
+                 "%d of %d pictures differ, the first picture %d slot %d: read 0x%08x for "
+                 "0x%08x%s",
+                 a->bad, GL_RC_PICS, a->firstPic, a->firstSlot, a->got, a->want, from);
+    }
+}
+
+void gl_es_record_copy_test(uint32_t presentNo)
+{
+    if (!gl_profile_es() || g_gl.lost || !glf.MemoryBarrier || !glf.ProgramUniform1ui ||
+        !glf.InvalidateFramebuffer) {
+        return;
+    }
+    GLuint fvs = gl_es_program(GL_VERTEX_SHADER, s_rcFillVs, "record copy test fill vertex");
+    GLuint ffs =
+        fvs ? gl_es_program(GL_FRAGMENT_SHADER, s_rcFillFs, "record copy test fill fragment") : 0u;
+    GLuint rvs =
+        ffs ? gl_es_program(GL_VERTEX_SHADER, s_rcReadVs, "record copy test read vertex") : 0u;
+    GLuint rfs =
+        rvs ? gl_es_program(GL_FRAGMENT_SHADER, s_srtFs, "record copy test read fragment") : 0u;
+    uint32_t *back = malloc((size_t)GL_RC_OUT * GL_RC_OUT * 16u);
+    if (!rfs || !back) {
+        GL_LOG("record copy self-test (at present %u): not run (its programs not made: the line "
+               "above, or no memory)",
+               presentNo);
+        free(back);
+        const GLuint made[4] = {fvs, ffs, rvs, rfs};
+        for (int k = 0; k < 4; k++) {
+            if (made[k]) {
+                glf.DeleteProgram(made[k]);
+            }
+        }
+        return;
+    }
+    gl_cmd_backend_draw();
+    GLuint fill = 0, read = 0, vao = 0, tex[2] = {0, 0}, fbo[2] = {0, 0}, slotBuf[2] = {0, 0};
+    glf.GenProgramPipelines(1, &fill);
+    glf.UseProgramStages(fill, GL_VERTEX_SHADER_BIT, fvs);
+    glf.UseProgramStages(fill, GL_FRAGMENT_SHADER_BIT, ffs);
+    glf.GenProgramPipelines(1, &read);
+    glf.UseProgramStages(read, GL_VERTEX_SHADER_BIT, rvs);
+    glf.UseProgramStages(read, GL_FRAGMENT_SHADER_BIT, rfs);
+    glf.GenVertexArrays(1, &vao);
+    glf.ActiveTexture(GL_TEXTURE0);
+    glf.GenTextures(2, tex);
+    glf.GenFramebuffers(2, fbo);
+    bool complete = true;
+    for (int k = 0; k < 2; k++) {
+        glf.BindTexture(GL_TEXTURE_2D, tex[k]);
+        glf.TexStorage2D(GL_TEXTURE_2D, 1, k ? GL_R32UI : GL_RGBA32UI, k ? GL_RC_OUT : GL_RC_W,
+                         k ? GL_RC_OUT : GL_RC_H);
+        glf.BindFramebuffer(GL_FRAMEBUFFER, fbo[k]);
+        glf.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[k], 0);
+        const GLenum db = GL_COLOR_ATTACHMENT0;
+        glf.DrawBuffers(1, &db);
+        glf.ReadBuffer(GL_COLOR_ATTACHMENT0);
+        complete =
+            complete && glf.CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    /* the frame slots' record buffers: device memory, no mapping (as
+       gl_resource.c makes a device buffer) */
+    glf.GenBuffers(2, slotBuf);
+    for (int k = 0; k < 2; k++) {
+        glf.BindBuffer(GL_COPY_WRITE_BUFFER, slotBuf[k]);
+        glf.BufferStorage(GL_COPY_WRITE_BUFFER, (GLsizeiptr)GL_RC_N * 16, NULL, 0);
+    }
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    GlRcArm plain, fenced;
+    bool ranPlain = false, ranFenced = false;
+    memset(&plain, 0, sizeof plain);
+    memset(&fenced, 0, sizeof fenced);
+    if (complete) {
+        ranPlain = gl_rc_arm(false, ffs, fill, read, vao, fbo, slotBuf, back, &plain);
+        ranFenced = gl_rc_arm(true, ffs, fill, read, vao, fbo, slotBuf, back, &fenced);
+    }
+    const GLenum err = glf.GetError();
+    glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, 0, 0, 0);
+    glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    glf.DeleteBuffers(2, slotBuf);
+    glf.DeleteFramebuffers(2, fbo);
+    glf.DeleteTextures(2, tex);
+    glf.DeleteVertexArrays(1, &vao);
+    glf.DeleteProgramPipelines(1, &fill);
+    glf.DeleteProgramPipelines(1, &read);
+    glf.DeleteProgram(fvs);
+    glf.DeleteProgram(ffs);
+    glf.DeleteProgram(rvs);
+    glf.DeleteProgram(rfs);
+    free(back);
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    gl_cmd_backend_draw();
+    char w0[160], w1[160];
+    gl_rc_words(&plain, ranPlain, w0, sizeof w0);
+    gl_rc_words(&fenced, ranFenced, w1, sizeof w1);
+    GL_LOG("record copy self-test (at present %u): %d pictures in a row with no wait, each a "
+           "1024x64 RGBA32UI target drawn in two row passes (invalidated at each), each pass's "
+           "rows copied into the frame slot's buffer by glReadPixels into a pixel pack buffer "
+           "(two slots in turn), 65536 values read by the vertex stage from a storage block: "
+           "without a barrier: %s; with glMemoryBarrier(GL_ALL_BARRIER_BITS) after each copy: %s%s",
+           presentNo, GL_RC_PICS, complete ? w0 : "not run (a target incomplete)",
+           complete ? w1 : "not run", err != GL_NO_ERROR ? "; a GL error after it" : "");
+    if (complete && ranPlain && ranFenced && plain.bad && !fenced.bad && !g_gl.esPackBarrier) {
+        g_gl.esPackBarrier = true;
+        GL_LOG("record copy: every copy of a texture into a buffer takes "
+               "glMemoryBarrier(GL_ALL_BARRIER_BITS) from now (the self-test's copies read "
+               "without it differed, with it the same)");
+    }
+}

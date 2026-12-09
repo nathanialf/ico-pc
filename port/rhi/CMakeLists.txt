@@ -1448,6 +1448,26 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_storage_read_stale PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_STORAGE_STALE=1"
                                  LABELS "rhi;gles")
+            # rhi_gles_record_copy: the first present's record copy self-test
+            # (gl_es_read.c) the same in both arms, no barrier taken;
+            # rhi_gles_record_copy_stale (ICO_GL_FAKE_RECORD_STALE=1: one
+            # picture's copies left out without the barrier) wants the arm
+            # named and the barrier taken for the run
+            add_test(NAME rhi_gles_record_copy
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_record_copy
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=record copy self-test \\(at present 1\\): .*without a barrier: the same; with glMemoryBarrier\\(GL_ALL_BARRIER_BITS\\) after each copy: the same"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_record_copy PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2" LABELS "rhi;gles")
+            add_test(NAME rhi_gles_record_copy_stale
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_record_copy_stale
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=without a barrier: 1 of 8 pictures differ, the first picture 3 slot 0: .*\\(picture 1's value\\); with .*: the same.*record copy: every copy of a texture into a buffer takes glMemoryBarrier"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_record_copy_stale PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_RECORD_STALE=1"
+                                 LABELS "rhi;gles")
             # rhi_gles_bincache_run: rhi_gl_bincache_run on the OpenGL ES
             # profile, where the programs kept include the padded ones the
             # pipelines link for their stages' varyings (six, not four); no
