@@ -52,6 +52,7 @@
 #define GLES_CLIP "EXT_clip_control"
 #define GLES_BUF "EXT_buffer_storage"
 #define GLES_PSC "KHR_parallel_shader_compile"
+#define GLES_TBUF "EXT_texture_buffer OES_texture_buffer"
 
 enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
 
@@ -228,6 +229,8 @@ enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
     X(0, GLES_X, GLES_CLIP, PFNGLCLIPCONTROLPROC, ClipControl)                                     \
     X(0, GLES_X, GLES_BUF, PFNGLBUFFERSTORAGEPROC, BufferStorage)                                  \
     X(0, GLES_N, GLES_NONE, PFNGLTEXTUREBARRIERPROC, TextureBarrier)                               \
+    X(0, GLES_32, GLES_TBUF, PFNGLTEXBUFFERPROC, TexBuffer)                                        \
+    X(0, GLES_32, GLES_TBUF, PFNGLTEXBUFFERRANGEPROC, TexBufferRange)                              \
     X(0, GLES_N, GLES_NONE, PFNGLBINDBUFFERSRANGEPROC, BindBuffersRange)                           \
     X(0, GLES_X, GLES_PSC, PFNGLMAXSHADERCOMPILERTHREADSKHRPROC, MaxShaderCompilerThreadsKHR)    \
     /* OpenGL ES's vertex textures' base (gl_es_fall.c; 4.1 core) */                               \

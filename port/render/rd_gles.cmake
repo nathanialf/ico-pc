@@ -351,6 +351,36 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set_tests_properties(rd_gles_ab_targets PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_gles_ab_record_tex: the same with the VU record read through a
+        # buffer texture in the main draws (ICO_RHI_GL_RECORD_TEX=1, gl_es_fall.c)
+        # and rd_gles_ab_buffer_tex with every replaced vertex storage block
+        # read that way (ICO_GL_FAKE_VERTEX_SSBO=0, ICO_RHI_GL_BUFFER_TEX=1: no
+        # vertex texture filled): the same bytes as desktop OpenGL
+        foreach(_v record_tex buffer_tex)
+            file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_${_v}")
+            if(_v STREQUAL "record_tex")
+                set(_env "ICO_RHI_GL_RECORD_TEX=1")
+                set(_re "ICO_RHI_GL_RECORD_TEX=1: the VU record's block in the main draws")
+                set(_forbid "")
+            else()
+                set(_env "ICO_GL_FAKE_VERTEX_SSBO=0$<SEMICOLON>ICO_RHI_GL_BUFFER_TEX=1")
+                set(_re "ICO_RHI_GL_BUFFER_TEX=1: the vertex shaders' replaced storage blocks")
+                set(_forbid "first vertex texture filled")
+            endif()
+            add_test(NAME rd_gles_ab_${_v}
+                     COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                             -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                             "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                             "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
+                             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_${_v}" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                             "-DES_ENV=${_env}"
+                             "-DES_REGEX=${_re}$<SEMICOLON>OpenGL ES replacement ran: the first buffer texture bound"
+                             "-DES_FORBID=${_forbid}"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
+            set_tests_properties(rd_gles_ab_${_v} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 900
+                                 LABELS "gl;gles"
+                                 ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        endforeach()
         # rd_gles_ab_record_check: the in-play record check
         # (rd_plain_ab.h) on OpenGL ES every replay (ICO_RD_RECORD_CHECK=1)
         # on the plain scene (lists/gles_record.txt): the pictures the same

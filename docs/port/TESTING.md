@@ -349,7 +349,10 @@ the vertex text's version);
 `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL and on ES, every target
 byte for byte, the record stored by the vertex shaders on ES and drawn into render targets on
 desktop OpenGL; `rd_gles_ab_targets` does the same with ES's record in render targets
-(`ICO_RD_VU_RECORD=targets`); `rd_gles_ab_record_check` replays `lists/gles_record.txt` with the
+(`ICO_RD_VU_RECORD=targets`), `rd_gles_ab_record_tex` with the VU record read through a buffer
+texture (`ICO_RHI_GL_RECORD_TEX=1`) and `rd_gles_ab_buffer_tex` with every replaced vertex
+storage block read that way (`ICO_GL_FAKE_VERTEX_SSBO=0`, `ICO_RHI_GL_BUFFER_TEX=1`, no vertex
+texture filled); `rd_gles_ab_record_check` replays `lists/gles_record.txt` with the
 in-play record check every replay (`ICO_RD_RECORD_CHECK=1`) and wants every check's words the
 CPU's and unchanged, its `_first` and `_again` twins (`ICO_RD_FAKE_RECORD_CHECK`) the words apart
 and the change reported; `rhi_gles_draw_clock` runs every `rhi_gl_test` cell on OpenGL ES with the draw clock at every

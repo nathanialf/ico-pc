@@ -156,7 +156,12 @@ char *rhi_gl_glsl_es_for_device(char *text, int major, int minor, const char *gp
 enum {
     RHI_GL_ES_FALL_NOPERSPECTIVE = 1u << 0,
     RHI_GL_ES_FALL_VERTEX_BLOCKS = 1u << 1,
-    RHI_GL_ES_FALL_DEPTH_REMAP = 1u << 2
+    RHI_GL_ES_FALL_DEPTH_REMAP = 1u << 2,
+    /* a vertex text's read-only block of type name f->only read through
+     * its texture (the form f->bufferTex names) though the device's vertex
+     * storage blocks suffice: the VU record's reads in the main draws
+     * (ICO_RHI_GL_RECORD_TEX, a release candidate's A/B) */
+    RHI_GL_ES_FALL_ONLY_BLOCK = 1u << 3
 };
 
 typedef struct RhiGlEsFall {
@@ -165,6 +170,14 @@ typedef struct RhiGlEsFall {
     unsigned texShift;     /* the fetch textures' width: 1 << texShift texels */
     unsigned unitBase;     /* the texture unit of binding 0's texture */
     unsigned locationBase; /* the uniform location of binding 0's base */
+    /* the fetches through a buffer texture (usamplerBuffer over the bound
+     * buffer itself, texelFetch(tex, base + i): no copy) in place of the
+     * RGBA32UI 2D texture */
+    bool bufferTex;
+    /* ONLY_BLOCK: the one read-only block of this type name rewritten (the
+     * others kept as storage blocks) where the device's vertex blocks
+     * suffice; NULL none */
+    const char *only;
 } RhiGlEsFall;
 
 typedef struct RhiGlEsFallDone {

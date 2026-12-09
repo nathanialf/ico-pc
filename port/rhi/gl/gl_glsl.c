@@ -663,8 +663,8 @@ static bool fall_np_line(FallText *o, const char *line, size_t len, bool vertex,
  * buffer X { uvec4 _m0[]; } name;` recorded and cut from the text into o,
  * replaced by its texture, base and fetch helper (f: units, locations,
  * width).  Returns the blocks, -1 on a form the rewrite does not know. */
-static int fall_blocks(FallText *o, const char *text, const RhiGlEsFall *f, FallBlock *bl,
-                       const char **err)
+static int fall_blocks(FallText *o, const char *text, const RhiGlEsFall *f, const char *only,
+                       FallBlock *bl, const char **err)
 {
     int nb = 0;
     const char *from = text;
@@ -706,6 +706,9 @@ static int fall_blocks(FallText *o, const char *text, const RhiGlEsFall *f, Fall
         if (!fall_take_word(&q, word, sizeof word)) {
             *err = "a storage block without a type name";
             return -1;
+        }
+        if (only && strcmp(word, only) != 0) {
+            continue; /* kept a storage block */
         }
         while (*q == ' ' || *q == '\n' || *q == '\r' || *q == '\t') {
             q++;
@@ -760,6 +763,19 @@ static int fall_blocks(FallText *o, const char *text, const RhiGlEsFall *f, Fall
         bl[nb].binding = binding;
         nb++;
         fall_put(o, from, (size_t)(ls - from));
+        if (f->bufferTex) {
+            fall_fmt(o,
+                     "layout(binding = %u) uniform highp usamplerBuffer ico_vsb_tex%u;\n"
+                     "layout(location = %u) uniform highp uint ico_vsb_base%u;\n"
+                     "highp uvec4 ico_vsb_fetch%u(highp uint i)\n{\n"
+                     "    return texelFetch(ico_vsb_tex%u, int(ico_vsb_base%u + i));\n"
+                     "}\n",
+                     f->unitBase + binding, binding, f->locationBase + binding, binding, binding,
+                     binding, binding);
+            from = n + 1;
+            p = n;
+            continue;
+        }
         const unsigned mask = (1u << f->texShift) - 1u;
         fall_fmt(o,
                  "layout(binding = %u) uniform highp usampler2D ico_vsb_tex%u;\n"
@@ -777,6 +793,8 @@ static int fall_blocks(FallText *o, const char *text, const RhiGlEsFall *f, Fall
     fall_str(o, from);
     return nb;
 }
+
+static bool fall_has_block(const char *text, const char *type);
 
 /* the text's blocks counted (the vertex limit's question) */
 static int fall_count_blocks(const char *text)
@@ -853,8 +871,13 @@ char *rhi_gl_glsl_es_fall(char *text, bool vertex, const RhiGlEsFall *f, RhiGlEs
     }
     const bool np =
         (f->what & RHI_GL_ES_FALL_NOPERSPECTIVE) && fall_has_word(text, "noperspective");
-    const bool blocks = vertex && (f->what & RHI_GL_ES_FALL_VERTEX_BLOCKS) &&
-                        fall_count_blocks(text) > (f->vertexBlocks > 0 ? f->vertexBlocks : 0);
+    const bool allBlocks = vertex && (f->what & RHI_GL_ES_FALL_VERTEX_BLOCKS) &&
+                           fall_count_blocks(text) > (f->vertexBlocks > 0 ? f->vertexBlocks : 0);
+    const char *only = !allBlocks && vertex && (f->what & RHI_GL_ES_FALL_ONLY_BLOCK) && f->only &&
+                               fall_has_block(text, f->only)
+                           ? f->only
+                           : NULL;
+    const bool blocks = allBlocks || only;
     const bool remap = vertex && (f->what & RHI_GL_ES_FALL_DEPTH_REMAP);
     if (!np && !blocks && !remap) {
         return text;
@@ -892,7 +915,7 @@ char *rhi_gl_glsl_es_fall(char *text, bool vertex, const RhiGlEsFall *f, RhiGlEs
     if (blocks) {
         FallBlock bl[FALL_BLOCKS_MAX];
         FallText b = {0}, c = {0};
-        const int nb = fall_blocks(&b, a.p, f, bl, &err);
+        const int nb = fall_blocks(&b, a.p, f, only, bl, &err);
         free(a.p);
         if (nb > 0 && !b.bad && fall_reads(&c, b.p, 0, b.n, bl, nb, &out->fetches, &err) &&
             !c.bad) {
@@ -960,4 +983,19 @@ char *rhi_gl_glsl_es_fall(char *text, bool vertex, const RhiGlEsFall *f, RhiGlEs
         return NULL;
     }
     return w.p;
+}
+
+/* a read-only storage block of this type name in the text (`readonly
+ * buffer <type>`: rhi_gl_glsl_es_fall's ONLY_BLOCK) */
+static bool fall_has_block(const char *text, const char *type)
+{
+    const size_t n = strlen(type);
+    for (const char *p = strstr(text, "readonly buffer "); p;
+         p = strstr(p + 1, "readonly buffer ")) {
+        const char *w = p + 16;
+        if (strncmp(w, type, n) == 0 && !is_ident(w[n])) {
+            return true;
+        }
+    }
+    return false;
 }

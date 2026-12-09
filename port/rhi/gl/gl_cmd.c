@@ -2532,8 +2532,9 @@ static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t
        present (120 without it) */
     const char *fake = getenv("ICO_GL_FAKE_UPLOAD_TRIAL");
     const uint64_t first = fake && fake[0] ? (uint64_t)strtoull(fake, NULL, 10) : 120u;
-    if (!gl_profile_es() || !sb->mapped || fm->block || g_gl.esFall || g_gl.presents < first ||
-        rowPitch % fm->texelBytes != 0 || u.chosen == 0) {
+    if (!gl_profile_es() || !sb->mapped || fm->block ||
+        (g_gl.esFall & ~(unsigned)(GL_ES_FALL_BUFFER_TEX | GL_ES_FALL_RECORD_TEX)) ||
+        g_gl.presents < first || rowPitch % fm->texelBytes != 0 || u.chosen == 0) {
         return false;
     }
     int form = 1;
@@ -3644,12 +3645,16 @@ static GLbitfield gl_store_end_bits(void)
                         : "every read's bit (storage, vertex, index, uniform, command, buffer "
                           "update, pixel buffer)");
     }
-    return s_narrow
-               ? (GLbitfield)GL_SHADER_STORAGE_BARRIER_BIT
-               : (GLbitfield)(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT |
-                              GL_ELEMENT_ARRAY_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT |
-                              GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT |
-                              GL_PIXEL_BUFFER_BARRIER_BIT);
+    /* ICO_RHI_GL_RECORD_TEX: the draws after read the record through a
+       buffer texture */
+    const GLbitfield fetch =
+        (g_gl.esFall & GL_ES_FALL_RECORD_TEX) ? (GLbitfield)GL_TEXTURE_FETCH_BARRIER_BIT : 0u;
+    return fetch | (s_narrow ? (GLbitfield)GL_SHADER_STORAGE_BARRIER_BIT
+                             : (GLbitfield)(GL_SHADER_STORAGE_BARRIER_BIT |
+                                            GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT |
+                                            GL_ELEMENT_ARRAY_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT |
+                                            GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT |
+                                            GL_PIXEL_BUFFER_BARRIER_BIT));
 }
 
 /* a stamp before the one before it, or more than 10 s after the picture's

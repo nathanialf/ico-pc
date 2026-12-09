@@ -126,6 +126,11 @@ typedef struct GlBuffer {
     uint32_t staleCount;
     uint64_t staleLo[4], staleHi[4];
     bool noted; /* noteFrame is set */
+    /* GL_ES_FALL_BUFFER_TEX: the buffer texture over the buffer and the
+     * range it holds (bytes; the whole buffer where it fits the device's
+     * GL_MAX_TEXTURE_BUFFER_SIZE) */
+    GLuint btex;
+    uint64_t btexOff, btexSize;
 } GlBuffer;
 
 /* the storages a texture can have for uploads into it while an unfinished
@@ -911,6 +916,12 @@ bool gl_binprog_on(void);
 #define GL_ES_FALL_NOPERSPECTIVE RHI_GL_ES_FALL_NOPERSPECTIVE
 #define GL_ES_FALL_VERTEX_BLOCKS RHI_GL_ES_FALL_VERTEX_BLOCKS
 #define GL_ES_FALL_BUFFER_COPIES (1u << 8)
+/* the vertex textures as buffer textures over the buffers themselves (no
+ * copies: ICO_RHI_GL_BUFFER_TEX=1, a release candidate's A/B), and the VU
+ * record alone read through one where the vertex storage blocks suffice
+ * (ICO_RHI_GL_RECORD_TEX=1); gl_es_fall.c gl_es_fall_switches */
+#define GL_ES_FALL_BUFFER_TEX (1u << 9)
+#define GL_ES_FALL_RECORD_TEX (1u << 10)
 /* at the start (the requirements judged): what the device lacks, logged a
  * line each; false when a replacement cannot run on this device (the
  * line says why: the start is refused) */
