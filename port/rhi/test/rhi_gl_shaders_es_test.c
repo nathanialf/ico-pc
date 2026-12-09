@@ -48,6 +48,29 @@ static bool hasWord(const char *text, const char *w)
     return false;
 }
 
+/* a storage block the text writes: a "buffer" declaration without
+   readonly before the word on its line (gl_glsl.c's rule) */
+static bool writesBlock(const char *text)
+{
+    for (const char *p = strstr(text, "buffer"); p; p = strstr(p + 1, "buffer")) {
+        const char *ls = p;
+        while (ls > text && ls[-1] != '\n') {
+            ls--;
+        }
+        if (strncmp(ls, "layout(", 7) != 0 || !hasWord(p, "buffer") || p[6] != ' ') {
+            continue;
+        }
+        bool ro = false;
+        for (const char *q = ls; q + 8 <= p && !ro; q++) {
+            ro = strncmp(q, "readonly", 8) == 0;
+        }
+        if (!ro) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static int countWord(const char *text, const char *w)
 {
     int n = 0;
@@ -84,7 +107,7 @@ int main(int argc, char **argv)
     }
     printf("shaders_glsl_es: %s, debug output %s\n", rhi_adapter_name(),
            rhi_gl_debug_active() ? "on" : "off");
-    unsigned made = 0, failed = 0, none = 0;
+    unsigned made = 0, failed = 0, none = 0, refusedWrites = 0;
     uint64_t ns = 0;
     RhiGlEsFallCounts used;
     rhi_gl_es_fall_counts(&used);
@@ -107,11 +130,37 @@ int main(int argc, char **argv)
             const bool vertex = b->stage == RHI_STAGE_VERTEX;
             const bool np =
                 (used.used & RHI_GL_ES_FALL_NOPERSPECTIVE) && hasWord(t, "noperspective");
-            const bool vb = (used.used & RHI_GL_ES_FALL_VERTEX_BLOCKS) && vertex &&
-                            countWord(t, "buffer") > vertexLimit;
+            const bool over = (used.used & RHI_GL_ES_FALL_VERTEX_BLOCKS) && vertex &&
+                              countWord(t, "buffer") > vertexLimit;
+            /* a vertex text that writes a storage block past the limit (the
+               VU record's store modules, made only where the vertex stage
+               takes their blocks: rd_vu_record.c) has no replacement: the
+               backend refuses it (gl_glsl.c), and must */
+            const bool writes = over && writesBlock(t);
+            const bool vb = over && !writes;
             free(t);
             wantNp += np;
             wantVb += vb;
+            if (writes) {
+                RhiShaderDesc w;
+                memset(&w, 0, sizeof(w));
+                w.stage = (RhiShaderStage)b->stage;
+                w.bytecode = b->glsl_es;
+                w.bytecodeSize = b->glsl_es_len;
+                w.textSize = b->glsl_es_text_len;
+                w.entryPoint = b->entry;
+                w.debugName = b->name;
+                const RhiShader r = rhi_create_shader(&w);
+                if (r.id) {
+                    printf("FAIL %s: writes a storage block past the vertex limit %d, compiled\n",
+                           b->name, vertexLimit);
+                    failed++;
+                    rhi_destroy_shader(r);
+                } else {
+                    refusedWrites++;
+                }
+                continue;
+            }
             if (only && !np && !vb) {
                 continue;
             }
@@ -170,8 +219,9 @@ int main(int argc, char **argv)
             failed++;
         }
         printf("shaders_glsl_es: replacements %s: texts rewritten: noperspective %u, vertex "
-               "blocks %u (the device's vertex limit %d)\n",
-               fall, c.noperspective, c.vertexBlocks, vertexLimit);
+               "blocks %u (the device's vertex limit %d); %u vertex texts that write a storage "
+               "block past it refused\n",
+               fall, c.noperspective, c.vertexBlocks, vertexLimit, refusedWrites);
     }
     const uint32_t errors = rhi_gl_debug_error_count();
     printf("shaders_glsl_es: %u compiled in %.0f ms, %u failed, %u without an ES text, %u debug "

@@ -736,7 +736,13 @@ void gl_es_record_copy_test(uint32_t presentNo)
     glf.GenBuffers(2, slotBuf);
     for (int k = 0; k < 2; k++) {
         glf.BindBuffer(GL_COPY_WRITE_BUFFER, slotBuf[k]);
-        glf.BufferStorage(GL_COPY_WRITE_BUFFER, (GLsizeiptr)GL_RC_N * 16, NULL, 0);
+        if (glf.BufferStorage) {
+            glf.BufferStorage(GL_COPY_WRITE_BUFFER, (GLsizeiptr)GL_RC_N * 16, NULL, 0);
+        } else {
+            /* without GL_EXT_buffer_storage: the store gl_es_fall.c makes a
+               device buffer with (rhi_gles_buffer_copies' fake) */
+            glf.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)GL_RC_N * 16, NULL, GL_STATIC_DRAW);
+        }
     }
     glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
     GlRcArm plain, fenced;

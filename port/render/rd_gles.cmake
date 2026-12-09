@@ -484,6 +484,31 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set_tests_properties(rd_gles_refetch_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_gles_stencil_cut_ab (the same script, the same list): the stencil
+        # inside the shadow window only on OpenGL ES's local path by its
+        # self-test, any class (rd_stencil_selftest.c; the fake Qualcomm
+        # vendor here, which kept it with the depth before), against the
+        # first run without the local read and with the stencil kept
+        # (ICO_RD_STENCIL_PACKED=1); the game's self-tests in both, the store
+        # plan's poison in both (a stencil the cut left undefined cleared to
+        # 0x5A); every target byte for byte, and the cut ran: stencil loads
+        # and stores not asked
+        set(_sc "stencil: loaded and stored inside the shadow window only \\(self-test ok\\)$<SEMICOLON>stats: stencil inside the shadow window only: [1-9][0-9]* stores and [0-9]+ loads not asked")
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/stencil_cut_ab")
+        add_test(NAME rd_gles_stencil_cut_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_text_fix.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/stencil_cut_ab"
+                         "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>3x$<SEMICOLON>--game-selftests"
+                         "-DA_ENV=ICO_RD_STENCIL_PACKED=1$<SEMICOLON>ICO_RD_STORE_POISON=1"
+                         "-DB_ENV=ICO_RD_STORE_POISON=1"
+                         "-DB_REGEX=${_sc}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_local_ab.cmake")
+        set_tests_properties(rd_gles_stencil_cut_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 600 LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         # rd_gles_ab_record_check: the in-play record check
         # (rd_plain_ab.h) on OpenGL ES every replay (ICO_RD_RECORD_CHECK=1)
         # on the plain scene (lists/gles_record.txt): the pictures the same
