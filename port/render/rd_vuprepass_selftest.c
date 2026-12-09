@@ -667,6 +667,18 @@ static bool targetsAtPlaySize(void);
    with the render targets' after a fall back (the file's end) */
 static void recSnapAfter(void);
 typedef struct RecSnap RecSnap;
+
+/* defined here, before its first object: clang refuses a tentative
+   definition of an incomplete type (the Android build) */
+#define RS_MAX 64u
+
+struct RecSnap {
+    uint32_t n;
+    RdVuPreRange e[RS_MAX];
+    uint32_t *words;
+    uint64_t count;
+};
+
 static RecSnap s_rsStores;
 static void rsFree(RecSnap *r);
 
@@ -1138,15 +1150,7 @@ static bool targetsAtPlaySize(void)
  *     words: ...; triangle words: ...; far by field: ...; the first far: ...
  * Nothing when the stores pass (their snapshot dropped) or when the two
  * runs' entries differ (said). */
-#define RS_MAX 64u
 #define RS_LINES 12u
-
-struct RecSnap {
-    uint32_t n;
-    RdVuPreRange e[RS_MAX];
-    uint32_t *words;
-    uint64_t count;
-};
 
 /* the words of entry e in a snapshot: pass V's three planes, slots A's and
    B's three planes, slot C's plane 0 */
