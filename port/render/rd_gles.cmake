@@ -166,6 +166,21 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set_tests_properties(rd_vuprepass_gles_no_stores PROPERTIES
                              ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_NO_VERTEX_STORES=1"
                              LABELS "gl;gles" TIMEOUT 300)
+        # rd_vuprepass_gles_stores_dropped: ICO_GL_FAKE_STORE_DRAW_DROP=1
+        # (gl_cmd.c), every store draw left out with GL_INVALID_OPERATION
+        # raised, as the Adreno 640's stores read (one GL error 0x0502 in
+        # the stores' self-test): the store draw check names the error and
+        # the valid program pipeline, the stores fail, the render targets
+        # pass, and their records are compared entry by entry (every word
+        # of the stores 0, the far words counted by field)
+        add_test(NAME rd_vuprepass_gles_stores_dropped
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_vuprepass_gles_stores_dropped
+                         "-DCMD=$<TARGET_FILE:rd_vuprepass_selftest_test>$<SEMICOLON>on"
+                         "-DREGEX=store draw check 1 \\(vertex shader vu_[a-z_]+_store_pre_vs, points, first 0, count [1-9][0-9]*, 1 instance\\): GL error before none, after 0x0502; the program pipeline valid; storage points: 0 buffer [1-9][0-9]* at .*the record stored by the vertex shaders failed the self-test \\(the pictures differ.*the stores' record against the render targets' \\(the first replay's\\), entry 1 of [1-9][0-9]* \\(vu_prelit_vs, [1-9][0-9]* vertex slots, [1-9][0-9]* triangles\\): [1-9][0-9]* of [0-9]+ words differ, [1-9][0-9]* of the stores' words 0.*the stores' record against the render targets': vertex words: [0-9]+ the same, [0-9]+ 1-4 apart, [0-9]+ 5-255, [1-9][0-9]* far.*the first far: entry 1 \\(vu_prelit_vs\\), vertex slot 0 word 0: stores 0x00000000, targets 0x.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte[^\n]*, record targets, the stores failed the self-test"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_vuprepass_gles_stores_dropped PROPERTIES
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_STORE_DRAW_DROP=1"
+                             LABELS "gl;gles" TIMEOUT 300)
     endif()
     # rd_blend_selftest_gles_dual_lost: the blend self-test on OpenGL ES with
     # every sprite_ps draw's second source equal to its first output
@@ -301,10 +316,11 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         # bytes as desktop OpenGL, every check's words the CPU's and
         # unchanged at the picture's end; its _first twin
         # (ICO_RD_FAKE_RECORD_CHECK=first: the first read a slot on) must
-        # report the vertex words apart, its _again twin (=again: the second
+        # report the vertex words apart, far words among them (the classes'
+        # counts, rd_plain_ab.h RdWordClasses), its _again twin (=again: the second
         # read a slot on) the words changed
         set(_chk "VU record check [0-9]+ of 24 \\(replay [0-9]+, record path stores\\): [1-9][0-9]* prelit vertices and [1-9][0-9]* triangles of [1-9][0-9]* windows read back after the record passes")
-        set(_chkok "${_chk}: 0 of [0-9]+ vertex words and 0 of [0-9]+ triangle words differ from the CPU's evaluation; read again at the picture's end: 0 of [1-9][0-9]* words changed")
+        set(_chkok "${_chk}: 0 of [0-9]+ vertex words and 0 of [0-9]+ triangle words differ from the CPU's evaluation; read again at the picture's end: 0 of [1-9][0-9]* words changed; vertex words: [1-9][0-9]* the same, 0 1-4 apart, 0 5-255, 0 far; triangle words: [1-9][0-9]* the same, 0 1-4, 0 5-255, 0 far")
         set(_chkbad "passes: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>and [1-9][0-9]* of [0-9]+ triangle words$<SEMICOLON>at the picture's end: [1-9]$<SEMICOLON>the record changed after its passes")
         foreach(_v "" _first _again)
             file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}")
@@ -313,7 +329,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
             set(_forbid "${_chkbad}")
             if(_v STREQUAL "_first")
                 set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=first")
-                set(_re "${_chk}: [1-9][0-9]* of [0-9]+ vertex words")
+                set(_re "${_chk}: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>vertex words: [0-9]+ the same, [0-9]+ 1-4 apart, [0-9]+ 5-255, [1-9][0-9]* far$<SEMICOLON>; the first far: mesh ")
                 set(_forbid "")
             elseif(_v STREQUAL "_again")
                 set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=again")

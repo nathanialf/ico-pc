@@ -5695,3 +5695,24 @@ static bool vuCheckWindow(uint32_t idx, uint32_t n, uint32_t count, uint32_t *fi
     *first = (g_rd.replayCounter * 37u) % (count - *take + 1u);
     return true;
 }
+
+/* rd_vu_record.h rd__vu_pre_ranges */
+uint32_t rd__vu_pre_ranges(RdVuPreRange *out, uint32_t cap, RhiBuffer *rec, uint64_t *plane)
+{
+    const uint32_t slot = rd__ring_slot();
+    *rec = s_recBuf[slot];
+    *plane = (uint64_t)s_recBufRows[slot] * ICO_VU_REC_W;
+    uint32_t n = 0;
+    for (uint32_t i = 0; s_preReplay == g_rd.replayCounter && i < s_preN && n < cap; i++) {
+        const VuPre *e = &s_pre[i];
+        if (!e->rec) {
+            continue;
+        }
+        out[n] = (RdVuPreRange){
+            e->src.vs, e->particle,    e->ticks,
+            e->base,   vuPreVSlots(e), e->particle || e->count < 3u ? 0u : e->count - 2u,
+            e->slotA,  e->slotB,       e->slotC};
+        n++;
+    }
+    return n;
+}

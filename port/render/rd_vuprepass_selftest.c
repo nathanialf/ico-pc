@@ -122,6 +122,7 @@
 #include "rd_vu_compact.h"
 #include "rd_vu_rec_early.h"
 #include "rd_vu_record.h"
+#include "rd_plain_ab.h" /* the record words' classes */
 #include "rd_vu_skin_check.h"
 #include "rd_fastps.h"
 #include "rd_native.h" /* the native draw's own check */
@@ -662,6 +663,12 @@ static void judge(Verdict *v, const PreRun *run, const uint8_t *ref, const uint8
 }
 
 static bool targetsAtPlaySize(void);
+/* the first pre-pass replay's record: kept under the stores, compared
+   with the render targets' after a fall back (the file's end) */
+static void recSnapAfter(void);
+typedef struct RecSnap RecSnap;
+static RecSnap s_rsStores;
+static void rsFree(RecSnap *r);
 
 static void runSelftest(RdTargetRec *t, Verdict *v)
 {
@@ -756,6 +763,9 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
             const bool stale = s_vt.sabotage == RD_VU_SABOTAGE_STALE;
             rd__vu_prepass_sabotage(stale && k == 0 ? RD_VU_SABOTAGE_OFF : s_vt.sabotage);
             preOk = runOnce(&f[k], t, k);
+            if (k == 0 && preOk && s_vt.sabotage == RD_VU_SABOTAGE_OFF) {
+                recSnapAfter();
+            }
             run[k].r = g_rdPerf; /* the record the replay closed */
             run[k].entryDraws = rd__vu_prepass_entry_draws();
             run[k].slot = rd__ring_slot();
@@ -996,6 +1006,7 @@ bool rd_vuprepass_selftest(void)
         }
         runSelftest(t, &v);
     }
+    rsFree(&s_rsStores); /* the stores passed, or were compared */
     if (v.on) {
         rd__vu_compact_own_selftest(t); /* the Mali-G52 form's own test (rd_vu_compact.h) */
     }
@@ -1105,4 +1116,222 @@ bool rd_vuprepass_selftest(void)
 static bool targetsAtPlaySize(void)
 {
     return !rd__vu_record_buffered();
+}
+
+/* ------------------------------------- the stores' record against the targets'
+ * The Adreno 640's OpenGL ES (rc11): the stores failed this test with
+ * 1163240 of 1641600 bytes of the first replay's picture different, the
+ * render targets then passed it, and the line said nothing of the record.
+ * Under the stores the first pre-pass replay's record (every entry's
+ * ranges, rd_vu_record.h rd__vu_pre_ranges) is read back after it; when
+ * the stores fail and the test runs again with the render targets, that
+ * run's first replay's record is read back too (the same frames, so the
+ * same entries) and the two compared word for word, the targets' the
+ * reference (its pictures are then judged against the ones without the
+ * pre-pass).  A line an entry (at most RS_LINES), then the classes
+ * (rd_plain_ab.h RdWordClasses):
+ *   VU pre-pass: the stores' record against the render targets' (the
+ *     first replay's), entry E of N (NAME[, under the tick cameras], V
+ *     vertex slots, K triangles): D of W words differ, Z of the stores'
+ *     words 0; the first: vertex slot S word w: stores X, targets Y
+ *   VU pre-pass: the stores' record against the render targets': vertex
+ *     words: ...; triangle words: ...; far by field: ...; the first far: ...
+ * Nothing when the stores pass (their snapshot dropped) or when the two
+ * runs' entries differ (said). */
+#define RS_MAX 64u
+#define RS_LINES 12u
+
+struct RecSnap {
+    uint32_t n;
+    RdVuPreRange e[RS_MAX];
+    uint32_t *words;
+    uint64_t count;
+};
+
+/* the words of entry e in a snapshot: pass V's three planes, slots A's and
+   B's three planes, slot C's plane 0 */
+static uint64_t rsWords(const RdVuPreRange *e)
+{
+    return (uint64_t)e->vn * 12u + (uint64_t)e->kicks * (24u + (e->ticks ? 4u : 0u));
+}
+
+static void rsFree(RecSnap *r)
+{
+    free(r->words);
+    memset(r, 0, sizeof *r);
+}
+
+static bool rsTake(RecSnap *r)
+{
+    memset(r, 0, sizeof *r);
+    RhiBuffer rec = {0};
+    uint64_t plane = 0;
+    r->n = rd__vu_pre_ranges(r->e, RS_MAX, &rec, &plane);
+    for (uint32_t i = 0; i < r->n; i++) {
+        r->count += rsWords(&r->e[i]);
+    }
+    if (r->n == 0 || !rec.id || r->count == 0 || r->count > (64u << 20)) {
+        return false;
+    }
+    const uint64_t bytes = r->count * 4u;
+    RhiBuffer rb = rhi_create_buffer(&(RhiBufferDesc){bytes, RHI_BUF_COPY_DST | RHI_BUF_READBACK,
+                                                      RHI_MEM_READBACK, "rd vu record snapshot"});
+    RhiCommandList cl = rb.id ? rhi_begin_commands() : (RhiCommandList){0};
+    if (!cl.id) {
+        if (rb.id) {
+            rhi_destroy_buffer(rb);
+        }
+        return false;
+    }
+    uint64_t at = 0;
+    for (uint32_t i = 0; i < r->n; i++) {
+        const RdVuPreRange *e = &r->e[i];
+        const uint64_t vb = (uint64_t)e->vn * 16u, tb = (uint64_t)e->kicks * 16u;
+        for (uint32_t p = 0; p < 3u && vb; p++) {
+            rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->v0) * 16u, rb, at, vb);
+            at += vb;
+        }
+        for (uint32_t p = 0; p < 3u && tb; p++) {
+            rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->a) * 16u, rb, at, tb);
+            at += tb;
+        }
+        for (uint32_t p = 0; p < 3u && tb; p++) {
+            rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->b) * 16u, rb, at, tb);
+            at += tb;
+        }
+        if (e->ticks && tb) {
+            rhi_cmd_copy_buffer(cl, rec, (uint64_t)e->c * 16u, rb, at, tb);
+            at += tb;
+        }
+    }
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    rhi_wait_idle();
+    const uint32_t *m = rhi_map_buffer(rb);
+    r->words = m ? malloc((size_t)bytes) : NULL;
+    if (r->words) {
+        memcpy(r->words, m, (size_t)bytes);
+    }
+    if (m) {
+        rhi_unmap_buffer(rb);
+    }
+    rhi_destroy_buffer(rb);
+    return r->words != NULL && !rhi_device_lost();
+}
+
+/* the word of entry e's snapshot block at w, and where it sits: *what the
+   slot, *word its word (0-11, slot C 0-1), *group its group */
+static void rsWhere(const RdVuPreRange *e, uint64_t w, char *what, size_t cap, uint32_t *word,
+                    int *group)
+{
+    const uint64_t vw = (uint64_t)e->vn * 4u, tw = (uint64_t)e->kicks * 4u;
+    if (w < 3u * vw) {
+        const uint32_t p = (uint32_t)(w / vw), j = (uint32_t)((w % vw) / 4u);
+        *word = p * 4u + (uint32_t)(w % 4u);
+        if (e->particle) {
+            snprintf(what, cap, "sprite %u slot %c", j / 2u, "AB"[j & 1u]);
+            *group = rd__word_group_tri(j & 1u, *word);
+        } else {
+            snprintf(what, cap, "vertex slot %u", e->v0 + j);
+            *group = rd__word_group_vertex(*word);
+        }
+        return;
+    }
+    w -= 3u * vw;
+    const uint32_t s = (uint32_t)(w / (3u * tw)) < 2u ? (uint32_t)(w / (3u * tw)) : 2u;
+    w -= (uint64_t)s * 3u * tw;
+    const uint32_t p = s == 2u ? 0u : (uint32_t)(w / tw), j = (uint32_t)((w % tw) / 4u);
+    *word = p * 4u + (uint32_t)(w % 4u);
+    snprintf(what, cap, "triangle %u slot %c %u", j, "ABC"[s],
+             (s == 0u   ? e->a
+              : s == 1u ? e->b
+                        : e->c) +
+                 j);
+    *group = s == 2u && *word >= 2u ? -1 : rd__word_group_tri(s, *word);
+}
+
+static void rsCompare(const RecSnap *st, const RecSnap *tg)
+{
+    bool same = st->n == tg->n && st->count == tg->count;
+    for (uint32_t i = 0; same && i < st->n; i++) {
+        same = st->e[i].vs == tg->e[i].vs && st->e[i].vn == tg->e[i].vn &&
+               st->e[i].kicks == tg->e[i].kicks && st->e[i].ticks == tg->e[i].ticks;
+    }
+    if (!same) {
+        rd__log("VU pre-pass: the stores' record against the render targets': not compared (the "
+                "first replays' entries differ: %u and %u entries, %llu and %llu words)",
+                st->n, tg->n, (unsigned long long)st->count, (unsigned long long)tg->count);
+        return;
+    }
+    RdWordClasses wc;
+    memset(&wc, 0, sizeof wc);
+    wc.nameA = "stores";
+    wc.nameB = "targets";
+    uint64_t at = 0;
+    for (uint32_t i = 0; i < st->n; i++) {
+        const RdVuPreRange *e = &st->e[i];
+        const uint64_t n = rsWords(e);
+        uint64_t differ = 0, zero = 0;
+        char first[160] = "";
+        char name[64];
+        snprintf(name, sizeof name, "%s%s", e->particle ? "particles" : rd__vs_name(e->vs),
+                 e->ticks ? ", under the tick cameras" : "");
+        for (uint64_t w = 0; w < n; w++) {
+            char what[64];
+            uint32_t word = 0;
+            int g = 0;
+            rsWhere(e, w, what, sizeof what, &word, &g);
+            const uint32_t a = st->words[at + w], b = tg->words[at + w];
+            if (g < 0) {
+                continue; /* slot C's lanes z and w: no record's */
+            }
+            zero += a == 0u;
+            if (a == b) {
+                wc.cls[g >= RD_WG_TRI_FLOAT ? 1 : 0][RD_WC_SAME]++;
+                continue;
+            }
+            if (differ++ == 0u) {
+                snprintf(first, sizeof first, "%s word %u: stores 0x%08X, targets 0x%08X", what,
+                         word, a, b);
+            }
+            char tag[112];
+            snprintf(tag, sizeof tag, "entry %u (%.20s), %s", i + 1u, name, what);
+            rd__word_note(&wc, a, b, g, word, tag);
+        }
+        if (i < RS_LINES) {
+            rd__log("VU pre-pass: the stores' record against the render targets' (the first "
+                    "replay's), entry %u of %u (%s, %u vertex slots, %u triangles): %llu of %llu "
+                    "words differ, %llu of the stores' words 0%s%s",
+                    i + 1u, st->n, name, e->vn, e->kicks, (unsigned long long)differ,
+                    (unsigned long long)n, (unsigned long long)zero,
+                    first[0] ? "; the first: " : "", first);
+        }
+        at += n;
+    }
+    char classes[640];
+    (void)rd__word_classes_text(&wc, classes, sizeof classes);
+    rd__log("VU pre-pass: the stores' record against the render targets': %s", classes);
+}
+
+static void recSnapAfter(void)
+{
+    if (rd__vu_record_buffered() && !rd__vu_record_compute()) {
+        rsFree(&s_rsStores);
+        if (!rsTake(&s_rsStores)) {
+            rsFree(&s_rsStores);
+        }
+        return;
+    }
+    if (s_rsStores.words == NULL || rd__vu_record_buffered()) {
+        return;
+    }
+    RecSnap tg;
+    if (rsTake(&tg)) {
+        rsCompare(&s_rsStores, &tg);
+    } else {
+        rd__log("VU pre-pass: the stores' record against the render targets': not compared (the "
+                "targets' record not read back)");
+    }
+    rsFree(&tg);
+    rsFree(&s_rsStores);
 }

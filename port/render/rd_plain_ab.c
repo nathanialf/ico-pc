@@ -449,12 +449,14 @@ void rd__plain_check_again(RhiCommandList cl)
    against the second; a line */
 static void judgeCheck(AbSlot *s, const uint32_t *m)
 {
-    RdPlainDiff d;
-    RdPlainTriDiff t;
-    memset(&d, 0, sizeof d);
-    memset(&t, 0, sizeof t);
+    RdWordClasses wc;
+    memset(&wc, 0, sizeof wc);
+    wc.nameA = "CPU";
+    wc.nameB = "GPU";
+    uint64_t vWords = 0, vDiffer = 0, tWords = 0, tDiffer = 0, vertices = 0, triangles = 0;
     uint64_t moved = 0, words = 0;
     char movedFirst[160] = "";
+    char first[200] = "";
     for (uint32_t c = 0; c < s->n; c++) {
         const AbCopy *k = &s->copies[c];
         const uint32_t *p0 = m + k->rbAt / 4u;
@@ -468,7 +470,17 @@ static void judgeCheck(AbSlot *s, const uint32_t *m)
             char what[96];
             snprintf(what, sizeof(what), "mesh %.23s, record slot %llu", k->mesh,
                      (unsigned long long)(k->srcV + i));
-            (void)rd_plain_compare(s->cpu[k->cpuAt + i], gpu, what, &d);
+            const uint32_t *cpu = s->cpu[k->cpuAt + i];
+            vertices++;
+            for (uint32_t w = 0; w < RD_PLAIN_REC_WORDS; w++) {
+                vWords++;
+                vDiffer += cpu[w] != gpu[w];
+                if (cpu[w] != gpu[w] && first[0] == '\0') {
+                    snprintf(first, sizeof first, "%s word %u: CPU 0x%08X, GPU 0x%08X", what, w,
+                             cpu[w], gpu[w]);
+                }
+                rd__word_note(&wc, cpu[w], gpu[w], rd__word_group_vertex(w), w, what);
+            }
         }
         const uint32_t *a0 = p2 + (uint64_t)k->count * 4u;
         const uint64_t kw = (uint64_t)k->kicks * 4u;
@@ -486,8 +498,21 @@ static void judgeCheck(AbSlot *s, const uint32_t *m)
             char what[96];
             snprintf(what, sizeof(what), "mesh %.23s, slot A %llu", k->mesh,
                      (unsigned long long)(k->srcA + j));
-            (void)rd_plain_tri_compare(&s->tri[k->triAt + j], ga, gb, k->ticks ? gc : NULL, what,
-                                       &t);
+            const RdPlainTri *tri = &s->tri[k->triAt + j];
+            triangles++;
+            for (uint32_t sl = 0; sl < (k->ticks ? 3u : 2u); sl++) {
+                const uint32_t *cw = sl == 0 ? tri->a : sl == 1 ? tri->b : tri->c;
+                const uint32_t *gw = sl == 0 ? ga : sl == 1 ? gb : gc;
+                for (uint32_t w = 0; w < (sl == 2 ? 2u : RD_PLAIN_REC_WORDS); w++) {
+                    tWords++;
+                    tDiffer += cw[w] != gw[w];
+                    if (cw[w] != gw[w] && first[0] == '\0') {
+                        snprintf(first, sizeof first, "%s, slot %c word %u: CPU 0x%08X, GPU 0x%08X",
+                                 what, "ABC"[sl], w, cw[w], gw[w]);
+                    }
+                    rd__word_note(&wc, cw[w], gw[w], rd__word_group_tri(sl, w), w, what);
+                }
+            }
         }
         /* the second read, word for word */
         const uint64_t n =
@@ -505,16 +530,17 @@ static void judgeCheck(AbSlot *s, const uint32_t *m)
             }
         }
     }
-    const char *first = d.first[0] ? d.first : t.first;
+    char classes[640];
+    (void)rd__word_classes_text(&wc, classes, sizeof classes);
     rd__log("VU record check %u of %u (replay %u, record path %s): %llu prelit vertices and "
             "%llu triangles of %u windows read back after the record passes: %llu of %llu vertex "
             "words and %llu of %llu triangle words differ from the CPU's evaluation; read again "
-            "at the picture's end: %s%llu of %llu words changed%s%s%s",
+            "at the picture's end: %s%llu of %llu words changed%s; %s%s%s",
             s->checkNo, RD_REC_CHECK_PICTURES, s->replay, rd__vu_record_name(),
-            (unsigned long long)d.vertices, (unsigned long long)t.triangles, s->n,
-            (unsigned long long)d.differ, (unsigned long long)d.words, (unsigned long long)t.differ,
-            (unsigned long long)t.words, s->again ? "" : "not read (", (unsigned long long)moved,
-            (unsigned long long)words, s->again ? "" : ")",
+            (unsigned long long)vertices, (unsigned long long)triangles, s->n,
+            (unsigned long long)vDiffer, (unsigned long long)vWords, (unsigned long long)tDiffer,
+            (unsigned long long)tWords, s->again ? "" : "not read (", (unsigned long long)moved,
+            (unsigned long long)words, s->again ? "" : ")", classes,
             first[0] ? "; the first difference: " : "", first);
     if (moved != 0u) {
         rd__log("VU record check %u: the record changed after its passes%s", s->checkNo,
@@ -533,4 +559,98 @@ void rd_plain_check_flush(void)
             judgeSlot(&s_ab.slot[i]);
         }
     }
+}
+
+/* ------------------------------------------- the words' classes
+ * (rd_plain_ab.h RdWordClasses) */
+int rd__word_group_vertex(uint32_t w)
+{
+    static const uint8_t g[12] = {RD_WG_POS, RD_WG_POS, RD_WG_POS, RD_WG_W,
+                                  RD_WG_POS, RD_WG_POS, RD_WG_Z,   RD_WG_COLOUR,
+                                  RD_WG_ST,  RD_WG_ST,  RD_WG_ST,  RD_WG_FLAGS};
+    return w < 12u ? g[w] : RD_WG_FLAGS;
+}
+
+int rd__word_group_tri(uint32_t slot, uint32_t w)
+{
+    if (slot == 2u || (slot == 0u && w == 0u)) {
+        return RD_WG_TRI_FLAGS;
+    }
+    return slot == 0u && w == 1u ? RD_WG_TRI_COLOUR : RD_WG_TRI_FLOAT;
+}
+
+static int classOf(uint64_t d)
+{
+    return d == 0u ? RD_WC_SAME : d <= 4u ? RD_WC_NEAR : d <= 255u ? RD_WC_MID : RD_WC_FAR;
+}
+
+int rd__word_class(uint32_t a, uint32_t b, int g)
+{
+    if (a == b) {
+        return RD_WC_SAME;
+    }
+    switch (g) {
+    case RD_WG_Z: {
+        const int64_t d = (int64_t)(int32_t)a - (int64_t)(int32_t)b;
+        return classOf((uint64_t)(d < 0 ? -d : d));
+    }
+    case RD_WG_COLOUR:
+    case RD_WG_TRI_COLOUR: {
+        uint32_t most = 0;
+        for (int k = 0; k < 4; k++) {
+            const int x = (int)((a >> (8 * k)) & 255u), y = (int)((b >> (8 * k)) & 255u);
+            const uint32_t d = (uint32_t)(x > y ? x - y : y - x);
+            most = d > most ? d : most;
+        }
+        return most > 64u ? RD_WC_FAR : classOf(most);
+    }
+    case RD_WG_FLAGS:
+    case RD_WG_TRI_FLAGS:
+        return RD_WC_FAR;
+    default: {
+        /* floats: units in the last place between two finite values of
+           one sign (both zeros the same) */
+        const uint32_t ma = a & 0x7FFFFFFFu, mb = b & 0x7FFFFFFFu;
+        if (ma == 0u && mb == 0u) {
+            return RD_WC_SAME;
+        }
+        if (ma >= 0x7F800000u || mb >= 0x7F800000u || (a ^ b) >> 31) {
+            return RD_WC_FAR;
+        }
+        return classOf(ma > mb ? ma - mb : mb - ma);
+    }
+    }
+}
+
+void rd__word_note(RdWordClasses *c, uint32_t a, uint32_t b, int g, uint32_t word, const char *what)
+{
+    const int k = rd__word_class(a, b, g);
+    const int tri = g >= RD_WG_TRI_FLOAT ? 1 : 0;
+    c->cls[tri][k]++;
+    if (k != RD_WC_FAR) {
+        return;
+    }
+    c->far[g < RD_WG_N && g >= 0 ? g : RD_WG_FLAGS]++;
+    if (c->firstFar[0] == '\0') {
+        snprintf(c->firstFar, sizeof c->firstFar, "%s word %u: %s 0x%08X, %s 0x%08X",
+                 what ? what : "?", word, c->nameA ? c->nameA : "A", a, c->nameB ? c->nameB : "B",
+                 b);
+    }
+}
+
+int rd__word_classes_text(const RdWordClasses *c, char *out, size_t cap)
+{
+    const uint64_t *v = c->cls[0], *t = c->cls[1], *f = c->far;
+    return snprintf(out, cap,
+                    "vertex words: %llu the same, %llu 1-4 apart, %llu 5-255, %llu far; triangle "
+                    "words: %llu the same, %llu 1-4, %llu 5-255, %llu far; far by field: position "
+                    "%llu, w %llu, Z %llu, colour %llu, STQ %llu, flags %llu, triangle floats "
+                    "%llu, triangle colour %llu, triangle flags %llu%s%s",
+                    (unsigned long long)v[0], (unsigned long long)v[1], (unsigned long long)v[2],
+                    (unsigned long long)v[3], (unsigned long long)t[0], (unsigned long long)t[1],
+                    (unsigned long long)t[2], (unsigned long long)t[3], (unsigned long long)f[0],
+                    (unsigned long long)f[1], (unsigned long long)f[2], (unsigned long long)f[3],
+                    (unsigned long long)f[4], (unsigned long long)f[5], (unsigned long long)f[6],
+                    (unsigned long long)f[7], (unsigned long long)f[8],
+                    c->firstFar[0] ? "; the first far: " : "", c->firstFar);
 }

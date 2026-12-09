@@ -62,7 +62,7 @@ enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
     X(1, GLES_R, GLES_NONE, PFNGLGETSTRINGIPROC, GetStringi)                                       \
     X(1, GLES_R, GLES_NONE, PFNGLGETINTEGERVPROC, GetIntegerv)                                     \
     X(1, GLES_R, GLES_NONE, PFNGLGETINTEGER64VPROC, GetInteger64v)                                 \
-    X(1, GLES_N, GLES_NONE, PFNGLGETINTEGERI_VPROC, GetIntegeri_v)                                 \
+    X(1, GLES_R, GLES_NONE, PFNGLGETINTEGERI_VPROC, GetIntegeri_v)                                 \
     X(1, GLES_R, GLES_NONE, PFNGLGETFLOATVPROC, GetFloatv)                                         \
     X(1, GLES_R, GLES_NONE, PFNGLGETERRORPROC, GetError)                                           \
     X(1, GLES_R, GLES_NONE, PFNGLENABLEPROC, Enable)                                               \
@@ -163,9 +163,9 @@ enum { GLES_N = 0, GLES_R, GLES_32, GLES_X };
     X(1, GLES_R, GLES_NONE, PFNGLDELETEPROGRAMPIPELINESPROC, DeleteProgramPipelines)               \
     X(1, GLES_R, GLES_NONE, PFNGLBINDPROGRAMPIPELINEPROC, BindProgramPipeline)                     \
     X(1, GLES_R, GLES_NONE, PFNGLUSEPROGRAMSTAGESPROC, UseProgramStages)                           \
-    X(1, GLES_N, GLES_NONE, PFNGLVALIDATEPROGRAMPIPELINEPROC, ValidateProgramPipeline)             \
-    X(1, GLES_N, GLES_NONE, PFNGLGETPROGRAMPIPELINEIVPROC, GetProgramPipelineiv)                   \
-    X(1, GLES_N, GLES_NONE, PFNGLGETPROGRAMPIPELINEINFOLOGPROC, GetProgramPipelineInfoLog)         \
+    X(1, GLES_R, GLES_NONE, PFNGLVALIDATEPROGRAMPIPELINEPROC, ValidateProgramPipeline)             \
+    X(1, GLES_R, GLES_NONE, PFNGLGETPROGRAMPIPELINEIVPROC, GetProgramPipelineiv)                   \
+    X(1, GLES_R, GLES_NONE, PFNGLGETPROGRAMPIPELINEINFOLOGPROC, GetProgramPipelineInfoLog)         \
     /* a program made by hand and its binary (gl_binprog.c, the program                            \
      * cache: OpenGL 2.0 and 4.1 core, OpenGL ES 3.0 and 3.1 core) */                              \
     X(1, GLES_R, GLES_NONE, PFNGLCREATESHADERPROC, CreateShader)                                   \

@@ -4,7 +4,11 @@ pictures written into a folder of the current directory (the build folder
 under ctest): the same picture scores 0 and is clean, a picture with a band
 of 40 % of its pixels changed by 60 levels scores 0.4 and is streaks, a
 change of 30 levels counts nothing, a picture of another size is scaled
-first; the score command's summary line; a bad --env refused (2).  Skipped
+first; the score command's summary line; the summary's title pictures
+(screens 12 and 13) counted apart from the others; the log's Graphics API
+and VU record path read from made-up lines; run --expect-api against a
+made-up phone (another API fails before any shot, the asked one shoots and
+names the API and record in its summary); a bad --env refused (2).  Skipped
 (77) without Pillow.  Run with python3 -I.
 """
 import contextlib
@@ -62,8 +66,84 @@ with contextlib.redirect_stdout(out):
     rc = phone_shots.main(["score", "--ref", ref, same, streak])
 check("score exits 0", rc == 0)
 check("the summary line (%s)" % out.getvalue().splitlines()[-1],
-      out.getvalue().splitlines()[-1].startswith("phone_shots: score: streaks in 1 of 2 "
-                                                 "(scores 0.000 0.400; the reference "))
+      out.getvalue().splitlines()[-1].startswith("phone_shots: score: streaks in 1 of 2 title "
+                                                 "pictures (scores 0.000 0.400; other screens: "
+                                                 "none); the reference "))
+# the summary counts the title's pictures (screens 12 and 13) only
+line = phone_shots.summary("t", [(1, 0.0, "12", 0.4), (2, 3.0, "13", 0.0), (3, 6.0, "7", 0.5)],
+                           "r.png", 0.10, "opengles", "record targets, the stores failed the "
+                           "self-test")
+check("the title's pictures apart (%s)" % line,
+      line == "phone_shots: t: streaks in 1 of 2 title pictures (scores 0.400 0.000; other "
+              "screens: screen 7 0.500); API opengles, record targets, the stores failed the "
+              "self-test; the reference r.png")
+line = phone_shots.summary("t", [(1, 0.0, "12", 0.0)], "r.png", 0.10, "vulkan", "record stores")
+check("Vulkan's summary names the API alone (%s)" % line,
+      line.endswith("other screens: none); API vulkan; the reference r.png"))
+# the log's API and record path (made-up lines in the log's form)
+LOG = ("window: Graphics API vulkan (chosen in the settings or the config file)\n"
+       "window: Graphics API opengles kept\n"
+       "rd: VU record: drawn into 3 RGBA32_UINT render targets and copied (the stores off)\n"
+       "rd: VU pre-pass: on (self-test: prelit, lit and particles byte for byte over 4 replays) "
+       "in 9.0 ms, record targets, the stores failed the self-test\n")
+check("the last Graphics API line", phone_shots.api_of(LOG) == "opengles")
+check("the pre-pass line's record (%s)" % phone_shots.record_of(LOG),
+      phone_shots.record_of(LOG) == "record targets, the stores failed the self-test")
+check("the record line without a pre-pass line",
+      phone_shots.record_of(LOG.split("rd: VU pre-pass")[0]).startswith(
+          "record: drawn into 3 RGBA32_UINT render targets and copied"))
+check("the API asked passes", phone_shots.check_api("opengles", LOG) is None)
+check("another API named", "is opengles, not vulkan" in (phone_shots.check_api("vulkan", LOG) or ""))
+check("no API line named", "not named in its log" in (phone_shots.check_api("vulkan", "") or ""))
+
+
+# run --expect-api against a made-up phone: it fails before any shot
+class FakePhone:
+    def __init__(self, adb, device):
+        self.env_lines = []
+
+    def connect(self):
+        return "fake"
+
+    def launch(self, cmds, timeout=0):
+        pass
+
+    def wait(self, pred, what, timeout=0):
+        return pred({"stage": "title", "screen": "12"})
+
+    def cmd(self, words, timeout=0):
+        pass
+
+    def status(self):
+        return {"screen": "12"}
+
+    def shell(self, command, timeout=60, check=False):
+        return 0, LOG, ""
+
+    def run(self, args, timeout=60, serial=True, check=False):
+        return 0, "", ""
+
+
+shots = []
+phone_shots.phone_run.Phone = FakePhone
+phone_shots.screencap = lambda ph, path: shots.append(path)
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "run", "--label", "api", "--ref", ref, "--count", "1",
+                           "--expect-api", "vulkan"], adb=["adb"])
+check("--expect-api vulkan on an OpenGL ES run fails (1), no shot taken (%d, %d)"
+      % (rc, len(shots)), rc == 1 and not shots)
+check("its line names the API found (%s)" % out.getvalue().strip(),
+      "Graphics API is opengles, not vulkan" in out.getvalue())
+phone_shots.score = lambda a, b: 0.0
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "run", "--label", "api", "--ref", ref, "--count", "1",
+                           "--every", "0", "--expect-api", "opengles"], adb=["adb"])
+check("--expect-api opengles passes and shoots (%d, %d)" % (rc, len(shots)), rc == 0 and shots)
+check("the summary names the API and the record (%s)" % out.getvalue().splitlines()[-1],
+      out.getvalue().splitlines()[-1].endswith(
+          "; API opengles, record targets, the stores failed the self-test; the reference " + ref))
 err = io.StringIO()
 with contextlib.redirect_stderr(err):
     rc = phone_shots.main(["run", "--label", "x", "--ref", ref, "--env", "ICO_GL_DEBUG=1"])
