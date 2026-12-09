@@ -27,6 +27,7 @@ static bool gl_create_context_es(SDL_Window *target, bool onWindow, bool debug);
 static bool gl_check_version_es(void);
 static bool gl_es_has(GlEsItem item);
 static void gl_fill_limits_es(RhiLimits *o);
+static void gl_es_text_exts_note(void);
 static void gl_stencil_view_limit(RhiLimits *o);
 static void gl_fake_vendor(RhiLimits *o);
 static bool gl_fake_vendor_on(void);
@@ -599,6 +600,7 @@ static void gl_fill_limits(void)
         gl_fill_limits_es(o);
     }
     gl_stencil_view_limit(o);
+    gl_es_text_exts_note();
 }
 
 /* --------------------------------------------------------- frame model */
@@ -737,7 +739,7 @@ static void gl_wait_sync(GLsync s)
  * them back. */
 static void gl_collect_busy(GlFrame *f);
 
-static void gl_collect_timestamps(GlFrame *f)
+static void gl_collect_timestamps_body(GlFrame *f)
 {
     g_gl.tsCount = 0;
     memset(g_gl.tsResult, 0, sizeof(g_gl.tsResult));
@@ -827,7 +829,9 @@ static void gl_recycle_frame(GlFrame *f)
         glf.DeleteSync(f->fence);
         f->fence = NULL;
     }
-    gl_collect_timestamps(f);
+    const uint64_t qt = gl_calls_begin();
+    gl_collect_timestamps_body(f); /* the queries' results read: a query's time */
+    gl_calls_end(GL_CALL_QUERY, qt);
     gl_destroy_garbage(f);
     memset(f->lists, 0, sizeof(f->lists));
     f->listCount = 0;
@@ -914,7 +918,7 @@ bool rhi_timestamps_supported(void)
     return g_gl.timestamps;
 }
 
-void rhi_cmd_write_timestamp(RhiCommandList cl, uint32_t index)
+static void gl_write_timestamp_body(RhiCommandList cl, uint32_t index)
 {
     /* the barrier flag (Vulkan's held-back image barriers) has no meaning here */
     const bool issue = (index & RHI_TIMESTAMP_ISSUE_TIME) != 0;
@@ -2075,4 +2079,38 @@ static void gl_fake_vendor(RhiLimits *o)
     if (gl_fake_vendor_on()) {
         o->vendorId = (uint32_t)strtoul(getenv("ICO_GL_FAKE_VENDOR_ID"), NULL, 16);
     }
+}
+
+/* OpenGL ES: the extensions the shaders' ES texts name under #if or with
+ * require, as the driver lists them (the Adreno 640's self-tests failed in
+ * modules with and without GL_EXT_control_flow_attributes' loop and branch
+ * hints, rc6: which form each module compiled in is this line's answer) */
+static void gl_es_text_exts_note(void)
+{
+    if (!gl_profile_es()) {
+        return;
+    }
+    static const char *const kExt[] = {"GL_EXT_control_flow_attributes",
+                                       "GL_EXT_blend_func_extended",
+                                       "GL_EXT_shader_io_blocks",
+                                       "GL_EXT_texture_buffer",
+                                       "GL_OES_shader_image_atomic",
+                                       "GL_EXT_shader_framebuffer_fetch",
+                                       "GL_NV_shader_noperspective_interpolation"};
+    char line[400];
+    size_t n = 0;
+    for (size_t i = 0; i < sizeof kExt / sizeof kExt[0] && n < sizeof line; i++) {
+        const int k = snprintf(line + n, sizeof line - n, "%s%s %s", i ? ", " : "", kExt[i],
+                               gl_has_extension(kExt[i]) ? "yes" : "no");
+        n += k > 0 ? (size_t)k : 0u;
+    }
+    GL_LOG("OpenGL ES shader text extensions offered: %s", line);
+}
+
+/* rhi.h; timed as a query (gl_cmd.c gl_calls_picture) */
+void rhi_cmd_write_timestamp(RhiCommandList cl, uint32_t index)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_write_timestamp_body(cl, index);
+    gl_calls_end(GL_CALL_QUERY, t);
 }

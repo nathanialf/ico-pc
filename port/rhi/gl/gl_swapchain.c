@@ -235,6 +235,7 @@ void rhi_present(void)
     const bool swapped = SDL_GL_SwapWindow(g_gl.window);
     g_gl.presentNs += gl_now_ns() - t0; /* RhiStats */
     g_gl.presents++;
+    gl_calls_picture(); /* OpenGL ES's GL calls by class, every 10 s */
     if (!swapped) {
         static uint32_t s_failed;
         if (gl_log_rate(&s_failed)) {

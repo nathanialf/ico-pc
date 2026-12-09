@@ -265,6 +265,7 @@ static void gl_texture_params(GLenum target, uint32_t mips)
 static RhiTexture createTexture(const RhiTextureDesc *desc, bool backbuffer);
 static GLenum gl_stencil_view_internal(GLenum internal);
 static void gl_storage_range_note(uint64_t size, GLuint name);
+static char *gl_fake_dual_lost(char *text, const char *name);
 
 /* timed into RhiStats.createNs */
 RhiTexture rhi_create_texture(const RhiTextureDesc *desc)
@@ -705,6 +706,11 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
                       "(the first, %s: %s)",
                       name, el ? exts : "none");
     }
+    text = gl_fake_dual_lost(text, name); /* the tests' ICO_GL_FAKE_DUAL_LOST */
+    if (!text) {
+        GL_LOG("shader %s: no memory for its GLSL", name);
+        return out;
+    }
     const GLenum type = desc->stage == RHI_STAGE_VERTEX ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
     /* OpenGL ES: the text kept for the pipelines' pairing (gl_es_iface.h) */
     char *esText = NULL;
@@ -734,6 +740,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
             s->stage = desc->stage;
             s->job = job;
             s->esText = esText;
+            snprintf(s->name, sizeof s->name, "%s", name);
             s->esVsbPoints = vsbPoints;
             out.id = id;
             return out;
@@ -785,6 +792,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     s->stage = desc->stage;
     s->job = NULL;
     s->esText = esText;
+    snprintf(s->name, sizeof s->name, "%s", name);
     s->esVsbPoints = vsbPoints;
     gl_label(GL_PROGRAM, program, desc->debugName);
     out.id = id;
@@ -1126,8 +1134,8 @@ RhiBindGroup rhi_create_bind_group(const RhiBindGroupDesc *desc)
  * framebuffer into the caller's memory, rows tightly packed from row 0
  * (the top: gl_internal.h); depth as 32-bit floats (the depth of a D32F_S8
  * texture without its stencil).  The bindings it changes are put back. */
-bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t dstSize,
-                          uint32_t *outRowPitch)
+static bool gl_readback_texture_body(RhiTexture h, RhiViewAspect aspect, void *dst, size_t dstSize,
+                                     uint32_t *outRowPitch)
 {
     GlTexture *t = gl_get_texture(h);
     if (!t || !dst || t->samples > 1u || !g_gl.initialised) {
@@ -1441,4 +1449,56 @@ static void gl_storage_range_note(uint64_t size, GLuint name)
     GL_LOG_DIRECT("a storage range of %llu bytes (buffer object %u) is past the driver's largest "
                   "storage block, %llu bytes: a shader's reads past it are undefined (noted once)",
                   (unsigned long long)size, (unsigned)name, (unsigned long long)max);
+}
+
+/* the tests' ICO_GL_FAKE_DUAL_LOST=<module>[,<module>...] (OpenGL ES; * for
+ * every module): the named fragment modules' second blend output written as
+ * their first at their end, so the blend reads the first output's colour as
+ * the second source: what the Adreno 640 (Qualcomm's driver V@0490.0) drew
+ * for sprite_ps in the flat self-test (rd_flat_hw.c), its three failed
+ * bands' first texels matched within one level and their counts of
+ * differing texels exactly on llvmpipe with this fake.  The text freed and
+ * a new one returned (NULL: no memory) */
+static char *gl_fake_dual_lost(char *text, const char *name)
+{
+    const char *list = getenv("ICO_GL_FAKE_DUAL_LOST");
+    if (!gl_profile_es() || !list || !list[0] || !name || !text ||
+        strstr(text, "out_var_SV_Target1") == NULL) {
+        return text;
+    }
+    const size_t nl = strlen(name);
+    bool named = false;
+    for (const char *p = list; p && *p;) {
+        const char *e = strchr(p, ',');
+        const size_t k = e ? (size_t)(e - p) : strlen(p);
+        named = named || (k == nl && strncmp(p, name, k) == 0) || (k == 1 && p[0] == '*');
+        p = e ? e + 1 : NULL;
+    }
+    char *end = named ? strrchr(text, '}') : NULL;
+    if (!end) {
+        return text;
+    }
+    static const char kLine[] =
+        "    out_var_SV_Target1 = out_var_SV_Target0; /* ICO_GL_FAKE_DUAL_LOST */\n";
+    const size_t head = (size_t)(end - text), tl = strlen(text);
+    char *out = malloc(tl + sizeof kLine);
+    if (!out) {
+        free(text);
+        return NULL;
+    }
+    memcpy(out, text, head);
+    memcpy(out + head, kLine, sizeof kLine - 1);
+    memcpy(out + head + sizeof kLine - 1, end, tl - head + 1);
+    free(text);
+    return out;
+}
+
+/* rhi.h; timed as a read-back (gl_cmd.c gl_calls_picture) */
+bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t dstSize,
+                          uint32_t *outRowPitch)
+{
+    const uint64_t t = gl_calls_begin();
+    const bool ok = gl_readback_texture_body(h, aspect, dst, dstSize, outRowPitch);
+    gl_calls_end(GL_CALL_READ, t);
+    return ok;
 }

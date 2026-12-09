@@ -279,6 +279,8 @@ static void unlinkJob(GlCompiler *c, GlJob *j)
 }
 
 /* the next job: a wanted one first, else the oldest (under s_lock) */
+static bool gl_compile_later_held(GlCompiler *c);
+
 static GlJob *takeNext(GlCompiler *c)
 {
     GlJob *j = c->head;
@@ -365,6 +367,9 @@ static int SDLCALL gl_compile_main(void *arg)
     for (;;) {
         while (!c->quit && !c->head) {
             SDL_WaitCondition(c->cond, s_lock);
+        }
+        while (!c->quit && gl_compile_later_held(c)) {
+            (void)SDL_WaitConditionTimeout(c->cond, s_lock, 50);
         }
         if (c->quit) {
             break;
@@ -1427,4 +1432,34 @@ static void gl_egl_free(GlCompiler *c)
     }
     c->egl = false;
     c->eglContext = c->eglSurface = NULL;
+}
+
+/* OpenGL ES (under s_lock, on the after-the-start thread): its queue held
+ * while the start-up thread has a module queued or compiling, unless a
+ * pipeline waits for one of its own (wanted).  The Pixel 4 XL's first
+ * OpenGL ES run with both threads (rc6, the second made through EGL) took
+ * 88.4 s to the start screen's end against rc5's 59.3 s with the start-up
+ * thread alone: vu_particle_vs compiled in 4.49 s on 0.196 s of the
+ * thread's CPU (rc5: 0.116 s on 0.115 s), the other threads on a core
+ * meanwhile, so Qualcomm's driver ran one compile at a time and the
+ * start-up set waited behind the later VU modules.  The first hold logged */
+static bool gl_compile_later_held(GlCompiler *c)
+{
+    static bool said;
+    const GlCompiler *start = g_gl.compiler;
+    if (!c->later || !gl_profile_es() || !start || (!start->head && !start->running)) {
+        return false;
+    }
+    for (const GlJob *k = c->head; k; k = k->next) {
+        if (k->wanted) {
+            return false;
+        }
+    }
+    if (!said) {
+        said = true;
+        GL_LOG_DIRECT("shaders after the start: held while the start-up shaders compile (OpenGL "
+                      "ES: one compile at a time in the driver; a pipeline that waits for one "
+                      "of them takes it at once)");
+    }
+    return true;
 }

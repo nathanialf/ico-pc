@@ -107,6 +107,7 @@ static void gl_pass_store_end(GlCmdList *c);
 
 /* OpenGL ES: a pipeline's first draw's state read back (the file's end) */
 static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p);
+static bool gl_es_audit_due(GlPipeline *p);
 
 /* ------------------------------------------------------------ the shadow */
 static void gl_apply_raster(const GlRaster *w)
@@ -1348,7 +1349,7 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     gl_want_raster(c, p, &w);
     gl_apply_raster(&w);
     gl_count_dynamic(c, p);
-    if (gl_profile_es() && !p->audited) {
+    if (gl_profile_es() && gl_es_audit_due((GlPipeline *)p)) {
         gl_es_state_audit(c, (GlPipeline *)p);
     }
     return p;
@@ -1358,10 +1359,13 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
                   uint32_t instanceCount)
 {
     GlCmdList *c = gl_cmd(cl);
+    uint64_t ct = gl_calls_begin();
     const GlPipeline *p = c ? gl_flush(c, false) : NULL;
+    gl_calls_end(GL_CALL_BIND, ct);
     if (!p) {
         return;
     }
+    ct = gl_calls_begin();
     if (g_gl.esFall) {
         gl_es_fall_vertices(c, p, firstVertex, vertexCount, instanceCount, 0u, 0);
     }
@@ -1371,6 +1375,7 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
     } else {
         glf.DrawArrays(p->mode, (GLint)firstVertex, (GLsizei)vertexCount);
     }
+    gl_calls_end(GL_CALL_DRAW, ct);
     g_gl.counts.draws++;
 }
 
@@ -1378,10 +1383,13 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
                           int32_t vertexOffset, uint32_t instanceCount)
 {
     GlCmdList *c = gl_cmd(cl);
+    uint64_t ct = gl_calls_begin();
     const GlPipeline *p = c ? gl_flush(c, true) : NULL;
+    gl_calls_end(GL_CALL_BIND, ct);
     if (!p) {
         return;
     }
+    ct = gl_calls_begin();
     if (g_gl.esFall) {
         gl_es_fall_vertices(c, p, firstIndex, indexCount, instanceCount, indexCount, vertexOffset);
     }
@@ -1394,6 +1402,7 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
         glf.DrawElementsBaseVertex(p->mode, (GLsizei)indexCount, type, (const void *)at,
                                    vertexOffset);
     }
+    gl_calls_end(GL_CALL_DRAW, ct);
     g_gl.counts.draws++;
 }
 
@@ -1418,8 +1427,8 @@ static bool gl_region_fits(const RhiRect *r, uint32_t w, uint32_t h)
 
 /* Into a device buffer: the copy waits for earlier reads of it (OpenGL
  * orders them) and the written range is seen by every later read. */
-void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, RhiBuffer dst,
-                         uint64_t dstOffset, uint64_t size)
+static void gl_copy_buffer_body(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, RhiBuffer dst,
+                                uint64_t dstOffset, uint64_t size)
 {
     GlCmdList *c = gl_cmd(cl);
     GlBuffer *sb = gl_get_buffer(src);
@@ -1454,8 +1463,9 @@ void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, R
 /* From the buffer bound as GL_PIXEL_UNPACK_BUFFER, rows rowPitch bytes
  * apart (GL_UNPACK_ROW_LENGTH; row by row when the pitch is no whole number
  * of texels); block formats as whole block rows. */
-void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
-                                    uint32_t rowPitch, RhiTexture dst, uint32_t mip, RhiRect region)
+static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
+                                           uint32_t rowPitch, RhiTexture dst, uint32_t mip,
+                                           RhiRect region)
 {
     static const char what[] = "rhi_cmd_copy_buffer_to_texture";
     GlCmdList *c = gl_cmd(cl);
@@ -1566,9 +1576,9 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
  * buffer variables, atomic counters: the glMemoryBarrier reference page).
  * A source the shaders wrote as a storage image took its barrier at its
  * RHI_STATE_STORAGE transition (rhi_cmd_barrier). */
-void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAspect aspect,
-                                    RhiRect region, RhiBuffer dst, uint64_t dstOffset,
-                                    uint32_t rowPitch)
+static void gl_copy_texture_to_buffer_body(RhiCommandList cl, RhiTexture src, RhiViewAspect aspect,
+                                           RhiRect region, RhiBuffer dst, uint64_t dstOffset,
+                                           uint32_t rowPitch)
 {
     static const char what[] = "rhi_cmd_copy_texture_to_buffer";
     GlCmdList *c = gl_cmd(cl);
@@ -1833,19 +1843,22 @@ static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region,
 
 /* OpenGL ES (the Adreno 640's first run: picture self-tests that pass on
  * Vulkan and on llvmpipe's OpenGL ES failed with the reference draw's
- * colour kept and its alpha written): at each pipeline's first draw, after
+ * colour kept and its alpha written): at the first draw of each pipeline
+ * with each blend form (gl_es_audit_due: the blend is dynamic state), after
  * its state is applied, draw buffer 0's blend enable, factors, equations
  * and write mask, the bound program pipeline and the plain program read
  * back with glGetIntegerv and compared with what the backend set (the
- * shadow, s.raster) and bound (p->ppo, no plain program).  Once a pipeline
+ * shadow, s.raster) and bound (p->ppo, no plain program).  Once a form
  * (a handful of state reads: no GPU work); the first GL_ES_AUDIT_LINES
  * differences each get a line, and a summary line follows every
- * GL_ES_AUDIT_SUMMARY pipelines checked (and the GL_ES_AUDIT_FIRST-th) */
+ * GL_ES_AUDIT_SUMMARY forms checked (and the GL_ES_AUDIT_FIRST-th) */
 #define GL_ES_AUDIT_LINES 8u
 #define GL_ES_AUDIT_SUMMARY 256u
 #define GL_ES_AUDIT_FIRST 32u
 
 static uint32_t s_auditChecked, s_auditDiffer;
+static void gl_es_audit_dual_note(const GlPipeline *p, const GlRaster *h, const GLint v[12],
+                                  bool same);
 
 static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p)
 {
@@ -1891,10 +1904,12 @@ static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p)
                           (unsigned)h->mask[0], (int)ppo, (int)prog);
         }
     }
+    gl_es_audit_dual_note(p, h, v, same);
     if (s_auditChecked == GL_ES_AUDIT_FIRST || s_auditChecked % GL_ES_AUDIT_SUMMARY == 0u) {
-        GL_LOG_DIRECT("state audit: %u pipelines' first draws checked, %u differed from what the "
-                      "backend set (blend, write mask, program)",
-                      s_auditChecked, s_auditDiffer);
+        GL_LOG_DIRECT(
+            "state audit: %u first draws of a pipeline and blend form checked, %u differed from what the "
+            "backend set (blend, write mask, program)",
+            s_auditChecked, s_auditDiffer);
     }
 }
 
@@ -1997,4 +2012,171 @@ static void gl_pass_store_end(GlCmdList *c)
         glf.InvalidateFramebuffer(GL_FRAMEBUFFER, n, gone);
         gl_store_note(c->storeGone, false);
     }
+}
+
+/* OpenGL ES's state audit is due at the first draw of each pipeline with
+ * each blend state of draw buffer 0 (enable, factors, equations, write
+ * mask): the blend is dynamic state, so one pipeline (sprite_ps's) draws
+ * the LERP, the PABE and the FIX forms; the first form alone was checked
+ * before.  Up to GL_ES_AUDIT_KEYS forms a run, then each pipeline's first
+ * draw alone */
+#define GL_ES_AUDIT_KEYS 2048u
+
+static bool gl_es_audit_due(GlPipeline *p)
+{
+    static uint64_t keys[GL_ES_AUDIT_KEYS];
+    static uint32_t nKeys;
+    if (!s.rasterValid) {
+        return !p->audited;
+    }
+    const GlRaster *h = &s.raster;
+    const bool dual = h->blend[0] && (gl_dual_factor(h->src[0]) || gl_dual_factor(h->dst[0]) ||
+                                      gl_dual_factor(h->srcA[0]) || gl_dual_factor(h->dstA[0]));
+    const uint8_t before = p->blendSeen;
+    p->blendSeen |= dual ? 2u : 1u;
+    p->blendBefore = before;
+    uint64_t k = 1469598103934665603ull;
+    const uint64_t parts[9] = {p->ppo,     h->blend[0], h->src[0], h->dst[0], h->srcA[0],
+                               h->dstA[0], h->eq[0],    h->eqA[0], h->mask[0]};
+    for (int i = 0; i < 9; i++) {
+        k = (k ^ parts[i]) * 1099511628211ull;
+    }
+    k |= 1u; /* never 0, the empty slot */
+    for (uint32_t i = 0; i < nKeys; i++) {
+        if (keys[i] == k) {
+            return false;
+        }
+    }
+    if (nKeys == GL_ES_AUDIT_KEYS) {
+        return !p->audited;
+    }
+    keys[nKeys++] = k;
+    return true;
+}
+
+/* a blend state that reads the second source (SRC1): its first draw's
+ * state as read back, a line each for the first GL_ES_AUDIT_DUAL (the
+ * flat self-test's LERP, PABE and FIX bands among them), so a device's
+ * wrong band says whether its GL state was the one set */
+#define GL_ES_AUDIT_DUAL 24u
+
+static void gl_es_audit_dual_note(const GlPipeline *p, const GlRaster *h, const GLint v[12],
+                                  bool same)
+{
+    static uint32_t said;
+    const GLenum f[4] = {h->src[0], h->dst[0], h->srcA[0], h->dstA[0]};
+    bool dual = false;
+    for (int i = 0; i < 4; i++) {
+        dual = dual || gl_dual_factor(f[i]);
+    }
+    if (!h->blend[0] || !dual || said >= GL_ES_AUDIT_DUAL) {
+        return;
+    }
+    said++;
+    GL_LOG_DIRECT(
+        "state audit: a dual-source blend's first draw (program pipeline %u, form %u of "
+        "%u written): read back blend %d, factors 0x%04x 0x%04x 0x%04x 0x%04x, "
+        "equations 0x%04x 0x%04x, write mask 0x%x: %s; the pipeline drew %s before",
+        p->ppo, said, GL_ES_AUDIT_DUAL, v[0] != 0, (unsigned)v[1], (unsigned)v[2], (unsigned)v[3],
+        (unsigned)v[4], (unsigned)v[5], (unsigned)v[6],
+        (unsigned)((v[7] ? 1u : 0u) | (v[8] ? 2u : 0u) | (v[9] ? 4u : 0u) | (v[10] ? 8u : 0u)),
+        same ? "as set" : "DIFFERS from what the backend set (the line above)",
+        (p->blendBefore & 1u)   ? "without the second source"
+        : (p->blendBefore & 2u) ? "only with the second source"
+                                : "nothing");
+}
+
+/* ------------------------------------------ OpenGL ES's GL calls by class
+ * The render thread's 110 ms a picture on the Adreno 640 (rc6) against a
+ * GPU span of 117 ms: where its time goes, by the class of GL call, each
+ * timed around the call (two clock reads, OpenGL ES only), the fence waits
+ * and the swap from the RhiStats sums.  A line every 10 s from the present:
+ *   GL calls on the render thread, a picture's mean over N pictures in
+ *   10.0 s: draws C (T ms), binds C (T ms), uploads C (T ms), read-backs C
+ *   (T ms), queries C (T ms), fence waits C (T ms), swap C (T ms); the rest
+ *   of the walk outside them is the renderer's own CPU */
+static struct {
+    uint64_t n[GL_CALL_COUNT], ns[GL_CALL_COUNT];
+    uint64_t since, pictures, waits0, waitNs0, swaps0, swapNs0;
+} s_calls;
+
+uint64_t gl_calls_begin(void)
+{
+    return gl_profile_es() ? gl_now_ns() : 0u;
+}
+
+void gl_calls_end(int cls, uint64_t t0)
+{
+    if (t0 && cls >= 0 && cls < GL_CALL_COUNT) {
+        s_calls.n[cls]++;
+        s_calls.ns[cls] += gl_now_ns() - t0;
+    }
+}
+
+void gl_calls_picture(void)
+{
+    if (!gl_profile_es()) {
+        return;
+    }
+    const uint64_t now = gl_now_ns();
+    if (!s_calls.since) {
+        memset(&s_calls, 0, sizeof(s_calls));
+        s_calls.since = now;
+        s_calls.waits0 = g_gl.fenceWaits;
+        s_calls.waitNs0 = g_gl.fenceWaitNs;
+        s_calls.swaps0 = g_gl.presents;
+        s_calls.swapNs0 = g_gl.presentNs;
+        return;
+    }
+    s_calls.pictures++;
+    /* the tests' ICO_GL_FAKE_CALLS_MS: a shorter period than 10 s (0: a
+       line at every picture) */
+    const char *fake = getenv("ICO_GL_FAKE_CALLS_MS");
+    const uint64_t periodNs =
+        fake && fake[0] && atoi(fake) >= 0 ? (uint64_t)atoi(fake) * 1000000ull : 10000000000ull;
+    if (now - s_calls.since < periodNs) {
+        return;
+    }
+    const double pics = (double)s_calls.pictures;
+    char part[GL_CALL_COUNT][48];
+    for (int i = 0; i < GL_CALL_COUNT; i++) {
+        snprintf(part[i], sizeof part[i], "%.1f (%.2f ms)", (double)s_calls.n[i] / pics,
+                 (double)s_calls.ns[i] / 1e6 / pics);
+    }
+    GL_LOG(
+        "GL calls on the render thread, a picture's mean over %llu pictures in %.1f s: draws %s, "
+        "binds %s, uploads %s, read-backs %s, queries %s, fence waits %.1f (%.2f ms), swap "
+        "%.1f (%.2f ms); the rest of a picture's walk is the renderer's own CPU",
+        (unsigned long long)s_calls.pictures, (double)(now - s_calls.since) / 1e9,
+        part[GL_CALL_DRAW], part[GL_CALL_BIND], part[GL_CALL_UPLOAD], part[GL_CALL_READ],
+        part[GL_CALL_QUERY], (double)(g_gl.fenceWaits - s_calls.waits0) / pics,
+        (double)(g_gl.fenceWaitNs - s_calls.waitNs0) / 1e6 / pics,
+        (double)(g_gl.presents - s_calls.swaps0) / pics,
+        (double)(g_gl.presentNs - s_calls.swapNs0) / 1e6 / pics);
+    s_calls.since = 0; /* the next present starts the next 10 s */
+}
+
+void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, RhiBuffer dst,
+                         uint64_t dstOffset, uint64_t size)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_copy_buffer_body(cl, src, srcOffset, dst, dstOffset, size);
+    gl_calls_end(GL_CALL_UPLOAD, t);
+}
+
+void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
+                                    uint32_t rowPitch, RhiTexture dst, uint32_t mip, RhiRect region)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
+    gl_calls_end(GL_CALL_UPLOAD, t);
+}
+
+void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAspect aspect,
+                                    RhiRect region, RhiBuffer dst, uint64_t dstOffset,
+                                    uint32_t rowPitch)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_copy_texture_to_buffer_body(cl, src, aspect, region, dst, dstOffset, rowPitch);
+    gl_calls_end(GL_CALL_READ, t);
 }

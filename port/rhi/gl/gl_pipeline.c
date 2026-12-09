@@ -168,6 +168,8 @@ static bool gl_uses_dual_source(const RhiPipelineDesc *d)
  * value, (0, 0, 0, 1), where Vulkan reads undefined data.  Logged, not
  * refused (DXC gives every input its location, so this is a description
  * that names the wrong location). */
+static void gl_dual_outputs_note(GLuint program, bool padded, const char *module);
+
 static void gl_check_inputs(const RhiPipelineDesc *d, GLuint program, const char *name)
 {
     static uint32_t s_unfed;
@@ -347,6 +349,9 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
         return out;
     }
     gl_check_inputs(d, vsProg, name);
+    if (gl_profile_es() && fs && fs->esText && strstr(fs->esText, "index = 1) out") != NULL) {
+        gl_dual_outputs_note(fsProg, fsProg != fs->program, fs->name);
+    }
 
     p->mode = s_topology[d->topology];
     memcpy(p->blend, d->blend, sizeof(p->blend));
@@ -621,4 +626,62 @@ void gl_es_pairs_release(void)
     s_esPairs = NULL;
     s_esPairCount = s_esPairCap = 0;
     s_esPadded = 0;
+}
+
+/* OpenGL ES, a pipeline whose blend reads the second source: the linked
+ * fragment program's outputs as the driver reports them (GL_PROGRAM_OUTPUT,
+ * GL_LOCATION and GL_LOCATION_INDEX_EXT of GL_EXT_blend_func_extended).  The
+ * Adreno 640 (driver V@0490.0) drew sprite_ps's LERP with the destination's
+ * colour kept (rd_flat_hw.c's band 0) while sprite_flat_ps, the same output
+ * code, blended: this line says whether the driver's program still has an
+ * output at index 1 (the layout(index = 1) declaration kept through the
+ * link, the program cache and the padded copy).  The first program of each
+ * pipeline's form written, up to 24, then only one without index 1 */
+#define GL_DUAL_NOTE_PROGRAMS 64
+#define GL_DUAL_NOTE_LINES 24
+#ifndef GL_LOCATION_INDEX_EXT
+#define GL_LOCATION_INDEX_EXT 0x930F
+#endif
+static void gl_dual_outputs_note(GLuint program, bool padded, const char *module)
+{
+    static GLuint seen[GL_DUAL_NOTE_PROGRAMS];
+    static unsigned nSeen, lines, missing;
+    if (!program || !glf.GetProgramInterfaceiv || !glf.GetProgramResourceiv) {
+        return;
+    }
+    for (unsigned i = 0; i < nSeen; i++) {
+        if (seen[i] == program) {
+            return;
+        }
+    }
+    if (nSeen < GL_DUAL_NOTE_PROGRAMS) {
+        seen[nSeen++] = program;
+    }
+    GLint n = 0;
+    glf.GetProgramInterfaceiv(program, GL_PROGRAM_OUTPUT, GL_ACTIVE_RESOURCES, &n);
+    char list[160] = "";
+    size_t l = 0;
+    bool second = false;
+    for (GLint i = 0; i < n && i < 8; i++) {
+        const GLenum props[2] = {GL_LOCATION, GL_LOCATION_INDEX_EXT};
+        GLint v[2] = {-1, -1};
+        glf.GetProgramResourceiv(program, GL_PROGRAM_OUTPUT, (GLuint)i, 2, props, 2, NULL, v);
+        second = second || v[1] == 1;
+        const int k = snprintf(list + l, sizeof list - l, "%slocation %d index %d", i ? ", " : "",
+                               v[0], v[1]);
+        l += k > 0 && (size_t)k < sizeof list - l ? (size_t)k : 0u;
+    }
+    const GLenum err = gl_first_error();
+    if (second && lines >= GL_DUAL_NOTE_LINES) {
+        return;
+    }
+    if (!second && missing++ > 0 && lines >= GL_DUAL_NOTE_LINES) {
+        return;
+    }
+    lines++;
+    GL_LOG("dual-source outputs: %s, fragment program %u (%s): %d outputs (%s)%s%s",
+           module[0] ? module : "?", program,
+           padded ? "its padded copy, gl_es_iface.h" : "the shader's own", (int)n,
+           l ? list : "none read", err != GL_NO_ERROR ? "; the query refused with a GL error" : "",
+           second ? "" : ": NO output at index 1, the second source reads undefined");
 }
