@@ -352,7 +352,9 @@ desktop OpenGL; `rd_gles_ab_targets` does the same with ES's record in render ta
 (`ICO_RD_VU_RECORD=targets`); `rd_gles_ab_record_check` replays `lists/gles_record.txt` with the
 in-play record check every replay (`ICO_RD_RECORD_CHECK=1`) and wants every check's words the
 CPU's and unchanged, its `_first` and `_again` twins (`ICO_RD_FAKE_RECORD_CHECK`) the words apart
-and the change reported; `rhi_gles_tex_busy` runs every `rhi_gl_test` cell on OpenGL ES with
+and the change reported; `rhi_gles_draw_clock` runs every `rhi_gl_test` cell on OpenGL ES with the draw clock at every
+frame slot's turn (`ICO_GL_FAKE_DRAW_CLOCK=1`) and wants its line with the slowest draws and the
+sums by fragment shader; `rhi_gles_tex_busy` runs every `rhi_gl_test` cell on OpenGL ES with
 every texture the frames in flight used taken as busy (`ICO_GL_FAKE_TEX_BUSY=1`) and a busy
 upload kept in place made to wait 200 ms (`ICO_GL_FAKE_BUSY_WAIT_MS`): the sampled texture
 cell's later frames upload its second row alone and a texture with two levels its level 0 alone,

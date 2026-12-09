@@ -501,6 +501,18 @@ instead of `RHI_BACKEND_OPENGL`.
   done after the call; ms a call: another storage S (its making M, its copies C), busy in place
   P, not busy N`. `ICO_RHI_GL_TEX_RENAME=0` keeps every upload in place (a release candidate's
   A/B).
+  On a GPU-bound run the wait moves to whichever call the driver blocks in: with this on, the
+  Adreno 640's title kept about the same render-thread time in uploads that were not busy. A long
+  GL call on such a run says where the thread waits, not what costs.
+- The draw clock (`gl_cmd.c`, a release candidate on OpenGL ES; `ICO_RHI_GL_DRAW_CLOCK=0` turns
+  it off). One frame slot's turn every 10 s gets a GPU timestamp at each render pass's start and
+  after each of its draws (at most 384), read at a later turn once available, never waited for,
+  and dropped when the GPU's clock was disjoint. Each draw's figure is its stamp less the one
+  before in its pass: on a GPU that bins a pass the order of the work may differ, so the figures
+  are the stamps' differences. The line: `rhi_gl: draw clock (...): picture P, N draws in K
+  passes, S ms between the first and the last stamp; the slowest draws: pass J WxH draw I FS (C
+  vertices x I, blend off|on|dual, depth test T write W) X ms; ...; by fragment shader: FS N draws
+  X ms; ...`.
 
 ## OpenGL 4.2
 

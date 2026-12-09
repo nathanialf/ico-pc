@@ -148,6 +148,9 @@ static void gl_tex_rename_finish(RhiTexture dst, uint32_t mip, RhiRect region, G
                                  uint64_t t0);
 static void gl_tex_rename_line(double pics, const char *span);
 static void gl_tex_due_all(void);
+static void gl_dc_pass_begun(GLsizei w, GLsizei h);
+static void gl_dc_shutdown(void);
+static void gl_dc_draw(const GlCmdList *c, const GlPipeline *p, uint32_t count, uint32_t inst);
 static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
                                 GLsizei instances);
 
@@ -606,6 +609,7 @@ void gl_cmd_init(void)
 void gl_cmd_shutdown(void)
 {
     gl_tex_rename_line(1.0, "the counts since the last line, at the end");
+    gl_dc_shutdown(); /* the draw clock's queries go with the context */
     while (s.fboCount) {
         gl_fbo_delete_at(s.fboCount - 1u);
     }
@@ -922,6 +926,7 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     const RhiRect sc = {0, 0, areaW, areaH};
     rhi_cmd_set_viewport(cl, &vp);
     rhi_cmd_set_scissor(cl, &sc);
+    gl_dc_pass_begun((GLsizei)areaW, (GLsizei)areaH); /* the draw clock's pass start */
 }
 
 void rhi_cmd_end_render_pass(RhiCommandList cl)
@@ -1433,6 +1438,7 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
         gl_store_draw_after(p, storeBefore, (GLint)firstVertex, (GLsizei)vertexCount,
                             (GLsizei)instanceCount);
     }
+    gl_dc_draw(c, p, vertexCount, instanceCount);
     gl_calls_end(GL_CALL_DRAW, ct);
     g_gl.counts.draws++;
 }
@@ -1460,6 +1466,7 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
         glf.DrawElementsBaseVertex(p->mode, (GLsizei)indexCount, type, (const void *)at,
                                    vertexOffset);
     }
+    gl_dc_draw(c, p, indexCount, instanceCount);
     gl_calls_end(GL_CALL_DRAW, ct);
     g_gl.counts.draws++;
 }
@@ -3152,4 +3159,255 @@ static void gl_tex_rename_line(double pics, const char *span)
             idle ? (double)s_tr.nsIdle / 1e6 / (double)idle : 0.0);
     }
     memset(&s_tr, 0, sizeof(s_tr));
+}
+
+/* ------------------------------------------------- OpenGL ES: the draw clock
+ * The Adreno 640's title (rc13-rc15): SCENE's pass of list 3 and the lists
+ * after it, 28-32 draws, at 46.9 ms of GPU time on OpenGL ES against
+ * 13.7 ms on Vulkan for the same draws (the passes' line); its loads and
+ * stores are one colour and one depth-stencil round trip (16.7 + 20.9 MB
+ * each way), and the pass is begun once.  Which draws hold the time: one
+ * picture every 10 s gets a GPU timestamp (glQueryCounter, GL_TIMESTAMP)
+ * at each render pass's start and after each of its draws, at most
+ * GL_DC_MAX; each draw's time is its stamp less the one before in its
+ * pass.  A picture is a frame slot's turn (rhi_wait_frame calls
+ * gl_draw_clock_frame).  The results are read at a later one once the last is
+ * available (never waited for); a disjoint GPU clock (EXT_disjoint_timer_
+ * query) drops the picture.  A tile-based GPU that bins a pass may run its
+ * draws out of the stamps' order: the line says the figures are the
+ * stamps' differences, not the draws' own cost.  On in a release
+ * candidate (ICO_RC_TOOLS) on OpenGL ES; ICO_RHI_GL_DRAW_CLOCK=0 turns it
+ * off there; the tests' ICO_GL_FAKE_DRAW_CLOCK=1 takes it on in any build,
+ * a picture every picture.  The line:
+ *   draw clock (one picture every 10 s; GPU stamps after each draw, the
+ *   differences in each pass's order): picture P, N draws in K passes,
+ *   S ms between the first and the last stamp; the slowest draws: pass J
+ *   WxH draw I FS (C vertices x I, blend off|on|dual, depth test T write W)
+ *   X.XX ms; ...; by fragment shader: FS N draws X.XX ms; ... */
+#define GL_DC_MAX 384u
+#define GL_DC_TOP 12u
+#define GL_DC_BY 10u
+
+typedef struct GlDcEvent {
+    char fs[40]; /* "" a pass's start */
+    uint32_t count, inst;
+    uint16_t pass, draw;
+    uint16_t w, h;
+    uint8_t blend; /* 0 off, 1 on, 2 dual-source */
+    uint8_t depthTest, depthWrite;
+} GlDcEvent;
+
+static struct {
+    int state; /* 0 idle, 1 recording this picture, 2 waiting for its results */
+    bool queried, on;
+    uint64_t picture, lastNs;
+    uint32_t n, passes;
+    uint16_t passW, passH, drawInPass;
+    GLuint q[GL_DC_MAX];
+    GlDcEvent e[GL_DC_MAX];
+} s_dc;
+
+static bool gl_dc_enabled(void)
+{
+    if (!s_dc.queried) {
+        s_dc.queried = true;
+        const char *fake = getenv("ICO_GL_FAKE_DRAW_CLOCK");
+        const char *off = getenv("ICO_RHI_GL_DRAW_CLOCK");
+        bool on = fake && fake[0] == '1';
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+        on = true;
+#endif
+        if (off && off[0] == '0') {
+            on = false;
+        }
+        s_dc.on =
+            on && gl_profile_es() && glf.QueryCounter && glf.GetQueryObjectui64v && glf.GenQueries;
+        if (s_dc.on) {
+            glf.GenQueries((GLsizei)GL_DC_MAX, s_dc.q);
+        }
+    }
+    return s_dc.on;
+}
+
+static void gl_dc_stamp(const GlDcEvent *ev)
+{
+    if (s_dc.state != 1 || s_dc.n >= GL_DC_MAX) {
+        return;
+    }
+    s_dc.e[s_dc.n] = *ev;
+    glf.QueryCounter(s_dc.q[s_dc.n], GL_TIMESTAMP);
+    s_dc.n++;
+}
+
+static void gl_dc_pass_begun(GLsizei w, GLsizei h)
+{
+    if (s_dc.state != 1) {
+        return;
+    }
+    s_dc.passes++;
+    s_dc.passW = (uint16_t)(w > 65535 ? 65535 : w);
+    s_dc.passH = (uint16_t)(h > 65535 ? 65535 : h);
+    s_dc.drawInPass = 0;
+    GlDcEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.pass = (uint16_t)s_dc.passes;
+    gl_dc_stamp(&ev);
+}
+
+static void gl_dc_draw(const GlCmdList *c, const GlPipeline *p, uint32_t count, uint32_t inst)
+{
+    if (s_dc.state != 1 || !c || !c->inPass) {
+        return;
+    }
+    GlDcEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    snprintf(ev.fs, sizeof ev.fs, "%s", p->fsName[0] ? p->fsName : "?");
+    ev.count = count;
+    ev.inst = inst ? inst : 1u;
+    ev.pass = (uint16_t)s_dc.passes;
+    ev.draw = ++s_dc.drawInPass;
+    ev.w = s_dc.passW;
+    ev.h = s_dc.passH;
+    if (s.rasterValid && s.raster.blend[0]) {
+        const GlRaster *r = &s.raster;
+        ev.blend = gl_dual_factor(r->src[0]) || gl_dual_factor(r->dst[0]) ||
+                           gl_dual_factor(r->srcA[0]) || gl_dual_factor(r->dstA[0])
+                       ? 2u
+                       : 1u;
+    }
+    ev.depthTest = p->depthStencil.depthTest;
+    ev.depthWrite = p->depthStencil.depthWrite && !c->readOnlyDepth;
+    gl_dc_stamp(&ev);
+}
+
+typedef struct GlDcRow {
+    uint32_t i;
+    double ms;
+} GlDcRow;
+
+static int gl_dc_row_cmp(const void *a, const void *b)
+{
+    const double x = ((const GlDcRow *)a)->ms, y = ((const GlDcRow *)b)->ms;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+static void gl_dc_read(void)
+{
+    GLuint avail = 0;
+    glf.GetQueryObjectuiv(s_dc.q[s_dc.n - 1u], GL_QUERY_RESULT_AVAILABLE, &avail);
+    if (!avail) {
+        return; /* a later picture reads them */
+    }
+    GLint disjoint = 0;
+    glf.GetIntegerv(0x8FBB /* GL_GPU_DISJOINT_EXT */, &disjoint);
+    static GLuint64 ts[GL_DC_MAX];
+    static GlDcRow rows[GL_DC_MAX];
+    for (uint32_t i = 0; i < s_dc.n; i++) {
+        glf.GetQueryObjectui64v(s_dc.q[i], GL_QUERY_RESULT, &ts[i]);
+    }
+    s_dc.state = 0;
+    if (disjoint) {
+        GL_LOG("draw clock: picture %llu dropped (the GPU's clock was disjoint)",
+               (unsigned long long)s_dc.picture);
+        return;
+    }
+    uint32_t nr = 0, draws = 0;
+    for (uint32_t i = 1; i < s_dc.n; i++) {
+        if (!s_dc.e[i].fs[0]) {
+            continue; /* a pass's start */
+        }
+        draws++;
+        const double ms = ts[i] >= ts[i - 1] ? (double)(ts[i] - ts[i - 1]) / 1e6 : 0.0;
+        rows[nr++] = (GlDcRow){i, ms};
+    }
+    char top[2048], by[1024];
+    size_t at = 0;
+    top[0] = by[0] = '\0';
+
+    /* by fragment shader, before the rows are sorted */
+    struct {
+        const char *fs;
+        uint32_t n;
+        double ms;
+    } g[GL_DC_MAX];
+
+    uint32_t ng = 0;
+    for (uint32_t k = 0; k < nr; k++) {
+        const char *fs = s_dc.e[rows[k].i].fs;
+        uint32_t j = 0;
+        while (j < ng && strcmp(g[j].fs, fs) != 0) {
+            j++;
+        }
+        if (j == ng) {
+            g[ng].fs = fs;
+            g[ng].n = 0;
+            g[ng].ms = 0.0;
+            ng++;
+        }
+        g[j].n++;
+        g[j].ms += rows[k].ms;
+    }
+    qsort(rows, nr, sizeof(rows[0]), gl_dc_row_cmp);
+    for (uint32_t k = 0; k < nr && k < GL_DC_TOP && at < sizeof top; k++) {
+        const GlDcEvent *e = &s_dc.e[rows[k].i];
+        static const char *const bw[3] = {"off", "on", "dual"};
+        const int w =
+            snprintf(top + at, sizeof top - at,
+                     "%spass %u %ux%u draw %u %s (%u vertices x %u, blend %s, depth test "
+                     "%u write %u) %.2f ms",
+                     k ? "; " : "", e->pass, e->w, e->h, e->draw, e->fs, e->count, e->inst,
+                     bw[e->blend < 3 ? e->blend : 0], e->depthTest, e->depthWrite, rows[k].ms);
+        at += w > 0 ? (size_t)w : 0u;
+    }
+    at = 0;
+    for (uint32_t k = 0; k < GL_DC_BY && ng > 0 && at < sizeof by; k++) {
+        uint32_t best = 0;
+        for (uint32_t j = 1; j < ng; j++) {
+            best = g[j].ms > g[best].ms ? j : best;
+        }
+        const int w = snprintf(by + at, sizeof by - at, "%s%s %u draws %.2f ms", k ? "; " : "",
+                               g[best].fs, g[best].n, g[best].ms);
+        at += w > 0 ? (size_t)w : 0u;
+        g[best] = g[--ng];
+    }
+    const double span = s_dc.n > 1 ? (double)(ts[s_dc.n - 1u] - ts[0]) / 1e6 : 0.0;
+    GL_LOG("draw clock (one picture every 10 s; GPU stamps after each draw, the differences in "
+           "each pass's order, not the draws' own cost on a GPU that bins): picture %llu, %u draws "
+           "in %u passes%s, %.2f ms between the first and the last stamp; the slowest draws: %s; "
+           "by fragment shader: %s",
+           (unsigned long long)s_dc.picture, draws, s_dc.passes,
+           s_dc.n >= GL_DC_MAX ? " (the stamps' limit reached)" : "", span, top[0] ? top : "none",
+           by[0] ? by : "none");
+}
+
+void gl_draw_clock_frame(void)
+{
+    if (!gl_dc_enabled()) {
+        return;
+    }
+    const uint64_t now = gl_now_ns();
+    const char *fake = getenv("ICO_GL_FAKE_DRAW_CLOCK");
+    const bool every = fake && fake[0] == '1';
+    if (s_dc.state == 1) {
+        s_dc.state = s_dc.n ? 2 : 0;
+    } else if (s_dc.state == 2) {
+        gl_dc_read();
+    } else if (every || now - s_dc.lastNs >= 10000000000ull) {
+        s_dc.lastNs = now;
+        s_dc.state = 1;
+        s_dc.n = 0;
+        s_dc.passes = 0;
+        s_dc.picture = g_gl.frameIndex;
+    }
+}
+
+/* the context ends: the draw clock's queries deleted, its state cleared (a
+ * later device makes its own; the owed levels' list too) */
+static void gl_dc_shutdown(void)
+{
+    if (s_dc.on && glf.DeleteQueries) {
+        glf.DeleteQueries((GLsizei)GL_DC_MAX, s_dc.q);
+    }
+    memset(&s_dc, 0, sizeof(s_dc));
+    s_dueN = 0;
 }

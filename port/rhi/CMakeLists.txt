@@ -1434,6 +1434,20 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_tex_busy_off PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_TEX_BUSY=1;ICO_GL_FAKE_BUSY_WAIT_MS=200;ICO_RHI_GL_TEX_RENAME=0"
                                  LABELS "rhi;gles")
+            # rhi_gles_draw_clock (test/rhi_gles_fall_run.cmake): every cell
+            # with the draw clock at every frame slot's turn
+            # (ICO_GL_FAKE_DRAW_CLOCK=1; gl_cmd.c, a release candidate's one
+            # picture every 10 s): a GPU stamp at each pass's start and after
+            # each draw, the line with the slowest draws and the sums by
+            # fragment shader, the cells' bytes unchanged
+            add_test(NAME rhi_gles_draw_clock
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_draw_clock
+                             -DCMD=$<TARGET_FILE:rhi_gl_test>
+                             "-DREGEX=draw clock \\(one picture every 10 s; GPU stamps after each draw[^\n]*: picture [0-9]+, [1-9][0-9]* draws in [1-9][0-9]* passes, [0-9.]+ ms between the first and the last stamp; the slowest draws: pass [0-9]+ [0-9]+x[0-9]+ draw [0-9]+ [a-z_0-9]+ \\([0-9]+ vertices x [0-9]+, blend (off|on|dual), depth test [01] write [01]\\) [0-9.]+ ms[^\n]*; by fragment shader: [a-z_0-9]+ [1-9][0-9]* draws [0-9.]+ ms"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_draw_clock PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_DRAW_CLOCK=1"
+                                 LABELS "rhi;gles")
             # rhi_gles_stencil_view_refused: every cell with a driver that
             # refuses a view of a depth-stencil storage (the Adreno 640's GL
             # error 0x0502 at the SCENE texture), faked by
