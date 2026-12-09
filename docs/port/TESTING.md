@@ -326,10 +326,9 @@ folder `<build>/port/render/gles/` and no skip code (a 77 fails), labels `gl` an
 `rd_fog_gles_tiler` and `rd_water_gles_tiler` `ICO_GL_FAKE_VENDOR_ID=5143` (Qualcomm's tile-based
 rows and class) with `ICO_GL_FAKE_INVALIDATE=clear` (every DONT_CARE store cleared to values no
 picture holds) and want both start lines;
-`rd_gles_dual_lost` replays the title's fixture at Enhanced 2x with `ICO_GL_FAKE_DUAL_LOST=sprite_ps`
-(a driver that blends `sprite_ps`'s draws with the second source equal to the first output) and
-wants the two-pass blend planned after the flat self-test failed and passing under it, and the
-driver's outputs line for `sprite_ps` with an output at index 1;
+`rd_blend_selftest_gles_dual_lost` runs the blend self-test on ES with
+`ICO_GL_FAKE_DUAL_LOST=sprite_ps` (every `sprite_ps` draw's second source equal to its first output)
+and wants the fixed-function blend failed and the two-pass blend passing;
 `rd_gles_ab` replays the fixtures of `lists/gles.txt` on desktop OpenGL and on ES, every target
 byte for byte; `rd_gles_plan` walks the ES start set on the CPU
 ([PIPELINES.md](PIPELINES.md#opengl-es)). `ctest -L gles` runs them with the backend's ES tests.
