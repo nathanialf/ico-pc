@@ -1563,6 +1563,7 @@ runs and what is described but not run:
 | `rd_sstr_own_run_ab` | the list's first three | four frames |
 | `rd_tail_depth_ab`, `rd_shadow_rects_ab` | the first two frames (the tail depth's settings but p4xl on the first) | two and three frames |
 | `rd_hold_ab`, `rd_hold_ab_late` | 6 ticks (8 before); the targets and the clear at the tablet's setting, the refused frame at the tablet's targets; the targets alone at late and desk (`_late`) | the picture mode (the targets hold PRESENT), five pairs of the refused frame |
+| `rd_gles_hold_ab`, `rd_gl_hold_ab` | the same script on OpenGL ES (the targets and the clear) and desktop OpenGL (the targets) | as `rd_hold_ab` |
 | `rd_lamps_ab`, `rd_lamps_ab_desk` | the title's lamps and dark frames at phone with the two sequences; at phonep, desk and mali (`_desk`) | three frames |
 | `rd_lamps_fillpaste_ab` | three frames, the poison arm on the first | five frames |
 | `rd_crack_work_ab`, `rd_crack_work_ab_desk` | every frame at phone (the reach of 3 is one frame's); desk21 and desk3x on the first (`_desk`: its pairs byte for byte and its declared crack pixels, the swap or early leave at work) | the desktop settings on four frames |
@@ -1606,6 +1607,7 @@ any other test (they matter before a release candidate is built). The label's te
 | `rd_cost_split_ab`, `rd_cost_split_glow_ab`, `rd_cost_split_lamps_ab` | the same for list 3 and list 0, for the glow, and for a lamps frame's glow (`rd_cost_split.c`), and the traffic line |
 | `rd_floor_ab` | the floor's rows and account (`rd_floor.c`), on the bench's rows alone |
 | `rd_adreno_ab`, `rd_adreno_edge_ab`, `rd_adreno_probes_ab`, `rd_adreno_mbprobes_ab` | the adreno rows (`rd_adreno_rows.c`), on the bench's rows alone |
+| `rd_vfetch_ab`, `rd_gles_vfetch_ab` | the vertex fetch rows (`rd_vfetch_rows.c`), on the bench's rows alone, on Vulkan and on OpenGL ES |
 | `rd_why_ab` | the why's steps (`rd_bench_why.c`, in `rd_replay_tool` alone) |
 | `rd_live_held_ab` | the live check's held bytes written back (`rd_live_held.c`, off unless the live check turns it on); the threaded picture against its quiet redraw stays held by `rd_live_pic_ab` |
 | `rd_flick_ab` | the flicker watch (`rd_live_flick.c`, which no release program links) |

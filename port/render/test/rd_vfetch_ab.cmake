@@ -1,0 +1,120 @@
+# rd_vfetch_ab: the rc bench's vertex fetch rows (port/render/rd_vfetch_rows.h;
+# docs/port/ANDROID_DIAGNOSTICS_BENCH.md "The vertex fetch rows"): rd_replay_tool DUMP OUT.png
+# --bench 1 --bench-candidates DIR (the phone's set and the picture check) over one fixture
+# (-DFIXTURE) at 640x480 with the rows alone (ICO_RD_BENCH_ROWS=vfetch, the remote's bench-run
+# vfetch) and one alternation a row (ICO_RD_BENCH_PAIRED=1: the merge check's time budget), on
+# -DAPI:
+#   vulkan  lavapipe: rows a, b, d, e and f (row c is OpenGL ES's alone: not offered)
+#   gles    llvmpipe's OpenGL ES 3.2 as the Qualcomm vendor (ICO_GL_FAKE_VENDOR_ID=5143: the VU
+#           pre-pass off by the device table, as on the Pixel 4 XL) with ICO_RHI_GL_RECORD_TEX=1:
+#           every row, c too
+# The run must exit 0 and say "bench: done, every variant ran: N of N"; each expected row must be
+# offered (its "bench: frame 1 | NAME | " line) and none other, say what it drew (its "rd: vfetch:
+# NAME: ... 290 draws of 118 triangles" line), keep the frame's picture (its picture check
+# "differing 0": the rows are exact), and read its scratch picture back with row a's hash ("rd:
+# vfetch: NAME: picture: ... N of N texels drawn (the same as row a's" or row a's own: the grid
+# covers every texel); the ranking line must name every row with every picture the same as row
+# a's; the picture after the bench must be the one before it.  No device (77): SKIP.
+# -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
+# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<a name> -DAPI=vulkan|gles -DOUT=<a folder>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+file(REMOVE_RECURSE "${OUT}")
+file(MAKE_DIRECTORY "${OUT}/pics")
+rd_fixture_expand(${FIXTURE} "${OUT}/fixtures" dump)
+set(args --enhanced --present 640x480)
+set(envs ICO_RD_BENCH_ROWS=vfetch ICO_RD_BENCH_PAIRED=1)
+# the rows' names (rd_vfetch_rows.c k_rows)
+set(row_a "vfetch a: plain vertex attributes, no buffer or texture read (the floor)")
+set(row_b "vfetch b: storage-block gather of vu_main_vs's reads")
+set(row_c "vfetch c: the gather's record block through a buffer texture")
+set(row_d "vfetch d: per-instance attributes, the offset rebound a draw")
+set(row_e "vfetch e: storage blocks bound, their reads dead at run time")
+set(row_f "vfetch f: the gather with vu_main_vs's ten outputs")
+if(API STREQUAL "gles")
+  list(APPEND envs ICO_RHI_BACKEND=opengles ICO_GL_EXPECT_CONTEXT=es3.2 ICO_GL_FAKE_VENDOR_ID=5143
+       ICO_RHI_GL_RECORD_TEX=1)
+  set(want a b c d e f)
+  set(none "")
+else()
+  set(want a b d e f)
+  set(none c)
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=ICO_RHI_GL_RECORD_TEX ${envs}
+                        "${TOOL}" "${dump}" "${OUT}/d.png" ${args} --bench 1
+                        --bench-candidates "${OUT}/pics"
+                RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(rc EQUAL 77)
+  message(STATUS "SKIP: no device: ${err}")
+  return()
+endif()
+file(WRITE "${OUT}/d.txt" "${out}\n--- stderr ---\n${err}")
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "${API}: the bench's run exited ${rc} (${OUT}/d.txt)")
+endif()
+string(REPLACE ";" "," flat "${out}")
+string(REPLACE ";" "," flatErr "${err}")
+set(failures 0)
+if(NOT flat MATCHES "bench: done, every variant ran: ([0-9]+) of ([0-9]+)")
+  message(FATAL_ERROR "${API}: no \"every variant ran\" line (${OUT}/d.txt)")
+endif()
+if(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+  message(FATAL_ERROR "${API}: ${CMAKE_MATCH_1} of ${CMAKE_MATCH_2} variants ran")
+endif()
+if(NOT flat MATCHES "bench: the picture after the bench: the same bytes as before it" AND
+   NOT flat MATCHES "bench: the frame's picture differs from one baseline replay to the next")
+  message(SEND_ERROR "${API}: the picture after the bench is not the one before it (${OUT}/d.txt)")
+  math(EXPR failures "${failures} + 1")
+endif()
+foreach(k IN LISTS none)
+  string(FIND "${flat}" "bench: frame 1 | ${row_${k}} | " at)
+  if(at GREATER -1)
+    message(SEND_ERROR "${API}: row ${k} offered where it has no form (${OUT}/d.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+endforeach()
+foreach(k IN LISTS want)
+  set(row "${row_${k}}")
+  string(FIND "${flat}" "bench: frame 1 | ${row} | " at)
+  if(at LESS 0)
+    message(SEND_ERROR "${API}: row ${k} not offered (${OUT}/d.txt)")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  string(FIND "${flat}" "bench: frame 1 | ${row} | " atV REVERSE)
+  string(SUBSTRING "${flat}" ${atV} 900 verdict)
+  if(NOT verdict MATCHES "differing 0")
+    message(SEND_ERROR "${API}: row ${k} changed the frame's picture (${OUT}/d.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  string(FIND "${flatErr}" "rd: vfetch: ${row}: " atSaid)
+  if(atSaid LESS 0)
+    message(SEND_ERROR "${API}: row ${k} said nothing (no \"rd: vfetch: ${row}: \" line)")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  string(SUBSTRING "${flatErr}" ${atSaid} 700 said)
+  if(NOT said MATCHES "^rd: vfetch: [^\n]*: 290 draws of 118 triangles \\(34220 triangles, 102660 vertices submitted by construction")
+    string(REGEX REPLACE "\n.*" "" first_line "${said}")
+    message(SEND_ERROR "${API}: row ${k} did not draw its scene: \"${first_line}\"")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  string(REPLACE "(" "\\(" rowRe "${row}")
+  string(REPLACE ")" "\\)" rowRe "${rowRe}")
+  if(NOT flatErr MATCHES "rd: vfetch: ${rowRe}: picture: the scratch target's [0-9]+x[0-9]+ hash [0-9a-f]+, ([0-9]+) of ([0-9]+) texels drawn \\((row a's, the others' reference|the same as row a's)\\)")
+    message(SEND_ERROR "${API}: row ${k}'s scratch picture not read back as row a's (${OUT}/d.txt)")
+    math(EXPR failures "${failures} + 1")
+  elseif(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+    message(SEND_ERROR "${API}: row ${k} drew ${CMAKE_MATCH_1} of its ${CMAKE_MATCH_2} texels")
+    math(EXPR failures "${failures} + 1")
+  endif()
+endforeach()
+list(LENGTH want nWant)
+if(NOT flat MATCHES "bench: frame 1 \\| vfetch: the rows by [^\n]* \\| pictures: ${nWant} the same as row a's, 0 differing, 0 not read \\| 34220 triangles, 290 draws")
+  message(SEND_ERROR "${API}: no ranking line with every row's picture row a's (${OUT}/d.txt)")
+  math(EXPR failures "${failures} + 1")
+endif()
+if(failures GREATER 0)
+  message(FATAL_ERROR "rd_vfetch_ab (${API}): ${failures} failures (${OUT}/d.txt)")
+endif()
+message(STATUS "rd_vfetch_ab (${API}): rows ${want} drawn, pictures the same as row a's")

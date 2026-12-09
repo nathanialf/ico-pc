@@ -111,6 +111,7 @@
 #include <string.h>
 
 #include "rd_aura_cost.h" /* the rc bench's row: the join without the local read */
+#include "rd_hold.h"      /* rd__hold_join_open */
 #include "rd_lamps.h"     /* rd__lamps_fill_hold_ok */
 #include "rd_replay.h"
 #include "rd_upscale.h"
@@ -639,7 +640,12 @@ void rd__late_pass_join(Replay *r, DrawSetup *ds)
     }
     /* the open pass on the draw's target, without a depth (the aura's
      * paste's, a post sprite's) */
-    if (!r->passOpen || r->passColor != r->st.color || r->passDepth != 0 || r->passStorage ||
+    /* in a take or a held picture on OpenGL, list 11's first draw begins the pass the full
+       picture's joins (rd_hold.c ended it at list 11's start) */
+    const bool heldOpen =
+        !r->passOpen && rd__hold_join_open() && r->st.color == rd_target(RD_TARGET_SCENE).id;
+    if ((!heldOpen &&
+         (!r->passOpen || r->passColor != r->st.color || r->passDepth != 0 || r->passStorage)) ||
         g_rd.passSamples > 1u || rd__replay_msaa_want() > 1u ||
         g_rd.dstMode != RD_BLEND_EXACT_OFF || rd__uber_on() ||
         !(rd__late_pass_bits() & RD_LATE_JOIN)) {

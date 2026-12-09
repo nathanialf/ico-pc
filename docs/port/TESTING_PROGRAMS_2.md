@@ -985,6 +985,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   probe of the motion blur's pass drawn there in place of its draws (`MBPROBES`), its inside drawn
   alone with its edge rects left out (`MBEDGE`)), the exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
   before it. No device: SKIP.
+- `rd_vfetch_ab.cmake` (`rd_vfetch_ab`, `rd_gles_vfetch_ab`; `rd_vfetch_rows.cmake`):
+  `rd_replay_tool --bench 1 --bench-candidates` over `fx-title-dark-0300` at 640x480 with the
+  vertex fetch rows alone (`ICO_RD_BENCH_ROWS=vfetch`; `rd_vfetch_rows.h`,
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-vertex-fetch-rows)) and one
+  alternation a row (`ICO_RD_BENCH_PAIRED=1`): on lavapipe rows a, b, d, e and f
+  (`rd_vfetch_ab`); on llvmpipe's OpenGL ES 3.2 as the Qualcomm vendor with
+  `ICO_RHI_GL_RECORD_TEX=1` all six, c too (`rd_gles_vfetch_ab`). Every variant ran, each row
+  offered and no other, its `vfetch: NAME:` line saying what it drew, its picture check
+  `differing 0`, its scratch picture read back with every texel drawn and row a's hash, the
+  ranking line naming every row with every picture the same as row a's, and the picture after
+  the bench the one before it. No device: SKIP.
 - `rd_vu_pm_test.c` (`rd_vu_pm`; `rd_vu_pm.cmake`): the premultiplied passes' lean entries
   (`rd_vu_pm.h`): the entry a pass takes at its DrawCB (the factor As or FIX, the GS levels, the
   four alpha-test forms; the As factor with FBA by the four FBA entries, FBA beside FIX, the

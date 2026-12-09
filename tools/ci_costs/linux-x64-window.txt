@@ -1845,3 +1845,9 @@ rd_gles_stencil_cut_ab 75.00  # estimate: as rd_gles_refetch_ab plus the game se
 rd_gles_ab_record_check 20.00  # estimate: 11 s local (ESPIX, hand-built, llvmpipe, nice), one fixture on desktop OpenGL and OpenGL ES with the in-play record check
 rd_gles_ab_record_check_first 50.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, nice), as rd_gles_ab_record_check with the first read a slot on, 60 replays so the check samples past its first 24 pictures
 rd_gles_ab_record_check_again 20.00  # estimate: 11 s local (ESPIX, hand-built, llvmpipe, nice), as rd_gles_ab_record_check with the second read a slot on
+rd_vfetch_rows 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
+rd_vfetch_ab 6.52  # estimate: the local lavapipe run's 11.89 s times this table's ratio on rd_adreno_ab (its local 65.06 s); not yet in CI
+rd_gles_vfetch_ab 7.26  # estimate: the local llvmpipe run's 13.23 s times this table's ratio on rd_adreno_ab (its local 65.06 s); not yet in CI
+rd_gles_hold_ab 22.19  # estimate: the local llvmpipe run's 40.44 s times this table's ratio on rd_adreno_ab (its local 65.06 s); not yet in CI
+rd_gl_hold_ab 5.54  # estimate: the local llvmpipe run's 10.10 s times this table's ratio on rd_adreno_ab (its local 65.06 s); not yet in CI
+rhi_gles_gl_binds 1.00  # estimate: the same rhi_gl_test run as rhi_gles_gl_calls (its line beside that one); not yet in CI

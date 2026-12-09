@@ -62,3 +62,25 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                                                               TIMEOUT 3600)
     endforeach()
 endif()
+# rd_gles_hold_ab and rd_gl_hold_ab: the same script on OpenGL ES (the Pixel 4 XL's Qualcomm path,
+# list 11 joined to the aura's paste pass) and desktop OpenGL, llvmpipe
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES
+   AND ICO_SHADERS_GLSL_ES AND TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+   AND NOT ANDROID)
+    foreach(_hold_shard "gles;gles" "gl;gl")
+        list(GET _hold_shard 0 _hold_name)
+        list(GET _hold_shard 1 _hold_settings)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/hold_${_hold_name}")
+        add_test(NAME rd_${_hold_name}_hold_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                         "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/hold.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/hold_${_hold_name}"
+                         "-DSETTINGS=${_hold_settings}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_hold_ab.cmake")
+        set_tests_properties(rd_${_hold_name}_hold_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 3600 LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+    endforeach()
+endif()

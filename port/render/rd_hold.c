@@ -146,6 +146,10 @@ static struct {
     uint64_t upKind[4];
     char upText[2][224];
     int upPub;
+    /* the take found list 11's start in an open pass on SCENE without the depth (the aura's
+       paste's): where list 11's draws join that pass in a full picture (VD-31), they join the
+       pass list 11 begins in a take and a held picture (rd__hold_join_open) */
+    bool joinOpen;
 } s_h = {.env = -1, .pending = -1, .movingEnv = -2};
 
 /* the bench's, kept apart */
@@ -197,11 +201,15 @@ static const char *deviceWhy(void)
     if (!g_rd.hasDevice || rhi_device_lost()) {
         return "no device";
     }
-    if (rhi_backend() != RHI_BACKEND_VULKAN) {
-        return "not Vulkan";
+    if (rhi_backend() != RHI_BACKEND_VULKAN && rhi_backend() != RHI_BACKEND_OPENGL &&
+        rhi_backend() != RHI_BACKEND_OPENGL_ES) {
+        return "not Vulkan or OpenGL";
     }
     if ((rd__late_pass_bits() & RD_LATE_JOIN) != 0u && g_rd.profile.fxDstLocal &&
-        g_rd.profile.fxPlan) {
+        g_rd.profile.fxPlan && rhi_backend() == RHI_BACKEND_VULKAN) {
+        /* on OpenGL and OpenGL ES the take's and the held pictures' list 11 joins the pass
+           it begins on SCENE as the full picture's joins the open one (rd__hold_join_open):
+           the same pipelines, the self-test holds the bytes */
         return "list 11's draws join the open pass here (VD-31)";
     }
     if (rd__replay_msaa_want() > 1u || rd_aa_samples(rd__aa_mode()) > 1u) {
@@ -245,16 +253,19 @@ static void noteDevice(const char *why)
     }
     if (why) {
         rd__log("still scene: off on this device or with these settings: %s%s", why,
-                strcmp(why, "not Vulkan") == 0
-                    ? " (OpenGL and Direct3D 11 draw every paused picture in full)"
+                strcmp(why, "not Vulkan or OpenGL") == 0
+                    ? " (Direct3D 11 draws every paused picture in full)"
                 : strstr(why, "VD-31") ? " (a held picture would draw them in a pass of their own, "
                                          "with other pipelines)"
                                        : "");
     } else {
-        rd__log("still scene: on (Vulkan): while the game is paused and its scene is the one "
+        rd__log("still scene: on (%s): while the game is paused and its scene is the one "
                 "the last full picture drew, lists 11-12 are drawn over a copy of SCENE taken "
                 "at list 11; the first held picture is checked against the same picture in "
-                "full");
+                "full",
+                rhi_backend() == RHI_BACKEND_OPENGL_ES ? "OpenGL ES"
+                : rhi_backend() == RHI_BACKEND_OPENGL  ? "OpenGL"
+                                                       : "Vulkan");
     }
     ico_attempt_decide_scene_hold(why);
 }
@@ -459,12 +470,17 @@ static const char *owedWhy(const Replay *r, int *k)
         *k = 3;
         return "the glow's paste deferred";
     }
-    if (r->passOpen && (r->passReadable || r->passStorage || r->passDepthReadable)) {
+    /* a readable pass on OpenGL is the local read's (no input attachment or subpass to keep):
+       the pass ends there as any other (the self-test holds the bytes) */
+    if (r->passOpen && ((r->passReadable && rhi_backend() == RHI_BACKEND_VULKAN) ||
+                        r->passStorage || r->passDepthReadable)) {
         *k = 4;
         return "a pass begun readable or as storage";
     }
     return NULL;
 }
+
+static bool joinOpenHere(const Replay *r);
 
 static void take(Replay *r)
 {
@@ -495,6 +511,7 @@ static void take(Replay *r)
         /* the scene moving under the menu: the take as before but its copy
            (the pass still ends here, so list 11 is drawn as in a take) */
         s_h.skipCopy = false;
+        s_h.joinOpen = joinOpenHere(r);
         rd__replay_end_pass(r);
         __atomic_add_fetch(&s_h.copiesSkipped, 1u, __ATOMIC_RELAXED);
         s_h.copiesSkippedRun++;
@@ -520,6 +537,7 @@ static void take(Replay *r)
         chainReset();
         return;
     }
+    s_h.joinOpen = joinOpenHere(r);
     rd__replay_end_pass(r); /* list 11 begins its own pass on SCENE, loaded */
     /* the chain's state as this replay drew with it: its uploads came
        before list 11 (the texture levels' filter is set by the first) */
@@ -1113,4 +1131,17 @@ void rd_hold_line(void)
             (unsigned long long)tex[RD_HOLD_TEX_MADE], (unsigned long long)tex[RD_HOLD_TEX_TEXELS],
             (unsigned long long)tex[RD_HOLD_TEX_LEVELS], (unsigned long long)tex[RD_HOLD_TEX_SHEET],
             (unsigned long long)tex[RD_HOLD_TEX_GONE], (unsigned long long)writes, movedText);
+}
+
+/* list 11's start in an open pass on SCENE without the depth, as rd__late_pass_join asks of
+   the pass a draw joins */
+static bool joinOpenHere(const Replay *r)
+{
+    return r->passOpen && r->passColor == rd_target(RD_TARGET_SCENE).id && r->passDepth == 0 &&
+           !r->passStorage;
+}
+
+bool rd__hold_join_open(void)
+{
+    return rd__hold_active() && s_h.joinOpen && rhi_backend() != RHI_BACKEND_VULKAN;
 }

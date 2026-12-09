@@ -796,6 +796,21 @@ ico_add_shader(adreno_mb_d4_ps adreno_probe.hlsl adreno_mb_d4_ps fragment DEFINE
 ico_add_shader(adreno_mb_s1_ps adreno_probe.hlsl adreno_mb_s1_ps fragment DEFINES ICO_ADRENO_PROBE=6)
 ico_add_shader(adreno_mb_full_ps adreno_probe.hlsl adreno_mb_full_ps fragment
                DEFINES ICO_ADRENO_PROBE=8)
+# the rc bench's vertex fetch rows (vfetch_probe.hlsl; port/render/rd_vfetch_rows.c, made at their
+# first use): one synthetic scene, its words read a different way in each entry (plain attributes,
+# vu_main_vs's storage-block gather, the same under vu_main_vs's block names for the buffer
+# texture, per-instance attributes, blocks bound with their reads dead, the gather with
+# vu_main_vs's outputs), with their own pixel entries; none in the renderer's own tables
+ico_add_shader(vf_attr_vs vfetch_probe.hlsl vf_attr_vs vertex DEFINES ICO_VFETCH_ATTR=1)
+ico_add_shader(vf_gather_vs vfetch_probe.hlsl vf_gather_vs vertex
+               DEFINES ICO_VFETCH_GATHER=1 ICO_VFETCH_ENTRY=vf_gather_vs)
+ico_add_shader(vf_btex_vs vfetch_probe.hlsl vf_btex_vs vertex
+               DEFINES ICO_VFETCH_BTEX=1 ICO_VFETCH_ENTRY=vf_btex_vs)
+ico_add_shader(vf_inst_vs vfetch_probe.hlsl vf_inst_vs vertex DEFINES ICO_VFETCH_INST=1)
+ico_add_shader(vf_dead_vs vfetch_probe.hlsl vf_dead_vs vertex DEFINES ICO_VFETCH_DEAD=1)
+ico_add_shader(vf_wide_vs vfetch_probe.hlsl vf_wide_vs vertex DEFINES ICO_VFETCH_WIDE=1)
+ico_add_shader(vf_ps vfetch_probe.hlsl vf_ps fragment DEFINES ICO_VFETCH_PS=1)
+ico_add_shader(vf_wide_ps vfetch_probe.hlsl vf_wide_ps fragment DEFINES ICO_VFETCH_WIDE_PS=1)
 # the aura's SCENE into ROWBOX by a fixed window of loads (aura_rows.hlsl over fx_sprite.hlsl's
 # functions, behind fx_rect_vs: 16 or 24 loads at immediate offsets, no loop; the same bytes as
 # fx_aura_rows_ps; port/render/rd_aura_rows.c, behind its start-up self-test), on every backend

@@ -12,6 +12,7 @@
 #include "rd_replay.h"
 #include "rd_sheet_price.h" /* the sheet fold's price: its blend-off row's walk */
 #include "rd_thread.h"      /* rd__stats_here: a probe's draw counted */
+#include "rd_vfetch_rows.h" /* the vertex fetch rows: their pass after the walk */
 #include "shaders_gen.h"    /* ico_find_shader */
 
 /* where a row draws, what its probe draws */
@@ -189,6 +190,7 @@ void rd__adreno_shutdown(void)
         g_rd.fs[k_fs[i]] = (RhiShader){0};
     }
     rd__gpuclock_shutdown(); /* the calibration's scratch target (rd_gpuclock.h) */
+    rd__vf_shutdown();       /* the vertex fetch rows' (rd_vfetch_rows.h) */
 }
 
 static bool sceneRec(RdTargetRec **out)
@@ -352,6 +354,9 @@ bool rd__adreno_probe_due(int l, const RdCmd *c)
 {
     if (c) {
         rd__sprice_action(c); /* the sheet fold's blend-off row: ABE back past the run */
+    }
+    if (c == NULL && rd__vf_due(l)) {
+        return true; /* a vertex fetch row's pass after the walk (rd_vfetch_rows.h) */
     }
     if (s_adr.force < 0 || k_rows[s_adr.force].place == AP_NONE ||
         s_adr.drawnAt == g_rd.replayCounter + 1u) {
@@ -659,6 +664,10 @@ static void rejectDraw(Replay *r, int l)
 
 void rd__adreno_draw(Replay *r, int l)
 {
+    if (rd__vf_forced() >= 0) {
+        rd__vf_draw(r); /* the vertex fetch rows (rd_vfetch_rows.h) */
+        return;
+    }
     if (s_adr.force < 0) {
         return;
     }

@@ -569,7 +569,8 @@ shadow rectangles, the snap tiles, the DATE snapshot's area); `glow`:
 the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
 helpers; `floor`: the floor's account of the picture, [below](#the-floor), run only when named;
 `adreno`: one mechanism of a tile-based GPU a row, [below](#the-adreno-rows), run only when named;
-`all`: every row but the floor's and the adreno rows) or a part of a row's name with `_` for a space, matched without case
+`vfetch`: the vertex stage's reads, [below](#the-vertex-fetch-rows), run only when named;
+`all`: every row but the floor's, the adreno and the vertex fetch rows) or a part of a row's name with `_` for a space, matched without case
 (`motion_blur_off`). Each frame then says `bench: frame 1 | the rows chosen by the host (effects,
 rows named like "list 3: the shadow count"): 21 of the 69 offered rows run, the baseline with
 them`, and the window `window: bench: the rows chosen by the remote (bench-run
@@ -768,6 +769,55 @@ priced, with its own rows (every form a measured loss on the Pixel 4 XL:
 [RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced).
 
 Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
+## The vertex fetch rows
+
+On the Pixel 4 XL the title's late phase (about 34k triangles in about 290 draws a picture) costs
+more GPU time a picture on OpenGL ES than on Vulkan, where the same `vu_main_vs` reads the same
+record by the same gather. The vertex fetch rows (`port/render/rd_vfetch_rows.c`,
+`rd_vfetch_rows.h`, `port/shaders/vfetch_probe.hlsl`) price the ways a vertex stage can read
+those words, one way a row, on a synthetic scene of their own that is the same in every row:
+34220 triangles in 290 draws of 118, each draw a run of a 145 x 118 grid of quads over the target
+(depth 0.5 under GEQUAL with Z write), drawn in a pass of its own after the walk on a scratch
+target of SCENE's size with a depth of its own (both cleared and stored, so a tiler bins and draws
+it as it does SCENE's pass). `bench-run vfetch` (the family `vfetch`) runs them alone beside the
+baseline; they are never in a run without ROWS, under `all` or under `adreno`.
+
+| row | how the vertex stage gets its words | what it prices |
+| --- | --- | --- |
+| `vfetch a` | the three planes as plain vertex attributes, no buffer or texture read | the floor |
+| `vfetch b` | `vu_main_vs`'s reads from two storage blocks by the vertex index: the verdict word and the corner's three planes, the six flat words on corner 0 | b less a: the gather over plain attributes |
+| `vfetch c` | b's reads with the record's block read through a buffer texture (`texelFetch` on `usamplerBuffer`) | c against b: the buffer texture form |
+| `vfetch d` | every word of the triangle as 16 per-instance attributes (3 vertices an instance, divisor 1), the vertex buffer's offset rebound before each draw (OpenGL ES 3.2 has no base instance) | d against b: the attribute form |
+| `vfetch e` | a's attributes with b's two storage blocks declared and bound, their reads behind a uniform word that is 0 at run time | e less a: a storage block's presence; b less e: the reads |
+| `vfetch f` | b's reads with `vu_main_vs`'s ten outputs (three noperspective, seven flat, all highp) in place of one colour | f less b: the outputs |
+
+Row c is offered on OpenGL ES alone and only where the start took `ICO_RHI_GL_RECORD_TEX=1`
+(`port/rhi/gl/gl_es_fall.c`): the switch reads every block of the record's type through a buffer
+texture, the game's own record included, so in that run the baseline and every row read the
+game's record that way too. A run without it times rows a, b, d, e and f; Vulkan offers the same
+five. The attribute forms carry the words as 32-bit float attributes, every word a finite float's
+bits, read back unchanged.
+
+The rows are exact: the frame's picture is the baseline's (the scratch target is never shown).
+Each row's scratch picture is also read back once and hashed; every row's must be row a's (the
+same triangles and colours by construction). Pipeline statistics are not read (the RHI has no such
+query and OpenGL ES 3.2 has none): the vertices are said by construction, 102660 a row.
+
+Lines, once a frame each: `rd: vfetch: <row>: <what>: 290 draws of 118 triangles (34220 triangles,
+102660 vertices submitted by construction; pipeline statistics not read) in a pass of its own
+after the walk on a WxH scratch target with a depth (both cleared and stored) (the rc bench's row;
+replay R; reported once a frame)`, and `rd: vfetch: <row>: picture: the scratch target's WxH hash
+H, N of N texels drawn (the same as row a's)`. After the frame's rows one line ranks them by the
+GPU time a picture (the median of the whole picture's stamps, the row line's GPU column), least
+first, each against the baseline and against row a: `bench: frame F | vfetch: the rows by GPU time
+(the whole picture's stamps) a picture (median; the baseline B ms), least first: a ... ms (+x over
+the baseline), e ... ms (+x over the baseline, +y over a), ... | pictures: 5 the same as row a's, 0
+differing, 0 not read | 34220 triangles, 290 draws, 102660 vertices submitted a row (pipeline
+statistics not read)`. Without the GPU's stamps it ranks by the picture time and says so.
+
+Test: `rd_vfetch_ab`, `rd_gles_vfetch_ab`
+([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
+
 ## The reduction's per-pixel work
 
 On the Pixel 4 XL the reduction's sprite (SCENE into DISPLAY at one texel a pixel, 4.38 M pixels

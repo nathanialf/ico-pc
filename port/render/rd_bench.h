@@ -601,6 +601,10 @@ enum {
        TWICE and SPLIT exact, the others priced (the scene family) */
     RD_BENCH_S_VTXP0,
     RD_BENCH_S_VTXP_LAST = RD_BENCH_S_VTXP0 + 8,
+    /* the vertex fetch rows (rd_vfetch_rows.h): row k (RD_VF_*) is RD_BENCH_S_VF0 + k; exact, the
+       frame's picture the same (their pass draws on a scratch target of their own) */
+    RD_BENCH_S_VF0,
+    RD_BENCH_S_VF_LAST = RD_BENCH_S_VF0 + 7,
     RD_BENCH_S_COUNT
 };
 
@@ -685,10 +689,11 @@ void rd_bench_variant_marks(RdBenchVariant *v);
    command, a list with no action and a switch that cannot change here are
    left out); the count */
 int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
-/* the host's rows while rd_bench_variants_of lists the variants: named(name) false for a row
-   they do not name, which is then not listed, so the cap counts the named rows; NULL lists every
-   row (rd_bench_run.c sets it around each listing where the rows name words alone) */
-void rd_bench_variants_rows(int (*named)(const char *name));
+/* the host's rows while rd_bench_variants_of lists the variants: taken(name, fam) false for a
+   row they do not take (by its words or its families, fam as rd_bench_variant_marks sets it),
+   which is then not listed, so the cap counts the rows the run takes; NULL lists every row
+   (rd_bench_run.c sets it around each listing where the host chose rows) */
+void rd_bench_variants_rows(int (*taken)(const char *name, unsigned fam));
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first
    touch (where the clear skip runs and the frame has the aura), the per-pass

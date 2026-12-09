@@ -843,6 +843,17 @@ bool gl_es_pair_programs(uint32_t vsId, const GlShader *vs, uint32_t fsId, const
 void gl_es_pairs_forget(uint32_t shaderId);
 /* the version rule's check (gl_pipeline.c, logged when they differ) */
 bool gl_es_versions_agree(const char *name, int vsVer, int fsVer, const char *fsName);
+/* gl_pipeline.c: the program pipeline of two programs and the VAO of a vertex layout, shared by
+ * every pipeline with the same ones (made at the first, counted by reference); a release
+ * deletes the object with its last pipeline (deferred: past the frames in flight); the
+ * shutdown's (gl_resource.c) at once; the counts for the GL binds line (gl_cmd.c) */
+GLuint gl_share_ppo(GLuint vsProg, GLuint fsProg);
+GLuint gl_share_vao(const RhiPipelineDesc *d, bool *made);
+void gl_unshare_ppo(GLuint ppo, bool deferred);
+void gl_unshare_vao(GLuint vao, bool deferred);
+void gl_share_release(GLuint ppo, GLuint vao);
+void gl_share_counts(uint64_t *ppoShared, uint64_t *vaoShared, uint64_t *made, uint32_t *ppos,
+                     uint32_t *vaos);
 void gl_es_pairs_release(void);
 
 /* gl_swapchain.c: the default framebuffer's back buffer as the draw buffer

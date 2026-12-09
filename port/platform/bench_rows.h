@@ -48,7 +48,8 @@
 #define ICO_BENCH_FAM_NODUAL 16u
 #define ICO_BENCH_FAM_FLOOR 32u
 #define ICO_BENCH_FAM_ADRENO 64u
-#define ICO_BENCH_FAM_ALL 127u
+#define ICO_BENCH_FAM_VFETCH 128u /* port/render/rd_vfetch_rows.h: run only where named */
+#define ICO_BENCH_FAM_ALL 255u
 
 #define ICO_BENCH_ROWS_TEXT 160 /* ROWS's length at most, with its end */
 #define ICO_BENCH_ROWS_WORDS 8  /* parts of names at most */
@@ -71,7 +72,8 @@ int ico_bench_rows_parse(const char *rows, IcoBenchRows *out, char *why, size_t 
 int ico_bench_rows_match(const IcoBenchRows *sel, const char *name, unsigned fam);
 /* whether a row of that name and families is run under sel: as
    ico_bench_rows_match, but a row of the floor's family alone
-   (ICO_BENCH_FAM_FLOOR) or the adreno family alone (ICO_BENCH_FAM_ADRENO)
+   (ICO_BENCH_FAM_FLOOR), the adreno family alone (ICO_BENCH_FAM_ADRENO) or the
+   vertex fetch family alone (ICO_BENCH_FAM_VFETCH)
    only where sel chooses rows and takes it, so a run without ROWS (or
    "all") keeps its length */
 int ico_bench_rows_offer(const IcoBenchRows *sel, const char *name, unsigned fam);
