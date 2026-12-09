@@ -79,6 +79,10 @@ static struct {
     } q[FH_PEND];
 
     unsigned nextQ, nQ;
+    /* the failed run's band 0 had sprite_ps keep the destination's colour
+       and write its alpha (fhBandsNote): the blend's second source read as
+       the first output's colour, black there */
+    bool dualLost;
 } s_fh = {.env = -1};
 
 static struct {
@@ -732,6 +736,8 @@ static void fhBand(RhiCommandList cl, const FhCase *c, uint32_t b, int k, bool s
 }
 
 static void fhBandsNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2]);
+static void fhWordsNote(const RdDrawPass *dp, int np);
+static bool fhDualRetry(const char *badWords);
 
 static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, uint8_t got[4],
                   uint8_t want[4], uint64_t *texels)
@@ -898,7 +904,10 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
             }
         }
         if (!*why && *bad >= 0) {
-            fhBandsNote(c, back, rp); /* each band's first difference (a failure alone) */
+            /* each band's first difference (a failure alone), the words the
+               reference arm's draws carried */
+            fhBandsNote(c, back, rp);
+            fhWordsNote(dp[0], np[0]);
         }
         /* the depth band's depth (where the device reads depth back): the
            same floats, the Z write's of both arms; a difference is reported
@@ -1016,6 +1025,9 @@ bool rd__flat_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_FLAT_HW=sabotage)" : "");
+        if (s_fh.dualLost && !sabotage && fhDualRetry(s_fh.words)) {
+            return s_fh.test == 1; /* run again under the two-pass blend: passed */
+        }
     }
     stateNote();
     return s_fh.test == 1;
@@ -1061,10 +1073,67 @@ static void fhBandsNote(const FhCase *c, uint8_t *const back[2], const uint32_t 
         for (uint32_t i = 0; i < 4; i++) {
             d[i] = fhLevel(fy * c->w * 4u + fx * 4u + i, 1u);
         }
+        if (b == 0u && memcmp(r, d, 3) == 0 && r[3] == kFhBand[0].c[0][3] && memcmp(t, d, 3) != 0) {
+            /* the dim (black at As 76, LERP As): sprite_ps left the colour
+               and wrote As, the twin blended: the second source read as the
+               first output's black */
+            s_fh.dualLost = true;
+        }
         rd__log("flat: self-test band %u (%s): %u texels differ, the first (%u, %u): sprite_ps "
                 "%02X%02X%02X%02X, the twin %02X%02X%02X%02X, the destination before "
                 "%02X%02X%02X%02X",
                 b, kFhBandWords[b], n, fx, fy, r[0], r[1], r[2], r[3], t[0], t[1], t[2], t[3], d[0],
                 d[1], d[2], d[3]);
     }
+}
+
+/* the reference arm's draws' run-time words (the DrawCB fhCb fills: the
+ * mode and blend words, the pipeline key's form): the same on every device
+ * for a case, so a driver's different bytes are the driver's */
+static void fhWordsNote(const RdDrawPass *dp, int np)
+{
+    for (int j = 0; j < np && j < 4; j++) {
+        IcoDrawCB cb;
+        fhCb(&cb, 0, &(FhCase){"", 1, 1, 1, 1}, &dp[j], false);
+        rd__log("flat: self-test band 0 pass %d of %d: mode words %08X %08X %08X %08X, blend words "
+                "%08X %08X %08X (the reference arm's DrawCB)",
+                j + 1, np, cb.mode[0], cb.mode[1], cb.mode[2], cb.mode[3], cb.blend[0], cb.blend[1],
+                cb.blend[2]);
+    }
+}
+
+/* A device whose sprite_ps draws blend with the second source equal to the
+ * first output (band 0: the destination's colour kept, As written, while
+ * sprite_flat_ps blended the same words; the Adreno 640 on Qualcomm's
+ * OpenGL ES driver V@0490.0, its bands 0-2 matched by the tests' fake
+ * ICO_GL_FAKE_DUAL_LOST, gl_resource.c) draws the game's LERPs wrong
+ * through it.  The two-pass blend (the _nodual modules, no
+ * second output: rd_set_no_dual, the path a driver without dual-source
+ * blending takes) is planned and the self-test run again under it; kept
+ * where it passes, else the one-pass blend again.  Once a run */
+static bool fhDualRetry(const char *badWords)
+{
+    static bool tried;
+    if (tried || rd_no_dual() || !g_rd.hasDevice || !rhi_limits()->dualSourceBlend) {
+        return false;
+    }
+    tried = true;
+    char was[240];
+    snprintf(was, sizeof was, "%s", badWords);
+    if (!rd_set_no_dual(true)) {
+        return false;
+    }
+    rd__log("blend: the device blended sprite_ps's draws with the second source equal to the "
+            "first output (flat self-test band 0: %s): the two-pass blend (the _nodual modules) "
+            "tried",
+            was);
+    s_fh.dualLost = false;
+    const bool ok = rd__flat_hw_selftest();
+    if (!ok) {
+        rd_set_no_dual(false);
+        rd__log("blend: the two-pass blend failed the flat self-test too: the one-pass blend kept");
+        return false;
+    }
+    rd__log("blend: two-pass blend planned for the run: the flat self-test passed under it");
+    return true;
 }

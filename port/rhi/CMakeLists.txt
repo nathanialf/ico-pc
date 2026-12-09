@@ -1343,6 +1343,16 @@ if(_ico_have_gl)
                 set_tests_properties(rhi_gl_compile_hold_${_mode} PROPERTIES SKIP_RETURN_CODE 77)
             endif()
         endforeach()
+        # rhi_gles_compile_hold_order: OpenGL ES's after-the-start queue held
+        # while the start-up shaders compile (gl_compile.c
+        # gl_compile_later_held; Qualcomm's driver runs one compile at a
+        # time): a module queued during a start-up compile of 2 s begins
+        # after it, on SDL's offscreen driver (EGL)
+        add_test(NAME rhi_gles_compile_hold_order
+                 COMMAND rhi_gl_compile_hold_test order
+                         "${CMAKE_CURRENT_BINARY_DIR}/rhi_gles_compile_hold_order.log")
+        set_tests_properties(rhi_gles_compile_hold_order PROPERTIES ENVIRONMENT "${_ico_gl_test_env}"
+                             LABELS "rhi;gles" TIMEOUT 120 SKIP_RETURN_CODE 77)
         if(_ico_have_gles)
             # rhi_gles: the same program on the OpenGL ES profile
             # (ICO_RHI_BACKEND=opengles): every cell, the copies, the busy
@@ -1406,6 +1416,18 @@ if(_ico_have_gl)
             add_test(NAME rhi_gles_stencil_view_refused COMMAND rhi_gl_test)
             set_tests_properties(rhi_gles_stencil_view_refused PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_STENCIL_VIEW=refused"
+                                 LABELS "rhi;gles")
+            # rhi_gles_gl_calls: every cell with the GL calls' line at
+            # every picture (ICO_GL_FAKE_CALLS_MS=0, 10 s in a run): the
+            # swapchain cell's presents write it (gl_cmd.c gl_calls_picture,
+            # the render thread's GL time by class on OpenGL ES)
+            add_test(NAME rhi_gles_gl_calls
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_gl_calls
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=GL calls on the render thread, a picture's mean over [1-9][0-9]* pictures in [0-9.]+ s: draws [0-9.]+ \\([0-9.]+ ms\\), binds .* read-backs [1-9]"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_gl_calls PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_CALLS_MS=0"
                                  LABELS "rhi;gles")
             # rhi_gles_bincache_run: rhi_gl_bincache_run on the OpenGL ES
             # profile, where the programs kept include the padded ones the

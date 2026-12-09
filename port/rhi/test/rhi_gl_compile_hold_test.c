@@ -3,7 +3,7 @@
  * (a window, the wait hooks set, so the compiles go to the compile thread
  * on its own hidden window) without the game.
  *
- *   rhi_gl_compile_hold_test busy|blocked|later|others <log file>
+ *   rhi_gl_compile_hold_test busy|blocked|later|others|order <log file>
  *
  * The OpenGL device starts on a 64x48 window with the wait hooks set (the
  * limit 3 s: the compile limit without progress) and
@@ -41,6 +41,13 @@
  *    asleep 8 s on the start-up thread: given up on after 3 s (not made, the
  *    stalled hook), since the other compile thread's work is not this
  *    compile's progress (the rule before made it after 8 s).
+ *  - order (OpenGL ES): the start-up shader rhi_gl_hold_vs on the CPU 2 s;
+ *    from the wait's pump, rhi_gl_hold_l queued after the start (on the
+ *    CPU 0.5 s): its compile begins only after the start-up shader's
+ *    (gl_compile.c gl_compile_later_held: Qualcomm's driver runs one
+ *    compile at a time, so the start-up set waited behind the later VU
+ *    modules on the Pixel 4 XL), with the held line; then a pipeline takes
+ *    l.
  * The backend's lines go to the log file (stderr redirected), which the
  * test reads back. Run under xvfb-run with SDL's x11 driver (GLX: the
  * compile thread's hidden window is a real one), else SDL's offscreen
@@ -58,8 +65,18 @@ static const char kVs[] = "#version 430\n"
                           "layout(location = 0) in vec4 pos;\n"
                           "void main() { gl_Position = pos; }\n";
 
+/* the order mode's text (OpenGL ES) */
+static const char kVsEs[] = "#version 310 es\n"
+                            "layout(location = 0) in vec4 pos;\n"
+                            "void main() { gl_Position = pos; }\n";
+
 static int s_pumps;
 static char s_stalled[96];
+
+static const char *s_backend = "opengl"; /* order: "opengles" */
+static bool s_orderPost;                 /* order: the pump queues l once */
+static RhiShader s_orderL;
+static RhiShader makeNamed(const char *name, bool later);
 
 static void pump(void *ctx, const char *what, uint64_t heldNs)
 {
@@ -68,6 +85,10 @@ static void pump(void *ctx, const char *what, uint64_t heldNs)
     (void)heldNs;
     if (SDL_IsMainThread()) {
         SDL_PumpEvents();
+        if (s_orderPost) {
+            s_orderPost = false;
+            s_orderL = makeNamed("rhi_gl_hold_l", true);
+        }
     }
     s_pumps++;
 }
@@ -142,8 +163,9 @@ static RhiShader makeNamed(const char *name, bool later)
     RhiShaderDesc d;
     memset(&d, 0, sizeof(d));
     d.stage = RHI_STAGE_VERTEX;
-    d.bytecode = kVs;
-    d.bytecodeSize = sizeof(kVs) - 1;
+    const bool es = strcmp(s_backend, "opengles") == 0;
+    d.bytecode = es ? kVsEs : kVs;
+    d.bytecodeSize = es ? sizeof(kVsEs) - 1 : sizeof(kVs) - 1;
     d.debugName = name;
     d.later = later;
     return rhi_create_shader(&d);
@@ -203,7 +225,7 @@ static SDL_Window *s_win;
 static bool start(SDL_Window *win)
 {
     RhiDeviceDesc dd = {win, true, false, "rhi_gl_compile_hold_test", NULL};
-    return rhi_create_backend("opengl") && rhi_init(&dd);
+    return rhi_create_backend(s_backend) && rhi_init(&dd);
 }
 
 static void modeLater(const char *logPath)
@@ -352,17 +374,55 @@ static void modeOthers(const char *logPath)
     free(log);
 }
 
+static void modeOrder(const char *logPath)
+{
+    s_orderPost = true;
+    RhiShader vs = makeVs();
+    const uint64_t t0 = SDL_GetTicksNS();
+    RhiPipeline pl = {0};
+    if (s_orderL.id) {
+        pl = pipeWith(s_orderL, "rhi_gl_hold_order");
+    }
+    const double tookL = (double)(SDL_GetTicksNS() - t0) / 1e9;
+    printf("order: the start-up shader %s, l %s, its pipeline %s %.2f s after the start-up "
+           "shader (0.5 s of l's compile left wanted: it began after the start-up one)\n",
+           vs.id ? "made" : "not made", s_orderL.id ? "queued" : "not queued",
+           pl.id ? "made" : "not made", tookL);
+    if (!vs.id || !s_orderL.id || !pl.id || tookL < 0.4) {
+        printf("FAIL: order: the after-the-start compile not held behind the start-up one\n");
+        s_fail++;
+    }
+    char *log = readLog(logPath);
+    want(log, "rhi_gl: shaders after the start: held while the start-up shaders compile", true);
+    free(log);
+    if (pl.id) {
+        rhi_destroy_pipeline(pl);
+    }
+    if (s_orderL.id) {
+        rhi_destroy_shader(s_orderL);
+    }
+    if (vs.id) {
+        rhi_destroy_shader(vs);
+    }
+    rhi_shutdown();
+}
+
 int main(int argc, char **argv)
 {
     const char *mode = argc == 3 ? argv[1] : "";
     const bool busy = strcmp(mode, "busy") == 0;
     const bool later = strcmp(mode, "later") == 0;
     const bool others = strcmp(mode, "others") == 0;
-    if (!busy && !later && !others && strcmp(mode, "blocked") != 0) {
-        fprintf(stderr, "usage: rhi_gl_compile_hold_test busy|blocked|later|others <log file>\n");
+    const bool order = strcmp(mode, "order") == 0;
+    if (!busy && !later && !others && !order && strcmp(mode, "blocked") != 0) {
+        fprintf(stderr,
+                "usage: rhi_gl_compile_hold_test busy|blocked|later|others|order <log file>\n");
         return 2;
     }
     const char *logPath = argv[2];
+    if (order) {
+        s_backend = "opengles";
+    }
     if (!freopen(logPath, "w", stderr)) {
         printf("FAIL: cannot write %s\n", logPath);
         return 1;
@@ -386,6 +446,7 @@ int main(int argc, char **argv)
     setHold(busy     ? HOLD_NAME ":busy:7000"
             : later  ? "rhi_gl_hold_b:blocked:7000"
             : others ? "rhi_gl_hold_l:busy:9000," HOLD_NAME ":blocked:8000"
+            : order  ? HOLD_NAME ":busy:2000,rhi_gl_hold_l:busy:500"
                      : HOLD_NAME ":blocked:8000");
     if (!start(win)) {
         printf("rhi_gl_compile_hold_test: skipped (no OpenGL device; the log: %s)\n", logPath);
@@ -393,11 +454,13 @@ int main(int argc, char **argv)
         SDL_Quit();
         return 77;
     }
-    if (later || others) {
+    if (later || others || order) {
         if (later) {
             modeLater(logPath);
-        } else {
+        } else if (others) {
             modeOthers(logPath);
+        } else {
+            modeOrder(logPath);
         }
         rhi_set_wait_hooks(NULL);
         SDL_DestroyWindow(win);

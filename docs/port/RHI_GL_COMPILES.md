@@ -110,7 +110,14 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   programs' merge builds, or `vu_prelit_vs` and `vu_lit_vs` with the merge off) and the other five
   merge builds, 14 modules, are made with `later`: `rhi_create_shader` returns a handle at once and
   queues the text on a second compile thread (`ico_gl_later`, made the same way, the same limit and
-  rule), which compiles them in the order asked while the start goes on. The first pipeline that
+  rule), which compiles them in the order asked while the start goes on. On OpenGL ES the second
+  thread's queue is held while the start-up thread has a module queued or compiling, unless a
+  pipeline waits for one of its modules (`gl_compile_later_held`, the line `shaders after the
+  start: held while the start-up shaders compile`): on a Pixel 4 XL (Adreno 640) the first run
+  with both threads took 88.4 s to the start screen's end against 59.3 s with the start-up thread
+  alone, `vu_particle_vs` taking 4.49 s on 0.196 s of its thread's CPU (0.116 s on 0.115 s
+  alone) while another thread held a core, so the driver ran one compile at a time and the start
+  waited behind the VU modules (ctest `rhi_gles_compile_hold_order`). The first pipeline that
   names one (`gl_pipe_create`) moves its job to the front of the queue and waits for it with the
   same pump and limit; a module the thread could not make fails that pipeline. A module whose
   compile the thread was left inside (a wait for another module queued behind it gave the thread

@@ -161,6 +161,8 @@ typedef struct GlShader {
     /* OpenGL ES without enough vertex storage blocks: the ES storage points
      * this vertex program reads through textures (gl_es_fall.c) */
     uint32_t esVsbPoints;
+    /* the module's name (RhiShaderDesc.debugName, cut to fit), for lines */
+    char name[40];
 } GlShader;
 
 typedef struct GlLayout {
@@ -199,6 +201,10 @@ typedef struct GlPipeline {
     /* OpenGL ES: its first draw's state read back against the shadow
        (gl_cmd.c gl_es_state_audit) */
     bool audited;
+    /* OpenGL ES's audit (gl_cmd.c gl_es_audit_due): 1 drawn with a blend
+     * that reads no second source (or none), 2 with one that does */
+    uint8_t blendSeen;
+    uint8_t blendBefore; /* blendSeen before the draw being audited */
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups
@@ -538,6 +544,15 @@ typedef struct GlState {
 } GlState;
 
 extern GlState g_gl;
+
+/* OpenGL ES's GL calls by class, a picture's mean in a line every 10 s
+ * (gl_cmd.c gl_calls_picture, from rhi_present): gl_calls_begin returns 0
+ * off OpenGL ES, gl_calls_end adds the class's count and time from it */
+enum { GL_CALL_DRAW, GL_CALL_BIND, GL_CALL_UPLOAD, GL_CALL_READ, GL_CALL_QUERY, GL_CALL_COUNT };
+
+uint64_t gl_calls_begin(void);
+void gl_calls_end(int cls, uint64_t t0);
+void gl_calls_picture(void);
 
 #define GL_LOG(...)                                                                                \
     do {                                                                                           \

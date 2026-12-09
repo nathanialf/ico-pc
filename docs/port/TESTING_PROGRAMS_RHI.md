@@ -291,7 +291,10 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   `rhi_left_in_driver` 1 while it is held and 0 after the reap, then OpenGL again and a module
   held 6 s asleep given up on after 3 s while a thread of the test spins on a core
   (`rhi_gl_compile_hold_later`); a start-up compile held 8 s asleep given up on after 3 s while the
-  after-the-start thread spends 9 s on the CPU (`rhi_gl_compile_hold_others`).
+  after-the-start thread spends 9 s on the CPU (`rhi_gl_compile_hold_others`); on OpenGL ES
+  (SDL's offscreen driver, EGL), a module queued after the start from the wait's pump during a
+  2 s start-up compile begins only after it, its pipeline made 0.4 s or more after the start-up
+  shader, with the held line (`rhi_gles_compile_hold_order`).
   Under `xvfb-run` with SDL's x11 driver where it is found at configure time (a skip there is a
   failure), else SDL's offscreen driver; the backend's lines go to a log file in the build folder
   that the test reads back.
@@ -341,7 +344,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   Its stencil view cell (every profile) makes a sampled D32F_S8 texture and checks
   `RhiLimits.stencilView` against the start's probe; `rhi_gles_stencil_view_refused`
   (`ICO_GL_FAKE_STENCIL_VIEW=refused`, a driver that refuses the view) checks the limit off from
-  the start with no debug output error.
+  the start with no debug output error. `rhi_gles_gl_calls` (`ICO_GL_FAKE_CALLS_MS=0`, the GL
+  calls' line at every picture) wants the swapchain cell's presents to write the render thread's
+  GL calls by class with a read-back counted.
   The MSAA cell is skipped on ES (its resolve shader has no ES text).
 - `rhi_gles_refused.cmake` (`rhi_gles_refused`): `rhi_gl_test` on the ES profile with
   `GL_EXT_clip_control` and `GL_NV_shader_noperspective_interpolation` read away: exit 77, the
