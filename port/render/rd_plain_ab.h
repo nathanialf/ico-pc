@@ -95,6 +95,16 @@ void rd__plain_ab_shutdown(void);
 #define RD_REC_CHECK_FROM 30u
 #define RD_REC_CHECK_DRAWS 4u
 #define RD_REC_CHECK_TAKE 96u
+/* after the first RD_REC_CHECK_PICTURES, one picture every
+ * RD_REC_CHECK_LATER replays for the rest of the run, a line only for a
+ * picture with something apart (a far word, a near-zero word of another
+ * sign, a triangle whose area's sign from the record's corners differs
+ * from the CPU's, a change after the passes), at most
+ * RD_REC_CHECK_LATER_LINES of them, and a count every
+ * RD_REC_CHECK_LATER_SUMMARY pictures */
+#define RD_REC_CHECK_LATER 30u
+#define RD_REC_CHECK_LATER_LINES 32u
+#define RD_REC_CHECK_LATER_SUMMARY 100u
 bool rd__plain_check_take(uint32_t slot);
 void rd__plain_check_again(RhiCommandList cl);
 
@@ -104,12 +114,17 @@ void rd__plain_check_again(RhiCommandList cl);
  * place when the two have the same sign and are finite, an integer's as
  * a difference, a colour's by its largest channel, a flags word's or a
  * lane's any difference far) and counted by field; the first far word
- * named.  Classes: the same, 1-4, 5-255, far (256 or more, another sign,
- * not finite, a flag or lane apart, a colour channel more than 64 apart).
+ * named.  Classes: the same, 1-4, 5-255, near zero, far (256 or more,
+ * another sign, not finite, a flag or lane apart, a colour channel more
+ * than 64 apart).  Near zero: two floats both under 2^-6 in magnitude and
+ * under 2^-14 apart that are 256 or more units apart or of another sign
+ * (cancellation's noise in a small value: the Adreno 640's triangle words
+ * CPU 0xB15DB100 against GPU 0xB15DB200, -3e-9); the ones of another sign
+ * counted apart (nearSign), the first named (firstNear).
  * Groups: a vertex slot's words 0-2 and 4-5 the position, 3 w, 6 GS Z, 7
  * the colour, 8-10 S T Q, 11 the flags; a triangle's slot A word 0 and slot
  * C's lanes the flags, slot A word 1 the colour, its other words floats */
-enum { RD_WC_SAME, RD_WC_NEAR, RD_WC_MID, RD_WC_FAR, RD_WC_N };
+enum { RD_WC_SAME, RD_WC_NEAR, RD_WC_MID, RD_WC_ZERO, RD_WC_FAR, RD_WC_N };
 
 enum {
     RD_WG_POS,
@@ -129,6 +144,8 @@ typedef struct RdWordClasses {
     uint64_t far[RD_WG_N];
     const char *nameA, *nameB; /* the two sides' names in firstFar */
     char firstFar[200];
+    uint64_t nearSign[2]; /* of RD_WC_ZERO, of another sign */
+    char firstNear[200];
 } RdWordClasses;
 
 /* group of vertex word w (0-11); of triangle slot s (0 A, 1 B, 2 C) word w */

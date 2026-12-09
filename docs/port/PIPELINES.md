@@ -2861,7 +2861,8 @@ within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_REN
 a small sample of a few pictures, on by default in a release candidate (`ICO_RC_TOOLS`) and under
 `ICO_RD_RECORD_CHECK=<n>` in any build (n replays apart from the first with a pass T; 0: off). It
 takes `RD_REC_CHECK_PICTURES` (24) pictures, `RD_REC_CHECK_EVERY` (45) replays apart from
-`RD_REC_CHECK_FROM` (30) replays after the first; each takes up to `RD_REC_CHECK_DRAWS` (4) of the
+`RD_REC_CHECK_FROM` (30) replays after the first, then one every `RD_REC_CHECK_LATER` (30) replays
+for the rest of the run; each takes up to `RD_REC_CHECK_DRAWS` (4) of the
 picture's prelit commands spread over its list, a window of `RD_REC_CHECK_TAKE` (96) vertices of
 each and their kicks' slots (`rd_replay_vu.c` `vuCheckWindow`; the spread and the window's offset
 turn with the replay's number), copied once right after the record passes and once more at the
@@ -2870,20 +2871,33 @@ vertices, about 60 KB a picture. When the frame slot comes round (or at the repl
 `--stats`) a line a picture: `VU record check K of 24 (replay R, record path P): V prelit vertices
 and T triangles of W windows read back after the record passes: a of b vertex words and c of d
 triangle words differ from the CPU's evaluation; read again at the picture's end: e of f words
-changed; vertex words: ... the same, ... 1-4 apart, ... 5-255, ... far; triangle words: ...; far by
-field: position, w, Z, colour, STQ, flags, triangle floats, triangle colour, triangle flags; the
-first far: ...; the first difference: ...`, and `VU record check K: the record changed after its passes; the
+changed; vertex words: ... the same, ... 1-4 apart, ... 5-255, ... near zero (... of another sign),
+... far; triangle words: ...; far by field: position, w, Z, colour, STQ, flags, triangle floats,
+triangle colour, triangle flags; the first near zero: ...; the first far: ...; the first difference:
+...; the area's sign from the record's corners (GS units): x of T triangles apart from the CPU's (z
+of them zero on one side), the first: ...`, and `VU record check K: the record changed after its passes; the
 first change: ...` where the two reads differ. Each differing word is classed by its distance
 (`rd_plain_ab.h` `RdWordClasses`): a float's in units in the last place when the two are finite and
 of one sign, GS Z's as an integer, a colour's by its largest channel (more than 64 levels is far),
-any flag or slot C lane difference far; the classes are 1-4, 5-255 and far (256 or more, another
-sign, not finite). A real GPU's record differs from the CPU by a few units in the last place (its
+any flag or slot C lane difference far; the classes are 1-4, 5-255, near zero and far (256 or more,
+another sign, not finite). Near zero is two floats both under 2^-6 and under 2^-14 apart that would
+otherwise be far: cancellation's noise in a small value (the Adreno 640's triangle words CPU
+0xB15DB100 against GPU 0xB15DB200, about -3e-9), the ones of another sign counted apart. The
+area's sign takes each window triangle's three vertex records' p.x and p.y through `vu_ftoi4` (the
+GS's units, what the zero-area rule and the rasterizer take) and compares the sign of its area
+from the GPU's words with the one from the CPU's: a near-zero difference that turns a triangle's
+facing or makes it zero shows here even when every word is within a few units. The pictures after
+the first 24 get a line (`VU record check K (later, one every 30 replays) ...`) only when something
+is apart (a far word, a near-zero word of another sign, an area sign, a change after the passes),
+at most `RD_REC_CHECK_LATER_LINES` (32), and a count every `RD_REC_CHECK_LATER_SUMMARY` (100):
+`VU record check: N later pictures judged (one every 30 replays): F with far words, ...`. A real GPU's record differs from the CPU by a few units in the last place (its
 own float order and contraction), which the 1-4 class holds; a wrong corner shows as far words. Words apart from the CPU's say the record is
 written wrong; the same words with a wrong picture say the main draws read it wrong; a change
 between the reads says something wrote the record after its passes. `rd_gles_ab_record_check`
 runs it on OpenGL ES (the words the CPU's and unchanged), its `_first` and `_again` twins under
 `ICO_RD_FAKE_RECORD_CHECK=first` and `=again` (the first or the second read a record slot on) must
-report the words apart and the change (the `_first` one far words).
+report the words apart and the change (the `_first` one far words, triangles whose area sign is
+apart, and over 60 replays a later picture's line).
 
 ### The native draw
 

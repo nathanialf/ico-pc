@@ -64,19 +64,27 @@ function(ico_rd_gles_twin name suffix)
     endif()
     string(REPLACE "${_bin}" "${_bin}/gles" _wd "${_wd}")
     file(MAKE_DIRECTORY "${_wd}")
+    set(_dirs "${_wd}")
     set(_gcmd)
     foreach(_a IN LISTS _cmd)
         if(IS_DIRECTORY "${_a}")
             string(REPLACE "${_bin}" "${_bin}/gles" _a "${_a}")
             file(MAKE_DIRECTORY "${_a}")
+            list(APPEND _dirs "${_a}")
         else()
             string(REPLACE "${_bin}" "${_bin}/gles" _a "${_a}")
         endif()
         list(APPEND _gcmd "${_a}")
     endforeach()
     set(_t ${name}${suffix})
-    if(_tw_CHECK)
-        # exit 0 and the lines CHECK names (port/rhi/test/rhi_gles_fall_run.cmake)
+    # every twin through port/rhi/test/rhi_gles_fall_run.cmake, which makes
+    # its folders (WD, MKDIRS) when it runs: the <build>/gles folders are
+    # made at configure time, and once one went from the int build between
+    # two merge checks (rd_fog_gles and rd_water_gles "Not Run": ctest
+    # wants a test's WORKING_DIRECTORY to exist), so the test itself runs
+    # from the render build folder and the script makes them again.  Exit 0
+    # and the lines CHECK names (none: the exit alone)
+    block()
         # a test named by its target (add_test resolves that only as COMMAND's
         # first word): the program's file, for the script's own run
         set(_fcmd)
@@ -88,13 +96,13 @@ function(ico_rd_gles_twin name suffix)
         endforeach()
         string(REPLACE ";" "$<SEMICOLON>" _c "${_fcmd}")
         string(REPLACE ";" "$<SEMICOLON>" _r "${_tw_CHECK}")
+        string(REPLACE ";" "$<SEMICOLON>" _m "${_dirs}")
         add_test(NAME ${_t}
                  COMMAND "${CMAKE_COMMAND}" -DNAME=${_t} "-DCMD=${_c}" "-DREGEX=${_r}"
+                         "-DWD=${_wd}" "-DMKDIRS=${_m}"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake"
-                 WORKING_DIRECTORY "${_wd}")
-    else()
-        add_test(NAME ${_t} COMMAND ${_gcmd} WORKING_DIRECTORY "${_wd}")
-    endif()
+                 WORKING_DIRECTORY "${_bin}")
+    endblock()
     set_tests_properties(${_t} PROPERTIES ENVIRONMENT "${_genv}")
     get_test_property(${name} TIMEOUT _to)
     if(NOT _to OR _to STREQUAL "NOTFOUND")
@@ -176,8 +184,24 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         add_test(NAME rd_vuprepass_gles_stores_dropped
                  COMMAND "${CMAKE_COMMAND}" -DNAME=rd_vuprepass_gles_stores_dropped
                          "-DCMD=$<TARGET_FILE:rd_vuprepass_selftest_test>$<SEMICOLON>on"
-                         "-DREGEX=store draw check 1 \\(vertex shader vu_[a-z_]+_store_pre_vs, points, first 0, count [1-9][0-9]*, 1 instance\\): GL error before none, after 0x0502; the program pipeline valid; storage points: 0 buffer [1-9][0-9]* at .*the record stored by the vertex shaders failed the self-test \\(the pictures differ.*the stores' record against the render targets' \\(the first replay's\\), entry 1 of [1-9][0-9]* \\(vu_prelit_vs, [1-9][0-9]* vertex slots, [1-9][0-9]* triangles\\): [1-9][0-9]* of [0-9]+ words differ, [1-9][0-9]* of the stores' words 0.*the stores' record against the render targets': vertex words: [0-9]+ the same, [0-9]+ 1-4 apart, [0-9]+ 5-255, [1-9][0-9]* far.*the first far: entry 1 \\(vu_prelit_vs\\), vertex slot 0 word 0: stores 0x00000000, targets 0x.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte[^\n]*, record targets, the stores failed the self-test"
+                         "-DREGEX=store draw check 1 \\(vertex shader vu_[a-z_]+_store_pre_vs, points, first 0, count [1-9][0-9]*, 1 instance\\): GL error before none, after 0x0502; the program pipeline valid; storage points: 0 buffer [1-9][0-9]* at .*the record stored by the vertex shaders failed the self-test \\(the pictures differ.*the stores' record against the render targets' \\(the first replay's\\), entry 1 of [1-9][0-9]* \\(vu_prelit_vs, [1-9][0-9]* vertex slots, [1-9][0-9]* triangles\\): [1-9][0-9]* of [0-9]+ words differ, [1-9][0-9]* of the stores' words 0.*the stores' record against the render targets': vertex words: [0-9]+ the same, [0-9]+ 1-4 apart, [0-9]+ 5-255, [0-9]+ near zero \\([0-9]+ of another sign\\), [1-9][0-9]* far.*the first far: entry 1 \\(vu_prelit_vs\\), vertex slot 0 word 0: stores 0x00000000, targets 0x.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte[^\n]*, record targets, the stores failed the self-test"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        # rd_vuprepass_gles_stores_strict: ICO_GL_FAKE_VERSION_STRICT=1
+        # (gl_cmd.c), every draw of a pipeline whose stages' #version lines
+        # differ refused with GL_INVALID_OPERATION as the Adreno 640's
+        # driver does ("shader version mismatch"; Mesa draws it): the store
+        # pipelines (no fragment shader: the empty fragment text) must carry
+        # the vertex text's version (gl_es_iface.h), so the stores pass and
+        # no pipeline is refused or invalid
+        add_test(NAME rd_vuprepass_gles_stores_strict
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_vuprepass_gles_stores_strict
+                         "-DCMD=$<TARGET_FILE:rd_vuprepass_selftest_test>$<SEMICOLON>on"
+                         "-DREGEX=pipeline check: 1 pipelines validated at their first draw, 0 not valid.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras and particles byte for byte[^\n]*, record stores"
+                         "-DFORBID=refused: its stages' #version lines differ$<SEMICOLON>refused \\(ICO_GL_FAKE_VERSION_STRICT$<SEMICOLON>: not valid: "
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_vuprepass_gles_stores_strict PROPERTIES
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_VERSION_STRICT=1"
+                             LABELS "gl;gles" TIMEOUT 300)
         set_tests_properties(rd_vuprepass_gles_stores_dropped PROPERTIES
                              ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_STORE_DRAW_DROP=1"
                              LABELS "gl;gles" TIMEOUT 300)
@@ -317,19 +341,24 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         # unchanged at the picture's end; its _first twin
         # (ICO_RD_FAKE_RECORD_CHECK=first: the first read a slot on) must
         # report the vertex words apart, far words among them (the classes'
-        # counts, rd_plain_ab.h RdWordClasses), its _again twin (=again: the second
+        # counts, rd_plain_ab.h RdWordClasses) and triangles whose area's
+        # sign from the record's corners differs, over 60 replays so the
+        # sampling goes on past the first 24 pictures (a later picture's
+        # line), its _again twin (=again: the second
         # read a slot on) the words changed
         set(_chk "VU record check [0-9]+ of 24 \\(replay [0-9]+, record path stores\\): [1-9][0-9]* prelit vertices and [1-9][0-9]* triangles of [1-9][0-9]* windows read back after the record passes")
-        set(_chkok "${_chk}: 0 of [0-9]+ vertex words and 0 of [0-9]+ triangle words differ from the CPU's evaluation; read again at the picture's end: 0 of [1-9][0-9]* words changed; vertex words: [1-9][0-9]* the same, 0 1-4 apart, 0 5-255, 0 far; triangle words: [1-9][0-9]* the same, 0 1-4, 0 5-255, 0 far")
+        set(_chkok "${_chk}: 0 of [0-9]+ vertex words and 0 of [0-9]+ triangle words differ from the CPU's evaluation; read again at the picture's end: 0 of [1-9][0-9]* words changed; vertex words: [1-9][0-9]* the same, 0 1-4 apart, 0 5-255, 0 near zero \\(0 of another sign\\), 0 far; triangle words: [1-9][0-9]* the same, 0 1-4, 0 5-255, 0 near zero \\(0 of another sign\\), 0 far; far by field: [^\n]*; the area's sign from the record's corners \\(GS units\\): 0 of [1-9][0-9]* triangles apart from the CPU's")
         set(_chkbad "passes: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>and [1-9][0-9]* of [0-9]+ triangle words$<SEMICOLON>at the picture's end: [1-9]$<SEMICOLON>the record changed after its passes")
         foreach(_v "" _first _again)
             file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}")
             set(_env "ICO_RD_RECORD_CHECK=1")
+            set(_args "--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x")
             set(_re "${_chkok}")
             set(_forbid "${_chkbad}")
             if(_v STREQUAL "_first")
                 set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=first")
-                set(_re "${_chk}: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>vertex words: [0-9]+ the same, [0-9]+ 1-4 apart, [0-9]+ 5-255, [1-9][0-9]* far$<SEMICOLON>; the first far: mesh ")
+                set(_re "${_chk}: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>vertex words: [0-9]+ the same, [0-9]+ 1-4 apart, [0-9]+ 5-255, [0-9]+ near zero \\([0-9]+ of another sign\\), [1-9][0-9]* far$<SEMICOLON>; the first far: mesh $<SEMICOLON>the area's sign from the record's corners \\(GS units\\): [1-9][0-9]* of [1-9][0-9]* triangles apart from the CPU's$<SEMICOLON>VU record check 25 \\(later, one every 30 replays\\) \\(replay [0-9]+, record path stores\\): [1-9]")
+                set(_args "${_args}$<SEMICOLON>--repeat$<SEMICOLON>60")
                 set(_forbid "")
             elseif(_v STREQUAL "_again")
                 set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=again")
@@ -341,7 +370,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
                              "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                              "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_record.txt"
-                             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}" "-DARGS=${_args}"
                              "-DES_ENV=${_env}" "-DES_REGEX=${_re}" "-DES_FORBID=${_forbid}"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
             set_tests_properties(rd_gles_ab_record_check${_v} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"

@@ -209,6 +209,10 @@ typedef struct GlPipeline {
     /* a noRaster pipeline's vertex shader name, for its draws' check
        (gl_cmd.c gl_store_draw_check) */
     char vsName[40];
+    /* OpenGL ES: its stages' texts' #version numbers (gl_es_pair_programs),
+       and whether its first draw validated it (gl_cmd.c gl_pipe_first_check) */
+    int esVsVer, esFsVer;
+    bool validated;
 } GlPipeline;
 
 /* ----------------------------------------------------- bind groups
@@ -754,13 +758,17 @@ void gl_es_read_shutdown(void);
 /* gl_pipeline.c, OpenGL ES: the programs a pipeline of the vertex shader
  * vsId and the fragment shader fsId (0: none) draws with, their varyings
  * made to match (gl_es_iface.h; the pairs kept until a shader of theirs
- * goes); false when a padded program was not made (logged).
+ * goes); false when a padded program was not made, or when the two texts'
+ * #version lines differ (gl_es_iface.h gl_es_text_version: OpenGL ES's one
+ * version rule; logged); *vsVer and *fsVer the texts' versions.
  * gl_es_pairs_forget: the pairs of a shader being destroyed, their own
  * programs deferred; gl_es_pairs_release: every pair (rhi_shutdown, the
  * context current). */
 bool gl_es_pair_programs(uint32_t vsId, const GlShader *vs, uint32_t fsId, const GlShader *fs,
-                         const char *name, GLuint *vsProg, GLuint *fsProg);
+                         const char *name, GLuint *vsProg, GLuint *fsProg, int *vsVer, int *fsVer);
 void gl_es_pairs_forget(uint32_t shaderId);
+/* the version rule's check (gl_pipeline.c, logged when they differ) */
+bool gl_es_versions_agree(const char *name, int vsVer, int fsVer, const char *fsName);
 void gl_es_pairs_release(void);
 
 /* gl_swapchain.c: the default framebuffer's back buffer as the draw buffer

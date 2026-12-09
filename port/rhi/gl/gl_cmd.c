@@ -128,6 +128,10 @@ static bool gl_es_audit_due(GlPipeline *p);
    file's end); returns the error before, given to _after */
 static GLenum gl_store_draw_before(const GlPipeline *p);
 static bool gl_store_draw_fake(const GlPipeline *p);
+/* a pipeline's first draw validated (rc builds, and under the tests'
+   ICO_GL_FAKE_VERSION_STRICT, which also refuses every draw of a pipeline
+   whose stages' versions differ); true: the draw refused (the file's end) */
+static bool gl_pipe_first_check(GlPipeline *p);
 static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first, GLsizei count,
                                 GLsizei instances);
 
@@ -1325,6 +1329,9 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     if (!cache || s.ppo != p->ppo) {
         glf.BindProgramPipeline(p->ppo);
         s.ppo = p->ppo;
+    }
+    if (gl_pipe_first_check((GlPipeline *)p)) {
+        return NULL; /* the tests' ICO_GL_FAKE_VERSION_STRICT refused it */
     }
     if (!cache || s.vao != p->vao) {
         glf.BindVertexArray(p->vao);
@@ -2657,4 +2664,81 @@ static bool gl_store_draw_fake(const GlPipeline *p)
         glf.BindProgramPipeline(p->ppo);
     }
     return s_on != 0;
+}
+
+/* ------------------------------------------- the pipelines' first draw check
+ * In a release candidate (ICO_RC_TOOLS), and under the tests'
+ * ICO_GL_FAKE_VERSION_STRICT=1, every pipeline's program pipeline is
+ * validated at its first draw (glValidateProgramPipeline: what a driver
+ * would refuse its draws for, the Adreno 640's "shader version mismatch"
+ * among them); the first GL_PIPE_CHECK_LINES not valid each get a line,
+ * and a count every GL_PIPE_CHECK_SUMMARY pipelines:
+ *   pipeline check: pipeline P (vertex V, versions 320/310): not valid: LOG
+ *   pipeline check: N pipelines validated at their first draw, K not valid
+ * ICO_GL_FAKE_VERSION_STRICT=1 also refuses every draw of a pipeline whose
+ * stages' #version lines differ, with GL_INVALID_OPERATION raised, as that
+ * driver does (Mesa draws it): its line
+ *   pipeline check: pipeline P (vertex V, versions 320/310): refused
+ *   (ICO_GL_FAKE_VERSION_STRICT: its stages' versions differ) */
+#define GL_PIPE_CHECK_LINES 24u
+#define GL_PIPE_CHECK_SUMMARY 128u
+
+static int gl_pipe_strict(void)
+{
+    static int s_strict = -1;
+    if (s_strict < 0) {
+        const char *e = getenv("ICO_GL_FAKE_VERSION_STRICT");
+        s_strict = e != NULL && e[0] == '1';
+    }
+    return s_strict;
+}
+
+static bool gl_pipe_first_check(GlPipeline *p)
+{
+    static uint32_t s_checked, s_invalid;
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    const bool rc = true;
+#else
+    const bool rc = false;
+#endif
+    const bool strict = gl_pipe_strict() != 0;
+    if (!rc && !strict) {
+        return false;
+    }
+    const bool mixed = gl_profile_es() && p->esVsVer != p->esFsVer;
+    if (!p->validated) {
+        p->validated = true;
+        s_checked++;
+        GLint ok = GL_TRUE;
+        char log[240] = "";
+        if (glf.ValidateProgramPipeline && glf.GetProgramPipelineiv) {
+            glf.ValidateProgramPipeline(p->ppo);
+            glf.GetProgramPipelineiv(p->ppo, GL_VALIDATE_STATUS, &ok);
+            if (ok != GL_TRUE && glf.GetProgramPipelineInfoLog) {
+                glf.GetProgramPipelineInfoLog(p->ppo, (GLsizei)sizeof log, NULL, log);
+            }
+            for (char *q = log; *q; q++) {
+                *q = *q == '\n' || *q == '\r' ? ' ' : *q;
+            }
+        }
+        if (ok != GL_TRUE && s_invalid++ < GL_PIPE_CHECK_LINES) {
+            GL_LOG("pipeline check: pipeline %u (vertex %s, versions %d/%d): not valid: %s",
+                   (unsigned)p->ppo, p->vsName, p->esVsVer, p->esFsVer, log[0] ? log : "no log");
+        }
+        if (mixed && strict) {
+            GL_LOG("pipeline check: pipeline %u (vertex %s, versions %d/%d): refused "
+                   "(ICO_GL_FAKE_VERSION_STRICT: its stages' versions differ)",
+                   (unsigned)p->ppo, p->vsName, p->esVsVer, p->esFsVer);
+        }
+        if (s_checked == 1u || s_checked % GL_PIPE_CHECK_SUMMARY == 0u) {
+            GL_LOG("pipeline check: %u pipelines validated at their first draw, %u not valid",
+                   s_checked, s_invalid);
+        }
+    }
+    if (mixed && strict) {
+        glf.BindProgramPipeline(0x7FFFFFF0u); /* GL_INVALID_OPERATION, as the driver */
+        glf.BindProgramPipeline(p->ppo);
+        return true;
+    }
+    return false;
 }
