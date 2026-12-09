@@ -24,12 +24,13 @@ of the first rows says.
 | place | Vulkan | Direct3D 12 | OpenGL | OpenGL ES | Direct3D 11 |
 | --- | --- | --- | --- | --- | --- |
 | `rd__make_shader` (`port/render/rd_replay.c`) | the SPIR-V | the DXIL | the GLSL text (deflated; an entry without one is missing: `shader X has no GLSL build`) | the ESSL text (`glsl_es`; an entry without one is missing: `shader X has no OpenGL ES build`) | the embedded HLSL, compiled by the backend |
-| optional modules (`optionalBuilt`, `rd_replay.c`) and the start's count (`rd__shader_plan`) | every one the table has | every one the table has | only those with GLSL | only those with ESSL (the same set as OpenGL's: `rd_gles_plan`) | every one the table has |
+| optional modules (`optionalBuilt`, `rd_replay.c`) and the start's count (`rd__shader_plan`) | every one the table has | every one the table has | only those with GLSL | only those with ESSL (the same set as OpenGL's, and the five local-read builds where the device has the local read: `rd_gles_plan`) | every one the table has |
 | the main VU shader's flat outputs (`rd__vu_flat0_init`, `port/render/rd_vu_flat0.c`) | the provoking-corner build | the provoking-corner build | the provoking-corner build | the every-corner twins (the last vertex provokes) | the provoking-corner build |
 | `classOf` (`port/render/rd_profile.c`) | by vendor, tiler and MoltenVK | `PC_D3D12` | `PC_OPENGL` | as OpenGL | `PC_D3D11` |
 | `rd__blend_exact_name` (`port/render/rd_dst_read.c`) | `exact (interlock)` | `exact (rov)` | `exact (interlock)` | never (no interlock, no ROV) | `exact (rov)` |
 | fog buffer path, probe and edge probe depth (`depthRegionCopies`, `port/render/rd_fog_path.c`) | yes | no (a depth only whole) | yes (`glReadPixels` of the depth aspect) | yes (the depth read by `GL_NV_read_depth` or by a draw, `gl_es_read.c`) | no (a texture only into a readback buffer) |
-| fog local path (`rd__fog_local_offered`) | where local read is offered | no | no | as OpenGL | no |
+| fog local path (`rd__fog_local_offered`) | where local read is offered | no | no | where the local read is offered (the framebuffer fetch) | no |
+| late passes' default (`rd_late_pass.c`) | the tile-based class: the crack fill's hold, the deferred paste and list 11's join; else list 11's join where it applies | list 11's join where it applies | as Direct3D 12 | the tile-based class with the local read: as Vulkan's tile-based class; else as Direct3D 12 | as Direct3D 12 |
 | pipeline failure text (`failReason`, `port/render/rd_pipeline.c`) | `VkResult <n> (<name>)` | `HRESULT 0x<8 digits>` | `GL error 0x<4 digits>` | as OpenGL | `HRESULT 0x<8 digits>` |
 | VU pre-pass off line (`rd__vu_prepass_init`, `port/render/rd_replay_vu.c`) | the Apple A9/A10 rule (a tile-based GPU takes the pre-pass like any device) | on | on | on (the record stored by the vertex shaders where the vertex stage takes 3 storage blocks, `gl_es_vertex_stores`; else drawn into render targets) | on: the record copied by the backend's compute shader (`d3d11_cmd.c`, [RHI.md](RHI.md#direct3d-11)); off only by its start-up self-test (`off (self-test: ...)`, then `rd: VU pre-pass: self-test failed on Direct3D 11; its last draw: ...`) |
 | window flags (`window_flags`, `port/platform/window_host.c`) | `SDL_WINDOW_VULKAN` | none (the HWND) | `SDL_WINDOW_OPENGL` after `window_gl_attributes` | as OpenGL | none (the HWND) |
@@ -564,6 +565,33 @@ instead of `RHI_BACKEND_OPENGL`.
   shaders or drawn into render targets alike. The cause is not found. `ICO_RD_VU_PREPASS=1` (a
   release candidate's measurement) draws with it; the OpenGL ES tests force it on
   (`ICO_RD_VU_PREPASS=on`) but `rd_gles_ab_prepass_default`.
+- The local read (`port/rhi/gl/gl_es_local.c`, `RhiLimits.localRead`): a pass's fragment shaders
+  read its own colour by `GL_EXT_shader_framebuffer_fetch` (an `inout` output 0) and its depth by
+  `GL_ARM_shader_framebuffer_fetch_depth_stencil` (`gl_LastFragDepthARM`), in the shaders' ES
+  texts ([SHADERS.md](SHADERS.md#the-opengl-es-column)). Only the coherent form is taken: each
+  read sees every earlier primitive's write to its pixel, the draw's own included, so
+  `rhi_cmd_local_read_barrier` stays a no-op and the order is Vulkan's after its by-region
+  barrier; a driver with only the non-coherent forms is left without it. The Adreno 640 lists
+  both coherent extensions (and `GL_QCOM_shader_framebuffer_fetch_noncoherent`, not taken). A
+  start-up self-test on an 8 x 8 RGBA8 target with a D32F_S8 depth holds it: each pixel's own
+  colour and depth written, two fullscreen triangles over each other in one draw each adding 1 to
+  every channel by the colour read (2 above, or the second read missed the first write), the
+  depth's float bits written out by the depth read; a texel apart, a program that does not link
+  or an incomplete target turns it off with the first texel's values. The line: `rhi_gl: local
+  read: on (...; self-test passed: ...)` or `rhi_gl: local read: off (<why>): the passes' own
+  reads through snapshots and copies`. Mesa's llvmpipe reads `gl_LastFragDepthARM` as 0 when the
+  depth test is off, so a pipeline whose shader reads the depth that way is drawn with the test
+  on, ALWAYS and no write where it asks none (`GlPipeline.depthFetch`, `gl_cmd.c`
+  `gl_want_raster`): the same draw. A bind group layout leaves its input-attachment slots out (the
+  shader reads the attachment itself). With it the tile-based class takes the paths Vulkan takes
+  there: the fog's depth read in the open pass (`fog_lut_local_ps`, the fog path `local`), DATE by
+  the stencil bit's set-up (`date_stencil_ps`), the fx plan's destination reads in the open pass
+  (`fx_local_ps`), and the late passes' default (the crack fill held into a paste pass, the glow's
+  paste deferred, list 11's join). On llvmpipe as a tile-based vendor at 2x, the title's frame
+  (`fx-title-0300`) took 30 passes against 33, 19.95 MB of colour loaded and 39.83 MB stored
+  against 26.45 and 50.33, and 13.12 / 15.00 MB of depth and stencil loaded / stored against
+  20.00 / 20.00. `ICO_RHI_GL_LOCAL_READ=0` (a release candidate's A/B) turns it off before the
+  self-test; `rd_gles_local_ab` holds the pictures to the same bytes without it.
 - The tile extensions line: `rhi_gl: OpenGL ES tile extensions offered (N extensions in all):
   ...` names, yes or no, the extensions that would let a pass read its own colour, depth or
   stencil in place (the framebuffer fetch families), keep a pass in tile memory

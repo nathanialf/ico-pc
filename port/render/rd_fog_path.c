@@ -199,11 +199,13 @@ bool rd__fog_path_supported(int path)
  * build alone (rd_replay.c rd__gpu_init), the one its fog draws through:
  * reading g_rd.fs alone left every such device on the in-place path where
  * a device with the feature, and the rc bench's rows without it, take the
- * local read (rd_nodual_bench_ab_local: 1 or 2 passes more) */
+ * local read (rd_nodual_bench_ab_local: 1 or 2 passes more).  OpenGL ES's
+ * local read is the framebuffer fetch (port/rhi/gl/gl_es_local.c: the depth
+ * by gl_LastFragDepthARM) */
 bool rd__fog_local_offered(void)
 {
     return g_rd.hasDevice && g_rd.profile.fogLocal && rhi_limits()->localRead &&
-           rhi_backend() == RHI_BACKEND_VULKAN &&
+           (rhi_backend() == RHI_BACKEND_VULKAN || rhi_backend() == RHI_BACKEND_OPENGL_ES) &&
            (g_rd.fs[RD_FS_FOG_LOCAL].id || g_rd.fsNoDual[RD_FS_FOG_LOCAL].id) &&
            g_rd.layoutLocal.id;
 }

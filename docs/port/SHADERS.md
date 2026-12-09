@@ -1149,7 +1149,7 @@ tessellation, `sample` qualifiers, `interpolateAt*`, `fma`, multisample arrays o
 `embed_shaders.py` deflates each file into the table's `glsl_es` column, with the text length in
 `glsl_es_text_len` and in `glsl_es_noperspective` the locations of its `noperspective` varyings (bit
 n for location n); `rhi_gl_inflate_glsl_es` inflates it and refuses a text that does not start
-`#version 320 es`. The column holds 439 texts of 511 entries, 13.4 MB of text and 2.2 MB deflated
+`#version 320 es`. The column holds 444 texts of 511 entries, 14.1 MB of text and 2.3 MB deflated
 (the desktop column: 459 texts, 15.1 MB and 2.4 MB).
 
 What the translation step changes in SPIRV-Cross's ES output:
@@ -1161,8 +1161,22 @@ What the translation step changes in SPIRV-Cross's ES output:
 | a dual-source output (`layout(location = 0, index = 1)`), no extension line | `#extension GL_EXT_blend_func_extended : require` as the second line (113 modules) |
 | `noperspective` with `#extension GL_NV_shader_noperspective_interpolation : require` | kept (190 modules); the device decides what to do where the extension is missing |
 
-An entry gets no ES text (an empty file, none in the table) when: it has no desktop GLSL (the 21
-input-attachment builds above and the 31 compute builds); its `ico_add_shader` says
+The five input-attachment builds of the local read (`fog_lut_local_ps` and its `_nodual`,
+`date_stencil_ps`, `fx_local_ps`, `fx_local_mblur_ps`: `rd__fs_local_read`) have ES texts and no
+desktop GLSL: each attachment read becomes the driver's framebuffer fetch, coherent. The depth
+(`g_fogDepthIn`) is read as `gl_LastFragDepthARM` through SPIRV-Cross's `--remap g_fogDepthIn
+gl_LastFragDepthARM 1 --extension GL_ARM_shader_framebuffer_fetch_depth_stencil`; a colour
+(`g_dateIn`, `g_destIn`) as colour output 0 made `inout` through
+`--glsl-remap-ext-framebuffer-fetch 0 0` (`GL_EXT_shader_framebuffer_fetch`). `date_stencil_ps`
+has no colour output for that remap to read through, so the script replaces SPIRV-Cross's sampler
+and its `texelFetch` at `gl_FragCoord` with an `inout` output 0 of its own that nothing writes (the
+variable holds the attachment's value, so the colour stays). `embed_shaders.py` sets
+`glsl_es_local_read` on these texts, and `rd__shader_in_column` makes them only where the device
+reports the local read ([BACKENDS.md](BACKENDS.md#opengl-es)). The `_dstatt` builds' input
+attachment (`g_dstIn`, the destination read in rasterization order) stays Vulkan's alone.
+
+An entry gets no ES text (an empty file, none in the table) when: it is one of the 16 `_dstatt`
+builds or the 31 compute builds; its `ico_add_shader` says
 `NO_GLSL_ES "Vulkan only"` (`snap_tile_quad_vs`, whose instance base ESSL cannot give, and
 `shadow_tile_mask_ps`, `shadow_tile_mark_ps`, `fx_blur4_ps`, `snap_tile_comp_ps` and its `_nodual`
 twin, which the renderer makes on Vulkan alone); it uses fragment-shader interlock (the 14 `_dstrov` builds: their `rgba8` image is read and
@@ -1185,7 +1199,7 @@ above). `--es --list` prints each module's line or its reason.
 | `rhi_gl_glsl` (`port/rhi/test/rhi_gl_glsl_test.c`) | the OpenGL backend's GLSL inflate: a miniz-deflated text round-trips NUL-terminated, a wrong text length, a corrupt, truncated or missing stream give none; the 4.2 context's version line (`rhi_gl_glsl_for_version`, [BACKENDS.md](BACKENDS.md#opengl-42)) on made-up texts |
 | `shaders_glsl_rewrite` (`shaders_glsl_test.c --rewrite`) | that version line over every entry of the table: `#version 420`, exactly the extension lines found, the rest byte for byte, untouched on 4.3 and later |
 | `rhi_gl_glsl_es` (`port/rhi/test/rhi_gl_glsl_es_test.c`) | the ES column's inflate (a desktop text refused), the ESSL 3.10 needs (`precise`, the sample variables; nothing for a word in a comment, on a preprocessor line or inside a longer name), the ES 3.1 version line on made-up texts, untouched on 3.2 and for any other first line; `gl_es_bind.h`'s four points |
-| `shaders_glsl_es_table` (`port/shaders/test/shaders_glsl_es_table_test.c`) | the [ES column](#the-opengl-es-column) over every entry of the table: an ES text exactly where one is expected, a written storage block (at u6's point) in the `_store_pre_vs` builds alone, `#version 320 es`, no `mediump` or `lowp`, the blend extension line exactly with an `index = 1` output, storage blocks only at `gl_es_bind.h`'s points and each at the point of its desktop block, the desktop text's `precise` count, `glsl_es_noperspective` against the text, no ESSL 3.20 construct the 3.1 rewrite does not know, and the 3.1 version line byte for byte (77 for a table without the column) |
+| `shaders_glsl_es_table` (`port/shaders/test/shaders_glsl_es_table_test.c`) | the [ES column](#the-opengl-es-column) over every entry of the table: an ES text exactly where one is expected, a written storage block (at u6's point) in the `_store_pre_vs` builds alone, `#version 320 es`, no `mediump` or `lowp`, the blend extension line exactly with an `index = 1` output, storage blocks only at `gl_es_bind.h`'s points and each at the point of its desktop block, the desktop text's `precise` count, `glsl_es_noperspective` against the text, the five local-read texts alone with `glsl_es_local_read` and the fetch's form (an `inout` output 0 under `GL_EXT_shader_framebuffer_fetch` for a colour, `gl_LastFragDepthARM` under the ARM extension for the depth, no sampler of the attachment left), no ESSL 3.20 construct the 3.1 rewrite does not know, and the 3.1 version line byte for byte (77 for a table without the column) |
 | `rhi_d3d11_shader_plan` (`port/rhi/test/rhi_d3d11_shader_plan_test.c`) | the Direct3D 11 route's portable part: macros, include lookup, the flat-register rule over the game's sources and the RHI test shader, the cache key over every table entry, the cache file |
 | `vu1` (`vu1_test.c`) | the VU program shaders against `port/render/vu1_ref/`: hand traces through the `.vsm` code on the CPU, then on Vulkan every vertex shader's probe output, strips drawn through the shipped entries, and the region rule's clipping with the card verdicts handed over as the renderer does; every case whose draw has neither `VU_F_EXTENDED` nor `VU_F_TICKS` drawn again through the plain variants, its probe and pictures byte for byte the extended ones' ([The variants](#the-variants)); the CPU's card test against the reference on every vertex and strip; every case through the record (a mesh case's vertices through its pre-pass entry and its triangles through the record stages, the tick stage under the tick cameras; a particle case's sprites through `vu_particle_pre_vs`), its probe and pictures through `vu_main_vs` or `vu_particle_main_vs` and `vu_ps`, byte for byte the program entry's with `vu_legacy_ps`, the mesh, particle and tick-camera cases counted (none may be zero); the plain variants for the mesh programs' entries; `vu1_mali` under the Mali limits |
 | `port/test/gs_blend_test.c` | not a ctest: a CPU program (`cc -O2`) printing how far a float blender with round-to-nearest drifts from the GS integer blender under feedback |

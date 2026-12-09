@@ -1,0 +1,13 @@
+# rd_gles_local_ab (test/rd_gles_local_ab.cmake): each fixture replayed on
+# llvmpipe's OpenGL ES 3.2 as a tile-based vendor without the local read
+# (ICO_RHI_GL_LOCAL_READ=0) and with it (the framebuffer fetch), Enhanced at
+# 2x; every target byte for byte.
+#
+# the Pixel's opening frame at 21:9: the fog's depth and DATE's stencil
+# set-up by the fetch
+fx-shadow-wide
+# the title at frame 300: the crack fill held into the aura's paste pass,
+# the fx plan's destination reads in the open pass
+fx-title-0300
+# a blended save's frame: the fx plan's reads beside a held fill
+fx-163-blended

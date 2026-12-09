@@ -365,6 +365,8 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     p->samples = d->samples > 1u ? d->samples : 1u;
     p->dstRead = d->dstRead;
     p->noRaster = d->noRaster;
+    p->depthFetch =
+        gl_profile_es() && fs && fs->esText && strstr(fs->esText, "gl_LastFragDepthARM") != NULL;
     snprintf(p->vsName, sizeof p->vsName, "%s", vs->name);
     snprintf(p->fsName, sizeof p->fsName, "%s", fs ? fs->name : "none");
     /* as Vulkan's (vk_pipeline.c): depth dynamic only with a depth target,

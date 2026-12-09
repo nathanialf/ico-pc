@@ -831,8 +831,11 @@ void rhi_destroy_shader(RhiShader h)
 
 /* ----------------------------------------------------- bind group layouts
  * d3d12_plan.h's layout rules: at most 16 slots, 4 dynamic uniforms ranked
- * in ascending slot order (their bind-time offsets' order), no input
- * attachment (RhiLimits.localRead is false), one binding per register. */
+ * in ascending slot order (their bind-time offsets' order), one binding per
+ * register.  An input attachment only with RhiLimits.localRead (OpenGL
+ * ES's framebuffer fetch, gl_es_local.c): the shader reads the pass's
+ * attachment itself, so the slot has no OpenGL object and is left out of
+ * the layout (its binding in a group ignored). */
 GlLayout *gl_get_layout(RhiBindGroupLayout l)
 {
     return d3dp_pool_get(&g_gl.layouts, l.id);
@@ -845,7 +848,16 @@ RhiBindGroupLayout rhi_create_bind_group_layout(const RhiBindGroupLayoutDesc *de
         return out;
     }
     D3dpLayout l;
-    if (!d3dp_layout_build(desc->slots, desc->slotCount, &l)) {
+    RhiBindSlot kept[D3DP_MAX_SLOTS];
+    uint32_t keptCount = 0;
+    bool fits = desc->slotCount <= D3DP_MAX_SLOTS && (desc->slots || !desc->slotCount);
+    for (uint32_t i = 0; fits && i < desc->slotCount; i++) {
+        if (desc->slots[i].type == RHI_BIND_INPUT_ATTACHMENT && g_gl.limits.localRead) {
+            continue;
+        }
+        kept[keptCount++] = desc->slots[i];
+    }
+    if (!fits || !d3dp_layout_build(kept, keptCount, &l)) {
         GL_LOG("bind group layout %s: invalid", desc->debugName ? desc->debugName : "?");
         return out;
     }

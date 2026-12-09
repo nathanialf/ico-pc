@@ -354,6 +354,10 @@ texture (`ICO_RHI_GL_RECORD_TEX=1`) and `rd_gles_ab_buffer_tex` with every repla
 storage block read that way (`ICO_GL_FAKE_VERTEX_SSBO=0`, no vertex texture filled),
 `rd_gles_ab_prepass_default` on OpenGL ES's own default, the VU pre-pass off (desktop OpenGL
 without it too; every other OpenGL ES test forces it on, `ICO_RD_VU_PREPASS=on`);
+`rd_gles_local_ab` replays `lists/gles_local.txt` on ES as a tile-based vendor without the local
+read (`ICO_RHI_GL_LOCAL_READ=0`) and with it (the framebuffer fetch), every target byte for byte,
+and wants the fog's depth, DATE's stencil set-up, the fx plan's reads and a held crack fill to
+have read by the fetch (`ICO_RD_LATE_PASS=fill` against `0`: list 11's join left out);
 `rd_gles_ab_record_check` replays `lists/gles_record.txt` with the
 in-play record check every replay (`ICO_RD_RECORD_CHECK=1`) and wants every check's words the
 CPU's and unchanged, its `_first` and `_again` twins (`ICO_RD_FAKE_RECORD_CHECK`) the words apart

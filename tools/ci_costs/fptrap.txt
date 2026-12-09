@@ -1829,6 +1829,7 @@ rd_gles_ab_targets 60.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, n
 rd_gles_ab_record_tex 70.00  # estimate: 38 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the VU record read through a buffer texture
 rd_gles_ab_buffer_tex 100.00  # estimate: 55 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the vertex storage blocks read through buffer textures
 rd_gles_ab_prepass_default 100.00  # estimate: 37 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the VU pre-pass off, OpenGL ES's default
+rd_gles_local_ab 200.00  # estimate: 85 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on OpenGL ES as a tile-based vendor without and with the local read
 rd_gles_ab_record_check 20.00  # estimate: 11 s local (ESPIX, hand-built, llvmpipe, nice), one fixture on desktop OpenGL and OpenGL ES with the in-play record check
 rd_gles_ab_record_check_first 50.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, nice), as rd_gles_ab_record_check with the first read a slot on, 60 replays so the check samples past its first 24 pictures
 rd_gles_ab_record_check_again 20.00  # estimate: 11 s local (ESPIX, hand-built, llvmpipe, nice), as rd_gles_ab_record_check with the second read a slot on

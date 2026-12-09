@@ -630,6 +630,7 @@ if(_ico_have_gl_lib)
         gl/gl_device.c
         gl/gl_es_fall.c
         gl/gl_es_iface.c
+        gl/gl_es_local.c
         gl/gl_es_needs.c
         gl/gl_es_pixels.c
         gl/gl_es_read.c

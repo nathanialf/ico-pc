@@ -68,8 +68,24 @@ port/rhi/gl/gl_glsl.c rhi_gl_glsl_es_for_version), then:
                    `#extension GL_NV_shader_noperspective_interpolation :
                    require` (the device decides; embed_shaders.py records the
                    locations per module)
-An EMPTY ES file (no ES text) for: what has no desktop GLSL (an input
-attachment, a compute module), a module whose ico_add_shader says NO_GLSL_ES
+  local read       an input attachment the renderer reads by local read
+                   (port/render/rd_pipeline.c rd__fs_local_read) becomes the
+                   driver's framebuffer fetch, coherent: the depth
+                   (g_fogDepthIn) gl_LastFragDepthARM through SPIRV-Cross's
+                   `--remap NAME gl_LastFragDepthARM 1 --extension
+                   GL_ARM_shader_framebuffer_fetch_depth_stencil`; a colour
+                   (g_dateIn, g_destIn) colour output 0 read as an `inout`
+                   through `--glsl-remap-ext-framebuffer-fetch INDEX 0`
+                   (GL_EXT_shader_framebuffer_fetch), and in a module with no
+                   colour output (date_stencil_ps) an `inout` output 0 of
+                   the script's own, never written, in place of SPIRV-Cross's
+                   texelFetch at gl_FragCoord (the variable holds the
+                   attachment's value, so the colour stays); made only where
+                   the device has the reads (IcoShaderBlob.glsl_es_local_read,
+                   port/rhi/gl/gl_es_local.c)
+An EMPTY ES file (no ES text) for: a compute module, an input attachment
+of another name (the *_dstatt builds' destination read in rasterization
+order: Vulkan only), a module whose ico_add_shader says NO_GLSL_ES
 (--es-none: the Vulkan-only builds), the fragment-shader-interlock builds
 (the *_dstrov: their rgba8 image is read and written, which ESSL allows only
 for the r32 formats, and they need an interlock extension),
@@ -227,6 +243,16 @@ def translate(exe, src, out):
 
 # ------------------------------------------------------------ the ES column
 ES_FLAGS = ["--version", "320", "--es", "--combined-samplers-inherit-bindings"]
+OP_NAME = 5
+OP_TYPE_POINTER = 32
+OP_VARIABLE = 59
+DEC_INPUT_ATTACHMENT_INDEX = 43
+# the local read's input attachments by name (port/shaders: fog_lut.hlsl,
+# sprite.hlsl date_stencil_ps, fx_sprite.hlsl ICO_FX_DST_LOCAL)
+LOCAL_DEPTH = ("g_fogDepthIn",)
+LOCAL_COLOUR = ("g_dateIn", "g_destIn")
+FETCH_EXT = "GL_EXT_shader_framebuffer_fetch"
+FETCH_DEPTH_EXT = "GL_ARM_shader_framebuffer_fetch_depth_stencil"
 ES_VERSION_LINE = "#version 320 es\n"
 ES_BLEND_EXT = "#extension GL_EXT_blend_func_extended : require\n"
 MODEL_VERTEX = 0
@@ -250,6 +276,71 @@ def entry_model(spv):
             return w[i + 1]
         i += n
     return None
+
+
+def subpass_inputs(spv):
+    """[(name, input attachment index or None)] of the module's subpass
+    inputs (variables of a pointer to an image of Dim SubpassData)."""
+    w = struct.unpack(f"<{len(spv) // 4}I", spv)
+    names, images, ptrs, index, out = {}, set(), set(), {}, []
+    i = 5
+    while i < len(w):
+        n, op = w[i] >> 16, w[i] & 0xFFFF
+        if n == 0:
+            break
+        if op == OP_NAME and n >= 3:
+            raw = struct.pack(f"<{n - 2}I", *w[i + 2:i + n])
+            names[w[i + 1]] = raw.split(b"\0")[0].decode()
+        elif op == OP_TYPE_IMAGE and n >= 4 and w[i + 3] == DIM_SUBPASS_DATA:
+            images.add(w[i + 1])
+        elif op == OP_TYPE_POINTER and n >= 4 and w[i + 3] in images:
+            ptrs.add(w[i + 1])
+        elif op == OP_VARIABLE and n >= 4 and w[i + 1] in ptrs:
+            out.append(w[i + 2])
+        elif op == OP_DECORATE and n >= 4 and w[i + 2] == DEC_INPUT_ATTACHMENT_INDEX:
+            index[w[i + 1]] = w[i + 3]
+        i += n
+    return [(names.get(v, ""), index.get(v)) for v in out]
+
+
+def es_local_read(exe, src, spv):
+    """(text, None) of a module whose input attachments are all the local
+    read's, through SPIRV-Cross's remaps; (None, reason) otherwise."""
+    ins = subpass_inputs(spv)
+    other = [n for n, _ in ins if n not in LOCAL_DEPTH + LOCAL_COLOUR]
+    if not ins or other:
+        return None, ("input attachment (%s: the destination read in rasterization order, "
+                      "Vulkan only)" % ", ".join(other or ["unnamed"]))
+    flags, own = [], None
+    for name, index in ins:
+        if name in LOCAL_DEPTH:
+            flags += ["--remap", name, "gl_LastFragDepthARM", "1", "--extension", FETCH_DEPTH_EXT]
+        else:
+            flags += ["--glsl-remap-ext-framebuffer-fetch", str(index or 0), "0"]
+            own = name
+    r = subprocess.run([exe] + ES_FLAGS + flags + [src], capture_output=True, text=True)
+    if r.returncode == 0:
+        return r.stdout, None
+    if own is None or "corresponding fragment output" not in (r.stdout + r.stderr):
+        sys.exit(f"spirv_to_glsl: {src}: spirv-cross --es (local read) failed: "
+                 f"{(r.stdout + r.stderr).strip()}")
+    # no colour output to read through: the plain text, its texelFetch of
+    # the attachment at the fragment read from an inout output 0 of its own
+    r = subprocess.run([exe] + ES_FLAGS + [src], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"spirv_to_glsl: {src}: spirv-cross --es failed: {r.stderr.strip()}")
+    text = r.stdout
+    decl = re.compile(r"^layout\(binding = \d+\) uniform highp sampler2D %s;\n" % own, re.M)
+    use = "texelFetch(%s, ivec2(gl_FragCoord.xy), 0)" % own
+    if len(decl.findall(text)) != 1 or not text.count(use) or \
+            re.search(r"^layout\(location = 0[,)].*\bout\b", text, re.M) or \
+            text.count(own) != 1 + text.count(use):
+        sys.exit(f"spirv_to_glsl: {src}: the local read of {own} is not in the form the "
+                 f"script rewrites (one sampler2D, read only at gl_FragCoord, no output 0)")
+    text = decl.sub("layout(location = 0) inout highp vec4 ico_lastFrag;\n", text)
+    text = text.replace(use, "ico_lastFrag")
+    return ES_VERSION_LINE + "#extension %s : require\n" % FETCH_EXT + \
+        text[len(ES_VERSION_LINE):], None
 
 
 def es_bind_table(path):
@@ -328,15 +419,19 @@ def translate_es(exe, src, out, none_reason, table):
     with open(src, "rb") as f:
         spv = f.read()
     subpass, nocontr, samples = scan(spv)
-    reason = subpass or none_reason or (
+    local = subpass == "input attachment"
+    reason = (None if local else subpass) or none_reason or (
         "a sample-count query (ESSL has no textureSamples)" if samples else None)
     text = None
     model = entry_model(spv)
-    if not reason:
+    if not reason and local:
+        text, reason = es_local_read(exe, src, spv)
+    elif not reason:
         r = subprocess.run([exe] + ES_FLAGS + [src], capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit(f"spirv_to_glsl: {src}: spirv-cross --es failed: {r.stderr.strip()}")
         text = r.stdout
+    if text is not None and not reason:
         if not text.startswith(ES_VERSION_LINE):
             sys.exit(f"spirv_to_glsl: {src}: ES output does not start with {ES_VERSION_LINE.strip()}")
         reason = es_unusable(text, model)

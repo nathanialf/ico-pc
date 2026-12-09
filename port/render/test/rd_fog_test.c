@@ -1456,7 +1456,13 @@ int main(void)
         const char *dc = getenv("ICO_RD_DEPTH_COPY");
         const bool d24 = ds && strcmp(ds, "D24S8") == 0;
         const bool tilerCopy = rhi_limits()->tiler && !rd__fog_tiler_inplace();
-        int want = d24 || tilerCopy ? RD_FOG_COPY : RD_FOG_INPLACE;
+        /* the local read first where it is offered (rd_fog_path.c
+           kOrderLocal: the profile's fogLocal with the device's read; on
+           llvmpipe's OpenGL ES as a tile-based vendor, the framebuffer
+           fetch, port/rhi/gl/gl_es_local.c) */
+        int want = rd__fog_local_offered() ? RD_FOG_LOCAL
+                   : d24 || tilerCopy      ? RD_FOG_COPY
+                                           : RD_FOG_INPLACE;
         if (fp && fp[0]) {
             /* local: the profile's local read where the device has it
              * (rd_fog_local), else the platform's first path */

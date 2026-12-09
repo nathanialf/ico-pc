@@ -401,6 +401,28 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                                  LABELS "gl;gles"
                                  ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         endforeach()
+        # rd_gles_local_ab (test/rd_gles_local_ab.cmake): OpenGL ES's local
+        # read (port/rhi/gl/gl_es_local.c, the framebuffer fetch) against
+        # ICO_RHI_GL_LOCAL_READ=0 as a tile-based vendor on the fixtures of
+        # lists/gles_local.txt, every target byte for byte; the fog's depth,
+        # DATE's stencil set-up, the fx plan's reads and the crack fill held
+        # into a paste pass (ICO_RD_LATE_PASS=fill; list 11's join, a
+        # looks-the-same divergence, DIVERGENCES.md VD-31, left out) all ran
+        set(_lr "fog local draws [1-9]$<SEMICOLON>DATE stencil draws [1-9]$<SEMICOLON>fx plan [0-9]+ constant, [0-9]+ additive, [1-9][0-9]* local$<SEMICOLON>late pass fill: [1-9][0-9]* crack fills held into a paste pass")
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/local_ab")
+        add_test(NAME rd_gles_local_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_local.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/local_ab"
+                         "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
+                         "-DA_ENV=ICO_RD_LATE_PASS=0" "-DB_ENV=ICO_RD_LATE_PASS=fill"
+                         "-DB_REGEX=${_lr}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_local_ab.cmake")
+        set_tests_properties(rd_gles_local_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 900
+                             LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         # rd_gles_ab_record_check: the in-play record check
         # (rd_plain_ab.h) on OpenGL ES every replay (ICO_RD_RECORD_CHECK=1)
         # on the plain scene (lists/gles_record.txt): the pictures the same
