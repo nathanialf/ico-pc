@@ -18,6 +18,12 @@
 #   the picture and one of the passes),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
 #   picture differs from one baseline replay to the next).
+# Short form (the merge check's two minutes; docs/port/TESTING.md "The fixture A/B tests' short
+# forms"): fx-deja alone (its rows are fx-shadow-wide's and A10, the softening's: every floor row
+# offered and taking effect), at 1520x720 (half the Pixel 4 XL's each way: the rows, their
+# actions and passes are the same at any size; the bench's replays cost a quarter) with
+# ICO_RD_CHECKS_ONLY=none (no floor row is a start-up check's unit; the baseline and the rows draw
+# with the other units off alike); described, not run: fx-shadow-wide (31 rows) and 3040x1440.
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
@@ -27,9 +33,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+set(names fx-deja) # the short form
 set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_PASS_AREA=on
-         ICO_RD_BENCH_ROWS=floor)
-set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
+         ICO_RD_BENCH_ROWS=floor ICO_RD_CHECKS_ONLY=none)
+set(args --enhanced --resolution 1520x720 --full-height --present 1520x720) # the short form
 set(failures 0)
 set(first TRUE)
 set(i 0)

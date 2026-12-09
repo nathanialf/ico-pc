@@ -32,7 +32,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
+# the short form (docs/port/TESTING.md "The fixture A/B tests' short forms"): the Pixel 4 XL's
+# path at half its size each way (1520x720: the same rows offered, each replay a quarter of the
+# pixels); described, not run: 3040x1440
+set(args --enhanced --resolution 1520x720 --full-height --present 1520x720)
 # the rows' names (rd_adreno_rows.c k_rows), their words, whether exact, what their line says
 # (a regex: its brackets escaped)
 set(row_FRAME_MB "adreno: the motion blur by fx_frame_ps in its swap's pass (the constant form's module)")

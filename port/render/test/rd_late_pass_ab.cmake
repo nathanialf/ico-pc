@@ -94,10 +94,14 @@ list(LENGTH dumps ndumps)
 # the crack fill's swap off in both runs (rd_crack_fill.c FILLSWAP: refused for a
 # held fill, so with it on the pair's copies would differ by the fills held;
 # rd_crack_work_ab checks the swap)
-set(common ICO_RD_VU_PREPASS=0 ICO_RD_CRACK_SWAP=0)
-set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
+# ICO_RD_CHECKS_ONLY=none in both (the short form, docs/port/TESTING.md: the late pass is no
+# start-up check's unit; the other units off in both alike, their own A/B tests hold them) and no
+# --present (PRESENT is DISPLAY through the presenter: DISPLAY, compared byte for byte or within
+# the join's bound, holds it; the present's second context doubled each run)
+set(common ICO_RD_VU_PREPASS=0 ICO_RD_CRACK_SWAP=0 ICO_RD_CHECKS_ONLY=none)
+set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk)
-set(args_enh43 --enhanced --resolution 2x --aspect 1.3333 --present 1280x960)
+set(args_enh43 --enhanced --resolution 2x --aspect 1.3333)
 set(env_enh43 ICO_VK_FAKE_LIMITS=moltenvk)
 set(args_gl ${args_phone})
 set(env_gl "")

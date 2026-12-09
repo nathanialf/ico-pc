@@ -362,11 +362,11 @@ rd_aa0_rows_sabotage 364.50  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures
 rd_ab 0.01
 rd_ab_zero_ab 125.40  # estimate: rd_vu_zero_ab x 1.1 (30 runs of 2 or 4 replays to its 40 of one; not run here)
 rd_ab_zero_stop 14.82  # estimate: rd_vu_zero_fault x 1.3 (one run of 4 replays a fixture; not run here)
-rd_adreno_ab 29.36  # estimate: the local lavapipe run's 65.06 s times this table's ratio on rd_reduce_hw_ab (TESTFAST); before: 1135.00
-rd_adreno_mbprobes_ab 46.96  # estimate: the local lavapipe run's 104.08 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_probes_ab 52.42  # estimate: the local lavapipe run's 116.18 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_edge_ab 25.26  # estimate: the local lavapipe run's 55.99 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_adreno_ab)
-rd_adreno_rej_ab 172.53  # estimate: 106.5 s local (one --bench 1 --bench-candidates run of fx-adreno at 3040x1440 with the four rejection rows alone) x 1.62
+rd_adreno_ab 10.36  # estimate: 29.36 x 12/34, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_mbprobes_ab 18.98  # estimate: 46.96 x 19/47, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_probes_ab 19.66  # estimate: 52.42 x 21/56, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_edge_ab 13.23  # estimate: 25.26 x 11/21, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_adreno_rej_ab 75.48  # estimate: 172.53 x 14/32, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_alpha_drop 0.00
 rd_alpha_drop_ab 356.34  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
 rd_alpha_drop_sabotage 118.78  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
@@ -391,10 +391,10 @@ rd_aura_rows 0.01
 rd_aura_rows_ab 330.58  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
 rd_aura_rows_sabotage 330.58  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
 rd_bench 0.00
-rd_bench_ab 504.92  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.62
+rd_bench_ab 339.37  # estimate: 504.92 x 82/122, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_bench_hist_ab 21.07  # scaled by the local lavapipe run's 175.38 s against 4044.68 s (FASTCHECK: fewer rows, fixtures or settings); before: 486.00
 rd_bench_lamp_undo_ab 194.40  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 1.62
-rd_bench_pic_ab 1065.03  # estimate: 2360.25 s local, killed unfinished (one fixture, 82 variants under the validation layer; at least that) times this table's ratio on rd_reduce_hw_ab (TESTFAST); before: 242.36
+rd_bench_pic_ab 466.73  # estimate: 1065.03 x 149/340, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_bisect_plan 0.00
 rd_blend_selftest 0.70
 rd_blend_selftest_adreno 0.53
@@ -490,8 +490,8 @@ rd_crack_original_gl 0.98
 rd_crack_resolved_msaa2 87.83  # estimate: unmeasured, the median of the fixture estimates
 rd_crack_resolved_msaa4 6.61  # estimate: 4.1 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 1.62
 rd_crack_straight 0.01
-rd_crack_straight_ab 600.13  # estimate: rd_crack_work_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here)
-rd_crack_straight_sabotage 61.48  # scaled by the local lavapipe run's 75.45 s against 245.50 s (FASTCHECK: fewer rows, fixtures or settings); before: 200.04
+rd_crack_straight_ab 52.81  # estimate: 600.13 x 66/750, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_crack_straight_sabotage 11.25  # estimate: 61.48 x 15/82, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_crack_tiler 13.23
 rd_crack_tiler_fold 12.69
 rd_crack_tiler_fold_mali 11.20
@@ -580,7 +580,7 @@ rd_flat_hw 0.00
 rd_flat_hw_ab 446.18  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
 rd_flat_hw_sabotage 405.94  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
 rd_flick_ab 162.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 1.62
-rd_floor_ab 648.00  # estimate: 400 s local (FLOOR, never run: two --bench 1 --bench-candidates runs at 3040x1440 with the floor rows alone, 17 and 18 rows) x 1.62
+rd_floor_ab 238.95  # estimate: 648.00 x 59/160, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_fog 4.64
 rd_fog_attachment 3.80
 rd_fog_attachment_gl 5.18
@@ -700,8 +700,8 @@ rd_gsbase_mali 5.89
 rd_hash 0.00
 rd_health 0.00
 rd_hold 0.00
-rd_hold_ab 44.01  # estimate: the local lavapipe run's 97.53 s times this table's ratio on rd_reduce_hw_ab (TESTFAST); before: 66.53
-rd_hold_ab_late 30.58  # estimate: the local lavapipe run's 67.76 s (with the tick arm) times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_hold_ab); before: 25.63
+rd_hold_ab 25.59  # estimate: 44.01 x 75/129, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_hold_ab_late 15.48  # estimate: 30.58 x 41/81, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_icon_hold 0.59
 rd_icon_hold_gl 2.01
 rd_icon_pass 0.00
@@ -728,8 +728,8 @@ rd_lamps_fillpaste_ab 30.46  # estimate: the local lavapipe run's 67.50 s times 
 rd_lamps_gl 98.94  # estimate: 61.2 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
 rd_lamps_lowres_ab 1939.13  # estimate: 1200.0 s local (assumed) x 1.62
 rd_late_pass 0.00
-rd_late_pass_ab 306.22  # estimate: 189.5 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
-rd_late_pass_gl 116.80  # estimate: 72.3 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_late_pass_ab 80.58  # estimate: 306.22 x 90/342, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_late_pass_gl 31.48  # estimate: 116.80 x 38/141, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 0.54
 rd_layout_gl 1.95
@@ -1096,7 +1096,7 @@ rd_start_checks 0.00
 rd_start_checks_order 162.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 1.62
 rd_state 0.05
 rd_state_gl 0.08
-rd_stencil_ab 193.56  # estimate: 119.8 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 1.62
+rd_stencil_ab 13.00  # estimate: 193.56 x 47/700, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_stencil_selftest 16.64
 rd_stencil_selftest_poison 15.47
 rd_still 0.00
@@ -1801,8 +1801,8 @@ rd_fog_gles_tiler_noncoherent 11.40  # estimate: 3.00 s local (ESPIX, hand-built
 rd_water_gles_tiler 14.25  # estimate: 3.75 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_water_gles_tiler_local 19.00  # estimate: 5.00 s local (ESPIX, hand-built, llvmpipe) x 3.80, as rd_water_gles_tiler; not yet in CI
 rd_vuprepass_gles_loads_poisoned 4.00  # estimate: 1.5 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test once at play's record size
-rd_gles_ab_upload 60.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES
-rd_gles_ab_fall 67.88  # estimate: this suite's rd_gles_ab line x 1.04 (36.4 s local to rd_gles_ab's 35.1, every replacement on the OpenGL ES side; ESFALL), not yet in CI
+rd_gles_ab_upload 21.23  # estimate: 60.00 x 23/65, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_gles_ab_fall 23.96  # estimate: 67.88 x 24/68, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rhi_gles_buffer_copies 0.20  # estimate: by hand (ESFALL), rhi_gl_test without GL_EXT_buffer_storage, 0.19 s locally
 rhi_gles_tex_busy 0.50  # estimate: by hand (ESPIX), rhi_gl_test with every used texture busy, no wait taken (renamed), 0.3 s locally
 rhi_gles_tex_busy_off 1.80  # estimate: by hand (ESPIX), rhi_gl_test with 6 busy uploads kept in place at 200 ms each, 1.5 s locally
@@ -1827,10 +1827,10 @@ rd_vuprepass_gles_stores 8.00  # estimate: about 5 s local (ESPIX, hand-built, l
 rd_vuprepass_gles_stores_dropped 10.00  # estimate: about 6 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test twice (the stores' draws left out, then the render targets) and the two records read back
 rd_vuprepass_gles_stores_strict 8.00  # estimate: about 5 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test once with every pipeline validated at its first draw
 rd_vuprepass_gles_no_stores 4.00  # estimate: 1.5 s local (ESPIX, hand-built, llvmpipe), the pre-pass self-test once with the render targets (ICO_GL_FAKE_NO_VERTEX_STORES)
-rd_gles_ab_targets 60.00  # estimate: 33 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the record in render targets
-rd_gles_ab_record_tex 70.00  # estimate: 38 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the VU record read through a buffer texture
-rd_gles_ab_buffer_tex 100.00  # estimate: 55 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the vertex storage blocks read through buffer textures
-rd_gles_ab_prepass_default 100.00  # estimate: 37 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on desktop OpenGL and OpenGL ES with the VU pre-pass off, OpenGL ES's default
+rd_gles_ab_targets 24.41  # estimate: 60.00 x 24/59, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_gles_ab_record_tex 30.85  # estimate: 70.00 x 26/59, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_gles_ab_buffer_tex 45.61  # estimate: 100.00 x 26/57, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
+rd_gles_ab_prepass_default 42.86  # estimate: 100.00 x 21/49, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_gles_local_ab 200.00  # estimate: 85 s local (ESPIX, hand-built, llvmpipe, nice), three fixtures on OpenGL ES as a tile-based vendor without and with the local read
 rd_gles_text_fix_ab 71.00  # estimate: 18.7 s local (ESPIX, hand-built, llvmpipe) x 3.80; not yet in CI
 rd_gles_refetch_ab 71.00  # estimate: as rd_gles_text_fix_ab (one fixture, two runs at 3x); not yet in CI

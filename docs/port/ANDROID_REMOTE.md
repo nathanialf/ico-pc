@@ -130,6 +130,10 @@ title's screens through the presses of issue 179's test build (`diag179_plan.h`
 `ico_d179_journey_press`: the boot's signs, the title menu's cursor read from the game, the
 vibration choice, the New Game screen's Start, Back on the Continue path). A press is 3 ticks;
 the next waits for the screen to change or 40 ticks (`ICO_REMOTE_PRESS_GAP`).
+`title` and `new-game` wait through the boot, before the game's first stage (stage 0, from the
+window's opening to the first stage switch about a second later): the boot is not past the title
+(the remote takes a command from its opening, so a command sent at the app's start can arrive
+there; it waits with its timeout like any other).
 
 **The boy in play** (`control=1`, `ico_remote_control`): past the title's stage, the play
 layout in front, no movie, no load, nothing paused (`systemStatus[5]`) and the boy there. A

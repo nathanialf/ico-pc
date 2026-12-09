@@ -174,6 +174,7 @@ static void seen_now(IcoRemoteSeen *s)
     s->titleMenu = s->titleStage && title_menu(r);
     s->movie = mpegPlay != 0;
     s->attract = !s->titleStage && mpegPlayReturnStage == r->stage_title;
+    s->boot = stage_no == 0; /* main.c's start: no stage entered yet */
     s->loading = data_loading != 0;
     s->control = ico_remote_control(s->titleStage, s->playLayout, s->movie, s->loading,
                                     systemStatus[5] != 0, boyGObj != NULL);
