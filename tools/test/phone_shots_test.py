@@ -170,6 +170,43 @@ check("--settle 0 counts it (%s)" % out.getvalue().splitlines()[-1],
 check("the summary names the API and the record (%s)" % out.getvalue().splitlines()[-1],
       out.getvalue().splitlines()[-1].endswith(
           "; API opengles, record targets, the stores failed the self-test; the reference " + ref))
+
+
+# --load-state: F9, the load's line waited for, Escape, the wait, both where lines
+class StatePhone(FakePhone):
+    lines = ["window: Graphics API opengles",
+             "window: where: stage 1 title (logo): limit GPU-bound; 19.2 of 90.0 fps"]
+    keys = []
+
+    def shell(self, command, timeout=60, check=False):
+        if command.startswith("input keyevent "):
+            key = int(command.split()[-1])
+            StatePhone.keys.append(key)
+            if key == phone_shots.KEY_F9:
+                StatePhone.lines += ["state: loaded slot 1 (saved at Main tick 16180, stage 3)",
+                                     "window: where: stage 3 castle: limit GPU-bound; 24.0 of "
+                                     "90.0 fps"]
+            return 0, "", ""
+        if command.startswith("grep -F -e "):
+            words = command.split("'")[1]
+            return 0, "\n".join(l for l in StatePhone.lines if words in l), ""
+        return 0, "\n".join(StatePhone.lines), ""
+
+
+phone_shots.phone_run.Phone = StatePhone
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    rc = phone_shots.main(["--out", DIR, "--settle", "0", "run", "--label", "state", "--ref",
+                           ref, "--count", "1", "--every", "0", "--load-state", "--state-wait",
+                           "0"], adb=["adb"])
+last = out.getvalue().splitlines()[-1]
+check("--load-state presses F9 then Escape (%s)" % StatePhone.keys,
+      rc == 0 and StatePhone.keys == [phone_shots.KEY_F9, phone_shots.KEY_ESCAPE])
+check("its summary names the title's and the loaded place's where lines (%s)" % last,
+      last.endswith("; title: window: where: stage 1 title (logo): limit GPU-bound; 19.2 of 90.0 "
+                    "fps; loaded state: window: where: stage 3 castle: limit GPU-bound; 24.0 of "
+                    "90.0 fps"))
+phone_shots.phone_run.Phone = FakePhone
 err = io.StringIO()
 with contextlib.redirect_stderr(err):
     rc = phone_shots.main(["run", "--label", "x", "--ref", ref, "--env", "ICO_GL_DEBUG=1"])

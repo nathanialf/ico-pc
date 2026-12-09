@@ -34,7 +34,10 @@ endif()
 # has no twin, as on desktop OpenGL (ico_rd_gl_twin).  CHECK <regex...>
 # after the words: the twin runs through port/rhi/test/
 # rhi_gles_fall_run.cmake, which also wants a line matching each (the
-# replacements' twins: the replacement ran).
+# replacements' twins: the replacement ran).  The VU pre-pass forced on
+# (ICO_RD_VU_PREPASS=on; OpenGL ES's default is off, gl_device.c
+# gl_es_prepass_limit), as every OpenGL ES test here but
+# rd_gles_ab_prepass_default, so the twins keep the record's path.
 function(ico_rd_gles_twin name suffix)
     cmake_parse_arguments(PARSE_ARGV 2 _tw "" "" "CHECK")
     get_property(_cmd GLOBAL PROPERTY "ICO_TEST_COMMAND_${name}")
@@ -43,7 +46,8 @@ function(ico_rd_gles_twin name suffix)
         return()
     endif()
     get_test_property(${name} ENVIRONMENT _tenv)
-    set(_genv "ICO_RHI_BACKEND=opengles" "ICO_GL_EXPECT_CONTEXT=es3.2" "LIBGL_ALWAYS_SOFTWARE=1"
+    set(_genv "ICO_RHI_BACKEND=opengles" "ICO_RD_VU_PREPASS=on" "ICO_GL_EXPECT_CONTEXT=es3.2"
+              "LIBGL_ALWAYS_SOFTWARE=1"
               "SDL_VIDEO_DRIVER=offscreen" ${_tw_UNPARSED_ARGUMENTS})
     if(_tenv AND NOT _tenv STREQUAL "NOTFOUND")
         foreach(_e IN LISTS _tenv)
@@ -151,7 +155,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DREGEX=DONT_CARE loads cleared to values no picture holds.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_vuprepass_gles_loads_poisoned PROPERTIES
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_INVALIDATE=clear-loads;ICO_RD_VU_RECORD=targets"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_RD_VU_PREPASS=on;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_INVALIDATE=clear-loads;ICO_RD_VU_RECORD=targets"
                              LABELS "gl;gles" TIMEOUT 300)
         # rd_vuprepass_gles_stores: the self-test on OpenGL ES as a device
         # with the vertex storage blocks runs it (the record stored by the
@@ -169,10 +173,10 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DREGEX=vertex stores on OpenGL ES: OpenGL ES: ICO_GL_FAKE_NO_VERTEX_STORES.*VU pre-pass: on \\(self-test: prelit, lit, skin, the tick cameras, the record at [0-9]+ rows \\(play's size\\) and particles byte for byte"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_vuprepass_gles_stores PROPERTIES
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_RD_VU_PREPASS=on;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen"
                              LABELS "gl;gles" TIMEOUT 300)
         set_tests_properties(rd_vuprepass_gles_no_stores PROPERTIES
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_NO_VERTEX_STORES=1"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_RD_VU_PREPASS=on;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_NO_VERTEX_STORES=1"
                              LABELS "gl;gles" TIMEOUT 300)
         # rd_vuprepass_gles_stores_dropped: ICO_GL_FAKE_STORE_DRAW_DROP=1
         # (gl_cmd.c), every store draw left out with GL_INVALID_OPERATION
@@ -200,10 +204,10 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DFORBID=refused: its stages' #version lines differ$<SEMICOLON>refused \\(ICO_GL_FAKE_VERSION_STRICT$<SEMICOLON>: not valid: "
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_vuprepass_gles_stores_strict PROPERTIES
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_VERSION_STRICT=1"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_RD_VU_PREPASS=on;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_VERSION_STRICT=1"
                              LABELS "gl;gles" TIMEOUT 300)
         set_tests_properties(rd_vuprepass_gles_stores_dropped PROPERTIES
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_STORE_DRAW_DROP=1"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_RD_VU_PREPASS=on;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_STORE_DRAW_DROP=1"
                              LABELS "gl;gles" TIMEOUT 300)
     endif()
     # rd_blend_selftest_gles_dual_lost: the blend self-test on OpenGL ES with
@@ -218,7 +222,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DREGEX=self-test: fixed-function fail [0-9]+ -> two-pass ok 1"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_blend_selftest_gles_dual_lost PROPERTIES
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_DUAL_LOST=sprite_ps"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_RD_VU_PREPASS=on;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_DUAL_LOST=sprite_ps"
                              LABELS "gl;gles" TIMEOUT 300)
     endif()
     # no texture views: the UINT views and the stencil read off (the
@@ -241,7 +245,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
         set_tests_properties(rd_shadow_selftest_gles_mode PROPERTIES
                              SKIP_REGULAR_EXPRESSION "SKIP:"
-                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;ICO_RD_VU_PREPASS=on;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_NO_EXT=GL_EXT_texture_view,GL_OES_texture_view"
                              LABELS "gl;gles" TIMEOUT 300)
     endif()
     # a tile-based vendor (ICO_GL_FAKE_VENDOR_ID=5143: Qualcomm's tile-vendors
@@ -301,7 +305,8 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         # rd_gles_ab_fall: the same with every replacement of gl_es_fall.c
         # on the OpenGL ES side (no noperspective extension, no buffer
-        # storage, no vertex storage block): the same bytes as desktop
+        # storage, no vertex storage block, no texture buffers: the 2D
+        # vertex textures' copies, ICO_GL_FAKE_NO_TEXTURE_BUFFER=1): the same bytes as desktop
         # OpenGL, and each replacement's line in every OpenGL ES run
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_fall")
         set(_ran "OpenGL ES replacement ran: the first")
@@ -311,7 +316,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_fall" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
-                         "-DES_ENV=ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation,GL_EXT_buffer_storage$<SEMICOLON>ICO_GL_FAKE_VERTEX_SSBO=0"
+                         "-DES_ENV=ICO_GL_FAKE_NO_EXT=GL_NV_shader_noperspective_interpolation,GL_EXT_buffer_storage$<SEMICOLON>ICO_GL_FAKE_VERTEX_SSBO=0$<SEMICOLON>ICO_GL_FAKE_NO_TEXTURE_BUFFER=1"
                          "-DES_REGEX=${_ran} shader rewritten for noperspective varyings$<SEMICOLON>${_ran} shader rewritten for vertex storage blocks$<SEMICOLON>${_ran} vertex texture filled$<SEMICOLON>${_ran} written range sent from a buffer's copy"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
         set_tests_properties(rd_gles_ab_fall PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
@@ -354,18 +359,33 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         # rd_gles_ab_record_tex: the same with the VU record read through a
         # buffer texture in the main draws (ICO_RHI_GL_RECORD_TEX=1, gl_es_fall.c)
         # and rd_gles_ab_buffer_tex with every replaced vertex storage block
-        # read that way (ICO_GL_FAKE_VERTEX_SSBO=0, ICO_RHI_GL_BUFFER_TEX=1: no
-        # vertex texture filled): the same bytes as desktop OpenGL
-        foreach(_v record_tex buffer_tex)
+        # read that way (ICO_GL_FAKE_VERTEX_SSBO=0, the replacement's own form
+        # where the context has texture buffers: no vertex texture filled):
+        # the same bytes as desktop OpenGL
+        # rd_gles_ab_prepass_default: OpenGL ES's own default, the VU
+        # pre-pass off (gl_device.c gl_es_prepass_limit; ICO_RD_VU_PREPASS
+        # empty in place of the other tests' on), desktop OpenGL without it
+        # too (the same draws)
+        foreach(_v record_tex buffer_tex prepass_default)
             file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_${_v}")
+            set(_glenv "")
             if(_v STREQUAL "record_tex")
                 set(_env "ICO_RHI_GL_RECORD_TEX=1")
                 set(_re "ICO_RHI_GL_RECORD_TEX=1: the VU record's block in the main draws")
                 set(_forbid "")
+            elseif(_v STREQUAL "prepass_default")
+                set(_env "ICO_RD_VU_PREPASS=")
+                set(_glenv "ICO_RD_VU_PREPASS=0")
+                set(_re "VU pre-pass: off by the device table \\(OpenGL ES: off by default")
+                set(_forbid "stats: VU record stores")
             else()
-                set(_env "ICO_GL_FAKE_VERTEX_SSBO=0$<SEMICOLON>ICO_RHI_GL_BUFFER_TEX=1")
-                set(_re "ICO_RHI_GL_BUFFER_TEX=1: the vertex shaders' replaced storage blocks")
+                set(_env "ICO_GL_FAKE_VERTEX_SSBO=0")
+                set(_re "reads its data through buffer textures over the buffers themselves")
                 set(_forbid "first vertex texture filled")
+            endif()
+            set(_bt "$<SEMICOLON>OpenGL ES replacement ran: the first buffer texture bound")
+            if(_v STREQUAL "prepass_default")
+                set(_bt "")
             endif()
             add_test(NAME rd_gles_ab_${_v}
                      COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
@@ -374,8 +394,8 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                              "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_${_v}" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
                              "-DES_ENV=${_env}"
-                             "-DES_REGEX=${_re}$<SEMICOLON>OpenGL ES replacement ran: the first buffer texture bound"
-                             "-DES_FORBID=${_forbid}"
+                             "-DES_REGEX=${_re}${_bt}"
+                             "-DES_FORBID=${_forbid}" "-DGL_ENV=${_glenv}"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
             set_tests_properties(rd_gles_ab_${_v} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 900
                                  LABELS "gl;gles"

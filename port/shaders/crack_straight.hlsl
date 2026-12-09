@@ -132,21 +132,16 @@ float4 cs_fill(float4 pos)
     const uint xok = uint(l > 0) & uint(r > 0) & uint(l + r - 1 <= CRACK_STRAIGHT_RX) &
                      (open | cs_behind(l, r, da, db, cs_beyond(zl, l), cs_beyond(zr, r), dp, share));
     const int run = CS_SEL(xok != 0u, l + r - 1, CRACK_REACH_MAX + 1);
-    // the end's offset by two scalar selects, the same arithmetic as one
-    // select of an int2 (which SPIRV-Cross writes as mix(ivec2, ivec2, bvec2)
-    // in the OpenGL texts; on the Adreno 640's OpenGL ES the self-test's
-    // first texel apart took the texel's own where its end was due)
-    int fx = CS_SEL(xok != 0u, CS_SEL(l <= r, -l, r), 0);
+    int2 from = int2(CS_SEL(xok != 0u, CS_SEL(l <= r, -l, r), 0), 0);
     int u, d;
     cs_end(zu, CRACK_STRAIGHT_RY, dp, share, u, da);
     cs_end(zd, CRACK_STRAIGHT_RY, dp, share, d, db);
     const uint yok = uint(u > 0) & uint(d > 0) & uint(u + d - 1 <= CRACK_STRAIGHT_RY) &
                      uint(u + d - 1 < run) &
                      (open | cs_behind(u, d, da, db, cs_beyond(zu, u), cs_beyond(zd, d), dp, share));
-    const int fy = CS_SEL(yok != 0u, CS_SEL(u <= d, -u, d), 0);
-    fx = CS_SEL(yok != 0u, 0, fx);
-    // a crack takes its end's texel; no crack its own (0, 0)
-    float4 c = g_texture.Load(int3(p + int2(fx, fy), 0));
+    from = CS_SEL(yok != 0u, int2(0, CS_SEL(u <= d, -u, d)), from);
+    // a crack takes its end's texel; no crack its own (from (0, 0))
+    float4 c = g_texture.Load(int3(p + from, 0));
     c.a = CS_SEL((g_mode.x & 2u) != 0u, own.a, c.a); // KEEP_A
     return c;
 }

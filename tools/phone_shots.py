@@ -6,6 +6,7 @@ the title").
   phone_shots.py run --label LABEL --ref PNG [--count N] [--every S]
                  [--env NAME=VALUE]... [--no-start] [--screen 12]
                  [--expect-api vulkan|opengles] [--settle 10]
+                 [--load-state [--state-wait 20]]
   phone_shots.py score --ref PNG PNG...
 
 run: a fresh start of the app with phone_run.py's own start (its stale
@@ -39,6 +40,14 @@ after them: rc13's first three shots, at 0, 3.5 and 7 s, scored 0.99,
   settling, the first S s of a title screen: none | SCORE ...; other
   screens: none | screen S SCORE ...); API NAME[, record ...]; the
   reference REF
+With --load-state, after the shots: the title's last "window: where: stage"
+line kept, F9 pressed (adb input keyevent 139: the state of the quick slot
+loaded), the log waited for a new "state: loaded slot" line (120 s at
+most; none fails the run), Escape pressed (keyevent 111), --state-wait
+seconds (20) sampled there, and the last "window: where: stage" line
+written after the load kept; the log is pulled after that, and the summary
+line gets both: "; title: <where line>; loaded state: <where line>" (each
+"none" when the log has no such line).
 score: the same scoring of PNG files already taken, no phone.
 
 Exits 0 when every shot was taken and scored, 1 when the run failed (the
@@ -65,6 +74,11 @@ R_API = re.compile(r"^window: Graphics API (\w+)", re.M)
 R_PREPASS = re.compile(r"^rd: VU pre-pass: (?:on|off) \(self-test.*?, (record [a-z]+(?:, the [a-z ,]+ "
                        r"failed the self-test)?)\s*$", re.M)
 R_RECORD = re.compile(r"^rd: VU record: ([^(;\n]*)", re.M)
+WHERE = "window: where: stage"
+LOADED = "state: loaded slot"
+# adb input keyevent codes: F9 (load the quick slot's state), Escape
+KEY_F9 = 139
+KEY_ESCAPE = 111
 
 
 def score(ref_path, shot_path):
@@ -180,11 +194,47 @@ def run(args, adb=None):
         print("phone_shots: shot %d at %.1f s, screen %s (%.1f s into it): %.3f %s"
               % (n, rows[-1][1], st.get("screen"), since, s, verdict(s, args.streak_at)),
               flush=True)
+    if getattr(args, "load_state", False):
+        load_state(ph, args)
     rc, out, err = ph.run(["pull", phone_run.LOG, os.path.join(dest, "ico-pc.log")],
                           timeout=120)
     if rc != 0:
         print("[phone_shots] ico-pc.log not pulled: %s" % (err or out).strip(), flush=True)
     return rows
+
+
+def log_matches(ph, words):
+    """the run's log lines that hold words, in order (grep -F on the phone)"""
+    rc, out, err = ph.shell("grep -F -e '%s' %s" % (words, phone_run.LOG), timeout=60)
+    return [l for l in out.splitlines() if words in l] if rc == 0 else []
+
+
+def load_state(ph, args):
+    """F9, the load waited for, Escape, args.state_wait seconds there: the
+    title's last where line and the loaded place's into args.where"""
+    title = log_matches(ph, WHERE)
+    loads = len(log_matches(ph, LOADED))
+    ph.shell("input keyevent %d" % KEY_F9, timeout=30)
+    print("[phone_shots] F9 pressed: waiting for a new \"%s\" line" % LOADED, flush=True)
+    end = time.monotonic() + 120.0
+    while len(log_matches(ph, LOADED)) <= loads:
+        if time.monotonic() > end:
+            raise phone_run.PhoneError("timeout", "no \"%s\" line in 120 s after F9" % LOADED)
+        threading.Event().wait(2.0)
+    ph.shell("input keyevent %d" % KEY_ESCAPE, timeout=30)
+    print("[phone_shots] state loaded, Escape pressed: %.0f s there" % args.state_wait,
+          flush=True)
+    threading.Event().wait(args.state_wait)
+    after = log_matches(ph, WHERE)
+    args.where = (title[-1] if title else None,
+                  after[-1] if len(after) > len(title) else None)
+
+
+def where_words(where):
+    """the summary's where part (--load-state), "" without it"""
+    if not where:
+        return ""
+    return "; title: %s; loaded state: %s" % (where[0] or "none", where[1] or "none")
 
 
 def summary(label, rows, ref, at, api=None, record=None, settle=10.0):
@@ -227,6 +277,9 @@ def main(argv, adb=None):
     r.add_argument("--no-start", action="store_true")
     r.add_argument("--start-timeout", type=float, default=600.0)
     r.add_argument("--expect-api", choices=APIS, default=None)
+    r.add_argument("--load-state", action="store_true",
+                   help="after the shots: F9, the load waited for, Escape, then --state-wait s")
+    r.add_argument("--state-wait", type=float, default=20.0)
     s = sub.add_parser("score")
     s.add_argument("--ref", required=True)
     s.add_argument("shots", nargs="+")
@@ -261,7 +314,7 @@ def main(argv, adb=None):
         print("phone_shots: %s: failed (%s): %s" % (args.label, e.kind, e.msg))
         return 1
     print(summary(args.label, rows, args.ref, args.streak_at, args.api, args.record,
-                  args.settle))
+                  args.settle) + where_words(getattr(args, "where", None)))
     return 0
 
 

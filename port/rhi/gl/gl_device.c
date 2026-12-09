@@ -66,6 +66,7 @@ static bool gl_env_on(const char *name)
 static void gl_es_tile_exts_note(void); /* the file's end */
 static void gl_stencil_mode_limit(RhiLimits *o, const char *noView);
 static void gl_vertex_blocks_switch(GLint *vs);
+static void gl_es_prepass_limit(RhiLimits *o);
 
 /* ------------------------------------------------------------- queries */
 bool gl_has_extension(const char *name)
@@ -605,6 +606,7 @@ static void gl_fill_limits(void)
     if (gl_profile_es()) {
         gl_fill_limits_es(o);
         gl_es_vertex_stores(o);
+        gl_es_prepass_limit(o);
     }
     gl_stencil_view_limit(o);
     gl_es_text_exts_note();
@@ -2268,4 +2270,25 @@ static void gl_vertex_blocks_switch(GLint *vs)
                       (int)*vs);
         *vs = 0;
     }
+}
+
+/* OpenGL ES: the VU pre-pass off by default (RhiLimits.vuPrepassOff, the
+ * renderer's line "VU pre-pass: off by the device table (<this>)").
+ * Measured on the Adreno 640 at the title: 26.6 fps and 37.0 ms of GPU time
+ * a picture without it, 19.0 fps and 51.7 ms with it (the render thread 16
+ * ms against 47): the main draws that read the record cost about 29 ms in
+ * list 0 there against 10 ms evaluating the VU program themselves, whether
+ * the record is read as a storage block or a buffer texture, stored by the
+ * vertex shaders or drawn into render targets.  ICO_RD_VU_PREPASS=1 (a
+ * release candidate's measurement) or =on ([dev] vu_prepass = true) draws
+ * with it */
+static void gl_es_prepass_limit(RhiLimits *o)
+{
+    const char *e = getenv("ICO_RD_VU_PREPASS");
+    if (e && (strcmp(e, "1") == 0 || strcmp(e, "on") == 0)) {
+        return;
+    }
+    o->vuPrepassOff = "OpenGL ES: off by default, the main draws that read the record measured "
+                      "slower than without it: the Adreno 640's title 26.6 fps without it, 19.0 "
+                      "with it; ICO_RD_VU_PREPASS=1 draws with it";
 }

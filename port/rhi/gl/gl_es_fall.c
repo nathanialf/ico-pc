@@ -47,6 +47,7 @@ static struct {
      * alignment, said once each */
     uint64_t btexMax, btexAlign;
     bool saidBtex, saidBtexCut;
+    char btexWhy[96]; /* the buffer textures' limits, or why none */
     uint32_t refused;
     /* the tests' counts (rhi_gl_es_fall_counts) */
     RhiGlEsFallCounts counts;
@@ -94,15 +95,27 @@ bool gl_es_fall_start(unsigned what)
                                        "storage the game needs (the log names it)");
             return false;
         }
-        GL_LOG_DIRECT("OpenGL ES replacement: vertex storage blocks: the device offers %d, the VU "
-                      "vertex shaders read up to %d, so a shader that reads more reads its data "
-                      "through RGBA32UI textures %u texels wide (units %u to %u, %d vertex units, "
-                      "largest texture %d): the buffers' written ranges are copied into those "
-                      "textures before the draws that read them, uploads every frame (the bytes "
-                      "are in the 10 s line); the same bytes as the storage blocks",
-                      g_gl.vertexStorageBlocks, GL_ES_VERTEX_STORAGE_NEEDED, 1u << shift,
-                      GL_ES_FALL_UNIT_BASE, GL_ES_FALL_UNIT_BASE + GL_ES_FALL_POINTS - 1u,
-                      s.vertexUnits, s.maxTexture);
+        if (what & GL_ES_FALL_BUFFER_TEX) {
+            GL_LOG_DIRECT("OpenGL ES replacement: vertex storage blocks: the device offers %d, the "
+                          "VU vertex shaders read up to %d, so a shader that reads more reads its "
+                          "data through buffer textures over the buffers themselves "
+                          "(usamplerBuffer, RGBA32UI, units %u to %u; %s): nothing copied; the "
+                          "same bytes as the storage blocks",
+                          g_gl.vertexStorageBlocks, GL_ES_VERTEX_STORAGE_NEEDED,
+                          GL_ES_FALL_UNIT_BASE, GL_ES_FALL_UNIT_BASE + GL_ES_FALL_POINTS - 1u,
+                          s.btexWhy);
+        } else {
+            GL_LOG_DIRECT(
+                "OpenGL ES replacement: vertex storage blocks: the device offers %d, the VU "
+                "vertex shaders read up to %d, so a shader that reads more reads its data "
+                "through RGBA32UI textures %u texels wide (%s) (units %u to %u, %d vertex units, "
+                "largest texture %d): the buffers' written ranges are copied into those "
+                "textures before the draws that read them, uploads every frame (the bytes "
+                "are in the 10 s line); the same bytes as the storage blocks",
+                g_gl.vertexStorageBlocks, GL_ES_VERTEX_STORAGE_NEEDED, 1u << shift, s.btexWhy,
+                GL_ES_FALL_UNIT_BASE, GL_ES_FALL_UNIT_BASE + GL_ES_FALL_POINTS - 1u, s.vertexUnits,
+                s.maxTexture);
+        }
     }
     if (what & GL_ES_FALL_BUFFER_COPIES) {
         GL_LOG_DIRECT("OpenGL ES replacement: buffer storage: no GL_EXT_buffer_storage, so no "
@@ -781,48 +794,52 @@ void gl_es_fall_vertices(const GlCmdList *c, const GlPipeline *p, uint32_t first
 }
 
 /* ----------------------------------------------------- buffer textures
- * The rc switches (a release candidate's A/B, each logged at the start):
- *   ICO_RHI_GL_BUFFER_TEX=1  where the vertex storage blocks are replaced,
- *       each replaced block read through a buffer texture over the buffer
- *       itself (usamplerBuffer, texelFetch at the bound range's first
- *       element + i): no copies into 2D textures, no stale ranges;
- *   ICO_RHI_GL_RECORD_TEX=1  where they are not, the VU record's block
- *       (vu_rec_buf) alone read that way in the main draws, the other
- *       blocks kept: the record's read through the texture path in place
- *       of the storage path, the same bytes.
- * Both need texture buffers (OpenGL ES 3.2 core: the ES texts are ESSL
- * 3.20 there; not on a 3.1 context). */
+ * Where the vertex storage blocks are replaced (GL_ES_FALL_VERTEX_BLOCKS),
+ * each replaced block is read through a buffer texture over the buffer
+ * itself (usamplerBuffer, texelFetch at the bound range's first element +
+ * i): no copies into 2D textures, no stale ranges.  On the Adreno 640
+ * (ICO_RHI_GL_VERTEX_BLOCKS=0) the 2D textures' copies drew wrong geometry
+ * at the title and these the right pictures.  The 2D textures remain for a
+ * context without texture buffers (OpenGL ES 3.1: the ES texts are ESSL
+ * 3.20 only on 3.2; the tests' ICO_GL_FAKE_NO_TEXTURE_BUFFER=1).
+ * ICO_RHI_GL_RECORD_TEX=1 (a release candidate's A/B), where the blocks are
+ * not replaced: the VU record's block (vu_rec_buf) alone read that way in
+ * the draws that read it, the other blocks kept, the same bytes. */
 static unsigned fall_switches(unsigned what)
 {
-    const char *bt = getenv("ICO_RHI_GL_BUFFER_TEX");
     const char *rt = getenv("ICO_RHI_GL_RECORD_TEX");
-    const bool askBt = bt && strcmp(bt, "1") == 0 && (what & GL_ES_FALL_VERTEX_BLOCKS);
-    const bool askRt = rt && strcmp(rt, "1") == 0 && !(what & GL_ES_FALL_VERTEX_BLOCKS);
-    if (!askBt && !askRt) {
+    const bool vb = (what & GL_ES_FALL_VERTEX_BLOCKS) != 0;
+    const bool askRt = rt && strcmp(rt, "1") == 0 && !vb;
+    if (!vb && !askRt) {
         return 0;
     }
     GLint maxTexels = 0, align = 0;
-    const bool can = g_gl.minor >= 2 && glf.TexBuffer && glf.TexBufferRange;
+    const char *fk = getenv("ICO_GL_FAKE_NO_TEXTURE_BUFFER");
+    const bool fake = fk && strcmp(fk, "1") == 0;
+    const bool can = !fake && g_gl.minor >= 2 && glf.TexBuffer && glf.TexBufferRange;
     if (can) {
         glf.GetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxTexels);
         glf.GetIntegerv(GL_TEXTURE_BUFFER_OFFSET_ALIGNMENT, &align);
     }
     s.btexMax = maxTexels > 0 ? (uint64_t)maxTexels * 16u : 0u;
     s.btexAlign = align > 0 ? (uint64_t)align : 16u;
-    const char *name = askBt ? "ICO_RHI_GL_BUFFER_TEX=1" : "ICO_RHI_GL_RECORD_TEX=1";
     if (!can || !s.btexMax) {
-        GL_LOG_DIRECT("%s: not taken: no texture buffers on this OpenGL ES %d.%d context "
-                      "(OpenGL ES 3.2's glTexBuffer)",
-                      name, g_gl.major, g_gl.minor);
+        snprintf(s.btexWhy, sizeof s.btexWhy, "%s",
+                 fake ? "ICO_GL_FAKE_NO_TEXTURE_BUFFER=1 (tests)"
+                      : "no texture buffers on this context (OpenGL ES 3.2's glTexBuffer)");
+        if (askRt) {
+            GL_LOG_DIRECT("ICO_RHI_GL_RECORD_TEX=1: not taken: %s", s.btexWhy);
+        }
         return 0;
     }
-    GL_LOG_DIRECT("%s: %s read through buffer textures over the buffers themselves "
-                  "(usamplerBuffer, RGBA32UI; no copies; largest %d texels, offsets aligned to "
-                  "%d bytes)",
-                  name,
-                  askBt ? "the vertex shaders' replaced storage blocks"
-                        : "the VU record's block in the main draws (the other blocks kept)",
-                  (int)maxTexels, (int)s.btexAlign);
+    snprintf(s.btexWhy, sizeof s.btexWhy, "largest %d texels, offsets aligned to %d bytes",
+             (int)maxTexels, (int)s.btexAlign);
+    if (askRt) {
+        GL_LOG_DIRECT("ICO_RHI_GL_RECORD_TEX=1: the VU record's block in the main draws (the other "
+                      "blocks kept) read through buffer textures over the buffers themselves "
+                      "(usamplerBuffer, RGBA32UI; no copies; %s)",
+                      s.btexWhy);
+    }
     return GL_ES_FALL_BUFFER_TEX | (askRt ? GL_ES_FALL_RECORD_TEX : 0u);
 }
 
