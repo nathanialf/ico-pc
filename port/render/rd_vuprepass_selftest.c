@@ -670,6 +670,8 @@ typedef struct RecSnap RecSnap;
 
 /* defined here, before its first object: clang refuses a tentative
    definition of an incomplete type (the Android build) */
+#define RS_MAX 64u
+
 struct RecSnap {
     uint32_t n;
     RdVuPreRange e[RS_MAX];
@@ -1148,7 +1150,6 @@ static bool targetsAtPlaySize(void)
  *     words: ...; triangle words: ...; far by field: ...; the first far: ...
  * Nothing when the stores pass (their snapshot dropped) or when the two
  * runs' entries differ (said). */
-#define RS_MAX 64u
 #define RS_LINES 12u
 
 /* the words of entry e in a snapshot: pass V's three planes, slots A's and
