@@ -286,7 +286,8 @@ instead of `RHI_BACKEND_OPENGL`.
   the OpenGL column of the device table (not a tile-based vendor)`. The tests' `ICO_GL_FAKE_VENDOR_ID=5143`
   gives llvmpipe a phone vendor's rows. The device table's line names the backend (`device ...;
   OpenGL ES; Android`).
-- The store ops: a pass's `RHI_STORE_DONT_CARE` attachments are invalidated at its end
+- The store ops (desktop OpenGL too, where the call is a hint to an immediate-mode driver): a
+  pass's `RHI_STORE_DONT_CARE` attachments are invalidated at its end
   (`glInvalidateFramebuffer`, `gl_cmd.c` `gl_pass_store_end`; a read-only depth never), as its
   `RHI_LOAD_DONT_CARE` ones are at its start and its `RHI_LOAD_CLEAR` ones cleared; the first
   pass that invalidates prints `rhi_gl: render pass stores: DONT_CARE attachments invalidated
