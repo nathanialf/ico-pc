@@ -607,9 +607,8 @@ int rd__vf_rank_line(char *out, size_t size, const IcoBenchRun *run, const IcoBe
     for (int i = 0; i < n; i++) {
         ia = row[i] == RD_VF_ATTR ? v[i] : ia;
     }
-    PUTS("bench: frame %d | vfetch: the rows by %s a picture (median; the baseline %.2f ms), least "
+    PUTS("vfetch: the rows by %s a picture (median; the baseline %.2f ms), least "
          "first:",
-         run->frame,
          stamps ? "GPU time (the whole picture's stamps)" : "picture time (no GPU stamps)",
          stamps ? res[0].gpu.median : res[0].pic.median);
     for (int i = 0; i < n; i++) {

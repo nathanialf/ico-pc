@@ -780,10 +780,15 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
     # whether this device can run OpenGL ES, for the Graphics API row
     # (port/platform/gles_probe.c): EGL and OpenGL ES opened at run time, the
     # OpenGL library's own requirement table (gl/gl_es_needs.c)
+    # The file is in every window build (window_gles_probe.c calls it): off
+    # Linux and Android it is its cache text and a "no context" answer alone,
+    # with nothing of the OpenGL library's (macOS and iOS have no such library)
+    target_sources(ico_pc PRIVATE port/platform/gles_probe.c)
     if(TARGET ico_rhi_opengl)
-        target_sources(ico_pc PRIVATE port/platform/gles_probe.c)
         target_compile_definitions(ico_pc PRIVATE ICO_GLES_PROBE=1)
         target_link_libraries(ico_pc PRIVATE ${CMAKE_DL_LIBS})
+    else()
+        target_compile_definitions(ico_pc PRIVATE ICO_GLES_PROBE_OFF=1)
     endif()
     target_sources(ico_pc PRIVATE port/platform/window_host.c port/platform/window_switch.c
                                   port/platform/window_gles.c
