@@ -5645,8 +5645,8 @@ static void shortcut_dispatch(void)
         if (!(bits & (1u << n))) {
             continue;
         }
-        if (why == NULL && !inPlay && (positional & (1u << n)) != 0) {
-            why = "a face button or the d-pad keeps its menu meaning outside play";
+        if (why == NULL) {
+            why = ico_shortcut_menu_reason(n, inPlay, (positional & (1u << n)) != 0);
         }
         if (why != NULL) {
             if (ico_shortcuts_line_due(++s_ignored)) {

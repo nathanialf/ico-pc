@@ -1949,7 +1949,10 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   (`enable_game_pause` 0) and on any other screen; on Android it works as elsewhere. The lines (the
   ignored ones and the others each the first 8, then every 100th): `shortcut: <Name> ignored: <why>`
   from the dispatch (`Remap controls is waiting for a press`, `the touch layout editor is open`, `a
-  face button or the d-pad keeps its menu meaning outside play`, ...), and the Save states page's
+  face button or the d-pad keeps its menu meaning outside play`, for Save state with `, and Save
+  state saves only from the pause menu: give Save state a key or another button`: the save's own
+  rule, `state_rules.c`, refuses it in play, so such a source never saves;
+  `ico_shortcut_menu_reason`, `shortcuts.c`, ctest `shortcuts`, ...), and the Save states page's
   own: `shortcut: Save states page in play: Start pressed, the pause menu first`, `shortcut: Save
   states page opened`, `shortcut: Save states page closed (back to the game)`, `shortcut: Save
   states page ignored: <save states are off|photo mode is open|on the title (...)|the game cannot

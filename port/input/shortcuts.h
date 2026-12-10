@@ -53,6 +53,13 @@ void ico_shortcuts_text(const IcoBindings *b, char *buf, size_t size);
 int ico_shortcuts_log(const IcoBindings *b);
 /* Everything back to the start of a run (tests). */
 void ico_shortcuts_reset(void);
+/* Why shortcut n's press is dropped, or NULL to act on it: outside play
+   (the pause menu, the title, other menus) a face button or a d-pad
+   direction (positional 1) keeps its menu meaning.  Save state saves only
+   from the pause menu (game/state_rules.c, as F5 always has), so its
+   reason says to give it another button; in play it is passed on, and the
+   save's own refusal names the pause menu. */
+const char *ico_shortcut_menu_reason(int n, int inPlay, int positional);
 
 #ifdef __cplusplus
 }
