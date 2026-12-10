@@ -808,8 +808,7 @@ bool rd_live_flick_on(void)
        backends' pixel buffer, as the paused scene's readback, rd_hold.c);
        the live check's picture stays Vulkan's (rd_live_pic.c) */
     const RhiBackendKind be = rhi_backend();
-    if (!g_rd.hasDevice ||
-        (be != RHI_BACKEND_VULKAN && be != RHI_BACKEND_OPENGL && be != RHI_BACKEND_OPENGL_ES)) {
+    if (!g_rd.hasDevice || (be != RHI_BACKEND_VULKAN && !rhi_backend_is_gl(be))) {
         if (!s_g.said) {
             s_g.said = true;
             rd__log("flicker watch: not offered: %s",
