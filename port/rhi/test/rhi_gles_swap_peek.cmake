@@ -8,14 +8,12 @@
 # >> 8), and the steps from the present before and the one before it (10.0
 # and 19.0 at the third: luma 107, 116, 126); every present has its line,
 # the last ones' reads still in flight at the surface's end logged there.
+# Nothing here skips: rhi_gl_test's 77 (no OpenGL ES device) fails, as
+# rhi_gles itself does on such a host.
 # -DTOOL=<rhi_gl_test>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 execute_process(COMMAND "${TOOL}" RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 set(all "${out}${err}")
-if(rc EQUAL 77)
-  message(STATUS "SKIP: no OpenGL ES device")
-  return()
-endif()
 if(NOT rc EQUAL 0)
   message(FATAL_ERROR "rhi_gl_test exited ${rc}:\n${all}")
 endif()
