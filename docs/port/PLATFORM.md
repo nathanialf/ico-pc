@@ -2359,7 +2359,11 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   `gles-probe.txt` in the logs folder, keyed by the EGL vendor and version and the driver's
   loaded libraries (path, size, time), so later starts on the same driver make no context; a
   start that ended inside a probe leaves its `probing <version>` line, and that build does not
-  probe again (`not probed: a start of this build ended while it probed`). On llvmpipe the
+  probe again (`not probed: a start of this build ended while it probed`). A probe that got no
+  answer (past the 10 s, or no thread for it) is not that: its run goes on, so it replaces the
+  line with `unanswered <version>: <why>`, its run keeps OpenGL ES off the row, and the next start
+  probes again (`the probe of a start before got no answer (...): probed again`; the rule
+  `ico_gles_probe_mark`, `gl_switch_rule.c`, ctest `gl_switch_rule`). On llvmpipe the
   first probe takes about 30 ms (most of it `eglInitialize`), a kept verdict none. A config that
   names `opengles` on a device whose kept verdict is `cannot run` starts on Vulkan with the
   failed box, the setting untouched (`window: Graphics API opengles is set, but this device's

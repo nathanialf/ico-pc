@@ -104,6 +104,35 @@ static void testRow(void)
     CHECK(ico_gles_row_names(all, 3, ICO_GLES_PROBE_CANNOT, "opengles", out) == 3);
 }
 
+/* the probe's marker (window_gles_probe.c): a start of the same version
+   that ended inside a probe is never probed again; a probe that only got
+   no answer is tried again at the next start */
+static void testProbeMark(void)
+{
+    char text[160], why[96];
+    ico_gles_probe_marker(text, sizeof text, "v0.12.3");
+    CHECK_STR(text, "probing v0.12.3\n");
+    CHECK(ico_gles_probe_mark(text, "v0.12.3", why, sizeof why) == ICO_GLES_MARK_ENDED);
+    CHECK(ico_gles_probe_mark("probing v0.12.3", "v0.12.3", why, sizeof why) ==
+          ICO_GLES_MARK_ENDED);
+    /* another version's marker, or a longer label it begins: probed */
+    CHECK(ico_gles_probe_mark(text, "v0.12.4", why, sizeof why) == ICO_GLES_MARK_PROBE);
+    CHECK(ico_gles_probe_mark("probing v0.12.3-rc2\n", "v0.12.3", why, sizeof why) ==
+          ICO_GLES_MARK_PROBE);
+    CHECK(ico_gles_probe_mark("probing v0.12.3\n", "v0.12.3-rc2", why, sizeof why) ==
+          ICO_GLES_MARK_PROBE);
+    ico_gles_probe_unanswered(text, sizeof text, "v0.12.3", "the driver did not answer in 10 s");
+    CHECK_STR(text, "unanswered v0.12.3: the driver did not answer in 10 s\n");
+    CHECK(ico_gles_probe_mark(text, "v0.12.3", why, sizeof why) == ICO_GLES_MARK_RETRY);
+    CHECK_STR(why, "the driver did not answer in 10 s");
+    CHECK(ico_gles_probe_mark(text, "v0.12.4", why, sizeof why) == ICO_GLES_MARK_RETRY);
+    /* a kept verdict, nothing, no text */
+    CHECK(ico_gles_probe_mark("ico-pc gles probe 1\nkey k\nverdict 1\n", "v0.12.3", why,
+                              sizeof why) == ICO_GLES_MARK_PROBE);
+    CHECK(ico_gles_probe_mark("", "v0.12.3", why, sizeof why) == ICO_GLES_MARK_PROBE);
+    CHECK(ico_gles_probe_mark(NULL, "v0.12.3", why, sizeof why) == ICO_GLES_MARK_PROBE);
+}
+
 static char *slurp(const char *rel)
 {
     char path[1024];
@@ -159,6 +188,22 @@ static void testWired(void)
           "the switch's backend call does not refuse a restart's switch");
     free(sw);
     free(host);
+    /* the probe: its marker read through the rule at the start, and both
+       ways it gets no answer (past the limit, no thread) replace the marker
+       with an unanswered one (a crash marker left by them hid OpenGL ES for
+       the rest of the version) */
+    char *pr = slurp("port/platform/window_gles_probe.c");
+    int unanswered = 0;
+    for (const char *p = pr; p != NULL && (p = strstr(p, "ico_gles_probe_unanswered(")) != NULL;
+         p++) {
+        unanswered++;
+    }
+    CHECK(pr != NULL && strstr(pr, "ico_gles_probe_mark(") != NULL &&
+              strstr(pr, "ico_gles_probe_marker(") != NULL,
+          "the probe's marker is not read and written through the rule");
+    CHECK(unanswered >= 2, "a probe with no answer leaves the crash marker (%d writes)",
+          unanswered);
+    free(pr);
 }
 
 int main(void)
@@ -169,6 +214,7 @@ int main(void)
     testStart();
     testReuse();
     testRow();
+    testProbeMark();
     testWired();
     return ico_check_summary("gl_switch_rule_test");
 }
