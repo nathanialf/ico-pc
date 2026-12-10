@@ -30,6 +30,7 @@
 /* the fake's names (ICO_GL_FAKE_NO_EXT) */
 #define PROBE_FAKE_MAX 1024
 
+#if defined(__linux__)
 static double now_ms(void)
 {
     struct timespec ts;
@@ -37,6 +38,7 @@ static double now_ms(void)
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
 }
+#endif
 
 int gles_probe_cache_format(const GlesProbeResult *r, char *out, size_t n)
 {
