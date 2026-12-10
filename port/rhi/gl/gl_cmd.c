@@ -25,6 +25,26 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The switches this file reads on its paths a pass, an upload or a picture
+ * (the tests' fakes and a release candidate's A/B), read once at device
+ * creation (gl_cmd_init: gl_env_read, at the file's end) instead of at each
+ * use.  The draw clock's, the store draw drop's, the version check's and
+ * the record stores' barrier's are read once already, where they are used. */
+typedef struct GlCmdEnv {
+    int invalidate;       /* ICO_GL_FAKE_INVALIDATE: 0 unset, 1 clear, 2 clear-loads */
+    uint64_t callsNs;     /* ICO_GL_FAKE_CALLS_MS in ns (the GL calls' line's period), 10 s */
+    uint64_t uploadTrial; /* ICO_GL_FAKE_UPLOAD_TRIAL: the uploads' trial's first present, 120 */
+    bool texBusy;         /* ICO_GL_FAKE_TEX_BUSY=1: every texture of the frames in flight busy */
+    bool renameOff;       /* ICO_RHI_GL_TEX_RENAME=0: busy uploads kept in place */
+    bool busyWait;        /* ICO_GL_FAKE_BUSY_WAIT_MS set: an in-place busy upload waits */
+    uint32_t busyWaitMs;  /* its ms */
+    bool drawClockEvery;  /* ICO_GL_FAKE_DRAW_CLOCK=1: the draw clock at every slot's turn */
+    bool uploadTrialSet;  /* ICO_GL_FAKE_UPLOAD_TRIAL set: 8 uploads in the trial, not 64 */
+} GlCmdEnv;
+
+static const GlCmdEnv *gl_env(void);
+static void gl_env_read(void);
+
 #define GL_UNKNOWN_NAME 0xFFFFFFFFu
 #define GL_FBO_MAX 256u
 /* the binding points whose binds gl_bind_groups shadows (uniform blocks,
@@ -618,6 +638,7 @@ static void gl_forget_bindings(void)
 
 void gl_cmd_init(void)
 {
+    gl_env_read();
     memset(&s, 0, sizeof(s));
     gl_forget_bindings();
     /* program pipeline objects draw only with no program current */
@@ -2092,8 +2113,7 @@ static uint32_t gl_pass_store_bits(const RhiRenderPassDesc *pass, bool depthWrit
 
 static void gl_pass_store_end(GlCmdList *c)
 {
-    const char *fake = getenv("ICO_GL_FAKE_INVALIDATE");
-    const bool clear = fake && strcmp(fake, "clear") == 0;
+    const bool clear = gl_env()->invalidate == 1;
     glf.BindFramebuffer(GL_FRAMEBUFFER, c->passFbo);
     if (clear) {
         gl_open_masks((1u << RHI_MAX_COLOR_TARGETS) - 1u, (c->storeGone & GL_STORE_DEPTH_BIT) != 0,
@@ -2304,9 +2324,7 @@ void gl_calls_picture(void)
     s_calls.inPass = false;
     /* the tests' ICO_GL_FAKE_CALLS_MS: a shorter period than 10 s (0: a
        line at every picture) */
-    const char *fake = getenv("ICO_GL_FAKE_CALLS_MS");
-    const uint64_t periodNs =
-        fake && fake[0] && atoi(fake) >= 0 ? (uint64_t)atoi(fake) * 1000000ull : 10000000000ull;
+    const uint64_t periodNs = gl_env()->callsNs;
     if (now - s_calls.since < periodNs) {
         return;
     }
@@ -2457,8 +2475,7 @@ static void gl_passes_line(double pics)
 static bool gl_load_poison(const RhiRenderPassDesc *pass, GlTexture *const *colour,
                            const GlTexture *dt, bool readOnlyDepth)
 {
-    const char *fake = getenv("ICO_GL_FAKE_INVALIDATE");
-    if (!fake || strcmp(fake, "clear-loads") != 0) {
+    if (gl_env()->invalidate != 2) {
         return false;
     }
     static bool s_said;
@@ -2561,8 +2578,7 @@ static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t
 
     /* the tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present>: the trial's first
        present (120 without it) */
-    const char *fake = getenv("ICO_GL_FAKE_UPLOAD_TRIAL");
-    const uint64_t first = fake && fake[0] ? (uint64_t)strtoull(fake, NULL, 10) : 120u;
+    const uint64_t first = gl_env()->uploadTrial;
     if (!gl_profile_es() || !sb->mapped || fm->block ||
         (g_gl.esFall & ~(unsigned)(GL_ES_FALL_BUFFER_TEX | GL_ES_FALL_RECORD_TEX)) ||
         g_gl.presents < first || rowPitch % fm->texelBytes != 0 || u.chosen == 0) {
@@ -2594,7 +2610,7 @@ static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t
     if (u.chosen < 0) {
         u.n[form]++;
         u.ns[form] += gl_now_ns() - t0;
-        if (u.n[0] + u.n[1] >= (fake && fake[0] ? 8u : GL_UP_TRIAL)) {
+        if (u.n[0] + u.n[1] >= (gl_env()->uploadTrialSet ? 8u : GL_UP_TRIAL)) {
             const double m0 = (double)u.ns[0] / 1e6 / (double)u.n[0];
             const double m1 = (double)u.ns[1] / 1e6 / (double)u.n[1];
             u.chosen = m1 * 2.0 < m0 ? 1 : 0;
@@ -2914,8 +2930,7 @@ static int gl_use_busy(uint64_t last)
     if (g_gl.frameIndex - f >= RHI_FRAMES_IN_FLIGHT) {
         return 0; /* its slot recycled: waited for */
     }
-    const char *fake = getenv("ICO_GL_FAKE_TEX_BUSY");
-    if (fake && fake[0] == '1') {
+    if (gl_env()->texBusy) {
         return 1;
     }
     const GlFrame *fr = &g_gl.frames[f % RHI_FRAMES_IN_FLIGHT];
@@ -3019,8 +3034,7 @@ static GlTexRename gl_tex_rename(RhiBuffer src, uint64_t srcOffset, uint32_t row
                       srcOffset <= sb->size &&
                       (uint64_t)rowPitch * (region.h - 1u) + rowBytes <= sb->size - srcOffset;
     const bool whole = region.x == 0 && region.y == 0 && region.w == lw && region.h == lh;
-    const char *off = getenv("ICO_RHI_GL_TEX_RENAME");
-    if (off && off[0] == '0') {
+    if (gl_env()->renameOff) {
         rn.why = GL_TR_OFF;
     } else if (t->samples > 1u || t->uintView || t->stencilView || t->backbuffer || fm->block ||
                fm->depth || t->target != GL_TEXTURE_2D ||
@@ -3145,9 +3159,8 @@ static void gl_tex_rename_finish(RhiTexture dst, uint32_t mip, RhiRect region, G
     }
     if (rn.busy && !rn.old) {
         /* the in place wait the device pays (the tests' fake) */
-        const char *fw = getenv("ICO_GL_FAKE_BUSY_WAIT_MS");
-        if (fw && fw[0]) {
-            SDL_Delay((Uint32)atoi(fw));
+        if (gl_env()->busyWait) {
+            SDL_Delay(gl_env()->busyWaitMs);
         }
     }
     const uint64_t ns = gl_now_ns() - t0;
@@ -3454,8 +3467,7 @@ void gl_draw_clock_frame(void)
         return;
     }
     const uint64_t now = gl_now_ns();
-    const char *fake = getenv("ICO_GL_FAKE_DRAW_CLOCK");
-    const bool every = fake && fake[0] == '1';
+    const bool every = gl_env()->drawClockEvery;
     if (s_dc.state == 1) {
         s_dc.state = s_dc.n ? 2 : 0;
     } else if (s_dc.state == 2) {
@@ -3798,4 +3810,32 @@ static void gl_read_order(const GlTexture *src, const char *what)
         GL_LOG("read order: waited before %s out of %s (%llu waits so far)", what, src->debugName,
                (unsigned long long)s_ro.waits);
     }
+}
+
+static GlCmdEnv s_glEnv;
+
+static const GlCmdEnv *gl_env(void)
+{
+    return &s_glEnv;
+}
+
+static void gl_env_read(void)
+{
+    GlCmdEnv *e = &s_glEnv;
+    const char *v = getenv("ICO_GL_FAKE_INVALIDATE");
+    e->invalidate = !v ? 0 : strcmp(v, "clear") == 0 ? 1 : strcmp(v, "clear-loads") == 0 ? 2 : 0;
+    v = getenv("ICO_GL_FAKE_CALLS_MS");
+    e->callsNs = v && v[0] && atoi(v) >= 0 ? (uint64_t)atoi(v) * 1000000ull : 10000000000ull;
+    v = getenv("ICO_GL_FAKE_UPLOAD_TRIAL");
+    e->uploadTrialSet = v && v[0];
+    e->uploadTrial = e->uploadTrialSet ? (uint64_t)strtoull(v, NULL, 10) : 120u;
+    v = getenv("ICO_GL_FAKE_TEX_BUSY");
+    e->texBusy = v && v[0] == '1';
+    v = getenv("ICO_RHI_GL_TEX_RENAME");
+    e->renameOff = v && v[0] == '0';
+    v = getenv("ICO_GL_FAKE_BUSY_WAIT_MS");
+    e->busyWait = v && v[0];
+    e->busyWaitMs = e->busyWait && atoi(v) > 0 ? (uint32_t)atoi(v) : 0u;
+    v = getenv("ICO_GL_FAKE_DRAW_CLOCK");
+    e->drawClockEvery = v && v[0] == '1';
 }
