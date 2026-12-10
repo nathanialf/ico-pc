@@ -391,16 +391,16 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
             file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_${_v}")
             set(_glenv "")
             if(_v STREQUAL "record_tex")
-                set(_env "ICO_RHI_GL_RECORD_TEX=1")
+                set(_gles_run_env "ICO_RHI_GL_RECORD_TEX=1")
                 set(_re "ICO_RHI_GL_RECORD_TEX=1: the VU record's block in the main draws")
                 set(_forbid "")
             elseif(_v STREQUAL "prepass_default")
-                set(_env "ICO_RD_VU_PREPASS=")
+                set(_gles_run_env "ICO_RD_VU_PREPASS=")
                 set(_glenv "ICO_RD_VU_PREPASS=0")
                 set(_re "VU pre-pass: off by the device table \\(OpenGL ES: off by default")
                 set(_forbid "stats: VU record stores")
             else()
-                set(_env "ICO_GL_FAKE_VERTEX_SSBO=0")
+                set(_gles_run_env "ICO_GL_FAKE_VERTEX_SSBO=0")
                 set(_re "reads its data through buffer textures over the buffers themselves")
                 set(_forbid "first vertex texture filled")
             endif()
@@ -415,7 +415,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              "-DLIST=${ICO_FIXTURE_DIR}/lists/gles.txt"
                              "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_${_v}" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
                          -DCHECKS=none
-                             "-DES_ENV=${_env}"
+                             "-DES_ENV=${_gles_run_env}"
                              "-DES_REGEX=${_re}${_bt}"
                              "-DES_FORBID=${_forbid}" "-DGL_ENV=${_glenv}"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
@@ -546,17 +546,17 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set(_chkbad "passes: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>and [1-9][0-9]* of [0-9]+ triangle words$<SEMICOLON>at the picture's end: [1-9]$<SEMICOLON>the record changed after its passes")
         foreach(_v "" _first _again)
             file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}")
-            set(_env "ICO_RD_RECORD_CHECK=1")
+            set(_gles_run_env "ICO_RD_RECORD_CHECK=1")
             set(_args "--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x")
             set(_re "${_chkok}")
             set(_forbid "${_chkbad}")
             if(_v STREQUAL "_first")
-                set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=first")
+                set(_gles_run_env "${_gles_run_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=first")
                 set(_re "${_chk}: [1-9][0-9]* of [0-9]+ vertex words$<SEMICOLON>vertex words: [0-9]+ the same, [0-9]+ 1-4 apart, [0-9]+ 5-255, [0-9]+ near zero \\([0-9]+ of another sign\\), [1-9][0-9]* far$<SEMICOLON>; the first far: mesh $<SEMICOLON>the area's sign from the record's corners \\(GS units\\): [1-9][0-9]* of [1-9][0-9]* triangles apart from the CPU's$<SEMICOLON>VU record check 25 \\(later, one every 30 replays\\) \\(replay [0-9]+, record path stores\\): [1-9]")
                 set(_args "${_args}$<SEMICOLON>--repeat$<SEMICOLON>60")
                 set(_forbid "")
             elseif(_v STREQUAL "_again")
-                set(_env "${_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=again")
+                set(_gles_run_env "${_gles_run_env}$<SEMICOLON>ICO_RD_FAKE_RECORD_CHECK=again")
                 set(_re "${_chk}: 0 of [0-9]+ vertex words and 0 of [0-9]+ triangle words differ from the CPU's evaluation; read again at the picture's end: [1-9][0-9]* of [0-9]+ words changed$<SEMICOLON>the record changed after its passes; the first change: ")
                 set(_forbid "")
             endif()
@@ -566,7 +566,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                              "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_record.txt"
                              "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_record_check${_v}" "-DARGS=${_args}"
-                             "-DES_ENV=${_env}" "-DES_REGEX=${_re}" "-DES_FORBID=${_forbid}"
+                             "-DES_ENV=${_gles_run_env}" "-DES_REGEX=${_re}" "-DES_FORBID=${_forbid}"
                              -DCHECKS=none
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
             set_tests_properties(rd_gles_ab_record_check${_v} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
