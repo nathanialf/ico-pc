@@ -58,7 +58,7 @@ static double nowNs(void)
 static double nowNs(void)
 {
     struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
+    clock_gettime(CLOCK_REALTIME, &ts);
     return (double)ts.tv_sec * 1e9 + (double)ts.tv_nsec;
 }
 #endif

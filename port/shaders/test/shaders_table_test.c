@@ -592,6 +592,7 @@ static const char *const expectedDst[] = {
 /* the entries GLSL cannot express (tools/spirv_to_glsl.py: an input
  * attachment, SPIR-V Dim SubpassData): the _dstatt builds, the local fog-LUT
  * and fx passes and the date stencil. With GLSL on, exactly these have none. */
+#ifndef ICO_SHADERS_NO_GLSL
 static const char *const expectedNoGlsl[] = {
     "date_stencil_ps",
     "fog_lut_buffer_ps_dstatt",
@@ -615,6 +616,7 @@ static const char *const expectedNoGlsl[] = {
     "vu_np_ps_dstatt",
     "vu_texa_np_ps_dstatt",
 };
+#endif
 
 int main(void)
 {
