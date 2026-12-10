@@ -3,6 +3,7 @@
 
 Written into the current folder (the build folder, ctest andcc_selftest):
   - no NDK (no variable, --ndk-env a missing file): "andcc: SKIP" and 77
+  - an NDK without the Android libraries (--deps-dir a missing folder): the same
   - a fake NDK and a cmake on PATH that answers the configure with a
     database of its own: the configure asked for the android-arm64 preset
     into --out with the NDK, a file generated at build time checked from
@@ -85,7 +86,13 @@ def main():
           "cp '%s/db.json' '%s/compile_commands.json'\n" % (HERE, HERE, HERE, out_dir),
           stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     env = dict(base, ANDROID_NDK_ROOT=ndk, PATH=bindir + os.pathsep + base.get("PATH", ""))
-    args = ["--host", host, "--out", out_dir, "--ndk-env", missing_env, "--jobs", "2"]
+    # an NDK but not the Android libraries (a CI runner's image): said, and 77
+    rc, out = run(["--host", host, "--out", out_dir, "--ndk-env", missing_env,
+                   "--deps-dir", os.path.join(HERE, "no-deps")], env)
+    check(rc == 77 and "andcc: SKIP: an Android NDK" in out and "not the Android libraries" in out,
+          "an NDK without the libraries: skip and 77", out)
+    args = ["--host", host, "--out", out_dir, "--ndk-env", missing_env, "--deps-dir", HERE,
+            "--jobs", "2"]
     rc, out = run(args, env)
     said = open(os.path.join(HERE, "cmake-args.txt"), encoding="utf-8").read()
     check("--preset android-arm64" in said and "-B " + out_dir in said and "-DANDROID_NDK=" + ndk in said,

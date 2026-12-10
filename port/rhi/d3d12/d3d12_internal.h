@@ -58,7 +58,7 @@ typedef struct DxSampler {
     bool dead;          /* destroyed; released when its frame slot is recycled */
 } DxSampler;
 
-#define DX_MAX_SIG 16
+#define DX_MAX_SIG 32
 
 typedef struct DxShader {
     void *code;

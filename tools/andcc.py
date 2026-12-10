@@ -27,7 +27,8 @@ own warnings and are not checked.
 
 The NDK: ANDROID_NDK_ROOT, else ANDROID_NDK_HOME, else
 tools/toolchain/android.env (tools/fetch_android.sh), as
-cmake/toolchains/android-arm64.cmake finds it.  With none, "andcc: SKIP: ..."
+cmake/toolchains/android-arm64.cmake finds it.  With none, or with an NDK but without the
+Android libraries tools/fetch_deps.sh fetches (a CI runner's image), "andcc: SKIP: ..."
 and exit 77.  Exit 0 clean, 1 on a finding or a failed configure.
 """
 import argparse
@@ -144,6 +145,8 @@ def main(argv):
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--ndk-env", default=os.path.join(ROOT, "tools/toolchain/android.env"),
                     help="the file tools/fetch_android.sh writes (tests: another)")
+    ap.add_argument("--deps-dir", default=os.path.join(ROOT, "tools/toolchain/deps/sdl3/android-arm64"),
+                    help="the Android libraries tools/fetch_deps.sh fetches (tests: another)")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args(argv)
     t0 = time.time()
@@ -151,6 +154,12 @@ def main(argv):
     if ndk is None:
         print("andcc: SKIP: no Android NDK (ANDROID_NDK_ROOT, ANDROID_NDK_HOME or "
               "tools/toolchain/android.env; tools/fetch_android.sh installs one)")
+        return 77
+    if a.db is None and not os.path.isdir(a.deps_dir):
+        # an NDK alone is not the Android build's toolchain (a CI runner's image
+        # has one): the preset's configure needs the fetched libraries too
+        print("andcc: SKIP: an Android NDK (%s) but not the Android libraries the configure needs "
+              "(%s; tools/fetch_deps.sh fetches them)" % (where, os.path.relpath(a.deps_dir, ROOT)))
         return 77
     if (a.out is None) == (a.db is None):
         ap.error("one of --out (configure) or --db")
