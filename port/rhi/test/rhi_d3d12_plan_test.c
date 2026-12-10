@@ -552,17 +552,19 @@ static void testShaderTable(void)
             continue;
         }
         vertexShaders++;
-        D3dpSigElem e[16];
-        int n = d3dp_read_input_signature(b->dxil, b->dxil_len, e, 16);
-        CHECK(n >= 0 && n <= 16, "%s: input signature (%d)", b->name, n);
-        SpvInput sv[16];
-        int ns = spvInputs(b->spirv, b->spirv_len, sv, 16);
+        /* the back ends' room (DX_MAX_SIG, D11_MAX_SIG): the rc bench's
+           vf_inst_vs has 16 attributes and a system value */
+        D3dpSigElem e[32];
+        int n = d3dp_read_input_signature(b->dxil, b->dxil_len, e, 32);
+        CHECK(n >= 0 && n <= 32, "%s: input signature (%d)", b->name, n);
+        SpvInput sv[32];
+        int ns = spvInputs(b->spirv, b->spirv_len, sv, 32);
         CHECK(ns >= 0, "%s: SPIR-V parse", b->name);
         if (n < 0 || ns < 0) {
             continue;
         }
         int plain = 0;
-        for (int k = 0; k < n && k < 16; k++) {
+        for (int k = 0; k < n && k < 32; k++) {
             plain += e[k].systemValue == 0;
         }
         CHECK(plain == ns, "%s: %d DXIL inputs, %d SPIR-V inputs", b->name, plain, ns);

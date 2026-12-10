@@ -189,7 +189,7 @@ typedef struct D11Sampler {
  * needs the shader compiles it on its worker thread (d11_shader_compiled:
  * d3d11_shader_compile, the DXBC cache, CreateVertexShader or
  * CreatePixelShader), once: a failure is remembered and not retried. */
-#define D11_MAX_SIG 16
+#define D11_MAX_SIG 32
 
 typedef struct D11Shader {
     RhiShaderDesc desc; /* its strings and sources point at the copies below */

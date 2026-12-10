@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "$@" > '/primary/dev/ico-pc-wt/ESPIX/andcc_test/cmake-args.txt'
+[ -f '/primary/dev/ico-pc-wt/ESPIX/andcc_test/fail' ] && exit 3
+cp '/primary/dev/ico-pc-wt/ESPIX/andcc_test/db.json' '/primary/dev/ico-pc-wt/ESPIX/andcc_test/out/compile_commands.json'
