@@ -20,6 +20,7 @@
 # the family, as for rd_blend_selftest's and the replay tool's twelve.
 # The tests' own checks (the pictures, the counters, the A/B relations) and
 # AddressSanitizer's other reports and UBSan stay on.
+# The OpenGL ES tests of this folder (the label gles) are of the family too.
 if(ICO_SANITIZE MATCHES "address")
     get_property(_afl_tests DIRECTORY PROPERTY TESTS)
     foreach(_afl_t IN LISTS _afl_tests)
@@ -27,7 +28,17 @@ if(ICO_SANITIZE MATCHES "address")
         get_property(_afl_cmd GLOBAL PROPERTY "ICO_TEST_COMMAND_${_afl_t}")
         string(FIND "${_afl_cmd}" "-DFIXTURES=" _afl_fx)
         string(FIND "${_afl_cmd}" "$<TARGET_FILE:rd_replay_tool>" _afl_tool)
-        if(_afl_fx GREATER -1 AND _afl_tool GREATER -1)
+        # and every OpenGL ES test of this folder (the label gles, rd_gles.cmake):
+        # the same exit leak, on SDL_EGL_InitializeOffscreen's 2680 bytes and
+        # llvmpipe's 56 byte objects under a draw (CI run 48487851291, asan
+        # shard 2: seven of the self-test twins, 2792 bytes in 3 objects each,
+        # no frame of the port's as the allocator but the start's own draw)
+        get_test_property(${_afl_t} LABELS _afl_labels)
+        set(_afl_gles -1)
+        if(_afl_labels)
+            list(FIND _afl_labels "gles" _afl_gles)
+        endif()
+        if((_afl_fx GREATER -1 AND _afl_tool GREATER -1) OR _afl_gles GREATER -1)
             get_test_property(${_afl_t} ENVIRONMENT _afl_env)
             if(NOT "${_afl_env}" MATCHES "ASAN_OPTIONS=detect_leaks=0")
                 set_property(TEST ${_afl_t} APPEND PROPERTY ENVIRONMENT
