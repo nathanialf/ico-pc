@@ -1139,6 +1139,21 @@ required and, with `ICO_RHI_OPENGL_ES` on, one `android:glEsVersion="0x00030001"
 required (none with it off) ([BACKENDS.md](BACKENDS.md#opengl-es)). `android_build_selftest`
 runs its rules on fixed texts. Python only, no build.
 
+`andcc` runs `tools/andcc.py`: every C file of the Android program through the NDK's clang,
+syntax only, with the flags the `android-arm64` preset gives it (the port's own `-Werror`; the
+game's warnings stay warnings, so a finding is what would stop the APK's build), and again with
+`ICO_RC_TOOLS=1` for each file that names the switch or includes a header that does. Its compile
+database is made by each run: a configure only of the preset into `andcc/` in the build folder
+(no build), so a new file or flag is in it. A configure makes no build-time header: each include
+folder of that configure is followed by the same folder of the build running the test (the
+shaders, the version header), and a generated source is checked from that build's copy or counted,
+by name, as not checked; the vendored libraries are not checked. Without an Android NDK
+(`ANDROID_NDK_ROOT`, `ANDROID_NDK_HOME` or `tools/toolchain/android.env` from
+`tools/fetch_android.sh`) it prints `andcc: SKIP: no Android NDK` and is skipped (CI's suites).
+`python3 -I tools/andcc.py --host <build> --out <folder> <file> ...` checks the files named.
+`andcc_selftest` runs it with a fake NDK and a fake `cmake` (the skip, the configure's
+arguments, a finding named, the counts). No game.
+
 `jni_stack_check` runs `tools/check_jni_stack.py`: Android's Java calls stay off the game's
 fiber stacks ([PLATFORM.md](PLATFORM.md#java-calls-and-the-games-fibers)): `SDL_GetPreferredLocales`
 only in `sysconf.c`'s two host answers, each answering from the value primed before the boot,
