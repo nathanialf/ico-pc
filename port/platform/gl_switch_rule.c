@@ -5,6 +5,7 @@
  */
 #include "gl_switch_rule.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static int isGl(const char *name)
@@ -82,4 +83,52 @@ int ico_window_reuse(int android, const char *running, const char *want)
         return ICO_WINDOW_NEW;
     }
     return glWindow(running) == glWindow(want) ? ICO_WINDOW_KEEP : ICO_WINDOW_RESTART;
+}
+
+#define MARK_PROBING "probing "
+#define MARK_UNANSWERED "unanswered "
+
+/* text starts with prefix, then version, then ':' (unanswered), '\n' or
+   the end: the same version only, never a longer label it begins */
+static const char *markOf(const char *text, const char *prefix, const char *version)
+{
+    const size_t p = strlen(prefix), v = strlen(version);
+    if (strncmp(text, prefix, p) != 0 || strncmp(text + p, version, v) != 0) {
+        return NULL;
+    }
+    const char *end = text + p + v;
+    return *end == '\0' || *end == '\n' || *end == '\r' || *end == ':' ? end : NULL;
+}
+
+int ico_gles_probe_mark(const char *text, const char *version, char *why, size_t n)
+{
+    if (why != NULL && n > 0) {
+        why[0] = '\0';
+    }
+    if (text == NULL || version == NULL) {
+        return ICO_GLES_MARK_PROBE;
+    }
+    if (markOf(text, MARK_PROBING, version) != NULL) {
+        return ICO_GLES_MARK_ENDED;
+    }
+    if (strncmp(text, MARK_UNANSWERED, sizeof(MARK_UNANSWERED) - 1) == 0) {
+        /* any version's: its run went on, nothing crashed */
+        const char *r = strchr(text, ':');
+        if (why != NULL && n > 0 && r != NULL) {
+            r += r[1] == ' ' ? 2 : 1;
+            snprintf(why, n, "%.*s", (int)strcspn(r, "\r\n"), r);
+        }
+        return ICO_GLES_MARK_RETRY;
+    }
+    return ICO_GLES_MARK_PROBE;
+}
+
+void ico_gles_probe_marker(char *out, size_t n, const char *version)
+{
+    snprintf(out, n, "%s%s\n", MARK_PROBING, version);
+}
+
+void ico_gles_probe_unanswered(char *out, size_t n, const char *version, const char *why)
+{
+    snprintf(out, n, "%s%s: %s\n", MARK_UNANSWERED, version, why);
 }

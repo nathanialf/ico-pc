@@ -541,6 +541,18 @@ if(Python3_FOUND)
     # build, no game)
     add_test(NAME android_build_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_android_build.py")
     add_test(NAME android_build_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_android_build.py" --selftest)
+    # every C file of the Android program through the NDK's clang, syntax
+    # only, plain and with ICO_RC_TOOLS=1, from a compile database made by a
+    # configure only of the android-arm64 preset into the build folder (no
+    # build; the generated headers from this build); skipped, said, without
+    # an NDK (tools/andcc.py, docs/port/TESTING.md; no game)
+    if(CMAKE_HOST_UNIX AND NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME andcc COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/andcc.py"
+                 --host "${CMAKE_BINARY_DIR}" --out "${CMAKE_BINARY_DIR}/andcc")
+        set_tests_properties(andcc PROPERTIES SKIP_RETURN_CODE 77 PROCESSORS 4 TIMEOUT 300)
+        add_test(NAME andcc_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/andcc_test.py"
+                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
     # Android's Java calls kept off the game's fiber stacks: the locale primed
     # before the boot, the restart's call chain down to the host loop, its
     # stack and pending-exception guard (tools/check_jni_stack.py; no build,

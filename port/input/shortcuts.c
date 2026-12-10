@@ -134,3 +134,15 @@ void ico_shortcuts_reset(void)
     s_said[0] = '\0';
     s_saidOnce = 0;
 }
+
+const char *ico_shortcut_menu_reason(int n, int inPlay, int positional)
+{
+    if (inPlay || !positional) {
+        return NULL;
+    }
+    if (ICO_T_SHORTCUT_FIRST + n == ICO_T_STATE_SAVE) {
+        return "a face button or the d-pad keeps its menu meaning outside play, and Save state "
+               "saves only from the pause menu: give Save state a key or another button";
+    }
+    return "a face button or the d-pad keeps its menu meaning outside play";
+}

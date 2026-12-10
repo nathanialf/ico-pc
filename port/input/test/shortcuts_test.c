@@ -116,11 +116,27 @@ static void test_text(void)
     CHECK(ico_shortcuts_log(&b) == 1 && ico_shortcuts_log(&b) == 0);
 }
 
+/* the dropped press's reason (window_host.c shortcut_dispatch) */
+static void test_menu_reason(void)
+{
+    const int save = ICO_T_STATE_SAVE - ICO_T_SHORTCUT_FIRST;
+    const int load = ICO_T_STATE_LOAD - ICO_T_SHORTCUT_FIRST;
+    CHECK(ico_shortcut_menu_reason(save, 1, 1) == NULL); /* in play: the save's own rule */
+    CHECK(ico_shortcut_menu_reason(save, 0, 0) == NULL); /* a key or another button */
+    CHECK(ico_shortcut_menu_reason(load, 1, 1) == NULL);
+    const char *s = ico_shortcut_menu_reason(save, 0, 1);
+    CHECK(s != NULL && strstr(s, "Save state saves only from the pause menu") != NULL);
+    const char *l = ico_shortcut_menu_reason(load, 0, 1);
+    CHECK(l != NULL && strstr(l, "keeps its menu meaning outside play") != NULL &&
+          strstr(l, "Save state") == NULL);
+}
+
 int main(void)
 {
     test_latch();
     test_lines();
     test_text();
+    test_menu_reason();
     if (failures) {
         fprintf(stderr, "shortcuts_test: %d failure(s)\n", failures);
         return 1;

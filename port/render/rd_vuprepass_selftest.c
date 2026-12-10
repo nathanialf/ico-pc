@@ -1149,7 +1149,7 @@ static bool targetsAtPlaySize(void)
  *   VU pre-pass: the stores' record against the render targets': vertex
  *     words: ...; triangle words: ...; far by field: ...; the first far: ...
  * Nothing when the stores pass (their snapshot dropped) or when the two
- * runs' entries differ (said). */
+ * runs' entries differ (said).  OpenGL ES only (recSnapAfter). */
 #define RS_LINES 12u
 
 /* the words of entry e in a snapshot: pass V's three planes, slots A's and
@@ -1319,6 +1319,14 @@ static void rsCompare(const RecSnap *st, const RecSnap *tg)
 
 static void recSnapAfter(void)
 {
+    /* OpenGL ES alone (the Adreno 640's failure it was made for): elsewhere
+       the snapshot cost every start a read-back and a wait, and on Vulkan
+       the record buffer has no transfer-source use unless the compaction or
+       the zero-area cull asks one (rd_replay_vu.c), so the copy out of it
+       broke the specification (VUID-vkCmdCopyBuffer-srcBuffer-00118) */
+    if (rhi_backend() != RHI_BACKEND_OPENGL_ES) {
+        return;
+    }
     if (rd__vu_record_buffered() && !rd__vu_record_compute()) {
         rsFree(&s_rsStores);
         if (!rsTake(&s_rsStores)) {

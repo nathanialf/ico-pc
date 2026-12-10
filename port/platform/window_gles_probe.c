@@ -10,7 +10,9 @@
  * logs folder, keyed by the driver's libraries).  A start that ended during
  * a probe (a driver that crashed in it) leaves the cache's "probing" line,
  * and no later start of the same build probes again: OpenGL ES stays off the
- * row, said in the line.
+ * row, said in the line.  A probe that got no answer (past the limit, or no
+ * thread) replaces that line with an "unanswered" one, and the next start
+ * probes again (gl_switch_rule.h ico_gles_probe_mark).
  */
 #include "window_gfx_restart.h"
 
@@ -28,9 +30,6 @@
 /* the probe's answer awaited this long (a driver that hangs in it keeps
    OpenGL ES off the row for the run; the start is never held) */
 #define GLES_PROBE_LIMIT_S 10u
-/* the cache's line while a probe runs: read by a later start, it means the
-   run ended inside the probe */
-#define PROBING "probing "
 
 static struct {
     SDL_AtomicInt done; /* 1: res holds the answer */
@@ -128,20 +127,25 @@ void window_gles_probe_start(void)
         return;
     }
     cache_text(text, sizeof(text));
-    if (strncmp(text, PROBING, sizeof(PROBING) - 1) == 0) {
-        const char *ver = text + sizeof(PROBING) - 1;
-        if (strncmp(ver, ICO_VERSION_LABEL, strlen(ICO_VERSION_LABEL)) == 0) {
-            s_pr.verdict = ICO_GLES_PROBE_NONE;
-            s_pr.said = 1;
-            fprintf(stderr,
-                    "window: OpenGL ES on this device: not probed: a start of this build ended "
-                    "while it probed (%s); OpenGL ES is not listed\n",
-                    GLES_PROBE_CACHE);
-            return;
-        }
+    char why[160];
+    const int mark = ico_gles_probe_mark(text, ICO_VERSION_LABEL, why, sizeof(why));
+    if (mark == ICO_GLES_MARK_ENDED) {
+        s_pr.verdict = ICO_GLES_PROBE_NONE;
+        s_pr.said = 1;
+        fprintf(stderr,
+                "window: OpenGL ES on this device: not probed: a start of this build ended "
+                "while it probed (%s); OpenGL ES is not listed\n",
+                GLES_PROBE_CACHE);
+        return;
+    }
+    if (mark == ICO_GLES_MARK_RETRY) {
+        fprintf(stderr,
+                "window: OpenGL ES on this device: the probe of a start before got no answer "
+                "(%s): probed again\n",
+                why[0] != '\0' ? why : "no reason kept");
     }
     s_pr.haveCache = gles_probe_cache_parse(text, &s_pr.cache) == 0;
-    snprintf(text, sizeof(text), "%s%s\n", PROBING, ICO_VERSION_LABEL);
+    ico_gles_probe_marker(text, sizeof(text), ICO_VERSION_LABEL);
     cache_write(text);
     SDL_SetAtomicInt(&s_pr.done, 0);
     s_pr.t0 = SDL_GetTicks();
@@ -151,8 +155,10 @@ void window_gles_probe_start(void)
         s_pr.said = 1;
         fprintf(stderr,
                 "window: OpenGL ES on this device: no context: no thread for the probe "
-                "(%s)\n",
+                "(%s); OpenGL ES is not listed this run, and the next start probes again\n",
                 SDL_GetError());
+        ico_gles_probe_unanswered(text, sizeof(text), ICO_VERSION_LABEL, "no thread for the probe");
+        cache_write(text);
         return;
     }
     SDL_DetachThread(th);
@@ -170,6 +176,7 @@ int window_gles_probe_verdict(void)
 int window_gles_probe_pump(void)
 {
     static char text[GLES_PROBE_TEXT + GLES_PROBE_KEY + 128];
+    char why[64];
 
     if (!s_pr.started || s_pr.said) {
         return 0;
@@ -180,8 +187,11 @@ int window_gles_probe_pump(void)
             s_pr.verdict = ICO_GLES_PROBE_NONE;
             fprintf(stderr,
                     "window: OpenGL ES on this device: no context: the driver did not answer in "
-                    "%u s; OpenGL ES is not listed this run\n",
+                    "%u s; OpenGL ES is not listed this run, and the next start probes again\n",
                     GLES_PROBE_LIMIT_S);
+            snprintf(why, sizeof(why), "the driver did not answer in %u s", GLES_PROBE_LIMIT_S);
+            ico_gles_probe_unanswered(text, sizeof(text), ICO_VERSION_LABEL, why);
+            cache_write(text);
         }
         return 0;
     }

@@ -672,8 +672,9 @@ and `rhi_gl:`) with your graphics card and driver.
 
 **Vulkan crashes, freezes or draws wrongly on my phone or ARM device: try OpenGL ES.** On
 Android and Linux the game can also draw with OpenGL ES. It is never chosen for you: set
-Options > Graphics > Graphics API to OpenGL ES (on Linux, or where the game does not open, write
-`backend = "opengles"` under `[video]` in `config.toml`, [more](OPTIONS.md#choosing-the-renderer)).
+Options > Graphics > Graphics API to OpenGL ES; where the game does not open far enough to reach
+it, write `backend = "opengles"` under `[video]` in `config.toml` instead
+([more](OPTIONS.md#choosing-the-renderer)).
 The row lists OpenGL ES only when the device can run it: OpenGL ES 3.2, or OpenGL ES 3.1 with
 the additions the game needs. The log's line that starts with `window: OpenGL ES on this device:`
 says whether it can, and when it cannot, what is missing; if the line says it cannot run, OpenGL

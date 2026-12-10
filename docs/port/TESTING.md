@@ -835,7 +835,7 @@ switches the tests and their registrations use:
 | `ICO_RD_SHADOW_MERGE` | `rd_shadow_merge.c` | 1: the shadow volumes drawn in the scene's open pass where it cleared the stencil and the count target's new-target clear left undrawn where nothing reads it before its resolve, 0: in a pass of their own and cleared, unset: the profile's (on on a tile-based GPU; no `[dev]` key; `rd_shadow_merge_ab`, `rd_shadow` case m) |
 | `ICO_RD_AURA_KERNEL` | `rd_aura_kernel.c` | `gs`: the aura's read of SCENE into FEED128 with the GS's own taps instead of the box above 1x, a measurement (`[dev] aura_kernel = gs`; the picture differs) |
 | `ICO_RD_VU_PREPASS` | `rd_replay_vu.c` | 0: no VU vertex pre-pass, every VU draw the old way (`[dev] vu_prepass = false`); the tests switch it with `rd__set_vu_prepass` ([RENDER.md](PIPELINES.md#the-vertex-and-triangle-pre-passes)) |
-| `ICO_RD_SCENE_SCALE` | `rd_core.c` | 1 to 8: the scene drawn at that factor of the GS size whatever the Resolution row says, said once (a release candidate's switch: a phone run's passes at another size tell their fill from their fixed costs; `tools/phone_run.py` sets no resolution) |
+| `ICO_RD_SCENE_SCALE` | `rd_core.c` | 1 to 8: the scene drawn at that factor of the GS size whatever the Resolution row says, said once (meant for a release candidate's runs, though every build reads it: a phone run's passes at another size tell their fill from their fixed costs; `tools/phone_run.py` sets no resolution) |
 | `ICO_RD_VU_PREPASS_BATCH` | `rd_replay_vu.c` | 0: the VU pre-pass's draws one an entry and stage instead of batched (`[dev] vu_prepass_batch = false`; `rd_vubatch_ab`, `rd_vuprepass_selftest_unbatched`; [VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-pre-passs-batches)) |
 | `ICO_RD_VU_MERGE` | `rd_replay_vu.c` | 0: every VU draw a GPU draw of its own instead of the draw merge (`[dev] vu_merge = false`; `rd_vumerge_ab`, `rd_vuprepass_selftest_unmerged`; [VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-draw-merge)) |
 | `ICO_RD_VU_FLAT0` | `rd_vu_flat0.c` | 0: `vu_main_vs` and `vu_merge_main_vs` replaced by their twins built with `ICO_VU_FLAT0=0` (`vu_all_main_vs`, `vu_merge_all_main_vs`, also `ICO_VU_EARLY=0`: every corner computing the flat outputs and a culled triangle computed in full, the shader before both changes); unset, empty or 1: the shipped build (the planes read at the provoking corner alone); no setting (`rd_vu_flat0_ab`, `rd_vu_flat0`; [PIPELINES.md](PIPELINES.md#flat-outputs-at-the-provoking-corner)) |
@@ -1138,6 +1138,21 @@ variable in one alone fails), and `AndroidManifest.xml` keeps the Vulkan version
 required and, with `ICO_RHI_OPENGL_ES` on, one `android:glEsVersion="0x00030001"` feature not
 required (none with it off) ([BACKENDS.md](BACKENDS.md#opengl-es)). `android_build_selftest`
 runs its rules on fixed texts. Python only, no build.
+
+`andcc` runs `tools/andcc.py`: every C file of the Android program through the NDK's clang,
+syntax only, with the flags the `android-arm64` preset gives it (the port's own `-Werror`; the
+game's warnings stay warnings, so a finding is what would stop the APK's build), and again with
+`ICO_RC_TOOLS=1` for each file that names the switch or includes a header that does. Its compile
+database is made by each run: a configure only of the preset into `andcc/` in the build folder
+(no build), so a new file or flag is in it. A configure makes no build-time header: each include
+folder of that configure is followed by the same folder of the build running the test (the
+shaders, the version header), and a generated source is checked from that build's copy or counted,
+by name, as not checked; the vendored libraries are not checked. Without an Android NDK
+(`ANDROID_NDK_ROOT`, `ANDROID_NDK_HOME` or `tools/toolchain/android.env` from
+`tools/fetch_android.sh`) it prints `andcc: SKIP: no Android NDK` and is skipped (CI's suites).
+`python3 -I tools/andcc.py --host <build> --out <folder> <file> ...` checks the files named.
+`andcc_selftest` runs it with a fake NDK and a fake `cmake` (the skip, the configure's
+arguments, a finding named, the counts). No game.
 
 `jni_stack_check` runs `tools/check_jni_stack.py`: Android's Java calls stay off the game's
 fiber stacks ([PLATFORM.md](PLATFORM.md#java-calls-and-the-games-fibers)): `SDL_GetPreferredLocales`

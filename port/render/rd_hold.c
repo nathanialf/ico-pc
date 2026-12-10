@@ -201,8 +201,7 @@ static const char *deviceWhy(void)
     if (!g_rd.hasDevice || rhi_device_lost()) {
         return "no device";
     }
-    if (rhi_backend() != RHI_BACKEND_VULKAN && rhi_backend() != RHI_BACKEND_OPENGL &&
-        rhi_backend() != RHI_BACKEND_OPENGL_ES) {
+    if (rhi_backend() != RHI_BACKEND_VULKAN && !rhi_backend_is_gl(rhi_backend())) {
         return "not Vulkan or OpenGL";
     }
     if ((rd__late_pass_bits() & RD_LATE_JOIN) != 0u && g_rd.profile.fxDstLocal &&
@@ -263,9 +262,7 @@ static void noteDevice(const char *why)
                 "the last full picture drew, lists 11-12 are drawn over a copy of SCENE taken "
                 "at list 11; the first held picture is checked against the same picture in "
                 "full",
-                rhi_backend() == RHI_BACKEND_OPENGL_ES ? "OpenGL ES"
-                : rhi_backend() == RHI_BACKEND_OPENGL  ? "OpenGL"
-                                                       : "Vulkan");
+                rhi_backend_kind_name(rhi_backend()));
     }
     ico_attempt_decide_scene_hold(why);
 }

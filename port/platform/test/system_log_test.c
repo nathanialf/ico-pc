@@ -91,8 +91,8 @@ int main(int argc, char **argv)
     CHECK(strcmp(out, "11-26 10:00:00.002  4242  4242 F libc    : three\n") == 0 && st.lines == 1u);
     CHECK(tail(dir, "", 64, out, sizeof out, &st) == 0 && out[0] == '\0' && st.bytes == 0u);
 
-    char why[240];
 #ifndef __ANDROID__
+    char why[240];
     CHECK(ico_system_log_save("unused.txt", 4242, &st, why, sizeof why) == -1);
     CHECK(strcmp(why, "not read on this system") == 0 && st.bytes == 0u);
 #endif

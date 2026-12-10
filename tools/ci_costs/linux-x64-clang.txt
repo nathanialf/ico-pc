@@ -1846,3 +1846,5 @@ rd_gles_vfetch_ab 5.97  # estimate: the local llvmpipe run's 13.23 s times this 
 rd_gles_hold_ab 18.25  # estimate: the local llvmpipe run's 40.44 s times this table's ratio on rd_adreno_ab (its local 65.06 s); not yet in CI
 rd_gl_hold_ab 4.56  # estimate: the local llvmpipe run's 10.10 s times this table's ratio on rd_adreno_ab (its local 65.06 s); not yet in CI
 rhi_gles_gl_binds 1.00  # estimate: the same rhi_gl_test run as rhi_gles_gl_calls (its line beside that one); not yet in CI
+andcc 0.10  # estimate: by hand (ESPIX), not measured in CI: skipped there (no Android NDK on the suites' runners), the NDK check and the skip line
+andcc_selftest 2.90  # estimate: by hand (ESPIX), not measured in CI: a fake cmake, four host compiles, 1.79 s locally times 1.62

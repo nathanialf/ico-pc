@@ -162,8 +162,9 @@ A few more keys on a computer:
 - **F11** makes the game write its speed numbers into the log every second
   for 30 seconds, instead of every 10 seconds. Press it again to stop
   early. It is for problem reports about slow play.
-- **F5** saves a state to slot 1, and **F9** loads it, at first. The
-  **Save states** page in the pause menu has four slots.
+- **F5** saves a state to slot 1 from the pause menu (in play the game
+  says to pause first), and **F9** loads it, at first. The **Save states**
+  page in the pause menu has four slots.
 - **F6** opens the **Save states** page, at first. During play it pauses
   the game first; in the pause menu it opens the page; on the page it takes
   you back to the game. It does nothing on the title screen (use
@@ -177,7 +178,9 @@ F5, F9 and F6 are only where the first three start: each of the four is a row un
 it another key, a mouse button or a controller button, or none. None of them
 is on a controller at first. If you give one a face button or a direction on
 the d-pad, it works during play only: in the menus that button keeps its
-usual job. A second player's controller does not use them.
+usual job. Save state works only in the pause menu, so give it a key or
+another button (a shoulder button, a stick click), not a face button or a
+d-pad direction. A second player's controller does not use them.
 
 Escape, Alt+Enter, F11, F12 and Shift+F12 cannot be changed. Everything else can be, in
 **Options > Controls > Remap controls**. When you give a button or key to

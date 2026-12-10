@@ -1949,7 +1949,10 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   (`enable_game_pause` 0) and on any other screen; on Android it works as elsewhere. The lines (the
   ignored ones and the others each the first 8, then every 100th): `shortcut: <Name> ignored: <why>`
   from the dispatch (`Remap controls is waiting for a press`, `the touch layout editor is open`, `a
-  face button or the d-pad keeps its menu meaning outside play`, ...), and the Save states page's
+  face button or the d-pad keeps its menu meaning outside play`, for Save state with `, and Save
+  state saves only from the pause menu: give Save state a key or another button`: the save's own
+  rule, `state_rules.c`, refuses it in play, so such a source never saves;
+  `ico_shortcut_menu_reason`, `shortcuts.c`, ctest `shortcuts`, ...), and the Save states page's
   own: `shortcut: Save states page in play: Start pressed, the pause menu first`, `shortcut: Save
   states page opened`, `shortcut: Save states page closed (back to the game)`, `shortcut: Save
   states page ignored: <save states are off|photo mode is open|on the title (...)|the game cannot
@@ -2359,7 +2362,11 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   `gles-probe.txt` in the logs folder, keyed by the EGL vendor and version and the driver's
   loaded libraries (path, size, time), so later starts on the same driver make no context; a
   start that ended inside a probe leaves its `probing <version>` line, and that build does not
-  probe again (`not probed: a start of this build ended while it probed`). On llvmpipe the
+  probe again (`not probed: a start of this build ended while it probed`). A probe that got no
+  answer (past the 10 s, or no thread for it) is not that: its run goes on, so it replaces the
+  line with `unanswered <version>: <why>`, its run keeps OpenGL ES off the row, and the next start
+  probes again (`the probe of a start before got no answer (...): probed again`; the rule
+  `ico_gles_probe_mark`, `gl_switch_rule.c`, ctest `gl_switch_rule`). On llvmpipe the
   first probe takes about 30 ms (most of it `eglInitialize`), a kept verdict none. A config that
   names `opengles` on a device whose kept verdict is `cannot run` starts on Vulkan with the
   failed box, the setting untouched (`window: Graphics API opengles is set, but this device's

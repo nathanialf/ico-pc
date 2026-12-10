@@ -404,7 +404,7 @@ it. [More](TROUBLESHOOTING.md#the-sound-cuts-out-or-the-game-pauses-briefly-duri
 
 Yes, with a save state. Press Start, choose **Save states** (under Photo
 mode), pick one of the four slots and choose **Save**. On a computer, F5
-saves to slot 1. The state keeps the game exactly as it
+saves to slot 1 from the pause menu. The state keeps the game exactly as it
 is, and you can load it from the pause menu or from the title screen
 (choose **Continue**, then press **Square** for **Save states**; F9 loads
 slot 1). F5, F9 and F6 (the Save states page) can have other keys, or a

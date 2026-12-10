@@ -465,15 +465,18 @@ A change takes effect the next time you start the game.
   **Player** row: press Left or Right on it to switch between Ico's controls
   and Yorda's keys.
   Under the heading **Shortcuts**, before the hint row, are four actions of
-  their own: **Save state** (F5 at first: saves to slot 1), **Load state**
-  (F9: loads slot 1), **Save states page** (F6: opens the
-  [Save states](#save-states) page) and **Achievements page** (no key at
+  their own: **Save state** (F5 at first: saves to slot 1 from the pause
+  menu), **Load state** (F9: loads slot 1), **Save states page** (F6: opens
+  the [Save states](#save-states) page) and **Achievements page** (no key at
   first: opens the [Achievements](#achievements) page). Give one any key, a
   mouse button or a controller button; none of them is on a controller at
-  first. A shortcut works whether you are in play or in the pause menu, with
-  two exceptions: a face button or a d-pad direction given to one works
-  during play only (in the menus it keeps its usual job), and nothing
-  happens while this page waits for a press. Giving a shortcut's key to
+  first. Load state and the two pages work in play and in the pause menu.
+  Save state works only in the pause menu, as F5 always has: in play the
+  game says to pause first. A face button or a d-pad direction given to a
+  shortcut works during play only, because in the menus it keeps its usual
+  job; so a face button or a d-pad direction can never save a state: give
+  Save state a key, a shoulder button, a stick click or another button
+  instead. Nothing happens while this page waits for a press. Giving a shortcut's key to
   another action leaves the shortcut without one instead of swapping. Only
   the first player's controller uses them. **Reset to defaults** puts F5, F9
   and F6 back.

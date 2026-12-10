@@ -30,6 +30,7 @@
 #ifndef ICO_PLATFORM_GL_SWITCH_RULE_H
 #define ICO_PLATFORM_GL_SWITCH_RULE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* the switch's watch for every renderer but OpenGL ES (issue 233: a cold
@@ -90,5 +91,25 @@ int ico_window_reuse(int android, const char *running, const char *want);
 #else
 #define ICO_ANDROID_BUILD 0
 #endif
+
+/* The probe's marker in its cache (window_gles_probe.c, gles-probe.txt).
+   While a probe runs the cache holds "probing <version>": read again by the
+   next start of the same version, the run ended inside the probe (a driver
+   that crashed in it), and that build never probes again.  A probe that got
+   no answer (the driver past GLES_PROBE_LIMIT_S, or no thread to run it) is
+   not that: its run goes on, so the marker is replaced by "unanswered
+   <version>: <why>", and the next start probes again (once a start: the
+   row stays without OpenGL ES for the run that got no answer).
+   ico_gles_probe_mark reads the cache's text: ICO_GLES_MARK_ENDED for this
+   version's probing marker, ICO_GLES_MARK_RETRY for an unanswered one (*why
+   its reason, up to the line's end, or ""), ICO_GLES_MARK_PROBE otherwise
+   (no marker, a verdict kept, another version's marker). */
+#define ICO_GLES_MARK_PROBE 0
+#define ICO_GLES_MARK_ENDED 1
+#define ICO_GLES_MARK_RETRY 2
+int ico_gles_probe_mark(const char *text, const char *version, char *why, size_t n);
+/* the marker's text while a probe runs, and after it got no answer */
+void ico_gles_probe_marker(char *out, size_t n, const char *version);
+void ico_gles_probe_unanswered(char *out, size_t n, const char *version, const char *why);
 
 #endif /* ICO_PLATFORM_GL_SWITCH_RULE_H */
