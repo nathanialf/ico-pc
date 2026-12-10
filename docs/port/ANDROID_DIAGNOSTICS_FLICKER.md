@@ -108,7 +108,7 @@ A flicker a person saw, with the build, the API and the scene unknown, is hunted
 eyes by `tools/phone_shots.py flicker` ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-flicker-hunt)): each run starts
 the app plainly (the opening plays and is watched) with `ICO_RD_BENCH_OFF=1` (the bench neither
 keeps frames nor starts by itself, so it never holds the picture or lays its line over it, and the
-title is watched as play is), waits at the title, loads the quick slot's state (F9) and plays with
+title is watched as play is), waits at the title, loads slot 1's state through the remote (`title`, which brings the title menu back from the attract movie, then `state-load 1`) and plays with
 the left stick up and the right stick turning the camera, then reads the log's lone picture lines,
 its 10 s lone and event counts and its API, and fails when the bench started. `--peek N[,P]`
 adds the swap peek's switch and counts its presents (those stepping from the present before at

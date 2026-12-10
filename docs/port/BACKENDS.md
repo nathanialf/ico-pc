@@ -841,14 +841,44 @@ away, and `shaders_glsl_es` compiles every ES module of the table.
 
 ## Not verified
 
-- Every OpenGL path above on a real driver: only llvmpipe (Mesa, OpenGL 4.5 core, no fragment
-  shader interlock) has run the backend tests. The fog buffer path and the probes' depth copies
+- Every desktop OpenGL path above on a real driver: only llvmpipe (Mesa, OpenGL 4.5 core, no
+  fragment shader interlock) has run the backend tests (OpenGL ES on a device: below). The fog buffer path and the probes' depth copies
   on OpenGL have not been run by the renderer's tests yet.
 - The fill rule on an OpenGL driver other than Mesa's: OpenGL leaves the rule for an edge through
   pixel centres to the driver; the lower-left clip origin with the vertex y negated gives Mesa's
   drivers the top-left rule the renderer's sprites need ([RHI.md](RHI.md#opengl), "Clip space"),
   and the common RHI cells' fill-rule cell is the check to run on another driver.
 - The OpenGL fallback in the window: not started in the container (the game is not run there).
+- OpenGL ES on devices: one phone has run it, a Pixel 4 XL (Adreno 640, Qualcomm's driver
+  V@0490.0, OpenGL ES 3.2, every requirement met). No Mali or PowerVR GPU and no Linux device has
+  run it; on Linux only llvmpipe has (the tests). On the Pixel 4 XL at Enhanced, a release
+  candidate's runs on the same phone and build, one on each API: the opening's kept pictures
+  presented at 22.6 fps on OpenGL ES against 31.1 on Vulkan, and the rc bench's baseline of a frame
+  in play took 32.7 ms a picture on OpenGL ES against 25.6 ms on Vulkan (31.6 and 24.9 ms of GPU
+  time). On Android the switch by a restart has run from the title both ways (Keep after the
+  restart, `window: renderer trial: opengles kept after the restart`); the switch from the pause
+  menu in play (the moment saved and loaded again) has not run on a device.
+- OpenGL ES self-tests that fail on the Adreno 640, each path kept on its exact fallback:
+  - the flat entry (`sprite_flat_ps`): the reference arm through `sprite_ps` reads back as if its
+    second blend output were its first (`32252B4C for 7B5A694C` at texel 0), so the pause menu's
+    dim stays on `sprite_ps`. The cause is not found.
+  - the softening's fold (`soft_fold_ps`): its start-up check, which compares through dual-source
+    blending, is off by a mean of about -6.9 levels (Vulkan's: under 0.001), so the softening keeps
+    its pass. Taken to share the flat entry's cause (not proven).
+  - the motion blur's two hardware taps: they fail on Vulkan on the same phone too; the direct taps
+    pass and draw.
+  - The constant-offset fetches of the crack straight, the fixed taps, the softening's rows and the
+    aura's rows and alpha fail with the texts as written and pass with the rewrite (above); a
+    driver that fails both keeps the fallback.
+- The VU pre-pass on OpenGL ES at the title (open; it is off by default there). With it on
+  (`ICO_RD_VU_PREPASS=1`) the title's texture uploads took about 25 ms of render-thread time a
+  picture (17.7 to 18.7 calls) against under 1 ms with it off, on the Adreno 640; the room in
+  play uploads no textures. The renderer records the uploads after the pre-pass (`rd_upload.c`
+  `rd__upload_late`, the narrow-barrier order), and on OpenGL ES they are `glTexSubImage2D` from
+  the ring's pixel unpack buffer, which the record's draws just before bind as a storage block.
+  Not proven: that the driver waits for those draws before such an upload. Recording the uploads
+  before the pre-pass, as Vulkan's wide order on the same phone does (its late uploads read 0.00
+  ms), is the exact change to measure next, the pre-pass on, with against without.
 - The switch from the menu (Apply): no switch between any two backends has run.
 - An OpenGL 4.2 driver: only llvmpipe held to 4.2 by Mesa's overrides has run the 4.2 context
   (it keeps every extension, `GL_ARB_stencil_texturing` included, so the seven-draw shadow count

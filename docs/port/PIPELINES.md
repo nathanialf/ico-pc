@@ -1505,8 +1505,22 @@ OpenGL draws; what differs is chosen at the start, from the device's limits, nev
   - The tests' plain draw (`plain_corner_vs`, `ICO_RD_PLAIN_DRAW=1`): the planes on the
     provoking corner's slot, corner 2 where the last vertex provokes (`planesCorner`,
     `port/render/rd_plain_draw.c`).
-- The UINT views and the stencil read need a texture view extension (`GL_EXT_texture_view` or
-  `GL_OES_texture_view`); without one the profile's UINT views and `shadowOne` are off.
+- The UINT views need a texture view extension (`GL_EXT_texture_view` or `GL_OES_texture_view`);
+  without one they are off. The stencil read takes a view where there is one, else the texture's
+  own stencil mode ([BACKENDS.md](BACKENDS.md#opengl-es), "The stencil read without a view").
+- The VU pre-pass is off by default (`RhiLimits.vuPrepassOff`): on the Adreno 640 the main draws
+  that read the record cost more than evaluating the programs themselves (the figures and the
+  switch in [BACKENDS.md](BACKENDS.md#opengl-es)); the ES tests force it on but one.
+- The local read (coherent framebuffer fetch, behind a start-up self-test,
+  [BACKENDS.md](BACKENDS.md#opengl-es)) gives the tile-based class the paths Vulkan takes in an
+  open pass: the local fog path, DATE by the stencil bit, the fx plan's destination reads and the
+  late passes' default. Without it those reads go through snapshots and copies.
+- The paused scene's hold runs on OpenGL and OpenGL ES as on Vulkan
+  ([RENDER.md](RENDER.md#the-paused-scenes-hold)).
+- A self-test that fails with a module's texts as written retries once with its constant-offset
+  fetches rewritten (the crack straight, the fixed taps, the softening's rows, the aura's rows and
+  alpha; [BACKENDS.md](BACKENDS.md#opengl-es), `ICO_RHI_GL_TEXT_FIX`); a path whose self-test
+  still fails keeps its exact fallback.
 
 One line at the start names the choices (`rd__gles_line`, `port/render/rd_gles.c`):
 `rd: OpenGL ES choices: flat outputs from every corner (the device takes them from the last

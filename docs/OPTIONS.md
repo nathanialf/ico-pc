@@ -343,11 +343,13 @@ This page is in the Options menu, under Effects. It only shows when your copy of
 draw in more than one way, or your computer has more than one graphics card the game can use; if
 there is nothing to pick, the page is not shown.
 
-- **Graphics API** picks what the game draws with: Automatic, Vulkan, OpenGL, Direct3D 12 or
-  Direct3D 11, the ones your download has. Without Apply the choice is used from the next
-  start. What each one is, what Automatic does and how to undo a choice that does not start:
-  [Choosing the renderer](#choosing-the-renderer). The row only shows when your download can
-  draw in more than one way.
+- **Graphics API** picks what the game draws with: Automatic, Vulkan, OpenGL, OpenGL ES,
+  Direct3D 12 or Direct3D 11, the ones your download has. OpenGL ES (Android and Linux) is
+  listed only on a device that can run it, and Automatic never picks it. Without Apply the
+  choice is used from the next start. What each one is, what Automatic does and how to undo a
+  choice that does not start: [Choosing the renderer](#choosing-the-renderer). The row only shows
+  when your download can draw in more than one way; on a phone that means when OpenGL ES can run
+  there, so on many phones the Graphics page is not shown at all.
 - **Graphics card** picks which graphics card draws the game: Automatic, or the name of one of
   your cards. It only shows when the computer has two or more cards the game can use, as many
   laptops do (a fast card and a power-saving one built into the processor). Automatic always
@@ -361,6 +363,13 @@ there is nothing to pick, the page is not shown.
   the game or losing your place, and the window stays on the same screen. The picture stops for
   a moment, and longer the first time a choice is used while the graphics are prepared. The glow
   and the motion blur trail start again, as after the game comes back from the background.
+- **On Android**, switching between Vulkan and OpenGL ES restarts the game instead: Android lets
+  the game make its window only once. From the title the game simply starts again on the new
+  choice and opens this page. During play (from the pause menu's Options) it first saves the
+  moment you are at, then starts again, loads that moment and opens this page; that save is its
+  own and does not use one of your four save state slots. Where the moment cannot be saved (during
+  a movie, while the disc is busy, or with Permadeath) a message says to change it from the title
+  screen instead. Switching during play has not yet been tried on a phone.
 - After Apply the page asks **Keep these settings? Reverting in 10 s**, counting down, with
   **Keep** and **Revert**. Keep saves the choice. Revert, the Back button, or waiting until the
   count reaches 0 switch back to what the game drew with before and put the row back as it was;
@@ -1577,7 +1586,7 @@ Under `[video]`:
 | `crt = false`, `crt_mode = "consumer"`, `crt_strength = 1.0` | The CRT filter and CRT strength rows. `crt_mode` is `"scanlines"`, `"consumer"`, `"trinitron"`, `"pvm"` or `"shadow"`. `crt_strength` goes from `0.0` to `1.0`. |
 | `crt_scanlines`, `crt_mask`, `crt_halation`, `crt_bloom` | Fine tuning of the CRT filter, each from `0.0` to `1.0`: how strong the dark lines are, how strong the fine pattern of dots or stripes is, how much glow surrounds bright spots and how much bright areas spread softly. A line that is missing, or a negative number, keeps the chosen style's own value. |
 | `crt_curvature` | How much the screen bulges, from `0.0` to `0.25`. Missing keeps the style's own value. |
-| `backend = ""` | The Graphics API row of the Graphics page: empty is Automatic, or `"vulkan"`, `"opengl"`, `"d3d12"` or `"d3d11"` where your download has it. Used from the next start. [Choosing the renderer](#choosing-the-renderer). |
+| `backend = ""` | The Graphics API row of the Graphics page: empty is Automatic, or `"vulkan"`, `"opengl"`, `"opengles"`, `"d3d12"` or `"d3d11"` where your download has it. Used from the next start. [Choosing the renderer](#choosing-the-renderer). |
 | `adapter = ""` | The Graphics card row of the Graphics page: empty is Automatic, or a graphics card's name exactly as the row shows it. Used from the next start. [Choosing the graphics card](#choosing-the-graphics-card). |
 | `gpu_driver = ""` | Android only. The Driver row of the Graphics driver page: empty is the phone's own driver. The game also writes a `gpu_driver_failed` line when a driver did not start. [About Android](ANDROID.md#using-a-different-graphics-driver). |
 | `show_fps = false` | The Frame rate counter row on the Display page. `true` shows the frames per second in the top-left corner of the screen. |
@@ -1642,12 +1651,21 @@ settings file does the same. The names are:
 | `opengl` | OpenGL 4.3 or later, or OpenGL 4.2 with the additions the game needs (the log names any that are missing), for a graphics card or driver with no Vulkan. Checked on a software renderer, and started on one older Intel graphics chip, where getting ready took minutes; please tell us how it goes. | Windows and Linux |
 | `d3d12` | Direct3D 12 | Windows |
 | `d3d11` | Direct3D 11. Not tried on any computer yet: it may not start, or may draw wrongly. Please tell us how it goes. | Windows |
-| `opengles` | OpenGL ES | Linux and Android |
+| `opengles` | OpenGL ES 3.2, or OpenGL ES 3.1 with the additions the game needs, for a phone or device whose Vulkan driver gives trouble. Never chosen by Automatic, and listed in the row only on a device that can run it. On the one phone it has been tried on (a Pixel 4 XL) it runs slower than Vulkan; not yet tried on phones with Mali or PowerVR graphics or on a Linux device. Please tell us how it goes. | Linux and Android |
 
 **Automatic** (the empty choice) starts with Vulkan. If Vulkan does not start at all (no Vulkan
 driver, or a graphics card the game cannot use with it), it goes on with Direct3D 12 on Windows,
-then with OpenGL, whichever your download has. It never picks Direct3D 11. On Windows, after a
+then with OpenGL, whichever your download has. It never picks Direct3D 11 or OpenGL ES. On Windows, after a
 crash of the graphics driver, the game may also start itself again with Direct3D 12.
+
+**OpenGL ES** is a choice you make yourself, on Android and Linux. Shortly after each start the
+game checks, off screen, whether the device's OpenGL ES can run it, and lists OpenGL ES in the
+Graphics API row only when it can; the answer is remembered until the graphics driver changes.
+The log says what it found in a line that starts with `window: OpenGL ES on this device:`, and
+when it cannot run, which of the game's needs are missing. The first start with OpenGL ES takes a
+while to prepare the game's graphics; the game keeps what it
+prepared, so later starts are quicker. If OpenGL ES does not start, the game goes back to Vulkan
+with a message, and the setting stays as you chose it.
 
 To choose in the file, open `ico-pc.ini` in the `x64` folder, beside `ico_pc_x64.exe`, with
 Notepad and add a line with the name you want,
@@ -1661,7 +1679,7 @@ On any computer, the same works as `backend = "opengl"` under `[video]` in `conf
 ([where that file is](#settings-you-can-only-change-in-a-file)).
 
 Start the game; a line near the top of `logs/ico-pc.log` that starts with `window:` then names
-it (`OpenGL`, `D3D12` or `D3D11` instead of `Vulkan`), and a line `window: Graphics API ...`
+it (`OpenGL`, `OpenGL ES`, `D3D12` or `D3D11` instead of `Vulkan`), and a line `window: Graphics API ...`
 says whether you chose it or the game did. A switch with Apply adds a line
 `window: Graphics API ... applied from the menu`, and one that says whether you kept it. If a
 choice does not start, pick Automatic in the row, or delete the `backend` line, to go back to

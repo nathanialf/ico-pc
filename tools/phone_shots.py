@@ -73,8 +73,10 @@ Each run starts the app plainly (no skip-opening: the opening plays and is
 watched) with ICO_RD_BENCH_OFF=1 and --env's switches (the bench keeps no
 frame and never starts by itself, so it neither holds the picture nor
 lays its banner over it; under it the title is watched as play is), waits
-for the title (--title-wait seconds there), then, unless --no-state, F9 (the
-quick slot's state), the pause menu left when it loaded paused, and
+for the title (--title-wait seconds there), then, unless --no-state, the
+remote's title (the title menu back, from the attract movie too) and
+state-load 1 (its result waited for), the pause menu left when it loaded
+paused, and
 --play seconds of play with the left stick pushed up and the right stick
 turning the camera in turn (the remote's stick, 30 ticks a push); then the
 log is pulled into <out>/<label>[-<n>]/ico-pc.log and read: its lone
@@ -517,14 +519,14 @@ def flicker_run(args, env, dest, adb=None):
     print("[phone_shots] at the title: %.0f s there" % args.title_wait, flush=True)
     threading.Event().wait(args.title_wait)
     if not args.no_state:
-        to_title(ph, args)
-        loads = len(log_matches(ph, LOADED))
-        ph.shell("input keyevent %d" % KEY_F9, timeout=30)
-        end = time.monotonic() + 120.0
-        while len(log_matches(ph, LOADED)) <= loads:
-            if time.monotonic() > end:
-                raise phone_run.PhoneError("timeout", "no \"%s\" line in 120 s after F9" % LOADED)
-            threading.Event().wait(2.0)
+        # the title gives way to the attract movie after about 22 s and a
+        # load there is refused: the remote's title helper brings the title
+        # menu back (from the movie too) and its state-load waits for the
+        # load's own result, as phone_run.py's first-room-bench does
+        ph.cmd(["title"], timeout=args.start_timeout)
+        _, st = ph.cmd(["state-load", "1"], timeout=180)
+        print("[phone_shots] slot 1 loaded: %s" % ((st or {}).get("load") or "no result named"),
+              flush=True)
         if (ph.status() or {}).get("stage") == "pause":
             threading.Event().wait(args.state_wait)
             ph.cmd(["unpause"], timeout=60)
