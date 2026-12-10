@@ -544,7 +544,9 @@ endif()
 # first cut's first pictures one event at the right edge, its picture
 # kept, its verdict (differing from its quiet redraw in the right quarter)
 # and the pair saved; under the bisect the tally names the one switch the
-# fault was planted under.  No device: SKIP.
+# fault was planted under; all with the reduction into the window off
+# (ICO_RD_REDUCE_WINDOW=0: DISPLAY read alone, where the fault is drawn).
+# No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cut_ab")
     add_test(NAME rd_cut_ab

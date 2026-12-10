@@ -511,7 +511,7 @@ rd_crt_vk11 41.16
 rd_crt_vk11s 51.97
 rd_cull_ab 771.87  # estimate: 477.7 s local (merge-wt_FIX-P6b2-20261116T024421Z.lvp.log) x 1.62
 rd_cull_ab_gl 791.93  # estimate: 490.1 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 1.62
-rd_cut_ab 243.00  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 1.62
+rd_cut_ab 579.96  # estimate: 358 s local (ESPIX, measured 2026-12-10: the four tool runs at 2364x1080 on lavapipe with the validation settings, int build at 521b50a96) x 1.62
 rd_date_area 0.10  # estimate: CUTS4, never run: a CPU test of the gate, the words and the pass's area
 rd_date_area_ab 206.62  # estimate: CUTS4, never run: rd_shadow_rects_ab's (the same 5 fixtures, one setting, --repeat 2)
 rd_date_area_ab_sabotage 49.54  # scaled by the local lavapipe run's 59.09 s against 246.44 s (FASTCHECK: fewer rows, fixtures or settings); before: 206.62

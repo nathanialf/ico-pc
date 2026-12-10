@@ -511,7 +511,7 @@ rd_crt_vk11 41.42
 rd_crt_vk11s 61.66
 rd_cull_ab 1277.69
 rd_cull_ab_gl 1125.67
-rd_cut_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_cut_ab 955.86  # estimate: 358 s local (ESPIX, measured 2026-12-10: the four tool runs at 2364x1080 on lavapipe with the validation settings, int build at 521b50a96) x 2.67
 rd_date_area 0.10  # estimate: CUTS4, never run: a CPU test of the gate, the words and the pass's area
 rd_date_area_ab 287.15  # estimate: CUTS4, never run: rd_shadow_rects_ab's (the same 5 fixtures, one setting, --repeat 2)
 rd_date_area_ab_sabotage 68.85  # scaled by the local lavapipe run's 59.09 s against 246.44 s (FASTCHECK: fewer rows, fixtures or settings); before: 287.15

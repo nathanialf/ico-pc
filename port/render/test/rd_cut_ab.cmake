@@ -65,7 +65,14 @@ foreach(mode clean fault bisect wait)
   if(mode STREQUAL "bisect" OR mode STREQUAL "wait")
     set(shots 7)
   endif()
+  # the reduction into the window off (ICO_RD_REDUCE_WINDOW=0, DISPLAY read
+  # alone, as on a device whose table row holds the form back): at the
+  # build's default the present samples SCENE on the tool's frame, the
+  # watch reads SCENE as it does, and the planted fault, drawn on DISPLAY,
+  # is never drawn (rd_live_flick.c cutFault: not on a picture read from
+  # SCENE), so the fault run saw no event
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_VK_FAKE_LIMITS=moltenvk
+                          ICO_RD_REDUCE_WINDOW=0
                           ICO_RD_NATIVE_DRAW=1 ICO_RD_LIVE_CUT=${mode}
                           "ICO_RD_LIVE_CUT_PAIR=${dumpB}"
                           "${TOOL}" "${dumpA}" "${OUT}/${mode}.png" ${args}
