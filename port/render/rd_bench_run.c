@@ -1509,7 +1509,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     {
         /* the vertex fetch rows ranked (rd_vfetch_rows.h; none without one) */
         static char line[1024];
-        if (rd__vf_rank_line(line, sizeof(line), &s_run, s_res) > 0) {
+        const int lead = snprintf(line, sizeof(line), "bench: frame %d | ", s_run.frame);
+        if (lead > 0 && (size_t)lead < sizeof(line) &&
+            rd__vf_rank_line(line + lead, sizeof(line) - (size_t)lead, &s_run, s_res) > 0) {
             say(cb, line);
         }
     }

@@ -17,7 +17,16 @@
 #include "../rhi/gl/gl_es_needs.h"
 #include "gl_switch_rule.h"
 
-#if defined(__linux__)
+/* the probe itself: Linux and Android, in a build that has the OpenGL library
+   (ICO_GLES_PROBE_OFF: a window build without it, CMakeLists.txt); elsewhere
+   the cache's text and a "no context" answer alone */
+#if defined(__linux__) && !defined(ICO_GLES_PROBE_OFF)
+#define GLES_PROBE_LIVE 1
+#else
+#define GLES_PROBE_LIVE 0
+#endif
+
+#if GLES_PROBE_LIVE
 #include <dlfcn.h>
 #include <link.h>
 #include <sys/stat.h>
@@ -30,7 +39,7 @@
 /* the fake's names (ICO_GL_FAKE_NO_EXT) */
 #define PROBE_FAKE_MAX 1024
 
-#if defined(__linux__)
+#if GLES_PROBE_LIVE
 static double now_ms(void)
 {
     struct timespec ts;
@@ -84,7 +93,7 @@ int gles_probe_cache_parse(const char *text, GlesProbeResult *r)
     return 0;
 }
 
-#if defined(__linux__)
+#if GLES_PROBE_LIVE
 
 /* EGL 1.4 and OpenGL ES 3.1 values the probe uses (EGL/egl.h, GLES3/gl31.h:
    the headers are not on every host that builds this) */

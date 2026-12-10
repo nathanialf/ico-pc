@@ -568,7 +568,7 @@ static void judgeCheck(AbSlot *s, const uint32_t *m)
     }
     char classes[1024];
     (void)rd__word_classes_text(&wc, classes, sizeof classes);
-    char area[320];
+    char area[520]; /* its text and areaFirst whole */
     snprintf(area, sizeof area,
              "; the area's sign from the record's corners (GS units): %llu of %llu triangles apart "
              "from the CPU's (%llu of them zero on one side)%s%s",

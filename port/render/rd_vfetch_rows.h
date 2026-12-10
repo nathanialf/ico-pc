@@ -97,8 +97,10 @@ bool rd__vf_due(int l);
 void rd__vf_draw(struct Replay *r);
 /* the modules, buffers, targets and layouts destroyed */
 void rd__vf_shutdown(void);
-/* the ranking line of a frame's run (rd_bench_run.c, after its rows): the vfetch rows by GPU time
-   a picture; 0 with out "" where the run has none */
+/* the ranking line of a frame's run, after the bench's own "bench: frame F | " (rd_bench_run.c
+   writes that lead and says the line after the frame's rows; the lead is not in this file, which
+   a build that is not a release candidate's links too: tools/check_rc_text.py): the vfetch rows
+   by GPU time a picture; 0 with out "" where the run has none */
 int rd__vf_rank_line(char *out, size_t size, const struct IcoBenchRun *run,
                      const struct IcoBenchResult *res);
 

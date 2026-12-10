@@ -197,12 +197,22 @@ static void t3(void)
            rovNoText, rov);
 }
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value);
+#else
+    (void)setenv(name, value, 1);
+#endif
+}
+
 int main(void)
 {
     /* the tests' draws' vertex shaders asked as well (read once, at the
        walk's first question) */
-    setenv("ICO_RD_PLAIN_DRAW", "1", 1);
-    setenv("ICO_RD_NATIVE_DRAW", "1", 1);
+    testSetEnv("ICO_RD_PLAIN_DRAW", "1");
+    testSetEnv("ICO_RD_NATIVE_DRAW", "1");
     unsigned withText = 0;
     for (unsigned i = 0; i < g_icoShaderCount; i++) {
         withText += g_icoShaders[i].glsl_es != NULL ? 1u : 0u;

@@ -104,7 +104,7 @@ int main(void)
         res[i].pic.median = gpu[i] + 1.0;
     }
     check(rd__vf_rank_line(line, sizeof(line), &run, res) > 0, "a line with the rows");
-    const char *want = "bench: frame 2 | vfetch: the rows by GPU time (the whole picture's stamps) "
+    const char *want = "vfetch: the rows by GPU time (the whole picture's stamps) "
                        "a picture (median; the baseline 30.00 ms), least first: a 33.00 ms (+3.00 "
                        "over the baseline), e 33.25 ms (+3.25 over the baseline, +0.25 over a), b "
                        "37.50 ms (+7.50 over the baseline, +4.50 over a) | pictures: 0 the same as "
