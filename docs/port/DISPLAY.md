@@ -1065,16 +1065,29 @@ runs. Two rules keep its plan on the clock:
   behind (`PACE_RT_BEHIND`, and the fence before in `pace_rt_pipe_behind`). In play the phone's
   swaps took 0.6 to 0.7 ms; where the GPU was the limit (37 to 103 ms a picture) they took 10 to
   70 ms, the more the longer the GPU's picture.
-  The start line says `window: step rule: OpenGL: the swap's wait read as the GPU's on the picture
-  before, ...`. A release candidate's `ICO_PACE_GL_SWAP_GPU=0` reads it as before.
+  The reading is taken on both of the OpenGL library's backends (`rhi_backend_is_gl`). It was
+  first taken on desktop OpenGL alone, so the phone under OpenGL ES still read the swap's wait
+  (7 to 8 ms at the longest lately, over half its 11.1 ms refresh) as the presents behind: the
+  step rule planned each further picture's reads after the picture before's GPU end, 15.7 ms
+  ahead in a held ask's own line (`set by the GPU's slot fence [... the fence +15.7 ...]`,
+  `the fence the picture before's`), where the render thread's own slot waits took 0.05 ms a
+  picture; it held 182 of 280 further presents in a 10 s block of the first room, which showed
+  37.2 a second at 21.9 ms of GPU work and 14.6 ms of the render thread's own, against the 45.6
+  its times allow. The start line names the backend: `window: step rule: OpenGL ES: the swap's
+  wait read as the GPU's on the picture before, ...` (or `OpenGL:`). A release candidate's
+  `ICO_PACE_GL_SWAP_GPU=0` reads it as before.
 
 The model (`pace_rate_test` `testPhoneGl`: no submit thread, the 90 Hz display at Frame rate 60,
 the closing step 6.5 ms, G 20 to 30 ms, C 12 and 17 ms, the swap returning at once and at the
 picture before's GPU end, the pipe carried 50 s ahead and not) shows at least 0.95 of the lower of
 60, `1000 / G` and `(2P - S) / C` a frame in every cell (38 a second at G 25), the game's rate kept;
 before, every carried cell showed 30.0, and with the swap's wait read as the presents behind 5 of
-the 8 cells with the blocking swap fall under (33.2 a second at G 25, C 12). The swap's wait
-reading is an assumption about the driver (the model's): the phone's run checks it.
+the 8 cells with the blocking swap fall under (33.2 a second at G 25, C 12). `testPhoneEsPlay`
+runs the phone's own first-room play times (G 21.9 ms, C 14.6 and 15.6 ms, the closing step 6.6
+ms, the swap returning at the picture before's GPU end): at least 0.95 of 45.7 a second (44.9 and
+44.7), and the rule the phone ran (the swap's wait as the presents behind) under it (38.2 and
+40.8; the phone showed 36.6 to 39.4). The swap's wait reading is an assumption about the driver
+(the model's): the phone's run checks it.
 
 **Vsync off, uncapped.** With vsync off and the frame rate uncapped (the timer path, no FIFO lock,
 the render thread on: `pace_rt_as_made`) the pictures go as they are made, as on a PC with vsync

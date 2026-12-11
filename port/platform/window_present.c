@@ -1545,7 +1545,11 @@ double window_block_game_fps(double sec)
 }
 
 /* The present's wait read as the GPU's (pace_policy.h PaceRtAsk.presentGpu):
-   OpenGL, whose swap the render thread makes inside its job, the driver
+   the OpenGL library's two backends, OpenGL and OpenGL ES (rhi_backend_is_gl:
+   the reading was taken on desktop OpenGL alone at first, so the Pixel 4 XL's
+   OpenGL ES planned every further picture's reads after the picture before's
+   fence and showed 37 a second where its times allow 45.6), whose swap the
+   render thread makes inside its job, the driver
    holding it while the GPU has the picture before (the Pixel 4 XL's swaps
    took 10 to 70 ms where its GPU was the limit, 37 to 103 ms a picture; 0.6
    ms in play at 25 ms a picture), the wait the
@@ -1555,7 +1559,8 @@ double window_block_game_fps(double sec)
 static bool rt_present_gpu(void)
 {
     static int s_off = -1, s_said;
-    const bool gl = rhi_backend() == RHI_BACKEND_OPENGL;
+    const RhiBackendKind kind = rhi_backend();
+    const bool gl = rhi_backend_is_gl(kind);
 
     if (s_off < 0) {
         s_off = 0;
@@ -1580,11 +1585,13 @@ static bool rt_present_gpu(void)
         }
 #endif
         if (!s_off) {
-            fprintf(stderr, "window: step rule: OpenGL: the swap's wait read as the GPU's on the "
-                            "picture before, which the slot ahead's plan holds (no further present "
-                            "held as the presents behind for it); with no submit thread the "
-                            "pipe's newer GPU end pulled back at each idle ask to the job's end "
-                            "and the GPU's longest picture lately\n");
+            fprintf(stderr,
+                    "window: step rule: %s: the swap's wait read as the GPU's on the picture "
+                    "before, which the slot ahead's plan holds (no further present held as the "
+                    "presents behind for it); with no submit thread the pipe's newer GPU end "
+                    "pulled back at each idle ask to the job's end and the GPU's longest picture "
+                    "lately\n",
+                    rhi_backend_kind_name(kind));
         }
     }
     return gl && !s_off;
