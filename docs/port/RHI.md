@@ -2163,7 +2163,10 @@ backends do. The swap interval is the vsync (1, or 0): `rhi_present_mode_name` s
 `immediate`. `rhi_present_shown` is false for a minimised or hidden window. `rhi_release_surface`
 drops the backbuffer and keeps the context; `rhi_recreate_surface` makes the same context current on
 the window again, so nothing made on it is lost. Creation logs
-`rhi_gl: swapchain WxH: an RGBA8 texture blitted to the window, swap interval N`.
+`rhi_gl: swapchain WxH: an RGBA8 texture blitted to the window, swap interval N`. After each swap
+interval asked (the swapchain made, vsync changed) `SDL_GL_GetSwapInterval` is read back and
+logged when the interval asked, SDL's answer or the interval read differs from the last line's:
+`rhi_gl: swap interval 1 asked: taken; the interval in force 1`.
 
 **Limits**: dual-source blending where `GL_MAX_DUAL_SOURCE_DRAW_BUFFERS` is at least 1;
 `msaaCounts` the counts `glGetInternalformativ` gives for RGBA8, RGBA8UI and `GL_DEPTH32F_STENCIL8`

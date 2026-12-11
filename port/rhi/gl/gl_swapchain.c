@@ -13,15 +13,18 @@
 static uint32_t s_resizeLines;
 static void gl_swap_peek(int ww, int wh);
 static void gl_swap_peek_end(void);
+static void gl_swap_interval_note(int asked, bool took);
 
 static void gl_swap_interval(bool vsync)
 {
-    if (!SDL_GL_SetSwapInterval(vsync ? 1 : 0)) {
+    const bool took = SDL_GL_SetSwapInterval(vsync ? 1 : 0);
+    if (!took) {
         static uint32_t s_failed;
         if (gl_log_rate(&s_failed)) {
             GL_LOG("swap interval %d not taken (%s)", vsync ? 1 : 0, SDL_GetError());
         }
     }
+    gl_swap_interval_note(vsync ? 1 : 0, took);
 }
 
 bool gl_swapchain_create(uint32_t w, uint32_t h, bool vsync)
@@ -657,5 +660,39 @@ static void gl_swap_peek_end(void)
     if (s_pk.tex.id) {
         rhi_destroy_texture(s_pk.tex);
         s_pk.tex.id = 0;
+    }
+}
+
+/* The swap interval in force after each change asked (SDL_GL_GetSwapInterval
+   after SDL_GL_SetSwapInterval): a line when the interval asked, SDL's
+   answer or the interval read differ from the last line's, so a swapchain
+   made again at the same interval says nothing more (the EGL config's range
+   is the window's start line, window_gles.c) */
+static struct {
+    bool logged, took;
+    int asked, inForce;
+} s_swapNote;
+
+static void gl_swap_interval_note(int asked, bool took)
+{
+    int now = 0;
+    const bool read = SDL_GL_GetSwapInterval(&now);
+    if (!read) {
+        now = -2; /* SDL's -1 is adaptive vsync */
+    }
+    if (s_swapNote.logged && s_swapNote.asked == asked && s_swapNote.took == took &&
+        s_swapNote.inForce == now) {
+        return;
+    }
+    s_swapNote.logged = true;
+    s_swapNote.asked = asked;
+    s_swapNote.took = took;
+    s_swapNote.inForce = now;
+    if (read) {
+        GL_LOG("swap interval %d asked: %s; the interval in force %d", asked,
+               took ? "taken" : "not taken", now);
+    } else {
+        GL_LOG("swap interval %d asked: %s; the interval in force not read (%s)", asked,
+               took ? "taken" : "not taken", SDL_GetError());
     }
 }

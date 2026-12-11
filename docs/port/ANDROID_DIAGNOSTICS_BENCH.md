@@ -1085,3 +1085,14 @@ The compositor's side (whether the game's layer reaches the display as an overla
 drawn by the compositor's GPU) is read by `phone_run.py surfaceflinger` and, once in play, by
 new-game-through ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)). Why each switch and what
 the code does today: [RENDER_PERF_3.md](RENDER_PERF_3.md#the-platform-below-the-renderer).
+
+## The rate loop's lines: the tick split and the OpenGL ES swap interval
+
+Three lines a play-through at 45 shown of 30 ticks is read by, on Vulkan and OpenGL ES alike
+(the figures illustrative):
+
+| line | where, when | what it decides |
+| --- | --- | --- |
+| `window: perf ticks: stage 3 play: a tick's first pictures 300 (GPU work 30.1 ms a picture, median 30.05 ms, 298 timed; picture time 33.4 ms, median 33.35 ms, 299 with one), the pictures between ticks 150 (...); 0 shown with no alpha (...) left out; ...` | `rd_perf_tick.c` through `window_perf_rank.c`, once a 10 s block after its split lines; none in a block with no picture with an alpha ([RENDER_PERF.md](RENDER_PERF.md#the-tick-split-line)) | a tick's first picture against the pictures between ticks: GPU ms (span less the display wait) and picture ms (start to the next shown picture's) apart, so a cut on the pictures between ticks is priced at its share; `tools/phone_report.py rate` sums it per scene |
+| `window: OpenGL ES swap interval range of the EGL config: min 0, max 1 (EGL_MIN_SWAP_INTERVAL, EGL_MAX_SWAP_INTERVAL); the interval in force 1` | `window_gles.c`, once each time an OpenGL ES context comes up (the start, a switch); `eglGetConfigAttrib` through SDL's EGL loader. `... swap interval range: not read (<why>); the interval in force N` where the context is not through EGL, SDL names no config or the attributes are refused | whether the driver offers an interval of 0 (no vsync) at all: a 0 asked of a config whose min is 1 is held at 1 |
+| `rhi_gl: swap interval 1 asked: taken; the interval in force 1` | `gl_swapchain.c`, after each `SDL_GL_SetSwapInterval` (a swapchain made, vsync changed) whose interval asked, answer or interval read (`SDL_GL_GetSwapInterval`) differs from the last line's; `... not taken; ...` or `the interval in force not read (<SDL's error>)` | the interval the swaps run at after the change: with Vsync off in the settings it says whether 0 was taken |
