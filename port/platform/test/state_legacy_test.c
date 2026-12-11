@@ -368,6 +368,7 @@ int main(int argc, char **argv)
     check_table3(&d, "v0.12.0-android", "v0.11.16-843-gb25a043a05");
     check_table3(&d, "v0.12.1-android", "v0.12.0-504-g918e4ec717");
     check_table3(&d, "v0.12.2-android", "v0.12.1-150-g892ba242fc");
+    check_table3(&d, "v0.12.3-android", "v0.12.2-150-g78ab24a6c1");
     /* the merged strings (the load's literal rule): v0.12.2's table was built with its link
        map (one strings line, the release's <internal>:(.rodata.str1.1)); v0.12.1's was not */
     {
@@ -378,6 +379,13 @@ int main(int argc, char **argv)
 
         CHECK(n == 1 && lo[0] == 0x1f4fb0u && hi[0] == 0x1f4fb0u + 0x12b754u,
               "v0.12.2-android: its merged strings 0x1f4fb0-0x320704 (%d ranges: %s)", n,
+              n < 0 ? why : "");
+        /* v0.12.3's, built with its map too; v0.12.2's kept its line through the rebuild
+           without its symbol file (above) */
+        n = ico_legacy_strings(dir_read, &d, "v0.12.3-android", lo, hi, ICO_LEGACY_STRINGS_MAX, why,
+                               sizeof why);
+        CHECK(n == 1 && lo[0] == 0x204d70u && hi[0] == 0x204d70u + 0x13dd52u,
+              "v0.12.3-android: its merged strings 0x204d70-0x342ac2 (%d ranges: %s)", n,
               n < 0 ? why : "");
         CHECK(ico_legacy_strings(dir_read, &d, "v0.12.1-android", lo, hi, ICO_LEGACY_STRINGS_MAX,
                                  why, sizeof why) == 0,
