@@ -2315,7 +2315,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   pass each changes; the half count and the split point (whole triangles, a split only from 6
   triangles, its halves the draw); the vertex shaders that draw a VU mesh (`vu_main_vs`, the
   native draw's six, the plain path's, the program entries but the particles'); no account line
-  before it is armed ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced)).
+  before it is armed; the passes' count under list 3's empty row without a device (list 0's draw
+  kept, list 3's left out, a pass begun on no target, as the crack fill's own pass is, or on
+  another target ends the count, so their draws are drawn) ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced)).
 - `rd_vfetch_rows_test.c` (`rd_vfetch_rows`, CPU): the rc bench's vertex fetch rows
   (`rd_vfetch_rows.h`): the rows' names (under 96 bytes, distinct, each beginning "vfetch" and its
   letter), the scene's counts (34220 triangles, 290 draws of 118); every triangle's words (each a
