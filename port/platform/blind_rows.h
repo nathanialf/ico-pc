@@ -22,6 +22,8 @@
 
 #define ICO_BLIND_ROWS(X)                                                                          \
     X("glowhold", "the glow's chain redrawn at every present", "the tick's glow held",             \
-      rd_glow_blind_set)
+      rd_glow_blind_set)                                                                           \
+    X("tweenhold", "the shadow window drawn at every picture",                                     \
+      "the tick's shadow levels held between ticks", rd_tween_hold_blind_set)
 
 #endif /* ICO_PLATFORM_BLIND_ROWS_H */

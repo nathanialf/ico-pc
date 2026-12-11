@@ -169,6 +169,9 @@ typedef enum RdCheckId {
     RD_CHECK_VOL_EMPTY,      /* the shadow prisms that hold no scene point left out
                                 (rd_vol_empty.c): the count on SCENE, its own frame, its depth
                                 read back, the pairs' and bounds' units as they stand */
+    RD_CHECK_TWEEN_HOLD,     /* the shadow levels held between ticks (rd_tween_hold.c): its own
+                                frame on SCENE, WORK2 and the levels, drawn then held, the
+                                count's and the composites' units as they stand */
     RD_CHECK_COUNT
 } RdCheckId;
 

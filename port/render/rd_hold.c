@@ -63,6 +63,7 @@
 #include "rd_replay.h"
 #include "rd_submit.h"
 #include "rd_thread.h"
+#include "rd_tween.h"
 #include "rd_upscale.h"
 #include "rd_upscale_capture.h"
 #include "rd_vu_skin_check.h" /* the log's folder (rd__vu_skin_capture_dir) */
@@ -583,6 +584,7 @@ void rd__hold_list(Replay *r, int l)
     if (l != RD_HOLD_LIST) {
         return;
     }
+    rd__tween_list(r, l); /* the stub's copy or its draw (rd_tween_warp.c) */
     if (s_h.mode == MODE_TAKE) {
         take(r);
     } else if (s_h.mode == MODE_HELD) {
@@ -773,7 +775,8 @@ static bool emptyKeep(const RdFrame *f)
 
 const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
 {
-    countPending(); /* a take that never reached list 11 */
+    f = rd__tween_frame(f, keep, present); /* the pictures between ticks (rd_tween.h) */
+    countPending();                        /* a take that never reached list 11 */
     s_h.mode = MODE_NONE;
     s_h.skipCopy = false;
     if (sideReplay(present)) {

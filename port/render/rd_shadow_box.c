@@ -89,6 +89,7 @@
 #include "rd_comp_box.h"     /* the composites over the last measured box (rc pricing) */
 #include "rd_shadow_rects.h" /* the boxes kept per caster and per copy (rd_shadow_rects.c) */
 #include "rd_shadowres.h"    /* the shadow's levels at the scene's scale */
+#include "rd_tween.h"        /* the levels held between ticks (rd_tween_hold.c) */
 
 static int32_t floorDiv16(int32_t a)
 {
@@ -1391,6 +1392,9 @@ bool rd__shadow_box_empty_skip(const RdStateBlock *st)
     return true;
 }
 
+/* a level drawn by the tween hold's recording replay (at the file's end) */
+static void holdNote(uint32_t target, RdSbBox box, uint8_t why, const RdSbBox *r, unsigned nr);
+
 void rd__shadow_box_drawn(const RhiRect *all, const RhiRect *boxed)
 {
     if (s_rep.qOrd != g_rdStoreOrd || s_rep.qRole == ROLE_NONE) {
@@ -1403,6 +1407,11 @@ void rd__shadow_box_drawn(const RhiRect *all, const RhiRect *boxed)
         RdSbBox r[RD_SRECT_SET];
         const unsigned nr = s_rep.qWhy == RD_SB_WHY_COUNT ? rd__shadow_rects_level_get(r) : 0u;
         rd__shadow_rects_made(s_rep.qDst, g_rdStoreOrd, r, nr);
+        if (rd__tween_hold_recording()) {
+            holdNote(s_rep.qDst,
+                     s_rep.qWhy == RD_SB_WHY_COUNT ? s_rep.qBox : (RdSbBox){0, 0, 0, 0, 1},
+                     s_rep.qWhy, r, nr);
+        }
     } else if (boxed) {
         g_rdPerf.shadowBoxComposites++;
         g_rdPerf.shadowBoxEmpty += boxed->w == 0 || boxed->h == 0;
@@ -1530,4 +1539,72 @@ void rd__shadow_box_clip_stats(char *out, size_t size)
              : s_clip.lastOn    ? "on"
                                 : "off",
              s_clip.lastTexels, s_clip.lastVtxTexels);
+}
+
+/* ------------------------------------------------- the levels held between ticks
+ * (rd_tween.h, rd_tween_hold.c): each level's box, its reason and its
+ * rectangles as the recording replay (a tick's first picture) drew them,
+ * given again to a held replay's level sprite, which draws nothing, at its
+ * own ordinal: its composites find the box their level's producer left
+ * (madeFind) and its rectangles (rd__shadow_rects_find), as if it were
+ * drawn there */
+#define SB_HOLD 8
+
+static struct {
+    unsigned n;
+
+    struct {
+        uint32_t target;
+        RdSbBox box;
+        uint8_t why;
+        unsigned nr;
+        RdSbBox r[RD_SRECT_SET];
+    } lv[SB_HOLD];
+} s_hold;
+
+static void holdNote(uint32_t target, RdSbBox box, uint8_t why, const RdSbBox *r, unsigned nr)
+{
+    unsigned i = 0;
+    while (i < s_hold.n && s_hold.lv[i].target != target) {
+        i++;
+    }
+    if (i == SB_HOLD) {
+        return; /* never: a window draws three levels */
+    }
+    s_hold.n += i == s_hold.n;
+    s_hold.lv[i].target = target;
+    s_hold.lv[i].box = box;
+    s_hold.lv[i].why = why;
+    s_hold.lv[i].nr = nr < RD_SRECT_SET ? nr : RD_SRECT_SET;
+    if (s_hold.lv[i].nr) {
+        memcpy(s_hold.lv[i].r, r, s_hold.lv[i].nr * sizeof(RdSbBox));
+    }
+}
+
+void rd__shadow_box_hold_forget(void)
+{
+    s_hold.n = 0;
+}
+
+unsigned rd__shadow_box_hold_count(void)
+{
+    return s_hold.n;
+}
+
+bool rd__shadow_box_hold_level(uint32_t target, bool empty)
+{
+    for (unsigned i = 0; i < s_hold.n; i++) {
+        if (s_hold.lv[i].target != target) {
+            continue;
+        }
+        if (empty) {
+            madeAdd(target, (RdSbBox){0, 0, 0, 0, 1}, RD_SB_WHY_COUNT);
+            rd__shadow_rects_made(target, g_rdStoreOrd, NULL, 0);
+            return true;
+        }
+        madeAdd(target, s_hold.lv[i].box, s_hold.lv[i].why);
+        rd__shadow_rects_made(target, g_rdStoreOrd, s_hold.lv[i].r, s_hold.lv[i].nr);
+        return true;
+    }
+    return false;
 }

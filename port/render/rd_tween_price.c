@@ -18,6 +18,7 @@
 
 #include "rd_internal.h"
 #include "rd_price_env.h"
+#include "rd_tween.h" /* rd__tween_note */
 
 /* the list the shadow window is drawn in (the cost split's "list 3" rows) */
 #define RD_TWEEN_LIST 3
@@ -89,8 +90,11 @@ static struct {
 
 unsigned rd__tween_price(RdFrame *f, int firstOfTick)
 {
+    rd__tween_note(f, firstOfTick); /* the hold and the stub act at its replay (rd_tween.h) */
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-    if (!f || !rd__price_tween_takes(rd__price_tween_shadow(), firstOfTick, (int)f->keep, true)) {
+    const int mode =
+        rd__price_tween_shadow() == RD_TWEEN_SHADOW_SKIP ? RD_TWEEN_SHADOW_SKIP : RD_TWEEN_OFF;
+    if (!f || !rd__price_tween_takes(mode, firstOfTick, (int)f->keep, true)) {
         return 0;
     }
     const uint32_t n = skipShadow(f);

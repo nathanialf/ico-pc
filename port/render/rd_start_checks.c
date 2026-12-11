@@ -73,6 +73,7 @@
 #include "rd_volume_bounds.h"
 #include "rd_volume_zfail.h"
 #include "rd_vol_empty.h"
+#include "rd_tween.h" /* the shadow levels held between ticks */
 #include "rd_volume_pairs.h"
 #include "rd_fog_ztest.h"
 
@@ -218,6 +219,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             "the fog's Z test by the depth test", false},
     [RD_CHECK_VOL_EMPTY] = {"vol empty", NULL, rd__vol_empty_selftest,
                             "the shadow prisms that hold no scene point left out", false},
+    [RD_CHECK_TWEEN_HOLD] = {"tween hold", NULL, rd__tween_hold_selftest,
+                             "the shadow levels held between ticks", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

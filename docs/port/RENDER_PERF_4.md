@@ -1052,3 +1052,91 @@ measure, frame F: S strips, P prisms, C closed, E hold no scene point, T texels 
 F: E of P prisms, T of N triangles left out (reported once)`; each 10 s where it is on, `window:
 prisms that hold no scene point: D of S strips drawn without some prisms (E prisms, T triangles left
 out); M strips measured`.
+
+## The pictures between ticks: the held shadow levels and the stub warp
+
+**The account.** At 45 pictures shown of 30 ticks a second, two ticks (66.7 ms) hold three pictures:
+a tick's first picture twice (T) and one picture between ticks (B), so the GPU's work for the pair
+is 2T + B. The Pixel 4 XL's Vulkan play-through at Enhanced (motion blur and softening off, Frame
+rate 60), from the 10 s `perf ticks` and `step rule` lines, the blocks' GPU work a picture (mean,
+the median of the blocks' medians in brackets):
+
+| scene | T ms | B ms | B / T | B a second | shown | 2T + B ms |
+|---|---|---|---:|---:|---:|---:|
+| lamps (stage 1) | 31.1 (33.50) | 25.4 (26.45) | 0.82 | 3.2 | 32.1 | 87.6 |
+| stage 42 | 26.4 (28.15) | 20.4 (27.35) | 0.77 | 9.0 | 39.6 | 73.2 |
+| stage 40 | 25.3 (24.75) | 20.7 (20.65) | 0.82 | 11.1 | 40.9 | 71.3 |
+| the first room, letterboxed | 24.7 (25.15) | 23.4 (23.45) | 0.95 | 8.5 | 43.0 | 72.8 |
+| stage 43 | 22.7 (22.10) | 22.1 (21.90) | 0.97 | 11.9 | 43.4 | 67.5 |
+| stage 45 | 21.6 (20.90) | 19.4 (19.75) | 0.90 | 16.1 | 46.2 | 62.6 |
+| stage 41 | 21.0 (20.10) | 19.7 (20.00) | 0.94 | 16.7 | 48.0 | 61.7 |
+| the first room in play | 18.7 (18.75) | 18.6 (18.65) | 0.99 | 21.3 | 52.4 | 56.0 |
+
+Every block of those scenes is GPU-bound (the `perf scene` line), and the step rule's held
+pictures between ticks were held by the GPU's pipe (the submit thread busy with the picture before,
+or the GPU's slot fence), almost never by the measured reads or the interpolation: the rule holds a
+picture between ticks because the GPU cannot fit it before the next tick, not one it could show.
+The scenes under 45 are those whose 2T + B passes 66.7 ms. B is nearly as dear as T because a
+picture between ticks replays the whole frame (rd_interp.c): only the glow can be held (Original's
+Glow between frames), and the shadow window alone priced 0.7 to 3.8 ms of B
+(`ICO_RD_TWEEN_SHADOW=skip`'s run against its twin: stage 43 22.2 to 18.6, stage 45 19.2 to 16.2,
+the letterboxed room 23.5 to 19.7, stage 40 21.0 to 19.0, stage 42 20.4 to 19.1, play 18.7 to
+17.7).
+
+**The held shadow levels** (`ICO_RD_TWEEN_SHADOW=hold`, `rd_tween_hold.c`; off by default, in
+every build and dormant: a release candidate's environment or the replay tool's words turn it on).
+A tick's first picture draws list 3's window as ever and notes each level's box, reason and
+rectangles as it draws them (`rd_shadow_box.c`); the fine levels above 1x stay in their own
+textures (`rd_shadowres.c`). A later picture of the tick whose camera (its view and projection) is
+the first picture's to the bit draws a copy of the frame with list 3's reset and volumes as RDC_NOP;
+at the replay the count does nothing (`rd_no_volume.c`'s resolve), each level sprite draws nothing
+and leaves the first picture's box and rectangles at its own ordinal, and the composites draw as
+ever over those boxes, reading the levels the first picture left (`rd__shadow_fine` takes that
+replay's). Refused, the window drawn, without the first picture's record of this tick or with
+another replay since it, under a camera that moved, in a frame with more than one window or a level
+written outside list 3, and where the self-test failed. `hold-any` holds under a moving camera too
+(the measure of what a moving camera would show: every shadow then lags the camera by the
+picture's share of a tick; a moving camera would need the levels re-projected, which they cannot
+be from a screen-space blur, or the window drawn).
+
+The start-up self-test (`RD_CHECK_TWEEN_HOLD`, run in a release candidate's build and where the
+switch asks; again at a new SCENE size) draws a frame of its own (a grey SCENE, three rectangles
+counted into WORK2 with SCENE's depth, the three level sprites, the three composites under the
+game's TEST and ALPHA with DATE) as a tick's first picture, then held, and compares SCENE byte for
+byte; `hold-sabotage` gives the held levels empty boxes, so it must fail. On the committed fixtures
+(`port/render/test/fixtures/lists/tween.txt`) a still tick is the same bytes held and drawn; at the
+phone's setting (3040x1440, `tools/png_flip.py` at 110.70 pixels a degree, every second pixel), the
+last picture between ticks against the window drawn: the phone's second play pair of fixtures
+after its tick before (the camera still, casters moving) mean 0.0002, 99th percentile 0.0006, max 0.4915, 0.046 % of pixels
+over 0.1; `fx-gate` after its tick before with `hold-any` (the camera moving) mean 0.0004, 99th
+percentile 0.0027, max 0.6422, 0.109 % over 0.1. The fixtures' textures are patterns, not the
+game's; the gate's calibration rows are not measured yet (PICTURE_GATE.md), so these are no
+verdict. The blind test's row is `tweenhold`.
+
+**The stub warp** (`ICO_RD_TWEEN_WARP=stub`, `rd_tween_warp.c`, `tween_warp_ps`; a price, the
+picture wrong wherever something but the camera moved). A tick's first picture ends SCENE's pass at
+list 11's start and copies SCENE's colour and depth (`rd__depth_copy_take`); a later picture of the
+tick replays lists 0-10 as RDC_NOP and draws SCENE from the copy by one full-size pass: each pixel
+reads the copy's depth at its own place, goes through this picture's world-to-GS-screen matrix back
+to the world and through the copy's to the copy (`rd_tween_warp_matrix`), and samples the copy's
+colour there; then lists 11-12 and the present as ever. On a still tick the warp reads the copy
+where each pixel is and the pictures are the bytes of the replay. On `fx-gate` after its tick before
+(the camera moving), the last picture between ticks against the replay: FLIP mean 0.0018, 99th
+percentile 0.0488, max 0.8033, 0.476 % over 0.1; on the phone's second play pair (the camera
+still, objects moving) mean 0.0030, 99th percentile 0.0849, max 0.9067, 0.842 % over 0.1. The first picture pays
+the pass's end and the two copies (`RD_TWEEN_TOOK_TAKE` in its record).
+
+What a shippable warp would still need, none of it built or priced: the objects' own motion (per
+draw, rd_velocity.c's pairs give it, a forward splat or a motion-vector pass); the fog's sheets,
+the halos and the particles drawn fresh over the warped scene rather than re-projected with what
+lies behind them; disocclusion filled (the pixels the copy never saw: a second layer, or the
+previous tick's picture, or redrawing those tiles); the depth read where the point was, not where
+the pixel is (the backward warp's error at depth edges); SCENE's depth for list 11's draws that
+test it; the Full pixel crop and the extended frame's columns in the screen mapping; the 2D layer
+already drawn fresh on top (lists 11-12 are replayed as now).
+
+The lines: the units' once-lines (`rd: tween hold: ...`, `rd: tween warp: ...`), the clause on
+the interpolation's 250-frame beat (`rd: interp: between ticks; tween hold: ...; tween warp:
+...`), and the perf ticks line's pricing clause, whose picture time spread per side shows whether
+the pacing alternates a dear first picture and a cheap one evenly
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-rate-loops-lines-the-tick-split-and-the-opengl-es-swap-interval)).
