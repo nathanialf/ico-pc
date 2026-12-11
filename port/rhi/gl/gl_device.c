@@ -1370,6 +1370,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
     GL_LOG("bind cache: %s", rhi_bind_cache_words());
     g_gl.initialised = true;
     gl_cmd_init();
+    gl_es_read_copy_test(); /* OpenGL ES: copies into read-back buffers (gl_es_readcopy.c) */
     if (g_gl.window) {
         int pw = 0, ph = 0;
         SDL_GetWindowSizeInPixels(g_gl.window, &pw, &ph);
@@ -1465,6 +1466,7 @@ void rhi_shutdown(void)
         if (g_gl.initialised) {
             gl_cmd_shutdown();
             gl_es_read_shutdown(); /* nothing made on desktop OpenGL */
+            gl_es_read_copy_shutdown();
         }
         gl_swapchain_destroy();
         for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {

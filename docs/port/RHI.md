@@ -2202,6 +2202,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_UPLOAD_TRIAL` | OpenGL ES: the texture uploads' measured form from this present on, over 8 uploads in place of 64 (`rd_gles_ab_upload`) |
 | `ICO_GL_FAKE_INVALIDATE=clear-loads` | OpenGL ES and OpenGL: a pass's DONT_CARE loads cleared to values no picture holds instead of invalidated, as a tile-based GPU leaves the pixels no draw writes |
 | `ICO_GL_FAKE_RECORD_STALE` | OpenGL ES: 1 leaves out one picture's copies in the record copy self-test's arm without a barrier, so it reads an older picture's values and the run takes the barrier (`rhi_gles_record_copy_stale`) |
+| `ICO_GL_FAKE_READ_COPY_BAD` | OpenGL ES: 1 flips the lowest bit of every word the read copy's compute dispatch writes, so its start-up self-test finds the bytes wrong and the copies into read-back buffers keep `glReadPixels` (`rhi_gles_read_copy_bad`, [BACKENDS.md](BACKENDS.md)) |
 | `ICO_GL_FAKE_STORAGE_STALE` | OpenGL ES: 1 leaves out the storage read self-test's third round of writes, so it reads the wrapped segment's older values (`rhi_gles_storage_read_stale`) |
 | `ICO_GL_FAKE_TEX_BUSY` | OpenGL ES: 1 takes every texture used in the frames in flight as busy, so its uploads go into another storage (`rhi_gles_tex_busy`, [BACKENDS.md](BACKENDS.md)) |
 | `ICO_GL_FAKE_DRAW_CLOCK` | OpenGL ES: 1 takes the draw clock on in any build, at every frame slot's turn (`rhi_gles_draw_clock`, [BACKENDS.md](BACKENDS.md)) |
@@ -2209,6 +2210,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_RHI_GL_STENCIL_MODE` | OpenGL ES: 0 keeps the stencil read off where there is no texture view (the seven draws of the shadow count), in place of the texture's own stencil mode (`rhi_gles_stencil_view_refused_mode_off`, [BACKENDS.md](BACKENDS.md)) |
 | `ICO_GL_FAKE_BUSY_WAIT_MS` | OpenGL ES: each upload kept in place into a busy texture waits this many ms, the device's wait (`rhi_gles_tex_busy_off`) |
 | `ICO_RHI_GL_TEX_RENAME` | OpenGL ES: 0 keeps every upload into a busy texture in place (a release candidate's A/B of `gl_tex_rename`) |
+| `ICO_RHI_GL_READ_COPY` | OpenGL ES: 0 copies RGBA8 colour into read-back buffers by `glReadPixels` into a pixel pack buffer, not by the compute dispatch (a release candidate's A/B, [BACKENDS.md](BACKENDS.md)) |
 | `ICO_RHI_GL_LOCAL_READ` | OpenGL ES: 0 keeps the local read off before its self-test; `noncoherent` takes the Qualcomm non-coherent fetch with its barrier (a release candidate's A/B) |
 | `ICO_RHI_GL_TEXT_FIX` | OpenGL ES: `fetch`, `mix` or `both` rewrites every text's constant-offset fetches, integer `mix` or both before the compile (a release candidate's A/B) |
 | `ICO_RHI_GL_SWAP_PEEK` | OpenGL and OpenGL ES: `N[,P]` reads N presents as sent to the swap every P s and logs each as 64x36 cells (a release candidate's diagnosis, `rhi_gles_swap_peek`) |

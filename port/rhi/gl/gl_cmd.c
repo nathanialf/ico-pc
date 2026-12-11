@@ -1964,6 +1964,13 @@ static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region,
         glf.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         return true;
     }
+    /* RGBA8 into a read-back buffer: a compute dispatch, nothing on the CPU
+       waits for it (gl_es_readcopy.c); the texture read by this picture's
+       GPU work, as a draw's sampling (gl_tex_rename) */
+    if (!fm->depth && gl_es_read_copy(t, region, db, dstOffset, rowPitch)) {
+        t->esReadFrame = g_gl.frameIndex + 1u;
+        return true;
+    }
     GlTexture *const one[1] = {t};
     const GLuint fbo = fm->depth
                            ? gl_fbo_get(NULL, 0, t, t->width, t->height, what, "nothing copied")
@@ -2354,6 +2361,7 @@ void gl_calls_picture(void)
            (double)s_calls.worstBytes / 1024.0, s_calls.worstW, s_calls.worstH,
            s_calls.worstName[0] ? ", texture " : "", s_calls.worstName);
     gl_calls_names_line(pics);
+    gl_es_read_names_line(pics); /* the read-backs by source texture (gl_es_readcopy.c) */
     gl_passes_line(pics);
     gl_tex_rename_line(pics, "a picture's mean");
     gl_binds_line(pics);
@@ -2391,7 +2399,9 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
                                     uint32_t rowPitch)
 {
     const uint64_t t = gl_calls_begin();
+    const uint64_t c0 = gl_es_read_cpu0();
     gl_copy_texture_to_buffer_body(cl, src, aspect, region, dst, dstOffset, rowPitch);
+    gl_es_read_note(src, t, c0, region.w, region.h); /* by source texture (gl_es_readcopy.c) */
     gl_calls_end(GL_CALL_READ, t);
 }
 
