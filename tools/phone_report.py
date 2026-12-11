@@ -134,7 +134,19 @@ rate: per scene of the run's log (the scene the 10 s blocks name: `stage 41
   at 2 or more, with the status changing, or with none read; and where the
   run's folder holds phone_run.py's run-manifest.txt, its cool-down gate's
   words and the thermal figures at the start and the end (STARTED WARM in
-  capitals when the gate gave up).
+  capitals when the gate gave up), and the Graphics API its start named
+  with the one --expect-api asked.  Then, per scene, its shown pictures
+  split between a tick's first picture and the pictures between ticks (the
+  block's `perf ticks` line, port/render/rd_perf_tick.c; a scene whose
+  blocks have none, Original's one picture a tick or a build before the line, shows
+  `-`): each side's pictures, GPU ms (GPU work: the timed pictures' GPU span
+  less the display wait, the scene line's G; mean weighted by the timed
+  count, and the median of the blocks' medians) and picture ms (picture
+  time on the game's clock, from a picture's replay start to the next
+  shown picture's: mean weighted by the pictures with one, and the median
+  of the blocks' medians), and the shown pictures with no alpha (keep
+  frames, a tick's picture with none between) left out.  At 45 shown of 30
+  ticks a second a picture's mean is (2 first + 1 between) / 3.
 rate-compare: two runs' rate views side by side, per scene (by its name,
   A's order then B's own): the blocks' mean shown a second, the median of
   the blocks' GPU ms, the pictures drawn anew's GPU ms, the thermal status
@@ -1699,6 +1711,13 @@ R_LOAD_REQ = re.compile(r"^ico_pc: \[[^\]]*\] stage switch request: stage (\d+)"
 R_LOAD_DONE = re.compile(r"^game: stage: tick \d+, stage (\d+) ")
 # the release's bar: shown at least this share of the time-weighted allowed
 RATE_SHARE = 0.9
+# the block's tick split line (port/render/rd_perf_tick.c): each side's
+# pictures and their parenthesis, the pictures with no alpha
+R_TICKS = re.compile(r"^window: perf ticks: .*?: a tick's first pictures (\d+) \(([^)]*)\), "
+                     r"the pictures between ticks (\d+) \(([^)]*)\); (\d+) shown with no alpha")
+R_TICKS_GPU = re.compile(r"GPU work ([\d.]+) ms a picture, median ([\d.]+) ms, (\d+) timed")
+R_TICKS_PIC = re.compile(r"picture time ([\d.]+) ms, median ([\d.]+) ms, (\d+) with one")
+TICK_SIDES = ("first", "between")
 
 
 def load_spans(lines):
@@ -1807,6 +1826,63 @@ def block_keep(lines, first, last):
                              min(max((n * g_hi - fn * lo) / k, 0.0), cap))
         d["full"] = (lo, hi)
     return d
+
+
+def tick_side(n, text):
+    """one side of a perf ticks line: its pictures, the GPU work's mean,
+    median and timed count (GPU ms) and the picture time's mean, median and
+    count (picture ms); None where the side says it has none"""
+    d = {"n": int(n), "gpu": None, "gpu_median": None, "gpu_n": 0, "pic": None,
+         "pic_median": None, "pic_n": 0}
+    m = R_TICKS_GPU.search(text)
+    if m:
+        d["gpu"], d["gpu_median"], d["gpu_n"] = float(m.group(1)), float(m.group(2)), \
+            int(m.group(3))
+    m = R_TICKS_PIC.search(text)
+    if m:
+        d["pic"], d["pic_median"], d["pic_n"] = float(m.group(1)), float(m.group(2)), \
+            int(m.group(3))
+    return d
+
+
+def block_ticks(lines, first, last):
+    """a block's perf ticks line from its lines first .. last (1-based, as
+    block_keep): {"first": side, "between": side, "no_alpha": n}, None
+    without the line"""
+    for line in lines[first - 1:last]:
+        if line.startswith("window: perf ticks: "):
+            m = R_TICKS.match(line)
+            if m:
+                return {"first": tick_side(m.group(1), m.group(2)),
+                        "between": tick_side(m.group(3), m.group(4)),
+                        "no_alpha": int(m.group(5))}
+    return None
+
+
+def ticks_scene(rows):
+    """a scene's tick split over its blocks' perf ticks lines: per side the
+    pictures, the GPU ms mean weighted by the timed count and the median of
+    the blocks' medians, the picture ms the same over the pictures with one;
+    the pictures with no alpha; None when no block has the line"""
+    ts = [r["ticks"] for r in rows if r.get("ticks")]
+    if not ts:
+        return None
+    out = {"blocks": len(ts), "no_alpha": sum(t["no_alpha"] for t in ts)}
+    for side in TICK_SIDES:
+        xs = [t[side] for t in ts]
+        gn = sum(x["gpu_n"] for x in xs if x["gpu"] is not None)
+        pn = sum(x["pic_n"] for x in xs if x["pic"] is not None)
+        gm = [x["gpu_median"] for x in xs if x["gpu_median"] is not None]
+        pm = [x["pic_median"] for x in xs if x["pic_median"] is not None]
+        out[side] = {
+            "n": sum(x["n"] for x in xs),
+            "gpu": sum(x["gpu"] * x["gpu_n"] for x in xs if x["gpu"] is not None) / gn
+            if gn else None,
+            "gpu_median": med(gm) if gm else None, "gpu_n": gn,
+            "pic": sum(x["pic"] * x["pic_n"] for x in xs if x["pic"] is not None) / pn
+            if pn else None,
+            "pic_median": med(pm) if pm else None, "pic_n": pn}
+    return out
 
 
 def tw_allow(asked, seconds, keep, full, cpu_allow):
@@ -1969,6 +2045,7 @@ def scene_rate_data(run, target=RATE_TARGET):
         kd = block_keep(lines, b.line, nxt)
         kd["load"] = any(a <= b.line and e > prev for a, e in loads)
         kd["thermal"] = block_thermal(lines, b.line, nxt)
+        kd["ticks"] = block_ticks(lines, b.line, nxt)
         all_th.append(kd["thermal"])
         keepd[b.line] = kd
         if b.line in after or any(a < b.line <= e for a, e in spans):
@@ -2012,7 +2089,8 @@ def scene_rate_data(run, target=RATE_TARGET):
                          "gpu": kd["gpu"], "full": kd["full"], "full_median": kd["full_median"],
                          "keep_gpu": kd["keep_gpu"], "source": kd["source"],
                          "cpu_allow": kd["cpu_allow"], "allow": b.scene_allow, "tw": tw,
-                         "ratio": ratio, "short": judge(ratio, RATE_SHARE, False)})
+                         "ratio": ratio, "short": judge(ratio, RATE_SHARE, False),
+                         "ticks": kd["ticks"]})
         # the scene's: pictures over all its blocks; the full pictures' mean
         # weighted by their count, the time-weighted allowed rate as the
         # pictures all its blocks allowed over their seconds
@@ -2056,7 +2134,7 @@ def scene_rate_data(run, target=RATE_TARGET):
                        "tw": tw, "ratio": ratio,
                        "rate_verdict": judge(ratio, RATE_SHARE, False),
                        "short_blocks": sum(1 for r in rows if r["short"] == "NOT"),
-                       "rows": rows})
+                       "ticks": ticks_scene(rows), "rows": rows})
     missing = [s for s in scenes if s["judged"] and not s["holds"]]
     js = [s for s in scenes if s["judged"]]
     groups = {}
@@ -2097,6 +2175,9 @@ def render_scene_rate(d):
                  % ("STARTED WARM: " if rm.get("started_warm") == "1" else "", RUN_MANIFEST,
                     rm["cool_gate"], rm.get("thermal_start", "not recorded"),
                     rm.get("thermal_end", "not recorded")))
+    if rm.get("api"):
+        o.append("Graphics API at the start: %s (phone_run.py's %s; expected: %s)"
+                 % (rm["api"], RUN_MANIFEST, rm.get("api_expected", "not recorded")))
     if d["left_out"]:
         o.append("%d blocks left out: inside one of the %d bench runs or the block after one"
                  % (d["left_out"], d["bench_runs"]))
@@ -2141,6 +2222,32 @@ def render_scene_rate(d):
              "the rate asked, 1000 / the full pictures' GPU ms and the CPU's part of the rate "
              "clause); a-b: a range where the log gives the full pictures' mean only between "
              "bounds; - not in the log)")
+    o.append("")
+    o.append("-- a tick's first pictures and the pictures between ticks, per scene (the blocks' "
+             "`perf ticks` lines)")
+    o.append("  %-*s %6s | %6s %8s %8s %8s %8s | %6s %8s %8s %8s %8s | %8s" % (
+        w, "scene", "blocks", "first", "GPU ms", "GPU md", "pic ms", "pic md", "betw",
+        "GPU ms", "GPU md", "pic ms", "pic md", "no alpha"))
+    for x in d["scenes"]:
+        t = x["ticks"]
+        if t is None:
+            o.append("  %-*s %6s | %s" % (w, x["scene"], "-", "no perf ticks line"))
+            continue
+        cells = []
+        for side in TICK_SIDES:
+            sd = t[side]
+            cells.append("%6d %8s %8s %8s %8s" % (sd["n"], f1(sd["gpu"]), f2(sd["gpu_median"]),
+                                                   f1(sd["pic"]), f2(sd["pic_median"])))
+        o.append("  %-*s %6d | %s | %s | %8d" % (w, x["scene"], t["blocks"], cells[0], cells[1],
+                                                 t["no_alpha"]))
+    o.append("(first: a tick's first pictures; betw: the pictures between ticks; GPU ms / GPU "
+             "md: GPU work, the timed pictures' GPU span less the display wait (the scene line's "
+             "G), their mean weighted by the timed count and the median of the blocks' medians; "
+             "pic ms / pic md: picture time on the game's clock, from a picture's replay start to "
+             "the next shown picture's, the same over the pictures with one (1000 / the mean "
+             "over both sides is the shown rate); no alpha: shown pictures left out (keep frames, "
+             "a tick's picture with none between); at 45 shown of 30 ticks a second a picture's "
+             "mean is (2 first + 1 between) / 3)")
     o.append("")
     o.append("-- per 10 s block (its `N presents` line)")
     o.append("  %7s %6s %-5s %-4s %5s %9s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (

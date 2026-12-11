@@ -902,6 +902,7 @@ rd_perf_more 0.00
 rd_perf_rank 0.00
 rd_perf_rare 0.00
 rd_perf_split 0.00
+rd_perf_tick 0.01  # estimate: a CPU unit test of one line over made-up records (0.001 s local, PHONETOOLS2, by hand)
 rd_perf_vk10 103.75
 rd_perf_vk11 45.80
 rd_perf_vk11s 181.11
