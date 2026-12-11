@@ -991,7 +991,8 @@ const char *ico_opt_yorda_look_name(int type)
    ICO_BUTTON_PICTURES_* */
 static int s_button_pictures = -2;
 static const char *const kButtonPicturesNames[ICO_BUTTON_PICTURES_COUNT] = {
-    "playstation", "xbox", "nintendo", "wii_classic"};
+    "playstation", "xbox",      "nintendo",   "wii_classic", "gamecube",  "joycon",
+    "ouya",        "dreamcast", "first_xbox", "psp_vita",    "wii_remote"};
 
 int ico_opt_button_pictures(void)
 {
@@ -1007,7 +1008,8 @@ int ico_opt_button_pictures(void)
         if (s_button_pictures == ICO_BUTTON_PICTURES_AUTO && v != NULL && strcmp(v, "auto") != 0) {
             fprintf(stderr,
                     "options: [input] button_pictures = \"%s\" is not one of auto, playstation, "
-                    "xbox, nintendo, wii_classic: auto\n",
+                    "xbox, nintendo, wii_classic, gamecube, joycon, ouya, dreamcast, first_xbox, "
+                    "psp_vita, wii_remote: auto\n",
                     v);
         }
     }

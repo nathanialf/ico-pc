@@ -12,11 +12,32 @@ by the PlayStation 2 button whose place each one takes:
   nintendo/     cross B, circle A, square Y, triangle X,
                 l1 L, r1 R, l2 ZL, r2 ZR, l3 LS, r3 RS
   wii_classic/  cross b, circle a, square y, triangle x,
-                l1 L, r1 R, l2 ZL, r2 ZR
+                l1 L, r1 R, l2 Zl, r2 Zr
                 (no l3 or r3: that controller has no stick buttons)
 
 The LS and RS pictures (l3.svg, r3.svg, the same two files in xbox/ and
-nintendo/) were added in November 2026 from the same issue.
+nintendo/) were added in November 2026 from the same issue. The Wii
+Classic Controller's l2 and r2 were the ZL and ZR files until the
+contributor's lowercase Zl and Zr replaced them (December 2026).
+
+From the same issue (December 2026), sets for more controllers, each with
+the files its controller has a picture for; a button a set has no file
+for shows the PlayStation picture:
+
+  gamecube/     cross A, circle X, square B, triangle Y,
+                r1 Z, l2 L, r2 R (L and R the Nintendo set's l1 and r1
+                files)
+  joycon/       a single Joy-Con held sideways: cross, circle, square,
+                triangle the four dots with the bottom, right, left or
+                top one lit, l1 SL, r1 SR, l3 the stick button
+  ouya/         cross O, circle A, square U, triangle Y
+  dreamcast/    cross A, circle B, square X, triangle Y
+  first_xbox/   cross A, circle B, square X, triangle Y (the Xbox set's
+                files), l1 White, r1 Black, l2 LT, r2 RT, l3 LS, r3 RS
+                (the Xbox set's files)
+  psp_vita/     l1 L, r1 R
+  wii_remote/   a Wii Remote with a Nunchuk: cross A, circle B, square 1,
+                triangle 2, l1 C, l2 Z (the Nunchuk's)
 
   stages/       l_full, r_full: the pictures of a trigger pulled all the
                 way (L2 and R2 at their full-pull stage), on any controller
@@ -25,6 +46,7 @@ Drawn by MesaBlack for ICO PC and contributed in
 https://github.com/nathanialf/ico-pc/issues/236 (December 2026). The
 files are the contributor's SVG files, unchanged.
 
-The pictures are letters and plain shapes. Xbox, Nintendo, Nintendo Switch, Wii and
-Wii U are trademarks of their owners; ICO PC is not affiliated with or
-endorsed by them.
+The pictures are letters and plain shapes. Xbox, Nintendo, Nintendo Switch, Wii,
+Wii U, GameCube, Joy-Con, Wii Remote, Nunchuk, Ouya, Dreamcast, PSP and
+PlayStation Vita are trademarks of their owners; ICO PC is not affiliated
+with or endorsed by them.

@@ -376,7 +376,7 @@ with Igor Chagas's Brazilian Portuguese ones (with corrections by cobra838). To 
 - braito4, for the Apple-silicon macOS app.
 - neetgon, for the second player's gamepad.
 - KClough, for the arm64 Linux build.
-- MesaBlack, for the Xbox, Nintendo and Wii Classic Controller button pictures and the pictures for a trigger pulled all the way.
+- MesaBlack, for the button pictures of the Xbox, Nintendo, Wii Classic, GameCube, Joy-Con, Ouya, Dreamcast, first Xbox, PSP/Vita and Wii Remote controllers and the pictures for a trigger pulled all the way.
 
 ### Special thanks
 

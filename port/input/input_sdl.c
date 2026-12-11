@@ -341,6 +341,15 @@ static void open_pad(SDL_JoystickID id)
     ico_pad_caps_text(&caps, capsText, sizeof(capsText));
     fprintf(stderr, "input: gamepad slot %d \"%s\" (%s)\n", slot, SDL_GetGamepadName(s_pad[slot]),
             capsText);
+    {
+        const int type = (int)SDL_GetGamepadType(pad);
+        const int kind = ico_pad_kind_of_sdl_type(type);
+        /* once a pad: the pictures Auto shows when it is pressed, and why */
+        fprintf(stderr,
+                "input: gamepad slot %d: Auto button pictures %s (SDL gamepad type %s, kind %s)\n",
+                slot, ico_pad_kind_pictures_name(kind), ico_pad_sdl_type_name(type),
+                ico_pad_kind_name(kind));
+    }
 }
 
 void ico_input_sdl_open_pads(void)

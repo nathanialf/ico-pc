@@ -1438,6 +1438,15 @@ static void testTouchArt(void)
                   (double)hi[gi], atLimit[gi]);
         }
     }
+    /* a set without some of the pieces (PSP/Vita: L1 and R1 only): the art
+       on those zones alone, the faces keep what PlayStation shows there
+       (the disc's picture, or the word with no sheet loaded) */
+    s_touchK = 1.0f;
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PSP_VITA);
+    touchSource(&o);
+    frame(0);
+    CHECK(ui__touch_art_zones() == (want & ((1u << ICO_TOUCH_B_L1) | (1u << ICO_TOUCH_B_R1))),
+          "PSP/Vita: the art on L1 and R1 only (%#x of %#x)", ui__touch_art_zones(), want);
     /* back at 1x with Xbox, presented again for the pixel check below */
     s_touchK = 1.0f;
     pad_glyphs_set_style(ICO_PAD_GLYPHS_XBOX);

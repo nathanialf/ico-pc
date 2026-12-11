@@ -57,8 +57,9 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
   touch screen, and plugs the live pad into libpad (`ico_input_set_live(1)`).
 - `ico_input_sdl_event(e)` takes one SDL event: keys by scancode, mouse buttons (SDL's middle
   and right swapped to the port's 2 right, 3 middle), motion, wheel, fingers, gamepad hotplug
-  (`input: gamepad slot N "<name>" (<what it can do>)`, `input: gamepad slot N "<name>"
-  removed`). Focus loss and going to the background release what is held.
+  (`input: gamepad slot N "<name>" (<what it can do>)`, then, once a connection, the button
+  pictures Auto shows for it and why: `input: gamepad slot 0: Auto button pictures GameCube (SDL
+  gamepad type gamecube, kind GameCube)`; `input: gamepad slot N "<name>" removed`). Focus loss and going to the background release what is held.
   A key whose press and release both come before the next read of the pad (in one pump: a
   quick tap when the game makes few pictures a second, or Android's injected keys, whose down
   and up come milliseconds apart) is kept down until the game's next read of port 0 after its
@@ -87,8 +88,9 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
   Button pictures setting's Auto ([UI.md](UI.md#button-pictures)): every new press of a slot's
   pad (a button, a trigger or a stick past half, as the remap screen's edges are found, per slot)
   reports the kind of that pad's `SDL_GetGamepadType`: Xbox 360, Xbox One and Steam (A B X Y in
-  the Xbox places) are Xbox, the Switch Pro Controller and a pair of Joy-Cons Nintendo, every
-  other type (PS3, PS4, PS5, standard, unknown, a single Joy-Con, GameCube) PlayStation; a key
+  the Xbox places) are Xbox, the Switch Pro Controller and a pair of Joy-Cons Nintendo, GameCube
+  GameCube, a single left or right Joy-Con Joy-Con (the Sideways Joy-Con pictures), every other
+  type (PS3, PS4, PS5, standard, unknown) PlayStation; a key
   press, a mouse button and a finger down on the touch screen report PlayStation. Before any press,
   and in the headless build, it is PlayStation. `pad_kind.h` mirrors SDL 3.4.18's
   `SDL_GamepadType` values so the mapping's test needs no SDL; `input_sdl.c` checks each with

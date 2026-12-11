@@ -4533,25 +4533,44 @@ static int padsText(const char *want)
 
 /* Controls > Button pictures (settings_pads.c): Auto's set from the
    controller pressed last (ico_input_note_pad_kind, the device layer's
-   report), the change counted once, Wii Classic Controller only by hand;
-   the row on the title and from the pause menu, its five values around with
+   report: GameCube and a single Joy-Con their sets too), the change
+   counted once, Wii Classic Controller only by hand; the row on the title
+   and from the pause menu, its twelve values around with
    the key written, the choice saved on leaving the page; a set that is not
    complete (pad_glyphs_test_source refuses a piece) skipped by the row and
    read as Auto from the file; an unknown word read as Auto */
 static void testButtonPictures(void)
 {
-    static const char *const kText[5] = {"PlayStation", "Xbox", "Nintendo",
-                                         "Wii Classic Controller", "Auto (PlayStation)"};
-    static const char *const kKey[5] = {"playstation", "xbox", "nintendo", "wii_classic", "auto"};
-    static const int kStyle[5] = {ICO_PAD_GLYPHS_PLAYSTATION, ICO_PAD_GLYPHS_XBOX,
-                                  ICO_PAD_GLYPHS_NINTENDO, ICO_PAD_GLYPHS_WII_CLASSIC,
-                                  ICO_PAD_GLYPHS_PLAYSTATION};
+    enum { NV = ICO_BUTTON_PICTURES_COUNT + 1 }; /* the styles, then Auto */
+
+    static const char *const kText[NV] = {"PlayStation",
+                                          "Xbox",
+                                          "Nintendo",
+                                          "Wii Classic Controller",
+                                          "GameCube",
+                                          "Sideways Joy-Con",
+                                          "Ouya",
+                                          "Dreamcast",
+                                          "First Xbox",
+                                          "PSP/Vita",
+                                          "Wii Remote + Nunchuk",
+                                          "Auto (PlayStation)"};
+    static const char *const kKey[NV] = {"playstation", "xbox",     "nintendo",   "wii_classic",
+                                         "gamecube",    "joycon",   "ouya",       "dreamcast",
+                                         "first_xbox",  "psp_vita", "wii_remote", "auto"};
+    static const int kStyle[NV] = {
+        ICO_PAD_GLYPHS_PLAYSTATION, ICO_PAD_GLYPHS_XBOX,       ICO_PAD_GLYPHS_NINTENDO,
+        ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_GAMECUBE,   ICO_PAD_GLYPHS_JOYCON,
+        ICO_PAD_GLYPHS_OUYA,        ICO_PAD_GLYPHS_DREAMCAST,  ICO_PAD_GLYPHS_FIRST_XBOX,
+        ICO_PAD_GLYPHS_PSP_VITA,    ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_PLAYSTATION};
 
     static const struct {
         int kind, style;
         const char *text;
-    } kAuto[4] = {{ICO_PAD_KIND_XBOX, ICO_PAD_GLYPHS_XBOX, "Auto (Xbox)"},
+    } kAuto[6] = {{ICO_PAD_KIND_XBOX, ICO_PAD_GLYPHS_XBOX, "Auto (Xbox)"},
                   {ICO_PAD_KIND_NINTENDO, ICO_PAD_GLYPHS_NINTENDO, "Auto (Nintendo)"},
+                  {ICO_PAD_KIND_GAMECUBE, ICO_PAD_GLYPHS_GAMECUBE, "Auto (GameCube)"},
+                  {ICO_PAD_KIND_JOYCON, ICO_PAD_GLYPHS_JOYCON, "Auto (Sideways Joy-Con)"},
                   {ICO_PAD_KIND_XBOX, ICO_PAD_GLYPHS_XBOX, "Auto (Xbox)"},
                   {ICO_PAD_KIND_PLAYSTATION, ICO_PAD_GLYPHS_PLAYSTATION, "Auto (PlayStation)"}};
 
@@ -4568,7 +4587,7 @@ static void testButtonPictures(void)
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && ui__pads_changes() == 1 &&
               padsText("Auto (PlayStation)"),
           "Auto before any press: PlayStation, the first resolve counted (%u)", ui__pads_changes());
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
         ico_input_note_pad_kind(kAuto[i].kind, "test");
         CHECK(ui_settings_pads_frame() == kAuto[i].style && pad_glyphs_style() == kAuto[i].style &&
                   ui__pads_changes() == (unsigned)(i + 2) && padsText(kAuto[i].text),
@@ -4605,7 +4624,7 @@ static void testButtonPictures(void)
         CHECK(noteStarting(UI_PAGE_CONTROLS, "The buttons shown in menus") >= 0,
               "title %d: its note", title);
         lt_ext_layout(ctlL)->curItem = row;
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < NV; i++) {
             press(LT_PAD_RIGHT);
             CHECK(padsText(kText[i]) &&
                       strcmp(ico_config_get_string("input.button_pictures", ""), kKey[i]) == 0 &&
@@ -4614,11 +4633,12 @@ static void testButtonPictures(void)
                   kText[i], kKey[i], pad_glyphs_style());
         }
         press(LT_PAD_LEFT);
-        CHECK(padsText("Wii Classic Controller"), "title %d: Left from Auto: Wii Classic", title);
-        press(LT_PAD_LEFT);
-        press(LT_PAD_LEFT);
+        CHECK(padsText("Wii Remote + Nunchuk"), "title %d: Left from Auto: Wii Remote", title);
+        for (int i = 0; i < 9; i++) {
+            press(LT_PAD_LEFT);
+        }
         CHECK(padsText("Xbox") && pad_glyphs_style() == ICO_PAD_GLYPHS_XBOX,
-              "title %d: Left twice more: Xbox", title);
+              "title %d: Left nine more: Xbox", title);
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "title %d: Controls: back", title);
         path(p, sizeof(p), "settings_test.toml");
