@@ -109,7 +109,14 @@
  *   RD_TR_V124_B_NONE list 0's pass with the alpha-test splits' second
  *                    passes (the b form: early tested, no depth written) not
  *                    drawn: nothing downstream changes; counts the draws
- *                    left out */
+ *                    left out
+ *   RD_TR_V124_VOL_EMPTY the shadow volume strips drawn without their prisms
+ *                    that hold no scene point (rd_vol_empty.h: the depth
+ *                    measured in an earlier replay of the same frame, a
+ *                    prism left out where every face it may draw lies wholly
+ *                    in front of that depth or wholly behind; the same
+ *                    stencil, exact, so the bench holds it to the baseline's
+ *                    picture; behind its self-test); counts the strips cut */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -147,6 +154,7 @@ enum {
     RD_TR_V124_ZW_EARLY,       /* rd_vtx_price.c */
     RD_TR_V124_ZW_NONE,        /* rd_vtx_price.c */
     RD_TR_V124_B_NONE,         /* rd_vtx_price.c */
+    RD_TR_V124_VOL_EMPTY,      /* rd_vol_empty.c */
     RD_TR_ROWS
 };
 
@@ -198,7 +206,7 @@ bool rd__tr_tint_skip(struct Replay *r, const RdCmd *c);
    texturing on, c's primitive and space */
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
 /* the rows the bench holds to the baseline's picture (exact): FZT_ON,
- * FZT_OFF, VOL_ZFAIL, VOL_ZFAIL_AUTO, ZW_LATE, ZW_EARLY */
+ * FZT_OFF, VOL_ZFAIL, VOL_ZFAIL_AUTO, ZW_LATE, ZW_EARLY, VOL_EMPTY */
 bool rd__tr_exact(int k);
 
 /* rd_vtx_price.c: list 0's passes the rows turn (rd_vtx_price.h

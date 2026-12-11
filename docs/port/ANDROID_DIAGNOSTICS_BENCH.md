@@ -437,7 +437,16 @@ early tested, no depth written: nothing downstream changes); each adds 1 a draw 
 the four logs once `rd: vtx price: <row>: a draw of list 0's pass bound to ENTRY[, depth written,]
 left out | drawn again writing nothing by ENTRY (the rc bench's try row; replay R, reported once a
 row)`; none acts inside a start-up check
-([RENDER_PERF_4.md](RENDER_PERF_4.md#list-0s-pass-on-the-lamps-accounted)).
+([RENDER_PERF_4.md](RENDER_PERF_4.md#list-0s-pass-on-the-lamps-accounted)). "the shadow prisms that hold no scene
+point left out, measured on the frame (exact)", offered where list 3 has actions and the unit's
+start-up self-test passed (which a release candidate runs for it): each volume strip seen in an
+earlier replay of the frame is measured once against the volumes' depth read back, and drawn from
+then on without its closed prisms whose every face lies wholly in front of that depth or wholly
+behind it at every texel it may cover (the same stencil, exact, so the bench holds it to the
+baseline's picture); it adds 1 to the replaced count a strip so drawn and logs once `rd: shadow
+prisms that hold no scene point: first measure, frame F: ...` and `...: first strip drawn without
+them, frame F: ...`
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-prisms-that-hold-no-scene-point)).
 
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list

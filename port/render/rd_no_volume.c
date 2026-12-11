@@ -108,6 +108,7 @@
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadowres.h"   /* rd__shadow_fine_replay */
+#include "rd_vol_empty.h"   /* rd__vol_empty_pass_ended */
 #include "rd_device_rows.h" /* rd__device_value */
 
 /* ------------------------------------------------------------- the scan */
@@ -884,6 +885,7 @@ bool rd__no_volume_skip(Replay *r)
 
 void rd__no_volume_flush(void)
 {
+    rd__vol_empty_pass_ended(); /* the volumes' depth for the prisms' measure (rd_vol_empty.c) */
     if (s_nv.nOwed == 0 || s_nv.flushing) {
         return;
     }

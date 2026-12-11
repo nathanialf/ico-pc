@@ -72,6 +72,7 @@
 #include "rd_clear_due.h"
 #include "rd_volume_bounds.h"
 #include "rd_volume_zfail.h"
+#include "rd_vol_empty.h"
 #include "rd_volume_pairs.h"
 #include "rd_fog_ztest.h"
 
@@ -215,6 +216,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             "lists 4-6's additive sheets within 2 levels left out", false},
     [RD_CHECK_FOG_ZTEST] = {"fog ztest", NULL, rd__fog_zt_selftest,
                             "the fog's Z test by the depth test", false},
+    [RD_CHECK_VOL_EMPTY] = {"vol empty", NULL, rd__vol_empty_selftest,
+                            "the shadow prisms that hold no scene point left out", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

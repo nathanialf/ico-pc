@@ -10,6 +10,7 @@
 #include "rd_lamps.h"
 #include "rd_replay.h"
 #include "rd_start_checks.h" /* rd__checks_open: no row inside a check */
+#include "rd_vol_empty.h"    /* VOL_EMPTY: the unit's self-test */
 #include "rd_vtx_price.h"    /* L0_ONE, L3_ONE: the passes' draws */
 
 /* rd_core.c: a named target made again at the scale in force (the bench's
@@ -59,6 +60,8 @@ static const char *const k_names[RD_TR_ROWS] = {
     [RD_TR_V124_ZW_NONE] =
         "v124: list 0: the alpha-tested passes that write depth not drawn (priced)",
     [RD_TR_V124_B_NONE] = "v124: list 0: the alpha-test splits' second passes not drawn (priced)",
+    [RD_TR_V124_VOL_EMPTY] = ("v124: the shadow prisms that hold no scene point left out, measured "
+                              "on the frame (exact)"),
 };
 
 static struct {
@@ -192,6 +195,8 @@ bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
     case RD_TR_V124_VOL_ZFAIL_AUTO:
     case RD_TR_V124_COMP_BOX:
         return listActions[3] != 0u;
+    case RD_TR_V124_VOL_EMPTY: /* the shadow, where the unit's self-test passed */
+        return listActions[3] != 0u && rd__vol_empty_test_state(NULL) == 1;
     case RD_TR_V124_ZW_LATE: /* the world lists' passes */
     case RD_TR_V124_ZW_EARLY:
     case RD_TR_V124_ZW_NONE:
@@ -380,7 +385,8 @@ static uint32_t s_tintSaid; /* the replay its line was said in (+1), 0 not said 
 bool rd__tr_exact(int k)
 {
     return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF || k == RD_TR_V124_VOL_ZFAIL ||
-           k == RD_TR_V124_VOL_ZFAIL_AUTO || k == RD_TR_V124_ZW_LATE || k == RD_TR_V124_ZW_EARLY;
+           k == RD_TR_V124_VOL_ZFAIL_AUTO || k == RD_TR_V124_ZW_LATE || k == RD_TR_V124_ZW_EARLY ||
+           k == RD_TR_V124_VOL_EMPTY;
 }
 
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c)

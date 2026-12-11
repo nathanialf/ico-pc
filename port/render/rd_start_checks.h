@@ -166,6 +166,9 @@ typedef enum RdCheckId {
     RD_CHECK_FOG_ZTEST,      /* the fog's Z test by the depth test (rd_fog_ztest.c): on SCENE,
                                 its own frame, after the fog's own entry and the fog inside
                                 SCENE's pass */
+    RD_CHECK_VOL_EMPTY,      /* the shadow prisms that hold no scene point left out
+                                (rd_vol_empty.c): the count on SCENE, its own frame, its depth
+                                read back, the pairs' and bounds' units as they stand */
     RD_CHECK_COUNT
 } RdCheckId;
 

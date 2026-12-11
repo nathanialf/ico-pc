@@ -11,6 +11,7 @@
 #include "rd_thread.h"       /* rd__stats_here */
 #include "rd_volume_fs.h"    /* the shadow count's self-test frame's replay */
 #include "rd_volume_pairs.h" /* the shared side quads left out first */
+#include "rd_vol_empty.h"    /* the prisms that hold no scene point left out first */
 #include "rd_volume_zfail.h" /* the strips counted on depth fail (its decision here) */
 
 static struct {
@@ -239,7 +240,8 @@ IcoSpriteVertex *rd__volume_bounds_in(const RdStateBlock *st, const uint32_t cou
     s_vb.bounds = want && offered() && stripFits(st, &s_vb.scale);
     s_vb.pairs = !s_vb.testing && rd__volume_pairs_want(st); /* rd_volume_pairs.c */
     const bool zf = zfTake(st);
-    if (!s_vb.bounds && !s_vb.pairs && !zf) {
+    const bool ve = rd__vol_empty_want(st, count); /* rd_vol_empty.c */
+    if (!s_vb.bounds && !s_vb.pairs && !zf && !ve) {
         return ring;
     }
     if (n > s_vb.cap) {
@@ -264,8 +266,11 @@ void rd__volume_bounds_out(void)
         return;
     }
     s_vb.pending = false;
+    /* the prisms an earlier measure found holding no scene point taken out
+     * first (rd_vol_empty.c): the closure and the pairs see what is left */
+    const bool ve = rd__vol_empty_strip(s_vb.buf, s_vb.count);
     zfBefore(); /* the closure on the strip as Shadow.c sent it, before the cut */
-    if (s_vb.pairs && rd__volume_pairs_cut(s_vb.buf, s_vb.count)) {
+    if ((s_vb.pairs && rd__volume_pairs_cut(s_vb.buf, s_vb.count)) || ve) {
         /* pairs left out: some prisms lack faces, so no groups; the
          * two lists drawn by rd__volume_bounds_draw with their new counts */
         memcpy(s_vb.ring, s_vb.buf,
