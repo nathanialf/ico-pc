@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_blind.h" /* the blind test's arms (pairsall, v124pic) */
 #include "rd_replay.h"
 #include "rd_volume_fs.h"          /* the shadow count's self-test frame's replay */
 #include "rd_volume_bounds_plan.h" /* rd_vb_prism, RD_VB_PRISM_TRIS */
@@ -63,6 +64,9 @@ bool rd__volume_pairs_wanted(void)
     if (s_vp.force >= 0) {
         return s_vp.force >= 1;
     }
+    if (rd__blind_pairs() >= 0) {
+        return true; /* the blind test's arm: the exact form or every shared pair */
+    }
     return s_vp.env >= 1 || (s_vp.env < 0 && RD_VOLUME_PAIRS_DEFAULT);
 }
 
@@ -74,6 +78,9 @@ int rd__volume_pairs_mode(void)
     }
     if (s_vp.force >= 0) {
         return s_vp.force == 2 ? RD_VP_ALL : RD_VP_EXACT;
+    }
+    if (rd__blind_pairs() >= 0) {
+        return rd__blind_pairs() == 1 ? RD_VP_ALL : RD_VP_EXACT;
     }
     return s_vp.env == 3 ? RD_VP_ALL : RD_VP_EXACT;
 }
@@ -443,7 +450,7 @@ bool rd__volume_pairs_selftest(void)
     s_vp.test = 0;
     s_vp.testAll = 0;
     s_vp.words[0] = '\0';
-    if (!g_rd.inited || !g_rd.hasDevice || !rd__volume_pairs_wanted()) {
+    if (!g_rd.inited || !g_rd.hasDevice || !(rd__volume_pairs_wanted() || rd__blind_asks_pairs())) {
         stateNote();
         return true; /* not asked here: nothing to check */
     }
@@ -562,4 +569,16 @@ bool rd__volume_pairs_selftest(void)
     free(px[2]);
     stateNote();
     return s_vp.test == 1;
+}
+
+int rd__volume_pairs_test_all(void)
+{
+    return s_vp.testAll;
+}
+
+/* the self-test's frame (the tests' synthetic shadow scenes: rd_blind_test) */
+bool rd__volume_pairs_test_frame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
+{
+    uint32_t across = 0;
+    return buildFrame(f, scene, w, h, rd__shadow_disc_step(), &across);
 }

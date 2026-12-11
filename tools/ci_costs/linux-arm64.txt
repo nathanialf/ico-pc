@@ -1889,3 +1889,8 @@ rd_tween_hold_sabotage 19.05  # estimate: TWEEN, never run in CI: 7.30 s local (
 rd_tween_hold_still 37.61  # estimate: TWEEN, never run in CI: 14.41 s local (lavapipe, the validation layer, -j1) x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974
 rd_tween_warp_still 36.93  # estimate: TWEEN, never run in CI: 14.15 s local (lavapipe, the validation layer, -j1) x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974
 rd_tween_warp 0.01  # estimate: TWEEN: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_blind 0.10  # estimate: BLIND2, never run in CI: 0.04 s local (no device) x 2.61
+rd_blind_frames 3.89  # estimate: BLIND2, never run in CI: 1.49 s local (lavapipe, the validation layer) x 2.61
+rd_blind_tweenholdany 54.34  # estimate: BLIND2, never run in CI: 20.82 s local (lavapipe, the validation layer, -j1, host load about 5) x 2.61
+rd_blind_tweenhold 24.64  # estimate: BLIND2, never run in CI: 9.44 s local (lavapipe, the validation layer, -j1, host load about 5) x 2.61
+rd_blind_v124pic 52.93  # estimate: BLIND2, never run in CI: 20.28 s local (lavapipe, the validation layer, -j1, host load about 5) x 2.61

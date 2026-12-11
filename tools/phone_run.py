@@ -3235,7 +3235,7 @@ def blind_add_args(r):
     """run's options for blind-ab"""
     r.add_argument("--blind", default="", metavar="NAME",
                    help="blind-ab: the switch flipped (a row of port/platform/blind_rows.h: "
-                        "glowhold, tweenhold, ...)")
+                        "glowhold, tweenhold, pairsall, tweenholdany, v124pic)")
     r.add_argument("--seconds", type=float, default=BLIND_SECONDS,
                    help="blind-ab: the test's length before the stop (default %.0f s: about 40 "
                         "flips)" % BLIND_SECONDS)
@@ -3246,7 +3246,8 @@ def plan_blind_ab(ph, args, steps):
     status recorded for --seconds, blind-ab stop, the log pulled"""
     if not BLIND_NAME.match(args.blind or ""):
         raise PhoneError("usage", "blind-ab needs --blind NAME (a row of "
-                         "port/platform/blind_rows.h: glowhold, tweenhold, ...)")
+                         "port/platform/blind_rows.h: glowhold, tweenhold, pairsall, tweenholdany, "
+                         "v124pic)")
     if not 1.0 <= args.seconds <= 3600 - BLIND_MARGIN_S:
         raise PhoneError("usage", "--seconds is 1 to %d" % (3600 - BLIND_MARGIN_S))
     dest = os.path.join(args.out, args.label)

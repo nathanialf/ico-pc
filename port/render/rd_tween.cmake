@@ -28,3 +28,5 @@ foreach(_tw_mode hold_still hold_moving hold_sabotage warp_still)
         set_tests_properties(rd_tween_${_tw_mode} PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endforeach()
+# the blind test's rows on frames (rd_blind.h): rd_blind_ab.cmake
+include(rd_blind_ab.cmake)

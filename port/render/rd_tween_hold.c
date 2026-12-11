@@ -29,9 +29,11 @@
 #include <string.h>
 
 #include "rd_tween.h"
+#include "rd_blind.h" /* the blind test's arms (tweenhold, tweenholdany, v124pic) */
 #include "rd_price_env.h"
 #include "rd_replay.h"
 #include "rd_start_checks.h"
+#include "rd_volume_pairs.h" /* the tool's run of its self-test */
 
 /* the list the shadow window is drawn in (rd_tween_price.c's) */
 #define TH_LIST 3
@@ -81,10 +83,6 @@ static struct {
     uint32_t number;
     bool first;
 } s_note;
-
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-static int blindArm(void); /* the blind test's arm (rd_blind.h), at the file's end */
-#endif
 
 void rd__tween_note(const RdFrame *f, int firstOfTick)
 {
@@ -212,20 +210,19 @@ static void refuse(int why, const RdFrame *f)
     }
 }
 
-/* the hold's mode at this replay: the blind test's arm over the switch */
+/* the hold's mode at this replay: the blind test's arm over the switch
+ * (rd_blind.h: taken at the tick's first picture, never between ticks) */
 static int modeNow(bool *blindOff)
 {
     *blindOff = false;
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-    const int arm = blindArm();
+    const int arm = rd__blind_tween();
     if (arm == 0) {
         *blindOff = true;
         return RD_TWEEN_OFF;
     }
-    if (arm == 1) {
-        return RD_TWEEN_SHADOW_HOLD;
+    if (arm > 0) {
+        return arm; /* RD_TWEEN_SHADOW_HOLD or _HOLD_ANY */
     }
-#endif
     return holdMode();
 }
 
@@ -262,6 +259,18 @@ const RdFrame *rd__tween_frame(const RdFrame *f, int keep, bool present)
     const bool picture = s_note.f == f && s_note.number == f->number;
     const bool first = picture && s_note.first;
     s_note.f = NULL;
+    /* the blind test's arms (rd_blind.h): the replay tool's test words set
+       before each picture, as the window's thread would; taken at a tick's
+       first picture and at a replay that is neither a picture between ticks
+       nor a keep frame's, so a flip never lands between ticks */
+    if (picture) {
+        rd__blind_tool_step();
+    }
+    if (first || (!picture && !keep)) {
+        rd__blind_latch(f->number);
+    } else if (picture) {
+        rd__blind_deferred(f->number);
+    }
     (void)present; /* the replay tool draws its pictures without a present */
     const RdFrame *in = f;
     f = rd__tween_warp_frame(f, keep, picture, first); /* the stub (rd_tween_warp.c) */
@@ -313,10 +322,11 @@ const RdFrame *rd__tween_frame(const RdFrame *f, int keep, bool present)
         rd__log("tween hold: frame %u's picture between ticks drew the shadow levels of the "
                 "tick's first picture (replay %u): list 3's reset and volumes not drawn, the "
                 "count and the level sprites skipped at the replay, the composites drawn as "
-                "ever%s (ICO_RD_TWEEN_SHADOW=%s; reported once)",
+                "ever%s (%sICO_RD_TWEEN_SHADOW=%s; reported once)",
                 f->number, s_th.recReplay,
                 mode == RD_TWEEN_SHADOW_HOLD_ANY ? ", the camera moving or not"
                                                  : ", the camera the first picture's",
+                rd__blind_tween() > 0 ? "the blind test's arm B, as " : "",
                 mode == RD_TWEEN_SHADOW_HOLD_ANY   ? "hold-any"
                 : mode == RD_TWEEN_SHADOW_HOLD_SAB ? "hold-sabotage"
                                                    : "hold");
@@ -526,7 +536,7 @@ static bool asked(void)
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
     return true; /* a release candidate: the blind test's row can take it */
 #else
-    return holdMode() != RD_TWEEN_OFF;
+    return holdMode() != RD_TWEEN_OFF || rd__blind_tool_wants_tween();
 #endif
 }
 
@@ -677,28 +687,28 @@ void rd__tween_block_text(char *out, size_t size)
     memset(s_th.why, 0, sizeof(s_th.why));
 }
 
-/* the replay tool's words, any build (rd_price_env.h) */
+/* the replay tool's words, any build (rd_price_env.h; the blind test's,
+ * rd_blind.h, with the shared side quads' self-test where ICO_RD_VOLUME_PAIRS
+ * or those words ask for a form: the tool runs no start-up checks) */
 void rd__tween_tool_env(void)
 {
     rd__price_tween_set(rd__price_tween_shadow_of(getenv("ICO_RD_TWEEN_SHADOW")),
                         rd__price_tween_warp_of(getenv("ICO_RD_TWEEN_WARP")));
-    if (holdMode() != RD_TWEEN_OFF) {
+    rd__blind_tool_env();
+    if (holdMode() != RD_TWEEN_OFF || rd__blind_tool_wants_tween()) {
         (void)rd__tween_hold_selftest();
+    }
+    const char *vp = getenv("ICO_RD_VOLUME_PAIRS");
+    if ((vp && vp[0] && vp[0] != '0') || rd__blind_tool_wants_pairs()) {
+        (void)rd__volume_pairs_selftest();
     }
 }
 
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-/* the blind test's arm (rd_blind.h): -1 none, set on the window's thread,
-   read by the renderer at its next replay */
-static int s_blindArm = -1;
-
-static int blindArm(void)
-{
-    return __atomic_load_n(&s_blindArm, __ATOMIC_ACQUIRE);
-}
-
+/* the blind test's row tweenhold (rd_blind.h): the arm into the word
+   rd_blind.c keeps, taken at the next tick's first picture */
 void rd_tween_hold_blind_set(int arm)
 {
-    __atomic_store_n(&s_blindArm, arm < 0 ? -1 : arm ? 1 : 0, __ATOMIC_RELEASE);
+    rd__blind_row_set(RD_BLIND_ROW_TWEENHOLD, arm);
 }
 #endif
