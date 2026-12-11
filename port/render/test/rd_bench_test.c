@@ -22,6 +22,8 @@
  *     knock-outs pinned, an effect's not, every knock-out leaving work out, the
  *     families; the pinned form (rd_bench_pin_skips): the NOPs put back and marked,
  *     the walk's test (rd_bench_skip.h) true at exactly those until cleared;
+ *   - this release's experiment rows (rd_try_rows.h, "v124:"): the adreno
+ *     family alone, the paste row with its knocked class leaving work out;
  *   - the hidden-by-depth rows (rd_zhide.h): their marks (the scene family,
  *     the draws row leaving work out, both counted as rows that replace
  *     draws); the hook
@@ -49,7 +51,8 @@
 #include "rd_bench_fx.h"   /* the frame's classes for the effects' pick */
 #include "rd_bench_skip.h" /* the pinned rows' actions passed over at the walk */
 #include "rd_live_held.h"
-#include "rd_zhide.h" /* the hidden-by-depth rows' hook */
+#include "rd_try_rows.h" /* this release's experiment rows' marks */
+#include "rd_zhide.h"    /* the hidden-by-depth rows' hook */
 
 static int s_fail;
 
@@ -640,6 +643,27 @@ int main(void)
                       v.pin == 0,
                   "hiz0 row %d: families 0x%x removes %u replaces %u pin %u", i, v.fam, v.removes,
                   v.replaces, v.pin);
+        }
+    }
+
+    /* this release's experiment rows (rd_try_rows.h, "v124:"): the adreno
+       family alone whatever classes the bench knocks out with them (the paste
+       row's PASTE: not the glow family), the paste row leaving work out, the
+       half scissor not; both replace (TRYREV's count) */
+    {
+        static const int kRow[2] = {RD_TR_V124_VOL_HALF, RD_TR_V124_PASTE_CRACK};
+        for (int i = 0; i < 2; i++) {
+            RdBenchVariant v;
+            memset(&v, 0, sizeof(v));
+            snprintf(v.name, sizeof(v.name), "%s", rd__tr_name(kRow[i]));
+            v.sw = RD_BENCH_S_TR0 + kRow[i];
+            v.classes = i == 1 ? RD_BENCH_BIT(RD_BENCH_C_PASTE) : 0u;
+            v.priced = 1;
+            rd_bench_variant_marks(&v);
+            CHECK(strncmp(v.name, "v124: ", 6) == 0 && v.fam == ICO_BENCH_FAM_ADRENO &&
+                      v.removes == (i == 1) && v.replaces == 1,
+                  "v124 row %d: families 0x%x removes %u replaces %u", i, v.fam, v.removes,
+                  v.replaces);
         }
     }
 

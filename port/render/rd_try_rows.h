@@ -6,8 +6,9 @@
  * RENDER_PERF_3), so none is on in play: a row is in force only while the
  * bench runs it (rd__tr_force), or under the tests' word ICO_RD_TRY_ROW=k
  * (the row's index, for rd_replay_tool's A/B of the picture; no config
- * key).  Every row's name begins "tryrev:", so ROWS=tryrev runs them
- * (offered first then, rd__tr_first); they are
+ * key).  Every row's name begins "tryrev:" (this release's "v124:", below),
+ * so ROWS=tryrev (ROWS=v124) runs them (offered first then, rd__tr_first);
+ * they are
  * the adreno family alone (run only where ROWS names them).  Each row
  * counts what it changed in g_rdPerf.rowReplaced, so a row that changed
  * nothing on a frame is flagged.
@@ -36,7 +37,28 @@
  *                    own where SCENE's pass is ended anyway (the begin of
  *                    the pass that holds the fog), applied in the fog's
  *                    place by try_fog_up_ps with a depth-aware upsample
- *                    (rd_try_fog_half.c); counts the fog draws turned */
+ *                    (rd_try_fog_half.c); counts the fog draws turned
+ *
+ * This release's pricing rows (family name "v124": every name begins
+ * "v124:", so ROWS=v124 runs them, offered first then; the adreno family's
+ * rule, run only where ROWS names them; docs/port/ANDROID_DIAGNOSTICS_BENCH.md
+ * "This release's pricing rows"):
+ *   RD_TR_V124_VOL_HALF the shadow volumes' stencil draws under a scissor
+ *                    of half the draw's own scissor each way, centred in
+ *                    it (a quarter of its area): every vertex and draw
+ *                    kept, three quarters of the fill left out; beside the
+ *                    cost split's one-pixel row, how the volumes' cost
+ *                    scales with the area they fill (information only: a
+ *                    smaller shadow stencil is a resolution change); counts
+ *                    the volume draws scissored
+ *   RD_TR_V124_PASTE_CRACK the glow's paste (the bench's class PASTE: SCENE
+ *                    reading WORK3 or WORK3_HELD) and the crack fill not
+ *                    drawn together: the bench knocks the paste's commands
+ *                    out and the row turns the crack fill off as the
+ *                    crack fill's own row does (rd__crack_fill_set_enabled);
+ *                    the glow's light plan pinned to the baseline's, as the
+ *                    cost split's glow rows (rd__tr_glow_pin); counts each
+ *                    replay drawn under it */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -60,6 +82,8 @@ enum {
     RD_TR_GLOW_LOWRES,
     RD_TR_FOG_HALF,    /* rd_try_fog_half.c */
     RD_TR_FOG_QUARTER, /* rd_try_fog_half.c */
+    RD_TR_V124_VOL_HALF,
+    RD_TR_V124_PASTE_CRACK,
     RD_TR_ROWS
 };
 
@@ -93,6 +117,16 @@ bool rd__tr_first_get(void);
 int rd__tr_text(char *out, size_t cap);
 /* a row in force by the bench (not the tests' word): rowReplaced counted */
 bool rd__tr_bench_row(void);
+
+/* rd_replay.c doShadowStripIn after the draw's own scissor sc is set:
+   true when VOL_HALF is in force, sc made the half-size rectangle centred in
+   it (the caller sets it); the draw counted */
+bool rd__tr_volumes_half(RhiRect *sc);
+/* rd_cost_split.c rd__cost_split_glow_pin: PASTE_CRACK in force (the glow's
+   light plan kept from the baseline's replay) */
+bool rd__tr_glow_pin(void);
+/* the half-size rectangle centred in sc (pure: the tests) */
+RhiRect rd__tr_half_rect(RhiRect sc);
 
 /* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */
 struct IcoDrawCB;

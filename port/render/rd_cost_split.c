@@ -9,6 +9,7 @@
 
 #include "rd_bench.h"
 #include "rd_glow_blur.h" /* rd__glow_blur_on: the blur as two passes */
+#include "rd_try_rows.h"  /* rd__tr_glow_pin: the paste row of this release */
 #include "rd_internal.h"
 
 static RdCostSplitRow s_rows[RD_CS_ROWS];
@@ -511,7 +512,9 @@ void rd__cost_split_force(int row)
 
 bool rd__cost_split_glow_pin(void)
 {
-    return s_force >= 0 && s_rows[s_force].glowPin != 0;
+    /* and the experiment row that leaves the glow's paste out (rd_try_rows.h
+       RD_TR_V124_PASTE_CRACK) */
+    return (s_force >= 0 && s_rows[s_force].glowPin != 0) || rd__tr_glow_pin();
 }
 
 /* the row in force when it is of kind, else NULL; its line once a plan */
@@ -700,6 +703,9 @@ bool rd__cost_split_volumes_off(void)
 
 bool rd__cost_split_volumes_pixel(void)
 {
+    if (rd__tr_forced() == RD_TR_V124_VOL_HALF && rd__tr_bench_row()) {
+        return true; /* the experiment row's half scissor (rd__cs_vol_rect) */
+    }
     if (!inForce(RD_CS_VOLUMES_PIXEL)) {
         return false;
     }
@@ -920,4 +926,12 @@ int rd__cost_traffic_line(char *buf, size_t n)
     }
     __atomic_store_n(&s_tr.done, 0, __ATOMIC_RELEASE); /* said once */
     return (int)at;
+}
+
+RhiRect rd__cs_vol_rect(RhiRect sc)
+{
+    if (rd__tr_volumes_half(&sc)) {
+        return sc; /* the experiment row (rd_try_rows.h RD_TR_V124_VOL_HALF) */
+    }
+    return (RhiRect){0, 0, 1u, 1u};
 }

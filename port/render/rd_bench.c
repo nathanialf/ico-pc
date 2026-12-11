@@ -1941,6 +1941,18 @@ static void candKnock(RdBenchVariant *out, int max, int *n, const char *name, ui
     }
 }
 
+/* TRYREV's row k (rd_try_rows.h), priced: its switch, and the classes the
+   bench knocks out with it (RD_TR_V124_PASTE_CRACK: the glow's paste) */
+static void candTr(RdBenchVariant *out, int max, int *n, int k)
+{
+    const uint32_t classes = k == RD_TR_V124_PASTE_CRACK ? RD_BENCH_BIT(RD_BENCH_C_PASTE) : 0u;
+    const int was = *n;
+    put(out, max, n, rd__tr_name(k), classes, 0, RD_BENCH_S_TR0 + k, 0, 0);
+    if (*n > was) {
+        out[*n - 1].priced = 1;
+    }
+}
+
 int rd_bench_dropped(const char **variants, const char **rows)
 {
     const char *t = NULL;
@@ -2029,7 +2041,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
        ahead of the cap of variants), else at the block's place below */
     for (int k = 0; rd__tr_first_get() && k < RD_TR_ROWS; k++) {
         if (rd__tr_offer(k, b->listActions)) {
-            cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
+            candTr(out, max, &n, k);
         }
     }
     /* PREPASS's rows first where ROWS names them (rd_vu_pp_rows.h) */
@@ -3401,7 +3413,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * them); priced, each */
     for (int k = 0; k < RD_TR_ROWS && k <= RD_BENCH_S_TR_LAST - RD_BENCH_S_TR0; k++) {
         if (!rd__tr_first_get() && rd__tr_offer(k, b->listActions)) {
-            cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
+            candTr(out, max, &n, k);
         }
     }
     /* PREPASS's block: the VU pre-pass off, on, recorded twice and its
@@ -4042,9 +4054,11 @@ void rd_bench_variant_marks(RdBenchVariant *v)
         fam |= ICO_BENCH_FAM_VFETCH;
         removes = false;
     } else if (v->sw >= RD_BENCH_S_TR0 && v->sw <= RD_BENCH_S_TR_LAST) {
-        /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h) */
-        fam |= ICO_BENCH_FAM_ADRENO;
-        removes = false;
+        /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h);
+           the paste and crack fill row leaves both out, its knocked class's
+           family not taken (run only where ROWS names it) */
+        fam = ICO_BENCH_FAM_ADRENO;
+        removes = v->sw == RD_BENCH_S_TR0 + RD_TR_V124_PASTE_CRACK;
     } else if (v->sw >= RD_BENCH_S_L0P0 && v->sw <= RD_BENCH_S_L0P_LAST) {
         /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
         fam |= ICO_BENCH_FAM_SCENE;
