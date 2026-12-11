@@ -669,7 +669,8 @@ bool pace_rt_pipe_behind(const PaceRtAsk *q)
        and the picture before's fence binds; with it on (a job before the next
        picture, or the frame slots apart) that wait is inside the submit thread's
        job and two pictures stay in flight */
-    return q->submitNs == 0 && !q->submitOn && pace_rt_behind(q->presentNs, q->refreshNs);
+    return q->submitNs == 0 && !q->submitOn && !pace_rt_present_planned(q) &&
+           pace_rt_behind(q->presentNs, q->refreshNs);
 }
 
 uint64_t pace_rt_pipe_reads_end_parts(const PaceRtPipe *p, uint64_t postNs, const PaceRtAsk *q,
@@ -887,7 +888,7 @@ PaceRtHold pace_rt_further_trace(const PaceRtAsk *q, const PaceRtPipe *p, PaceRt
            it; with it on that wait is the submit thread's job, which the
            next picture's first graphics call waits for already and the
            step rule's pipe predicts (pace_rt_pipe_behind) */
-        if (!q->asMade && q->submitNs == 0 && !q->submitOn &&
+        if (!q->asMade && q->submitNs == 0 && !q->submitOn && !pace_rt_present_planned(q) &&
             pace_rt_behind(q->presentNs, q->refreshNs)) {
             return PACE_RT_BEHIND;
         }
@@ -1177,6 +1178,13 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
                   s->fillWaits, s->fillWaits != 0 ? ns_ms(s->fillWaitNs) / s->fillWaits : 0.0,
                   s->fillLate, s->fixes, s->fixes != 0 ? ns_ms(s->fixNs) / s->fixes : 0.0);
     }
+    if (s->caps != 0) {
+        /* no submit thread (pace_rt_pipe_idle, pace_rt_pipe_cap_ns) */
+        trace_put(out, len, &at,
+                  "; the newer GPU end pulled back to the job's end and the GPU's longest "
+                  "picture lately in %u asks (%.1f ms on average)",
+                  s->caps, ns_ms(s->capNs) / s->caps);
+    }
     return at;
 }
 
@@ -1231,6 +1239,10 @@ uint64_t pace_rt_pipe_idle(PaceRtPipe *p, const PaceRtAsk *q, uint64_t jobEndNs,
             /* its slot was free when its reads ended: that GPU end is past */
             p->gpuDoneNs[0] = end;
         }
+        /* no submit thread: the newer picture went to the GPU inside the
+           job, the older one done by its end; the newer ends no later than
+           the GPU's longest picture lately after it (pace_policy.h) */
+        p->gpuDoneNs[1] -= pace_rt_pipe_cap_ns(p, q, jobEndNs);
     }
     return abs_diff(was.submitFreeNs, p->submitFreeNs) +
            abs_diff(was.gpuDoneNs[0], p->gpuDoneNs[0]) +
@@ -2860,4 +2872,28 @@ PaceTimerStep pace_timer_next(const PaceTimerIn *in, const PaceTimerIo *io)
     }
     st.what = PACE_TIMER_PRESENT;
     return st;
+}
+
+bool pace_rt_present_planned(const PaceRtAsk *q)
+{
+    return q->slotAhead && q->presentGpu;
+}
+
+uint64_t pace_rt_pipe_cap_ns(const PaceRtPipe *p, const PaceRtAsk *q, uint64_t jobEndNs)
+{
+    const uint64_t end = jobEndNs != 0 && jobEndNs <= q->nowNs ? jobEndNs : q->nowNs;
+    const uint64_t longNs = q->gpuLongNs > q->gpuNs ? q->gpuLongNs : q->gpuNs;
+
+    if (!q->slotAhead || q->submitOn || longNs == 0 || p->gpuDoneNs[1] <= end + longNs) {
+        return 0;
+    }
+    return p->gpuDoneNs[1] - (end + longNs);
+}
+
+void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs)
+{
+    if (capNs != 0) {
+        s->caps++;
+        s->capNs += capNs;
+    }
 }

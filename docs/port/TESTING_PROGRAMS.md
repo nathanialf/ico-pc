@@ -1613,7 +1613,12 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   the slot ahead's wait or by its reads, no end known, the submit thread's job before the next
   picture, what it returns), the GPU test's ends and limits to the nanosecond with the next step
   closing a frame and between frames, its trace and the block's line word for word, the block's
-  line with waits and no ask (`pace_policy`).
+  line with waits and no ask; `testGlPipe`: OpenGL's pipe (no submit thread, the slot ahead on),
+  the newer GPU end carried 50 s ahead pulled back to the job's end and the GPU's longest lately
+  (`pace_rt_pipe_cap_ns`, inside `pace_rt_pipe_idle`, blocked on the slot or not), kept with the
+  submit thread on or the slot ahead off, the block's `pulled back` clause word for word, the
+  swap's wait read as the GPU's (`PaceRtAsk.presentGpu`: no `PACE_RT_BEHIND` and no fence before
+  with the slot ahead, both without it) (`pace_policy`).
 - `perf_block_test.c`: a block of replays by phase: sums, maxes, the replays over a threshold, the
   longest phase (`perf_block`).
 - `present_fallback_test.c`: the FIFO fallback's decision (`present_fallback.h`): the stock

@@ -4191,6 +4191,75 @@ static void testStepBackoffOwnMisses(void)
     CHECK(e.backoffs == 4 && e.backoff != 0 && e.ownMisses == 0);
 }
 
+/* OpenGL ES's pipe (the Pixel 4 XL: no submit thread, the slot ahead on):
+   the newer GPU end, carried 50 s ahead of the clock, pulled back at an
+   idle ask to the job's end and the GPU's longest picture lately, with the
+   submit thread on not; the block's clause; the swap's wait read as the
+   GPU's (PaceRtAsk.presentGpu): no PACE_RT_BEHIND and no fence before
+   from it with the slot ahead, both without it */
+static void testGlPipe(void)
+{
+    PaceRtAsk q = fillAsk();
+    PaceRtPipe p = {0, {50000 * MS, 50025 * MS}};
+    PaceRtTraceSum sum;
+    PaceRtTrace t;
+    char line[2048];
+
+    q.nowNs = 100 * MS;
+    q.submitOn = false;
+    /* the job ended at 96: the newer end no later than 96 + 30 */
+    CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 50025 * MS - 126 * MS);
+    (void)pace_rt_pipe_idle(&p, &q, 96 * MS, false);
+    CHECK(p.gpuDoneNs[0] == 96 * MS && p.gpuDoneNs[1] == 126 * MS);
+    CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 0);
+    /* blocked on the slot: the newer end a picture later, inside the bound */
+    p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
+    (void)pace_rt_pipe_idle(&p, &q, 96 * MS, true);
+    CHECK(p.gpuDoneNs[0] == 96 * MS && p.gpuDoneNs[1] == 126 * MS);
+    /* the submit thread on: the newer picture may reach the GPU after the
+       job's end, kept */
+    q.submitOn = true;
+    p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
+    CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 0);
+    (void)pace_rt_pipe_idle(&p, &q, 96 * MS, false);
+    CHECK(p.gpuDoneNs[1] == 50025 * MS);
+    /* the slot ahead off: kept */
+    q.submitOn = false;
+    q.slotAhead = false;
+    p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
+    CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 0);
+    q.slotAhead = true;
+
+    memset(&sum, 0, sizeof sum);
+    sum.asks = 1;
+    pace_rt_trace_sum_cap(&sum, 0);
+    pace_rt_trace_sum_cap(&sum, 49899 * MS);
+    pace_rt_trace_sum_cap(&sum, 101 * MS);
+    CHECK(sum.caps == 2 && sum.capNs == 50000 * MS);
+    (void)pace_rt_trace_sum_text(&sum, 10.0, line, sizeof line);
+    CHECK(strstr(line, "; the newer GPU end pulled back to the job's end and the GPU's longest "
+                       "picture lately in 2 asks (25000.0 ms on average)") != NULL);
+
+    /* the presents behind: a swap of 10 ms on a 90 Hz display, paced, not
+       as made, no submit thread */
+    q.asMade = false;
+    q.presentNs = 10 * MS;
+    q.refreshNs = 11111111ull;
+    q.submitNs = 0;
+    p = (PaceRtPipe){0, {80 * MS, 100 * MS}};
+    CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_BEHIND);
+    CHECK(pace_rt_pipe_behind(&q));
+    CHECK(!pace_rt_present_planned(&q));
+    q.presentGpu = true;
+    CHECK(pace_rt_present_planned(&q));
+    CHECK(pace_rt_further_trace(&q, &p, &t) != PACE_RT_BEHIND);
+    CHECK(!pace_rt_pipe_behind(&q));
+    /* without the slot ahead the swap's wait is not planned: held as before */
+    q.slotAhead = false;
+    CHECK(!pace_rt_present_planned(&q));
+    CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_BEHIND);
+}
+
 int main(void)
 {
     PaceHist h = {0};
@@ -4335,6 +4404,7 @@ int main(void)
     testGridPeriod();
     testVblankLaws();
     testFillParts();
+    testGlPipe();
 
     if (fails) {
         printf("pace_policy_test: %d failures\n", fails);

@@ -1046,6 +1046,36 @@ presents (Z %)` (93 % or more where the GPU is the limit), the presented fps nea
 GPU's mean, the game thread's `N steps planned at the whole period` near 0 and its `steps that
 missed their period` and `latest` no higher than before.
 
+**OpenGL (no submit thread).** OpenGL's render thread hands each picture to the GPU and makes its
+present, the blit and the swap, inside its own job, so the slot ahead is on and the GPU test above
+runs. Two rules keep its plan on the clock:
+- The newer GPU end is pulled back at every idle ask (`pace_rt_pipe_cap_ns`, inside
+  `pace_rt_pipe_idle`): the newer picture went to the GPU before the job ended and the older one
+  was done by then, so it ends no later than the GPU's longest picture lately after the job's end.
+  Before, only the older end was corrected when the slot ahead's wait did not block, and each post
+  started the next picture at the newer end. On the Pixel 4 XL under OpenGL ES that end ran 40 to
+  55 s ahead of the clock after the opening's GPU-bound scenes, the GPU test held every further
+  present by that much (`295 held` of `295 asked`, `held by the GPU's ends ..., by 52144.2 ms on
+  average`), and the first room showed exactly 30 a second at 25 ms of GPU work a picture, at swap
+  interval 1 and 0 alike; in play the lead fell by 2.5 s a 10 s block (the clock less 300 pictures
+  of 25 ms), as the posts kept starting at it. The 10 s line gains `; the newer GPU end pulled back
+  to the job's end and the GPU's longest picture lately in N asks (X ms on average)`.
+- The swap's wait is read as the GPU's on the picture before (`PaceRtAsk.presentGpu`,
+  `pace_rt_present_planned`), the wait the slot ahead's plan holds already, not as the presents
+  behind (`PACE_RT_BEHIND`, and the fence before in `pace_rt_pipe_behind`). In play the phone's
+  swaps took 0.6 to 0.7 ms; where the GPU was the limit (37 to 103 ms a picture) they took 10 to
+  70 ms, the more the longer the GPU's picture.
+  The start line says `window: step rule: OpenGL: the swap's wait read as the GPU's on the picture
+  before, ...`. A release candidate's `ICO_PACE_GL_SWAP_GPU=0` reads it as before.
+
+The model (`pace_rate_test` `testPhoneGl`: no submit thread, the 90 Hz display at Frame rate 60,
+the closing step 6.5 ms, G 20 to 30 ms, C 12 and 17 ms, the swap returning at once and at the
+picture before's GPU end, the pipe carried 50 s ahead and not) shows at least 0.95 of the lower of
+60, `1000 / G` and `(2P - S) / C` a frame in every cell (38 a second at G 25), the game's rate kept;
+before, every carried cell showed 30.0, and with the swap's wait read as the presents behind 5 of
+the 8 cells with the blocking swap fall under (33.2 a second at G 25, C 12). The swap's wait
+reading is an assumption about the driver (the model's): the phone's run checks it.
+
 **Vsync off, uncapped.** With vsync off and the frame rate uncapped (the timer path, no FIFO lock,
 the render thread on: `pace_rt_as_made`) the pictures go as they are made, as on a PC with vsync
 off: the [present allowance](#the-present-allowance) refuses nothing (it stays as a measurement,
