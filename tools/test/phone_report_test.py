@@ -23,7 +23,9 @@ up in the game's line forms): a block holding a stage load marked beside
 UNDER, the full pictures' GPU time from the keep frames' clause, the perf
 ranked split or the vertex fit's range, the time-weighted allowed rate, the
 scene's two verdicts, the blocks under the target with and without a load
-counted apart; the thermal status and headroom per block and per scene
+counted apart; the tick split (the blocks' perf ticks lines, a tick's first
+pictures and the pictures between ticks, GPU ms and picture ms apart); the
+thermal status and headroom per block and per scene
 (the game's three line forms, not read as '-'), the run's range, the
 comparability line, phone_run.py's run-manifest.txt (STARTED WARM), and
 rate-compare's pairs (comparable at one status with the headrooms within
@@ -508,6 +510,81 @@ def case_scene_rate(root, d):
     check(p.returncode == 0 and p.stdout.strip().splitlines()[-1].startswith(
         "NOT every scene at or above 45.0"), "rate: the script under python3 -I: %r %r"
           % (p.stdout[-300:], p.stderr[-300:]))
+
+
+def ticks_line(scene, first, between, no_alpha=0):
+    """a block's perf ticks line (port/render/rd_perf_tick.c) from each
+    side's (pictures, GPU mean, GPU median, timed, picture mean, picture
+    median, with one); None for a side's GPU or picture part: not timed / no
+    picture time"""
+    def side(v):
+        n, g, gm, gn, p, pm, pn = v
+        gpu = ("GPU work %.1f ms a picture, median %.2f ms, %d timed" % (g, gm, gn)
+               if g is not None else "GPU work not timed")
+        pic = ("picture time %.1f ms, median %.2f ms, %d with one" % (p, pm, pn)
+               if p is not None else "no picture time")
+        return "%d (%s; %s)" % (n, gpu, pic)
+    return ("window: perf ticks: %s: a tick's first pictures %s, the pictures between ticks %s; "
+            "%d shown with no alpha (keep frames, a tick's picture with none between) left out; "
+            "GPU work: the GPU span less the display wait (the scene line's G); picture time: "
+            "from the picture's replay start to the next shown picture's"
+            % (scene, side(first), side(between), no_alpha))
+
+
+def case_rate_ticks(root, d):
+    """rate: the tick split per scene from the blocks' perf ticks lines (the
+    game's form, rd_perf_tick_test's words): each side's pictures summed, the
+    GPU ms mean weighted by the timed count and the median of the blocks'
+    medians, the picture ms the same over the pictures with one, the
+    pictures with no alpha summed; a scene with no line '-'; the JSON's
+    figures"""
+    s = os.path.join(root, "rticks")
+    lines = ["ico_pc: version v1-rticks (commit v0.0.0-1-gabc)",
+             WINDOW_LINE % ("Enhanced", "2x", "60", "on", "off")]
+    lines += block("stage 1 scene (lamps)", 33.0, 30.0, 12.0, 33.3)
+    lines.append(ticks_line("stage 1 scene (lamps)", (200, 33.0, 33.05, 200, 34.0, 33.95, 199),
+                            (130, 25.0, 25.05, 100, 22.0, 22.05, 130), 2))
+    lines += block("stage 1 scene (lamps)", 34.0, 29.0, 12.0, 34.5)
+    lines.append(ticks_line("stage 1 scene (lamps)", (200, 30.0, 30.05, 100, 31.0, 30.95, 201),
+                            (140, 22.0, 22.05, 140, 20.0, 19.95, 140)))
+    lines += block("title", 30.0, 15.0, 10.0, 66.7)
+    lines += block("stage 3 play", 45.0, 20.0, 10.0, 50.0)
+    lines.append(ticks_line("stage 3 play", (300, None, None, 0, 25.0, 25.05, 300),
+                            (150, None, None, 0, None, None, 0)))
+    write(os.path.join(s, "ico-pc.log"), "\n".join(lines) + "\n")
+    write(os.path.join(s, "run-manifest.txt"), "plan=new-game-through\nlabel=rticks\n"
+          "api=opengles\napi_expected=opengles\nend=1\n")
+    code, text = run(d + ["rate", "rticks"])
+    check("Graphics API at the start: opengles (phone_run.py's run-manifest.txt; expected: "
+          "opengles)" in text, "rate ticks: the run's API from run-manifest.txt: %r" % text[:900])
+    at = text.find("-- a tick's first pictures and the pictures between ticks")
+    sec = text[at:].split("\n\n", 1)[0].splitlines() if at >= 0 else []
+    rows = {ln[2:].split("  ", 1)[0]: ln.split() for ln in sec[2:] if ln.startswith("  ")}
+    lamps = rows.get("stage 1 scene (lamps)", [])
+    # first: 400 pictures; GPU (33 x 200 + 30 x 100) / 300 = 32.0, medians
+    # 33.05 and 30.05: 31.55; picture (34 x 199 + 31 x 201) / 400 = 32.49
+    # between: 270; GPU (25 x 100 + 22 x 140) / 240 = 23.25, median 23.55;
+    # picture (22 x 130 + 20 x 140) / 270 = 20.96, median 21.00
+    check(code == 0 and lamps[-15:] == ["2", "|", "400", "32.0", "31.55", "32.5", "32.45", "|",
+                                        "270", "23.2", "23.55", "21.0", "21.00", "|", "2"],
+          "rate ticks: the lamps' two blocks summed and weighted: %s" % lamps)
+    check(rows.get("title", [])[-6:] == ["-", "|", "no", "perf", "ticks", "line"],
+          "rate ticks: a scene without the line: %s" % rows.get("title"))
+    play = rows.get("stage 3 play: first room in play", [])
+    check(play[-15:] == ["1", "|", "300", "-", "-", "25.0", "25.05", "|", "150", "-", "-", "-",
+                         "-", "|", "0"],
+          "rate ticks: a side not timed and one with no picture time '-': %s" % play)
+    check("GPU work, the timed pictures' GPU span less the display wait" in text and
+          "picture time on the game's clock" in text,
+          "rate ticks: the legend names GPU ms and picture ms: %r" % text[at:at + 2000])
+    code, js = run(d + ["--json", "rate", "rticks"])
+    j = json.loads(js) if code == 0 else {}
+    t = (j.get("scenes") or [{}])[0].get("ticks") or {}
+    check(t.get("blocks") == 2 and t.get("no_alpha") == 2 and
+          t.get("first", {}).get("n") == 400 and t.get("first", {}).get("gpu_n") == 300 and
+          abs((t.get("first", {}).get("gpu") or 0) - 32.0) < 1e-9 and
+          abs((t.get("between", {}).get("pic") or 0) - 5660.0 / 270) < 1e-9,
+          "rate ticks --json: %s" % t)
 
 
 def keep_block(scene, shown, keep, gpu, median, worst, allow, bound="GPU-bound", clause=None,
@@ -1138,6 +1215,7 @@ def main():
     case_rate(root, d)
     case_scene_rate(root, d)
     case_rate_keep(root, d)
+    case_rate_ticks(root, d)
     case_rate_thermal(root, d)
 
     # ---- the script itself, as run by hand

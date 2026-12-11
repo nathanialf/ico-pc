@@ -5,7 +5,7 @@
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_perf_clock.c rd_perf_rank.c rd_perf_rare.c rd_perf_more.c
                                   rd_perf_hooks.c rd_perf_where.c rd_perf_split.c rd_overlap.c
-                                  rd_overlap_live.c)
+                                  rd_overlap_live.c rd_perf_tick.c)
 
 # rd_perf_clock_test: the verdict and its line from made-up slot clocks: the
 # issue 123 stall (stale stamps at the wait's start, nothing for 250 ms, the
@@ -103,6 +103,21 @@ target_include_directories(rd_perf_split_test PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 target_compile_options(rd_perf_split_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
     add_test(NAME rd_perf_split COMMAND rd_perf_split_test)
+endif()
+
+# rd_perf_tick_test: the 10 s block's tick split line (rd_perf_tick.h) word
+# for word from made-up records: a tick's first pictures and the pictures
+# between ticks apart, each side's GPU work (span less the display wait) and
+# picture time (start to the next shown picture's) with their medians, a
+# replay not shown passed over, the keep frames and the pictures with no
+# alpha counted apart, a gap over the cap left out, no line without a
+# picture with an alpha (CPU only)
+add_executable(rd_perf_tick_test test/rd_perf_tick_test.c rd_perf_tick.c)
+target_include_directories(rd_perf_tick_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                     "${CMAKE_SOURCE_DIR}/port/rhi")
+target_compile_options(rd_perf_tick_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_perf_tick COMMAND rd_perf_tick_test)
 endif()
 
 # rd_replay_tool_traffic_stats: --stats names one picture's attachment

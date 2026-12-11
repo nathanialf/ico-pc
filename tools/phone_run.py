@@ -215,6 +215,22 @@ start").  surfaceflinger --label LABEL: `dumpsys SurfaceFlinger` kept in
 (the game's layers, the ones the compositor drew with the GPU: CLIENT);
 new-game-through takes the same capture once in play.
 
+run's --expect-api vulkan|opengles: the Graphics API the run must be on.
+After each start (and, in a plan with no start of its own, before its first
+bench-keep, bench-file or bench-run) the app's log is read for the start's
+`window: Graphics API NAME (...)` line (window_host.c: the API chosen, or the
+one an automatic fallback took; the last such line); another API, or none
+named within API_WAIT_TICKS reads a tick apart, fails the run there, before
+anything is measured (release-check starts a release build its own way and
+is not checked).
+With or without it, the API read (or "not named") and the one expected are
+written into <out>/<label>/run-manifest.txt (api=, api_expected=).  The
+new-game-through plan waits only for the status's fields and the bench's
+manifest, which both backends write: it runs on OpenGL ES as on Vulkan.  A
+video setting such as vsync is changed by `set` before the run (`set
+vsync=false --label L`, then `restore --label L` after it), not by a switch
+of the run.
+
 A command's wait does not count down while the status says a bench run is
 in progress (the run holds the game's pump and the command behind it);
 bench-run's own wait does.
@@ -260,6 +276,17 @@ ACTIVITY = APP + "/.IcoActivity"
 FILES = "/sdcard/Android/data/%s/files" % APP
 REMOTE = FILES + "/remote"
 TAG = "IcoRemote"
+# the start's Graphics API line (window_host.c: "window: Graphics API NAME
+# (chosen ...)" or "(automatic, after ...)"); the APIs --expect-api names,
+# and how many reads of a start's log, a tick apart (30 s at the default
+# tick), look for the line when one is expected
+API_START = r"^window: Graphics API [a-z0-9]+ \("
+API_START_RE = re.compile(r"^window: Graphics API ([a-z0-9]+) \(", re.M)
+APIS = ("vulkan", "opengles")
+API_WAIT_TICKS = 30
+# the commands that begin a measurement: the API is checked before the first
+# of them when the run made no start of its own
+MEASURE_VERBS = ("bench-keep", "bench-file", "bench-run")
 # a fresh start waits at most this long (s) for the stopped process to be gone
 GONE_TIMEOUT = 30.0
 # and then this many ticks more (10 s at the default tick) before the start:
@@ -416,6 +443,15 @@ class Phone:
         # --env's lines, written before every start (launch); none: the file
         # removed so a start is plain
         self.env_lines = []
+        # --expect-api (None: any) and the API the start's log named; the
+        # run's folder and its run-manifest.txt's keys (the cool-down gate's
+        # dict when it made one: the API's keys kept in it)
+        self.expect_api = None
+        self.api = None
+        self.api_seen = False
+        self.api_kv = {}
+        self.run_dest = None
+        self.run_manifest = None
 
     # ------------------------------------------------------------ adb
 
@@ -662,6 +698,8 @@ class Phone:
         """a command sent and its end waited for; bench_holds (all but
         bench-run's own wait): a bench run in progress holds the command
         behind it, so its time is not counted against the timeout"""
+        if words and words[0] in MEASURE_VERBS and not self.api_seen and self.run_dest:
+            self.api_check()  # a plan with no start of its own: before measuring
         cid = self.send(words)
         self.log("command %d: %s" % (cid, " ".join(words)))
         if not wait:
@@ -758,7 +796,39 @@ class Phone:
         self.log("the app runs: %s %s (commit %s), run %s"
                  % (st.get("version"), st.get("stage"), st.get("commit"), st.get("run")))
         self.fault_check_phone()
+        if self.run_dest:
+            self.api_check()
         return st
+
+    def api_check(self):
+        """the start's Graphics API (API_START_RE's last line in the app's
+        log, read again every tick, API_WAIT_TICKS reads at most, when one
+        is expected) into run-manifest.txt (api=, api_expected=); with
+        --expect-api another API, or none named, fails the run here:
+        PhoneError("api")"""
+        reads = 0
+        while True:
+            rc, out, _ = self.shell("grep -E %s %s 2>/dev/null" % (shlex.quote(API_START), LOG),
+                                    timeout=30)
+            reads += 1
+            names = API_START_RE.findall(out or "") if rc == 0 else []
+            api = names[-1] if names else None
+            if api is not None or self.expect_api is None or reads >= API_WAIT_TICKS:
+                break
+            threading.Event().wait(self.tick)
+        self.api, self.api_seen = api, True
+        self.api_kv = {"api": api or "not named",
+                       "api_expected": self.expect_api or "any (no --expect-api)"}
+        if self.run_manifest is not None:
+            self.run_manifest.update(self.api_kv)
+        manifest_merge(self.run_dest, self.api_kv)
+        if self.expect_api is not None and api != self.expect_api:
+            raise PhoneError("api", "the start's Graphics API is %s, not %s (--expect-api): "
+                             "nothing measured" % (
+                                 api if api else "not named in its log (no \"window: Graphics "
+                                 "API NAME (\" line in %d reads)" % reads, self.expect_api))
+        self.log("Graphics API %s%s" % (api or "not named in the log",
+                                        " (as --expect-api asked)" if self.expect_api else ""))
 
     def put_env(self):
         """--env's switches into the start's switch file (ENV_FILE), or the
@@ -1720,6 +1790,21 @@ def write_run_manifest(dest, m):
         f.write("end=1\n")
 
 
+def manifest_merge(dest, kv):
+    """run-manifest.txt's keys kv set (the file made with them when there is
+    none), its other keys kept"""
+    m = {}
+    path = os.path.join(dest, RUN_MANIFEST)
+    if os.path.isfile(path):
+        with open(path, errors="replace") as f:
+            for line in f:
+                k, eq, v = line.rstrip("\n").partition("=")
+                if eq and k != "end":
+                    m[k] = v
+    m.update(kv)
+    write_run_manifest(dest, m)
+
+
 def cool_gate(ph, args, dest, plan):
     """before a measuring run's start: Android's thermal status and headroom
     read (read_thermal); not cool, the app closed and nothing sent while the
@@ -1731,6 +1816,8 @@ def cool_gate(ph, args, dest, plan):
     limit = args.cool_headroom
     m = {"plan": plan, "label": os.path.basename(dest), "cool_headroom": "%.2f" % limit,
          "env": " ".join(ph.env_lines) or "none"}
+    m.update(ph.api_kv)  # a start before the gate: its API kept
+    ph.run_manifest = m
     first = read_thermal(ph)
     m["thermal_first"] = thermal_words(first)
     warm = False
@@ -3240,6 +3327,9 @@ def main(argv, adb=None):
     r.add_argument("--es-answer", default="keep", choices=("keep", "revert"),
                    help="es-switch: the countdown's answer after the restart")
     r.add_argument("--skip-opening", action="store_true")
+    r.add_argument("--expect-api", choices=APIS, default=None,
+                   help="fail the run before it measures when the start's Graphics API is "
+                        "another (the API is written into run-manifest.txt either way)")
     r.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
                    help="a renderer or backend switch (ICO_VK_, ICO_RD_ or ICO_RHI_) for every "
                         "start of the run (again for each switch; docs/port/"
@@ -3349,6 +3439,9 @@ def main(argv, adb=None):
                    falling_under=getattr(args, "falling_under", 25),
                    fault_stop=not args.no_gpu_fault_stop)
         ph.env_lines = list(getattr(args, "env", []))
+        if args.what == "run":
+            ph.expect_api = args.expect_api
+            ph.run_dest = os.path.join(args.out, label)
         ph.connect()
         if args.what == "status":
             st = ph.status()

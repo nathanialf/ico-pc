@@ -510,11 +510,19 @@ if(Python3_FOUND)
     # sequence and a release build's check (no phone, no game)
     add_test(NAME phone_run COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_run_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    # its --expect-api against the same fake adb: new-game-through on a log
+    # naming OpenGL ES, a start on another API failing before anything is
+    # measured, the API in run-manifest.txt either way, a plan with no start
+    # checked before its bench (tools/test/phone_run_api_test.py; no phone,
+    # no game)
+    add_test(NAME phone_run_api COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_run_api_test.py"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # the reader of the phone's runs (tools/phone_report.py,
     # docs/port/ANDROID_REMOTE.md) over made-up runs written into the build
     # folder: both CSV layouts, a failed run's partial files, the verdicts
     # and the compare, the staircase, the frame rate and the settings, the
-    # rate per scene of a log's 10 s blocks (no phone, no game)
+    # rate per scene of a log's 10 s blocks and their tick split (no phone,
+    # no game)
     add_test(NAME phone_report COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_report_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # the blind test's host side (tools/phone_run.py run blind-ab against the

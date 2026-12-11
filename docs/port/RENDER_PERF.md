@@ -297,6 +297,22 @@ report reader's section 9, [REPORT_READING.md](REPORT_READING.md)):
   its own target: a pass begun without a piece of its own (the new targets' clears) counts for the
   piece it falls in.
 
+### The tick split line
+
+One line of the 10 s block splits its shown pictures between a tick's first picture
+(`RdPerfRecord.firstOfTick`) and the pictures between ticks (`port/render/rd_perf_tick.c`, added
+by `port/platform/window_perf_rank.c` after the split lines; pure, `rd_perf_tick_test`; read by
+`tools/phone_report.py rate`, [ANDROID_REMOTE.md](ANDROID_REMOTE.md)):
+
+    window: perf ticks: stage 3 play: a tick's first pictures 300 (GPU work 30.1 ms a picture, median 30.05 ms, 298 timed; picture time 33.4 ms, median 33.35 ms, 299 with one), the pictures between ticks 150 (...); 0 shown with no alpha (keep frames, a tick's picture with none between) left out; GPU work: ...; picture time: ...
+
+GPU work is GPU ms: a timed picture's span less its display wait, the perf scene line's G.
+Picture time is ms on rd's clock: from a shown picture's replay start to the next shown
+picture's, so 1000 over the mean of every picture's time is the shown rate; a time over
+`RD_PERF_TICK_GAP_MS` (1 s: a pause in the background) is left out. Keep frames and the pictures
+with no alpha (Original's one picture a tick) are counted, not split; a block with no picture
+with an alpha has no line. Medians are the middle of 0.1 ms bins.
+
 ### The gap in numbers
 
 One line of the 10 s block says how far the pictures overlap on the GPU, from the CPU's side

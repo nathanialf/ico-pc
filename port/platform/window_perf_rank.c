@@ -16,6 +16,7 @@
 #include "perf_secs.h" /* pictures a second by stage */
 #include "rd_perf_more.h"
 #include "rd_perf_split.h"   /* the pre-pass's stage stamp, the shadow levels, the stores */
+#include "rd_perf_tick.h"    /* a tick's first pictures and those between ticks apart */
 #include "rd_overlap.h"      /* the gap in numbers */
 #include "rd.h"              /* rd_vu_prepass_on */
 #include "rd_ab.h"           /* rd_ab_scenery_of: the in-play judge's scenery */
@@ -76,6 +77,11 @@ static uint32_t s_drawnHist[RD_PERF_RANK_BINS];
 static RdPerfMore s_more;
 /* the split lines' block (rd_perf_split.h) */
 static RdPerfSplit s_split;
+/* the tick split line's block (rd_perf_tick.h; its state and helpers at
+   the file's end) */
+static void tick_add(const RdPerfRecord *r);
+static void tick_line(const char *scene);
+static void tick_reset(void);
 
 void window_perf_rank_record(const RdPerfRecord *r, double vuInvocations)
 {
@@ -83,6 +89,7 @@ void window_perf_rank_record(const RdPerfRecord *r, double vuInvocations)
     rd_perf_rank_add_record(&s_block, r, vuInvocations);
     rd_perf_more_add(&s_more, r, rd_vu_prepass_on());
     rd_perf_split_record(&s_split, r);
+    tick_add(r);
     /* the shadow cuts' rows count from the record (rd.h: their counters) */
     ico_attempt_fire(ICO_ATT_DATE_ONE, r->dateOneShared);
     ico_attempt_fire2(ICO_ATT_DATE_ONE, r->dateOneRefused);
@@ -382,6 +389,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         memset(s_drawnHist, 0, sizeof s_drawnHist);
         rd_perf_more_reset(&s_more);
         rd_perf_split_reset(&s_split);
+        tick_reset();
         window_scene_reset(&s_share);
         s_spanN = 0;
         s_lastN = s_lastSubN = 0;
@@ -479,6 +487,9 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         fprintf(stderr, "window: %s\n", line);
     }
     rd_perf_split_reset(&s_split);
+    /* the block's shown pictures, a tick's first apart from those between
+       ticks (rd_perf_tick.h; none without a picture with an alpha) */
+    tick_line(scene);
     /* the gap in numbers (rd_overlap.h): pictures recorded and handed to the
        GPU while the one before ran, the uploads over an unfinished reader,
        the time from such a write's submission to that reader's end, on the
@@ -500,6 +511,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     }
     rd_perf_rank_block_reset(&s_block);
     memset(s_drawnHist, 0, sizeof s_drawnHist);
+    tick_reset();
     window_scene_reset(&s_share);
     s_spanN = 0;
     SDL_UnlockSpinlock(&s_lock);
@@ -544,4 +556,33 @@ size_t window_perf_rank_cpu_note(char *out, size_t cap)
         return 0;
     }
     return (size_t)w < cap ? (size_t)w : cap - 1;
+}
+
+/* The tick split line's block (rd_perf_tick.h): every record the window
+   takes, the line after the perf scene line, reset with the block; under
+   s_lock as the block's others */
+static RdPerfTick s_tick;
+static bool s_tickInit;
+
+static void tick_reset(void)
+{
+    rd_perf_tick_reset(&s_tick);
+    s_tickInit = true;
+}
+
+static void tick_add(const RdPerfRecord *r)
+{
+    if (!s_tickInit) {
+        tick_reset();
+    }
+    rd_perf_tick_add(&s_tick, r);
+}
+
+static void tick_line(const char *scene)
+{
+    static char line[1024];
+
+    if (s_tickInit && rd_perf_tick_text(&s_tick, scene, line, sizeof line) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
 }
