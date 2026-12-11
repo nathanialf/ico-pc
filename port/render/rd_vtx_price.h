@@ -11,7 +11,8 @@
  *
  * Which draws.  SCENE's first render pass of a replay (list 0's: lists 0 to 2 and the shadow
  * volumes) and its second (list 3's), noted at the pass's begin (rd_pass_area.c
- * rd__pass_area_begin); a mesh draw is one whose bound vertex shader draws a VU mesh, grid or
+ * rd__pass_area_begin; the crack fill's pass, begun in rd_crack_fill.c, ends the one open and
+ * counts as none, so its draws are not list 3's); a mesh draw is one whose bound vertex shader draws a VU mesh, grid or
  * skinned command (the native draw's, vu_main_vs, the plain path's or a program's own entry:
  * rd__vtxp_vs_is_mesh), the pipeline the draw merge noted last (rd_drawjoin.c rd__dj_bound).
  * Every GPU draw of the two wrappers (rd_occlusion.c rd__replay_draw, rd__replay_draw_indexed)
