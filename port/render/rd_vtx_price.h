@@ -103,6 +103,16 @@ bool rd__vtxp_draw(RhiCommandList cl, bool indexed, uint32_t count, uint32_t fir
                    int32_t vertexOffset, uint32_t instances);
 /* the --stats lines (line 0 and 1: the two passes; "" with nothing counted) */
 int rd__vtxp_text(int line, char *out, size_t cap);
+/* the try rows' one-draw passes (rd_try_rows.h RD_TR_V124_L0_ONE, _L3_ONE): SCENE's pass
+   `pass` (1 list 0's, 2 list 3's, counted as the rows above count them; 0 none) with its first
+   GPU draw issued under a one-pixel scissor {0, 0, 1, 1} and every other draw of the pass left
+   out (the scissor is the pass's area again at the next pass's begin, rhi.h); each draw counted
+   in g_rdPerf.rowReplaced.  The bench's switch alone */
+void rd__vtxp_one(int pass);
+/* the one-draw rule (pure: the tests): the draw at ordinal ord of SCENE's pass cur under one
+   (rd__vtxp_one's): 0 not the row's (drawn as it is), 1 drawn under the one-pixel scissor, 2
+   left out */
+int rd__vtxp_one_rule(int one, int cur, uint32_t ord);
 
 #ifdef __cplusplus
 }

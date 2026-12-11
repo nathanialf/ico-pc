@@ -2296,9 +2296,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the member's rule broken alone refuses it; fewer than 4 members no run; the rows' names, taps
   and depth words ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced)).
 - `rd_try_rows_test.c` (`rd_try_rows`, CPU): the rc bench's experiment rows (`rd_try_rows.h`):
-  the rows' names (under 96 bytes, distinct, beginning "tryrev:", priced); with no row in force no
-  scene factor, the aura row off and the fade not taken; the bench's switch without a device puts
-  each row in force and back.
+  the rows' names (under 96 bytes, distinct, beginning "tryrev:" or "v124:", priced, the fog by the
+  depth test's pair exact and the only exact rows); with no row in force no scene factor, the aura
+  row off and the fade not taken; the fog's flat tint's test (list 4 under the fog's effect, an
+  untextured full-frame sprite; another list, effect, texturing, primitive or space refused) and no
+  tint skipped without its row or a replay; the one-draw passes' rule (the pass's first draw under
+  the one-pixel scissor, the rest left out, another pass or none as it is); the bench's switch
+  without a device puts each row in force and back.
 - `rd_l0_price_test.c` (`rd_l0_price`, CPU): the rc bench's list 0 price rows (`rd_l0_price.h`):
   the rows' names (under 96 bytes, distinct, beginning "list 0", priced) and their DrawCB words
   (0 to 3, the words `vu_pixel_price` reads); the price entry of every fragment slot (the lean

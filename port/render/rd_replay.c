@@ -3650,9 +3650,9 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     DrawSetup ds;
     if ((g_rd.deferText && c->b[3] == RD_SCREEN_TEXT_QUADS) || rd__glow_light_skip(g_rdStoreOrd) ||
-        rd__no_volume_skip(r)) {
-        flushScreenRun(r); /* a skipped text item (a folded fade) ends the run */
-        return;            /* the item is drawn on the output (the reduction) instead */
+        rd__no_volume_skip(r) || rd__tr_tint_skip(r, c)) {
+        flushScreenRun(r); /* a skipped item ends the run */
+        return;            /* drawn elsewhere, or a bench row's skip */
     }
     if (rd__wrap_applies(&r->st)) {
         flushScreenRun(r);
