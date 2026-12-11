@@ -3765,6 +3765,10 @@ typedef struct RdPerfRecord {
     uint32_t djJoinable, djJoined, djBindsFewer, djPipeChanges, djPipeDepth, djGroupsMade,
         djGroupsAlike;
     uint32_t bindGroupCalls, bindGroupOffsetBinds;
+    /* a release candidate's pricing forms this picture took between ticks
+       (rd_price_env.h RD_TWEEN_TOOK_* bits: ICO_RD_TWEEN_SHADOW=skip's;
+       rd_tween_price.c), 0 in every other build */
+    uint8_t tweenPrice;
 } RdPerfRecord;
 
 /* The oldest finished record not yet popped (a queue of 64; the oldest are

@@ -1216,6 +1216,8 @@ void rd__perf_readback_ms(double ms)
     s_readbackMs += ms;
 }
 
+static uint8_t tweenTake(void); /* at the file's end */
+
 /* g_rdPerf is a replay's record being made: rd__perf_begin to rd__perf_end */
 static bool s_recOpen;
 
@@ -1269,6 +1271,7 @@ void rd__perf_begin(const RdFrame *f, int keep, bool present)
     g_rdPerf.glowHeld = s_glowHeldNext;
     s_reshownNext = 0;
     s_glowHeldNext = 0;
+    g_rdPerf.tweenPrice = tweenTake(); /* the pricing forms between ticks (rd_tween_price.c) */
     s_alpha = -1.0f;
     s_first = 0;
     s_interpMs = s_readbackMs = 0.0;
@@ -2558,4 +2561,20 @@ static double rd__perf_backend_rate(uint64_t bytes, uint32_t replays)
         return 0.0;
     }
     return (double)bytes / replays * ((double)(replays - 1u) * 1000.0 / spanMs);
+}
+
+/* the next replay took a release candidate's pricing forms between ticks
+   (rd_tween_price.c): their RD_TWEEN_TOOK_* bits, taken at its begin */
+static uint8_t s_tweenNext;
+
+void rd__perf_tween_took(unsigned bits)
+{
+    s_tweenNext |= (uint8_t)bits;
+}
+
+static uint8_t tweenTake(void)
+{
+    const uint8_t b = s_tweenNext;
+    s_tweenNext = 0;
+    return b;
 }
