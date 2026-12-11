@@ -477,10 +477,13 @@ const char *ico_opt_yorda_look_name(int type);
    photo mode and the touch screen draw (Options > Controls > Button
    pictures; port/ui/settings_pads.c resolves it once a frame).  "auto"
    (ICO_BUTTON_PICTURES_AUTO, the default: the controller pressed last,
-   port/input/input.h ico_input_last_pad_kind; Wii Classic Controller is
-   never chosen by Auto), "playstation" (the disc's own pictures), "xbox",
-   "nintendo" (Switch, Wii U) or "wii_classic".  The numbers 0..3 are
-   port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
+   port/input/input.h ico_input_last_pad_kind; Auto chooses PlayStation,
+   Xbox, Nintendo, GameCube or Sideways Joy-Con only), "playstation" (the
+   disc's own pictures), "xbox", "nintendo" (Switch, Wii U),
+   "wii_classic", "gamecube", "joycon" (one Joy-Con held sideways),
+   "ouya", "dreamcast", "first_xbox" (the first Xbox's controller),
+   "psp_vita" or "wii_remote" (a Wii Remote with a Nunchuk).  The numbers
+   0..10 are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
    logged once.  Not a pad-recording key: it changes what is drawn only.
    A set the build cannot draw whole reads as auto too (settings_pads.c,
    which can ask the pictures; this file cannot). */
@@ -489,12 +492,20 @@ const char *ico_opt_yorda_look_name(int type);
 #define ICO_BUTTON_PICTURES_XBOX 1
 #define ICO_BUTTON_PICTURES_NINTENDO 2
 #define ICO_BUTTON_PICTURES_WII_CLASSIC 3
-#define ICO_BUTTON_PICTURES_COUNT 4
+#define ICO_BUTTON_PICTURES_GAMECUBE 4
+#define ICO_BUTTON_PICTURES_JOYCON 5
+#define ICO_BUTTON_PICTURES_OUYA 6
+#define ICO_BUTTON_PICTURES_DREAMCAST 7
+#define ICO_BUTTON_PICTURES_FIRST_XBOX 8
+#define ICO_BUTTON_PICTURES_PSP_VITA 9
+#define ICO_BUTTON_PICTURES_WII_REMOTE 10
+#define ICO_BUTTON_PICTURES_COUNT 11
 int ico_opt_button_pictures(void);
-/* out of -1..3 sets auto */
+/* out of -1..10 sets auto */
 void ico_opt_set_button_pictures(int choice);
-/* the key's word: "auto", "playstation", "xbox", "nintendo", "wii_classic"
-   ("auto" for anything else) */
+/* the key's word: "auto", "playstation", "xbox", "nintendo", "wii_classic",
+   "gamecube", "joycon", "ouya", "dreamcast", "first_xbox", "psp_vita",
+   "wii_remote" ("auto" for anything else) */
 const char *ico_opt_button_pictures_name(int choice);
 /* Writes the run's choice into [input] button_pictures without saving the
    file: 0, or -1 when it cannot be set. */

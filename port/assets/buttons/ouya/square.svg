@@ -1,0 +1,10 @@
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+	<style>
+		.s0 { fill: #3d3d3d;stroke: #000000;stroke-miterlimit:100 } 
+		.s1 { fill: none;stroke: #0086ff;stroke-linecap: round;stroke-width: 2 } 
+	</style>
+	<path id="Shape 1" fill-rule="evenodd" class="s0" d="m12 23.5c-6.36 0-11.5-5.14-11.5-11.5 0-6.36 5.14-11.5 11.5-11.5 6.36 0 11.5 5.14 11.5 11.5 0 6.36-5.14 11.5-11.5 11.5z"/>
+	<g id="g4050">
+		<path id="path2999-6" class="s1" d="m17.23 6.16l0.03 6.41c0.02 2.9-2.35 5.27-5.26 5.27-2.91 0-5.26-2.36-5.26-5.26v-6.42"/>
+	</g>
+</svg>

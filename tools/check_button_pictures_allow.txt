@@ -29,6 +29,38 @@ target	*/rstick_right	a stick direction shown as words, no set has a piece for i
 # the Wii Classic Controller has no stick buttons (pad_glyphs.h)
 target	wii_classic/l3	that controller has no stick buttons
 target	wii_classic/r3	that controller has no stick buttons
+# the sets of other controllers: a button the controller lacks, or one no picture has
+# been contributed for, shows the disc's picture (pad_glyphs.h)
+target	gamecube/l1	the GameCube controller has only one shoulder button (Z, on R1)
+target	gamecube/l3	the GameCube controller has no stick buttons
+target	gamecube/r3	the GameCube controller has no stick buttons
+target	joycon/l2	a sideways Joy-Con has no triggers (its SL and SR take L1 and R1)
+target	joycon/r2	a sideways Joy-Con has no triggers (its SL and SR take L1 and R1)
+target	joycon/r3	a sideways Joy-Con has one stick button (on L3)
+target	ouya/l1	no picture contributed for the Ouya's shoulder buttons yet
+target	ouya/r1	no picture contributed for the Ouya's shoulder buttons yet
+target	ouya/l2	no picture contributed for the Ouya's triggers yet
+target	ouya/r2	no picture contributed for the Ouya's triggers yet
+target	ouya/l3	no picture contributed for the Ouya's stick buttons yet
+target	ouya/r3	no picture contributed for the Ouya's stick buttons yet
+target	dreamcast/l1	the Dreamcast controller has no shoulder buttons
+target	dreamcast/r1	the Dreamcast controller has no shoulder buttons
+target	dreamcast/l2	no picture contributed for the Dreamcast's triggers yet
+target	dreamcast/r2	no picture contributed for the Dreamcast's triggers yet
+target	dreamcast/l3	the Dreamcast controller has no stick buttons
+target	dreamcast/r3	the Dreamcast controller has no stick buttons
+target	psp_vita/cross	the PSP and Vita faces are the disc's own pictures
+target	psp_vita/circle	the PSP and Vita faces are the disc's own pictures
+target	psp_vita/square	the PSP and Vita faces are the disc's own pictures
+target	psp_vita/triangle	the PSP and Vita faces are the disc's own pictures
+target	psp_vita/l2	the PSP and Vita have no triggers
+target	psp_vita/r2	the PSP and Vita have no triggers
+target	psp_vita/l3	the PSP and Vita have no stick buttons
+target	psp_vita/r3	the PSP and Vita have no stick buttons
+target	wii_remote/r1	the Wii Remote and Nunchuk have no right shoulder button
+target	wii_remote/r2	the Wii Remote and Nunchuk have no right trigger
+target	wii_remote/l3	the Wii Remote and Nunchuk have no stick buttons
+target	wii_remote/r3	the Wii Remote and Nunchuk have no stick buttons
 # actions of the port, not pad buttons: shown as words
 target	*/hint	a port action shown as words, no set has a piece for it
 target	*/state_save	a port shortcut shown as words, no set has a piece for it

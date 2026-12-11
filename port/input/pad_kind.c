@@ -23,6 +23,11 @@ int ico_pad_kind_of_sdl_type(int t)
     case ICO_SDLPAD_NINTENDO_SWITCH_PRO:
     case ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_PAIR:
         return ICO_PAD_KIND_NINTENDO;
+    case ICO_SDLPAD_GAMECUBE:
+        return ICO_PAD_KIND_GAMECUBE;
+    case ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT:
+    case ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_RIGHT:
+        return ICO_PAD_KIND_JOYCON;
     default:
         return ICO_PAD_KIND_PLAYSTATION;
     }
@@ -38,8 +43,17 @@ const char *ico_pad_sdl_type_name(int t)
 
 const char *ico_pad_kind_name(int kind)
 {
-    static const char *const kName[3] = {"PlayStation", "Xbox", "Nintendo"};
-    return kind >= 0 && kind < 3 ? kName[kind] : "?";
+    static const char *const kName[ICO_PAD_KIND_COUNT] = {"PlayStation", "Xbox", "Nintendo",
+                                                          "GameCube", "Joy-Con"};
+    return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "?";
+}
+
+const char *ico_pad_kind_pictures_name(int kind)
+{
+    /* pad_glyphs.c kStyleName's words for the sets these kinds choose */
+    static const char *const kName[ICO_PAD_KIND_COUNT] = {"PlayStation", "Xbox", "Nintendo",
+                                                          "GameCube", "Sideways Joy-Con"};
+    return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "PlayStation";
 }
 
 /* written by the device layer's event and vsync handling, read by the
@@ -55,7 +69,7 @@ static void resetFromPad(void);
 void ico_input_note_pad_kind(int kind, const char *from)
 {
     noteFromPad(from);
-    if (kind != ICO_PAD_KIND_XBOX && kind != ICO_PAD_KIND_NINTENDO) {
+    if (kind <= ICO_PAD_KIND_PLAYSTATION || kind >= ICO_PAD_KIND_COUNT) {
         kind = ICO_PAD_KIND_PLAYSTATION;
     }
     if (kind == s_kind) {

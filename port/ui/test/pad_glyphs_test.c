@@ -7,9 +7,10 @@
  * arithmetic), not from a reference picture.  A raster is the piece's ink
  * box (its outline, the stroke's half width and miter joins, clipped to the
  * viewBox) at a lettering height of `rows` pixels:
- *   - every shipped set: eight valid pieces (Xbox and Nintendo ten, with
- *     the stick presses LS and RS; the Wii Classic Controller's L3 and R3
- *     missing, not refused, the set still complete), each ink box inside its
+ *   - every set: the pieces it ships (kShips: Xbox, Nintendo and the first
+ *     Xbox ten; the others fewer, by their controllers) valid and complete,
+ *     the rest missing, not refused; for the first three sets in detail
+ *     (Xbox, Nintendo, the Wii Classic Controller), each ink box inside its
  *     viewBox, the aspect the box's, the capitals one lettering height
  *     tall and the Wii Classic Controller's a, x and y their sizes against
  *     its b, the fill colour and the black stroke present in each at 96
@@ -44,22 +45,35 @@
  *     rasteriser's checks (pad_glyphs.c
  *     PG_FLAT_EPS: the RS's leg did at 36, 72 .. 192 rows before; the
  *     other 24 never did from 1 to 400), each raster's alpha within 0x80;
- *   - pad_glyphs_has: the eight with any set in force, L3 and R3 with Xbox
- *     and Nintendo only, nothing with PlayStation; the Xbox and Nintendo LS
- *     and RS the same files (one ink box);
- *   - every set piece's texels as before the reader took gradients and two
- *     paths: their hashes at 24 and 96 rows (kOldHash), before and after the
- *     tests that load other files in their place;
+ *   - pad_glyphs_has: with each set in force exactly the pieces it ships,
+ *     nothing with PlayStation; the Xbox and Nintendo LS and RS the same
+ *     files (one ink box);
+ *   - every piece of the first three sets: its texels as before the reader
+ *     took gradients, more paths and open subpaths: their hashes at 24 and
+ *     96 rows (kOldHash), before and after the tests that load other files
+ *     in their place (the Wii Classic Controller's l2 and r2 the
+ *     contributor's lowercase Zl and Zr since they replaced the ZL and ZR);
+ *   - the sets added after them (GameCube, Sideways Joy-Con, Ouya,
+ *     Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk): the atlas the
+ *     menus upload at 24 and 96 rows holds an inked cell for every piece the
+ *     set ships and none for the rest, with the colour of the file each
+ *     place takes (the GameCube's green A on Cross, the sideways Joy-Con's
+ *     white top dot on Triangle, the Ouya's green O ring on Cross, ...);
+ *   - the reader's forms the added sets need: more than two paths, paths
+ *     sharing a rule, three rules, open subpaths on a stroke without a fill
+ *     with butt, round and square line caps (their ink boxes and corners);
+ *     a path, a rule past the limits, an open subpath on a filled path, an
+ *     unknown line cap and stroke-linejoin refused;
  *   - the full-pull pictures (stages/l_full.svg, r_full.svg: a letter and a
  *     burst with a radial gradient, two paths) at 24 and 96 rows: their ink
  *     boxes, the letter's grey in its stem and its black stroke beside it,
  *     the burst's gradient worked out at a texel near its centre (nearer
  *     #ffa300) and at its tip (nearer #ff5800), the burst painted over the
  *     letter's foot, the corner clear;
- *   - the reader's new forms: two paths, two rules, a gradient with and
+ *   - the reader's gradient forms: two paths, two rules, a gradient with and
  *     without its matrix (the same texels), four stops; and each refusal
  *     with its named reason (a linearGradient, objectBoundingBox or missing
- *     units, a third path or rule, a url no gradient answers, descending,
+ *     units, a path or rule past the limits, a url no gradient answers, descending,
  *     too many or too few stops, offsets past 0 .. 1, a transform not one
  *     invertible matrix, attributes on <defs>, a rule or gradient nothing
  *     uses, a gradient stroke, the gradient's nesting, one class twice);
@@ -91,12 +105,36 @@ static int s_fail;
 
 enum { CROSS = 0, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3 };
 
-/* the sets that ship the stick presses (pad_glyphs.cmake
-   _ui_pad_glyph_stick_sets) */
-static int hasSticks(int style)
+/* the pieces each set ships (pad_glyphs.cmake _ui_pad_glyph_set_<set>), a
+   bit per piece: the faces F, the shoulders S, the stick presses K */
+#define B(g) (1u << (g))
+#define F (B(CROSS) | B(CIRCLE) | B(SQUARE) | B(TRIANGLE))
+#define S (B(L1) | B(R1) | B(L2) | B(R2))
+#define K (B(L3) | B(R3))
+static const unsigned kShips[ICO_PAD_GLYPHS_COUNT] = {
+    [ICO_PAD_GLYPHS_XBOX] = F | S | K,
+    [ICO_PAD_GLYPHS_NINTENDO] = F | S | K,
+    [ICO_PAD_GLYPHS_WII_CLASSIC] = F | S,
+    [ICO_PAD_GLYPHS_GAMECUBE] = F | B(R1) | B(L2) | B(R2),
+    [ICO_PAD_GLYPHS_JOYCON] = F | B(L1) | B(R1) | B(L3),
+    [ICO_PAD_GLYPHS_OUYA] = F,
+    [ICO_PAD_GLYPHS_DREAMCAST] = F,
+    [ICO_PAD_GLYPHS_FIRST_XBOX] = F | S | K,
+    [ICO_PAD_GLYPHS_PSP_VITA] = B(L1) | B(R1),
+    [ICO_PAD_GLYPHS_WII_REMOTE] = F | B(L1) | B(L2),
+};
+#undef F
+#undef S
+#undef K
+
+static int ships(int style, int g)
 {
-    return style == ICO_PAD_GLYPHS_XBOX || style == ICO_PAD_GLYPHS_NINTENDO;
+    return style > 0 && style < ICO_PAD_GLYPHS_COUNT && g >= 0 && g < PAD_GLYPHS_PIECES &&
+           (kShips[style] >> g & 1u);
 }
+
+/* the first three sets, which kFill, kVb and kTall describe file by file */
+#define DETAILED_LAST ICO_PAD_GLYPHS_WII_CLASSIC
 
 typedef struct Img {
     int w, h;
@@ -231,8 +269,7 @@ static void testSets(void)
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         CHECK(pad_glyphs_set_complete(s) == 1, "%s complete", pad_glyphs_style_name(s));
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
-            const float *vb = kVb[s - 1][g];
-            if (g >= PAD_GLYPHS_REQUIRED && !hasSticks(s)) {
+            if (!ships(s, g)) {
                 /* no file: missing, with its reason, no ink, no fit */
                 const char *why = pad_glyphs_piece_error(s, g);
                 float none[4];
@@ -245,6 +282,10 @@ static void testSets(void)
             }
             CHECK(pad_glyphs_piece_valid(s, g), "%s piece %d valid (%s)", pad_glyphs_style_name(s),
                   g, pad_glyphs_piece_error(s, g) ? pad_glyphs_piece_error(s, g) : "");
+            if (s > DETAILED_LAST) {
+                continue; /* testNewSets */
+            }
+            const float *vb = kVb[s - 1][g];
             float box[4] = {0, 0, 0, 0};
             CHECK(pad_glyphs_ink_box(s, g, box) && box[0] >= 0.0f && box[1] >= 0.0f &&
                       box[2] <= vb[0] && box[3] <= vb[1] && box[2] > box[0] && box[3] > box[1],
@@ -482,9 +523,8 @@ static void testInk(int rows)
         int lo = 1 << 30, hi = -1;
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
             if (!pad_glyphs_piece_valid(s, g)) {
-                CHECK(g >= PAD_GLYPHS_REQUIRED && !hasSticks(s), "%s piece %d invalid",
-                      pad_glyphs_style_name(s), g);
-                continue; /* the Wii Classic Controller's stick presses */
+                CHECK(!ships(s, g), "%s piece %d invalid", pad_glyphs_style_name(s), g);
+                continue; /* a button the set has no file for */
             }
             Img im = raster(s, g, rows);
             if (!im.p) {
@@ -505,19 +545,20 @@ static void testInk(int rows)
                   "%s piece %d at %d rows: the ink %d,%d-%d,%d in the %dx%d cell",
                   pad_glyphs_style_name(s), g, rows, x0, y0, x1, y1, im.w, im.h);
             const int h = y1 - y0 + 1;
-            if (kTall[s - 1][g]) {
+            if (s <= DETAILED_LAST && kTall[s - 1][g]) {
                 CHECK(abs(h - rows) <= 1, "%s piece %d at %d rows: a capital %d rows tall",
                       pad_glyphs_style_name(s), g, rows, h);
                 lo = h < lo ? h : lo;
                 hi = h > hi ? h : hi;
             }
-            if (g == CROSS && s != ICO_PAD_GLYPHS_XBOX) {
+            if (g == CROSS && (s == ICO_PAD_GLYPHS_NINTENDO || s == ICO_PAD_GLYPHS_WII_CLASSIC)) {
                 bH[s == ICO_PAD_GLYPHS_WII_CLASSIC] = h;
             }
             freeImg(&im);
         }
-        CHECK(hi >= 0 && hi - lo <= 1, "%s at %d rows: the capitals %d .. %d rows tall",
-              pad_glyphs_style_name(s), rows, lo, hi);
+        CHECK(s > DETAILED_LAST || (hi >= 0 && hi - lo <= 1),
+              "%s at %d rows: the capitals %d .. %d rows tall", pad_glyphs_style_name(s), rows, lo,
+              hi);
     }
     CHECK(bH[0] > 0 && abs(bH[0] - bH[1]) <= 1,
           "at %d rows: the Nintendo B %d rows tall, the Wii Classic b %d", rows, bH[0], bH[1]);
@@ -540,20 +581,36 @@ static void testFit(void)
               pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, CROSS, 0, 30) == 0.0f,
           "no fit for PlayStation, a piece out of range, a missing stick press or an empty box");
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
-        /* the faces, the shoulders, and the stick presses where the set
-           has them (a group of two) */
-        for (int first = 0; first < (hasSticks(s) ? PAD_GLYPHS_PIECES : 8); first += 4) {
+        /* the faces, the shoulders and the stick presses (a group of two),
+           each over the pieces the set ships; a button it lacks has no fit */
+        for (int first = 0; first < PAD_GLYPHS_PIECES; first += 4) {
             const int count = first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
+            int one = -1;
+            for (int g = first; g < first + count; g++) {
+                if (!ships(s, g)) {
+                    CHECK(pad_glyphs_fit_box(s, g, 32, 30) == 0.0f &&
+                              pad_glyphs_fit_circle(s, g, 10) == 0.0f,
+                          "%s piece %d: not shipped, no fit", pad_glyphs_style_name(s), g);
+                } else if (one < 0) {
+                    one = g;
+                }
+            }
+            if (one < 0) {
+                continue;
+            }
             for (int k = 0; k < 6; k++) {
                 const int circle = k >= 4;
                 const float w = circle ? 0.0f : kBox[k][0], h = circle ? 0.0f : kBox[k][1];
                 const float d = circle ? kD[k - 4] : 0.0f;
-                const float L = circle ? pad_glyphs_fit_circle(s, first, d)
-                                       : pad_glyphs_fit_box(s, first, w, h);
-                const float L2 = circle ? pad_glyphs_fit_circle(s, first, 2.0f * d)
-                                        : pad_glyphs_fit_box(s, first, 2.0f * w, 2.0f * h);
+                const float L =
+                    circle ? pad_glyphs_fit_circle(s, one, d) : pad_glyphs_fit_box(s, one, w, h);
+                const float L2 = circle ? pad_glyphs_fit_circle(s, one, 2.0f * d)
+                                        : pad_glyphs_fit_box(s, one, 2.0f * w, 2.0f * h);
                 int inside = 1, touching = 0, same = 1;
                 for (int g = first; g < first + count; g++) {
+                    if (!ships(s, g)) {
+                        continue;
+                    }
                     const float ph = L * pad_glyphs_height(s, g), pw = ph * pad_glyphs_aspect(s, g);
                     const float Lg =
                         circle ? pad_glyphs_fit_circle(s, g, d) : pad_glyphs_fit_box(s, g, w, h);
@@ -648,6 +705,9 @@ static void testSameFile(void)
     CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, NULL) == 1, "xbox/cross.svg back");
 }
 
+#define ONE_PATH "<path class=\"s0\" d=\"" A_D "\"/>"
+#define NINE_PATHS ONE_PATH ONE_PATH ONE_PATH ONE_PATH ONE_PATH ONE_PATH ONE_PATH ONE_PATH ONE_PATH
+
 static void testBroken(void)
 {
     static char big[9000];
@@ -675,8 +735,8 @@ static void testBroken(void)
         /* no viewBox */
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><path d=\"" A_D
         "\"/></svg>",
-        /* two paths */
-        HEAD24 "<path class=\"s0\" d=\"" A_D "\"/><path class=\"s0\" d=\"" A_D "\"/></svg>",
+        /* nine paths, past the reader's eight */
+        HEAD24 NINE_PATHS "</svg>",
         /* a style property the reader does not draw */
         "<svg viewBox=\"0 0 24 24\"><style>.s0 { fill: #fff; opacity: 0.5 }</style><path "
         "class=\"s0\" d=\"" A_D "\"/></svg>",
@@ -794,12 +854,16 @@ static void testEveryHeight(void)
               "257 and 981 rows: refused");
         CHECK(pad_glyphs_bucket(100000) == 256, "the largest atlas is 256 rows");
     }
+    int want = 0;
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+            /* every height for each stick press but the first Xbox's, the
+               Xbox set's two files again (testSticks: the same ink) */
+            const int every = g >= PAD_GLYPHS_REQUIRED && s != ICO_PAD_GLYPHS_FIRST_XBOX;
+            want += ships(s, g) ? (every ? 256 : 9) : 0;
             if (!pad_glyphs_piece_valid(s, g)) {
                 continue;
             }
-            const int every = g >= PAD_GLYPHS_REQUIRED;
             for (int k = 0; k < (every ? 256 : 9); k++) {
                 const int rows = every ? k + 1 : kBuckets[k];
                 int w = 0, h = 0;
@@ -820,19 +884,19 @@ static void testEveryHeight(void)
             }
         }
     }
-    CHECK(bad == 0 && n == 8 * 3 * 9 + 2 * 2 * 256, "%d rasters, %d bad", n, bad);
+    CHECK(bad == 0 && n == want && n > 8 * 3 * 9 + 2 * 2 * 256, "%d rasters (%d), %d bad", n, want,
+          bad);
 }
 
-/* pad_glyphs_has with each style in force; the Xbox and Nintendo LS and RS
-   are the same two files */
+/* pad_glyphs_has with each style in force; the Xbox, Nintendo and first
+   Xbox LS and RS are the same two files */
 static void testSticks(void)
 {
     for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
         pad_glyphs_set_style(s);
         CHECK(pad_glyphs_style() == s, "%s in force", pad_glyphs_style_name(s));
         for (int g = -1; g <= PAD_GLYPHS_PIECES; g++) {
-            const int want = s != ICO_PAD_GLYPHS_PLAYSTATION && g >= 0 && g < PAD_GLYPHS_PIECES &&
-                             (g < PAD_GLYPHS_REQUIRED || hasSticks(s));
+            const int want = ships(s, g);
             CHECK(pad_glyphs_has(g) == want, "%s: has(%d) %d, not %d", pad_glyphs_style_name(s), g,
                   pad_glyphs_has(g), want);
         }
@@ -845,14 +909,22 @@ static void testSticks(void)
         CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_XBOX, g, a) &&
                   pad_glyphs_ink_box(ICO_PAD_GLYPHS_NINTENDO, g, b) && memcmp(a, b, sizeof(a)) == 0,
               "piece %d: the same file in both sets", g);
+        CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_FIRST_XBOX, g, b) && memcmp(a, b, sizeof(a)) == 0,
+              "piece %d: the first Xbox's the Xbox file", g);
         CHECK(pad_glyphs_height(ICO_PAD_GLYPHS_XBOX, g) == 1.0f, "piece %d: a capital", g);
     }
 }
 
-/* ---- every set piece as it always was: the FNV-1a of its raster's width,
-   height and texels at 24 and 96 rows (style, glyph, at 24, at 96), taken
-   by this function from the reader before it read gradients and two paths
-   (the files of one path are drawn by the same arithmetic since) */
+/* ---- every piece of the first three sets as it always was: the FNV-1a of
+   its raster's width, height and texels at 24 and 96 rows (style, glyph, at
+   24, at 96), taken by this function from the reader before it read
+   gradients and two paths (the files of one path are drawn by the same
+   arithmetic since; more paths, shared rules and open subpaths changed
+   none of them).  The Wii Classic Controller's l2 and r2 (3, 6 and 3, 7)
+   are the contributor's lowercase Zl and Zr files, which replaced the ZL
+   and ZR there: their values were taken from them with the reader as it
+   is now (the ZL and ZR's, still the Nintendo set's 2, 6 and 2, 7, were
+   0x712e3ba5 0x1d3f3d92 and 0x2825fa70 0x350867e5 there). */
 static const struct {
     int style, glyph;
     unsigned at24, at96;
@@ -870,7 +942,7 @@ static const struct {
     {3, 0, 0xdfc44d48u, 0xe713eb7eu}, {3, 1, 0xea6e3442u, 0xdb95917bu},
     {3, 2, 0xa549bf0bu, 0xd4842a8cu}, {3, 3, 0x31d69309u, 0x9ca9af1cu},
     {3, 4, 0x4820729du, 0x75e6eac6u}, {3, 5, 0x8020a372u, 0x65fc9b1fu},
-    {3, 6, 0x712e3ba5u, 0x1d3f3d92u}, {3, 7, 0x2825fa70u, 0x350867e5u},
+    {3, 6, 0x2f84f3c4u, 0x63764975u}, {3, 7, 0x8744d521u, 0xd16e9a0fu},
 };
 
 static unsigned fnv(const uint8_t *p, size_t n, unsigned h)
@@ -1069,6 +1141,8 @@ static void testLayersRead(void)
             "<stop offset=\"0\" stop-color=\"#ffa300\"/><stop offset=\"0.5\" "
             "stop-color=\"#ff0000\"/><stop offset=\"0.5\" stop-color=\"#0f0\"/>"
             "<stop offset=\"1\" stop-color=\"#ff5800\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+        /* three paths, two of them on one rule (the gradient's) */
+        FP_SVG FP_DEFS FP_STYLE FP_L FP_BURST FP_BURST FP_END,
     };
     for (int i = 0; i < (int)(sizeof(kGood) / sizeof(kGood[0])); i++) {
         CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, kGood[i]) == 1, "good file %d read: %s", i,
@@ -1094,7 +1168,8 @@ static void testLayersRead(void)
          "objectBoundingBox"},
         {FP_SVG "<defs>" FP_GRAD("", FP_XF, FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
          "not userSpaceOnUse"},
-        {FP_SVG FP_DEFS FP_STYLE FP_L FP_BURST FP_BURST FP_END, "more than 2 <path>s"},
+        {FP_SVG FP_DEFS FP_STYLE FP_L FP_L FP_L FP_L FP_L FP_L FP_L FP_L FP_BURST FP_END,
+         "more than 8 <path>s"},
         {FP_SVG FP_DEFS
          "<style>.s0 { fill: #e1e1e1 } .s1 { fill: url(#g2) }</style>" FP_L FP_BURST FP_END,
          "url(#g2) names no gradient"},
@@ -1135,9 +1210,9 @@ static void testLayersRead(void)
                                  "stop-color=\"none\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
          "a stop's colour"},
         {FP_SVG FP_DEFS
-         "<style>.s0 { fill: #e1e1e1 } .s1 { fill: url(#g1) } .s2 { fill: #000 }</style>" FP_L
-             FP_BURST FP_END,
-         "more than 2 style rules"},
+         "<style>.s0 { fill: #e1e1e1 } .s1 { fill: url(#g1) } .s2 { fill: #000 } .s3 { fill: #000 "
+         "} .s4 { fill: #000 } .s5 { fill: #000 } .s6 { fill: #000 }</style>" FP_L FP_BURST FP_END,
+         "more than 6 style rules"},
         {FP_SVG FP_DEFS FP_STYLE FP_L FP_END, "the style rule .s1 that no path names"},
         {FP_SVG FP_DEFS "<style>.s0 { fill: #e1e1e1 }</style>" FP_L FP_END,
          "a gradient that no style rule names"},
@@ -1272,10 +1347,199 @@ static void testOverride(void)
     free(at.rgba);
 }
 
+/* ---- the sets added after the first three: the atlas the menus upload
+   (pad_glyphs_atlas_cpu) at 24 and 96 rows holds an inked cell for every
+   piece a set ships, within the GS's alpha, and no cell for the rest; each
+   piece below has its file's colour opaque somewhere at 96 rows, which
+   says which file took which place (port/assets/buttons/CREDIT.txt) */
+static int count(const Img *im, unsigned rgb)
+{
+    int n = 0;
+    for (int i = 0; im->p && i < im->w * im->h; i++) {
+        n += isColour(im->p + 4 * i, rgb, OPAQUE);
+    }
+    return n;
+}
+
+static void testNewSets(void)
+{
+    static const int kRows[2] = {24, 96};
+    for (int s = DETAILED_LAST + 1; s < ICO_PAD_GLYPHS_COUNT; s++) {
+        CHECK(pad_glyphs_set_complete(s), "%s complete", pad_glyphs_style_name(s));
+        for (int r = 0; r < 2; r++) {
+            PadGlyphsAtlasCpu a;
+            CHECK(pad_glyphs_atlas_cpu(s, kRows[r], &a) == 1 && a.rgba, "%s: the atlas at %d",
+                  pad_glyphs_style_name(s), kRows[r]);
+            for (int g = 0; a.rgba && g < PAD_GLYPHS_PIECES; g++) {
+                int inked = 0, over = 0;
+                for (int y = 0; y < (int)a.inkH[g]; y++) {
+                    for (int x = 0; x < (int)a.inkW[g]; x++) {
+                        const uint8_t al = a.rgba[((size_t)(a.cellY[g] + y) * (size_t)a.texW +
+                                                   (size_t)(a.cellX[g] + x)) *
+                                                      4 +
+                                                  3];
+                        inked += al != 0;
+                        over += al > OPAQUE;
+                    }
+                }
+                if (ships(s, g)) {
+                    CHECK(a.inkW[g] > 0.0f && a.inkH[g] > 0.0f && inked > 0 && over == 0,
+                          "%s piece %d at %d rows: %d inked texels, %d past 0x80",
+                          pad_glyphs_style_name(s), g, kRows[r], inked, over);
+                } else {
+                    CHECK(a.inkW[g] == 0.0f && a.inkH[g] == 0.0f && a.cellX[g] == 0,
+                          "%s piece %d at %d rows: not shipped, no cell", pad_glyphs_style_name(s),
+                          g, kRows[r]);
+                }
+            }
+            free(a.rgba);
+        }
+    }
+
+    static const struct {
+        int style, glyph;
+        unsigned rgb;
+    } kColour[] = {
+        {ICO_PAD_GLYPHS_GAMECUBE, CROSS, 0x00ff59},     /* the green A */
+        {ICO_PAD_GLYPHS_GAMECUBE, SQUARE, 0xff2929},    /* the red B */
+        {ICO_PAD_GLYPHS_GAMECUBE, R1, 0x3800bf},        /* the Z's purple stroke */
+        {ICO_PAD_GLYPHS_GAMECUBE, L2, 0xe1e1e1},        /* the L */
+        {ICO_PAD_GLYPHS_JOYCON, L1, 0xe1e1e1},          /* SL */
+        {ICO_PAD_GLYPHS_JOYCON, L3, 0xe1e1e1},          /* the stick button */
+        {ICO_PAD_GLYPHS_OUYA, CROSS, 0x3bff54},         /* the O's ring */
+        {ICO_PAD_GLYPHS_OUYA, CIRCLE, 0xff4f4f},        /* the A (open, round caps) */
+        {ICO_PAD_GLYPHS_OUYA, SQUARE, 0x0086ff},        /* the U */
+        {ICO_PAD_GLYPHS_OUYA, TRIANGLE, 0xffca1d},      /* the Y */
+        {ICO_PAD_GLYPHS_DREAMCAST, CROSS, 0xff3030},    /* the red A */
+        {ICO_PAD_GLYPHS_DREAMCAST, CIRCLE, 0x0079ff},   /* the blue B */
+        {ICO_PAD_GLYPHS_DREAMCAST, SQUARE, 0xffbd00},   /* the yellow X */
+        {ICO_PAD_GLYPHS_DREAMCAST, TRIANGLE, 0x00e048}, /* the green Y */
+        {ICO_PAD_GLYPHS_FIRST_XBOX, CROSS, 0x0078ff},   /* the Xbox A */
+        {ICO_PAD_GLYPHS_FIRST_XBOX, L1, 0xffffff},      /* White */
+        {ICO_PAD_GLYPHS_FIRST_XBOX, R1, 0x000000},      /* Black, a white ring */
+        {ICO_PAD_GLYPHS_FIRST_XBOX, R1, 0xffffff},
+        {ICO_PAD_GLYPHS_PSP_VITA, L1, 0x5289c6},      /* the frame */
+        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0x0a163f},      /* the letter */
+        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0xbbc6e1},      /* the face */
+        {ICO_PAD_GLYPHS_WII_REMOTE, CROSS, 0x4e4e4e}, /* the A */
+        {ICO_PAD_GLYPHS_WII_REMOTE, L1, 0x808080},    /* the C */
+    };
+
+    for (int i = 0; i < (int)(sizeof(kColour) / sizeof(kColour[0])); i++) {
+        Img im = raster(kColour[i].style, kColour[i].glyph, 96);
+        CHECK(count(&im, kColour[i].rgb) > 0, "%s piece %d: #%06x drawn",
+              pad_glyphs_style_name(kColour[i].style), kColour[i].glyph, kColour[i].rgb);
+        freeImg(&im);
+    }
+    /* the sideways Joy-Con's faces: four dots, the one of the place white
+       (the top dot's centre (12, 4.67), the bottom's (12, 19.33)) */
+    Img top = raster(ICO_PAD_GLYPHS_JOYCON, TRIANGLE, 96);
+    Img bottom = raster(ICO_PAD_GLYPHS_JOYCON, CROSS, 96);
+    CHECK(isColour(at(&top, 12.0f, 4.67f), 0xffffff, OPAQUE) &&
+              isColour(at(&top, 12.0f, 19.33f), 0x6b6b6b, OPAQUE) &&
+              isColour(at(&bottom, 12.0f, 19.33f), 0xffffff, OPAQUE) &&
+              isColour(at(&bottom, 12.0f, 4.67f), 0x6b6b6b, OPAQUE),
+          "the Joy-Con's Triangle the top dot, Cross the bottom one");
+    freeImg(&top);
+    freeImg(&bottom);
+    /* PSP/Vita in force: L and R its own, the faces the disc's */
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PSP_VITA);
+    CHECK(pad_glyphs_active() && pad_glyphs_has(L1) && pad_glyphs_has(R1) &&
+              !pad_glyphs_has(CROSS) && !pad_glyphs_draws(TRIANGLE) && !pad_glyphs_has(L2),
+          "PSP/Vita: L1 and R1 drawn here, the faces and L2 the disc's");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+}
+
+/* ---- the reader's forms for the added sets, from synthetic files: four
+   paths on three rules (a rule two paths name), each painted over the ones
+   before; open subpaths on a stroke without a fill with each line cap; and
+   the refusals.  Squares x 2 .. 8 (.a red), 8 .. 14 (.b green), 14 .. 20
+   (.c blue), then 16 .. 22 (.a again) over the blue, y 4 .. 20. */
+#define LY_SVG "<svg viewBox=\"0 0 24 24\">"
+#define LY_STYLE "<style>.a { fill: #ff0000 } .b { fill: #00ff00 } .c { fill: #0000ff }</style>"
+#define LY_SQ(cls, x0, x1) "<path class=\"" cls "\" d=\"M" x0 " 4H" x1 "V20H" x0 "Z\"/>"
+/* a stroke 4 wide along y 12 from x 6 to 18, no fill, with the cap given */
+#define CAP_SVG(cap)                                                                               \
+    LY_SVG "<style>.s0 { fill: none; stroke: #ff0000; stroke-width: 4" cap " }</style>"            \
+           "<path class=\"s0\" d=\"M6 12H18\"/></svg>"
+
+static void testLayersMore(void)
+{
+    static const char kFour[] = LY_SVG LY_STYLE LY_SQ("a", "2", "8") LY_SQ("b", "8", "14")
+        LY_SQ("c", "14", "20") LY_SQ("a", "16", "22") "</svg>";
+    CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, kFour) == 1, "four paths, three rules: %s",
+          pad_glyphs_piece_error(ICO_PAD_GLYPHS_XBOX, CROSS));
+    Img im = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 96);
+    CHECK(isColour(at(&im, 5.0f, 12.0f), 0xff0000, OPAQUE) &&
+              isColour(at(&im, 11.0f, 12.0f), 0x00ff00, OPAQUE) &&
+              isColour(at(&im, 15.0f, 12.0f), 0x0000ff, OPAQUE) &&
+              isColour(at(&im, 18.0f, 12.0f), 0xff0000, OPAQUE) &&
+              isColour(at(&im, 21.0f, 12.0f), 0xff0000, OPAQUE),
+          "the four squares in file order, the last red over the blue");
+    freeImg(&im);
+
+    /* the caps: butt ends at the line's ends, square and round 2 past
+       them; the round cap's corner clear, the square's filled */
+    static const struct {
+        const char *svg;
+        float x0, x1;
+        int corner; /* the alpha at (4.15, 10.15) */
+    } kCap[3] = {{CAP_SVG(""), 6.0f, 18.0f, -1},
+                 {CAP_SVG("; stroke-linecap: square"), 4.0f, 20.0f, OPAQUE},
+                 {CAP_SVG("; stroke-linecap: round"), 4.0f, 20.0f, 0}};
+
+    for (int c = 0; c < 3; c++) {
+        float box[4] = {0, 0, 0, 0};
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, kCap[c].svg) == 1 &&
+                  pad_glyphs_ink_box(ICO_PAD_GLYPHS_XBOX, CROSS, box),
+              "cap %d read: %s", c, pad_glyphs_piece_error(ICO_PAD_GLYPHS_XBOX, CROSS));
+        CHECK(fabsf(box[0] - kCap[c].x0) < 0.02f && fabsf(box[2] - kCap[c].x1) < 0.02f &&
+                  fabsf(box[1] - 10.0f) < 0.02f && fabsf(box[3] - 14.0f) < 0.02f,
+              "cap %d: the ink box %.3f,%.3f-%.3f,%.3f", c, (double)box[0], (double)box[1],
+              (double)box[2], (double)box[3]);
+        Img ci = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 96);
+        CHECK(isColour(at(&ci, 12.0f, 12.0f), 0xff0000, OPAQUE), "cap %d: the line drawn", c);
+        if (kCap[c].corner >= 0) {
+            CHECK(at(&ci, 4.15f, 10.15f)[3] == kCap[c].corner &&
+                      isColour(at(&ci, 4.6f, 12.0f), 0xff0000, OPAQUE),
+                  "cap %d: the corner's alpha %d (%d), the cap's middle drawn", c,
+                  at(&ci, 4.15f, 10.15f)[3], kCap[c].corner);
+        }
+        freeImg(&ci);
+    }
+    /* two open subpaths in one path (the Ouya A's crossbar) */
+    CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS,
+               LY_SVG "<style>.s0 { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: "
+                      "round }</style><path class=\"s0\" d=\"M6 18V8M6 13h10\"/></svg>") == 1,
+          "two open subpaths read");
+
+    static const struct {
+        const char *svg, *why;
+    } kBad[] = {
+        {LY_SVG "<style>.s0 { fill: #fff; stroke: #000; stroke-width: 2 }</style>"
+                "<path class=\"s0\" d=\"M6 12H18\"/></svg>",
+         "an open subpath on a filled path"},
+        {CAP_SVG("; stroke-linecap: inherit"), "the line cap"},
+        {CAP_SVG("; stroke-linejoin: round"), "stroke-linejoin"},
+        {LY_SVG "<style>.s0 { fill: none; stroke: #000 }</style><path class=\"s0\" d=\"M6 12H18"
+                "\"/><path d=\"M2 2H4V4Z\"/></svg>",
+         "the path's class"},
+    };
+
+    for (int i = 0; i < (int)(sizeof(kBad) / sizeof(kBad[0])); i++) {
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, kBad[i].svg) == 0, "cap file %d refused", i);
+        const char *why = pad_glyphs_piece_error(ICO_PAD_GLYPHS_XBOX, CROSS);
+        CHECK(why && strstr(why, kBad[i].why), "cap file %d: the reason \"%s\", not \"%s\"", i,
+              why ? why : "(none)", kBad[i].why);
+    }
+    CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, NULL) == 1, "xbox/cross.svg back");
+}
+
 int main(void)
 {
     pad_glyphs_init();
     testSets();
+    testNewSets();
     testB(24);
     testB(96);
     testA(24);
@@ -1297,6 +1561,7 @@ int main(void)
     testFullPull(24);
     testFullPull(96);
     testLayersRead();
+    testLayersMore();
     testOverride();
     testOldPieces();
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {

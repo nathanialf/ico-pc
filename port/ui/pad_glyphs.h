@@ -12,8 +12,8 @@
  *
  * Threading: every call on the thread that draws the menus (the one that
  * records rd lists, as font.c's), except the CPU-only entries at the end,
- * which touch no texture.  The first call of any of them reads the 30 files
- * (the sets' 28 and the two full-pull pictures) and writes the start-up
+ * which touch no texture.  The first call of any of them reads the files
+ * (the sets' and the two full-pull pictures) and writes the start-up
  * lines.
  *
  * The full-pull pictures (port/assets/buttons/stages/, PAD_GLYPHS_SRC_*)
@@ -34,46 +34,61 @@ extern "C" {
 #endif
 
 /* The picture sets.  PlayStation is the disc's own pictures (nothing of
-   this module draws it); the others are the contributed files. */
+   this module draws it); the others are the contributed files.  The
+   numbers are the Button pictures row's (options.h ICO_BUTTON_PICTURES_*):
+   a new set is appended, none is renumbered. */
 typedef enum IcoPadGlyphStyle {
     ICO_PAD_GLYPHS_PLAYSTATION = 0,
     ICO_PAD_GLYPHS_XBOX,
     ICO_PAD_GLYPHS_NINTENDO,
     ICO_PAD_GLYPHS_WII_CLASSIC,
+    ICO_PAD_GLYPHS_GAMECUBE,
+    ICO_PAD_GLYPHS_JOYCON, /* a single Joy-Con held sideways */
+    ICO_PAD_GLYPHS_OUYA,
+    ICO_PAD_GLYPHS_DREAMCAST,
+    ICO_PAD_GLYPHS_FIRST_XBOX, /* the first Xbox's controller (Black, White) */
+    ICO_PAD_GLYPHS_PSP_VITA,   /* the shoulders only: the faces are the disc's */
+    ICO_PAD_GLYPHS_WII_REMOTE, /* the Wii Remote with the Nunchuk */
     ICO_PAD_GLYPHS_COUNT
 } IcoPadGlyphStyle;
 
 /* The pictured buttons, by the PlayStation 2 button whose place each takes:
    0 .. 7 the same numbers as layout_ext.h's LtExtGlyph LT_GLYPH_CROSS ..
-   LT_GLYPH_R2, which every set has (PAD_GLYPHS_REQUIRED: a set is complete
-   with these); then the stick presses PAD_GLYPHS_L3 (8) and PAD_GLYPHS_R3
-   (9), which a set may lack (the Wii Classic Controller has no stick
-   buttons): a caller asks pad_glyphs_has and shows the button's word
-   without one.  8 and 9 are not LtExtGlyph's numbers (LT_GLYPH_LEFT /
-   RIGHT, the menu arrows, have no picture here): layout_ext.c maps only the
-   required eight.  The art is mapped by position: nintendo/cross.svg is the
-   B letter (the south button), xbox/cross.svg the A, xbox/l3.svg the LS. */
+   LT_GLYPH_R2 (PAD_GLYPHS_REQUIRED: every file a set ships for these must
+   be read for the set to be complete); then the stick presses PAD_GLYPHS_L3
+   (8) and PAD_GLYPHS_R3 (9), which may fail alone (their words then).  A
+   set ships a file for each button its controller has a picture for
+   (pad_glyphs.cmake _ui_pad_glyph_set_<set>): the Xbox and Nintendo sets all
+   ten, the others fewer (the Wii Classic Controller has no stick buttons,
+   the GameCube controller no left shoulder button, the PSP/Vita set only
+   its L and R).  A button the set has no file for is missing, not refused:
+   pad_glyphs_has is 0 for it and the caller draws the disc's picture (the
+   eight) or the button's word (the stick presses).  8 and 9 are not
+   LtExtGlyph's numbers (LT_GLYPH_LEFT / RIGHT, the menu arrows, have no
+   picture here): layout_ext.c maps only the eight.  The art is mapped by
+   position: nintendo/cross.svg is the B letter (the south button),
+   xbox/cross.svg the A, xbox/l3.svg the LS. */
 #define PAD_GLYPHS_REQUIRED 8
 #define PAD_GLYPHS_L3 8
 #define PAD_GLYPHS_R3 9
 #define PAD_GLYPHS_PIECES 10
 
-/* Reads and checks the 30 files once and logs which sets are complete and
-   which have the stick presses, and whether the full-pull pictures were
-   read (also done by the first call of anything below). */
+/* Reads and checks the files once and logs which sets are complete and
+   which buttons each lacks, and whether the full-pull pictures were read
+   (also done by the first call of anything below). */
 void pad_glyphs_init(void);
 
-/* 1 when the set's eight required pictures parsed (PlayStation: always 1,
-   the disc's own); 0 otherwise and for a style out of range.  A set that is
-   not complete can never be the style in force (pad_glyphs_set_style); the
-   stick presses are not needed for it. */
+/* 1 when every file the set ships for the eight (0 .. 7) parsed
+   (PlayStation: always 1, the disc's own); 0 otherwise and for a style out
+   of range.  A set that is not complete can never be the style in force
+   (pad_glyphs_set_style); the stick presses are not needed for it. */
 int pad_glyphs_set_complete(int style);
 
 /* 1 when the style in force is active (pad_glyphs_active) and has a valid
-   picture for glyph (0 .. PAD_GLYPHS_PIECES - 1): the eight buttons always,
-   L3 and R3 only in a set that ships them (Xbox, Nintendo); 0 otherwise
-   (PlayStation, the Wii Classic Controller's stick presses): the caller
-   then shows the disc's picture or the word as before. */
+   picture for glyph (0 .. PAD_GLYPHS_PIECES - 1): a button its set ships a
+   file for; 0 otherwise (PlayStation, a button the set lacks, such as the
+   Wii Classic Controller's stick presses or the PSP/Vita set's faces): the
+   caller then shows the disc's picture or the word as before. */
 int pad_glyphs_has(int glyph);
 
 /* The style in force.  The caller (the Button pictures setting) resolves
@@ -86,8 +101,10 @@ void pad_glyphs_set_style(int style);
 int pad_glyphs_style(void);
 int pad_glyphs_active(void);
 
-/* "PlayStation", "Xbox", "Nintendo", "Wii Classic Controller" (log lines);
-   "?" out of range */
+/* "PlayStation", "Xbox", "Nintendo", "Wii Classic Controller", "GameCube",
+   "Sideways Joy-Con", "Ouya", "Dreamcast", "First Xbox", "PSP/Vita",
+   "Wii Remote + Nunchuk" (the Button pictures row and log lines, not
+   translated); "?" out of range */
 const char *pad_glyphs_style_name(int style);
 
 /* The source pictures: a trigger's full-pull stage (the controller sources
@@ -158,13 +175,14 @@ float pad_glyphs_height(int style, int glyph);
    group (the four face buttons, glyphs 0 .. 3, the four shoulders, 4 .. 7,
    or the two stick presses, 8 and 9), so on same-sized buttons a set's face letters come out one
    size, and its shoulder pieces another: the largest lettering height at
-   which EVERY piece of the group's ink lies inside the button.
+   which EVERY piece of the group's ink lies inside the button (the pieces
+   the set ships: a button it lacks is left out of its group).
    pad_glyphs_fit_box: a w x h box (square units: the caller converts its
    own); pad_glyphs_fit_circle: a circle of diameter d, the ink box's
    corners inside it.  The picture of glyph is then pad_glyphs_height times
    that tall and pad_glyphs_aspect times as wide, centred on the button.
    Proportional: twice the button, twice the picture.  0 for PlayStation,
-   a glyph out of range, a group with an invalid or missing piece or an
+   a glyph out of range or missing, a group with an invalid piece or an
    empty button.  A glyph with a source override: that picture's fit alone,
    for any style; the group's other pieces keep the set's own group fit. */
 float pad_glyphs_fit_box(int style, int glyph, float w, float h);
@@ -175,8 +193,8 @@ float pad_glyphs_fit_circle(int style, int glyph, float d);
    that, 16 below 1). */
 int pad_glyphs_bucket(int pixelH);
 
-/* The picture of glyph (0 .. 7, LtExtGlyph; PAD_GLYPHS_L3 / _R3 where the
-   set has them) in the style in force, for a
+/* The picture of glyph (0 .. 7, LtExtGlyph; PAD_GLYPHS_L3 / _R3; each where
+   the set has it) in the style in force, for a
    draw whose lettering height is about pixelH output pixels: 1 with *tex
    the atlas's rd texture id (RdTex.id), uv the ink's texel rectangle (u0,
    v0, u1, v1: texels, the ink box's own edges, which are not whole texels
@@ -231,10 +249,11 @@ int pad_glyphs_raster(int style, int glyph, int pixelH, uint8_t *rgba, int strid
 /* The atlas of style at lettering height h as the menus' texture holds it
    (pad_glyphs_texture uploads exactly this): the texture's size, its texels
    (calloc'd, the caller frees rgba; NULL when -1), each piece's cell and
-   ink (a piece not in it: all 0, so the caller draws its word).  1, 0 when
-   one of the eight did not rasterise (the set falls back to the disc's
-   pictures), -1 when one of the eight has no size at h or memory ran out.
-   A stick press that does not rasterise is left out alone. */
+   ink (a piece not in it, such as a button the set lacks: all 0, so the
+   caller draws the disc's picture or the word).  1, 0 when one of the
+   set's files for the eight did not rasterise (the set falls back to the
+   disc's pictures), -1 when one of them has no size at h or memory ran
+   out.  A stick press that does not rasterise is left out alone. */
 typedef struct PadGlyphsAtlasCpu {
     int texW, texH;
     uint8_t *rgba;

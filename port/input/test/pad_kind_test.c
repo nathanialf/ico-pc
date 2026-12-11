@@ -4,7 +4,9 @@
  * ctest pad_kind: the kind of controller pressed last (pad_kind.c), the
  * button pictures' Auto input.  Every value of SDL 3.4.18's
  * SDL_GamepadType (mirrored in pad_kind.h, checked against SDL by
- * input_sdl.c's _Static_asserts) to its kind, values out of range, and the
+ * input_sdl.c's _Static_asserts) to its kind (GameCube and a single
+ * Joy-Con their own, for the sets Auto chooses for them) and the pictures
+ * Auto names for each kind, values out of range, and the
  * kind the reported presses leave (keyboard, mouse and touch give
  * PlayStation), with the changes counted once per change; whether the
  * last press came from a controller (ico_input_last_press_from_pad: not
@@ -41,10 +43,10 @@ int main(void)
         {ICO_SDLPAD_PS4, ICO_PAD_KIND_PLAYSTATION, "ps4"},
         {ICO_SDLPAD_PS5, ICO_PAD_KIND_PLAYSTATION, "ps5"},
         {ICO_SDLPAD_NINTENDO_SWITCH_PRO, ICO_PAD_KIND_NINTENDO, "switch_pro"},
-        {ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT, ICO_PAD_KIND_PLAYSTATION, "joycon_left"},
-        {ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_RIGHT, ICO_PAD_KIND_PLAYSTATION, "joycon_right"},
+        {ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT, ICO_PAD_KIND_JOYCON, "joycon_left"},
+        {ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_RIGHT, ICO_PAD_KIND_JOYCON, "joycon_right"},
         {ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_PAIR, ICO_PAD_KIND_NINTENDO, "joycon_pair"},
-        {ICO_SDLPAD_GAMECUBE, ICO_PAD_KIND_PLAYSTATION, "gamecube"},
+        {ICO_SDLPAD_GAMECUBE, ICO_PAD_KIND_GAMECUBE, "gamecube"},
         {ICO_SDLPAD_STEAM, ICO_PAD_KIND_XBOX, "steam"},
     };
 
@@ -65,8 +67,21 @@ int main(void)
               "type %d out of range: PlayStation", kOut[i]);
         CHECK(ico_pad_sdl_type_name(kOut[i])[0] == '?', "type %d out of range: ?", kOut[i]);
     }
-    CHECK(ico_pad_kind_name(ICO_PAD_KIND_XBOX)[0] == 'X' && ico_pad_kind_name(3)[0] == '?',
+    CHECK(ico_pad_kind_name(ICO_PAD_KIND_XBOX)[0] == 'X' &&
+              ico_pad_kind_name(ICO_PAD_KIND_COUNT)[0] == '?' && ico_pad_kind_name(-1)[0] == '?',
           "the kind names");
+    /* the pictures Auto names (pad_glyphs.c kStyleName's words) */
+    static const char *const kPictures[ICO_PAD_KIND_COUNT] = {"PlayStation", "Xbox", "Nintendo",
+                                                              "GameCube", "Sideways Joy-Con"};
+    for (int k = -1; k <= ICO_PAD_KIND_COUNT; k++) {
+        const char *want = k >= 0 && k < ICO_PAD_KIND_COUNT ? kPictures[k] : "PlayStation";
+        const char *got = ico_pad_kind_pictures_name(k);
+        int same = 1;
+        for (int c = 0; same && (want[c] || got[c]); c++) {
+            same = want[c] == got[c];
+        }
+        CHECK(same, "kind %d: Auto's pictures %s, not %s", k, got, want);
+    }
 
     /* the presses: before any, PlayStation */
     ico_pad_kind_reset();
@@ -100,8 +115,11 @@ int main(void)
     CHECK(!ico_input_last_press_from_pad(), "a mouse button: not a controller");
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT),
                             "joycon_left");
-    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION && ico_pad_kind_changes() == 4,
-          "a single Joy-Con: PlayStation");
+    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_JOYCON && ico_pad_kind_changes() == 5,
+          "a single Joy-Con: Joy-Con");
+    ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_GAMECUBE), "gamecube");
+    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_GAMECUBE && ico_pad_kind_changes() == 6,
+          "a GameCube controller: GameCube");
     ico_input_note_pad_kind(7, NULL);
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION, "a kind out of range");
     /* 250 changes: the counter counts each (the log writes 8, then every 100th) */

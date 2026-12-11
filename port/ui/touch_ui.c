@@ -641,7 +641,8 @@ static uint32_t drawArtGlyphs(const IcoTouchOverlay *o, float th)
 /* the game's button pictures on the discs and keys, each zone that has one
    (glyphOf) and whose sheet is loaded, or the button pictures' art on them
    while a set is in force (drawArtGlyphs; th the rings' and frames'
-   thickness).  The sprites are in 12.4 output
+   thickness), the disc's picture still on a zone whose piece the set has
+   no file for (the PSP/Vita set's faces).  The sprites are in 12.4 output
    pixels as the menus' glyphs are (font.c ovEmit), the texel rectangle half
    a texel in on each side as display_texture samples it; zones on one
    texture go in one draw.  Returns the mask of the zones drawn. */
@@ -651,19 +652,19 @@ static uint32_t drawGlyphs(const IcoTouchOverlay *o, float th)
     uint32_t drawn = 0, done = 0;
 
     s_artZones = 0;
-    if (pad_glyphs_active()) {
+    const int art = pad_glyphs_active();
+    if (art) {
         /* the set's own pieces: a full-pull picture is the prompts' and
            photo mode's, never a touch button's (artOverridesHold) */
         unsigned char held[PAD_GLYPHS_PIECES];
         artOverridesHold(held);
         s_artZones = drawArtGlyphs(o, th);
         artOverridesBack(held);
-        return s_artZones;
     }
 
     for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
         const int g = glyphOf(z);
-        const int no = g >= 0 ? lt_ext_glyph_texture(g) : -1;
+        const int no = g >= 0 && !(art && pad_glyphs_has(g)) ? lt_ext_glyph_texture(g) : -1;
 
         tex[z] = no >= 0 && sheetLoaded(g, no) ? tex_HostTextureId(no) : 0u;
     }
@@ -717,7 +718,7 @@ static uint32_t drawGlyphs(const IcoTouchOverlay *o, float th)
             rd_overlay_prims(RD_PRIM_SPRITES, v, n, (RdTex){tex[first]}, RD_BLEND_LERP_AS);
         }
     }
-    return drawn;
+    return drawn | s_artZones;
 }
 
 /* an output pixel to the font's overlay grid: the inverse of

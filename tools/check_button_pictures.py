@@ -11,10 +11,11 @@ A controller source (bindings.c gp_names, input.h ICO_GP_*) or a game button / a
     the ICO_GP_* enumerators (the count marker ICO_GP_BUTTONS and ICO_GP_COUNT are not
     sources; comments are stripped first, so a comment line inside the enum that starts
     with an id is not an enumerator);
-  * the pictures: port/ui/pad_glyphs.cmake's lists _ui_pad_glyph_sets,
-    _ui_pad_glyph_buttons, _ui_pad_glyph_stick_sets and _ui_pad_glyph_source_pictures
-    (entries dir/file:source_name), and the .svg files of port/assets/buttons/ (a listed
-    file that is missing fails, so does a file on disk the lists do not name).
+  * the pictures: port/ui/pad_glyphs.cmake's lists _ui_pad_glyph_sets, each set's
+    _ui_pad_glyph_set_<set> (the buttons it has a picture for; a set without its list
+    fails) and _ui_pad_glyph_source_pictures (entries dir/file:source_name), and the .svg
+    files of port/assets/buttons/ (a listed file that is missing fails, so does a file on
+    disk the lists do not name).
 
 The rule: every cell (set, target) has its file <set>/<target>.svg or a `target` row in
 tools/check_button_pictures_allow.txt; every source has a source picture or a `source`
@@ -135,12 +136,16 @@ def check(src):
     sources = [s for s in gp if s != "none"]
     # (3) the pictures
     sets = cmake_list(src["cmake"], "_ui_pad_glyph_sets")
-    buttons = cmake_list(src["cmake"], "_ui_pad_glyph_buttons")
-    stick_sets = cmake_list(src["cmake"], "_ui_pad_glyph_stick_sets")
     entries = cmake_list(src["cmake"], "_ui_pad_glyph_source_pictures")
     listed, pieces = [], set()
     for s in sets:
-        for b in buttons + (["l3", "r3"] if s in stick_sets else []):
+        try:
+            buttons = cmake_list(src["cmake"], f"_ui_pad_glyph_set_{s}")
+        except ValueError:
+            errs.append(f"button pictures: {CMAKE}: the set \"{s}\" has no list "
+                        f"_ui_pad_glyph_set_{s} of its buttons")
+            continue
+        for b in buttons:
             listed.append(f"{s}/{b}")
             pieces.add((s, b))
     for _s, b in pieces:
@@ -237,21 +242,19 @@ _INPUT_H = ("enum {\n    ICO_T_L2,\n    ICO_T_CROSS,\n    /* ICO_T_NOPE is a com
             "    /* the full pull\n       ICO_GP_FAKE (a comment) */\n    ICO_GP_LTRIGGER_FULL,\n"
             "    ICO_GP_COUNT\n};\n#define ICO_GP_AXIS_END ICO_GP_LTRIGGER_FULL\n")
 _CMAKE = ("# a comment: set(_ui_pad_glyph_sets nope)\nset(_ui_pad_glyph_sets xbox wii)\n"
-          "set(_ui_pad_glyph_buttons cross l2)\nset(_ui_pad_glyph_stick_sets xbox)\n"
+          "set(_ui_pad_glyph_set_xbox cross l2)\nset(_ui_pad_glyph_set_wii cross)\n"
           "set(_ui_pad_glyph_source_pictures\n    stages/l_full:lefttrigger_full\n)\n")
 _ALLOW = ("# comment\ntarget\t*/start\tthe disc draws it as a word\n"
+          "target\twii/l2\tthat controller has none\n"
           "target\t*/state_save\ta port shortcut shown as words\n"
           "source\tsouth\tshown through the game button\nsource\tback\tshown through the game button\n"
           "source\tlefttrigger\tshown through the game button\nsource\tleftx-\tstick direction as words\n")
-_FILES = ["xbox/cross", "xbox/l2", "wii/cross", "wii/l2", "stages/l_full"]
+_FILES = ["xbox/cross", "xbox/l2", "wii/cross", "stages/l_full"]
 
 
 def _base():
-    # xbox has stick sets -> l3/r3 are listed; the fixture's buttons are cross and l2 only,
-    # and l3 / r3 are no fixture targets, so the fixture drops them from the lists below
-    s = {"bindings": _BINDINGS, "input_h": _INPUT_H, "cmake": _CMAKE.replace(
-        "xbox)\nset(_ui_pad_glyph_source", "nobody)\nset(_ui_pad_glyph_source"),
-        "allow": _ALLOW}
+    # each set lists its own buttons: wii has no l2 (a row says why)
+    s = {"bindings": _BINDINGS, "input_h": _INPUT_H, "cmake": _CMAKE, "allow": _ALLOW}
     svgs = [f"{BUTTONS_DIR}/{f}.svg" for f in _FILES]
     s["svgs"], s["exists"] = svgs, set(svgs)
     return s
@@ -294,9 +297,19 @@ def self_test():
     must_fail("a stray svg", lambda t: (t["svgs"].append(f"{BUTTONS_DIR}/xbox/extra.svg"),
                                          t["exists"].add(f"{BUTTONS_DIR}/xbox/extra.svg")),
               "named by no list")
-    must_fail("a missing listed file", lambda t: (t["exists"].discard(f"{BUTTONS_DIR}/wii/l2.svg"),
-                                                   t["svgs"].remove(f"{BUTTONS_DIR}/wii/l2.svg")),
-              "wii/l2.svg, which is missing")
+    must_fail("a missing listed file", lambda t: (t["exists"].discard(f"{BUTTONS_DIR}/wii/cross.svg"),
+                                                   t["svgs"].remove(f"{BUTTONS_DIR}/wii/cross.svg")),
+              "wii/cross.svg, which is missing")
+    must_fail("a set without its list", lambda t: t.update(
+        cmake=t["cmake"].replace("set(_ui_pad_glyph_set_wii cross)\n", "")),
+        'the set "wii" has no list _ui_pad_glyph_set_wii')
+    must_fail("a button a set lacks, no row", lambda t: t.update(
+        allow=t["allow"].replace("target\twii/l2\tthat controller has none\n", "")),
+        'target "l2" in set "wii" has no picture and no row')
+    must_fail("a row for a button the set has now", lambda t: (
+        t.update(cmake=t["cmake"].replace("_wii cross)", "_wii cross l2)")),
+        t["svgs"].append(f"{BUTTONS_DIR}/wii/l2.svg"), t["exists"].add(f"{BUTTONS_DIR}/wii/l2.svg")),
+        'set "wii" has a picture for target "l2"')
     # comments inside the enum: ICO_T_BAD / ICO_GP_FAKE are not read (the good input passes
     # only when they are not), and a real extra enumerator is a count mismatch
     must_fail("an enumerator without a name", lambda t: t.update(

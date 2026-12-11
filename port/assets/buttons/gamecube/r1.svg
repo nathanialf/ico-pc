@@ -1,0 +1,8 @@
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+	<style>
+		.s0 { fill: #ffffff;stroke: #3800bf;paint-order:stroke fill markers;stroke-miterlimit:100;stroke-width: 4 } 
+	</style>
+	<g id="gamecube">
+		<path id="Z" class="s0" d="m5.23 5.34h10.27l-11.12 13.48v2.73h15.64v-2.89h-11.39l11.12-13.67v-2.54h-14.52z"/>
+	</g>
+</svg>

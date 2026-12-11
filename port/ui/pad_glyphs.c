@@ -1,48 +1,56 @@
 /*
  * port/ui/pad_glyphs.c
  *
- * The button pictures of other controllers (pad_glyphs.h): the 28
- * contributed SVG files of the sets and the two full-pull pictures (30 in
- * all) read by a reader of what they use, rasterised at the size they are
- * drawn and kept as one RGBA atlas per set (or the full-pull pair) and
+ * The button pictures of other controllers (pad_glyphs.h): the
+ * contributed SVG files of the sets (each set the files of the buttons its
+ * controller has pictures for, pad_glyphs.cmake) and the two full-pull
+ * pictures, read by a reader of what they use, rasterised at the size they
+ * are drawn and kept as one RGBA atlas per set (or the full-pull pair) and
  * height.
  *
  * What a file may hold (anything else refuses the piece, and a set with a
  * refused piece can never be the style in force):
  *   <?xml ...?> and comments; one root <svg> (version, xmlns, width, height,
  *   id, and a viewBox, which is required); <g> (id only: no transform);
- *   <style> (type) holding one or two rules ".<class> { ... }" with fill
- *   (#rgb, #rrggbb, none or url(#<the gradient's id>)), stroke (#rgb,
- *   #rrggbb or none), stroke-width, stroke-miterlimit and paint-order; one
- *   or two <path>s (id, class naming a rule, each path its own rule, d,
- *   fill-rule nonzero or evenodd) whose data uses M L H V Q C Z in absolute
- *   and relative forms with implicit repeats, every subpath closed; painted
- *   in file order, the second over the first.  A fill url names the one
- *   gradient the file may have: <defs> (no attributes, a child of the root)
- *   holding one <radialGradient> (id, cx, cy, r over 0,
- *   gradientUnits="userSpaceOnUse", which is required, and an optional
- *   gradientTransform of one matrix(a,b,c,d,e,f) that can be inverted)
- *   holding 2 to 4 <stop>s (offset a number in 0 .. 1, never below the one
- *   before; stop-color #rgb or #rrggbb).  Refused with a named reason: a
- *   linearGradient, objectBoundingBox units, a third path or rule, two paths
- *   on one rule, a url no gradient answers, descending stops, attributes on
- *   <defs>, a rule or gradient nothing uses.
+ *   <style> (type) holding one to PG_MAX_RULES rules ".<class> { ... }"
+ *   with fill (#rgb, #rrggbb, none or url(#<the gradient's id>)), stroke
+ *   (#rgb, #rrggbb or none), stroke-width, stroke-miterlimit,
+ *   stroke-linecap (butt, round or square) and paint-order; one to
+ *   PG_MAX_LAYERS <path>s (id, class naming a rule, which several paths
+ *   may name, d, fill-rule nonzero or evenodd) whose data uses M L H V Q C
+ *   Z in absolute and relative forms with implicit repeats, every subpath
+ *   closed except on a path with a stroke and no fill (an open subpath's
+ *   ends are drawn with its rule's line cap); painted in file order, each
+ *   over the ones before.  A fill url names the one gradient the file may
+ *   have: <defs> (no attributes, a child of the root) holding one
+ *   <radialGradient> (id, cx, cy, r over 0, gradientUnits="userSpaceOnUse",
+ *   which is required, and an optional gradientTransform of one
+ *   matrix(a,b,c,d,e,f) that can be inverted) holding 2 to 4 <stop>s
+ *   (offset a number in 0 .. 1, never below the one before; stop-color #rgb
+ *   or #rrggbb).  Refused with a named reason: a linearGradient,
+ *   objectBoundingBox units, a path or rule past the limits, an open
+ *   subpath on a filled path, a line cap or join other than those, a url no
+ *   gradient answers, descending stops, attributes on <defs>, a rule or
+ *   gradient nothing uses.
  *
  * How a piece is drawn, as a browser draws the file: the curves flattened
  * into segments at the output size; the fill by the file's rule; the stroke
  * (stroke-width wide, miter joins up to stroke-miterlimit and bevel joins
  * past it, SVG's stroke-linejoin default) built as outlines: a band along
  * every segment and a join piece at every vertex on the outer side of the
- * turn; paint-order "stroke" first puts the fill over the stroke; all of it
- * clipped to the viewBox (the root's overflow).  Both layers go through
+ * turn, and at an open subpath's two ends its cap (none for butt, a half
+ * disc for round, a half-width square for square); paint-order "stroke"
+ * first puts the fill over the stroke; all of it
+ * clipped to the viewBox (the root's overflow).  Each layer's fill and
+ * stroke go through
  * stb_truetype's scanline rasteriser (font.c ui__raster_polys), which sums
  * each polygon's signed area per pixel and takes its magnitude: so the
  * stroke's pieces are all given one orientation (they unite), and an
  * evenodd fill's contours are oriented by how deeply each is nested inside
  * the others (even depths one way, odd ones the other), which makes a hole
  * inside an outline cancel to zero, the even-odd result for outlines that
- * do not cross (the letters' holes: A, B, R, a, b ...).  A file of two
- * paths is two layers, each drawn so, composited bottom to top in straight
+ * do not cross (the letters' holes: A, B, R, a, b ...).  A file of several
+ * paths is that many layers, each drawn so, composited bottom to top in straight
  * colour; a gradient fill takes its colour at each texel's centre (the
  * point taken back through the gradient's transform, t its distance from
  * the centre over r, clamped to 0 .. 1, the stops' bytes interpolated).  A
@@ -70,29 +78,50 @@
 #endif
 
 /* the files, embedded at build time (pad_glyphs.cmake, embed_font.cmake):
-   ui_pad_<set>_<button>_svg[], ui_pad_<set>_<button>_svg_size */
+   ui_pad_<set>_<button>_svg[], ui_pad_<set>_<button>_svg_size; each set
+   the buttons of its list _ui_pad_glyph_set_<set> there */
 #define PG_SVG(set, b)                                                                             \
     extern const unsigned char ui_pad_##set##_##b##_svg[];                                         \
     extern const unsigned int ui_pad_##set##_##b##_svg_size;
-#define PG_SET(set)                                                                                \
+#define PG_FACES(set)                                                                              \
     PG_SVG(set, cross)                                                                             \
     PG_SVG(set, circle)                                                                            \
     PG_SVG(set, square)                                                                            \
-    PG_SVG(set, triangle)                                                                          \
+    PG_SVG(set, triangle)
+#define PG_SHOULDERS(set)                                                                          \
     PG_SVG(set, l1)                                                                                \
     PG_SVG(set, r1)                                                                                \
     PG_SVG(set, l2)                                                                                \
     PG_SVG(set, r2)
-/* the stick presses, in the sets whose controllers have them
-   (pad_glyphs.cmake _ui_pad_glyph_stick_sets) */
 #define PG_STICKS(set)                                                                             \
     PG_SVG(set, l3)                                                                                \
     PG_SVG(set, r3)
-PG_SET(xbox)
-PG_SET(nintendo)
-PG_SET(wii_classic)
+PG_FACES(xbox)
+PG_SHOULDERS(xbox)
 PG_STICKS(xbox)
+PG_FACES(nintendo)
+PG_SHOULDERS(nintendo)
 PG_STICKS(nintendo)
+PG_FACES(wii_classic)
+PG_SHOULDERS(wii_classic)
+PG_FACES(gamecube)
+PG_SVG(gamecube, r1)
+PG_SVG(gamecube, l2)
+PG_SVG(gamecube, r2)
+PG_FACES(joycon)
+PG_SVG(joycon, l1)
+PG_SVG(joycon, r1)
+PG_SVG(joycon, l3)
+PG_FACES(ouya)
+PG_FACES(dreamcast)
+PG_FACES(first_xbox)
+PG_SHOULDERS(first_xbox)
+PG_STICKS(first_xbox)
+PG_SVG(psp_vita, l1)
+PG_SVG(psp_vita, r1)
+PG_FACES(wii_remote)
+PG_SVG(wii_remote, l1)
+PG_SVG(wii_remote, l2)
 
 typedef struct PgSource {
     const unsigned char *data;
@@ -100,26 +129,61 @@ typedef struct PgSource {
 } PgSource;
 
 #define PG_REF(set, b) {ui_pad_##set##_##b##_svg, &ui_pad_##set##_##b##_svg_size}
-#define PG_ROW(set)                                                                                \
-    {PG_REF(set, cross), PG_REF(set, circle), PG_REF(set, square), PG_REF(set, triangle),          \
-     PG_REF(set, l1),    PG_REF(set, r1),     PG_REF(set, l2),     PG_REF(set, r2)}
-/* a set with the stick presses; a set without them leaves L3 and R3 zero
-   (no file: those pieces are missing, not refused) */
-#define PG_ROW_STICKS(set)                                                                         \
-    {PG_REF(set, cross), PG_REF(set, circle), PG_REF(set, square), PG_REF(set, triangle),          \
-     PG_REF(set, l1),    PG_REF(set, r1),     PG_REF(set, l2),     PG_REF(set, r2),                \
-     PG_REF(set, l3),    PG_REF(set, r3)}
+/* a set's row: each piece it ships at its place (pad_glyphs.h's order); a
+   piece it has no file for stays zero (missing, not refused) */
+#define PG_AT_FACES(set)                                                                           \
+    [0] = PG_REF(set, cross), [1] = PG_REF(set, circle), [2] = PG_REF(set, square),                \
+    [3] = PG_REF(set, triangle)
+#define PG_AT_SHOULDERS(set)                                                                       \
+    [4] = PG_REF(set, l1), [5] = PG_REF(set, r1), [6] = PG_REF(set, l2), [7] = PG_REF(set, r2)
+#define PG_AT_STICKS(set) [8] = PG_REF(set, l3), [9] = PG_REF(set, r3)
 
-#define PG_SETS (ICO_PAD_GLYPHS_COUNT - 1) /* the styles with files: Xbox .. Wii Classic */
+#define PG_SETS (ICO_PAD_GLYPHS_COUNT - 1) /* the styles with files: Xbox .. */
 
 static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
-    PG_ROW_STICKS(xbox), PG_ROW_STICKS(nintendo), PG_ROW(wii_classic)};
+    [ICO_PAD_GLYPHS_XBOX - 1] = {PG_AT_FACES(xbox), PG_AT_SHOULDERS(xbox), PG_AT_STICKS(xbox)},
+    [ICO_PAD_GLYPHS_NINTENDO - 1] = {PG_AT_FACES(nintendo), PG_AT_SHOULDERS(nintendo),
+                                     PG_AT_STICKS(nintendo)},
+    [ICO_PAD_GLYPHS_WII_CLASSIC - 1] = {PG_AT_FACES(wii_classic), PG_AT_SHOULDERS(wii_classic)},
+    /* no left shoulder button, no stick buttons */
+    [ICO_PAD_GLYPHS_GAMECUBE - 1] = {PG_AT_FACES(gamecube), [5] = PG_REF(gamecube, r1),
+                                     [6] = PG_REF(gamecube, l2), [7] = PG_REF(gamecube, r2)},
+    /* SL and SR, one stick; no triggers in SDL's sideways layout */
+    [ICO_PAD_GLYPHS_JOYCON - 1] = {PG_AT_FACES(joycon), [4] = PG_REF(joycon, l1),
+                                   [5] = PG_REF(joycon, r1), [8] = PG_REF(joycon, l3)},
+    [ICO_PAD_GLYPHS_OUYA - 1] = {PG_AT_FACES(ouya)},
+    [ICO_PAD_GLYPHS_DREAMCAST - 1] = {PG_AT_FACES(dreamcast)},
+    [ICO_PAD_GLYPHS_FIRST_XBOX - 1] = {PG_AT_FACES(first_xbox), PG_AT_SHOULDERS(first_xbox),
+                                       PG_AT_STICKS(first_xbox)},
+    /* the shoulders alone: the faces are the disc's own pictures */
+    [ICO_PAD_GLYPHS_PSP_VITA - 1] = {[4] = PG_REF(psp_vita, l1), [5] = PG_REF(psp_vita, r1)},
+    /* A, B, 1, 2 and the Nunchuk's C and Z */
+    [ICO_PAD_GLYPHS_WII_REMOTE - 1] = {PG_AT_FACES(wii_remote), [4] = PG_REF(wii_remote, l1),
+                                       [6] = PG_REF(wii_remote, l2)},
+};
 
-static const char *const kSetDir[PG_SETS] = {"xbox", "nintendo", "wii_classic"};
+/* each set's directory under port/assets/buttons (pad_glyphs.cmake
+   _ui_pad_glyph_sets, the same order) and each style's name */
+static const char *const kSetDir[PG_SETS] = {"xbox",     "nintendo",  "wii_classic", "gamecube",
+                                             "joycon",   "ouya",      "dreamcast",   "first_xbox",
+                                             "psp_vita", "wii_remote"};
 static const char *const kPieceName[PAD_GLYPHS_PIECES] = {
     "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3"};
-static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation", "Xbox", "Nintendo",
-                                                             "Wii Classic Controller"};
+static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
+                                                             "Xbox",
+                                                             "Nintendo",
+                                                             "Wii Classic Controller",
+                                                             "GameCube",
+                                                             "Sideways Joy-Con",
+                                                             "Ouya",
+                                                             "Dreamcast",
+                                                             "First Xbox",
+                                                             "PSP/Vita",
+                                                             "Wii Remote + Nunchuk"};
+_Static_assert(sizeof(kSetDir) / sizeof(kSetDir[0]) == PG_SETS &&
+                   sizeof(kStyleName) / sizeof(kStyleName[0]) == ICO_PAD_GLYPHS_COUNT &&
+                   sizeof(s_embedded) / sizeof(s_embedded[0]) == PG_SETS,
+               "a set's directory, name and row for every style with files");
 
 /* The reader's bounds: a file, its path commands, its nesting; a raster's
    flattened points and polygon points (the shipped files: under 900
@@ -143,11 +207,17 @@ typedef struct PgOp {
 } PgOp;
 
 /* a file's paths (layers, painted in file order), its style rules and its
-   gradient's stops */
-#define PG_MAX_LAYERS 2
-#define PG_MAX_RULES 2
+   gradient's stops: the contributed files use up to four paths (the
+   sideways Joy-Con's faces, the PSP/Vita shoulders) and three rules (the
+   PSP/Vita shoulders); the limits leave room for twice that */
+#define PG_MAX_LAYERS 8
+#define PG_MAX_RULES 6
 #define PG_MIN_STOPS 2
 #define PG_MAX_STOPS 4
+
+/* stroke-linecap: what an open subpath's two ends get (SVG's initial value
+   butt: nothing past the end) */
+enum { PG_CAP_BUTT = 0, PG_CAP_ROUND, PG_CAP_SQUARE };
 
 /* one path and the paint of the rule it names */
 typedef struct PgLayer {
@@ -155,6 +225,7 @@ typedef struct PgLayer {
     int hasFill, hasStroke, evenodd, strokeFirst;
     int fillGrad; /* the fill is the piece's gradient (fill: url(#id)) */
     float strokeW, miter;
+    int cap; /* PG_CAP_*: an open subpath's ends */
     int nops;
     PgOp *ops; /* malloc'd, nops */
 } PgLayer;
@@ -201,6 +272,16 @@ static struct {
 #ifdef ICO_RD
 static void atlasSweep(void);
 #endif
+
+/* which pieces each set has a file for (or a test gave one), and the
+   start-up line's appender: kept at the file's end */
+#define PG_LOG_LINE 1024
+static int pgPresent(int s, int g);
+static void pgSetPresent(int s, int g, int on);
+#if defined(__GNUC__)
+__attribute__((format(printf, 4, 5)))
+#endif
+static void pgAppend(char *line, size_t size, size_t *at, const char *fmt, ...);
 
 /* the source pictures (the full-pull pair, PAD_GLYPHS_SRC_*): their pieces,
    the override of each set piece and their own atlases' key and staleness,
@@ -464,7 +545,7 @@ static int pgUrl(const char *v, size_t n, char *id, size_t idSize)
     return 1;
 }
 
-/* the <style> text: one or two rules ".class { ... }" (PG_MAX_RULES) */
+/* the <style> text: one to PG_MAX_RULES rules ".class { ... }" */
 static int pgCss(PgPiece *pc, const char *p, const char *e, PgRule *rules, int *nrules)
 {
     *nrules = 0;
@@ -561,6 +642,16 @@ static int pgCss(PgPiece *pc, const char *p, const char *e, PgRule *rules, int *
                 if (!pgPaintOrder(v, vn, &ly->strokeFirst)) {
                     return pgFail(pc, "the paint order");
                 }
+            } else if (nameIs(n0, nn, "stroke-linecap")) {
+                if (nameIs(v, vn, "butt")) {
+                    ly->cap = PG_CAP_BUTT;
+                } else if (nameIs(v, vn, "round")) {
+                    ly->cap = PG_CAP_ROUND;
+                } else if (nameIs(v, vn, "square")) {
+                    ly->cap = PG_CAP_SQUARE;
+                } else {
+                    return pgFail(pc, "the line cap is not butt, round or square");
+                }
             } else {
                 return pgFail(pc, "the style property \"%.*s\"", (int)(nn > 40 ? 40 : nn), n0);
             }
@@ -585,8 +676,9 @@ static int pgEmit(PgPiece *pc, PgOp *ops, int *n, char op, const float *p, int n
     return 1;
 }
 
-/* the path data into absolute ops */
-static int pgPath(PgPiece *pc, const char *d, size_t len, PgOp *ops, int *nops)
+/* the path data into absolute ops; allowOpen: a subpath may end without a
+   close (a path with a stroke and no fill: its ends get the line cap) */
+static int pgPath(PgPiece *pc, const char *d, size_t len, int allowOpen, PgOp *ops, int *nops)
 {
     const char *p = d, *e = d + len;
     float cx = 0.0f, cy = 0.0f, sx = 0.0f, sy = 0.0f;
@@ -635,8 +727,9 @@ static int pgPath(PgPiece *pc, const char *d, size_t len, PgOp *ops, int *nops)
             }
         }
         if (lc == 'm') {
-            if (haveSub && segs > 0 && !closed) {
-                return pgFail(pc, "an open subpath (its line ends are not drawn)");
+            if (haveSub && segs > 0 && !closed && !allowOpen) {
+                return pgFail(pc, "an open subpath on a filled path (only a stroke without a "
+                                  "fill may be open)");
             }
             cx = rel ? cx + a[0] : a[0];
             cy = rel ? cy + a[1] : a[1];
@@ -714,8 +807,9 @@ static int pgPath(PgPiece *pc, const char *d, size_t len, PgOp *ops, int *nops)
         cy = q[np - 1];
         segs++;
     }
-    if (haveSub && segs > 0 && !closed) {
-        return pgFail(pc, "an open subpath (its line ends are not drawn)");
+    if (haveSub && segs > 0 && !closed && !allowOpen) {
+        return pgFail(pc, "an open subpath on a filled path (only a stroke without a fill may "
+                          "be open)");
     }
     if (*nops == 0) {
         return pgFail(pc, "an empty path");
@@ -1190,8 +1284,8 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
         if (ps[i].hasCls != (nrules > 0) || (ps[i].hasCls && ruleOf[i] < 0)) {
             return pgFail(pc, "the path's class is not the style's rule");
         }
-        if (paths > 1 && (ruleOf[i] < 0 || named[ruleOf[i]])) {
-            return pgFail(pc, "two paths with one style rule (each path names its own)");
+        if (paths > 1 && ruleOf[i] < 0) {
+            return pgFail(pc, "a path of several without a style rule");
         }
         if (ruleOf[i] >= 0) {
             named[ruleOf[i]] = 1;
@@ -1227,7 +1321,8 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
         ly->ops = NULL;
         ly->nops = 0;
         int nops = 0;
-        if (!pgPath(pc, ps[i].d, ps[i].dn, ops, &nops)) {
+        const int allowOpen = !ly->hasFill && ly->hasStroke && ly->strokeW > 0.0f;
+        if (!pgPath(pc, ps[i].d, ps[i].dn, allowOpen, ops, &nops)) {
             free(ops);
             pgFreeOps(pc);
             return 0;
@@ -1442,6 +1537,7 @@ static int polysAdd(PgPolys *ps, const float *xy, int n, float W, float H, int o
 typedef struct PgFlat {
     float *xy; /* user units, viewBox-relative */
     int *start, *len;
+    unsigned char *closed; /* each contour: 1 when its subpath was closed (Z) */
     int ncont, npts;
 } PgFlat;
 
@@ -1450,6 +1546,7 @@ static void flatFree(PgFlat *f)
     free(f->xy);
     free(f->start);
     free(f->len);
+    free(f->closed);
     memset(f, 0, sizeof(*f));
 }
 
@@ -1475,11 +1572,13 @@ static int flatPoint(PgFlat *f, float x, float y)
     return 1;
 }
 
-/* the last contour's closing point dropped when it repeats the first */
+/* the last contour's closing point dropped when it repeats the first (a
+   closed contour's: an open one keeps its last point, its last segment
+   reaches it) */
 static void flatEnd(PgFlat *f)
 {
     const int c = f->ncont - 1;
-    if (c >= 0 && f->len[c] > 1) {
+    if (c >= 0 && f->closed[c] && f->len[c] > 1) {
         const float *a = &f->xy[2 * f->start[c]], *l = &f->xy[2 * (f->npts - 1)];
         if (fabsf(l[0] - a[0]) < 1e-6f && fabsf(l[1] - a[1]) < 1e-6f) {
             f->npts--;
@@ -1506,7 +1605,8 @@ static int flatten(const PgPiece *pc, const PgLayer *ly, float sx, float sy, PgF
     f->xy = malloc(sizeof(float) * 2 * PG_MAX_FLAT);
     f->start = malloc(sizeof(int) * (size_t)(ly->nops + 1));
     f->len = malloc(sizeof(int) * (size_t)(ly->nops + 1));
-    if (!f->xy || !f->start || !f->len) {
+    f->closed = calloc((size_t)(ly->nops + 1), 1);
+    if (!f->xy || !f->start || !f->len || !f->closed) {
         flatFree(f);
         return 0;
     }
@@ -1576,6 +1676,9 @@ static int flatten(const PgPiece *pc, const PgLayer *ly, float sx, float sy, PgF
             break;
         }
         default: /* 'Z' */
+            if (f->ncont > 0) {
+                f->closed[f->ncont - 1] = 1;
+            }
             flatEnd(f);
             break;
         }
@@ -1638,11 +1741,44 @@ static int fillPolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, flo
     return ok;
 }
 
+/* the cap at an open contour's end point e (user units), u the unit
+   direction out of the line there: square, hw past the end across the
+   band's width; round, the half disc of radius hw beyond it in
+   curveSegs(its arc in pixels at segScale) steps; butt, nothing.  The
+   pieces given the stroke's one orientation. */
+static int capPoly(const PgLayer *ly, const float e[2], float ux, float uy, float hw, float sx,
+                   float sy, float segScale, float W, float H, PgPolys *ps)
+{
+    const float nx = -uy, ny = ux; /* across the band */
+    if (ly->cap == PG_CAP_SQUARE) {
+        const float q[8] = {(e[0] + nx * hw) * sx,           (e[1] + ny * hw) * sy,
+                            (e[0] + nx * hw + ux * hw) * sx, (e[1] + ny * hw + uy * hw) * sy,
+                            (e[0] - nx * hw + ux * hw) * sx, (e[1] - ny * hw + uy * hw) * sy,
+                            (e[0] - nx * hw) * sx,           (e[1] - ny * hw) * sy};
+        return polysAdd(ps, q, 4, W, H, 1);
+    }
+    if (ly->cap != PG_CAP_ROUND) {
+        return 1;
+    }
+    const int k = curveSegs(3.14159265f * hw * segScale);
+    float q[2 * (64 + 1)];
+    for (int i = 0; i <= k; i++) {
+        const float t = 3.14159265f * (float)i / (float)k;
+        const float cs = cosf(t), sn = sinf(t);
+        q[2 * i] = (e[0] + hw * (nx * cs + ux * sn)) * sx;
+        q[2 * i + 1] = (e[1] + hw * (ny * cs + uy * sn)) * sy;
+    }
+    return polysAdd(ps, q, k + 1, W, H, 1);
+}
+
 /* the stroke's outline pieces in pixels, all of one orientation: a band of
    half-width hw along each segment, at each vertex the outer side's miter
-   (or bevel past the miter limit) */
-static int strokePolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, float W, float H,
-                       PgPolys *ps)
+   (or bevel past the miter limit); an open contour (a subpath without a
+   close) has no segment back to its start and no join at its ends, its
+   caps instead (capPoly; segScale: the pixels a unit its round caps are
+   stepped at) */
+static int strokePolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, float segScale,
+                       float W, float H, PgPolys *ps)
 {
     const float hw = ly->strokeW * 0.5f;
     for (int c = 0; c < f->ncont; c++) {
@@ -1651,7 +1787,22 @@ static int strokePolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, f
         if (n < 2) {
             continue;
         }
-        for (int i = 0; i < n; i++) {
+        const int open = !f->closed[c];
+        if (open) {
+            /* the caps: out of the first segment backwards, out of the last
+               forwards (flatPoint keeps no two equal points in a row) */
+            const float d0x = p[0] - p[2], d0y = p[1] - p[3], l0 = hypotf(d0x, d0y);
+            const float *e1 = &p[2 * (n - 1)], *e0 = &p[2 * (n - 2)];
+            const float d1x = e1[0] - e0[0], d1y = e1[1] - e0[1], l1 = hypotf(d1x, d1y);
+            if (l0 > 1e-6f && !capPoly(ly, p, d0x / l0, d0y / l0, hw, sx, sy, segScale, W, H, ps)) {
+                return 0;
+            }
+            if (l1 > 1e-6f &&
+                !capPoly(ly, e1, d1x / l1, d1y / l1, hw, sx, sy, segScale, W, H, ps)) {
+                return 0;
+            }
+        }
+        for (int i = 0; i < n - open; i++) {
             const float *a = &p[2 * i], *b = &p[2 * ((i + 1) % n)];
             const float dx = b[0] - a[0], dy = b[1] - a[1], len = hypotf(dx, dy);
             if (len < 1e-6f) {
@@ -1665,7 +1816,7 @@ static int strokePolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, f
                 return 0;
             }
         }
-        for (int i = 0; i < n; i++) {
+        for (int i = open; i < n - open; i++) {
             const float *pv = &p[2 * ((i + n - 1) % n)], *cu = &p[2 * i],
                         *nv = &p[2 * ((i + 1) % n)];
             float d0x = cu[0] - pv[0], d0y = cu[1] - pv[1], d1x = nv[0] - cu[0],
@@ -1745,7 +1896,7 @@ static int pgInk(PgPiece *pc)
         }
         ok = !ly->hasFill || fillPolys(ly, &f, 1.0f, 1.0f, pc->vbw, pc->vbh, &ps);
         if (ok && ly->hasStroke && ly->strokeW > 0.0f) {
-            ok = strokePolys(ly, &f, 1.0f, 1.0f, pc->vbw, pc->vbh, &ps);
+            ok = strokePolys(ly, &f, 1.0f, 1.0f, PG_INK_SCALE, pc->vbw, pc->vbh, &ps);
         }
         flatFree(&f);
     }
@@ -1822,7 +1973,7 @@ static int layerCover(const PgPiece *pc, const PgLayer *ly, float s, int W, int 
     }
     if (ok && ly->hasStroke && ly->strokeW > 0.0f) {
         ps.n = ps.npts = 0;
-        ok = strokePolys(ly, &f, s, s, cw, ch, &ps);
+        ok = strokePolys(ly, &f, s, s, s, cw, ch, &ps);
         if (ok) {
             polysLevel(&ps);
             ok = ui__raster_polys(covS, W, H, W, ps.xy, ps.cnt, ps.n) == 0;
@@ -2024,28 +2175,34 @@ static void pgRefs(int s)
     }
 }
 
-/* complete: the eight required pieces (the stick presses are optional) */
-static void pgCheckSet(int s)
-{
-    int n = 0;
-    for (int g = 0; g < PAD_GLYPHS_REQUIRED; g++) {
-        n += s_pg.piece[s][g].valid;
-    }
-    s_pg.complete[s] = n == PAD_GLYPHS_REQUIRED;
-    pgRefs(s);
-}
-
 /* the set has no file for the piece (the Wii Classic Controller's stick
-   presses): missing, which is not a refusal */
+   presses, the PSP/Vita set's faces): missing, which is not a refusal */
 static int pgMissing(int s, int g)
 {
-    return s_embedded[s][g].data == NULL;
+    return !pgPresent(s, g);
+}
+
+/* complete: every piece of the eight (0 .. 7) the set has a file for read,
+   and at least one piece; the stick presses are optional */
+static void pgCheckSet(int s)
+{
+    int bad = 0, any = 0;
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        if (pgMissing(s, g)) {
+            continue;
+        }
+        any++;
+        bad += g < PAD_GLYPHS_REQUIRED && !s_pg.piece[s][g].valid;
+    }
+    s_pg.complete[s] = any > 0 && bad == 0;
+    pgRefs(s);
 }
 
 static void pgLoad(int s, int g, const char *src, size_t n)
 {
     PgPiece *pc = &s_pg.piece[s][g];
     pgFreeOps(pc);
+    pgSetPresent(s, g, src != NULL);
     if (src == NULL) {
         memset(pc, 0, sizeof(*pc));
         snprintf(pc->why, sizeof(pc->why), "this set has no %s picture", kPieceName[g]);
@@ -2062,7 +2219,7 @@ void pad_glyphs_init(void)
         return;
     }
     s_pg.inited = 1;
-    char line[256];
+    char line[PG_LOG_LINE] = "";
     size_t at = 0;
     for (int s = 0; s < PG_SETS; s++) {
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
@@ -2075,26 +2232,25 @@ void pad_glyphs_init(void)
             }
         }
         pgCheckSet(s);
-        int valid = 0;
+        /* "GameCube complete without l1 l3 r3": the buttons the set has no
+           file for; an incomplete set: its read pieces of the eight it has */
+        int valid = 0, shipped = 0;
         for (int g = 0; g < PAD_GLYPHS_REQUIRED; g++) {
             valid += s_pg.piece[s][g].valid;
+            shipped += !pgMissing(s, g);
         }
-        const int sticks = s_pg.piece[s][PAD_GLYPHS_L3].valid + s_pg.piece[s][PAD_GLYPHS_R3].valid;
-        const int k =
-            snprintf(line + at, sizeof(line) - at, "%s%s %s%s", s ? ", " : "", kStyleName[s + 1],
-                     s_pg.complete[s] ? "complete" : "incomplete, cannot be chosen",
-                     sticks == 2   ? " with L3 and R3"
-                     : sticks == 1 ? " with one of L3 and R3"
-                                   : "");
-        if (k > 0 && (size_t)k < sizeof(line) - at) {
-            at += (size_t)k;
+        pgAppend(line, sizeof(line), &at, "%s%s %s", s ? ", " : "", kStyleName[s + 1],
+                 s_pg.complete[s] ? "complete" : "incomplete, cannot be chosen");
+        for (int g = 0, first = 1; g < PAD_GLYPHS_PIECES; g++) {
+            if (pgMissing(s, g)) {
+                pgAppend(line, sizeof(line), &at, "%s%s", first ? " without " : " ", kPieceName[g]);
+                first = 0;
+            } else if (g >= PAD_GLYPHS_REQUIRED && !s_pg.piece[s][g].valid) {
+                pgAppend(line, sizeof(line), &at, " (%s refused)", kPieceName[g]);
+            }
         }
         if (!s_pg.complete[s]) {
-            const int k2 =
-                snprintf(line + at, sizeof(line) - at, " (%d of %d)", valid, PAD_GLYPHS_REQUIRED);
-            if (k2 > 0 && (size_t)k2 < sizeof(line) - at) {
-                at += (size_t)k2;
-            }
+            pgAppend(line, sizeof(line), &at, " (%d of %d)", valid, shipped);
         }
     }
     fprintf(stderr, "ui: button pictures: %s; PlayStation: the disc's own\n", line);
@@ -2203,10 +2359,16 @@ static float groupFit(int style, int glyph, float w, float h, float d)
     if (!over && !pieceOf(style, glyph)) {
         return 0.0f;
     }
+    if (!over && pgMissing(style - 1, glyph)) {
+        return 0.0f; /* a button the set has no file for */
+    }
     const int first = over ? glyph : glyph < 4 ? 0 : glyph < 8 ? 4 : 8;
     const int count = over ? 1 : first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
     float L = -1.0f;
     for (int g = first; g < first + count; g++) {
+        if (!over && pgMissing(style - 1, g)) {
+            continue; /* not in the set: not in its group */
+        }
         const PgPiece *pc = over ? over : pieceOf(style, g);
         const float hk = pieceHeight(pc), a = pieceAspect(pc);
         if (!(hk > 0.0f) || !(a > 0.0f)) {
@@ -2323,11 +2485,14 @@ int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *a)
     int rowW[3] = {PG_GUTTER, PG_GUTTER, PG_GUTTER}, rowH[3] = {0, 0, 0};
     int has[PAD_GLYPHS_PIECES];
     memset(a, 0, sizeof(*a));
+    if (!pieceOf(style, 0)) {
+        return -1; /* PlayStation or out of range: no files */
+    }
     for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
         const PgPiece *pc = pieceOf(style, g);
-        has[g] = g < PAD_GLYPHS_REQUIRED || (pc && pc->valid);
+        has[g] = pc && ((g < PAD_GLYPHS_REQUIRED && !pgMissing(style - 1, g)) || pc->valid);
         if (!has[g]) {
-            continue; /* a stick press the set lacks: no cell */
+            continue; /* a button the set lacks: no cell */
         }
         if (pad_glyphs_raster_size(style, g, h, &w[g], &hh[g]) != 0) {
             if (g >= PAD_GLYPHS_REQUIRED) {
@@ -2886,4 +3051,41 @@ int pad_glyphs_test_source_picture(int src, const char *svg, size_t len)
     }
     s_src.refusedLogged[src - 1] = 0;
     return s_src.piece[src - 1].valid;
+}
+
+/* ============================================================ the sets' files */
+
+/* 1 where set s (0 .. PG_SETS - 1) has a file for piece g: its embedded
+   file, or the one pad_glyphs_test_source gave; 0 where it has none
+   (missing, not refused) */
+static unsigned char s_present[PG_SETS][PAD_GLYPHS_PIECES];
+
+static int pgPresent(int s, int g)
+{
+    return s >= 0 && s < PG_SETS && g >= 0 && g < PAD_GLYPHS_PIECES && s_present[s][g];
+}
+
+static void pgSetPresent(int s, int g, int on)
+{
+    if (s >= 0 && s < PG_SETS && g >= 0 && g < PAD_GLYPHS_PIECES) {
+        s_present[s][g] = (unsigned char)(on != 0);
+    }
+}
+
+/* fmt appended to line at *at, when it fits whole (a line cut short keeps
+   what it had) */
+static void pgAppend(char *line, size_t size, size_t *at, const char *fmt, ...)
+{
+    if (*at >= size) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    const int k = vsnprintf(line + *at, size - *at, fmt, ap);
+    va_end(ap);
+    if (k > 0 && (size_t)k < size - *at) {
+        *at += (size_t)k;
+    } else {
+        line[*at] = '\0';
+    }
 }
