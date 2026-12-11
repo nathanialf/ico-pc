@@ -1882,4 +1882,9 @@ rd_tween_hold_sabotage 24.24  # estimate: TWEEN, never run in CI: 7.30 s local (
 rd_tween_hold_still 47.84  # estimate: TWEEN, never run in CI: 14.41 s local (lavapipe, the validation layer, -j1) x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974
 rd_tween_warp_still 46.98  # estimate: TWEEN, never run in CI: 14.15 s local (lavapipe, the validation layer, -j1) x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974
 rd_tween_warp 0.01  # estimate: TWEEN: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_blind 0.13  # estimate: BLIND2, never run in CI: 0.04 s local (no device) x 3.32
+rd_blind_frames 4.95  # estimate: BLIND2, never run in CI: 1.49 s local (lavapipe, the validation layer) x 3.32
+rd_blind_tweenholdany 69.12  # estimate: BLIND2, never run in CI: 20.82 s local (lavapipe, the validation layer, -j1, host load about 5) x 3.32
+rd_blind_tweenhold 31.34  # estimate: BLIND2, never run in CI: 9.44 s local (lavapipe, the validation layer, -j1, host load about 5) x 3.32
+rd_blind_v124pic 67.33  # estimate: BLIND2, never run in CI: 20.28 s local (lavapipe, the validation layer, -j1, host load about 5) x 3.32
 rd_record_check_vk 20.00  # estimate: FOGFIX, never run in CI: 8.4 s local (lavapipe, the validation layer, RelWithDebInfo), one fixture replayed 4 times on Vulkan with the in-play record check, taken as rd_gles_ab_record_check's 20 s

@@ -154,6 +154,11 @@ DORMANT_HOOKS = [
     ("rd__upload_tex_first_set", ("rd_replay_tool.c", "rd_upload.c"), "port/render/rd_upload.c"),
     ("rd__tween_tool_env", ("rd_replay_tool.c", "rd_tween_hold.c"), "port/render/rd_tween_hold.c"),
     ("rd__price_tween_set", ("rd_tween_hold.c", "rd_price_env.c"), "port/render/rd_price_env.c"),
+    # the blind test's word (rd_blind.h): set by the rc rows' switches and the replay tool's
+    # test words alone
+    ("rd__blind_tool_env", ("rd_tween_hold.c", "rd_blind.c"), "port/render/rd_blind.c"),
+    ("rd__blind_tool_step", ("rd_tween_hold.c", "rd_blind.c"), "port/render/rd_blind.c"),
+    ("rd__blind_row_set", ("rd_tween_hold.c", "rd_blind.c"), "port/render/rd_blind.c"),
 ]
 # a unit's start line naming a release candidate's own default (port/render/rd_rc_words.h
 # RD_RC_DEFAULT_WORDS and the native draw's words, inside #if ICO_RC_TOOLS alone: the selftest
@@ -573,7 +578,8 @@ def selftest():
                              False),
                             ("port/render/rd_tween_hold.c",
                              r"\brd_tween_hold_blind_set\b|\bblindArm\b", False),
-                            ("port/render/rd_tween.h", r"\brd_tween_hold_blind_set\b", False)]:
+                            ("port/render/rd_tween.h", r"\brd_tween_hold_blind_set\b", False),
+                            ("port/render/rd_blind.c", r"\brd_\w+_blind_set\b", False)]:
         text = read(rel)
         seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
         ok(seen != [], "%s names the blind test" % rel)
