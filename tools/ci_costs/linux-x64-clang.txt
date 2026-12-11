@@ -1882,3 +1882,4 @@ rd_tween_hold_sabotage 11.83  # estimate: TWEEN, never run in CI: 7.30 s local (
 rd_tween_hold_still 23.34  # estimate: TWEEN, never run in CI: 14.41 s local (lavapipe, the validation layer, -j1) x 1.62
 rd_tween_warp_still 22.92  # estimate: TWEEN, never run in CI: 14.15 s local (lavapipe, the validation layer, -j1) x 1.62
 rd_tween_warp 0.01  # estimate: TWEEN: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_record_check_vk 20.00  # estimate: FOGFIX, never run in CI: 8.4 s local (lavapipe, the validation layer, RelWithDebInfo), one fixture replayed 4 times on Vulkan with the in-play record check, taken as rd_gles_ab_record_check's 20 s

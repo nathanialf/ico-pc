@@ -387,7 +387,10 @@ have read by the fetch (`ICO_RD_LATE_PASS=fill` against `0`: list 11's join left
 `rd_gles_ab_record_check` replays `lists/gles_record.txt` with the
 in-play record check every replay (`ICO_RD_RECORD_CHECK=1`) and wants every check's words the
 CPU's and unchanged, its `_first` and `_again` twins (`ICO_RD_FAKE_RECORD_CHECK`) the words apart
-and the change reported; `rhi_gles_draw_clock` runs every `rhi_gl_test` cell on OpenGL ES with the draw clock at every
+and the change reported; `rd_record_check_vk` replays the same list on Vulkan with the check
+every replay under the validation layer (a release candidate's default, which the plain build
+never runs) and wants no validation error and a checked picture with every word the CPU's;
+`rhi_gles_draw_clock` runs every `rhi_gl_test` cell on OpenGL ES with the draw clock at every
 frame slot's turn (`ICO_GL_FAKE_DRAW_CLOCK=1`) and wants its line with the slowest draws and the
 sums by fragment shader, `rhi_gles_draw_clock_passes` (with `ICO_RHI_GL_DRAW_CLOCK=flush`) the
 passes' line with each pass's ops and four spans; `rd_shadow_selftest_gles_mode` runs the shadow

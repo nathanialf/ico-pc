@@ -1,5 +1,7 @@
 # rd_gles_ab_record_check (port/render/rd_gles.cmake): the in-play record
-# check on OpenGL ES against desktop OpenGL's pictures.
+# check on OpenGL ES against desktop OpenGL's pictures; rd_record_check_vk
+# (port/render/rd_plain_path.cmake): the same check on Vulkan under the
+# validation layer.
 #
 # the corpus plain scene at frame 300: prelit commands through the VU
 # pre-pass (the check's windows)
