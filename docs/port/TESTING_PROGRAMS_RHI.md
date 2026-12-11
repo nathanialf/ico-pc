@@ -368,6 +368,13 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   `glMemoryBarrier(GL_ALL_BARRIER_BITS)` after each copy); `rhi_gles_record_copy_stale`
   (`ICO_GL_FAKE_RECORD_STALE=1`) wants the first arm's picture 3 named with picture 1's value and
   the barrier taken for the run.
+  `rhi_gles_read_copy` (`ICO_GL_FAKE_CALLS_MS=0`) wants the read copy self-test's line at the
+  device's start "the same as the texels written" (`gl_es_readcopy.c`: a 37x23 RGBA8 texture's
+  29x17 region copied by a compute dispatch into a persistently mapped buffer at byte 20, rows 128
+  bytes apart, the bytes around it untouched), the first copy so taken (the read format cell's
+  RGBA8 copy, whose bytes the cell itself checks) and the read-backs by source texture beside the
+  GL calls' line; `rhi_gles_read_copy_bad` (`ICO_GL_FAKE_READ_COPY_BAD=1`) wants the self-test to
+  name byte 20 and keep `glReadPixels`, with no copy by the dispatch.
   The MSAA cell is skipped on ES (its resolve shader has no ES text).
 - `rhi_gles_refused.cmake` (`rhi_gles_refused`): `rhi_gl_test` on the ES profile with
   `GL_EXT_clip_control` and `GL_NV_shader_noperspective_interpolation` read away: exit 77, the

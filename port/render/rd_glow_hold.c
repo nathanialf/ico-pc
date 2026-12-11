@@ -60,6 +60,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "rd_blind.h"
 #include "rd_glow_offset.h"
 #include "rd_internal.h"
 #include "rd_replay.h"
@@ -74,9 +75,22 @@
  * is read at every present (it changes while the game runs) */
 enum { SRC_NONE, SRC_ENV, SRC_ROW };
 
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+static int blindArm(void); /* the blind test's arm (rd_blind.h), at the file's end */
+#endif
+
 static int redrawSource(void)
 {
     static int env = -1;
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    /* a release candidate's blind test (rd_glow_blind_set) wins over both
+       while it runs: arm A the chain redrawn (counted as the A/B switch's),
+       arm B held */
+    const int blind = blindArm();
+    if (blind >= 0) {
+        return blind == 0 ? SRC_ENV : SRC_NONE;
+    }
+#endif
     if (env < 0) {
         const char *e = getenv("ICO_RD_GLOW_REDRAW");
         env = e && e[0] == '1' ? 1 : e && e[0] == '0' ? 0 : 2; /* 2: not set */
@@ -351,3 +365,19 @@ void rd__glow_hold_block(void)
             (unsigned long long)w[RD_GLOW_NONE], off);
     memset(s_why, 0, sizeof(s_why));
 }
+
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+/* the blind test's arm (rd_blind.h): -1 none, set on the window's thread,
+   read by the renderer at its next present */
+static int s_blindArm = -1;
+
+static int blindArm(void)
+{
+    return __atomic_load_n(&s_blindArm, __ATOMIC_ACQUIRE);
+}
+
+void rd_glow_blind_set(int arm)
+{
+    __atomic_store_n(&s_blindArm, arm < 0 ? -1 : arm ? 1 : 0, __ATOMIC_RELEASE);
+}
+#endif

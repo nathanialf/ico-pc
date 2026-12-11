@@ -832,6 +832,26 @@ void gl_es_viewport(float x, float y, float w, float h);
 bool gl_stencil_view_probe(char *why, size_t whySize);
 void gl_es_read_shutdown(void);
 
+/* OpenGL ES read copies (gl_es_readcopy.c, its header says why and how):
+ *   gl_es_read_copy_test  at the device's start (gl_device.c, ES alone):
+ *       the self-test, ICO_RHI_GL_READ_COPY=0's off line; logged once;
+ *   gl_es_read_copy  an RGBA8 colour region into a persistently mapped
+ *       READBACK buffer by a compute dispatch (no glReadPixels, no CPU
+ *       wait); false where not taken (the caller reads by glReadPixels);
+ *   gl_es_read_note  a read-back call's time by its source texture's name
+ *       (gl_cmd.c, gl_resource.c), t0 from gl_calls_begin, cpu0 the
+ *       calling thread's CPU clock from gl_es_read_cpu0 (0: none): the
+ *       wall time against the thread's own CPU says whether the call
+ *       slept in the driver or worked;
+ *   gl_es_read_names_line  the 10 s line beside the GL calls' line. */
+void gl_es_read_copy_test(void);
+bool gl_es_read_copy(const GlTexture *t, RhiRect region, const GlBuffer *db, uint64_t dstOffset,
+                     uint32_t rowPitch);
+uint64_t gl_es_read_cpu0(void);
+void gl_es_read_note(RhiTexture src, uint64_t t0, uint64_t cpu0, uint32_t w, uint32_t h);
+void gl_es_read_names_line(double pics);
+void gl_es_read_copy_shutdown(void);
+
 /* gl_pipeline.c, OpenGL ES: the programs a pipeline of the vertex shader
  * vsId and the fragment shader fsId (0: none) draws with, their varyings
  * made to match (gl_es_iface.h; the pairs kept until a shader of theirs

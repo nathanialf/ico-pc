@@ -919,6 +919,16 @@ target_compile_definitions(remote_cmd_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURC
 if(ICO_RUN_TESTS)
     add_test(NAME remote_cmd COMMAND remote_cmd_test)
 endif()
+# An rc build's blind test (blind_ab.c, compiled into the program only with
+# ICO_RC_TOOLS on Android; docs/port/PICTURE_GATE.md): its rows, its seeded
+# gaps, the hits, repeats and false alarms, the chance and the summary on
+# made-up times; tested in every build
+add_executable(blind_ab_test test/blind_ab_test.c blind_ab.c)
+target_compile_options(blind_ab_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(blind_ab_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME blind_ab COMMAND blind_ab_test)
+endif()
 add_executable(remote_status_test test/remote_status_test.c remote_status.c)
 target_compile_options(remote_status_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(remote_status_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

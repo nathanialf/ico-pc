@@ -46,6 +46,7 @@
 #include "trace_host.h" /* ico_host_main_ticks */
 #include "ui_mouse.h"   /* the title menu's cursor (ui_mouse_d179_menu) */
 #include "window_bench.h"
+#include "window_blind.h"       /* blind-ab: the blind test */
 #include "window_gfx_restart.h" /* the trial start's way to the countdown */
 #include "window_held.h"        /* held-at, held-worst, held-save (bench_held.h) */
 #include "window_pictures.h"    /* report_picture_arm: snap */
@@ -991,6 +992,13 @@ static void begin(const IcoRemoteCmd *c)
             s_cur.gfxWait = 1;
         }
         break;
+    case ICO_RV_BLIND_AB: {
+        /* the blind test (window_blind.h): runs on from the pump */
+        char res[300];
+        const int r = window_blind_command(c, res, sizeof(res));
+        finish(r == 0 ? "done" : "failed", "%s", res);
+        break;
+    }
     case ICO_RV_SNAP:
         report_picture_arm();
         finish("done", "the bug report's picture armed: its dump follows in about 3 s (logs)");
@@ -1561,6 +1569,7 @@ void window_remote_picture(const struct RdPerfRecord *r)
         return;
     }
     s_pictures++;
+    window_blind_picture(r->presented);
     if (r->presented) {
         s_secPresented++;
         if (r->gpuValid) {
@@ -1590,6 +1599,7 @@ void window_remote_pump(void)
         poll_files();
     }
     step();
+    window_blind_pump();
     /* a bench run that ended: its manifest */
     window_bench_report(&rep);
     if (rep.runs != s_benchRunsSeen) {

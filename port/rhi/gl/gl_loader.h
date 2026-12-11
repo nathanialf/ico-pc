@@ -245,7 +245,11 @@ typedef void(APIENTRYP PFNGLFRAMEBUFFERFETCHBARRIERQCOMPROC)(void);
     X(1, GLES_R, GLES_NONE, PFNGLPROGRAMUNIFORM1UIPROC, ProgramUniform1ui)                         \
     /* the non-coherent framebuffer fetch's barrier (gl_es_local.c, the                            \
      * ICO_RHI_GL_LOCAL_READ=noncoherent form) */                                                  \
-    X(0, GLES_X, GLES_FFNC, PFNGLFRAMEBUFFERFETCHBARRIERQCOMPROC, FramebufferFetchBarrierQCOM)
+    X(0, GLES_X, GLES_FFNC, PFNGLFRAMEBUFFERFETCHBARRIERQCOMPROC, FramebufferFetchBarrierQCOM)   \
+    /* OpenGL ES's colour copies into a read-back buffer by a compute                              \
+     * dispatch (gl_es_readcopy.c; ES 3.1 core); desktop OpenGL never                              \
+     * dispatches (4.3 core, left optional for a 4.2 context) */                                   \
+    X(0, GLES_R, GLES_NONE, PFNGLDISPATCHCOMPUTEPROC, DispatchCompute)
 /* clang-format on */
 
 #define GL__FIELD(req, es, ext, type, name) type name;
