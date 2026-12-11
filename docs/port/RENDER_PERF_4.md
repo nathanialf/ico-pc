@@ -710,3 +710,20 @@ touches. Gains are the Pixel 4 XL's (no Mali priced any).
   gated arms carry the four held units off as the device has them.
 - **Bringing one back**: each setting's revisit condition: a Mali log from a release candidate
   with it on, without a loss.
+
+## The lean entries on OpenGL and OpenGL ES
+
+Three lean entries were made on Vulkan alone, each behind a start-up self-test that draws it and its general entry through the RHI and compares every byte: the glow's paste (`fx_paste_ps`), the shadow volumes' stencil-only entry (`date_clear_ps`) and the shadow composites' entry (`sprite_comp_ps`). The rule was never a missing feature: each module has OpenGL ES text in every build's shader table, and each self-test uses backend-neutral calls. `port/render/rd_gl_lean.c` says which units the OpenGL library's backends (OpenGL and OpenGL ES) make; Vulkan makes all three as before, Direct3D none.
+
+**The glow's paste: on by default.** The Pixel 4 XL's OpenGL ES draw clock (one picture every 10 s, GPU stamps after each draw) put 32.5, 33.2 and 37.6 ms on the paste's pass, one full-size draw by `fx_frame_ps`, in the lamps pictures that drew the glow, against 2.6 to 5.3 ms on the same pass by `fx_paste_ps` under Vulkan on the same phone and build. Adreno's OpenGL stamps land late, so a stamp can hold earlier work; here the passes before the paste are the glow's small passes (each under 0.4 ms on both APIs) and the crack fill's (2.0 to 2.9 ms on both), so the paste's own draw is the difference. `fx_frame_ps`'s OpenGL ES text is 127 KB with five loops and fifteen texel loads; `fx_paste_ps`'s is 11 KB with none. The same bytes by its self-test; `ICO_RD_PASTE_SPEC=0` is the phone's A/B in any build.
+
+**The volumes and the composites: a release candidate's price.** On the same draw clock the first draw of list 3's pass (the first composite, after the volumes in the scene's pass) held 13 to 39 ms on OpenGL ES (`sprite_ps`) against 8 to 12 ms on Vulkan (`sprite_straight_date_gt_ps`) in the lamps; 20 to 35 against 7 to 19 ms in the cutscenes. That stamp holds the volumes' and the DATE set-up's work too, so the split is not known: not measured. `ICO_RD_GL_LEAN=volumes`, `=composites` or `=all` (read in a release candidate's build alone, no config key) makes those units on OpenGL and OpenGL ES; each unit's own self-test still decides, and its own switch (`ICO_RD_VOLUME_FS`, `ICO_RD_COMP_SPEC`) still turns it off. `ICO_RD_GL_LEAN=none` takes the paste away too.
+
+**Lines.** Once, at the first ask on OpenGL or OpenGL ES:
+
+```
+rd: gl lean: OpenGL ES makes the lean entries made under Vulkan for: the glow's paste (the build's default; ICO_RD_GL_LEAN=all adds the others; each behind its own start-up self-test)
+rd: gl lean: OpenGL ES makes the lean entries made under Vulkan for: the glow's paste the shadow volumes the shadow composites (ICO_RD_GL_LEAN=all; each behind its own start-up self-test)
+```
+
+and each unit's own state line (`rd: paste: ...`, `rd: shadow volumes: the stencil-only entry ...`, `rd: composites: ...`) and 10 s line as above. Tests: `rd_gl_lean`, `rd_paste_spec_gl`, `rd_paste_spec_gles` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).

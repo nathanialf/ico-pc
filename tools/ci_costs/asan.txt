@@ -677,6 +677,7 @@ rd_fx_straight 0.05  # estimate: a CPU unit test, like rd_fx_box (not run here)
 rd_fx_straight_ab 3041.71
 rd_fx_straight_sabotage 1620.78
 rd_gl42_ab 133.80  # estimate: 55.87 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_gl_lean 0.00  # estimate: a CPU unit test, 0.001 s standalone on the build host (ESGPU, not run in CI)
 rd_gles_ab 200.70  # estimate: rd_gl42_ab's line x 1.5 (three fixtures to its two; 38.9 s local with a warm shader cache), not yet in CI
 rd_glass 0.01
 rd_glow_band 0.05  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
@@ -887,6 +888,7 @@ rd_passring 0.01
 rd_paste_spec 0.05
 rd_paste_spec_ab 882.37  # estimate: 282.18 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_paste_spec_gl 487.18  # estimate: 155.80 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_paste_spec_gles 60.90  # estimate: rd_paste_spec_gl's line / 8 (one fixture of its eight, one setting; ESGPU, not run here)
 rd_paste_spec_sabotage 675.42
 rd_perf 57.93
 rd_perf_attachment 74.72

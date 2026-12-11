@@ -56,8 +56,9 @@
  * the screen run that command opened is drawn (rd__comp_spec_turn: the
  * owner g_rdDrawOwner, the same key, the general pipeline).  The start-up set
  * holds every enumerated key of the two forms' twins (rd__comp_spec_keys).
- * rd_replay.c is not touched.  Vulkan alone (the module is made there; the
- * other backends keep sprite_ps, said once).
+ * rd_replay.c is not touched.  Vulkan, and OpenGL and OpenGL ES under a
+ * release candidate's ICO_RD_GL_LEAN=composites alone (rd_gl_lean.h: a
+ * price); Direct3D keeps sprite_ps (said once).
  *
  * The ways back on the two-pass blend's class (each logged, none written to
  * the settings): the start-up self-test (a byte differs: sprite_ps_nodual
@@ -138,7 +139,7 @@ enum {
 enum {
     RD_COMP_SPEC_WHY_NONE = 0, /* drawn by sprite_comp_ps */
     RD_COMP_SPEC_WHY_OFF,      /* ICO_RD_COMP_SPEC=0, or the build's default 0 */
-    RD_COMP_SPEC_WHY_MODULE,   /* no module: not Vulkan, or the table has none */
+    RD_COMP_SPEC_WHY_MODULE,   /* no module: not offered here, or the table has none */
     RD_COMP_SPEC_WHY_TEST,     /* its self-test failed or has not run */
     RD_COMP_SPEC_WHY_DEVICE,   /* the two-pass blend on a class without its entry, the exact
                                   blend, a multisampled pass */

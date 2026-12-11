@@ -31,6 +31,7 @@
 #include "host_fs.h"  /* ico_fopen: the mark's path, UTF-8 on Windows */
 #include "rd_bench.h" /* the bench's DATE set-up switch, defined here */
 #include "rd_comp_spec.h"
+#include "rd_gl_lean.h"
 #include "rd_onepass.h" /* RD_NODUAL_ONEPASS: the one-pass blend's colour pass */
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -51,7 +52,7 @@ _Static_assert(RD_COMP_SPEC_DATE == (uint32_t)ICO_DF_DATE,
 static const char *const kWhy[RD_COMP_SPEC_WHY_COUNT] = {
     [RD_COMP_SPEC_WHY_NONE] = "drawn by sprite_comp_ps",
     [RD_COMP_SPEC_WHY_OFF] = "off (ICO_RD_COMP_SPEC=0 or the build's RD_COMP_SPEC_DEFAULT 0)",
-    [RD_COMP_SPEC_WHY_MODULE] = "no sprite_comp_ps module (made under Vulkan alone)",
+    [RD_COMP_SPEC_WHY_MODULE] = "no sprite_comp_ps module (not made on this backend)",
     [RD_COMP_SPEC_WHY_TEST] = "its self-test has not passed",
     [RD_COMP_SPEC_WHY_DEVICE] = ("no dual-source blend on a class without the two-pass entry, the "
                                  "exact blend or a multisampled pass"),
@@ -644,8 +645,8 @@ static void stateNote(void)
     } else if (!compModule().id) {
         snprintf(line, sizeof(line), "off (%s): %s", how,
                  !g_rd.hasDevice ? "no device"
-                 : rhi_backend() != RHI_BACKEND_VULKAN
-                     ? "sprite_comp_ps is made under Vulkan alone; sprite_ps draws them"
+                 : !rd__gl_lean_backend(RD_GL_LEAN_COMPOSITES)
+                     ? "sprite_comp_ps is not made on this backend; sprite_ps draws them"
                  : noDualNow() ? "no sprite_comp_ps_nodual module in the shader table"
                                : "no sprite_comp_ps module in the shader table");
     } else if (!deviceOk()) {
@@ -726,13 +727,15 @@ void rd__comp_spec_init(void)
     snprintf(s_cs.markPath, sizeof(s_cs.markPath), "%s", mark != NULL ? mark : "");
     const char *ver = getenv("ICO_COMPSPEC_VERSION");
     snprintf(s_cs.markVer, sizeof(s_cs.markVer), "%.*s", 63, ver != NULL ? ver : "");
-    /* Vulkan alone (rd_paste_spec.c's rule): the other backends keep
+    /* Vulkan (and OpenGL under the price below); Direct3D keeps
      * sprite_ps.  The builds this device's blend can draw, as rd__gpu_init
      * made sprite_ps's (rd_init sets g_rd.noDual after this): the
      * dual-source one where the device has the feature, the two-pass one
      * on a class that takes it (RdProfile is made before) */
     const RhiLimits *lim = g_rd.hasDevice ? rhi_limits() : NULL;
-    if (lim && rhi_backend() == RHI_BACKEND_VULKAN && s_cs.env != 0 && s_cs.lost == 0) {
+    /* OpenGL and OpenGL ES under a release candidate's
+     * ICO_RD_GL_LEAN=composites (rd_gl_lean.h), behind the same self-test */
+    if (lim && rd__gl_lean_backend(RD_GL_LEAN_COMPOSITES) && s_cs.env != 0 && s_cs.lost == 0) {
         if (lim->dualSourceBlend && g_rd.fs[RD_FS_SPRITE].id &&
             ico_find_shader(RD_COMP_SPEC_NAME)) {
             g_rd.fs[RD_FS_SPRITE_COMP] = rd__make_shader(RD_COMP_SPEC_NAME);

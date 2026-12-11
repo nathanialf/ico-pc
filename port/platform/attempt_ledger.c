@@ -791,7 +791,7 @@ int ico_attempt_decide_paste_spec(int module, int env, int defaultOn, int selfte
         st = ICO_ATT_OFF_DEFAULT;
         why = "ICO_RD_PASTE_SPEC=0: the tests' switch";
     } else if (!module) {
-        why = "fx_paste_ps is made under Vulkan alone";
+        why = "fx_paste_ps is not made on this backend (Direct3D)";
     } else if (env != 1 && !defaultOn) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "off by default (RD_PASTE_SPEC_DEFAULT 0)";
@@ -820,7 +820,7 @@ int ico_attempt_decide_volume_fs(int module, int env, int defaultOn, int selftes
         st = ICO_ATT_OFF_DEFAULT;
         why = "ICO_RD_VOLUME_FS=0: the tests' switch";
     } else if (!module) {
-        why = "date_clear_ps draws the volumes under Vulkan alone";
+        why = "date_clear_ps does not draw the volumes on this backend";
     } else if (env != 1 && !defaultOn) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "off by default (RD_VOLUME_FS_DEFAULT 0)";
@@ -898,7 +898,7 @@ int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn,
                  lost, lost == 1 ? "" : "s");
         why = lostWhy;
     } else if (!module) {
-        why = "sprite_comp_ps is made under Vulkan alone";
+        why = "sprite_comp_ps is not made on this backend";
     } else if (!device) {
         why = "no dual-source fixed-function blend, and the two-pass blend's entry not taken by "
               "this class's device-table row (or the exact blend)";

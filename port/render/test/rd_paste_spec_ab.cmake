@@ -11,26 +11,27 @@
 #           the paste's pass where it lands: the phone's shape);
 #   desk    lavapipe's own class, Enhanced 2x at 16:9;
 #   orig    Original 4:3 at 1x.
-# With BACKEND opengl (rd_paste_spec_gl): the phone's setting on OpenGL alone; with
+# With BACKEND opengl (rd_paste_spec_gl): the phone's setting on OpenGL alone; with BACKEND
+# opengles (rd_paste_spec_gles): the phone's setting on OpenGL ES 3.2 (llvmpipe) alone; with
 # -DSABOTAGE=1 (rd_paste_spec_sabotage) the phone's setting alone.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
 #   - the same draws and passes ("stats: N draws, M passes");
 #   - arm 0's "stats: paste spec off" with 0 pastes by fx_paste_ps;
-#   - Vulkan: arm 1's "paste spec on (self-test passed" (a premultiplied add the gate
-#     refuses, another key or form, keeps fx_frame_ps: counted, not failed);
-#   - OpenGL: arm 1 "off" with 0 pastes by it (the module is Vulkan's alone);
+#   - Vulkan, OpenGL and OpenGL ES: arm 1's "paste spec on (self-test passed" (a
+#     premultiplied add the gate refuses, another key or form, keeps fx_frame_ps:
+#     counted, not failed; the module is made on all three, rd_gl_lean.h);
 #   - sabotage: arm 1 "off" with its self-test failed and 0 pastes by it;
-#   - the path ran: at the phone's setting (OpenGL: its one) arm 1 shows the pastes
-#     the fixture declares (paste_spec_seen, on the fixture or its list line) and,
-#     on Vulkan without the sabotage, the ones by fx_paste_ps (paste_spec_taken);
+#   - the path ran: at the phone's setting (OpenGL and OpenGL ES: their one) arm 1
+#     shows the pastes the fixture declares (paste_spec_seen, on the fixture or its
+#     list line) and, without the sabotage, the ones by fx_paste_ps (paste_spec_taken);
 #     a fixture no setting checked fails;
-# and over the list, at least one paste seen at phone and desk and, on Vulkan without
-# the sabotage, at least one drawn by fx_paste_ps.
+# and over the list, at least one paste seen at phone and desk (OpenGL, OpenGL ES: their
+# one setting) and, without the sabotage, at least one drawn by fx_paste_ps.
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures'
 # folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
-# -DBACKEND=vulkan|opengl [-DSABOTAGE=1]
+# -DBACKEND=vulkan|opengl|opengles [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
@@ -42,13 +43,18 @@ set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --pr
 set(args_desk --enhanced --aspect 16:9 --resolution 2x)
 set(args_orig --aspect 4:3)
 set(args_gl ${args_phone})
+set(args_gles ${args_phone})
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(env_desk "")
 set(env_orig "")
 set(env_gl ICO_RHI_BACKEND=opengl ICO_RD_LATE_PASS=1)
+set(env_gles ICO_RHI_BACKEND=opengles ICO_GL_EXPECT_CONTEXT=es3.2 ICO_RD_LATE_PASS=1)
 if("${BACKEND}" STREQUAL "opengl")
   set(settings gl)
   set(needSeen gl)
+elseif("${BACKEND}" STREQUAL "opengles")
+  set(settings gles)
+  set(needSeen gles)
 elseif(SABOTAGE)
   set(settings phone)
   set(needSeen phone)
@@ -129,8 +135,8 @@ foreach(index IN LISTS names)
     endif()
     set(tag "${index} ${s}")
     # the path ran: the pastes the fixture declares, and the ones by fx_paste_ps
-    if(s STREQUAL "phone" OR s STREQUAL "gl")
-      if("${BACKEND}" STREQUAL "opengl" OR SABOTAGE)
+    if(s STREQUAL "phone" OR s STREQUAL "gl" OR s STREQUAL "gles")
+      if(SABOTAGE)
         rd_fixture_require(${index} "${out_1}" paste_spec_seen)
       else()
         rd_fixture_require(${index} "${out_1}" paste_spec_seen paste_spec_taken)
@@ -142,12 +148,12 @@ foreach(index IN LISTS names)
       message(SEND_ERROR "${tag}: arm 0 (${arm0}) says ${word_0} with ${taken_0} pastes by fx_paste_ps")
       math(EXPR failures "${failures} + 1")
     endif()
-    if("${BACKEND}" STREQUAL "opengl" OR SABOTAGE)
+    if(SABOTAGE)
       if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0)
         message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} with ${taken_1} pastes by fx_paste_ps (want off, 0)")
         math(EXPR failures "${failures} + 1")
       endif()
-      if(SABOTAGE AND NOT test_1 MATCHES "^failed at texel")
+      if(NOT test_1 MATCHES "^failed at texel")
         message(SEND_ERROR "${tag}: the sabotaged self-test says \"${test_1}\" (want failed at texel)")
         math(EXPR failures "${failures} + 1")
       endif()
@@ -200,7 +206,7 @@ foreach(s IN LISTS needSeen)
     message(SEND_ERROR "${s}: no paste seen over the list (the lamps frames paste the glow)")
     math(EXPR failures "${failures} + 1")
   endif()
-  if(NOT "${BACKEND}" STREQUAL "opengl" AND NOT SABOTAGE AND taken_${s} EQUAL 0)
+  if(NOT SABOTAGE AND taken_${s} EQUAL 0)
     message(SEND_ERROR "${s}: no paste drawn by fx_paste_ps over the list")
     math(EXPR failures "${failures} + 1")
   endif()
