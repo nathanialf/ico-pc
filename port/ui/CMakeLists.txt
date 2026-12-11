@@ -592,15 +592,17 @@ if(ICO_RUN_TESTS)
     add_test(NAME ui_mouse COMMAND ui_mouse_test)
 endif()
 
-# pad_glyphs_test: the button pictures' core (pad_glyphs.c over the 30
-# embedded files, font.c's rasteriser): every shipped set has eight valid
-# pieces, broken files given through the test entry are refused and make
+# pad_glyphs_test: the button pictures' core (pad_glyphs.c over the
+# embedded files, font.c's rasteriser): every set's shipped pieces valid and
+# the rest missing, the added sets' atlases (a cell per shipped piece, each
+# place's file by its colour), the reader's paths, shared rules and line
+# caps on synthetic files, broken files given through the test entry are refused and make
 # their set incomplete (it can then not be the style in force), the absolute
 # and relative path forms draw alike, and the rasters at 24 and 96 rows: the
 # fill inside a letter, the stroke just outside it, the corners clear, the
 # evenodd holes of the Xbox A and B without fill, the 40 x 24 and 24 x 32
-# sizes; the 28 set pieces' texels as before gradients and two paths were
-# read (hashes); the two full-pull pictures (a letter and a radial-gradient
+# sizes; the first three sets' texels as before gradients and more paths
+# were read (hashes); the two full-pull pictures (a letter and a radial-gradient
 # burst), the reader's new forms and their refusals, and the per-piece
 # source override. CPU only (no ICO_RD: no texture is made).
 add_executable(pad_glyphs_test test/pad_glyphs_test.c pad_glyphs.c font.c ${_ui_pad_glyph_data}

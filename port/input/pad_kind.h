@@ -29,15 +29,21 @@ typedef enum IcoSdlPadType {
 
 /* The kind (IcoPadKind) of a gamepad of SDL type t: Xbox 360, Xbox One and
    Steam (A B X Y in the Xbox places) are Xbox; the Switch Pro Controller
-   and a pair of Joy-Cons are Nintendo; everything else (PS3, PS4, PS5,
-   STANDARD, UNKNOWN, a single Joy-Con, GameCube, a value out of range)
-   is PlayStation. */
+   and a pair of Joy-Cons are Nintendo; GameCube is GameCube; a single
+   left or right Joy-Con is Joy-Con; everything else (PS3, PS4, PS5,
+   STANDARD, UNKNOWN, a value out of range) is PlayStation. */
 int ico_pad_kind_of_sdl_type(int t);
 /* "unknown", "standard", "xbox360", ... "steam" (log lines); "?" out of
    range */
 const char *ico_pad_sdl_type_name(int t);
-/* "PlayStation", "Xbox", "Nintendo"; "?" out of range */
+/* "PlayStation", "Xbox", "Nintendo", "GameCube", "Joy-Con"; "?" out of
+   range */
 const char *ico_pad_kind_name(int kind);
+/* The button pictures Auto shows for a pad of this kind (Options >
+   Controls > Button pictures, port/ui/settings_pads.c): "PlayStation",
+   "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con"; "PlayStation" out of
+   range.  The log line of a pad's connection names it (input_sdl.c). */
+const char *ico_pad_kind_pictures_name(int kind);
 /* Tests: the kind changes ico_input_note_pad_kind has seen (logged as the
    first 8, then every 100th), and a fresh start (PlayStation, no change,
    no press: ico_input_last_press_from_pad 0) */

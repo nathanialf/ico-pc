@@ -2627,14 +2627,16 @@ static void test_video_changes_text(void)
 /* options_test DIR [SLUG]: SLUG the selected disc (config/regions.txt: pal,
    the default, jpn or kor) */
 /* [input] button_pictures: auto by default and for a word that is none of
-   the five; "playstation", "xbox", "nintendo", "wii_classic" their numbers
-   0..3 (port/ui/pad_glyphs.h's styles); the setter takes -1..3 (anything
-   else auto); the store writes the run's choice, which reads back after a
-   save and a reload */
+   the twelve; "playstation", "xbox", "nintendo", "wii_classic",
+   "gamecube", "joycon", "ouya", "dreamcast", "first_xbox", "psp_vita",
+   "wii_remote" their numbers 0..10 (port/ui/pad_glyphs.h's styles); the
+   setter takes -1..10 (anything else auto); the store writes the run's
+   choice, which reads back after a save and a reload, for every word */
 static void test_button_pictures(const char *dir)
 {
-    static const char *const names[ICO_BUTTON_PICTURES_COUNT] = {"playstation", "xbox", "nintendo",
-                                                                 "wii_classic"};
+    static const char *const names[ICO_BUTTON_PICTURES_COUNT] = {
+        "playstation", "xbox",      "nintendo",   "wii_classic", "gamecube",  "joycon",
+        "ouya",        "dreamcast", "first_xbox", "psp_vita",    "wii_remote"};
     char path[512];
     char text[96];
     FILE *f;
@@ -2681,6 +2683,17 @@ static void test_button_pictures(const char *dir)
     ico_config_reset(path, "/nonexistent/options_test.ini");
     ico_opt_reload();
     CHECK(ico_opt_button_pictures() == ICO_BUTTON_PICTURES_WII_CLASSIC);
+    /* every value's round trip, the added sets' among them */
+    for (int i = 0; i < ICO_BUTTON_PICTURES_COUNT; i++) {
+        ico_opt_set_button_pictures(i);
+        CHECK(ico_opt_button_pictures_store() == 0 && ico_config_save() == 0);
+        ico_config_reset(path, "/nonexistent/options_test.ini");
+        ico_opt_reload();
+        CHECK(ico_opt_button_pictures() == i);
+        CHECK(strcmp(ico_config_get_string("input.button_pictures", ""), names[i]) == 0);
+    }
+    CHECK(ICO_BUTTON_PICTURES_GAMECUBE == 4 && ICO_BUTTON_PICTURES_WII_REMOTE == 10 &&
+          ICO_BUTTON_PICTURES_COUNT == 11);
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
     CHECK(ico_opt_button_pictures_store() == 0 && ico_config_save() == 0);
     ico_config_reset(path, "/nonexistent/options_test.ini");

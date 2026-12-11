@@ -494,18 +494,22 @@ int ico_input_last_seen_press_kind(void);
 typedef enum IcoPadKind {
     ICO_PAD_KIND_PLAYSTATION = 0,
     ICO_PAD_KIND_XBOX,
-    ICO_PAD_KIND_NINTENDO
+    ICO_PAD_KIND_NINTENDO,
+    ICO_PAD_KIND_GAMECUBE,
+    ICO_PAD_KIND_JOYCON,
+    ICO_PAD_KIND_COUNT
 } IcoPadKind;
 
 /* The kind of the gamepad whose button (or trigger, or stick past half) was
    pressed last: Xbox for SDL's Xbox 360, Xbox One and Steam types, Nintendo
-   for the Switch Pro Controller and a pair of Joy-Cons; PlayStation for
-   every other type, and when the last press came from the keyboard, the
-   mouse or the touch screen; PlayStation before any press and in the
-   headless build (nothing reports there). */
+   for the Switch Pro Controller and a pair of Joy-Cons, GameCube for SDL's
+   GameCube type, Joy-Con for a single left or right Joy-Con (held
+   sideways); PlayStation for every other type, and when the last press
+   came from the keyboard, the mouse or the touch screen; PlayStation
+   before any press and in the headless build (nothing reports there). */
 int ico_input_last_pad_kind(void);
 /* The device layer's report of a press (input_sdl.c): its kind (anything but
-   Xbox or Nintendo counts as PlayStation) and what pressed, for the log
+   an IcoPadKind counts as PlayStation) and what pressed, for the log
    line a change writes (first 8, then every 100th): "keyboard", "mouse",
    "touch", or the gamepad's SDL type (pad_kind.h ico_pad_sdl_type_name). */
 void ico_input_note_pad_kind(int kind, const char *from);

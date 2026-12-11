@@ -1,0 +1,10 @@
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+	<style>
+		.s0 { fill: #6b6b6b;stroke: #000000;paint-order:stroke fill markers;stroke-miterlimit:100;stroke-width: 2 } 
+		.s1 { fill: #ffffff;stroke: #808080;paint-order:stroke fill markers;stroke-miterlimit:100;stroke-width: 2 } 
+	</style>
+	<path id="bottom" fill-rule="evenodd" class="s0" d="m12 23c-2.03 0-3.67-1.64-3.67-3.67 0-2.02 1.64-3.66 3.67-3.66 2.03 0 3.67 1.64 3.67 3.66 0 2.03-1.64 3.67-3.67 3.67z"/>
+	<path id="right" fill-rule="evenodd" class="s0" d="m19.33 15.67c-2.02 0-3.66-1.64-3.66-3.67 0-2.03 1.64-3.67 3.66-3.67 2.03 0 3.67 1.64 3.67 3.67 0 2.03-1.64 3.67-3.67 3.67z"/>
+	<path id="left" fill-rule="evenodd" class="s1" d="m4.67 15.67c-2.03 0-3.67-1.64-3.67-3.67 0-2.03 1.64-3.67 3.67-3.67 2.02 0 3.66 1.64 3.66 3.67 0 2.03-1.64 3.67-3.66 3.67z"/>
+	<path id="top" fill-rule="evenodd" class="s0" d="m12 8.33c-2.03 0-3.67-1.64-3.67-3.66 0-2.03 1.64-3.67 3.67-3.67 2.03 0 3.67 1.64 3.67 3.67 0 2.02-1.64 3.66-3.67 3.66z"/>
+</svg>

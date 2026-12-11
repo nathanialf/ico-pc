@@ -17,6 +17,13 @@ _Static_assert(ICO_BUTTON_PICTURES_PLAYSTATION == ICO_PAD_GLYPHS_PLAYSTATION &&
                    ICO_BUTTON_PICTURES_XBOX == ICO_PAD_GLYPHS_XBOX &&
                    ICO_BUTTON_PICTURES_NINTENDO == ICO_PAD_GLYPHS_NINTENDO &&
                    ICO_BUTTON_PICTURES_WII_CLASSIC == ICO_PAD_GLYPHS_WII_CLASSIC &&
+                   ICO_BUTTON_PICTURES_GAMECUBE == ICO_PAD_GLYPHS_GAMECUBE &&
+                   ICO_BUTTON_PICTURES_JOYCON == ICO_PAD_GLYPHS_JOYCON &&
+                   ICO_BUTTON_PICTURES_OUYA == ICO_PAD_GLYPHS_OUYA &&
+                   ICO_BUTTON_PICTURES_DREAMCAST == ICO_PAD_GLYPHS_DREAMCAST &&
+                   ICO_BUTTON_PICTURES_FIRST_XBOX == ICO_PAD_GLYPHS_FIRST_XBOX &&
+                   ICO_BUTTON_PICTURES_PSP_VITA == ICO_PAD_GLYPHS_PSP_VITA &&
+                   ICO_BUTTON_PICTURES_WII_REMOTE == ICO_PAD_GLYPHS_WII_REMOTE &&
                    ICO_BUTTON_PICTURES_COUNT == ICO_PAD_GLYPHS_COUNT,
                "the option's numbers are the pictures' styles");
 
@@ -47,12 +54,16 @@ int ui__pads_choice(void)
     return c;
 }
 
-/* Auto's style: the last controller's kind; Wii Classic Controller never */
+/* Auto's style: the last controller's kind (SDL tells these five apart);
+   the Wii Classic Controller, Ouya, Dreamcast, first Xbox, PSP/Vita and
+   Wii Remote sets never, they are chosen in Options */
 static int autoStyle(void)
 {
     const int k = ico_input_last_pad_kind();
     const int s = k == ICO_PAD_KIND_XBOX       ? ICO_PAD_GLYPHS_XBOX
                   : k == ICO_PAD_KIND_NINTENDO ? ICO_PAD_GLYPHS_NINTENDO
+                  : k == ICO_PAD_KIND_GAMECUBE ? ICO_PAD_GLYPHS_GAMECUBE
+                  : k == ICO_PAD_KIND_JOYCON   ? ICO_PAD_GLYPHS_JOYCON
                                                : ICO_PAD_GLYPHS_PLAYSTATION;
 
     return pad_glyphs_set_complete(s) ? s : ICO_PAD_GLYPHS_PLAYSTATION;
