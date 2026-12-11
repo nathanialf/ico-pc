@@ -842,6 +842,10 @@ void gl_es_read_shutdown(void);
  *   gl_es_read_copy  an RGBA8 colour region into a persistently mapped
  *       READBACK buffer by a compute dispatch (no glReadPixels, no CPU
  *       wait); false where not taken (the caller reads by glReadPixels);
+ *   gl_es_read_copy_depth  the same for a depth texture's region (D32F,
+ *       D32F_S8: the floats' bits, as the depth's draw and glReadPixels
+ *       give), behind its own self-test; false where not taken (the
+ *       caller takes the depth's draw);
  *   gl_es_read_note  a read-back call's time by its source texture's name
  *       (gl_cmd.c, gl_resource.c), t0 from gl_calls_begin, cpu0 the
  *       calling thread's CPU clock from gl_es_read_cpu0 (0: none): the
@@ -855,6 +859,8 @@ uint64_t gl_es_read_cpu0(void);
 void gl_es_read_note(RhiTexture src, uint64_t t0, uint64_t cpu0, uint32_t w, uint32_t h);
 void gl_es_read_names_line(double pics);
 void gl_es_read_copy_shutdown(void);
+bool gl_es_read_copy_depth(GlTexture *t, RhiRect region, const GlBuffer *db, uint64_t dstOffset,
+                           uint32_t rowPitch);
 
 /* gl_pipeline.c, OpenGL ES: the programs a pipeline of the vertex shader
  * vsId and the fragment shader fsId (0: none) draws with, their varyings

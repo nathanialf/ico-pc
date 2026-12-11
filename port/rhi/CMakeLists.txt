@@ -1611,6 +1611,35 @@ if(_ico_have_gl)
             set_tests_properties(rhi_gles_read_copy_bad PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_READ_COPY_BAD=1"
                                  LABELS "rhi;gles")
+            # rhi_gles_read_copy_depth: after the colour's, the depth copies'
+            # self-test (gl/gl_es_readcopy.c, the depth copies: a D32F_S8
+            # texture's region by the compute dispatch, the floats' bits);
+            # the copy cell's whole depth into a read-back buffer then goes
+            # by the dispatch (its first copy's line) and must still read
+            # 0.375 at every texel (the cell's own check, exit 0).
+            # rhi_gles_read_copy_depth_bad, the sabotage
+            # (ICO_GL_FAKE_READ_COPY_BAD=depth: every word the depth's shader
+            # writes with its lowest bit flipped): the depth's self-test names
+            # the first differing byte (20) and refuses, the colour's still
+            # passes, no depth copy by the dispatch, the cell passes by the
+            # old read
+            add_test(NAME rhi_gles_read_copy_depth
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_read_copy_depth
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=read copy self-test \\(depth\\): a 37x23 D32F_S8 texture's 29x17 region at \\(3, 2\\) copied by a compute dispatch into a persistently mapped buffer at byte 20, rows 128 bytes apart: the same as the floats written;read copy: the first depth copy into a read-back buffer by a compute dispatch: 8x4 from texture copy depth, 48 bytes a row at byte 1024;copy cell passed"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_read_copy_depth PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2"
+                                 LABELS "rhi;gles")
+            add_test(NAME rhi_gles_read_copy_depth_bad
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_read_copy_depth_bad
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=read copy self-test \\(depth\\): .* bytes differ, the first at byte 20 \\(read 0x[0-9a-f]+ for 0x[0-9a-f]+\\) \\(ICO_GL_FAKE_READ_COPY_BAD=depth: every word's lowest bit flipped\\): depth copies into a read-back buffer keep the depth's draw and glReadPixels;RGBA8 colour copies into a read-back buffer by a compute dispatch from now;copy cell passed"
+                             "-DFORBID=depth copies into a read-back buffer by a compute dispatch from now;the first depth copy into a read-back buffer by a compute dispatch"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_read_copy_depth_bad PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_READ_COPY_BAD=depth"
+                                 LABELS "rhi;gles")
             # rhi_gles_bincache_run: rhi_gl_bincache_run on the OpenGL ES
             # profile, where the programs kept include the padded ones the
             # pipelines link for their stages' varyings (six, not four); no

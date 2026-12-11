@@ -1819,6 +1819,7 @@ rd_fog_gles_fall_all 14.09  # estimate: 3.11 s local (ESFALL, hand-built, llvmpi
 rd_water_gles_fall_all 24.06  # estimate: 5.31 s local (ESFALL, hand-built, llvmpipe) x 4.53, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_fog_gles_tiler 10.26  # estimate: 2.70 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_fog_gles_tiler_local 11.40  # estimate: 3.00 s local (ESPIX, hand-built, llvmpipe) x 3.80, as rd_fog_gles_tiler; not yet in CI
+rd_fog_gles_edge_dispatch 11.00  # estimate: 2.88 s local (ESGAP, a scratch link of the int build's objects with the changed GL files, llvmpipe) x 3.80, as rd_fog_gles_tiler_local
 rd_fog_gles_tiler_noncoherent 11.40  # estimate: 3.00 s local (ESPIX, hand-built, llvmpipe) x 3.80, as rd_fog_gles_tiler; not yet in CI
 rd_water_gles_tiler 14.25  # estimate: 3.75 s local (ESPIX, hand-built, llvmpipe) x 3.80, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_water_gles_tiler_local 19.00  # estimate: 5.00 s local (ESPIX, hand-built, llvmpipe) x 3.80, as rd_water_gles_tiler; not yet in CI
@@ -1840,6 +1841,8 @@ rhi_gles_record_copy 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s local
 rhi_gles_record_copy_stale 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_read_copy 11.00  # estimate: by hand (ESWALK), the whole rhi_gl_test on llvmpipe's OpenGL ES took 10.8 s wall (0.5 s CPU) locally from the int build's binary; the self-test adds one 29x17 dispatch
 rhi_gles_read_copy_bad 11.00  # estimate: by hand (ESWALK), the same rhi_gl_test run as rhi_gles_read_copy with the sabotage
+rhi_gles_read_copy_depth 1.00  # measured by hand (ESGAP): the whole rhi_gl_test on llvmpipe's OpenGL ES took 0.47 s wall locally (a scratch link of the int build's objects with the changed GL files)
+rhi_gles_read_copy_depth_bad 1.00  # measured by hand (ESGAP): the same rhi_gl_test run with the sabotage, 0.47 s wall
 rhi_gles_storage_read_stale 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_gl_calls 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_compile_hold_order 3.50  # estimate: 3 s locally (ESPIX, hand-built, llvmpipe): a 2 s start-up hold, then l's 0.5 s

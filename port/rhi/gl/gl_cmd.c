@@ -1956,6 +1956,12 @@ static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region,
                                  uint64_t dstOffset, uint32_t rowPitch)
 {
     const GlFormat *fm = gl_format(t->format);
+    /* the depth into a read-back buffer: a compute dispatch too, no draw
+       and no glReadPixels (gl_es_readcopy.c, the depth copies) */
+    if (fm->depth && gl_es_read_copy_depth(t, region, db, dstOffset, rowPitch)) {
+        t->esReadFrame = g_gl.frameIndex + 1u;
+        return true;
+    }
     if (fm->depth && !g_gl.hasReadDepth) {
         gl_ds_mode_depth(t); /* the stencil mode a draw left (gl_cmd.c gl_ds_mode) */
         if (!gl_es_depth_draw(t->name, t->width, t->height)) {

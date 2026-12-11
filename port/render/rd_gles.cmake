@@ -269,6 +269,20 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              "fog: depth path local")
         endif()
     endforeach()
+    # the fog's edge probe on the phone's OpenGL ES (a tile-based vendor,
+    # no GL_NV_read_depth: the Adreno's depth read was a draw and a
+    # glReadPixels that waited for the GPU): its copy of the outer columns'
+    # depth into a read-back buffer by the compute dispatch
+    # (port/rhi/gl/gl_es_readcopy.c, the depth copies), and rd_fog's own
+    # check of the probe's line (its case (o)) still passing on those bytes
+    if(TEST rd_fog)
+        ico_rd_gles_twin(rd_fog _gles_edge_dispatch "ICO_GL_FAKE_VENDOR_ID=5143"
+                         "ICO_GL_FAKE_INVALIDATE=clear" "ICO_GL_FAKE_NO_EXT=GL_NV_read_depth"
+                         CHECK "${_tile}"
+                         "OpenGL ES depth read: by a draw \\(no GL_NV_read_depth\\)"
+                         "read copy: the first depth copy into a read-back buffer by a compute dispatch: [0-9]+x[0-9]+ from texture SCENE"
+                         "fog: probe: outer columns: depth 0 per column")
+    endif()
     # ICO_RHI_GL_LOCAL_READ=noncoherent (gl_es_local.c, the QCOM form) on a
     # driver without GL_QCOM_shader_framebuffer_fetch_noncoherent (llvmpipe):
     # the local read off naming it, the fog in place

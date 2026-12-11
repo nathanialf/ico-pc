@@ -375,6 +375,12 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   RGBA8 copy, whose bytes the cell itself checks) and the read-backs by source texture beside the
   GL calls' line; `rhi_gles_read_copy_bad` (`ICO_GL_FAKE_READ_COPY_BAD=1`) wants the self-test to
   name byte 20 and keep `glReadPixels`, with no copy by the dispatch.
+  `rhi_gles_read_copy_depth` wants the depth copies' self-test line "the same as the floats
+  written" (a 37x23 D32F_S8 texture's 29x17 region by the depth's dispatch) and the copy cell's
+  whole depth into a read-back buffer taken by it (its first copy's line, 8x4 at byte 1024),
+  the cell still reading 0.375 at every texel; `rhi_gles_read_copy_depth_bad`
+  (`ICO_GL_FAKE_READ_COPY_BAD=depth`) wants the depth's self-test to name byte 20 and refuse, the
+  colour's to pass, and no depth copy by the dispatch. About 0.5 s each.
   The MSAA cell is skipped on ES (its resolve shader has no ES text).
 - `rhi_gles_refused.cmake` (`rhi_gles_refused`): `rhi_gl_test` on the ES profile with
   `GL_EXT_clip_control` and `GL_NV_shader_noperspective_interpolation` read away: exit 77, the

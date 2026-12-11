@@ -103,7 +103,18 @@ static struct {
     uint64_t worstNs;
     char worstName[32];
     uint32_t worstW, worstH;
+
+    /* the depth copies (the file's end) */
+    GLuint depthCs, depthPpo;
+    bool depthOn;        /* their self-test passed */
+    bool depthFirstSaid; /* the first depth copy's line */
+    uint32_t depthFlip;  /* ICO_GL_FAKE_READ_COPY_BAD=depth: 1 */
 } s_rc;
+
+/* the depth copies' self-test, after the colour's passed; their program
+   and pipeline freed (the file's end) */
+static void gl_rcp_depth_test(void);
+static void gl_rcp_depth_free(void);
 
 static GLuint gl_rcp_program(char *why, size_t whySize)
 {
@@ -129,20 +140,20 @@ static GLuint gl_rcp_program(char *why, size_t whySize)
    from first, pitch words a row; the state the command code shadows
    marked unknown first (gl_cmd_backend_draw), scratch unit 0 and storage
    binding 0 (gl_internal.h: the draws' storage points start at 16) */
-static void gl_rcp_dispatch(GLuint tex, RhiRect region, GLuint buf, uint64_t bufSize,
-                            uint32_t first, uint32_t pitch)
+static void gl_rcp_dispatch(GLuint ppo, GLuint cs, uint32_t flip, GLuint tex, RhiRect region,
+                            GLuint buf, uint64_t bufSize, uint32_t first, uint32_t pitch)
 {
     gl_cmd_backend_draw();
     glf.ActiveTexture(GL_TEXTURE0);
     glf.BindTexture(GL_TEXTURE_2D, tex);
     glf.BindSampler(0, 0); /* texelFetch: the texture's own state */
     glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, buf, 0, (GLsizeiptr)bufSize);
-    const uint32_t u[7] = {(uint32_t)region.x, (uint32_t)region.y, region.w, region.h, first, pitch,
-                           s_rc.flip};
+    const uint32_t u[7] = {
+        (uint32_t)region.x, (uint32_t)region.y, region.w, region.h, first, pitch, flip};
     for (GLint k = 0; k < 7; k++) {
-        glf.ProgramUniform1ui(s_rc.cs, k, u[k]);
+        glf.ProgramUniform1ui(cs, k, u[k]);
     }
-    glf.BindProgramPipeline(s_rc.ppo);
+    glf.BindProgramPipeline(ppo);
     glf.DispatchCompute((region.w + GL_RCP_GROUP - 1u) / GL_RCP_GROUP,
                         (region.h + GL_RCP_GROUP - 1u) / GL_RCP_GROUP, 1u);
     /* the shader's writes seen through the persistent mapping after the
@@ -199,7 +210,8 @@ static bool gl_rcp_test_run(uint32_t *bad, uint32_t *at, uint8_t *got, uint8_t *
     if (!m) {
         snprintf(why, whySize, "its buffer was not mapped");
     } else {
-        gl_rcp_dispatch(t, (RhiRect){GL_RCP_X, GL_RCP_Y, GL_RCP_W, GL_RCP_H}, b, bufBytes,
+        gl_rcp_dispatch(s_rc.ppo, s_rc.cs, s_rc.flip, t,
+                        (RhiRect){GL_RCP_X, GL_RCP_Y, GL_RCP_W, GL_RCP_H}, b, bufBytes,
                         GL_RCP_OFF / 4u, GL_RCP_PITCH / 4u);
         GLsync f = glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         GLenum r =
@@ -247,13 +259,15 @@ void gl_es_read_copy_test(void)
     const char *sw = getenv("ICO_RHI_GL_READ_COPY");
     const char *bad = getenv("ICO_GL_FAKE_READ_COPY_BAD");
     s_rc.flip = bad && bad[0] == '1' ? 1u : 0u;
+    s_rc.depthFlip = bad && strcmp(bad, "depth") == 0 ? 1u : 0u;
     char why[320] = "";
     if (!gl_profile_es()) {
         return; /* desktop OpenGL: glReadPixels into a pixel pack buffer, no line */
     }
     if (sw && sw[0] == '0') {
         GL_LOG_DIRECT("read copy: off (ICO_RHI_GL_READ_COPY=0): RGBA8 colour copies into a "
-                      "read-back buffer by glReadPixels into a pixel pack buffer");
+                      "read-back buffer by glReadPixels into a pixel pack buffer, depth copies "
+                      "by the depth's draw and glReadPixels");
         return;
     }
     if (!glf.DispatchCompute || !glf.BufferStorage || !glf.ProgramUniform1ui) {
@@ -316,7 +330,9 @@ void gl_es_read_copy_test(void)
             glf.DeleteProgram(s_rc.cs);
         }
         s_rc.ppo = s_rc.cs = 0;
+        return;
     }
+    gl_rcp_depth_test();
 }
 
 bool gl_es_read_copy(const GlTexture *t, RhiRect region, const GlBuffer *db, uint64_t dstOffset,
@@ -329,7 +345,8 @@ bool gl_es_read_copy(const GlTexture *t, RhiRect region, const GlBuffer *db, uin
         (s_rc.maxBlock > 0 && (GLint64)db->size > s_rc.maxBlock)) {
         return false;
     }
-    gl_rcp_dispatch(t->name, region, db->name, db->size, (uint32_t)(dstOffset / 4u), rowPitch / 4u);
+    gl_rcp_dispatch(s_rc.ppo, s_rc.cs, s_rc.flip, t->name, region, db->name, db->size,
+                    (uint32_t)(dstOffset / 4u), rowPitch / 4u);
     s_rc.lastByDispatch = true;
     if (!s_rc.firstSaid) {
         s_rc.firstSaid = true;
@@ -417,6 +434,7 @@ void gl_es_read_names_line(double pics)
 
 void gl_es_read_copy_shutdown(void)
 {
+    gl_rcp_depth_free();
     if (glf.DeleteProgramPipelines && s_rc.ppo) {
         glf.DeleteProgramPipelines(1, &s_rc.ppo);
     }
@@ -424,4 +442,273 @@ void gl_es_read_copy_shutdown(void)
         glf.DeleteProgram(s_rc.cs);
     }
     memset(&s_rc, 0, sizeof s_rc);
+}
+
+/* ------------------------------------------------------- the depth copies
+ * The fog's edge probe (port/render/rd_fog_path.c rd__fog_edge_record)
+ * copies the depth of the frame's first and last 8 GS columns, every row,
+ * into a READBACK buffer every 32nd fogged replay and reads it RHI_FRAMES_
+ * IN_FLIGHT replays later.  On OpenGL ES without GL_NV_read_depth that copy
+ * was the backend's depth draw (gl_es_read.c gl_es_depth_draw: the whole
+ * depth into an RGBA8 target of its size) and a glReadPixels of the region
+ * into a pixel pack buffer, which on the Adreno 640 came back when the GPU
+ * had finished the picture up to it: an rc's play blocks show "read-backs
+ * 0.1 (0.8 to 1.5 ms)" a picture, the slowest calls 24 to 95 ms (SCENE,
+ * 19x1440), and the GPU idle after it.  A compute dispatch writes the same
+ * bytes: texelFetch of the depth (D32F and D32F_S8 are the backend's depth
+ * formats: the float itself) and floatBitsToUint of it into the word at the
+ * destination's offset / 4 + row * pitch / 4 + column, which is what the
+ * draw's RGBA8 bytes and the desktop's glReadPixels(GL_DEPTH_COMPONENT,
+ * GL_FLOAT) give.  Taken where the colour's dispatch is taken (its
+ * conditions, a single-sampled 2D depth texture) and the depth's own
+ * self-test passed: a 37x23 D32F_S8 texture of floats in [0, 1] (every
+ * texel another mantissa, 0 and 1 among them), its 29x17 region at (3, 2)
+ * copied by the dispatch into a persistently mapped buffer at byte 20, rows
+ * 128 bytes apart, the rest 0xCD; the region's words must be the floats'
+ * bits and every other byte stay 0xCD.  ICO_GL_FAKE_READ_COPY_BAD=depth
+ * flips the lowest bit of every word the depth's shader writes: the
+ * self-test must find it and leave the depth copies to the draw.  Logged
+ * once:
+ *   read copy self-test (depth): ... the same as the floats written ...:
+ *   depth copies into a read-back buffer by a compute dispatch from now
+ *   | ... N of M bytes differ ...: depth copies keep the depth's draw and
+ *   glReadPixels
+ * and the first depth copy so taken. */
+
+/* a texel's float (in [0, 1]: no clamp at the upload changes it) */
+static float gl_rcp_depth_value(uint32_t i)
+{
+    if (i == 0u) {
+        return 0.0f;
+    }
+    if (i == 1u) {
+        return 1.0f;
+    }
+    /* the bits from 0x3A000000 up to below 0x3F800000 (1.0): every
+       texel another exponent and mantissa */
+    const uint32_t bits = 0x3A000000u + (uint32_t)((i * 2654435761u) % 0x05800000u);
+    float f;
+    memcpy(&f, &bits, sizeof f);
+    return f;
+}
+
+static const char s_depthCs[] =
+    "#version 310 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;\n"
+    "layout(binding = 0) uniform highp sampler2D src;\n"
+    "layout(std430, binding = 0) writeonly buffer D { uint w[]; } d;\n"
+    "layout(location = 0) uniform highp uint rx;\n"
+    "layout(location = 1) uniform highp uint ry;\n"
+    "layout(location = 2) uniform highp uint rw;\n"
+    "layout(location = 3) uniform highp uint rh;\n"
+    "layout(location = 4) uniform highp uint first;\n"
+    "layout(location = 5) uniform highp uint pitch;\n"
+    "layout(location = 6) uniform highp uint flip;\n"
+    "void main()\n"
+    "{\n"
+    "    uvec2 g = gl_GlobalInvocationID.xy;\n"
+    "    if (g.x >= rw || g.y >= rh) {\n"
+    "        return;\n"
+    "    }\n"
+    "    float z = texelFetch(src, ivec2(int(rx + g.x), int(ry + g.y)), 0).r;\n"
+    "    d.w[first + g.y * pitch + g.x] = floatBitsToUint(z) ^ flip;\n"
+    "}\n";
+
+static GLuint gl_rcp_depth_program(char *why, size_t whySize)
+{
+    const char *src = s_depthCs;
+    const GLuint p = glf.CreateShaderProgramv(GL_COMPUTE_SHADER, 1, &src);
+    GLint linked = GL_FALSE;
+    if (p) {
+        glf.GetProgramiv(p, GL_LINK_STATUS, &linked);
+    }
+    if (!p || linked != GL_TRUE) {
+        char log[256] = "";
+        if (p) {
+            glf.GetProgramInfoLog(p, (GLsizei)sizeof log, NULL, log);
+            glf.DeleteProgram(p);
+        }
+        snprintf(why, whySize, "its compute program did not link (%s)", log[0] ? log : "no log");
+        return 0;
+    }
+    return p;
+}
+
+/* false: not finished (why says), else *bad the bytes that differ and the
+   first of them */
+static bool gl_rcp_depth_run(uint32_t *bad, uint32_t *at, uint8_t *got, uint8_t *want, char *why,
+                             size_t whySize)
+{
+    const size_t texels = (size_t)GL_RCP_TW * GL_RCP_TH;
+    const size_t bufBytes = GL_RCP_OFF + (size_t)GL_RCP_PITCH * GL_RCP_H + 64u;
+    /* GL_FLOAT_32_UNSIGNED_INT_24_8_REV: the float, then a word whose
+       low 8 bits are the stencil */
+    uint32_t *up = malloc(texels * 8u);
+    uint8_t *fill = malloc(bufBytes);
+    if (!up || !fill) {
+        free(up);
+        free(fill);
+        snprintf(why, whySize, "no memory");
+        return false;
+    }
+    for (uint32_t i = 0; i < texels; i++) {
+        const float f = gl_rcp_depth_value(i);
+        memcpy(&up[2u * i], &f, sizeof f);
+        up[2u * i + 1u] = i & 255u;
+    }
+    memset(fill, GL_RCP_FILL, bufBytes);
+    GLuint t = 0, b = 0;
+    glf.ActiveTexture(GL_TEXTURE0);
+    glf.GenTextures(1, &t);
+    glf.BindTexture(GL_TEXTURE_2D, t);
+    glf.TexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH32F_STENCIL8, GL_RCP_TW, GL_RCP_TH);
+    /* a float depth is not filterable: NEAREST, as the backend makes its
+       depth textures (gl_resource.c), so texelFetch reads a complete one */
+    glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glf.TexParameteri(GL_TEXTURE_2D, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_DEPTH_COMPONENT);
+    glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glf.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glf.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GL_RCP_TW, GL_RCP_TH, GL_DEPTH_STENCIL,
+                      GL_FLOAT_32_UNSIGNED_INT_24_8_REV, up);
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    const GLbitfield flags = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+    glf.GenBuffers(1, &b);
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, b);
+    glf.BufferStorage(GL_COPY_WRITE_BUFFER, (GLsizeiptr)bufBytes, fill, flags);
+    const uint8_t *m = glf.MapBufferRange(GL_COPY_WRITE_BUFFER, 0, (GLsizeiptr)bufBytes, flags);
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    bool ran = false;
+    if (!m) {
+        snprintf(why, whySize, "its buffer was not mapped");
+    } else {
+        gl_rcp_dispatch(s_rc.depthPpo, s_rc.depthCs, s_rc.depthFlip, t,
+                        (RhiRect){GL_RCP_X, GL_RCP_Y, GL_RCP_W, GL_RCP_H}, b, bufBytes,
+                        GL_RCP_OFF / 4u, GL_RCP_PITCH / 4u);
+        GLsync f = glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        GLenum r =
+            f ? glf.ClientWaitSync(f, GL_SYNC_FLUSH_COMMANDS_BIT, GL_RCP_WAIT_NS) : GL_WAIT_FAILED;
+        if (f) {
+            glf.DeleteSync(f);
+        }
+        if (r != GL_ALREADY_SIGNALED && r != GL_CONDITION_SATISFIED) {
+            snprintf(why, whySize, "its fence did not signal within %.0f s",
+                     (double)GL_RCP_WAIT_NS / 1e9);
+        } else {
+            ran = true;
+            *bad = 0;
+            *at = 0;
+            for (uint32_t i = 0; i < bufBytes; i++) {
+                uint8_t w = GL_RCP_FILL;
+                if (i >= GL_RCP_OFF && i < GL_RCP_OFF + GL_RCP_PITCH * GL_RCP_H) {
+                    const uint32_t row = (i - GL_RCP_OFF) / GL_RCP_PITCH;
+                    const uint32_t col = (i - GL_RCP_OFF) % GL_RCP_PITCH;
+                    if (col < GL_RCP_W * 4u) {
+                        const size_t texel =
+                            (size_t)(GL_RCP_Y + row) * GL_RCP_TW + GL_RCP_X + col / 4u;
+                        w = ((const uint8_t *)&up[2u * texel])[col % 4u];
+                    }
+                }
+                if (m[i] != w) {
+                    if (!*bad) {
+                        *at = i;
+                        *got = m[i];
+                        *want = w;
+                    }
+                    (*bad)++;
+                }
+            }
+        }
+    }
+    glf.DeleteBuffers(1, &b); /* deleting it unmaps it */
+    glf.DeleteTextures(1, &t);
+    free(up);
+    free(fill);
+    return ran;
+}
+
+static void gl_rcp_depth_free(void)
+{
+    if (glf.DeleteProgramPipelines && s_rc.depthPpo) {
+        glf.DeleteProgramPipelines(1, &s_rc.depthPpo);
+    }
+    if (glf.DeleteProgram && s_rc.depthCs) {
+        glf.DeleteProgram(s_rc.depthCs);
+    }
+    s_rc.depthPpo = s_rc.depthCs = 0;
+}
+
+static void gl_rcp_depth_test(void)
+{
+    s_rc.depthOn = false;
+    char why[320] = "";
+    (void)gl_check("before the depth read copy self-test");
+    s_rc.depthCs = gl_rcp_depth_program(why, sizeof why);
+    if (s_rc.depthCs) {
+        glf.GenProgramPipelines(1, &s_rc.depthPpo);
+        glf.UseProgramStages(s_rc.depthPpo, GL_COMPUTE_SHADER_BIT, s_rc.depthCs);
+    }
+    uint32_t nBad = 0, at = 0;
+    uint8_t got = 0, want = 0;
+    const bool ran =
+        s_rc.depthCs && s_rc.depthPpo && gl_rcp_depth_run(&nBad, &at, &got, &want, why, sizeof why);
+    const GLenum err = glf.GetError();
+    gl_cmd_backend_draw();       /* the command code's state shadow as unknown */
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    const size_t bytes = GL_RCP_OFF + (size_t)GL_RCP_PITCH * GL_RCP_H + 64u;
+    if (!ran) {
+        GL_LOG_DIRECT("read copy self-test (depth): not finished (%s): depth copies into a "
+                      "read-back buffer keep the depth's draw and glReadPixels",
+                      why);
+    } else if (nBad || err != GL_NO_ERROR) {
+        GL_LOG_DIRECT("read copy self-test (depth): a %ux%u D32F_S8 texture's %ux%u region at "
+                      "(%u, %u) copied by a compute dispatch into a persistently mapped buffer "
+                      "at byte %u, rows %u bytes apart: %u of %zu bytes differ, the first at "
+                      "byte %u (read 0x%02x for 0x%02x)%s%s: depth copies into a read-back "
+                      "buffer keep the depth's draw and glReadPixels",
+                      GL_RCP_TW, GL_RCP_TH, GL_RCP_W, GL_RCP_H, GL_RCP_X, GL_RCP_Y, GL_RCP_OFF,
+                      GL_RCP_PITCH, nBad, bytes, at, got, want,
+                      err != GL_NO_ERROR ? "; a GL error after it" : "",
+                      s_rc.depthFlip ? " (ICO_GL_FAKE_READ_COPY_BAD=depth: every word's lowest "
+                                       "bit flipped)"
+                                     : "");
+    } else {
+        s_rc.depthOn = true;
+        GL_LOG_DIRECT("read copy self-test (depth): a %ux%u D32F_S8 texture's %ux%u region at "
+                      "(%u, %u) copied by a compute dispatch into a persistently mapped buffer "
+                      "at byte %u, rows %u bytes apart: the same as the floats written, the %zu "
+                      "bytes around them untouched; depth copies into a read-back buffer by a "
+                      "compute dispatch from now, no depth draw or glReadPixels for them",
+                      GL_RCP_TW, GL_RCP_TH, GL_RCP_W, GL_RCP_H, GL_RCP_X, GL_RCP_Y, GL_RCP_OFF,
+                      GL_RCP_PITCH, bytes - (size_t)GL_RCP_W * 4u * GL_RCP_H);
+    }
+    if (!s_rc.depthOn) {
+        gl_rcp_depth_free();
+    }
+}
+
+bool gl_es_read_copy_depth(GlTexture *t, RhiRect region, const GlBuffer *db, uint64_t dstOffset,
+                           uint32_t rowPitch)
+{
+    s_rc.lastByDispatch = false;
+    if (!s_rc.on || !s_rc.depthOn || !t || !gl_format(t->format)->depth || t->samples > 1u ||
+        t->target != GL_TEXTURE_2D || db->memory != RHI_MEM_READBACK || db->shadow || !db->mapped ||
+        dstOffset % 4u != 0u || rowPitch % 4u != 0u || region.w == 0u || region.h == 0u ||
+        (s_rc.maxBlock > 0 && (GLint64)db->size > s_rc.maxBlock)) {
+        return false;
+    }
+    gl_ds_mode_depth(t); /* the stencil mode a draw left (gl_cmd.c gl_ds_mode) */
+    gl_rcp_dispatch(s_rc.depthPpo, s_rc.depthCs, s_rc.depthFlip, t->name, region, db->name,
+                    db->size, (uint32_t)(dstOffset / 4u), rowPitch / 4u);
+    s_rc.lastByDispatch = true;
+    if (!s_rc.depthFirstSaid) {
+        s_rc.depthFirstSaid = true;
+        GL_LOG("read copy: the first depth copy into a read-back buffer by a compute dispatch: "
+               "%ux%u from texture %s, %u bytes a row at byte %llu",
+               region.w, region.h, t->debugName[0] ? t->debugName : "(no name)", rowPitch,
+               (unsigned long long)dstOffset);
+    }
+    return true;
 }
