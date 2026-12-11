@@ -1031,6 +1031,26 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   picture: the same bytes, the same draws, no more passes, a copy fewer; arm 0 by a copy for `a
   stencil write`, arm 1 held with the narrowed tests' line; no Z-writing pass planned inside the
   read-only pass and no draw meeting it. About 43 s on lavapipe. Its CPU cases are in `rd_fog_ro`.
+- `rd_fog_ztest_test.c` (`rd_fog_ztest`; `rd_fog_ztest.cmake`): the fog's Z test by the depth test's
+  pure parts ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the switch's words; the
+  gate (`fog_straight_ps`'s key in the early form, held or here, with the two-pass build's bit, taken;
+  the fog in its own pass refused as not bound; `fog_lut_ps`'s and the local read's keys, no depth
+  bound, a test or write in the key, a stencil, MSAA, a destination read, Z GREATER or ALWAYS refused
+  as the key); the twin (its slot, GEQUAL, GREATER sabotaged, every other field kept); a C mirror of
+  the depth test GEQUAL at `gs_z_to_depth` of the sprite's Z against `fog_straight_ps`'s `ds >= d`
+  and its Z bound over 2,000,000 depths (the top band, the sprite's own depth and its neighbours,
+  sprite Zs past 0xFFFF0000): the same verdict and Z everywhere, GREATER apart at the equal depths
+  alone; the shader's text (the `FOG_ZTEST` arm without a discard, `z = min(z, zs)` kept, two builds
+  registered with `FOG_ZTEST=1`); the 10 s line's words, the entry's name, and without a device the
+  draw left as it is and counted as kept for its self-test.
+- `rd_fog_ztest_ab.cmake` (`rd_fog_ztest_ab`, `rd_fog_ztest_sabotage`; `rd_fog_ztest.cmake`):
+  `fx-lightning-0300` at the Pixel 4 XL's Enhanced window under the tile fakes without the local read
+  (`p4xl`) and the same without dual-source blending (`nodual`), fog early and `fog_straight_ps` on in
+  both arms, `ICO_RD_FOG_ZTEST=0` against `=1`, `--pass-dump --repeat 2`: every target the same bytes,
+  the same draws, passes and fogs seen, arm 0 off with none by the depth test, arm 1 on, passed and
+  some fogs drawn by it (the path ran); `_sabotage` (`p4xl`): refused with the form drawn in its
+  check, none drawn by it in play, the same bytes. Not timed here (two replays of one frame an arm
+  and setting; the merge check's budget is two minutes).
 - `rd_fog_selftest_test.c` with `rd_fog_selftest.cmake`: the fog's self-test and probe (its first
   run's twelve self-test names to `rd_set_selftest_fn` in order, issue 215); its log line
   matched for each path (`<path>/<path after>` and `-DFOG_PATH_AFTER`: another path at the
@@ -2276,22 +2296,28 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the member's rule broken alone refuses it; fewer than 4 members no run; the rows' names, taps
   and depth words ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced)).
 - `rd_try_rows_test.c` (`rd_try_rows`, CPU): the rc bench's experiment rows (`rd_try_rows.h`):
-  the rows' names (under 96 bytes, distinct, beginning "tryrev:", priced); with no row in force no
-  scene factor, the aura row off and the fade not taken; the bench's switch without a device puts
-  each row in force and back.
+  the rows' names (under 96 bytes, distinct, beginning "tryrev:" or "v124:", priced, the fog by the
+  depth test's pair exact and the only exact rows); with no row in force no scene factor, the aura
+  row off and the fade not taken; the fog's flat tint's test (list 4 under the fog's effect, an
+  untextured full-frame sprite; another list, effect, texturing, primitive or space refused) and no
+  tint skipped without its row or a replay; the one-draw passes' rule (the pass's first draw under
+  the one-pixel scissor, the rest left out, another pass or none as it is); the bench's switch
+  without a device puts each row in force and back.
 - `rd_l0_price_test.c` (`rd_l0_price`, CPU): the rc bench's list 0 price rows (`rd_l0_price.h`):
   the rows' names (under 96 bytes, distinct, beginning "list 0", priced) and their DrawCB words
   (0 to 3, the words `vu_pixel_price` reads); the price entry of every fragment slot (the lean
   nd entries the discard-free one, the s, a and b entries the discarding one, the lean entries'
   early twins the early one, every other slot none); the entries' slot names; the fragment slots
-  within 224 ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
+  within 232 (`rd_list_draws.h` `RD_LIST_DRAWS_FS`) ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
 - `rd_vtx_price_test.c` (`rd_vtx_price`, CPU): the rc bench's vertex price rows (`rd_vtx_price.h`):
   the rows' names (under 96 bytes, distinct, beginning "list 0's" or "list 3's" but never the cost
   split rows' "list 0: " or "list 3: ", ending "(vertex price)"), which are exact and which SCENE
   pass each changes; the half count and the split point (whole triangles, a split only from 6
   triangles, its halves the draw); the vertex shaders that draw a VU mesh (`vu_main_vs`, the
   native draw's six, the plain path's, the program entries but the particles'); no account line
-  before it is armed ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced)).
+  before it is armed; the passes' count under list 3's empty row without a device (list 0's draw
+  kept, list 3's left out, a pass begun on no target, as the crack fill's own pass is, or on
+  another target ends the count, so their draws are drawn) ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced)).
 - `rd_vfetch_rows_test.c` (`rd_vfetch_rows`, CPU): the rc bench's vertex fetch rows
   (`rd_vfetch_rows.h`): the rows' names (under 96 bytes, distinct, each beginning "vfetch" and its
   letter), the scene's counts (34220 triangles, 290 draws of 118); every triangle's words (each a

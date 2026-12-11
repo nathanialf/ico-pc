@@ -5,9 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_bench.h" /* the crack fill's switch saved and put back (PASTE_CRACK) */
+#include "rd_bench.h"     /* the crack fill's switch saved and put back (PASTE_CRACK) */
+#include "rd_fog_ztest.h" /* FZT_ON, FZT_OFF: the unit's switch */
 #include "rd_lamps.h"
 #include "rd_replay.h"
+#include "rd_vtx_price.h" /* L0_ONE, L3_ONE: the passes' draws */
 
 /* rd_core.c: a named target made again at the scale in force (the bench's
    thread, the render thread idle); every named target so is rd__targets_remake */
@@ -36,6 +38,13 @@ static const char *const k_names[RD_TR_ROWS] = {
         "v124: the shadow volumes under a half-width half-height scissor (priced)",
     [RD_TR_V124_PASTE_CRACK] =
         "v124: the glow paste and the crack fill not drawn together (priced)",
+    [RD_TR_V124_TINT] = "v124: the fog's flat tint not drawn (priced)",
+    [RD_TR_V124_L0_ONE] = ("v124: list 0's pass with one draw kept under a one-pixel scissor, the "
+                           "rest not drawn (priced)"),
+    [RD_TR_V124_L3_ONE] = ("v124: list 3's pass with one draw kept under a one-pixel scissor, the "
+                           "rest not drawn (priced)"),
+    [RD_TR_V124_FZT_ON] = "v124: the fog by the depth test on (exact)",
+    [RD_TR_V124_FZT_OFF] = "v124: the fog by the depth test off (exact)",
     [RD_TR_V124_VOL_ZFAIL] = "v124: the shadow volumes counted on depth fail: every strip (priced)",
     [RD_TR_V124_VOL_ZFAIL_AUTO] =
         ("v124: the shadow volumes counted on depth fail: the strips the count favours "
@@ -162,6 +171,15 @@ bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
         return listActions[3] != 0u;
     case RD_TR_V124_PASTE_CRACK: /* the glow (list 7); the crack fill above 1x alone */
         return above && listActions[7] != 0u;
+    case RD_TR_V124_TINT: /* the fog (list 4) */
+        return above && listActions[4] != 0u;
+    case RD_TR_V124_L0_ONE:
+        return listActions[0] != 0u;
+    case RD_TR_V124_L3_ONE:
+        return listActions[3] != 0u;
+    case RD_TR_V124_FZT_ON: /* the fog above 1x, where the unit's self-test passed */
+    case RD_TR_V124_FZT_OFF:
+        return above && listActions[4] != 0u && rd__fog_zt_test_state(NULL) == 1;
     case RD_TR_V124_VOL_ZFAIL: /* the shadow: list 3 */
     case RD_TR_V124_VOL_ZFAIL_AUTO:
     case RD_TR_V124_COMP_BOX:
@@ -283,6 +301,14 @@ static struct {
 
 static void v124Switch(int was, int now)
 {
+    /* L0_ONE, L3_ONE: SCENE's first or second pass to one draw (and back) */
+    rd__vtxp_one(now == RD_TR_V124_L0_ONE ? 1 : now == RD_TR_V124_L3_ONE ? 2 : 0);
+    /* FZT_ON, FZT_OFF: the unit forced (and back to its default) */
+    if (now == RD_TR_V124_FZT_ON || now == RD_TR_V124_FZT_OFF) {
+        rd__fog_zt_force(now == RD_TR_V124_FZT_ON ? 1 : 0);
+    } else if (was == RD_TR_V124_FZT_ON || was == RD_TR_V124_FZT_OFF) {
+        rd__fog_zt_force(-1);
+    }
     /* PASTE_CRACK: the crack fill off as its own row turns it (and back to
        the switch as it stood); the paste's commands are the bench's knock-out */
     if (was == RD_TR_V124_PASTE_CRACK) {
@@ -332,4 +358,40 @@ bool rd__tr_volumes_half(RhiRect *sc)
 bool rd__tr_glow_pin(void)
 {
     return s_tr.force == RD_TR_V124_PASTE_CRACK;
+}
+
+/* ------------------------------------------- the fog's flat tint (v124, TINT) */
+
+static uint32_t s_tintSaid; /* the replay its line was said in (+1), 0 not said */
+
+bool rd__tr_exact(int k)
+{
+    return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF;
+}
+
+bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c)
+{
+    /* ZFog.c fogHostDraw: after the table sprite (rd_post RD_POST_FOG, the
+       fog's effect in force), the fogOffsetA sprite: untextured, sprites, the
+       full frame */
+    return l == 4 && post == RD_PERF_POST_FOG && !textured && c->b[0] == RD_PRIM_SPRITES &&
+           c->b[1] == RD_SPACE_FULLFRAME;
+}
+
+bool rd__tr_tint_skip(Replay *r, const RdCmd *c)
+{
+    if (s_tr.force != RD_TR_V124_TINT || !r || !c) {
+        return false; /* the bench's alone (a price, never a picture to keep) */
+    }
+    if (!rd__tr_is_tint(rd__replay_list(), r->perfPost, r->st.ds.texEnabled != 0, c)) {
+        return false;
+    }
+    g_rdPerf.rowReplaced++; /* the bench's count of the sprites left out */
+    if (!s_tintSaid) {
+        s_tintSaid = g_rd.replayCounter + 1u;
+        rd__log("try rows: %s: list 4's flat tint at command %u not drawn (replay %u, reported "
+                "once)",
+                k_names[RD_TR_V124_TINT], (unsigned)g_rdStoreOrd, (unsigned)g_rd.replayCounter);
+    }
+    return true;
 }

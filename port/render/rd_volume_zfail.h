@@ -153,7 +153,7 @@ RdPipeKeyInt rd__volume_zfail_turn(const RdPipeKeyInt *k);
  * rd_volume_bounds.c) */
 RdPipeKeyInt rd__volume_zfail_key(const RdStateBlock *st, RhiFormat colorFmt, int decr);
 /* rd_pipeline.c shadowStencil: a depth-fail mode's state into ds and f
- * (ds NULL: whether mode is one, the key's family) */
+ * (ds NULL: whether mode is one) */
 bool rd__volume_zfail_stencil(uint8_t mode, RhiDepthStencilState *ds, RhiStencilFace *f);
 /* rd_volume_bounds.c rd__volume_bounds_twin: INCR_ZF -> INCR_ZF_DB,
  * DECR_ZF -> DECR_ZF_DB (0: not a depth-fail mode) */

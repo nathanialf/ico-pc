@@ -156,6 +156,7 @@
 #include "rd_replay.h"
 #include "rd_start_checks.h" /* the start-up checks' order */
 #include "rd_upscale.h"
+#include "rd_vtx_price.h" /* rd__vtxp_pass: the fill's own pass */
 
 /* crack_count_ps's block (blit.hlsl CRACK_BLOCK) */
 #define CRACK_BLOCK 16u
@@ -1228,6 +1229,11 @@ static bool fillWork(Replay *r, RdTargetRec *tc, RhiPipeline pFill, const RdPipe
     p.width = w;
     p.height = h;
     rhi_cmd_begin_render_pass(cl, &p);
+    /* the rc bench's vertex price rows count SCENE's passes begun through
+     * the pass area (rd_vtx_price.h): this one is begun here, so the pass
+     * before it ends for them (counted as none), and list 3's rows do not
+     * drop the fill's draws as list 3's */
+    rd__vtxp_pass(0u, (int)p.color[0].load);
     s_mode =
         tapMode(kFill) | (swap ? CRACK_MODE_COPY | (s_late.alpha ? CRACK_MODE_KEEP_A : 0u) : 0u);
     fillDrawHeld(r, tc, swap ? pS : pFill, swap ? &kS : kFill, held);

@@ -208,7 +208,8 @@ typedef enum RdStencilMode {
      * (rd_volume_zfail.c): the face INCR counts on a pass writes DECR_WRAP
      * where the test fails, the face DECR counts writes INCR_WRAP there,
      * nothing where it passes; the same masks; _DB under the depth bounds
-     * test as INCR_DB and DECR_DB */
+     * test as INCR_DB and DECR_DB; INCR_DB .. DECR_ZF_DB in a row (the
+     * key's family, rd_pipeline.c) */
     RD_STENCIL_INCR_ZF,
     RD_STENCIL_DECR_ZF,
     RD_STENCIL_INCR_ZF_DB,

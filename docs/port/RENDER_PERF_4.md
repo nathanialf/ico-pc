@@ -811,3 +811,54 @@ touches. Gains are the Pixel 4 XL's (no Mali priced any).
   gated arms carry the four held units off as the device has them.
 - **Bringing one back**: each setting's revisit condition: a Mali log from a release candidate
   with it on, without a loss.
+
+## The fog by the depth test
+
+**Why.** Inside SCENE's open pass (the fog held or here, [RENDER_PERF.md](RENDER_PERF.md)'s "The fog
+inside SCENE's pass") the fog draws with SCENE's depth bound read-only, its test ALWAYS and no write,
+and its entry tests Z itself: `fog_straight_ps` loads the depth texel under the pixel and discards
+where the stored depth is nearer than the sprite's (ZFog.c's GEQUAL). So every pixel of the picture is
+rasterised and shaded before the discard: on lamps 1151 the fog and its tint rasterise 2.00 layers and
+write 1.05 ("Full-screen layers, counted" above), the tint 1.00 of them, so the fog keeps about 0.05 of
+the layer it shades.
+
+**What** (`port/render/rd_fog_ztest.c`, `rd_fog_ztest.h`; `port/shaders/fog_straight.hlsl`,
+`FOG_ZTEST`): the same draw with the pipeline's depth test GEQUAL on the depth already bound (no write)
+and `fog_straight_zt_ps`, `fog_straight_ps` without the discard. A pixel the test rejects is not shaded,
+and with no discard and no depth write the test can run before the shader (early Z). The compare is the
+same one: the sprite's depth is `gs_z_to_depth` of its Z at the FrameCB's scale (the sprite vertex
+shader's `gs_depth`), the entry's `ds` is `gs_z_to_depth` of the same Z and scale, and both are compared
+GEQUAL with the stored depth the entry reads (the copy taken after the last write, or the same depth in
+place). The bound `z = min(z, zs)` stays in the entry. Its key is `fog_straight_ps`'s twin with the slot
+`RD_FS_FOG_ZTEST` and the test GEQUAL, turned in `rd__fog_straight_pipe` after that entry's own turn; the
+start-up set makes it beside the early form's keys. A new fragment slot took the table past 224
+entries: `RD_LIST_DRAWS_FS` (the list draws' fragment count) is 232.
+
+**Where it does not apply** (today's form kept, each named in the gate's reasons): the fogs
+`fog_lut_ps` draws (at 1x, a 24-bit depth, another test or form: its Z test is a run-time word over
+several forms, the 24-bit steps' rounding of both sides, GREATER's bound and the sabotage of the reads,
+so no entry of this form is built for it); the fog in its own pass (no depth bound: fog early off, the
+MSAA epoch, the exact blend); the local read (`fog_lut_local_ps`, the depth its input attachment); the
+buffer path; the crack fill in the fog's pass.
+
+**Exact.** A start-up self-test (`rd__fog_zt_selftest`, the table's last check, after the fog's own
+entry and the fog inside SCENE's pass, again at a new SCENE size) replays a frame of its own on SCENE at
+its real size and scale twice, `fog_straight_ps` with its discard and then the depth test: cells in
+front of the fog's Z (ramps across the table), at it (0xFFFFFF: equal, kept), one step behind it
+(0x1000000), one step in front (0xFFFFFE), in the float depth's top band (0xFFFF8000) and at 0xFFFF00,
+with gaps at the clear's depth, compared byte for byte over a band of SCENE; the second replay must
+draw the form. On by default where it passed; off for a start after a lost one (`ICO_LOSS_ROW`).
+`ICO_RD_FOG_ZTEST=sabotage` draws the second replay's test GREATER, so the cell at the fog's Z is not
+fogged and the check refuses. `rd_fog_ztest_ab` holds it to the bytes of the form without it on
+fx-lightning-0300 at the Pixel 4 XL's setting and without dual-source blending.
+
+**Lines.** The state: `rd: fog ztest: the fog's Z test by the depth test GEQUAL on SCENE's depth bound in
+its pass (fog_straight_zt_ps: ...) in place of fog_straight_ps's discard: on (the build's default, on in
+a release; self-test passed: N texels of SCENE the same, M fog draws by the depth test)`; the check's
+own line `rd: fog ztest: self-test of fog_straight_zt_ps against fog_straight_ps: ...`; the first fog
+drawn so, once; a fog kept for a reason other than off or the check, once a reason; every 10 s with fogs
+seen `window: fog ztest: T of S fogs by the depth test, K kept (N reason, ...)`.
+
+**Price.** Not measured. The rc bench's pair "v124: the fog by the depth test on (exact)" and "off
+(exact)" prices it ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)); the bound is the
+fog's table sprite under a one-pixel scissor, a row already priced on the phone.

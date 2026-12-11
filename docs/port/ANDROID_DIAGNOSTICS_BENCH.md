@@ -377,28 +377,44 @@ difference is in [RENDER_PERF_3.md](RENDER_PERF_3.md#experiments-priced-by-rows)
 `ROWS=v124` (every name begins "v124:"), each saying what it removes or adds. "the shadow volumes
 under a half-width half-height scissor (priced)", offered where list 3 has actions: the volumes'
 draws under a scissor of half SCENE's width and height at its centre, beside the cost split's
-one-pixel row, so the two give the volumes' price at three areas (information only: the shadows
-are wrong). Each replay it adds 1 to the replaced count and logs once `rd: try rows: <row>: the
-volumes' scissor WxH at x,y made wxh at x,y (replay R, reported once)`. "the glow paste and the
-crack fill not drawn together (priced)", offered above 1x where list 7 has actions: the glow's
-paste knocked out by the bench (its commands NOPs) and the crack fill off for the row, the glow's
-light plan held at the baseline's, so the row prices the two passes the paste and the fill cost
-on top of the glow chain; it adds 1 to the replaced count each replay and logs once `rd: try
-rows: <row>: the paste's commands knocked out by the bench, the crack fill off, the glow's light
-plan the baseline's (reported once)`. "the shadow volumes counted on depth fail: every strip
-(priced)" and "...: the strips the count favours (priced)", offered where list 3 has actions:
-the shadow volumes' strips whose prisms are all closed drawn with the stencil op on depth fail
-and the sign swapped (the same stencil, exact; behind its start-up self-test, which a release
-candidate runs for them), every such strip, or those whose last measured failing samples were
-fewer than their passing ones (Vulkan's occlusion queries; elsewhere none); each adds 1 to the
-replaced count a strip so drawn and logs `rd: shadow volumes on depth fail: ...`
-([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)). "the shadow
-composites over the last shadow box (priced: the picture can change)", offered where list 3 has
-actions: the levels' and composites' box cut to the box of the count read back a frame slot
-earlier plus 8 GS pixels; it adds 1 a count so cut and logs once `rd: shadow composites over the
-last shadow box: on (...)` (not exact: [RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-composites-over-the-last-shadow-box)).
-The plain "list 3: the three shadow composites not drawn (priced)" row is the cost split's
-(above).
+one-pixel row, so the two give the volumes' price at three areas (information only: the shadows are
+wrong). Each replay it adds 1 to the replaced count and logs once `rd: try rows: <row>: the volumes'
+scissor WxH at x,y made wxh at x,y (replay R, reported once)`. "the glow paste and the crack fill
+not drawn together (priced)", offered above 1x where list 7 has actions: the glow's paste knocked
+out by the bench (its commands NOPs) and the crack fill off for the row, the glow's light plan held
+at the baseline's, so the row prices the two passes the paste and the fill cost on top of the glow
+chain; it adds 1 to the replaced count each replay and logs once `rd: try rows: <row>: the paste's
+commands knocked out by the bench, the crack fill off, the glow's light plan the baseline's
+(reported once)`. "the fog's flat tint not drawn (priced)", offered above 1x where list 4 has
+actions: the untextured full-frame sprite the fog draws after its table sprite (the fog's colour at
+its offset alpha over every pixel) left out; it adds 1 to the replaced count for each sprite left
+out and logs once `rd: try rows: <row>: list 4's flat tint at command C not drawn (replay R,
+reported once)`. "list 0's pass with one draw kept under a one-pixel scissor, the rest not drawn
+(priced)", offered where list 0 has actions, and "list 3's pass with one draw kept under a one-pixel
+scissor, the rest not drawn (priced)", offered where list 3 has actions: SCENE's first (second) pass
+of the replay, counted as the vertex price rows count them (below), with its first GPU draw drawn
+under the scissor (0, 0, 1, 1) and every other draw left out, so the pass is not empty and its clear
+or load and its store stay; each adds 1 to the replaced count for each draw it turned and logs once
+`rd: vtx price: SCENE's pass P of the replay with one draw kept under a one-pixel scissor, the rest
+not drawn (the rc bench's try row; replay R, reported once a row)`. "the fog by the depth test on
+(exact)" and "the fog by the depth test off (exact)", offered above 1x where list 4 has actions and
+the fog's Z test by the depth test passed its start-up check
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the unit forced on or off for the
+row; exact both ways, so the bench holds each to the baseline's picture; on adds 1 to the replaced
+count for each fog drawn by the depth test, off for each fog it kept that the unit would have taken.
+"the shadow volumes counted on depth fail: every strip (priced)" and "...: the strips the count
+favours (priced)", offered where list 3 has actions: the shadow volumes' strips whose prisms are all
+closed drawn with the stencil op on depth fail and the sign swapped (the same stencil, exact; behind
+its start-up self-test, which a release candidate runs for them), every such strip, or those whose
+last measured failing samples were fewer than their passing ones (Vulkan's occlusion queries;
+elsewhere none); each adds 1 to the replaced count a strip so drawn and logs `rd: shadow volumes on
+depth fail: ...` ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)).
+"the shadow composites over the last shadow box (priced: the picture can change)", offered where
+list 3 has actions: the levels' and composites' box cut to the box of the count read back a frame
+slot earlier plus 8 GS pixels; it adds 1 a count so cut and logs once `rd: shadow composites over
+the last shadow box: on (...)` (not exact:
+[RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-composites-over-the-last-shadow-box)). The plain
+"list 3: the three shadow composites not drawn (priced)" row is the cost split's (above).
 
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list

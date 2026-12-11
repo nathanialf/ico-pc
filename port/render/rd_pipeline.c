@@ -119,6 +119,7 @@
 #include "rd_fx_straight.h"
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
+#include "rd_fog_ztest.h"
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
@@ -908,7 +909,7 @@ static void shadowStencil(uint8_t mode, RhiDepthStencilState *ds)
         break;
     default:
         if (rd__volume_zfail_stencil(mode, ds, &f)) {
-            break; /* on depth fail (rd_volume_zfail.c) */
+            break;
         }
         f.compare = RHI_CMP_EQUAL;
         ds->stencilReadMask = (uint8_t)(1u << ((mode - RD_STENCIL_RESOLVE_BIT0) & 7));
@@ -1514,6 +1515,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_FOG_STRAIGHT) {
         f = RD_FOG_STRAIGHT_NAME; /* rd_fog_straight.c */
+    }
+    if (k->fs == RD_FS_FOG_ZTEST) {
+        f = RD_FOG_ZTEST_NAME; /* rd_fog_ztest.c */
     }
     if (rd__sstr_fs_name(k->fs)) {
         f = rd__sstr_fs_name(k->fs); /* rd_sprite_straight.c */
@@ -5034,6 +5038,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_STRAIGHT_22:
     case RD_FS_CRACK_STRAIGHT_32:
     case RD_FS_FOG_STRAIGHT:
+    case RD_FS_FOG_ZTEST:
     case RD_FS_FOG_CRACK:
     case RD_FS_TR_FOG_UP:
         return RD_KF_FOG;
@@ -5090,8 +5095,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
         break;
     }
     if (k->gs.stencil == RD_STENCIL_INCR || k->gs.stencil == RD_STENCIL_DECR ||
-        k->gs.stencil == RD_STENCIL_INCR_DB || k->gs.stencil == RD_STENCIL_DECR_DB ||
-        rd__volume_zfail_stencil(k->gs.stencil, NULL, NULL) ||
+        (k->gs.stencil >= RD_STENCIL_INCR_DB && k->gs.stencil <= RD_STENCIL_DECR_ZF_DB) ||
         k->gs.stencil == RD_STENCIL_TEST_NONZERO || k->gs.stencil == RD_STENCIL_TEST_NONZERO5) {
         return RD_KF_SHADOW;
     }

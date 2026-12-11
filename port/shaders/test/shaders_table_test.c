@@ -94,7 +94,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * fx_plain_ps with the area box at fixed taps (ICO_FX_BOX;
  * port/render/rd_fx_box.c), and the straight-line entries of the aura's
  * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c),
- * the fog's one case (fog_straight.hlsl; port/render/rd_fog_straight.c), and
+ * the fog's one case (fog_straight.hlsl; port/render/rd_fog_straight.c) and
+ * its form by the depth test (port/render/rd_fog_ztest.c), and
  * the screen sprites, the fold and the present (sprite_straight.hlsl,
  * blit_straight.hlsl; port/render/rd_sprite_straight.c: the reduction with
  * the fades fold, sprite_straight_tex_fades_ps, with its two-pass twin among
@@ -330,6 +331,8 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_pmfix_lod_a_ps_nodual",
                                            "vu_pmfix_lod_b_ps_nodual",
                                            "fog_straight_ps_nodual",
+                                           "fog_straight_zt_ps",
+                                           "fog_straight_zt_ps_nodual",
                                            "vf_attr_vs",
                                            "vf_gather_vs",
                                            "vf_btex_vs",

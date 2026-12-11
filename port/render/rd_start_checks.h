@@ -163,6 +163,9 @@ typedef enum RdCheckId {
                                 it, its own textures */
     RD_CHECK_SHEET_ADD,      /* lists 4-6's additive sheets within 2 levels left out
                                 (rd_sheet_add_check.c): on SCENE, its own frame */
+    RD_CHECK_FOG_ZTEST,      /* the fog's Z test by the depth test (rd_fog_ztest.c): on SCENE,
+                                its own frame, after the fog's own entry and the fog inside
+                                SCENE's pass */
     RD_CHECK_COUNT
 } RdCheckId;
 

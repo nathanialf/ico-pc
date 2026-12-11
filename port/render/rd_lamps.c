@@ -109,6 +109,7 @@
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
 #include "rd_fog_straight.h"
+#include "rd_fog_ztest.h"
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
@@ -912,6 +913,7 @@ void rd__lamps_init(void)
     rd__sstr_init(); /* the sprites' straight-line entries: nothing made (rd_sprite_straight.c) */
     rd__fog_fill_init();       /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__fog_straight_init();   /* the fog's one case by its own entry: nothing made here */
+    rd__fog_zt_init();         /* the fog's Z test by the depth test: nothing made here */
     rd__glow_straight_init();  /* the paste, mask, constant fold straight: nothing made here */
     rd__aa0_rows_init();       /* the softening's AA0 in two steps: nothing made here */
     rd__aura_rows_init();      /* the aura's rows at fixed taps: nothing made here */
@@ -2123,6 +2125,7 @@ void rd__lamps_shutdown(void)
     rd__sstr_shutdown();           /* the sprites' straight-line entries (rd_sprite_straight.c) */
     rd__fog_fill_shutdown();       /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__fog_straight_shutdown();   /* fog_straight_ps's module (rd_fog_straight.c) */
+    rd__fog_zt_shutdown();         /* fog_straight_zt_ps's module (rd_fog_ztest.c) */
     rd__glow_straight_shutdown();  /* their straight-line modules (rd_glow_straight.c) */
     rd__aa0_rows_shutdown();       /* ROWS, its modules (rd_aa0_rows.c) */
     rd__aura_rows_shutdown();      /* its modules (rd_aura_rows.c) */
@@ -2914,6 +2917,7 @@ void rd_lamps_line(void)
     rd__sstr_line();        /* the sprites' straight-line entries (rd_sprite_straight.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__fog_straight_line();   /* the fog's one case by its own entry (rd_fog_straight.c) */
+    rd__fog_zt_line();         /* the fog's Z test by the depth test (rd_fog_ztest.c) */
     rd__glow_straight_line();  /* the paste, mask, constant fold straight (rd_glow_straight.c) */
     rd__aa0_rows_line();       /* the softening's AA0 in two steps (rd_aa0_rows.c) */
     rd__aura_rows_line();      /* the aura's rows at fixed taps (rd_aura_rows.c) */
