@@ -500,21 +500,38 @@ A change takes effect the next time you start the game.
   configuration screen, in photo mode and on the touch screen buttons.
   **Auto** shows the buttons of the controller you used last: an Xbox
   controller (or a Steam Controller) gets Xbox pictures, a Nintendo Switch
-  Pro Controller or a pair of Joy-Cons gets Nintendo pictures, and any other
-  controller, the keyboard, the mouse and the touch screen get the
-  PlayStation ones. The row shows which Auto picked, for example **Auto
-  (Xbox)**. You can also pick **PlayStation**, **Xbox**, **Nintendo**
-  (Switch, Wii U) or **Wii Classic Controller** yourself; the Wii Classic
-  Controller pictures are only used when you pick them. Buttons are shown by
-  where they sit on the controller, so the bottom face button is always the
-  one the game calls Cross. The stick presses L3 and R3 show as LS and RS
-  with the Xbox and Nintendo sets, on the touch screen's L3 and R3 buttons
-  and in photo mode; the PlayStation set and the Wii Classic Controller,
-  which has no stick buttons, show the words L3 and R3. Not covered:
-  button names written in sentences and the Remap controls page stay as
-  they are, Start, Select and the sticks are still words, and other
-  controllers (GameCube, Dreamcast, the
-  first Xbox, Ouya, PSP, Vita, the Wii Remote) have no pictures yet. With
+  Pro Controller or a pair of Joy-Cons gets Nintendo pictures, a GameCube
+  controller gets GameCube pictures, a single Joy-Con held sideways gets
+  Sideways Joy-Con pictures, and any other controller, the keyboard, the
+  mouse and the touch screen get the PlayStation ones. The row shows which
+  Auto picked, for example **Auto (Xbox)**. You can also pick one yourself:
+  **PlayStation**, **Xbox**, **Nintendo** (Switch, Wii U), **Wii Classic
+  Controller**, **GameCube**, **Sideways Joy-Con**, **Ouya**,
+  **Dreamcast**, **First Xbox** (the first Xbox's controller, with its
+  Black and White buttons), **PSP/Vita** or **Wii Remote + Nunchuk**. The
+  Wii Classic Controller, Ouya, Dreamcast, First Xbox, PSP/Vita and Wii
+  Remote + Nunchuk pictures are only used when you pick them. Buttons are
+  shown by where they sit on the controller, so the bottom face button is
+  always the one the game calls Cross:
+
+  | Set | Cross | Circle | Square | Triangle | L1 | R1 | L2 | R2 | L3 | R3 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | GameCube | A | X | B | Y | | Z | L | R | | |
+  | Sideways Joy-Con | bottom | right | left | top | SL | SR | | | stick | |
+  | Ouya | O | A | U | Y | | | | | | |
+  | Dreamcast | A | B | X | Y | | | | | | |
+  | First Xbox | A | B | X | Y | White | Black | LT | RT | LS | RS |
+  | PSP/Vita | | | | | L | R | | | | |
+  | Wii Remote + Nunchuk | A | B | 1 | 2 | C | | Z | | | |
+
+  An empty place shows the PlayStation picture there (or the word, for L3
+  and R3): the controller has no such button, or no picture for it has
+  been made yet. The stick presses L3 and R3 show as LS and RS with the
+  Xbox, Nintendo and First Xbox sets, on the touch screen's L3 and R3
+  buttons and in photo mode; the PlayStation set and the Wii Classic
+  Controller, which has no stick buttons, show the words L3 and R3. Not
+  covered: button names written in sentences and the Remap controls page
+  stay as they are, and Start, Select and the sticks are still words. With
   **Trigger stages** On, a button you put on a trigger's full pull shows a
   pressed L or pressed R picture instead, whichever set you pick here
   (see Trigger stages below). It shows from the title screen and the pause
@@ -1615,7 +1632,7 @@ Under `[input]`, for the camera, vibration and the button pictures:
 | `mouse_hold = 0.75` | How many seconds the mouse must stay still before the camera swings back behind Ico. |
 | `rumble = true` | `false` stops all vibration: a gamepad's rumble and, on a phone, the phone's own. |
 | `light_bar = true` | The Light bar row of the Controls page: `false` and the game never changes a controller's light. |
-| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"` or `"wii_classic"`. Any other word counts as `"auto"`. |
+| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"`, `"wii_classic"`, `"gamecube"`, `"joycon"` (Sideways Joy-Con), `"ouya"`, `"dreamcast"`, `"first_xbox"`, `"psp_vita"` or `"wii_remote"` (Wii Remote + Nunchuk). Any other word counts as `"auto"`. |
 | `trigger_stages = false` | The Trigger stages row. `true` turns it on, also while the row is hidden because no controller with analog triggers is connected. |
 
 Under `[game]`:

@@ -27,11 +27,13 @@ usual job, and the original button for its own.
 The menus, the game's prompts, photo mode and the touch screen buttons show
 pictures of the controller you used last: Xbox pictures for an Xbox
 controller, Nintendo pictures for a Switch Pro Controller or a pair of
-Joy-Cons, and the PlayStation ones otherwise. With Xbox or Nintendo
-pictures the stick presses show as LS and RS on the touch screen's L3 and
-R3 buttons and in photo mode. Options > Controls > Button pictures picks a
-set yourself (also the Wii Classic Controller's, which has no stick
-buttons, so L3 and R3 stay words there).
+Joy-Cons, GameCube pictures for a GameCube controller, Sideways Joy-Con
+pictures for a single Joy-Con, and the PlayStation ones otherwise. With
+Xbox, Nintendo or First Xbox pictures the stick presses show as LS and RS
+on the touch screen's L3 and R3 buttons and in photo mode. Options >
+Controls > Button pictures picks a set yourself, also the Wii Classic
+Controller, Ouya, Dreamcast, First Xbox, PSP/Vita and Wii Remote + Nunchuk
+ones; a button a set has no picture for shows the PlayStation picture.
 [More about Button pictures](OPTIONS.md#controls).
 
 | PS2 button | Gamepad | Keyboard | Mouse |
