@@ -1523,7 +1523,10 @@ bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t 
                           uint32_t *outRowPitch)
 {
     const uint64_t t = gl_calls_begin();
+    const uint64_t c0 = gl_es_read_cpu0();
     const bool ok = gl_readback_texture_body(h, aspect, dst, dstSize, outRowPitch);
+    const GlTexture *tx = gl_get_texture(h);
+    gl_es_read_note(h, t, c0, tx ? tx->width : 0u, tx ? tx->height : 0u); /* gl_es_readcopy.c */
     gl_calls_end(GL_CALL_READ, t);
     return ok;
 }

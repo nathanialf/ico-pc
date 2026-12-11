@@ -1824,6 +1824,8 @@ rd_blend_selftest_gles_dual_lost 5.00  # estimate: 2 s locally (ESPIX, hand-buil
 rhi_gles_storage_read 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_record_copy 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_record_copy_stale 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
+rhi_gles_read_copy 11.00  # estimate: by hand (ESWALK), the whole rhi_gl_test on llvmpipe's OpenGL ES took 10.8 s wall (0.5 s CPU) locally from the int build's binary; the self-test adds one 29x17 dispatch
+rhi_gles_read_copy_bad 11.00  # estimate: by hand (ESWALK), the same rhi_gl_test run as rhi_gles_read_copy with the sabotage
 rhi_gles_storage_read_stale 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_gl_calls 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_compile_hold_order 3.50  # estimate: 3 s locally (ESPIX, hand-built, llvmpipe): a 2 s start-up hold, then l's 0.5 s

@@ -480,6 +480,35 @@ instead of `RHI_BACKEND_OPENGL`.
     - the timestamps and texture uploads made while a pass is open.
   - `rhi_gl: GL calls' uploads into textures by name, ...`: each texture's uploads (its
     `debugName`) with their CPU times; the slowest upload names its texture too.
+  - `rhi_gl: GL calls' read-backs by source texture, ...` (`gl_es_readcopy.c`
+    `gl_es_read_names_line`): each source texture's read-backs (copies into a buffer and reads into
+    the CPU's memory) with their time on the render thread, the part of it that was the thread's own
+    CPU (`CLOCK_THREAD_CPUTIME_ID`: a call that waits for the GPU inside the driver shows a time far
+    above its CPU), and how many went by the compute dispatch below; then the slowest one.
+- Read copies (`gl_es_readcopy.c`). An RGBA8 colour copy into a read-back buffer
+  (`rhi_cmd_copy_texture_to_buffer`) is a compute dispatch on OpenGL ES, not `glReadPixels` into a
+  pixel pack buffer. On the Adreno 640 the `glReadPixels` call came back only when the GPU had
+  finished the picture up to it: the release candidates' flicker watch reads a picture's tile means
+  this way once a presented picture, and in the first room in play the read-backs took 34.2 ms of
+  the render thread's 48.3 ms walk a picture, the GPU span being 38.0 ms. The dispatch reads each
+  texel with `texelFetch` and writes its four bytes, red first, through a storage block into the
+  buffer's words; `glMemoryBarrier` with the client-mapped bit follows, and the buffer's persistent
+  coherent mapping is read after the frame slot's fence, as on Vulkan. Nothing on the CPU waits for
+  it. It is taken for an `RGBA8_UNORM` texture into a READBACK buffer that is persistently mapped
+  (not the CPU copy of a device without `GL_EXT_buffer_storage`), with the offset and the row pitch
+  whole words and the buffer within `GL_MAX_SHADER_STORAGE_BLOCK_SIZE`; every other copy keeps
+  `glReadPixels`.
+  - Its self-test runs at the device's start: a 37x23 RGBA8 texture of every byte value, its 29x17
+    region at (3, 2) copied into a persistently mapped buffer at byte 20 with rows 128 bytes apart.
+    The region's bytes must equal the texels written and the rest of the buffer its fill. One line:
+    `rhi_gl: read copy self-test: ...: the same as the texels written, ...; RGBA8 colour copies
+    into a read-back buffer by a compute dispatch from now`, or the first differing byte and
+    `copies into a read-back buffer keep glReadPixels`. The first copy so taken has a line of its
+    own (`rhi_gl: read copy: the first RGBA8 colour copy into a read-back buffer by a compute
+    dispatch: WxH from texture NAME, ...`).
+  - `ICO_RHI_GL_READ_COPY=0` keeps `glReadPixels` (`rhi_gl: read copy: off
+    (ICO_RHI_GL_READ_COPY=0): ...`), the A/B of a phone run; the tests' `ICO_GL_FAKE_READ_COPY_BAD=1`
+    makes the dispatch write wrong bytes, which the self-test must refuse.
   - `rhi_gl: GL binds at the draws, ...` (`gl_cmd.c` `gl_binds_line`): the pipeline changes a
     picture, and what they bound: program pipelines, VAOs, vertex buffers, index buffers; then the
     pipelines made that share another's program pipeline and another's VAO.
