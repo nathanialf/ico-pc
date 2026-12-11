@@ -29,6 +29,11 @@ endif()
 # rd_price_env_test (rd_price_env, CPU): the words, the tween forms' picture rule, nothing in force
 # outside a release candidate's build.
 target_sources(ico_render PRIVATE rd_price_env.c rd_tween_price.c)
+# rd_tween_hold.c, rd_tween_warp.c, rd_tween_math.c: the pictures between ticks made cheaper, two
+# pricing units off by default (rd_tween.h: the shadow levels held, the stub warp), in every build
+# and dormant: a release candidate's environment or the replay tool's words alone turn them on.
+# Their tests: rd_tween.cmake (included from rd_replay_tool_fixtures.cmake).
+target_sources(ico_render PRIVATE rd_tween_hold.c rd_tween_warp.c rd_tween_math.c)
 
 add_executable(rd_price_env_test test/rd_price_env_test.c rd_price_env.c)
 target_compile_options(rd_price_env_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

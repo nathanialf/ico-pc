@@ -9,7 +9,8 @@
  *   - the keep frames and the pictures with no alpha counted apart;
  *   - no picture with an alpha: no line; the reset;
  *   - a release candidate's pricing forms between ticks (tweenPrice): the
- *     pictures between ticks that took each counted, the spread added.
+ *     pictures between ticks that took each counted (a tick's first
+ *     pictures' stub copies on their side), the spread added.
  * CPU only. */
 #include <stdio.h>
 #include <string.h>
@@ -142,31 +143,33 @@ int main(void)
        (20->33) and 16 (50->66) */
     rd_perf_tick_reset(&t);
     r = rec(0.0, 0.0f, 1, 0, 0, 0.0, 0.0);
-    r.tweenPrice = RD_TWEEN_TOOK_SHADOW; /* a first picture's: not counted */
+    r.tweenPrice = RD_TWEEN_TOOK_SHADOW | RD_TWEEN_TOOK_TAKE; /* a first picture's: the take */
     rd_perf_tick_add(&t, &r);
     r = rec(20.0, 0.5f, 0, 0, 0, 0.0, 0.0);
-    r.tweenPrice = RD_TWEEN_TOOK_SHADOW;
+    r.tweenPrice = RD_TWEEN_TOOK_SHADOW | RD_TWEEN_TOOK_HOLD;
     rd_perf_tick_add(&t, &r);
     r = rec(33.0, 0.0f, 1, 0, 0, 0.0, 0.0);
     rd_perf_tick_add(&t, &r);
     r = rec(50.0, 0.5f, 0, 0, 0, 0.0, 0.0);
-    r.tweenPrice = RD_TWEEN_TOOK_SHADOW | RD_TWEEN_TOOK_WARP;
+    r.tweenPrice = RD_TWEEN_TOOK_SHADOW | RD_TWEEN_TOOK_WARP | RD_TWEEN_TOOK_TAKE;
     rd_perf_tick_add(&t, &r);
     r = rec(66.0, 0.0f, 1, 0, 0, 0.0, 0.0);
     rd_perf_tick_add(&t, &r);
-    CHECK(t.tweenShadow == 2 && t.tweenWarp == 1);
+    CHECK(t.tweenShadow == 2 && t.tweenWarp == 1 && t.tweenHold == 1 && t.tweenTake == 1);
     rd_perf_tick_text(&t, "stage 3 play", line, sizeof line);
-    text_is(line,
-            "perf ticks: stage 3 play: a tick's first pictures 3 (GPU work not timed; picture "
-            "time 18.5 ms, median 17.05 ms, 2 with one), the pictures between ticks 2 (GPU work "
-            "not timed; picture time 14.5 ms, median 13.05 ms, 2 with one); 0 shown with no "
-            "alpha (keep frames, a tick's picture with none between) left out; GPU work: the GPU "
-            "span less the display wait (the scene line's G); picture time: from the picture's "
-            "replay start to the next shown picture's; the pricing forms between ticks: 2 of "
-            "the pictures between ticks without list 3's shadow window, 1 drawn as the stub; "
-            "picture time spread: a tick's first pictures 10th percentile 17.05 ms, 90th 20.05 "
-            "ms; the pictures between ticks 10th percentile 13.05 ms, 90th 16.05 ms",
-            __LINE__);
+    text_is(
+        line,
+        "perf ticks: stage 3 play: a tick's first pictures 3 (GPU work not timed; picture "
+        "time 18.5 ms, median 17.05 ms, 2 with one), the pictures between ticks 2 (GPU work "
+        "not timed; picture time 14.5 ms, median 13.05 ms, 2 with one); 0 shown with no "
+        "alpha (keep frames, a tick's picture with none between) left out; GPU work: the GPU "
+        "span less the display wait (the scene line's G); picture time: from the picture's "
+        "replay start to the next shown picture's; the pricing forms between ticks: 2 of "
+        "the pictures between ticks without list 3's shadow window, 1 drawn as the stub, 1 "
+        "with the tick's shadow levels held; 1 of a tick's first pictures took the stub's "
+        "copy; picture time spread: a tick's first pictures 10th percentile 17.05 ms, 90th 20.05 "
+        "ms; the pictures between ticks 10th percentile 13.05 ms, 90th 16.05 ms",
+        __LINE__);
 
     if (fails == 0) {
         printf("rd_perf_tick: all passed\n");

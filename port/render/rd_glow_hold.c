@@ -64,6 +64,7 @@
 #include "rd_glow_offset.h"
 #include "rd_internal.h"
 #include "rd_replay.h"
+#include "rd_tween.h" /* the pricing units between ticks: their 10 s clause */
 
 /* RDC_NOP's b[6]: a held glow's sprite that read SCENE (rd__glow_hold_nop) */
 #define HELD_SCENE_READ 0x5Au
@@ -341,6 +342,14 @@ uint64_t rd__glow_hold_count(int why)
 
 void rd__glow_hold_block(void)
 {
+    {
+        /* the pricing units between ticks (rd_tween.h), on the same beat */
+        char tw[640];
+        rd__tween_block_text(tw, sizeof(tw));
+        if (tw[0]) {
+            rd__log("interp: between ticks%s", tw);
+        }
+    }
     const uint64_t *w = s_why;
     if (w[RD_GLOW_HELD] + w[RD_GLOW_FIRST] + w[RD_GLOW_DEV] + w[RD_GLOW_SMOOTH] +
             w[RD_GLOW_NO_COPY] + w[RD_GLOW_READ] ==

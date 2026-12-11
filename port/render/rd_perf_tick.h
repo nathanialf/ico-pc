@@ -75,6 +75,10 @@ typedef struct RdPerfTick {
        with any, the line adds them and each side's picture time spread
        (its 10th and 90th percentiles) */
     uint32_t tweenShadow, tweenWarp;
+    /* the pictures between ticks that held the tick's shadow levels
+       (ICO_RD_TWEEN_SHADOW=hold, RD_TWEEN_TOOK_HOLD) and a tick's first
+       pictures that took the stub's copy (RD_TWEEN_TOOK_TAKE) */
+    uint32_t tweenHold, tweenTake;
 } RdPerfTick;
 
 void rd_perf_tick_reset(RdPerfTick *t);

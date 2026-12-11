@@ -152,6 +152,8 @@ DORMANT_HOOKS = [
     ("rd__zhide_arm", ("rd_zhide_model.c", "rd_zhide.c"), "port/render/rd_zhide.c"),
     ("rd__vis_bench_row", ("rd_bench.c", "rd_vis.c"), "port/render/rd_vis.c"),
     ("rd__upload_tex_first_set", ("rd_replay_tool.c", "rd_upload.c"), "port/render/rd_upload.c"),
+    ("rd__tween_tool_env", ("rd_replay_tool.c", "rd_tween_hold.c"), "port/render/rd_tween_hold.c"),
+    ("rd__price_tween_set", ("rd_tween_hold.c", "rd_price_env.c"), "port/render/rd_price_env.c"),
 ]
 # a unit's start line naming a release candidate's own default (port/render/rd_rc_words.h
 # RD_RC_DEFAULT_WORDS and the native draw's words, inside #if ICO_RC_TOOLS alone: the selftest
@@ -568,7 +570,10 @@ def selftest():
                             ("port/platform/window_remote.c", r"\bwindow_blind_\w+\s*\(", False),
                             ("port/render/rd_blind.h", r"\brd_\w+_blind_set\b", False),
                             ("port/render/rd_glow_hold.c", r"\brd_glow_blind_set\b|\bblindArm\b",
-                             False)]:
+                             False),
+                            ("port/render/rd_tween_hold.c",
+                             r"\brd_tween_hold_blind_set\b|\bblindArm\b", False),
+                            ("port/render/rd_tween.h", r"\brd_tween_hold_blind_set\b", False)]:
         text = read(rel)
         seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
         ok(seen != [], "%s names the blind test" % rel)

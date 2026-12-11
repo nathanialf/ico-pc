@@ -1,0 +1,11 @@
+# rd_tween_* (port/render/test/rd_tween_ab.cmake): the pictures between ticks
+# made cheaper (port/render/rd_tween.h), the shadow levels held and the stub
+# warp, against the frame replayed.  A name a line with its roles: still (the
+# still case: the frame as its own tick before), prev and move (the moving
+# case: two consecutive ticks, prev the tick before).
+#
+# the owner's gate frame on the Pixel (the shadow's three composites under
+# DATE, one window with volumes, the levels at the scene's scale above 1x),
+# as its own tick, and after the tick before it
+fx-gate still move
+fx-gate-prev prev

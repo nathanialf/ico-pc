@@ -1017,6 +1017,10 @@ ico_add_shader(fx_aura_lerp_ps aura_lerp.hlsl fx_aura_lerp_ps fragment)
 ico_add_shader(fx_frame_noload_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1
                ICO_FX_NOLOAD=1)
 
+# the stub picture between ticks: the tick's first picture's SCENE re-projected by the camera's
+# change in one full-size draw, a pricing unit off by default (port/render/rd_tween_warp.c)
+ico_add_shader(tween_warp_ps tween_warp.hlsl tween_warp_ps fragment)
+
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)
 ico_shaders_library(ico_shaders)

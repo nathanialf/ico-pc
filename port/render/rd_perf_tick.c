@@ -95,6 +95,9 @@ void rd_perf_tick_add(RdPerfTick *t, const RdPerfRecord *r)
     if (side == RD_PERF_TICK_BETWEEN) {
         t->tweenShadow += (r->tweenPrice & RD_TWEEN_TOOK_SHADOW) != 0u;
         t->tweenWarp += (r->tweenPrice & RD_TWEEN_TOOK_WARP) != 0u;
+        t->tweenHold += (r->tweenPrice & RD_TWEEN_TOOK_HOLD) != 0u;
+    } else {
+        t->tweenTake += (r->tweenPrice & RD_TWEEN_TOOK_TAKE) != 0u;
     }
     if (r->gpuValid) {
         double work = r->gpuMs - r->gpuDisplayWaitMs;
@@ -171,13 +174,14 @@ static void spreadText(Out *o, const RdPerfTickSide *s, const char *what)
 
 static void tweenText(Out *o, const RdPerfTick *t)
 {
-    if (t->tweenShadow + t->tweenWarp == 0) {
+    if (t->tweenShadow + t->tweenWarp + t->tweenHold + t->tweenTake == 0) {
         return;
     }
     put(o,
         "; the pricing forms between ticks: %u of the pictures between ticks without list 3's "
-        "shadow window, %u drawn as the stub; picture time spread: ",
-        t->tweenShadow, t->tweenWarp);
+        "shadow window, %u drawn as the stub, %u with the tick's shadow levels held; %u of a "
+        "tick's first pictures took the stub's copy; picture time spread: ",
+        t->tweenShadow, t->tweenWarp, t->tweenHold, t->tweenTake);
     spreadText(o, &t->side[RD_PERF_TICK_FIRST], "a tick's first pictures");
     spreadText(o, &t->side[RD_PERF_TICK_BETWEEN], "; the pictures between ticks");
 }

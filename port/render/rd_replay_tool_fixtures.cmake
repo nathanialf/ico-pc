@@ -102,4 +102,6 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         set_tests_properties(rd_fog_depth_copy_dump rd_fog_depth_copy_dump_d24s8
                              PROPERTIES ENVIRONMENT "${_env}")
     endif()
+    # the pictures between ticks made cheaper (rd_tween.h): the held shadow levels and the stub
+    include(rd_tween.cmake)
 endif()

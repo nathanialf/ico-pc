@@ -1877,3 +1877,8 @@ rd_gl_hold_ab 4.56  # estimate: the local llvmpipe run's 10.10 s times this tabl
 rhi_gles_gl_binds 1.00  # estimate: the same rhi_gl_test run as rhi_gles_gl_calls (its line beside that one); not yet in CI
 andcc 0.10  # estimate: by hand (ESPIX), not measured in CI: skipped there (no Android NDK on the suites' runners), the NDK check and the skip line
 andcc_selftest 2.90  # estimate: by hand (ESPIX), not measured in CI: a fake cmake, four host compiles, 1.79 s locally times 1.62
+rd_tween_hold_moving 23.68  # estimate: TWEEN, never run in CI: 14.62 s local (lavapipe, the validation layer, -j1) x 1.62
+rd_tween_hold_sabotage 11.83  # estimate: TWEEN, never run in CI: 7.30 s local (lavapipe, the validation layer, -j1) x 1.62
+rd_tween_hold_still 23.34  # estimate: TWEEN, never run in CI: 14.41 s local (lavapipe, the validation layer, -j1) x 1.62
+rd_tween_warp_still 22.92  # estimate: TWEEN, never run in CI: 14.15 s local (lavapipe, the validation layer, -j1) x 1.62
+rd_tween_warp 0.01  # estimate: TWEEN: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
