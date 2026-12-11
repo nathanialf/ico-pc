@@ -509,6 +509,25 @@ instead of `RHI_BACKEND_OPENGL`.
   - `ICO_RHI_GL_READ_COPY=0` keeps `glReadPixels` (`rhi_gl: read copy: off
     (ICO_RHI_GL_READ_COPY=0): ...`), the A/B of a phone run; the tests' `ICO_GL_FAKE_READ_COPY_BAD=1`
     makes the dispatch write wrong bytes, which the self-test must refuse.
+  - Depth copies into a READBACK buffer take a dispatch of their own, behind a self-test of their
+    own that runs after the colour's has passed. The fog's edge probe (`rd_fog_path.c`
+    `rd__fog_edge_record`) copies the depth of the frame's first and last 8 GS columns, every row,
+    every 32nd fogged replay and reads it a few replays later. Without `GL_NV_read_depth` that copy
+    was the backend's depth draw (the whole depth into an RGBA8 target of its size) and a
+    `glReadPixels` of the region: on the Adreno 640 an rc's play blocks show 0.8 to 1.5 ms of
+    read-backs a picture on the render thread, the slowest calls 24 to 95 ms (SCENE, 19x1440). The
+    dispatch reads each texel with `texelFetch` (D32F and D32F_S8, the backend's depth formats: the
+    float itself) and writes `floatBitsToUint` of it into the buffer's word, the bytes the draw and
+    the desktop's `glReadPixels(GL_DEPTH_COMPONENT, GL_FLOAT)` give. Its self-test: a 37x23 D32F_S8
+    texture of floats in [0, 1], its 29x17 region at (3, 2) into a persistently mapped buffer at
+    byte 20 with rows 128 bytes apart; the words must be the floats' bits and the rest the fill.
+    One line: `rhi_gl: read copy self-test (depth): ...: the same as the floats written, ...; depth
+    copies into a read-back buffer by a compute dispatch from now`, or the first differing byte
+    and `depth copies into a read-back buffer keep the depth's draw and glReadPixels`; the first
+    depth copy so taken has a line of its own (`rhi_gl: read copy: the first depth copy into a
+    read-back buffer by a compute dispatch: WxH from texture NAME, ...`). `ICO_RHI_GL_READ_COPY=0`
+    turns both off; the tests' `ICO_GL_FAKE_READ_COPY_BAD=depth` makes the depth's dispatch alone
+    write wrong bytes.
   - `rhi_gl: GL binds at the draws, ...` (`gl_cmd.c` `gl_binds_line`): the pipeline changes a
     picture, and what they bound: program pipelines, VAOs, vertex buffers, index buffers; then the
     pipelines made that share another's program pipeline and another's VAO.

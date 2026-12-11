@@ -336,6 +336,10 @@ scene pass);
 `rd_fog_gles_tiler_noncoherent` with `ICO_RHI_GL_LOCAL_READ=noncoherent` on llvmpipe (no
 `GL_QCOM_shader_framebuffer_fetch_noncoherent`) wants the local read off naming the extension and
 the fog in place;
+`rd_fog_gles_edge_dispatch` the tile-based vendor without `GL_NV_read_depth`
+(`ICO_GL_FAKE_NO_EXT=GL_NV_read_depth`, the phone's depth read by a draw) wants the fog's edge probe's
+depth copy taken by the compute dispatch (`port/rhi/gl/gl_es_readcopy.c`, the depth copies) and its
+outer-columns line, which `rd_fog_test`'s own case (o) checks;
 `rd_gles_text_fix_ab` replays `lists/gles_text_fix.txt` at 3x with `rd_gles_local_ab`'s script,
 the second run with `ICO_RHI_GL_TEXT_FIX=both` (the ES texts' `texelFetchOffset` and integer `mix`
 rewritten, `port/rhi/gl/gl_es_fix.c`), every target byte for byte, the rewrite's line and the
