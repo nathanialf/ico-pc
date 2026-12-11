@@ -681,8 +681,8 @@ replays a frame over SCENE with a closed shared-edge mesh of mixed winding in fr
 depth, across it and behind it and a strip of single prisms with one sign flipped, with the unit
 off and on: the same bytes, the closed strip on depth fail and the open one refused;
 `sabotage` swaps the lists' keys and must fail. The bench's rows "v124: the shadow volumes
-counted on depth fail: every strip (priced)" and "...: the strips the count favours (priced)"
-price both modes ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+counted on depth fail: every strip (exact)" and "...: the strips the count favours (exact)"
+price both modes, the bench holding each to the baseline's picture ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
 
 The lines: `rd: shadow volumes on depth fail: off (...)` or `on: every proven strip` or `on: the
 strips the count favours (...; self-test passed: ...)`; `rd: shadow volumes on depth fail: first

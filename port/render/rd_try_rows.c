@@ -45,10 +45,10 @@ static const char *const k_names[RD_TR_ROWS] = {
                            "rest not drawn (priced)"),
     [RD_TR_V124_FZT_ON] = "v124: the fog by the depth test on (exact)",
     [RD_TR_V124_FZT_OFF] = "v124: the fog by the depth test off (exact)",
-    [RD_TR_V124_VOL_ZFAIL] = "v124: the shadow volumes counted on depth fail: every strip (priced)",
+    [RD_TR_V124_VOL_ZFAIL] = "v124: the shadow volumes counted on depth fail: every strip (exact)",
     [RD_TR_V124_VOL_ZFAIL_AUTO] =
         ("v124: the shadow volumes counted on depth fail: the strips the count favours "
-         "(priced)"),
+         "(exact)"),
     [RD_TR_V124_COMP_BOX] =
         "v124: the shadow composites over the last shadow box (priced: the picture can change)",
 };
@@ -366,7 +366,8 @@ static uint32_t s_tintSaid; /* the replay its line was said in (+1), 0 not said 
 
 bool rd__tr_exact(int k)
 {
-    return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF;
+    return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF || k == RD_TR_V124_VOL_ZFAIL ||
+           k == RD_TR_V124_VOL_ZFAIL_AUTO;
 }
 
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c)

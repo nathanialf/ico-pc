@@ -77,8 +77,9 @@
  *                    counts the fogs drawn by it (on) or kept from it (off)
  *   RD_TR_V124_VOL_ZFAIL the shadow volumes counted on depth fail, every
  *                    strip whose prisms are all closed (rd_volume_zfail.h:
- *                    the same stencil, exact; behind its self-test); counts
- *                    the strips drawn on depth fail
+ *                    the same stencil, exact, so the bench holds it to the
+ *                    baseline's picture; behind its self-test); counts the
+ *                    strips drawn on depth fail
  *   RD_TR_V124_VOL_ZFAIL_AUTO the same for the strips whose last measured
  *                    failing samples are fewer than their passing ones
  *                    (Vulkan's precise occlusion queries; elsewhere none)
@@ -170,7 +171,8 @@ bool rd__tr_tint_skip(struct Replay *r, const RdCmd *c);
 /* the tint's test (pure: the tests): list l, the effect post (RD_PERF_POST_*),
    texturing on, c's primitive and space */
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
-/* the rows the bench holds to the baseline's picture (exact): FZT_ON, FZT_OFF */
+/* the rows the bench holds to the baseline's picture (exact): FZT_ON,
+ * FZT_OFF, VOL_ZFAIL, VOL_ZFAIL_AUTO */
 bool rd__tr_exact(int k);
 
 /* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */

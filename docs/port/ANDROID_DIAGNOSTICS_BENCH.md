@@ -402,17 +402,18 @@ the fog's Z test by the depth test passed its start-up check
 ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the unit forced on or off for the
 row; exact both ways, so the bench holds each to the baseline's picture; on adds 1 to the replaced
 count for each fog drawn by the depth test, off for each fog it kept that the unit would have taken.
-"the shadow volumes counted on depth fail: every strip (priced)" and "...: the strips the count
-favours (priced)", offered where list 3 has actions: the shadow volumes' strips whose prisms are all
-closed drawn with the stencil op on depth fail and the sign swapped (the same stencil, exact; behind
-its start-up self-test, which a release candidate runs for them), every such strip, or those whose
-last measured failing samples were fewer than their passing ones (Vulkan's occlusion queries;
-elsewhere none); each adds 1 to the replaced count a strip so drawn and logs `rd: shadow volumes on
-depth fail: ...` ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)).
-"the shadow composites over the last shadow box (priced: the picture can change)", offered where
-list 3 has actions: the levels' and composites' box cut to the box of the count read back a frame
-slot earlier plus 8 GS pixels; it adds 1 a count so cut and logs once `rd: shadow composites over
-the last shadow box: on (...)` (not exact:
+"the shadow volumes counted on depth fail: every strip (exact)" and "...: the strips the count
+favours (exact)", offered where list 3 has actions: the shadow volumes' strips whose prisms are all
+closed drawn with the stencil op on depth fail and the sign swapped (the same stencil, exact, so the
+bench holds each to the baseline's picture; behind its start-up self-test, which a release candidate
+runs for them), every such strip, or those whose last measured failing samples were fewer than their
+passing ones (Vulkan's occlusion queries; elsewhere none); each adds 1 to the replaced count a strip
+so drawn and logs `rd: shadow volumes on depth fail: ...`
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)). "the shadow
+composites over the last shadow box (priced: the picture can change)", offered where list 3 has
+actions: the levels' and composites' box cut to the box of the count read back a frame slot earlier
+plus 8 GS pixels; it adds 1 a count so cut and logs once `rd: shadow composites over the last shadow
+box: on (...)` (not exact:
 [RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-composites-over-the-last-shadow-box)). The plain
 "list 3: the three shadow composites not drawn (priced)" row is the cost split's (above).
 
