@@ -1021,3 +1021,14 @@ bool rd__checks_quiet(RdCheckId own)
     unlock();
     return quiet;
 }
+
+bool rd__checks_open(void)
+{
+    if (!__atomic_load_n(&g_rdChecksOn, __ATOMIC_ACQUIRE)) {
+        return false; /* play: no round open */
+    }
+    lock();
+    const bool open = running() >= 0;
+    unlock();
+    return open;
+}

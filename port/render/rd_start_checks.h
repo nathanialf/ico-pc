@@ -217,6 +217,10 @@ void rd__checks_round_end(const char *why);
  * and the 10 s line counted it as a refusal in play).  False in play (no
  * round open: one atomic load) and during own unit's own checks */
 bool rd__checks_quiet(RdCheckId own);
+/* whether any check is running (the innermost one open): the rc bench's
+   priced rows that the tests' word can force stay out of every check's
+   replays (rd_try_rows.c).  False in play (one atomic load) */
+bool rd__checks_open(void);
 
 /* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */

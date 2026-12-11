@@ -4,7 +4,8 @@
  *   the rows' names: each under 96 bytes (RdBenchVariant.name), distinct,
  *     each beginning "tryrev:" (ROWS=tryrev) or, this release's, "v124:"
  *     (ROWS=v124) and saying "(priced" or, the exact rows alone (the fog by
- *     the depth test on and off), "(exact)", none past them;
+ *     the depth test on and off, the volumes on depth fail, list 0's
+ *     repeats writing nothing), "(exact)", none past them;
  *   the fog's flat tint (TINT): list 4 under the fog's effect, untextured,
  *     sprites over the full frame; another list, effect, texturing,
  *     primitive or space not the tint; not skipped without its row;
@@ -17,7 +18,10 @@
  *   with no row in force (no device, no tests' word): no factor, the aura
  *     row not in force, the fade not taken;
  *   the bench's switch without a device: the row in force and back, the
- *     scale rows' factors 0.85 and 0.75, no target touched.
+ *     scale rows' factors 0.85 and 0.75, no target touched;
+ *   list 0's passes with a discard (ZW_LATE, ZW_EARLY, ZW_NONE, B_NONE):
+ *     each row's own word to the vertex price hook (rd__tr_l0_drop), none
+ *     without a row of them (the path: rd_vtx_price_test).
  * Exits 1 on the first failure, naming it. */
 #include <stdio.h>
 #include <string.h>
@@ -129,19 +133,32 @@ int main(void)
         for (int k = 0; k < RD_TR_ROWS; k++) {
             exact += rd__tr_exact(k);
         }
-        check(exact == 4 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
-                  rd__tr_exact(RD_TR_V124_VOL_ZFAIL) && rd__tr_exact(RD_TR_V124_VOL_ZFAIL_AUTO),
-              "the fog by the depth test on and off and the volumes on depth fail the exact rows "
-              "alone");
+        check(exact == 6 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
+                  rd__tr_exact(RD_TR_V124_VOL_ZFAIL) && rd__tr_exact(RD_TR_V124_VOL_ZFAIL_AUTO) &&
+                  rd__tr_exact(RD_TR_V124_ZW_LATE) && rd__tr_exact(RD_TR_V124_ZW_EARLY),
+              "the fog by the depth test on and off, the volumes on depth fail and list 0's "
+              "repeats writing nothing the exact rows alone");
         rd__tr_force(RD_TR_V124_TINT);
         check(rd__tr_forced() == RD_TR_V124_TINT && rd__tr_bench_row(), "the tint row in force");
         check(!rd__tr_tint_skip(NULL, &c), "no replay, nothing skipped");
         rd__tr_force(RD_TR_V124_FZT_OFF);
         check(rd__tr_forced() == RD_TR_V124_FZT_OFF, "the depth test's off row in force");
+        check(rd__tr_l0_drop() == 0, "no discard pass row in force");
+        rd__tr_force(RD_TR_V124_ZW_NONE);
+        check(rd__tr_l0_drop() == 1, "the first passes left out");
+        rd__tr_force(RD_TR_V124_B_NONE);
+        check(rd__tr_l0_drop() == 2, "the second passes left out");
+        rd__tr_force(RD_TR_V124_ZW_LATE);
+        check(rd__tr_l0_drop() == 3, "the first passes repeated late");
+        rd__tr_force(RD_TR_V124_ZW_EARLY);
+        check(rd__tr_l0_drop() == 4, "the first passes repeated by the early twins");
+        rd__tr_force(RD_TR_V124_COMP_BOX);
+        check(rd__tr_l0_drop() == 0, "another row: no discard pass turned");
     }
     rd__tr_force(-1);
     check(rd__tr_forced() == -1 && rd__tr_scene_factor() == 1.0f, "no row after the switch off");
     check(!rd__tr_glow_pin(), "no glow pin after the switch off");
+    check(rd__tr_l0_drop() == 0, "no discard pass row after the switch off");
     if (s_fail) {
         return 1;
     }

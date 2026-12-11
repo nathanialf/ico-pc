@@ -114,6 +114,27 @@ void rd__vtxp_one(int pass);
    left out */
 int rd__vtxp_one_rule(int one, int cur, uint32_t ord);
 
+/* the try rows' turned passes of list 0's pass (rd_try_rows.h RD_TR_V124_ZW_LATE, _ZW_EARLY,
+   _ZW_NONE, _B_NONE; rd__tr_l0_drop asked at each draw of SCENE's first pass).  A "ZW pass" is a
+   GPU draw bound to a lean entry with a discard that writes depth (the s and a forms: the
+   alpha-test split's first pass and the one-pass alpha-tested draw).  ZW_LATE draws each ZW pass
+   and at once again with its colour, depth and stencil writes off by the same entry; ZW_EARLY the
+   same with the repeat by the entry's early twin (rd_vu_early.h; drawn as it is where the twin's
+   module is not made); ZW_NONE leaves every ZW pass out; B_NONE every draw bound to the split's
+   second pass (the b form, its entry or its early twin; no depth written).  Each draw turned
+   counted in g_rdPerf.rowReplaced.  The bench's switch or the tests' word */
+/* the lean form (rd_vu_lean.h RD_VL_FORM_*) of fragment entry slot fs: a lean entry
+   (RD_FS_VU_LEAN_ND + 2 form + fba) or a lean entry's early twin (rd_vu_early.h); -1 another */
+int rd__vtxp_lean_form(int fs);
+/* the rule (pure: the tests): drop (rd__tr_l0_drop's: 1 ZW_NONE, 2 B_NONE, 3 ZW_LATE, 4
+   ZW_EARLY), SCENE's pass cur, the bound entry's lean form and its depth write: 0 drawn as it is,
+   1 left out, 2 drawn and repeated by its own entry writing nothing, 3 drawn and repeated by its
+   early twin writing nothing */
+int rd__vtxp_drop_rule(int drop, int cur, int form, bool zwrite);
+/* the early twin's slot (RD_FS_VU_EARLY + ez) of lean entry slot fs with a discard (the s, a
+   and b forms; a twin's own slot itself), -1 for another entry (pure: the tests) */
+int rd__vtxp_early_slot(int fs);
+
 #ifdef __cplusplus
 }
 #endif
