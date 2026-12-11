@@ -108,6 +108,11 @@ void rd__plain_ab_shutdown(void);
 bool rd__plain_check_take(uint32_t slot);
 void rd__plain_check_again(RhiCommandList cl);
 
+/* true when the plain path A/B or the in-play record check is on (each
+ * read once): their copies out of the VU record buffer need it made with
+ * the copy source usage (rd_replay_vu.c recEnsure) */
+bool rd__plain_ab_reads_record(void);
+
 /* Record words compared two by two (the check's CPU and GPU words, the
  * self-test's stores and render targets, rd_vuprepass_selftest.c): each
  * differing word classed by its distance (a float's in units in the last

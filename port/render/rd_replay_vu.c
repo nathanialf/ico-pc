@@ -297,8 +297,11 @@ static bool recEnsure(uint32_t rows)
             (buffered ? (uint32_t)RHI_BUF_STORAGE_WRITE : 0u) |
             (rd__vu_compact_plane() ? (uint32_t)(RHI_BUF_INDEX | RHI_BUF_COPY_SRC) : 0u) |
             /* the zero-area cull's checks copy slot A and the vertices out
-               (rd_vu_zero.h) */
-            (rd__vu_zero_copyable() ? (uint32_t)RHI_BUF_COPY_SRC : 0u);
+               (rd_vu_zero.h); the in-play record check (a release
+               candidate's default) and the tests' plain path A/B copy the
+               vertices and slots out (rd_plain_ab.h) */
+            (rd__vu_zero_copyable() || rd__plain_ab_reads_record() ? (uint32_t)RHI_BUF_COPY_SRC
+                                                                   : 0u);
         /* host-visible where the CPU writes the compaction's lists first
            (its Mali-G52 form, rd_vu_compact.h) */
         s_recBuf[i] = rhi_create_buffer(&(RhiBufferDesc){

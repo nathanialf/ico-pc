@@ -1887,3 +1887,4 @@ rd_blind_frames 2.41  # estimate: BLIND2, never run in CI: 1.49 s local (lavapip
 rd_blind_tweenholdany 33.73  # estimate: BLIND2, never run in CI: 20.82 s local (lavapipe, the validation layer, -j1, host load about 5) x 1.62
 rd_blind_tweenhold 15.29  # estimate: BLIND2, never run in CI: 9.44 s local (lavapipe, the validation layer, -j1, host load about 5) x 1.62
 rd_blind_v124pic 32.85  # estimate: BLIND2, never run in CI: 20.28 s local (lavapipe, the validation layer, -j1, host load about 5) x 1.62
+rd_record_check_vk 20.00  # estimate: FOGFIX, never run in CI: 8.4 s local (lavapipe, the validation layer, RelWithDebInfo), one fixture replayed 4 times on Vulkan with the in-play record check, taken as rd_gles_ab_record_check's 20 s
