@@ -1212,13 +1212,17 @@ double rd_present_even_hold(double untilDeadlineMs, double tickMs, double untilR
                     : 0.0;
 }
 
+static bool glass_paced(void); /* at the file's end */
+
 void rd_present_as_made(bool on)
 {
     s_asMade = on;
     /* the display's times chained and read only as made (rhi.h: the one
        mode the screen's rule and the on-glass line serve; capped and vsync
-       presents as v0.11.5's) */
-    rhi_present_glass_use(on);
+       presents as v0.11.5's), or in every mode under a release
+       candidate's ICO_RD_GLASS_PACED=1 (read only: the on-glass line for
+       the paced pictures too) */
+    rhi_present_glass_use(on || glass_paced());
     if (!on) {
         rd_pace_gpu_paced();   /* the GPU queue's model off (rd_pace_gpu.h) */
         rd_pace_rules_paced(); /* and the own timer (rd_pace_rules.h) */
@@ -1620,4 +1624,31 @@ void rd__thread_local_resume(void)
 void rd__thread_local_pause(void)
 {
     rd_thread_local_stop();
+}
+
+/* A release candidate's ICO_RD_GLASS_PACED=1: the display's times chained
+   (each present an id and a desired time of 0, "any time") and read back in
+   every present mode, not only with pictures as made, so the on-glass line
+   (rd_glass.h) measures the paced pictures too (the drawn rule the present
+   clock's): how many refreshes each was on screen and the content's speed
+   there.  Nothing is aimed or held; the pictures and their pacing are as
+   without it.  Said once.  0 in a release (ICO_RC_TOOLS off) */
+static bool glass_paced(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    static int s_on = -1; /* the poster's thread alone */
+    if (s_on < 0) {
+        const char *e = getenv("ICO_RD_GLASS_PACED");
+        s_on = e != NULL && e[0] != '\0' && e[0] != '0' ? 1 : 0;
+        if (s_on) {
+            fprintf(stderr,
+                    "rd: ICO_RD_GLASS_PACED=1 (a release candidate's switch): the display's "
+                    "times chained (any time) and read back in every present mode, so the "
+                    "on-glass line measures the paced pictures too; nothing aimed or held\n");
+        }
+    }
+    return s_on == 1;
+#else
+    return false;
+#endif
 }
