@@ -70,8 +70,10 @@ endif()
 # self-test passed, every single-sampled volume draw by date_clear_ps, the fixtures'
 # declared properties shown (the path ran); rd_volume_fs_sabotage the phone's setting
 # with the self-test sabotaged (ICO_RD_VOLUME_FS=sabotage): refused, the same bytes.
-# No device: SKIP.  (No OpenGL twin: the entry is Vulkan's alone, and the tool runs its
-# self-test only where ICO_RD_VOLUME_FS is set.)
+# No device: SKIP.  rd_volume_fs_gles: the same A/B at the phone's setting on OpenGL ES 3.2
+# (llvmpipe), where the entry is the OpenGL library's default (rd_gl_lean.h), over one
+# fixture (test/fixtures/lists/volume_fs_gles.txt).  (The tool runs the entry's self-test
+# only where ICO_RD_VOLUME_FS is set.)
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set(_vf_env "")
@@ -97,4 +99,19 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_volume_fs_${_vf} PROPERTIES ENVIRONMENT "${_vf_env}")
         endif()
     endforeach()
+    if(ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL_ES AND TARGET ico_rhi_opengl
+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(_vf_gles_env "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen" ${_vf_env})
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/volume_fs_gles")
+        add_test(NAME rd_volume_fs_gles
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/volume_fs_gles.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/volume_fs_gles" -DBACKEND=opengles
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_volume_fs_ab.cmake")
+        set_tests_properties(rd_volume_fs_gles PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 300 LABELS "gl;gles"
+                             ENVIRONMENT "${_vf_gles_env}")
+    endif()
 endif()

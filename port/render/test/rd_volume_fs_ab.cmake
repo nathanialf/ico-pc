@@ -15,7 +15,9 @@
 #           at 1x, presented at 1612x720;
 #   msaa    Enhanced 2x under MSAA 4x (the volumes in a multisampled pass keep sprite_ps:
 #           the same bytes, the counts not asserted beyond taken <= seen).
-# With -DSABOTAGE=1 (rd_volume_fs_sabotage) the phone's setting alone.
+# With -DSABOTAGE=1 (rd_volume_fs_sabotage) the phone's setting alone; with -DBACKEND=opengles
+# (rd_volume_fs_gles) the phone's setting on OpenGL ES 3.2 (llvmpipe) alone, the entry the
+# OpenGL library's default there (port/render/rd_gl_lean.h).
 # A fixture a setting cannot show ("cannot show") is skipped there.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
@@ -38,7 +40,7 @@
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures
 # folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a fixture list>
-# -DOUT=<a folder> [-DSABOTAGE=1]
+# -DOUT=<a folder> [-DSABOTAGE=1] [-DBACKEND=opengles]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
@@ -59,7 +61,15 @@ set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(env_desk "")
 set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
 set(env_msaa "")
-if(SABOTAGE)
+set(args_gles ${args_phone})
+set(env_gles ICO_RHI_BACKEND=opengles ICO_GL_EXPECT_CONTEXT=es3.2 ICO_RD_LATE_PASS=1)
+if("${BACKEND}" STREQUAL "opengles")
+  set(settings gles)
+  set(needTaken gles)
+  set(needRan gles)
+  set(ranQuantities shadow_volume_draws volume_fs_taken)
+  set(arm1 ICO_RD_VOLUME_FS=1)
+elseif(SABOTAGE)
   set(settings phone)
   set(needTaken "")
   set(needRan phone)

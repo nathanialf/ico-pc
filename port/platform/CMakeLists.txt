@@ -250,7 +250,9 @@ endif()
 # OpenGL ES on the phone (no submit thread, the pipe's GPU end carried 50 s
 # ahead and not, the swap returning at once and at the picture before's GPU
 # end): 0.95 of min(60, 1000 / G, (2P - S) / C a frame), the swap's wait
-# read as the presents behind falls under (the sabotage)
+# read as the presents behind falls under (the sabotage); the phone's own
+# first-room play times under OpenGL ES (G 21.9, C 14.6 and 15.6, S 6.6): 0.95
+# of the same, the rule the phone ran (that reading) under it
 # settle_size: the window's size at start settled before the renderer
 # (settle_size.c): the Pixel 4 XL's two first reads (3040x1286 then 3040x1440,
 # and 3040x1440 at once) settle at the display's size; a window kept smaller

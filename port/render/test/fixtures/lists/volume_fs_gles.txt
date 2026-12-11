@@ -1,0 +1,6 @@
+# rd_volume_fs_gles (port/render/test/rd_volume_fs_ab.cmake with -DBACKEND=opengles): the
+# shadow volumes by their stencil-only entry against sprite_ps on OpenGL ES 3.2 (llvmpipe)
+# at the phone's setting, one fixture to keep the test short.
+#
+# a character's shadow at 21:9 (seven volume commands)
+fx-shadow-wide

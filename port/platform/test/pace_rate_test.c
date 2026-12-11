@@ -1801,12 +1801,13 @@ static void testPhoneFade(void)
    game step and the reads one after another, (2P - S) / C a frame;
    asserted: shown at least 0.95 of it (38 a second at G 25), the game's
    rate within 0.5 %, no lag dropped. */
-static Run gl_run(double g, double c, unsigned swap, double aheadMs, bool behind)
+static Run gl_run_close(double g, double c, double close, unsigned swap, double aheadMs,
+                        bool behind)
 {
     Load L;
 
     memset(&L, 0, sizeof L);
-    L.closeMs = 6.5;
+    L.closeMs = close;
     L.closeJ = 0.3;
     L.readsMs = c;
     L.readsJ = 0.1;
@@ -1823,6 +1824,11 @@ static Run gl_run(double g, double c, unsigned swap, double aheadMs, bool behind
     s_rng = 4242u;
     s_wake = 2025u;
     return run_timer(&L);
+}
+
+static Run gl_run(double g, double c, unsigned swap, double aheadMs, bool behind)
+{
+    return gl_run_close(g, c, 6.5, swap, aheadMs, behind);
 }
 
 static void gl_line(const char *name, const Run *r, double most)
@@ -1879,9 +1885,51 @@ static void testPhoneGl(void)
     cell(under > 0, "the swap's wait read as the GPU's (the rule before caught)", "OpenGL ES");
 }
 
+/* OpenGL ES on the phone's own play times (testPhoneEsPlay): the Pixel 4 XL
+   under OpenGL ES in the first room in play with the lean entries on, its 10 s
+   blocks' means: G 21.9 ms, the render thread's reads 15.6 ms of their own,
+   the closing step 6.6 ms; the swap returning at the picture before's GPU end
+   (its 3.6 ms a picture there).  The swap's wait read as the GPU's
+   (PaceRtAsk.presentGpu) shows at least 0.95 of min(60, 1000 / G,
+   (2P - S) / C a frame), 45.7 a second; the phone ran the rule before on
+   OpenGL ES, the presentGpu reading taken on desktop OpenGL alone
+   (window_present.c rt_present_gpu tested RHI_BACKEND_OPENGL, not
+   rhi_backend_is_gl), and showed 37.2, 36.6 and 39.4 a second: that rule
+   here must fall under 0.95 of it (the sabotage) */
+static void testPhoneEsPlay(void)
+{
+    static const double c[] = {14.6, 15.6};
+    unsigned under = 0;
+
+    for (unsigned j = 0; j < sizeof c / sizeof c[0]; j++) {
+        const double most = most_frames(60.0, 21.9, 0.0, c[j], 6.6, NTSC);
+        const Run r = gl_run_close(21.9, c[j], 6.6, 1u, 0.0, false);
+        const Run b = gl_run_close(21.9, c[j], 6.6, 1u, 0.0, true);
+        char name[160];
+
+        snprintf(name, sizeof name,
+                 "OpenGL ES, the phone's first room in play, G 21.9 C %.1f S 6.6, the swap "
+                 "returning at the picture before's GPU end",
+                 c[j]);
+        gl_line(name, &r, most);
+        cell(r.shownFps >= 0.95 * most, "the rate shown", name);
+        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0, "no lag dropped", name);
+        snprintf(name, sizeof name,
+                 "OpenGL ES, the rule the phone ran (the swap's wait read as the presents behind), "
+                 "G 21.9 C %.1f S 6.6",
+                 c[j]);
+        gl_line(name, &b, most);
+        under += b.shownFps < 0.95 * most ? 1u : 0u;
+    }
+    cell(under == sizeof c / sizeof c[0], "the rule the phone ran caught under",
+         "OpenGL ES, the phone's play");
+}
+
 int main(void)
 {
     testPhoneGl();
+    testPhoneEsPlay();
     testPhoneFade();
     testPhoneBackoff();
     testPhoneKeep();
