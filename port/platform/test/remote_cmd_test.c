@@ -572,9 +572,29 @@ static void documented(void)
 #endif
 }
 
+/* blind-ab NAME [SECONDS] / blind-ab stop (blind_rows.h's rows) */
+static void blind_verbs(void)
+{
+    CHECK(parse("40 blind-ab glowhold") == 1 && c.verb == ICO_RV_BLIND_AB &&
+              strcmp(c.name, "glowhold") == 0 && c.seconds == 600,
+          "blind-ab glowhold: 600 s by default (%s, %u)", c.name, c.seconds);
+    CHECK(parse("41 blind-ab glowhold 270") == 1 && c.seconds == 270, "blind-ab glowhold 270");
+    CHECK(parse("42 blind-ab stop") == 1 && c.verb == ICO_RV_BLIND_AB &&
+              strcmp(c.name, "stop") == 0 && c.seconds == 0,
+          "blind-ab stop");
+    CHECK(strcmp(ico_remote_verb_name(ICO_RV_BLIND_AB), "blind-ab") == 0, "blind-ab's name");
+    refused("43 blind-ab", "blind-ab NAME [SECONDS] or blind-ab stop");
+    refused("44 blind-ab stop 10", "blind-ab NAME [SECONDS] or blind-ab stop");
+    refused("45 blind-ab fog", "no blind test row \"fog\" (glowhold");
+    refused("46 blind-ab glowhold 9", "SECONDS is a number 10 .. 3600");
+    refused("47 blind-ab glowhold 3601", "SECONDS is a number 10 .. 3600");
+    refused("48 blind-ab glowhold 60 x", "blind-ab NAME [SECONDS] or blind-ab stop");
+}
+
 int main(void)
 {
     verbs();
+    blind_verbs();
     touch_verbs();
     documented();
     refusals();

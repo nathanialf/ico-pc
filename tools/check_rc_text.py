@@ -514,7 +514,8 @@ def selftest():
                   "bench_rows.c", "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                   "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c",
                   "window_remote.c", "remote_cmd.c", "remote_status.c", "rd_rc_paths.c",
-                  "window_held.c", "bench_held.c", "remote_touch.c")
+                  "window_held.c", "bench_held.c", "remote_touch.c", "window_blind.c",
+                  "blind_ab.c")
     for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt", "port/input/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
@@ -523,7 +524,7 @@ def selftest():
                  "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                  "rd_bench_live.c", "rd_bench_why.c", "window_remote.c", "remote_cmd.c",
                  "remote_status.c", "rd_rc_paths.c", "diag179_plan.c", "window_held.c",
-                 "bench_held.c", "remote_touch.c"):
+                 "bench_held.c", "remote_touch.c", "window_blind.c", "blind_ab.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
     # the remote (window_remote.h): window_bench.c's call of it and the rc
@@ -556,6 +557,20 @@ def selftest():
         ok(rc_outside(text, pat, False) == [],
            "%s: the remote's fingers outside #if ICO_RC_TOOLS at %s" % (rel, rc_outside(text, pat,
                                                                                      False)))
+    # the blind test (window_blind.h, port/render/rd_blind.h): the window's
+    # side and its header wholly inside #if ICO_RC_TOOLS, the renderer's
+    # switches and their declarations too, and the remote's calls of it
+    for rel, pat, whole in [("port/platform/window_blind.c", r"\S", True),
+                            ("port/platform/window_blind.h", r"\bwindow_blind_\w+\s*\(", False),
+                            ("port/platform/window_remote.c", r"\bwindow_blind_\w+\s*\(", False),
+                            ("port/render/rd_blind.h", r"\brd_\w+_blind_set\b", False),
+                            ("port/render/rd_glow_hold.c", r"\brd_glow_blind_set\b|\bblindArm\b",
+                             False)]:
+        text = read(rel)
+        seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
+        ok(seen != [], "%s names the blind test" % rel)
+        ok(rc_outside(text, pat, whole) == [],
+           "%s: the blind test outside #if ICO_RC_TOOLS at %s" % (rel, rc_outside(text, pat, whole)))
     # the held frames (window_held.h): its header and source wholly inside
     # #if ICO_RC_TOOLS, and its calls from the bench and the remote
     for rel, pat in [("port/platform/window_held.h", r"\bwindow_held_\w+\s*\("),
