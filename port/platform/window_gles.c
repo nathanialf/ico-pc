@@ -16,6 +16,10 @@
 #define WINDOW_GLES_MAJOR 3
 #define WINDOW_GLES_MINOR 2
 
+/* the EGL config's swap interval range, once a context comes up (the
+   helper at the file's end) */
+static void window_gles_swap_range(int inForce);
+
 void window_gles_attributes(void)
 {
     static unsigned s_lines;
@@ -71,6 +75,7 @@ void window_gles_up(SDL_Window *window)
             drv != NULL ? drv : "(none)",
             dpy != NULL ? "through EGL" : "not through EGL (GLX's ES profile)", dpy, surf,
             interval);
+    window_gles_swap_range(interval);
     fprintf(stderr, "window: OpenGL ES paces by the swap interval alone: no present timing, no "
                     "FIFO from the start and no mailbox switch (Vulkan's), no pre-rotation (the "
                     "system turns an EGL surface)\n");
@@ -129,4 +134,49 @@ void window_gles_start_back(const char **backend)
     ico_diag_watchdog_pause(0);
     *backend = to;
     (void)rhi_create_backend(to);
+}
+
+/* EGL 1.4's config attributes for the swap interval's range (EGL/egl.h) */
+#define WINDOW_EGL_MIN_SWAP_INTERVAL 0x303B
+#define WINDOW_EGL_MAX_SWAP_INTERVAL 0x303C
+
+/* The EGL config's EGL_MIN_SWAP_INTERVAL and EGL_MAX_SWAP_INTERVAL through
+   eglGetConfigAttrib from SDL's own EGL loader (SDL_EGL_GetProcAddress: no
+   new linkage), with the interval in force (SDL_GL_GetSwapInterval) beside
+   them; the backend's swapchain logs the interval after every change
+   (gl_swapchain.c).  Not on Windows, where EGL's entry points take the
+   __stdcall convention this pointer's type does not name. */
+static void window_gles_swap_range(int inForce)
+{
+#ifndef _WIN32
+    typedef unsigned int (*GetConfigAttrib)(SDL_EGLDisplay dpy, SDL_EGLConfig cfg, SDL_EGLint attr,
+                                            SDL_EGLint *value);
+    const SDL_EGLDisplay dpy = SDL_EGL_GetCurrentDisplay();
+    const SDL_EGLConfig cfg = dpy != NULL ? SDL_EGL_GetCurrentConfig() : NULL;
+    const SDL_FunctionPointer fp =
+        cfg != NULL ? SDL_EGL_GetProcAddress("eglGetConfigAttrib") : NULL;
+    const char *why = dpy == NULL   ? "the context is not through EGL"
+                      : cfg == NULL ? "SDL names no EGL config"
+                      : fp == NULL  ? "SDL's EGL loader has no eglGetConfigAttrib"
+                                    : NULL;
+    if (why == NULL) {
+        const GetConfigAttrib get = (GetConfigAttrib)fp;
+        SDL_EGLint lo = -1, hi = -1;
+        const bool okLo = get(dpy, cfg, WINDOW_EGL_MIN_SWAP_INTERVAL, &lo) != 0;
+        const bool okHi = get(dpy, cfg, WINDOW_EGL_MAX_SWAP_INTERVAL, &hi) != 0;
+        if (okLo && okHi) {
+            fprintf(stderr,
+                    "window: OpenGL ES swap interval range of the EGL config: min %d, max %d "
+                    "(EGL_MIN_SWAP_INTERVAL, EGL_MAX_SWAP_INTERVAL); the interval in force %d\n",
+                    (int)lo, (int)hi, inForce);
+            return;
+        }
+        why = "eglGetConfigAttrib refused the attributes";
+    }
+    fprintf(stderr,
+            "window: OpenGL ES swap interval range: not read (%s); the interval in force %d\n", why,
+            inForce);
+#else
+    (void)inForce;
+#endif
 }

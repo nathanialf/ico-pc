@@ -2326,7 +2326,11 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   context through EGL with the system's OpenGL ES library; a desktop OpenGL window resets the
   hint. `window: OpenGL ES window: the ES profile 3.2 asked of SDL's <driver> driver (...)`. Once
   the renderer is up, `window_gles_up` logs `window: OpenGL ES up on SDL's <driver> driver: the
-  context through EGL (EGL display <p>, window surface <p>); swap interval <n>`.
+  context through EGL (EGL display <p>, window surface <p>); swap interval <n>`. Then the EGL
+  config's swap interval range, read with `eglGetConfigAttrib` from SDL's EGL loader
+  (`SDL_EGL_GetProcAddress`, no new linkage; not on Windows): `window: OpenGL ES swap interval
+  range of the EGL config: min <a>, max <b> (EGL_MIN_SWAP_INTERVAL, EGL_MAX_SWAP_INTERVAL); the
+  interval in force <n>`, or `... range: not read (<why>); the interval in force <n>`.
 - **Pacing.** The swap interval alone: `window: OpenGL ES paces by the swap interval alone: no
   present timing, no FIFO from the start and no mailbox switch (Vulkan's), no pre-rotation (the
   system turns an EGL surface)`. An EGL window surface has no turn of its own to match, so the
