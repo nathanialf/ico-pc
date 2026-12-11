@@ -1164,6 +1164,9 @@ rd_vis 0.70
 rd_vis_cost 0.07
 rd_vis_hiz 0.13
 rd_vis_hiz_corpus 826.11  # estimate: 316.06 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vol_empty 0.36  # estimate: VOLCUT, never run in CI: 0.11 s local (gcc -O2, the test alone) x 3.23
+rd_vol_empty_sabotage 23.87  # estimate: VOLCUT, never run in CI: rd_volume_zfail_sabotage's line (the renderer started, one small self-test; 0.36 s local)
+rd_vol_empty_selftest 20.39  # estimate: VOLCUT, never run in CI: rd_volume_zfail_selftest's line (the renderer started, one small self-test; 0.37 s local)
 rd_volume_bounds 15.22  # estimate: CUTS16, never run: 5.83 s local (gcc -O2, the test alone) x 2.61
 rd_volume_bounds_fake_sabotage 23.87  # estimate: CUTS16, never run: rd_volume_fs_selftest_sabotage's
 rd_volume_bounds_fake_selftest 20.39  # estimate: CUTS16, never run: rd_volume_fs_selftest's

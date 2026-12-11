@@ -59,3 +59,4 @@ if(ICO_RUN_TESTS)
 endif()
 include(rd_volume_pairs.cmake) # the volumes' shared side quads left out
 include(rd_volume_zfail.cmake) # the volumes counted on depth fail, the composites' last box
+include(rd_vol_empty.cmake) # the prisms that hold no scene point left out (a pricing unit)

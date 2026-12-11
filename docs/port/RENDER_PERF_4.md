@@ -956,3 +956,99 @@ than a cell where a card is magnified. The CPU needs each draw's projected trian
 coordinates (the alpha plan and the narrowing's per-triangle texel bounds hold the parts); a start-up
 self-test with a sabotage arm (a tile kept out where one fragment passes) and a byte compare would hold
 it.
+
+## The shadow prisms that hold no scene point
+
+**The question.** On the Pixel 4 XL the lamps' shadow window is about a third of the picture's GPU
+time (the volumes and the composites about equally), and the volumes' cost follows the samples they
+fill (RENDER_PERF_3, "The shadow volumes, accounted": the one-pixel scissor row saves as much as the
+volumes not drawn). Which exact cut of the volumes' samples is left, after the cuts already closed?
+
+**The candidates, checked** (lavapipe at the phone's setting, the three lamps bench frames
+worst-1-1151, at-1-952 and at-1-1196, the volumes as drawn after the exact pairs' cut):
+- *The extrusion cut at the far bound of what can receive the shadow* (each prism ended at a plane
+  past every receiver along the light, closed by a cap there). The volumes are drawn at w = 1, so the
+  depth test looks along the GS Z at every texel: a sample of the volume passes where the volume lies
+  between the scene's surface and the eye's side of the depth range. Take the half-space H on the
+  receivers' side of the cut plane. When every surface the depth holds lies in H and the eye's side of
+  the range does too (the camera on the receivers' side of the plane, as in every scene with the
+  light from above), the segment from a surface point to the eye's side lies in H (a half-space is
+  convex), so the part of a prism beyond the plane lies behind every surface at every texel: the cut
+  can remove only samples that fail the depth test, never one that passes, and the Adreno's
+  low-resolution depth test already drops those cheaply (the LRZ row above). A cut that does reach
+  passing samples has to end a prism where the surface behind it lies beyond the plane, which only
+  the depth itself can tell; no bound the CPU holds proves it ("Shadow volumes wholly in front or
+  behind, counted": every frame has depth writers with no bound). Not built as a cut.
+- *A scissor or depth bounds per volume*: closed (RENDER_PERF_3 (c): the triangles rasterise only
+  their own area; the depth bounds unit is priced at noise and skips a strip whose pairs were cut).
+- *Volumes in pixels the composites never read*: closed (the count's box is the whole picture on the
+  lamps frames, RENDER_PERF_3 "The shadow chain's passes over the volumes' box"; whole prisms behind
+  every surface over their box hold 0 to 7 % of the rasterised samples and no passing one, above).
+- *Front and back faces that cancel wholly*: the exact pairs' cut takes the shared side quads; the
+  identical triangles of opposite sign left are 3,388 samples on the lamps (RENDER_PERF_3).
+- *Draws against samples*: the one-pixel row saves as much as or more than the volumes not drawn
+  (RENDER_PERF_3), so the cost is the fill, not the draws.
+
+**What is left: prisms that hold no scene point.** A prism adds, at a texel, the winding of the scene
+point there (the surface the depth holds) about the prism: 0 wherever that point lies outside it. So
+a prism that contains no scene point at any texel adds 0 everywhere and can be left out exactly; so
+can its far part beyond the last point it contains (the per-prism form of the extrusion cut above,
+with the true depth). Counted with a CPU rasterizer of the GPU's rules against the depth read back
+at the volumes (the prism compared texel by texel, as drawn whole and as cut or left out; the
+model's whole-strip totals equal the table's above on the two frames it holds, and lavapipe's own
+per-strip passing counts within 2.2 %, the model placing the corners half a texel from the device):
+
+| frame | prisms | drawn: rasterised / passing | each prism at its least exact far cut | the prisms that hold no scene point left out | one cut a strip |
+|---|---:|---|---|---|---|
+| worst-1-1151 | 728 | 218,548,898 / 88,642,870 | 183,213,774 / 79,024,498 (-16.2 % / -10.9 %) | 390 prisms: 181,997,252 / 78,391,436 (-16.7 % / -11.6 %) | 0 / 0 |
+| at-1-952 | 656 | 97,608,164 / 46,126,819 | 39,948,788 / 19,594,155 (-59.1 % / -57.5 %) | 456 prisms: 49,841,904 / 24,030,381 (-48.9 % / -47.9 %) | -0.8 % / +0.1 % |
+| at-1-1196 | 645 | 211,926,784 / 70,948,112 | 129,150,358 / 51,036,772 (-39.1 % / -28.1 %) | 456 prisms: 136,232,840 / 53,973,002 (-35.7 % / -23.9 %) | 0 / 0 |
+
+(The cuts at a 1/32 step of the extrusion; a strip's prisms are cut separately, the pairs between
+them cut again where they still match. One cut for a whole strip, the form that keeps every shared
+quad the same primitive, removes nothing: each strip holds a prism that reaches its receiver.) Most
+of what any exact far cut can take is the prisms that hold no point at all.
+
+**What is built: the measure on the frame, a pricing unit** (`port/render/rd_vol_empty.c`,
+`rd_vol_empty_plan.c`; off by default). The CPU cannot know which prisms are empty without the depth
+the volumes test, and that exists on the GPU after lists 0 to 2. So a strip seen in an earlier
+replay (every vertex byte the same) is recorded when it is drawn again; when the pass that held the
+volumes ends, the volumes' depth is copied into a readback buffer; when the frame slot comes round,
+the CPU marks the prisms that hold no scene point; and a strip with a mask is drawn without them
+(before the exact pairs' cut, the prisms left numbered again so the cut pairs what remains). A
+prism is marked only when it is closed (`rd_vb_closed`) and every texel any of its faces may cover
+(the face grown by `RD_VE_GROW`, one texel, for the device's snap and placement) shows all its
+faces in front of the stored depth or all behind it by `RD_VE_Z_EPS` plus the face's slope over the
+growth; one undecided texel, or two faces disagreeing at one, keeps it. The bench's kept frames are
+replayed unchanged, so there the unit is exact on the frame and prices what an exact choice of
+prisms would save; a moving picture's strips are never seen twice and are drawn whole. Measured on
+lavapipe (the replay tool, `--repeat 6`, the passing samples of the volumes' draws by `--layers`;
+the picture byte for byte the baseline's on all three frames):
+
+| frame | closed prisms | marked | volumes' passing samples | the measure's CPU time (host) |
+|---|---:|---:|---|---:|
+| worst-1-1151 | 364 of 728 | 155 | 88,598,913 to 83,924,955 (-5.3 %) | 160 ms |
+| at-1-952 | 437 of 656 | 254 | 46,217,799 to 33,491,865 (-27.5 %) | 278 ms |
+| at-1-1196 | 236 of 645 | 146 | 70,885,641 to 63,861,081 (-9.9 %) | 441 ms |
+
+The marked prisms are fewer than the empty ones of the count above: half the prisms are open in
+`rd_vb_closed`'s sense (a face too thin for its facing to survive the snap), and the margins keep
+prisms that pass near a surface. The device's price is not measured.
+
+The start-up self-test (`RD_CHECK_VOL_EMPTY`) replays a frame over SCENE with its depth cleared:
+single closed prisms wholly in front of the depth, across it and behind it, with the unit off and
+on (seen, measured through the real depth copy, then drawn with the masks), the count read back:
+the same bytes, the prisms in front and behind left out and those across kept. The sabotage
+(`ICO_RD_VOL_EMPTY=sabotage`) marks every closed prism without reading the depth and must fail. The
+test `rd_vol_empty` holds the CPU's marks against a rasterizer of the GPU's rules at five placements
+of the corners. `ICO_RD_VOL_EMPTY=1` (the tests', the replay tool's and a release candidate's word)
+or the bench's row "v124: the shadow prisms that hold no scene point left out, measured on the
+frame (exact)" turns it on ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+
+The lines: `rd: shadow prisms that hold no scene point: off (...)`, `on (...; self-test passed:
+...)` or `off until its self-test passes (...)`; `rd: shadow prisms that hold no scene point: first
+measure, frame F: S strips, P prisms, C closed, E hold no scene point, T texels visited in M ms
+(reported once)`; `rd: shadow prisms that hold no scene point: first strip drawn without them, frame
+F: E of P prisms, T of N triangles left out (reported once)`; each 10 s where it is on, `window:
+prisms that hold no scene point: D of S strips drawn without some prisms (E prisms, T triangles left
+out); M strips measured`.

@@ -133,11 +133,13 @@ int main(void)
         for (int k = 0; k < RD_TR_ROWS; k++) {
             exact += rd__tr_exact(k);
         }
-        check(exact == 6 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
+        check(exact == 7 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
                   rd__tr_exact(RD_TR_V124_VOL_ZFAIL) && rd__tr_exact(RD_TR_V124_VOL_ZFAIL_AUTO) &&
-                  rd__tr_exact(RD_TR_V124_ZW_LATE) && rd__tr_exact(RD_TR_V124_ZW_EARLY),
-              "the fog by the depth test on and off, the volumes on depth fail and list 0's "
-              "repeats writing nothing the exact rows alone");
+                  rd__tr_exact(RD_TR_V124_ZW_LATE) && rd__tr_exact(RD_TR_V124_ZW_EARLY) &&
+                  rd__tr_exact(RD_TR_V124_VOL_EMPTY),
+              "the fog by the depth test on and off, the volumes on depth fail, list 0's "
+              "repeats writing nothing and the prisms that hold no scene point left out the "
+              "exact rows alone");
         rd__tr_force(RD_TR_V124_TINT);
         check(rd__tr_forced() == RD_TR_V124_TINT && rd__tr_bench_row(), "the tint row in force");
         check(!rd__tr_tint_skip(NULL, &c), "no replay, nothing skipped");

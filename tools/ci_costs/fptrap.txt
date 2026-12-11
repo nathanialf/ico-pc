@@ -1158,6 +1158,9 @@ rd_vis 1.46
 rd_vis_cost 0.09
 rd_vis_hiz 0.15
 rd_vis_hiz_corpus 457.30  # estimate: 227.7 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 2.01
+rd_vol_empty 0.22  # estimate: VOLCUT, never run in CI: 0.11 s local (gcc -O2, the test alone) x 2.01
+rd_vol_empty_sabotage 23.58  # estimate: VOLCUT, never run in CI: rd_volume_zfail_sabotage's line (the renderer started, one small self-test; 0.36 s local)
+rd_vol_empty_selftest 23.10  # estimate: VOLCUT, never run in CI: rd_volume_zfail_selftest's line (the renderer started, one small self-test; 0.37 s local)
 rd_volume_bounds 11.72  # estimate: CUTS16, never run: 5.83 s local (gcc -O2, the test alone) x 2.01
 rd_volume_bounds_fake_sabotage 23.58  # estimate: CUTS16, never run: rd_volume_fs_selftest_sabotage's
 rd_volume_bounds_fake_selftest 23.10  # estimate: CUTS16, never run: rd_volume_fs_selftest's
