@@ -1373,6 +1373,7 @@ rd_zero_cut_selftest 89.60  # estimate: the local lavapipe run's 67.85 s times t
 rd_sheet_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_try_rows 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_price_env 0.00  # estimate: measured 0.001 s locally (standalone), not CI
 rd_vtx_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_pass_order 0.01  # estimate (TRYPASS): measured 0.004 s locally (RelWithDebInfo, standalone), not CI

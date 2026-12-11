@@ -32,6 +32,7 @@
 #include "rd_tex.h"
 #include "rd_upload_late.h"
 #include "rd_why_fake.h"
+#include "rd_price_env.h" /* a release candidate's textures first on OpenGL */
 #include "shader_consts.h"
 #include "texpack.h"
 
@@ -730,12 +731,15 @@ static uint64_t lateTextureBytes(void)
     return total;
 }
 
+static bool texFirstGl(void); /* at the file's end */
+
 uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
 {
     const RhiLimits *lim = rhi_limits();
     s_lateDone = false;
     rd_cpu_mark_begin(RD_CPU_UB_PASSRING); /* the pass ring's push, before (rd_cpu_phase.h) */
-    if (lim->wideBarriers) {
+    /* OpenGL under a release candidate's ICO_RHI_GL_TEXTURES_FIRST=1 too */
+    if (lim->wideBarriers || texFirstGl()) {
         /* v0.11.2's order (rhi.h RhiLimits.wideBarriers, rhi_tile_rule.h: a
            tile-based phone GPU by default but where the device table's
            NARROW_SCOPES holds, or a start after a lost one): the
@@ -1131,4 +1135,35 @@ static void workClear(void)
                 "frame reads before drawing it shows that colour",
                 (unsigned)s_wc.rgb, named, names, temps);
     }
+}
+
+/* ICO_RHI_GL_TEXTURES_FIRST=1 (rd_price_env.h): OpenGL and OpenGL ES take
+ * the wide scopes' order, the texture uploads and the fog's table before the
+ * meshes and the VU pre-pass.  The late order exists for Vulkan's barriers,
+ * which OpenGL has none of; nothing the pre-pass draws reads a texture or
+ * the table (rd_upload_late.h), so either order draws the same bytes.  The
+ * replay tool sets it in any build (rd__upload_tex_first_set), the OpenGL
+ * ES A/B's twin; checked at every replay (the graphics API can change while
+ * the game runs) */
+static int s_texFirstSet = -1; /* -1 the environment's word */
+
+void rd__upload_tex_first_set(bool on)
+{
+    s_texFirstSet = on ? 1 : 0;
+}
+
+static bool texFirstGl(void)
+{
+    static bool s_said;
+    if (!rhi_backend_is_gl(rhi_backend()) ||
+        !(s_texFirstSet < 0 ? rd__price_tex_first() : s_texFirstSet == 1)) {
+        return false;
+    }
+    if (!s_said) {
+        s_said = true;
+        rd__log("ICO_RHI_GL_TEXTURES_FIRST=1: the texture uploads and the fog's table recorded "
+                "before the meshes and the VU pre-pass on OpenGL, the wide scopes' order (the "
+                "same bytes drawn; reported once)");
+    }
+    return true;
 }
