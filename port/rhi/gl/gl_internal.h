@@ -401,6 +401,10 @@ typedef struct GlCmdList {
      * end (gl_cmd.c gl_pass_store_end) */
     uint32_t storeGone;
     uint32_t storeInt; /* of storeGone's colour bits, the integer targets */
+    /* a release candidate's ICO_RHI_GL_L3_DEPTH=invalidate (gl_price.h): the
+       open pass's depth (bit 0) and stencil (bit 1) loaded, and written by a
+       draw of it */
+    uint8_t dsLoaded, dsWritten;
 } GlCmdList;
 
 /* ---------------------------------------------------- deferred deletes
