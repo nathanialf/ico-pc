@@ -210,6 +210,17 @@ int display_pin_skip_text(DisplayTopSkip skip, const DisplayTop *top, int ret, c
    for a cap of 0 or less), so there only the period follows the panel. */
 double display_refresh_pick(int framerate, double sdlHz, double reportedHz);
 
+/* The same with the frame rate pin's own ask (a release candidate's
+   ICO_RD_PANEL_RATE=1, window_display_rate.c): under a number, the
+   reported rate where it is the rate the pin asked (askedHz, 0 none) within
+   DISPLAY_PIN_HONOURED_HZ, so a panel that the ask moved is paced by its own
+   rate (v0.12.4-rc12's Pixel 4 XL: SDL's 90 Hz from the start kept while
+   Android reported 60.00 Hz and the display's refresh read back 16.70 ms);
+   a rate the ask did not name (a touch boost) keeps SDL's as
+   display_refresh_pick; otherwise display_refresh_pick. */
+#define DISPLAY_PIN_HONOURED_HZ 0.5
+double display_refresh_pick_pinned(int framerate, double sdlHz, double reportedHz, int askedHz);
+
 /* The activity's reports as the window last acted on them */
 typedef struct DisplayReportSeen {
     int have;

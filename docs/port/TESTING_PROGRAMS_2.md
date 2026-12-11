@@ -933,6 +933,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/render/test
 
+- `rd_pace_even_rate_test.c` (`rd_pace_even_rate`, CPU): the even cadence's rates per picture time (`rd_pace_even.c`'s plan, take and score) on a 90 and a 60 Hz panel after a 33 ms opening, with a GPU whose clock follows its busy share (a model: up over 90 % busy, down under 80 %, at most 1.34 times slower) and the phone's latch and its spread: pictures shown a second and the content's speed on the glass over the last 10 s of 20 s for GPU times of 18.8, 21.5, 24 and 27.9 ms; with the probe of one refresh fewer, two refreshes at 90 Hz where the GPU fits them at its full clock (44 or more a second, deviation under 0.05), three where it does not (its trials not kept), two at 60 Hz, never shown before the refresh aimed; the sabotage: without the probe three refreshes (under 31 a second) where two fit, which the requirement catches; with the GPU's clock held full, two without the probe.
+- `rd_glass_test.c` (`rd_glass`, CPU), continued from [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md): the on-glass line's pictures replaced for certain (more between two shown pictures than the refreshes between them less one: a gap of one refresh with one between, of two with two, of three with none) and the game's refresh named only where the display's is more than 2 % off it.
 - `rd_release_mali_gate.cmake` (`rd_release_mali_gate`, `_enh`, `_full`: one setting a test on the list's
   first fixture, `-DSETTINGS`, `-DALL=1` for every fixture; `rd_onepass.cmake`, label `mali`): the
   release's defaults on a device without dual-source blending (the Mali's class:

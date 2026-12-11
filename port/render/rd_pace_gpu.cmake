@@ -81,6 +81,23 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_glass COMMAND rd_glass_test)
 endif()
 
+# rd_pace_even_rate_test: CPU only: the even cadence's rates per picture
+# time (rd_pace_even.c's plan, take and score) on 90 and 60 Hz panels with a
+# GPU whose clock follows its busy share: pictures shown a second and the
+# content's speed on the glass per GPU time, its probe of one refresh fewer
+# (ICO_RD_PACE_EVEN_PROBE=1's state) against the cadence without it (the
+# sabotage: three refreshes held where two fit at the full clock)
+add_executable(rd_pace_even_rate_test test/rd_pace_even_rate_test.c rd_pace_even.c)
+target_include_directories(rd_pace_even_rate_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rd_pace_even_rate_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                      ${ICO_PORT_WARNINGS})
+if(NOT WIN32)
+    target_link_libraries(rd_pace_even_rate_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_pace_even_rate COMMAND rd_pace_even_rate_test)
+endif()
+
 # rd_pace_screen_test: CPU only: the screen's refresh (rd_pace_screen.c,
 # rd_pace_screen_live.c): the expected time on the glass, the latch's and
 # the grid's fits (the period measured, not the one reported; off one grid

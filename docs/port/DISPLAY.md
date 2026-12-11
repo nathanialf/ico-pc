@@ -1900,6 +1900,12 @@ rate, so the next log carries it (`port/platform/display_rate.h`, `window_displa
   at 90 Hz, the display's primary range one rate (`[90.00fps 90.00fps]`), where Android's selector
   scores only a focused layer's ExplicitDefault or ExplicitExact vote; the fixed source votes
   ExactOrMultiple ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md), `ICO_RD_PIN_COMPAT`).
+  Later runs on the same phone with the primary range `[0.00fps 90.00fps]` took it, with the fixed
+  source as with the default compatibility: the dump's `Current mode: ... fps=60.00`, the display's
+  refresh read back 16.70 ms. The game paces by the rate SDL read at the start under a number
+  (`display_refresh_pick`), so it kept 90 Hz in its period and its lines while the panel ran at 60
+  (a release candidate's `ICO_RD_PANEL_RATE=1` paces by the reported rate where it is the pin's
+  own ask).
 - Android, Uncapped: the owner's phone (Pixel 10 Pro Fold, a panel offering 60 and 120 Hz)
   ran four Uncapped runs at 120 Hz twice and at 60 Hz twice (the `window: display refresh:` lines),
   because Uncapped asked for nothing and the system chose; at 60 Hz Uncapped was capped at 60 (the

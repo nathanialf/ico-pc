@@ -222,10 +222,12 @@ static void testLine(void)
     CHECK_STR(out,
               "on the glass in 10 s: 2 pictures with a display id, 2 shown with the display's "
               "time, 0 presented with no time back (replaced before shown, or not reported), 1 "
-              "pairs; the display's gaps by refreshes of 8.00 ms: under half 0, 1 0, 2 1, 3 0, 4 "
-              "or more 0; the content's speed on the glass (its step over the display's gap, "
-              "1.00 real time), drawn (the hand-over): mean 1.00 (deviation 0.000), above 1.25 "
-              "0.0 %, above 1.5 0.0 %, below 0.75 0.0 %; by the display's gap: 2 refreshes 1.00 "
+              "pairs; of those with no time back 0 replaced for certain (more between two shown "
+              "pictures than the refreshes between them less one); the display's gaps by "
+              "refreshes of 8.00 ms: under half 0, 1 0, 2 1, 3 0, 4 or more 0; the content's speed "
+              "on the glass (its step over the display's gap, 1.00 real time), drawn (the "
+              "hand-over): mean 1.00 (deviation 0.000), above 1.25 0.0 %, above 1.5 0.0 %, below "
+              "0.75 0.0 %; by the display's gap: 2 refreshes 1.00 "
               "(0.000); against the hand-overs 2.00 (0.000) over 1, against the GPU's ends 1.00 "
               "(0.000) over 1; by the hand-over (drawn): mean 1.00 (deviation 0.000), above 1.25 "
               "0.0 %, above 1.5 0.0 %, below 0.75 0.0 %; by the display's gap: 2 refreshes 1.00 "
@@ -239,6 +241,42 @@ static void testLine(void)
               "over 1, against the GPU's ends 0.50 (0.000) over 1");
     char small[16];
     CHECK(rd_glass_format(&w, small, sizeof small) && strlen(small) == 15);
+    /* the game's refresh named only where the display's is off it */
+    w.pacerRefreshNs = REF + REF / 100u;
+    CHECK(rd_glass_format(&w, out, sizeof out) && strstr(out, "the game paces by") == NULL);
+    w.pacerRefreshNs = 11111111ull;
+    CHECK(rd_glass_format(&w, out, sizeof out) &&
+          strstr(out, "4 or more 0 (the game paces by a refresh of 11.11 ms: not the "
+                      "display's); the content's") != NULL);
+}
+
+/* the pictures with no time back that cannot have been shown (v0.12.4-rc12's
+   Pixel 4 XL in play, mailbox on a 60 Hz panel: 176 of 525 presents with no
+   time back while the 348 shown ones' gaps, 98 of one refresh and 250 of
+   two, covered the block's 600 refreshes): between two pictures shown k
+   refreshes apart, more than k - 1 others were replaced */
+static void testReplacedSure(void)
+{
+    RdGlassWindow w;
+    memset(&w, 0, sizeof w);
+    const RdGlassPic a = pic(1, 10, 0.25f, 0.25f, 0.25f, 100.0, 130.0);
+    const RdGlassPic b = pic(3, 10, 0.75f, 0.75f, 0.5f, 108.0, 146.0);  /* 1 between */
+    const RdGlassPic c = pic(6, 11, 0.25f, 0.25f, 0.25f, 116.0, 162.0); /* 2 between, k 2 */
+    const RdGlassPic d = pic(7, 11, 0.75f, 0.75f, 0.5f, 124.0, 178.0);  /* none between */
+    CHECK(rd_glass_pair(&w, &a, 1000 * MS, &b, 1008 * MS, REF));        /* k 1: 1 replaced */
+    CHECK(w.replacedSure == 1u);
+    CHECK(rd_glass_pair(&w, &b, 1008 * MS, &c, 1024 * MS, REF)); /* k 2: 2 between, room 1 */
+    CHECK(w.replacedSure == 2u);
+    CHECK(rd_glass_pair(&w, &c, 1024 * MS, &d, 1048 * MS, REF)); /* k 3, none between */
+    CHECK(w.replacedSure == 2u);
+    /* no refresh known: nothing judged */
+    RdGlassWindow z;
+    memset(&z, 0, sizeof z);
+    CHECK(rd_glass_pair(&z, &a, 1000 * MS, &b, 1008 * MS, 0) && z.replacedSure == 0u);
+    RdGlassWindow m;
+    memset(&m, 0, sizeof m);
+    rd_glass_merge(&m, &w);
+    CHECK(m.replacedSure == 2u);
 }
 
 /* the screen's rule: its alpha a fifth measure, its prediction scored at
@@ -310,6 +348,7 @@ int main(void)
     testMerge();
     testJoin();
     testLine();
+    testReplacedSure();
     testScreen();
     if (failures) {
         printf("rd_glass_test: %d failures\n", failures);

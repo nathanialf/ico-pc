@@ -395,3 +395,12 @@ int display_report_new(DisplayReportSeen *s, double hz, int modes)
     s->modes = modes;
     return 1;
 }
+
+double display_refresh_pick_pinned(int framerate, double sdlHz, double reportedHz, int askedHz)
+{
+    if (framerate > 0 && askedHz > 0 && reportedHz > 1.0 && reportedHz <= 1000.0 &&
+        fabs(reportedHz - (double)askedHz) <= DISPLAY_PIN_HONOURED_HZ) {
+        return reportedHz;
+    }
+    return display_refresh_pick(framerate, sdlHz, reportedHz);
+}
