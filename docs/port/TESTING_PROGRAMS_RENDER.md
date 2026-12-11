@@ -174,6 +174,17 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the start-up set and every merge build (the self-test's four kept, 14 after the start with the
   merge on), a start on OpenGL with the pre-pass asked for, with the merge off, with the pre-pass
   off and on Vulkan, and the flag false outside a module (`rd_later`).
+- `rd_gl_lean_test.c` (`rd_gl_lean`; `rd_gl_lean.cmake`, CPU): which lean entries made under
+  Vulkan OpenGL and OpenGL ES make too (`port/render/rd_gl_lean.c`,
+  [RENDER_PERF_4.md](RENDER_PERF_4.md#the-lean-entries-on-opengl-and-opengl-es)): `ICO_RD_GL_LEAN`'s words (`paste`, `volumes`, `composites`, `all`,
+  `none`, comma-separated, an unknown word ignored); Vulkan every unit, OpenGL and OpenGL ES the
+  glow's paste alone outside a release candidate's build whatever the word, the word's units added
+  inside one, none for `none`; Direct3D none.
+- `rd_paste_spec_gl`, `rd_paste_spec_gles` (labels gl; gl and gles; `rd_paste_spec_ab.cmake`): the
+  glow's paste by `fx_paste_ps` on OpenGL (`lists/paste_spec.txt`) and on OpenGL ES 3.2 on
+  llvmpipe (`lists/paste_spec_gles.txt`: `fx-lamps-novolume` with the cull off, one fixture), at
+  the phone's setting: `ICO_RD_PASTE_SPEC=0` against `=1`, every PNG the same bytes, arm 1 on with
+  its self-test passed, the declared `paste_spec_seen` and `paste_spec_taken` shown.
 - `rd_gles_plan_test.c` (`rd_gles_plan`; `rd_gles.cmake`, CPU): OpenGL ES's start-up shader set
   (`rd__shader_plan_walk`, [PIPELINES.md](PIPELINES.md#opengl-es)) with the ES profile's limits and
   the plain and native draws asked, with and without dual-source blending: every name asked for in

@@ -43,7 +43,9 @@
  *
  * Where: every class under Vulkan whose self-test passes, single-sampled
  * passes alone (the MSAA epoch keeps sprite_ps: its count is not in the
- * self-test).  OpenGL and Direct3D keep sprite_ps (said once).  The two
+ * self-test).  OpenGL and OpenGL ES under a release candidate's
+ * ICO_RD_GL_LEAN=volumes alone (rd_gl_lean.h: a price, not measured there
+ * yet); Direct3D keeps sprite_ps (said once).  The two
  * keys of each Z test (INCR and DECR) are in the start-up set beside
  * sprite_ps's (rd__volume_fs_keys).
  *
@@ -75,7 +77,7 @@ extern "C" {
 enum {
     RD_VOLUME_FS_WHY_NONE = 0, /* drawn by date_clear_ps */
     RD_VOLUME_FS_WHY_OFF,      /* ICO_RD_VOLUME_FS=0, or the build's default 0 */
-    RD_VOLUME_FS_WHY_BACKEND,  /* not Vulkan, no device or no date_clear_ps module */
+    RD_VOLUME_FS_WHY_BACKEND,  /* not offered (rd_gl_lean.h), no device or no date_clear_ps */
     RD_VOLUME_FS_WHY_TEST,     /* its self-test failed or has not run */
     RD_VOLUME_FS_WHY_MSAA,     /* a multisampled pass (the MSAA epoch) */
     RD_VOLUME_FS_WHY_PIPE,     /* its pipeline not made */
@@ -88,8 +90,8 @@ const char *rd__volume_fs_why_text(int why);
  * the environment, else parses env */
 int rd__volume_fs_env(const char *env);
 
-/* The gate, pure: wanted (the switch or the default), offered (a Vulkan
- * device with date_clear_ps's module), test (0 not run, 1 passed, 2
+/* The gate, pure: wanted (the switch or the default), offered (a device
+ * with date_clear_ps's module on a backend that takes it), test (0 not run, 1 passed, 2
  * failed), samples (the pass's, 0 or 1 single-sampled); the reason, NONE
  * when the volume draw may take date_clear_ps */
 int rd__volume_fs_why(int wanted, int offered, int test, uint32_t samples);

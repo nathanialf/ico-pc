@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "attempt_ledger.h"
+#include "rd_gl_lean.h"
 #include "rd_paste_spec.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -29,7 +30,7 @@
 static const char *const kWhy[RD_PASTE_SPEC_WHY_COUNT] = {
     [RD_PASTE_SPEC_WHY_NONE] = "drawn by fx_paste_ps",
     [RD_PASTE_SPEC_WHY_OFF] = "off (ICO_RD_PASTE_SPEC=0 or the build's RD_PASTE_SPEC_DEFAULT 0)",
-    [RD_PASTE_SPEC_WHY_MODULE] = "no fx_paste_ps module (made under Vulkan alone)",
+    [RD_PASTE_SPEC_WHY_MODULE] = "no fx_paste_ps module (Direct3D, or none in the table)",
     [RD_PASTE_SPEC_WHY_TEST] = "its self-test has not passed",
     [RD_PASTE_SPEC_WHY_KEY] = "not the start-up set's key (a depth, another format or blend, "
                               "a multisampled pass)",
@@ -237,8 +238,8 @@ static void stateNote(void)
     } else if (!g_rd.fs[RD_FS_FX_PASTE].id) {
         snprintf(line, sizeof(line), "off (%s): %s", how,
                  !g_rd.hasDevice ? "no device"
-                 : rhi_backend() != RHI_BACKEND_VULKAN
-                     ? "fx_paste_ps is made under Vulkan alone; fx_frame_ps draws the paste"
+                 : !rd__gl_lean_backend(RD_GL_LEAN_PASTE)
+                     ? "fx_paste_ps is not made on this backend; fx_frame_ps draws the paste"
                      : "no fx_paste_ps module in the shader table");
     } else if (s_ps.test == 1) {
         snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_ps.words);
@@ -265,8 +266,9 @@ void rd__paste_spec_init(void)
     g_rd.fs[RD_FS_FX_PASTE] = (RhiShader){0};
     memset(&s_ps, 0, sizeof(s_ps));
     s_ps.env = rd__paste_spec_env(NULL);
-    /* Vulkan alone (fx_blur4_ps's rule): the other backends keep fx_frame_ps */
-    if (g_rd.hasDevice && rhi_backend() == RHI_BACKEND_VULKAN && s_ps.env != 0 &&
+    /* Vulkan, OpenGL and OpenGL ES (rd_gl_lean.h: the ES draw clock's paste
+     * by fx_frame_ps); Direct3D keeps fx_frame_ps */
+    if (g_rd.hasDevice && rd__gl_lean_backend(RD_GL_LEAN_PASTE) && s_ps.env != 0 &&
         g_rd.fs[RD_FS_FX_FRAME].id && ico_find_shader(RD_PASTE_SPEC_NAME)) {
         g_rd.fs[RD_FS_FX_PASTE] = rd__make_shader(RD_PASTE_SPEC_NAME);
     }

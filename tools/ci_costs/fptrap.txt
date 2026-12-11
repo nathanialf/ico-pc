@@ -681,6 +681,7 @@ rd_fx_straight 0.01
 rd_fx_straight_ab 924.17  # estimate: rd_fx_blend_ab x 1.67 (5 fixtures against 3, four settings; not run here)
 rd_fx_straight_sabotage 840.83  # estimate: rd_fx_blend_sabotage x 1.67 (5 fixtures against 3, two settings; not run here)
 rd_gl42_ab 54.25  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
+rd_gl_lean 0.00  # estimate: a CPU unit test, 0.001 s standalone on the build host (ESGPU, not run in CI)
 rd_gles_ab 81.38  # estimate: rd_gl42_ab's line x 1.5 (three fixtures to its two; 38.9 s local with a warm shader cache), not yet in CI
 rd_glass 0.00
 rd_glow_band 0.00
@@ -891,6 +892,7 @@ rd_passring 0.00
 rd_paste_spec 0.00
 rd_paste_spec_ab 422.48  # estimate: 210.4 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
 rd_paste_spec_gl 289.43  # estimate: 144.1 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
+rd_paste_spec_gles 36.18  # estimate: rd_paste_spec_gl's line / 8 (one fixture of its eight, one setting; ESGPU, not run here)
 rd_paste_spec_sabotage 336.33  # estimate: 167.5 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
 rd_perf 55.40
 rd_perf_attachment 84.96

@@ -35,9 +35,10 @@
  * bilinear, CLAMP and REPEAT, TCC and FBA both ways and every TFX.  Any
  * difference keeps fx_frame_ps for the run.
  *
- * Where: every class under Vulkan where the self-test passes (the same draw
- * with a leaner shader: no new kind of GPU work); the module is made on
- * Vulkan alone (OpenGL and Direct3D keep fx_frame_ps, said once).  The
+ * Where: every class under Vulkan, OpenGL and OpenGL ES where the
+ * self-test passes (the same draw with a leaner shader: no new kind of GPU
+ * work; rd_gl_lean.h says why OpenGL ES takes it); Direct3D keeps
+ * fx_frame_ps (said once).  The
  * MSAA epoch never draws the paste by the fx plan (rd_fx_plan.c), so the
  * paste has no multisampled form.  One pipeline key, in the start-up set
  * wherever the module is made (rd__paste_spec_keys).
@@ -81,7 +82,7 @@ extern "C" {
 enum {
     RD_PASTE_SPEC_WHY_NONE = 0, /* drawn by fx_paste_ps */
     RD_PASTE_SPEC_WHY_OFF,      /* ICO_RD_PASTE_SPEC=0, or the build's default 0 */
-    RD_PASTE_SPEC_WHY_MODULE,   /* no module: not Vulkan, or the table has none */
+    RD_PASTE_SPEC_WHY_MODULE,   /* no module: Direct3D, or the table has none */
     RD_PASTE_SPEC_WHY_TEST,     /* its self-test failed or has not run */
     RD_PASTE_SPEC_WHY_KEY,      /* not the start-up set's key (depth, format, blend, samples) */
     RD_PASTE_SPEC_WHY_FLAGS,    /* a flag fx_paste_ps holds otherwise */
@@ -127,7 +128,7 @@ bool rd__paste_spec_on(void);
  * the self-test), -1 the environment's and the default again */
 void rd__paste_spec_force(int v);
 
-/* rd_lamps.c rd__lamps_init / rd__lamps_shutdown: the module made (Vulkan)
+/* rd_lamps.c rd__lamps_init / rd__lamps_shutdown: the module made (Vulkan, OpenGL)
  * and the run's state; the module destroyed */
 void rd__paste_spec_init(void);
 void rd__paste_spec_shutdown(void);

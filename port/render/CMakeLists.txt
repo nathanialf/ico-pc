@@ -3668,6 +3668,8 @@ include(rd_plain_path.cmake)
 include(rd_native.cmake)
 # one picture on the GPU at a time on the timeline semaphore and the fence sync (rd_one_gpu_test.c)
 include(rd_one_gpu.cmake)
+# the lean entries made under Vulkan that OpenGL and OpenGL ES make too (rd_gl_lean.c)
+include(rd_gl_lean.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)
