@@ -66,7 +66,11 @@
  *   RD_TR_V124_VOL_ZFAIL_AUTO the same for the strips whose last measured
  *                    failing samples are fewer than their passing ones
  *                    (Vulkan's precise occlusion queries; elsewhere none)
- */
+ *   RD_TR_V124_COMP_BOX the shadow composites drawn only over the last
+ *                    measured shadow box plus a margin (rd_comp_box.h: the
+ *                    count read back one picture or more late; not exact
+ *                    where a shadow leaves that box); counts the composites
+ *                    cut */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -94,6 +98,7 @@ enum {
     RD_TR_V124_PASTE_CRACK,
     RD_TR_V124_VOL_ZFAIL,      /* rd_volume_zfail.c */
     RD_TR_V124_VOL_ZFAIL_AUTO, /* rd_volume_zfail.c */
+    RD_TR_V124_COMP_BOX,       /* rd_comp_box.c */
     RD_TR_ROWS
 };
 

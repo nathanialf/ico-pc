@@ -392,7 +392,12 @@ and the sign swapped (the same stencil, exact; behind its start-up self-test, wh
 candidate runs for them), every such strip, or those whose last measured failing samples were
 fewer than their passing ones (Vulkan's occlusion queries; elsewhere none); each adds 1 to the
 replaced count a strip so drawn and logs `rd: shadow volumes on depth fail: ...`
-([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)). The plain "list 3: the three shadow composites not drawn (priced)" row is the cost split's
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)). "the shadow
+composites over the last shadow box (priced: the picture can change)", offered where list 3 has
+actions: the levels' and composites' box cut to the box of the count read back a frame slot
+earlier plus 8 GS pixels; it adds 1 a count so cut and logs once `rd: shadow composites over the
+last shadow box: on (...)` (not exact: [RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-composites-over-the-last-shadow-box)).
+The plain "list 3: the three shadow composites not drawn (priced)" row is the cost split's
 (above).
 
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene

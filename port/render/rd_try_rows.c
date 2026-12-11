@@ -40,6 +40,8 @@ static const char *const k_names[RD_TR_ROWS] = {
     [RD_TR_V124_VOL_ZFAIL_AUTO] =
         ("v124: the shadow volumes counted on depth fail: the strips the count favours "
          "(priced)"),
+    [RD_TR_V124_COMP_BOX] =
+        "v124: the shadow composites over the last shadow box (priced: the picture can change)",
 };
 
 static struct {
@@ -162,6 +164,7 @@ bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
         return above && listActions[7] != 0u;
     case RD_TR_V124_VOL_ZFAIL: /* the shadow: list 3 */
     case RD_TR_V124_VOL_ZFAIL_AUTO:
+    case RD_TR_V124_COMP_BOX:
         return listActions[3] != 0u;
     default:
         return false;

@@ -692,6 +692,32 @@ M (W samples written on depth pass, X on depth fail by the estimate)`; under `co
 volumes on depth fail: measured strip K of a replay: P passing, R rasterised (...), F failing;
 drawn on depth pass; N prisms, every one closed|some open|not Shadow.c's`.
 
+## The shadow composites over the last shadow box
+
+**The idea** (a candidate of the shadow's review): the count and its composites are drawn over
+the volumes' box (`rd_shadow_box.c`), the volumes' triangles' extent, which on the lamps frames
+is the whole picture. The box of the count's non-zero texels is smaller, but it is known only
+after the count is drawn, on the GPU. A box from the volumes' triangles of an earlier picture
+cannot be smaller than this picture's own (it is the same rule), so the measured box has to be
+read back.
+
+**What is built** (`port/render/rd_comp_box.c`, `rd_comp_box.h`; a release candidate's pricing
+unit, not exact). After the count's one draw its target is copied into a readback buffer of the
+frame slot; when the slot comes round the box of its non-zero texels is read, and the next count's
+box for the levels and the composites is cut to it grown by `RD_CB_MARGIN` (8) GS pixels each
+side. The count itself is still drawn whole, so every read box is the true one and the pictures
+whose shadow left the box they were cut to are counted (those pictures differ). Off everywhere;
+`ICO_RD_COMP_BOX=prev` in a release candidate's build turns it on in play, and the bench's row
+"v124: the shadow composites over the last shadow box (priced: the picture can change)" in any
+build. Only where the count is drawn by the one draw.
+
+The lines: `rd: shadow composites over the last shadow box: on (...): the count's box ... cut to
+... (not exact where a shadow leaves it; reported once)`, `rd: shadow composites over the last
+shadow box: a shadow outside the box its picture was cut to, frame F: ... (that picture differs;
+reported once)`, and each 10 s `window: composites over the last shadow box: B of P counts cut to
+the last box (A % of the volumes' box's GS pixels), D with the shadow outside the box they were
+cut to (those pictures differ), M read`.
+
 ## The units held back on Mali
 
 The owner's question before a release: from how Mali phones (and the weaker Adrenos) failed

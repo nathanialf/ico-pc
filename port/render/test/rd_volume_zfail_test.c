@@ -1,8 +1,10 @@
 /* rd_volume_zfail_test.c: the shadow volumes counted where the depth test
- * fails (port/render/rd_volume_zfail.c).
+ * fails (port/render/rd_volume_zfail.c) and the shadow composites over the
+ * last shadow box's pure parts (port/render/rd_comp_box.c).
  *
  * cpu: the words (ICO_RD_VOLUME_ZFAIL 0, 1, auto, sabotage, count,
- * unset), the bench's rows' modes; then 300 random strips on a CPU rasterizer
+ * unset; ICO_RD_COMP_BOX prev), the bench's rows' modes, the box of a read-back
+ * count and its inside test; then 300 random strips on a CPU rasterizer
  * with the GPU's rules (corners snapped at 0.5x to 3.75x, one owner a
  * shared edge, GEQUAL against a stored depth across the volumes, INCR /
  * DECR mod 64): every strip rd_vb_plan finds closed (mixed winding, the
@@ -21,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_comp_box.h"
 #include "rd_try_rows.h"
 #include "rd_volume_bounds_plan.h" /* rd_vb_prism, rd_vb_plan */
 #include "rd_volume_pairs_plan.h"  /* rd_vp_cut */
@@ -68,9 +71,31 @@ static void testWords(void)
     CHECK(rd__volume_zfail_mode() == RD_VZF_ALL);
     rd__tr_force(RD_TR_V124_VOL_ZFAIL_AUTO);
     CHECK(rd__volume_zfail_mode() == RD_VZF_AUTO);
+    rd__tr_force(RD_TR_V124_COMP_BOX);
+    CHECK(rd__comp_box_on());
     rd__tr_force(-1);
     CHECK(rd__volume_zfail_mode() == (RD_VOLUME_ZFAIL_DEFAULT ? RD_VZF_ALL : RD_VZF_OFF));
     CHECK(!rd__volume_zfail_want()); /* no device, no self-test */
+    CHECK(rd__comp_box_parse("prev") == 1);
+    CHECK(rd__comp_box_parse("1") == 0 && rd__comp_box_parse("") == 0 &&
+          rd__comp_box_parse(NULL) == 0);
+
+    /* the box of a read-back count: a row pitch wider than the image */
+    enum { W = 20, H = 9, PITCH = 96 };
+
+    static uint8_t px[PITCH * H];
+    memset(px, 0, sizeof(px));
+    RdSbBox b = rd__comp_box_scan(px, W, H, PITCH);
+    CHECK(b.empty);
+    px[3 * PITCH + 7 * 4 + 2] = 1;  /* (7,3) */
+    px[6 * PITCH + 2 * 4 + 0] = 9;  /* (2,6) */
+    px[4 * PITCH + 19 * 4 + 3] = 4; /* (19,4) */
+    px[8 * PITCH + 21 * 4] = 7;     /* past the image in the pitch: not read */
+    b = rd__comp_box_scan(px, W, H, PITCH);
+    CHECK(!b.empty && b.x0 == 2 && b.x1 == 19 && b.y0 == 3 && b.y1 == 6);
+    const RdSbBox in = {2, 3, 19, 6, 0}, small = {3, 3, 19, 6, 0}, none = {0, 0, 0, 0, 1};
+    CHECK(rd__comp_box_inside(b, in) && !rd__comp_box_inside(b, small));
+    CHECK(rd__comp_box_inside(none, small) && !rd__comp_box_inside(b, none));
 }
 
 /* ------------------------------------------------------------ a strip */
