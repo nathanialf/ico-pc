@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "display_rate.h"
 
 #ifdef __ANDROID__
@@ -35,6 +36,10 @@ static DisplayReportSeen s_seen;
 static int s_pinFramerate;
 /* the same for window_display_refresh_hz on any thread */
 static SDL_AtomicInt s_rowFramerate;
+#endif
+
+#ifdef __ANDROID__
+static int pin_compat_default(void); /* at the file's end */
 #endif
 
 static double run_seconds(void)
@@ -179,6 +184,16 @@ void window_display_rate_line(SDL_Window *window)
     display_rate_text(&s_watch, s_w, s_h, s_name, run_seconds(), line, sizeof line);
     fprintf(stderr, "window: %s\n", line);
 #ifdef __ANDROID__
+    if (pin_compat_default()) {
+        /* the switch's run reads whether the panel moved: under a number
+           the line above is SDL's rate, which a panel switch does not
+           change (display_refresh_pick) */
+        fprintf(
+            stderr,
+            "window: display refresh as Android reports it: %.2f Hz (ICO_RD_PIN_COMPAT=default, "
+            "a release candidate's switch)\n",
+            (double)ico_android_display_hz(NULL, NULL, NULL));
+    }
     /* Uncapped's ask again: a mode list, a focus or a size that changed
        without a call of the pin (nothing is called when nothing changed) */
     if (s_pinFramerate < 0) {
@@ -241,7 +256,10 @@ static int pin_call(void *nw, float rate, int seamlessOnly, const char **call)
 {
     const SetRateStrategyFn withStrategy = s_withStrategy;
     const SetRateFn plain = s_plain;
-    const int8_t compat = rate > 0.0f ? COMPAT_FIXED_SOURCE : COMPAT_DEFAULT;
+    /* fixed source, or the default compatibility under a release
+       candidate's ICO_RD_PIN_COMPAT=default */
+    const int8_t compat =
+        rate > 0.0f && !pin_compat_default() ? COMPAT_FIXED_SOURCE : COMPAT_DEFAULT;
 
     /* only a seamless switch: a mode change that blinks the screen is not
        asked for */
@@ -396,3 +414,34 @@ void window_display_rate_stop(SDL_Window *window)
         s_watching = 0;
     }
 }
+
+#ifdef __ANDROID__
+/* A release candidate's ICO_RD_PIN_COMPAT=default: the pin's ask made with
+   ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT instead of FIXED_SOURCE.
+   The Pixel 4 XL's system kept the panel at 90 Hz with the 60 Hz ask in
+   place (its surfaceflinger dump: the layer's vote "60.00fps
+   ExactOrMultiple OnlySeamless", the primary range [90 90]); Android 12's
+   refresh rate selector lets only a focused layer's ExplicitDefault or
+   ExplicitExact vote score a rate outside a primary range of one rate, and
+   FIXED_SOURCE votes ExactOrMultiple.  The run says whether the panel then
+   moves (the 10 s "display refresh as Android reports it" line).  Said
+   once.  0 in a release (ICO_RC_TOOLS off) and off Android */
+static int pin_compat_default(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    static int s_on = -1; /* the main thread's */
+    if (s_on < 0) {
+        const char *e = getenv("ICO_RD_PIN_COMPAT");
+        s_on = e != NULL && strcmp(e, "default") == 0 ? 1 : 0;
+        if (s_on) {
+            fprintf(stderr, "window: frame rate pin: ICO_RD_PIN_COMPAT=default (a release "
+                            "candidate's switch): each ask made with the default compatibility, "
+                            "not as a fixed source\n");
+        }
+    }
+    return s_on;
+#else
+    return 0;
+#endif
+}
+#endif

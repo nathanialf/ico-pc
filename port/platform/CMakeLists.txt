@@ -253,6 +253,10 @@ endif()
 # read as the presents behind falls under (the sabotage); the phone's own
 # first-room play times under OpenGL ES (G 21.9, C 14.6 and 15.6, S 6.6): 0.95
 # of the same, the rule the phone ran (that reading) under it
+# the phone in play at Frame rate 60 on 90 and 60 Hz (G 18.4 to 22.4): the
+# shown pictures' refreshes on screen and the content's speed on the glass;
+# at 90 Hz a mix of one and two refreshes and an uneven speed (the owner's
+# judder report), asserted as found
 # settle_size: the window's size at start settled before the renderer
 # (settle_size.c): the Pixel 4 XL's two first reads (3040x1286 then 3040x1440,
 # and 3040x1440 at once) settle at the display's size; a window kept smaller
@@ -274,6 +278,8 @@ endforeach()
 # display_rate.c rounds a rate with floor: the math library where it is separate
 if(UNIX)
     target_link_libraries(display_rate_test PRIVATE m)
+    # pace_rate's speed on the glass: sqrt
+    target_link_libraries(pace_rate_test PRIVATE m)
 endif()
 # diag_test's own link map beside it: its crash cases check the symbol
 # lines against it, as a player's ico_pc.map is read beside ico_pc

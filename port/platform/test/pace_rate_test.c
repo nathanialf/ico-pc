@@ -85,6 +85,7 @@
  * must not hold the further presents at the whole period: 0.9 of the
  * lower of the rate asked, 1000 / G and (2P - S) / C a frame.
  */
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -159,6 +160,13 @@ typedef struct Run {
                                 the GPU would run dry before their reads could end */
     unsigned runFrames,
         runPresents; /* Load.keepCycle: the frames of the loads and their presents */
+    /* the display (Load.grid): the shown pictures' times on screen in
+       refreshes (1, 2, 3, 4 or more), and the content's speed on the glass,
+       its step (the present's moment, where the present clock samples the
+       alpha) over the time between the two refreshes that showed it and
+       the picture before (1.00 real time): mean and deviation */
+    unsigned onScreen[4];
+    double speedMean, speedDev;
 } Run;
 
 /* a cell's check, named: "FAIL <what>: <cell>" */
@@ -400,6 +408,11 @@ static Run run_timer(const Load *L)
     PaceWake wk; /* the pacer's wake, measured as window_present.c measures it */
     PaceRtTyp tReads, tWhole, tCpu, tInterp, tSub, tKeep;
     Run r;
+    /* the display's pairs (Load.grid): the picture last done by its refresh
+       (its refresh and moment), the last shown one's, the speeds' sums */
+    uint64_t candVb = 0, candPost = 0, shownVb = 0, shownPost = 0;
+    double spSum = 0.0, spSum2 = 0.0;
+    unsigned spN = 0;
     uint64_t presentEst = 0, t = 0, paceEnd = 0, prevEnd = 0, nextPresent = 0, gpuFree = 0;
     uint64_t subFree = 0, gpuNsMed = 0, handCost = 0, shift = 0, tWarm = 0, lastShown = 0;
     uint64_t latSum = 0, lastVblank = 0, gpuSum = 0, idleSum = 0, keepIdle = 0, keepLate = 0;
@@ -730,6 +743,26 @@ static Run run_timer(const Load *L)
 
                 r.shown += !L->grid || vb != lastVblank ? 1u : 0u;
                 lastVblank = vb;
+                if (vb != candVb) {
+                    /* the picture before was the last done by its refresh:
+                       shown there, paired with the shown one before it */
+                    if (candVb != 0 && shownVb != 0) {
+                        const uint64_t n = candVb - shownVb;
+                        const double sp =
+                            (double)(candPost - shownPost) / ((double)n * (double)refresh);
+
+                        r.onScreen[n >= 4u ? 3u : n - 1u]++;
+                        spSum += sp;
+                        spSum2 += sp * sp;
+                        spN++;
+                    }
+                    if (candVb != 0) {
+                        shownVb = candVb;
+                        shownPost = candPost;
+                    }
+                    candVb = vb;
+                }
+                candPost = p->post; /* a later one done by the same refresh replaces it */
                 r.presents++;
                 gpuSum += p->gpuNs;
                 if (lastShown != 0 && nivl < NIVL) {
@@ -791,6 +824,10 @@ static Run run_timer(const Load *L)
     r.keepIdleMs = (double)keepIdle / 1e6 / secs;
     r.keepIdleEachMs = keeps != 0 ? (double)keepIdle / 1e6 / keeps : 0.0;
     r.keepLateMs = keepLateN != 0 ? (double)keepLate / 1e6 / keepLateN : 0.0;
+    if (spN != 0) {
+        r.speedMean = spSum / spN;
+        r.speedDev = sqrt(fmax(0.0, spSum2 / spN - r.speedMean * r.speedMean));
+    }
     finish(&r, nivl, latSum);
     return r;
 }
@@ -1926,8 +1963,70 @@ static void testPhoneEsPlay(void)
          "OpenGL ES, the phone's play");
 }
 
+/* The Pixel 4 XL in play at Frame rate 60 (the owner's report of a slight
+   judder while steering the camera; rc11's first room in play: 53.5
+   pictures a second, the CPU's present returns 18.6 to 18.9 ms apart, the
+   GPU's work 18.4 ms a picture, a 90 Hz panel).  The phone's slots as
+   testPhoneSlots runs them, NTSC, a mailbox display showing each picture
+   at the first refresh after its GPU end.  The pictures are paced on the
+   CPU's clock and their content is the present clock's moment (the
+   alpha's sample), not the refresh that shows them: where the gap (16.7
+   ms, or the GPU's slower time) is no whole number of refreshes, the
+   pictures stay on screen one and two refreshes in a mix while their
+   content steps evenly, so the content's speed on the glass (its step over
+   the time on screen) swings picture to picture.  Asserted where the
+   phone ran (90 Hz, G 18.4 and 19 ms): both one and two refreshes are
+   common and the speed's deviation is over JUDDER_DEV_SEEN, what the
+   on-glass line (ICO_RD_GLASS_PACED=1 on a release candidate) is to
+   measure on the phone; the 60 Hz panel (the frame rate pin's ask, which
+   the phone's system did not take) and G 20.5 and 22.4 ms printed beside.
+   No design is asserted: the model with every picture held to two
+   refreshes on the display's own grid still swung the speed (0.16 at G
+   18.4) while the content was the present's moment, so an even cadence
+   needs the content drawn for the refresh that shows it as well
+   (port/render/rd_pace_even.h, rd_pace_screen.h: pictures as made only). */
+#define JUDDER_DEV_SEEN 0.3
+
+static void testPhoneJudder(void)
+{
+    static const double gs[] = {18.4, 19.0, 20.5, 22.4};
+    static const uint64_t refreshes[] = {11111111ull, 16666667ull};
+
+    for (unsigned f = 0; f < 2; f++) {
+        for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
+            Load L = {8.1,   0.3, 11.0, 0.1,          gs[i], false, false, 40.0,  NTSC,
+                      false, 0.0, 0u,   refreshes[f], 0.25,  false, true,  false, true,
+                      1.0,   0.0, 0.0,  false,        0.0,   0.0,   0.0,   0.0,   false,
+                      false, 0u,  0u,   false,        0u,    0.0,   false};
+            char name[160];
+            Run r;
+            unsigned all;
+
+            s_rng = 4242u;
+            s_wake = 2025u;
+            r = run_timer(&L);
+            all = r.onScreen[0] + r.onScreen[1] + r.onScreen[2] + r.onScreen[3];
+            snprintf(name, sizeof name, "the phone in play, NTSC %.0f Hz Frame rate 60 G %.1f",
+                     1e9 / (double)refreshes[f], gs[i]);
+            printf("%s: shown %5.1f a second; on screen 1 refresh %u, 2 %u, 3 %u, 4 or more %u; "
+                   "the content's speed on the glass %.3f (deviation %.3f); the game %5.2f\n",
+                   name, r.shownFps, r.onScreen[0], r.onScreen[1], r.onScreen[2], r.onScreen[3],
+                   r.speedMean, r.speedDev, r.gameFps);
+            cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+            cell(r.resyncs == 0, "no lag dropped", name);
+            cell(all > 0, "pictures shown and paired", name);
+            if (f == 0 && gs[i] < 20.0) {
+                cell(r.onScreen[0] > all / 5u && r.onScreen[1] > all / 5u &&
+                         r.speedDev > JUDDER_DEV_SEEN,
+                     "one and two refreshes in a mix, the speed uneven", name);
+            }
+        }
+    }
+}
+
 int main(void)
 {
+    testPhoneJudder();
     testPhoneGl();
     testPhoneEsPlay();
     testPhoneFade();

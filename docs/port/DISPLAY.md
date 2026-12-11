@@ -1895,7 +1895,11 @@ rate, so the next log carries it (`port/platform/display_rate.h`, `window_displa
   (`display_pin_surface`) and asks again: `window: frame rate pin: asked again for a new surface:
   60 Hz (fixed source; the Frame rate row is 60) with <call>: returned 0`. A new surface with no
   rate wanted asks and says nothing. Nothing runs on any other platform. It is a hint to the system's refresh rate governor: it does not
-  change the game's own pacing, and nothing about it is measured on a device yet.
+  change the game's own pacing. The Pixel 4 XL (Android 12) did not take it: in play its
+  surfaceflinger dump shows the layer's `60.00fps ExactOrMultiple OnlySeamless` vote and the panel
+  at 90 Hz, the display's primary range one rate (`[90.00fps 90.00fps]`), where Android's selector
+  scores only a focused layer's ExplicitDefault or ExplicitExact vote; the fixed source votes
+  ExactOrMultiple ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md), `ICO_RD_PIN_COMPAT`).
 - Android, Uncapped: the owner's phone (Pixel 10 Pro Fold, a panel offering 60 and 120 Hz)
   ran four Uncapped runs at 120 Hz twice and at 60 Hz twice (the `window: display refresh:` lines),
   because Uncapped asked for nothing and the system chose; at 60 Hz Uncapped was capped at 60 (the
