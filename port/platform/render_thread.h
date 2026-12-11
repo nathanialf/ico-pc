@@ -97,6 +97,9 @@ bool ico_render_thread_wait_idle(uint64_t untilNs);
    far its ends moved, 0: not moved) */
 void ico_render_thread_note_fill(uint64_t waitNs, bool late);
 void ico_render_thread_note_fix(uint64_t fixNs);
+/* The pipe's newer GPU end pulled back at an idle ask (pace_policy.h
+   pace_rt_pipe_cap_ns; 0 counts nothing), for the step rule's 10 s line */
+void ico_render_thread_note_cap(uint64_t capNs);
 /* The longest picture handed over since the last call whose own reads (its
    reads less their waits) ran over 7/4 of their typical before it, and that
    typical; false (both 0) when none did.  The game thread's, each step: a

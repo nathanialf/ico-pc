@@ -17,12 +17,13 @@ static void gl_swap_peek_end(void);
 static void gl_swap_interval_note(int asked, bool took);
 
 static void gl_swap_price_note(bool vsync, int asked); /* at the file's end */
+static int gl_swap_asked(bool vsync);                  /* at the file's end */
 
 static void gl_swap_interval(bool vsync)
 {
     /* a release candidate's price (gl_price.h ICO_RHI_GL_SWAP=0): interval 0
        with vsync on, the port's own pacing (rhi_present_mailbox) */
-    const int asked = vsync && !gl_price_swap_zero() ? 1 : 0;
+    const int asked = gl_swap_asked(vsync);
     const bool took = SDL_GL_SetSwapInterval(asked);
     if (!took) {
         static uint32_t s_failed;
@@ -54,8 +55,10 @@ bool gl_swapchain_create(uint32_t w, uint32_t h, bool vsync)
     g_gl.swapchains++;
     gl_swap_interval(vsync);
     if (gl_log_rate(&s_resizeLines)) {
+        /* the interval asked, not the vsync setting: under the price's switch
+           (ICO_RHI_GL_SWAP=0) the line said 1 with 0 in force */
         GL_LOG("swapchain %ux%u: an RGBA8 texture blitted to the window, swap interval %d", w, h,
-               vsync ? 1 : 0);
+               gl_swap_asked(vsync));
     }
     return true;
 }
@@ -183,7 +186,7 @@ const char *rhi_present_mode_name(void)
     if (!g_gl.surface) {
         return "none";
     }
-    return g_gl.vsync ? "fifo" : "immediate";
+    return gl_swap_asked(g_gl.vsync) ? "fifo" : "immediate"; /* the interval asked */
 }
 
 bool rhi_present_statistics(uint64_t *presentCount, uint64_t *presentRefresh, uint64_t *syncRefresh,
@@ -730,4 +733,10 @@ static void gl_swap_price_note(bool vsync, int asked)
                asked, SDL_GetError());
     }
 #endif
+}
+
+/* the interval asked (vsync, or 0 under the price's switch, gl_price.h) */
+static int gl_swap_asked(bool vsync)
+{
+    return vsync && !gl_price_swap_zero() ? 1 : 0;
 }

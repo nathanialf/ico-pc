@@ -246,7 +246,11 @@ endif()
 # measured as the window measures it, 60 and 90 Hz, Frame rate 60 and
 # Uncapped, G 18-30 ms, wakes of 0.05, 0.5, 1 and 1.5 ms): the pictures shown
 # on the refresh grid at 0.9 of min(asked, 1000 / G), not the game's 30; a
-# fixed 0.5 ms allowance under a 1.5 ms wake falls short (the sabotage)
+# fixed 0.5 ms allowance under a 1.5 ms wake falls short (the sabotage);
+# OpenGL ES on the phone (no submit thread, the pipe's GPU end carried 50 s
+# ahead and not, the swap returning at once and at the picture before's GPU
+# end): 0.95 of min(60, 1000 / G, (2P - S) / C a frame), the swap's wait
+# read as the presents behind falls under (the sabotage)
 # settle_size: the window's size at start settled before the renderer
 # (settle_size.c): the Pixel 4 XL's two first reads (3040x1286 then 3040x1440,
 # and 3040x1440 at once) settle at the display's size; a window kept smaller

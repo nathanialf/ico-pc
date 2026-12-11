@@ -2160,7 +2160,8 @@ hook such as OBS's game capture reads the bound read framebuffer's `GL_BACK` at 
 pass's framebuffer, whose texture is top-down, came out upside down; every pass begin and copy binds
 its own framebuffer), then `SDL_GL_SwapWindow`, timed into `presentNs`, and follows the window's size afterwards as the other
 backends do. The swap interval is the vsync (1, or 0): `rhi_present_mode_name` says `fifo` or
-`immediate`. `rhi_present_shown` is false for a minimised or hidden window. `rhi_release_surface`
+`immediate` by the interval asked (0 under a release candidate's `ICO_RHI_GL_SWAP=0`, as the
+creation line's `swap interval N`). `rhi_present_shown` is false for a minimised or hidden window. `rhi_release_surface`
 drops the backbuffer and keeps the context; `rhi_recreate_surface` makes the same context current on
 the window again, so nothing made on it is lost. Creation logs
 `rhi_gl: swapchain WxH: an RGBA8 texture blitted to the window, swap interval N`. After each swap

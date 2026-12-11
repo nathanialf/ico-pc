@@ -2291,3 +2291,8 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
     place_threads_line(); /* again only when the threads or their cores changed */
     window_log_cost_mark("the thread list");
 }
+
+void ico_render_thread_note_cap(uint64_t capNs)
+{
+    pace_rt_trace_sum_cap(&s_rt.asks, capNs);
+}

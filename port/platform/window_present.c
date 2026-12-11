@@ -8,6 +8,7 @@
 #include "window_present.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "audio_host.h"
 #include "diag_host.h"
@@ -73,6 +74,8 @@ static int frame_seen(Uint64 closeAt)
     return 1;
 }
 
+static bool rt_present_gpu(void); /* at the file's end */
+
 /* The rule's question at now from the render thread's estimates p */
 static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh, Uint64 period,
                    bool asMade)
@@ -117,6 +120,9 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
             q->gpuNs = pace_rt_fill_gpu_ns(&s_pres.gpuHist);
         }
         q->slotAhead = p->slotAhead;
+        /* OpenGL's swap: its wait the GPU's on the picture before, which
+           the slot ahead plans (pace_policy.h PaceRtAsk.presentGpu) */
+        q->presentGpu = rt_present_gpu();
         if (q->slotAhead) {
             q->gpuTypNs = pace_rt_typ_ns(&s_pres.stepEst.gpuTyp);
             q->gpuLongNs = s_pres.stepEst.gpuLongNs;
@@ -161,6 +167,7 @@ static PaceRtHold rt_further_hold(Uint64 now, Uint64 refresh, Uint64 period, boo
         /* The idle ask: asked with the render thread idle (the pace waited for
            it): the pipe's ends of the pictures done are what is known of
            them (pace_policy.h pace_rt_pipe_idle), counted for the block */
+        ico_render_thread_note_cap(pace_rt_pipe_cap_ns(&s_pres.rtPipe, &q, p.endNs));
         ico_render_thread_note_fix(pace_rt_pipe_idle(&s_pres.rtPipe, &q, p.endNs, p.byFence));
     }
     const PaceRtHold why = pace_rt_further_trace(&q, &s_pres.rtPipe, &t);
@@ -1535,4 +1542,50 @@ double window_block_game_fps(double sec)
 
     s_first = s_pres.tickAt;
     return fps;
+}
+
+/* The present's wait read as the GPU's (pace_policy.h PaceRtAsk.presentGpu):
+   OpenGL, whose swap the render thread makes inside its job, the driver
+   holding it while the GPU has the picture before (the Pixel 4 XL's swaps
+   took 10 to 70 ms where its GPU was the limit, 37 to 103 ms a picture; 0.6
+   ms in play at 25 ms a picture), the wait the
+   slot ahead's plan holds already.  A release candidate's
+   ICO_PACE_GL_SWAP_GPU=0 reads it as the presents behind, as before (the
+   price of this reading on a phone).  Each reading logged once */
+static bool rt_present_gpu(void)
+{
+    static int s_off = -1, s_said;
+    const bool gl = rhi_backend() == RHI_BACKEND_OPENGL;
+
+    if (s_off < 0) {
+        s_off = 0;
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+        {
+            const char *e = getenv("ICO_PACE_GL_SWAP_GPU");
+
+            s_off = e != NULL && strcmp(e, "0") == 0 ? 1 : 0;
+        }
+#endif
+    }
+    if (gl && !s_said) {
+        s_said = 1;
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+        if (s_off) {
+            fprintf(stderr,
+                    "window: step rule: ICO_PACE_GL_SWAP_GPU=0 (a release candidate's "
+                    "switch): OpenGL's swap's wait read as the presents behind, as "
+                    "before (half a refresh or more holds the further presents on the "
+                    "paced path and plans the next reads after the picture before's "
+                    "fence); the pipe's newer GPU end still pulled back at each idle ask\n");
+        }
+#endif
+        if (!s_off) {
+            fprintf(stderr, "window: step rule: OpenGL: the swap's wait read as the GPU's on the "
+                            "picture before, which the slot ahead's plan holds (no further present "
+                            "held as the presents behind for it); with no submit thread the "
+                            "pipe's newer GPU end pulled back at each idle ask to the job's end "
+                            "and the GPU's longest picture lately\n");
+        }
+    }
+    return gl && !s_off;
 }

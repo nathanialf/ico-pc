@@ -1590,6 +1590,12 @@ typedef struct PaceRtAsk {
     bool slotAhead; /* a picture's job ends waiting for the next picture's frame slot
                            (rd_thread_slot_ahead_on): its end the later of its reads' and the
                            GPU's end of the picture before it (the idle ask) */
+    /* The present's wait is the GPU's back-pressure on the picture before
+       (OpenGL's swap: window_present.c rt_ask), the wait the slot ahead's
+       plan holds already (the job's end at the GPU's end of the newer
+       picture, gpuDoneNs[1]): with slotAhead, neither PACE_RT_BEHIND nor the
+       fence before (pace_rt_pipe_behind) is read from it */
+    bool presentGpu;
 } PaceRtAsk;
 
 /* When the reads of a picture handed over at postNs end (the pipeline p
@@ -1623,6 +1629,11 @@ uint64_t pace_rt_post_gpu_ns(bool keep, const PaceRtTyp *keepTyp, uint64_t gpuNs
 /* The presents wait for the display or the GPU: the present call's wait
  * half a refresh or more (PACE_RT_BEHIND_DIV) */
 bool pace_rt_behind(uint64_t presentNs, uint64_t refreshNs);
+
+/* The present's wait read as the GPU's (PaceRtAsk.presentGpu): with the slot
+ * ahead (slotAhead) and presentGpu, the present call's wait is the one the
+ * slot ahead's plan holds, so no hold or fence is read from it */
+bool pace_rt_present_planned(const PaceRtAsk *q);
 
 /* The pipe's fence when it predicts a further picture's reads: the
  * picture before's (behind: the driver's back-pressure, a present that
@@ -1806,6 +1817,10 @@ typedef struct PaceRtTraceSum {
     uint64_t busyLeftNs, readsNs, cpuNs, interpNs, submitNs, gpuNs, presentNs, stepNs, afterNs;
     /* the asks planned with the frame whole (PaceRtTrace.frame), of them held */
     unsigned frames, framesHeld;
+    /* The idle asks whose pipe's newer GPU end was pulled back
+       (pace_rt_pipe_cap_ns), by how much */
+    unsigned caps;
+    uint64_t capNs;
 } PaceRtTraceSum;
 
 /* One ask of the rule (why its answer: PACE_RT_MISS held by t->test) */
@@ -1818,6 +1833,10 @@ void pace_rt_trace_sum_add(PaceRtTraceSum *s, const PaceRtAsk *q, const PaceRtTr
  * 0 counts nothing) */
 void pace_rt_trace_sum_fill(PaceRtTraceSum *s, uint64_t waitNs, bool late);
 void pace_rt_trace_sum_fix(PaceRtTraceSum *s, uint64_t fixNs);
+/* An idle ask's pull-back of the pipe's newer GPU end (pace_rt_pipe_cap_ns;
+ * 0 counts nothing): "; the newer GPU end pulled back to the job's end and the
+ * GPU's longest picture lately in N asks (X ms on average)" */
+void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs);
 
 /* The block's line after "window: step rule: " (nothing asked: the
  * count alone):
@@ -1902,7 +1921,17 @@ uint64_t pace_rt_gpu_long(uint64_t estNs, uint64_t sampleNs);
  *   - with the slot ahead (q->slotAhead), byFence: the GPU's end of the
  *     picture whose slot the next picture takes (gpuDoneNs[0]) was then,
  *     and the picture after it (gpuDoneNs[1]) ends at least q->gpuNs later;
- *     not byFence: that GPU end was no later than then.
+ *     not byFence: that GPU end was no later than then;
+ *   - with the slot ahead and no submit thread (q->submitOn false: the
+ *     render thread hands each picture to the GPU and presents it inside
+ *     its own job), the newer picture (gpuDoneNs[1]) went to the GPU before
+ *     the job ended and the older one was done by then: it ends no later
+ *     than the GPU's longest picture lately (q->gpuLongNs, at least
+ *     q->gpuNs) after that end, and is pulled back to it
+ *     (pace_rt_pipe_cap_ns: by how much).  Without it the newer end was never pulled back and each post
+ *     started the next picture there: on OpenGL ES the Pixel 4 XL's pipe ran
+ *     40 to 55 s ahead of the clock and the GPU test held every further
+ *     present (one picture a game frame, pace_rate_test testPhoneGl).
  * The pipe predicts by the median GPU time and the typical reads; the
  * GPU's own times run longer than the median (rc33 :884: the median 20.5
  * ms, the mean 21.9, the worst 37), so its ends drift early under a
@@ -1911,6 +1940,10 @@ uint64_t pace_rt_gpu_long(uint64_t estNs, uint64_t sampleNs);
  * starts from the last observed end instead.  Returns how far the ends
  * moved in all (ns; 0: none moved), for the block's line. */
 uint64_t pace_rt_pipe_idle(PaceRtPipe *p, const PaceRtAsk *q, uint64_t jobEndNs, bool byFence);
+
+/* How far pace_rt_pipe_idle(p, q, jobEndNs, ...) pulls the newer GPU end
+ * back (ns; 0: not at all), asked before it for the block's line */
+uint64_t pace_rt_pipe_cap_ns(const PaceRtPipe *p, const PaceRtAsk *q, uint64_t jobEndNs);
 
 /* The counts cleared; last kept, so the interval across two blocks counts
  * in the second (zero the struct to forget it too). */
