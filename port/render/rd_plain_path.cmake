@@ -113,3 +113,33 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_cost.cmake")
     set_tests_properties(rd_plain_cost PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800)
 endif()
+
+# rd_record_check_vk (test/rd_record_check_vk.cmake): the in-play record
+# check (rd_plain_ab.h, a release candidate's default) on Vulkan under the
+# validation layer in any build (ICO_RD_RECORD_CHECK=1) on the plain scene
+# (lists/gles_record.txt): no validation error (its copies out of the VU
+# record buffer need the copy source usage, rd_replay_vu.c recEnsure), a
+# checked picture with every word the CPU's.  Only with the validation
+# layer (without it the test would prove nothing).  No device: SKIP.
+set(_rcv_env "")
+set(_rcv_vvl "${ICO_DEPS_DIR}/vulkan-validation")
+if(NOT WIN32 AND EXISTS "${_rcv_vvl}/VkLayer_khronos_validation.json")
+    set(_rcv_env "VK_ADD_LAYER_PATH=${_rcv_vvl}" "VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true"
+                 "VK_KHRONOS_VALIDATION_SYNCVAL_SHADER_ACCESSES_HEURISTIC=true"
+                 "ICO_VK_VALIDATION=1")
+    if(ICO_SANITIZE MATCHES "address")
+        list(APPEND _rcv_env "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+endif()
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND _rcv_env)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/record_check_vk")
+    add_test(NAME rd_record_check_vk
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/gles_record.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/record_check_vk" -DREPEAT=4
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_record_check_vk.cmake")
+    set_tests_properties(rd_record_check_vk PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 300
+                         LABELS render ENVIRONMENT "${_rcv_env}")
+endif()

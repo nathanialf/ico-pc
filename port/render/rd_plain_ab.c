@@ -747,3 +747,8 @@ int rd__word_classes_text(const RdWordClasses *c, char *out, size_t cap)
                     c->firstNear[0] ? "; the first near zero: " : "", c->firstNear,
                     c->firstFar[0] ? "; the first far: " : "", c->firstFar);
 }
+
+bool rd__plain_ab_reads_record(void)
+{
+    return rd_plain_ab_on() || checkOn();
+}
