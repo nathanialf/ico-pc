@@ -272,6 +272,9 @@ bool rd__fog_early_held_path_ok(const RdTargetRec *tz, const RdTargetRec *tc)
            (g_rd.fogPath == RD_FOG_COPY || g_rd.fogPath == RD_FOG_INPLACE);
 }
 
+/* the form noted for the fog at this command (rd__fog_early_now; at the file's end) */
+static int feNow(int how);
+
 int rd__fog_early_at_fog(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid, bool local,
                          bool ms, bool exact, int *why)
 {
@@ -287,7 +290,7 @@ int rd__fog_early_at_fog(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t 
     }
     *why = w;
     if (w != RD_FE_WHY_DRAWN) {
-        return RD_FE_NONE;
+        return feNow(RD_FE_NONE);
     }
     /* the copy taken at a pass's begin this replay, for this fog */
     const bool held = s_fe.takenReplay == g_rd.replayCounter &&
@@ -296,21 +299,21 @@ int rd__fog_early_at_fog(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t 
     /* a source read in place needs its read-only pass still open
      * (rd_fog_ro.c); else the forms below */
     if (held && rd__fog_ro_held_ok()) {
-        return RD_FE_HELD;
+        return feNow(RD_FE_HELD);
     }
     if (rd__fog_ro_here(tz, tc, zid)) {
         /* the fog in a pass with the depth bound read-only, reading it in
          * place (doFog's in-place source): no copy */
         s_fe.scan.ok = false;
-        return RD_FE_HERE;
+        return feNow(RD_FE_HERE);
     }
     if (!rd__fog_early_path_ok(tz, tc)) {
         /* in place (rd_fog_one.h): no copy at the fog, FOGONE's own pass */
         *why = RD_FE_WHY_PATH;
-        return RD_FE_NONE;
+        return feNow(RD_FE_NONE);
     }
     s_fe.scan.ok = false; /* the copy at the fog: none again at its own pass's begin */
-    return RD_FE_HERE;
+    return feNow(RD_FE_HERE);
 }
 
 void rd__fog_early_keys_of(RdDrawPass *pl, int n)
@@ -876,4 +879,28 @@ bool rd__fog_early_selftest(void)
     rd__log("fog early: off for the run (self-test %s%s): the fog's pass as before", s_fe.words,
             rd__fog_early_env() == 2 ? "; ICO_RD_FOG_EARLY=sabotage" : "");
     return false;
+}
+
+/* ------------------------------------------------ the fog drawn now (at the file's end) */
+
+/* rd__fog_early_at_fog's answer for the fog at its command: its replay (+1)
+   and command, read by rd__fog_early_now (the fog by the depth test,
+   rd_fog_ztest.c) */
+static struct {
+    uint32_t replay, ord;
+    int how;
+} s_feNow;
+
+static int feNow(int how)
+{
+    s_feNow.replay = g_rd.replayCounter + 1u;
+    s_feNow.ord = g_rdStoreOrd;
+    s_feNow.how = how;
+    return how;
+}
+
+int rd__fog_early_now(void)
+{
+    return s_feNow.replay == g_rd.replayCounter + 1u && s_feNow.ord == g_rdStoreOrd ? s_feNow.how
+                                                                                    : RD_FE_NONE;
 }

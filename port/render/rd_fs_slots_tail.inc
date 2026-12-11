@@ -34,3 +34,6 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     /* the rc bench's experiment rows' fog upsample (rd_try_fog_half.c), in the
        slot the zero-term discard (vu_zk_pmfix_s_ps, retired) held */
     RD_FS_TR_FOG_UP, /* try_fog_up_ps */
+    /* fog_straight_ps without its Z test's discard, the pipeline's depth test
+       GEQUAL in its place (rd_fog_ztest.h) */
+    RD_FS_FOG_ZTEST, /* fog_straight_zt_ps */

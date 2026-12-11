@@ -219,11 +219,16 @@ RhiBindGroup rd__tr_fog_group(Replay *r, RhiBindGroup g2, const RdPipeKeyInt *k,
         return g2;
     }
     const bool up = k->fs == RD_FS_TR_FOG_UP;
-    if ((up || k->fs == RD_FS_FOG_STRAIGHT || k->fs == RD_FS_FOG) && !k->gs.nodual &&
+    const bool zt = k->fs == RD_FS_FOG_ZTEST; /* the straight entry by the depth test */
+    if ((up || zt || k->fs == RD_FS_FOG_STRAIGHT || k->fs == RD_FS_FOG) && !k->gs.nodual &&
         r->st.color == rd_target(RD_TARGET_SCENE).id) {
         /* the words the next replay's small pass draws from */
         s_fh.key = *k;
-        s_fh.key.fs = up ? RD_FS_FOG_STRAIGHT : k->fs; /* fog_lut_ps or its straight entry */
+        s_fh.key.fs = up || zt ? RD_FS_FOG_STRAIGHT : k->fs; /* fog_lut_ps or its straight entry */
+        if (zt) {
+            s_fh.key.gs.ztst =
+                RD_ZTST_ALWAYS; /* its Z test the entry's own again (rd_fog_ztest.h) */
+        }
         s_fh.cb = *cb;
         s_fh.cb.param[2] = 0.0f;
         memcpy(s_fh.v, v, (size_t)nv * sizeof(IcoSpriteVertex));

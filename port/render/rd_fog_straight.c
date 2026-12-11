@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "rd_fog_one.h"   /* rd__crack_fill_test_mode: the fill not armed in the self-test */
+#include "rd_fog_ztest.h" /* the Z test by the depth test, turned after this entry's */
 #include "rd_nodiscard.h" /* RD_NODUAL_ON */
 #include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
 #include "rd_replay.h"
@@ -194,7 +195,8 @@ uint32_t rd__fog_straight_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint
             n = rd__add_pipe_key(out, max, n, &t);
         }
     }
-    return n;
+    /* the depth test's twins of the early form's keys just added */
+    return rd__fog_zt_keys(out, max, n, n);
 }
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -211,7 +213,8 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
     if (up.id) {
         return up;
     }
-    const bool counted = !s_fst.testing; /* the self-test's replays are not the run's */
+    /* the self-tests' replays (this one's, the depth test's) are not the run's */
+    const bool counted = !s_fst.testing && !rd__fog_zt_testing();
     if (counted) {
         s_fst.seen++;
         blkAdd(&s_blk.seen, 1);
@@ -257,6 +260,11 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
         }
     }
     *k = kt;
+    if (!s_fst.testing) {
+        /* the Z test by the depth test where SCENE's depth is bound
+           (rd_fog_ztest.h); this entry's self-test draws its own form */
+        pt = rd__fog_zt_turn(k, cb, pt);
+    }
     if (!counted) {
         return pt;
     }
