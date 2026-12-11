@@ -708,6 +708,10 @@ static void gl_swap_interval_note(int asked, bool took)
    (SDL_GL_GetSwapInterval after the ask) */
 static void gl_swap_price_note(bool vsync, int asked)
 {
+#if !(defined(ICO_RC_TOOLS) && ICO_RC_TOOLS)
+    (void)vsync;
+    (void)asked; /* a release candidate's price alone (gl_price.h) */
+#else
     static bool s_said;
     if (s_said || !vsync || !gl_price_swap_zero()) {
         return;
@@ -725,4 +729,5 @@ static void gl_swap_price_note(bool vsync, int asked)
                "display's); the interval the driver took not read (%s)",
                asked, SDL_GetError());
     }
+#endif
 }

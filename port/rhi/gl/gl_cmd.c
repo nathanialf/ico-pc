@@ -3866,6 +3866,7 @@ static void gl_env_read(void)
 
 /* ------------------------------------------------ ICO_RHI_GL_L3_DEPTH */
 
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
 static void gl_price_ds_note(GlCmdList *c, const GlRaster *w)
 {
     if (!c->dsLoaded) {
@@ -3905,3 +3906,15 @@ static void gl_price_ds_end(GlCmdList *c)
                (unsigned long long)s_priceDs.stencil);
     }
 }
+#else
+static void gl_price_ds_note(GlCmdList *c, const GlRaster *w)
+{
+    (void)c;
+    (void)w; /* a release candidate's price alone (gl_price.h) */
+}
+
+static void gl_price_ds_end(GlCmdList *c)
+{
+    (void)c;
+}
+#endif
