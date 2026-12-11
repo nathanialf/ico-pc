@@ -134,6 +134,30 @@ enum { RD_PE_WHY_NONE = 0, RD_PE_WHY_LOST, RD_PE_WHY_BLOCK };
    most the aim's early side less RD_PE_LATE_MS early ((1 - RD_PE_AIM) P -
    RD_PE_LATE_MS: 3.17 ms at 120 Hz) */
 
+/* The probe (a release candidate's ICO_RD_PACE_EVEN_PROBE=1, off by
+   default; RdPaceEven.probe): N held for a while makes the GPU's clocks go
+   down in its idle, and the picture time measured there no longer fits N - 1
+   with any margin, so N never comes down (v0.12.4-rc12's Pixel 4 XL on a
+   90 Hz panel: three refreshes a picture the whole run, the first room's
+   GPU work 25.2-25.5 ms a picture against 18.8 ms in the same room as made
+   and paced, 1.34 times; the same room at two refreshes needs 22.3 ms).
+   Where the picture time is within RD_PE_PROBE_SHARE times N - 1 refreshes
+   (above the phone's 1.34, so a picture that fits N - 1 at the full clock
+   is tried however slow N made it) and N has held RD_PE_PROBE_FIRST_MS,
+   N - 1 is tried for
+   RD_PE_PROBE_TRIAL_MS (its up rules set aside, unless the picture does not
+   fit even the N before): kept where the picture time then fits N - 1 with
+   RD_PE_UP_MS (the GPU's clocks came up under the closer pictures), else
+   N back and the next trial RD_PE_PROBE_FIRST_MS doubled later, at most
+   RD_PE_PROBE_EVERY_MAX_MS.  A trial that fails shows its pictures late for
+   at most RD_PE_PROBE_TRIAL_MS */
+#define RD_PE_PROBE_SHARE 1.40
+#define RD_PE_PROBE_FIRST_MS 4000.0
+#define RD_PE_PROBE_TRIAL_MS 1000.0
+#define RD_PE_PROBE_EVERY_MAX_MS 64000.0
+
+enum { RD_PE_PROBE_NONE = 0, RD_PE_PROBE_TRIED, RD_PE_PROBE_KEPT, RD_PE_PROBE_BACK };
+
 /* why a picture was not aimed */
 enum {
     RD_PE_AIMED = 0,
@@ -169,6 +193,12 @@ typedef struct RdPaceEven {
     /* the plan for the picture about to be handed over */
     bool planned;
     double planTargetMs;
+    /* the probe (RD_PE_PROBE_*; probe set by the caller before each plan) */
+    bool probe;
+    double probeAtMs;    /* rd's clock: no trial before this (0: not set yet) */
+    double probeEveryMs; /* the wait set after a trial (0: RD_PE_PROBE_FIRST_MS) */
+    double trialSinceMs; /* rd's clock: N - 1 on trial since (0: none) */
+    uint32_t trialFromN; /* the N before the trial */
 } RdPaceEven;
 
 /* what the plan reads (the poster's thread, rd_pace_even_live.c) */
@@ -194,6 +224,7 @@ typedef struct RdPaceEvenPlan {
     bool changed;    /* N changed at this plan */
     bool late;       /* R moved on: the picture cannot make the one N refreshes on */
     bool early;      /* handed over before the game's step rather than after it */
+    int probe;       /* RD_PE_PROBE_*: a trial begun, kept or gone back at this plan */
 } RdPaceEvenPlan;
 
 void rd_pace_even_reset(RdPaceEven *e);
@@ -229,7 +260,8 @@ void rd_pace_even_shown(RdPaceEven *e, int score);
 typedef struct RdPaceEvenWindow {
     uint64_t how[RD_PE_HOW_COUNT];
     uint64_t changes, lateAims, held, heldUs, early, shownOff, shownLate, shownEarly, shown, lost;
-    uint32_t n, periodNs; /* the last */
+    uint32_t n, periodNs;                    /* the last */
+    uint64_t probes, probesKept, probesBack; /* the probe's trials (RD_PE_PROBE_*) */
 } RdPaceEvenWindow;
 
 /* the poster's thread adds, the window's thread takes */
@@ -249,6 +281,9 @@ size_t rd_pace_even_start_text(bool measured, bool on, const char *why, char *ou
 
 /* RD_PACE_EVEN_DEFAULT, ICO_RD_PACE_EVEN=0/1 over it (read once) */
 bool rd_pace_even_on(void);
+/* a release candidate's ICO_RD_PACE_EVEN_PROBE=1 (read once, said once;
+   false in a release): the probe (RD_PE_PROBE_SHARE) */
+bool rd_pace_even_probe_on(void);
 /* the poster's thread (rd_pace_rules.c, a picture as made handed over with
    its predicted GPU end; kept a kept frame's present): the refresh it is
    aimed at (the display's clock; 0 not aimed: off, no plan, kept), the plan

@@ -40,6 +40,8 @@ static SDL_AtomicInt s_rowFramerate;
 
 #ifdef __ANDROID__
 static int pin_compat_default(void); /* at the file's end */
+static int panel_rate_asked(void);   /* at the file's end */
+static void panel_rate_note(int hz); /* at the file's end */
 #endif
 
 static double run_seconds(void)
@@ -55,8 +57,9 @@ double window_display_refresh_hz(double sdlHz)
        does not resize the surface: the activity's display listener reports
        every change (IcoActivity.startDisplayWatch), and the game paces by
        it under Uncapped only (display_refresh_pick) */
-    return display_refresh_pick(SDL_GetAtomicInt(&s_rowFramerate), sdlHz,
-                                (double)ico_android_display_hz(NULL, NULL, NULL));
+    return display_refresh_pick_pinned(SDL_GetAtomicInt(&s_rowFramerate), sdlHz,
+                                       (double)ico_android_display_hz(NULL, NULL, NULL),
+                                       panel_rate_asked());
 #else
     return sdlHz;
 #endif
@@ -366,6 +369,9 @@ void window_frame_rate_pin(SDL_Window *window, int framerate)
     if (ret != 0) {
         display_pin_failed(&s_pin);
     }
+    panel_rate_note(ret == 0 && act != DISPLAY_PIN_RELEASE
+                        ? (skip == DISPLAY_TOP_ASK ? (int)(top.hz + 0.5) : want)
+                        : 0);
     if (skip == DISPLAY_TOP_ASK) {
         display_pin_top_text(act, &top, call, ret, line, sizeof line);
     } else {
@@ -443,5 +449,47 @@ static int pin_compat_default(void)
 #else
     return 0;
 #endif
+}
+#endif
+
+#ifdef __ANDROID__
+/* A release candidate's ICO_RD_PANEL_RATE=1: under a number, the game paces
+   by Android's reported rate where it is the rate the frame rate pin asked
+   (display_refresh_pick_pinned), not SDL's start rate; the pin's ask read on
+   any thread (window_refresh_ns: the pacer's, the renderer's).  Said once;
+   the rate it moves to is the 10 s "display refresh" line's.  The vsync lock
+   and the present mode stay as decided when the settings were applied.  0
+   (SDL's rate as before) in a release (ICO_RC_TOOLS off) */
+static SDL_AtomicInt s_pinAskedHz; /* the pin's ask, Hz (0 none) */
+
+static int panel_rate_asked(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    static SDL_AtomicInt s_on; /* 0 not read, 1 off, 2 on */
+    int on = SDL_GetAtomicInt(&s_on);
+    if (on == 0) {
+        const char *e = getenv("ICO_RD_PANEL_RATE");
+        on = e != NULL && e[0] != '\0' && e[0] != '0' ? 2 : 1;
+        if (SDL_CompareAndSwapAtomicInt(&s_on, 0, on) && on == 2) {
+            fprintf(stderr, "window: frame rate pin: ICO_RD_PANEL_RATE=1 (a release candidate's "
+                            "switch): under a number the game paces by the rate Android reports "
+                            "where it is the rate the pin asked (the panel the ask moved), not "
+                            "SDL's start rate; the vsync lock and the present mode as decided "
+                            "when the settings were applied\n");
+        }
+    }
+    if (on != 2) {
+        return 0;
+    }
+    return SDL_GetAtomicInt(&s_pinAskedHz);
+#else
+    return 0;
+#endif
+}
+
+/* the pin's ask as made (0: released or refused) */
+static void panel_rate_note(int hz)
+{
+    SDL_SetAtomicInt(&s_pinAskedHz, hz > 0 ? hz : 0);
 }
 #endif

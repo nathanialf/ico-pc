@@ -89,6 +89,14 @@ typedef struct RdGlassWindow {
     uint64_t figuresN, marginN, marginWild, earlyN;
     int64_t marginSumUs, earlySumUs;
     double wildSumMs;
+    /* the pictures with no time back that cannot have been shown: between
+       two shown pictures k refreshes apart (k rounded, under half as 1) at
+       most k - 1 others can each have held a refresh, so any more were
+       replaced before they were shown (rd_glass_pair) */
+    uint64_t replacedSure;
+    /* the refresh the game paces by (window_refresh_ns; set by
+       rd_glass_line, 0 not known): named where the display's differs */
+    uint64_t pacerRefreshNs;
 } RdGlassWindow;
 
 /* pure: one pair of consecutive shown pictures (a shown at aNs, b at bNs on
@@ -117,7 +125,11 @@ void rd_glass_merge(RdGlassWindow *into, const RdGlassWindow *from);
 void rd_glass_take(RdGlassWindow *w);
 void rd_glass_reset(void);
 /* the window's 10 s line ("window: on the glass in 10 s: ..."; nothing
-   where no picture carried an id), from rd_even_line */
-void rd_glass_line(void);
+   where no picture carried an id), from rd_even_line with the refresh the
+   game paces by (ms, 0 not known) */
+void rd_glass_line(double pacerRefreshMs);
+/* the line names the game's refresh where the display's is off it by more
+   than this share */
+#define RD_GLASS_PACER_OFF 0.02
 
 #endif

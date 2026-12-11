@@ -133,6 +133,7 @@ double rd_pace_even_hold_at(double nowMs, double untilDeadlineMs, double tickMs,
         return 0.0;
     }
     checkPresents();
+    s_e.probe = rd_pace_even_probe_on();
     const bool first = !s_e.planned;
     gather(nowMs, untilDeadlineMs, tickMs, untilRuleMs, &s_in);
     RdPaceEvenPlan p;
@@ -234,4 +235,33 @@ void rd_pace_even_paced(void)
     }
     s_lastHow = -1;
     decide(false);
+}
+
+/* A release candidate's ICO_RD_PACE_EVEN_PROBE=1 (rd_pace_even.h
+   RD_PE_PROBE_SHARE): the even cadence tries one refresh fewer where the
+   picture time measured while N held is within RD_PE_PROBE_SHARE of N - 1
+   refreshes, and keeps it where the GPU then fits.  Said once.  false in a
+   release (ICO_RC_TOOLS off) */
+bool rd_pace_even_probe_on(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    static int s_on = -1; /* the poster's thread alone */
+    if (s_on < 0) {
+        const char *e = getenv("ICO_RD_PACE_EVEN_PROBE");
+        s_on = e != NULL && e[0] != '\0' && e[0] != '0' ? 1 : 0;
+        if (s_on) {
+            fprintf(stderr,
+                    "rd: ICO_RD_PACE_EVEN_PROBE=1 (a release candidate's switch): the even "
+                    "cadence tries one refresh fewer a picture for %.0f ms where the GPU's time "
+                    "measured at N is within %.2f times N - 1 refreshes (its clocks lowered in "
+                    "the idle N leaves), first after %.0f ms at N; kept where the GPU's time then "
+                    "fits, else N again and the next trial twice as far off (at most %.0f ms)\n",
+                    RD_PE_PROBE_TRIAL_MS, RD_PE_PROBE_SHARE, RD_PE_PROBE_FIRST_MS,
+                    RD_PE_PROBE_EVERY_MAX_MS);
+        }
+    }
+    return s_on == 1;
+#else
+    return false;
+#endif
 }

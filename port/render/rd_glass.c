@@ -61,6 +61,11 @@ bool rd_glass_pair(RdGlassWindow *w, const RdGlassPic *a, uint64_t aNs, const Rd
         cls = k >= (double)(RD_GLASS_CLASSES - 1) ? RD_GLASS_CLASSES - 1 : (int)k;
         w->gaps[cls]++;
         w->refreshNs = refreshNs;
+        /* the presents between with no time back: at most k - 1 of them can
+           have held a refresh of the gap */
+        const double between = b->id > a->id ? (double)(b->id - a->id - 1u) : 0.0;
+        const double room = k < 1.0 ? 0.0 : k - 1.0;
+        w->replacedSure += between > room ? (uint64_t)(between - room) : 0u;
     }
     w->pairs++;
     w->drawnRule = b->rule;
@@ -168,6 +173,7 @@ void rd_glass_merge(RdGlassWindow *into, const RdGlassWindow *from)
     into->marginSumUs += from->marginSumUs;
     into->earlySumUs += from->earlySumUs;
     into->wildSumMs += from->wildSumMs;
+    into->replacedSure += from->replacedSure;
 }
 
 /* the collecting thread's sums for this picture: s_sum with the flag held
@@ -427,9 +433,17 @@ bool rd_glass_format(const RdGlassWindow *w, char *out, size_t size)
         (unsigned long long)w->unseen, (unsigned long long)w->pairs);
     if (w->refreshNs != 0) {
         put(&o,
+            "; of those with no time back %llu replaced for certain (more between two shown "
+            "pictures than the refreshes between them less one)",
+            (unsigned long long)w->replacedSure);
+        put(&o,
             "; the display's gaps by refreshes of %.2f ms: under half %u, 1 %u, 2 %u, 3 %u, 4 or "
             "more %u",
             (double)w->refreshNs / 1e6, w->gaps[0], w->gaps[1], w->gaps[2], w->gaps[3], w->gaps[4]);
+        const double pacer = (double)w->pacerRefreshNs, disp = (double)w->refreshNs;
+        if (pacer > 0.0 && fabs(pacer - disp) > RD_GLASS_PACER_OFF * disp) {
+            put(&o, " (the game paces by a refresh of %.2f ms: not the display's)", pacer / 1e6);
+        }
     } else {
         put(&o, "; the display's refresh not known");
     }
@@ -472,7 +486,7 @@ bool rd_glass_format(const RdGlassWindow *w, char *out, size_t size)
     return true;
 }
 
-void rd_glass_line(void)
+void rd_glass_line(double pacerRefreshMs)
 {
     static RdGlassWindow w;
     static RdPaceScreenWindow sw;
@@ -489,6 +503,7 @@ void rd_glass_line(void)
     }
 #endif
     rd_glass_take(&w);
+    w.pacerRefreshNs = pacerRefreshMs > 0.0 ? (uint64_t)(pacerRefreshMs * 1e6 + 0.5) : 0u;
     rd_pace_screen_take(&sw);
     rd_pace_even_take_window(&ew);
     const bool any = rd_glass_format(&w, line, sizeof line);

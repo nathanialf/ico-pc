@@ -1989,7 +1989,11 @@ static void testPhoneEsPlay(void)
 
 static void testPhoneJudder(void)
 {
-    static const double gs[] = {18.4, 19.0, 20.5, 22.4};
+    /* rc11's 18.4 and 19.0, the 20.5 and 22.4 beside; rc12's scenes (the
+       first room 18.8, the cutscenes 21.5 and 24, the heaviest 27.9)
+       printed for the even cadence's model beside them
+       (port/render/test/rd_pace_even_rate_test.c) */
+    static const double gs[] = {18.4, 18.8, 19.0, 20.5, 21.5, 22.4, 24.0, 27.9};
     static const uint64_t refreshes[] = {11111111ull, 16666667ull};
 
     for (unsigned f = 0; f < 2; f++) {

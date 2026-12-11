@@ -14,7 +14,10 @@
  *   - consecutive pictures' refreshes are N refreshes apart unless the
  *     picture could not make it (late, counted), then a whole number more;
  *   - the hold is never negative and never more than the time to the aimed
- *     end less the picture's predicted latency (D + G). */
+ *     end less the picture's predicted latency (D + G);
+ *   - with the probe (RdPaceEven.probe), N - 1 on trial for at most
+ *     RD_PE_PROBE_TRIAL_MS, the trials RD_PE_PROBE_FIRST_MS apart at first
+ *     and at most RD_PE_PROBE_EVERY_MAX_MS after the ones that went back. */
 #include "rd_pace_even.h"
 
 #include <math.h>
@@ -114,6 +117,14 @@ const char *rd_pace_even_off_text(int why)
     }
 }
 
+static void tallyProbe(int probe); /* at the file's end */
+
+/* the probe's wait before its next trial */
+static double probeWait(const RdPaceEven *e)
+{
+    return e->probeEveryMs > 0.0 ? e->probeEveryMs : RD_PE_PROBE_FIRST_MS;
+}
+
 void rd_pace_even_plan(RdPaceEven *e, const RdPaceEvenIn *in, RdPaceEvenPlan *out)
 {
     memset(out, 0, sizeof(*out));
@@ -160,15 +171,39 @@ void rd_pace_even_plan(RdPaceEven *e, const RdPaceEvenIn *in, RdPaceEvenPlan *ou
        margin otherwise; from the start with the margin */
     const uint32_t up = rd_pace_even_n_for(t, p, e->desire && e->n != 0u ? 0.0 : RD_PE_UP_MS);
     const uint32_t n0 = e->n;
-    if (e->n == 0u || up > e->n) {
+    int probe = RD_PE_PROBE_NONE;
+    if (e->trialSinceMs > 0.0) {
+        /* a trial of one refresh fewer (RD_PE_PROBE_SHARE): the up rules
+           set aside for it, unless the picture does not fit even the N
+           before; judged at its end by the picture time alone */
+        const bool lost =
+            !e->probe || e->trialFromN > cap || t + RD_PE_UP_MS > (double)e->trialFromN * p;
+        if (lost || in->nowMs - e->trialSinceMs >= RD_PE_PROBE_TRIAL_MS) {
+            if (!lost && t + RD_PE_UP_MS <= (double)e->n * p) {
+                probe = RD_PE_PROBE_KEPT;
+                e->probeEveryMs = RD_PE_PROBE_FIRST_MS;
+            } else {
+                probe = RD_PE_PROBE_BACK;
+                e->n = e->trialFromN;
+                const double w = 2.0 * probeWait(e);
+                e->probeEveryMs = w > RD_PE_PROBE_EVERY_MAX_MS ? RD_PE_PROBE_EVERY_MAX_MS : w;
+            }
+            e->trialSinceMs = 0.0;
+            e->probeAtMs = in->nowMs + e->probeEveryMs;
+            e->missBits = 0;
+            e->downSinceMs = 0.0;
+        }
+    } else if (e->n == 0u || up > e->n) {
         e->n = up;
         e->downSinceMs = 0.0;
+        e->probeAtMs = in->nowMs + probeWait(e);
     } else if (bits(e->missBits) >= RD_PE_MISS_UP && e->n < cap) {
         e->n++;
         e->missBits = 0;
         e->downSinceMs = 0.0;
         e->floorN = e->n;
         e->floorTMs = t;
+        e->probeAtMs = in->nowMs + probeWait(e);
     } else if (rd_pace_even_n_for(t, p, RD_PE_DOWN_MS) < e->n &&
                !(rd_pace_even_n_for(t, p, RD_PE_DOWN_MS) < e->floorN &&
                  fabs(t - e->floorTMs) < RD_PE_FLOOR_T_MS)) {
@@ -183,8 +218,25 @@ void rd_pace_even_plan(RdPaceEven *e, const RdPaceEvenIn *in, RdPaceEvenPlan *ou
         }
     } else {
         e->downSinceMs = 0.0;
+        /* the probe: a picture time over N - 1 refreshes by less than
+           RD_PE_PROBE_SHARE, measured while N held */
+        const double fewer = e->n >= 2u ? (double)(e->n - 1u) * p : 0.0;
+        if (e->probe && fewer > 0.0 && t + RD_PE_UP_MS > fewer && t <= fewer * RD_PE_PROBE_SHARE) {
+            if (!(e->probeAtMs > 0.0)) {
+                e->probeAtMs = in->nowMs + probeWait(e);
+            } else if (in->nowMs >= e->probeAtMs) {
+                probe = RD_PE_PROBE_TRIED;
+                e->trialFromN = e->n;
+                e->n--;
+                e->trialSinceMs = in->nowMs;
+                e->missBits = 0;
+                e->floorN = 0u;
+            }
+        }
     }
     e->n = e->n > cap ? cap : e->n;
+    out->probe = probe;
+    tallyProbe(probe);
     out->changed = n0 != 0u && e->n != n0;
     out->n = e->n;
     const double early = earliestEnd(in);
@@ -371,6 +423,9 @@ void rd_pace_even_take_window(RdPaceEvenWindow *w)
     w->shownEarly = take(&s_sum.shownEarly);
     w->shown = take(&s_sum.shown);
     w->lost = take(&s_sum.lost);
+    w->probes = take(&s_sum.probes);
+    w->probesKept = take(&s_sum.probesKept);
+    w->probesBack = take(&s_sum.probesBack);
     w->n = __atomic_load_n(&s_sum.n, __ATOMIC_RELAXED);
     w->periodNs = __atomic_load_n(&s_sum.periodNs, __ATOMIC_RELAXED);
 }
@@ -462,6 +517,13 @@ bool rd_pace_even_format(const RdPaceEvenWindow *w, char *out, size_t size)
     if (w->lost) {
         put(&o, ", %llu never shown", (unsigned long long)w->lost);
     }
+    if (w->probes || w->probesKept || w->probesBack) {
+        put(&o,
+            "; one refresh fewer tried %llu times (ICO_RD_PACE_EVEN_PROBE=1), kept %llu, gone back "
+            "%llu",
+            (unsigned long long)w->probes, (unsigned long long)w->probesKept,
+            (unsigned long long)w->probesBack);
+    }
     return true;
 }
 
@@ -495,4 +557,12 @@ size_t rd_pace_even_start_text(bool measured, bool on, const char *why, char *ou
             RD_PE_DOWN_HOLD_MS, RD_PE_AIM_DESIRED, RD_PE_LOST_MAX, RD_PE_LOST_WIN, RD_PE_BLOCK_MS);
     }
     return o.at < size ? o.at : size - 1;
+}
+
+/* the probe's trials into the 10 s sums (rd_pace_even_plan) */
+static void tallyProbe(int probe)
+{
+    add(&s_sum.probes, probe == RD_PE_PROBE_TRIED ? 1u : 0u);
+    add(&s_sum.probesKept, probe == RD_PE_PROBE_KEPT ? 1u : 0u);
+    add(&s_sum.probesBack, probe == RD_PE_PROBE_BACK ? 1u : 0u);
 }

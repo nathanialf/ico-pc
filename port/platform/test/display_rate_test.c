@@ -530,6 +530,21 @@ static void testPick(void)
     }
     CHECK(lock_in(-1, 60.0, 120.0).refresh == 8333333ull);
 
+    /* ICO_RD_PANEL_RATE=1 (display_refresh_pick_pinned): under a number the
+       report where it is the pin's own ask (v0.12.4-rc12's Pixel 4 XL: SDL's
+       90 kept while Android reported 60.00 after the pin's 60); a report the
+       ask did not name (a touch boost to 90 or 120), no ask, Original, or a
+       report out of range: as display_refresh_pick */
+    CHECK(display_refresh_pick_pinned(60, 90.0, 60.0, 60) == 60.0);
+    CHECK(display_refresh_pick_pinned(60, 90.0, 59.94, 60) == 59.94);
+    CHECK(display_refresh_pick_pinned(60, 60.0, 90.0, 60) == 60.0);
+    CHECK(display_refresh_pick_pinned(60, 60.0, 120.0, 60) == 60.0);
+    CHECK(display_refresh_pick_pinned(60, 90.0, 60.0, 0) == 90.0);
+    CHECK(display_refresh_pick_pinned(0, 90.0, 60.0, 60) == 90.0);
+    CHECK(display_refresh_pick_pinned(60, 90.0, 0.0, 60) == 90.0);
+    CHECK(display_refresh_pick_pinned(-1, 60.0, 90.0, 90) == 90.0);
+    CHECK(display_refresh_pick_pinned(-1, 60.0, 120.0, 90) == 120.0);
+
     /* the report guard */
     {
         DisplayReportSeen s = {0};
