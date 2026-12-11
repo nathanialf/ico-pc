@@ -71,6 +71,7 @@
 #include "rd_glow_box.h"
 #include "rd_clear_due.h"
 #include "rd_volume_bounds.h"
+#include "rd_volume_zfail.h"
 #include "rd_volume_pairs.h"
 #include "rd_fog_ztest.h"
 
@@ -208,6 +209,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                 "the shadow volumes' depth bounds", false},
     [RD_CHECK_VOLUME_PAIRS] = {"volume pairs", NULL, rd__volume_pairs_selftest,
                                "the shadow volumes' shared side quads", false},
+    [RD_CHECK_VOLUME_ZFAIL] = {"volume zfail", NULL, rd__volume_zfail_selftest,
+                               "the shadow volumes counted on depth fail", false},
     [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
                             "lists 4-6's additive sheets within 2 levels left out", false},
     [RD_CHECK_FOG_ZTEST] = {"fog ztest", NULL, rd__fog_zt_selftest,

@@ -129,8 +129,10 @@ int main(void)
         for (int k = 0; k < RD_TR_ROWS; k++) {
             exact += rd__tr_exact(k);
         }
-        check(exact == 2 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF),
-              "the fog by the depth test on and off the exact rows alone");
+        check(exact == 4 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
+                  rd__tr_exact(RD_TR_V124_VOL_ZFAIL) && rd__tr_exact(RD_TR_V124_VOL_ZFAIL_AUTO),
+              "the fog by the depth test on and off and the volumes on depth fail the exact rows "
+              "alone");
         rd__tr_force(RD_TR_V124_TINT);
         check(rd__tr_forced() == RD_TR_V124_TINT && rd__tr_bench_row(), "the tint row in force");
         check(!rd__tr_tint_skip(NULL, &c), "no replay, nothing skipped");

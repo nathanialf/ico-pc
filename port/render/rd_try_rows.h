@@ -74,7 +74,20 @@
  *   RD_TR_V124_FZT_OFF unit's switch (rd_fog_ztest.h rd__fog_zt_force),
  *                    offered where its self-test passed; exact both ways,
  *                    so the bench holds each to the baseline's picture;
- *                    counts the fogs drawn by it (on) or kept from it (off) */
+ *                    counts the fogs drawn by it (on) or kept from it (off)
+ *   RD_TR_V124_VOL_ZFAIL the shadow volumes counted on depth fail, every
+ *                    strip whose prisms are all closed (rd_volume_zfail.h:
+ *                    the same stencil, exact, so the bench holds it to the
+ *                    baseline's picture; behind its self-test); counts the
+ *                    strips drawn on depth fail
+ *   RD_TR_V124_VOL_ZFAIL_AUTO the same for the strips whose last measured
+ *                    failing samples are fewer than their passing ones
+ *                    (Vulkan's precise occlusion queries; elsewhere none)
+ *   RD_TR_V124_COMP_BOX the shadow composites drawn only over the last
+ *                    measured shadow box plus a margin (rd_comp_box.h: the
+ *                    count read back one picture or more late; not exact
+ *                    where a shadow leaves that box); counts the composites
+ *                    cut */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -105,6 +118,9 @@ enum {
     RD_TR_V124_L3_ONE,
     RD_TR_V124_FZT_ON,
     RD_TR_V124_FZT_OFF,
+    RD_TR_V124_VOL_ZFAIL,      /* rd_volume_zfail.c */
+    RD_TR_V124_VOL_ZFAIL_AUTO, /* rd_volume_zfail.c */
+    RD_TR_V124_COMP_BOX,       /* rd_comp_box.c */
     RD_TR_ROWS
 };
 
@@ -155,7 +171,8 @@ bool rd__tr_tint_skip(struct Replay *r, const RdCmd *c);
 /* the tint's test (pure: the tests): list l, the effect post (RD_PERF_POST_*),
    texturing on, c's primitive and space */
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
-/* the rows the bench holds to the baseline's picture (exact): FZT_ON, FZT_OFF */
+/* the rows the bench holds to the baseline's picture (exact): FZT_ON,
+ * FZT_OFF, VOL_ZFAIL, VOL_ZFAIL_AUTO */
 bool rd__tr_exact(int k);
 
 /* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */

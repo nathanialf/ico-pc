@@ -86,6 +86,7 @@
 #include "rd_bench.h" /* the bench's switch (rd__shadow_box_bench_force) */
 #include "rd_internal.h"
 #include "rd_shadow_box.h"
+#include "rd_comp_box.h"     /* the composites over the last measured box (rc pricing) */
 #include "rd_shadow_rects.h" /* the boxes kept per caster and per copy (rd_shadow_rects.c) */
 #include "rd_shadowres.h"    /* the shadow's levels at the scene's scale */
 
@@ -1086,7 +1087,14 @@ bool rd__shadow_box_count_area(const RdTargetRec *tc, RhiRect *sc)
 void rd__shadow_box_count_done(uint32_t color)
 {
     if (s_rep.stashBoxed) {
-        madeAdd(color, s_rep.stashBox, RD_SB_WHY_COUNT);
+        /* the levels' and composites' box cut to the last measured box
+         * where that pricing unit is on (rd_comp_box.c; not exact) */
+        RdSbBox made = s_rep.stashBox;
+        const RdTargetRec *ct = rd__target_rec(color);
+        if (ct) {
+            (void)rd__comp_box_cut(&made, ct->w, ct->h);
+        }
+        madeAdd(color, made, RD_SB_WHY_COUNT);
         g_rdPerf.shadowBoxCounts++;
         RdSbBox r[RD_SRECT_MAX];
         RhiRect sc[RD_SRECT_MAX];
