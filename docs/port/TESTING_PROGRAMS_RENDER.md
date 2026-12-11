@@ -177,9 +177,23 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
 - `rd_gl_lean_test.c` (`rd_gl_lean`; `rd_gl_lean.cmake`, CPU): which lean entries made under
   Vulkan OpenGL and OpenGL ES make too (`port/render/rd_gl_lean.c`,
   [RENDER_PERF_4.md](RENDER_PERF_4.md#the-lean-entries-on-opengl-and-opengl-es)): `ICO_RD_GL_LEAN`'s words (`paste`, `volumes`, `composites`, `all`,
-  `none`, comma-separated, an unknown word ignored); Vulkan every unit, OpenGL and OpenGL ES the
-  glow's paste alone outside a release candidate's build whatever the word, the word's units added
-  inside one, none for `none`; Direct3D none.
+  `none`, `off`, `0`, comma-separated, an unknown word ignored); Vulkan every unit, OpenGL and
+  OpenGL ES every unit outside a release candidate's build whatever the word, the named units
+  alone inside one, none for `none`, `off` or `0`, the default for a word naming none; Direct3D
+  none.
+- `rd_gl_lean_gl_selftest`, `rd_gl_lean_gles_selftest`, `rd_gl_lean_gles_selftest_sabotage`
+  (labels gl; gl and gles; `rd_gl_lean.cmake`, `test/rd_shadow_selftest.cmake` through
+  `rd_fog_selftest_test`, whose fog self-test's first run runs the volumes' and the composites'
+  own): on OpenGL and on OpenGL ES 3.2 (llvmpipe) with no switch, the `gl lean` line naming all
+  three units by the build's default, both self-tests passed and both units on by the build's
+  default (the path ran); sabotaged on OpenGL ES (`ICO_RD_VOLUME_FS=sabotage`, and
+  `ICO_GL_FAKE_DUAL_LOST=sprite_comp_ps`: the composites' entry with its second blend output
+  lost), each refused by its own self-test and logged off.
+- `rd_volume_fs_gles`, `rd_comp_spec_gles` (labels gl and gles; `rd_volume_fs_ab.cmake`,
+  `rd_comp_spec_ab.cmake` with `-DBACKEND=opengles`): each unit's A/B at the phone's setting on
+  OpenGL ES 3.2 (llvmpipe), `fx-shadow-wide` alone (`lists/volume_fs_gles.txt`; `comp_spec.txt`'s
+  first): every PNG the same bytes, the same draws, passes and traffic, the self-test passed, the
+  fixture's declared volume and composite draws and the ones by the entry (the path ran).
 - `rd_paste_spec_gl`, `rd_paste_spec_gles` (labels gl; gl and gles; `rd_paste_spec_ab.cmake`): the
   glow's paste by `fx_paste_ps` on OpenGL (`lists/paste_spec.txt`) and on OpenGL ES 3.2 on
   llvmpipe (`lists/paste_spec_gles.txt`: `fx-lamps-novolume` with the cull off, one fixture), at

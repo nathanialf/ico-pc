@@ -35,7 +35,7 @@ unsigned rd__gl_lean_of(const char *word, bool *none)
             units |= RD_GL_LEAN_COMPOSITES;
         } else if (wordIs(p, n, "all")) {
             units |= RD_GL_LEAN_ALL;
-        } else if (wordIs(p, n, "none") && none) {
+        } else if ((wordIs(p, n, "none") || wordIs(p, n, "off") || wordIs(p, n, "0")) && none) {
             *none = true;
         }
         p += n;
@@ -58,8 +58,8 @@ unsigned rd__gl_lean_units(int kind, const char *word, bool rc)
         return RD_GL_LEAN_DEFAULT;
     }
     bool none = false;
-    const unsigned add = rd__gl_lean_of(word, &none);
-    return none ? 0u : (RD_GL_LEAN_DEFAULT | add);
+    const unsigned named = rd__gl_lean_of(word, &none);
+    return none ? 0u : (named != 0u ? named : RD_GL_LEAN_DEFAULT);
 }
 
 /* ------------------------------------------------------------ the device's
@@ -91,7 +91,7 @@ bool rd__gl_lean_backend(unsigned unit)
             snprintf(how, sizeof(how), "ICO_RD_GL_LEAN=%.48s", s_gl.word);
         } else {
             snprintf(how, sizeof(how), "%s",
-                     rc ? "the build's default; ICO_RD_GL_LEAN=all adds the others"
+                     rc ? "the build's default; ICO_RD_GL_LEAN=0 takes them away"
                         : "the build's default");
         }
         rd__log("gl lean: %s makes the lean entries made under Vulkan for:%s%s%s%s (%s; each "

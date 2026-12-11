@@ -329,10 +329,14 @@ void rd__paste_spec_line(void)
         }
         at += (size_t)m;
     }
+    /* the two counters are taken one after the other while the render thread
+       adds: a block may hold a draw counted as taken whose sighting fell in the
+       block before (the volumes' line showed 598 of 597 on the Pixel 4 XL) */
+    const uint64_t kept = seen > taken ? seen - taken : 0u;
     fprintf(stderr,
             "window: paste: %llu pastes by fx_paste_ps of %llu, %llu kept on fx_frame_ps%s%s\n",
-            (unsigned long long)taken, (unsigned long long)seen, (unsigned long long)(seen - taken),
-            why, at ? ")" : "");
+            (unsigned long long)taken, (unsigned long long)seen, (unsigned long long)kept, why,
+            at ? ")" : "");
 }
 
 /* ------------------------------------------------------------ the self-test

@@ -8,3 +8,4 @@
 - Android save states made with v0.12.3 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - OpenGL ES: the glow around lamps and lights is now drawn by the same lighter shader Vulkan uses, with the same picture (on the Pixel 4 XL the old one was among the slowest draws of the lamp-lit opening).
 - OpenGL ES: an attempted fix for scenes held at exactly 30 frames a second on phones whose graphics chip had time for more (the Pixel 4 XL's first room): the in-between pictures are no longer held back by a timing estimate that had run far ahead of the clock.
+- OpenGL ES: the shadows are now drawn by the same lighter shaders Vulkan uses, with the same picture; each checks itself when the game starts and steps aside if anything looks wrong (on the Pixel 4 XL the lamp-lit opening went from about 22 to about 28 frames a second, the first room from about 34 to about 38).

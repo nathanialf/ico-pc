@@ -733,8 +733,8 @@ void rd__comp_spec_init(void)
      * dual-source one where the device has the feature, the two-pass one
      * on a class that takes it (RdProfile is made before) */
     const RhiLimits *lim = g_rd.hasDevice ? rhi_limits() : NULL;
-    /* OpenGL and OpenGL ES under a release candidate's
-     * ICO_RD_GL_LEAN=composites (rd_gl_lean.h), behind the same self-test */
+    /* OpenGL and OpenGL ES by the OpenGL library's default (rd_gl_lean.h),
+     * behind the same self-test */
     if (lim && rd__gl_lean_backend(RD_GL_LEAN_COMPOSITES) && s_cs.env != 0 && s_cs.lost == 0) {
         if (lim->dualSourceBlend && g_rd.fs[RD_FS_SPRITE].id &&
             ico_find_shader(RD_COMP_SPEC_NAME)) {

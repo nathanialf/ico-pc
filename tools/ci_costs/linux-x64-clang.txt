@@ -299,7 +299,7 @@ options_kor 0.04
 options_ntsc 0.05
 pace_loop 0.88
 pace_policy 0.01
-pace_rate 1.95  # estimate: 0.87 x 1.70 x 1.12 x 1.05 x 1.02 x 1.01 x 1.09 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local; PACE2: the phone's slots, 48 cells of 40 s on the 384 phone cells of 40 s, the quickest of three 2.13 s before and 2.01 s after on a loaded host; PACE3/PACE4: 20 more runs of 40 s on the 432 (the keep frames' 6, their plan before 6, the cutscene's 8), the quickest of three 2.45 s before and 2.48 s after on a loaded host; PACE6: 6 more runs of 40 s on the 452 (the back-off's 4, the fades' 2); PACE7: 3 more runs of 40 s on the 458 (the fades: a load's run 1, keep frames at random 4 for the 2); ESPACE: 40 more runs of 40 s on the 461 (OpenGL ES 32, the rule before 8), the quickest 1.76 s before and 1.88 to 2.01 s after locally)
+pace_rate 1.97  # estimate: 0.87 x 1.70 x 1.12 x 1.05 x 1.02 x 1.01 x 1.09 x 1.01 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local; PACE2: the phone's slots, 48 cells of 40 s on the 384 phone cells of 40 s, the quickest of three 2.13 s before and 2.01 s after on a loaded host; PACE3/PACE4: 20 more runs of 40 s on the 432 (the keep frames' 6, their plan before 6, the cutscene's 8), the quickest of three 2.45 s before and 2.48 s after on a loaded host; PACE6: 6 more runs of 40 s on the 452 (the back-off's 4, the fades' 2); PACE7: 3 more runs of 40 s on the 458 (the fades: a load's run 1, keep frames at random 4 for the 2); ESPACE: 40 more runs of 40 s on the 461 (OpenGL ES 32, the rule before 8), the quickest 1.76 s before and 1.88 to 2.01 s after locally; ESLEAN: 4 more runs of 40 s on the 501 (the phone's ES play 2, the rule it ran 2))
 package_textures 0.95  # estimate: 0.6 s local (merge-wt_EXEICON-20261108T213830Z.rest.log) x 1.59
 pad_caps 0.01  # estimate: by hand (PADCAPS), 0.00 s local (-O2, unsanitized), CPU only: a table of 8 records, a few calls and text forms
 pad_glyphs 2.27  # estimate: the measured value x 1.41 (the test 1.56 s before and 2.2 s after the added sets, measured locally, -O2, CPU only): 70 SVG files parsed (ten sets and the two full-pull pictures), 1336 rasters in the height sweep (the stick presses at every height to 256 rows)
@@ -433,6 +433,7 @@ rd_cmd_skip 0.01
 rd_cmd_skip_ab 367.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
 rd_comp_spec 0.00
 rd_comp_spec_ab 60.57  # scaled by the local lavapipe run's 93.06 s against 1459.88 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 950.24
+rd_comp_spec_gles 29.11  # estimate: rd_paste_spec_gles's line (one fixture, the phone's setting on OpenGL ES; ESLEAN, not run here)
 rd_comp_spec_sabotage 10.53  # scaled by the local lavapipe run's 33.84 s against 153.58 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 47.79
 rd_comp_spec_selftest 21.34
 rd_comp_spec_selftest_date_sabotage 17.76
@@ -681,6 +682,9 @@ rd_fx_straight_ab 743.63  # estimate: rd_fx_blend_ab x 1.67 (5 fixtures against 
 rd_fx_straight_sabotage 676.57  # estimate: rd_fx_blend_sabotage x 1.67 (5 fixtures against 3, two settings; not run here)
 rd_gl42_ab 43.64  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
 rd_gl_lean 0.00  # estimate: a CPU unit test, 0.001 s standalone on the build host (ESGPU, not run in CI)
+rd_gl_lean_gl_selftest 9.00  # estimate: rd_shadow_selftest_gles_mode's (the same tool on OpenGL, its fog self-test's first run; ESLEAN, not run here)
+rd_gl_lean_gles_selftest 9.00  # estimate: rd_shadow_selftest_gles_mode's (the same tool on OpenGL ES; ESLEAN, not run here)
+rd_gl_lean_gles_selftest_sabotage 9.00  # estimate: rd_shadow_selftest_gles_mode's (the same tool on OpenGL ES, two self-tests refused; ESLEAN, not run here)
 rd_gles_ab 65.46  # estimate: rd_gl42_ab's line x 1.5 (three fixtures to its two; 38.9 s local with a warm shader cache), not yet in CI
 rd_glass 0.00
 rd_glow_band 0.00
@@ -1160,6 +1164,7 @@ rd_volume_bounds_sabotage 21.58  # estimate: CUTS16, never run: rd_volume_fs_sel
 rd_volume_bounds_selftest 18.58  # estimate: CUTS16, never run: rd_volume_fs_selftest's (the renderer started, one small self-test, or SKIP without depthBounds)
 rd_volume_fs 0.00
 rd_volume_fs_ab 477.38  # estimate: 295.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
+rd_volume_fs_gles 29.11  # estimate: rd_paste_spec_gles's line (one fixture, the phone's setting on OpenGL ES; ESLEAN, not run here)
 rd_volume_fs_sabotage 117.25  # estimate: 72.6 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 1.62
 rd_volume_fs_selftest 18.58
 rd_volume_fs_selftest_sabotage 21.58

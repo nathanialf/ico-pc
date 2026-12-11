@@ -89,8 +89,8 @@ bool rd__volume_fs_wanted(void)
 }
 
 /* a device with date_clear_ps's module on a backend that takes the unit:
- * Vulkan; OpenGL and OpenGL ES under a release candidate's
- * ICO_RD_GL_LEAN=volumes (rd_gl_lean.h) */
+ * Vulkan, OpenGL and OpenGL ES (rd_gl_lean.h: the OpenGL library's default;
+ * a release candidate's ICO_RD_GL_LEAN names the units taken there) */
 static bool offered(void)
 {
     return g_rd.hasDevice && rd__gl_lean_backend(RD_GL_LEAN_VOLUMES) &&
@@ -305,11 +305,15 @@ void rd__volume_fs_line(void)
         }
         at += (size_t)m;
     }
+    /* the two counters are taken one after the other while the render thread
+       adds: a block may hold a draw counted as taken whose sighting fell in the
+       block before (the Pixel 4 XL's log: 598 of 597) */
+    const uint64_t kept = seen > taken ? seen - taken : 0u;
     fprintf(stderr,
             "window: shadow volumes: %llu volume draws by the stencil-only entry of %llu, %llu "
             "kept on sprite_ps%s%s\n",
-            (unsigned long long)taken, (unsigned long long)seen, (unsigned long long)(seen - taken),
-            why, at ? ")" : "");
+            (unsigned long long)taken, (unsigned long long)seen, (unsigned long long)kept, why,
+            at ? ")" : "");
 }
 
 /* ------------------------------------------------------------ the self-test

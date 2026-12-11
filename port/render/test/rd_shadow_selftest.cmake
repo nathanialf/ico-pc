@@ -8,9 +8,9 @@
 # -DRESULTS=<regex of the self-test's result>
 # -DARGS=<w|h|scale|aa|0|0|0|0|aspect> (optional: the tool's arguments after the
 #   path, "|" separated; the 624-wide 16:10 frame, exact 614.40, and 2048 at 48:9)
-# -DEXTRA=, -DEXTRA2=<regex> (optional: each must match the log at least once;
-#   rd_shadow_selftest_sabotage's switch line and "profile: shadow count one
-#   draw off (self-test)")
+# -DEXTRA=, -DEXTRA2=, -DEXTRA3=<regex> (optional: each must match the log at
+#   least once; rd_shadow_selftest_sabotage's switch line and "profile: shadow
+#   count one draw off (self-test)"; rd_gl_lean_gles_selftest's three units)
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(ARGS)
   string(REPLACE "|" ";" ARGS "${ARGS}")
@@ -33,7 +33,7 @@ if(nlines EQUAL 0 OR NOT nlines EQUAL nall)
   message(FATAL_ERROR "${nlines} of ${nall} self-test lines are \"shadow count: ${PATH} "
                       "(self-test: ${RESULTS})\", all of them (at least one) expected:\n${err}")
 endif()
-foreach(_x EXTRA EXTRA2)
+foreach(_x EXTRA EXTRA2 EXTRA3)
   if(${_x})
     string(REGEX MATCHALL "${${_x}}" xs "${err}")
     list(LENGTH xs nx)
