@@ -778,6 +778,8 @@ static void switchesRestore(void)
             rd__l0p_force(-1); /* LIST0PRICE: the price row off */
         }
     }
+    _Static_assert(RD_TR_ROWS <= RD_BENCH_S_TR_LAST - RD_BENCH_S_TR0 + 1,
+                   "rd_try_rows.h: more rows than rd_bench.h's TRYREV block holds");
     for (int sw = RD_BENCH_S_TR0; sw <= RD_BENCH_S_TR_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__tr_force(-1); /* TRYREV: the experiment row off */

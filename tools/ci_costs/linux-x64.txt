@@ -1166,6 +1166,9 @@ rd_volume_fs_selftest_sabotage 5.37
 rd_volume_pairs 2.94  # estimate: SIDEQUADS, never run in CI: 1.90 s local (gcc -O2, the test alone, with the exact form's tests) x 1.55
 rd_volume_pairs_sabotage 8.05  # estimate: SIDEQUADS, never run: CUTS23's estimate (rd_volume_bounds_sabotage's (the renderer started, one small self-test)) x 1.5 for the self-test's third arm
 rd_volume_pairs_selftest 6.29  # estimate: SIDEQUADS, never run: CUTS23's estimate (rd_volume_bounds_selftest's (the renderer started, one small self-test)) x 1.5 for the self-test's third arm
+rd_volume_zfail 2.94  # estimate: LAMPSVOL, never run: rd_volume_pairs's line (its CPU rasterizer over 300 random strips, the same work)
+rd_volume_zfail_sabotage 5.37  # estimate: LAMPSVOL, never run: rd_volume_bounds_sabotage's line (the renderer started, one small self-test of two arms)
+rd_volume_zfail_selftest 4.19  # estimate: LAMPSVOL, never run: rd_volume_bounds_selftest's line (the renderer started, one small self-test of two arms)
 rd_vtx_pos 0.05  # estimate: a CPU unit test, like rd_vu_share_native (VTXPOS, not run here)
 rd_vtx_pos_off 0.05  # estimate: rd_vtx_pos (not run here)
 rd_vu_audit 185.06  # estimate: 55.71 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

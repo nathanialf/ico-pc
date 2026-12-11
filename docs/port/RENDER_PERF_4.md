@@ -617,6 +617,107 @@ box proof fails, skinned and grid draws), and each sets its whole screen to the 
   It leaves out stencil writes, not rasterisation, and priced at noise on the phone (RENDER_PERF_3);
   it skips a strip whose exact pairs were cut (`rd__volume_bounds_out`).
 
+## The shadow volumes counted on depth fail
+
+**The rule.** The count adds a face's sign s where its depth test passes, so a sample gains
+P = the sum of s over the faces that pass. Drawn with the op on depth fail and the sign swapped
+(`RD_STENCIL_INCR_ZF`, `RD_STENCIL_DECR_ZF` and their depth bounds twins in `rd_pipeline.c`) a
+face adds -s where its test fails, so the sample gains F = -(the sum over the faces that fail).
+P - F = S, the sum of s over every face covering the sample; the two forms leave the same
+stencil (mod 64 under the write mask 0x3F) exactly where S = 0 at every sample. S = 0 is what
+`rd_vb_closed` checks for a prism: every triangle present, wide enough that the snap cannot
+change it, and the signed edge chain zero, on the converted GS positions (z plays no part). The
+other premises are the ones the section above lists: corners at w = 1 with a depth in 0..1 and
+inside the 8000-texel limit, so nothing is clipped, and Shadow.c dropping or sliding whole prisms
+(`volumeVertsOutOfRange`, `clipVolumeEdge`). The exact pairs' cut leaves out two copies of one
+primitive with opposite signs, so S is unchanged; the depth bounds test drops a sample only where
+every face passes (both forms add 0) or every face fails (F = -S = 0). The count's readers (the
+seven draws, the one draw's stencil read, DATE's bit 6 and the tiles' bit 7) read only the
+stencil.
+
+**Where it breaks, and the unit.** S is not 0 at a sample of an open prism (a sign flipped, a
+triangle missing, a thin triangle whose facing the snap decides, a corner past the limit), so a
+strip with one is drawn on depth pass, whole. A closed strip may mix the forms prism by prism
+while no pair was cut; once the cut left out a pair shared by two prisms, each is short of a
+quad and only the two together are closed, so the unit is the whole strip: every prism closed by
+`rd_vb_plan` on the strip as Shadow.c sent it (before the cut). Strips whose tags are not
+Shadow.c's, and those outside the depth bounds unit's gates (Z `GEQUAL` or `GREATER`, a 32-bit
+Z, one sample, a depth target of 0.5 texels a GS pixel or more), stay on depth pass. The
+test `rd_volume_zfail` checks all of it on a CPU rasterizer with the GPU's rules over 300 random
+strips of mixed winding: every closed strip the same byte for byte, cut or not; an open prism, a
+cut pair split between the forms and the ops the wrong way round differ.
+
+**What it costs.** A stencil written on depth fail stops the Adreno's low-resolution depth test
+from dropping the failing samples, which the depth-pass form had nearly free, so the form pays
+for a strip's failing samples where today it pays for its passing ones. The host counts of the
+passing samples per strip (the replay tool's `--layers`, the phone's setting, the side quads'
+fakes, depth bounds not offered on lavapipe), with the frames' rasterised totals from the table
+above:
+
+| frame | passing per strip | passing | rasterised | failing |
+|---|---|---:|---:|---:|
+| worst-1-1151 | 21,823,699 / 11,668,365 / 32,981,610 / 18,453,144 / 3,672,095 | 88,598,913 | not measured | not measured |
+| at-1-952 | 37,920,333 / 2,233,977 / 1,451,842 / 1,485,348 / 3,126,133 / 166 | 46,217,799 | 97,608,164 | 51,390,365 |
+| at-1-1196 | 21,286,613 / 16,757,856 / 23,887,102 / 4,220,178 / 4,733,892 | 70,885,641 | 211,926,784 | 141,041,143 |
+
+(The table above's own run counted 70,948,112 and 46,126,819 passing, within 0.2 % of these.)
+On both lamps frames with a total the frame fails on more samples than it passes, so every strip
+on depth fail writes more than today; which strips fail on fewer was not measured (the strips'
+rasterised samples need the measurement below).
+
+**What is built** (`port/render/rd_volume_zfail.c`, `rd_volume_zfail.h`; the decision in
+`rd_volume_bounds.c`, the measurement around the strip's draws in `rd_replay.c`). Off by default.
+`ICO_RD_VOLUME_ZFAIL=1` draws every proven strip on depth fail; `auto` draws a proven strip on
+depth fail where its last measured failing samples were fewer than its passing ones: an occlusion
+query of each strip's passing samples (by its place in the replay, 64 at most, queries 512 on,
+read when the frame slot comes round) against its rasterised samples from the CPU's area of its
+triangles inside the target. Only Vulkan with precise counts has the queries (the RHI has none
+on Direct3D or OpenGL; OpenGL ES has no sample count), so elsewhere `auto` draws every strip on
+depth pass and says so once. `count` draws every strip on depth pass and measures each exactly
+(the strip drawn again without the depth test or a stencil write in a query of its own), a line
+a strip: `rd_replay_tool` with `--repeat 3` (the first replay's counts are read two replays
+later), without `--occlusion` or `--layers`. The start-up self-test (`RD_CHECK_VOLUME_ZFAIL`)
+replays a frame over SCENE with a closed shared-edge mesh of mixed winding in front of the
+depth, across it and behind it and a strip of single prisms with one sign flipped, with the unit
+off and on: the same bytes, the closed strip on depth fail and the open one refused;
+`sabotage` swaps the lists' keys and must fail. The bench's rows "v124: the shadow volumes
+counted on depth fail: every strip (exact)" and "...: the strips the count favours (exact)"
+price both modes, the bench holding each to the baseline's picture ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+
+The lines: `rd: shadow volumes on depth fail: off (...)` or `on: every proven strip` or `on: the
+strips the count favours (...; self-test passed: ...)`; `rd: shadow volumes on depth fail: first
+strip, frame F: P prisms, all closed, T triangles (reported once)`; each 10 s where a strip was
+seen, `window: volumes on depth fail: D of S strips on depth fail (...; A proven, ...); measured
+M (W samples written on depth pass, X on depth fail by the estimate)`; under `count`, `rd: shadow
+volumes on depth fail: measured strip K of a replay: P passing, R rasterised (...), F failing;
+drawn on depth pass; N prisms, every one closed|some open|not Shadow.c's`.
+
+## The shadow composites over the last shadow box
+
+**The idea** (a candidate of the shadow's review): the count and its composites are drawn over
+the volumes' box (`rd_shadow_box.c`), the volumes' triangles' extent, which on the lamps frames
+is the whole picture. The box of the count's non-zero texels is smaller, but it is known only
+after the count is drawn, on the GPU. A box from the volumes' triangles of an earlier picture
+cannot be smaller than this picture's own (it is the same rule), so the measured box has to be
+read back.
+
+**What is built** (`port/render/rd_comp_box.c`, `rd_comp_box.h`; a release candidate's pricing
+unit, not exact). After the count's one draw its target is copied into a readback buffer of the
+frame slot; when the slot comes round the box of its non-zero texels is read, and the next count's
+box for the levels and the composites is cut to it grown by `RD_CB_MARGIN` (8) GS pixels each
+side. The count itself is still drawn whole, so every read box is the true one and the pictures
+whose shadow left the box they were cut to are counted (those pictures differ). Off everywhere;
+`ICO_RD_COMP_BOX=prev` in a release candidate's build turns it on in play, and the bench's row
+"v124: the shadow composites over the last shadow box (priced: the picture can change)" in any
+build. Only where the count is drawn by the one draw.
+
+The lines: `rd: shadow composites over the last shadow box: on (...): the count's box ... cut to
+... (not exact where a shadow leaves it; reported once)`, `rd: shadow composites over the last
+shadow box: a shadow outside the box its picture was cut to, frame F: ... (that picture differs;
+reported once)`, and each 10 s `window: composites over the last shadow box: B of P counts cut to
+the last box (A % of the volumes' box's GS pixels), D with the shadow outside the box they were
+cut to (those pictures differ), M read`.
+
 ## The units held back on Mali
 
 The owner's question before a release: from how Mali phones (and the weaker Adrenos) failed

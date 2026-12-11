@@ -50,6 +50,7 @@
 #include "rd_internal.h"
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
+#include "rd_comp_box.h"     /* the composites over the last measured box (rc pricing) */
 #include "rd_shadow_count.h" /* the full-size count's form above 1x */
 #include "rd_shadow_rects.h" /* the count over the volumes' rectangles */
 #include "rd_shadowres.h"    /* the fine levels' full-size count */
@@ -679,6 +680,9 @@ bool rd__shadow_one_draw(Replay *r, RdTargetRec *tc, RdTargetRec *td, uint32_t s
             rd__replay_draw(cl, 3, 0, 1); /* an empty box: the clear alone */
         }
         rhi_cmd_end_render_pass(cl);
+        /* the count read back for the composites' next box (rd_comp_box.c,
+         * a release candidate's pricing unit) */
+        rd__comp_box_count(cl, dst, dstState, tc->w, tc->h);
     }
     if (dst.id == tc->color.id) {
         rd__shadow_fine_count_full(r->st.color); /* at scale 1 the count is its full size */
