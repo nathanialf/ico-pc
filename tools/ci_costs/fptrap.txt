@@ -1162,6 +1162,9 @@ rd_volume_fs_selftest_sabotage 23.58
 rd_volume_pairs 3.82  # estimate: SIDEQUADS, never run in CI: 1.90 s local (gcc -O2, the test alone, with the exact form's tests) x 2.01
 rd_volume_pairs_sabotage 35.37  # estimate: SIDEQUADS, never run: CUTS23's estimate (rd_volume_bounds_sabotage's (the renderer started, one small self-test)) x 1.5 for the self-test's third arm
 rd_volume_pairs_selftest 34.65  # estimate: SIDEQUADS, never run: CUTS23's estimate (rd_volume_bounds_selftest's (the renderer started, one small self-test)) x 1.5 for the self-test's third arm
+rd_volume_zfail 3.82  # estimate: LAMPSVOL, never run: rd_volume_pairs's line (its CPU rasterizer over 300 random strips, the same work)
+rd_volume_zfail_sabotage 23.58  # estimate: LAMPSVOL, never run: rd_volume_bounds_sabotage's line (the renderer started, one small self-test of two arms)
+rd_volume_zfail_selftest 23.10  # estimate: LAMPSVOL, never run: rd_volume_bounds_selftest's line (the renderer started, one small self-test of two arms)
 rd_vtx_pos 0.00
 rd_vtx_pos_off 0.00
 rd_vu_audit 84.89  # estimate: 42.3 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01

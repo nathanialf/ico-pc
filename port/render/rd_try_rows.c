@@ -36,6 +36,10 @@ static const char *const k_names[RD_TR_ROWS] = {
         "v124: the shadow volumes under a half-width half-height scissor (priced)",
     [RD_TR_V124_PASTE_CRACK] =
         "v124: the glow paste and the crack fill not drawn together (priced)",
+    [RD_TR_V124_VOL_ZFAIL] = "v124: the shadow volumes counted on depth fail: every strip (priced)",
+    [RD_TR_V124_VOL_ZFAIL_AUTO] =
+        ("v124: the shadow volumes counted on depth fail: the strips the count favours "
+         "(priced)"),
 };
 
 static struct {
@@ -156,6 +160,9 @@ bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
         return listActions[3] != 0u;
     case RD_TR_V124_PASTE_CRACK: /* the glow (list 7); the crack fill above 1x alone */
         return above && listActions[7] != 0u;
+    case RD_TR_V124_VOL_ZFAIL: /* the shadow: list 3 */
+    case RD_TR_V124_VOL_ZFAIL_AUTO:
+        return listActions[3] != 0u;
     default:
         return false;
     }

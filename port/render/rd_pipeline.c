@@ -152,6 +152,7 @@
 #include "rd_shadow_tile.h"
 #include "rd_volume_bounds.h" /* the volumes' bounded twins */
 #include "rd_volume_fs.h"
+#include "rd_volume_zfail.h"
 #include "rd_vu_record.h"
 #include "rd_vu_rec_sink.h"
 #include "rd_vu_rec_early.h" /* rd_set_size_need */
@@ -906,6 +907,9 @@ static void shadowStencil(uint8_t mode, RhiDepthStencilState *ds)
         ds->stencilWriteMask = 0;
         break;
     default:
+        if (rd__volume_zfail_stencil(mode, ds, &f)) {
+            break; /* on depth fail (rd_volume_zfail.c) */
+        }
         f.compare = RHI_CMP_EQUAL;
         ds->stencilReadMask = (uint8_t)(1u << ((mode - RD_STENCIL_RESOLVE_BIT0) & 7));
         ds->stencilWriteMask = 0;
@@ -5087,6 +5091,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     }
     if (k->gs.stencil == RD_STENCIL_INCR || k->gs.stencil == RD_STENCIL_DECR ||
         k->gs.stencil == RD_STENCIL_INCR_DB || k->gs.stencil == RD_STENCIL_DECR_DB ||
+        rd__volume_zfail_stencil(k->gs.stencil, NULL, NULL) ||
         k->gs.stencil == RD_STENCIL_TEST_NONZERO || k->gs.stencil == RD_STENCIL_TEST_NONZERO5) {
         return RD_KF_SHADOW;
     }

@@ -58,7 +58,15 @@
  *                    crack fill's own row does (rd__crack_fill_set_enabled);
  *                    the glow's light plan pinned to the baseline's, as the
  *                    cost split's glow rows (rd__tr_glow_pin); counts each
- *                    replay drawn under it */
+ *                    replay drawn under it
+ *   RD_TR_V124_VOL_ZFAIL the shadow volumes counted on depth fail, every
+ *                    strip whose prisms are all closed (rd_volume_zfail.h:
+ *                    the same stencil, exact; behind its self-test); counts
+ *                    the strips drawn on depth fail
+ *   RD_TR_V124_VOL_ZFAIL_AUTO the same for the strips whose last measured
+ *                    failing samples are fewer than their passing ones
+ *                    (Vulkan's precise occlusion queries; elsewhere none)
+ */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -84,6 +92,8 @@ enum {
     RD_TR_FOG_QUARTER, /* rd_try_fog_half.c */
     RD_TR_V124_VOL_HALF,
     RD_TR_V124_PASTE_CRACK,
+    RD_TR_V124_VOL_ZFAIL,      /* rd_volume_zfail.c */
+    RD_TR_V124_VOL_ZFAIL_AUTO, /* rd_volume_zfail.c */
     RD_TR_ROWS
 };
 

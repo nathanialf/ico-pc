@@ -203,7 +203,16 @@ typedef enum RdStencilMode {
     /* the shadow volumes' closed groups (rd_volume_bounds.c): INCR and DECR
      * under the depth bounds test, its range set before each group's draw */
     RD_STENCIL_INCR_DB,
-    RD_STENCIL_DECR_DB
+    RD_STENCIL_DECR_DB,
+    /* the shadow volumes counted where the depth test fails
+     * (rd_volume_zfail.c): the face INCR counts on a pass writes DECR_WRAP
+     * where the test fails, the face DECR counts writes INCR_WRAP there,
+     * nothing where it passes; the same masks; _DB under the depth bounds
+     * test as INCR_DB and DECR_DB */
+    RD_STENCIL_INCR_ZF,
+    RD_STENCIL_DECR_ZF,
+    RD_STENCIL_INCR_ZF_DB,
+    RD_STENCIL_DECR_ZF_DB
 } RdStencilMode;
 
 typedef enum RdTargetFormat {

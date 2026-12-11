@@ -385,8 +385,15 @@ paste knocked out by the bench (its commands NOPs) and the crack fill off for th
 light plan held at the baseline's, so the row prices the two passes the paste and the fill cost
 on top of the glow chain; it adds 1 to the replaced count each replay and logs once `rd: try
 rows: <row>: the paste's commands knocked out by the bench, the crack fill off, the glow's light
-plan the baseline's (reported once)`. The plain "list 3: the three shadow composites not drawn
-(priced)" row is the cost split's (above).
+plan the baseline's (reported once)`. "the shadow volumes counted on depth fail: every strip
+(priced)" and "...: the strips the count favours (priced)", offered where list 3 has actions:
+the shadow volumes' strips whose prisms are all closed drawn with the stencil op on depth fail
+and the sign swapped (the same stencil, exact; behind its start-up self-test, which a release
+candidate runs for them), every such strip, or those whose last measured failing samples were
+fewer than their passing ones (Vulkan's occlusion queries; elsewhere none); each adds 1 to the
+replaced count a strip so drawn and logs `rd: shadow volumes on depth fail: ...`
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)). The plain "list 3: the three shadow composites not drawn (priced)" row is the cost split's
+(above).
 
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
