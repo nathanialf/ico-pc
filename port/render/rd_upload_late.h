@@ -47,6 +47,7 @@
 #ifndef PORT_RENDER_RD_UPLOAD_LATE_H
 #define PORT_RENDER_RD_UPLOAD_LATE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "rd_internal.h" /* RdFrame */
@@ -67,5 +68,9 @@ void rd__upload_late(const RdFrame *f, int keep, uint64_t win);
 /* the window rd__ring_alloc takes first from now on: [off, end), end 0
  * none; the window's next offset before the call */
 uint64_t rd__ring_window(uint64_t off, uint64_t end);
+/* OpenGL's textures first (rd_price_env.h ICO_RHI_GL_TEXTURES_FIRST): set
+ * by the replay tool for the OpenGL ES A/B in any build; the game reads the
+ * word alone, in a release candidate's build */
+void rd__upload_tex_first_set(bool on);
 
 #endif

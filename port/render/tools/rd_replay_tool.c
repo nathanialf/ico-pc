@@ -619,6 +619,8 @@
 #include "rd_upscale_temporal.h"
 #include "vk/rhi_vk.h" /* the validation layer's count (--fsr3's stats) */
 #include "rd_internal.h"
+#include "rd_price_env.h"
+#include "rd_upload_late.h"
 #include "rd_jitter.h"
 #include "rd_layer.h"
 #include "rd_aura_paste.h" /* --stats: the aura's paste split */
@@ -3069,6 +3071,8 @@ int main(int argc, char **argv)
          * rd_fog_selftest, which the tool does not run) */
         (void)rd__crack_swap_selftest();
         (void)rd__turn_fold_selftest(); /* where ICO_RD_TURN_FOLD asks (rd_turn_fold.c) */
+        /* OpenGL's textures first (rd_price_env.h), any build */
+        rd__upload_tex_first_set(rd__price_tex_first_of(getenv("ICO_RHI_GL_TEXTURES_FIRST")));
         if (getenv("ICO_RD_TURN_ALL") != NULL) {
             (void)rd__turn_all_selftest(); /* the present turned whole (rd_turn_all.c) */
         }

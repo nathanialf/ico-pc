@@ -373,6 +373,21 @@ replaced count (the draws moved onto AURA_WORK, the sprites folded, a replay dra
 size) and logs once `rd: try rows: <what> (... reported once)`. Each row's measured picture
 difference is in [RENDER_PERF_3.md](RENDER_PERF_3.md#experiments-priced-by-rows).
 
+**This release's experiment rows** (the same files): priced rows of the adreno family alone,
+`ROWS=v124` (every name begins "v124:"), each saying what it removes or adds. "the shadow volumes
+under a half-width half-height scissor (priced)", offered where list 3 has actions: the volumes'
+draws under a scissor of half SCENE's width and height at its centre, beside the cost split's
+one-pixel row, so the two give the volumes' price at three areas (information only: the shadows
+are wrong). Each replay it adds 1 to the replaced count and logs once `rd: try rows: <row>: the
+volumes' scissor WxH at x,y made wxh at x,y (replay R, reported once)`. "the glow paste and the
+crack fill not drawn together (priced)", offered above 1x where list 7 has actions: the glow's
+paste knocked out by the bench (its commands NOPs) and the crack fill off for the row, the glow's
+light plan held at the baseline's, so the row prices the two passes the paste and the fill cost
+on top of the glow chain; it adds 1 to the replaced count each replay and logs once `rd: try
+rows: <row>: the paste's commands knocked out by the bench, the crack fill off, the glow's light
+plan the baseline's (reported once)`. The plain "list 3: the three shadow composites not drawn
+(priced)" row is the cost split's (above).
+
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
 0's actions. They change SCENE's first render pass of the replay (list 0's: lists 0 to 2 and the
@@ -1068,6 +1083,10 @@ both halves of a row run on the same swapchain.
 | `ICO_VK_PREROTATE=0` | the swapchain in identity: the compositor turns every image (the phone held sideways reports a turned surface) instead of the present's last pass turning the picture into images made in the surface's own turn (the default) | the same | `rhi_vk: surface transform 0x2 (offered 0x...): presenting with identity, the compositor rotates ([dev] prerotate = false, ICO_VK_PREROTATE=0)` and the swapchain line's `pre-transform 0x1` |
 | `ICO_VK_SWAP_FIFO=1` | FIFO at the fewest images from the first swapchain (as the FIFO fallback), whatever vsync and the mailbox preference ask | the same picture; the pacing may differ | the swapchain line's `present mode fifo (vsync on, fifo asked (ICO_VK_SWAP_FIFO=1))` |
 | `ICO_VK_SWAP_USAGE=attach` | the swapchain's images made with the colour attachment usage alone (not the two copy bits), while the picture is turned into them (no copy reads or writes them then); Android turns the usage into the buffers' gralloc usage, which the driver may read to pick their layout | the same; a copy asked of one is refused with a line instead (a state picture or photo from an unturned output) | the surface facts line's `the images' usage 0x10 (the colour attachment alone: ICO_VK_SWAP_USAGE=attach)`; a refusal `rhi_vk: a texture copy refused: the swapchain's images have the colour attachment usage alone ...` |
+| `ICO_RHI_GL_SWAP=0` | OpenGL and OpenGL ES with Vsync On: the swaps at interval 0, the port's own pacing as on Vulkan's mailbox (the present reported as mailbox, the fence waits not counted as the display's) | the same pictures; they may tear where the driver takes the 0 (the EGL config's range line says whether it can) | `rhi_gl: ICO_RHI_GL_SWAP=0: swap interval 0 asked with vsync on in the settings, the port's own pacing (presents reported as mailbox, the fence waits not the display's); the interval the driver took 0` |
+| `ICO_RHI_GL_L3_DEPTH=invalidate` | OpenGL and OpenGL ES: at every render pass's end, the depth and stencil the pass loaded and none of its draws wrote invalidated, so a tile-based GPU does not store them back (list 3's pass is the one it is for) | may change: the invalidated contents are undefined to a later reader on a driver that drops them; priced only | `rhi_gl: ICO_RHI_GL_L3_DEPTH=invalidate: a pass's depth and stencil, loaded and not written by its draws, invalidated at its end (...); N passes so far (depth D, stencil S; the first, then every 1000th)` |
+| `ICO_RHI_GL_TEXTURES_FIRST=1` | OpenGL and OpenGL ES: the texture uploads and the fog's table recorded before the meshes and the VU pre-pass, the order Vulkan takes on a tile-based phone | the same (the pre-pass reads no texture) | `rd: ICO_RHI_GL_TEXTURES_FIRST=1: the texture uploads and the fog's table recorded before the meshes and the VU pre-pass on OpenGL, the wide scopes' order (the same bytes drawn; reported once)` |
+| `ICO_RD_TWEEN_SHADOW=skip` | the pictures between ticks (not a tick's first) draw no shadow window: list 3's reset, volumes, count, levels and composites not drawn | no shadows on those pictures; priced only (the most keeping the shadow between ticks could save) | `rd: ICO_RD_TWEEN_SHADOW=skip: frame F's picture between ticks drawn without list 3's shadow window (N actions: ...)` once, and the perf ticks line's pricing clause (below) |
 | `ICO_VK_FAKE_D24S8=1` | the scene's depth-stencil as D24_UNORM_S8_UINT (4 bytes a pixel) instead of D32_SFLOAT_S8_UINT (a float depth and a stencil plane); the sampled depth (the fog) then reads a copy first (`rd_core.c` `rd__sampled_depth`), work the default does not have | may change: 24-bit depth has less precision than the float depth the game's depth is compared in; priced only | `rhi_vk: depth-stencil: D24S8 in use (ICO_VK_FAKE_D24S8) ...` and the facts line's `(in use D24S8)` |
 
 Every start also logs the surface's facts once (and again when the images' usage changes), read
@@ -1088,11 +1107,12 @@ the code does today: [RENDER_PERF_3.md](RENDER_PERF_3.md#the-platform-below-the-
 
 ## The rate loop's lines: the tick split and the OpenGL ES swap interval
 
-Three lines a play-through at 45 shown of 30 ticks is read by, on Vulkan and OpenGL ES alike
+Three lines (the first with its pricing clause under a pricing form) a play-through at 45 shown of 30 ticks is read by, on Vulkan and OpenGL ES alike
 (the figures illustrative):
 
 | line | where, when | what it decides |
 | --- | --- | --- |
 | `window: perf ticks: stage 3 play: a tick's first pictures 300 (GPU work 30.1 ms a picture, median 30.05 ms, 298 timed; picture time 33.4 ms, median 33.35 ms, 299 with one), the pictures between ticks 150 (...); 0 shown with no alpha (...) left out; ...` | `rd_perf_tick.c` through `window_perf_rank.c`, once a 10 s block after its split lines; none in a block with no picture with an alpha ([RENDER_PERF.md](RENDER_PERF.md#the-tick-split-line)) | a tick's first picture against the pictures between ticks: GPU ms (span less the display wait) and picture ms (start to the next shown picture's) apart, so a cut on the pictures between ticks is priced at its share; `tools/phone_report.py rate` sums it per scene |
+| `...; the pricing forms between ticks: 150 of the pictures between ticks without list 3's shadow window, 0 drawn as the stub; picture time spread: a tick's first pictures 10th percentile 30.05 ms, 90th 36.65 ms; the pictures between ticks 10th percentile 15.05 ms, 90th 25.05 ms` | the perf ticks line's end, in a block where a picture between ticks took a pricing form (`ICO_RD_TWEEN_SHADOW=skip`; `RdPerfRecord.tweenPrice`) | how many pictures between ticks took the form, and each side's picture time spread, against a run without it |
 | `window: OpenGL ES swap interval range of the EGL config: min 0, max 1 (EGL_MIN_SWAP_INTERVAL, EGL_MAX_SWAP_INTERVAL); the interval in force 1` | `window_gles.c`, once each time an OpenGL ES context comes up (the start, a switch); `eglGetConfigAttrib` through SDL's EGL loader. `... swap interval range: not read (<why>); the interval in force N` where the context is not through EGL, SDL names no config or the attributes are refused | whether the driver offers an interval of 0 (no vsync) at all: a 0 asked of a config whose min is 1 is held at 1 |
 | `rhi_gl: swap interval 1 asked: taken; the interval in force 1` | `gl_swapchain.c`, after each `SDL_GL_SetSwapInterval` (a swapchain made, vsync changed) whose interval asked, answer or interval read (`SDL_GL_GetSwapInterval`) differs from the last line's; `... not taken; ...` or `the interval in force not read (<SDL's error>)` | the interval the swaps run at after the change: with Vsync off in the settings it says whether 0 was taken |

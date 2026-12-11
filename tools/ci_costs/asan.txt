@@ -1366,6 +1366,7 @@ rd_zero_cut_selftest 60.87  # estimate: the local lavapipe run's 67.85 s times t
 rd_sheet_price 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_l0_price 0.10  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_try_rows 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_price_env 0.00  # estimate: measured 0.001 s locally (standalone), not CI
 rd_vtx_price 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_gpuclock 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_pass_order 0.10  # estimate (TRYPASS): measured 0.004 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
@@ -1407,6 +1408,7 @@ rhi_gl_compile_hold_others 10.00  # measured 9.4 s standalone (gcc, address sani
 rhi_gl_compute 0.13
 rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
 rhi_gl_cache_note 0.00
+rhi_gl_price 0.00  # estimate: measured 0.001 s locally (standalone), not CI
 rhi_gl_profile 0.01  # estimate: by hand (ESKIND), not measured in CI: no context: the selection and the OpenGL ES refusal, about 1 ms locally
 rhi_gl_gl42 0.94  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
 rhi_gl_gl42_refused 0.47  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)

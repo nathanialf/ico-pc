@@ -209,6 +209,16 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_cache_note COMMAND rhi_gl_cache_note_test)
 endif()
 
+# gl/gl_price.c: the OpenGL backends' pricing switches' words (a release
+# candidate's ICO_RHI_GL_SWAP=0 and ICO_RHI_GL_L3_DEPTH=invalidate; none read
+# in another build), CPU only.
+add_executable(rhi_gl_price_test test/rhi_gl_price_test.c gl/gl_price.c)
+target_include_directories(rhi_gl_price_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_price_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_price COMMAND rhi_gl_price_test)
+endif()
+
 # gl/gl_bincache.c: the OpenGL program cache's file and rules (the key, the
 # file read back whole, corrupt and truncated files dropped under fuzz, a
 # driver or build change, the oldest-unused eviction, the paths and the
@@ -639,6 +649,7 @@ if(_ico_have_gl_lib)
         gl/gl_glsl.c
         gl/gl_loader.c
         gl/gl_pipeline.c
+        gl/gl_price.c
         gl/gl_resource.c
         gl/gl_start_screen.c
         gl/gl_swapchain.c

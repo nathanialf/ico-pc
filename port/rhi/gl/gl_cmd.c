@@ -20,6 +20,7 @@
  * and texture reads itself; only a texture leaving or entering
  * RHI_STATE_STORAGE (image loads and stores) takes a glMemoryBarrier. */
 #include "gl_internal.h"
+#include "gl_price.h" /* a release candidate's depth-stencil store price */
 #include "../rhi_bind_cache.h"
 #include "gl_es_pixels.h"
 #include <stdlib.h>
@@ -140,6 +141,11 @@ static bool gl_es_copy_to_buffer(const char *what, GlTexture *t, RhiRect region,
 static uint32_t gl_pass_store_bits(const RhiRenderPassDesc *pass, bool depthWritable,
                                    bool hasStencil);
 static void gl_pass_store_end(GlCmdList *c);
+/* ICO_RHI_GL_L3_DEPTH=invalidate (gl_price.h), at the file's end: a draw's
+   depth and stencil writes noted; at the pass's end the aspects loaded and
+   not written added to the store's invalidation */
+static void gl_price_ds_note(GlCmdList *c, const GlRaster *w);
+static void gl_price_ds_end(GlCmdList *c);
 
 /* OpenGL ES: a pipeline's first draw's state read back (the file's end) */
 static void gl_es_state_audit(const GlCmdList *c, GlPipeline *p);
@@ -961,6 +967,10 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
      * The defaults are given whatever the list held (the bind cache forgets
      * the viewport and scissor at a pass's start) */
     c->storeGone = gl_pass_store_bits(pass, dt != NULL && !c->readOnlyDepth, hasStencil);
+    /* a release candidate's ICO_RHI_GL_L3_DEPTH=invalidate (gl_price.h) */
+    c->dsLoaded = (uint8_t)((dt && pass->depth.depthLoad == RHI_LOAD_LOAD ? 1u : 0u) |
+                            (hasStencil && pass->depth.stencilLoad == RHI_LOAD_LOAD ? 2u : 0u));
+    c->dsWritten = 0;
     c->storeInt = 0;
     for (uint32_t i = 0; i < pass->colorCount; i++) {
         c->storeInt |= gl_format(colour[i]->format)->integer ? 1u << i : 0u;
@@ -980,6 +990,9 @@ void rhi_cmd_end_render_pass(RhiCommandList cl)
     gl_passes_end();
     GlCmdList *c = gl_cmd(cl);
     if (c) {
+        if (c->inPass && !c->passBad && c->passFbo) {
+            gl_price_ds_end(c); /* a release candidate's price (gl_price.h) */
+        }
         if (c->inPass && !c->passBad && c->passFbo && c->storeGone) {
             gl_pass_store_end(c);
         }
@@ -1463,6 +1476,7 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     GlRaster w;
     gl_want_raster(c, p, &w);
     gl_apply_raster(&w);
+    gl_price_ds_note(c, &w); /* the depth and stencil written (gl_price.h) */
     gl_count_dynamic(c, p);
     if (gl_profile_es() && gl_es_audit_due((GlPipeline *)p)) {
         gl_es_state_audit(c, (GlPipeline *)p);
@@ -3849,3 +3863,58 @@ static void gl_env_read(void)
     v = getenv("ICO_GL_FAKE_DRAW_CLOCK");
     e->drawClockEvery = v && v[0] == '1';
 }
+
+/* ------------------------------------------------ ICO_RHI_GL_L3_DEPTH */
+
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+static void gl_price_ds_note(GlCmdList *c, const GlRaster *w)
+{
+    if (!c->dsLoaded) {
+        return;
+    }
+    c->dsWritten |= (uint8_t)((w->depthTest && w->depthWrite ? 1u : 0u) |
+                              (w->stencilTest && (w->sWrite[0] | w->sWrite[1]) != 0u ? 2u : 0u));
+}
+
+static struct {
+    uint64_t passes, depth, stencil; /* since the start */
+    uint32_t said;
+} s_priceDs;
+
+static void gl_price_ds_end(GlCmdList *c)
+{
+    const unsigned gone = gl_price_ds_gone(gl_price_ds_invalidate(), c->dsLoaded, c->dsWritten);
+    const uint32_t bits =
+        ((gone & 1u) ? GL_STORE_DEPTH_BIT : 0u) | ((gone & 2u) ? GL_STORE_STENCIL_BIT : 0u);
+    if (!bits || (c->storeGone & bits) == bits) {
+        return;
+    }
+    c->storeGone |= bits;
+    s_priceDs.passes++;
+    s_priceDs.depth += (gone & 1u) != 0u;
+    s_priceDs.stencil += (gone & 2u) != 0u;
+    if (s_priceDs.said < 1u || s_priceDs.passes % 1000u == 0u) {
+        s_priceDs.said++;
+        GL_LOG("ICO_RHI_GL_L3_DEPTH=invalidate: a pass's %s, loaded and not written by its draws, "
+               "invalidated at its end (not stored; a price: a later reader may see other "
+               "bytes); %llu passes so far (depth %llu, stencil %llu; the first, then every "
+               "1000th)",
+               gone == 3u   ? "depth and stencil"
+               : gone == 1u ? "depth"
+                            : "stencil",
+               (unsigned long long)s_priceDs.passes, (unsigned long long)s_priceDs.depth,
+               (unsigned long long)s_priceDs.stencil);
+    }
+}
+#else
+static void gl_price_ds_note(GlCmdList *c, const GlRaster *w)
+{
+    (void)c;
+    (void)w; /* a release candidate's price alone (gl_price.h) */
+}
+
+static void gl_price_ds_end(GlCmdList *c)
+{
+    (void)c;
+}
+#endif

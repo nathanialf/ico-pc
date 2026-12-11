@@ -10,6 +10,7 @@
 #include "../rhi_start_note.h"
 #include "gl_sync_wait.h"
 #include "gl_cache_note.h"
+#include "gl_price.h" /* a release candidate's pricing switches */
 #include "gl_es_needs.h"
 #include <stdlib.h>
 #include <string.h>
@@ -1582,7 +1583,7 @@ void rhi_get_stats(RhiStats *out)
     out->fenceWaitNs = g_gl.fenceWaitNs;
     /* the swap returns at once and the driver waits for FIFO's queue in the
      * next fence wait (gl_wait_sync): the display's wait is in fenceWaitNs */
-    out->fenceWaitsHoldDisplay = true;
+    out->fenceWaitsHoldDisplay = !(g_gl.vsync && gl_price_swap_zero()); /* gl_price.h */
     out->pipelinePoolSize = g_gl.pipelines.cap;
     out->pipelinesLive = g_gl.pipelines.next - g_gl.pipelines.freeCount;
     out->pipelinesPeak = g_gl.pipelines.next;
@@ -1604,7 +1605,9 @@ void rhi_prefer_mailbox(bool on)
 
 bool rhi_present_mailbox(void)
 {
-    return false;
+    /* a release candidate's price (gl_price.h ICO_RHI_GL_SWAP=0): interval 0
+       under vsync on, paced by the port as Vulkan's mailbox */
+    return g_gl.surface && g_gl.vsync && gl_price_swap_zero();
 }
 
 /* rhi.h: no mailbox here, so no FIFO fallback either */

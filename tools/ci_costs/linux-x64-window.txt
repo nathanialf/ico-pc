@@ -1373,6 +1373,7 @@ rd_zero_cut_selftest 37.23  # estimate: the local lavapipe run's 67.85 s times t
 rd_sheet_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_try_rows 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_price_env 0.00  # estimate: measured 0.001 s locally (standalone), not CI
 rd_vtx_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_pass_order 0.01  # estimate (TRYPASS): measured 0.004 s locally (RelWithDebInfo, standalone), not CI
@@ -1414,6 +1415,7 @@ rhi_gl_compile_hold_others 10.00  # measured 9.4 s standalone (gcc, address sani
 rhi_gl_compute 0.04
 rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
 rhi_gl_cache_note 0.00
+rhi_gl_price 0.00  # estimate: measured 0.001 s locally (standalone), not CI
 rhi_gl_profile 0.01  # estimate: by hand (ESKIND), not measured in CI: no context: the selection and the OpenGL ES refusal, about 1 ms locally
 rhi_gl_gl42 0.73
 rhi_gl_gl42_refused 0.05

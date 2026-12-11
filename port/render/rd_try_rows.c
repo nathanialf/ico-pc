@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_bench.h" /* the crack fill's switch saved and put back (PASTE_CRACK) */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -31,6 +32,10 @@ static const char *const k_names[RD_TR_ROWS] = {
         "tryrev: the fog at half size, a depth-aware upsample (priced: the picture changes)",
     [RD_TR_FOG_QUARTER] =
         "tryrev: the fog at quarter size, a depth-aware upsample (priced: the picture changes)",
+    [RD_TR_V124_VOL_HALF] =
+        "v124: the shadow volumes under a half-width half-height scissor (priced)",
+    [RD_TR_V124_PASTE_CRACK] =
+        "v124: the glow paste and the crack fill not drawn together (priced)",
 };
 
 static struct {
@@ -49,6 +54,9 @@ const char *rd__tr_name(int k)
 }
 
 static bool s_first; /* the bench's rows chosen by ROWS: offered first */
+
+/* this release's rows' switch (the crack fill off and back), at the file's end */
+static void v124Switch(int was, int now);
 
 void rd__tr_first(bool first)
 {
@@ -107,6 +115,7 @@ void rd__tr_force(int k)
         rd__target_remake_one(RD_TARGET_AURA_WORK);
         s_tr.depthReplay = 0;
     }
+    v124Switch(was, s_tr.force); /* this release's rows (at the file's end) */
     /* WORK2 at the game's size (the lamps' LOWRES) and back */
     if ((was == RD_TR_GLOW_LOWRES) != (s_tr.force == RD_TR_GLOW_LOWRES)) {
         rd__lamps_lowres_bench(s_tr.force == RD_TR_GLOW_LOWRES);
@@ -143,6 +152,10 @@ bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
     case RD_TR_FOG_HALF: /* the fog: a list 4 post sprite */
     case RD_TR_FOG_QUARTER:
         return above && listActions[4] != 0u;
+    case RD_TR_V124_VOL_HALF: /* the shadow: list 3 */
+        return listActions[3] != 0u;
+    case RD_TR_V124_PASTE_CRACK: /* the glow (list 7); the crack fill above 1x alone */
+        return above && listActions[7] != 0u;
     default:
         return false;
     }
@@ -153,10 +166,13 @@ bool rd__tr_aura_depth(Replay *r, DrawSetup *ds)
     /* the scale and glow rows: counted once a replay drawn under them (every
        draw's bind passes here) */
     const int f = s_tr.force;
-    if ((f == RD_TR_RES_85 || f == RD_TR_RES_75 || f == RD_TR_GLOW_LOWRES) &&
+    if ((f == RD_TR_RES_85 || f == RD_TR_RES_75 || f == RD_TR_GLOW_LOWRES ||
+         f == RD_TR_V124_PASTE_CRACK) &&
         s_tr.countReplay != g_rd.replayCounter + 1u) {
         s_tr.countReplay = g_rd.replayCounter + 1u;
-        if (f == RD_TR_GLOW_LOWRES ? rd__lamps_lowres_on() : s_tr.scale != 1.0f) {
+        if (f == RD_TR_V124_PASTE_CRACK ? true
+            : f == RD_TR_GLOW_LOWRES    ? rd__lamps_lowres_on()
+                                        : s_tr.scale != 1.0f) {
             g_rdPerf.rowReplaced++; /* a replay at the row's size */
         }
     }
@@ -245,4 +261,65 @@ int rd__tr_text(char *out, size_t cap)
                     (unsigned long long)s_tr.moved, (unsigned long long)s_tr.fills,
                     (unsigned long long)s_tr.dropped, (unsigned long long)s_tr.folded,
                     (unsigned long long)s_tr.remade);
+}
+
+/* ---------------------------------------------- this release's rows (v124) */
+
+static struct {
+    uint32_t crack; /* PASTE_CRACK: the crack fill's switch before it (rd__crack_fill_bench_save) */
+    uint64_t halved; /* VOL_HALF: the volume draws scissored, since the start */
+    bool saidHalf, saidPaste;
+} s_v124;
+
+static void v124Switch(int was, int now)
+{
+    /* PASTE_CRACK: the crack fill off as its own row turns it (and back to
+       the switch as it stood); the paste's commands are the bench's knock-out */
+    if (was == RD_TR_V124_PASTE_CRACK) {
+        rd__crack_fill_bench_restore(s_v124.crack);
+    }
+    if (now == RD_TR_V124_PASTE_CRACK) {
+        s_v124.crack = rd__crack_fill_bench_save();
+        rd__crack_fill_set_enabled(false);
+        if (!s_v124.saidPaste) {
+            s_v124.saidPaste = true;
+            rd__log("try rows: %s: the paste's commands knocked out by the bench, the crack fill "
+                    "off, the glow's light plan the baseline's (reported once)",
+                    k_names[RD_TR_V124_PASTE_CRACK]);
+        }
+    }
+}
+
+RhiRect rd__tr_half_rect(RhiRect sc)
+{
+    RhiRect h;
+    h.w = sc.w / 2u;
+    h.h = sc.h / 2u;
+    h.x = sc.x + (int32_t)((sc.w - h.w) / 2u);
+    h.y = sc.y + (int32_t)((sc.h - h.h) / 2u);
+    return h;
+}
+
+bool rd__tr_volumes_half(RhiRect *sc)
+{
+    if (s_tr.force != RD_TR_V124_VOL_HALF || !sc) {
+        return false; /* the bench's alone (no tests' word: a price, never a picture to keep) */
+    }
+    const RhiRect was = *sc;
+    *sc = rd__tr_half_rect(was);
+    s_v124.halved++;
+    g_rdPerf.rowReplaced++; /* the bench's count of the volume draws scissored */
+    if (!s_v124.saidHalf) {
+        s_v124.saidHalf = true;
+        rd__log("try rows: %s: the volumes' scissor %ux%u at %d,%d made %ux%u at %d,%d (replay "
+                "%u, reported once)",
+                k_names[RD_TR_V124_VOL_HALF], was.w, was.h, (int)was.x, (int)was.y, sc->w, sc->h,
+                (int)sc->x, (int)sc->y, (unsigned)g_rd.replayCounter);
+    }
+    return true;
+}
+
+bool rd__tr_glow_pin(void)
+{
+    return s_tr.force == RD_TR_V124_PASTE_CRACK;
 }

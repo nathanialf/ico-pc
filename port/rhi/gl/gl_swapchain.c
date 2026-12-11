@@ -7,6 +7,7 @@
  * interval is the vsync: 1 (FIFO) or 0 (immediate).  Absent when the
  * device is headless. */
 #include "gl_internal.h"
+#include "gl_price.h" /* a release candidate's swap interval 0 with vsync on */
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,16 +16,22 @@ static void gl_swap_peek(int ww, int wh);
 static void gl_swap_peek_end(void);
 static void gl_swap_interval_note(int asked, bool took);
 
+static void gl_swap_price_note(bool vsync, int asked); /* at the file's end */
+
 static void gl_swap_interval(bool vsync)
 {
-    const bool took = SDL_GL_SetSwapInterval(vsync ? 1 : 0);
+    /* a release candidate's price (gl_price.h ICO_RHI_GL_SWAP=0): interval 0
+       with vsync on, the port's own pacing (rhi_present_mailbox) */
+    const int asked = vsync && !gl_price_swap_zero() ? 1 : 0;
+    const bool took = SDL_GL_SetSwapInterval(asked);
     if (!took) {
         static uint32_t s_failed;
         if (gl_log_rate(&s_failed)) {
-            GL_LOG("swap interval %d not taken (%s)", vsync ? 1 : 0, SDL_GetError());
+            GL_LOG("swap interval %d not taken (%s)", asked, SDL_GetError());
         }
     }
-    gl_swap_interval_note(vsync ? 1 : 0, took);
+    gl_swap_interval_note(asked, took);
+    gl_swap_price_note(vsync, asked);
 }
 
 bool gl_swapchain_create(uint32_t w, uint32_t h, bool vsync)
@@ -695,4 +702,32 @@ static void gl_swap_interval_note(int asked, bool took)
         GL_LOG("swap interval %d asked: %s; the interval in force not read (%s)", asked,
                took ? "taken" : "not taken", SDL_GetError());
     }
+}
+
+/* ICO_RHI_GL_SWAP=0 (gl_price.h): once, with the interval the driver took
+   (SDL_GL_GetSwapInterval after the ask) */
+static void gl_swap_price_note(bool vsync, int asked)
+{
+#if !(defined(ICO_RC_TOOLS) && ICO_RC_TOOLS)
+    (void)vsync;
+    (void)asked; /* a release candidate's price alone (gl_price.h) */
+#else
+    static bool s_said;
+    if (s_said || !vsync || !gl_price_swap_zero()) {
+        return;
+    }
+    s_said = true;
+    int now = 0;
+    if (SDL_GL_GetSwapInterval(&now)) {
+        GL_LOG("ICO_RHI_GL_SWAP=0: swap interval %d asked with vsync on in the settings, the "
+               "port's own pacing (presents reported as mailbox, the fence waits not the "
+               "display's); the interval the driver took %d",
+               asked, now);
+    } else {
+        GL_LOG("ICO_RHI_GL_SWAP=0: swap interval %d asked with vsync on in the settings, the "
+               "port's own pacing (presents reported as mailbox, the fence waits not the "
+               "display's); the interval the driver took not read (%s)",
+               asked, SDL_GetError());
+    }
+#endif
 }

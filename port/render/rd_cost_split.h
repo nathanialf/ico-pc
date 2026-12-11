@@ -97,6 +97,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rhi.h" /* RhiRect */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -230,6 +232,11 @@ bool rd__cost_split_volumes_off(void);
    when VOLUMES_PIXEL is in force; the caller sets the scissor to the
    target's top-left pixel for the volumes' draws */
 bool rd__cost_split_volumes_pixel(void);
+/* the scissor that site sets for the volumes' draws, sc the draw's own: the
+   target's top-left pixel (VOLUMES_PIXEL), or under the experiment row
+   RD_TR_V124_VOL_HALF (rd_try_rows.h; rd__cost_split_volumes_pixel true
+   for it too) the rectangle half sc each way, centred */
+RhiRect rd__cs_vol_rect(RhiRect sc);
 /* rd_replay.c texSampler: list 0's filter under an L0_* row (RdFilter
    values; mipmapped and aniso as texSampler takes them) */
 void rd__cost_split_sampler(int *mag, int *min, int *mipmapped, int *aniso);
