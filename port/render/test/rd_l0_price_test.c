@@ -69,7 +69,7 @@ int main(void)
               strcmp(rd__l0p_fs_name(RD_FS_L0P_EARLY), "vu_np_price_early_ps") == 0,
           "the entries' names");
     check(rd__l0p_fs_name(RD_FS_VU_LEAN_ND) == NULL, "no name for another slot");
-    check(RD_FS_SLOTS <= 224, "the fragment slots within 224");
+    check(RD_FS_SLOTS <= 232, "the fragment slots within 232 (rd_list_draws.h RD_LIST_DRAWS_FS)");
     if (s_fail) {
         return 1;
     }

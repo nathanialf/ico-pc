@@ -2575,7 +2575,7 @@ command. Each adds the GPU draws it changed to `g_rdPerf.rowReplaced`.
 | `list 0's mesh draws with their first half of triangles alone (vertex price)` | half the triangles at the same draw count: read against the one above, the draws' share against the triangles' |
 | `list 0's mesh draws each split in two, the same triangles in order (vertex price)` (exact) | twice the draw calls at the same work: the cost of a draw call (draws of 6 triangles or more) |
 | `list 0's pass with nothing drawn, its clear and store alone (vertex price)` | the pass's floor on this frame (the shadow volumes in it left out too, so the shadow count reads an empty stencil after it) |
-| `list 3's pass with nothing drawn, its load and store alone (vertex price)` | the same for list 3's pass (its composites, the fog and lists 4-6 not drawn) |
+| `list 3's pass with nothing drawn, its load and store alone (vertex price)` | the same for list 3's pass (its composites, the fog and lists 4-6 not drawn; the crack fill's own pass after it drawn, since the fill's pass ends the row's count) |
 | `list 3's pass's mesh draws drawn twice, the same draw again, blended too (vertex price)` | every mesh draw of lists 4-6 drawn again at once, blended ones too (no mesh draw of list 3's pass has blending off on the boat, stage 40 or the lamps: a blended repeat adds its colour again, so it is priced, not exact) |
 | `list 3's pass's mesh draws drawn twice, the repeat writing nothing (vertex price)` | the second row's form over lists 4-6's mesh draws |
 

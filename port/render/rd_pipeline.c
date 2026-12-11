@@ -119,6 +119,7 @@
 #include "rd_fx_straight.h"
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
+#include "rd_fog_ztest.h"
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
@@ -1510,6 +1511,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_FOG_STRAIGHT) {
         f = RD_FOG_STRAIGHT_NAME; /* rd_fog_straight.c */
+    }
+    if (k->fs == RD_FS_FOG_ZTEST) {
+        f = RD_FOG_ZTEST_NAME; /* rd_fog_ztest.c */
     }
     if (rd__sstr_fs_name(k->fs)) {
         f = rd__sstr_fs_name(k->fs); /* rd_sprite_straight.c */
@@ -5030,6 +5034,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_STRAIGHT_22:
     case RD_FS_CRACK_STRAIGHT_32:
     case RD_FS_FOG_STRAIGHT:
+    case RD_FS_FOG_ZTEST:
     case RD_FS_FOG_CRACK:
     case RD_FS_TR_FOG_UP:
         return RD_KF_FOG;

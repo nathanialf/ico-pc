@@ -58,7 +58,23 @@
  *                    crack fill's own row does (rd__crack_fill_set_enabled);
  *                    the glow's light plan pinned to the baseline's, as the
  *                    cost split's glow rows (rd__tr_glow_pin); counts each
- *                    replay drawn under it */
+ *                    replay drawn under it
+ *   RD_TR_V124_TINT  the fog's flat tint not drawn: ZFog.c's fogOffsetA
+ *                    sprite, the untextured full-frame sprite of list 4
+ *                    after the fog's table sprite (rd_replay.c doScreen,
+ *                    rd__tr_tint_skip); counts the sprites left out
+ *   RD_TR_V124_L0_ONE, list 0's (list 3's) pass, SCENE's first (second) pass
+ *   RD_TR_V124_L3_ONE of the replay as the vertex price rows count them
+ *                    (rd_vtx_price.h), with its first GPU draw kept under
+ *                    a one-pixel scissor and the rest not drawn: the pass's
+ *                    clear or load and its store where the driver cannot
+ *                    skip a pass with a draw (rd__vtxp_one); counts the
+ *                    draws turned
+ *   RD_TR_V124_FZT_ON, the fog's Z test by the depth test on (off): its
+ *   RD_TR_V124_FZT_OFF unit's switch (rd_fog_ztest.h rd__fog_zt_force),
+ *                    offered where its self-test passed; exact both ways,
+ *                    so the bench holds each to the baseline's picture;
+ *                    counts the fogs drawn by it (on) or kept from it (off) */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -84,6 +100,11 @@ enum {
     RD_TR_FOG_QUARTER, /* rd_try_fog_half.c */
     RD_TR_V124_VOL_HALF,
     RD_TR_V124_PASTE_CRACK,
+    RD_TR_V124_TINT,
+    RD_TR_V124_L0_ONE,
+    RD_TR_V124_L3_ONE,
+    RD_TR_V124_FZT_ON,
+    RD_TR_V124_FZT_OFF,
     RD_TR_ROWS
 };
 
@@ -127,6 +148,15 @@ bool rd__tr_volumes_half(RhiRect *sc);
 bool rd__tr_glow_pin(void);
 /* the half-size rectangle centred in sc (pure: the tests) */
 RhiRect rd__tr_half_rect(RhiRect sc);
+/* rd_replay.c doScreen: TINT in force and c the fog's flat tint (list 4,
+   the fog's effect, an untextured full-frame sprite): true, the sprite
+   counted and not drawn */
+bool rd__tr_tint_skip(struct Replay *r, const RdCmd *c);
+/* the tint's test (pure: the tests): list l, the effect post (RD_PERF_POST_*),
+   texturing on, c's primitive and space */
+bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
+/* the rows the bench holds to the baseline's picture (exact): FZT_ON, FZT_OFF */
+bool rd__tr_exact(int k);
 
 /* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */
 struct IcoDrawCB;

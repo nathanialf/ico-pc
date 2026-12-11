@@ -72,6 +72,7 @@
 #include "rd_clear_due.h"
 #include "rd_volume_bounds.h"
 #include "rd_volume_pairs.h"
+#include "rd_fog_ztest.h"
 
 /* the units: a unit's checks share its name's pointer (the two-way line is
  * the lean entries' own) */
@@ -209,6 +210,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                "the shadow volumes' shared side quads", false},
     [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
                             "lists 4-6's additive sheets within 2 levels left out", false},
+    [RD_CHECK_FOG_ZTEST] = {"fog ztest", NULL, rd__fog_zt_selftest,
+                            "the fog's Z test by the depth test", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -250,6 +253,7 @@ static const ModOwner kModOwners[] = {
     {"fx_box9x13_ps", RD_CHECK_FX_BOX},
     {"fx_straight_", RD_CHECK_FX_STRAIGHT},
     {"crack_straight_", RD_CHECK_CRACK_STRAIGHT},
+    {"fog_straight_zt_ps", RD_CHECK_FOG_ZTEST},
     {"fog_straight_ps", RD_CHECK_FOG_STRAIGHT},
     {"sprite_straight_", RD_CHECK_SPRITE_STRAIGHT},
     {"soft_fold_one_ps", RD_CHECK_SPRITE_STRAIGHT},
@@ -417,6 +421,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_RFL_TEX, RD_CHECK_REDUCE_FLOAT, "reduce_float_tex_ps"},
     {RD_FS_RFL_FADES, RD_CHECK_REDUCE_FLOAT, "reduce_float_fades_ps"},
     {RD_FS_RFL_COPY, RD_CHECK_REDUCE_FLOAT, "reduce_float_copy_ps"},
+    {RD_FS_FOG_ZTEST, RD_CHECK_FOG_ZTEST, "fog_straight_zt_ps"},
 };
 
 #define DEPTH_MAX 8
