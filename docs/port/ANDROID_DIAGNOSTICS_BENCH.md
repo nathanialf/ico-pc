@@ -385,8 +385,25 @@ paste knocked out by the bench (its commands NOPs) and the crack fill off for th
 light plan held at the baseline's, so the row prices the two passes the paste and the fill cost
 on top of the glow chain; it adds 1 to the replaced count each replay and logs once `rd: try
 rows: <row>: the paste's commands knocked out by the bench, the crack fill off, the glow's light
-plan the baseline's (reported once)`. The plain "list 3: the three shadow composites not drawn
-(priced)" row is the cost split's (above).
+plan the baseline's (reported once)`. "the fog's flat tint not drawn (priced)", offered above 1x
+where list 4 has actions: the untextured full-frame sprite the fog draws after its table sprite
+(the fog's colour at its offset alpha over every pixel) left out; it adds 1 to the replaced count
+for each sprite left out and logs once `rd: try rows: <row>: list 4's flat tint at command C not
+drawn (replay R, reported once)`. "list 0's pass with one draw kept under a one-pixel scissor, the
+rest not drawn (priced)", offered where list 0 has actions, and "list 3's pass with one draw kept
+under a one-pixel scissor, the rest not drawn (priced)", offered where list 3 has actions: SCENE's
+first (second) pass of the replay, counted as the vertex price rows count them (below), with its
+first GPU draw drawn under the scissor (0, 0, 1, 1) and every other draw left out, so the pass is
+not empty and its clear or load and its store stay; each adds 1 to the replaced count for each
+draw it turned and logs once `rd: vtx price: SCENE's pass P of the replay with one draw kept
+under a one-pixel scissor, the rest not drawn (the rc bench's try row; replay R, reported once a
+row)`. "the fog by the depth test on (exact)" and "the fog by the depth test off (exact)", offered
+above 1x where list 4 has actions and the fog's Z test by the depth test passed its start-up
+check ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the unit forced on or off
+for the row; exact both ways, so the bench holds each to the baseline's picture; on adds 1 to the
+replaced count for each fog drawn by the depth test, off for each fog it kept that the unit would
+have taken. The plain "list 3: the three shadow composites not drawn (priced)" row is the cost
+split's (above).
 
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list

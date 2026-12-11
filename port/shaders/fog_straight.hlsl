@@ -33,6 +33,16 @@
 // stored alpha) / 255, its alpha the factor As / 128 in the colour pass and
 // the carry (DF_NODUAL_FACTOR, a DrawCB word read as a select: no branch);
 // the alpha pass's RGB is masked off by its key.
+//
+// fog_straight_zt_ps (FOG_ZTEST=1, and its _nodual build): the same
+// statements without the Z test's discard, for the fog drawn in SCENE's open
+// pass with SCENE's depth bound read-only (port/render/rd_fog_ztest.c): the
+// pipeline tests GEQUAL at the sprite's depth instead, gs_z_to_depth of its
+// Z from the sprite vertex shader against the stored depth, the shader's own
+// compare (ds >= d) done by the depth test before the pixel is shaded; the
+// bound z = min(z, zs) kept.  With no discard and no depth written the depth
+// test may run before the shader (early Z).  A start-up self-test holds it
+// to fog_straight_ps byte for byte (rd__fog_zt_selftest).
 #ifndef FOG_STRAIGHT
 #error "fog_straight.hlsl: FOG_STRAIGHT=1"
 #endif
@@ -69,6 +79,7 @@ DualOut fog_straight_ps(FogPSIn i)
     const uint zTop = 0xFFFF0000u + (uint)(max(d - band, 0.0) * 16777216.0);
     const uint zLin = (uint)clamp(d / g_param.x, 0.0, 4294967040.0);
     uint z = FS_SEL(d >= band, zTop, zLin);
+#ifndef FOG_ZTEST
     // GS GEQUAL: gs_z_to_depth of the sprite's Z (PSMZ32 on a float depth)
     const uint zs = g_col.x;
     const float dsTop = band + (float)(zs - 0xFFFF0000u) * (1.0 / 16777216.0);
@@ -76,6 +87,10 @@ DualOut fog_straight_ps(FogPSIn i)
     [branch] if (!(ds >= d)) {
         discard;
     }
+#else
+    // the depth test GEQUAL at the sprite's depth did the compare (the header)
+    const uint zs = g_col.x;
+#endif
     z = min(z, zs);
     // PSMT8H after the PSMT4 byte copy: bits 16..23 of the GS Z; above 1x
     // between the entries, dithered (fog_lut.hlsl's header)

@@ -716,10 +716,21 @@ its draws and its stores, and times the work between passes:
   (`vkr_test_hold_next_submit`) the read waits for the slot's next recycle: lavapipe's query read
   waits for its queue thread, which the held submission blocks.
 - Only timestamps are recorded: the draws, their order and the barriers are as without the clock.
+  The work is the same; its time is not, on a GPU that bins (below).
 - A GPU that bins a pass runs its draws per bin, not in the stamps' order: each figure is the
   difference between two stamps, not a draw's own cost. Timestamps are ordered within one
   submission only (Vulkan, "Timestamp Queries"); a picture of two submissions (the scene's list
   and the present's) has one difference across them, the time before the present's pass.
+- On a tile-based GPU the stamps change a binned pass's time, so a clocked picture is never a
+  price. On the Pixel 4 XL (Adreno 640) the clock's own lines on a lamps bench frame give list 0's
+  pass (102 draws) 19.1 to 22.3 ms and list 3's (30 draws) 18.1 to 20.9 ms, where the passes' line
+  (`window: GPU passes in order`) gives the same frame's unclocked pictures 10.5 ms and 12.1 to
+  13.7 ms for those passes; passes of 5 or 6 draws (the crack fill, the glow's paste) barely move.
+  In those lines the whole of a big pass lands on its first draw, its B and E 0.00 to 0.02 ms: read
+  as each stamp being written once a bin with the last bin's value kept, an inference from the
+  numbers, not a documented behaviour. Read a pass's cost from the passes' line or a bench row, and
+  the clock for the order of the work. The release candidate's one picture in 10 s still puts an
+  outlier into about one bench picture in 30.
 - On in a release candidate (`ICO_RC_TOOLS`); `ICO_RHI_VK_DRAW_CLOCK=0` turns it off; the tests'
   `ICO_VK_FAKE_DRAW_CLOCK=1` takes it on in any build at every slot use the clock is free for. At
   the device's start: `rhi_vk: draw clock: on (one picture every 10 s; at most 384 stamps a

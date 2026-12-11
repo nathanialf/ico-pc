@@ -63,6 +63,8 @@ include(rd_fill11.cmake)
 include(rd_crack_straight.cmake)
 # the fog's one case by its own entry (rd_fog_straight.c in ico_render) and its tests
 include(rd_fog_straight.cmake)
+# the fog's Z test by the depth test (rd_fog_ztest.c in ico_render) and its tests
+include(rd_fog_ztest.cmake)
 # the glow's paste, its mask and the constant fold by straight-line entries (rd_glow_straight.c in
 # ico_render) and their tests
 include(rd_glow_straight.cmake)

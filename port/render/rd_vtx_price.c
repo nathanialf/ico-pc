@@ -55,6 +55,11 @@ static struct {
     VtxpPass pass[2];
 } s_vp = {.force = -1};
 
+/* the try rows' one-draw passes (at the file's end) */
+static int oneArmed(void);
+static bool oneDraw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, int32_t vo,
+                    uint32_t inst);
+
 const char *rd__vtxp_name(int k)
 {
     return k >= 0 && k < RD_VTXP_ROWS ? k_names[k] : "";
@@ -105,7 +110,7 @@ uint32_t rd__vtxp_split_at(uint32_t count)
 
 void rd__vtxp_pass(uint32_t cid, int colorLoad)
 {
-    if (s_vp.force < 0 && !s_vp.account) {
+    if (s_vp.force < 0 && !s_vp.account && !oneArmed()) {
         return;
     }
     if (s_vp.replay != g_rd.replayCounter + 1u) {
@@ -174,7 +179,7 @@ static void said(void)
 bool rd__vtxp_draw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, int32_t vo,
                    uint32_t inst)
 {
-    if ((s_vp.force < 0 && !s_vp.account) || s_vp.cur == 0 ||
+    if ((s_vp.force < 0 && !s_vp.account && !oneArmed()) || s_vp.cur == 0 ||
         s_vp.replay != g_rd.replayCounter + 1u) {
         return false;
     }
@@ -186,7 +191,10 @@ bool rd__vtxp_draw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, 
         count(&s_vp.pass[s_vp.cur - 1], known ? key.vs : 255u, p.id, n, inst);
     }
     const int k = s_vp.force;
-    if (k < 0 || rd__vtxp_pass_of(k) != s_vp.cur) {
+    if (k < 0) {
+        return oneDraw(cl, indexed, n, first, vo, inst); /* the try rows' (or false) */
+    }
+    if (rd__vtxp_pass_of(k) != s_vp.cur) {
         return false;
     }
     if (k == RD_VTXP_EMPTY || k == RD_VTXP_L3_EMPTY) {
@@ -284,4 +292,66 @@ int rd__vtxp_text(int line, char *out, size_t cap)
                       rd__vtxp_vs_is_mesh(v->vs) && i != VTXP_VS ? " mesh" : "");
     }
     return n;
+}
+
+/* ------------------------------------- the try rows' one-draw passes (at the file's end) */
+
+static struct {
+    int pass;          /* rd__vtxp_one's: 1, 2, 0 none */
+    uint32_t replay;   /* the replay ord counts (+1) */
+    int cur;           /* the pass ord counts */
+    uint32_t ord;      /* the GPU draws of that pass so far */
+    uint32_t saidPass; /* the pass its line was said for (0 not said) */
+} s_one;
+
+void rd__vtxp_one(int pass)
+{
+    s_one.pass = pass == 1 || pass == 2 ? pass : 0;
+    s_one.replay = 0;
+}
+
+static int oneArmed(void)
+{
+    return s_one.pass;
+}
+
+int rd__vtxp_one_rule(int one, int cur, uint32_t ord)
+{
+    if (one == 0 || cur != one) {
+        return 0;
+    }
+    return ord == 0u ? 1 : 2;
+}
+
+static bool oneDraw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, int32_t vo,
+                    uint32_t inst)
+{
+    if (s_one.pass == 0) {
+        return false;
+    }
+    if (s_one.replay != g_rd.replayCounter + 1u || s_one.cur != s_vp.cur) {
+        s_one.replay = g_rd.replayCounter + 1u;
+        s_one.cur = s_vp.cur;
+        s_one.ord = 0;
+    }
+    const int rule = rd__vtxp_one_rule(s_one.pass, s_vp.cur, s_one.ord);
+    if (rule == 0) {
+        return false;
+    }
+    s_one.ord++;
+    g_rdPerf.rowReplaced++; /* the bench's count of the draws turned */
+    if (rule == 1) {
+        /* the pass's first draw at one pixel: the pass is not empty, so the
+           driver runs its clear or load and its store */
+        rhi_cmd_set_scissor(cl, &(const RhiRect){0, 0, 1, 1});
+        issue(cl, indexed, n, first, vo, inst);
+        if (s_one.saidPass != (uint32_t)s_one.pass) {
+            s_one.saidPass = (uint32_t)s_one.pass;
+            rd__log("vtx price: SCENE's pass %d of the replay with one draw kept under a "
+                    "one-pixel scissor, the rest not drawn (the rc bench's try row; replay %u, "
+                    "reported once a row)",
+                    s_one.pass, g_rd.replayCounter);
+        }
+    }
+    return true;
 }

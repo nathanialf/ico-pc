@@ -152,6 +152,11 @@ bool rd__fog_early_held_path_ok(const RdTargetRec *tz, const RdTargetRec *tc);
  * exact the exact blend or GS state as shader data */
 int rd__fog_early_at_fog(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid, bool local,
                          bool ms, bool exact, int *why);
+/* the form rd__fog_early_at_fog gave the fog at the walk's command
+ * (g_rdStoreOrd) this replay, RD_FE_NONE for any other command: held or here,
+ * SCENE's depth is bound in the fog's pass and holds what the fog reads
+ * (rd_fog_ztest.c) */
+int rd__fog_early_now(void);
 /* the fog's planned passes drawn with SCENE's depth bound: its format, the
  * test ALWAYS, no write (as the local read's keys) */
 void rd__fog_early_keys_of(RdDrawPass *pl, int n);

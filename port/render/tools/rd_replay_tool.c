@@ -644,6 +644,7 @@
 #include "rd_fx_straight.h"      /* --stats: the straight-line entries */
 #include "rd_crack_straight.h"   /* --stats: the crack fill's straight-line entries */
 #include "rd_fog_straight.h"     /* --stats: the fog by its own entry */
+#include "rd_fog_ztest.h"        /* --stats: its Z test by the depth test */
 #include "rd_sprite_straight.h"  /* --stats: the sprites' straight-line entries */
 #include "rd_glow_straight.h"    /* --stats: the paste, mask, constant fold straight */
 #include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
@@ -3144,6 +3145,9 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_FOG_STRAIGHT") != NULL) {
             (void)rd__fog_straight_selftest();
         }
+        if (getenv("ICO_RD_FOG_ZTEST") != NULL) { /* rd_fog_ztest.c: after the entry's */
+            (void)rd__fog_zt_selftest();
+        }
         /* the last step without SCENE's dead depth where ICO_RD_TAIL_DEPTH
          * asks (rd_tail_depth.c: the game runs it with rd_fog_selftest's last
          * checks; held until it passes, so its A/B needs it here) */
@@ -4138,6 +4142,8 @@ int main(int argc, char **argv)
             rd__crack_straight_text(ct, sizeof(ct));
             printf("%s: stats: %s\n", dump, ct);
             rd__fog_straight_text(ct, sizeof(ct)); /* rd_fog_straight.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__fog_zt_text(ct, sizeof(ct)); /* rd_fog_ztest.c */
             printf("%s: stats: %s\n", dump, ct);
             for (int e = 0; e < RD_GLS_COUNT; e++) {
                 rd__glow_straight_text(e, ct, sizeof(ct)); /* rd_glow_straight.c */

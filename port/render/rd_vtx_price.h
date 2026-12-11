@@ -11,7 +11,8 @@
  *
  * Which draws.  SCENE's first render pass of a replay (list 0's: lists 0 to 2 and the shadow
  * volumes) and its second (list 3's), noted at the pass's begin (rd_pass_area.c
- * rd__pass_area_begin); a mesh draw is one whose bound vertex shader draws a VU mesh, grid or
+ * rd__pass_area_begin; the crack fill's pass, begun in rd_crack_fill.c, ends the one open and
+ * counts as none, so its draws are not list 3's); a mesh draw is one whose bound vertex shader draws a VU mesh, grid or
  * skinned command (the native draw's, vu_main_vs, the plain path's or a program's own entry:
  * rd__vtxp_vs_is_mesh), the pipeline the draw merge noted last (rd_drawjoin.c rd__dj_bound).
  * Every GPU draw of the two wrappers (rd_occlusion.c rd__replay_draw, rd__replay_draw_indexed)
@@ -102,6 +103,16 @@ bool rd__vtxp_draw(RhiCommandList cl, bool indexed, uint32_t count, uint32_t fir
                    int32_t vertexOffset, uint32_t instances);
 /* the --stats lines (line 0 and 1: the two passes; "" with nothing counted) */
 int rd__vtxp_text(int line, char *out, size_t cap);
+/* the try rows' one-draw passes (rd_try_rows.h RD_TR_V124_L0_ONE, _L3_ONE): SCENE's pass
+   `pass` (1 list 0's, 2 list 3's, counted as the rows above count them; 0 none) with its first
+   GPU draw issued under a one-pixel scissor {0, 0, 1, 1} and every other draw of the pass left
+   out (the scissor is the pass's area again at the next pass's begin, rhi.h); each draw counted
+   in g_rdPerf.rowReplaced.  The bench's switch alone */
+void rd__vtxp_one(int pass);
+/* the one-draw rule (pure: the tests): the draw at ordinal ord of SCENE's pass cur under one
+   (rd__vtxp_one's): 0 not the row's (drawn as it is), 1 drawn under the one-pixel scissor, 2
+   left out */
+int rd__vtxp_one_rule(int one, int cur, uint32_t ord);
 
 #ifdef __cplusplus
 }

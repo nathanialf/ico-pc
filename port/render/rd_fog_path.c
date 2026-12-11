@@ -1672,14 +1672,16 @@ void rd__fog_aa_reconcile(void)
  *   TAIL_DEPTH      the last step's dead depth at SCENE's own size
  *   GLOW_BOX        the glow's two passes at SCENE's own scale
  *   VOLUME_BOUNDS   the volumes' depth bounds at SCENE's scale (the snap)
- *   VOLUME_PAIRS    the volumes' shared side quads at SCENE's scale (the snap) */
+ *   VOLUME_PAIRS    the volumes' shared side quads at SCENE's scale (the snap)
+ *   FOG_ZTEST       the fog's Z test by the depth test at SCENE's own size and scale (after
+ *                   FOG_STRAIGHT, of whose entry it is a form) */
 static const RdCheckId kSceneRerun[] = {
     RD_CHECK_SHADOW,       RD_CHECK_PASTE,      RD_CHECK_REDUCE,       RD_CHECK_MBLUR_SPEC,
     RD_CHECK_SOFT_FOLD,    RD_CHECK_CONST,      RD_CHECK_MASK,         RD_CHECK_MBLUR_FORMS,
     RD_CHECK_MBG,          RD_CHECK_FOG,        RD_CHECK_MSAA_SHADOW,  RD_CHECK_AA0_PAIRS,
     RD_CHECK_AA0_QUADS,    RD_CHECK_FOG_FILL,   RD_CHECK_FOG_STRAIGHT, RD_CHECK_COUNT_STRAIGHT,
     RD_CHECK_MBLUR_AXIS,   RD_CHECK_TAIL_DEPTH, RD_CHECK_GLOW_BOX,     RD_CHECK_VOLUME_BOUNDS,
-    RD_CHECK_VOLUME_PAIRS,
+    RD_CHECK_VOLUME_PAIRS, RD_CHECK_FOG_ZTEST,
 };
 
 void rd__fog_scene_remade(void)

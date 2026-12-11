@@ -1,6 +1,7 @@
 ## New
 
 - Button pictures for more controllers, drawn by MesaBlack: GameCube, a single Joy-Con held sideways, Ouya, Dreamcast, the first Xbox, PSP/Vita and the Wii Remote with a Nunchuk (Options > Controls > Button pictures); Auto picks them for a GameCube controller and a single Joy-Con, and the Wii Classic Controller now shows Zl and Zr as on the controller.
+- The depth fog now lets the graphics chip skip the parts of the picture where the scenery is in front of the fog instead of working them out and throwing them away, with the same picture. It checks itself when the game starts and turns this off if anything looks wrong, and on a phone it stays off for a start that follows one that lost its graphics.
 
 ## Fixed
 

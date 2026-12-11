@@ -2,7 +2,9 @@
 # docs/port/RENDER_PERF_3.md "Experiments priced by rows"), included from rd_post_lean.cmake.
 #
 # rd_try_rows_test (rd_try_rows, CPU): every row's name begins "try:", "tryrev:" or "v124:" and
-# says it is priced, the offers on a frame without a device, the scale rows' factors under the tests' word.
+# says it is priced (the fog by the depth test's pair: exact), the offers on a frame without a
+# device, the scale rows' factors under the tests' word, the tint's test and the one-draw passes'
+# rule.
 target_sources(ico_render PRIVATE rd_try_rows.c rd_try_fog_half.c)
 
 add_executable(rd_try_rows_test test/rd_try_rows_test.c)

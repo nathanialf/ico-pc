@@ -11,7 +11,11 @@
  *   the mesh vertex shaders: vu_main_vs, the native draw's six, the plain
  *     path's and the program entries but the particles'; not the sprites',
  *     the particles' or the record stages';
- *   the account's lines empty before it is armed.
+ *   the account's lines empty before it is armed;
+ *   the passes' count (L3_EMPTY in force, no device): SCENE's second pass's
+ *     draws left out, then a pass begun on no target (the crack fill's own,
+ *     rd_crack_fill.c: rd__vtxp_pass(0, ...)) ends it, so its draws are
+ *     drawn; another target's pass the same.
  * Exits 1 on the first failure, naming it. */
 #include <stdio.h>
 #include <string.h>
@@ -76,6 +80,20 @@ int main(void)
     check(rd__vtxp_forced() == -1, "no row in force");
     rd__vtxp_force(RD_VTXP_ROWS);
     check(rd__vtxp_forced() == -1, "a row past them refused");
+    {
+        const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
+        const RhiCommandList cl = {0};
+        rd__vtxp_force(RD_VTXP_L3_EMPTY);
+        rd__vtxp_pass(scene, RHI_LOAD_CLEAR); /* list 0's */
+        check(!rd__vtxp_draw(cl, false, 3, 0, 0, 1), "list 0's draw kept under L3_EMPTY");
+        rd__vtxp_pass(scene, RHI_LOAD_LOAD); /* list 3's */
+        check(rd__vtxp_draw(cl, false, 3, 0, 0, 1), "list 3's draw left out under L3_EMPTY");
+        rd__vtxp_pass(0u, RHI_LOAD_LOAD); /* the crack fill's own pass */
+        check(!rd__vtxp_draw(cl, false, 3, 0, 0, 1), "the crack fill's draw left out");
+        rd__vtxp_pass(scene + 1u, RHI_LOAD_LOAD); /* another target's */
+        check(!rd__vtxp_draw(cl, true, 6, 0, 0, 1), "another target's draw left out");
+        rd__vtxp_force(-1);
+    }
     if (s_fail) {
         return 1;
     }

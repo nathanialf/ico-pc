@@ -648,23 +648,30 @@ int main(void)
 
     /* this release's experiment rows (rd_try_rows.h, "v124:"): the adreno
        family alone whatever classes the bench knocks out with them (the paste
-       row's PASTE: not the glow family), the paste row leaving work out, the
-       half scissor not; both replace (TRYREV's count) */
+       row's PASTE: not the glow family), the paste, tint and one-draw rows
+       leaving work out, the half scissor and the fog by the depth test on and
+       off not; all replace (TRYREV's count); every try row within the bench's
+       switches */
     {
-        static const int kRow[2] = {RD_TR_V124_VOL_HALF, RD_TR_V124_PASTE_CRACK};
-        for (int i = 0; i < 2; i++) {
+        static const int kRow[7] = {RD_TR_V124_VOL_HALF, RD_TR_V124_PASTE_CRACK, RD_TR_V124_TINT,
+                                    RD_TR_V124_L0_ONE,   RD_TR_V124_L3_ONE,      RD_TR_V124_FZT_ON,
+                                    RD_TR_V124_FZT_OFF};
+        static const bool kRemoves[7] = {false, true, true, true, true, false, false};
+        for (int i = 0; i < 7; i++) {
             RdBenchVariant v;
             memset(&v, 0, sizeof(v));
             snprintf(v.name, sizeof(v.name), "%s", rd__tr_name(kRow[i]));
             v.sw = RD_BENCH_S_TR0 + kRow[i];
             v.classes = i == 1 ? RD_BENCH_BIT(RD_BENCH_C_PASTE) : 0u;
-            v.priced = 1;
+            v.priced = rd__tr_exact(kRow[i]) ? 0 : 1;
             rd_bench_variant_marks(&v);
             CHECK(strncmp(v.name, "v124: ", 6) == 0 && v.fam == ICO_BENCH_FAM_ADRENO &&
-                      v.removes == (i == 1) && v.replaces == 1,
+                      v.removes == kRemoves[i] && v.replaces == 1,
                   "v124 row %d: families 0x%x removes %u replaces %u", i, v.fam, v.removes,
                   v.replaces);
         }
+        CHECK(RD_BENCH_S_TR0 + RD_TR_ROWS - 1 <= RD_BENCH_S_TR_LAST,
+              "the try rows past the bench's switches (%d rows)", (int)RD_TR_ROWS);
     }
 
     heldReads();

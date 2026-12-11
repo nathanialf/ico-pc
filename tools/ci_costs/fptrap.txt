@@ -664,6 +664,9 @@ rd_fog_straight_sabotage 27.21  # estimate: the local lavapipe run's 48.52 s tim
 rd_fog_vk10 4.76
 rd_fog_vk11 3.36
 rd_fog_vk11s 2.98
+rd_fog_ztest 0.02  # estimate: a CPU unit test, like rd_fog_straight (not run here)
+rd_fog_ztest_ab 30.49  # estimate: rd_fog_straight_ab's line (one fixture, two settings, two arms with --pass-dump; not run here)
+rd_fog_ztest_sabotage 13.61  # estimate: half rd_fog_straight_sabotage's line (one setting of its two; not run here)
 rd_fx_blend 0.01
 rd_fx_blend_ab 554.50  # estimate: rd_fx_plain_ab x 1.0 (3 fixtures, the same settings; not run here)
 rd_fx_blend_sabotage 504.50  # estimate: rd_fx_plain_sabotage x 1.0 (3 fixtures, the same settings; not run here)

@@ -1941,15 +1941,17 @@ static void candKnock(RdBenchVariant *out, int max, int *n, const char *name, ui
     }
 }
 
-/* TRYREV's row k (rd_try_rows.h), priced: its switch, and the classes the
-   bench knocks out with it (RD_TR_V124_PASTE_CRACK: the glow's paste) */
+/* TRYREV's row k (rd_try_rows.h), priced but for the exact rows (the fog by
+   the depth test on and off: held to the baseline's picture): its switch,
+   and the classes the bench knocks out with it (RD_TR_V124_PASTE_CRACK: the
+   glow's paste) */
 static void candTr(RdBenchVariant *out, int max, int *n, int k)
 {
     const uint32_t classes = k == RD_TR_V124_PASTE_CRACK ? RD_BENCH_BIT(RD_BENCH_C_PASTE) : 0u;
     const int was = *n;
     put(out, max, n, rd__tr_name(k), classes, 0, RD_BENCH_S_TR0 + k, 0, 0);
     if (*n > was) {
-        out[*n - 1].priced = 1;
+        out[*n - 1].priced = rd__tr_exact(k) ? 0 : 1;
     }
 }
 
@@ -4056,9 +4058,13 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     } else if (v->sw >= RD_BENCH_S_TR0 && v->sw <= RD_BENCH_S_TR_LAST) {
         /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h);
            the paste and crack fill row leaves both out, its knocked class's
-           family not taken (run only where ROWS names it) */
+           family not taken (run only where ROWS names it); the tint row and
+           the one-draw passes' rows leave draws out */
         fam = ICO_BENCH_FAM_ADRENO;
-        removes = v->sw == RD_BENCH_S_TR0 + RD_TR_V124_PASTE_CRACK;
+        removes = v->sw == RD_BENCH_S_TR0 + RD_TR_V124_PASTE_CRACK ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_TINT ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L0_ONE ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L3_ONE;
     } else if (v->sw >= RD_BENCH_S_L0P0 && v->sw <= RD_BENCH_S_L0P_LAST) {
         /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
         fam |= ICO_BENCH_FAM_SCENE;
