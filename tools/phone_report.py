@@ -15,6 +15,7 @@ standard library alone; run with `python3 -I`.
   phone_report.py [--dir DIR] [--logs DIR] [--json] rate RUN [--target F]
   phone_report.py [--dir DIR] [--logs DIR] [--json] rate-compare RUN_A RUN_B [--target F]
                   [--near H]
+  phone_report.py [--dir DIR] [--json] blind RUN
 
 RUN is a path, or a label looked up under --dir (default $ICO_PHONE_OUT, else
 ./phone-runs, as phone_run.py writes).  --logs names a folder of extra logs:
@@ -156,6 +157,17 @@ rate-compare: two runs' rate views side by side, per scene (by its name,
   The same scene's GPU time moved by a third between two runs of nearly
   one build at different thermal states: a difference between scenes not
   comparable is not evidence about the code.
+blind: the blind test of a run (tools/phone_run.py run blind-ab; its log's
+  `window: remote: blind:` lines, the last test in it; RUN a folder, its
+  ico-pc.log, or a log): the flips and the owner's inputs counted again
+  from the lines (a hit: the first input within 1.5 s after a flip; a
+  repeat: another in that window, not counted; a false alarm: any other),
+  the chance (flips x 1.5 s / the length, the last window cut at the end),
+  the binomial test (the probability of that many hits or more of that many
+  inputs by chance alone), the game's own summary compared, and the
+  verdict by BLIND_RULE (docs/port/PICTURE_GATE.md, "The verdict"):
+  "spotted" when that probability is under 5 %; else "too short" under 40
+  flips; else "not spotted".
 history: one line a run folder of DIR (one holding status.txt, scenes.csv,
   a bench CSV or ico-pc.log): label, version, commit, the first room in
   play, the lamps frame's baseline, the slowest stage (the pause left out),
@@ -166,6 +178,7 @@ Exit 0, 1 when a run has none of the files, 2 for a bad call.
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import statistics
@@ -2764,6 +2777,154 @@ def render_passes(d):
     return "\n".join(o)
 
 
+# the blind test (docs/port/PICTURE_GATE.md; port/platform/window_blind.c's lines)
+BLIND_ALPHA = 0.05      # the binomial test's level
+BLIND_MIN_FLIPS = 40    # a test shorter than this gives no "not spotted"
+BLIND_HIT_S = 1.5       # port/platform/blind_ab.h ICO_BLIND_HIT_MS
+BLIND_RULE = ("spotted when P(hits or more of the inputs | chance) < %.2f; too short under %d "
+              "flips; else not spotted" % (BLIND_ALPHA, BLIND_MIN_FLIPS))
+BLIND_HEAD = "window: remote: blind: "
+BLIND_BEGIN = re.compile(r"begins: row (\S+) .*?seed (\d+)")
+BLIND_FLIP = re.compile(r"flip (\d+) at present (\d+): arm ([AB]) \(Main tick (\d+), "
+                        r"([\d.]+) s in\)")
+BLIND_SEEN = re.compile(r"seen at present (\d+) \(Main tick (\d+), ([\d.]+) s in, [^)]*\): "
+                        r"(a hit|a repeat|a false alarm)")
+BLIND_SUMMARY = re.compile(r"summary: row (\S+), ([\d.]+) s, (\d+) flips, (\d+) taps, (\d+) "
+                           r"hits, (\d+) false alarms, (\d+) repeats; hit rate ([\d.]+), chance "
+                           r"([\d.]+); seed (\d+); (.*)$")
+
+
+def binom_tail(k, n, p):
+    """P(X >= k) for X ~ Binomial(n, p)"""
+    if k <= 0:
+        return 1.0
+    if p <= 0.0:
+        return 0.0
+    if p >= 1.0:
+        return 1.0
+    total = 0.0
+    for i in range(k, n + 1):
+        total += math.comb(n, i) * p ** i * (1.0 - p) ** (n - i)
+    return min(1.0, total)
+
+
+def blind_data(lines):
+    """the last blind test of a log's lines; None without one"""
+    start = None
+    for i, line in enumerate(lines):
+        j = line.find(BLIND_HEAD)
+        if j >= 0 and BLIND_BEGIN.match(line[j + len(BLIND_HEAD):]):
+            start = i
+    if start is None:
+        return None
+    d = {"row": None, "seed": None, "flips": [], "hits": 0, "false_alarms": 0, "repeats": 0,
+         "summary": None, "length_s": 0.0}
+    for line in lines[start:]:
+        j = line.find(BLIND_HEAD)
+        if j < 0:
+            continue
+        rest = line[j + len(BLIND_HEAD):].rstrip()
+        m = BLIND_BEGIN.match(rest)
+        if m:
+            if d["row"] is not None:
+                break  # a later test (not the last: start is the last)
+            d["row"], d["seed"] = m.group(1), int(m.group(2))
+            continue
+        m = BLIND_FLIP.match(rest)
+        if m:
+            d["flips"].append({"n": int(m.group(1)), "present": int(m.group(2)),
+                               "arm": m.group(3), "tick": int(m.group(4)),
+                               "s": float(m.group(5))})
+            d["length_s"] = max(d["length_s"], float(m.group(5)))
+            continue
+        m = BLIND_SEEN.match(rest)
+        if m:
+            w = m.group(4)
+            d["hits" if w == "a hit" else "repeats" if w == "a repeat" else "false_alarms"] += 1
+            d["length_s"] = max(d["length_s"], float(m.group(3)))
+            continue
+        m = BLIND_SUMMARY.match(rest)
+        if m:
+            g = m.groups()
+            d["summary"] = {"row": g[0], "length_s": float(g[1]), "flips": int(g[2]),
+                            "taps": int(g[3]), "hits": int(g[4]), "false_alarms": int(g[5]),
+                            "repeats": int(g[6]), "hit_rate": float(g[7]),
+                            "chance": float(g[8]), "seed": int(g[9]), "ended": g[10]}
+            d["length_s"] = float(g[1])
+            break
+    t = d["length_s"]
+    n_flips = len(d["flips"])
+    covered = sum(min(BLIND_HIT_S, max(0.0, t - f["s"])) for f in d["flips"])
+    d["n_flips"] = n_flips
+    d["taps"] = d["hits"] + d["false_alarms"]
+    d["chance"] = min(1.0, covered / t) if t > 0 else 0.0
+    d["hit_rate"] = d["hits"] / d["taps"] if d["taps"] else 0.0
+    d["p"] = binom_tail(d["hits"], d["taps"], d["chance"]) if d["taps"] else 1.0
+    if d["taps"] and d["p"] < BLIND_ALPHA:
+        d["verdict"] = "spotted"
+    elif n_flips < BLIND_MIN_FLIPS:
+        d["verdict"] = "too short"
+    else:
+        d["verdict"] = "not spotted"
+    s = d["summary"]
+    d["agrees"] = s is not None and (s["flips"], s["taps"], s["hits"], s["false_alarms"],
+                                     s["repeats"]) == (n_flips, d["taps"], d["hits"],
+                                                       d["false_alarms"], d["repeats"]) and \
+        abs(s["chance"] - d["chance"]) < 0.0015
+    return d
+
+
+def render_blind(d):
+    s = d["summary"]
+    out = ["blind: row %s, seed %s, %.1f s, %d flips, %d taps: %d hits, %d false alarms (%d "
+           "repeats not counted)" % (d["row"], d["seed"], d["length_s"], d["n_flips"], d["taps"],
+                                     d["hits"], d["false_alarms"], d["repeats"]),
+           "blind: hit rate %.3f against chance %.3f (%d flips x %.1f s / %.1f s, the last window "
+           "cut at the end); P(%d or more hits of %d inputs by chance) = %.4f"
+           % (d["hit_rate"], d["chance"], d["n_flips"], BLIND_HIT_S, d["length_s"], d["hits"],
+              d["taps"], d["p"])]
+    if s is None:
+        out.append("blind: no summary line (the test was not stopped, or the log ends before "
+                   "it): counted from the flip and seen lines alone")
+    else:
+        out.append("blind: the game's summary %s (%d flips, %d taps, %d hits, chance %.3f; %s)"
+                   % ("agrees" if d["agrees"] else "DIFFERS", s["flips"], s["taps"], s["hits"],
+                      s["chance"], s["ended"]))
+    why = {"spotted": "the hits are above chance",
+           "too short": "the hits are not above chance, but under %d flips are too few to call it "
+                        "unnoticed" % BLIND_MIN_FLIPS,
+           "not spotted": "the hits are not above chance"}[d["verdict"]]
+    out.append("blind: verdict: %s (%s; rule: %s)" % (d["verdict"], why, BLIND_RULE))
+    return "\n".join(out)
+
+
+def blind_add_parser(sub):
+    s = sub.add_parser("blind")
+    s.add_argument("run")
+
+
+def blind_main(a):
+    """the blind view: RUN a folder (its ico-pc.log), a log, or a label"""
+    p = resolve(a.run, a.dir)
+    if p is not None and os.path.isdir(p):
+        p = os.path.join(p, "ico-pc.log")
+    if p is None or not os.path.isfile(p):
+        print("phone_report: %s: no log (the blind view reads ico-pc.log)" % a.run,
+              file=sys.stderr)
+        return 1
+    with open(p, errors="replace") as fh:
+        d = blind_data(fh.read().splitlines())
+    if d is None:
+        print("phone_report: %s: no blind test in the log" % p, file=sys.stderr)
+        return 1
+    if a.json:
+        json.dump(d, sys.stdout, indent=1, sort_keys=True)
+        sys.stdout.write("\n")
+    else:
+        print(render_blind(d))
+    return 0
+
+
 def resolve(arg, root):
     if os.path.exists(arg):
         return arg
@@ -2796,6 +2957,7 @@ def main(argv=None):
     s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
                    help="the frame rate's line: the share of seconds at or above this (29.5)")
     sub.add_parser("history")
+    blind_add_parser(sub)
     s = sub.add_parser("rate-compare")
     s.add_argument("run_a")
     s.add_argument("run_b")
@@ -2824,6 +2986,8 @@ def main(argv=None):
     if not a.cmd:
         ap.print_usage(sys.stderr)
         return 2
+    if a.cmd == "blind":
+        return blind_main(a)
 
     def load(arg):
         p = resolve(arg, a.dir)

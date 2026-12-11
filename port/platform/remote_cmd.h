@@ -97,6 +97,15 @@
  *                                 second over TICKS Main ticks (1 .. 3600),
  *                                 held there HOLD ticks (default 3, 0 ..
  *                                 3600), lifted: done when lifted
+ *   blind-ab NAME [SECONDS]       the blind test (blind_ab.h,
+ *                                 docs/port/PICTURE_GATE.md): the row NAME
+ *                                 of blind_rows.h flipped between its arms
+ *                                 at random gaps of 4 to 8 s while the game
+ *                                 plays, the owner's taps on the screen's
+ *                                 top quarter (F8 on a keyboard) logged;
+ *                                 ends by itself after SECONDS (10 .. 3600,
+ *                                 default 600); done at once
+ *   blind-ab stop                 the run ended now, its summary the result
  *
  * SPOT, a place on the game window: X,Y as fractions of its width and height
  * (0 .. 1, a '.' in either: "0.8,0.6"), or window pixels (whole numbers:
@@ -160,6 +169,7 @@ enum {
     ICO_RV_FINGER,
     ICO_RV_DRAG,
     ICO_RV_GRAPHICS_API,
+    ICO_RV_BLIND_AB,
     ICO_RV_COUNT
 };
 
@@ -205,6 +215,8 @@ typedef struct IcoRemoteCmd {
     int touch;                      /* finger: ICO_RF_* */
     IcoRemoteSpot spot[2];          /* finger down / move: [0]; drag: from, to */
     unsigned hold;                  /* drag: the ticks held at the end */
+    unsigned seconds;               /* blind-ab: the run's own end (0: blind-ab stop; name
+                                       holds the row) */
 } IcoRemoteCmd;
 
 /* One line (no newline needed): 1 a command into *out, 0 a blank or comment

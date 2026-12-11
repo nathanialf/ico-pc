@@ -525,6 +525,18 @@ if(Python3_FOUND)
     # no game)
     add_test(NAME phone_report COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_report_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    # the blind test's host side (tools/phone_run.py run blind-ab against the
+    # fake adb, tools/phone_report.py blind over a made-up log: the summary,
+    # the binomial verdict; docs/port/PICTURE_GATE.md; no phone, no game)
+    add_test(NAME phone_blind COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_blind_test.py"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    # the perceptual measure (tools/png_flip.py, FLIP; docs/port/PICTURE_GATE.md)
+    # on pictures built in memory: identical 0, uniform pairs at their hand
+    # values, a step's feature term; sabotaged (the feature term's sqrt 2
+    # dropped) it must fail (no build, no game)
+    add_test(NAME png_flip_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/png_flip.py" --selftest)
+    add_test(NAME png_flip_sabotage COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/png_flip.py" --selftest sabotage)
+    set_tests_properties(png_flip_sabotage PROPERTIES WILL_FAIL TRUE)
     # the title's screenshots' scoring (tools/phone_shots.py,
     # docs/port/ANDROID_REMOTE.md) over made-up pictures written into the
     # build folder (no phone, no game; skipped without Pillow)
@@ -856,6 +868,11 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/platform/remote_cmd.c
                                       port/platform/remote_status.c
                                       port/render/rd_rc_paths.c)
+        # the blind test the remote runs (window_blind.h, blind_ab.h,
+        # docs/port/PICTURE_GATE.md): a switch flipped at random while the
+        # game plays, the owner's "I saw it change" inputs logged
+        target_sources(ico_pc PRIVATE port/platform/window_blind.c
+                                      port/platform/blind_ab.c)
         # the remote's fingers on the touch screen (remote_touch.h): their
         # places on the touch layout, put into input_sdl.c's touch handling
         target_sources(ico_pc PRIVATE port/input/remote_touch.c)

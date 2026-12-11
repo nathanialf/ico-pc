@@ -319,6 +319,7 @@ perf_block 0.00
 perf_hint 0.01
 perf_secs 0.01
 phone_report 0.63  # estimate x1.1 for the passes view's case (TRYPASS, 0.69 s local on a loaded host); before it: estimate x1.3 for the rate view's thermal and rate-compare case (THERMAL, 0.3 -> 0.4 s local); before it: this suite's CI time x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local)
+phone_blind 0.72  # estimate: GATE, 0.54-0.56 s local (by hand) x1.3: python, the fake adb (blind-ab plan) and five made-up logs
 phone_shots 0.50  # estimate: 0.3 s local (ESPIX, by hand), python and Pillow over five made-up 3040x1440 pictures
 phone_run 71.00  # estimate: this suite's CI time x1.06 for the thermal gate case (THERMAL, 55.8 -> 58.9 s local)
 phone_run_api 3.50  # estimate: 2.7 s local (PHONETOOLS2, by hand), python with phone_run's fake adb (a small python script per adb call), one plan end to end
@@ -338,6 +339,8 @@ pit_dive_base_kor 0.00
 pit_dive_base_ntsc 0.00
 png_level_diff_sabotage 0.10  # estimate: CUTS6, never run: a Python self-check of the measure on three small pictures, sabotaged
 png_level_diff_selftest 0.10  # estimate: CUTS6, never run: a Python self-check of the measure on three small pictures
+png_flip_selftest 0.07  # estimate: GATE, 0.047 s local (by hand) x1.3: FLIP on pictures built in memory
+png_flip_sabotage 0.07  # estimate: GATE, as png_flip_selftest (the same cases, one failing)
 poly_flat 0.00
 power_read 0.00
 present_fallback 0.00
@@ -1388,6 +1391,7 @@ region_literals_check 12.13
 region_literals_selftest 0.42
 region_select 0.00
 remote_cmd 0.00
+blind_ab 0.01  # estimate: GATE, 0.001 s local (by hand): the blind test's decisions on made-up times
 remote_status 0.00
 remote_touch 0.01  # estimate: by hand (REMOTETOUCH), under 0.1 s local, CPU only: touch layouts, mapper steps and pad reads
 report 0.01

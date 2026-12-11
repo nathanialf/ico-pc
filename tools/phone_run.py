@@ -115,6 +115,16 @@ the game plays):
                      (each once on x, Invert up/down on y), from the live
                      pad; <label>/touch-look.txt the four rows; failed
                      when one is not
+  blind-ab           no restart: the game as it is (in play); the blind test
+                     (docs/port/PICTURE_GATE.md): `blind-ab --blind NAME
+                     SECONDS+60` sent (the switch NAME flipped by the game at
+                     random gaps of 4 to 8 s, the owner taps the screen's
+                     top quarter when he sees the picture change; the
+                     game's own end a minute past the host's stop), the
+                     status recorded into <label>/scenes.csv for --seconds
+                     (240: about 40 flips), `blind-ab stop` (its summary in
+                     the run's summary), ico-pc.log pulled; read with
+                     tools/phone_report.py blind <label>
   sequence           the --step PLAN[:ROWS] given (again for each step), in
                      order, each its own fresh start (the plan's own) with its
                      own label <label>-<n>-<rows or plan>, --frames shared;
@@ -313,7 +323,7 @@ REMOTE_VERBS = ("ping", "press", "hold", "release", "stick", "idle", "skip-openi
                 "play", "skip", "pause", "unpause", "state-load", "state-save", "bench-keep",
                 "bench-file", "bench-run", "bench-stop", "snap", "quit", "new-game",
                 "bench-save", "frame-save", "held-at", "held-worst", "held-save", "finger",
-                "drag", "graphics-api")
+                "drag", "graphics-api", "blind-ab")
 # a finger's or a drag's result (window_remote.c stick_words): the camera
 # stick given, as pushed, its source, the axes Invert turned and Mirror
 STICK_WORDS = re.compile(r"camera stick (\d+),(\d+) \(pushed (\d+),(\d+), ([a-z ]+), Invert "
@@ -3213,6 +3223,59 @@ def release_stop(ph, dest, what):
     return "%s: %s; %s" % (what, words, release_quit(ph))
 
 
+# the blind test (plan_blind_ab): the host's wait by default (about 40 flips at
+# the game's 4 to 8 s gaps), the game's own end past the host's stop, and a
+# row's name (port/platform/blind_rows.h)
+BLIND_SECONDS = 240.0
+BLIND_MARGIN_S = 60
+BLIND_NAME = re.compile(r"^[a-z0-9]+$")
+
+
+def blind_add_args(r):
+    """run's options for blind-ab"""
+    r.add_argument("--blind", default="", metavar="NAME",
+                   help="blind-ab: the switch flipped (a row of port/platform/blind_rows.h: "
+                        "glowhold, ...)")
+    r.add_argument("--seconds", type=float, default=BLIND_SECONDS,
+                   help="blind-ab: the test's length before the stop (default %.0f s: about 40 "
+                        "flips)" % BLIND_SECONDS)
+
+
+def plan_blind_ab(ph, args, steps):
+    """the blind test on the running game (no restart): blind-ab sent, the
+    status recorded for --seconds, blind-ab stop, the log pulled"""
+    if not BLIND_NAME.match(args.blind or ""):
+        raise PhoneError("usage", "blind-ab needs --blind NAME (a row of "
+                         "port/platform/blind_rows.h: glowhold, ...)")
+    if not 1.0 <= args.seconds <= 3600 - BLIND_MARGIN_S:
+        raise PhoneError("usage", "--seconds is 1 to %d" % (3600 - BLIND_MARGIN_S))
+    dest = os.path.join(args.out, args.label)
+    os.makedirs(dest, exist_ok=True)
+    log = SceneLog(os.path.join(dest, "scenes.csv"))
+    _, st = ph.cmd(["blind-ab", args.blind, str(int(args.seconds) + BLIND_MARGIN_S)],
+                   timeout=args.helper_timeout)
+    log.add(st)
+    begun = st.get("cmd_last_result")
+    t0 = fnum(st, "uptime")
+
+    def held(s):
+        log.add(s)
+        return fnum(s, "uptime") >= t0 + args.seconds
+
+    ph.wait(held, "%.0f s of the blind test" % args.seconds, args.seconds + 60)
+    _, st = ph.cmd(["blind-ab", "stop"], timeout=args.helper_timeout)
+    summary = st.get("cmd_last_result")
+    local = os.path.join(dest, "ico-pc.log")
+    rc, out, err = ph.run(["pull", LOG, local], timeout=300)
+    if rc != 0:
+        raise PhoneError("failed", "ico-pc.log could not be pulled: %s" % (err or out).strip())
+    steps.append("blind-ab %s: %s" % (args.blind, begun))
+    steps.append("stopped after %.0f s: %s" % (args.seconds, summary))
+    steps.append("%d status reads in scenes.csv; the verdict: tools/phone_report.py blind %s"
+                 % (log.rows, dest))
+    return dest, [local, log.path]
+
+
 PLANS = {"new-game-through": (plan_new_game_through, None),
          "worst-capture": (plan_worst_capture, None),
          "first-room-bench": (plan_first_room, "play3"),
@@ -3224,6 +3287,7 @@ PLANS = {"new-game-through": (plan_new_game_through, None),
          "sequence": (plan_sequence, None),
          "release-check": (plan_release_check, None),
          "es-switch": (plan_es_switch, None)}
+PLANS["blind-ab"] = (plan_blind_ab, None)
 
 
 def main(argv, adb=None):
@@ -3255,6 +3319,7 @@ def main(argv, adb=None):
     r.add_argument("--settle", type=int, default=30)
     r.add_argument("--walk", type=int, default=60)
     r.add_argument("--kind", default="")
+    blind_add_args(r)
     r.add_argument("--frame", default="")
     r.add_argument("--restart", action="store_true")
     r.add_argument("--es-to", default="opengles", choices=("opengles", "vulkan"),

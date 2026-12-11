@@ -13,6 +13,8 @@
 
 #include "bench_held.h" /* held-at's moments */
 #include "bench_plan.h" /* the bench's kinds */
+#include "blind_ab.h"   /* blind-ab's run length */
+#include "blind_rows.h" /* blind-ab's rows */
 
 /* the pad word's bits (pad_script.h ICO_PAD_*), by name */
 static const struct {
@@ -25,12 +27,15 @@ static const struct {
     {"up", 0x1000u},       {"right", 0x2000u},  {"down", 0x4000u},  {"left", 0x8000u},
 };
 
+static int blind_ab(int extra, char *const *arg, IcoRemoteCmd *out, char *why, size_t n);
+
 static const char *const k_verbs[ICO_RV_COUNT] = {
     "?",          "ping",         "press",      "hold",       "release",    "stick",
     "idle",       "skip-opening", "title",      "play",       "skip",       "pause",
     "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
     "bench-stop", "snap",         "quit",       "new-game",   "bench-save", "frame-save",
     "held-at",    "held-worst",   "held-save",  "finger",     "drag",       "graphics-api",
+    "blind-ab",
 };
 
 /* a SPOT's control names: touch.h's ICO_TOUCH_B_* in order, then the stick
@@ -610,6 +615,8 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
         snprintf(out->name, sizeof(out->name), "%s", arg[2]);
         return 1;
     }
+    case ICO_RV_BLIND_AB:
+        return blind_ab(extra, arg, out, why, n);
     case ICO_RV_BENCH_KEEP:
     case ICO_RV_BENCH_FILE:
         if (extra != (out->verb == ICO_RV_BENCH_KEEP ? 1 : 2)) {
@@ -860,4 +867,45 @@ int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why)
         *why = w;
     }
     return r;
+}
+
+/* blind-ab NAME [SECONDS] / blind-ab stop: NAME a row of blind_rows.h */
+#define BLIND_ROW_NAME(name, a, b, fn) name,
+
+static int blind_ab(int extra, char *const *arg, IcoRemoteCmd *out, char *why, size_t n)
+{
+    static const char *const rows[] = {ICO_BLIND_ROWS(BLIND_ROW_NAME)};
+    unsigned long v = ICO_BLIND_SECONDS_DEFAULT;
+    char names[128] = "";
+    size_t i;
+
+    if (extra < 1 || extra > 2 || (strcmp(arg[2], "stop") == 0 && extra != 1)) {
+        snprintf(why, n, "blind-ab NAME [SECONDS] or blind-ab stop");
+        return -1;
+    }
+    snprintf(out->name, sizeof(out->name), "%s", arg[2]);
+    if (strcmp(arg[2], "stop") == 0) {
+        out->seconds = 0;
+        return 1;
+    }
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        if (strcmp(arg[2], rows[i]) == 0) {
+            break;
+        }
+    }
+    if (i == sizeof(rows) / sizeof(rows[0])) {
+        for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+            const size_t at = strlen(names);
+            snprintf(names + at, sizeof(names) - at, "%s%s", i ? ", " : "", rows[i]);
+        }
+        snprintf(why, n, "no blind test row \"%s\" (%s)", arg[2], names);
+        return -1;
+    }
+    if (extra == 2 && number(arg[3], ICO_BLIND_SECONDS_MIN, ICO_BLIND_SECONDS_MAX, &v) != 0) {
+        snprintf(why, n, "SECONDS is a number %u .. %u, not \"%s\"", ICO_BLIND_SECONDS_MIN,
+                 ICO_BLIND_SECONDS_MAX, arg[3]);
+        return -1;
+    }
+    out->seconds = (unsigned)v;
+    return 1;
 }

@@ -23,6 +23,7 @@ In reading order.
 | [ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md) | Android's diagnostics, continued: the issue and attempt ledgers, the cost counters and the lines that rank the costs. |
 | [ANDROID_REMOTE.md](ANDROID_REMOTE.md) | Android's release candidates, continued: the remote a build host drives a test phone through over adb (the command files, the status, the manifest, the system log's lines, the deterministic start, `tools/phone_run.py`). |
 | [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md) | Android's diagnostics, continued: the release candidates' bench, how its frames are chosen on a slow device and the rows that split list 3, list 0 and the glow. |
+| [PICTURE_GATE.md](PICTURE_GATE.md) | Which picture changes a person cannot see: the perceptual measure (`tools/png_flip.py`, FLIP) at the phone's viewing condition, its calibration from accepted and rejected changes, and the owner's blind test on the phone (`blind-ab`, its verdict). |
 | [GAME_CODE.md](GAME_CODE.md) | How `ico2/` is compiled: the sources, options, host paths, layout asserts and audits. |
 | [CONVENTIONS.md](CONVENTIONS.md) | The pre-commit hook, formatting, names, log lines, tests and scripts. |
 | [DATA.md](DATA.md) | The disc layer: the VFS, disc images, `ico.o2r`, the extractor, libcdvd, SIF and the data tables. |
