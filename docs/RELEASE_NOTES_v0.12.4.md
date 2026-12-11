@@ -6,3 +6,4 @@
 ## Fixed
 
 - Android save states made with v0.12.3 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- OpenGL ES: the glow around lamps and lights is now drawn by the same lighter shader Vulkan uses, with the same picture (on the Pixel 4 XL the old one was among the slowest draws of the lamp-lit opening).

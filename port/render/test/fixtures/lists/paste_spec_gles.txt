@@ -1,0 +1,7 @@
+# rd_paste_spec_gles (port/render/test/rd_paste_spec_ab.cmake with -DBACKEND=opengles):
+# the glow's paste by fx_paste_ps against fx_frame_ps on OpenGL ES 3.2 (llvmpipe) at
+# the phone's setting, one fixture to keep the test short.  The words after a name
+# are this test's (rd_fixture_list_props.cmake): nocull replays it with
+# ICO_RD_CULL=off in both arms (the generated lamps in the chain: the LAMPS plan's
+# paste).
+fx-lamps-novolume nocull paste_spec_seen>=1 paste_spec_taken>=1

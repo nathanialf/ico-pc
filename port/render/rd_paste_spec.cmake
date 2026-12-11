@@ -30,8 +30,10 @@ endif()
 # pastes each fixture declares seen and drawn by it (the path ran);
 # rd_paste_spec_sabotage the phone's setting with the self-test sabotaged
 # (ICO_RD_PASTE_SPEC=sabotage): refused, the same bytes; rd_paste_spec_gl the
-# phone's setting on OpenGL (llvmpipe): off there (the module is Vulkan's
-# alone), the same bytes.  No device: SKIP.
+# phone's setting on OpenGL (llvmpipe): on there too (rd_gl_lean.h), the same
+# bytes, the pastes drawn by it; rd_paste_spec_gles the same on OpenGL ES 3.2
+# (llvmpipe) over one fixture (test/fixtures/lists/paste_spec_gles.txt).  No
+# device: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     foreach(_ps ab sabotage)
@@ -65,5 +67,19 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         set_tests_properties(rd_paste_spec_gl PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                              TIMEOUT 14400 LABELS gl
                              ENVIRONMENT "ICO_RHI_BACKEND=opengl;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+    endif()
+    if(ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL_ES AND TARGET ico_rhi_opengl
+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/paste_spec_gles")
+        add_test(NAME rd_paste_spec_gles
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/paste_spec_gles.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/paste_spec_gles" -DBACKEND=opengles
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_paste_spec_ab.cmake")
+        set_tests_properties(rd_paste_spec_gles PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 300 LABELS "gl;gles"
+                             ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
     endif()
 endif()

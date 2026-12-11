@@ -163,7 +163,7 @@ static void testLedger(void)
     CHECK(ico_attempt_decide_volume_fs(0, -1, 1, -1) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_VOLUME_FS) == ICO_ATT_NA);
     CHECK(strcmp(ico_attempt_why_of(ICO_ATT_VOLUME_FS),
-                 "date_clear_ps draws the volumes under Vulkan alone") == 0);
+                 "date_clear_ps does not draw the volumes on this backend") == 0);
     CHECK(ico_attempt_decide_volume_fs(1, 0, 1, 1) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_VOLUME_FS) == ICO_ATT_OFF_DEFAULT);
     CHECK(ico_attempt_decide_volume_fs(1, -1, 0, 1) == 0);

@@ -19,13 +19,14 @@
 #include <string.h>
 
 #include "attempt_ledger.h"
+#include "rd_gl_lean.h"
 #include "rd_replay.h"
 #include "rd_volume_fs.h"
 
 static const char *const kWhy[RD_VOLUME_FS_WHY_COUNT] = {
     [RD_VOLUME_FS_WHY_NONE] = "drawn by date_clear_ps",
     [RD_VOLUME_FS_WHY_OFF] = "off (ICO_RD_VOLUME_FS=0 or the build's RD_VOLUME_FS_DEFAULT 0)",
-    [RD_VOLUME_FS_WHY_BACKEND] = "no Vulkan device with date_clear_ps (Vulkan alone)",
+    [RD_VOLUME_FS_WHY_BACKEND] = "not offered on this backend (rd_gl_lean.h), or no date_clear_ps",
     [RD_VOLUME_FS_WHY_TEST] = "its self-test has not passed",
     [RD_VOLUME_FS_WHY_MSAA] = "a multisampled pass (the MSAA epoch keeps sprite_ps)",
     [RD_VOLUME_FS_WHY_PIPE] = "its pipeline not made",
@@ -87,10 +88,12 @@ bool rd__volume_fs_wanted(void)
     return s_vf.env >= 1 || (s_vf.env < 0 && RD_VOLUME_FS_DEFAULT);
 }
 
-/* a Vulkan device with date_clear_ps's module */
+/* a device with date_clear_ps's module on a backend that takes the unit:
+ * Vulkan; OpenGL and OpenGL ES under a release candidate's
+ * ICO_RD_GL_LEAN=volumes (rd_gl_lean.h) */
 static bool offered(void)
 {
-    return g_rd.hasDevice && rhi_backend() == RHI_BACKEND_VULKAN &&
+    return g_rd.hasDevice && rd__gl_lean_backend(RD_GL_LEAN_VOLUMES) &&
            g_rd.fs[RD_FS_DATE_CLEAR].id != 0;
 }
 
@@ -221,8 +224,8 @@ static void stateNote(void)
     } else if (!offered()) {
         snprintf(line, sizeof(line), "off (%s): %s", how,
                  !g_rd.hasDevice ? "no device"
-                 : rhi_backend() != RHI_BACKEND_VULKAN
-                     ? "under Vulkan alone; sprite_ps draws the volumes"
+                 : !rd__gl_lean_backend(RD_GL_LEAN_VOLUMES)
+                     ? "not offered on this backend; sprite_ps draws the volumes"
                      : "no date_clear_ps module in the shader table");
     } else if (s_vf.test == 1) {
         snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_vf.words);

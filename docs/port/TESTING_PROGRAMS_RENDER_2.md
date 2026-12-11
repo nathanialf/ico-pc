@@ -285,7 +285,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   a key with a depth, the subtract, another entry, format or sample count refused; the general key
   `rd__fx_enumerate`'s premultiplied add, its twin added by the module's stand-in (one key more);
   `ICO_RD_PASTE_SPEC`'s words; the attempt ledger's row through its decider.
-- `rd_paste_spec_ab.cmake` (`rd_paste_spec_ab`, `rd_paste_spec_sabotage`, `rd_paste_spec_gl`;
+- `rd_paste_spec_ab.cmake` (`rd_paste_spec_ab`, `rd_paste_spec_sabotage`, `rd_paste_spec_gl`, `_gles`;
   `rd_paste_spec.cmake`): the fixtures of `test/fixtures/lists/paste_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): three frames with the sun's fans, two lamps rooms
   replayed with the cull off, three dark frames),
@@ -296,9 +296,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   2x. The path ran: at the phone's setting arm 1 shows each fixture's declared `paste_spec_seen` and
   `paste_spec_taken` (on the fixture or its list line); a fixture that setting did not check fails.
   `_sabotage`: the phone's setting with `=sabotage`: the self-test failed at a
-  texel, no paste by it, the same bytes, the declared `paste_spec_seen` shown. `_gl` (label gl): the
-  phone's setting on OpenGL: off (the module is Vulkan's alone), the same bytes, the declared
-  `paste_spec_seen` shown.
+  texel, no paste by it, the same bytes, the declared `paste_spec_seen` shown. `_gl`, `_gles`: the
+  phone's setting on OpenGL, OpenGL ES: on as arm 1 above
+  ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 - `rd_reduce_spec_test.c` (`rd_reduce_spec`; `rd_reduce_spec.cmake`, CPU): the reduction by its
   own entry at scale 1 (`port/render/rd_reduce_spec.c`): the bits `fx_reduce_ps` holds and reads;
   the gate on `fx-mali-frame`'s reduction DrawCB taken, with the fades fold's words, any TFX, FBA,
