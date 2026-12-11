@@ -7,15 +7,18 @@
  * count and its inside test; then 300 random strips on a CPU rasterizer
  * with the GPU's rules (corners snapped at 0.5x to 3.75x, one owner a
  * shared edge, GEQUAL against a stored depth across the volumes, INCR /
- * DECR mod 64): every strip rd_vb_plan finds closed (mixed winding, the
- * exact pairs' cut or not) gives the same stencil byte for byte drawn on
- * depth pass and on depth fail; a strip with an open prism (a sign
- * flipped) differs in half the scenes or more (it may lie off the
- * raster); a closed strip's first prism on depth pass and the rest on
- * depth fail is the same whole (each prism closed), and differs once the
- * exact pairs' cut left out a pair it shared (so the unit is the whole
- * strip); the swapped ops the wrong way round (the sabotage) differ in
- * nine scenes of ten or more.
+ * DECR mod 64): all 300 closed by construction, each the same stencil
+ * byte for byte drawn on depth pass and on depth fail (cut by the exact
+ * pairs or not).  Where the forms must differ the test predicts it strip
+ * by strip from the proof and asserts the prediction: a strip with one
+ * sign flipped differs exactly where the flipped triangle covers a sample;
+ * the first prism on depth pass and the rest on depth fail is the same
+ * whole, and once the exact pairs' cut left out a pair it shared differs
+ * exactly where its left-out triangles cover a sample (so the unit is the
+ * whole strip); the ops the wrong way round (the sabotage) differ exactly
+ * where the depth-pass stencil is neither 0 nor 32.  The seeded generator
+ * gives 296, 162 and 99 such cases; at least half of each must stay on the
+ * raster.  About 1.2 s (gcc -O2).
  * frames: the start-up self-test on the device passed; sabotage
  * (ICO_RD_VOLUME_ZFAIL=sabotage): failed.  77 (SKIP) without a device. */
 #include <math.h>
@@ -149,6 +152,10 @@ static void pack(int np, const int32_t (*x)[6], const int32_t (*y)[6], const uin
     s->nDec = (uint32_t)np * 8u - ni;
 }
 
+#define MESH0                                                                                      \
+    256 /* the corners' origin (12.4): the offset (at most 0.7 of 320) and the
+                     jitters keep every corner above 0, and the first cells on the raster */
+
 /* a grid mesh of gx x gy cells (two caster triangles each, corners shared,
  * a third turned clockwise and extruded the other way), each corner
  * extruded by the offset plus its own jitter, the Z of both ends across
@@ -165,10 +172,10 @@ static int meshOf(int gx, int gy, int32_t cell, int32_t offx, int32_t offy, int3
     for (int j = 0; j <= gy; j++) {
         for (int i = 0; i <= gx; i++) {
             const int c = j * (gx + 1) + i;
-            cx[c] = 64 + i * cell + rndIn(-cell / 12, cell / 12);
-            cy[c] = 64 + j * cell + rndIn(-cell / 12, cell / 12);
-            bx[c] = cx[c] + offx + rndIn(-cell / 24, cell / 24);
-            by[c] = cy[c] + offy + rndIn(-cell / 24, cell / 24);
+            cx[c] = MESH0 + i * cell + rndIn(-cell / 16, cell / 16);
+            cy[c] = MESH0 + j * cell + rndIn(-cell / 16, cell / 16);
+            bx[c] = cx[c] + offx + rndIn(-cell / 48, cell / 48);
+            by[c] = cy[c] + offy + rndIn(-cell / 48, cell / 48);
             tz[c] = 0xA0000000u + rnd() % 0x20000000u;
             bz[c] = 0x40000000u + rnd() % 0x20000000u;
         }
@@ -323,10 +330,50 @@ static bool sameOf(const Strip *s, const Strip *cut, double scale, int f)
     return memcmp(s_r[0].st, s_r[1].st, sizeof(s_r[0].st)) == 0;
 }
 
+static uint32_t tagOf(const IcoSpriteVertex *v)
+{
+    return v->rgba[0] | (uint32_t)v->rgba[1] << 8;
+}
+
+/* where the proof says a pair of forms must differ: whether the triangles
+ * of s whose tag is base + k with bit k set in want, drawn with their signs
+ * where every fragment passes, leave any sample not 0 mod 64 */
+static bool coversOf(const Strip *s, double scale, uint32_t base, uint32_t want)
+{
+    static Raster c;
+    c.scale = scale;
+    memset(c.st, 0, sizeof(c.st));
+    memset(c.depth, 0, sizeof(c.depth)); /* every fragment passes GEQUAL 0 */
+    for (uint32_t t = 0; t < s->nInc + s->nDec; t++) {
+        const uint32_t tag = tagOf(&s->v[t * 3u]);
+        if (tag >= base && tag - base < 32u && (want >> (tag - base) & 1u)) {
+            drawTri(&c, &s->v[t * 3u], t < s->nInc, 0);
+        }
+    }
+    for (int i = 0; i < RW * RH; i++) {
+        if (c.st[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* whether the stencil holds a value other than 0 and 32 (where 2 x the
+ * failing sum is not 0 mod 64: the sabotage's form differs there) */
+static bool notHalf(const Raster *r)
+{
+    for (int i = 0; i < RW * RH; i++) {
+        if (r->st[i] != 0 && r->st[i] != 32) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void testRandom(void)
 {
     int closedSame = 0, closedN = 0, cutN = 0, openDiffer = 0, openN = 0, mixDiffer = 0, mixN = 0,
-        sabDiffer = 0, wholeN = 0, wholeSame = 0;
+        sabDiffer = 0, wholeN = 0, wholeSame = 0, sabWant = 0, openWant = 0, mixWant = 0;
     static RdVpScratch scr;
     for (int it = 0; it < 300; it++) {
         const int gx = rndIn(2, 6), gy = rndIn(2, 5);
@@ -349,14 +396,30 @@ static void testRandom(void)
             cutN += rd_vp_cut(s_cut.v, &s_cut.nInc, &s_cut.nDec, NULL, RD_VP_EXACT, false, &scr,
                               &vs) != 0;
             closedSame += sameOf(&s_a, &s_cut, scale, 1);
-            sabDiffer += !sameOf(&s_a, &s_a, scale, 2);
+            /* the depth-pass stencil P = -(the failing sum): the swapped ops
+             * the wrong way round give the failing sum, so they differ
+             * exactly where P is not 0 or 32 (the volumes on the raster) */
+            const bool sabSame = sameOf(&s_a, &s_a, scale, 2);
+            sabDiffer += !sabSame;
+            sabWant += notHalf(&s_r[0]);
+            CHECK(sabSame == !notHalf(&s_r[0]));
         }
         /* one prism open: not closed, and on depth fail it differs */
+        const int open = (int)(rnd() % (uint32_t)np);
         pack(np, (const int32_t (*)[6])s_x, (const int32_t (*)[6])s_y, (const uint32_t (*)[6])s_z,
-             (int)(rnd() % (uint32_t)np), &s_a);
+             open, &s_a);
         CHECK(!closedOf(&s_a));
         openN++;
-        openDiffer += !sameOf(&s_a, &s_a, scale, 1);
+        {
+            /* S = 2 x the flipped triangle's sign where it covers a sample:
+             * the forms differ exactly where it lies on the raster */
+            const bool same = sameOf(&s_a, &s_a, scale, 1);
+            /* pack's triangle 4 of the open prism, tag 8 p + 5 */
+            const bool want = coversOf(&s_a, scale, (uint32_t)open * 8u + 5u, 1u);
+            openDiffer += !same;
+            openWant += want;
+            CHECK(same == !want);
+        }
         /* the closed strip on depth fail but its first prism on depth pass:
          * whole (each prism closed) the same; cut by the exact pairs with
          * that prism short of a triangle (a pair shared with a neighbour
@@ -368,9 +431,11 @@ static void testRandom(void)
             RdVpStats vs;
             memset(&vs, 0, sizeof(vs));
             (void)rd_vp_cut(s_cut.v, &s_cut.nInc, &s_cut.nDec, NULL, RD_VP_EXACT, false, &scr, &vs);
-            uint32_t first = 0;
+            uint32_t first = 0, kept = 0;
             for (uint32_t t = 0; t < s_cut.nInc + s_cut.nDec; t++) {
-                first += (s_cut.v[t * 3u].rgba[0] | (uint32_t)s_cut.v[t * 3u].rgba[1] << 8) <= 8u;
+                const uint32_t tag = tagOf(&s_cut.v[t * 3u]);
+                first += tag <= 8u;
+                kept |= tag <= 8u ? 1u << (tag - 1u) : 0u;
             }
             for (int form = 0; form < 2; form++) {
                 const Strip *m = form ? &s_cut : &s_a;
@@ -395,25 +460,37 @@ static void testRandom(void)
                     wholeN++;
                     wholeSame += !differ;
                 } else {
+                    /* the difference is minus the first prism's left-out
+                     * triangles' coverage with their signs (each pair's
+                     * other half is in the depth-fail form): they differ
+                     * exactly where those triangles lie on the raster */
+                    const bool want = coversOf(&s_a, scale, 1u, 0xFFu & ~kept);
                     mixN++;
                     mixDiffer += differ;
+                    mixWant += want;
+                    CHECK(differ == want);
                 }
             }
         }
     }
     printf("rd_volume_zfail: %d of 300 strips closed (%d of them cut by the exact pairs), %d the "
-           "same on depth fail; the swapped ops the wrong way round: %d differ; one prism open: "
-           "%d of %d differ; the first prism of a closed strip on depth pass: whole %d of %d the "
-           "same, cut short of a shared pair %d of %d differ\n",
-           closedN, cutN, closedSame, sabDiffer, openDiffer, openN, wholeSame, wholeN, mixDiffer,
-           mixN);
-    CHECK(closedN >= 100);
-    CHECK(wholeSame == wholeN);
+           "same on depth fail; the swapped ops the wrong way round: %d differ (%d with the "
+           "volumes on the raster); one prism open: %d of %d differ (%d with the flipped triangle "
+           "on the raster); the first prism of a closed strip on depth pass: whole %d of %d the "
+           "same, cut short of a shared pair %d of %d differ (%d with a left-out triangle on the "
+           "raster)\n",
+           closedN, cutN, closedSame, sabDiffer, sabWant, openDiffer, openN, openWant, wholeSame,
+           wholeN, mixDiffer, mixN, mixWant);
+    /* the generator closes every strip by construction (meshOf: the offset
+       22.5 degrees from every edge direction, the jitters small enough that
+       each side quad stays wide, every corner inside 16 bits) */
+    CHECK(closedN == 300);
+    CHECK(wholeSame == wholeN && closedSame == closedN);
     CHECK(cutN > 0);
-    CHECK(closedSame == closedN);
-    CHECK(sabDiffer * 10 >= closedN * 9);      /* the volumes off the raster at 3.75x: the same */
-    CHECK(openDiffer * 2 >= openN);            /* where the open prism lies on the raster */
-    CHECK(mixN == 0 || mixDiffer * 2 >= mixN); /* where its depth splits the pair's samples */
+    /* each "differ" count equals the proof's prediction strip by strip
+       (checked above); these floors only keep the cases from vanishing
+       off the raster: half of them at least */
+    CHECK(sabWant * 2 >= closedN && openWant * 2 >= openN && mixWant * 2 >= mixN && mixN > 0);
 }
 
 #ifdef RD_VZF_TEST_DEVICE

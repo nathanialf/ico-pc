@@ -6,9 +6,10 @@
 # rd_volume_zfail (rd_volume_zfail_test cpu): the switches' words, the bench's rows' modes,
 # the read-back count's box; 300 random strips of mixed winding on a CPU rasterizer with
 # the GPU's rules (snapped corners at 0.5x to 3.75x, one owner a shared edge, GEQUAL across
-# the volumes, INCR / DECR mod 64): every closed strip, cut by the exact pairs or not, the
-# same byte for byte on depth fail; an open prism, the cut's pair split between the forms
-# and the ops the wrong way round differ.  No device.
+# the volumes, INCR / DECR mod 64): all 300 strips closed and the same byte for byte on
+# depth fail, cut by the exact pairs or not; an open prism, the cut's pair split between
+# the forms and the ops the wrong way round differ exactly where the proof predicts, strip
+# by strip.  No device.
 # rd_volume_zfail_selftest (frames, ICO_RD_VOLUME_ZFAIL=1) and rd_volume_zfail_sabotage
 # (ICO_RD_VOLUME_ZFAIL=sabotage): the start-up self-test passed, or failed, on the device;
 # 77 (SKIP) without one.
