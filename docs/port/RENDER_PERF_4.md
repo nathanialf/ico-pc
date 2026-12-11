@@ -881,3 +881,78 @@ seen `window: fog ztest: T of S fogs by the depth test, K kept (N reason, ...)`.
 **Price.** Not measured. The rc bench's pair "v124: the fog by the depth test on (exact)" and "off
 (exact)" prices it ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)); the bound is the
 fog's table sprite under a one-pixel scissor, a row already priced on the phone.
+
+## List 0's pass on the lamps, accounted
+
+**Why.** On the Pixel 4 XL (Adreno 640, Vulkan, Enhanced 3040x1440) the rc bench's row "list 0's pass
+with one draw kept under a one-pixel scissor, the rest not drawn" took 16.3, 11.7 and 14.1 ms of GPU off
+the three lamps frames (1150, 951, 1195; baselines 55.2, 53.6 and 57.4 ms with the phone warm, so read as
+shares: 30 %, 22 % and 25 %), the largest piece of the picture; list 3's pass the same way 4.9, 7.5 and
+7.5. SCENE's first pass holds lists 0 to 2 and the shadow volumes (the vertex price rows' account above),
+so the row takes all of them, and the volumes under a half scissor took 5.0, 2.5 and 3.7 of it.
+
+**What the pass draws** (the replay tool in the phone's setting on lavapipe, the three frames; passing
+samples by the draw layer's `--layers`, rasterised fragments by a probe layer with an empty fragment
+stage and no depth test; M = millions):
+
+| frame | list 0 nd (Z, early) | s and a with Z (late) | b (early twin, no Z) | the alpha-test pairs: rasterised a pass / a's fragments failing depth | volumes' passing stencil samples |
+|---|---|---|---|---|---|
+| 1150 | 13 draws, 6.16 M passing | 8 s + 55 a + 1 s, 7.35 M passing | 55, 7.23 M passing | 28.79 M / 19.12 M | 88.60 M |
+| 951 | 23, 4.34 M | 7 s + 72 a + 1 s, 6.59 M | 72, 10.61 M | 27.81 M / 13.83 M | 46.22 M |
+| 1195 | 9, 4.52 M | 7 s + 48 a + 2 s, 7.26 M | 48, 11.73 M | 35.19 M / 20.25 M | 70.89 M |
+
+The pairs are the alpha-test splits (`TEST GREATER 0x60`, `AFAIL FB_ONLY`, the Z write on): the a pass
+draws the passing pixels with the depth write and a discard, the b pass the failing ones without it.
+Every b pass already takes its early twin; every a and s pass with the Z write keeps the depth test after
+the pixel, because the Qualcomm guide's "Early Z Rejection" rule turns early rejection off for a shader
+with a discard (and Vulkan's early fragment tests would write the depth of a discarded fragment). So an a
+pass shades every fragment it rasterises: on 1150 the pairs' a passes rasterise 28.79 M of which 19.12 M
+fail the depth test, and they are shaded all the same. The phone's 10 s lines over the bench's replays of these
+frames say the same: 47.5 a passes and 10.1 s passes a picture by the late entries, 47.5 b passes by
+the early twin.
+82 to 89 % of the pairs' fragments lie in triangles whose texels are both above and below the reference
+(1150: 25.63 of 28.79 M; 1195: 28.89 of 35.19 M), so a per-triangle alpha proof reaches about a tenth.
+
+**Earlier findings on the same pass** (closed, each by the measurement named): the lean entries' whole
+fragment work is about 2.5 to 3.5 ms on these frames ("List 0's fragment work, priced": a constant texel
+saves that much, a constant colour nothing); the filter and mips, the alpha test off, the exact
+front-to-back order and the alpha-test split by depth first all priced inside the noise there; LRZ is
+worth about 0.9 ms to lists 0 to 2 on the lamps and failing fragments are nearly free with or without it
+("LRZ in list 0's pass"); the per-draw Hi-Z test drops no list 0 draw on 1150 and the exact order moves 9
+("List 0's overdraw, counted on the CPU", RENDER_PERF_2); the depth as D24S8 priced no gain; the volumes'
+waste is per texel, with no exact cut from what the CPU knows ("The shadow volumes, accounted"); the
+cut-out cards over their non-empty cells were stopped at a count that took only the a passes' fragments
+passing the depth test (1.8 M on 1150), which assumed the a passes' failing fragments cost nothing; the
+VU pre-pass is two record passes of about 0.8 ms ("The VU pre-pass's passes"). The vertex price row
+"list 0's mesh draws drawn twice, the repeat writing nothing" cost about what the draws cost: the repeat
+writes nothing and fails the depth test almost everywhere, so its cost is the shading the late test
+keeps.
+
+**The rows that price the late test** (the rc bench, `port/render/rd_vtx_price.c` at the file's end and
+`rd_try_rows.c`; [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)). A ZW pass is a draw bound
+to a lean entry with a discard that writes depth.
+- "the alpha-tested passes that write depth drawn twice, the repeat late (exact)" and "... the repeat
+  early (exact)": each ZW pass is drawn and at once again with no colour, depth or stencil written, by
+  the same entry or by its early twin. Nothing is written, so both are the baseline's picture (the
+  tool's A/B on the three frames: the same bytes) and the bench holds them to it. Late less early is the
+  price of the shading the late test spends on fragments that fail it, with nothing downstream changed.
+- "the alpha-tested passes that write depth not drawn (priced)": their whole cost as a bound; later
+  depth-tested work grows without their depth (1150 on lavapipe: the volumes' passing samples 88.6 to
+  126.6 M, the fog's 0.19 to 2.44 M, lists 4-6 0.18 to 3.23 M).
+- "the alpha-test splits' second passes not drawn (priced)": the same area through the early twin, no
+  depth written, nothing downstream changed: the comparison.
+If the late row costs clearly more than the early one, the ZW passes' hidden fragments are where list
+0's time sits on the Adreno. If the two are equal, the driver tests a discard without writes early, and
+the pair says nothing about the ZW passes themselves (which write depth); then the left-out rows bound
+them. Prices: not measured.
+
+**The cut that would follow (not built).** An a pass draws nothing at a pixel where its alpha test
+fails, so it may be drawn under a scissor that leaves out screen tiles where the test fails at every
+fragment the draw can put there (the texels each tile's footprint can read, with the filter's margin,
+times the vertex alpha's range, below the reference): the same fragments everywhere else, no new
+vertex, so the same bytes. Its size is not counted: the cards' empty 16x16 texel cells hold 6.57 M of
+the 28.79 M a-pass fragments on 1150 (the cards count above), and a screen tile's footprint is smaller
+than a cell where a card is magnified. The CPU needs each draw's projected triangles and texture
+coordinates (the alpha plan and the narrowing's per-triangle texel bounds hold the parts); a start-up
+self-test with a sabotage arm (a tile kept out where one fragment passes) and a byte compare would hold
+it.

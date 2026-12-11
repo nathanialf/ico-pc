@@ -5,7 +5,10 @@
 
 #include "rd_drawjoin.h"
 #include "rd_internal.h"
+#include "rd_try_rows.h" /* the left-out passes' rows (rd__tr_l0_drop) */
 #include "rd_vtx_price.h"
+#include "rd_vu_early.h" /* the lean entries' early twins' slots */
+#include "rd_vu_lean.h"  /* the lean forms */
 
 static const char *const k_names[RD_VTXP_ROWS] = {
     [RD_VTXP_TWICE] = "list 0's opaque mesh draws drawn twice, the same draw again (vertex price)",
@@ -57,6 +60,8 @@ static struct {
 
 /* the try rows' one-draw passes (at the file's end) */
 static int oneArmed(void);
+static bool dropDraw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, int32_t vo,
+                     uint32_t inst, RhiPipeline p, const RdPipeKeyInt *key);
 static bool oneDraw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, int32_t vo,
                     uint32_t inst);
 
@@ -192,6 +197,9 @@ bool rd__vtxp_draw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, 
     }
     const int k = s_vp.force;
     if (k < 0) {
+        if (known && dropDraw(cl, indexed, n, first, vo, inst, p, &key)) {
+            return true; /* the try rows' turned passes */
+        }
         return oneDraw(cl, indexed, n, first, vo, inst); /* the try rows' (or false) */
     }
     if (rd__vtxp_pass_of(k) != s_vp.cur) {
@@ -312,7 +320,8 @@ void rd__vtxp_one(int pass)
 
 static int oneArmed(void)
 {
-    return s_one.pass;
+    /* the one-draw passes, or the left-out passes (at the file's end) */
+    return s_one.pass != 0 || rd__tr_l0_drop() != 0;
 }
 
 int rd__vtxp_one_rule(int one, int cur, uint32_t ord)
@@ -352,6 +361,109 @@ static bool oneDraw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first,
                     "reported once a row)",
                     s_one.pass, g_rd.replayCounter);
         }
+    }
+    return true;
+}
+
+/* ------------------------- the try rows' turned passes of list 0's pass (at the file's end) */
+
+static uint32_t s_dropSaid[5]; /* the replay each row's line was said in (+1), 0 not said */
+
+int rd__vtxp_lean_form(int fs)
+{
+    if (fs >= RD_FS_VU_LEAN_ND && fs < RD_FS_VU_LEAN_ND + RD_VL_ENTRIES) {
+        return (fs - RD_FS_VU_LEAN_ND) / 2; /* 2 form + fba */
+    }
+    const int ez = fs - RD_FS_VU_EARLY;
+    const int vl = ez >= 0 && ez < RD_VEZ_ENTRIES ? rd_vez_lean_of(ez) : -1;
+    return vl >= 0 && vl < RD_VL_ENTRIES ? vl / 2 : -1;
+}
+
+int rd__vtxp_drop_rule(int drop, int cur, int form, bool zwrite)
+{
+    if (cur != 1) {
+        return 0; /* list 0's pass alone */
+    }
+    const bool zw = (form == RD_VL_FORM_S || form == RD_VL_FORM_A) && zwrite;
+    switch (drop) {
+    case 1:
+        return zw ? 1 : 0;
+    case 2:
+        return form == RD_VL_FORM_B && !zwrite ? 1 : 0;
+    case 3:
+        return zw ? 2 : 0;
+    case 4:
+        return zw ? 3 : 0;
+    default:
+        return 0;
+    }
+}
+
+int rd__vtxp_early_slot(int fs)
+{
+    if (fs >= RD_FS_VU_EARLY + RD_VEZ_LEAN && fs < RD_FS_VU_EARLY + RD_VEZ_ENTRIES) {
+        return fs; /* the twin already */
+    }
+    const int vl = fs - RD_FS_VU_LEAN_ND;
+    if (vl < 2 || vl >= RD_VL_ENTRIES) {
+        return -1; /* not a lean entry with a discard */
+    }
+    return rd_vez_slot(RD_VEZ_LEAN + vl - 2);
+}
+
+static const char *entryName(uint8_t fs)
+{
+    if (fs >= RD_FS_VU_LEAN_ND && fs < RD_FS_VU_LEAN_ND + RD_VL_ENTRIES) {
+        return rd_vl_entry_name(fs - RD_FS_VU_LEAN_ND);
+    }
+    return fs >= RD_FS_VU_EARLY && fs < RD_FS_VU_EARLY + RD_VEZ_ENTRIES
+               ? rd_vez_entry_name(fs - RD_FS_VU_EARLY)
+               : rd__fs_name(fs);
+}
+
+static bool dropDraw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, int32_t vo,
+                     uint32_t inst, RhiPipeline p, const RdPipeKeyInt *key)
+{
+    const int drop = rd__tr_l0_drop();
+    const int rule = drop == 0 ? 0
+                               : rd__vtxp_drop_rule(drop, s_vp.cur, rd__vtxp_lean_form(key->fs),
+                                                    key->gs.zwrite == RD_ZWRITE_ON);
+    if (rule == 0) {
+        return false;
+    }
+    RdPipeKeyInt b = *key;
+    if (rule >= 2) {
+        /* the repeat writing nothing: by the same entry (2) or by its early twin (3) */
+        b.gs.colorMask = 0u;
+        b.gs.zwrite = RD_ZWRITE_OFF;
+        b.gs.stencil = 0u;
+        if (rule == 3) {
+            const int t = rd__vtxp_early_slot(key->fs);
+            if (t < 0 || !g_rd.fs[t].id) {
+                return false; /* no early twin's module made: drawn as it is, not counted */
+            }
+            b.fs = (uint8_t)t;
+        }
+        const RhiPipeline bp = rd__get_pipeline(&b);
+        if (!bp.id) {
+            return false;
+        }
+        issue(cl, indexed, n, first, vo, inst);
+        rd__set_pipeline(cl, bp, &b);
+        issue(cl, indexed, n, first, vo, inst);
+        rd__set_pipeline(cl, p, key); /* the draw's own pipeline back */
+    }
+    g_rdPerf.rowReplaced++; /* the bench's count of the draws turned */
+    if (s_dropSaid[drop] == 0u) {
+        s_dropSaid[drop] = g_rd.replayCounter + 1u;
+        const int rows[5] = {0, RD_TR_V124_ZW_NONE, RD_TR_V124_B_NONE, RD_TR_V124_ZW_LATE,
+                             RD_TR_V124_ZW_EARLY};
+        rd__log("vtx price: %s: a draw of list 0's pass bound to %s%s %s%s (the rc bench's try "
+                "row; replay %u, reported once a row)",
+                rd__tr_name(rows[drop]), entryName(key->fs),
+                key->gs.zwrite == RD_ZWRITE_ON ? ", depth written," : "",
+                rule == 1 ? "left out" : "drawn again writing nothing by ",
+                rule == 1 ? "" : entryName(b.fs), g_rd.replayCounter);
     }
     return true;
 }

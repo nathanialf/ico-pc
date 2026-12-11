@@ -415,7 +415,29 @@ actions: the levels' and composites' box cut to the box of the count read back a
 plus 8 GS pixels; it adds 1 a count so cut and logs once `rd: shadow composites over the last shadow
 box: on (...)` (not exact:
 [RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-composites-over-the-last-shadow-box)). The plain
-"list 3: the three shadow composites not drawn (priced)" row is the cost split's (above).
+"list 3: the three shadow composites not drawn (priced)" row is the cost split's (above). Four rows
+turn list 0's passes with a discard, offered where list 0, 1 or 2 has actions, in SCENE's first
+pass of the replay as the vertex price rows count it (below); a "ZW pass" is a GPU draw bound to a
+lean entry with a discard that writes depth (`vu_np_lean_s_ps`, `vu_np_lean_a_ps` and their FBA
+forms: the alpha-test split's first pass and the one-pass alpha-tested draw). "list 0: the
+alpha-tested passes that write depth drawn twice, the repeat late (exact)" draws each ZW pass and at
+once again with its colour, depth and stencil writes off by the same entry (a discard keeps the
+depth test after the pixel on the Adreno, so the repeat shades every fragment it rasterises); "...
+the repeat early (exact)" the same with the repeat by the entry's early twin (`vu_early_lean_*_ps`,
+the depth test before the pixel, so it shades only the fragments at the depth the draw left; a draw
+whose twin's module is not made is drawn as it is and not counted). Nothing is written by a repeat,
+so the bench holds both to the baseline's picture; the late row less the early row is the price of
+shading the ZW passes' fragments that fail the depth test, with nothing downstream changed. Each
+adds 1 to the replaced count a draw repeated. "list 0: the alpha-tested passes that write depth not
+drawn (priced)" leaves every ZW pass out (the bound of their whole cost; their depth is then not
+written, so later depth-tested work grows: on the lamps' worst frame in the phone's setting the
+volumes' passing samples rise from 88.6 to 126.6 M on lavapipe), and "list 0: the alpha-test
+splits' second passes not drawn (priced)" every draw bound to the split's second pass (the b form,
+early tested, no depth written: nothing downstream changes); each adds 1 a draw left out. Each of
+the four logs once `rd: vtx price: <row>: a draw of list 0's pass bound to ENTRY[, depth written,]
+left out | drawn again writing nothing by ENTRY (the rc bench's try row; replay R, reported once a
+row)`; none acts inside a start-up check
+([RENDER_PERF_4.md](RENDER_PERF_4.md#list-0s-pass-on-the-lamps-accounted)).
 
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list

@@ -4060,13 +4060,16 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     } else if (v->sw >= RD_BENCH_S_TR0 && v->sw <= RD_BENCH_S_TR_LAST) {
         /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h);
            the paste and crack fill row leaves both out, its knocked class's
-           family not taken (run only where ROWS names it); the tint row and
-           the one-draw passes' rows leave draws out */
+           family not taken (run only where ROWS names it); the tint row,
+           the one-draw passes' rows and list 0's left-out passes leave draws
+           out */
         fam = ICO_BENCH_FAM_ADRENO;
         removes = v->sw == RD_BENCH_S_TR0 + RD_TR_V124_PASTE_CRACK ||
                   v->sw == RD_BENCH_S_TR0 + RD_TR_V124_TINT ||
                   v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L0_ONE ||
-                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L3_ONE;
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L3_ONE ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_ZW_NONE ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_B_NONE;
     } else if (v->sw >= RD_BENCH_S_L0P0 && v->sw <= RD_BENCH_S_L0P_LAST) {
         /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
         fam |= ICO_BENCH_FAM_SCENE;
