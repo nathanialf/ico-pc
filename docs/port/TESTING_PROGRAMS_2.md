@@ -689,7 +689,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   allowance: at most 1 % of the steps late, none a period late). Mutations of `pace_timer_next` it
   catches: a new frame's wait dropped (56 failures), the idle ask dropped (50), the gap's end past
   the deadline (6), the further rule dropped (the model did not end within minutes here), the late
-  skip dropped (8), the allowance dropped (1); the model's pending state off (60).
+  skip dropped (8), the allowance dropped (1); the model's pending state off (60). OpenGL ES on
+  the phone (`testPhoneGl`, `testPhoneEsPlay`: no submit thread, the slot ahead on): 0.95 of
+  `min(60, 1000 / G, (2P - S) / C a frame)` with the swap's wait read as the GPU's
+  (`PaceRtAsk.presentGpu`), the swap returning at once and at the picture before's GPU end, the
+  pipe carried 50 s ahead and not, and the phone's own first-room play times (G 21.9 ms, C 14.6
+  and 15.6 ms, S 6.6 ms: 44.9 and 44.7 a second of 45.7); the swap's wait read as the presents
+  behind falls under (the sabotage; 38.2 and 40.8 a second at the phone's times, where the phone
+  showed 36.6 to 39.4).
 - `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
   at each hand-over by 0, 1 and 2 (more as 2), the reads that could not tell counted apart (`not
   known`, its words after the others'), the waits and their mean, the 10 s clause word for word,

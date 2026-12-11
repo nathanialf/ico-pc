@@ -43,9 +43,10 @@
  *
  * Where: every class under Vulkan whose self-test passes, single-sampled
  * passes alone (the MSAA epoch keeps sprite_ps: its count is not in the
- * self-test).  OpenGL and OpenGL ES under a release candidate's
- * ICO_RD_GL_LEAN=volumes alone (rd_gl_lean.h: a price, not measured there
- * yet); Direct3D keeps sprite_ps (said once).  The two
+ * self-test).  OpenGL and OpenGL ES by the OpenGL library's default, behind
+ * the same self-test (rd_gl_lean.h: the Pixel 4 XL's OpenGL ES passed it and
+ * drew every volume draw by the entry); Direct3D keeps sprite_ps (said
+ * once).  The two
  * keys of each Z test (INCR and DECR) are in the start-up set beside
  * sprite_ps's (rd__volume_fs_keys).
  *

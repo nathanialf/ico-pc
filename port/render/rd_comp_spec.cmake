@@ -128,9 +128,10 @@ endif()
 # PNG byte for byte, the same draws, passes and traffic, the self-test passed, at least
 # one draw by it, the fixtures' declared properties shown (the path ran);
 # rd_comp_spec_sabotage the phone's setting with the self-test sabotaged
-# (ICO_RD_COMP_SPEC=sabotage): refused, the same bytes.  No device: SKIP.  (No OpenGL
-# twin: the entry is Vulkan's alone, and the tool runs its self-test only where
-# ICO_RD_COMP_SPEC is set.)
+# (ICO_RD_COMP_SPEC=sabotage): refused, the same bytes.  No device: SKIP.
+# rd_comp_spec_gles: the same A/B at the phone's setting on OpenGL ES 3.2 (llvmpipe), where
+# the entry is the OpenGL library's default (rd_gl_lean.h), over comp_spec.txt's first
+# fixture.  (The tool runs the entry's self-test only where ICO_RD_COMP_SPEC is set.)
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set(_cs_env "")
@@ -157,4 +158,19 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_comp_spec_${_cs} PROPERTIES ENVIRONMENT "${_cs_env}")
         endif()
     endforeach()
+    if(ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL_ES AND TARGET ico_rhi_opengl
+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(_cs_gles_env "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen" ${_cs_env})
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/comp_spec_gles")
+        add_test(NAME rd_comp_spec_gles
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/comp_spec.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/comp_spec_gles" -DBACKEND=opengles
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_comp_spec_ab.cmake")
+        set_tests_properties(rd_comp_spec_gles PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 300 LABELS "gl;gles"
+                             ENVIRONMENT "${_cs_gles_env}")
+    endif()
 endif()

@@ -56,9 +56,9 @@
  * the screen run that command opened is drawn (rd__comp_spec_turn: the
  * owner g_rdDrawOwner, the same key, the general pipeline).  The start-up set
  * holds every enumerated key of the two forms' twins (rd__comp_spec_keys).
- * rd_replay.c is not touched.  Vulkan, and OpenGL and OpenGL ES under a
- * release candidate's ICO_RD_GL_LEAN=composites alone (rd_gl_lean.h: a
- * price); Direct3D keeps sprite_ps (said once).
+ * rd_replay.c is not touched.  Vulkan, OpenGL and OpenGL ES (rd_gl_lean.h:
+ * the OpenGL library's default, behind the same self-test); Direct3D keeps
+ * sprite_ps (said once).
  *
  * The ways back on the two-pass blend's class (each logged, none written to
  * the settings): the start-up self-test (a byte differs: sprite_ps_nodual

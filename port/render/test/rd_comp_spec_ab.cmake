@@ -25,7 +25,9 @@
 #           blend's passes by sprite_comp_ps_nodual, DATE by the snapshot in both).
 # With -DSABOTAGE=1 (rd_comp_spec_sabotage) the phone's, the Mali's and the p4xl settings
 # (the self-test's two arms through the two-pass blend at the Mali's, its DATE band by the
-# snapshot at p4xl).
+# snapshot at p4xl).  With -DBACKEND=opengles (rd_comp_spec_gles) the phone's setting on
+# OpenGL ES 3.2 (llvmpipe) alone, the list's first fixture, the entry the OpenGL library's
+# default there (port/render/rd_gl_lean.h): its asserts the phone's (the path ran there).
 # A fixture a setting cannot show ("cannot show") is skipped there.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
@@ -57,6 +59,7 @@
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures
 # folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a fixture list>
 # [-DLIST2=<a second list, replayed after the first>] -DOUT=<a folder> [-DSABOTAGE=1]
+# [-DBACKEND=opengles]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
@@ -100,7 +103,17 @@ set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x144
 set(args_p4xlnd ${args_p4xl})
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_p4xlnd ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
-if(SABOTAGE)
+set(args_gles ${args_phone})
+set(env_gles ICO_RHI_BACKEND=opengles ICO_GL_EXPECT_CONTEXT=es3.2 ICO_RD_LATE_PASS=1)
+# the setting whose arm 1 shows the path ran (the fixture's declared quantities)
+set(ranAt phone)
+if("${BACKEND}" STREQUAL "opengles")
+  set(settings gles)
+  set(needTaken gles)
+  set(ranAt gles)
+  set(ranQuantities shadow_volume_draws comp_spec_seen comp_spec_taken)
+  set(arm1 ICO_RD_COMP_SPEC=1)
+elseif(SABOTAGE)
   set(settings phone mali p4xl)
   set(needTaken "")
   set(ranQuantities shadow_volume_draws comp_spec_seen)
@@ -219,13 +232,13 @@ foreach(dump IN LISTS dumps)
         math(EXPR failures "${failures} + 1")
       endif()
       rd_fixture_quantity(shadow_volume_draws "${out_1}" volumeDraws)
-      if(s STREQUAL "phone" AND "${volumeDraws}" GREATER 0 AND taken_1 EQUAL 0)
+      if(s STREQUAL ranAt AND "${volumeDraws}" GREATER 0 AND taken_1 EQUAL 0)
         message(SEND_ERROR "${tag}: ${volumeDraws} volume draws and no draw by sprite_comp_ps at the phone's setting (its levels pass the gate)")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()
     # the path ran: the fixture's volume draws, the two forms' draws, the entry taken
-    if(s STREQUAL "phone")
+    if(s STREQUAL ranAt)
       rd_fixture_require(${name_${dump}} "${out_1}" ${ranQuantities})
       set(required_${dump} TRUE)
     endif()
@@ -286,7 +299,7 @@ foreach(s IN LISTS needTaken)
     math(EXPR failures "${failures} + 1")
   endif()
 endforeach()
-if(NOT SABOTAGE)
+if(NOT SABOTAGE AND NOT "${BACKEND}" STREQUAL "opengles")
   foreach(s p4xl p4xlnd)
     message(STATUS "rd_comp_spec_ab ${s}: ${dated_${s}} under DATE by the snapshot, ${joined_${s}} in another command's run")
     if(dated_${s} LESS 1)
