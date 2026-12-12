@@ -163,6 +163,7 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 #include "window_host.h"
 #include "window_switch.h" /* ico_window_switch_end_text */
 #include "start_screen.h"  /* the first-run window's look */
+#include "start_letters.h" /* the title letters on the start-up screen */
 #include "popup.h"         /* port/ui: the save states' results */
 #include "strings.h"
 #ifdef _WIN32
@@ -2504,6 +2505,14 @@ static void start_watchdog(unsigned long watchdog)
     }
 }
 
+#ifndef ICO_HEADLESS
+/* the title letters' worker (start_letters.h); at the file's end */
+#ifdef ICO_ANDROID_UI
+static void letters_begin_archive(const char *exe_dir);
+#endif
+static void letters_begin_mounted(void);
+#endif
+
 static int host_main(int argc, char **argv)
 {
     Args a;
@@ -2717,6 +2726,14 @@ static int host_main(int argc, char **argv)
 
     set_gpu_hang_limit(&ini);
 #ifdef ICO_ANDROID_UI
+    /* the title letters from the game data already set up, before the
+       window and the graphics are prepared (a worker on a mount of its own;
+       nothing waits for it) */
+    if (!use_iso_mode(&ini)) {
+        letters_begin_archive(exe_dir);
+    }
+#endif
+#ifdef ICO_ANDROID_UI
     /* Android: the window first, the first start's picker, copy and
        progress are shown in it (SDL has one window there) */
     if (open_window() != 0) {
@@ -2769,6 +2786,10 @@ static int host_main(int argc, char **argv)
         fprintf(stderr, "ico_pc: the first start was stopped\n");
         return 0;
     }
+#ifndef ICO_HEADLESS
+    /* the title letters from the disc just mounted (when not begun above) */
+    letters_begin_mounted();
+#endif
 #ifdef ICO_ANDROID_UI
     /* every start, not only the first: the tables, the game's own start-up
        and the first frame follow with nothing else on the screen; this
@@ -2950,6 +2971,71 @@ int ico_host_main(int argc, char **argv)
 int main(int argc, char **argv)
 {
     return host_main(argc, argv);
+}
+
+#endif
+
+#ifndef ICO_HEADLESS
+
+/* the worker joined at the end (once) */
+static void letters_at_shutdown(void)
+{
+    static int s_registered;
+
+    if (!s_registered) {
+        s_registered = 1;
+        at_shutdown(start_letters_shutdown);
+    }
+}
+
+#ifdef ICO_ANDROID_UI
+/* Android, before the window: the disc this start will play (as
+   mount_game_data chooses it, no image given) when its game data is
+   already there; nothing when it is not (the first start's copy). */
+static void letters_begin_archive(const char *exe_dir)
+{
+    const IcoDiscInfo *setting = disc_setting();
+    char pref[ICO_PATH_MAX], path[ICO_PATH_MAX];
+    const char *rule;
+    unsigned have = 0;
+    int d, want;
+
+    if (ico_host_pref_dir(pref, sizeof(pref)) != 0) {
+        return;
+    }
+    for (d = 0; d < ICO_REGION_COUNT; d++) {
+        if (ico_host_disc_archive_present(ico_discs[d].archive_name)) {
+            have |= 1u << d;
+        }
+    }
+    want = ico_host_choose_disc(setting != NULL ? (int)(setting - ico_discs) : -1, -1, have,
+                                last_disc() != NULL ? (int)(last_disc() - ico_discs) : -1,
+                                ICO_REGION_COUNT, &rule);
+    if (!(have & (1u << want))) {
+        return;
+    }
+    if ((archive_path(path, sizeof(path), pref, &ico_discs[want]) != 0 || !ico_file_exists(path)) &&
+        (archive_path(path, sizeof(path), exe_dir, &ico_discs[want]) != 0 ||
+         !ico_file_exists(path))) {
+        return;
+    }
+    /* ico_discs and the region table have the same rows (select_disc) */
+    start_letters_begin_path(path, want, pref);
+    letters_at_shutdown();
+}
+#endif
+
+/* every build, after the mount: the disc mounted (nothing when begun before
+   the window) */
+static void letters_begin_mounted(void)
+{
+    char pref[ICO_PATH_MAX];
+
+    if (ico_host_pref_dir(pref, sizeof(pref)) != 0) {
+        pref[0] = '\0';
+    }
+    start_letters_begin_vfs(ico_vfs_disc(), (int)ico_region, pref);
+    letters_at_shutdown();
 }
 
 #endif

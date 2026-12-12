@@ -54,4 +54,17 @@ uint32_t ico_tables_count(IcoTableId id);
 /* The set of the last successful load, or NULL. */
 const IcoTableSet *ico_tables_loaded_set(void);
 
+/* One record of a table straight from a boot ELF in memory, for a reader
+   that must not write the game's tables (the start-up screen's letters,
+   port/platform/start_letters.h, read on a worker before the game loads
+   them): the record's EE bytes (rec->ee_size of them, *rec its type), after
+   its row's CRC-32 check against the set's manifest.  NULL with a one-line
+   reason in err (not the set's ELF, no such table or record). */
+const uint8_t *ico_tables_peek(const IcoTableSet *set, const uint8_t *elf, size_t size,
+                               IcoTableId id, uint32_t index, const IcoTableRecord **rec, char *err,
+                               size_t errsz);
+
+/* A record type's field by its C path ("dataFile"), NULL for none. */
+const IcoTableField *ico_tables_field(const IcoTableRecord *rec, const char *path);
+
 #endif /* ICO_PORT_DATA_TABLES_H */

@@ -13,6 +13,13 @@
  *             drawn in place of the word, filling the place
  *             start_screen_picture_rect gives it, nothing lit outside it
  *             and the bar
+ *   offered   a picture offered from another thread (the title letters'
+ *             worker's way, port/platform/start_letters.c): drawn at the
+ *             place start_screen_picture_rect gives it at the next present
+ *   fade      with the draw's clock: a picture new after the word drawn at
+ *             half its weight (start_screen_fade) half of
+ *             START_PICTURE_FADE_NS in (lit, none of it white), and whole
+ *             at the fade's end
  *   lines     a line under the centre: lit inside its box only
  *   change    the change's look ("Changing the display"): the title lit
  *             inside the title box, its own bar, no word in the centre
@@ -24,6 +31,7 @@
 #include <string.h>
 
 #include "font.h"
+#include "ico_thread.h"
 #include "rd.h"
 #include "start_screen.h"
 #include "start_screen_draw.h"
@@ -193,6 +201,107 @@ static void startCase(uint32_t w, uint32_t h, const StartInsets *in)
     free(px);
 }
 
+/* a white w x h picture, offered on another thread */
+static void offerWhite(void *arg)
+{
+    const uint32_t *wh = arg;
+    StartPicture *pic = malloc(sizeof(*pic));
+
+    if (pic == NULL) {
+        return;
+    }
+    pic->w = wh[0];
+    pic->h = wh[1];
+    pic->rgba = malloc((size_t)wh[0] * wh[1] * 4u);
+    if (pic->rgba != NULL) {
+        memset(pic->rgba, 255, (size_t)wh[0] * wh[1] * 4u);
+    }
+    start_screen_offer_picture(pic);
+}
+
+/* the pixels of r's core (one in from the edges) brighter than lo and at
+   most hi in every channel */
+static unsigned countIn(const uint8_t *px, uint32_t w, StartRectI r, int lo, int hi)
+{
+    unsigned n = 0;
+
+    for (int y = r.y + 1; y < r.y + r.h - 1; y++) {
+        for (int x = r.x + 1; x < r.x + r.w - 1; x++) {
+            const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
+            n += p[0] > lo && p[1] > lo && p[2] > lo && p[0] <= hi && p[1] <= hi && p[2] <= hi;
+        }
+    }
+    return n;
+}
+
+/* the picture from another thread, then the fade with the draw's clock */
+static void offeredCase(uint32_t w, uint32_t h)
+{
+    const size_t n = (size_t)w * h * 4;
+    uint8_t *px = malloc(n);
+    const uint32_t wh[2] = {96, 24};
+    const uint64_t t0 = 4000000000ull;
+    StartView v;
+    StartLayout L;
+    IcoThread *t;
+    if (px == NULL) {
+        CHECK(0, "memory");
+        return;
+    }
+    memset(&v, 0, sizeof(v));
+    v.mode = START_MODE_START;
+    v.fraction = 0.5;
+    start_screen_layout((int)w, (int)h, NULL, &L);
+    const StartRectI r = start_screen_picture_rect(&L, wh[0], wh[1]);
+    const unsigned core = (unsigned)((r.w - 2) * (r.h - 2));
+    /* offered: no clock, drawn whole at the next present */
+    t = ico_thread_create(offerWhite, (void *)wh);
+    CHECK(t != NULL, "offered: the thread");
+    if (t != NULL) {
+        ico_thread_join(t);
+    }
+    if (present(&v, px, w, h)) {
+        CHECK(start_screen_draw_last_picture() && start_screen_draw_last_weight() == 1.0,
+              "offered: the picture drawn whole (%g)", start_screen_draw_last_weight());
+        const unsigned white = countIn(px, w, r, 240, 255);
+        CHECK(white == core, "offered: white at its place (%u of %u)", white, core);
+    }
+    start_screen_drop_picture();
+    /* the fade: the word at t0, a picture offered, a quarter in, the end */
+    v.nowNs = t0;
+    if (present(&v, px, w, h)) {
+        CHECK(!start_screen_draw_last_picture() && start_screen_draw_last_weight() == 0.0,
+              "fade: the word first");
+    }
+    t = ico_thread_create(offerWhite, (void *)wh);
+    if (t != NULL) {
+        ico_thread_join(t);
+    }
+    v.nowNs = t0 + 1000000ull;
+    (void)present(&v, px, w, h); /* the fade's first draw: weight 0 */
+    CHECK(start_screen_draw_last_weight() == 0.0, "fade: from 0 (%g)",
+          start_screen_draw_last_weight());
+    v.nowNs = t0 + 1000000ull + START_PICTURE_FADE_NS / 2;
+    if (present(&v, px, w, h)) {
+        const double wt = start_screen_draw_last_weight();
+        /* half the weight: about half of white over black (the GS's
+           alpha in 128ths), the word at the other half over it */
+        const unsigned lit = countIn(px, w, r, 100, 255), whole = countIn(px, w, r, 240, 255);
+        CHECK(wt == 0.5, "fade: half way %g", wt);
+        CHECK(lit >= core * 9u / 10u && whole == 0,
+              "fade: part white at its place (%u of %u lit, %u whole)", lit, core, whole);
+    }
+    v.nowNs = t0 + 1000000ull + START_PICTURE_FADE_NS;
+    if (present(&v, px, w, h)) {
+        const unsigned white = countIn(px, w, r, 240, 255);
+        CHECK(start_screen_draw_last_weight() == 1.0 && white == core,
+              "fade: whole at its end (%u of %u)", white, core);
+    }
+    start_screen_drop_picture();
+    start_screen_draw_prepare();
+    free(px);
+}
+
 static void changeCase(uint32_t w, uint32_t h)
 {
     const size_t n = (size_t)w * h * 4;
@@ -226,6 +335,7 @@ int main(void)
         return 77;
     }
     startCase(800, 600, NULL);
+    offeredCase(800, 600);
     changeCase(800, 600);
     ui_font_shutdown();
     rd_shutdown();

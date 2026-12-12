@@ -72,8 +72,9 @@ after you press F11). When something goes wrong, it says what.
 ## The first start takes a long time
 
 The first start after you install the game or a new version of it shows
-the start-up screen: **ICO** in the middle and a thin bar along the bottom
-that fills from left to right. The game is getting its graphics ready for
+the start-up screen: the game's title letters in the middle (drawn from
+your disc; the plain word **ICO** when the disc is not set up yet) and a
+thin bar along the bottom that fills from left to right. The game is getting its graphics ready for
 your graphics card or phone. On a computer this usually takes a few
 seconds. On a phone or a handheld it can take a few minutes. The bar never
 goes back, and it fills once for the whole start (on a phone that includes

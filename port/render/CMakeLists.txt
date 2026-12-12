@@ -739,6 +739,13 @@ target_compile_options(rd_mesh_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_L
 # (df_pack.h); without it that part is skipped.  PObj.c: the boxes case loads
 # every model on the disc through the game's own loader
 target_link_libraries(rd_mesh_test PRIVATE ico_render ico_vu1_ref ico_math ico_port_data)
+# the letters_disc case: the start-up screen's title letters from the disc
+# (port/platform/start_letters.h) through Packet.c's strip order; the UI
+# font's rasteriser comes from port/ui (ico_ui_font_rd)
+target_sources(rd_mesh_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform/start_letters_parse.c"
+               "${CMAKE_SOURCE_DIR}/port/platform/start_letters_draw.c"
+               "${CMAKE_SOURCE_DIR}/port/platform/start_letters_disc.c")
+target_link_libraries(rd_mesh_test PRIVATE ico_texpack_walk ico_start_screen)
 
 # modelpack_test: model packs.  The same game files as
 # rd_mesh_test (test/mesh_env.h stubs the rest): the folder index on a fake

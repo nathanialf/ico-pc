@@ -461,3 +461,57 @@ const IcoTableSet *ico_tables_loaded_set(void)
 {
     return loaded_set;
 }
+
+const uint8_t *ico_tables_peek(const IcoTableSet *set, const uint8_t *elf, size_t size,
+                               IcoTableId id, uint32_t index, const IcoTableRecord **rec, char *err,
+                               size_t errsz)
+{
+    Section secs[3];
+    uint32_t r;
+
+    if (set == NULL) {
+        snprintf(err, errsz, "tables: no descriptor set to read with");
+        return NULL;
+    }
+    if (find_sections(set, elf, size, secs, err, errsz) != 0) {
+        return NULL;
+    }
+    for (r = 0; r < set->row_count; r++) {
+        const IcoTableRow *row = &set->rows[r];
+        const uint8_t *b;
+
+        if (row->id != (uint32_t)id || row->record == NULL) {
+            continue;
+        }
+        b = row_bytes(row, secs);
+        if (b == NULL || ico_tables_crc32(b, row->ee_hi - row->ee_lo) != row->crc32) {
+            wrong_disc(set, err, errsz, row->member);
+            return NULL;
+        }
+        if (index >= row->count ||
+            (uint64_t)row->start + ((uint64_t)index + 1u) * row->record->ee_size >
+                row->ee_hi - row->ee_lo) {
+            snprintf(err, errsz, "tables: %s has no record %u (%u records)", row->member,
+                     (unsigned)index, (unsigned)row->count);
+            return NULL;
+        }
+        if (rec != NULL) {
+            *rec = row->record;
+        }
+        return b + row->start + (size_t)index * row->record->ee_size;
+    }
+    snprintf(err, errsz, "tables: %s's set has no table %u", set->disc_id, (unsigned)id);
+    return NULL;
+}
+
+const IcoTableField *ico_tables_field(const IcoTableRecord *rec, const char *path)
+{
+    uint32_t i;
+
+    for (i = 0; rec != NULL && path != NULL && i < rec->field_count; i++) {
+        if (strcmp(rec->fields[i].path, path) == 0) {
+            return &rec->fields[i];
+        }
+    }
+    return NULL;
+}

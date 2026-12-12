@@ -82,8 +82,10 @@ first ([where it is](#where-your-files-are)).
 ## The first start
 
 1. The first time the game opens, and the first time after you install a
-   new version, the start-up screen shows **ICO** in the middle and a thin
-   bar along the bottom while the game gets its graphics ready. On some
+   new version, the start-up screen shows the game's title letters in the
+   middle (drawn from your disc; the plain word **ICO** until the disc has
+   been set up) and a thin bar along the bottom while the game gets its
+   graphics ready. On some
    phones this takes a few minutes. The same bar goes on through the steps
    below and fills once for the whole start; it never goes back. Leave the
    game open until it is done. After such an update the game
