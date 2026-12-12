@@ -12,7 +12,8 @@
  *
  *  - a worker thread at low priority opens the track (the disc's
  *    adpcmFile record of the region's save music row and the file in
- *    DATA.DF, on a mount of its own), then decodes one sector at a time
+ *    DATA.DF, on a mount of its own made and dropped on the main thread),
+ *    then decodes one sector at a time
  *    into a stream of its own on the audio device (SDL_OpenAudioDeviceStream
  *    at the track's rate, on [audio] device's device or the default),
  *    START_MUSIC_QUEUE_MS ahead, the gain applied as it is queued; the
@@ -85,11 +86,17 @@ typedef struct StartMusicOutput {
 
 /* Where the track comes from (the disc by default; a test's own). */
 typedef struct StartMusicSource {
-    /* the track and its reader ready (on the worker): 0, or -1 with the
-       reason in why; *what names the disc for the log */
-    int (*open)(StartMusicTrack *t, StartMusicReadFn *read, void **user, const char **what,
-                char *why, size_t whysize);
-    void (*close)(void *user);
+    /* on the main thread before each worker starts (NULL: none): what the
+       worker reads from (the disc's mount: vfs.h, mounting is not
+       thread-safe); unmount on the main thread once the worker has ended
+       (never for a worker left behind) */
+    void *(*mount)(void);
+    void (*unmount)(void *mounted);
+    /* the track and its reader ready (on the worker) from mounted: 0, or -1
+       with the reason in why; *what names the disc for the log */
+    int (*open)(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
+                const char **what, char *why, size_t whysize);
+    void (*close)(void *user); /* the reader's own state (on the worker) */
 } StartMusicSource;
 
 /* What the program wires in. */

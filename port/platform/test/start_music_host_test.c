@@ -16,6 +16,8 @@
  *             stop line "turned off"; a touch inside, its move and its lift
  *             taken, On again, the stream opened again with no second delay;
  *             a gamepad button and its release taken, another key left
+ *   mount     the source's mount made before each worker and dropped
+ *             after it, both on the main thread (vfs.h), handed to its open
  *   release   start_music_release_for_game while it plays: back within
  *             START_MUSIC_RELEASE_WAIT_MS with the stream closed, then the
  *             audio subsystem down (the fake's log in that order), the
@@ -173,9 +175,28 @@ static int src_read(void *user, uint64_t off, void *dst, size_t n)
     return 0;
 }
 
-static int src_open(StartMusicTrack *t, StartMusicReadFn *read, void **user, const char **what,
-                    char *why, size_t whysize)
+static int s_mounts, s_unmounts, s_mountedOk;
+static SDL_ThreadID s_mountThread, s_unmountThread;
+static int s_mountToken;
+
+static void *src_mount(void)
 {
+    s_mounts++;
+    s_mountThread = SDL_GetCurrentThreadID();
+    return &s_mountToken;
+}
+
+static void src_unmount(void *m)
+{
+    s_unmounts++;
+    s_unmountThread = SDL_GetCurrentThreadID();
+    CHECK(m == &s_mountToken);
+}
+
+static int src_open(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
+                    const char **what, char *why, size_t whysize)
+{
+    s_mountedOk += mounted == &s_mountToken;
     uint8_t rec[START_MUSIC_RECORD_BYTES];
     size_t i;
 
@@ -204,7 +225,7 @@ static int src_open(StartMusicTrack *t, StartMusicReadFn *read, void **user, con
     return 0;
 }
 
-static const StartMusicSource k_src = {src_open, NULL};
+static const StartMusicSource k_src = {src_mount, src_unmount, src_open, NULL};
 
 /* --- the fake program -------------------------------------------------------------- */
 
@@ -477,6 +498,10 @@ static void test_play_toggle_release(void)
           strcmp(s_out.log[s_out.nLog - 1], "down") == 0);
     CHECK(strstr(st.lastStop, "the game's sound starts") != NULL);
     CHECK(strstr(st.lastStart, "TEST.int (adpcmFile row 22 of TEST-DISC), 48000 Hz") != NULL);
+    /* a mount for each worker (two: on again after the stream closed), made
+       and dropped on the main thread, each handed to the worker's open */
+    CHECK(s_mounts == 2 && s_unmounts == 2 && s_mountedOk == 2);
+    CHECK(s_mountThread == SDL_GetCurrentThreadID() && s_unmountThread == SDL_GetCurrentThreadID());
     sym = draw();
     CHECK(!sym.shown);
     CHECK(push_key(SDLK_M, 1) == 1); /* left alone after the release */

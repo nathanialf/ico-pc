@@ -3,7 +3,8 @@
  *
  * The start-up screen's music wired to the program (start_music_host.h
  * start_music_wire_install): the track from the disc named early
- * (port/data/early_disc.h) on a mount of the worker's own, the setting in
+ * (port/data/early_disc.h) on a mount of the worker's own (made and dropped
+ * on the main thread: vfs.h), the setting in
  * config.toml, the volumes and device the environment carries from
  * [audio] (host_config.c ico_ini_export), as audio_host.c reads them.
  */
@@ -20,11 +21,39 @@
 #include "tables.h"
 
 typedef struct DiscReader {
-    IcoVfs *vfs;
     IcoVfsFile df;
     uint64_t off; /* the stream's bytes in DATA.DF */
     uint32_t size;
 } DiscReader;
+
+/* the mount: on the main thread (vfs.h) */
+typedef struct DiscMount {
+    IcoVfs *vfs;
+    int row;
+} DiscMount;
+
+static void *disc_mount(void)
+{
+    DiscMount *m = calloc(1, sizeof(*m));
+
+    if (m != NULL) {
+        m->row = -1;
+        m->vfs = ico_early_disc_mount(&m->row);
+    }
+    return m;
+}
+
+static void disc_unmount(void *mounted)
+{
+    DiscMount *m = mounted;
+
+    if (m != NULL) {
+        if (m->vfs != NULL) {
+            ico_vfs_unmount(m->vfs);
+        }
+        free(m);
+    }
+}
 
 static int disc_read(void *user, uint64_t off, void *dst, size_t n)
 {
@@ -38,61 +67,49 @@ static int disc_read(void *user, uint64_t off, void *dst, size_t n)
 
 static void disc_close(void *user)
 {
-    DiscReader *r = user;
-
-    if (r != NULL) {
-        ico_vfs_unmount(r->vfs);
-        free(r);
-    }
+    free(user);
 }
 
 /* on the worker: the region's save music row's record from the boot ELF
    (checked against the manifest), its file in DATA.DF's directory */
-static int disc_open(StartMusicTrack *t, StartMusicReadFn *read, void **user, const char **what,
-                     char *why, size_t whysize)
+static int disc_open(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
+                     const char **what, char *why, size_t whysize)
 {
+    const DiscMount *m = mounted;
     uint8_t rec[START_MUSIC_RECORD_BYTES];
     char err[256];
     DiscReader *r;
-    int row = -1, n;
-    IcoVfs *vfs = ico_early_disc_mount(&row);
+    int n, music;
 
-    if (vfs == NULL || row < 0 || row >= ICO_TABLE_SET_COUNT) {
+    if (m == NULL || m->vfs == NULL || m->row < 0 || m->row >= ICO_TABLE_SET_COUNT) {
         snprintf(why, whysize, "no disc to read");
-        if (vfs != NULL) {
-            ico_vfs_unmount(vfs);
-        }
         return -1;
     }
-    *what = ico_discs[row].id;
-    n = ico_tables_ee_record_vfs(vfs, ico_table_sets[row], ICO_TID_adpcmFile,
-                                 (uint32_t)ico_region_at(row)->save_music, rec, sizeof(rec), err,
-                                 sizeof(err));
+    *what = ico_discs[m->row].id;
+    music = ico_region_at(m->row)->save_music;
+    n = ico_tables_ee_record_vfs(m->vfs, ico_table_sets[m->row], ICO_TID_adpcmFile, (uint32_t)music,
+                                 rec, sizeof(rec), err, sizeof(err));
     if (n != START_MUSIC_RECORD_BYTES) {
         snprintf(why, whysize, "%s", n < 0 ? err : "the stream table's records are not 64 bytes");
-        ico_vfs_unmount(vfs);
         return -1;
     }
-    if (start_music_track_parse(rec, ico_region_at(row)->save_music, t, why, whysize) != 0) {
-        ico_vfs_unmount(vfs);
+    if (start_music_track_parse(rec, music, t, why, whysize) != 0) {
         return -1;
     }
     r = calloc(1, sizeof(*r));
     if (r == NULL) {
         snprintf(why, whysize, "out of memory");
-        ico_vfs_unmount(vfs);
         return -1;
     }
-    r->vfs = vfs;
-    if (ico_df_loose_open(vfs, t->name, &r->df, &r->off, &r->size) != 0) {
+    if (ico_df_loose_open(m->vfs, t->name, &r->df, &r->off, &r->size) != 0) {
         snprintf(why, whysize, "DATA.DF has no %s (%s)", t->name, t->path);
-        disc_close(r);
+        free(r);
         return -1;
     }
     if (r->size < t->pass) {
         snprintf(why, whysize, "%s is %u bytes, shorter than its pass of %u", t->path,
                  (unsigned)r->size, (unsigned)t->pass);
-        disc_close(r);
+        free(r);
         return -1;
     }
     *read = disc_read;
@@ -100,7 +117,7 @@ static int disc_open(StartMusicTrack *t, StartMusicReadFn *read, void **user, co
     return 0;
 }
 
-static const StartMusicSource k_disc_source = {disc_open, disc_close};
+static const StartMusicSource k_disc_source = {disc_mount, disc_unmount, disc_open, disc_close};
 
 static int disc_known(void)
 {

@@ -115,6 +115,7 @@ static struct {
     char lastStop[96], lastStart[256];
     /* main thread */
     SDL_Thread *worker;
+    void *mounted; /* the source's mount for the worker (main thread's) */
     int audioUp;
     int toggles;
     double toggledAt;
@@ -207,7 +208,7 @@ static int SDLCALL worker_main(void *arg)
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
     why[0] = '\0';
     if (s_m.w.source == NULL ||
-        s_m.w.source->open(&t, &read, &user, &what, why, sizeof(why)) != 0) {
+        s_m.w.source->open(s_m.mounted, &t, &read, &user, &what, why, sizeof(why)) != 0) {
         char line[240];
 
         snprintf(line, sizeof(line), "read error: %s", why[0] != '\0' ? why : "no source");
@@ -342,6 +343,16 @@ end:
     return 0;
 }
 
+/* the disc's mount for the worker, made and dropped on the main thread
+   (vfs.h: mounting and unmounting are not thread-safe) */
+static void unmount_disc(void)
+{
+    if (s_m.mounted != NULL && s_m.w.source != NULL && s_m.w.source->unmount != NULL) {
+        s_m.w.source->unmount(s_m.mounted);
+    }
+    s_m.mounted = NULL;
+}
+
 /* the worker joined once it has ended (main thread) */
 static void reap_worker(void)
 {
@@ -356,6 +367,7 @@ static void reap_worker(void)
     if (done) {
         SDL_WaitThread(s_m.worker, NULL);
         s_m.worker = NULL;
+        unmount_disc();
     }
 }
 
@@ -385,6 +397,9 @@ static void start_worker(void)
         }
         s_m.audioUp = 1;
     }
+    if (s_m.w.source != NULL && s_m.w.source->mount != NULL) {
+        s_m.mounted = s_m.w.source->mount();
+    }
     SDL_LockMutex(s_m.m);
     s_m.workerDone = 0;
     s_m.workerQuit = 0;
@@ -392,6 +407,7 @@ static void start_worker(void)
     s_m.worker = SDL_CreateThread(worker_main, "ico-start-music", NULL);
     if (s_m.worker == NULL) {
         fprintf(stderr, "audio: start-up music: no thread (%s)\n", SDL_GetError());
+        unmount_disc();
     }
 }
 
@@ -777,6 +793,7 @@ static void release_with(const char *why)
         SDL_UnlockMutex(s_m.m);
         if (done) {
             SDL_WaitThread(s_m.worker, NULL);
+            unmount_disc();
         } else {
             fprintf(stderr,
                     "audio: start-up music: its reader did not end within %.0f ms (a disc read "

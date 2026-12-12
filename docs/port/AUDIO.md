@@ -609,8 +609,10 @@ sound path does not run yet, so the screen's music is a player of its own
   and with the setting on and sound on (`[audio] enabled`). It fades in over 1 s and loops at the
   stream's own loop start (`adpcmFile`'s loop sector) as the game's stream reader does
   (`adpcm_init.c` `adpcmTickProc`); a sector with a loop-end block ends a pass early (a blank tail).
-- **The track.** A worker thread at low priority mounts the disc on a mount of its own (the
-  archive or the image; two mounts share nothing, `port/data/vfs.h`), reads the region's row of
+- **The track.** The disc is mounted once more for the music (the archive or the image; two
+  mounts share nothing, `port/data/vfs.h`), on the main thread before the worker starts and
+  unmounted there after it ends, since mounting is not thread-safe. A worker thread at low priority
+  reads the region's row of
   `adpcmFile` from the boot ELF (`ico_tables_ee_record_vfs`, checked against the manifest's CRC,
   `port/data/tables.h`) and opens the named file in DATA.DF's directory (`ico_df_loose_open`,
   `port/data/df_pack.h`). It reads 16 sectors at a time and decodes a sector at a time (each
