@@ -74,49 +74,7 @@
  *   RD_TR_V124_FZT_OFF unit's switch (rd_fog_ztest.h rd__fog_zt_force),
  *                    offered where its self-test passed; exact both ways,
  *                    so the bench holds each to the baseline's picture;
- *                    counts the fogs drawn by it (on) or kept from it (off)
- *   RD_TR_V124_VOL_ZFAIL the shadow volumes counted on depth fail, every
- *                    strip whose prisms are all closed (rd_volume_zfail.h:
- *                    the same stencil, exact, so the bench holds it to the
- *                    baseline's picture; behind its self-test); counts the
- *                    strips drawn on depth fail
- *   RD_TR_V124_VOL_ZFAIL_AUTO the same for the strips whose last measured
- *                    failing samples are fewer than their passing ones
- *                    (Vulkan's precise occlusion queries; elsewhere none)
- *   RD_TR_V124_COMP_BOX the shadow composites drawn only over the last
- *                    measured shadow box plus a margin (rd_comp_box.h: the
- *                    count read back one picture or more late; not exact
- *                    where a shadow leaves that box); counts the composites
- *                    cut
- *   RD_TR_V124_ZW_LATE, list 0's pass with every GPU draw bound to a lean
- *   RD_TR_V124_ZW_EARLY entry with a discard that writes depth (the s and a
- *                    forms: the alpha-test split's first pass and the
- *                    one-pass alpha-tested draw) drawn again at once with
- *                    its colour and depth writes off (nothing written: exact,
- *                    the bench holds the picture to the baseline's), LATE by
- *                    the same entry (the depth test after the pixel, as a
- *                    discard keeps it on the Adreno: every fragment the
- *                    repeat rasterises is shaded), EARLY by the entry's early
- *                    twin (rd_vu_early.h: the depth test before the pixel,
- *                    so the repeat shades only the fragments at the depth
- *                    the draw left); LATE less EARLY is the price of shading
- *                    those passes' fragments that fail the depth test, with
- *                    nothing downstream changed (rd_vtx_price.h); counts the
- *                    draws repeated
- *   RD_TR_V124_ZW_NONE list 0's pass with those passes not drawn: the bound
- *                    of their whole cost (later depth-tested work grows:
- *                    their depth is not written); counts the draws left out
- *   RD_TR_V124_B_NONE list 0's pass with the alpha-test splits' second
- *                    passes (the b form: early tested, no depth written) not
- *                    drawn: nothing downstream changes; counts the draws
- *                    left out
- *   RD_TR_V124_VOL_EMPTY the shadow volume strips drawn without their prisms
- *                    that hold no scene point (rd_vol_empty.h: the depth
- *                    measured in an earlier replay of the same frame, a
- *                    prism left out where every face it may draw lies wholly
- *                    in front of that depth or wholly behind; the same
- *                    stencil, exact, so the bench holds it to the baseline's
- *                    picture; behind its self-test); counts the strips cut */
+ *                    counts the fogs drawn by it (on) or kept from it (off) */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -147,14 +105,6 @@ enum {
     RD_TR_V124_L3_ONE,
     RD_TR_V124_FZT_ON,
     RD_TR_V124_FZT_OFF,
-    RD_TR_V124_VOL_ZFAIL,      /* rd_volume_zfail.c */
-    RD_TR_V124_VOL_ZFAIL_AUTO, /* rd_volume_zfail.c */
-    RD_TR_V124_COMP_BOX,       /* rd_comp_box.c */
-    RD_TR_V124_ZW_LATE,        /* rd_vtx_price.c */
-    RD_TR_V124_ZW_EARLY,       /* rd_vtx_price.c */
-    RD_TR_V124_ZW_NONE,        /* rd_vtx_price.c */
-    RD_TR_V124_B_NONE,         /* rd_vtx_price.c */
-    RD_TR_V124_VOL_EMPTY,      /* rd_vol_empty.c */
     RD_TR_ROWS
 };
 
@@ -205,14 +155,8 @@ bool rd__tr_tint_skip(struct Replay *r, const RdCmd *c);
 /* the tint's test (pure: the tests): list l, the effect post (RD_PERF_POST_*),
    texturing on, c's primitive and space */
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
-/* the rows the bench holds to the baseline's picture (exact): FZT_ON,
- * FZT_OFF, VOL_ZFAIL, VOL_ZFAIL_AUTO, ZW_LATE, ZW_EARLY, VOL_EMPTY */
+/* the rows the bench holds to the baseline's picture (exact): FZT_ON, FZT_OFF */
 bool rd__tr_exact(int k);
-
-/* rd_vtx_price.c: list 0's passes the rows turn (rd_vtx_price.h
-   rd__vtxp_drop_rule's drop): ZW_NONE 1, B_NONE 2, ZW_LATE 3, ZW_EARLY 4, 0
-   none (the bench's row or the tests' word; none inside a start-up check) */
-int rd__tr_l0_drop(void);
 
 /* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */
 struct IcoDrawCB;

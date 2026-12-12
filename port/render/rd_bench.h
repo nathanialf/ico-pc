@@ -584,10 +584,9 @@ enum {
     /* TRYREV's block: the experiment rows (rd_try_rows.h): row k (RD_TR_*)
        is RD_BENCH_S_TR0 + k; each counts what it changed (RdPerfRecord
        rowReplaced); priced, most change the picture (the adreno family
-       alone: run where ROWS names them, ROWS=try); room for 24 rows (rd_bench.c
-       refuses to build when RD_TR_ROWS outgrows it) */
+       alone: run where ROWS names them, ROWS=try) */
     RD_BENCH_S_TR0,
-    RD_BENCH_S_TR_LAST = RD_BENCH_S_TR0 + 23,
+    RD_BENCH_S_TR_LAST = RD_BENCH_S_TR0 + 15,
     /* PREPASS's block: the VU pre-pass priced (rd_vu_pp_rows.h): row k
        (RD_PPR_*: off, on, twice, compute, stores, skin) is RD_BENCH_S_PP0 + k;
        each counts what it turned (RdPerfRecord rowReplaced: the VU commands

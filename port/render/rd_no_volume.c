@@ -108,9 +108,7 @@
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadowres.h"   /* rd__shadow_fine_replay */
-#include "rd_vol_empty.h"   /* rd__vol_empty_pass_ended */
 #include "rd_device_rows.h" /* rd__device_value */
-#include "rd_tween.h"       /* the shadow levels held between ticks */
 
 /* ------------------------------------------------------------- the scan */
 
@@ -774,9 +772,7 @@ bool rd__no_volume_reset(Replay *r)
 
 bool rd__no_volume_active(void)
 {
-    /* a picture holding the tick's shadow levels: its count by the hold's
-       resolve too (rd_tween.h) */
-    return (s_nv.active && here() && !s_nv.resolved) || rd__tween_hold_now();
+    return s_nv.active && here() && !s_nv.resolved;
 }
 
 static void owe(uint32_t target, RhiTexture *red, RhiState *redState, uint32_t w, uint32_t h)
@@ -806,9 +802,6 @@ static void owe(uint32_t target, RhiTexture *red, RhiState *redState, uint32_t w
 
 void rd__no_volume_resolve(Replay *r, RdTargetRec *tc, RhiTexture *red, RhiState *redState)
 {
-    if (rd__tween_hold_resolve(r)) {
-        return; /* the tick's levels held: no count drawn (rd_tween_hold.c) */
-    }
     s_nv.resolved = true;
     s_nv.countFor = r->st.color;
     if (s_nv.brk) {
@@ -861,9 +854,6 @@ void rd__no_volume_resolve(Replay *r, RdTargetRec *tc, RhiTexture *red, RhiState
 bool rd__no_volume_skip(Replay *r)
 {
     rd__shadow_fine_replay(r); /* the screen command's replay (rd_shadowres.c) */
-    if (rd__tween_hold_skip(r)) {
-        return true; /* a level held from the tick's first picture (rd_tween_hold.c) */
-    }
     const int kind =
         s_nv.resolved && here() ? rd_nv_skip_kind(&s_nv.scan, g_rdStoreOrd) : RD_NV_NONE;
     if (kind == RD_NV_NONE) {
@@ -894,7 +884,6 @@ bool rd__no_volume_skip(Replay *r)
 
 void rd__no_volume_flush(void)
 {
-    rd__vol_empty_pass_ended(); /* the volumes' depth for the prisms' measure (rd_vol_empty.c) */
     if (s_nv.nOwed == 0 || s_nv.flushing) {
         return;
     }

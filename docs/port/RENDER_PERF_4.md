@@ -617,11 +617,14 @@ box proof fails, skinned and grid draws), and each sets its whole screen to the 
   It leaves out stencil writes, not rasterisation, and priced at noise on the phone (RENDER_PERF_3);
   it skips a strip whose exact pairs were cut (`rd__volume_bounds_out`).
 
-## The shadow volumes counted on depth fail
+## The shadow volumes counted on depth fail (removed)
+
+A pricing unit, built and priced, then taken out of the build; the reasoning and the counts stay
+here as history.
 
 **The rule.** The count adds a face's sign s where its depth test passes, so a sample gains
 P = the sum of s over the faces that pass. Drawn with the op on depth fail and the sign swapped
-(`RD_STENCIL_INCR_ZF`, `RD_STENCIL_DECR_ZF` and their depth bounds twins in `rd_pipeline.c`) a
+(two stencil modes of their own, with their depth bounds twins) a
 face adds -s where its test fails, so the sample gains F = -(the sum over the faces that fail).
 P - F = S, the sum of s over every face covering the sample; the two forms leave the same
 stencil (mod 64 under the write mask 0x3F) exactly where S = 0 at every sample. S = 0 is what
@@ -642,10 +645,10 @@ while no pair was cut; once the cut left out a pair shared by two prisms, each i
 quad and only the two together are closed, so the unit is the whole strip: every prism closed by
 `rd_vb_plan` on the strip as Shadow.c sent it (before the cut). Strips whose tags are not
 Shadow.c's, and those outside the depth bounds unit's gates (Z `GEQUAL` or `GREATER`, a 32-bit
-Z, one sample, a depth target of 0.5 texels a GS pixel or more), stay on depth pass. The
-test `rd_volume_zfail` checks all of it on a CPU rasterizer with the GPU's rules over 300 random
-strips of mixed winding: every closed strip the same byte for byte, cut or not; an open prism, a
-cut pair split between the forms and the ops the wrong way round differ.
+Z, one sample, a depth target of 0.5 texels a GS pixel or more), stay on depth pass. A CPU test
+checked all of it with a rasterizer of the GPU's rules over 300 random strips of mixed winding:
+every closed strip the same byte for byte, cut or not; an open prism, a cut pair split between the
+forms and the ops the wrong way round differed.
 
 **What it costs.** A stencil written on depth fail stops the Adreno's low-resolution depth test
 from dropping the failing samples, which the depth-pass form had nearly free, so the form pays
@@ -665,34 +668,16 @@ On both lamps frames with a total the frame fails on more samples than it passes
 on depth fail writes more than today; which strips fail on fewer was not measured (the strips'
 rasterised samples need the measurement below).
 
-**What is built** (`port/render/rd_volume_zfail.c`, `rd_volume_zfail.h`; the decision in
-`rd_volume_bounds.c`, the measurement around the strip's draws in `rd_replay.c`). Off by default.
-`ICO_RD_VOLUME_ZFAIL=1` draws every proven strip on depth fail; `auto` draws a proven strip on
-depth fail where its last measured failing samples were fewer than its passing ones: an occlusion
-query of each strip's passing samples (by its place in the replay, 64 at most, queries 512 on,
-read when the frame slot comes round) against its rasterised samples from the CPU's area of its
-triangles inside the target. Only Vulkan with precise counts has the queries (the RHI has none
-on Direct3D or OpenGL; OpenGL ES has no sample count), so elsewhere `auto` draws every strip on
-depth pass and says so once. `count` draws every strip on depth pass and measures each exactly
-(the strip drawn again without the depth test or a stencil write in a query of its own), a line
-a strip: `rd_replay_tool` with `--repeat 3` (the first replay's counts are read two replays
-later), without `--occlusion` or `--layers`. The start-up self-test (`RD_CHECK_VOLUME_ZFAIL`)
-replays a frame over SCENE with a closed shared-edge mesh of mixed winding in front of the
-depth, across it and behind it and a strip of single prisms with one sign flipped, with the unit
-off and on: the same bytes, the closed strip on depth fail and the open one refused;
-`sabotage` swaps the lists' keys and must fail. The bench's rows "v124: the shadow volumes
-counted on depth fail: every strip (exact)" and "...: the strips the count favours (exact)"
-price both modes, the bench holding each to the baseline's picture ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+**What was built, and why it went.** Off by default: every proven strip on depth fail, or (Vulkan
+with precise occlusion counts alone) the strips whose last measured failing samples were fewer than
+their passing ones, behind a start-up self-test (a closed mesh of mixed winding in front of the
+depth, across it and behind it, and an open strip that had to be refused), with two rc bench rows
+held to the baseline's picture. On the Pixel 4 XL's Vulkan bench over the three lamps frames both
+rows priced inside the noise (every strip 1.08 ms less on 1150, between 0.78 and 1.29; noise on the
+other two), so the unit was taken out with its rows, self-test, tests and switch: the shadow strips
+are drawn on depth pass alone, as before it.
 
-The lines: `rd: shadow volumes on depth fail: off (...)` or `on: every proven strip` or `on: the
-strips the count favours (...; self-test passed: ...)`; `rd: shadow volumes on depth fail: first
-strip, frame F: P prisms, all closed, T triangles (reported once)`; each 10 s where a strip was
-seen, `window: volumes on depth fail: D of S strips on depth fail (...; A proven, ...); measured
-M (W samples written on depth pass, X on depth fail by the estimate)`; under `count`, `rd: shadow
-volumes on depth fail: measured strip K of a replay: P passing, R rasterised (...), F failing;
-drawn on depth pass; N prisms, every one closed|some open|not Shadow.c's`.
-
-## The shadow composites over the last shadow box
+## The shadow composites over the last shadow box (removed)
 
 **The idea** (a candidate of the shadow's review): the count and its composites are drawn over
 the volumes' box (`rd_shadow_box.c`), the volumes' triangles' extent, which on the lamps frames
@@ -701,22 +686,13 @@ after the count is drawn, on the GPU. A box from the volumes' triangles of an ea
 cannot be smaller than this picture's own (it is the same rule), so the measured box has to be
 read back.
 
-**What is built** (`port/render/rd_comp_box.c`, `rd_comp_box.h`; a release candidate's pricing
-unit, not exact). After the count's one draw its target is copied into a readback buffer of the
-frame slot; when the slot comes round the box of its non-zero texels is read, and the next count's
-box for the levels and the composites is cut to it grown by `RD_CB_MARGIN` (8) GS pixels each
-side. The count itself is still drawn whole, so every read box is the true one and the pictures
-whose shadow left the box they were cut to are counted (those pictures differ). Off everywhere;
-`ICO_RD_COMP_BOX=prev` in a release candidate's build turns it on in play, and the bench's row
-"v124: the shadow composites over the last shadow box (priced: the picture can change)" in any
-build. Only where the count is drawn by the one draw.
-
-The lines: `rd: shadow composites over the last shadow box: on (...): the count's box ... cut to
-... (not exact where a shadow leaves it; reported once)`, `rd: shadow composites over the last
-shadow box: a shadow outside the box its picture was cut to, frame F: ... (that picture differs;
-reported once)`, and each 10 s `window: composites over the last shadow box: B of P counts cut to
-the last box (A % of the volumes' box's GS pixels), D with the shadow outside the box they were
-cut to (those pictures differ), M read`.
+**What was built, and why it went.** A release candidate's pricing unit, not exact: after the
+count's one draw its target was copied into a readback buffer of the frame slot; when the slot came
+round the box of its non-zero texels was read, and the next count's levels and composites were cut
+to it grown by 8 GS pixels each side (the count itself still drawn whole). On the Pixel 4 XL
+(Vulkan) its bench row took 1.3, 2.2 and 2.6 ms off the three lamps frames with a wide spread, and
+in play the read-back box cost the render thread 31 to 35 ms of CPU a picture (14 without it), 20
+to 28 pictures a second. It was taken out of the build with its row and switch.
 
 ## The units held back on Mali
 
@@ -928,8 +904,7 @@ VU pre-pass is two record passes of about 0.8 ms ("The VU pre-pass's passes"). T
 writes nothing and fails the depth test almost everywhere, so its cost is the shading the late test
 keeps.
 
-**The rows that price the late test** (the rc bench, `port/render/rd_vtx_price.c` at the file's end and
-`rd_try_rows.c`; [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)). A ZW pass is a draw bound
+**The rows that priced the late test** (four rc bench rows, since removed). A ZW pass is a draw bound
 to a lean entry with a discard that writes depth.
 - "the alpha-tested passes that write depth drawn twice, the repeat late (exact)" and "... the repeat
   early (exact)": each ZW pass is drawn and at once again with no colour, depth or stencil written, by
@@ -941,12 +916,15 @@ to a lean entry with a discard that writes depth.
   126.6 M, the fog's 0.19 to 2.44 M, lists 4-6 0.18 to 3.23 M).
 - "the alpha-test splits' second passes not drawn (priced)": the same area through the early twin, no
   depth written, nothing downstream changed: the comparison.
-If the late row costs clearly more than the early one, the ZW passes' hidden fragments are where list
-0's time sits on the Adreno. If the two are equal, the driver tests a discard without writes early, and
-the pair says nothing about the ZW passes themselves (which write depth); then the left-out rows bound
-them. Prices: not measured.
+If the late row cost clearly more than the early one, the ZW passes' hidden fragments would be where
+list 0's time sits on the Adreno. On the Pixel 4 XL's Vulkan bench (baselines 53.6 to 57.4 ms; frames
+1150, 951 and 1195) the late repeat cost 3.0, 4.7 and 5.2 ms, the early one 3.0, 3.4 and 3.2, their
+spreads overlapping: the late depth test is not a large price there, and the ZW passes cost about 3 to
+5 ms of the picture. The ZW passes left out cost 2.5, 1.2 and 3.3 ms more (later work grows without
+their depth); the splits' second passes left out saved 3.6, 4.1 and 3.2. The rows were taken out of
+the bench.
 
-**The cut that would follow (not built).** An a pass draws nothing at a pixel where its alpha test
+**The cut that would have followed (not built: the rows above put it at a part of 3 to 5 ms).** An a pass draws nothing at a pixel where its alpha test
 fails, so it may be drawn under a scissor that leaves out screen tiles where the test fails at every
 fragment the draw can put there (the texels each tile's footprint can read, with the filter's margin,
 times the vertex alpha's range, below the reference): the same fragments everywhere else, no new
@@ -957,7 +935,7 @@ coordinates (the alpha plan and the narrowing's per-triangle texel bounds hold t
 self-test with a sabotage arm (a tile kept out where one fragment passes) and a byte compare would hold
 it.
 
-## The shadow prisms that hold no scene point
+## The shadow prisms that hold no scene point (removed)
 
 **The question.** On the Pixel 4 XL the lamps' shadow window is about a third of the picture's GPU
 time (the volumes and the composites about equally), and the volumes' cost follows the samples they
@@ -1009,17 +987,15 @@ them cut again where they still match. One cut for a whole strip, the form that 
 quad the same primitive, removes nothing: each strip holds a prism that reaches its receiver.) Most
 of what any exact far cut can take is the prisms that hold no point at all.
 
-**What is built: the measure on the frame, a pricing unit** (`port/render/rd_vol_empty.c`,
-`rd_vol_empty_plan.c`; off by default). The CPU cannot know which prisms are empty without the depth
+**What was built: the measure on the frame, a pricing unit** (off by default, since removed). The CPU cannot know which prisms are empty without the depth
 the volumes test, and that exists on the GPU after lists 0 to 2. So a strip seen in an earlier
 replay (every vertex byte the same) is recorded when it is drawn again; when the pass that held the
 volumes ends, the volumes' depth is copied into a readback buffer; when the frame slot comes round,
 the CPU marks the prisms that hold no scene point; and a strip with a mask is drawn without them
 (before the exact pairs' cut, the prisms left numbered again so the cut pairs what remains). A
 prism is marked only when it is closed (`rd_vb_closed`) and every texel any of its faces may cover
-(the face grown by `RD_VE_GROW`, one texel, for the device's snap and placement) shows all its
-faces in front of the stored depth or all behind it by `RD_VE_Z_EPS` plus the face's slope over the
-growth; one undecided texel, or two faces disagreeing at one, keeps it. The bench's kept frames are
+(the face grown by one texel, for the device's snap and placement) shows all its faces in front of
+the stored depth or all behind it by 2^-18 plus the face's slope over the growth; one undecided texel, or two faces disagreeing at one, keeps it. The bench's kept frames are
 replayed unchanged, so there the unit is exact on the frame and prices what an exact choice of
 prisms would save; a moving picture's strips are never seen twice and are drawn whole. Measured on
 lavapipe (the replay tool, `--repeat 6`, the passing samples of the volumes' draws by `--layers`;
@@ -1033,27 +1009,21 @@ the picture byte for byte the baseline's on all three frames):
 
 The marked prisms are fewer than the empty ones of the count above: half the prisms are open in
 `rd_vb_closed`'s sense (a face too thin for its facing to survive the snap), and the margins keep
-prisms that pass near a surface. The device's price is not measured.
+prisms that pass near a surface.
 
-The start-up self-test (`RD_CHECK_VOL_EMPTY`) replays a frame over SCENE with its depth cleared:
-single closed prisms wholly in front of the depth, across it and behind it, with the unit off and
-on (seen, measured through the real depth copy, then drawn with the masks), the count read back:
-the same bytes, the prisms in front and behind left out and those across kept. The sabotage
-(`ICO_RD_VOL_EMPTY=sabotage`) marks every closed prism without reading the depth and must fail. The
-test `rd_vol_empty` holds the CPU's marks against a rasterizer of the GPU's rules at five placements
-of the corners. `ICO_RD_VOL_EMPTY=1` (the tests', the replay tool's and a release candidate's word)
-or the bench's row "v124: the shadow prisms that hold no scene point left out, measured on the
-frame (exact)" turns it on ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+**Why it went.** Its start-up self-test (single closed prisms wholly in front of a cleared depth,
+across it and behind it, drawn with the unit off and on through the real depth copy, the count read
+back) failed on the Pixel 4 XL (Vulkan): the count differed at 8674 of 262144 texels with 8 prisms
+left out, so the unit refused itself and its bench row was never offered; there is no device price.
+Even exact, it acts only on a frame replayed unchanged (a play form would need the GPU to choose the
+prisms, not designed), and it takes 5 to 28 % of the volumes' samples where the half-scissor row,
+about three quarters of them, priced 5 to 9 % of the picture. It was taken out of the build with its
+row, self-test, tests and switch.
 
-The lines: `rd: shadow prisms that hold no scene point: off (...)`, `on (...; self-test passed:
-...)` or `off until its self-test passes (...)`; `rd: shadow prisms that hold no scene point: first
-measure, frame F: S strips, P prisms, C closed, E hold no scene point, T texels visited in M ms
-(reported once)`; `rd: shadow prisms that hold no scene point: first strip drawn without them, frame
-F: E of P prisms, T of N triangles left out (reported once)`; each 10 s where it is on, `window:
-prisms that hold no scene point: D of S strips drawn without some prisms (E prisms, T triangles left
-out); M strips measured`.
+## The pictures between ticks: the held shadow levels and the stub warp (removed)
 
-## The pictures between ticks: the held shadow levels and the stub warp
+Two pricing units, built and priced, then taken out of the build; the account and the prices stay
+here as history.
 
 **The account.** At 45 pictures shown of 30 ticks a second, two ticks (66.7 ms) hold three pictures:
 a tick's first picture twice (T) and one picture between ticks (B), so the GPU's work for the pair
@@ -1079,52 +1049,49 @@ picture between ticks because the GPU cannot fit it before the next tick, not on
 The scenes under 45 are those whose 2T + B passes 66.7 ms. B is nearly as dear as T because a
 picture between ticks replays the whole frame (rd_interp.c): only the glow can be held (Original's
 Glow between frames), and the shadow window alone priced 0.7 to 3.8 ms of B
-(`ICO_RD_TWEEN_SHADOW=skip`'s run against its twin: stage 43 22.2 to 18.6, stage 45 19.2 to 16.2,
+(a release candidate's switch, since removed, that drew no shadow window between ticks, against its
+twin: stage 43 22.2 to 18.6, stage 45 19.2 to 16.2,
 the letterboxed room 23.5 to 19.7, stage 40 21.0 to 19.0, stage 42 20.4 to 19.1, play 18.7 to
 17.7).
 
-**The held shadow levels** (`ICO_RD_TWEEN_SHADOW=hold`, `rd_tween_hold.c`; off by default, in
-every build and dormant: a release candidate's environment or the replay tool's words turn it on).
-A tick's first picture draws list 3's window as ever and notes each level's box, reason and
-rectangles as it draws them (`rd_shadow_box.c`); the fine levels above 1x stay in their own
-textures (`rd_shadowres.c`). A later picture of the tick whose camera (its view and projection) is
-the first picture's to the bit draws a copy of the frame with list 3's reset and volumes as RDC_NOP;
-at the replay the count does nothing (`rd_no_volume.c`'s resolve), each level sprite draws nothing
-and leaves the first picture's box and rectangles at its own ordinal, and the composites draw as
-ever over those boxes, reading the levels the first picture left (`rd__shadow_fine` takes that
-replay's). Refused, the window drawn, without the first picture's record of this tick or with
+**The held shadow levels** (off by default, since removed).
+A tick's first picture drew list 3's window as ever and noted each level's box, reason and
+rectangles as it drew them; the fine levels above 1x stayed in their own textures. A later picture of the tick whose camera (its view and projection) is
+the first picture's to the bit drew a copy of the frame with list 3's reset and volumes as RDC_NOP;
+at the replay the count did nothing, each level sprite drew nothing and left the first picture's
+box and rectangles at its own ordinal, and the composites drew as ever over those boxes, reading
+the levels the first picture left. Refused, the window drawn, without the first picture's record of this tick or with
 another replay since it, under a camera that moved, in a frame with more than one window or a level
-written outside list 3, and where the self-test failed. `hold-any` holds under a moving camera too
+written outside list 3, and where the self-test failed. A second form held under a moving camera too
 (the measure of what a moving camera would show: every shadow then lags the camera by the
 picture's share of a tick; a moving camera would need the levels re-projected, which they cannot
 be from a screen-space blur, or the window drawn).
 
-The start-up self-test (`RD_CHECK_TWEEN_HOLD`, run in a release candidate's build and where the
-switch asks; again at a new SCENE size) draws a frame of its own (a grey SCENE, three rectangles
-counted into WORK2 with SCENE's depth, the three level sprites, the three composites under the
-game's TEST and ALPHA with DATE) as a tick's first picture, then held, and compares SCENE byte for
-byte; `hold-sabotage` gives the held levels empty boxes, so it must fail. On the committed fixtures
-(`port/render/test/fixtures/lists/tween.txt`) a still tick is the same bytes held and drawn; at the
-phone's setting (3040x1440, `tools/png_flip.py` at 110.70 pixels a degree, every second pixel), the
-last picture between ticks against the window drawn: the phone's second play pair of fixtures
-after its tick before (the camera still, casters moving) mean 0.0002, 99th percentile 0.0006, max 0.4915, 0.046 % of pixels
-over 0.1; `fx-gate` after its tick before with `hold-any` (the camera moving) mean 0.0004, 99th
-percentile 0.0027, max 0.6422, 0.109 % over 0.1. The fixtures' textures are patterns, not the
-game's; the gate's calibration rows are not measured yet (PICTURE_GATE.md), so these are no
-verdict. The blind test's row is `tweenhold`.
+A start-up self-test (a frame of its own drawn as a tick's first picture, then held, SCENE compared
+byte for byte, with a sabotage arm) stood behind it. At the phone's setting (3040x1440,
+`tools/png_flip.py` at 110.70 pixels a degree, every second pixel), the last picture between ticks
+against the window drawn: the phone's second play pair of fixtures after its tick before (the camera
+still, casters moving) mean 0.0002, 99th percentile 0.0006, max 0.4915, 0.046 % of pixels over 0.1;
+`fx-gate` after its tick before with the moving-camera form mean 0.0004, 99th percentile 0.0027, max
+0.6422, 0.109 % over 0.1 (the fixtures' textures are patterns, not the game's). On the Pixel 4 XL's
+Vulkan play-through the still-camera hold changed nothing (stage 42 39.8, stage 43 43.9, stage 45
+46.6 shown a second against 39.6, 43.4 and 46.2) and the moving-camera form gave about one more
+(stage 43 44.5, stage 45 47.2); no blind test was run.
 
-**The stub warp** (`ICO_RD_TWEEN_WARP=stub`, `rd_tween_warp.c`, `tween_warp_ps`; a price, the
-picture wrong wherever something but the camera moved). A tick's first picture ends SCENE's pass at
-list 11's start and copies SCENE's colour and depth (`rd__depth_copy_take`); a later picture of the
-tick replays lists 0-10 as RDC_NOP and draws SCENE from the copy by one full-size pass: each pixel
-reads the copy's depth at its own place, goes through this picture's world-to-GS-screen matrix back
-to the world and through the copy's to the copy (`rd_tween_warp_matrix`), and samples the copy's
-colour there; then lists 11-12 and the present as ever. On a still tick the warp reads the copy
+**The stub warp** (a price, the picture wrong wherever something but the camera moved; since
+removed). A tick's first picture ended SCENE's pass at list 11's start and copied SCENE's colour and
+depth (`rd__depth_copy_take`); a later picture of the tick replayed lists 0-10 as RDC_NOP and drew
+SCENE from the copy by one full-size pass: each pixel read the copy's depth at its own place, went
+through this picture's world-to-GS-screen matrix back to the world and through the copy's to the
+copy, and sampled the copy's colour there; then lists 11-12 and the present as ever. On a still tick the warp reads the copy
 where each pixel is and the pictures are the bytes of the replay. On `fx-gate` after its tick before
 (the camera moving), the last picture between ticks against the replay: FLIP mean 0.0018, 99th
 percentile 0.0488, max 0.8033, 0.476 % over 0.1; on the phone's second play pair (the camera
-still, objects moving) mean 0.0030, 99th percentile 0.0849, max 0.9067, 0.842 % over 0.1. The first picture pays
-the pass's end and the two copies (`RD_TWEEN_TOOK_TAKE` in its record).
+still, objects moving) mean 0.0030, 99th percentile 0.0849, max 0.9067, 0.842 % over 0.1. The first picture paid
+the pass's end and the two copies, more than the cheap picture between ticks saved: on the Pixel 4
+XL's Vulkan play-through every scene was slower (shown a second, without it in brackets: lamps 26.5
+(32.1), stage 41 38.5 (48.0), stage 42 32.2 (39.6), stage 43 35.2 (43.4), stage 45 37.4 (46.2),
+stage 40 32.5 (40.9), the letterboxed room 35.7 (43.0), the first room in play 41.9 (52.4)).
 
 What a shippable warp would still need, none of it built or priced: the objects' own motion (per
 draw, rd_velocity.c's pairs give it, a forward splat or a motion-vector pass); the fog's sheets,
@@ -1134,9 +1101,3 @@ previous tick's picture, or redrawing those tiles); the depth read where the poi
 the pixel is (the backward warp's error at depth edges); SCENE's depth for list 11's draws that
 test it; the Full pixel crop and the extended frame's columns in the screen mapping; the 2D layer
 already drawn fresh on top (lists 11-12 are replayed as now).
-
-The lines: the units' once-lines (`rd: tween hold: ...`, `rd: tween warp: ...`), the clause on
-the interpolation's 250-frame beat (`rd: interp: between ticks; tween hold: ...; tween warp:
-...`), and the perf ticks line's pricing clause, whose picture time spread per side shows whether
-the pacing alternates a dear first picture and a cheap one evenly
-([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-rate-loops-lines-the-tick-split-and-the-opengl-es-swap-interval)).

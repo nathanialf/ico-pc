@@ -11,8 +11,6 @@
 #include "rd_thread.h"       /* rd__stats_here */
 #include "rd_volume_fs.h"    /* the shadow count's self-test frame's replay */
 #include "rd_volume_pairs.h" /* the shared side quads left out first */
-#include "rd_vol_empty.h"    /* the prisms that hold no scene point left out first */
-#include "rd_volume_zfail.h" /* the strips counted on depth fail (its decision here) */
 
 static struct {
     bool envRead;
@@ -39,13 +37,6 @@ static struct {
     uint64_t strips, prisms, closed, groups, boundedTris, openTris;
     uint32_t testGroups; /* bounded groups drawn in the self-test's current replay */
 } s_vb = {.force = -1};
-
-/* the strips counted on depth fail (rd_volume_zfail.h): whether this strip
- * is planned for it, its closure before the pairs' cut, and its decision on
- * the vertices drawn (at the file's end) */
-static bool zfTake(const RdStateBlock *st);
-static void zfBefore(void);
-static void zfAfter(void);
 
 int rd__volume_bounds_env(const char *env)
 {
@@ -173,8 +164,6 @@ RdPipeKeyInt rd__volume_bounds_twin(const RdPipeKeyInt *k)
             t.gs.stencil = RD_STENCIL_INCR_DB;
         } else if (t.gs.stencil == RD_STENCIL_DECR) {
             t.gs.stencil = RD_STENCIL_DECR_DB;
-        } else if (rd__volume_zfail_bounded(t.gs.stencil)) {
-            t.gs.stencil = rd__volume_zfail_bounded(t.gs.stencil); /* on depth fail */
         }
     }
     return t;
@@ -182,7 +171,6 @@ RdPipeKeyInt rd__volume_bounds_twin(const RdPipeKeyInt *k)
 
 uint32_t rd__volume_bounds_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
-    n = rd__volume_zfail_keys(out, max, n); /* the depth-fail twins, bounded below */
     if (!offered() || !real() || !rd__volume_bounds_wanted()) {
         return n;
     }
@@ -190,8 +178,7 @@ uint32_t rd__volume_bounds_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
     for (uint32_t i = 0; i < n0; i++) {
         const RdPipeKeyInt *k = &out[i];
         if (k->gs.program == RD_PROG_SHADOW_VOLUME && k->gs.ztst == RD_ZTST_GEQUAL &&
-            (k->gs.stencil == RD_STENCIL_INCR || k->gs.stencil == RD_STENCIL_DECR ||
-             rd__volume_zfail_bounded(k->gs.stencil))) {
+            (k->gs.stencil == RD_STENCIL_INCR || k->gs.stencil == RD_STENCIL_DECR)) {
             const RdPipeKeyInt t = rd__volume_bounds_twin(k);
             n = rd__add_pipe_key(out, max, n, &t);
         }
@@ -233,15 +220,12 @@ IcoSpriteVertex *rd__volume_bounds_in(const RdStateBlock *st, const uint32_t cou
                       : rd__volume_pairs_testing() ? false
                                                    : rd__volume_bounds_on();
     const uint32_t n = count[0] + count[1];
-    rd__volume_zfail_strip_begin(); /* its place in the replay (rd_volume_zfail.c) */
     if (n < 3u * RD_VB_PRISM_TRIS || count[0] % 3u || count[1] % 3u) {
         return ring;
     }
     s_vb.bounds = want && offered() && stripFits(st, &s_vb.scale);
     s_vb.pairs = !s_vb.testing && rd__volume_pairs_want(st); /* rd_volume_pairs.c */
-    const bool zf = zfTake(st);
-    const bool ve = rd__vol_empty_want(st, count); /* rd_vol_empty.c */
-    if (!s_vb.bounds && !s_vb.pairs && !zf && !ve) {
+    if (!s_vb.bounds && !s_vb.pairs) {
         return ring;
     }
     if (n > s_vb.cap) {
@@ -266,23 +250,17 @@ void rd__volume_bounds_out(void)
         return;
     }
     s_vb.pending = false;
-    /* the prisms an earlier measure found holding no scene point taken out
-     * first (rd_vol_empty.c): the closure and the pairs see what is left */
-    const bool ve = rd__vol_empty_strip(s_vb.buf, s_vb.count);
-    zfBefore(); /* the closure on the strip as Shadow.c sent it, before the cut */
-    if ((s_vb.pairs && rd__volume_pairs_cut(s_vb.buf, s_vb.count)) || ve) {
+    if (s_vb.pairs && rd__volume_pairs_cut(s_vb.buf, s_vb.count)) {
         /* pairs left out: some prisms lack faces, so no groups; the
          * two lists drawn by rd__volume_bounds_draw with their new counts */
         memcpy(s_vb.ring, s_vb.buf,
                (size_t)(s_vb.count[0] + s_vb.count[1]) * sizeof(IcoSpriteVertex));
         s_vb.planned = s_vb.cutOnly = true;
-        zfAfter();
         return;
     }
     if (!s_vb.bounds) {
         memcpy(s_vb.ring, s_vb.buf,
                (size_t)(s_vb.count[0] + s_vb.count[1]) * sizeof(IcoSpriteVertex));
-        zfAfter();
         return;
     }
     if (!rd_vb_plan(s_vb.buf, s_vb.count[0] / 3u, s_vb.count[1] / 3u, RD_VB_GROUPS, s_vb.lim,
@@ -290,11 +268,9 @@ void rd__volume_bounds_out(void)
         /* nothing written: the strip as converted */
         memcpy(s_vb.ring, s_vb.buf,
                (size_t)(s_vb.count[0] + s_vb.count[1]) * sizeof(IcoSpriteVertex));
-        zfAfter();
         return;
     }
     s_vb.planned = true;
-    zfAfter();
 }
 
 static void range(const RdVbGroup *g, float *lo, float *hi)
@@ -322,7 +298,7 @@ bool rd__volume_bounds_draw(RhiCommandList cl, const RdStateBlock *st, RhiFormat
             if (count == 0) {
                 continue;
             }
-            const RdPipeKeyInt k = rd__volume_zfail_key(st, colorFmt, decr);
+            const RdPipeKeyInt k = rd__shadow_volume_key(st, colorFmt, decr);
             const RhiPipeline pipe = rd__get_pipeline(&k);
             if (pipe.id) {
                 rd__set_pipeline(cl, pipe, &k);
@@ -348,7 +324,7 @@ bool rd__volume_bounds_draw(RhiCommandList cl, const RdStateBlock *st, RhiFormat
         if (s_vb.count[decr] == 0) {
             continue; /* as the replay's own loop: no key asked for an empty side */
         }
-        const RdPipeKeyInt k = rd__volume_zfail_key(st, colorFmt, decr);
+        const RdPipeKeyInt k = rd__shadow_volume_key(st, colorFmt, decr);
         const RdPipeKeyInt kb = rd__volume_bounds_twin(&k);
         bool bound = false;
         uint32_t tris = 0;
@@ -695,74 +671,4 @@ bool rd__volume_bounds_selftest(void)
     free(px[1]);
     stateNote();
     return s_vb.test == 1;
-}
-
-/* ------------------------------------- the strips counted on depth fail
- * (rd_volume_zfail.h): the closure of the strip as Shadow.c sent it (every
- * prism closed by rd_vb_plan's rules, the corners inside stripFits' limit),
- * taken before the pairs' cut; the decision on the vertices drawn */
-static struct {
-    bool take;
-    const RdTargetRec *td;
-    bool closed;
-    uint32_t prisms;
-    IcoSpriteVertex *out;
-    uint32_t cap;
-    RdVbPlan plan;
-} s_zf;
-
-static bool zfTake(const RdStateBlock *st)
-{
-    s_zf.take = false;
-    s_zf.closed = false;
-    s_zf.prisms = 0;
-    /* not in the bounds' or the pairs' self-tests (each compares its own
-     * arms), and the bounds' gates (stripFits: its limit for the plan) */
-    if (s_vb.testing || rd__volume_pairs_testing() || !rd__volume_zfail_want()) {
-        return false;
-    }
-    float scale;
-    if (!stripFits(st, &scale)) {
-        return false;
-    }
-    if (!s_vb.bounds) {
-        s_vb.scale = scale;
-    }
-    s_zf.take = true;
-    s_zf.td = rd__target_rec(st->depth);
-    return true;
-}
-
-static void zfBefore(void)
-{
-    if (!s_zf.take) {
-        return;
-    }
-    const uint32_t n = s_vb.count[0] + s_vb.count[1];
-    if (n > s_zf.cap) {
-        const uint32_t cap = n + n / 2u;
-        IcoSpriteVertex *b = realloc(s_zf.out, (size_t)cap * sizeof(IcoSpriteVertex));
-        if (!b) {
-            s_zf.take = false;
-            return;
-        }
-        s_zf.out = b;
-        s_zf.cap = cap;
-    }
-    if (rd_vb_plan(s_vb.buf, s_vb.count[0] / 3u, s_vb.count[1] / 3u, 1u, s_vb.lim, &s_zf.plan,
-                   s_zf.out)) {
-        s_zf.prisms = s_zf.plan.prisms;
-        s_zf.closed =
-            s_zf.plan.prisms > 0 && s_zf.plan.closed == s_zf.plan.prisms && s_zf.plan.openTris == 0;
-    }
-}
-
-static void zfAfter(void)
-{
-    if (!s_zf.take) {
-        return;
-    }
-    s_zf.take = false;
-    rd__volume_zfail_strip(s_zf.closed, s_zf.prisms, s_vb.ring, s_vb.count[0] + s_vb.count[1],
-                           s_zf.td);
 }

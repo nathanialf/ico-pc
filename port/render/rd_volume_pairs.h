@@ -37,11 +37,7 @@
  * the same in front and behind and within its sliver bound across, or that
  * form (the bench's row alone) stays off.
  *
- * Default: the exact form on in every build behind the self-test.  A
- * release candidate's blind test (rd_blind.h, rows pairsall and v124pic)
- * takes the form at a tick's first picture: arm A the exact form, arm B
- * every shared pair (within its bound, else drawn as arm A); its start runs
- * the self-test whatever the switch says.
+ * Default: the exact form on in every build behind the self-test.
  * ICO_RD_VOLUME_PAIRS=0|1|all|sabotage (the tests' and A/Bs' word, no
  * config key): 1 the exact form, all every shared pair (not exact),
  * sabotage leaves out only the increment of each exact pair in the
@@ -105,13 +101,6 @@ void rd__volume_pairs_line(void);
  * pairs */
 void rd__volume_pairs_counts(uint64_t *strips, uint64_t *cut, uint64_t *tris, uint64_t *dropped,
                              uint64_t *pairs);
-/* the every-pair form's self-test: 0 not run, 1 within its bound, 2
- * refused (the blind test's line, rd_blind.c) */
-int rd__volume_pairs_test_all(void);
-/* the self-test's frame into f (list 3: SCENE's depth cleared to the bands'
- * middle, the three meshes' volumes counted into SCENE): the tests'
- * synthetic shadow scenes (rd_blind_test) */
-bool rd__volume_pairs_test_frame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h);
 
 #ifdef __cplusplus
 }

@@ -312,14 +312,6 @@ int rd__glow_hold_last(void);            /* the last rd__glow_hold's RD_GLOW_* *
 void rd__glow_hold_block(void);          /* the 10 s summary's line (rd_interp.c presentLog) */
 uint64_t rd__glow_hold_count(int why);   /* presents counted in this block, per RD_GLOW_* */
 void rd__perf_glow_held(void);           /* rd_perf.c: the next replay pastes the held glow */
-/* a release candidate's pricing forms between ticks (rd_tween_price.c,
- * rd_price_env.h ICO_RD_TWEEN_SHADOW=skip): edits f (rd__interp_frame's,
- * after the glow's hold) on a tick's later picture; the RD_TWEEN_TOOK_*
- * bits it took (0 in every build but a release candidate's) */
-unsigned rd__tween_price(RdFrame *f, int firstOfTick);
-/* rd_perf.c: the next replay took the forms (RD_TWEEN_TOOK_* bits, into
-   RdPerfRecord.tweenPrice) */
-void rd__perf_tween_took(unsigned bits);
 /* rd_interp.c, for rd_glow_hold.c: whether c under st writes or samples the
  * target id; an RDC_COPY of all of from into to (sizeOf's size) inserted at
  * index at of list l of the frame rd__interp_frame builds */

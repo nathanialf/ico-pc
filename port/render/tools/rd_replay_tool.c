@@ -3074,7 +3074,6 @@ int main(int argc, char **argv)
         (void)rd__turn_fold_selftest(); /* where ICO_RD_TURN_FOLD asks (rd_turn_fold.c) */
         /* OpenGL's textures first (rd_price_env.h), any build */
         rd__upload_tex_first_set(rd__price_tex_first_of(getenv("ICO_RHI_GL_TEXTURES_FIRST")));
-        rd__tween_tool_env(); /* the hold and the stub, any build (rd_tween.h) */
         if (getenv("ICO_RD_TURN_ALL") != NULL) {
             (void)rd__turn_all_selftest(); /* the present turned whole (rd_turn_all.c) */
         }

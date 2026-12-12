@@ -19,15 +19,6 @@
  * stage load's held screen) gives no picture time; a picture followed by
  * one with no alpha gives its time all the same.
  *
- * Under a release candidate's pricing forms between ticks (rd_price_env.h
- * ICO_RD_TWEEN_SHADOW, RdPerfRecord.tweenPrice) the line ends with them:
- *
- *   ; the pricing forms between ticks: 150 of the pictures between ticks
- *     without list 3's shadow window, 0 drawn as the stub; picture time
- *     spread: a tick's first pictures 10th percentile 30.05 ms, 90th
- *     36.65 ms; the pictures between ticks 10th percentile 15.05 ms, 90th
- *     25.05 ms
- *
  * Only shown replays (RdPerfRecord.presented) count; keep frames and every
  * replay with no alpha (rd_present's alpha below 0: Original's one picture
  * a tick) are counted apart and left out.  Medians from 0.1 ms bins (their
@@ -41,7 +32,6 @@
 #include <stdint.h>
 
 #include "rd.h"
-#include "rd_price_env.h" /* RD_TWEEN_TOOK_* */
 
 /* the medians' bins: 0.1 ms each, 0 to 200 ms, the last holding every
    longer time */
@@ -69,16 +59,6 @@ typedef struct RdPerfTick {
     bool havePrev;
     int prevSide;
     double prevStartMs;
-    /* a release candidate's pricing forms between ticks (rd_price_env.h):
-       the pictures between ticks that took ICO_RD_TWEEN_SHADOW=skip
-       (RD_TWEEN_TOOK_SHADOW) and ICO_RD_TWEEN_WARP=stub (RD_TWEEN_TOOK_WARP);
-       with any, the line adds them and each side's picture time spread
-       (its 10th and 90th percentiles) */
-    uint32_t tweenShadow, tweenWarp;
-    /* the pictures between ticks that held the tick's shadow levels
-       (ICO_RD_TWEEN_SHADOW=hold, RD_TWEEN_TOOK_HOLD) and a tick's first
-       pictures that took the stub's copy (RD_TWEEN_TOOK_TAKE) */
-    uint32_t tweenHold, tweenTake;
 } RdPerfTick;
 
 void rd_perf_tick_reset(RdPerfTick *t);

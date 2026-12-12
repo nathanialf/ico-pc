@@ -58,5 +58,3 @@ if(ICO_RUN_TESTS)
                          "${_vb_env};ICO_RD_VOLUME_BOUNDS=sabotage;ICO_RD_VOLUME_BOUNDS_FAKE=1")
 endif()
 include(rd_volume_pairs.cmake) # the volumes' shared side quads left out
-include(rd_volume_zfail.cmake) # the volumes counted on depth fail, the composites' last box
-include(rd_vol_empty.cmake) # the prisms that hold no scene point left out (a pricing unit)

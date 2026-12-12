@@ -5646,7 +5646,6 @@ const RdFrame *rd__interp_frame(const RdFrame *prev, const RdFrame *cur, float a
     /* the glow kept from the tick's first present (rd_glow_hold.c): after
      * the hash too, which the held glow leaves exact */
     (void)rd__glow_hold(&s_out, firstOfTick);
-    (void)rd__tween_price(&s_out, firstOfTick); /* a release candidate's price (rd_tween_price.c) */
     if (firstOfTick && (st.snap == RD_SNAP_CAMERA || st.snap == RD_SNAP_WALL)) {
         rd__velocity_forget_as(RD_UPSCALE_RESET_CAMERA); /* the upscaler's history too */
     }
