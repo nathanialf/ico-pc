@@ -609,9 +609,13 @@ sound path does not run yet, so the screen's music is a player of its own
   and with the setting on and sound on (`[audio] enabled`). It fades in over 1 s and loops at the
   stream's own loop start (`adpcmFile`'s loop sector) as the game's stream reader does
   (`adpcm_init.c` `adpcmTickProc`); a sector with a loop-end block ends a pass early (a blank tail).
-- **The track.** The disc is mounted once more for the music (the archive or the image; two
-  mounts share nothing, `port/data/vfs.h`), on the main thread before the worker starts and
-  unmounted there after it ends, since mounting is not thread-safe. A worker thread at low priority
+- **The track.** Before the game has mounted the disc (Android's start, the archive named before
+  the window) the music mounts it once more for itself (two mounts share nothing,
+  `port/data/vfs.h`); once the game's own mount of the same archive or image exists, the music
+  reads through that one (`ico_early_disc_mount`, its reads taking that mount's lock), so a disc
+  image is not opened, checked or logged a second time. Either way on the main thread before the
+  worker starts (and an own mount unmounted there after it ends), since mounting is not
+  thread-safe. A worker thread at low priority
   reads the region's row of
   `adpcmFile` from the boot ELF (`ico_tables_ee_record_vfs`, checked against the manifest's CRC,
   `port/data/tables.h`) and opens the named file in DATA.DF's directory (`ico_df_loose_open`,
@@ -634,26 +638,51 @@ sound path does not run yet, so the screen's music is a player of its own
   each connected one for its buttons alone and drops the other events of those pads, which SDL
   makes only because of that open; they are closed right before the pad layer's open
   (`start_music_host_pads_to_game`).
-- **The release.** `start_music_release_for_game` (`port/platform/host_loop.c`, right before the
-  game's `ico_audio_host_init`; also the screen's hidden event): the music fades out over 300 ms,
-  the worker closes its stream once that has played and ends, then SDL's audio subsystem is quit and
-  the filter removed, all before it returns, within `START_MUSIC_RELEASE_WAIT_MS` (1 s); a worker
-  still blocked past that (a disc read or a device open that does not return) is left behind,
-  silent, and logged. On Android the window, the screen and the music come before the disc is
-  mounted and the game's audio opens after the game data, so the order holds there too.
+- **The end, in two steps,** so the game's start never waits on a fade:
+  - *The fade out* begins when the start-up screen's own state says the game's start is next
+    (`START_EVENT_GAME_NEXT`, `port/platform/start_screen.h`: every planned segment before the
+    game's is over). On desktop that is the pipeline set's last step (or the self-tests' end when
+    the set is skipped); the disc was mounted before the window, and the tables, the game's
+    set-up and its boot follow, so the music fades out over 300 ms while they run. On Android the
+    screen goes on after the pipelines with the disc and the game's data ("data", the first start's
+    copy included) and only then "Starting the game" (the tables, the game's set-up, its boot and
+    its first frame), so the music plays through the data segment and the fade out begins when
+    "Starting the game" begins. The symbol goes and the toggle's events are left alone from then;
+    the worker closes its stream once the fade has played (`faded out: the game's start is next`)
+    and ends on its own.
+  - *The release*, `start_music_release_for_game` (`port/platform/host_loop.c`, right before the
+    game's `ico_audio_host_init`; also the screen's hidden event), joins the worker, unmounts its
+    own mount, quits SDL's audio subsystem and removes the filter before it returns. When the fade
+    has played, that is all it does. When the game's audio is reached first, the music is cut: the
+    stream's queue is dropped (`SDL_ClearAudioStream`) and its first `START_MUSIC_CUT_MS` (5 ms)
+    put back ramped to silence, so the sound goes on from where the device is and stops within
+    those milliseconds, and the release waits only for that. A worker still blocked after
+    `START_MUSIC_RELEASE_WAIT_MS` (100 ms: a disc read or a device open that does not return) is
+    left behind, silent, logged, with SDL's audio left up under its stream.
+  - Before the screen's first draw the event leaves the screen silent. A start fast enough to end
+    before the music's 1 s delay plays nothing. How long the steps between the event and the
+    game's audio take is not measured here; the release's line gives it on each start.
 
 Lines: `audio: start-up music: <path> (adpcmFile row <row> of <disc id>), <rate> Hz, <n> channels,
 looping from <t0> s to <t1> s (sectors <s0> to <s1>), level 25.0 % of full scale (25 % at Master
 100 % and Music 100 %)` when its stream opens (every value from the disc's own record, so the
 file's name is the disc's); `audio: start-up music turned off (the M key); kept in config.toml` (or
 `on`, by a click, a tap or a gamepad button) at each toggle; `audio: start-up music stopped
-(<why>); played <t> s` at its end,
-the reason `the screen ended: the game's sound starts`, `turned off`, `no disc: none was known
-before the game started`, `read error: ...` (the record, the file or a read) or `no audio device`.
+(<why>); played <t> s` once at its end, the reason `faded out: the game's start is next`,
+`the screen ended: the game's sound starts` (cut by the release), `turned off`, `no disc: none was
+known before the game started`, `read error: ...` (the disc's mount, the record, the file or a
+read) or `no audio device`; and `audio: start-up music: released in <ms> ms (<how>)` from every
+release, how being `silent already`, `its stream closing, silent already`, `the music still
+sounding, cut short` or `its reader left behind`. A read error is not tried again in that start
+(nor after a toggle): one stop line, silence, and at most the data layer's own line for the read
+that failed (for example the image reader's `iso9660: the CHD's block <n> cannot be read`).
 Tests: `start_music` (synthetic streams: the record, the decode, the loop seam, a blank tail, a read
-error, the level, the state; the release's place in `host_loop.c`) and `start_music_host` (the
-program's side over SDL's events with a fake output: the delay, the fades, the events taken and
-left, the release's order, no disc, a read error, the setting off).
+error, the level, the state, the ending and the cut; the release's place in `host_loop.c`) and
+`start_music_host` (the program's side over SDL's events with a fake output: the delay, the fades,
+the events taken and left, the release while it plays (the cut: dropped once, 240 frames at 48 kHz
+from the playing level to near 0, back within 50 ms), the game's start next (the stream closed
+after the fade, the release after it under 20 ms), no disc, a read error and a read failing while it
+plays (the source opened once, one stop line), the setting off).
 
 ## Mixing and volume
 

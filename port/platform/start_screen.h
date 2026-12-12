@@ -128,6 +128,7 @@ typedef struct StartScreen {
     int drawn;      /* draws so far */
     int finished;
     char title[64]; /* a change's title line ("Changing the display") */
+    int gameNext;   /* START_EVENT_GAME_NEXT sent for this screen */
 } StartScreen;
 
 /* Opens s for one start or change: every segment of planMask (1 << seg)
@@ -171,8 +172,19 @@ void start_screen_set_change_open(int open);
 
 /* the shown / hidden events (the music toggle): shown at the screen's
    first draw, hidden when it closes after one (start_screen_note_drawn,
-   start_screen_note_hidden); fn NULL: none.  Main thread. */
-typedef enum StartEvent { START_EVENT_SHOWN = 1, START_EVENT_HIDDEN = 2 } StartEvent;
+   start_screen_note_hidden); fn NULL: none.  Main thread.
+   START_EVENT_GAME_NEXT, once a screen (drawn or not yet): every planned
+   segment before START_SEG_GAME is over (ended, skipped, or counted to its
+   total: the pipeline set's last step), so what follows is the game's own
+   start (on Android the "Starting the game" segment, on desktop the tables
+   and the boot after the window); sent from start_screen_begin, _progress,
+   _end and _skip (the start-up music's fade out begins there,
+   port/audio/start_music.h). */
+typedef enum StartEvent {
+    START_EVENT_SHOWN = 1,
+    START_EVENT_HIDDEN = 2,
+    START_EVENT_GAME_NEXT = 3
+} StartEvent;
 
 typedef void (*StartListenerFn)(int event, int mode, void *user);
 void start_screen_set_listener(StartListenerFn fn, void *user);

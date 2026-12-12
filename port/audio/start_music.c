@@ -212,6 +212,8 @@ void start_music_apply_gain(int16_t *s, int frames, double g0, double g1)
 
 /* --- the state ---------------------------------------------------------------- */
 
+static void end_fade(StartMusicState *s, double now, double ms); /* at the end */
+
 static void ramp(StartMusicState *s, double now, double to, double ms)
 {
     s->rampFrom = start_music_state_gain(s, now);
@@ -242,7 +244,7 @@ double start_music_state_gain(const StartMusicState *s, double now)
 /* whether the music may start now */
 static int may_play(const StartMusicState *s, double now)
 {
-    return s->setting && s->possible && s->discKnown && s->shown && !s->hidden &&
+    return s->setting && s->possible && s->discKnown && s->shown && !s->hidden && !s->ending &&
            now >= s->shownAt + START_MUSIC_DELAY_MS;
 }
 
@@ -262,8 +264,8 @@ void start_music_state_tick(StartMusicState *s, double now)
         break;
     case SM_FADE_OUT:
         if (now >= s->rampAt + s->rampMs) {
-            s->phase = s->hidden ? SM_DONE : SM_OFF;
-            s->ended = s->hidden;
+            s->phase = s->hidden || s->ending ? SM_DONE : SM_OFF;
+            s->ended = s->hidden || s->ending;
         }
         break;
     default:
@@ -278,7 +280,10 @@ void start_music_state_shown(StartMusicState *s, double now)
     }
     s->shown = 1;
     s->shownAt = now;
-    if (s->phase == SM_IDLE) {
+    if (s->phase == SM_IDLE && s->ending) {
+        s->phase = SM_DONE;
+        s->ended = 1;
+    } else if (s->phase == SM_IDLE) {
         s->phase = s->setting ? SM_WAIT : SM_OFF;
     }
     start_music_state_tick(s, now);
@@ -296,21 +301,14 @@ void start_music_state_hidden(StartMusicState *s, double now)
         return;
     }
     s->hidden = 1;
-    if (start_music_state_gain(s, now) > 0.0) {
-        s->phase = SM_FADE_OUT;
-        ramp(s, now, 0.0, START_MUSIC_FADE_OUT_MS);
-    } else {
-        s->phase = SM_DONE;
-        s->ended = 1;
-        ramp(s, now, 0.0, 0.0);
-    }
+    end_fade(s, now, START_MUSIC_FADE_OUT_MS);
 }
 
 int start_music_state_toggle(StartMusicState *s, double now)
 {
     start_music_state_tick(s, now);
     s->setting = !s->setting;
-    if (s->hidden || !s->shown) {
+    if (s->hidden || s->ending || !s->shown) {
         return s->setting;
     }
     if (!s->setting) {
@@ -340,7 +338,7 @@ int start_music_state_streaming(const StartMusicState *s)
 
 int start_music_state_symbol(const StartMusicState *s)
 {
-    return s->shown && !s->hidden && s->discKnown && s->possible;
+    return s->shown && !s->hidden && !s->ending && s->discKnown && s->possible;
 }
 
 /* --- the program's hook ------------------------------------------------------------ */
@@ -357,5 +355,46 @@ void start_music_release_for_game(void)
 {
     if (s_releaseHook != NULL) {
         s_releaseHook();
+    }
+}
+
+/* --- the end in two steps ---------------------------------------------------------- */
+
+void start_music_state_ending(StartMusicState *s, double now)
+{
+    if (s->hidden || s->ending) {
+        return;
+    }
+    s->ending = 1;
+    if (s->phase != SM_IDLE) {
+        start_music_state_tick(s, now);
+        end_fade(s, now, START_MUSIC_FADE_OUT_MS);
+    }
+}
+
+int start_music_state_cut(StartMusicState *s, double now)
+{
+    start_music_state_tick(s, now);
+    s->hidden = 1;
+    if (start_music_state_gain(s, now) <= 0.0 || !start_music_state_streaming(s)) {
+        end_fade(s, now, 0.0);
+        return 0;
+    }
+    s->cut = 1;
+    end_fade(s, now, START_MUSIC_CUT_MS);
+    return 1;
+}
+
+/* the gain to 0 over ms from wherever it is (FADE_OUT), or DONE at once
+   when silent already */
+static void end_fade(StartMusicState *s, double now, double ms)
+{
+    if (ms > 0.0 && start_music_state_gain(s, now) > 0.0) {
+        s->phase = SM_FADE_OUT;
+        ramp(s, now, 0.0, ms);
+    } else {
+        s->phase = SM_DONE;
+        s->ended = 1;
+        ramp(s, now, 0.0, 0.0);
     }
 }

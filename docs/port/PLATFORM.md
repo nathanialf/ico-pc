@@ -2064,9 +2064,12 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   (the self-tests draw between the two self-tests only), the cancel handling (`allowCancel`), the
   touch layer switched off while the screen draws, and the lazy start (no counted set: its segment
   is skipped).
-- **Events.** `start_screen_set_listener` gets `START_EVENT_SHOWN` at a screen's first draw and
+- **Events.** `start_screen_set_listener` gets `START_EVENT_SHOWN` at a screen's first draw,
   `START_EVENT_HIDDEN` when it closes after one (the start at the game's first frame, a change at
-  its end).
+  its end), and `START_EVENT_GAME_NEXT` once a screen when every planned segment before the game's
+  is over (ended, skipped, or counted to its total: desktop at the pipeline set's last step,
+  Android when "Starting the game" begins), drawn yet or not (the start-up music's fade out,
+  [AUDIO.md](AUDIO.md#the-start-up-screens-music)).
 - **The music's symbol.** A speaker in the top-right box, only in the start's form and only while
   the start-up music can play there (a disc known, sound on: [AUDIO.md](AUDIO.md#the-start-up-screens-music)):
   On, the body and the cone with two sound arcs; Off, the body and the cone with a slash from the
@@ -2140,7 +2143,7 @@ default (the record is another graphics API's)`) when the start opens, and at it
 (weight 8.00 s), data not run, game not run; drawn 31 times; the times written for the next start`
 (or `not written (the screen was not drawn: ...)`). Tests: `start_screen` (the maths, the record,
 the layouts at 4:3, 16:9, 20:9, portrait and with insets, the rectangles, the picture hand-over,
-the events, the fade's ramp, the symbol's pictures inside its box with On and Off different, its
+the events (game next on desktop, on Android and after a skipped set), the fade's ramp, the symbol's pictures inside its box with On and Off different, its
 hit rectangle at several sizes, its source and brightness), `start_symbol_draw` (the renderer's
 symbol on the CPU) and `start_screen_present` (the renderer's drawer through `rd_present_blank` on
 lavapipe: the bar where the layout says, the word or the picture in the centre, a picture offered

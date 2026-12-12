@@ -514,43 +514,42 @@ const IcoTableField *ico_tables_field(const IcoTableRecord *rec, const char *pat
         }
     }
     return NULL;
+}
 
-    int ico_tables_ee_record_vfs(IcoVfs * vfs, const IcoTableSet *set, IcoTableId id,
-                                 uint32_t index, uint8_t *out, size_t outsz, char *err,
-                                 size_t errsz)
-    {
-        const IcoTableRecord *rec = NULL;
-        const uint8_t *b;
-        IcoVfsFile f;
-        uint8_t *buf;
-        uint32_t size;
-        int rc = -1;
+int ico_tables_ee_record_vfs(IcoVfs *vfs, const IcoTableSet *set, IcoTableId id, uint32_t index,
+                             uint8_t *out, size_t outsz, char *err, size_t errsz)
+{
+    const IcoTableRecord *rec = NULL;
+    const uint8_t *b;
+    IcoVfsFile f;
+    uint8_t *buf;
+    uint32_t size;
+    int rc = -1;
 
-        if (set == NULL || vfs == NULL) {
-            snprintf(err, errsz, "tables: no disc or descriptor set to read from");
-            return -1;
-        }
-        if (ico_vfs_open(vfs, set->boot_elf, &f) != 0) {
-            snprintf(err, errsz, "tables: the disc has no %s", set->boot_elf);
-            return -1;
-        }
-        size = ico_vfs_size(&f);
-        buf = malloc(size ? size : 1);
-        if (buf == NULL) {
-            snprintf(err, errsz, "tables: out of memory reading %s", set->boot_elf);
-            return -1;
-        }
-        if (ico_vfs_read(&f, 0, buf, size) != (int64_t)size) {
-            snprintf(err, errsz, "tables: cannot read %s from the disc", set->boot_elf);
-        } else if ((b = ico_tables_peek(set, buf, size, id, index, &rec, err, errsz)) != NULL) {
-            if (outsz < rec->ee_size) {
-                snprintf(err, errsz, "tables: the records are %u bytes", (unsigned)rec->ee_size);
-            } else {
-                memcpy(out, b, rec->ee_size);
-                rc = (int)rec->ee_size;
-            }
-        }
-        free(buf);
-        return rc;
+    if (set == NULL || vfs == NULL) {
+        snprintf(err, errsz, "tables: no disc or descriptor set to read from");
+        return -1;
     }
+    if (ico_vfs_open(vfs, set->boot_elf, &f) != 0) {
+        snprintf(err, errsz, "tables: the disc has no %s", set->boot_elf);
+        return -1;
+    }
+    size = ico_vfs_size(&f);
+    buf = malloc(size ? size : 1);
+    if (buf == NULL) {
+        snprintf(err, errsz, "tables: out of memory reading %s", set->boot_elf);
+        return -1;
+    }
+    if (ico_vfs_read(&f, 0, buf, size) != (int64_t)size) {
+        snprintf(err, errsz, "tables: cannot read %s from the disc", set->boot_elf);
+    } else if ((b = ico_tables_peek(set, buf, size, id, index, &rec, err, errsz)) != NULL) {
+        if (outsz < rec->ee_size) {
+            snprintf(err, errsz, "tables: the records are %u bytes", (unsigned)rec->ee_size);
+        } else {
+            memcpy(out, b, rec->ee_size);
+            rc = (int)rec->ee_size;
+        }
+    }
+    free(buf);
+    return rc;
 }

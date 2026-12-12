@@ -85,8 +85,10 @@ static void sdl_close(void *s)
     SDL_DestroyAudioStream((SDL_AudioStream *)s);
 }
 
-static const StartMusicOutput k_sdl_output = {sdl_up,     sdl_down, sdl_open,
-                                              sdl_queued, sdl_put,  sdl_close};
+static void sdl_clear(void *s); /* at the end */
+
+static const StartMusicOutput k_sdl_output = {sdl_up,  sdl_down,  sdl_open, sdl_queued,
+                                              sdl_put, sdl_close, sdl_clear};
 
 /* --- the state ------------------------------------------------------------------- */
 
@@ -147,6 +149,11 @@ static struct {
     int padsHanded;
     /* atomics: toggles the filter took, and the kind of the last */
     int pending, pendingKind;
+    /* the end in two steps (start_music.h): the game's start next seen
+       (main thread), and under m what the stats report */
+    int endingSeen;
+    int stopLines, sourceOpens, cutFrames;
+    double releaseMs;
 } s_m;
 
 static double now_ms(void)
@@ -166,6 +173,7 @@ static void stop_line(const char *why)
         return;
     }
     s_m.stopLogged = 1;
+    s_m.stopLines++;
     played = s_m.playedS;
     snprintf(text, sizeof(text), "%s", why);
     snprintf(s_m.lastStop, sizeof(s_m.lastStop), "%s", why);
@@ -178,6 +186,7 @@ static void fail_line(const char *why)
 {
     SDL_LockMutex(s_m.m);
     s_m.failed = 1;
+    s_m.stopLines++;
     snprintf(s_m.lastStop, sizeof(s_m.lastStop), "%s", why);
     SDL_UnlockMutex(s_m.m);
     fprintf(stderr, "audio: start-up music stopped (%s); played 0.0 s\n", why);
@@ -192,6 +201,10 @@ static double sector_s(const StartMusicTrack *t)
            ADPCM_BLOCK_SAMPLES / (double)t->pitch;
 }
 
+/* the cut's helpers (at the end) */
+static void ring_keep(int16_t *ring, uint64_t *ringPut, const int16_t *frames, int n);
+static int cut_ramp(void *stream, const int16_t *ring, uint64_t ringPut, int pitch, int16_t *chunk);
+
 static int SDLCALL worker_main(void *arg)
 {
     StartMusicTrack t;
@@ -203,10 +216,18 @@ static int SDLCALL worker_main(void *arg)
     int16_t chunk[START_MUSIC_CHUNK_FRAMES * 2];
     double level;
     uint64_t frames = 0;
+    /* the frames put last, as put (the gain in them), for a cut's ramp from
+       the sound the device is about to take */
+    int16_t *ring = NULL;
+    uint64_t ringPut = 0;
+    int cutDone = 0;
 
     (void)arg;
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
     why[0] = '\0';
+    SDL_LockMutex(s_m.m);
+    s_m.sourceOpens++;
+    SDL_UnlockMutex(s_m.m);
     if (s_m.w.source == NULL ||
         s_m.w.source->open(s_m.mounted, &t, &read, &user, &what, why, sizeof(why)) != 0) {
         char line[240];
@@ -216,7 +237,8 @@ static int SDLCALL worker_main(void *arg)
         goto end;
     }
     d = malloc(sizeof(*d));
-    if (d == NULL) {
+    ring = malloc(sizeof(int16_t) * 2u * START_MUSIC_RING_FRAMES);
+    if (d == NULL || ring == NULL) {
         fail_line("read error: out of memory");
         goto end;
     }
@@ -224,13 +246,15 @@ static int SDLCALL worker_main(void *arg)
     level = start_music_level(s_m.w.master, s_m.w.music);
     for (;;) {
         const double now = now_ms();
-        int streaming, phase, quit;
+        int streaming, phase, quit, cut, ending;
 
         SDL_LockMutex(s_m.m);
         start_music_state_tick(&s_m.st, now);
         streaming = start_music_state_streaming(&s_m.st);
         phase = s_m.st.phase;
         quit = s_m.workerQuit;
+        cut = s_m.st.cut;
+        ending = s_m.st.ending;
         SDL_UnlockMutex(s_m.m);
         if (quit) {
             break;
@@ -270,11 +294,21 @@ static int SDLCALL worker_main(void *arg)
             SDL_UnlockMutex(s_m.m);
             fprintf(stderr, "audio: start-up music: %s\n", s_m.lastStart);
         }
+        if (stream != NULL && cut && !cutDone) {
+            /* the release cut a fade short: the queue replaced by its first
+               START_MUSIC_CUT_MS ramped to silence */
+            const int n = cut_ramp(stream, ring, ringPut, t.pitch, chunk);
+
+            cutDone = 1;
+            SDL_LockMutex(s_m.m);
+            s_m.cutFrames = n;
+            SDL_UnlockMutex(s_m.m);
+        }
         if (stream != NULL) {
             const int target = t.pitch * START_MUSIC_QUEUE_MS / 1000;
             int q = s_m.out->queued(stream);
 
-            while (streaming && q < target) {
+            while (streaming && !cutDone && q < target) {
                 const double t0 = now + (double)q * 1000.0 / t.pitch;
                 const double t1 = t0 + (double)START_MUSIC_CHUNK_FRAMES * 1000.0 / t.pitch;
                 double g0, g1;
@@ -291,6 +325,7 @@ static int SDLCALL worker_main(void *arg)
                     goto end;
                 }
                 start_music_apply_gain(chunk, START_MUSIC_CHUNK_FRAMES, level * g0, level * g1);
+                ring_keep(ring, &ringPut, chunk, START_MUSIC_CHUNK_FRAMES);
                 if (s_m.out->put(stream, chunk, START_MUSIC_CHUNK_FRAMES) != 0) {
                     stop_line("no audio device: the stream refused the music");
                     SDL_LockMutex(s_m.m);
@@ -304,8 +339,9 @@ static int SDLCALL worker_main(void *arg)
                 s_m.playedS = (double)frames / t.pitch;
                 SDL_UnlockMutex(s_m.m);
             }
-            if (!streaming && q <= 0) {
-                /* the fade has played: the stream closed */
+            if ((!streaming || cutDone) && q <= 0) {
+                /* the fade (or the cut's ramp) has played: the stream
+                   closed */
                 s_m.out->close(stream);
                 stream = NULL;
                 SDL_LockMutex(s_m.m);
@@ -313,6 +349,8 @@ static int SDLCALL worker_main(void *arg)
                 SDL_UnlockMutex(s_m.m);
                 if (phase == SM_OFF) {
                     stop_line("turned off");
+                } else if (ending && !cutDone) {
+                    stop_line("faded out: the game's start is next");
                 }
                 break;
             }
@@ -320,8 +358,9 @@ static int SDLCALL worker_main(void *arg)
             break;
         }
         SDL_LockMutex(s_m.m);
-        if (!s_m.workerQuit) {
-            SDL_WaitConditionTimeout(s_m.cv, s_m.m, 10);
+        if (!s_m.workerQuit && !(s_m.st.cut && !cutDone)) {
+            /* a cut's ramp drains in a few ms: looked at each 1 ms */
+            SDL_WaitConditionTimeout(s_m.cv, s_m.m, cutDone ? 1 : 10);
         }
         SDL_UnlockMutex(s_m.m);
     }
@@ -336,6 +375,7 @@ end:
         s_m.w.source->close(user);
     }
     free(d);
+    free(ring);
     SDL_LockMutex(s_m.m);
     s_m.workerDone = 1;
     SDL_BroadcastCondition(s_m.cv);
@@ -742,6 +782,9 @@ static void shown(void)
         start_music_state_init(&s_m.st, s_m.w.setting != NULL ? s_m.w.setting() : 1,
                                s_m.w.possible);
         s_m.stateInited = 1;
+        if (s_m.endingSeen) {
+            start_music_state_ending(&s_m.st, now); /* the screen stays silent */
+        }
     }
     start_music_state_shown(&s_m.st, now);
     if (s_m.w.disc_known != NULL && s_m.w.disc_known()) {
@@ -756,20 +799,25 @@ static void shown(void)
     poll();
 }
 
-/* the music ended for good: faded out, the stream closed, SDL's audio down,
-   the filter off; at most START_MUSIC_RELEASE_WAIT_MS (main thread) */
+/* the music ended for good: silent (a fade still playing cut to
+   START_MUSIC_CUT_MS), the stream closed, SDL's audio down, the filter off;
+   the worker waited for at most START_MUSIC_RELEASE_WAIT_MS; the time it
+   took logged (main thread) */
 static void release_with(const char *why)
 {
-    const Uint64 deadline = SDL_GetTicksNS() + (Uint64)(START_MUSIC_RELEASE_WAIT_MS * 1e6);
-    int done = 1, setting = 0, shownBefore = 0, disc = 0;
+    const Uint64 t0 = SDL_GetTicksNS();
+    const Uint64 deadline = t0 + (Uint64)(START_MUSIC_RELEASE_WAIT_MS * 1e6);
+    int done = 1, setting = 0, shownBefore = 0, disc = 0, cut = 0, left = 0, wasOpen;
+    double ms;
 
     if (!s_m.installed || s_m.released) {
         return;
     }
     s_m.released = 1;
     SDL_LockMutex(s_m.m);
+    wasOpen = s_m.streamOpen;
     if (s_m.stateInited) {
-        start_music_state_hidden(&s_m.st, now_ms());
+        cut = start_music_state_cut(&s_m.st, now_ms());
         setting = s_m.st.setting;
         shownBefore = s_m.st.shown;
         disc = s_m.st.discKnown;
@@ -795,9 +843,11 @@ static void release_with(const char *why)
             SDL_WaitThread(s_m.worker, NULL);
             unmount_disc();
         } else {
+            left = 1;
             fprintf(stderr,
                     "audio: start-up music: its reader did not end within %.0f ms (a disc read "
-                    "or the device's open still waiting); left behind, silent\n",
+                    "or the device's open still waiting); left behind, silent, SDL's audio "
+                    "left up for it\n",
                     START_MUSIC_RELEASE_WAIT_MS);
             SDL_DetachThread(s_m.worker);
         }
@@ -805,7 +855,9 @@ static void release_with(const char *why)
     }
     filter_off();
     pads_close();
-    if (s_m.audioUp) {
+    if (s_m.audioUp && !left) {
+        /* a reader left behind may still hold its stream: SDL's audio stays
+           up under it (the game's own audio brings it up anyway) */
         s_m.out->down();
         s_m.audioUp = 0;
     }
@@ -815,15 +867,27 @@ static void release_with(const char *why)
         fprintf(stderr, "audio: start-up music stopped (no disc: none was known before the "
                         "game started); played 0.0 s\n");
         SDL_LockMutex(s_m.m);
+        s_m.stopLines++;
         snprintf(s_m.lastStop, sizeof(s_m.lastStop), "no disc");
         SDL_UnlockMutex(s_m.m);
     }
+    ms = (double)(SDL_GetTicksNS() - t0) / 1e6;
+    SDL_LockMutex(s_m.m);
+    s_m.releaseMs = ms;
+    SDL_UnlockMutex(s_m.m);
+    fprintf(stderr, "audio: start-up music: released in %.1f ms (%s)\n", ms,
+            left             ? "its reader left behind"
+            : wasOpen && cut ? "the music still sounding, cut short"
+            : wasOpen        ? "its stream closing, silent already"
+                             : "silent already");
 }
 
 static void release_for_game(void)
 {
     release_with("the screen ended: the game's sound starts");
 }
+
+static void game_next(void); /* at the end */
 
 static void on_screen(int event, int mode, void *user)
 {
@@ -833,6 +897,8 @@ static void on_screen(int event, int mode, void *user)
     }
     if (event == START_EVENT_SHOWN) {
         shown();
+    } else if (event == START_EVENT_GAME_NEXT) {
+        game_next();
     } else if (event == START_EVENT_HIDDEN) {
         release_with("the screen ended");
     }
@@ -873,6 +939,11 @@ void start_music_host_stats(StartMusicHostStats *out)
         out->streamOpen = s_m.streamOpen;
         out->setting = s_m.st.setting;
         out->playedS = s_m.playedS;
+        out->stopLines = s_m.stopLines;
+        out->sourceOpens = s_m.sourceOpens;
+        out->releaseMs = s_m.releaseMs;
+        out->cutFrames = s_m.cutFrames;
+        out->ending = s_m.endingSeen;
         snprintf(out->lastStop, sizeof(out->lastStop), "%s", s_m.lastStop);
         snprintf(out->lastStart, sizeof(out->lastStart), "%s", s_m.lastStart);
         SDL_UnlockMutex(s_m.m);
@@ -894,4 +965,81 @@ void start_music_host_reset(void)
         SDL_DestroyMutex(s_m.m);
     }
     memset(&s_m, 0, sizeof(s_m));
+}
+
+/* --- the end in two steps (start_music.h) ------------------------------------------- */
+
+static void sdl_clear(void *s)
+{
+    SDL_ClearAudioStream((SDL_AudioStream *)s);
+}
+
+/* the game's start is next (START_EVENT_GAME_NEXT): the fade out begins
+   now, the worker closes the stream once it has played; the symbol and its
+   toggle gone (main thread) */
+static void game_next(void)
+{
+    SDL_LockMutex(s_m.m);
+    s_m.endingSeen = 1;
+    if (s_m.stateInited) {
+        start_music_state_ending(&s_m.st, now_ms());
+    }
+    SDL_BroadcastCondition(s_m.cv);
+    SDL_UnlockMutex(s_m.m);
+    update_hit(0);
+}
+
+/* n frames just put kept in the ring (oldest overwritten) */
+static void ring_keep(int16_t *ring, uint64_t *ringPut, const int16_t *frames, int n)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const size_t at = (size_t)((*ringPut + (uint64_t)i) % START_MUSIC_RING_FRAMES) * 2u;
+
+        ring[at] = frames[2 * i];
+        ring[at + 1] = frames[2 * i + 1];
+    }
+    *ringPut += (uint64_t)n;
+}
+
+/* The queue dropped and its first START_MUSIC_CUT_MS (the frames the
+   device takes next, from the ring) put again ramped from their gain to
+   silence, so the sound goes on from where the device is and fades in a few
+   ms.  The frames put (0: nothing was queued, or the output cannot drop its
+   queue: then it plays out). */
+static int cut_ramp(void *stream, const int16_t *ring, uint64_t ringPut, int pitch, int16_t *chunk)
+{
+    int q, n, i;
+
+    if (s_m.out->clear == NULL) {
+        return 0;
+    }
+    q = s_m.out->queued(stream);
+    if ((uint64_t)q > ringPut) {
+        q = (int)ringPut;
+    }
+    if (q > START_MUSIC_RING_FRAMES) {
+        q = START_MUSIC_RING_FRAMES;
+    }
+    n = (int)((double)pitch * START_MUSIC_CUT_MS / 1000.0 + 0.5);
+    if (n > q) {
+        n = q;
+    }
+    if (n > START_MUSIC_CHUNK_FRAMES) {
+        n = START_MUSIC_CHUNK_FRAMES;
+    }
+    s_m.out->clear(stream);
+    if (n <= 0) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        const size_t at =
+            (size_t)((ringPut - (uint64_t)q + (uint64_t)i) % START_MUSIC_RING_FRAMES) * 2u;
+
+        chunk[2 * i] = ring[at];
+        chunk[2 * i + 1] = ring[at + 1];
+    }
+    start_music_apply_gain(chunk, n, 1.0, 0.0);
+    return s_m.out->put(stream, chunk, n) == 0 ? n : 0;
 }

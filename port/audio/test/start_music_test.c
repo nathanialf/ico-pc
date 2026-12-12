@@ -22,6 +22,14 @@
  *             and On again mid-screen (no second delay), Off before it shows
  *             (nothing plays, the symbol shows), no sound possible (no
  *             symbol), hidden at gain 0 (done at once)
+ *   ending    the game's start next (start_music_state_ending) while it
+ *             plays: the fade out from where the gain is, then done for
+ *             good (a toggle On does not start it again, no symbol); before
+ *             the shown event: the screen stays silent; the release after
+ *             it (start_music_state_cut) has nothing to cut
+ *   cut       the release while it plays or fades: hidden, the gain to 0
+ *             over START_MUSIC_CUT_MS (not the fade's length), cut set;
+ *             while silent: done at once, nothing cut
  *   order     host_loop.c releases the music (start_music_release_for_game)
  *             before the game's ico_audio_host_init, and the release hook
  *             runs once set
@@ -377,6 +385,76 @@ static void test_state(void)
     CHECK(s.phase == SM_DONE && !start_music_state_streaming(&s));
 }
 
+static void test_ending_and_cut(void)
+{
+    StartMusicState s;
+    const double play = START_MUSIC_DELAY_MS + START_MUSIC_FADE_IN_MS; /* full gain from here */
+    double g;
+
+    /* the game's start next while it plays: a fade out of the full length */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    start_music_state_tick(&s, play + 100.0);
+    CHECK(s.phase == SM_PLAY);
+    start_music_state_ending(&s, play + 100.0);
+    CHECK(s.phase == SM_FADE_OUT && s.ending && !start_music_state_symbol(&s));
+    g = start_music_state_gain(&s, play + 100.0 + START_MUSIC_FADE_OUT_MS / 2);
+    CHECK(fabs(g - 0.5) < 1e-9);
+    start_music_state_tick(&s, play + 100.0 + START_MUSIC_FADE_OUT_MS);
+    CHECK(s.phase == SM_DONE && s.ended && !start_music_state_streaming(&s));
+    /* a toggle after it: the setting flips, nothing plays again */
+    CHECK(start_music_state_toggle(&s, play + 1000.0) == 0);
+    CHECK(start_music_state_toggle(&s, play + 1100.0) == 1);
+    start_music_state_tick(&s, play + 9000.0);
+    CHECK(s.phase == SM_DONE && !start_music_state_streaming(&s));
+    /* the release after it: nothing to cut */
+    CHECK(start_music_state_cut(&s, play + 9500.0) == 0);
+    CHECK(s.phase == SM_DONE && !s.cut && s.hidden);
+
+    /* the game's start next before the shown event: silent for good */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_ending(&s, 0.0);
+    CHECK(s.phase == SM_IDLE && s.ending);
+    start_music_state_shown(&s, 10.0);
+    start_music_state_tick(&s, 10.0 + START_MUSIC_DELAY_MS + 10.0);
+    CHECK(s.phase == SM_DONE && !start_music_state_streaming(&s) && !start_music_state_symbol(&s));
+
+    /* the release while it plays: cut over START_MUSIC_CUT_MS */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    start_music_state_tick(&s, play + 50.0);
+    CHECK(start_music_state_cut(&s, play + 50.0) == 1);
+    CHECK(s.cut && s.hidden && s.phase == SM_FADE_OUT);
+    g = start_music_state_gain(&s, play + 50.0 + START_MUSIC_CUT_MS / 2);
+    CHECK(fabs(g - 0.5) < 1e-9);
+    start_music_state_tick(&s, play + 50.0 + START_MUSIC_CUT_MS);
+    CHECK(s.phase == SM_DONE &&
+          start_music_state_gain(&s, play + 50.0 + START_MUSIC_CUT_MS) == 0.0);
+
+    /* the release during the early fade out: cut from where the gain is */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    start_music_state_tick(&s, play);
+    start_music_state_ending(&s, play);
+    CHECK(start_music_state_cut(&s, play + START_MUSIC_FADE_OUT_MS / 2) == 1);
+    g = start_music_state_gain(&s, play + START_MUSIC_FADE_OUT_MS / 2);
+    CHECK(fabs(g - 0.5) < 1e-9);
+    start_music_state_tick(&s, play + START_MUSIC_FADE_OUT_MS / 2 + START_MUSIC_CUT_MS);
+    CHECK(s.phase == SM_DONE);
+
+    /* the release while waiting (silent): done at once */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_shown(&s, 0.0);
+    CHECK(start_music_state_cut(&s, 10.0) == 0 && s.phase == SM_DONE && !s.cut);
+}
+
 static int s_hooked;
 
 static void hook(void)
@@ -421,6 +499,7 @@ int main(int argc, char **argv)
     test_blank_and_error();
     test_level();
     test_state();
+    test_ending_and_cut();
     test_order(argc > 1 ? argv[1] : ICO_HOST_LOOP_SRC);
     if (failures != 0) {
         printf("start_music: %d failure(s)\n", failures);

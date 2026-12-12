@@ -3,8 +3,9 @@
  *
  * The start-up screen's music wired to the program (start_music_host.h
  * start_music_wire_install): the track from the disc named early
- * (port/data/early_disc.h) on a mount of the worker's own (made and dropped
- * on the main thread: vfs.h), the setting in
+ * (port/data/early_disc.h) on a mount of the worker's own, or the game's
+ * own once it has mounted the same disc (made and dropped on the main
+ * thread: vfs.h), the setting in
  * config.toml, the volumes and device the environment carries from
  * [audio] (host_config.c ico_ini_export), as audio_host.c reads them.
  */
@@ -30,6 +31,7 @@ typedef struct DiscReader {
 typedef struct DiscMount {
     IcoVfs *vfs;
     int row;
+    int shared; /* the game's own mount: not unmounted here */
 } DiscMount;
 
 static void *disc_mount(void)
@@ -38,7 +40,7 @@ static void *disc_mount(void)
 
     if (m != NULL) {
         m->row = -1;
-        m->vfs = ico_early_disc_mount(&m->row);
+        m->vfs = ico_early_disc_mount(&m->row, &m->shared);
     }
     return m;
 }
@@ -48,7 +50,7 @@ static void disc_unmount(void *mounted)
     DiscMount *m = mounted;
 
     if (m != NULL) {
-        if (m->vfs != NULL) {
+        if (m->vfs != NULL && !m->shared) {
             ico_vfs_unmount(m->vfs);
         }
         free(m);

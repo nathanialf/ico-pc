@@ -52,16 +52,25 @@ int ico_early_disc_row(void)
     return __atomic_load_n(&s_row, __ATOMIC_ACQUIRE);
 }
 
-IcoVfs *ico_early_disc_mount(int *row)
+IcoVfs *ico_early_disc_mount(int *row, int *shared)
 {
     const int r = __atomic_load_n(&s_row, __ATOMIC_ACQUIRE);
     IcoVfs *vfs;
+    const char *game;
 
     if (row != NULL) {
         *row = r;
     }
+    if (shared != NULL) {
+        *shared = 0;
+    }
     if (r < 0) {
         return NULL;
+    }
+    game = ico_vfs_location(ico_vfs_disc());
+    if (game != NULL && strcmp(game, s_location) == 0 && shared != NULL) {
+        *shared = 1;
+        return ico_vfs_disc();
     }
     vfs = ends_o2r(s_location) ? ico_vfs_mount_archive(s_location)
                                : ico_vfs_mount(&ico_vfs_iso9660, s_location);

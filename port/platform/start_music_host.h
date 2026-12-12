@@ -12,7 +12,8 @@
  *
  *  - a worker thread at low priority opens the track (the disc's
  *    adpcmFile record of the region's save music row and the file in
- *    DATA.DF, on a mount of its own made and dropped on the main thread),
+ *    DATA.DF, on a mount of its own, or the game's own mount of the same
+ *    disc once it exists, made and dropped on the main thread),
  *    then decodes one sector at a time
  *    into a stream of its own on the audio device (SDL_OpenAudioDeviceStream
  *    at the track's rate, on [audio] device's device or the default),
@@ -41,13 +42,17 @@
  * layer's open (start_music_host_pads_to_game) they are closed and their
  * events left alone from then on.
  *
- * The release (start_music_release_for_game, host_loop.c right before the
- * game's ico_audio_host_init; also the screen's hidden event): the state
- * fades out (START_MUSIC_FADE_OUT_MS), the worker closes its stream after
- * the fade has played and ends, then SDL's audio subsystem is quit and the
- * filter removed, all before it returns (at most
- * START_MUSIC_RELEASE_WAIT_MS; a worker still blocked past that, on a disc
- * read or a device open that does not return, is left behind and logged:
+ * The end in two steps (start_music.h).  The screen's
+ * START_EVENT_GAME_NEXT: the state fades out (START_MUSIC_FADE_OUT_MS),
+ * the symbol goes, the worker closes its stream once the fade has played
+ * and ends.  The release (start_music_release_for_game, host_loop.c right
+ * before the game's ico_audio_host_init; also the screen's hidden event):
+ * a stream still sounding is cut (its queue dropped, START_MUSIC_CUT_MS of
+ * the same frames put back ramped to silence), the worker joined, SDL's
+ * audio subsystem quit and the filter removed, all before it returns, the
+ * time it took logged (at most START_MUSIC_RELEASE_WAIT_MS for the worker;
+ * one still blocked past that, on a disc read or a device open that does
+ * not return, is left behind and logged, SDL's audio left up under it:
  * SDL3 opens each stream as a logical device of its own, so the game's
  * open does not clash with it).
  */
@@ -68,6 +73,9 @@ struct SDL_Window;
 /* how far ahead the worker queues, and the frames it decodes at a time */
 #define START_MUSIC_QUEUE_MS 60
 #define START_MUSIC_CHUNK_FRAMES 512
+/* the frames put last kept for a cut's ramp: more than the queue holds at
+   96 kHz (START_MUSIC_QUEUE_MS plus a chunk) */
+#define START_MUSIC_RING_FRAMES 8192
 /* the most gamepads opened for the toggle, and touches tracked */
 #define START_MUSIC_PADS_MAX 8
 #define START_MUSIC_FINGERS_MAX 8
@@ -82,6 +90,9 @@ typedef struct StartMusicOutput {
     int (*queued)(void *s); /* frames queued, not yet played */
     int (*put)(void *s, const int16_t *frames, int n);
     void (*close)(void *s);
+    /* what is queued dropped (a cut, START_MUSIC_CUT_MS; NULL: the queue
+       plays out instead) */
+    void (*clear)(void *s);
 } StartMusicOutput;
 
 /* Where the track comes from (the disc by default; a test's own). */
@@ -131,6 +142,11 @@ typedef struct StartMusicHostStats {
     double playedS;      /* seconds of music queued in all */
     char lastStop[96];   /* the last stop line's reason */
     char lastStart[256]; /* the last start line */
+    int stopLines;       /* stop lines written (a session's, a failure's, no disc) */
+    int sourceOpens;     /* the source's open called (one a worker) */
+    double releaseMs;    /* how long start_music_release_for_game took */
+    int cutFrames;       /* frames of the cut's ramp put (0: no cut) */
+    int ending;          /* START_EVENT_GAME_NEXT seen */
 } StartMusicHostStats;
 
 void start_music_host_stats(StartMusicHostStats *out);

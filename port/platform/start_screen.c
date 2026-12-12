@@ -17,6 +17,8 @@ static const double k_seg_default_ms[START_SEG_COUNT] = {
 
 /* the first-start phases' shares of the data segment (the copy and the
    game's data are the long ones) */
+static void game_next_check(StartScreen *s); /* at the end */
+
 static const double k_data_share[START_DATA_PHASES] = {40.0, 2.0, 2.0, 16.0, 36.0, 4.0};
 
 /* the bar short of full while a planned segment is still open */
@@ -256,7 +258,7 @@ static void end_seg(StartScreen *s, int seg, uint64_t nowNs)
     g->endNs = nowNs;
 }
 
-void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
+static void begin_seg(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
 {
     StartSegState *g;
     int i;
@@ -293,6 +295,12 @@ void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
     g->beginNs = nowNs;
 }
 
+void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
+{
+    begin_seg(s, seg, total, nowNs);
+    game_next_check(s);
+}
+
 void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t total, uint64_t nowNs)
 {
     StartSegState *g;
@@ -310,6 +318,7 @@ void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t tota
         g->total = total;
     }
     g->done = done;
+    game_next_check(s);
 }
 
 void start_screen_data_phase(StartScreen *s, int phase, int pct, uint64_t nowNs)
@@ -340,6 +349,7 @@ void start_screen_end(StartScreen *s, int seg, uint64_t nowNs)
     if (seg >= 0 && seg < START_SEG_COUNT) {
         end_seg(s, seg, nowNs);
     }
+    game_next_check(s);
 }
 
 void start_screen_skip(StartScreen *s, int seg)
@@ -356,6 +366,7 @@ void start_screen_skip(StartScreen *s, int seg)
     (void)start_screen_fraction(s);
     g->skipped = 1;
     rebase(s);
+    game_next_check(s);
 }
 
 void start_screen_finish(StartScreen *s, uint64_t nowNs)
@@ -930,4 +941,28 @@ double start_screen_fade(StartFade *f, int havePic, uint32_t gen, uint64_t nowNs
         return 1.0;
     }
     return t * t * (3.0 - 2.0 * t);
+}
+
+/* --- the game's start next ---------------------------------------------------- */
+
+/* START_EVENT_GAME_NEXT once, when every planned segment before the game's
+   is over (ended, skipped or counted to its total) */
+static void game_next_check(StartScreen *s)
+{
+    int i;
+
+    if (s->gameNext || !s->open || s->finished) {
+        return;
+    }
+    for (i = 0; i < START_SEG_GAME; i++) {
+        const StartSegState *g = &s->seg[i];
+
+        if (g->planned && !g->skipped && !g->ended && !(g->total != 0 && g->done >= g->total)) {
+            return;
+        }
+    }
+    s->gameNext = 1;
+    if (s_listener != NULL) {
+        s_listener(START_EVENT_GAME_NEXT, s->mode, s_listenerUser);
+    }
 }

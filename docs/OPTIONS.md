@@ -450,8 +450,8 @@ A change takes effect the next time you start the game.
   On at first. You can also turn it off or on from that screen: tap or click
   the speaker at the top right, or press any button on a controller or the
   M key. The music plays once the game knows your disc, so not on the very
-  first start before the disc image is copied, and it fades out when the
-  game's own sound begins.
+  first start before the disc image is copied, and it fades out just before
+  the game starts.
 
 ## Controls
 

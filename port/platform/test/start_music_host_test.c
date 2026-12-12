@@ -18,20 +18,33 @@
  *             a gamepad button and its release taken, another key left
  *   mount     the source's mount made before each worker and dropped
  *             after it, both on the main thread (vfs.h), handed to its open
- *   release   start_music_release_for_game while it plays: back within
- *             START_MUSIC_RELEASE_WAIT_MS with the stream closed, then the
- *             audio subsystem down (the fake's log in that order), the
- *             worker ended and the filter off before it returns (the game's
- *             audio opens after: host_loop.c's order is start_music_test's);
- *             the M key left alone after it
+ *   release   start_music_release_for_game while it plays (no early fade):
+ *             the queue dropped once and START_MUSIC_CUT_MS of frames put
+ *             ramped to silence (the ramp's first frame at the playing
+ *             level, its last near 0), back within 50 ms with the stream
+ *             closed, then the audio subsystem down (the fake's log in that
+ *             order), the worker ended and the filter off before it returns
+ *             (the game's audio opens after: host_loop.c's order is
+ *             start_music_test's); the time it took kept; the M key left
+ *             alone after it
+ *   game next the screen's START_EVENT_GAME_NEXT (the pipeline set's last
+ *             step) while it plays: the symbol gone, the stream closed after
+ *             the fade out with the stop line "faded out: the game's start
+ *             is next", the worker ended on its own; the release after it
+ *             cuts nothing and takes under 20 ms
  *   no disc   shown and released with no disc named: nothing opened, the
  *             stop line "no disc"
- *   error     a track that cannot be read: nothing opened, the stop line
- *             "read error: ..."
+ *   error     a track that cannot be read (an image's early mount or read
+ *             that fails): nothing opened, the stop line "read error: ..."
+ *             once, the source opened once in all however many draws and
+ *             toggles follow, no second stop line at the release
+ *   midstream a read that fails while it plays: the stream closed, one
+ *             stop line, no worker started again (the source opened once),
+ *             no second stop line at the release
  *   off       the setting Off at the start: the symbol Off, nothing opened,
  *             the audio subsystem never brought up
  *
- * Exit status 0 when every check passes.  About 3 s (the real delay and
+ * Exit status 0 when every check passes.  About 6 s (the real delay and
  * fades).
  */
 #include <SDL3/SDL.h>
@@ -67,6 +80,9 @@ static struct {
     long long put;
     int peak;    /* the largest sample of the last put */
     int peakAll; /* since the last reset */
+    int clears;
+    int lastN, lastFirst, lastLast; /* the last put: frames, its first and last left sample */
+    int prevPeak;                   /* the largest sample of the put before the last */
 } s_out;
 
 static void out_log(const char *what)
@@ -136,7 +152,11 @@ static int fake_put(void *s, const int16_t *frames, int n)
     }
     SDL_LockMutex(s_out.m);
     s_out.put += n;
+    s_out.prevPeak = s_out.peak;
     s_out.peak = peak;
+    s_out.lastN = n;
+    s_out.lastFirst = n > 0 ? frames[0] : 0;
+    s_out.lastLast = n > 0 ? frames[2 * (n - 1)] : 0;
     if (peak > s_out.peakAll) {
         s_out.peakAll = peak;
     }
@@ -154,8 +174,24 @@ static void fake_close(void *s)
     out_log("close");
 }
 
-static const StartMusicOutput k_fake = {fake_up,     fake_down, fake_open,
-                                        fake_queued, fake_put,  fake_close};
+/* the queue dropped: what is not played yet is gone */
+static void fake_clear(void *s)
+{
+    long long played;
+
+    (void)s;
+    SDL_LockMutex(s_out.m);
+    played = (long long)((SDL_GetTicksNS() - s_out.startNs) * RATE / 1000000000ull);
+    if (s_out.put > played) {
+        s_out.put = played;
+    }
+    s_out.clears++;
+    SDL_UnlockMutex(s_out.m);
+    out_log("clear");
+}
+
+static const StartMusicOutput k_fake = {fake_up,  fake_down,  fake_open, fake_queued,
+                                        fake_put, fake_close, fake_clear};
 
 /* --- the fake track: every sample 16384 (nibble 4, shift 0) ---------------------- */
 
@@ -164,11 +200,14 @@ static const StartMusicOutput k_fake = {fake_up,     fake_down, fake_open,
 
 static uint8_t s_data[SECTORS * START_MUSIC_SECTOR];
 static int s_srcFail;
+static uint64_t s_srcFailAt; /* reads from this byte on fail (0: none) */
+static int s_srcReadFails;
 
 static int src_read(void *user, uint64_t off, void *dst, size_t n)
 {
     (void)user;
-    if (off + n > sizeof(s_data)) {
+    if (off + n > sizeof(s_data) || (s_srcFailAt != 0 && off + n > s_srcFailAt)) {
+        __atomic_add_fetch(&s_srcReadFails, 1, __ATOMIC_RELAXED);
         return -1;
     }
     memcpy(dst, s_data + off, n);
@@ -380,7 +419,10 @@ static void reset_all(void)
     s_out.nLog = 0;
     s_out.ups = s_out.downs = s_out.opens = s_out.closes = s_out.open = 0;
     s_out.peakAll = s_out.peak = 0;
+    s_out.clears = s_out.lastN = s_out.lastFirst = s_out.lastLast = 0;
     SDL_UnlockMutex(s_out.m);
+    s_srcFailAt = 0;
+    s_srcReadFails = 0;
     s_disc = 0;
     s_setting = 1;
     s_saved = -1;
@@ -489,12 +531,22 @@ static void test_play_toggle_release(void)
     t0 = SDL_GetTicksNS();
     start_music_release_for_game();
     ms = (double)(SDL_GetTicksNS() - t0) / 1e6;
-    printf("start_music_host: the release took %.0f ms\n", ms);
     start_music_host_stats(&st);
-    CHECK(ms <= START_MUSIC_RELEASE_WAIT_MS + 200.0);
+    printf("start_music_host: the release while it played took %.1f ms (kept %.1f ms), a cut "
+           "of %d frames from %d to %d\n",
+           ms, st.releaseMs, st.cutFrames, s_out.lastFirst, s_out.lastLast);
+    CHECK(ms <= 50.0 && st.releaseMs > 0.0 && st.releaseMs <= ms + 0.5);
+    CHECK(s_out.clears == 1);
+    CHECK(st.cutFrames == (int)(RATE * START_MUSIC_CUT_MS / 1000.0 + 0.5));
+    CHECK(s_out.lastN == st.cutFrames);
+    /* from the sound queued (at most the last chunk's level: the fade in
+       rises) down to near silence */
+    CHECK(s_out.lastFirst > s_out.prevPeak / 2 && s_out.lastFirst <= s_out.prevPeak &&
+          abs(s_out.lastLast) < 64);
     CHECK(st.released && !st.workerRunning && !st.filterOn && !st.streamOpen);
     CHECK(s_out.ups == 1 && s_out.downs == 1 && !s_out.open);
-    CHECK(s_out.nLog >= 2 && strcmp(s_out.log[s_out.nLog - 2], "close") == 0 &&
+    CHECK(s_out.nLog >= 3 && strcmp(s_out.log[s_out.nLog - 3], "clear") == 0 &&
+          strcmp(s_out.log[s_out.nLog - 2], "close") == 0 &&
           strcmp(s_out.log[s_out.nLog - 1], "down") == 0);
     CHECK(strstr(st.lastStop, "the game's sound starts") != NULL);
     CHECK(strstr(st.lastStart, "TEST.int (adpcmFile row 22 of TEST-DISC), 48000 Hz") != NULL);
@@ -509,6 +561,97 @@ static void test_play_toggle_release(void)
     /* the screen's hidden event after it: nothing more */
     start_screen_note_hidden(start_screen_main());
     CHECK(s_out.downs == 1);
+}
+
+static int fade_up(void)
+{
+    int p;
+
+    SDL_LockMutex(s_out.m);
+    p = s_out.peak;
+    SDL_UnlockMutex(s_out.m);
+    return p >= (int)(FULL * START_MUSIC_LEVEL) - 1;
+}
+
+static void test_game_next(void)
+{
+    StartMusicHostStats st;
+    StartSymbol sym;
+    Uint64 t0;
+    double ms;
+
+    reset_all();
+    s_disc = 1;
+    install();
+    start_screen_reset(start_screen_main(), START_MODE_START, 1u << START_SEG_PIPELINES, NULL,
+                       "vulkan");
+    start_screen_note_drawn(start_screen_main());
+    CHECK(draw_until(is_open, 3000));
+    CHECK(draw_until(fade_up, 2000)); /* at the full level */
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 3, 4, SDL_GetTicksNS());
+    start_music_host_stats(&st);
+    CHECK(!st.ending);
+    t0 = SDL_GetTicksNS();
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, SDL_GetTicksNS());
+    start_music_host_stats(&st);
+    CHECK(st.ending);
+    sym = draw();
+    CHECK(!sym.shown);
+    /* no draws from here (the desktop's tables and boot): the worker ends
+       on its own */
+    while (is_open() && SDL_GetTicksNS() - t0 < 2000000000ull) {
+        SDL_Delay(5);
+    }
+    ms = (double)(SDL_GetTicksNS() - t0) / 1e6;
+    printf("start_music_host: the game's start next, the stream closed after %.0f ms\n", ms);
+    CHECK(!is_open() && ms >= START_MUSIC_FADE_OUT_MS - 20.0 &&
+          ms < START_MUSIC_FADE_OUT_MS + START_MUSIC_QUEUE_MS + 200.0);
+    start_music_host_stats(&st);
+    CHECK(strcmp(st.lastStop, "faded out: the game's start is next") == 0 && st.stopLines == 1);
+    t0 = SDL_GetTicksNS();
+    start_music_release_for_game();
+    ms = (double)(SDL_GetTicksNS() - t0) / 1e6;
+    start_music_host_stats(&st);
+    printf("start_music_host: the release after the early fade took %.2f ms\n", ms);
+    CHECK(ms < 20.0 && st.cutFrames == 0 && s_out.clears == 0);
+    CHECK(st.released && !st.workerRunning && s_out.downs == 1 && st.stopLines == 1);
+}
+
+static void test_midstream(void)
+{
+    StartMusicHostStats st;
+    Uint64 t0;
+
+    reset_all();
+    s_disc = 1;
+    s_srcFailAt = (uint64_t)(SECTORS / 2) * START_MUSIC_SECTOR; /* the second read fails */
+    install();
+    start_screen_note_drawn(start_screen_main());
+    CHECK(draw_until(is_open, 3000));
+    t0 = SDL_GetTicksNS();
+    while (is_open() && SDL_GetTicksNS() - t0 < 2000000000ull) {
+        (void)draw();
+        SDL_Delay(5);
+    }
+    CHECK(!is_open());
+    /* draws and a toggle Off and On after it: no worker again */
+    CHECK(push_key(SDLK_M, 1) == 0);
+    CHECK(push_key(SDLK_M, 0) == 0);
+    (void)draw();
+    CHECK(push_key(SDLK_M, 1) == 0);
+    CHECK(push_key(SDLK_M, 0) == 0);
+    t0 = SDL_GetTicksNS();
+    while (SDL_GetTicksNS() - t0 < 100000000ull) {
+        (void)draw();
+        SDL_Delay(5);
+    }
+    start_music_host_stats(&st);
+    CHECK(strstr(st.lastStop, "read error") != NULL);
+    CHECK(st.sourceOpens == 1 && st.stopLines == 1 && s_out.opens == 1);
+    CHECK(__atomic_load_n(&s_srcReadFails, __ATOMIC_RELAXED) == 1);
+    start_music_release_for_game();
+    start_music_host_stats(&st);
+    CHECK(st.stopLines == 1 && s_out.ups == s_out.downs);
 }
 
 static void test_no_disc(void)
@@ -542,8 +685,21 @@ static void test_read_error(void)
     }
     start_music_host_stats(&st);
     CHECK(strstr(st.lastStop, "read error: DATA.DF has no TEST.int") != NULL);
+    /* toggled Off and On, more draws: not tried again */
+    CHECK(push_key(SDLK_M, 1) == 0);
+    CHECK(push_key(SDLK_M, 0) == 0);
+    (void)draw();
+    CHECK(push_key(SDLK_M, 1) == 0);
+    CHECK(push_key(SDLK_M, 0) == 0);
+    for (i = 0; i < 20; i++) {
+        (void)draw();
+        SDL_Delay(5);
+    }
+    start_music_host_stats(&st);
+    CHECK(st.sourceOpens == 1 && st.stopLines == 1);
     start_music_release_for_game();
-    CHECK(s_out.opens == 0 && s_out.ups == s_out.downs);
+    start_music_host_stats(&st);
+    CHECK(s_out.opens == 0 && s_out.ups == s_out.downs && st.stopLines == 1);
 }
 
 static void test_off(void)
@@ -573,8 +729,10 @@ int main(void)
     }
     s_out.m = SDL_CreateMutex();
     test_play_toggle_release();
+    test_game_next();
     test_no_disc();
     test_read_error();
+    test_midstream();
     test_off();
     start_music_host_reset();
     SDL_DestroyMutex(s_out.m);

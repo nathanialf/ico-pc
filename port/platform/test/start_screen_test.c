@@ -33,6 +33,11 @@
  *             taken, a second offer replacing an untaken one (no leak under
  *             asan), the generation moving, dropped
  *   listener  shown once at the first draw, hidden once at the close
+ *   game next START_EVENT_GAME_NEXT once a screen when every planned
+ *             segment before the game's is over: desktop at the pipeline
+ *             set's last step (not before), Android at "Starting the game"
+ *             (not at the pipelines' or the data's progress), a lazy start
+ *             at the self-tests' end after the pipelines' skip
  *   symbol    the music's speaker (start_symbol_rects): at 4:3, 16:9, 20:9,
  *             portrait and with insets, the On and Off pictures each inside
  *             the symbol box, lit cells differing (On's arcs at the right,
@@ -384,13 +389,13 @@ static void testPicture(void)
     CHECK(start_screen_picture(&g2) == NULL && g2 != g1);
 }
 
-static int s_events[3];
+static int s_events[4];
 
 static void listener(int event, int mode, void *user)
 {
     (void)mode;
     (void)user;
-    if (event >= 1 && event <= 2) {
+    if (event >= 1 && event <= 3) {
         s_events[event]++;
     }
 }
@@ -574,8 +579,55 @@ static void testFade(void)
     }
 }
 
+static void testGameNext(void)
+{
+    StartScreen *s = start_screen_main();
+    int i;
+
+    start_screen_set_listener(listener, NULL);
+    /* desktop: the self-tests, then the pipeline set to its last step */
+    s_events[START_EVENT_GAME_NEXT] = 0;
+    start_screen_reset(s, START_MODE_START, k_desktop, NULL, "vulkan");
+    start_screen_progress(s, START_SEG_SELFTESTS, 0, 2, MS(10));
+    start_screen_end(s, START_SEG_SELFTESTS, MS(20));
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 0);
+    for (i = 0; i < 10; i++) {
+        start_screen_progress(s, START_SEG_PIPELINES, (uint32_t)i, 10, MS(30 + i));
+    }
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 0); /* 9 of 10 */
+    start_screen_progress(s, START_SEG_PIPELINES, 10, 10, MS(50));
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 1);
+    start_screen_progress(s, START_SEG_PIPELINES, 10, 10, MS(60));
+    start_screen_end(s, START_SEG_PIPELINES, MS(70));
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 1); /* once */
+
+    /* Android: the pipelines, the data, then "Starting the game" */
+    s_events[START_EVENT_GAME_NEXT] = 0;
+    start_screen_reset(s, START_MODE_START, k_android, NULL, "vulkan");
+    start_screen_progress(s, START_SEG_SELFTESTS, 2, 2, MS(10));
+    start_screen_end(s, START_SEG_SELFTESTS, MS(20));
+    start_screen_progress(s, START_SEG_PIPELINES, 10, 10, MS(30));
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 0);
+    start_screen_progress(s, START_SEG_DATA, 0, 0, MS(40));
+    start_screen_data_phase(s, 0, 50, MS(50));
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 0);
+    start_screen_progress(s, START_SEG_GAME, 0, 0, MS(60));
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 1);
+
+    /* a lazy start: the pipelines skipped first, the self-tests after */
+    s_events[START_EVENT_GAME_NEXT] = 0;
+    start_screen_reset(s, START_MODE_START, k_desktop, NULL, "vulkan");
+    start_screen_skip(s, START_SEG_PIPELINES);
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 0);
+    start_screen_progress(s, START_SEG_SELFTESTS, 0, 2, MS(10));
+    start_screen_progress(s, START_SEG_SELFTESTS, 2, 2, MS(20));
+    CHECK(s_events[START_EVENT_GAME_NEXT] == 1);
+    start_screen_set_listener(NULL, NULL);
+}
+
 int main(void)
 {
+    testGameNext();
     testFade();
     testMaths();
     testRecord();
