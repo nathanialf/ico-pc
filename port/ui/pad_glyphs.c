@@ -15,7 +15,8 @@
  *   <style> (type) holding one to PG_MAX_RULES rules ".<class> { ... }"
  *   with fill (#rgb, #rrggbb, none or url(#<the gradient's id>)), stroke
  *   (#rgb, #rrggbb or none), stroke-width, stroke-miterlimit,
- *   stroke-linecap (butt, round or square) and paint-order; one to
+ *   stroke-linecap (butt, round or square), stroke-linejoin (miter, the
+ *   join drawn and SVG's default) and paint-order; one to
  *   PG_MAX_LAYERS <path>s (id, class naming a rule, which several paths
  *   may name, d, fill-rule nonzero or evenodd) whose data uses M L H V Q C
  *   Z in absolute and relative forms with implicit repeats, every subpath
@@ -278,6 +279,7 @@ static void atlasSweep(void);
 #define PG_LOG_LINE 1024
 static int pgPresent(int s, int g);
 static void pgSetPresent(int s, int g, int on);
+static int pgAbsent(int g); /* pad_glyphs_set_absent's (the file's end) */
 #if defined(__GNUC__)
 __attribute__((format(printf, 4, 5)))
 #endif
@@ -651,6 +653,12 @@ static int pgCss(PgPiece *pc, const char *p, const char *e, PgRule *rules, int *
                     ly->cap = PG_CAP_SQUARE;
                 } else {
                     return pgFail(pc, "the line cap is not butt, round or square");
+                }
+            } else if (nameIs(n0, nn, "stroke-linejoin")) {
+                /* the join drawn (pgStroke): miter up to the miter limit,
+                   bevel past it, which is SVG's "miter" */
+                if (!nameIs(v, vn, "miter")) {
+                    return pgFail(pc, "the line join is not miter");
                 }
             } else {
                 return pgFail(pc, "the style property \"%.*s\"", (int)(nn > 40 ? 40 : nn), n0);
@@ -1776,7 +1784,10 @@ static int capPoly(const PgLayer *ly, const float e[2], float ux, float uy, floa
    (or bevel past the miter limit); an open contour (a subpath without a
    close) has no segment back to its start and no join at its ends, its
    caps instead (capPoly; segScale: the pixels a unit its round caps are
-   stepped at) */
+   stepped at).  A contour of one point is not stroked: where SVG draws a
+   dot for a zero-length open subpath with round or square caps, this
+   draws nothing (no set or full-pull file has one: their ink boxes and
+   hashes, pad_glyphs_test) */
 static int strokePolys(const PgLayer *ly, const PgFlat *f, float sx, float sy, float segScale,
                        float W, float H, PgPolys *ps)
 {
@@ -2304,7 +2315,7 @@ int pad_glyphs_active(void)
 int pad_glyphs_has(int glyph)
 {
     return glyph >= 0 && glyph < PAD_GLYPHS_PIECES && pad_glyphs_active() &&
-           s_pg.piece[s_pg.style - 1][glyph].valid;
+           s_pg.piece[s_pg.style - 1][glyph].valid && !pgAbsent(glyph);
 }
 
 const char *pad_glyphs_style_name(int style)
@@ -3088,4 +3099,22 @@ static void pgAppend(char *line, size_t size, size_t *at, const char *fmt, ...)
     } else {
         line[*at] = '\0';
     }
+}
+
+/* the buttons the controller in use lacks (pad_glyphs_set_absent) */
+static unsigned s_absent;
+
+void pad_glyphs_set_absent(unsigned mask)
+{
+    s_absent = mask & ((1u << PAD_GLYPHS_PIECES) - 1u);
+}
+
+unsigned pad_glyphs_absent(void)
+{
+    return s_absent;
+}
+
+static int pgAbsent(int g)
+{
+    return g >= 0 && g < PAD_GLYPHS_PIECES && (s_absent >> g) & 1u;
 }

@@ -120,12 +120,13 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
             q->gpuNs = pace_rt_fill_gpu_ns(&s_pres.gpuHist);
         }
         q->slotAhead = p->slotAhead;
-        /* OpenGL's swap: its wait the GPU's on the picture before, which
+        /* OpenGL ES's swap: its wait the GPU's on the picture before, which
            the slot ahead plans (pace_policy.h PaceRtAsk.presentGpu) */
         q->presentGpu = rt_present_gpu();
-        /* the pipe's newer GPU end pulled back on OpenGL and OpenGL ES alone
-           (pace_policy.h PaceRtAsk.backendGl), not switched by the above */
-        q->backendGl = rhi_backend_is_gl(rhi_backend());
+        /* the pipe's newer GPU end pulled back on OpenGL ES alone
+           (pace_policy.h PaceRtAsk.backendGles), not switched by the above:
+           desktop OpenGL paces as every other backend, as before */
+        q->backendGles = rhi_backend() == RHI_BACKEND_OPENGL_ES;
         if (q->slotAhead) {
             q->gpuTypNs = pace_rt_typ_ns(&s_pres.stepEst.gpuTyp);
             q->gpuLongNs = s_pres.stepEst.gpuLongNs;
@@ -1548,11 +1549,11 @@ double window_block_game_fps(double sec)
 }
 
 /* The present's wait read as the GPU's (pace_policy.h PaceRtAsk.presentGpu):
-   the OpenGL library's two backends, OpenGL and OpenGL ES (rhi_backend_is_gl:
-   the reading was taken on desktop OpenGL alone at first, so the Pixel 4 XL's
-   OpenGL ES planned every further picture's reads after the picture before's
-   fence and showed 37 a second where its times allow 45.6), whose swap the
-   render thread makes inside its job, the driver
+   OpenGL ES alone, the backend it was proven on (the Pixel 4 XL: without it
+   the phone planned every further picture's reads after the picture before's
+   fence and showed 37 a second where its times allow 45.6); desktop OpenGL
+   reads its swap as the presents behind, as every other backend and as
+   before.  The render thread makes the swap inside its job, the driver
    holding it while the GPU has the picture before (the Pixel 4 XL's swaps
    took 10 to 70 ms where its GPU was the limit, 37 to 103 ms a picture; 0.6
    ms in play at 25 ms a picture), the wait the
@@ -1563,7 +1564,7 @@ static bool rt_present_gpu(void)
 {
     static int s_off = -1, s_said;
     const RhiBackendKind kind = rhi_backend();
-    const bool gl = rhi_backend_is_gl(kind);
+    const bool es = kind == RHI_BACKEND_OPENGL_ES;
 
     if (s_off < 0) {
         s_off = 0;
@@ -1575,13 +1576,13 @@ static bool rt_present_gpu(void)
         }
 #endif
     }
-    if (gl && !s_said) {
+    if (es && !s_said) {
         s_said = 1;
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
         if (s_off) {
             fprintf(stderr,
                     "window: step rule: ICO_PACE_GL_SWAP_GPU=0 (a release candidate's "
-                    "switch): OpenGL's swap's wait read as the presents behind, as "
+                    "switch): OpenGL ES's swap's wait read as the presents behind, as "
                     "before (half a refresh or more holds the further presents on the "
                     "paced path and plans the next reads after the picture before's "
                     "fence); the pipe's newer GPU end still pulled back at each idle ask\n");
@@ -1597,5 +1598,5 @@ static bool rt_present_gpu(void)
                     rhi_backend_kind_name(kind));
         }
     }
-    return gl && !s_off;
+    return es && !s_off;
 }

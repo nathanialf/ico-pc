@@ -71,8 +71,23 @@ int main(void)
               ico_pad_kind_name(ICO_PAD_KIND_COUNT)[0] == '?' && ico_pad_kind_name(-1)[0] == '?',
           "the kind names");
     /* the pictures Auto names (pad_glyphs.c kStyleName's words) */
-    static const char *const kPictures[ICO_PAD_KIND_COUNT] = {"PlayStation", "Xbox", "Nintendo",
-                                                              "GameCube", "Sideways Joy-Con"};
+    static const char *const kPictures[ICO_PAD_KIND_COUNT] = {
+        "PlayStation", "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con", "Sideways Joy-Con"};
+    /* an open pad's mapping: a single Joy-Con without shoulder buttons
+       (Android's SDL puts SL and SR on paddles) is the kind of its own,
+       every other type as by its type alone, shoulders or not */
+    for (int t = -1; t <= ICO_SDLPAD_COUNT; t++) {
+        const int joy = t == ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT ||
+                        t == ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_RIGHT;
+        CHECK(ico_pad_kind_of_sdl(t, 1) == ico_pad_kind_of_sdl_type(t),
+              "type %d with shoulders: its type's kind", t);
+        CHECK(ico_pad_kind_of_sdl(t, 0) ==
+                  (joy ? ICO_PAD_KIND_JOYCON_NO_SHOULDERS : ico_pad_kind_of_sdl_type(t)),
+              "type %d without shoulders: kind %d", t, ico_pad_kind_of_sdl(t, 0));
+    }
+    CHECK(ico_pad_kind_name(ICO_PAD_KIND_JOYCON_NO_SHOULDERS)[8] == 'w',
+          "the kind without shoulders named: %s",
+          ico_pad_kind_name(ICO_PAD_KIND_JOYCON_NO_SHOULDERS));
     for (int k = -1; k <= ICO_PAD_KIND_COUNT; k++) {
         const char *want = k >= 0 && k < ICO_PAD_KIND_COUNT ? kPictures[k] : "PlayStation";
         const char *got = ico_pad_kind_pictures_name(k);
@@ -117,8 +132,13 @@ int main(void)
                             "joycon_left");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_JOYCON && ico_pad_kind_changes() == 5,
           "a single Joy-Con: Joy-Con");
+    ico_input_note_pad_kind(ico_pad_kind_of_sdl(ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT, 0),
+                            "joycon_left");
+    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_JOYCON_NO_SHOULDERS &&
+              ico_pad_kind_changes() == 6,
+          "a single Joy-Con whose SL and SR are paddles: Joy-Con without shoulders");
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_GAMECUBE), "gamecube");
-    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_GAMECUBE && ico_pad_kind_changes() == 6,
+    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_GAMECUBE && ico_pad_kind_changes() == 7,
           "a GameCube controller: GameCube");
     ico_input_note_pad_kind(7, NULL);
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION, "a kind out of range");

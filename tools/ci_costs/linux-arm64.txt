@@ -1896,3 +1896,4 @@ rd_blind_tweenholdany 54.34  # estimate: BLIND2, never run in CI: 20.82 s local 
 rd_blind_tweenhold 24.64  # estimate: BLIND2, never run in CI: 9.44 s local (lavapipe, the validation layer, -j1, host load about 5) x 2.61
 rd_blind_v124pic 52.93  # estimate: BLIND2, never run in CI: 20.28 s local (lavapipe, the validation layer, -j1, host load about 5) x 2.61
 rd_record_check_vk 20.00  # estimate: FOGFIX, never run in CI: 8.4 s local (lavapipe, the validation layer, RelWithDebInfo), one fixture replayed 4 times on Vulkan with the in-play record check, taken as rd_gles_ab_record_check's 20 s
+rd_gl_lean_gles_paste_sabotage 11.00  # estimate: RFIX, rd_fog_selftest_test on OpenGL ES (llvmpipe) with the glow paste's self-test sabotaged, 10.9 s locally run alone (host load about 9), taken as is

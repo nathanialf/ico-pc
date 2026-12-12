@@ -1591,17 +1591,19 @@ typedef struct PaceRtAsk {
                            (rd_thread_slot_ahead_on): its end the later of its reads' and the
                            GPU's end of the picture before it (the idle ask) */
     /* The present's wait is the GPU's back-pressure on the picture before
-       (OpenGL's swap: window_present.c rt_ask), the wait the slot ahead's
+       (OpenGL ES's swap: window_present.c rt_ask; false on every other
+       backend, desktop OpenGL among them), the wait the slot ahead's
        plan holds already (the job's end at the GPU's end of the newer
        picture, gpuDoneNs[1]): with slotAhead, neither PACE_RT_BEHIND nor the
        fence before (pace_rt_pipe_behind) is read from it */
     bool presentGpu;
-    /* The backend is OpenGL or OpenGL ES (rhi_backend_is_gl: window_present.c
+    /* The backend is OpenGL ES (RHI_BACKEND_OPENGL_ES: window_present.c
        rt_ask), whatever the release candidate's switch for presentGpu says:
-       the pipe's newer GPU end is pulled back on these alone
-       (pace_rt_pipe_cap_ns).  Direct3D 11 and Vulkan with the submit thread
-       off have no submit thread either, and pace with that end as before */
-    bool backendGl;
+       the pipe's newer GPU end is pulled back there alone
+       (pace_rt_pipe_cap_ns), the backend it was proven on (the Pixel 4 XL).
+       Desktop OpenGL, Direct3D 11 and Vulkan with the submit thread off
+       have no submit thread either, and pace with that end as before */
+    bool backendGles;
 } PaceRtAsk;
 
 /* When the reads of a picture handed over at postNs end (the pipeline p
@@ -1928,11 +1930,11 @@ uint64_t pace_rt_gpu_long(uint64_t estNs, uint64_t sampleNs);
  *     picture whose slot the next picture takes (gpuDoneNs[0]) was then,
  *     and the picture after it (gpuDoneNs[1]) ends at least q->gpuNs later;
  *     not byFence: that GPU end was no later than then;
- *   - on OpenGL and OpenGL ES (q->backendGl) with the slot ahead and no
- *     submit thread (q->submitOn false: the render thread hands each
- *     picture to the GPU and presents it inside its own job; Direct3D 11 and
- *     Vulkan with the submit thread off, the same shape, keep the newer end
- *     as it was), the newer picture (gpuDoneNs[1]) went to the GPU before
+ *   - on OpenGL ES (q->backendGles) with the slot ahead and no submit
+ *     thread (q->submitOn false: the render thread hands each picture to
+ *     the GPU and presents it inside its own job; desktop OpenGL, Direct3D
+ *     11 and Vulkan with the submit thread off, the same shape, keep the
+ *     newer end as it was), the newer picture (gpuDoneNs[1]) went to the GPU before
  *     the job ended and the older one was done by then: it ends no later
  *     than the GPU's longest picture lately (q->gpuLongNs, at least
  *     q->gpuNs) after that end, and is pulled back to it
