@@ -830,12 +830,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   reason, their
   set incomplete and refused as the style in force, a set broken while in force falling back to
   PlayStation, the files back after; the atlas the menus upload (`pad_glyphs_atlas_cpu`) at 48
-  rows with every piece inked, an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
+  rows with every piece the Xbox set ships inked (no Select), an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
   alone with its cell clear and the rest kept, a Cross raster failed dropping the atlas; the raster
   range 1 to 256 rows; the Xbox, Nintendo and Wii Classic pieces' texels at 24 and 96 rows as
   before the reader took gradients and more paths (their hashes, before and after the tests that
-  load other files); the added sets (GameCube, Sideways Joy-Con, Ouya, Dreamcast, First Xbox,
-  PSP/Vita, Wii Remote + Nunchuk) at 24 and 96 rows: an inked cell for every shipped piece within
+  load other files), and the Wii Classic Controller Pro's eight with the hashes the Wii Classic
+  files had before its L1 and R1 became the pressed L and R; the contributor's corrections of 12 December 2026 (`testCorrections`, 24 and 96 rows):
+  the Wii Classic L1 and R1 byte for byte the full-pull pictures, the Pro's L1 and R1 the Nintendo
+  L and R and its other six the Wii Classic files, the Dreamcast's L2 and R2 the Nintendo L1 and
+  R1, its L1 and R1 not those (its C and Z), its D on Select a capital with a fit of its own and
+  the only Select piece of any set, the Ouya's L1 .. R3 the Xbox files; the added sets (GameCube,
+  Sideways Joy-Con, Ouya, Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic
+  Controller Pro) at 24 and 96 rows: an inked cell for every shipped piece within
   0x80 and none for the rest, each place's file by its colour, the Joy-Con's lit dot, PSP/Vita in
   force drawing L1 and R1 only; four paths on three rules painted in order, open strokes with
   `butt`, `square` and `round` caps (their ink boxes and corners), two open subpaths, and the

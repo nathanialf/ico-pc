@@ -1,0 +1,10 @@
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+	<style>
+		.s0 { fill: #ffffff;stroke: #000000;paint-order:stroke fill markers;stroke-miterlimit:100;stroke-width: 4 } 
+	</style>
+	<g id="dreamcast">
+		<path id="C" class="s0" d="m20.59 8.52c-0.4-4.11-3.8-6.49-8.11-6.52-5.72 0-9.14 4.55-9.14 10 0 5.45 3.42 10 9.14 10 4.63 0 7.87-3.16 8.13-7.73h-3.26c-0.27 2.78-1.9 5-4.87 5-4.09 0-5.8-3.61-5.8-7.27 0-3.66 1.71-7.27 5.8-7.27 2.79 0 4.2 1.6 4.76 3.79z"/>
+	</g>
+	<g id="(og) xbox">
+	</g>
+</svg>

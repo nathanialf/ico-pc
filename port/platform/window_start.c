@@ -6,12 +6,12 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "host_config.h" /* ico_host_logs_dir, ico_path_join */
-#include "host_fs.h"     /* ico_fopen */
+#include "host_config.h"     /* ico_host_logs_dir, ico_path_join */
+#include "host_fs.h"         /* ico_fopen */
+#include "start_lettering.h" /* port/ui: the lines in the white menu lettering */
+#include "start_letters.h"   /* start_letters_screen_over */
 #include "start_screen.h"
-
-/* the Android line under the others where the player can stop */
-#define START_BACK_LINE "Press Back to stop (you can start again later)"
+#include "strings.h" /* port/ui: Android's "Press Back to stop" (UI_STR_START_BACK) */
 
 /* file statics at the end of the file's data */
 static struct {
@@ -81,6 +81,7 @@ void window_start_begin(const char *backend)
     record_read(&s_ws.prev);
     start_screen_reset(s, START_MODE_START, plan, &s_ws.prev, s_ws.backend);
     s_ws.begun = 1;
+    start_screen_set_line_drawer(ui_start_line_draw, NULL); /* the lines in the white lettering */
     text[0] = '\0';
     for (i = 0; i < START_SEG_COUNT && n < sizeof(text); i++) {
         n += (size_t)snprintf(text + n, sizeof(text) - n, "%s%s %.2f s", i ? ", " : "",
@@ -143,7 +144,11 @@ void window_start_finish(void)
                         "a slow one)";
     const int drawn = s->drawn;
 
+    /* the letters' worker (start_letters.h): a picture still being made is
+       dropped, not offered, whether the screen showed or not */
+    start_letters_screen_over();
     if (!window_start_open()) {
+        start_screen_drop_picture(); /* one offered to a start with no screen */
         return;
     }
     start_screen_finish(s, now_ns());
@@ -157,6 +162,7 @@ void window_start_finish(void)
     start_screen_note_hidden(s);
     start_screen_drop_picture();
     start_screen_draw_forget();
+    start_screen_set_line_drawer(NULL, NULL); /* a change's lines: the plain text */
 }
 
 void window_start_change_open(const char *title, unsigned planMask)
@@ -215,6 +221,7 @@ void window_start_view(StartView *v, SDL_Window *w, const char *title, const cha
 
     memset(v, 0, sizeof(*v));
     insets_of(w, &v->insets);
+    v->nowNs = now_ns(); /* the fade from the word to the letters */
     if (s->open && !s->finished) {
         v->mode = s->mode;
         v->fraction = start_screen_fraction(s);
@@ -233,7 +240,7 @@ void window_start_view(StartView *v, SDL_Window *w, const char *title, const cha
     }
 #ifdef __ANDROID__
     if (allowCancel && v->nLines > 0 && v->nLines < START_SCREEN_LINES_MAX) {
-        v->lines[v->nLines++] = START_BACK_LINE;
+        v->lines[v->nLines++] = ui_str(UI_STR_START_BACK);
     }
 #else
     (void)allowCancel;

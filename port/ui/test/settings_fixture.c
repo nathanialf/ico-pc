@@ -33,7 +33,9 @@ LtProp texLayout[LT_GAME_LAYOUT_COUNT_MAX];
 
 LtProperty texProperty[LT_GAME_PROPERTY_COUNT_MAX];
 
-TexRec texFile[1];
+/* the texture files the glyph rows name in settings_render's touch check
+   (settings_photo_test.c testTouchDiscCopy sets 22 and 23) */
+TexRec texFile[32];
 
 const StgPre stageData[110];
 

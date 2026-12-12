@@ -331,6 +331,29 @@ int start_screen_symbol_hit(const StartLayout *L, double x, double y);
    staircase of overlapping squares.  The count (written up to max). */
 int start_symbol_rects(const StartRectI *box, int on, StartRect *out, int max);
 
+/* --- the fade from the word to the picture ---------------------------------- */
+/* The picture's weight over START_PICTURE_FADE_NS from the first draw that
+   has it, the word's 1 minus it (both drawers: the renderer's blends them,
+   the shaderless OpenGL screen scales both over black and adds them) */
+#define START_PICTURE_FADE_NS 300000000ull
+
+typedef struct StartFade {
+    int known;     /* gen holds the picture last seen */
+    uint32_t gen;  /* its generation (start_screen_picture) */
+    int wordShown; /* the word was drawn since the last picture shown whole */
+    int fading;    /* a fade is running since `since` */
+    uint64_t since;
+} StartFade;
+
+/* At a draw at nowNs: the picture's weight, 0 (the word alone) to 1 (the
+   picture alone).  havePic: a picture of generation gen is in force.  With
+   none: 0, and the word counts as shown.  A picture new at a draw (another
+   generation) after the word was shown fades in from that draw, smoothly
+   (3t^2 - 2t^3 of the time's share); one there at the screen's first draw,
+   or replacing a picture shown whole, shows at once.  A drawer that has no
+   clock passes nowNs 0: no fade. */
+double start_screen_fade(StartFade *f, int havePic, uint32_t gen, uint64_t nowNs);
+
 #ifdef __cplusplus
 }
 #endif

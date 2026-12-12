@@ -5,6 +5,9 @@
  */
 #include "strings.h"
 
+/* the table keeps the layout it was formatted in: a reworded entry's length
+   flips clang-format between two layouts of the whole table */
+/* clang-format off */
 const char *const ui_strings_es[UI_STR_COUNT] =
     {
         [UI_STR_NONE] = "",
@@ -696,9 +699,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "Esta imagen de disco necesita %llu,%llu GB libres en %s; hay %llu,%llu GB libres.\nLibera espacio (aplicaciones, vídeos o descargas que ya no necesites) y vuelve a iniciar el juego.",
         [UI_STR_ISO_COPY_FAILED] =
             "No se pudo copiar la imagen de disco en %s.\nComprueba que haya unos %llu,%llu GB libres y que el archivo siga ahí, y vuelve a iniciar el juego. El registro indica el motivo.",
-        [UI_STR_ISO_COPYING] = "Copiando la imagen de disco en la aplicación",
-        [UI_STR_ISO_COPYING_LONG] =
-            "Copiando la imagen de disco en la aplicación. Es una imagen grande: tardará unos minutos",
+        [UI_STR_ISO_COPYING] = "Copiando la imagen de disco",
+        [UI_STR_ISO_COPYING_LONG] = "Tardará unos minutos",
         [UI_STR_SECTION_CHAINS] = "Cadenas",
         [UI_STR_SECTION_SHADOWS] = "Sombras",
         [UI_STR_SECTION_CUTSCENES] = "Escenas",
@@ -951,7 +953,13 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_REMAP_ACH_PAGE] = ("Página de logros"),
         [UI_STR_GRAPHICS_RESTART_REFUSED] =
             ("Cambiar el renderizador reinicia el juego y este momento no se puede guardar. Cámbialo desde la pantalla de título."),
+        [UI_STR_START_PICK] = "Elige tu imagen de disco de ICO",
+        [UI_STR_START_PICK_FILES] = "Un archivo .iso, .chd o .bin",
+        [UI_STR_START_CHECKING] = "Comprobando la imagen de disco",
+        [UI_STR_START_PREPARING] = "Preparando el juego",
+        [UI_STR_START_BACK] = "Pulsa Atrás para detener",
         [UI_STR_OPT_START_MUSIC] = ("Música mientras el juego se prepara"),
         [UI_STR_START_MUSIC_NOTE] =
             ("Música suave mientras el juego se prepara. Toca el altavoz de arriba a la derecha o pulsa un botón o M para apagarla o encenderla."),
 };
+/* clang-format on */

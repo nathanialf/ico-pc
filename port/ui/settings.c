@@ -3623,6 +3623,9 @@ static int buildStats(void)
             return -1;
         }
         P(s_statLabel[i])->defaultMask = P(s_statValue[i])->defaultMask = 1;
+        /* light letters without the outline: the backdrop sets them off */
+        lt_ext_set_rim(s_statLabel[i], UI_RIM_NONE);
+        lt_ext_set_rim(s_statValue[i], UI_RIM_NONE);
         last = s_statValue[i];
     }
     s_statsBuilt = 1;

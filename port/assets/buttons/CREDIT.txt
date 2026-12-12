@@ -12,14 +12,20 @@ by the PlayStation 2 button whose place each one takes:
   nintendo/     cross B, circle A, square Y, triangle X,
                 l1 L, r1 R, l2 ZL, r2 ZR, l3 LS, r3 RS
   wii_classic/  cross b, circle a, square y, triangle x,
-                l1 L, r1 R, l2 Zl, r2 Zr
+                l1 pressed L, r1 pressed R (the same files as stages/
+                l_full and r_full), l2 Zl, r2 Zr
                 (no l3 or r3: that controller has no stick buttons)
 
 The LS and RS pictures (l3.svg, r3.svg, the same two files in xbox/ and
 nintendo/) were added in November 2026 from the same issue. The Wii
 Classic Controller's l2 and r2 were the ZL and ZR files until the
 contributor's lowercase Zl and Zr (drawn 22 November 2026) replaced them
-in December 2026.
+in December 2026. Its l1 and r1 were the L and R files until the
+contributor's correction of 12 December 2026 (the Classic Controller's L
+and R are analog triggers that click at the end of their pull, as the
+GameCube controller's, so they take the pressed L and R pictures); the
+L and R files moved to the Wii Classic Controller Pro set below, whose
+shoulder buttons are all digital.
 
 From the same issue (December 2026), sets for more controllers, each with
 the files its controller has a picture for; a button a set has no file
@@ -31,14 +37,25 @@ for shows the PlayStation picture (the word, for L3 and R3):
   joycon/       a single Joy-Con held sideways: cross, circle, square,
                 triangle the four dots with the bottom, right, left or
                 top one lit, l1 SL, r1 SR, l3 the stick button
-  ouya/         cross O, circle A, square U, triangle Y
-  dreamcast/    cross A, circle B, square X, triangle Y
+  ouya/         cross O, circle A, square U, triangle Y, l1 LB, r1 RB,
+                l2 LT, r2 RT, l3 LS, r3 RS (the Xbox set's files: the
+                same shoulder and stick layout)
+  dreamcast/    cross A, circle B, square X, triangle Y, l1 C, r1 Z,
+                l2 L, r2 R (the Nintendo set's l1 and r1 files), select D
   first_xbox/   cross A, circle B, square X, triangle Y (the Xbox set's
                 files), l1 White, r1 Black, l2 LT, r2 RT, l3 LS, r3 RS
                 (the Xbox set's files)
   psp_vita/     l1 L, r1 R
   wii_remote/   a Wii Remote with a Nunchuk: cross A, circle B, square 1,
                 triangle 2, l1 C, l2 Z (the Nunchuk's)
+  wii_classic_pro/
+                the Wii Classic Controller Pro: cross b, circle a, square y,
+                triangle x, l1 L, r1 R, l2 Zl, r2 Zr (the Wii Classic
+                Controller's files with the plain L and R)
+
+The Ouya's shoulders and sticks, the Dreamcast's C, Z, L, R and D and the
+two Wii Classic Controller sets' shoulders follow the contributor's
+corrections of 12 December 2026 in the same issue.
 
   stages/       l_full, r_full: the pictures of a trigger pulled all the
                 way (L2 and R2 at their full-pull stage), on any controller

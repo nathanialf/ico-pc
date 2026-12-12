@@ -2022,7 +2022,15 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   are prepared. Lines the player must act on or wait for knowingly (the first start's picker
   prompt, the copy and the check of the disc image, Android's "Press Back to stop" where stopping
   is allowed and other lines show, OpenGL's line for a compile over 2 s) go in the text block under
-  the centre, through a line drawer a caller can replace (`start_screen_set_line_drawer`).
+  the centre, through a line drawer a caller can replace (`start_screen_set_line_drawer`: each
+  line's box middle, the layout's size and the box's width, the drawer fits its own lettering).
+  While the start's screen is open `window_start.c` sets `ui_start_line_draw`
+  (`port/ui/start_lettering.c`): the lines in the menus' lettering in white with a white band
+  (docs/port/UI.md, "The menus' look"), at the layout's capital height, shrunk only to fit the
+  box (ctest `start_lettering` holds every language's first-start lines to at least 85 % at 16:9,
+  20:9 and 4:3); the change screens and OpenGL's shaderless screen keep their plain text. The
+  first start's lines are short (`UI_STR_START_*`, `UI_STR_ISO_COPYING*`): the picker covers most
+  of the screen, and the list of discs stays in the box shown when no image is chosen.
 - **Geometry** (named constants in `start_screen.h`): the bar 80 % of the surface's width (never
   past the safe area's sides less 8 px), 0.9 % of the surface's smaller side high and at least 2 px,
   its bottom 6 % of that side above the safe area's bottom inset; the centre box half the safe
@@ -2071,6 +2079,55 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   Off's slash over a black band that cuts it out of the speaker); OpenGL's shaderless screen as
   rectangles on a 16 x 16 grid (`start_symbol_rects`: the arcs as bars set back above and below,
   the slash as a staircase of overlapping squares), each scaled to the level.
+- **The title letters** (`port/platform/start_letters.h`; `start_letters.c` the worker,
+  `start_letters_pack.c`, `start_letters_disc.c`, `start_letters_parse.c`, `start_letters_draw.c`).
+  Drawn from the disc at start, never shipped: a worker thread on a mount of its own (the archive
+  or image reopened, so the game's own reads never wait for it) names the title's pack from the
+  boot ELF's stage table (`stageData[stage_title].dataFile` through the table loader's descriptor
+  set, `ico_tables_peek` in `port/data/tables.c`; no offset or file name of a disc in the code),
+  reads `I.p2o`, `C.p2o` and `O.p2o` from it (else from the first folder of `DATA.DF` holding all
+  three, logged as "index"), places each by the last key of its node in the pack's `.bga` files
+  (translation and scale through the parents; the settled turn is logged, not applied), decodes the
+  textures the models name with the texture export's readers (`texpack_walk_tim2`,
+  `rdtex_decode`), and draws the triangles on the CPU: an orthographic front view (x right, y up),
+  coverage from the UI font's rasteriser (`ui__raster_polys`, antialiased, overlaps united), each
+  pixel's colour the texel times the vertex colour over 128 (the game's modulate), the strips in
+  the game's own order for the five logo strips it reorders (`pac_HostStripOrder`). The logo is
+  drawn additively over black in the game, so the picture is straight alpha with alpha the
+  coverage times the brightest channel and the colour divided by it: the same look over black, no
+  glow, backdrop or shadow. Size: the centre box of a 3840 x 2160 surface's layout fitted to the
+  letters with 2 % padding, at most 1024 x 512 (`START_LETTERS_MAX_W`, `_MAX_H`); the drawers scale
+  it to the box. The front view is a choice, not the title's camera: the title's own camera is not
+  read, and the picture has not been compared with the game's title.
+  - **Cache:** `<user folder>/icon/letters-<disc id>.bin` beside the app icon files (header
+    `ICOLTRS1`, the picture version `START_LETTERS_VERSION`, a hash of the size rule's constants,
+    the disc id, the size, an XXH3-64 of the pixels). Read first on the worker; one of another disc,
+    version or size rule, or damaged, is ignored, the disc read again and the file rewritten.
+  - **When:** on Android before the window and the graphics preparation when that disc's game data
+    is already set up (the disc this start will play, as the mount chooses it), so an update's
+    first start shows the letters; on every build after the mount otherwise (a first start with no
+    game data yet shows the word until the copy is done and the letters are drawn). Nothing waits
+    for it. The picture is offered through `start_screen_offer_picture`; one finished after the
+    screen is over is dropped. The run's end asks the worker to stop and joins it.
+  - **Fade:** from the word to the picture over `START_PICTURE_FADE_NS` (300 ms, smoothstep) from
+    the first draw that has a new picture after the word was drawn (`start_screen_fade`, keyed on
+    the picture's generation); a picture there from the first draw, or replacing one shown whole,
+    shows at once. The renderer blends the word at the other share over the picture; OpenGL's
+    screen dims the word's rectangles and adds the picture over them.
+  - **OpenGL's screen** draws the picture with one textured quad of its own two separable programs
+    (not of the renderer's set, so the shader count and the bar do not include them), placed by
+    the viewport, added at the fade's weight through the blend constant, the backend's state
+    returned to its defaults after (`gl_cmd_backend_draw`). A program that does not build, or no
+    indexed blend, keeps the block word for good, logged once.
+  - **Lines:** one on success, `window: start-up screen: the title letters from the disc (<w>x<h>,
+    <n> pixels lit; models in <pack>, the title pack; <k> of 3 placed by the title's animation,
+    settled turn up to <d> degrees not applied; <t> ms; kept for the next start)` or `... from the
+    cache (<w>x<h>, <path>; <t> ms)`; any failure one line naming the step (`disc`, `pack`,
+    `models`, `textures`, `drawing`, `stopped`, `worker`) and why, ending "the word ICO stays".
+    OpenGL's screen adds `start screen: the title letters drawn (...)` at its first draw of them.
+  - **Discs:** every row of `config/regions.txt` goes the same way. A disc whose title stage names
+    no pack in `DATA.DF`, or whose packs hold no `I.p2o`, `C.p2o` and `O.p2o`, gets the word and the
+    failure line; which discs do is not checked here (no disc is read by the tests in CI).
 - **Desktop's first-run window** (`main_host.c` `progress_ui_*`): a small SDL 2D renderer window
   (640 x 360) before the game's window and renderer exist; it draws the same layout's bar and block
   letters "ICO" with `SDL_RenderFillRect`, its bar the data phases' fraction, the phase and its
@@ -2083,11 +2140,18 @@ default (the record is another graphics API's)`) when the start opens, and at it
 (weight 8.00 s), data not run, game not run; drawn 31 times; the times written for the next start`
 (or `not written (the screen was not drawn: ...)`). Tests: `start_screen` (the maths, the record,
 the layouts at 4:3, 16:9, 20:9, portrait and with insets, the rectangles, the picture hand-over,
-the events, the symbol's pictures inside its box with On and Off different, its hit rectangle at
-several sizes, its source and brightness), `start_symbol_draw` (the renderer's symbol on the CPU)
-and `start_screen_present` (the renderer's drawer through `rd_present_blank` on
-lavapipe: the bar where the layout says, the word or the picture in the centre, a line, a
-change's title, nothing else lit).
+the events, the fade's ramp, the symbol's pictures inside its box with On and Off different, its
+hit rectangle at several sizes, its source and brightness), `start_symbol_draw` (the renderer's
+symbol on the CPU) and `start_screen_present` (the renderer's drawer through `rd_present_blank` on
+lavapipe: the bar where the layout says, the word or the picture in the centre, a picture offered
+from another thread, the fade half way and at its end, a line, a change's title, nothing else
+lit); `start_letters` (synthetic model and placement files parsed, the
+picture's size, centring, edges, alpha and texture, the cache's rules) and `start_letters_disc_<disc>`
+(the whole read of that disc without the game's strip order: a picture, or a failure naming its
+step; the European disc must give one; 77 without the image). `rd_mesh_test <image> --only
+letters_disc` draws the picture with the game's strip order; `ICO_START_LETTERS_PNG=<file>` writes
+it, `ICO_START_LETTERS_PACK=<pack>` names the title's pack (`start_letters_test --title-pack
+<image> <disc>` prints it), else the first folder holding the three models.
 
 ## Window lifecycle
 

@@ -462,78 +462,95 @@ const IcoTableSet *ico_tables_loaded_set(void)
     return loaded_set;
 }
 
-int ico_tables_ee_record(const IcoTableSet *set, const uint8_t *elf, size_t size, IcoTableId id,
-                         uint32_t index, uint8_t *out, size_t outsz, char *err, size_t errsz)
+const uint8_t *ico_tables_peek(const IcoTableSet *set, const uint8_t *elf, size_t size,
+                               IcoTableId id, uint32_t index, const IcoTableRecord **rec, char *err,
+                               size_t errsz)
 {
     Section secs[3];
-    const IcoTableRow *row = NULL;
-    const uint8_t *b;
-    uint32_t r, ee;
+    uint32_t r;
 
     if (set == NULL) {
         snprintf(err, errsz, "tables: no descriptor set to read with");
-        return -1;
+        return NULL;
     }
     if (find_sections(set, elf, size, secs, err, errsz) != 0) {
-        return -1;
+        return NULL;
     }
-    for (r = 0; r < set->row_count && row == NULL; r++) {
-        if (set->rows[r].id == (uint32_t)id && set->rows[r].record != NULL) {
-            row = &set->rows[r];
+    for (r = 0; r < set->row_count; r++) {
+        const IcoTableRow *row = &set->rows[r];
+        const uint8_t *b;
+
+        if (row->id != (uint32_t)id || row->record == NULL) {
+            continue;
         }
+        b = row_bytes(row, secs);
+        if (b == NULL || ico_tables_crc32(b, row->ee_hi - row->ee_lo) != row->crc32) {
+            wrong_disc(set, err, errsz, row->member);
+            return NULL;
+        }
+        if (index >= row->count ||
+            (uint64_t)row->start + ((uint64_t)index + 1u) * row->record->ee_size >
+                row->ee_hi - row->ee_lo) {
+            snprintf(err, errsz, "tables: %s has no record %u (%u records)", row->member,
+                     (unsigned)index, (unsigned)row->count);
+            return NULL;
+        }
+        if (rec != NULL) {
+            *rec = row->record;
+        }
+        return b + row->start + (size_t)index * row->record->ee_size;
     }
-    if (row == NULL) {
-        snprintf(err, errsz, "tables: %s's set has no table %u", set->disc_id, (unsigned)id);
-        return -1;
-    }
-    b = row_bytes(row, secs);
-    if (b == NULL || ico_tables_crc32(b, row->ee_hi - row->ee_lo) != row->crc32) {
-        wrong_disc(set, err, errsz, row->member);
-        return -1;
-    }
-    ee = row->record->ee_size;
-    if (index >= row->count ||
-        (uint64_t)row->start + (uint64_t)(index + 1) * ee > (uint64_t)(row->ee_hi - row->ee_lo)) {
-        snprintf(err, errsz, "tables: %s has %u records, not record %u", row->member,
-                 (unsigned)row->count, (unsigned)index);
-        return -1;
-    }
-    if (outsz < ee) {
-        snprintf(err, errsz, "tables: %s's records are %u bytes", row->member, (unsigned)ee);
-        return -1;
-    }
-    memcpy(out, b + row->start + (size_t)index * ee, ee);
-    return (int)ee;
+    snprintf(err, errsz, "tables: %s's set has no table %u", set->disc_id, (unsigned)id);
+    return NULL;
 }
 
-int ico_tables_ee_record_vfs(IcoVfs *vfs, const IcoTableSet *set, IcoTableId id, uint32_t index,
-                             uint8_t *out, size_t outsz, char *err, size_t errsz)
+const IcoTableField *ico_tables_field(const IcoTableRecord *rec, const char *path)
 {
-    IcoVfsFile f;
-    uint8_t *buf;
-    uint32_t size;
-    int rc;
+    uint32_t i;
 
-    if (set == NULL || vfs == NULL) {
-        snprintf(err, errsz, "tables: no disc or descriptor set to read from");
-        return -1;
+    for (i = 0; rec != NULL && path != NULL && i < rec->field_count; i++) {
+        if (strcmp(rec->fields[i].path, path) == 0) {
+            return &rec->fields[i];
+        }
     }
-    if (ico_vfs_open(vfs, set->boot_elf, &f) != 0) {
-        snprintf(err, errsz, "tables: the disc has no %s", set->boot_elf);
-        return -1;
-    }
-    size = ico_vfs_size(&f);
-    buf = malloc(size ? size : 1);
-    if (buf == NULL) {
-        snprintf(err, errsz, "tables: out of memory reading %s", set->boot_elf);
-        return -1;
-    }
-    if (ico_vfs_read(&f, 0, buf, size) != (int64_t)size) {
-        snprintf(err, errsz, "tables: cannot read %s from the disc", set->boot_elf);
+    return NULL;
+
+    int ico_tables_ee_record_vfs(IcoVfs * vfs, const IcoTableSet *set, IcoTableId id,
+                                 uint32_t index, uint8_t *out, size_t outsz, char *err,
+                                 size_t errsz)
+    {
+        const IcoTableRecord *rec = NULL;
+        const uint8_t *b;
+        IcoVfsFile f;
+        uint8_t *buf;
+        uint32_t size;
+        int rc = -1;
+
+        if (set == NULL || vfs == NULL) {
+            snprintf(err, errsz, "tables: no disc or descriptor set to read from");
+            return -1;
+        }
+        if (ico_vfs_open(vfs, set->boot_elf, &f) != 0) {
+            snprintf(err, errsz, "tables: the disc has no %s", set->boot_elf);
+            return -1;
+        }
+        size = ico_vfs_size(&f);
+        buf = malloc(size ? size : 1);
+        if (buf == NULL) {
+            snprintf(err, errsz, "tables: out of memory reading %s", set->boot_elf);
+            return -1;
+        }
+        if (ico_vfs_read(&f, 0, buf, size) != (int64_t)size) {
+            snprintf(err, errsz, "tables: cannot read %s from the disc", set->boot_elf);
+        } else if ((b = ico_tables_peek(set, buf, size, id, index, &rec, err, errsz)) != NULL) {
+            if (outsz < rec->ee_size) {
+                snprintf(err, errsz, "tables: the records are %u bytes", (unsigned)rec->ee_size);
+            } else {
+                memcpy(out, b, rec->ee_size);
+                rc = (int)rec->ee_size;
+            }
+        }
         free(buf);
-        return -1;
+        return rc;
     }
-    rc = ico_tables_ee_record(set, buf, size, id, index, out, outsz, err, errsz);
-    free(buf);
-    return rc;
 }

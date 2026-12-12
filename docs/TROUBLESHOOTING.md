@@ -72,8 +72,9 @@ after you press F11). When something goes wrong, it says what.
 ## The first start takes a long time
 
 The first start after you install the game or a new version of it shows
-the start-up screen: **ICO** in the middle and a thin bar along the bottom
-that fills from left to right. The game is getting its graphics ready for
+the start-up screen: the game's title letters in the middle (drawn from
+your disc; the plain word **ICO** when the disc is not set up yet) and a
+thin bar along the bottom that fills from left to right. The game is getting its graphics ready for
 your graphics card or phone. On a computer this usually takes a few
 seconds. On a phone or a handheld it can take a few minutes. The bar never
 goes back, and it fills once for the whole start (on a phone that includes
@@ -795,7 +796,10 @@ use the highest Resolution.
 
 **"No disc image was chosen."** (on a phone) You left the file picker
 without choosing a file. Start the game again and choose your ICO disc
-image.
+image. The message lists the discs the game plays and the kinds of file it
+takes (with a `.bin` and a `.cue`, choose the `.bin`); the screen behind the
+picker only says **Choose your ICO disc image**, because the picker covers
+most of it.
 
 **The game closed and started again at the title screen.** The graphics
 card stopped responding while you played. On Windows, Linux and Mac the

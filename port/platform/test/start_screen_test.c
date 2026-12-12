@@ -526,8 +526,57 @@ static void testSymbol(void)
           start_screen_symbol_level(START_SYMBOL_BRIGHT_MS / 2) < 1.0f);
 }
 
+/* the fade from the word to the picture (start_screen_fade): from the first
+   draw with a new picture after the word, smoothstep over
+   START_PICTURE_FADE_NS; at once for a picture there from the first draw,
+   one replacing a picture shown whole, or a drawer without a clock */
+static void testFade(void)
+{
+    const uint64_t t0 = MS(5000), T = START_PICTURE_FADE_NS;
+    StartFade f;
+
+    memset(&f, 0, sizeof(f));
+    CHECK(start_screen_fade(&f, 0, 0, t0) == 0.0);          /* the word alone */
+    CHECK(start_screen_fade(&f, 1, 1, t0 + MS(10)) == 0.0); /* the fade's first draw */
+    CHECK(fabs(start_screen_fade(&f, 1, 1, t0 + MS(10) + T / 4) - 0.15625) < 1e-9);
+    CHECK(fabs(start_screen_fade(&f, 1, 1, t0 + MS(10) + T / 2) - 0.5) < 1e-9);
+    CHECK(fabs(start_screen_fade(&f, 1, 1, t0 + MS(10) + 3 * T / 4) - 0.84375) < 1e-9);
+    CHECK(start_screen_fade(&f, 1, 1, t0 + MS(10) + T) == 1.0);
+    CHECK(start_screen_fade(&f, 1, 1, t0 + MS(10) + T / 2) == 1.0); /* over: stays whole */
+    /* a new picture replacing one shown whole: at once */
+    CHECK(start_screen_fade(&f, 1, 2, t0 + MS(2000)) == 1.0);
+    /* dropped (the word again), then another: a fade again */
+    CHECK(start_screen_fade(&f, 0, 2, t0 + MS(3000)) == 0.0);
+    CHECK(start_screen_fade(&f, 1, 3, t0 + MS(3010)) == 0.0);
+    CHECK(fabs(start_screen_fade(&f, 1, 3, t0 + MS(3010) + T / 2) - 0.5) < 1e-9);
+    /* there at the screen's first draw: at once */
+    memset(&f, 0, sizeof(f));
+    CHECK(start_screen_fade(&f, 1, 7, t0) == 1.0);
+    /* no clock (0): at once */
+    memset(&f, 0, sizeof(f));
+    CHECK(start_screen_fade(&f, 0, 0, 0) == 0.0);
+    CHECK(start_screen_fade(&f, 1, 1, 0) == 1.0);
+    /* never backwards during a fade, whole at its end */
+    {
+        double last = 0.0;
+        int back = 0;
+
+        memset(&f, 0, sizeof(f));
+        (void)start_screen_fade(&f, 0, 0, t0);
+        for (uint64_t t = 0; t <= T + MS(16); t += MS(4)) {
+            const double w = start_screen_fade(&f, 1, 9, t0 + MS(1) + t);
+
+            back += w < last;
+            last = w;
+        }
+        CHECK(back == 0);
+        CHECK(last == 1.0);
+    }
+}
+
 int main(void)
 {
+    testFade();
     testMaths();
     testRecord();
     testLayout();

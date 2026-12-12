@@ -5,6 +5,9 @@
  */
 #include "strings.h"
 
+/* the table keeps the layout it was formatted in: a reworded entry's length
+   flips clang-format between two layouts of the whole table */
+/* clang-format off */
 const char *const
     ui_strings_it
         [UI_STR_COUNT] =
@@ -709,9 +712,8 @@ const char *const
                     "Questa immagine del disco richiede %llu,%llu GB liberi in %s; ne sono liberi %llu,%llu GB.\nLibera un po’ di spazio (app, video o download che non ti servono più) e riavvia il gioco.",
                 [UI_STR_ISO_COPY_FAILED] =
                     "Impossibile copiare l’immagine del disco in %s.\nControlla che ci siano circa %llu,%llu GB liberi e che il file sia ancora lì, poi riavvia il gioco. Il registro indica il motivo.",
-                [UI_STR_ISO_COPYING] = "Copia dell’immagine del disco nell’app",
-                [UI_STR_ISO_COPYING_LONG] =
-                    "Copia dell’immagine del disco nell’app. È un’immagine grande: ci vorranno alcuni minuti",
+                [UI_STR_ISO_COPYING] = "Copia dell’immagine del disco",
+                [UI_STR_ISO_COPYING_LONG] = "Ci vorranno alcuni minuti",
                 [UI_STR_SECTION_CHAINS] = "Catene",
                 [UI_STR_SECTION_SHADOWS] = "Ombre",
                 [UI_STR_SECTION_CUTSCENES] = "Filmati",
@@ -970,7 +972,13 @@ const char *const
                 [UI_STR_REMAP_ACH_PAGE] = ("Pagina Obiettivi"),
                 [UI_STR_GRAPHICS_RESTART_REFUSED] =
                     ("Cambiare renderer riavvia il gioco, e questo momento non si può salvare. Cambialo dalla schermata del titolo."),
+                [UI_STR_START_PICK] = "Scegli l’immagine del disco di ICO",
+                [UI_STR_START_PICK_FILES] = "Un file .iso, .chd o .bin",
+                [UI_STR_START_CHECKING] = "Verifica dell’immagine del disco",
+                [UI_STR_START_PREPARING] = "Preparazione del gioco",
+                [UI_STR_START_BACK] = "Premi Indietro per interrompere",
                 [UI_STR_OPT_START_MUSIC] = ("Musica durante la preparazione del gioco"),
                 [UI_STR_START_MUSIC_NOTE] =
                     ("Musica tenue mentre il gioco si prepara. Tocca l’altoparlante in alto a destra o premi un tasto o M per spegnerla o riaccenderla."),
 };
+/* clang-format on */

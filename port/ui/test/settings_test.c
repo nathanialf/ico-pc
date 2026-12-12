@@ -1599,6 +1599,26 @@ static void testPauseStats(void)
               statLabel(ui_str(UI_STR_SECTION_ACHIEVEMENTS)) < 0,
           "no New Game+, Mirror mode or Achievements line");
     CHECK(shown == 2 * 7 + 1, "seven lines and the backdrop (%d rows)", shown);
+    /* the lines' letters without the menu outline (over their own backdrop),
+       the game's rows and the port's pause rows with theirs */
+    {
+        static const int kLines[7] = {
+            UI_STR_STATS_PLAY_TIME, UI_STR_STATS_DEATHS, UI_STR_STATS_CAPTURES, UI_STR_STATS_SAVES,
+            UI_STR_STATS_ENEMIES,   UI_STR_DIFF_LINE,    UI_STR_STATS_AREA};
+        for (int i = 0; i < 7; i++) {
+            const int r = statLabel(ui_str((UiStrId)kLines[i]));
+            CHECK(r >= 0 && lt_ext_row_rim(r) == UI_RIM_NONE &&
+                      lt_ext_row_rim(r + 1) == UI_RIM_NONE,
+                  "line %d: label and value without the outline (rims %d, %d)", i,
+                  r >= 0 ? lt_ext_row_rim(r) : -9, r >= 0 ? lt_ext_row_rim(r + 1) : -9);
+        }
+        const int ach = ui_settings_achievements_row(), photo = ui_settings_photo_row();
+        CHECK(lt_ext_row_rim(ach) != UI_RIM_NONE && lt_ext_row_rim(photo) != UI_RIM_NONE,
+              "Photo mode and Achievements keep an outline (rims %d, %d)", lt_ext_row_rim(photo),
+              lt_ext_row_rim(ach));
+        CHECK(lt_ext_set_rim(ach, UI_RIM_FULL + 1) < 0 && lt_ext_set_rim(0, UI_RIM_NONE) < 0,
+              "lt_ext_set_rim refuses a rim out of range and a game row");
+    }
     /* the lines packed from the top, a pitch apart */
     const int pt = statLabel(ui_str(UI_STR_STATS_PLAY_TIME)),
               de = statLabel(ui_str(UI_STR_STATS_DEATHS)),
@@ -4575,8 +4595,8 @@ static int padsText(const char *want)
 /* Controls > Button pictures (settings_pads.c): Auto's set from the
    controller pressed last (ico_input_note_pad_kind, the device layer's
    report: GameCube and a single Joy-Con their sets too), the change
-   counted once, Wii Classic Controller only by hand; the row on the title
-   and from the pause menu, its twelve values around with
+   counted once, Wii Classic Controller (and Pro) only by hand; the row on
+   the title and from the pause menu, its thirteen values around with
    the key written, the choice saved on leaving the page; a set that is not
    complete (pad_glyphs_test_source refuses a piece) skipped by the row and
    read as Auto from the file; an unknown word read as Auto */
@@ -4595,15 +4615,17 @@ static void testButtonPictures(void)
                                           "First Xbox",
                                           "PSP/Vita",
                                           "Wii Remote + Nunchuk",
+                                          "Wii Classic Controller Pro",
                                           "Auto (PlayStation)"};
-    static const char *const kKey[NV] = {"playstation", "xbox",     "nintendo",   "wii_classic",
-                                         "gamecube",    "joycon",   "ouya",       "dreamcast",
-                                         "first_xbox",  "psp_vita", "wii_remote", "auto"};
+    static const char *const kKey[NV] = {
+        "playstation", "xbox",       "nintendo", "wii_classic", "gamecube",        "joycon", "ouya",
+        "dreamcast",   "first_xbox", "psp_vita", "wii_remote",  "wii_classic_pro", "auto"};
     static const int kStyle[NV] = {
         ICO_PAD_GLYPHS_PLAYSTATION, ICO_PAD_GLYPHS_XBOX,       ICO_PAD_GLYPHS_NINTENDO,
         ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_GAMECUBE,   ICO_PAD_GLYPHS_JOYCON,
         ICO_PAD_GLYPHS_OUYA,        ICO_PAD_GLYPHS_DREAMCAST,  ICO_PAD_GLYPHS_FIRST_XBOX,
-        ICO_PAD_GLYPHS_PSP_VITA,    ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_PLAYSTATION};
+        ICO_PAD_GLYPHS_PSP_VITA,    ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
+        ICO_PAD_GLYPHS_PLAYSTATION};
 
     static const struct {
         int kind, style;
@@ -4623,6 +4645,19 @@ static void testButtonPictures(void)
     CHECK(ico_opt_button_pictures() == ICO_BUTTON_PICTURES_AUTO, "Auto without the key");
     for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
         CHECK(pad_glyphs_set_complete(s), "set %d is complete", s);
+    }
+    /* every value's text, and the longest Auto reads, fits the value
+       column (STEP_W, 176, the width the device row's check above uses)
+       at the smallest size the shrink to fit gives, 60 % (the longest
+       name is "Wii Classic Controller Pro") */
+    for (int i = 0; i < NV; i++) {
+        CHECK(ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.6f, kText[i]) <= 176.0f,
+              "the value \"%s\" fits the value column (%.1f)", kText[i],
+              (double)ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.6f, kText[i]));
+    }
+    for (int i = 0; i < 6; i++) {
+        CHECK(ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.6f, kAuto[i].text) <= 176.0f,
+              "the value \"%s\" fits the value column", kAuto[i].text);
     }
     /* Auto: the last controller's kind, one change counted a change */
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && ui__pads_changes() == 1 &&
@@ -4676,8 +4711,21 @@ static void testButtonPictures(void)
               pad_glyphs_style() == ICO_PAD_GLYPHS_WII_CLASSIC &&
               padsText("Wii Classic Controller"),
           "chosen: Wii Classic Controller with an Xbox pad last (%d)", pad_glyphs_style());
+    ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_WII_CLASSIC_PRO);
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
+              pad_glyphs_style() == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
+              padsText("Wii Classic Controller Pro") && pad_glyphs_has(PAD_GLYPHS_L1) &&
+              !pad_glyphs_has(PAD_GLYPHS_L3) && !pad_glyphs_has(PAD_GLYPHS_SELECT),
+          "chosen: Wii Classic Controller Pro with an Xbox pad last (%d)", pad_glyphs_style());
+    /* Dreamcast: D on Select, the only set with a Select picture */
+    ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_DREAMCAST);
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_DREAMCAST &&
+              pad_glyphs_has(PAD_GLYPHS_SELECT) && pad_glyphs_draws(PAD_GLYPHS_SELECT) &&
+              pad_glyphs_has(PAD_GLYPHS_L1) && !pad_glyphs_has(PAD_GLYPHS_L3),
+          "chosen: Dreamcast, D on Select, C on L1, no stick buttons");
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_PLAYSTATION);
-    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && padsText("PlayStation"),
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && padsText("PlayStation") &&
+              !pad_glyphs_draws(PAD_GLYPHS_SELECT),
           "chosen: PlayStation with an Xbox pad last");
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
     ico_pad_kind_reset();
@@ -4706,12 +4754,13 @@ static void testButtonPictures(void)
                   kText[i], kKey[i], pad_glyphs_style());
         }
         press(LT_PAD_LEFT);
-        CHECK(padsText("Wii Remote + Nunchuk"), "title %d: Left from Auto: Wii Remote", title);
-        for (int i = 0; i < 9; i++) {
+        CHECK(padsText("Wii Classic Controller Pro"),
+              "title %d: Left from Auto: Wii Classic Controller Pro", title);
+        for (int i = 0; i < 10; i++) {
             press(LT_PAD_LEFT);
         }
         CHECK(padsText("Xbox") && pad_glyphs_style() == ICO_PAD_GLYPHS_XBOX,
-              "title %d: Left nine more: Xbox", title);
+              "title %d: Left ten more: Xbox", title);
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "title %d: Controls: back", title);
         path(p, sizeof(p), "settings_test.toml");

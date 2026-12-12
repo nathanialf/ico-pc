@@ -302,7 +302,7 @@ pace_policy 0.04
 pace_rate 10.41  # estimate: 4.05 x 1.70 x 1.12 x 1.05 x 1.02 x 1.01 x 1.09 x 1.01 x 1.03 x 1.10 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local; PACE2: the phone's slots, 48 cells of 40 s on the 384 phone cells of 40 s, the quickest of three 2.13 s before and 2.01 s after on a loaded host; PACE3/PACE4: 20 more runs of 40 s on the 432 (the keep frames' 6, their plan before 6, the cutscene's 8), the quickest of three 2.45 s before and 2.48 s after on a loaded host; PACE6: 6 more runs of 40 s on the 452 (the back-off's 4, the fades' 2); PACE7: 3 more runs of 40 s on the 458 (the fades: a load's run 1, keep frames at random 4 for the 2); ESPACE: 40 more runs of 40 s on the 461 (OpenGL ES 32, the rule before 8), the quickest 1.76 s before and 1.88 to 2.01 s after locally; ESLEAN: 4 more runs of 40 s on the 501 (the phone's ES play 2, the rule it ran 2); JUDDER: 8 more runs of 40 s on the 505 (the phone in play, 90 and 60 Hz), the quickest 1.84 s before and 1.86 s after locally; JUDDER2: 8 more runs of 40 s on the 513 (the phone in play at G 18.8, 21.5, 24 and 27.9 ms, 90 and 60 Hz), the quickest 1.92 s after locally; PACEGL: 96 more runs of 40 s on the 521 (no submit thread, not OpenGL: 32 cells, each beside main's idle and the cap applied), the quickest of three 1.87 s before and 2.07 s after locally)
 package_textures 1.55
 pad_caps 0.01  # estimate: by hand (PADCAPS), 0.00 s local (-O2, unsanitized), CPU only: a table of 8 records, a few calls and text forms
-pad_glyphs 8.46  # estimate: the measured value x 1.41 (the test 1.56 s before and 2.2 s after the added sets, measured locally, -O2, CPU only): 70 SVG files parsed (ten sets and the two full-pull pictures), 1336 rasters in the height sweep (the stick presses at every height to 256 rows)
+pad_glyphs 9.56  # estimate: the measured value x 1.41 x 1.13 (the test 1.56 s before and 2.2 s after the added sets; 3.64-3.66 s on int's build and 3.93-4.31 s after the issue 187 corrections, measured locally under a load of about 9, -O2, CPU only): 89 SVG files parsed (eleven sets and the two full-pull pictures), the stick presses and Select at every height to 256 rows
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
 pad_light 0.01  # estimate: by hand (LIGHT), 0.01 s local (ASan+UBSan), CPU only: a few thousand steps of a small state machine and a fake sender
@@ -745,6 +745,7 @@ rd_late_pass 0.05
 rd_late_pass_ab 169.32  # estimate: 643.40 x 90/342, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_late_pass_gl 57.44  # estimate: 213.13 x 38/141, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
+rd_layers_tag 0.00  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 1.24
 rd_layout_gl 2.56
 rd_layout_gles 2.56  # estimate: rd_layout_gl's line: its OpenGL ES twin on the same llvmpipe (1.6 s local cold, 1.0 s warm), not yet in CI
@@ -1621,9 +1622,18 @@ spu2_render_crc 38.59
 stage_disp 0.01  # estimate: a CPU-only walk of two rows on five discs (GRID221)
 stall_coincide 0.03
 start_box 0.01  # estimate: CPU only, a few strings (not run here)
-start_music 0.01  # estimate: CPU only, synthetic streams and the state (0.01 s locally under asan)
+start_lettering 0.08  # estimate: CPU only, the white lettering's texels and 231 line fits (0.08 s locally under asan+UBSan, not on CI yet)
 start_screen 0.01  # estimate: CPU only, the segment maths and layouts (0.09 s locally under asan)
 start_screen_present 2.00  # estimate: unmeasured (not run here: two lavapipe renderers and five presents, like rd_set_resume)
+start_letters 0.01  # estimate: LETTERS, CPU only, synthetic model and placement files and four small pictures (0.035 s locally, standalone build)
+start_letters_disc_pal 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_letters_disc_jpn 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_letters_disc_kor 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_letters_disc_ntsc 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_letters_disc_aug6 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_letters_disc_jun26 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_letters_disc_cn 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_music 0.01  # estimate: CPU only, synthetic streams and the state (0.01 s locally under asan)
 start_symbol_draw 0.02  # estimate: CPU only, the symbol's triangles into a coverage grid (0.02 s locally under asan)
 startup_retry 0.10
 state_carry_check 22.50  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)

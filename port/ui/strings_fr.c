@@ -5,6 +5,9 @@
  */
 #include "strings.h"
 
+/* the table keeps the layout it was formatted in: a reworded entry's length
+   flips clang-format between two layouts of the whole table */
+/* clang-format off */
 const char *const
     ui_strings_fr[UI_STR_COUNT] =
         {
@@ -658,9 +661,8 @@ const char *const
                 "Cette image disque a besoin de %llu,%llu Go libres dans %s ; %llu,%llu Go sont libres.\nLibérez de la place (applications, vidéos ou téléchargements dont vous n’avez plus besoin) et relancez le jeu.",
             [UI_STR_ISO_COPY_FAILED] =
                 "L’image disque n’a pas pu être copiée dans %s.\nVérifiez qu’environ %llu,%llu Go sont libres et que le fichier est toujours là, puis relancez le jeu. Le journal en donne la raison.",
-            [UI_STR_ISO_COPYING] = "Copie de l’image disque dans l’application",
-            [UI_STR_ISO_COPYING_LONG] =
-                "Copie de l’image disque dans l’application. C’est une grande image : cela prend quelques minutes",
+            [UI_STR_ISO_COPYING] = "Copie de l’image disque",
+            [UI_STR_ISO_COPYING_LONG] = "Cela prend quelques minutes",
             [UI_STR_SECTION_CHAINS] = "Chaînes",
             [UI_STR_SECTION_SHADOWS] = "Ombres",
             [UI_STR_SECTION_CUTSCENES] = "Cinématiques",
@@ -964,7 +966,13 @@ const char *const
             [UI_STR_REMAP_ACH_PAGE] = ("Page des succès"),
             [UI_STR_GRAPHICS_RESTART_REFUSED] =
                 ("Changer de rendu redémarre le jeu, et ce moment ne peut pas être sauvegardé. Changez-le depuis l’écran titre."),
+            [UI_STR_START_PICK] = "Choisissez votre image disque d’ICO",
+            [UI_STR_START_PICK_FILES] = "Un fichier .iso, .chd ou .bin",
+            [UI_STR_START_CHECKING] = "Vérification de l’image disque",
+            [UI_STR_START_PREPARING] = "Préparation du jeu",
+            [UI_STR_START_BACK] = "Appuyez sur Retour pour arrêter",
             [UI_STR_OPT_START_MUSIC] = ("Musique pendant la préparation du jeu"),
             [UI_STR_START_MUSIC_NOTE] =
                 ("Musique douce pendant que le jeu se prépare. Touchez le haut-parleur en haut à droite ou appuyez sur un bouton ou M pour la couper ou la remettre."),
 };
+/* clang-format on */

@@ -344,9 +344,10 @@ static void checkLarge(void)
         ico_iso_copy_failed_text(text, sizeof(text), tables[l][UI_STR_ISO_COPY_FAILED], need, "/f");
         CHECK(hasTenths(text, "5.6") && strstr(text, "/f") != NULL && strchr(text, '%') == NULL,
               "large: %s copy-failed box \"%s\"", names[l], text);
-        /* the long line is the short one with the minutes said after it */
-        CHECK(copying != NULL && longer != NULL && strlen(longer) > strlen(copying) &&
-                  strncmp(longer, copying, strlen(copying)) == 0,
+        /* the copy line, and the line under it for a large image (the
+           minutes said on their own: the start-up screen's lines are short) */
+        CHECK(copying != NULL && longer != NULL && copying[0] != '\0' && longer[0] != '\0' &&
+                  strcmp(longer, copying) != 0 && strstr(longer, copying) == NULL,
               "large: %s copy lines", names[l]);
     }
 }

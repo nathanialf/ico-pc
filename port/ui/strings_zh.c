@@ -671,8 +671,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
         "這個光碟映像需要 %llu.%llu GB 的可用空間（位於 %s），目前只有 %llu.%llu GB。\n請先清出一些空間（不再需要的應用程式、影片或下載內容），然後重新啟動遊戲。",
     [UI_STR_ISO_COPY_FAILED] =
         "無法將光碟映像複製到 %s。\n請確認約有 %llu.%llu GB 的可用空間，且檔案仍在原處，然後重新啟動遊戲。記錄檔會說明原因。",
-    [UI_STR_ISO_COPYING] = "正在將光碟映像複製到應用程式中",
-    [UI_STR_ISO_COPYING_LONG] = "正在將光碟映像複製到應用程式中。映像檔很大，需要幾分鐘",
+    [UI_STR_ISO_COPYING] = "正在複製光碟映像",
+    [UI_STR_ISO_COPYING_LONG] = "需要幾分鐘",
     [UI_STR_SECTION_CHAINS] = "鎖鏈",
     [UI_STR_SECTION_SHADOWS] = "影子",
     [UI_STR_SECTION_CUTSCENES] = "過場動畫",
@@ -901,6 +901,11 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("成就畫面"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("切換繪圖器會重新啟動遊戲，但此刻無法保存。請在標題畫面切換。"),
+    [UI_STR_START_PICK] = "請選擇 ICO 的光碟映像",
+    [UI_STR_START_PICK_FILES] = ".iso、.chd 或 .bin 檔案",
+    [UI_STR_START_CHECKING] = "正在檢查光碟映像",
+    [UI_STR_START_PREPARING] = "正在準備遊戲",
+    [UI_STR_START_BACK] = "按返回鍵停止",
     [UI_STR_OPT_START_MUSIC] = ("啟動時的音樂"),
     [UI_STR_START_MUSIC_NOTE] =
         ("遊戲啟動時小聲播放音樂。點按右上角的圖示，或按任一按鈕或 M 鍵，即可開啟或關閉。"),
