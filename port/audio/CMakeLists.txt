@@ -117,9 +117,11 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # start_music_host_test: the start-up screen's music, the program's
     # side (port/platform/start_music_host.c) over SDL's events and threads
     # with a fake output and a synthetic track: the delay and fades, the
-    # toggle's events taken and the rest left, the release's order (the
-    # stream closed, then the audio subsystem down, before it returns), no
-    # disc, a read error, the setting Off.  About 3 s (the real delay)
+    # toggle's events taken and the rest left, the release's order (a cut of
+    # START_MUSIC_CUT_MS, the stream closed, then the audio subsystem down,
+    # before it returns), the fade out at the screen's game-next event, no
+    # disc, a failing open and a read failing mid-stream (tried once), the
+    # setting Off.  About 6.5 s (the real delay, three times)
     add_executable(start_music_host_test "${CMAKE_SOURCE_DIR}/port/platform/test/start_music_host_test.c"
                    "${CMAKE_SOURCE_DIR}/port/platform/start_music_host.c" start_music.c)
     target_include_directories(start_music_host_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")
@@ -140,8 +142,9 @@ endif()
 # start_music_test: the start-up screen's music without SDL (start_music.c):
 # the adpcmFile record, synthetic .int streams decoded (stereo and mono),
 # the loop seam, a blank tail, a read error, the level and gain ramp, the
-# state (delay, fades, toggles, hidden), and host_loop.c's release before
-# the game's audio opens.  Under 0.1 s
+# state (delay, fades, toggles, hidden, the game's start next, the
+# release's cut), and host_loop.c's release before the game's audio opens.
+# Under 0.1 s
 add_executable(start_music_test test/start_music_test.c start_music.c)
 target_compile_definitions(start_music_test PRIVATE
     ICO_HOST_LOOP_SRC="${CMAKE_SOURCE_DIR}/port/platform/host_loop.c")
