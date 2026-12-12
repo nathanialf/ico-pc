@@ -17,8 +17,13 @@ bool rd_replay_layers_armed(void);
 /* after the analysed picture's replay (picture 1 of the ledger), before
    another: the frame slots waited for and the counts read */
 void rd_replay_layers_take(void);
-/* the report as "<dump>: layers: ..." lines (after rhi_ledger_print) */
-void rd_replay_layers_print(const char *dump);
+/* the report as "<dump>: layers: ..." lines (after rhi_ledger_print); rf
+   the frame replayed: each draw's line ends ", command L:I", the command
+   that drew it as --list numbers it (rd_layers_tag.h: "L:end" after the
+   list's last command, "-" outside the lists; with the VU draw merge on a
+   merged run's draw carries the command after the run, so a join of every
+   draw runs under ICO_RD_VU_MERGE=0) */
+void rd_replay_layers_print(const char *dump, const RdFrame *rf);
 
 /* the unit a draw belongs to, from its pass's piece label, its fragment
    shader's entry and the list replayed (pure: rd_layers_test) */

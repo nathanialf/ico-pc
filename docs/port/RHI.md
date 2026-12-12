@@ -2003,7 +2003,7 @@ compile's progress (`gl_cpu_clock.c`), the modules compiled after the start
 (`port/render/rd_later.c`), an abandoned compile's end, the tests' hold, the program cache that
 keeps the linked programs between runs (`gl_binprog.c`, `gl_bincache.c`: program binaries in
 `pipelines-<key>.glcache`, or `.glescache` on OpenGL ES), the lines, and the backend's own
-"Preparing graphics for OpenGL" screen (`gl_start_screen.c`).
+shaderless start-up screen (`gl_start_screen.c`, [PLATFORM.md](PLATFORM.md#the-start-up-screen)).
 
 **Frames** (`gl_device.c`). Command lists execute while they are recorded; `rhi_submit` places the
 slot's fence (`gl_frame_fence`: `glFenceSync`, then `glFlush`). `rhi_wait_frame` moves to the next

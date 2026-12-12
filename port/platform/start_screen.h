@@ -1,0 +1,298 @@
+/* start_screen.h: the start-up screen's state and layout, shared by its two
+ * drawers (docs/port/PLATFORM.md, "The start-up screen").
+ *
+ * One screen for the whole start: the OpenGL shaders (OpenGL builds,
+ * port/rhi/gl/gl_start_screen.c, before the renderer can draw), the
+ * self-tests, the pipeline set and, on Android, the disc and game data
+ * phases and "Starting the game" (port/platform/window_start.c,
+ * main_host.c) feed one bar that never moves backwards.  The same component
+ * in its own mode is the screen of a change during play ("Changing the
+ * display", "Changing the graphics"): a title line and a bar of its own.
+ *
+ * Pure state and layout: no renderer, GL or SDL call, so the maths and the
+ * geometry are tested on the CPU (port/platform/test/start_screen_test.c).
+ * The drawers: start_screen_draw.c (the renderer's, through the
+ * presentation overlay) and gl_start_screen.c (scissored clears, no
+ * shader).  Both take their rectangles from start_screen_rects and
+ * start_screen_word_rects below.
+ *
+ * Interfaces for the screen's later parts:
+ *  - the title letters (a picture): start_screen_offer_picture from any
+ *    thread, at any time, also while the screen is showing; the drawers
+ *    take it on their own thread (start_screen_picture) and draw it centred
+ *    in the centre box, scaled with its aspect kept, in place of the word;
+ *  - the symbol at the top right (the music toggle): StartLayout.symbol
+ *    (nothing is drawn there by this component) and StartLayout.symbolHit
+ *    (the place a tap or click hits), and start_screen_set_listener for the
+ *    screen's shown / hidden events;
+ *  - the lines under the centre (the onboarding texts): the lines given to
+ *    the window's screen (window_start.h) are laid out in StartLayout.text,
+ *    START_SCREEN_LINES_MAX at most, each drawn through the line drawer
+ *    (start_screen_draw.h start_screen_set_line_drawer) when one is set.
+ */
+#ifndef PORT_PLATFORM_START_SCREEN_H
+#define PORT_PLATFORM_START_SCREEN_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* --- the segments of one start, in their order -------------------------- */
+typedef enum StartSeg {
+    START_SEG_SHADERS = 0, /* OpenGL's start-up shaders (OpenGL builds) */
+    START_SEG_SELFTESTS,   /* the blend and VU pre-pass self-tests */
+    START_SEG_PIPELINES,   /* the pipeline set */
+    START_SEG_DATA,        /* Android: the disc and the game's data */
+    START_SEG_GAME,        /* Android: "Starting the game", to the first frame */
+    START_SEG_COUNT
+} StartSeg;
+
+/* the segments' names in the log lines and the record ("shaders", ...) */
+const char *start_seg_name(int seg);
+
+/* each segment's weight with no record (a first start, another graphics
+   API than the record's): about what a slow start takes on a phone, in ms.
+   Only their ratios matter */
+#define START_WEIGHT_SHADERS_MS 4000.0
+#define START_WEIGHT_SELFTESTS_MS 1000.0
+#define START_WEIGHT_PIPELINES_MS 8000.0
+#define START_WEIGHT_DATA_MS 500.0
+#define START_WEIGHT_GAME_MS 1500.0
+/* the disc and data segment of a first start (the copy, the check and the
+   game's data: minutes), set when its first phase reports */
+#define START_WEIGHT_FIRST_RUN_DATA_MS 120000.0
+/* a recorded time under this counts as this much: a segment that was
+   quick last time still moves the bar visibly */
+#define START_WEIGHT_MIN_MS 100.0
+
+/* Android's first-start phases inside the data segment, in their order,
+   each a share of the segment (main_host.c's progress phases) */
+typedef enum StartDataPhase {
+    START_DATA_COPY = 0, /* "copy": the chosen image into the app */
+    START_DATA_SAVE,     /* "save" */
+    START_DATA_OPEN,     /* "open" */
+    START_DATA_HASH,     /* "hash": the image's check */
+    START_DATA_EXTRACT,  /* the game's files into the archive */
+    START_DATA_FINISH,   /* "finish" */
+    START_DATA_PHASES
+} StartDataPhase;
+
+/* the phase of main_host.c's phase word ("copy", "hash", ...; anything
+   else is the extraction) */
+int start_data_phase_of(const char *word);
+
+/* --- the record of the last start's times (one per device) -------------- */
+/* Kept in logs/start_times.txt (window_start.c), beside the rate card's
+   results file: one line, written at the end of a start whose screen was
+   drawn (a quick start does not say how a slow one divides).  The data
+   segment's time is kept only from a start without first-start phases. */
+typedef struct StartRecord {
+    int valid;
+    char backend[24];           /* the graphics API the times were taken on */
+    double ms[START_SEG_COUNT]; /* < 0: not taken */
+} StartRecord;
+
+#define START_RECORD_FILE "start_times.txt"
+/* "start-times 1 backend=vulkan shaders=-1 selftests=412 ..." */
+void start_record_format(const StartRecord *r, char *out, size_t size);
+/* 1 when buf holds a record of this format */
+int start_record_parse(const char *buf, StartRecord *out);
+
+/* --- the state ------------------------------------------------------------ */
+typedef enum StartMode {
+    START_MODE_START = 0, /* the start: letters or "ICO", the bar */
+    START_MODE_CHANGE = 1 /* a change during play: its title line, its own bar */
+} StartMode;
+
+typedef struct StartSegState {
+    double weight;        /* ms */
+    uint32_t done, total; /* total 0: not known yet (counts by weight only) */
+    int planned, begun, ended, skipped;
+    double f0;               /* the segment's own fraction at the last re-base */
+    uint64_t beginNs, endNs; /* its clock (each segment's two from one clock) */
+    int phase;               /* the data segment: the phase in hand, -1 none */
+    int phasePct;
+    int firstRun; /* the data segment had first-start phases */
+} StartSegState;
+
+typedef struct StartScreen {
+    int mode;
+    int open;
+    StartSegState seg[START_SEG_COUNT];
+    double base;    /* the fraction shown at the last re-base */
+    double shown;   /* the fraction shown so far: never smaller */
+    int fromRecord; /* the weights came from a record */
+    int drawn;      /* draws so far */
+    int finished;
+    char title[64]; /* a change's title line ("Changing the display") */
+} StartScreen;
+
+/* Opens s for one start or change: every segment of planMask (1 << seg)
+   planned, its weight from rec (when valid and of backend, NULL: none) or
+   the defaults; nothing begun, the fraction 0. */
+void start_screen_reset(StartScreen *s, int mode, unsigned planMask, const StartRecord *rec,
+                        const char *backend);
+/* A segment begins with total steps (0: not known yet; a segment begun
+   again keeps its time, its total updated).  The earlier segments still
+   open end there.  One not planned joins the plan (the bar re-based on what
+   is shown, so it does not move back). */
+void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs);
+/* a segment's progress: done of total (begins it when it was not) */
+void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t total, uint64_t nowNs);
+/* the data segment's first-start phase and its percentage (pct < 0: no
+   count); the first one sets the segment's weight to a first start's */
+void start_screen_data_phase(StartScreen *s, int phase, int pct, uint64_t nowNs);
+/* a segment ends (its time taken at nowNs) */
+void start_screen_end(StartScreen *s, int seg, uint64_t nowNs);
+/* a planned segment that will not run this time (a lazy start's pipelines):
+   out of the plan, the bar re-based forward */
+void start_screen_skip(StartScreen *s, int seg);
+/* the fraction to show, 0..1: never smaller than the one before, 1 only
+   once every planned segment has ended */
+double start_screen_fraction(StartScreen *s);
+/* the start's end: every open segment ended at nowNs; the fraction is 1 */
+void start_screen_finish(StartScreen *s, uint64_t nowNs);
+/* the times of this start into rec (the record rule above: kept from
+   prev where this start took none) */
+void start_screen_record(const StartScreen *s, const StartRecord *prev, const char *backend,
+                         StartRecord *rec);
+/* "shaders 2.1 s (weight 4.0 s), selftests ..." for the start's line */
+void start_screen_times_text(const StartScreen *s, char *out, size_t size);
+
+/* The process's two screens, the start's and a change's, and the one in
+   force (the change's while one is open).  Main thread only. */
+StartScreen *start_screen_main(void);
+StartScreen *start_screen_change(void);
+StartScreen *start_screen_active(void);
+void start_screen_set_change_open(int open);
+
+/* the shown / hidden events (the music toggle): shown at the screen's
+   first draw, hidden when it closes after one (start_screen_note_drawn,
+   start_screen_note_hidden); fn NULL: none.  Main thread. */
+typedef enum StartEvent { START_EVENT_SHOWN = 1, START_EVENT_HIDDEN = 2 } StartEvent;
+
+typedef void (*StartListenerFn)(int event, int mode, void *user);
+void start_screen_set_listener(StartListenerFn fn, void *user);
+void start_screen_note_drawn(StartScreen *s);
+void start_screen_note_hidden(StartScreen *s);
+
+/* --- the title letters' picture ----------------------------------------- */
+typedef struct StartPicture {
+    uint32_t w, h;
+    uint8_t *rgba; /* w * h * 4, straight alpha, rows from the top */
+} StartPicture;
+
+/* From any thread: p (made with malloc, its rgba too) is handed over; a
+   picture offered before and not yet taken is freed.  NULL withdraws one. */
+void start_screen_offer_picture(StartPicture *p);
+/* On the drawer's thread: the picture in force (the latest offered),
+   NULL for none; *generation changes with each new picture */
+const StartPicture *start_screen_picture(uint32_t *generation);
+/* the picture freed (the start over) */
+void start_screen_drop_picture(void);
+
+/* --- the layout ------------------------------------------------------------ */
+typedef struct StartRectI {
+    int x, y, w, h; /* pixels, rows from the top */
+} StartRectI;
+
+typedef struct StartInsets {
+    int left, top, right, bottom; /* the safe area's insets, pixels */
+} StartInsets;
+
+/* the bar: 80 % of the surface's width (never past the safe area's sides
+   less START_BAR_SIDE_MIN_PX), START_BAR_HEIGHT_FRAC of its height and at
+   least START_BAR_MIN_PX, its bottom START_BAR_LIFT_FRAC of the height
+   above the safe area's bottom; no border */
+#define START_BAR_WIDTH_FRAC 0.80
+#define START_BAR_SIDE_MIN_PX 8
+#define START_BAR_HEIGHT_FRAC 0.009
+#define START_BAR_MIN_PX 2
+#define START_BAR_LIFT_FRAC 0.06
+/* the centre box (the letters or the word): of the safe area's 4:3 part
+   (its width, at most 4/3 of its height), centred in the safe area */
+#define START_CENTRE_W_FRAC 0.50
+#define START_CENTRE_H_FRAC 0.22
+/* the word "ICO" with no picture: its capitals this share of the box */
+#define START_WORD_CAP_FRAC 0.55
+/* the symbol at the top right: a square of this share of the safe area's
+   smaller side, at least START_SYMBOL_MIN_PX, this share in from its
+   corner; its hit rectangle grown by START_SYMBOL_HIT_GROW of its side on
+   each side (clipped to the surface) */
+#define START_SYMBOL_FRAC 0.06
+#define START_SYMBOL_MIN_PX 20
+#define START_SYMBOL_MARGIN_FRAC 0.03
+#define START_SYMBOL_HIT_GROW 0.5
+/* the text block under the centre: a line START_LINE_FRAC of the safe
+   area's 4:3 height (at least START_LINE_MIN_PX), the text
+   START_TEXT_OF_LINE of it; the block starts START_TEXT_GAP_FRAC below the
+   centre box */
+#define START_LINE_FRAC 0.05
+#define START_LINE_MIN_PX 12
+#define START_TEXT_OF_LINE 0.70
+#define START_TEXT_GAP_FRAC 0.03
+#define START_SCREEN_LINES_MAX 6
+/* a change's title line: this share of the 4:3 height, centred above the
+   centre */
+#define START_TITLE_FRAC 0.066
+
+typedef struct StartLayout {
+    int surfaceW, surfaceH;
+    StartRectI safe;      /* the safe area */
+    StartRectI box43;     /* its centred 4:3 part (the game's picture) */
+    StartRectI centre;    /* the letters or the word */
+    StartRectI bar;       /* the bar's whole length (the track) */
+    StartRectI symbol;    /* the symbol's box (nothing drawn by this component) */
+    StartRectI symbolHit; /* where a tap or click hits it */
+    StartRectI text;      /* the lines under the centre */
+    int linePx, textPx;   /* a line's height and its text's size */
+    StartRectI title;     /* a change's title line */
+    int titlePx;
+} StartLayout;
+
+/* the layout for a w x h surface with insets (NULL: none) */
+void start_screen_layout(int w, int h, const StartInsets *insets, StartLayout *L);
+/* the box of line i of the text block */
+StartRectI start_screen_line_box(const StartLayout *L, int i);
+
+/* --- the rectangles both drawers draw ------------------------------------- */
+typedef enum StartColour {
+    START_COL_TRACK = 0, /* the bar's unfilled part */
+    START_COL_FILL,      /* the bar's filled part */
+    START_COL_WORD,      /* the word "ICO" */
+    START_COL_TEXT,      /* the lines and a change's title */
+    START_COL_COUNT
+} StartColour;
+
+/* the colours, 8-bit RGB */
+extern const uint8_t start_screen_rgb[START_COL_COUNT][3];
+
+typedef struct StartRect {
+    StartRectI r;
+    int colour; /* StartColour */
+} StartRect;
+
+/* the bar at fraction: the track, then the fill (none at 0).  Returns the
+   count (at most 2). */
+int start_screen_rects(const StartLayout *L, double fraction, StartRect *out, int max);
+/* text in block letters (5 x 7 cells, the shaderless screen's), centred on
+   cx with its baseline at y, cell px: the lit runs as rectangles; returns
+   the count (written up to max; letters it has no cell for are spaces) */
+int start_screen_block_rects(const char *text, int cx, int y, int px, int colour, StartRect *out,
+                             int max);
+/* the word "ICO" in block letters fitted to the centre box */
+int start_screen_word_rects(const StartLayout *L, StartRect *out, int max);
+/* the block letters' cell for a line px high (9 rows a line) */
+int start_screen_block_px(int linePx);
+/* the picture's place: w x h scaled into the centre box, aspect kept,
+   centred */
+StartRectI start_screen_picture_rect(const StartLayout *L, uint32_t w, uint32_t h);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PORT_PLATFORM_START_SCREEN_H */

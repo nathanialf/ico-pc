@@ -676,6 +676,9 @@ if(_ico_have_gl_lib)
     target_compile_options(ico_rhi_opengl PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
     target_link_libraries(ico_rhi_opengl PUBLIC SDL3::SDL3 PRIVATE ico_miniz)
     target_link_libraries(ico_rhi_opengl PUBLIC ico_device_table) # the start-up lines
+    # the start-up screen's layout and bar its shaderless screen draws
+    # (gl/gl_start_screen.c, port/platform/start_screen.h)
+    target_link_libraries(ico_rhi_opengl PUBLIC ico_start_screen)
     if(NOT WIN32)
         # d3d12_plan.c's floorf: lld does not take libm from SDL3's link line
         target_link_libraries(ico_rhi_opengl PUBLIC m)

@@ -1197,3 +1197,142 @@ for the refresh predicted to show it was less even in play than the defaults and
 cutscenes (stage 42 30.4 and stage 43 32.4 a second against 39.6 and 43.4); the even cadence held
 three refreshes a picture, about 30 a second everywhere. The owner turned that direction down; the
 release candidates' switches stay off ([DISPLAY.md](DISPLAY.md)).
+
+## The lamps' shadow strips and list 0's layers, by object
+
+Host work on the three lamps bench frames (worst-1-1151, at-1-952, at-1-1196), lavapipe in the
+phone's setting of "The traffic ledger" above (Enhanced 3040x1440, full height, full pixel,
+anisotropic filter, the phone-matched fakes), each picture the third replay (`--repeat 3`); an A/B
+compares two runs with the same arguments (the first replay and the third of one frame differ at
+up to 3 levels, so a picture is never compared across replay counts). A level difference is the
+largest of R, G and B at a pixel.
+
+**The first strip names an object.** A strip's key is Shadow.c's `RD_KEY(object, 0, 0)`: the
+caster's object record (`Sub15C`) shifted up by 16 bits. On at-1-952 the first strip's key is the
+key of a list 2 mesh draw named `komorebi` ("light through the leaves"): its one texture has alpha
+0 at every texel, drawn under ATE GREATER 0x60 with the blend Cs As + Cd (1 - As), so it draws
+nothing; it is there for its shadow. On the two other frames the first strip's object has no mesh
+draw, and its record sits between `bright_line02`'s and `horse_mud`'s, 0xCE0 bytes from each, the
+records the stage animation lays out in the stage-animation object table's order (the ELF's
+`stage-anim` and `stage-anim-model` tables, `port/data/gen/*/table_desc.c`): the opening's camera
+cuts (`d1_c1_cam.bga` and its siblings) place fog1, fogs, bright_line02, komorebi, horse_mud and
+step_grass1_base in that order. Model 1506 (`model-path`) is `st26a/model/komorebi.p2o` with the
+shadow model `st26a/model/komorebi_sd.p2s`: the first strip is the forest canopy's dappled shade.
+Its prisms (75, 95 and 74 caster triangles on the three frames) reach far past the view on every
+side (corners from x -1521 to 4563 across the 3042 texels of SCENE, y -720 to 2160 across 1440) and
+their corners' depth reaches 0.079, 0.022 and 0.113 against the nearest scene depth of 0.016,
+0.0095 and 0.028 (larger is nearer): the canopy hangs in front of every surface and its prisms run
+down through the whole view.
+
+**Where its shadow lands** (`--nop 3:15`, the strip's command, against the baseline):
+
+| frame | volumes' passing samples | pixels that change | largest level | over 8 levels | where |
+|---|---|---:|---:|---:|---|
+| worst-1-1151 | 88.60 M to 66.78 M | 655,738 (15.0 %) | 57 | 148,552 | the near horses' legs at the left and the right, the trunk and ground between them, patches of the grass bank; every changed pixel brighter |
+| at-1-952 | 46.22 M to 8.30 M | 838,911 (19.2 %) | 103 | 501,903 | the near horse, the boy and the priest, leaves at the right |
+| at-1-1196 | 70.89 M to 49.60 M | 1,046,702 (23.9 %) | 103 | 300,162 | dapples over the horses and riders in the middle and the right, the ground at the lower left |
+
+It changes the picture on all three frames, clearly: it stays.
+
+**Where its samples go.** A CPU rasterizer of the GPU's rules (8 subpixel bits, top-left ties,
+GEQUAL against the volumes' depth read back after lists 0 to 2; its per-strip passing totals within
+0.2 % of the device's) counted each strip's passing samples by the texel's count:
+
+| frame | strip 0's passing samples | at texels its own count leaves 0 | at texels shadowed or not the same without it | texels its count leaves non-zero (alone) |
+|---|---:|---:|---:|---:|
+| worst-1-1151 | 21.79 M | 80.0 % | 91.6 % | 1,353,119 (704,069) |
+| at-1-952 | 37.89 M | 88.1 % | 89.2 % | 1,054,254 (916,215) |
+| at-1-1196 | 21.38 M | 74.6 % | 88.2 % | 1,715,110 (1,038,348) |
+
+1.3, 3.6 and 13.6 % of its samples lie over the depth's clear (the sky), where its count always
+ends 0; the rest of the cancelling samples are the canopy prisms' front and back faces both in
+front of the surface they cross (+1 and -1 at the same texel), the class "The shadow
+volumes, accounted" (RENDER_PERF_3) found at 90 to 98 % of the volumes' samples, whose exact cuts
+need the scene's depth per texel before the volumes ("Shadow volumes wholly in front or behind,
+counted"; "The shadow prisms that hold no scene point", whose measure on the device failed its
+self-test). No caster outside the view, under the floor or behind the eye: Shadow.c keeps the
+canopy's prisms because they cross the view, and their shade is the picture above.
+
+**The other strips, briefly.** The same two measures for each strip (`--nop` on its command; the
+casters named from their keys and the frame's mesh draws as above: the priest is `sinkan_a`, the
+horses `uma`, the boy `boymodel` with his horns `bmd-tuno`):
+
+| frame | strip | caster | its passing samples | at texels its count leaves 0 | at texels shadowed or not the same without it | pixels that change | largest level | over 8 levels |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| worst-1-1151 | 1 | priest | 11.67 M | 84.2 % | 92.8 % | 113,762 | 69 | 54,029 |
+| worst-1-1151 | 2 | horse | 32.98 M | 70.5 % | 94.2 % | 183,075 | 48 | 38,972 |
+| worst-1-1151 | 3 | horse | 18.45 M | 71.0 % | 86.4 % | 359,988 | 103 | 116,024 |
+| worst-1-1151 | 4 | horse | 3.67 M | 79.5 % | 79.5 % | 103,809 | 103 | 53,019 |
+| at-1-952 | 1 | boy | 2.23 M | 93.8 % | 100.0 % | 1,351 | 13 | 8 |
+| at-1-952 | 2 | boy's horns | 1.45 M | 99.3 % | 100.0 % | 1,023 | 37 | 172 |
+| at-1-952 | 3 | priest | 1.49 M | 90.7 % | 100.0 % | 2,135 | 16 | 186 |
+| at-1-952 | 4 | horse | 3.13 M | 96.2 % | 98.4 % | 19,377 | 67 | 6,168 |
+| at-1-952 | 5 | horse | 164 samples | 99.4 % | 99.4 % | 0 | 0 | 0 |
+| at-1-1196 | 1 | priest | 16.76 M | 83.1 % | 100.0 % | 45 | 2 | 0 |
+| at-1-1196 | 2 | horse | 23.89 M | 70.5 % | 93.8 % | 54,949 | 72 | 10,878 |
+| at-1-1196 | 3 | horse | 4.22 M | 85.7 % | 99.1 % | 5,995 | 11 | 54 |
+| at-1-1196 | 4 | horse | 4.73 M | 88.4 % | 90.1 % | 101,083 | 101 | 32,276 |
+
+Every strip but one changes pixels when dropped. The one that does not (at-1-952's last horse)
+passes 164 samples, too few to matter. at-1-1196's priest is the costly near miss: 16.76 M passing
+samples for 45 pixels at up to 2 levels, its shade almost wholly inside the others' (texels its
+count leaves non-zero are shadowed anyway by another strip). A pixel is "shadowed" by the union of
+all the strips' counts, so whether a strip adds anything depends on the other strips' counts at the
+same texel: there is no rule on one strip's own geometry that drops it byte-identically, and none
+was built.
+
+**The blended second passes at a strict test: not exact.** The alpha-test split's second pass keeps
+exactly the fragments its first pass rejected (`rd_pipeline.c`'s fail pass, the alpha test's split
+2: `vu_np_lean_b_ps` "the failing ones kept"), so a strict GREATER in place of GEQUAL changes only
+second-pass fragments at exactly the stored depth: the first pass's own kept texels (discarded by
+the second pass's shader either way, the work it would save) and alpha-failing fragments over a
+surface written earlier at the same depth (a coplanar or crossing surface of the same draw or of
+one before it), which GEQUAL blends today and GREATER would drop. Whether such a sample exists
+depends on the depth buffer itself, so no rule a renderer evaluates per picture makes it exact;
+nothing was built.
+
+**The command on each layers line.** `rd_replay_tool --layers` ends each draw's line with
+`, command L:I`, the list and index of the command that drew it as `--list` numbers them
+(`tools/rd_layers_tag.h`: the walk's ordinal recorded with the draw; `L:end` for a draw recorded
+after the list's last command, `-` outside the lists). With the VU draw merge on, a merged run is
+drawn when the walk reaches the command after it and carries that command; under
+`ICO_RD_VU_MERGE=0` every draw carries its own.
+
+**Lists 0 to 2's layers by object.** Each frame replayed once more with the VU draw merge and the
+port-side culler off (`ICO_RD_VU_MERGE=0 ICO_RD_CULL=0`, the picture byte-identical to the
+baseline on all three), so every list 0 to 2 command makes one draw, or two for an alpha-test split
+(an a pass then a b pass of the same index count). Walking `--layers` beside `--list` in order
+gives one draw group a command on every list of the three frames (45, 13 and 53 commands on worst-1-1151, 54, 22 and 51 on at-1-952),
+every pair under a split command; the join is by sequence and index count, not by the command
+column above, which these runs predate. Passing samples by mesh name (the `--list` mesh of the
+command; `st26a_near` is the stage's near geometry, `uma_model` the horses), with each row's share
+of all the passing samples of that list and pass (nd: native exact, s: no alpha test, a and b: the
+split's two passes):
+
+| mesh | list | pass | worst-1-1151 | at-1-952 | at-1-1196 |
+|---|---:|---|---:|---:|---:|
+| st26a_near | 2 | b | 3.56 M (78 %) | 8.79 M (100 %) | 3.73 M (51 %) |
+| st26a_near | 0 | nd | 3.13 M (51 %) | 3.75 M (86 %) | 1.56 M (34 %) |
+| st26a_near | 0 | s | 3.79 M (100 %) | 0.76 M (100 %) | 1.97 M (100 %) |
+| st26a_near | 2 | a | 1.08 M (97 %) | 3.63 M (100 %) | 1.16 M (89 %) |
+| uma_model | 0 | a | 1.68 M (100 %) | 1.50 M (83 %) | 3.00 M (100 %) |
+| uma_model | 0 | nd | 2.88 M (47 %) | none | 2.79 M (62 %) |
+| uma_model | 0 | b | 1.03 M (100 %) | 1.00 M (81 %) | 1.93 M (100 %) |
+| uma_model | 1 | b | 1.59 M (99 %) | 0.36 M (63 %) | 2.36 M (96 %) |
+| uma_model | 1 | a | 0.75 M (98 %) | 0.15 M (41 %) | 0.90 M (91 %) |
+| horse_mud | 2 | b | 1.03 M (22 %) | none | 3.61 M (49 %) |
+| sky_bg | 2 | s | 0.35 M (100 %) | 1.65 M (88 %) | 0.81 M (100 %) |
+| komorebi | 2 | s | none | 0.21 M (12 %) | none |
+| the priests and the boy (every mesh of theirs), every pass | 0 to 2 | | 0.19 M | 1.54 M | 0.36 M |
+
+Passing samples a pass in all: list 0 nd 6.16, 4.34 and 4.52 M; s 3.79, 0.76 and 1.97 M; a 1.68,
+1.81 and 3.00 M; b 1.03, 1.24 and 1.93 M; list 1 a 0.76, 0.37 and 0.98 M, b 1.61, 0.56 and 2.46 M;
+list 2 a 1.12, 3.63 and 1.30 M, b 4.59, 8.81 and 7.34 M, s 0.35, 1.87 and 0.81 M. The largest
+single contributor on every frame is the near stage geometry's split second pass in list 2 (the
+foliage and grass cards' alpha-failing texels blended over what is behind), then the same mesh's
+list 0 passes and the horses' split passes in lists 0 and 1. A strict test on those second passes
+is not exact (above). The one exact prospect found is small: on at-1-952 the `komorebi` mesh
+(list 2, every texel alpha 0, AFAIL FB_ONLY with no depth write, blend `(Cs - Cd) As + Cd`)
+leaves every pixel as it was, 0.21 M passing samples (1.5 % of list 2 there); dropping a draw whose
+texels' alpha range is 0 under that blend would be exact where the vertex alpha cannot raise As
+above 0. It is not built or measured.

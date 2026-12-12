@@ -82,12 +82,11 @@ first ([where it is](#where-your-files-are)).
 ## The first start
 
 1. The first time the game opens, and the first time after you install a
-   new version, the screen says **Starting ICO** and **Preparing
-   graphics**, with a count and a bar. On some phones this takes a few
-   minutes. After a few seconds the screen also says about how much time
-   is left (a rough guess from how fast the count has gone so far) and
-   that this happens once after an update that changes the graphics. Leave
-   the game open until the count is done. After such an update the game
+   new version, the start-up screen shows **ICO** in the middle and a thin
+   bar along the bottom while the game gets its graphics ready. On some
+   phones this takes a few minutes. The same bar goes on through the steps
+   below and fills once for the whole start; it never goes back. Leave the
+   game open until it is done. After such an update the game
    starts this from nothing: what was prepared for the old graphics is
    thrown away; an update that leaves the graphics as they were keeps it.
    Later starts skip it or show it only for a moment. If you
@@ -102,26 +101,25 @@ first ([where it is](#where-your-files-are)).
    On a phone without the system's own file picker, the game opens
    another file manager app instead, if one is installed.
 3. The game copies the image into its own folder, naming the copy
-   `Ico_PAL`, `Ico_JPN`, `Ico_KOR`, `Ico_USA`, `Ico_CN`, `Ico_AUG6` or `Ico_JUN26` and the file's ending, after the disc it is. The screen says **Copying
-   the disc image into the app**, with a bar. With a big image this can take
-   a few minutes. At the end it says **Saving the copy** for a few seconds
-   while the phone finishes writing the file.
-4. Then it says **Opening the disc image** and **Checking the disc image**
-   (a bar), then **Preparing the game's data** (a bar) and **Finishing the
-   game's data**.
-5. **Starting the game** shows on every start. A few seconds of black can
-   follow it, until the game's own logo appears. The first time the title
-   screen is up, the game also makes the recent-apps icon from it; the
-   title holds still for about half a second.
+   `Ico_PAL`, `Ico_JPN`, `Ico_KOR`, `Ico_USA`, `Ico_CN`, `Ico_AUG6` or `Ico_JUN26` and the file's ending, after the disc it is. Under **ICO** the
+   screen says **Copying the disc image into the app**. With a big image
+   this can take a few minutes. At the end it says **Saving the copy** for
+   a few seconds while the phone finishes writing the file.
+4. Then it says **Opening the disc image** and **Checking the disc image**,
+   then **Preparing the game's data** and **Finishing the game's data**.
+5. On every start the screen then shows **ICO** and the bar alone while
+   the game starts. A few seconds of black can follow it, until the game's
+   own logo appears. The first time the title screen is up, the game also
+   makes the recent-apps icon from it; the title holds still for about half
+   a second.
 
-At each step the screen says what the game is doing. Where it shows no
-bar, the step is short and its length cannot be told in advance. Leave the
-game open and do not switch away.
+During the first start the screen says what the game is doing under
+**ICO**. Leave the game open and do not switch away.
 
 If there is not enough free space, the game tells you how much it needs
 and how much is free. Free some space and start it again.
 
-To stop while a bar with "Press Back to stop" is showing, press **Back**.
+To stop while the screen says "Press Back to stop", press **Back**.
 The game deletes the copy it made, so nothing is left behind, and the next
 start asks again.
 
@@ -449,8 +447,7 @@ again since, the log of the start before is `logs/ico-pc-previous.log`. If you c
 copy everything from the line of `=====` signs near the end (the next line
 says `CRASH` or `WATCHDOG`) down to the last line, or the last 60 lines if
 there is no such line. They say where the game stopped. If it closed while
-the screen said "Preparing graphics", also say which numbers the screen
-showed last. Also tell us what you pressed just before, and whether your
+the start-up screen was showing, also say how far its bar had filled. Also tell us what you pressed just before, and whether your
 saves in `memcard` came from this phone or were copied from somewhere
 else. When the game closed by itself or its graphics stopped, the
 message it shows also says how to add the phone's own bug report, the

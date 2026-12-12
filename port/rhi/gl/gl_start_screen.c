@@ -4,7 +4,7 @@
  * The rc3 report: Options > Graphics > Apply to OpenGL on an RTX 3090
  * finished after a long while (NVIDIA's GLSL compiler is slow on the set,
  * not stuck), but the window stayed black for the whole compile, which
- * reads as a hang.  The renderer's "Preparing graphics" screen cannot be
+ * reads as a hang.  The renderer's start-up screen cannot be
  * drawn there: it is drawn with the renderer's own shaders and pipelines
  * (sprite_ui_vs, sprite_ps, font_ps), which are among the shaders being
  * made, and a frame of the renderer needs the rest of rd_init (the
@@ -12,16 +12,20 @@
  * shape is a scissored clear of the window's framebuffer 0 (glScissor and
  * glClearBufferfv), then SDL_GL_SwapWindow:
  *
- *  - a black frame, the bar where the renderer's screen has it (the 4:3
- *    layout grid's 120..520 x 250..266, its frame, track and fill colours)
- *    and the line "Preparing graphics for OpenGL: N of M shaders" above it
- *    (N the shaders made, M the set's size) in block letters of its own
- *    (5 x 7 cells, the few letters the lines take); once a compile has
- *    taken 2 s, a second line below the bar: "Shader N for T s: the
- *    graphics driver is working", or, after 2 s without progress (the
- *    compile thread's CPU clock, gl_cpu_clock.h), "Shader N for T s: no
- *    answer from the driver for I s" (issue 233: 49 s on one shader read
- *    as a hang);
+ *  - the start-up screen's look (port/platform/start_screen.h, the layout
+ *    and rectangles the renderer's screen draws too): black, the word
+ *    "ICO" in block letters of its own (5 x 7 cells) in the centre box
+ *    (the title letters' picture is a hook, drawPicture), and the thin bar
+ *    at the bottom at the start's fraction: this is the start's first
+ *    segment (each shader counted in it whether drawn or not, its time
+ *    taken at gl_start_screen_end), so the renderer's screen goes on from
+ *    where this one stops.  During a change (Options > Graphics > Apply to
+ *    OpenGL) the change's title in place of the word and a bar of its own.
+ *    No other text, but once a compile has taken 2 s one line under the
+ *    centre: "Shader N for T s: the graphics driver is working", or, after
+ *    2 s without progress (the compile thread's CPU clock, gl_cpu_clock.h),
+ *    "Shader N for T s: no answer from the driver for I s" (issue 233: 49 s
+ *    on one shader read as a hang);
  *  - drawn when a shader of the set (RhiShaderDesc.planIndex, numbered by
  *    the dispatcher against the renderer's count, rhi.h rhi_plan_shaders)
  *    begins, and between the compile's 50 ms wait slices
@@ -43,6 +47,7 @@
  * shaders, the time, the screens drawn and the slowest draw), each direct
  * (GL_LOG_DIRECT). */
 #include "gl_internal.h"
+#include "../../platform/start_screen.h" /* the layout both drawers share */
 #include <stdlib.h>
 #include <string.h>
 
@@ -53,151 +58,97 @@
    says so */
 #define GL_SCREEN_SLOW_LINE_NS 2000000000ull
 
-/* the renderer's layout grid (port/ui/font.h UI_GRID_W, UI_GRID_H) */
-#define GRID_W 640.0
-#define GRID_H 452.0
-
-/* the block letters: 5 columns (bit 4 the left one), 7 rows above the
- * baseline and 2 below; only what the line takes */
-typedef struct Glyph {
-    char c;
-    uint8_t rows[9];
-} Glyph;
-
-static const Glyph s_glyphs[] = {
-    {'P', {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10, 0x00, 0x00}},
-    {'E',
-     {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F, 0x00, 0x00}}, /* OpenGL ES (rc6: drawn blank) */
-    {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E, 0x00, 0x00}},
-    {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F, 0x00, 0x00}},
-    {'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F, 0x00, 0x00}},
-    {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E, 0x00, 0x00}},
-    {'a', {0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F, 0x00, 0x00}},
-    {'c', {0x00, 0x00, 0x0E, 0x10, 0x10, 0x11, 0x0E, 0x00, 0x00}},
-    {'d', {0x01, 0x01, 0x0D, 0x13, 0x11, 0x11, 0x0F, 0x00, 0x00}},
-    {'e', {0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E, 0x00, 0x00}},
-    {'f', {0x06, 0x09, 0x08, 0x1C, 0x08, 0x08, 0x08, 0x00, 0x00}},
-    {'g', {0x00, 0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x11, 0x0E}},
-    {'h', {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x11, 0x00, 0x00}},
-    {'i', {0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
-    {'k', {0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12, 0x00, 0x00}},
-    {'m', {0x00, 0x00, 0x1A, 0x15, 0x15, 0x11, 0x11, 0x00, 0x00}},
-    {'n', {0x00, 0x00, 0x16, 0x19, 0x11, 0x11, 0x11, 0x00, 0x00}},
-    {'o', {0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E, 0x00, 0x00}},
-    {'p', {0x00, 0x00, 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
-    {'r', {0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10, 0x00, 0x00}},
-    {'s', {0x00, 0x00, 0x0F, 0x10, 0x0E, 0x01, 0x1E, 0x00, 0x00}},
-    {'t', {0x08, 0x08, 0x1C, 0x08, 0x08, 0x09, 0x06, 0x00, 0x00}},
-    {'v', {0x00, 0x00, 0x11, 0x11, 0x11, 0x0A, 0x04, 0x00, 0x00}},
-    {'w', {0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0A, 0x00, 0x00}},
-    {'0', {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E, 0x00, 0x00}},
-    {'1', {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
-    {'2', {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F, 0x00, 0x00}},
-    {'3', {0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E, 0x00, 0x00}},
-    {'4', {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02, 0x00, 0x00}},
-    {'5', {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E, 0x00, 0x00}},
-    {'6', {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E, 0x00, 0x00}},
-    {'7', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08, 0x00, 0x00}},
-    {'8', {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E, 0x00, 0x00}},
-    {'9', {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C, 0x00, 0x00}},
-    {':', {0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00, 0x00, 0x00}},
-};
-
-/* the colours of the renderer's screen (window_host.c progress_overlay):
- * a rect's RGB as given, the text's GS colour over 0x80 */
+/* the colours of the start-up screen (start_screen.h start_screen_rgb) */
 static const GLfloat s_black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-static const GLfloat s_frame[4] = {96.0f / 255.0f, 96.0f / 255.0f, 96.0f / 255.0f, 1.0f};
-static const GLfloat s_track[4] = {24.0f / 255.0f, 24.0f / 255.0f, 24.0f / 255.0f, 1.0f};
-static const GLfloat s_fill[4] = {200.0f / 255.0f, 180.0f / 255.0f, 120.0f / 255.0f, 1.0f};
-static const GLfloat s_text[4] = {102.0f / 128.0f, 100.0f / 128.0f, 94.0f / 128.0f, 1.0f};
-
-static const Glyph *glyphOf(char c)
-{
-    for (size_t i = 0; i < sizeof(s_glyphs) / sizeof(s_glyphs[0]); i++) {
-        if (s_glyphs[i].c == c) {
-            return &s_glyphs[i];
-        }
-    }
-    return NULL; /* a space (or a letter the line never takes) */
-}
 
 /* a rectangle of the window, rows from the top (framebuffer 0 has row 0 at
  * the bottom), filled through the scissor */
-static void fillRect(int x, int y, int w, int h, int wh, const GLfloat c[4])
+static void fillRect(const StartRectI *r, int wh, const GLfloat c[4])
 {
-    if (w <= 0 || h <= 0) {
+    if (r->w <= 0 || r->h <= 0) {
         return;
     }
-    glf.Scissor(x, wh - y - h, w, h);
+    glf.Scissor(r->x, wh - r->y - r->h, r->w, r->h);
     glf.ClearBufferfv(GL_COLOR, 0, c);
 }
 
-/* the block letters of text centred on cx, baseline at y, unit px */
-static void drawText(const char *text, int cx, int y, int px, int wh)
+static void fillList(const StartRect *list, int n, int wh)
 {
-    const int n = (int)strlen(text);
-    int x = cx - (n * 6 * px - px) / 2;
-    for (int i = 0; i < n; i++, x += 6 * px) {
-        const Glyph *g = glyphOf(text[i]);
-        if (!g) {
-            continue;
-        }
-        for (int r = 0; r < 9; r++) {
-            const unsigned bits = g->rows[r];
-            /* each row's runs of lit cells as one rectangle */
-            for (int col = 0; col < 5;) {
-                if (!(bits & (0x10u >> col))) {
-                    col++;
-                    continue;
-                }
-                int end = col;
-                while (end < 5 && (bits & (0x10u >> end))) {
-                    end++;
-                }
-                fillRect(x + col * px, y - (7 - r) * px, (end - col) * px, px, wh, s_text);
-                col = end;
-            }
-        }
+    for (int i = 0; i < n; i++) {
+        const uint8_t *rgb = start_screen_rgb[list[i].colour];
+        const GLfloat c[4] = {rgb[0] / 255.0f, rgb[1] / 255.0f, rgb[2] / 255.0f, 1.0f};
+        fillRect(&list[i].r, wh, c);
     }
 }
 
-/* the screen into framebuffer 0 at ww x wh, then swapped */
-static void paint(int ww, int wh, uint32_t done, uint32_t total, uint32_t index, uint64_t heldNs,
-                  uint64_t idleNs)
+/* the window's safe area as insets in pixels (none reported: none) */
+static void safeInsets(int ww, int wh, StartInsets *in)
 {
+    SDL_Rect r;
+    int pw = 0, ph = 0;
+    memset(in, 0, sizeof(*in));
+    if (!SDL_GetWindowSize(g_gl.window, &pw, &ph) || pw <= 0 || ph <= 0 ||
+        !SDL_GetWindowSafeArea(g_gl.window, &r) || r.w <= 0 || r.h <= 0) {
+        return;
+    }
+    const double kx = (double)ww / pw, ky = (double)wh / ph;
+    in->left = (int)(r.x * kx + 0.5);
+    in->top = (int)(r.y * ky + 0.5);
+    in->right = ww - (int)((r.x + r.w) * kx + 0.5);
+    in->bottom = wh - (int)((r.y + r.h) * ky + 0.5);
+}
+
+/* The title letters' picture on this screen: package LETTERS' hook (one
+ * tiny textured-quad program compiled first; start_screen.h
+ * start_screen_picture gives the picture and start_screen_picture_rect its
+ * place).  Until then there is none: the block letters' "ICO". */
+static bool drawPicture(const StartLayout *L, int wh)
+{
+    (void)L;
+    (void)wh;
+    return false;
+}
+
+/* the screen into framebuffer 0 at ww x wh, then swapped: the start's
+ * (the letters or "ICO", the bar) or a change's (its title, its bar), the
+ * one in force (start_screen.h start_screen_active), from the layout both
+ * drawers share */
+static void paint(int ww, int wh, uint32_t index, uint64_t heldNs, uint64_t idleNs)
+{
+    StartScreen *ss = start_screen_active();
+    StartInsets in;
+    StartLayout L;
+    StartRect list[400];
     GLint keep[4] = {0, 0, 0, 0};
     glf.GetIntegerv(GL_SCISSOR_BOX, keep);
     glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
     gl_draw_back();
     gl_cmd_open_colour_mask();   /* the colour write mask open, as the cache knows it */
     glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
-    fillRect(0, 0, ww, wh, wh, s_black);
-    /* the 4:3 box of the window, the grid laid on it */
-    double bw = (double)wh * 4.0 / 3.0, bh = (double)wh;
-    if (bw > (double)ww) {
-        bw = (double)ww;
-        bh = (double)ww * 3.0 / 4.0;
+    const StartRectI all = {0, 0, ww, wh};
+    fillRect(&all, wh, s_black);
+    safeInsets(ww, wh, &in);
+    start_screen_layout(ww, wh, &in, &L);
+    int n = start_screen_rects(&L, start_screen_fraction(ss), list, 2);
+    fillList(list, n, wh);
+    const int px = start_screen_block_px(L.linePx);
+    if (ss->mode == START_MODE_CHANGE) {
+        /* a change's title (the window's, start_screen_draw.h) */
+        const int tpx = start_screen_block_px(L.title.h);
+        n = start_screen_block_rects(ss->title[0] ? ss->title : "Changing the graphics",
+                                     L.title.x + L.title.w / 2, L.title.y + L.title.h - 2 * tpx,
+                                     tpx, START_COL_TEXT, list, 400);
+        fillList(list, n, wh);
+    } else if (!drawPicture(&L, wh)) {
+        n = start_screen_word_rects(&L, list, 400);
+        fillList(list, n, wh);
     }
-    const double bx = ((double)ww - bw) / 2.0, by = ((double)wh - bh) / 2.0;
-    const double sx = bw / GRID_W, sy = bh / GRID_H;
-#define GX(v) ((int)(bx + (v) * sx + 0.5))
-#define GY(v) ((int)(by + (v) * sy + 0.5))
-    const int x0 = GX(120.0), x1 = GX(520.0), y0 = GY(250.0), y1 = GY(266.0);
-    const int in = (int)(2.0 * sy + 0.5) > 0 ? (int)(2.0 * sy + 0.5) : 1;
-    fillRect(x0, y0, x1 - x0, y1 - y0, wh, s_frame);
-    fillRect(x0 + in, y0 + in, x1 - x0 - 2 * in, y1 - y0 - 2 * in, wh, s_track);
-    const uint32_t shown = done > total ? total : done;
-    const int fillW = total ? (int)((double)(x1 - x0 - 2 * in) * shown / total + 0.5) : 0;
-    fillRect(x0 + in, y0 + in, fillW, y1 - y0 - 2 * in, wh, s_fill);
-    char line[96];
-    snprintf(line, sizeof(line), "Preparing graphics for OpenGL%s: %u of %u shaders",
-             gl_profile_es() ? " ES" : "", shown, total);
-    const int px = (int)(1.6 * sy + 0.5) > 0 ? (int)(1.6 * sy + 0.5) : 1;
-    drawText(line, GX(GRID_W / 2.0), GY(232.0), px, wh);
     if (heldNs >= GL_SCREEN_SLOW_LINE_NS) {
         /* a long compile (issue 233: 49 s on one shader): which one, for how
            long, and whether the driver is still working on it (the compile
-           thread's progress, gl_cpu_clock.h) */
+           thread's progress, gl_cpu_clock.h), the only line under the
+           centre: a wait that long must not read as a hang */
+        char line[96];
         const unsigned held = (unsigned)(heldNs / 1000000000ull);
         if (idleNs < GL_SCREEN_SLOW_LINE_NS) {
             snprintf(line, sizeof(line), "Shader %u for %u s: the graphics driver is working",
@@ -206,10 +157,11 @@ static void paint(int ww, int wh, uint32_t done, uint32_t total, uint32_t index,
             snprintf(line, sizeof(line), "Shader %u for %u s: no answer from the driver for %u s",
                      index, held, (unsigned)(idleNs / 1000000000ull));
         }
-        drawText(line, GX(GRID_W / 2.0), GY(290.0), px, wh);
+        const StartRectI lb = start_screen_line_box(&L, 0);
+        n = start_screen_block_rects(line, lb.x + lb.w / 2, lb.y + lb.h - 2 * px, px,
+                                     START_COL_TEXT, list, 400);
+        fillList(list, n, wh);
     }
-#undef GX
-#undef GY
     glf.Scissor(keep[0], keep[1], keep[2], keep[3]);
     if (!SDL_GL_SwapWindow(g_gl.window)) {
         static uint32_t s_failed;
@@ -218,6 +170,7 @@ static void paint(int ww, int wh, uint32_t done, uint32_t total, uint32_t index,
                    s_failed);
         }
     }
+    start_screen_note_drawn(ss);
 }
 
 static bool screenOn(void)
@@ -255,9 +208,7 @@ static void maybeDraw(bool waiting)
         (SDL_GetWindowFlags(g_gl.window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN))) {
         return;
     }
-    /* the shaders made: the one in hand is not yet */
-    const uint32_t done = s->index > 0 ? s->index - 1u : 0u;
-    paint(ww, wh, done, s->total, s->index, waiting ? s->heldNs : 0u, s->idleNs);
+    paint(ww, wh, s->index, waiting ? s->heldNs : 0u, s->idleNs);
     const uint64_t end = gl_now_ns();
     const uint64_t took = end - now;
     s->lastNs = end;
@@ -296,6 +247,10 @@ void gl_start_screen_shader(uint32_t index, uint32_t total)
     s->index = index;
     s->total = total;
     s->heldNs = s->idleNs = 0;
+    /* the start-up screen's first segment (start_screen.h): the shaders
+       made, the one in hand not yet; counted whether drawn or not, so the
+       renderer's screen goes on from here */
+    start_screen_progress(start_screen_active(), START_SEG_SHADERS, index - 1u, total, gl_now_ns());
     maybeDraw(false);
 }
 
@@ -314,6 +269,10 @@ void gl_start_screen_end(void)
         return;
     }
     s->ended = true;
+    if (s->total) {
+        /* the segment's time, for the next start's weights */
+        start_screen_end(start_screen_active(), START_SEG_SHADERS, gl_now_ns());
+    }
     if (s->drawn) {
         GL_LOG_DIRECT("start screen: over at shader %u of %u after %.1f s, %u screens drawn "
                       "(the slowest %.0f ms%s); the renderer's own screen from here on",

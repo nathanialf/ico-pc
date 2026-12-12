@@ -85,6 +85,12 @@ unsigned ui__touch_art_zones(void);
 /* Tests: zone's art quad at the last draw (output pixels: x0, y0, x1, y1),
    1; 0 when that draw gave it none */
 int ui__touch_art_quad(int zone, float q[4]);
+/* Tests: the mask of the zones the last draw gave the disc's picture, and
+   the rd texture each one's was drawn from (pad_glyphs_disc_texture's copy
+   once the game's sheet was seen loaded, else the sheet's own; 0: its
+   word) */
+unsigned ui__touch_disc_zones(void);
+unsigned ui__touch_disc_tex(int zone);
 
 /* Where the Frame rate counter goes while the touch controls show, from the
    player's actual layout (touch_gap.h ico_touch_fps_place): margin, the
