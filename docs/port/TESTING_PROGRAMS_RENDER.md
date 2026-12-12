@@ -1069,13 +1069,14 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   registered with `FOG_ZTEST=1`); the 10 s line's words, the entry's name, and without a device the
   draw left as it is and counted as kept for its self-test.
 - `rd_fog_ztest_ab.cmake` (`rd_fog_ztest_ab`, `rd_fog_ztest_sabotage`; `rd_fog_ztest.cmake`):
-  `fx-lightning-0300` at the Pixel 4 XL's Enhanced window under the tile fakes without the local read
+  `fx-lightning-0300` at a 960x672 window, full height (1.5x the GS frame: above 1x as
+  on the Pixel 4 XL, a seventh of its Enhanced texels) under the tile fakes without the local read
   (`p4xl`) and the same without dual-source blending (`nodual`), fog early and `fog_straight_ps` on in
   both arms, `ICO_RD_FOG_ZTEST=0` against `=1`, `--pass-dump --repeat 2`: every target the same bytes,
   the same draws, passes and fogs seen, arm 0 off with none by the depth test, arm 1 on, passed and
   some fogs drawn by it (the path ran); `_sabotage` (`p4xl`): refused with the form drawn in its
-  check, none drawn by it in play, the same bytes. Not timed here (two replays of one frame an arm
-  and setting; the merge check's budget is two minutes).
+  check, none drawn by it in play, the same bytes. About 3 s a run on lavapipe (two replays of one
+  frame an arm and setting): `rd_fog_ztest_ab` four runs, `_sabotage` two, each under 20 s.
 - `rd_fog_selftest_test.c` with `rd_fog_selftest.cmake`: the fog's self-test and probe (its first
   run's twelve self-test names to `rd_set_selftest_fn` in order, issue 215); its log line
   matched for each path (`<path>/<path after>` and `-DFOG_PATH_AFTER`: another path at the

@@ -665,8 +665,8 @@ rd_fog_vk10 8.58
 rd_fog_vk11 5.49
 rd_fog_vk11s 5.16
 rd_fog_ztest 0.05  # estimate: a CPU unit test, like rd_fog_straight (not run here)
-rd_fog_ztest_ab 48.77  # estimate: rd_fog_straight_ab's line (one fixture, two settings, two arms with --pass-dump; not run here)
-rd_fog_ztest_sabotage 21.77  # estimate: half rd_fog_straight_sabotage's line (one setting of its two; not run here)
+rd_fog_ztest_ab 10.73  # estimate: the earlier line (rd_fog_straight_ab's) x 0.22, the window cut to 960x672: measured locally 80.8 s at 3040x1440, 17.6 s at 960x672 (lavapipe, the validation layer, -j1, host load about 6)
+rd_fog_ztest_sabotage 3.48  # estimate: the earlier line (half rd_fog_straight_sabotage's) x 0.16, the window cut to 960x672: measured locally 50.6 s at 3040x1440, 8.2 s at 960x672 (lavapipe, the validation layer, -j1, host load about 6)
 rd_fx_blend 0.05  # estimate: rd_fx_plain x 1.0 (3 fixtures; not run here)
 rd_fx_blend_ab 948.34
 rd_fx_blend_sabotage 662.94  # estimate: 276.82 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

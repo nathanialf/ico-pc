@@ -845,7 +845,8 @@ with gaps at the clear's depth, compared byte for byte over a band of SCENE; the
 draw the form. On by default where it passed; off for a start after a lost one (`ICO_LOSS_ROW`).
 `ICO_RD_FOG_ZTEST=sabotage` draws the second replay's test GREATER, so the cell at the fog's Z is not
 fogged and the check refuses. `rd_fog_ztest_ab` holds it to the bytes of the form without it on
-fx-lightning-0300 at the Pixel 4 XL's setting and without dual-source blending.
+fx-lightning-0300 at a 960x672 window (1.5x, full height: above 1x as on the Pixel 4 XL) and without
+dual-source blending.
 
 **Lines.** The state: `rd: fog ztest: the fog's Z test by the depth test GEQUAL on SCENE's depth bound in
 its pass (fog_straight_zt_ps: ...) in place of fog_straight_ps's discard: on (the build's default, on in

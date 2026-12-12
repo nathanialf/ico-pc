@@ -666,8 +666,8 @@ rd_fog_vk10 4.76
 rd_fog_vk11 3.36
 rd_fog_vk11s 2.98
 rd_fog_ztest 0.02  # estimate: a CPU unit test, like rd_fog_straight (not run here)
-rd_fog_ztest_ab 30.49  # estimate: rd_fog_straight_ab's line (one fixture, two settings, two arms with --pass-dump; not run here)
-rd_fog_ztest_sabotage 13.61  # estimate: half rd_fog_straight_sabotage's line (one setting of its two; not run here)
+rd_fog_ztest_ab 6.71  # estimate: the earlier line (rd_fog_straight_ab's) x 0.22, the window cut to 960x672: measured locally 80.8 s at 3040x1440, 17.6 s at 960x672 (lavapipe, the validation layer, -j1, host load about 6)
+rd_fog_ztest_sabotage 2.18  # estimate: the earlier line (half rd_fog_straight_sabotage's) x 0.16, the window cut to 960x672: measured locally 50.6 s at 3040x1440, 8.2 s at 960x672 (lavapipe, the validation layer, -j1, host load about 6)
 rd_fx_blend 0.01
 rd_fx_blend_ab 554.50  # estimate: rd_fx_plain_ab x 1.0 (3 fixtures, the same settings; not run here)
 rd_fx_blend_sabotage 504.50  # estimate: rd_fx_plain_sabotage x 1.0 (3 fixtures, the same settings; not run here)
