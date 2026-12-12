@@ -12,6 +12,17 @@ cannot see it. Two judges, in order:
 A change that fails the measure goes no further; one that passes it is off by default until the
 blind test.
 
+**Where it stands.** The measure has no calibrated ceiling. The two accepted changes measured so
+far are the same bytes on the build host (both rows 0, [the calibration](#the-calibration)), and
+no frame from the phone has been measured, so there is no ceiling to hold a candidate to: the
+measure passes or fails nothing yet, and its numbers below are information only. No unit has
+shipped through the gate: the candidates built for it that change the picture are off by
+default or were taken out of the build ([RENDER_PERF_4.md](RENDER_PERF_4.md#what-was-priced-on-the-phone-and-what-came-of-it)).
+One blind test session was run and was too short for a verdict; the owner then chose not to run
+blind tests, so no candidate was judged by one. The performance units turned on by default
+alongside the gate are exact: each one's start-up self-test holds it to the same bytes as the form
+it replaces.
+
 ## The viewing condition
 
 FLIP weighs a difference by how large it is on the eye, so it takes the screen's pixels a degree
@@ -89,7 +100,7 @@ phone's pictures, and they carry no verdict.
 | Change | Accepted or rejected | The pair | Frame | Mean | Weighted median | Max | Over 0.1 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | The glow held between ticks, at its worst blend weight (the last between-tick present of a pan) | accepted (DIVERGENCES.md, the glow between ticks) | `ICO_RD_GLOW_REDRAW=1` against `=0`, `--interp 1.0 PREV --presents 2`, present 1 | `fx-adreno` after `fx-adreno-prev` (the lamps plan), and `fx-gate` after `fx-gate-prev` | 0 | 0 | 0 | 0 |
-| The shadow composites' one-level form | accepted | its switch's two arms | none | not measured: the switch is not named yet (the plan's "one-level composites") | | | |
+| The shadow composites' one-level form | accepted | its switch's two arms | none | not measured: no switch draws it yet | | | |
 | The reduction read by nearest at one texel a pixel | accepted | `ICO_RD_REDUCE_NEAREST=0` against `=1` (the reduction at one texel a pixel, read by nearest in one run and linear in the other: the runs' lines say so) | `fx-gate` | 0 | 0 | 0 | 0 |
 | The fog at half size, depth-aware upsample | rejected | `ICO_RD_TRY_ROW=5` against none, `--repeat 2` (the row draws from the replay before's fog words) | none | not measured: the row draws only where the fog is drawn inside SCENE's pass, whose start-up self-test fails on the host (`fx-phone-4657` with `ICO_RD_FOG_EARLY=1`: "self-test failed at texel 0 of 256"); without it the two runs are the same bytes | | | |
 | Lists 4-6's sheets at half size | rejected | `ICO_RD_SHEET_HALF=1` against `=0`, `--repeat 2`, `rd_sheet_half_ab.cmake`'s fakes (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot`) | `fx-lamps-opening` (30 sheets reduced) | 0.00016 | 0.0350 | 0.1369 | 0.0076 % |

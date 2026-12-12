@@ -796,7 +796,7 @@ Three lean entries were made on Vulkan alone, each behind a start-up self-test t
 
 **The volumes and the composites: on by default.** On the same draw clock the first draw of list 3's pass (the first composite, after the volumes in the scene's pass) held 13 to 39 ms on OpenGL ES (`sprite_ps`) against 8 to 12 ms on Vulkan (`sprite_straight_date_gt_ps`) in the lamps; 20 to 35 against 7 to 19 ms in the cutscenes. That stamp holds the volumes' and the DATE set-up's work too, so it did not split them. The phone's whole play-through under OpenGL ES on one build, with all three units against the paste alone, by scene (pictures a second, then the GPU's work a picture, medians): the lamp-lit opening (stage 1) 22.1 to 27.6 (49.4 to 36.4 ms), stage 41 34.5 to 36.0 (25.4 to 23.8), stages 42, 43 and 45 28.2 to 32.6 (37.3 to 33.7), 25.8 to 33.4 (34.6 to 26.5) and 29.2 to 35.7 (32.8 to 23.9), stage 40 25.1 to 34.0 (36.9 to 25.0), the first room letterboxed 25.6 to 35.2 (37.3 to 24.8) and in play 33.6 to 37.7 (24.6 to 21.9); paused 56.5 and 56.2. On its Adreno 640 every unit's self-test passed (the volumes' count the same under Z ALWAYS and Z GEQUAL; the composites' SCENE the same at 4377600 texels), and in every 10 s block after the start-up every volume draw went by `date_clear_ps` and every composite and level the gate takes by `sprite_comp_ps` (the untextured ones stay `sprite_ps`'s by the gate). So all three are OpenGL's and OpenGL ES's default (`RD_GL_LEAN_DEFAULT`), each behind its own self-test, which refuses the unit and logs it where the device's bytes differ; each unit's own switch (`ICO_RD_PASTE_SPEC`, `ICO_RD_VOLUME_FS`, `ICO_RD_COMP_SPEC`) still turns it off in any build. `ICO_RD_GL_LEAN` (read in a release candidate's build alone, no config key) names the units taken there instead (`paste`, `volumes`, `composites`, `all`, comma-separated); `0`, `off` or `none` takes all three away (the way back for a phone A/B); a word naming no unit leaves the default.
 
-**What a lean entry cannot do: make a wrong blend right.** Each self-test compares the lean entry with the general entry it replaces, on the device, so a unit draws no other picture than `sprite_ps` (or `fx_frame_ps`) would. The flat entry (`sprite_flat_ps`, untextured screen draws) fails its self-test on the Adreno 640's OpenGL ES: there its reference arm, `sprite_ps`, blended with the second source equal to the first output (the dim kept the destination's colour; the other two LERP bands match that reading within one level on llvmpipe under `ICO_GL_FAKE_DUAL_LOST=sprite_ps`), while the blend self-test, the a1x, soft and straight-line entries' self-tests passed through the same `sprite_ps`. So on OpenGL ES the untextured screen draws (the pause menu's dim, the letterbox's bars, the fog's offset sprites, the shadow pass's untextured sprites, which `sprite_comp_ps`'s gate leaves to `sprite_ps` on Vulkan too) keep `sprite_ps`, where Vulkan takes `sprite_flat_ps` and then `sprite_straight_flat_ps`: the same draws and passes (the twin changes the fragment module alone), a longer fragment shader. Whether those draws blend right in the game is the phone's picture check (the menu's dim over a lit scene, the bars, the shadows under the two characters in the first room, against Vulkan); the screen-softening fold's start-up check fails there too, by the same sign and size, and keeps the softening's own pass (off in the measured runs). With the composites on, `rd_gl_lean_gles_selftest_sabotage` draws `sprite_comp_ps` with its second output lost: its self-test refuses it.
+**What a lean entry cannot do: make a wrong blend right.** Each self-test compares the lean entry with the general entry it replaces, on the device, so a unit draws no other picture than `sprite_ps` (or `fx_frame_ps`) would. The flat entry (`sprite_flat_ps`, untextured screen draws) fails its self-test on the Adreno 640's OpenGL ES: there its reference arm, `sprite_ps`, blended with the second source equal to the first output (the dim kept the destination's colour; the other two LERP bands match that reading within one level on llvmpipe under `ICO_GL_FAKE_DUAL_LOST=sprite_ps`), while the blend self-test, the a1x, soft and straight-line entries' self-tests passed through the same `sprite_ps`. So on OpenGL ES the untextured screen draws (the pause menu's dim, the letterbox's bars, the fog's offset sprites, the shadow pass's untextured sprites, which `sprite_comp_ps`'s gate leaves to `sprite_ps` on Vulkan too) keep `sprite_ps`, where Vulkan takes `sprite_flat_ps` and then `sprite_straight_flat_ps`: the same draws and passes (the twin changes the fragment module alone), a longer fragment shader. The phone's picture check of those draws in the game: the pause menu over the first room, taken on OpenGL ES and on Vulkan from one build, differs by more than 8 levels at 0.057 % of the pixels and by more than 2 at 1.76 % (the dim, the bars and the held scene match by eye); a pair in play was not comparable (the camera moves after the pause ends). The screen-softening fold's start-up check fails there too, by the same sign and size, and keeps the softening's own pass (off in the measured runs). With the composites on, `rd_gl_lean_gles_selftest_sabotage` draws `sprite_comp_ps` with its second output lost: its self-test refuses it.
 
 **Lines.** Once, at the first ask on OpenGL or OpenGL ES, and again at the first ask after a Graphics API switch to the library's other backend (the line names the backend in use):
 
@@ -855,9 +855,10 @@ own line `rd: fog ztest: self-test of fog_straight_zt_ps against fog_straight_ps
 drawn so, once; a fog kept for a reason other than off or the check, once a reason; every 10 s with fogs
 seen `window: fog ztest: T of S fogs by the depth test, K kept (N reason, ...)`.
 
-**Price.** Not measured. The rc bench's pair "v124: the fog by the depth test on (exact)" and "off
-(exact)" prices it ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)); the bound is the
-fog's table sprite under a one-pixel scissor, a row already priced on the phone.
+**Price.** The rc bench's pair "v124: the fog by the depth test on (exact)" and "off (exact)"
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)) on the Pixel 4 XL's Vulkan bench over
+the three lamps frames priced inside the noise. It stays on by default: it is exact, held by its
+self-test, and costs nothing measurable either way.
 
 ## List 0's pass on the lamps, accounted
 
@@ -1102,3 +1103,86 @@ previous tick's picture, or redrawing those tiles); the depth read where the poi
 the pixel is (the backward warp's error at depth edges); SCENE's depth for list 11's draws that
 test it; the Full pixel crop and the extended frame's columns in the screen mapping; the 2D layer
 already drawn fresh on top (lists 11-12 are replayed as now).
+
+## What was priced on the phone, and what came of it
+
+One round of pricing on the Pixel 4 XL (Adreno 640) aimed at 45 pictures a second on Vulkan and on
+OpenGL ES, the lamp-lit opening first. Every play-through below is the same route at the Enhanced
+preset (the window's 3040x1440, Frame rate 60, vertical sync on, Motion blur and Screen softening
+off), read by `tools/phone_report.py rate`: pictures shown a second, the mean of the scene's 10 s
+blocks, the phone at thermal status 0 or 1. A picture-changing candidate was to pass
+[the picture gate](PICTURE_GATE.md); none was judged by it, so every unit on by default below is
+exact.
+
+**OpenGL ES: what shipped, step by step.** The first column is a build with only the release
+candidates' own read-back cost removed (the flicker watch's `glReadPixels`, which release builds
+never link: [BACKENDS.md](BACKENDS.md)), so it stands for the drawing before this round. Each later
+column adds the units named above it, on by default, each behind its own start-up self-test:
+
+| scene | before | + the glow's paste by `fx_paste_ps`, the GPU end pulled back, the fog by the depth test | + the lean volumes and composites, the swap's wait read as the GPU's | + the fog edge probe's depth read by a dispatch | at the end |
+|---|---:|---:|---:|---:|---:|
+| the lamp-lit opening (stage 1) | 20.1 | 22.1 | 28.4 | 28.9 | 29.2 |
+| stage 41 | 31.1 | 34.5 | 40.1 | 41.8 | 41.5 |
+| stage 42 | 26.6 | 28.2 | 33.4 | 34.4 | 34.0 |
+| stage 43 | 24.6 | 25.8 | 36.1 | 37.4 | 37.4 |
+| stage 45 | 26.2 | 29.2 | 39.0 | 40.4 | 39.9 |
+| stage 40 | 21.3 | 25.1 | 36.7 | 37.9 | 37.3 |
+| the first room, letterboxed | 22.0 | 25.6 | 37.5 | 38.4 | 38.2 |
+| the first room in play | 29.7 | 33.6 | 43.3 | 44.7 | 44.5 |
+| paused | 30.0 | 56.5 | 57.2 | 57.1 | 56.8 |
+
+The sections: [the lean entries](#the-lean-entries-on-opengl-and-opengl-es), [the fog by the depth
+test](#the-fog-by-the-depth-test), the pacing rules in [DISPLAY.md](DISPLAY.md) and the read copies
+in [BACKENDS.md](BACKENDS.md). The lean volumes and composites alone, against the paste alone on one
+build, are the lean entries' section's numbers; the second pacing rule took the first room in play
+from 37.7 to 43.3 with them. At the end OpenGL ES reaches 45 nowhere but on the pause menu, and
+Vulkan on the same phone stays ahead in every scene (below).
+
+**OpenGL ES: priced and closed** (each against the same build's defaults on the same route):
+- swap interval 0 (`ICO_RHI_GL_SWAP=0`): taken by the driver, no change (the first room in play
+  29.8);
+- the VU pre-pass on with the textures uploaded first: no gain (the opening 19.6, play 29.8); the
+  pre-pass alone on a later build: worse in the opening and the cutscenes (the opening 17.9 against
+  28.9, stage 41 22.9 against 41.8, the render thread 33 to 43 ms a picture), no better in play;
+- list 3's depth invalidated at every OpenGL pass's end (`ICO_RHI_GL_L3_DEPTH=invalidate`): no
+  gain (the opening 20.1);
+- DATE by the snapshot (`ICO_RD_DATE_PATH=snapshot`): worse (play 40.0 against 44.7, stage 45 34.7
+  against 40.4);
+- the local read off (`ICO_RHI_GL_LOCAL_READ=0`): worse (play 41.2, stage 45 37.4).
+
+**Vulkan: nothing changed by default but the fog by the depth test**, which priced inside the
+noise. The play-through at the start and at the end: the opening 31.9 and 32.5, stage 41 47.9 and
+48.1, stage 42 39.1 and 39.6, stage 43 42.7 and 44.0, stage 45 45.5 and 46.8, stage 40 39.3 and
+41.1, the first room letterboxed 41.9 and 43.0, in play 51.4 and 52.4, paused 59.2 and 59.9:
+differences of the size that builds with no change to Vulkan's drawing show between them (stage 43
+41.5, 43.4 and 44.0, stage 40 40.4, 40.9 and 41.1 on three such builds), so no gain is claimed. The lamps hold one picture a tick (2292 tick-first pictures
+against 257 between ticks in a play-through), so 45 there needs about 10 ms out of a tick's own
+32.6 ms picture; no exact cut of that size was found. Priced on Vulkan:
+- the glow held between ticks at Enhanced (`ICO_RD_GLOW_REDRAW=0`, the play-through): no gain (the
+  opening 30.9 against 31.9, every scene within the noise); Enhanced's Glow between frames stays
+  Smooth;
+- the rc bench's rows over the three lamps frames (GPU ms off a 53.6 to 57.4 ms picture): list 0's
+  pass with one draw kept 16.3, 11.7 and 14.1 and list 3's 4.9, 7.5 and 7.5 (accounts:
+  [list 0](#list-0s-pass-on-the-lamps-accounted)); the volumes under half a scissor 5.0, 2.5 and 3.7
+  (information only: a reduced-size effect is not allowed); the glow's paste and the crack fill
+  not drawn 2.5, 4.1 and 4.6 (a bound: no exact join of the two exists, [the traffic
+  ledger](#the-traffic-ledger)); the fog by the depth test, the fog's flat tint not drawn and the
+  volumes on depth fail inside the noise; the late depth test of list 0's alpha-tested passes
+  inside the spread of its early twin's (3.0 to 5.2 against 3.0 to 3.4);
+- the composites over the last shadow box: 1.3, 2.2 and 2.6 off on the bench, but in play its
+  read-back cost the render thread 31 to 35 ms of CPU a picture (20 to 28 a second): removed;
+- the prisms that hold no scene point: refused by its own self-test on the Adreno, no price:
+  removed;
+- the shadow window not drawn between ticks (a price only): stage 43 and stage 45 2.4 more a
+  second, play 1.2, the opening none; the held shadow levels built from it: no change with the
+  camera still, about one more a second in stages 43 and 45 with the camera moving (picture-changing,
+  no blind test): removed;
+- the stub warp between ticks: slower in every scene (the opening 26.5 against 32.1): removed;
+- every shared pair of the volumes' side quads left out (`ICO_RD_VOLUME_PAIRS=all`): about one more
+  a second, picture-changing: off, a bench and test word alone.
+
+**Pacing for even motion** (Vulkan, Frame rate Uncapped with vertical sync off): the content drawn
+for the refresh predicted to show it was less even in play than the defaults and slower in the
+cutscenes (stage 42 30.4 and stage 43 32.4 a second against 39.6 and 43.4); the even cadence held
+three refreshes a picture, about 30 a second everywhere. The owner turned that direction down; the
+release candidates' switches stay off ([DISPLAY.md](DISPLAY.md)).

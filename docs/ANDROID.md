@@ -286,7 +286,11 @@ While one is connected, the touch buttons go away. Change that in
 **Options > Controls > Touch screen > Touch controls**. The choice
 **Always, Start only in scenes** keeps the buttons like Always, but
 during a scene or a movie only the Start button stays, so it can be
-skipped.
+skipped. The game's button prompts show the pictures of the controller
+you used last, or the set you pick in **Options > Controls > Button
+pictures** ([the sets](OPTIONS.md#controls)). A single Joy-Con's SL and
+SR may not work as L1 and R1 on Android; where they do not, Auto shows
+the PlayStation L1 and R1 pictures in their place.
 
 **Keyboards.** A keyboard works too, with the same keys as on a PC
 ([the table](CONTROLS.md#play-with-a-gamepad-a-keyboard-or-a-mouse)).
