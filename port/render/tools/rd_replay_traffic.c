@@ -42,7 +42,7 @@ bool rd_replay_traffic(const char *dump, const RdFrame *rf, bool present)
     snprintf(prefix, sizeof(prefix), "%s: traffic: ", dump);
     rhi_ledger_print(stdout, prefix, 1u);
     if (rd_replay_layers_armed()) {
-        rd_replay_layers_print(dump);
+        rd_replay_layers_print(dump, rf);
     }
     return true;
 }

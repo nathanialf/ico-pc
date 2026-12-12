@@ -7,6 +7,7 @@
 
 #include "rhi.h"
 #include "rhi_ledger.h"
+#include "rd_layers_tag.h"
 
 #define LAYER_PX 4377600.0 /* 3040x1440, the phone's Enhanced picture */
 
@@ -16,9 +17,10 @@ static struct {
     uint64_t *counts[RHI_FRAMES_IN_FLIGHT];
 } s_l;
 
+/* the list and the command being drawn (rd_layers_tag.h) */
 static int tagList(void)
 {
-    return rd__replay_list();
+    return rd_layers_tag(rd__replay_list(), g_rdDrawOwner ? g_rdDrawOwner - 1u : g_rdStoreOrd);
 }
 
 void rd_replay_layers_arm(void)
@@ -166,7 +168,7 @@ int rd_layers_unit(const char *label, const char *fs, int list)
     return RD_LU_OTHER;
 }
 
-void rd_replay_layers_print(const char *dump)
+void rd_replay_layers_print(const char *dump, const RdFrame *rf)
 {
     if (!s_l.taken) {
         printf("%s: layers: not measured (the queries were not read)\n", dump);
@@ -180,10 +182,16 @@ void rd_replay_layers_print(const char *dump)
     rhi_ledger_draws(1u, d, n);
     double passed[RD_LU_COUNT] = {0}, box[RD_LU_COUNT] = {0};
     uint32_t draws[RD_LU_COUNT] = {0}, unread = 0;
+    uint32_t counts[RD_LIST_COUNT];
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        counts[l] = rf ? rf->lists[l].count : 0u;
+    }
+    const int first = rf ? rd__first_list((int)rf->keep) : 0;
     for (uint32_t i = 0; i < n; i++) {
         const RhiLedgerDrawInfo *e = &d[i];
         const char *label = rhi_ledger_pass_label(e->pass);
-        const int u = rd_layers_unit(label, e->fs, e->tag);
+        const int list = rd_layers_tag_list(e->tag);
+        const int u = rd_layers_unit(label, e->fs, list);
         uint64_t px = RHI_OCCLUSION_NONE;
         if (e->query >= 0 && e->slot < RHI_FRAMES_IN_FLIGHT && s_l.counts[e->slot]) {
             px = s_l.counts[e->slot][e->query];
@@ -196,6 +204,16 @@ void rd_replay_layers_print(const char *dump)
         } else if (strcmp(e->fs, "(no raster)") != 0) {
             unread++;
         }
+        /* the command that drew it, as the --list lines number it */
+        char cmd[48];
+        const int64_t ci = rf ? rd_layers_tag_cmd(e->tag, counts, RD_LIST_COUNT, first) : -1;
+        if (ci < 0) {
+            snprintf(cmd, sizeof(cmd), "-");
+        } else if ((uint64_t)ci >= counts[list]) {
+            snprintf(cmd, sizeof(cmd), "%d:end", list); /* after the list's last command */
+        } else {
+            snprintf(cmd, sizeof(cmd), "%d:%lld", list, (long long)ci);
+        }
         char pxs[32];
         if (px == RHI_OCCLUSION_NONE) {
             snprintf(pxs, sizeof(pxs), "-");
@@ -204,13 +222,13 @@ void rd_replay_layers_print(const char *dump)
                      (double)px / LAYER_PX);
         }
         printf("%s: layers: pass %u draw %u: %s, list %d, %s, %u %s, %s%s%s%s, box %ux%u at %d,%d "
-               "(%.3f), passed %s, unit %s\n",
-               dump, e->pass, e->draw, label, e->tag, e->fs, e->vertices,
+               "(%.3f), passed %s, unit %s, command %s\n",
+               dump, e->pass, e->draw, label, list, e->fs, e->vertices,
                e->indexed ? "indices" : "vertices",
                e->blend ? "blends" : (e->writeMask ? "writes" : "no colour"),
                e->depthTest ? ", depth-tested" : "", e->depthWrite ? ", depth written" : "",
                e->stencilTest ? ", stencil-tested" : "", e->box.w, e->box.h, e->box.x, e->box.y,
-               area / LAYER_PX, pxs, k_unit[u]);
+               area / LAYER_PX, pxs, k_unit[u], cmd);
     }
     double tp = 0.0, tb = 0.0;
     for (int u = 0; u < RD_LU_COUNT; u++) {
