@@ -2,6 +2,7 @@
 
 - A button picture set for the Wii Classic Controller Pro, by MesaBlack, in Options > Controls > Button pictures: its L and R are plain buttons, so it shows the plain L and R. Pick it by hand; the game cannot tell it from the Wii Classic Controller.
 - A simpler start-up screen: ICO in the middle and one thin bar along the bottom that fills once for the whole start (on a phone through opening the disc and starting the game too) and never goes back, with no other words while the graphics are prepared; changing the display or the graphics during play shows its title and a bar of its own.
+- A simpler start-up screen: the game's title letters in the middle (drawn from your disc, so the first start after updating shows them; the plain word ICO until a new disc is set up) and one thin bar along the bottom that fills once for the whole start (on a phone through opening the disc and starting the game too) and never goes back, with no other words while the graphics are prepared; changing the display or the graphics during play shows its title and a bar of its own.
 
 ## Fixed
 
@@ -12,3 +13,4 @@
 - The pause menu's journey lines (play time, deaths and the rest) are written without the menu text's outline, over their dark panel.
 - The touch screen buttons keep the game's button pictures while a room or menu loads, instead of switching to the buttons' names. With a texture pack that replaces those pictures, the names still show during loads.
 - Android save states made with v0.12.4 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- On a phone's first start, the words under ICO are shorter and drawn in white menu lettering, so they can be read at a glance beside the file picker; the list of discs the game plays stays in the message shown when no disc image is chosen.

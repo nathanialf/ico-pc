@@ -61,6 +61,10 @@ static void text_rgba(int colour, uint8_t out[4])
     out[3] = 0x80;
 }
 
+/* the picture's weight against the word at this draw (start_screen_fade,
+   keyed on the picture's generation); its state at the file's end */
+static double fade_weight(const StartView *v);
+
 /* one line of text centred in box at about px pixels high (the size whose
    capitals are capFrac of px), through the line drawer when one is set */
 static void draw_line(const GridMap *m, const StartRectI *box, int px, const char *text, int colour,
@@ -170,8 +174,9 @@ static void emit_rect(const StartRect *r)
     rd_overlay_prims(RD_PRIM_SPRITES, v, 2, (RdTex){0}, RD_BLEND_LERP_AS);
 }
 
-static void emit_picture(const StartLayout *L)
+static void emit_picture(const StartLayout *L, double weight)
 {
+    const uint8_t alpha = (uint8_t)(0x80 * weight + 0.5);
     const StartRectI r = start_screen_picture_rect(L, s_pic.w, s_pic.h);
     RdScreenVtx v[2];
 
@@ -186,8 +191,9 @@ static void emit_picture(const StartLayout *L)
     v[1].s = ((float)s_pic.w - 0.5f) * 16.0f;
     v[1].t = ((float)s_pic.h - 0.5f) * 16.0f;
     v[0].q = v[1].q = 1.0f;
-    v[0].rgba[0] = v[0].rgba[1] = v[0].rgba[2] = v[0].rgba[3] = 0x80;
-    v[1].rgba[0] = v[1].rgba[1] = v[1].rgba[2] = v[1].rgba[3] = 0x80;
+    v[0].rgba[0] = v[0].rgba[1] = v[0].rgba[2] = 0x80;
+    v[1].rgba[0] = v[1].rgba[1] = v[1].rgba[2] = 0x80;
+    v[0].rgba[3] = v[1].rgba[3] = alpha; /* the fade: the texel's alpha times it */
     rd_overlay_prims(RD_PRIM_SPRITES, v, 2, s_pic.tex, RD_BLEND_LERP_AS);
 }
 
@@ -209,9 +215,16 @@ static void draw_line(const GridMap *m, const StartRectI *box, int px, const cha
     uint8_t rgba[4];
     float size = size_for_caps(m, (float)px * 0.7f);
     const float maxW = (float)box->w / m->sx;
-    const float w = ui_measure_text(size, text);
-    float gx, gy, asc = 0.0f, desc = 0.0f, cap = 0.0f;
+    float w, gx, gy, asc = 0.0f, desc = 0.0f, cap = 0.0f;
 
+    if (s_lineFn != NULL && index >= 0) {
+        /* the drawer fits its own lettering: the box's middle, the size
+           before any fit and the box's width */
+        s_lineFn(text, gx_of(m, (float)box->x + (float)box->w * 0.5f),
+                 gy_of(m, (float)box->y + (float)box->h * 0.5f), size, maxW, index, s_lineUser);
+        return;
+    }
+    w = ui_measure_text(size, text);
     if (w > maxW && w > 0.0f) {
         size *= maxW / w; /* a long line fits the box */
     }
@@ -219,15 +232,11 @@ static void draw_line(const GridMap *m, const StartRectI *box, int px, const cha
     gx = gx_of(m, (float)box->x + (float)box->w * 0.5f);
     /* the capitals centred in the box */
     gy = gy_of(m, (float)box->y + (float)box->h * 0.5f) + cap * 0.5f;
-    if (s_lineFn != NULL && index >= 0) {
-        s_lineFn(text, gx, gy, size, index, s_lineUser);
-        return;
-    }
     text_rgba(colour, rgba);
     ui_draw_text(gx, gy, size, rgba, text, UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
 }
 
-static void draw_word(const GridMap *m, const StartLayout *L)
+static void draw_word(const GridMap *m, const StartLayout *L, double weight)
 {
     uint8_t rgba[4];
     float size = size_for_caps(m, (float)L->centre.h * (float)START_WORD_CAP_FRAC);
@@ -240,6 +249,7 @@ static void draw_word(const GridMap *m, const StartLayout *L)
     }
     ui_font_metrics(size, &asc, &desc, &cap);
     text_rgba(START_COL_WORD, rgba);
+    rgba[3] = (uint8_t)(0x80 * weight + 0.5); /* the fade to the picture */
     ui_draw_text(gx_of(m, (float)L->centre.x + (float)L->centre.w * 0.5f),
                  gy_of(m, (float)L->centre.y + (float)L->centre.h * 0.5f) + cap * 0.5f, size, rgba,
                  "ICO", UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
@@ -251,6 +261,7 @@ void start_screen_overlay(const struct RdOverlayCtx *ctx, void *user)
     StartLayout L;
     GridMap m;
     int i, line = 0;
+    const double weight = fade_weight(v);
 
     start_screen_layout((int)ctx->outW, (int)ctx->outH, &v->insets, &L);
     s_lastN = start_screen_rects(&L, v->fraction, s_last, DRAW_RECTS_MAX);
@@ -258,8 +269,8 @@ void start_screen_overlay(const struct RdOverlayCtx *ctx, void *user)
         emit_rect(&s_last[i]);
     }
     s_lastPicture = 0;
-    if (v->mode == START_MODE_START && s_pic.have) {
-        emit_picture(&L);
+    if (v->mode == START_MODE_START && s_pic.have && weight > 0.0) {
+        emit_picture(&L, weight);
         s_lastPicture = 1;
     }
     ui_begin_overlay(ctx);
@@ -268,8 +279,8 @@ void start_screen_overlay(const struct RdOverlayCtx *ctx, void *user)
         if (v->title != NULL && v->title[0] != '\0') {
             draw_line(&m, &L.title, L.titlePx, v->title, START_COL_TEXT, -1);
         }
-    } else if (!s_lastPicture) {
-        draw_word(&m, &L);
+    } else if (weight < 1.0) {
+        draw_word(&m, &L, 1.0 - weight);
     }
     for (i = 0; i < v->nLines && i < START_SCREEN_LINES_MAX; i++) {
         StartRectI box;
@@ -285,4 +296,22 @@ void start_screen_overlay(const struct RdOverlayCtx *ctx, void *user)
         line++;
     }
     ui_end_overlay();
+}
+
+/* --- the fade's state ----------------------------------------------------------- */
+static StartFade s_fade;
+static double s_lastWeight;
+
+static double fade_weight(const StartView *v)
+{
+    if (v->mode != START_MODE_START) {
+        return 0.0; /* a change: no picture, and the start's fade kept */
+    }
+    s_lastWeight = start_screen_fade(&s_fade, s_pic.have, s_pic.generation, v->nowNs);
+    return s_lastWeight;
+}
+
+double start_screen_draw_last_weight(void)
+{
+    return s_lastWeight;
 }

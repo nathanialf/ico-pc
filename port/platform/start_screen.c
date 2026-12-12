@@ -800,3 +800,33 @@ StartRectI start_screen_picture_rect(const StartLayout *L, uint32_t w, uint32_t 
     r.y = L->centre.y + (L->centre.h - r.h) / 2;
     return r;
 }
+
+/* --- the fade --------------------------------------------------------------- */
+double start_screen_fade(StartFade *f, int havePic, uint32_t gen, uint64_t nowNs)
+{
+    double t;
+
+    if (!havePic) {
+        f->wordShown = 1;
+        f->fading = 0;
+        return 0.0;
+    }
+    if (!f->known || f->gen != gen) {
+        f->known = 1;
+        f->gen = gen;
+        f->fading = f->wordShown && nowNs != 0;
+        f->since = nowNs;
+    }
+    if (!f->fading || nowNs == 0) {
+        f->fading = 0;
+        f->wordShown = 0;
+        return 1.0;
+    }
+    t = nowNs > f->since ? (double)(nowNs - f->since) / (double)START_PICTURE_FADE_NS : 0.0;
+    if (t >= 1.0) {
+        f->fading = 0;
+        f->wordShown = 0;
+        return 1.0;
+    }
+    return t * t * (3.0 - 2.0 * t);
+}

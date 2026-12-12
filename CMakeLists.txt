@@ -835,6 +835,11 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_pause.c
                                   port/platform/window_present.c port/platform/render_thread.c
                                   port/platform/window_start.c port/platform/start_screen_draw.c
+                                  port/platform/start_letters.c
+                                  port/platform/start_letters_parse.c
+                                  port/platform/start_letters_draw.c
+                                  port/platform/start_letters_disc.c
+                                  port/platform/start_letters_pack.c
                                   port/platform/window_sweep.c port/platform/dump_zip.c
                                   port/platform/dump_auto.c port/platform/window_dump_auto.c
                                   port/platform/window_keep_block.c port/platform/slow_arm.c

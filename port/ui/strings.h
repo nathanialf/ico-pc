@@ -915,8 +915,8 @@ typedef enum UiStrId {
        space is short (printf: the GB needed as two numbers, the whole and
        the tenth, the folder, the GB free as two numbers), the box when the
        copy failed (the folder, the GB needed as two numbers), and the
-       progress line, its second form for an image over
-       ICO_ISO_LONG_COPY_BYTES (the 4.4 GB magazine demo) */
+       progress line, with UI_STR_ISO_COPYING_LONG as the line under it for
+       an image over ICO_ISO_LONG_COPY_BYTES (the 4.4 GB magazine demo) */
     UI_STR_ISO_NEED_SPACE,
     UI_STR_ISO_COPY_FAILED,
     UI_STR_ISO_COPYING,
@@ -1213,6 +1213,16 @@ typedef enum UiStrId {
        refused where the moment cannot be saved (the switch restarts the
        app: port/platform/gfx_trial.h) */
     UI_STR_GRAPHICS_RESTART_REFUSED,
+    /* Android's first start on the start-up screen (main_host.c,
+       window_start.c; short: the picker covers most of the screen): the
+       picker's two lines, the disc image's check (its copy saved, opened
+       and checked), the game's data made, and the line under them while
+       Back stops */
+    UI_STR_START_PICK,
+    UI_STR_START_PICK_FILES,
+    UI_STR_START_CHECKING,
+    UI_STR_START_PREPARING,
+    UI_STR_START_BACK,
     UI_STR_COUNT
 } UiStrId;
 

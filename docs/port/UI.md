@@ -904,7 +904,7 @@ line rounded to whole strip texels per sheet texel, from 1 up to `ICO_SHEET_SCAL
 overlay, the output's pixels per y unit), so the letters are sharp at every resolution while the
 quad and the look stay the 1x strip's (`port/ui/menu_font.c` (`mfScale`); `port/ui/menu_font.h`
 (`ui_draw_menu_text`)). Each drawn text is one strip in a page cache of four pages per style for
-three styles, a page 1024 x 1024 at 1x and up to 4096 x 2048 at 4x (`port/ui/menu_font.c`
+four styles, a page 1024 x 1024 at 1x and up to 4096 x 2048 at 4x (`port/ui/menu_font.c`
 (`MF_PAGE`, `MF_PAGES`)). A page is filled in shelves, bands of rows packed left to right, each
 holding its rows, its cursor, its strip count and the rd frame number at which one of its strips
 was last drawn or placed (`MfShelf`, at most `MF_SHELVES` 128 a page; every cache hit marks the
@@ -956,6 +956,23 @@ English sheets' 24; one antialiasing step where the European sheets have three, 
 252.8, rim 41.8 (the off-line estimate was 250.7 / 42.9); and `UI_SHEET_ZH`, the Asian disc's, the
 Japanese numbers `{1, 34, 252, 1, 0}` until `menu_look_cn` has measured SCPS-55001), and a change restyles the
 pages without rasterising again (`port/ui/menu_font.h` (`ui_menu_sheet_ink`, `ui_menu_item_ink`)).
+
+The start-up screen's lettering (`UI_RIM_WHITE` with the light ink, `kWhiteInk`): white letters
+with a white band on the black screen, the owner's choice for the first start's lines ("white
+letters with a white menu text shader instead of the dark gray"). The band has the menus' geometry
+and dither; its level and the letters' are `UI_MENU_WHITE_LEVEL` (255) and its strength is the faint
+rim's (`UI_MENU_WHITE_WEIGHT` = `UI_MENU_FAINT_WEIGHT`, 16 of 64): at full strength a white band
+fills the letters' counters and the gaps between them, and a line at the start-up screen's size
+reads as a white bar (seen on the shader's CPU reference, `sheet_ref.c`). One style for every
+language, its own page set (class 3, pages named `ui menu text white`), drawn only by the
+start-up screen's line drawer (`port/ui/start_lettering.c`, [PLATFORM.md](PLATFORM.md)). Its
+pages are freed by the first draw of another style once no frame can name them (`freeIdleWhite`,
+logged once: `ui: menu text: the start-up screen's white lettering freed (1 page, 0 left)`), so they
+are not kept for the game. It needs nothing the other styles do not: the sheet shaders are made
+with the renderer's start, before any screen of the renderer's draws, and the pipeline on first
+use. ctest `start_lettering` checks its texels (white wherever lit, the faint band's alpha
+everywhere, wider and taller than the plain letters) and the first start's lines' fit; ctest
+`menu_text` its page set beside the light one and the free.
 
 ### The Japanese, Korean and Chinese sheets' geometry
 

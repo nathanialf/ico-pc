@@ -163,6 +163,7 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 #include "window_host.h"
 #include "window_switch.h" /* ico_window_switch_end_text */
 #include "start_screen.h"  /* the first-run window's look */
+#include "start_letters.h" /* the title letters on the start-up screen */
 #include "popup.h"         /* port/ui: the save states' results */
 #include "strings.h"
 #ifdef _WIN32
@@ -688,18 +689,6 @@ static void pick_abandon(void)
 
 #ifdef __ANDROID__
 
-/* the picker screen's lines: the discs from the regions table, then the
-   file kinds, each its own line under the phase line */
-static const char *pick_prompt_discs(void)
-{
-    static char text[600];
-
-    snprintf(text, sizeof(text), "%s", ico_disc_list_text());
-    return text;
-}
-
-#define PICK_PROMPT_FILES "A .iso, .chd or .bin file (with a .bin and a .cue, pick the .bin)"
-
 /* the app's picker's answer (host_android.h ico_android_pick_file), on the
    activity's thread */
 static void pick_answer(void *user, int gen, const char *uri, const char *why)
@@ -732,10 +721,12 @@ static int pick_iso_sdl(char *out, size_t size)
     }
     while (SDL_GetAtomicInt(&s_pick.done) == 0) {
         /* the window keeps drawing behind the picker; Back while it shows
-           (the picker did not come up) gives up */
+           (the picker did not come up) gives up.  Two short lines: the
+           picker covers most of the screen; the discs' list and the .bin
+           and .cue rule are in the box if nothing is chosen */
         if (ico_window_progress_notes("Setting up ICO (first start only)",
-                                      "Choose your ICO disc image in the picker", -1,
-                                      pick_prompt_discs(), PICK_PROMPT_FILES)) {
+                                      ui_str(UI_STR_START_PICK), -1,
+                                      ui_str(UI_STR_START_PICK_FILES), NULL)) {
             pick_abandon();
             fprintf(stderr, "ico_pc: stopped while waiting for the file picker\n");
             return -1;
@@ -1115,24 +1106,29 @@ static int use_iso_mode(const IcoIni *ini)
    drawn in it (window_host.h ico_window_progress), Back stops */
 static void progress_ui_open(void) {}
 
-/* 1 when the player asked to stop.  pct < 0: a step with no byte count,
-   shown as its words alone with no bar; total: the phase's bytes (the copy
-   of an image over ICO_ISO_LONG_COPY_BYTES says it takes minutes). */
+/* 1 when the player asked to stop.  pct < 0: a step with no byte count;
+   total: the phase's bytes (the copy of an image over
+   ICO_ISO_LONG_COPY_BYTES says under it that it takes minutes).  Three
+   lines, short, one per stretch long enough to read: the copy; the copy
+   saved, the image opened and checked ("Checking the disc image"); the
+   game's files and the archive's directory written ("Preparing the
+   game").  The log names every phase (extract_progress). */
 static int progress_ui_update(const char *phase, int pct, uint64_t total)
 {
+    const int copy = strcmp(phase, "copy") == 0;
+    const int check =
+        strcmp(phase, "save") == 0 || strcmp(phase, "open") == 0 || strcmp(phase, "hash") == 0;
+
     /* the start-up screen's data segment: the phase's share of its bar
        (window_start.h) */
     window_start_data_phase(phase, pct);
-    const char *words =
-        strcmp(phase, "copy") == 0
-            ? ui_str(total > ICO_ISO_LONG_COPY_BYTES ? UI_STR_ISO_COPYING_LONG : UI_STR_ISO_COPYING)
-        : strcmp(phase, "save") == 0   ? "Saving the copy"
-        : strcmp(phase, "open") == 0   ? "Opening the disc image"
-        : strcmp(phase, "hash") == 0   ? "Checking the disc image"
-        : strcmp(phase, "finish") == 0 ? "Finishing the game's data"
-                                       : "Preparing the game's data";
-
-    return ico_window_progress("Setting up ICO (first start only)", words, pct);
+    return ico_window_progress_notes(
+        "Setting up ICO (first start only)",
+        ui_str(copy    ? UI_STR_ISO_COPYING
+               : check ? UI_STR_START_CHECKING
+                       : UI_STR_START_PREPARING),
+        pct, copy && total > ICO_ISO_LONG_COPY_BYTES ? ui_str(UI_STR_ISO_COPYING_LONG) : NULL,
+        NULL);
 }
 
 static void progress_ui_close(void) {}
@@ -1318,6 +1314,13 @@ static int find_iso_android(const IcoIni *ini, const char *exe_dir, char *iso, i
             fprintf(stderr, "ico_pc: iso=%s in ico-pc.ini is not there; asking for the image\n", v);
         }
     }
+    /* the picker's and the copy's words in the player's [ui] language when
+       one is set; otherwise English until the disc, which decides the
+       language, is read (select_disc) */
+    ui_set_language(ui_lang_resolve(ico_opt_ui_language(), -1, 0, 2));
+    /* and a Chinese choice draws the ideographs it shares with Japanese in
+       their Chinese forms, as settings.c sets it once a disc is read */
+    ui__font_prefer_chinese(ui_get_language() == UI_LANG_ZH);
     if (pick_iso_sdl(uri, sizeof(uri)) != 0) {
         ico_host_fatal(log_file(),
                        "No disc image was chosen.\n"
@@ -1332,12 +1335,6 @@ static int find_iso_android(const IcoIni *ini, const char *exe_dir, char *iso, i
     }
     fprintf(stderr, "ico_pc: disc image chosen in the file picker: %s\n", uri);
     memset(&prog, 0, sizeof(prog));
-    /* the copy's words in the player's [ui] language when one is set; otherwise English
-       until the disc, which decides the language, is read (select_disc) */
-    ui_set_language(ui_lang_resolve(ico_opt_ui_language(), -1, 0, 2));
-    /* and a Chinese choice draws the ideographs it shares with Japanese in
-       their Chinese forms, as settings.c sets it once a disc is read */
-    ui__font_prefer_chinese(ui_get_language() == UI_LANG_ZH);
     {
         const IcoIsoImportTexts texts = {ui_str(UI_STR_ISO_NEED_SPACE),
                                          ui_str(UI_STR_ISO_COPY_FAILED)};
@@ -2504,6 +2501,14 @@ static void start_watchdog(unsigned long watchdog)
     }
 }
 
+#ifndef ICO_HEADLESS
+/* the title letters' worker (start_letters.h); at the file's end */
+#ifdef ICO_ANDROID_UI
+static void letters_begin_archive(const char *exe_dir);
+#endif
+static void letters_begin_mounted(void);
+#endif
+
 static int host_main(int argc, char **argv)
 {
     Args a;
@@ -2717,6 +2722,14 @@ static int host_main(int argc, char **argv)
 
     set_gpu_hang_limit(&ini);
 #ifdef ICO_ANDROID_UI
+    /* the title letters from the game data already set up, before the
+       window and the graphics are prepared (a worker on a mount of its own;
+       nothing waits for it) */
+    if (!use_iso_mode(&ini)) {
+        letters_begin_archive(exe_dir);
+    }
+#endif
+#ifdef ICO_ANDROID_UI
     /* Android: the window first, the first start's picker, copy and
        progress are shown in it (SDL has one window there) */
     if (open_window() != 0) {
@@ -2769,6 +2782,10 @@ static int host_main(int argc, char **argv)
         fprintf(stderr, "ico_pc: the first start was stopped\n");
         return 0;
     }
+#ifndef ICO_HEADLESS
+    /* the title letters from the disc just mounted (when not begun above) */
+    letters_begin_mounted();
+#endif
 #ifdef ICO_ANDROID_UI
     /* every start, not only the first: the tables, the game's own start-up
        and the first frame follow with nothing else on the screen; this
@@ -2950,6 +2967,71 @@ int ico_host_main(int argc, char **argv)
 int main(int argc, char **argv)
 {
     return host_main(argc, argv);
+}
+
+#endif
+
+#ifndef ICO_HEADLESS
+
+/* the worker joined at the end (once) */
+static void letters_at_shutdown(void)
+{
+    static int s_registered;
+
+    if (!s_registered) {
+        s_registered = 1;
+        at_shutdown(start_letters_shutdown);
+    }
+}
+
+#ifdef ICO_ANDROID_UI
+/* Android, before the window: the disc this start will play (as
+   mount_game_data chooses it, no image given) when its game data is
+   already there; nothing when it is not (the first start's copy). */
+static void letters_begin_archive(const char *exe_dir)
+{
+    const IcoDiscInfo *setting = disc_setting();
+    char pref[ICO_PATH_MAX], path[ICO_PATH_MAX];
+    const char *rule;
+    unsigned have = 0;
+    int d, want;
+
+    if (ico_host_pref_dir(pref, sizeof(pref)) != 0) {
+        return;
+    }
+    for (d = 0; d < ICO_REGION_COUNT; d++) {
+        if (ico_host_disc_archive_present(ico_discs[d].archive_name)) {
+            have |= 1u << d;
+        }
+    }
+    want = ico_host_choose_disc(setting != NULL ? (int)(setting - ico_discs) : -1, -1, have,
+                                last_disc() != NULL ? (int)(last_disc() - ico_discs) : -1,
+                                ICO_REGION_COUNT, &rule);
+    if (!(have & (1u << want))) {
+        return;
+    }
+    if ((archive_path(path, sizeof(path), pref, &ico_discs[want]) != 0 || !ico_file_exists(path)) &&
+        (archive_path(path, sizeof(path), exe_dir, &ico_discs[want]) != 0 ||
+         !ico_file_exists(path))) {
+        return;
+    }
+    /* ico_discs and the region table have the same rows (select_disc) */
+    start_letters_begin_path(path, want, pref);
+    letters_at_shutdown();
+}
+#endif
+
+/* every build, after the mount: the disc mounted (nothing when begun before
+   the window) */
+static void letters_begin_mounted(void)
+{
+    char pref[ICO_PATH_MAX];
+
+    if (ico_host_pref_dir(pref, sizeof(pref)) != 0) {
+        pref[0] = '\0';
+    }
+    start_letters_begin_vfs(ico_vfs_disc(), (int)ico_region, pref);
+    letters_at_shutdown();
 }
 
 #endif
