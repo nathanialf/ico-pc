@@ -1621,6 +1621,8 @@ spu2_render_crc 38.59
 stage_disp 0.01  # estimate: a CPU-only walk of two rows on five discs (GRID221)
 stall_coincide 0.03
 start_box 0.01  # estimate: CPU only, a few strings (not run here)
+start_screen 0.01  # estimate: CPU only, the segment maths and layouts (0.09 s locally under asan)
+start_screen_present 2.00  # estimate: unmeasured (not run here: two lavapipe renderers and five presents, like rd_set_resume)
 startup_retry 0.10
 state_carry_check 22.50  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)
 state_carry_image 0.30  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)

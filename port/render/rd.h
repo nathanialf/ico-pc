@@ -810,7 +810,7 @@ void rd_set_pipeline_progress(RdPipelineProgressFn fn, void *ctx);
  * on the driver's threads, calling fn(ctx, done, total) as
  * rd_set_pipeline_progress's function is called, on the thread that
  * applies the settings (the game's step, on the host stack).  The window
- * shows its "Preparing graphics" screen from it and takes the window's
+ * shows its "Changing the display" screen from it and takes the window's
  * events.  NULL (the default): the batches run without one.  Kept until
  * cleared. */
 void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx);

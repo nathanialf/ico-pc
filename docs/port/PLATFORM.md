@@ -2005,6 +2005,77 @@ first, the frame before it, then the log, the newest three kept
 that the bisect's extraction takes the lost frame, and the pruning
 (`port/platform/test/dump_zip_test.c` (`test_loss`)).
 
+## The start-up screen
+
+One screen for the whole start, and the same component for a change during play
+(`port/platform/start_screen.h`, `start_screen.c`: state and layout only, no renderer, GL or SDL
+call). Its two drawers take the same layout and the same rectangles: the renderer's
+(`start_screen_draw.c`, on the presentation overlay through `rd_present_blank`) and OpenGL's
+shaderless one (`port/rhi/gl/gl_start_screen.c`, scissored clears while the device's own shaders
+compile, before the renderer can draw). The window's side (`window_start.c`) opens the start, feeds
+its segments and draws it from `progress_present_notes` (`window_host.c`).
+
+- **Look.** Black; in the centre box the title letters' picture when one was offered
+  (`start_screen_offer_picture`, from any thread, also while the screen shows; drawn centred and
+  scaled with its aspect kept), else the plain word "ICO"; a thin bar with no border across most of
+  the width near the bottom. No title, count, percentage, time estimate or note while the graphics
+  are prepared. Lines the player must act on or wait for knowingly (the first start's picker
+  prompt, the copy and the check of the disc image, Android's "Press Back to stop" where stopping
+  is allowed and other lines show, OpenGL's line for a compile over 2 s) go in the text block under
+  the centre, through a line drawer a caller can replace (`start_screen_set_line_drawer`).
+- **Geometry** (named constants in `start_screen.h`): the bar 80 % of the surface's width (never
+  past the safe area's sides less 8 px), 0.9 % of the surface's smaller side high and at least 2 px,
+  its bottom 6 % of that side above the safe area's bottom inset; the centre box half the safe
+  area's 4:3 width and 22 % of its height, centred in the safe area; the text block from just under
+  the centre down to the bar, a line 5 % of the 4:3 height; a change's title line where the letters
+  would be. A box at the top right of the safe area (6 % of its smaller side, at least 20 px) and its
+  hit rectangle (half its side bigger on each side) are reserved for a symbol; nothing is drawn
+  there by this component.
+- **One bar for the start.** Segments in order: OpenGL's shaders (OpenGL builds; they join the plan
+  when they begin, at 0), the blend and VU pre-pass self-tests (two steps), the pipeline set, and on
+  Android the disc and game data and "Starting the game" (to the game's first frame). Each segment
+  has a weight; the fraction is the done weight over the planned weight, a segment counted by its
+  own done / total, one whose total is not known by its weight at its end. It never moves
+  backwards: a change of the plan or of a weight (a lazy start's set skipped, OpenGL's shaders
+  joining, a first start's data phases) re-bases the rest of the bar on what is shown. It reaches 1
+  only when every planned segment has ended. OpenGL's screen and the renderer's feed the same state,
+  so the bar goes on where OpenGL's stopped. Android's first-start phases (copy, save, open, check,
+  game data, finish) are shares of the data segment, and the first one sets its weight to a first
+  start's (minutes, not the every-start mount).
+- **Weights.** From the times of the last start whose screen was drawn on this device and graphics
+  API, in `logs/start_times.txt` (one line, `start-times 1 backend=vulkan shaders=-1 selftests=412
+  pipelines=6180 data=230 game=1410`, ms, -1 for not taken), written at the start's end; a start
+  that never drew the screen leaves it as it was (a quick start says nothing of how a slow one
+  divides), and a first start's data time is not kept. No record, or another API's: fixed defaults.
+  A recorded time under 100 ms counts as 100 ms.
+- **Changes during play.** "Changing the display" (the display change's pipelines) and "Changing
+  the graphics" (Options > Graphics > Apply's switch, OpenGL's shaders included): the same
+  component in its change form, its title line kept, a bar of its own, no letters. The loss
+  bisect's screens before the start opens are drawn in the change form with their own title and
+  step line.
+- **Kept as they were:** the 250 ms rule before the first draw and at most one draw per 100 ms
+  (the self-tests draw between the two self-tests only), the cancel handling (`allowCancel`), the
+  touch layer switched off while the screen draws, and the lazy start (no counted set: its segment
+  is skipped).
+- **Events.** `start_screen_set_listener` gets `START_EVENT_SHOWN` at a screen's first draw and
+  `START_EVENT_HIDDEN` when it closes after one (the start at the game's first frame, a change at
+  its end).
+- **Desktop's first-run window** (`main_host.c` `progress_ui_*`): a small SDL 2D renderer window
+  (640 x 360) before the game's window and renderer exist; it draws the same layout's bar and block
+  letters "ICO" with `SDL_RenderFillRect`, its bar the data phases' fraction, the phase and its
+  percentage in the window's title.
+
+Lines: `window: start-up screen: weights from the last start on this device (shaders 4.00 s,
+selftests 0.41 s, pipelines 6.18 s, data 0.23 s, game 1.41 s)` (or `by default (...)`, or `by
+default (the record is another graphics API's)`) when the start opens, and at its end
+`window: start-up screen: shaders not run, selftests 0.41 s (weight 1.00 s), pipelines 6.18 s
+(weight 8.00 s), data not run, game not run; drawn 31 times; the times written for the next start`
+(or `not written (the screen was not drawn: ...)`). Tests: `start_screen` (the maths, the record,
+the layouts at 4:3, 16:9, 20:9, portrait and with insets, the rectangles, the picture hand-over,
+the events) and `start_screen_present` (the renderer's drawer through `rd_present_blank` on
+lavapipe: the bar where the layout says, the word or the picture in the centre, a line, a
+change's title, nothing else lit).
+
 ## Window lifecycle
 
 When a mobile system moves the app, the window build runs one table of steps per event through
@@ -2187,8 +2258,9 @@ log's last line. The switch
    start passes `SDL_WINDOWPOS_UNDEFINED`, `SDL_CreateWindow`'s own),
    `rd_resume` with `video_settings`, then what the start does after `rd_init`: the crash
    handler's cache, robust and retry state (`ico_diag_set_startup_retry`, below),
-   `rd_blend_selftest`, `rd_vuprepass_selftest`, the pipeline set behind the progress
-   screen titled "Changing the graphics" unless the run makes pipelines as frames need them
+   `rd_blend_selftest`, `rd_vuprepass_selftest`, the pipeline set behind the start-up
+   screen's change form titled "Changing the graphics" (opened before `rd_resume`, so a switch to
+   OpenGL's shaderless screen shows it too; [The start-up screen](#the-start-up-screen)) unless the run makes pipelines as frames need them
    (`rd_pipelines_lazy_on`), the cache saved, `rd_fog_selftest` (which runs the DATE and fx-local
    self-tests again: their once flag is `RdContext.dateRan`, cleared by every `rd_init`, so the
    new device's verdicts replace the ones `rd__profile_init` dropped; the start runs them once as

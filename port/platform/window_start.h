@@ -1,0 +1,66 @@
+/* window_start.h: the window's start-up screen and its change screen
+ * (start_screen.h for the state and layout, start_screen_draw.h for the
+ * renderer's drawer; docs/port/PLATFORM.md, "The start-up screen").
+ *
+ * The start (window_start_begin before the game's renderer starts, to
+ * window_start_finish at the game's first frame): one bar over the
+ * segments, OpenGL's shaders (gl_start_screen.c counts them into the same
+ * state), the self-tests, the pipeline set and, on Android, the disc and
+ * game data and "Starting the game" (main_host.c).  Its weights come from
+ * the last start's times on this device and graphics API
+ * (logs/start_times.txt, start_screen.h StartRecord), else the defaults;
+ * its line at the end gives each segment's time and the weights used.
+ *
+ * A change (window_start_change_open .. _close): "Changing the display" or
+ * "Changing the graphics", the same component with its title line and a
+ * bar of its own.  Before either is open (the loss bisect's screens), the
+ * caller's title and phase are drawn as a change's. */
+#ifndef PORT_PLATFORM_WINDOW_START_H
+#define PORT_PLATFORM_WINDOW_START_H
+
+#include <stdint.h>
+
+#include "start_screen_draw.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct SDL_Window;
+
+/* the start's screen opened on backend (the graphics API's name, the
+   record's key): the record read, its weights logged */
+void window_start_begin(const char *backend);
+/* whether the start's screen is open (begun, not finished) */
+int window_start_open(void);
+/* a segment's progress on the screen in force (begun when it was not;
+   total 0: not known) */
+void window_start_segment(int seg, uint32_t done, uint32_t total);
+void window_start_end_segment(int seg);
+/* a planned segment that does not run (a lazy start's pipeline set) */
+void window_start_skip(int seg);
+/* Android's first-start phase ("copy", "hash", ...) and its percentage */
+void window_start_data_phase(const char *word, int pct);
+/* the start's end (the game's first frame): the line, the record when the
+   screen was drawn, the hidden event, the picture freed.  Once. */
+void window_start_finish(void);
+
+/* a change's screen: title, the segments planned (1 << START_SEG_*) */
+void window_start_change_open(const char *title, unsigned planMask);
+void window_start_change_close(void);
+
+/* The view of one draw in window w (its safe area): the screen in force, the caller's title, phase and
+   notes (in the start, the title is not drawn and the phase and notes go
+   to the lines under the centre; NULL ones are left out), pct the bar when
+   no screen is open (< 0: empty).  allowCancel: Android's "Press Back to
+   stop" joins the lines when there are other lines. */
+void window_start_view(StartView *v, struct SDL_Window *w, const char *title, const char *phase,
+                       int pct, int allowCancel, const char *note0, const char *note1);
+/* after a draw of the view: the screen's first draw makes the shown event */
+void window_start_drawn(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PORT_PLATFORM_WINDOW_START_H */

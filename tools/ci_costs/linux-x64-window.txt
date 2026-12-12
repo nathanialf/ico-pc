@@ -1628,6 +1628,8 @@ spu2_render_crc 20.91
 stage_disp 0.00
 stall_coincide 0.00
 start_box 0.00
+start_screen 0.01  # estimate: CPU only, the segment maths and layouts (0.09 s locally under asan)
+start_screen_present 2.00  # estimate: unmeasured (not run here: two lavapipe renderers and five presents, like rd_set_resume)
 startup_retry 0.02
 state_carry_check 2.40
 state_carry_image 0.07

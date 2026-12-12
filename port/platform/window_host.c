@@ -94,6 +94,7 @@
 #include "dump_auto.h"
 #include "slow_arm.h"
 #include "window_keep_block.h"
+#include "window_start.h" /* the start-up screen and the change screen */
 #include "window_sweep.h"
 #include "window_lifecycle.h"
 #include "window_pump_win.h"
@@ -1250,10 +1251,9 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
    (this thread is inside the driver while one compiles, so it cannot draw
    sooner; never inside a self-test, whose frames hold the renderer's state
    under test).  Apply's switch (drawNow) draws it at once: the old picture
-   is gone there.  The Android note "This happens once after an update..."
-   only when a set follows (setWillRun: the careful or full start; a lazy
-   run makes nothing at the start, and a switch is not an update).  The
-   watchdog is told the self-tests run (diag_host.h ico_diag_set_selftest)
+   is gone there.  They are the start-up screen's self-test segment (two
+   steps, window_start.h); the screen shows the letters or "ICO" and the
+   bar alone (no title, no note).  The watchdog is told the self-tests run (diag_host.h ico_diag_set_selftest)
    until selftests_done, whose line says how long they took and whether
    the screen was drawn */
 static struct {
@@ -1263,13 +1263,7 @@ static struct {
 
 static void selftests_draw(void)
 {
-    const char *once = NULL;
-#ifdef __ANDROID__
-    if (s_selftests.once) {
-        once = "This happens once after an update that changes the graphics";
-    }
-#endif
-    (void)progress_present_notes(s_pipeTitle, "Preparing graphics", -1, 0, NULL, once);
+    (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
     s_selftests.pending = 0;
     s_selftests.drawn = 1;
 }
@@ -1280,6 +1274,7 @@ static void selftests_screen(int drawNow, int setWillRun)
     s_selftests.pending = 1;
     s_selftests.drawn = 0;
     s_selftests.once = setWillRun;
+    window_start_segment(START_SEG_SELFTESTS, 0, 2);
     if (drawNow) {
         selftests_draw();
     }
@@ -1290,6 +1285,7 @@ static void selftests_screen(int drawNow, int setWillRun)
    have run PIPE_SCREEN_AFTER_MS */
 static void selftests_between(void)
 {
+    window_start_segment(START_SEG_SELFTESTS, 1, 2);
     if (s_selftests.pending &&
         (double)(SDL_GetTicksNS() - s_selftests.startNs) / 1e6 >= PIPE_SCREEN_AFTER_MS) {
         selftests_draw();
@@ -1299,6 +1295,8 @@ static void selftests_between(void)
 static void selftests_done(void)
 {
     ico_diag_set_selftest(0);
+    window_start_segment(START_SEG_SELFTESTS, 2, 2);
+    window_start_end_segment(START_SEG_SELFTESTS);
     fprintf(stderr,
             "window: start: the blend and VU pre-pass self-tests took %.0f ms; the start-up "
             "screen %s\n",
@@ -1411,7 +1409,7 @@ static int window_loss_bisect(const char *zip, char *line, size_t size, void *us
         return ICO_DIAG_BISECT_NOT_RUN;
     }
     /* the frame's pipelines compile on worker threads behind the
-       "Preparing graphics" screen, which takes the window's events */
+       start-up screen, which takes the window's events */
     static PipeScreen screen;
     rd_set_pipeline_progress(bisect_progress, &screen);
     rd_loss_bisect(dump, &b);
@@ -2424,6 +2422,8 @@ open_window:
     /* a long driver call takes the window's events and is held to the GPU
        hang limit (window_switch.h ico_window_switch_wait_hooks) */
     ico_window_switch_wait_hooks();
+    /* the start-up screen from here (OpenGL's shaders are its first part) */
+    window_start_begin(backend);
     bool up = rd_init(gsW, gsH, &rs, s_window);
 #ifdef __ANDROID__
     /* not after a bisect that lost the device: the player's driver did not
@@ -2624,6 +2624,7 @@ open_window:
            a further end names the pipeline; no further step follows */
         ico_diag_startup_activity_record(ICO_DIAG_ACTIVITY_LAZY);
         rd_pipelines_lazy(why);
+        window_start_skip(START_SEG_PIPELINES); /* no set: no counted screen */
         /* the blend checked on this GPU (rd.h rd_blend_selftest), then the
            VU vertex pre-pass (rd_vuprepass_selftest) */
         ico_diag_step("window: start: the blend and VU pre-pass self-tests");
@@ -2715,9 +2716,8 @@ open_window:
         window_pipe_finish_start();
         /* the set in the pipeline cache file now, not only at a clean exit:
            a phone's system ends the app without one, and a lost device
-           skips it, so the next start would compile the set cold again
-           (the screen's "This happens once after an update that changes
-           the graphics"); one read of the cache's data and one file write,
+           skips it, so the next start would compile the set cold again;
+           one read of the cache's data and one file write,
            its size and time logged, nothing when the file already holds
            it. Not when the set was stopped */
         if (!s_quitLatched && !rhi_device_lost()) {
@@ -3021,6 +3021,8 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     rd_set_activity_fn(window_activity);
     ico_diag_step("window: switch to %s: starting the renderer (the device and its shaders)",
                   backend);
+    window_start_change_open("Changing the graphics",
+                             (1u << START_SEG_SELFTESTS) | (1u << START_SEG_PIPELINES));
     const bool resumed = rd_resume(&rs, s_window);
     ico_diag_libs_refresh(); /* the new backend's driver libraries (diag_libs.h) */
     if (!resumed) {
@@ -3042,9 +3044,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     ico_diag_set_startup_retry((int)s_retry, window_have_d3d12(), backendExplicit, s_blendExplicit,
                                backend);
     ico_diag_step("window: switch to %s: the blend self-test", backend);
-    s_pipeTitle = "Changing the graphics";
     selftests_screen(1, 0);
-    s_pipeTitle = "Starting ICO";
     rd_blend_selftest();
     ico_diag_step("window: switch to %s: the VU pre-pass self-test", backend);
     rd_vuprepass_selftest();
@@ -3057,19 +3057,18 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         static PipeScreen screen;
 
         ico_diag_step("window: switch to %s: the pipeline set", backend);
-        s_pipeTitle = "Changing the graphics";
         rd_set_pipeline_progress(pipeline_progress, &screen);
         ico_render_thread_pipeline_set(true); /* its workers' cores (render_thread.h) */
         const uint32_t setMade = rd_precreate_pipelines();
         ico_render_thread_pipeline_set(false);
         rd_set_pipeline_progress(NULL, NULL);
         rd_set_display_progress(display_progress, &screen);
-        s_pipeTitle = "Starting ICO";
         ico_diag_set_pipelines_over(setMade);
         if (!s_quitLatched && !rhi_device_lost()) {
             (void)rhi_pipeline_cache_save();
         }
     }
+    window_start_change_close();
     ico_diag_set_vu_prepass(rd_vu_prepass_on());
     ico_diag_set_vu_record_stores(rd_vu_prepass_on() && rd_vu_record_buffered());
     window_pipe_skin_check(-1);
@@ -3743,72 +3742,8 @@ int ico_window_pump(void)
 
 /* --- the start-up screens, in the game's window ------------------------- */
 
-typedef struct ProgressView {
-    const char *title;
-    const char *phase;
-    int pct;
-    int allowCancel;      /* the bar's "how to stop" line is shown */
-    const char *notes[2]; /* lines under the bar, NULL for none */
-} ProgressView;
-
-/* the layout grid's 4:3 picture (port/ui/font.h): the title, the phase
-   line, the bar, (Android) how to stop and the notes */
-static void progress_overlay(const RdOverlayCtx *ctx, void *user)
-{
-    const ProgressView *v = user;
-    /* GS colours: the text's 0x80 is full white, a rect's RGB is as given */
-    static const uint8_t title[4] = {0x80, 0x7C, 0x70, 0x80};
-    static const uint8_t body[4] = {0x66, 0x64, 0x5E, 0x80};
-    static const uint8_t frame[4] = {96, 96, 96, 0x80};
-    static const uint8_t track[4] = {24, 24, 24, 0x80};
-    static const uint8_t fill[4] = {200, 180, 120, 0x80};
-    char line[256];
-
-    ui_begin_overlay(ctx);
-    if (v->title != NULL) {
-        ui_draw_text(UI_GRID_CX, 196.0f, 30.0f, title, v->title,
-                     UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
-    }
-    if (v->phase != NULL) {
-        if (v->pct >= 0) {
-            snprintf(line, sizeof(line), "%s: %d%%", v->phase, v->pct > 100 ? 100 : v->pct);
-        } else {
-            snprintf(line, sizeof(line), "%s", v->phase);
-        }
-        ui_draw_text(UI_GRID_CX, 232.0f, 20.0f, body, line, UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
-    }
-    if (v->pct >= 0) {
-        const float x0 = 120.0f, x1 = 520.0f, y0 = 250.0f, y1 = 266.0f;
-        const int pct = v->pct > 100 ? 100 : v->pct;
-
-        ui_draw_rect(x0, y0, x1, y1, frame);
-        ui_draw_rect(x0 + 2.0f, y0 + 2.0f, x1 - 2.0f, y1 - 2.0f, track);
-        ui_draw_rect(x0 + 2.0f, y0 + 2.0f, x0 + 2.0f + (x1 - x0 - 4.0f) * (float)pct / 100.0f,
-                     y1 - 2.0f, fill);
-    }
-    {
-        /* the lines under the bar (or under the phase line without one) */
-        float y = v->pct >= 0 ? 300.0f : 272.0f;
-        int i;
-
-#ifdef __ANDROID__
-        if (v->allowCancel) {
-            ui_draw_text(UI_GRID_CX, y, 16.0f, body,
-                         "Press Back to stop (you can start again later)",
-                         UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
-            y += 24.0f;
-        }
-#endif
-        for (i = 0; i < 2; i++) {
-            if (v->notes[i] != NULL) {
-                ui_draw_text(UI_GRID_CX, y, 16.0f, body, v->notes[i],
-                             UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
-                y += 24.0f;
-            }
-        }
-    }
-    ui_end_overlay();
-}
+/* the start-up screen and the change screen are window_start.h's: the
+   layout and the bar of start_screen.h, drawn by start_screen_draw.h */
 
 /* One event for a progress screen: a quit or close request sets *closing
    and *cancel, Back or Escape sets *cancel; the rest is handled as the
@@ -3854,7 +3789,9 @@ static void progress_event(const SDL_Event *e, int *cancel, int *closing)
    lost).  A quit or close request is also kept (s_quitLatched) whatever
    allowCancel is, so a screen whose caller carries on still ends the run at
    the next ico_window_pump.  note0 and note1: lines under the bar (NULL:
-   none). */
+   none).  The look is window_start.h's: in the start, the letters or
+   "ICO", the bar, and the phase and notes as lines under the centre (no
+   title); a change's title, bar and lines otherwise. */
 static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
                                   const char *note0, const char *note1)
 {
@@ -3863,7 +3800,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
     int cancel = 0, closing = 0;
     void *prevUser = NULL, *prevTopUser = NULL;
     RdOverlayFn prev, prevTop;
-    ProgressView v;
+    StartView v;
 
 #ifdef _WIN32
     pump_joysticks(); /* SDL_PollEvent no longer does it (ico_window_open) */
@@ -3921,20 +3858,17 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
         s_cancelLogged = 1;
         fprintf(stderr, "window: stop asked during \"%s\"\n", phase != NULL ? phase : "");
     }
-    v.title = title;
-    v.phase = phase;
-    v.pct = pct;
-    v.allowCancel = allowCancel;
-    v.notes[0] = note0;
-    v.notes[1] = note1;
+    window_start_view(&v, s_window, title, phase, pct, allowCancel, note0, note1);
+    start_screen_draw_prepare(); /* the letters' picture, when new */
     prev = rd_get_present_overlay(&prevUser);
     /* the touch controls' layer off too */
     prevTop = rd_get_present_overlay_top(&prevTopUser);
-    rd_set_present_overlay(progress_overlay, &v);
+    rd_set_present_overlay(start_screen_overlay, &v);
     rd_set_present_overlay_top(NULL, NULL);
     rd_present_blank();
     rd_set_present_overlay(prev, prevUser);
     rd_set_present_overlay_top(prevTop, prevTopUser);
+    window_start_drawn();
     return cancel;
 }
 
@@ -3963,46 +3897,18 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
    drawn: the screen appears only when the wait is already noticeable, and
    then at most ten times a second.  The count moves while a batch compiles
    (the renderer calls this about every 50 ms from inside it), so the
-   window's events are taken meanwhile; an estimate of the time left from
-   the rate so far joins once there is a rate to go by.  Returns 1 when the
-   game is closing (a quit or close request came in): the renderer stops the
-   set after the batch in flight. */
+   window's events are taken meanwhile; the count is the pipeline segment's
+   (window_start.h), the bar the start's (or a change's) whole fraction, no
+   count or time in words.  Returns 1 when the game is closing (a quit or
+   close request came in): the renderer stops the set after the batch in
+   flight. */
 #define PIPE_SCREEN_EVERY_MS 100.0
-/* the estimate from this much time and this many pipelines on */
-#define PIPE_ESTIMATE_AFTER_S 3.0
-#define PIPE_ESTIMATE_AFTER_DONE 8u
-
-/* "About 2 minutes left" from the rate so far; NULL while too early */
-static const char *pipe_estimate(char *out, size_t size, double elapsedS, uint32_t done,
-                                 uint32_t total)
-{
-    double left;
-
-    if (done < PIPE_ESTIMATE_AFTER_DONE || done >= total || elapsedS < PIPE_ESTIMATE_AFTER_S) {
-        return NULL;
-    }
-    left = elapsedS * (double)(total - done) / (double)done;
-    if (left < 10.0) {
-        snprintf(out, size, "A few seconds left");
-    } else if (left < 55.0) {
-        /* rounded up to ten seconds */
-        snprintf(out, size, "About %d seconds left", ((int)left + 9) / 10 * 10);
-    } else if (left < 90.0) {
-        snprintf(out, size, "About a minute left");
-    } else {
-        snprintf(out, size, "About %d minutes left", (int)(left / 60.0 + 0.5));
-    }
-    return out;
-}
 
 static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 {
     PipeScreen *p = ctx;
     const uint64_t now = SDL_GetTicksNS();
     const double elapsedMs = (double)(now - p->startNs) / 1e6;
-    char phase[64], left[48];
-    const char *estimate;
-    const char *once = NULL;
     int stop;
 
     /* the heartbeat line says how far the set is (diag_host.h) */
@@ -4010,6 +3916,7 @@ static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
                            (unsigned)(rd_precreate_longest_ms() + 0.5f));
     /* a low-memory signal meanwhile into the activity file (issue 93) */
     ico_diag_startup_activity_poll();
+    window_start_segment(START_SEG_PIPELINES, done, total);
     if (done == 0) {
         p->startNs = now;
         p->drawn = 0;
@@ -4019,19 +3926,10 @@ static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
         (p->drawn && (double)(now - p->lastNs) / 1e6 < PIPE_SCREEN_EVERY_MS)) {
         return s_quitLatched;
     }
-    snprintf(phase, sizeof(phase), "Preparing graphics (%u of %u)", (unsigned)done,
-             (unsigned)total);
-    estimate = pipe_estimate(left, sizeof(left), elapsedMs / 1000.0, done, total);
-#ifdef __ANDROID__
-    /* the driver keeps what it prepared, under a name an update keeps
-       while the shaders are the same (rd_cache_name.h) */
-    once = "This happens once after an update that changes the graphics";
-#endif
     p->drawn = 1;
     /* 1 from a screen that cannot stop: the device was lost */
-    stop = progress_present_notes(s_pipeTitle, phase,
-                                  total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0,
-                                  estimate, once);
+    stop = progress_present_notes(
+        s_pipeTitle, NULL, total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0, NULL, NULL);
     /* the present itself took time: the next draw is measured from its end */
     p->lastNs = SDL_GetTicksNS();
     return stop || s_quitLatched;
@@ -4051,9 +3949,15 @@ static int display_progress(void *ctx, uint32_t done, uint32_t total)
         ico_diag_note_progress();
     }
     last = done;
+    if (done == 0) {
+        window_start_change_open("Changing the display", 1u << START_SEG_PIPELINES);
+    }
     s_pipeTitle = "Changing the display";
     stop = pipeline_progress(ctx, done, total);
     s_pipeTitle = was;
+    if (total > 0 && done >= total) {
+        window_start_change_close();
+    }
     return stop;
 }
 

@@ -162,6 +162,7 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 #include "backup_host.h"    /* Options > Extras > Back up your data */
 #include "window_host.h"
 #include "window_switch.h" /* ico_window_switch_end_text */
+#include "start_screen.h"  /* the first-run window's look */
 #include "popup.h"         /* port/ui: the save states' results */
 #include "strings.h"
 #ifdef _WIN32
@@ -174,8 +175,9 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
    picker and copies it, and its progress is drawn in the game's window. */
 #if defined(__ANDROID__) && !defined(ICO_HEADLESS)
 #define ICO_ANDROID_UI 1
-#include "strings.h" /* port/ui: the first start's copy texts (UI_STR_ISO_*) */
-#include "ui_lang.h" /* port/ui: their language before a disc is chosen */
+#include "strings.h"      /* port/ui: the first start's copy texts (UI_STR_ISO_*) */
+#include "ui_lang.h"      /* port/ui: their language before a disc is chosen */
+#include "window_start.h" /* the start-up screen's data and game segments */
 /* port/ui/font.c (ui_internal.h, which pulls rd.h): the Chinese faces first
    for shared ideographs while the port's text is Chinese */
 void ui__font_prefer_chinese(int on);
@@ -1118,6 +1120,9 @@ static void progress_ui_open(void) {}
    of an image over ICO_ISO_LONG_COPY_BYTES says it takes minutes). */
 static int progress_ui_update(const char *phase, int pct, uint64_t total)
 {
+    /* the start-up screen's data segment: the phase's share of its bar
+       (window_start.h) */
+    window_start_data_phase(phase, pct);
     const char *words =
         strcmp(phase, "copy") == 0
             ? ui_str(total > ICO_ISO_LONG_COPY_BYTES ? UI_STR_ISO_COPYING_LONG : UI_STR_ISO_COPYING)
@@ -1135,10 +1140,20 @@ static void progress_ui_close(void) {}
 #elif !defined(ICO_HEADLESS)
 
 /* The window build's progress window during the first-run extraction: SDL's
-   2D renderer, a title and a bar, closed before the game's window opens. */
+   2D renderer, closed before the game's window opens.  It is the start-up
+   screen's look (start_screen.h, the layout and rectangles both of the
+   game's drawers draw): the word "ICO" in block letters and the thin bar,
+   the bar the data phases' one fraction (start_screen_data_phase: never
+   back at a new phase); the phase and its percentage in the window's
+   title. */
 static SDL_Window *progressWin;
 static SDL_Renderer *progressRen;
 static int progressClosed;
+static StartScreen progressScreen;
+
+/* the window's size: room for the word and the bar */
+#define PROGRESS_WIN_W 640
+#define PROGRESS_WIN_H 360
 
 static void progress_ui_open(void)
 {
@@ -1146,12 +1161,25 @@ static void progress_ui_open(void)
         fprintf(stderr, "ico_pc: no progress window: %s\n", SDL_GetError());
         return;
     }
-    progressWin = SDL_CreateWindow("ICO: preparing the game data", 480, 72, 0);
+    progressWin =
+        SDL_CreateWindow("ICO: preparing the game data", PROGRESS_WIN_W, PROGRESS_WIN_H, 0);
     if (progressWin == NULL) {
         fprintf(stderr, "ico_pc: no progress window: %s\n", SDL_GetError());
         return;
     }
     progressRen = SDL_CreateRenderer(progressWin, NULL);
+    start_screen_reset(&progressScreen, START_MODE_START, 1u << START_SEG_DATA, NULL, NULL);
+}
+
+static void progress_fill(const StartRect *r, int n)
+{
+    for (int i = 0; i < n; i++) {
+        const uint8_t *c = start_screen_rgb[r[i].colour];
+        const SDL_FRect f = {(float)r[i].r.x, (float)r[i].r.y, (float)r[i].r.w, (float)r[i].r.h};
+
+        SDL_SetRenderDrawColor(progressRen, c[0], c[1], c[2], 255);
+        SDL_RenderFillRect(progressRen, &f);
+    }
 }
 
 /* 1 when the player closed the window (cancel). */
@@ -1160,6 +1188,7 @@ static int progress_ui_update(const char *phase, int pct, uint64_t total)
     SDL_Event ev;
     char title[128];
 
+    (void)total;
     if (progressWin == NULL) {
         return 0;
     }
@@ -1168,26 +1197,27 @@ static int progress_ui_update(const char *phase, int pct, uint64_t total)
             progressClosed = 1;
         }
     }
+    start_screen_data_phase(&progressScreen, start_data_phase_of(phase), pct, SDL_GetTicksNS());
     if (pct < 0) {
-        /* a step with no byte count: its words, the bar where it was */
+        /* a step with no byte count: its words */
         snprintf(title, sizeof(title), "ICO: preparing the game data (first run): %s",
                  strcmp(phase, "open") == 0 ? "opening the disc image" : "finishing");
-        pct = 0;
     } else {
         snprintf(title, sizeof(title), "ICO: preparing the game data (first run): %s %d%%",
                  strcmp(phase, "hash") == 0 ? "checking the disc image" : "copying", pct);
     }
     SDL_SetWindowTitle(progressWin, title);
     if (progressRen != NULL) {
-        SDL_FRect frame = {16.0f, 24.0f, 448.0f, 24.0f};
-        SDL_FRect bar = {18.0f, 26.0f, 444.0f * (float)pct / 100.0f, 20.0f};
+        int w = PROGRESS_WIN_W, h = PROGRESS_WIN_H;
+        StartLayout L;
+        StartRect r[160];
 
-        SDL_SetRenderDrawColor(progressRen, 24, 24, 24, 255);
+        (void)SDL_GetCurrentRenderOutputSize(progressRen, &w, &h);
+        start_screen_layout(w, h, NULL, &L);
+        SDL_SetRenderDrawColor(progressRen, 0, 0, 0, 255);
         SDL_RenderClear(progressRen);
-        SDL_SetRenderDrawColor(progressRen, 160, 160, 160, 255);
-        SDL_RenderRect(progressRen, &frame);
-        SDL_SetRenderDrawColor(progressRen, 200, 180, 120, 255);
-        SDL_RenderFillRect(progressRen, &bar);
+        progress_fill(r, start_screen_rects(&L, start_screen_fraction(&progressScreen), r, 2));
+        progress_fill(r, start_screen_word_rects(&L, r, 160));
         SDL_RenderPresent(progressRen);
     }
     return progressClosed;
@@ -2692,6 +2722,8 @@ static int host_main(int argc, char **argv)
     if (open_window() != 0) {
         return 0; /* open_window set and logged the reason */
     }
+    /* the start-up screen's next segment: the disc and the game's data */
+    window_start_segment(START_SEG_DATA, 0, 0);
 #endif
     /* the disc goes in before boot, so a missing image fails here rather
        than leaving the game at file_Init's disc wait */
@@ -2740,9 +2772,12 @@ static int host_main(int argc, char **argv)
 #ifdef ICO_ANDROID_UI
     /* every start, not only the first: the tables, the game's own start-up
        and the first frame follow with nothing else on the screen; this
-       stays up until the game draws.  Back, a quit or a close polled here
+       stays up until the game draws: the start-up screen's last segment
+       (the letters or "ICO" and the bar, no words; it ends at the game's
+       first frame).  Back, a quit or a close polled here
        ends the run, as on the first start's screens. */
-    if (ico_window_progress("ICO", "Starting the game", -1)) {
+    window_start_segment(START_SEG_GAME, 0, 0);
+    if (ico_window_progress("ICO", NULL, -1)) {
         exit_reason = "the start was stopped";
         fprintf(stderr, "ico_pc: the start was stopped\n");
         return 0;

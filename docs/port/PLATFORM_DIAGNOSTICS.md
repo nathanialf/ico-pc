@@ -421,18 +421,18 @@ run (version V) was told by the system: low memory ...`, so an end the system ch
 low-memory signal came before it (`port/platform/diag_host.h` (`ico_diag_note_low_memory`);
 `port/platform/android/host_android.c`). The activity note holds 640 bytes. The driver compiles the set on worker threads
 (`rhi_create_pipelines`, [RHI.md](RHI.md#the-interface)); the main thread waits in the renderer's
-progress function, about every 50 ms, and from it shows the "Preparing graphics (N of M)" screen on
-every platform, drawn only once the set has taken 250 ms and then at most ten times a second, with
-the time left from the rate so far under the bar once 3 s and 8 pipelines have passed ("About 2
-minutes left") and, on Android, "This happens once after an update". It takes the window's events
+progress function, about every 50 ms, and from it shows the start-up screen on every platform
+(the letters or "ICO" and the thin bar, the pipelines the bar's set segment; no count, time or note
+in words: [PLATFORM.md](PLATFORM.md#the-start-up-screen)), drawn only once the set has taken
+250 ms and then at most ten times a second. It takes the window's events
 each time it draws, so Windows does not mark the window "Not Responding" and Android does not offer
 to close the app on a cold driver cache; a quit or close request, or a lost device, stops the set
 after the batch in flight and the run ends (`port/platform/window_host.c` (`pipeline_progress`,
-`pipe_estimate`, `progress_present_notes`)). While the set runs the heartbeat line ends with
+`progress_present_notes`)). While the set runs the heartbeat line ends with
 `pipelines N of M, longest 1.3 s`, the count and the longest single compile so far
 (`port/platform/diag_host.h` (`ico_diag_set_pipelines`)). A set that was not stopped is then
 written to the Vulkan pipeline cache file at once (`rhi_pipeline_cache_save`,
-[RHI.md](RHI.md#vulkan)), not only at a clean exit, so the "once after an update" holds
+[RHI.md](RHI.md#vulkan)), not only at a clean exit, so a cold set happens once after an update
 when the system ends the app or the device is lost later. A crash on a worker thread inside the
 driver is reported as any crash, with the batch's note as the `while:` line, so the restart steps
 treat it as a driver crash while preparing the shaders; the fixed-blend step reads the batch's
@@ -706,14 +706,12 @@ or a VU shader while the plain VU shaders are not yet in force: then `and the ne
 them the same way (the self-tests run first at every start)` or `(this run made them on first use
 already)`, and the box asks for a report if it happens at every start (issue 188: every start
 ended the same way inside the self-test while the box promised another way). At a start the
-self-tests keep the set's rule for the start-up screen (`Preparing graphics`): nothing is drawn
+self-tests keep the set's rule for the start-up screen (its self-test segment): nothing is drawn
 while they are quick (every desktop start, a warm phone start), and the screen is drawn between
 the blend and the VU pre-pass self-tests once they have run 250 ms (the window's thread is inside
 the driver while a self-test's pipeline compiles, so it cannot draw sooner, and never inside a
 self-test, whose frames hold the renderer's state under test); Apply's switch draws it at once
-(`Changing the graphics`: the old picture is gone there). On Android its note `This happens once
-after an update that changes the graphics` is shown only before a set (the careful or full start),
-not on a lazy start or a switch. The line `window: start: the blend and VU pre-pass self-tests
+(`Changing the graphics`: the old picture is gone there). The line `window: start: the blend and VU pre-pass self-tests
 took N ms; the start-up screen drawn|not drawn (the blend self-test took under 250 ms)` says
 which (`port/platform/window_host.c` (`selftests_screen`, `selftests_between`)).
 

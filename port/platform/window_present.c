@@ -25,6 +25,7 @@
 #include "video_options.h"
 #include "window_disc.h"
 #include "window_lines.h"
+#include "window_start.h" /* the start-up screen ends at the first game frame */
 #include "pic_log_live.h" /* the per-picture table's held rows */
 #ifdef __ANDROID__
 #include "android/gpu_driver_android.h"
@@ -69,6 +70,9 @@ static int frame_seen(Uint64 closeAt)
            restarts the surface-size poll's every-present spell */
         s_pollRestarted = 1;
         rhi_surface_poll_restart();
+        /* and ends the start-up screen: its line, the record of the
+           start's times (window_start.h) */
+        window_start_finish();
     }
     s_pres.statFrames++;
     return 1;

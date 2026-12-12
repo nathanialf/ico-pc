@@ -275,7 +275,7 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   `rd_resize_output` and every replay through `rd__replay_frame`. Every GPU call the game's fiber
   causes therefore moves with no change where it is made. A display change's pipelines are the
   exception: they are made on the game thread, on its host stack, with the render thread idle
-  (`port/render/rd_core.c` (`onGameHost`)), because their "Preparing graphics" screen
+  (`port/render/rd_core.c` (`onGameHost`)), because their "Changing the display" screen
   (`rd_set_display_progress`; `port/platform/window_host.c` (`display_progress`)) pumps the
   window's events, which SDL allows on the main thread only, and a background event it takes parks
   the render thread; the screen's pictures are posted to the render thread as any of the game
