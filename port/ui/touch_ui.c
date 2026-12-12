@@ -189,8 +189,9 @@ static int glyphOf(int zone)
 
 /* The button pictures' piece for a zone (pad_glyphs.h): the disc's glyph
    number for the eight that have one, PAD_GLYPHS_L3 / _R3 for the stick
-   presses (no disc picture: the PlayStation set keeps their words), -1
-   for the rest.  Whether the set in force has it is pad_glyphs_has's. */
+   presses and PAD_GLYPHS_SELECT for Select (no disc picture: the
+   PlayStation set keeps their words), -1 for the rest.  Whether the set in
+   force has it is pad_glyphs_has's. */
 static int artPieceOf(int zone)
 {
     switch (zone) {
@@ -198,6 +199,8 @@ static int artPieceOf(int zone)
         return PAD_GLYPHS_L3;
     case ICO_TOUCH_B_R3:
         return PAD_GLYPHS_R3;
+    case ICO_TOUCH_B_SELECT:
+        return PAD_GLYPHS_SELECT;
     default:
         return glyphOf(zone);
     }
@@ -554,8 +557,8 @@ int ui__touch_art_quad(int zone, float q[4])
    while a set is in force: its ink fitted inside the button it stands on
    and centred on it, at its group's fit (pad_glyphs_fit_circle /
    pad_glyphs_fit_box: one scale for the four face pictures, one for the
-   four shoulders, one for the two stick presses L3 and R3 where the set has
-   them (pad_glyphs_has; else their words), the largest at which every one
+   four shoulders, one for the two stick presses L3 and R3 and Select where
+   the set has them (pad_glyphs_has; else their words), the largest at which every one
    of them fits a button of this shape and size, so A is not bigger than B), so the picture scales
    with the button (the size setting, the editor's per-button scale, the
    output's resolution) and never leaves it.  The room (touch_ui.h): a
@@ -733,8 +736,9 @@ static void pxToGrid(const RdOverlayCtx *ctx, float px, float py, float *gx, flo
     *gy = (py - (float)ctx->box.y) * 448.0f / bh + 2.0f;
 }
 
-/* the words: on the zones without a picture (Up, Down, Start, Select; the
-   others while their sheet is not loaded), centred on the zone, about 45 %
+/* the words: on the zones without a picture (Up, Down, Start; Select, L3
+   and R3 where the set in force has none; the others while their sheet is
+   not loaded), centred on the zone, about 45 %
    of its short side tall and shrunk to fit 85 % of its width */
 static void drawLabels(const RdOverlayCtx *ctx, const IcoTouchOverlay *o, uint32_t withGlyph)
 {

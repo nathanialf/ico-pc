@@ -6,7 +6,7 @@
 #   _size.  _ui_pad_glyph_sets lists the sets (pad_glyphs.c kSetDir, the
 #   same order); each set's list _ui_pad_glyph_set_<set> names the buttons
 #   its controller has a picture for, by the PlayStation 2 button whose
-#   place each takes (cross circle square triangle l1 r1 l2 r2 l3 r3).  A
+#   place each takes (cross circle square triangle l1 r1 l2 r2 l3 r3 select).  A
 #   button a set does not list shows the disc's picture or its word
 #   (pad_glyphs.h); tools/check_button_pictures_allow.txt says why for each.
 #   pad_glyphs.c's s_embedded lists the same files.
@@ -21,17 +21,18 @@
 #   _ui_pad_glyph_data   the generated sources (every program that
 #                        compiles pad_glyphs.c compiles them too)
 set(_ui_pad_glyph_sets xbox nintendo wii_classic gamecube joycon ouya dreamcast first_xbox psp_vita
-                       wii_remote)
+                       wii_remote wii_classic_pro)
 set(_ui_pad_glyph_set_xbox cross circle square triangle l1 r1 l2 r2 l3 r3)
 set(_ui_pad_glyph_set_nintendo cross circle square triangle l1 r1 l2 r2 l3 r3)
 set(_ui_pad_glyph_set_wii_classic cross circle square triangle l1 r1 l2 r2)
 set(_ui_pad_glyph_set_gamecube cross circle square triangle r1 l2 r2)
 set(_ui_pad_glyph_set_joycon cross circle square triangle l1 r1 l3)
-set(_ui_pad_glyph_set_ouya cross circle square triangle)
-set(_ui_pad_glyph_set_dreamcast cross circle square triangle)
+set(_ui_pad_glyph_set_ouya cross circle square triangle l1 r1 l2 r2 l3 r3)
+set(_ui_pad_glyph_set_dreamcast cross circle square triangle l1 r1 l2 r2 select)
 set(_ui_pad_glyph_set_first_xbox cross circle square triangle l1 r1 l2 r2 l3 r3)
 set(_ui_pad_glyph_set_psp_vita l1 r1)
 set(_ui_pad_glyph_set_wii_remote cross circle square triangle l1 l2)
+set(_ui_pad_glyph_set_wii_classic_pro cross circle square triangle l1 r1 l2 r2)
 set(_ui_pad_glyph_data "")
 foreach(_set ${_ui_pad_glyph_sets})
     if(NOT DEFINED _ui_pad_glyph_set_${_set})

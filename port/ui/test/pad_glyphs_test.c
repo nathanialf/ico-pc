@@ -48,13 +48,22 @@
  *   - pad_glyphs_has: with each set in force exactly the pieces it ships,
  *     nothing with PlayStation; the Xbox and Nintendo LS and RS the same
  *     files (one ink box);
- *   - every piece of the first three sets: its texels as before the reader
+ *   - every piece of the first three sets (and of the Wii Classic
+ *     Controller PRO, the Wii Classic Controller's files before the
+ *     pressed L and R): its texels as before the reader
  *     took gradients, more paths and open subpaths: their hashes at 24 and
  *     96 rows (kOldHash), before and after the tests that load other files
  *     in their place (the Wii Classic Controller's l2 and r2 the
  *     contributor's lowercase Zl and Zr since they replaced the ZL and ZR);
+ *   - the contributor's corrections of 12 December 2026 (testCorrections):
+ *     the Wii Classic Controller's L1 and R1 the full-pull pictures' texels
+ *     (the pressed L and R), the Wii Classic Controller PRO's the plain L
+ *     and R, the Dreamcast's L2 and R2 the L and R files, its C and Z on
+ *     L1 and R1 and its D on Select (no other set has Select), the Ouya's
+ *     shoulders and sticks the Xbox files;
  *   - the sets added after them (GameCube, Sideways Joy-Con, Ouya,
- *     Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk): the atlas the
+ *     Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic
+ *     Controller PRO): the atlas the
  *     menus upload at 24 and 96 rows holds an inked cell for every piece the
  *     set ships and none for the rest, with the colour of the file each
  *     place takes (the GameCube's green A on Cross, the sideways Joy-Con's
@@ -104,7 +113,7 @@ static int s_fail;
         }                                                                                          \
     } while (0)
 
-enum { CROSS = 0, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3 };
+enum { CROSS = 0, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3, SELECT };
 
 /* the pieces each set ships (pad_glyphs.cmake _ui_pad_glyph_set_<set>), a
    bit per piece: the faces F, the shoulders S, the stick presses K */
@@ -118,11 +127,12 @@ static const unsigned kShips[ICO_PAD_GLYPHS_COUNT] = {
     [ICO_PAD_GLYPHS_WII_CLASSIC] = F | S,
     [ICO_PAD_GLYPHS_GAMECUBE] = F | B(R1) | B(L2) | B(R2),
     [ICO_PAD_GLYPHS_JOYCON] = F | B(L1) | B(R1) | B(L3),
-    [ICO_PAD_GLYPHS_OUYA] = F,
-    [ICO_PAD_GLYPHS_DREAMCAST] = F,
+    [ICO_PAD_GLYPHS_OUYA] = F | S | K,
+    [ICO_PAD_GLYPHS_DREAMCAST] = F | S | B(SELECT),
     [ICO_PAD_GLYPHS_FIRST_XBOX] = F | S | K,
     [ICO_PAD_GLYPHS_PSP_VITA] = B(L1) | B(R1),
     [ICO_PAD_GLYPHS_WII_REMOTE] = F | B(L1) | B(L2),
+    [ICO_PAD_GLYPHS_WII_CLASSIC_PRO] = F | S,
 };
 #undef F
 #undef S
@@ -223,7 +233,9 @@ static const unsigned kFill[3][PAD_GLYPHS_PIECES] = {
     {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1,
      0xe1e1e1},
     {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0, 0}};
-/* their viewBox sizes; the capitals and ascender letters (the Wii Classic
+/* their viewBox sizes (the Wii Classic Controller's L1 and R1 the pressed L
+   and R, stages/l_full.svg and r_full.svg's 32 x 24); the capitals and
+   ascender letters (the Wii Classic
    Controller's a, x and y are not: their outlines start 7.63 and 7.98 units
    down, over a quarter of their heights 16.35, 15.68 and 22.02) */
 static const float kVb[3][PAD_GLYPHS_PIECES][2] = {{{24, 24},
@@ -250,8 +262,8 @@ static const float kVb[3][PAD_GLYPHS_PIECES][2] = {{{24, 24},
                                                     {24, 32},
                                                     {24, 32},
                                                     {24, 32},
-                                                    {24, 24},
-                                                    {24, 24},
+                                                    {32, 24},
+                                                    {32, 24},
                                                     {40, 24},
                                                     {40, 24},
                                                     {0, 0},
@@ -801,7 +813,7 @@ static void testBroken(void)
    height up to the largest (an abort in the rasteriser ends the program:
    the failure is the ctest's) */
 /* The atlas the menus upload (pad_glyphs_atlas_cpu): with Xbox's set at
-   48 rows all ten pieces have ink and pixels; an L3 raster that fails
+   48 rows all ten pieces it ships have ink and pixels (no Select); an L3 raster that fails
    leaves L3 out alone (no ink, its cell's texels clear) and keeps the eight
    and R3; a Cross raster that fails drops the atlas. */
 static void testAtlasCpu(void)
@@ -811,7 +823,8 @@ static void testAtlasCpu(void)
 
     CHECK(pad_glyphs_atlas_cpu(ICO_PAD_GLYPHS_XBOX, 48, &a) == 1 && a.rgba != NULL, "atlas 48");
     for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
-        CHECK(a.inkW[g] > 0.0f && a.inkH[g] > 0.0f, "atlas 48: piece %d has ink", g);
+        CHECK(ships(ICO_PAD_GLYPHS_XBOX, g) == (a.inkW[g] > 0.0f && a.inkH[g] > 0.0f),
+              "atlas 48: piece %d has ink where the set ships it", g);
     }
     const int lx = a.cellX[L3], ly = a.cellY[L3], lw = (int)a.inkW[L3], lh = (int)a.inkH[L3];
     for (y = 0; y < lh; y++) {
@@ -858,9 +871,11 @@ static void testEveryHeight(void)
     int want = 0;
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
-            /* every height for each stick press but the first Xbox's, the
-               Xbox set's two files again (testSticks: the same ink) */
-            const int every = g >= PAD_GLYPHS_REQUIRED && s != ICO_PAD_GLYPHS_FIRST_XBOX;
+            /* every height for each stick press and Select but the first
+               Xbox's and the Ouya's, the Xbox set's two files again
+               (testSticks: the same ink) */
+            const int every = g >= PAD_GLYPHS_REQUIRED && s != ICO_PAD_GLYPHS_FIRST_XBOX &&
+                              s != ICO_PAD_GLYPHS_OUYA;
             want += ships(s, g) ? (every ? 256 : 9) : 0;
             if (!pad_glyphs_piece_valid(s, g)) {
                 continue;
@@ -889,8 +904,8 @@ static void testEveryHeight(void)
           bad);
 }
 
-/* pad_glyphs_has with each style in force; the Xbox, Nintendo and first
-   Xbox LS and RS are the same two files */
+/* pad_glyphs_has with each style in force; the Xbox, Nintendo, first
+   Xbox and Ouya LS and RS are the same two files */
 static void testSticks(void)
 {
     for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
@@ -903,8 +918,9 @@ static void testSticks(void)
         }
     }
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
-    CHECK(PAD_GLYPHS_L3 == L3 && PAD_GLYPHS_R3 == R3 && PAD_GLYPHS_REQUIRED == 8,
-          "the stick presses are pieces 8 and 9");
+    CHECK(PAD_GLYPHS_L3 == L3 && PAD_GLYPHS_R3 == R3 && PAD_GLYPHS_SELECT == SELECT &&
+              PAD_GLYPHS_PIECES == 11 && PAD_GLYPHS_REQUIRED == 8,
+          "the stick presses are pieces 8 and 9, Select 10");
     for (int g = L3; g <= R3; g++) {
         float a[4], b[4];
         CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_XBOX, g, a) &&
@@ -912,6 +928,8 @@ static void testSticks(void)
               "piece %d: the same file in both sets", g);
         CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_FIRST_XBOX, g, b) && memcmp(a, b, sizeof(a)) == 0,
               "piece %d: the first Xbox's the Xbox file", g);
+        CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_OUYA, g, b) && memcmp(a, b, sizeof(a)) == 0,
+              "piece %d: the Ouya's the Xbox file", g);
         CHECK(pad_glyphs_height(ICO_PAD_GLYPHS_XBOX, g) == 1.0f, "piece %d: a capital", g);
     }
 }
@@ -925,25 +943,53 @@ static void testSticks(void)
    are the contributor's lowercase Zl and Zr files, which replaced the ZL
    and ZR there: their values were taken from them with the reader as it
    is now (the ZL and ZR's, still the Nintendo set's 2, 6 and 2, 7, were
-   0x712e3ba5 0x1d3f3d92 and 0x2825fa70 0x350867e5 there). */
+   0x712e3ba5 0x1d3f3d92 and 0x2825fa70 0x350867e5 there).  Its l1 and r1
+   (3, 4 and 3, 5) are the pressed L and R since the contributor's
+   correction of 12 December 2026 (testClassicShoulders checks them against
+   the full-pull pictures); their old values, the plain L and R, are the
+   Wii Classic Controller PRO's (11, 4 and 11, 5) and the Nintendo set's
+   (2, 4 and 2, 5). */
 static const struct {
     int style, glyph;
     unsigned at24, at96;
 } kOldHash[] = {
-    {1, 0, 0xdd350f29u, 0x073ada5cu}, {1, 1, 0x101ecbc8u, 0xe8dab0d4u},
-    {1, 2, 0x5e31de52u, 0xf2ea3d38u}, {1, 3, 0x946e33c2u, 0xec4186c6u},
-    {1, 4, 0x377fe1adu, 0xf07986b5u}, {1, 5, 0x6976a3a2u, 0x8263fb08u},
-    {1, 6, 0xc82463cau, 0x4b24c4ecu}, {1, 7, 0xe9b5e565u, 0x0109176fu},
-    {1, 8, 0x6638f78eu, 0x71195700u}, {1, 9, 0xe1b30fbfu, 0x5db0abceu},
-    {2, 0, 0x179bccb4u, 0x9f12ba34u}, {2, 1, 0x78963de6u, 0x3691eaceu},
-    {2, 2, 0xf524c65cu, 0xfcd2190cu}, {2, 3, 0x9ecb3053u, 0x821376f0u},
-    {2, 4, 0x4820729du, 0x75e6eac6u}, {2, 5, 0x8020a372u, 0x65fc9b1fu},
-    {2, 6, 0x712e3ba5u, 0x1d3f3d92u}, {2, 7, 0x2825fa70u, 0x350867e5u},
-    {2, 8, 0x6638f78eu, 0x71195700u}, {2, 9, 0xe1b30fbfu, 0x5db0abceu},
-    {3, 0, 0xdfc44d48u, 0xe713eb7eu}, {3, 1, 0xea6e3442u, 0xdb95917bu},
-    {3, 2, 0xa549bf0bu, 0xd4842a8cu}, {3, 3, 0x31d69309u, 0x9ca9af1cu},
-    {3, 4, 0x4820729du, 0x75e6eac6u}, {3, 5, 0x8020a372u, 0x65fc9b1fu},
-    {3, 6, 0x2f84f3c4u, 0x63764975u}, {3, 7, 0x8744d521u, 0xd16e9a0fu},
+    {1, 0, 0xdd350f29u, 0x073ada5cu},
+    {1, 1, 0x101ecbc8u, 0xe8dab0d4u},
+    {1, 2, 0x5e31de52u, 0xf2ea3d38u},
+    {1, 3, 0x946e33c2u, 0xec4186c6u},
+    {1, 4, 0x377fe1adu, 0xf07986b5u},
+    {1, 5, 0x6976a3a2u, 0x8263fb08u},
+    {1, 6, 0xc82463cau, 0x4b24c4ecu},
+    {1, 7, 0xe9b5e565u, 0x0109176fu},
+    {1, 8, 0x6638f78eu, 0x71195700u},
+    {1, 9, 0xe1b30fbfu, 0x5db0abceu},
+    {2, 0, 0x179bccb4u, 0x9f12ba34u},
+    {2, 1, 0x78963de6u, 0x3691eaceu},
+    {2, 2, 0xf524c65cu, 0xfcd2190cu},
+    {2, 3, 0x9ecb3053u, 0x821376f0u},
+    {2, 4, 0x4820729du, 0x75e6eac6u},
+    {2, 5, 0x8020a372u, 0x65fc9b1fu},
+    {2, 6, 0x712e3ba5u, 0x1d3f3d92u},
+    {2, 7, 0x2825fa70u, 0x350867e5u},
+    {2, 8, 0x6638f78eu, 0x71195700u},
+    {2, 9, 0xe1b30fbfu, 0x5db0abceu},
+    {3, 0, 0xdfc44d48u, 0xe713eb7eu},
+    {3, 1, 0xea6e3442u, 0xdb95917bu},
+    {3, 2, 0xa549bf0bu, 0xd4842a8cu},
+    {3, 3, 0x31d69309u, 0x9ca9af1cu},
+    {3, 6, 0x2f84f3c4u, 0x63764975u},
+    {3, 7, 0x8744d521u, 0xd16e9a0fu},
+    /* the Wii Classic Controller PRO (11): the Wii Classic Controller's
+       files as they were before its L1 and R1 became the pressed L and R
+       (testClassicShoulders), the same texels */
+    {11, 0, 0xdfc44d48u, 0xe713eb7eu},
+    {11, 1, 0xea6e3442u, 0xdb95917bu},
+    {11, 2, 0xa549bf0bu, 0xd4842a8cu},
+    {11, 3, 0x31d69309u, 0x9ca9af1cu},
+    {11, 4, 0x4820729du, 0x75e6eac6u},
+    {11, 5, 0x8020a372u, 0x65fc9b1fu},
+    {11, 6, 0x2f84f3c4u, 0x63764975u},
+    {11, 7, 0x8744d521u, 0xd16e9a0fu},
 };
 
 static unsigned fnv(const uint8_t *p, size_t n, unsigned h)
@@ -987,7 +1033,8 @@ static void testOldPieces(void)
             kOldHash[i].at96);
         same += a == kOldHash[i].at24 && b == kOldHash[i].at96;
     }
-    CHECK(n == 28 && same == n, "%d of %d set pieces as before", same, n);
+    CHECK(n == 34 && same == n, "%d of %d set pieces as before", same, n);
+    CHECK(ICO_PAD_GLYPHS_WII_CLASSIC_PRO == 11, "the PRO's style number in the table");
 }
 
 /* ---- the full-pull pictures (port/assets/buttons/stages/, by MesaBlack):
@@ -1419,11 +1466,18 @@ static void testNewSets(void)
         {ICO_PAD_GLYPHS_FIRST_XBOX, L1, 0xffffff},      /* White */
         {ICO_PAD_GLYPHS_FIRST_XBOX, R1, 0x000000},      /* Black, a white ring */
         {ICO_PAD_GLYPHS_FIRST_XBOX, R1, 0xffffff},
-        {ICO_PAD_GLYPHS_PSP_VITA, L1, 0x5289c6},      /* the frame */
-        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0x0a163f},      /* the letter */
-        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0xbbc6e1},      /* the face */
-        {ICO_PAD_GLYPHS_WII_REMOTE, CROSS, 0x4e4e4e}, /* the A */
-        {ICO_PAD_GLYPHS_WII_REMOTE, L1, 0x808080},    /* the C */
+        {ICO_PAD_GLYPHS_PSP_VITA, L1, 0x5289c6},        /* the frame */
+        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0x0a163f},        /* the letter */
+        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0xbbc6e1},        /* the face */
+        {ICO_PAD_GLYPHS_WII_REMOTE, CROSS, 0x4e4e4e},   /* the A */
+        {ICO_PAD_GLYPHS_WII_REMOTE, L1, 0x808080},      /* the C */
+        {ICO_PAD_GLYPHS_DREAMCAST, L1, 0xffffff},       /* the white C */
+        {ICO_PAD_GLYPHS_DREAMCAST, R1, 0xffffff},       /* the white Z */
+        {ICO_PAD_GLYPHS_DREAMCAST, L2, 0xe1e1e1},       /* the L */
+        {ICO_PAD_GLYPHS_DREAMCAST, SELECT, 0xff00ff},   /* the D */
+        {ICO_PAD_GLYPHS_OUYA, L1, 0xe1e1e1},            /* LB */
+        {ICO_PAD_GLYPHS_OUYA, L3, 0xe1e1e1},            /* LS */
+        {ICO_PAD_GLYPHS_WII_CLASSIC_PRO, L1, 0xe1e1e1}, /* the plain L */
     };
 
     for (int i = 0; i < (int)(sizeof(kColour) / sizeof(kColour[0])); i++) {
@@ -1448,6 +1502,90 @@ static void testNewSets(void)
     CHECK(pad_glyphs_active() && pad_glyphs_has(L1) && pad_glyphs_has(R1) &&
               !pad_glyphs_has(CROSS) && !pad_glyphs_draws(TRIANGLE) && !pad_glyphs_has(L2),
           "PSP/Vita: L1 and R1 drawn here, the faces and L2 the disc's");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+}
+
+/* ---- the contributor's corrections of 12 December 2026 (issue 187), each
+   place by the file it takes, from the files themselves:
+   - the Wii Classic Controller's L1 and R1 the pressed L and R (its L and R
+     are analog triggers whose end click is the shoulder button, as the
+     GameCube's): the same texels as the full-pull pictures
+     (stages/l_full.svg, r_full.svg) at 24 and 96 rows; the Wii Classic
+     Controller PRO (all-digital shoulders) the plain L and R, the Nintendo
+     set's L1 and R1 texels;
+   - the Dreamcast: L1 and R1 C and Z, L2 and R2 its L and R (the Nintendo
+     set's L1 and R1 files: the same texels), Select its D (the only set
+     with a Select picture), no stick buttons;
+   - the Ouya: the Xbox set's shoulder and stick files on L1 .. R3 (the
+     same layout): the same texels. */
+static int sameRaster(int s0, int g0, int s1, int g1, int src, int rows)
+{
+    int w0 = 0, h0 = 0, w1 = 0, h1 = 0;
+    if (pad_glyphs_raster_size(s0, g0, rows, &w0, &h0) != 0) {
+        return 0;
+    }
+    const int sz = src ? pad_glyphs_source_raster_size(src, rows, &w1, &h1)
+                       : pad_glyphs_raster_size(s1, g1, rows, &w1, &h1);
+    if (sz != 0 || w0 != w1 || h0 != h1) {
+        return 0;
+    }
+    uint8_t *a = calloc((size_t)w0 * (size_t)h0, 4), *b = calloc((size_t)w1 * (size_t)h1, 4);
+    int same = a && b && pad_glyphs_raster(s0, g0, rows, a, w0 * 4) == 0 &&
+               (src ? pad_glyphs_source_raster(src, rows, b, w1 * 4)
+                    : pad_glyphs_raster(s1, g1, rows, b, w1 * 4)) == 0 &&
+               memcmp(a, b, (size_t)w0 * (size_t)h0 * 4) == 0;
+    free(a);
+    free(b);
+    return same;
+}
+
+static void testCorrections(void)
+{
+    const int W = ICO_PAD_GLYPHS_WII_CLASSIC, P = ICO_PAD_GLYPHS_WII_CLASSIC_PRO;
+    const int N = ICO_PAD_GLYPHS_NINTENDO, X = ICO_PAD_GLYPHS_XBOX;
+    const int D = ICO_PAD_GLYPHS_DREAMCAST, O = ICO_PAD_GLYPHS_OUYA;
+    static const int kRows[2] = {24, 96};
+
+    for (int r = 0; r < 2; r++) {
+        const int rows = kRows[r];
+        CHECK(sameRaster(W, L1, 0, 0, PAD_GLYPHS_SRC_L_FULL, rows) &&
+                  sameRaster(W, R1, 0, 0, PAD_GLYPHS_SRC_R_FULL, rows),
+              "%d rows: the Wii Classic Controller's L1 and R1 the pressed L and R", rows);
+        CHECK(!sameRaster(W, L1, N, L1, 0, rows) && sameRaster(P, L1, N, L1, 0, rows) &&
+                  sameRaster(P, R1, N, R1, 0, rows),
+              "%d rows: the PRO's L1 and R1 the plain L and R (the Classic's not)", rows);
+        for (int g = CROSS; g <= R2; g++) {
+            if (g == L1 || g == R1) {
+                continue;
+            }
+            CHECK(sameRaster(P, g, W, g, 0, rows), "%d rows: the PRO's piece %d the Classic's",
+                  rows, g);
+        }
+        CHECK(sameRaster(D, L2, N, L1, 0, rows) && sameRaster(D, R2, N, R1, 0, rows),
+              "%d rows: the Dreamcast's L2 and R2 its L and R (the Nintendo L1 and R1 files)",
+              rows);
+        CHECK(!sameRaster(D, L1, N, L1, 0, rows) && !sameRaster(D, R1, N, R1, 0, rows),
+              "%d rows: the Dreamcast's L1 and R1 not the L and R (its C and Z)", rows);
+        for (int g = L1; g <= R3; g++) {
+            CHECK(sameRaster(O, g, X, g, 0, rows), "%d rows: the Ouya's piece %d the Xbox's", rows,
+                  g);
+        }
+    }
+    /* the Dreamcast's D on Select: a capital, fitted in the third group,
+       which has no stick presses in this set */
+    CHECK(pad_glyphs_height(D, SELECT) == 1.0f && pad_glyphs_fit_box(D, SELECT, 40, 30) > 0.0f &&
+              pad_glyphs_fit_box(D, L3, 40, 30) == 0.0f,
+          "the Dreamcast's D a capital with a fit of its own, no L3");
+    for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
+        CHECK(pad_glyphs_piece_valid(s, SELECT) == (s == D),
+              "%s: a Select picture only in the Dreamcast set", pad_glyphs_style_name(s));
+    }
+    pad_glyphs_set_style(D);
+    CHECK(pad_glyphs_has(SELECT) && pad_glyphs_draws(SELECT) && !pad_glyphs_has(L3) &&
+              pad_glyphs_has(L1) && pad_glyphs_has(R2),
+          "Dreamcast in force: Select, L1 .. R2, no stick presses");
+    pad_glyphs_set_style(X);
+    CHECK(!pad_glyphs_has(SELECT) && !pad_glyphs_draws(SELECT), "Xbox in force: no Select picture");
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
 }
 
@@ -1561,6 +1699,7 @@ int main(void)
     pad_glyphs_init();
     testSets();
     testNewSets();
+    testCorrections();
     testB(24);
     testB(96);
     testA(24);

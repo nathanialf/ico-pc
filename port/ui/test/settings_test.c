@@ -4534,8 +4534,8 @@ static int padsText(const char *want)
 /* Controls > Button pictures (settings_pads.c): Auto's set from the
    controller pressed last (ico_input_note_pad_kind, the device layer's
    report: GameCube and a single Joy-Con their sets too), the change
-   counted once, Wii Classic Controller only by hand; the row on the title
-   and from the pause menu, its twelve values around with
+   counted once, Wii Classic Controller (and PRO) only by hand; the row on
+   the title and from the pause menu, its thirteen values around with
    the key written, the choice saved on leaving the page; a set that is not
    complete (pad_glyphs_test_source refuses a piece) skipped by the row and
    read as Auto from the file; an unknown word read as Auto */
@@ -4554,15 +4554,17 @@ static void testButtonPictures(void)
                                           "First Xbox",
                                           "PSP/Vita",
                                           "Wii Remote + Nunchuk",
+                                          "Wii Classic Controller PRO",
                                           "Auto (PlayStation)"};
-    static const char *const kKey[NV] = {"playstation", "xbox",     "nintendo",   "wii_classic",
-                                         "gamecube",    "joycon",   "ouya",       "dreamcast",
-                                         "first_xbox",  "psp_vita", "wii_remote", "auto"};
+    static const char *const kKey[NV] = {
+        "playstation", "xbox",       "nintendo", "wii_classic", "gamecube",        "joycon", "ouya",
+        "dreamcast",   "first_xbox", "psp_vita", "wii_remote",  "wii_classic_pro", "auto"};
     static const int kStyle[NV] = {
         ICO_PAD_GLYPHS_PLAYSTATION, ICO_PAD_GLYPHS_XBOX,       ICO_PAD_GLYPHS_NINTENDO,
         ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_GAMECUBE,   ICO_PAD_GLYPHS_JOYCON,
         ICO_PAD_GLYPHS_OUYA,        ICO_PAD_GLYPHS_DREAMCAST,  ICO_PAD_GLYPHS_FIRST_XBOX,
-        ICO_PAD_GLYPHS_PSP_VITA,    ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_PLAYSTATION};
+        ICO_PAD_GLYPHS_PSP_VITA,    ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
+        ICO_PAD_GLYPHS_PLAYSTATION};
 
     static const struct {
         int kind, style;
@@ -4635,8 +4637,21 @@ static void testButtonPictures(void)
               pad_glyphs_style() == ICO_PAD_GLYPHS_WII_CLASSIC &&
               padsText("Wii Classic Controller"),
           "chosen: Wii Classic Controller with an Xbox pad last (%d)", pad_glyphs_style());
+    ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_WII_CLASSIC_PRO);
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
+              pad_glyphs_style() == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
+              padsText("Wii Classic Controller PRO") && pad_glyphs_has(PAD_GLYPHS_L1) &&
+              !pad_glyphs_has(PAD_GLYPHS_L3) && !pad_glyphs_has(PAD_GLYPHS_SELECT),
+          "chosen: Wii Classic Controller PRO with an Xbox pad last (%d)", pad_glyphs_style());
+    /* Dreamcast: D on Select, the only set with a Select picture */
+    ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_DREAMCAST);
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_DREAMCAST &&
+              pad_glyphs_has(PAD_GLYPHS_SELECT) && pad_glyphs_draws(PAD_GLYPHS_SELECT) &&
+              pad_glyphs_has(PAD_GLYPHS_L1) && !pad_glyphs_has(PAD_GLYPHS_L3),
+          "chosen: Dreamcast, D on Select, C on L1, no stick buttons");
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_PLAYSTATION);
-    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && padsText("PlayStation"),
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && padsText("PlayStation") &&
+              !pad_glyphs_draws(PAD_GLYPHS_SELECT),
           "chosen: PlayStation with an Xbox pad last");
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
     ico_pad_kind_reset();
@@ -4665,12 +4680,13 @@ static void testButtonPictures(void)
                   kText[i], kKey[i], pad_glyphs_style());
         }
         press(LT_PAD_LEFT);
-        CHECK(padsText("Wii Remote + Nunchuk"), "title %d: Left from Auto: Wii Remote", title);
-        for (int i = 0; i < 9; i++) {
+        CHECK(padsText("Wii Classic Controller PRO"),
+              "title %d: Left from Auto: Wii Classic Controller PRO", title);
+        for (int i = 0; i < 10; i++) {
             press(LT_PAD_LEFT);
         }
         CHECK(padsText("Xbox") && pad_glyphs_style() == ICO_PAD_GLYPHS_XBOX,
-              "title %d: Left nine more: Xbox", title);
+              "title %d: Left ten more: Xbox", title);
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "title %d: Controls: back", title);
         path(p, sizeof(p), "settings_test.toml");

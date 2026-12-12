@@ -7,13 +7,12 @@
 # what has no picture.  `#` starts a comment.  One row a line, three tab-separated fields:
 #   target<TAB><set or *>/<target name><TAB><reason of at least three words>
 #   source<TAB><controller source name><TAB><reason of at least three words>
-# Each reason was checked against the code (pad_glyphs.h lists ten pieces: the eight
-# face and shoulder buttons and the two stick presses; layout_ext.c and photo_ui.c draw
+# Each reason was checked against the code (pad_glyphs.h lists eleven pieces: the eight
+# face and shoulder buttons, the two stick presses and Select; layout_ext.c and photo_ui.c draw
 # the piece of the game button a prompt stands for; the Remap page and the touch buttons
 # show words).
 # the game's buttons without a piece in pad_glyphs.h: the prompts show the word
 target	*/start	shown as a word, no set has a piece for it
-target	*/select	shown as a word, no set has a piece for it
 target	*/up	shown as a word, no set has a piece for it
 target	*/right	shown as a word, no set has a piece for it
 target	*/down	shown as a word, no set has a piece for it
@@ -26,9 +25,22 @@ target	*/lstick_left	a stick direction shown as words, no set has a piece for it
 target	*/rstick_left	a stick direction shown as words, no set has a piece for it
 target	*/lstick_right	a stick direction shown as words, no set has a piece for it
 target	*/rstick_right	a stick direction shown as words, no set has a piece for it
-# the Wii Classic Controller has no stick buttons (pad_glyphs.h)
+# the Wii Classic Controller (and PRO) has no stick buttons (pad_glyphs.h)
 target	wii_classic/l3	that controller has no stick buttons
 target	wii_classic/r3	that controller has no stick buttons
+target	wii_classic_pro/l3	that controller has no stick buttons
+target	wii_classic_pro/r3	that controller has no stick buttons
+# Select: only the Dreamcast set has a picture for it (its D button); the others show the word
+target	xbox/select	shown as a word, no picture contributed for this set
+target	nintendo/select	shown as a word, no picture contributed for this set
+target	wii_classic/select	shown as a word, no picture contributed for this set
+target	gamecube/select	shown as a word, no picture contributed for this set
+target	joycon/select	shown as a word, no picture contributed for this set
+target	ouya/select	shown as a word, no picture contributed for this set
+target	first_xbox/select	shown as a word, no picture contributed for this set
+target	psp_vita/select	shown as a word, no picture contributed for this set
+target	wii_remote/select	shown as a word, no picture contributed for this set
+target	wii_classic_pro/select	shown as a word, no picture contributed for this set
 # the sets of other controllers: a button the controller lacks, or one no picture has
 # been contributed for, shows the disc's picture (pad_glyphs.h)
 target	gamecube/l1	the GameCube controller has only one shoulder button (Z, on R1)
@@ -37,16 +49,6 @@ target	gamecube/r3	the GameCube controller has no stick buttons
 target	joycon/l2	a sideways Joy-Con has no triggers (its SL and SR take L1 and R1)
 target	joycon/r2	a sideways Joy-Con has no triggers (its SL and SR take L1 and R1)
 target	joycon/r3	a sideways Joy-Con has one stick button (on L3)
-target	ouya/l1	no picture contributed for the Ouya's shoulder buttons yet
-target	ouya/r1	no picture contributed for the Ouya's shoulder buttons yet
-target	ouya/l2	no picture contributed for the Ouya's triggers yet
-target	ouya/r2	no picture contributed for the Ouya's triggers yet
-target	ouya/l3	no picture contributed for the Ouya's stick buttons yet
-target	ouya/r3	no picture contributed for the Ouya's stick buttons yet
-target	dreamcast/l1	the Dreamcast controller has no shoulder buttons
-target	dreamcast/r1	the Dreamcast controller has no shoulder buttons
-target	dreamcast/l2	no picture contributed for the Dreamcast's triggers yet
-target	dreamcast/r2	no picture contributed for the Dreamcast's triggers yet
 target	dreamcast/l3	the Dreamcast controller has no stick buttons
 target	dreamcast/r3	the Dreamcast controller has no stick buttons
 target	psp_vita/cross	the PSP and Vita faces are the disc's own pictures

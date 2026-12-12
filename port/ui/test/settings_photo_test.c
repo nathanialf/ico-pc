@@ -855,26 +855,34 @@ static void testPhotoPanel(void)
     }
     /* the panel's items with Xbox: L3 and R3 the stick presses' pieces,
        their words kept (the layout is the words'); with the Wii Classic
-       Controller (no stick pictures) and PlayStation the words alone */
+       Controller (no stick pictures) and PlayStation the words alone; with
+       the Dreamcast the D on Select (Reset), its word kept, and no stick
+       pictures (the Dreamcast controller has no stick buttons) */
     {
         static const int kStyles[] = {ICO_PAD_GLYPHS_XBOX, ICO_PAD_GLYPHS_NINTENDO,
-                                      ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_PLAYSTATION};
+                                      ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_DREAMCAST,
+                                      ICO_PAD_GLYPHS_PLAYSTATION};
         UiHudSet hs;
         for (size_t i = 0; i < sizeof(kStyles) / sizeof(kStyles[0]); i++) {
             const int st = kStyles[i];
             const int pic = st == ICO_PAD_GLYPHS_XBOX || st == ICO_PAD_GLYPHS_NINTENDO;
+            const int sel = st == ICO_PAD_GLYPHS_DREAMCAST;
             pad_glyphs_set_style(st);
             ui__photo_hud_build(&hs, 1, 0, "t", "f");
             const UiHudIcon *l3 = &hs.item[6].icon[0], *r3 = &hs.item[7].icon[0];
+            const UiHudIcon *se = &hs.item[8].icon[0];
             CHECK(l3->glyph == -1 && r3->glyph == -1 && l3->word && r3->word &&
                       strcmp(l3->word, "L3") == 0 && strcmp(r3->word, "R3") == 0 &&
                       l3->piece == (pic ? PAD_GLYPHS_L3 : -1) &&
                       r3->piece == (pic ? PAD_GLYPHS_R3 : -1),
                   "%s: the panel's L3 and R3 (piece %d, %d)", pad_glyphs_style_name(st), l3->piece,
                   r3->piece);
+            CHECK(se->glyph == -1 && se->word && strcmp(se->word, ui_str(UI_STR_BTN_SELECT)) == 0 &&
+                      se->piece == (sel ? PAD_GLYPHS_SELECT : -1),
+                  "%s: the panel's Select (piece %d)", pad_glyphs_style_name(st), se->piece);
             ui__photo_hud_build(&hs, 1, 1, "t", "f");
-            CHECK(hs.item[6].icon[0].piece == -1, "%s: keys: no picture for L3",
-                  pad_glyphs_style_name(st));
+            CHECK(hs.item[6].icon[0].piece == -1 && hs.item[8].icon[0].piece == -1,
+                  "%s: keys: no picture for L3 or Select", pad_glyphs_style_name(st));
         }
     }
     /* full-pull pictures (settings_pads.h's rule, set here directly) under
@@ -1447,6 +1455,30 @@ static void testTouchArt(void)
     frame(0);
     CHECK(ui__touch_art_zones() == (want & ((1u << ICO_TOUCH_B_L1) | (1u << ICO_TOUCH_B_R1))),
           "PSP/Vita: the art on L1 and R1 only (%#x of %#x)", ui__touch_art_zones(), want);
+    /* the Dreamcast set: its eight (C, Z, L and R on the shoulder keys) and
+       the D on the Select key (no disc picture there: its word before),
+       inside the key and centred on it within half a pixel */
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_DREAMCAST);
+    touchSource(&o);
+    frame(0);
+    {
+        const IcoTouchButton *sb = &o.layout.button[ICO_TOUCH_B_SELECT];
+        const unsigned sel = sb->rect.w > 0.0f && sb->rect.h > 0.0f && sb->alpha > 0.0f
+                                 ? 1u << ICO_TOUCH_B_SELECT
+                                 : 0u;
+        CHECK(sel != 0u && ui__touch_art_zones() == (want | sel),
+              "Dreamcast: the art on the eight and on Select (%#x of %#x)", ui__touch_art_zones(),
+              want | sel);
+        float q[4];
+        const IcoTouchRect *r = &sb->rect;
+        CHECK(ui__touch_art_quad(ICO_TOUCH_B_SELECT, q) && q[0] >= r->x && q[2] <= r->x + r->w &&
+                  q[1] >= r->y && q[3] <= r->y + r->h && q[2] > q[0] && q[3] > q[1] &&
+                  fabsf((q[0] + q[2]) * 0.5f - (r->x + r->w * 0.5f)) <= 0.5f &&
+                  fabsf((q[1] + q[3]) * 0.5f - (r->y + r->h * 0.5f)) <= 0.5f,
+              "Dreamcast: the D %.1f,%.1f-%.1f,%.1f inside the Select key %.1f,%.1f %.1fx%.1f",
+              (double)q[0], (double)q[1], (double)q[2], (double)q[3], (double)r->x, (double)r->y,
+              (double)r->w, (double)r->h);
+    }
     /* back at 1x with Xbox, presented again for the pixel check below */
     s_touchK = 1.0f;
     pad_glyphs_set_style(ICO_PAD_GLYPHS_XBOX);

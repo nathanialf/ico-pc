@@ -24,6 +24,7 @@ _Static_assert(ICO_BUTTON_PICTURES_PLAYSTATION == ICO_PAD_GLYPHS_PLAYSTATION &&
                    ICO_BUTTON_PICTURES_FIRST_XBOX == ICO_PAD_GLYPHS_FIRST_XBOX &&
                    ICO_BUTTON_PICTURES_PSP_VITA == ICO_PAD_GLYPHS_PSP_VITA &&
                    ICO_BUTTON_PICTURES_WII_REMOTE == ICO_PAD_GLYPHS_WII_REMOTE &&
+                   ICO_BUTTON_PICTURES_WII_CLASSIC_PRO == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
                    ICO_BUTTON_PICTURES_COUNT == ICO_PAD_GLYPHS_COUNT,
                "the option's numbers are the pictures' styles");
 
@@ -57,8 +58,9 @@ int ui__pads_choice(void)
 }
 
 /* Auto's style: the last controller's kind (SDL tells these five apart);
-   the Wii Classic Controller, Ouya, Dreamcast, first Xbox, PSP/Vita and
-   Wii Remote sets never, they are chosen in Options */
+   the Wii Classic Controller, Ouya, Dreamcast, first Xbox, PSP/Vita,
+   Wii Remote and Wii Classic Controller PRO sets never, they are chosen in
+   Options (SDL has no type for them) */
 static int autoStyle(void)
 {
     const int k = ico_input_last_pad_kind();
@@ -156,7 +158,7 @@ void ui__pads_reset(void)
    whatever the controller.  Otherwise the piece's override is cleared. */
 
 /* each piece's PS2 button (pad_glyphs.h's order: LtExtGlyph's eight, then
-   the stick presses) and its name for the log */
+   the stick presses and Select) and its name for the log */
 static const struct {
     int target;
     const char *name;
@@ -166,6 +168,7 @@ static const struct {
     {ICO_T_L1, "L1"},         {ICO_T_R1, "R1"},
     {ICO_T_L2, "L2"},         {ICO_T_R2, "R2"},
     {ICO_T_L3, "L3"},         {ICO_T_R3, "R3"},
+    {ICO_T_SELECT, "Select"},
 };
 
 /* the log lines a run writes: the first UI_PADS_FULL_LOG_FIRST changes,
