@@ -303,9 +303,9 @@ static void testRemapNames(void)
     ico_input_reload_bindings(b);
 }
 
-/* the overrides of the ten pieces as a string of digits (PAD_GLYPHS_SRC_*:
+/* the overrides of the eleven pieces as a string of digits (PAD_GLYPHS_SRC_*:
    0 none, 1 L, 2 R), in pad_glyphs.h's order: Cross, Circle, Square,
-   Triangle, L1, R1, L2, R2, L3, R3 */
+   Triangle, L1, R1, L2, R2, L3, R3, Select */
 static const char *overrides(void)
 {
     static char out[PAD_GLYPHS_PIECES + 1];
@@ -345,7 +345,7 @@ static void testFullPull(void)
           "R1 on righttrigger_full");
     ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "ps5");
     ui_settings_pads_frame();
-    CHECK(b->trigger_stages == 0 && strcmp(overrides(), "0000000000") == 0 &&
+    CHECK(b->trigger_stages == 0 && strcmp(overrides(), "00000000000") == 0 &&
               ui__pads_full_changes() == 0,
           "Trigger stages Off: no full-pull picture (%s)", overrides());
 
@@ -360,7 +360,7 @@ static void testFullPull(void)
     press(LT_PAD_TRIANGLE);
     CHECK(settle(mainL, 60), "Controls: back");
     ui_settings_pads_frame();
-    CHECK(strcmp(overrides(), "0000020000") == 0 &&
+    CHECK(strcmp(overrides(), "00000200000") == 0 &&
               ui__pads_full_pull(5) == PAD_GLYPHS_SRC_R_FULL && pad_glyphs_draws(5) &&
               ui__pads_full_changes() == 1 && strcmp(ui__pads_full_line(), kOn) == 0,
           "On, a controller last: R1 shows the full-pull R picture (%s, %u changes, \"%s\")",
@@ -371,13 +371,13 @@ static void testFullPull(void)
     /* the full pull second: not R1's first controller button */
     ico_bindings_set(b, "pad.r1", "rightshoulder, righttrigger_full");
     ui_settings_pads_frame();
-    CHECK(strcmp(overrides(), "0000000000") == 0 && ui__pads_full_changes() == 2 &&
+    CHECK(strcmp(overrides(), "00000000000") == 0 && ui__pads_full_changes() == 2 &&
               strstr(ui__pads_full_line(), "R1 shows its own picture again") != NULL &&
               strstr(ui__pads_full_line(), "(its first controller button is no full pull)") != NULL,
           "the full pull second: none (%s, \"%s\")", overrides(), ui__pads_full_line());
     ico_bindings_set(b, "pad.r1", "righttrigger_full");
     ui_settings_pads_frame();
-    CHECK(strcmp(overrides(), "0000020000") == 0 && ui__pads_full_changes() == 3,
+    CHECK(strcmp(overrides(), "00000200000") == 0 && ui__pads_full_changes() == 3,
           "first again: the picture back");
 
     /* a key, a mouse button, a touch: cleared; the controller: back */
@@ -385,14 +385,14 @@ static void testFullPull(void)
     for (int i = 0; i < 3; i++) {
         ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, kOther[i]);
         ui_settings_pads_frame();
-        CHECK(strcmp(overrides(), "0000000000") == 0 &&
+        CHECK(strcmp(overrides(), "00000000000") == 0 &&
                   ui__pads_full_changes() == (unsigned)(4 + 2 * i) &&
                   strstr(ui__pads_full_line(),
                          "(the keyboard, the mouse or the touch screen was used last)") != NULL,
               "a %s press: cleared (%s, \"%s\")", kOther[i], overrides(), ui__pads_full_line());
         ico_input_note_pad_kind(ICO_PAD_KIND_XBOX, "xboxone");
         ui_settings_pads_frame();
-        CHECK(strcmp(overrides(), "0000020000") == 0 &&
+        CHECK(strcmp(overrides(), "00000200000") == 0 &&
                   ui__pads_full_changes() == (unsigned)(5 + 2 * i) &&
                   strcmp(ui__pads_full_line(), kOn) == 0,
               "after the %s, a controller's press: back (%s)", kOther[i], overrides());
@@ -403,7 +403,7 @@ static void testFullPull(void)
     for (int i = 0; i < 2; i++) {
         ico_opt_set_button_pictures(kStyle[i]);
         ui_settings_pads_frame();
-        CHECK(pad_glyphs_style() == kStyle[i] && strcmp(overrides(), "0000020000") == 0 &&
+        CHECK(pad_glyphs_style() == kStyle[i] && strcmp(overrides(), "00000200000") == 0 &&
                   pad_glyphs_draws(5) && ui__pads_full_changes() == 9,
               "style %s: still the full-pull R picture on R1 (%s)",
               pad_glyphs_style_name(kStyle[i]), overrides());
@@ -413,7 +413,7 @@ static void testFullPull(void)
     /* L2 on the left trigger's full pull: the L picture */
     ico_bindings_set(b, "pad.l2", "lefttrigger_full");
     ui_settings_pads_frame();
-    CHECK(strcmp(overrides(), "0000021000") == 0 && ui__pads_full_changes() == 10 &&
+    CHECK(strcmp(overrides(), "00000210000") == 0 && ui__pads_full_changes() == 10 &&
               strstr(ui__pads_full_line(), "L2 shows the full-pull L picture (lefttrigger_full") !=
                   NULL,
           "L2 on lefttrigger_full: the L picture (%s, \"%s\")", overrides(), ui__pads_full_line());
@@ -422,7 +422,7 @@ static void testFullPull(void)
     ui_settings_step(UI_OPT_TRIGGER_STAGES, -1);
     CHECK(b->trigger_stages == 0, "Trigger stages Off again");
     ui_settings_pads_frame();
-    CHECK(strcmp(overrides(), "0000000000") == 0 && ui__pads_full_changes() == 12 &&
+    CHECK(strcmp(overrides(), "00000000000") == 0 && ui__pads_full_changes() == 12 &&
               strstr(ui__pads_full_line(), "(Trigger stages Off)") != NULL,
           "Trigger stages Off: none (%s, \"%s\")", overrides(), ui__pads_full_line());
 

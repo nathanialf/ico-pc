@@ -334,12 +334,16 @@ static void addIcon(UiHudSet *set, UiHudItem *it, HudBtn b, int keyboard)
     if (ic->word) {
         return;
     }
-    /* L3 and R3 have no picture on the disc's sheets: the set in force's
-       where it has one (Xbox, Nintendo: LS, RS), or a full-pull picture
-       (settings_pads.h), drawn in the word's place, else the word */
-    if ((b == BTN_L3 || b == BTN_R3) &&
-        pad_glyphs_draws(b == BTN_L3 ? PAD_GLYPHS_L3 : PAD_GLYPHS_R3)) {
-        ic->piece = b == BTN_L3 ? PAD_GLYPHS_L3 : PAD_GLYPHS_R3;
+    /* L3, R3 and Select have no picture on the disc's sheets: the set in
+       force's where it has one (Xbox, Nintendo: LS, RS; Dreamcast: D on
+       Select), or a full-pull picture (settings_pads.h), drawn in the
+       word's place, else the word */
+    const int piece = b == BTN_L3       ? PAD_GLYPHS_L3
+                      : b == BTN_R3     ? PAD_GLYPHS_R3
+                      : b == BTN_SELECT ? PAD_GLYPHS_SELECT
+                                        : -1;
+    if (piece >= 0 && pad_glyphs_draws(piece)) {
+        ic->piece = piece;
     }
     /* the disc's picture where its sheet has one, or the button pictures'
        art while a set is in force or the button shows a full-pull picture
@@ -535,10 +539,10 @@ static int hudArt(int glyph, float x, float mid, float size)
     return 1;
 }
 
-/* A stick press's picture of the set in force (piece PAD_GLYPHS_L3 / _R3:
-   no disc picture to stand in for) in its word's place: a box as wide as
+/* A stick press's or Select's picture of the set in force (piece
+   PAD_GLYPHS_L3 / _R3 / _SELECT: no disc picture to stand in for) in its word's place: a box as wide as
    the word (w, grid units, from x) and as tall as the L1 picture's, centred
-   on mid; its ink at its group's fit (pad_glyphs_fit_box over L3 and R3, as
+   on mid; its ink at its group's fit (pad_glyphs_fit_box over L3, R3 and Select, as
    lt_ext_art_fit fits the eight in the disc's boxes), centred, at the size
    it is shown on the output.  1 when drawn, 0 to draw the word. */
 static int hudPiece(int piece, float x, float mid, float size, float w)

@@ -482,8 +482,9 @@ const char *ico_opt_yorda_look_name(int type);
    disc's own pictures), "xbox", "nintendo" (Switch, Wii U),
    "wii_classic", "gamecube", "joycon" (one Joy-Con held sideways),
    "ouya", "dreamcast", "first_xbox" (the first Xbox's controller),
-   "psp_vita" or "wii_remote" (a Wii Remote with a Nunchuk).  The numbers
-   0..10 are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
+   "psp_vita", "wii_remote" (a Wii Remote with a Nunchuk) or
+   "wii_classic_pro" (the Wii Classic Controller Pro).  The numbers 0..11
+   are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
    logged once.  Not a pad-recording key: it changes what is drawn only.
    A set the build cannot draw whole reads as auto too (settings_pads.c,
    which can ask the pictures; this file cannot). */
@@ -499,13 +500,14 @@ const char *ico_opt_yorda_look_name(int type);
 #define ICO_BUTTON_PICTURES_FIRST_XBOX 8
 #define ICO_BUTTON_PICTURES_PSP_VITA 9
 #define ICO_BUTTON_PICTURES_WII_REMOTE 10
-#define ICO_BUTTON_PICTURES_COUNT 11
+#define ICO_BUTTON_PICTURES_WII_CLASSIC_PRO 11
+#define ICO_BUTTON_PICTURES_COUNT 12
 int ico_opt_button_pictures(void);
-/* out of -1..10 sets auto */
+/* out of -1..11 sets auto */
 void ico_opt_set_button_pictures(int choice);
 /* the key's word: "auto", "playstation", "xbox", "nintendo", "wii_classic",
    "gamecube", "joycon", "ouya", "dreamcast", "first_xbox", "psp_vita",
-   "wii_remote" ("auto" for anything else) */
+   "wii_remote", "wii_classic_pro" ("auto" for anything else) */
 const char *ico_opt_button_pictures_name(int choice);
 /* Writes the run's choice into [input] button_pictures without saving the
    file: 0, or -1 when it cannot be set. */

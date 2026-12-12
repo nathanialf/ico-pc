@@ -7,7 +7,7 @@
  * what those files use, rasterised at run time at the size they are drawn
  * with stb_truetype's rasteriser (font.c ui__raster_polys), and cached as
  * one RGBA atlas of a set's pictures per height (the eight buttons, and
- * L3 and R3 where the set has them).  docs/port/UI.md
+ * L3, R3 and Select where the set has them).  docs/port/UI.md
  * "Button pictures".
  *
  * Threading: every call on the thread that draws the menus (the one that
@@ -49,6 +49,10 @@ typedef enum IcoPadGlyphStyle {
     ICO_PAD_GLYPHS_FIRST_XBOX, /* the first Xbox's controller (Black, White) */
     ICO_PAD_GLYPHS_PSP_VITA,   /* the shoulders only: the faces are the disc's */
     ICO_PAD_GLYPHS_WII_REMOTE, /* the Wii Remote with the Nunchuk */
+    /* the Wii Classic Controller Pro: its shoulder buttons are all digital
+       (the Wii Classic Controller set's L1 and R1 are the pressed L and R
+       of that controller's analog-digital triggers) */
+    ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
     ICO_PAD_GLYPHS_COUNT
 } IcoPadGlyphStyle;
 
@@ -56,24 +60,27 @@ typedef enum IcoPadGlyphStyle {
    0 .. 7 the same numbers as layout_ext.h's LtExtGlyph LT_GLYPH_CROSS ..
    LT_GLYPH_R2 (PAD_GLYPHS_REQUIRED: every file a set ships for these must
    be read for the set to be complete); then the stick presses PAD_GLYPHS_L3
-   (8) and PAD_GLYPHS_R3 (9), which may fail alone (their words then).  A
-   set ships a file for each button its controller has a picture for
-   (pad_glyphs.cmake _ui_pad_glyph_set_<set>): the Xbox and Nintendo sets all
-   ten, the others fewer (the Wii Classic Controller has no stick buttons,
-   the GameCube controller no left shoulder button, the PSP/Vita set only
-   its L and R).  A button the set has no file for is missing, not refused:
-   pad_glyphs_has is 0 for it and the caller draws the disc's picture (the
-   eight) or the button's word (the stick presses).  8 and 9 are not
-   LtExtGlyph's numbers (LT_GLYPH_LEFT / RIGHT, the menu arrows, have no
-   picture here): layout_ext.c maps only the eight.  The art is mapped by
-   position: nintendo/cross.svg is the B letter (the south button),
-   xbox/cross.svg the A, xbox/l3.svg the LS. */
+   (8) and PAD_GLYPHS_R3 (9) and Select, PAD_GLYPHS_SELECT (10), which may
+   fail alone (their words then).  A set ships a file for each button its
+   controller has a picture for (pad_glyphs.cmake _ui_pad_glyph_set_<set>):
+   the Xbox and Nintendo sets the first ten, the others fewer (the Wii
+   Classic Controller has no stick buttons, the GameCube controller no left
+   shoulder button, the PSP/Vita set only its L and R); Select only the
+   Dreamcast set (its D button).  A button the set has no file for is
+   missing, not refused: pad_glyphs_has is 0 for it and the caller draws
+   the disc's picture (the eight) or the button's word (the stick presses,
+   Select).  8, 9 and 10 are not LtExtGlyph's numbers (LT_GLYPH_LEFT /
+   RIGHT, the menu arrows, have no picture here): layout_ext.c maps only
+   the eight.  The art is mapped by position: nintendo/cross.svg is the B
+   letter (the south button), xbox/cross.svg the A, xbox/l3.svg the LS,
+   dreamcast/select.svg the D. */
 #define PAD_GLYPHS_REQUIRED 8
 #define PAD_GLYPHS_L1 4
 #define PAD_GLYPHS_R1 5
 #define PAD_GLYPHS_L3 8
 #define PAD_GLYPHS_R3 9
-#define PAD_GLYPHS_PIECES 10
+#define PAD_GLYPHS_SELECT 10
+#define PAD_GLYPHS_PIECES 11
 
 /* Reads and checks the files once and logs which sets are complete and
    which buttons each lacks, and whether the full-pull pictures were read
@@ -83,7 +90,8 @@ void pad_glyphs_init(void);
 /* 1 when every file the set ships for the eight (0 .. 7) parsed
    (PlayStation: always 1, the disc's own); 0 otherwise and for a style out
    of range.  A set that is not complete can never be the style in force
-   (pad_glyphs_set_style); the stick presses are not needed for it. */
+   (pad_glyphs_set_style); the stick presses and Select are not needed for
+   it. */
 int pad_glyphs_set_complete(int style);
 
 /* 1 when the style in force is active (pad_glyphs_active) and has a valid
@@ -115,7 +123,7 @@ int pad_glyphs_active(void);
 
 /* "PlayStation", "Xbox", "Nintendo", "Wii Classic Controller", "GameCube",
    "Sideways Joy-Con", "Ouya", "Dreamcast", "First Xbox", "PSP/Vita",
-   "Wii Remote + Nunchuk" (the Button pictures row and log lines, not
+   "Wii Remote + Nunchuk", "Wii Classic Controller Pro" (the Button pictures row and log lines, not
    translated); "?" out of range */
 const char *pad_glyphs_style_name(int style);
 
@@ -185,7 +193,7 @@ float pad_glyphs_height(int style, int glyph);
 
 /* The fit of a picture to the button it stands on, as one scale for its
    group (the four face buttons, glyphs 0 .. 3, the four shoulders, 4 .. 7,
-   or the two stick presses, 8 and 9), so on same-sized buttons a set's face letters come out one
+   or the two stick presses and Select, 8 .. 10), so on same-sized buttons a set's face letters come out one
    size, and its shoulder pieces another: the largest lettering height at
    which EVERY piece of the group's ink lies inside the button (the pieces
    the set ships: a button it lacks is left out of its group).
@@ -205,7 +213,7 @@ float pad_glyphs_fit_circle(int style, int glyph, float d);
    that, 16 below 1). */
 int pad_glyphs_bucket(int pixelH);
 
-/* The picture of glyph (0 .. 7, LtExtGlyph; PAD_GLYPHS_L3 / _R3; each where
+/* The picture of glyph (0 .. 7, LtExtGlyph; PAD_GLYPHS_L3 / _R3 / _SELECT; each where
    the set has it) in the style in force, for a
    draw whose lettering height is about pixelH output pixels: 1 with *tex
    the atlas's rd texture id (RdTex.id), uv the ink's texel rectangle (u0,
@@ -228,7 +236,7 @@ int pad_glyphs_bucket(int pixelH);
 
    The atlas is made inside this call the first time a (style, bucket) is
    asked for (the set's pictures rasterised: the faces on one row, the
-   shoulders on the next, the stick presses on a third where the set has
+   shoulders on the next, the stick presses and Select on a third where the set has
    them; one texture upload; the menu font's
    pages are made at the same point of a draw), and lives until: the cache's
    six slots are full and it is the least recently drawn that no frame of

@@ -114,7 +114,11 @@ PG_SVG(joycon, l1)
 PG_SVG(joycon, r1)
 PG_SVG(joycon, l3)
 PG_FACES(ouya)
+PG_SHOULDERS(ouya)
+PG_STICKS(ouya)
 PG_FACES(dreamcast)
+PG_SHOULDERS(dreamcast)
+PG_SVG(dreamcast, select)
 PG_FACES(first_xbox)
 PG_SHOULDERS(first_xbox)
 PG_STICKS(first_xbox)
@@ -123,6 +127,8 @@ PG_SVG(psp_vita, r1)
 PG_FACES(wii_remote)
 PG_SVG(wii_remote, l1)
 PG_SVG(wii_remote, l2)
+PG_FACES(wii_classic_pro)
+PG_SHOULDERS(wii_classic_pro)
 
 typedef struct PgSource {
     const unsigned char *data;
@@ -145,6 +151,8 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
     [ICO_PAD_GLYPHS_XBOX - 1] = {PG_AT_FACES(xbox), PG_AT_SHOULDERS(xbox), PG_AT_STICKS(xbox)},
     [ICO_PAD_GLYPHS_NINTENDO - 1] = {PG_AT_FACES(nintendo), PG_AT_SHOULDERS(nintendo),
                                      PG_AT_STICKS(nintendo)},
+    /* L1 and R1 the pressed L and R: that controller's analog-digital
+       triggers press its shoulder buttons at the end of their pull */
     [ICO_PAD_GLYPHS_WII_CLASSIC - 1] = {PG_AT_FACES(wii_classic), PG_AT_SHOULDERS(wii_classic)},
     /* no left shoulder button, no stick buttons */
     [ICO_PAD_GLYPHS_GAMECUBE - 1] = {PG_AT_FACES(gamecube), [5] = PG_REF(gamecube, r1),
@@ -152,8 +160,12 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
     /* SL and SR, one stick; no triggers in SDL's sideways layout */
     [ICO_PAD_GLYPHS_JOYCON - 1] = {PG_AT_FACES(joycon), [4] = PG_REF(joycon, l1),
                                    [5] = PG_REF(joycon, r1), [8] = PG_REF(joycon, l3)},
-    [ICO_PAD_GLYPHS_OUYA - 1] = {PG_AT_FACES(ouya)},
-    [ICO_PAD_GLYPHS_DREAMCAST - 1] = {PG_AT_FACES(dreamcast)},
+    /* the shoulders and sticks the Xbox set's files (the same layout) */
+    [ICO_PAD_GLYPHS_OUYA - 1] = {PG_AT_FACES(ouya), PG_AT_SHOULDERS(ouya), PG_AT_STICKS(ouya)},
+    /* C and Z on L1 and R1, the L and R triggers on L2 and R2, D on Select;
+       no stick buttons */
+    [ICO_PAD_GLYPHS_DREAMCAST - 1] = {PG_AT_FACES(dreamcast), PG_AT_SHOULDERS(dreamcast),
+                                      [10] = PG_REF(dreamcast, select)},
     [ICO_PAD_GLYPHS_FIRST_XBOX - 1] = {PG_AT_FACES(first_xbox), PG_AT_SHOULDERS(first_xbox),
                                        PG_AT_STICKS(first_xbox)},
     /* the shoulders alone: the faces are the disc's own pictures */
@@ -161,15 +173,18 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
     /* A, B, 1, 2 and the Nunchuk's C and Z */
     [ICO_PAD_GLYPHS_WII_REMOTE - 1] = {PG_AT_FACES(wii_remote), [4] = PG_REF(wii_remote, l1),
                                        [6] = PG_REF(wii_remote, l2)},
+    /* all-digital shoulders: the plain L and R on L1 and R1 */
+    [ICO_PAD_GLYPHS_WII_CLASSIC_PRO - 1] = {PG_AT_FACES(wii_classic_pro),
+                                            PG_AT_SHOULDERS(wii_classic_pro)},
 };
 
 /* each set's directory under port/assets/buttons (pad_glyphs.cmake
    _ui_pad_glyph_sets, the same order) and each style's name */
-static const char *const kSetDir[PG_SETS] = {"xbox",     "nintendo",  "wii_classic", "gamecube",
-                                             "joycon",   "ouya",      "dreamcast",   "first_xbox",
-                                             "psp_vita", "wii_remote"};
+static const char *const kSetDir[PG_SETS] = {
+    "xbox",      "nintendo",   "wii_classic", "gamecube",   "joycon",         "ouya",
+    "dreamcast", "first_xbox", "psp_vita",    "wii_remote", "wii_classic_pro"};
 static const char *const kPieceName[PAD_GLYPHS_PIECES] = {
-    "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3"};
+    "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3", "select"};
 static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
                                                              "Xbox",
                                                              "Nintendo",
@@ -180,7 +195,8 @@ static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
                                                              "Dreamcast",
                                                              "First Xbox",
                                                              "PSP/Vita",
-                                                             "Wii Remote + Nunchuk"};
+                                                             "Wii Remote + Nunchuk",
+                                                             "Wii Classic Controller Pro"};
 _Static_assert(sizeof(kSetDir) / sizeof(kSetDir[0]) == PG_SETS &&
                    sizeof(kStyleName) / sizeof(kStyleName[0]) == ICO_PAD_GLYPHS_COUNT &&
                    sizeof(s_embedded) / sizeof(s_embedded[0]) == PG_SETS,
@@ -2194,7 +2210,7 @@ static int pgMissing(int s, int g)
 }
 
 /* complete: every piece of the eight (0 .. 7) the set has a file for read,
-   and at least one piece; the stick presses are optional */
+   and at least one piece; the stick presses and Select are optional */
 static void pgCheckSet(int s)
 {
     int bad = 0, any = 0;
@@ -2553,7 +2569,7 @@ int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *a)
             ok = 0; /* one of the eight: the set's pictures fall back to the disc's */
             continue;
         }
-        /* an optional piece (a stick press) that did not rasterise: its
+        /* an optional piece (a stick press, Select) that did not rasterise: its
            word (pad_glyphs_texture finds no ink), its cell cleared, the
            eight kept (review L9 of v0.12.0) */
         for (int y = 0; y < hh[g]; y++) {
@@ -2625,7 +2641,7 @@ static int evictable(const PgAtlas *a, uint32_t now)
 
 /* the pictures of style at lettering height h in one texture: the face
    buttons on the first row, the shoulders on the second, the stick presses
-   on a third where the set has them (a set without them: the two rows
+   and Select on a third where the set has them (a set without them: the two rows
    alone, the texture as before they existed), each cell its
    ink rounded up to whole texels, PG_GUTTER transparent texels around each
    (bilinear sampling inside a cell reaches one texel past it); the rows as
