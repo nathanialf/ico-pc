@@ -311,6 +311,15 @@ static unsigned srcStale(void);
 static int srcAnyOverride(void);
 #endif
 
+/* the disc's button pictures held by the port (pad_glyphs_disc_store):
+   their atlas key's staleness, whether any are held and their atlas's
+   texels, kept at the file's end */
+#ifdef ICO_RD
+static unsigned discStale(void);
+static int discHeld(void);
+static int discAtlasCpu(PadGlyphsAtlasCpu *a, int *src);
+#endif
+
 /* ============================================================ the reader */
 
 #if defined(__GNUC__)
@@ -2583,16 +2592,19 @@ int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *a)
 }
 
 #ifdef ICO_RD
-/* the atlas cache's key for the source pictures (a set's is its style) */
+/* the atlas cache's key for the source pictures (a set's is its style),
+   and for the disc's pictures held by the port (pad_glyphs_disc_store) */
 #define PG_SRC_KEY ICO_PAD_GLYPHS_COUNT
+#define PG_DISC_KEY (ICO_PAD_GLYPHS_COUNT + 1)
 
 /* the staleness counter of an atlas key */
 static unsigned keyStale(int key)
 {
-    return key == PG_SRC_KEY ? srcStale() : s_pg.stale[key];
+    return key == PG_SRC_KEY ? srcStale() : key == PG_DISC_KEY ? discStale() : s_pg.stale[key];
 }
 
-#define PG_ATLASES 6
+/* six for the sets and the source pictures, one more for the disc's copy */
+#define PG_ATLASES 7
 #define PG_EVICT_FRAMES 4 /* as font.c's: a frame still replayed may name a texture */
 
 typedef struct PgAtlas {
@@ -2651,8 +2663,11 @@ static int evictable(const PgAtlas *a, uint32_t now)
 static int atlasMake(PgAtlas *a, int style, int h)
 {
     PadGlyphsAtlasCpu c;
-    const int src = style == PG_SRC_KEY;
-    const int built = src ? pad_glyphs_source_atlas_cpu(h, &c) : pad_glyphs_atlas_cpu(style, h, &c);
+    const int src = style == PG_SRC_KEY, disc = style == PG_DISC_KEY;
+    int texSrc = RD_TEXSRC_RGBA32;
+    const int built = disc  ? discAtlasCpu(&c, &texSrc)
+                      : src ? pad_glyphs_source_atlas_cpu(h, &c)
+                            : pad_glyphs_atlas_cpu(style, h, &c);
     if (built < 0) {
         return 0;
     }
@@ -2664,12 +2679,21 @@ static int atlasMake(PgAtlas *a, int style, int h)
     uint8_t *rgba = c.rgba;
     /* the source pictures' atlas: the pictures that rasterised (one that
        did not is drawn as the set's piece: its cell is empty) */
-    int ok = src ? built >= 0 : built == 1;
+    int ok = src || disc ? built >= 0 : built == 1;
     if (ok) {
         char name[48];
-        snprintf(name, sizeof(name), "ui pad glyphs %s %dpx", src ? "stages" : kSetDir[style - 1],
+        snprintf(name, sizeof(name), "ui pad glyphs %s %dpx",
+                 disc  ? "disc"
+                 : src ? "stages"
+                       : kSetDir[style - 1],
                  h);
-        a->tex = rd_create_texture((uint32_t)texW, (uint32_t)texH, rgba, RD_TEXA_80_80, name).id;
+        /* the disc's copy: sampled as the sheet it came from (its alpha's
+           source format) */
+        a->tex =
+            disc ? rd_create_texture_src((uint32_t)texW, (uint32_t)texH, rgba, (RdTexSrc)texSrc,
+                                         name)
+                       .id
+                 : rd_create_texture((uint32_t)texW, (uint32_t)texH, rgba, RD_TEXA_80_80, name).id;
         if (!a->tex) {
             ok = 0;
             if (!s_uploadLogged) {
@@ -2702,8 +2726,11 @@ static void atlasSweep(void)
     const uint32_t now = rd_frame_number();
     for (int i = 0; i < PG_ATLASES; i++) {
         PgAtlas *a = &s_atlas[i];
-        /* the source pictures' atlas: gone once no piece is overridden */
-        const int wanted = a->style == PG_SRC_KEY ? srcAnyOverride() : a->style == s_pg.style;
+        /* the source pictures' atlas: gone once no piece is overridden;
+           the disc's copy's once it is dropped */
+        const int wanted = a->style == PG_SRC_KEY    ? srcAnyOverride()
+                           : a->style == PG_DISC_KEY ? discHeld()
+                                                     : a->style == s_pg.style;
         if (a->h && (!wanted || a->stale != keyStale(a->style)) && evictable(a, now)) {
             atlasFree(a, 1);
         }
@@ -2767,7 +2794,7 @@ int pad_glyphs_atlas_count(void)
 {
     int n = 0;
     for (int i = 0; i < PG_ATLASES; i++) {
-        n += s_atlas[i].h != 0 && s_atlas[i].tex != 0;
+        n += s_atlas[i].h != 0 && s_atlas[i].tex != 0 && s_atlas[i].style != PG_DISC_KEY;
     }
     return n;
 }
@@ -3134,3 +3161,129 @@ static int pgAbsent(int g)
 {
     return g >= 0 && g < PAD_GLYPHS_PIECES && (s_absent >> g) & 1u;
 }
+
+/* ============================================================ the disc's copy */
+
+/* pad_glyphs_disc_store's pictures, packed as the atlas uploads them */
+static struct {
+    unsigned stale; /* bumped at each store and drop */
+    int held;       /* pictures in the copy */
+    int src;        /* RdTexSrc of the texels' alpha */
+    PadGlyphsAtlasCpu cpu;
+} s_disc;
+
+void pad_glyphs_disc_drop(void)
+{
+    free(s_disc.cpu.rgba);
+    memset(&s_disc.cpu, 0, sizeof(s_disc.cpu));
+    s_disc.held = 0;
+    s_disc.stale++;
+}
+
+int pad_glyphs_disc_held(void)
+{
+    return s_disc.held;
+}
+
+int pad_glyphs_disc_store(const uint8_t *const texels[PAD_GLYPHS_DISC],
+                          const int w[PAD_GLYPHS_DISC], const int h[PAD_GLYPHS_DISC], int src)
+{
+    PadGlyphsAtlasCpu c;
+    int x = PG_GUTTER, rowH = 0, n = 0;
+    memset(&c, 0, sizeof(c));
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        if (!texels || !texels[g] || w[g] <= 0 || h[g] <= 0 || w[g] > 1024 || h[g] > 1024) {
+            continue;
+        }
+        c.cellX[g] = x;
+        c.cellY[g] = PG_GUTTER;
+        c.inkW[g] = (float)w[g];
+        c.inkH[g] = (float)h[g];
+        x += w[g] + PG_GUTTER;
+        rowH = h[g] > rowH ? h[g] : rowH;
+        n++;
+    }
+    pad_glyphs_disc_drop();
+    if (n == 0) {
+        return 0;
+    }
+    c.texW = x;
+    c.texH = rowH + 2 * PG_GUTTER;
+    if ((c.texH & (c.texH - 1)) == 0) {
+        c.texH++; /* no mip chain averages the cells (atlasMake) */
+    }
+    c.rgba = calloc((size_t)c.texW * (size_t)c.texH, 4);
+    if (!c.rgba) {
+        return -1;
+    }
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        if (!(c.inkW[g] > 0.0f)) {
+            continue;
+        }
+        for (int y = 0; y < h[g]; y++) {
+            memcpy(c.rgba + ((size_t)(c.cellY[g] + y) * (size_t)c.texW + (size_t)c.cellX[g]) * 4,
+                   texels[g] + (size_t)y * (size_t)w[g] * 4, (size_t)w[g] * 4);
+        }
+    }
+    s_disc.cpu = c;
+    s_disc.held = n;
+    s_disc.src = src;
+    return n;
+}
+
+#ifdef ICO_RD
+static unsigned discStale(void)
+{
+    return s_disc.stale;
+}
+
+static int discHeld(void)
+{
+    return s_disc.held > 0;
+}
+
+/* the held copy's atlas for atlasMake (a copy of its texels: atlasMake
+   frees them), -1 with none held */
+static int discAtlasCpu(PadGlyphsAtlasCpu *a, int *src)
+{
+    memset(a, 0, sizeof(*a));
+    if (!s_disc.held || !s_disc.cpu.rgba) {
+        return -1;
+    }
+    const size_t bytes = (size_t)s_disc.cpu.texW * (size_t)s_disc.cpu.texH * 4;
+    *a = s_disc.cpu;
+    a->rgba = malloc(bytes);
+    if (!a->rgba) {
+        return -1;
+    }
+    memcpy(a->rgba, s_disc.cpu.rgba, bytes);
+    *src = s_disc.src;
+    return 1;
+}
+
+int pad_glyphs_disc_texture(int glyph, unsigned *tex, int uvwh[4])
+{
+    if (!tex || !uvwh || glyph < 0 || glyph >= PAD_GLYPHS_DISC || !s_disc.held ||
+        !(s_disc.cpu.inkW[glyph] > 0.0f)) {
+        return 0;
+    }
+    const PgAtlas *a = atlasFor(PG_DISC_KEY, 1);
+    if (!a || !a->tex || !(a->inkW[glyph] > 0.0f)) {
+        return 0;
+    }
+    *tex = a->tex;
+    uvwh[0] = a->cellX[glyph];
+    uvwh[1] = a->cellY[glyph];
+    uvwh[2] = (int)a->inkW[glyph];
+    uvwh[3] = (int)a->inkH[glyph];
+    return 1;
+}
+#else
+int pad_glyphs_disc_texture(int glyph, unsigned *tex, int uvwh[4])
+{
+    (void)glyph;
+    (void)tex;
+    (void)uvwh;
+    return 0;
+}
+#endif

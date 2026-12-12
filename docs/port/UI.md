@@ -943,7 +943,8 @@ once-a-run `ui: the menu text pages are full` (`ui_menu_font_fallbacks`,
 The inks (`UiMenuTextInk`): light letters with the dark rim (the menu rows; the port's text has
 the full rim, except a port row lettered as a game row: `lt_ext_set_rim_of` gives it that row's
 rim on the running disc's sheet in the sheet language, in both passes, as the pause menu's rows take
-Options'), and dark, plain and grey letters without one (the white panel's prompts, the
+Options', and a row given a rim of its own: `lt_ext_set_rim` names it, `UI_RIM_NONE` for the pause
+menu's journey lines, and wins over `lt_ext_set_rim_of`), and dark, plain and grey letters without one (the white panel's prompts, the
 save screens' play time and slot numbers). The light ink's rim level and fill are per sheet
 language (`kSheetInk`, `ui_menu_sheet_ink`: the European disc's five the outline's grey 100 and the
 sheets' white 255, `menu_look` pinning both, and `UI_SHEET_JA`, the Japanese disc's, measured by `menu_look_jpn` on the pause and
@@ -1592,17 +1593,60 @@ margin). ctest `settings_ra` (and `_jpn`, `_kor`, `_cn`), over a fake host with 
 
 `touch_ui.c` draws the touch controls of `port/input/touch.h` on the output from the copy the
 device layer takes once a vsync: each button a translucent disc or key, the D-pad one cross, the
-game's own button pictures on them while their sheet is loaded (sprites in output pixels from the
-game's textures, fitted to the shape), or another controller's while a set is in force
+game's own button pictures on them (sprites in output pixels, fitted to the shape; below), or
+another controller's while a set is in force
 ([Where the pictures are drawn](#where-the-pictures-are-drawn)), words on Select, Start, L3 and
 R3 (`UI_STR_PAD_L3` / `_R3`; with Xbox or Nintendo in force L3 and R3 carry the LS and RS
-pictures instead, [Button pictures](#button-pictures)) and any zone whose sheet is not loaded yet, the left stick's ring, run
+pictures instead, [Button pictures](#button-pictures)) and any zone whose picture was never seen
+yet, the left stick's ring, run
 ring and knob, the look pad's ring and dot, a held button brighter (`port/ui/touch_ui.h`, header
 comment). L3 and R3 are drawn only while their settings put them on the layout (`IcoTouchLayout
 .absent`, [INPUT.md](INPUT.md#touch)); left out, not even the editor draws their dashed outline,
 so with both settings off the picture is the one before the two buttons. It draws only while the copy's opacity is above
 0. It is on the presenter's top layer (`rd_set_present_overlay_top`), never through the CRT
 filter (`port/ui/ui_host.c` (`hostOverlayTop`)). [INPUT.md](INPUT.md) has the touch input.
+
+### The disc's pictures through loads
+
+The game's pictures of the eight buttons (Cross, Circle, Square, Triangle, L1, R1, L2, R2) live
+on its sheets (`lt_ext_glyph_texture`'s slot: `buttons` and the menu sheet on the European disc),
+which are in their texture slots only between loads: during a room load or a switch between a
+stage and the menus the slot is empty or holds another texture, and `sheetLoaded` (the slot's name
+against the glyph row's `texFile`) keeps that texture from showing. So the overlay keeps a copy of
+its own (`discCopyRefresh`, each draw before the buttons): when a picture's sheet is in its slot
+and its rd texture is not the one last looked at (the first sight, a reload, a texture pack's
+picture arriving), the picture's texel rectangle is read from the texture's CPU copy
+(`rd_texture_texels`, `port/render/rd.h`: the texels a draw samples, and their alpha's
+`RdTexSrc`) and, when it differs from the copy held (a reload of the same sheet copies nothing),
+the copy is replaced and handed to `pad_glyphs_disc_store`. That packs the pictures into one
+atlas of the button pictures' cache (`port/ui/pad_glyphs.c` key `PG_DISC_KEY`, a seventh slot:
+the same eviction four frames after its last draw, the same failed-upload rule and the same
+lifetime, `ui_font_forget_textures` when the device is made again and `ui_font_shutdown`; the CPU
+copy stays, so the atlas is made again from it at the next draw), sampled as the sheet it came
+from (`rd_create_texture_src` with the sheet's `RdTexSrc`). From then on the buttons draw from the
+copy (`pad_glyphs_disc_texture`), loaded or not, with the same texel rectangles half a texel in,
+so the pictures are the sheet's. A picture never yet seen loaded shows the button's word, as
+before. The copy is of one disc: it is dropped when the running disc changes (`ico_region_cur`).
+A sheet whose decode is still queued reads as zeros and is tried again at the next draw.
+
+A texture pack's picture of the sheet keeps no CPU copy (`rd_texture_texels` returns -1): those
+pictures are dropped from the copy, drawn from the slot while it is loaded (the pack's picture)
+and the words stand in during loads; while the pack option is on such a sheet is not copied again
+at its reloads (until the pack's picture arrives the slot holds the game's own), and with the
+pack off the game's pictures are copied again at the next sight. The pictures of one atlas share
+one alpha source format; a picture of another drops the ones kept apart from it.
+
+Logged when a copy is made or changes, never per draw:
+`ui: touch controls: 8 button pictures copied from the game's sheet (buttons, menu_PAL_02), 8
+held: the buttons keep them through loads`, `ui: touch controls: N button pictures dropped from
+the copy, M held` and `ui: touch controls: 4 button pictures are a texture pack's picture (sheet
+"buttons"): drawn while it is loaded, the buttons' words during loads (no copy is kept of a pack's
+picture)`.
+
+Another controller's pictures (a set in force, `drawArtGlyphs`) are the port's own textures and
+never depended on a sheet: they show through loads as before. The other users of the disc's
+pictures do not share this path: photo mode's panel (`photo_ui.c` `hudGlyph`) is shown in play
+only, and the menus' rows draw from their own sheets with the menus.
 
 ### The Frame rate counter
 
@@ -1806,6 +1850,20 @@ stepped: chosen when the journey began`).
   count; `ui__diff_line_text`) and ", Permadeath" (`UI_STR_DIFF_WORD_PERMADEATH`). New Game+, Mirror mode, the
   achievements count and the assists are not lines here (the Customize view and the Achievements page
   show them).
+  Every label and value is drawn in the light ink without the menu outline
+  (`lt_ext_set_rim(row, UI_RIM_NONE)` in `buildStats`): the lines sit on their own backdrop (black
+  at alpha 0x50 behind x 292 to 618), which sets the letters off. Without a rim the menu text
+  draws them in its plain style (`menu_font.c` `classOf`: the plain pages, the same in every
+  language, fill 255 times the row's colour), so the letters keep the rows' colour (on the
+  European disc's sheets the light ink's fill is 255 too; the Japanese, Korean and Asian sheets'
+  252, 253 and 251, about 1 % darker than these lines). The plain pages are a class of their own
+  (`MF_PLAIN`, shared with the dark and grey inks), so the lines take no room from the light
+  pages and changing the language restyles none of theirs. `settings` (`testPauseStats`) checks
+  every line's label and value has `UI_RIM_NONE` and Photo mode and Achievements keep an outline;
+  `settings_render` (`statsHaloCheck`) measures the presented 1080p pause menu in English and
+  French: no pixel of the block darker than its backdrop and at most 1.5 pixels between the
+  backdrop's grey and the letters' per letter pixel (0.70 measured without the outline, 2.96 with
+  the full rim).
 - The journey events (`ui__diff_listen`, called by `ui_settings_install`): the difficulty listener
   (`ico_difficulty_set_listener`) raises one pop-up, for `ICO_DIFF_EV_REFUSED` ("This journey has
   ended.", `UI_STR_DIFF_TOAST_ENDED`): difficulty_file.c raises it through `ico_difficulty_notify` at

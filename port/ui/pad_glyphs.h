@@ -239,7 +239,8 @@ int pad_glyphs_bucket(int pixelH);
    shoulders on the next, the stick presses and Select on a third where the set has
    them; one texture upload; the menu font's
    pages are made at the same point of a draw), and lives until: the cache's
-   six slots are full and it is the least recently drawn that no frame of
+   seven slots (six for the sets and the source pictures, one for the
+   disc's copy below) are full and it is the least recently drawn that no frame of
    the last four can still name; the source pictures' atlas once no piece
    is overridden (as below); the style in force changes (then it goes
    at the first pad_glyphs_texture or pad_glyphs_set_style call once those
@@ -319,8 +320,35 @@ int pad_glyphs_source_raster(int src, int pixelH, uint8_t *rgba, int stride);
    embedded file (NULL: the embedded file again), its atlases dropped.  1
    when it parsed, 0 when refused, -1 for a bad src. */
 int pad_glyphs_test_source_picture(int src, const char *svg, size_t len);
-/* Tests: the atlases alive now (ICO_RD; 0 without) */
+/* Tests: the atlases of the sets and the source pictures alive now (the
+   disc's copy below not counted; ICO_RD; 0 without) */
 int pad_glyphs_atlas_count(void);
+
+/* ---- the disc's button pictures held by the port (touch_ui.c)
+
+   The touch buttons draw the game's own pictures of the eight buttons
+   (disc glyphs 0 .. PAD_GLYPHS_DISC - 1: layout_ext.h LT_GLYPH_CROSS ..
+   LT_GLYPH_R2) from the game's sheet, which is in its texture slot only
+   between loads.  pad_glyphs_disc_store keeps a copy of their texels: n
+   pictures, picture g w[g] x h[g] texels (0 x 0: none) at texels[g]
+   (tightly packed RGBA8, the alpha byte as the sheet's texture holds it,
+   src the texture's rd.h RdTexSrc), packed into one atlas of this file's
+   cache (pad_glyphs_texture's: the same slots, eviction, failed-upload rule
+   and ui_font_forget_textures / ui_font_shutdown lifetime; the CPU copy
+   stays, so after the device is made again the atlas is made again from
+   it at the next draw), each cell PG_GUTTER transparent texels apart and
+   the height kept off a power of two as the sets' are.  A store replaces
+   the copy before it; pad_glyphs_disc_drop forgets it.
+   pad_glyphs_disc_texture: the atlas and picture glyph's cell in texels
+   (uvwh = x, y, w, h), 1, or 0 when no copy of it is held or the atlas
+   could not be made (the caller draws from the sheet when it is loaded, or
+   the word).  pad_glyphs_disc_held: the pictures held (tests, logs). */
+#define PAD_GLYPHS_DISC 8
+int pad_glyphs_disc_store(const uint8_t *const texels[PAD_GLYPHS_DISC],
+                          const int w[PAD_GLYPHS_DISC], const int h[PAD_GLYPHS_DISC], int src);
+void pad_glyphs_disc_drop(void);
+int pad_glyphs_disc_held(void);
+int pad_glyphs_disc_texture(int glyph, unsigned *tex, int uvwh[4]);
 
 #ifdef __cplusplus
 }

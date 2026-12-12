@@ -1600,6 +1600,26 @@ static void testPauseStats(void)
               statLabel(ui_str(UI_STR_SECTION_ACHIEVEMENTS)) < 0,
           "no New Game+, Mirror mode or Achievements line");
     CHECK(shown == 2 * 7 + 1, "seven lines and the backdrop (%d rows)", shown);
+    /* the lines' letters without the menu outline (over their own backdrop),
+       the game's rows and the port's pause rows with theirs */
+    {
+        static const int kLines[7] = {
+            UI_STR_STATS_PLAY_TIME, UI_STR_STATS_DEATHS, UI_STR_STATS_CAPTURES, UI_STR_STATS_SAVES,
+            UI_STR_STATS_ENEMIES,   UI_STR_DIFF_LINE,    UI_STR_STATS_AREA};
+        for (int i = 0; i < 7; i++) {
+            const int r = statLabel(ui_str((UiStrId)kLines[i]));
+            CHECK(r >= 0 && lt_ext_row_rim(r) == UI_RIM_NONE &&
+                      lt_ext_row_rim(r + 1) == UI_RIM_NONE,
+                  "line %d: label and value without the outline (rims %d, %d)", i,
+                  r >= 0 ? lt_ext_row_rim(r) : -9, r >= 0 ? lt_ext_row_rim(r + 1) : -9);
+        }
+        const int ach = ui_settings_achievements_row(), photo = ui_settings_photo_row();
+        CHECK(lt_ext_row_rim(ach) != UI_RIM_NONE && lt_ext_row_rim(photo) != UI_RIM_NONE,
+              "Photo mode and Achievements keep an outline (rims %d, %d)", lt_ext_row_rim(photo),
+              lt_ext_row_rim(ach));
+        CHECK(lt_ext_set_rim(ach, UI_RIM_FULL + 1) < 0 && lt_ext_set_rim(0, UI_RIM_NONE) < 0,
+              "lt_ext_set_rim refuses a rim out of range and a game row");
+    }
     /* the lines packed from the top, a pitch apart */
     const int pt = statLabel(ui_str(UI_STR_STATS_PLAY_TIME)),
               de = statLabel(ui_str(UI_STR_STATS_DEATHS)),

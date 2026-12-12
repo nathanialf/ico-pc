@@ -21,8 +21,11 @@
 #ifdef ICO_RD
 #include <math.h>
 
+#include <stdlib.h>
+
 #include "font.h"
 #include "charFileManager.h" /* texFile */
+#include "../core/region.h"  /* ico_region_cur: the disc the copy is of */
 #include "layout_ext.h"
 #include "pad_glyphs.h"
 #include "rd.h"
@@ -539,6 +542,12 @@ static float s_artQuad[ICO_TOUCH_BUTTONS][4];
 static void artOverridesHold(unsigned char held[PAD_GLYPHS_PIECES]);
 static void artOverridesBack(const unsigned char held[PAD_GLYPHS_PIECES]);
 
+/* kept at the file's end: the disc's pictures copied out of the game's
+   sheet while it is loaded (discCopyRefresh), and the texture each zone's
+   disc picture was drawn from at the last draw (discNote, tests) */
+static void discCopyRefresh(void);
+static void discNote(int zone, unsigned tex);
+
 unsigned ui__touch_art_zones(void)
 {
     return (unsigned)s_artZones;
@@ -642,7 +651,9 @@ static uint32_t drawArtGlyphs(const IcoTouchOverlay *o, float th)
 }
 
 /* the game's button pictures on the discs and keys, each zone that has one
-   (glyphOf) and whose sheet is loaded, or the button pictures' art on them
+   (glyphOf): from the port's copy of them once its sheet was seen loaded
+   (discCopyRefresh: through the loads, when the sheet is out of its slot),
+   else from the sheet while it is loaded; or the button pictures' art on them
    while a set is in force (drawArtGlyphs; th the rings' and frames'
    thickness), the disc's picture still on a zone whose piece the set has
    no file for (the PSP/Vita set's faces).  The sprites are in 12.4 output
@@ -652,6 +663,7 @@ static uint32_t drawArtGlyphs(const IcoTouchOverlay *o, float th)
 static uint32_t drawGlyphs(const IcoTouchOverlay *o, float th)
 {
     unsigned tex[ICO_TOUCH_BUTTONS];
+    int uvz[ICO_TOUCH_BUTTONS][4];
     uint32_t drawn = 0, done = 0;
 
     s_artZones = 0;
@@ -665,11 +677,18 @@ static uint32_t drawGlyphs(const IcoTouchOverlay *o, float th)
         artOverridesBack(held);
     }
 
+    discCopyRefresh();
     for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
         const int g = glyphOf(z);
         const int no = g >= 0 && !(art && pad_glyphs_has(g)) ? lt_ext_glyph_texture(g) : -1;
 
-        tex[z] = no >= 0 && sheetLoaded(g, no) ? tex_HostTextureId(no) : 0u;
+        tex[z] = 0u;
+        if (no >= 0 && !pad_glyphs_disc_texture(g, &tex[z], uvz[z])) {
+            tex[z] = sheetLoaded(g, no) && lt_ext_glyph_source(g, uvz[z]) >= 0
+                         ? tex_HostTextureId(no)
+                         : 0u;
+        }
+        discNote(z, tex[z]);
     }
     for (int first = 0; first < ICO_TOUCH_BUTTONS; first++) {
         RdScreenVtx v[2 * ICO_TOUCH_BUTTONS];
@@ -692,9 +711,7 @@ static uint32_t drawGlyphs(const IcoTouchOverlay *o, float th)
             if (ca < 0.0f) {
                 continue; /* Hidden or Off: no picture (the editor writes the word) */
             }
-            if (lt_ext_glyph_source(glyphOf(z), uvwh) < 0) {
-                continue;
-            }
+            memcpy(uvwh, uvz[z], sizeof(uvwh));
             float w, h, cx, cy;
             if (!glyphBox(b, glyphOf(z), &w, &h, &cx, &cy)) {
                 continue;
@@ -1378,6 +1395,181 @@ static void artOverridesBack(const unsigned char held[PAD_GLYPHS_PIECES])
         if (held[g] != PAD_GLYPHS_SRC_NONE) {
             pad_glyphs_set_source_override(g, held[g]);
         }
+    }
+}
+
+/* The disc's pictures for the touch buttons kept through loads.  The
+   game's sheet holding them (lt_ext_glyph_texture's slot) is in its slot
+   only between loads; when sheetLoaded finds it there and its rd texture
+   is not the one last looked at (the first sight, a reload, a texture
+   pack's picture arriving), each picture's texel rectangle is read from
+   the texture's CPU copy (rd_texture_texels) and, when it differs from the
+   copy held, the copy is replaced and handed to pad_glyphs_disc_store,
+   whose atlas the buttons are drawn from from then on.  The copy is of one
+   disc (dropped when the running disc changes) and of the game's own
+   texels: a texture pack's picture of the sheet has no CPU copy, so its
+   pictures are drawn from the slot while it is loaded and the words stand
+   in during loads, as before (a copy of the game's picture would show
+   another picture than the pack's); while the pack option is on such a
+   sheet is not copied again at its reloads (until the pack's picture
+   arrives the slot holds the game's).  Logged when a copy is made or
+   dropped, never per draw. */
+#define DISC_NAME 32
+#define DISC_MAX_SIDE 256 /* a picture's rectangle larger than this is no button's */
+
+static struct {
+    const IcoRegionInfo *region;  /* the disc the copy is of */
+    uint8_t *px[PAD_GLYPHS_DISC]; /* each picture's texels (NULL: none) */
+    int uv[PAD_GLYPHS_DISC][4];   /* its rectangle on the sheet */
+    char sheet[PAD_GLYPHS_DISC][DISC_NAME];
+    char packSheet[PAD_GLYPHS_DISC][DISC_NAME]; /* seen as a pack's picture */
+    unsigned fromTex[PAD_GLYPHS_DISC];          /* the rd texture last looked at */
+    int src;                                    /* the held texels' rd.h RdTexSrc */
+    unsigned zones;                             /* discNote */
+    unsigned tex[ICO_TOUCH_BUTTONS];
+} s_dc;
+
+static void discForget(int g)
+{
+    free(s_dc.px[g]);
+    s_dc.px[g] = NULL;
+    memset(s_dc.uv[g], 0, sizeof(s_dc.uv[g]));
+    s_dc.sheet[g][0] = '\0';
+}
+
+static void discNote(int zone, unsigned tex)
+{
+    if (zone == 0) {
+        s_dc.zones = 0;
+    }
+    s_dc.tex[zone] = tex;
+    s_dc.zones |= tex ? 1u << zone : 0u;
+}
+
+unsigned ui__touch_disc_zones(void)
+{
+    return s_dc.zones;
+}
+
+unsigned ui__touch_disc_tex(int zone)
+{
+    return zone >= 0 && zone < ICO_TOUCH_BUTTONS ? s_dc.tex[zone] : 0u;
+}
+
+/* the held pictures to pad_glyphs_disc_store; the count held */
+static int discStore(void)
+{
+    const uint8_t *px[PAD_GLYPHS_DISC];
+    int w[PAD_GLYPHS_DISC], h[PAD_GLYPHS_DISC];
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        px[g] = s_dc.px[g];
+        w[g] = s_dc.px[g] ? s_dc.uv[g][2] : 0;
+        h[g] = s_dc.px[g] ? s_dc.uv[g][3] : 0;
+    }
+    const int n = pad_glyphs_disc_store(px, w, h, s_dc.src);
+    return n > 0 ? n : 0;
+}
+
+static void discCopyRefresh(void)
+{
+    const IcoRegionInfo *ri = ico_region_cur();
+    const RdSettings *st = rd_get_settings();
+    const int pack = st && st->texturePack;
+    char names[96], packName[DISC_NAME];
+    size_t at = 0;
+    int copied = 0, dropped = 0, packed = 0;
+
+    names[0] = '\0';
+    if (ri != s_dc.region) {
+        for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+            dropped += s_dc.px[g] != NULL;
+            discForget(g);
+            s_dc.fromTex[g] = 0;
+            s_dc.packSheet[g][0] = '\0';
+        }
+        s_dc.region = ri;
+    }
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        int uv[4];
+        const int no = lt_ext_glyph_texture(g);
+        if (!pack) {
+            s_dc.packSheet[g][0] = '\0'; /* the pack is off: its sheets are the game's again */
+        }
+        if (no < 0 || lt_ext_glyph_source(g, uv) < 0 || uv[0] < 0 || uv[1] < 0 || uv[2] <= 0 ||
+            uv[3] <= 0 || uv[2] > DISC_MAX_SIDE || uv[3] > DISC_MAX_SIDE || !sheetLoaded(g, no)) {
+            continue;
+        }
+        const unsigned id = tex_HostTextureId(no);
+        const char *name = tex_GetTextureName(no);
+        if (id == 0 || id == s_dc.fromTex[g] || !name ||
+            (pack && strncmp(s_dc.packSheet[g], name, DISC_NAME - 1) == 0)) {
+            continue;
+        }
+        const size_t n = (size_t)uv[2] * (size_t)uv[3] * 4;
+        uint8_t *px = malloc(n);
+        RdTexSrc src = RD_TEXSRC_RGBA32;
+        const int r = px ? rd_texture_texels((RdTex){id}, (uint32_t)uv[0], (uint32_t)uv[1],
+                                             (uint32_t)uv[2], (uint32_t)uv[3], px, &src)
+                         : 0;
+        if (r == 0) {
+            free(px); /* its decode is still queued (or no memory): the next draw */
+            continue;
+        }
+        s_dc.fromTex[g] = id;
+        if (r < 0) {
+            /* a texture pack's picture of the sheet: drawn from the slot */
+            free(px);
+            dropped += s_dc.px[g] != NULL;
+            discForget(g);
+            if (strncmp(s_dc.packSheet[g], name, DISC_NAME - 1) != 0) {
+                snprintf(s_dc.packSheet[g], DISC_NAME, "%s", name);
+                snprintf(packName, sizeof(packName), "%s", name);
+                packed++;
+            }
+            continue;
+        }
+        if (s_dc.px[g] && (int)src == s_dc.src && memcmp(s_dc.uv[g], uv, sizeof(uv)) == 0 &&
+            memcmp(s_dc.px[g], px, n) == 0) {
+            free(px); /* the same pictures: the sheet loaded again */
+            continue;
+        }
+        if ((int)src != s_dc.src) {
+            /* one atlas samples as one source format: the pictures of
+               another kept apart from it go */
+            for (int k = 0; k < PAD_GLYPHS_DISC; k++) {
+                dropped += k != g && s_dc.px[k] != NULL;
+                discForget(k);
+            }
+            s_dc.src = (int)src;
+        }
+        discForget(g);
+        s_dc.px[g] = px;
+        memcpy(s_dc.uv[g], uv, sizeof(uv));
+        snprintf(s_dc.sheet[g], DISC_NAME, "%s", name);
+        copied++;
+        if (!strstr(names, name) && at + strlen(name) + 3 < sizeof(names)) {
+            at += (size_t)snprintf(names + at, sizeof(names) - at, "%s%s", at ? ", " : "", name);
+        }
+    }
+    if (packed) {
+        fprintf(stderr,
+                "ui: touch controls: %d button pictures are a texture pack's picture (sheet "
+                "\"%s\"): drawn while it is loaded, the buttons' words during loads (no copy is "
+                "kept of a pack's picture)\n",
+                packed, packName);
+    }
+    if (!copied && !dropped) {
+        return;
+    }
+    const int held = discStore();
+    if (copied) {
+        fprintf(stderr,
+                "ui: touch controls: %d button pictures copied from the game's sheet (%s), %d "
+                "held: the buttons keep them through loads\n",
+                copied, names, held);
+    } else {
+        fprintf(stderr, "ui: touch controls: %d button pictures dropped from the copy, %d held\n",
+                dropped, held);
     }
 }
 #endif
