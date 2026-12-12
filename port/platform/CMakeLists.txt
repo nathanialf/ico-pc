@@ -148,6 +148,7 @@ endif()
 # other
 add_library(ico_start_screen STATIC start_screen.c)
 target_compile_options(ico_start_screen PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(ico_start_screen PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 if(UNIX)
     target_link_libraries(ico_start_screen PUBLIC m)
 endif()
