@@ -627,7 +627,8 @@ endif()
 # check (port/render/CMakeLists.txt) draws a glyph through its
 # overlay mode; rd_replay_tool's overlay test draws text through it;
 # rd_sheet_bake_test rasterises its strips with it; start_screen_present_test
-# draws the start-up screen's word and lines; font_edge_test (below) draws
+# draws the start-up screen's word and lines; rd_mesh_test's letters_disc
+# case rasterises the title letters with it; font_edge_test (below) draws
 # both
 add_library(ico_ui_font_rd OBJECT font.c ${_ui_font_srcs})
 target_include_directories(ico_ui_font_rd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -635,12 +636,56 @@ target_include_directories(ico_ui_font_rd PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
 target_compile_definitions(ico_ui_font_rd PRIVATE ICO_HOST=1 ICO_RD=1)
 target_compile_options(ico_ui_font_rd PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(ico_ui_font_rd PUBLIC ico_render)
-foreach(_t rd_present_test rd_replay_tool rd_sheet_bake_test start_screen_present_test)
+foreach(_t rd_present_test rd_replay_tool rd_sheet_bake_test start_screen_present_test rd_mesh_test)
     if(TARGET ${_t})
         target_sources(${_t} PRIVATE $<TARGET_OBJECTS:ico_ui_font_rd>)
         target_include_directories(${_t} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
 endforeach()
+
+# start_letters_test: the start-up screen's title letters
+# (port/platform/start_letters.h) on inputs it builds: a model and a
+# placement file parsed, the CPU drawing through this font's rasteriser
+# (ui__raster_polys; size, centring, alpha, texture), the cache file's rules.
+# With a disc image (start_letters_disc_<disc>, 77 without it): the whole read,
+# the title's pack from the boot ELF's stage table (port/data/tables.c, as
+# tables_test loads it), a picture or a failure that names its step; the
+# European disc must give the picture.  CPU only (no ICO_RD in font.c).
+set(_sl_dir "${CMAKE_SOURCE_DIR}/port/platform")
+add_executable(start_letters_test "${_sl_dir}/test/start_letters_test.c"
+    "${_sl_dir}/start_letters_parse.c" "${_sl_dir}/start_letters_draw.c"
+    "${_sl_dir}/start_letters_disc.c" "${_sl_dir}/start_letters_pack.c" font.c ${_ui_font_srcs}
+    "${CMAKE_SOURCE_DIR}/port/data/tables.c" ${ICO_TABLE_SOURCES})
+ico_include_dirs(sugipon _ico_sl_incs)
+target_include_directories(start_letters_test PRIVATE ${_ico_sl_incs} "${_sl_dir}"
+                           "${CMAKE_SOURCE_DIR}/port/data" "${CMAKE_SOURCE_DIR}"
+                           "${CMAKE_SOURCE_DIR}/port/third_party/stb")
+# port/ui by -iquote, so <strings.h> stays the C library's
+target_compile_options(start_letters_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
+                       ${ICO_GAME_WARNINGS} -iquote "${CMAKE_CURRENT_SOURCE_DIR}")
+set(_sl_defs ${ICO_GAME_DEFINITIONS})
+list(REMOVE_ITEM _sl_defs ICO_RD=1)
+target_compile_definitions(start_letters_test PRIVATE ${_sl_defs} ICO_HOST=1)
+set_source_files_properties(${ICO_TABLE_EE_SYMBOLS} TARGET_DIRECTORY start_letters_test
+                            PROPERTIES COMPILE_DEFINITIONS ICO_EE_SYMBOLS_STUBS=1)
+target_link_libraries(start_letters_test PRIVATE ico_render ico_texpack_walk ico_start_screen
+                      ico_port_data ico_region)
+if(NOT WIN32)
+    target_link_libraries(start_letters_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME start_letters COMMAND start_letters_test)
+    add_test(NAME start_letters_disc_pal COMMAND start_letters_test --disc "${ICO_DISC_IMAGE}" pal
+                                                 --require)
+    set(_sl_tests start_letters_disc_pal)
+    foreach(_slug jpn kor ntsc aug6 jun26 cn)
+        string(TOUPPER "${_slug}" _up)
+        add_test(NAME start_letters_disc_${_slug}
+                 COMMAND start_letters_test --disc "${ICO_DISC_IMAGE_${_up}}" ${_slug})
+        list(APPEND _sl_tests start_letters_disc_${_slug})
+    endforeach()
+    set_tests_properties(${_sl_tests} PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 
 # --- Tests ----------------------------------------------------------------------
 # ui_test: the atlas and glyph metrics, UTF-8, measuring, the string tables,
@@ -847,7 +892,7 @@ target_include_directories(font_edge_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
 target_compile_definitions(font_edge_test PRIVATE ICO_HOST=1 ICO_RD=1)
 target_compile_options(font_edge_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(font_edge_test PRIVATE ico_render)
-ico_copy_sdl3_dll(font_edge_test ui_test)
+ico_copy_sdl3_dll(font_edge_test ui_test start_letters_test)
 if(ICO_RUN_TESTS)
     add_test(NAME ui COMMAND ui_test WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(ui PROPERTIES SKIP_RETURN_CODE 77)

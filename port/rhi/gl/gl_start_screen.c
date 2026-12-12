@@ -98,15 +98,25 @@ static void safeInsets(int ww, int wh, StartInsets *in)
     in->bottom = wh - (int)((r.y + r.h) * ky + 0.5);
 }
 
-/* The title letters' picture on this screen: package LETTERS' hook (one
- * tiny textured-quad program compiled first; start_screen.h
- * start_screen_picture gives the picture and start_screen_picture_rect its
- * place).  Until then there is none: the block letters' "ICO". */
-static bool drawPicture(const StartLayout *L, int wh)
+/* The title letters' picture (its program, texture and fade at the file's
+ * end).  pictureWeight: the picture's weight at this draw (0: none, the
+ * block letters' "ICO" whole; a program that did not build: 0 for good);
+ * pictureDraw: the picture added over the screen at that weight, false
+ * when it could not be. */
+static double pictureWeight(uint64_t nowNs);
+static bool pictureDraw(const StartLayout *L, int wh, double weight);
+static void pictureFree(void);
+
+/* list's rectangles at k times their colours (the fade: over black, the
+ * word's share) */
+static void fillListScaled(const StartRect *list, int n, int wh, double k)
 {
-    (void)L;
-    (void)wh;
-    return false;
+    for (int i = 0; i < n; i++) {
+        const uint8_t *rgb = start_screen_rgb[list[i].colour];
+        const GLfloat c[4] = {(GLfloat)(rgb[0] * k / 255.0), (GLfloat)(rgb[1] * k / 255.0),
+                              (GLfloat)(rgb[2] * k / 255.0), 1.0f};
+        fillRect(&list[i].r, wh, c);
+    }
 }
 
 /* the screen into framebuffer 0 at ww x wh, then swapped: the start's
@@ -139,9 +149,18 @@ static void paint(int ww, int wh, uint32_t index, uint64_t heldNs, uint64_t idle
                                      L.title.x + L.title.w / 2, L.title.y + L.title.h - 2 * tpx,
                                      tpx, START_COL_TEXT, list, 400);
         fillList(list, n, wh);
-    } else if (!drawPicture(&L, wh)) {
-        n = start_screen_word_rects(&L, list, 400);
-        fillList(list, n, wh);
+    } else {
+        /* the word dimmed by the picture's weight, then the letters added
+           over it at that weight (over black: the fade) */
+        const double w = pictureWeight(gl_now_ns());
+        if (w < 1.0) {
+            n = start_screen_word_rects(&L, list, 400);
+            fillListScaled(list, n, wh, 1.0 - w);
+        }
+        if (w > 0.0 && !pictureDraw(&L, wh, w) && w >= 1.0) {
+            n = start_screen_word_rects(&L, list, 400); /* the word after all */
+            fillList(list, n, wh);
+        }
     }
     if (heldNs >= GL_SCREEN_SLOW_LINE_NS) {
         /* a long compile (issue 233: 49 s on one shader): which one, for how
@@ -269,6 +288,7 @@ void gl_start_screen_end(void)
         return;
     }
     s->ended = true;
+    pictureFree(); /* the renderer's screen draws the letters from here on */
     if (s->total) {
         /* the segment's time, for the next start's weights */
         start_screen_end(start_screen_active(), START_SEG_SHADERS, gl_now_ns());
@@ -285,4 +305,206 @@ void gl_start_screen_end(void)
                s->index, (double)(gl_now_ns() - s->startNs) / 1e9,
                (double)GL_SCREEN_AFTER_NS / 1e9);
     }
+}
+
+/* --- the title letters' picture ----------------------------------------------- */
+/* One textured quad, the picture's straight alpha added over black at the
+ * fade's weight (blend: constant colour times source, plus the screen),
+ * placed by the viewport at start_screen_picture_rect.  Its own two
+ * programs (CreateShaderProgramv), not of the renderer's set: the set's
+ * count and the screen's progress do not include them.  Built at the first
+ * picture; a failure is logged once and leaves the word for good. */
+static const char s_picVsEs[] =
+    "#version 310 es\n"
+    "layout(location = 0) out highp vec2 uv;\n"
+    "void main()\n"
+    "{\n"
+    "    vec2 p = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));\n"
+    "    uv = vec2(p.x, 1.0 - p.y);\n"
+    "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+static const char s_picFsEs[] = "#version 310 es\n"
+                                "precision mediump float;\n"
+                                "layout(location = 0) in highp vec2 uv;\n"
+                                "layout(binding = 0) uniform mediump sampler2D pic;\n"
+                                "layout(location = 0) out mediump vec4 o;\n"
+                                "void main()\n"
+                                "{\n"
+                                "    vec4 t = texture(pic, uv);\n"
+                                "    o = vec4(t.rgb * t.a, 1.0);\n"
+                                "}\n";
+static const char s_picVs[] =
+    "#version 420 core\n"
+    "out gl_PerVertex\n{\n    vec4 gl_Position;\n};\n"
+    "layout(location = 0) out vec2 uv;\n"
+    "void main()\n"
+    "{\n"
+    "    vec2 p = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));\n"
+    "    uv = vec2(p.x, 1.0 - p.y);\n"
+    "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+static const char s_picFs[] = "#version 420 core\n"
+                              "layout(location = 0) in vec2 uv;\n"
+                              "layout(binding = 0) uniform sampler2D pic;\n"
+                              "layout(location = 0) out vec4 o;\n"
+                              "void main()\n"
+                              "{\n"
+                              "    vec4 t = texture(pic, uv);\n"
+                              "    o = vec4(t.rgb * t.a, 1.0);\n"
+                              "}\n";
+
+static struct {
+    GLuint vs, fs, ppo, vao, tex;
+    uint32_t w, h, gen;
+    bool have, failed, said;
+    StartFade fade;
+} s_pic;
+
+static GLuint picProgram(GLenum type, const char *text, const char *name)
+{
+    const GLuint p = glf.CreateShaderProgramv(type, 1, &text);
+    GLint linked = GL_FALSE;
+    if (p) {
+        glf.GetProgramiv(p, GL_LINK_STATUS, &linked);
+    }
+    if (!p || linked != GL_TRUE) {
+        char log[512] = "";
+        if (p) {
+            glf.GetProgramInfoLog(p, (GLsizei)sizeof log, NULL, log);
+            glf.DeleteProgram(p);
+        }
+        GL_LOG_DIRECT("start screen: the title letters' %s program did not build (%s); the "
+                      "word ICO stays on this screen",
+                      name, log[0] ? log : "no log");
+        return 0;
+    }
+    return p;
+}
+
+static bool picBuild(void)
+{
+    if (s_pic.ppo || s_pic.failed) {
+        return !s_pic.failed;
+    }
+    const bool es = gl_profile_es();
+    s_pic.vs = picProgram(GL_VERTEX_SHADER, es ? s_picVsEs : s_picVs, "vertex");
+    s_pic.fs = s_pic.vs ? picProgram(GL_FRAGMENT_SHADER, es ? s_picFsEs : s_picFs, "fragment") : 0u;
+    if (!s_pic.vs || !s_pic.fs || !glf.BlendFuncSeparatei || !glf.Enablei) {
+        if (s_pic.vs && s_pic.fs) {
+            GL_LOG_DIRECT("start screen: no indexed blend on this context; the word ICO stays "
+                          "on this screen");
+        }
+        pictureFree();
+        s_pic.failed = true;
+        return false;
+    }
+    glf.GenProgramPipelines(1, &s_pic.ppo);
+    glf.UseProgramStages(s_pic.ppo, GL_VERTEX_SHADER_BIT, s_pic.vs);
+    glf.UseProgramStages(s_pic.ppo, GL_FRAGMENT_SHADER_BIT, s_pic.fs);
+    glf.GenVertexArrays(1, &s_pic.vao);
+    return true;
+}
+
+/* the picture in force into the texture, at a new generation */
+static bool picUpload(void)
+{
+    uint32_t gen = 0;
+    const StartPicture *p = start_screen_picture(&gen);
+    if (!p || !p->rgba || p->w == 0 || p->h == 0) {
+        s_pic.have = false;
+        return false;
+    }
+    if (s_pic.have && gen == s_pic.gen) {
+        return true;
+    }
+    if (!picBuild()) {
+        return false;
+    }
+    if (s_pic.tex) {
+        glf.DeleteTextures(1, &s_pic.tex);
+        s_pic.tex = 0;
+    }
+    glf.ActiveTexture(GL_TEXTURE0);
+    glf.GenTextures(1, &s_pic.tex);
+    glf.BindTexture(GL_TEXTURE_2D, s_pic.tex);
+    glf.TexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, (GLsizei)p->w, (GLsizei)p->h);
+    glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glf.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glf.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)p->w, (GLsizei)p->h, GL_RGBA,
+                      GL_UNSIGNED_BYTE, p->rgba);
+    glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    s_pic.w = p->w;
+    s_pic.h = p->h;
+    s_pic.gen = gen;
+    s_pic.have = true;
+    return true;
+}
+
+static double pictureWeight(uint64_t nowNs)
+{
+    const bool have = picUpload();
+    return start_screen_fade(&s_pic.fade, have, s_pic.gen, nowNs);
+}
+
+static bool pictureDraw(const StartLayout *L, int wh, double weight)
+{
+    if (!s_pic.have || !s_pic.ppo) {
+        return false;
+    }
+    const StartRectI r = start_screen_picture_rect(L, s_pic.w, s_pic.h);
+    if (r.w <= 0 || r.h <= 0) {
+        return false;
+    }
+    gl_cmd_backend_draw(); /* the shadowed raster state: OpenGL's defaults after this */
+    glf.Disable(GL_SCISSOR_TEST);
+    glf.Viewport(r.x, wh - r.y - r.h, r.w, r.h);
+    glf.Enablei(GL_BLEND, 0);
+    glf.BlendColor((GLfloat)weight, (GLfloat)weight, (GLfloat)weight, (GLfloat)weight);
+    glf.BlendFuncSeparatei(0, GL_CONSTANT_COLOR, GL_ONE, GL_ZERO, GL_ONE);
+    glf.ActiveTexture(GL_TEXTURE0);
+    glf.BindTexture(GL_TEXTURE_2D, s_pic.tex);
+    glf.BindSampler(0, 0);
+    glf.BindProgramPipeline(s_pic.ppo);
+    glf.BindVertexArray(s_pic.vao);
+    glf.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glf.BindVertexArray(0);
+    glf.BindProgramPipeline(0);
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    /* back to the defaults gl_cmd_backend_draw told the command code */
+    glf.BlendFuncSeparatei(0, GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
+    glf.BlendColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glf.Disablei(GL_BLEND, 0);
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    if (!s_pic.said) {
+        s_pic.said = true;
+        GL_LOG_DIRECT("start screen: the title letters drawn (%ux%u at %dx%d, one textured quad "
+                      "of its own two programs, not of the set)",
+                      s_pic.w, s_pic.h, r.w, r.h);
+    }
+    return true;
+}
+
+static void pictureFree(void)
+{
+    if (s_pic.tex) {
+        glf.DeleteTextures(1, &s_pic.tex);
+    }
+    if (s_pic.vao) {
+        glf.DeleteVertexArrays(1, &s_pic.vao);
+    }
+    if (s_pic.ppo) {
+        glf.DeleteProgramPipelines(1, &s_pic.ppo);
+    }
+    if (s_pic.vs) {
+        glf.DeleteProgram(s_pic.vs);
+    }
+    if (s_pic.fs) {
+        glf.DeleteProgram(s_pic.fs);
+    }
+    s_pic.tex = s_pic.vao = s_pic.ppo = s_pic.vs = s_pic.fs = 0;
+    s_pic.have = false;
 }

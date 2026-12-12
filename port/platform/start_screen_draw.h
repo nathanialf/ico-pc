@@ -32,6 +32,7 @@ typedef struct StartView {
     const char *lines[START_SCREEN_LINES_MAX];
     int nLines;
     StartInsets insets; /* the safe area's insets in output pixels */
+    uint64_t nowNs;     /* the draw's time, for the fade to the picture (0: none) */
 } StartView;
 
 /* Before the present, on the presenting thread, outside the overlay
@@ -55,8 +56,11 @@ void start_screen_set_line_drawer(StartLineDrawFn fn, void *user);
 
 /* the rectangles the last overlay drew, in output pixels (tests) */
 int start_screen_draw_last_rects(StartRect *out, int max);
-/* whether the last overlay drew the picture (1) or the word (0) (tests) */
+/* whether the last overlay drew the picture (1) or the word alone (0) (tests) */
 int start_screen_draw_last_picture(void);
+/* the picture's weight in the last start overlay, 0 the word alone, 1 the
+   picture alone (start_screen_fade; tests) */
+double start_screen_draw_last_weight(void);
 
 #ifdef __cplusplus
 }
