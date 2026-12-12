@@ -71,9 +71,6 @@
 #include "rd_glow_box.h"
 #include "rd_clear_due.h"
 #include "rd_volume_bounds.h"
-#include "rd_volume_zfail.h"
-#include "rd_vol_empty.h"
-#include "rd_tween.h" /* the shadow levels held between ticks */
 #include "rd_volume_pairs.h"
 #include "rd_fog_ztest.h"
 
@@ -211,16 +208,10 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                 "the shadow volumes' depth bounds", false},
     [RD_CHECK_VOLUME_PAIRS] = {"volume pairs", NULL, rd__volume_pairs_selftest,
                                "the shadow volumes' shared side quads", false},
-    [RD_CHECK_VOLUME_ZFAIL] = {"volume zfail", NULL, rd__volume_zfail_selftest,
-                               "the shadow volumes counted on depth fail", false},
     [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
                             "lists 4-6's additive sheets within 2 levels left out", false},
     [RD_CHECK_FOG_ZTEST] = {"fog ztest", NULL, rd__fog_zt_selftest,
                             "the fog's Z test by the depth test", false},
-    [RD_CHECK_VOL_EMPTY] = {"vol empty", NULL, rd__vol_empty_selftest,
-                            "the shadow prisms that hold no scene point left out", false},
-    [RD_CHECK_TWEEN_HOLD] = {"tween hold", NULL, rd__tween_hold_selftest,
-                             "the shadow levels held between ticks", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -1026,15 +1017,4 @@ bool rd__checks_quiet(RdCheckId own)
     const bool quiet = top >= 0 && unitOf(top) != unitOf((int)own);
     unlock();
     return quiet;
-}
-
-bool rd__checks_open(void)
-{
-    if (!__atomic_load_n(&g_rdChecksOn, __ATOMIC_ACQUIRE)) {
-        return false; /* play: no round open */
-    }
-    lock();
-    const bool open = running() >= 0;
-    unlock();
-    return open;
 }

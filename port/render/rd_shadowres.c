@@ -211,7 +211,6 @@
 #include "rd_shadow_box.h"   /* rd__shadow_box_count_area */
 #include "rd_shadow_count.h" /* the full-size count's form above 1x */
 #include "rd_shadowres.h"
-#include "rd_tween.h" /* the levels held between ticks */
 
 /* ------------------------------------------------------------ the replay */
 
@@ -1730,11 +1729,7 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
 
 RhiTexture rd__shadow_fine(uint32_t target, uint32_t drawTarget)
 {
-    /* a picture holding the tick's levels (rd_tween.h) reads those its
-       first picture drew: that replay's, the chain not begun again since */
-    const uint32_t held = rd__tween_hold_fine_replay();
-    if (!s_sr.ready || s_sr.readyChain != s_sr.chain ||
-        (s_sr.readyReplay != g_rd.replayCounter && (held == 0u || s_sr.readyReplay != held)) ||
+    if (!s_sr.ready || s_sr.readyChain != s_sr.chain || s_sr.readyReplay != g_rd.replayCounter ||
         fineMode() == FINE_OFF || levelOf(drawTarget) >= 0) {
         return (RhiTexture){0};
     }

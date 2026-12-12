@@ -92,13 +92,6 @@ void rd_perf_tick_add(RdPerfTick *t, const RdPerfRecord *r)
     }
     RdPerfTickSide *s = &t->side[side];
     s->n++;
-    if (side == RD_PERF_TICK_BETWEEN) {
-        t->tweenShadow += (r->tweenPrice & RD_TWEEN_TOOK_SHADOW) != 0u;
-        t->tweenWarp += (r->tweenPrice & RD_TWEEN_TOOK_WARP) != 0u;
-        t->tweenHold += (r->tweenPrice & RD_TWEEN_TOOK_HOLD) != 0u;
-    } else {
-        t->tweenTake += (r->tweenPrice & RD_TWEEN_TOOK_TAKE) != 0u;
-    }
     if (r->gpuValid) {
         double work = r->gpuMs - r->gpuDisplayWaitMs;
         work = work > 0.0 ? work : 0.0;
@@ -107,8 +100,6 @@ void rd_perf_tick_add(RdPerfTick *t, const RdPerfRecord *r)
         binAdd(s->workHist, work);
     }
 }
-
-static void tweenText(Out *o, const RdPerfTick *t); /* at the file's end */
 
 static void sideText(Out *o, const RdPerfTickSide *s, const char *what)
 {
@@ -141,47 +132,5 @@ int rd_perf_tick_text(const RdPerfTick *t, const char *scene, char *buf, size_t 
         "GPU work: the GPU span less the display wait (the scene line's G); picture time: from "
         "the picture's replay start to the next shown picture's",
         t->other);
-    tweenText(&o, t);
     return o.total;
-}
-
-/* the bins' q-th fraction (0..1): the middle of the bin holding it */
-static double binAt(const uint32_t *hist, double q)
-{
-    uint64_t all = 0;
-    for (int i = 0; i < RD_PERF_TICK_BINS; i++) {
-        all += hist[i];
-    }
-    uint64_t at = 0;
-    for (int i = 0; all != 0 && i < RD_PERF_TICK_BINS; i++) {
-        at += hist[i];
-        if ((double)at >= q * (double)all) {
-            return ((double)i + 0.5) * RD_PERF_TICK_BIN_MS;
-        }
-    }
-    return 0.0;
-}
-
-static void spreadText(Out *o, const RdPerfTickSide *s, const char *what)
-{
-    if (s->picN > 0) {
-        put(o, "%s 10th percentile %.2f ms, 90th %.2f ms", what, binAt(s->picHist, 0.1),
-            binAt(s->picHist, 0.9));
-    } else {
-        put(o, "%s none", what);
-    }
-}
-
-static void tweenText(Out *o, const RdPerfTick *t)
-{
-    if (t->tweenShadow + t->tweenWarp + t->tweenHold + t->tweenTake == 0) {
-        return;
-    }
-    put(o,
-        "; the pricing forms between ticks: %u of the pictures between ticks without list 3's "
-        "shadow window, %u drawn as the stub, %u with the tick's shadow levels held; %u of a "
-        "tick's first pictures took the stub's copy; picture time spread: ",
-        t->tweenShadow, t->tweenWarp, t->tweenHold, t->tweenTake);
-    spreadText(o, &t->side[RD_PERF_TICK_FIRST], "a tick's first pictures");
-    spreadText(o, &t->side[RD_PERF_TICK_BETWEEN], "; the pictures between ticks");
 }

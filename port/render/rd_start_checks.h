@@ -155,9 +155,6 @@ typedef enum RdCheckId {
                                 (rd_volume_bounds.c): the count on SCENE, its own frame */
     RD_CHECK_VOLUME_PAIRS,   /* the shadow volumes' shared side quads left out
                                 (rd_volume_pairs.c): the count on SCENE, its own frame */
-    RD_CHECK_VOLUME_ZFAIL,   /* the shadow volumes counted on depth fail
-                                (rd_volume_zfail.c): the count on SCENE, its own frame, the
-                                pairs' and bounds' units as they stand */
     RD_CHECK_GLOW_CLEANUP,   /* the glow's clean-up skipped in a lamps picture
                                 (rd_glow_cleanup.c): the paste's inside entries' checks before
                                 it, its own textures */
@@ -166,12 +163,6 @@ typedef enum RdCheckId {
     RD_CHECK_FOG_ZTEST,      /* the fog's Z test by the depth test (rd_fog_ztest.c): on SCENE,
                                 its own frame, after the fog's own entry and the fog inside
                                 SCENE's pass */
-    RD_CHECK_VOL_EMPTY,      /* the shadow prisms that hold no scene point left out
-                                (rd_vol_empty.c): the count on SCENE, its own frame, its depth
-                                read back, the pairs' and bounds' units as they stand */
-    RD_CHECK_TWEEN_HOLD,     /* the shadow levels held between ticks (rd_tween_hold.c): its own
-                                frame on SCENE, WORK2 and the levels, drawn then held, the
-                                count's and the composites' units as they stand */
     RD_CHECK_COUNT
 } RdCheckId;
 
@@ -223,10 +214,6 @@ void rd__checks_round_end(const char *why);
  * and the 10 s line counted it as a refusal in play).  False in play (no
  * round open: one atomic load) and during own unit's own checks */
 bool rd__checks_quiet(RdCheckId own);
-/* whether any check is running (the innermost one open): the rc bench's
-   priced rows that the tests' word can force stay out of every check's
-   replays (rd_try_rows.c).  False in play (one atomic load) */
-bool rd__checks_open(void);
 
 /* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */

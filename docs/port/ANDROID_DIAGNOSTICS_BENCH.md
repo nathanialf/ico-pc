@@ -377,76 +377,33 @@ difference is in [RENDER_PERF_3.md](RENDER_PERF_3.md#experiments-priced-by-rows)
 `ROWS=v124` (every name begins "v124:"), each saying what it removes or adds. "the shadow volumes
 under a half-width half-height scissor (priced)", offered where list 3 has actions: the volumes'
 draws under a scissor of half SCENE's width and height at its centre, beside the cost split's
-one-pixel row, so the two give the volumes' price at three areas (information only: the shadows are
-wrong). Each replay it adds 1 to the replaced count and logs once `rd: try rows: <row>: the volumes'
-scissor WxH at x,y made wxh at x,y (replay R, reported once)`. "the glow paste and the crack fill
-not drawn together (priced)", offered above 1x where list 7 has actions: the glow's paste knocked
-out by the bench (its commands NOPs) and the crack fill off for the row, the glow's light plan held
-at the baseline's, so the row prices the two passes the paste and the fill cost on top of the glow
-chain; it adds 1 to the replaced count each replay and logs once `rd: try rows: <row>: the paste's
-commands knocked out by the bench, the crack fill off, the glow's light plan the baseline's
-(reported once)`. "the fog's flat tint not drawn (priced)", offered above 1x where list 4 has
-actions: the untextured full-frame sprite the fog draws after its table sprite (the fog's colour at
-its offset alpha over every pixel) left out; it adds 1 to the replaced count for each sprite left
-out and logs once `rd: try rows: <row>: list 4's flat tint at command C not drawn (replay R,
-reported once)`. "list 0's pass with one draw kept under a one-pixel scissor, the rest not drawn
-(priced)", offered where list 0 has actions, and "list 3's pass with one draw kept under a one-pixel
-scissor, the rest not drawn (priced)", offered where list 3 has actions: SCENE's first (second) pass
-of the replay, counted as the vertex price rows count them (below), with its first GPU draw drawn
-under the scissor (0, 0, 1, 1) and every other draw left out, so the pass is not empty and its clear
-or load and its store stay; each adds 1 to the replaced count for each draw it turned and logs once
-`rd: vtx price: SCENE's pass P of the replay with one draw kept under a one-pixel scissor, the rest
-not drawn (the rc bench's try row; replay R, reported once a row)`. "the fog by the depth test on
-(exact)" and "the fog by the depth test off (exact)", offered above 1x where list 4 has actions and
-the fog's Z test by the depth test passed its start-up check
-([RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the unit forced on or off for the
-row; exact both ways, so the bench holds each to the baseline's picture; on adds 1 to the replaced
-count for each fog drawn by the depth test, off for each fog it kept that the unit would have taken.
-"the shadow volumes counted on depth fail: every strip (exact)" and "...: the strips the count
-favours (exact)", offered where list 3 has actions: the shadow volumes' strips whose prisms are all
-closed drawn with the stencil op on depth fail and the sign swapped (the same stencil, exact, so the
-bench holds each to the baseline's picture; behind its start-up self-test, which a release candidate
-runs for them), every such strip, or those whose last measured failing samples were fewer than their
-passing ones (Vulkan's occlusion queries; elsewhere none); each adds 1 to the replaced count a strip
-so drawn and logs `rd: shadow volumes on depth fail: ...`
-([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-volumes-counted-on-depth-fail)). "the shadow
-composites over the last shadow box (priced: the picture can change)", offered where list 3 has
-actions: the levels' and composites' box cut to the box of the count read back a frame slot earlier
-plus 8 GS pixels; it adds 1 a count so cut and logs once `rd: shadow composites over the last shadow
-box: on (...)` (not exact:
-[RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-composites-over-the-last-shadow-box)). The plain
-"list 3: the three shadow composites not drawn (priced)" row is the cost split's (above). Four rows
-turn list 0's passes with a discard, offered where list 0, 1 or 2 has actions, in SCENE's first
-pass of the replay as the vertex price rows count it (below); a "ZW pass" is a GPU draw bound to a
-lean entry with a discard that writes depth (`vu_np_lean_s_ps`, `vu_np_lean_a_ps` and their FBA
-forms: the alpha-test split's first pass and the one-pass alpha-tested draw). "list 0: the
-alpha-tested passes that write depth drawn twice, the repeat late (exact)" draws each ZW pass and at
-once again with its colour, depth and stencil writes off by the same entry (a discard keeps the
-depth test after the pixel on the Adreno, so the repeat shades every fragment it rasterises); "...
-the repeat early (exact)" the same with the repeat by the entry's early twin (`vu_early_lean_*_ps`,
-the depth test before the pixel, so it shades only the fragments at the depth the draw left; a draw
-whose twin's module is not made is drawn as it is and not counted). Nothing is written by a repeat,
-so the bench holds both to the baseline's picture; the late row less the early row is the price of
-shading the ZW passes' fragments that fail the depth test, with nothing downstream changed. Each
-adds 1 to the replaced count a draw repeated. "list 0: the alpha-tested passes that write depth not
-drawn (priced)" leaves every ZW pass out (the bound of their whole cost; their depth is then not
-written, so later depth-tested work grows: on the lamps' worst frame in the phone's setting the
-volumes' passing samples rise from 88.6 to 126.6 M on lavapipe), and "list 0: the alpha-test
-splits' second passes not drawn (priced)" every draw bound to the split's second pass (the b form,
-early tested, no depth written: nothing downstream changes); each adds 1 a draw left out. Each of
-the four logs once `rd: vtx price: <row>: a draw of list 0's pass bound to ENTRY[, depth written,]
-left out | drawn again writing nothing by ENTRY (the rc bench's try row; replay R, reported once a
-row)`; none acts inside a start-up check
-([RENDER_PERF_4.md](RENDER_PERF_4.md#list-0s-pass-on-the-lamps-accounted)). "the shadow prisms that hold no scene
-point left out, measured on the frame (exact)", offered where list 3 has actions and the unit's
-start-up self-test passed (which a release candidate runs for it): each volume strip seen in an
-earlier replay of the frame is measured once against the volumes' depth read back, and drawn from
-then on without its closed prisms whose every face lies wholly in front of that depth or wholly
-behind it at every texel it may cover (the same stencil, exact, so the bench holds it to the
-baseline's picture); it adds 1 to the replaced count a strip so drawn and logs once `rd: shadow
-prisms that hold no scene point: first measure, frame F: ...` and `...: first strip drawn without
-them, frame F: ...`
-([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shadow-prisms-that-hold-no-scene-point)).
+one-pixel row, so the two give the volumes' price at three areas (information only: the shadows
+are wrong). Each replay it adds 1 to the replaced count and logs once `rd: try rows: <row>: the
+volumes' scissor WxH at x,y made wxh at x,y (replay R, reported once)`. "the glow paste and the
+crack fill not drawn together (priced)", offered above 1x where list 7 has actions: the glow's
+paste knocked out by the bench (its commands NOPs) and the crack fill off for the row, the glow's
+light plan held at the baseline's, so the row prices the two passes the paste and the fill cost
+on top of the glow chain; it adds 1 to the replaced count each replay and logs once `rd: try
+rows: <row>: the paste's commands knocked out by the bench, the crack fill off, the glow's light
+plan the baseline's (reported once)`. "the fog's flat tint not drawn (priced)", offered above 1x
+where list 4 has actions: the untextured full-frame sprite the fog draws after its table sprite
+(the fog's colour at its offset alpha over every pixel) left out; it adds 1 to the replaced count
+for each sprite left out and logs once `rd: try rows: <row>: list 4's flat tint at command C not
+drawn (replay R, reported once)`. "list 0's pass with one draw kept under a one-pixel scissor, the
+rest not drawn (priced)", offered where list 0 has actions, and "list 3's pass with one draw kept
+under a one-pixel scissor, the rest not drawn (priced)", offered where list 3 has actions: SCENE's
+first (second) pass of the replay, counted as the vertex price rows count them (below), with its
+first GPU draw drawn under the scissor (0, 0, 1, 1) and every other draw left out, so the pass is
+not empty and its clear or load and its store stay; each adds 1 to the replaced count for each
+draw it turned and logs once `rd: vtx price: SCENE's pass P of the replay with one draw kept
+under a one-pixel scissor, the rest not drawn (the rc bench's try row; replay R, reported once a
+row)`. "the fog by the depth test on (exact)" and "the fog by the depth test off (exact)", offered
+above 1x where list 4 has actions and the fog's Z test by the depth test passed its start-up
+check ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the unit forced on or off
+for the row; exact both ways, so the bench holds each to the baseline's picture; on adds 1 to the
+replaced count for each fog drawn by the depth test, off for each fog it kept that the unit would
+have taken. The plain "list 3: the three shadow composites not drawn (priced)" row is the cost
+split's (above).
 
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
@@ -1148,10 +1105,6 @@ both halves of a row run on the same swapchain.
 | `ICO_RHI_GL_L3_DEPTH=invalidate` | OpenGL and OpenGL ES: at every render pass's end, the depth and stencil the pass loaded and none of its draws wrote invalidated, so a tile-based GPU does not store them back (list 3's pass is the one it is for) | may change: the invalidated contents are undefined to a later reader on a driver that drops them; priced only | `rhi_gl: ICO_RHI_GL_L3_DEPTH=invalidate: a pass's depth and stencil, loaded and not written by its draws, invalidated at its end (...); N passes so far (depth D, stencil S; the first, then every 1000th)` |
 | `ICO_RHI_GL_TEXTURES_FIRST=1` | OpenGL and OpenGL ES: the texture uploads and the fog's table recorded before the meshes and the VU pre-pass, the order Vulkan takes on a tile-based phone | the same (the pre-pass reads no texture) | `rd: ICO_RHI_GL_TEXTURES_FIRST=1: the texture uploads and the fog's table recorded before the meshes and the VU pre-pass on OpenGL, the wide scopes' order (the same bytes drawn; reported once)` |
 | `ICO_RD_GL_LEAN=0`, `=paste`, `=volumes`, `=composites` (comma-separated) | OpenGL and OpenGL ES: the lean entries Vulkan takes (the glow's paste by `fx_paste_ps`, the shadow volumes by `date_clear_ps`, the shadow composites by `sprite_comp_ps`, all three the default there, each behind its own start-up self-test) named instead; `=0` (`off`, `none`) none, the A/B of the default; each unit alone in any build by `ICO_RD_PASTE_SPEC=0`, `ICO_RD_VOLUME_FS=0`, `ICO_RD_COMP_SPEC=0` | the same bytes where each self-test passes (it refuses the unit otherwise) | `rd: gl lean: OpenGL ES makes the lean entries made under Vulkan for: ... (ICO_RD_GL_LEAN=0; each behind its own start-up self-test)`, then each unit's state line and its 10 s line (`window: shadow volumes: ...`, `window: composites: ...`, `window: paste: ...`) |
-| `ICO_RD_TWEEN_SHADOW=skip` | the pictures between ticks (not a tick's first) draw no shadow window: list 3's reset, volumes, count, levels and composites not drawn | no shadows on those pictures; priced only (the most keeping the shadow between ticks could save) | `rd: ICO_RD_TWEEN_SHADOW=skip: frame F's picture between ticks drawn without list 3's shadow window (N actions: ...)` once, and the perf ticks line's pricing clause (below) |
-| `ICO_RD_TWEEN_SHADOW=hold` (`hold-any`, `hold-sabotage`) | the later pictures of a tick whose camera is the first picture's to the bit composite the shadow levels the tick's first picture drew: list 3's reset and volumes not drawn, the count and the three level sprites skipped at the replay, the composites drawn as ever with the first picture's boxes and rectangles ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-pictures-between-ticks-the-held-shadow-levels-and-the-stub-warp)); `hold-any` on every later picture, the camera moving too; `hold-sabotage` the self-test's held levels taken as empty, so it must refuse. The blind test flips `hold` (row `tweenhold`) and `hold-any` (row `tweenholdany`) at run time, a flip taken at the next tick's first picture ([PICTURE_GATE.md](PICTURE_GATE.md#the-blind-test)) | the same bytes where nothing casting moved; a moving caster's shadow is the tick's first picture's (with `hold-any` under a moving camera every shadow lags); behind its start-up self-test | `rd: tween hold: self-test passed: ...` (or `failed: ...; the hold refused for the run`), `rd: tween hold: frame F's picture between ticks drew the shadow levels of the tick's first picture (replay R): ...` once, the first refusal's reason once, the 10 s clause `interp: between ticks; tween hold: N pictures between ticks with the tick's shadow levels, M drew the window (no record ..., camera ..., window ..., self-test ..., blind arm A ...), K first pictures; self-test passed`, and the perf ticks line's pricing clause |
-| `ICO_RD_VOLUME_PAIRS=all` | every shared pair of the shadow volumes' side quads left out (the form release candidates drew before the exact one: pairs cut along different diagonals left out too), instead of the exact pairs alone (`port/render/rd_volume_pairs.h`) | not the same bytes: the stencil differs in the slivers where the stored depth lies between the two quads' depths (298 samples on one lamps frame, [RENDER_PERF_4.md](RENDER_PERF_4.md#the-shared-side-quads-made-exact)); behind its start-up self-test's bound, else drawn as the exact form. The blind test flips it at run time (row `pairsall`; with `hold-any` together, row `v124pic`) | `rd: shadow volumes' shared side quads: on (ICO_RD_VOLUME_PAIRS=all, every shared pair, not exact; self-test passed: ... every shared pair (N left out): T texels apart across (the bound B), 0 in front or behind, within)`, `... first strip cut, frame F: ...` once, and the 10 s `window: volume pairs: ... every shared pair, not exact ...` |
-| `ICO_RD_TWEEN_WARP=stub` | a tick's first picture copies SCENE's colour and depth at list 11's start (its pass ended there); its later pictures replay lists 0-10 as nothing and draw SCENE from the copy by one full-size pass that re-projects it by the camera's change (`tween_warp_ps`), then lists 11-12 | wrong wherever something but the camera moved (a price): no object's motion, the fog's sheets, halos and particles as the first picture drew them, disocclusions not filled, list 11's depth not the scene's | `rd: tween warp: frame F's first picture: SCENE's colour and depth copied at list 11's start ...` and `rd: tween warp: frame F's picture between ticks: lists 0-10 not replayed, SCENE drawn from the tick's first picture's copy by one full-size pass ...` once each, the 10 s clause `...; tween warp: N first pictures copied SCENE, M pictures between ticks drawn by the warp, K replayed (no copy ..., no pipeline ...)`, and the perf ticks line's pricing clause |
 | `ICO_VK_FAKE_D24S8=1` | the scene's depth-stencil as D24_UNORM_S8_UINT (4 bytes a pixel) instead of D32_SFLOAT_S8_UINT (a float depth and a stencil plane); the sampled depth (the fog) then reads a copy first (`rd_core.c` `rd__sampled_depth`), work the default does not have | may change: 24-bit depth has less precision than the float depth the game's depth is compared in; priced only | `rhi_vk: depth-stencil: D24S8 in use (ICO_VK_FAKE_D24S8) ...` and the facts line's `(in use D24S8)` |
 | `ICO_RD_GLASS_PACED=1` | the display's times chained (each present an id and a desired time of 0, any time) and read back in every present mode, not only with pictures as made, so the on-glass line ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-on-glass-line)) measures the paced pictures too (Frame rate 60 with vsync on: the drawn rule `the present clock`): how many refreshes each picture was on screen and the content's speed there | the same; nothing aimed or held | `rd: ICO_RD_GLASS_PACED=1 (a release candidate's switch): the display's times chained (any time) and read back in every present mode, ...` once, then the 10 s `window: on the glass in 10 s: ...` line after the evenness line |
 | `ICO_RD_PIN_COMPAT=default` | the frame rate pin's ask (`window_display_rate.c`) made with the default compatibility instead of as a fixed source. The Pixel 4 XL kept its panel at 90 Hz under the 60 Hz ask: its surfaceflinger dump in play shows the game's layer voting `60.00fps ExactOrMultiple OnlySeamless` with the display's primary range `[90.00fps 90.00fps]`, and Android 12's refresh rate selector lets only a focused layer's ExplicitDefault or ExplicitExact vote score a rate outside a primary range of one rate (`RefreshRateConfigs.cpp`, `getBestRefreshRateLocked`); the fixed source votes ExactOrMultiple | the same pictures; the panel may run at the asked rate while the pacing keeps the rate SDL read at the start | `window: frame rate pin: ICO_RD_PIN_COMPAT=default (a release candidate's switch): each ask made with the default compatibility, not as a fixed source` once, and in every 10 s block `window: display refresh as Android reports it: 60.00 Hz (ICO_RD_PIN_COMPAT=default, a release candidate's switch)`; the run's surfaceflinger dump says the mode and the layer's vote |
@@ -1176,12 +1129,11 @@ the code does today: [RENDER_PERF_3.md](RENDER_PERF_3.md#the-platform-below-the-
 
 ## The rate loop's lines: the tick split and the OpenGL ES swap interval
 
-Three lines (the first with its pricing clause under a pricing form) a play-through at 45 shown of 30 ticks is read by, on Vulkan and OpenGL ES alike
+Three lines a play-through at 45 shown of 30 ticks is read by, on Vulkan and OpenGL ES alike
 (the figures illustrative):
 
 | line | where, when | what it decides |
 | --- | --- | --- |
 | `window: perf ticks: stage 3 play: a tick's first pictures 300 (GPU work 30.1 ms a picture, median 30.05 ms, 298 timed; picture time 33.4 ms, median 33.35 ms, 299 with one), the pictures between ticks 150 (...); 0 shown with no alpha (...) left out; ...` | `rd_perf_tick.c` through `window_perf_rank.c`, once a 10 s block after its split lines; none in a block with no picture with an alpha ([RENDER_PERF.md](RENDER_PERF.md#the-tick-split-line)) | a tick's first picture against the pictures between ticks: GPU ms (span less the display wait) and picture ms (start to the next shown picture's) apart, so a cut on the pictures between ticks is priced at its share; `tools/phone_report.py rate` sums it per scene |
-| `...; the pricing forms between ticks: 150 of the pictures between ticks without list 3's shadow window, 0 drawn as the stub, 0 with the tick's shadow levels held; 0 of a tick's first pictures took the stub's copy; picture time spread: a tick's first pictures 10th percentile 30.05 ms, 90th 36.65 ms; the pictures between ticks 10th percentile 15.05 ms, 90th 25.05 ms` | the perf ticks line's end, in a block where a picture took a pricing form (`ICO_RD_TWEEN_SHADOW=skip` or `hold`, `ICO_RD_TWEEN_WARP=stub`; `RdPerfRecord.tweenPrice`) | how many pictures between ticks took the form (and how many first pictures paid the stub's copy), and each side's picture time spread, against a run without it: an even alternation of a dear first picture and a cheap one between shows as two narrow spreads |
 | `window: OpenGL ES swap interval range of the EGL config: min 0, max 1 (EGL_MIN_SWAP_INTERVAL, EGL_MAX_SWAP_INTERVAL); the interval in force 1` | `window_gles.c`, once each time an OpenGL ES context comes up (the start, a switch); `eglGetConfigAttrib` through SDL's EGL loader. `... swap interval range: not read (<why>); the interval in force N` where the context is not through EGL, SDL names no config or the attributes are refused | whether the driver offers an interval of 0 (no vsync) at all: a 0 asked of a config whose min is 1 is held at 1 |
 | `rhi_gl: swap interval 1 asked: taken; the interval in force 1` | `gl_swapchain.c`, after each `SDL_GL_SetSwapInterval` (a swapchain made, vsync changed) whose interval asked, answer or interval read (`SDL_GL_GetSwapInterval`) differs from the last line's; `... not taken; ...` or `the interval in force not read (<SDL's error>)` | the interval the swaps run at after the change: with Vsync off in the settings it says whether 0 was taken |

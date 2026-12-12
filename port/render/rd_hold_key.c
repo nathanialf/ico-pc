@@ -11,7 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_blind.h" /* the blind test's arms: part of the settings */
 #include "rd_hold.h"
 #include "rd_layer.h"
 #include "rd_velocity.h"
@@ -803,12 +802,6 @@ uint64_t rd__hold_state_key(void)
     const int32_t w[3] = {(int32_t)g_rd.filterUpgrade, (int32_t)g_rd.fogPath,
                           (int32_t)g_rd.dstMode};
     h = mix(h, bytes(w, sizeof(w)));
-    /* the blind test's arms (rd_blind.h), where one is taken: a flip during
-       a pause draws the scene again under the new arm */
-    const uint32_t blind = rd__blind_key();
-    if (blind) {
-        h = mix(h, bytes(&blind, sizeof(blind)));
-    }
     h = targetKey(h, RD_TARGET_SCENE);
     return targetKey(h, RD_TARGET_DISPLAY);
 }

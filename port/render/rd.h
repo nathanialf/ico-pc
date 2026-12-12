@@ -203,17 +203,7 @@ typedef enum RdStencilMode {
     /* the shadow volumes' closed groups (rd_volume_bounds.c): INCR and DECR
      * under the depth bounds test, its range set before each group's draw */
     RD_STENCIL_INCR_DB,
-    RD_STENCIL_DECR_DB,
-    /* the shadow volumes counted where the depth test fails
-     * (rd_volume_zfail.c): the face INCR counts on a pass writes DECR_WRAP
-     * where the test fails, the face DECR counts writes INCR_WRAP there,
-     * nothing where it passes; the same masks; _DB under the depth bounds
-     * test as INCR_DB and DECR_DB; INCR_DB .. DECR_ZF_DB in a row (the
-     * key's family, rd_pipeline.c) */
-    RD_STENCIL_INCR_ZF,
-    RD_STENCIL_DECR_ZF,
-    RD_STENCIL_INCR_ZF_DB,
-    RD_STENCIL_DECR_ZF_DB
+    RD_STENCIL_DECR_DB
 } RdStencilMode;
 
 typedef enum RdTargetFormat {
@@ -3775,10 +3765,6 @@ typedef struct RdPerfRecord {
     uint32_t djJoinable, djJoined, djBindsFewer, djPipeChanges, djPipeDepth, djGroupsMade,
         djGroupsAlike;
     uint32_t bindGroupCalls, bindGroupOffsetBinds;
-    /* a release candidate's pricing forms this picture took between ticks
-       (rd_price_env.h RD_TWEEN_TOOK_* bits: ICO_RD_TWEEN_SHADOW=skip's;
-       rd_tween_price.c), 0 in every other build */
-    uint8_t tweenPrice;
 } RdPerfRecord;
 
 /* The oldest finished record not yet popped (a queue of 64; the oldest are

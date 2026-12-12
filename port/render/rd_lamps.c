@@ -157,9 +157,6 @@
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
 #include "rd_volume_pairs.h" /* the volumes' shared side quads' 10 s line */
-#include "rd_volume_zfail.h" /* the volumes on depth fail's 10 s line */
-#include "rd_comp_box.h"     /* the composites over the last shadow box's 10 s line */
-#include "rd_vol_empty.h"    /* the prisms that hold no scene point's 10 s line */
 #include "rd_zfirst.h"       /* the alpha-test splits' 10 s line */
 #include "rhi_traffic.h"
 #include "shader_consts.h" /* ICO_VU_INDEX_MASK */
@@ -2955,9 +2952,6 @@ void rd_lamps_line(void)
     rd__aura_alpha_line();     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
     rd__aura_lerp_line();      /* the aura's moved paste by its own entry (rd_aura_lerp.c) */
     rd__volume_pairs_line();   /* the volumes' shared side quads left out (rd_volume_pairs.c) */
-    rd__volume_zfail_line();   /* the volumes counted on depth fail (rd_volume_zfail.c) */
-    rd__comp_box_line();       /* the composites over the last shadow box (rd_comp_box.c) */
-    rd__vol_empty_line();      /* the prisms that hold no scene point (rd_vol_empty.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,

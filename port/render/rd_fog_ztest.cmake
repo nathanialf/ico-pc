@@ -5,8 +5,8 @@
 # rd_fog_ztest_test (rd_fog_ztest): the pure parts, a C mirror of the depth test GEQUAL at the
 # sprite's depth against fog_straight_ps's discard, the shader's text (CPU).  rd_fog_ztest_ab
 # (test/rd_fog_ztest_ab.cmake): fx-lightning-0300 with the form on (ICO_RD_FOG_ZTEST=1) against off
-# (=0), the fog inside SCENE's pass and fog_straight_ps on in both arms, at the Pixel 4 XL's setting
-# and without dual-source blending, every target byte for byte, the path ran;
+# (=0), the fog inside SCENE's pass and fog_straight_ps on in both arms, at a 960x672 window (1.5x,
+# above 1x as on the phone) and without dual-source blending, every target byte for byte, the path ran;
 # rd_fog_ztest_sabotage: refused with the form drawn in its check, none drawn by it in play, the
 # same bytes.  No device: SKIP.
 target_sources(ico_render PRIVATE rd_fog_ztest.c)

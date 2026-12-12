@@ -7,8 +7,10 @@
 # both arms (ICO_RD_FOG_EARLY=1 ICO_RD_FOG_STRAIGHT=1), arm 0 ICO_RD_FOG_ZTEST=0 against arm 1
 # ICO_RD_FOG_ZTEST=1 (=sabotage with -DSABOTAGE=1; the tool runs the unit's self-test only where the
 # word is set), at:
-#   p4xl    the Pixel 4 XL's Enhanced window (3040x1440, full height) under the tile class's fakes
-#           without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1, as on the phone);
+#   p4xl    a 960x672 window, full height (1.5x the GS frame: above 1x as on the phone, a seventh of
+#           the Pixel 4 XL's Enhanced texels, so the test stays under 20 s on lavapipe; the unit's
+#           gate and compare do not depend on the size) under the tile class's fakes without the
+#           local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1, as on the phone);
 #   nodual  the same without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the fog's colour and alpha
 #           passes, fog_straight_zt_ps_nodual).
 # It asserts, per setting: every target dumped the same bytes in both arms; the same draws and
@@ -16,14 +18,15 @@
 # and some fogs drawn by it (the path ran), none more than seen.  With -DSABOTAGE=1 (p4xl alone):
 # arm 1 off, its self-test "failed at texel" with the depth test drawn in its second replay (the
 # check caught the form's wrong bytes), none drawn by it in play, the same bytes.  Two replays of one
-# frame an arm and setting: under two minutes on lavapipe.  No device: SKIP (77).
+# frame an arm and setting, about 3 s a run on lavapipe under the validation layer: rd_fog_ztest_ab four runs, under 20 s;
+# rd_fog_ztest_sabotage two, about 8 s.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<name> -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
 rd_fixture_expand(${FIXTURE} "${OUT}/fixtures" dump)
-set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --repeat 2 --stats)
+set(args --enhanced --resolution 960x672 --full-height --present 960x672 --repeat 2 --stats)
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
 set(env_all ICO_RD_FOG_EARLY=1 ICO_RD_FOG_STRAIGHT=1)
