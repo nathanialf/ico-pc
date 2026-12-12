@@ -619,10 +619,14 @@ static GLuint gl_fbo_get(GlTexture *const *colour, uint32_t colourCount, const G
  * each is made.  Needed where a name the shadow holds may stop being bound
  * there: a delete (OpenGL unbinds a deleted buffer, texture or sampler from
  * every point, and may hand its name out again), and a new list (the
- * deletes of a recycle ran before it).  Nothing else binds these points:
- * the creates, copies, readbacks and the present use texture unit 0 and the
- * non-indexed buffer targets (gl_internal.h, scratch), and framebuffer
- * attachments are not bindings of a unit. */
+ * deletes of a recycle ran before it), and OpenGL ES's read copy dispatch
+ * (gl_es_readcopy.c: storage binding 0, a draws' point on OpenGL ES).
+ * Nothing else binds these points inside a list: the creates, copies,
+ * readbacks and the present use texture unit 0 and the non-indexed buffer
+ * targets (gl_internal.h, scratch), and framebuffer attachments are not
+ * bindings of a unit.  Inside a list the list's own groups are marked to
+ * bind again too (rhi_cmd_set_bind_group_offsets skips a group the list
+ * holds already: without the mark the next draw would walk none). */
 void gl_forget_units(void)
 {
     memset(s.uniform, 0xFF, sizeof(s.uniform));
@@ -632,6 +636,9 @@ void gl_forget_units(void)
     memset(s.image, 0xFF, sizeof(s.image));
     memset(s.texTarget, 0xFF, sizeof(s.texTarget));
     memset(s.grp, 0, sizeof(s.grp));
+    if (s.active) {
+        s.active->groupDirty = 0xFFu; /* as gl_cmd_activate */
+    }
 }
 
 static void gl_forget_bindings(void)

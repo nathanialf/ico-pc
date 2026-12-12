@@ -139,7 +139,13 @@ static GLuint gl_rcp_program(char *why, size_t whySize)
 /* the dispatch: the texture name's region into the buffer name's words
    from first, pitch words a row; the state the command code shadows
    marked unknown first (gl_cmd_backend_draw), scratch unit 0 and storage
-   binding 0 (gl_internal.h: the draws' storage points start at 16) */
+   binding 0.  Binding 0 is no scratch point on OpenGL ES: the draws'
+   storage blocks sit at gl_es_bind.h's compact points 0-3 (t0 vu_stream at
+   0), so the dispatch leaves the command code's shadow of the binding
+   points forgotten (gl_forget_units): the next draw binds its groups again.
+   Without it a VU draw after a copy in the same list kept the shadow's
+   word that vu_stream was bound and read an empty point 0 (the fog's edge
+   probe's depth copy, with the VU pre-pass off: OpenGL ES's default) */
 static void gl_rcp_dispatch(GLuint ppo, GLuint cs, uint32_t flip, GLuint tex, RhiRect region,
                             GLuint buf, uint64_t bufSize, uint32_t first, uint32_t pitch)
 {
@@ -165,6 +171,7 @@ static void gl_rcp_dispatch(GLuint ppo, GLuint cs, uint32_t flip, GLuint tex, Rh
        no size, which BindBufferRange's 0 might be refused for) */
     glf.BindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
     glf.BindTexture(GL_TEXTURE_2D, 0);
+    gl_forget_units(); /* the draws' groups bound again (the comment above) */
     s_rc.dispatches++;
 }
 

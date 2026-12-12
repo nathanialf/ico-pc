@@ -349,6 +349,11 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   Its read order cell (every profile) copies a column out of a target cleared after a pass
   sampled it, with another target's pass between, eight rounds, and wants each round's colour
   (on llvmpipe without the backend's wait every round reads the picture from before the clear).
+  Its storage after copy cell (every profile) draws a storage block's word into a target, copies
+  that target into a read-back buffer, and draws again with the same pipeline and bind group in
+  the same list: both targets and the copy must hold the word (on OpenGL ES the copy is the
+  compute dispatch, which binds the draws' storage point 0; the second draw read zeros while the
+  command code's shadow kept the point as bound).
   Its stencil view cell (every profile) makes a sampled D32F_S8 texture and checks
   `RhiLimits.stencilView` against the start's probe; `rhi_gles_stencil_view_refused`
   (`ICO_GL_FAKE_STENCIL_VIEW=refused`, a driver that refuses the view) checks the limit on from
@@ -376,7 +381,8 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   RGBA8 copy, whose bytes the cell itself checks), the read-backs by source texture beside the
   GL calls' line, the depth self-test's "the same", and the read format cell's R8 and R16 rows of
   5 and 10 bytes uploaded and read back byte for byte after both self-tests (its line: they shear
-  when a self-test leaves `GL_UNPACK_ALIGNMENT` at 4, as it did, 4 failures); `rhi_gles_read_copy_bad` (`ICO_GL_FAKE_READ_COPY_BAD=1`) wants the self-test to
+  when a self-test leaves `GL_UNPACK_ALIGNMENT` at 4, as it did, 4 failures), and the storage
+  after copy cell's line (the draw after the dispatch read its block's word); `rhi_gles_read_copy_bad` (`ICO_GL_FAKE_READ_COPY_BAD=1`) wants the self-test to
   name byte 20 and keep `glReadPixels`, with no copy by the dispatch.
   `rhi_gles_read_copy_depth` wants the depth copies' self-test line "the same as the floats
   written" (a 37x23 D32F_S8 texture's 29x17 region by the depth's dispatch) and the copy cell's

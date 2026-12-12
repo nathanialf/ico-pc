@@ -497,7 +497,11 @@ instead of `RHI_BACKEND_OPENGL`.
   it. It is taken for an `RGBA8_UNORM` texture into a READBACK buffer that is persistently mapped
   (not the CPU copy of a device without `GL_EXT_buffer_storage`), with the offset and the row pitch
   whole words and the buffer within `GL_MAX_SHADER_STORAGE_BLOCK_SIZE`; every other copy keeps
-  `glReadPixels`.
+  `glReadPixels`. The dispatch binds storage point 0 for its own block, and on OpenGL ES that is
+  a draws' point too (the VU stream's): after it the command code forgets what it holds bound at
+  every point and binds the next draw's groups again. Without that a VU draw after a copy in the
+  same command list read an empty point 0 (with the VU pre-pass off, OpenGL ES's default: the
+  fog's edge probe's depth copy darkened the VU sheets drawn after it).
   - Its self-test runs at the device's start: a 37x23 RGBA8 texture of every byte value, its 29x17
     region at (3, 2) copied into a persistently mapped buffer at byte 20 with rows 128 bytes apart.
     The region's bytes must equal the texels written and the rest of the buffer its fill. One line:

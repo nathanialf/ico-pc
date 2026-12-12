@@ -1151,10 +1151,15 @@ static int rowsNamed(const char *name, unsigned fam)
     return ico_bench_rows_offer(s_namedSel, name, fam);
 }
 
-static void listUnder(const IcoBenchRows *sel)
+/* listing: the variants about to be listed for a run under sel (NULL or "all": every row
+   chooseRows takes, the floor's, the adreno and the vertex fetch rows not among them), so a row
+   chooseRows would drop takes no place under the bench's cap of variants and is not counted
+   left out past it (the experiment rows of the adreno family, rd_try_rows.h, filled the cap on
+   a frame with no ROWS and pushed the tests' fake past it: rd_bench_pic_ab); 0: listing over */
+static void listUnder(const IcoBenchRows *sel, int listing)
 {
     s_namedSel = sel;
-    rd_bench_variants_rows(sel && sel->any ? rowsNamed : NULL);
+    rd_bench_variants_rows(listing ? rowsNamed : NULL);
     /* the vertex fetch rows listed only where ROWS takes them (rd_vfetch_rows.h) */
     uint32_t vf = 0;
     for (int k = 0; sel && k < RD_VF_ROWS; k++) {
@@ -1216,9 +1221,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     /* TRYREV's rows first where ROWS names them (rd_try_rows.h) */
     rd__tr_first(cfg->rows && trNamed(cfg->rows));
     rd__ppr_first(cfg->rows && ppNamed(cfg->rows)); /* PREPASS's likewise */
-    listUnder(cfg->rows);                           /* the cap counts the host's rows alone */
+    listUnder(cfg->rows, 1); /* the cap counts the rows the run takes alone */
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
-    listUnder(NULL);
+    listUnder(NULL, 0);
     const int offered = s_run.nVariants;
     s_run.nVariants = chooseRows(cfg->rows, s_var, s_run.nVariants);
     s_run.pairs = cfg->pairs > 0 ? cfg->pairs : 0;
@@ -1664,10 +1669,10 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
             if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
                 rd__tr_first(c.rows && trNamed(c.rows));
                 rd__ppr_first(c.rows && ppNamed(c.rows));
-                listUnder(c.rows); /* the cap counts the host's rows alone */
+                listUnder(c.rows, 1); /* the cap counts the rows the run takes alone */
                 out->waitVariants +=
                     chooseRows(c.rows, v, rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS));
-                listUnder(NULL);
+                listUnder(NULL, 0);
                 rd_bench_frame_free(&b);
             }
         }

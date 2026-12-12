@@ -692,7 +692,8 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
 /* the host's rows while rd_bench_variants_of lists the variants: taken(name, fam) false for a
    row they do not take (by its words or its families, fam as rd_bench_variant_marks sets it),
    which is then not listed, so the cap counts the rows the run takes; NULL lists every row
-   (rd_bench_run.c sets it around each listing where the host chose rows) */
+   (rd_bench_run.c sets it around each of its listings, with or without the host's rows: the
+   floor's, the adreno and the vertex fetch rows are taken only where the host names them) */
 void rd_bench_variants_rows(int (*taken)(const char *name, unsigned fam));
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first

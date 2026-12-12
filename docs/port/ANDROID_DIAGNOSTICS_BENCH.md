@@ -312,7 +312,10 @@ say it).
 
 **What a frame is offered.** Each frame says how many variants it was offered and what no variant
 holds: `bench: frame 2 | the variants: 64 offered, the baseline and 63 rows (the bench holds 128);
-0 left out`. A row is left out where the bench's variants are full (`ICO_BENCH_VARIANTS`, 128),
+0 left out`. Only the rows the run takes are listed: without ROWS (or with `all`) the floor's,
+the adreno and the vertex fetch rows are not, so they take no place among the bench's variants
+and are not counted left out. A row is left out where the bench's variants are full
+(`ICO_BENCH_VARIANTS`, 160),
 past the cost split's 32 rows (`RD_CS_ROWS`), where a commands row needs more than 96 commands
 (`RD_CS_CMDS`), or for the glow's passes past its table of 40 (`GLOW_GROUPS`); each is named with
 why (`3 left out: the glow: its draws into WORK3 from WORK0 not drawn (priced) (past the cost

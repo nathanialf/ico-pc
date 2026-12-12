@@ -21,7 +21,9 @@
  * back by rhi_readback_texture and by a copy into a buffer, byte for byte;
  * OpenGL ES reads some formats wide and narrows them), and the read order
  * (readOrderCell: a copy out of a target drawn after a pass that sampled it
- * reads the draw's texels).
+ * reads the draw's texels), and a draw's storage block after a read copy in
+ * the same list (storageCopyCell: OpenGL ES's copy by a compute dispatch
+ * binds the draws' point 0; the draw after it reads its block's word).
  *
  * ICO_RHI_BACKEND=opengles (or gles) runs every check on the OpenGL ES
  * profile (rhi_gles, rhi_gles_31, rhi_gles_depth_draw); anything else,
@@ -760,6 +762,7 @@ static int swapchainPass(void)
 
 static int stencilViewCell(void);
 static int readOrderCell(void);
+static int storageCopyCell(void);
 
 int main(int argc, char **argv)
 {
@@ -794,6 +797,7 @@ int main(int argc, char **argv)
     failures += readFormatCell();
     failures += stencilViewCell();
     failures += readOrderCell();
+    failures += storageCopyCell();
     const int swap = swapchainPass();
     failures += swap == 1;
     if (failures) {
@@ -1015,4 +1019,176 @@ static int readOrderCell(void)
     rhi_destroy_texture(held);
     rhi_destroy_texture(c);
     return endDevice("read order cell", failures);
+}
+
+/* A draw's storage block after a read copy in the same list (gl_es_readcopy.c): pass A draws
+ * the word of a storage block at register t0 (OpenGL ES's point 0, desktop OpenGL's 16), A's
+ * RGBA8 texels are copied into a read-back buffer (on OpenGL ES the compute dispatch, which
+ * binds point 0 for its own block and unbinds it), and pass B draws with the same pipeline and
+ * bind group: B must hold the word too, and the copy A's.  Before the dispatch forgot the
+ * command code's shadow of the binding points, B's draw kept the shadow's word that the group
+ * was bound and read an empty point 0 (zeros on llvmpipe): the fog's edge probe's depth copy
+ * then darkened the VU draws after it with the VU pre-pass off (rd_gles_ab_prepass_default) */
+static int storageCopyCell(void)
+{
+    static const char vsDesk[] =
+        "#version 430\n"
+        "void main()\n"
+        "{\n"
+        "    vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));\n"
+        "    gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);\n"
+        "}\n";
+    static const char psDesk[] = "#version 430\n"
+                                 "layout(std430, binding = 16) readonly buffer S { uint w[]; } s;\n"
+                                 "layout(location = 0) out vec4 o;\n"
+                                 "void main()\n"
+                                 "{\n"
+                                 "    o = unpackUnorm4x8(s.w[0]);\n"
+                                 "}\n";
+    static const char vsEs[] =
+        "#version 320 es\n"
+        "void main()\n"
+        "{\n"
+        "    vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));\n"
+        "    gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);\n"
+        "}\n";
+    static const char psEs[] =
+        "#version 320 es\n"
+        "precision highp float;\n"
+        "layout(std430, binding = 0) readonly buffer S { highp uint w[]; } s;\n"
+        "layout(location = 0) out highp vec4 o;\n"
+        "void main()\n"
+        "{\n"
+        "    o = unpackUnorm4x8(s.w[0]);\n"
+        "}\n";
+
+    enum { SW = 8, SH = 4 };
+
+    static const uint8_t want[4] = {0x5A, 0x81, 0x3C, 0xC3};
+
+    if (!startDevice("rhi_gl_test storage after copy")) {
+        return 0;
+    }
+    int failures = 0;
+    const uint32_t rt = RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC;
+    RhiTexture a =
+        rhi_create_texture(&(RhiTextureDesc){SW, SH, 1, RHI_FMT_RGBA8_UNORM, rt, "storage A", 0});
+    RhiTexture b =
+        rhi_create_texture(&(RhiTextureDesc){SW, SH, 1, RHI_FMT_RGBA8_UNORM, rt, "storage B", 0});
+    RhiBuffer sb = rhi_create_buffer(&(RhiBufferDesc){256, RHI_BUF_STORAGE_READ | RHI_BUF_COPY_SRC,
+                                                      RHI_MEM_UPLOAD, "storage word"});
+    RhiBuffer rb = rhi_create_buffer(&(RhiBufferDesc){
+        SW * SH * 4, RHI_BUF_READBACK | RHI_BUF_COPY_DST, RHI_MEM_READBACK, "storage readback"});
+    RhiShader vs = textShader(RHI_STAGE_VERTEX, s_es ? vsEs : vsDesk, "storage vs");
+    RhiShader ps = textShader(RHI_STAGE_FRAGMENT, s_es ? psEs : psDesk, "storage ps");
+    const RhiBindSlot slot = {0, RHI_BIND_STORAGE_BUFFER, 1u << RHI_STAGE_FRAGMENT};
+    const RhiBindGroupLayout layout =
+        rhi_create_bind_group_layout(&(RhiBindGroupLayoutDesc){&slot, 1, "storage group"});
+    RhiPipelineDesc pd;
+    memset(&pd, 0, sizeof(pd));
+    pd.vertex = vs;
+    pd.fragment = ps;
+    pd.layouts = &layout;
+    pd.layoutCount = 1;
+    pd.topology = RHI_TOPO_TRIANGLE_LIST;
+    pd.cullNone = true;
+    pd.blend[0].writeMask = 0xF;
+    pd.colorFormats[0] = RHI_FMT_RGBA8_UNORM;
+    pd.colorCount = 1;
+    pd.debugName = "storage word";
+    RhiPipeline pipe = vs.id && ps.id && layout.id ? rhi_create_pipeline(&pd) : (RhiPipeline){0};
+    rhi_wait_frame();
+    uint8_t *m = sb.id ? rhi_map_buffer(sb) : NULL;
+    if (!a.id || !b.id || !rb.id || !m || !pipe.id) {
+        rhi_test_log("FAIL storage after copy cell: resources (pipeline %u)\n", pipe.id);
+        return endDevice("storage after copy cell", failures + 1);
+    }
+    memset(m, 0, 256);
+    memcpy(m, want, 4);
+    RhiBinding sbind;
+    memset(&sbind, 0, sizeof(sbind));
+    sbind.slot = 0;
+    sbind.type = RHI_BIND_STORAGE_BUFFER;
+    sbind.buffer = sb;
+    sbind.offset = 0;
+    sbind.size = 256;
+    const RhiBindGroup g = rhi_create_bind_group(&(RhiBindGroupDesc){layout, &sbind, 1});
+    RhiCommandList cl = rhi_begin_commands();
+    for (int k = 0; k < 2; k++) {
+        const RhiTexture t = k ? b : a;
+        RhiTextureBarrier to = {t, RHI_STATE_UNDEFINED, RHI_STATE_RENDER_TARGET};
+        rhi_cmd_barrier(cl, &to, 1);
+        RhiRenderPassDesc rp;
+        memset(&rp, 0, sizeof(rp));
+        rp.color[0].texture = t;
+        rp.color[0].load = RHI_LOAD_CLEAR;
+        rp.colorCount = 1;
+        rp.width = SW;
+        rp.height = SH;
+        rhi_cmd_begin_render_pass(cl, &rp);
+        rhi_cmd_set_viewport(cl, &(RhiViewport){0.0f, 0.0f, (float)SW, (float)SH, 0.0f, 1.0f});
+        rhi_cmd_set_scissor(cl, &(RhiRect){0, 0, SW, SH});
+        rhi_cmd_set_pipeline(cl, pipe);
+        rhi_cmd_set_bind_group(cl, 0, g);
+        rhi_cmd_draw(cl, 3, 0, 1);
+        rhi_cmd_end_render_pass(cl);
+        RhiTextureBarrier back = {t, RHI_STATE_RENDER_TARGET, RHI_STATE_COPY_SRC};
+        rhi_cmd_barrier(cl, &back, 1);
+        if (k == 0) { /* between the two draws: A into the read-back buffer */
+            rhi_cmd_copy_texture_to_buffer(cl, a, RHI_ASPECT_COLOR, (RhiRect){0, 0, SW, SH}, rb, 0,
+                                           SW * 4);
+        }
+    }
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    rhi_wait_idle();
+    const uint8_t *rbMap = rhi_map_buffer(rb); /* past the copy (rhi.h), as in copyCell */
+    for (int k = 0; k < 3; k++) {
+        uint8_t px[SW * SH * 4];
+        uint32_t pitch = SW * 4;
+        memset(px, 0, sizeof(px));
+        const char *what = k == 0 ? "A" : k == 1 ? "B (drawn after the copy)" : "the copy of A";
+        if (k < 2 && !rhi_readback_texture(k ? b : a, RHI_ASPECT_COLOR, px, sizeof(px), &pitch)) {
+            rhi_test_log("FAIL storage after copy cell: %s: readback\n", what);
+            failures++;
+            continue;
+        }
+        if (k == 2) {
+            if (!rbMap) {
+                rhi_test_log("FAIL storage after copy cell: the read-back buffer not mapped\n");
+                failures++;
+                continue;
+            }
+            memcpy(px, rbMap, sizeof(px));
+        }
+        int bad = 0;
+        for (uint32_t y = 0; y < SH; y++) {
+            for (uint32_t x = 0; x < SW; x++) {
+                bad += memcmp(px + (size_t)y * pitch + x * 4u, want, 4) != 0;
+            }
+        }
+        if (bad) {
+            rhi_test_log("FAIL storage after copy cell: %s: %d of %d texels not the storage "
+                         "block's word (the first: %02x %02x %02x %02x, want %02x %02x %02x "
+                         "%02x)\n",
+                         what, bad, SW * SH, px[0], px[1], px[2], px[3], want[0], want[1], want[2],
+                         want[3]);
+            failures++;
+        }
+    }
+    if (!failures) {
+        rhi_test_log("rhi_gl_test: storage after copy cell: the draw after a read copy in the "
+                     "same list read its storage block's word (%02x %02x %02x %02x) at every "
+                     "texel\n",
+                     want[0], want[1], want[2], want[3]);
+    }
+    rhi_destroy_pipeline(pipe);
+    rhi_destroy_bind_group_layout(layout);
+    rhi_destroy_shader(vs);
+    rhi_destroy_shader(ps);
+    rhi_destroy_buffer(sb);
+    rhi_destroy_buffer(rb);
+    rhi_destroy_texture(a);
+    rhi_destroy_texture(b);
+    return endDevice("storage after copy cell", failures);
 }
