@@ -83,10 +83,7 @@ static bool wanted(void)
     if (s_fz.testing) {
         return s_fz.testing >= 2;
     }
-    if (s_zforce >= 0) {
-        return s_zforce == 1;
-    }
-    return s_fz.env >= 1 || (s_fz.env < 0 && RD_FOG_ZTEST_DEFAULT);
+    return rd__fog_zt_asked();
 }
 
 static void stateNote(void);
@@ -188,6 +185,11 @@ RhiPipeline rd__fog_zt_turn(RdPipeKeyInt *k, const IcoDrawCB *cb, RhiPipeline pi
     if (!k || !cb || k->fs != RD_FS_FOG_STRAIGHT) {
         return pipe;
     }
+    /* not asked and never checked (the default): the draw as it came,
+       uncounted, no line (fog_straight_ps's path as before the unit) */
+    if (!s_fz.testing && s_fz.test != 1 && !rd__fog_zt_asked()) {
+        return pipe;
+    }
     const bool counted = !s_fz.testing; /* the self-test's replays are not the run's */
     if (counted) {
         s_fz.seen++;
@@ -263,14 +265,16 @@ static void stateNote(void)
              "for this start: the loss ladder, %ld start%s in a row before this one lost the "
              "graphics device or hung its driver, ICO_LOSS_ROW %ld",
              s_fz.lost, s_fz.lost == 1 ? "" : "s", s_fz.lost);
-    const char *how = s_fz.lost > 0          ? lostWords
-                      : s_zforce == 0        ? "the bench's row: off"
-                      : s_zforce == 1        ? "the bench's row: on"
-                      : s_fz.env == 0        ? "ICO_RD_FOG_ZTEST=0"
-                      : s_fz.env == 1        ? "ICO_RD_FOG_ZTEST=1"
-                      : s_fz.env == 2        ? "ICO_RD_FOG_ZTEST=sabotage"
-                      : RD_FOG_ZTEST_DEFAULT ? "the build's default, on in a release"
-                                             : "RD_FOG_ZTEST_DEFAULT 0";
+    /* the loss ladder named only where the unit was asked for */
+    const char *how = s_fz.lost > 0 && rd__fog_zt_asked() ? lostWords
+                      : s_zforce == 0                     ? "the bench's row: off"
+                      : s_zforce == 1                     ? "the bench's row: on"
+                      : s_fz.env == 0                     ? "ICO_RD_FOG_ZTEST=0"
+                      : s_fz.env == 1                     ? "ICO_RD_FOG_ZTEST=1"
+                      : s_fz.env == 2                     ? "ICO_RD_FOG_ZTEST=sabotage"
+                      : RD_FOG_ZTEST_DEFAULT ? "RD_FOG_ZTEST_DEFAULT 1"
+                                             : "the build's default, off in every build: a test "
+                                               "switch, ICO_RD_FOG_ZTEST=1 asks for it";
     const char *state = !wanted()        ? "off"
                         : s_fz.test == 1 ? "on"
                         : s_fz.test == 2 && s_fz.offPath
@@ -683,4 +687,14 @@ bool rd__fog_zt_selftest(void)
             dual ? "" : "_nodual", s_fz.words);
     stateNote();
     return s_fz.test != 2;
+}
+
+/* ------------------------------------------------ asked (at the file's end) */
+
+bool rd__fog_zt_asked(void)
+{
+    if (s_zforce >= 0) {
+        return s_zforce == 1; /* the bench's row */
+    }
+    return s_fz.env >= 1 || (s_fz.env < 0 && RD_FOG_ZTEST_DEFAULT);
 }

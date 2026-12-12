@@ -22,9 +22,15 @@
  *       same Z everywhere; GREATER (the sabotage) apart at the equal depth
  *   t5  the shader's text: the FOG_ZTEST build holds no discard and keeps
  *       z = min(z, zs); its two builds registered with FOG_ZTEST=1
- *   t6  the 10 s line's words and the entry's name; without a device the
- *       turn leaves the draw as it is and counts it seen, kept for its
- *       self-test */
+ *   t6  the 10 s line's words and the entry's name; without a device and
+ *       not asked (the default) the turn leaves the draw as it is,
+ *       uncounted, and the start-up set gains no key of it; asked (the
+ *       bench's row on) the turn leaves the draw as it is and counts it
+ *       seen, kept for its self-test
+ *   t7  the default off in every build: RD_FOG_ZTEST_DEFAULT 0, and the
+ *       start's state line (rd__fog_zt_init with ICO_RD_FOG_ZTEST unset,
+ *       stderr into the log named by argv[1]) says off by the build's
+ *       default with its self-test not run */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,7 +141,7 @@ static void earlyFog(RdPipeKeyInt *k, IcoDrawCB *cb)
     cb->param[3] = 1.0f;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     /* t1 */
     CHECK(rd__fog_zt_env("") == -1, "empty");
@@ -301,13 +307,28 @@ mirrorDone:
               rd__fog_zt_fs_name(RD_FS_FOG_STRAIGHT) == NULL,
           "the entry's name");
     CHECK(!rd__fog_zt_on(), "on without a self-test");
+    CHECK(!rd__fog_zt_asked(), "asked by default");
     earlyFog(&k, &cb);
     RdPipeKeyInt kk = k;
     const RhiPipeline pin = {7};
-    const RhiPipeline pout = rd__fog_zt_turn(&kk, &cb, pin);
-    CHECK(pout.id == pin.id && memcmp(&kk, &k, sizeof(k)) == 0, "turned without a device");
-    uint64_t taken = 9, seen = 0;
+    RhiPipeline pout = rd__fog_zt_turn(&kk, &cb, pin);
+    CHECK(pout.id == pin.id && memcmp(&kk, &k, sizeof(k)) == 0, "turned by default");
+    uint64_t taken = 9, seen = 9;
     int last = -1;
+    rd__fog_zt_counts(&taken, &seen, &last);
+    CHECK(taken == 0 && seen == 0, "counted by default: %llu of %llu (want 0 of 0)",
+          (unsigned long long)taken, (unsigned long long)seen);
+    {
+        /* the start-up set: the early form's key, no twin added */
+        RdPipeKeyInt set[4];
+        set[0] = k;
+        CHECK(rd__fog_zt_keys(set, 4, 1, 1) == 1, "a start-up key of it by default");
+    }
+    rd__fog_zt_force(1); /* the bench's row on: asked, no self-test passed */
+    CHECK(rd__fog_zt_asked() && !rd__fog_zt_on(), "the bench's row: asked, not on");
+    kk = k;
+    pout = rd__fog_zt_turn(&kk, &cb, pin);
+    CHECK(pout.id == pin.id && memcmp(&kk, &k, sizeof(k)) == 0, "turned without a device");
     rd__fog_zt_counts(&taken, &seen, &last);
     CHECK(taken == 0 && seen == 1 && last == RD_FZT_WHY_TEST,
           "counts %llu of %llu, last %d (want 0 of 1, its self-test)", (unsigned long long)taken,
@@ -318,6 +339,36 @@ mirrorDone:
                   "last kept: its self-test",
                   94) == 0,
           "stats: %s", text);
+    rd__fog_zt_force(-1);
+    CHECK(!rd__fog_zt_asked(), "asked after the bench's row");
+
+    /* t7 */
+    CHECK(RD_FOG_ZTEST_DEFAULT == 0, "RD_FOG_ZTEST_DEFAULT %d (want 0)", RD_FOG_ZTEST_DEFAULT);
+    const char *word = getenv("ICO_RD_FOG_ZTEST");
+    if (argc < 2) {
+        CHECK(0, "no log path: rd_fog_ztest_test <log>");
+    } else if (word && word[0]) {
+        printf("t7 not run: ICO_RD_FOG_ZTEST=%s is set\n", word);
+    } else if (!freopen(argv[1], "w", stderr)) {
+        CHECK(0, "could not write %s", argv[1]);
+    } else {
+        rd__fog_zt_init();
+        fflush(stderr);
+        char *log = slurp(argv[1]);
+        const char *line =
+            log ? strstr(log, "rd: fog ztest: the fog's Z test by the depth test") : NULL;
+        const char *eol = line ? strchr(line, '\n') : NULL;
+        const char *want = ": off (the build's default, off in every build: a test switch, "
+                           "ICO_RD_FOG_ZTEST=1 asks for it; self-test not run yet)";
+        const size_t wn = strlen(want);
+        CHECK(line && eol && (size_t)(eol - line) > wn && strncmp(eol - wn, want, wn) == 0,
+              "the start's state line: %.*s", line && eol ? (int)(eol - line) : 4,
+              line && eol ? line : "none");
+        CHECK(!rd__fog_zt_asked() && !rd__fog_zt_on() && rd__fog_zt_test_state(NULL) == 0,
+              "after the start: asked %d, on %d, self-test %d (want 0, 0, 0)", rd__fog_zt_asked(),
+              rd__fog_zt_on(), rd__fog_zt_test_state(NULL));
+        free(log);
+    }
 
     printf("rd_fog_ztest_test: %s (%d failures)\n", failures ? "FAILED" : "ok", failures);
     return failures ? 1 : 0;

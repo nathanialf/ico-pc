@@ -164,7 +164,7 @@ set(base_words
     ICO_RD_SHEET_ADD=0 ICO_RD_VOLUME_PAIRS=0 ICO_RD_REDUCE_WINDOW=0 ICO_RD_RO_STENCIL=0
     ICO_RD_GLOW_ROWS=0 ICO_RD_SCENE_HOLD=0 ICO_RD_FOG_RO=0 ICO_RD_REDUCE_FLOAT=0
     ICO_RD_REDUCE_NEAREST=0 ICO_RD_SSTR_OWN_RUN=0 ICO_RD_FOLD_DEAD=0 ICO_RD_ZC_FAST=0
-    ICO_RD_VOLUME_BOUNDS=0 ICO_RD_AURA_LERP=0 ICO_RD_FOG_ZTEST=0)
+    ICO_RD_VOLUME_BOUNDS=0 ICO_RD_AURA_LERP=0)
 # the units the device table holds back on a Mali (the row mali-held: FOG_EARLY_OFF, which takes
 # the fog's depth read in place with it, RO_STENCIL_OFF, REDUCE_WINDOW_OFF, CLEAR_DUE_OFF;
 # docs/port/DEVICE_TABLE.md).  The row reads the real GPU's vendor (no fake), so on the host they

@@ -242,7 +242,7 @@ UNITS = ["vu lean", "vu pm", "one-pass blend", "discard-free twins", "fast pixel
          "const", "mask", "plain", "box", "blended sprites", "a1x", "a1x forms", "aa0 fixed",
          "aa0 rows", "aura rows", "aura alpha", "glow box", "glow band", "glow straight",
          "post lean", "menu lean", "fx straight", "sprite straight", "crack straight",
-         "fog straight", "fog ztest", "mblur", "mblur forms",
+         "fog straight", "mblur", "mblur forms",
          # on in a release by the owner's ruling of 2026-12-02 (each held to its own gate, not
          # byte-exact): the native draw (its verdict `rd: native draw: on (start-up check: ...)`,
          # its 10 s line `rd: native draw: on: N draws ...`), the one-pass present (`rd: present:

@@ -48,11 +48,19 @@
  * float depth's top band and as ramps across the table, with gaps of the
  * clear's depth between them; a band of SCENE across them read back after
  * each and compared byte for byte; the second replay must draw the form
- * (the path ran).  On by default where it passed; off for a start after a
- * lost one (ICO_LOSS_ROW).  ICO_RD_FOG_ZTEST=0|1|sabotage (the tests' and
- * the bench's word, no config key; in rd_replay_tool the self-test runs
- * only where it is set): sabotage draws the second replay's test GREATER,
- * so the cell at the fog's Z is not fogged and the test must refuse. */
+ * (the path ran).
+ *
+ * Off by default in every build (RD_FOG_ZTEST_DEFAULT 0): a test switch.  It
+ * priced inside the noise on the Pixel 4 XL on Vulkan and OpenGL ES and is
+ * untried elsewhere, so the fog is drawn by fog_straight_ps's discard as
+ * before.  Not asked: its self-test does not run, nothing of it is made, no
+ * key of it joins the start-up set, and rd__fog_zt_turn returns the draw as
+ * it came, uncounted.  ICO_RD_FOG_ZTEST=1|sabotage (the tests' and the
+ * bench's word, no config key, read in every build as the other units'
+ * test words; in rd_replay_tool the self-test runs only where it is set)
+ * turns it on behind the self-test, off for a start after a lost one
+ * (ICO_LOSS_ROW): sabotage draws the second replay's test GREATER, so the
+ * cell at the fog's Z is not fogged and the test must refuse. */
 #ifndef PORT_RENDER_RD_FOG_ZTEST_H
 #define PORT_RENDER_RD_FOG_ZTEST_H
 
@@ -69,7 +77,7 @@ extern "C" {
 struct IcoDrawCB;
 
 #ifndef RD_FOG_ZTEST_DEFAULT
-#define RD_FOG_ZTEST_DEFAULT 1
+#define RD_FOG_ZTEST_DEFAULT 0 /* a test switch: off unless ICO_RD_FOG_ZTEST asks */
 #endif
 
 #define RD_FOG_ZTEST_NAME "fog_straight_zt_ps"
@@ -115,6 +123,9 @@ const char *rd__fog_zt_fs_name(uint8_t fs);
 bool rd__fog_zt_testing(void);
 /* in force: asked, its module made, its self-test passed */
 bool rd__fog_zt_on(void);
+/* asked: ICO_RD_FOG_ZTEST, the bench's row or RD_FOG_ZTEST_DEFAULT, whatever
+ * the loss ladder and the self-test say */
+bool rd__fog_zt_asked(void);
 /* the bench's switch: 0 off, 1 on (behind the self-test), -1 back to the
  * environment's and the default */
 void rd__fog_zt_force(int v);

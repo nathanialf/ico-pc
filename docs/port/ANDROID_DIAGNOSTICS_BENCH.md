@@ -399,7 +399,8 @@ draw it turned and logs once `rd: vtx price: SCENE's pass P of the replay with o
 under a one-pixel scissor, the rest not drawn (the rc bench's try row; replay R, reported once a
 row)`. "the fog by the depth test on (exact)" and "the fog by the depth test off (exact)", offered
 above 1x where list 4 has actions and the fog's Z test by the depth test passed its start-up
-check ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the unit forced on or off
+check, which runs only where the test switch `ICO_RD_FOG_ZTEST=1` asks for it (off by default;
+`phone_run --env`; [RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)): the unit forced on or off
 for the row; exact both ways, so the bench holds each to the baseline's picture; on adds 1 to the
 replaced count for each fog drawn by the depth test, off for each fog it kept that the unit would
 have taken. The plain "list 3: the three shadow composites not drawn (priced)" row is the cost
