@@ -3,7 +3,8 @@
  * by rows"):
  *   the rows' names: each under 96 bytes (RdBenchVariant.name), distinct,
  *     each beginning "tryrev:" (ROWS=tryrev) or, this release's, "v124:"
- *     (ROWS=v124) and saying "(priced" or, the exact rows alone (the fog by
+ *     (ROWS=v124), or the next release's "v125:", and saying "(priced" (the
+ *     v125 bounds "(a bound, priced") or, the exact rows alone (the fog by
  *     the depth test on and off), "(exact)", none past them;
  *   the fog's flat tint (TINT): list 4 under the fog's effect, untextured,
  *     sprites over the full frame; another list, effect, texturing,
@@ -17,9 +18,20 @@
  *   with no row in force (no device, no tests' word): no factor, the aura
  *     row not in force, the fade not taken;
  *   the bench's switch without a device: the row in force and back, the
- *     scale rows' factors 0.85 and 0.75, no target touched.
+ *     scale rows' factors 0.85 and 0.75, no target touched;
+ *   the next release's rows ("v125:") on frames built here: lists 1 and 2's
+ *     knock-out offered where either list has an action; list 2's walk
+ *     (rd__tr_plan) offering the blended second passes' row where a VU
+ *     command of list 2 has the alpha test and blending on, and choosing
+ *     the largest blended draw (no box measured: the most vertices, list
+ *     1's larger mesh and list 2's skinned command not taken; none without
+ *     blending); the passes' rule (split 2 with its blend on taken out, the
+ *     rest in order) and the gate (no replay in list 2: nothing taken, no
+ *     command skipped); the frame rate counter's rows offered only with a
+ *     drawer, the form in force by row, counted only under its row.
  * Exits 1 on the first failure, naming it. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rd_replay.h" /* RD_PERF_POST_* */
@@ -37,14 +49,156 @@ static void check(bool ok, const char *what)
     }
 }
 
+/* ------------------------------------------------ the v125 rows */
+
+/* a mesh record of v vertices in slot k of the test's own mesh table (no
+   device: no stream, so no box is measured); its id */
+static uint32_t fakeMesh(int k, uint32_t v)
+{
+    RdMeshRec *m = &g_rd.meshes[k];
+    memset(m, 0, sizeof(*m));
+    m->live = 1;
+    m->gen = 0;
+    m->vertexCount = v;
+    return (uint32_t)k + 1u; /* gen 0 << 16 | slot + 1 (rd_mesh.c rd__mesh_rec) */
+}
+
+static void meshCmd(RdCmd *c, uint8_t type, uint32_t mesh, uint32_t off)
+{
+    memset(c, 0, sizeof(*c));
+    c->type = type;
+    c->u[0] = mesh;
+    c->u[1] = off;
+}
+
+static void v125Rows(void)
+{
+    uint32_t acts[RD_LIST_COUNT];
+    memset(acts, 0, sizeof(acts));
+    check(!rd__tr_offer(RD_TR_V125_LISTS12, acts), "lists 1 and 2: not offered without actions");
+    acts[1] = 3;
+    check(rd__tr_offer(RD_TR_V125_LISTS12, acts), "lists 1 and 2: offered with list 1's");
+    acts[1] = 0;
+    acts[2] = 5;
+    check(rd__tr_offer(RD_TR_V125_LISTS12, acts), "lists 1 and 2: offered with list 2's");
+    rd__tr_plan(NULL);
+    check(!rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && !rd__tr_offer(RD_TR_V125_L2_LARGEST, acts) &&
+              rd__tr_l2_pick(NULL, NULL) == -1,
+          "list 2's rows: not offered before a frame's walk");
+
+    /* the frame: list 1 a mesh of 900 vertices, list 2 meshes of 100 and
+       300 vertices and a skinned command, blending and the alpha test on
+       from the start */
+    RdMeshRec *had = g_rd.meshes;
+    g_rd.meshes = calloc(RD_MAX_MESHES, sizeof(RdMeshRec));
+    if (!g_rd.meshes) {
+        check(false, "the mesh table");
+        g_rd.meshes = had;
+        return;
+    }
+    const uint32_t m1 = fakeMesh(0, 100), m2 = fakeMesh(1, 300), m3 = fakeMesh(2, 900);
+    RdCmd l1[1], l2[3];
+    meshCmd(&l1[0], RDC_MESH, m3, 16);
+    meshCmd(&l2[0], RDC_MESH, m1, 64);
+    meshCmd(&l2[1], RDC_MESH, m2, 128);
+    meshCmd(&l2[2], RDC_SKINNED, m3, 256);
+    static RdFrame f;
+    memset(&f, 0, sizeof(f));
+    f.lists[1].cmds = l1;
+    f.lists[1].count = 1;
+    f.lists[2].cmds = l2;
+    f.lists[2].count = 3;
+    f.startState.ds.abe = 1;
+    f.startState.ds.test.ate = 1;
+    rd__tr_plan(&f);
+    double area = 0.0;
+    uint32_t verts = 0;
+    const int pick = rd__tr_l2_pick(&area, &verts);
+    check(pick == 1 && verts == 300u && area < 0.0,
+          "list 2's largest blended draw: the mesh of the most vertices (no box measured)");
+    check(rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && rd__tr_offer(RD_TR_V125_L2_LARGEST, acts),
+          "list 2's rows offered on a frame with a blended alpha-tested VU draw");
+    acts[2] = 0;
+    check(!rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && !rd__tr_offer(RD_TR_V125_L2_LARGEST, acts),
+          "list 2's rows: not offered without list 2's actions");
+    acts[2] = 5;
+    /* under the rows with no replay (the walk in no list): nothing taken */
+    rd__tr_force(RD_TR_V125_L2_LARGEST);
+    check(!rd__tr_l2_skip(&l2[1]), "no command skipped outside a replay's list 2");
+    f.startState.ds.test.ate = 0;
+    rd__tr_plan(&f);
+    check(!rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && rd__tr_offer(RD_TR_V125_L2_LARGEST, acts),
+          "without the alpha test: no second passes' row, the largest draw's still");
+    f.startState.ds.abe = 0;
+    f.startState.ds.test.ate = 1;
+    rd__tr_plan(&f);
+    check(!rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && !rd__tr_offer(RD_TR_V125_L2_LARGEST, acts) &&
+              rd__tr_l2_pick(NULL, NULL) == -1,
+          "without blending: neither list 2 row");
+    free(g_rd.meshes);
+    g_rd.meshes = had;
+
+    /* the passes' rule */
+    RdDrawPass dp[4];
+    memset(dp, 0, sizeof(dp));
+    dp[0].key.gs.blend = RD_BLEND_COUNT; /* the split's first pass, no blend */
+    dp[0].modeZ = 1u << 16;
+    dp[0].aref = 10;
+    dp[1].key.gs.blend = 0; /* the second, blended: taken out */
+    dp[1].modeZ = 2u << 16;
+    dp[2].key.gs.blend = RD_BLEND_COUNT; /* a second pass without its blend: kept */
+    dp[2].modeZ = 2u << 16;
+    dp[2].aref = 20;
+    dp[3].key.gs.blend = 0; /* blended, no split: kept */
+    dp[3].aref = 30;
+    check(!rd__tr_l2_second(&dp[0]) && rd__tr_l2_second(&dp[1]) && !rd__tr_l2_second(&dp[2]) &&
+              !rd__tr_l2_second(&dp[3]),
+          "the blended second pass: split 2 with its blend on");
+    RdDrawPass kept[4];
+    memcpy(kept, dp, sizeof(kept));
+    rd__tr_force(RD_TR_V125_L2_SECOND);
+    check(rd__tr_l2_passes(kept, 4) == 4 && kept[1].modeZ == (2u << 16),
+          "no pass taken outside a replay's list 2");
+    rd__tr_l2_count();
+    check(rd__tr_l2_drop(kept, 4) == 3 && kept[0].aref == 10 && kept[1].aref == 20 &&
+              kept[2].aref == 30,
+          "the blended second pass taken out, the rest in order");
+
+    /* the frame rate counter's rows */
+    rd__tr_force(-1);
+    check(!rd__tr_offer(RD_TR_V125_FPS_PLAIN, acts) && !rd__tr_offer(RD_TR_V125_FPS_OUTLINE, acts),
+          "the counter's rows: not offered without a drawer");
+    rd__tr_fps_drawer(true);
+    check(rd__tr_offer(RD_TR_V125_FPS_PLAIN, acts) && rd__tr_offer(RD_TR_V125_FPS_OUTLINE, acts),
+          "the counter's rows offered with a drawer");
+    check(rd__tr_fps_row() == -1, "no counter's row in force");
+    g_rdPerf.rowReplaced = 0;
+    rd__tr_fps_note();
+    check(g_rdPerf.rowReplaced == 0, "a counter drawn without its row: not counted");
+    rd__tr_force(RD_TR_V125_FPS_OUTLINE);
+    check(rd__tr_fps_row() == 1, "the outlined counter's row");
+    rd__tr_fps_note();
+    rd__tr_force(RD_TR_V125_FPS_PLAIN);
+    check(rd__tr_fps_row() == 0, "the plain counter's row");
+    rd__tr_fps_note();
+    check(g_rdPerf.rowReplaced == 2u, "each counter drawn under its row counted");
+    rd__tr_fps_drawer(false);
+    check(!rd__tr_offer(RD_TR_V125_FPS_PLAIN, acts), "the drawer gone: not offered");
+    rd__tr_force(-1);
+    g_rdPerf.rowReplaced = 0;
+}
+
 int main(void)
 {
     for (int k = 0; k < RD_TR_ROWS; k++) {
         const char *n = rd__tr_name(k);
         check(strlen(n) > 0 && strlen(n) < 96, "a row's name under 96 bytes");
-        check(strncmp(n, "tryrev:", 7) == 0 || strncmp(n, "v124:", 5) == 0,
-              "a row's name begins with tryrev: or v124:");
-        check(rd__tr_exact(k) ? strstr(n, "(exact)") != NULL : strstr(n, "(priced") != NULL,
+        check(strncmp(n, "tryrev:", 7) == 0 || strncmp(n, "v124:", 5) == 0 ||
+                  strncmp(n, "v125:", 5) == 0,
+              "a row's name begins with tryrev:, v124: or v125:");
+        check(rd__tr_exact(k)
+                  ? strstr(n, "(exact)") != NULL
+                  : strstr(n, "(priced") != NULL || strstr(n, "(a bound, priced") != NULL,
               "a row's name says priced, or exact for the exact rows");
         for (int j = 0; j < k; j++) {
             check(strcmp(n, rd__tr_name(j)) != 0, "two rows' names distinct");
@@ -140,6 +294,7 @@ int main(void)
     rd__tr_force(-1);
     check(rd__tr_forced() == -1 && rd__tr_scene_factor() == 1.0f, "no row after the switch off");
     check(!rd__tr_glow_pin(), "no glow pin after the switch off");
+    v125Rows();
     if (s_fail) {
         return 1;
     }

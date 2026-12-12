@@ -49,6 +49,7 @@
 #include "rd_zero_cut.h"  /* lists 4-6's zero work: not drawn, or in runs */
 #include "rd_sheet_add.h" /* lists 4-6's additive sheets within 2 levels: not drawn */
 #include "rd_zhide.h"     /* the rc bench's rows: what SCENE's depth hides wholly */
+#include "rd_try_rows.h"  /* the rc bench's v125 rows: list 2's second passes and largest draw */
 #include "rd_zfirst.h"    /* an alpha-test split counted, drawn by depth first */
 #include "rd_fog_ro.h"    /* the read-only pass's guard: the Z write as drawn */
 #include "shader_consts.h"
@@ -1203,7 +1204,8 @@ static bool vuNoDualJoin(const RdDrawPass *cut, int nc, RdDrawPass *one)
 static int vuPlan(const Replay *r, const RdStateBlock *s, const DrawSetup *ds, uint8_t prog,
                   uint8_t vs, const IcoVuCB *vcb, RdDrawPass dp[8])
 {
-    return rd__cmdskip_plan(r, s, ds, prog, vs, vcb->batch[2] != 0u, s_vuAlpha, dp);
+    const int n = rd__cmdskip_plan(r, s, ds, prog, vs, vcb->batch[2] != 0u, s_vuAlpha, dp);
+    return rd__tr_l2_passes(dp, n); /* the rc bench's row: list 2's blended second passes */
 }
 
 /* ------------------------------------------------ the fused scissor pair
@@ -1812,6 +1814,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     const uint64_t ua = rhi_limits()->uniformAlign;
     RdDrawPass dp[8];
     int np = vuPlan(r, s, ds, prog, vs, vcb, dp);
+    rd__tr_l2_count();                /* the passes the rc bench's row took out (rd_try_rows.h) */
     rd__zf_note_draw();               /* its alpha split counted (rd_zfirst.h) */
     rd__fog_ro_pass_check(r, dp, np); /* no Z write in the read-only pass (rd_fog_ro.c) */
     /* a draw the native path will take keeps its plan here: its pairs go to
@@ -5043,6 +5046,10 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     /* the rc bench's row: a list 4-6 draw SCENE's depth hides wholly (rd_zhide.h) */
     if (rd__zhide_skip(c)) {
+        return;
+    }
+    /* the rc bench's row: list 2's largest blended draw (rd_try_rows.h) */
+    if (rd__tr_l2_skip(c)) {
         return;
     }
     /* the rc bench's sheet fold rows: the run's sheets left out, drawn with
