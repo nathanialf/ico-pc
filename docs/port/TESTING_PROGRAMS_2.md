@@ -696,7 +696,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   pipe carried 50 s ahead and not, and the phone's own first-room play times (G 21.9 ms, C 14.6
   and 15.6 ms, S 6.6 ms: 44.9 and 44.7 a second of 45.7); the swap's wait read as the presents
   behind falls under (the sabotage; 38.2 and 40.8 a second at the phone's times, where the phone
-  showed 36.6 to 39.4).
+  showed 36.6 to 39.4). No submit thread on a backend not OpenGL's (`testOtherBackends`: Direct3D
+  11, Vulkan with the submit thread off; `PaceRtAsk.backendGl` and `presentGpu` false), the same
+  32 cells: the pipe's GPU ends after every idle ask and post mixed into one sum, the presents,
+  the shown and the game's rates and the late steps exactly as with the idle ask before the
+  pull-back (`pace_rt_pipe_idle` asked with the cap's own guard off), no newer end below it; the
+  pull-back applied there (the sabotage) pulls ends back and differs in all 32 cells. On the
+  pull-back keyed on no submit thread alone it fails 60 checks.
 - `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
   at each hand-over by 0, 1 and 2 (more as 2), the reads that could not tell counted apart (`not
   known`, its words after the others'), the waits and their mean, the 10 s clause word for word,

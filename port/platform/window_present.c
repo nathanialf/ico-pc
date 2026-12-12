@@ -123,6 +123,9 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
         /* OpenGL's swap: its wait the GPU's on the picture before, which
            the slot ahead plans (pace_policy.h PaceRtAsk.presentGpu) */
         q->presentGpu = rt_present_gpu();
+        /* the pipe's newer GPU end pulled back on OpenGL and OpenGL ES alone
+           (pace_policy.h PaceRtAsk.backendGl), not switched by the above */
+        q->backendGl = rhi_backend_is_gl(rhi_backend());
         if (q->slotAhead) {
             q->gpuTypNs = pace_rt_typ_ns(&s_pres.stepEst.gpuTyp);
             q->gpuLongNs = s_pres.stepEst.gpuLongNs;

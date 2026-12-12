@@ -1060,6 +1060,11 @@ runs. Two rules keep its plan on the clock:
   interval 1 and 0 alike; in play the lead fell by 2.5 s a 10 s block (the clock less 300 pictures
   of 25 ms), as the posts kept starting at it. The 10 s line gains `; the newer GPU end pulled back
   to the job's end and the GPU's longest picture lately in N asks (X ms on average)`.
+  The pull-back is taken on OpenGL and OpenGL ES alone (`PaceRtAsk.backendGl`, set from
+  `rhi_backend_is_gl`, apart from the swap reading below and from its release candidate's switch).
+  Direct3D 11 (its immediate context single-threaded) and Vulkan with the submit thread off
+  (`ICO_RD_SUBMIT_THREAD=0`, or a failed thread start) have the same shape, no submit thread and
+  the slot ahead on, and keep the newer end as before: their pacing is unchanged.
 - The swap's wait is read as the GPU's on the picture before (`PaceRtAsk.presentGpu`,
   `pace_rt_present_planned`), the wait the slot ahead's plan holds already, not as the presents
   behind (`PACE_RT_BEHIND`, and the fence before in `pace_rt_pipe_behind`). In play the phone's
@@ -1087,7 +1092,11 @@ runs the phone's own first-room play times (G 21.9 ms, C 14.6 and 15.6 ms, the c
 ms, the swap returning at the picture before's GPU end): at least 0.95 of 45.7 a second (44.9 and
 44.7), and the rule the phone ran (the swap's wait as the presents behind) under it (38.2 and
 40.8; the phone showed 36.6 to 39.4). The swap's wait reading is an assumption about the driver
-(the model's): the phone's run checks it.
+(the model's): the phone's run checks it. `testOtherBackends` runs `testPhoneGl`'s cells on a
+backend not OpenGL's (no submit thread, the slot ahead on, `backendGl` and `presentGpu` false):
+the pipe's GPU ends after every idle ask and post, the presents and the rates are exactly those
+of the pacing before the pull-back, and the pull-back applied there (the sabotage) differs in
+every cell.
 
 **Vsync off, uncapped.** With vsync off and the frame rate uncapped (the timer path, no FIFO lock,
 the render thread on: `pace_rt_as_made`) the pictures go as they are made, as on a PC with vsync

@@ -167,6 +167,11 @@ typedef struct Run {
        the picture before (1.00 real time): mean and deviation */
     unsigned onScreen[4];
     double speedMean, speedDev;
+    /* the pipe's GPU ends (PaceRtPipe.gpuDoneNs) after every idle ask and
+       every post, mixed into one sum (two runs alike pace alike), and the
+       idle asks whose newer end fell below main's (testOtherBackends) */
+    uint64_t pipeSum;
+    unsigned pulled;
 } Run;
 
 /* a cell's check, named: "FAIL <what>: <cell>" */
@@ -277,6 +282,16 @@ typedef struct Load {
     double pipeAheadMs;
     bool glBehind; /* the rule before: the swap's wait read as the presents behind
                       (PaceRtAsk.presentGpu false), printed beside */
+    /* testOtherBackends: gl's shape (no submit thread, the present inside
+       the render thread's job, the slot ahead on) on a backend not OpenGL's
+       (Direct3D 11, whose immediate context runs single-threaded, and
+       Vulkan with the submit thread off): PaceRtAsk.backendGl and
+       presentGpu false, as window_present.c's rt_ask sets them there */
+    bool otherBackend;
+    /* the idle ask's pace_rt_pipe_idle: 0 the ask as made; 1 main's, the
+       cap's own guard off (the ask passed with submitOn true, which main's
+       pace_rt_pipe_idle never read); 2 the sabotage, backendGl forced on */
+    unsigned idleArm;
 } Load;
 
 /* the wake overshoot's own generator (the cells' spreads keep theirs) */
@@ -313,7 +328,17 @@ typedef struct TimerModel {
     uint64_t deadline, P, refresh, presentEst, gpuNsMed;
     unsigned sinceClose, frameSteps;
     bool betweenWaited;
+    Run *r; /* the run's pipe sum and pull-backs (Run.pipeSum, pulled) */
 } TimerModel;
+
+/* the pipe's ends mixed into the run's sum (Run.pipeSum) */
+static void pipe_mix(Run *r, const PaceRtPipe *p)
+{
+    for (unsigned i = 0; i < 2; i++) {
+        r->pipeSum = (r->pipeSum ^ p->gpuDoneNs[i]) * 1099511628211ull;
+    }
+    r->pipeSum = (r->pipeSum ^ p->submitFreeNs) * 1099511628211ull;
+}
 
 static bool model_plan(void *u, uint64_t *sinceNs)
 {
@@ -356,7 +381,8 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
        OpenGL: none (Load.gl) */
     q.submitOn = !m->L->gl;
     q.submitNs = m->L->slotsOne ? pace_rt_typ_ns(m->tSub) : 0;
-    q.presentGpu = m->L->gl && !m->L->glBehind;
+    q.presentGpu = m->L->gl && !m->L->glBehind && !m->L->otherBackend;
+    q.backendGl = m->L->gl && !m->L->otherBackend;
     q.gpuNs = m->gpuHist->count != 0 ? pace_rt_fill_gpu_ns(m->gpuHist) : m->gpuNsMed;
     q.postGpuNs = m->L->keepBlind ? 0 : pace_rt_post_gpu_ns(m->keepNext, m->tKeep, q.gpuNs);
     q.paced = true;
@@ -372,7 +398,22 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
            where the render thread makes it (Load.gl) */
         const uint64_t before = m->L->gl ? m->last->subEnd : m->last->readsEnd;
 
-        (void)pace_rt_pipe_idle(m->pipe, &q, m->last->free, m->last->free > before + 200000ull);
+        const bool byFence = m->last->free > before + 200000ull;
+        PaceRtAsk qi = q;
+        PaceRtPipe mainPipe = *m->pipe;
+        PaceRtAsk qm = q;
+
+        /* main's idle beside it, for the pull-backs' count */
+        qm.submitOn = true;
+        (void)pace_rt_pipe_idle(&mainPipe, &qm, m->last->free, byFence);
+        if (m->L->idleArm == 1u) {
+            qi = qm;
+        } else if (m->L->idleArm == 2u) {
+            qi.backendGl = true;
+        }
+        (void)pace_rt_pipe_idle(m->pipe, &qi, m->last->free, byFence);
+        m->r->pulled += m->pipe->gpuDoneNs[1] < mainPipe.gpuDoneNs[1] ? 1u : 0u;
+        pipe_mix(m->r, m->pipe);
     }
     why = pace_rt_further_trace(&q, m->pipe, &tr);
     if (m->se->backoff != 0 && m->se->judgedFrame == 0) {
@@ -581,6 +622,7 @@ static Run run_timer(const Load *L)
             tm.sinceClose = sinceClose;
             tm.frameSteps = frameSteps;
             tm.betweenWaited = betweenWaited;
+            tm.r = &r;
             const PaceTimerIo io = {&tm, model_plan, model_further, model_allows, NULL};
             const PaceTimerIn in = {
                 .nowNs = t,
@@ -789,13 +831,15 @@ static Run run_timer(const Load *L)
                 q.refreshNs = refresh;
                 q.submitOn = !L->gl;
                 q.submitNs = L->slotsOne ? pace_rt_typ_ns(&tSub) : 0;
-                q.presentGpu = L->gl && !L->glBehind;
+                q.presentGpu = L->gl && !L->glBehind && !L->otherBackend;
+                q.backendGl = L->gl && !L->otherBackend;
                 /* rt_ask: the idle ask's slot ahead (window_present.c k_fill) */
                 q.slotAhead = !L->before && !L->slotsOne;
                 q.gpuNs = gpuHist.count != 0 ? pace_rt_fill_gpu_ns(&gpuHist) : gpuNsMed;
                 q.postGpuNs = L->keepBlind ? 0 : pace_rt_post_gpu_ns(p->keep, &tKeep, q.gpuNs);
                 pace_rt_pipe_post(
                     &pipe, pace_rt_pipe_reads_end(&pipe, t, &q, pace_rt_pipe_behind(&q)), &q);
+                pipe_mix(&r, &pipe);
             }
             nextPresent = gap ? pace_next_present(nextPresent, at, gap) : 0;
         }
@@ -867,11 +911,11 @@ static void testInBetween(void)
             for (int mode = 0; mode < 2; mode++) {
                 for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
                     for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
-                        Load L = {4.0,   0.3,   k_c[j],    0.1,   k_g[i], mode == 1, false,
-                                  70.0,  P,     tile == 1, 0.0,   0u,     0,         0.0,
-                                  false, false, false,     false, 0.0,    0.0,       0.0,
-                                  false, 0.0,   0.0,       0.0,   0.0,    false,     false,
-                                  0u,    0u,    false,     0u,    0.0,    false};
+                        Load L = {4.0,   0.3,       k_c[j], 0.1,   k_g[i], mode == 1, false, 70.0,
+                                  P,     tile == 1, 0.0,    0u,    0,      0.0,       false, false,
+                                  false, false,     0.0,    0.0,   0.0,    false,     0.0,   0.0,
+                                  0.0,   0.0,       false,  false, 0u,     0u,        false, 0u,
+                                  0.0,   false,     false,  0u};
                         const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
                         const double gap = tile ? 0.43 : 0.0;
                         const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
@@ -928,9 +972,9 @@ static void testDeckWaterfall(void)
 
     for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         const double most = most_frames(60.0, 14.7, 0.0, reads[i], 5.0, NTSC);
-        Load L = {5.0, 0.59, reads[i], 0.09,  14.7,  false, true,  70.0, NTSC, false, 0.0, 0u,
-                  0,   0.0,  false,    false, false, false, 0.0,   0.0,  0.0,  false, 0.0, 0.0,
-                  0.0, 0.0,  false,    false, 0u,    0u,    false, 0u,   0.0,  false};
+        Load L = {5.0, 0.59, reads[i], 0.09,  14.7,  false, true,  70.0, NTSC, false, 0.0,   0u,
+                  0,   0.0,  false,    false, false, false, 0.0,   0.0,  0.0,  false, 0.0,   0.0,
+                  0.0, 0.0,  false,    false, 0u,    0u,    false, 0u,   0.0,  false, false, 0u};
         Run before, now;
 
         s_rng = 777u;
@@ -950,9 +994,9 @@ static void testDeckWaterfall(void)
         /* reads of 25 ms, the closing step 5 ms: a picture more every eighth
            frame or so, (2P - S) / C a frame, where step by step it was the
            game's 30; the game's own rate kept */
-        Load L = {5.0, 0.59, 25.0,  0.09,  14.7,  false, true,  70.0, NTSC, false, 0.0, 0u,
-                  0,   0.0,  false, false, false, false, 0.0,   0.0,  0.0,  false, 0.0, 0.0,
-                  0.0, 0.0,  false, false, 0u,    0u,    false, 0u,   0.0,  false};
+        Load L = {5.0, 0.59, 25.0,  0.09,  14.7,  false, true,  70.0, NTSC, false, 0.0,   0u,
+                  0,   0.0,  false, false, false, false, 0.0,   0.0,  0.0,  false, 0.0,   0.0,
+                  0.0, 0.0,  false, false, 0u,    0u,    false, 0u,   0.0,  false, false, 0u};
         const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
         Run before, now;
 
@@ -1222,9 +1266,10 @@ static void testHitch(void)
 
     for (int mode = 0; mode < 2; mode++) {
         for (unsigned i = 0; i < 2; i++) {
-            Load L = {4.0, 0.3, 12.0,  0.1,   gs[i], mode == 1, false, 40.0, NTSC, false, 50.0, 2u,
-                      0,   0.0, false, false, false, false,     0.0,   0.0,  0.0,  false, 0.0,  0.0,
-                      0.0, 0.0, false, false, 0u,    0u,        false, 0u,   0.0,  false};
+            Load L = {4.0,   0.3,  12.0, 0.1,   gs[i], mode == 1, false, 40.0,  NTSC,
+                      false, 50.0, 2u,   0,     0.0,   false,     false, false, false,
+                      0.0,   0.0,  0.0,  false, 0.0,   0.0,       0.0,   0.0,   false,
+                      false, 0u,   0u,   false, 0u,    0.0,       false, false, 0u};
             char name[96];
             Run r;
 
@@ -1241,9 +1286,9 @@ static void testHitch(void)
         }
     }
     {
-        Load L = {4.0, 0.3, 12.0,  0.1,   30.0,  false, false, 40.0, NTSC, false, 25.0, 2u,
-                  0,   0.0, false, false, false, false, 0.0,   0.0,  0.0,  false, 0.0,  0.0,
-                  0.0, 0.0, false, false, 0u,    0u,    false, 0u,   0.0,  false};
+        Load L = {4.0, 0.3, 12.0,  0.1,   30.0,  false, false, 40.0, NTSC, false, 25.0,  2u,
+                  0,   0.0, false, false, false, false, 0.0,   0.0,  0.0,  false, 0.0,   0.0,
+                  0.0, 0.0, false, false, 0u,    0u,    false, 0u,   0.0,  false, false, 0u};
         const char *name = "a 25 ms hitch every other frame, Frame rate 60 G 30";
         Run r;
 
@@ -1296,7 +1341,7 @@ static Run phone_run_as(uint64_t P, uint64_t refresh, bool uncapped, double g, d
     Load L = {3.0,   0.3,     c,          0.1,     g,      false,    false, 40.0,      P,
               false, hitchMs, hitchEvery, refresh, wakeMs, uncapped, true,  wakeFixed, false,
               0.0,   0.0,     0.0,        false,   0.0,    0.0,      0.0,   0.0,       false,
-              false, 0u,      0u,         false,   0u,     0.0,      false};
+              false, 0u,      0u,         false,   0u,     0.0,      false, false,     0u};
 
     s_rng = 4242u;
     s_wake = 2025u;
@@ -1423,11 +1468,12 @@ static void testPhoneSlots(void)
         for (int mode = 0; mode < 2; mode++) {
             for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
                 for (unsigned j = 0; j < sizeof cs / sizeof cs[0]; j++) {
-                    Load L = {8.1,       0.3,  cs[j], 0.1,        gs[i],         false,       false,
-                              40.0,      NTSC, false, hitchMs[h], hitchEvery[h], 11111111ull, 0.25,
-                              mode == 1, true, false, true,       1.0,           0.0,         0.0,
-                              false,     0.0,  0.0,   0.0,        0.0,           false,       false,
-                              0u,        0u,   false, 0u,         0.0,           false};
+                    Load L = {8.1,         0.3,  cs[j],     0.1,   gs[i],      false,
+                              false,       40.0, NTSC,      false, hitchMs[h], hitchEvery[h],
+                              11111111ull, 0.25, mode == 1, true,  false,      true,
+                              1.0,         0.0,  0.0,       false, 0.0,        0.0,
+                              0.0,         0.0,  false,     false, 0u,         0u,
+                              false,       0u,   0.0,       false, false,      0u};
                     const double asked = mode == 1 ? 90.0 : 60.0;
                     const double most = asked < 1000.0 / gs[i] ? asked : 1000.0 / gs[i];
                     char name[192];
@@ -1505,11 +1551,12 @@ static void testPhoneKeep(void)
 
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
         for (int mode = 0; mode < 2; mode++) {
-            Load L = {k[i].closeMs, 0.3,  k[i].readsMs, 0.1,  k[i].gpuMs, false,       false,
-                      40.0,         NTSC, false,        0.0,  0u,         11111111ull, 0.25,
-                      mode == 1,    true, false,        true, 1.0,        k[i].share,  k[i].keepMs,
-                      false,        0.0,  0.0,          0.0,  0.0,        false,       false,
-                      0u,           0u,   false,        0u,   0.0,        false};
+            Load L = {k[i].closeMs, 0.3,        k[i].readsMs, 0.1,   k[i].gpuMs, false,
+                      false,        40.0,       NTSC,         false, 0.0,        0u,
+                      11111111ull,  0.25,       mode == 1,    true,  false,      true,
+                      1.0,          k[i].share, k[i].keepMs,  false, 0.0,        0.0,
+                      0.0,          0.0,        false,        false, 0u,         0u,
+                      false,        0u,         0.0,          false, false,      0u};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r;
@@ -1574,11 +1621,11 @@ static void testPhoneCutscene(void)
 
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
         for (int mode = 0; mode < 2; mode++) {
-            Load L = {7.0,       0.4,  14.0,  0.3,        21.9,         false,       false,
-                      40.0,      NTSC, false, 0.0,        0u,           11111111ull, 0.25,
-                      mode == 1, true, false, true,       1.0,          0.0,         0.0,
-                      false,     0.3,  0.35,  k[i].share, k[i].spikeMs, false,       false,
-                      0u,        0u,   false, 0u,         0.0,          false};
+            Load L = {7.0,        0.4,          14.0,  0.3,   21.9,        false, false,     40.0,
+                      NTSC,       false,        0.0,   0u,    11111111ull, 0.25,  mode == 1, true,
+                      false,      true,         1.0,   0.0,   0.0,         false, 0.3,       0.35,
+                      k[i].share, k[i].spikeMs, false, false, 0u,          0u,    false,     0u,
+                      0.0,        false,        false, 0u};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r, r0;
@@ -1922,6 +1969,96 @@ static void testPhoneGl(void)
     cell(under > 0, "the swap's wait read as the GPU's (the rule before caught)", "OpenGL ES");
 }
 
+/* No submit thread on a backend not OpenGL's (testOtherBackends): Direct3D
+   11 (its immediate context single-threaded, RhiLimits.singleThreadCommands)
+   and Vulkan with the submit thread off (ICO_RD_SUBMIT_THREAD=0, or its
+   start failed) make the present inside the render thread's job with the
+   slot ahead on, testPhoneGl's shape; they pace exactly as main paced
+   them: the pipe's newer GPU end is pulled back on OpenGL and OpenGL ES
+   alone (PaceRtAsk.backendGl, pace_rt_pipe_cap_ns) and the present's wait
+   is read as the presents behind (presentGpu false).  testPhoneGl's cells
+   (G 20, 22.2, 25 and 30 ms, C 12 and 17 ms, the swap returning at once
+   and at the picture before's GPU end, the pipe carried 50 s ahead and
+   not), each run twice: as the ask is made there, and with main's
+   pace_rt_pipe_idle (Load.idleArm 1).  Asserted: the pipe's GPU ends
+   after every idle ask and post (Run.pipeSum), the presents, the shown
+   and the game's rates exactly alike, and no newer end below main's.  The
+   sabotage, the cap applied there (idleArm 2), must pull ends back and
+   differ from main in every cell. */
+static Run other_run(double g, double c, unsigned swap, double aheadMs, unsigned arm)
+{
+    Load L;
+
+    memset(&L, 0, sizeof L);
+    L.closeMs = 6.5;
+    L.closeJ = 0.3;
+    L.readsMs = c;
+    L.readsJ = 0.1;
+    L.gpuMs = g;
+    L.seconds = 40.0;
+    L.period = NTSC;
+    L.refresh = 11111111ull;
+    L.wakeMs = 0.25;
+    L.grid = true;
+    L.gl = true;
+    L.otherBackend = true;
+    L.glSwap = swap;
+    L.pipeAheadMs = aheadMs;
+    L.idleArm = arm;
+    s_rng = 4242u;
+    s_wake = 2025u;
+    return run_timer(&L);
+}
+
+static void testOtherBackends(void)
+{
+    static const double gs[] = {20.0, 22.2, 25.0, 30.0};
+    static const double cs[] = {12.0, 17.0};
+    static const double ahead[] = {0.0, 50000.0};
+    unsigned caught = 0, cells = 0;
+
+    for (unsigned a = 0; a < 2; a++) {
+        for (unsigned w = 0; w < 2; w++) {
+            for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
+                for (unsigned j = 0; j < sizeof cs / sizeof cs[0]; j++) {
+                    const Run r = other_run(gs[i], cs[j], w, ahead[a], 0u);
+                    const Run m = other_run(gs[i], cs[j], w, ahead[a], 1u);
+                    const Run b = other_run(gs[i], cs[j], w, ahead[a], 2u);
+                    const bool sabotaged = b.pipeSum != m.pipeSum || b.shownFps != m.shownFps;
+                    char name[224];
+
+                    snprintf(name, sizeof name,
+                             "no submit thread, not OpenGL (Direct3D 11; Vulkan with the submit "
+                             "thread off), NTSC 90 Hz Frame rate 60 G %.1f C %.0f, the present "
+                             "%s, the pipe carried %.0f s ahead",
+                             gs[i], cs[j],
+                             w ? "returning at the picture before's GPU end" : "returning at once",
+                             ahead[a] / 1000.0);
+                    printf("%s: shown %5.1f a second (main %5.1f; the cap applied %5.1f), "
+                           "presented %u (main %u), the pipe's ends %s main's, %u newer ends "
+                           "below main's (the cap applied: %u)\n",
+                           name, r.shownFps, m.shownFps, b.shownFps, r.presents, m.presents,
+                           r.pipeSum == m.pipeSum ? "the same as" : "NOT the same as", r.pulled,
+                           b.pulled);
+                    cell(r.pipeSum == m.pipeSum && r.pulled == 0u, "the pipe's GPU ends as main's",
+                         name);
+                    cell(r.presents == m.presents && r.shown == m.shown &&
+                             r.shownFps == m.shownFps && r.gameFps == m.gameFps &&
+                             r.misses == m.misses && r.resyncs == m.resyncs,
+                         "the presents and the rates as main's", name);
+                    cells++;
+                    caught += sabotaged && b.pulled != 0u ? 1u : 0u;
+                }
+            }
+        }
+    }
+    printf("no submit thread, not OpenGL: the cap applied there differs from main in %u of %u "
+           "cells\n",
+           caught, cells);
+    cell(caught == cells, "the cap applied off OpenGL caught (the sabotage)",
+         "no submit thread, not OpenGL");
+}
+
 /* OpenGL ES on the phone's own play times (testPhoneEsPlay): the Pixel 4 XL
    under OpenGL ES in the first room in play with the lean entries on, its 10 s
    blocks' means: G 21.9 ms, the render thread's reads 15.6 ms of their own,
@@ -2001,7 +2138,7 @@ static void testPhoneJudder(void)
             Load L = {8.1,   0.3, 11.0, 0.1,          gs[i], false, false, 40.0,  NTSC,
                       false, 0.0, 0u,   refreshes[f], 0.25,  false, true,  false, true,
                       1.0,   0.0, 0.0,  false,        0.0,   0.0,   0.0,   0.0,   false,
-                      false, 0u,  0u,   false,        0u,    0.0,   false};
+                      false, 0u,  0u,   false,        0u,    0.0,   false, false, 0u};
             char name[160];
             Run r;
             unsigned all;
@@ -2032,6 +2169,7 @@ int main(void)
 {
     testPhoneJudder();
     testPhoneGl();
+    testOtherBackends();
     testPhoneEsPlay();
     testPhoneFade();
     testPhoneBackoff();
