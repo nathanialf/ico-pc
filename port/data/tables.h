@@ -67,4 +67,14 @@ const uint8_t *ico_tables_peek(const IcoTableSet *set, const uint8_t *elf, size_
 /* A record type's field by its C path ("dataFile"), NULL for none. */
 const IcoTableField *ico_tables_field(const IcoTableRecord *rec, const char *path);
 
+/* One record of a table as the disc's ELF holds it (the EE's bytes, not
+   decoded), the set's boot ELF read from vfs (a mount of the caller's own
+   when it runs beside the game) and the record taken with ico_tables_peek
+   (its row's CRC-32 checked): for the start-up screen's music
+   (port/audio/start_music.h).  The record's EE size (out holds at least
+   that many bytes), or -1 with a one-line reason in err.  Nothing global
+   is touched: any thread. */
+int ico_tables_ee_record_vfs(IcoVfs *vfs, const IcoTableSet *set, IcoTableId id, uint32_t index,
+                             uint8_t *out, size_t outsz, char *err, size_t errsz);
+
 #endif /* ICO_PORT_DATA_TABLES_H */

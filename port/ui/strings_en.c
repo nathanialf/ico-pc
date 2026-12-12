@@ -1005,4 +1005,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_START_CHECKING] = "Checking the disc image",
     [UI_STR_START_PREPARING] = "Preparing the game",
     [UI_STR_START_BACK] = "Press Back to stop",
+    [UI_STR_OPT_START_MUSIC] = ("Music while the game prepares"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("Soft music while the game gets ready. Tap or click the speaker at the top right, or press any button or M, to turn it off or on."),
 };

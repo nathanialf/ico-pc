@@ -2037,8 +2037,7 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   area's 4:3 width and 22 % of its height, centred in the safe area; the text block from just under
   the centre down to the bar, a line 5 % of the 4:3 height; a change's title line where the letters
   would be. A box at the top right of the safe area (6 % of its smaller side, at least 20 px) and its
-  hit rectangle (half its side bigger on each side) are reserved for a symbol; nothing is drawn
-  there by this component.
+  hit rectangle (half its side bigger on each side) hold the music's symbol (below).
 - **One bar for the start.** Segments in order: OpenGL's shaders (OpenGL builds; they join the plan
   when they begin, at 0), the blend and VU pre-pass self-tests (two steps), the pipeline set, and on
   Android the disc and game data and "Starting the game" (to the game's first frame). Each segment
@@ -2065,9 +2064,24 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   (the self-tests draw between the two self-tests only), the cancel handling (`allowCancel`), the
   touch layer switched off while the screen draws, and the lazy start (no counted set: its segment
   is skipped).
-- **Events.** `start_screen_set_listener` gets `START_EVENT_SHOWN` at a screen's first draw and
+- **Events.** `start_screen_set_listener` gets `START_EVENT_SHOWN` at a screen's first draw,
   `START_EVENT_HIDDEN` when it closes after one (the start at the game's first frame, a change at
-  its end).
+  its end), and `START_EVENT_GAME_NEXT` once a screen when every planned segment before the game's
+  is over (ended, skipped, or counted to its total: desktop at the pipeline set's last step,
+  Android when "Starting the game" begins), drawn yet or not (the start-up music's fade out,
+  [AUDIO.md](AUDIO.md#the-start-up-screens-music)).
+- **The music's symbol.** A speaker in the top-right box, only in the start's form and only while
+  the start-up music can play there (a disc known, sound on: [AUDIO.md](AUDIO.md#the-start-up-screens-music)):
+  On, the body and the cone with two sound arcs; Off, the body and the cone with a slash from the
+  top left to the bottom right and no arcs. Grey at 55 % of white (`START_SYMBOL_DIM`), white at a
+  toggle fading back over 600 ms (`START_SYMBOL_BRIGHT_MS`; `start_screen_symbol_level`). Both
+  drawers ask `start_screen_symbol` at each draw (its source, `start_screen_set_symbol_source`, is
+  `port/platform/start_music_host.c`; none: not drawn) and note the layout they drew
+  (`start_screen_note_layout`) for the taps and clicks. The renderer draws it with the flat shapes
+  the touch overlay uses (`start_symbol_draw.c` over `port/ui/ui_prims.c`; the arcs as arc bands,
+  Off's slash over a black band that cuts it out of the speaker); OpenGL's shaderless screen as
+  rectangles on a 16 x 16 grid (`start_symbol_rects`: the arcs as bars set back above and below,
+  the slash as a staircase of overlapping squares), each scaled to the level.
 - **The title letters** (`port/platform/start_letters.h`; `start_letters.c` the worker,
   `start_letters_pack.c`, `start_letters_disc.c`, `start_letters_parse.c`, `start_letters_draw.c`).
   Drawn from the disc at start, never shipped: a worker thread on a mount of its own (the archive
@@ -2129,10 +2143,12 @@ default (the record is another graphics API's)`) when the start opens, and at it
 (weight 8.00 s), data not run, game not run; drawn 31 times; the times written for the next start`
 (or `not written (the screen was not drawn: ...)`). Tests: `start_screen` (the maths, the record,
 the layouts at 4:3, 16:9, 20:9, portrait and with insets, the rectangles, the picture hand-over,
-the events, the fade's ramp) and `start_screen_present` (the renderer's drawer through
-`rd_present_blank` on lavapipe: the bar where the layout says, the word or the picture in the
-centre, a picture offered from another thread, the fade half way and at its end, a line, a
-change's title, nothing else lit); `start_letters` (synthetic model and placement files parsed, the
+the events (game next on desktop, on Android and after a skipped set), the fade's ramp, the symbol's pictures inside its box with On and Off different, its
+hit rectangle at several sizes, its source and brightness), `start_symbol_draw` (the renderer's
+symbol on the CPU) and `start_screen_present` (the renderer's drawer through `rd_present_blank` on
+lavapipe: the bar where the layout says, the word or the picture in the centre, a picture offered
+from another thread, the fade half way and at its end, a line, a change's title, nothing else
+lit); `start_letters` (synthetic model and placement files parsed, the
 picture's size, centring, edges, alpha and texture, the cache's rules) and `start_letters_disc_<disc>`
 (the whole read of that disc without the game's strip order: a picture, or a failure naming its
 step; the European disc must give one; 77 without the image). `rd_mesh_test <image> --only

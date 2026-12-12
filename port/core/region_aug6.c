@@ -222,7 +222,8 @@ const IcoRegionInfo ico_region_info_aug6 = {
             [ICO_AF_ALTAR_IDOL] = 10,      /* st13b.c:1447 */
         },
     .gflag_ckpt_spot = 347, /* script.c scpSekizouCheckPoint */
-    .gflag_count = 368,     /* ico2/script/src/gflag.c gFlag[46]: 368 flags (PAL 50 bytes, 400;
+    .save_music = 21,   /* layout_action.c la_mc_confirm_save_file_ntscaug6: openLayoutVoice(21) */
+    .gflag_count = 368, /* ico2/script/src/gflag.c gFlag[46]: 368 flags (PAL 50 bytes, 400;
                            credits_live.c asserts 400 on every disc: owed to the merge) */
 
     .credits_song = 47, /* adpcmFile[47] event/39_6.int, the ed6 request of

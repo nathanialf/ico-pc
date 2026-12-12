@@ -1640,6 +1640,9 @@ start_letters_disc_ntsc 0.01  # estimate: LETTERS, skipped without that disc ima
 start_letters_disc_aug6 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
 start_letters_disc_jun26 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
 start_letters_disc_cn 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
+start_music 0.01  # estimate: CPU only, synthetic streams and the state (0.01 s locally under asan)
+start_music_host 7.00  # estimate: 6.4 s locally under asan+UBSan (three real 1 s delays, fades, the cut, the early fade and the release over SDL's events with a fake output)
+start_symbol_draw 0.02  # estimate: CPU only, the symbol's triangles into a coverage grid (0.02 s locally under asan)
 startup_retry 0.02
 state_carry_check 2.40
 state_carry_image 0.07

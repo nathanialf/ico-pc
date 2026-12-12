@@ -19,5 +19,10 @@ const char *ui__gain_read_key(int opt);
 /* the row's gain set live to v; an Effects step also sets the voice gain
    while the config has no audio.voice */
 void ui__gain_set_live(int opt, double v);
+/* Music while the game prepares ([audio] start_music, On when missing;
+   port/audio/start_music.h): whether it is On, and the key turned over
+   (written only when the player steps the row) */
+int ui__start_music_on(void);
+void ui__start_music_toggle(void);
 
 #endif

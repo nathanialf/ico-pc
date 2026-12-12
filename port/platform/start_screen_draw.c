@@ -8,6 +8,7 @@
 
 #include "font.h" /* port/ui: the word, the title and the lines */
 #include "rd.h"
+#include "start_symbol_draw.h" /* the music's symbol */
 
 #define DRAW_RECTS_MAX 8
 
@@ -267,6 +268,9 @@ void start_screen_overlay(const struct RdOverlayCtx *ctx, void *user)
     s_lastN = start_screen_rects(&L, v->fraction, s_last, DRAW_RECTS_MAX);
     for (i = 0; i < s_lastN; i++) {
         emit_rect(&s_last[i]);
+    }
+    if (v->mode == START_MODE_START && v->symbolShown) {
+        start_symbol_draw(&L.symbol, v->symbolOn, v->symbolLevel, ctx->outW, ctx->outH);
     }
     s_lastPicture = 0;
     if (v->mode == START_MODE_START && s_pic.have && weight > 0.0) {

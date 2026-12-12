@@ -1,0 +1,510 @@
+/*
+ * port/audio/test/start_music_test.c
+ *
+ * The start-up screen's music without SDL, a thread or a disc
+ * (start_music.h), on synthetic .int streams made here:
+ *
+ *   track     an adpcmFile record read (path, loop start, pass, rate,
+ *             channels) and the records refused (not .int, 3 channels, a
+ *             rate out of range, a loop start past the pass)
+ *   decode    stereo and mono streams decoded sector by sector into stereo
+ *             frames (1792 a stereo sector, 3584 a mono one), each channel
+ *             its own; reads 16 sectors at a time, never past the pass
+ *   seam      at the pass's end on at the loop start, frame for frame (the
+ *             sector after the last is the loop start's), several times
+ *   blank     a sector with a loop-end block ends the pass there (a blank
+ *             tail), and a read error stops it for good (-1)
+ *   level     25 % of full scale times Master times Music, clamped; the gain
+ *             ramp over a chunk from its first to its last frame
+ *   state     shown before the disc is known (waits, then the delay from
+ *             the shown time), hidden during the fade in (fade out from
+ *             where the gain is, then done), toggled Off during the fade in
+ *             and On again mid-screen (no second delay), Off before it shows
+ *             (nothing plays, the symbol shows), no sound possible (no
+ *             symbol), hidden at gain 0 (done at once)
+ *   ending    the game's start next (start_music_state_ending) while it
+ *             plays: the fade out from where the gain is, then done for
+ *             good (a toggle On does not start it again, no symbol); before
+ *             the shown event: the screen stays silent; the release after
+ *             it (start_music_state_cut) has nothing to cut
+ *   cut       the release while it plays or fades: hidden, the gain to 0
+ *             over START_MUSIC_CUT_MS (not the fade's length), cut set;
+ *             while silent: done at once, nothing cut
+ *   order     host_loop.c releases the music (start_music_release_for_game)
+ *             before the game's ico_audio_host_init, and the release hook
+ *             runs once set
+ *
+ * Exit status 0 when every check passes.  Under 0.1 s.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../start_music.h"
+
+static int failures;
+
+#define CHECK(c)                                                                                   \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            failures++;                                                                            \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);                                    \
+        }                                                                                          \
+    } while (0)
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static void record(uint8_t rec[START_MUSIC_RECORD_BYTES], const char *path, uint32_t loopSectors,
+                   uint32_t sectors, uint32_t pitch, uint32_t channels)
+{
+    memset(rec, 0, START_MUSIC_RECORD_BYTES);
+    memcpy(rec, path, strlen(path));
+    put32(rec + 0x30, loopSectors);
+    put32(rec + 0x34, sectors);
+    put32(rec + 0x38, pitch);
+    put32(rec + 0x3C, channels);
+}
+
+/* --- synthetic streams ---------------------------------------------------------
+ * Every block filter 0, shift 0, all nibbles v: each sample v << 12 (signed
+ * nibble).  Sector s, channel 0: v = 1 + s % 6 (4096 .. 24576); channel 1:
+ * v = 9 + s % 6 (negative, -28672 .. -8192).  A sector marked blank has a
+ * loop-end flag in its first block. */
+
+#define MAX_SECTORS 64
+
+typedef struct Stream {
+    uint8_t data[MAX_SECTORS * START_MUSIC_SECTOR];
+    uint32_t sectors;
+    int channels;
+    int reads, failAt; /* failAt: the read of this sector fails (-1 none) */
+    uint64_t lastOff;
+    size_t lastN, maxN;
+} Stream;
+
+static int16_t value_of(uint32_t sector, int ch)
+{
+    const int v = ch == 0 ? 1 + (int)(sector % 6) : 9 + (int)(sector % 6);
+
+    return (int16_t)(uint16_t)(v << 12);
+}
+
+static void make_stream(Stream *s, uint32_t sectors, int channels, int blankFrom)
+{
+    uint32_t sec;
+
+    memset(s, 0, sizeof(*s));
+    s->sectors = sectors;
+    s->channels = channels;
+    s->failAt = -1;
+    for (sec = 0; sec < sectors; sec++) {
+        const uint32_t per = START_MUSIC_SECTOR / (uint32_t)channels;
+        int ch;
+
+        for (ch = 0; ch < channels; ch++) {
+            const int v = ch == 0 ? 1 + (int)(sec % 6) : 9 + (int)(sec % 6);
+            uint32_t b;
+
+            for (b = 0; b < per / ADPCM_BLOCK_BYTES; b++) {
+                uint8_t *blk =
+                    s->data + sec * START_MUSIC_SECTOR + (uint32_t)ch * per + b * ADPCM_BLOCK_BYTES;
+
+                blk[0] = 0x00;
+                blk[1] = (blankFrom >= 0 && sec >= (uint32_t)blankFrom && b == 0)
+                             ? ADPCM_FLAG_LOOP_END
+                             : 0;
+                memset(blk + 2, v | v << 4, ADPCM_BLOCK_BYTES - 2);
+            }
+        }
+    }
+}
+
+static int stream_read(void *user, uint64_t off, void *dst, size_t n)
+{
+    Stream *s = user;
+
+    s->reads++;
+    s->lastOff = off;
+    s->lastN = n;
+    if (n > s->maxN) {
+        s->maxN = n;
+    }
+    if (s->failAt >= 0 && off <= (uint64_t)s->failAt * START_MUSIC_SECTOR &&
+        off + n > (uint64_t)s->failAt * START_MUSIC_SECTOR) {
+        return -1;
+    }
+    if (off + n > (uint64_t)s->sectors * START_MUSIC_SECTOR) {
+        return -1;
+    }
+    memcpy(dst, s->data + off, n);
+    return 0;
+}
+
+static void track_of(StartMusicTrack *t, const Stream *s, uint32_t loopSectors, uint32_t pass)
+{
+    uint8_t rec[START_MUSIC_RECORD_BYTES];
+    char err[160];
+
+    record(rec, "sound/ICO_ADPCM/TEST.int", loopSectors, pass, 48000, (uint32_t)s->channels);
+    CHECK(start_music_track_parse(rec, 22, t, err, sizeof(err)) == 0);
+}
+
+/* --- the checks ---------------------------------------------------------------- */
+
+static void test_track(void)
+{
+    uint8_t rec[START_MUSIC_RECORD_BYTES];
+    StartMusicTrack t;
+    char err[160];
+
+    record(rec, "sound/ICO_ADPCM/BGM_SAVE.int", 3, 40, 48000, 2);
+    CHECK(start_music_track_parse(rec, 22, &t, err, sizeof(err)) == 0);
+    CHECK(strcmp(t.path, "sound/ICO_ADPCM/BGM_SAVE.int") == 0);
+    CHECK(strcmp(t.name, "BGM_SAVE.int") == 0);
+    CHECK(t.loopStart == 3 * START_MUSIC_SECTOR && t.pass == 40 * START_MUSIC_SECTOR);
+    CHECK(t.pitch == 48000 && t.channels == 2 && t.row == 22);
+
+    record(rec, "sound/ICO_ADPCM/BGM_SAVE.vb", 0, 40, 48000, 2);
+    CHECK(start_music_track_parse(rec, 22, &t, err, sizeof(err)) != 0);
+    CHECK(strstr(err, "no .int") != NULL);
+    record(rec, "A.int", 0, 40, 48000, 3);
+    CHECK(start_music_track_parse(rec, 22, &t, err, sizeof(err)) != 0);
+    record(rec, "A.int", 0, 40, 4000, 1);
+    CHECK(start_music_track_parse(rec, 22, &t, err, sizeof(err)) != 0);
+    record(rec, "A.int", 40, 40, 48000, 1);
+    CHECK(start_music_track_parse(rec, 22, &t, err, sizeof(err)) != 0);
+    record(rec, "A.int", 0, 0, 48000, 1);
+    CHECK(start_music_track_parse(rec, 22, &t, err, sizeof(err)) != 0);
+    /* a full 48-byte path, no terminator in the record */
+    memset(rec, 'a', 48);
+    memcpy(rec + 44, ".int", 4);
+    put32(rec + 0x30, 0);
+    put32(rec + 0x34, 4);
+    put32(rec + 0x38, 44100);
+    put32(rec + 0x3C, 1);
+    CHECK(start_music_track_parse(rec, 21, &t, err, sizeof(err)) == 0);
+    CHECK(strlen(t.path) == 48 && t.name == t.path);
+}
+
+/* frames of sector sec: every frame (left, right) of its values */
+static int sector_frames_are(const int16_t *f, int n, uint32_t sec, int channels)
+{
+    const int16_t l = value_of(sec, 0), r = channels == 2 ? value_of(sec, 1) : l;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (f[i * 2] != l || f[i * 2 + 1] != r) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void test_decode_and_seam(int channels)
+{
+    static Stream s;
+    static StartMusicDecoder d;
+    StartMusicTrack t;
+    const int per = (int)(START_MUSIC_SECTOR / (16u * (unsigned)channels) * 28u);
+    static int16_t out[3584 * 2 * 40];
+    uint32_t want[40];
+    int i, k;
+
+    CHECK(per == (channels == 2 ? 1792 : 3584));
+    make_stream(&s, 20, channels, -1);
+    track_of(&t, &s, 5, 20);
+    start_music_decoder_init(&d, &t, stream_read, &s);
+    /* 40 sectors: 0..19, then 5..19 and 5..14 */
+    for (i = 0; i < 40; i++) {
+        want[i] = i < 20 ? (uint32_t)i : 5u + (uint32_t)((i - 20) % 15);
+    }
+    /* in chunks that do not divide a sector */
+    for (k = 0; k < 40 * per;) {
+        const int n = 40 * per - k < 700 ? 40 * per - k : 700;
+
+        CHECK(start_music_decode(&d, out + (size_t)k * 2, n) == n);
+        k += n;
+    }
+    for (i = 0; i < 40; i++) {
+        if (!sector_frames_are(out + (size_t)i * per * 2, per, want[i], channels)) {
+            printf("FAIL: %d channel(s): sector %d of the output is not stream sector %u\n",
+                   channels, i, (unsigned)want[i]);
+            failures++;
+            break;
+        }
+    }
+    CHECK(d.loops == 2);
+    CHECK(d.frames == (uint64_t)40 * (uint64_t)per);
+    CHECK(s.maxN == 16u * START_MUSIC_SECTOR); /* 16 sectors a read */
+    CHECK(!d.blankSeen && !d.failed);
+}
+
+static void test_blank_and_error(void)
+{
+    static Stream s;
+    static StartMusicDecoder d;
+    StartMusicTrack t;
+    static int16_t out[1792 * 2 * 12];
+    int i;
+
+    /* sectors 8.. blank: the pass is 0..7, then 2..7 */
+    make_stream(&s, 12, 2, 8);
+    track_of(&t, &s, 2, 12);
+    start_music_decoder_init(&d, &t, stream_read, &s);
+    CHECK(start_music_decode(&d, out, 1792 * 12) == 1792 * 12);
+    for (i = 0; i < 12; i++) {
+        const uint32_t want = i < 8 ? (uint32_t)i : 2u + (uint32_t)(i - 8);
+
+        CHECK(sector_frames_are(out + (size_t)i * 1792 * 2, 1792, want, 2));
+    }
+    CHECK(d.blankSeen && d.loops >= 1);
+
+    /* a loop start that is blank too: nothing to play */
+    make_stream(&s, 6, 2, 0);
+    track_of(&t, &s, 0, 6);
+    start_music_decoder_init(&d, &t, stream_read, &s);
+    CHECK(start_music_decode(&d, out, 100) == -1 && d.failed);
+
+    /* a read error: -1, and -1 from then on */
+    make_stream(&s, 40, 2, -1);
+    s.failAt = 20;
+    track_of(&t, &s, 0, 40);
+    start_music_decoder_init(&d, &t, stream_read, &s);
+    CHECK(start_music_decode(&d, out, 1792 * 12) == 1792 * 12); /* sectors 0..15 read */
+    CHECK(start_music_decode(&d, out, 1792 * 12) == -1);
+    CHECK(d.failed);
+    i = s.reads;
+    CHECK(start_music_decode(&d, out, 10) == -1 && s.reads == i);
+}
+
+static void test_level(void)
+{
+    int16_t f[8] = {10000, -10000, 10000, -10000, 10000, -10000, 32767, -32768};
+
+    CHECK(fabs(start_music_level(1.0, 1.0) - 0.25) < 1e-12);
+    CHECK(fabs(start_music_level(0.5, 0.5) - 0.0625) < 1e-12);
+    CHECK(start_music_level(0.0, 1.0) == 0.0);
+    CHECK(fabs(start_music_level(3.0, -1.0)) < 1e-12);
+    CHECK(fabs(start_music_level(2.0, 1.0) - 0.25) < 1e-12);
+    start_music_apply_gain(f, 4, 0.0, 0.5);
+    CHECK(f[0] == 0 && f[1] == 0);
+    CHECK(f[6] == 16384 && f[7] == -16384);
+    CHECK(f[2] > 0 && f[2] < f[4]);
+}
+
+static void test_state(void)
+{
+    StartMusicState s;
+    double g;
+
+    /* shown before the disc is known: waiting; the disc at 400 ms; the
+       delay counts from the shown time */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_shown(&s, 0.0);
+    CHECK(s.phase == SM_WAIT && !start_music_state_streaming(&s));
+    CHECK(!start_music_state_symbol(&s)); /* no disc: no symbol */
+    start_music_state_disc(&s, 400.0);
+    CHECK(s.phase == SM_WAIT && start_music_state_symbol(&s));
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS - 1.0);
+    CHECK(s.phase == SM_WAIT);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    CHECK(s.phase == SM_FADE_IN && start_music_state_streaming(&s));
+    CHECK(start_music_state_gain(&s, START_MUSIC_DELAY_MS) == 0.0);
+    g = start_music_state_gain(&s, START_MUSIC_DELAY_MS + START_MUSIC_FADE_IN_MS / 2);
+    CHECK(fabs(g - 0.5) < 1e-9);
+    /* hidden during the fade in: fades out from where it is */
+    start_music_state_hidden(&s, START_MUSIC_DELAY_MS + START_MUSIC_FADE_IN_MS / 2);
+    CHECK(s.phase == SM_FADE_OUT);
+    g = start_music_state_gain(&s, START_MUSIC_DELAY_MS + START_MUSIC_FADE_IN_MS / 2 + 1.0);
+    CHECK(g < 0.5 && g > 0.4);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS + START_MUSIC_FADE_IN_MS / 2 +
+                                   START_MUSIC_FADE_OUT_MS);
+    CHECK(s.phase == SM_DONE && s.ended && !start_music_state_streaming(&s));
+    CHECK(!start_music_state_symbol(&s));
+
+    /* disc known first: the delay from the shown time */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 100.0);
+    start_music_state_tick(&s, 100.0 + START_MUSIC_DELAY_MS - 1.0);
+    CHECK(s.phase == SM_WAIT);
+    start_music_state_tick(&s, 100.0 + START_MUSIC_DELAY_MS);
+    CHECK(s.phase == SM_FADE_IN);
+    /* toggled Off during the fade in: fades out, then off (not done) */
+    CHECK(start_music_state_toggle(&s, 100.0 + START_MUSIC_DELAY_MS + 200.0) == 0);
+    CHECK(s.phase == SM_FADE_OUT && !s.setting);
+    start_music_state_tick(&s, 100.0 + START_MUSIC_DELAY_MS + 200.0 + START_MUSIC_FADE_OUT_MS);
+    CHECK(s.phase == SM_OFF && !s.ended && !start_music_state_streaming(&s));
+    CHECK(start_music_state_symbol(&s)); /* the symbol stays, Off */
+    /* On again mid-screen: no second delay */
+    CHECK(start_music_state_toggle(&s, 5000.0) == 1);
+    CHECK(s.phase == SM_FADE_IN && start_music_state_gain(&s, 5000.0) == 0.0);
+    start_music_state_tick(&s, 5000.0 + START_MUSIC_FADE_IN_MS);
+    CHECK(s.phase == SM_PLAY && start_music_state_gain(&s, 6500.0) == 1.0);
+    /* Off then On within the fade out: up again from where it was */
+    CHECK(start_music_state_toggle(&s, 7000.0) == 0);
+    CHECK(start_music_state_toggle(&s, 7000.0 + START_MUSIC_FADE_OUT_MS / 2) == 1);
+    g = start_music_state_gain(&s, 7000.0 + START_MUSIC_FADE_OUT_MS / 2);
+    CHECK(s.phase == SM_FADE_IN && g > 0.4 && g < 0.6);
+
+    /* toggled On before the delay ends: waits for it */
+    start_music_state_init(&s, 0, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    CHECK(s.phase == SM_OFF && start_music_state_symbol(&s));
+    start_music_state_tick(&s, 5000.0);
+    CHECK(s.phase == SM_OFF && start_music_state_gain(&s, 5000.0) == 0.0);
+    start_music_state_init(&s, 0, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    CHECK(start_music_state_toggle(&s, 300.0) == 1 && s.phase == SM_WAIT);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    CHECK(s.phase == SM_FADE_IN);
+
+    /* no sound possible: never streams, no symbol */
+    start_music_state_init(&s, 1, 0);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_tick(&s, 9000.0);
+    CHECK(!start_music_state_streaming(&s) && !start_music_state_symbol(&s));
+
+    /* hidden while waiting (gain 0): done at once */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_hidden(&s, 10.0);
+    CHECK(s.phase == SM_DONE && s.ended);
+    start_music_state_disc(&s, 20.0);
+    start_music_state_tick(&s, 9000.0);
+    CHECK(s.phase == SM_DONE && !start_music_state_streaming(&s));
+}
+
+static void test_ending_and_cut(void)
+{
+    StartMusicState s;
+    const double play = START_MUSIC_DELAY_MS + START_MUSIC_FADE_IN_MS; /* full gain from here */
+    double g;
+
+    /* the game's start next while it plays: a fade out of the full length */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    start_music_state_tick(&s, play + 100.0);
+    CHECK(s.phase == SM_PLAY);
+    start_music_state_ending(&s, play + 100.0);
+    CHECK(s.phase == SM_FADE_OUT && s.ending && !start_music_state_symbol(&s));
+    g = start_music_state_gain(&s, play + 100.0 + START_MUSIC_FADE_OUT_MS / 2);
+    CHECK(fabs(g - 0.5) < 1e-9);
+    start_music_state_tick(&s, play + 100.0 + START_MUSIC_FADE_OUT_MS);
+    CHECK(s.phase == SM_DONE && s.ended && !start_music_state_streaming(&s));
+    /* a toggle after it: the setting flips, nothing plays again */
+    CHECK(start_music_state_toggle(&s, play + 1000.0) == 0);
+    CHECK(start_music_state_toggle(&s, play + 1100.0) == 1);
+    start_music_state_tick(&s, play + 9000.0);
+    CHECK(s.phase == SM_DONE && !start_music_state_streaming(&s));
+    /* the release after it: nothing to cut */
+    CHECK(start_music_state_cut(&s, play + 9500.0) == 0);
+    CHECK(s.phase == SM_DONE && !s.cut && s.hidden);
+
+    /* the game's start next before the shown event: silent for good */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_ending(&s, 0.0);
+    CHECK(s.phase == SM_IDLE && s.ending);
+    start_music_state_shown(&s, 10.0);
+    start_music_state_tick(&s, 10.0 + START_MUSIC_DELAY_MS + 10.0);
+    CHECK(s.phase == SM_DONE && !start_music_state_streaming(&s) && !start_music_state_symbol(&s));
+
+    /* the release while it plays: cut over START_MUSIC_CUT_MS */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    start_music_state_tick(&s, play + 50.0);
+    CHECK(start_music_state_cut(&s, play + 50.0) == 1);
+    CHECK(s.cut && s.hidden && s.phase == SM_FADE_OUT);
+    g = start_music_state_gain(&s, play + 50.0 + START_MUSIC_CUT_MS / 2);
+    CHECK(fabs(g - 0.5) < 1e-9);
+    start_music_state_tick(&s, play + 50.0 + START_MUSIC_CUT_MS);
+    CHECK(s.phase == SM_DONE &&
+          start_music_state_gain(&s, play + 50.0 + START_MUSIC_CUT_MS) == 0.0);
+
+    /* the release during the early fade out: cut from where the gain is */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_disc(&s, 0.0);
+    start_music_state_shown(&s, 0.0);
+    start_music_state_tick(&s, START_MUSIC_DELAY_MS);
+    start_music_state_tick(&s, play);
+    start_music_state_ending(&s, play);
+    CHECK(start_music_state_cut(&s, play + START_MUSIC_FADE_OUT_MS / 2) == 1);
+    g = start_music_state_gain(&s, play + START_MUSIC_FADE_OUT_MS / 2);
+    CHECK(fabs(g - 0.5) < 1e-9);
+    start_music_state_tick(&s, play + START_MUSIC_FADE_OUT_MS / 2 + START_MUSIC_CUT_MS);
+    CHECK(s.phase == SM_DONE);
+
+    /* the release while waiting (silent): done at once */
+    start_music_state_init(&s, 1, 1);
+    start_music_state_shown(&s, 0.0);
+    CHECK(start_music_state_cut(&s, 10.0) == 0 && s.phase == SM_DONE && !s.cut);
+}
+
+static int s_hooked;
+
+static void hook(void)
+{
+    s_hooked++;
+}
+
+/* host_loop.c: the release before the game's audio opens */
+static void test_order(const char *host_loop)
+{
+    FILE *f = fopen(host_loop, "rb");
+    static char text[1 << 20];
+    size_t n;
+    const char *rel, *init;
+
+    start_music_release_for_game(); /* no hook: nothing */
+    start_music_set_release_hook(hook);
+    start_music_release_for_game();
+    CHECK(s_hooked == 1);
+    start_music_set_release_hook(NULL);
+    start_music_release_for_game();
+    CHECK(s_hooked == 1);
+
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = '\0';
+    rel = strstr(text, "start_music_release_for_game();");
+    init = strstr(text, "ico_audio_host_init();");
+    CHECK(rel != NULL && init != NULL && rel < init);
+    CHECK(rel != NULL && strstr(rel + 1, "start_music_release_for_game();") == NULL);
+}
+
+int main(int argc, char **argv)
+{
+    test_track();
+    test_decode_and_seam(2);
+    test_decode_and_seam(1);
+    test_blank_and_error();
+    test_level();
+    test_state();
+    test_ending_and_cut();
+    test_order(argc > 1 ? argv[1] : ICO_HOST_LOOP_SRC);
+    if (failures != 0) {
+        printf("start_music: %d failure(s)\n", failures);
+        return 1;
+    }
+    printf("start_music: all checks passed\n");
+    return 0;
+}

@@ -958,5 +958,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_START_CHECKING] = "Comprobando la imagen de disco",
         [UI_STR_START_PREPARING] = "Preparando el juego",
         [UI_STR_START_BACK] = "Pulsa Atrás para detener",
+        [UI_STR_OPT_START_MUSIC] = ("Música mientras el juego se prepara"),
+        [UI_STR_START_MUSIC_NOTE] =
+            ("Música suave mientras el juego se prepara. Toca el altavoz de arriba a la derecha o pulsa un botón o M para apagarla o encenderla."),
 };
 /* clang-format on */

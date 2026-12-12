@@ -1016,4 +1016,6 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_START_CHECKING] = NULL,   /* "Checking the disc image" */
     [UI_STR_START_PREPARING] = NULL,  /* "Preparing the game" */
     [UI_STR_START_BACK] = NULL,       /* "Press Back to stop" */
+    [UI_STR_OPT_START_MUSIC] = NULL,  /* "" */
+    [UI_STR_START_MUSIC_NOTE] = NULL, /* "" */
 };

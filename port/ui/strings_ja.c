@@ -943,4 +943,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_START_CHECKING] = "ディスクイメージを確認しています",
     [UI_STR_START_PREPARING] = "ゲームを準備しています",
     [UI_STR_START_BACK] = "戻るボタンで中止します",
+    [UI_STR_OPT_START_MUSIC] = ("起動中の音楽"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("ゲームの起動中に音楽を小さく流します。右上のスピーカーをタップするか、ボタンかMキーを押すと、オン・オフを切り替えます。"),
 };

@@ -128,12 +128,11 @@ static void testBuild(void)
         UI_STR_OPT_PRESET,      UI_STR_OPT_RESOLUTION, UI_STR_OPT_ASPECT,
         UI_STR_OPT_WINDOW_MODE, UI_STR_OPT_VSYNC,      UI_STR_OPT_FRAMERATE,
         UI_STR_OPT_SHOW_FPS,    UI_STR_OPT_VIDEO_MODE, UI_STR_BACK};
-    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS, UI_OPT_VOICE,
-                                    UI_OPT_OUTPUT, UI_OPT_DEVICE, UI_OPT_BACK};
+    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS,     UI_OPT_VOICE,
+                                    UI_OPT_OUTPUT, UI_OPT_DEVICE, UI_OPT_START_MUSIC, UI_OPT_BACK};
     static const int audioStrs[] = {
-        UI_STR_OPT_VOLUME,    UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL,
-        UI_STR_OPT_VOICE_VOL, UI_STR_OPT_OUTPUT,    UI_STR_OPT_DEVICE,
-        UI_STR_BACK};
+        UI_STR_OPT_VOLUME, UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL, UI_STR_OPT_VOICE_VOL,
+        UI_STR_OPT_OUTPUT, UI_STR_OPT_DEVICE,    UI_STR_OPT_START_MUSIC, UI_STR_BACK};
     static const int ctlOpts[] = {UI_OPT_LINK,
                                   UI_OPT_BUTTON_CONFIG,
                                   UI_OPT_VIBRATION,
@@ -285,7 +284,7 @@ static void testBuild(void)
     }
     CHECK(labelsAre(UI_PAGE_DISPLAY, dispOpts, dispStrs, 9),
           "display rows (Frame rate without a framerate key)");
-    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 7), "audio rows");
+    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 8), "audio rows");
     CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 22),
           "controls rows (Light bar and Trigger stages among them, hidden without such a pad)");
     CHECK(labelsAre(UI_PAGE_TOUCH, touchOpts, touchStrs, 9), "touch screen rows");
@@ -2695,6 +2694,47 @@ static void outputOnDisk(char *out, size_t n)
     ico_toml_free(t);
 }
 
+/* Music while the game prepares ([audio] start_music, port/audio/start_music.h):
+   a value box, On with no key and none written until stepped, Off and On
+   again, the key on disk, a file's false read back as Off */
+static void testStartMusicRow(void)
+{
+    int row = ui_settings_row_of(UI_PAGE_AUDIO, UI_OPT_START_MUSIC);
+    int labels[16], values[16], has = 0;
+    int n = ui_settings_page_rows(UI_PAGE_AUDIO, labels, NULL, values, 16);
+    char p[1024];
+    IcoToml *t;
+
+    for (int i = 0; i < n; i++) {
+        has |= labels[i] == row && values[i] >= 0;
+    }
+    CHECK(row >= 0 && has, "Music while the game prepares has a value box");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "On") == 0 &&
+              ico_config_get_string("audio.start_music", NULL) == NULL,
+          "start music: On with no key, none written (%s)",
+          ui_settings_value_text(UI_OPT_START_MUSIC));
+    ui_settings_step(UI_OPT_START_MUSIC, 1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "Off") == 0 &&
+              ico_config_get_bool("audio.start_music", 1) == 0,
+          "start music: stepped Off");
+    ico_config_save();
+    path(p, sizeof(p), "settings_test.toml");
+    t = ico_toml_load(p);
+    CHECK(t != NULL && ico_toml_get(t, "audio.start_music") != NULL &&
+              strcmp(ico_toml_get(t, "audio.start_music"), "false") == 0,
+          "start music: false on disk");
+    ico_toml_free(t);
+    ui_settings_step(UI_OPT_START_MUSIC, -1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "On") == 0 &&
+              ico_config_get_bool("audio.start_music", 0) == 1,
+          "start music: stepped On again");
+    useConfig("version = 1\n[audio]\nstart_music = false\n");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "Off") == 0,
+          "start music: a file's false is Off");
+    useConfig("version = 1\n");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "On") == 0, "start music: On again");
+}
+
 static void testAudio(void)
 {
     char p[1100];
@@ -2719,6 +2759,7 @@ static void testAudio(void)
         }
         CHECK(row >= 0 && has, "audio opt %d has a value box", o);
     }
+    testStartMusicRow();
 
     /* music and effects: 0 % to 100 % in tens, live */
     CHECK(strcmp(ui_settings_value_text(UI_OPT_MUSIC), "100 %") == 0, "music 100 %% (%s)",
