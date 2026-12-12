@@ -951,4 +951,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_REMAP_ACH_PAGE] = ("Página de logros"),
         [UI_STR_GRAPHICS_RESTART_REFUSED] =
             ("Cambiar el renderizador reinicia el juego y este momento no se puede guardar. Cámbialo desde la pantalla de título."),
+        [UI_STR_OPT_START_MUSIC] = ("Música mientras el juego se prepara"),
+        [UI_STR_START_MUSIC_NOTE] =
+            ("Música suave mientras el juego se prepara. Toca el altavoz de arriba a la derecha o pulsa un botón o M para apagarla o encenderla."),
 };

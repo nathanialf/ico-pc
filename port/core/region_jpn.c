@@ -172,6 +172,7 @@ const IcoRegionInfo ico_region_info_jpn = {
             [ICO_AF_ALTAR_IDOL] = 10,      /* st13b.c:1447 actSt13bSekizoChk */
         },
     .gflag_ckpt_spot = 381, /* script.c scpSekizouCheckPoint */
+    .save_music = 22,       /* layout_action.c la_mc_confirm_save_file: openLayoutVoice(0x16) */
     .gflag_count = 400,     /* gflag.c is not overlaid */
 
     .credits_song = 47, /* adpcmFile[47] event/39_8.int, the table as PAL */

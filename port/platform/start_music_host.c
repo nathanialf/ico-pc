@@ -1,0 +1,880 @@
+/*
+ * port/platform/start_music_host.c
+ *
+ * The start-up screen's music, the program's side (start_music_host.h).
+ */
+#include "start_music_host.h"
+
+#include <SDL3/SDL.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "start_screen.h"
+
+/* --- SDL's output --------------------------------------------------------------- */
+
+static int sdl_up(void)
+{
+    return SDL_InitSubSystem(SDL_INIT_AUDIO) ? 0 : -1;
+}
+
+static void sdl_down(void)
+{
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+static SDL_AudioDeviceID sdl_find(const char *name)
+{
+    SDL_AudioDeviceID found = 0;
+    SDL_AudioDeviceID *ids;
+    int i, n = 0;
+
+    ids = SDL_GetAudioPlaybackDevices(&n);
+    for (i = 0; ids != NULL && i < n && found == 0; i++) {
+        const char *s = SDL_GetAudioDeviceName(ids[i]);
+
+        if (s != NULL && strcmp(s, name) == 0) {
+            found = ids[i];
+        }
+    }
+    SDL_free(ids);
+    return found;
+}
+
+static void *sdl_open(int rate, const char *device)
+{
+    SDL_AudioSpec spec;
+    SDL_AudioDeviceID id = 0;
+    SDL_AudioStream *s = NULL;
+
+    memset(&spec, 0, sizeof(spec));
+    spec.format = SDL_AUDIO_S16LE;
+    spec.channels = 2;
+    spec.freq = rate;
+    if (device != NULL && device[0] != '\0') {
+        id = sdl_find(device);
+    }
+    if (id != 0) {
+        s = SDL_OpenAudioDeviceStream(id, &spec, NULL, NULL);
+    }
+    if (s == NULL) {
+        s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    }
+    if (s != NULL) {
+        SDL_ResumeAudioStreamDevice(s);
+    }
+    return s;
+}
+
+static int sdl_queued(void *s)
+{
+    const int b = SDL_GetAudioStreamQueued((SDL_AudioStream *)s);
+
+    return b > 0 ? b / 4 : 0;
+}
+
+static int sdl_put(void *s, const int16_t *frames, int n)
+{
+    return SDL_PutAudioStreamData((SDL_AudioStream *)s, frames, n * 4) ? 0 : -1;
+}
+
+static void sdl_close(void *s)
+{
+    SDL_DestroyAudioStream((SDL_AudioStream *)s);
+}
+
+static const StartMusicOutput k_sdl_output = {sdl_up,     sdl_down, sdl_open,
+                                              sdl_queued, sdl_put,  sdl_close};
+
+/* --- the state ------------------------------------------------------------------- */
+
+/* what made a toggle, for its line */
+enum { TOG_KEY = 1, TOG_CLICK, TOG_TAP, TOG_PAD };
+
+static const char *const k_tog_words[] = {"", "the M key", "a click on the symbol",
+                                          "a tap on the symbol", "a gamepad button"};
+
+#define HELD_MAX 16
+
+static struct {
+    int installed, released, stateInited;
+    SDL_Window *win;
+    StartMusicWiring w;
+    const StartMusicOutput *out;
+    SDL_Mutex *m;
+    SDL_Condition *cv;
+    /* under m: the state, the worker's flags, what the worker reports */
+    StartMusicState st;
+    int workerDone, workerQuit, streamOpen;
+    double playedS;
+    int stopLogged; /* the session's stop line is out */
+    int failed;     /* a read error or no device: not tried again this start */
+    int sessions;   /* streams opened */
+    char lastStop[96], lastStart[256];
+    /* main thread */
+    SDL_Thread *worker;
+    int audioUp;
+    int toggles;
+    double toggledAt;
+    int noDiscLogged;
+    /* the filter's, under lock (it runs on whichever thread SDL adds an
+       event on) */
+    SDL_SpinLock lock;
+    int filterOn;
+    int active; /* the symbol shows: the toggle's events are taken */
+    StartRectI hit;
+    float sx, sy; /* pixels per window point (mouse) */
+    float pw, ph; /* the surface in pixels (touch) */
+    SDL_FingerID fingers[START_MUSIC_FINGERS_MAX];
+    int nFingers;
+    unsigned mouseHeld;
+    int keyHeld;
+
+    struct {
+        SDL_JoystickID id;
+        Uint8 button;
+    } held[HELD_MAX];
+
+    int nHeld;
+    SDL_JoystickID padIds[START_MUSIC_PADS_MAX];
+    int nPads;
+    int ownPads; /* the pads are this file's: their other events dropped */
+    /* main thread: the gamepads opened for the toggle */
+    SDL_Gamepad *pads[START_MUSIC_PADS_MAX];
+    int padsHanded;
+    /* atomics: toggles the filter took, and the kind of the last */
+    int pending, pendingKind;
+} s_m;
+
+static double now_ms(void)
+{
+    return (double)SDL_GetTicksNS() / 1e6;
+}
+
+/* a stop line, once a session */
+static void stop_line(const char *why)
+{
+    char text[96];
+    double played;
+
+    SDL_LockMutex(s_m.m);
+    if (s_m.stopLogged || s_m.sessions == 0) {
+        SDL_UnlockMutex(s_m.m);
+        return;
+    }
+    s_m.stopLogged = 1;
+    played = s_m.playedS;
+    snprintf(text, sizeof(text), "%s", why);
+    snprintf(s_m.lastStop, sizeof(s_m.lastStop), "%s", why);
+    SDL_UnlockMutex(s_m.m);
+    fprintf(stderr, "audio: start-up music stopped (%s); played %.1f s\n", text, played);
+}
+
+/* a session's failure before or without a stream (a read error, no device) */
+static void fail_line(const char *why)
+{
+    SDL_LockMutex(s_m.m);
+    s_m.failed = 1;
+    snprintf(s_m.lastStop, sizeof(s_m.lastStop), "%s", why);
+    SDL_UnlockMutex(s_m.m);
+    fprintf(stderr, "audio: start-up music stopped (%s); played 0.0 s\n", why);
+}
+
+/* --- the worker ------------------------------------------------------------------- */
+
+/* the seconds one sector of the track plays */
+static double sector_s(const StartMusicTrack *t)
+{
+    return (double)(START_MUSIC_SECTOR / (ADPCM_BLOCK_BYTES * (unsigned)t->channels)) *
+           ADPCM_BLOCK_SAMPLES / (double)t->pitch;
+}
+
+static int SDLCALL worker_main(void *arg)
+{
+    StartMusicTrack t;
+    StartMusicReadFn read = NULL;
+    void *user = NULL, *stream = NULL;
+    const char *what = "";
+    char why[200];
+    StartMusicDecoder *d = NULL;
+    int16_t chunk[START_MUSIC_CHUNK_FRAMES * 2];
+    double level;
+    uint64_t frames = 0;
+
+    (void)arg;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    why[0] = '\0';
+    if (s_m.w.source == NULL ||
+        s_m.w.source->open(&t, &read, &user, &what, why, sizeof(why)) != 0) {
+        char line[240];
+
+        snprintf(line, sizeof(line), "read error: %s", why[0] != '\0' ? why : "no source");
+        fail_line(line);
+        goto end;
+    }
+    d = malloc(sizeof(*d));
+    if (d == NULL) {
+        fail_line("read error: out of memory");
+        goto end;
+    }
+    start_music_decoder_init(d, &t, read, user);
+    level = start_music_level(s_m.w.master, s_m.w.music);
+    for (;;) {
+        const double now = now_ms();
+        int streaming, phase, quit;
+
+        SDL_LockMutex(s_m.m);
+        start_music_state_tick(&s_m.st, now);
+        streaming = start_music_state_streaming(&s_m.st);
+        phase = s_m.st.phase;
+        quit = s_m.workerQuit;
+        SDL_UnlockMutex(s_m.m);
+        if (quit) {
+            break;
+        }
+        if (stream == NULL && streaming && phase != SM_FADE_OUT) {
+            /* opened under the lock: a release that has given up on this
+               worker (workerQuit) has quit SDL's audio, so no open after */
+            SDL_LockMutex(s_m.m);
+            if (!s_m.workerQuit) {
+                stream = s_m.out->open(t.pitch, s_m.w.device);
+            }
+            quit = s_m.workerQuit;
+            SDL_UnlockMutex(s_m.m);
+            if (quit) {
+                break;
+            }
+            if (stream == NULL) {
+                fail_line("no audio device");
+                break;
+            }
+            frames = 0;
+            SDL_LockMutex(s_m.m);
+            s_m.streamOpen = 1;
+            s_m.sessions++;
+            s_m.stopLogged = 0;
+            s_m.playedS = 0.0;
+            snprintf(s_m.lastStart, sizeof(s_m.lastStart),
+                     "%s (adpcmFile row %d of %s), %d Hz, %d channel%s, looping from %.1f s to "
+                     "%.1f s (sectors %u to %u), level %.1f %% of full scale (%.0f %% at Master "
+                     "%.0f %% and Music %.0f %%)",
+                     t.path, t.row, what, t.pitch, t.channels, t.channels == 1 ? "" : "s",
+                     (double)(t.loopStart / START_MUSIC_SECTOR) * sector_s(&t),
+                     (double)(t.pass / START_MUSIC_SECTOR) * sector_s(&t),
+                     (unsigned)(t.loopStart / START_MUSIC_SECTOR),
+                     (unsigned)(t.pass / START_MUSIC_SECTOR), level * 100.0,
+                     START_MUSIC_LEVEL * 100.0, s_m.w.master * 100.0, s_m.w.music * 100.0);
+            SDL_UnlockMutex(s_m.m);
+            fprintf(stderr, "audio: start-up music: %s\n", s_m.lastStart);
+        }
+        if (stream != NULL) {
+            const int target = t.pitch * START_MUSIC_QUEUE_MS / 1000;
+            int q = s_m.out->queued(stream);
+
+            while (streaming && q < target) {
+                const double t0 = now + (double)q * 1000.0 / t.pitch;
+                const double t1 = t0 + (double)START_MUSIC_CHUNK_FRAMES * 1000.0 / t.pitch;
+                double g0, g1;
+
+                SDL_LockMutex(s_m.m);
+                g0 = start_music_state_gain(&s_m.st, t0);
+                g1 = start_music_state_gain(&s_m.st, t1);
+                SDL_UnlockMutex(s_m.m);
+                if (start_music_decode(d, chunk, START_MUSIC_CHUNK_FRAMES) < 0) {
+                    stop_line("read error: the stream could not be read on");
+                    SDL_LockMutex(s_m.m);
+                    s_m.failed = 1;
+                    SDL_UnlockMutex(s_m.m);
+                    goto end;
+                }
+                start_music_apply_gain(chunk, START_MUSIC_CHUNK_FRAMES, level * g0, level * g1);
+                if (s_m.out->put(stream, chunk, START_MUSIC_CHUNK_FRAMES) != 0) {
+                    stop_line("no audio device: the stream refused the music");
+                    SDL_LockMutex(s_m.m);
+                    s_m.failed = 1;
+                    SDL_UnlockMutex(s_m.m);
+                    goto end;
+                }
+                q += START_MUSIC_CHUNK_FRAMES;
+                frames += START_MUSIC_CHUNK_FRAMES;
+                SDL_LockMutex(s_m.m);
+                s_m.playedS = (double)frames / t.pitch;
+                SDL_UnlockMutex(s_m.m);
+            }
+            if (!streaming && q <= 0) {
+                /* the fade has played: the stream closed */
+                s_m.out->close(stream);
+                stream = NULL;
+                SDL_LockMutex(s_m.m);
+                s_m.streamOpen = 0;
+                SDL_UnlockMutex(s_m.m);
+                if (phase == SM_OFF) {
+                    stop_line("turned off");
+                }
+                break;
+            }
+        } else if (!streaming && (phase == SM_OFF || phase == SM_DONE)) {
+            break;
+        }
+        SDL_LockMutex(s_m.m);
+        if (!s_m.workerQuit) {
+            SDL_WaitConditionTimeout(s_m.cv, s_m.m, 10);
+        }
+        SDL_UnlockMutex(s_m.m);
+    }
+end:
+    if (stream != NULL) {
+        s_m.out->close(stream);
+        SDL_LockMutex(s_m.m);
+        s_m.streamOpen = 0;
+        SDL_UnlockMutex(s_m.m);
+    }
+    if (user != NULL && s_m.w.source != NULL && s_m.w.source->close != NULL) {
+        s_m.w.source->close(user);
+    }
+    free(d);
+    SDL_LockMutex(s_m.m);
+    s_m.workerDone = 1;
+    SDL_BroadcastCondition(s_m.cv);
+    SDL_UnlockMutex(s_m.m);
+    return 0;
+}
+
+/* the worker joined once it has ended (main thread) */
+static void reap_worker(void)
+{
+    int done;
+
+    if (s_m.worker == NULL) {
+        return;
+    }
+    SDL_LockMutex(s_m.m);
+    done = s_m.workerDone;
+    SDL_UnlockMutex(s_m.m);
+    if (done) {
+        SDL_WaitThread(s_m.worker, NULL);
+        s_m.worker = NULL;
+    }
+}
+
+/* the worker started when the music may play (main thread) */
+static void start_worker(void)
+{
+    int want;
+
+    reap_worker();
+    if (s_m.worker != NULL || s_m.released) {
+        return;
+    }
+    SDL_LockMutex(s_m.m);
+    want = s_m.st.setting && s_m.st.discKnown && s_m.st.possible && s_m.st.shown &&
+           !s_m.st.hidden && !s_m.failed;
+    SDL_UnlockMutex(s_m.m);
+    if (!want) {
+        return;
+    }
+    if (!s_m.audioUp) {
+        if (s_m.out->up() != 0) {
+            fprintf(stderr, "audio: start-up music: no sound (%s)\n", SDL_GetError());
+            SDL_LockMutex(s_m.m);
+            s_m.st.possible = 0;
+            SDL_UnlockMutex(s_m.m);
+            return;
+        }
+        s_m.audioUp = 1;
+    }
+    SDL_LockMutex(s_m.m);
+    s_m.workerDone = 0;
+    s_m.workerQuit = 0;
+    SDL_UnlockMutex(s_m.m);
+    s_m.worker = SDL_CreateThread(worker_main, "ico-start-music", NULL);
+    if (s_m.worker == NULL) {
+        fprintf(stderr, "audio: start-up music: no thread (%s)\n", SDL_GetError());
+    }
+}
+
+/* --- the events -------------------------------------------------------------------- */
+
+static int hit_px(float x, float y)
+{
+    const StartRectI *r = &s_m.hit;
+
+    return r->w > 0 && r->h > 0 && x >= (float)r->x && y >= (float)r->y &&
+           x < (float)(r->x + r->w) && y < (float)(r->y + r->h);
+}
+
+static int own_pad(SDL_JoystickID id)
+{
+    int i;
+
+    for (i = 0; s_m.ownPads && i < s_m.nPads; i++) {
+        if (s_m.padIds[i] == id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int held_take(SDL_JoystickID id, Uint8 button)
+{
+    int i;
+
+    for (i = 0; i < s_m.nHeld; i++) {
+        if (s_m.held[i].id == id && s_m.held[i].button == button) {
+            s_m.held[i] = s_m.held[--s_m.nHeld];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int finger_index(SDL_FingerID f)
+{
+    int i;
+
+    for (i = 0; i < s_m.nFingers; i++) {
+        if (s_m.fingers[i] == f) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* SDL's filter: false takes the event out (start_music_host.h, the
+   events); any thread */
+static bool SDLCALL filter(void *user, SDL_Event *e)
+{
+    bool keep = true;
+    int kind = 0, i;
+
+    (void)user;
+    SDL_LockSpinlock(&s_m.lock);
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+        if (s_m.active && e->key.key == SDLK_M && !e->key.repeat &&
+            (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) == 0) {
+            s_m.keyHeld = 1;
+            kind = TOG_KEY;
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_KEY_UP:
+        if (s_m.keyHeld && e->key.key == SDLK_M) {
+            s_m.keyHeld = 0;
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (s_m.active && e->button.which != SDL_TOUCH_MOUSEID && e->button.button < 32 &&
+            hit_px(e->button.x * s_m.sx, e->button.y * s_m.sy)) {
+            s_m.mouseHeld |= 1u << e->button.button;
+            kind = TOG_CLICK;
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (e->button.button < 32 && (s_m.mouseHeld & (1u << e->button.button)) &&
+            e->button.which != SDL_TOUCH_MOUSEID) {
+            s_m.mouseHeld &= ~(1u << e->button.button);
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_FINGER_DOWN:
+        if (s_m.active && e->tfinger.touchID != SDL_MOUSE_TOUCHID &&
+            s_m.nFingers < START_MUSIC_FINGERS_MAX &&
+            hit_px(e->tfinger.x * s_m.pw, e->tfinger.y * s_m.ph)) {
+            s_m.fingers[s_m.nFingers++] = e->tfinger.fingerID;
+            kind = TOG_TAP;
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_FINGER_MOTION:
+        if (finger_index(e->tfinger.fingerID) >= 0) {
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
+        i = finger_index(e->tfinger.fingerID);
+        if (i >= 0) {
+            s_m.fingers[i] = s_m.fingers[--s_m.nFingers];
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (s_m.active && s_m.nHeld < HELD_MAX) {
+            s_m.held[s_m.nHeld].id = e->gbutton.which;
+            s_m.held[s_m.nHeld].button = e->gbutton.button;
+            s_m.nHeld++;
+            kind = TOG_PAD;
+            keep = false;
+        } else if (own_pad(e->gbutton.which)) {
+            keep = false;
+        }
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        if (held_take(e->gbutton.which, e->gbutton.button) || own_pad(e->gbutton.which)) {
+            keep = false;
+        }
+        break;
+    /* the rest of a pad opened here only for the toggle: SDL sends it only
+       because of that open */
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        keep = !own_pad(e->gaxis.which);
+        break;
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
+        keep = !own_pad(e->gtouchpad.which);
+        break;
+    case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
+        keep = !own_pad(e->gsensor.which);
+        break;
+    case SDL_EVENT_GAMEPAD_UPDATE_COMPLETE:
+        keep = !own_pad(e->gdevice.which);
+        break;
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+        keep = !own_pad(e->jaxis.which);
+        break;
+    case SDL_EVENT_JOYSTICK_BALL_MOTION:
+        keep = !own_pad(e->jball.which);
+        break;
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+        keep = !own_pad(e->jhat.which);
+        break;
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_UP:
+        keep = !own_pad(e->jbutton.which);
+        break;
+    case SDL_EVENT_JOYSTICK_UPDATE_COMPLETE:
+        keep = !own_pad(e->jdevice.which);
+        break;
+    default:
+        break;
+    }
+    SDL_UnlockSpinlock(&s_m.lock);
+    if (kind != 0) {
+        __atomic_store_n(&s_m.pendingKind, kind, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&s_m.pending, 1, __ATOMIC_ACQ_REL);
+    }
+    return keep;
+}
+
+static void filter_on(void)
+{
+    if (!s_m.filterOn) {
+        s_m.filterOn = 1;
+        SDL_SetEventFilter(filter, NULL);
+    }
+}
+
+static void filter_off(void)
+{
+    if (s_m.filterOn) {
+        s_m.filterOn = 0;
+        SDL_SetEventFilter(NULL, NULL);
+    }
+}
+
+static void pads_open(void)
+{
+    SDL_JoystickID *ids;
+    int i, n = 0, k = 0;
+
+    if (s_m.padsHanded || s_m.nPads > 0) {
+        return;
+    }
+    ids = SDL_GetGamepads(&n);
+    for (i = 0; ids != NULL && i < n && k < START_MUSIC_PADS_MAX; i++) {
+        SDL_Gamepad *g = SDL_OpenGamepad(ids[i]);
+
+        if (g != NULL) {
+            s_m.pads[k] = g;
+            SDL_LockSpinlock(&s_m.lock);
+            s_m.padIds[k] = ids[i];
+            SDL_UnlockSpinlock(&s_m.lock);
+            k++;
+        }
+    }
+    SDL_free(ids);
+    SDL_LockSpinlock(&s_m.lock);
+    s_m.nPads = k;
+    s_m.ownPads = k > 0;
+    SDL_UnlockSpinlock(&s_m.lock);
+}
+
+static void pads_close(void)
+{
+    int i, n;
+
+    SDL_LockSpinlock(&s_m.lock);
+    n = s_m.nPads;
+    s_m.ownPads = 0;
+    s_m.nPads = 0;
+    SDL_UnlockSpinlock(&s_m.lock);
+    for (i = 0; i < n; i++) {
+        if (s_m.pads[i] != NULL) {
+            SDL_CloseGamepad(s_m.pads[i]);
+            s_m.pads[i] = NULL;
+        }
+    }
+}
+
+void start_music_host_pads_to_game(void)
+{
+    s_m.padsHanded = 1;
+    pads_close();
+}
+
+/* --- the screen's side (main thread) ----------------------------------------------- */
+
+/* the hit rectangle and the scales from the layout the drawers noted */
+static void update_hit(int active)
+{
+    StartLayout L;
+    float sx = 1.0f, sy = 1.0f, pw, ph;
+    int have = start_screen_noted_layout(&L);
+
+    pw = have ? (float)L.surfaceW : 0.0f;
+    ph = have ? (float)L.surfaceH : 0.0f;
+    if (s_m.win != NULL) {
+        int w = 0, h = 0, ww = 0, wh = 0;
+
+        if (SDL_GetWindowSizeInPixels(s_m.win, &w, &h) && SDL_GetWindowSize(s_m.win, &ww, &wh) &&
+            w > 0 && h > 0 && ww > 0 && wh > 0) {
+            sx = (float)w / (float)ww;
+            sy = (float)h / (float)wh;
+            pw = (float)w;
+            ph = (float)h;
+        }
+    }
+    SDL_LockSpinlock(&s_m.lock);
+    if (have) {
+        s_m.hit = L.symbolHit;
+    }
+    s_m.sx = sx;
+    s_m.sy = sy;
+    s_m.pw = pw;
+    s_m.ph = ph;
+    s_m.active = active && have;
+    SDL_UnlockSpinlock(&s_m.lock);
+}
+
+/* the toggles the filter took applied, a disc named meanwhile taken in */
+static void poll(void)
+{
+    const double now = now_ms();
+    int n, kind, symbol;
+
+    reap_worker();
+    if (s_m.released || !s_m.stateInited) {
+        return;
+    }
+    if (s_m.w.disc_known != NULL && s_m.w.disc_known()) {
+        SDL_LockMutex(s_m.m);
+        if (!s_m.st.discKnown) {
+            start_music_state_disc(&s_m.st, now);
+        }
+        SDL_UnlockMutex(s_m.m);
+    }
+    n = __atomic_exchange_n(&s_m.pending, 0, __ATOMIC_ACQ_REL);
+    kind = __atomic_load_n(&s_m.pendingKind, __ATOMIC_RELAXED);
+    while (n-- > 0) {
+        int on;
+
+        SDL_LockMutex(s_m.m);
+        on = start_music_state_toggle(&s_m.st, now);
+        SDL_BroadcastCondition(s_m.cv);
+        SDL_UnlockMutex(s_m.m);
+        if (s_m.w.set_setting != NULL) {
+            s_m.w.set_setting(on);
+        }
+        s_m.toggles++;
+        s_m.toggledAt = now;
+        fprintf(stderr, "audio: start-up music turned %s (%s); kept in config.toml\n",
+                on ? "on" : "off", kind > 0 && kind <= TOG_PAD ? k_tog_words[kind] : "?");
+    }
+    start_worker();
+    SDL_LockMutex(s_m.m);
+    symbol = start_music_state_symbol(&s_m.st);
+    SDL_UnlockMutex(s_m.m);
+    update_hit(symbol);
+}
+
+static void symbol_source(StartSymbol *out, void *user)
+{
+    (void)user;
+    poll();
+    if (s_m.released || !s_m.stateInited) {
+        return;
+    }
+    SDL_LockMutex(s_m.m);
+    out->shown = start_music_state_symbol(&s_m.st);
+    out->on = s_m.st.setting;
+    SDL_UnlockMutex(s_m.m);
+    out->level = start_screen_symbol_level(s_m.toggles > 0 ? now_ms() - s_m.toggledAt : -1.0);
+}
+
+static void shown(void)
+{
+    const double now = now_ms();
+
+    SDL_LockMutex(s_m.m);
+    if (!s_m.stateInited) {
+        start_music_state_init(&s_m.st, s_m.w.setting != NULL ? s_m.w.setting() : 1,
+                               s_m.w.possible);
+        s_m.stateInited = 1;
+    }
+    start_music_state_shown(&s_m.st, now);
+    if (s_m.w.disc_known != NULL && s_m.w.disc_known()) {
+        start_music_state_disc(&s_m.st, now);
+    }
+    SDL_UnlockMutex(s_m.m);
+    if (!s_m.w.possible) {
+        return;
+    }
+    filter_on();
+    pads_open();
+    poll();
+}
+
+/* the music ended for good: faded out, the stream closed, SDL's audio down,
+   the filter off; at most START_MUSIC_RELEASE_WAIT_MS (main thread) */
+static void release_with(const char *why)
+{
+    const Uint64 deadline = SDL_GetTicksNS() + (Uint64)(START_MUSIC_RELEASE_WAIT_MS * 1e6);
+    int done = 1, setting = 0, shownBefore = 0, disc = 0;
+
+    if (!s_m.installed || s_m.released) {
+        return;
+    }
+    s_m.released = 1;
+    SDL_LockMutex(s_m.m);
+    if (s_m.stateInited) {
+        start_music_state_hidden(&s_m.st, now_ms());
+        setting = s_m.st.setting;
+        shownBefore = s_m.st.shown;
+        disc = s_m.st.discKnown;
+    }
+    SDL_BroadcastCondition(s_m.cv);
+    SDL_UnlockMutex(s_m.m);
+    if (s_m.worker != NULL) {
+        SDL_LockMutex(s_m.m);
+        while (!(done = s_m.workerDone)) {
+            const Uint64 t = SDL_GetTicksNS();
+
+            if (t >= deadline) {
+                break;
+            }
+            SDL_WaitConditionTimeout(s_m.cv, s_m.m, (Sint32)((deadline - t) / 1000000u + 1u));
+        }
+        if (!done) {
+            s_m.workerQuit = 1;
+            SDL_BroadcastCondition(s_m.cv);
+        }
+        SDL_UnlockMutex(s_m.m);
+        if (done) {
+            SDL_WaitThread(s_m.worker, NULL);
+        } else {
+            fprintf(stderr,
+                    "audio: start-up music: its reader did not end within %.0f ms (a disc read "
+                    "or the device's open still waiting); left behind, silent\n",
+                    START_MUSIC_RELEASE_WAIT_MS);
+            SDL_DetachThread(s_m.worker);
+        }
+        s_m.worker = NULL;
+    }
+    filter_off();
+    pads_close();
+    if (s_m.audioUp) {
+        s_m.out->down();
+        s_m.audioUp = 0;
+    }
+    stop_line(why);
+    if (shownBefore && setting && !disc && s_m.w.possible && !s_m.noDiscLogged) {
+        s_m.noDiscLogged = 1;
+        fprintf(stderr, "audio: start-up music stopped (no disc: none was known before the "
+                        "game started); played 0.0 s\n");
+        SDL_LockMutex(s_m.m);
+        snprintf(s_m.lastStop, sizeof(s_m.lastStop), "no disc");
+        SDL_UnlockMutex(s_m.m);
+    }
+}
+
+static void release_for_game(void)
+{
+    release_with("the screen ended: the game's sound starts");
+}
+
+static void on_screen(int event, int mode, void *user)
+{
+    (void)user;
+    if (mode != START_MODE_START || s_m.released) {
+        return;
+    }
+    if (event == START_EVENT_SHOWN) {
+        shown();
+    } else if (event == START_EVENT_HIDDEN) {
+        release_with("the screen ended");
+    }
+}
+
+void start_music_host_install(SDL_Window *w, const StartMusicWiring *wiring)
+{
+    if (s_m.installed || wiring == NULL) {
+        return;
+    }
+    s_m.m = SDL_CreateMutex();
+    s_m.cv = SDL_CreateCondition();
+    if (s_m.m == NULL || s_m.cv == NULL) {
+        fprintf(stderr, "audio: start-up music: off (no lock: %s)\n", SDL_GetError());
+        return;
+    }
+    s_m.installed = 1;
+    s_m.win = w;
+    s_m.w = *wiring;
+    s_m.out = wiring->output != NULL ? wiring->output : &k_sdl_output;
+    s_m.sx = s_m.sy = 1.0f;
+    start_screen_set_listener(on_screen, NULL);
+    start_screen_set_symbol_source(symbol_source, NULL);
+    start_music_set_release_hook(release_for_game);
+}
+
+void start_music_host_stats(StartMusicHostStats *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->installed = s_m.installed;
+    out->released = s_m.released;
+    out->workerRunning = s_m.worker != NULL;
+    out->filterOn = s_m.filterOn;
+    out->padsOpen = s_m.nPads;
+    out->toggles = s_m.toggles;
+    if (s_m.m != NULL) {
+        SDL_LockMutex(s_m.m);
+        out->streamOpen = s_m.streamOpen;
+        out->setting = s_m.st.setting;
+        out->playedS = s_m.playedS;
+        snprintf(out->lastStop, sizeof(out->lastStop), "%s", s_m.lastStop);
+        snprintf(out->lastStart, sizeof(out->lastStart), "%s", s_m.lastStart);
+        SDL_UnlockMutex(s_m.m);
+    }
+}
+
+void start_music_host_reset(void)
+{
+    if (s_m.installed && !s_m.released) {
+        release_with("reset");
+    }
+    start_screen_set_listener(NULL, NULL);
+    start_screen_set_symbol_source(NULL, NULL);
+    start_music_set_release_hook(NULL);
+    if (s_m.cv != NULL) {
+        SDL_DestroyCondition(s_m.cv);
+    }
+    if (s_m.m != NULL) {
+        SDL_DestroyMutex(s_m.m);
+    }
+    memset(&s_m, 0, sizeof(s_m));
+}

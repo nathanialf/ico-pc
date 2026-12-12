@@ -624,14 +624,30 @@ target_link_libraries(rd_display_change_test PRIVATE ico_render)
 # rectangles the layout gives (the shaderless OpenGL screen's), the word in
 # the centre, the letters' picture in its place, a line under the centre, a
 # change's title, nothing else lit; at 4:3 and at 20:9 with a safe-area
-# inset.  The UI font's objects come from port/ui (ico_ui_font_rd).  77
-# without a device.
+# inset.  The UI font's objects come from port/ui (ico_ui_font_rd).  The
+# music's symbol (start_symbol_draw.c over port/ui's ui_prims.c) lit in its
+# box only when shown, On and Off different.  77 without a device.
 add_executable(start_screen_present_test test/start_screen_present_test.c
-               ../platform/start_screen_draw.c)
+               ../platform/start_screen_draw.c ../platform/start_symbol_draw.c
+               ../ui/ui_prims.c)
 target_compile_options(start_screen_present_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(start_screen_present_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
-                           "${CMAKE_SOURCE_DIR}/port/platform")
+                           "${CMAKE_SOURCE_DIR}/port/platform" "${CMAKE_SOURCE_DIR}/port/ui")
 target_link_libraries(start_screen_present_test PRIVATE ico_render ico_start_screen)
+
+# start_symbol_draw_test: the start-up screen's speaker symbol as the
+# renderer draws it (port/platform/start_symbol_draw.c over port/ui's
+# ui_prims.c), on the CPU with a stand-in rd_overlay_prims: inside its box,
+# On and Off lighting different parts, the level's grey.  Under 0.1 s
+add_executable(start_symbol_draw_test ../platform/test/start_symbol_draw_test.c
+               ../platform/start_symbol_draw.c ../ui/ui_prims.c)
+target_compile_options(start_symbol_draw_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(start_symbol_draw_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                           "${CMAKE_SOURCE_DIR}/port/rhi" "${CMAKE_SOURCE_DIR}/port/platform"
+                           "${CMAKE_SOURCE_DIR}/port/ui")
+if(NOT WIN32)
+    target_link_libraries(start_symbol_draw_test PRIVATE m)
+endif()
 
 # rd_set_resume_test: the start-up set resumed after a low-memory stop (issue
 # 123; rd_pipeline.c rd_set_pipeline_resume, rd_pipeline_set_stop): a set
@@ -1496,6 +1512,7 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_set_resume COMMAND rd_set_resume_test)
     set_tests_properties(rd_set_resume PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME start_screen_present COMMAND start_screen_present_test)
+    add_test(NAME start_symbol_draw COMMAND start_symbol_draw_test)
     set_tests_properties(start_screen_present PROPERTIES SKIP_RETURN_CODE 77)
     foreach(_t rd_alpha_plan rd_fx_frame rd_vu_frac rd_fades_fold rd_vis rd_vis_hiz)
         add_test(NAME ${_t} COMMAND ${_t}_test)

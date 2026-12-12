@@ -139,4 +139,12 @@ typedef int (*IcoDfMemberFn)(void *user, int member, const char *name, const Ico
    a read or an inflate error (the members before it were handed). */
 int ico_df_index_read_pack(IcoDfIndex *idx, int pack, IcoDfMemberFn fn, void *user);
 
+/* A loose file of DATA.DF's directory (`name` as the directory spells it,
+   case-insensitive: "01.int") without any index: the directory read once
+   for the call, nothing kept, so any thread may call it on a mount of its
+   own (the start-up screen's music, port/audio/start_music.h).  0 with
+   DATA.DF opened into *df and the file's byte offset in it and its size,
+   or -1 when DATA.DF cannot be read or has no such entry. */
+int ico_df_loose_open(IcoVfs *vfs, const char *name, IcoVfsFile *df, uint64_t *off, uint32_t *size);
+
 #endif /* ICO_PORT_DF_PACK_H */

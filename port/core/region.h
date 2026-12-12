@@ -277,6 +277,14 @@ typedef struct IcoRegionInfo {
     /* the achievements' story flags (the enum above), -1: none; at the end
        for the reason above */
     int ach_flags[ICO_AF_COUNT];
+    /* the adpcmFile row of the save couch's music (layout_action.c
+       la_mc_confirm_save_file's openLayoutVoice: 0x16 on the retail
+       discs, 21 on the North American disc and the August 2001 preview,
+       24 on the June 2001 demo): the start-up screen plays it
+       (port/audio/start_music.h); its file is the disc's own table's
+       (adpcmFile[row].path), read from the boot ELF.  At the end for the
+       reason above */
+    int save_music;
 } IcoRegionInfo;
 
 /* Each row's table (region_<slug>.c) and all of them in config/regions.txt's

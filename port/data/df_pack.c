@@ -600,3 +600,20 @@ int ico_df_index_read_pack(IcoDfIndex *x, int pack, IcoDfMemberFn fn, void *user
     free(f);
     return rc;
 }
+
+int ico_df_loose_open(IcoVfs *vfs, const char *name, IcoVfsFile *df, uint64_t *off, uint32_t *size)
+{
+    IcoDfIndex x;
+    int i, rc = -1;
+
+    memset(&x, 0, sizeof(x));
+    x.vfs = vfs;
+    x.dirCount = -1;
+    if (name != NULL && dirLoad(&x, df) == 0 && (i = dirFind(&x, name)) >= 0) {
+        *off = x.dir[i].off;
+        *size = x.dir[i].size;
+        rc = 0;
+    }
+    dfFree(&x);
+    return rc;
+}

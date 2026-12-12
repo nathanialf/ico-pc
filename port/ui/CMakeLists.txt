@@ -184,8 +184,9 @@ if(TARGET ico_pc)
     if(NOT ICO_HEADLESS AND TARGET ico_render)
         # touch_ui.c, the touch overlay's drawing (reads port/input's
         # touch.h through ico_ui_settings' include path); ui_fps.c, the
-        # Frame rate counter's
-        ico_ui_library(ico_ui ON ui_host.c touch_ui.c ui_fps.c)
+        # Frame rate counter's; ui_prims.c, the flat shapes touch_ui.c and the
+        # start-up screen's symbol (port/platform/start_symbol_draw.c) draw
+        ico_ui_library(ico_ui ON ui_host.c touch_ui.c ui_prims.c ui_fps.c)
         if(TARGET SDL3::SDL3-shared)
             # ui_host.c posts SDL_EVENT_QUIT for the title's "Quit to
             # desktop" (the headers only; ico_pc links SDL3)
@@ -674,7 +675,7 @@ ico_ui_library(ico_ui_settings_rd ON)
 ico_ui_settings(ico_ui_settings_rd)
 # the touch overlay's drawing: its button pictures with a set of another
 # controller's in force (settings_photo_test.c testTouchArt)
-target_sources(ico_ui_settings_rd PRIVATE touch_ui.c)
+target_sources(ico_ui_settings_rd PRIVATE touch_ui.c ui_prims.c)
 add_executable(settings_render test/settings_photo_test.c test/settings_fixture.c
     $<TARGET_OBJECTS:ico_ui_settings_rd>
     "${CMAKE_SOURCE_DIR}/ico2/common/src/layout_texture.c"

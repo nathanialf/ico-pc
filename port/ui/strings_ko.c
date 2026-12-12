@@ -932,4 +932,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("업적 화면"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("렌더러를 바꾸면 게임이 다시 시작되지만 지금 이 순간은 저장할 수 없습니다. 타이틀 화면에서 바꾸세요."),
+    [UI_STR_OPT_START_MUSIC] = ("시작 중 음악"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("게임이 시작되는 동안 음악을 작게 재생합니다. 오른쪽 위의 스피커를 터치하거나 아무 버튼이나 M 키를 누르면 켜지거나 꺼집니다."),
 };

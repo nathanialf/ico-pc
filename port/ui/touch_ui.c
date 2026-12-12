@@ -27,6 +27,7 @@
 #include "pad_glyphs.h"
 #include "rd.h"
 #include "strings.h"
+#include "ui_prims.h"
 
 /* seki/src/Texture.c: the rd texture of a texture table entry (0: none) */
 extern unsigned int tex_HostTextureId(int idx);
@@ -50,115 +51,53 @@ void ui_touch_set_layout_source(int (*fn)(struct IcoTouchLayout *out))
 
 #ifdef ICO_RD
 
-#define SEGMENTS 32
-#define BATCH 960 /* vertices, a multiple of 3 */
+/* the shapes are ui_prims.h's (shared with the start-up screen's symbol),
+   on this file's batch and mapping */
+#define SEGMENTS UI_PRIMS_SEGMENTS
 
-static struct {
-    RdScreenVtx v[BATCH];
-    uint32_t n;
-    float kx, ky;     /* layout pixels to output pixels */
-    float maxX, maxY; /* the output, 12.4 */
-    float opacity;
-    float alpha; /* the control being drawn: its edits' opacity (1 for the editor's marks) */
-    float cosT[SEGMENTS + 1], sinT[SEGMENTS + 1];
-    int tables;
-} s_d;
+static UiPrims s_d;
 
 static void flush(void)
 {
-    if (s_d.n > 0) {
-        rd_overlay_prims(RD_PRIM_TRIANGLES, s_d.v, s_d.n, (RdTex){0}, RD_BLEND_LERP_AS);
-        s_d.n = 0;
-    }
+    ui_prims_flush(&s_d);
 }
 
 static int32_t fix16(float p, float max16)
 {
-    float f = p * 16.0f;
-
-    f = f < 0.0f ? 0.0f : f > max16 ? max16 : f;
-    return (int32_t)lrintf(f);
-}
-
-/* one vertex at layout pixel (x, y); rgba in GS units, the alpha before
-   the overlay's opacity */
-static void vtx(float x, float y, const uint8_t rgba[4])
-{
-    RdScreenVtx *v = &s_d.v[s_d.n++];
-    float a = (float)rgba[3] * s_d.opacity * s_d.alpha;
-
-    v->x = fix16(x * s_d.kx, s_d.maxX);
-    v->y = fix16(y * s_d.ky, s_d.maxY);
-    v->z = 0;
-    v->s = v->t = 0.0f;
-    v->q = 1.0f;
-    v->rgba[0] = rgba[0];
-    v->rgba[1] = rgba[1];
-    v->rgba[2] = rgba[2];
-    v->rgba[3] = (uint8_t)(a < 0.0f ? 0.0f : a > 128.0f ? 128.0f : a + 0.5f);
-}
-
-static void tri(float x0, float y0, float x1, float y1, float x2, float y2, const uint8_t c[4])
-{
-    if (s_d.n + 3 > BATCH) {
-        flush();
-    }
-    vtx(x0, y0, c);
-    vtx(x1, y1, c);
-    vtx(x2, y2, c);
+    return ui_prims_fix16(p, max16);
 }
 
 static void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
                  const uint8_t c[4])
 {
-    tri(x0, y0, x1, y1, x2, y2, c);
-    tri(x0, y0, x2, y2, x3, y3, c);
+    ui_prims_quad(&s_d, x0, y0, x1, y1, x2, y2, x3, y3, c);
 }
 
 static void rect(float x0, float y0, float x1, float y1, const uint8_t c[4])
 {
-    quad(x0, y0, x1, y0, x1, y1, x0, y1, c);
+    ui_prims_rect(&s_d, x0, y0, x1, y1, c);
 }
 
 /* a rect's border, th thick, inside it */
 static void frame(float x0, float y0, float x1, float y1, float th, const uint8_t c[4])
 {
-    rect(x0, y0, x1, y0 + th, c);
-    rect(x0, y1 - th, x1, y1, c);
-    rect(x0, y0 + th, x0 + th, y1 - th, c);
-    rect(x1 - th, y0 + th, x1, y1 - th, c);
+    ui_prims_frame(&s_d, x0, y0, x1, y1, th, c);
 }
 
 static void tables(void)
 {
-    if (!s_d.tables) {
-        for (int i = 0; i <= SEGMENTS; i++) {
-            const float a = 6.28318531f * (float)i / (float)SEGMENTS;
-            s_d.cosT[i] = cosf(a);
-            s_d.sinT[i] = sinf(a);
-        }
-        s_d.tables = 1;
-    }
+    ui_prims_tables(&s_d);
 }
 
 static void disc(float cx, float cy, float r, const uint8_t c[4])
 {
-    for (int i = 0; i < SEGMENTS; i++) {
-        tri(cx, cy, cx + r * s_d.cosT[i], cy + r * s_d.sinT[i], cx + r * s_d.cosT[i + 1],
-            cy + r * s_d.sinT[i + 1], c);
-    }
+    ui_prims_disc(&s_d, cx, cy, r, c);
 }
 
 /* a ring of radius r (its middle), th thick */
 static void ring(float cx, float cy, float r, float th, const uint8_t c[4])
 {
-    const float r0 = r - th * 0.5f > 0.0f ? r - th * 0.5f : 0.0f, r1 = r + th * 0.5f;
-
-    for (int i = 0; i < SEGMENTS; i++) {
-        quad(cx + r0 * s_d.cosT[i], cy + r0 * s_d.sinT[i], cx + r1 * s_d.cosT[i],
-             cy + r1 * s_d.sinT[i], cx + r1 * s_d.cosT[i + 1], cy + r1 * s_d.sinT[i + 1],
-             cx + r0 * s_d.cosT[i + 1], cy + r0 * s_d.sinT[i + 1], c);
-    }
+    ui_prims_ring(&s_d, cx, cy, r, th, c);
 }
 
 /* The game's own picture for a zone (layout_ext.h LtExtGlyph), -1 for

@@ -1213,6 +1213,10 @@ typedef enum UiStrId {
        refused where the moment cannot be saved (the switch restarts the
        app: port/platform/gfx_trial.h) */
     UI_STR_GRAPHICS_RESTART_REFUSED,
+    /* Options > Audio > Music while the game prepares and its note
+       (port/audio/start_music.h) */
+    UI_STR_OPT_START_MUSIC,
+    UI_STR_START_MUSIC_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

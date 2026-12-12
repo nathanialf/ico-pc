@@ -952,4 +952,7 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("Seite Erfolge"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("Ein Wechsel des Renderers startet das Spiel neu, und dieser Moment kann nicht gesichert werden. Wechsle ihn im Titelbildschirm."),
+    [UI_STR_OPT_START_MUSIC] = ("Musik während der Spielvorbereitung"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("Leise Musik, während sich das Spiel vorbereitet. Tippe auf den Lautsprecher oben rechts oder drücke eine Taste oder M, um sie aus- oder einzuschalten."),
 };

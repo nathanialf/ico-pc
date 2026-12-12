@@ -901,4 +901,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("成就畫面"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("切換繪圖器會重新啟動遊戲，但此刻無法保存。請在標題畫面切換。"),
+    [UI_STR_OPT_START_MUSIC] = ("啟動時的音樂"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("遊戲啟動時小聲播放音樂。點按右上角的圖示，或按任一按鈕或 M 鍵，即可開啟或關閉。"),
 };

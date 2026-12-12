@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "../audio/audio_host.h"
+#include "../audio/start_music.h"
 #include "../game/options.h"
 #include "../game/camera_reset.h"
 #include "../game/yorda_look.h"
@@ -91,6 +92,9 @@ void ico_host_init(void)
     /* the SPU2 and the SNDN2DRV host, before the game binds to it; mirror
        mode handed over first (the audio library reads no option itself) */
     ico_audio_host_set_mirror(ico_opt_mirror());
+    /* the start-up screen's music faded out and its stream closed, SDL's
+       audio quit, before the game's own device opens (start_music.h) */
+    start_music_release_for_game();
     ico_audio_host_init();
     gallery_engine_install();
     ico_voice_bank_install(); /* Voice volume's sound effects (mix_gain.h) */

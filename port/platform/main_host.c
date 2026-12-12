@@ -141,6 +141,7 @@
 #include "video_options.h"      /* the recording's frame: ico_video_frame */
 #include "../ra/ra_host_live.h" /* RetroAchievements: the start */
 #include "../ra/ra_host_port.h" /* and the end */
+#include "early_disc.h"         /* the disc for the start-up screen's readers */
 
 extern int ScreenHeight;   /* ico2/seki/include/GsBase.h */
 extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
@@ -181,6 +182,13 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 /* port/ui/font.c (ui_internal.h, which pulls rd.h): the Chinese faces first
    for shared ideographs while the port's text is Chinese */
 void ui__font_prefer_chinese(int on);
+#endif
+
+/* the disc named for the start-up screen's readers (early_disc.h), at the
+   file's end */
+static void early_disc_mounted(const char *source);
+#ifdef ICO_ANDROID_UI
+static void early_disc_guess(const char *exe_dir);
 #endif
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(ICO_HEADLESS)
@@ -2717,6 +2725,10 @@ static int host_main(int argc, char **argv)
 
     set_gpu_hang_limit(&ini);
 #ifdef ICO_ANDROID_UI
+    /* the disc this start will play, named before the window when its
+       archive is there, so the start-up screen's music can play while the
+       game data mounts */
+    early_disc_guess(exe_dir);
     /* Android: the window first, the first start's picker, copy and
        progress are shown in it (SDL has one window there) */
     if (open_window() != 0) {
@@ -2769,6 +2781,7 @@ static int host_main(int argc, char **argv)
         fprintf(stderr, "ico_pc: the first start was stopped\n");
         return 0;
     }
+    early_disc_mounted(source);
 #ifdef ICO_ANDROID_UI
     /* every start, not only the first: the tables, the game's own start-up
        and the first frame follow with nothing else on the screen; this
@@ -2952,4 +2965,53 @@ int main(int argc, char **argv)
     return host_main(argc, argv);
 }
 
+#endif
+
+/* The disc just mounted (the archive or, with use_iso, the image) named
+   for the start-up screen's readers (early_disc.h; on Android a guess
+   before the window came first and is kept). */
+static void early_disc_mounted(const char *source)
+{
+    const IcoRegionInfo *cur = ico_region_cur();
+    int i;
+
+    for (i = 0; i < ico_region_count(); i++) {
+        if (ico_region_at(i) == cur) {
+            ico_early_disc_set(source, i);
+            return;
+        }
+    }
+}
+
+#ifdef ICO_ANDROID_UI
+/* Before the window: the archive of the disc this start will play by
+   mount_game_data's rule ([game] disc, else the only archive there is,
+   else the disc played last), when it is there (not the first start, nor
+   an image the player gave without one). */
+static void early_disc_guess(const char *exe_dir)
+{
+    const IcoDiscInfo *setting = disc_setting();
+    const IcoDiscInfo *want;
+    char pref[ICO_PATH_MAX], path[ICO_PATH_MAX];
+    const char *rule;
+    unsigned have = 0;
+    int d;
+
+    for (d = 0; d < ICO_REGION_COUNT; d++) {
+        if (ico_host_disc_archive_present(ico_discs[d].archive_name)) {
+            have |= 1u << d;
+        }
+    }
+    want = &ico_discs[ico_host_choose_disc(
+        setting != NULL ? (int)(setting - ico_discs) : -1, -1, have,
+        last_disc() != NULL ? (int)(last_disc() - ico_discs) : -1, ICO_REGION_COUNT, &rule)];
+    if (!(have & (1u << (want - ico_discs)))) {
+        return;
+    }
+    ico_host_pref_dir(pref, sizeof(pref));
+    if ((archive_path(path, sizeof(path), pref, want) == 0 && ico_file_exists(path)) ||
+        (archive_path(path, sizeof(path), exe_dir, want) == 0 && ico_file_exists(path))) {
+        ico_early_disc_set(path, (int)(want - ico_discs));
+    }
+}
 #endif

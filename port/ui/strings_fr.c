@@ -964,4 +964,7 @@ const char *const
             [UI_STR_REMAP_ACH_PAGE] = ("Page des succès"),
             [UI_STR_GRAPHICS_RESTART_REFUSED] =
                 ("Changer de rendu redémarre le jeu, et ce moment ne peut pas être sauvegardé. Changez-le depuis l’écran titre."),
+            [UI_STR_OPT_START_MUSIC] = ("Musique pendant la préparation du jeu"),
+            [UI_STR_START_MUSIC_NOTE] =
+                ("Musique douce pendant que le jeu se prépare. Touchez le haut-parleur en haut à droite ou appuyez sur un bouton ou M pour la couper ou la remettre."),
 };

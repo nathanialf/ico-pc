@@ -1628,8 +1628,11 @@ spu2_render_crc 20.91
 stage_disp 0.00
 stall_coincide 0.00
 start_box 0.00
+start_music 0.01  # estimate: CPU only, synthetic streams and the state (0.01 s locally under asan)
+start_music_host 3.00  # estimate: 2.7 s locally (the real 1 s delay, fades and the release over SDL's events with a fake output)
 start_screen 0.01  # estimate: CPU only, the segment maths and layouts (0.09 s locally under asan)
 start_screen_present 2.00  # estimate: unmeasured (not run here: two lavapipe renderers and five presents, like rd_set_resume)
+start_symbol_draw 0.02  # estimate: CPU only, the symbol's triangles into a coverage grid (0.02 s locally under asan)
 startup_retry 0.02
 state_carry_check 2.40
 state_carry_image 0.07

@@ -264,6 +264,7 @@ typedef enum StartColour {
     START_COL_FILL,      /* the bar's filled part */
     START_COL_WORD,      /* the word "ICO" */
     START_COL_TEXT,      /* the lines and a change's title */
+    START_COL_SYMBOL,    /* the music's symbol at full brightness (drawn at its level) */
     START_COL_COUNT
 } StartColour;
 
@@ -290,6 +291,45 @@ int start_screen_block_px(int linePx);
 /* the picture's place: w x h scaled into the centre box, aspect kept,
    centred */
 StartRectI start_screen_picture_rect(const StartLayout *L, uint32_t w, uint32_t h);
+
+/* --- the symbol (the music's toggle, port/audio/start_music.h) --------------
+ * A speaker in StartLayout.symbol: On, the body with two sound arcs; Off,
+ * the body with a slash across it and no arcs.  Dim (START_SYMBOL_DIM of
+ * white) so it stays out of the way, brighter for START_SYMBOL_BRIGHT_MS
+ * after a toggle.  Both drawers ask start_screen_symbol at each draw; the
+ * program's music side is its source (port/platform/start_music_host.c);
+ * with none it is not drawn. */
+#define START_SYMBOL_DIM 0.55
+#define START_SYMBOL_BRIGHT_MS 600.0
+
+typedef struct StartSymbol {
+    int shown;   /* draw it */
+    int on;      /* the music's setting */
+    float level; /* its brightness, 0..1 of white */
+} StartSymbol;
+
+typedef void (*StartSymbolFn)(StartSymbol *out, void *user);
+/* the symbol's source (NULL: none).  Main thread. */
+void start_screen_set_symbol_source(StartSymbolFn fn, void *user);
+/* the symbol for this draw (zeroed: not shown).  Main thread. */
+void start_screen_symbol(StartSymbol *out);
+/* the brightness ms after a toggle (START_SYMBOL_DIM after
+   START_SYMBOL_BRIGHT_MS, full at 0; a negative time: dim) */
+float start_screen_symbol_level(double msSinceToggle);
+/* each drawer, at each draw: the layout it drew (where the symbol and its
+   hit rectangle are, for the toggle's taps and clicks) */
+void start_screen_note_layout(const StartLayout *L);
+/* the layout noted last: 1, or 0 when none was */
+int start_screen_noted_layout(StartLayout *out);
+/* whether the point (pixels of the layout's surface) hits the symbol */
+int start_screen_symbol_hit(const StartLayout *L, double x, double y);
+/* the shaderless screen's symbol (scissored clears only): rectangles in
+   box, colour START_COL_SYMBOL.  On: the body (a rectangle), the cone (three
+   rectangles widening to the right) and two arcs (each a tall bar with a
+   short one above and below, set back towards the speaker); Off: the body
+   and the cone, and a slash from the top left to the bottom right as a
+   staircase of overlapping squares.  The count (written up to max). */
+int start_symbol_rects(const StartRectI *box, int on, StartRect *out, int max);
 
 #ifdef __cplusplus
 }

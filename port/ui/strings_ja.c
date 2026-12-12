@@ -939,4 +939,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("実績画面"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("レンダラーを切り替えるとゲームが再起動しますが、この場面は保存できません。タイトル画面で切り替えてください。"),
+    [UI_STR_OPT_START_MUSIC] = ("起動中の音楽"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("ゲームの起動中に音楽を小さく流します。右上のスピーカーをタップするか、ボタンかMキーを押すと、オン・オフを切り替えます。"),
 };

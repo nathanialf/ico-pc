@@ -33,6 +33,15 @@
  *             taken, a second offer replacing an untaken one (no leak under
  *             asan), the generation moving, dropped
  *   listener  shown once at the first draw, hidden once at the close
+ *   symbol    the music's speaker (start_symbol_rects): at 4:3, 16:9, 20:9,
+ *             portrait and with insets, the On and Off pictures each inside
+ *             the symbol box, lit cells differing (On's arcs at the right,
+ *             Off's slash at the top left and bottom right), each hit in
+ *             the box's centre and corners and the hit rectangle's corners,
+ *             missed just outside it and in the screen's middle; the
+ *             source (none: not shown), the noted layout, the brightness
+ *             (full at a toggle, START_SYMBOL_DIM after
+ *             START_SYMBOL_BRIGHT_MS and with no toggle)
  *
  * No device, no files.  Run time well under a second.
  */
@@ -407,6 +416,116 @@ static void testListener(void)
     start_screen_set_change_open(0);
 }
 
+/* the cells of the symbol's 16 x 16 grid a picture lights (bit y * 16 + x) */
+static void symbolCells(const StartRectI *box, int on, unsigned char cells[256])
+{
+    StartRect r[32];
+    const int n = start_symbol_rects(box, on, r, 32);
+    const double cell = box->w / 16.0;
+
+    memset(cells, 0, 256);
+    for (int i = 0; i < n; i++) {
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                const double cx = box->x + (x + 0.5) * cell, cy = box->y + (y + 0.5) * cell;
+
+                if (cx >= r[i].r.x && cx < r[i].r.x + r[i].r.w && cy >= r[i].r.y &&
+                    cy < r[i].r.y + r[i].r.h) {
+                    cells[y * 16 + x] = 1;
+                }
+            }
+        }
+    }
+}
+
+static int s_sourceCalls;
+
+static void symbolSource(StartSymbol *out, void *user)
+{
+    (void)user;
+    s_sourceCalls++;
+    out->shown = 1;
+    out->on = 1;
+    out->level = 0.75f;
+}
+
+static void testSymbol(void)
+{
+    static const struct {
+        int w, h;
+        StartInsets in;
+    } k[] = {
+        {640, 480, {0, 0, 0, 0}},   {1920, 1080, {0, 0, 0, 0}},   {2400, 1080, {0, 0, 0, 0}},
+        {1080, 2400, {0, 0, 0, 0}}, {2400, 1080, {96, 0, 0, 48}}, {320, 240, {0, 0, 0, 0}},
+    };
+
+    StartSymbol sym;
+    StartLayout L, got;
+
+    for (size_t c = 0; c < sizeof(k) / sizeof(k[0]); c++) {
+        unsigned char onCells[256], offCells[256];
+        int differ = 0, n;
+        StartRect r[32];
+
+        start_screen_layout(k[c].w, k[c].h, &k[c].in, &L);
+        const StartRectI *b = &L.symbol, *h = &L.symbolHit;
+        CHECK(b->w == b->h && b->w >= START_SYMBOL_MIN_PX);
+        for (int on = 0; on < 2; on++) {
+            n = start_symbol_rects(b, on, r, 32);
+            CHECK(n >= 4 && n < 32);
+            for (int i = 0; i < n; i++) {
+                CHECK(r[i].colour == START_COL_SYMBOL);
+                CHECK(r[i].r.w > 0 && r[i].r.h > 0);
+                CHECK(r[i].r.x >= b->x && r[i].r.y >= b->y && r[i].r.x + r[i].r.w <= b->x + b->w &&
+                      r[i].r.y + r[i].r.h <= b->y + b->h);
+            }
+        }
+        symbolCells(b, 1, onCells);
+        symbolCells(b, 0, offCells);
+        for (int i = 0; i < 256; i++) {
+            differ += onCells[i] != offCells[i];
+        }
+        CHECK(differ >= 20);
+        CHECK(onCells[8 * 16 + 13] && !offCells[8 * 16 + 13]);   /* the far arc */
+        CHECK(!onCells[1 * 16 + 1] && offCells[1 * 16 + 1]);     /* the slash's top */
+        CHECK(!onCells[14 * 16 + 14] && offCells[14 * 16 + 14]); /* and its bottom */
+        CHECK(onCells[8 * 16 + 3] && offCells[8 * 16 + 3]);      /* the body in both */
+        /* the hit rectangle: the box and around it, nothing in the middle */
+        CHECK(start_screen_symbol_hit(&L, b->x + b->w / 2.0, b->y + b->h / 2.0));
+        CHECK(start_screen_symbol_hit(&L, b->x, b->y));
+        CHECK(start_screen_symbol_hit(&L, b->x + b->w - 0.5, b->y + b->h - 0.5));
+        CHECK(start_screen_symbol_hit(&L, h->x, h->y));
+        CHECK(start_screen_symbol_hit(&L, h->x + h->w - 0.5, h->y + h->h - 0.5));
+        CHECK(!start_screen_symbol_hit(&L, h->x - 1.0, h->y + h->h / 2.0));
+        CHECK(!start_screen_symbol_hit(&L, h->x + h->w / 2.0, h->y + h->h + 0.5));
+        CHECK(!start_screen_symbol_hit(&L, k[c].w / 2.0, k[c].h / 2.0));
+        CHECK(h->x >= 0 && h->y >= 0 && h->x + h->w <= k[c].w && h->y + h->h <= k[c].h);
+    }
+
+    /* the source and the noted layout */
+    start_screen_set_symbol_source(NULL, NULL);
+    sym.shown = 7;
+    start_screen_symbol(&sym);
+    CHECK(sym.shown == 0 && sym.on == 0 && sym.level == 0.0f);
+    start_screen_set_symbol_source(symbolSource, NULL);
+    start_screen_symbol(&sym);
+    CHECK(s_sourceCalls == 1 && sym.shown == 1 && sym.on == 1 && sym.level == 0.75f);
+    start_screen_set_symbol_source(NULL, NULL);
+    start_screen_layout(1920, 1080, NULL, &L);
+    start_screen_note_layout(&L);
+    CHECK(start_screen_noted_layout(&got) == 1);
+    CHECK(got.symbolHit.x == L.symbolHit.x && got.symbolHit.w == L.symbolHit.w &&
+          got.surfaceW == 1920);
+
+    /* the brightness after a toggle */
+    CHECK(fabsf(start_screen_symbol_level(0.0) - 1.0f) < 1e-6f);
+    CHECK(fabsf(start_screen_symbol_level(-1.0) - (float)START_SYMBOL_DIM) < 1e-6f);
+    CHECK(fabsf(start_screen_symbol_level(START_SYMBOL_BRIGHT_MS) - (float)START_SYMBOL_DIM) <
+          1e-6f);
+    CHECK(start_screen_symbol_level(START_SYMBOL_BRIGHT_MS / 2) > (float)START_SYMBOL_DIM &&
+          start_screen_symbol_level(START_SYMBOL_BRIGHT_MS / 2) < 1.0f);
+}
+
 int main(void)
 {
     testMaths();
@@ -415,6 +534,7 @@ int main(void)
     testBlockText();
     testPicture();
     testListener();
+    testSymbol();
     if (failures) {
         printf("start_screen: %d failures\n", failures);
         return 1;

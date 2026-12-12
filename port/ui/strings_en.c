@@ -1001,4 +1001,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("Achievements page"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("Changing the renderer restarts the game, and this moment cannot be saved. Change it from the title screen."),
+    [UI_STR_OPT_START_MUSIC] = ("Music while the game prepares"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("Soft music while the game gets ready. Tap or click the speaker at the top right, or press any button or M, to turn it off or on."),
 };

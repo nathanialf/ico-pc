@@ -109,6 +109,25 @@ static bool drawPicture(const StartLayout *L, int wh)
     return false;
 }
 
+/* the music's symbol (start_screen.h start_symbol_rects) at its level, and
+ * the layout noted for its taps and clicks */
+static void paintSymbol(const StartLayout *L, int wh, StartRect *list, int max)
+{
+    StartSymbol sym;
+    start_screen_note_layout(L);
+    start_screen_symbol(&sym);
+    if (!sym.shown) {
+        return;
+    }
+    const int n = start_symbol_rects(&L->symbol, sym.on, list, max);
+    for (int i = 0; i < n; i++) {
+        const uint8_t *rgb = start_screen_rgb[list[i].colour];
+        const GLfloat c[4] = {rgb[0] / 255.0f * sym.level, rgb[1] / 255.0f * sym.level,
+                              rgb[2] / 255.0f * sym.level, 1.0f};
+        fillRect(&list[i].r, wh, c);
+    }
+}
+
 /* the screen into framebuffer 0 at ww x wh, then swapped: the start's
  * (the letters or "ICO", the bar) or a change's (its title, its bar), the
  * one in force (start_screen.h start_screen_active), from the layout both
@@ -142,6 +161,9 @@ static void paint(int ww, int wh, uint32_t index, uint64_t heldNs, uint64_t idle
     } else if (!drawPicture(&L, wh)) {
         n = start_screen_word_rects(&L, list, 400);
         fillList(list, n, wh);
+    }
+    if (ss->mode == START_MODE_START) {
+        paintSymbol(&L, wh, list, 400);
     }
     if (heldNs >= GL_SCREEN_SLOW_LINE_NS) {
         /* a long compile (issue 233: 49 s on one shader): which one, for how

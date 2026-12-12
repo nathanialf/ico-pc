@@ -30,6 +30,8 @@ the device asks for sound (the window build's default), or the game's, once per
 | `port/audio/audio_host.h`, `audio_host.c` | the output's clock: the per-vsync render and its sinks, the device's render and its watchdog; mirror mode's pan swap; the voices-cut line |
 | `port/audio/out_sdl.c` | the SDL3 output (window build): the pull path and the push |
 | `port/audio/wav.c` | the WAV writer behind the audio dump |
+| `port/audio/start_music.h`, `start_music.c` | the start-up screen's music: the track from its `adpcmFile` record, the `.int` decoder with its loop, the level, the state (delay, fades, toggle) |
+| `port/platform/start_music_host.h`, `start_music_host.c`, `start_music_wire.c` | the start-up screen's music in the program: its worker and SDL stream, the toggle's events, the release before the game's audio opens |
 | `port/audio/CMakeLists.txt` | the `ico_audio` and `ico_sndn2` libraries and the audio tests |
 | `port/audio/test/` | the audio unit tests and the render benchmark |
 
@@ -590,6 +592,66 @@ at each half-done interrupt the finished half is zeroed and the 16 channels are 
 (`pcm_half_done`, `pcm_mix`)). A channel's control word holds the bytes per callback and the
 sample-step shift; a stop offset (buffer mode 1) ends it. `st_pcm_effect` sets MMIX on both cores
 for the two effect ids the IRX knows (4 and 8).
+
+## The start-up screen's music
+
+While the start-up screen shows ([PLATFORM.md](PLATFORM.md#the-start-up-screen)), the music of the
+save couch plays softly from the disc: the stream the game opens with `openLayoutVoice(0x16)` in
+`ico2/common/src/layout_action.c` (`la_mc_confirm_save_file`), row 22 of `adpcmFile` on the
+European, Japanese, Korean and Chinese discs, 21 on the North American disc and the August 2001
+preview, 24 on the June 2001 demo (`IcoRegionInfo.save_music`, `port/core/region.h`). The game's
+sound path does not run yet, so the screen's music is a player of its own
+(`port/audio/start_music.h`, `port/platform/start_music_host.h`):
+
+- **When.** From `START_MUSIC_DELAY_MS` (1 s) after the screen's first draw in the start's form
+  (never a change's screen), once the disc is known (`port/data/early_disc.h`: on Android named
+  before the window when its game data is there, on every system once the game data is mounted)
+  and with the setting on and sound on (`[audio] enabled`). It fades in over 1 s and loops at the
+  stream's own loop start (`adpcmFile`'s loop sector) as the game's stream reader does
+  (`adpcm_init.c` `adpcmTickProc`); a sector with a loop-end block ends a pass early (a blank tail).
+- **The track.** A worker thread at low priority mounts the disc on a mount of its own (the
+  archive or the image; two mounts share nothing, `port/data/vfs.h`), reads the region's row of
+  `adpcmFile` from the boot ELF (`ico_tables_ee_record_vfs`, checked against the manifest's CRC,
+  `port/data/tables.h`) and opens the named file in DATA.DF's directory (`ico_df_loose_open`,
+  `port/data/df_pack.h`). It reads 16 sectors at a time and decodes a sector at a time (each
+  channel's 2048 / channels bytes of 16-byte blocks, `adpcm_decode_block`) into stereo.
+- **Output.** Its own SDL stream (`SDL_OpenAudioDeviceStream` at the stream's rate, S16 stereo, on
+  `[audio] device`'s device or the default), opened when the fade in starts and closed once the
+  fade out has played, about 60 ms queued ahead (`START_MUSIC_QUEUE_MS`), the gain applied as each
+  chunk is queued for the time it will play. The level is 25 % of full scale (`START_MUSIC_LEVEL`)
+  times Master volume times Music volume.
+- **The toggle.** The symbol at the screen's top right: a tap or click inside its hit rectangle,
+  any gamepad button or the M key turns the music off (a 300 ms fade out, then the stream closed)
+  or on again (a fade in, no second delay), and writes `[audio] start_music` at once
+  (Options > Audio > Music while the game prepares changes the same key). The events go through an
+  SDL event filter from the screen's first draw to the release, which takes exactly these while
+  the symbol shows (a mouse press inside not made from a touch and its release; a touch inside not
+  made from the mouse, that finger's moves and its lift; a gamepad button and its release; M with
+  no modifier, not a repeat, and its release) and leaves every other event in SDL's queue in its
+  order. Gamepads: before the port's pad layer opens them (after the pipeline set) the music opens
+  each connected one for its buttons alone and drops the other events of those pads, which SDL
+  makes only because of that open; they are closed right before the pad layer's open
+  (`start_music_host_pads_to_game`).
+- **The release.** `start_music_release_for_game` (`port/platform/host_loop.c`, right before the
+  game's `ico_audio_host_init`; also the screen's hidden event): the music fades out over 300 ms,
+  the worker closes its stream once that has played and ends, then SDL's audio subsystem is quit and
+  the filter removed, all before it returns, within `START_MUSIC_RELEASE_WAIT_MS` (1 s); a worker
+  still blocked past that (a disc read or a device open that does not return) is left behind,
+  silent, and logged. On Android the window, the screen and the music come before the disc is
+  mounted and the game's audio opens after the game data, so the order holds there too.
+
+Lines: `audio: start-up music: <path> (adpcmFile row <row> of <disc id>), <rate> Hz, <n> channels,
+looping from <t0> s to <t1> s (sectors <s0> to <s1>), level 25.0 % of full scale (25 % at Master
+100 % and Music 100 %)` when its stream opens (every value from the disc's own record, so the
+file's name is the disc's); `audio: start-up music turned off (the M key); kept in config.toml` (or
+`on`, by a click, a tap or a gamepad button) at each toggle; `audio: start-up music stopped
+(<why>); played <t> s` at its end,
+the reason `the screen ended: the game's sound starts`, `turned off`, `no disc: none was known
+before the game started`, `read error: ...` (the record, the file or a read) or `no audio device`.
+Tests: `start_music` (synthetic streams: the record, the decode, the loop seam, a blank tail, a read
+error, the level, the state; the release's place in `host_loop.c`) and `start_music_host` (the
+program's side over SDL's events with a fake output: the delay, the fades, the events taken and
+left, the release's order, no disc, a read error, the setting off).
 
 ## Mixing and volume
 

@@ -54,4 +54,19 @@ uint32_t ico_tables_count(IcoTableId id);
 /* The set of the last successful load, or NULL. */
 const IcoTableSet *ico_tables_loaded_set(void);
 
+/* One record of a table as the disc's ELF holds it (the EE's bytes, not
+   decoded), without loading anything: for a reader that runs before the
+   tables are loaded or beside the game (the start-up screen's music,
+   port/audio/start_music.h).  The table's row is found by id in the set,
+   its bytes checked against the manifest's CRC-32 as the load checks them,
+   and record `index` (below the row's count) copied into out (outsz at
+   least the record's EE size).  The record's EE size, or -1 with a
+   one-line reason in err.  Nothing global is touched: any thread. */
+int ico_tables_ee_record(const IcoTableSet *set, const uint8_t *elf, size_t size, IcoTableId id,
+                         uint32_t index, uint8_t *out, size_t outsz, char *err, size_t errsz);
+/* The same with the set's boot ELF read from vfs (a mount of the caller's
+   own when it runs beside the game: vfs.h ico_vfs_reopen). */
+int ico_tables_ee_record_vfs(IcoVfs *vfs, const IcoTableSet *set, IcoTableId id, uint32_t index,
+                             uint8_t *out, size_t outsz, char *err, size_t errsz);
+
 #endif /* ICO_PORT_DATA_TABLES_H */
