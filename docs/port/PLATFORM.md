@@ -2075,19 +2075,27 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   boot ELF's stage table (`stageData[stage_title].dataFile` through the table loader's descriptor
   set, `ico_tables_peek` in `port/data/tables.c`; no offset or file name of a disc in the code),
   reads `I.p2o`, `C.p2o` and `O.p2o` from it (else from the first folder of `DATA.DF` holding all
-  three, logged as "index"), places each by the last key of its node in the pack's `.bga` files
-  (translation and scale through the parents; the settled turn is logged, not applied), decodes the
-  textures the models name with the texture export's readers (`texpack_walk_tim2`,
-  `rdtex_decode`), and draws the triangles on the CPU: an orthographic front view (x right, y up),
-  coverage from the UI font's rasteriser (`ui__raster_polys`, antialiased, overlaps united), each
+  three, logged as "index"), places each by the last key of its screen node (type 10, a model
+  drawn unrotated at its place in the camera's view space) in the pack's `.bga` files (the
+  title's `title_start`, `title_loop` and `title_end`; translation and scale through the parents;
+  the settled turn is logged, not applied; a letter without one fails the step rather than draw
+  the letters on each other), decodes the textures the models name with the texture export's
+  readers (`texpack_walk_tim2`, `rdtex_decode`), and draws the triangles on the CPU: the title's
+  view (x right, y down, each place divided by its depth), coverage from the UI font's rasteriser (`ui__raster_polys`, antialiased, overlaps united), each
   pixel's colour the texel times the vertex colour over 128 (the game's modulate), the strips in
   the game's own order for the five logo strips it reorders (`pac_HostStripOrder`). The logo is
   drawn additively over black in the game, so the picture is straight alpha with alpha the
-  coverage times the brightest channel and the colour divided by it: the same look over black, no
-  glow, backdrop or shadow. Size: the centre box of a 3840 x 2160 surface's layout fitted to the
-  letters with 2 % padding, at most 1024 x 512 (`START_LETTERS_MAX_W`, `_MAX_H`); the drawers scale
-  it to the box. The front view is a choice, not the title's camera: the title's own camera is not
-  read, and the picture has not been compared with the game's title.
+  coverage times the brightest channel and the colour divided by it: the same look over black.
+  The letters are flat white (their one texture, `white`, is one colour, and every vertex colour
+  is 255; the TM mark is part of `O`, whose middle is a hole). The title's other two models a
+  letter are left out (no glow): `<L>_f`, a square with the letter's flare texture (the greenish
+  glow), and `<L>_sd`, a soft rim of light along the letter's edges and a wide faint halo. The grey
+  inside the O on the title is the backdrop through the hole with that light on it. Size: the
+  centre box of a 3840 x 2160 surface's layout fitted to the letters with 2 % padding, at most
+  1024 x 512 (`START_LETTERS_MAX_W`, `_MAX_H`); the drawers scale it to the box. On the European
+  disc the letters keep the title's spacing (x -2.6, -0.1 and 2.4 at depth 6.25, each about 1
+  high): 1024 x 178, 5.75 : 1. The picture was compared by eye with a capture of the title: the
+  same shapes, places, sizes and turn.
   - **Cache:** `<user folder>/icon/letters-<disc id>.bin` beside the app icon files (header
     `ICOLTRS1`, the picture version `START_LETTERS_VERSION`, a hash of the size rule's constants,
     the disc id, the size, an XXH3-64 of the pixels). Read first on the worker; one of another disc,
@@ -2112,11 +2120,14 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
     <n> pixels lit; models in <pack>, the title pack; <k> of 3 placed by the title's animation,
     settled turn up to <d> degrees not applied; <t> ms; kept for the next start)` or `... from the
     cache (<w>x<h>, <path>; <t> ms)`; any failure one line naming the step (`disc`, `pack`,
-    `models`, `textures`, `drawing`, `stopped`, `worker`) and why, ending "the word ICO stays".
+    `models`, `placement`, `textures`, `drawing`, `stopped`, `worker`) and why, ending "the word ICO stays".
     OpenGL's screen adds `start screen: the title letters drawn (...)` at its first draw of them.
   - **Discs:** every row of `config/regions.txt` goes the same way. A disc whose title stage names
     no pack in `DATA.DF`, or whose packs hold no `I.p2o`, `C.p2o` and `O.p2o`, gets the word and the
-    failure line; which discs do is not checked here (no disc is read by the tests in CI).
+    failure line. Every disc's title stage names `STGLOG.DF`; the European and USA discs give the
+    picture; the June 2001 demo's `DATA.DF` has no `STGLOG.DF` (it holds 49 of the retail discs'
+    entries, `port/game/model_viewer.c`), so its read stops at the pack step and the word stays;
+    the others were not drawn (no disc is read by the tests in CI).
 - **Desktop's first-run window** (`main_host.c` `progress_ui_*`): a small SDL 2D renderer window
   (640 x 360) before the game's window and renderer exist; it draws the same layout's bar and block
   letters "ICO" with `SDL_RenderFillRect`, its bar the data phases' fraction, the phase and its
@@ -2132,8 +2143,10 @@ the layouts at 4:3, 16:9, 20:9, portrait and with insets, the rectangles, the pi
 the events, the fade's ramp) and `start_screen_present` (the renderer's drawer through
 `rd_present_blank` on lavapipe: the bar where the layout says, the word or the picture in the
 centre, a picture offered from another thread, the fade half way and at its end, a line, a
-change's title, nothing else lit); `start_letters` (synthetic model and placement files parsed, the
-picture's size, centring, edges, alpha and texture, the cache's rules) and `start_letters_disc_<disc>`
+change's title, nothing else lit); `start_letters` (synthetic model and placement files parsed, a screen
+node only, the picture's size, centring, edges, alpha and texture, the view's y down, three
+letters at the title's places apart and in order at its spacing and shape, not mirrored or turned
+over, the depth dividing, the cache's rules) and `start_letters_disc_<disc>`
 (the whole read of that disc without the game's strip order: a picture, or a failure naming its
 step; the European disc must give one; 77 without the image). `rd_mesh_test <image> --only
 letters_disc` draws the picture with the game's strip order; `ICO_START_LETTERS_PNG=<file>` writes

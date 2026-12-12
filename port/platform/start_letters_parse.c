@@ -51,7 +51,11 @@ const char *const start_letters_names[START_LETTERS_COUNT] = {"I", "C", "O"};
 #define BGA_KEY_SIZE 0x34u
 #define BGA_KEY_ROT 0x0Cu
 #define BGA_KEY_SCALE 0x18u
-#define BGA_NODE_MODEL 0 /* a model node (tools/content_table_check.py bga_nodes) */
+/* a screen node: a model drawn unrotated at its position in view space
+   (BgAnimation.c bga_ApplyDObject case 10 finds the model by the node's
+   name; its matrix walk sets flags.b.screenPos for type 10), the kind the
+   title's lettering is (title_start.bga, title_loop.bga, title_end.bga) */
+#define BGA_NODE_SCREEN 10
 #define BGA_NODES_MAX 4096
 #define BGA_DEPTH_MAX 16
 
@@ -361,7 +365,7 @@ int start_letters_parse_bga(const uint8_t *b, size_t size, const char *const *na
 
             memcpy(name, b + a + BGA_NODE_NAME, 32);
             name[32] = '\0';
-            if ((int)(uint16_t)rd16(b, a) != BGA_NODE_MODEL || strcmp(name, names[j]) != 0) {
+            if ((int)(uint16_t)rd16(b, a) != BGA_NODE_SCREEN || strcmp(name, names[j]) != 0) {
                 continue;
             }
             {

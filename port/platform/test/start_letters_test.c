@@ -2,10 +2,13 @@
  * on inputs the test builds itself: a model file and a placement file
  * parsed (bounds, the strip's triangles, the texture scale, the default
  * colour, the strip order callback, a truncated file refused; a placement
- * composed through its parent), the CPU drawing (the picture's size from the
- * start-up screen's centre box, the letters centred in it, full alpha inside,
- * partial at an edge, clear outside, the additive look as straight alpha, a
- * texture modulated by the vertex colour), and the cache file's rules (the
+ * composed through its parent, a screen node only), the CPU drawing (the
+ * picture's size from the start-up screen's centre box, the letters centred
+ * in it, full alpha inside, partial at an edge, clear outside, the additive
+ * look as straight alpha, a texture modulated by the vertex colour, the
+ * view's y down), the placement (three letters at the title's screen places
+ * apart, in order, at its spacing and 6 : 1 shape, not mirrored or turned
+ * over, the depth dividing), and the cache file's rules (the
  * round trip; another disc, version, size rule or size, a damaged header,
  * pixels or length refused; the path).  No disc.
  *
@@ -213,7 +216,7 @@ static void bga_key(uint8_t *b, uint32_t at, const float pos[3], const float rot
 
 static void test_bga(void)
 {
-    uint8_t b[0x200];
+    uint8_t b[0x200 + 0x48];
     LettersPlace p[START_LETTERS_COUNT];
     static const float zero[3] = {0, 0, 0}, two[3] = {2, 2, 2}, one[3] = {1, 1, 1};
     static const float rootPos[3] = {100, 0, 0}, firstPos[3] = {-50, -50, -50},
@@ -224,13 +227,16 @@ static void test_bga(void)
     memcpy(b, "BGA", 3);
     put32(b, 0x0C, 0x40);
     bga_node(b, 0x40, 1, 1, "root", 0x88, 0x100, 1, -1);
-    bga_node(b, 0x88, 0, 2, "I", 0, 0x140, 2, 1);
+    bga_node(b, 0x88, 10, 2, "I", 0x1B0, 0x140, 2, 1);
+    /* a model node (type 0) is not a screen node: not the letter's place */
+    bga_node(b, 0x1B0, 0, 3, "C", 0, 0x100, 1, -1);
     bga_key(b, 0x100, rootPos, zero, two);
     bga_key(b, 0x140, firstPos, zero, one);
     bga_key(b, 0x174, lastPos, lastRot, one);
     CHECK(start_letters_parse_bga(b, sizeof(b), start_letters_names, START_LETTERS_COUNT, p) == 1,
           "placement: one of the three named");
-    CHECK(p[0].found && !p[1].found && !p[2].found, "placement: I found, C and O not");
+    CHECK(p[0].found && !p[1].found && !p[2].found,
+          "placement: I found (a screen node), C (a model node) and O not");
     CHECK(fabsf(p[0].pos[0] - 110.0f) < 1e-4f && fabsf(p[0].pos[1] - 2.0f) < 1e-4f &&
               fabsf(p[0].scale[0] - 2.0f) < 1e-4f && fabsf(p[0].rot[1] - 10.0f) < 1e-4f,
           "placement: the last key through the parent (%g, %g) x %g, turn %g", (double)p[0].pos[0],
@@ -319,8 +325,8 @@ static void test_draw(void)
     start_letters_mesh_free(&m);
     free(f);
 
-    /* a 2 x 2 texture modulated by the colour 128 (the texel), the front
-       view's y up: texture row 0 at the picture's bottom */
+    /* a 2 x 2 texture modulated by the colour 128 (the texel), the view's
+       y down: texture row 0 (model y 0) at the picture's top */
     {
         static const uint8_t grey[4][3] = {
             {128, 128, 128}, {128, 128, 128}, {128, 128, 128}, {128, 128, 128}};
@@ -340,8 +346,8 @@ static void test_draw(void)
         CHECK(pic != NULL, "draw: textured (%s)", why);
         if (pic != NULL) {
             /* the square's quarter points (inside the padding): x 1/4 ->
-               u 0.25 (texel column 0's centre), y 1/4 from the top -> v 0.75
-               (row 1's) */
+               u 0.25 (texel column 0's centre), y 1/4 from the top -> v 0.25
+               (row 0's) */
             uint32_t x0 = w, x1 = 0, y0 = h, y1 = 0, xx, yy;
 
             for (yy = 0; yy < h; yy++) {
@@ -359,11 +365,11 @@ static void test_draw(void)
             const uint8_t *tl = &pic[((size_t)qy * w + qx) * 4u];
             const uint8_t *br = &pic[((size_t)ry * w + rx) * 4u];
 
-            CHECK(tl[0] < 8 && tl[1] < 8 && tl[2] > 247 && tl[3] > 247,
-                  "draw: texel (0, 1) blue at the top left: %u %u %u %u", tl[0], tl[1], tl[2],
+            CHECK(tl[0] > 247 && tl[1] < 8 && tl[2] < 8 && tl[3] > 247,
+                  "draw: texel (0, 0) red at the top left: %u %u %u %u", tl[0], tl[1], tl[2],
                   tl[3]);
-            CHECK(br[0] < 8 && br[1] > 247 && br[2] < 8 && br[3] > 247,
-                  "draw: texel (1, 0) green at the bottom right: %u %u %u %u", br[0], br[1], br[2],
+            CHECK(br[0] > 247 && br[1] > 247 && br[2] < 8 && br[3] > 247,
+                  "draw: texel (1, 1) yellow at the bottom right: %u %u %u %u", br[0], br[1], br[2],
                   br[3]);
         }
         free(pic);
@@ -377,6 +383,135 @@ static void test_draw(void)
     CHECK(start_letters_draw(&m, &place, NULL, 1, &w, &h, &cov, why, sizeof(why)) == NULL &&
               why[0] != '\0',
           "draw: an empty mesh refused (%s)", why);
+}
+
+/* the lit bounding box of a picture */
+static void lit_box(const uint8_t *pic, uint32_t w, uint32_t h, uint32_t x0, uint32_t x1,
+                    uint32_t box[4])
+{
+    uint32_t x, y;
+
+    box[0] = w;
+    box[1] = 0;
+    box[2] = h;
+    box[3] = 0;
+    for (y = 0; y < h; y++) {
+        for (x = x0; x < x1 && x < w; x++) {
+            if (pic[((size_t)y * w + x) * 4u + 3u] != 0) {
+                box[0] = x < box[0] ? x : box[0];
+                box[1] = x > box[1] ? x : box[1];
+                box[2] = y < box[2] ? y : box[2];
+                box[3] = y > box[3] ? y : box[3];
+            }
+        }
+    }
+}
+
+/* the placement: three squares at the title's screen places stand apart,
+   in order, at its spacing; the view's x right and y down, not mirrored;
+   the depth divides */
+static void test_place(void)
+{
+    /* corner colours: (0,0) red, (10,0) green, (0,10) blue, (10,10) black */
+    static const uint8_t corners[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {0, 0, 0}};
+    static const float xs[3] = {-2.6f, -0.1f, 2.4f};
+    uint8_t *f = square_p2o(1.0f, 1.0f, corners);
+    LettersMesh m[3];
+    LettersPlace pl[3];
+    uint32_t w = 0, h = 0, cov = 0, box[3][4], x, run = 0, runs = 0;
+    char why[200] = "";
+    uint8_t *pic;
+    int i, inRun = 0;
+
+    memset(pl, 0, sizeof(pl));
+    for (i = 0; i < 3; i++) {
+        CHECK(start_letters_parse_p2o(f, M_SIZE, start_letters_names[i], NULL, &m[i], why,
+                                      sizeof(why)) == 0,
+              "place: parse");
+        /* the square 1 x 1 units (scale 0.1), the title's y and depth */
+        pl[i].found = 1;
+        pl[i].pos[0] = xs[i];
+        pl[i].pos[1] = -0.42f;
+        pl[i].pos[2] = 6.25f;
+        pl[i].scale[0] = pl[i].scale[1] = pl[i].scale[2] = 0.1f;
+    }
+    pic = start_letters_draw(m, pl, NULL, 3, &w, &h, &cov, why, sizeof(why));
+    CHECK(pic != NULL, "place: a picture (%s)", why);
+    if (pic != NULL) {
+        /* the span: 2.4 + 1 - -2.6 = 6 wide, 1 high (padding alike) */
+        CHECK(fabs((double)w / (double)h - 6.0) < 0.05, "place: %ux%u, the places' 6 : 1",
+              (unsigned)w, (unsigned)h);
+        /* three runs of lit columns, none touching */
+        for (x = 0; x < w; x++) {
+            uint32_t y;
+            int lit = 0;
+
+            for (y = 0; y < h && !lit; y++) {
+                lit = pic[((size_t)y * w + x) * 4u + 3u] != 0;
+            }
+            if (lit && !inRun) {
+                runs++;
+            }
+            inRun = lit;
+            run += (uint32_t)lit;
+        }
+        CHECK(runs == 3, "place: three letters apart (%u runs of lit columns)", (unsigned)runs);
+        for (i = 0; i < 3; i++) {
+            lit_box(pic, w, h, (uint32_t)i * w / 3u, (uint32_t)(i + 1) * w / 3u, box[i]);
+        }
+        /* the spacing: left edges 2.5 units apart, each square 1 unit */
+        {
+            const double unit = (double)(box[2][1] + 1u - box[0][0]) / 6.0;
+            const double gap1 = (double)box[1][0] - box[0][0], gap2 = (double)box[2][0] - box[1][0];
+
+            CHECK(fabs(gap1 - 2.5 * unit) < 2.0 && fabs(gap2 - 2.5 * unit) < 2.0,
+                  "place: the spacing %g and %g pixels, 2.5 units of %g", gap1, gap2, unit);
+            CHECK(fabs((double)(box[0][1] + 1u - box[0][0]) - unit) < 2.0,
+                  "place: a square 1 unit wide (%u pixels of %g)",
+                  (unsigned)(box[0][1] + 1u - box[0][0]), unit);
+        }
+        /* the orientation in the first square: model (0,0) at the top left
+           (red), (10,0) at the top right (green), (0,10) at the bottom left
+           (blue): the view's y down, x not mirrored */
+        {
+            const uint32_t bx0 = box[0][0], bw = box[0][1] + 1u - box[0][0], by0 = box[0][2],
+                           bh = box[0][3] + 1u - box[0][2];
+            const uint8_t *tl = &pic[((size_t)(by0 + bh / 4u) * w + bx0 + bw / 4u) * 4u];
+            const uint8_t *tr = &pic[((size_t)(by0 + bh / 4u) * w + bx0 + 3u * bw / 4u) * 4u];
+            const uint8_t *bl = &pic[((size_t)(by0 + 3u * bh / 4u) * w + bx0 + bw / 4u) * 4u];
+
+            CHECK(tl[0] > tl[1] && tl[0] > tl[2], "place: red at the top left (%u %u %u)", tl[0],
+                  tl[1], tl[2]);
+            CHECK(tr[1] > tr[0] && tr[1] > tr[2], "place: green at the top right (%u %u %u)", tr[0],
+                  tr[1], tr[2]);
+            CHECK(bl[2] > bl[0] && bl[2] > bl[1], "place: blue at the bottom left (%u %u %u)",
+                  bl[0], bl[1], bl[2]);
+        }
+    }
+    free(pic);
+
+    /* the depth divides: the third square twice as far and twice as big
+       draws as big as the others */
+    pl[2].pos[2] = 12.5f;
+    pl[2].pos[0] = 2.4f * 2.0f;
+    pl[2].pos[1] = -0.42f * 2.0f;
+    pl[2].scale[0] = pl[2].scale[1] = pl[2].scale[2] = 0.2f;
+    pic = start_letters_draw(m, pl, NULL, 3, &w, &h, &cov, why, sizeof(why));
+    if (pic != NULL) {
+        lit_box(pic, w, h, 0, w / 3u, box[0]);
+        lit_box(pic, w, h, 2u * w / 3u, w, box[2]);
+        CHECK(abs((int)(box[2][1] - box[2][0]) - (int)(box[0][1] - box[0][0])) <= 1 &&
+                  abs((int)box[2][2] - (int)box[0][2]) <= 1,
+              "place: the depth divides (widths %u and %u, tops %u and %u)",
+              (unsigned)(box[0][1] - box[0][0]), (unsigned)(box[2][1] - box[2][0]),
+              (unsigned)box[0][2], (unsigned)box[2][2]);
+    }
+    CHECK(pic != NULL && fabs((double)w / (double)h - 6.0) < 0.05, "place: still 6 : 1");
+    free(pic);
+    for (i = 0; i < 3; i++) {
+        start_letters_mesh_free(&m[i]);
+    }
+    free(f);
 }
 
 /* --- the cache */
@@ -533,6 +668,7 @@ int main(int argc, char **argv)
     test_parse();
     test_bga();
     test_draw();
+    test_place();
     test_cache();
     if (failures) {
         printf("start_letters_test: %d failures\n", failures);
