@@ -1136,6 +1136,8 @@ rd_l11_pass_sabotage 26.35  # estimate: as rd_l11_pass
 rd_tail_depth_ab 48.38  # estimate: the local lavapipe run's 107.22 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 401.56
 rd_tail_depth_sabotage 22.78  # estimate: the local lavapipe run's 50.49 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 405.94
 rd_release_on_default 4.78  # estimate: about 19 s locally (lavapipe, the validation layer, -j1): the zero arm and a run equal to the default arm's (the five words asked by hand, 13.8 s) on a release build without this change, x this table's ratio on rd_fog_ztest_default (0.93 / 3.7 s)
+rd_check_record 0.00  # estimate: rd_ratecard_rule's line (a CPU test of the same size)
+rd_check_record_runs 19.15  # estimate: 76.2 s locally (lavapipe, the validation layer, -j1: five rd_replay_tool runs) x this table's ratio on rd_fog_ztest_default (0.93 / 3.7 s)
 rd_tex 110.44
 rd_tex_gl 5.63
 rd_tex_gles 5.63  # estimate: rd_tex_gl's line: its OpenGL ES twin (4.2 s local cold, 1.6 s warm), not yet in CI

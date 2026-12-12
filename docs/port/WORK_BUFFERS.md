@@ -2073,8 +2073,9 @@ rectangle from the CPU's data cuts there; the shadow that shows is 50 % of it th
 **Where.** Every backend; the count by the one draw at a scale of 1 or more, the composites the box
 takes drawn as a run (not the shadow tiles' forms, not a draw split into its passes, not the MSAA
 epoch). On in a release and a release candidate alike where its start-up self-test passed
-(`RD_SHADOW_RECTS_DEFAULT`; the owner's ruling for lamps of 2026-12-12, "ship what is proven"), off
-after a lost start; `ICO_RD_SHADOW_RECTS=0|1|sabotage`
+(`RD_SHADOW_RECTS_DEFAULT`; the owner's ruling for lamps of 2026-12-12, "ship what is proven"), its
+verdict kept between starts once per key ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-five-exact-units-on-in-a-release)),
+off after a lost start; `ICO_RD_SHADOW_RECTS=0|1|sabotage`
 ([TESTING.md](TESTING.md)); no setting. The rc bench's row "the shadow count and composites over
 the volumes' box (not once a rectangle of the volumes' own boxes)" draws the box.
 
@@ -2347,8 +2348,10 @@ depth off, so a device that draws a form apart without the depth (lavapipe's lin
 corners' band) keeps the writes off with the depth attached. Without dual-source blending the
 two-pass blend's alpha pass writes no Z and is left as it is. Sabotage draws the bars at FIX 0x7F
 in the second and third ways (both forms refused). On in a release and a release candidate alike
-behind the self-test (`RD_TAIL_DEPTH_DEFAULT`; the owner's ruling for lamps of 2026-12-12), off for a
-start after a lost one;
+behind the self-test (`RD_TAIL_DEPTH_DEFAULT`; the owner's ruling for lamps of 2026-12-12), its
+verdict kept between starts once per key, a key for each SCENE size
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-five-exact-units-on-in-a-release)), off for a start after
+a lost one;
 `ICO_RD_TAIL_DEPTH=0|1|writes|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact rows `the
 last step's dead Z writes drawn and SCENE's depth attached (not left out)` and `the last step's
 passes with SCENE's depth attached (its dead Z writes off)` draw the other way

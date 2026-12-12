@@ -4,6 +4,23 @@
 # port/render/CMakeLists.txt (a file of its own: port/render/CMakeLists.txt
 # is near the 256 KiB cap, tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_ratecard.c rd_ratecard_run.c)
+# the start-up self-tests' record (rd_check_record.c, rd_check_record.h): keyed as the card is
+target_sources(ico_render PRIVATE rd_check_record.c)
+
+# rd_check_record (test/rd_check_record_test.c, CPU): the record's pure part: the key's parts,
+# a hit passed and failed, a miss on another unit or a key changed in each part, a verdict put
+# (its own key's line replaced, other units kept, a unit's keys past its cap dropped), why the
+# record is not taken (the tests' word, a bad end before, the loss ladder)
+add_executable(rd_check_record_test test/rd_check_record_test.c)
+target_compile_options(rd_check_record_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_check_record_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rd_check_record_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_check_record_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_check_record COMMAND rd_check_record_test)
+endif()
 
 # rd_ratecard_rule (test/rd_ratecard_test.c, CPU): the medians and spreads
 # of synthetic timings, the unit arithmetic (a difference over a count, the

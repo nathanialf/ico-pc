@@ -1209,7 +1209,9 @@ in it is not used in play.
 
 **Where.** `rd_vu_pm.c` `rd__vpm_pass`, after it turned a pass. On in a release and a release
 candidate alike (`RD_VU_EARLY_DEFAULT`; the owner's ruling for lamps of 2026-12-12, "ship what is
-proven") behind its self-test, where the premultiplied entries are on; off for a start after a lost one, without dual-source blending, and for the run where a
+proven") behind its self-test, its verdict and the twins it drew kept between starts once per key
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-five-exact-units-on-in-a-release)), where the
+premultiplied entries are on; off for a start after a lost one, without dual-source blending, and for the run where a
 pipeline of it cannot be made (the twins' background queue makes them; a pass whose twin is not
 made keeps its entry). `ICO_RD_VU_EARLY=0|1|held|sabotage` is the tests' switch
 ([TESTING.md](TESTING.md)). Lines: `rd: vu early: the premultiplied VU passes with a discard (...)

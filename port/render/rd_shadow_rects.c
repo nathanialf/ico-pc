@@ -23,9 +23,10 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_lamps.h"       /* rd__lamps_lowres_on */
-#include "rd_replay.h"      /* ScreenRun's rectangles */
-#include "rd_shadow_tile.h" /* rd__shadow_tile_build_frame (the self-test's frame) */
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
+#include "rd_lamps.h"        /* rd__lamps_lowres_on */
+#include "rd_replay.h"       /* ScreenRun's rectangles */
+#include "rd_shadow_tile.h"  /* rd__shadow_tile_build_frame (the self-test's frame) */
 
 _Static_assert(RD_SRECT_MAX <= 255, "a run's rectangle count is a byte");
 _Static_assert(sizeof(((ScreenRun *)0)->rects) / sizeof(RhiRect) == RD_SRECT_MAX,
@@ -907,6 +908,11 @@ static bool srFail(const char *words)
     return false;
 }
 
+/* the self-test's record (rd_check_record.h): its word, its inputs (SCENE's
+   size and the blend's form; the shadow paths its frame draws through are the
+   checks before it, in the key's digest) */
+static const char *const kSrWords[] = {"ICO_RD_SHADOW_RECTS", NULL};
+
 static bool srSelftestRun(void)
 {
     s_sr.test = SR_NOT_RUN;
@@ -914,10 +920,32 @@ static bool srSelftestRun(void)
     if (!g_rd.inited || !g_rd.hasDevice || !rd__shadow_rects_asked()) {
         return true; /* not asked here: nothing to check */
     }
+    char inputs[120], date[48], detail[16];
+    const RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+    snprintf(inputs, sizeof(inputs), "SCENE %ux%u, %s", sc ? sc->tw : 0u, sc ? sc->th : 0u,
+             g_rd.noDual ? "two-pass blend" : "dual-source blend");
+    const int rec = rd__ckr_lookup("shadow rects", kSrWords, inputs, date, sizeof(date), detail,
+                                   sizeof(detail));
+    if (rec != RD_CKR_RUN) {
+        char was[sizeof(s_sr.words)];
+        snprintf(was, sizeof(was), "%s on %s under %s, not rerun",
+                 rec == RD_CKR_PASSED ? "passed" : "failed", date, rd__ckr_version());
+        if (rec == RD_CKR_FAILED) {
+            return srFail(was);
+        }
+        s_sr.test = SR_PASSED;
+        snprintf(s_sr.words, sizeof(s_sr.words), "%s", was);
+        rd__log("shadow rects: on (self-test %s)", s_sr.words);
+        return true;
+    }
     char words[sizeof(s_sr.words)];
     if (!rd__shadow_rects_selftest_variant(1, words, sizeof(words))) {
+        if (strncmp(words, "failed", 6) == 0) {
+            rd__ckr_store("shadow rects", kSrWords, inputs, false, "-");
+        }
         return srFail(words);
     }
+    rd__ckr_store("shadow rects", kSrWords, inputs, true, "-");
     s_sr.test = SR_PASSED;
     snprintf(s_sr.words, sizeof(s_sr.words), "%s", words);
     rd__log("shadow rects: on (self-test %s)", s_sr.words);

@@ -201,6 +201,11 @@ void rd__check_probe_end(void);
  * the tests' ICO_RD_CHECKS_ONLY=<name>,<name> only the entries it names
  * (the rest skipped and said: rd_start_checks.c checkNamed) */
 void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *));
+/* the results of the table's checks run so far this run, in their order (each check's id and
+ * what its function returned, folded by FNV-1a 64): a part of the self-tests' record's key
+ * (rd_check_record.h), so a recorded verdict is taken only after the same checks went the
+ * same way */
+uint64_t rd__checks_digest(void);
 
 /* the round's lines (above), once; the first round's end also ends the
  * rule's watch.  Nothing when no check ran since the last */

@@ -2216,6 +2216,15 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   "the build's default, on in a release" and each self-test passed; with each word at 0 and the
   five checks alone (`ICO_RD_CHECKS_ONLY`), each state line off by its word and no self-test
   passed. No device: SKIP.
+  `rd_check_record_runs.cmake` (`rd_check_record_runs`, registered from `rd_tail_depth.cmake`):
+  the start-up self-tests' record (`rd_check_record.h`) for this unit, the VU passes' early twins
+  and the shadows over the volumes' rectangles through five `--game-selftests` runs on
+  `fx-lightning-0300` at a 960x672 window with `ICO_CHECKS_FILE` and `ICO_RATECARD_VERSION` set:
+  no file, each test run and passed and each written; the same key, each verdict taken ("not
+  rerun", no test); `ICO_RATECARD_SKIP` set, each record not taken with its words and each test
+  run; the rectangles' line edited to failed with `ICO_RD_VU_EARLY=held`, the rectangles off ("failed
+  on ..., not rerun"), the last step's taken, the twins' record not taken for the word; another
+  build, each test run again. No device: SKIP.
 - `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`, `rd_glow_box_checksabotage`): the fixtures of
   `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
   in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass

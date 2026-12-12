@@ -1247,6 +1247,70 @@ The start-up checks took 12571.7 ms in all, against 12269.2 ms in the run with t
 The last step's self-test runs again when SCENE's size changes. No unit adds a key to the start-up
 set.
 
+Across the 57 distinct Pixel 4 XL start-up lines in the logs of the release candidates before this change,
+the three slow self-tests took these times, by the graphics API each log names first. Three Vulkan
+starts in which the early twins' test took over 3 s are set apart (two of them the first start
+after a switch to Vulkan):
+
+| self-test | the three slow Vulkan starts | other Vulkan starts (30) | OpenGL ES starts (24) |
+|---|---:|---:|---:|
+| the last step's depth | 512.9 to 517.9 ms | 473.5 to 614.4 ms | 510.1 to 552.3 ms |
+| the VU early twins | 3514.2 to 3657.9 ms | 369.7 to 594.1 ms | 224.1 to 748.0 ms |
+| the shadow rectangles | 126.4 to 131.9 ms | 103.5 to 157.7 ms | 52.3 to 113.8 ms |
+| the start-up checks in all | 29397.6 to 31751.9 ms | 12179.0 to 18632.9 ms | 12099.0 to 17079.9 ms |
+
+**Once per key** (`rd_check_record.h`). Those three self-tests run once per key, as the rate card
+measures once per key. The verdict is written to `logs/checks.txt` (`ICO_CHECKS_FILE`, beside
+`logs/ratecard.txt`), and a later start with the same key takes it in place of the test. The log
+then says `rd: tail depth: on (self-test passed on 2026-12-12 22:55 under <version> (commit ...), not
+rerun)`.
+
+The key holds:
+- the device as the rate card names it (the adapter, the driver and its version, the graphics API);
+- the build (the version and its commit);
+- the unit's own inputs (SCENE's size, the blend's form, the lean, premultiplied, native draw and
+  menu lean units its frame draws through);
+- a digest of the results of the start-up checks run before it in the same start.
+
+A recorded failure is kept too: the unit stays off and is not tried again until the key changes.
+
+The test runs again:
+- where the key differs;
+- where the run before ended badly or lost the device (`ICO_RATECARD_SKIP`, the platform's own
+  signal, or `ICO_LOSS_ROW`). The record is not taken, the line says why, and the new verdict is
+  written;
+- wherever the unit's tests' word is set (A/B, sabotage and held runs test the unit itself and
+  write nothing).
+
+Each unit keeps up to 4 keys, so the last step's second SCENE size within a run is kept beside the
+first. On lavapipe (`rd_check_record_runs`, 960x672), the three tests took 1752.3 ms on the start
+that wrote the record and 2.4 ms on the start that took it. The phone has not run it. A first start
+after an update pays the three tests as the table above shows; a later start with the same key
+pays the record's read. The depth
+alone (1.6 ms) and the DATE area (2.7 ms) keep their test on every start: a record would save
+nothing measurable there.
+
+The other units on in a release whose self-tests took over 300 ms on the phone's run (the
+start-up checks' times line, its own ms each) are a follow-up:
+
+| self-test | time |
+|---|---:|
+| vu lean two-way | 1017.9 ms |
+| sprite straight | 923.7 ms |
+| mblur forms | 749.2 ms |
+| shadow count | 621.4 ms |
+| mblur axis | 553.3 ms |
+| menu lean | 551.4 ms |
+| vu lean | 516.4 ms |
+| native draw | 493.5 ms |
+| mblur | 384.1 ms |
+| mblur gather | 384.0 ms |
+| flat | 366.2 ms |
+| shadow volumes | 358.5 ms |
+| vu pm | 344.0 ms |
+
+Each has a state and verdict of its own, so giving each the record is a change of its own.
+
 **Untried.** None of the five has run on a Mali, an Adreno 710 or 740, or a PowerVR phone. Every
 log with them on comes from the Pixel 4 XL. The Mali gate (`rd_release_mali_gate`) turns all five
 off in its base arm.

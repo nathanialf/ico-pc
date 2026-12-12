@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "rd_vu_early.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
@@ -1131,6 +1132,47 @@ static uint64_t vezEntryWords(const VezRun *r, char *ew, size_t cap)
     return total;
 }
 
+/* the self-test's record (rd_check_record.h): its word, its inputs (the
+   entries its frame draws through and the native draw's reference arm),
+   the passed verdict's detail (the twins it drew, which play takes) */
+static const char *const kVezWords[] = {"ICO_RD_VU_EARLY", NULL};
+
+static void vezInputs(char *out, size_t cap)
+{
+    snprintf(out, cap, "lean %s, premultiplied %s, native draw %s", rd__vl_on() ? "on" : "off",
+             rd__vpm_on() ? "on" : "off",
+             rd_native_draw_on() && !rd__native_held() ? "drawing" : "off");
+}
+
+/* a recorded verdict taken (true: passed): the state the test would leave,
+   its modules made (the twins' pipelines are asked for in play, as after
+   the test, whose own it releases) */
+static bool vezRecorded(int v, const char *date, const char *detail)
+{
+    char words[160];
+    if (v == RD_CKR_FAILED) {
+        snprintf(words, sizeof(words), "failed on %s under %s, not rerun", date, rd__ckr_version());
+        vezVerdict(false, words);
+        return false;
+    }
+    unsigned long mask = 0;
+    if (sscanf(detail, "twins %lx", &mask) != 1 || mask == 0) {
+        vezVerdict(false, "not run: its record's detail not read");
+        return false;
+    }
+    if (!makeModules()) {
+        rd__vez_shutdown();
+        vezVerdict(false, "not run: its modules not in the shader table");
+        return false;
+    }
+    for (int i = 0; i < RD_VEZ_ENTRIES; i++) {
+        s_vez.entryOk[i] = (mask >> i) & 1ul;
+    }
+    snprintf(words, sizeof(words), "passed on %s under %s, not rerun", date, rd__ckr_version());
+    vezVerdict(true, words);
+    return true;
+}
+
 bool rd__vez_selftest(void)
 {
     if (!g_rd.inited || !g_rd.hasDevice || s_vez.state != VEZ_HELD) {
@@ -1146,6 +1188,13 @@ bool rd__vez_selftest(void)
         vezVerdict(false, "not run: neither the lean nor the premultiplied entries are on "
                           "(rd_vu_lean.c, rd_vu_pm.c), so no pass takes them");
         return false;
+    }
+    char inputs[160], rdate[48], rdetail[64];
+    vezInputs(inputs, sizeof(inputs));
+    const int rec = rd__ckr_lookup("vu early", kVezWords, inputs, rdate, sizeof(rdate), rdetail,
+                                   sizeof(rdetail));
+    if (rec != RD_CKR_RUN) {
+        return vezRecorded(rec, rdate, rdetail);
     }
     const double t0 = rd__now_ms();
     RdMesh mesh[VEZ_MESHES];
@@ -1267,6 +1316,15 @@ bool rd__vez_selftest(void)
     if (notMade) {
         vezHeldNotRun(words);
         return true;
+    }
+    if (pass || (built && r.okA && r.okB && r.okC && r.unsteady == 0u && r.differ != 0u)) {
+        /* a verdict kept: passed (the twins it drew) or failed (texels apart) */
+        unsigned long mask = 0;
+        for (int i = 0; i < RD_VEZ_ENTRIES; i++) {
+            mask |= s_vez.entryOk[i] ? 1ul << i : 0ul;
+        }
+        snprintf(rdetail, sizeof(rdetail), "twins %lx", mask);
+        rd__ckr_store("vu early", kVezWords, inputs, pass, pass ? rdetail : "-");
     }
     vezVerdict(pass, words);
     return pass;

@@ -547,9 +547,12 @@ static bool watchAsked(void)
 #endif
 }
 
+static uint64_t s_digest = 14695981039346656037ull; /* FNV-1a 64's basis */
+
 void rd__checks_init(void)
 {
     memset(&s_c, 0, sizeof(s_c));
+    s_digest = 14695981039346656037ull; /* a renderer made again: its checks again */
     s_c.last = -1;
     s_c.probe = -1;
     s_c.watch = watchAsked();
@@ -682,6 +685,11 @@ static bool checkNamed(int i)
     return false;
 }
 
+uint64_t rd__checks_digest(void)
+{
+    return s_digest;
+}
+
 void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
 {
     const bool outer = first >= 0 && first < RD_CHECK_COUNT && !kChecks[first].nested;
@@ -696,8 +704,9 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
             name(kChecks[i].hook);
         }
         rd__check_begin((RdCheckId)i);
-        (void)kChecks[i].fn();
+        const bool ok = kChecks[i].fn();
         rd__check_end((RdCheckId)i);
+        s_digest = (s_digest ^ (uint64_t)(i * 2 + (ok ? 1 : 0))) * 1099511628211ull;
     }
 }
 

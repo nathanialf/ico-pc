@@ -818,6 +818,15 @@ static void measure(RdRateCard *c, RdTargetRec *t, double budgetMs)
              (unsigned)released, cmpHeld ? ", the index compaction held off" : "");
 }
 
+void rd__rc_device(char *out, size_t cap)
+{
+    const RhiLimits *lim = rhi_limits();
+    snprintf(out, cap, "%s (%s %s, %s)", rhi_adapter_name(),
+             lim && lim->driverName && lim->driverName[0] ? lim->driverName : "driver ?",
+             lim && lim->driverVersion ? lim->driverVersion : "",
+             rhi_backend_kind_name(rhi_backend()));
+}
+
 void rd_rate_card(void)
 {
     const char *file = getenv("ICO_RATECARD_FILE");
@@ -856,13 +865,9 @@ void rd_rate_card(void)
         rd__log("rate card: not measured (no SCENE target to run it on)");
         return;
     }
-    const RhiLimits *lim = rhi_limits();
     const char *version = getenv("ICO_RATECARD_VERSION");
     char device[160], key[320];
-    snprintf(device, sizeof(device), "%s (%s %s, %s)", rhi_adapter_name(),
-             lim && lim->driverName && lim->driverName[0] ? lim->driverName : "driver ?",
-             lim && lim->driverVersion ? lim->driverVersion : "",
-             rhi_backend_kind_name(rhi_backend()));
+    rd__rc_device(device, sizeof(device));
     snprintf(key, sizeof(key), "%s | %ux%u | %s", device, (unsigned)t->tw, (unsigned)t->th,
              version && version[0] ? version : "?");
     static char text[8192];
