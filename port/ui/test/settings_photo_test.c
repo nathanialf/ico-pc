@@ -397,6 +397,98 @@ static float pauseHaloCheck(const char *what, int want)
     return sel;
 }
 
+/* The journey's lines on the pause menu's right as presented at 1920 x
+   1080: light letters over their own backdrop (the 0x50 shade) and no
+   outline.  The backdrop is found as the longest run of rows where at
+   least one pixel in STATS_DARK_SHARE of x STATS_X0 to STATS_X1 (the 4:3
+   picture's x 300 to 610) is darker than STATS_SHADE (the scene, 150 140
+   120, has none; the black bars above and below the picture are shorter
+   runs); its level is the most common grey there.  The letters (STATS_LETTER
+   over that level and up) blend between their own grey and the backdrop's,
+   so without an outline no pixel is darker than the backdrop (STATS_DARKER
+   under it: rounding) and the pixels between the two (STATS_MID_LO to
+   STATS_MID_HI over the backdrop: the letters' edges) are few; the menu
+   outline (the European sheets' rim grey 100, lighter than this backdrop;
+   the Japanese sheets' 34, darker) puts a band round every letter.
+   Measured on the English page: 14088 such pixels to 20036 letter pixels
+   (0.70) without the outline, 65450 to 22084 (2.96) with the full rim;
+   none darker either way.  Returns 1 when the check held. */
+#define STATS_X0 930
+#define STATS_X1 1590
+#define STATS_SHADE 90
+#define STATS_DARK_SHARE 32
+#define STATS_LETTER 150
+#define STATS_DARKER 4
+#define STATS_MID_LO 20
+#define STATS_MID_HI 100
+#define STATS_MID_RATIO 1.5
+#define STATS_LETTERS_MIN 2000
+
+static int statsHaloCheck(const char *what)
+{
+    const uint32_t w = 1920, h = 1080;
+    uint8_t *px = malloc((size_t)w * h * 4);
+    uint32_t ow = 0, oh = 0;
+    frame(0);
+    if (!px || !rd_read_presented(px, &ow, &oh) || ow != w || oh != h) {
+        CHECK(0, "%s: the presented output", what);
+        free(px);
+        return 0;
+    }
+    int y0 = -1, y1 = -1, run = -1;
+    long hist[256];
+    memset(hist, 0, sizeof(hist));
+    for (uint32_t y = 0; y < h; y++) {
+        int dark = 0;
+        for (int x = STATS_X0; x < STATS_X1; x++) {
+            const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
+            dark += (p[0] + p[1] + p[2]) / 3 < STATS_SHADE;
+        }
+        if (dark * STATS_DARK_SHARE < STATS_X1 - STATS_X0) {
+            run = -1;
+            continue;
+        }
+        run = run < 0 ? (int)y : run;
+        if ((int)y - run > y1 - y0) {
+            y0 = run;
+            y1 = (int)y;
+        }
+    }
+    if (y0 < 0 || y1 - y0 < 40) {
+        CHECK(0, "%s: the journey's backdrop (rows %d..%d)", what, y0, y1);
+        free(px);
+        return 0;
+    }
+    for (int y = y0; y <= y1; y++) {
+        for (int x = STATS_X0; x < STATS_X1; x++) {
+            const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
+            hist[(p[0] + p[1] + p[2]) / 3]++;
+        }
+    }
+    int level = 0;
+    for (int l = 1; l < 256; l++) {
+        level = hist[l] > hist[level] ? l : level;
+    }
+    long letters = 0, darker = 0, mid = 0;
+    for (int l = 0; l < 256; l++) {
+        letters += l >= level + STATS_LETTER ? hist[l] : 0;
+        darker += l <= level - STATS_DARKER ? hist[l] : 0;
+        mid += l >= level + STATS_MID_LO && l < level + STATS_MID_HI ? hist[l] : 0;
+    }
+    const double ratio = letters > 0 ? (double)mid / (double)letters : 0.0;
+    printf("settings_render: %s: the journey's lines (rows %d..%d): backdrop grey %d, letters %ld, "
+           "between %ld (%.2f), darker than the backdrop %ld\n",
+           what, y0, y1, level, letters, mid, ratio, darker);
+    const int ok = letters >= STATS_LETTERS_MIN && darker == 0 && ratio <= STATS_MID_RATIO;
+    CHECK(ok,
+          "%s: the journey's lines without the outline: %ld letter pixels (%d and up), %ld "
+          "between them and the backdrop (%.2f of them, %.2f at most), %ld darker than the "
+          "backdrop (grey %d; none)",
+          what, letters, STATS_LETTERS_MIN, mid, ratio, STATS_MID_RATIO, darker, level);
+    free(px);
+    return ok;
+}
+
 /* the pause menu with the cursor on the game's Options, then on the port's
    Achievements (snapped as name and name_port_cursor): the rows match in
    each, and the row under the cursor has the same halo either way */
@@ -413,6 +505,8 @@ static void pauseLook(const char *name, const char *lang, int check)
     snap1080(port);
     snprintf(what, sizeof(what), "the pause menu (%s), the cursor on Achievements", lang);
     const float own = check ? pauseHaloCheck(what, 5) : 0.0f;
+    snprintf(what, sizeof(what), "the pause menu (%s)", lang);
+    statsHaloCheck(what);
     CHECK(fabsf(game - own) <= PAUSE_HALO_SPREAD,
           "the pause menu (%s): the row under the cursor's halo per letter %.2f on Options, %.2f "
           "on Achievements",

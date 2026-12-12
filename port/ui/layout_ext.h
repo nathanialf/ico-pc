@@ -105,6 +105,17 @@ int lt_ext_set_title_sheet(int index, int on);
    if index is not a port row.  lt_ext_rim_of: the row set, -1 none. */
 int lt_ext_set_rim_of(int index, int gameRow);
 int lt_ext_rim_of(int index);
+/* Gives port row index's label the rim rim (UI_RIM_NONE, UI_RIM_FAINT or
+   UI_RIM_FULL, menu_font.h) in both passes, whatever lt_ext_set_rim_of
+   says (kept apart from it: that one copies a game row's halo, this one
+   names the rim); -1 lets lt_ext_set_rim_of's (or the full rim) count
+   again.  UI_RIM_NONE: the light letters without an outline (the pause
+   menu's journey lines over their own backdrop, settings.c).  Cleared by
+   lt_ext_reset; -1 if index is not a port row or rim is out of range.
+   lt_ext_row_rim: the rim the label is drawn with now (UI_RIM_*), -1 if
+   index is not a port row (tests). */
+int lt_ext_set_rim(int index, int rim);
+int lt_ext_row_rim(int index);
 /* the label as it would be drawn now (tests) */
 const char *lt_ext_row_text(int index);
 /* the label's size before any shrink to fit (UI_MENU_TEXT_SIZE for 0), 0

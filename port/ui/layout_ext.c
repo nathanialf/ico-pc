@@ -1011,9 +1011,14 @@ int lt_ext_rect_color(int index, unsigned char rgba[4])
 static int s_rimOf[LT_EXT_MAX_PROPERTIES];
 static int s_rimLogged = -1; /* the halo last logged for such a row */
 
+/* lt_ext_set_rim's table (at the file's end) */
+static void rimSetReset(void);
+static int rimSetOf(int i);
+
 static void rimOfReset(void)
 {
     memset(s_rimOf, 0, sizeof(s_rimOf));
+    rimSetReset();
 }
 
 int lt_ext_set_rim_of(int index, int gameRow)
@@ -1032,13 +1037,16 @@ int lt_ext_rim_of(int index)
     return i >= 0 && i < s_propCount ? s_rimOf[i] - 1 : -1;
 }
 
-/* the rim row e's label is drawn with: the full one, or the rim the game
-   row it is lettered as has on the running disc's sheet in the sheet
-   language, as ui_menu_word_draw picks it (a row drawn from its texture,
-   another disc's: the full one, as before) */
+/* the rim row e's label is drawn with: the one lt_ext_set_rim gave it,
+   else the full one, or the rim the game row it is lettered as has on the
+   running disc's sheet in the sheet language, as ui_menu_word_draw picks it
+   (a row drawn from its texture, another disc's: the full one, as before) */
 static int rowRim(const LtProperty *e)
 {
     const int i = (int)(e - s_props);
+    if (i >= 0 && i < s_propCount && rimSetOf(i) >= 0) {
+        return rimSetOf(i);
+    }
     if (i < 0 || i >= s_propCount || s_rimOf[i] <= 0) {
         return UI_RIM_FULL;
     }
@@ -1058,4 +1066,34 @@ static int rowRim(const LtProperty *e)
                 rim >= 0 && rim <= UI_RIM_FULL ? kRim[rim] : "?", s_rimOf[i] - 1, lang);
     }
     return rim;
+}
+
+/* per port row: the rim lt_ext_set_rim gave its label (UI_RIM_* + 1), 0
+   none (lt_ext_set_rim_of's, or the full rim) */
+static int s_rimSet[LT_EXT_MAX_PROPERTIES];
+
+static void rimSetReset(void)
+{
+    memset(s_rimSet, 0, sizeof(s_rimSet));
+}
+
+static int rimSetOf(int i)
+{
+    return s_rimSet[i] - 1;
+}
+
+int lt_ext_set_rim(int index, int rim)
+{
+    const int i = index - LT_GAME_PROPERTY_COUNT;
+    if (i < 0 || i >= s_propCount || rim < -1 || rim > UI_RIM_FULL) {
+        return -1;
+    }
+    s_rimSet[i] = rim + 1;
+    return 0;
+}
+
+int lt_ext_row_rim(int index)
+{
+    const int i = index - LT_GAME_PROPERTY_COUNT;
+    return i >= 0 && i < s_propCount ? rowRim(&s_props[i]) : -1;
 }
