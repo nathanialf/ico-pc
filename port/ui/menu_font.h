@@ -26,12 +26,13 @@
  *
  * Strips.  A drawn text is one coverage strip in a cache of pages of one
  * scale each (1024 x 1024 at 1x, larger above it: menu_font.c MF_PAGE;
- * four per style, three styles), shelf
+ * four per style, four styles), shelf
  * packed with each strip's corner on a multiple of 4 texels (the dither
  * cell) and 7 texels across, 5 down, between strips (the rim's reach and
  * the bilinear texel, so no strip's rim reaches its neighbour), 8 from the
  * page's top left: a page holds 36 rows of 20-texel menu items, a
- * page set per style (the light ink's rim, a faint rim, the plain inks); a
+ * page set per style (the light ink's rim, a faint rim, the plain inks,
+ * the start-up screen's white lettering); a
  * set whose pages are full drops its page drawn least recently once no
  * frame of the last EVICT_FRAMES can still name it.  A game row's strip is
  * its item's rectangle (it->w x it->h texels) with the item's words where
@@ -86,8 +87,19 @@ const UiSheetInk *ui_menu_sheet_ink(int lang);
 
 /* The rim a game row's words have on its sheet (UiMenuTextItem.rim, per
    language): none, a faint rim (UI_MENU_FAINT_WEIGHT 64ths of the full
-   one) or the full rim.  The port's own text always has the full one. */
-enum { UI_RIM_NONE = 0, UI_RIM_FAINT = 1, UI_RIM_FULL = 2 };
+   one) or the full rim.  The port's own text has the full one, except on
+   the start-up screen: UI_RIM_WHITE (with UI_INK_LIGHT) letters it in white
+   with a white band (the menus' band geometry and dither, its level and the
+   letters' both UI_MENU_WHITE_LEVEL, its strength UI_MENU_WHITE_WEIGHT),
+   pages of its own, the same in every language (no game row has it). */
+enum { UI_RIM_NONE = 0, UI_RIM_FAINT = 1, UI_RIM_FULL = 2, UI_RIM_WHITE = 3 };
+
+/* the white lettering's band and letters, grey 0..255 */
+#define UI_MENU_WHITE_LEVEL 255
+/* the white band's strength, 64ths (rd.h RdSheetStyle rimWeight): the faint
+   halo's; at full strength (0) a white band fills the letters' counters and
+   the line reads as a bar (menu_font.c kWhiteInk) */
+#define UI_MENU_WHITE_WEIGHT UI_MENU_FAINT_WEIGHT
 
 /* The style an item's words are drawn in: ink (UiMenuTextInk), rim
    (UI_RIM_*), lang (UiLang): the light ink's with its full or faint rim,
@@ -138,7 +150,8 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
 
 /* ------------------------------------------------------ introspection (tests) */
 typedef struct UiMenuStrip {
-    int cls;                /* 0 the light ink's pages, 1 its faint-rim pages, 2 the plain ones */
+    int cls;                /* 0 the light ink's pages, 1 its faint-rim pages, 2 the plain ones,
+                               3 the white lettering's (UI_RIM_WHITE) */
     int page, x, y, w, h;   /* where the strip is, the page's texels */
     int scale;              /* the page's texels a sheet texel (the scene's or the
                                output's scale; w / scale the sheet texels across) */
@@ -152,7 +165,7 @@ int ui_menu_font_last_strip(UiMenuStrip *out);
 /* whether tex is one of the pages' textures */
 int ui_menu_font_is_page(uint32_t tex);
 /* the page set tex is a page of (UiMenuStrip.cls: 0 light, 1 faint rim,
-   2 plain), -1 when it is none */
+   2 plain, 3 white), -1 when it is none */
 int ui_menu_font_page_class(uint32_t tex);
 /* a page's coverage (w x h bytes), NULL when it does not exist */
 const uint8_t *ui_menu_font_page(int cls, int page, int *w, int *h);
@@ -163,6 +176,10 @@ int ui_menu_font_strip_count(void);
    still draws), since the start; 0 without rd */
 int ui_menu_font_fallbacks(void);
 int ui_menu_font_shelf_reclaims(void);
+/* the white lettering's pages in use now (UI_RIM_WHITE: the start-up
+   screen's); they are freed by the first draw of another style once no
+   frame can still name them; 0 without rd */
+int ui_menu_font_white_pages(void);
 
 #ifdef __cplusplus
 }

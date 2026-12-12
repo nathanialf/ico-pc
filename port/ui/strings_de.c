@@ -698,9 +698,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
         "Dieses Disc-Image braucht %llu,%llu GB freien Speicher in %s; frei sind %llu,%llu GB.\nGeben Sie Speicher frei (Apps, Videos oder Downloads, die Sie nicht mehr brauchen), und starten Sie das Spiel erneut.",
     [UI_STR_ISO_COPY_FAILED] =
         "Das Disc-Image konnte nicht nach %s kopiert werden.\nPrüfen Sie, ob etwa %llu,%llu GB frei sind und die Datei noch vorhanden ist, und starten Sie das Spiel erneut. Der Grund steht im Protokoll.",
-    [UI_STR_ISO_COPYING] = "Das Disc-Image wird in die App kopiert",
-    [UI_STR_ISO_COPYING_LONG] =
-        "Das Disc-Image wird in die App kopiert. Es ist groß: Das dauert einige Minuten",
+    [UI_STR_ISO_COPYING] = "Das Disc-Image wird kopiert",
+    [UI_STR_ISO_COPYING_LONG] = "Das dauert einige Minuten",
     [UI_STR_SECTION_CHAINS] = "Ketten",
     [UI_STR_SECTION_SHADOWS] = "Schatten",
     [UI_STR_SECTION_CUTSCENES] = "Zwischensequenzen",
@@ -952,4 +951,9 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("Seite Erfolge"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("Ein Wechsel des Renderers startet das Spiel neu, und dieser Moment kann nicht gesichert werden. Wechsle ihn im Titelbildschirm."),
+    [UI_STR_START_PICK] = "Wähle dein ICO-Disc-Image",
+    [UI_STR_START_PICK_FILES] = "Eine .iso-, .chd- oder .bin-Datei",
+    [UI_STR_START_CHECKING] = "Das Disc-Image wird geprüft",
+    [UI_STR_START_PREPARING] = "Das Spiel wird vorbereitet",
+    [UI_STR_START_BACK] = "Drücke Zurück zum Abbrechen",
 };

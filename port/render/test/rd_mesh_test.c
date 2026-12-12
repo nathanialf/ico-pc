@@ -159,6 +159,9 @@ static int failures;
     } while (0)
 #include "mesh_env.h"
 #include "../../test/ico_shard.h"
+/* the title letters' picture (the letters_disc case) */
+#include "../../platform/start_letters.h"
+#include "rd_png.h"
 
 static Sub15C s_objA, s_objB;
 
@@ -4364,6 +4367,10 @@ static void recordingChecks(void)
     windingMarkChecks();
 }
 
+/* the title letters' picture from the disc (the letters_disc case, at the
+   file's end) */
+static void lettersDiscChecks(const char *disc);
+
 /* the cases in the order main() runs them (ico_shard.h); the weights are seconds of a whole
    run */
 static const IcoShardCase k_cases[] = {
@@ -4373,6 +4380,7 @@ static const IcoShardCase k_cases[] = {
     {"winding_disc_3", 15},  {"mesh_gen", 1},         {"gpu_prims", 1},
     {"stretch_same", 1},     {"closing_original", 1}, {"chain", 1},
     {"stretch_enhanced", 1}, {"photo_veil", 1},       {"photo_reel", 1},
+    {"letters_disc", 1},
 };
 
 int main(int argc, char **argv)
@@ -4574,6 +4582,9 @@ int main(int argc, char **argv)
               rhi_vk_validation_error_count());
         rd_shutdown();
     }
+    if (ico_shard_take("letters_disc")) {
+        lettersDiscChecks(argc > 1 ? argv[1] : NULL);
+    }
     if (ico_shard_finish() != 0) {
         return 1;
     }
@@ -4583,4 +4594,49 @@ int main(int argc, char **argv)
     }
     printf("rd_mesh_test: ok\n");
     return 0;
+}
+
+/* ------------------------------------------------------- the title letters
+ *
+ * The start-up screen's picture of the title letters
+ * (port/platform/start_letters.h) read from the disc image and drawn on the
+ * CPU, through the game's own strip order for the five folded strips
+ * (Packet.c pac_HostStripOrder, as the program draws it): a picture within
+ * the size cap with lit pixels.  ICO_START_LETTERS_PACK names the title's
+ * pack (the program reads it from the boot ELF's stage table; the line
+ * "start_letters_test --title-pack <image>" prints it), else the first
+ * folder of DATA.DF that holds the three models.  ICO_START_LETTERS_PNG=<path>
+ * writes the picture there (straight alpha). */
+static void lettersDiscChecks(const char *disc)
+{
+    IcoVfs *vfs = disc ? ico_vfs_mount(&ico_vfs_iso9660, disc) : NULL;
+    if (!vfs) {
+        printf("  title letters: SKIP (no disc image)\n");
+        return;
+    }
+    const char *pack = getenv("ICO_START_LETTERS_PACK");
+    const char *png = getenv("ICO_START_LETTERS_PNG");
+    LettersReport rep;
+    uint32_t w = 0, h = 0;
+    uint8_t *pic = start_letters_read_disc(vfs, pack && pack[0] ? pack : NULL, pac_HostStripOrder,
+                                           NULL, &w, &h, &rep);
+    ico_vfs_unmount(vfs);
+    CHECK(pic != NULL, "title letters: step %s: %s", rep.step, rep.why);
+    if (!pic) {
+        return;
+    }
+    printf("  title letters: %ux%u, %u pixels lit; models in %s (the %s); %d of 3 placed by the "
+           "title's animation, settled turn up to %.1f degrees\n",
+           (unsigned)w, (unsigned)h, (unsigned)rep.coverage, rep.pack, rep.where, rep.placed,
+           (double)rep.maxRot);
+    CHECK(w > 0 && h > 0 && w <= START_LETTERS_MAX_W && h <= START_LETTERS_MAX_H,
+          "title letters: %ux%u within the cap", (unsigned)w, (unsigned)h);
+    CHECK(rep.coverage > 0 && rep.coverage < w * h, "title letters: %u of %u pixels lit",
+          (unsigned)rep.coverage, (unsigned)(w * h));
+    if (png && png[0]) {
+        rd_png_prepare();
+        CHECK(rd_write_png(png, pic, w, h, w * 4u, 1), "title letters: %s written", png);
+        printf("  title letters: written to %s\n", png);
+    }
+    free(pic);
 }

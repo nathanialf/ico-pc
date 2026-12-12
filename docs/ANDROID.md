@@ -82,8 +82,10 @@ first ([where it is](#where-your-files-are)).
 ## The first start
 
 1. The first time the game opens, and the first time after you install a
-   new version, the start-up screen shows **ICO** in the middle and a thin
-   bar along the bottom while the game gets its graphics ready. On some
+   new version, the start-up screen shows the game's title letters in the
+   middle (drawn from your disc; the plain word **ICO** until the disc has
+   been set up) and a thin bar along the bottom while the game gets its
+   graphics ready. On some
    phones this takes a few minutes. The same bar goes on through the steps
    below and fills once for the whole start; it never goes back. Leave the
    game open until it is done. After such an update the game
@@ -91,9 +93,9 @@ first ([where it is](#where-your-files-are)).
    thrown away; an update that leaves the graphics as they were keeps it.
    Later starts skip it or show it only for a moment. If you
    close the game during it, the next start shows it again.
-2. The game asks you to choose your ICO disc image (any of the seven discs
-   above), and opens your
-   phone's file picker. Find your disc image and tap it. The picker shows
+2. The game opens your phone's file picker, and the screen behind it says
+   **Choose your ICO disc image** and **A .iso, .chd or .bin file** (any of
+   the seven discs above). Find your disc image and tap it. The picker shows
    every file, so make sure you pick the `.iso`, `.chd` or `.bin` of the
    disc. If you have a `.bin` and a `.cue` (the usual form of the
    Japanese disc), pick the `.bin`: a `.cue` on its own is not the disc. For
@@ -102,11 +104,11 @@ first ([where it is](#where-your-files-are)).
    another file manager app instead, if one is installed.
 3. The game copies the image into its own folder, naming the copy
    `Ico_PAL`, `Ico_JPN`, `Ico_KOR`, `Ico_USA`, `Ico_CN`, `Ico_AUG6` or `Ico_JUN26` and the file's ending, after the disc it is. Under **ICO** the
-   screen says **Copying the disc image into the app**. With a big image
-   this can take a few minutes. At the end it says **Saving the copy** for
-   a few seconds while the phone finishes writing the file.
-4. Then it says **Opening the disc image** and **Checking the disc image**,
-   then **Preparing the game's data** and **Finishing the game's data**.
+   screen says **Copying the disc image**. With a big image (the magazine
+   demo) it adds **This takes a few minutes**.
+4. Then it says **Checking the disc image** (this includes the few seconds
+   the phone takes to finish writing the copy), then **Preparing the
+   game**.
 5. On every start the screen then shows **ICO** and the bar alone while
    the game starts. A few seconds of black can follow it, until the game's
    own logo appears. The first time the title screen is up, the game also
@@ -114,12 +116,12 @@ first ([where it is](#where-your-files-are)).
    a second.
 
 During the first start the screen says what the game is doing under
-**ICO**. Leave the game open and do not switch away.
+**ICO**, in short white lines. Leave the game open and do not switch away.
 
 If there is not enough free space, the game tells you how much it needs
 and how much is free. Free some space and start it again.
 
-To stop while the screen says "Press Back to stop", press **Back**.
+To stop while the screen says **Press Back to stop**, press **Back**.
 The game deletes the copy it made, so nothing is left behind, and the next
 start asks again.
 

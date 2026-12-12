@@ -32,6 +32,7 @@ typedef struct StartView {
     const char *lines[START_SCREEN_LINES_MAX];
     int nLines;
     StartInsets insets; /* the safe area's insets in output pixels */
+    uint64_t nowNs;     /* the draw's time, for the fade to the picture (0: none) */
 } StartView;
 
 /* Before the present, on the presenting thread, outside the overlay
@@ -44,19 +45,23 @@ void start_screen_overlay(const struct RdOverlayCtx *ctx, void *user);
    be shut down) */
 void start_screen_draw_forget(void);
 
-/* The lines' drawer (the onboarding's styled text): each line i of the
-   text block, its centre at grid (gx, gy) as ui_draw_text's
-   UI_ALIGN_CENTER | UI_VALIGN_BASELINE reference point, at grid size
-   gsize, inside ui_begin_overlay.  NULL: ui_draw_text in the screen's own
-   colour. */
-typedef void (*StartLineDrawFn)(const char *text, float gx, float gy, float gsize, int index,
-                                void *user);
+/* The lines' drawer (the onboarding's styled text, port/ui/start_lettering.h): each
+   line i of the text block, inside ui_begin_overlay, with its box's middle
+   at grid (gx, gyMid), the grid size gsize the layout gives a line's text
+   (StartLayout.textPx, not fitted) and the box's width maxW in grid x
+   units; the drawer fits its own lettering into it.  NULL: ui_draw_text in
+   the screen's own colour, shrunk to the box's width. */
+typedef void (*StartLineDrawFn)(const char *text, float gx, float gyMid, float gsize, float maxW,
+                                int index, void *user);
 void start_screen_set_line_drawer(StartLineDrawFn fn, void *user);
 
 /* the rectangles the last overlay drew, in output pixels (tests) */
 int start_screen_draw_last_rects(StartRect *out, int max);
-/* whether the last overlay drew the picture (1) or the word (0) (tests) */
+/* whether the last overlay drew the picture (1) or the word alone (0) (tests) */
 int start_screen_draw_last_picture(void);
+/* the picture's weight in the last start overlay, 0 the word alone, 1 the
+   picture alone (start_screen_fade; tests) */
+double start_screen_draw_last_weight(void);
 
 #ifdef __cplusplus
 }
