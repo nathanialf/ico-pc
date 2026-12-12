@@ -278,8 +278,9 @@ DXT-48 phone's log, below):
   against the cache and the keys it lacks are made as the start-up set's are: in batches on the
   driver's threads (`createKeys`), under the window's policy (a careful device's batches of 8, its
   memory budget, the system's low-memory signal), the pipeline cache written after them on a phone,
-  before the frame replays. The window shows its graphics screen meanwhile ("Changing the display",
-  "Preparing graphics (n of m)", after 250 ms) and takes the window's events
+  before the frame replays. The window shows the start-up screen's change form meanwhile (the
+  title "Changing the display" and a bar of its own, after 250 ms; [PLATFORM.md](PLATFORM.md#the-start-up-screen))
+  and takes the window's events
   (`rd_set_display_progress`, `display_progress`); each pipeline finished counts as progress for
   the watchdog, which sees no Main tick meanwhile (`ico_diag_note_progress`). One line: `rd: display change: N pipelines of
   the new state made in M batches, X ms (K of its T keys missing, ...)` (with `0 ... (its T keys
@@ -326,12 +327,14 @@ then `window: present mode M` (`port/platform/window_host.c` (`ico_window_open`,
 `log_summary`)). Before `rd_init` it sets the renderer's wait hooks
 (`ico_window_switch_wait_hooks`, [RHI.md](RHI.md#wait-hooks)): OpenGL's shader compiles then run on
 a thread of their own while the window takes its events, so the window stays responsive, and one
-compile is held to the GPU hang limit. The renderer's "Preparing graphics" screen cannot be drawn
-while the device's own shaders are made (it draws with them), so OpenGL draws a screen of its own
-there with no shader at all: "Preparing graphics for OpenGL: N of M shaders" over the same bar,
-from scissored clears ([RHI.md](RHI.md#opengl), `port/rhi/gl/gl_start_screen.c`), counted against
-the renderer's plan of the set (`rhi_plan_shaders`, `port/render/rd_shader_plan.c`); the
-renderer's own screen takes over at the pipeline set. The made hook writes the set's steps
+compile is held to the GPU hang limit. The renderer's start-up screen cannot be drawn
+while the device's own shaders are made (it draws with them), so OpenGL draws the same screen
+there with no shader at all (the word "ICO" in block letters and the same thin bar, from the same
+layout, by scissored clears; [RHI.md](RHI.md#opengl), `port/rhi/gl/gl_start_screen.c`), the
+shaders counted against the renderer's plan of the set (`rhi_plan_shaders`,
+`port/render/rd_shader_plan.c`) as the start's first segment; the renderer's own screen takes over
+from the self-tests with the bar where OpenGL's left it
+([PLATFORM.md](PLATFORM.md#the-start-up-screen)). The made hook writes the set's steps
 (`window: shaders: the start-up set begins, 1 of M`, a line at each quarter, `the start-up set is
 over, N made in S s`; `ico_diag_shader_set`) on every backend. Each step of the start and of Options > Graphics > Apply's switch
 writes its line at once (`ico_diag_step`), and the switch runs under its own watchdog limit

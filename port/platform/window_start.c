@@ -1,0 +1,248 @@
+/* window_start.c: the window's start-up screen and change screen
+ * (window_start.h). */
+#include "window_start.h"
+
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "host_config.h" /* ico_host_logs_dir, ico_path_join */
+#include "host_fs.h"     /* ico_fopen */
+#include "start_screen.h"
+
+/* the Android line under the others where the player can stop */
+#define START_BACK_LINE "Press Back to stop (you can start again later)"
+
+/* file statics at the end of the file's data */
+static struct {
+    char backend[24];
+    StartRecord prev;
+    int begun;
+} s_ws;
+
+static uint64_t now_ns(void)
+{
+    return SDL_GetTicksNS();
+}
+
+static int record_path(char *out, size_t size)
+{
+    char logs[ICO_PATH_MAX];
+
+    return ico_host_logs_dir(logs, sizeof(logs)) == 0 &&
+           ico_path_join(out, size, logs, START_RECORD_FILE) == 0;
+}
+
+static void record_read(StartRecord *r)
+{
+    char path[ICO_PATH_MAX + 32], buf[512];
+    FILE *f;
+    size_t n;
+
+    memset(r, 0, sizeof(*r));
+    if (!record_path(path, sizeof(path)) || (f = ico_fopen(path, "rb")) == NULL) {
+        return;
+    }
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    (void)start_record_parse(buf, r);
+}
+
+static int record_write(const StartRecord *r)
+{
+    char path[ICO_PATH_MAX + 32], line[400];
+    FILE *f;
+    int ok;
+
+    if (!record_path(path, sizeof(path)) || (f = ico_fopen(path, "wb")) == NULL) {
+        return 0;
+    }
+    start_record_format(r, line, sizeof(line));
+    ok = fprintf(f, "%s\n", line) > 0;
+    ok = fclose(f) == 0 && ok;
+    return ok;
+}
+
+void window_start_begin(const char *backend)
+{
+    unsigned plan = (1u << START_SEG_SELFTESTS) | (1u << START_SEG_PIPELINES);
+    StartScreen *s = start_screen_main();
+    char text[256];
+    int i;
+    size_t n = 0;
+
+#ifdef __ANDROID__
+    /* the disc and the game's data, then the game's own start, follow in
+       the same window (main_host.c) */
+    plan |= (1u << START_SEG_DATA) | (1u << START_SEG_GAME);
+#endif
+    snprintf(s_ws.backend, sizeof(s_ws.backend), "%s", backend != NULL ? backend : "none");
+    record_read(&s_ws.prev);
+    start_screen_reset(s, START_MODE_START, plan, &s_ws.prev, s_ws.backend);
+    s_ws.begun = 1;
+    text[0] = '\0';
+    for (i = 0; i < START_SEG_COUNT && n < sizeof(text); i++) {
+        n += (size_t)snprintf(text + n, sizeof(text) - n, "%s%s %.2f s", i ? ", " : "",
+                              start_seg_name(i), s->seg[i].weight / 1000.0);
+    }
+    fprintf(stderr, "window: start-up screen: weights %s (%s)\n",
+            s->fromRecord ? "from the last start on this device" : "by default",
+            s_ws.prev.valid && !s->fromRecord ? "the record is another graphics API's" : text);
+}
+
+int window_start_open(void)
+{
+    const StartScreen *s = start_screen_main();
+
+    return s_ws.begun && s->open && !s->finished;
+}
+
+void window_start_segment(int seg, uint32_t done, uint32_t total)
+{
+    StartScreen *s = start_screen_active();
+
+    if (s->open && !s->finished) {
+        start_screen_progress(s, seg, done, total, now_ns());
+    }
+}
+
+void window_start_end_segment(int seg)
+{
+    StartScreen *s = start_screen_active();
+
+    if (s->open && !s->finished) {
+        start_screen_end(s, seg, now_ns());
+    }
+}
+
+void window_start_skip(int seg)
+{
+    StartScreen *s = start_screen_active();
+
+    if (s->open && !s->finished) {
+        start_screen_skip(s, seg);
+    }
+}
+
+void window_start_data_phase(const char *word, int pct)
+{
+    StartScreen *s = start_screen_main();
+
+    if (window_start_open()) {
+        start_screen_data_phase(s, start_data_phase_of(word), pct, now_ns());
+    }
+}
+
+void window_start_finish(void)
+{
+    StartScreen *s = start_screen_main();
+    StartRecord rec;
+    char times[400];
+    const char *saved = "not written (the screen was not drawn: a quick start says nothing of "
+                        "a slow one)";
+    const int drawn = s->drawn;
+
+    if (!window_start_open()) {
+        return;
+    }
+    start_screen_finish(s, now_ns());
+    start_screen_times_text(s, times, sizeof(times));
+    if (drawn > 0) {
+        start_screen_record(s, &s_ws.prev, s_ws.backend, &rec);
+        saved = record_write(&rec) ? "written for the next start" : "not written (no file)";
+    }
+    fprintf(stderr, "window: start-up screen: %s; drawn %d time%s; the times %s\n", times, drawn,
+            drawn == 1 ? "" : "s", saved);
+    start_screen_note_hidden(s);
+    start_screen_drop_picture();
+    start_screen_draw_forget();
+}
+
+void window_start_change_open(const char *title, unsigned planMask)
+{
+    StartScreen *c = start_screen_change();
+
+    if (c->open) {
+        window_start_change_close();
+    }
+    start_screen_reset(c, START_MODE_CHANGE, planMask, NULL, NULL);
+    snprintf(c->title, sizeof(c->title), "%s", title != NULL ? title : "");
+    start_screen_set_change_open(1);
+}
+
+void window_start_change_close(void)
+{
+    StartScreen *c = start_screen_change();
+
+    if (!c->open) {
+        return;
+    }
+    start_screen_note_hidden(c);
+    start_screen_set_change_open(0);
+}
+
+/* the safe area's insets in the window's pixels (none reported: none) */
+static void insets_of(SDL_Window *w, StartInsets *in)
+{
+    int pw = 0, ph = 0, ww = 0, wh = 0;
+    SDL_Rect r;
+
+    memset(in, 0, sizeof(*in));
+    if (w == NULL || !SDL_GetWindowSizeInPixels(w, &pw, &ph) || pw <= 0 || ph <= 0 ||
+        !SDL_GetWindowSize(w, &ww, &wh) || ww <= 0 || wh <= 0 || !SDL_GetWindowSafeArea(w, &r) ||
+        r.w <= 0 || r.h <= 0) {
+        return;
+    }
+    {
+        const double kx = (double)pw / ww, ky = (double)ph / wh;
+
+        in->left = (int)(r.x * kx + 0.5);
+        in->top = (int)(r.y * ky + 0.5);
+        in->right = pw - (int)((r.x + r.w) * kx + 0.5);
+        in->bottom = ph - (int)((r.y + r.h) * ky + 0.5);
+    }
+}
+
+void window_start_view(StartView *v, SDL_Window *w, const char *title, const char *phase, int pct,
+                       int allowCancel, const char *note0, const char *note1)
+{
+    StartScreen *s = start_screen_active();
+    const char *const given[3] = {phase, note0, note1};
+    int i;
+
+    memset(v, 0, sizeof(*v));
+    insets_of(w, &v->insets);
+    if (s->open && !s->finished) {
+        v->mode = s->mode;
+        v->fraction = start_screen_fraction(s);
+        v->title = s->mode == START_MODE_CHANGE ? s->title : NULL;
+    } else {
+        /* no screen open (the loss bisect's): a change's look, the caller's
+           title and bar */
+        v->mode = START_MODE_CHANGE;
+        v->fraction = pct < 0 ? 0.0 : pct > 100 ? 1.0 : pct / 100.0;
+        v->title = title;
+    }
+    for (i = 0; i < 3; i++) {
+        if (given[i] != NULL && given[i][0] != '\0' && v->nLines < START_SCREEN_LINES_MAX) {
+            v->lines[v->nLines++] = given[i];
+        }
+    }
+#ifdef __ANDROID__
+    if (allowCancel && v->nLines > 0 && v->nLines < START_SCREEN_LINES_MAX) {
+        v->lines[v->nLines++] = START_BACK_LINE;
+    }
+#else
+    (void)allowCancel;
+#endif
+}
+
+void window_start_drawn(void)
+{
+    StartScreen *s = start_screen_active();
+
+    if (s->open && !s->finished) {
+        start_screen_note_drawn(s);
+    }
+}

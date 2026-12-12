@@ -71,24 +71,24 @@ after you press F11). When something goes wrong, it says what.
 
 ## The first start takes a long time
 
-The first start after you install the game or a new version of it says
-**Starting ICO** and **Preparing graphics**, with a count and a bar: the
-game is getting its graphics ready for your graphics card or phone. On a
-computer this usually takes a few seconds. On a phone or a handheld it can
-take a few minutes. After a few seconds the screen also says about how
-much time is left, worked out from how fast the count has gone so far, so
-it is only a rough guess. The game keeps working meanwhile: leave it open
-until the count is done. On a phone the screen also says that this happens
-once after an update that changes the graphics: the first start after
-such an update prepares the graphics from nothing, because what was
-prepared for the old graphics is thrown away. An update that leaves the
-graphics as they were keeps what was prepared, and the screen shows only
-for a moment. The game keeps what it prepares now, and later starts skip
-this screen or show it only for a moment. If you close the game while
-it says this, the next start shows it again. If the game closes by itself
+The first start after you install the game or a new version of it shows
+the start-up screen: **ICO** in the middle and a thin bar along the bottom
+that fills from left to right. The game is getting its graphics ready for
+your graphics card or phone. On a computer this usually takes a few
+seconds. On a phone or a handheld it can take a few minutes. The bar never
+goes back, and it fills once for the whole start (on a phone that includes
+opening the disc image and starting the game), so a part that goes slowly
+makes it move slowly for a while. The game keeps working meanwhile: leave
+it open until the bar is full. The first start after an update that
+changes the graphics prepares them from nothing, because what was prepared
+for the old graphics is thrown away. An update that leaves the graphics as
+they were keeps what was prepared, and the screen shows only for a moment.
+The game keeps what it prepares now, and later starts skip this screen or
+show it only for a moment. If you close the game while it shows, the next
+start shows it again. If the game closes by itself
 on this screen, see [The game closes by itself](#the-game-closes-by-itself).
 
-If the game stops while it says **Preparing graphics** (it closes, or the
+If the game stops on the start-up screen (it closes, or the
 phone takes you back to its home screen), start it again. The game sees
 that the last start stopped there and, for that one start, prepares the
 graphics more carefully: in small steps, one at a time, writing down what
@@ -155,7 +155,7 @@ version of the game tries preparing everything at the start again. The log
 says how much memory the device had left each time the system asked the
 game to free some, and how far the preparing in the background got.
 
-If the whole phone or handheld freezes on **Preparing graphics** and you
+If the whole phone or handheld freezes on the start-up screen and you
 have to restart it, restart the device and start the game again: the game
 sees where the last start stopped and, for that start, prepares the
 graphics the careful way, or, when it stopped on the 3D graphics, draws 3D
@@ -183,7 +183,7 @@ If your `config.toml` has a line `vu_plain_only = true` or
 for each device itself. You can delete the line.
 
 If you had to restart the phone by force while an update was installing or
-while the game was on **Preparing graphics** for the first time after it,
+while the game was on the start-up screen for the first time after it,
 the game may then refuse to open and show a box titled "SDL Error" saying a
 library "has bad ELF magic". The restart cut the update's files short, so
 the installed copy of the game is damaged. The game did not cause this and
@@ -679,8 +679,8 @@ The row lists OpenGL ES only when the device can run it: OpenGL ES 3.2, or OpenG
 the additions the game needs. The log's line that starts with `window: OpenGL ES on this device:`
 says whether it can, and when it cannot, what is missing; if the line says it cannot run, OpenGL
 ES will not help on that device. On Android, changing it restarts the game, which then asks
-whether to keep it. The first start with OpenGL ES shows "Preparing graphics for OpenGL ES" for
-a while; later starts reuse what it prepared. If OpenGL ES does not start, a message says so and
+whether to keep it. The first start with OpenGL ES shows the start-up screen for a while; later
+starts reuse what it prepared. If OpenGL ES does not start, a message says so and
 the game uses Vulkan that time; the log's lines that start with `rhi_gl:` say why. On the one
 phone it has been tried on it runs slower than Vulkan, so keep Vulkan when Vulkan works. Send
 `logs/ico-pc.log` with your device's name if it fails or looks wrong.
@@ -688,11 +688,10 @@ phone it has been tried on it runs slower than Vulkan, so keep Vulkan when Vulka
 **The window goes black and "Not Responding" after switching the Graphics API to OpenGL.**
 Some graphics drivers take a very long time, or never finish, getting OpenGL's graphics ready.
 The game now keeps its window responding meanwhile, and from the first second it shows a screen
-that says "Preparing graphics for OpenGL" with how many of the graphics are ready and a bar that
-fills; then the usual "Preparing graphics" screen finishes the job. On some graphics cards (NVIDIA
-among them, and some older Intel graphics) the first switch to OpenGL can take minutes. Once one
-part takes more than two seconds, a second line under the bar says which part it is and for how
-long, and either "the graphics driver is working" (it is busy: wait, it gets there) or "no answer
+that says "Changing the graphics" with a thin bar along the bottom that fills, the same bar going
+on until the switch is done. On some graphics cards (NVIDIA among them, and some older Intel
+graphics) the first switch to OpenGL can take minutes. Once one part takes more than two seconds,
+a line under the title says which part it is and for how long, and either "the graphics driver is working" (it is busy: wait, it gets there) or "no answer
 from the driver" with for how long. The game only gives up when the driver has done no work at
 all for about 15 seconds (half the watchdog time in `ico-pc.ini`); a driver that is slow but
 working is waited for. Some of the 3D graphics are now prepared after the game starts instead of

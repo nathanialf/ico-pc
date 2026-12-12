@@ -269,18 +269,21 @@ reporter's Intel driver (nothing here runs on them); the hold tests run the thre
 
 **The start screen** (`port/rhi/gl/gl_start_screen.c`). A report: the switch to OpenGL on
 an RTX 3090 finished after a long while (NVIDIA's compiler is slow on the set, not stuck), the
-window black for the whole compile, which reads as a hang. The renderer's "Preparing graphics"
-screen draws with its own shaders and pipelines (`sprite_ui_vs`, `sprite_ps`, `font_ps`), which are
-among those being made, and a frame needs the rest of `rd_init`, so the backend draws one of its own
-with no shader: the window's framebuffer 0 cleared black, the bar of the renderer's screen at its
-place on the 4:3 layout grid (120..520 x 250..266) in its frame, track and fill colours, and the
-line `Preparing graphics for OpenGL: N of M shaders` above it in 5 x 7 block letters (and, once
-one compile has run 2 s, a second line below the bar: `Shader N for N s: the graphics driver is
-working` while the compile makes progress by the rule above, or `Shader N for N s: no answer from
-the driver for N s` while it does not), every shape a
-scissored `glClearBufferfv` (the scissor box kept, the colour mask opened through the command code's
-cache, framebuffer 0 left bound as the present leaves it), then `SDL_GL_SwapWindow`. N is the set's
-shaders made, M its size (the dispatcher's numbering above). Drawn when a shader of the set begins
+window black for the whole compile, which reads as a hang. The renderer's start-up screen draws
+with its own shaders and pipelines (`sprite_ui_vs`, `sprite_ps`, `font_ps`), which are among those
+being made, and a frame needs the rest of `rd_init`, so the backend draws the same screen with no
+shader, from the layout and rectangles both drawers share (`port/platform/start_screen.h`,
+[PLATFORM.md](PLATFORM.md#the-start-up-screen)): the window's framebuffer 0 cleared black, the thin
+bar at the bottom at the start's fraction (the shaders made, N - 1 of the set's M at shader N, are
+the start's first segment, counted whether drawn or not, so the renderer's screen goes on from
+there), the word `ICO` in 5 x 7 block letters in the centre box (the title letters' picture is a
+hook, `drawPicture`, for a later textured-quad path), or during a switch the change's title
+(`Changing the graphics`) in place of the word; and, once one compile has run 2 s, one line under
+the centre: `Shader N for N s: the graphics driver is working` while the compile makes progress by
+the rule above, or `Shader N for N s: no answer from the driver for N s` while it does not. Every
+shape is a scissored `glClearBufferfv` (the scissor box kept, the colour mask opened through the
+command code's cache, framebuffer 0 left bound as the present leaves it), then
+`SDL_GL_SwapWindow`. Drawn when a shader of the set begins
 and between the compile's 50 ms slices, the first after 250 ms of the set, then at most every
 100 ms (the renderer's screen's timing); only with the hooks set, a surface, no stalled compile,
 and before the first command list or pipeline (`gl_start_screen_end`). A draw during a compile that

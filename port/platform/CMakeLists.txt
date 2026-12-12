@@ -141,7 +141,29 @@ if(ICO_HEAP_STATS)
     target_compile_definitions(ico_fumi PRIVATE ICO_HEAP_STATS=1)
 endif()
 
+# The start-up screen's state and layout (start_screen.c): no renderer, GL
+# or SDL; one copy for the program, which the window's drawer
+# (start_screen_draw.c) and the OpenGL backend's shaderless screen
+# (port/rhi/gl/gl_start_screen.c) share, so the bar goes on from one to the
+# other
+add_library(ico_start_screen STATIC start_screen.c)
+target_compile_options(ico_start_screen PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(UNIX)
+    target_link_libraries(ico_start_screen PUBLIC m)
+endif()
+
 # --- Tests ------------------------------------------------------------------
+# start_screen: the start-up screen's segments (never backwards, the
+# weights from a stored record, unknown totals, a lazy start's skip, the
+# Android data phases), the layout at 4:3, 16:9, 20:9, portrait and with
+# insets, the bar's and the word's rectangles both drawers draw, the
+# picture's hand-over and the shown / hidden events
+add_executable(start_screen_test test/start_screen_test.c)
+target_compile_options(start_screen_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(start_screen_test PRIVATE ico_start_screen)
+if(ICO_RUN_TESTS)
+    add_test(NAME start_screen COMMAND start_screen_test)
+endif()
 # startup_retry.c: the steps after a graphics driver crash while building a
 # pipeline, and the relaunch's environment
 add_executable(startup_retry_test test/startup_retry_test.c)

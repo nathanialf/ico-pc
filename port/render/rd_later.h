@@ -17,7 +17,7 @@
  * of their own while the start goes on; the first pipeline that names one
  * waits for its compile (gl_compile.c gl_compile_later_take), as Direct3D
  * 11's modules wait for FXC at their first pipeline.  What the player sees:
- * the start's "Preparing graphics" shows the rest of the set; a draw the
+ * the start-up screen's bar shows the rest of the set; a draw the
  * pre-pass did not record before that module is ready holds the picture
  * until it is (a wait, not a missing draw: skipping the draw could leave the
  * picture without that mesh for as long as the compile takes, a minute on

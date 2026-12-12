@@ -834,6 +834,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_disc.c port/platform/window_blended.c
                                   port/platform/window_pause.c
                                   port/platform/window_present.c port/platform/render_thread.c
+                                  port/platform/window_start.c port/platform/start_screen_draw.c
                                   port/platform/window_sweep.c port/platform/dump_zip.c
                                   port/platform/dump_auto.c port/platform/window_dump_auto.c
                                   port/platform/window_keep_block.c port/platform/slow_arm.c
@@ -841,6 +842,9 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/upscale_pictures_arm.c
                                   port/platform/backup_host.c port/platform/app_icon_host.c
                                   port/platform/app_icon_window.c)
+    # the start-up screen's state and layout (port/platform/start_screen.h),
+    # shared with the OpenGL backend's shaderless screen
+    target_link_libraries(ico_pc PRIVATE ico_start_screen)
     if(ICO_RC_TOOLS AND ANDROID)
         # an rc build's Share a bug report: the files it offers (share_report.h),
         # the frames of the opening it saves by itself (window_capture.h),

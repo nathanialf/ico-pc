@@ -1,0 +1,802 @@
+/* start_screen.c: the start-up screen's state and layout (start_screen.h).
+ * No renderer, GL or SDL call: the drawers are start_screen_draw.c and
+ * port/rhi/gl/gl_start_screen.c. */
+#include "start_screen.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *const k_seg_names[START_SEG_COUNT] = {"shaders", "selftests", "pipelines",
+                                                         "data", "game"};
+
+static const double k_seg_default_ms[START_SEG_COUNT] = {
+    START_WEIGHT_SHADERS_MS, START_WEIGHT_SELFTESTS_MS, START_WEIGHT_PIPELINES_MS,
+    START_WEIGHT_DATA_MS, START_WEIGHT_GAME_MS};
+
+/* the first-start phases' shares of the data segment (the copy and the
+   game's data are the long ones) */
+static const double k_data_share[START_DATA_PHASES] = {40.0, 2.0, 2.0, 16.0, 36.0, 4.0};
+
+/* the bar short of full while a planned segment is still open */
+#define START_OPEN_MAX 0.999
+
+const char *start_seg_name(int seg)
+{
+    return seg >= 0 && seg < START_SEG_COUNT ? k_seg_names[seg] : "?";
+}
+
+int start_data_phase_of(const char *word)
+{
+    if (word == NULL) {
+        return START_DATA_EXTRACT;
+    }
+    if (strcmp(word, "copy") == 0) {
+        return START_DATA_COPY;
+    }
+    if (strcmp(word, "save") == 0) {
+        return START_DATA_SAVE;
+    }
+    if (strcmp(word, "open") == 0) {
+        return START_DATA_OPEN;
+    }
+    if (strcmp(word, "hash") == 0) {
+        return START_DATA_HASH;
+    }
+    if (strcmp(word, "finish") == 0) {
+        return START_DATA_FINISH;
+    }
+    return START_DATA_EXTRACT;
+}
+
+/* --- the record ------------------------------------------------------------ */
+
+void start_record_format(const StartRecord *r, char *out, size_t size)
+{
+    size_t n;
+    int i;
+
+    if (size == 0) {
+        return;
+    }
+    n = (size_t)snprintf(out, size, "start-times 1 backend=%s",
+                         r->backend[0] != '\0' ? r->backend : "none");
+    for (i = 0; i < START_SEG_COUNT && n < size; i++) {
+        n += (size_t)snprintf(out + n, size - n, " %s=%.0f", k_seg_names[i],
+                              r->ms[i] >= 0.0 ? r->ms[i] : -1.0);
+    }
+}
+
+int start_record_parse(const char *buf, StartRecord *out)
+{
+    const char *p;
+    int i, have = 0;
+
+    memset(out, 0, sizeof(*out));
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        out->ms[i] = -1.0;
+    }
+    if (buf == NULL || strncmp(buf, "start-times 1 ", 14) != 0) {
+        return 0;
+    }
+    p = strstr(buf, "backend=");
+    if (p == NULL) {
+        return 0;
+    }
+    p += 8;
+    for (i = 0; i < (int)sizeof(out->backend) - 1 && p[i] != '\0' && p[i] != ' ' && p[i] != '\n' &&
+                p[i] != '\r';
+         i++) {
+        out->backend[i] = p[i];
+    }
+    out->backend[i] = '\0';
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        char key[24];
+        const char *k;
+
+        snprintf(key, sizeof(key), " %s=", k_seg_names[i]);
+        k = strstr(buf, key);
+        if (k != NULL) {
+            char *end = NULL;
+            const double v = strtod(k + strlen(key), &end);
+
+            if (end != k + strlen(key) && isfinite(v)) {
+                out->ms[i] = v < 0.0 ? -1.0 : v;
+                have++;
+            }
+        }
+    }
+    out->valid = have > 0 && out->backend[0] != '\0';
+    return out->valid;
+}
+
+/* --- the fraction ---------------------------------------------------------- */
+
+/* a segment's own fraction, 0..1 */
+static double seg_frac(const StartSegState *g, int seg)
+{
+    if (g->ended) {
+        return 1.0;
+    }
+    if (!g->begun) {
+        return 0.0;
+    }
+    if (seg == START_SEG_DATA && g->phase >= 0) {
+        double before = 0.0, all = 0.0;
+        int p;
+
+        for (p = 0; p < START_DATA_PHASES; p++) {
+            all += k_data_share[p];
+            if (p < g->phase) {
+                before += k_data_share[p];
+            }
+        }
+        if (g->phasePct > 0) {
+            before += k_data_share[g->phase] * (g->phasePct > 100 ? 100 : g->phasePct) / 100.0;
+        }
+        return all > 0.0 ? before / all : 0.0;
+    }
+    if (g->total == 0) {
+        return 0.0; /* by weight only */
+    }
+    return g->done >= g->total ? 1.0 : (double)g->done / (double)g->total;
+}
+
+/* in the plan the fraction is counted over since the last re-base */
+static int seg_counted(const StartSegState *g)
+{
+    return g->planned && !g->skipped && g->f0 >= 0.0;
+}
+
+static double raw_fraction(const StartScreen *s, int *allEnded)
+{
+    double sumW = 0.0, sum = 0.0;
+    int i, open = 0;
+
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        const StartSegState *g = &s->seg[i];
+
+        if (g->planned && !g->skipped && !g->ended) {
+            open = 1;
+        }
+        if (!seg_counted(g)) {
+            continue;
+        }
+        {
+            const double f = seg_frac(g, i);
+            double part;
+
+            if (g->ended || g->f0 >= 1.0) {
+                part = 1.0;
+            } else {
+                part = (f - g->f0) / (1.0 - g->f0);
+                part = part < 0.0 ? 0.0 : part > 1.0 ? 1.0 : part;
+            }
+            sumW += g->weight;
+            sum += g->weight * part;
+        }
+    }
+    if (allEnded != NULL) {
+        *allEnded = !open;
+    }
+    if (sumW <= 0.0) {
+        return open ? s->base : 1.0;
+    }
+    return s->base + (1.0 - s->base) * sum / sumW;
+}
+
+double start_screen_fraction(StartScreen *s)
+{
+    int allEnded = 0;
+    double raw = raw_fraction(s, &allEnded);
+
+    if (!allEnded && raw > START_OPEN_MAX) {
+        raw = START_OPEN_MAX;
+    }
+    if (s->finished) {
+        raw = 1.0;
+    }
+    if (raw > s->shown) {
+        s->shown = raw;
+    }
+    return s->shown;
+}
+
+/* what is shown becomes the base the open segments share the rest from:
+   used whenever the plan or a weight changes (the caller has taken the
+   fraction before the change), so the bar never moves back */
+static void rebase(StartScreen *s)
+{
+    int i;
+
+    s->base = s->shown;
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        StartSegState *g = &s->seg[i];
+
+        /* an ended one is in the base now: -1 takes it out of the sum */
+        g->f0 = g->planned && !g->skipped && !g->ended ? seg_frac(g, i) : -1.0;
+    }
+}
+
+void start_screen_reset(StartScreen *s, int mode, unsigned planMask, const StartRecord *rec,
+                        const char *backend)
+{
+    const int useRec =
+        rec != NULL && rec->valid && backend != NULL && strcmp(rec->backend, backend) == 0;
+    int i;
+
+    memset(s, 0, sizeof(*s));
+    s->mode = mode;
+    s->open = 1;
+    s->fromRecord = useRec;
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        StartSegState *g = &s->seg[i];
+        double w = k_seg_default_ms[i];
+
+        if (useRec && rec->ms[i] >= 0.0) {
+            w = rec->ms[i] < START_WEIGHT_MIN_MS ? START_WEIGHT_MIN_MS : rec->ms[i];
+        }
+        g->weight = w;
+        g->planned = (planMask >> i) & 1u;
+        g->f0 = 0.0;
+        g->phase = -1;
+    }
+}
+
+static void end_seg(StartScreen *s, int seg, uint64_t nowNs)
+{
+    StartSegState *g = &s->seg[seg];
+
+    if (!g->begun || g->ended) {
+        return;
+    }
+    (void)start_screen_fraction(s); /* what it reached is kept */
+    g->ended = 1;
+    g->endNs = nowNs;
+}
+
+void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
+{
+    StartSegState *g;
+    int i;
+
+    if (seg < 0 || seg >= START_SEG_COUNT || s->finished) {
+        return;
+    }
+    g = &s->seg[seg];
+    if (g->begun && !g->ended) {
+        if (total != 0) {
+            g->total = total;
+        }
+        return;
+    }
+    for (i = 0; i < seg; i++) {
+        end_seg(s, i, nowNs);
+    }
+    if (!g->planned || g->skipped || g->ended) {
+        /* joins the plan (begun again after its end: counted afresh) */
+        (void)start_screen_fraction(s);
+        g->planned = 1;
+        g->skipped = 0;
+        g->ended = 0;
+        g->begun = 1;
+        g->done = 0;
+        g->total = total;
+        g->beginNs = nowNs;
+        rebase(s);
+        return;
+    }
+    g->begun = 1;
+    g->done = 0;
+    g->total = total;
+    g->beginNs = nowNs;
+}
+
+void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t total, uint64_t nowNs)
+{
+    StartSegState *g;
+
+    if (seg < 0 || seg >= START_SEG_COUNT || s->finished) {
+        return;
+    }
+    g = &s->seg[seg];
+    if (!g->begun || g->ended) {
+        start_screen_begin(s, seg, total, nowNs);
+    }
+    if (total != 0 && total != g->total) {
+        /* a total that changes (a set resumed): the bar holds until the
+           count passes it */
+        g->total = total;
+    }
+    g->done = done;
+}
+
+void start_screen_data_phase(StartScreen *s, int phase, int pct, uint64_t nowNs)
+{
+    StartSegState *g = &s->seg[START_SEG_DATA];
+
+    if (phase < 0 || phase >= START_DATA_PHASES || s->finished) {
+        return;
+    }
+    if (!g->begun || g->ended) {
+        start_screen_begin(s, START_SEG_DATA, 0, nowNs);
+    }
+    if (!g->firstRun) {
+        (void)start_screen_fraction(s);
+        g->firstRun = 1;
+        g->weight = START_WEIGHT_FIRST_RUN_DATA_MS;
+        g->phase = phase;
+        g->phasePct = pct;
+        rebase(s);
+        return;
+    }
+    g->phase = phase;
+    g->phasePct = pct;
+}
+
+void start_screen_end(StartScreen *s, int seg, uint64_t nowNs)
+{
+    if (seg >= 0 && seg < START_SEG_COUNT) {
+        end_seg(s, seg, nowNs);
+    }
+}
+
+void start_screen_skip(StartScreen *s, int seg)
+{
+    StartSegState *g;
+
+    if (seg < 0 || seg >= START_SEG_COUNT) {
+        return;
+    }
+    g = &s->seg[seg];
+    if (!g->planned || g->begun || g->skipped) {
+        return;
+    }
+    (void)start_screen_fraction(s);
+    g->skipped = 1;
+    rebase(s);
+}
+
+void start_screen_finish(StartScreen *s, uint64_t nowNs)
+{
+    int i;
+
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        end_seg(s, i, nowNs);
+    }
+    s->finished = 1;
+    (void)start_screen_fraction(s);
+}
+
+void start_screen_record(const StartScreen *s, const StartRecord *prev, const char *backend,
+                         StartRecord *rec)
+{
+    const int samePrev =
+        prev != NULL && prev->valid && backend != NULL && strcmp(prev->backend, backend) == 0;
+    int i;
+
+    memset(rec, 0, sizeof(*rec));
+    snprintf(rec->backend, sizeof(rec->backend), "%s", backend != NULL ? backend : "none");
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        const StartSegState *g = &s->seg[i];
+
+        rec->ms[i] = samePrev ? prev->ms[i] : -1.0;
+        if (g->begun && g->ended && g->endNs >= g->beginNs &&
+            !(i == START_SEG_DATA && g->firstRun)) {
+            rec->ms[i] = (double)(g->endNs - g->beginNs) / 1e6;
+        }
+    }
+    rec->valid = 1;
+}
+
+void start_screen_times_text(const StartScreen *s, char *out, size_t size)
+{
+    size_t n = 0;
+    int i;
+
+    if (size == 0) {
+        return;
+    }
+    out[0] = '\0';
+    for (i = 0; i < START_SEG_COUNT && n < size; i++) {
+        const StartSegState *g = &s->seg[i];
+        const char *sep = i ? ", " : "";
+
+        if (g->skipped) {
+            n += (size_t)snprintf(out + n, size - n, "%s%s skipped", sep, k_seg_names[i]);
+        } else if (g->begun && g->ended) {
+            n += (size_t)snprintf(out + n, size - n, "%s%s %.2f s (weight %.2f s%s)", sep,
+                                  k_seg_names[i], (double)(g->endNs - g->beginNs) / 1e9,
+                                  g->weight / 1000.0,
+                                  i == START_SEG_DATA && g->firstRun ? ", first start" : "");
+        } else {
+            n += (size_t)snprintf(out + n, size - n, "%s%s not run", sep, k_seg_names[i]);
+        }
+    }
+}
+
+/* --- the process's screens --------------------------------------------------- */
+
+/* file statics at the end of the file's data (the start, a change, which
+   is in force, the listener) */
+static StartScreen s_main, s_change;
+static int s_changeOpen;
+static StartListenerFn s_listener;
+static void *s_listenerUser;
+
+StartScreen *start_screen_main(void)
+{
+    return &s_main;
+}
+
+StartScreen *start_screen_change(void)
+{
+    return &s_change;
+}
+
+StartScreen *start_screen_active(void)
+{
+    return s_changeOpen ? &s_change : &s_main;
+}
+
+void start_screen_set_change_open(int open)
+{
+    s_changeOpen = open != 0;
+}
+
+void start_screen_set_listener(StartListenerFn fn, void *user)
+{
+    s_listener = fn;
+    s_listenerUser = user;
+}
+
+void start_screen_note_drawn(StartScreen *s)
+{
+    if (s->drawn++ == 0 && s_listener != NULL) {
+        s_listener(START_EVENT_SHOWN, s->mode, s_listenerUser);
+    }
+}
+
+void start_screen_note_hidden(StartScreen *s)
+{
+    if (s->drawn > 0) {
+        s->drawn = 0;
+        if (s_listener != NULL) {
+            s_listener(START_EVENT_HIDDEN, s->mode, s_listenerUser);
+        }
+    }
+    s->open = 0;
+}
+
+/* --- the picture ------------------------------------------------------------ */
+
+static StartPicture *s_picPending; /* offered, not yet taken (any thread) */
+static StartPicture *s_picCurrent; /* the drawers' (their thread) */
+static uint32_t s_picGeneration;
+
+static void picture_free(StartPicture *p)
+{
+    if (p != NULL) {
+        free(p->rgba);
+        free(p);
+    }
+}
+
+void start_screen_offer_picture(StartPicture *p)
+{
+    StartPicture *old = __atomic_exchange_n(&s_picPending, p, __ATOMIC_ACQ_REL);
+
+    picture_free(old);
+}
+
+const StartPicture *start_screen_picture(uint32_t *generation)
+{
+    StartPicture *p = __atomic_exchange_n(&s_picPending, (StartPicture *)NULL, __ATOMIC_ACQ_REL);
+
+    if (p != NULL) {
+        if (p->rgba == NULL || p->w == 0 || p->h == 0) {
+            picture_free(p);
+            p = NULL;
+        }
+        picture_free(s_picCurrent);
+        s_picCurrent = p;
+        s_picGeneration++;
+    }
+    if (generation != NULL) {
+        *generation = s_picGeneration;
+    }
+    return s_picCurrent;
+}
+
+void start_screen_drop_picture(void)
+{
+    picture_free(__atomic_exchange_n(&s_picPending, (StartPicture *)NULL, __ATOMIC_ACQ_REL));
+    picture_free(s_picCurrent);
+    s_picCurrent = NULL;
+    s_picGeneration++;
+}
+
+/* --- the layout --------------------------------------------------------------- */
+
+static int iround(double v)
+{
+    return (int)floor(v + 0.5);
+}
+
+static int imax(int a, int b)
+{
+    return a > b ? a : b;
+}
+
+static int imin(int a, int b)
+{
+    return a < b ? a : b;
+}
+
+void start_screen_layout(int w, int h, const StartInsets *insets, StartLayout *L)
+{
+    StartInsets in = {0, 0, 0, 0};
+    int w43, h43, small, side, margin, grow, bw, bh, bottom;
+
+    memset(L, 0, sizeof(*L));
+    w = imax(w, 1);
+    h = imax(h, 1);
+    if (insets != NULL) {
+        in = *insets;
+    }
+    in.left = imax(in.left, 0);
+    in.top = imax(in.top, 0);
+    in.right = imax(in.right, 0);
+    in.bottom = imax(in.bottom, 0);
+    L->surfaceW = w;
+    L->surfaceH = h;
+    L->safe.x = imin(in.left, w - 1);
+    L->safe.y = imin(in.top, h - 1);
+    L->safe.w = imax(w - L->safe.x - in.right, 1);
+    L->safe.h = imax(h - L->safe.y - in.bottom, 1);
+
+    /* the safe area's 4:3 part */
+    w43 = imin(L->safe.w, iround(L->safe.h * 4.0 / 3.0));
+    h43 = imin(L->safe.h, iround(w43 * 3.0 / 4.0));
+    L->box43.w = imax(w43, 1);
+    L->box43.h = imax(h43, 1);
+    L->box43.x = L->safe.x + (L->safe.w - L->box43.w) / 2;
+    L->box43.y = L->safe.y + (L->safe.h - L->box43.h) / 2;
+
+    /* the centre box, centred in the safe area */
+    L->centre.w = imax(iround(START_CENTRE_W_FRAC * L->box43.w), 1);
+    L->centre.h = imax(iround(START_CENTRE_H_FRAC * L->box43.h), 1);
+    L->centre.x = L->safe.x + (L->safe.w - L->centre.w) / 2;
+    L->centre.y = L->safe.y + (L->safe.h - L->centre.h) / 2;
+
+    /* the bar: of the surface (the thin side of a portrait one), inside the
+       safe area */
+    small = imin(w, h);
+    bw = iround(START_BAR_WIDTH_FRAC * w);
+    bw = imin(bw, L->safe.w - 2 * START_BAR_SIDE_MIN_PX);
+    bw = imax(bw, 1);
+    bh = imax(iround(START_BAR_HEIGHT_FRAC * small), START_BAR_MIN_PX);
+    bottom = L->safe.y + L->safe.h - iround(START_BAR_LIFT_FRAC * small);
+    bottom = imax(bottom, L->safe.y + bh);
+    L->bar.w = bw;
+    L->bar.h = bh;
+    L->bar.x = L->safe.x + (L->safe.w - bw) / 2;
+    L->bar.y = bottom - bh;
+
+    /* the symbol at the top right of the safe area */
+    small = imin(L->safe.w, L->safe.h);
+    side = imax(iround(START_SYMBOL_FRAC * small), START_SYMBOL_MIN_PX);
+    margin = iround(START_SYMBOL_MARGIN_FRAC * small);
+    L->symbol.w = L->symbol.h = side;
+    L->symbol.x = L->safe.x + L->safe.w - margin - side;
+    L->symbol.y = L->safe.y + margin;
+    grow = iround(START_SYMBOL_HIT_GROW * side);
+    {
+        const int x0 = imax(L->symbol.x - grow, 0), y0 = imax(L->symbol.y - grow, 0);
+        const int x1 = imin(L->symbol.x + side + grow, w), y1 = imin(L->symbol.y + side + grow, h);
+
+        L->symbolHit.x = x0;
+        L->symbolHit.y = y0;
+        L->symbolHit.w = imax(x1 - x0, 0);
+        L->symbolHit.h = imax(y1 - y0, 0);
+    }
+
+    /* the lines under the centre, down to the bar */
+    L->linePx = imax(iround(START_LINE_FRAC * L->box43.h), START_LINE_MIN_PX);
+    L->textPx = imax(iround(START_TEXT_OF_LINE * L->linePx), 1);
+    L->text.x = L->box43.x;
+    L->text.w = L->box43.w;
+    L->text.y = L->centre.y + L->centre.h + iround(START_TEXT_GAP_FRAC * L->box43.h);
+    L->text.h = imax(L->bar.y - L->linePx / 2 - L->text.y, 0);
+
+    /* a change's title line, centred where the letters would be */
+    L->titlePx = imax(iround(START_TITLE_FRAC * L->box43.h), 1);
+    L->title.x = L->box43.x;
+    L->title.w = L->box43.w;
+    L->title.h = imax(iround(L->titlePx * 1.4), 1);
+    L->title.y = L->centre.y + (L->centre.h - L->title.h) / 2;
+}
+
+StartRectI start_screen_line_box(const StartLayout *L, int i)
+{
+    StartRectI r = {L->text.x, L->text.y + i * L->linePx, L->text.w, L->linePx};
+
+    if (i < 0 || i >= START_SCREEN_LINES_MAX || (i + 1) * L->linePx > L->text.h) {
+        r.h = 0; /* past the block: not drawn */
+    }
+    return r;
+}
+
+/* --- the rectangles ------------------------------------------------------------ */
+
+const uint8_t start_screen_rgb[START_COL_COUNT][3] = {
+    {24, 24, 24},    /* the track */
+    {200, 180, 120}, /* the fill */
+    {255, 248, 224}, /* the word */
+    {204, 200, 188}, /* the lines */
+};
+
+int start_screen_rects(const StartLayout *L, double fraction, StartRect *out, int max)
+{
+    int n = 0, fw;
+
+    if (max < 1) {
+        return 0;
+    }
+    fraction = fraction < 0.0 ? 0.0 : fraction > 1.0 ? 1.0 : fraction;
+    out[n].r = L->bar;
+    out[n].colour = START_COL_TRACK;
+    n++;
+    fw = iround(L->bar.w * fraction);
+    if (fw > 0 && n < max) {
+        out[n].r = L->bar;
+        out[n].r.w = fw;
+        out[n].colour = START_COL_FILL;
+        n++;
+    }
+    return n;
+}
+
+/* the block letters: 5 columns (bit 4 the left one), 7 rows above the
+   baseline and 2 below; only what the shaderless screen's lines take */
+typedef struct StartGlyph {
+    char c;
+    uint8_t rows[9];
+} StartGlyph;
+
+static const StartGlyph k_glyphs[] = {
+    {'C', {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E, 0x00, 0x00}},
+    {'I', {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
+    {'P', {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10, 0x00, 0x00}},
+    {'E', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F, 0x00, 0x00}},
+    {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E, 0x00, 0x00}},
+    {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F, 0x00, 0x00}},
+    {'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F, 0x00, 0x00}},
+    {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E, 0x00, 0x00}},
+    {'a', {0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F, 0x00, 0x00}},
+    {'c', {0x00, 0x00, 0x0E, 0x10, 0x10, 0x11, 0x0E, 0x00, 0x00}},
+    {'d', {0x01, 0x01, 0x0D, 0x13, 0x11, 0x11, 0x0F, 0x00, 0x00}},
+    {'e', {0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E, 0x00, 0x00}},
+    {'f', {0x06, 0x09, 0x08, 0x1C, 0x08, 0x08, 0x08, 0x00, 0x00}},
+    {'g', {0x00, 0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x11, 0x0E}},
+    {'h', {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x11, 0x00, 0x00}},
+    {'i', {0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
+    {'k', {0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12, 0x00, 0x00}},
+    {'l', {0x0C, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
+    {'m', {0x00, 0x00, 0x1A, 0x15, 0x15, 0x11, 0x11, 0x00, 0x00}},
+    {'n', {0x00, 0x00, 0x16, 0x19, 0x11, 0x11, 0x11, 0x00, 0x00}},
+    {'o', {0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E, 0x00, 0x00}},
+    {'p', {0x00, 0x00, 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
+    {'r', {0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10, 0x00, 0x00}},
+    {'s', {0x00, 0x00, 0x0F, 0x10, 0x0E, 0x01, 0x1E, 0x00, 0x00}},
+    {'t', {0x08, 0x08, 0x1C, 0x08, 0x08, 0x09, 0x06, 0x00, 0x00}},
+    {'u', {0x00, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0D, 0x00, 0x00}},
+    {'v', {0x00, 0x00, 0x11, 0x11, 0x11, 0x0A, 0x04, 0x00, 0x00}},
+    {'w', {0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0A, 0x00, 0x00}},
+    {'y', {0x00, 0x00, 0x11, 0x11, 0x11, 0x0F, 0x01, 0x11, 0x0E}},
+    {'0', {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E, 0x00, 0x00}},
+    {'1', {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
+    {'2', {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F, 0x00, 0x00}},
+    {'3', {0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E, 0x00, 0x00}},
+    {'4', {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02, 0x00, 0x00}},
+    {'5', {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E, 0x00, 0x00}},
+    {'6', {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E, 0x00, 0x00}},
+    {'7', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08, 0x00, 0x00}},
+    {'8', {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E, 0x00, 0x00}},
+    {'9', {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C, 0x00, 0x00}},
+    {':', {0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00, 0x00, 0x00}},
+};
+
+static const StartGlyph *glyph_of(char c)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(k_glyphs) / sizeof(k_glyphs[0]); i++) {
+        if (k_glyphs[i].c == c) {
+            return &k_glyphs[i];
+        }
+    }
+    return NULL; /* a space, or a letter the lines never take */
+}
+
+int start_screen_block_rects(const char *text, int cx, int y, int px, int colour, StartRect *out,
+                             int max)
+{
+    const int n = (int)strlen(text);
+    int x, i, count = 0;
+
+    px = imax(px, 1);
+    x = cx - (n * 6 * px - px) / 2;
+    for (i = 0; i < n; i++, x += 6 * px) {
+        const StartGlyph *g = glyph_of(text[i]);
+        int r;
+
+        if (g == NULL) {
+            continue;
+        }
+        for (r = 0; r < 9; r++) {
+            const unsigned bits = g->rows[r];
+            int col = 0;
+
+            /* each row's runs of lit cells as one rectangle */
+            while (col < 5) {
+                int end;
+
+                if (!(bits & (0x10u >> col))) {
+                    col++;
+                    continue;
+                }
+                end = col;
+                while (end < 5 && (bits & (0x10u >> end))) {
+                    end++;
+                }
+                if (count < max) {
+                    out[count].r.x = x + col * px;
+                    out[count].r.y = y - (7 - r) * px;
+                    out[count].r.w = (end - col) * px;
+                    out[count].r.h = px;
+                    out[count].colour = colour;
+                }
+                count++;
+                col = end;
+            }
+        }
+    }
+    return count < max ? count : max;
+}
+
+int start_screen_word_rects(const StartLayout *L, StartRect *out, int max)
+{
+    /* three letters: 17 cells wide, 7 high */
+    const int byH = iround(L->centre.h * START_WORD_CAP_FRAC / 7.0);
+    const int px = imax(imin(byH, L->centre.w / 17), 1);
+    const int base = L->centre.y + (L->centre.h + 7 * px) / 2;
+
+    return start_screen_block_rects("ICO", L->centre.x + L->centre.w / 2, base, px, START_COL_WORD,
+                                    out, max);
+}
+
+int start_screen_block_px(int linePx)
+{
+    return imax(iround(linePx / 12.0), 1);
+}
+
+StartRectI start_screen_picture_rect(const StartLayout *L, uint32_t w, uint32_t h)
+{
+    StartRectI r = {L->centre.x, L->centre.y, 0, 0};
+    double k;
+
+    if (w == 0 || h == 0) {
+        return r;
+    }
+    k = (double)L->centre.w / (double)w;
+    if ((double)L->centre.h / (double)h < k) {
+        k = (double)L->centre.h / (double)h;
+    }
+    r.w = imax(iround(w * k), 1);
+    r.h = imax(iround(h * k), 1);
+    r.x = L->centre.x + (L->centre.w - r.w) / 2;
+    r.y = L->centre.y + (L->centre.h - r.h) / 2;
+    return r;
+}
