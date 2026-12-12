@@ -20,6 +20,15 @@ rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its 
 rd: present: turn all: on (self-test passed: 6 cases, at most 0 of 0 pixels differ, the largest by 0, 0 wide)
 rd: aa0 pairs: on (self-test passed: 3840 of 256x256 texels of AA0 differ, the largest by 1 level; SCENE 1612x720 at 1.98x1.61, the gate 1)
 rd: start-up checks: their times (ms of its own, the checks inside it apart; what it made): blend 14.4, one-pass blend 812.0, count straight 31.0, glow box 0.0 | 857.4 ms in all
+rd: vu early: the VU passes with a discard (the s, a and b forms of vu_np_pm*_ps, vu_pm*_lod_*_ps and vu_np_lean_*_ps) by early twins (vu_early_*_ps: the depth test before the pixel) where the pass writes no depth and no stencil: off (no dual-source blending: the premultiplied entries are not built for the two-pass passes, so there is no pass for the twins)
+rd: shadow rects: asked, held until its start-up self-test passes (the build's default, on in a release): the shadow count and its composites drawn once a rectangle of the volumes' own boxes (at most 8, scissored draws of the same vertices) inside the volumes' box; the same bytes
+rd: shadow rects: on (self-test passed: SCENE the same bytes over 1160640 texels, 1 counts over 21632 of their box's 262144 texels, 1 composites over 507600 of 1160640)
+rd: date area: asked, held until its start-up self-test passes (the build's default, on in a release): the DATE snapshot's pass over the texels it takes alone, its colour not loaded (a tile-based GPU loads and stores the tiles of its render area alone); the same bytes
+rd: date area: on (self-test passed: 3840 texels of a 96x40 R8 snapshot the same both ways, 1647 drawn over 61x27 at 13,7 from 16 alpha stripes)
+rd: depth alone: asked, held until its start-up self-test passes (the build's default, on in a release): a depth copied for a pass to sample (the fog's, the lamps', the upscaler's capture) takes its depth aspect alone, the copy's stencil, which nothing reads, left undefined; the same bytes
+rd: depth alone: off for the run (self-test failed at texel 17, 17 0, the copy without the stencil: 1.000000 for 0.250000): depth copies keep both aspects
+rd: tail depth: asked, held until its start-up self-test passes (the build's default, on in a release): from SCENE depth's last read in a replay, lists 10 to 12's screen draws on SCENE leave their Z writes out (nothing reads them) and, where every such draw allows it, draw without the depth attached; the same bytes
+rd: tail depth: on (self-test passed: 1160640 texels the same at 1612x720, six last-step forms, with the depth and its writes, with the depth and no write, without the depth)
 window: logging: 50.1 KB written to the log in the block (every thread's); the window thread's 10 s lines 4.80 ms
 window: VU: 150 draws, 11k triangles; fast pixel build off; one-pass blend (outside code 36): 96 pairs a picture in one pass (0 of code 36), 4100 triangles, 0 code 36 commands unfused, 0 of the pairs native draws' (0 triangles) (31 pairs kept two-pass a picture: not proven 31)
 window: costs a picture: two-pass blend 31.1 draws drawn twice (1.3k triangles' vertex work twice), 0.0 drawn once by the colour pass
@@ -32,3 +41,4 @@ window: logging: 48.0 KB written to the log in the block (every thread's); the w
 window: VU: 148 draws, 11k triangles; fast pixel build off; one-pass blend (outside code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a picture: not proven 29)
 window: costs a picture: two-pass blend 29.0 draws drawn twice (1.2k triangles' vertex work twice), 0.0 drawn once by the colour pass
 window: count straight: 240 of 240 shadow counts by a fixed window (240 by shadow_count_straight3_ps, 0 by _4_ps, 0 by _5_ps, 0 by _6_ps), 0 by shadow_count_ps (0 off, 0 scale, 0 form, 0 pipeline)
+window: date area: 92 of 98 DATE snapshots over their area, not loaded (92 of them a part of the target; 6 over the whole target, loaded: 0 off, 0 not Vulkan, 6 its self-test not passed); 79.61 of 429.27 M texels in the passes' areas

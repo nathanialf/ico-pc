@@ -23,12 +23,11 @@
 #include "rd_late_pass.h" /* rd__late_pass_cmd_type */
 #include "rd_menu_lean.h" /* the menu's bands for list 11's check, its entries */
 #include "rd_replay.h"
-#include "rd_rc_words.h"     /* RD_RC_DEFAULT_WORDS */
 #include "rd_start_checks.h" /* rd__checks_quiet: a start-up check's replay */
 
 static const char *const kWhy[RD_TD_WHY_COUNT] = {
     [RD_TD_WHY_NONE] = "SCENE's depth dead in the last step",
-    [RD_TD_WHY_OFF] = ("off (ICO_RD_TAIL_DEPTH=0, a release's default, the loss ladder or the "
+    [RD_TD_WHY_OFF] = ("off (ICO_RD_TAIL_DEPTH=0, the loss ladder or the "
                        "bench's variant)"),
     [RD_TD_WHY_TEST] = "its self-test has not passed",
     [RD_TD_WHY_PLAN] = "no store plan in this replay (the device's profile, a pass window)",
@@ -182,13 +181,12 @@ bool rd__tail_depth_asked(void)
                 "screen draws on SCENE leave their Z writes out (nothing reads them) and, where "
                 "every such draw allows it, draw without the depth attached; the same bytes",
                 s_td.asked ? "asked, held until its start-up self-test passes" : "off",
-                e == 0                  ? "ICO_RD_TAIL_DEPTH=0"
-                : e == 1                ? "ICO_RD_TAIL_DEPTH=1"
-                : e == 2                ? "ICO_RD_TAIL_DEPTH=sabotage"
-                : e == 3                ? "ICO_RD_TAIL_DEPTH=writes, the writes alone"
-                : lost                  ? "the loss ladder: a start after a lost one"
-                : RD_TAIL_DEPTH_DEFAULT ? RD_RC_DEFAULT_WORDS
-                                        : "the build's default");
+                e == 0   ? "ICO_RD_TAIL_DEPTH=0"
+                : e == 1 ? "ICO_RD_TAIL_DEPTH=1"
+                : e == 2 ? "ICO_RD_TAIL_DEPTH=sabotage"
+                : e == 3 ? "ICO_RD_TAIL_DEPTH=writes, the writes alone"
+                : lost   ? "the loss ladder: a start after a lost one"
+                         : "the build's default, on in a release");
     }
     return s_td.asked != 0;
 }

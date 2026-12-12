@@ -45,12 +45,12 @@
  * Where.  Every backend; the count by the one draw at a scale of 1 or more
  * (not the seven draws, not the full-size count above 1x) and the composites
  * rd_shadow_box.c boxes, on the snapshot or the stencil path, drawn as a run
- * (not the shadow tiles' or the snapshot tiles' forms, not a draw split
- * into its AFAIL passes).  On in a release candidate where its start-up
- * self-test passed (RD_SHADOW_RECTS_DEFAULT), off in a release and after a
- * lost start (ICO_LOSS_ROW).  ICO_RD_SHADOW_RECTS=0|1|sabotage (tests only:
- * no setting, no config key); the rc bench's row draws the box
- * (rd__shadow_rects_force).
+ * (not the shadow tiles' or the snapshot tiles' forms, not a draw split into
+ * its AFAIL passes).  On in a release and a release candidate alike where
+ * its start-up self-test passed (RD_SHADOW_RECTS_DEFAULT; the owner's ruling
+ * for lamps of 2026-12-12); off after a lost start (ICO_LOSS_ROW).
+ * ICO_RD_SHADOW_RECTS=0|1|sabotage (tests only: no setting, no config key);
+ * the rc bench's row draws the box (rd__shadow_rects_force).
  *
  * The self-test (rd__shadow_rects_selftest, rd_start_checks.c
  * RD_CHECK_SHADOW_RECTS, appended last): rd_shadow_tile.c's frame with two
@@ -76,11 +76,7 @@ extern "C" {
 
 struct RdTargetRec;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_SHADOW_RECTS_DEFAULT 1
-#else
-#define RD_SHADOW_RECTS_DEFAULT 0
-#endif
+#define RD_SHADOW_RECTS_DEFAULT 1 /* on in a release too, behind its start-up self-test */
 
 #define RD_SRECT_MAX 8         /* rectangles (scissored draws) a count or composite */
 #define RD_SRECT_SET 64        /* rectangles a level keeps (more: their hull) */

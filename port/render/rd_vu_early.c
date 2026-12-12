@@ -24,7 +24,6 @@
 #include "rd_vu_pm.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -260,9 +259,7 @@ void rd__vez_init(void)
                  s_vez.lost, s_vez.lost == 1 ? "" : "s", s_vez.lost);
     } else if (!asked) {
         s_vez.state = VEZ_OFF;
-        snprintf(s_vez.why, sizeof(s_vez.why), "off (%s)",
-                 s_vez.env == 0 ? "ICO_RD_VU_EARLY=0"
-                                : "RD_VU_EARLY_DEFAULT 0, a release's default");
+        snprintf(s_vez.why, sizeof(s_vez.why), "off (ICO_RD_VU_EARLY=0)");
     } else if (!g_rd.hasDevice) {
         s_vez.state = VEZ_OFF;
         snprintf(s_vez.why, sizeof(s_vez.why), "off (no device)");
@@ -293,7 +290,7 @@ void rd__vez_init(void)
                  "start-up check, after the premultiplied entries' own)",
                  s_vez.env == 2   ? "ICO_RD_VU_EARLY=sabotage"
                  : s_vez.env == 3 ? "ICO_RD_VU_EARLY=held"
-                                  : RD_RC_DEFAULT_WORDS);
+                                  : "the build's default, on in a release");
     }
     stateLine();
 }

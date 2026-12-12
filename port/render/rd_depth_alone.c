@@ -20,12 +20,11 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_thread.h"   /* rd__retire_texture */
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
+#include "rd_thread.h" /* rd__retire_texture */
 
 static const char *const kWhy[RD_DA_WHY_COUNT] = {
     [RD_DA_WHY_NONE] = "without its stencil",
-    [RD_DA_WHY_OFF] = ("off (ICO_RD_DEPTH_ALONE=0, a release's default, the loss ladder or "
+    [RD_DA_WHY_OFF] = ("off (ICO_RD_DEPTH_ALONE=0, the loss ladder or "
                        "the bench's variant)"),
     [RD_DA_WHY_BACKEND] = "not Vulkan (the other backends copy both aspects)",
     [RD_DA_WHY_TEST] = "its self-test has not passed",
@@ -97,12 +96,11 @@ bool rd__depth_alone_asked(void)
                 "lamps', the upscaler's capture) takes its depth aspect alone, the copy's "
                 "stencil, which nothing reads, left undefined; the same bytes",
                 s_da.asked ? "asked, held until its start-up self-test passes" : "off",
-                e == 0                   ? "ICO_RD_DEPTH_ALONE=0"
-                : e == 1                 ? "ICO_RD_DEPTH_ALONE=1"
-                : e == 2                 ? "ICO_RD_DEPTH_ALONE=sabotage"
-                : lost                   ? "the loss ladder: a start after a lost one"
-                : RD_DEPTH_ALONE_DEFAULT ? RD_RC_DEFAULT_WORDS
-                                         : "the build's default");
+                e == 0   ? "ICO_RD_DEPTH_ALONE=0"
+                : e == 1 ? "ICO_RD_DEPTH_ALONE=1"
+                : e == 2 ? "ICO_RD_DEPTH_ALONE=sabotage"
+                : lost   ? "the loss ladder: a start after a lost one"
+                         : "the build's default, on in a release");
     }
     return s_da.asked != 0;
 }

@@ -5,6 +5,7 @@
 
 ## Fixed
 
+- The game runs a little faster on phones at the title and in shadowed scenes.
 - The Wii Classic Controller pictures now show its L and R as pressed triggers, since that controller's L and R buttons only press at the end of the pull (pictures by MesaBlack).
 - The Dreamcast pictures now show its shoulder buttons as C, Z, L and R, and its D button on Select, on the touch screen and in photo mode (pictures by MesaBlack).
 - The Ouya pictures now show its shoulder buttons, triggers and stick presses with the same pictures as the Xbox controller, which has the same layout (pictures by MesaBlack).

@@ -2072,8 +2072,9 @@ rectangle from the CPU's data cuts there; the shadow that shows is 50 % of it th
 
 **Where.** Every backend; the count by the one draw at a scale of 1 or more, the composites the box
 takes drawn as a run (not the shadow tiles' forms, not a draw split into its passes, not the MSAA
-epoch). On in a release candidate where its start-up self-test passed (`RD_SHADOW_RECTS_DEFAULT`),
-off in a release and after a lost start; `ICO_RD_SHADOW_RECTS=0|1|sabotage`
+epoch). On in a release and a release candidate alike where its start-up self-test passed
+(`RD_SHADOW_RECTS_DEFAULT`; the owner's ruling for lamps of 2026-12-12, "ship what is proven"), off
+after a lost start; `ICO_RD_SHADOW_RECTS=0|1|sabotage`
 ([TESTING.md](TESTING.md)); no setting. The rc bench's row "the shadow count and composites over
 the volumes' box (not once a rectangle of the volumes' own boxes)" draws the box.
 
@@ -2166,14 +2167,15 @@ The start-up check `depth alone` (the last of the round, after the count's windo
 depth and stencil values into a 96 x 40 `D32F_S8` texture, each in a render area of its own,
 copies it whole into a twin with both aspects and into one made `RHI_TEX_DEPTH_ALONE`, reads the
 three depths back and compares them float for float, and the source against the values cleared;
-any difference keeps both aspects for the run. On in a release candidate (`RD_DEPTH_ALONE_DEFAULT`),
-off in a release and for a start after a lost one (`ICO_LOSS_ROW`), Vulkan alone;
+any difference keeps both aspects for the run. On in a release and a release candidate alike behind
+the self-test (`RD_DEPTH_ALONE_DEFAULT`; the owner's ruling for lamps of 2026-12-12), off for a start
+after a lost one (`ICO_LOSS_ROW`), Vulkan alone;
 `ICO_RD_DEPTH_ALONE=0|1|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact row "the depth
 copies with their stencil (both aspects, not the depth alone)" draws the other way, and the floor
 row "floor: SCENE's depth not copied for the fog, the copy the replay before took read (priced)"
 prices the copy itself ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-floor)).
-Lines: `rd: depth alone: asked, held until its start-up self-test passes (a release candidate's
-default): ...`; `rd: depth alone: on (self-test passed: 3840 texels of a 96x40 depth, 16 values
+Lines: `rd: depth alone: asked, held until its start-up self-test passes (the build's default, on
+in a release): ...`; `rd: depth alone: on (self-test passed: 3840 texels of a 96x40 depth, 16 values
 cleared in areas of their own, the same in the copy without its stencil as in the one with both
 aspects)`; `rd: depth alone: off for the run (self-test failed at texel N, X Y, the copy without the
 stencil: ...)`; once `rd: depth alone: a depth copied without its stencil, frame F (rd fog depth;
@@ -2213,11 +2215,12 @@ stripes (both sides of 128 and its edges), clears two R8 targets to 128, draws `
 and compares every texel, and the old one against the values it must hold (255 or 0 by the alpha
 MSB inside, 128 outside); any difference keeps the old pass for the run. The sabotage moves the
 area one texel right, so `take`'s first column keeps its 128, and the check must refuse. On in a
-release candidate (`RD_DATE_AREA_DEFAULT`), off in a release and for a start after a lost one
-(`ICO_LOSS_ROW`), Vulkan alone; `ICO_RD_DATE_AREA=0|1|sabotage` ([TESTING.md](TESTING.md)). The
+release and a release candidate alike behind the check (`RD_DATE_AREA_DEFAULT`; the owner's ruling
+for lamps of 2026-12-12), off for a start after a lost one (`ICO_LOSS_ROW`), Vulkan alone; `ICO_RD_DATE_AREA=0|1|sabotage` ([TESTING.md](TESTING.md)). The
 rc bench's exact row "the DATE snapshot's pass over the whole target, loaded (not over the texels
 it takes alone)" draws the other way where the check passed (the shadows' rows). Lines: `rd: date
-area: asked, held until its start-up self-test passes (a release candidate's default): ...`; `rd:
+area: asked, held until its start-up self-test passes (the build's default, on in a release):
+...`; `rd:
 date area: on (self-test passed: 3840 texels of a 96x40 R8 snapshot the same both ways, 1647 drawn
 over 61x27 at 13,7 from 16 alpha stripes)`; `rd: date area: off for the run (self-test failed at
 texel N, X Y, ...)`; once `rd: date area: the first DATE snapshot over its area, frame F, WxH at X,Y
@@ -2343,14 +2346,15 @@ compares every byte, each form on its own: the second way decides the writes off
 depth off, so a device that draws a form apart without the depth (lavapipe's linear path on the
 corners' band) keeps the writes off with the depth attached. Without dual-source blending the
 two-pass blend's alpha pass writes no Z and is left as it is. Sabotage draws the bars at FIX 0x7F
-in the second and third ways (both forms refused). On in a release
-candidate (`RD_TAIL_DEPTH_DEFAULT`), off in a release and for a start after a lost one;
+in the second and third ways (both forms refused). On in a release and a release candidate alike
+behind the self-test (`RD_TAIL_DEPTH_DEFAULT`; the owner's ruling for lamps of 2026-12-12), off for a
+start after a lost one;
 `ICO_RD_TAIL_DEPTH=0|1|writes|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact rows `the
 last step's dead Z writes drawn and SCENE's depth attached (not left out)` and `the last step's
 passes with SCENE's depth attached (its dead Z writes off)` draw the other way
 ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#rows-that-keep-the-baselines-plans)).
-Lines: `rd: tail depth: asked, held until its start-up self-test passes (a release candidate's
-default): ...`; `rd: tail depth: on (self-test passed: 8758080 texels the same at 3040x1440 and
+Lines: `rd: tail depth: asked, held until its start-up self-test passes (the build's default, on in
+a release): ...`; `rd: tail depth: on (self-test passed: 8758080 texels the same at 3040x1440 and
 SCENE's 3042x1440, six last-step forms each, ...)`, where the third way differed `...; without the
 depth refused: texel T, X Y, of case C, ...): the dead Z writes left out, the depth kept attached`;
 `rd: tail depth: off for the run (self-test

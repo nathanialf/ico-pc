@@ -1202,6 +1202,55 @@ cutscenes (stage 42 30.4 and stage 43 32.4 a second against 39.6 and 43.4); the 
 three refreshes a picture, about 30 a second everywhere. The owner turned that direction down; the
 release candidates' switches stay off ([DISPLAY.md](DISPLAY.md)).
 
+## The five exact units on in a release
+
+The owner's ruling for lamps of 2026-12-12, "Dig, ship what is proven", for six units that were
+the release candidates' default alone.
+
+**The measurement.** Pixel 4 XL (Adreno 640), Vulkan, a release candidate, the Enhanced preset with
+Motion blur and Screen softening off, no cool-down, one run each. With the six units off, the
+lamps bench picture took 53.52 ms and the run's mean was 40.6 pictures a second. With them on, the
+picture took 50.81 ms and the mean was 42.7. The bench's noise bound was 2.09 ms, so the 2.71 ms
+gap is outside it. This one pair of runs is the evidence. No unit was priced alone in it.
+
+**Promoted.** Five of the six are on in every build. Each is exact: the bytes are the same, each
+unit's A/B checks that on the host, and its sabotage arm proves the A/B can see a change. Each is
+held until its start-up self-test passes, and each refuses itself for the run where that
+self-test fails:
+- the VU passes' early twins (`rd_vu_early.c`, [RENDER_PERF_2.md](RENDER_PERF_2.md)); also off
+  without dual-source blending, and off where the premultiplied entries are off;
+- the shadows over the volumes' rectangles (`rd_shadow_rects.c`);
+- the DATE snapshot's pass over its area (`rd_date_area.c`, Vulkan alone);
+- the depth copied without its stencil (`rd_depth_alone.c`, Vulkan alone);
+- the last step without SCENE's dead depth (`rd_tail_depth.c`).
+
+All five are also off for a start after a lost one (`ICO_LOSS_ROW`). Their sections are in
+[WORK_BUFFERS.md](WORK_BUFFERS.md). `rd_release_on_default` holds them to the build's default.
+
+**Not promoted.** The shadow count's clip to the box of its clipped triangles (`rd_shadow_box.c`)
+stays on in release candidates alone. It is exact by construction and has its own A/B
+(`rd_shadow_clip_ab`). But it has no start-up self-test, no state line and no point where it
+refuses itself, so it does not meet the form the others meet.
+
+**Start-up.** Each self-test's time is in the start-up checks' times line. On the phone's run with
+the units on, the self-tests took:
+
+| self-test | time | made for it |
+|---|---:|---|
+| the depth alone | 1.6 ms | |
+| the last step's depth | 488.7 ms | 9 pipelines, 4 buffers |
+| the VU early twins | 524.2 ms | 69 pipelines, 24 modules |
+| the shadow rectangles | 115.6 ms | 2 pipelines |
+| the DATE area | 2.7 ms | |
+
+The start-up checks took 12571.7 ms in all, against 12269.2 ms in the run with the units off.
+The last step's self-test runs again when SCENE's size changes. No unit adds a key to the start-up
+set.
+
+**Untried.** None of the five has run on a Mali, an Adreno 710 or 740, or a PowerVR phone. Every
+log with them on comes from the Pixel 4 XL. The Mali gate (`rd_release_mali_gate`) turns all five
+off in its base arm.
+
 ## The lamps' shadow strips and list 0's layers, by object
 
 Host work on the three lamps bench frames (worst-1-1151, at-1-952, at-1-1196), lavapipe in the

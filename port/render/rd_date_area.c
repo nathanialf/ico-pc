@@ -20,11 +20,10 @@
 #include "rd_internal.h"
 #include "shader_consts.h" /* IcoDrawCB */
 #include "rd_thread.h"     /* rd__retire_texture */
-#include "rd_rc_words.h"   /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_DTA_WHY_COUNT] = {
     [RD_DTA_WHY_NONE] = "over its area",
-    [RD_DTA_WHY_OFF] = ("off (ICO_RD_DATE_AREA=0, a release's default, the loss ladder or the "
+    [RD_DTA_WHY_OFF] = ("off (ICO_RD_DATE_AREA=0, the loss ladder or the "
                         "bench's variant)"),
     [RD_DTA_WHY_BACKEND] = "not Vulkan (the other backends ignore a render area)",
     [RD_DTA_WHY_TEST] = "its self-test has not passed",
@@ -117,12 +116,11 @@ bool rd__date_area_asked(void)
                 "its colour not loaded (a tile-based GPU loads and stores the tiles of its "
                 "render area alone); the same bytes",
                 s_dta.asked ? "asked, held until its start-up self-test passes" : "off",
-                e == 0                 ? "ICO_RD_DATE_AREA=0"
-                : e == 1               ? "ICO_RD_DATE_AREA=1"
-                : e == 2               ? "ICO_RD_DATE_AREA=sabotage"
-                : lost                 ? "the loss ladder: a start after a lost one"
-                : RD_DATE_AREA_DEFAULT ? RD_RC_DEFAULT_WORDS
-                                       : "the build's default");
+                e == 0   ? "ICO_RD_DATE_AREA=0"
+                : e == 1 ? "ICO_RD_DATE_AREA=1"
+                : e == 2 ? "ICO_RD_DATE_AREA=sabotage"
+                : lost   ? "the loss ladder: a start after a lost one"
+                         : "the build's default, on in a release");
     }
     return s_dta.asked != 0;
 }

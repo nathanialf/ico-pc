@@ -72,16 +72,18 @@
  * Nothing of it exists on the device until its self-test, which makes its
  * modules.
  *
- * Default: on in a release candidate (RD_VU_EARLY_DEFAULT), off in a
- * release; off for a start after a lost one (ICO_LOSS_ROW); off where the
- * premultiplied entries are off; off for the run where a pipeline of it
- * cannot be made.  The rc bench's row: every such pass by its premultiplied
- * entry (the tests after the shader).  ICO_RD_VU_EARLY (tests only, no
- * setting): 0 off, 1 on without the self-test, held (the self-test
- * decides, as a release candidate), sabotage (held; the rule does not look
- * at the Z write, so the self-test's split takes the early twin in its
- * first pass, whose discarded fragments keep the depth the test wrote
- * before them: the depth probe after it differs and the check refuses). */
+ * Default: on in a release and a release candidate alike behind its
+ * self-test (RD_VU_EARLY_DEFAULT; the owner's ruling for lamps of
+ * 2026-12-12, "ship what is proven"); off for a start after a lost one
+ * (ICO_LOSS_ROW); off where the premultiplied entries are off; off for the
+ * run where a pipeline of it cannot be made.  The rc bench's row: every
+ * such pass by its premultiplied entry (the tests after the shader).
+ * ICO_RD_VU_EARLY (tests only, no setting): 0 off, 1 on without the
+ * self-test, held (the self-test decides, as the default), sabotage (held;
+ * the rule does not look at the Z write, so the self-test's split takes the
+ * early twin in its first pass, whose discarded fragments keep the depth
+ * the test wrote before them: the depth probe after it differs and the
+ * check refuses). */
 #ifndef PORT_RENDER_RD_VU_EARLY_H
 #define PORT_RENDER_RD_VU_EARLY_H
 
@@ -95,13 +97,7 @@
 extern "C" {
 #endif
 
-#ifndef RD_VU_EARLY_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_VU_EARLY_DEFAULT 1
-#else
-#define RD_VU_EARLY_DEFAULT 0
-#endif
-#endif
+#define RD_VU_EARLY_DEFAULT 1 /* on in a release too, behind its start-up self-test */
 
 #define RD_VEZ_ENTRIES 24 /* vu_np_ps's twelve, vu_ps's six, then the lean entries' six */
 #define RD_VEZ_NP 12      /* the first planes entry (vu_early_planes_pm_lod_s_ps) */

@@ -26,7 +26,6 @@
 #include "rd_lamps.h"       /* rd__lamps_lowres_on */
 #include "rd_replay.h"      /* ScreenRun's rectangles */
 #include "rd_shadow_tile.h" /* rd__shadow_tile_build_frame (the self-test's frame) */
-#include "rd_rc_words.h"    /* RD_RC_DEFAULT_WORDS */
 
 _Static_assert(RD_SRECT_MAX <= 255, "a run's rectangle count is a byte");
 _Static_assert(sizeof(((ScreenRun *)0)->rects) / sizeof(RhiRect) == RD_SRECT_MAX,
@@ -291,7 +290,7 @@ enum { SR_NOT_RUN = 0, SR_PASSED = 1, SR_NOT = 2 };
 
 static const char *const kWhy[RD_SRECT_WHY_COUNT] = {
     [RD_SRECT_WHY_NONE] = "over its rectangles",
-    [RD_SRECT_WHY_OFF] = "off (ICO_RD_SHADOW_RECTS=0, a release's default, the loss ladder or the "
+    [RD_SRECT_WHY_OFF] = "off (ICO_RD_SHADOW_RECTS=0, the loss ladder or the "
                          "bench's variant)",
     [RD_SRECT_WHY_TEST] = "its self-test has not passed",
     [RD_SRECT_WHY_SET] = "no rectangles of its level this replay (their count drawn whole, or more "
@@ -390,12 +389,11 @@ bool rd__shadow_rects_asked(void)
                 "rectangle of the volumes' own boxes (at most %d, scissored draws of the same "
                 "vertices) inside the volumes' box; the same bytes",
                 s_sr.asked ? "asked, held until its start-up self-test passes" : "off",
-                e == 0                    ? "ICO_RD_SHADOW_RECTS=0"
-                : e == 1                  ? "ICO_RD_SHADOW_RECTS=1"
-                : e == 2                  ? "ICO_RD_SHADOW_RECTS=sabotage"
-                : lost                    ? "the loss ladder: a start after a lost one"
-                : RD_SHADOW_RECTS_DEFAULT ? RD_RC_DEFAULT_WORDS
-                                          : "the build's default",
+                e == 0   ? "ICO_RD_SHADOW_RECTS=0"
+                : e == 1 ? "ICO_RD_SHADOW_RECTS=1"
+                : e == 2 ? "ICO_RD_SHADOW_RECTS=sabotage"
+                : lost   ? "the loss ladder: a start after a lost one"
+                         : "the build's default, on in a release",
                 RD_SRECT_MAX);
     }
     return s_sr.asked != 0;

@@ -2208,6 +2208,14 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   declares, over the list at least one draw changed and one dead Z write left out with the writes
   alone; `_sabotage`: refused, nothing changed, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-last-step-without-scenes-dead-depth)). No device: SKIP.
+  `rd_release_on_default.cmake` (`rd_release_on_default`, registered from `rd_tail_depth.cmake`):
+  the five exact units on in every build behind their start-up self-tests (the VU passes' early
+  twins, the shadows over the volumes' rectangles, the DATE snapshot's pass over its area, the
+  depth copied without its stencil, this one) held to the build's default on `fx-lightning-0300`
+  at a 960x672 window under `--game-selftests`: with no word of the five, each first ask names
+  "the build's default, on in a release" and each self-test passed; with each word at 0 and the
+  five checks alone (`ICO_RD_CHECKS_ONLY`), each state line off by its word and no self-test
+  passed. No device: SKIP.
 - `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`, `rd_glow_box_checksabotage`): the fixtures of
   `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
   in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass

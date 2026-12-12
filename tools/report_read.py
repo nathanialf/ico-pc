@@ -248,7 +248,11 @@ UNITS = ["vu lean", "vu pm", "one-pass blend", "discard-free twins", "fast pixel
          # its 10 s line `rd: native draw: on: N draws ...`), the one-pass present (`rd: present:
          # turn all: ...`, `window: turn all: ...`), the softening in the reduction, the
          # softening's pairs (its counts in play: the a1x forms' line, "by the pairs entry")
-         "native draw", "turn all", "soft fold", "aa0 pairs"]
+         "native draw", "turn all", "soft fold", "aa0 pairs",
+         # on in a release by the owner's ruling for lamps of 2026-12-12 (exact, each behind its
+         # start-up self-test): their verdicts `rd: NAME: on (self-test passed: ...)` or `...: off
+         # for the run (...)`, their 10 s lines `window: NAME: ...`
+         "vu early", "shadow rects", "date area", "depth alone", "tail depth"]
 _UNIT_ALT = "|".join(re.escape(u) for u in sorted(UNITS, key=len, reverse=True))
 R_UNIT_VERDICT = re.compile(r"^rd: (?:present: )?(%s): (.+)$" % _UNIT_ALT)
 # the native draw's 10 s line, written by the render thread (rd_native.c replaySeen)
