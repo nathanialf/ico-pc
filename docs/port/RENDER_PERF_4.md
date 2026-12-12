@@ -809,6 +809,10 @@ rd: gl lean: OpenGL ES makes the lean entries made under Vulkan for: the glow's 
 
 ## The fog by the depth test
 
+A test switch, off by default in every build: it priced inside the noise on the Pixel 4 XL on Vulkan
+and on OpenGL ES and is untried on other GPUs (a Mali among them), so the fog is drawn by
+`fog_straight_ps`'s discard as before. `ICO_RD_FOG_ZTEST=1` turns it on behind its start-up self-test.
+
 **Why.** Inside SCENE's open pass (the fog held or here, [RENDER_PERF.md](RENDER_PERF.md)'s "The fog
 inside SCENE's pass") the fog draws with SCENE's depth bound read-only, its test ALWAYS and no write,
 and its entry tests Z itself: `fog_straight_ps` loads the depth texel under the pixel and discards
@@ -842,23 +846,28 @@ its real size and scale twice, `fog_straight_ps` with its discard and then the d
 front of the fog's Z (ramps across the table), at it (0xFFFFFF: equal, kept), one step behind it
 (0x1000000), one step in front (0xFFFFFE), in the float depth's top band (0xFFFF8000) and at 0xFFFF00,
 with gaps at the clear's depth, compared byte for byte over a band of SCENE; the second replay must
-draw the form. On by default where it passed; off for a start after a lost one (`ICO_LOSS_ROW`).
+draw the form. Off by default: not asked, the check does not run, nothing of it is made, no key of
+it joins the start-up set and the fog's draw is left as it came; asked (`ICO_RD_FOG_ZTEST=1`), on
+where it passed, off for a start after a lost one (`ICO_LOSS_ROW`).
 `ICO_RD_FOG_ZTEST=sabotage` draws the second replay's test GREATER, so the cell at the fog's Z is not
 fogged and the check refuses. `rd_fog_ztest_ab` holds it to the bytes of the form without it on
 fx-lightning-0300 at a 960x672 window (1.5x, full height: above 1x as on the Pixel 4 XL) and without
 dual-source blending.
 
 **Lines.** The state: `rd: fog ztest: the fog's Z test by the depth test GEQUAL on SCENE's depth bound in
-its pass (fog_straight_zt_ps: ...) in place of fog_straight_ps's discard: on (the build's default, on in
-a release; self-test passed: N texels of SCENE the same, M fog draws by the depth test)`; the check's
+its pass (fog_straight_zt_ps: ...) in place of fog_straight_ps's discard: off (the build's default, off
+in every build: a test switch, ICO_RD_FOG_ZTEST=1 asks for it; self-test not run yet)` by default, and
+`...: on (ICO_RD_FOG_ZTEST=1; self-test passed: N texels of SCENE the same, M fog draws by the depth
+test)` where asked; the check's
 own line `rd: fog ztest: self-test of fog_straight_zt_ps against fog_straight_ps: ...`; the first fog
 drawn so, once; a fog kept for a reason other than off or the check, once a reason; every 10 s with fogs
 seen `window: fog ztest: T of S fogs by the depth test, K kept (N reason, ...)`.
 
 **Price.** The rc bench's pair "v124: the fog by the depth test on (exact)" and "off (exact)"
 ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)) on the Pixel 4 XL's Vulkan bench over
-the three lamps frames priced inside the noise. It stays on by default: it is exact, held by its
-self-test, and costs nothing measurable either way.
+the three lamps frames priced inside the noise, and it measured inside the noise on OpenGL ES on the
+same phone too; it is untried on other GPUs. So it is off by default in every build: a test
+switch, with the bench's pair offered where `ICO_RD_FOG_ZTEST=1` ran its check.
 
 ## List 0's pass on the lamps, accounted
 
@@ -1131,7 +1140,9 @@ column adds the units named above it, on by default, each behind its own start-u
 | the first room in play | 29.7 | 33.6 | 43.3 | 44.7 | 44.5 |
 | paused | 30.0 | 56.5 | 57.2 | 57.1 | 56.8 |
 
-The sections: [the lean entries](#the-lean-entries-on-opengl-and-opengl-es), [the fog by the depth
+The fog by the depth test was on in the builds of the second column on; it priced inside the noise and
+is off by default now ([the fog by the depth test](#the-fog-by-the-depth-test)). The sections: [the
+lean entries](#the-lean-entries-on-opengl-and-opengl-es), [the fog by the depth
 test](#the-fog-by-the-depth-test), the pacing rules in [DISPLAY.md](DISPLAY.md) and the read copies
 in [BACKENDS.md](BACKENDS.md). The lean volumes and composites alone, against the paste alone on one
 build, are the lean entries' section's numbers; the second pacing rule took the first room in play
@@ -1150,8 +1161,8 @@ Vulkan on the same phone stays ahead in every scene (below).
   against 40.4);
 - the local read off (`ICO_RHI_GL_LOCAL_READ=0`): worse (play 41.2, stage 45 37.4).
 
-**Vulkan: nothing changed by default but the fog by the depth test**, which priced inside the
-noise. The play-through at the start and at the end: the opening 31.9 and 32.5, stage 41 47.9 and
+**Vulkan: nothing changed by default.** The end build had the fog by the depth test on, which priced
+inside the noise and is off by default now. The play-through at the start and at the end: the opening 31.9 and 32.5, stage 41 47.9 and
 48.1, stage 42 39.1 and 39.6, stage 43 42.7 and 44.0, stage 45 45.5 and 46.8, stage 40 39.3 and
 41.1, the first room letterboxed 41.9 and 43.0, in play 51.4 and 52.4, paused 59.2 and 59.9:
 differences of the size that builds with no change to Vulkan's drawing show between them (stage 43

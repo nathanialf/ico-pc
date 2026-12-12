@@ -1,7 +1,6 @@
 ## New
 
 - Button pictures for more controllers, by MesaBlack: GameCube, a single Joy-Con held sideways, Ouya, Dreamcast, the first Xbox, PSP/Vita and the Wii Remote with a Nunchuk, in Options > Controls > Button pictures. Auto picks the GameCube pictures for a GameCube controller and the sideways Joy-Con pictures for a single Joy-Con; a button a set has no picture for shows the PlayStation one.
-- The depth fog now skips the parts of the picture where the scenery stands in front of it, instead of working them out and throwing them away, with the same picture. It checks itself when the game starts and stays off if anything looks wrong or after a graphics problem.
 
 ## Fixed
 

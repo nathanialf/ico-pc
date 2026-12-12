@@ -115,8 +115,6 @@ RELEASE_ON_UNITS = [
     # form (every shared pair, not exact) is a bench row and a test word alone
     ("port/render/rd_volume_pairs.c", "port/render/rd_volume_pairs.h",
      "#define RD_VOLUME_PAIRS_DEFAULT 1"),
-    # the fog's Z test by the depth test: exact, on in every build behind its self-test
-    ("port/render/rd_fog_ztest.c", "port/render/rd_fog_ztest.h", "#define RD_FOG_ZTEST_DEFAULT 1"),
 ]
 # the flicker watch's lines and its cut watch's (port/render/rd_live_flick.c,
 # port/platform/window_live.c, port/render/rd_bench_live.c), which only an rc

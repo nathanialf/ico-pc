@@ -1069,17 +1069,24 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   and its Z bound over 2,000,000 depths (the top band, the sprite's own depth and its neighbours,
   sprite Zs past 0xFFFF0000): the same verdict and Z everywhere, GREATER apart at the equal depths
   alone; the shader's text (the `FOG_ZTEST` arm without a discard, `z = min(z, zs)` kept, two builds
-  registered with `FOG_ZTEST=1`); the 10 s line's words, the entry's name, and without a device the
-  draw left as it is and counted as kept for its self-test.
-- `rd_fog_ztest_ab.cmake` (`rd_fog_ztest_ab`, `rd_fog_ztest_sabotage`; `rd_fog_ztest.cmake`):
+  registered with `FOG_ZTEST=1`); the 10 s line's words, the entry's name; without a device and not
+  asked (the default) the draw left as it is, uncounted, and no key of it in the start-up set; asked
+  by the bench's row the draw left as it is and counted as kept for its self-test; the default off
+  (`RD_FOG_ZTEST_DEFAULT` 0) and the start's state line off by the build's default with its self-test
+  not run (stderr into the log its argument names).
+- `rd_fog_ztest_ab.cmake` (`rd_fog_ztest_ab`, `rd_fog_ztest_sabotage`, `rd_fog_ztest_default`;
+  `rd_fog_ztest.cmake`):
   `fx-lightning-0300` at a 960x672 window, full height (1.5x the GS frame: above 1x as
   on the Pixel 4 XL, a seventh of its Enhanced texels) under the tile fakes without the local read
   (`p4xl`) and the same without dual-source blending (`nodual`), fog early and `fog_straight_ps` on in
   both arms, `ICO_RD_FOG_ZTEST=0` against `=1`, `--pass-dump --repeat 2`: every target the same bytes,
   the same draws, passes and fogs seen, arm 0 off with none by the depth test, arm 1 on, passed and
   some fogs drawn by it (the path ran); `_sabotage` (`p4xl`): refused with the form drawn in its
-  check, none drawn by it in play, the same bytes. About 3 s a run on lavapipe (two replays of one
-  frame an arm and setting): `rd_fog_ztest_ab` four runs, `_sabotage` two, each under 20 s.
+  check, none drawn by it in play, the same bytes; `_default` (`p4xl`, no word set, the game's
+  start-up checks by `--game-selftests`): the state line off by the build's default with its
+  self-test not run, no self-test line, none drawn or counted by it, while `fog_straight_ps` draws
+  the fog. About 3 s a run on lavapipe (two replays of one frame an arm and setting):
+  `rd_fog_ztest_ab` four runs, `_sabotage` two, `_default` one, each under 20 s.
 - `rd_fog_selftest_test.c` with `rd_fog_selftest.cmake`: the fog's self-test and probe (its first
   run's twelve self-test names to `rd_set_selftest_fn` in order, issue 215); its log line
   matched for each path (`<path>/<path after>` and `-DFOG_PATH_AFTER`: another path at the
