@@ -59,7 +59,7 @@ int ui__pads_choice(void)
 
 /* Auto's style: the last controller's kind (SDL tells these five apart);
    the Wii Classic Controller, Ouya, Dreamcast, first Xbox, PSP/Vita,
-   Wii Remote and Wii Classic Controller PRO sets never, they are chosen in
+   Wii Remote and Wii Classic Controller Pro sets never, they are chosen in
    Options (SDL has no type for them) */
 static int autoStyle(void)
 {

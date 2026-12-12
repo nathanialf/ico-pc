@@ -509,16 +509,16 @@ A change takes effect the next time you start the game.
   Controller**, **GameCube**, **Sideways Joy-Con**, **Ouya**,
   **Dreamcast**, **First Xbox** (the first Xbox's controller, with its
   Black and White buttons), **PSP/Vita**, **Wii Remote + Nunchuk** or
-  **Wii Classic Controller PRO**. The Wii Classic Controller, Ouya,
+  **Wii Classic Controller Pro**. The Wii Classic Controller, Ouya,
   Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk and Wii Classic
-  Controller PRO pictures are only used when you pick them. Buttons are
+  Controller Pro pictures are only used when you pick them. Buttons are
   shown by where they sit on the controller, so the bottom face button is
   always the one the game calls Cross:
 
   | Set | Cross | Circle | Square | Triangle | L1 | R1 | L2 | R2 | L3 | R3 | Select |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
   | Wii Classic Controller | b | a | y | x | pressed L | pressed R | Zl | Zr | | | |
-  | Wii Classic Controller PRO | b | a | y | x | L | R | Zl | Zr | | | |
+  | Wii Classic Controller Pro | b | a | y | x | L | R | Zl | Zr | | | |
   | GameCube | A | X | B | Y | | Z | L | R | | | |
   | Sideways Joy-Con | bottom | right | left | top | SL | SR | | | stick | | |
   | Ouya | O | A | U | Y | LB | RB | LT | RT | LS | RS | |
@@ -532,7 +532,7 @@ A change takes effect the next time you start the game.
   has been made yet. The Wii Classic Controller's L and R are triggers
   that press their button only at the end of the pull, as the GameCube
   controller's do, so that set shows them pressed; the Classic Controller
-  PRO's L and R are plain buttons. The game cannot tell the two apart, so
+  Pro's L and R are plain buttons. The game cannot tell the two apart, so
   pick the one you have. The GameCube controller made for the Switch 2 has a ZL
   button, which works as L1 and shows the PlayStation L1 picture for now.
   A single Joy-Con's SL and SR work as L1 and R1 where the system lets
@@ -1646,7 +1646,7 @@ Under `[input]`, for the camera, vibration and the button pictures:
 | `mouse_hold = 0.75` | How many seconds the mouse must stay still before the camera swings back behind Ico. |
 | `rumble = true` | `false` stops all vibration: a gamepad's rumble and, on a phone, the phone's own. |
 | `light_bar = true` | The Light bar row of the Controls page: `false` and the game never changes a controller's light. |
-| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"`, `"wii_classic"`, `"gamecube"`, `"joycon"` (Sideways Joy-Con), `"ouya"`, `"dreamcast"`, `"first_xbox"`, `"psp_vita"`, `"wii_remote"` (Wii Remote + Nunchuk) or `"wii_classic_pro"` (Wii Classic Controller PRO). Any other word counts as `"auto"`. |
+| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"`, `"wii_classic"`, `"gamecube"`, `"joycon"` (Sideways Joy-Con), `"ouya"`, `"dreamcast"`, `"first_xbox"`, `"psp_vita"`, `"wii_remote"` (Wii Remote + Nunchuk) or `"wii_classic_pro"` (Wii Classic Controller Pro). Any other word counts as `"auto"`. |
 | `trigger_stages = false` | The Trigger stages row. `true` turns it on, also while the row is hidden because no controller with analog triggers is connected. |
 
 Under `[game]`:

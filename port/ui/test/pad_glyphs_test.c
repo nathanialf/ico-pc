@@ -49,7 +49,7 @@
  *     nothing with PlayStation; the Xbox and Nintendo LS and RS the same
  *     files (one ink box);
  *   - every piece of the first three sets (and of the Wii Classic
- *     Controller PRO, the Wii Classic Controller's files before the
+ *     Controller Pro, the Wii Classic Controller's files before the
  *     pressed L and R): its texels as before the reader
  *     took gradients, more paths and open subpaths: their hashes at 24 and
  *     96 rows (kOldHash), before and after the tests that load other files
@@ -57,13 +57,13 @@
  *     contributor's lowercase Zl and Zr since they replaced the ZL and ZR);
  *   - the contributor's corrections of 12 December 2026 (testCorrections):
  *     the Wii Classic Controller's L1 and R1 the full-pull pictures' texels
- *     (the pressed L and R), the Wii Classic Controller PRO's the plain L
+ *     (the pressed L and R), the Wii Classic Controller Pro's the plain L
  *     and R, the Dreamcast's L2 and R2 the L and R files, its C and Z on
  *     L1 and R1 and its D on Select (no other set has Select), the Ouya's
  *     shoulders and sticks the Xbox files;
  *   - the sets added after them (GameCube, Sideways Joy-Con, Ouya,
  *     Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic
- *     Controller PRO): the atlas the
+ *     Controller Pro): the atlas the
  *     menus upload at 24 and 96 rows holds an inked cell for every piece the
  *     set ships and none for the rest, with the colour of the file each
  *     place takes (the GameCube's green A on Cross, the sideways Joy-Con's
@@ -947,7 +947,7 @@ static void testSticks(void)
    (3, 4 and 3, 5) are the pressed L and R since the contributor's
    correction of 12 December 2026 (testClassicShoulders checks them against
    the full-pull pictures); their old values, the plain L and R, are the
-   Wii Classic Controller PRO's (11, 4 and 11, 5) and the Nintendo set's
+   Wii Classic Controller Pro's (11, 4 and 11, 5) and the Nintendo set's
    (2, 4 and 2, 5). */
 static const struct {
     int style, glyph;
@@ -979,7 +979,7 @@ static const struct {
     {3, 3, 0x31d69309u, 0x9ca9af1cu},
     {3, 6, 0x2f84f3c4u, 0x63764975u},
     {3, 7, 0x8744d521u, 0xd16e9a0fu},
-    /* the Wii Classic Controller PRO (11): the Wii Classic Controller's
+    /* the Wii Classic Controller Pro (11): the Wii Classic Controller's
        files as they were before its L1 and R1 became the pressed L and R
        (testClassicShoulders), the same texels */
     {11, 0, 0xdfc44d48u, 0xe713eb7eu},
@@ -1034,7 +1034,7 @@ static void testOldPieces(void)
         same += a == kOldHash[i].at24 && b == kOldHash[i].at96;
     }
     CHECK(n == 34 && same == n, "%d of %d set pieces as before", same, n);
-    CHECK(ICO_PAD_GLYPHS_WII_CLASSIC_PRO == 11, "the PRO's style number in the table");
+    CHECK(ICO_PAD_GLYPHS_WII_CLASSIC_PRO == 11, "the Pro's style number in the table");
 }
 
 /* ---- the full-pull pictures (port/assets/buttons/stages/, by MesaBlack):
@@ -1511,7 +1511,7 @@ static void testNewSets(void)
      are analog triggers whose end click is the shoulder button, as the
      GameCube's): the same texels as the full-pull pictures
      (stages/l_full.svg, r_full.svg) at 24 and 96 rows; the Wii Classic
-     Controller PRO (all-digital shoulders) the plain L and R, the Nintendo
+     Controller Pro (all-digital shoulders) the plain L and R, the Nintendo
      set's L1 and R1 texels;
    - the Dreamcast: L1 and R1 C and Z, L2 and R2 its L and R (the Nintendo
      set's L1 and R1 files: the same texels), Select its D (the only set
@@ -1553,12 +1553,12 @@ static void testCorrections(void)
               "%d rows: the Wii Classic Controller's L1 and R1 the pressed L and R", rows);
         CHECK(!sameRaster(W, L1, N, L1, 0, rows) && sameRaster(P, L1, N, L1, 0, rows) &&
                   sameRaster(P, R1, N, R1, 0, rows),
-              "%d rows: the PRO's L1 and R1 the plain L and R (the Classic's not)", rows);
+              "%d rows: the Pro's L1 and R1 the plain L and R (the Classic's not)", rows);
         for (int g = CROSS; g <= R2; g++) {
             if (g == L1 || g == R1) {
                 continue;
             }
-            CHECK(sameRaster(P, g, W, g, 0, rows), "%d rows: the PRO's piece %d the Classic's",
+            CHECK(sameRaster(P, g, W, g, 0, rows), "%d rows: the Pro's piece %d the Classic's",
                   rows, g);
         }
         CHECK(sameRaster(D, L2, N, L1, 0, rows) && sameRaster(D, R2, N, R1, 0, rows),

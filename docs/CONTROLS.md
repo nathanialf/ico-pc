@@ -33,7 +33,7 @@ Xbox, Nintendo, Ouya or First Xbox pictures the stick presses show as LS
 and RS on the touch screen's L3 and R3 buttons and in photo mode, and with
 Dreamcast pictures Select shows as D. Options > Controls > Button pictures
 picks a set yourself, also the Wii Classic Controller, Wii Classic
-Controller PRO, Ouya, Dreamcast, First Xbox, PSP/Vita and Wii Remote +
+Controller Pro, Ouya, Dreamcast, First Xbox, PSP/Vita and Wii Remote +
 Nunchuk ones; a button a set has no picture for shows the PlayStation
 picture (the word, for L3, R3 and Select).
 [More about Button pictures](OPTIONS.md#controls).

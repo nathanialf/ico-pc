@@ -393,7 +393,7 @@ wii_classic, gamecube, joycon, ouya, dreamcast, first_xbox, psp_vita, wii_remote
 called by `port/ui/ui_host.c` `ui_host_vsync` and `ui_host_init`): `auto` takes the kind of the
 controller pressed last (`port/input/input.h` `ico_input_last_pad_kind`: Xbox, Nintendo,
 GameCube, Sideways Joy-Con for a single Joy-Con, else PlayStation; never Wii Classic, Ouya,
-Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk or Wii Classic Controller PRO), and a set that `port/ui/pad_glyphs.h` (`pad_glyphs_set_complete`)
+Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk or Wii Classic Controller Pro), and a set that `port/ui/pad_glyphs.h` (`pad_glyphs_set_complete`)
 says is not complete reads as `auto` (`controls: button pictures: Xbox is not a complete set:
 Auto`, once a set). A change of the set in force or of where it came from logs `controls: button
 pictures: Xbox (Auto, the last pad used), change 2` or `... Nintendo (chosen in Options), change

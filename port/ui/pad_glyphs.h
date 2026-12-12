@@ -49,7 +49,7 @@ typedef enum IcoPadGlyphStyle {
     ICO_PAD_GLYPHS_FIRST_XBOX, /* the first Xbox's controller (Black, White) */
     ICO_PAD_GLYPHS_PSP_VITA,   /* the shoulders only: the faces are the disc's */
     ICO_PAD_GLYPHS_WII_REMOTE, /* the Wii Remote with the Nunchuk */
-    /* the Wii Classic Controller PRO: its shoulder buttons are all digital
+    /* the Wii Classic Controller Pro: its shoulder buttons are all digital
        (the Wii Classic Controller set's L1 and R1 are the pressed L and R
        of that controller's analog-digital triggers) */
     ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
@@ -123,7 +123,7 @@ int pad_glyphs_active(void);
 
 /* "PlayStation", "Xbox", "Nintendo", "Wii Classic Controller", "GameCube",
    "Sideways Joy-Con", "Ouya", "Dreamcast", "First Xbox", "PSP/Vita",
-   "Wii Remote + Nunchuk", "Wii Classic Controller PRO" (the Button pictures row and log lines, not
+   "Wii Remote + Nunchuk", "Wii Classic Controller Pro" (the Button pictures row and log lines, not
    translated); "?" out of range */
 const char *pad_glyphs_style_name(int style);
 

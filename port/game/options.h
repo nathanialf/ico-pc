@@ -483,7 +483,7 @@ const char *ico_opt_yorda_look_name(int type);
    "wii_classic", "gamecube", "joycon" (one Joy-Con held sideways),
    "ouya", "dreamcast", "first_xbox" (the first Xbox's controller),
    "psp_vita", "wii_remote" (a Wii Remote with a Nunchuk) or
-   "wii_classic_pro" (the Wii Classic Controller PRO).  The numbers 0..11
+   "wii_classic_pro" (the Wii Classic Controller Pro).  The numbers 0..11
    are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
    logged once.  Not a pad-recording key: it changes what is drawn only.
    A set the build cannot draw whole reads as auto too (settings_pads.c,

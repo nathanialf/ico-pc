@@ -196,7 +196,7 @@ static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
                                                              "First Xbox",
                                                              "PSP/Vita",
                                                              "Wii Remote + Nunchuk",
-                                                             "Wii Classic Controller PRO"};
+                                                             "Wii Classic Controller Pro"};
 _Static_assert(sizeof(kSetDir) / sizeof(kSetDir[0]) == PG_SETS &&
                    sizeof(kStyleName) / sizeof(kStyleName[0]) == ICO_PAD_GLYPHS_COUNT &&
                    sizeof(s_embedded) / sizeof(s_embedded[0]) == PG_SETS,

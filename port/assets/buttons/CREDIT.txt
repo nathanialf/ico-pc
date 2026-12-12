@@ -24,7 +24,7 @@ in December 2026. Its l1 and r1 were the L and R files until the
 contributor's correction of 12 December 2026 (the Classic Controller's L
 and R are analog triggers that click at the end of their pull, as the
 GameCube controller's, so they take the pressed L and R pictures); the
-L and R files moved to the Wii Classic Controller PRO set below, whose
+L and R files moved to the Wii Classic Controller Pro set below, whose
 shoulder buttons are all digital.
 
 From the same issue (December 2026), sets for more controllers, each with
@@ -49,7 +49,7 @@ for shows the PlayStation picture (the word, for L3 and R3):
   wii_remote/   a Wii Remote with a Nunchuk: cross A, circle B, square 1,
                 triangle 2, l1 C, l2 Z (the Nunchuk's)
   wii_classic_pro/
-                the Wii Classic Controller PRO: cross b, circle a, square y,
+                the Wii Classic Controller Pro: cross b, circle a, square y,
                 triangle x, l1 L, r1 R, l2 Zl, r2 Zr (the Wii Classic
                 Controller's files with the plain L and R)
 

@@ -4534,7 +4534,7 @@ static int padsText(const char *want)
 /* Controls > Button pictures (settings_pads.c): Auto's set from the
    controller pressed last (ico_input_note_pad_kind, the device layer's
    report: GameCube and a single Joy-Con their sets too), the change
-   counted once, Wii Classic Controller (and PRO) only by hand; the row on
+   counted once, Wii Classic Controller (and Pro) only by hand; the row on
    the title and from the pause menu, its thirteen values around with
    the key written, the choice saved on leaving the page; a set that is not
    complete (pad_glyphs_test_source refuses a piece) skipped by the row and
@@ -4554,7 +4554,7 @@ static void testButtonPictures(void)
                                           "First Xbox",
                                           "PSP/Vita",
                                           "Wii Remote + Nunchuk",
-                                          "Wii Classic Controller PRO",
+                                          "Wii Classic Controller Pro",
                                           "Auto (PlayStation)"};
     static const char *const kKey[NV] = {
         "playstation", "xbox",       "nintendo", "wii_classic", "gamecube",        "joycon", "ouya",
@@ -4584,6 +4584,19 @@ static void testButtonPictures(void)
     CHECK(ico_opt_button_pictures() == ICO_BUTTON_PICTURES_AUTO, "Auto without the key");
     for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
         CHECK(pad_glyphs_set_complete(s), "set %d is complete", s);
+    }
+    /* every value's text, and the longest Auto reads, fits the value
+       column (STEP_W, 176, the width the device row's check above uses)
+       at the smallest size the shrink to fit gives, 60 % (the longest
+       name is "Wii Classic Controller Pro") */
+    for (int i = 0; i < NV; i++) {
+        CHECK(ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.6f, kText[i]) <= 176.0f,
+              "the value \"%s\" fits the value column (%.1f)", kText[i],
+              (double)ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.6f, kText[i]));
+    }
+    for (int i = 0; i < 6; i++) {
+        CHECK(ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.6f, kAuto[i].text) <= 176.0f,
+              "the value \"%s\" fits the value column", kAuto[i].text);
     }
     /* Auto: the last controller's kind, one change counted a change */
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && ui__pads_changes() == 1 &&
@@ -4640,9 +4653,9 @@ static void testButtonPictures(void)
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_WII_CLASSIC_PRO);
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
               pad_glyphs_style() == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
-              padsText("Wii Classic Controller PRO") && pad_glyphs_has(PAD_GLYPHS_L1) &&
+              padsText("Wii Classic Controller Pro") && pad_glyphs_has(PAD_GLYPHS_L1) &&
               !pad_glyphs_has(PAD_GLYPHS_L3) && !pad_glyphs_has(PAD_GLYPHS_SELECT),
-          "chosen: Wii Classic Controller PRO with an Xbox pad last (%d)", pad_glyphs_style());
+          "chosen: Wii Classic Controller Pro with an Xbox pad last (%d)", pad_glyphs_style());
     /* Dreamcast: D on Select, the only set with a Select picture */
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_DREAMCAST);
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_DREAMCAST &&
@@ -4680,8 +4693,8 @@ static void testButtonPictures(void)
                   kText[i], kKey[i], pad_glyphs_style());
         }
         press(LT_PAD_LEFT);
-        CHECK(padsText("Wii Classic Controller PRO"),
-              "title %d: Left from Auto: Wii Classic Controller PRO", title);
+        CHECK(padsText("Wii Classic Controller Pro"),
+              "title %d: Left from Auto: Wii Classic Controller Pro", title);
         for (int i = 0; i < 10; i++) {
             press(LT_PAD_LEFT);
         }
