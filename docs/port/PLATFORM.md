@@ -2084,8 +2084,8 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   the slash as a staircase of overlapping squares), each scaled to the level.
 - **The title letters** (`port/platform/start_letters.h`; `start_letters.c` the worker,
   `start_letters_pack.c`, `start_letters_disc.c`, `start_letters_parse.c`, `start_letters_draw.c`).
-  Drawn from the disc at start, never shipped: a worker thread on a mount of its own (the archive
-  or image reopened, so the game's own reads never wait for it) names the title's pack from the
+  Drawn from the disc at start, never shipped: a worker thread on the mount the start-up screen's
+  readers share (below, "The disc before the game's mount") names the title's pack from the
   boot ELF's stage table (`stageData[stage_title].dataFile` through the table loader's descriptor
   set, `ico_tables_peek` in `port/data/tables.c`; no offset or file name of a disc in the code),
   reads `I.p2o`, `C.p2o` and `O.p2o` from it (else from the first folder of `DATA.DF` holding all
@@ -2119,7 +2119,9 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
     first start shows the letters; on every build after the mount otherwise (a first start with no
     game data yet shows the word until the copy is done and the letters are drawn). Nothing waits
     for it. The picture is offered through `start_screen_offer_picture`; one finished after the
-    screen is over is dropped. The run's end asks the worker to stop and joins it.
+    screen is over is dropped. A finished worker is joined, and its mount given back, at the
+    renderer's next draw of the screen (`start_letters_reap`) or when the screen ends; the run's
+    end asks a running worker to stop and joins it.
   - **Fade:** from the word to the picture over `START_PICTURE_FADE_NS` (300 ms, smoothstep) from
     the first draw that has a new picture after the word was drawn (`start_screen_fade`, keyed on
     the picture's generation); a picture there from the first draw, or replacing one shown whole,
@@ -2142,6 +2144,36 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
     picture; the June 2001 demo's `DATA.DF` has no `STGLOG.DF` (it holds 49 of the retail discs'
     entries, `port/game/model_viewer.c`), so its read stops at the pack step and the word stays;
     the others were not drawn (no disc is read by the tests in CI).
+- **The disc before the game's mount** (`port/data/early_disc.h`): the title letters and the music
+  read through one mount. `main_host.c` names the disc (`ico_early_disc_set`): on Android before
+  the window, the archive of the disc this start will play when its game data is there; on every
+  system, the archive or image the game data was just mounted from (the first name is kept; a
+  different second one is logged). A reader takes the mount with `ico_early_disc_acquire` and gives
+  it back with `ico_early_disc_release`, both on the main thread (mounting is not thread-safe,
+  `vfs.h`); the workers only read, each read under the mount's lock, so they and the game's disc
+  thread take turns. The game's own mount, when it is of the disc named, is the one handed out;
+  else the first reader mounts the disc once (the "early mount"), the next shares it, and it is
+  let go once no reader holds it and the game has its own mount (or at the run's end). It is made
+  at most once a start: a failed or let-go early mount is not tried again (the reader logs its
+  line, the word or silence stays). The game's own mount is unchanged.
+  - **Desktop:** the game data mounted, `ico_early_disc_set`, the letters' worker on the game's
+    mount, then the window, the self-tests and the pipelines with the screen; at its first draw the
+    music takes the game's mount too. One mount at a start.
+  - **Android, game data there:** `ico_early_disc_set` with the guessed archive, the letters' worker
+    on the early mount (made here, before the window), the window, the self-tests and the
+    pipelines; at the screen's first draw the music shares the early mount; the data segment
+    mounts the game's own (an early mount nobody holds is let go there); the music's release
+    before the game's sound and the letters' join give theirs back, and the last one lets the early
+    mount go. Two mounts at a start (the early one and
+    the game's).
+  - **Android's first start, or `use_iso`:** no disc is named before the game's mount; both readers
+    use the game's mount. One mount.
+  - **Cost:** an early mount of the archive opens the file, reads the ZIP's central directory and
+    inflates and parses its `meta.json` (`archive.c` `arch_open`), then reads `SYSTEM.CNF`
+    (`vfs.c` `find_game_dir`); of an image, the image backend's open and `SYSTEM.CNF`. Its time on
+    the main thread is in the line `ico_pc: start-up screen: <path> mounted early for its readers
+    (the game data archive, <ms> ms on the main thread; ...)` and in the letters' line ("the
+    early mount <ms> ms before on the main thread"); a shared mount adds no mount.
 - **Desktop's first-run window** (`main_host.c` `progress_ui_*`): a small SDL 2D renderer window
   (640 x 360) before the game's window and renderer exist; it draws the same layout's bar and block
   letters "ICO" with `SDL_RenderFillRect`, its bar the data phases' fraction, the phase and its

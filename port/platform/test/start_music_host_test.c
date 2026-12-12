@@ -16,8 +16,10 @@
  *             stop line "turned off"; a touch inside, its move and its lift
  *             taken, On again, the stream opened again with no second delay;
  *             a gamepad button and its release taken, another key left
- *   mount     the source's mount made before each worker and dropped
- *             after it, both on the main thread (vfs.h), handed to its open
+ *   mount     the source's mount made once, before the first worker, and
+ *             dropped at the release, both on the main thread (vfs.h), handed
+ *             to each worker's open (two workers: on again after the stream
+ *             closed)
  *   release   start_music_release_for_game while it plays (no early fade):
  *             the queue dropped once and START_MUSIC_CUT_MS of frames put
  *             ramped to silence (the ramp's first frame at the playing
@@ -550,9 +552,10 @@ static void test_play_toggle_release(void)
           strcmp(s_out.log[s_out.nLog - 1], "down") == 0);
     CHECK(strstr(st.lastStop, "the game's sound starts") != NULL);
     CHECK(strstr(st.lastStart, "TEST.int (adpcmFile row 22 of TEST-DISC), 48000 Hz") != NULL);
-    /* a mount for each worker (two: on again after the stream closed), made
-       and dropped on the main thread, each handed to the worker's open */
-    CHECK(s_mounts == 2 && s_unmounts == 2 && s_mountedOk == 2);
+    /* one mount for both workers (on again after the stream closed: the
+       early disc's one mount, early_disc.h), made before the first and
+       dropped at the release, on the main thread, handed to each open */
+    CHECK(s_mounts == 1 && s_unmounts == 1 && s_mountedOk == 2);
     CHECK(s_mountThread == SDL_GetCurrentThreadID() && s_unmountThread == SDL_GetCurrentThreadID());
     sym = draw();
     CHECK(!sym.shown);

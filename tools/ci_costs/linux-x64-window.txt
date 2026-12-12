@@ -134,6 +134,7 @@ drop_ledger_gate 2.50
 drop_ledger_gate_selftest 0.03
 dump_auto 0.11
 dump_zip 0.01
+early_disc 0.01  # estimate: UNIFY, CPU only, fakes of the mount (0.001 s locally, standalone build)
 ee_layout_fresh_aug6 0.09
 ee_layout_fresh_cn 0.09
 ee_layout_fresh_jpn 0.09

@@ -29,8 +29,9 @@
  *      table of the game is written;
  *   2. the models: the pack's members named I.p2o, C.p2o and O.p2o (any
  *      folder; the first of each in the pack's order), read through an
- *      IcoDfIndex of the worker's own over its own mount (df_pack.h, the
- *      texture export's path); if the title's pack has none of them, the
+ *      IcoDfIndex of the worker's own (df_pack.h, the texture export's
+ *      path) over the mount the start-up screen's readers share
+ *      (port/data/early_disc.h); if the title's pack has none of them, the
  *      first folder of the whole index that holds all three (the rule
  *      ico_df_find_member answers by, which rd_mesh_test's strip order
  *      case checks against the European disc: object/sdf/st26a/model);
@@ -86,9 +87,10 @@
  * "ICO", with one log line naming the step and why; success logs one line
  * (from the disc or the cache, the size, the time taken).
  *
- * Threads: start_letters_begin_* and _screen_over and _shutdown on the main
- * thread, which also makes and lets go of the worker's own mount (mounting
- * is not thread-safe, vfs.h); the reading, drawing and caching on the
+ * Threads: start_letters_begin, _reap, _screen_over and _shutdown on the
+ * main thread, which also takes and gives back the worker's mount
+ * (early_disc.h: mounting is not thread-safe, vfs.h); the reading, drawing
+ * and caching on the
  * worker (ico_thread.h), which never blocks the start-up screen: the
  * picture is offered when it is ready (start_screen.h, any thread).
  */
@@ -236,8 +238,8 @@ typedef struct LettersReport {
 int start_letters_title_pack(struct IcoVfs *vfs, int region, char *pack, size_t size,
                              LettersReport *rep);
 
-/* Steps 2 to 6 on a mount the caller owns and nobody else reads meanwhile
-   (vfs): the models in pack (a DATA.DF entry; NULL or not holding all three:
+/* Steps 2 to 6 on a mount the caller holds (vfs; other threads may read it
+   meanwhile: each read takes the mount's lock, vfs.h): the models in pack (a DATA.DF entry; NULL or not holding all three:
    the first folder of the index that does, reported as "index"), their
    places, textures and the picture (malloc'd, w x h straight alpha), or
    NULL with rep->step and rep->why set.  cancel (may be NULL) is read
@@ -247,19 +249,23 @@ uint8_t *start_letters_read_disc(struct IcoVfs *vfs, const char *pack, LettersOr
                                  LettersReport *rep);
 
 /* --- the job (the window build) ---------------------------------------------- */
-/* Starts the worker once a run, on a mount of its own made here: of the
-   archive or image at path (Android, before the window:
-   start_letters_begin_path) or of the game's mounted disc
-   (start_letters_begin_vfs, ico_vfs_reopen).  userDir: the user folder
-   (the cache).  Any call after the first is ignored. */
-void start_letters_begin_path(const char *path, int region, const char *userDir);
-void start_letters_begin_vfs(const struct IcoVfs *vfs, int region, const char *userDir);
+/* Starts the worker once a run on the disc early_disc.h names, through the
+   mount the start-up screen's readers share (ico_early_disc_acquire: the
+   game's own when it is of that disc, else the one early mount the music
+   shares; main_host.c: on Android before the window when the disc is
+   already named, on every system after the game's mount).  userDir: the
+   user folder (the cache).  No disc named, or the mount failing: one line,
+   the word stays.  Any call after the first is ignored. */
+void start_letters_begin(const char *userDir);
+/* A finished worker joined and its mount given back (each draw of the
+   renderer's start-up screen, window_start_view); nothing while it runs. */
+void start_letters_reap(void);
 /* The start-up screen is over (window_start_finish): a picture finished
    after this is dropped, not offered; a finished worker is joined and its
-   mount let go. */
+   mount given back. */
 void start_letters_screen_over(void);
-/* Asks a running worker to stop at its next step, waits for it and lets
-   its mount go. */
+/* Asks a running worker to stop at its next step, waits for it and gives
+   its mount back. */
 void start_letters_shutdown(void);
 
 #ifdef __cplusplus

@@ -12,8 +12,10 @@
  *
  *  - a worker thread at low priority opens the track (the disc's
  *    adpcmFile record of the region's save music row and the file in
- *    DATA.DF, on a mount of its own, or the game's own mount of the same
- *    disc once it exists, made and dropped on the main thread),
+ *    DATA.DF, through the one mount the start-up screen's readers share,
+ *    early_disc.h: the game's own when it is of the same disc, else the
+ *    early mount the title letters share; taken on the main thread before
+ *    the first worker and given back at the release),
  *    then decodes one sector at a time
  *    into a stream of its own on the audio device (SDL_OpenAudioDeviceStream
  *    at the track's rate, on [audio] device's device or the default),
@@ -97,10 +99,11 @@ typedef struct StartMusicOutput {
 
 /* Where the track comes from (the disc by default; a test's own). */
 typedef struct StartMusicSource {
-    /* on the main thread before each worker starts (NULL: none): what the
-       worker reads from (the disc's mount: vfs.h, mounting is not
-       thread-safe); unmount on the main thread once the worker has ended
-       (never for a worker left behind) */
+    /* on the main thread before the first worker starts, once a start
+       (NULL: none): what the workers read from (the disc's mount: vfs.h,
+       mounting is not thread-safe); unmount on the main thread at the
+       release, after the last worker has ended (never under a worker left
+       behind) */
     void *(*mount)(void);
     void (*unmount)(void *mounted);
     /* the track and its reader ready (on the worker) from mounted: 0, or -1

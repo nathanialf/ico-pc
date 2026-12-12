@@ -609,13 +609,14 @@ sound path does not run yet, so the screen's music is a player of its own
   and with the setting on and sound on (`[audio] enabled`). It fades in over 1 s and loops at the
   stream's own loop start (`adpcmFile`'s loop sector) as the game's stream reader does
   (`adpcm_init.c` `adpcmTickProc`); a sector with a loop-end block ends a pass early (a blank tail).
-- **The track.** Before the game has mounted the disc (Android's start, the archive named before
-  the window) the music mounts it once more for itself (two mounts share nothing,
-  `port/data/vfs.h`); once the game's own mount of the same archive or image exists, the music
-  reads through that one (`ico_early_disc_mount`, its reads taking that mount's lock), so a disc
-  image is not opened, checked or logged a second time. Either way on the main thread before the
-  worker starts (and an own mount unmounted there after it ends), since mounting is not
-  thread-safe. A worker thread at low priority
+- **The track.** The music reads through the mount the start-up screen's readers share
+  (`ico_early_disc_acquire`, [PLATFORM.md](PLATFORM.md#the-start-up-screen), "The disc before the
+  game's mount"): the game's own mount when it is of the same archive or image (desktop, Android's
+  first start, `use_iso`), so a disc image is not opened, checked or logged a second time; else
+  (Android's start, the archive named before the window) the early mount the title letters made,
+  never a mount of its own. It is taken on the main thread before the first worker starts and
+  given back at the release (not between a toggle off and on), since mounting is not
+  thread-safe; its reads take that mount's lock. A worker thread at low priority
   reads the region's row of
   `adpcmFile` from the boot ELF (`ico_tables_ee_record_vfs`, checked against the manifest's CRC,
   `port/data/tables.h`) and opens the named file in DATA.DF's directory (`ico_df_loose_open`,
@@ -651,8 +652,8 @@ sound path does not run yet, so the screen's music is a player of its own
     the worker closes its stream once the fade has played (`faded out: the game's start is next`)
     and ends on its own.
   - *The release*, `start_music_release_for_game` (`port/platform/host_loop.c`, right before the
-    game's `ico_audio_host_init`; also the screen's hidden event), joins the worker, unmounts its
-    own mount, quits SDL's audio subsystem and removes the filter before it returns. When the fade
+    game's `ico_audio_host_init`; also the screen's hidden event), joins the worker, gives back
+    the disc's mount (`ico_early_disc_release`), quits SDL's audio subsystem and removes the filter before it returns. When the fade
     has played, that is all it does. When the game's audio is reached first, the music is cut: the
     stream's queue is dropped (`SDL_ClearAudioStream`) and its first `START_MUSIC_CUT_MS` (5 ms)
     put back ramped to silence, so the sound goes on from where the device is and stops within
