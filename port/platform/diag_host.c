@@ -4711,7 +4711,8 @@ static void finish(const char *reason, const char *box_text, int code)
 
 /* The GPU work being recorded when the crash came (issue 123's Intel HD 530
    report: a crash inside the driver's vkCmdBeginRendering, which the
-   stack could not name): the render pass the Vulkan backend last began
+   stack could not name): the render pass the Vulkan backend last began, the
+   last Vulkan commands it recorded (rhi_cmd_crumb, newest first),
    (rhi_pass_crumb.h, "inside the driver's begin call" when the crash is in
    it) and the renderer's last REPORT_PASSRING_LAST pass ring entries
    (rd_passring.h, numbers only), oldest first.  Nothing when neither has
@@ -4724,6 +4725,9 @@ static void report_gpu_passes(char *line, size_t n)
     if (pc->seq != 0) {
         rhi_pass_crumb_format(pc, line, n);
         flog("ico_pc: %s", line);
+    }
+    if (rhi_cmd_crumb_format(line, n) > 0) {
+        flog("ico_pc: %s", line); /* the newest is the call a crash inside the driver was in */
     }
     const uint32_t count = rd_passring_count();
     if (count == 0) {

@@ -33,6 +33,7 @@
  * field for field. */
 #include "vk_internal.h"
 #include "rhi_vk.h"
+#include "../rhi_pass_crumb.h" /* rhi_cmd_crumb: the submission in the crash report */
 #include <string.h>
 
 bool vkr_sync_init(void)
@@ -373,7 +374,10 @@ bool vkr_sync_submit(const VkrSubmitDesc *d, uint64_t *outValue)
     if (s_testRecord) {
         vkr_test_note_submit(d);
     }
-    if (!VKR_CHECK(vkQueueSubmit(g_vkr.queue, 1, &si, fence))) {
+    rhi_cmd_crumb(RHI_CMD_CRUMB_SUBMIT, 0u, d->cbCount, 0u, 0u);
+    const bool submitted = VKR_CHECK(vkQueueSubmit(g_vkr.queue, 1, &si, fence));
+    rhi_cmd_crumb(RHI_CMD_CRUMB_SUBMITTED, 0u, d->cbCount, submitted ? 1u : 0u, 0u);
+    if (!submitted) {
         /* nothing will signal the number: the counter stays, and a later
          * wait on it never blocks (the fence slot stays free: a failed
          * submit leaves its fence unsignalled) */

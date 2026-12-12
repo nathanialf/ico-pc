@@ -6,7 +6,9 @@
  * line names the pass number, the pass ring's marker, the path, each colour
  * format and size, a missing view, the depth's format, layout, stencil and
  * read-only flags, the area and the framebuffer; a short buffer is cut and
- * terminated; the reset forgets it.
+ * terminated; the reset forgets it.  The last commands' ring: no line when
+ * empty, newest first with each call's words and pipeline, the oldest gone past
+ * RHI_CMD_CRUMBS, a short buffer cut, the reset forgets it.
  * Exit 0 on success, 1 on a failure. */
 #include "rhi_pass_crumb.h"
 #include "../../test/ico_check.h"
@@ -119,5 +121,51 @@ int main(void)
     }
     rhi_pass_crumb_reset();
     CHECK(rhi_pass_crumb_last()->seq == 0);
+
+    char big[1024]; /* the crash report's line (LINE_MAX_BYTES) */
+    /* the last commands: none stored, no line */
+    rhi_cmd_crumb_reset();
+    CHECK(rhi_cmd_crumb_format(big, sizeof big) == 0 && big[0] == '\0');
+    /* the compute record's shape: its pipeline bound, its sets, a dispatch with set 2 unheld */
+    rhi_cmd_crumb(RHI_CMD_CRUMB_BIND_PIPELINE, 0x10020Cu, 1u, 0u, 0u);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_BIND_SETS, 0x10020Cu, 0u, 2u, 0x3u);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_DISPATCH, 0x10020Cu, 10u, 1u, 0x4u);
+    CHECK(g_rhiCmdCrumbSeq == 3u);
+    rhi_cmd_crumb_format(big, sizeof big);
+    CHECK_STR(big, "the last Vulkan commands recorded, newest first: #3 vkCmdDispatch (10x1 "
+                   "groups, sets not held 0x4), pipeline 0010020c; #2 vkCmdBindDescriptorSets "
+                   "(sets 0 to 1, dirty 0x3), pipeline 0010020c; #1 vkCmdBindPipeline (compute), "
+                   "pipeline 0010020c");
+    /* a submission the driver did not return from: the newest, without a pipeline */
+    rhi_cmd_crumb(RHI_CMD_CRUMB_END, 0x10020Cu, 0u, 0u, 0u);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_SUBMIT, 0u, 1u, 0u, 0u);
+    rhi_cmd_crumb_format(big, sizeof big);
+    CHECK(strncmp(big,
+                  "the last Vulkan commands recorded, newest first: #5 inside vkQueueSubmit "
+                  "(a crash here is in the submission); #4 vkEndCommandBuffer, pipeline "
+                  "0010020c; #3 vkCmdDispatch",
+                  strlen("the last Vulkan commands recorded, newest first: #5 inside "
+                         "vkQueueSubmit (a crash here is in the submission); #4 "
+                         "vkEndCommandBuffer, pipeline 0010020c; #3 vkCmdDispatch")) == 0,
+          "%s", big);
+    /* past the ring: the newest RHI_CMD_CRUMBS, newest first, the oldest gone */
+    for (uint32_t i = 0; i < 10u; i++) {
+        rhi_cmd_crumb(RHI_CMD_CRUMB_DRAW, 7u, 100u + i, 0u, 1u);
+    }
+    rhi_cmd_crumb_format(big, sizeof big);
+    CHECK(strstr(big, "newest first: #15 vkCmdDraw (109 vertices from 0, 1 instances), "
+                      "pipeline 00000007;") != NULL,
+          "%s", big);
+    CHECK(strstr(big, "#8 vkCmdDraw (102 vertices") != NULL, "%s", big);
+    CHECK(strstr(big, "#7 ") == NULL && strstr(big, "vkCmdDispatch") == NULL, "%s", big);
+    /* a short buffer: cut and terminated */
+    {
+        char small[16];
+        CHECK(rhi_cmd_crumb_format(small, sizeof small) > (int)sizeof small);
+        CHECK(strlen(small) == sizeof small - 1u, "%zu", strlen(small));
+        CHECK(rhi_cmd_crumb_format(small, 0) == 0);
+    }
+    rhi_cmd_crumb_reset();
+    CHECK(rhi_cmd_crumb_format(big, sizeof big) == 0);
     return ico_check_summary("rhi_vk_pass_crumb");
 }

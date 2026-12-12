@@ -564,7 +564,10 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   (making its objects; not begun when they could not be made), word for word; the line word for word for the crack fill's shape at 2x (one
   colour, no depth, dynamic rendering) and for two colours with one view missing and a read-only
   D32S8 on a `VkRenderPass`; the attachment-less record pass; a short buffer cut and terminated with
-  the full length returned; the reset (`rhi_vk_pass_crumb`).
+  the full length returned; the reset; the last commands' ring: no line when empty, the compute
+  record's bind, sets and dispatch word for word newest first, a submission the driver did not
+  return from as the newest, the oldest gone past 8, a short buffer cut, the reset
+  (`rhi_vk_pass_crumb`).
 - `rhi_vk_enum_test.c`: every `rhi.h` enumeration has a Vulkan mapping, `RGBA32_UINT` among them
   (`rhi_vk_enum`).
 - `rhi_vk_present_mode_test.c`: the present-mode choice over the sets drivers offer, and FIFO

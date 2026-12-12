@@ -69,4 +69,65 @@ void rhi_pass_crumb_reset(void);
  * <w>x<h>; <phase>"; the length written, as snprintf */
 int rhi_pass_crumb_format(const RhiPassCrumb *c, char *out, size_t n);
 
+/* The last Vulkan commands recorded, for the same crash report: a ring of
+ * RHI_CMD_CRUMBS entries, each stored before the driver's call (vk_cmd.c:
+ * the pipeline binds, the descriptor set binds, the pipeline barriers, the
+ * draws, the dispatches, the copies, the list's end and its submission,
+ * which is marked again once the driver returns).  A crash inside a call
+ * then names it: the newest entry.  rhi_cmd_crumb is plain stores (the
+ * entry's six words and the sequence number), no formatting, no lock, no
+ * system call, in every build; the report formats them (rhi_cmd_crumb_format).
+ * Several recording threads may interleave their entries: the sequence
+ * numbers say the order the stores were made in. */
+#define RHI_CMD_CRUMBS 8u /* a power of two */
+
+typedef enum RhiCmdCrumbOp {
+    RHI_CMD_CRUMB_NONE = 0,
+    RHI_CMD_CRUMB_BIND_PIPELINE, /* a: the bind point (0 graphics, 1 compute) */
+    RHI_CMD_CRUMB_BIND_SETS,     /* a: the first set, b: the sets in the call, c: the dirty mask */
+    RHI_CMD_CRUMB_BARRIER,       /* a: the source stages, b: the destination stages, c: images */
+    RHI_CMD_CRUMB_DRAW,          /* a: the vertex count, b: the first vertex, c: instances */
+    RHI_CMD_CRUMB_DRAW_INDEXED,  /* a: the index count, b: the first index, c: instances */
+    RHI_CMD_CRUMB_DISPATCH,      /* a, b: the groups x and y; c: the sets the layout has and
+                                    the list does not hold (a mask) */
+    RHI_CMD_CRUMB_COPY_BUFFER,   /* a: the bytes */
+    RHI_CMD_CRUMB_COPY_BUFFER_TEXTURE,
+    RHI_CMD_CRUMB_COPY_TEXTURE,
+    RHI_CMD_CRUMB_COPY_TEXTURE_BUFFER,
+    RHI_CMD_CRUMB_RESOLVE,
+    RHI_CMD_CRUMB_END,       /* vkEndCommandBuffer */
+    RHI_CMD_CRUMB_SUBMIT,    /* inside vkQueueSubmit (a crash here is in the submission) */
+    RHI_CMD_CRUMB_SUBMITTED, /* vkQueueSubmit returned */
+    RHI_CMD_CRUMB_OPS
+} RhiCmdCrumbOp;
+
+typedef struct RhiCmdCrumb {
+    uint32_t seq;      /* the store's number, 1, 2, ... (0: an empty slot) */
+    uint32_t op;       /* RhiCmdCrumbOp */
+    uint32_t pipeline; /* the list's bound pipeline (its RHI id), 0: none */
+    uint32_t a, b, c;
+} RhiCmdCrumb;
+
+extern RhiCmdCrumb g_rhiCmdCrumb[RHI_CMD_CRUMBS];
+extern uint32_t g_rhiCmdCrumbSeq;
+
+static inline void rhi_cmd_crumb(uint32_t op, uint32_t pipeline, uint32_t a, uint32_t b, uint32_t c)
+{
+    const uint32_t s = ++g_rhiCmdCrumbSeq;
+    RhiCmdCrumb *e = &g_rhiCmdCrumb[s & (RHI_CMD_CRUMBS - 1u)];
+    e->op = op;
+    e->pipeline = pipeline;
+    e->a = a;
+    e->b = b;
+    e->c = c;
+    e->seq = s;
+}
+
+/* the ring forgotten (a new device) */
+void rhi_cmd_crumb_reset(void);
+/* the ring as one line (no newline), newest first: "the last Vulkan commands recorded, newest
+ * first: #<seq> <call> <its words>, pipeline <id>; #<seq> ..."; nothing written (0) when no
+ * command was stored; the length written, as snprintf */
+int rhi_cmd_crumb_format(char *out, size_t n);
+
 #endif /* PORT_RHI_RHI_PASS_CRUMB_H */

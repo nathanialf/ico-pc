@@ -2002,6 +2002,7 @@ static bool vkr_create_device(void)
     g_vkr.passSeq = 0;
     g_vkr.lastMarker = 0;
     rhi_pass_crumb_reset();
+    rhi_cmd_crumb_reset();
     if (g_vkr.surface) {
         exts[extCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     }

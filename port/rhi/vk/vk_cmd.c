@@ -51,6 +51,7 @@
 #include "vk_drv_time.h"
 #include "rhi_vk.h"
 #include "../rhi_bind_cache.h"
+#include "../rhi_pass_crumb.h" /* rhi_cmd_crumb: the crash report's last commands */
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,6 +101,8 @@ static void vkr_bar_note(VkPipelineStageFlags src, VkPipelineStageFlags dst, uin
         if (s_barTrace) {                                                                          \
             vkr_bar_note((src), (dst), (nMem), (mb), (nBuf), (nImg));                              \
         }                                                                                          \
+        rhi_cmd_crumb(RHI_CMD_CRUMB_BARRIER, 0u, (uint32_t)(src), (uint32_t)(dst),                 \
+                      (uint32_t)(nImg));                                                           \
         VKR_DRV(RHI_DRV_BARRIER, vkCmdPipelineBarrier((cb), (src), (dst), (dep), (nMem), (mb),     \
                                                       (nBuf), (bufs), (nImg), (imgs)));            \
     } while (0)
@@ -808,6 +811,7 @@ void rhi_end_commands(RhiCommandList cl)
     vkCmdPipelineBarrier(c->cb, VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_HOST_BIT | (wide ? 0u : VK_PIPELINE_STAGE_TRANSFER_BIT),
                          0, 1, &mb, 0, NULL, 0, NULL);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_END, c->pipelineId, 0u, 0u, 0u);
     VKR_CHECK(vkEndCommandBuffer(c->cb));
     c->recording = false;
 }
@@ -2216,6 +2220,8 @@ void rhi_cmd_set_pipeline(RhiCommandList cl, RhiPipeline p)
         c->pipeline = pp;
         c->pipelineId = p.id;
         vkr_flush_barriers(c);
+        rhi_cmd_crumb(RHI_CMD_CRUMB_BIND_PIPELINE, p.id,
+                      pp->bindPoint == VK_PIPELINE_BIND_POINT_COMPUTE ? 1u : 0u, 0u, 0u);
         vkCmdBindPipeline(c->cb, pp->bindPoint, pp->pipeline);
         g_vkr.stats.pipelineBinds++;
         /* a group the new pipeline has static: its own values replaced the
@@ -2299,6 +2305,7 @@ static void vkr_flush_bind_groups(VkrCmdList *c)
         while (join && g + k < n && (c->groupDirty & (1u << (g + k))) && c->groups[g + k]) {
             k++;
         }
+        rhi_cmd_crumb(RHI_CMD_CRUMB_BIND_SETS, c->pipelineId, g, k, c->groupDirty);
         if (k == 1) {
             vkCmdBindDescriptorSets(c->cb, c->pipeline->bindPoint, c->pipeline->layout, g, 1,
                                     &c->groups[g], c->dynCount[g], c->offsets[g]);
@@ -2666,6 +2673,7 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
     vkr_dst_order(c);
     vkr_flush_bind_groups(c);
     vkr_flush_dynamic(c);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_DRAW, c->pipelineId, vertexCount, firstVertex, instanceCount);
     vkCmdDraw(c->cb, vertexCount, instanceCount ? instanceCount : 1u, firstVertex, 0);
     vkr_dclock_draw(c, vertexCount, instanceCount);
     g_vkr.stats.draws++;
@@ -2687,6 +2695,7 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
     vkr_flush_bind_groups(c);
     vkr_flush_dynamic(c);
     vkr_range_index(c, firstIndex, indexCount);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_DRAW_INDEXED, c->pipelineId, indexCount, firstIndex, instanceCount);
     vkCmdDrawIndexed(c->cb, indexCount, instanceCount ? instanceCount : 1u, firstIndex,
                      vertexOffset, 0);
     vkr_dclock_draw(c, indexCount, instanceCount);
@@ -2774,6 +2783,7 @@ void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, R
         d->hzXferWrite = d->hzXferRead = false;
         s->hzXferWrite = false;
     }
+    rhi_cmd_crumb(RHI_CMD_CRUMB_COPY_BUFFER, 0u, (uint32_t)size, 0u, 0u);
     vkCmdCopyBuffer(c->cb, s->buffer, d->buffer, 1, &r);
     g_vkr.stats.copies++;
     s->copied = d->copied = true;
@@ -2846,6 +2856,7 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
     vkr_range_rows(c, "a buffer-to-texture copy's source rows", s, srcOffset, rowPitch, t, region);
     vkr_range_image(c, "a buffer-to-texture copy's region", t, mip, region);
     vkr_hz_copy(c, NULL, s, t, mip, NULL);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_COPY_BUFFER_TEXTURE, 0u, region.w, region.h, 0u);
     vkCmdCopyBufferToImage(c->cb, s->buffer, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     g_vkr.stats.copies++;
 }
@@ -2879,6 +2890,7 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
     vkr_range_image(c, "a texture copy's destination region", d, 0,
                     (RhiRect){dstX, dstY, srcRegion.w, srcRegion.h});
     vkr_hz_copy(c, s, NULL, d, 0, NULL);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_COPY_TEXTURE, 0u, srcRegion.w, srcRegion.h, 0u);
     vkCmdCopyImage(c->cb, s->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d->image,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     g_vkr.stats.copies++;
@@ -2906,6 +2918,7 @@ void rhi_cmd_resolve_color(RhiCommandList cl, RhiTexture src, RhiTexture dst)
         .extent = {s->width, s->height, 1},
     };
     vkr_hz_copy(c, s, NULL, d, 0, NULL);
+    rhi_cmd_crumb(RHI_CMD_CRUMB_RESOLVE, 0u, s->width, s->height, 0u);
     vkCmdResolveImage(c->cb, s->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d->image,
                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     g_vkr.stats.copies++;
@@ -2952,6 +2965,8 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
         vkr_hold_note(VKR_HOLD_GLOBAL, earlier, VK_PIPELINE_STAGE_TRANSFER_BIT, 0u, false);
         g_vkr.stats.barriers++;
     }
+    rhi_cmd_crumb(RHI_CMD_CRUMB_COPY_TEXTURE_BUFFER, 0u, r.imageExtent.width, r.imageExtent.height,
+                  0u);
     vkCmdCopyImageToBuffer(c->cb, t->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d->buffer, 1, &r);
     g_vkr.stats.copies++;
     if (d->shaderRead) {
@@ -3122,6 +3137,13 @@ void rhi_cmd_dispatch(RhiCommandList cl, uint32_t gx, uint32_t gy, uint32_t gz)
     }
     vkr_flush_barriers(c);
     vkr_flush_bind_groups(c);
+    /* the sets the pipeline's layout has and the list holds none for (a
+       dispatch is rare: a few a frame) */
+    uint32_t unheld = 0;
+    for (uint32_t g = 0; g < c->pipeline->layoutCount && g < RHI_MAX_BIND_SLOTS; g++) {
+        unheld |= c->groups[g] ? 0u : 1u << g;
+    }
+    rhi_cmd_crumb(RHI_CMD_CRUMB_DISPATCH, c->pipelineId, gx, gy, unheld);
     vkCmdDispatch(c->cb, gx, gy, gz);
     g_vkr.stats.dispatches++;
 }
