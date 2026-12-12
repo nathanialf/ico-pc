@@ -16,6 +16,7 @@
 #include "config.h"
 #include "mix_gain.h"
 #include "settings.h"
+#include "start_music.h"
 
 /* whether the config has no audio.voice, so Voice volume reads Effects' */
 static int voice_follows_effects(void)
@@ -65,4 +66,14 @@ int ui__gain_cat(int opt)
     default:
         return -1;
     }
+}
+
+int ui__start_music_on(void)
+{
+    return ico_config_get_bool(START_MUSIC_KEY, START_MUSIC_DEFAULT) != 0;
+}
+
+void ui__start_music_toggle(void)
+{
+    ico_config_set_bool(START_MUSIC_KEY, !ui__start_music_on());
 }

@@ -17,6 +17,8 @@ static const double k_seg_default_ms[START_SEG_COUNT] = {
 
 /* the first-start phases' shares of the data segment (the copy and the
    game's data are the long ones) */
+static void game_next_check(StartScreen *s); /* at the end */
+
 static const double k_data_share[START_DATA_PHASES] = {40.0, 2.0, 2.0, 16.0, 36.0, 4.0};
 
 /* the bar short of full while a planned segment is still open */
@@ -256,7 +258,7 @@ static void end_seg(StartScreen *s, int seg, uint64_t nowNs)
     g->endNs = nowNs;
 }
 
-void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
+static void begin_seg(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
 {
     StartSegState *g;
     int i;
@@ -293,6 +295,12 @@ void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
     g->beginNs = nowNs;
 }
 
+void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
+{
+    begin_seg(s, seg, total, nowNs);
+    game_next_check(s);
+}
+
 void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t total, uint64_t nowNs)
 {
     StartSegState *g;
@@ -310,6 +318,7 @@ void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t tota
         g->total = total;
     }
     g->done = done;
+    game_next_check(s);
 }
 
 void start_screen_data_phase(StartScreen *s, int phase, int pct, uint64_t nowNs)
@@ -340,6 +349,7 @@ void start_screen_end(StartScreen *s, int seg, uint64_t nowNs)
     if (seg >= 0 && seg < START_SEG_COUNT) {
         end_seg(s, seg, nowNs);
     }
+    game_next_check(s);
 }
 
 void start_screen_skip(StartScreen *s, int seg)
@@ -356,6 +366,7 @@ void start_screen_skip(StartScreen *s, int seg)
     (void)start_screen_fraction(s);
     g->skipped = 1;
     rebase(s);
+    game_next_check(s);
 }
 
 void start_screen_finish(StartScreen *s, uint64_t nowNs)
@@ -635,6 +646,7 @@ const uint8_t start_screen_rgb[START_COL_COUNT][3] = {
     {200, 180, 120}, /* the fill */
     {255, 248, 224}, /* the word */
     {204, 200, 188}, /* the lines */
+    {255, 255, 255}, /* the symbol */
 };
 
 int start_screen_rects(const StartLayout *L, double fraction, StartRect *out, int max)
@@ -801,6 +813,106 @@ StartRectI start_screen_picture_rect(const StartLayout *L, uint32_t w, uint32_t 
     return r;
 }
 
+/* --- the symbol ------------------------------------------------------------------- */
+
+/* file statics at the end of the file's data */
+static StartSymbolFn s_symbolFn;
+static void *s_symbolUser;
+static StartLayout s_noted;
+static int s_notedValid;
+
+void start_screen_set_symbol_source(StartSymbolFn fn, void *user)
+{
+    s_symbolFn = fn;
+    s_symbolUser = user;
+}
+
+void start_screen_symbol(StartSymbol *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (s_symbolFn != NULL) {
+        s_symbolFn(out, s_symbolUser);
+    }
+}
+
+float start_screen_symbol_level(double msSinceToggle)
+{
+    double k;
+
+    if (msSinceToggle < 0.0 || msSinceToggle >= START_SYMBOL_BRIGHT_MS) {
+        return (float)START_SYMBOL_DIM;
+    }
+    k = 1.0 - msSinceToggle / START_SYMBOL_BRIGHT_MS;
+    return (float)(START_SYMBOL_DIM + (1.0 - START_SYMBOL_DIM) * k);
+}
+
+void start_screen_note_layout(const StartLayout *L)
+{
+    s_noted = *L;
+    s_notedValid = 1;
+}
+
+int start_screen_noted_layout(StartLayout *out)
+{
+    if (s_notedValid) {
+        *out = s_noted;
+    }
+    return s_notedValid;
+}
+
+int start_screen_symbol_hit(const StartLayout *L, double x, double y)
+{
+    const StartRectI *r = &L->symbolHit;
+
+    return r->w > 0 && r->h > 0 && x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h;
+}
+
+/* one rectangle in box cells of side/16 (the speaker's grid: 16 x 16) */
+static int sym_rect(const StartRectI *box, int x0, int y0, int x1, int y1, StartRect *out, int n,
+                    int max)
+{
+    if (n < max) {
+        const int s = box->w < box->h ? box->w : box->h;
+        const int ax = box->x + iround(x0 * s / 16.0), ay = box->y + iround(y0 * s / 16.0);
+        const int bx = box->x + iround(x1 * s / 16.0), by = box->y + iround(y1 * s / 16.0);
+
+        out[n].r.x = ax;
+        out[n].r.y = ay;
+        out[n].r.w = imax(bx - ax, 1);
+        out[n].r.h = imax(by - ay, 1);
+        out[n].colour = START_COL_SYMBOL;
+    }
+    return n + 1;
+}
+
+int start_symbol_rects(const StartRectI *box, int on, StartRect *out, int max)
+{
+    int n = 0, i;
+
+    /* the body, and the cone widening to the right */
+    n = sym_rect(box, 2, 6, 5, 10, out, n, max);
+    n = sym_rect(box, 5, 5, 6, 11, out, n, max);
+    n = sym_rect(box, 6, 4, 7, 12, out, n, max);
+    n = sym_rect(box, 7, 3, 8, 13, out, n, max);
+    if (on) {
+        /* the near arc: a bar, set back above and below */
+        n = sym_rect(box, 10, 6, 11, 10, out, n, max);
+        n = sym_rect(box, 9, 5, 10, 6, out, n, max);
+        n = sym_rect(box, 9, 10, 10, 11, out, n, max);
+        /* the far arc */
+        n = sym_rect(box, 13, 5, 14, 11, out, n, max);
+        n = sym_rect(box, 12, 3, 13, 5, out, n, max);
+        n = sym_rect(box, 12, 11, 13, 13, out, n, max);
+    } else {
+        /* the slash: overlapping squares stepping from the top left to the
+           bottom right */
+        for (i = 0; i < 7; i++) {
+            n = sym_rect(box, 1 + 2 * i, 1 + 2 * i, 4 + 2 * i, 4 + 2 * i, out, n, max);
+        }
+    }
+    return n < max ? n : max;
+}
+
 /* --- the fade --------------------------------------------------------------- */
 double start_screen_fade(StartFade *f, int havePic, uint32_t gen, uint64_t nowNs)
 {
@@ -829,4 +941,28 @@ double start_screen_fade(StartFade *f, int havePic, uint32_t gen, uint64_t nowNs
         return 1.0;
     }
     return t * t * (3.0 - 2.0 * t);
+}
+
+/* --- the game's start next ---------------------------------------------------- */
+
+/* START_EVENT_GAME_NEXT once, when every planned segment before the game's
+   is over (ended, skipped or counted to its total) */
+static void game_next_check(StartScreen *s)
+{
+    int i;
+
+    if (s->gameNext || !s->open || s->finished) {
+        return;
+    }
+    for (i = 0; i < START_SEG_GAME; i++) {
+        const StartSegState *g = &s->seg[i];
+
+        if (g->planned && !g->skipped && !g->ended && !(g->total != 0 && g->done >= g->total)) {
+            return;
+        }
+    }
+    s->gameNext = 1;
+    if (s_listener != NULL) {
+        s_listener(START_EVENT_GAME_NEXT, s->mode, s_listenerUser);
+    }
 }

@@ -80,7 +80,10 @@ seconds. On a phone or a handheld it can take a few minutes. The bar never
 goes back, and it fills once for the whole start (on a phone that includes
 opening the disc image and starting the game), so a part that goes slowly
 makes it move slowly for a while. The game keeps working meanwhile: leave
-it open until the bar is full. The first start after an update that
+it open until the bar is full. Soft music from the game plays while you
+wait; the speaker at the top right turns it off or on (tap or click it, or
+press any button or the M key), as does Options > Audio > Music while the
+game prepares. The first start after an update that
 changes the graphics prepares them from nothing, because what was prepared
 for the old graphics is thrown away. An update that leaves the graphics as
 they were keeps what was prepared, and the screen shows only for a moment.

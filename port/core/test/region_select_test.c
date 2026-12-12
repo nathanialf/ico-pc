@@ -1150,6 +1150,29 @@ static void test_start_stage(void)
     CHECK(ico_region_select("pal") == 0);
 }
 
+/* the save couch's music (start_music.h): layout_action.c's
+   openLayoutVoice row per disc, inside the disc's adpcmFile table and
+   among its music streams */
+static void test_save_music(void)
+{
+    static const struct {
+        const IcoRegionInfo *r;
+        int want;
+    } rows[] = {{&ico_region_info_pal, 22},  {&ico_region_info_jpn, 22},
+                {&ico_region_info_kor, 22},  {&ico_region_info_ntsc, 21},
+                {&ico_region_info_aug6, 21}, {&ico_region_info_jun26, 24},
+                {&ico_region_info_cn, 22}};
+
+    size_t i;
+
+    CHECK(sizeof(rows) / sizeof(rows[0]) == ICO_REGION_COUNT);
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        CHECK(rows[i].r->save_music == rows[i].want);
+        CHECK(rows[i].r->save_music > 0 && rows[i].r->save_music < rows[i].r->n_adpcm);
+        CHECK(rows[i].r->save_music <= rows[i].r->stream_music_last);
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_select();
@@ -1165,5 +1188,6 @@ int main(int argc, char **argv)
     test_keys();
     test_stage();
     test_start_stage();
+    test_save_music();
     return ico_check_summary("region_select_test");
 }

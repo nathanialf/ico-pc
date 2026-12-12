@@ -52,7 +52,8 @@
 #include "rhi_start_note.h" /* the failed-start box's reasons */
 #include "sched.h"
 #include "settings.h"
-#include "shortcuts.h" /* the shortcuts' presses: shortcut_dispatch */
+#include "shortcuts.h"        /* the shortcuts' presses: shortcut_dispatch */
+#include "start_music_host.h" /* the start-up screen's music */
 #include "startup_retry.h"
 #include "texpack.h"
 #include "texpack_export.h"
@@ -2424,6 +2425,7 @@ open_window:
     ico_window_switch_wait_hooks();
     /* the start-up screen from here (OpenGL's shaders are its first part) */
     window_start_begin(backend);
+    start_music_wire_install(s_window); /* its music and symbol (once) */
     bool up = rd_init(gsW, gsH, &rs, s_window);
 #ifdef __ANDROID__
     /* not after a bisect that lost the device: the player's driver did not
@@ -2775,6 +2777,7 @@ open_window:
                 window_fifo_words());
         /* everything a report needs on the first screenful, once; the
            controllers opened first, so it names what each can do */
+        start_music_host_pads_to_game(); /* the start-up music's pads closed first */
         ico_input_sdl_open_pads();
         log_summary(&o, res, fr);
         /* a program hooking the graphics API, once */

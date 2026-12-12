@@ -69,6 +69,7 @@ add_library(ico_sndn2 STATIC
     stream.c
     stream_watch.c
     audio_host.c
+    start_music.c
     wav.c)
 target_include_directories(ico_sndn2
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -113,14 +114,47 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # defines every symbol they do
     target_link_libraries(audio_open_test PRIVATE ico_sndn2 SDL3::SDL3)
     ico_copy_sdl3_dll(audio_open_test)
+    # start_music_host_test: the start-up screen's music, the program's
+    # side (port/platform/start_music_host.c) over SDL's events and threads
+    # with a fake output and a synthetic track: the delay and fades, the
+    # toggle's events taken and the rest left, the release's order (a cut of
+    # START_MUSIC_CUT_MS, the stream closed, then the audio subsystem down,
+    # before it returns), the fade out at the screen's game-next event, no
+    # disc, a failing open and a read failing mid-stream (tried once), the
+    # setting Off.  About 6.5 s (the real delay, three times)
+    add_executable(start_music_host_test "${CMAKE_SOURCE_DIR}/port/platform/test/start_music_host_test.c"
+                   "${CMAKE_SOURCE_DIR}/port/platform/start_music_host.c" start_music.c)
+    target_include_directories(start_music_host_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")
+    target_compile_options(start_music_host_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(start_music_host_test PRIVATE ico_audio ico_start_screen SDL3::SDL3)
+    ico_copy_sdl3_dll(start_music_host_test)
     if(ICO_RUN_TESTS)
         add_test(NAME audio_queue COMMAND audio_queue_test)
         add_test(NAME audio_pull COMMAND audio_pull_test)
         add_test(NAME audio_open COMMAND audio_open_test)
+        add_test(NAME start_music_host COMMAND start_music_host_test)
     endif()
 endif()
 if(TARGET ico_pc)
     target_link_libraries(ico_pc PRIVATE ico_sndn2)
+endif()
+
+# start_music_test: the start-up screen's music without SDL (start_music.c):
+# the adpcmFile record, synthetic .int streams decoded (stereo and mono),
+# the loop seam, a blank tail, a read error, the level and gain ramp, the
+# state (delay, fades, toggles, hidden, the game's start next, the
+# release's cut), and host_loop.c's release before the game's audio opens.
+# Under 0.1 s
+add_executable(start_music_test test/start_music_test.c start_music.c)
+target_compile_definitions(start_music_test PRIVATE
+    ICO_HOST_LOOP_SRC="${CMAKE_SOURCE_DIR}/port/platform/host_loop.c")
+target_compile_options(start_music_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(start_music_test PRIVATE ico_audio)
+if(NOT WIN32)
+    target_link_libraries(start_music_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME start_music COMMAND start_music_test)
 endif()
 
 add_executable(sndn2_test test/sndn2_test.c)

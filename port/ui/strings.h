@@ -1223,6 +1223,10 @@ typedef enum UiStrId {
     UI_STR_START_CHECKING,
     UI_STR_START_PREPARING,
     UI_STR_START_BACK,
+    /* Options > Audio > Music while the game prepares and its note
+       (port/audio/start_music.h) */
+    UI_STR_OPT_START_MUSIC,
+    UI_STR_START_MUSIC_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

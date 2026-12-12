@@ -210,6 +210,8 @@ static void insets_of(SDL_Window *w, StartInsets *in)
     }
 }
 
+static void view_symbol(StartView *v, SDL_Window *w); /* at the end */
+
 void window_start_view(StartView *v, SDL_Window *w, const char *title, const char *phase, int pct,
                        int allowCancel, const char *note0, const char *note1)
 {
@@ -243,6 +245,9 @@ void window_start_view(StartView *v, SDL_Window *w, const char *title, const cha
 #else
     (void)allowCancel;
 #endif
+    if (v->mode == START_MODE_START) {
+        view_symbol(v, w);
+    }
 }
 
 void window_start_drawn(void)
@@ -252,4 +257,23 @@ void window_start_drawn(void)
     if (s->open && !s->finished) {
         start_screen_note_drawn(s);
     }
+}
+
+/* the music's symbol for this draw, and the layout in the window's pixels
+   noted for its taps and clicks (start_screen.h; the overlay lays out the
+   same at the output's size, the window's in pixels) */
+static void view_symbol(StartView *v, SDL_Window *w)
+{
+    StartSymbol sym;
+    StartLayout L;
+    int pw = 0, ph = 0;
+
+    if (w != NULL && SDL_GetWindowSizeInPixels(w, &pw, &ph) && pw > 0 && ph > 0) {
+        start_screen_layout(pw, ph, &v->insets, &L);
+        start_screen_note_layout(&L);
+    }
+    start_screen_symbol(&sym);
+    v->symbolShown = sym.shown;
+    v->symbolOn = sym.on;
+    v->symbolLevel = sym.level;
 }

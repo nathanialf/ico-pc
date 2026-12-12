@@ -1034,6 +1034,9 @@ typedef enum UiSettingsOpt {
        state; the pause menu's view shows the journey's own, greyed */
     UI_OPT_NEWGAME_MIRROR,
     UI_OPT_NEWGAME_PLUS,
+    /* Audio's Music while the game prepares: [audio] start_music, On/Off
+       (port/audio/start_music.h; settings_audio.h) */
+    UI_OPT_START_MUSIC,
 } UiSettingsOpt;
 
 /* The entry rows and the menu's layouts (-1 before ui_settings_install):

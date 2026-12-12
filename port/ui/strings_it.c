@@ -977,5 +977,8 @@ const char *const
                 [UI_STR_START_CHECKING] = "Verifica dell’immagine del disco",
                 [UI_STR_START_PREPARING] = "Preparazione del gioco",
                 [UI_STR_START_BACK] = "Premi Indietro per interrompere",
+                [UI_STR_OPT_START_MUSIC] = ("Musica durante la preparazione del gioco"),
+                [UI_STR_START_MUSIC_NOTE] =
+                    ("Musica tenue mentre il gioco si prepara. Tocca l’altoparlante in alto a destra o premi un tasto o M per spegnerla o riaccenderla."),
 };
 /* clang-format on */

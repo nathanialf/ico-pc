@@ -82,6 +82,7 @@ add_library(ico_port_data STATIC
     cdvd_host.c
     df_pack.c
     discs.c
+    early_disc.c
     extract.c
     iop_ram.c
     iso9660.c

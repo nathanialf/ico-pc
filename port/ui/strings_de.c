@@ -956,4 +956,7 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_START_CHECKING] = "Das Disc-Image wird geprüft",
     [UI_STR_START_PREPARING] = "Das Spiel wird vorbereitet",
     [UI_STR_START_BACK] = "Drücke Zurück zum Abbrechen",
+    [UI_STR_OPT_START_MUSIC] = ("Musik während der Spielvorbereitung"),
+    [UI_STR_START_MUSIC_NOTE] =
+        ("Leise Musik, während sich das Spiel vorbereitet. Tippe auf den Lautsprecher oben rechts oder drücke eine Taste oder M, um sie aus- oder einzuschalten."),
 };

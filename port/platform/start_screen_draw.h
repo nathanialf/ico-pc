@@ -33,6 +33,10 @@ typedef struct StartView {
     int nLines;
     StartInsets insets; /* the safe area's insets in output pixels */
     uint64_t nowNs;     /* the draw's time, for the fade to the picture (0: none) */
+    /* the music's symbol for this draw (start_screen.h start_screen_symbol,
+       asked on the main thread by window_start_view) */
+    int symbolShown, symbolOn;
+    float symbolLevel;
 } StartView;
 
 /* Before the present, on the presenting thread, outside the overlay

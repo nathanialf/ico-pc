@@ -143,6 +143,7 @@ const IcoRegionInfo ico_region_info_pal = {
             [ICO_AF_ALTAR_IDOL] = 10,      /* st13b.c:1447 actSt13bSekizoChk */
         },
     .gflag_ckpt_spot = 381, /* script.c scpSekizouCheckPoint */
+    .save_music = 22,       /* layout_action.c la_mc_confirm_save_file: openLayoutVoice(0x16) */
     .gflag_count = 400,     /* credits_live.c:85 */
 
     .credits_song = 47,           /* credits_live.c:71 event/39_8.int */
