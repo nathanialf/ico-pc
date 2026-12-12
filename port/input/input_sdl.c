@@ -343,7 +343,11 @@ static void open_pad(SDL_JoystickID id)
             capsText);
     {
         const int type = (int)SDL_GetGamepadType(pad);
-        const int kind = ico_pad_kind_of_sdl_type(type);
+        /* a single Joy-Con's SL and SR are L1 and R1 only where its mapping
+           has the shoulders (pad_kind.h ico_pad_kind_of_sdl) */
+        const int kind = ico_pad_kind_of_sdl(
+            type, SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                      SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
         /* once a pad: the pictures Auto shows when it is pressed, and why */
         fprintf(stderr,
                 "input: gamepad slot %d: Auto button pictures %s (SDL gamepad type %s, kind %s)\n",
@@ -1499,7 +1503,12 @@ static void note_pad_kind_presses(void)
         if (pressed) {
             const int type = (int)SDL_GetGamepadType(s_pad[i]);
 
-            ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(type), ico_pad_sdl_type_name(type));
+            const int shoulders =
+                SDL_GamepadHasButton(s_pad[i], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                SDL_GamepadHasButton(s_pad[i], SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+
+            ico_input_note_pad_kind(ico_pad_kind_of_sdl(type, shoulders),
+                                    ico_pad_sdl_type_name(type));
         }
     }
 }

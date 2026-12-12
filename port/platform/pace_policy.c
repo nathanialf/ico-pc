@@ -2885,7 +2885,7 @@ uint64_t pace_rt_pipe_cap_ns(const PaceRtPipe *p, const PaceRtAsk *q, uint64_t j
     const uint64_t end = jobEndNs != 0 && jobEndNs <= q->nowNs ? jobEndNs : q->nowNs;
     const uint64_t longNs = q->gpuLongNs > q->gpuNs ? q->gpuLongNs : q->gpuNs;
 
-    if (!q->backendGl || !q->slotAhead || q->submitOn || longNs == 0 ||
+    if (!q->backendGles || !q->slotAhead || q->submitOn || longNs == 0 ||
         p->gpuDoneNs[1] <= end + longNs) {
         return 0;
     }

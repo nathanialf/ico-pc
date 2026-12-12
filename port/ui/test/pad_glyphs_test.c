@@ -62,8 +62,9 @@
  *   - the reader's forms the added sets need: more than two paths, paths
  *     sharing a rule, three rules, open subpaths on a stroke without a fill
  *     with butt, round and square line caps (their ink boxes and corners);
- *     a path, a rule past the limits, an open subpath on a filled path, an
- *     unknown line cap and stroke-linejoin refused;
+ *     stroke-linejoin miter read (the same texels as without it); a path, a
+ *     rule past the limits, an open subpath on a filled path, an unknown
+ *     line cap and a line join other than miter refused;
  *   - the full-pull pictures (stages/l_full.svg, r_full.svg: a letter and a
  *     burst with a radial gradient, two paths) at 24 and 96 rows: their ink
  *     boxes, the letter's grey in its stem and its black stroke beside it,
@@ -1512,6 +1513,25 @@ static void testLayersMore(void)
                LY_SVG "<style>.s0 { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: "
                       "round }</style><path class=\"s0\" d=\"M6 18V8M6 13h10\"/></svg>") == 1,
           "two open subpaths read");
+    /* stroke-linejoin: miter, the join drawn, read: the same texels as
+       without it (SVG's default) on a stroke with a corner */
+    {
+#define JOIN_SVG(join)                                                                             \
+    LY_SVG "<style>.s0 { fill: none; stroke: #ff0000; stroke-width: 4" join " }</style>"           \
+           "<path class=\"s0\" d=\"M6 8H16V18\"/></svg>"
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, JOIN_SVG("")) == 1, "a corner, no join named, read");
+        Img a = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 48);
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, JOIN_SVG("; stroke-linejoin: miter")) == 1,
+              "stroke-linejoin: miter read: %s",
+              pad_glyphs_piece_error(ICO_PAD_GLYPHS_XBOX, CROSS));
+        Img b = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 48);
+        CHECK(a.w == b.w && a.h == b.h && a.p && b.p &&
+                  memcmp(a.p, b.p, (size_t)a.w * (size_t)a.h * 4u) == 0,
+              "stroke-linejoin: miter: the same texels as SVG's default");
+        freeImg(&a);
+        freeImg(&b);
+#undef JOIN_SVG
+    }
 
     static const struct {
         const char *svg, *why;
@@ -1520,7 +1540,8 @@ static void testLayersMore(void)
                 "<path class=\"s0\" d=\"M6 12H18\"/></svg>",
          "an open subpath on a filled path"},
         {CAP_SVG("; stroke-linecap: inherit"), "the line cap"},
-        {CAP_SVG("; stroke-linejoin: round"), "stroke-linejoin"},
+        {CAP_SVG("; stroke-linejoin: round"), "the line join is not miter"},
+        {CAP_SVG("; stroke-linejoin: bevel"), "the line join is not miter"},
         {LY_SVG "<style>.s0 { fill: none; stroke: #000 }</style><path class=\"s0\" d=\"M6 12H18"
                 "\"/><path d=\"M2 2H4V4Z\"/></svg>",
          "the path's class"},

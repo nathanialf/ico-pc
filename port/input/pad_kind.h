@@ -33,16 +33,28 @@ typedef enum IcoSdlPadType {
    left or right Joy-Con is Joy-Con; everything else (PS3, PS4, PS5,
    STANDARD, UNKNOWN, a value out of range) is PlayStation. */
 int ico_pad_kind_of_sdl_type(int t);
+/* The same for an open gamepad: shoulders 1 when its mapping has both the
+   left and the right shoulder button (SDL_GamepadHasButton).  A single
+   Joy-Con without them is ICO_PAD_KIND_JOYCON_NO_SHOULDERS: SDL's mapping
+   for a single Joy-Con without HIDAPI (Android's libSDL3 3.4.18: "Nintendo
+   Switch Joy-Con (L),...,paddle2:b9,paddle4:b15," and "(R),...,paddle1:b10,
+   paddle3:b16,", no leftshoulder or rightshoulder) puts SL and SR on
+   paddles, which the game does not read, so no button of the pad does L1
+   or R1; with HIDAPI (its "mini gamepad" mapping: leftshoulder:b9,
+   rightshoulder:b10) and Linux's hid-nintendo mapping
+   (leftshoulder:b2 ... rightshoulder:b4) they are L1 and R1. */
+int ico_pad_kind_of_sdl(int t, int shoulders);
 /* "unknown", "standard", "xbox360", ... "steam" (log lines); "?" out of
    range */
 const char *ico_pad_sdl_type_name(int t);
-/* "PlayStation", "Xbox", "Nintendo", "GameCube", "Joy-Con"; "?" out of
-   range */
+/* "PlayStation", "Xbox", "Nintendo", "GameCube", "Joy-Con", "Joy-Con
+   without shoulders"; "?" out of range */
 const char *ico_pad_kind_name(int kind);
 /* The button pictures Auto shows for a pad of this kind (Options >
    Controls > Button pictures, port/ui/settings_pads.c): "PlayStation",
-   "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con"; "PlayStation" out of
-   range.  The log line of a pad's connection names it (input_sdl.c). */
+   "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con" (both Joy-Con kinds:
+   without shoulders its L1 and R1 pictures are left out); "PlayStation"
+   out of range.  The log line of a pad's connection names it (input_sdl.c). */
 const char *ico_pad_kind_pictures_name(int kind);
 /* Tests: the kind changes ico_input_note_pad_kind has seen (logged as the
    first 8, then every 100th), and a fresh start (PlayStation, no change,

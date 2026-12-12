@@ -116,7 +116,7 @@ typedef void(APIENTRYP PFNGLFRAMEBUFFERFETCHBARRIERQCOMPROC)(void);
     X(1, GLES_R, GLES_NONE, PFNGLDELETEBUFFERSPROC, DeleteBuffers)                                 \
     X(1, GLES_R, GLES_NONE, PFNGLBINDBUFFERPROC, BindBuffer)                                       \
     X(1, GLES_R, GLES_NONE, PFNGLBINDBUFFERRANGEPROC, BindBufferRange)                             \
-    X(1, GLES_N, GLES_NONE, PFNGLBINDBUFFERBASEPROC, BindBufferBase)                               \
+    X(1, GLES_R, GLES_NONE, PFNGLBINDBUFFERBASEPROC, BindBufferBase)                               \
     X(1, GLES_R, GLES_NONE, PFNGLBUFFERDATAPROC, BufferData)                                       \
     X(1, GLES_R, GLES_NONE, PFNGLBUFFERSUBDATAPROC, BufferSubData)                                 \
     X(1, GLES_R, GLES_NONE, PFNGLMAPBUFFERRANGEPROC, MapBufferRange)                               \

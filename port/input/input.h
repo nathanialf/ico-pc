@@ -497,6 +497,11 @@ typedef enum IcoPadKind {
     ICO_PAD_KIND_NINTENDO,
     ICO_PAD_KIND_GAMECUBE,
     ICO_PAD_KIND_JOYCON,
+    /* a single Joy-Con whose SDL mapping gives SL and SR no shoulder
+       buttons (Android's mapping puts them on paddles, which the game does
+       not read): the Sideways Joy-Con set with no L1 or R1 picture
+       (pad_kind.h ico_pad_kind_of_sdl) */
+    ICO_PAD_KIND_JOYCON_NO_SHOULDERS,
     ICO_PAD_KIND_COUNT
 } IcoPadKind;
 
@@ -504,7 +509,8 @@ typedef enum IcoPadKind {
    pressed last: Xbox for SDL's Xbox 360, Xbox One and Steam types, Nintendo
    for the Switch Pro Controller and a pair of Joy-Cons, GameCube for SDL's
    GameCube type, Joy-Con for a single left or right Joy-Con (held
-   sideways); PlayStation for every other type, and when the last press
+   sideways; Joy-Con without shoulders where its mapping has no left and
+   right shoulder buttons); PlayStation for every other type, and when the last press
    came from the keyboard, the mouse or the touch screen; PlayStation
    before any press and in the headless build (nothing reports there). */
 int ico_input_last_pad_kind(void);

@@ -4596,6 +4596,38 @@ static void testButtonPictures(void)
         CHECK(ui_settings_pads_frame() == kAuto[i].style && ui__pads_changes() == (unsigned)(i + 2),
               "pad kind %d, the next frame: the same style, no change counted", kAuto[i].kind);
     }
+    /* Auto with a single Joy-Con whose mapping has no shoulder buttons
+       (Android's SDL: SL and SR on paddles): the Sideways Joy-Con set
+       without its SL and SR pictures on L1 and R1 (no button presses
+       those), its faces kept; one change counted, and one back */
+    {
+        ico_input_note_pad_kind(ICO_PAD_KIND_JOYCON, "test");
+        ui_settings_pads_frame();
+        const unsigned c0 = ui__pads_changes();
+        CHECK(pad_glyphs_has(PAD_GLYPHS_L1) && pad_glyphs_has(PAD_GLYPHS_R1) &&
+                  pad_glyphs_absent() == 0u,
+              "a Joy-Con with shoulders: SL and SR shown on L1 and R1");
+        ico_input_note_pad_kind(ICO_PAD_KIND_JOYCON_NO_SHOULDERS, "test");
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_JOYCON && ui__pads_changes() == c0 + 1 &&
+                  padsText("Auto (Sideways Joy-Con)"),
+              "a Joy-Con without shoulders: the Sideways Joy-Con set, a change (%u)",
+              ui__pads_changes());
+        CHECK(!pad_glyphs_has(PAD_GLYPHS_L1) && !pad_glyphs_has(PAD_GLYPHS_R1) &&
+                  !pad_glyphs_draws(PAD_GLYPHS_L1) && pad_glyphs_has(0) && pad_glyphs_has(3) &&
+                  pad_glyphs_has(PAD_GLYPHS_L3),
+              "a Joy-Con without shoulders: no L1 or R1 picture, the faces and the stick kept");
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_JOYCON && ui__pads_changes() == c0 + 1,
+              "the next frame: no change counted");
+        ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_JOYCON);
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_JOYCON && pad_glyphs_has(PAD_GLYPHS_L1) &&
+                  pad_glyphs_has(PAD_GLYPHS_R1),
+              "chosen in Options: every file of the set shown");
+        ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
+        ico_input_note_pad_kind(ICO_PAD_KIND_JOYCON, "test");
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_JOYCON && pad_glyphs_has(PAD_GLYPHS_L1) &&
+                  pad_glyphs_absent() == 0u,
+              "a Joy-Con with shoulders again: SL and SR shown");
+    }
     /* by hand: Wii Classic Controller and PlayStation, whatever the last pad */
     ico_input_note_pad_kind(ICO_PAD_KIND_XBOX, "test");
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_WII_CLASSIC);

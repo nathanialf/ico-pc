@@ -189,6 +189,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   default (the path ran); sabotaged on OpenGL ES (`ICO_RD_VOLUME_FS=sabotage`, and
   `ICO_GL_FAKE_DUAL_LOST=sprite_comp_ps`: the composites' entry with its second blend output
   lost), each refused by its own self-test and logged off.
+- `rd_gl_lean_gles_paste_sabotage` (labels gl and gles; the same script and tool): on OpenGL ES
+  with the paste's self-test sabotaged (`ICO_RD_PASTE_SPEC=sabotage`), its failure line (the
+  texel, the case, `fx_frame_ps draws the paste`) and the `gl lean` line naming the paste.
 - `rd_volume_fs_gles`, `rd_comp_spec_gles` (labels gl and gles; `rd_volume_fs_ab.cmake`,
   `rd_comp_spec_ab.cmake` with `-DBACKEND=opengles`): each unit's A/B at the phone's setting on
   OpenGL ES 3.2 (llvmpipe), `fx-shadow-wide` alone (`lists/volume_fs_gles.txt`; `comp_spec.txt`'s

@@ -526,7 +526,11 @@ A change takes effect the next time you start the game.
 
   An empty place shows the PlayStation picture there (or the word, for L3
   and R3): the controller has no such button, or no picture for it has
-  been made yet. The stick presses L3 and R3 show as LS and RS with the
+  been made yet. The GameCube controller made for the Switch 2 has a ZL
+  button, which works as L1 and shows the PlayStation L1 picture for now.
+  A single Joy-Con's SL and SR work as L1 and R1 where the system lets
+  them; where they do not (on Android, for example), Auto shows the
+  PlayStation pictures in those two places instead of SL and SR. The stick presses L3 and R3 show as LS and RS with the
   Xbox, Nintendo and First Xbox sets, on the touch screen's L3 and R3
   buttons and in photo mode; the PlayStation set and the Wii Classic
   Controller, which has no stick buttons, show the words L3 and R3. Not
