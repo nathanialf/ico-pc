@@ -5,6 +5,7 @@
 - A simpler start-up screen: the game's title letters in the middle (drawn from your disc, so the first start after updating shows them; the plain word ICO until a new disc is set up) and one thin bar along the bottom that fills once for the whole start (on a phone through opening the disc and starting the game too) and never goes back, with no other words while the graphics are prepared; changing the display or the graphics during play shows its title and a bar of its own.
 
 - Soft music from the game plays on the start-up screen while the game gets ready. The speaker at the top right turns it off or on (tap or click it, or press any button or the M key), as does Options > Audio > Music while the game prepares.
+- The frame rate counter (Options > Display) now has the menus' dark outline around its numbers, so it stays readable over light parts of the picture.
 
 ## Fixed
 

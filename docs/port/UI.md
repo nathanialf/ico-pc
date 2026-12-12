@@ -52,7 +52,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `tools/subset_font_zh.py` | makes and checks the fourth font's subset |
 | `port/ui/popup.h`, `popup.c` | the notification popups |
 | `port/ui/touch_ui.h`, `touch_ui.c` | the touch overlay's drawing |
-| `port/ui/ui_fps.h`, `ui_fps.c` | the Frame rate counter: its text on the top layer and the calls that feed its number (`port/platform/fps_counter.h`) |
+| `port/ui/ui_fps.h`, `ui_fps.c`, `ui_fps_text.c` | the Frame rate counter: its text on the top layer in its two forms and the calls that feed its number (`port/platform/fps_counter.h`) |
 | `port/ui/ui_mouse.h`, `ui_mouse.c`, `ui_mouse_geom.h`, `ui_mouse_geom.c` | the mouse pointer in menus: the glue and the arithmetic |
 | `port/ui/gallery.h`, `gallery.c`, `gallery_play.c` | Extras > Music: the list and its engine |
 | `port/ui/photo_ui.h`, `photo_ui.c` | photo mode's screen and its help panel |
@@ -1668,10 +1668,25 @@ only, and the menus' rows draw from their own sheets with the menus.
 ### The Frame rate counter
 
 `ui_fps.c` draws Options > Display > Frame rate counter (`[video] show_fps`, default off, an On/Off
-row stepped like Vsync): one `ui_draw_text` per present on the same top layer, called from
+row stepped like Vsync): one text draw per present on the same top layer, called from
 `hostOverlayTop` after the touch controls when `ico_video_show_fps()` is set. The text is
-"<n> <fps unit>" (`UI_STR_FPS_UNIT`, the Frame rate row's unit), white (255, 255, 255 at
-alpha 235), no background, 3.5 % of the output's height (at least 18 pixels), left and top aligned
+"<n> <fps unit>" (`UI_STR_FPS_UNIT`, the Frame rate row's unit), no background, in one of two forms
+(`ui_fps_text.c`): the menus' lettering, light letters in the menus' dark grey outline
+(`ui_draw_menu_text` in the light ink at full strength, as the popups have it, so the number reads
+over a picture of the same light colour), or the plain font's white letters (`ui_draw_text`, 255,
+255, 255 at alpha 235) without an outline. The form is `UI_FPS_OUTLINE_DEFAULT` in `ui_fps.h`, the
+one place it is set (the outlined form); a release candidate's build reads the test word
+`ICO_UI_FPS_OUTLINE=0|1` in its place (no config key), for the phone's measurement of the two
+(the bench's rows "the frame rate counter drawn ...",
+[ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)). The outlined form is one quad of the
+menus' strip pages a present; a new number places a new strip, drawn on the CPU at the overlay's
+scale and uploaded as a rectangle of its page, and at a scale above the baked ones (3x at 1440
+lines, as on the Pixel 4 XL, and 2x on a device class that does not bake it) its pixels go through
+`font_sheet_ps`, the menus' outline shader, which the start-up set already holds for the popups
+on every backend (`rd__enumerate_reachable_overlay`, the overlay's keys at the start's output
+height: a larger output reached later makes it in the display change's set, as for a popup). Its
+cost on a phone is not measured here. The text is 3.5 % of the output's height (at least 18
+pixels), measured in the form drawn (the menus' lettering is narrower), left and top aligned
 a margin of 1.2 % of the output's height (at least 6) in from the corner of the output (the whole
 screen, not the 4:3 picture: `pxToGrid` maps an output pixel to the font's grid, which reaches
 outside 0..640 on a wide screen). The number is made by `port/platform/fps_counter.c` (free of SDL
@@ -1706,8 +1721,10 @@ control Off, no room, the stick's ring, the safe corner with the controls drawn 
 default place again with L3 and R3 on the screen (both clear of the keys' row). The log
 says "window: frame rate counter at the corner", "at the corner inside the screen's safe area" or "at
 the touch controls' row, clear of the drawn controls" (x, y, the output's size) once per change of
-place, besides "window: frame rate counter on" or "off" when the option changes (and "on" at the start when it is
-on).
+place, besides "window: frame rate counter on (with the menu outline)" (or "on (plain)") or "off"
+when the option changes (and "on" at the start when it is on). `ui_test` draws the text in both
+forms over light grey on a 2560 x 1440 present: light letters in both, pixels darker than the grey
+around them in the outlined form and none in the plain one.
 
 Time the game was not presenting is not a frame rate (issue 123: the reporter's counter read
 about 5 after 13 s in the background, the event pump's 12999.9 ms at the return, and after the 1.1 s a

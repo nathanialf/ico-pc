@@ -98,6 +98,7 @@ set(_ui_sources
     pad_glyphs.c
     popup.c
     start_lettering.c
+    ui_fps_text.c
     ${_ui_string_srcs}
     ${_ui_font_srcs}
     ${_ui_pad_glyph_data})
@@ -105,7 +106,7 @@ set(_ui_sources
 # layout_ext.h includes the game's layout_texture.h (LtProp, LtProperty),
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
-set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c start_lettering.c
+set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c start_lettering.c ui_fps_text.c
                             settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
