@@ -10,3 +10,4 @@
 - The Ouya pictures now show its shoulder buttons, triggers and stick presses with the same pictures as the Xbox controller, which has the same layout (pictures by MesaBlack).
 - The pause menu's journey lines (play time, deaths and the rest) are written without the menu text's outline, over their dark panel.
 - The touch screen buttons keep the game's button pictures while a room or menu loads, instead of switching to the buttons' names. With a texture pack that replaces those pictures, the names still show during loads.
+- Android save states made with v0.12.4 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.

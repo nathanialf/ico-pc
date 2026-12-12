@@ -71,6 +71,7 @@ folder and the commit text that the version's states carry.
 | `v0.12.1-android` | release, record 3 | `ico-pc-v0.12.1-android.apk` | `7e6ad571ae84d06f3a953daac387c942f7272bb999633a9f3200b24fc75bfd6e` | `v0.12.0-504-g918e4ec717` |
 | `v0.12.2-android` | release, record 3 | `ico-pc-v0.12.2-android.apk` | `b69bf5531aed9208ed5eea414514464c868800e1e1e8a71579096345672074ec` | `v0.12.1-150-g892ba242fc` |
 | `v0.12.3-android` | release, record 3 | `ico-pc-v0.12.3-android.apk` | `7235eeff5eca03c6245e9367a86266a09a0ff431001cd566824786a95ace8b7b` | `v0.12.2-150-g78ab24a6c1` |
+| `v0.12.4-android` | release, record 3 | `ico-pc-v0.12.4-android.apk` | `e59bba15fe837a9385e9a9438aa755211db2c40c496cda9b70aaaf3865a6d87e` | `v0.12.3-80-g9c8a8461a8` |
 
 Every table holds code hashes of rules 3. The release APKs of v0.11.7 to
 v0.11.13 came from the project's GitHub release pages (v0.11.7's and v0.11.8's
@@ -81,14 +82,14 @@ candidate APKs only.
 
 The newest release's table keeps the release's symbol file for the package
 gate. A symbol file over the repository's size cap for one file is kept in two
-parts, `syms.gzip` and `syms.gzip.1` (v0.12.3's is 371,592 bytes): the bytes of
+parts, `syms.gzip` and `syms.gzip.1` (v0.12.4's is 373,001 bytes): the bytes of
 the two together are the release's file.
 
 ## Which versions have a table
 
 A version gets a table only when its game data layout hash equals this
 version's (`0x7e3463baa76b43a8`): v0.11.7 and every later release qualify
-(each release package from v0.11.9 to v0.12.3 passed the layout gate under
+(each release package from v0.11.9 to v0.12.4 passed the layout gate under
 that hash).
 Versions up to v0.11.6 have another layout, so their states are refused for
 that reason whether or not a table exists.
@@ -144,6 +145,14 @@ package gate compares with it, and its states compare through it when the
 rules change again. The previous newest release's table then drops its symbol
 file (`build --hashes-only` again); each table adds about 170 KB to the
 APK.
+
+Keep the package's `dist/stage/android/` (the unstripped library and its
+link map) until the release's table is recorded. A lost map can be had back
+by building the Android package again at the release's commit with the
+release's tag hidden, so that `git describe` gives the commit text the
+release's library holds: the rebuilt APK's `lib/arm64-v8a/libmain.so` must
+have the released one's SHA-256 before its map is used. The table is still
+built from the released APK, whose SHA-256 the table above records.
 
 ## The package gate on the game's code
 
