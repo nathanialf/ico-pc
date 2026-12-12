@@ -684,9 +684,8 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "이 디스크 이미지에는 %llu.%llu GB의 여유 공간이 필요합니다(위치: %s). 남은 공간은 %llu.%llu GB입니다.\n더 이상 쓰지 않는 앱, 동영상, 다운로드를 지운 뒤 게임을 다시 시작하세요.",
     [UI_STR_ISO_COPY_FAILED] =
         "디스크 이미지를 %s에 복사할 수 없습니다.\n%llu.%llu GB 정도의 여유 공간이 있는지, 파일이 아직 있는지 본 뒤 게임을 다시 시작하세요. 이유는 로그에 있습니다.",
-    [UI_STR_ISO_COPYING] = "디스크 이미지를 앱으로 복사하는 중",
-    [UI_STR_ISO_COPYING_LONG] =
-        "디스크 이미지를 앱으로 복사하는 중. 이미지가 커서 수 분이 소요됩니다",
+    [UI_STR_ISO_COPYING] = "디스크 이미지를 복사하는 중",
+    [UI_STR_ISO_COPYING_LONG] = "수 분이 소요됩니다",
     [UI_STR_SECTION_CHAINS] = "사슬",
     [UI_STR_SECTION_SHADOWS] = "그림자",
     [UI_STR_SECTION_CUTSCENES] = "컷신",
@@ -932,4 +931,9 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("업적 화면"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("렌더러를 바꾸면 게임이 다시 시작되지만 지금 이 순간은 저장할 수 없습니다. 타이틀 화면에서 바꾸세요."),
+    [UI_STR_START_PICK] = "ICO 디스크 이미지를 선택하세요",
+    [UI_STR_START_PICK_FILES] = ".iso, .chd 또는 .bin 파일",
+    [UI_STR_START_CHECKING] = "디스크 이미지를 확인하는 중",
+    [UI_STR_START_PREPARING] = "게임 데이터를 만드는 중",
+    [UI_STR_START_BACK] = "뒤로 버튼을 누르면 중지됩니다",
 };

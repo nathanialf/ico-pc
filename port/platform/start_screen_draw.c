@@ -215,9 +215,16 @@ static void draw_line(const GridMap *m, const StartRectI *box, int px, const cha
     uint8_t rgba[4];
     float size = size_for_caps(m, (float)px * 0.7f);
     const float maxW = (float)box->w / m->sx;
-    const float w = ui_measure_text(size, text);
-    float gx, gy, asc = 0.0f, desc = 0.0f, cap = 0.0f;
+    float w, gx, gy, asc = 0.0f, desc = 0.0f, cap = 0.0f;
 
+    if (s_lineFn != NULL && index >= 0) {
+        /* the drawer fits its own lettering: the box's middle, the size
+           before any fit and the box's width */
+        s_lineFn(text, gx_of(m, (float)box->x + (float)box->w * 0.5f),
+                 gy_of(m, (float)box->y + (float)box->h * 0.5f), size, maxW, index, s_lineUser);
+        return;
+    }
+    w = ui_measure_text(size, text);
     if (w > maxW && w > 0.0f) {
         size *= maxW / w; /* a long line fits the box */
     }
@@ -225,10 +232,6 @@ static void draw_line(const GridMap *m, const StartRectI *box, int px, const cha
     gx = gx_of(m, (float)box->x + (float)box->w * 0.5f);
     /* the capitals centred in the box */
     gy = gy_of(m, (float)box->y + (float)box->h * 0.5f) + cap * 0.5f;
-    if (s_lineFn != NULL && index >= 0) {
-        s_lineFn(text, gx, gy, size, index, s_lineUser);
-        return;
-    }
     text_rgba(colour, rgba);
     ui_draw_text(gx, gy, size, rgba, text, UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
 }

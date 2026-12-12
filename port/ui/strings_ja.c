@@ -690,9 +690,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
         "このディスクイメージには%llu.%llu GBの空き容量が必要です（保存先：%s）。空きは%llu.%llu GBです。\n使わないアプリや動画、ダウンロードを消してから、もう一度ゲームを起動してください。",
     [UI_STR_ISO_COPY_FAILED] =
         "ディスクイメージを%sにコピーできませんでした。\n%llu.%llu GBほどの空きがあるか、ファイルがまだあるかを見てから、もう一度ゲームを起動してください。わけはログに書いてあります。",
-    [UI_STR_ISO_COPYING] = "ディスクイメージをアプリにコピーしています",
-    [UI_STR_ISO_COPYING_LONG] =
-        "ディスクイメージをアプリにコピーしています。大きなイメージなので数分かかります",
+    [UI_STR_ISO_COPYING] = "ディスクイメージをコピーしています",
+    [UI_STR_ISO_COPYING_LONG] = "数分かかります",
     [UI_STR_SECTION_CHAINS] = "鎖",
     [UI_STR_SECTION_SHADOWS] = "影",
     [UI_STR_SECTION_CUTSCENES] = "ムービー",
@@ -939,4 +938,9 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = ("実績画面"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("レンダラーを切り替えるとゲームが再起動しますが、この場面は保存できません。タイトル画面で切り替えてください。"),
+    [UI_STR_START_PICK] = "ICOのディスクイメージを選んでください",
+    [UI_STR_START_PICK_FILES] = ".iso、.chd、.bin ファイル",
+    [UI_STR_START_CHECKING] = "ディスクイメージを確認しています",
+    [UI_STR_START_PREPARING] = "ゲームを準備しています",
+    [UI_STR_START_BACK] = "戻るボタンで中止します",
 };

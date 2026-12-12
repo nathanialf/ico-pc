@@ -97,6 +97,7 @@ set(_ui_sources
     menu_text.c
     pad_glyphs.c
     popup.c
+    start_lettering.c
     ${_ui_string_srcs}
     ${_ui_font_srcs}
     ${_ui_pad_glyph_data})
@@ -104,7 +105,7 @@ set(_ui_sources
 # layout_ext.h includes the game's layout_texture.h (LtProp, LtProperty),
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
-set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c
+set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c start_lettering.c
                             settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
@@ -531,6 +532,31 @@ target_compile_options(strings_complete_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${I
 target_link_libraries(strings_complete_test PRIVATE ico_region)
 if(ICO_RUN_TESTS)
     add_test(NAME strings_complete COMMAND strings_complete_test)
+endif()
+
+# start_lettering: the start-up screen's lines in the white menu lettering
+# (start_lettering.c, menu_font.c's UI_RIM_WHITE): the style's texels
+# against font_sheet_ps's CPU reference (white, the menus' faint band
+# geometry), and every language's first-start lines fitted into the
+# layout's boxes (port/platform/start_screen.c) at 16:9, 20:9 and 4:3 with
+# the menu text measurer, never below UI_START_MIN_SCALE. CPU only.
+add_executable(start_lettering_test test/start_lettering_test.c start_lettering.c menu_font.c
+               font.c ${_ui_string_srcs} ${_ui_font_srcs}
+               "${CMAKE_SOURCE_DIR}/port/platform/start_screen.c")
+target_include_directories(start_lettering_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                           "${CMAKE_SOURCE_DIR}/port/third_party/stb"
+                           "${CMAKE_SOURCE_DIR}/port/platform" ${_ico_ui_game_incs})
+target_compile_definitions(start_lettering_test PRIVATE ICO_HOST=1)
+target_compile_options(start_lettering_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                       ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS})
+set_source_files_properties(test/start_lettering_test.c PROPERTIES COMPILE_OPTIONS
+                            "-Wno-strict-prototypes")
+target_link_libraries(start_lettering_test PRIVATE ico_region ico_sheet_ref)
+if(UNIX)
+    target_link_libraries(start_lettering_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME start_lettering COMMAND start_lettering_test)
 endif()
 
 # model_viewer_effects (port/game/test, issue 104): a motion's effects with
