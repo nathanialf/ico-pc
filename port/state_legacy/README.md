@@ -80,12 +80,6 @@ came out byte for byte the same). `v0.11.15-rc6-android` is the release
 candidate the owner's test states came from; like rc4's it ships in release
 candidate APKs only.
 
-`v0.12.4-android` was built without the release's link map, which was not
-kept with the package: its manifest has no `strings` lines and it has no
-`rohold.z`. Its states' texts are found again by their windows alone, and
-the next package gate does not judge the read-only windows they hold. Its
-APK came from the project's GitHub release page.
-
 The newest release's table keeps the release's symbol file for the package
 gate. A symbol file over the repository's size cap for one file is kept in two
 parts, `syms.gzip` and `syms.gzip.1` (v0.12.4's is 373,001 bytes): the bytes of
@@ -151,6 +145,14 @@ package gate compares with it, and its states compare through it when the
 rules change again. The previous newest release's table then drops its symbol
 file (`build --hashes-only` again); each table adds about 170 KB to the
 APK.
+
+Keep the package's `dist/stage/android/` (the unstripped library and its
+link map) until the release's table is recorded. A lost map can be had back
+by building the Android package again at the release's commit with the
+release's tag hidden, so that `git describe` gives the commit text the
+release's library holds: the rebuilt APK's `lib/arm64-v8a/libmain.so` must
+have the released one's SHA-256 before its map is used. The table is still
+built from the released APK, whose SHA-256 the table above records.
 
 ## The package gate on the game's code
 
