@@ -344,7 +344,8 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   one luma over the 64x36 cells, the steps between presents; the last reads logged at the
   surface's end); its ES cells
   are the provoking vertex (the last on ES, the first on desktop), the depth read-back of D32F and
-  D32F_S8 bit for bit, and every colour format's read-back and copy to a buffer at a wide pitch.
+  D32F_S8 bit for bit, and every colour format's read-back and copy to a buffer at a wide pitch
+  (R8 and R16 also at 5 texels a row, rows that are no whole number of words).
   Its read order cell (every profile) copies a column out of a target cleared after a pass
   sampled it, with another target's pass between, eight rounds, and wants each round's colour
   (on llvmpipe without the backend's wait every round reads the picture from before the clear).
@@ -372,8 +373,10 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   device's start "the same as the texels written" (`gl_es_readcopy.c`: a 37x23 RGBA8 texture's
   29x17 region copied by a compute dispatch into a persistently mapped buffer at byte 20, rows 128
   bytes apart, the bytes around it untouched), the first copy so taken (the read format cell's
-  RGBA8 copy, whose bytes the cell itself checks) and the read-backs by source texture beside the
-  GL calls' line; `rhi_gles_read_copy_bad` (`ICO_GL_FAKE_READ_COPY_BAD=1`) wants the self-test to
+  RGBA8 copy, whose bytes the cell itself checks), the read-backs by source texture beside the
+  GL calls' line, the depth self-test's "the same", and the read format cell's R8 and R16 rows of
+  5 and 10 bytes uploaded and read back byte for byte after both self-tests (its line: they shear
+  when a self-test leaves `GL_UNPACK_ALIGNMENT` at 4, as it did, 4 failures); `rhi_gles_read_copy_bad` (`ICO_GL_FAKE_READ_COPY_BAD=1`) wants the self-test to
   name byte 20 and keep `glReadPixels`, with no copy by the dispatch.
   `rhi_gles_read_copy_depth` wants the depth copies' self-test line "the same as the floats
   written" (a 37x23 D32F_S8 texture's 29x17 region by the depth's dispatch) and the copy cell's

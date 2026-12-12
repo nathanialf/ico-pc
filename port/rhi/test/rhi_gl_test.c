@@ -580,21 +580,28 @@ static int depthReadCell(void)
 
 /* Every colour format the backend has (not BC): a 4 x 2 upload of known
  * bytes (halves for RGBA16F), read back by rhi_readback_texture and copied
- * into a buffer at a row pitch wider than the rows, byte for byte. */
+ * into a buffer at a row pitch wider than the rows, byte for byte.  The
+ * last two: R8 and R16 at 5 texels a row (5 and 10 bytes, not whole words)
+ * from byte-tight upload rows, which come out sheared when a start-up step
+ * left GL_UNPACK_ALIGNMENT at 4 (the device keeps it at 1, gl_device.c
+ * gl_defaults; on OpenGL ES the read copy's self-tests, gl_es_readcopy.c,
+ * ran at this cell's rhi_init); their line says they ran. */
 static int readFormatCell(void)
 {
-    enum { RW = 4, RH = 2, RPITCH = 160 };
+    enum { RWMAX = 5, RH = 2, RPITCH = 160 };
 
     static const struct {
         RhiFormat f;
         uint32_t texel;
         bool half;
+        uint32_t w;
     } k[] = {
-        {RHI_FMT_RGBA8_UNORM, 4, false},  {RHI_FMT_RGBA8_UINT, 4, false},
-        {RHI_FMT_R8_UNORM, 1, false},     {RHI_FMT_R8_UINT, 1, false},
-        {RHI_FMT_R16_UINT, 2, false},     {RHI_FMT_RGBA16F, 8, true},
-        {RHI_FMT_BGRA8_UNORM, 4, false},  {RHI_FMT_R32_UINT, 4, false},
-        {RHI_FMT_RGBA32_UINT, 16, false}, {RHI_FMT_RGBA16_UINT, 8, false},
+        {RHI_FMT_RGBA8_UNORM, 4, false, 4},  {RHI_FMT_RGBA8_UINT, 4, false, 4},
+        {RHI_FMT_R8_UNORM, 1, false, 4},     {RHI_FMT_R8_UINT, 1, false, 4},
+        {RHI_FMT_R16_UINT, 2, false, 4},     {RHI_FMT_RGBA16F, 8, true, 4},
+        {RHI_FMT_BGRA8_UNORM, 4, false, 4},  {RHI_FMT_R32_UINT, 4, false, 4},
+        {RHI_FMT_RGBA32_UINT, 16, false, 4}, {RHI_FMT_RGBA16_UINT, 8, false, 4},
+        {RHI_FMT_R8_UNORM, 1, false, 5},     {RHI_FMT_R16_UINT, 2, false, 5},
     };
 
     if (!startDevice("rhi_gl_test read formats")) {
@@ -611,9 +618,12 @@ static int readFormatCell(void)
         rhi_test_log("FAIL read format cell: buffers\n");
         return endDevice("read format cell", failures + 1);
     }
+    int oddRows = 0; /* the 5-texel rows that came back exact */
     for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
-        const uint32_t rowBytes = RW * k[i].texel;
-        uint8_t src[RW * RH * 16];
+        const uint32_t rw = k[i].w;
+        const uint32_t rowBytes = rw * k[i].texel;
+        const int failed = failures;
+        uint8_t src[RWMAX * RH * 16];
         for (uint32_t b = 0; b < rowBytes * RH; b++) {
             src[b] = (uint8_t)(17u * b + 3u * (uint32_t)i + 1u);
         }
@@ -625,7 +635,7 @@ static int readFormatCell(void)
         }
         memcpy(upMap, src, (size_t)rowBytes * RH);
         RhiTexture t = rhi_create_texture(&(RhiTextureDesc){
-            RW, RH, 1, k[i].f, RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST,
+            rw, RH, 1, k[i].f, RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST,
             "read format", 0});
         if (!t.id) {
             rhi_test_log("FAIL read format cell: format %d not made\n", (int)k[i].f);
@@ -636,16 +646,16 @@ static int readFormatCell(void)
         RhiCommandList cl = rhi_begin_commands();
         RhiTextureBarrier toDst = {t, RHI_STATE_UNDEFINED, RHI_STATE_COPY_DST};
         rhi_cmd_barrier(cl, &toDst, 1);
-        rhi_cmd_copy_buffer_to_texture(cl, up, 0, rowBytes, t, 0, (RhiRect){0, 0, RW, RH});
+        rhi_cmd_copy_buffer_to_texture(cl, up, 0, rowBytes, t, 0, (RhiRect){0, 0, rw, RH});
         RhiTextureBarrier toSrc = {t, RHI_STATE_COPY_DST, RHI_STATE_COPY_SRC};
         rhi_cmd_barrier(cl, &toSrc, 1);
-        rhi_cmd_copy_texture_to_buffer(cl, t, RHI_ASPECT_COLOR, (RhiRect){0, 0, RW, RH}, rb, 64,
+        rhi_cmd_copy_texture_to_buffer(cl, t, RHI_ASPECT_COLOR, (RhiRect){0, 0, rw, RH}, rb, 64,
                                        RPITCH);
         rhi_end_commands(cl);
         rhi_submit(cl);
         rhi_wait_idle();
         rbMap = rhi_map_buffer(rb); /* past the copy (rhi.h), as in copyCell */
-        uint8_t got[RW * RH * 16];
+        uint8_t got[RWMAX * RH * 16];
         uint32_t pitch = 0;
         memset(got, 0, sizeof(got));
         if (!rhi_readback_texture(t, RHI_ASPECT_COLOR, got, sizeof(got), &pitch) ||
@@ -666,9 +676,14 @@ static int readFormatCell(void)
             }
         }
         rhi_destroy_texture(t);
+        oddRows += rw % 4u != 0u && failures == failed;
     }
     rhi_destroy_buffer(up);
     rhi_destroy_buffer(rb);
+    if (oddRows == 2) {
+        rhi_test_log("rhi_gl_test: read format cell: R8 and R16 at 5 texels a row (rows of 5 and "
+                     "10 bytes) uploaded and read back byte for byte\n");
+    }
     return endDevice("read format cell", failures);
 }
 
