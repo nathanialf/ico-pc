@@ -137,6 +137,13 @@ int main(void)
         }
     }
     CHECK(rd__ppr_name(RD_PPR_COUNT)[0] == '\0');
+    /* the default sweep (ROWS not naming the family): every row but the record's other buffered
+       way (a mode the run's start-up self-test never judged); nothing past the table */
+    for (int k = 0; k < RD_PPR_COUNT; k++) {
+        CHECK(rd__ppr_default_offer(k) == (k != RD_PPR_COMPUTE && k != RD_PPR_STORES));
+    }
+    CHECK(!rd__ppr_default_offer(RD_PPR_NONE));
+    CHECK(!rd__ppr_default_offer(RD_PPR_COUNT));
     /* no device: no row can run, none forced */
     CHECK(!rd__ppr_can(RD_PPR_ON));
     CHECK(rd__ppr_row() == RD_PPR_NONE);

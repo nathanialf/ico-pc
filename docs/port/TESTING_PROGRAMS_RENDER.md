@@ -2381,7 +2381,8 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   without the parts' lengths collides there), an empty part not a missing one; the unchanged
   count between two pictures' keys as a multiset (one key recorded three times against two: two
   unchanged; the twin that reuses a key counts three), a still picture all unchanged, a moved view
-  none; the rows' words and names, no row without a device
+  none; the rows' words and names, the default sweep's rows (every row but compute and stores), no
+  row without a device
   ([RENDER_PERF_3.md](RENDER_PERF_4.md#the-vu-pre-passs-passes)).
 - `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
   the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel

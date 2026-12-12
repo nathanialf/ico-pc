@@ -583,6 +583,16 @@ def case_waits(root):
     f.put({"status": [status(5)]})
     raises(lambda: f.phone(hung_after=0.05).wait(lambda s: False, "x", 10), "hung",
            "stopped advancing")
+    # the status standing still because the process is gone: a crash, not a held loop
+    f.put({"status": [status(5)], "pidof": ["4242", ""]})  # alive at the first health read
+    raises(lambda: f.phone(hung_after=0.05).wait(lambda s: False, "x", 10), "crashed",
+           "its status stopped at seq 5")
+    # the process still there (the system's crash dump holding it), its log's run ended: a crash
+    f.put({"status": [status(5)],
+           "files": {"logs/ico-pc.log": "ico_pc: CRASH: SIGSEGV (invalid memory access) (0xb)\n"
+                                        "ico_pc: the run ended: SIGSEGV (invalid memory access)\n"}})
+    raises(lambda: f.phone(hung_after=0.05).wait(lambda s: False, "x", 10), "crashed",
+           "the run ended: SIGSEGV")
     # before the first Main tick (the app preparing its graphics) the same
     # standstill is no alarm: the wait runs to its timeout
     f.put({"status": [status(5, main_tick=0)]})

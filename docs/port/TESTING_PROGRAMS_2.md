@@ -17,7 +17,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `test/phone_run_test.py` (`phone_run`; [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)):
   `tools/phone_run.py` against a fake adb written into the build folder: the status's parse, a
   command's id and its file written through a temporary name, a refused and a failed result, a
-  timeout, the status standing still (no alarm before the first Main tick), the app's process gone, the app not in front, too warm, the
+  timeout, the status standing still (no alarm before the first Main tick; a crash where the process is gone or its log's run ended), the app's process gone, the app not in front, too warm, the
   fixed address and a new port found by mDNS, the connection lost, the manifest's files pulled and
   a missing one refused, a new run told by its id, the first-room plan end to end through
   `main()` (the commands in order, the summary line; a load through the checkpoint refused), and

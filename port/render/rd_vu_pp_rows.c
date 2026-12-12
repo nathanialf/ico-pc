@@ -298,3 +298,8 @@ uint32_t rd__ppr_unchanged(const uint64_t *prev, uint32_t np, const uint64_t *cu
     free(used);
     return same;
 }
+
+bool rd__ppr_default_offer(int row)
+{
+    return row >= 0 && row < RD_PPR_COUNT && row != RD_PPR_COMPUTE && row != RD_PPR_STORES;
+}

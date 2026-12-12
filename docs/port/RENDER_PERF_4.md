@@ -73,7 +73,11 @@ bench's `replaced` what it turned):
   passes cost)`: the passes' price (two passes more, the same picture);
 - `the VU pre-pass's record written by compute dispatches (no render pass) where the vertex
   shaders store it` (and `..._stores` the reverse where compute writes it): the two passes
-  become dispatches outside any render pass;
+  become dispatches outside any render pass. These two switch the run's record to a mode that the
+  run's start-up self-test never judged, so they are offered only where ROWS names the family, not
+  in the default sweep (`rd__ppr_default_offer`). On the Pixel 4 XL the compute row's warm-up in a
+  full sweep (the deja vu frame, stores the run's mode) ended in a SIGSEGV inside the Vulkan driver
+  in two runs, while the same row named alone had run clean;
 - `the VU pre-pass without the skin check's hold: the skinned commands drawn by the native draw
   where the check does not pick them (priced)`: offered where the skin check is on; a command the
   check then picks is refused by the native draw at its draw and drawn by its program's entry.
