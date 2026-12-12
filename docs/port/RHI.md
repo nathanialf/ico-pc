@@ -23,7 +23,7 @@ window paces and presents is [DISPLAY.md](DISPLAY.md).
 | `port/rhi/rhi_device_table.h`, `rhi_device_table.c`, `vk/vk_device_table.c` | the device table: the hardware rows that set renderer-internal choices, pure, and the Vulkan backend's one evaluation of the picked device (with the tests' fakes) and its start-up lines ([DEVICE_TABLE.md](DEVICE_TABLE.md)) |
 | `port/rhi/rhi_traffic.h`, `rhi_traffic.c` | the attachment bytes each render pass asks to load, store and clear and the texture copies' bytes, counted on the CPU in `rhi_backend.c`'s forwarders (a table of the textures' formats by handle), summed into `RhiStats.pass*Bytes`, pure ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-performance-lines-issues-179-211-and-123)) |
 | `port/rhi/rhi_fold.h`, `rhi_fold.c` | the tests' fold of the recorded commands and of the bytes written into the upload buffers, under `ICO_RHI_FOLD=1` alone ([The tests' command fold](#the-tests-command-fold)) |
-| `port/rhi/rhi_pass_crumb.h`, `rhi_pass_crumb.c` | the render pass the backend last began, stored before the driver's begin call and printed by the crash report (library `ico_pass_crumb`; [Device loss](#device-loss), **The crash report's pass**) |
+| `port/rhi/rhi_pass_crumb.h`, `rhi_pass_crumb.c` | the render pass the backend last began, stored before the driver's begin call, and the last 8 Vulkan commands recorded (`rhi_cmd_crumb`), printed by the crash report (library `ico_pass_crumb`; [Device loss](#device-loss), **The crash report's pass**, **The crash report's last commands**) |
 | `port/rhi/rhi_adapter.h`, `rhi_adapter.c` | the `[video] adapter` name match and the device-list line's text, linked by the Vulkan and Direct3D backends |
 | `port/rhi/CMakeLists.txt` | the libraries, SDL3's prefix per target, the tests |
 | `port/rhi/vk/rhi_vk.h` | Vulkan extras for tests and tools only |
@@ -2292,6 +2292,21 @@ renderer's [pass ring](RENDER.md#the-pass-ring) after it, before the message box
   (format 37 1024x896), no depth, area 0,0 1024x896, framebuffer 1024x896; inside the driver's begin
   call (a crash here is in the begin)`) and the renderer's last 16 pass ring entries after it
   (`port/platform/diag_host.c` (`report_gpu_passes`); [RENDER.md](RENDER.md#the-pass-ring)).
+- **The crash report's last commands** (Vulkan, every build). A crash outside a pass's begin (two
+  Pixel 4 XL runs: a SIGSEGV inside the driver reading 0xf0 with the last pass ended, the pass ring's
+  newest entry the VU record's compute dispatches) names no call by the pass alone. `vk_cmd.c`
+  stores each command in a ring of the last 8 (`rhi_cmd_crumb`, `port/rhi/rhi_pass_crumb.h`)
+  before the driver's call: the pipeline binds (graphics or compute), the descriptor set binds
+  (the sets and the dirty mask), the pipeline barriers (their stages and images), the draws, the
+  dispatches (their groups and the sets the pipeline's layout has that the list holds none for),
+  the copies, the list's end, and the submission (`vk_sync.c`: before `vkQueueSubmit` and again
+  once it returns). An entry is plain stores (six words and the sequence number): no formatting,
+  no lock, no system call. The crash block prints them after the pass, newest first (`ico_pc: the
+  last Vulkan commands recorded, newest first: #3 vkCmdDispatch (10x1 groups, sets not held 0x4),
+  pipeline 0010020c; #2 vkCmdBindDescriptorSets (sets 0 to 1, dirty 0x3), pipeline 0010020c; #1
+  vkCmdBindPipeline (compute), pipeline 0010020c`); the newest is the call a crash inside the
+  driver was in. The submit thread's entries interleave with the recording thread's; the numbers
+  give the order of the stores.
 - **Checkpoints** (`gpu_checkpoints`). `rhi_cmd_checkpoint(cl, marker)` records
   `vkCmdSetCheckpointNV` where `VK_NV_device_diagnostic_checkpoints` is offered; the renderer gives
   every render pass, copy, snapshot, exact blend, upload batch and present a marker, the pass ring's

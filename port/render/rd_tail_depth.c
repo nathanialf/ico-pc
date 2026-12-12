@@ -23,12 +23,12 @@
 #include "rd_late_pass.h" /* rd__late_pass_cmd_type */
 #include "rd_menu_lean.h" /* the menu's bands for list 11's check, its entries */
 #include "rd_replay.h"
-#include "rd_rc_words.h"     /* RD_RC_DEFAULT_WORDS */
 #include "rd_start_checks.h" /* rd__checks_quiet: a start-up check's replay */
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 
 static const char *const kWhy[RD_TD_WHY_COUNT] = {
     [RD_TD_WHY_NONE] = "SCENE's depth dead in the last step",
-    [RD_TD_WHY_OFF] = ("off (ICO_RD_TAIL_DEPTH=0, a release's default, the loss ladder or the "
+    [RD_TD_WHY_OFF] = ("off (ICO_RD_TAIL_DEPTH=0, the loss ladder or the "
                        "bench's variant)"),
     [RD_TD_WHY_TEST] = "its self-test has not passed",
     [RD_TD_WHY_PLAN] = "no store plan in this replay (the device's profile, a pass window)",
@@ -182,13 +182,12 @@ bool rd__tail_depth_asked(void)
                 "screen draws on SCENE leave their Z writes out (nothing reads them) and, where "
                 "every such draw allows it, draw without the depth attached; the same bytes",
                 s_td.asked ? "asked, held until its start-up self-test passes" : "off",
-                e == 0                  ? "ICO_RD_TAIL_DEPTH=0"
-                : e == 1                ? "ICO_RD_TAIL_DEPTH=1"
-                : e == 2                ? "ICO_RD_TAIL_DEPTH=sabotage"
-                : e == 3                ? "ICO_RD_TAIL_DEPTH=writes, the writes alone"
-                : lost                  ? "the loss ladder: a start after a lost one"
-                : RD_TAIL_DEPTH_DEFAULT ? RD_RC_DEFAULT_WORDS
-                                        : "the build's default");
+                e == 0   ? "ICO_RD_TAIL_DEPTH=0"
+                : e == 1 ? "ICO_RD_TAIL_DEPTH=1"
+                : e == 2 ? "ICO_RD_TAIL_DEPTH=sabotage"
+                : e == 3 ? "ICO_RD_TAIL_DEPTH=writes, the writes alone"
+                : lost   ? "the loss ladder: a start after a lost one"
+                         : "the build's default, on in a release");
     }
     return s_td.asked != 0;
 }
@@ -1252,6 +1251,52 @@ static bool tdRun(const TdCase *c, bool sabotage, const char **why, int bad[TD_A
 
 static void l11Selftest(const TdCase *cases, uint32_t nc);
 
+/* the self-test's record (rd_check_record.h): its words, its inputs (SCENE's
+   size, the blend's form and the menu lean's, which list 11's check draws
+   through), the verdict's detail (form 2 refused, list 11's check) */
+static const char *const kTdWords[] = {"ICO_RD_TAIL_DEPTH", "ICO_RD_L11_NODEPTH", NULL};
+
+static void tdInputs(const RdTargetRec *sc, char *out, size_t cap)
+{
+    snprintf(out, cap, "SCENE %ux%u GS %ux%u, %s, menu lean %s", sc ? sc->tw : 0u, sc ? sc->th : 0u,
+             sc ? sc->w : 0u, sc ? sc->h : 0u, g_rd.noDual ? "two-pass blend" : "dual-source blend",
+             rd__mlean_on() ? "on" : "off");
+}
+
+/* a recorded verdict taken (true: passed): the state the test would leave */
+static bool tdRecorded(int v, const char *date, const char *detail)
+{
+    if (v == RD_CKR_FAILED) {
+        s_td.test = 2;
+        snprintf(s_td.words, sizeof(s_td.words), "failed on %s under %s, not rerun", date,
+                 rd__ckr_version());
+        rd__log("tail depth: off for the run (self-test %s): the last step keeps SCENE's depth "
+                "and its writes",
+                s_td.words);
+        return false;
+    }
+    int f2 = 0, l11 = 2;
+    if (sscanf(detail, "form2 refused %d, list 11 %d", &f2, &l11) != 2) {
+        f2 = 1; /* a detail this program does not read: the narrower form */
+        l11 = 2;
+    }
+    s_td.test = 1;
+    s_td.form2Refused = f2 != 0;
+    snprintf(s_td.words, sizeof(s_td.words), "passed on %s under %s, not rerun", date,
+             rd__ckr_version());
+    rd__log("tail depth: on (self-test %s%s)%s", s_td.words,
+            g_rd.noDual ? ", through the two-pass blend's passes" : "",
+            s_td.form2Refused ? ": the dead Z writes left out, the depth kept attached" : "");
+    s_td.l11Tex = l11 == 1 ? 1 : 2;
+    snprintf(s_td.l11Words, sizeof(s_td.l11Words), "%s on %s, not rerun",
+             s_td.l11Tex == 1 ? "passed" : "refused or not run", date);
+    rd__log("tail depth: list 11's own pass without the depth: its check %s%s", s_td.l11Words,
+            s_td.l11Tex == 1 ? ": textured draws at a fractional scale taken"
+                             : ": a list with textured draws at a fractional scale takes the depth "
+                               "read-only instead");
+    return true;
+}
+
 bool rd__tail_depth_selftest(void)
 {
     s_td.test = 0;
@@ -1270,6 +1315,13 @@ bool rd__tail_depth_selftest(void)
         cases[1].gsW = sc->w;
         cases[1].gsH = sc->h;
         nc = 2;
+    }
+    char inputs[160], date[48], detail[96];
+    tdInputs(sc, inputs, sizeof(inputs));
+    const int rec =
+        rd__ckr_lookup("tail depth", kTdWords, inputs, date, sizeof(date), detail, sizeof(detail));
+    if (rec != RD_CKR_RUN) {
+        return tdRecorded(rec, date, detail);
     }
     const bool sabotage = rd__tail_depth_env(NULL) == 2;
     uint64_t texels = 0;
@@ -1337,6 +1389,12 @@ bool rd__tail_depth_selftest(void)
     }
     if (s_td.test == 1) {
         l11Selftest(cases, nc);
+    }
+    /* a verdict kept (not a test that could not run) */
+    if (s_td.test == 1 || !why) {
+        snprintf(detail, sizeof(detail), "form2 refused %d, list 11 %d", s_td.form2Refused ? 1 : 0,
+                 s_td.l11Tex);
+        rd__ckr_store("tail depth", kTdWords, inputs, s_td.test == 1, detail);
     }
     return s_td.test == 1;
 }

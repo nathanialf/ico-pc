@@ -36,17 +36,18 @@
  * so `take`'s first column keeps the 128 the old form overwrites, and it
  * must refuse.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test,
- * off in a release; under Vulkan alone (the other backends ignore a render
- * area); never on a start after a lost one (ICO_LOSS_ROW above 0).  No
- * config key: ICO_RD_DATE_AREA=0|1|sabotage is the tests' word.  The rc
- * bench's exact row "the DATE snapshot's pass over the whole target,
- * loaded (not over the texels it takes alone)" draws the other way where
- * the self-test passed.
+ * Defaults: on in a release and a release candidate alike behind its
+ * self-test (the owner's ruling for lamps of 2026-12-12); under Vulkan
+ * alone (the other backends ignore a render area); never on a start
+ * after a lost one (ICO_LOSS_ROW above 0).  No config key:
+ * ICO_RD_DATE_AREA=0|1|sabotage is the tests' word.  The rc bench's
+ * exact row "the DATE snapshot's pass over the whole target, loaded (not
+ * over the texels it takes alone)" draws the other way where the
+ * self-test passed.
  *
  * Lines:
- *   rd: date area: asked, held until its start-up self-test passes (a
- *       release candidate's default): ...            (the first ask)
+ *   rd: date area: asked, held until its start-up self-test passes (the
+ *       build's default, on in a release): ...            (the first ask)
  *   rd: date area: on (self-test passed: ...)        (the self-test)
  *   rd: date area: off for the run (self-test failed at texel ...)
  *   rd: date area: the first DATE snapshot over its area, frame F, WxH of
@@ -69,11 +70,7 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_DATE_AREA_DEFAULT 1
-#else
-#define RD_DATE_AREA_DEFAULT 0
-#endif
+#define RD_DATE_AREA_DEFAULT 1 /* on in a release too, behind its start-up self-test */
 
 /* why a DATE snapshot's pass kept the whole target (the 10 s line, --stats) */
 enum {

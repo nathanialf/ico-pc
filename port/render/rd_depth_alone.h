@@ -34,17 +34,17 @@
  * keeps both aspects for the run.  Sabotage (ICO_RD_DEPTH_ALONE=sabotage):
  * the depth-alone copy's source one column to the right, so it must refuse.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test,
- * off in a release; under Vulkan alone (the other backends copy both aspects
- * whatever the bit says); never on a start after a lost one (ICO_LOSS_ROW
- * above 0).  No config key: ICO_RD_DEPTH_ALONE=0|1|sabotage is the tests'
- * word.  The rc bench's exact row "the depth copies with their stencil (both
- * aspects, not the depth alone)" draws the other way where the self-test
- * passed.
+ * Defaults: on in a release and a release candidate alike behind its
+ * self-test (the owner's ruling for lamps of 2026-12-12); under Vulkan alone
+ * (the other backends copy both aspects whatever the bit says); never on a
+ * start after a lost one (ICO_LOSS_ROW above 0).  No config key:
+ * ICO_RD_DEPTH_ALONE=0|1|sabotage is the tests' word.  The rc bench's exact
+ * row "the depth copies with their stencil (both aspects, not the depth
+ * alone)" draws the other way where the self-test passed.
  *
  * Lines:
- *   rd: depth alone: asked, held until its start-up self-test passes (a
- *       release candidate's default): ...            (the first ask)
+ *   rd: depth alone: asked, held until its start-up self-test passes (the
+ *       build's default, on in a release): ...            (the first ask)
  *   rd: depth alone: on (self-test passed: ...)      (the self-test)
  *   rd: depth alone: off for the run (self-test failed at texel ...)
  *   rd: depth alone: SCENE's depth copied without its stencil for the
@@ -64,11 +64,7 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_DEPTH_ALONE_DEFAULT 1
-#else
-#define RD_DEPTH_ALONE_DEFAULT 0
-#endif
+#define RD_DEPTH_ALONE_DEFAULT 1 /* on in a release too, behind its start-up self-test */
 
 /* why a depth copy kept both aspects (the 10 s line, --stats) */
 enum {

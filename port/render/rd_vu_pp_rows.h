@@ -77,6 +77,13 @@ const char *rd__ppr_name(int row);
  * vertex shaders' stores with compute offered (compute), by compute
  * dispatches with the stores offered (stores); not while a row holds */
 bool rd__ppr_can(int row);
+/* the row offered in a bench whose ROWS does not name the family (the
+ * default sweep): not the compute and stores rows, which switch the run's
+ * record to a mode this run's start-up self-test never judged on the
+ * device (on the Pixel 4 XL the compute row's record in a full sweep
+ * ended in a SIGSEGV inside the Vulkan driver in two runs); they run
+ * where ROWS=VU_pre-pass names them, offered first (rd_bench.c) */
+bool rd__ppr_default_offer(int row);
 /* the bench's rows chosen by ROWS: offered first, ahead of the variants'
  * cap (rd_bench_run.c, as TRYREV's rd__tr_first) */
 void rd__ppr_first(bool first);

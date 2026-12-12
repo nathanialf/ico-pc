@@ -13,7 +13,7 @@
 
 void ratecard_env_begin(const char *activityPath, const char *version)
 {
-    char p[1100];
+    char p[1100], k[1100];
     size_t dir = activityPath != NULL ? strlen(activityPath) : 0;
     while (dir > 0 && activityPath[dir - 1] != '/' && activityPath[dir - 1] != '\\') {
         dir--;
@@ -22,6 +22,8 @@ void ratecard_env_begin(const char *activityPath, const char *version)
         return;
     }
     snprintf(p, sizeof p, "%.*sratecard.txt", (int)dir, activityPath);
+    /* the start-up self-tests' record beside it (port/render/rd_check_record.h) */
+    snprintf(k, sizeof k, "%.*schecks.txt", (int)dir, activityPath);
     const char *v = version != NULL ? version : "";
     /* no card on a start after a bad end of any kind (REV4R N3): the end as
        the cull's step classed it (vu_zero_mark_end_read, diag_host.c runs
@@ -35,10 +37,12 @@ void ratecard_env_begin(const char *activityPath, const char *version)
     }
 #ifdef _WIN32
     _putenv_s("ICO_RATECARD_FILE", p);
+    _putenv_s("ICO_CHECKS_FILE", k);
     _putenv_s("ICO_RATECARD_VERSION", v);
     _putenv_s("ICO_RATECARD_SKIP", skip);
 #else
     setenv("ICO_RATECARD_FILE", p, 1);
+    setenv("ICO_CHECKS_FILE", k, 1);
     setenv("ICO_RATECARD_VERSION", v, 1);
     if (skip[0] != '\0') {
         setenv("ICO_RATECARD_SKIP", skip, 1);

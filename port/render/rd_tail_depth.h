@@ -70,13 +70,14 @@
  * Sabotage (ICO_RD_TAIL_DEPTH=sabotage): the bars at FIX 127 in the second
  * and third arms, so both forms are refused and the unit is off.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test,
- * off in a release; never on a start after a lost one (ICO_LOSS_ROW above
- * 0).  No config key: ICO_RD_TAIL_DEPTH=0|1|writes|sabotage is the tests'
- * word (writes: form 1 alone).  The rc bench's exact rows "the last
- * step's dead Z writes and SCENE's depth kept (...)" (both forms off) and
- * "the last step's passes with SCENE's depth attached (...)" (form 2 off)
- * draw the other way where the self-test passed and list 11 draws.
+ * Defaults: on in a release and a release candidate alike behind its
+ * self-test (the owner's ruling for lamps of 2026-12-12); never on a start
+ * after a lost one (ICO_LOSS_ROW above 0).  No config key:
+ * ICO_RD_TAIL_DEPTH=0|1|writes|sabotage is the tests' word (writes: form 1
+ * alone).  The rc bench's exact rows "the last step's dead Z writes and
+ * SCENE's depth kept (...)" (both forms off) and "the last step's passes
+ * with SCENE's depth attached (...)" (form 2 off) draw the other way where
+ * the self-test passed and list 11 draws.
  *
  * List 11 apart (the pause menu's list while SCENE's depth is read after
  * the step).  Where the dead point is not taken because the depth is read
@@ -148,11 +149,7 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_TAIL_DEPTH_DEFAULT 1
-#else
-#define RD_TAIL_DEPTH_DEFAULT 0
-#endif
+#define RD_TAIL_DEPTH_DEFAULT 1 /* on in a release too, behind its start-up self-test */
 
 /* the first list the unit takes writes in */
 #define RD_TAIL_DEPTH_LIST 10

@@ -96,3 +96,107 @@ int rhi_pass_crumb_format(const RhiPassCrumb *c, char *out, size_t n)
     (void)at(r, u, n);
     return total;
 }
+
+RhiCmdCrumb g_rhiCmdCrumb[RHI_CMD_CRUMBS];
+uint32_t g_rhiCmdCrumbSeq;
+
+void rhi_cmd_crumb_reset(void)
+{
+    memset(g_rhiCmdCrumb, 0, sizeof(g_rhiCmdCrumb));
+    g_rhiCmdCrumbSeq = 0;
+}
+
+int rhi_cmd_crumb_format(char *out, size_t n)
+{
+    if (out == NULL || n == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    /* the ring's entries, newest first (by their own numbers: a slot a
+       moment stale is shown as it is) */
+    RhiCmdCrumb e[RHI_CMD_CRUMBS];
+    memcpy(e, g_rhiCmdCrumb, sizeof(e));
+    uint32_t order[RHI_CMD_CRUMBS], k = 0;
+    for (uint32_t i = 0; i < RHI_CMD_CRUMBS; i++) {
+        if (e[i].seq != 0) {
+            order[k++] = i;
+        }
+    }
+    if (k == 0) {
+        return 0;
+    }
+    for (uint32_t i = 1; i < k; i++) {
+        for (uint32_t j = i; j > 0 && e[order[j]].seq > e[order[j - 1]].seq; j--) {
+            const uint32_t x = order[j];
+            order[j] = order[j - 1];
+            order[j - 1] = x;
+        }
+    }
+    size_t u = 0;
+    int total = 0;
+    int r = snprintf(out, n, "the last Vulkan commands recorded, newest first:");
+    total += r > 0 ? r : 0;
+    u = at(r, u, n);
+    for (uint32_t i = 0; i < k; i++) {
+        const RhiCmdCrumb *c = &e[order[i]];
+        char what[96];
+        switch (c->op) {
+        case RHI_CMD_CRUMB_BIND_PIPELINE:
+            snprintf(what, sizeof what, "vkCmdBindPipeline (%s)", c->a ? "compute" : "graphics");
+            break;
+        case RHI_CMD_CRUMB_BIND_SETS:
+            snprintf(what, sizeof what, "vkCmdBindDescriptorSets (sets %u to %u, dirty 0x%x)", c->a,
+                     c->a + (c->b ? c->b - 1u : 0u), c->c);
+            break;
+        case RHI_CMD_CRUMB_BARRIER:
+            snprintf(what, sizeof what, "vkCmdPipelineBarrier (stages 0x%x to 0x%x, %u images)",
+                     c->a, c->b, c->c);
+            break;
+        case RHI_CMD_CRUMB_DRAW:
+            snprintf(what, sizeof what, "vkCmdDraw (%u vertices from %u, %u instances)", c->a, c->b,
+                     c->c);
+            break;
+        case RHI_CMD_CRUMB_DRAW_INDEXED:
+            snprintf(what, sizeof what, "vkCmdDrawIndexed (%u indices from %u, %u instances)", c->a,
+                     c->b, c->c);
+            break;
+        case RHI_CMD_CRUMB_DISPATCH:
+            snprintf(what, sizeof what, "vkCmdDispatch (%ux%u groups, sets not held 0x%x)", c->a,
+                     c->b, c->c);
+            break;
+        case RHI_CMD_CRUMB_COPY_BUFFER:
+            snprintf(what, sizeof what, "vkCmdCopyBuffer (%u bytes)", c->a);
+            break;
+        case RHI_CMD_CRUMB_COPY_BUFFER_TEXTURE:
+            snprintf(what, sizeof what, "vkCmdCopyBufferToImage (%ux%u)", c->a, c->b);
+            break;
+        case RHI_CMD_CRUMB_COPY_TEXTURE:
+            snprintf(what, sizeof what, "vkCmdCopyImage (%ux%u)", c->a, c->b);
+            break;
+        case RHI_CMD_CRUMB_COPY_TEXTURE_BUFFER:
+            snprintf(what, sizeof what, "vkCmdCopyImageToBuffer (%ux%u)", c->a, c->b);
+            break;
+        case RHI_CMD_CRUMB_RESOLVE:
+            snprintf(what, sizeof what, "vkCmdResolveImage (%ux%u)", c->a, c->b);
+            break;
+        case RHI_CMD_CRUMB_END:
+            snprintf(what, sizeof what, "vkEndCommandBuffer");
+            break;
+        case RHI_CMD_CRUMB_SUBMIT:
+            snprintf(what, sizeof what, "inside vkQueueSubmit (a crash here is in the submission)");
+            break;
+        case RHI_CMD_CRUMB_SUBMITTED:
+            snprintf(what, sizeof what, "vkQueueSubmit returned");
+            break;
+        default:
+            snprintf(what, sizeof what, "command %u", c->op);
+            break;
+        }
+        r = c->pipeline ? snprintf(out + u, n - u, "%s #%u %s, pipeline %08x", i ? ";" : "", c->seq,
+                                   what, c->pipeline)
+                        : snprintf(out + u, n - u, "%s #%u %s", i ? ";" : "", c->seq, what);
+        total += r > 0 ? r : 0;
+        u = at(r, u, n);
+    }
+    return total;
+}

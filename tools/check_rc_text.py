@@ -60,7 +60,7 @@ the native draw is on by default in a release and a release candidate
 alike, the owner's ruling of 2026-12-02, so a program without that line
 lacks the release's default), except a headless program (--headless: no
 renderer is linked, so no renderer's line is in it); the selftest checks the sources of the
-units the rulings of 2026-12-02 and 2026-12-05 turned on in a release (RELEASE_ON_UNITS) give their
+units the rulings of 2026-12-02, 2026-12-05 and 2026-12-12 turned on in a release (RELEASE_ON_UNITS) give their
 release words outside any #if ICO_RC_TOOLS and their default macros 1 in
 every build. The rc bench's hooks a release links by
 design, dormant, are a written list (DORMANT_HOOKS: the floor and adreno rows,
@@ -88,7 +88,7 @@ NATIVE_MARKS = ["native draw: on: release candidate default"]
 # the native draw's start line in every build (port/render/rd_native.c RD_NATIVE_DRAW_DEFAULT,
 # on in a release and a release candidate alike): every program checked holds it
 NATIVE_ON_MARK = "native draw: on: the build's default, on in a release (no test word"
-# the units on in a release by the owner's rulings of 2026-12-02 and 2026-12-05, not all of them
+# the units on in a release by the owner's rulings of 2026-12-02, 2026-12-05 and 2026-12-12, not all of them
 # byte-exact, each held to its own gate by its start-up check: (source, its default macro's source and line, the
 # release words its start line gives); the selftest checks the words are outside any #if
 # ICO_RC_TOOLS, the macro 1 in every build and no candidate-only words in the source
@@ -115,6 +115,17 @@ RELEASE_ON_UNITS = [
     # form (every shared pair, not exact) is a bench row and a test word alone
     ("port/render/rd_volume_pairs.c", "port/render/rd_volume_pairs.h",
      "#define RD_VOLUME_PAIRS_DEFAULT 1"),
+    # the owner's ruling for lamps of 2026-12-12 ("ship what is proven"): five exact units on in a
+    # release candidate alone until then, each behind its start-up self-test, which refuses it
+    # where the device draws its form apart (the shadow count's clip has no self-test: it stays)
+    ("port/render/rd_vu_early.c", "port/render/rd_vu_early.h", "#define RD_VU_EARLY_DEFAULT 1"),
+    ("port/render/rd_shadow_rects.c", "port/render/rd_shadow_rects.h",
+     "#define RD_SHADOW_RECTS_DEFAULT 1"),
+    ("port/render/rd_date_area.c", "port/render/rd_date_area.h", "#define RD_DATE_AREA_DEFAULT 1"),
+    ("port/render/rd_depth_alone.c", "port/render/rd_depth_alone.h",
+     "#define RD_DEPTH_ALONE_DEFAULT 1"),
+    ("port/render/rd_tail_depth.c", "port/render/rd_tail_depth.h",
+     "#define RD_TAIL_DEPTH_DEFAULT 1"),
 ]
 # the flicker watch's lines and its cut watch's (port/render/rd_live_flick.c,
 # port/platform/window_live.c, port/render/rd_bench_live.c), which only an rc

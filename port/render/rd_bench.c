@@ -3422,7 +3422,9 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * record the other buffered way (rd_vu_pp_rows.h), where the frame has a
      * VU command and the row can run; exact, each (the picture the same) */
     for (int k = 0; !rd__ppr_first_get() && k < RD_PPR_COUNT; k++) {
-        if (rd__ppr_can(k) && rd__ppr_frame_has(&b->f)) {
+        /* the record's other buffered way only where ROWS names the family
+           (rd__ppr_default_offer: a mode no start-up self-test judged) */
+        if (rd__ppr_default_offer(k) && rd__ppr_can(k) && rd__ppr_frame_has(&b->f)) {
             cand(out, max, &n, rd__ppr_name(k), RD_BENCH_S_PP0 + k, k != RD_PPR_SKIN);
         }
     }

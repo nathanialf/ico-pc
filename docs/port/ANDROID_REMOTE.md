@@ -513,7 +513,9 @@ python3 -I tools/phone_run.py --device HOST:PORT cmd release
   app may be preparing its graphics, minutes on a phone's first start, without turning that
   loop; the opening's own stage loads do not hold it: the window writes the status each second
   of its pump whatever the game is loading, and the bench's poll writes it while a run holds the
-  pump), and every 5 s the connection, the app's process
+  pump; a status standing still while the app's process is gone, or while the app's log already
+  ends its run with `ico_pc: the run ended: ...` (the system's crash dump can hold the process a
+  while), is `FAILED (crashed)`, not held), and every 5 s the connection, the app's process
   (`pidof`: gone means a crash or a close), the activity in front (`dumpsys activity`) and the
   battery's temperature (`dumpsys battery`). Above `--max-temp` (42.0 C by default) the bench is
   stopped with `bench-stop` and the run ends. Each failure names its kind.

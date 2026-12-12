@@ -315,6 +315,9 @@ SF_COMP = ("DEVICE", "CLIENT", "SOLID_COLOR", "CURSOR", "SIDEBAND", "DISPLAY_DEC
 # starts ..."); the run stops at the first (--no-gpu-fault-stop: on)
 GPU_FAULT = "run before's GPU driver lines: [1-9]|loss ladder: [1-9]"
 GPU_FAULT_RE = re.compile(GPU_FAULT)
+# the app's log's last line of a run that ended (port/platform/diag_host.c: "ico_pc: the run
+# ended: SIGSEGV (invalid memory access)" after a crash block), read when the status stands still
+RUN_ENDED = r"^ico_pc: the run ended: "
 # bench-run's ROWS (port/platform/bench_rows.h): one word of items joined by + or ,
 ROWS = re.compile(r"^[A-Za-z0-9_'():.-]+([+,][A-Za-z0-9_'():.-]+)*$")
 # the remote's verbs (port/platform/remote_cmd.c k_verbs; the test compares the
@@ -582,6 +585,22 @@ class Phone:
         ticking = st is not None and num(st, "main_tick") > 0
         if (running and ticking and self.last_seq_at is not None
                 and now - self.last_seq_at > self.hung_after):
+            # a status that stands still because the process is gone is a crash, not a held
+            # loop (two runs of 2026-12-12 were called held while their logs ended in a
+            # SIGSEGV inside the GPU driver): the process asked for first
+            if not self.pid():
+                raise PhoneError("crashed", "the app's process is gone (a crash or a close): "
+                                 "its status stopped at seq %s %.0f s before"
+                                 % (self.last_seq, now - self.last_seq_at))
+            # the process still there (the system's crash dump may hold it for a while): the
+            # app's own log says whether its run ended (the crash block's last line)
+            rc, out, _ = self.shell("grep -E %s %s/logs/ico-pc.log 2>/dev/null"
+                                    % (shlex.quote(RUN_ENDED), FILES), timeout=30)
+            ended = [ln.strip() for ln in (out or "").splitlines() if ln.strip()] if rc == 0 else []
+            if ended:
+                raise PhoneError("crashed", "the app's log says \"%s\": its status stopped at "
+                                 "seq %s %.0f s before" % (ended[-1], self.last_seq,
+                                                           now - self.last_seq_at))
             raise PhoneError("hung", "the status stopped advancing (seq %s for %.0f s): the "
                              "game's loop is held" % (self.last_seq, now - self.last_seq_at))
         if self.health_at is not None and now - self.health_at < self.health_every:

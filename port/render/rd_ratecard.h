@@ -137,5 +137,8 @@ void rd_rate_card(void);
 /* The card of this start (measured or read back) for a later reader (the
  * window's where table, DIAG8): false when there is none */
 bool rd_rate_card_get(RdRateCard *out);
+/* The device as the card's key names it: "<adapter> (<driver> <its version>, <graphics API>)"
+ * (also the start-up self-tests' record's, rd_check_record.h) */
+void rd__rc_device(char *out, size_t cap);
 
 #endif

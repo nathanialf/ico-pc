@@ -74,4 +74,40 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_tail_depth_${_tdp} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
+    # rd_release_on_default (test/rd_release_on_default.cmake): the five exact units on in a release
+    # by the owner's ruling for lamps of 2026-12-12 (this one, the VU passes' early twins, the
+    # shadows over the volumes' rectangles, the DATE snapshot's pass over its area, the depth copied
+    # without its stencil) held to the build's default under --game-selftests: no word, each first
+    # ask by the build's default and each self-test passed; each word at 0, each off by it.  No
+    # device: SKIP
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/release_on_default")
+    add_test(NAME rd_release_on_default
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     -DFIXTURE=fx-lightning-0300
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_on_default"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_release_on_default.cmake")
+    set_tests_properties(rd_release_on_default PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 600)
+    if(_dc_env)
+        set_tests_properties(rd_release_on_default PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
+    # rd_check_record_runs (test/rd_check_record_runs.cmake): the three slow self-tests' record
+    # (rd_check_record.h: this one, the VU passes' early twins, the shadows over the volumes'
+    # rectangles) through five runs: written, taken, not taken after a bad end, a recorded failure
+    # kept and a tests' word running its test, another build running each again.  No device: SKIP
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/check_record_runs")
+    add_test(NAME rd_check_record_runs
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     -DFIXTURE=fx-lightning-0300
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/check_record_runs"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_check_record_runs.cmake")
+    set_tests_properties(rd_check_record_runs PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 900)
+    if(_dc_env)
+        set_tests_properties(rd_check_record_runs PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
 endif()
