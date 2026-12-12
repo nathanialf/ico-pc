@@ -1094,7 +1094,9 @@ runs the phone's own first-room play times (G 21.9 ms, C 14.6 and 15.6 ms, the c
 ms, the swap returning at the picture before's GPU end): at least 0.95 of 45.7 a second (44.9 and
 44.7), and the rule the phone ran (the swap's wait as the presents behind) under it (38.2 and
 40.8; the phone showed 36.6 to 39.4). The swap's wait reading is an assumption about the driver
-(the model's): the phone's run checks it. `testOtherBackends` runs `testPhoneGl`'s cells on a
+(the model's); the phone's play-throughs with both rules showed the first room in play at 43.3
+to 44.7 a second (GPU 21.7 to 21.9 ms a picture), against 29.7 before either rule.
+`testOtherBackends` runs `testPhoneGl`'s cells on a
 backend not OpenGL ES (desktop OpenGL, Direct3D 11, Vulkan with the submit thread off: no submit
 thread, the slot ahead on, `backendGles` and `presentGpu` false):
 the pipe's GPU ends after every idle ask and post, the presents and the rates are exactly those
