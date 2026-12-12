@@ -423,8 +423,11 @@ static void start_worker(void)
         return;
     }
     SDL_LockMutex(s_m.m);
+    /* not once the game's start is next: a disc named or a first draw only
+       then (Android's first start, a quick start's first draw at "Starting
+       the game") would bring SDL's audio up and read the disc for nothing */
     want = s_m.st.setting && s_m.st.discKnown && s_m.st.possible && s_m.st.shown &&
-           !s_m.st.hidden && !s_m.failed;
+           !s_m.st.hidden && !s_m.st.ending && !s_m.failed;
     SDL_UnlockMutex(s_m.m);
     if (!want) {
         return;
@@ -796,8 +799,8 @@ static void shown(void)
         start_music_state_disc(&s_m.st, now);
     }
     SDL_UnlockMutex(s_m.m);
-    if (!s_m.w.possible) {
-        return;
+    if (!s_m.w.possible || s_m.endingSeen) {
+        return; /* no symbol, no toggle and no music from here (game next) */
     }
     filter_on();
     pads_open();

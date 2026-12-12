@@ -34,6 +34,11 @@
  *             the fade out with the stop line "faded out: the game's start
  *             is next", the worker ended on its own; the release after it
  *             cuts nothing and takes under 20 ms
+ *   late      the game's start next before the first draw (a quick start
+ *             drawn first at "Starting the game"), or before the disc is
+ *             named (Android's first start: named after the copy): no
+ *             worker, no mount, the source never opened, the audio subsystem
+ *             never brought up, no stop line
  *   no disc   shown and released with no disc named: nothing opened, the
  *             stop line "no disc"
  *   error     a track that cannot be read (an image's early mount or read
@@ -657,6 +662,41 @@ static void test_midstream(void)
     CHECK(st.stopLines == 1 && s_out.ups == s_out.downs);
 }
 
+static void test_late(void)
+{
+    StartMusicHostStats st;
+    int pass, i, mounts;
+
+    for (pass = 0; pass < 2; pass++) {
+        reset_all();
+        mounts = s_mounts;
+        s_disc = pass == 0;
+        install();
+        start_screen_reset(start_screen_main(), START_MODE_START, 1u << START_SEG_PIPELINES, NULL,
+                           "vulkan");
+        if (pass == 1) {
+            start_screen_note_drawn(start_screen_main()); /* shown, no disc yet */
+            (void)draw();
+        }
+        start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, SDL_GetTicksNS());
+        if (pass == 0) {
+            start_screen_note_drawn(start_screen_main()); /* the first draw after it */
+        }
+        s_disc = 1; /* named after it (pass 1) */
+        for (i = 0; i < 10; i++) {
+            (void)draw();
+            SDL_Delay(5);
+        }
+        start_music_host_stats(&st);
+        CHECK(st.ending && !st.workerRunning && st.sourceOpens == 0);
+        CHECK(pass == 1 || !st.filterOn); /* shown only after it: no filter */
+        CHECK(s_out.ups == 0 && s_mounts == mounts);
+        start_music_release_for_game();
+        start_music_host_stats(&st);
+        CHECK(st.stopLines == 0 && s_out.ups == 0 && s_out.downs == 0 && s_mounts == mounts);
+    }
+}
+
 static void test_no_disc(void)
 {
     StartMusicHostStats st;
@@ -733,6 +773,7 @@ int main(void)
     s_out.m = SDL_CreateMutex();
     test_play_toggle_release();
     test_game_next();
+    test_late();
     test_no_disc();
     test_read_error();
     test_midstream();
