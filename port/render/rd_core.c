@@ -3592,3 +3592,27 @@ static void sceneScaleEnv(RdSettings *st)
         st->sceneHeight = 0;
     }
 }
+
+int rd_texture_texels(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint8_t *out,
+                      RdTexSrc *src)
+{
+    rd__texlock_wait();
+    const RdTexRec *t = rd__tex_rec(tex.id);
+    if (!t || t->kind != RD_TEXKIND_IMAGE || t->replacement || t->format != RD_TEXEL_RGBA8 ||
+        !t->pixels || !out || w == 0 || h == 0 || x >= t->w || y >= t->h || w > t->w - x ||
+        h > t->h - y) {
+        return -1;
+    }
+    uint8_t any = 0;
+    for (uint32_t r = 0; r < h; r++) {
+        const uint8_t *row = t->pixels + ((size_t)(y + r) * t->w + x) * 4;
+        memcpy(out + (size_t)r * w * 4, row, (size_t)w * 4);
+        for (size_t b = 0; b < (size_t)w * 4; b++) {
+            any |= row[b];
+        }
+    }
+    if (src) {
+        *src = (RdTexSrc)t->src;
+    }
+    return any ? 1 : 0;
+}

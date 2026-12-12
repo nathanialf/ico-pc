@@ -1895,6 +1895,17 @@ RdTex rd_create_texture_r8(uint32_t w, uint32_t h, const uint8_t *cov, const cha
  * uploaded. */
 void rd_update_texture_rect(RdTex t, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                             const void *px);
+/* The texels of image texture t's CPU copy in the rectangle (x, y, w, h)
+ * into out (w * h * 4 bytes, tightly packed RGBA8, the alpha byte as the
+ * texture holds it) and the alpha's source format into *src (may be NULL):
+ * what a draw of t samples there, for a copy that outlives t (touch_ui.c:
+ * the disc's button pictures through a load).  1 copied; 0 copied but all
+ * zeros (a game texture whose decode is still queued holds zeros until
+ * rdtex_settle puts its texels in: try again later); -1 nothing to read (a
+ * texture pack's replacement, which keeps no CPU copy; a coverage or
+ * target texture; a dead id; a rectangle not inside t). */
+int rd_texture_texels(RdTex t, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint8_t *out,
+                      RdTexSrc *src);
 
 /* Sheet text.  The menus' words drawn in the look of
  * the game's 4-bit menu sheets (text/menu_PAL_*.tm2: light letters, a

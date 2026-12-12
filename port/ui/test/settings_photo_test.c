@@ -16,6 +16,8 @@
 #include "pad_glyphs.h"
 #include "touch.h"
 #include "touch_ui.h"
+#include "rd_tex.h"  /* rdtex_create_replacement: a texture pack's picture */
+#include "texpack.h" /* TexpackImage */
 
 /* model_viewer.c's characters calls for the viewer's panel
    (Ico on screen; the model itself needs the game) */
@@ -195,27 +197,35 @@ static void makeSheets(void)
     s_sheet[1] = rd_create_texture(512, 256, m, RD_TEXA_80_80, "settings_render menu sheet");
 }
 
+/* seki/src/Texture.c's slot table as the touch overlay's sheet check
+   (touch_ui.c sheetLoaded) reads it: none by default (s_slots 0), so the
+   touch overlay draws the disc's pictures nowhere and the button pictures'
+   art (a set in force) wherever a zone has a picture; testTouchDiscCopy
+   names slots 1 and 2 and puts other textures in them (s_slotTex) */
+#define FAKE_SLOTS 4
+static int s_slots;
+static const char *s_slotName[FAKE_SLOTS];
+static RdTex s_slotTex[FAKE_SLOTS];
+
 /* seki/src/Texture.c (the photo panel's pictures, photo_ui.c): the fake
    tables' texture numbers 1 (buttons.tm2) and 2, 3 (menu_PAL_02, 01) are
-   the stand-in sheets */
+   the stand-in sheets, unless a test put another texture in the slot */
 unsigned int tex_HostTextureId(int idx)
 {
+    if (idx >= 0 && idx < FAKE_SLOTS && s_slotTex[idx].id) {
+        return s_slotTex[idx].id;
+    }
     return idx == 1 ? s_sheet[0].id : idx == 2 || idx == 3 ? s_sheet[1].id : 0u;
 }
 
-/* seki/src/Texture.c's slot table, for the touch overlay's sheet check
-   (touch_ui.c sheetLoaded): no slot here, so the touch overlay draws the
-   disc's pictures nowhere and the button pictures' art (a set in force)
-   wherever a zone has a picture */
 char *tex_GetTextureName(int idx)
 {
-    (void)idx;
-    return NULL;
+    return idx >= 0 && idx < s_slots && idx < FAKE_SLOTS ? (char *)s_slotName[idx] : NULL;
 }
 
 int tex_GetTextureNum(void)
 {
-    return 0;
+    return s_slots;
 }
 
 static RdTex sheetResolve(unsigned long long tex0, int list)
@@ -1652,6 +1662,245 @@ static void testTouchArt(void)
     free(b);
 }
 
+/* The touch buttons keep the disc's pictures through loads (touch_ui.c
+   discCopyRefresh): the fake glyph rows' sheets named (texFile 22
+   buttons.tm2 for the faces, 23 menu_PAL_02 for the shoulders) and the
+   slot table driven by hand, PlayStation in force.  Never loaded: the
+   words.  Loaded: every one of the eight zones drawn from the port's copy
+   (not from the sheet), the copy's texels the sheet's own.  Unloaded: the
+   same zones from the same copy, their pixels the same.  Another texture in
+   the slot (another name): never drawn, the copy kept.  The sheet's
+   pictures changed (the same name, other texels): the copy refreshed from
+   them.  A texture pack's picture of the sheet (no CPU copy): its zones
+   drawn from it while it is loaded and the words during loads, the other
+   sheet's copy kept.  Snapped as settings_touch_disc_loaded_1080.png and
+   settings_touch_disc_unloaded_1080.png. */
+static int discZonesMask(void)
+{
+    return (int)((1u << ICO_TOUCH_B_CROSS) | (1u << ICO_TOUCH_B_CIRCLE) |
+                 (1u << ICO_TOUCH_B_SQUARE) | (1u << ICO_TOUCH_B_TRIANGLE) |
+                 (1u << ICO_TOUCH_B_L1) | (1u << ICO_TOUCH_B_R1) | (1u << ICO_TOUCH_B_L2) |
+                 (1u << ICO_TOUCH_B_R2));
+}
+
+/* every disc zone drawn from tex (0: none drawn) */
+static int discZonesFrom(unsigned mask, unsigned tex)
+{
+    for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+        if (((mask >> z) & 1u) && ui__touch_disc_tex(z) != tex) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* the copy's cell of glyph g against the rectangle of the texture src it
+   was cut from: 1 when the texels match */
+static int discCopyOf(int g, RdTex src)
+{
+    unsigned tex = 0;
+    int cell[4], uv[4];
+    if (!pad_glyphs_disc_texture(g, &tex, cell) || lt_ext_glyph_source(g, uv) < 0 ||
+        cell[2] != uv[2] || cell[3] != uv[3]) {
+        return 0;
+    }
+    const size_t n = (size_t)uv[2] * (size_t)uv[3] * 4;
+    uint8_t *a = malloc(n), *b = malloc(n);
+    const int ok = a && b &&
+                   rd_texture_texels((RdTex){tex}, (uint32_t)cell[0], (uint32_t)cell[1],
+                                     (uint32_t)cell[2], (uint32_t)cell[3], a, NULL) == 1 &&
+                   rd_texture_texels(src, (uint32_t)uv[0], (uint32_t)uv[1], (uint32_t)uv[2],
+                                     (uint32_t)uv[3], b, NULL) == 1 &&
+                   memcmp(a, b, n) == 0;
+    free(a);
+    free(b);
+    return ok;
+}
+
+/* the pixels of the eight disc zones' middles in two presented outputs:
+   how many differ, *area the pixels compared */
+static int discPixelsDiffer(const IcoTouchOverlay *o, const uint8_t *a, const uint8_t *b, int *area)
+{
+    const unsigned mask = (unsigned)discZonesMask();
+    int differ = 0;
+    *area = 0;
+    for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+        if (!((mask >> z) & 1u)) {
+            continue;
+        }
+        const IcoTouchRect *r = &o->layout.button[z].rect;
+        for (int y = (int)(r->y + r->h * 0.25f); y < (int)(r->y + r->h * 0.75f); y++) {
+            for (int x = (int)(r->x + r->w * 0.25f); x < (int)(r->x + r->w * 0.75f); x++) {
+                if (x >= 0 && y >= 0 && x < 1920 && y < 1080) {
+                    const size_t k = ((size_t)y * 1920 + (size_t)x) * 4;
+                    differ += memcmp(&a[k], &b[k], 3) != 0;
+                    (*area)++;
+                }
+            }
+        }
+    }
+    return differ;
+}
+
+static void testTouchDiscCopy(void)
+{
+    const uint32_t W = 1920, H = 1080;
+    uint8_t *a = malloc((size_t)W * H * 4), *b = malloc((size_t)W * H * 4);
+    uint32_t ow = 0, oh = 0;
+    void *prevUser = NULL;
+    RdOverlayFn prev = rd_get_present_overlay(&prevUser);
+    IcoTouchOverlay o;
+    int keptFile[PAD_GLYPHS_DISC];
+    const unsigned mask = (unsigned)discZonesMask();
+    const unsigned faces = (1u << ICO_TOUCH_B_CROSS) | (1u << ICO_TOUCH_B_CIRCLE) |
+                           (1u << ICO_TOUCH_B_SQUARE) | (1u << ICO_TOUCH_B_TRIANGLE);
+    if (!a || !b) {
+        CHECK(0, "the touch copy's buffers");
+        free(a);
+        free(b);
+        return;
+    }
+    ui_touch_set_source(touchSource);
+    rd_set_present_overlay(touchOverlay, NULL);
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+    touchSource(&o);
+    snprintf(texFile[22].path, sizeof(texFile[22].path), "%s", "text/buttons.tm2");
+    snprintf(texFile[23].path, sizeof(texFile[23].path), "%s", "text/menu_PAL_02.tm2");
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        const int r = lt_ext_glyph_source(g, NULL);
+        keptFile[g] = texProperty[r].texFileNo;
+        texProperty[r].texFileNo = g <= LT_GLYPH_TRIANGLE ? 22 : 23;
+    }
+
+    /* (d) never loaded: the words, no copy */
+    s_slots = 0;
+    frame(0);
+    CHECK(ui__touch_disc_zones() == 0 && pad_glyphs_disc_held() == 0,
+          "never loaded: the words (disc zones %#x, %d pictures held)", ui__touch_disc_zones(),
+          pad_glyphs_disc_held());
+
+    /* (a) loaded: the eight from the copy, cut from the sheets */
+    s_slots = 3;
+    s_slotName[1] = "buttons";
+    s_slotName[2] = "menu_PAL_02";
+    snap1080("settings_touch_disc_loaded");
+    unsigned copyTex = ui__touch_disc_tex(ICO_TOUCH_B_CROSS);
+    int okA = rd_read_presented(a, &ow, &oh) && ow == W && oh == H;
+    CHECK(ui__touch_disc_zones() == mask && pad_glyphs_disc_held() == PAD_GLYPHS_DISC &&
+              copyTex != 0 && copyTex != s_sheet[0].id && copyTex != s_sheet[1].id &&
+              discZonesFrom(mask, copyTex),
+          "loaded: the eight zones from the copy (zones %#x of %#x, %d held, texture %u, the "
+          "sheets %u %u)",
+          ui__touch_disc_zones(), mask, pad_glyphs_disc_held(), copyTex, s_sheet[0].id,
+          s_sheet[1].id);
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        CHECK(discCopyOf(g, g <= LT_GLYPH_TRIANGLE ? s_sheet[0] : s_sheet[1]),
+              "loaded: picture %d's copy holds the sheet's texels", g);
+    }
+
+    /* (b) unloaded (a room load): the same pictures from the copy */
+    s_slots = 0;
+    frame(0);
+    int okB = rd_read_presented(b, &ow, &oh) && ow == W && oh == H;
+    snap1080("settings_touch_disc_unloaded");
+    CHECK(ui__touch_disc_zones() == mask && discZonesFrom(mask, copyTex),
+          "unloaded: the eight zones still from the copy (zones %#x)", ui__touch_disc_zones());
+    if (okA && okB) {
+        int area = 0;
+        const int differ = discPixelsDiffer(&o, a, b, &area);
+        CHECK(area > 0 && differ == 0, "unloaded: the zones' %d pixels the same (%d differ)", area,
+              differ);
+    } else {
+        CHECK(0, "the touch copy's presented outputs");
+    }
+
+    /* (c) another texture in the faces' slot: never drawn, the copy kept */
+    RdTex other = s_sheet[1];
+    s_slots = 3;
+    s_slotName[1] = "kanban_boot";
+    s_slotTex[1] = other;
+    frame(0);
+    CHECK(ui__touch_disc_zones() == mask && discZonesFrom(mask, copyTex) &&
+              pad_glyphs_disc_held() == PAD_GLYPHS_DISC,
+          "another texture in the slot: never drawn (zones %#x, %d held)", ui__touch_disc_zones(),
+          pad_glyphs_disc_held());
+
+    /* (e) the sheet's pictures changed (the same name, other texels): the
+       faces' copy refreshed from them */
+    {
+        uint8_t px[64 * 64 * 4];
+        for (int i = 0; i < 64 * 64; i++) {
+            px[i * 4 + 0] = (uint8_t)(i * 7);
+            px[i * 4 + 1] = (uint8_t)(i * 13);
+            px[i * 4 + 2] = (uint8_t)(i * 3);
+            px[i * 4 + 3] = 0x80;
+        }
+        RdTex alt = rd_create_texture(64, 64, px, RD_TEXA_80_80, "settings_render other buttons");
+        s_slotName[1] = "buttons";
+        s_slotTex[1] = alt;
+        frame(0);
+        copyTex = ui__touch_disc_tex(ICO_TOUCH_B_CROSS);
+        CHECK(alt.id && discZonesFrom(mask, copyTex) && copyTex != alt.id &&
+                  pad_glyphs_disc_held() == PAD_GLYPHS_DISC && discCopyOf(LT_GLYPH_CROSS, alt) &&
+                  discCopyOf(LT_GLYPH_L1, s_sheet[1]),
+              "the sheet's pictures changed: the faces copied again, the shoulders kept "
+              "(texture %u)",
+              copyTex);
+
+        /* (g) a texture pack's picture of the faces' sheet: no CPU copy, so
+           drawn from it while loaded and the words during loads; the
+           shoulders keep their copy */
+        TexpackImage img;
+        memset(&img, 0, sizeof(img));
+        img.blob = malloc(sizeof(px));
+        if (img.blob) {
+            memcpy(img.blob, px, sizeof(px));
+            img.fmt = 0; /* RD_TEXEL_RGBA8 */
+            img.w = img.h = 64;
+            img.levels = 1;
+            img.lv[0].data = img.blob;
+            img.lv[0].w = img.lv[0].h = 64;
+            img.lv[0].pitch = 64 * 4;
+            img.lv[0].size = sizeof(px);
+            img.bytes = sizeof(px);
+        }
+        RdTex rep = rdtex_create_replacement(&img, 64, 64, "settings_render pack buttons");
+        texpack_free_image(&img);
+        s_slotTex[1] = rep;
+        frame(0);
+        const unsigned shoulders = mask & ~faces;
+        CHECK(rep.id && pad_glyphs_disc_held() == PAD_GLYPHS_DISC - 4 &&
+                  discZonesFrom(faces, rep.id) && (ui__touch_disc_zones() & faces) == faces &&
+                  discZonesFrom(shoulders, ui__touch_disc_tex(ICO_TOUCH_B_L1)) &&
+                  ui__touch_disc_tex(ICO_TOUCH_B_L1) != s_sheet[1].id,
+              "a pack's picture of the faces' sheet: drawn from it while loaded (%d held, cross "
+              "from %u, the pack's %u)",
+              pad_glyphs_disc_held(), ui__touch_disc_tex(ICO_TOUCH_B_CROSS), rep.id);
+        s_slots = 0;
+        frame(0);
+        CHECK((ui__touch_disc_zones() & faces) == 0 &&
+                  (ui__touch_disc_zones() & shoulders) == shoulders,
+              "a pack's picture, unloaded: the faces' words, the shoulders' copy (zones %#x)",
+              ui__touch_disc_zones());
+        frame(0);
+        frame(0);
+        s_slotTex[1] = (RdTex){0};
+        rd_destroy_texture(rep);
+        rd_destroy_texture(alt);
+    }
+
+    s_slots = 0;
+    memset(s_slotName, 0, sizeof(s_slotName));
+    memset(s_slotTex, 0, sizeof(s_slotTex));
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        texProperty[lt_ext_glyph_source(g, NULL)].texFileNo = keptFile[g];
+    }
+    rd_set_present_overlay(prev, prevUser);
+    ui_touch_set_source(NULL);
+    free(a);
+    free(b);
+}
+
 static int render(void)
 {
     RdSettings st;
@@ -2213,6 +2462,7 @@ static int render(void)
         snap1080("settings_save_preview");
         testPhotoPanel();
         testTouchArt();
+        testTouchDiscCopy();
         s_reduce = 0;
     }
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded writes", gif_HostUndecodedTotal());
