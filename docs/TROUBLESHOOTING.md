@@ -792,7 +792,10 @@ use the highest Resolution.
 
 **"No disc image was chosen."** (on a phone) You left the file picker
 without choosing a file. Start the game again and choose your ICO disc
-image.
+image. The message lists the discs the game plays and the kinds of file it
+takes (with a `.bin` and a `.cue`, choose the `.bin`); the screen behind the
+picker only says **Choose your ICO disc image**, because the picker covers
+most of it.
 
 **The game closed and started again at the title screen.** The graphics
 card stopped responding while you played. On Windows, Linux and Mac the

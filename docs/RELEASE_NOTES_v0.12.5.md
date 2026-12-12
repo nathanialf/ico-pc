@@ -4,3 +4,4 @@
 
 ## Fixed
 
+- On a phone's first start, the words under ICO are shorter and drawn in white menu lettering, so they can be read at a glance beside the file picker; the list of discs the game plays stays in the message shown when no disc image is chosen.

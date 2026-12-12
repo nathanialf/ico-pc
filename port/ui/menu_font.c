@@ -50,9 +50,9 @@ _Static_assert(MF_ORIGIN >= MF_GAP_X && MF_ORIGIN >= MF_GAP_Y && MF_ORIGIN % MF_
    rd_sheet_rim: the 1x rim of the sheet texels, one value over each sheet
    texel's texels, which the shader magnifies), so the texture is 2048 x 1024
    at 2x, 3072 x 1536 at 3x, 4096 x 2048 at 4x (2, 4.5 and 8 MB, kept on the
-   CPU and in the texture; at most MF_PAGES of a style, three styles: 96 MB of
+   CPU and in the texture; at most MF_PAGES of a style, four styles: 128 MB of
    textures at 4x if every page of every style were in use, two pages, 16 MB,
-   for a menu).  A page is 1009 sheet texels wide at every scale (the longest
+   for a menu; the white style's only while the start-up screen shows).  A page is 1009 sheet texels wide at every scale (the longest
    notes fit) and 243 tall (the 1x page 1011: a menu's rows are 15 to 30
    texels). Pages of another scale than a draw's are emptied once no frame can
    name them (MF_EVICT_FRAMES), so a resolution change re-rasterises the words
@@ -83,9 +83,10 @@ _Static_assert(MF_ORIGIN >= MF_GAP_X && MF_ORIGIN >= MF_GAP_Y && MF_ORIGIN % MF_
 #define MF_RIM_X UI_MENU_RIM_X
 #define MF_RIM_Y UI_MENU_RIM_Y
 
-/* the page sets: the light ink with its full rim, with a faint one, and
-   the plain style (no rim) */
-enum { MF_LIGHT = 0, MF_FAINT = 1, MF_PLAIN = 2, MF_CLASSES };
+/* the page sets: the light ink with its full rim, with a faint one, the
+   plain style (no rim) and the start-up screen's white lettering (a white
+   band round white letters: kWhiteInk) */
+enum { MF_LIGHT = 0, MF_FAINT = 1, MF_PLAIN = 2, MF_WHITE = 3, MF_CLASSES };
 
 /* The light ink per language (UiLang order: EN FR DE IT ES): rimOn,
    rimLevel, fillLevel, dither.  The one table to retune.
@@ -164,6 +165,22 @@ static const UiSheetInk kSheetInk[UI_LANG_SHEET_COUNT] = {
 /* the dark, plain and grey inks and the light words without a halo: no
    rim, a white fill (the vertex colour makes them black, white or grey) */
 static const UiSheetInk kPlainInk = {0, 0, 255, 1, 0};
+/* The start-up screen's lettering (UI_RIM_WHITE, the owner's pick for the
+   first start's lines on the black screen: "white letters with a white
+   menu text shader instead of the dark gray"): the menus' band, its
+   geometry (shader_consts.h ICO_SHEET_WX / WY) and dither as kSheetInk's,
+   its level and the letters' UI_MENU_WHITE_LEVEL, at the strength of the
+   menus' faint halo (UI_MENU_WHITE_WEIGHT).  At the full strength the
+   white band fills the letters' counters and the gaps between them, and a
+   line at the start-up screen's size reads as a white bar (the CPU
+   reference, sheet_ref.c, on "Choose your ICO disc image" at a 2400 x 1080
+   screen's scale); at the faint strength it is a white glow round legible
+   letters.  One row for every language: the European rows differ from the
+   Asian discs' only in their measured levels, which this style replaces; a
+   language's letter shapes and spacing come from its sheet geometry as
+   every style's do. */
+static const UiSheetInk kWhiteInk = {1, UI_MENU_WHITE_LEVEL, UI_MENU_WHITE_LEVEL, 1,
+                                     UI_MENU_WHITE_WEIGHT};
 
 /* a band of a page's rows that strips fill left to right (shelfFit) */
 typedef struct MfShelf {
@@ -228,6 +245,9 @@ static int classOf(int ink, int rim)
     if (ink != UI_INK_LIGHT || rim == UI_RIM_NONE) {
         return MF_PLAIN;
     }
+    if (rim == UI_RIM_WHITE) {
+        return MF_WHITE;
+    }
     return rim == UI_RIM_FAINT ? MF_FAINT : MF_LIGHT;
 }
 
@@ -236,6 +256,9 @@ static const UiSheetInk *classInk(int cls, int lang)
     static UiSheetInk faint[UI_LANG_SHEET_COUNT];
     if (cls == MF_PLAIN) {
         return &kPlainInk;
+    }
+    if (cls == MF_WHITE) {
+        return &kWhiteInk;
     }
     const UiSheetInk *k = ui_menu_sheet_ink(lang);
     if (cls == MF_LIGHT) {
@@ -1234,7 +1257,7 @@ static uint32_t pageTex(int cls, int page, int lang)
         const UiSheetInk *k = classInk(cls, lang);
         const RdSheetStyle st = {k->rimOn,  k->rimLevel,  k->fillLevel,
                                  k->dither, k->rimWeight, (uint8_t)p->scale};
-        static const char *const kName[MF_CLASSES] = {"light", "faint", "plain"};
+        static const char *const kName[MF_CLASSES] = {"light", "faint", "plain", "white"};
         char name[32];
         if (p->scale > 1) {
             snprintf(name, sizeof(name), "ui menu text %s p%d %dx", kName[cls], page, p->scale);
@@ -1437,6 +1460,9 @@ static void noteLast(const MfStrip *s, uint32_t tex, float ax, float ay)
     s_mf.hasLast = 1;
 }
 
+/* the white lettering's pages freed once idle (at the file's end) */
+static void freeIdleWhite(void);
+
 #endif /* ICO_RD */
 
 /* ---------------------------------------------------------------- draws */
@@ -1455,6 +1481,9 @@ void ui_draw_menu_text_rim(float x, float y, float size, const uint8_t rgba[4], 
     lang = lang >= 0 && lang < UI_LANG_SHEET_COUNT ? lang : UI_LANG_EN;
     if (cls != MF_PLAIN) {
         styleLight((int)lang);
+    }
+    if (cls != MF_WHITE) {
+        freeIdleWhite();
     }
     const MfStrip *s =
         textStrip(utf8, size * 0.5f, flags & (UI_ALIGN_MASK | UI_VALIGN_MASK), cls, mfScale());
@@ -1545,6 +1574,7 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
     if (cls != MF_PLAIN) {
         styleLight(lang);
     }
+    freeIdleWhite(); /* no game row has the white lettering */
     const int item = it >= ui_menu_text_items && it < ui_menu_text_items + ui_menu_text_item_count
                          ? (int)(it - ui_menu_text_items)
                          : -2;
@@ -1613,3 +1643,39 @@ int ui_menu_font_page_class(uint32_t tex)
     }
     return -1;
 }
+
+int ui_menu_font_white_pages(void)
+{
+    int n = 0;
+    for (int p = 0; p < MF_PAGES; p++) {
+        n += s_mf.pages[MF_WHITE][p].cov != NULL;
+    }
+    return n;
+}
+
+#ifdef ICO_RD
+/* The start-up screen's white pages (UI_RIM_WHITE) are drawn only there:
+   the first draw of another style after it (the title's rows) empties
+   those no recorded or replayed frame can still name (evictable), so their
+   coverage and textures are not kept for the rest of the run; logged once
+   a run. */
+static void freeIdleWhite(void)
+{
+    static int said;
+    const uint32_t now = rd_frame_number();
+    int freed = 0;
+    for (int p = 0; p < MF_PAGES; p++) {
+        const MfPage *pg = &s_mf.pages[MF_WHITE][p];
+        if (pg->cov && evictable(pg, now)) {
+            dropPage(MF_WHITE, p);
+            freed++;
+        }
+    }
+    if (freed && !said) {
+        said = 1;
+        fprintf(stderr,
+                "ui: menu text: the start-up screen's white lettering freed (%d page%s, %d left)\n",
+                freed, freed == 1 ? "" : "s", ui_menu_font_white_pages());
+    }
+}
+#endif

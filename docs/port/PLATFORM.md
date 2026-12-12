@@ -2022,7 +2022,15 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   are prepared. Lines the player must act on or wait for knowingly (the first start's picker
   prompt, the copy and the check of the disc image, Android's "Press Back to stop" where stopping
   is allowed and other lines show, OpenGL's line for a compile over 2 s) go in the text block under
-  the centre, through a line drawer a caller can replace (`start_screen_set_line_drawer`).
+  the centre, through a line drawer a caller can replace (`start_screen_set_line_drawer`: each
+  line's box middle, the layout's size and the box's width, the drawer fits its own lettering).
+  While the start's screen is open `window_start.c` sets `ui_start_line_draw`
+  (`port/ui/start_lettering.c`): the lines in the menus' lettering in white with a white band
+  (docs/port/UI.md, "The menus' look"), at the layout's capital height, shrunk only to fit the
+  box (ctest `start_lettering` holds every language's first-start lines to at least 85 % at 16:9,
+  20:9 and 4:3); the change screens and OpenGL's shaderless screen keep their plain text. The
+  first start's lines are short (`UI_STR_START_*`, `UI_STR_ISO_COPYING*`): the picker covers most
+  of the screen, and the list of discs stays in the box shown when no image is chosen.
 - **Geometry** (named constants in `start_screen.h`): the bar 80 % of the surface's width (never
   past the safe area's sides less 8 px), 0.9 % of the surface's smaller side high and at least 2 px,
   its bottom 6 % of that side above the safe area's bottom inset; the centre box half the safe

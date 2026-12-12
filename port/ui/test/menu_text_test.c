@@ -31,7 +31,9 @@
  *     stale shelves are reclaimed, no word falls back to the plain font, the
  *     steady rows keep their cells, no second page opens and the strips stay
  *     bounded; rows that leave for 100 frames and come back fall back to
- *     nothing either.
+ *     nothing either;
+ *   - the start-up screen's white lettering (UI_RIM_WHITE): its own page
+ *     set beside the light one's, styled white, freed once idle.
  * Then on a Vulkan device (exit 77 without one; lavapipe here): a port row
  * "New Game" in the title's place through exec_layout_texture into SCENE:
  * the text covers pixels only inside the row's rectangle (with the rim's
@@ -1046,6 +1048,92 @@ static void testStaleRowReturns(void)
     ui__menu_force_scale(0);
 }
 
+/* one rd frame of the start-up screen's white lettering beside a menu row:
+   the light row, then (withWhite) the same words in UI_RIM_WHITE and the
+   light row again; *light the light row's last strip, *white the white
+   one's (zero when not drawn) */
+static void whiteFrame(int withWhite, UiMenuStrip *light, UiMenuStrip *white)
+{
+    static const uint8_t col[4] = {0x80, 0x80, 0x80, 0x80};
+    static const char *const kWords = "Choose your ICO disc image";
+    rd_discard_frame();
+    rd_begin_frame();
+    rd_select_list(0);
+    rd_set_target(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), 512, 512, 1);
+    rd_select_list(11);
+    memset(white, 0, sizeof(*white));
+    ui_draw_menu_text(60.0f, 60.0f, UI_MENU_TEXT_SIZE, col, kWords, UI_ALIGN_LEFT, UI_INK_LIGHT,
+                      NULL);
+    if (withWhite) {
+        ui_draw_menu_text_rim(60.0f, 120.0f, UI_MENU_TEXT_SIZE, col, kWords, UI_ALIGN_LEFT,
+                              UI_INK_LIGHT, NULL, UI_RIM_WHITE);
+        if (!ui_menu_font_last_strip(white)) {
+            memset(white, 0, sizeof(*white));
+        }
+        ui_draw_menu_text(60.0f, 60.0f, UI_MENU_TEXT_SIZE, col, kWords, UI_ALIGN_LEFT, UI_INK_LIGHT,
+                          NULL);
+    }
+    if (!ui_menu_font_last_strip(light)) {
+        memset(light, 0, sizeof(*light));
+    }
+    rd_end_frame(0);
+}
+
+/* The start-up screen's white lettering (UI_RIM_WHITE) beside the menus'
+   (recording only, 1x): the same words in the light ink and in the white
+   one are two strips on two page sets (classes 0 and 3, each page its
+   class's: ui_menu_font_page_class), the white page's texture styled
+   white (rd's sheet style: the band and the letters UI_MENU_WHITE_LEVEL,
+   the band's weight UI_MENU_WHITE_WEIGHT; the light one's 100 and 255 at
+   full weight), the light row's cell the same with the white draws
+   between; then frames of the light row alone, past MF_EVICT_FRAMES (4),
+   free the white page (ui_menu_font_white_pages 0) and leave the light
+   row's cell as it was; no word falls back to the plain font */
+static void testWhitePages(void)
+{
+    UiMenuStrip light0, light1, white, light2, none;
+    const int fb0 = ui_menu_font_fallbacks();
+    ui__menu_force_scale(1);
+    whiteFrame(0, &light0, &none);
+    whiteFrame(1, &light1, &white);
+    const RdTexRec *wt = white.tex ? rd__tex_rec(white.tex) : NULL;
+    const RdTexRec *lt = light1.tex ? rd__tex_rec(light1.tex) : NULL;
+    const int pagesWith = ui_menu_font_white_pages();
+    printf("menu_text_test: white lettering: light strip class %d page %d, white class %d page "
+           "%d (%d x %d), white pages %d, styles light %u/%u/%u white %u/%u/%u\n",
+           light1.cls, light1.page, white.cls, white.page, white.w, white.h, pagesWith,
+           lt ? lt->sheet[0] : 0, lt ? lt->sheet[1] : 0, lt ? lt->sheet[2] : 0,
+           wt ? wt->sheet[0] : 0, wt ? wt->sheet[1] : 0, wt ? wt->sheet[2] : 0);
+    CHECK(light0.cls == 0 && white.cls == 3 && white.tex != 0 && white.tex != light1.tex &&
+              ui_menu_font_page_class(white.tex) == 3 && ui_menu_font_page_class(light1.tex) == 0,
+          "white lettering: the white strip on its own pages (class %d, tex %u; light %u)",
+          white.cls, white.tex, light1.tex);
+    CHECK(sameCell(&light0, &light1), "white lettering: the light row moved beside it");
+    CHECK(white.w == light1.w && white.h == light1.h,
+          "white lettering: the same words' strip of another size (%d x %d, %d x %d)", white.w,
+          white.h, light1.w, light1.h);
+    CHECK(pagesWith == 1, "white lettering: %d white pages after one line (1)", pagesWith);
+    /* rd keeps the weight as 1..64 (0 and 64 up: the full rim, 64) */
+    const int wantW =
+        UI_MENU_WHITE_WEIGHT > 0 && UI_MENU_WHITE_WEIGHT < 64 ? UI_MENU_WHITE_WEIGHT : 64;
+    CHECK(wt && wt->sheet[0] == wantW && wt->sheet[1] == UI_MENU_WHITE_LEVEL &&
+              wt->sheet[2] == UI_MENU_WHITE_LEVEL,
+          "white lettering: the page's style %u/%u/%u, not %d/%d/%d", wt ? wt->sheet[0] : 0,
+          wt ? wt->sheet[1] : 0, wt ? wt->sheet[2] : 0, wantW, UI_MENU_WHITE_LEVEL,
+          UI_MENU_WHITE_LEVEL);
+    CHECK(lt && lt->sheet[1] == ui_menu_sheet_ink(UI_LANG_EN)->rimLevel,
+          "white lettering: the light page restyled (rim %u)", lt ? lt->sheet[1] : 0);
+    for (int f = 0; f < 8; f++) {
+        whiteFrame(0, &light2, &none);
+    }
+    CHECK(ui_menu_font_white_pages() == 0, "white lettering: %d white pages kept after 8 frames",
+          ui_menu_font_white_pages());
+    CHECK(sameCell(&light0, &light2), "white lettering: the light row moved after the free");
+    CHECK(ui_menu_font_fallbacks() == fb0, "white lettering: %d words drawn with the plain font",
+          ui_menu_font_fallbacks() - fb0);
+    ui__menu_force_scale(0);
+}
+
 /* A port row placed on a game menu row's box, with the same label and
    size, puts its capitals where the sheet's lettering has them: OK (181, a
    20-texel row whose capitals sit at texel 9.0) and a port row "OK" at size
@@ -1288,6 +1376,7 @@ static void testHook(void)
     testCounterStream(3, 64);
     testStaleRowReturns();
     testCounterStream(1, 256);
+    testWhitePages();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded writes", gif_HostUndecodedTotal());
     ui__set_record_hook(NULL);
     rd_shutdown();

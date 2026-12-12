@@ -643,9 +643,6 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
         "Esta imagem de disco precisa de %llu.%llu GB livres em %s; %llu.%llu GB está livre.\nLibere espaço (aplicativos, vídeos ou downloads) e inicie o jogo novamente.", /* [cobra838] */
     [UI_STR_ISO_COPY_FAILED] =
         "Não foi possível copiar a imagem de disco para %s.\nVerifique se há aproximadamente %llu.%llu GB livres e se o arquivo ainda está lá. Em seguida, reinicie o jogo. Consulte o registro para saber o motivo.",
-    [UI_STR_ISO_COPYING] = "Copiando a imagem de disco para o aplicativo",
-    [UI_STR_ISO_COPYING_LONG] =
-        "Copiando a imagem de disco para o aplicativo. O arquivo é grande, então isso levará alguns minutos.",
     [UI_STR_SECTION_CHAINS] = NULL,    /* newer than the CSV: English */
     [UI_STR_SECTION_SHADOWS] = NULL,   /* newer than the CSV: English */
     [UI_STR_SECTION_CUTSCENES] = NULL, /* newer than the CSV: English */
@@ -1017,4 +1014,12 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = NULL,    /* "" */
     /* ---- new since v0.12.2: English until translated ---- */
     [UI_STR_GRAPHICS_RESTART_REFUSED] = NULL, /* "" */
+    /* ---- new since v0.12.4: English until translated ---- */
+    [UI_STR_ISO_COPYING] = NULL,      /* "Copying the disc image" */
+    [UI_STR_ISO_COPYING_LONG] = NULL, /* "This takes a few minutes" */
+    [UI_STR_START_PICK] = NULL,       /* "Choose your ICO disc image" */
+    [UI_STR_START_PICK_FILES] = NULL, /* "A .iso, .chd or .bin file" */
+    [UI_STR_START_CHECKING] = NULL,   /* "Checking the disc image" */
+    [UI_STR_START_PREPARING] = NULL,  /* "Preparing the game" */
+    [UI_STR_START_BACK] = NULL,       /* "Press Back to stop" */
 };

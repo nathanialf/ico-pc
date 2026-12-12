@@ -649,9 +649,6 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
         "Для этого образа нужно %llu.%llu ГБ свободного места на диске %s; %llu.%llu ГБ свободно.\nОсвободите немного места и запустите игру заново.",
     [UI_STR_ISO_COPY_FAILED] =
         "Образ диска не может быть скопирован в %s.\nПроверьте что как минимум %llu.%llu ГБ свободно и файл на своём месте, затем запустите игру заново. Подробности в логах.",
-    [UI_STR_ISO_COPYING] = "Копирование образа диска в приложение",
-    [UI_STR_ISO_COPYING_LONG] =
-        "Копирование образа диска в приложение. Это большой образ: процесс займет несколько минут.",
     [UI_STR_SECTION_CHAINS] = "Цепи",
     [UI_STR_SECTION_SHADOWS] = "Тени",
     [UI_STR_SECTION_CUTSCENES] = "Внутриигровые ролики",
@@ -1054,4 +1051,12 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = NULL,    /* "" */
     /* ---- new since v0.12.2: English until translated ---- */
     [UI_STR_GRAPHICS_RESTART_REFUSED] = NULL, /* "" */
+    /* ---- new since v0.12.4: English until translated ---- */
+    [UI_STR_ISO_COPYING] = NULL,      /* "Copying the disc image" */
+    [UI_STR_ISO_COPYING_LONG] = NULL, /* "This takes a few minutes" */
+    [UI_STR_START_PICK] = NULL,       /* "Choose your ICO disc image" */
+    [UI_STR_START_PICK_FILES] = NULL, /* "A .iso, .chd or .bin file" */
+    [UI_STR_START_CHECKING] = NULL,   /* "Checking the disc image" */
+    [UI_STR_START_PREPARING] = NULL,  /* "Preparing the game" */
+    [UI_STR_START_BACK] = NULL,       /* "Press Back to stop" */
 };

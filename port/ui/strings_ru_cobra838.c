@@ -639,9 +639,6 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
         "Для образ диска требуется %llu.%llu ГБ свободного места в %s; сейчас свободно %llu.%llu ГБ.\nОсвободите место и запустите игру снова.",
     [UI_STR_ISO_COPY_FAILED] =
         "Не удалось скопировать образ диска в %s.\nУбедитесь, что свободно около %llu.%llu ГБ и файл все еще доступен, затем запустите игру снова. Подробности смотрите в журнале.",
-    [UI_STR_ISO_COPYING] = "Копирование образа диска в приложение",
-    [UI_STR_ISO_COPYING_LONG] =
-        "Копирование образа диска в приложение. Из-за большого объема файла это может занять несколько минут.",
     [UI_STR_SECTION_CHAINS] = NULL,    /* newer than his table: English */
     [UI_STR_SECTION_SHADOWS] = NULL,   /* newer than his table: English */
     [UI_STR_SECTION_CUTSCENES] = NULL, /* newer than his table: English */
@@ -1011,4 +1008,12 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_REMAP_ACH_PAGE] = NULL,    /* "" */
     /* ---- new since v0.12.2: English until translated ---- */
     [UI_STR_GRAPHICS_RESTART_REFUSED] = NULL, /* "" */
+    /* ---- new since v0.12.4: English until translated ---- */
+    [UI_STR_ISO_COPYING] = NULL,      /* "Copying the disc image" */
+    [UI_STR_ISO_COPYING_LONG] = NULL, /* "This takes a few minutes" */
+    [UI_STR_START_PICK] = NULL,       /* "Choose your ICO disc image" */
+    [UI_STR_START_PICK_FILES] = NULL, /* "A .iso, .chd or .bin file" */
+    [UI_STR_START_CHECKING] = NULL,   /* "Checking the disc image" */
+    [UI_STR_START_PREPARING] = NULL,  /* "Preparing the game" */
+    [UI_STR_START_BACK] = NULL,       /* "Press Back to stop" */
 };
