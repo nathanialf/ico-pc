@@ -5444,6 +5444,9 @@ void ico_window_pace(int hz)
 
 void ico_window_close(void)
 {
+    /* the start-up screen's music, when the start stopped before the game's
+       sound: its worker and stream ended before SDL quits below */
+    start_music_host_end();
     if (!s_open) {
         return;
     }

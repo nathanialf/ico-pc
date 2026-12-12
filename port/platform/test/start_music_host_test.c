@@ -39,6 +39,11 @@
  *             named (Android's first start: named after the copy): no
  *             worker, no mount, the source never opened, the audio subsystem
  *             never brought up, no stop line
+ *   stopped   the window closing while it plays (a start stopped during the
+ *             screen: start_music_host_end): the worker ended, the stream
+ *             closed, the audio subsystem down, the filter off and the mount
+ *             dropped before it returns, the stop line "the start was
+ *             stopped"; nothing more at a later release
  *   no disc   shown and released with no disc named: nothing opened, the
  *             stop line "no disc"
  *   error     a track that cannot be read (an image's early mount or read
@@ -51,7 +56,7 @@
  *   off       the setting Off at the start: the symbol Off, nothing opened,
  *             the audio subsystem never brought up
  *
- * Exit status 0 when every check passes.  About 6 s (the real delay and
+ * Exit status 0 when every check passes.  About 7.5 s (the real delay and
  * fades).
  */
 #include <SDL3/SDL.h>
@@ -697,6 +702,30 @@ static void test_late(void)
     }
 }
 
+static void test_stopped(void)
+{
+    StartMusicHostStats st;
+    int mounts, unmounts;
+
+    reset_all();
+    mounts = s_mounts;
+    unmounts = s_unmounts;
+    s_disc = 1;
+    install();
+    start_screen_note_drawn(start_screen_main());
+    CHECK(draw_until(is_open, 3000));
+    start_music_host_end();
+    start_music_host_stats(&st);
+    CHECK(st.released && !st.workerRunning && !st.filterOn && !st.streamOpen && !is_open());
+    CHECK(s_out.ups == 1 && s_out.downs == 1);
+    CHECK(s_mounts == mounts + 1 && s_unmounts == unmounts + 1);
+    CHECK(strcmp(st.lastStop, "the start was stopped") == 0 && st.stopLines == 1);
+    start_music_release_for_game();
+    start_music_host_end();
+    start_music_host_stats(&st);
+    CHECK(st.stopLines == 1 && s_out.downs == 1);
+}
+
 static void test_no_disc(void)
 {
     StartMusicHostStats st;
@@ -774,6 +803,7 @@ int main(void)
     test_play_toggle_release();
     test_game_next();
     test_late();
+    test_stopped();
     test_no_disc();
     test_read_error();
     test_midstream();

@@ -157,6 +157,14 @@ void start_music_host_stats(StartMusicHostStats *out);
    ended). */
 void start_music_host_reset(void);
 
+/* The window closing (window_host.c ico_window_close, before SDL quits):
+   when the start ended before the game's sound (a stop or a close during
+   the start-up screen), the music released as for the game (silent, the
+   worker joined, its stream closed, SDL's audio down, the filter off, the
+   mount given back), with the stop line "the start was stopped"; nothing
+   after a release.  Main thread. */
+void start_music_host_end(void);
+
 #ifdef __cplusplus
 }
 #endif

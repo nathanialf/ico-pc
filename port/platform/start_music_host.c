@@ -1053,3 +1053,11 @@ static int cut_ramp(void *stream, const int16_t *ring, uint64_t ringPut, int pit
     start_music_apply_gain(chunk, n, 1.0, 0.0);
     return s_m.out->put(stream, chunk, n) == 0 ? n : 0;
 }
+
+/* the window closing before the game's sound (start_music_host.h) */
+void start_music_host_end(void)
+{
+    if (s_m.installed && !s_m.released) {
+        release_with("the start was stopped");
+    }
+}
