@@ -15,7 +15,11 @@ A controller source (bindings.c gp_names, input.h ICO_GP_*) or a game button / a
     _ui_pad_glyph_set_<set> (the buttons it has a picture for; a set without its list
     fails) and _ui_pad_glyph_source_pictures (entries dir/file:source_name), and the .svg
     files of port/assets/buttons/ (a listed file that is missing fails, so does a file on
-    disk the lists do not name).
+    disk the lists do not name);
+  * the embedded tables: port/ui/pad_glyphs.c's s_embedded and s_srcEmbedded, each
+    PG_REF(set, button) in them and each PG_AT_*(set) row macro expanded by its #define:
+    a file the lists name that no table takes (built in, never read) fails, and so does a
+    table entry no list names.
 
 The rule: every cell (set, target) has its file <set>/<target>.svg or a `target` row in
 tools/check_button_pictures_allow.txt; every source has a source picture or a `source`
@@ -34,6 +38,9 @@ ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_C = "port/input/bindings.c"
 INPUT_H = "port/input/input.h"
 CMAKE = "port/ui/pad_glyphs.cmake"
+PAD_GLYPHS_C = "port/ui/pad_glyphs.c"
+# the tables of pad_glyphs.c that take the embedded files
+EMBEDDED_TABLES = ("s_embedded", "s_srcEmbedded")
 BUTTONS_DIR = "port/assets/buttons"
 ALLOW = "tools/check_button_pictures_allow.txt"
 MIN_REASON_WORDS = 3
@@ -90,6 +97,26 @@ def cmake_list(text, name):
     if not m:
         raise ValueError(f"no set({name} ...) in {CMAKE}")
     return m.group(1).split()
+
+
+def embedded_refs(text):
+    """{"set/button"} of pad_glyphs.c's EMBEDDED_TABLES: each PG_REF(set, button) and each
+    row macro PG_AT_*(set), expanded by the PG_REF(set, ...) of its #define."""
+    body = strip_comments(text)
+    macros = {}
+    for m in re.finditer(r"#define\s+(PG_AT_\w+)\(\s*set\s*\)((?:[^\n]*\\\n)*[^\n]*)", body):
+        macros[m.group(1)] = re.findall(r"PG_REF\(\s*set\s*,\s*(\w+)\s*\)", m.group(2))
+    refs = set()
+    for name in EMBEDDED_TABLES:
+        m = re.search(r"\b" + name + r"\s*(?:\[[^\]]*\]\s*)+=\s*\{(.*?)\}\s*;", body, re.S)
+        if not m:
+            raise ValueError(f"no initialiser of {name} in {PAD_GLYPHS_C}")
+        init = m.group(1)
+        for mac, buttons in macros.items():
+            for st in re.findall(r"\b" + mac + r"\(\s*(\w+)\s*\)", init):
+                refs |= {f"{st}/{b}" for b in buttons}
+        refs |= {f"{a}/{b}" for a, b in re.findall(r"\bPG_REF\(\s*(\w+)\s*,\s*(\w+)\s*\)", init)}
+    return refs
 
 
 def parse_allow(text):
@@ -170,6 +197,16 @@ def check(src):
         if rel not in listed:
             errs.append(f"button pictures: {p} is named by no list in {CMAKE} (list it there or "
                         f"delete it)")
+    # the embedded tables against the lists, both ways
+    refs = embedded_refs(src["pad_c"])
+    for f in listed:
+        if f not in refs:
+            errs.append(f"button pictures: {CMAKE} embeds {f}.svg, which no table of "
+                        f"{PAD_GLYPHS_C} ({', '.join(EMBEDDED_TABLES)}) takes")
+    for f in sorted(refs):
+        if f not in listed:
+            errs.append(f"button pictures: {PAD_GLYPHS_C} takes {f}.svg, which no list in {CMAKE} "
+                        f"embeds")
     # the rows
     rows, rerrs = parse_allow(src["allow"])
     errs += [f"button pictures: {e}" for e in rerrs]
@@ -226,7 +263,7 @@ def load():
     base = ROOT / BUTTONS_DIR
     svgs = sorted(p.relative_to(ROOT).as_posix() for p in base.rglob("*.svg"))
     return {"bindings": rd(BINDINGS_C), "input_h": rd(INPUT_H), "cmake": rd(CMAKE),
-            "allow": rd(ALLOW), "svgs": svgs, "exists": set(svgs)}
+            "allow": rd(ALLOW), "svgs": svgs, "exists": set(svgs), "pad_c": rd(PAD_GLYPHS_C)}
 
 
 # ---- the self-test: fixed in-memory inputs ------------------------------------------
@@ -250,11 +287,18 @@ _ALLOW = ("# comment\ntarget\t*/start\tthe disc draws it as a word\n"
           "source\tsouth\tshown through the game button\nsource\tback\tshown through the game button\n"
           "source\tlefttrigger\tshown through the game button\nsource\tleftx-\tstick direction as words\n")
 _FILES = ["xbox/cross", "xbox/l2", "wii/cross", "stages/l_full"]
+_PAD_C = ("#define PG_REF(set, b) {ui_pad_##set##_##b##_svg, &ui_pad_##set##_##b##_svg_size}\n"
+          "#define PG_AT_FACES(set)                \\\n    [0] = PG_REF(set, cross)\n"
+          "static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {\n"
+          "    [0] = {PG_AT_FACES(xbox), [6] = PG_REF(xbox, l2)},\n"
+          "    /* PG_REF(wii, l2) in a comment */\n    [1] = {PG_AT_FACES(wii)},\n};\n"
+          "static const PgSource s_srcEmbedded[PG_SRCS] = {PG_REF(stages, l_full)};\n")
 
 
 def _base():
     # each set lists its own buttons: wii has no l2 (a row says why)
-    s = {"bindings": _BINDINGS, "input_h": _INPUT_H, "cmake": _CMAKE, "allow": _ALLOW}
+    s = {"bindings": _BINDINGS, "input_h": _INPUT_H, "cmake": _CMAKE, "allow": _ALLOW,
+         "pad_c": _PAD_C}
     svgs = [f"{BUTTONS_DIR}/{f}.svg" for f in _FILES]
     s["svgs"], s["exists"] = svgs, set(svgs)
     return s
@@ -310,6 +354,19 @@ def self_test():
         t.update(cmake=t["cmake"].replace("_wii cross)", "_wii cross l2)")),
         t["svgs"].append(f"{BUTTONS_DIR}/wii/l2.svg"), t["exists"].add(f"{BUTTONS_DIR}/wii/l2.svg")),
         'set "wii" has a picture for target "l2"')
+    must_fail("a listed file no table takes", lambda t: t.update(
+        pad_c=t["pad_c"].replace(", [6] = PG_REF(xbox, l2)", "")),
+        "embeds xbox/l2.svg, which no table")
+    must_fail("a table entry no list embeds", lambda t: t.update(
+        pad_c=t["pad_c"].replace("{PG_AT_FACES(wii)}", "{PG_AT_FACES(wii), [6] = PG_REF(wii, l2)}")),
+        "takes wii/l2.svg, which no list")
+    must_fail("a row macro's set no list embeds", lambda t: t.update(
+        pad_c=t["pad_c"].replace("    [1] = {PG_AT_FACES(wii)},\n",
+                                 "    [1] = {PG_AT_FACES(wii)},\n    [2] = {PG_AT_FACES(ps)},\n")),
+        "takes ps/cross.svg, which no list")
+    must_fail("a source picture no table takes", lambda t: t.update(
+        pad_c=t["pad_c"].replace("PG_REF(stages, l_full)", "")),
+        "embeds stages/l_full.svg, which no table")
     # comments inside the enum: ICO_T_BAD / ICO_GP_FAKE are not read (the good input passes
     # only when they are not), and a real extra enumerator is a count mismatch
     must_fail("an enumerator without a name", lambda t: t.update(

@@ -69,6 +69,8 @@ typedef enum IcoPadGlyphStyle {
    position: nintendo/cross.svg is the B letter (the south button),
    xbox/cross.svg the A, xbox/l3.svg the LS. */
 #define PAD_GLYPHS_REQUIRED 8
+#define PAD_GLYPHS_L1 4
+#define PAD_GLYPHS_R1 5
 #define PAD_GLYPHS_L3 8
 #define PAD_GLYPHS_R3 9
 #define PAD_GLYPHS_PIECES 10
@@ -90,6 +92,16 @@ int pad_glyphs_set_complete(int style);
    Wii Classic Controller's stick presses or the PSP/Vita set's faces): the
    caller then shows the disc's picture or the word as before. */
 int pad_glyphs_has(int glyph);
+
+/* The buttons (bit glyph, 0 .. PAD_GLYPHS_PIECES - 1) the controller in use
+   has no button for, whatever files the set in force ships:
+   pad_glyphs_has is 0 for them, so the caller shows the disc's picture or
+   the word as for a button the set lacks.  Set at each frame by the Button
+   pictures setting (port/ui/settings_pads.c: Auto's single Joy-Con whose
+   SDL mapping gives SL and SR no shoulder buttons, input/pad_kind.h
+   ico_pad_kind_of_sdl, leaves out L1 and R1); 0 shows every file. */
+void pad_glyphs_set_absent(unsigned mask);
+unsigned pad_glyphs_absent(void);
 
 /* The style in force.  The caller (the Button pictures setting) resolves
    Auto and sets the result; a style out of range or a set that is not

@@ -18,11 +18,12 @@ by the PlayStation 2 button whose place each one takes:
 The LS and RS pictures (l3.svg, r3.svg, the same two files in xbox/ and
 nintendo/) were added in November 2026 from the same issue. The Wii
 Classic Controller's l2 and r2 were the ZL and ZR files until the
-contributor's lowercase Zl and Zr replaced them (December 2026).
+contributor's lowercase Zl and Zr (drawn 22 November 2026) replaced them
+in December 2026.
 
 From the same issue (December 2026), sets for more controllers, each with
 the files its controller has a picture for; a button a set has no file
-for shows the PlayStation picture:
+for shows the PlayStation picture (the word, for L3 and R3):
 
   gamecube/     cross A, circle X, square B, triangle Y,
                 r1 Z, l2 L, r2 R (L and R the Nintendo set's l1 and r1

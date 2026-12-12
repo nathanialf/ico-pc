@@ -4194,9 +4194,9 @@ static void testStepBackoffOwnMisses(void)
 /* OpenGL ES's pipe (the Pixel 4 XL: no submit thread, the slot ahead on):
    the newer GPU end, carried 50 s ahead of the clock, pulled back at an
    idle ask to the job's end and the GPU's longest picture lately, with the
-   submit thread on not, and on no backend but OpenGL's (Direct3D 11 and
-   Vulkan with the submit thread off: the same shape, kept as before, the
-   byFence raise alone); the block's clause; the swap's wait read as the
+   submit thread on not, and on no backend but OpenGL ES (desktop OpenGL,
+   Direct3D 11 and Vulkan with the submit thread off: the same shape, kept
+   as before, the byFence raise alone); the block's clause; the swap's wait read as the
    GPU's (PaceRtAsk.presentGpu): no PACE_RT_BEHIND and no fence before
    from it with the slot ahead, both without it */
 static void testGlPipe(void)
@@ -4209,7 +4209,7 @@ static void testGlPipe(void)
 
     q.nowNs = 100 * MS;
     q.submitOn = false;
-    q.backendGl = true;
+    q.backendGles = true;
     /* the job ended at 96: the newer end no later than 96 + 30 */
     CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 50025 * MS - 126 * MS);
     (void)pace_rt_pipe_idle(&p, &q, 96 * MS, false);
@@ -4232,11 +4232,13 @@ static void testGlPipe(void)
     p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
     CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 0);
     q.slotAhead = true;
-    /* not OpenGL (Direct3D 11, Vulkan with the submit thread off): no
+    /* not OpenGL ES (desktop OpenGL, Direct3D 11, Vulkan with the submit
+       thread off: window_present.c rt_ask leaves backendGles and presentGpu
+       false there, main's ask): no
        submit thread and the slot ahead on, kept as before, whatever
        presentGpu says; blocked on the slot, raised to a picture later
        only where it was sooner (the raise before the cap) */
-    q.backendGl = false;
+    q.backendGles = false;
     for (unsigned k = 0; k < 2; k++) {
         q.presentGpu = k != 0;
         p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
@@ -4250,9 +4252,9 @@ static void testGlPipe(void)
         (void)pace_rt_pipe_idle(&p, &q, 96 * MS, true);
         CHECK(p.gpuDoneNs[0] == 96 * MS && p.gpuDoneNs[1] == 116 * MS);
     }
-    /* OpenGL with the swap's reading switched off (ICO_PACE_GL_SWAP_GPU=0:
+    /* OpenGL ES with the swap's reading switched off (ICO_PACE_GL_SWAP_GPU=0:
        presentGpu false): still pulled back */
-    q.backendGl = true;
+    q.backendGles = true;
     q.presentGpu = false;
     p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
     (void)pace_rt_pipe_idle(&p, &q, 96 * MS, false);

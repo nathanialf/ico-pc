@@ -1616,9 +1616,10 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   line with waits and no ask; `testGlPipe`: OpenGL's pipe (no submit thread, the slot ahead on),
   the newer GPU end carried 50 s ahead pulled back to the job's end and the GPU's longest lately
   (`pace_rt_pipe_cap_ns`, inside `pace_rt_pipe_idle`, blocked on the slot or not), kept with the
-  submit thread on or the slot ahead off, kept on a backend not OpenGL's (`PaceRtAsk.backendGl`
-  false: Direct3D 11, Vulkan with the submit thread off) whatever `presentGpu` says, blocked on
-  the slot or not, and pulled back on OpenGL with `presentGpu` false (the release candidate's
+  submit thread on or the slot ahead off, kept on a backend not OpenGL ES
+  (`PaceRtAsk.backendGles` false: desktop OpenGL, Direct3D 11, Vulkan with the submit thread off)
+  whatever `presentGpu` says, blocked on the slot or not, and pulled back on OpenGL ES with
+  `presentGpu` false (the release candidate's
   `ICO_PACE_GL_SWAP_GPU=0`), the block's `pulled back` clause word for word, the
   swap's wait read as the GPU's (`PaceRtAsk.presentGpu`: no `PACE_RT_BEHIND` and no fence before
   with the slot ahead, both without it) (`pace_policy`).
@@ -1948,13 +1949,16 @@ The graphics layer's test programs have a page of their own:
   `--self-test`, `tools/check_button_pictures_allow.txt`; no C program): reads the targets
   (`target_names` against the `ICO_T_*` enumerators), the controller sources (`gp_names` against
   `ICO_GP_*`), `port/ui/pad_glyphs.cmake`'s lists (each set's own list of buttons; a set without
-  one fails) and the `.svg` files of `port/assets/buttons/`.
+  one fails), the `.svg` files of `port/assets/buttons/` and `port/ui/pad_glyphs.c`'s embedded
+  tables (`s_embedded`, `s_srcEmbedded`: each `PG_REF` and each `PG_AT_*` row macro expanded),
+  which must name exactly the files the lists embed, both ways.
   Every (set, target) cell has its file or a row with a reason, every source has a source picture
   or a row; a listed file that is missing, an `.svg` no list names, a row for something that has a
   picture or names nothing that exists, and a row with fewer than three words of reason all fail.
   The self-test runs those rules on fixed in-memory inputs, including a comment inside an enum
-  that starts with an id, a set without its list, a button a set lacks without a row and a row
-  for a button the set has.
+  that starts with an id, a set without its list, a button a set lacks without a row, a row
+  for a button the set has, a listed file no table takes, a table entry (by `PG_REF` or by a row
+  macro) no list embeds, and a source picture no table takes.
 - `layout_asserts.c`: the generated struct layout asserts, which hold at compile time
   (`layout_asserts`).
 - `gs_blend_test.c` is a standalone CPU program on the GS blender's drift, not a ctest.

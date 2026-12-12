@@ -1043,7 +1043,14 @@ missing file's reason. The stick presses are
 pieces 8 and 9 (`PAD_GLYPHS_L3`, `PAD_GLYPHS_R3`, `PAD_GLYPHS_PIECES` 10), after the eight
 `PAD_GLYPHS_REQUIRED` ones that share `LtExtGlyph`'s numbers; the disc has no picture for them,
 so the PlayStation set keeps the words, and `layout_ext.c` maps only the eight (its 8 and 9 are
-the menu arrows). `pad_glyphs_has(glyph)` says whether the set in force has a picture. The
+the menu arrows). `pad_glyphs_has(glyph)` says whether the set in force has a picture, and is 0
+for a piece `pad_glyphs_set_absent` marks: `settings_pads.c` marks L1 and R1 while Auto shows the
+Sideways Joy-Con set for a single Joy-Con whose SDL mapping has no left and right shoulder buttons
+(`ICO_PAD_KIND_JOYCON_NO_SHOULDERS`, `pad_kind.c ico_pad_kind_of_sdl`: SDL 3.4.18's mapping for a
+single Joy-Con without HIDAPI, which Android uses, puts SL and SR on paddles, which the game does
+not read; with HIDAPI and Linux's `hid-nintendo` mapping they are the shoulders), so those places
+show the disc's pictures; the change line then ends `without L1 and R1 (the Joy-Con's SL and SR
+are not shoulder buttons in its mapping: the disc's pictures)`. The
 prompts (`layout_ext.c`), photo mode (`photo_ui.c`) and the touch buttons (`touch_ui.c`
 `drawGlyphs`: the set's art on the zones it has a piece for, the disc's picture on the others)
 ask it per piece. The stick presses are
@@ -1085,7 +1092,9 @@ for). Each source picture is measured by itself: its ink is one lettering height
 **Embedding.** `port/ui/pad_glyphs.cmake` turns the files into C arrays at build time
 (`embed_font.cmake`, `ui_pad_<set>_<button>_svg`; `_ui_pad_glyph_sets` lists the sets and each
 set's `_ui_pad_glyph_set_<set>` the buttons it has a file for, the lists
-`tools/check_button_pictures.py` reads; `pad_glyphs.c`'s `s_embedded` names the same files;
+`tools/check_button_pictures.py` reads; `pad_glyphs.c`'s `s_embedded` and `s_srcEmbedded` name
+the same files, which the checker holds both ways: a listed file no table takes, or a table entry
+no list embeds, fails;
 `_ui_pad_glyph_source_pictures` lists the source pictures one entry a line as
 `<dir>/<file>:<controller source>`, `stages/l_full:lefttrigger_full` and
 `stages/r_full:righttrigger_full`, embedded as `ui_pad_stages_l_full_svg` and
@@ -1098,7 +1107,8 @@ the piece: an `<?xml?>` line and comments; one root `<svg>` with a `viewBox` (re
 `xmlns`, `width`, `height`, `id`); `<g>` with an `id` only (no `transform`); one `<style>` with one
 to six rules (`PG_MAX_RULES`) `.<class> { ... }` of `fill` (`#rgb`, `#rrggbb`, `none` or
 `url(#<id>)`), `stroke` (`#rgb`, `#rrggbb` or `none`), `stroke-width`, `stroke-miterlimit`,
-`paint-order` and `stroke-linecap` (`butt`, `round` or `square`); and one to eight `<path>`s
+`paint-order`, `stroke-linecap` (`butt`, `round` or `square`) and `stroke-linejoin` (`miter`
+alone); and one to eight `<path>`s
 (`PG_MAX_LAYERS`: `id`, `class` naming a rule, a rule may be named by several paths and each rule
 by at least one, `d`, `fill-rule` `nonzero` or `evenodd`) whose data uses `M L H V Q C Z` in their
 absolute and relative forms with implicit repeats, every subpath closed except on a path with a
@@ -1108,8 +1118,8 @@ gradient a file may have: `<defs>` (no attributes, a child of the root) holding 
 required; `gradientTransform` of exactly one `matrix(a,b,c,d,e,f)` that can be inverted,
 optional) holding 2 to 4 `<stop>`s (`offset` a number from 0 to 1, never below the one before;
 `stop-color` `#rgb` or `#rrggbb`). Another element (a `linearGradient`, a `circle`), attribute,
-property or path command (`stroke-linejoin` among them: the files' joins are miters, which is
-what the reader draws; `opacity`), `objectBoundingBox` units, a ninth path or seventh rule, a path
+property or path command (`opacity` among them), a `stroke-linejoin` other than `miter` (the
+join the reader draws, SVG's default), `objectBoundingBox` units, a ninth path or seventh rule, a path
 without a rule when there are several, an open subpath on a filled path, a line cap other than the
 three, a rule or gradient nothing uses, a `url` no gradient answers, descending or out-of-range offsets, a
 transform that is not one invertible matrix, an attribute on `<defs>`, an entity, more than 8192

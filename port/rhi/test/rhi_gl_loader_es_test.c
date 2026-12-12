@@ -160,6 +160,8 @@ int main(void)
        vertex textures' bases */
     NAMED(BufferSubData, "glBufferSubData");
     NAMED(ProgramUniform1ui, "glProgramUniform1ui");
+    /* the read copy's unbind of its storage point (gl_es_readcopy.c) */
+    NAMED(BindBufferBase, "glBindBufferBase");
     NONE(ProvokingVertex);
     NONE(DrawBuffer);
     NONE(GetTexImage);

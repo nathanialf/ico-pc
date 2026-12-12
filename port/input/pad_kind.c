@@ -33,6 +33,12 @@ int ico_pad_kind_of_sdl_type(int t)
     }
 }
 
+int ico_pad_kind_of_sdl(int t, int shoulders)
+{
+    const int kind = ico_pad_kind_of_sdl_type(t);
+    return kind == ICO_PAD_KIND_JOYCON && !shoulders ? ICO_PAD_KIND_JOYCON_NO_SHOULDERS : kind;
+}
+
 const char *ico_pad_sdl_type_name(int t)
 {
     static const char *const kName[ICO_SDLPAD_COUNT] = {
@@ -43,16 +49,16 @@ const char *ico_pad_sdl_type_name(int t)
 
 const char *ico_pad_kind_name(int kind)
 {
-    static const char *const kName[ICO_PAD_KIND_COUNT] = {"PlayStation", "Xbox", "Nintendo",
-                                                          "GameCube", "Joy-Con"};
+    static const char *const kName[ICO_PAD_KIND_COUNT] = {
+        "PlayStation", "Xbox", "Nintendo", "GameCube", "Joy-Con", "Joy-Con without shoulders"};
     return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "?";
 }
 
 const char *ico_pad_kind_pictures_name(int kind)
 {
     /* pad_glyphs.c kStyleName's words for the sets these kinds choose */
-    static const char *const kName[ICO_PAD_KIND_COUNT] = {"PlayStation", "Xbox", "Nintendo",
-                                                          "GameCube", "Sideways Joy-Con"};
+    static const char *const kName[ICO_PAD_KIND_COUNT] = {
+        "PlayStation", "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con", "Sideways Joy-Con"};
     return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "PlayStation";
 }
 

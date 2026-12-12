@@ -1048,7 +1048,7 @@ missed their period` and `latest` no higher than before.
 
 **OpenGL (no submit thread).** OpenGL's render thread hands each picture to the GPU and makes its
 present, the blit and the swap, inside its own job, so the slot ahead is on and the GPU test above
-runs. Two rules keep its plan on the clock:
+runs. On OpenGL ES two rules keep its plan on the clock (desktop OpenGL paces as before):
 - The newer GPU end is pulled back at every idle ask (`pace_rt_pipe_cap_ns`, inside
   `pace_rt_pipe_idle`): the newer picture went to the GPU before the job ended and the older one
   was done by then, so it ends no later than the GPU's longest picture lately after the job's end.
@@ -1060,9 +1060,10 @@ runs. Two rules keep its plan on the clock:
   interval 1 and 0 alike; in play the lead fell by 2.5 s a 10 s block (the clock less 300 pictures
   of 25 ms), as the posts kept starting at it. The 10 s line gains `; the newer GPU end pulled back
   to the job's end and the GPU's longest picture lately in N asks (X ms on average)`.
-  The pull-back is taken on OpenGL and OpenGL ES alone (`PaceRtAsk.backendGl`, set from
-  `rhi_backend_is_gl`, apart from the swap reading below and from its release candidate's switch).
-  Direct3D 11 (its immediate context single-threaded) and Vulkan with the submit thread off
+  The pull-back is taken on OpenGL ES alone (`PaceRtAsk.backendGles`, set where `rhi_backend()` is
+  `RHI_BACKEND_OPENGL_ES`, apart from the swap reading below and from its release candidate's
+  switch), the backend it was proven on (the Pixel 4 XL). Desktop OpenGL, Direct3D 11 (its
+  immediate context single-threaded) and Vulkan with the submit thread off
   (`ICO_RD_SUBMIT_THREAD=0`, or a failed thread start) have the same shape, no submit thread and
   the slot ahead on, and keep the newer end as before: their pacing is unchanged.
 - The swap's wait is read as the GPU's on the picture before (`PaceRtAsk.presentGpu`,
@@ -1070,8 +1071,9 @@ runs. Two rules keep its plan on the clock:
   behind (`PACE_RT_BEHIND`, and the fence before in `pace_rt_pipe_behind`). In play the phone's
   swaps took 0.6 to 0.7 ms; where the GPU was the limit (37 to 103 ms a picture) they took 10 to
   70 ms, the more the longer the GPU's picture.
-  The reading is taken on both of the OpenGL library's backends (`rhi_backend_is_gl`). It was
-  first taken on desktop OpenGL alone, so the phone under OpenGL ES still read the swap's wait
+  The reading is taken on OpenGL ES alone, the backend it was proven on; desktop OpenGL reads its
+  swap's wait as the presents behind, as every other backend and as before. Without it the phone
+  under OpenGL ES read the swap's wait
   (7 to 8 ms at the longest lately, over half its 11.1 ms refresh) as the presents behind: the
   step rule planned each further picture's reads after the picture before's GPU end, 15.7 ms
   ahead in a held ask's own line (`set by the GPU's slot fence [... the fence +15.7 ...]`,
@@ -1079,7 +1081,7 @@ runs. Two rules keep its plan on the clock:
   picture; it held 182 of 280 further presents in a 10 s block of the first room, which showed
   37.2 a second at 21.9 ms of GPU work and 14.6 ms of the render thread's own, against the 45.6
   its times allow. The start line names the backend: `window: step rule: OpenGL ES: the swap's
-  wait read as the GPU's on the picture before, ...` (or `OpenGL:`). A release candidate's
+  wait read as the GPU's on the picture before, ...` (OpenGL ES only). A release candidate's
   `ICO_PACE_GL_SWAP_GPU=0` reads it as before.
 
 The model (`pace_rate_test` `testPhoneGl`: no submit thread, the 90 Hz display at Frame rate 60,
@@ -1093,7 +1095,8 @@ ms, the swap returning at the picture before's GPU end): at least 0.95 of 45.7 a
 44.7), and the rule the phone ran (the swap's wait as the presents behind) under it (38.2 and
 40.8; the phone showed 36.6 to 39.4). The swap's wait reading is an assumption about the driver
 (the model's): the phone's run checks it. `testOtherBackends` runs `testPhoneGl`'s cells on a
-backend not OpenGL's (no submit thread, the slot ahead on, `backendGl` and `presentGpu` false):
+backend not OpenGL ES (desktop OpenGL, Direct3D 11, Vulkan with the submit thread off: no submit
+thread, the slot ahead on, `backendGles` and `presentGpu` false):
 the pipe's GPU ends after every idle ask and post, the presents and the rates are exactly those
 of the pacing before the pull-back, and the pull-back applied there (the sabotage) differs in
 every cell.

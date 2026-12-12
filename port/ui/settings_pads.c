@@ -37,6 +37,8 @@ static struct {
 /* kept at the file's end (the full-pull pictures) */
 static void fullPullFrame(void);
 static void fullPullReset(void);
+/* kept at the file's end (the buttons the pad lacks): 1 when they changed */
+static int absentFrame(int style, int fromAuto);
 
 int ui__pads_choice(void)
 {
@@ -60,11 +62,12 @@ int ui__pads_choice(void)
 static int autoStyle(void)
 {
     const int k = ico_input_last_pad_kind();
-    const int s = k == ICO_PAD_KIND_XBOX       ? ICO_PAD_GLYPHS_XBOX
-                  : k == ICO_PAD_KIND_NINTENDO ? ICO_PAD_GLYPHS_NINTENDO
-                  : k == ICO_PAD_KIND_GAMECUBE ? ICO_PAD_GLYPHS_GAMECUBE
-                  : k == ICO_PAD_KIND_JOYCON   ? ICO_PAD_GLYPHS_JOYCON
-                                               : ICO_PAD_GLYPHS_PLAYSTATION;
+    const int s = k == ICO_PAD_KIND_XBOX                  ? ICO_PAD_GLYPHS_XBOX
+                  : k == ICO_PAD_KIND_NINTENDO            ? ICO_PAD_GLYPHS_NINTENDO
+                  : k == ICO_PAD_KIND_GAMECUBE            ? ICO_PAD_GLYPHS_GAMECUBE
+                  : k == ICO_PAD_KIND_JOYCON              ? ICO_PAD_GLYPHS_JOYCON
+                  : k == ICO_PAD_KIND_JOYCON_NO_SHOULDERS ? ICO_PAD_GLYPHS_JOYCON
+                                                          : ICO_PAD_GLYPHS_PLAYSTATION;
 
     return pad_glyphs_set_complete(s) ? s : ICO_PAD_GLYPHS_PLAYSTATION;
 }
@@ -77,14 +80,19 @@ int ui_settings_pads_frame(void)
 
     pad_glyphs_set_style(style);
     fullPullFrame();
-    if (style != s_pads.style || fromAuto != s_pads.fromAuto) {
+    const int absentChanged = absentFrame(style, fromAuto);
+    if (style != s_pads.style || fromAuto != s_pads.fromAuto || absentChanged) {
         s_pads.style = style;
         s_pads.fromAuto = fromAuto;
         s_pads.changes++;
         if (s_pads.changes <= 8 || s_pads.changes % 100 == 0) {
-            fprintf(stderr, "controls: button pictures: %s (%s), change %u\n",
+            fprintf(stderr, "controls: button pictures: %s (%s)%s, change %u\n",
                     pad_glyphs_style_name(style),
-                    fromAuto ? "Auto, the last pad used" : "chosen in Options", s_pads.changes);
+                    fromAuto ? "Auto, the last pad used" : "chosen in Options",
+                    pad_glyphs_absent() ? " without L1 and R1 (the Joy-Con's SL and SR are not "
+                                          "shoulder buttons in its mapping: the disc's pictures)"
+                                        : "",
+                    s_pads.changes);
         }
     }
     return style;
@@ -249,4 +257,26 @@ unsigned ui__pads_full_changes(void)
 const char *ui__pads_full_line(void)
 {
     return s_full.line;
+}
+
+/* The buttons the pad in use lacks (pad_glyphs_set_absent): Auto's single
+   Joy-Con whose mapping has no shoulder buttons (input.h
+   ICO_PAD_KIND_JOYCON_NO_SHOULDERS: Android's SDL puts SL and SR on
+   paddles, which the game does not read) shows no SL or SR picture on L1
+   and R1, which no button of it presses; chosen in Options, the set shows
+   every file it has.  1 when the mask changed. */
+static int absentFrame(int style, int fromAuto)
+{
+    static unsigned s_was;
+    const unsigned mask = fromAuto && style == ICO_PAD_GLYPHS_JOYCON &&
+                                  ico_input_last_pad_kind() == ICO_PAD_KIND_JOYCON_NO_SHOULDERS
+                              ? (1u << PAD_GLYPHS_L1) | (1u << PAD_GLYPHS_R1)
+                              : 0u;
+
+    pad_glyphs_set_absent(mask);
+    if (mask == s_was) {
+        return 0;
+    }
+    s_was = mask;
+    return 1;
 }

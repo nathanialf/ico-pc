@@ -161,7 +161,9 @@ static void gl_rcp_dispatch(GLuint ppo, GLuint cs, uint32_t flip, GLuint tex, Rh
     glf.MemoryBarrier(GL_CLIENT_MAPPED_BUFFER_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT |
                       GL_PIXEL_BUFFER_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
     glf.BindProgramPipeline(0);
-    glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, 0, 0, 0);
+    /* binding 0 and the general storage binding back to none (BindBufferBase:
+       no size, which BindBufferRange's 0 might be refused for) */
+    glf.BindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
     glf.BindTexture(GL_TEXTURE_2D, 0);
     s_rc.dispatches++;
 }
@@ -196,8 +198,10 @@ static bool gl_rcp_test_run(uint32_t *bad, uint32_t *at, uint8_t *got, uint8_t *
     glf.GenTextures(1, &t);
     glf.BindTexture(GL_TEXTURE_2D, t);
     glf.TexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, GL_RCP_TW, GL_RCP_TH);
+    /* the device's pixel store (gl_defaults: GL_UNPACK_ALIGNMENT 1, the
+       command code's uploads tight rows with GL_UNPACK_ROW_LENGTH, gl_cmd.c)
+       is left as it is: these rows are byte-tight too */
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-    glf.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glf.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GL_RCP_TW, GL_RCP_TH, GL_RGBA, GL_UNSIGNED_BYTE, tex);
     glf.BindTexture(GL_TEXTURE_2D, 0);
     const GLbitfield flags = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
@@ -569,8 +573,7 @@ static bool gl_rcp_depth_run(uint32_t *bad, uint32_t *at, uint8_t *got, uint8_t 
     glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glf.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glf.TexParameteri(GL_TEXTURE_2D, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_DEPTH_COMPONENT);
-    glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-    glf.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0); /* the pixel store as the colour's test */
     glf.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GL_RCP_TW, GL_RCP_TH, GL_DEPTH_STENCIL,
                       GL_FLOAT_32_UNSIGNED_INT_24_8_REV, up);
     glf.BindTexture(GL_TEXTURE_2D, 0);

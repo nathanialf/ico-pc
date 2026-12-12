@@ -67,8 +67,11 @@ unsigned rd__gl_lean_units(int kind, const char *word, bool rc)
 
 static struct {
     bool read; /* the word read (a release candidate's build alone) */
-    bool said; /* the units' line logged */
+    bool said; /* the units' line logged (for saidKind) */
     const char *word;
+    /* the backend the line named: logged again after a Graphics API switch
+       to the library's other backend (OpenGL to OpenGL ES or back) */
+    RhiBackendKind saidKind;
 } s_gl;
 
 bool rd__gl_lean_backend(unsigned unit)
@@ -84,8 +87,9 @@ bool rd__gl_lean_backend(unsigned unit)
     const bool rc = false;
 #endif
     const unsigned units = rd__gl_lean_units((int)kind, s_gl.word, rc);
-    if (rhi_backend_is_gl(kind) && !s_gl.said) {
+    if (rhi_backend_is_gl(kind) && (!s_gl.said || s_gl.saidKind != kind)) {
         s_gl.said = true;
+        s_gl.saidKind = kind;
         char how[96];
         if (s_gl.word && s_gl.word[0]) {
             snprintf(how, sizeof(how), "ICO_RD_GL_LEAN=%.48s", s_gl.word);

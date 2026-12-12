@@ -238,7 +238,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `pad_kind_test.c`: the kind of controller pressed last (`port/input/pad_kind.c`,
   [INPUT.md](INPUT.md#devices)): every value of SDL 3.4.18's gamepad type to its kind (Xbox 360,
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; GameCube: GameCube; a single
-  Joy-Con: Joy-Con; the rest PlayStation) and name, the pictures Auto names for each kind,
+  Joy-Con: Joy-Con; the rest PlayStation) and name; with the pad's mapping
+  (`ico_pad_kind_of_sdl`), a single Joy-Con without shoulder buttons Joy-Con without shoulders and
+  every other type its type's kind, shoulders or not; the pictures Auto names for each kind,
   values out of range, the kind a sequence of reported presses leaves (keyboard, mouse and touch
   PlayStation) and the changes counted once each, and whether the last press came from a
   controller (`ico_input_last_press_from_pad`: not before any press, not after a key, a mouse
@@ -696,8 +698,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   pipe carried 50 s ahead and not, and the phone's own first-room play times (G 21.9 ms, C 14.6
   and 15.6 ms, S 6.6 ms: 44.9 and 44.7 a second of 45.7); the swap's wait read as the presents
   behind falls under (the sabotage; 38.2 and 40.8 a second at the phone's times, where the phone
-  showed 36.6 to 39.4). No submit thread on a backend not OpenGL's (`testOtherBackends`: Direct3D
-  11, Vulkan with the submit thread off; `PaceRtAsk.backendGl` and `presentGpu` false), the same
+  showed 36.6 to 39.4). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
+  OpenGL, Direct3D 11, Vulkan with the submit thread off; `PaceRtAsk.backendGles` and `presentGpu`
+  false), the same
   32 cells: the pipe's GPU ends after every idle ask and post mixed into one sum, the presents,
   the shown and the game's rates and the late steps exactly as with the idle ask before the
   pull-back (`pace_rt_pipe_idle` asked with the cap's own guard off), no newer end below it; the
@@ -836,8 +839,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   0x80 and none for the rest, each place's file by its colour, the Joy-Con's lit dot, PSP/Vita in
   force drawing L1 and R1 only; four paths on three rules painted in order, open strokes with
   `butt`, `square` and `round` caps (their ink boxes and corners), two open subpaths, and the
-  refusals (an open subpath on a filled path, an unknown cap, `stroke-linejoin`, a path without a
-  rule); the
+  refusals (an open subpath on a filled path, an unknown cap, a `stroke-linejoin` other than
+  `miter`, a path without a rule), `stroke-linejoin: miter` read with the same texels as
+  without it; the
   two full-pull pictures (`stages/l_full.svg`, `r_full.svg`) at 24 and 96 rows: their ink boxes,
   the letter's grey and black stroke, the burst's radial gradient worked out at a texel near its
   centre and at its tip, the burst over the letter's foot; the reader's new forms (two paths, two

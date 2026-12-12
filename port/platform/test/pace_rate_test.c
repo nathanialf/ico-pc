@@ -283,14 +283,15 @@ typedef struct Load {
     bool glBehind; /* the rule before: the swap's wait read as the presents behind
                       (PaceRtAsk.presentGpu false), printed beside */
     /* testOtherBackends: gl's shape (no submit thread, the present inside
-       the render thread's job, the slot ahead on) on a backend not OpenGL's
-       (Direct3D 11, whose immediate context runs single-threaded, and
-       Vulkan with the submit thread off): PaceRtAsk.backendGl and
-       presentGpu false, as window_present.c's rt_ask sets them there */
+       the render thread's job, the slot ahead on) on a backend not OpenGL
+       ES (desktop OpenGL; Direct3D 11, whose immediate context runs
+       single-threaded; Vulkan with the submit thread off):
+       PaceRtAsk.backendGles and presentGpu false, as window_present.c's
+       rt_ask sets them there */
     bool otherBackend;
     /* the idle ask's pace_rt_pipe_idle: 0 the ask as made; 1 main's, the
        cap's own guard off (the ask passed with submitOn true, which main's
-       pace_rt_pipe_idle never read); 2 the sabotage, backendGl forced on */
+       pace_rt_pipe_idle never read); 2 the sabotage, backendGles forced on */
     unsigned idleArm;
 } Load;
 
@@ -382,7 +383,7 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
     q.submitOn = !m->L->gl;
     q.submitNs = m->L->slotsOne ? pace_rt_typ_ns(m->tSub) : 0;
     q.presentGpu = m->L->gl && !m->L->glBehind && !m->L->otherBackend;
-    q.backendGl = m->L->gl && !m->L->otherBackend;
+    q.backendGles = m->L->gl && !m->L->otherBackend;
     q.gpuNs = m->gpuHist->count != 0 ? pace_rt_fill_gpu_ns(m->gpuHist) : m->gpuNsMed;
     q.postGpuNs = m->L->keepBlind ? 0 : pace_rt_post_gpu_ns(m->keepNext, m->tKeep, q.gpuNs);
     q.paced = true;
@@ -409,7 +410,7 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
         if (m->L->idleArm == 1u) {
             qi = qm;
         } else if (m->L->idleArm == 2u) {
-            qi.backendGl = true;
+            qi.backendGles = true;
         }
         (void)pace_rt_pipe_idle(m->pipe, &qi, m->last->free, byFence);
         m->r->pulled += m->pipe->gpuDoneNs[1] < mainPipe.gpuDoneNs[1] ? 1u : 0u;
@@ -832,7 +833,7 @@ static Run run_timer(const Load *L)
                 q.submitOn = !L->gl;
                 q.submitNs = L->slotsOne ? pace_rt_typ_ns(&tSub) : 0;
                 q.presentGpu = L->gl && !L->glBehind && !L->otherBackend;
-                q.backendGl = L->gl && !L->otherBackend;
+                q.backendGles = L->gl && !L->otherBackend;
                 /* rt_ask: the idle ask's slot ahead (window_present.c k_fill) */
                 q.slotAhead = !L->before && !L->slotsOne;
                 q.gpuNs = gpuHist.count != 0 ? pace_rt_fill_gpu_ns(&gpuHist) : gpuNsMed;
@@ -1969,14 +1970,15 @@ static void testPhoneGl(void)
     cell(under > 0, "the swap's wait read as the GPU's (the rule before caught)", "OpenGL ES");
 }
 
-/* No submit thread on a backend not OpenGL's (testOtherBackends): Direct3D
-   11 (its immediate context single-threaded, RhiLimits.singleThreadCommands)
-   and Vulkan with the submit thread off (ICO_RD_SUBMIT_THREAD=0, or its
-   start failed) make the present inside the render thread's job with the
-   slot ahead on, testPhoneGl's shape; they pace exactly as main paced
-   them: the pipe's newer GPU end is pulled back on OpenGL and OpenGL ES
-   alone (PaceRtAsk.backendGl, pace_rt_pipe_cap_ns) and the present's wait
-   is read as the presents behind (presentGpu false).  testPhoneGl's cells
+/* No submit thread on a backend not OpenGL ES (testOtherBackends): desktop
+   OpenGL (no submit thread), Direct3D 11 (its immediate context
+   single-threaded, RhiLimits.singleThreadCommands) and Vulkan with the
+   submit thread off (ICO_RD_SUBMIT_THREAD=0, or its start failed) make the
+   present inside the render thread's job with the slot ahead on,
+   testPhoneGl's shape; they pace exactly as main paced them: the pipe's
+   newer GPU end is pulled back on OpenGL ES alone (PaceRtAsk.backendGles,
+   pace_rt_pipe_cap_ns: the backend it was proven on, the Pixel 4 XL) and
+   the present's wait is read as the presents behind (presentGpu false).  testPhoneGl's cells
    (G 20, 22.2, 25 and 30 ms, C 12 and 17 ms, the swap returning at once
    and at the picture before's GPU end, the pipe carried 50 s ahead and
    not), each run twice: as the ask is made there, and with main's
@@ -2025,11 +2027,12 @@ static void testOtherBackends(void)
                     const Run m = other_run(gs[i], cs[j], w, ahead[a], 1u);
                     const Run b = other_run(gs[i], cs[j], w, ahead[a], 2u);
                     const bool sabotaged = b.pipeSum != m.pipeSum || b.shownFps != m.shownFps;
-                    char name[224];
+                    char name[288];
 
                     snprintf(name, sizeof name,
-                             "no submit thread, not OpenGL (Direct3D 11; Vulkan with the submit "
-                             "thread off), NTSC 90 Hz Frame rate 60 G %.1f C %.0f, the present "
+                             "no submit thread, not OpenGL ES (desktop OpenGL; Direct3D 11; "
+                             "Vulkan with the submit thread off), NTSC 90 Hz Frame rate 60 G "
+                             "%.1f C %.0f, the present "
                              "%s, the pipe carried %.0f s ahead",
                              gs[i], cs[j],
                              w ? "returning at the picture before's GPU end" : "returning at once",
@@ -2052,11 +2055,11 @@ static void testOtherBackends(void)
             }
         }
     }
-    printf("no submit thread, not OpenGL: the cap applied there differs from main in %u of %u "
-           "cells\n",
+    printf("no submit thread, not OpenGL ES: the cap applied there differs from main in %u of "
+           "%u cells\n",
            caught, cells);
-    cell(caught == cells, "the cap applied off OpenGL caught (the sabotage)",
-         "no submit thread, not OpenGL");
+    cell(caught == cells, "the cap applied off OpenGL ES caught (the sabotage)",
+         "no submit thread, not OpenGL ES");
 }
 
 /* OpenGL ES on the phone's own play times (testPhoneEsPlay): the Pixel 4 XL

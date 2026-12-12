@@ -31,8 +31,12 @@ endif()
 # self-test sabotaged (ICO_RD_VOLUME_FS=sabotage) and the composites' entry drawing with its
 # second blend output lost (ICO_GL_FAKE_DUAL_LOST=sprite_comp_ps, gl_resource.c: what the
 # Adreno 640's OpenGL ES drew for sprite_ps in the flat self-test): each refused by its own
-# self-test, off with the failure logged.  The shadow count's lines matched loosely, as
-# rd_volume_fs_selftest matches them.  No device: SKIP.
+# self-test, off with the failure logged; rd_gl_lean_gles_paste_sabotage: on OpenGL ES the
+# glow paste's start-up self-test (rd_paste_spec.c, the start checks' "paste") sabotaged
+# (ICO_RD_PASTE_SPEC=sabotage: one band's FIX moved), which must name the texel it found and
+# leave the paste to fx_frame_ps, the units line still naming the paste (the build's
+# default asked it).  The shadow count's lines matched loosely, as rd_volume_fs_selftest
+# matches them.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test AND ICO_RHI_OPENGL AND TARGET ico_rhi_opengl)
     set(_gl_lean_env "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen")
     if(ICO_SANITIZE MATCHES "address")
@@ -66,12 +70,22 @@ if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test AND ICO_RHI_OPENGL AND TARGET i
                          "-DEXTRA2=composites: self-test failed: SCENE differs at [1-9][0-9]* of [0-9]+ texels"
                          "-DEXTRA3=sprite_ps's path for them alone\\): off until its self-test passes \\(the build's default; self-test failed at texel "
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
+        add_test(NAME rd_gl_lean_gles_paste_sabotage
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test>
+                         "-DPATH=(one|seven) draws?" "-DRESULTS=[^)]*"
+                         "-DEXTRA=paste: self-test failed at texel [0-9]+ \\([0-9]+, [0-9]+\\) of case [a-z0-9-]+ \\([0-9]+x[0-9]+\\): [0-9A-F]+ for [0-9A-F]+ \\(ICO_RD_PASTE_SPEC=sabotage\\): fx_frame_ps draws the paste"
+                         "-DEXTRA2=gl lean: OpenGL ES makes the lean entries made under Vulkan for: the glow's paste"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
         set(_gl_lean_es_s ${_gl_lean_es} "ICO_RD_VOLUME_FS=sabotage" "ICO_GL_FAKE_DUAL_LOST=sprite_comp_ps")
         set_tests_properties(rd_gl_lean_gles_selftest PROPERTIES ENVIRONMENT "${_gl_lean_es}"
                              LABELS "gl;gles")
         set_tests_properties(rd_gl_lean_gles_selftest_sabotage PROPERTIES
                              ENVIRONMENT "${_gl_lean_es_s}" LABELS "gl;gles")
-        list(APPEND _gl_lean_tests rd_gl_lean_gles_selftest rd_gl_lean_gles_selftest_sabotage)
+        set_tests_properties(rd_gl_lean_gles_paste_sabotage PROPERTIES
+                             ENVIRONMENT "${_gl_lean_es};ICO_RD_PASTE_SPEC=sabotage"
+                             LABELS "gl;gles")
+        list(APPEND _gl_lean_tests rd_gl_lean_gles_selftest rd_gl_lean_gles_selftest_sabotage
+             rd_gl_lean_gles_paste_sabotage)
     endif()
     if(_gl_lean_tests)
         set_tests_properties(${_gl_lean_tests} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
