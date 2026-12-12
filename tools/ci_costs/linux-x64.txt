@@ -745,6 +745,7 @@ rd_late_pass 0.02
 rd_late_pass_ab 133.61  # estimate: 507.72 x 90/342, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_late_pass_gl 68.26  # estimate: 253.29 x 38/141, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")
 rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
+rd_layers_tag 0.00  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 1.02
 rd_layout_gl 1.54
 rd_layout_gles 1.54  # estimate: rd_layout_gl's line: its OpenGL ES twin on the same llvmpipe (1.6 s local cold, 1.0 s warm), not yet in CI

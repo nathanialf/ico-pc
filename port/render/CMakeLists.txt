@@ -117,6 +117,14 @@ add_executable(rd_perf_gap_test test/rd_perf_gap_test.c rd_perf_gap.c)
 target_include_directories(rd_perf_gap_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rd_perf_gap_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 
+# rd_layers_tag_test: the replay tool's --layers word (tools/rd_layers_tag.h):
+# each draw's list and command, the command's index in its list from the
+# frame's list counts, a run flushed at a list's end, the words refused, a
+# replay from list 11 (CPU only)
+add_executable(rd_layers_tag_test test/rd_layers_tag_test.c)
+target_include_directories(rd_layers_tag_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools")
+target_compile_options(rd_layers_tag_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+
 # rd_submit_queue_test: the submit thread's queue (rd_submit_queue.h): jobs
 # in order, at most RD_SUBMIT_DEPTH queued and running, the running job
 # counted until it finishes, the finished times taken oldest first (the
@@ -163,6 +171,7 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_pipe_finish COMMAND rd_pipe_finish_test)
     add_test(NAME rd_submit_queue COMMAND rd_submit_queue_test)
     add_test(NAME rd_perf_gap COMMAND rd_perf_gap_test)
+    add_test(NAME rd_layers_tag COMMAND rd_layers_tag_test)
     add_test(NAME gltf COMMAND gltf_test "${CMAKE_CURRENT_BINARY_DIR}")
     add_test(NAME texpack_disc COMMAND texpack_disc_test "${ICO_DISC_IMAGE}" "${ICO_TEXPACK_DIR}"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
