@@ -250,7 +250,10 @@ endif()
 # OpenGL ES on the phone (no submit thread, the pipe's GPU end carried 50 s
 # ahead and not, the swap returning at once and at the picture before's GPU
 # end): 0.95 of min(60, 1000 / G, (2P - S) / C a frame), the swap's wait
-# read as the presents behind falls under (the sabotage); the phone's own
+# read as the presents behind falls under (the sabotage); the same cells on
+# a backend not OpenGL's (Direct3D 11, Vulkan with the submit thread off):
+# the pipe's GPU ends, presents and rates exactly as before the pull-back of
+# the newer GPU end, which applied there differs (the sabotage); the phone's own
 # first-room play times under OpenGL ES (G 21.9, C 14.6 and 15.6, S 6.6): 0.95
 # of the same, the rule the phone ran (that reading) under it
 # the phone in play at Frame rate 60 on 90 and 60 Hz (G 18.4 to 22.4): the

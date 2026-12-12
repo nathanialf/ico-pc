@@ -1179,7 +1179,7 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
                   s->fillLate, s->fixes, s->fixes != 0 ? ns_ms(s->fixNs) / s->fixes : 0.0);
     }
     if (s->caps != 0) {
-        /* no submit thread (pace_rt_pipe_idle, pace_rt_pipe_cap_ns) */
+        /* OpenGL with no submit thread (pace_rt_pipe_idle, pace_rt_pipe_cap_ns) */
         trace_put(out, len, &at,
                   "; the newer GPU end pulled back to the job's end and the GPU's longest "
                   "picture lately in %u asks (%.1f ms on average)",
@@ -1239,9 +1239,10 @@ uint64_t pace_rt_pipe_idle(PaceRtPipe *p, const PaceRtAsk *q, uint64_t jobEndNs,
             /* its slot was free when its reads ended: that GPU end is past */
             p->gpuDoneNs[0] = end;
         }
-        /* no submit thread: the newer picture went to the GPU inside the
-           job, the older one done by its end; the newer ends no later than
-           the GPU's longest picture lately after it (pace_policy.h) */
+        /* OpenGL with no submit thread: the newer picture went to the GPU
+           inside the job, the older one done by its end; the newer ends no
+           later than the GPU's longest picture lately after it (pace_policy.h;
+           every other backend keeps it) */
         p->gpuDoneNs[1] -= pace_rt_pipe_cap_ns(p, q, jobEndNs);
     }
     return abs_diff(was.submitFreeNs, p->submitFreeNs) +
@@ -2884,7 +2885,8 @@ uint64_t pace_rt_pipe_cap_ns(const PaceRtPipe *p, const PaceRtAsk *q, uint64_t j
     const uint64_t end = jobEndNs != 0 && jobEndNs <= q->nowNs ? jobEndNs : q->nowNs;
     const uint64_t longNs = q->gpuLongNs > q->gpuNs ? q->gpuLongNs : q->gpuNs;
 
-    if (!q->slotAhead || q->submitOn || longNs == 0 || p->gpuDoneNs[1] <= end + longNs) {
+    if (!q->backendGl || !q->slotAhead || q->submitOn || longNs == 0 ||
+        p->gpuDoneNs[1] <= end + longNs) {
         return 0;
     }
     return p->gpuDoneNs[1] - (end + longNs);

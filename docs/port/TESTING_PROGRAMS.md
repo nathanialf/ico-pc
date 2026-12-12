@@ -1616,7 +1616,10 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   line with waits and no ask; `testGlPipe`: OpenGL's pipe (no submit thread, the slot ahead on),
   the newer GPU end carried 50 s ahead pulled back to the job's end and the GPU's longest lately
   (`pace_rt_pipe_cap_ns`, inside `pace_rt_pipe_idle`, blocked on the slot or not), kept with the
-  submit thread on or the slot ahead off, the block's `pulled back` clause word for word, the
+  submit thread on or the slot ahead off, kept on a backend not OpenGL's (`PaceRtAsk.backendGl`
+  false: Direct3D 11, Vulkan with the submit thread off) whatever `presentGpu` says, blocked on
+  the slot or not, and pulled back on OpenGL with `presentGpu` false (the release candidate's
+  `ICO_PACE_GL_SWAP_GPU=0`), the block's `pulled back` clause word for word, the
   swap's wait read as the GPU's (`PaceRtAsk.presentGpu`: no `PACE_RT_BEHIND` and no fence before
   with the slot ahead, both without it) (`pace_policy`).
 - `perf_block_test.c`: a block of replays by phase: sums, maxes, the replays over a threshold, the
