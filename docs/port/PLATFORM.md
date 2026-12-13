@@ -2039,27 +2039,40 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   would be. A box at the top right of the safe area (6 % of its smaller side, at least 20 px) and its
   hit rectangle (half its side bigger on each side) hold the music's symbol (below).
 - **One bar for the start.** Segments in order: OpenGL's shaders (OpenGL builds; they join the plan
-  when they begin, at 0), the blend and VU pre-pass self-tests (two steps), the pipeline set, and on
-  Android the disc and game data and "Starting the game" (to the game's first frame). Each segment
-  has a weight; the fraction is the done weight over the planned weight, a segment counted by its
-  own done / total, one whose total is not known by its weight at its end. It never moves
-  backwards: a change of the plan or of a weight (a lazy start's set skipped, OpenGL's shaders
-  joining, a first start's data phases) re-bases the rest of the bar on what is shown. It reaches 1
+  when they begin, at 0), the blend and VU pre-pass self-tests (two steps), the pipeline set, the
+  checks (the fog self-test's start-up checks and the rate card, counted as the checks begun of
+  the fixed order's, `rd.h rd_start_checks_count`), and on Android the disc and game data and
+  "Starting the game" (to the game's first frame). Each segment has a weight; the fraction is the
+  done weight over the planned weight. A counted segment's count fills 90 % of it
+  (`START_COUNT_SPAN`), done / total of that; a count past its total takes the total as one more
+  than the count. It never moves backwards: a change of the plan, of a total or of a weight (a lazy
+  start's set skipped, OpenGL's shaders joining, a first start's data phases, a segment growing its
+  weight) re-bases the rest of the bar on what is shown, at the count before the step. It reaches 1
   only when every planned segment has ended. OpenGL's screen and the renderer's feed the same state,
   so the bar goes on where OpenGL's stopped. Android's first-start phases (copy, save, open, check,
   game data, finish) are shares of the data segment, and the first one sets its weight to a first
   start's (minutes, not the every-start mount).
-- **The bar moves with time.** At each draw (`start_screen_tick`) a begun segment's own fraction is
-  the larger of its count's and its time's: its elapsed time against its weight, 80 % of the
-  segment at the weight (`START_TIME_LINEAR`), then on towards 95 % (`START_TIME_CAP`) more and more
-  slowly, never to its end. So the bar moves at every draw while one step runs for seconds, and
-  the real count or the segment's end takes it on from where it is (never back).
+- **The bar keeps moving while the start works, whatever the weights say.** At each draw
+  (`start_screen_tick`): in a counted segment the step in hand creeps on with the time since the
+  count last moved, up to 90 % of a step (`START_STEP_CREEP`), its expected time the weight over
+  the total; once the count is in (a pipeline set whose last step is in while its segment goes on)
+  the rest of the segment creeps the same way against the whole weight; a segment with no count
+  moves by its time, half of it at its weight (`START_TIME_LINEAR`). A segment still running past
+  its weight has its weight grown to twice its time so far (`START_WEIGHT_GROW`), so it takes more
+  of what is left of the bar and keeps moving, more and more slowly, never to its end before it
+  ends. The segment's end takes the bar on from where it is (never back).
 - **Weights.** From the times of the last start whose screen was drawn on this device and graphics
   API, in `logs/start_times.txt` (one line, `start-times 1 backend=vulkan shaders=-1 selftests=412
-  pipelines=6180 data=230 game=1410`, ms, -1 for not taken), written at the start's end; a start
-  that never drew the screen leaves it as it was (a quick start says nothing of how a slow one
-  divides), and a first start's data time is not kept. No record, or another API's: fixed defaults.
-  A recorded time under 100 ms counts as 100 ms.
+  pipelines=1180 checks=5000 data=230 game=1410 shaders_cold=-1 pipelines_cold=-1`, ms, -1 for not
+  taken), written at the start's end; a start that never drew the screen leaves it as it was (a
+  quick start says nothing of how a slow one divides), and a first start's data time is not kept.
+  The shaders and the pipelines keep two times: from the cache (`shaders=`, `pipelines=`) and
+  compiled with an empty cache (`shaders_cold=`, `pipelines_cold=`: OpenGL's program cache with
+  nothing in it at the first shader, the pipeline cache not loaded at the set,
+  `start_screen_set_cold`), so a quick cached start never weights a compile, nor a compile a cached
+  start. A key a file does not have (an older file) takes the default. No record, or another
+  API's: fixed defaults (a compile's 30 s for the shaders and 8 s for the pipelines). A recorded
+  time under 100 ms counts as 100 ms.
 - **Changes during play.** "Changing the display" (the display change's pipelines) and "Changing
   the graphics" (Options > Graphics > Apply's switch, OpenGL's shaders included): the same
   component in its change form, its title line kept, a bar of its own, no letters. The loss
@@ -2080,12 +2093,18 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   call or one check, inside `rd_init` (the device and its shaders, before the first draw), nor in
   the game's first step on Android (the renderer is drawing the game's first frame and re-runs the
   checks there when play's SCENE is not the start's size). OpenGL's shaderless screen keeps the
-  same two times and honours the same redraw request.
+  same two times and honours the same redraw request; its draws count in the pace and in the
+  first draw's time. Where the driver holds a draw for the compile in hand (the Pixel 4 XL's Adreno
+  640 on OpenGL ES), it draws between compiles only, so the bar stands still through each compile,
+  up to the longest one's time (5.6 s there); see
+  [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md) for the tries during a long compile.
 - **Never backwards, as drawn.** Both drawers draw `start_screen_drawn_fraction`: the fraction
   through one floor per mode (`start_bar_floor`, keyed on the screen and its opening), so what is
   drawn never falls during one opening of a screen whatever the state gives it.
-- **What its lines say.** At the first draw and whenever either changes: `window: start-up screen:
-  first draw at T s: the display <orientation>, the window WxH pixels`, with "(they disagree: the
+- **What its lines say.** At the renderer's first draw and whenever either changes: `window:
+  start-up screen: first draw at T s: the display <orientation>, the window WxH pixels` (T the
+  first draw by either drawer; when OpenGL's own screen drew first, "(OpenGL's own screen, N draws;
+  the renderer's at T s)" after it), with "(they disagree: the
   system has not turned the display the window's way)" when the display's orientation and the
   window's shape do not match. At the end, the start's line adds `the longest wait between two N ms
   (in "<step>")`, the step that ran during the longest gap between two draws (the draw is made
@@ -2095,8 +2114,8 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
 - **Events.** `start_screen_set_listener` gets `START_EVENT_SHOWN` at a screen's first draw,
   `START_EVENT_HIDDEN` when it closes after one (the start at the game's first frame, a change at
   its end), and `START_EVENT_GAME_NEXT` once a screen when every planned segment before the game's
-  is over (ended, skipped, or counted to its total: desktop at the pipeline set's last step,
-  Android when "Starting the game" begins), drawn yet or not (the start-up music's fade out,
+  is over (ended, skipped, or counted to its total: desktop at the checks' end after the rate
+  card, Android when "Starting the game" begins), drawn yet or not (the start-up music's fade out,
   [AUDIO.md](AUDIO.md#the-start-up-screens-music)), and `START_EVENT_PROGRESS` at each segment's
   progress and end while the screen is open (the main thread between two pieces of the start's
   work: the music writes its setting there).
@@ -2216,13 +2235,17 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
 Lines: `window: start-up screen: weights from the last start on this device (shaders 4.00 s,
 selftests 0.41 s, pipelines 6.18 s, data 0.23 s, game 1.41 s)` (or `by default (...)`, or `by
 default (the record is another graphics API's)`) when the start opens, and at its end
-`window: start-up screen: shaders not run, selftests 0.41 s (weight 1.00 s), pipelines 6.18 s
-(weight 8.00 s), data not run, game not run; drawn 31 times, the longest wait between two 412 ms
+`window: start-up screen: shaders not run, selftests 0.41 s (weight 1.00 s), pipelines 1.18 s
+(weight 2.00 s, cache empty), checks 5.00 s (weight 8.00 s), data not run, game not run; drawn 31
+times (either drawer's), the longest wait between two 412 ms
 (in "the fog self-test"); the times written for the next start`
 (or `not written (the screen was not drawn: ...)`). Tests: `start_screen` (the maths, the record,
 the layouts at 4:3, 16:9, 20:9, portrait and with insets, the rectangles, the picture hand-over,
-the events (game next on desktop, on Android and after a skipped set), the bar by time (moving at
-every tick of a long step, its cap, the count taking over), the draws' pace on a fake clock (none
+the events (game next on desktop, on Android and after a skipped set), the bar never still (a
+pixel of a 2432 px bar each fake second at least through a set counted in its first 0.1 s with
+its segment open 12 s more, a compile start weighted by a cached one, the checks, and a segment
+20 s past its weight), the cold and cached times kept apart and an older file read, either
+drawer's draw in the first draw's time and the pace, the draws' pace on a fake clock (none
 before 250 ms, no gap over 100 ms while a segment waits asked every 50 ms, a redraw at once), the
 drawn floor (a falling fraction drawn as before, a change's bar its own, a new opening afresh), the fade's ramp, the symbol's pictures inside its box with On and Off different, its
 hit rectangle at several sizes, its source and brightness), `start_symbol_draw` (the renderer's

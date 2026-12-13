@@ -23,6 +23,7 @@ static struct {
 static StartPace *pace_of(void); /* at the end */
 static void watch_display(SDL_Window *w);
 static uint64_t begun_ns(void);
+static void drawn_hook(const StartScreen *s, uint64_t nowNs); /* at the end */
 
 static uint64_t now_ns(void)
 {
@@ -70,7 +71,8 @@ static int record_write(const StartRecord *r)
 
 void window_start_begin(const char *backend)
 {
-    unsigned plan = (1u << START_SEG_SELFTESTS) | (1u << START_SEG_PIPELINES);
+    unsigned plan =
+        (1u << START_SEG_SELFTESTS) | (1u << START_SEG_PIPELINES) | (1u << START_SEG_CHECKS);
     StartScreen *s = start_screen_main();
     char text[256];
     int i;
@@ -86,6 +88,7 @@ void window_start_begin(const char *backend)
     start_screen_reset(s, START_MODE_START, plan, &s_ws.prev, s_ws.backend);
     s_ws.begun = 1;
     start_pace_reset(pace_of(), now_ns());
+    start_screen_set_draw_hook(drawn_hook);                 /* both drawers' draws in the pace */
     start_screen_set_line_drawer(ui_start_line_draw, NULL); /* the lines in the white lettering */
     text[0] = '\0';
     for (i = 0; i < START_SEG_COUNT && n < sizeof(text); i++) {
@@ -119,6 +122,15 @@ void window_start_end_segment(int seg)
 
     if (s->open && !s->finished) {
         start_screen_end(s, seg, now_ns());
+    }
+}
+
+void window_start_set_cold(int seg, int cold)
+{
+    StartScreen *s = start_screen_active();
+
+    if (s->open && !s->finished) {
+        start_screen_set_cold(s, seg, cold);
     }
 }
 
@@ -273,11 +285,12 @@ void window_start_drawn(void)
 {
     StartScreen *s = start_screen_active();
 
-    if (s->open && !s->finished) {
-        start_screen_note_drawn(s);
-    }
     (void)start_screen_take_redraw();
-    start_pace_drawn(pace_of(), now_ns());
+    if (s->open && !s->finished) {
+        start_screen_note_drawn_at(s, now_ns()); /* the pace through drawn_hook */
+    } else {
+        start_pace_drawn(pace_of(), now_ns());
+    }
 }
 
 int window_start_due(void)
@@ -380,14 +393,38 @@ static void watch_display(SDL_Window *w)
     }
     land = o == SDL_ORIENTATION_LANDSCAPE || o == SDL_ORIENTATION_LANDSCAPE_FLIPPED;
     disagree = o != SDL_ORIENTATION_UNKNOWN && (pw > ph) != land;
-    fprintf(stderr,
-            "window: start-up screen: %s at %.2f s: the display %s, the window %dx%d pixels%s\n",
-            s_disp.known ? "changed" : "first draw",
-            begun_ns() != 0 ? (double)(now_ns() - begun_ns()) / 1e9 : 0.0, orient_name(o), pw, ph,
-            disagree ? " (they disagree: the system has not turned the display the window's way)"
-                     : "");
+    {
+        /* the screen's first draw by either drawer: OpenGL's own while the
+           shaders compiled comes before the renderer's first (this one) */
+        const StartScreen *s = start_screen_main();
+        const uint64_t t0 = begun_ns();
+        const uint64_t first = !s_disp.known && s->firstDrawNs != 0 ? s->firstDrawNs : now_ns();
+        char gl[96] = "";
+
+        if (!s_disp.known && s->drawn > 0) {
+            snprintf(gl, sizeof(gl), " (OpenGL's own screen, %d draws; the renderer's at %.2f s)",
+                     s->drawn, t0 != 0 ? (double)(now_ns() - t0) / 1e9 : 0.0);
+        }
+        fprintf(stderr,
+                "window: start-up screen: %s at %.2f s%s: the display %s, the window %dx%d "
+                "pixels%s\n",
+                s_disp.known ? "changed" : "first draw",
+                t0 != 0 && first > t0 ? (double)(first - t0) / 1e9 : 0.0, gl, orient_name(o), pw,
+                ph,
+                disagree ? " (they disagree: the system has not turned the display the window's "
+                           "way)"
+                         : "");
+    }
     s_disp.known = 1;
     s_disp.orient = o;
     s_disp.pw = pw;
     s_disp.ph = ph;
+}
+
+/* each draw of either drawer (start_screen_note_drawn_at): the pace of the
+   screen it drew */
+static void drawn_hook(const StartScreen *s, uint64_t nowNs)
+{
+    (void)s;
+    start_pace_drawn(pace_of(), nowNs);
 }

@@ -45,6 +45,7 @@ typedef enum StartSeg {
     START_SEG_SHADERS = 0, /* OpenGL's start-up shaders (OpenGL builds) */
     START_SEG_SELFTESTS,   /* the blend and VU pre-pass self-tests */
     START_SEG_PIPELINES,   /* the pipeline set */
+    START_SEG_CHECKS,      /* the renderer's start-up checks after the set, and the rate card */
     START_SEG_DATA,        /* Android: the disc and the game's data */
     START_SEG_GAME,        /* Android: "Starting the game", to the first frame */
     START_SEG_COUNT
@@ -58,7 +59,13 @@ const char *start_seg_name(int seg);
    Only their ratios matter */
 #define START_WEIGHT_SHADERS_MS 4000.0
 #define START_WEIGHT_SELFTESTS_MS 1000.0
-#define START_WEIGHT_PIPELINES_MS 8000.0
+#define START_WEIGHT_PIPELINES_MS 2000.0
+#define START_WEIGHT_CHECKS_MS 8000.0
+/* the same segments when their cache was empty (start_screen_set_cold:
+   OpenGL's program cache dropped or absent, the driver's pipeline cache
+   not loaded): every shader or pipeline compiled */
+#define START_WEIGHT_SHADERS_COLD_MS 30000.0
+#define START_WEIGHT_PIPELINES_COLD_MS 8000.0
 #define START_WEIGHT_DATA_MS 500.0
 #define START_WEIGHT_GAME_MS 1500.0
 /* the disc and data segment of a first start (the copy, the check and the
@@ -93,6 +100,10 @@ typedef struct StartRecord {
     int valid;
     char backend[24];           /* the graphics API the times were taken on */
     double ms[START_SEG_COUNT]; /* < 0: not taken */
+    /* the shaders' and the pipelines' times with an empty cache
+       ("shaders_cold=", "pipelines_cold="; < 0: not taken; an older file
+       has none) */
+    double coldMs[START_SEG_COUNT];
 } StartRecord;
 
 #define START_RECORD_FILE "start_times.txt"
@@ -115,7 +126,12 @@ typedef struct StartSegState {
     uint64_t beginNs, endNs; /* its clock (each segment's two from one clock) */
     int phase;               /* the data segment: the phase in hand, -1 none */
     int phasePct;
-    int firstRun; /* the data segment had first-start phases */
+    int firstRun;          /* the data segment had first-start phases */
+    uint64_t countNs;      /* the last change of done (the step's creep starts there) */
+    double weightGiven;    /* the weight it began with (its line), before any growth */
+    double warmMs, coldMs; /* the weights for a warm and a cold cache (start_screen_set_cold) */
+    int cold;              /* this start's cache was empty */
+    uint32_t plan;         /* the steps counted over: total, or done + 1 past it */
 } StartSegState;
 
 typedef struct StartScreen {
@@ -127,10 +143,11 @@ typedef struct StartScreen {
     int fromRecord; /* the weights came from a record */
     int drawn;      /* draws so far */
     int finished;
-    char title[64];   /* a change's title line ("Changing the display") */
-    int gameNext;     /* START_EVENT_GAME_NEXT sent for this screen */
-    uint64_t clockNs; /* the draw's time (start_screen_tick): 0, the counts alone */
-    uint32_t gen;     /* which opening of the screen (start_screen_reset counts them) */
+    char title[64];       /* a change's title line ("Changing the display") */
+    int gameNext;         /* START_EVENT_GAME_NEXT sent for this screen */
+    uint64_t clockNs;     /* the draw's time (start_screen_tick): 0, the counts alone */
+    uint32_t gen;         /* which opening of the screen (start_screen_reset counts them) */
+    uint64_t firstDrawNs; /* its first draw by either drawer (0: none yet) */
 } StartScreen;
 
 /* Opens s for one start or change: every segment of planMask (1 << seg)
@@ -153,17 +170,29 @@ void start_screen_end(StartScreen *s, int seg, uint64_t nowNs);
 /* a planned segment that will not run this time (a lazy start's pipelines):
    out of the plan, the bar re-based forward */
 void start_screen_skip(StartScreen *s, int seg);
-/* the fraction to show, 0..1: never smaller than the one before, 1 only
-   once every planned segment has ended.  After start_screen_tick, a begun
-   segment's own fraction is the larger of its count's and its time's: its
-   elapsed time against its weight, START_TIME_LINEAR of the segment at the
-   weight, then on towards START_TIME_CAP and never to its end (the bar
-   moves at every draw while a step runs; the real progress or the end
-   takes it on from there).  The data segment's first-start phases keep
-   their own percentages. */
+/* The fraction to show, 0..1: never smaller than the one before, 1 only
+   once every planned segment has ended.  A begun segment's own fraction
+   never reaches 1 before its end:
+    - with a count (done of total; a done past the total taken as the
+      total, a plan that counted fewer): the count fills START_COUNT_SPAN
+      of the segment, done / total of it; after start_screen_tick the step
+      in hand creeps on with the time since the count last moved, up to
+      START_STEP_CREEP of a step, never reaching it (a step's expected
+      time: the weight over the total); once the count is in, the rest of
+      the segment (its work after the last step) creeps the same way over
+      the remaining span;
+    - without one: its elapsed time against its weight, START_TIME_LINEAR
+      of the segment at the weight;
+    - at each tick, a segment that has run past its weight has its weight
+      grown to START_WEIGHT_GROW times its time so far (the bar re-based on
+      what is shown): it takes more of what is left of the bar and keeps
+      moving, more and more slowly, for as long as it runs.
+   The data segment's first-start phases keep their own percentages. */
 double start_screen_fraction(StartScreen *s);
-#define START_TIME_LINEAR 0.80
-#define START_TIME_CAP 0.95
+#define START_TIME_LINEAR 0.5
+#define START_STEP_CREEP 0.9
+#define START_COUNT_SPAN 0.9
+#define START_WEIGHT_GROW 2.0
 
 /* The fraction a drawer draws (both drawers, at each draw): never below
    the one it drew before for the same opening of the same screen (s and
@@ -180,10 +209,16 @@ double start_bar_floor(StartBarFloor *b, const StartScreen *s, double f);
 /* what both drawers draw: start_screen_fraction through the process's one
    floor (main thread) */
 double start_screen_drawn_fraction(StartScreen *s);
-/* the time the next fractions are taken at (each draw's; 0: none) */
+/* the time the next fractions are taken at (each draw's; 0: none); the
+   segments past their weight grow it there */
 void start_screen_tick(StartScreen *s, uint64_t nowNs);
-/* a segment's own fraction by its time alone: elapsedMs against weightMs */
+/* a segment's own fraction by its time alone: elapsedMs against weightMs
+   (START_TIME_LINEAR at the weight, not beyond) */
 double start_screen_time_frac(double elapsedMs, double weightMs);
+/* the segment's cache was empty (cold 1) or loaded (0), known before its
+   first step: its weight becomes the record's or the default's for that
+   case, the bar re-based (the record keeps the two apart) */
+void start_screen_set_cold(StartScreen *s, int seg, int cold);
 /* the start's end: every open segment ended at nowNs; the fraction is 1 */
 void start_screen_finish(StartScreen *s, uint64_t nowNs);
 /* the times of this start into rec (the record rule above: kept from
@@ -205,7 +240,9 @@ void start_screen_set_change_open(int open);
    start_screen_note_hidden); fn NULL: none.  Main thread.
    START_EVENT_GAME_NEXT, once a screen (drawn or not yet): every planned
    segment before START_SEG_GAME is over (ended, skipped, or counted to its
-   total: the pipeline set's last step), so what follows is the game's own
+   total: the pipeline set's last step on a change's screen; a start's
+   checks segment, planned after the set, ends at the rate card's end), so
+   what follows is the game's own
    start (on Android the "Starting the game" segment, on desktop the tables
    and the boot after the window); sent from start_screen_begin, _progress,
    _end and _skip (the start-up music's fade out begins there,
@@ -223,6 +260,14 @@ typedef enum StartEvent {
 typedef void (*StartListenerFn)(int event, int mode, void *user);
 void start_screen_set_listener(StartListenerFn fn, void *user);
 void start_screen_note_drawn(StartScreen *s);
+/* the same at nowNs, by either drawer (the renderer's screen, OpenGL's own
+   while the shaders compile): the first draw's time kept (firstDrawNs) and
+   the draw hook told; start_screen_note_drawn is this at no time (no hook) */
+void start_screen_note_drawn_at(StartScreen *s, uint64_t nowNs);
+/* the draw hook: fn(s, nowNs) at each start_screen_note_drawn_at (the
+   window's draw pace counts both drawers' draws); NULL: none.  Main thread */
+typedef void (*StartDrawHookFn)(const StartScreen *s, uint64_t nowNs);
+void start_screen_set_draw_hook(StartDrawHookFn fn);
 void start_screen_note_hidden(StartScreen *s);
 
 /* --- the title letters' picture ----------------------------------------- */
