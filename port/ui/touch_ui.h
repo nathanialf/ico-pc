@@ -14,17 +14,19 @@
  *     key (the rest), the D-pad as one plus-shaped cross of its four keys;
  *     untextured triangles through rd_overlay_prims (rd.h);
  *   - on them the game's own button pictures (layout_ext.h LtExtGlyph: the
- *     four face buttons and L1 R1 L2 R2), drawn only while the sheet is
- *     in its texture slot, as
- *     sprites in output pixels from the game's button sheets, fitted to the
+ *     four face buttons and L1 R1 L2 R2), from the port's copy of them
+ *     (kept through loads, and between starts in a file:
+ *     touch_disc_cache.h) or from the sheet while it is in its slot, as
+ *     sprites in output pixels, fitted to the
  *     disc or key with the picture's proportions; the port draws no symbol
  *     of its own, except while a set of button pictures is in force
  *     (pad_glyphs.h, the player's choice: touch input itself counts as
  *     PlayStation under Auto): then that set's art, in the same box with the
  *     art's proportions, rasterised at the size it is shown;
  *   - the words, with ui_draw_text placed in output pixels, on Select and
- *     Start, and on any zone whose
- *     sheet is not loaded yet (before a stage's textures are set up);
+ *     Start, and on any zone with no picture yet (the first start, until
+ *     the game loads its button sheet; a texture pack's picture of the
+ *     sheet while it is not loaded);
  *   - the left stick: its ring where it rests (or where the finger went
  *     down), the run ring inside it at ICO_TOUCH_RUN_RING of the radius
  *     (lit while the push is past it), and the knob under the finger;
@@ -63,6 +65,16 @@ void ui_touch_set_source(int (*fn)(struct IcoTouchOverlay *out));
 
 /* The overlay on the output (ui_host.c's overlay callback). */
 void ui_touch_draw_overlay(const struct RdOverlayCtx *ctx);
+/* The user folder the buttons' copy of the disc's pictures is kept in
+   between starts (touch_disc_cache.h: <dir>/icon/touch-<disc id>.bin, read
+   at the next draw, the copy held until then given up; written when the
+   copy changes).  NULL or "" (the default): no file read or written, the
+   buttons' words until the game first loads its sheet.  The window host
+   names it on the systems with touch controls, before the first draw. */
+void ui_touch_set_disc_cache_dir(const char *dir);
+/* Tests: the kept file's reads, writes and refusals (a file read and not
+   used) so far */
+void ui__touch_disc_cache_counts(unsigned *reads, unsigned *writes, unsigned *refused);
 /* Tests: the mask of the zones (1 << IcoTouchZone) the last draw gave the
    button pictures' art (0 with no set in force) */
 unsigned ui__touch_art_zones(void);

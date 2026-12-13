@@ -2952,6 +2952,17 @@ open_window:
     }
     ui_touch_set_source(ico_input_sdl_touch_overlay);
     ui_touch_set_layout_source(ico_input_sdl_touch_safe_layout);
+#if defined(__ANDROID__) || defined(ICO_IOS)
+    {
+        /* the touch buttons' copy of the disc's pictures kept between
+           starts (touch_ui.h), where there are touch controls: read at the
+           overlay's first draw, so the buttons have them before the game
+           first loads its button sheet */
+        char dir[ICO_PATH_MAX];
+
+        ui_touch_set_disc_cache_dir(ico_host_pref_dir(dir, sizeof(dir)) == 0 ? dir : NULL);
+    }
+#endif
     /* the start's last step: a crash or hang report after it repeats this
        line, not the fog self-test's (issue 123's v0.11.0 hang, 25 s into
        the game, said "the last step: window: start: the fog self-test") */

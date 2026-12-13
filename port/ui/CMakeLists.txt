@@ -188,7 +188,7 @@ if(TARGET ico_pc)
         # touch.h through ico_ui_settings' include path); ui_fps.c, the
         # Frame rate counter's; ui_prims.c, the flat shapes touch_ui.c and the
         # start-up screen's symbol (port/platform/start_symbol_draw.c) draw
-        ico_ui_library(ico_ui ON ui_host.c touch_ui.c ui_prims.c ui_fps.c)
+        ico_ui_library(ico_ui ON ui_host.c touch_ui.c touch_disc_cache.c ui_prims.c ui_fps.c)
         if(TARGET SDL3::SDL3-shared)
             # ui_host.c posts SDL_EVENT_QUIT for the title's "Quit to
             # desktop" (the headers only; ico_pc links SDL3)
@@ -646,6 +646,19 @@ if(ICO_RUN_TESTS)
     add_test(NAME pad_glyphs COMMAND pad_glyphs_test)
 endif()
 
+# touch_disc_cache_test: the touch buttons' kept pictures as a file's bytes
+# (touch_disc_cache.c over port/render's XXH3-64): the round trip, the
+# file's size and every refusal (another disc's, version's, texture pack
+# state's or layout's; damage). CPU only, no disc, no device.
+add_executable(touch_disc_cache_test test/touch_disc_cache_test.c touch_disc_cache.c
+    "${CMAKE_SOURCE_DIR}/port/render/xxh3.c")
+target_include_directories(touch_disc_cache_test PRIVATE "${CMAKE_SOURCE_DIR}/port/render")
+target_compile_options(touch_disc_cache_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS}
+                       -iquote "${CMAKE_CURRENT_SOURCE_DIR}")
+if(ICO_RUN_TESTS)
+    add_test(NAME touch_disc_cache COMMAND touch_disc_cache_test)
+endif()
+
 if(NOT TARGET ico_render)
     message(STATUS "ico: ui_test not built (needs port/render)")
     return()
@@ -747,7 +760,7 @@ ico_ui_library(ico_ui_settings_rd ON)
 ico_ui_settings(ico_ui_settings_rd)
 # the touch overlay's drawing: its button pictures with a set of another
 # controller's in force (settings_photo_test.c testTouchArt)
-target_sources(ico_ui_settings_rd PRIVATE touch_ui.c ui_prims.c)
+target_sources(ico_ui_settings_rd PRIVATE touch_ui.c touch_disc_cache.c ui_prims.c)
 add_executable(settings_render test/settings_photo_test.c test/settings_fixture.c
     $<TARGET_OBJECTS:ico_ui_settings_rd>
     "${CMAKE_SOURCE_DIR}/ico2/common/src/layout_texture.c"
@@ -945,8 +958,14 @@ if(ICO_RUN_TESTS)
                  COMMAND settings_render "${CMAKE_CURRENT_BINARY_DIR}" ${_slug}
                  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     endforeach()
+    # the touch buttons' pictures from a start's first draw (testTouchBoot:
+    # the copy kept in a file under DIR/touch_boot_user)
+    add_test(NAME settings_render_touch_boot
+             COMMAND settings_render "${CMAKE_CURRENT_BINARY_DIR}" --touch-boot
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(settings_render_jpn settings_render_kor settings_render_cn
-                         settings_render_ntsc settings_render_aug6 settings_render_jun26 PROPERTIES
+                         settings_render_ntsc settings_render_aug6 settings_render_jun26
+                         settings_render_touch_boot PROPERTIES
                          RESOURCE_LOCK settings_toml SKIP_RETURN_CODE 77)
     add_test(NAME menu_text COMMAND menu_text_test "${ICO_DISC_IMAGE}"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
@@ -967,7 +986,8 @@ if(ICO_RUN_TESTS)
         # 25.2.8 in the v0.10.2 run, all in the driver)
         set_tests_properties(settings_render settings_render_jpn settings_render_kor
                              settings_render_cn settings_render_ntsc settings_render_aug6
-                             settings_render_jun26 PROPERTIES ENVIRONMENT "${_asan_env}")
+                             settings_render_jun26 settings_render_touch_boot
+                             PROPERTIES ENVIRONMENT "${_asan_env}")
     endif()
     list(APPEND _env ${_asan_env})
     if(_env)

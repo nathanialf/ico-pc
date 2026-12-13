@@ -1642,8 +1642,9 @@ lifetime, `ui_font_forget_textures` when the device is made again and `ui_font_s
 copy stays, so the atlas is made again from it at the next draw), sampled as the sheet it came
 from (`rd_create_texture_src` with the sheet's `RdTexSrc`). From then on the buttons draw from the
 copy (`pad_glyphs_disc_texture`), loaded or not, with the same texel rectangles half a texel in,
-so the pictures are the sheet's. A picture never yet seen loaded shows the button's word, as
-before. The copy is of one disc: it is dropped when the running disc changes (`ico_region_cur`).
+so the pictures are the sheet's. A picture never yet seen loaded, and not in the file an earlier
+start kept (below), shows the button's word. The copy is of one disc: it is dropped when the
+running disc changes (`ico_region_cur`).
 A sheet whose decode is still queued reads as zeros and is tried again at the next draw.
 
 A texture pack's picture of the sheet keeps no CPU copy (`rd_texture_texels` returns -1): those
@@ -1659,6 +1660,51 @@ held: the buttons keep them through loads`, `ui: touch controls: N button pictur
 the copy, M held` and `ui: touch controls: 4 button pictures are a texture pack's picture (sheet
 "buttons"): drawn while it is loaded, the buttons' words during loads (no copy is kept of a pack's
 picture)`.
+
+### The disc's pictures from a start's first draw
+
+The game loads its button sheet only at the title, so on every start the copy above was empty
+through the opening logo screens and the buttons showed their words there. On the systems with
+touch controls the copy is therefore kept in a file between starts (`port/ui/touch_disc_cache.h`,
+the pattern of the start-up screen's title letters): `<user folder>/icon/touch-<disc id>.bin`,
+one per disc, 25 to 29 KB for a disc's eight pictures (a 56-byte header, a 48-byte record per
+picture with its rectangle and sheet name, then the texels).
+
+- **Read:** at the overlay's first draw of a start (`discCacheLoad`, where the copy is given up
+  for a new disc), inside the draw: one small local file, its time in the log line. What it
+  gives is a copy like any other, drawn through `pad_glyphs_disc_texture`; the draw asks the copy
+  before the sheet's slot, because the game's table names the slot only once the sheet has loaded.
+- **Key:** the disc's id, the format's version (`UI_TOUCH_DISC_CACHE_VERSION`), whether the
+  texture pack option was on when it was written, and each picture's rectangle on its sheet,
+  which must be the running disc's own (`IcoGlyphRow`); the bytes after the header are under an
+  XXH3-64. A file that is missing, damaged or of another key is not used: the words show until
+  the sheet loads, as on the first start, and the file is written again then.
+- **The sheet's content:** checked when the sheet loads, by the comparison above: texels that
+  differ from the copy replace it and the file is written again; the same texels write nothing.
+- **Written:** each time the copy held changes (`discCacheWrite`: the first start's copy, changed
+  pictures, pictures dropped), to a `.tmp` beside it moved over the old file, with no sync of the
+  file or its folder (a file cut short by a power loss fails its hash and is written again).
+- **Texture packs:** as above, a pack's picture is never copied, so never kept: those buttons
+  show their words through the opening and during loads, and the pictures the pack leaves alone
+  are kept. A file written with the option in its other state is not used, so turning the option
+  on never shows the game's pictures where the pack's will be.
+- **Other systems:** no folder is named (`ui_touch_set_disc_cache_dir`, called by the window host
+  on Android and iOS only), so no file is read or written.
+- **The first start:** the disc is not there before the game's own mount on a first start
+  (`port/data/early_disc.h`), and reading the sheet from the disc would need the game's file
+  table, the pack's index and the renderer's own decode to give the same texels, so the sheet is
+  not read at the start: the words show on the first start until the title, and on the first
+  start after this file was introduced or refused.
+
+Logged once a start, and at each write: `ui: touch controls: 8 button pictures from the file an
+earlier start kept (<path>, 25400 bytes, 0.1 ms): the buttons show them from this first draw`,
+`ui: touch controls: no button pictures kept from an earlier start (<path>): the buttons' words
+until the game loads its sheet`, `ui: touch controls: the button pictures kept from an earlier
+start were not used (<path>: <why>): the buttons' words until the game loads its sheet, the file
+written again then` (why: `damaged (...)`, `another disc's (...)`, `another version's (...)`,
+`written with the texture pack option on` or `off`, `another layout's (...)`), `ui: touch
+controls: 8 button pictures kept for the next start (<path>, 25400 bytes, 0.2 ms)` and `ui: touch
+controls: the button pictures could not be kept for the next start (<path>): ...`.
 
 Another controller's pictures (a set in force, `drawArtGlyphs`) are the port's own textures and
 never depended on a sheet: they show through loads as before. The other users of the disc's

@@ -18,6 +18,8 @@
 #include "touch_ui.h"
 #include "rd_tex.h"  /* rdtex_create_replacement: a texture pack's picture */
 #include "texpack.h" /* TexpackImage */
+#include "host_fs.h" /* the kept touch pictures' file (testTouchBoot) */
+#include "touch_disc_cache.h"
 
 /* model_viewer.c's characters calls for the viewer's panel
    (Ico on screen; the model itself needs the game) */
@@ -2576,11 +2578,348 @@ static int renderOtherDisc(const char *slug)
     return failures ? 1 : 0;
 }
 
+/* The touch buttons have the disc's pictures from a start's first draw
+   (touch_ui.c discCacheLoad, touch_disc_cache.h): the copy kept in a file
+   under a user folder of the test's (DIR/touch_boot_user), a start played
+   by naming the folder again (ui_touch_set_disc_cache_dir gives up what is
+   held, so the next draw is a start's first) with no sheet in a slot and
+   the glyph rows' slot numbers unset, as before the game first loads its
+   sheet.  The first start: no file, the words, and the file written when
+   the sheet loads.  The next start: the eight zones from the copy at the
+   first draw (one read, no write), its texels the sheets' and the zones'
+   pixels the first start's; the sheet loading with the same pictures
+   writes nothing.  A sheet whose pictures changed: copied again and the
+   file written again, the start after shows the new ones.  A damaged
+   file, another disc's and one written with the texture pack option's
+   other state: not used, the words, and written again when the sheet
+   loads.  No folder named: no file read. */
+static void bootStart(const char *dir, const int rows[PAD_GLYPHS_DISC])
+{
+    ui_touch_set_disc_cache_dir(dir);
+    s_slots = 0;
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        texProperty[rows[g]].texNo = -1;
+    }
+}
+
+static void bootSheetLoads(const int rows[PAD_GLYPHS_DISC], const int no[PAD_GLYPHS_DISC])
+{
+    s_slots = 3;
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        texProperty[rows[g]].texNo = no[g];
+    }
+}
+
+static uint8_t *bootFile(const char *file, size_t *n)
+{
+    uint8_t *b = malloc(UI_TOUCH_DISC_CACHE_MAX);
+    FILE *f = ico_fopen(file, "rb");
+    *n = f && b ? fread(b, 1, UI_TOUCH_DISC_CACHE_MAX, f) : 0;
+    if (f) {
+        fclose(f);
+    }
+    return b;
+}
+
+static int bootFileWrite(const char *file, const uint8_t *b, size_t n)
+{
+    FILE *f = ico_fopen(file, "wb");
+    const int ok = f && fwrite(b, 1, n, f) == n;
+    if (f) {
+        fclose(f);
+    }
+    return ok;
+}
+
+static void testTouchBoot(void)
+{
+    const uint32_t W = 1920, H = 1080;
+    uint8_t *a = malloc((size_t)W * H * 4), *b = malloc((size_t)W * H * 4);
+    uint32_t ow = 0, oh = 0;
+    void *prevUser = NULL;
+    RdOverlayFn prev = rd_get_present_overlay(&prevUser);
+    IcoTouchOverlay o;
+    int keptFile[PAD_GLYPHS_DISC], rows[PAD_GLYPHS_DISC], no[PAD_GLYPHS_DISC];
+    const unsigned mask = (unsigned)discZonesMask();
+    const char *id = ico_region_cur()->disc_id;
+    char dir[1100], file[1200];
+    unsigned rd0 = 0, wr0 = 0, rf0 = 0, rd = 0, wr = 0, rf = 0;
+    size_t n = 0;
+    if (!a || !b) {
+        CHECK(0, "the touch start's buffers");
+        free(a);
+        free(b);
+        return;
+    }
+    path(dir, sizeof(dir), "touch_boot_user");
+    (void)ico_mkdir(dir);
+    CHECK(ui_touch_disc_cache_path(file, sizeof(file), dir, id) == 0, "the kept file's path");
+    (void)ico_remove(file);
+    ui_touch_set_source(touchSource);
+    rd_set_present_overlay(touchOverlay, NULL);
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+    touchSource(&o);
+    snprintf(texFile[22].path, sizeof(texFile[22].path), "%s", "text/buttons.tm2");
+    snprintf(texFile[23].path, sizeof(texFile[23].path), "%s", "text/menu_PAL_02.tm2");
+    s_slotName[1] = "buttons";
+    s_slotName[2] = "menu_PAL_02";
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        rows[g] = lt_ext_glyph_source(g, NULL);
+        no[g] = texProperty[rows[g]].texNo;
+        keptFile[g] = texProperty[rows[g]].texFileNo;
+        texProperty[rows[g]].texFileNo = g <= LT_GLYPH_TRIANGLE ? 22 : 23;
+    }
+    ui__touch_disc_cache_counts(&rd0, &wr0, &rf0);
+
+    /* the first start: no file, the words; written when the sheet loads */
+    bootStart(dir, rows);
+    frame(0);
+    ui__touch_disc_cache_counts(&rd, &wr, &rf);
+    CHECK(ui__touch_disc_zones() == 0 && pad_glyphs_disc_held() == 0 && rd == rd0 && wr == wr0,
+          "the first start: the words, no file (zones %#x, %d held, %u reads, %u writes)",
+          ui__touch_disc_zones(), pad_glyphs_disc_held(), rd - rd0, wr - wr0);
+    bootSheetLoads(rows, no);
+    frame(0);
+    int okA = rd_read_presented(a, &ow, &oh) && ow == W && oh == H;
+    ui__touch_disc_cache_counts(&rd, &wr, &rf);
+    uint8_t *kept = bootFile(file, &n);
+    CHECK(ui__touch_disc_zones() == mask && pad_glyphs_disc_held() == PAD_GLYPHS_DISC &&
+              wr == wr0 + 1 && n > UI_TOUCH_DISC_CACHE_HEAD,
+          "the first start's sheet: the eight copied and kept (%d held, %u writes, the file %zu "
+          "bytes)",
+          pad_glyphs_disc_held(), wr - wr0, n);
+    printf("settings_render: the kept file is %zu bytes\n", n);
+
+    /* the next start: the eight from the kept copy at the first draw, with
+       no sheet and no slot named */
+    bootStart(dir, rows);
+    frame(0);
+    int okB = rd_read_presented(b, &ow, &oh) && ow == W && oh == H;
+    unsigned copyTex = ui__touch_disc_tex(ICO_TOUCH_B_CROSS);
+    ui__touch_disc_cache_counts(&rd, &wr, &rf);
+    CHECK(ui__touch_disc_zones() == mask && pad_glyphs_disc_held() == PAD_GLYPHS_DISC &&
+              copyTex != 0 && copyTex != s_sheet[0].id && copyTex != s_sheet[1].id &&
+              discZonesFrom(mask, copyTex) && rd == rd0 + 1 && wr == wr0 + 1 && rf == rf0,
+          "the next start's first draw: the eight zones from the kept copy (zones %#x of %#x, %d "
+          "held, texture %u, %u reads, %u writes, %u refused)",
+          ui__touch_disc_zones(), mask, pad_glyphs_disc_held(), copyTex, rd - rd0, wr - wr0,
+          rf - rf0);
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        CHECK(discCopyOf(g, g <= LT_GLYPH_TRIANGLE ? s_sheet[0] : s_sheet[1]),
+              "the next start: picture %d of the kept copy holds the sheet's texels", g);
+    }
+    if (okA && okB) {
+        int area = 0;
+        const int differ = discPixelsDiffer(&o, a, b, &area);
+        CHECK(area > 0 && differ == 0,
+              "the next start: the zones' %d pixels the first start's (%d differ)", area, differ);
+    } else {
+        CHECK(0, "the touch start's presented outputs");
+    }
+    snap1080("settings_touch_boot");
+    /* its sheet loads with the same pictures: nothing copied or written */
+    bootSheetLoads(rows, no);
+    frame(0);
+    ui__touch_disc_cache_counts(&rd, &wr, &rf);
+    CHECK(ui__touch_disc_zones() == mask && discZonesFrom(mask, copyTex) && wr == wr0 + 1 &&
+              rd == rd0 + 1,
+          "the next start's sheet, the same pictures: no write (%u), no read (%u)", wr - wr0,
+          rd - rd0);
+
+    /* the sheet's pictures changed since the file was written: shown from
+       the file until the sheet loads, then copied and written again */
+    {
+        static uint8_t px[64 * 64 * 4];
+        for (int i = 0; i < 64 * 64; i++) {
+            px[i * 4 + 0] = (uint8_t)(i * 7);
+            px[i * 4 + 1] = (uint8_t)(i * 13);
+            px[i * 4 + 2] = (uint8_t)(i * 3);
+            px[i * 4 + 3] = 0x80;
+        }
+        RdTex alt = rd_create_texture(64, 64, px, RD_TEXA_80_80, "settings_render boot buttons");
+        bootStart(dir, rows);
+        bootSheetLoads(rows, no);
+        s_slotTex[1] = alt;
+        frame(0);
+        ui__touch_disc_cache_counts(&rd, &wr, &rf);
+        CHECK(alt.id && wr == wr0 + 2 && rd == rd0 + 2 && discCopyOf(LT_GLYPH_CROSS, alt) &&
+                  discCopyOf(LT_GLYPH_L1, s_sheet[1]),
+              "a sheet whose pictures changed: copied and kept again (%u writes, %u reads)",
+              wr - wr0, rd - rd0);
+        bootStart(dir, rows);
+        frame(0);
+        ui__touch_disc_cache_counts(&rd, &wr, &rf);
+        CHECK(ui__touch_disc_zones() == mask && discCopyOf(LT_GLYPH_CROSS, alt) &&
+                  discCopyOf(LT_GLYPH_L1, s_sheet[1]) && wr == wr0 + 2 && rd == rd0 + 3,
+              "the start after: the changed pictures from the file (zones %#x, %u writes)",
+              ui__touch_disc_zones(), wr - wr0);
+        s_slotTex[1] = (RdTex){0};
+        frame(0);
+        frame(0);
+        rd_destroy_texture(alt);
+    }
+
+    /* files that are not this start's: the words, one refusal each, and
+       the file written again when the sheet loads */
+    if (kept && n > UI_TOUCH_DISC_CACHE_HEAD) {
+        struct {
+            const char *what;
+            int pack;
+        } cases[3] = {{"a damaged file", 0}, {"another disc's file", 0}, {"the pack option's", 1}};
+
+        for (int k = 0; k < 3; k++) {
+            unsigned rf1 = 0, wr1 = 0;
+            uint8_t *bad = malloc(n);
+            size_t bn = n;
+            memcpy(bad, kept, n);
+            if (k == 0) {
+                bad[n - 5] ^= 0x10; /* a texel */
+            } else if (k == 1) {
+                UiTouchDiscCache c;
+                int held = 0;
+                uint8_t *other = NULL;
+                if (ui_touch_disc_cache_decode(kept, n, id, 0, NULL, &c, &held, NULL, 0) == 0) {
+                    other = ui_touch_disc_cache_encode(&c, "XXXX-00000", &bn);
+                }
+                CHECK(other != NULL && bn == n, "another disc's file made");
+                if (other) {
+                    memcpy(bad, other, n);
+                    bn = n;
+                }
+                free(other);
+            }
+            CHECK(bootFileWrite(file, bad, bn), "%s written", cases[k].what);
+            free(bad);
+            if (cases[k].pack) {
+                RdSettings e = *rd_get_settings();
+                e.texturePack = 1;
+                rd_set_settings(&e);
+                frame(0); /* the setting taken */
+            }
+            ui__touch_disc_cache_counts(NULL, &wr1, &rf1);
+            bootStart(dir, rows);
+            frame(0);
+            ui__touch_disc_cache_counts(&rd, &wr, &rf);
+            CHECK(ui__touch_disc_zones() == 0 && pad_glyphs_disc_held() == 0 && rf == rf1 + 1 &&
+                      wr == wr1,
+                  "%s: not used, the words (zones %#x, %d held, %u refused, %u writes)",
+                  cases[k].what, ui__touch_disc_zones(), pad_glyphs_disc_held(), rf - rf1,
+                  wr - wr1);
+            bootSheetLoads(rows, no);
+            frame(0);
+            ui__touch_disc_cache_counts(&rd, &wr, &rf);
+            CHECK(ui__touch_disc_zones() == mask && pad_glyphs_disc_held() == PAD_GLYPHS_DISC &&
+                      wr == wr1 + 1,
+                  "%s: written again when the sheet loads (%d held, %u writes)", cases[k].what,
+                  pad_glyphs_disc_held(), wr - wr1);
+            if (cases[k].pack) {
+                /* and that file is the pack option's: used at its next start */
+                bootStart(dir, rows);
+                frame(0);
+                CHECK(ui__touch_disc_zones() == mask,
+                      "the pack option on at both starts: the kept copy used (zones %#x)",
+                      ui__touch_disc_zones());
+                RdSettings e = *rd_get_settings();
+                e.texturePack = 0;
+                rd_set_settings(&e);
+                frame(0);
+            }
+        }
+    } else {
+        CHECK(0, "the kept file read back (%zu bytes)", n);
+    }
+    free(kept);
+
+    /* no folder named (the desktop builds): no file read, the words */
+    ui__touch_disc_cache_counts(&rd0, &wr0, &rf0);
+    bootStart(NULL, rows);
+    frame(0);
+    ui__touch_disc_cache_counts(&rd, &wr, &rf);
+    CHECK(ui__touch_disc_zones() == 0 && rd == rd0 && wr == wr0 && rf == rf0,
+          "no folder named: the words, no file read (zones %#x, %u reads)", ui__touch_disc_zones(),
+          rd - rd0);
+    bootSheetLoads(rows, no);
+    frame(0);
+    ui__touch_disc_cache_counts(&rd, &wr, &rf);
+    CHECK(ui__touch_disc_zones() == mask && wr == wr0,
+          "no folder named: the copy as ever, no file written (%u)", wr - wr0);
+
+    s_slots = 0;
+    memset(s_slotName, 0, sizeof(s_slotName));
+    memset(s_slotTex, 0, sizeof(s_slotTex));
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        texProperty[rows[g]].texFileNo = keptFile[g];
+        texProperty[rows[g]].texNo = no[g];
+    }
+    rd_set_present_overlay(prev, prevUser);
+    ui_touch_set_source(NULL);
+    free(a);
+    free(b);
+}
+
+/* settings_render DIR --touch-boot (ctest settings_render_touch_boot): the
+   menu at Enhanced 1920 x 1080 as render() sets it up, then testTouchBoot
+   alone */
+static int renderTouchBoot(void)
+{
+    RdSettings st;
+    memset(&st, 0, sizeof(st));
+    st.preset = RD_PRESET_ORIGINAL;
+    if (!rd_init(512, 512, &st, NULL)) {
+        printf("settings_render: SKIP: no usable Vulkan device\n");
+        return 77;
+    }
+    ui_font_forget_textures();
+    UiGsFrame fr = {512, 512, 2048.0f, 2048.0f, UI_LAYOUT_Z};
+    ui_set_gs_frame(&fr);
+    ui_set_scale(1.0f);
+    ui__set_record_hook(gif_HostFlush);
+    makeSheets();
+    gif_HostSetTex0Resolver(sheetResolve);
+    dl_Init();
+    GlobalStageSetting.reductionCol[0] = GlobalStageSetting.reductionCol[1] =
+        GlobalStageSetting.reductionCol[2] = 0x80;
+    useConfig("version = 1\n");
+    fakeTables();
+    lt_ext_reset();
+    ui_settings_reset();
+    memset(pad, 0, sizeof(pad));
+    pad[0].ana[0] = pad[0].ana[1] = pad[0].ana[2] = pad[0].ana[3] = 128;
+    NonLinearCameraMove = 2;
+    init_layout_texture(2);
+    settle(54, 4);
+    const int mainL = ui_settings_page_layout(UI_PAGE_MAIN);
+    lt_switch_layout(mainL);
+    CHECK(settle(mainL, 60), "the menu");
+    RdSettings e = *rd_get_settings();
+    e.preset = RD_PRESET_ENHANCED;
+    e.sceneScale = 0.0f;
+    e.sceneWidth = e.sceneHeight = 0;
+    e.aspect = 16.0f / 9.0f;
+    e.fullHeightScene = 0;
+    e.outputWidth = 1920;
+    e.outputHeight = 1080;
+    rd_set_settings(&e);
+    ui_set_scale(ui_scale_for(1, e.outputHeight));
+    s_reduce = 1;
+    frame(0);
+    testTouchBoot();
+    s_reduce = 0;
+    ui__set_record_hook(NULL);
+    ui_font_shutdown();
+    rd_shutdown();
+    printf("settings_render touch boot: %s\n", failures ? "failed" : "ok");
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
     setEnv("LC_ALL", NULL);
     setEnv("LANG", "en_GB.UTF-8");
+    if (argc > 2 && strcmp(argv[2], "--touch-boot") == 0) {
+        return renderTouchBoot();
+    }
     if (argc > 2) {
         CHECK(ico_region_select(argv[2]) == 0, "the %s region", argv[2]);
         return renderOtherDisc(argv[2]);
