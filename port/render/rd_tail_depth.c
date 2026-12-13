@@ -1418,6 +1418,11 @@ bool rd__tail_depth_selftest(void)
  * scale for the session (the list takes form B, the depth read-only). */
 #define L11_MAXB 12u
 
+/* 1: each arm's destination filled and drawn twice in its list, the second
+   read (l11Selftest's second run, after a mismatch: a device whose first
+   pass after a wait blends by the first output, rd_flat_hw.c fhProbe) */
+static int s_l11Twice;
+
 static bool l11Run(const TdCase *c, uint32_t ci, bool sabotage, const char **why, int *bad,
                    uint8_t got[4], uint8_t want[4], uint64_t *texels)
 {
@@ -1484,8 +1489,9 @@ static bool l11Run(const TdCase *c, uint32_t ci, bool sabotage, const char **why
     const RdMleanTex imgTex = {true, RD_TEXEL_RGBA8, 1u, (uint8_t)ICO_TEXFMT_RGBA32};
     const bool lean = rd__mlean_on();
     for (int a = 0; !*why && a < 2; a++) {
-        RhiCommandList cl =
-            rd__begin_own_frame(64u * 1024u) ? rhi_begin_commands() : (RhiCommandList){0};
+        RhiCommandList cl = rd__begin_own_frame((s_l11Twice ? 256u : 64u) * 1024u)
+                                ? rhi_begin_commands()
+                                : (RhiCommandList){0};
         if (!cl.id) {
             *why = "no command list";
             break;
@@ -1500,114 +1506,116 @@ static bool l11Run(const TdCase *c, uint32_t ci, bool sabotage, const char **why
                                            (RhiRect){0, 0, sw, sh});
             rd__transition(cl, sheet, &ss, RHI_STATE_SHADER_READ);
         }
-        rd__transition(cl, dst, &ds, RHI_STATE_COPY_DST);
-        rhi_cmd_copy_buffer_to_texture(cl, up, 0, dPitch, dst, 0, (RhiRect){0, 0, w, h});
-        rd__transition(cl, dst, &ds, RHI_STATE_RENDER_TARGET);
-        RhiRenderPassDesc p;
-        memset(&p, 0, sizeof(p));
-        p.color[0].texture = dst;
-        p.color[0].load = RHI_LOAD_LOAD;
-        p.color[0].store = RHI_STORE_STORE;
-        p.colorCount = 1;
-        if (a == 0) {
-            rd__transition(cl, depth, &dz, RHI_STATE_DEPTH_WRITE);
-            p.depth.texture = depth;
-            p.depth.depthLoad = RHI_LOAD_CLEAR;
-            p.depth.stencilLoad = RHI_LOAD_CLEAR;
-            p.depth.store = RHI_STORE_DONT_CARE;
-            p.depth.stencilStore = RHI_STORE_DONT_CARE;
-        }
-        p.width = w;
-        p.height = h;
-        rhi_cmd_begin_render_pass(cl, &p);
-        const RhiViewport vp = {0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
-        rhi_cmd_set_viewport(cl, &vp);
-        const float tx = (float)w / (float)c->gsW, ty = (float)h / (float)c->gsH;
-        const RdUniform frame =
-            rd__frame_group_ex(c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)),
-                               (float)(2048u - (c->gsH >> 1)), 1.0f / 16777216.0f, 1.0f, tx, ty);
-        const RhiSampler smp =
-            rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
-        const RhiBindGroup gi = rd__tex_group(img, smp);
-        const RhiBindGroup gs = rd__tex_group(sheet, smp);
-        RhiBinding bd[3];
-        memset(bd, 0, sizeof(bd));
-        bd[0].slot = 1;
-        bd[0].type = RHI_BIND_SAMPLED_TEXTURE;
-        bd[0].texture = g_rd.dummy;
-        bd[0].aspect = RHI_ASPECT_COLOR;
-        bd[1].slot = 1;
-        bd[1].type = RHI_BIND_SAMPLER;
-        bd[1].sampler =
-            rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
-        bd[2].slot = 2;
-        bd[2].type = RHI_BIND_SAMPLED_TEXTURE;
-        bd[2].texture = g_rd.dummy;
-        bd[2].aspect = RHI_ASPECT_COLOR;
-        const RhiBindGroup gd = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
-        if (!gi.id || !gs.id || !gd.id || !frame.group.id) {
-            *why = "no bind group";
-        }
-        /* the dim over the whole target */
-        RdDrawPass dp[4];
-        const RhiRect all = {0, 0, w, h};
-        rhi_cmd_set_scissor(cl, &all);
-        int n = *why ? 0 : tdPasses(5u, a == 0 ? 0 : 2, false, dp);
-        if (!*why && n <= 0) {
-            *why = "the screen planner gave the dim no pass";
-        }
-        rhi_cmd_set_vertex_buffer(
-            cl, 0, vb, (uint64_t)((sabotage && a == 1 ? 6u : 0u) * sizeof(IcoSpriteVertex)));
-        for (int j = 0; !*why && j < n; j++) {
-            IcoDrawCB cb;
-            tdCb(&cb, 5u, c, &dp[j]);
-            const RhiPipeline pg = rd__get_pipeline(&dp[j].key);
-            if (!pg.id) {
-                *why = "its pipelines missing";
-                break;
+        for (int rep = 0; rep < (s_l11Twice ? 2 : 1); rep++) {
+            rd__transition(cl, dst, &ds, RHI_STATE_COPY_DST);
+            rhi_cmd_copy_buffer_to_texture(cl, up, 0, dPitch, dst, 0, (RhiRect){0, 0, w, h});
+            rd__transition(cl, dst, &ds, RHI_STATE_RENDER_TARGET);
+            RhiRenderPassDesc p;
+            memset(&p, 0, sizeof(p));
+            p.color[0].texture = dst;
+            p.color[0].load = RHI_LOAD_LOAD;
+            p.color[0].store = RHI_STORE_STORE;
+            p.colorCount = 1;
+            if (a == 0) {
+                rd__transition(cl, depth, &dz, RHI_STATE_DEPTH_WRITE);
+                p.depth.texture = depth;
+                p.depth.depthLoad = RHI_LOAD_CLEAR;
+                p.depth.stencilLoad = RHI_LOAD_CLEAR;
+                p.depth.store = RHI_STORE_DONT_CARE;
+                p.depth.stencilStore = RHI_STORE_DONT_CARE;
             }
-            rd__set_pipeline(cl, pg, &dp[j].key);
-            rd__bind_uniform(cl, 0, frame);
-            rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-            rhi_cmd_set_bind_group(cl, 2, gd);
-            rhi_cmd_draw(cl, 6, 0, 1);
-        }
-        /* the menu's bands: the general modules left, the walk's keys right */
-        for (int half = 0; !*why && half < 2; half++) {
-            const RhiRect sc = {half ? (int32_t)(w / 2u) : 0, 0, half ? w - w / 2u : w / 2u, h};
-            rhi_cmd_set_scissor(cl, &sc);
-            for (uint32_t b = 0; !*why && b < nb; b++) {
-                n = rd__mlean_band_passes(b, a == 0 ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN, dp);
-                if (n <= 0) {
-                    *why = "the screen planner gave a band no pass";
+            p.width = w;
+            p.height = h;
+            rhi_cmd_begin_render_pass(cl, &p);
+            const RhiViewport vp = {0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
+            rhi_cmd_set_viewport(cl, &vp);
+            const float tx = (float)w / (float)c->gsW, ty = (float)h / (float)c->gsH;
+            const RdUniform frame = rd__frame_group_ex(
+                c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)), (float)(2048u - (c->gsH >> 1)),
+                1.0f / 16777216.0f, 1.0f, tx, ty);
+            const RhiSampler smp =
+                rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+            const RhiBindGroup gi = rd__tex_group(img, smp);
+            const RhiBindGroup gs = rd__tex_group(sheet, smp);
+            RhiBinding bd[3];
+            memset(bd, 0, sizeof(bd));
+            bd[0].slot = 1;
+            bd[0].type = RHI_BIND_SAMPLED_TEXTURE;
+            bd[0].texture = g_rd.dummy;
+            bd[0].aspect = RHI_ASPECT_COLOR;
+            bd[1].slot = 1;
+            bd[1].type = RHI_BIND_SAMPLER;
+            bd[1].sampler =
+                rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+            bd[2].slot = 2;
+            bd[2].type = RHI_BIND_SAMPLED_TEXTURE;
+            bd[2].texture = g_rd.dummy;
+            bd[2].aspect = RHI_ASPECT_COLOR;
+            const RhiBindGroup gd = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
+            if (!gi.id || !gs.id || !gd.id || !frame.group.id) {
+                *why = "no bind group";
+            }
+            /* the dim over the whole target */
+            RdDrawPass dp[4];
+            const RhiRect all = {0, 0, w, h};
+            rhi_cmd_set_scissor(cl, &all);
+            int n = *why ? 0 : tdPasses(5u, a == 0 ? 0 : 2, false, dp);
+            if (!*why && n <= 0) {
+                *why = "the screen planner gave the dim no pass";
+            }
+            rhi_cmd_set_vertex_buffer(
+                cl, 0, vb, (uint64_t)((sabotage && a == 1 ? 6u : 0u) * sizeof(IcoSpriteVertex)));
+            for (int j = 0; !*why && j < n; j++) {
+                IcoDrawCB cb;
+                tdCb(&cb, 5u, c, &dp[j]);
+                const RhiPipeline pg = rd__get_pipeline(&dp[j].key);
+                if (!pg.id) {
+                    *why = "its pipelines missing";
                     break;
                 }
-                rhi_cmd_set_vertex_buffer(cl, 0, vb,
-                                          (uint64_t)(6u * (2u + b) * sizeof(IcoSpriteVertex)));
-                for (int j = 0; !*why && j < n; j++) {
-                    IcoDrawCB cb;
-                    rd__mlean_band_cb(&cb, b, &dp[j]);
-                    RdPipeKeyInt k = dp[j].key;
-                    if (half == 1 && lean) {
-                        const int cs = rd__mlean_case(&k, &cb, &imgTex, NULL);
-                        if (cs >= 0) {
-                            k = rd__mlean_twin(&k, cs);
-                        }
-                    }
-                    const RhiPipeline pg = rd__get_pipeline(&k);
-                    if (!pg.id) {
-                        *why = "its pipelines missing";
+                rd__set_pipeline(cl, pg, &dp[j].key);
+                rd__bind_uniform(cl, 0, frame);
+                rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+                rhi_cmd_set_bind_group(cl, 2, gd);
+                rhi_cmd_draw(cl, 6, 0, 1);
+            }
+            /* the menu's bands: the general modules left, the walk's keys right */
+            for (int half = 0; !*why && half < 2; half++) {
+                const RhiRect sc = {half ? (int32_t)(w / 2u) : 0, 0, half ? w - w / 2u : w / 2u, h};
+                rhi_cmd_set_scissor(cl, &sc);
+                for (uint32_t b = 0; !*why && b < nb; b++) {
+                    n = rd__mlean_band_passes(b, a == 0 ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN, dp);
+                    if (n <= 0) {
+                        *why = "the screen planner gave a band no pass";
                         break;
                     }
-                    rd__set_pipeline(cl, pg, &k);
-                    rd__bind_uniform(cl, 0, frame);
-                    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-                    rhi_cmd_set_bind_group(cl, 2, rd__mlean_band_sheet(b) ? gs : gi);
-                    rhi_cmd_draw(cl, 6, 0, 1);
+                    rhi_cmd_set_vertex_buffer(cl, 0, vb,
+                                              (uint64_t)(6u * (2u + b) * sizeof(IcoSpriteVertex)));
+                    for (int j = 0; !*why && j < n; j++) {
+                        IcoDrawCB cb;
+                        rd__mlean_band_cb(&cb, b, &dp[j]);
+                        RdPipeKeyInt k = dp[j].key;
+                        if (half == 1 && lean) {
+                            const int cs = rd__mlean_case(&k, &cb, &imgTex, NULL);
+                            if (cs >= 0) {
+                                k = rd__mlean_twin(&k, cs);
+                            }
+                        }
+                        const RhiPipeline pg = rd__get_pipeline(&k);
+                        if (!pg.id) {
+                            *why = "its pipelines missing";
+                            break;
+                        }
+                        rd__set_pipeline(cl, pg, &k);
+                        rd__bind_uniform(cl, 0, frame);
+                        rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+                        rhi_cmd_set_bind_group(cl, 2, rd__mlean_band_sheet(b) ? gs : gi);
+                        rhi_cmd_draw(cl, 6, 0, 1);
+                    }
                 }
             }
+            rhi_cmd_end_render_pass(cl);
         }
-        rhi_cmd_end_render_pass(cl);
         rd__transition(cl, dst, &ds, RHI_STATE_COPY_SRC);
         rhi_end_commands(cl);
         rhi_submit(cl);
@@ -1675,11 +1683,44 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
         (void)l11Run(order[i], i, sabotage, &why, &bad, got, want, &texels);
     }
     const TdCase *c = order[at];
+    /* a mismatch (not the tests' sabotage): the cases again with each arm
+       drawn twice in its list and the second read.  The same then: the
+       mismatch was the list's first pass's (the Adreno 640's OpenGL ES blends
+       a first pass after a wait, without a depth, by the first output; arm 1
+       is such a pass, arm 0 has a depth), not the missing depth's: play's
+       list 11 is never a list's first pass */
+    bool twice = false;
+    if (!why && bad >= 0 && !sabotage) {
+        const char *why2 = NULL;
+        int bad2 = -1;
+        uint8_t g2[4] = {0}, w2[4] = {0};
+        uint64_t t2 = 0;
+        s_l11Twice = 1;
+        for (uint32_t i = 0; i < 2u && order[i] && !why2 && bad2 < 0; i++) {
+            (void)l11Run(order[i], i, false, &why2, &bad2, g2, w2, &t2);
+        }
+        s_l11Twice = 0;
+        twice = !why2 && bad2 < 0;
+        rd__log("tail depth: list 11's own pass without the depth: drawn once, apart at texel "
+                "%d of case %s: %02X%02X%02X%02X without the depth for %02X%02X%02X%02X with "
+                "it; each arm drawn twice and the second read: %s",
+                bad, c->name, got[0], got[1], got[2], got[3], want[0], want[1], want[2], want[3],
+                twice ? "the same at every texel (the first pass's, not the depth's)"
+                      : (why2 ? why2 : "apart again"));
+        if (!twice && !why2) {
+            rd__log("tail depth: list 11's own pass without the depth: drawn twice, apart at "
+                    "texel %d: %02X%02X%02X%02X without the depth for %02X%02X%02X%02X with it",
+                    bad2, g2[0], g2[1], g2[2], g2[3], w2[0], w2[1], w2[2], w2[3]);
+        }
+        if (twice) {
+            texels = t2;
+        }
+    }
     /* no brackets in the words: the tests read them up to the next ')' */
     if (why) {
         snprintf(s_td.l11Words, sizeof(s_td.l11Words), "not run: %s, case %s %ux%u", why, c->name,
                  c->w, c->h);
-    } else if (bad >= 0) {
+    } else if (bad >= 0 && !twice) {
         snprintf(s_td.l11Words, sizeof(s_td.l11Words),
                  "refused at texel %d, %u %u, of case %s %ux%u: %02X%02X%02X%02X without the "
                  "depth for %02X%02X%02X%02X with it%s",
@@ -1690,9 +1731,10 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
         s_td.l11Tex = 1;
         snprintf(s_td.l11Words, sizeof(s_td.l11Words),
                  "passed: %llu texels the same with and without the depth, the menu's dim and "
-                 "nine image and sheet text bands%s",
+                 "nine image and sheet text bands%s%s",
                  (unsigned long long)texels,
-                 rd__mlean_on() ? ", by the general modules and the menu lean's entries" : "");
+                 rd__mlean_on() ? ", by the general modules and the menu lean's entries" : "",
+                 twice ? ", each arm drawn twice" : "");
     }
     rd__log("tail depth: list 11's own pass without the depth: its check %s%s", s_td.l11Words,
             s_td.l11Tex == 1 ? ": textured draws at a fractional scale taken"

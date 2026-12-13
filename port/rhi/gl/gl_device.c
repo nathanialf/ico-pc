@@ -878,6 +878,7 @@ void rhi_wait_idle(void)
         return;
     }
     g_gl.counts.waitIdles++;
+    gl_fake_first_pass_idle();
     const uint64_t t0 = gl_now_ns();
     if (!g_gl.lost) {
         glf.Finish(); /* not on a device that stopped (gl_wait_sync): it may not return */
