@@ -180,34 +180,35 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
       sampler or block binding through the API: each is a layout qualifier of the text, so a changed
       binding is a changed text. A program's name is not in the key.
   - **A new build** therefore loads every program whose inputs it left alone and compiles only
-    those whose text changed or is new. Before this rule the build's commit was a sixth line of the
-    driver text and the file was named after the shader set, so every update dropped the whole
-    file: a Pixel 4 XL (Adreno 640, OpenGL ES 3.2) spent 109.88 s of a 126.4 s first start after an
-    update compiling 140 start-up shaders that the update had not changed, against 6.7 s for the
-    start after it.
+    those whose text differs or is new. The build is kept out of the key for the cost of having it
+    there: with the build's commit in the driver text, a Pixel 4 XL (Adreno 640, OpenGL ES 3.2)
+    spent 109.88 s of a 126.4 s first start after an update compiling 140 start-up shaders the
+    update had left alone, against 6.7 s for the start after it.
   - **How a stale binary is kept out**: a shader changed under the same name has another text and
-    so another key (the old entry is never asked for); a changed binding likewise; a program
-    parameter changed in the code changes the link word; a driver update changes `GL_VERSION` (the
-    file is dropped) and, where a driver updates without changing its strings, the driver's own
-    check of the binary refuses it (`glProgramBinary` leaves the link status false: the entry is
-    dropped and the program compiled from its text, the refused line); another GPU changes
-    `GL_RENDERER`. Two texts of one stage and length agreeing in both hashes by chance is the
-    remaining case, about one in 2^128 per pair.
-  - **What a build no longer uses** is dropped at a write. The file counts builds (the build
+    so another key (the old entry is never asked for); a changed binding likewise; another program
+    parameter in the code is another link word; a driver update changes `GL_VERSION` (the file is
+    dropped) and, where a driver updates without changing its strings, the driver's own check of
+    the binary is what is left (the OpenGL 4.5 and OpenGL ES 3.2 specifications, 7.5 Program
+    Binaries: a load may fail where the implementation finds a change of hardware or software
+    configuration since the binary was made): `glProgramBinary` then leaves the link status
+    false, the entry is dropped and the program compiled from its text (the refused line);
+    another GPU changes `GL_RENDERER`. Two texts of one stage and length agreeing in both hashes
+    by chance is the remaining case (`gl_bincache_key`: two 64-bit hashes).
+  - **What the builds have stopped using** is dropped at a write. The file counts builds (the build
     number, raised by one when the file loaded was written by a build of another commit text);
     each entry holds the number of the build that last loaded or made it; at each write an entry
     that neither this build nor the `GL_BINCACHE_BUILDS_KEPT` (1) before it used is dropped
     (`gl_bincache_prune`, counted in the save's line). One build is kept because a room's programs
     are made in play, long after the start's write: what the last build used and this one has not
     reached yet stays. A program's first use by a new build marks the file to be written.
-  - **The files written before this rule** (format 1, named `pipelines-<key>.glcache` or
+  - **The build-keyed files** (format 1, named `pipelines-<key>.glcache` or
     `.glescache`, one per shader set) are read once and taken over, not dropped: their entries were
     keyed by the same two hashes and length of the same final text and the stage, and every one was
     linked with the two program parameters above (`gl_bincache_link_first`; the code that made them
     set nothing else), so where their five driver lines are this driver's each entry is taken with
     that link word and is found by today's key of the same text. The old files are removed after
-    the first write of the new one. If the parameters in `k_linkParams` ever change, those entries
-    are no longer found and are dropped as unused (`rhi_gl_bincache_run` fails first to say so).
+    the first write of the new one. With other parameters in `k_linkParams` those entries are not
+    found and are dropped as unused (`rhi_gl_bincache_run` fails first to say so).
   - **Making a program** (`gl_prog_begin`, `gl_prog_end`, on whichever thread compiles: the
     compile thread, the after-the-start thread, the calling thread with the parallel poll or
     without either). With the cache on, the program of a key the file holds is made with

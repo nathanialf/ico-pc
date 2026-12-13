@@ -266,7 +266,7 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   the version, the counts, an entry's size, an entry's build number, bytes after the last entry, two
   entries of one key, a zero byte in the driver text), 2000 fuzzed files, a driver change naming
   the line that changed (the renderer, the version, the vendor, the profile), an entry of a binary
-  format no longer listed dropped, another file's entries merged, the oldest-unused eviction, the
+  format the driver does not list dropped, another file's entries merged, the oldest-unused eviction, the
   file's paths (one name whatever the shader set), the write through `.tmp` and the files of the
   name before listed.
 - `rhi_gl_bincache_run_test.c` (`rhi_gl_bincache_run`, `rhi_gles_bincache_run`): the program
