@@ -37,7 +37,9 @@
  *             segment before the game's is over: desktop at the pipeline
  *             set's last step (not before), Android at "Starting the game"
  *             (not at the pipelines' or the data's progress), a lazy start
- *             at the self-tests' end after the pipelines' skip
+ *             at the self-tests' end after the pipelines' skip; a progress
+ *             event at each progress and end; the redraw generation up by
+ *             one a request
  *   symbol    the music's speaker (start_symbol_rects): at 4:3, 16:9, 20:9,
  *             portrait and with insets, the On and Off pictures each inside
  *             the symbol box, lit cells differing (On's arcs at the right,
@@ -389,13 +391,13 @@ static void testPicture(void)
     CHECK(start_screen_picture(&g2) == NULL && g2 != g1);
 }
 
-static int s_events[4];
+static int s_events[5];
 
 static void listener(int event, int mode, void *user)
 {
     (void)mode;
     (void)user;
-    if (event >= 1 && event <= 3) {
+    if (event >= 1 && event <= 4) {
         s_events[event]++;
     }
 }
@@ -614,6 +616,19 @@ static void testGameNext(void)
     start_screen_progress(s, START_SEG_GAME, 0, 0, MS(60));
     CHECK(s_events[START_EVENT_GAME_NEXT] == 1);
 
+    /* progress events: one at each progress and end */
+    s_events[START_EVENT_PROGRESS] = 0;
+    start_screen_progress(s, START_SEG_GAME, 1, 0, MS(70));
+    start_screen_end(s, START_SEG_GAME, MS(80));
+    CHECK(s_events[START_EVENT_PROGRESS] == 2);
+    /* the redraw generation: up by one a request, any thread */
+    {
+        const unsigned g = start_screen_redraw_generation();
+
+        start_screen_request_redraw();
+        CHECK(start_screen_redraw_generation() == g + 1u);
+    }
+
     /* a lazy start: the pipelines skipped first, the self-tests after */
     s_events[START_EVENT_GAME_NEXT] = 0;
     start_screen_reset(s, START_MODE_START, k_desktop, NULL, "vulkan");
@@ -625,8 +640,118 @@ static void testGameNext(void)
     start_screen_set_listener(NULL, NULL);
 }
 
+/* the bar by a step's time: moves at every tick while the count stands
+   still, never past START_TIME_CAP of the segment, never back, and the
+   count takes it on from where it is */
+static void testTimeBar(void)
+{
+    StartScreen s;
+    double f0, f1, prev;
+    int i, still = 0;
+
+    CHECK(start_screen_time_frac(0.0, 1000.0) == 0.0);
+    CHECK(fabs(start_screen_time_frac(500.0, 1000.0) - START_TIME_LINEAR / 2.0) < 1e-12);
+    CHECK(fabs(start_screen_time_frac(1000.0, 1000.0) - START_TIME_LINEAR) < 1e-12);
+    CHECK(start_screen_time_frac(2000.0, 1000.0) > START_TIME_LINEAR);
+    CHECK(start_screen_time_frac(10000.0, 1000.0) < START_TIME_CAP);
+    CHECK(start_screen_time_frac(60000.0, 1000.0) <= START_TIME_CAP);
+    CHECK(start_screen_time_frac(1000.0, 0.0) == 0.0);
+
+    /* desktop's plan: self-tests 1 s, pipelines 8 s by default */
+    fresh();
+    start_screen_reset(&s, START_MODE_START, k_desktop, NULL, "vulkan");
+    start_screen_progress(&s, START_SEG_SELFTESTS, 0, 2, MS(0));
+    CHECK(frac(&s) == 0.0); /* no tick: the counts alone, as before */
+    start_screen_tick(&s, MS(500));
+    f0 = frac(&s);
+    CHECK(fabs(f0 - (1000.0 / 9000.0) * START_TIME_LINEAR / 2.0) < 1e-9);
+    /* 10 s of one self-test with no count (the Pixel 4 XL's VU pre-pass
+       ran 2.6 s against a 1 s weight): it moves at each 66 ms tick */
+    prev = f0;
+    for (i = 1; i <= 150; i++) {
+        start_screen_tick(&s, MS(500 + 66 * i));
+        f1 = frac(&s);
+        still += f1 <= prev;
+        prev = f1;
+    }
+    CHECK(still == 0);
+    CHECK(prev < (1000.0 / 9000.0) * START_TIME_CAP + 1e-12); /* the segment's cap */
+    /* the count arrives (one of two): the time is already past it, the bar holds */
+    start_screen_progress(&s, START_SEG_SELFTESTS, 1, 2, MS(10500));
+    CHECK(frac(&s) >= prev);
+    /* the segment's end and the next's begin: on from there */
+    start_screen_progress(&s, START_SEG_PIPELINES, 0, 100, MS(10600));
+    start_screen_tick(&s, MS(10600));
+    f0 = frac(&s);
+    CHECK(fabs(f0 - 1000.0 / 9000.0) < 1e-9);
+    /* the pipelines' count ahead of their time: the count's */
+    start_screen_progress(&s, START_SEG_PIPELINES, 50, 100, MS(10700));
+    start_screen_tick(&s, MS(10700));
+    CHECK(fabs(frac(&s) - (1000.0 + 4000.0) / 9000.0) < 1e-9);
+    CHECK(frac(&s) < 1.0);
+    start_screen_finish(&s, MS(11000));
+    CHECK(frac(&s) == 1.0);
+    CHECK(s_back == 0);
+}
+
+/* the draws' pace on a fake clock: nothing before START_DRAW_AFTER_MS, then
+   no gap over START_DRAW_EVERY_MS plus the caller's step while a fake
+   segment waits, at once on a redraw asked */
+static void testPace(void)
+{
+    StartPace p;
+    uint64_t t;
+    int draws = 0;
+
+    start_pace_reset(&p, MS(1000));
+    CHECK(!start_pace_due(&p, MS(1000), 0));
+    CHECK(!start_pace_due(&p, MS(1249), 1)); /* a quick start draws nothing */
+    CHECK(start_pace_due(&p, MS(1250), 0));
+    start_pace_drawn(&p, MS(1250));
+    CHECK(!start_pace_due(&p, MS(1300), 0));
+    CHECK(start_pace_due(&p, MS(1300), 1)); /* the toggle: at once */
+    CHECK(start_pace_due(&p, MS(1250 + 66), 0));
+
+    /* a segment waiting on workers, asked every 50 ms (the pipeline set's
+       wait) for 10 s: the gap is at most 66 ms rounded up to the next ask */
+    start_pace_reset(&p, 0);
+    start_pace_step(&p, "the pipeline set");
+    for (t = 0; t <= MS(10000); t += MS(50)) {
+        if (start_pace_due(&p, t, 0)) {
+            start_pace_drawn(&p, t);
+            draws++;
+        }
+    }
+    CHECK(p.longestNs <= MS(100));
+    CHECK(draws >= 95); /* about every 100 ms over 9.75 s */
+    CHECK(strcmp(p.longestIn, "the pipeline set") == 0);
+    /* asked every 10 ms: within 70 ms */
+    start_pace_reset(&p, 0);
+    for (t = 0; t <= MS(5000); t += MS(10)) {
+        if (start_pace_due(&p, t, 0)) {
+            start_pace_drawn(&p, t);
+        }
+    }
+    CHECK(p.longestNs <= MS(70));
+    /* a step of 2 s with no chance to draw: the longest gap names it */
+    start_pace_step(&p, "a blocking call");
+    start_pace_drawn(&p, MS(7000));
+    CHECK(p.longestNs >= MS(1990));
+    CHECK(strcmp(p.longestIn, "a blocking call") == 0);
+
+    /* the redraw request (any thread): taken once */
+    CHECK(start_screen_take_redraw() == 0);
+    start_screen_request_redraw();
+    CHECK(start_screen_redraw_asked() == 1);
+    CHECK(start_screen_take_redraw() == 1);
+    CHECK(start_screen_take_redraw() == 0);
+    CHECK(start_screen_redraw_asked() == 0);
+}
+
 int main(void)
 {
+    testTimeBar();
+    testPace();
     testGameNext();
     testFade();
     testMaths();

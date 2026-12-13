@@ -39,11 +39,12 @@
  *    the worker closes the stream once the fade has played;
  *  - host_loop.c calls start_music_release_for_game right before the
  *    game's own audio starts (ico_audio_host_init): by then the stream is
- *    normally closed and the release only joins the worker and lets SDL's
- *    audio go.  A fade still playing is cut (start_music_state_cut): what
- *    is queued is dropped and replaced by START_MUSIC_CUT_MS of the same
- *    sound ramped to silence, so the release waits that long, not the
- *    fade's length.
+ *    normally closed and the release only joins the ended worker and lets
+ *    SDL's audio go.  A fade still playing is cut (start_music_state_cut):
+ *    the worker drops what is queued and puts START_MUSIC_CUT_MS of the
+ *    same sound ramped to silence, then closes the stream and ends; the
+ *    release does not wait for it (the worker is joined at the screen's
+ *    hidden event or the window's close).
  */
 #ifndef ICO_PORT_AUDIO_START_MUSIC_H
 #define ICO_PORT_AUDIO_START_MUSIC_H
@@ -72,11 +73,6 @@ extern "C" {
 #define START_MUSIC_FADE_OUT_MS 300.0
 /* the ramp to silence of a fade cut short by the release */
 #define START_MUSIC_CUT_MS 5.0
-/* how long start_music_release_for_game waits at most for the music's
-   reader to end (a cut takes START_MUSIC_CUT_MS and the device's pull; a
-   disc read or a device open that hangs is not waited for: the reader is
-   left behind, silent) */
-#define START_MUSIC_RELEASE_WAIT_MS 100.0
 
 /* --- the track ------------------------------------------------------------- */
 #define START_MUSIC_RECORD_BYTES 0x40
@@ -187,10 +183,9 @@ int start_music_state_symbol(const StartMusicState *s);
 
 /* --- the program's hook -------------------------------------------------------- */
 /* Called by host_loop.c right before ico_audio_host_init: the music, if
-   any, silent (a fade still playing cut to START_MUSIC_CUT_MS), its stream
-   closed and its device released before it returns (at most
-   START_MUSIC_RELEASE_WAIT_MS); the time it took logged.  Nothing without
-   the program's side (headless builds, tests). */
+   any, made silent (a fade still playing cut to START_MUSIC_CUT_MS by its
+   worker) without waiting for anything; the time it took logged.  Nothing
+   without the program's side (headless builds, tests). */
 void start_music_release_for_game(void);
 void start_music_set_release_hook(void (*fn)(void));
 

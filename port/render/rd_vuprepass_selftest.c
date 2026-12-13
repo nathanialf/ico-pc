@@ -908,7 +908,8 @@ static void attemptTest(RdCheckId id, const char *name, void (*test)(RdTargetRec
         return;
     }
     s_attemptTest = name;
-    rd__check_begin(id); /* its place in the start-up checks' order (rd_start_checks.h) */
+    rd__start_pulse(name); /* the window's screen between two (rd.h rd_set_start_pulse_fn) */
+    rd__check_begin(id);   /* its place in the start-up checks' order (rd_start_checks.h) */
     test(t);
     rd__check_end(id);
     s_attemptTest = NULL;
@@ -982,6 +983,7 @@ bool rd_vuprepass_selftest(void)
         return true;
     }
     readSabotage();
+    rd__start_pulse("the VU pre-pass's");
     rd__check_begin(RD_CHECK_VU_PREPASS);
     const double t0 = rd__now_ms();
     Verdict v;
@@ -1095,6 +1097,7 @@ bool rd_vuprepass_selftest(void)
        attempt held off in its replays as in play's self-tests */
     /* the lean entries' two-way line (rd_vu_lean.h): the native draw's check
        drawn without and with their modules made, before its own run */
+    rd__start_pulse("the lean entries' two-way");
     rd__check_begin(RD_CHECK_VL_TWOWAY);
     rd__vl_twoway(t);
     rd__check_end(RD_CHECK_VL_TWOWAY);

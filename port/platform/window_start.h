@@ -56,8 +56,23 @@ void window_start_change_close(void);
    stop" joins the lines when there are other lines. */
 void window_start_view(StartView *v, struct SDL_Window *w, const char *title, const char *phase,
                        int pct, int allowCancel, const char *note0, const char *note1);
-/* after a draw of the view: the screen's first draw makes the shown event */
+/* after a draw of the view: the screen's first draw makes the shown event;
+   the draws' pace (start_screen.h StartPace) takes it, and a redraw asked
+   is taken */
 void window_start_drawn(void);
+
+/* Whether a draw is due now on the screen in force (start_screen.h
+   start_pace_due: after START_DRAW_AFTER_MS, then every
+   START_DRAW_EVERY_MS or at once when a redraw was asked).  With no screen
+   open (the loss bisect's) the same rule from the first ask.  The callers
+   are the places the main thread can draw (window_host.c start_pulse and
+   the pipeline set's wait). */
+int window_start_due(void);
+/* whether a start or change screen is open (the screen in force) */
+int window_start_shown_screen(void);
+/* the step the start is in now (the start's line names the one the
+   longest gap between two draws fell in) */
+void window_start_step(const char *step);
 
 #ifdef __cplusplus
 }

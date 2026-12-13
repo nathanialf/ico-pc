@@ -127,8 +127,9 @@ typedef struct StartScreen {
     int fromRecord; /* the weights came from a record */
     int drawn;      /* draws so far */
     int finished;
-    char title[64]; /* a change's title line ("Changing the display") */
-    int gameNext;   /* START_EVENT_GAME_NEXT sent for this screen */
+    char title[64];   /* a change's title line ("Changing the display") */
+    int gameNext;     /* START_EVENT_GAME_NEXT sent for this screen */
+    uint64_t clockNs; /* the draw's time (start_screen_tick): 0, the counts alone */
 } StartScreen;
 
 /* Opens s for one start or change: every segment of planMask (1 << seg)
@@ -152,8 +153,20 @@ void start_screen_end(StartScreen *s, int seg, uint64_t nowNs);
    out of the plan, the bar re-based forward */
 void start_screen_skip(StartScreen *s, int seg);
 /* the fraction to show, 0..1: never smaller than the one before, 1 only
-   once every planned segment has ended */
+   once every planned segment has ended.  After start_screen_tick, a begun
+   segment's own fraction is the larger of its count's and its time's: its
+   elapsed time against its weight, START_TIME_LINEAR of the segment at the
+   weight, then on towards START_TIME_CAP and never to its end (the bar
+   moves at every draw while a step runs; the real progress or the end
+   takes it on from there).  The data segment's first-start phases keep
+   their own percentages. */
 double start_screen_fraction(StartScreen *s);
+#define START_TIME_LINEAR 0.80
+#define START_TIME_CAP 0.95
+/* the time the next fractions are taken at (each draw's; 0: none) */
+void start_screen_tick(StartScreen *s, uint64_t nowNs);
+/* a segment's own fraction by its time alone: elapsedMs against weightMs */
+double start_screen_time_frac(double elapsedMs, double weightMs);
 /* the start's end: every open segment ended at nowNs; the fraction is 1 */
 void start_screen_finish(StartScreen *s, uint64_t nowNs);
 /* the times of this start into rec (the record rule above: kept from
@@ -183,7 +196,11 @@ void start_screen_set_change_open(int open);
 typedef enum StartEvent {
     START_EVENT_SHOWN = 1,
     START_EVENT_HIDDEN = 2,
-    START_EVENT_GAME_NEXT = 3
+    START_EVENT_GAME_NEXT = 3,
+    /* a segment's progress or end (start_screen_progress, _end): the main
+       thread is between two pieces of the start's work (the music writes
+       its setting there, between the draws) */
+    START_EVENT_PROGRESS = 4
 } StartEvent;
 
 typedef void (*StartListenerFn)(int event, int mode, void *user);
@@ -323,7 +340,10 @@ typedef struct StartSymbol {
 typedef void (*StartSymbolFn)(StartSymbol *out, void *user);
 /* the symbol's source (NULL: none).  Main thread. */
 void start_screen_set_symbol_source(StartSymbolFn fn, void *user);
-/* the symbol for this draw (zeroed: not shown).  Main thread. */
+/* the symbol for this draw (zeroed: not shown).  Any thread with the
+   music's source (start_music_host.c: its On/Off and toggle time are
+   atomics the event filter sets; its own polling only when called on the
+   main thread). */
 void start_screen_symbol(StartSymbol *out);
 /* the brightness ms after a toggle (START_SYMBOL_DIM after
    START_SYMBOL_BRIGHT_MS, full at 0; a negative time: dim) */
@@ -342,6 +362,42 @@ int start_screen_symbol_hit(const StartLayout *L, double x, double y);
    and the cone, and a slash from the top left to the bottom right as a
    staircase of overlapping squares.  The count (written up to max). */
 int start_symbol_rects(const StartRectI *box, int on, StartRect *out, int max);
+
+/* --- the draws' pace -------------------------------------------------------
+ * Wherever the main thread can draw during a start or a change (the
+ * pipeline set's waits about every 50 ms, between two self-tests, between
+ * the start's steps), it asks start_pace_due: the first draw once the
+ * screen has been open START_DRAW_AFTER_MS (a quick start draws nothing),
+ * then one every START_DRAW_EVERY_MS, and at once when a redraw was asked
+ * (start_screen_request_redraw: the music's toggle).  The longest gap
+ * between two draws and the step it fell in are kept for the start's line.
+ * Pure: the caller's clock. */
+#define START_DRAW_AFTER_MS 250.0
+#define START_DRAW_EVERY_MS 66.0
+
+typedef struct StartPace {
+    uint64_t openNs; /* the screen opened */
+    uint64_t lastNs; /* the last draw (0: none yet) */
+    int draws;
+    uint64_t longestNs; /* the longest gap between two draws */
+    char longestIn[64]; /* the step running when it ended ("" none named) */
+    char step[64];      /* the step running now */
+} StartPace;
+
+void start_pace_reset(StartPace *p, uint64_t nowNs);
+/* the step now running (NULL or "": unnamed) */
+void start_pace_step(StartPace *p, const char *step);
+/* whether a draw is due at nowNs (asked: a redraw was asked) */
+int start_pace_due(const StartPace *p, uint64_t nowNs, int asked);
+/* a draw was made at nowNs */
+void start_pace_drawn(StartPace *p, uint64_t nowNs);
+
+/* From any thread: the screen drawn again at the next chance (the
+   symbol's state changed).  The drawer takes it (start_screen_take_redraw:
+   1 once a request, then 0). */
+void start_screen_request_redraw(void);
+int start_screen_redraw_asked(void);
+int start_screen_take_redraw(void);
 
 /* --- the fade from the word to the picture ---------------------------------- */
 /* The picture's weight over START_PICTURE_FADE_NS from the first draw that
@@ -365,6 +421,15 @@ typedef struct StartFade {
    or replacing a picture shown whole, shows at once.  A drawer that has no
    clock passes nowNs 0: no fade. */
 double start_screen_fade(StartFade *f, int havePic, uint32_t gen, uint64_t nowNs);
+
+/* --- a picture asked for from any thread ------------------------------------ */
+/* Something on the screen changed outside the drawers' own state (the
+   music's symbol toggled on the event filter's thread, which may be
+   Android's UI thread while the main thread is busy): the generation goes
+   up.  A drawer's rule draws as soon as it can when the generation differs
+   from the one it drew last (start_screen_redraw_generation at its draw).
+   Both any thread (an atomic). */
+unsigned start_screen_redraw_generation(void);
 
 #ifdef __cplusplus
 }
