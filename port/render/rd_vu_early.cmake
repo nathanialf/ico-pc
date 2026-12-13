@@ -14,7 +14,8 @@
 # ICO_RD_VU_EARLY=1 against =0: the pictures byte for byte, passes through the twins above 0 over
 # the list with dual-source blending (the path ran), none without it; rd_vu_early_selftest
 # (MODE=selftest): both units =held under --game-selftests, the twins' self-test passed, the same
-# bytes; rd_vu_early_sabotage (MODE=sabotage): refused, nothing through the twins, the same bytes.
+# bytes; rd_vu_early_sabotage (MODE=sabotage): refused, nothing through the twins, the same bytes
+# (those two on the list's first fixture alone).
 # No device: SKIP.
 target_sources(ico_render PRIVATE rd_vu_early.c)
 

@@ -11,12 +11,13 @@
 # without the self-test; both --repeat 2, =1's pipelines made at the second replay's start): the
 # pictures byte for byte, B's stats line "N premultiplied passes through the early twins" with N
 # above 0 over the list with dual-source blending (the path ran; each fixture's count printed),
-# A's 0, 0 without it.  MODE=selftest: B under --game-selftests with ICO_RD_VU_PM=held and
+# A's 0, 0 without it.  MODE=selftest: B under --game-selftests (of the table's checks the twins'
+# alone, ICO_RD_CHECKS_ONLY) with ICO_RD_VU_PM=held and
 # ICO_RD_VU_EARLY=held: the twins' self-test passed ("vu early: ... on (self-test passed"), its
-# passes naming a lean twin on at least one fixture, A's bytes (the play replay's own passes not
+# passes naming a lean twin, A's bytes (the play replay's own passes not
 # required: its pipelines are made in the background, not waited for).  MODE=sabotage: the same
 # with ICO_RD_VU_EARLY=sabotage: refused ("off for the run (self-test failed"), no pass through
-# the twins, A's bytes.
+# the twins, A's bytes.  Those two modes on the list's first fixture alone.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> -DMODE=<mode>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -24,6 +25,15 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+# MODE=selftest and MODE=sabotage on the list's first fixture alone: the twins' self-test draws
+# its own frame, the same verdict on every fixture (each run pays every start-up check); the
+# pictures of every fixture are MODE=ab's
+if(NOT MODE STREQUAL "ab")
+  list(GET names 0 names)
+endif()
+# and of the table's start-up checks the twins' alone (ICO_RD_CHECKS_ONLY): its inputs are the lean,
+# premultiplied and native draw units, whose checks are bracketed and run whatever it names
+set(only "ICO_RD_CHECKS_ONLY=vu early")
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --stats)
 set(failures 0)
 set(first TRUE)
@@ -52,10 +62,10 @@ foreach(name IN LISTS names)
           set(extra --repeat 2)
         endif()
       elseif(MODE STREQUAL "selftest")
-        set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=held)
+        set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=held ${only})
         set(extra --game-selftests)
       elseif(MODE STREQUAL "sabotage")
-        set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=sabotage)
+        set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=sabotage ${only})
         set(extra --game-selftests)
       else()
         set(sw ICO_RD_VU_LEAN=1 ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=1)

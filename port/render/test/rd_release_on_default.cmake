@@ -5,8 +5,10 @@
 # held to their build's default in whatever build runs it (a release's or a release candidate's:
 # the default is 1 in both), on one committed frame with no art (-DFIXTURE,
 # docs/port/TESTING_FIXTURES.md), rd_replay_tool --game-selftests (the game's start-up checks in
-# its order: the five checks are the table's last ones and read the earlier units' verdicts, so
-# every check runs in that arm), at a 960x672 window, full height:
+# its order; the default arm's checks the five and the units their frames draw through, by
+# ICO_RD_CHECKS_ONLY: the shadow count, the volumes' entry and the menu's entries with the two
+# checks that run them; the VU entries' checks are bracketed and always run), at a 640x448 window,
+# full height:
 #   default  no word of the five set: each unit's first ask names "the build's default, on in a
 #            release" (held until its self-test passes) and each self-test passed ("on (self-test
 #            passed"): the check ran on the device and the unit is on;
@@ -14,16 +16,15 @@
 #            ICO_RD_DEPTH_ALONE=0 ICO_RD_TAIL_DEPTH=0), the five checks alone
 #            (ICO_RD_CHECKS_ONLY): each unit's state line off by its word, no self-test passed.
 # The A/B of each unit's picture is its own test (rd_vu_early_ab, rd_shadow_rects_ab,
-# rd_date_area_ab, rd_depth_alone_ab, rd_tail_depth_ab).  About 19 s on lavapipe with the
-# validation layer: the zero arm, and a run equal to the default arm's (the five words asked by
-# hand) 13.8 s, both measured on a release build without this change.  No device: SKIP (77).
+# rd_date_area_ab, rd_depth_alone_ab, rd_tail_depth_ab).  Its run time on lavapipe with the
+# validation layer is in tools/ci_costs.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<name> -DOUT=<a folder>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
 rd_fixture_expand(${FIXTURE} "${OUT}/fixtures" dump)
-set(args --enhanced --resolution 960x672 --full-height --present 960x672 --game-selftests)
+set(args --enhanced --resolution 640x448 --full-height --present 640x448 --game-selftests)
 set(words ICO_RD_VU_EARLY ICO_RD_SHADOW_RECTS ICO_RD_DATE_AREA ICO_RD_DEPTH_ALONE ICO_RD_TAIL_DEPTH)
 set(names "vu early" "shadow rects" "date area" "depth alone" "tail depth")
 set(unset "")
@@ -33,7 +34,10 @@ foreach(w IN LISTS words)
   list(APPEND zero ${w}=0)
 endforeach()
 set(only "ICO_RD_CHECKS_ONLY=depth alone,tail depth,vu early,shadow rects,date area")
-set(env_default ${unset})
+# the default arm's checks: the five and those whose units their frames draw through (the shadow
+# count and the volumes' entry, the menu's entries through the two checks that run them); the
+# VU entries' checks are bracketed and run whatever it names
+set(env_default ${unset} "ICO_RD_CHECKS_ONLY=shadow count,shadow volumes,crack fill swap,lamps,menu lean,depth alone,tail depth,vu early,shadow rects,date area")
 set(env_zero ${zero} "${only}")
 foreach(arm default zero)
   set(dir "${OUT}/${FIXTURE}-${arm}")
