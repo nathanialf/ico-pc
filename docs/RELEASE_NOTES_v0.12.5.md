@@ -6,6 +6,7 @@
 
 - Soft music from the game plays on the start-up screen while the game gets ready. The speaker at the top right turns it off or on (tap or click it, or press any button or the M key), as does Options > Audio > Music while the game prepares.
 - The frame rate counter (Options > Display) now has the menus' dark outline around its numbers, so it stays readable over light parts of the picture.
+- A tidier pause menu: the journey's lines (play time, area, difficulty, then deaths and the other counts) no longer sit in a dark box. They are written in the menu's own lettering beside the menu, the names dim and the values bright.
 
 ## Fixed
 
@@ -16,7 +17,6 @@
 - The Wii Classic Controller pictures now show its L and R as pressed triggers, since that controller's L and R buttons only press at the end of the pull (pictures by MesaBlack).
 - The Dreamcast pictures now show its shoulder buttons as C, Z, L and R, and its D button on Select, on the touch screen and in photo mode (pictures by MesaBlack).
 - The Ouya pictures now show its shoulder buttons, triggers and stick presses with the same pictures as the Xbox controller, which has the same layout (pictures by MesaBlack).
-- The pause menu's journey lines (play time, deaths and the rest) are written without the menu text's outline, over their dark panel.
 - The touch screen buttons keep the game's button pictures while a room or menu loads and show them from the moment the game starts, instead of the buttons' names. The names still show on the first start after installing or updating, until the title, and with a texture pack that replaces those pictures.
 - Android save states made with v0.12.4 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - On a phone's first start, the words under ICO are shorter and drawn in white menu lettering, so they can be read at a glance beside the file picker; the list of discs the game plays stays in the message shown when no disc image is chosen.

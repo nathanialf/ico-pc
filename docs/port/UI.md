@@ -943,8 +943,8 @@ once-a-run `ui: the menu text pages are full` (`ui_menu_font_fallbacks`,
 The inks (`UiMenuTextInk`): light letters with the dark rim (the menu rows; the port's text has
 the full rim, except a port row lettered as a game row: `lt_ext_set_rim_of` gives it that row's
 rim on the running disc's sheet in the sheet language, in both passes, as the pause menu's rows take
-Options', and a row given a rim of its own: `lt_ext_set_rim` names it, `UI_RIM_NONE` for the pause
-menu's journey lines, and wins over `lt_ext_set_rim_of`), and dark, plain and grey letters without one (the white panel's prompts, the
+Options', and a row given a rim of its own: `lt_ext_set_rim` names it (`UI_RIM_NONE`: the light
+letters without an outline; no row asks for it now) and wins over `lt_ext_set_rim_of`), and dark, plain and grey letters without one (the white panel's prompts, the
 save screens' play time and slot numbers). The light ink's rim level and fill are per sheet
 language (`kSheetInk`, `ui_menu_sheet_ink`: the European disc's five the outline's grey 100 and the
 sheets' white 255, `menu_look` pinning both, and `UI_SHEET_JA`, the Japanese disc's, measured by `menu_look_jpn` on the pause and
@@ -1930,20 +1930,24 @@ stepped: chosen when the journey began`).
   count; `ui__diff_line_text`) and ", Permadeath" (`UI_STR_DIFF_WORD_PERMADEATH`). New Game+, Mirror mode, the
   achievements count and the assists are not lines here (the Customize view and the Achievements page
   show them).
-  Every label and value is drawn in the light ink without the menu outline
-  (`lt_ext_set_rim(row, UI_RIM_NONE)` in `buildStats`): the lines sit on their own backdrop (black
-  at alpha 0x50 behind x 292 to 618), which sets the letters off. Without a rim the menu text
-  draws them in its plain style (`menu_font.c` `classOf`: the plain pages, the same in every
-  language, fill 255 times the row's colour), so the letters keep the rows' colour (on the
-  European disc's sheets the light ink's fill is 255 too; the Japanese, Korean and Asian sheets'
-  252, 253 and 251, about 1 % darker than these lines). The plain pages are a class of their own
-  (`MF_PLAIN`, shared with the dark and grey inks), so the lines take no room from the light
-  pages and changing the language restyles none of theirs. `settings` (`testPauseStats`) checks
-  every line's label and value has `UI_RIM_NONE` and Photo mode and Achievements keep an outline;
-  `settings_render` (`statsHaloCheck`) measures the presented 1080p pause menu in English and
-  French: no pixel of the block darker than its backdrop and at most 1.5 pixels between the
-  backdrop's grey and the letters' per letter pixel (0.70 measured without the outline, 2.96 with
-  the full rim).
+  Nothing is drawn behind the lines. Every label and value is the menus' own lettering with its
+  outline (the port's full rim, `UI_RIM_FULL`), the labels in the menus' dim tone
+  (`lt_ext_set_dim`: the colour at half, as a row the cursor is not on) and the values bright.
+  The block ends at x 594, the menu's left margin mirrored (the pause rows' letters start at x 46),
+  and is as wide as its widest line (label, 14 at least, value; the play time measured as
+  `00:00:00` so the block does not move while the clock runs), never wider than x 300 to 594: the
+  labels share one left edge and the values one right edge, and a label too long for what is
+  left of the widest block is set smaller by the row's fit (down to 60 %), never the value. The
+  first line is centred on Options' word (5 field lines under its row's top), then one line every
+  12 field lines: the play time, the area and the difficulty, then 4 lines more and the counts
+  (deaths, captures, saves, enemies). `s_statBack`, the panel the lines once had, stays as a
+  variable without a row. `settings` (`testPauseStats`) checks every line's rim and tone, the
+  shared edges, the order, the place under Options and that every label's box ends before its
+  value in each language; `settings_render` (`statsReadCheck`) draws the pause menu at 1080p over
+  black and over white in English and French and measures the block: over black seven bands of
+  letters apart (their fill, not their outline), each with 300 or more light pixels; over white
+  as many dark ones in each band (the outline round the white values, the dim labels); and 16 px
+  or more without ink between a label and its value.
 - The journey events (`ui__diff_listen`, called by `ui_settings_install`): the difficulty listener
   (`ico_difficulty_set_listener`) raises one pop-up, for `ICO_DIFF_EV_REFUSED` ("This journey has
   ended.", `UI_STR_DIFF_TOAST_ENDED`): difficulty_file.c raises it through `ico_difficulty_notify` at
