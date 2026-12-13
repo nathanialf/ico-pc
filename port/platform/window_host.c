@@ -914,6 +914,8 @@ static void window_pixel_size(int w, int h)
     touch_layout_update();
 }
 
+static unsigned int window_start_frame(unsigned int gsH, int w, int h, const char *when);
+
 /* Android: the window's pixel size read again after the
    renderer opened and at the first pump.  The window is made before the
    system bars are hidden and the turn to landscape is done, and SDL's size
@@ -2079,10 +2081,11 @@ static void window_sdl_end(int audioLeft)
     }
 }
 
-int ico_window_open(unsigned int gsW, unsigned int gsH)
+int ico_window_open(unsigned int gsH)
 {
     RdSettings rs;
     int w = 0, h = 0;
+    unsigned int gsW = ICO_FRAME_BASE_W; /* window_start_frame's, once the window's size is known */
     const uint64_t openNs = SDL_GetTicksNS(); /* the last start-up step's time */
 
     ico_cdvd_host_set_windowed(1);
@@ -2336,6 +2339,9 @@ open_window:
     window_diag179_video(w, h); /* the test build's settings for its answers, in memory */
 #endif
     video_settings(&rs, w, h);
+    /* the renderer at the game's first frame, so its start-up checks are
+       play's (window_start_frame) */
+    gsW = window_start_frame(gsH, w, h, "at the window's size");
 #ifdef __ANDROID__
     /* the player's graphics driver (Options > Graphics
        driver), or the phone's own; one that does not start falls back to
@@ -2623,8 +2629,18 @@ open_window:
     /* a size the window reached while the renderer opened: its targets made
        at it before the start-up checks (rd_begin_frame applies it) */
     if (window_size_recheck("before the start-up checks")) {
+        int nw = 0, nh = 0;
+
         rd_begin_frame();
         rd_discard_frame();
+        /* aspect "auto" follows the window: the frame the game will make
+           at this size, before any check has run */
+        SDL_GetWindowSizeInPixels(s_window, &nw, &nh);
+        const unsigned int fw = window_start_frame(gsH, nw, nh, "at the window's new size");
+        if (fw != gsW) {
+            gsW = fw;
+            rd_reset_scene(gsW, gsH);
+        }
     }
     const char *devCareful = rhi_limits() != NULL ? rhi_limits()->carefulPipelines : NULL;
     window_pipeline_skip(s_window, cfgName);
@@ -5621,4 +5637,29 @@ static void shortcut_dispatch(void)
             break;
         }
     }
+}
+
+/* The frame the renderer is made at, before its start-up checks: the game's
+   first, as its own latch will make it at the first step (GsBase.c
+   gsbHostFrameLatch through ico_video_frame, the function called here): as
+   wide as the display options ask at the window's settled size (aspect
+   "auto" follows it) and gsH lines high (main_host.c open_window:
+   ico_start_frame_height).  The checks whose verdict holds at one SCENE
+   size alone (rd_fog_path.c kSceneRerun) then run once, at play's size,
+   and the game's first step runs none again; the renderer says which at
+   that step ("rd: start-up checks: SCENE ... none runs again").  A frame
+   the game makes otherwise (a disc named only by its mount with another
+   video mode, a size the window takes later) is a new SCENE size as any
+   other.  The width in GS pixels. */
+static unsigned int window_start_frame(unsigned int gsH, int w, int h, const char *when)
+{
+    IcoFrame f;
+
+    ico_video_frame(&f, (int)gsH);
+    fprintf(stderr,
+            "window: start: the renderer's frame is the game's first, %dx%d GS pixels (aspect "
+            "%.3f, the exact width %.2f, %s %dx%d pixels): the start-up checks run at the size "
+            "play has\n",
+            f.w, f.h, (double)f.aspect, (double)f.wExact, when, w, h);
+    return (unsigned int)f.w;
 }

@@ -319,3 +319,11 @@ void ico_sysconf_host_prime(void)
             "language %d, Japanese %s\n",
             lang, ja ? "yes" : "no");
 }
+
+int ico_start_frame_height(const struct IcoRegionInfo *disc)
+{
+    if (disc != NULL && disc->fixed_60hz) {
+        return 448;
+    }
+    return ico_sysconf_video_mode() == 1 ? 512 : 448;
+}

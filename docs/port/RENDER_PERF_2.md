@@ -2050,6 +2050,13 @@ scale, a property of the device, or off in a release. `tools/check_scene_rerun.p
 (`scene_rerun_gate`) fails a check of the table that reads SCENE's target and is neither in that
 list nor in the gate's own list of reasons.
 
+The start's own round is at play's SCENE size: the window makes the renderer at the game's first
+frame ([DISPLAY.md](DISPLAY.md#the-frame-at-start)), so the game's first step finds SCENE at the
+size the checks ran at and runs none again
+(`rd: start-up checks: SCENE made again at 3042x1440 texels for 816x448 GS pixels, the size they ran at: none runs again`,
+also at a save state's load, which makes the targets again). A round of re-runs is then a real
+change of the size alone.
+
 A check's replays are not play's: while another unit's check runs (`rd__checks_quiet`, the
 innermost check open), the motion blur's axis table, the lean paste and motion blur entries and
 the untextured screen draws' entry count nothing and spend none of their "reported once" lines, so

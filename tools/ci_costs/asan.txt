@@ -1113,6 +1113,8 @@ rd_sstr_own_run_ab 74.60  # estimate: the local lavapipe run's 83.16 s times thi
 rd_sstr_own_run_sabotage 19.61  # estimate: the local lavapipe run's 21.86 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 729.23
 rd_start_checks 0.10  # estimate: STARTSIZE, never run: the registry without a device, its lines read back from a file
 rd_start_checks_order 229.90  # estimate: 96.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_start_frame 37.05  # estimate: 15.5 s local (SCENESIZE, lavapipe, the start's checks and one latch) x 2.39
+rd_start_frame_base 37.05  # estimate: 15.5 s local (SCENESIZE, lavapipe, the start's checks and one latch) x 2.39
 rd_state 1.01
 rd_state_gl 0.94
 rd_stencil_ab 64.46  # estimate: 960.00 x 47/700, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")

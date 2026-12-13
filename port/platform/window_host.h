@@ -8,7 +8,11 @@
  * allows.
  * main_host.c drives it; the headless build (ICO_HEADLESS) leaves it out.
  *
- *   ico_window_open(gsW, gsH)   SDL video, the window, rd_init; 0, or -1
+ *   ico_window_open(gsH)        SDL video, the window, rd_init at the
+ *                               game's first frame (gsH lines high, as
+ *                               wide as the display options ask at the
+ *                               window's size: the start-up checks run at
+ *                               play's SCENE size); 0, or -1
  *                               with the reason logged (Android: -2 when
  *                               no driver started and the player chose
  *                               Quit in the box that offered one; -3
@@ -53,7 +57,7 @@
 #ifndef ICO_PLATFORM_WINDOW_HOST_H
 #define ICO_PLATFORM_WINDOW_HOST_H
 
-int ico_window_open(unsigned int gsW, unsigned int gsH);
+int ico_window_open(unsigned int gsH);
 int ico_window_pump(void);
 void ico_window_pace(int hz);
 void ico_window_close(void);

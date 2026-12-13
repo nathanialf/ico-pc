@@ -10,6 +10,7 @@
 ## Fixed
 
 - The game runs a little faster on phones at the title and in shadowed scenes.
+- The start is shorter and the start-up screen no longer freezes just before the game appears: some of the graphics checks made at start were made a second time there (about three seconds on a Pixel 4 XL's first start, one second on its later starts).
 - The game starts faster after its first start on a device: the graphics checks it makes at start are kept and not made again until the game, the graphics driver or the graphics settings they depend on change.
 - The Wii Classic Controller pictures now show its L and R as pressed triggers, since that controller's L and R buttons only press at the end of the pull (pictures by MesaBlack).
 - The Dreamcast pictures now show its shoulder buttons as C, Z, L and R, and its D button on Select, on the touch screen and in photo mode (pictures by MesaBlack).

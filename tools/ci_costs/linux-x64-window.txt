@@ -1120,6 +1120,8 @@ rd_sstr_own_run_ab 45.63  # estimate: the local lavapipe run's 83.16 s times thi
 rd_sstr_own_run_sabotage 11.99  # estimate: the local lavapipe run's 21.86 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 542.85
 rd_start_checks 0.00
 rd_start_checks_order 196.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 1.96
+rd_start_frame 30.38  # estimate: 15.5 s local (SCENESIZE, lavapipe, the start's checks and one latch) x 1.96
+rd_start_frame_base 30.38  # estimate: 15.5 s local (SCENESIZE, lavapipe, the start's checks and one latch) x 1.96
 rd_state 0.08
 rd_state_gl 0.09
 rd_stencil_ab 15.80  # estimate: 235.31 x 47/700, the short form's local time against the one before (docs/port/TESTING.md "The fixture A/B tests' short forms")

@@ -458,6 +458,7 @@ static struct {
     uint32_t roundOrder; /* this round's checks out of order */
     Pair pairs[PAIRS_MAX];
     int npairs;
+    uint32_t begunAll; /* checks begun since rd__checks_init, every round's (rd__checks_begun) */
 } s_c;
 
 static int unitOf(int check)
@@ -626,6 +627,7 @@ void rd__check_begin(RdCheckId id)
     }
     s_c.last = (int)id;
     s_c.began[id] = true;
+    s_c.begunAll++;
     sceneSize(&s_c.tw[id], &s_c.th[id]);
     if (s_c.depth < DEPTH_MAX) {
         s_c.stack[s_c.depth] = (int)id;
@@ -1047,4 +1049,12 @@ bool rd__checks_idle(void)
     const bool idle = s_c.depth == 0;
     unlock();
     return idle;
+}
+
+uint32_t rd__checks_begun(void)
+{
+    lock();
+    const uint32_t n = s_c.begunAll;
+    unlock();
+    return n;
 }
