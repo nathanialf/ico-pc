@@ -5,7 +5,8 @@
  *     each beginning "tryrev:" (ROWS=tryrev) or, this release's, "v124:"
  *     (ROWS=v124), or the next release's "v125:", and saying "(priced" (the
  *     v125 bounds "(a bound, priced") or, the exact rows alone (the fog by
- *     the depth test on and off), "(exact)", none past them;
+ *     the depth test on and off, the flat entry over a refused self-test),
+ *     "(exact)", none past them;
  *   the fog's flat tint (TINT): list 4 under the fog's effect, untextured,
  *     sprites over the full frame; another list, effect, texturing,
  *     primitive or space not the tint; not skipped without its row;
@@ -28,13 +29,16 @@
  *     blending); the passes' rule (split 2 with its blend on taken out, the
  *     rest in order) and the gate (no replay in list 2: nothing taken, no
  *     command skipped); the frame rate counter's rows offered only with a
- *     drawer, the form in force by row, counted only under its row.
+ *     drawer, the form in force by row, counted only under its row; the
+ *     flat entry's row over a refused self-test not offered where none
+ *     failed, exact, in force by the switch, its draws counted under it.
  * Exits 1 on the first failure, naming it. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "rd_replay.h" /* RD_PERF_POST_* */
+#include "rd_flat_hw.h"
 #include "rd_try_rows.h"
 #include "rd_vtx_price.h"
 #include "shader_consts.h"
@@ -182,6 +186,24 @@ static void v125Rows(void)
     check(rd__tr_fps_row() == 0, "the plain counter's row");
     rd__tr_fps_note();
     check(g_rdPerf.rowReplaced == 2u, "each counter drawn under its row counted");
+
+    /* the flat entry over a refused self-test: no device here, so no
+       self-test ran and failed: not offered; the row in force by the
+       bench's switch alone, its draws counted only under it */
+    rd__tr_force(-1);
+    check(!rd__flat_hw_refused() && !rd__tr_offer(RD_TR_V125_FLAT_REFUSED, acts),
+          "the flat entry's row: not offered where its self-test did not fail");
+    check(rd__tr_exact(RD_TR_V125_FLAT_REFUSED), "the flat entry's row held to the picture");
+    check(!rd__tr_flat_refused(), "the flat entry's row not in force");
+    g_rdPerf.rowReplaced = 0;
+    rd__tr_flat_note(3);
+    check(g_rdPerf.rowReplaced == 0, "a draw by the entry without its row: not counted");
+    rd__tr_force(RD_TR_V125_FLAT_REFUSED);
+    check(rd__tr_flat_refused(), "the flat entry's row in force");
+    check(!rd__flat_hw_on(), "the row in force without a refused self-test: the entry stays off");
+    rd__tr_flat_note(3);
+    rd__tr_flat_note(0);
+    check(g_rdPerf.rowReplaced == 3u, "the entry's draws under its row counted");
     rd__tr_fps_drawer(false);
     check(!rd__tr_offer(RD_TR_V125_FPS_PLAIN, acts), "the drawer gone: not offered");
     rd__tr_force(-1);
@@ -283,8 +305,9 @@ int main(void)
         for (int k = 0; k < RD_TR_ROWS; k++) {
             exact += rd__tr_exact(k);
         }
-        check(exact == 2 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF),
-              "the fog by the depth test on and off the exact rows alone");
+        check(exact == 3 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
+                  rd__tr_exact(RD_TR_V125_FLAT_REFUSED),
+              "the fog by the depth test on and off and the flat entry's row the exact rows alone");
         rd__tr_force(RD_TR_V124_TINT);
         check(rd__tr_forced() == RD_TR_V124_TINT && rd__tr_bench_row(), "the tint row in force");
         check(!rd__tr_tint_skip(NULL, &c), "no replay, nothing skipped");

@@ -26,7 +26,7 @@
  *     family alone, the paste row with its knocked class leaving work out;
  *     the next release's ("v125:"): the adreno family alone, lists 1 and 2's
  *     knock-out pinned, the list rows leaving work out, the frame rate
- *     counter's rows not;
+ *     counter's rows and the flat entry's row over a refused self-test not;
  *   - the hidden-by-depth rows (rd_zhide.h): their marks (the scene family,
  *     the draws row leaving work out, both counted as rows that replace
  *     draws); the hook
@@ -681,16 +681,17 @@ int main(void)
        alone, lists 1 and 2's knock-out pinned with its lists, the three
        list rows leaving work out, the frame rate counter's adding it */
     {
-        static const int kRow[5] = {RD_TR_V125_LISTS12, RD_TR_V125_L2_SECOND, RD_TR_V125_L2_LARGEST,
-                                    RD_TR_V125_FPS_PLAIN, RD_TR_V125_FPS_OUTLINE};
-        static const bool kRemoves[5] = {true, true, true, false, false};
-        for (int i = 0; i < 5; i++) {
+        static const int kRow[6] = {RD_TR_V125_LISTS12,     RD_TR_V125_L2_SECOND,
+                                    RD_TR_V125_L2_LARGEST,  RD_TR_V125_FPS_PLAIN,
+                                    RD_TR_V125_FPS_OUTLINE, RD_TR_V125_FLAT_REFUSED};
+        static const bool kRemoves[6] = {true, true, true, false, false, false};
+        for (int i = 0; i < 6; i++) {
             RdBenchVariant v;
             memset(&v, 0, sizeof(v));
             snprintf(v.name, sizeof(v.name), "%s", rd__tr_name(kRow[i]));
             v.sw = RD_BENCH_S_TR0 + kRow[i];
             v.lists = i == 0 ? (1u << 1) | (1u << 2) : 0u;
-            v.priced = 1;
+            v.priced = rd__tr_exact(kRow[i]) ? 0 : 1; /* the entry's row: held to the picture */
             rd_bench_variant_marks(&v);
             CHECK(strncmp(v.name, "v125: ", 6) == 0 && v.fam == ICO_BENCH_FAM_ADRENO &&
                       v.removes == kRemoves[i] && v.replaces == 1 && v.pin == (i == 0),

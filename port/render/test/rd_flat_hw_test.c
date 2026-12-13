@@ -306,6 +306,18 @@ static void testNote(void)
         CHECK(seen == 4 && why == RD_FLAT_HW_WHY_MODULE);
         rd__flat_hw_ext_force(-1);
     }
+    /* the rc bench's row over a refused self-test (rd_try_rows.h): the gate
+       takes a self-test that ran and failed by its bytes alone */
+    CHECK(rd__flat_hw_refused_gate(true, true, 2, "failed at texel 0 of case p4xl"));
+    CHECK(rd__flat_hw_refused_gate(true, true, 2, "failed on 2026-12-12 17:53 under x"));
+    CHECK(!rd__flat_hw_refused_gate(true, true, 1, "passed: 7850384 texels the same"));
+    CHECK(!rd__flat_hw_refused_gate(true, true, 0, ""));
+    CHECK(!rd__flat_hw_refused_gate(true, true, 2, "not run: its textures, case p4xl"));
+    CHECK(!rd__flat_hw_refused_gate(true, true, 2, NULL));
+    CHECK(!rd__flat_hw_refused_gate(false, true, 2, "failed at texel 0 of case p4xl"));
+    CHECK(!rd__flat_hw_refused_gate(true, false, 2, "failed at texel 0 of case p4xl"));
+    rd__flat_hw_init();
+    CHECK(!rd__flat_hw_refused() && !rd__flat_hw_on()); /* no device: no self-test failed */
     /* a key of another module: not this entry's */
     RdPipeKeyInt other = formKey();
     other.fs = RD_FS_SPRITE_TEXA;

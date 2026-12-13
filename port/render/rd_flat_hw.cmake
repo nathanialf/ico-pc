@@ -13,6 +13,11 @@
 # every untextured draw seen drawn by it (the path ran); rd_flat_hw_sabotage the Pixel 4 XL's
 # setting with and without dual-source blending, the self-test sabotaged
 # (ICO_RD_FLAT_HW=sabotage): refused, the same bytes.  No device: SKIP.
+# rd_flat_hw_row (test/rd_flat_hw_row.cmake): the rc bench's row of the entry over a refused
+# self-test (rd_try_rows.h RD_TR_V125_FLAT_REFUSED, row _fh_row of the enum, which the script
+# checks by the row's name): one play fixture at Original 1x, off, refused, and refused with the
+# row in force: the row draws every untextured screen draw by the entry, the three arms' targets
+# byte for byte.  No device: SKIP.
 target_sources(ico_render PRIVATE rd_flat_hw.c)
 
 add_executable(rd_flat_hw_test test/rd_flat_hw_test.c)
@@ -47,4 +52,18 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_flat_hw_${_fh} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
+endif()
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    set(_fh_row 19) # RD_TR_V125_FLAT_REFUSED (rd_try_rows.h)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/flat_hw_row")
+    add_test(NAME rd_flat_hw_row
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/flat_hw_row" -DROW=${_fh_row}
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_flat_hw_row.cmake")
+    set_tests_properties(rd_flat_hw_row PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 900)
+    if(_dc_env)
+        set_tests_properties(rd_flat_hw_row PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
 endif()

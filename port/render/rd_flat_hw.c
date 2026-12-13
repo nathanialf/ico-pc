@@ -21,6 +21,7 @@
 
 #include "rd_flat_hw.h"
 #include "rd_check_record.h"   /* the self-test's verdict kept between starts */
+#include "rd_try_rows.h"       /* the rc bench's row: the entry where its self-test refused it */
 #include "rd_reduce_hw.h"      /* RD_REDUCE_HW_HELD */
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
@@ -225,9 +226,12 @@ uint32_t rd__flat_hw_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t 
     return n;
 }
 
+/* the rc bench's row in force over a refused self-test (at the file's end) */
+static bool refusedRow(void);
+
 bool rd__flat_hw_on(void)
 {
-    return module().id && wanted() && s_fh.test == 1;
+    return module().id && wanted() && (s_fh.test == 1 || refusedRow());
 }
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -285,7 +289,7 @@ void rd__flat_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
         why = RD_FLAT_HW_WHY_EXT; /* the bench's variant of the second form */
     } else if (!module().id) {
         why = RD_FLAT_HW_WHY_MODULE;
-    } else if (s_fh.test != 1) {
+    } else if (s_fh.test != 1 && !refusedRow()) {
         why = RD_FLAT_HW_WHY_TEST;
     } else if (g_rd.passSamples > 1 || !rd__flat_hw_key_ok(key)) {
         why = RD_FLAT_HW_WHY_KEY; /* rd__get_pipeline would turn it multisampled */
@@ -354,6 +358,7 @@ RhiPipeline rd__flat_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
     if (rd__checks_quiet(RD_CHECK_FLAT_HW)) {
         return tp;
     }
+    rd__tr_flat_note(hits); /* the rc bench's row over a refused self-test: counted as its own */
     s_fh.rTaken += hits;
     if (rd__flat_hw_key_form(k) == RD_FLAT_HW_FORM_EXT) {
         s_fh.rExt += hits;
@@ -395,6 +400,11 @@ static void stateNote(void)
                                    "draws them");
     } else if (s_fh.test == 1) {
         snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_fh.words);
+    } else if (refusedRow()) {
+        snprintf(line, sizeof(line),
+                 "on for the rc bench's row over its refused self-test (%s; "
+                 "self-test %s)",
+                 how, s_fh.words);
     } else {
         snprintf(line, sizeof(line), "off until its self-test passes (%s; self-test %s)", how,
                  s_fh.words[0] ? s_fh.words : "not run yet");
@@ -1120,4 +1130,24 @@ static void fhWordsNote(const RdDrawPass *dp, int np)
                 j + 1, np, cb.mode[0], cb.mode[1], cb.mode[2], cb.mode[3], cb.blend[0], cb.blend[1],
                 cb.blend[2]);
     }
+}
+
+/* ------------------------------------- the rc bench's row over a refused self-test
+ * (rd_try_rows.h RD_TR_V125_FLAT_REFUSED): the entry takes the draws its
+ * gate takes although the self-test failed, for the bench's picture check
+ * and its time; nothing else reads it, and no default changes */
+
+bool rd__flat_hw_refused_gate(bool mod, bool want, int test, const char *words)
+{
+    return mod && want && test == 2 && words != NULL && strncmp(words, "failed", 6) == 0;
+}
+
+bool rd__flat_hw_refused(void)
+{
+    return rd__flat_hw_refused_gate(module().id != 0, wanted(), s_fh.test, s_fh.words);
+}
+
+static bool refusedRow(void)
+{
+    return s_fh.test == 2 && rd__tr_flat_refused() && rd__flat_hw_refused();
 }

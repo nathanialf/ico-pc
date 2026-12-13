@@ -1790,7 +1790,9 @@ window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite
 <dump>: stats: flat hw on (self-test passed: ...): 3 untextured screen draws by sprite_flat_ps of 3, 2 of them with a Z write or a part mask; the run: 3 of 3
 ```
 
-Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab` and `rd_flat_hw_sabotage`
+Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab`, `rd_flat_hw_sabotage` and `rd_flat_hw_row` (the rc
+bench's row of the entry over a refused self-test:
+[RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap))
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 ## The glow's mask by its own entry
