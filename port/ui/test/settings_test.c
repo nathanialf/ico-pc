@@ -1598,38 +1598,44 @@ static void testPauseStats(void)
               statLabel(ui_str(UI_STR_OPT_MIRROR)) < 0 &&
               statLabel(ui_str(UI_STR_SECTION_ACHIEVEMENTS)) < 0,
           "no New Game+, Mirror mode or Achievements line");
-    CHECK(shown == 2 * 7 + 1, "seven lines and the backdrop (%d rows)", shown);
-    /* the lines' letters without the menu outline (over their own backdrop),
-       the game's rows and the port's pause rows with theirs */
+    CHECK(shown == 2 * 7, "seven lines, nothing behind them (%d rows)", shown);
+    /* the menus' own lettering (the port rows' outline), labels dim and
+       values bright; one block: one left edge (x 300 or more), the values'
+       boxes to x 594 (the menu's left margin mirrored), every label clear
+       of its value; the first line centred on Options' word (row 50: 55),
+       then the area and the difficulty a pitch apart, a wider step and the
+       counts */
+    const int pt = statLabel(ui_str(UI_STR_STATS_PLAY_TIME));
     {
         static const int kLines[7] = {
-            UI_STR_STATS_PLAY_TIME, UI_STR_STATS_DEATHS, UI_STR_STATS_CAPTURES, UI_STR_STATS_SAVES,
-            UI_STR_STATS_ENEMIES,   UI_STR_DIFF_LINE,    UI_STR_STATS_AREA};
+            UI_STR_STATS_PLAY_TIME, UI_STR_STATS_AREA,  UI_STR_DIFF_LINE,    UI_STR_STATS_DEATHS,
+            UI_STR_STATS_CAPTURES,  UI_STR_STATS_SAVES, UI_STR_STATS_ENEMIES};
+        const int x0 = lt_ext_prop(pt)->dispX;
+        int look = 1, edges = 1, order = 1, apart = 1, pitch = 0, prevY = 0;
         for (int i = 0; i < 7; i++) {
             const int r = statLabel(ui_str((UiStrId)kLines[i]));
-            CHECK(r >= 0 && lt_ext_row_rim(r) == UI_RIM_NONE &&
-                      lt_ext_row_rim(r + 1) == UI_RIM_NONE,
-                  "line %d: label and value without the outline (rims %d, %d)", i,
-                  r >= 0 ? lt_ext_row_rim(r) : -9, r >= 0 ? lt_ext_row_rim(r + 1) : -9);
+            const LtProperty *l = lt_ext_prop(r), *v = lt_ext_prop(r + 1);
+            look &= r >= 0 && lt_ext_row_rim(r) == UI_RIM_FULL &&
+                    lt_ext_row_rim(r + 1) == UI_RIM_FULL && lt_ext_row_dim(r) == 1 &&
+                    lt_ext_row_dim(r + 1) == 0;
+            edges &= l->dispX == x0 && v->dispX == x0 && v->dispX + v->dispW == 594;
+            apart &= (float)(l->dispX + l->dispW) + 13.0f <=
+                     594.0f - ui_measure_menu_text(lt_ext_row_size(r + 1), lt_ext_row_text(r + 1));
+            const int step = l->dispY - prevY;
+            pitch = i == 1 ? step : pitch;
+            order &= i < 2 || (i == 3 ? step > pitch && step < 2 * pitch : step == pitch);
+            prevY = l->dispY;
         }
-        const int ach = ui_settings_achievements_row(), photo = ui_settings_photo_row();
-        CHECK(lt_ext_row_rim(ach) != UI_RIM_NONE && lt_ext_row_rim(photo) != UI_RIM_NONE,
-              "Photo mode and Achievements keep an outline (rims %d, %d)", lt_ext_row_rim(photo),
-              lt_ext_row_rim(ach));
+        CHECK(look, "the lines' outline and tones");
+        CHECK(edges && x0 >= 300 && x0 < 494, "one left edge (x %d), the values to x 594", x0);
+        CHECK(order && pitch >= 10 && pitch <= 14, "the lines' order (pitch %d)", pitch);
+        CHECK(apart, "every label's box ends 13 or more before its value");
+        CHECK(lt_ext_prop(pt)->dispY + pitch / 2 == texProperty[294].dispY + 5,
+              "the first line centred on Options (line %d)", lt_ext_prop(pt)->dispY);
+        const int ach = ui_settings_achievements_row();
         CHECK(lt_ext_set_rim(ach, UI_RIM_FULL + 1) < 0 && lt_ext_set_rim(0, UI_RIM_NONE) < 0,
               "lt_ext_set_rim refuses a rim out of range and a game row");
     }
-    /* the lines packed from the top, a pitch apart */
-    const int pt = statLabel(ui_str(UI_STR_STATS_PLAY_TIME)),
-              de = statLabel(ui_str(UI_STR_STATS_DEATHS)),
-              ar = statLabel(ui_str(UI_STR_STATS_AREA)), df = statLabel(ui_str(UI_STR_DIFF_LINE));
-    CHECK(lt_ext_prop(pt)->dispX == 300 &&
-              lt_ext_prop(pt + 1)->dispX + lt_ext_prop(pt + 1)->dispW <= 610,
-          "from x 300 to 610");
-    CHECK(lt_ext_prop(de)->dispY > lt_ext_prop(pt)->dispY &&
-              lt_ext_prop(ar)->dispY ==
-                  lt_ext_prop(df)->dispY + (lt_ext_prop(de)->dispY - lt_ext_prop(pt)->dispY),
-          "Area right under the Difficulty line");
     /* the Photo mode row's box ends before the lines; the game's rows
        where they were */
     CHECK(lt_ext_prop(ph)->dispX + lt_ext_prop(ph)->dispW < 300, "Photo mode's box ends at x %d",
@@ -1694,7 +1700,7 @@ static void testPauseStats(void)
     ico_opt_set_developer_mode(1);
     ico_opt_set_stick_fix(1);
     frame(0);
-    CHECK(statsShown(&placed) == 2 * 7 + 1 && placed &&
+    CHECK(statsShown(&placed) == 2 * 7 && placed &&
               statLabel(ui_str(UI_STR_OPT_DEVELOPER_MODE)) < 0 &&
               statLabel(ui_str(UI_STR_OPT_STICK_FIX)) < 0,
           "both assists on: the same seven lines, between the bars");
@@ -1703,7 +1709,7 @@ static void testPauseStats(void)
     for (int g = 2; g <= 6; g++) {
         NonLinearCameraMove = g;
         frame(0);
-        for (int r = ph + 2; r + 1 < el->last; r += 2) {
+        for (int r = ph + 1; r + 1 < el->last; r += 2) {
             const LtProperty *lab = lt_ext_prop(r), *val = lt_ext_prop(r + 1);
             if (lab->masked) {
                 continue;

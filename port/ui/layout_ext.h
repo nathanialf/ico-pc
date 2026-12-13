@@ -109,8 +109,8 @@ int lt_ext_rim_of(int index);
    UI_RIM_FULL, menu_font.h) in both passes, whatever lt_ext_set_rim_of
    says (kept apart from it: that one copies a game row's halo, this one
    names the rim); -1 lets lt_ext_set_rim_of's (or the full rim) count
-   again.  UI_RIM_NONE: the light letters without an outline (the pause
-   menu's journey lines over their own backdrop, settings.c).  Cleared by
+   again.  UI_RIM_NONE: the light letters without an outline (for a row
+   over a backdrop of its own; no row asks for it now).  Cleared by
    lt_ext_reset; -1 if index is not a port row or rim is out of range.
    lt_ext_row_rim: the rim the label is drawn with now (UI_RIM_*), -1 if
    index is not a port row (tests). */

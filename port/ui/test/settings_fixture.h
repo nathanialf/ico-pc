@@ -138,6 +138,8 @@ extern const GalleryItem *s_galCur;
 extern const GalleryEngine kFakeEngine;
 #ifdef SETTINGS_RENDER
 extern int s_reduce;
+/* the colour behind the layout (the frames' clear) */
+extern uint8_t s_bg[4];
 /* defined by settings_photo_test.c (the render variant's fake sheets) */
 void bindFakeSheet(int no);
 #endif
