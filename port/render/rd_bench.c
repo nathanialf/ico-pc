@@ -166,6 +166,12 @@ static double areaOf(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, v
     return target > 0.0 ? area / target : -1.0;
 }
 
+/* rd_try_rows.c's L2_LARGEST: areaOf as the measure rd__tr_plan is handed */
+static double trArea(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
+{
+    return f && c && st ? areaOf(f, c, st, NULL) : -1.0;
+}
+
 static uint32_t tid(RdTargetId t)
 {
     return rd_target(t).id;
@@ -2044,7 +2050,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     /* TRYREV's experiment rows first where ROWS names them (rd_try_rows.h:
        ahead of the cap of variants), else at the block's place below; the
        frame's list 2 walked for the v125 rows' offers first */
-    rd__tr_plan(&b->f);
+    rd__tr_plan(&b->f, trArea);
     for (int k = 0; rd__tr_first_get() && k < RD_TR_ROWS; k++) {
         if (rd__tr_offer(k, b->listActions)) {
             candTr(out, max, &n, k);
@@ -4174,11 +4180,4 @@ bool rd_bench_post(RdBenchFrame *b)
 void rd_bench_settle(void)
 {
     (void)rd_thread_drain();
-}
-
-/* rd_try_rows.c's L2_LARGEST: the list 0 large draws' measure of a mesh
-   command c under st (areaOf) */
-double rd__bench_area_share(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
-{
-    return f && c && st ? areaOf(f, c, st, NULL) : -1.0;
 }

@@ -85,7 +85,7 @@ static void v125Rows(void)
     acts[1] = 0;
     acts[2] = 5;
     check(rd__tr_offer(RD_TR_V125_LISTS12, acts), "lists 1 and 2: offered with list 2's");
-    rd__tr_plan(NULL);
+    rd__tr_plan(NULL, NULL);
     check(!rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && !rd__tr_offer(RD_TR_V125_L2_LARGEST, acts) &&
               rd__tr_l2_pick(NULL, NULL) == -1,
           "list 2's rows: not offered before a frame's walk");
@@ -114,7 +114,7 @@ static void v125Rows(void)
     f.lists[2].count = 3;
     f.startState.ds.abe = 1;
     f.startState.ds.test.ate = 1;
-    rd__tr_plan(&f);
+    rd__tr_plan(&f, NULL);
     double area = 0.0;
     uint32_t verts = 0;
     const int pick = rd__tr_l2_pick(&area, &verts);
@@ -130,12 +130,12 @@ static void v125Rows(void)
     rd__tr_force(RD_TR_V125_L2_LARGEST);
     check(!rd__tr_l2_skip(&l2[1]), "no command skipped outside a replay's list 2");
     f.startState.ds.test.ate = 0;
-    rd__tr_plan(&f);
+    rd__tr_plan(&f, NULL);
     check(!rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && rd__tr_offer(RD_TR_V125_L2_LARGEST, acts),
           "without the alpha test: no second passes' row, the largest draw's still");
     f.startState.ds.abe = 0;
     f.startState.ds.test.ate = 1;
-    rd__tr_plan(&f);
+    rd__tr_plan(&f, NULL);
     check(!rd__tr_offer(RD_TR_V125_L2_SECOND, acts) && !rd__tr_offer(RD_TR_V125_L2_LARGEST, acts) &&
               rd__tr_l2_pick(NULL, NULL) == -1,
           "without blending: neither list 2 row");

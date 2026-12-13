@@ -1573,3 +1573,56 @@ apart: on llvmpipe's OpenGL ES with the tests' fake of that fault on every `spri
 fixture, so a fault that reached the game's draws would show. Test `rd_flat_hw_row`: the
 self-test refused by the tests' sabotage on lavapipe, the row drawing every untextured draw by
 the entry, every target byte for byte against the entry off.
+
+**What the three refusals have in common.** Each failing arm is `sprite_ps` drawing an untextured
+sprite through a blend that reads the second source, and each reads the first output there:
+
+- The flat entry: bands 0 to 2 (LERP As, LERP As with PABE, LERP FIX with FBA) differ at 623,200,
+  626,240 and 626,221 texels of the 3040x1440 case; the bands that read no second source are the
+  same. Band 0's first texel: the destination 7B5A69C6, `sprite_ps` 7B5A694C (the colour kept, As
+  written), `sprite_flat_ps` 32252B4C, which is black at As 76 over that destination within the
+  blender's rounding. The entry is right and its reference is wrong.
+- List 11's pass without the depth: both arms are `sprite_ps`; the dim over the whole target is
+  605E4F4C with a depth attached (right) and ECE6C24C without one (the destination kept). The
+  refusal keeps a wrong picture out of play: with it list 11 draws with the depth attached.
+- The softening's fold: 70 % of the channels apart, the fold darker by 6.9 levels in the mean
+  (233 against 58 at one texel). The line does not say which arm is right.
+
+What it is not, by the same logs: the GL blend state (read back at each such form's first draw:
+enabled, the SRC1 factors, the mask 0xF, as set); the outputs' declaration (both modules end in
+the same two assignments, and the driver lists location 0 index 0 and index 1 for `sprite_ps`);
+precision (highp in both); a new program pipeline (the reference arm's had drawn that blend
+form before: the audit writes no new line for it, and the blend self-test's tint through
+`sprite_ps` was right earlier in the same start). Other entries' self-tests pass against
+`sprite_ps` in passes without a depth (the straight-line sprite entries, the composites), and
+the tail depth's own check passes its three arms, the dim without a depth among them. So neither
+"a pass without a depth" nor "a pipeline's first draw with the second source" alone explains it.
+It is the driver's, in a condition not yet isolated, and it can reach play's draws in that
+condition (the list 11 arm is one).
+
+**The probe.** Where the flat self-test runs and fails by its bytes it now draws the failed case
+three more ways and logs each (`rd_flat_hw.c` `fhProbe`; never under the tests' sabotage, never
+where a kept verdict stands):
+
+```
+rd: flat: self-test probe, the twins' arm drawn first: bands 0 to 2 apart at A, B and C texels, the first texel apart T; band 0's first: sprite_ps X, the twin Y
+rd: flat: self-test probe, every band with a depth attached: the two arms the same at every texel
+rd: flat: self-test probe, each arm drawn twice, the second read: ...
+```
+
+The first says whether the fault stays with `sprite_ps` or with the arm drawn first; the second
+whether a depth attachment (play's list 11) removes it; the third whether it is a first draw's
+alone. The OpenGL ES audit's line for a blend that reads the second source now names the
+fragment module and whether the pipeline's pass has a depth, for the first 96 forms of a run (24
+before, which ended ahead of the tail depth's and the fold's checks). The run that settles it: a
+new build's first start on OpenGL ES (the verdicts are kept per build, so later starts print
+neither). Test `rd_flat_hw_gles_probe` (llvmpipe's OpenGL ES with the fault faked on every
+`sprite_ps` draw: the three lines, each apart; about 20 s).
+
+**What would make the units exact there, once the probe has answered** (not built): if a depth
+attachment removes the fault, the flat self-test's first six bands drawn with one, as play draws
+them, so the reference is play's own; if the fault is `sprite_ps`'s wherever it draws without
+one, the untextured draws of such passes belong to `sprite_flat_ps` on that driver whatever the
+comparison says, judged against the GS's arithmetic on the CPU within the blender's rounding
+instead of against `sprite_ps`.
+

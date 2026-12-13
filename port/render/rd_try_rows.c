@@ -19,10 +19,6 @@ void rd__target_remake_one(int named);
    its own stamped as target id's */
 void rd__lamps_lowres_bench(int on);
 bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id);
-/* rd_bench.c: a mesh command's screen box over its target's GS area (the
-   list 0 large draws' measure), -1 where it cannot be measured */
-double rd__bench_area_share(const RdFrame *f, const RdCmd *c, const RdStateBlock *st);
-
 static const char *const k_names[RD_TR_ROWS] = {
     [RD_TR_AURA_GS] =
         "tryrev: the aura's work buffer at the game's size (priced: the picture changes)",
@@ -435,7 +431,7 @@ static bool v125Offer(int k, const uint32_t listActions[RD_LIST_COUNT])
     }
 }
 
-void rd__tr_plan(const RdFrame *f)
+void rd__tr_plan(const RdFrame *f, RdTrAreaFn areaFn)
 {
     s_v125.split = false;
     s_v125.pick = -1;
@@ -467,7 +463,7 @@ void rd__tr_plan(const RdFrame *f)
             }
             s_v125.blended++;
             const RdMeshRec *m = rd__mesh_rec(c->u[0]);
-            const double area = rd__bench_area_share(f, c, &st);
+            const double area = areaFn ? areaFn(f, c, &st) : -1.0;
             const uint32_t verts = m ? m->vertexCount : 0u;
             /* a measured box beats none; then the larger box, or (none
                measured) the more vertices; the first of equals */

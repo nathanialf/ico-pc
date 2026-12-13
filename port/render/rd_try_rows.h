@@ -217,9 +217,15 @@ bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
 bool rd__tr_exact(int k);
 
 /* The next release's rows (v125) */
+/* the bench's measure of a mesh command's screen box over its target's GS
+   area under st (rd_bench.c, the list 0 large draws'), -1 where it cannot
+   be measured: handed in by the bench, since no source a release links may
+   call rd_bench.c (tools/check_rc_text.py) */
+typedef double (*RdTrAreaFn)(const RdFrame *f, const RdCmd *c, const RdStateBlock *st);
 /* rd_bench.c rd_bench_candidates, before the offers: frame f's list 2 walked
-   for L2_SECOND's offer and L2_LARGEST's command (kept until the next) */
-void rd__tr_plan(const RdFrame *f);
+   for L2_SECOND's offer and L2_LARGEST's command (kept until the next);
+   areaFn NULL: no box measured (the most vertices chosen) */
+void rd__tr_plan(const RdFrame *f, RdTrAreaFn areaFn);
 /* L2_LARGEST's choice on the last frame planned: its index in list 2, -1
    none; *area its box's share of the target (-1 not measured), *verts the
    mesh's vertices (the tests) */

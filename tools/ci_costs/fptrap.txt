@@ -585,6 +585,7 @@ rd_fixtures_check 6.62
 rd_fixtures_selfcheck 0.00
 rd_flat_hw 0.00
 rd_flat_hw_ab 554.50  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
+rd_flat_hw_gles_probe 6.27  # estimate: rd_flat_hw_row's line x 0.5: 20 s locally against its 40 s (llvmpipe's OpenGL ES, one rd_replay_tool run on one fixture at Original 1x; not run here)
 rd_flat_hw_row 12.54  # estimate: rd_depth_alone_sabotage's line x 0.36: about 40 s locally against its 111.7 s (lavapipe, three rd_replay_tool runs with --pass-dump on one fixture at Original 1x; not run here)
 rd_flat_hw_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
 rd_flick_ab 168.84  # estimate: 84 s local (ESPIX, measured 2026-12-09: four tool runs of 21 posts at 2364x1080 on lavapipe, the fault, window and scene runs with their checks) x 2.01
