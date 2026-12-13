@@ -53,13 +53,18 @@ bool rhi_gl_es_reads_depth(void);
  * its file gave, the programs loaded from them, those compiled, the
  * binaries the driver refused (each compiled instead), the compiled ones
  * not kept (no binary, past the size limit), the file's writes and their
- * bytes.  All 0 without a cache path or a binary format. */
+ * bytes, the entries dropped at a write because neither this build nor the
+ * one before used them.  All 0 without a cache path or a binary format. */
 typedef struct RhiGlBinCounts {
     uint32_t loaded, hits, misses, refused, notKept, writes;
     uint64_t written;
+    uint32_t pruned; /* dropped at a write: used by neither this build nor the one before */
 } RhiGlBinCounts;
 
 void rhi_gl_bincache_counts(RhiGlBinCounts *out);
+/* the link word the backend's programs are keyed with (gl_bincache.h): the
+ * hash of the program parameters it sets before a link */
+uint32_t rhi_gl_bincache_link_word(void);
 
 /* The tests' check of the OpenGL ES replacements (gl_es_fall.c): the ones
  * this device uses (RHI_GL_ES_FALL_NOPERSPECTIVE and _VERTEX_BLOCKS of

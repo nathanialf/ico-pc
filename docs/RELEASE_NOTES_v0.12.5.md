@@ -9,6 +9,7 @@
 
 ## Fixed
 
+- With OpenGL or OpenGL ES, the first start after updating the game no longer prepares every shader again (about two minutes on a Pixel 4 XL): only the shaders the update changed are prepared, the rest are kept from before.
 - The game runs a little faster on phones at the title and in shadowed scenes.
 - The start is shorter and the start-up screen no longer freezes just before the game appears: some of the graphics checks made at start were made a second time there (about three seconds on a Pixel 4 XL's first start, one second on its later starts).
 - The game starts faster after its first start on a device: the graphics checks it makes at start are kept and not made again until the game, the graphics driver or the graphics settings they depend on change.

@@ -23,7 +23,27 @@
  *     its program compiled instead (refused 1, hits one less, misses 1), the
  *     same bytes;
  *  5. the next start: the replaced entry loaded again (hits = the
- *     programs, refused 0).
+ *     programs, refused 0);
+ *  6. the file as another build wrote it (its build text changed, sealed
+ *     again): every program still loaded (hits = the programs, misses 0),
+ *     the same bytes, the file written with this build's marks;
+ *  7. one fragment shader's text changed (another colour): its programs
+ *     compiled, never the kept binary of the text before (misses at least
+ *     1, the others loaded, none refused), the first pipeline's picture
+ *     changed and the other two's the same;
+ *  8. the text before again: every program loaded (the entry of the text
+ *     before was kept), the first run's bytes;
+ *  9. the format and the name before: the file rewritten as format 1
+ *     (keyed by the build as well, by this test's own writer) under
+ *     pipelines-<key>.glcache / .glescache in a folder of its own, the
+ *     path the window's pipelines-<key>.vkcache: every program loaded from
+ *     it (read once: the same key of the same text, the link word of its
+ *     day, which is still the backend's), programs.glcache / .glescache
+ *     written, the old file and a stray .tmp of its name removed;
+ * 10. the file as written two builds ago: the programs this run uses are
+ *     loaded and kept, the entries no build used since (run 7's) dropped at
+ *     the write (pruned = the rest);
+ * 11. the next start: the file holds this run's programs alone.
  * Every run but the fourth with the debug output on and no error from it.
  * ICO_RHI_BACKEND=opengles (or gles) runs it on the OpenGL ES profile
  * (ctest rhi_gles_bincache_run), else desktop OpenGL (rhi_gl_bincache_run).
@@ -31,6 +51,7 @@
 #include "gl/gl_bincache.h"
 #include "gl/rhi_gl.h"
 #include "rhi.h"
+#include "rhi_cache_seal.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -124,6 +145,25 @@ static const char kFsBEs[] = "#version 320 es\n"
                              "    o = vec4(c.r * uv.x, uv.y, c.b, 1.0);\n"
                              "}\n";
 
+/* fs_a with another colour (run 7): the same name, the same interface */
+static const char kFsA2Desk[] = "#version 430\n"
+                                "layout(location = 0) in vec4 c;\n"
+                                "layout(location = 0) out vec4 o;\n"
+                                "void main()\n"
+                                "{\n"
+                                "    o = vec4(c.b, c.r, c.g, 1.0);\n"
+                                "}\n";
+static const char kFsA2Es[] = "#version 320 es\n"
+                              "precision highp float;\n"
+                              "layout(location = 0) in highp vec4 c;\n"
+                              "layout(location = 0) out highp vec4 o;\n"
+                              "void main()\n"
+                              "{\n"
+                              "    o = vec4(c.b, c.r, c.g, 1.0);\n"
+                              "}\n";
+/* run 7's switch: fs_a's other text */
+static bool s_changed;
+
 static RhiShader shader(RhiShaderStage stage, const char *text, const char *name, bool later)
 {
     RhiShaderDesc d;
@@ -192,8 +232,9 @@ static bool runOnce(const char *path, SDL_Window *win, bool debug, uint8_t *px, 
     const RhiShader vsA =
         shader(RHI_STAGE_VERTEX, s_es ? kVsAEs : kVsADesk, "bincache vs_a", false);
     const RhiShader vsB = shader(RHI_STAGE_VERTEX, s_es ? kVsBEs : kVsBDesk, "bincache vs_b", true);
-    const RhiShader fsA =
-        shader(RHI_STAGE_FRAGMENT, s_es ? kFsAEs : kFsADesk, "bincache fs_a", false);
+    const RhiShader fsA = shader(
+        RHI_STAGE_FRAGMENT, s_changed ? (s_es ? kFsA2Es : kFsA2Desk) : (s_es ? kFsAEs : kFsADesk),
+        "bincache fs_a", false);
     const RhiShader fsB =
         shader(RHI_STAGE_FRAGMENT, s_es ? kFsBEs : kFsBDesk, "bincache fs_b", false);
     RhiPipeline p[NPIPE] = {pipeline(vsA, fsA, "bincache a+a"), pipeline(vsA, fsB, "bincache a+b"),
@@ -293,33 +334,50 @@ static void debugClean(const char *run)
     }
 }
 
-/* the file's first entry's binary changed in its middle, the file sealed
-   again (gl_bincache.c's own reader and writer: the driver text is the
-   file's) */
-static bool damage(const char *file)
+/* the file into c (gl_bincache.c's own reader: the driver text is the
+   file's, the build's text as given) */
+static bool loadFile(const char *file, const char *build, GlBinCache *c)
 {
     size_t n = 0;
     bool absent = false;
     uint8_t *data = gl_bincache_read_file(file, GL_BINCACHE_FILE_MAX, &n, &absent);
-    if (!data || n < 24) {
+    if (!data || n < 32) {
         free(data);
         return false;
     }
-    const uint32_t dlen = (uint32_t)data[20] | ((uint32_t)data[21] << 8) |
-                          ((uint32_t)data[22] << 16) | ((uint32_t)data[23] << 24);
+    const uint32_t dlen = (uint32_t)data[24] | ((uint32_t)data[25] << 8) |
+                          ((uint32_t)data[26] << 16) | ((uint32_t)data[27] << 24);
     char driver[GL_BINCACHE_DRIVER_MAX + 1];
-    if (dlen > GL_BINCACHE_DRIVER_MAX || 24u + dlen > n) {
+    if (dlen > GL_BINCACHE_DRIVER_MAX || 32u + dlen > n) {
         free(data);
         return false;
     }
-    memcpy(driver, data + 24, dlen);
+    memcpy(driver, data + 32, dlen);
     driver[dlen] = '\0';
-    GlBinCache c;
-    gl_bincache_init(&c, driver);
-    const bool loaded = gl_bincache_load(&c, data, n, NULL, 0) == GL_BINCACHE_LOADED && c.n > 0;
+    gl_bincache_init(c, driver, build);
+    const bool loaded = gl_bincache_load(c, data, n, NULL, 0) == GL_BINCACHE_LOADED && c->n > 0;
     free(data);
     if (!loaded) {
-        gl_bincache_free(&c);
+        gl_bincache_free(c);
+    }
+    return loaded;
+}
+
+static bool writeCache(const char *file, const GlBinCache *c)
+{
+    size_t n = 0;
+    uint8_t *out = gl_bincache_serialize(c, &n);
+    const bool ok = out && gl_bincache_write_file(file, out, n);
+    free(out);
+    return ok;
+}
+
+/* the file's first entry's binary changed in its middle, the file sealed
+   again */
+static bool damage(const char *file)
+{
+    GlBinCache c;
+    if (!loadFile(file, "the test", &c)) {
         return false;
     }
     GlBinEntry *e = &c.e[0];
@@ -329,11 +387,102 @@ static bool damage(const char *file)
     printf("damaged: the binary of the first entry (%u bytes, format 0x%x), 16 bytes from its "
            "middle\n",
            e->size, e->format);
-    uint8_t *out = gl_bincache_serialize(&c, &n);
-    const bool ok = out && gl_bincache_write_file(file, out, n);
-    free(out);
+    const bool ok = writeCache(file, &c);
     gl_bincache_free(&c);
     return ok;
+}
+
+/* the file as a build of the given text wrote it, `ahead` builds before
+   this one beyond the first (0: the build before this one; 1: two builds
+   ago, with no entry used since): sealed again; the entries it holds */
+static uint32_t asBuild(const char *file, const char *build, uint32_t ahead)
+{
+    GlBinCache c;
+    if (!loadFile(file, build, &c)) {
+        return 0;
+    }
+    /* the load took the file for another build's and counted one build on */
+    c.build = c.build - 1u + ahead;
+    const uint32_t n = c.n;
+    const bool ok = writeCache(file, &c);
+    gl_bincache_free(&c);
+    return ok ? n : 0;
+}
+
+static void put32(uint8_t *o, uint32_t v)
+{
+    for (int i = 0; i < 4; i++) {
+        o[i] = (uint8_t)(v >> (8 * i));
+    }
+}
+
+static void put64(uint8_t *o, uint64_t v)
+{
+    put32(o, (uint32_t)v);
+    put32(o + 4, (uint32_t)(v >> 32));
+}
+
+/* file's entries written to old in the format before (gl_bincache.h: the
+   build the sixth line of the driver text, no link word, no build
+   number); the entries written, 0 failed */
+static uint32_t asFirstFormat(const char *file, const char *old)
+{
+    GlBinCache c;
+    if (!loadFile(file, "the test", &c)) {
+        return 0;
+    }
+    char driver[GL_BINCACHE_DRIVER_MAX + 64];
+    snprintf(driver, sizeof(driver), "%s\nv0-the-build-before", c.driver);
+    const size_t dlen = strlen(driver);
+    size_t total = 24 + dlen + 32 /* the seal fits */;
+    for (uint32_t i = 0; i < c.n; i++) {
+        total += 36 + c.e[i].size;
+    }
+    uint8_t *b = malloc(total + RHI_CACHE_SEAL_BYTES);
+    uint32_t n = 0;
+    if (b) {
+        memcpy(b, "ICOGLBIN", 8);
+        put32(b + 8, GL_BINCACHE_VERSION_BUILD_KEYED);
+        put32(b + 12, c.n);
+        put32(b + 16, c.run);
+        put32(b + 20, (uint32_t)dlen);
+        memcpy(b + 24, driver, dlen);
+        size_t at = 24 + dlen;
+        for (uint32_t i = 0; i < c.n; i++) {
+            const GlBinEntry *e = &c.e[i];
+            put64(b + at, e->key.h1);
+            put64(b + at + 8, e->key.h2);
+            put32(b + at + 16, e->key.len);
+            put32(b + at + 20, e->key.stage);
+            put32(b + at + 24, e->format);
+            put32(b + at + 28, e->lastRun);
+            put32(b + at + 32, e->size);
+            memcpy(b + at + 36, e->bytes, e->size);
+            at += 36 + e->size;
+        }
+        rhi_cache_seal_make(b, at, b + at);
+        if (gl_bincache_write_file(old, b, at + RHI_CACHE_SEAL_BYTES)) {
+            n = c.n;
+        }
+        free(b);
+    }
+    gl_bincache_free(&c);
+    return n;
+}
+
+static bool exists(const char *path)
+{
+    FILE *fp = fopen(path, "rb");
+    if (fp) {
+        fclose(fp);
+    }
+    return fp != NULL;
+}
+
+/* pipeline i's target differs between a and b */
+static bool differs(const uint8_t *a, const uint8_t *b, int i)
+{
+    return memcmp(a + (size_t)i * TW * TH * 4, b + (size_t)i * TW * TH * 4, TW * TH * 4) != 0;
 }
 
 int main(int argc, char **argv)
@@ -434,6 +583,127 @@ int main(int argc, char **argv)
         expect("run 5 (the entry replaced)", &c, programs, programs, 0, 0);
         debugClean("run 5");
         samePicture("run 5", first, px);
+    }
+    /* 6. another build wrote the file */
+    if (!asBuild(file, "v0-another-build", 0)) {
+        FAIL("the file %s could not be rewritten as another build's", file);
+    } else {
+        if (!runOnce(path, NULL, true, px, &c)) {
+            FAIL("run 6: no device");
+        }
+        expect("run 6 (another build's file)", &c, programs, programs, 0, 0);
+        debugClean("run 6");
+        samePicture("run 6", first, px);
+        if (c.writes < 1 || c.pruned != 0) {
+            FAIL("run 6: %u writes (this build's marks are to be written), %u pruned (none is "
+                 "to be)",
+                 c.writes, c.pruned);
+        }
+    }
+
+    /* 7. one shader's text changed, 8. and back */
+    s_changed = true;
+    if (!runOnce(path, NULL, true, px, &c)) {
+        FAIL("run 7: no device");
+    }
+    s_changed = false;
+    printf("run 7 (fs_a's text changed): %u entries loaded, %u loaded from the cache, %u "
+           "compiled, %u refused\n",
+           c.loaded, c.hits, c.misses, c.refused);
+    const uint32_t changedPrograms = c.misses;
+    if (c.loaded != programs || c.misses < 1 || c.hits + c.misses != programs || c.refused != 0 ||
+        c.notKept != 0 || (!s_es && c.misses != 1)) {
+        FAIL("run 7: expected %u entries loaded, the changed text's program(s) compiled (1 on "
+             "desktop OpenGL), the others loaded, none refused",
+             programs);
+    }
+    debugClean("run 7");
+    if (!differs(first, px, 0) || differs(first, px, 1) || differs(first, px, 2)) {
+        FAIL("run 7: the first pipeline's picture is to change with fs_a's text (%s) and the "
+             "other two's are not (%s, %s): a kept binary of the text before was drawn, or a "
+             "wrong one",
+             differs(first, px, 0) ? "changed" : "the same",
+             differs(first, px, 1) ? "changed" : "the same",
+             differs(first, px, 2) ? "changed" : "the same");
+    }
+    if (!runOnce(path, NULL, true, px, &c)) {
+        FAIL("run 8: no device");
+    }
+    expect("run 8 (the text before again)", &c, programs + changedPrograms, programs, 0, 0);
+    debugClean("run 8");
+    samePicture("run 8", first, px);
+
+    /* 9. the format before under the name before, at the window's path */
+    {
+        char dir[1100], win[1200], own[1200], old[1200], oldTmp[1210];
+        snprintf(dir, sizeof(dir), "%s.d", path);
+        snprintf(win, sizeof(win), "%s/pipelines-00000000000000aa.vkcache", dir);
+        snprintf(old, sizeof(old), "%s/pipelines-00000000000000bb.%s", dir,
+                 s_es ? "glescache" : "glcache");
+        snprintf(oldTmp, sizeof(oldTmp), "%s.tmp", old);
+        (void)SDL_CreateDirectory(dir);
+        const bool named = gl_bincache_path(win, s_es, own, sizeof(own));
+        remove(own);
+        const uint32_t kept = named ? asFirstFormat(file, old) : 0;
+        FILE *fp = fopen(oldTmp, "wb");
+        if (fp) {
+            fputs("x", fp);
+            fclose(fp);
+        }
+        if (rhi_gl_bincache_link_word() != gl_bincache_link_first()) {
+            FAIL("the backend's link word 0x%x is not the format before's 0x%x: its files are "
+                 "no longer taken over (a program parameter changed: say so in "
+                 "docs/port/RHI_GL_COMPILES.md and expect misses here)",
+                 rhi_gl_bincache_link_word(), gl_bincache_link_first());
+        }
+        if (!kept || strstr(own, s_es ? "programs.glescache" : "programs.glcache") == NULL) {
+            FAIL("run 9: the old file %s not written (%u entries) or the new name is %s", old, kept,
+                 own);
+        } else {
+            if (!runOnce(win, NULL, true, px, &c)) {
+                FAIL("run 9: no device");
+            }
+            expect("run 9 (the format and name before)", &c, kept, programs, 0, 0);
+            debugClean("run 9");
+            samePicture("run 9", first, px);
+            if (c.writes < 1 || !exists(own) || exists(old) || exists(oldTmp)) {
+                FAIL("run 9: %u writes, the new file %s, the old file %s, its .tmp %s", c.writes,
+                     exists(own) ? "written" : "MISSING", exists(old) ? "STILL THERE" : "removed",
+                     exists(oldTmp) ? "STILL THERE" : "removed");
+            }
+            /* 10. two builds on with nothing used: the rest dropped */
+            const uint32_t held = asBuild(own, "v0-two-builds-ago", 1);
+            if (held != kept) {
+                FAIL("the file %s could not be rewritten as two builds ago's (%u entries)", own,
+                     held);
+            } else {
+                if (!runOnce(win, NULL, true, px, &c)) {
+                    FAIL("run 10: no device");
+                }
+                expect("run 10 (two builds on)", &c, kept, programs, 0, 0);
+                debugClean("run 10");
+                samePicture("run 10", first, px);
+                printf("run 10: %u dropped that no build used since\n", c.pruned);
+                if (c.pruned != kept - programs || c.pruned < 1) {
+                    FAIL("run 10: %u dropped, expected %u (the entries of run 7's text)", c.pruned,
+                         kept - programs);
+                }
+                /* 11. what is left */
+                if (!runOnce(win, NULL, true, px, &c)) {
+                    FAIL("run 11: no device");
+                }
+                expect("run 11 (this build's programs alone)", &c, programs, programs, 0, 0);
+                debugClean("run 11");
+                samePicture("run 11", first, px);
+                if (c.pruned != 0) {
+                    FAIL("run 11: %u dropped", c.pruned);
+                }
+            }
+        }
+        remove(own);
+        remove(old);
+        remove(oldTmp);
+        (void)SDL_RemovePath(dir);
     }
     remove(file);
     printf("rhi_gl_bincache_run_test (%s): %s\n", s_backend, s_fail ? "FAILED" : "ok");
