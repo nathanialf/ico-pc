@@ -3720,6 +3720,8 @@ include(rd_native.cmake)
 include(rd_one_gpu.cmake)
 # the lean entries made under Vulkan that OpenGL and OpenGL ES make too (rd_gl_lean.c)
 include(rd_gl_lean.cmake)
+# the start-up checks at the size play has: the game's first frame runs none again (rd_start_frame_test.c)
+include(rd_start_frame.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

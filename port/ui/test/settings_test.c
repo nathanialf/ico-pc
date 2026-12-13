@@ -3076,6 +3076,30 @@ static void testBootSkip(void)
        60 Hz whatever the config says */
     CHECK(ico_region_select("jpn") == 0, "the Japanese region");
     CHECK(ico_boot_language() == 0 && ico_boot_video_mode() == 0, "jpn: language 0, 60 Hz");
+    /* the height the window makes the renderer at before the boot is the
+       height the boot's mode gives the game's first frame (gsb_Init: 512
+       lines in mode 1, 448 in mode 0), on every disc and under every
+       setting; with no disc named yet, the setting alone */
+    {
+        static const char *const modes[3] = {"[video]\nvideo_mode = \"pal50\"\n",
+                                             "[video]\nvideo_mode = \"60hz\"\n", ""};
+        int tall = 0;
+        for (int m = 0; m < 3; m++) {
+            useConfig(modes[m]);
+            for (int r = 0; r < ICO_REGION_COUNT; r++) {
+                CHECK(ico_region_select(ico_region_info[r]->slug) == 0, "region %d", r);
+                const int h = ico_start_frame_height(ico_region_cur());
+                CHECK(h == (ico_boot_video_mode() ? 512 : 448),
+                      "%s, setting %d: the start's height %d, the boot's mode %d",
+                      ico_region_info[r]->slug, m, h, ico_boot_video_mode());
+                tall += h == 512;
+            }
+            CHECK(ico_start_frame_height(NULL) == (m == 0 ? 512 : 448),
+                  "no disc named, setting %d: %d", m, ico_start_frame_height(NULL));
+        }
+        CHECK(tall == 1, "512 lines on the European disc at 50 Hz alone (%d cases)", tall);
+        useConfig("[game]\nlanguage = \"it\"\n[video]\nvideo_mode = \"pal50\"\n");
+    }
     CHECK(ico_region_select("pal") == 0, "the European region");
     CHECK(ico_boot_language() == 5, "pal again: it -> 5");
     useConfig("[game]\nlanguage = \"auto\"\n");

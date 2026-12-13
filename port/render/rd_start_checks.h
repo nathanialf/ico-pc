@@ -275,6 +275,10 @@ static inline void rd__checks_note_rhi(int kind)
  * of order, and the unit a module's name or a pipeline's modules belong to
  * (-1 none: the table's own modules and the general ones) */
 void rd__checks_counts(uint32_t *during, uint32_t *outside, uint32_t *outOfOrder);
+/* the checks begun since the renderer was made, every round's (the start's,
+ * a new SCENE size's): unchanged across a step that ran none again
+ * (rd_start_frame_test.c: the game's first frame at the start's size) */
+uint32_t rd__checks_begun(void);
 int rd__checks_unit_of_module(const char *name);
 int rd__checks_unit_of_key(uint8_t vs, uint8_t fs);
 /* a unit's name (its first check's) */

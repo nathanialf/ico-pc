@@ -1872,9 +1872,12 @@ static int mount_game_data(const Args *a, const IcoIni *ini, const char *exe_dir
 #ifndef ICO_HEADLESS
 
 /* The window and the renderer before boot: gsb_InitGSSystem's first frame
-   already records into rd.  512 x 512 is the PAL frame; gsb_Init resizes
-   the scene targets if the game switches to 60 Hz.  On Android before the
-   game data is mounted (ico_window_open needs only the config, rd and
+   already records into rd.  The renderer is made at the game's first frame
+   (its height from the disc and [video] video_mode here, its width from
+   the display options in window_host.c), so the checks it runs at start
+   are at play's SCENE size and gsb_Init's latch finds the size it asks
+   for.  On Android before the game data is mounted (ico_window_open needs
+   only the config, rd and
    port/ui's own font).  1 when the graphics did not start and the
    graphics driver box ended the run (Android: the player chose Quit, or a
    driver package for the next start; the box said why, so no second
@@ -1882,7 +1885,26 @@ static int mount_game_data(const Args *a, const IcoIni *ini, const char *exe_dir
    device (window_host.c; a box asked to start again). */
 static int open_window(void)
 {
-    const int r = ico_window_open(512, 512);
+    /* the disc the start will play, where it is named already: the one
+       selected (the desktop mounts before the window opens), on Android
+       the one named for the start-up screen's readers (early_disc_guess;
+       none on the first start or with use_iso) */
+#ifdef ICO_ANDROID_UI
+    const int row = ico_early_disc_row();
+    const IcoRegionInfo *disc = row >= 0 && row < ICO_REGION_COUNT ? ico_region_info[row] : NULL;
+#else
+    const IcoRegionInfo *disc = ico_region_cur();
+#endif
+    const int lines = ico_start_frame_height(disc);
+
+    fprintf(stderr,
+            "ico_pc: start: the game's first frame is %d lines high (%s; %s): the renderer is "
+            "made at it\n",
+            lines, lines == 512 ? "50 Hz" : "60 Hz",
+            disc != NULL ? disc->disc_id
+                         : "no disc named yet: by [video] video_mode alone, a disc with no 50 Hz "
+                           "mode gives 448");
+    const int r = ico_window_open((unsigned int)lines);
 
     if (r == -2) {
         /* the summary is not registered yet: the reason is logged here */

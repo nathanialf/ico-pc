@@ -434,6 +434,48 @@ checks that run again at a new SCENE size do (rd_fog_path.c `rd__fog_scene_remad
 SCENE size is in the checks' round line ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-start-up-checks-order)).
 Elsewhere the size is read once, as before.
 
+### The frame at start
+
+The renderer is made at the game's first frame, so its start-up checks run at the SCENE size play
+has. Before, it was made 512 x 512 GS pixels whatever the options asked, and the game's own latch
+at its first step (`GsBase.c` `gsbHostFrameLatch`: the frame as wide as the display aspect asks,
+448 lines at 60 Hz) made SCENE again at another size: on the Pixel 4 XL (3040x1440, aspect auto,
+the window resolution, Full pixel) the start's SCENE was 3040x1440 texels for 512x512 GS pixels
+at 5.9375 x 2.8125, play's 3042x1440 for 816x448 at 3.75 x 3.214 (the frame's exact width 810.67
+at the window's 3040 columns and one guard texel a side, `rd__target_scale_of`), and the 23 checks
+whose verdict holds at one SCENE size alone (`rd_fog_path.c` `kSceneRerun`, and the blend's) ran
+again inside the game's first step, where the window's thread cannot draw the start-up screen:
+3128 ms on a first start and 952 ms on a second (the recorded verdicts taken; the checks without
+a record ran), measured there.
+
+Both parts of the frame are known before the renderer is made:
+
+- the height, from the disc and the boot's video mode (`sysconf.c` `ico_start_frame_height`): 448
+  lines, or 512 on the European disc with `[video] video_mode = "pal50"`, the value the boot gives
+  `systemStatus[0]` and `gsb_Init` turns into the screen's height. The disc is the one selected (a
+  desktop mounts its game data before the window opens) or, on Android, the one named before its
+  mount for the start-up screen's readers; with none named yet (Android's first start, `use_iso`)
+  the setting alone decides, and a disc with no 50 Hz mode then makes a 448-line frame whatever
+  it says;
+- the width, from the display options at the window's settled size (`window_host.c`
+  `window_start_frame`, through `ico_video_frame`, the function the game's latch calls), again
+  after a size the window reaches while the renderer opens.
+
+Two lines say them, and the renderer says at the game's first step that nothing ran again:
+
+`ico_pc: start: the game's first frame is 448 lines high (60 Hz; SCES-50760): the renderer is made at it`
+`window: start: the renderer's frame is the game's first, 816x448 GS pixels (aspect 2.111, the exact width 810.67, at the window's size 3040x1440 pixels): the start-up checks run at the size play has`
+`rd: start-up checks: SCENE made again at 3042x1440 texels for 816x448 GS pixels, the size they ran at: none runs again`
+
+A frame the game makes otherwise is a new SCENE size as any other, and the checks that depend on
+it run again in a round of their own (`rd: start-up checks again: a new SCENE size, ...`): a disc
+named only by its mount whose video mode differs from the setting, a save whose video mode differs
+from the boot's, and every change in play (the resolution, the aspect, the window, the 50/60 Hz
+row). What is left in the game's first step is the latch's own work: the named targets made again
+at the same size and the pipelines of the scale looked up (`rd_reset_scene`); its time is not
+measured. `rd_start_frame` and `rd_start_frame_base` hold both ways on lavapipe
+(`rd_start_frame_test.c`).
+
 ## The stats lines
 
 The window's 10 s and event lines (stats, pacing, presents, the step rule, the slow pictures) are

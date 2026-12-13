@@ -949,6 +949,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/render/test
 
+- `rd_start_frame_test.c` with `rd_start_frame.cmake` (`rd_start_frame`, `rd_start_frame_base`;
+  `port/render/rd_start_frame.cmake`): the start-up checks at the size play has, at the Pixel 4
+  XL's setting at half its size (the Enhanced window resolution in 1520x720, Full pixel, full
+  height). `play`: the renderer made at the game's first frame (816x448, `ico_frame_make`) runs the
+  blend's, the VU pre-pass's and the fog's rounds at SCENE 1522x720, and the game's first latch
+  (`rd_reset_scene` at that frame) leaves SCENE's size as it was, begins no check
+  (`rd__checks_begun`) and writes the one "none runs again" line with no round of re-runs before
+  it; the frame of another aspect after it runs the checks that depend on the size. `base`: made
+  at 512x512, the same latch is a new SCENE size (1520x720, then 1522x720) and 23 checks run
+  again, which holds the test itself. No device: SKIP.
 - `rd_check_record_test.c` (`rd_check_record`; `rd_ratecard.cmake`, CPU): the start-up self-tests'
   record's pure part (`rd_check_record.h`): the key's parts and "?" for one not given; no file and
   an empty one run; a verdict put, then a hit with its date and detail; another unit a miss; the

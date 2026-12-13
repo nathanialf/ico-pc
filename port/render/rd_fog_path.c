@@ -1676,7 +1676,13 @@ void rd__fog_aa_reconcile(void)
  *   VOLUME_BOUNDS   the volumes' depth bounds at SCENE's scale (the snap)
  *   VOLUME_PAIRS    the volumes' shared side quads at SCENE's scale (the snap)
  *   FOG_ZTEST       the fog's Z test by the depth test at SCENE's own size and scale (after
- *                   FOG_STRAIGHT, of whose entry it is a form) */
+ *                   FOG_STRAIGHT, of whose entry it is a form)
+ * The start's own round is at play's size wherever the window knows the
+ * game's first frame before it makes the renderer (the platform's
+ * window_start_frame: the display options' width, the boot's video mode's
+ * height), so the game's first step finds SCENE at the size they ran at and
+ * runs none again (the line below says so); a size that changes in play (a
+ * resolution, an aspect, the window, the 50/60 Hz mode) runs them as before. */
 static const RdCheckId kSceneRerun[] = {
     RD_CHECK_SHADOW,       RD_CHECK_PASTE,      RD_CHECK_REDUCE,       RD_CHECK_MBLUR_SPEC,
     RD_CHECK_SOFT_FOLD,    RD_CHECK_CONST,      RD_CHECK_MASK,         RD_CHECK_MBLUR_FORMS,
@@ -1696,6 +1702,14 @@ void rd__fog_scene_remade(void)
     rd__blend_scene_remade(); /* the blend's self-test first, as at start */
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (!t || (t->w == s_st.w && t->h == s_st.h && t->tw == s_st.tw && t->th == s_st.th)) {
+        if (t && s_st.armed) {
+            /* the targets made again at the size the checks ran at (the
+               game's first frame where the window made the renderer at
+               it, a save state's load): every verdict stands */
+            rd__log("start-up checks: SCENE made again at %ux%u texels for %ux%u GS pixels, the "
+                    "size they ran at: none runs again",
+                    t->tw, t->th, t->w, t->h);
+        }
         rd__checks_round_end("a new SCENE size"); /* the blend's alone, when it ran */
         return;
     }

@@ -82,5 +82,15 @@ void ico_sysconf_set_video_mode(int pal);
    video_mode, else 0 (60 Hz); 0 on a disc with no 50 Hz mode. */
 int ico_boot_language(void);
 int ico_boot_video_mode(void);
+/* The height of the game's first frame, known before the boot: 448 lines, or
+   512 on a disc with a 50 Hz mode when [video] video_mode asks for it (the
+   boot's systemStatus[0], which gsb_Init turns into ScreenHeight). disc: the
+   disc the start will play (its region.h row), or NULL when none is named
+   yet (Android's first start: the setting alone decides, and a disc with no
+   50 Hz mode then gives 448 at its boot whatever it says). The window makes
+   the renderer at this height (main_host.c open_window), so the start-up
+   checks run at the size the game's first frame has. */
+struct IcoRegionInfo;
+int ico_start_frame_height(const struct IcoRegionInfo *disc);
 
 #endif /* ICO_CONFIG_SYSCONF_H */
