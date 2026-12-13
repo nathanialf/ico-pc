@@ -482,6 +482,13 @@ void rhi_set_submit_tag(uint32_t replay, uint32_t frame)
     f->tagFrame = frame;
 }
 
+/* the second-source guard (rhi.h): the OpenGL backend's alone */
+bool rhi_guard_dual_no_depth(bool on)
+{
+    (void)on;
+    return false;
+}
+
 /* the finished slot's timestamps into g_vkr.tsResult (the slot is complete:
  * nothing waits) */
 static void vkr_collect_timestamps(VkrFrame *f)

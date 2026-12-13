@@ -1757,6 +1757,18 @@ void rhi_cmd_end_label(RhiCommandList cl);
 void rhi_cmd_checkpoint(RhiCommandList cl, const void *marker);
 void rhi_set_submit_tag(uint32_t replay, uint32_t frame);
 
+/* The second-source guard, for a device whose driver blends a pass without
+ * a depth attachment by the first output where the factors name the second
+ * (found on the Adreno 640's OpenGL ES by the renderer's flat self-test,
+ * rd_flat_hw.c; docs/port/RENDER_PERF_4.md "The guard").  On: a draw
+ * whose blend factors name the second source, in a pass without a depth,
+ * is drawn with a scratch depth attached to the pass from that draw on
+ * (cleared, never tested, written or kept), which the same driver blends
+ * right; every other draw and pass is untouched.  Returns whether the
+ * backend takes it: the OpenGL backend alone (false elsewhere, where
+ * nothing changes).  Off at rhi_init. */
+bool rhi_guard_dual_no_depth(bool on);
+
 /* The GPU's progress as the submitting thread last saw it, for a watchdog
  * on another thread while that thread may be blocked inside the driver
  * (port/platform/diag_host.h ico_diag_set_gpu_hang): no call into the

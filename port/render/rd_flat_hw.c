@@ -1032,9 +1032,19 @@ bool rd__flat_hw_selftest(void)
     /* the record (rd_check_record.h): fixed cases, so the blend's form alone (its passes and
        its module); the depth's read back is the device's, in the key */
     const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
-    const int ckRec = rd__ckr_front("flat", ckIn, s_fh.words, sizeof(s_fh.words), NULL, 0);
+    char ckDetail[16] = "";
+    const int ckRec =
+        rd__ckr_front("flat", ckIn, s_fh.words, sizeof(s_fh.words), ckDetail, sizeof(ckDetail));
     if (ckRec != RD_CKR_RUN) {
         s_fh.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        if (ckRec == RD_CKR_PASSED && strcmp(ckDetail, "guard") == 0) {
+            /* the kept verdict was reached under the back end's guard (below):
+               on again for this run, before the checks after this one draw */
+            const bool took = rhi_guard_dual_no_depth(true);
+            rd__log("flat: the back end's second-source guard asked for again (the kept "
+                    "self-test passed under it): %s",
+                    took ? "on" : "not taken by this back end");
+        }
         stateNote();
         return s_fh.test == 1;
     }
@@ -1080,9 +1090,46 @@ bool rd__flat_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_FLAT_HW=sabotage)" : "");
-        /* what the failure follows (the file's end): the driver's first-pass
-           fault, both arms' alike, leaves the test to each arm drawn twice */
-        if (!sabotage && fhProbe(c)) {
+        /* what the failure follows (the file's end): the driver's fault,
+           both arms' alike.  The back end's guard first (rhi.h
+           rhi_guard_dual_no_depth: a scratch depth for the passes the fault
+           hits, the game's too): on where the cases drawn once are then the
+           same bytes, and off again where they are not; without it the test
+           is left to each arm drawn twice */
+        bool guarded = false;
+        const bool fault = !sabotage && fhProbe(c);
+        if (fault && rhi_guard_dual_no_depth(true)) {
+            uint64_t t2 = 0;
+            const char *why2 = NULL;
+            int bad2 = -1;
+            uint32_t at2 = 0;
+            for (uint32_t i = 0; i < 3u && !why2 && bad2 < 0; i++) {
+                at2 = i;
+                (void)fhRun(&cases[i], false, &why2, &bad2, got, want, &t2);
+            }
+            if (!why2 && bad2 < 0) {
+                guarded = true;
+                s_fh.test = 1;
+                snprintf(s_fh.words, sizeof(s_fh.words),
+                         "passed: %llu texels the same at 3040x1440, 2366x1080 and 2x, seven "
+                         "untextured forms each, drawn once under the back end's second-source "
+                         "guard: without it a pass without a depth blends by the first output "
+                         "here",
+                         (unsigned long long)t2);
+                rd__log("flat: second-source guard on: with a scratch depth attached by the back "
+                        "end the cases drawn once are the same bytes (%llu texels at 3040x1440, "
+                        "2366x1080 and 2x); it stays on for the run, the game's draws too",
+                        (unsigned long long)t2);
+            } else {
+                (void)rhi_guard_dual_no_depth(false);
+                rd__log("flat: second-source guard off again: with a scratch depth attached by "
+                        "the back end case %s is %s%s (texel %d): the test is left to each arm "
+                        "drawn twice",
+                        cases[at2].name, why2 ? "not run: " : "still apart", why2 ? why2 : "",
+                        bad2);
+            }
+        }
+        if (fault && !guarded) {
             uint64_t t2 = 0;
             const char *why2 = NULL;
             int bad2 = -1;
@@ -1095,9 +1142,9 @@ bool rd__flat_hw_selftest(void)
                 s_fh.test = 1;
                 snprintf(s_fh.words, sizeof(s_fh.words),
                          "passed: %llu texels the same at 3040x1440, 2366x1080 and 2x, seven "
-                         "untextured forms each, the bars' depth too, each arm drawn twice: the "
-                         "first pass after a wait blends by the first output on this device, "
-                         "both entries' alike",
+                         "untextured forms each, the bars' depth too, each arm drawn twice: a "
+                         "list's first pass without a depth blends by the first output on this "
+                         "device, both entries' alike",
                          (unsigned long long)t2);
                 rd__log("flat: untextured screen draws by sprite_flat_ps (self-test: %llu texels "
                         "the same at 3040x1440, 2366x1080 and 2x with each arm drawn twice and "
@@ -1123,7 +1170,8 @@ bool rd__flat_hw_selftest(void)
         }
     }
     if (s_fh.test == 1 || strncmp(s_fh.words, "failed", 6) == 0) {
-        rd__ckr_keep("flat", ckIn, s_fh.test == 1, "-");
+        rd__ckr_keep("flat", ckIn, s_fh.test == 1,
+                     s_fh.test == 1 && strstr(s_fh.words, "second-source guard") ? "guard" : "-");
     }
     stateNote();
     return s_fh.test == 1;

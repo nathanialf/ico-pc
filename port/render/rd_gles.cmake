@@ -603,11 +603,12 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set_tests_properties(rd_flat_hw_gles_probe PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                              TIMEOUT 900 LABELS "gl;gles"
                              ENVIRONMENT "ICO_RHI_BACKEND=opengles;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_DUAL_LOST=sprite_ps")
-        # rd_first_pass_gles (test/rd_first_pass.cmake): the first pass
-        # after a wait blending by the first output where it has no depth
-        # (ICO_GL_FAKE_FIRST_PASS_DUAL=1): the flat self-test's probe names
-        # it and the three checks pass drawn twice; without it the
-        # unchanged path and the same final picture
+        # rd_first_pass_gles (test/rd_first_pass.cmake): a list's first pass
+        # blending by the first output where it has no depth
+        # (ICO_GL_FAKE_FIRST_PASS_DUAL): the flat self-test's probe names it
+        # and asks for the back end's second-source guard, under which the
+        # checks pass drawn once (=2: the guard not curing, drawn twice);
+        # without it the unchanged path and the same final picture
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/first_pass")
         add_test(NAME rd_first_pass_gles
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>

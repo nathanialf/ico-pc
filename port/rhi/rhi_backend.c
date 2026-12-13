@@ -1034,6 +1034,11 @@ void rhi_set_submit_tag(uint32_t replay, uint32_t frame)
     }
 }
 
+bool rhi_guard_dual_no_depth(bool on)
+{
+    return s_up && be()->guard_dual_no_depth(on);
+}
+
 /* any thread (rhi.h): s_up and s_sel are set by rhi_init on the main
  * thread long before a watchdog asks */
 bool rhi_gpu_progress(RhiGpuProgress *out)

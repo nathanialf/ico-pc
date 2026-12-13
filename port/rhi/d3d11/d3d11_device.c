@@ -1327,6 +1327,13 @@ void rhi_set_submit_tag(uint32_t replay, uint32_t frame)
     g_d11.tagFrame = frame;
 }
 
+/* the second-source guard (rhi.h): the OpenGL backend's alone */
+bool rhi_guard_dual_no_depth(bool on)
+{
+    (void)on;
+    return false;
+}
+
 /* not tracked (rhi.h): a hung device is found by the driver's timeout */
 bool rhi_gpu_progress(RhiGpuProgress *out)
 {
