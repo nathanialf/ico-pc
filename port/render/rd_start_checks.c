@@ -1027,3 +1027,11 @@ bool rd__checks_quiet(RdCheckId own)
     unlock();
     return quiet;
 }
+
+bool rd__checks_idle(void)
+{
+    lock();
+    const bool idle = s_c.depth == 0;
+    unlock();
+    return idle;
+}

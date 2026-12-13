@@ -20,6 +20,10 @@ static struct {
     int begun;
 } s_ws;
 
+static StartPace *pace_of(void); /* at the end */
+static void watch_display(SDL_Window *w);
+static uint64_t begun_ns(void);
+
 static uint64_t now_ns(void)
 {
     return SDL_GetTicksNS();
@@ -81,6 +85,7 @@ void window_start_begin(const char *backend)
     record_read(&s_ws.prev);
     start_screen_reset(s, START_MODE_START, plan, &s_ws.prev, s_ws.backend);
     s_ws.begun = 1;
+    start_pace_reset(pace_of(), now_ns());
     start_screen_set_line_drawer(ui_start_line_draw, NULL); /* the lines in the white lettering */
     text[0] = '\0';
     for (i = 0; i < START_SEG_COUNT && n < sizeof(text); i++) {
@@ -143,6 +148,8 @@ void window_start_finish(void)
     const char *saved = "not written (the screen was not drawn: a quick start says nothing of "
                         "a slow one)";
     const int drawn = s->drawn;
+    const StartPace *pace = pace_of();
+    char gap[120];
 
     /* the letters' worker (start_letters.h): a picture still being made is
        dropped, not offered, whether the screen showed or not */
@@ -157,8 +164,14 @@ void window_start_finish(void)
         start_screen_record(s, &s_ws.prev, s_ws.backend, &rec);
         saved = record_write(&rec) ? "written for the next start" : "not written (no file)";
     }
-    fprintf(stderr, "window: start-up screen: %s; drawn %d time%s; the times %s\n", times, drawn,
-            drawn == 1 ? "" : "s", saved);
+    gap[0] = '\0';
+    if (pace->draws > 1) {
+        snprintf(gap, sizeof(gap), ", the longest wait between two %.0f ms%s%s%s",
+                 (double)pace->longestNs / 1e6, pace->longestIn[0] ? " (in \"" : "",
+                 pace->longestIn, pace->longestIn[0] ? "\")" : "");
+    }
+    fprintf(stderr, "window: start-up screen: %s; drawn %d time%s%s; the times %s\n", times, drawn,
+            drawn == 1 ? "" : "s", gap, saved);
     start_screen_note_hidden(s);
     start_screen_drop_picture();
     start_screen_draw_forget();
@@ -175,6 +188,7 @@ void window_start_change_open(const char *title, unsigned planMask)
     start_screen_reset(c, START_MODE_CHANGE, planMask, NULL, NULL);
     snprintf(c->title, sizeof(c->title), "%s", title != NULL ? title : "");
     start_screen_set_change_open(1);
+    start_pace_reset(pace_of(), now_ns());
 }
 
 void window_start_change_close(void)
@@ -224,8 +238,10 @@ void window_start_view(StartView *v, SDL_Window *w, const char *title, const cha
     start_letters_reap();
     memset(v, 0, sizeof(*v));
     insets_of(w, &v->insets);
+    watch_display(w);
     v->nowNs = now_ns(); /* the fade from the word to the letters */
     if (s->open && !s->finished) {
+        start_screen_tick(s, v->nowNs); /* the bar moves with a step's time */
         v->mode = s->mode;
         v->fraction = start_screen_fraction(s);
         v->title = s->mode == START_MODE_CHANGE ? s->title : NULL;
@@ -260,6 +276,25 @@ void window_start_drawn(void)
     if (s->open && !s->finished) {
         start_screen_note_drawn(s);
     }
+    (void)start_screen_take_redraw();
+    start_pace_drawn(pace_of(), now_ns());
+}
+
+int window_start_due(void)
+{
+    return start_pace_due(pace_of(), now_ns(), start_screen_redraw_asked());
+}
+
+int window_start_shown_screen(void)
+{
+    const StartScreen *s = start_screen_active();
+
+    return s->open && !s->finished;
+}
+
+void window_start_step(const char *step)
+{
+    start_pace_step(pace_of(), step);
 }
 
 /* the music's symbol for this draw, and the layout in the window's pixels
@@ -279,4 +314,80 @@ static void view_symbol(StartView *v, SDL_Window *w)
     v->symbolShown = sym.shown;
     v->symbolOn = sym.on;
     v->symbolLevel = sym.level;
+}
+
+/* the draws' paces: the start's, a change's, and the one with no screen
+   open (the loss bisect's: from its first ask) */
+static StartPace s_pace[3];
+
+static StartPace *pace_of(void)
+{
+    const StartScreen *s = start_screen_active();
+    StartPace *p;
+
+    if (s->open && !s->finished) {
+        return &s_pace[s->mode == START_MODE_CHANGE ? 1 : 0];
+    }
+    p = &s_pace[2];
+    if (p->openNs == 0) {
+        start_pace_reset(p, now_ns());
+    }
+    return p;
+}
+
+static uint64_t begun_ns(void)
+{
+    return s_pace[0].openNs;
+}
+
+/* The display's orientation and the window's size in pixels at the
+   screen's draws, logged at the first and at each change, with the time
+   since the start's screen opened: whether the system showed the display
+   turned the window's way while the start ran (the Pixel 4 XL's start
+   seen in a portrait display with a 3040x1440 window) */
+static struct {
+    int known, orient, pw, ph;
+} s_disp;
+
+static const char *orient_name(int o)
+{
+    switch (o) {
+    case SDL_ORIENTATION_LANDSCAPE:
+        return "landscape";
+    case SDL_ORIENTATION_LANDSCAPE_FLIPPED:
+        return "landscape (flipped)";
+    case SDL_ORIENTATION_PORTRAIT:
+        return "portrait";
+    case SDL_ORIENTATION_PORTRAIT_FLIPPED:
+        return "portrait (flipped)";
+    default:
+        return "of unknown orientation";
+    }
+}
+
+static void watch_display(SDL_Window *w)
+{
+    const SDL_DisplayID d = w != NULL ? SDL_GetDisplayForWindow(w) : 0;
+    const int o = d != 0 ? (int)SDL_GetCurrentDisplayOrientation(d) : (int)SDL_ORIENTATION_UNKNOWN;
+    int pw = 0, ph = 0;
+    int land, disagree;
+
+    if (w == NULL || !SDL_GetWindowSizeInPixels(w, &pw, &ph)) {
+        return;
+    }
+    if (s_disp.known && o == s_disp.orient && pw == s_disp.pw && ph == s_disp.ph) {
+        return;
+    }
+    land = o == SDL_ORIENTATION_LANDSCAPE || o == SDL_ORIENTATION_LANDSCAPE_FLIPPED;
+    disagree = o != SDL_ORIENTATION_UNKNOWN && (pw > ph) != land;
+    fprintf(stderr,
+            "window: start-up screen: %s at %.2f s: the display %s, the window %dx%d pixels%s\n",
+            s_disp.known ? "changed" : "first draw",
+            begun_ns() != 0 ? (double)(now_ns() - begun_ns()) / 1e9 : 0.0, orient_name(o), pw, ph,
+            disagree ? " (they disagree: the system has not turned the display the window's way)"
+                     : "");
+    s_disp.known = 1;
+    s_disp.orient = o;
+    s_disp.pw = pw;
+    s_disp.ph = ph;
 }

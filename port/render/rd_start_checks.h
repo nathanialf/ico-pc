@@ -220,6 +220,17 @@ void rd__checks_round_end(const char *why);
  * round open: one atomic load) and during own unit's own checks */
 bool rd__checks_quiet(RdCheckId own);
 
+/* no check open (between two checks, or outside every round) */
+bool rd__checks_idle(void);
+
+/* The window's chance to draw its start-up screen between two self-tests
+ * (rd.h rd_set_start_pulse_fn): fn(next) when one is set and no check is
+ * open (rd__checks_idle); next the step about to run (NULL: unnamed).
+ * Called only from the start's self-test sequences: rd_fog_selftest's
+ * names (rd_fog_path.c selftestName) and rd_vuprepass_selftest's steps,
+ * never from a replay or a SCENE-size rerun. */
+void rd__start_pulse(const char *next);
+
 /* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */
 extern int g_rdChecksOn; /* a round open or the watch armed (an atomic word) */
