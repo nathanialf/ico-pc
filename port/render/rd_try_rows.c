@@ -610,6 +610,31 @@ void rd__tr_fps_note(void)
     }
 }
 
+void rd__tr_guard_note(void)
+{
+    static uint64_t s_last;
+    static bool s_said;
+    const int k = rd__tr_forced();
+    if (k < RD_TR_V125_GUARD_OFF || k > RD_TR_V125_GUARD_4 || !g_rd.hasDevice) {
+        s_last = 0;
+        return;
+    }
+    RhiStats st;
+    rhi_get_stats(&st);
+    /* the passes the row's level decided: without a depth, drawn by the
+       second source, since the last replay under the row */
+    const uint64_t n =
+        s_last && st.dualNoDepthPasses >= s_last ? st.dualNoDepthPasses - s_last : 0u;
+    s_last = st.dualNoDepthPasses ? st.dualNoDepthPasses : 1u;
+    g_rdPerf.rowReplaced += (uint32_t)n;
+    if (n && !s_said) {
+        s_said = true;
+        rd__log("try rows: %s: %u passes without a depth drawn by the second source since the "
+                "replay before (replay %u, reported once)",
+                k_names[k], (unsigned)n, (unsigned)g_rd.replayCounter);
+    }
+}
+
 bool rd__tr_flat_refused(void)
 {
     return rd__tr_forced() == RD_TR_V125_FLAT_REFUSED;

@@ -420,6 +420,7 @@ typedef struct GlCmdList {
     uint32_t guardCount, guardW, guardH;
     bool guardDepth;
     uint32_t passDraws; /* the open pass's draws so far (the guard's "split" count) */
+    bool passDual;      /* the open pass counted in RhiStats.dualNoDepthPasses */
 } GlCmdList;
 
 /* ---------------------------------------------------- deferred deletes

@@ -586,7 +586,8 @@ enum {
        rowReplaced); priced, most change the picture (the adreno family
        alone: run where ROWS names them, ROWS=try) */
     RD_BENCH_S_TR0,
-    RD_BENCH_S_TR_LAST = RD_BENCH_S_TR0 + 23,
+    /* room for 32 rows (RD_TR_ROWS is 25); rd_bench_test holds RD_TR_ROWS to it */
+    RD_BENCH_S_TR_LAST = RD_BENCH_S_TR0 + 31,
     /* PREPASS's block: the VU pre-pass priced (rd_vu_pp_rows.h): row k
        (RD_PPR_*: off, on, twice, compute, stores, skin) is RD_BENCH_S_PP0 + k;
        each counts what it turned (RdPerfRecord rowReplaced: the VU commands

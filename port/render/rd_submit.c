@@ -2,6 +2,7 @@
 #include "rd_submit.h"
 
 #include "rd_internal.h"
+#include "rd_try_rows.h" /* the second-source guard rows' count */
 #include "rd_live_pic.h"
 #include "rd_passring.h"
 #include "rd_submit_thread.h"
@@ -92,6 +93,7 @@ static RhiCommandList presentList(void)
 void rd__submit_frame(RhiCommandList cl, bool present, double walkStart, double bind0)
 {
     double t = walkStart, t1;
+    rd__tr_guard_note(); /* the rc bench's second-source guard rows' count (rd_try_rows.h) */
     RhiCommandList cl2 = {0};
     RhiCommandList pl = cl;  /* the list the present's pass is recorded into */
     uint32_t sw = 0, sh = 0; /* the pass ring's present entry: DISPLAY onto the window */

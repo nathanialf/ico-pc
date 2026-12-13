@@ -2045,6 +2045,11 @@ typedef struct RhiStats {
      * the other backends */
     uint64_t driverNs[RHI_DRV_KINDS], driverCalls[RHI_DRV_KINDS];
     uint64_t driverFrames, driverFramesSeen, driverTimerNs, driverTimerSpans;
+    /* the passes without a depth attachment that drew with a blend naming
+     * the second source, counted once the second-source guard was ever
+     * asked for on the device (rhi_guard_dual_no_depth: whatever its level
+     * since, 0 too); 0 before, and on the other backends */
+    uint64_t dualNoDepthPasses;
 } RhiStats;
 
 #define RHI_HOLD_KIND_VERTEX 0

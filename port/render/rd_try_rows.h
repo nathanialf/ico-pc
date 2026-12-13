@@ -179,6 +179,11 @@ enum {
 
 /* row k's name ("" past them) */
 const char *rd__tr_name(int k);
+/* the second-source guard's rows: a replay's count (RdPerfRecord
+ * rowReplaced) of the passes without a depth drawn by the second source
+ * since the replay before under the row (RhiStats.dualNoDepthPasses), the
+ * passes the row's level decides; called once a replay (rd__submit_frame) */
+void rd__tr_guard_note(void);
 /* the row in force (-1 none): the bench's switch; the scale rows remake
    the targets here (the render thread idles while the bench sets a row) */
 void rd__tr_force(int k);

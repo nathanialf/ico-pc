@@ -740,6 +740,7 @@ static void gl_forget_bindings(void)
 
 static struct {
     int level;
+    bool ever; /* a level was asked for since the device's start: the passes counted */
 
     struct {
         GlTexture t;
@@ -799,6 +800,7 @@ int rhi_guard_dual_no_depth(int level)
     level = level < 0 ? 0 : level > 4 ? 4 : level;
     if (level != s_guard.level) {
         s_guard.level = level;
+        s_guard.ever = s_guard.ever || level != 0;
         gl_guard_free(); /* another level's depths are another format */
         s_guard.said = false;
         GL_LOG("second-source guard: %s", kWords[level]);
@@ -1274,6 +1276,7 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     c->readOnlyDepth = dt && pass->depth.readOnlyDepth;
     c->passNo++;
     c->passDraws = 0;
+    c->passDual = false;
     c->guardDepth = gd != NULL;
     c->guardCount = 0;
     if (guardPlain) {
@@ -1892,8 +1895,14 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     }
     GlRaster w;
     gl_want_raster(c, p, &w);
-    if (s_guard.level >= 3 && c->guardCount && !c->guardDepth && gl_raster_dual(&w)) {
-        gl_guard_attach(c); /* the second-source guard (rhi.h) */
+    if (s_guard.ever && c->guardCount && !c->passDual && gl_raster_dual(&w)) {
+        /* the second-source guard (rhi.h): the pass counted, and from level 3
+           given its scratch depth here where it has none yet */
+        c->passDual = true;
+        g_gl.counts.dualNoDepthPasses++;
+        if (s_guard.level >= 3 && !c->guardDepth) {
+            gl_guard_attach(c);
+        }
     }
     c->passDraws++;
     gl_apply_raster(&w);
