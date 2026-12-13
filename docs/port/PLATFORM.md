@@ -2764,6 +2764,12 @@ The title lettering's "I", cut out of two captured frames of the title and kept 
 `ico-pc.ico`); nothing of it is in the repository or the download. Files, stamp, formats, the
 matte and the tests: [APP_ICON.md](APP_ICON.md).
 
+The same folder holds the two small files that let a start show the disc's own pictures before the
+game has loaded them: the start-up screen's title letters (`letters-<disc id>.bin`, above) and, on
+the systems with touch controls, the touch buttons' pictures (`touch-<disc id>.bin`,
+[UI.md](UI.md) "The disc's pictures from a start's first draw"). Both are made from the player's
+disc, checked when read and written again when they do not match.
+
 ## The null floor and the headless build
 
 The game's render layer is compiled in both builds, so the state the draw phase changes (fades,
