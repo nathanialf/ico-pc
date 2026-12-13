@@ -2072,7 +2072,8 @@ bool rd__crack_swap_selftest(void)
        modules made in its own check), the fill's depth twins (rd_fill11.c)
        and the lamps' pass area with the lamps' list (rd_lamps.c), each logged
        there: the table's order (rd_start_checks.c) */
-    rd__checks_run(RD_CHECK_CRACK_STRAIGHT, RD_CHECK_LAMPS_AREA, NULL);
+    rd__checks_run_pulsed(RD_CHECK_CRACK_STRAIGHT,
+                          RD_CHECK_LAMPS_AREA); /* the start-up screen between them */
     return ok;
 }
 

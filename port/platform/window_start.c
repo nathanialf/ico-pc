@@ -243,7 +243,7 @@ void window_start_view(StartView *v, SDL_Window *w, const char *title, const cha
     if (s->open && !s->finished) {
         start_screen_tick(s, v->nowNs); /* the bar moves with a step's time */
         v->mode = s->mode;
-        v->fraction = start_screen_fraction(s);
+        v->fraction = start_screen_drawn_fraction(s); /* never below the last drawn */
         v->title = s->mode == START_MODE_CHANGE ? s->title : NULL;
     } else {
         /* no screen open (the loss bisect's): a change's look, the caller's

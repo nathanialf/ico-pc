@@ -130,6 +130,7 @@ typedef struct StartScreen {
     char title[64];   /* a change's title line ("Changing the display") */
     int gameNext;     /* START_EVENT_GAME_NEXT sent for this screen */
     uint64_t clockNs; /* the draw's time (start_screen_tick): 0, the counts alone */
+    uint32_t gen;     /* which opening of the screen (start_screen_reset counts them) */
 } StartScreen;
 
 /* Opens s for one start or change: every segment of planMask (1 << seg)
@@ -163,6 +164,22 @@ void start_screen_skip(StartScreen *s, int seg);
 double start_screen_fraction(StartScreen *s);
 #define START_TIME_LINEAR 0.80
 #define START_TIME_CAP 0.95
+
+/* The fraction a drawer draws (both drawers, at each draw): never below
+   the one it drew before for the same opening of the same screen (s and
+   its gen), whatever it is given; a new screen or a new opening starts from
+   its own.  The floor is kept per mode (the start's, a change's), so a
+   change shown during a start does not lower the start's bar after it. */
+typedef struct StartBarFloor {
+    const void *screen[2];
+    uint32_t gen[2];
+    double f[2];
+} StartBarFloor;
+
+double start_bar_floor(StartBarFloor *b, const StartScreen *s, double f);
+/* what both drawers draw: start_screen_fraction through the process's one
+   floor (main thread) */
+double start_screen_drawn_fraction(StartScreen *s);
 /* the time the next fractions are taken at (each draw's; 0: none) */
 void start_screen_tick(StartScreen *s, uint64_t nowNs);
 /* a segment's own fraction by its time alone: elapsedMs against weightMs */

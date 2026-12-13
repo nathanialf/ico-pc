@@ -1282,19 +1282,20 @@ static void start_pulse(const char *next)
 {
     static int inside;
 
+    /* the draw first, then the next step's name: a gap ending here is
+       named after the step that ran in it, not the one about to run */
+    if (!inside && window_start_shown_screen() && window_start_due()) {
+        inside = 1;
+        (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
+        if (s_selftests.pending) {
+            s_selftests.pending = 0;
+            s_selftests.drawn = 1;
+        }
+        inside = 0;
+    }
     if (next != NULL) {
         window_start_step(next);
     }
-    if (inside || !window_start_shown_screen() || !window_start_due()) {
-        return;
-    }
-    inside = 1;
-    (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
-    if (s_selftests.pending) {
-        s_selftests.pending = 0;
-        s_selftests.drawn = 1;
-    }
-    inside = 0;
 }
 
 static void selftests_screen(int drawNow, int setWillRun)

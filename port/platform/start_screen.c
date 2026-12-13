@@ -18,6 +18,7 @@ static const double k_seg_default_ms[START_SEG_COUNT] = {
 /* the first-start phases' shares of the data segment (the copy and the
    game's data are the long ones) */
 static void game_next_check(StartScreen *s); /* at the end */
+static uint32_t next_opening(void);          /* at the end */
 static void progress_event(StartScreen *s);  /* at the end */
 
 static const double k_data_share[START_DATA_PHASES] = {40.0, 2.0, 2.0, 16.0, 36.0, 4.0};
@@ -269,6 +270,7 @@ void start_screen_reset(StartScreen *s, int mode, unsigned planMask, const Start
     int i;
 
     memset(s, 0, sizeof(*s));
+    s->gen = next_opening();
     s->mode = mode;
     s->open = 1;
     s->fromRecord = useRec;
@@ -1073,4 +1075,36 @@ int start_screen_redraw_asked(void)
 int start_screen_take_redraw(void)
 {
     return __atomic_exchange_n(&s_redrawAsked, 0, __ATOMIC_ACQ_REL);
+}
+
+/* each opening of a screen its own number (start_screen_reset) */
+static uint32_t s_openings;
+
+double start_bar_floor(StartBarFloor *b, const StartScreen *s, double f)
+{
+    const int m = s->mode == START_MODE_CHANGE ? 1 : 0;
+
+    if (b->screen[m] != (const void *)s || b->gen[m] != s->gen) {
+        b->screen[m] = s;
+        b->gen[m] = s->gen;
+        b->f[m] = f;
+        return f;
+    }
+    if (f > b->f[m]) {
+        b->f[m] = f;
+    }
+    return b->f[m];
+}
+
+/* the drawers' floor (start_screen_drawn_fraction) */
+static StartBarFloor s_drawnFloor;
+
+double start_screen_drawn_fraction(StartScreen *s)
+{
+    return start_bar_floor(&s_drawnFloor, s, start_screen_fraction(s));
+}
+
+static uint32_t next_opening(void)
+{
+    return __atomic_add_fetch(&s_openings, 1u, __ATOMIC_RELAXED);
 }

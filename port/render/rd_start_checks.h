@@ -230,6 +230,15 @@ bool rd__checks_idle(void);
  * names (rd_fog_path.c selftestName) and rd_vuprepass_selftest's steps,
  * never from a replay or a SCENE-size rerun. */
 void rd__start_pulse(const char *next);
+/* The same inside one of the start's checks whose function ends by running
+ * a range of nested checks (the crack fill's swap: the fill's entries and
+ * the lamps' area; the lamps' area: the post entries' list): fn(name)
+ * before each nested check of rd__checks_run_pulsed, where the outer
+ * check's own work is done and none of the range is open.  Never during a
+ * SCENE-size rerun (rd_fog_path.c rd__fog_scene_remade) nor when no
+ * function is set (play). */
+void rd__start_pulse_nested(const char *next);
+void rd__checks_run_pulsed(RdCheckId first, RdCheckId last);
 
 /* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */

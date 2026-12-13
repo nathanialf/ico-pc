@@ -1686,6 +1686,8 @@ static const RdCheckId kSceneRerun[] = {
     RD_CHECK_VOLUME_PAIRS, RD_CHECK_FOG_ZTEST,
 };
 
+static void rerunMark(int on); /* at the end */
+
 void rd__fog_scene_remade(void)
 {
     if (!g_rd.hasDevice) {
@@ -1706,6 +1708,7 @@ void rd__fog_scene_remade(void)
         /* the start's order (rd_start_checks.h), kSceneRerun's checks: the
            depth path and the count in the MSAA epoch where it is asked for
            (rd_msaa_shadow.c) bracketed here, the rest from the table */
+        rerunMark(1); /* no start-up screen pulse inside these (rd__start_pulse_nested) */
         for (size_t i = 0; i < sizeof(kSceneRerun) / sizeof(kSceneRerun[0]); i++) {
             const RdCheckId id = kSceneRerun[i];
             if (id == RD_CHECK_FOG) {
@@ -1720,6 +1723,7 @@ void rd__fog_scene_remade(void)
                 rd__checks_run(id, id, NULL);
             }
         }
+        rerunMark(0);
     }
     char why[64];
     snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", t->tw, t->th);
@@ -1752,6 +1756,21 @@ void rd_set_start_pulse_fn(void (*fn)(const char *next))
 void rd__start_pulse(const char *next)
 {
     if (s_pulseFn != NULL && rd__checks_idle()) {
+        s_pulseFn(next);
+    }
+}
+
+/* a SCENE-size rerun in progress (rd__fog_scene_remade): no pulse */
+static int s_rerun;
+
+static void rerunMark(int on)
+{
+    s_rerun = on;
+}
+
+void rd__start_pulse_nested(const char *next)
+{
+    if (s_pulseFn != NULL && !s_rerun) {
         s_pulseFn(next);
     }
 }

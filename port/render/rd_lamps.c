@@ -1144,17 +1144,22 @@ bool rd__lamps_selftest(void)
        the reduction's draw in float (rd_reduce_float.c), the glow's paste,
        mask and constant fold by theirs (rd_glow_straight.c):
        each logged in its own file, in the table's order (rd_start_checks.c) */
-    rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_GLOW_STRAIGHT, NULL);
+    rd__checks_run_pulsed(RD_CHECK_BLUR_FOLD4,
+                          RD_CHECK_GLOW_STRAIGHT); /* the start-up screen between them */
     /* the softening's AA0 in two steps (rd_aa0_rows.c: its modules made there) */
-    rd__checks_run(RD_CHECK_AA0_ROWS, RD_CHECK_AA0_ROWS, NULL);
+    rd__checks_run_pulsed(RD_CHECK_AA0_ROWS,
+                          RD_CHECK_AA0_ROWS); /* the start-up screen between them */
     /* the aura's rows at fixed taps (rd_aura_rows.c: its modules made there) */
-    rd__checks_run(RD_CHECK_AURA_ROWS, RD_CHECK_AURA_ROWS, NULL);
+    rd__checks_run_pulsed(RD_CHECK_AURA_ROWS,
+                          RD_CHECK_AURA_ROWS); /* the start-up screen between them */
     /* the pause menu's textured draws by their own entries (rd_menu_lean.c:
        its modules made there) */
-    rd__checks_run(RD_CHECK_MENU_LEAN, RD_CHECK_MENU_LEAN, NULL);
+    rd__checks_run_pulsed(RD_CHECK_MENU_LEAN,
+                          RD_CHECK_MENU_LEAN); /* the start-up screen between them */
     /* the glow's paste and the motion blur by lean entries over their
        straight-line entries' inside (rd_post_lean.c: its modules made there) */
-    rd__checks_run(RD_CHECK_POST_LEAN, RD_CHECK_POST_LEAN, NULL);
+    rd__checks_run_pulsed(RD_CHECK_POST_LEAN,
+                          RD_CHECK_POST_LEAN); /* the start-up screen between them */
     note();
     return area;
 }

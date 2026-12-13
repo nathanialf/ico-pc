@@ -2073,15 +2073,23 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   while the driver's workers compile), between the blend and VU pre-pass self-tests, between two
   steps inside the VU pre-pass self-test and between two of the fog self-test's checks (the
   renderer calls `rd_set_start_pulse_fn`'s function with no check open, never inside a check or a
-  replay), and between the start's own steps (`window_host.c start_pulse`). It cannot draw inside
-  one driver call or one self-test, nor inside the rate card's timed frames (up to its budget), nor
-  in the game's first step on Android (the renderer is drawing the game's first frame). OpenGL's
-  shaderless screen keeps the same two times and honours the same redraw request.
+  replay), between the nested checks the crack fill's and the lamps' checks run at their end
+  (`rd__checks_run_pulsed`: the outer check's own work done, none of the range open; never in a
+  SCENE-size rerun), between the rate card's frames (the draws' time kept out of its budget), and
+  between the start's own steps (`window_host.c start_pulse`). It cannot draw inside one driver
+  call or one check, inside `rd_init` (the device and its shaders, before the first draw), nor in
+  the game's first step on Android (the renderer is drawing the game's first frame and re-runs the
+  checks there when play's SCENE is not the start's size). OpenGL's shaderless screen keeps the
+  same two times and honours the same redraw request.
+- **Never backwards, as drawn.** Both drawers draw `start_screen_drawn_fraction`: the fraction
+  through one floor per mode (`start_bar_floor`, keyed on the screen and its opening), so what is
+  drawn never falls during one opening of a screen whatever the state gives it.
 - **What its lines say.** At the first draw and whenever either changes: `window: start-up screen:
   first draw at T s: the display <orientation>, the window WxH pixels`, with "(they disagree: the
   system has not turned the display the window's way)" when the display's orientation and the
   window's shape do not match. At the end, the start's line adds `the longest wait between two N ms
-  (in "<step>")`, the step that ran during the longest gap between two draws.
+  (in "<step>")`, the step that ran during the longest gap between two draws (the draw is made
+  before the next step is named).
 - **Kept as they were:** the cancel handling (`allowCancel`), the touch layer switched off while
   the screen draws, and the lazy start (no counted set: its segment is skipped).
 - **Events.** `start_screen_set_listener` gets `START_EVENT_SHOWN` at a screen's first draw,
@@ -2215,7 +2223,8 @@ default (the record is another graphics API's)`) when the start opens, and at it
 the layouts at 4:3, 16:9, 20:9, portrait and with insets, the rectangles, the picture hand-over,
 the events (game next on desktop, on Android and after a skipped set), the bar by time (moving at
 every tick of a long step, its cap, the count taking over), the draws' pace on a fake clock (none
-before 250 ms, no gap over 100 ms while a segment waits asked every 50 ms, a redraw at once), the fade's ramp, the symbol's pictures inside its box with On and Off different, its
+before 250 ms, no gap over 100 ms while a segment waits asked every 50 ms, a redraw at once), the
+drawn floor (a falling fraction drawn as before, a change's bar its own, a new opening afresh), the fade's ramp, the symbol's pictures inside its box with On and Off different, its
 hit rectangle at several sizes, its source and brightness), `start_symbol_draw` (the renderer's
 symbol on the CPU) and `start_screen_present` (the renderer's drawer through `rd_present_blank` on
 lavapipe: the bar where the layout says, the word or the picture in the centre, a picture offered

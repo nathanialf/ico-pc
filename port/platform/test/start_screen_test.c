@@ -748,8 +748,32 @@ static void testPace(void)
     CHECK(start_screen_redraw_asked() == 0);
 }
 
+/* the drawn fraction never falls for one opening of one screen, whatever
+   it is given (rc2's captures were read as 76 %, 62 %, 78 %), and starts
+   afresh for a new opening or the other screen */
+static void testBarFloor(void)
+{
+    StartBarFloor b;
+    StartScreen a, c;
+
+    memset(&b, 0, sizeof(b));
+    start_screen_reset(&a, START_MODE_START, k_android, NULL, "vulkan");
+    start_screen_reset(&c, START_MODE_CHANGE, 1u << START_SEG_PIPELINES, NULL, NULL);
+    CHECK(start_bar_floor(&b, &a, 0.11) == 0.11);
+    CHECK(start_bar_floor(&b, &a, 0.76) == 0.76);
+    CHECK(start_bar_floor(&b, &a, 0.62) == 0.76); /* given less: drawn as before */
+    CHECK(start_bar_floor(&b, &a, 0.78) == 0.78);
+    /* a change's screen meanwhile has its own bar, the start's kept */
+    CHECK(start_bar_floor(&b, &c, 0.10) == 0.10);
+    CHECK(start_bar_floor(&b, &a, 0.50) == 0.78);
+    /* a new opening of the start's screen: from its own */
+    start_screen_reset(&a, START_MODE_START, k_android, NULL, "vulkan");
+    CHECK(start_bar_floor(&b, &a, 0.05) == 0.05);
+}
+
 int main(void)
 {
+    testBarFloor();
     testTimeBar();
     testPace();
     testGameNext();
