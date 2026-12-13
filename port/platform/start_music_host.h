@@ -48,15 +48,18 @@
  * START_EVENT_GAME_NEXT: the state fades out (START_MUSIC_FADE_OUT_MS),
  * the symbol goes, the worker closes its stream once the fade has played
  * and ends.  The release (start_music_release_for_game, host_loop.c right
- * before the game's ico_audio_host_init; also the screen's hidden event):
- * a stream still sounding is cut (its queue dropped, START_MUSIC_CUT_MS of
- * the same frames put back ramped to silence), the worker joined, SDL's
- * audio subsystem quit and the filter removed, all before it returns, the
- * time it took logged (at most START_MUSIC_RELEASE_WAIT_MS for the worker;
- * one still blocked past that, on a disc read or a device open that does
- * not return, is left behind and logged, SDL's audio left up under it:
- * SDL3 opens each stream as a logical device of its own, so the game's
- * open does not clash with it).
+ * before the game's ico_audio_host_init) waits for nothing: a stream still
+ * sounding is cut by its worker (its queue dropped, START_MUSIC_CUT_MS of
+ * the same frames put back ramped to silence, then closed: SDL3 opens each
+ * stream as a logical device of its own, so the game's open does not clash
+ * with it); the filter removed, the setting written; an ended worker
+ * joined there, one still ending joined at the screen's hidden event (the
+ * game's first frame) or the window's close (start_music_host_end), and
+ * SDL's audio quit only after that.  The time it took logged.
+ *
+ * The toggle does not wait for the main thread: the filter flips an atomic
+ * setting and wakes the worker (which stays for the whole screen, silent
+ * while off), the config is written on the main thread at its next call.
  */
 #ifndef PORT_PLATFORM_START_MUSIC_HOST_H
 #define PORT_PLATFORM_START_MUSIC_HOST_H
@@ -78,6 +81,10 @@ struct SDL_Window;
 /* the frames put last kept for a cut's ramp: more than the queue holds at
    96 kHz (START_MUSIC_QUEUE_MS plus a chunk) */
 #define START_MUSIC_RING_FRAMES 8192
+/* after the last sound is put (a fade's end, a cut's ramp): the stream is
+   closed once its queue is empty or this long after the queue's length has
+   played, whichever comes first */
+#define START_MUSIC_DRAIN_SLACK_MS 30.0
 /* the most gamepads opened for the toggle, and touches tracked */
 #define START_MUSIC_PADS_MAX 8
 #define START_MUSIC_FINGERS_MAX 8
@@ -95,6 +102,11 @@ typedef struct StartMusicOutput {
     /* what is queued dropped (a cut, START_MUSIC_CUT_MS; NULL: the queue
        plays out instead) */
     void (*clear)(void *s);
+    /* what is queued made playable to its end (SDL_FlushAudioStream: a
+       stream resampling to the device's rate holds its last few frames back
+       until more come or it is flushed, so its queue never reaches 0 on its
+       own; NULL: nothing to do) */
+    void (*flush)(void *s);
 } StartMusicOutput;
 
 /* Where the track comes from (the disc by default; a test's own). */
@@ -150,6 +162,9 @@ typedef struct StartMusicHostStats {
     double releaseMs;    /* how long start_music_release_for_game took */
     int cutFrames;       /* frames of the cut's ramp put (0: no cut) */
     int ending;          /* START_EVENT_GAME_NEXT seen */
+    int saves;           /* the setting written (main thread, deferred from the toggles) */
+    int joinedLater;     /* the release left the worker to end and joined it later */
+    int on;              /* the setting as the symbol shows it (the filter's) */
 } StartMusicHostStats;
 
 void start_music_host_stats(StartMusicHostStats *out);

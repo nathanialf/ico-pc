@@ -86,9 +86,10 @@ static void sdl_close(void *s)
 }
 
 static void sdl_clear(void *s); /* at the end */
+static void sdl_flush(void *s); /* at the end */
 
-static const StartMusicOutput k_sdl_output = {sdl_up,  sdl_down,  sdl_open, sdl_queued,
-                                              sdl_put, sdl_close, sdl_clear};
+static const StartMusicOutput k_sdl_output = {sdl_up,  sdl_down,  sdl_open,  sdl_queued,
+                                              sdl_put, sdl_close, sdl_clear, sdl_flush};
 
 /* --- the state ------------------------------------------------------------------- */
 
@@ -119,8 +120,6 @@ static struct {
     SDL_Thread *worker;
     void *mounted; /* the source's mount for the worker (main thread's) */
     int audioUp;
-    int toggles;
-    double toggledAt;
     int noDiscLogged;
     /* the filter's, under lock (it runs on whichever thread SDL adds an
        event on) */
@@ -154,6 +153,19 @@ static struct {
     int endingSeen;
     int stopLines, sourceOpens, cutFrames;
     double releaseMs;
+    /* the toggle without the main thread (the filter runs on the thread
+       that adds the event: Android's UI thread for a tap, a key or a pad
+       button).  Atomics: wantOn the setting as the player sees it (the
+       filter flips it), toggledAtNs the last toggle's time, toggleCount the
+       toggles applied (the worker or the main thread), saveWant the setting
+       to write (0 none, 1 off, 2 on: the main thread writes it) */
+    int wantOn, toggleCount, saveWant;
+    uint64_t toggledAtNs;
+    /* main thread */
+    SDL_ThreadID mainThread;
+    int saves;
+    int joinLater;       /* the release left the worker to end on its own */
+    char releaseWhy[96]; /* under m: the stop line's reason a closing worker writes */
 } s_m;
 
 static double now_ms(void)
@@ -201,6 +213,13 @@ static double sector_s(const StartMusicTrack *t)
            ADPCM_BLOCK_SAMPLES / (double)t->pitch;
 }
 
+/* the toggles without the main thread, and the setting's deferred write
+   (at the end) */
+static void apply_toggles(double now);
+static void save_pending(void);
+static int on_main(void);
+static void finish_worker(void);
+
 /* the cut's helpers (at the end) */
 static void ring_keep(int16_t *ring, uint64_t *ringPut, const int16_t *frames, int n);
 static int cut_ramp(void *stream, const int16_t *ring, uint64_t ringPut, int pitch, int16_t *chunk);
@@ -214,16 +233,19 @@ static int SDLCALL worker_main(void *arg)
     char why[200];
     StartMusicDecoder *d = NULL;
     int16_t chunk[START_MUSIC_CHUNK_FRAMES * 2];
-    double level;
+    double level, drainEnd = 0.0;
     uint64_t frames = 0;
     /* the frames put last, as put (the gain in them), for a cut's ramp from
        the sound the device is about to take */
     int16_t *ring = NULL;
     uint64_t ringPut = 0;
-    int cutDone = 0;
+    int cutDone = 0, draining = 0;
 
     (void)arg;
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    /* normal priority: a few hundred microseconds a 60 ms queue, and the
+       toggle's and the stop's effect waits for this thread, not for the
+       main one (a low priority starves behind the start's busy threads) */
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_NORMAL);
     why[0] = '\0';
     SDL_LockMutex(s_m.m);
     s_m.sourceOpens++;
@@ -245,9 +267,10 @@ static int SDLCALL worker_main(void *arg)
     start_music_decoder_init(d, &t, read, user);
     level = start_music_level(s_m.w.master, s_m.w.music);
     for (;;) {
-        const double now = now_ms();
+        double now = now_ms();
         int streaming, phase, quit, cut, ending;
 
+        apply_toggles(now); /* the filter's toggles, without the main thread */
         SDL_LockMutex(s_m.m);
         start_music_state_tick(&s_m.st, now);
         streaming = start_music_state_streaming(&s_m.st);
@@ -256,19 +279,19 @@ static int SDLCALL worker_main(void *arg)
         cut = s_m.st.cut;
         ending = s_m.st.ending;
         SDL_UnlockMutex(s_m.m);
-        if (quit) {
+        if (quit && stream == NULL) {
             break;
         }
-        if (stream == NULL && streaming && phase != SM_FADE_OUT) {
-            /* opened under the lock: a release that has given up on this
-               worker (workerQuit) has quit SDL's audio, so no open after */
+        if (stream == NULL && streaming && phase != SM_FADE_OUT && !quit) {
+            /* opened under the lock: no open once the release has asked
+               this worker to end */
             SDL_LockMutex(s_m.m);
             if (!s_m.workerQuit) {
                 stream = s_m.out->open(t.pitch, s_m.w.device);
             }
             quit = s_m.workerQuit;
             SDL_UnlockMutex(s_m.m);
-            if (quit) {
+            if (quit && stream == NULL) {
                 break;
             }
             if (stream == NULL) {
@@ -276,6 +299,7 @@ static int SDLCALL worker_main(void *arg)
                 break;
             }
             frames = 0;
+            draining = 0;
             SDL_LockMutex(s_m.m);
             s_m.streamOpen = 1;
             s_m.sessions++;
@@ -308,6 +332,9 @@ static int SDLCALL worker_main(void *arg)
             const int target = t.pitch * START_MUSIC_QUEUE_MS / 1000;
             int q = s_m.out->queued(stream);
 
+            if (streaming && !cutDone) {
+                draining = 0; /* on again during a fade out: no close */
+            }
             while (streaming && !cutDone && q < target) {
                 const double t0 = now + (double)q * 1000.0 / t.pitch;
                 const double t1 = t0 + (double)START_MUSIC_CHUNK_FRAMES * 1000.0 / t.pitch;
@@ -316,7 +343,11 @@ static int SDLCALL worker_main(void *arg)
                 SDL_LockMutex(s_m.m);
                 g0 = start_music_state_gain(&s_m.st, t0);
                 g1 = start_music_state_gain(&s_m.st, t1);
+                quit = s_m.workerQuit && !s_m.st.cut;
                 SDL_UnlockMutex(s_m.m);
+                if (quit) {
+                    break;
+                }
                 if (start_music_decode(d, chunk, START_MUSIC_CHUNK_FRAMES) < 0) {
                     stop_line("read error: the stream could not be read on");
                     SDL_LockMutex(s_m.m);
@@ -339,28 +370,48 @@ static int SDLCALL worker_main(void *arg)
                 s_m.playedS = (double)frames / t.pitch;
                 SDL_UnlockMutex(s_m.m);
             }
-            if ((!streaming || cutDone) && q <= 0) {
-                /* the fade (or the cut's ramp) has played: the stream
-                   closed */
+            if ((!streaming || cutDone || quit) && !draining) {
+                /* the last sound is put: flushed so the stream can play it
+                   to its end (a resampling stream holds its last frames
+                   back otherwise, and its queue never empties), closed once
+                   it has played */
+                if (s_m.out->flush != NULL) {
+                    s_m.out->flush(stream);
+                }
+                q = s_m.out->queued(stream);
+                draining = 1;
+                drainEnd = now + (double)q * 1000.0 / t.pitch + START_MUSIC_DRAIN_SLACK_MS;
+            }
+            if (draining && (q <= 0 || now_ms() >= drainEnd)) {
+                char reason[96];
+
                 s_m.out->close(stream);
                 stream = NULL;
+                draining = 0;
                 SDL_LockMutex(s_m.m);
                 s_m.streamOpen = 0;
+                snprintf(reason, sizeof(reason), "%s", s_m.releaseWhy);
                 SDL_UnlockMutex(s_m.m);
-                if (phase == SM_OFF) {
+                if (cutDone || quit) {
+                    stop_line(reason[0] != '\0' ? reason : "the screen ended");
+                } else if (phase == SM_OFF) {
                     stop_line("turned off");
-                } else if (ending && !cutDone) {
+                } else if (ending) {
                     stop_line("faded out: the game's start is next");
                 }
-                break;
+                if (cutDone || quit || phase == SM_DONE) {
+                    break;
+                }
+                /* turned off: this worker stays, silent, for an On again */
             }
-        } else if (!streaming && (phase == SM_OFF || phase == SM_DONE)) {
+        } else if (!streaming && phase == SM_DONE) {
             break;
         }
         SDL_LockMutex(s_m.m);
-        if (!s_m.workerQuit && !(s_m.st.cut && !cutDone)) {
-            /* a cut's ramp drains in a few ms: looked at each 1 ms */
-            SDL_WaitConditionTimeout(s_m.cv, s_m.m, cutDone ? 1 : 10);
+        if (!s_m.workerQuit || stream != NULL) {
+            /* a drain is looked at each 1 ms; otherwise each 10 ms, or at
+               once when the filter, the screen or the release signals */
+            SDL_WaitConditionTimeout(s_m.cv, s_m.m, draining ? 1 : 10);
         }
         SDL_UnlockMutex(s_m.m);
     }
@@ -426,8 +477,10 @@ static void start_worker(void)
     /* not once the game's start is next: a disc named or a first draw only
        then (Android's first start, a quick start's first draw at "Starting
        the game") would bring SDL's audio up and read the disc for nothing */
-    want = s_m.st.setting && s_m.st.discKnown && s_m.st.possible && s_m.st.shown &&
-           !s_m.st.hidden && !s_m.st.ending && !s_m.failed;
+    /* with the setting Off too: the worker then waits, silent, so an On
+       from the filter starts the music without the main thread */
+    want = s_m.st.discKnown && s_m.st.possible && s_m.st.shown && !s_m.st.hidden &&
+           !s_m.st.ending && !s_m.failed;
     SDL_UnlockMutex(s_m.m);
     if (!want) {
         return;
@@ -620,8 +673,16 @@ static bool SDLCALL filter(void *user, SDL_Event *e)
     }
     SDL_UnlockSpinlock(&s_m.lock);
     if (kind != 0) {
+        /* the toggle takes effect from this thread: the setting the symbol
+           shows flipped, the worker woken to apply it (its fade starts within
+           its queue's 60 ms), the drawers asked for a picture; nothing here
+           waits for the main thread or writes a file */
+        __atomic_xor_fetch(&s_m.wantOn, 1, __ATOMIC_ACQ_REL);
+        __atomic_store_n(&s_m.toggledAtNs, SDL_GetTicksNS(), __ATOMIC_RELEASE);
         __atomic_store_n(&s_m.pendingKind, kind, __ATOMIC_RELAXED);
         __atomic_fetch_add(&s_m.pending, 1, __ATOMIC_ACQ_REL);
+        SDL_SignalCondition(s_m.cv);
+        start_screen_request_redraw();
     }
     return keep;
 }
@@ -710,9 +771,14 @@ static void update_hit(int active)
             w > 0 && h > 0 && ww > 0 && wh > 0) {
             sx = (float)w / (float)ww;
             sy = (float)h / (float)wh;
-            pw = (float)w;
-            ph = (float)h;
+            if (!have) {
+                pw = (float)w;
+                ph = (float)h;
+            }
         }
+        /* a touch (0..1 of the window) scaled by the surface of the layout
+           last drawn, the one the hit rectangle belongs to: a rotation
+           counts from the first picture drawn in it */
     }
     SDL_LockSpinlock(&s_m.lock);
     if (have) {
@@ -726,13 +792,16 @@ static void update_hit(int active)
     SDL_UnlockSpinlock(&s_m.lock);
 }
 
-/* the toggles the filter took applied, a disc named meanwhile taken in */
+/* main thread: a disc named meanwhile taken in, the toggles not yet
+   applied (no worker yet), the setting written, the worker started, the hit
+   rectangle from the layout last drawn */
 static void poll(void)
 {
     const double now = now_ms();
-    int n, kind, symbol;
+    int symbol;
 
     reap_worker();
+    save_pending();
     if (s_m.released || !s_m.stateInited) {
         return;
     }
@@ -743,23 +812,8 @@ static void poll(void)
         }
         SDL_UnlockMutex(s_m.m);
     }
-    n = __atomic_exchange_n(&s_m.pending, 0, __ATOMIC_ACQ_REL);
-    kind = __atomic_load_n(&s_m.pendingKind, __ATOMIC_RELAXED);
-    while (n-- > 0) {
-        int on;
-
-        SDL_LockMutex(s_m.m);
-        on = start_music_state_toggle(&s_m.st, now);
-        SDL_BroadcastCondition(s_m.cv);
-        SDL_UnlockMutex(s_m.m);
-        if (s_m.w.set_setting != NULL) {
-            s_m.w.set_setting(on);
-        }
-        s_m.toggles++;
-        s_m.toggledAt = now;
-        fprintf(stderr, "audio: start-up music turned %s (%s); kept in config.toml\n",
-                on ? "on" : "off", kind > 0 && kind <= TOG_PAD ? k_tog_words[kind] : "?");
-    }
+    apply_toggles(now);
+    save_pending();
     start_worker();
     SDL_LockMutex(s_m.m);
     symbol = start_music_state_symbol(&s_m.st);
@@ -767,18 +821,25 @@ static void poll(void)
     update_hit(symbol);
 }
 
+/* any thread: the symbol from the filter's setting and toggle time (the
+   main thread's poll runs first when it is the main thread that draws) */
 static void symbol_source(StartSymbol *out, void *user)
 {
+    uint64_t at;
+
     (void)user;
-    poll();
+    if (on_main()) {
+        poll();
+    }
     if (s_m.released || !s_m.stateInited) {
         return;
     }
     SDL_LockMutex(s_m.m);
     out->shown = start_music_state_symbol(&s_m.st);
-    out->on = s_m.st.setting;
     SDL_UnlockMutex(s_m.m);
-    out->level = start_screen_symbol_level(s_m.toggles > 0 ? now_ms() - s_m.toggledAt : -1.0);
+    out->on = __atomic_load_n(&s_m.wantOn, __ATOMIC_ACQUIRE);
+    at = __atomic_load_n(&s_m.toggledAtNs, __ATOMIC_ACQUIRE);
+    out->level = start_screen_symbol_level(at != 0 ? (double)(SDL_GetTicksNS() - at) / 1e6 : -1.0);
 }
 
 static void shown(void)
@@ -790,6 +851,7 @@ static void shown(void)
         start_music_state_init(&s_m.st, s_m.w.setting != NULL ? s_m.w.setting() : 1,
                                s_m.w.possible);
         s_m.stateInited = 1;
+        __atomic_store_n(&s_m.wantOn, s_m.st.setting, __ATOMIC_RELEASE);
         if (s_m.endingSeen) {
             start_music_state_ending(&s_m.st, now); /* the screen stays silent */
         }
@@ -807,71 +869,47 @@ static void shown(void)
     poll();
 }
 
-/* the music ended for good: silent (a fade still playing cut to
-   START_MUSIC_CUT_MS), the stream closed, SDL's audio down, the filter off;
-   the worker waited for at most START_MUSIC_RELEASE_WAIT_MS; the time it
-   took logged (main thread) */
+/* the music ended for good, without waiting: silent (a stream still
+   sounding cut to START_MUSIC_CUT_MS by its worker, which then closes it and
+   ends), the filter off, the pads closed, the setting written; a worker
+   that has ended joined now (its mount given back, SDL's audio down), one
+   still ending joined later (finish_worker: the screen's hidden event, the
+   window's close); the time it took logged (main thread) */
 static void release_with(const char *why)
 {
     const Uint64 t0 = SDL_GetTicksNS();
-    const Uint64 deadline = t0 + (Uint64)(START_MUSIC_RELEASE_WAIT_MS * 1e6);
-    int done = 1, setting = 0, shownBefore = 0, disc = 0, cut = 0, left = 0, wasOpen;
+    int done = 1, setting = 0, shownBefore = 0, disc = 0, cut = 0, wasOpen;
     double ms;
 
     if (!s_m.installed || s_m.released) {
         return;
     }
+    apply_toggles(now_ms());
     s_m.released = 1;
     SDL_LockMutex(s_m.m);
     wasOpen = s_m.streamOpen;
+    snprintf(s_m.releaseWhy, sizeof(s_m.releaseWhy), "%s", why);
     if (s_m.stateInited) {
         cut = start_music_state_cut(&s_m.st, now_ms());
         setting = s_m.st.setting;
         shownBefore = s_m.st.shown;
         disc = s_m.st.discKnown;
     }
+    s_m.workerQuit = 1;
+    done = s_m.worker == NULL || s_m.workerDone;
     SDL_BroadcastCondition(s_m.cv);
     SDL_UnlockMutex(s_m.m);
-    if (s_m.worker != NULL) {
-        SDL_LockMutex(s_m.m);
-        while (!(done = s_m.workerDone)) {
-            const Uint64 t = SDL_GetTicksNS();
-
-            if (t >= deadline) {
-                break;
-            }
-            SDL_WaitConditionTimeout(s_m.cv, s_m.m, (Sint32)((deadline - t) / 1000000u + 1u));
-        }
-        if (!done) {
-            s_m.workerQuit = 1;
-            SDL_BroadcastCondition(s_m.cv);
-        }
-        SDL_UnlockMutex(s_m.m);
-        if (done) {
-            SDL_WaitThread(s_m.worker, NULL);
-        } else {
-            left = 1;
-            fprintf(stderr,
-                    "audio: start-up music: its reader did not end within %.0f ms (a disc read "
-                    "or the device's open still waiting); left behind, silent, SDL's audio "
-                    "left up for it\n",
-                    START_MUSIC_RELEASE_WAIT_MS);
-            SDL_DetachThread(s_m.worker);
-        }
-        s_m.worker = NULL;
-    }
-    if (!left) {
-        unmount_disc(); /* a reader left behind keeps reading through it */
+    if (done) {
+        finish_worker();
+    } else {
+        s_m.joinLater = 1;
     }
     filter_off();
     pads_close();
-    if (s_m.audioUp && !left) {
-        /* a reader left behind may still hold its stream: SDL's audio stays
-           up under it (the game's own audio brings it up anyway) */
-        s_m.out->down();
-        s_m.audioUp = 0;
+    save_pending();
+    if (done) {
+        stop_line(why);
     }
-    stop_line(why);
     if (shownBefore && setting && !disc && s_m.w.possible && !s_m.noDiscLogged) {
         s_m.noDiscLogged = 1;
         fprintf(stderr, "audio: start-up music stopped (no disc: none was known before the "
@@ -886,10 +924,11 @@ static void release_with(const char *why)
     s_m.releaseMs = ms;
     SDL_UnlockMutex(s_m.m);
     fprintf(stderr, "audio: start-up music: released in %.1f ms (%s)\n", ms,
-            left             ? "its reader left behind"
-            : wasOpen && cut ? "the music still sounding, cut short"
-            : wasOpen        ? "its stream closing, silent already"
-                             : "silent already");
+            done             ? "silent already, its reader joined"
+            : wasOpen && cut ? "the music still sounding: cut over 5 ms by its reader, which "
+                               "closes its stream and is joined at the first frame"
+            : wasOpen        ? "silent, its reader closing its stream; joined at the first frame"
+                             : "silent, its reader ending; joined at the first frame");
 }
 
 static void release_for_game(void)
@@ -902,15 +941,24 @@ static void game_next(void); /* at the end */
 static void on_screen(int event, int mode, void *user)
 {
     (void)user;
-    if (mode != START_MODE_START || s_m.released) {
+    if (mode != START_MODE_START) {
+        return;
+    }
+    if (event == START_EVENT_HIDDEN) {
+        /* the game's first frame: anything left of the music ends here */
+        release_with("the screen ended");
+        finish_worker();
+        return;
+    }
+    if (s_m.released) {
         return;
     }
     if (event == START_EVENT_SHOWN) {
         shown();
     } else if (event == START_EVENT_GAME_NEXT) {
         game_next();
-    } else if (event == START_EVENT_HIDDEN) {
-        release_with("the screen ended");
+    } else if (event == START_EVENT_PROGRESS && on_main()) {
+        poll(); /* the setting written, a disc named, between the draws */
     }
 }
 
@@ -930,6 +978,7 @@ void start_music_host_install(SDL_Window *w, const StartMusicWiring *wiring)
     s_m.w = *wiring;
     s_m.out = wiring->output != NULL ? wiring->output : &k_sdl_output;
     s_m.sx = s_m.sy = 1.0f;
+    s_m.mainThread = SDL_GetCurrentThreadID();
     start_screen_set_listener(on_screen, NULL);
     start_screen_set_symbol_source(symbol_source, NULL);
     start_music_set_release_hook(release_for_game);
@@ -943,7 +992,10 @@ void start_music_host_stats(StartMusicHostStats *out)
     out->workerRunning = s_m.worker != NULL;
     out->filterOn = s_m.filterOn;
     out->padsOpen = s_m.nPads;
-    out->toggles = s_m.toggles;
+    out->toggles = __atomic_load_n(&s_m.toggleCount, __ATOMIC_ACQUIRE);
+    out->on = __atomic_load_n(&s_m.wantOn, __ATOMIC_ACQUIRE);
+    out->saves = s_m.saves;
+    out->joinedLater = s_m.joinLater;
     if (s_m.m != NULL) {
         SDL_LockMutex(s_m.m);
         out->streamOpen = s_m.streamOpen;
@@ -964,6 +1016,9 @@ void start_music_host_reset(void)
 {
     if (s_m.installed && !s_m.released) {
         release_with("reset");
+    }
+    if (s_m.installed) {
+        finish_worker();
     }
     start_screen_set_listener(NULL, NULL);
     start_screen_set_symbol_source(NULL, NULL);
@@ -989,14 +1044,25 @@ static void sdl_clear(void *s)
    toggle gone (main thread) */
 static void game_next(void)
 {
+    int sounding;
+
+    apply_toggles(now_ms());
     SDL_LockMutex(s_m.m);
     s_m.endingSeen = 1;
+    sounding = s_m.streamOpen && start_music_state_gain(&s_m.st, now_ms()) > 0.0;
     if (s_m.stateInited) {
         start_music_state_ending(&s_m.st, now_ms());
     }
     SDL_BroadcastCondition(s_m.cv);
     SDL_UnlockMutex(s_m.m);
     update_hit(0);
+    save_pending();
+    if (sounding) {
+        fprintf(stderr,
+                "audio: start-up music: fading out over %.0f ms (the game's start is "
+                "next)\n",
+                START_MUSIC_FADE_OUT_MS);
+    }
 }
 
 /* n frames just put kept in the ring (oldest overwritten) */
@@ -1060,4 +1126,79 @@ void start_music_host_end(void)
     if (s_m.installed && !s_m.released) {
         release_with("the start was stopped");
     }
+    if (s_m.installed) {
+        /* SDL quits after this: the worker may still hold its stream, so it
+           is joined here, a wait bounded by its last disc read or put (it
+           looks at its stop between chunks) */
+        finish_worker();
+    }
+}
+
+/* --- the toggle without the main thread --------------------------------------------- */
+
+static void sdl_flush(void *s)
+{
+    SDL_FlushAudioStream((SDL_AudioStream *)s);
+}
+
+static int on_main(void)
+{
+    return s_m.installed && SDL_GetCurrentThreadID() == s_m.mainThread;
+}
+
+/* the toggles the filter took, applied to the state (the worker's loop,
+   or the main thread when no worker runs): the fade starts, a line each,
+   the setting to write noted for the main thread */
+static void apply_toggles(double now)
+{
+    int n = __atomic_exchange_n(&s_m.pending, 0, __ATOMIC_ACQ_REL);
+    const int kind = __atomic_load_n(&s_m.pendingKind, __ATOMIC_RELAXED);
+
+    while (n-- > 0) {
+        int on;
+
+        SDL_LockMutex(s_m.m);
+        on = start_music_state_toggle(&s_m.st, now);
+        SDL_BroadcastCondition(s_m.cv);
+        SDL_UnlockMutex(s_m.m);
+        __atomic_store_n(&s_m.saveWant, on ? 2 : 1, __ATOMIC_RELEASE);
+        __atomic_fetch_add(&s_m.toggleCount, 1, __ATOMIC_ACQ_REL);
+        fprintf(stderr, "audio: start-up music turned %s (%s); kept in config.toml\n",
+                on ? "on" : "off", kind > 0 && kind <= TOG_PAD ? k_tog_words[kind] : "?");
+    }
+}
+
+/* main thread: the last toggle's setting written to config.toml (the
+   config is not thread-safe, and a write may wait for the storage: never on
+   the filter's thread or the worker); called at each draw, each segment's
+   progress, the game's start next, the release and the window's close */
+static void save_pending(void)
+{
+    const int v = __atomic_exchange_n(&s_m.saveWant, 0, __ATOMIC_ACQ_REL);
+
+    if (v != 0 && s_m.w.set_setting != NULL) {
+        s_m.w.set_setting(v == 2);
+        s_m.saves++;
+    }
+}
+
+/* main thread: the worker asked to end and joined (it looks at its stop
+   between chunks: the wait is its last disc read or put), its mount given
+   back, SDL's audio down */
+static void finish_worker(void)
+{
+    if (s_m.worker != NULL) {
+        SDL_LockMutex(s_m.m);
+        s_m.workerQuit = 1;
+        SDL_BroadcastCondition(s_m.cv);
+        SDL_UnlockMutex(s_m.m);
+        SDL_WaitThread(s_m.worker, NULL);
+        s_m.worker = NULL;
+    }
+    unmount_disc();
+    if (s_m.audioUp) {
+        s_m.out->down();
+        s_m.audioUp = 0;
+    }
+    save_pending();
 }

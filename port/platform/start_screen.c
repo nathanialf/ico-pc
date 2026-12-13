@@ -18,6 +18,7 @@ static const double k_seg_default_ms[START_SEG_COUNT] = {
 /* the first-start phases' shares of the data segment (the copy and the
    game's data are the long ones) */
 static void game_next_check(StartScreen *s); /* at the end */
+static void progress_event(StartScreen *s);  /* at the end */
 
 static const double k_data_share[START_DATA_PHASES] = {40.0, 2.0, 2.0, 16.0, 36.0, 4.0};
 
@@ -319,6 +320,7 @@ void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t tota
     }
     g->done = done;
     game_next_check(s);
+    progress_event(s);
 }
 
 void start_screen_data_phase(StartScreen *s, int phase, int pct, uint64_t nowNs)
@@ -350,6 +352,7 @@ void start_screen_end(StartScreen *s, int seg, uint64_t nowNs)
         end_seg(s, seg, nowNs);
     }
     game_next_check(s);
+    progress_event(s);
 }
 
 void start_screen_skip(StartScreen *s, int seg)
@@ -965,4 +968,27 @@ static void game_next_check(StartScreen *s)
     if (s_listener != NULL) {
         s_listener(START_EVENT_GAME_NEXT, s->mode, s_listenerUser);
     }
+}
+
+/* START_EVENT_PROGRESS: the main thread between two pieces of the start */
+static void progress_event(StartScreen *s)
+{
+    if (s->open && !s->finished && s_listener != NULL) {
+        s_listener(START_EVENT_PROGRESS, s->mode, s_listenerUser);
+    }
+}
+
+/* --- a picture asked for from any thread ------------------------------------ */
+
+/* file statics at the end of the file's data */
+static unsigned s_redrawGen;
+
+void start_screen_request_redraw(void)
+{
+    __atomic_add_fetch(&s_redrawGen, 1u, __ATOMIC_ACQ_REL);
+}
+
+unsigned start_screen_redraw_generation(void)
+{
+    return __atomic_load_n(&s_redrawGen, __ATOMIC_ACQUIRE);
 }
