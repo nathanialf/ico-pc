@@ -690,7 +690,7 @@ uint64_t rd__checks_digest(void)
     return s_digest;
 }
 
-void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
+static void runRange(RdCheckId first, RdCheckId last, void (*name)(const char *), bool pulsed)
 {
     const bool outer = first >= 0 && first < RD_CHECK_COUNT && !kChecks[first].nested;
     for (int i = (int)first; i <= (int)last && i < RD_CHECK_COUNT; i++) {
@@ -700,6 +700,9 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
         if (!checkNamed(i)) {
             continue;
         }
+        if (pulsed) {
+            rd__start_pulse_nested(kChecks[i].name);
+        }
         if (name != NULL && kChecks[i].hook != NULL) {
             name(kChecks[i].hook);
         }
@@ -708,6 +711,16 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
         rd__check_end((RdCheckId)i);
         s_digest = (s_digest ^ (uint64_t)(i * 2 + (ok ? 1 : 0))) * 1099511628211ull;
     }
+}
+
+void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
+{
+    runRange(first, last, name, false);
+}
+
+void rd__checks_run_pulsed(RdCheckId first, RdCheckId last)
+{
+    runRange(first, last, NULL, true);
 }
 
 void rd__check_probe_begin(RdCheckId id)

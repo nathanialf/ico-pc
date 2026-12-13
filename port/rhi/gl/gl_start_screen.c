@@ -162,7 +162,7 @@ static void paint(int ww, int wh, uint32_t index, uint64_t heldNs, uint64_t idle
     safeInsets(ww, wh, &in);
     start_screen_layout(ww, wh, &in, &L);
     start_screen_tick(ss, gl_now_ns()); /* the bar moves with the step's time */
-    int n = start_screen_rects(&L, start_screen_fraction(ss), list, 2);
+    int n = start_screen_rects(&L, start_screen_drawn_fraction(ss), list, 2);
     fillList(list, n, wh);
     const int px = start_screen_block_px(L.linePx);
     if (ss->mode == START_MODE_CHANGE) {

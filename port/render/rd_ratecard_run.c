@@ -52,6 +52,7 @@
 #include "rd_fastps.h"
 #include "host_fs.h" /* ico_fopen: UTF-8 paths on Windows */
 #include "rd_internal.h"
+#include "rd_start_checks.h" /* rd__start_pulse */
 #include "rd_mesh.h"
 #include "rd_native.h" /* the native draw held through the card */
 #include "rd_nodiscard.h"
@@ -659,13 +660,23 @@ static void measure(RdRateCard *c, RdTargetRec *t, double budgetMs)
             "begun under it runs to its end, %u timed replays and %u more)",
             (unsigned)madeFrames, tb - tm0, budgetMs, (unsigned)RD_RC_SAMPLES,
             (unsigned)RHI_FRAMES_IN_FLIGHT);
+    double pulsedMs = 0.0; /* the start-up screen's draws between frames: outside the budget */
     for (int k = 0; stop == NULL && k < F_COUNT; k++) {
         const bool fastFrame = fastFrameOf(k);
         const bool twinFrame = twinFrameOf(k);
         if ((twinFrame && !twins) || (fastFrame && !fast)) {
             continue;
         }
-        if (rd__now_ms() - tb > budgetMs) {
+        {
+            /* between two frames (none in flight of the timed replays'
+               reads: each frame's ids are read after the card): the
+               window's start-up screen when one is due (rd.h
+               rd_set_start_pulse_fn) */
+            const double p0 = rd__now_ms();
+            rd__start_pulse("the rate card");
+            pulsedMs += rd__now_ms() - p0;
+        }
+        if (rd__now_ms() - tb - pulsedMs > budgetMs) {
             stop = "the card's time budget ran out";
             break;
         }
