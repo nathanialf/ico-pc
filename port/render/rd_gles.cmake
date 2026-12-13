@@ -588,4 +588,20 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                                  ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         endforeach()
     endif()
+    # rd_flat_hw_gles_probe (test/rd_flat_hw_probe.cmake): the flat entry's
+    # failed self-test's probe with every sprite_ps draw's second source
+    # equal to its first output: the three probe lines and the audit's
+    # module and depth words
+    if(TARGET rd_replay_tool)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/flat_probe")
+        add_test(NAME rd_flat_hw_gles_probe
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/flat_probe"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_flat_hw_probe.cmake")
+        set_tests_properties(rd_flat_hw_gles_probe PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 900 LABELS "gl;gles"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_DUAL_LOST=sprite_ps")
+    endif()
 endif()

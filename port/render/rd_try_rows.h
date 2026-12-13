@@ -111,7 +111,21 @@
  *                    offered where a drawer registered (the phone's bench,
  *                    not rd_replay_tool's); the two beside the baseline,
  *                    and their difference, price the outline; counts the
- *                    counters drawn */
+ *                    counters drawn
+ *   RD_TR_V125_FLAT_REFUSED the untextured screen draws (the fog's offset
+ *                    sprite, the pause menu's dim, the fades) by their own
+ *                    entry sprite_flat_ps where its start-up self-test
+ *                    refused it by its bytes (rd_flat_hw.h: on the Adreno
+ *                    640's OpenGL ES the test's reference draw by sprite_ps
+ *                    blends apart, the entry's own draw is the GS's
+ *                    arithmetic); offered where list 4 or 11 has an action
+ *                    and that self-test ran and failed (never where it
+ *                    passed, did not run, or the unit is off); an exact
+ *                    row, so the bench's picture check holds the game's
+ *                    own draws by the entry against the baseline's by
+ *                    sprite_ps, and its time is the entry's price there;
+ *                    counts the draws taken by the entry.  It changes no
+ *                    default: the unit stays refused outside the row */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -147,6 +161,7 @@ enum {
     RD_TR_V125_L2_LARGEST,
     RD_TR_V125_FPS_PLAIN,
     RD_TR_V125_FPS_OUTLINE,
+    RD_TR_V125_FLAT_REFUSED,
     RD_TR_ROWS
 };
 
@@ -197,13 +212,20 @@ bool rd__tr_tint_skip(struct Replay *r, const RdCmd *c);
 /* the tint's test (pure: the tests): list l, the effect post (RD_PERF_POST_*),
    texturing on, c's primitive and space */
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
-/* the rows the bench holds to the baseline's picture (exact): FZT_ON, FZT_OFF */
+/* the rows the bench holds to the baseline's picture (exact): FZT_ON, FZT_OFF,
+   FLAT_REFUSED */
 bool rd__tr_exact(int k);
 
 /* The next release's rows (v125) */
+/* the bench's measure of a mesh command's screen box over its target's GS
+   area under st (rd_bench.c, the list 0 large draws'), -1 where it cannot
+   be measured: handed in by the bench, since no source a release links may
+   call rd_bench.c (tools/check_rc_text.py) */
+typedef double (*RdTrAreaFn)(const RdFrame *f, const RdCmd *c, const RdStateBlock *st);
 /* rd_bench.c rd_bench_candidates, before the offers: frame f's list 2 walked
-   for L2_SECOND's offer and L2_LARGEST's command (kept until the next) */
-void rd__tr_plan(const RdFrame *f);
+   for L2_SECOND's offer and L2_LARGEST's command (kept until the next);
+   areaFn NULL: no box measured (the most vertices chosen) */
+void rd__tr_plan(const RdFrame *f, RdTrAreaFn areaFn);
 /* L2_LARGEST's choice on the last frame planned: its index in list 2, -1
    none; *area its box's share of the target (-1 not measured), *verts the
    mesh's vertices (the tests) */
@@ -230,6 +252,12 @@ int rd__tr_fps_row(void);
 void rd__tr_fps_drawer(bool on);
 /* the drawer: a counter drawn under its row (counted as the row's) */
 void rd__tr_fps_note(void);
+
+/* rd_flat_hw.c: FLAT_REFUSED in force (the bench's row, or the tests' word) */
+bool rd__tr_flat_refused(void);
+/* rd_flat_hw.c rd__flat_hw_turn: n draws taken by sprite_flat_ps under the
+   row (counted as the row's, said once) */
+void rd__tr_flat_note(uint32_t n);
 
 /* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */
 struct IcoDrawCB;

@@ -154,6 +154,15 @@ bool rd__flat_hw_ext_on(void);
 /* the bench's switch: 0 off, 1 on (behind the module and the self-test),
  * -1 the environment's and the default again */
 void rd__flat_hw_force(int v);
+/* the rc bench's row "untextured sprites by sprite_flat_ps where its
+ * self-test refused it" (rd_try_rows.h RD_TR_V125_FLAT_REFUSED): the gate,
+ * pure: whether the row may take the draws (the module made, the unit
+ * wanted, the self-test run and failed by its bytes, now or in the kept
+ * record: its words begin "failed"; the tests' sabotage is such a failure
+ * with a sound entry, which is how the row's test runs it) */
+bool rd__flat_hw_refused_gate(bool module, bool wanted, int test, const char *words);
+/* the state as the gate reads it now (the row's offer) */
+bool rd__flat_hw_refused(void);
 
 void rd__flat_hw_init(void);
 void rd__flat_hw_shutdown(void);

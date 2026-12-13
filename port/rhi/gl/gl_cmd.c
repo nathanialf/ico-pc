@@ -2244,7 +2244,7 @@ static bool gl_es_audit_due(GlPipeline *p)
  * state as read back, a line each for the first GL_ES_AUDIT_DUAL (the
  * flat self-test's LERP, PABE and FIX bands among them), so a device's
  * wrong band says whether its GL state was the one set */
-#define GL_ES_AUDIT_DUAL 24u
+#define GL_ES_AUDIT_DUAL 96u
 
 static void gl_es_audit_dual_note(const GlPipeline *p, const GlRaster *h, const GLint v[12],
                                   bool same)
@@ -2262,14 +2262,16 @@ static void gl_es_audit_dual_note(const GlPipeline *p, const GlRaster *h, const 
     GL_LOG_DIRECT(
         "state audit: a dual-source blend's first draw (program pipeline %u, form %u of "
         "%u written): read back blend %d, factors 0x%04x 0x%04x 0x%04x 0x%04x, "
-        "equations 0x%04x 0x%04x, write mask 0x%x: %s; the pipeline drew %s before",
+        "equations 0x%04x 0x%04x, write mask 0x%x: %s; the pipeline drew %s before; its "
+        "fragment module %s, its pass %s a depth",
         p->ppo, said, GL_ES_AUDIT_DUAL, v[0] != 0, (unsigned)v[1], (unsigned)v[2], (unsigned)v[3],
         (unsigned)v[4], (unsigned)v[5], (unsigned)v[6],
         (unsigned)((v[7] ? 1u : 0u) | (v[8] ? 2u : 0u) | (v[9] ? 4u : 0u) | (v[10] ? 8u : 0u)),
         same ? "as set" : "DIFFERS from what the backend set (the line above)",
         (p->blendBefore & 1u)   ? "without the second source"
         : (p->blendBefore & 2u) ? "only with the second source"
-                                : "nothing");
+                                : "nothing",
+        p->fsName[0] ? p->fsName : "?", p->depthFormat != RHI_FMT_UNKNOWN ? "with" : "without");
 }
 
 /* ------------------------------------------ OpenGL ES's GL calls by class

@@ -445,6 +445,19 @@ also reads `ICO_UI_FPS_OUTLINE=0|1` (`phone_run --env`; no config key) for a pla
 form, and logs `window: frame rate counter: <form> by ICO_UI_FPS_OUTLINE=N (a test build's word;
 the build's default <form>)` once.
 
+"untextured sprites by sprite_flat_ps where its self-test refused it (exact)"
+(`ROWS=self-test_refused`; `port/render/rd_flat_hw.c`;
+[RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)):
+offered where list 4 or 11 has a draw and the flat entry's start-up self-test ran and failed by
+its bytes (the Pixel 4 XL's OpenGL ES; never where it passed or did not run). While it is in
+force the entry `sprite_flat_ps` draws the untextured screen draws (the fog's offset sprite, the
+pause menu's dim, the fades and bars) that `sprite_ps` draws for the baseline; outside the row
+the entry stays refused. The one exact row of these: the bench's picture check compares its
+pictures with the baseline's, so the line says both what the entry costs there and whether its
+picture is the baseline's. It adds 1 to the replaced count for each draw by the entry and logs
+once `rd: try rows: <row>: an untextured screen draw by sprite_flat_ps at command C (replay R,
+reported once)`.
+
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
 0's actions. They change SCENE's first render pass of the replay (list 0's: lists 0 to 2 and the

@@ -21,6 +21,7 @@
 
 #include "rd_flat_hw.h"
 #include "rd_check_record.h"   /* the self-test's verdict kept between starts */
+#include "rd_try_rows.h"       /* the rc bench's row: the entry where its self-test refused it */
 #include "rd_reduce_hw.h"      /* RD_REDUCE_HW_HELD */
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
@@ -225,9 +226,12 @@ uint32_t rd__flat_hw_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t 
     return n;
 }
 
+/* the rc bench's row in force over a refused self-test (at the file's end) */
+static bool refusedRow(void);
+
 bool rd__flat_hw_on(void)
 {
-    return module().id && wanted() && s_fh.test == 1;
+    return module().id && wanted() && (s_fh.test == 1 || refusedRow());
 }
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -285,7 +289,7 @@ void rd__flat_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
         why = RD_FLAT_HW_WHY_EXT; /* the bench's variant of the second form */
     } else if (!module().id) {
         why = RD_FLAT_HW_WHY_MODULE;
-    } else if (s_fh.test != 1) {
+    } else if (s_fh.test != 1 && !refusedRow()) {
         why = RD_FLAT_HW_WHY_TEST;
     } else if (g_rd.passSamples > 1 || !rd__flat_hw_key_ok(key)) {
         why = RD_FLAT_HW_WHY_KEY; /* rd__get_pipeline would turn it multisampled */
@@ -354,6 +358,7 @@ RhiPipeline rd__flat_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
     if (rd__checks_quiet(RD_CHECK_FLAT_HW)) {
         return tp;
     }
+    rd__tr_flat_note(hits); /* the rc bench's row over a refused self-test: counted as its own */
     s_fh.rTaken += hits;
     if (rd__flat_hw_key_form(k) == RD_FLAT_HW_FORM_EXT) {
         s_fh.rExt += hits;
@@ -395,6 +400,11 @@ static void stateNote(void)
                                    "draws them");
     } else if (s_fh.test == 1) {
         snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_fh.words);
+    } else if (refusedRow()) {
+        snprintf(line, sizeof(line),
+                 "on for the rc bench's row over its refused self-test (%s; "
+                 "self-test %s)",
+                 how, s_fh.words);
     } else {
         snprintf(line, sizeof(line), "off until its self-test passes (%s; self-test %s)", how,
                  s_fh.words[0] ? s_fh.words : "not run yet");
@@ -607,6 +617,13 @@ static const struct {
      1},
 };
 
+/* the failed self-test's probe (fhProbe, at the file's end): the variant of
+ * fhRun in force, 0 the self-test's own run */
+#define FH_VAR_ORDER 1u /* the twins' arm drawn first, sprite_ps's second */
+#define FH_VAR_DEPTH 2u /* every band's pass with the depth attached, its keys planned with it */
+#define FH_VAR_TWICE 4u /* each arm filled and drawn twice, the second read */
+static uint32_t s_fhVar;
+
 /* band b's state as the screen planner sees it (TME off, Z ALWAYS without a
  * write, the colour mask whole, no depth; the depth band with its Z write
  * over SCENE's depth format) and its passes on this device, the alpha plan
@@ -633,8 +650,9 @@ static int fhPasses(uint32_t b, RdDrawPass out[4])
     }
     s.ds.zwrite = kFhBand[b].zwrite ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
     RdDrawPass pl[2];
-    int n = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_FULLFRAME, RHI_FMT_RGBA8_UNORM,
-                                 b == FH_DEPTH_BAND ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN, pl);
+    int n = rd__plan_screen_draw(
+        &s, RD_PRIM_TRIANGLES, RD_SPACE_FULLFRAME, RHI_FMT_RGBA8_UNORM,
+        b == FH_DEPTH_BAND || (s_fhVar & FH_VAR_DEPTH) ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN, pl);
     if (n <= 0) {
         return 0;
     }
@@ -738,6 +756,8 @@ static void fhBand(RhiCommandList cl, const FhCase *c, uint32_t b, int k, bool s
 
 static void fhBandsNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2]);
 static void fhWordsNote(const RdDrawPass *dp, int np);
+static void fhProbeNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2]);
+static void fhProbe(const FhCase *c);
 
 static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, uint8_t got[4],
                   uint8_t want[4], uint64_t *texels)
@@ -843,7 +863,10 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
             if (!g.id || !frame.group.id) {
                 *why = "no bind group";
             }
-            for (int k = 0; k < 2; k++) {
+            const int reps = (s_fhVar & FH_VAR_TWICE) ? 2 : 1;
+            for (int kk = 0; kk < 2 * reps; kk++) {
+                /* (the probe's variants: the arms' order, each arm twice) */
+                const int k = (s_fhVar & FH_VAR_ORDER) ? 1 - kk / reps : kk / reps;
                 rd__transition(cl, dst[k], &ds[k], RHI_STATE_COPY_DST);
                 rhi_cmd_copy_buffer_to_texture(cl, up, 0, dPitch, dst[k], 0,
                                                (RhiRect){0, 0, c->w, c->h});
@@ -856,6 +879,15 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
                 p.colorCount = 1;
                 p.width = c->w;
                 p.height = c->h;
+                if (s_fhVar & FH_VAR_DEPTH) {
+                    rd__transition(cl, dep[k], &zs[k], RHI_STATE_DEPTH_WRITE);
+                    p.depth.texture = dep[k];
+                    p.depth.depthLoad = RHI_LOAD_CLEAR;
+                    p.depth.stencilLoad = RHI_LOAD_CLEAR;
+                    p.depth.store = RHI_STORE_STORE;
+                    p.depth.stencilStore = RHI_STORE_STORE;
+                    p.depth.clearDepth = 0.25f;
+                }
                 rhi_cmd_begin_render_pass(cl, &p);
                 rhi_cmd_set_viewport(cl, &vp);
                 for (uint32_t b = 0; !*why && b < FH_BANDS; b++) {
@@ -906,8 +938,12 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
         if (!*why && *bad >= 0) {
             /* each band's first difference (a failure alone), the words the
                reference arm's draws carried */
-            fhBandsNote(c, back, rp);
-            fhWordsNote(dp[0], np[0]);
+            if (s_fhVar) {
+                fhProbeNote(c, back, rp);
+            } else {
+                fhBandsNote(c, back, rp);
+                fhWordsNote(dp[0], np[0]);
+            }
         }
         /* the depth band's depth (where the device reads depth back): the
            same floats, the Z write's of both arms; a difference is reported
@@ -1034,6 +1070,9 @@ bool rd__flat_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_FLAT_HW=sabotage)" : "");
+        if (!sabotage) {
+            fhProbe(c); /* what the failure follows: its lines (the file's end) */
+        }
         if (s_fh.dualLost && !sabotage) {
             /* the reference arm alone: the game's own one-pass draws are the
                blend self-test's to judge (rd_blend_selftest.c), which passed
@@ -1119,5 +1158,107 @@ static void fhWordsNote(const RdDrawPass *dp, int np)
                 "%08X %08X %08X (the reference arm's DrawCB)",
                 j + 1, np, cb.mode[0], cb.mode[1], cb.mode[2], cb.mode[3], cb.blend[0], cb.blend[1],
                 cb.blend[2]);
+    }
+}
+
+/* ------------------------------------- the rc bench's row over a refused self-test
+ * (rd_try_rows.h RD_TR_V125_FLAT_REFUSED): the entry takes the draws its
+ * gate takes although the self-test failed, for the bench's picture check
+ * and its time; nothing else reads it, and no default changes */
+
+bool rd__flat_hw_refused_gate(bool mod, bool want, int test, const char *words)
+{
+    return mod && want && test == 2 && words != NULL && strncmp(words, "failed", 6) == 0;
+}
+
+bool rd__flat_hw_refused(void)
+{
+    return rd__flat_hw_refused_gate(module().id != 0, wanted(), s_fh.test, s_fh.words);
+}
+
+static bool refusedRow(void)
+{
+    return s_fh.test == 2 && rd__tr_flat_refused() && rd__flat_hw_refused();
+}
+
+/* ------------------------------------- the failed self-test's probe
+ * The Adreno 640's OpenGL ES fails the self-test in its sprite_ps arm (the
+ * bands that blend by the second source read the first output as it), while
+ * the same module's draws in play, and in other units' self-tests, blend
+ * right.  After a failure by the bytes (never the tests' sabotage) the
+ * failed case is drawn three more ways and each way's result logged, so
+ * the next log says what the failure follows:
+ *   the arms' order   the twins' arm first: a failure that stays with
+ *                     sprite_ps is the module's, one that moves to the
+ *                     twins is the first arm's (the pass, the list);
+ *   the depth         every band's pass with a depth attached, as play's
+ *                     list 11 draws them (rd_tail_depth.c's check of list
+ *                     11 without the depth fails there the same way);
+ *   twice             each arm filled and drawn twice, the second read: a
+ *                     pipeline's first draws alone, or every draw.
+ * Three draws of the case and their read-backs, once, where the self-test
+ * ran and failed (a kept verdict runs neither).  The words carry no
+ * brackets. */
+
+static struct {
+    uint32_t n[3];         /* bands 0 to 2: texels apart */
+    uint8_t ref[4], tw[4]; /* band 0's first texel apart, each arm's */
+    bool any;
+} s_fhProbeGot;
+
+static void fhProbeNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2])
+{
+    for (uint32_t b = 0; b < 3u; b++) {
+        const uint32_t y0 = c->h * b / FH_BANDS, y1 = c->h * (b + 1u) / FH_BANDS;
+        for (uint32_t y = y0; y < y1; y++) {
+            for (uint32_t x = 0; x < c->w; x++) {
+                const uint8_t *r = back[0] + (size_t)y * rp[0] + x * 4u;
+                const uint8_t *t = back[1] + (size_t)y * rp[1] + x * 4u;
+                if (memcmp(r, t, 4) != 0) {
+                    if (b == 0 && s_fhProbeGot.n[0] == 0) {
+                        memcpy(s_fhProbeGot.ref, r, 4);
+                        memcpy(s_fhProbeGot.tw, t, 4);
+                    }
+                    s_fhProbeGot.n[b]++;
+                }
+            }
+        }
+    }
+    s_fhProbeGot.any = true;
+}
+
+static void fhProbe(const FhCase *c)
+{
+    static const struct {
+        uint32_t var;
+        const char *words;
+    } kVar[3] = {
+        {FH_VAR_ORDER, "the twins' arm drawn first"},
+        {FH_VAR_DEPTH, "every band with a depth attached"},
+        {FH_VAR_TWICE, "each arm drawn twice, the second read"},
+    };
+
+    for (int i = 0; i < 3; i++) {
+        const char *why = NULL;
+        int bad = -1;
+        uint8_t got[4] = {0}, want[4] = {0};
+        uint64_t texels = 0;
+        memset(&s_fhProbeGot, 0, sizeof(s_fhProbeGot));
+        s_fhVar = kVar[i].var;
+        (void)fhRun(c, false, &why, &bad, got, want, &texels);
+        s_fhVar = 0u;
+        if (why) {
+            rd__log("flat: self-test probe, %s: not run: %s", kVar[i].words, why);
+        } else if (bad < 0) {
+            rd__log("flat: self-test probe, %s: the two arms the same at every texel",
+                    kVar[i].words);
+        } else {
+            const uint8_t *r = s_fhProbeGot.ref, *t = s_fhProbeGot.tw;
+            rd__log("flat: self-test probe, %s: bands 0 to 2 apart at %u, %u and %u texels, the "
+                    "first texel apart %d; band 0's first: sprite_ps %02X%02X%02X%02X, the twin "
+                    "%02X%02X%02X%02X",
+                    kVar[i].words, s_fhProbeGot.n[0], s_fhProbeGot.n[1], s_fhProbeGot.n[2], bad,
+                    r[0], r[1], r[2], r[3], t[0], t[1], t[2], t[3]);
+        }
     }
 }

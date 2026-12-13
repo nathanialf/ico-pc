@@ -1354,8 +1354,9 @@ largest of R, G and B at a pixel.
 **The first strip names an object.** A strip's key is Shadow.c's `RD_KEY(object, 0, 0)`: the
 caster's object record (`Sub15C`) shifted up by 16 bits. On at-1-952 the first strip's key is the
 key of a list 2 mesh draw named `komorebi` ("light through the leaves"): its one texture has alpha
-0 at every texel, drawn under ATE GREATER 0x60 with the blend Cs As + Cd (1 - As), so it draws
-nothing; it is there for its shadow. On the two other frames the first strip's object has no mesh
+0 at every texel, drawn under ATE GREATER 0x60 with the blend Cs As + Cd (1 - As), so it changes
+no colour and no depth; it is there for its shadow, and it does write SCENE's alpha
+([below](#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)). On the two other frames the first strip's object has no mesh
 draw, and its record sits between `bright_line02`'s and `horse_mud`'s, 0xCE0 bytes from each, the
 records the stage animation lays out in the stage-animation object table's order (the ELF's
 `stage-anim` and `stage-anim-model` tables, `port/data/gen/*/table_desc.c`): the opening's camera
@@ -1475,8 +1476,153 @@ list 2 a 1.12, 3.63 and 1.30 M, b 4.59, 8.81 and 7.34 M, s 0.35, 1.87 and 0.81 M
 single contributor on every frame is the near stage geometry's split second pass in list 2 (the
 foliage and grass cards' alpha-failing texels blended over what is behind), then the same mesh's
 list 0 passes and the horses' split passes in lists 0 and 1. A strict test on those second passes
-is not exact (above). The one exact prospect found is small: on at-1-952 the `komorebi` mesh
-(list 2, every texel alpha 0, AFAIL FB_ONLY with no depth write, blend `(Cs - Cd) As + Cd`)
-leaves every pixel as it was, 0.21 M passing samples (1.5 % of list 2 there); dropping a draw whose
-texels' alpha range is 0 under that blend would be exact where the vertex alpha cannot raise As
-above 0. It is not built or measured.
+is not exact (above). The `komorebi` mesh of at-1-952 (list 2, every texel alpha 0, AFAIL FB_ONLY
+with no depth write, blend `(Cs - Cd) As + Cd`, 0.21 M passing samples, 1.5 % of list 2 there)
+looked like an exact prospect and is not one: it leaves colour and depth as they were and writes
+alpha 0 into SCENE, which list 3 reads
+([below](#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)).
+
+## The lamps: exact cuts looked for, and the OpenGL ES gap
+
+A second pass over the lamps pictures for cuts that leave every byte as it was, on the same
+captured frames (three of the kind `lamps-volume`: worst-1-1151, at-1-952, at-1-1196; one of the
+kind `lamps`: lamps-438), replayed on lavapipe at the Pixel 4 XL's setting. No unit came of it:
+each candidate below fails its proof or has no draw that qualifies. What was built is one bench
+row for OpenGL ES (the last part).
+
+**The all-alpha-0 draw is not droppable.** at-1-952 with `komorebi`'s list 2 draw knocked out
+gives the same final picture, byte for byte. SCENE taken straight after list 2, with the draw and
+without it, has the same R, G and B at every pixel and a different alpha at 17,544 of 365,568
+pixels (816x448): 16,108 go from 128 to 0. The draw's alpha test fails everywhere, AFAIL FB_ONLY
+keeps the colour write, and its mask has A: As is 0, so RGB is kept by the blend and A becomes 0.
+List 3's three shadow composites test that alpha's top bit (DATE), and the draws of lists 0 to 2
+write As up to 0x80 without FBA, so the draw clears the bit the shadow reads. That the final
+picture was equal on one frame proves nothing for another; a cut needs SCENE's alpha dead after
+the draw, and with list 3's composites it never is (0 draws qualify on the four frames). No depth
+and no stencil are written. The alpha plan (`rd_alpha_plan.c`) already draws it as an alpha-only
+write with the blend off where the device has dynamic blend state, and already drops a pass whose
+mask is empty and which writes no depth; the lamps frames have none of the second kind.
+
+**List 2's blended second passes do work that cannot be folded.** Passing samples of the
+alpha-test split's two passes in list 2 (a: the texels that pass, with depth; b: the texels that
+fail, blended, alpha written, no depth):
+
+| frame | pairs | a | b | pairs whose a passes nothing |
+|---|---|---|---|---|
+| lamps-438 | 40 | 2.04 M | 8.59 M | 9 |
+| at-1-952 | 41 | 3.63 M | 8.81 M | 13 |
+| worst-1-1151 | 37 | 1.12 M | 4.59 M | 18 |
+| at-1-1196 | 32 | 1.30 M | 7.34 M | 19 |
+
+Pass b is the foliage and grass cards' soft edges and their see-through texels, blended over what
+is behind. A see-through texel at As 0 still writes alpha (the case above). The two passes cannot
+become one: in the two-pass form every a fragment of the draw has written its depth before any b
+fragment is tested, and one pass in triangle order differs wherever two triangles of one draw
+overlap. Both back ends already blend each pass once by dual-source blending, so neither pays a
+pass for the blend; the two passes are the alpha test's. A pair whose a pass passes nothing costs
+its vertices only. OpenGL ES misses no unit here.
+
+**Lists 4 to 6 without the fog: nothing hidden, nothing that adds zero.** lamps-438 has 28 sheet
+draws, 20.54 M passing samples (4.69 layers of the picture): 21 `fog1` sheets (12.87 M), the
+`fogs` mesh (6.24 M), 3 `bright_line02` (1.29 M), `cloud` (0.15 M); one `fog1` sheet and three
+particle commands pass nothing. All add (Cs FIX + Cd, FIX 21 to 79), pass the alpha test
+everywhere and leave depth alone. `fog1`'s texture is 64x64 with three GS levels; 59.1 % of level
+0 is black, as a border around the blob, and no triangle lies wholly in it, so no draw or
+triangle adds zero. The sheet add unit and the zero cut leave textures with GS levels alone, and
+a sheet's largest addition is 1 to 2 levels, so only a change to the picture is left there. The
+volume frames have 4 to 6 such draws (4.76 to 6.29 M), none passing nothing.
+
+**No texture is one colour.** Of the textures of six frames (44, 52, 37 and 34 on the four above,
+54 and 65 on a second `lamps-volume` and a `dark` frame) none has one RGBA value at every texel;
+1 to 3 a frame have one RGB with varying alpha, 9 to 26 one alpha with varying RGB, which the
+alpha plan's ranges already use. A constant-texel path would take 0 draws.
+
+**Why OpenGL ES is slower here.** The phone's two bench runs of one build, one on each back end
+(median picture ms, OpenGL ES against Vulkan): `lamps` 57.82 against 52.87, `lamps-volume` 47.06
+against 41.78, `dark` 58.87 against 54.44, `hall45` 42.34 against 33.02, `room3` 49.00 against
+41.10. The rows that take the same work out on both say where the gap sits on `lamps` (Vulkan,
+then OpenGL ES): the fog alone not drawn -4.32 and -7.68 ms; list 11 not drawn -1.68 and -5.39;
+the fog's table sprite not drawn with the crack fill kept -0.47 and -2.45; list 11's dead last
+sprites drawn +0.15 and +2.19. The fog and list 11 cost 7 ms more there, and they are the passes
+whose untextured sprites the flat entry takes (`rd_flat_hw.c`: the fog's offset sprite, list 11's
+dims, fades and bars). On OpenGL ES that entry is off: every start's log on that back end has
+`flat: off` with its self-test failed at the first texel, list 11's pass without the depth check
+refused, and the soft fold's check failed (28 of 28 logs; Vulkan passes all in 38 of 38). The
+failure is the one of [the lean entries on OpenGL ES](#the-lean-entries-on-opengl-and-opengl-es):
+the self-test's reference draw by `sprite_ps` blends with the second source read as the first
+output, the entry's own draw gives the GS's arithmetic. On Vulkan the same condition is a row,
+"untextured sprites (the fog's offset, the pause dim) by sprite_ps (not their own entry)": +5.01
+ms on `lamps` there, against a gap of 4.95 ms. That is a match in size, not a proof: OpenGL ES
+also runs without the VU pre-pass (slower with it there) and reads the fog's depth by framebuffer
+fetch.
+
+**The row built: the entry over its refused self-test.** "v125: untextured sprites by
+sprite_flat_ps where its self-test refused it (exact)" (`rd_try_rows.h`
+`RD_TR_V125_FLAT_REFUSED`; `rd_flat_hw.c` `rd__flat_hw_refused`) is offered where list 4 or 11
+has a draw and the flat entry's self-test ran and failed by its bytes. In force, the entry draws
+every untextured screen draw its gate takes; outside the row nothing changes and the entry stays
+refused. It is an exact row, so the bench's picture check holds the game's own draws by the entry
+against the baseline's by `sprite_ps`: the check answers whether the refusal is the self-test's
+reference alone (pictures equal: the game's `sprite_ps` draws are sound and the entry is too) or
+the game's draws too (pictures differ), and the row's time is the entry's price on that back end.
+Whether the entry can then be let on there by a self-test with another reference is decided from
+that result; nothing is known of its time until the phone runs it. The check can tell the two
+apart: on llvmpipe's OpenGL ES with the tests' fake of that fault on every `sprite_ps` draw
+(`ICO_GL_FAKE_DUAL_LOST=sprite_ps`) the self-test fails with the phone's bytes (32252B4C for
+7B5A694C) and the row's SCENE differs from the baseline's at 378,105 of 379,904 pixels on a play
+fixture, so a fault that reached the game's draws would show. Test `rd_flat_hw_row`: the
+self-test refused by the tests' sabotage on lavapipe, the row drawing every untextured draw by
+the entry, every target byte for byte against the entry off.
+
+**What the three refusals have in common.** Each failing arm is `sprite_ps` drawing an untextured
+sprite through a blend that reads the second source, and each reads the first output there:
+
+- The flat entry: bands 0 to 2 (LERP As, LERP As with PABE, LERP FIX with FBA) differ at 623,200,
+  626,240 and 626,221 texels of the 3040x1440 case; the bands that read no second source are the
+  same. Band 0's first texel: the destination 7B5A69C6, `sprite_ps` 7B5A694C (the colour kept, As
+  written), `sprite_flat_ps` 32252B4C, which is black at As 76 over that destination within the
+  blender's rounding. The entry is right and its reference is wrong.
+- List 11's pass without the depth: both arms are `sprite_ps`; the dim over the whole target is
+  605E4F4C with a depth attached (right) and ECE6C24C without one (the destination kept). The
+  refusal keeps a wrong picture out of play: with it list 11 draws with the depth attached.
+- The softening's fold: 70 % of the channels apart, the fold darker by 6.9 levels in the mean
+  (233 against 58 at one texel). The line does not say which arm is right.
+
+What it is not, by the same logs: the GL blend state (read back at each such form's first draw:
+enabled, the SRC1 factors, the mask 0xF, as set); the outputs' declaration (both modules end in
+the same two assignments, and the driver lists location 0 index 0 and index 1 for `sprite_ps`);
+precision (highp in both); a new program pipeline (the reference arm's had drawn that blend
+form before: the audit writes no new line for it, and the blend self-test's tint through
+`sprite_ps` was right earlier in the same start). Other entries' self-tests pass against
+`sprite_ps` in passes without a depth (the straight-line sprite entries, the composites), and
+the tail depth's own check passes its three arms, the dim without a depth among them. So neither
+"a pass without a depth" nor "a pipeline's first draw with the second source" alone explains it.
+It is the driver's, in a condition not yet isolated, and it can reach play's draws in that
+condition (the list 11 arm is one).
+
+**The probe.** Where the flat self-test runs and fails by its bytes it now draws the failed case
+three more ways and logs each (`rd_flat_hw.c` `fhProbe`; never under the tests' sabotage, never
+where a kept verdict stands):
+
+```
+rd: flat: self-test probe, the twins' arm drawn first: bands 0 to 2 apart at A, B and C texels, the first texel apart T; band 0's first: sprite_ps X, the twin Y
+rd: flat: self-test probe, every band with a depth attached: the two arms the same at every texel
+rd: flat: self-test probe, each arm drawn twice, the second read: ...
+```
+
+The first says whether the fault stays with `sprite_ps` or with the arm drawn first; the second
+whether a depth attachment (play's list 11) removes it; the third whether it is a first draw's
+alone. The OpenGL ES audit's line for a blend that reads the second source now names the
+fragment module and whether the pipeline's pass has a depth, for the first 96 forms of a run (24
+before, which ended ahead of the tail depth's and the fold's checks). The run that settles it: a
+new build's first start on OpenGL ES (the verdicts are kept per build, so later starts print
+neither). Test `rd_flat_hw_gles_probe` (llvmpipe's OpenGL ES with the fault faked on every
+`sprite_ps` draw: the three lines, each apart; about 20 s).
+
+**What would make the units exact there, once the probe has answered** (not built): if a depth
+attachment removes the fault, the flat self-test's first six bands drawn with one, as play draws
+them, so the reference is play's own; if the fault is `sprite_ps`'s wherever it draws without
+one, the untextured draws of such passes belong to `sprite_flat_ps` on that driver whatever the
+comparison says, judged against the GS's arithmetic on the CPU within the blender's rounding
+instead of against `sprite_ps`.
+

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "rd_bench.h"     /* the crack fill's switch saved and put back (PASTE_CRACK) */
+#include "rd_flat_hw.h"   /* FLAT_REFUSED: the unit's refused state */
 #include "rd_fog_ztest.h" /* FZT_ON, FZT_OFF: the unit's switch */
 #include "rd_lamps.h"
 #include "rd_replay.h"
@@ -18,10 +19,6 @@ void rd__target_remake_one(int named);
    its own stamped as target id's */
 void rd__lamps_lowres_bench(int on);
 bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id);
-/* rd_bench.c: a mesh command's screen box over its target's GS area (the
-   list 0 large draws' measure), -1 where it cannot be measured */
-double rd__bench_area_share(const RdFrame *f, const RdCmd *c, const RdStateBlock *st);
-
 static const char *const k_names[RD_TR_ROWS] = {
     [RD_TR_AURA_GS] =
         "tryrev: the aura's work buffer at the game's size (priced: the picture changes)",
@@ -53,6 +50,8 @@ static const char *const k_names[RD_TR_ROWS] = {
     [RD_TR_V125_L2_LARGEST] = "v125: list 2's largest blended draw not drawn (a bound, priced)",
     [RD_TR_V125_FPS_PLAIN] = "v125: the frame rate counter drawn plain (priced)",
     [RD_TR_V125_FPS_OUTLINE] = "v125: the frame rate counter drawn with the menu outline (priced)",
+    [RD_TR_V125_FLAT_REFUSED] =
+        "v125: untextured sprites by sprite_flat_ps where its self-test refused it (exact)",
 };
 
 static struct {
@@ -366,7 +365,7 @@ static uint32_t s_tintSaid; /* the replay its line was said in (+1), 0 not said 
 
 bool rd__tr_exact(int k)
 {
-    return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF;
+    return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF || k == RD_TR_V125_FLAT_REFUSED;
 }
 
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c)
@@ -410,6 +409,7 @@ static struct {
     int saidPick;       /* the pick's line said for this plan */
     bool saidSecond;
     bool fpsDrawer; /* window_bench.c's counter drawer registered */
+    bool saidFlat;  /* FLAT_REFUSED's first draw said */
 } s_v125 = {.pick = -1, .pickArea = -1.0};
 
 static bool v125Offer(int k, const uint32_t listActions[RD_LIST_COUNT])
@@ -424,12 +424,14 @@ static bool v125Offer(int k, const uint32_t listActions[RD_LIST_COUNT])
     case RD_TR_V125_FPS_PLAIN:
     case RD_TR_V125_FPS_OUTLINE:
         return s_v125.fpsDrawer;
+    case RD_TR_V125_FLAT_REFUSED: /* the fog's offset sprite (list 4), list 11's sprites */
+        return (listActions[4] != 0u || listActions[11] != 0u) && rd__flat_hw_refused();
     default:
         return false;
     }
 }
 
-void rd__tr_plan(const RdFrame *f)
+void rd__tr_plan(const RdFrame *f, RdTrAreaFn areaFn)
 {
     s_v125.split = false;
     s_v125.pick = -1;
@@ -461,7 +463,7 @@ void rd__tr_plan(const RdFrame *f)
             }
             s_v125.blended++;
             const RdMeshRec *m = rd__mesh_rec(c->u[0]);
-            const double area = rd__bench_area_share(f, c, &st);
+            const double area = areaFn ? areaFn(f, c, &st) : -1.0;
             const uint32_t verts = m ? m->vertexCount : 0u;
             /* a measured box beats none; then the larger box, or (none
                measured) the more vertices; the first of equals */
@@ -579,5 +581,25 @@ void rd__tr_fps_note(void)
 {
     if (rd__tr_fps_row() >= 0) {
         g_rdPerf.rowReplaced++; /* a counter drawn under its row */
+    }
+}
+
+bool rd__tr_flat_refused(void)
+{
+    return rd__tr_forced() == RD_TR_V125_FLAT_REFUSED;
+}
+
+void rd__tr_flat_note(uint32_t n)
+{
+    if (!n || !rd__tr_flat_refused()) {
+        return;
+    }
+    g_rdPerf.rowReplaced += n; /* the draws by the entry */
+    if (!s_v125.saidFlat) {
+        s_v125.saidFlat = true;
+        rd__log("try rows: %s: an untextured screen draw by sprite_flat_ps at command %u (replay "
+                "%u, reported once)",
+                k_names[RD_TR_V125_FLAT_REFUSED], (unsigned)g_rdStoreOrd,
+                (unsigned)g_rd.replayCounter);
     }
 }
