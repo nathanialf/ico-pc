@@ -164,6 +164,23 @@ bool rd__flat_hw_refused_gate(bool module, bool wanted, int test, const char *wo
 /* the state as the gate reads it now (the row's offer) */
 bool rd__flat_hw_refused(void);
 
+/* The back end's second-source guard (rhi.h rhi_guard_dual_no_depth), asked
+ * for by the self-test where its probe finds the Adreno 640's OpenGL ES
+ * fault: the remedies are tried from level 1 and the first under which the
+ * three cases drawn once are the same bytes stays on (kept with the verdict
+ * and asked for again on later starts).
+ * rd__flat_hw_guard_level: the level in force by the self-test, 0 none.
+ * rd__flat_hw_guard_raise: for a start-up check that fails under the level
+ * in force (who: its name for the log): the next level under which the
+ * flat cases still hold is taken and kept, and true says to run the check
+ * again; false where there is no guard or no higher level.
+ * rd__flat_hw_guard_row: the rc bench's rows (rd_try_rows.h): the level a
+ * row asks (0 off), -1 back to the self-test's. */
+#define RD_FLAT_HW_GUARD_LEVELS 4
+int rd__flat_hw_guard_level(void);
+bool rd__flat_hw_guard_raise(const char *who);
+void rd__flat_hw_guard_row(int level);
+
 void rd__flat_hw_init(void);
 void rd__flat_hw_shutdown(void);
 bool rd__flat_hw_selftest(void);

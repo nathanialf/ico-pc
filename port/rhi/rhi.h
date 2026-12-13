@@ -1757,17 +1757,19 @@ void rhi_cmd_end_label(RhiCommandList cl);
 void rhi_cmd_checkpoint(RhiCommandList cl, const void *marker);
 void rhi_set_submit_tag(uint32_t replay, uint32_t frame);
 
-/* The second-source guard, for a device whose driver blends a pass without
- * a depth attachment by the first output where the factors name the second
- * (found on the Adreno 640's OpenGL ES by the renderer's flat self-test,
- * rd_flat_hw.c; docs/port/RENDER_PERF_4.md "The guard").  On: a draw
- * whose blend factors name the second source, in a pass without a depth,
- * is drawn with a scratch depth attached to the pass from that draw on
- * (cleared, never tested, written or kept), which the same driver blends
- * right; every other draw and pass is untouched.  Returns whether the
- * backend takes it: the OpenGL backend alone (false elsewhere, where
- * nothing changes).  Off at rhi_init. */
-bool rhi_guard_dual_no_depth(bool on);
+/* The second-source guard, for a device whose driver blends a command
+ * list's first pass without a depth attachment by the first output where
+ * the factors name the second (found on the Adreno 640's OpenGL ES by the
+ * renderer's flat self-test, rd_flat_hw.c; docs/port/RENDER_PERF_4.md "The
+ * guard").  level 0: off.  1: a scratch pass before a list's first pass
+ * where that pass has no depth.  2: such a first pass takes a scratch depth
+ * (never loaded, cleared, tested, written or stored).  3: every pass
+ * without a depth that blends by the second source takes it.  4: level 3
+ * with a D32F depth cleared at its attachment.  Every other draw and pass
+ * is untouched, and the picture is the same bytes at every level on a
+ * driver without the fault.  Returns the level in force: the OpenGL
+ * backend's alone (0 elsewhere, where nothing changes).  0 at rhi_init. */
+int rhi_guard_dual_no_depth(int level);
 
 /* The GPU's progress as the submitting thread last saw it, for a watchdog
  * on another thread while that thread may be blocked inside the driver

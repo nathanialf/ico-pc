@@ -305,9 +305,16 @@ int main(void)
         for (int k = 0; k < RD_TR_ROWS; k++) {
             exact += rd__tr_exact(k);
         }
-        check(exact == 3 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
-                  rd__tr_exact(RD_TR_V125_FLAT_REFUSED),
-              "the fog by the depth test on and off and the flat entry's row the exact rows alone");
+        check(exact == 7 && rd__tr_exact(RD_TR_V124_FZT_ON) && rd__tr_exact(RD_TR_V124_FZT_OFF) &&
+                  rd__tr_exact(RD_TR_V125_FLAT_REFUSED) && !rd__tr_exact(RD_TR_V125_GUARD_OFF) &&
+                  rd__tr_exact(RD_TR_V125_GUARD_1) && rd__tr_exact(RD_TR_V125_GUARD_4),
+              "the fog by the depth test on and off, the flat entry's row and the guard's four "
+              "levels the exact rows alone; no guard a bound");
+        for (int k = RD_TR_V125_GUARD_OFF; k <= RD_TR_V125_GUARD_4; k++) {
+            const uint32_t acts[RD_LIST_COUNT] = {1u, 1u, 1u, 1u, 1u};
+            check(rd__flat_hw_guard_level() == 0 && !rd__tr_offer(k, acts),
+                  "no guard row offered where the flat self-test asked for no guard");
+        }
         rd__tr_force(RD_TR_V124_TINT);
         check(rd__tr_forced() == RD_TR_V124_TINT && rd__tr_bench_row(), "the tint row in force");
         check(!rd__tr_tint_skip(NULL, &c), "no replay, nothing skipped");

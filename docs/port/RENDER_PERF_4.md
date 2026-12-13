@@ -1640,62 +1640,65 @@ One result the rule does not cover: the fold's check, run again with each list's
 twice, held its gate at SCENE's own size (3060 x 1440) and not at the two smaller cases (1521 x
 720: the mean -3.35 levels, about half the first run's). Those second passes are not a list's
 first, so on that driver a pass without a depth can blend by the first output later in a list
-too; what decides it there is not known. The one remedy with a measurement behind it is the
-depth attachment.
+too; what decides it there is not known. With a scratch depth on every such pass the fold's
+check passed on the phone at all three cases (150991 of 24561360 channels apart, the largest by
+2), so that failure was the same fault.
 
-**Play.** Second-source blends are the game's own draws' alone (`rd_pipeline.c`'s GS blend keys;
-`rd_sheet_half.c`): the present's pass, the overlay's text, the touch pictures, the start-up
-screen and the frame counter have none, so nothing of them is hit. The game's draws that blend
-by the second source in a pass without a depth are:
+**Play.** Second-source blends are the game's draw keys' (`rd_pipeline.c`'s GS blend keys;
+`rd_sheet_half.c`), and the present's pass draws with them too: the overlay's prims and the
+deferred text are drawn in step 2's pass on the window's image (`rd_present.c`), which has no
+depth and is the first pass of the present's own list. The guard's lines on the phone named the
+passes it met in play: the window's image (pass 1 of its list), SCENE (a later pass of the
+scene's list: the last step's draws without its dead depth, `rd_tail_depth.c`), WORK2 and the
+snap's target. So the present's pass is exactly the case the probe found, in every build that
+drew the overlay or the deferred text by OpenGL ES on that phone; wrong, a draw there blends by
+its own colour in place of its coverage or its alpha (a black dim or outline leaves the picture
+as it was; the flat band's 7B5A694C for 32252B4C). No picture of it from a released build was
+taken; the rc bench's row without the guard has its picture checked against the guarded one.
 
-| pass | its draws | wrong, it would look like |
-|---|---|---|
-| the last step's screen draws on SCENE without its dead depth (`rd_tail_depth.c`, form 2) | the dim in play, the brightness step, fades, the letterbox's bars | a dim or fade that does not darken or brighten (the destination's colour kept, the alpha written) |
-| list 11's own pass without the depth (`rd_tail_depth.c`, where its check passed) | the pause menu's dim, the menus' images and sheet text | the dim missing behind the pause menu; text and images blended by their own colour instead of their coverage (dark text thin or missing, light text as blocks) |
-| a game target that has no depth (a work buffer's pass, `rd_replay.c`) | its blended sprites | the same per sprite |
+**The guard.** `rhi_guard_dual_no_depth(level)` (`rhi.h`; the OpenGL backend's alone,
+`gl_cmd.c`). The remedies, cheapest first:
 
-The first two are never a list's first pass (they follow SCENE's passes with its depth in the
-scene's list; in the fixture `rd_first_pass_gles` replays the guarded pass on SCENE is its
-list's third), which agrees with the game's pictures matching Vulkan's while the checks failed.
-Whether a work buffer's pass opens a list in some scene, and whether the driver's later-pass
-case above meets any of the three in play, is not known: the guard's lines below name the
-passes it met. No picture of a released build showing the fault has been found.
+| level | what the back end does |
+|---|---|
+| 1 | before a list's first pass, where that pass has no depth, a 16 x 16 framebuffer of its own is cleared and invalidated, so the real pass is not the list's first |
+| 2 | a list's first pass without a depth takes a scratch depth (`GL_DEPTH_COMPONENT16`) at its start: not cleared, invalidated at the start and the end, so nothing of it is loaded or stored |
+| 3 | every pass without a depth that blends by the second source takes that depth: at the first such draw of the first pass on a colour target, at the start of that target's later passes |
+| 4 | level 3 with a D32F depth cleared at its attachment |
 
-**The guard.** `rhi_guard_dual_no_depth` (`rhi.h`; the OpenGL backend's alone, `gl_cmd.c`):
-while on, the first draw of a pass without a depth whose blend factors name the second source
-changes the pass's framebuffer for one of the same colours with a scratch D32F depth, cleared
-once and invalidated at the pass's end; the draws' pipelines have no depth format, so nothing
-tests or writes it. Every such pass is covered, first in its list or not. It is asked for by
-the flat self-test where its probe found the device's fault, kept on where the cases drawn once
-are then the same bytes (the verdict is recorded with it and asks again on later starts), and
-turned off again where they are not, which leaves the test to each arm drawn twice as before.
-No setting; a device without the fault never asks, and draws as before. The cost on the phone
-is not measured.
+The draws' pipelines have no depth format, so nothing tests or writes the scratch depth at any
+level. The first form of the guard attached a cleared D32F depth at the first second-source
+draw of every such pass, which changed the framebuffer in the middle of the present's pass
+(after the picture's draw, before the overlay's): the pass ends and begins again there, which
+on a tile-based GPU is a store and a load of the whole image every picture. Whether that was
+the time that form cost on the phone is for the rows to say. From level 3 a target seen once
+takes the depth at its pass's start, so only a target's first such pass is split.
 
-**What the checks do.** No gate is looser:
+The flat self-test asks for the guard where its probe found the device's fault: each level from
+1 is set and the three cases are drawn once; the first level under which they are the same
+bytes stays on (the verdict is recorded with it and asks again on later starts); with none the
+guard is off and the test is left to each arm drawn twice. The checks after it run under that
+level. Where list 11's check or the fold's check fails under it, the next level under which the
+flat cases still hold is taken and kept (`rd__flat_hw_guard_raise`) and the check runs again,
+before its own second way. No setting; a device without the fault never asks, and draws as
+before. What each level costs on the phone is not measured: the rc bench's rows "second-source
+guard level N" and "no second-source guard" price each against the level in force
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
 
-- The flat self-test: after a failure by its bytes the probe's four arms run. Where the fault
-  moved with the arm drawn first and each arm drawn twice is the same, the guard is asked for
-  and every case is run once more as it was; the same at every texel passes it. Without the
-  guard (or with it not making the cases the same) every case is run with each arm drawn twice
-  and the second read. A fault that stays with one module (`ICO_GL_FAKE_DUAL_LOST=sprite_ps`)
-  keeps it refused.
-- List 11 without the depth and the softening's fold run after the flat self-test, so under
-  the guard where it is on; their second way (each arm, or each list's passes, drawn twice) is
-  still taken after a failure, and the fold's failure line names all three cases.
-
-The tests' sabotage runs no second way. Lines:
+The tests' sabotage runs no second way and raises no level. Lines:
 
 ```
-rhi_gl: second-source guard: on (asked by the renderer's check): a draw blending by the second source in a pass without a depth gets a scratch depth attached to its pass
-rd: flat: second-source guard on: with a scratch depth attached by the back end the cases drawn once are the same bytes (N texels at 3040x1440, 2366x1080 and 2x); it stays on for the run, the game's draws too
-rd: flat: second-source guard off again: with a scratch depth attached by the back end case C is still apart (texel T): the test is left to each arm drawn twice
-rhi_gl: second-source guard: a scratch depth attached to the pass on NAME (WxH, pass P of its list; the first on a texture of this name): N passes so far, M scratch depths made
+rhi_gl: second-source guard: level N: ...
+rd: flat: second-source guard on at level N: under it the cases drawn once are the same bytes (T texels at 3040x1440, 2366x1080 and 2x); it stays on for the run, the game's draws too
+rd: flat: second-source guard: level N does not make it right: case C is still apart (texel T)
+rd: flat: second-source guard raised from level M to level N: CHECK failed under level M (...); that check runs again
+rhi_gl: second-source guard: level N's first pass: the depth attached at ..., the pass on NAME (WxH, pass P of its list)
+rhi_gl: second-source guard, level N, a picture's mean: A passes given the scratch depth (B at their start, C at a draw, D of those after earlier draws: the pass split), E scratch passes; on NAME WxH n, ...; M scratch depths made so far
 ```
 
-The last is written for the first pass on each target name (16 names) and every 2000th pass: a
-line naming SCENE or a work buffer is a pass of play the guard met.
+The last is the 10 s line, written where the guard did anything in the 10 s.
 
-Test `rd_first_pass_gles` (llvmpipe's OpenGL ES with the fake, with the fake holding under the
-guard's depth too, and without: the lines above, the flat entry on and drawing, the fold's
-check not run twice under the guard, the same final pictures; about 45 s).
+Test `rd_first_pass_gles` (llvmpipe's OpenGL ES in three arms: the fault with the fold's small
+cases wrong below level 3, the guard on at level 1 and raised by the fold's check; no level
+curing, the guard off and each arm drawn twice; no fault, no guard line; the same final
+pictures; about 40 s). The 10 s line and the bench's rows are not run by a test on a device.

@@ -1,23 +1,23 @@
 # rd_first_pass_gles: the Adreno 640's OpenGL ES fault, faked (ICO_GL_FAKE_FIRST_PASS_DUAL,
 # port/rhi/gl/gl_cmd.c: a list's first render pass, without a depth, blends with the second
 # source read as the first output), the back end's second-source guard the flat self-test asks
-# for (rhi.h rhi_guard_dual_no_depth) and what the checks do where the guard does not make it
-# right: one play fixture (fx-phone-4657) through rd_replay_tool --stats --game-selftests at
-# Original 1x on OpenGL ES, with the fake (arm F), with the fake holding under the guard's depth
-# too (arm T, =2) and without (arm P).
-# Arm F asserts: the flat self-test fails drawn once, its probe's four lines (the twins' arm first
-# apart, a depth attached the same, each arm twice the same, after a list not waited for apart)
-# and verdict, the guard on with the cases drawn once the same, a scratch depth attached, the
-# entry drawing the untextured screen draws; the softening's fold's check not run a second time.
-# Arm T asserts: the guard off again, the flat self-test passed with each arm drawn twice, the
-# fold's check and list 11's run a second time.
-# Arm P asserts the unchanged path: no probe line, no guard line, the flat self-test's plain
-# pass, no second run of the fold's check.
+# for (rhi.h rhi_guard_dual_no_depth: its remedies tried from level 1) and what the checks do
+# where no level makes it right: one play fixture (fx-phone-4657) through rd_replay_tool --stats
+# --game-selftests at Original 1x on OpenGL ES, in three arms.
+# Arm F (=1f: every level cures a list's first pass; a pass on a target 1100 to 1600 texels wide
+# is wrong anywhere in its list below level 3, the phone's fold check): the flat self-test fails
+# drawn once, its probe's four lines and verdict, the guard on at level 1 with the cases drawn
+# once the same; the fold's check fails under level 1 and the guard is raised to level 3 (level 2
+# is passed over: llvmpipe draws the one arm it gives a depth a level apart, so the flat cases do
+# not hold under it), and the check holds without its second way; a pass given the scratch depth; the entry drawing.
+# Arm T (=5: no level cures): each level's "does not make it right" line, the guard off, the flat
+# self-test passed with each arm drawn twice, the fold's check and list 11's run a second time.
+# Arm P (no fake): no probe line, no guard line, the flat self-test's plain pass, no second run
+# of the fold's check.
 # All: the fold's check holds its gate; arm T's numbers are arm P's (arm F's are not asked to be:
 # llvmpipe draws a pass with a depth attached through another of its rasterisers, a level or two
 # apart at a few texels, and the guard's scratch depth is one); the final pictures are the same
-# bytes.
-# No device: SKIP (77).
+# bytes.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DOUT=<a folder>; the test's environment chooses
 # OpenGL ES
@@ -26,8 +26,8 @@ include("${FIXTURE_HELPERS}")
 set(failures 0)
 set(index fx-phone-4657)
 rd_fixture_expand(${index} "${OUT}/fixtures" dump)
-set(env_F ICO_GL_FAKE_FIRST_PASS_DUAL=1)
-set(env_T ICO_GL_FAKE_FIRST_PASS_DUAL=2)
+set(env_F ICO_GL_FAKE_FIRST_PASS_DUAL=1f)
+set(env_T ICO_GL_FAKE_FIRST_PASS_DUAL=5)
 set(env_P ICO_GL_FAKE_FIRST_PASS_DUAL=0)
 foreach(arm F T P)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${arm}}
@@ -52,15 +52,17 @@ set(probe
     "flat: self-test probe, after a list of its own not waited for: bands 0 to 2 apart at [1-9]"
     "flat: self-test probe: the first pass's fault")
 set(want_F ${probe}
-    "ICO_GL_FAKE_FIRST_PASS_DUAL=1: a list's first pass"
-    "second-source guard: on "
-    "flat: second-source guard on: with a scratch depth attached by the back end the cases drawn once are the same bytes"
-    "second-source guard: a scratch depth attached to the pass on "
-    "stats: flat hw on \\(self-test passed: [^\n]*second-source guard[^\n]*\\): [1-9][0-9]* untextured screen draws by sprite_flat_ps")
+    "ICO_GL_FAKE_FIRST_PASS_DUAL=1f: a list's first pass"
+    "second-source guard: level 1: a scratch pass"
+    "flat: second-source guard on at level 1: under it the cases drawn once are the same bytes"
+    "flat: second-source guard raised from level 1 to level 3: the softening's fold's check failed under level 1"
+    "second-source guard: level 3's first pass: the depth attached at "
+    "stats: flat hw on \\(self-test passed: [^\n]*second-source guard at level 1[^\n]*\\): [1-9][0-9]* untextured screen draws by sprite_flat_ps")
 set(want_T ${probe}
-    "ICO_GL_FAKE_FIRST_PASS_DUAL=2: a list's first pass"
-    "second-source guard: on "
-    "flat: second-source guard off again: with a scratch depth attached by the back end case p4xl is still apart"
+    "ICO_GL_FAKE_FIRST_PASS_DUAL=5: a list's first pass"
+    "flat: second-source guard: level 1 does not make it right: case p4xl is still apart"
+    "flat: second-source guard: level 4 does not make it right: case p4xl is still apart"
+    "flat: second-source guard off: no level of it makes the cases drawn once the same"
     "second-source guard: off"
     "stats: flat hw on \\(self-test passed: [^\n]*each arm drawn twice[^\n]*\\): [1-9][0-9]* untextured screen draws by sprite_flat_ps"
     "soft fold: start-up check drawn once: failed in case "
@@ -68,8 +70,8 @@ set(want_T ${probe}
 set(want_P
     "stats: flat hw on \\(self-test passed: [^\n]*\\): [1-9][0-9]* untextured screen draws by sprite_flat_ps")
 set(not_F "soft fold: start-up check drawn once" "second-source guard: off"
-    "apart at texel 0 of case")
-set(not_T "flat: second-source guard on")
+    "apart at texel 0 of case" "does not make it right")
+set(not_T "flat: second-source guard on" "second-source guard raised")
 set(not_P "flat: self-test probe" "flat: self-test failed" "soft fold: start-up check drawn once"
     "second-source guard" "each arm drawn twice: a list")
 foreach(arm F T P)
@@ -109,4 +111,4 @@ endforeach()
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_first_pass_gles: ${failures} failures; arm F's output:\n${text_F}")
 endif()
-message(STATUS "rd_first_pass_gles: the fault found, the guard on and the cases drawn once the same (${fold_F}); the guard not curing, each arm drawn twice; without the fault the unchanged path; the same final pictures")
+message(STATUS "rd_first_pass_gles: the fault found, the guard on at level 1 and raised to 3 by the fold's check (${fold_F}); no level curing, each arm drawn twice; without the fault the unchanged path; the same final pictures")

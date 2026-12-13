@@ -170,6 +170,10 @@ typedef struct GlTexture {
     /* the read order's pass mark (gl_cmd.c gl_read_order): the pass count
      * when a pass last had it as an attachment, 0 never */
     uint64_t readOrderPass;
+    /* the second-source guard (gl_cmd.c): a pass on it without a depth drew
+     * with a blend naming the second source, so its later passes without a
+     * depth take the scratch depth at their start */
+    bool guardSeen;
 } GlTexture;
 
 typedef struct GlSampler {
@@ -415,6 +419,7 @@ typedef struct GlCmdList {
     struct GlTexture *guardColour[RHI_MAX_COLOR_TARGETS];
     uint32_t guardCount, guardW, guardH;
     bool guardDepth;
+    uint32_t passDraws; /* the open pass's draws so far (the guard's "split" count) */
 } GlCmdList;
 
 /* ---------------------------------------------------- deferred deletes

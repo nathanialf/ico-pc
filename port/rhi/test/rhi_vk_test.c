@@ -1409,6 +1409,23 @@ static void wvWait(void *arg)
     __atomic_store_n(&s_wsDone, 1, __ATOMIC_RELEASE);
 }
 
+/* The other thread's wait seen begun by the watchdog's view (waitingFor the
+ * value), or ended, within 5 s: the times asked of a held wait below are
+ * counted from the wait's begin, so the thread's start (tens of ms late on a
+ * loaded host: the cell once read 37.3 ms of the 40 wanted after a 60 ms
+ * sleep) is not part of them */
+static void wsWaitBegun(uint64_t value)
+{
+    for (int i = 0; i < 5000; i++) {
+        RhiGpuProgress p;
+        rhi_gpu_progress(&p);
+        if (p.waitingFor == value || __atomic_load_n(&s_wsDone, __ATOMIC_ACQUIRE)) {
+            return;
+        }
+        clockSleepMs(1);
+    }
+}
+
 static int waitSubmittedCell(void)
 {
     RhiDeviceDesc dd = {NULL, false, true, "rhi_vk_test wait submitted", NULL};
@@ -1466,6 +1483,7 @@ static int waitSubmittedCell(void)
     IcoThread *th = held ? ico_thread_create(wsWait, NULL) : NULL;
     WS_CHECK(!held || th != NULL, "the waiting thread\n");
     if (th != NULL) {
+        wsWaitBegun(value);
         clockSleepMs(60);
         rhi_gpu_progress(&p);
         const uint64_t ns1 = p.waitingNs;
@@ -1542,6 +1560,7 @@ static int waitSubmittedCell(void)
     IcoThread *tv = heldV ? ico_thread_create(wvWait, NULL) : NULL;
     WS_CHECK(!heldV || tv != NULL, "the samples' waiting thread\n");
     if (tv != NULL) {
+        wsWaitBegun(s_wvValue);
         const uint64_t start = clockNowNs();
         clockSleepMs(60);
         rhi_gpu_progress(&p);
