@@ -2481,7 +2481,8 @@ bool rhi_present_statistics(uint64_t *presentCount, uint64_t *presentRefresh, ui
  * nothing a driver without its own disk cache already compiled.  NULL or ""
  * (the default; the tests): no file.  Call before rhi_init; the path is
  * copied.  OpenGL and OpenGL ES: the program cache beside it,
- * pipelines-<key>.glcache or .glescache (the linked programs' binaries,
+ * programs.glcache or programs.glescache (the linked programs' binaries,
+ * each found by its own inputs whatever the build,
  * port/rhi/gl/gl_bincache.h).  D3D12: ignored (its drivers keep their own
  * shader cache). */
 void rhi_set_pipeline_cache_path(const char *path);

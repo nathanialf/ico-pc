@@ -903,7 +903,8 @@ void gl_draw_back(void);
  * points of GlProgFns (a compile thread keeps its own copy: glf is cleared
  * at rhi_shutdown):
  *  - gl_prog_begin: with the cache on, the program loaded from the cache
- *    by the key of its final text and stage (glProgramBinary; hit true), a
+ *    by the key of its final text, stage and link word, whatever build
+ *    made it (glProgramBinary; hit true), a
  *    binary the driver refuses dropped, counted and logged (the first 8),
  *    else compiled by hand (glCreateShader, glCompileShader, a program
  *    separable with GL_PROGRAM_BINARY_RETRIEVABLE_HINT, attached and
@@ -947,6 +948,7 @@ typedef struct GlProgBuild {
     uint32_t len, stage, gen;
     uint64_t t0;
     char name[96];
+    uint32_t link; /* the key's link word (gl_bincache.h) */
 } GlProgBuild;
 
 void gl_prog_fns(GlProgFns *f);

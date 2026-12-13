@@ -1823,9 +1823,9 @@ rhi_gles_depth_draw 0.21  # estimate: by hand (ESDEV), rhi_gles with the depth r
 rhi_gles_31 0.61  # estimate: by hand (ESDEV), rhi_gles on llvmpipe held to OpenGL ES 3.1, 0.61 s locally
 rhi_gles_refused 0.05  # estimate: by hand (ESDEV), the start refused, no cell drawn, 0.05 s locally
 shaders_glsl_es 15.84  # estimate: by hand (ESDEV), 411 ES modules compiled on llvmpipe's OpenGL ES 3.2, 15.8 s locally (hand-built, no sanitizer)
-rhi_gl_bincache 0.01  # estimate: by hand (GLBIN), a CPU program (the file's rules, 2000 fuzzed files), 0.01 s locally, 0.04 s with ASan+UBSan
-rhi_gl_bincache_run 0.60  # estimate: by hand (GLBIN), five OpenGL devices on llvmpipe in one process, 0.57 s locally (hand-built, no sanitizer)
-rhi_gles_bincache_run 0.40  # estimate: by hand (GLBIN), five OpenGL ES devices on llvmpipe in one process, 0.39 s locally (hand-built, no sanitizer)
+rhi_gl_bincache 0.20  # estimate: by hand (GLCACHE), a CPU program (the file's rules, both formats, 2000 fuzzed files), 0.21 s locally, 0.38 s with ASan+UBSan
+rhi_gl_bincache_run 1.60  # estimate: by hand (GLCACHE), eleven OpenGL devices on llvmpipe in one process, 1.53 s locally (hand-built, no sanitizer)
+rhi_gles_bincache_run 2.10  # estimate: by hand (GLCACHE), eleven OpenGL ES devices on llvmpipe in one process, 2.03 s locally (hand-built, no sanitizer)
 rd_layout_gles_noperspective 3.41  # estimate: 0.81 s local (ESFALL, hand-built, llvmpipe) x 4.21, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_layout_gles_vertex_blocks 2.99  # estimate: 0.71 s local (ESFALL, hand-built, llvmpipe) x 4.21, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
 rd_layout_gles_buffer_copies 3.20  # estimate: 0.76 s local (ESFALL, hand-built, llvmpipe) x 4.21, this suite's rd_water_gles_noview line over its 4.3 s local; not yet in CI
@@ -1856,7 +1856,7 @@ rhi_gles_draw_clock_passes 0.50  # estimate: by hand (ESPIX), rhi_gl_test with t
 rhi_gles_stencil_view_refused_mode_off 0.40  # estimate: by hand (ESPIX), rhi_gl_test with the view refused and the stencil mode off, 0.3 s locally
 rd_shadow_selftest_gles_mode 9.00  # estimate: by hand (ESPIX), rd_fog_selftest_test on OpenGL ES without texture views, 8 s locally
 rhi_gles_stencil_view_refused 0.25  # estimate: by hand (ESPIX), rhi_gl_test with the stencil view refused, 0.22 s locally
-rhi_gles_compile_thread_egl 0.30  # estimate: by hand (ESPIX), rhi_gl_bincache_run_test with no hidden window, 0.27 s locally
+rhi_gles_compile_thread_egl 2.40  # estimate: by hand (GLCACHE), rhi_gl_bincache_run_test with no hidden window, 2.35 s locally (hand-built, no sanitizer)
 rd_blend_selftest_gles_dual_lost 5.00  # estimate: 2 s locally (ESPIX, hand-built, llvmpipe): rd_blend_selftest_test fixed on OpenGL ES
 rhi_gles_storage_read 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)
 rhi_gles_record_copy 1.00  # estimate: rhi_gl_test on OpenGL ES, under 1 s locally (ESPIX, hand-built, llvmpipe)

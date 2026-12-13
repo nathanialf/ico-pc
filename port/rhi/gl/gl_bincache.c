@@ -18,10 +18,15 @@
 
 static const uint8_t k_magic[8] = {'I', 'C', 'O', 'G', 'L', 'B', 'I', 'N'};
 
-/* magic, version, count, run, driver length */
-#define HEAD_BYTES (8u + 4u * 4u)
+/* format 2: magic, version, count, run, build number, driver length,
+   build length */
+#define HEAD_BYTES (8u + 4u * 6u)
+/* h1, h2, len, stage, link, format, lastRun, build, size */
+#define ENTRY_HEAD_BYTES (8u + 8u + 4u * 7u)
+/* format 1: magic, version, count, run, driver length */
+#define HEAD1_BYTES (8u + 4u * 4u)
 /* h1, h2, len, stage, format, lastRun, size */
-#define ENTRY_HEAD_BYTES (8u + 8u + 4u * 5u)
+#define ENTRY1_HEAD_BYTES (8u + 8u + 4u * 5u)
 
 static void put32(uint8_t *o, uint32_t v)
 {
@@ -52,11 +57,31 @@ static void setDriver(GlBinCache *c, const char *driver)
     snprintf(c->driver, sizeof(c->driver), "%s", driver ? driver : "");
 }
 
-void gl_bincache_init(GlBinCache *c, const char *driver)
+void gl_bincache_init(GlBinCache *c, const char *driver, const char *build)
 {
     memset(c, 0, sizeof(*c));
     c->run = 1;
     setDriver(c, driver);
+    snprintf(c->buildText, sizeof(c->buildText), "%s", build ? build : "");
+}
+
+uint32_t gl_bincache_link(const uint32_t *pairs, uint32_t n)
+{
+    /* FNV-1a 32 over each word's four bytes, least significant first */
+    uint32_t h = 0x811c9dc5u;
+    for (uint32_t i = 0; i < 2u * n; i++) {
+        for (int b = 0; b < 4; b++) {
+            h = (h ^ ((pairs[i] >> (8 * b)) & 0xffu)) * 0x01000193u;
+        }
+    }
+    return h;
+}
+
+uint32_t gl_bincache_link_first(void)
+{
+    /* GL_PROGRAM_SEPARABLE, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, both true */
+    static const uint32_t k[] = {0x8258u, 1u, 0x8257u, 1u};
+    return gl_bincache_link(k, 2u);
 }
 
 static void clearEntries(GlBinCache *c)
@@ -75,7 +100,7 @@ void gl_bincache_free(GlBinCache *c)
     clearEntries(c);
 }
 
-GlBinKey gl_bincache_key(uint32_t stage, const char *text, size_t len)
+GlBinKey gl_bincache_key(uint32_t stage, uint32_t link, const char *text, size_t len)
 {
     /* FNV-1a 64 (rhi_cache_seal_hash) and a multiply-xorshift of its own,
      * each over the stage and the text: two hashes of one text agree by
@@ -94,12 +119,14 @@ GlBinKey gl_bincache_key(uint32_t stage, const char *text, size_t len)
     k.h2 = g;
     k.len = (uint32_t)len;
     k.stage = stage;
+    k.link = link;
     return k;
 }
 
 static bool sameKey(const GlBinKey *a, const GlBinKey *b)
 {
-    return a->h1 == b->h1 && a->h2 == b->h2 && a->len == b->len && a->stage == b->stage;
+    return a->h1 == b->h1 && a->h2 == b->h2 && a->len == b->len && a->stage == b->stage &&
+           a->link == b->link;
 }
 
 static int findIndex(const GlBinCache *c, const GlBinKey *k)
@@ -140,9 +167,8 @@ static void removeAt(GlBinCache *c, uint32_t i)
    texts, into why */
 static void driverDiff(const char *was, const char *now, char *why, size_t whySize)
 {
-    static const char *const kField[] = {"GL_VENDOR",   "GL_RENDERER",
-                                         "GL_VERSION",  "GL_SHADING_LANGUAGE_VERSION",
-                                         "the profile", "the build"};
+    static const char *const kField[] = {"GL_VENDOR", "GL_RENDERER", "GL_VERSION",
+                                         "GL_SHADING_LANGUAGE_VERSION", "the profile"};
     const char *a = was, *b = now;
     for (unsigned line = 0;; line++) {
         const size_t la = strcspn(a, "\n"), lb = strcspn(b, "\n");
@@ -185,26 +211,45 @@ GlBinLoad gl_bincache_load(GlBinCache *c, const uint8_t *data, size_t n, char *w
     if (seal != RHI_CACHE_SEAL_OK) {
         return corrupt(c, why, whySize, rhi_cache_seal_words(seal));
     }
-    if (body < HEAD_BYTES || memcmp(data, k_magic, sizeof k_magic) != 0) {
+    if (body < HEAD1_BYTES || memcmp(data, k_magic, sizeof k_magic) != 0) {
         return corrupt(c, why, whySize, "not a program cache file (no header)");
     }
-    const uint32_t version = get32(data + 8), count = get32(data + 12), run = get32(data + 16),
-                   dlen = get32(data + 20);
-    if (version != GL_BINCACHE_VERSION) {
+    const uint32_t version = get32(data + 8), count = get32(data + 12), run = get32(data + 16);
+    const bool first = version == GL_BINCACHE_VERSION_BUILD_KEYED;
+    if (version != GL_BINCACHE_VERSION && !first) {
         char w[96];
         snprintf(w, sizeof w, "format %u, not this build's %u", version, GL_BINCACHE_VERSION);
         return corrupt(c, why, whySize, w);
     }
+    const size_t head = first ? HEAD1_BYTES : HEAD_BYTES;
+    const size_t entryHead = first ? ENTRY1_HEAD_BYTES : ENTRY_HEAD_BYTES;
+    if (body < head) {
+        return corrupt(c, why, whySize, "not a program cache file (no header)");
+    }
+    const uint32_t fileBuild = first ? 0u : get32(data + 20);
+    const uint32_t dlen = get32(data + (first ? 20 : 24)), blen = first ? 0u : get32(data + 28);
     if (count > GL_BINCACHE_MAX_ENTRIES || dlen > GL_BINCACHE_DRIVER_MAX ||
-        body - HEAD_BYTES < dlen) {
+        blen > GL_BINCACHE_BUILD_MAX || body - head < dlen || body - head - dlen < blen) {
         return corrupt(c, why, whySize, "its header's counts are past the limits or the file");
     }
     c->run = run + 1u;
     char driver[GL_BINCACHE_DRIVER_MAX + 1];
-    memcpy(driver, data + HEAD_BYTES, dlen);
+    char build[GL_BINCACHE_BUILD_MAX + 1];
+    memcpy(driver, data + head, dlen);
     driver[dlen] = '\0';
-    if (strlen(driver) != dlen) {
+    memcpy(build, data + head + dlen, blen);
+    build[blen] = '\0';
+    if (strlen(driver) != dlen || strlen(build) != blen) {
         return corrupt(c, why, whySize, "its driver text holds a zero byte");
+    }
+    if (first) {
+        /* the build was the driver text's last line */
+        char *nl = strrchr(driver, '\n');
+        if (!nl) {
+            return corrupt(c, why, whySize, "its driver text has no build line");
+        }
+        snprintf(build, sizeof build, "%s", nl + 1);
+        *nl = '\0';
     }
     if (strcmp(driver, c->driver) != 0) {
         if (why && whySize) {
@@ -212,9 +257,10 @@ GlBinLoad gl_bincache_load(GlBinCache *c, const uint8_t *data, size_t n, char *w
         }
         return GL_BINCACHE_DRIVER;
     }
-    size_t at = HEAD_BYTES + dlen;
+    const uint32_t linkFirst = gl_bincache_link_first();
+    size_t at = head + dlen + blen;
     for (uint32_t i = 0; i < count; i++) {
-        if (body - at < ENTRY_HEAD_BYTES) {
+        if (body - at < entryHead) {
             return corrupt(c, why, whySize, "an entry past the file's end");
         }
         GlBinEntry e;
@@ -223,12 +269,24 @@ GlBinLoad gl_bincache_load(GlBinCache *c, const uint8_t *data, size_t n, char *w
         e.key.h2 = get64(data + at + 8);
         e.key.len = get32(data + at + 16);
         e.key.stage = get32(data + at + 20);
-        e.format = get32(data + at + 24);
-        e.lastRun = get32(data + at + 28);
-        e.size = get32(data + at + 32);
-        at += ENTRY_HEAD_BYTES;
+        if (first) {
+            e.key.link = linkFirst;
+            e.format = get32(data + at + 24);
+            e.lastRun = get32(data + at + 28);
+            e.size = get32(data + at + 32);
+        } else {
+            e.key.link = get32(data + at + 24);
+            e.format = get32(data + at + 28);
+            e.lastRun = get32(data + at + 32);
+            e.build = get32(data + at + 36);
+            e.size = get32(data + at + 40);
+        }
+        at += entryHead;
         if (e.size == 0 || e.size > GL_BINCACHE_ENTRY_MAX || body - at < e.size) {
             return corrupt(c, why, whySize, "an entry's size is zero, past the limit or the file");
+        }
+        if (e.build > fileBuild) {
+            return corrupt(c, why, whySize, "an entry used by a build after the file's");
         }
         if (findIndex(c, &e.key) >= 0) {
             return corrupt(c, why, whySize, "two entries of one key");
@@ -246,7 +304,11 @@ GlBinLoad gl_bincache_load(GlBinCache *c, const uint8_t *data, size_t n, char *w
     if (at != body) {
         return corrupt(c, why, whySize, "bytes after its last entry");
     }
-    c->dirty = false;
+    /* another build wrote it: this build is the next one */
+    c->build = fileBuild + (strcmp(build, c->buildText) != 0 ? 1u : 0u);
+    c->fileVersion = version;
+    snprintf(c->fileBuild, sizeof(c->fileBuild), "%s", build);
+    c->dirty = first;
     return GL_BINCACHE_LOADED;
 }
 
@@ -257,6 +319,11 @@ const GlBinEntry *gl_bincache_find(GlBinCache *c, const GlBinKey *k)
         return NULL;
     }
     c->e[i].lastRun = c->run;
+    if (c->e[i].build != c->build) {
+        /* this build's first use of it: written, so the next build knows */
+        c->e[i].build = c->build;
+        c->dirty = true;
+    }
     return &c->e[i];
 }
 
@@ -284,6 +351,7 @@ bool gl_bincache_put(GlBinCache *c, const GlBinKey *k, uint32_t format, const vo
     e->key = *k;
     e->format = format;
     e->lastRun = c->run;
+    e->build = c->build;
     e->size = size;
     e->bytes = copy;
     c->bytes += size;
@@ -326,10 +394,71 @@ uint32_t gl_bincache_evict(GlBinCache *c, uint64_t maxBytes, uint64_t *freed)
     return dropped;
 }
 
+uint32_t gl_bincache_prune(GlBinCache *c, uint64_t *freed)
+{
+    uint32_t dropped = 0;
+    uint64_t sum = 0;
+    for (uint32_t i = c->n; i-- > 0;) {
+        if (c->e[i].build < c->build && c->build - c->e[i].build > GL_BINCACHE_BUILDS_KEPT) {
+            sum += c->e[i].size;
+            removeAt(c, i);
+            dropped++;
+        }
+    }
+    if (dropped) {
+        c->dirty = true;
+    }
+    if (freed) {
+        *freed = sum;
+    }
+    return dropped;
+}
+
+uint32_t gl_bincache_keep_formats(GlBinCache *c, const uint32_t *formats, uint32_t n)
+{
+    uint32_t dropped = 0;
+    for (uint32_t i = c->n; i-- > 0;) {
+        bool listed = false;
+        for (uint32_t f = 0; f < n && !listed; f++) {
+            listed = formats[f] == c->e[i].format;
+        }
+        if (!listed) {
+            removeAt(c, i);
+            dropped++;
+        }
+    }
+    if (dropped) {
+        c->dirty = true;
+    }
+    return dropped;
+}
+
+uint32_t gl_bincache_merge(GlBinCache *c, const GlBinCache *from, uint32_t *held)
+{
+    uint32_t taken = 0, had = 0;
+    for (uint32_t i = 0; i < from->n; i++) {
+        const GlBinEntry *f = &from->e[i];
+        if (findIndex(c, &f->key) >= 0) {
+            had++;
+            continue;
+        }
+        if (!gl_bincache_put(c, &f->key, f->format, f->bytes, f->size)) {
+            continue;
+        }
+        /* as the build before used it: kept while this build may reach it */
+        c->e[c->n - 1u].build = c->build ? c->build - 1u : 0u;
+        taken++;
+    }
+    if (held) {
+        *held = had;
+    }
+    return taken;
+}
+
 uint8_t *gl_bincache_serialize(const GlBinCache *c, size_t *n)
 {
-    const size_t dlen = strlen(c->driver);
-    size_t total = HEAD_BYTES + dlen + RHI_CACHE_SEAL_BYTES;
+    const size_t dlen = strlen(c->driver), blen = strlen(c->buildText);
+    size_t total = HEAD_BYTES + dlen + blen + RHI_CACHE_SEAL_BYTES;
     for (uint32_t i = 0; i < c->n; i++) {
         total += ENTRY_HEAD_BYTES + c->e[i].size;
     }
@@ -342,18 +471,23 @@ uint8_t *gl_bincache_serialize(const GlBinCache *c, size_t *n)
     put32(out + 8, GL_BINCACHE_VERSION);
     put32(out + 12, c->n);
     put32(out + 16, c->run);
-    put32(out + 20, (uint32_t)dlen);
+    put32(out + 20, c->build);
+    put32(out + 24, (uint32_t)dlen);
+    put32(out + 28, (uint32_t)blen);
     memcpy(out + HEAD_BYTES, c->driver, dlen);
-    size_t at = HEAD_BYTES + dlen;
+    memcpy(out + HEAD_BYTES + dlen, c->buildText, blen);
+    size_t at = HEAD_BYTES + dlen + blen;
     for (uint32_t i = 0; i < c->n; i++) {
         const GlBinEntry *e = &c->e[i];
         put64(out + at, e->key.h1);
         put64(out + at + 8, e->key.h2);
         put32(out + at + 16, e->key.len);
         put32(out + at + 20, e->key.stage);
-        put32(out + at + 24, e->format);
-        put32(out + at + 28, e->lastRun);
-        put32(out + at + 32, e->size);
+        put32(out + at + 24, e->key.link);
+        put32(out + at + 28, e->format);
+        put32(out + at + 32, e->lastRun);
+        put32(out + at + 36, e->build);
+        put32(out + at + 40, e->size);
         at += ENTRY_HEAD_BYTES;
         memcpy(out + at, e->bytes, e->size);
         at += e->size;
@@ -392,10 +526,10 @@ bool gl_bincache_path(const char *base, bool es, char *out, size_t size)
         return false;
     }
     static const char vk[] = ".vkcache";
-    const size_t n = strlen(base);
     int k;
-    if (endsWith(base, vk) && strncmp(baseName(base), "pipelines", 9) == 0) {
-        k = snprintf(out, size, "%.*s%s", (int)(n - (sizeof vk - 1u)), base,
+    const char *name = baseName(base);
+    if (endsWith(base, vk) && strncmp(name, "pipelines", 9) == 0) {
+        k = snprintf(out, size, "%.*sprograms%s", (int)(name - base), base,
                      es ? ".glescache" : ".glcache");
     } else {
         k = snprintf(out, size, "%s%s", base, es ? ".gles" : ".gl");
@@ -493,39 +627,36 @@ bool gl_bincache_write_file(const char *path, const void *data, size_t n)
     return ok;
 }
 
-/* a program cache file of some shader set with path's suffix, or its .tmp */
-static bool isOther(const char *name, const char *cur, const char *suffix)
+/* a program cache file of the name before with the suffix, or its .tmp */
+static bool isOldName(const char *name, const char *suffix)
 {
     char tmpSuffix[32];
     snprintf(tmpSuffix, sizeof tmpSuffix, "%s.tmp", suffix);
     return strncmp(name, "pipelines", 9) == 0 &&
-           (endsWith(name, suffix) || endsWith(name, tmpSuffix)) && strcmp(name, cur) != 0;
+           (endsWith(name, suffix) || endsWith(name, tmpSuffix));
 }
 
-uint32_t gl_bincache_drop_others(const char *path, char *log, size_t logSize)
+uint32_t gl_bincache_old_names(const char *path, char *names, size_t namesSize)
 {
-    if (log && logSize) {
-        log[0] = '\0';
+    if (names && namesSize) {
+        names[0] = '\0';
     }
     if (!path) {
         return 0;
     }
     const char *cur = baseName(path);
-    const char *suffix = endsWith(cur, ".glescache") ? ".glescache"
-                         : endsWith(cur, ".glcache") ? ".glcache"
-                                                     : NULL;
+    const char *suffix = strcmp(cur, "programs.glescache") == 0 ? ".glescache"
+                         : strcmp(cur, "programs.glcache") == 0 ? ".glcache"
+                                                                : NULL;
     const size_t plen = (size_t)(cur - path);
     char dir[1024];
-    if (!suffix || strncmp(cur, "pipelines", 9) != 0 || plen >= sizeof dir) {
+    if (!suffix || plen >= sizeof dir) {
         return 0; /* a test's name: its neighbours left alone */
     }
     memcpy(dir, path, plen);
     dir[plen] = '\0';
-
-    enum { MAXN = 64 };
-
-    static char names[MAXN][256];
     uint32_t n = 0;
+    size_t at = 0;
 #ifdef _WIN32
     char pat[sizeof dir + 16];
     WIN32_FIND_DATAA fd;
@@ -535,38 +666,35 @@ uint32_t gl_bincache_drop_others(const char *path, char *log, size_t logSize)
         return 0;
     }
     do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
-            isOther(fd.cFileName, cur, suffix) && n < MAXN &&
-            strlen(fd.cFileName) < sizeof names[0]) {
-            strcpy(names[n++], fd.cFileName);
+        const char *name = fd.cFileName;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            continue;
         }
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
 #else
     DIR *d = opendir(dir[0] ? dir : ".");
     if (!d) {
         return 0;
     }
     for (struct dirent *e; (e = readdir(d)) != NULL;) {
-        if (isOther(e->d_name, cur, suffix) && n < MAXN && strlen(e->d_name) < sizeof names[0]) {
-            strcpy(names[n++], e->d_name);
+        const char *name = e->d_name;
+#endif
+        const size_t need = plen + strlen(name) + 1u;
+        if (isOldName(name, suffix) && names && at + need < namesSize) {
+            memcpy(names + at, dir, plen);
+            memcpy(names + at + plen, name, need - plen - 1u);
+            names[at + need - 1u] = '\n';
+            names[at + need] = '\0';
+            at += need;
+            n++;
+        } else if (isOldName(name, suffix) && !names) {
+            n++;
         }
+#ifdef _WIN32
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
     }
     closedir(d);
 #endif
-    uint32_t dropped = 0;
-    for (uint32_t i = 0; i < n; i++) {
-        char full[sizeof dir + sizeof names[0]];
-        const size_t nl = strlen(names[i]);
-        memcpy(full, dir, plen);
-        memcpy(full + plen, names[i], nl + 1u); /* plen < sizeof dir, nl < sizeof names[0] */
-        if (remove(full) == 0) {
-            dropped++;
-            if (log && logSize > strlen(log) + strlen(names[i]) + 2u) {
-                strcat(log, names[i]);
-                strcat(log, "\n");
-            }
-        }
-    }
-    return dropped;
+    return n;
 }

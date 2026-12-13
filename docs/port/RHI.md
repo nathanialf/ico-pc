@@ -2001,8 +2001,8 @@ scratch framebuffer with `glReadPixels` (depth as 32-bit floats), the rows from 
 compile thread on a context of its own (`port/rhi/gl/gl_compile.c`), the limit that follows the
 compile's progress (`gl_cpu_clock.c`), the modules compiled after the start
 (`port/render/rd_later.c`), an abandoned compile's end, the tests' hold, the program cache that
-keeps the linked programs between runs (`gl_binprog.c`, `gl_bincache.c`: program binaries in
-`pipelines-<key>.glcache`, or `.glescache` on OpenGL ES), the lines, and the backend's own
+keeps the linked programs between runs and across builds (`gl_binprog.c`, `gl_bincache.c`: program
+binaries in `programs.glcache`, or `programs.glescache` on OpenGL ES), the lines, and the backend's own
 shaderless start-up screen (`gl_start_screen.c`, [PLATFORM.md](PLATFORM.md#the-start-up-screen)).
 
 **Frames** (`gl_device.c`). Command lists execute while they are recorded; `rhi_submit` places the
@@ -2236,7 +2236,9 @@ fetch where the device passes the self-test, [BACKENDS.md](BACKENDS.md#opengl-es
 **Test extras** (`port/rhi/gl/rhi_gl.h`): `rhi_gl_fake_no_dual`, the debug output's error count and
 whether it was on, and the program cache's counts of the last device (`rhi_gl_bincache_counts`:
 the entries its file gave, the programs loaded from them, compiled, refused by the driver and not
-kept, the file's writes and bytes).
+kept, the file's writes and bytes, the entries dropped as unused by this build and the one before;
+`rhi_gl_bincache_link_word`: the hash of the program parameters set before a link, part of each
+entry's key).
 
 ## Device loss
 

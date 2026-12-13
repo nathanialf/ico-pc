@@ -257,18 +257,30 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   variables named as found, the program cache off with it), Mesa with one, another driver with
   formats and without, the query not read, a short buffer.
 - `rhi_gl_bincache_test.c` (`rhi_gl_bincache`): the OpenGL program cache's file and rules
-  (`port/rhi/gl/gl_bincache.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)), CPU only: the key, a
-  file read back whole, every truncation and every flipped byte of a file dropped, files sealed
-  whole but wrong inside (the magic, the version, the counts, an entry's size, bytes after the last
-  entry, two entries of one key, a zero byte in the driver text), 2000 fuzzed files, a driver or
-  build change naming the line that changed, the oldest-unused eviction, the file's paths, the
-  write through `.tmp` and the other shader sets' files dropped.
+  (`port/rhi/gl/gl_bincache.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)), CPU only: the key (a
+  changed text, a changed binding of the text, a changed link word each give another, and find
+  nothing kept), a file read back whole, another build's file loaded whole with every entry found,
+  the entries that neither a build nor the one before it used dropped, a file of the format before
+  (keyed by the build as well) read once and written as this format, every truncation and every
+  flipped byte of a file of either format dropped, files sealed whole but wrong inside (the magic,
+  the version, the counts, an entry's size, an entry's build number, bytes after the last entry, two
+  entries of one key, a zero byte in the driver text), 2000 fuzzed files, a driver change naming
+  the line that changed (the renderer, the version, the vendor, the profile), an entry of a binary
+  format the driver does not list dropped, another file's entries merged, the oldest-unused eviction, the
+  file's paths (one name whatever the shader set), the write through `.tmp` and the files of the
+  name before listed.
 - `rhi_gl_bincache_run_test.c` (`rhi_gl_bincache_run`, `rhi_gles_bincache_run`): the program
-  cache on llvmpipe, five devices in one process on each profile: no file (every program compiled
+  cache on llvmpipe, eleven devices in one process on each profile: no file (every program compiled
   and kept), the next start (every one loaded from the file, the same bytes drawn), a window with
   the wait hooks (loaded through the compile thread and the after-the-start thread), one binary
   damaged in a sealed file (refused by the driver and compiled instead), the start after it (the
-  replaced entry loaded); four programs on OpenGL, six on OpenGL ES (the padded pairs).
+  replaced entry loaded), the file as another build wrote it (every program still loaded), one
+  fragment shader's text changed under the same name (its programs compiled, its pipeline's picture
+  the new text's, the other pictures unchanged), the text before again (loaded), the format and the
+  name before at the window's path (every program loaded from it, `programs.glcache` or
+  `programs.glescache` written, the old file and its `.tmp` removed), the file as written two
+  builds ago (the entries nothing used since dropped at the write), the start after it (this
+  build's programs alone); four programs on OpenGL, six on OpenGL ES (the padded pairs).
 - `rhi_gl_cpu_clock_test.c`: the OpenGL compile limit's progress rule
   (`port/rhi/gl/gl_cpu_clock.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)) on made-up clocks: a compile on the
   CPU never given up on, a blocked one given up on at the limit, also while the process's other
