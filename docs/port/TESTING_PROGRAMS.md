@@ -2229,5 +2229,8 @@ The graphics layer's test programs have a page of their own:
   (`UI_STR_PHOTO_FILM_DEJA`); a Japanese popup body wider than the panel takes a second line, an
   English one keeps its one; the popups' timing in seconds at the default 50 Hz and at 60 Hz
   (`ui_popup_set_vsync_hz`) (`ui`); with `jpn` or `kor`, the glyph rows, the table sizes and the pad
-  convention on that disc (`ui_jpn`, `ui_kor`).
+  convention on that disc (`ui_jpn`, `ui_kor`); `testFpsCounterPixels`: the Frame rate counter's
+  text (`ui_fps.h` `ui_fps_text_draw`) over light grey on a 2560 x 1440 Original present in each
+  form, light letters in both, pixels darker than the grey around them with the menu outline and
+  none plain (`ui_test_fps_plain.png`, `ui_test_fps_outline.png`) (`ui`).
 - Helpers: `settings_fixture.c`/`.h`, `headless_common.py`.

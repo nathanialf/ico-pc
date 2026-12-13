@@ -63,7 +63,10 @@ void ui_fps_tick(uint64_t now_ns)
     }
     if (on != s_logged) {
         s_logged = on;
-        fprintf(stderr, "window: frame rate counter %s\n", on ? "on" : "off");
+        fprintf(stderr, "window: frame rate counter %s\n",
+                !on                 ? "off"
+                : ui_fps_outlined() ? "on (with the menu outline)"
+                                    : "on (plain)");
     }
 }
 
@@ -86,10 +89,12 @@ static void pxToGrid(const RdOverlayCtx *ctx, float px, float py, float *gx, flo
 
 void ui_fps_draw_overlay(const RdOverlayCtx *ctx)
 {
-    static const uint8_t kColour[4] = {
-        255, 255, 255, 235}; /* the overlay's own light text, not a colour of its own */
+    ui_fps_draw_counter(ctx, fps_value(&s_fps), ui_fps_outlined());
+}
+
+void ui_fps_draw_counter(const RdOverlayCtx *ctx, int n, int outlined)
+{
     char text[24];
-    const int n = fps_value(&s_fps);
 
     if (!ctx || n <= 0 || ctx->outW == 0 || ctx->outH == 0 || ctx->box.w == 0 || ctx->box.h == 0 ||
         !ui_font_init()) {
@@ -105,8 +110,10 @@ void ui_fps_draw_overlay(const RdOverlayCtx *ctx)
     ui_begin_overlay(ctx);
     float size = emPx * 448.0f / bh, gx, gy;
     const float floorSize = SHRINK_MIN_PX * 448.0f / bh;
-    const float natW = ui_measure_text(size, text) * W / 640.0f;
-    const float minW = ui_measure_text(floorSize < size ? floorSize : size, text) * W / 640.0f;
+    /* measured in the form drawn (the two fonts' widths differ) */
+    const float natW = ui_fps_text_measure(size, text, outlined) * W / 640.0f;
+    const float minW =
+        ui_fps_text_measure(floorSize < size ? floorSize : size, text, outlined) * W / 640.0f;
 
     /* the corner: the margin inside the screen's safe area in every touch
        mode (a rounded corner or a notch outside it), from the output's
@@ -142,13 +149,13 @@ void ui_fps_draw_overlay(const RdOverlayCtx *ctx)
     if (x1 > px) {
         /* the touch layout's stretch: shrunk until the text fits it */
         for (int i = 0; i < 16 && size * bh / 448.0f > SHRINK_MIN_PX &&
-                        ui_measure_text(size, text) * W / 640.0f > x1 - px;
+                        ui_fps_text_measure(size, text, outlined) * W / 640.0f > x1 - px;
              i++) {
             size *= 0.92f;
         }
     }
     pxToGrid(ctx, px, py, &gx, &gy);
-    ui_draw_text(gx, gy, size, kColour, text, UI_ALIGN_LEFT | UI_VALIGN_TOP);
+    ui_fps_text_draw(gx, gy, size, text, outlined);
     ui_end_overlay();
 }
 
@@ -166,6 +173,13 @@ void ui_fps_present(void) {}
 void ui_fps_draw_overlay(const struct RdOverlayCtx *ctx)
 {
     (void)ctx;
+}
+
+void ui_fps_draw_counter(const struct RdOverlayCtx *ctx, int n, int outlined)
+{
+    (void)ctx;
+    (void)n;
+    (void)outlined;
 }
 
 #endif
