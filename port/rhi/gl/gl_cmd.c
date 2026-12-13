@@ -188,6 +188,47 @@ static void gl_store_draw_after(const GlPipeline *p, GLenum before, GLint first,
 static void gl_binds_note(int kind);
 static void gl_binds_line(double pics);
 
+/* the tests' ICO_GL_FAKE_FIRST_PASS_DUAL=1 (OpenGL ES): the Adreno 640's
+ * first-pass fault as the flat self-test's probe found it (rd_flat_hw.c
+ * fhProbe): the first render pass of the first command list begun after a
+ * rhi_wait_idle, where that pass has no depth attachment, blends with the
+ * second source read as the first output, whatever the fragment module;
+ * every later pass, and that pass with a depth attached, blends right.
+ * Here: in such a pass the SRC1 factors are set as their SRC twins (the
+ * shadow keeps what was asked). */
+static bool s_fakeIdle, s_fakeLost;
+
+void gl_fake_first_pass_idle(void)
+{
+    s_fakeIdle = true;
+}
+
+static bool gl_fake_first_pass_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("ICO_GL_FAKE_FIRST_PASS_DUAL");
+        on = e && e[0] == '1' && gl_profile_es();
+        if (on) {
+            GL_LOG("ICO_GL_FAKE_FIRST_PASS_DUAL=1: the first pass after a wait, without a depth, "
+                   "blends with the second source read as the first output (the tests' fake)");
+        }
+    }
+    return on == 1;
+}
+
+static GLenum gl_fake_first_factor(GLenum f)
+{
+    if (!s_fakeLost) {
+        return f;
+    }
+    return f == GL_SRC1_COLOR             ? GL_SRC_COLOR
+           : f == GL_ONE_MINUS_SRC1_COLOR ? GL_ONE_MINUS_SRC_COLOR
+           : f == GL_SRC1_ALPHA           ? GL_SRC_ALPHA
+           : f == GL_ONE_MINUS_SRC1_ALPHA ? GL_ONE_MINUS_SRC_ALPHA
+                                          : f;
+}
+
 /* ------------------------------------------------------------ the shadow */
 static void gl_apply_raster(const GlRaster *w)
 {
@@ -204,7 +245,9 @@ static void gl_apply_raster(const GlRaster *w)
         }
         if (all || w->src[i] != h->src[i] || w->dst[i] != h->dst[i] || w->srcA[i] != h->srcA[i] ||
             w->dstA[i] != h->dstA[i]) {
-            glf.BlendFuncSeparatei(i, w->src[i], w->dst[i], w->srcA[i], w->dstA[i]);
+            glf.BlendFuncSeparatei(
+                i, gl_fake_first_factor(w->src[i]), gl_fake_first_factor(w->dst[i]),
+                gl_fake_first_factor(w->srcA[i]), gl_fake_first_factor(w->dstA[i]));
         }
         if (all || w->eq[i] != h->eq[i] || w->eqA[i] != h->eqA[i]) {
             glf.BlendEquationSeparatei(i, w->eq[i], w->eqA[i]);
@@ -736,6 +779,8 @@ RhiCommandList rhi_begin_commands(void)
     c->recording = true;
     c->serial = ++g_gl.listSerial;
     f->listCount++;
+    c->afterIdle = s_fakeIdle;
+    s_fakeIdle = false;
     /* objects deleted since the last list may have given their names to
      * new ones: nothing bound is taken as known */
     gl_forget_bindings();
@@ -898,6 +943,14 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     c->passFbo = fbo;
     c->passBad = false;
     c->readOnlyDepth = dt && pass->depth.readOnlyDepth;
+    {
+        const bool lost = gl_fake_first_pass_on() && c->afterIdle && !c->anyPass && !dt;
+        if (lost != s_fakeLost) {
+            s_fakeLost = lost;
+            s.rasterValid = false; /* the factors set again */
+        }
+        c->anyPass = true;
+    }
     g_gl.counts.renderPasses++;
     gl_read_order_pass(colour, pass->colorCount, dt);
 
