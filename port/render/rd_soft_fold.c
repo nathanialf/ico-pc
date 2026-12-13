@@ -51,7 +51,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_floor.h" /* the floor rows' quiet switch */
+#include "rd_flat_hw.h" /* the second-source guard's next level for a failed check */
+#include "rd_floor.h"   /* the floor rows' quiet switch */
 #include "rd_hold.h"
 #include "rd_layer.h"
 #include "rd_replay.h"
@@ -1779,6 +1780,10 @@ again:;
        the two passes' first composite), not the fold's.  On that device
        the second run held at SCENE's own size and not at the two smaller
        cases, so the line names every case (each[] holds three) */
+    if (!why && !holds && !sabotage && !s_sfTwice &&
+        rd__flat_hw_guard_raise("the softening's fold's check")) {
+        goto again; /* the back end's second-source guard's next level (rd_flat_hw.h) */
+    }
     if (!why && !holds && !sabotage && !s_sfTwice) {
         rd__log("soft fold: start-up check drawn once: failed in case %s: %llu of %llu channels "
                 "apart, the largest by %u, the mean %+.4f level%s; run again with each list's "

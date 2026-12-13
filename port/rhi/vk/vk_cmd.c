@@ -483,10 +483,10 @@ void rhi_set_submit_tag(uint32_t replay, uint32_t frame)
 }
 
 /* the second-source guard (rhi.h): the OpenGL backend's alone */
-bool rhi_guard_dual_no_depth(bool on)
+int rhi_guard_dual_no_depth(int level)
 {
-    (void)on;
-    return false;
+    (void)level;
+    return 0;
 }
 
 /* the finished slot's timestamps into g_vkr.tsResult (the slot is complete:

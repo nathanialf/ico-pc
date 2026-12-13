@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_flat_hw.h"   /* the second-source guard's next level for a failed check */
 #include "rd_date_cut.h"  /* rd_date_cut_scale_ok */
 #include "rd_late_pass.h" /* rd__late_pass_cmd_type */
 #include "rd_menu_lean.h" /* the menu's bands for list 11's check, its entries */
@@ -1678,10 +1679,18 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
     uint8_t got[4] = {0}, want[4] = {0};
     uint64_t texels = 0;
     uint32_t at = 0;
-    for (uint32_t i = 0; i < 2u && order[i] && !why && bad < 0; i++) {
-        at = i;
-        (void)l11Run(order[i], i, sabotage, &why, &bad, got, want, &texels);
-    }
+    /* a mismatch under the back end's second-source guard: its next level
+       first (rd_flat_hw.h), the check run again under it */
+    do {
+        why = NULL;
+        bad = -1;
+        texels = 0;
+        for (uint32_t i = 0; i < 2u && order[i] && !why && bad < 0; i++) {
+            at = i;
+            (void)l11Run(order[i], i, sabotage, &why, &bad, got, want, &texels);
+        }
+    } while (!why && bad >= 0 && !sabotage &&
+             rd__flat_hw_guard_raise("list 11's check without the depth"));
     const TdCase *c = order[at];
     /* a mismatch (not the tests' sabotage): the cases again with each arm
        drawn twice in its list and the second read.  The same then: the

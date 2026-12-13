@@ -445,6 +445,19 @@ also reads `ICO_UI_FPS_OUTLINE=0|1` (`phone_run --env`; no config key) for a pla
 form, and logs `window: frame rate counter: <form> by ICO_UI_FPS_OUTLINE=N (a test build's word;
 the build's default <form>)` once.
 
+"no second-source guard (a bound, priced: the picture differs on a device with the fault)" and
+"second-source guard level 1, a scratch pass first (exact)", "level 2, a list's first pass
+(exact)", "level 3, every such pass (exact)", "level 4, D32F cleared (exact)"
+(`ROWS=second-source_guard`; `port/render/rd_flat_hw.h`, `port/rhi/gl/gl_cmd.c`;
+[RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)):
+offered where the flat self-test left the OpenGL back end's guard on (a device with the
+second-source fault), each but the level in force. A row sets its level for its arm and the
+baseline is the level in force, so each row's difference is that level against the one the
+start-up checks chose; "no guard" is the bound of what any remedy can give back, and its picture
+is the faulty one (the picture check is not held to it). The level rows are held to the picture:
+a remedy that does not hold in the scene is flagged there. Never offered on a device without
+the fault.
+
 "untextured sprites by sprite_flat_ps where its self-test refused it (exact)"
 (`ROWS=self-test_refused`; `port/render/rd_flat_hw.c`;
 [RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)):

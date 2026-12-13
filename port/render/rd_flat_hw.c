@@ -1020,6 +1020,76 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
     return *why == NULL;
 }
 
+/* ------------------------------------------- the second-source guard
+ * rd_flat_hw.h.  The level in force by the self-test (0: none asked), the
+ * record's inputs of this run, and the cases every level is judged by */
+static int s_fhGuard;
+static const char *s_fhCkIn;
+static const FhCase kFhCases[3] = {
+    {"p4xl", 3040, 1440, 816, 448},
+    {"pixel", 2366, 1080, 842, 448},
+    {"2x", 1024, 896, 512, 448},
+};
+
+/* the three cases drawn once as the self-test draws them: -1 the same, else
+ * the first texel apart of case *at (or *why) */
+static int fhGuardRun(const char **why, uint32_t *at, uint64_t *texels)
+{
+    int bad = -1;
+    uint8_t got[4], want[4];
+    for (uint32_t i = 0; i < 3u && !*why && bad < 0; i++) {
+        *at = i;
+        (void)fhRun(&kFhCases[i], false, why, &bad, got, want, texels);
+    }
+    return bad;
+}
+
+static const char *fhGuardDetail(void)
+{
+    static const char *const k[RD_FLAT_HW_GUARD_LEVELS + 1] = {"-", "guard1", "guard2", "guard3",
+                                                               "guard4"};
+    return s_fh.test == 1 ? k[s_fhGuard] : "-";
+}
+
+int rd__flat_hw_guard_level(void)
+{
+    return s_fhGuard;
+}
+
+bool rd__flat_hw_guard_raise(const char *who)
+{
+    if (s_fhGuard < 1 || s_fhGuard >= RD_FLAT_HW_GUARD_LEVELS) {
+        return false;
+    }
+    const int was = s_fhGuard;
+    for (int lv = was + 1; lv <= RD_FLAT_HW_GUARD_LEVELS; lv++) {
+        if (rhi_guard_dual_no_depth(lv) != lv) {
+            break;
+        }
+        uint64_t t = 0;
+        const char *why = NULL;
+        uint32_t at = 0;
+        if (fhGuardRun(&why, &at, &t) < 0 && !why) {
+            s_fhGuard = lv;
+            if (s_fhCkIn) {
+                rd__ckr_keep("flat", s_fhCkIn, true, fhGuardDetail());
+            }
+            rd__log("flat: second-source guard raised from level %d to level %d: %s failed "
+                    "under level %d (the flat cases drawn once are the same bytes under level "
+                    "%d too); that check runs again",
+                    was, lv, who, was, lv);
+            return true;
+        }
+    }
+    (void)rhi_guard_dual_no_depth(was);
+    return false;
+}
+
+void rd__flat_hw_guard_row(int level)
+{
+    (void)rhi_guard_dual_no_depth(level < 0 ? s_fhGuard : level);
+}
+
 bool rd__flat_hw_selftest(void)
 {
     s_fh.test = 0;
@@ -1033,26 +1103,27 @@ bool rd__flat_hw_selftest(void)
        its module); the depth's read back is the device's, in the key */
     const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
     char ckDetail[16] = "";
+    s_fhCkIn = ckIn;
+    s_fhGuard = 0;
     const int ckRec =
         rd__ckr_front("flat", ckIn, s_fh.words, sizeof(s_fh.words), ckDetail, sizeof(ckDetail));
     if (ckRec != RD_CKR_RUN) {
         s_fh.test = ckRec == RD_CKR_PASSED ? 1 : 2;
-        if (ckRec == RD_CKR_PASSED && strcmp(ckDetail, "guard") == 0) {
+        if (ckRec == RD_CKR_PASSED && strncmp(ckDetail, "guard", 5) == 0 && ckDetail[5] >= '1' &&
+            ckDetail[5] <= '4') {
             /* the kept verdict was reached under the back end's guard (below):
-               on again for this run, before the checks after this one draw */
-            const bool took = rhi_guard_dual_no_depth(true);
-            rd__log("flat: the back end's second-source guard asked for again (the kept "
-                    "self-test passed under it): %s",
-                    took ? "on" : "not taken by this back end");
+               its level on again for this run, before the checks after this
+               one draw */
+            const int lv = ckDetail[5] - '0';
+            s_fhGuard = rhi_guard_dual_no_depth(lv) == lv ? lv : 0;
+            rd__log("flat: the back end's second-source guard asked for again at level %d (the "
+                    "kept self-test passed under it): %s",
+                    lv, s_fhGuard ? "on" : "not taken by this back end");
         }
         stateNote();
         return s_fh.test == 1;
     }
-    static const FhCase cases[3] = {
-        {"p4xl", 3040, 1440, 816, 448},
-        {"pixel", 2366, 1080, 842, 448},
-        {"2x", 1024, 896, 512, 448},
-    };
+    const FhCase *const cases = kFhCases;
     const bool sabotage = s_fh.env == 2;
     uint64_t texels = 0;
     const char *why = NULL;
@@ -1092,42 +1163,45 @@ bool rd__flat_hw_selftest(void)
                 sabotage ? " (ICO_RD_FLAT_HW=sabotage)" : "");
         /* what the failure follows (the file's end): the driver's fault,
            both arms' alike.  The back end's guard first (rhi.h
-           rhi_guard_dual_no_depth: a scratch depth for the passes the fault
-           hits, the game's too): on where the cases drawn once are then the
-           same bytes, and off again where they are not; without it the test
-           is left to each arm drawn twice */
+           rhi_guard_dual_no_depth: its remedies from the cheapest, the
+           game's draws' too): the lowest level under which the cases drawn
+           once are the same bytes stays on; where none makes them so the
+           guard is off again and the test is left to each arm drawn twice */
         bool guarded = false;
         const bool fault = !sabotage && fhProbe(c);
-        if (fault && rhi_guard_dual_no_depth(true)) {
+        for (int lv = 1; fault && !guarded && lv <= RD_FLAT_HW_GUARD_LEVELS; lv++) {
+            if (rhi_guard_dual_no_depth(lv) != lv) {
+                break; /* not this back end's */
+            }
             uint64_t t2 = 0;
             const char *why2 = NULL;
-            int bad2 = -1;
             uint32_t at2 = 0;
-            for (uint32_t i = 0; i < 3u && !why2 && bad2 < 0; i++) {
-                at2 = i;
-                (void)fhRun(&cases[i], false, &why2, &bad2, got, want, &t2);
-            }
+            const int bad2 = fhGuardRun(&why2, &at2, &t2);
             if (!why2 && bad2 < 0) {
                 guarded = true;
+                s_fhGuard = lv;
                 s_fh.test = 1;
                 snprintf(s_fh.words, sizeof(s_fh.words),
                          "passed: %llu texels the same at 3040x1440, 2366x1080 and 2x, seven "
                          "untextured forms each, drawn once under the back end's second-source "
-                         "guard: without it a pass without a depth blends by the first output "
-                         "here",
-                         (unsigned long long)t2);
-                rd__log("flat: second-source guard on: with a scratch depth attached by the back "
-                        "end the cases drawn once are the same bytes (%llu texels at 3040x1440, "
-                        "2366x1080 and 2x); it stays on for the run, the game's draws too",
-                        (unsigned long long)t2);
+                         "guard at level %d: without it a list's first pass without a depth "
+                         "blends by the first output here",
+                         (unsigned long long)t2, lv);
+                rd__log("flat: second-source guard on at level %d: under it the cases drawn once "
+                        "are the same bytes (%llu texels at 3040x1440, 2366x1080 and 2x); it "
+                        "stays on for the run, the game's draws too",
+                        lv, (unsigned long long)t2);
             } else {
-                (void)rhi_guard_dual_no_depth(false);
-                rd__log("flat: second-source guard off again: with a scratch depth attached by "
-                        "the back end case %s is %s%s (texel %d): the test is left to each arm "
-                        "drawn twice",
-                        cases[at2].name, why2 ? "not run: " : "still apart", why2 ? why2 : "",
+                rd__log("flat: second-source guard: level %d does not make it right: case %s is "
+                        "%s%s (texel %d)",
+                        lv, cases[at2].name, why2 ? "not run: " : "still apart", why2 ? why2 : "",
                         bad2);
             }
+        }
+        if (fault && !guarded && rhi_guard_dual_no_depth(0) == 0) {
+            rd__log("flat: second-source guard off: no level of it makes the cases drawn once "
+                    "the same (or the back end has none): the test is left to each arm drawn "
+                    "twice");
         }
         if (fault && !guarded) {
             uint64_t t2 = 0;
@@ -1170,8 +1244,7 @@ bool rd__flat_hw_selftest(void)
         }
     }
     if (s_fh.test == 1 || strncmp(s_fh.words, "failed", 6) == 0) {
-        rd__ckr_keep("flat", ckIn, s_fh.test == 1,
-                     s_fh.test == 1 && strstr(s_fh.words, "second-source guard") ? "guard" : "-");
+        rd__ckr_keep("flat", ckIn, s_fh.test == 1, fhGuardDetail());
     }
     stateNote();
     return s_fh.test == 1;

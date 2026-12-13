@@ -681,11 +681,19 @@ int main(void)
        alone, lists 1 and 2's knock-out pinned with its lists, the three
        list rows leaving work out, the frame rate counter's adding it */
     {
-        static const int kRow[6] = {RD_TR_V125_LISTS12,     RD_TR_V125_L2_SECOND,
-                                    RD_TR_V125_L2_LARGEST,  RD_TR_V125_FPS_PLAIN,
-                                    RD_TR_V125_FPS_OUTLINE, RD_TR_V125_FLAT_REFUSED};
-        static const bool kRemoves[6] = {true, true, true, false, false, false};
-        for (int i = 0; i < 6; i++) {
+        /* and the second-source guard's five: none leaves work out; no guard
+           priced (a bound), the four levels held to the picture */
+        static const int kRow[11] = {
+            RD_TR_V125_LISTS12,   RD_TR_V125_L2_SECOND,   RD_TR_V125_L2_LARGEST,
+            RD_TR_V125_FPS_PLAIN, RD_TR_V125_FPS_OUTLINE, RD_TR_V125_FLAT_REFUSED,
+            RD_TR_V125_GUARD_OFF, RD_TR_V125_GUARD_1,     RD_TR_V125_GUARD_2,
+            RD_TR_V125_GUARD_3,   RD_TR_V125_GUARD_4};
+        static const bool kRemoves[11] = {true,  true,  true,  false, false, false,
+                                          false, false, false, false, false};
+        CHECK(rd__tr_exact(RD_TR_V125_GUARD_2) && !rd__tr_exact(RD_TR_V125_GUARD_OFF) &&
+                  RD_TR_V125_GUARD_4 == RD_TR_ROWS - 1,
+              "the guard's rows: the levels exact, no guard priced, the last rows");
+        for (int i = 0; i < 11; i++) {
             RdBenchVariant v;
             memset(&v, 0, sizeof(v));
             snprintf(v.name, sizeof(v.name), "%s", rd__tr_name(kRow[i]));

@@ -162,11 +162,28 @@ enum {
     RD_TR_V125_FPS_PLAIN,
     RD_TR_V125_FPS_OUTLINE,
     RD_TR_V125_FLAT_REFUSED,
+    /* the back end's second-source guard's levels (rd_flat_hw.h, rhi.h
+       rhi_guard_dual_no_depth), each against the level the flat self-test
+       left in force: offered where that level is not 0 (a device with the
+       fault) and is not the row's.  GUARD_OFF is a bound, priced: the
+       picture differs on a device with the fault.  GUARD_1 to GUARD_4 are
+       exact: a remedy that does not hold in play is flagged by the bench's
+       picture check */
+    RD_TR_V125_GUARD_OFF,
+    RD_TR_V125_GUARD_1,
+    RD_TR_V125_GUARD_2,
+    RD_TR_V125_GUARD_3,
+    RD_TR_V125_GUARD_4,
     RD_TR_ROWS
 };
 
 /* row k's name ("" past them) */
 const char *rd__tr_name(int k);
+/* the second-source guard's rows: a replay's count (RdPerfRecord
+ * rowReplaced) of the passes without a depth drawn by the second source
+ * since the replay before under the row (RhiStats.dualNoDepthPasses), the
+ * passes the row's level decides; called once a replay (rd__submit_frame) */
+void rd__tr_guard_note(void);
 /* the row in force (-1 none): the bench's switch; the scale rows remake
    the targets here (the render thread idles while the bench sets a row) */
 void rd__tr_force(int k);

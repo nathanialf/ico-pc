@@ -52,6 +52,12 @@ static const char *const k_names[RD_TR_ROWS] = {
     [RD_TR_V125_FPS_OUTLINE] = "v125: the frame rate counter drawn with the menu outline (priced)",
     [RD_TR_V125_FLAT_REFUSED] =
         "v125: untextured sprites by sprite_flat_ps where its self-test refused it (exact)",
+    [RD_TR_V125_GUARD_OFF] = "v125: no second-source guard (a bound, priced: the picture differs "
+                             "on a device with the fault)",
+    [RD_TR_V125_GUARD_1] = "v125: second-source guard level 1, a scratch pass first (exact)",
+    [RD_TR_V125_GUARD_2] = "v125: second-source guard level 2, a list's first pass (exact)",
+    [RD_TR_V125_GUARD_3] = "v125: second-source guard level 3, every such pass (exact)",
+    [RD_TR_V125_GUARD_4] = "v125: second-source guard level 4, D32F cleared (exact)",
 };
 
 static struct {
@@ -134,6 +140,18 @@ void rd__tr_force(int k)
         s_tr.depthReplay = 0;
     }
     v124Switch(was, s_tr.force); /* this release's rows (at the file's end) */
+    /* the second-source guard's level a row asks (and back to the flat
+       self-test's) */
+    {
+        const bool wasGuard = was >= RD_TR_V125_GUARD_OFF && was <= RD_TR_V125_GUARD_4;
+        const bool nowGuard =
+            s_tr.force >= RD_TR_V125_GUARD_OFF && s_tr.force <= RD_TR_V125_GUARD_4;
+        if (nowGuard) {
+            rd__flat_hw_guard_row(s_tr.force - RD_TR_V125_GUARD_OFF);
+        } else if (wasGuard) {
+            rd__flat_hw_guard_row(-1);
+        }
+    }
     /* WORK2 at the game's size (the lamps' LOWRES) and back */
     if ((was == RD_TR_GLOW_LOWRES) != (s_tr.force == RD_TR_GLOW_LOWRES)) {
         rd__lamps_lowres_bench(s_tr.force == RD_TR_GLOW_LOWRES);
@@ -365,7 +383,8 @@ static uint32_t s_tintSaid; /* the replay its line was said in (+1), 0 not said 
 
 bool rd__tr_exact(int k)
 {
-    return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF || k == RD_TR_V125_FLAT_REFUSED;
+    return k == RD_TR_V124_FZT_ON || k == RD_TR_V124_FZT_OFF || k == RD_TR_V125_FLAT_REFUSED ||
+           (k >= RD_TR_V125_GUARD_1 && k <= RD_TR_V125_GUARD_4);
 }
 
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c)
@@ -426,6 +445,13 @@ static bool v125Offer(int k, const uint32_t listActions[RD_LIST_COUNT])
         return s_v125.fpsDrawer;
     case RD_TR_V125_FLAT_REFUSED: /* the fog's offset sprite (list 4), list 11's sprites */
         return (listActions[4] != 0u || listActions[11] != 0u) && rd__flat_hw_refused();
+    case RD_TR_V125_GUARD_OFF:
+    case RD_TR_V125_GUARD_1:
+    case RD_TR_V125_GUARD_2:
+    case RD_TR_V125_GUARD_3:
+    case RD_TR_V125_GUARD_4:
+        return rd__flat_hw_guard_level() != 0 &&
+               rd__flat_hw_guard_level() != k - RD_TR_V125_GUARD_OFF;
     default:
         return false;
     }
@@ -581,6 +607,31 @@ void rd__tr_fps_note(void)
 {
     if (rd__tr_fps_row() >= 0) {
         g_rdPerf.rowReplaced++; /* a counter drawn under its row */
+    }
+}
+
+void rd__tr_guard_note(void)
+{
+    static uint64_t s_last;
+    static bool s_said;
+    const int k = rd__tr_forced();
+    if (k < RD_TR_V125_GUARD_OFF || k > RD_TR_V125_GUARD_4 || !g_rd.hasDevice) {
+        s_last = 0;
+        return;
+    }
+    RhiStats st;
+    rhi_get_stats(&st);
+    /* the passes the row's level decided: without a depth, drawn by the
+       second source, since the last replay under the row */
+    const uint64_t n =
+        s_last && st.dualNoDepthPasses >= s_last ? st.dualNoDepthPasses - s_last : 0u;
+    s_last = st.dualNoDepthPasses ? st.dualNoDepthPasses : 1u;
+    g_rdPerf.rowReplaced += (uint32_t)n;
+    if (n && !s_said) {
+        s_said = true;
+        rd__log("try rows: %s: %u passes without a depth drawn by the second source since the "
+                "replay before (replay %u, reported once)",
+                k_names[k], (unsigned)n, (unsigned)g_rd.replayCounter);
     }
 }
 
