@@ -189,32 +189,30 @@ static void gl_binds_note(int kind);
 static void gl_binds_line(double pics);
 
 /* the tests' ICO_GL_FAKE_FIRST_PASS_DUAL=1 (OpenGL ES): the Adreno 640's
- * first-pass fault as the flat self-test's probe found it (rd_flat_hw.c
- * fhProbe): the first render pass of the first command list begun after a
- * rhi_wait_idle, where that pass has no depth attachment, blends with the
- * second source read as the first output, whatever the fragment module;
- * every later pass, and that pass with a depth attached, blends right.
+ * fault as the flat self-test's probe found it (rd_flat_hw.c fhProbe): the
+ * first render pass of a command list, where that pass has no depth
+ * attachment, blends with the second source read as the first output,
+ * whatever the fragment module and whether or not the list before it was
+ * waited for; every later pass of the list, and that pass with a depth
+ * attached (the second-source guard's scratch one too; not that one
+ * with =2, the guard's "does not cure" path), blends right.
  * Here: in such a pass the SRC1 factors are set as their SRC twins (the
  * shadow keeps what was asked). */
-static bool s_fakeIdle, s_fakeLost;
+static bool s_fakeLost;
 
-void gl_fake_first_pass_idle(void)
-{
-    s_fakeIdle = true;
-}
-
-static bool gl_fake_first_pass_on(void)
+static int gl_fake_first_pass_on(void)
 {
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("ICO_GL_FAKE_FIRST_PASS_DUAL");
-        on = e && e[0] == '1' && gl_profile_es();
+        on = e && (e[0] == '1' || e[0] == '2') && gl_profile_es() ? e[0] - '0' : 0;
         if (on) {
-            GL_LOG("ICO_GL_FAKE_FIRST_PASS_DUAL=1: the first pass after a wait, without a depth, "
-                   "blends with the second source read as the first output (the tests' fake)");
+            GL_LOG("ICO_GL_FAKE_FIRST_PASS_DUAL=%d: a list's first pass, without a depth, blends "
+                   "with the second source read as the first output%s (the tests' fake)",
+                   on, on == 2 ? ", under the second-source guard's scratch depth too" : "");
         }
     }
-    return on == 1;
+    return on;
 }
 
 static GLenum gl_fake_first_factor(GLenum f)
@@ -692,6 +690,163 @@ static void gl_forget_bindings(void)
     gl_forget_units();
 }
 
+/* ------------------------------------------- the second-source guard
+ * rhi.h rhi_guard_dual_no_depth.  The Adreno 640's OpenGL ES driver blends
+ * a pass without a depth attachment by the first output where the factors
+ * name the second (GL_SRC1_COLOR and its kin), and the same draws right
+ * where the pass has a depth attached (the renderer's flat self-test's
+ * probe, rd_flat_hw.c fhProbe).  On: at the first draw of a pass without a
+ * depth whose blend names the second source, the pass's framebuffer is
+ * changed for one of the same colours with a scratch D32F texture as its
+ * depth, cleared once and invalidated at the pass's end.  No pipeline of
+ * such a pass tests or writes the depth (its key has no depth format), so
+ * the picture is the same bytes on a driver without the fault.  A scratch
+ * depth is kept per colour size, the GL_GUARD_MAX most recently used. */
+#define GL_GUARD_MAX 4u
+
+static struct {
+    bool on;
+
+    struct {
+        GlTexture t;
+        uint64_t used;
+    } d[GL_GUARD_MAX];
+
+    uint32_t n;
+    uint64_t clock;
+    uint32_t attached, made;
+    /* the colour targets' names a line was written for (the first pass of
+       each, so the log names every kind of pass the guard met) */
+    char names[16][32];
+    uint32_t nameCount;
+} s_guard;
+
+static void gl_guard_drop(uint32_t i)
+{
+    gl_fbo_forget_texture(s_guard.d[i].t.name);
+    glf.DeleteTextures(1, &s_guard.d[i].t.name);
+    s_guard.d[i] = s_guard.d[--s_guard.n];
+}
+
+static void gl_guard_free(void)
+{
+    while (s_guard.n) {
+        gl_guard_drop(s_guard.n - 1u);
+    }
+}
+
+bool rhi_guard_dual_no_depth(bool on)
+{
+    if (on != s_guard.on) {
+        s_guard.on = on;
+        if (!on) {
+            gl_guard_free();
+        }
+        GL_LOG("second-source guard: %s",
+               on ? "on (asked by the renderer's check): a draw blending by the second source "
+                    "in a pass without a depth gets a scratch depth attached to its pass"
+                  : "off");
+    }
+    return true;
+}
+
+static bool gl_raster_dual(const GlRaster *w)
+{
+    for (uint32_t i = 0; i < RHI_MAX_COLOR_TARGETS; i++) {
+        const GLenum f[4] = {w->src[i], w->dst[i], w->srcA[i], w->dstA[i]};
+        for (int k = 0; w->blend[i] && k < 4; k++) {
+            if (f[k] == GL_SRC1_COLOR || f[k] == GL_ONE_MINUS_SRC1_COLOR || f[k] == GL_SRC1_ALPHA ||
+                f[k] == GL_ONE_MINUS_SRC1_ALPHA) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static GlTexture *gl_guard_depth(uint32_t w, uint32_t h)
+{
+    for (uint32_t i = 0; i < s_guard.n; i++) {
+        if (s_guard.d[i].t.width == w && s_guard.d[i].t.height == h) {
+            s_guard.d[i].used = ++s_guard.clock;
+            return &s_guard.d[i].t;
+        }
+    }
+    if (s_guard.n == GL_GUARD_MAX) {
+        uint32_t lru = 0;
+        for (uint32_t i = 1; i < s_guard.n; i++) {
+            lru = s_guard.d[i].used < s_guard.d[lru].used ? i : lru;
+        }
+        gl_guard_drop(lru);
+    }
+    GlTexture t;
+    memset(&t, 0, sizeof(t));
+    t.target = GL_TEXTURE_2D;
+    t.format = RHI_FMT_D32F;
+    t.width = w;
+    t.height = h;
+    t.mips = 1;
+    t.samples = 1;
+    snprintf(t.debugName, sizeof t.debugName, "second-source guard depth");
+    gl_check("before the second-source guard's depth");
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit (gl_internal.h) */
+    glf.GenTextures(1, &t.name);
+    glf.BindTexture(GL_TEXTURE_2D, t.name);
+    glf.TexStorage2D(GL_TEXTURE_2D, 1, gl_format(RHI_FMT_D32F)->internal, (GLsizei)w, (GLsizei)h);
+    glf.BindTexture(GL_TEXTURE_2D, 0);
+    if (!gl_check("the second-source guard's depth")) {
+        glf.DeleteTextures(1, &t.name);
+        return NULL;
+    }
+    s_guard.made++;
+    s_guard.d[s_guard.n].t = t;
+    s_guard.d[s_guard.n].used = ++s_guard.clock;
+    return &s_guard.d[s_guard.n++].t;
+}
+
+/* the open pass's framebuffer changed for the one with the scratch depth,
+ * before the draw's state is applied (gl_flush) */
+static void gl_guard_attach(GlCmdList *c)
+{
+    const GlTexture *d = gl_guard_depth(c->guardW, c->guardH);
+    const GLuint fbo = d ? gl_fbo_get(c->guardColour, c->guardCount, d, c->guardW, c->guardH,
+                                      "the second-source guard's pass",
+                                      "the pass keeps its framebuffer without a depth")
+                         : 0u;
+    if (!fbo) {
+        glf.BindFramebuffer(GL_FRAMEBUFFER, c->passFbo);
+        c->guardCount = 0; /* not asked again in this pass */
+        return;
+    }
+    c->passFbo = fbo;
+    c->guardDepth = true;
+    gl_open_masks(0u, true, false);
+    glf.Disable(GL_SCISSOR_TEST);
+    const GLfloat zero = 0.0f;
+    glf.ClearBufferfv(GL_DEPTH, 0, &zero);
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    if (s_fakeLost && gl_fake_first_pass_on() != 2) {
+        s_fakeLost = false; /* the tests' fake: a depth attached blends right */
+        s.rasterValid = false;
+    }
+    s_guard.attached++;
+    const char *name = c->guardColour[0]->debugName;
+    bool fresh = s_guard.nameCount < 16u;
+    for (uint32_t i = 0; fresh && i < s_guard.nameCount; i++) {
+        fresh = strcmp(s_guard.names[i], name) != 0;
+    }
+    if (fresh) {
+        snprintf(s_guard.names[s_guard.nameCount++], sizeof s_guard.names[0], "%s", name);
+    }
+    if (fresh || s_guard.attached % 2000u == 0u) {
+        GL_LOG("second-source guard: a scratch depth attached to the pass on %s (%ux%u, pass "
+               "%u of its list%s): %u passes so far, %u scratch depths made",
+               name, c->guardW, c->guardH, c->passNo,
+               fresh ? "; the first on a texture of this name" : "", s_guard.attached,
+               s_guard.made);
+    }
+}
+
 void gl_cmd_init(void)
 {
     gl_env_read();
@@ -703,6 +858,10 @@ void gl_cmd_init(void)
 
 void gl_cmd_shutdown(void)
 {
+    gl_guard_free(); /* the guard's scratch depths go with the context */
+    s_guard.on = false;
+    s_guard.attached = s_guard.made = 0;
+    s_guard.nameCount = 0;
     gl_tex_rename_line(1.0, "the counts since the last line, at the end");
     gl_dc_shutdown(); /* the draw clock's queries go with the context */
     while (s.fboCount) {
@@ -779,8 +938,6 @@ RhiCommandList rhi_begin_commands(void)
     c->recording = true;
     c->serial = ++g_gl.listSerial;
     f->listCount++;
-    c->afterIdle = s_fakeIdle;
-    s_fakeIdle = false;
     /* objects deleted since the last list may have given their names to
      * new ones: nothing bound is taken as known */
     gl_forget_bindings();
@@ -944,12 +1101,27 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
     c->passBad = false;
     c->readOnlyDepth = dt && pass->depth.readOnlyDepth;
     {
-        const bool lost = gl_fake_first_pass_on() && c->afterIdle && !c->anyPass && !dt;
+        const bool lost = gl_fake_first_pass_on() && !c->passNo && !dt;
         if (lost != s_fakeLost) {
             s_fakeLost = lost;
             s.rasterValid = false; /* the factors set again */
         }
-        c->anyPass = true;
+        c->passNo++;
+    }
+    /* the second-source guard's pass: no depth, single-sampled colours */
+    c->guardDepth = false;
+    c->guardCount = 0;
+    if (!dt && pass->colorCount) {
+        bool plain = true;
+        for (uint32_t i = 0; i < pass->colorCount; i++) {
+            plain = plain && colour[i]->target == GL_TEXTURE_2D && colour[i]->samples <= 1u;
+            c->guardColour[i] = colour[i];
+        }
+        if (plain) {
+            c->guardCount = pass->colorCount;
+            c->guardW = colour[0]->width;
+            c->guardH = colour[0]->height;
+        }
     }
     g_gl.counts.renderPasses++;
     gl_read_order_pass(colour, pass->colorCount, dt);
@@ -1053,6 +1225,13 @@ void rhi_cmd_end_render_pass(RhiCommandList cl)
         if (c->inPass && !c->passBad && c->passFbo) {
             gl_price_ds_end(c); /* a release candidate's price (gl_price.h) */
         }
+        if (c->inPass && !c->passBad && c->passFbo && c->guardDepth) {
+            /* the guard's scratch depth: nothing of it written back */
+            const GLenum gone = GL_DEPTH_ATTACHMENT;
+            glf.InvalidateFramebuffer(GL_FRAMEBUFFER, 1, &gone);
+        }
+        c->guardDepth = false;
+        c->guardCount = 0;
         if (c->inPass && !c->passBad && c->passFbo && c->storeGone) {
             gl_pass_store_end(c);
         }
@@ -1535,6 +1714,9 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     }
     GlRaster w;
     gl_want_raster(c, p, &w);
+    if (s_guard.on && c->guardCount && !c->guardDepth && gl_raster_dual(&w)) {
+        gl_guard_attach(c); /* the second-source guard (rhi.h) */
+    }
     gl_apply_raster(&w);
     gl_price_ds_note(c, &w); /* the depth and stencil written (gl_price.h) */
     gl_count_dynamic(c, p);

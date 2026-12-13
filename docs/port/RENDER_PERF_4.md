@@ -1621,52 +1621,81 @@ neither). Test `rd_flat_hw_gles_probe` (llvmpipe's OpenGL ES with the fault fake
 **The trigger, from the phone's probe.** With the twins' arm drawn first the same three bands
 were apart at the same counts and the two arms' values had changed places (`sprite_ps` 32252B4C,
 the twin 7B5A694C); with a depth attached to every band's pass the arms were the same; with each
-arm drawn twice and the second read they were the same. So the fault is not `sprite_ps`'s and not
-a pipeline's: it is the first render pass of a command list begun after a wait
-(`rhi_wait_idle`, then a read-back), where that pass has no depth attachment. In it a blend that
-reads the second source reads the first output instead, whichever module draws; a later pass of
-the same list, the same pass with a depth, and the same draws made again are right. The three
-refused checks each drew one arm in such a pass: the flat self-test its first arm; list 11's
-check its arm without the depth (each arm has a list of its own; the arm with the depth is not
-such a pass); the fold's check its reference's first composite. The checks that passed drew both
-arms in such a pass, each in a list of its own, alike. llvmpipe's OpenGL ES with that rule faked
-(`ICO_GL_FAKE_FIRST_PASS_DUAL=1`: the SRC1 factors set as their SRC twins in such a pass) gives
-the phone's lines: the flat bands' counts, list 11's ECE6C24C for 605E4F4C, the fold's largest
-difference of 201 and its mean of -6.9 levels.
+arm drawn twice and the second read they were the same; with the self-test's list drawn after a
+list of its own that was not waited for they were apart as in the plain run (`sprite_ps`
+7B5A694C, the twin 32252B4C). So the fault is not `sprite_ps`'s, not a pipeline's and not a
+wait's: it is a command list's first render pass where that pass has no depth attachment. In it
+a blend that reads the second source reads the first output instead, whichever module draws; the
+same pass with a depth is right, and in the flat self-test's three sizes and list 11's check a
+later pass of the same list is right too. The three refused checks each drew one arm in such a
+pass: the flat self-test its first arm; list 11's check its arm without the depth (each arm has
+a list of its own; the arm with the depth is not such a pass); the fold's check its reference's
+first composite. The checks that passed drew both arms in such a pass, each in a list of its
+own, alike. llvmpipe's OpenGL ES with that rule faked (`ICO_GL_FAKE_FIRST_PASS_DUAL=1`: the SRC1
+factors set as their SRC twins in such a pass) gives the phone's lines: the flat bands' counts,
+the fourth arm apart, list 11's ECE6C24C for 605E4F4C, the fold's largest difference of 201 and
+its mean of -6.9 levels.
 
-**Play.** The blend self-test, the pause menu's dim and the fog's offset draw on SCENE with its
-depth; list 11 is never a list's first pass; the present's own list (the overlay's text and the
-touch pictures, on a target without a depth) is begun straight after the scene's list with no
-wait between. So no pass of steady play meets the condition, which is why the game's pictures
-matched Vulkan's while the checks failed. The one open case is a list whose first pass has no
-depth and blends by the second source straight after a wait in play (a resize, a capture): one
-picture's overlay. The probe's fourth arm (the self-test's list after a list of its own that was
-not waited for) says on the device whether a list that follows another without a wait is safe;
-llvmpipe's fake models it as safe.
+One result the rule does not cover: the fold's check, run again with each list's passes made
+twice, held its gate at SCENE's own size (3060 x 1440) and not at the two smaller cases (1521 x
+720: the mean -3.35 levels, about half the first run's). Those second passes are not a list's
+first, so on that driver a pass without a depth can blend by the first output later in a list
+too; what decides it there is not known. The one remedy with a measurement behind it is the
+depth attachment.
 
-**What the checks do now.** No gate is looser; each check draws the same work a second way where
-the first way failed, and the second is judged by the same bytes or the same gate:
+**Play.** Second-source blends are the game's own draws' alone (`rd_pipeline.c`'s GS blend keys;
+`rd_sheet_half.c`): the present's pass, the overlay's text, the touch pictures, the start-up
+screen and the frame counter have none, so nothing of them is hit. The game's draws that blend
+by the second source in a pass without a depth are:
+
+| pass | its draws | wrong, it would look like |
+|---|---|---|
+| the last step's screen draws on SCENE without its dead depth (`rd_tail_depth.c`, form 2) | the dim in play, the brightness step, fades, the letterbox's bars | a dim or fade that does not darken or brighten (the destination's colour kept, the alpha written) |
+| list 11's own pass without the depth (`rd_tail_depth.c`, where its check passed) | the pause menu's dim, the menus' images and sheet text | the dim missing behind the pause menu; text and images blended by their own colour instead of their coverage (dark text thin or missing, light text as blocks) |
+| a game target that has no depth (a work buffer's pass, `rd_replay.c`) | its blended sprites | the same per sprite |
+
+The first two are never a list's first pass (they follow SCENE's passes with its depth in the
+scene's list; in the fixture `rd_first_pass_gles` replays the guarded pass on SCENE is its
+list's third), which agrees with the game's pictures matching Vulkan's while the checks failed.
+Whether a work buffer's pass opens a list in some scene, and whether the driver's later-pass
+case above meets any of the three in play, is not known: the guard's lines below name the
+passes it met. No picture of a released build showing the fault has been found.
+
+**The guard.** `rhi_guard_dual_no_depth` (`rhi.h`; the OpenGL backend's alone, `gl_cmd.c`):
+while on, the first draw of a pass without a depth whose blend factors name the second source
+changes the pass's framebuffer for one of the same colours with a scratch D32F depth, cleared
+once and invalidated at the pass's end; the draws' pipelines have no depth format, so nothing
+tests or writes it. Every such pass is covered, first in its list or not. It is asked for by
+the flat self-test where its probe found the device's fault, kept on where the cases drawn once
+are then the same bytes (the verdict is recorded with it and asks again on later starts), and
+turned off again where they are not, which leaves the test to each arm drawn twice as before.
+No setting; a device without the fault never asks, and draws as before. The cost on the phone
+is not measured.
+
+**What the checks do.** No gate is looser:
 
 - The flat self-test: after a failure by its bytes the probe's four arms run. Where the fault
-  moved with the arm drawn first (the same counts, the two values changed places) and each arm
-  drawn twice is the same, every case is run with each arm drawn twice and the second read; the
-  same at every texel passes it. The first proves both entries take the device's fault alike, the
-  second that they are the same bytes everywhere else. A fault that stays with one module
-  (`ICO_GL_FAKE_DUAL_LOST=sprite_ps`) keeps it refused.
-- List 11 without the depth: after a mismatch the cases run with each arm drawn twice in its
-  list; the same at every texel passes it. A difference that is the depth's own stays.
-- The softening's fold: after a failure the cases run with each list's passes made twice; the
-  same gate (2 levels, a mean of 0.5) judges them.
+  moved with the arm drawn first and each arm drawn twice is the same, the guard is asked for
+  and every case is run once more as it was; the same at every texel passes it. Without the
+  guard (or with it not making the cases the same) every case is run with each arm drawn twice
+  and the second read. A fault that stays with one module (`ICO_GL_FAKE_DUAL_LOST=sprite_ps`)
+  keeps it refused.
+- List 11 without the depth and the softening's fold run after the flat self-test, so under
+  the guard where it is on; their second way (each arm, or each list's passes, drawn twice) is
+  still taken after a failure, and the fold's failure line names all three cases.
 
 The tests' sabotage runs no second way. Lines:
 
 ```
-rd: flat: self-test probe, after a list of its own not waited for: the two arms the same at every texel
-rd: flat: self-test probe: the first pass's fault (it moved with the arm drawn first, and each arm drawn twice is the same): the device's, both entries' alike
-rd: tail depth: list 11's own pass without the depth: drawn once, apart at texel T of case C: X without the depth for Y with it; each arm drawn twice and the second read: the same at every texel (the first pass's, not the depth's)
-rd: soft fold: start-up check drawn once: failed in case C: ...; run again with each list's passes made twice and the second read
+rhi_gl: second-source guard: on (asked by the renderer's check): a draw blending by the second source in a pass without a depth gets a scratch depth attached to its pass
+rd: flat: second-source guard on: with a scratch depth attached by the back end the cases drawn once are the same bytes (N texels at 3040x1440, 2366x1080 and 2x); it stays on for the run, the game's draws too
+rd: flat: second-source guard off again: with a scratch depth attached by the back end case C is still apart (texel T): the test is left to each arm drawn twice
+rhi_gl: second-source guard: a scratch depth attached to the pass on NAME (WxH, pass P of its list; the first on a texture of this name): N passes so far, M scratch depths made
 ```
 
-Test `rd_first_pass_gles` (llvmpipe's OpenGL ES with and without the fake: the lines above, the
-flat entry on and drawing, the fold's numbers of the second run equal to the run without the
-fault, the same final picture; about 25 s).
+The last is written for the first pass on each target name (16 names) and every 2000th pass: a
+line naming SCENE or a work buffer is a pass of play the guard met.
+
+Test `rd_first_pass_gles` (llvmpipe's OpenGL ES with the fake, with the fake holding under the
+guard's depth too, and without: the lines above, the flat entry on and drawing, the fold's
+check not run twice under the guard, the same final pictures; about 45 s).

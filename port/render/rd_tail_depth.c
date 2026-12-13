@@ -1420,7 +1420,7 @@ bool rd__tail_depth_selftest(void)
 
 /* 1: each arm's destination filled and drawn twice in its list, the second
    read (l11Selftest's second run, after a mismatch: a device whose first
-   pass after a wait blends by the first output, rd_flat_hw.c fhProbe) */
+   pass of a list, without a depth, blends by the first output, rd_flat_hw.c fhProbe) */
 static int s_l11Twice;
 
 static bool l11Run(const TdCase *c, uint32_t ci, bool sabotage, const char **why, int *bad,
@@ -1686,7 +1686,7 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
     /* a mismatch (not the tests' sabotage): the cases again with each arm
        drawn twice in its list and the second read.  The same then: the
        mismatch was the list's first pass's (the Adreno 640's OpenGL ES blends
-       a first pass after a wait, without a depth, by the first output; arm 1
+       a list's first pass, without a depth, by the first output; arm 1
        is such a pass, arm 0 has a depth), not the missing depth's: play's
        list 11 is never a list's first pass */
     bool twice = false;

@@ -1326,9 +1326,11 @@ typedef struct SfRun {
 } SfRun;
 
 /* 1: the list's uploads and passes made twice, the second read (the check's
-   second run after a failure: a device whose first pass after a wait blends
-   by the first output, rd_flat_hw.c fhProbe; the two passes' first
-   composite is such a pass) */
+   second run after a failure: a device whose list's first pass, without a
+   depth, blends by the first output, rd_flat_hw.c fhProbe; the two passes'
+   first composite is such a pass.  Where the back end's second-source guard
+   is on, rhi.h rhi_guard_dual_no_depth, the first run is already drawn
+   under it) */
 static int s_sfTwice;
 
 static void sfRun(const SfCase *c, bool sabotage, SfRun *out)
@@ -1733,7 +1735,7 @@ again:;
     bool holds = true;
     /* every case run (a failure's line names each case's numbers and where
        its largest difference lies, both pictures' levels there) */
-    char each[320];
+    char each[720];
     size_t at = 0;
     each[0] = '\0';
     for (uint32_t i = first; i < nCases && !why; i++) {
@@ -1773,9 +1775,10 @@ again:;
     /* a failure (not the tests' sabotage): the cases once more with each
        list's passes made twice and the second read.  The gate held then:
        the failure was the list's first pass's (the Adreno 640's OpenGL ES
-       blends a first pass after a wait, without a depth, by the first
-       output: the two passes' first composite), not the fold's; play's
-       composites are never a list's first pass */
+       blends a list's first pass, without a depth, by the first output:
+       the two passes' first composite), not the fold's.  On that device
+       the second run held at SCENE's own size and not at the two smaller
+       cases, so the line names every case (each[] holds three) */
     if (!why && !holds && !sabotage && !s_sfTwice) {
         rd__log("soft fold: start-up check drawn once: failed in case %s: %llu of %llu channels "
                 "apart, the largest by %u, the mean %+.4f level%s; run again with each list's "
