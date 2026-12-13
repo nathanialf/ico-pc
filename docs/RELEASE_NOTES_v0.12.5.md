@@ -16,6 +16,6 @@
 - The Dreamcast pictures now show its shoulder buttons as C, Z, L and R, and its D button on Select, on the touch screen and in photo mode (pictures by MesaBlack).
 - The Ouya pictures now show its shoulder buttons, triggers and stick presses with the same pictures as the Xbox controller, which has the same layout (pictures by MesaBlack).
 - The pause menu's journey lines (play time, deaths and the rest) are written without the menu text's outline, over their dark panel.
-- The touch screen buttons keep the game's button pictures while a room or menu loads, instead of switching to the buttons' names. With a texture pack that replaces those pictures, the names still show during loads.
+- The touch screen buttons keep the game's button pictures while a room or menu loads and show them from the moment the game starts, instead of the buttons' names. The names still show on the first start after installing or updating, until the title, and with a texture pack that replaces those pictures.
 - Android save states made with v0.12.4 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - On a phone's first start, the words under ICO are shorter and drawn in white menu lettering, so they can be read at a glance beside the file picker; the list of discs the game plays stays in the message shown when no disc image is chosen.

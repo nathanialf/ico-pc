@@ -30,7 +30,10 @@
 #include "pad_glyphs.h"
 #include "rd.h"
 #include "strings.h"
+#include "touch_disc_cache.h" /* the copy kept between starts */
 #include "ui_prims.h"
+#include "../platform/host_fs.h"    /* ico_fopen, ico_mkdir, ico_rename_replace */
+#include "../platform/ico_thread.h" /* ico_thread_now_ms */
 
 /* seki/src/Texture.c: the rd texture of a texture table entry (0: none) */
 extern unsigned int tex_HostTextureId(int idx);
@@ -591,7 +594,9 @@ static uint32_t drawArtGlyphs(const IcoTouchOverlay *o, float th)
 
 /* the game's button pictures on the discs and keys, each zone that has one
    (glyphOf): from the port's copy of them once its sheet was seen loaded
-   (discCopyRefresh: through the loads, when the sheet is out of its slot),
+   (discCopyRefresh: through the loads, when the sheet is out of its slot;
+   read from the file an earlier start kept at this start's first draw,
+   before the game has loaded or even named the sheet's slot),
    else from the sheet while it is loaded; or the button pictures' art on them
    while a set is in force (drawArtGlyphs; th the rings' and frames'
    thickness), the disc's picture still on a zone whose piece the set has
@@ -619,11 +624,14 @@ static uint32_t drawGlyphs(const IcoTouchOverlay *o, float th)
     discCopyRefresh();
     for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
         const int g = glyphOf(z);
-        const int no = g >= 0 && !(art && pad_glyphs_has(g)) ? lt_ext_glyph_texture(g) : -1;
+        const int own = g >= 0 && !(art && pad_glyphs_has(g));
+        const int no = own ? lt_ext_glyph_texture(g) : -1;
 
         tex[z] = 0u;
-        if (no >= 0 && !pad_glyphs_disc_texture(g, &tex[z], uvz[z])) {
-            tex[z] = sheetLoaded(g, no) && lt_ext_glyph_source(g, uvz[z]) >= 0
+        /* the copy needs no slot (the game's table names the sheet's slot
+           only once it has loaded it: before that the kept copy alone) */
+        if (own && !pad_glyphs_disc_texture(g, &tex[z], uvz[z])) {
+            tex[z] = no >= 0 && sheetLoaded(g, no) && lt_ext_glyph_source(g, uvz[z]) >= 0
                          ? tex_HostTextureId(no)
                          : 0u;
         }
@@ -1352,9 +1360,22 @@ static void artOverridesBack(const unsigned char held[PAD_GLYPHS_PIECES])
    another picture than the pack's); while the pack option is on such a
    sheet is not copied again at its reloads (until the pack's picture
    arrives the slot holds the game's).  Logged when a copy is made or
-   dropped, never per draw. */
-#define DISC_NAME 32
-#define DISC_MAX_SIDE 256 /* a picture's rectangle larger than this is no button's */
+   dropped, never per draw.
+
+   Between starts the copy is kept in a file (touch_disc_cache.h; the code
+   at this file's end): read at the first draw of a start, or of another
+   disc, so the buttons have their pictures before the game first loads the
+   sheet, and written each time the copy held changes.  What the file gave
+   is a copy like any other: the sheet's texels are compared with it when
+   the sheet loads, and replace it when they differ. */
+#define DISC_NAME UI_TOUCH_DISC_NAME
+#define DISC_MAX_SIDE                                                                              \
+    UI_TOUCH_DISC_MAX_SIDE /* a picture's rectangle larger than this is no button's */
+_Static_assert(PAD_GLYPHS_DISC == UI_TOUCH_DISC_PICTURES,
+               "the kept file holds the copy's pictures");
+
+static int discCacheLoad(const IcoRegionInfo *ri, int pack);
+static void discCacheWrite(const IcoRegionInfo *ri, int pack, int held);
 
 static struct {
     const IcoRegionInfo *region;  /* the disc the copy is of */
@@ -1416,17 +1437,20 @@ static void discCopyRefresh(void)
     const int pack = st && st->texturePack;
     char names[96], packName[DISC_NAME];
     size_t at = 0;
-    int copied = 0, dropped = 0, packed = 0;
+    int copied = 0, dropped = 0, packed = 0, loaded = 0, other = 0;
 
     names[0] = '\0';
     if (ri != s_dc.region) {
         for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
-            dropped += s_dc.px[g] != NULL;
+            other += s_dc.px[g] != NULL;
             discForget(g);
             s_dc.fromTex[g] = 0;
             s_dc.packSheet[g][0] = '\0';
         }
         s_dc.region = ri;
+        /* this start's first draw (or another disc's): the copy an earlier
+           start kept */
+        loaded = discCacheLoad(ri, pack);
     }
     for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
         int uv[4];
@@ -1497,18 +1521,200 @@ static void discCopyRefresh(void)
                 "kept of a pack's picture)\n",
                 packed, packName);
     }
-    if (!copied && !dropped) {
+    if (!copied && !dropped && !loaded && !other) {
         return;
     }
     const int held = discStore();
+    /* the copy held changed (not: another disc's given up, or the file's
+       own just read): kept for the next start, after this line */
+    const int keep = copied || dropped;
+    dropped += loaded ? 0 : other; /* another disc's given up, none kept of this one */
     if (copied) {
         fprintf(stderr,
                 "ui: touch controls: %d button pictures copied from the game's sheet (%s), %d "
                 "held: the buttons keep them through loads\n",
                 copied, names, held);
-    } else {
+    } else if (dropped) {
         fprintf(stderr, "ui: touch controls: %d button pictures dropped from the copy, %d held\n",
                 dropped, held);
     }
+    if (keep) {
+        discCacheWrite(ri, pack, held);
+    }
+}
+
+/* ---- the copy kept between starts (touch_disc_cache.h)
+
+   s_dk.dir is the user folder (ui_touch_set_disc_cache_dir: the window
+   host on the systems with touch controls; "" elsewhere and in the tests
+   that name none: no file read or written).  Both run inside the overlay's
+   draw: the read once a start (one small local file, 25 to 29 KB for the
+   discs' eight pictures, its time in the line), the write when the copy
+   changed (the first start, a sheet whose pictures changed), buffered and
+   moved over the old file with no sync of its bytes or its folder: a file
+   cut short by a power loss fails its hash at the next start and is
+   written again. */
+static struct {
+    char dir[1024];
+    unsigned reads, writes, refused; /* the tests */
+} s_dk;
+
+void ui_touch_set_disc_cache_dir(const char *dir)
+{
+    snprintf(s_dk.dir, sizeof(s_dk.dir), "%s", dir ? dir : "");
+    /* the next draw is a start's first: what is held given up, the file read */
+    s_dc.region = NULL;
+}
+
+void ui__touch_disc_cache_counts(unsigned *reads, unsigned *writes, unsigned *refused)
+{
+    if (reads) {
+        *reads = s_dk.reads;
+    }
+    if (writes) {
+        *writes = s_dk.writes;
+    }
+    if (refused) {
+        *refused = s_dk.refused;
+    }
+}
+
+/* the file of disc ri's copy into s_dc; the pictures it gave */
+static int discCacheLoad(const IcoRegionInfo *ri, int pack)
+{
+    char path[sizeof(s_dk.dir) + 64], why[200];
+    int rows[PAD_GLYPHS_DISC][4];
+    UiTouchDiscCache c;
+    int held = 0;
+
+    if (!ri || !ri->disc_id ||
+        ui_touch_disc_cache_path(path, sizeof(path), s_dk.dir, ri->disc_id) != 0) {
+        return 0;
+    }
+    const double t0 = ico_thread_now_ms();
+    FILE *f = ico_fopen(path, "rb");
+    if (!f) {
+        fprintf(stderr,
+                "ui: touch controls: no button pictures kept from an earlier start (%s): the "
+                "buttons' words until the game loads its sheet\n",
+                path);
+        return 0;
+    }
+    uint8_t *buf = malloc(UI_TOUCH_DISC_CACHE_MAX + 1u);
+    const size_t n = buf ? fread(buf, 1, UI_TOUCH_DISC_CACHE_MAX + 1u, f) : 0;
+    fclose(f);
+    s_dk.reads++;
+    memset(rows, 0, sizeof(rows));
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        if (lt_ext_glyph_source(g, rows[g]) < 0) {
+            memset(rows[g], 0, sizeof(rows[g]));
+        }
+    }
+    int ok = buf != NULL;
+    snprintf(why, sizeof(why), "no memory");
+    if (ok) {
+        ok = ui_touch_disc_cache_decode(buf, n, ri->disc_id, pack, (const int (*)[4])rows, &c,
+                                        &held, why, sizeof(why)) == 0;
+    }
+    for (int g = 0; ok && g < PAD_GLYPHS_DISC; g++) {
+        if (!c.px[g]) {
+            continue;
+        }
+        const size_t bytes = (size_t)c.uv[g][2] * (size_t)c.uv[g][3] * 4;
+        s_dc.px[g] = malloc(bytes);
+        if (!s_dc.px[g]) {
+            ok = 0;
+            snprintf(why, sizeof(why), "no memory");
+            break;
+        }
+        memcpy(s_dc.px[g], c.px[g], bytes);
+        memcpy(s_dc.uv[g], c.uv[g], sizeof(s_dc.uv[g]));
+        snprintf(s_dc.sheet[g], DISC_NAME, "%s", c.sheet[g]);
+    }
+    free(buf);
+    if (!ok) {
+        for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+            discForget(g);
+        }
+        s_dk.refused++;
+        fprintf(stderr,
+                "ui: touch controls: the button pictures kept from an earlier start were not "
+                "used (%s: %s): the buttons' words until the game loads its sheet, the file "
+                "written again then\n",
+                path, why);
+        return 0;
+    }
+    s_dc.src = c.src;
+    fprintf(stderr,
+            "ui: touch controls: %d button pictures from the file an earlier start kept (%s, "
+            "%zu bytes, %.1f ms): the buttons show them from this first draw\n",
+            held, path, n, ico_thread_now_ms() - t0);
+    return held;
+}
+
+/* the copy held (held pictures) to disc ri's file */
+static void discCacheWrite(const IcoRegionInfo *ri, int pack, int held)
+{
+    char path[sizeof(s_dk.dir) + 64], tmp[sizeof(s_dk.dir) + 72], dir[sizeof(s_dk.dir) + 8];
+    UiTouchDiscCache c;
+    size_t n = 0;
+
+    if (!ri || !ri->disc_id ||
+        ui_touch_disc_cache_path(path, sizeof(path), s_dk.dir, ri->disc_id) != 0) {
+        return;
+    }
+    const double t0 = ico_thread_now_ms();
+    memset(&c, 0, sizeof(c));
+    c.pack = pack;
+    c.src = s_dc.src;
+    for (int g = 0; g < PAD_GLYPHS_DISC; g++) {
+        if (s_dc.px[g]) {
+            c.px[g] = s_dc.px[g];
+            memcpy(c.uv[g], s_dc.uv[g], sizeof(c.uv[g]));
+            snprintf(c.sheet[g], DISC_NAME, "%s", s_dc.sheet[g]);
+        }
+    }
+    uint8_t *file = ui_touch_disc_cache_encode(&c, ri->disc_id, &n);
+    int ok = file != NULL;
+    if (ok) {
+        /* the folder is the application icon's: there on every start but
+           one whose icon could not be written */
+        snprintf(dir, sizeof(dir), "%s/icon", s_dk.dir);
+        (void)ico_mkdir(dir);
+        snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+        FILE *f = ico_fopen(tmp, "wb");
+        ok = f != NULL;
+        if (f) {
+            ok = fwrite(file, 1, n, f) == n;
+            ok = fclose(f) == 0 && ok;
+#ifdef _WIN32
+            ok = ok && ico_rename_replace(tmp, path) == 0;
+#else
+            /* rename(2), not ico_rename_replace: that one syncs the folder */
+            ok = ok && rename(tmp, path) == 0;
+#endif
+            if (!ok) {
+                (void)ico_remove(tmp);
+            }
+        }
+    }
+    free(file);
+    if (ok) {
+        s_dk.writes++;
+        fprintf(stderr,
+                "ui: touch controls: %d button pictures kept for the next start (%s, %zu bytes, "
+                "%.1f ms)\n",
+                held, path, n, ico_thread_now_ms() - t0);
+    } else {
+        fprintf(stderr,
+                "ui: touch controls: the button pictures could not be kept for the next start "
+                "(%s): the buttons' words at its start until the game loads its sheet\n",
+                path);
+    }
+}
+#else
+void ui_touch_set_disc_cache_dir(const char *dir)
+{
+    (void)dir;
 }
 #endif

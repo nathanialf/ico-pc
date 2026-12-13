@@ -1594,6 +1594,7 @@ settings_render_jpn 0.32
 settings_render_jun26 0.40
 settings_render_kor 0.44
 settings_render_ntsc 0.79
+settings_render_touch_boot 5.00  # estimate: TOUCHBOOT, 3.9 to 5.9 s locally (standalone build, lavapipe): the menu set up once, then about twenty presented frames at 1080p and one 25 KB file read and written a few times
 settings_stages 0.20  # estimate: by hand (STAGES), not run here (package agents do not build): this suite's settings_invert line, a settings program of the same size (menu walks on Controls, eight languages and the remap names)
 settings_stages_cn 0.06  # estimate: by hand (STAGES), not run here (package agents do not build): this suite's settings_invert_cn line, a settings program of the same size (menu walks on Controls and the remap names on that disc's numbers)
 settings_stages_jpn 0.10  # estimate: by hand (STAGES), not run here (package agents do not build): this suite's settings_invert_jpn line, a settings program of the same size (menu walks on Controls and the remap names on that disc's numbers)
@@ -1736,6 +1737,7 @@ torch_work_jun26 0.00
 torch_work_kor 0.00
 torch_work_ntsc 0.00
 touch 0.01
+touch_disc_cache 0.01  # estimate: TOUCHBOOT, CPU only, no files (0.03 s locally under ASan/UBSan): a 25 KB buffer encoded and decoded about thirty times
 touch_edit 0.01
 touch_gap 0.00
 touch_scene 0.00
