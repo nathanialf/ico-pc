@@ -582,8 +582,10 @@ void fakeTables(void)
 
 #ifdef SETTINGS_RENDER
 
-/* a mid-tone like the fogged title, under the layout's dark backdrop */
-static const uint8_t kBg[4] = {150, 140, 120, 0x80};
+/* a mid-tone like the fogged title, under the layout's dark backdrop; a
+   test may put another colour behind a screen (the pause menu's lines over
+   white and over black) and puts this one back */
+uint8_t s_bg[4] = {150, 140, 120, 0x80};
 
 /* the frames end with the reduction, so a present shows them */
 int s_reduce;
@@ -600,7 +602,7 @@ void frame(int flags)
 #ifdef SETTINGS_RENDER
     dl_SetDLPriority(0);
     rd_set_target(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), 512, 512, 1);
-    rd_clear_target(rd_target(RD_TARGET_SCENE), kBg, 1, 0);
+    rd_clear_target(rd_target(RD_TARGET_SCENE), s_bg, 1, 0);
     exec_layout_texture();
     if (s_reduce) {
         RdPostParams pp;

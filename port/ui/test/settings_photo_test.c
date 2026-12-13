@@ -9,7 +9,8 @@
  * are sheet strips in the scene list at 1x (no RDC_OVERLAY_TEXT item on any
  * screen), and photo mode's help panel is laid out in every language.
  * The pause menu's rows are measured on the presented picture: the port's
- * rows have the halo the game's have (pauseHaloCheck). */
+ * rows have the halo the game's have (pauseHaloCheck), and the journey's
+ * lines read over white and over black (statsReadCheck). */
 #include "settings_fixture.h"
 
 #include "options.h" /* ICO_YORDA_LOOK_HOLD, for the touch gate */
@@ -410,93 +411,108 @@ static float pauseHaloCheck(const char *what, int want)
 }
 
 /* The journey's lines on the pause menu's right as presented at 1920 x
-   1080: light letters over their own backdrop (the 0x50 shade) and no
-   outline.  The backdrop is found as the longest run of rows where at
-   least one pixel in STATS_DARK_SHARE of x STATS_X0 to STATS_X1 (the 4:3
-   picture's x 300 to 610) is darker than STATS_SHADE (the scene, 150 140
-   120, has none; the black bars above and below the picture are shorter
-   runs); its level is the most common grey there.  The letters (STATS_LETTER
-   over that level and up) blend between their own grey and the backdrop's,
-   so without an outline no pixel is darker than the backdrop (STATS_DARKER
-   under it: rounding) and the pixels between the two (STATS_MID_LO to
-   STATS_MID_HI over the backdrop: the letters' edges) are few; the menu
-   outline (the European sheets' rim grey 100, lighter than this backdrop;
-   the Japanese sheets' 34, darker) puts a band round every letter.
-   Measured on the English page: 14088 such pixels to 20036 letter pixels
-   (0.70) without the outline, 65450 to 22084 (2.96) with the full rim;
-   none darker either way.  Returns 1 when the check held. */
-#define STATS_X0 930
-#define STATS_X1 1590
-#define STATS_SHADE 90
-#define STATS_DARK_SHARE 32
-#define STATS_LETTER 150
-#define STATS_DARKER 4
-#define STATS_MID_LO 20
-#define STATS_MID_HI 100
-#define STATS_MID_RATIO 1.5
-#define STATS_LETTERS_MIN 2000
+   1080, with nothing behind them: they must read over any scene, so the
+   pause menu is drawn over black and over white (s_bg) and the block (the
+   4:3 picture's x 296 to 600, field lines 38 to 150: STATS_X0 .. STATS_X1,
+   STATS_Y0 .. STATS_Y1) is measured.  Over black the lines are the bands of
+   rows with letters (STATS_ROW_INK pixels of grey over STATS_CORE at least:
+   the letters' own fill, bright or dim, not their outline): `lines` of
+   them, apart (lines that ran into each other would count fewer; a band
+   STATS_BAND_JOIN rows or fewer under another is its descenders), each with
+   STATS_TONE_MIN pixels brighter than STATS_LIGHT at least; the bands are
+   kept (s_statBand) and over white each has as many pixels darker than
+   STATS_DARK (the outline round the white values, the dim labels).  A pixel
+   is ink when a channel is STATS_INK away from the backdrop (the outline
+   too), and in every line the label and the value stay apart: the widest
+   run of columns without ink between the line's first and last ink is
+   STATS_GAP_PX at least.  Returns 1 when the check held. */
+#define STATS_X0 906
+#define STATS_X1 1588
+#define STATS_Y0 204
+#define STATS_Y1 712
+#define STATS_INK 40
+#define STATS_CORE 115
+#define STATS_ROW_INK 4
+#define STATS_DARK 150
+#define STATS_LIGHT 100
+#define STATS_TONE_MIN 300
+#define STATS_GAP_PX 16
+#define STATS_BANDS_MAX 16
+#define STATS_BAND_JOIN 5 /* rows: a descender's band joins its line's */
 
-static int statsHaloCheck(const char *what)
+static int s_statBand[STATS_BANDS_MAX][2], s_statBands;
+
+static int statsReadCheck(const char *what, int white, int lines)
 {
     const uint32_t w = 1920, h = 1080;
+    const int bg = white ? 255 : 0;
     uint8_t *px = malloc((size_t)w * h * 4);
     uint32_t ow = 0, oh = 0;
-    frame(0);
     if (!px || !rd_read_presented(px, &ow, &oh) || ow != w || oh != h) {
         CHECK(0, "%s: the presented output", what);
         free(px);
         return 0;
     }
-    int y0 = -1, y1 = -1, run = -1;
-    long hist[256];
-    memset(hist, 0, sizeof(hist));
-    for (uint32_t y = 0; y < h; y++) {
-        int dark = 0;
+    if (!white) {
+        int inBand = 0;
+        s_statBands = 0;
+        for (int y = STATS_Y0; y <= STATS_Y1; y++) {
+            int core = 0;
+            for (int x = STATS_X0; y < STATS_Y1 && x < STATS_X1; x++) {
+                const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
+                core += (p[0] + p[1] + p[2]) / 3 > STATS_CORE;
+            }
+            if (core >= STATS_ROW_INK && !inBand && s_statBands > 0 &&
+                y - s_statBand[s_statBands - 1][1] <= STATS_BAND_JOIN) {
+                /* a descender under its line */
+                inBand = 1;
+                s_statBands--;
+            } else if (core >= STATS_ROW_INK && !inBand && s_statBands < STATS_BANDS_MAX) {
+                inBand = 1;
+                s_statBand[s_statBands][0] = y;
+            } else if (core < STATS_ROW_INK && inBand) {
+                inBand = 0;
+                s_statBand[s_statBands++][1] = y;
+            }
+        }
+    }
+    int weak = 0, close = 0, minTone = 1 << 30, minGap = 1 << 30;
+    for (int b = 0; b < s_statBands; b++) {
+        int tone = 0, last = -1, run = 0, gap = 0;
         for (int x = STATS_X0; x < STATS_X1; x++) {
-            const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
-            dark += (p[0] + p[1] + p[2]) / 3 < STATS_SHADE;
+            int col = 0;
+            for (int y = s_statBand[b][0]; y < s_statBand[b][1]; y++) {
+                const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
+                const int g = (p[0] + p[1] + p[2]) / 3;
+                tone += white ? g < STATS_DARK : g > STATS_LIGHT;
+                col += abs(p[0] - bg) > STATS_INK || abs(p[1] - bg) > STATS_INK ||
+                       abs(p[2] - bg) > STATS_INK;
+            }
+            if (col) {
+                if (last >= 0 && run > gap) {
+                    gap = run;
+                }
+                last = x;
+                run = 0;
+            } else {
+                run++;
+            }
         }
-        if (dark * STATS_DARK_SHARE < STATS_X1 - STATS_X0) {
-            run = -1;
-            continue;
-        }
-        run = run < 0 ? (int)y : run;
-        if ((int)y - run > y1 - y0) {
-            y0 = run;
-            y1 = (int)y;
-        }
+        weak += tone < STATS_TONE_MIN;
+        close += gap < STATS_GAP_PX;
+        minTone = tone < minTone ? tone : minTone;
+        minGap = gap < minGap ? gap : minGap;
     }
-    if (y0 < 0 || y1 - y0 < 40) {
-        CHECK(0, "%s: the journey's backdrop (rows %d..%d)", what, y0, y1);
-        free(px);
-        return 0;
-    }
-    for (int y = y0; y <= y1; y++) {
-        for (int x = STATS_X0; x < STATS_X1; x++) {
-            const uint8_t *p = &px[((size_t)y * w + (size_t)x) * 4];
-            hist[(p[0] + p[1] + p[2]) / 3]++;
-        }
-    }
-    int level = 0;
-    for (int l = 1; l < 256; l++) {
-        level = hist[l] > hist[level] ? l : level;
-    }
-    long letters = 0, darker = 0, mid = 0;
-    for (int l = 0; l < 256; l++) {
-        letters += l >= level + STATS_LETTER ? hist[l] : 0;
-        darker += l <= level - STATS_DARKER ? hist[l] : 0;
-        mid += l >= level + STATS_MID_LO && l < level + STATS_MID_HI ? hist[l] : 0;
-    }
-    const double ratio = letters > 0 ? (double)mid / (double)letters : 0.0;
-    printf("settings_render: %s: the journey's lines (rows %d..%d): backdrop grey %d, letters %ld, "
-           "between %ld (%.2f), darker than the backdrop %ld\n",
-           what, y0, y1, level, letters, mid, ratio, darker);
-    const int ok = letters >= STATS_LETTERS_MIN && darker == 0 && ratio <= STATS_MID_RATIO;
+    printf("settings_render: %s over %s: %d lines, the faintest %d %s pixels, the nearest label "
+           "and value %d px apart\n",
+           what, white ? "white" : "black", s_statBands, s_statBands ? minTone : 0,
+           white ? "dark" : "light", s_statBands ? minGap : 0);
+    const int ok = s_statBands == lines && weak == 0 && close == 0;
     CHECK(ok,
-          "%s: the journey's lines without the outline: %ld letter pixels (%d and up), %ld "
-          "between them and the backdrop (%.2f of them, %.2f at most), %ld darker than the "
-          "backdrop (grey %d; none)",
-          what, letters, STATS_LETTERS_MIN, mid, ratio, STATS_MID_RATIO, darker, level);
+          "%s over %s: %d lines apart (%d), %d of them with fewer than %d %s pixels (none), %d "
+          "with the label and the value nearer than %d px (none)",
+          what, white ? "white" : "black", s_statBands, lines, weak, STATS_TONE_MIN,
+          white ? "dark" : "light", close, STATS_GAP_PX);
     free(px);
     return ok;
 }
@@ -517,8 +533,20 @@ static void pauseLook(const char *name, const char *lang, int check)
     snap1080(port);
     snprintf(what, sizeof(what), "the pause menu (%s), the cursor on Achievements", lang);
     const float own = check ? pauseHaloCheck(what, 5) : 0.0f;
-    snprintf(what, sizeof(what), "the pause menu (%s)", lang);
-    statsHaloCheck(what);
+    /* the journey's lines over black and over white (name_black,
+       name_white), then the test's backdrop again */
+    {
+        const uint8_t keptBg[3] = {s_bg[0], s_bg[1], s_bg[2]};
+        for (int white = 0; white <= 1; white++) {
+            s_bg[0] = s_bg[1] = s_bg[2] = white ? 255 : 0;
+            snprintf(port, sizeof(port), "%s_%s", name, white ? "white" : "black");
+            snap1080(port);
+            snprintf(what, sizeof(what), "the pause menu's lines (%s)", lang);
+            statsReadCheck(what, white, 7);
+        }
+        memcpy(s_bg, keptBg, 3);
+        frame(0);
+    }
     CHECK(fabsf(game - own) <= PAUSE_HALO_SPREAD,
           "the pause menu (%s): the row under the cursor's halo per letter %.2f on Options, %.2f "
           "on Achievements",

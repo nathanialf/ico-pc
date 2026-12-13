@@ -281,8 +281,8 @@ static UiStrId quitConfirmStr(void)
    stage runs: placePause) */
 static int s_photoRow = -1;
 
-/* The journey's lines on the pause menu's right (pauseStats): a backdrop,
-   then a label and a value row per line, after the Photo mode row in its
+/* The journey's lines on the pause menu's right (pauseStats): a label and
+   a value row per line (s_statBack: the panel they once had, no row now), after the Photo mode row in its
    layout; hidden by default */
 enum {
     STAT_PLAY_TIME,
@@ -3584,34 +3584,40 @@ static void addEntryLayout(int e, int first, int last)
 
 /* --------------------------------------------- the journey's lines */
 
-/* The pause menu's right side: from x 300 to 610, inside the 4:3 picture's
-   free space right of the game's rows (x 40 .. 252) and between its two
-   black bars (field lines 0 .. 35 and 200 .. 230).  One line every
-   STATS_PITCH field lines from STATS_Y, the label left and the value right
-   in a box as tall as the pitch (y units are half field lines): thirteen
-   lines end at field line 197. */
+/* The pause menu's right side: a block that ends at x STATS_RIGHT, the
+   menu's own left margin mirrored (the pause rows' letters start
+   PAUSE_LETTERS_IN into their boxes at x 40), inside the 4:3 picture's free
+   space right of the game's rows and between its two black bars (field
+   lines 0 .. 35 and 200 .. 230), never wider than STATS_W (from x 300).
+   Nothing is drawn behind it: the lines are the menus' own lettering with
+   its outline (the port's full rim), the labels in the menus' dim tone (the
+   colour at half, as a row the cursor is not on) and the values bright.
+   The first line is centred on Options' word (pauseStats), then one line
+   every STATS_PITCH field lines, the label left and the value right in a
+   box as tall as the pitch (y units are half field lines); the play time,
+   the area and the difficulty come first, then STATS_GROUP_GAP more and
+   the counts.  The block is as
+   wide as its widest line (pauseStats), so a label is never far from its
+   value. */
 #define STATS_X 300
-#define STATS_W 310
-#define STATS_Y 41
+#define STATS_RIGHT (640 - 40 - PAUSE_LETTERS_IN)
+#define STATS_W (STATS_RIGHT - STATS_X)
+#define STATS_OPTIONS_MID 5 /* the middle of Options' word under its row's top */
+#define STATS_Y 49          /* with Options at field line 50 */
 #define STATS_PITCH 12
-#define STATS_GAP 10 /* between a label and its value */
-#define STATS_BACK_MARGIN 8
+#define STATS_GROUP_GAP 4
+#define STATS_GAP 14 /* between a label and its value, at least */
+#define STATS_W_MIN 120
 
 static const int kStatLabel[STAT_LINES] = {
     UI_STR_STATS_PLAY_TIME, UI_STR_STATS_DEATHS, UI_STR_STATS_CAPTURES, UI_STR_STATS_SAVES,
     UI_STR_STATS_ENEMIES,   UI_STR_DIFF_LINE,    UI_STR_STATS_AREA};
 
-/* the backdrop, then each line's label and value; returns the last row */
+/* each line's label and value; returns the last row */
 static int buildStats(void)
 {
-    /* the gallery rim's shade: the scene shows through */
-    static const unsigned char kBack[4] = {0, 0, 0, 0x50};
-    s_statBack = lt_ext_add_rect(STATS_X - STATS_BACK_MARGIN, STATS_Y,
-                                 STATS_W + 2 * STATS_BACK_MARGIN, 2 * STATS_PITCH, kBack);
-    int last = s_statBack;
-    if (s_statBack >= 0) {
-        P(s_statBack)->defaultMask = 1;
-    }
+    int last = -1;
+    s_statBack = -1; /* no panel behind the lines */
     for (int i = 0; i < STAT_LINES; i++) {
         const int y = STATS_Y + i * STATS_PITCH;
         s_statLabel[i] =
@@ -3623,9 +3629,9 @@ static int buildStats(void)
             return -1;
         }
         P(s_statLabel[i])->defaultMask = P(s_statValue[i])->defaultMask = 1;
-        /* light letters without the outline: the backdrop sets them off */
-        lt_ext_set_rim(s_statLabel[i], UI_RIM_NONE);
-        lt_ext_set_rim(s_statValue[i], UI_RIM_NONE);
+        /* the menus' lettering with its outline (nothing behind the lines
+           sets them off); the label in the dim tone */
+        lt_ext_set_dim(s_statLabel[i], 1);
         last = s_statValue[i];
     }
     s_statsBuilt = 1;
@@ -3743,8 +3749,32 @@ static void pauseStats(int show)
     } else {
         memset(on, 0, sizeof(on));
     }
+    /* the block's width: the widest line's label, gap and value, so the
+       labels start near their values; the play time measured at its widest
+       digits, so the block does not move as the clock runs */
+    float wide = (float)STATS_W_MIN;
+    for (int i = 0; show && i < STAT_LINES; i++) {
+        if (!on[i]) {
+            continue;
+        }
+        const char *val = i == STAT_PLAY_TIME ? "00:00:00" : text[i];
+        const float lw = kStatLabel[i] ? ui_measure_menu_text(NOTE_SIZE, ui_str(kStatLabel[i])) : 0;
+        const float vw = val[0] ? ui_measure_menu_text(NOTE_SIZE, val) : 0.0f;
+        const float w = lw + vw + (val[0] ? STATS_GAP : 0);
+        wide = w > wide ? w : wide;
+    }
+    const int bw = wide >= (float)STATS_W ? STATS_W : (int)(wide + 0.999f);
+    const int bx = STATS_RIGHT - bw;
+    /* the first line centred on Options' word, wherever the disc's data
+       puts its row (the word's rectangle on the sheet is 20 texels, 10
+       field lines, tall) */
+    const int top = texProperty[ROW_PAUSE_OPTIONS].dispY + STATS_OPTIONS_MID - STATS_PITCH / 2;
+    /* the order shown: where the journey is, then what happened on it */
+    const int kOrder[STAT_LINES] = {STAT_PLAY_TIME, STAT_AREA,  STAT_DIFFICULTY, STAT_DEATHS,
+                                    STAT_CAPTURES,  STAT_SAVES, STAT_ENEMIES};
     int shown = 0;
-    for (int i = 0; i < STAT_LINES; i++) {
+    for (int k = 0; k < STAT_LINES; k++) {
+        const int i = kOrder[k];
         const int vis = on[i];
         LtProperty *l = P(s_statLabel[i]), *v = P(s_statValue[i]);
         l->defaultMask = v->defaultMask = vis ? 0 : 1;
@@ -3753,29 +3783,22 @@ static void pauseStats(int show)
         if (!vis) {
             continue;
         }
-        /* the value at the right; the label's box ends before it, so a long
-           label in another language is set smaller (layout_ext.c's fit)
-           instead of running into the value */
-        const int y = STATS_Y + shown * STATS_PITCH;
+        /* the value at the right, whole; the label's box ends STATS_GAP
+           before it, so a long label in another language is set smaller
+           (layout_ext.c's fit) instead of running into the value */
+        const int y = top + shown * STATS_PITCH + (k >= 3 ? STATS_GROUP_GAP : 0);
         const float vw = text[i][0] ? ui_measure_menu_text(NOTE_SIZE, text[i]) : 0.0f;
-        int lw = STATS_W - (int)(vw + 0.999f) - (text[i][0] ? STATS_GAP : 0);
-        lw = lw < STATS_W / 3 ? STATS_W / 3 : lw;
+        int lw = bw - (int)(vw + 0.999f) - (text[i][0] ? STATS_GAP : 0);
+        lw = lw < bw / 3 ? bw / 3 : lw;
         l->dispY = v->dispY = y;
+        l->dispX = v->dispX = bx;
         l->dispW = lw;
+        v->dispW = bw;
         lt_ext_set_text(s_statValue[i], text[i][0] ? text[i] : " ");
         if (kStatLabel[i]) {
             lt_ext_set_str(s_statLabel[i], kStatLabel[i]);
         }
         shown++;
-    }
-    if (s_statBack >= 0) {
-        LtProperty *b = P(s_statBack);
-        b->defaultMask = shown ? 0 : 1;
-        lt_mask_property(s_statBack, shown ? 0 : 1);
-        /* three field lines over the first line's box and one under the
-           last's: seven lines end at 126, above the lower bar (200) */
-        b->dispY = STATS_Y - 3;
-        b->dispH = 2 * (shown * STATS_PITCH + 4);
     }
 }
 
