@@ -12,6 +12,7 @@
  * rd__mblur_forms_init) into g_rd.fs[RD_FS_FX_MBLUR_GATHER], an entry past
  * the name table's count (rd_internal.h RD_FS_SLOTS). */
 #include "rd_mblur_gather.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -539,6 +540,15 @@ bool rd__mbg_selftest(void)
         stateNote();
         return true; /* not asked here: nothing to check */
     }
+    /* the record (rd_check_record.h): the own case's SCENE and DISPLAY sizes, the blend's form */
+    char ckIn[160];
+    rd__ckr_targets(ckIn, sizeof(ckIn));
+    const int ckRec = rd__ckr_front("mblur gather", ckIn, s_mg.words, sizeof(s_mg.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_mg.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_mg.test == 1;
+    }
     MgCase cases[4] = {
         {"own", 0, 0, 0, 0, 1.0f, 1.0f, 0, 0, 1.0f, 1.0f},
         {"p4xl", 3042, 1440, 816, 448, 3042.0f / 816.0f, 1440.0f / 448.0f, 3040, 1440,
@@ -590,6 +600,9 @@ bool rd__mbg_selftest(void)
     rd__log("mblur gather: self-test at %ux%u (%s) and %s more cases, five bands each: %s",
             own ? cases[0].w : 0u, own ? cases[0].h : 0u,
             own ? "SCENE's own size" : "SCENE not made yet", own ? "three" : "two", s_mg.words);
+    if (s_mg.test == 1 || strncmp(s_mg.words, "failed", 6) == 0) {
+        rd__ckr_keep("mblur gather", ckIn, s_mg.test == 1, "-");
+    }
     stateNote();
     return s_mg.test == 1;
 }

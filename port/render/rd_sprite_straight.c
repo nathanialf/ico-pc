@@ -18,6 +18,7 @@
  * pipelineDesc picks the second for a key with gs.nodual), slots past the
  * name table's count (rd_internal.h RD_FS_SLOTS). */
 #include "rd_sprite_straight.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1800,6 +1801,20 @@ static void selftestOne(int t)
                  missing);
         return;
     }
+    /* the record (rd_check_record.h), one key a test: fixed cases, so the test's entries and the
+       blend's form (the sprite tests' two-pass twins and passes); a verdict taken keeps the
+       modules made above, as a test leaves them */
+    char ckIn[120];
+    snprintf(ckIn, sizeof(ckIn), "the %s entries, %s", kTestWhat[t],
+             g_rd.noDual ? "two-pass blend" : "dual-source blend");
+    const int ckRec =
+        rd__ckr_take("sprite straight", ckIn, s_ss.words[t], sizeof(s_ss.words[t]), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_ss.test[t] = ckRec == RD_CKR_PASSED ? 1 : 2;
+        rd__log("sprite straight: the %s entries: %s (self-test %s)", kTestWhat[t],
+                ckRec == RD_CKR_PASSED ? "on" : "off for the run", s_ss.words[t]);
+        return;
+    }
     const bool sabotage = s_ss.env == 2;
     SsOut o;
     memset(&o, 0, sizeof(o));
@@ -1847,6 +1862,9 @@ static void selftestOne(int t)
             spriteTest(t) ? "sprite_ps"
                           : (t == RD_SSTR_T_FOLD ? "soft_fold_ps" : "blit_ps and blit_tone_ps"),
             s_ss.words[t]);
+    if (s_ss.test[t] == 1 || strncmp(s_ss.words[t], "failed", 6) == 0) {
+        rd__ckr_keep("sprite straight", ckIn, s_ss.test[t] == 1, "-");
+    }
 }
 
 bool rd__sstr_selftest(void)

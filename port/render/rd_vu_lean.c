@@ -17,9 +17,10 @@
 #include <string.h>
 
 #include "rd_vu_lean.h"
-#include "rd_l0_price.h"    /* the rc bench's list 0 price rows */
-#include "rd_bench_pipes.h" /* RD_BENCH_PIPES_FRESH, _CACHED: the diagnosis's */
-#include "rd_check_diag.h"  /* a failed check's passes and pipelines made again */
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
+#include "rd_l0_price.h"     /* the rc bench's list 0 price rows */
+#include "rd_bench_pipes.h"  /* RD_BENCH_PIPES_FRESH, _CACHED: the diagnosis's */
+#include "rd_check_diag.h"   /* a failed check's passes and pipelines made again */
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
@@ -1408,6 +1409,8 @@ static void vlNoDualArm(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b
     }
 }
 
+static bool vlRecorded(int v, const char *was, const char *detail);
+
 void rd__vl_selftest(RdTargetRec *t)
 {
     if (!g_rd.inited || !g_rd.hasDevice || s_vl.state != VL_HELD) {
@@ -1415,6 +1418,16 @@ void rd__vl_selftest(RdTargetRec *t)
     }
     if (t == NULL || !t->color.id || !t->withDepth || t->format != RHI_FMT_RGBA8_UNORM) {
         rd__vl_selftest_skip("no SCENE target with a depth to run it on");
+        return;
+    }
+    /* the record (rd_check_record.h): SCENE's size and scale, the blend's form and every unit its
+       frame draws through before it (rd__ckr_vu_inputs); its detail the entries that drew (the
+       two-pass arm's too, a release candidate's) */
+    char ckIn[400], ckWas[120], ckDetail[96];
+    rd__ckr_vu_inputs(ckIn, sizeof(ckIn));
+    const int ckRec =
+        rd__ckr_take("vu lean", ckIn, ckWas, sizeof(ckWas), ckDetail, sizeof(ckDetail));
+    if (ckRec != RD_CKR_RUN && vlRecorded(ckRec, ckWas, ckDetail)) {
         return;
     }
     const double t0 = rd__now_ms();
@@ -1578,10 +1591,53 @@ void rd__vl_selftest(RdTargetRec *t)
     if (notMade) {
         vlHeldNotRun(words);
     } else {
+        if (pass || strncmp(words, "failed", 6) == 0) {
+            unsigned long ok = 0, nd = 0;
+            for (int i = 0; i < RD_VL_ALL; i++) {
+                ok |= pass && s_vl.entryOk[i] ? 1ul << i : 0ul;
+                nd |= pass && s_vl.entryOkNd[i] ? 1ul << i : 0ul;
+            }
+            snprintf(ckDetail, sizeof(ckDetail), "entries %lx two-pass %lx arm %d", ok, nd,
+                     s_vl.ndArm ? 1 : 0);
+            rd__ckr_keep("vu lean", ckIn, pass, ckDetail);
+        }
         vlVerdict(pass, words);
     }
     free(a);
     free(b);
+}
+
+/* a recorded verdict taken: the state the test leaves (its modules made, the entries that drew;
+   the two-pass arm's verdict where a release candidate's test ran it); false where the record's
+   detail is not read (the test runs) */
+static bool vlRecorded(int v, const char *was, const char *detail)
+{
+    if (v == RD_CKR_FAILED) {
+        vlVerdict(false, was);
+        return true;
+    }
+    unsigned long ok = 0, nd = 0;
+    int arm = 0;
+    if (sscanf(detail, "entries %lx two-pass %lx arm %d", &ok, &nd, &arm) != 3 || ok == 0) {
+        return false;
+    }
+    if (!makeModules() || (g_rd.noDual && !makeNoDual()) || (nd != 0 && !makeNoDual())) {
+        rd__vl_shutdown();
+        return false;
+    }
+    for (int i = 0; i < RD_VL_ALL; i++) {
+        s_vl.entryOk[i] = (ok >> i) & 1ul;
+        s_vl.entryOkNd[i] = (nd >> i) & 1ul;
+    }
+    s_vl.ndArm = arm != 0;
+    if (s_vl.ndArm) {
+        snprintf(s_vl.ndWhy, sizeof(s_vl.ndWhy), "%s (its two-pass arm %s)", was,
+                 nd != 0 ? "passed" : "not passed");
+    }
+    char words[200];
+    snprintf(words, sizeof(words), "%s", was);
+    vlVerdict(true, words);
+    return true;
 }
 
 /* ------------------------------------------------------- the two-way line

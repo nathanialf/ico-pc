@@ -13,8 +13,8 @@
 # on (self-test passed"), every PNG of the pass dump and the picture byte for byte, the passes
 # and draws the same (the copy's aspects change, nothing else), and over the list and the
 # settings at least one depth copy without its stencil (the --stats line: the path ran).
-# Sabotage: B's self-test failed ("depth alone: off for the run (self-test failed"), no copy
-# without its stencil, A's bytes.
+# Sabotage (on the list's first fixture alone): B's self-test failed ("depth alone: off for the
+# run (self-test failed"), no copy without its stencil, A's bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -22,6 +22,11 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+# the sabotage on the list's first fixture alone: the mutation is the unit's start-up check's,
+# refused the same on every frame (each run pays its replays at both settings)
+if(SABOTAGE)
+  list(GET names 0 names)
+endif()
 set(settings p4xl desk2x)
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --repeat 2)
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_FOG_EARLY=1)

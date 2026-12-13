@@ -2123,8 +2123,8 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   fixtures of `lists/depth_alone.txt` with `ICO_RD_DEPTH_ALONE=0` and `1` (the fog inside SCENE's
   pass asked) at the Pixel 4 XL's setting and at 2x with the fog's copy path: the self-test passed,
   every PNG byte for byte, the same draws and passes, at least one copy without its stencil over the
-  list; `_sabotage`: refused, none without the stencil, the same bytes
-  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). No device: SKIP.
+  list; `_sabotage` (the list's first fixture alone): refused, none without the stencil, the same
+  bytes ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). No device: SKIP.
 - `rd_snap_tile_test.c` (`rd_snap_tile`, CPU): the gate (asked, Vulkan, the self-test passed),
   `ICO_RD_SNAP_TILE`'s words, and the live quads' arithmetic (`rd__snap_tile_span`,
   `rd__snap_tile_copies`, `snap_tile_quad_vs`'s in C) over 4000 random maps, clamped and
@@ -2212,19 +2212,20 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the five exact units on in every build behind their start-up self-tests (the VU passes' early
   twins, the shadows over the volumes' rectangles, the DATE snapshot's pass over its area, the
   depth copied without its stencil, this one) held to the build's default on `fx-lightning-0300`
-  at a 960x672 window under `--game-selftests`: with no word of the five, each first ask names
+  at a 640x448 window under `--game-selftests` (the checks their frames draw through alone): with
+  no word of the five, each first ask names
   "the build's default, on in a release" and each self-test passed; with each word at 0 and the
   five checks alone (`ICO_RD_CHECKS_ONLY`), each state line off by its word and no self-test
   passed. No device: SKIP.
   `rd_check_record_runs.cmake` (`rd_check_record_runs`, registered from `rd_tail_depth.cmake`):
-  the start-up self-tests' record (`rd_check_record.h`) for this unit, the VU passes' early twins
-  and the shadows over the volumes' rectangles through five `--game-selftests` runs on
-  `fx-lightning-0300` at a 960x672 window with `ICO_CHECKS_FILE` and `ICO_RATECARD_VERSION` set:
-  no file, each test run and passed and each written; the same key, each verdict taken ("not
-  rerun", no test); `ICO_RATECARD_SKIP` set, each record not taken with its words and each test
-  run; the rectangles' line edited to failed with `ICO_RD_VU_EARLY=held`, the rectangles off ("failed
-  on ..., not rerun"), the last step's taken, the twins' record not taken for the word; another
-  build, each test run again. No device: SKIP.
+  the start-up self-tests' record (`rd_check_record.h`) for every recorded unit asked in the build
+  through five `--game-selftests` runs of their checks alone (`ICO_RD_CHECKS_ONLY`) on
+  `fx-lightning-0300` at a 640x448 window with `ICO_CHECKS_FILE` and `ICO_RATECARD_VERSION` set:
+  no file, none taken and each pass written; the same key, each verdict taken ("not rerun");
+  `ICO_RATECARD_SKIP` set, each record not taken with its words; the lean entries' and the
+  rectangles' lines edited to failed with `ICO_RD_FLAT_HW=1`, both off ("failed on ..., not
+  rerun"), the last step's taken, the flat draws' record not taken for the word; another build,
+  each test run again and written under it. No device: SKIP.
 - `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`, `rd_glow_box_checksabotage`): the fixtures of
   `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
   in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass

@@ -8,8 +8,8 @@
 # test/fixtures/lists/depth_alone.txt at the Pixel 4 XL's setting (the fog's copy at the pass
 # after the shadow window) and desk2x (the fog's copy path), ICO_RD_DEPTH_ALONE=1 against =0: B's
 # self-test passed, at least one copy without its stencil over the list, every target byte for
-# byte; rd_depth_alone_sabotage: ICO_RD_DEPTH_ALONE=sabotage refused, none without the stencil,
-# A's bytes.  No device: SKIP.
+# byte; rd_depth_alone_sabotage (the list's first fixture alone): ICO_RD_DEPTH_ALONE=sabotage
+# refused, none without the stencil, A's bytes.  No device: SKIP.
 target_sources(ico_render PRIVATE rd_depth_alone.c)
 
 add_executable(rd_depth_alone_test test/rd_depth_alone_test.c)

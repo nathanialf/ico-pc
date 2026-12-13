@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "rd_flat_hw.h"
+#include "rd_check_record.h"   /* the self-test's verdict kept between starts */
 #include "rd_reduce_hw.h"      /* RD_REDUCE_HW_HELD */
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
@@ -982,6 +983,15 @@ bool rd__flat_hw_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_fh.test = 2;
+    /* the record (rd_check_record.h): fixed cases, so the blend's form alone (its passes and
+       its module); the depth's read back is the device's, in the key */
+    const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
+    const int ckRec = rd__ckr_front("flat", ckIn, s_fh.words, sizeof(s_fh.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_fh.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_fh.test == 1;
+    }
     static const FhCase cases[3] = {
         {"p4xl", 3040, 1440, 816, 448},
         {"pixel", 2366, 1080, 842, 448},
@@ -1035,6 +1045,9 @@ bool rd__flat_hw_selftest(void)
                     "written); the flat entry stays off, the one-pass blend kept (the blend "
                     "self-test judges the game's draws)");
         }
+    }
+    if (s_fh.test == 1 || strncmp(s_fh.words, "failed", 6) == 0) {
+        rd__ckr_keep("flat", ckIn, s_fh.test == 1, "-");
     }
     stateNote();
     return s_fh.test == 1;

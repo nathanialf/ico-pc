@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "rd_vu_pm.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 #include "rd_internal.h"
 #include "rd_vu_early.h" /* the s, a and b forms' early twins */
 #include "rd_mesh.h"
@@ -1260,6 +1261,8 @@ static void vpmUndrawn(const VpmRun *r, char *out, size_t cap)
     }
 }
 
+static bool vpmRecorded(int v, const char *was, const char *detail);
+
 void rd__vpm_selftest(RdTargetRec *t)
 {
     if (!g_rd.inited || !g_rd.hasDevice || s_vpm.state != VPM_HELD) {
@@ -1267,6 +1270,14 @@ void rd__vpm_selftest(RdTargetRec *t)
     }
     if (t == NULL || !t->color.id || !t->withDepth || t->format != RHI_FMT_RGBA8_UNORM) {
         rd__vpm_selftest_skip("no SCENE target with a depth to run it on");
+        return;
+    }
+    /* the record (rd_check_record.h): SCENE's size and scale, the blend's form and every unit its
+       frame draws through before it (rd__ckr_vu_inputs); its detail the entries that drew */
+    char ckIn[400], ckWas[120], ckDetail[64];
+    rd__ckr_vu_inputs(ckIn, sizeof(ckIn));
+    const int ckRec = rd__ckr_take("vu pm", ckIn, ckWas, sizeof(ckWas), ckDetail, sizeof(ckDetail));
+    if (ckRec != RD_CKR_RUN && vpmRecorded(ckRec, ckWas, ckDetail)) {
         return;
     }
     const double t0 = rd__now_ms();
@@ -1393,5 +1404,36 @@ void rd__vpm_selftest(RdTargetRec *t)
         vpmHeldNotRun(words);
         return;
     }
+    if (pass || strncmp(words, "failed", 6) == 0) {
+        unsigned long ok = 0;
+        for (int i = 0; i < RD_VPM_ENTRIES; i++) {
+            ok |= pass && s_vpm.entryOk[i] ? 1ul << i : 0ul;
+        }
+        snprintf(ckDetail, sizeof(ckDetail), "entries %lx", ok);
+        rd__ckr_keep("vu pm", ckIn, pass, ckDetail);
+    }
     vpmVerdict(pass, words);
+}
+
+/* a recorded verdict taken: the state the test leaves (its modules made, the entries that
+   drew); false where the record's detail is not read (the test runs) */
+static bool vpmRecorded(int v, const char *was, const char *detail)
+{
+    if (v == RD_CKR_FAILED) {
+        vpmVerdict(false, was);
+        return true;
+    }
+    unsigned long ok = 0;
+    if (sscanf(detail, "entries %lx", &ok) != 1 || ok == 0) {
+        return false;
+    }
+    if (!makeModules()) {
+        rd__vpm_shutdown();
+        return false;
+    }
+    for (int i = 0; i < RD_VPM_ENTRIES; i++) {
+        s_vpm.entryOk[i] = (ok >> i) & 1ul;
+    }
+    vpmVerdict(true, was);
+    return true;
 }

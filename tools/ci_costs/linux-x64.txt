@@ -545,7 +545,7 @@ rd_debug_vk11 28.01
 rd_debug_vk11s 21.25
 rd_depth_alone 0.10  # estimate: PASS6, never run: a CPU test of the gate and the words
 rd_depth_alone_ab 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_depth_alone_sabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_depth_alone_sabotage 105.66  # estimate: 111.7 s locally (lavapipe, the validation layer, -j1: four rd_replay_tool runs with --pass-dump on the list's first fixture) x this table's ratio on rd_fog_ztest_default (3.50 / 3.7 s)
 rd_diag_notes 0.00  # estimate: 0.0 s local (merge-wt_DIAG6-20261121T075234Z.lvp.log) x 1.39
 rd_display_change 3.08
 rd_display_change_2x 3.36
@@ -1136,9 +1136,9 @@ rd_l11_pass 8.38  # estimate: rd_store_plan's shape (rd_init, a self-test, 12 re
 rd_l11_pass_sabotage 8.38  # estimate: as rd_l11_pass
 rd_tail_depth_ab 182.45  # estimate: the local lavapipe run's 107.22 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1353.62
 rd_tail_depth_sabotage 85.92  # estimate: the local lavapipe run's 50.49 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 602.70
-rd_release_on_default 17.97  # estimate: about 19 s locally (lavapipe, the validation layer, -j1): the zero arm and a run equal to the default arm's (the five words asked by hand, 13.8 s) on a release build without this change, x this table's ratio on rd_fog_ztest_default (3.50 / 3.7 s)
+rd_release_on_default 7.19  # estimate: 7.6 s locally (lavapipe, the validation layer, -j1: two rd_replay_tool runs at 640x448, the default arm with the checks its units draw through alone) x this table's ratio on rd_fog_ztest_default (3.50 / 3.7 s)
 rd_check_record 0.01  # estimate: rd_ratecard_rule's line (a CPU test of the same size)
-rd_check_record_runs 72.08  # estimate: 76.2 s locally (lavapipe, the validation layer, -j1: five rd_replay_tool runs) x this table's ratio on rd_fog_ztest_default (3.50 / 3.7 s)
+rd_check_record_runs 29.32  # estimate: 31.0 s locally (lavapipe, the validation layer, -j1: five rd_replay_tool runs of the recorded units' checks alone at 640x448) x this table's ratio on rd_fog_ztest_default (3.50 / 3.7 s)
 rd_tex 119.46  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
 rd_tex_gl 7.74
 rd_tex_gles 7.74  # estimate: rd_tex_gl's line: its OpenGL ES twin (4.2 s local cold, 1.6 s warm), not yet in CI
@@ -1189,8 +1189,8 @@ rd_vu_compact_ab_pixel 193.49  # estimate: its linux-x64-window time 148.84 x 1.
 rd_vu_compact_play 40.12  # estimate: 15.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_early 0.50  # estimate: VOL7, never run: a CPU table and one file read
 rd_vu_early_ab 553.66  # estimate: 207.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_vu_early_sabotage 540.79
-rd_vu_early_selftest 738.21  # estimate: 276.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_early_sabotage 58.74  # estimate: 62.1 s locally (lavapipe, the validation layer, -j1: four rd_replay_tool runs on the list's first fixture, two with --game-selftests and the twins' check alone) x this table's ratio on rd_fog_ztest_default (3.50 / 3.7 s)
+rd_vu_early_selftest 46.92  # estimate: 49.6 s locally (lavapipe, the validation layer, -j1: four rd_replay_tool runs on the list's first fixture, two with --game-selftests and the twins' check alone) x this table's ratio on rd_fog_ztest_default (3.50 / 3.7 s)
 rd_vu_flat0 0.01
 rd_gles_plan 0.01  # estimate: a CPU unit test like rd_vu_flat0 (0.03 s local, standalone gcc build), not yet in CI
 rd_vu_flat0_ab 832.15  # estimate: 250.51 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
