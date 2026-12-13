@@ -2089,7 +2089,13 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   its end), and `START_EVENT_GAME_NEXT` once a screen when every planned segment before the game's
   is over (ended, skipped, or counted to its total: desktop at the pipeline set's last step,
   Android when "Starting the game" begins), drawn yet or not (the start-up music's fade out,
-  [AUDIO.md](AUDIO.md#the-start-up-screens-music)).
+  [AUDIO.md](AUDIO.md#the-start-up-screens-music)), and `START_EVENT_PROGRESS` at each segment's
+  progress and end while the screen is open (the main thread between two pieces of the start's
+  work: the music writes its setting there).
+- **A picture asked for from any thread.** `start_screen_request_redraw` raises an atomic
+  generation, `start_screen_redraw_generation` reads it: a drawer's rule draws as soon as it can
+  when the generation differs from the one it drew last. The music's toggle asks for one from the
+  event filter's thread (on Android the UI thread, while the main thread may be busy for seconds).
 - **The music's symbol.** A speaker in the top-right box, only in the start's form and only while
   the start-up music can play there (a disc known, sound on: [AUDIO.md](AUDIO.md#the-start-up-screens-music)):
   On, the body and the cone with two sound arcs; Off, the body and the cone with a slash from the

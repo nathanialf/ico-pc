@@ -37,7 +37,9 @@
  *             segment before the game's is over: desktop at the pipeline
  *             set's last step (not before), Android at "Starting the game"
  *             (not at the pipelines' or the data's progress), a lazy start
- *             at the self-tests' end after the pipelines' skip
+ *             at the self-tests' end after the pipelines' skip; a progress
+ *             event at each progress and end; the redraw generation up by
+ *             one a request
  *   symbol    the music's speaker (start_symbol_rects): at 4:3, 16:9, 20:9,
  *             portrait and with insets, the On and Off pictures each inside
  *             the symbol box, lit cells differing (On's arcs at the right,
@@ -389,13 +391,13 @@ static void testPicture(void)
     CHECK(start_screen_picture(&g2) == NULL && g2 != g1);
 }
 
-static int s_events[4];
+static int s_events[5];
 
 static void listener(int event, int mode, void *user)
 {
     (void)mode;
     (void)user;
-    if (event >= 1 && event <= 3) {
+    if (event >= 1 && event <= 4) {
         s_events[event]++;
     }
 }
@@ -613,6 +615,19 @@ static void testGameNext(void)
     CHECK(s_events[START_EVENT_GAME_NEXT] == 0);
     start_screen_progress(s, START_SEG_GAME, 0, 0, MS(60));
     CHECK(s_events[START_EVENT_GAME_NEXT] == 1);
+
+    /* progress events: one at each progress and end */
+    s_events[START_EVENT_PROGRESS] = 0;
+    start_screen_progress(s, START_SEG_GAME, 1, 0, MS(70));
+    start_screen_end(s, START_SEG_GAME, MS(80));
+    CHECK(s_events[START_EVENT_PROGRESS] == 2);
+    /* the redraw generation: up by one a request, any thread */
+    {
+        const unsigned g = start_screen_redraw_generation();
+
+        start_screen_request_redraw();
+        CHECK(start_screen_redraw_generation() == g + 1u);
+    }
 
     /* a lazy start: the pipelines skipped first, the self-tests after */
     s_events[START_EVENT_GAME_NEXT] = 0;

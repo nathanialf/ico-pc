@@ -117,12 +117,15 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # start_music_host_test: the start-up screen's music, the program's
     # side (port/platform/start_music_host.c) over SDL's events and threads
     # with a fake output and a synthetic track: the delay and fades, the
-    # toggle's events taken and the rest left, the release's order (a cut of
-    # START_MUSIC_CUT_MS, the stream closed, then the audio subsystem down,
-    # before it returns), the fade out at the screen's game-next event,
-    # nothing started after it, the window closing while it plays, no disc,
-    # a failing open and a read failing mid-stream (tried once), the setting
-    # Off.  About 7.5 s (the real delay, four times)
+    # toggle's events taken and the rest left, the release without waiting
+    # (the worker's cut of START_MUSIC_CUT_MS, its flush and close, the
+    # audio subsystem down only once it is joined), the fade out at the
+    # screen's game-next event, the toggle with no main thread call (off,
+    # on, on from Off, the setting written once later), nothing started
+    # after the event, the window closing while it plays, no disc, a failing
+    # open and a read failing mid-stream (tried once), the setting Off; the
+    # fake output holds its last frames back until a flush, as SDL's
+    # resampling stream does.  About 12 s (the real delay, six times)
     add_executable(start_music_host_test "${CMAKE_SOURCE_DIR}/port/platform/test/start_music_host_test.c"
                    "${CMAKE_SOURCE_DIR}/port/platform/start_music_host.c" start_music.c)
     target_include_directories(start_music_host_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")

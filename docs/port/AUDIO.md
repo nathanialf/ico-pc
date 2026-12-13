@@ -626,10 +626,25 @@ sound path does not run yet, so the screen's music is a player of its own
   `[audio] device`'s device or the default), opened when the fade in starts and closed once the
   fade out has played, about 60 ms queued ahead (`START_MUSIC_QUEUE_MS`), the gain applied as each
   chunk is queued for the time it will play. The level is 25 % of full scale (`START_MUSIC_LEVEL`)
-  times Master volume times Music volume.
+  times Master volume times Music volume. When the last sound is put (a fade's end, a cut), the
+  stream is flushed (`SDL_FlushAudioStream`) and closed once its queue is empty or
+  `START_MUSIC_DRAIN_SLACK_MS` (30 ms) after the queue's length has played: a stream resampling to
+  the device's rate (the disc's 44042 Hz to a phone's 48 kHz) holds its last few frames back and
+  never empties on its own (SDL 3's dummy driver here: 28 bytes stay queued for good). The worker
+  runs at normal priority and stays for the whole screen, also while the music is off.
 - **The toggle.** The symbol at the screen's top right: a tap or click inside its hit rectangle,
   any gamepad button or the M key turns the music off (a 300 ms fade out, then the stream closed)
-  or on again (a fade in, no second delay), and writes `[audio] start_music` at once
+  or on again (a fade in, no second delay). Nothing of it waits for the main thread, which spends
+  seconds at a time in the start's own work: the event filter runs on the thread that adds the
+  event (SDL 3's `SDL_PushEvent` calls it before queueing; on Android a tap, a key and a pad button
+  are added on the UI thread, `SDL_android.c` `onNativeTouch`, `onNativeKeyDown`,
+  `onNativePadDown`), flips the setting the symbol shows (an atomic), wakes the worker, which
+  starts the fade within its queue's 60 ms (or opens the stream, when the music was off), and asks
+  the drawers for a picture (`start_screen_request_redraw`). `[audio] start_music` is written on
+  the main thread at its next call (a draw, a segment's progress, the game's start next, the
+  release, the window's close), once, with the last value: the config is not thread-safe and a
+  write may wait for the storage. A start killed before any of those keeps the old value.
+  On desktop SDL makes the events on the main thread, so there they wait for it
   (Options > Audio > Music while the game prepares changes the same key). The events go through an
   SDL event filter from the screen's first draw to the release, which takes exactly these while
   the symbol shows (a mouse press inside not made from a touch and its release; a touch inside not
@@ -652,21 +667,24 @@ sound path does not run yet, so the screen's music is a player of its own
     the worker closes its stream once the fade has played (`faded out: the game's start is next`)
     and ends on its own.
   - *The release*, `start_music_release_for_game` (`port/platform/host_loop.c`, right before the
-    game's `ico_audio_host_init`; also the screen's hidden event), joins the worker, gives back
-    the disc's mount (`ico_early_disc_release`), quits SDL's audio subsystem and removes the filter before it returns. When the fade
-    has played, that is all it does. When the game's audio is reached first, the music is cut: the
-    stream's queue is dropped (`SDL_ClearAudioStream`) and its first `START_MUSIC_CUT_MS` (5 ms)
-    put back ramped to silence, so the sound goes on from where the device is and stops within
-    those milliseconds, and the release waits only for that. A worker still blocked after
-    `START_MUSIC_RELEASE_WAIT_MS` (100 ms: a disc read or a device open that does not return) is
-    left behind, silent, logged, with SDL's audio left up under its stream.
+    game's `ico_audio_host_init`), waits for nothing: it removes the filter, closes the pads and
+    writes the setting; a worker that has ended is joined there, its mount given back
+    (`ico_early_disc_release`) and SDL's audio subsystem quit. When the game's audio is reached
+    with the music still sounding, the worker cuts it: the stream's queue is dropped
+    (`SDL_ClearAudioStream`) and its first `START_MUSIC_CUT_MS` (5 ms) put back ramped to silence,
+    so the sound goes on from where the device is and stops within those milliseconds; the worker
+    then closes its stream and ends on its own while the game opens its device (SDL 3 opens each
+    stream as a logical device of its own). A worker still ending is joined at the screen's hidden
+    event (the game's first frame) or the window's close, both on the main thread, so no thread is
+    left behind and SDL's audio is never quit under a stream.
   - Before the screen's first draw the event leaves the screen silent, and once it has come nothing
     starts the music any more (a disc named or a first draw only after it: no worker, no filter, no
     pads, SDL's audio not brought up). A start fast enough to end before the music's 1 s delay
     plays nothing.
   - *A start stopped* during the screen (Back, a close): the window's close
     (`start_music_host_end`, before SDL quits) releases the music as for the game, with the stop
-    line `the start was stopped`. How long the steps between the event and the
+    line `the start was stopped`, and joins the worker there: a wait for its last disc read or put
+    at most (it looks at its stop between chunks), needed since SDL quits right after. How long the steps between the event and the
     game's audio take is not measured here; the release's line gives it on each start.
 
 Lines: `audio: start-up music: <path> (adpcmFile row <row> of <disc id>), <rate> Hz, <n> channels,
@@ -679,18 +697,24 @@ file's name is the disc's); `audio: start-up music turned off (the M key); kept 
 `turned off`, `no disc: none was
 known before the game started`, `read error: ...` (the disc's mount, the record, the file or a
 read) or `no audio device`; and `audio: start-up music: released in <ms> ms (<how>)` from every
-release, how being `silent already`, `its stream closing, silent already`, `the music still
-sounding, cut short` or `its reader left behind`. A read error is not tried again in that start
+release, how being `silent already, its reader joined`, `the music still sounding: cut over 5 ms
+by its reader, ...` or `silent, its reader ...; joined at the first frame`; and `audio: start-up
+music: fading out over 300 ms (the game's start is next)` at that event when it sounds. A read error is not tried again in that start
 (nor after a toggle): one stop line, silence, and at most the data layer's own line for the read
 that failed (for example the image reader's `iso9660: the CHD's block <n> cannot be read`).
 Tests: `start_music` (synthetic streams: the record, the decode, the loop seam, a blank tail, a read
 error, the level, the state, the ending and the cut; the release's place in `host_loop.c`) and
 `start_music_host` (the program's side over SDL's events with a fake output: the delay, the fades,
-the events taken and left, the release while it plays (the cut: dropped once, 240 frames at 48 kHz
-from the playing level to near 0, back within 50 ms), the game's start next (the stream closed
-after the fade, the release after it under 20 ms), nothing started after that event, the window
-closing while it plays, one mount for two workers, no disc, a read error and a read failing while it
-plays (the source opened once, one stop line), the setting off).
+the events taken and left, the release while it plays (back within 20 ms, the cut played by the
+worker: dropped once, 240 frames at 48 kHz from the playing level to near 0, the stream closed
+within the ramp and the slack, SDL's audio down only once the worker is joined), the game's start
+next (the stream closed after the fade, the release after it under 20 ms), all with a fake that
+holds the last 7 frames back until a flush as SDL's resampling stream does; the toggle with no main
+thread call at all (off: half the level within the queue and the fade, the stream closed; on: the
+stream open again within 100 ms; the setting written once, at the next main thread call, with the
+last value), on from Off with no main thread, nothing started after that event, the window closing
+while it plays (the worker joined), one mount for the screen, no disc, a read error and a read
+failing while it plays (the source opened once, one stop line), the setting off).
 
 ## Mixing and volume
 

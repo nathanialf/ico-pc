@@ -196,7 +196,11 @@ void start_screen_set_change_open(int open);
 typedef enum StartEvent {
     START_EVENT_SHOWN = 1,
     START_EVENT_HIDDEN = 2,
-    START_EVENT_GAME_NEXT = 3
+    START_EVENT_GAME_NEXT = 3,
+    /* a segment's progress or end (start_screen_progress, _end): the main
+       thread is between two pieces of the start's work (the music writes
+       its setting there, between the draws) */
+    START_EVENT_PROGRESS = 4
 } StartEvent;
 
 typedef void (*StartListenerFn)(int event, int mode, void *user);
@@ -336,7 +340,10 @@ typedef struct StartSymbol {
 typedef void (*StartSymbolFn)(StartSymbol *out, void *user);
 /* the symbol's source (NULL: none).  Main thread. */
 void start_screen_set_symbol_source(StartSymbolFn fn, void *user);
-/* the symbol for this draw (zeroed: not shown).  Main thread. */
+/* the symbol for this draw (zeroed: not shown).  Any thread with the
+   music's source (start_music_host.c: its On/Off and toggle time are
+   atomics the event filter sets; its own polling only when called on the
+   main thread). */
 void start_screen_symbol(StartSymbol *out);
 /* the brightness ms after a toggle (START_SYMBOL_DIM after
    START_SYMBOL_BRIGHT_MS, full at 0; a negative time: dim) */
@@ -414,6 +421,15 @@ typedef struct StartFade {
    or replacing a picture shown whole, shows at once.  A drawer that has no
    clock passes nowNs 0: no fade. */
 double start_screen_fade(StartFade *f, int havePic, uint32_t gen, uint64_t nowNs);
+
+/* --- a picture asked for from any thread ------------------------------------ */
+/* Something on the screen changed outside the drawers' own state (the
+   music's symbol toggled on the event filter's thread, which may be
+   Android's UI thread while the main thread is busy): the generation goes
+   up.  A drawer's rule draws as soon as it can when the generation differs
+   from the one it drew last (start_screen_redraw_generation at its draw).
+   Both any thread (an atomic). */
+unsigned start_screen_redraw_generation(void);
 
 #ifdef __cplusplus
 }
