@@ -36,7 +36,11 @@
  *
  * Last: a popup on the presentation overlay of a 1920 x 1080
  * Original present: at the 4:3 picture's right, text pixels in the panel,
- * nothing changed outside it (ui_test_popup.png, the panel's crop).
+ * nothing changed outside it (ui_test_popup.png, the panel's crop); and the
+ * Frame rate counter's text on a 2560 x 1440 one over light grey, in each
+ * form (ui_fps.h): light letters in both, pixels darker than the grey
+ * around them with the menu outline and none plain (ui_test_fps_plain.png,
+ * ui_test_fps_outline.png).
  *
  * Exit 0, 1 on a mismatch, 77 when there is no device (after the CPU checks).
  */
@@ -67,6 +71,7 @@
 #include "sheet_ref.h"
 #include "popup.h"
 #include "strings.h"
+#include "ui_fps.h" /* the frame rate counter's text in its two forms */
 #include "ui_internal.h"
 
 static int failures;
@@ -1142,6 +1147,94 @@ static void testPopupPixels(void)
     free(plain);
     free(pop);
     ui_popup_reset();
+}
+
+/* The Frame rate counter's text on the device (ui_fps.h ui_fps_text_draw):
+   "59 fps" alone on the presentation overlay of a 2560 x 1440 Original
+   present (the Pixel 4 XL's height: the menus' strip at 3x, drawn by
+   font_sheet_ps, not baked) over a light grey picture, once in each form */
+static int s_fpsForm;
+
+static void fpsOverlay(const RdOverlayCtx *ctx, void *user)
+{
+    (void)user;
+    ui_begin_overlay(ctx);
+    ui_fps_text_draw(40.0f, 40.0f, 24.0f, "59 fps", s_fpsForm);
+    ui_end_overlay();
+}
+
+static bool fpsPresent(int outlined, uint8_t *dst)
+{
+    RdSettings st;
+    memset(&st, 0, sizeof(st));
+    st.preset = RD_PRESET_ORIGINAL;
+    st.outputWidth = 2560;
+    st.outputHeight = 1440;
+    if (!rd_init(512, 512, &st, NULL)) {
+        return false;
+    }
+    ui_font_forget_textures();
+    s_fpsForm = outlined;
+    rd_set_present_overlay(fpsOverlay, NULL);
+    static const uint8_t grey[4] = {150, 150, 150, 0x80};
+    rd_begin_frame();
+    rd_select_list(0);
+    rd_clear_target(rd_target(RD_TARGET_DISPLAY), grey, 0, 0);
+    rd_end_frame(0);
+    uint32_t w = 0, h = 0;
+    const bool ok = rd_read_presented(dst, &w, &h) && w == 2560 && h == 1440;
+    CHECK(ok, "fps counter: the presented output (%s)", outlined ? "outlined" : "plain");
+    rd_set_present_overlay(NULL, NULL);
+    CHECK(rhi_vk_validation_error_count() == 0, "fps counter: %u validation errors",
+          rhi_vk_validation_error_count());
+    ui_font_shutdown();
+    rd_shutdown();
+    return ok;
+}
+
+/* in the 4:3 picture (the grey's box), the pixels darker and lighter than
+   the grey by more than 24 levels on every channel */
+static void fpsCount(const uint8_t *px, const RdOverlayCtx *c, int *dark, int *light)
+{
+    const uint8_t *bg = &px[((size_t)(c->box.y + (int)c->box.h - 4) * 2560 +
+                             (size_t)(c->box.x + (int)c->box.w / 2)) *
+                            4];
+    *dark = *light = 0;
+    for (int y = c->box.y; y < c->box.y + (int)c->box.h; y++) {
+        for (int x = c->box.x; x < c->box.x + (int)c->box.w; x++) {
+            const uint8_t *p = &px[((size_t)y * 2560 + (size_t)x) * 4];
+            *dark += p[0] + 24 < bg[0] && p[1] + 24 < bg[1] && p[2] + 24 < bg[2];
+            *light += p[0] > bg[0] + 24 && p[1] > bg[1] + 24 && p[2] > bg[2] + 24;
+        }
+    }
+}
+
+static void testFpsCounterPixels(void)
+{
+    const size_t n = (size_t)2560 * 1440 * 4;
+    uint8_t *plain = malloc(n), *outl = malloc(n);
+    if (!plain || !outl || !fpsPresent(0, plain) || !fpsPresent(1, outl)) {
+        CHECK(0, "fps counter: the presents");
+        free(plain);
+        free(outl);
+        return;
+    }
+    const RdOverlayCtx c = ovCtx(2560, 1440, 4.0f / 3.0f);
+    int pd = 0, pl = 0, od = 0, ol = 0;
+    fpsCount(plain, &c, &pd, &pl);
+    fpsCount(outl, &c, &od, &ol);
+    printf("ui_test: fps counter at 2560 x 1440: plain %d light, %d dark pixels; with the menu "
+           "outline %d light, %d dark\n",
+           pl, pd, ol, od);
+    CHECK(pl > 300 && pd == 0, "fps counter, plain: %d light pixels, %d dark (want none)", pl, pd);
+    CHECK(ol > 300 && od > 300,
+          "fps counter, outlined: %d light pixels, %d dark around them (want both)", ol, od);
+    /* for the eye: the counter's corner of each */
+    const size_t at = ((size_t)c.box.y * 2560 + (size_t)c.box.x) * 4;
+    rd_write_png("ui_test_fps_plain.png", plain + at, 480, 200, 2560 * 4, 0);
+    rd_write_png("ui_test_fps_outline.png", outl + at, 480, 200, 2560 * 4, 0);
+    free(plain);
+    free(outl);
 }
 
 /* --------------------------------------------------------------- pixels */
@@ -2290,6 +2383,7 @@ int main(int argc, char **argv)
     ui_font_shutdown();
     rd_shutdown();
     testPopupPixels();
+    testFpsCounterPixels();
     if (failures) {
         printf("ui_test: %d failures\n", failures);
         return 1;

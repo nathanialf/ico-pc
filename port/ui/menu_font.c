@@ -88,6 +88,11 @@ _Static_assert(MF_ORIGIN >= MF_GAP_X && MF_ORIGIN >= MF_GAP_Y && MF_ORIGIN % MF_
    band round white letters: kWhiteInk) */
 enum { MF_LIGHT = 0, MF_FAINT = 1, MF_PLAIN = 2, MF_WHITE = 3, MF_CLASSES };
 
+/* the classes whose pages s_mf holds (its size and layout are v0.12.4's,
+   which the Android save states point into); the white class's pages are
+   s_mfWhite's, at the end of the file (mfPage) */
+enum { MF_OLD_CLASSES = MF_WHITE };
+
 /* The light ink per language (UiLang order: EN FR DE IT ES): rimOn,
    rimLevel, fillLevel, dither.  The one table to retune.
 
@@ -224,7 +229,7 @@ typedef struct MfStrip {
 } MfStrip;
 
 static struct {
-    MfPage pages[MF_CLASSES][MF_PAGES];
+    MfPage pages[MF_OLD_CLASSES][MF_PAGES]; /* the white class's: s_mfWhite (mfPage) */
     MfStrip strips[MF_STRIPS];
     int lightLang; /* the language the light pages are styled for; -1 none */
     int warnedFull;
@@ -233,6 +238,9 @@ static struct {
     int hasLast;
     UiMenuStrip last;
 } s_mf = {.lightLang = -1};
+
+/* class cls's page (s_mf's, or s_mfWhite's for the white class) */
+static MfPage *mfPage(int cls, int page);
 
 const UiSheetInk *ui_menu_sheet_ink(int lang)
 {
@@ -732,7 +740,7 @@ int ui_menu_font_is_page(uint32_t tex)
 {
     for (int c = 0; tex && c < MF_CLASSES; c++) {
         for (int p = 0; p < MF_PAGES; p++) {
-            if (s_mf.pages[c][p].tex == tex) {
+            if (mfPage(c, p)->tex == tex) {
                 return 1;
             }
         }
@@ -742,17 +750,16 @@ int ui_menu_font_is_page(uint32_t tex)
 
 const uint8_t *ui_menu_font_page(int cls, int page, int *w, int *h)
 {
-    if (cls < 0 || cls >= MF_CLASSES || page < 0 || page >= MF_PAGES ||
-        !s_mf.pages[cls][page].cov) {
+    if (cls < 0 || cls >= MF_CLASSES || page < 0 || page >= MF_PAGES || !mfPage(cls, page)->cov) {
         return NULL;
     }
     if (w) {
-        *w = s_mf.pages[cls][page].w;
+        *w = mfPage(cls, page)->w;
     }
     if (h) {
-        *h = s_mf.pages[cls][page].h;
+        *h = mfPage(cls, page)->h;
     }
-    return s_mf.pages[cls][page].cov;
+    return mfPage(cls, page)->cov;
 }
 
 int ui_menu_font_strip_count(void)
@@ -880,14 +887,14 @@ static void mfShutdown(void)
 {
     for (int c = 0; c < MF_CLASSES; c++) {
         for (int p = 0; p < MF_PAGES; p++) {
-            destroyTex(&s_mf.pages[c][p]);
-            free(s_mf.pages[c][p].cov);
+            destroyTex(mfPage(c, p));
+            free(mfPage(c, p)->cov);
+            memset(mfPage(c, p), 0, sizeof(MfPage));
         }
     }
     for (int i = 0; i < MF_STRIPS; i++) {
         freeStrip(&s_mf.strips[i]);
     }
-    memset(s_mf.pages, 0, sizeof(s_mf.pages));
     s_mf.lightLang = -1;
     s_mf.warnedFull = 0;
     s_mf.hasLast = 0;
@@ -899,7 +906,7 @@ static void mfForget(void)
 {
     for (int c = 0; c < MF_CLASSES; c++) {
         for (int p = 0; p < MF_PAGES; p++) {
-            s_mf.pages[c][p].tex = 0;
+            mfPage(c, p)->tex = 0;
         }
     }
     s_mf.lightLang = -1;
@@ -916,7 +923,7 @@ static int evictable(const MfPage *p, uint32_t now)
    destroyed (made again, whole, at its next draw) */
 static void resetPage(int cls, int page)
 {
-    MfPage *p = &s_mf.pages[cls][page];
+    MfPage *p = mfPage(cls, page);
     for (int i = 0; i < MF_STRIPS; i++) {
         MfStrip *s = &s_mf.strips[i];
         if (s->used && s->cls == cls && s->page == page) {
@@ -933,7 +940,7 @@ static void resetPage(int cls, int page)
 /* a page's coverage gone too: the slot free for a page of any scale */
 static void dropPage(int cls, int page)
 {
-    MfPage *p = &s_mf.pages[cls][page];
+    MfPage *p = mfPage(cls, page);
     resetPage(cls, page);
     free(p->cov);
     memset(p, 0, sizeof(*p));
@@ -1028,7 +1035,7 @@ static int shelfFit(MfPage *p, int w, int h, int *x, int *y, int *shelf)
    shelf is the last one with strips. */
 static void reclaimShelf(int cls, int page, int i)
 {
-    MfPage *p = &s_mf.pages[cls][page];
+    MfPage *p = mfPage(cls, page);
     MfShelf *b = &p->shelves[i];
     const int sc = p->scale;
     for (int k = 0; k < MF_STRIPS; k++) {
@@ -1075,7 +1082,7 @@ static int reclaimStale(int cls, int sc, uint32_t now)
 {
     int n = 0;
     for (int pg = 0; pg < MF_PAGES; pg++) {
-        MfPage *p = &s_mf.pages[cls][pg];
+        MfPage *p = mfPage(cls, pg);
         if (!p->cov || (sc && p->scale != sc)) {
             continue;
         }
@@ -1096,9 +1103,9 @@ static int evictOne(int cls, int sc, uint32_t now)
 {
     int best = -1;
     for (int pg = 0; pg < MF_PAGES; pg++) {
-        const MfPage *p = &s_mf.pages[cls][pg];
+        const MfPage *p = mfPage(cls, pg);
         if (p->cov && (!sc || p->scale == sc) && evictable(p, now) &&
-            (best < 0 || p->lastFrame < s_mf.pages[cls][best].lastFrame)) {
+            (best < 0 || p->lastFrame < mfPage(cls, best)->lastFrame)) {
             best = pg;
         }
     }
@@ -1123,7 +1130,7 @@ static int allocCell(int cls, int sc, int w, int h, int *page, int *x, int *y, i
     const uint32_t now = rd_frame_number();
     for (int pass = 0; pass < 2; pass++) {
         for (int pg = 0; pg < MF_PAGES; pg++) {
-            MfPage *p = &s_mf.pages[cls][pg];
+            MfPage *p = mfPage(cls, pg);
             if (p->cov && p->scale == sc && shelfFit(p, w, h, x, y, shelf)) {
                 *page = pg;
                 return 1;
@@ -1134,7 +1141,7 @@ static int allocCell(int cls, int sc, int w, int h, int *page, int *x, int *y, i
         }
     }
     for (int pg = 0; pg < MF_PAGES; pg++) {
-        MfPage *p = &s_mf.pages[cls][pg];
+        MfPage *p = mfPage(cls, pg);
         if (p->cov && p->scale != sc && evictable(p, now)) {
             dropPage(cls, pg);
         }
@@ -1149,7 +1156,7 @@ static int allocCell(int cls, int sc, int w, int h, int *page, int *x, int *y, i
         }
     }
     const int pg = evictOne(cls, sc, now);
-    if (pg >= 0 && shelfFit(&s_mf.pages[cls][pg], w, h, x, y, shelf)) {
+    if (pg >= 0 && shelfFit(mfPage(cls, pg), w, h, x, y, shelf)) {
         *page = pg;
         return 1;
     }
@@ -1203,7 +1210,7 @@ static MfStrip *newStrip(void)
    bilinear read takes round a new strip reaches the texture here. */
 static void placeCoverage(const MfStrip *s, const uint8_t *cov)
 {
-    MfPage *p = &s_mf.pages[s->cls][s->page];
+    MfPage *p = mfPage(s->cls, s->page);
     const int w = s->w * s->scale, h = s->h * s->scale;
     for (int r = 0; r < h; r++) {
         memcpy(p->cov + (size_t)(s->y + r) * (size_t)p->w + (size_t)s->x,
@@ -1252,17 +1259,19 @@ static void placeCoverage(const MfStrip *s, const uint8_t *cov)
    its style's current ink */
 static uint32_t pageTex(int cls, int page, int lang)
 {
-    MfPage *p = &s_mf.pages[cls][page];
+    MfPage *p = mfPage(cls, page);
     if (!p->tex && p->cov) {
         const UiSheetInk *k = classInk(cls, lang);
         const RdSheetStyle st = {k->rimOn,  k->rimLevel,  k->fillLevel,
                                  k->dither, k->rimWeight, (uint8_t)p->scale};
-        static const char *const kName[MF_CLASSES] = {"light", "faint", "plain", "white"};
-        char name[32];
+        /* v0.12.4's three (its size is in the save-state gate's table) */
+        static const char *const kName[MF_OLD_CLASSES] = {"light", "faint", "plain"};
+        const char *const clsName = cls == MF_WHITE ? "white" : kName[cls];
+        char name[48];
         if (p->scale > 1) {
-            snprintf(name, sizeof(name), "ui menu text %s p%d %dx", kName[cls], page, p->scale);
+            snprintf(name, sizeof(name), "ui menu text %s p%d %dx", clsName, page, p->scale);
         } else {
-            snprintf(name, sizeof(name), "ui menu text %s p%d", kName[cls], page);
+            snprintf(name, sizeof(name), "ui menu text %s p%d", clsName, page);
         }
         p->tex = rd_create_texture_sheet((uint32_t)p->w, (uint32_t)(p->scale > 1 ? 2 * p->h : p->h),
                                          p->cov, &st, name)
@@ -1277,7 +1286,7 @@ static uint32_t pageTex(int cls, int page, int lang)
    frame still draws); pageTex marks the page */
 static void touchStrip(const MfStrip *s)
 {
-    MfPage *p = &s_mf.pages[s->cls][s->page];
+    MfPage *p = mfPage(s->cls, s->page);
     if (s->shelf >= 0 && s->shelf < p->nShelves) {
         p->shelves[s->shelf].lastFrame = rd_frame_number();
     }
@@ -1293,10 +1302,10 @@ static void styleLight(int lang)
     for (int c = MF_LIGHT; c <= MF_FAINT; c++) {
         const UiSheetInk *k = classInk(c, lang);
         for (int p = 0; p < MF_PAGES; p++) {
-            if (s_mf.pages[c][p].tex) {
+            if (mfPage(c, p)->tex) {
                 const RdSheetStyle st = {k->rimOn,  k->rimLevel,  k->fillLevel,
-                                         k->dither, k->rimWeight, (uint8_t)s_mf.pages[c][p].scale};
-                rd_set_texture_sheet_style((RdTex){s_mf.pages[c][p].tex}, &st);
+                                         k->dither, k->rimWeight, (uint8_t)mfPage(c, p)->scale};
+                rd_set_texture_sheet_style((RdTex){mfPage(c, p)->tex}, &st);
             }
         }
     }
@@ -1636,7 +1645,7 @@ int ui_menu_font_page_class(uint32_t tex)
 {
     for (int c = 0; tex && c < MF_CLASSES; c++) {
         for (int p = 0; p < MF_PAGES; p++) {
-            if (s_mf.pages[c][p].tex == tex) {
+            if (mfPage(c, p)->tex == tex) {
                 return c;
             }
         }
@@ -1648,7 +1657,7 @@ int ui_menu_font_white_pages(void)
 {
     int n = 0;
     for (int p = 0; p < MF_PAGES; p++) {
-        n += s_mf.pages[MF_WHITE][p].cov != NULL;
+        n += mfPage(MF_WHITE, p)->cov != NULL;
     }
     return n;
 }
@@ -1665,7 +1674,7 @@ static void freeIdleWhite(void)
     const uint32_t now = rd_frame_number();
     int freed = 0;
     for (int p = 0; p < MF_PAGES; p++) {
-        const MfPage *pg = &s_mf.pages[MF_WHITE][p];
+        const MfPage *pg = mfPage(MF_WHITE, p);
         if (pg->cov && evictable(pg, now)) {
             dropPage(MF_WHITE, p);
             freed++;
@@ -1679,3 +1688,16 @@ static void freeIdleWhite(void)
     }
 }
 #endif
+
+/* file statics at the end of the file's data: the white class's pages, out
+   of s_mf so that it keeps v0.12.4's size and layout (a v0.12.4 save state
+   holding a pointer into it resumes exactly; the Android package's
+   state-legacy gate compares the sizes) */
+static struct {
+    MfPage pages[MF_PAGES];
+} s_mfWhite;
+
+static MfPage *mfPage(int cls, int page)
+{
+    return cls == MF_WHITE ? &s_mfWhite.pages[page] : &s_mf.pages[cls][page];
+}

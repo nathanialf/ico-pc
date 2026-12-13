@@ -409,6 +409,42 @@ replaced count for each fog drawn by the depth test, off for each fog it kept th
 have taken. The plain "list 3: the three shadow composites not drawn (priced)" row is the cost
 split's (above).
 
+**The next experiment rows** (the same files): priced rows of the adreno family alone, run only
+where `ROWS` names them (`ROWS=v125`: every name begins "v125:", offered first then; or a part of
+a name). Bounds: none changes a default. "lists 1 and 2 not drawn (a bound, priced: the picture
+changes)", offered where list 1 or 2 has actions: both lists knocked out by the bench, pinned like
+every list knock-out (the commands passed over at the walk, every plan the baseline's); the
+removed count says what it left out. "list 2's blended second passes not drawn (a bound, priced)",
+offered where a VU command of list 2 has the alpha test and blending on (the bench's walk of the
+frame's state through lists 0 to 2): every list 2 VU draw is planned without its alpha-test
+split's second pass where that pass blends (the failing pixels' pass), so the row prices the near
+stage geometry's foliage and grass cards' blended passes, the largest list 2 layer of the lamps
+frames ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-shadow-strips-and-list-0s-layers-by-object));
+it adds the passes it left out to the replaced count and logs once `rd: try rows: <row>: N blended
+second pass(es) of a list 2 draw left out at command C (replay R, reported once)`. "list 2's
+largest blended draw not drawn (a bound, priced)", offered where list 2 has a mesh command with
+blending on: the one whose screen box is the largest share of its target, by the measure the list
+0 large-draw rows use (the mesh's bounding box through the command's matrix, worked out on the CPU
+when the bench lists the frame's rows; no readback), or, where no such command's box can be
+measured (a clip mode without the region or scissor test), the one of the most vertices; the
+command is left out of the replay (the vertex pre-pass still records it), adds 1 to the replaced
+count and logs once a frame `rd: try rows: <row>: list 2's command I left out, its box P % of the
+target (V vertices), the largest of N blended mesh draws (replay R, reported once a frame)`.
+
+"the frame rate counter drawn plain (priced)" and "the frame rate counter drawn with the menu
+outline (priced)" (`ROWS=frame_rate_counter` takes the two): the bench's own top layer
+(`port/platform/window_bench.c`) draws the Frame rate counter over the bench's picture where play
+draws it, plain (the plain font's white letters) or in the menus' lettering with its dark outline
+(`port/ui/ui_fps.h`), while one of the two is in force, and nothing for every other row and the
+baseline; its number steps once a second through 40 to 59, as play's changes, so the outlined
+form places a new strip as it does in play. Each beside the baseline prices one form; the
+difference of the two prices the outline. Each adds 1 to the replaced count for each counter drawn.
+Offered only where the bench's drawer is there (the phone's bench, not rd_replay_tool's). Which
+form ships is the default `UI_FPS_OUTLINE_DEFAULT` in `ui_fps.h`; a release candidate's build
+also reads `ICO_UI_FPS_OUTLINE=0|1` (`phone_run --env`; no config key) for a play-through in either
+form, and logs `window: frame rate counter: <form> by ICO_UI_FPS_OUTLINE=N (a test build's word;
+the build's default <form>)` once.
+
 **The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
 family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
 0's actions. They change SCENE's first render pass of the replay (list 0's: lists 0 to 2 and the

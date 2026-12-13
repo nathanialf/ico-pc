@@ -1948,8 +1948,10 @@ static void candKnock(RdBenchVariant *out, int max, int *n, const char *name, ui
 static void candTr(RdBenchVariant *out, int max, int *n, int k)
 {
     const uint32_t classes = k == RD_TR_V124_PASTE_CRACK ? RD_BENCH_BIT(RD_BENCH_C_PASTE) : 0u;
+    /* RD_TR_V125_LISTS12: lists 1 and 2 knocked out (pinned) */
+    const uint32_t lists = k == RD_TR_V125_LISTS12 ? (1u << 1) | (1u << 2) : 0u;
     const int was = *n;
-    put(out, max, n, rd__tr_name(k), classes, 0, RD_BENCH_S_TR0 + k, 0, 0);
+    put(out, max, n, rd__tr_name(k), classes, lists, RD_BENCH_S_TR0 + k, 0, 0);
     if (*n > was) {
         out[*n - 1].priced = rd__tr_exact(k) ? 0 : 1;
     }
@@ -2040,7 +2042,9 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         return n;
     }
     /* TRYREV's experiment rows first where ROWS names them (rd_try_rows.h:
-       ahead of the cap of variants), else at the block's place below */
+       ahead of the cap of variants), else at the block's place below; the
+       frame's list 2 walked for the v125 rows' offers first */
+    rd__tr_plan(&b->f);
     for (int k = 0; rd__tr_first_get() && k < RD_TR_ROWS; k++) {
         if (rd__tr_offer(k, b->listActions)) {
             candTr(out, max, &n, k);
@@ -4066,7 +4070,10 @@ void rd_bench_variant_marks(RdBenchVariant *v)
         removes = v->sw == RD_BENCH_S_TR0 + RD_TR_V124_PASTE_CRACK ||
                   v->sw == RD_BENCH_S_TR0 + RD_TR_V124_TINT ||
                   v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L0_ONE ||
-                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L3_ONE;
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V124_L3_ONE ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V125_LISTS12 ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V125_L2_SECOND ||
+                  v->sw == RD_BENCH_S_TR0 + RD_TR_V125_L2_LARGEST;
     } else if (v->sw >= RD_BENCH_S_L0P0 && v->sw <= RD_BENCH_S_L0P_LAST) {
         /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
         fam |= ICO_BENCH_FAM_SCENE;
@@ -4167,4 +4174,11 @@ bool rd_bench_post(RdBenchFrame *b)
 void rd_bench_settle(void)
 {
     (void)rd_thread_drain();
+}
+
+/* rd_try_rows.c's L2_LARGEST: the list 0 large draws' measure of a mesh
+   command c under st (areaOf) */
+double rd__bench_area_share(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
+{
+    return f && c && st ? areaOf(f, c, st, NULL) : -1.0;
 }

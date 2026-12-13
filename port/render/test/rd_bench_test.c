@@ -24,6 +24,9 @@
  *     the walk's test (rd_bench_skip.h) true at exactly those until cleared;
  *   - this release's experiment rows (rd_try_rows.h, "v124:"): the adreno
  *     family alone, the paste row with its knocked class leaving work out;
+ *     the next release's ("v125:"): the adreno family alone, lists 1 and 2's
+ *     knock-out pinned, the list rows leaving work out, the frame rate
+ *     counter's rows not;
  *   - the hidden-by-depth rows (rd_zhide.h): their marks (the scene family,
  *     the draws row leaving work out, both counted as rows that replace
  *     draws); the hook
@@ -672,6 +675,28 @@ int main(void)
         }
         CHECK(RD_BENCH_S_TR0 + RD_TR_ROWS - 1 <= RD_BENCH_S_TR_LAST,
               "the try rows past the bench's switches (%d rows)", (int)RD_TR_ROWS);
+    }
+
+    /* the next release's rows (rd_try_rows.h, "v125:"): the adreno family
+       alone, lists 1 and 2's knock-out pinned with its lists, the three
+       list rows leaving work out, the frame rate counter's adding it */
+    {
+        static const int kRow[5] = {RD_TR_V125_LISTS12, RD_TR_V125_L2_SECOND, RD_TR_V125_L2_LARGEST,
+                                    RD_TR_V125_FPS_PLAIN, RD_TR_V125_FPS_OUTLINE};
+        static const bool kRemoves[5] = {true, true, true, false, false};
+        for (int i = 0; i < 5; i++) {
+            RdBenchVariant v;
+            memset(&v, 0, sizeof(v));
+            snprintf(v.name, sizeof(v.name), "%s", rd__tr_name(kRow[i]));
+            v.sw = RD_BENCH_S_TR0 + kRow[i];
+            v.lists = i == 0 ? (1u << 1) | (1u << 2) : 0u;
+            v.priced = 1;
+            rd_bench_variant_marks(&v);
+            CHECK(strncmp(v.name, "v125: ", 6) == 0 && v.fam == ICO_BENCH_FAM_ADRENO &&
+                      v.removes == kRemoves[i] && v.replaces == 1 && v.pin == (i == 0),
+                  "v125 row %d: families 0x%x removes %u replaces %u pin %u", i, v.fam, v.removes,
+                  v.replaces, v.pin);
+        }
     }
 
     heldReads();

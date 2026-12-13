@@ -15,6 +15,8 @@
 /* a pixel with coverage but whose centre no triangle holds (an edge pixel)
    takes the colour of a triangle this near, in pixels */
 #define DRAW_EDGE_REACH 1.5f
+/* a placed vertex nearer the camera than this is not divided by its depth */
+#define DRAW_NEAR 1e-3
 
 static void say(char *why, size_t size, const char *fmt, ...)
 {
@@ -56,17 +58,24 @@ void start_letters_size(double spanW, double spanH, uint32_t *w, uint32_t *h)
     *h = (uint32_t)fmax(1.0, floor(ph * k + 0.5));
 }
 
-/* the front view of a placed vertex */
+/* the title's view of a placed vertex (start_letters.h, the view): the
+   projection x / z, y / z of its view-space position; an unplaced model
+   (the tests) its own x and y */
 static void view(const LettersVert *v, const LettersPlace *p, double *x, double *y)
 {
-    double wx = v->x, wy = v->y;
+    double wx = v->x, wy = v->y, wz;
 
     if (p != NULL && p->found) {
         wx = p->pos[0] + p->scale[0] * v->x;
         wy = p->pos[1] + p->scale[1] * v->y;
+        wz = p->pos[2] + p->scale[2] * v->z;
+        if (wz > DRAW_NEAR) {
+            wx /= wz;
+            wy /= wz;
+        }
     }
-    *x = START_LETTERS_MIRROR_X ? -wx : wx;
-    *y = START_LETTERS_FLIP_Y ? -wy : wy;
+    *x = wx;
+    *y = wy;
 }
 
 /* the image's texel at (u, v), bilinear, the GS's repeat; rgb out */
@@ -235,6 +244,8 @@ uint8_t *start_letters_draw(const LettersMesh *meshes, const LettersPlace *place
     if (t == NULL || xy == NULL || counts == NULL || cov == NULL || has == NULL || col == NULL ||
         out == NULL) {
         say(why, whySize, "no memory for a %ux%u picture", (unsigned)W, (unsigned)H);
+        free(out);
+        out = NULL;
         goto done;
     }
     for (m = 0; m < n; m++) {

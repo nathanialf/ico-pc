@@ -16,8 +16,10 @@
  *             stop line "turned off"; a touch inside, its move and its lift
  *             taken, On again, the stream opened again with no second delay;
  *             a gamepad button and its release taken, another key left
- *   mount     the source's mount made before each worker and dropped
- *             after it, both on the main thread (vfs.h), handed to its open
+ *   mount     the source's mount made once, before the first worker, and
+ *             dropped at the release, both on the main thread (vfs.h), handed
+ *             to each worker's open (two workers: on again after the stream
+ *             closed)
  *   release   start_music_release_for_game while it plays (no early fade):
  *             the queue dropped once and START_MUSIC_CUT_MS of frames put
  *             ramped to silence (the ramp's first frame at the playing
@@ -32,6 +34,16 @@
  *             the fade out with the stop line "faded out: the game's start
  *             is next", the worker ended on its own; the release after it
  *             cuts nothing and takes under 20 ms
+ *   late      the game's start next before the first draw (a quick start
+ *             drawn first at "Starting the game"), or before the disc is
+ *             named (Android's first start: named after the copy): no
+ *             worker, no mount, the source never opened, the audio subsystem
+ *             never brought up, no stop line
+ *   stopped   the window closing while it plays (a start stopped during the
+ *             screen: start_music_host_end): the worker ended, the stream
+ *             closed, the audio subsystem down, the filter off and the mount
+ *             dropped before it returns, the stop line "the start was
+ *             stopped"; nothing more at a later release
  *   no disc   shown and released with no disc named: nothing opened, the
  *             stop line "no disc"
  *   error     a track that cannot be read (an image's early mount or read
@@ -44,7 +56,7 @@
  *   off       the setting Off at the start: the symbol Off, nothing opened,
  *             the audio subsystem never brought up
  *
- * Exit status 0 when every check passes.  About 6 s (the real delay and
+ * Exit status 0 when every check passes.  About 7.5 s (the real delay and
  * fades).
  */
 #include <SDL3/SDL.h>
@@ -550,9 +562,10 @@ static void test_play_toggle_release(void)
           strcmp(s_out.log[s_out.nLog - 1], "down") == 0);
     CHECK(strstr(st.lastStop, "the game's sound starts") != NULL);
     CHECK(strstr(st.lastStart, "TEST.int (adpcmFile row 22 of TEST-DISC), 48000 Hz") != NULL);
-    /* a mount for each worker (two: on again after the stream closed), made
-       and dropped on the main thread, each handed to the worker's open */
-    CHECK(s_mounts == 2 && s_unmounts == 2 && s_mountedOk == 2);
+    /* one mount for both workers (on again after the stream closed: the
+       early disc's one mount, early_disc.h), made before the first and
+       dropped at the release, on the main thread, handed to each open */
+    CHECK(s_mounts == 1 && s_unmounts == 1 && s_mountedOk == 2);
     CHECK(s_mountThread == SDL_GetCurrentThreadID() && s_unmountThread == SDL_GetCurrentThreadID());
     sym = draw();
     CHECK(!sym.shown);
@@ -654,6 +667,65 @@ static void test_midstream(void)
     CHECK(st.stopLines == 1 && s_out.ups == s_out.downs);
 }
 
+static void test_late(void)
+{
+    StartMusicHostStats st;
+    int pass, i, mounts;
+
+    for (pass = 0; pass < 2; pass++) {
+        reset_all();
+        mounts = s_mounts;
+        s_disc = pass == 0;
+        install();
+        start_screen_reset(start_screen_main(), START_MODE_START, 1u << START_SEG_PIPELINES, NULL,
+                           "vulkan");
+        if (pass == 1) {
+            start_screen_note_drawn(start_screen_main()); /* shown, no disc yet */
+            (void)draw();
+        }
+        start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, SDL_GetTicksNS());
+        if (pass == 0) {
+            start_screen_note_drawn(start_screen_main()); /* the first draw after it */
+        }
+        s_disc = 1; /* named after it (pass 1) */
+        for (i = 0; i < 10; i++) {
+            (void)draw();
+            SDL_Delay(5);
+        }
+        start_music_host_stats(&st);
+        CHECK(st.ending && !st.workerRunning && st.sourceOpens == 0);
+        CHECK(pass == 1 || !st.filterOn); /* shown only after it: no filter */
+        CHECK(s_out.ups == 0 && s_mounts == mounts);
+        start_music_release_for_game();
+        start_music_host_stats(&st);
+        CHECK(st.stopLines == 0 && s_out.ups == 0 && s_out.downs == 0 && s_mounts == mounts);
+    }
+}
+
+static void test_stopped(void)
+{
+    StartMusicHostStats st;
+    int mounts, unmounts;
+
+    reset_all();
+    mounts = s_mounts;
+    unmounts = s_unmounts;
+    s_disc = 1;
+    install();
+    start_screen_note_drawn(start_screen_main());
+    CHECK(draw_until(is_open, 3000));
+    start_music_host_end();
+    start_music_host_stats(&st);
+    CHECK(st.released && !st.workerRunning && !st.filterOn && !st.streamOpen && !is_open());
+    CHECK(s_out.ups == 1 && s_out.downs == 1);
+    CHECK(s_mounts == mounts + 1 && s_unmounts == unmounts + 1);
+    CHECK(strcmp(st.lastStop, "the start was stopped") == 0 && st.stopLines == 1);
+    start_music_release_for_game();
+    start_music_host_end();
+    start_music_host_stats(&st);
+    CHECK(st.stopLines == 1 && s_out.downs == 1);
+}
+
 static void test_no_disc(void)
 {
     StartMusicHostStats st;
@@ -730,6 +802,8 @@ int main(void)
     s_out.m = SDL_CreateMutex();
     test_play_toggle_release();
     test_game_next();
+    test_late();
+    test_stopped();
     test_no_disc();
     test_read_error();
     test_midstream();

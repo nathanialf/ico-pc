@@ -74,7 +74,44 @@
  *   RD_TR_V124_FZT_OFF unit's switch (rd_fog_ztest.h rd__fog_zt_force),
  *                    offered where its self-test passed; exact both ways,
  *                    so the bench holds each to the baseline's picture;
- *                    counts the fogs drawn by it (on) or kept from it (off) */
+ *                    counts the fogs drawn by it (on) or kept from it (off)
+ *
+ * The next release's pricing rows (family name "v125": every name begins
+ * "v125:", so ROWS=v125 runs them, offered first then; the adreno family's
+ * rule, run only where ROWS names them; docs/port/ANDROID_DIAGNOSTICS_BENCH.md
+ * "This release's pricing rows").  Bounds: none changes a default.
+ *   RD_TR_V125_LISTS12 lists 1 and 2 not drawn: the bench's list knock-out
+ *                    (RdBenchVariant.lists, pinned: the commands passed over
+ *                    at the walk, every plan the baseline's); offered where
+ *                    list 1 or 2 has an action; counts nothing of its own
+ *                    (the bench's removed count says what it left out)
+ *   RD_TR_V125_L2_SECOND list 2's blended second passes not drawn: every
+ *                    VU draw of list 2 planned without its alpha-test
+ *                    split's second pass where that pass blends (split 2,
+ *                    the failing pixels' pass, its key's blend on:
+ *                    rd_replay_vu.c vuPlan); offered where list 2 has a VU
+ *                    command under the alpha test with blending on (the
+ *                    bench's frame walk, rd__tr_plan); counts the passes
+ *                    left out
+ *   RD_TR_V125_L2_LARGEST list 2's largest blended draw not drawn: the one
+ *                    mesh command of list 2 with blending on whose screen
+ *                    box is the largest share of its target (the bench's
+ *                    list 0 large-draw measure, rd_bench.c areaOf: the
+ *                    mesh's bounding box through the command's matrix, no
+ *                    readback), the most vertices where no such command's
+ *                    box can be measured (a clip mode without the region
+ *                    or scissor test); chosen per picture by rd__tr_plan,
+ *                    left out at rd_replay_vu.c doVuDraw (the vertex
+ *                    pre-pass still records it); offered where list 2 has
+ *                    one; counts the commands left out
+ *   RD_TR_V125_FPS_PLAIN, the Frame rate counter drawn over the bench's
+ *   RD_TR_V125_FPS_OUTLINE picture plain, or with the menus' outline
+ *                    (port/ui/ui_fps.h): the bench's top layer draws it
+ *                    while one is in force (port/platform/window_bench.c);
+ *                    offered where a drawer registered (the phone's bench,
+ *                    not rd_replay_tool's); the two beside the baseline,
+ *                    and their difference, price the outline; counts the
+ *                    counters drawn */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -105,6 +142,11 @@ enum {
     RD_TR_V124_L3_ONE,
     RD_TR_V124_FZT_ON,
     RD_TR_V124_FZT_OFF,
+    RD_TR_V125_LISTS12,
+    RD_TR_V125_L2_SECOND,
+    RD_TR_V125_L2_LARGEST,
+    RD_TR_V125_FPS_PLAIN,
+    RD_TR_V125_FPS_OUTLINE,
     RD_TR_ROWS
 };
 
@@ -157,6 +199,37 @@ bool rd__tr_tint_skip(struct Replay *r, const RdCmd *c);
 bool rd__tr_is_tint(int l, int post, bool textured, const RdCmd *c);
 /* the rows the bench holds to the baseline's picture (exact): FZT_ON, FZT_OFF */
 bool rd__tr_exact(int k);
+
+/* The next release's rows (v125) */
+/* rd_bench.c rd_bench_candidates, before the offers: frame f's list 2 walked
+   for L2_SECOND's offer and L2_LARGEST's command (kept until the next) */
+void rd__tr_plan(const RdFrame *f);
+/* L2_LARGEST's choice on the last frame planned: its index in list 2, -1
+   none; *area its box's share of the target (-1 not measured), *verts the
+   mesh's vertices (the tests) */
+int rd__tr_l2_pick(double *area, uint32_t *verts);
+/* rd_replay_vu.c vuPlan: L2_SECOND in force and the walk in list 2: the
+   blended second passes of dp's n taken out; the count left (dp compacted) */
+int rd__tr_l2_passes(RdDrawPass *dp, int n);
+/* rd_replay_vu.c vuDraw, after its plan: the passes the last rd__tr_l2_passes
+   took out counted as the row's */
+void rd__tr_l2_count(void);
+/* rd_replay_vu.c doVuDraw: L2_LARGEST in force and c the chosen command of
+   list 2: true, counted and not drawn */
+bool rd__tr_l2_skip(const RdCmd *c);
+/* the passes rd__tr_l2_passes takes out (pure: the tests): split 2 with its
+   key's blend on; and dp's n with those taken out, the rest in their order
+   (the count left) */
+bool rd__tr_l2_second(const RdDrawPass *p);
+int rd__tr_l2_drop(RdDrawPass *dp, int n);
+/* the frame rate counter's row in force by the bench: 1 FPS_OUTLINE, 0
+   FPS_PLAIN, -1 neither */
+int rd__tr_fps_row(void);
+/* port/platform/window_bench.c: a drawer of the counter registered for the
+   run (on) and gone (off); the rows are offered only with one */
+void rd__tr_fps_drawer(bool on);
+/* the drawer: a counter drawn under its row (counted as the row's) */
+void rd__tr_fps_note(void);
 
 /* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */
 struct IcoDrawCB;

@@ -9,7 +9,7 @@
 #include "host_config.h"     /* ico_host_logs_dir, ico_path_join */
 #include "host_fs.h"         /* ico_fopen */
 #include "start_lettering.h" /* port/ui: the lines in the white menu lettering */
-#include "start_letters.h"   /* start_letters_screen_over */
+#include "start_letters.h"   /* start_letters_reap, _screen_over */
 #include "start_screen.h"
 #include "strings.h" /* port/ui: Android's "Press Back to stop" (UI_STR_START_BACK) */
 
@@ -219,6 +219,9 @@ void window_start_view(StartView *v, SDL_Window *w, const char *title, const cha
     const char *const given[3] = {phase, note0, note1};
     int i;
 
+    /* the letters' worker, once done, joined and its mount given back
+       (early_disc.h: the early mount goes once no reader holds it) */
+    start_letters_reap();
     memset(v, 0, sizeof(*v));
     insets_of(w, &v->insets);
     v->nowNs = now_ns(); /* the fade from the word to the letters */

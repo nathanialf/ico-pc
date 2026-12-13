@@ -176,6 +176,18 @@ if(ICO_RUN_TESTS)
     add_test(NAME cdvd_host COMMAND cdvd_host_test)
 endif()
 
+# early_disc_test: the one mount the start-up screen's readers share
+# (early_disc.h) through fakes of the mount, the unmount and the game's own
+# mount: the game's mount shared, one early mount for two readers, let go
+# once at the last release after the game's mount (either order), a failure
+# tried once, the run's end (CPU only, no disc; well under 0.1 s)
+add_executable(early_disc_test test/early_disc_test.c)
+target_compile_options(early_disc_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(early_disc_test PRIVATE ico_port_data)
+if(ICO_RUN_TESTS)
+    add_test(NAME early_disc COMMAND early_disc_test)
+endif()
+
 # df_index_test: df_pack.h's index of its own (IcoDfIndex, what the texture
 # export reads the disc with off the game thread) against the global one
 # over a second mount of the user's disc: the directory, the members, a

@@ -3,8 +3,9 @@
  *
  * The start-up screen's music wired to the program (start_music_host.h
  * start_music_wire_install): the track from the disc named early
- * (port/data/early_disc.h) on a mount of the worker's own, or the game's
- * own once it has mounted the same disc (made and dropped on the main
+ * (port/data/early_disc.h) through the one mount the start-up screen's
+ * readers share (the game's own once it has mounted the same disc, else the
+ * early mount the title letters share; taken and given back on the main
  * thread: vfs.h), the setting in
  * config.toml, the volumes and device the environment carries from
  * [audio] (host_config.c ico_ini_export), as audio_host.c reads them.
@@ -27,11 +28,10 @@ typedef struct DiscReader {
     uint32_t size;
 } DiscReader;
 
-/* the mount: on the main thread (vfs.h) */
+/* the mount: taken and given back on the main thread (early_disc.h) */
 typedef struct DiscMount {
     IcoVfs *vfs;
     int row;
-    int shared; /* the game's own mount: not unmounted here */
 } DiscMount;
 
 static void *disc_mount(void)
@@ -40,7 +40,7 @@ static void *disc_mount(void)
 
     if (m != NULL) {
         m->row = -1;
-        m->vfs = ico_early_disc_mount(&m->row, &m->shared);
+        m->vfs = ico_early_disc_acquire(&m->row, NULL);
     }
     return m;
 }
@@ -50,9 +50,7 @@ static void disc_unmount(void *mounted)
     DiscMount *m = mounted;
 
     if (m != NULL) {
-        if (m->vfs != NULL && !m->shared) {
-            ico_vfs_unmount(m->vfs);
-        }
+        ico_early_disc_release(m->vfs);
         free(m);
     }
 }
@@ -83,8 +81,12 @@ static int disc_open(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, 
     DiscReader *r;
     int n, music;
 
-    if (m == NULL || m->vfs == NULL || m->row < 0 || m->row >= ICO_TABLE_SET_COUNT) {
+    if (m == NULL || m->row < 0 || m->row >= ICO_TABLE_SET_COUNT) {
         snprintf(why, whysize, "no disc to read");
+        return -1;
+    }
+    if (m->vfs == NULL) {
+        snprintf(why, whysize, "the disc could not be mounted");
         return -1;
     }
     *what = ico_discs[m->row].id;

@@ -29,7 +29,9 @@
 #include "rd_bench_fx.h" /* the classes of the frame the effects' pick keeps */
 #include "rd_bench_run.h"
 #include "rd_gpuclock.h" /* the GPU clock's files: what the app may read, once */
+#include "rd_try_rows.h" /* the frame rate counter's rows (RD_TR_V125_FPS_*) */
 #include "rhi.h"
+#include "ui_fps.h"        /* the frame rate counter's rows: the counter drawn */
 #include "video_options.h" /* the effect switches: what a play picture can hold */
 #include "window_held.h"   /* the remote's held frames (bench_held.h) */
 #include "window_live.h"   /* the live picture check (run with the bench) */
@@ -366,6 +368,7 @@ static int keep(int kind, uint32_t number)
 static void heldDraw(const RdOverlayCtx *ctx);
 static void bench_held(void *user, const uint8_t *rgba, uint32_t w, uint32_t h);
 static void heldFree(void);
+static void bench_top(const RdOverlayCtx *ctx, void *user); /* at the file's end */
 
 static void bench_overlay(const RdOverlayCtx *ctx, void *user)
 {
@@ -723,7 +726,9 @@ static void run(const char *where)
     prev = rd_get_present_overlay(&prevUser);
     prevTop = rd_get_present_overlay_top(&prevTopUser);
     rd_set_present_overlay(bench_overlay, NULL);
-    rd_set_present_overlay_top(NULL, NULL);
+    /* the top layer: the frame rate counter's rows alone draw on it */
+    rd_set_present_overlay_top(bench_top, NULL);
+    rd__tr_fps_drawer(true);
     memset(&cfg, 0, sizeof(cfg));
     /* the paired schedule: each row beside its own baseline halves, ABBA
        (bench_plan.h ico_bench_schedule_pairs) */
@@ -763,6 +768,7 @@ static void run(const char *where)
     }
     rd_set_present_overlay(prev, prevUser);
     rd_set_present_overlay_top(prevTop, prevTopUser);
+    rd__tr_fps_drawer(false);
     heldFree(); /* after the overlay's last present (the set drains the threads) */
     if (!(out.stopped == RD_BENCH_LEFT && s_background)) {
         /* where the app went to the background, its own lifecycle holds
@@ -1447,6 +1453,29 @@ static int benchOff(void)
         }
     }
     return s_off;
+}
+
+/* The bench's top layer (rd_try_rows.h RD_TR_V125_FPS_PLAIN, _OUTLINE): while
+ * one of the frame rate counter's rows is in force, the counter over the
+ * bench's picture where play draws it (ui_host.c's top layer, ui_fps.h
+ * ui_fps_draw_counter), plain or with the menu outline, its number stepping
+ * once a second through 40 .. 59 as play's changes (a new strip each time in
+ * the outlined form); nothing otherwise, so every other row and the
+ * baseline draw no counter.  Counted as the row's (rd__tr_fps_note). */
+#define BENCH_FPS_LOW 40
+#define BENCH_FPS_SPAN 20
+
+static void bench_top(const RdOverlayCtx *ctx, void *user)
+{
+    const int form = rd__tr_fps_row();
+
+    (void)user;
+    if (form < 0) {
+        return;
+    }
+    const int n = BENCH_FPS_LOW + (int)((SDL_GetTicksNS() / 1000000000u) % BENCH_FPS_SPAN);
+    ui_fps_draw_counter(ctx, n, form);
+    rd__tr_fps_note();
 }
 
 #endif
