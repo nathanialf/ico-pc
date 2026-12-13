@@ -9,11 +9,16 @@
 #include <string.h>
 
 static const char *const k_seg_names[START_SEG_COUNT] = {"shaders", "selftests", "pipelines",
-                                                         "data", "game"};
+                                                         "checks",  "data",      "game"};
 
 static const double k_seg_default_ms[START_SEG_COUNT] = {
     START_WEIGHT_SHADERS_MS, START_WEIGHT_SELFTESTS_MS, START_WEIGHT_PIPELINES_MS,
-    START_WEIGHT_DATA_MS, START_WEIGHT_GAME_MS};
+    START_WEIGHT_CHECKS_MS,  START_WEIGHT_DATA_MS,      START_WEIGHT_GAME_MS};
+
+/* a cold cache's default weight (start_screen_set_cold), < 0: the segment
+   has no such case (its warm weight stands) */
+static const double k_seg_cold_ms[START_SEG_COUNT] = {
+    START_WEIGHT_SHADERS_COLD_MS, -1.0, START_WEIGHT_PIPELINES_COLD_MS, -1.0, -1.0, -1.0};
 
 /* the first-start phases' shares of the data segment (the copy and the
    game's data are the long ones) */
@@ -70,6 +75,33 @@ void start_record_format(const StartRecord *r, char *out, size_t size)
         n += (size_t)snprintf(out + n, size - n, " %s=%.0f", k_seg_names[i],
                               r->ms[i] >= 0.0 ? r->ms[i] : -1.0);
     }
+    for (i = 0; i < START_SEG_COUNT && n < size; i++) {
+        if (k_seg_cold_ms[i] >= 0.0) {
+            n += (size_t)snprintf(out + n, size - n, " %s_cold=%.0f", k_seg_names[i],
+                                  r->coldMs[i] >= 0.0 ? r->coldMs[i] : -1.0);
+        }
+    }
+}
+
+/* the number after key (" shaders="), into *v (< 0: -1); 1 when found */
+static int record_value(const char *buf, const char *name, const char *suffix, double *v)
+{
+    char key[40];
+    const char *k;
+    char *end = NULL;
+    double x;
+
+    snprintf(key, sizeof(key), " %s%s=", name, suffix);
+    k = strstr(buf, key);
+    if (k == NULL) {
+        return 0;
+    }
+    x = strtod(k + strlen(key), &end);
+    if (end == k + strlen(key) || !isfinite(x)) {
+        return 0;
+    }
+    *v = x < 0.0 ? -1.0 : x;
+    return 1;
 }
 
 int start_record_parse(const char *buf, StartRecord *out)
@@ -80,6 +112,7 @@ int start_record_parse(const char *buf, StartRecord *out)
     memset(out, 0, sizeof(*out));
     for (i = 0; i < START_SEG_COUNT; i++) {
         out->ms[i] = -1.0;
+        out->coldMs[i] = -1.0;
     }
     if (buf == NULL || strncmp(buf, "start-times 1 ", 14) != 0) {
         return 0;
@@ -96,20 +129,8 @@ int start_record_parse(const char *buf, StartRecord *out)
     }
     out->backend[i] = '\0';
     for (i = 0; i < START_SEG_COUNT; i++) {
-        char key[24];
-        const char *k;
-
-        snprintf(key, sizeof(key), " %s=", k_seg_names[i]);
-        k = strstr(buf, key);
-        if (k != NULL) {
-            char *end = NULL;
-            const double v = strtod(k + strlen(key), &end);
-
-            if (end != k + strlen(key) && isfinite(v)) {
-                out->ms[i] = v < 0.0 ? -1.0 : v;
-                have++;
-            }
-        }
+        have += record_value(buf, k_seg_names[i], "", &out->ms[i]);
+        (void)record_value(buf, k_seg_names[i], "_cold", &out->coldMs[i]);
     }
     out->valid = have > 0 && out->backend[0] != '\0';
     return out->valid;
@@ -122,19 +143,22 @@ double start_screen_time_frac(double elapsedMs, double weightMs)
     if (!(elapsedMs > 0.0) || !(weightMs > 0.0)) {
         return 0.0;
     }
-    if (elapsedMs <= weightMs) {
-        return START_TIME_LINEAR * elapsedMs / weightMs;
-    }
-    /* past the weight: on towards the cap at the same weight's pace, slower
-       and slower, never reaching it */
-    return START_TIME_LINEAR +
-           (START_TIME_CAP - START_TIME_LINEAR) * (1.0 - exp(-(elapsedMs - weightMs) / weightMs));
+    /* past the weight it waits for the tick's growth (start_screen_tick) */
+    return elapsedMs >= weightMs ? START_TIME_LINEAR : START_TIME_LINEAR * elapsedMs / weightMs;
 }
 
 static double count_frac(const StartSegState *g, int seg); /* below */
 
-/* a segment's own fraction, 0..1: its count's, or at a clock (clockNs) the
-   larger of that and its time's */
+/* the steps a count is taken over: its plan (start_screen_progress: the
+   total, or one more than the count once the count passes it) */
+static double count_total(const StartSegState *g)
+{
+    return g->plan > g->total ? (double)g->plan : (double)g->total;
+}
+
+/* a segment's own fraction, 0..1, under 1 until it ends: its count's (the
+   step in hand creeping with the time since the count moved), else its
+   time's; at no clock (clockNs 0) the count alone */
 static double seg_frac(const StartSegState *g, int seg, uint64_t clockNs)
 {
     const double c = count_frac(g, seg);
@@ -143,11 +167,21 @@ static double seg_frac(const StartSegState *g, int seg, uint64_t clockNs)
         (seg == START_SEG_DATA && g->phase >= 0)) {
         return c;
     }
-    {
-        const double t = start_screen_time_frac((double)(clockNs - g->beginNs) / 1e6, g->weight);
+    if (g->total > 0) {
+        const double tot = count_total(g);
+        const uint64_t from = g->countNs > g->beginNs ? g->countNs : g->beginNs;
+        const double dt = clockNs > from ? (double)(clockNs - from) / 1e6 : 0.0;
+        /* the step in hand's expected time, or the tail's once the count
+           is in (the segment's work after its last step) */
+        const double stepMs = g->done >= tot ? g->weight : g->weight / tot;
+        const double creep = dt / (dt + (stepMs > 1.0 ? stepMs : 1.0));
 
-        return t > c ? t : c;
+        if (g->done >= count_total(g)) {
+            return START_COUNT_SPAN + (1.0 - START_COUNT_SPAN) * START_STEP_CREEP * creep;
+        }
+        return c + START_COUNT_SPAN * START_STEP_CREEP * creep / tot;
     }
+    return start_screen_time_frac((double)(clockNs - g->beginNs) / 1e6, g->weight);
 }
 
 static double count_frac(const StartSegState *g, int seg)
@@ -176,7 +210,8 @@ static double count_frac(const StartSegState *g, int seg)
     if (g->total == 0) {
         return 0.0; /* by weight only */
     }
-    return g->done >= g->total ? 1.0 : (double)g->done / (double)g->total;
+    /* the count fills START_COUNT_SPAN of the segment, its tail the rest */
+    return START_COUNT_SPAN * (double)g->done / count_total(g);
 }
 
 /* in the plan the fraction is counted over since the last re-base */
@@ -239,11 +274,54 @@ double start_screen_fraction(StartScreen *s)
     return s->shown;
 }
 
+static void rebase(StartScreen *s); /* below */
+
 void start_screen_tick(StartScreen *s, uint64_t nowNs)
 {
-    if (nowNs > s->clockNs) {
-        s->clockNs = nowNs;
+    int i, grown = 0;
+
+    if (nowNs <= s->clockNs) {
+        return;
     }
+    (void)start_screen_fraction(s); /* what the old clock showed is kept */
+    s->clockNs = nowNs;
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        StartSegState *g = &s->seg[i];
+        double ms;
+
+        if (!g->planned || g->skipped || !g->begun || g->ended || nowNs <= g->beginNs ||
+            (i == START_SEG_DATA && g->phase >= 0)) {
+            continue;
+        }
+        ms = (double)(nowNs - g->beginNs) / 1e6;
+        if (ms > g->weight) {
+            if (!grown) {
+                (void)start_screen_fraction(s); /* at the new clock, before the growth */
+            }
+            g->weight = ms * START_WEIGHT_GROW;
+            grown = 1;
+        }
+    }
+    if (grown) {
+        rebase(s);
+    }
+}
+
+void start_screen_set_cold(StartScreen *s, int seg, int cold)
+{
+    StartSegState *g;
+
+    if (seg < 0 || seg >= START_SEG_COUNT || s->finished || k_seg_cold_ms[seg] < 0.0) {
+        return; /* no cold case: its weight stands */
+    }
+    g = &s->seg[seg];
+    if (g->ended || g->cold == (cold != 0)) {
+        return;
+    }
+    (void)start_screen_fraction(s);
+    g->cold = cold != 0;
+    g->weight = g->weightGiven = g->cold && g->coldMs > 0.0 ? g->coldMs : g->warmMs;
+    rebase(s);
 }
 
 /* what is shown becomes the base the open segments share the rest from:
@@ -276,12 +354,16 @@ void start_screen_reset(StartScreen *s, int mode, unsigned planMask, const Start
     s->fromRecord = useRec;
     for (i = 0; i < START_SEG_COUNT; i++) {
         StartSegState *g = &s->seg[i];
-        double w = k_seg_default_ms[i];
+        double w = k_seg_default_ms[i], wc = k_seg_cold_ms[i];
 
         if (useRec && rec->ms[i] >= 0.0) {
             w = rec->ms[i] < START_WEIGHT_MIN_MS ? START_WEIGHT_MIN_MS : rec->ms[i];
         }
-        g->weight = w;
+        if (useRec && wc >= 0.0 && rec->coldMs[i] >= 0.0) {
+            wc = rec->coldMs[i] < START_WEIGHT_MIN_MS ? START_WEIGHT_MIN_MS : rec->coldMs[i];
+        }
+        g->weight = g->weightGiven = g->warmMs = w;
+        g->coldMs = wc;
         g->planned = (planMask >> i) & 1u;
         g->f0 = 0.0;
         g->phase = -1;
@@ -312,6 +394,7 @@ static void begin_seg(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
     if (g->begun && !g->ended) {
         if (total != 0) {
             g->total = total;
+            g->plan = g->done > total ? g->done + 1u : total;
         }
         return;
     }
@@ -326,15 +409,17 @@ static void begin_seg(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
         g->ended = 0;
         g->begun = 1;
         g->done = 0;
-        g->total = total;
+        g->total = g->plan = total;
         g->beginNs = nowNs;
+        g->countNs = 0;
         rebase(s);
         return;
     }
     g->begun = 1;
     g->done = 0;
-    g->total = total;
+    g->total = g->plan = total;
     g->beginNs = nowNs;
+    g->countNs = 0;
 }
 
 void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
@@ -354,12 +439,29 @@ void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t tota
     if (!g->begun || g->ended) {
         start_screen_begin(s, seg, total, nowNs);
     }
-    if (total != 0 && total != g->total) {
-        /* a total that changes (a set resumed): the bar holds until the
-           count passes it */
-        g->total = total;
+    {
+        const uint32_t t = total != 0 ? total : g->total;
+        const uint32_t plan = t != 0 && done > t ? done + 1u : t;
+
+        /* a changed plan (a set resumed, a count past its total: the plan
+           one more than the count) re-bases at the count before this step:
+           what is shown stays, the rest is shared out from there, so the bar
+           never waits for the count to catch up */
+        if (plan != (uint32_t)count_total(g)) {
+            const int counted = g->total != 0;
+
+            (void)start_screen_fraction(s);
+            g->total = t;
+            g->plan = plan;
+            if (counted) {
+                rebase(s);
+            }
+        }
+        if (done != g->done) {
+            g->countNs = nowNs; /* the next step's creep starts here */
+        }
+        g->done = done;
     }
-    g->done = done;
     game_next_check(s);
     progress_event(s);
 }
@@ -377,7 +479,7 @@ void start_screen_data_phase(StartScreen *s, int phase, int pct, uint64_t nowNs)
     if (!g->firstRun) {
         (void)start_screen_fraction(s);
         g->firstRun = 1;
-        g->weight = START_WEIGHT_FIRST_RUN_DATA_MS;
+        g->weight = g->weightGiven = START_WEIGHT_FIRST_RUN_DATA_MS;
         g->phase = phase;
         g->phasePct = pct;
         rebase(s);
@@ -437,9 +539,16 @@ void start_screen_record(const StartScreen *s, const StartRecord *prev, const ch
         const StartSegState *g = &s->seg[i];
 
         rec->ms[i] = samePrev ? prev->ms[i] : -1.0;
+        rec->coldMs[i] = samePrev ? prev->coldMs[i] : -1.0;
         if (g->begun && g->ended && g->endNs >= g->beginNs &&
             !(i == START_SEG_DATA && g->firstRun)) {
-            rec->ms[i] = (double)(g->endNs - g->beginNs) / 1e6;
+            /* a cold cache's time kept apart: a quick cached start says
+               nothing of a compile, nor a compile of a cached start */
+            if (g->cold && k_seg_cold_ms[i] >= 0.0) {
+                rec->coldMs[i] = (double)(g->endNs - g->beginNs) / 1e6;
+            } else {
+                rec->ms[i] = (double)(g->endNs - g->beginNs) / 1e6;
+            }
         }
     }
     rec->valid = 1;
@@ -461,9 +570,9 @@ void start_screen_times_text(const StartScreen *s, char *out, size_t size)
         if (g->skipped) {
             n += (size_t)snprintf(out + n, size - n, "%s%s skipped", sep, k_seg_names[i]);
         } else if (g->begun && g->ended) {
-            n += (size_t)snprintf(out + n, size - n, "%s%s %.2f s (weight %.2f s%s)", sep,
+            n += (size_t)snprintf(out + n, size - n, "%s%s %.2f s (weight %.2f s%s%s)", sep,
                                   k_seg_names[i], (double)(g->endNs - g->beginNs) / 1e9,
-                                  g->weight / 1000.0,
+                                  g->weightGiven / 1000.0, g->cold ? ", cache empty" : "",
                                   i == START_SEG_DATA && g->firstRun ? ", first start" : "");
         } else {
             n += (size_t)snprintf(out + n, size - n, "%s%s not run", sep, k_seg_names[i]);
@@ -1107,4 +1216,23 @@ double start_screen_drawn_fraction(StartScreen *s)
 static uint32_t next_opening(void)
 {
     return __atomic_add_fetch(&s_openings, 1u, __ATOMIC_RELAXED);
+}
+
+/* the draw hook (start_screen_set_draw_hook) */
+static StartDrawHookFn s_drawHook;
+
+void start_screen_note_drawn_at(StartScreen *s, uint64_t nowNs)
+{
+    if (s->firstDrawNs == 0) {
+        s->firstDrawNs = nowNs;
+    }
+    start_screen_note_drawn(s);
+    if (s_drawHook != NULL) {
+        s_drawHook(s, nowNs);
+    }
+}
+
+void start_screen_set_draw_hook(StartDrawHookFn fn)
+{
+    s_drawHook = fn;
 }

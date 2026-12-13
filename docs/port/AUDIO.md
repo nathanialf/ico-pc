@@ -657,8 +657,8 @@ sound path does not run yet, so the screen's music is a player of its own
 - **The end, in two steps,** so the game's start never waits on a fade:
   - *The fade out* begins when the start-up screen's own state says the game's start is next
     (`START_EVENT_GAME_NEXT`, `port/platform/start_screen.h`: every planned segment before the
-    game's is over). On desktop that is the pipeline set's last step (or the self-tests' end when
-    the set is skipped); the disc was mounted before the window, and the tables, the game's
+    game's is over). On desktop that is the checks' end after the rate card (the fog self-test's
+    checks and the rate card, after the pipeline set); the disc was mounted before the window, and the tables, the game's
     set-up and its boot follow, so the music fades out over 300 ms while they run. On Android the
     screen goes on after the pipelines with the disc and the game's data ("data", the first start's
     copy included) and only then "Starting the game" (the tables, the game's set-up, its boot and

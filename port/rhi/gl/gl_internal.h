@@ -467,6 +467,10 @@ typedef struct GlStartScreen {
     uint64_t startNs, lastNs, slowestNs;
     uint64_t heldNs, idleNs; /* the compile in hand (gl_start_screen_wait) */
     bool noWaitDraws, ended, envRead, off;
+    /* the slow draws during compiles so far, and the shader whose compile
+       had the last one (no second try in it) */
+    uint32_t slowDraws, slowIndex;
+    uint32_t tries; /* draws tried during a compile after the draws there went off */
 } GlStartScreen;
 
 typedef struct GlState {

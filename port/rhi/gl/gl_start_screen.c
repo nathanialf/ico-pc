@@ -41,9 +41,15 @@
  *    from the pipeline set on);
  *  - a draw during a compile that takes over GL_SCREEN_SLOW_NS (a driver
  *    that holds a lock its compile thread has, so the clear waits for the
- *    compile) turns the draws during compiles off for the rest of the set:
- *    the window must keep taking its events there (the pump runs between
- *    the slices), so the screen then moves between compiles only;
+ *    compile: the Pixel 4 XL's Adreno 640 held one 0.91 s, to the end of a
+ *    1.19 s compile) turns the draws during compiles off: the window must
+ *    keep taking its events there (the pump runs between the slices), so
+ *    the screen then moves between compiles.  A compile held past
+ *    GL_SCREEN_RETRY_NS tries one draw again (at most one a compile), up to
+ *    GL_SCREEN_SLOW_TRIES slow ones in all: one that goes through quickly
+ *    turns the draws during compiles back on (a driver that held only its
+ *    first compiles), a slow one costs the window's events to that
+ *    compile's end, no more than the screen would have waited for;
  *  - ICO_GL_START_SCREEN=0 turns it off (the window stays black as before).
  *
  * Its lines: the first draw's, the slow draw's, and the set's end (the
@@ -60,6 +66,10 @@
 /* a compile this long gets the second line; without progress this long it
    says so */
 #define GL_SCREEN_SLOW_LINE_NS 2000000000ull
+/* a compile held this long tries a draw again after the draws during
+   compiles went off; this many slow draws in all end the tries */
+#define GL_SCREEN_RETRY_NS 1000000000ull
+#define GL_SCREEN_SLOW_TRIES 3u
 
 /* the colours of the start-up screen (start_screen.h start_screen_rgb) */
 static const GLfloat s_black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -215,7 +225,7 @@ static void paint(int ww, int wh, uint32_t index, uint64_t heldNs, uint64_t idle
                    s_failed);
         }
     }
-    start_screen_note_drawn(ss);
+    start_screen_note_drawn_at(ss, gl_now_ns()); /* the first draw's time, the pace */
 }
 
 static bool screenOn(void)
@@ -243,9 +253,13 @@ static void maybeDraw(bool waiting)
         return;
     }
     const uint64_t now = gl_now_ns();
+    /* the draws during compiles off: one try in a compile held long, while
+       the slow ones are few */
+    const bool retry = waiting && s->noWaitDraws && s->slowDraws < GL_SCREEN_SLOW_TRIES &&
+                       s->heldNs >= GL_SCREEN_RETRY_NS && s->index != s->slowIndex;
     if (now - s->startNs < GL_SCREEN_AFTER_NS ||
         (s->drawn && now - s->lastNs < GL_SCREEN_EVERY_NS && !start_screen_redraw_asked()) ||
-        (waiting && s->noWaitDraws)) {
+        (waiting && s->noWaitDraws && !retry)) {
         return;
     }
     int ww = 0, wh = 0;
@@ -273,12 +287,25 @@ static void maybeDraw(bool waiting)
                           ? "between compiles and during one"
                           : "between compiles only (each compile blocks the window)");
     }
+    if (retry) {
+        s->tries++;
+    }
     if (waiting && took >= GL_SCREEN_SLOW_NS) {
         s->noWaitDraws = true;
+        s->slowDraws++;
+        s->slowIndex = s->index;
         GL_LOG_DIRECT("start screen: a draw during the compile of shader %u took %.2f s (the "
-                      "driver held it for the compile): drawn between compiles only for the "
-                      "rest of the set",
-                      s->index, (double)took / 1e9);
+                      "driver held it for the compile; slow draw %u of at most %u): drawn "
+                      "between compiles%s",
+                      s->index, (double)took / 1e9, s->slowDraws, GL_SCREEN_SLOW_TRIES,
+                      s->slowDraws < GL_SCREEN_SLOW_TRIES
+                          ? ", and tried once in a compile held over 1 s"
+                          : " only for the rest of the set");
+    } else if (retry) {
+        s->noWaitDraws = false;
+        GL_LOG_DIRECT("start screen: a draw tried during the compile of shader %u (held %.1f s) "
+                      "took %.0f ms: drawn during compiles again",
+                      s->index, (double)s->heldNs / 1e9, (double)took / 1e6);
     }
 }
 
@@ -290,6 +317,9 @@ void gl_start_screen_shader(uint32_t index, uint32_t total)
     }
     if (s->total == 0) {
         s->startNs = gl_now_ns();
+        /* the shaders' weight on the screen: a compile start's own time when
+           the program cache had nothing (dropped, absent, another driver) */
+        start_screen_set_cold(start_screen_active(), START_SEG_SHADERS, !gl_binprog_loaded());
     }
     s->index = index;
     s->total = total;
@@ -323,10 +353,12 @@ void gl_start_screen_end(void)
     }
     if (s->drawn) {
         GL_LOG_DIRECT("start screen: over at shader %u of %u after %.1f s, %u screens drawn "
-                      "(the slowest %.0f ms%s); the renderer's own screen from here on",
+                      "(the slowest %.0f ms%s, %u slow during a compile, %u tried again); the "
+                      "renderer's own screen from here on",
                       s->index, s->total, (double)(gl_now_ns() - s->startNs) / 1e9, s->drawn,
                       (double)s->slowestNs / 1e6,
-                      s->noWaitDraws ? ", between compiles only after a slow one" : "");
+                      s->noWaitDraws ? ", between compiles only after a slow one" : "",
+                      s->slowDraws, s->tries);
     } else if (s->total && !s->off && g_gl.hasWaits) {
         GL_LOG("start screen: not drawn (%u shaders in %.2f s: under %.2f s, or no window to "
                "draw in)",

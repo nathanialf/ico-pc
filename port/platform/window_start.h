@@ -39,6 +39,10 @@ void window_start_segment(int seg, uint32_t done, uint32_t total);
 void window_start_end_segment(int seg);
 /* a planned segment that does not run (a lazy start's pipeline set) */
 void window_start_skip(int seg);
+/* the segment's cache was empty (cold 1: every pipeline compiled) or
+   loaded, before its first step: its weight is that case's
+   (start_screen.h start_screen_set_cold) */
+void window_start_set_cold(int seg, int cold);
 /* Android's first-start phase ("copy", "hash", ...) and its percentage */
 void window_start_data_phase(const char *word, int pct);
 /* the start's end (the game's first frame): the line, the record when the
