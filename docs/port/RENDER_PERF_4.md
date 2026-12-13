@@ -1597,8 +1597,7 @@ form before: the audit writes no new line for it, and the blend self-test's tint
 `sprite_ps` in passes without a depth (the straight-line sprite entries, the composites), and
 the tail depth's own check passes its three arms, the dim without a depth among them. So neither
 "a pass without a depth" nor "a pipeline's first draw with the second source" alone explains it.
-It is the driver's, in a condition not yet isolated, and it can reach play's draws in that
-condition (the list 11 arm is one).
+It is the driver's; the probe below found the condition.
 
 **The probe.** Where the flat self-test runs and fails by its bytes it now draws the failed case
 three more ways and logs each (`rd_flat_hw.c` `fhProbe`; never under the tests' sabotage, never
@@ -1619,10 +1618,55 @@ new build's first start on OpenGL ES (the verdicts are kept per build, so later 
 neither). Test `rd_flat_hw_gles_probe` (llvmpipe's OpenGL ES with the fault faked on every
 `sprite_ps` draw: the three lines, each apart; about 20 s).
 
-**What would make the units exact there, once the probe has answered** (not built): if a depth
-attachment removes the fault, the flat self-test's first six bands drawn with one, as play draws
-them, so the reference is play's own; if the fault is `sprite_ps`'s wherever it draws without
-one, the untextured draws of such passes belong to `sprite_flat_ps` on that driver whatever the
-comparison says, judged against the GS's arithmetic on the CPU within the blender's rounding
-instead of against `sprite_ps`.
+**The trigger, from the phone's probe.** With the twins' arm drawn first the same three bands
+were apart at the same counts and the two arms' values had changed places (`sprite_ps` 32252B4C,
+the twin 7B5A694C); with a depth attached to every band's pass the arms were the same; with each
+arm drawn twice and the second read they were the same. So the fault is not `sprite_ps`'s and not
+a pipeline's: it is the first render pass of a command list begun after a wait
+(`rhi_wait_idle`, then a read-back), where that pass has no depth attachment. In it a blend that
+reads the second source reads the first output instead, whichever module draws; a later pass of
+the same list, the same pass with a depth, and the same draws made again are right. The three
+refused checks each drew one arm in such a pass: the flat self-test its first arm; list 11's
+check its arm without the depth (each arm has a list of its own; the arm with the depth is not
+such a pass); the fold's check its reference's first composite. The checks that passed drew both
+arms in such a pass, each in a list of its own, alike. llvmpipe's OpenGL ES with that rule faked
+(`ICO_GL_FAKE_FIRST_PASS_DUAL=1`: the SRC1 factors set as their SRC twins in such a pass) gives
+the phone's lines: the flat bands' counts, list 11's ECE6C24C for 605E4F4C, the fold's largest
+difference of 201 and its mean of -6.9 levels.
 
+**Play.** The blend self-test, the pause menu's dim and the fog's offset draw on SCENE with its
+depth; list 11 is never a list's first pass; the present's own list (the overlay's text and the
+touch pictures, on a target without a depth) is begun straight after the scene's list with no
+wait between. So no pass of steady play meets the condition, which is why the game's pictures
+matched Vulkan's while the checks failed. The one open case is a list whose first pass has no
+depth and blends by the second source straight after a wait in play (a resize, a capture): one
+picture's overlay. The probe's fourth arm (the self-test's list after a list of its own that was
+not waited for) says on the device whether a list that follows another without a wait is safe;
+llvmpipe's fake models it as safe.
+
+**What the checks do now.** No gate is looser; each check draws the same work a second way where
+the first way failed, and the second is judged by the same bytes or the same gate:
+
+- The flat self-test: after a failure by its bytes the probe's four arms run. Where the fault
+  moved with the arm drawn first (the same counts, the two values changed places) and each arm
+  drawn twice is the same, every case is run with each arm drawn twice and the second read; the
+  same at every texel passes it. The first proves both entries take the device's fault alike, the
+  second that they are the same bytes everywhere else. A fault that stays with one module
+  (`ICO_GL_FAKE_DUAL_LOST=sprite_ps`) keeps it refused.
+- List 11 without the depth: after a mismatch the cases run with each arm drawn twice in its
+  list; the same at every texel passes it. A difference that is the depth's own stays.
+- The softening's fold: after a failure the cases run with each list's passes made twice; the
+  same gate (2 levels, a mean of 0.5) judges them.
+
+The tests' sabotage runs no second way. Lines:
+
+```
+rd: flat: self-test probe, after a list of its own not waited for: the two arms the same at every texel
+rd: flat: self-test probe: the first pass's fault (it moved with the arm drawn first, and each arm drawn twice is the same): the device's, both entries' alike
+rd: tail depth: list 11's own pass without the depth: drawn once, apart at texel T of case C: X without the depth for Y with it; each arm drawn twice and the second read: the same at every texel (the first pass's, not the depth's)
+rd: soft fold: start-up check drawn once: failed in case C: ...; run again with each list's passes made twice and the second read
+```
+
+Test `rd_first_pass_gles` (llvmpipe's OpenGL ES with and without the fake: the lines above, the
+flat entry on and drawing, the fold's numbers of the second run equal to the run without the
+fault, the same final picture; about 25 s).

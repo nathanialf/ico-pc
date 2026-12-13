@@ -405,7 +405,13 @@ typedef struct GlCmdList {
        open pass's depth (bit 0) and stencil (bit 1) loaded, and written by a
        draw of it */
     uint8_t dsLoaded, dsWritten;
+    /* the tests' ICO_GL_FAKE_FIRST_PASS_DUAL (gl_cmd.c): the list begun
+       after a rhi_wait_idle with none begun since, and a pass of it begun */
+    bool afterIdle, anyPass;
 } GlCmdList;
+
+/* gl_cmd.c: rhi_wait_idle ran (gl_device.c), for the fake above */
+void gl_fake_first_pass_idle(void);
 
 /* ---------------------------------------------------- deferred deletes
  * GL keeps an object alive while queued commands use it, but its name can

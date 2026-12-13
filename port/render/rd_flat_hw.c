@@ -622,6 +622,9 @@ static const struct {
 #define FH_VAR_ORDER 1u /* the twins' arm drawn first, sprite_ps's second */
 #define FH_VAR_DEPTH 2u /* every band's pass with the depth attached, its keys planned with it */
 #define FH_VAR_TWICE 4u /* each arm filled and drawn twice, the second read */
+/* a list of its own first, submitted and not waited for: the first arm's
+   first pass drawn in it; then the self-test's list as it is */
+#define FH_VAR_NOWAIT 8u
 static uint32_t s_fhVar;
 
 /* band b's state as the screen planner sees it (TME off, Z ALWAYS without a
@@ -757,7 +760,8 @@ static void fhBand(RhiCommandList cl, const FhCase *c, uint32_t b, int k, bool s
 static void fhBandsNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2]);
 static void fhWordsNote(const RdDrawPass *dp, int np);
 static void fhProbeNote(const FhCase *c, uint8_t *const back[2], const uint32_t rp[2]);
-static void fhProbe(const FhCase *c);
+static bool fhProbe(const FhCase *c);
+static void fhProbeZero(void);
 
 static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, uint8_t got[4],
                   uint8_t want[4], uint64_t *texels)
@@ -792,6 +796,7 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
     uint8_t *backD[2] = {(uint8_t *)malloc(backSize), (uint8_t *)malloc(backSize)};
     *why = NULL;
     *bad = -1;
+    fhProbeZero();
     RdDrawPass dp[FH_BANDS][4];
     int np[FH_BANDS];
     if (!dst[0].id || !dst[1].id || !dep[0].id || !dep[1].id || !m || !vm || !back[0] || !back[1] ||
@@ -831,94 +836,100 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
         }
         rhi_unmap_buffer(up);
         m = NULL;
-        RhiCommandList cl =
-            rd__begin_own_frame(64u * 1024u) ? rhi_begin_commands() : (RhiCommandList){0};
-        if (!cl.id) {
-            *why = "no command list";
-        } else {
-            rd__upload_textures(cl);
-            RhiState ds[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
-            RhiState zs[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
-            const float sx = (float)c->w / (float)c->gsW, sy = (float)c->h / (float)c->gsH;
-            const RdUniform frame = rd__frame_group_ex(
-                c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)), (float)(2048u - (c->gsH >> 1)),
-                1.0f / 16777216.0f, 1.0f, sx, sy);
-            const RhiViewport vp = {0.0f, 0.0f, (float)c->w, (float)c->h, 0.0f, 1.0f};
-            /* no texture read: the dummy at t1 and t2, as an untextured draw binds */
-            RhiBinding bd[3];
-            memset(bd, 0, sizeof(bd));
-            bd[0].slot = 1;
-            bd[0].type = RHI_BIND_SAMPLED_TEXTURE;
-            bd[0].texture = g_rd.dummy;
-            bd[0].aspect = RHI_ASPECT_COLOR;
-            bd[1].slot = 1;
-            bd[1].type = RHI_BIND_SAMPLER;
-            bd[1].sampler =
-                rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
-            bd[2].slot = 2;
-            bd[2].type = RHI_BIND_SAMPLED_TEXTURE;
-            bd[2].texture = g_rd.dummy;
-            bd[2].aspect = RHI_ASPECT_COLOR;
-            const RhiBindGroup g = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
-            if (!g.id || !frame.group.id) {
-                *why = "no bind group";
-            }
-            const int reps = (s_fhVar & FH_VAR_TWICE) ? 2 : 1;
-            for (int kk = 0; kk < 2 * reps; kk++) {
-                /* (the probe's variants: the arms' order, each arm twice) */
-                const int k = (s_fhVar & FH_VAR_ORDER) ? 1 - kk / reps : kk / reps;
-                rd__transition(cl, dst[k], &ds[k], RHI_STATE_COPY_DST);
-                rhi_cmd_copy_buffer_to_texture(cl, up, 0, dPitch, dst[k], 0,
-                                               (RhiRect){0, 0, c->w, c->h});
-                rd__transition(cl, dst[k], &ds[k], RHI_STATE_RENDER_TARGET);
-                RhiRenderPassDesc p;
-                memset(&p, 0, sizeof(p));
-                p.color[0].texture = dst[k];
-                p.color[0].load = RHI_LOAD_LOAD; /* the random destination */
-                p.color[0].store = RHI_STORE_STORE;
-                p.colorCount = 1;
-                p.width = c->w;
-                p.height = c->h;
-                if (s_fhVar & FH_VAR_DEPTH) {
+        RhiState ds[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
+        RhiState zs[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
+        /* (the probe's FH_VAR_NOWAIT: list 0 the first arm's passes alone, not waited for) */
+        for (int li = (s_fhVar & FH_VAR_NOWAIT) ? 0 : 1; li < 2 && !*why; li++) {
+            const bool prime = li == 0;
+            RhiCommandList cl =
+                rd__begin_own_frame(64u * 1024u) ? rhi_begin_commands() : (RhiCommandList){0};
+            if (!cl.id) {
+                *why = "no command list";
+            } else {
+                rd__upload_textures(cl);
+                const float sx = (float)c->w / (float)c->gsW, sy = (float)c->h / (float)c->gsH;
+                const RdUniform frame = rd__frame_group_ex(
+                    c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)), (float)(2048u - (c->gsH >> 1)),
+                    1.0f / 16777216.0f, 1.0f, sx, sy);
+                const RhiViewport vp = {0.0f, 0.0f, (float)c->w, (float)c->h, 0.0f, 1.0f};
+                /* no texture read: the dummy at t1 and t2, as an untextured draw binds */
+                RhiBinding bd[3];
+                memset(bd, 0, sizeof(bd));
+                bd[0].slot = 1;
+                bd[0].type = RHI_BIND_SAMPLED_TEXTURE;
+                bd[0].texture = g_rd.dummy;
+                bd[0].aspect = RHI_ASPECT_COLOR;
+                bd[1].slot = 1;
+                bd[1].type = RHI_BIND_SAMPLER;
+                bd[1].sampler =
+                    rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+                bd[2].slot = 2;
+                bd[2].type = RHI_BIND_SAMPLED_TEXTURE;
+                bd[2].texture = g_rd.dummy;
+                bd[2].aspect = RHI_ASPECT_COLOR;
+                const RhiBindGroup g = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
+                if (!g.id || !frame.group.id) {
+                    *why = "no bind group";
+                }
+                const int reps = (s_fhVar & FH_VAR_TWICE) ? 2 : 1;
+                for (int kk = 0; kk < (prime ? 1 : 2 * reps); kk++) {
+                    /* (the probe's variants: the arms' order, each arm twice) */
+                    const int k = (s_fhVar & FH_VAR_ORDER) ? 1 - kk / reps : kk / reps;
+                    rd__transition(cl, dst[k], &ds[k], RHI_STATE_COPY_DST);
+                    rhi_cmd_copy_buffer_to_texture(cl, up, 0, dPitch, dst[k], 0,
+                                                   (RhiRect){0, 0, c->w, c->h});
+                    rd__transition(cl, dst[k], &ds[k], RHI_STATE_RENDER_TARGET);
+                    RhiRenderPassDesc p;
+                    memset(&p, 0, sizeof(p));
+                    p.color[0].texture = dst[k];
+                    p.color[0].load = RHI_LOAD_LOAD; /* the random destination */
+                    p.color[0].store = RHI_STORE_STORE;
+                    p.colorCount = 1;
+                    p.width = c->w;
+                    p.height = c->h;
+                    if (s_fhVar & FH_VAR_DEPTH) {
+                        rd__transition(cl, dep[k], &zs[k], RHI_STATE_DEPTH_WRITE);
+                        p.depth.texture = dep[k];
+                        p.depth.depthLoad = RHI_LOAD_CLEAR;
+                        p.depth.stencilLoad = RHI_LOAD_CLEAR;
+                        p.depth.store = RHI_STORE_STORE;
+                        p.depth.stencilStore = RHI_STORE_STORE;
+                        p.depth.clearDepth = 0.25f;
+                    }
+                    rhi_cmd_begin_render_pass(cl, &p);
+                    rhi_cmd_set_viewport(cl, &vp);
+                    for (uint32_t b = 0; !*why && b < FH_BANDS; b++) {
+                        if (b != FH_DEPTH_BAND) {
+                            fhBand(cl, c, b, k, sabotage, vb, dp[b], np[b], frame, g, why);
+                        }
+                    }
+                    rhi_cmd_end_render_pass(cl);
+                    /* the depth band: SCENE's depth format, cleared to 0.25 */
                     rd__transition(cl, dep[k], &zs[k], RHI_STATE_DEPTH_WRITE);
+                    p.color[0].load = RHI_LOAD_LOAD;
                     p.depth.texture = dep[k];
                     p.depth.depthLoad = RHI_LOAD_CLEAR;
                     p.depth.stencilLoad = RHI_LOAD_CLEAR;
                     p.depth.store = RHI_STORE_STORE;
                     p.depth.stencilStore = RHI_STORE_STORE;
                     p.depth.clearDepth = 0.25f;
-                }
-                rhi_cmd_begin_render_pass(cl, &p);
-                rhi_cmd_set_viewport(cl, &vp);
-                for (uint32_t b = 0; !*why && b < FH_BANDS; b++) {
-                    if (b != FH_DEPTH_BAND) {
-                        fhBand(cl, c, b, k, sabotage, vb, dp[b], np[b], frame, g, why);
+                    p.depth.clearStencil = 0;
+                    rhi_cmd_begin_render_pass(cl, &p);
+                    rhi_cmd_set_viewport(cl, &vp);
+                    if (!*why) {
+                        fhBand(cl, c, FH_DEPTH_BAND, k, sabotage, vb, dp[FH_DEPTH_BAND],
+                               np[FH_DEPTH_BAND], frame, g, why);
                     }
+                    rhi_cmd_end_render_pass(cl);
+                    rd__transition(cl, dst[k], &ds[k], RHI_STATE_COPY_SRC);
+                    rd__transition(cl, dep[k], &zs[k], RHI_STATE_COPY_SRC);
                 }
-                rhi_cmd_end_render_pass(cl);
-                /* the depth band: SCENE's depth format, cleared to 0.25 */
-                rd__transition(cl, dep[k], &zs[k], RHI_STATE_DEPTH_WRITE);
-                p.color[0].load = RHI_LOAD_LOAD;
-                p.depth.texture = dep[k];
-                p.depth.depthLoad = RHI_LOAD_CLEAR;
-                p.depth.stencilLoad = RHI_LOAD_CLEAR;
-                p.depth.store = RHI_STORE_STORE;
-                p.depth.stencilStore = RHI_STORE_STORE;
-                p.depth.clearDepth = 0.25f;
-                p.depth.clearStencil = 0;
-                rhi_cmd_begin_render_pass(cl, &p);
-                rhi_cmd_set_viewport(cl, &vp);
-                if (!*why) {
-                    fhBand(cl, c, FH_DEPTH_BAND, k, sabotage, vb, dp[FH_DEPTH_BAND],
-                           np[FH_DEPTH_BAND], frame, g, why);
+                rhi_end_commands(cl);
+                rhi_submit(cl);
+                if (!prime) {
+                    rhi_wait_idle();
                 }
-                rhi_cmd_end_render_pass(cl);
-                rd__transition(cl, dst[k], &ds[k], RHI_STATE_COPY_SRC);
-                rd__transition(cl, dep[k], &zs[k], RHI_STATE_COPY_SRC);
             }
-            rhi_end_commands(cl);
-            rhi_submit(cl);
-            rhi_wait_idle();
         }
         uint32_t rp[2] = {0, 0};
         for (int k = 0; k < 2 && !*why; k++) {
@@ -938,9 +949,8 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
         if (!*why && *bad >= 0) {
             /* each band's first difference (a failure alone), the words the
                reference arm's draws carried */
-            if (s_fhVar) {
-                fhProbeNote(c, back, rp);
-            } else {
+            fhProbeNote(c, back, rp);
+            if (!s_fhVar) {
                 fhBandsNote(c, back, rp);
                 fhWordsNote(dp[0], np[0]);
             }
@@ -1070,19 +1080,46 @@ bool rd__flat_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_FLAT_HW=sabotage)" : "");
-        if (!sabotage) {
-            fhProbe(c); /* what the failure follows: its lines (the file's end) */
+        /* what the failure follows (the file's end): the driver's first-pass
+           fault, both arms' alike, leaves the test to each arm drawn twice */
+        if (!sabotage && fhProbe(c)) {
+            uint64_t t2 = 0;
+            const char *why2 = NULL;
+            int bad2 = -1;
+            s_fhVar = FH_VAR_TWICE;
+            for (uint32_t i = 0; i < 3u && !why2 && bad2 < 0; i++) {
+                (void)fhRun(&cases[i], false, &why2, &bad2, got, want, &t2);
+            }
+            s_fhVar = 0u;
+            if (!why2 && bad2 < 0) {
+                s_fh.test = 1;
+                snprintf(s_fh.words, sizeof(s_fh.words),
+                         "passed: %llu texels the same at 3040x1440, 2366x1080 and 2x, seven "
+                         "untextured forms each, the bars' depth too, each arm drawn twice: the "
+                         "first pass after a wait blends by the first output on this device, "
+                         "both entries' alike",
+                         (unsigned long long)t2);
+                rd__log("flat: untextured screen draws by sprite_flat_ps (self-test: %llu texels "
+                        "the same at 3040x1440, 2366x1080 and 2x with each arm drawn twice and "
+                        "the second read; drawn once, the first arm's first pass blended with "
+                        "the second source read as the first output, whichever entry drew it: "
+                        "the device's, not an entry's): the same bytes",
+                        (unsigned long long)t2);
+            }
         }
-        if (s_fh.dualLost && !sabotage) {
-            /* the reference arm alone: the game's own one-pass draws are the
+        if (s_fh.test != 1) {
+            if (s_fh.dualLost && !sabotage) {
+                /* the reference arm alone: the game's own one-pass draws are the
                blend self-test's to judge (rd_blend_selftest.c), which passed
                through the same sprite_ps on the Adreno 640, and the game's
                pictures there matched Vulkan's with the one-pass blend (rc6);
                so no run-wide two-pass blend for this arm */
-            rd__log("flat: self-test band 0: sprite_ps's reference draw blended with the second "
+                rd__log(
+                    "flat: self-test band 0: sprite_ps's reference draw blended with the second "
                     "source equal to the first output (the destination's colour kept, As "
                     "written); the flat entry stays off, the one-pass blend kept (the blend "
                     "self-test judges the game's draws)");
+            }
         }
     }
     if (s_fh.test == 1 || strncmp(s_fh.words, "failed", 6) == 0) {
@@ -1227,38 +1264,63 @@ static void fhProbeNote(const FhCase *c, uint8_t *const back[2], const uint32_t 
     s_fhProbeGot.any = true;
 }
 
-static void fhProbe(const FhCase *c)
+static void fhProbeZero(void)
+{
+    memset(&s_fhProbeGot, 0, sizeof(s_fhProbeGot));
+}
+
+/* true: the failure is the first pass's, not an entry's: with the twins' arm
+   first the same bands are apart at the same counts and band 0's first texel
+   has the two arms' values the other way round, and each arm drawn twice is
+   the same at every texel */
+static bool fhProbe(const FhCase *c)
 {
     static const struct {
         uint32_t var;
         const char *words;
-    } kVar[3] = {
+    } kVar[4] = {
         {FH_VAR_ORDER, "the twins' arm drawn first"},
         {FH_VAR_DEPTH, "every band with a depth attached"},
         {FH_VAR_TWICE, "each arm drawn twice, the second read"},
+        {FH_VAR_NOWAIT, "after a list of its own not waited for"},
     };
 
-    for (int i = 0; i < 3; i++) {
+    const uint32_t n0[3] = {s_fhProbeGot.n[0], s_fhProbeGot.n[1], s_fhProbeGot.n[2]};
+    uint8_t r0[4], t0[4];
+    memcpy(r0, s_fhProbeGot.ref, 4);
+    memcpy(t0, s_fhProbeGot.tw, 4);
+    bool moved = false, twice = false;
+    for (int i = 0; i < 4; i++) {
         const char *why = NULL;
         int bad = -1;
         uint8_t got[4] = {0}, want[4] = {0};
         uint64_t texels = 0;
-        memset(&s_fhProbeGot, 0, sizeof(s_fhProbeGot));
         s_fhVar = kVar[i].var;
         (void)fhRun(c, false, &why, &bad, got, want, &texels);
         s_fhVar = 0u;
+        const uint8_t *r = s_fhProbeGot.ref, *t = s_fhProbeGot.tw;
         if (why) {
             rd__log("flat: self-test probe, %s: not run: %s", kVar[i].words, why);
         } else if (bad < 0) {
             rd__log("flat: self-test probe, %s: the two arms the same at every texel",
                     kVar[i].words);
+            twice = twice || kVar[i].var == FH_VAR_TWICE;
         } else {
-            const uint8_t *r = s_fhProbeGot.ref, *t = s_fhProbeGot.tw;
             rd__log("flat: self-test probe, %s: bands 0 to 2 apart at %u, %u and %u texels, the "
                     "first texel apart %d; band 0's first: sprite_ps %02X%02X%02X%02X, the twin "
                     "%02X%02X%02X%02X",
                     kVar[i].words, s_fhProbeGot.n[0], s_fhProbeGot.n[1], s_fhProbeGot.n[2], bad,
                     r[0], r[1], r[2], r[3], t[0], t[1], t[2], t[3]);
+            if (kVar[i].var == FH_VAR_ORDER) {
+                moved = n0[0] != 0u && s_fhProbeGot.n[0] == n0[0] && s_fhProbeGot.n[1] == n0[1] &&
+                        s_fhProbeGot.n[2] == n0[2] && memcmp(r, t0, 4) == 0 &&
+                        memcmp(t, r0, 4) == 0;
+            }
         }
     }
+    rd__log("flat: self-test probe: %s",
+            moved && twice ? "the first pass's fault (it moved with the arm drawn first, and "
+                             "each arm drawn twice is the same): the device's, both entries' alike"
+                           : "not the first pass's fault alone: the entry stays refused");
+    return moved && twice;
 }

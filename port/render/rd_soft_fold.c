@@ -1325,6 +1325,12 @@ typedef struct SfRun {
     const char *why;
 } SfRun;
 
+/* 1: the list's uploads and passes made twice, the second read (the check's
+   second run after a failure: a device whose first pass after a wait blends
+   by the first output, rd_flat_hw.c fhProbe; the two passes' first
+   composite is such a pass) */
+static int s_sfTwice;
+
 static void sfRun(const SfCase *c, bool sabotage, SfRun *out)
 {
     memset(out, 0, sizeof(*out));
@@ -1468,43 +1474,96 @@ static void sfRun(const SfCase *c, bool sabotage, SfRun *out)
         RhiState ss = RHI_STATE_UNDEFINED, sr = RHI_STATE_UNDEFINED;
         RhiState ds[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
         RhiState as[RD_SOFT_FOLD_COMPS] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
-        rd__transition(cl, scene, &ss, RHI_STATE_COPY_DST);
-        rhi_cmd_copy_buffer_to_texture(cl, up, 0, sPitch, scene, 0, (RhiRect){0, 0, c->w, c->h});
-        rd__transition(cl, scene, &ss, RHI_STATE_SHADER_READ);
-        rd__transition(cl, sceneRef, &sr, RHI_STATE_COPY_DST);
-        rhi_cmd_copy_buffer_to_texture(cl, up, 0, sPitch, sceneRef, 0, (RhiRect){0, 0, c->w, c->h});
-        for (int k = 0; k < RD_SOFT_FOLD_COMPS; k++) {
-            rd__transition(cl, aa[k], &as[k], RHI_STATE_COPY_DST);
-            rhi_cmd_copy_buffer_to_texture(cl, up, aOff[k], aPitch[k], aa[k], 0,
-                                           (RhiRect){0, 0, aw[k], ah[k]});
-            rd__transition(cl, aa[k], &as[k], RHI_STATE_SHADER_READ);
-        }
-        const RhiSampler lin =
-            rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
-        const RhiViewport vp = {0.0f, 0.0f, (float)c->w, (float)c->h, 0.0f, 1.0f};
-        const RhiRect all = {0, 0, c->w, c->h};
-        /* the two passes: the composites onto SCENE ref */
-        const RdUniform frameComp =
-            rd__frame_group_ex(c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)),
-                               (float)(2048u - (compH >> 1)), 1.0f / 16777216.0f, 1.0f, sx, sy);
-        rd__transition(cl, sceneRef, &sr, RHI_STATE_RENDER_TARGET);
-        RhiRenderPassDesc p;
-        memset(&p, 0, sizeof(p));
-        p.color[0].texture = sceneRef;
-        p.color[0].load = RHI_LOAD_LOAD;
-        p.color[0].store = RHI_STORE_STORE;
-        p.colorCount = 1;
-        p.width = c->w;
-        p.height = c->h;
-        rhi_cmd_begin_render_pass(cl, &p);
-        rhi_cmd_set_viewport(cl, &vp);
-        rhi_cmd_set_scissor(cl, &all);
-        for (int k = 0; k < RD_SOFT_FOLD_COMPS && !out->why; k++) {
+        for (int rep = 0; rep < (s_sfTwice ? 2 : 1); rep++) {
+            rd__transition(cl, scene, &ss, RHI_STATE_COPY_DST);
+            rhi_cmd_copy_buffer_to_texture(cl, up, 0, sPitch, scene, 0,
+                                           (RhiRect){0, 0, c->w, c->h});
+            rd__transition(cl, scene, &ss, RHI_STATE_SHADER_READ);
+            rd__transition(cl, sceneRef, &sr, RHI_STATE_COPY_DST);
+            rhi_cmd_copy_buffer_to_texture(cl, up, 0, sPitch, sceneRef, 0,
+                                           (RhiRect){0, 0, c->w, c->h});
+            for (int k = 0; k < RD_SOFT_FOLD_COMPS; k++) {
+                rd__transition(cl, aa[k], &as[k], RHI_STATE_COPY_DST);
+                rhi_cmd_copy_buffer_to_texture(cl, up, aOff[k], aPitch[k], aa[k], 0,
+                                               (RhiRect){0, 0, aw[k], ah[k]});
+                rd__transition(cl, aa[k], &as[k], RHI_STATE_SHADER_READ);
+            }
+            const RhiSampler lin =
+                rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+            const RhiViewport vp = {0.0f, 0.0f, (float)c->w, (float)c->h, 0.0f, 1.0f};
+            const RhiRect all = {0, 0, c->w, c->h};
+            /* the two passes: the composites onto SCENE ref */
+            const RdUniform frameComp =
+                rd__frame_group_ex(c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)),
+                                   (float)(2048u - (compH >> 1)), 1.0f / 16777216.0f, 1.0f, sx, sy);
+            rd__transition(cl, sceneRef, &sr, RHI_STATE_RENDER_TARGET);
+            RhiRenderPassDesc p;
+            memset(&p, 0, sizeof(p));
+            p.color[0].texture = sceneRef;
+            p.color[0].load = RHI_LOAD_LOAD;
+            p.color[0].store = RHI_STORE_STORE;
+            p.colorCount = 1;
+            p.width = c->w;
+            p.height = c->h;
+            rhi_cmd_begin_render_pass(cl, &p);
+            rhi_cmd_set_viewport(cl, &vp);
+            rhi_cmd_set_scissor(cl, &all);
+            for (int k = 0; k < RD_SOFT_FOLD_COMPS && !out->why; k++) {
+                RhiBinding bd[3];
+                memset(bd, 0, sizeof(bd));
+                bd[0].slot = 1;
+                bd[0].type = RHI_BIND_SAMPLED_TEXTURE;
+                bd[0].texture = aa[k];
+                bd[0].aspect = RHI_ASPECT_COLOR;
+                bd[1].slot = 1;
+                bd[1].type = RHI_BIND_SAMPLER;
+                bd[1].sampler = lin;
+                bd[2].slot = 2;
+                bd[2].type = RHI_BIND_SAMPLED_TEXTURE;
+                bd[2].texture = g_rd.dummy;
+                bd[2].aspect = RHI_ASPECT_COLOR;
+                const RhiBindGroup g = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
+                rhi_cmd_set_vertex_buffer(cl, 0, vb,
+                                          (uint64_t)(6u * (uint32_t)k) * sizeof(IcoSpriteVertex));
+                for (int j = 0; j < ncp[k] && !out->why; j++) {
+                    const RhiPipeline pg = rd__get_pipeline(&cp[k][j].key);
+                    if (!pg.id || !g.id || !frameComp.group.id) {
+                        out->why = "its pipelines or groups missing";
+                        break;
+                    }
+                    IcoDrawCB cb;
+                    memset(&cb, 0, sizeof(cb));
+                    cb.col[0] = cb.col[1] = cb.col[2] = cb.col[3] = 0x80u;
+                    cb.mode[0] = ICO_DF_TEXTURED | ICO_DF_TCC_RGBA | cp[k][j].flags;
+                    cb.mode[2] = cp[k][j].modeZ;
+                    cb.mode[3] = cp[k][j].aref;
+                    cb.blend[0] = rd__alpha_register(RD_BLEND_LERP_FIX);
+                    cb.blend[1] = cp[k][j].fix;
+                    cb.blend[2] = 1u;
+                    cb.tex[0] = (float)aw[k];
+                    cb.tex[1] = (float)ah[k];
+                    cb.tex[2] = 1.0f / (float)aw[k];
+                    cb.tex[3] = 1.0f / (float)ah[k];
+                    cb.scale[0] = cb.scale[1] = 1.0f; /* a work buffer: scale 1 */
+                    rd__set_pipeline(cl, pg, &cp[k][j].key);
+                    rd__bind_uniform(cl, 0, frameComp);
+                    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+                    rhi_cmd_set_bind_group(cl, 2, g);
+                    rhi_cmd_draw(cl, 6, 0, 1);
+                }
+            }
+            rhi_cmd_end_render_pass(cl);
+            rd__transition(cl, sceneRef, &sr, RHI_STATE_SHADER_READ);
+            /* the reduction from SCENE ref, and the fold from SCENE */
+            const RdUniform frameRed = rd__frame_group_ex(
+                c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)), (float)(2048u - (c->gsH >> 1)),
+                1.0f / 16777216.0f, 1.0f, sx, sy);
+            const RdUniform frameFold = rd__frame_group(c->w, c->h, 0.0f, 0.0f);
             RhiBinding bd[3];
             memset(bd, 0, sizeof(bd));
             bd[0].slot = 1;
             bd[0].type = RHI_BIND_SAMPLED_TEXTURE;
-            bd[0].texture = aa[k];
+            bd[0].texture = sceneRef;
             bd[0].aspect = RHI_ASPECT_COLOR;
             bd[1].slot = 1;
             bd[1].type = RHI_BIND_SAMPLER;
@@ -1513,141 +1572,92 @@ static void sfRun(const SfCase *c, bool sabotage, SfRun *out)
             bd[2].type = RHI_BIND_SAMPLED_TEXTURE;
             bd[2].texture = g_rd.dummy;
             bd[2].aspect = RHI_ASPECT_COLOR;
-            const RhiBindGroup g = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
-            rhi_cmd_set_vertex_buffer(cl, 0, vb,
-                                      (uint64_t)(6u * (uint32_t)k) * sizeof(IcoSpriteVertex));
-            for (int j = 0; j < ncp[k] && !out->why; j++) {
-                const RhiPipeline pg = rd__get_pipeline(&cp[k][j].key);
-                if (!pg.id || !g.id || !frameComp.group.id) {
-                    out->why = "its pipelines or groups missing";
-                    break;
-                }
-                IcoDrawCB cb;
-                memset(&cb, 0, sizeof(cb));
-                cb.col[0] = cb.col[1] = cb.col[2] = cb.col[3] = 0x80u;
-                cb.mode[0] = ICO_DF_TEXTURED | ICO_DF_TCC_RGBA | cp[k][j].flags;
-                cb.mode[2] = cp[k][j].modeZ;
-                cb.mode[3] = cp[k][j].aref;
-                cb.blend[0] = rd__alpha_register(RD_BLEND_LERP_FIX);
-                cb.blend[1] = cp[k][j].fix;
-                cb.blend[2] = 1u;
-                cb.tex[0] = (float)aw[k];
-                cb.tex[1] = (float)ah[k];
-                cb.tex[2] = 1.0f / (float)aw[k];
-                cb.tex[3] = 1.0f / (float)ah[k];
-                cb.scale[0] = cb.scale[1] = 1.0f; /* a work buffer: scale 1 */
-                rd__set_pipeline(cl, pg, &cp[k][j].key);
-                rd__bind_uniform(cl, 0, frameComp);
-                rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-                rhi_cmd_set_bind_group(cl, 2, g);
-                rhi_cmd_draw(cl, 6, 0, 1);
+            const RhiBindGroup gRed = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
+            RhiBinding bf[4];
+            memset(bf, 0, sizeof(bf));
+            bf[0].slot = 1;
+            bf[0].type = RHI_BIND_SAMPLED_TEXTURE;
+            bf[0].texture = scene;
+            bf[0].aspect = RHI_ASPECT_COLOR;
+            bf[1].slot = 1;
+            bf[1].type = RHI_BIND_SAMPLER;
+            bf[1].sampler = lin;
+            bf[2].slot = 2;
+            bf[2].type = RHI_BIND_SAMPLED_TEXTURE;
+            bf[2].texture = aa[0];
+            bf[2].aspect = RHI_ASPECT_COLOR;
+            bf[3].slot = 3;
+            bf[3].type = RHI_BIND_SAMPLED_TEXTURE;
+            bf[3].texture = aa[1];
+            bf[3].aspect = RHI_ASPECT_COLOR;
+            const RhiBindGroup gFold = rd__replay_bind_group(g_rd.layoutTex3, bf, 4);
+            const RdPipeKeyInt fk = rd__soft_fold_key();
+            const RhiPipeline pf = rd__get_pipeline(&fk);
+            if (!out->why &&
+                (!gRed.id || !gFold.id || !pf.id || !frameRed.group.id || !frameFold.group.id)) {
+                out->why = "its pipelines or groups missing";
             }
-        }
-        rhi_cmd_end_render_pass(cl);
-        rd__transition(cl, sceneRef, &sr, RHI_STATE_SHADER_READ);
-        /* the reduction from SCENE ref, and the fold from SCENE */
-        const RdUniform frameRed =
-            rd__frame_group_ex(c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)),
-                               (float)(2048u - (c->gsH >> 1)), 1.0f / 16777216.0f, 1.0f, sx, sy);
-        const RdUniform frameFold = rd__frame_group(c->w, c->h, 0.0f, 0.0f);
-        RhiBinding bd[3];
-        memset(bd, 0, sizeof(bd));
-        bd[0].slot = 1;
-        bd[0].type = RHI_BIND_SAMPLED_TEXTURE;
-        bd[0].texture = sceneRef;
-        bd[0].aspect = RHI_ASPECT_COLOR;
-        bd[1].slot = 1;
-        bd[1].type = RHI_BIND_SAMPLER;
-        bd[1].sampler = lin;
-        bd[2].slot = 2;
-        bd[2].type = RHI_BIND_SAMPLED_TEXTURE;
-        bd[2].texture = g_rd.dummy;
-        bd[2].aspect = RHI_ASPECT_COLOR;
-        const RhiBindGroup gRed = rd__replay_bind_group(g_rd.layoutTex, bd, 3);
-        RhiBinding bf[4];
-        memset(bf, 0, sizeof(bf));
-        bf[0].slot = 1;
-        bf[0].type = RHI_BIND_SAMPLED_TEXTURE;
-        bf[0].texture = scene;
-        bf[0].aspect = RHI_ASPECT_COLOR;
-        bf[1].slot = 1;
-        bf[1].type = RHI_BIND_SAMPLER;
-        bf[1].sampler = lin;
-        bf[2].slot = 2;
-        bf[2].type = RHI_BIND_SAMPLED_TEXTURE;
-        bf[2].texture = aa[0];
-        bf[2].aspect = RHI_ASPECT_COLOR;
-        bf[3].slot = 3;
-        bf[3].type = RHI_BIND_SAMPLED_TEXTURE;
-        bf[3].texture = aa[1];
-        bf[3].aspect = RHI_ASPECT_COLOR;
-        const RhiBindGroup gFold = rd__replay_bind_group(g_rd.layoutTex3, bf, 4);
-        const RdPipeKeyInt fk = rd__soft_fold_key();
-        const RhiPipeline pf = rd__get_pipeline(&fk);
-        if (!out->why &&
-            (!gRed.id || !gFold.id || !pf.id || !frameRed.group.id || !frameFold.group.id)) {
-            out->why = "its pipelines or groups missing";
-        }
-        for (int k = 0; k < 2 && !out->why; k++) {
-            rd__transition(cl, disp[k], &ds[k], RHI_STATE_RENDER_TARGET);
-            memset(&p, 0, sizeof(p));
-            p.color[0].texture = disp[k];
-            p.color[0].load = RHI_LOAD_DONT_CARE; /* every texel written by both arms */
-            p.color[0].store = RHI_STORE_STORE;
-            p.colorCount = 1;
-            p.width = c->w;
-            p.height = c->h;
-            rhi_cmd_begin_render_pass(cl, &p);
-            rhi_cmd_set_viewport(cl, &vp);
-            for (uint32_t b = 0; b < SF_BANDS && !out->why; b++) {
-                const uint32_t y0 = c->h * b / SF_BANDS, y1 = c->h * (b + 1u) / SF_BANDS;
-                const RhiRect band = {0, (int32_t)y0, c->w, y1 - y0};
-                rhi_cmd_set_scissor(cl, &band);
-                if (k == 0) {
-                    rhi_cmd_set_vertex_buffer(cl, 0, vb,
-                                              (uint64_t)(6u * (RD_SOFT_FOLD_COMPS + b)) *
-                                                  sizeof(IcoSpriteVertex));
-                    for (int j = 0; j < nrp && !out->why; j++) {
-                        const RhiPipeline pg = rd__get_pipeline(&rp[j].key);
-                        if (!pg.id) {
-                            out->why = "its pipelines or groups missing";
-                            break;
+            for (int k = 0; k < 2 && !out->why; k++) {
+                rd__transition(cl, disp[k], &ds[k], RHI_STATE_RENDER_TARGET);
+                memset(&p, 0, sizeof(p));
+                p.color[0].texture = disp[k];
+                p.color[0].load = RHI_LOAD_DONT_CARE; /* every texel written by both arms */
+                p.color[0].store = RHI_STORE_STORE;
+                p.colorCount = 1;
+                p.width = c->w;
+                p.height = c->h;
+                rhi_cmd_begin_render_pass(cl, &p);
+                rhi_cmd_set_viewport(cl, &vp);
+                for (uint32_t b = 0; b < SF_BANDS && !out->why; b++) {
+                    const uint32_t y0 = c->h * b / SF_BANDS, y1 = c->h * (b + 1u) / SF_BANDS;
+                    const RhiRect band = {0, (int32_t)y0, c->w, y1 - y0};
+                    rhi_cmd_set_scissor(cl, &band);
+                    if (k == 0) {
+                        rhi_cmd_set_vertex_buffer(cl, 0, vb,
+                                                  (uint64_t)(6u * (RD_SOFT_FOLD_COMPS + b)) *
+                                                      sizeof(IcoSpriteVertex));
+                        for (int j = 0; j < nrp && !out->why; j++) {
+                            const RhiPipeline pg = rd__get_pipeline(&rp[j].key);
+                            if (!pg.id) {
+                                out->why = "its pipelines or groups missing";
+                                break;
+                            }
+                            IcoDrawCB cb;
+                            memset(&cb, 0, sizeof(cb));
+                            cb.mode[0] = rp[j].flags & ((uint32_t)ICO_DF_NODUAL_FACTOR |
+                                                        (uint32_t)ICO_DF_NODUAL_ALPHA_PASS);
+                            sfBandCb(&cb, b, c);
+                            cb.mode[2] = rp[j].modeZ;
+                            cb.mode[3] = rp[j].aref;
+                            cb.tex[0] = (float)c->w;
+                            cb.tex[1] = (float)c->h;
+                            cb.tex[2] = 1.0f / (float)c->w;
+                            cb.tex[3] = 1.0f / (float)c->h;
+                            cb.scale[0] = sx;
+                            cb.scale[1] = sy;
+                            rd__set_pipeline(cl, pg, &rp[j].key);
+                            rd__bind_uniform(cl, 0, frameRed);
+                            rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+                            rhi_cmd_set_bind_group(cl, 2, gRed);
+                            rhi_cmd_draw(cl, 6, 0, 1);
                         }
+                    } else {
                         IcoDrawCB cb;
                         memset(&cb, 0, sizeof(cb));
-                        cb.mode[0] = rp[j].flags & ((uint32_t)ICO_DF_NODUAL_FACTOR |
-                                                    (uint32_t)ICO_DF_NODUAL_ALPHA_PASS);
+                        compWords(&cb, &plan, sabotage);
                         sfBandCb(&cb, b, c);
-                        cb.mode[2] = rp[j].modeZ;
-                        cb.mode[3] = rp[j].aref;
-                        cb.tex[0] = (float)c->w;
-                        cb.tex[1] = (float)c->h;
-                        cb.tex[2] = 1.0f / (float)c->w;
-                        cb.tex[3] = 1.0f / (float)c->h;
-                        cb.scale[0] = sx;
-                        cb.scale[1] = sy;
-                        rd__set_pipeline(cl, pg, &rp[j].key);
-                        rd__bind_uniform(cl, 0, frameRed);
+                        cb.scale[0] = (float)c->dx;
+                        cb.scale[1] = (float)c->dy;
+                        rd__set_pipeline(cl, pf, &fk);
+                        rd__bind_uniform(cl, 0, frameFold);
                         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-                        rhi_cmd_set_bind_group(cl, 2, gRed);
-                        rhi_cmd_draw(cl, 6, 0, 1);
+                        rhi_cmd_set_bind_group(cl, 2, gFold);
+                        rhi_cmd_draw(cl, 3, 0, 1);
                     }
-                } else {
-                    IcoDrawCB cb;
-                    memset(&cb, 0, sizeof(cb));
-                    compWords(&cb, &plan, sabotage);
-                    sfBandCb(&cb, b, c);
-                    cb.scale[0] = (float)c->dx;
-                    cb.scale[1] = (float)c->dy;
-                    rd__set_pipeline(cl, pf, &fk);
-                    rd__bind_uniform(cl, 0, frameFold);
-                    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-                    rhi_cmd_set_bind_group(cl, 2, gFold);
-                    rhi_cmd_draw(cl, 3, 0, 1);
                 }
+                rhi_cmd_end_render_pass(cl);
+                rd__transition(cl, disp[k], &ds[k], RHI_STATE_COPY_SRC);
             }
-            rhi_cmd_end_render_pass(cl);
-            rd__transition(cl, disp[k], &ds[k], RHI_STATE_COPY_SRC);
         }
         rhi_end_commands(cl);
         rhi_submit(cl);
@@ -1715,6 +1725,7 @@ bool rd__soft_fold_selftest(void)
     const uint32_t first = own ? 0u : 1u, nCases = 3u;
     static const char kCh[4] = {'R', 'G', 'B', 'A'};
     const bool sabotage = s_sf.env == 2;
+again:;
     RdSoftFoldGate sum;
     memset(&sum, 0, sizeof(sum));
     const char *why = NULL;
@@ -1759,19 +1770,37 @@ bool rd__soft_fold_selftest(void)
         }
     }
     const double mean = sum.channels ? (double)sum.sum / (double)sum.channels : 0.0;
+    /* a failure (not the tests' sabotage): the cases once more with each
+       list's passes made twice and the second read.  The gate held then:
+       the failure was the list's first pass's (the Adreno 640's OpenGL ES
+       blends a first pass after a wait, without a depth, by the first
+       output: the two passes' first composite), not the fold's; play's
+       composites are never a list's first pass */
+    if (!why && !holds && !sabotage && !s_sfTwice) {
+        rd__log("soft fold: start-up check drawn once: failed in case %s: %llu of %llu channels "
+                "apart, the largest by %u, the mean %+.4f level%s; run again with each list's "
+                "passes made twice and the second read",
+                cases[bad].name, (unsigned long long)sum.differ, (unsigned long long)sum.channels,
+                sum.largest, mean, each);
+        s_sfTwice = 1;
+        goto again;
+    }
+    const bool twiceRun = s_sfTwice != 0;
+    s_sfTwice = 0;
     if (!why && holds) {
         s_sf.test = 1;
         snprintf(
             s_sf.words, sizeof(s_sf.words),
             "passed: %llu of %llu channels apart, the largest by %u level%s, the mean %+.4f "
             "level at %s%.3fx%.3f, %.3fx%.3f and %.3fx%.3f, two composites and two bands "
-            "each",
+            "each%s",
             (unsigned long long)sum.differ, (unsigned long long)sum.channels, sum.largest,
             sum.largest == 1 ? "" : "s", mean, own ? "SCENE's own " : "no own size at 1x, ",
             own ? (double)cases[0].w / (double)cases[0].gsW : 1.0,
             own ? (double)cases[0].h / (double)cases[0].gsH : 1.0,
             (double)cases[1].w / (double)cases[1].gsW, (double)cases[1].h / (double)cases[1].gsH,
-            (double)cases[2].w / (double)cases[2].gsW, (double)cases[2].h / (double)cases[2].gsH);
+            (double)cases[2].w / (double)cases[2].gsW, (double)cases[2].h / (double)cases[2].gsH,
+            twiceRun ? ", each list's passes made twice" : "");
         rd__log("soft fold: start-up check: the composites and the reduction against soft_fold_ps "
                 "%s: %llu of %llu channels apart, the largest by %u (the gate %u), the mean "
                 "%+.4f level (the gate %.2f)%s",
