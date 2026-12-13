@@ -1280,10 +1280,15 @@ static void selftests_draw(void)
    it.  next names the step about to run (the start's line names the one
    the longest wait fell in).  Only while a start or change screen is open;
    never re-entered (a draw's own present runs no self-test) */
+static void checks_count(void); /* at the end */
+static void checks_begin(void);
+static void checks_end(void);
+
 static void start_pulse(const char *next)
 {
     static int inside;
 
+    checks_count(); /* the checks segment's count, while it runs */
     /* the draw first, then the next step's name: a gap ending here is
        named after the step that ran in it, not the one about to run */
     if (!inside && window_start_shown_screen() && window_start_due()) {
@@ -2742,6 +2747,8 @@ open_window:
            whether to close the app) and a close asked meanwhile stops the
            set after the batch in flight and ends the run */
         ico_diag_step("window: start: the pipeline set");
+        /* the set's weight on the screen: a cold driver cache's own time */
+        window_start_set_cold(START_SEG_PIPELINES, !rhi_pipeline_cache_loaded());
         start_pulse("the pipeline set");
         rd_set_pipeline_progress(pipeline_progress, &screen);
         ico_render_thread_pipeline_set(true); /* its workers' cores (render_thread.h) */
@@ -2789,6 +2796,7 @@ open_window:
     /* which way of reading the depth gives the fog its distances on this
        GPU, tried on the real scene size; logged ("fog: depth path") */
     ico_diag_step("window: start: the fog self-test");
+    checks_begin(); /* the screen's checks segment: the pipeline set's over */
     start_pulse("the fog self-test");
     rd_fog_selftest();
     /* the device's unit costs, once per device, driver, size and version
@@ -2798,6 +2806,7 @@ open_window:
     start_pulse("the rate card");
     rd_rate_card();
     start_pulse("the start after the rate card");
+    checks_end();
     {
         IcoVideoOptions o;
         char res[32], fr[16];
@@ -3087,8 +3096,9 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     rd_set_activity_fn(window_activity);
     ico_diag_step("window: switch to %s: starting the renderer (the device and its shaders)",
                   backend);
-    window_start_change_open("Changing the graphics",
-                             (1u << START_SEG_SELFTESTS) | (1u << START_SEG_PIPELINES));
+    window_start_change_open("Changing the graphics", (1u << START_SEG_SELFTESTS) |
+                                                          (1u << START_SEG_PIPELINES) |
+                                                          (1u << START_SEG_CHECKS));
     const bool resumed = rd_resume(&rs, s_window);
     ico_diag_libs_refresh(); /* the new backend's driver libraries (diag_libs.h) */
     if (!resumed) {
@@ -3139,11 +3149,13 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     ico_diag_set_vu_record_stores(rd_vu_prepass_on() && rd_vu_record_buffered());
     window_pipe_skin_check(-1);
     ico_diag_step("window: switch to %s: the fog self-test", backend);
+    checks_begin();
     start_pulse("the fog self-test");
     rd_fog_selftest();
     ico_diag_step("window: switch to %s: the rate card", backend);
     start_pulse("the rate card");
     rd_rate_card(); /* its key holds the backend: a new one is measured */
+    checks_end();
     /* the change's screen to here: the fog's checks drew under it */
     rd_set_start_pulse_fn(NULL);
     window_start_change_close();
@@ -5673,4 +5685,46 @@ static unsigned int window_start_frame(unsigned int gsH, int w, int h, const cha
             "play has\n",
             f.w, f.h, (double)f.aspect, (double)f.wExact, when, w, h);
     return (unsigned int)f.w;
+}
+
+/* The start-up screen's checks segment (start_screen.h START_SEG_CHECKS):
+   from the fog's self-test to the rate card's end, counted at each pulse
+   as the start-up checks begun of the fixed order's (rd.h
+   rd_start_checks_count; those begun before it, the blend's and the VU
+   checks', taken off both) */
+static struct {
+    int on;
+    uint32_t base, all;
+} s_checks;
+
+static void checks_count(void)
+{
+    uint32_t begun = 0;
+
+    if (!s_checks.on) {
+        return;
+    }
+    rd_start_checks_count(&begun, NULL);
+    window_start_segment(START_SEG_CHECKS, begun > s_checks.base ? begun - s_checks.base : 0u,
+                         s_checks.all);
+}
+
+static void checks_begin(void)
+{
+    uint32_t begun = 0, all = 0;
+
+    rd_start_checks_count(&begun, &all);
+    s_checks.base = begun;
+    s_checks.all = all > begun ? all - begun : 1u;
+    s_checks.on = 1;
+    checks_count();
+}
+
+static void checks_end(void)
+{
+    if (s_checks.on) {
+        checks_count();
+        s_checks.on = 0;
+        window_start_end_segment(START_SEG_CHECKS);
+    }
 }

@@ -287,16 +287,22 @@ command code's cache, framebuffer 0 left bound as the present leaves it), then
 and between the compile's 50 ms slices, the first after 250 ms of the set, then at most every
 100 ms (the renderer's screen's timing); only with the hooks set, a surface, no stalled compile,
 and before the first command list or pipeline (`gl_start_screen_end`). A draw during a compile that
-takes 250 ms or more (a driver whose clear waits for the compile on the other context) turns the
-draws during compiles off for the rest of the set, so the pump keeps running; between compiles the
-screen still moves. Without a compile thread or the parallel poll it moves between compiles only.
+takes 250 ms or more (a driver whose clear waits for the compile on the other context: the Pixel
+4 XL's Adreno 640 on OpenGL ES held one 0.91 s, to the end of a 1.19 s compile) turns the draws
+during compiles off, so the pump keeps running; between compiles the screen still moves. A compile
+held over 1 s then tries one draw (one a compile), up to three slow draws in all: one that goes
+through in under 250 ms turns the draws during compiles back on, a slow one holds the window's
+events to that compile's end. The shaders' weight on the screen is a compile start's own when the
+program cache had nothing at the first shader (`gl_binprog_loaded`). Without a compile thread or the parallel poll it moves between compiles only.
 `ICO_GL_START_SCREEN=0` turns it off. Lines (direct): `rhi_gl: start screen: drawn after N s at
 shader N of M (WxH; scissored clears, no shader: ...); then every 0.1 s at most, between compiles
 and during one|between compiles only (each compile blocks the window)`; `rhi_gl: start screen: a
-draw during the compile of shader N took N s (the driver held it for the compile): drawn between
-compiles only for the rest of the set`; `rhi_gl: start screen: over at shader N of M after N s, N
-screens drawn (the slowest N ms[, between compiles only after a slow one]); the renderer's own
-screen from here on`; or `rhi_gl: start screen: not drawn (N shaders in N s: under 0.25 s, or no
+draw during the compile of shader N took N s (the driver held it for the compile; slow draw N of
+at most 3): drawn between compiles[, and tried once in a compile held over 1 s| only for the rest
+of the set]`; `rhi_gl: start screen: a draw tried during the compile of shader N (held N s) took N
+ms: drawn during compiles again`; `rhi_gl: start screen: over at shader N of M after N s, N
+screens drawn (the slowest N ms[, between compiles only after a slow one], N slow during a
+compile, N tried again); the renderer's own screen from here on`; or `rhi_gl: start screen: not drawn (N shaders in N s: under 0.25 s, or no
 window to draw in)`; `rhi_gl: start screen: off (ICO_GL_START_SCREEN=0) ...`. Not verified on any
 hardware: whether a clear and a swap on the device's context during a compile on the shared
 context waits on NVIDIA or Windows drivers is what the slow-draw line would show.

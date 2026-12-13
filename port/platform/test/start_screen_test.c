@@ -10,12 +10,25 @@
  *             forward); OpenGL's shaders begun with no plan for them (the
  *             first segment: joins at 0); Android's data phases and the
  *             first start's weight (no step back at the re-base); a total
- *             that changes mid-segment
+ *             that changes mid-segment and a count past its total (each
+ *             step still a step forward, never the segment's end)
+ *   moving    the bar never stops while a segment works (one pixel of a
+ *             2432 px bar each fake second at least, short of the
+ *             segment's end): rc3's OpenGL ES starts on the Pixel 4 XL, a
+ *             pipeline set counted in its first 0.1 s with its segment
+ *             open 12 s more, and a compile start (140 shaders of 134
+ *             planned, 73 s) weighted by a cached one's 0.59 s; a segment
+ *             with no count 20 s past its weight
  *   record    the weights from a stored record of the same graphics API,
  *             the defaults for another API or no record; a recorded time
  *             under START_WEIGHT_MIN_MS counted as it; the record written
  *             back (a first start's data time not kept, the previous one
- *             kept), formatted and parsed again; a broken line refused
+ *             kept), formatted and parsed again; a broken line refused;
+ *             an older file (no checks, no cold times) read; a cold
+ *             cache's time kept apart from the cached one's and each
+ *             start weighted by its own case
+ *   drawn     either drawer's draw: the first draw's time kept once, the
+ *             draw hook told at each (the window's pace counts both)
  *   layout    4:3 (640x480), 16:9 (1920x1080), 20:9 (2400x1080), a portrait
  *             20:9 surface (1080x2400) and 20:9 with a camera-cut inset and
  *             a bottom bar inset: the bar inside the surface and the safe
@@ -111,14 +124,15 @@ static void testMaths(void)
         start_screen_progress(&s, START_SEG_SHADERS, i, 50, MS(i * 10));
         (void)frac(&s);
     }
-    /* the shaders' share: 4000 of 4000 + 1000 + 8000 */
+    /* the shaders' share: 4000 of 4000 + 1000 + 2000, the count's
+       START_COUNT_SPAN of it while the segment is open */
     f = frac(&s);
-    CHECK(fabs(f - 4000.0 / 13000.0) < 1e-9);
+    CHECK(fabs(f - START_COUNT_SPAN * 4000.0 / 7000.0) < 1e-9);
     start_screen_begin(&s, START_SEG_SELFTESTS, 2, MS(600));
     CHECK(s.seg[START_SEG_SHADERS].ended);
     CHECK(s.seg[START_SEG_SHADERS].endNs == MS(600));
     start_screen_progress(&s, START_SEG_SELFTESTS, 1, 2, MS(700));
-    CHECK(fabs(frac(&s) - 4500.0 / 13000.0) < 1e-9);
+    CHECK(fabs(frac(&s) - (4000.0 + START_COUNT_SPAN * 500.0) / 7000.0) < 1e-9);
     start_screen_progress(&s, START_SEG_SELFTESTS, 2, 2, MS(800));
     start_screen_end(&s, START_SEG_SELFTESTS, MS(800));
     for (i = 0; i <= 400; i += 7) {
@@ -138,7 +152,7 @@ static void testMaths(void)
     start_screen_begin(&s, START_SEG_SELFTESTS, 2, MS(0));
     start_screen_progress(&s, START_SEG_SELFTESTS, 1, 2, MS(10));
     f = frac(&s);
-    CHECK(fabs(f - 500.0 / 9000.0) < 1e-9);
+    CHECK(fabs(f - START_COUNT_SPAN * 500.0 / 3000.0) < 1e-9);
     start_screen_skip(&s, START_SEG_PIPELINES);
     CHECK(fabs(frac(&s) - f) < 1e-12); /* re-based on what is shown */
     start_screen_progress(&s, START_SEG_SELFTESTS, 2, 2, MS(20));
@@ -155,9 +169,9 @@ static void testMaths(void)
     start_screen_end(&s, START_SEG_SELFTESTS, MS(100));
     start_screen_begin(&s, START_SEG_PIPELINES, 10, MS(100));
     start_screen_progress(&s, START_SEG_PIPELINES, 10, 10, MS(200));
-    f = frac(&s);
     start_screen_begin(&s, START_SEG_DATA, 0, MS(300));
-    /* no count: no movement inside it */
+    f = frac(&s);
+    /* no count and no clock: no movement inside it */
     CHECK(fabs(frac(&s) - f) < 1e-12);
     start_screen_data_phase(&s, START_DATA_COPY, 0, MS(400));
     CHECK(s.seg[START_SEG_DATA].firstRun);
@@ -180,15 +194,30 @@ static void testMaths(void)
     CHECK(s.seg[START_SEG_GAME].endNs == MS(2000));
     CHECK(s_back == 0);
 
-    /* a total that grows mid-segment: the bar holds, never goes back */
+    /* a total that grows mid-segment: re-based at the count before the
+       step (what is shown stays, the rest shared out from there), so the
+       step still moves the bar and it never waits for the count */
     fresh();
     start_screen_reset(&s, START_MODE_CHANGE, 1u << START_SEG_PIPELINES, NULL, "vulkan");
     start_screen_progress(&s, START_SEG_PIPELINES, 5, 10, MS(0));
-    CHECK(fabs(frac(&s) - 0.5) < 1e-9);
+    CHECK(fabs(frac(&s) - START_COUNT_SPAN * 0.5) < 1e-9);
     start_screen_progress(&s, START_SEG_PIPELINES, 6, 20, MS(10));
-    CHECK(fabs(frac(&s) - 0.5) < 1e-9);
+    f = START_COUNT_SPAN * 0.5 + (1.0 - START_COUNT_SPAN * 0.5) * START_COUNT_SPAN * (1.0 / 20.0) /
+                                     (1.0 - START_COUNT_SPAN * 5.0 / 20.0);
+    CHECK(fabs(frac(&s) - f) < 1e-9);
     start_screen_progress(&s, START_SEG_PIPELINES, 15, 20, MS(20));
-    CHECK(fabs(frac(&s) - 0.75) < 1e-9);
+    f = START_COUNT_SPAN * 0.5 + (1.0 - START_COUNT_SPAN * 0.5) * START_COUNT_SPAN * (10.0 / 20.0) /
+                                     (1.0 - START_COUNT_SPAN * 5.0 / 20.0);
+    CHECK(fabs(frac(&s) - f) < 1e-9);
+    /* a count past its plan: the plan one more than the count, each step
+       still a step forward, never the segment's end */
+    start_screen_progress(&s, START_SEG_PIPELINES, 20, 20, MS(30));
+    f = frac(&s);
+    start_screen_progress(&s, START_SEG_PIPELINES, 21, 20, MS(40));
+    CHECK(frac(&s) > f && frac(&s) < 1.0);
+    f = frac(&s);
+    start_screen_progress(&s, START_SEG_PIPELINES, 22, 20, MS(50));
+    CHECK(frac(&s) > f && frac(&s) < 1.0);
     CHECK(s_back == 0);
 
     /* an unknown total counts by weight only, at the end */
@@ -198,7 +227,7 @@ static void testMaths(void)
     start_screen_progress(&s, START_SEG_SELFTESTS, 1, 0, MS(1));
     CHECK(frac(&s) == 0.0);
     start_screen_end(&s, START_SEG_SELFTESTS, MS(2));
-    CHECK(fabs(frac(&s) - 1000.0 / 9000.0) < 1e-9);
+    CHECK(fabs(frac(&s) - 1000.0 / 3000.0) < 1e-9);
 }
 
 static void testRecord(void)
@@ -206,10 +235,14 @@ static void testRecord(void)
     StartScreen s;
     StartRecord rec, back, next;
     char line[256];
+    int i;
 
     memset(&rec, 0, sizeof(rec));
     rec.valid = 1;
     snprintf(rec.backend, sizeof(rec.backend), "opengl");
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        rec.ms[i] = rec.coldMs[i] = -1.0;
+    }
     rec.ms[START_SEG_SHADERS] = 2000.0;
     rec.ms[START_SEG_SELFTESTS] = 40.0; /* under the floor */
     rec.ms[START_SEG_PIPELINES] = 6000.0;
@@ -264,6 +297,45 @@ static void testRecord(void)
     /* another API's previous record: nothing of it kept */
     start_screen_record(&s, &rec, "vulkan", &next);
     CHECK(next.ms[START_SEG_SHADERS] == -1.0 && next.ms[START_SEG_DATA] == -1.0);
+
+    /* an older file (no checks, no cold times): read, the rest default */
+    CHECK(start_record_parse("start-times 1 backend=opengles shaders=590 selftests=1140 "
+                             "pipelines=5090 data=-1 game=1360",
+                             &back));
+    CHECK(back.ms[START_SEG_SHADERS] == 590.0 && back.ms[START_SEG_PIPELINES] == 5090.0);
+    CHECK(back.ms[START_SEG_CHECKS] == -1.0 && back.ms[START_SEG_GAME] == 1360.0);
+    CHECK(back.coldMs[START_SEG_SHADERS] == -1.0 && back.coldMs[START_SEG_PIPELINES] == -1.0);
+    start_screen_reset(&s, START_MODE_START, k_desktop, &back, "opengles");
+    CHECK(s.seg[START_SEG_SHADERS].weight == 590.0);
+    CHECK(s.seg[START_SEG_CHECKS].weight == START_WEIGHT_CHECKS_MS);
+    /* a compile start (the program cache empty) is weighted by the
+       compiled shaders' time, never by the cached start's */
+    start_screen_set_cold(&s, START_SEG_SHADERS, 1);
+    CHECK(s.seg[START_SEG_SHADERS].weight == START_WEIGHT_SHADERS_COLD_MS);
+    start_screen_begin(&s, START_SEG_SHADERS, 134, MS(0));
+    start_screen_progress(&s, START_SEG_SHADERS, 134, 134, MS(73000));
+    start_screen_end(&s, START_SEG_SHADERS, MS(73100));
+    start_screen_begin(&s, START_SEG_SELFTESTS, 2, MS(73100));
+    start_screen_finish(&s, MS(74000));
+    start_screen_times_text(&s, line, sizeof(line));
+    CHECK(strstr(line, "shaders 73.10 s (weight 30.00 s, cache empty)") != NULL);
+    start_screen_record(&s, &back, "opengles", &next);
+    CHECK(fabs(next.coldMs[START_SEG_SHADERS] - 73100.0) < 1e-6);
+    CHECK(next.ms[START_SEG_SHADERS] == 590.0); /* the cached time kept apart */
+    start_record_format(&next, line, sizeof(line));
+    CHECK(strstr(line, " shaders=590 ") != NULL && strstr(line, " checks=") != NULL);
+    CHECK(strstr(line, " shaders_cold=73100") != NULL);
+    CHECK(start_record_parse(line, &back));
+    CHECK(back.ms[START_SEG_SHADERS] == 590.0 && back.coldMs[START_SEG_SHADERS] == 73100.0);
+    /* the next start: cached, then cold, each its own weight */
+    start_screen_reset(&s, START_MODE_START, k_desktop, &back, "opengles");
+    start_screen_set_cold(&s, START_SEG_SHADERS, 0);
+    CHECK(s.seg[START_SEG_SHADERS].weight == 590.0);
+    start_screen_set_cold(&s, START_SEG_SHADERS, 1);
+    CHECK(s.seg[START_SEG_SHADERS].weight == 73100.0);
+    /* a segment with no cold case keeps its weight */
+    start_screen_set_cold(&s, START_SEG_SELFTESTS, 1);
+    CHECK(s.seg[START_SEG_SELFTESTS].weight == 900.0 && !s.seg[START_SEG_SELFTESTS].cold);
 }
 
 static int inside(StartRectI a, StartRectI b) /* a inside b */
@@ -640,63 +712,166 @@ static void testGameNext(void)
     start_screen_set_listener(NULL, NULL);
 }
 
-/* the bar by a step's time: moves at every tick while the count stands
-   still, never past START_TIME_CAP of the segment, never back, and the
-   count takes it on from where it is */
-static void testTimeBar(void)
+/* the bar keeps moving while a segment works, whatever the weights say:
+   each second of fake time it moves at least one pixel of a 2432 px bar
+   (the Pixel 4 XL's) and stays short of the segment's end; returns the
+   seconds that did not move */
+#define BAR_PX 2432.0
+
+static int still_seconds(StartScreen *s, uint64_t fromNs, double seconds, double *last)
+{
+    int still = 0, k;
+    double prev = frac(s);
+
+    for (k = 1; k <= (int)(seconds * 15.0); k++) {
+        start_screen_tick(s, fromNs + MS(66.67 * k));
+        if (k % 15 == 0) {
+            const double f = frac(s);
+
+            still += (f - prev) * BAR_PX < 1.0;
+            prev = f;
+        }
+    }
+    *last = prev;
+    return still;
+}
+
+static void testStillMoving(void)
 {
     StartScreen s;
-    double f0, f1, prev;
-    int i, still = 0;
+    StartRecord rec;
+    double last;
+    int i;
 
-    CHECK(start_screen_time_frac(0.0, 1000.0) == 0.0);
-    CHECK(fabs(start_screen_time_frac(500.0, 1000.0) - START_TIME_LINEAR / 2.0) < 1e-12);
-    CHECK(fabs(start_screen_time_frac(1000.0, 1000.0) - START_TIME_LINEAR) < 1e-12);
-    CHECK(start_screen_time_frac(2000.0, 1000.0) > START_TIME_LINEAR);
-    CHECK(start_screen_time_frac(10000.0, 1000.0) < START_TIME_CAP);
-    CHECK(start_screen_time_frac(60000.0, 1000.0) <= START_TIME_CAP);
-    CHECK(start_screen_time_frac(1000.0, 0.0) == 0.0);
+    /* rc3-start4-es: the pipeline set's count complete within its first
+       0.1 s, the segment going on 10.6 s (the checks and the rate card
+       after it): the bar held at the segment's end for 12 s */
+    fresh();
+    start_screen_reset(&s, START_MODE_START, k_desktop, NULL, "opengles");
+    start_screen_progress(&s, START_SEG_SELFTESTS, 0, 2, MS(0));
+    start_screen_progress(&s, START_SEG_SELFTESTS, 2, 2, MS(1000));
+    start_screen_end(&s, START_SEG_SELFTESTS, MS(1000));
+    start_screen_progress(&s, START_SEG_PIPELINES, 0, 300, MS(1000));
+    start_screen_progress(&s, START_SEG_PIPELINES, 300, 300, MS(1100));
+    start_screen_tick(&s, MS(1100));
+    CHECK(still_seconds(&s, MS(1100), 12.0, &last) == 0);
+    CHECK(last < 1.0);
+    CHECK(s_back == 0);
 
-    /* desktop's plan: self-tests 1 s, pipelines 8 s by default */
+    /* rc3-start3-es: a compile start weighted by a cached one (shaders
+       0.59 s): 140 shaders of 134 planned, one every 0.52 s, 73 s */
+    fresh();
+    memset(&rec, 0, sizeof(rec));
+    snprintf(rec.backend, sizeof(rec.backend), "opengles");
+    rec.valid = 1;
+    for (i = 0; i < START_SEG_COUNT; i++) {
+        rec.ms[i] = -1.0;
+    }
+    rec.ms[START_SEG_SHADERS] = 590.0;
+    rec.ms[START_SEG_SELFTESTS] = 1140.0;
+    rec.ms[START_SEG_PIPELINES] = 5090.0;
+    start_screen_reset(&s, START_MODE_START, k_desktop, &rec, "opengles");
+    {
+        int still = 0;
+        double prev = frac(&s);
+
+        for (i = 0; i < 140; i++) {
+            const uint64_t t = MS(520 * i);
+            int k;
+
+            start_screen_progress(&s, START_SEG_SHADERS, (uint32_t)i, 134, t);
+            for (k = 0; k < 8; k++) {
+                start_screen_tick(&s, t + MS(65 * k));
+            }
+            if (i % 2 == 1) { /* each 1.04 s */
+                const double f = frac(&s);
+
+                still += (f - prev) * BAR_PX < 1.0;
+                prev = f;
+            }
+        }
+        CHECK(still == 0);
+        CHECK(prev < 1.0);
+    }
+    CHECK(s_back == 0);
+
+    /* the same start with the checks segment after the set: 71 checks
+       counted over 9 s, then 1.5 s of the rate card with no count */
+    fresh();
+    start_screen_reset(&s, START_MODE_START, k_desktop | (1u << START_SEG_CHECKS), NULL,
+                       "opengles");
+    start_screen_progress(&s, START_SEG_SELFTESTS, 2, 2, MS(1000));
+    start_screen_end(&s, START_SEG_SELFTESTS, MS(1000));
+    start_screen_progress(&s, START_SEG_PIPELINES, 300, 300, MS(1100));
+    start_screen_progress(&s, START_SEG_CHECKS, 0, 71, MS(1200));
+    CHECK(s.seg[START_SEG_PIPELINES].ended);
+    {
+        int still = 0;
+        double prev = frac(&s);
+
+        for (i = 1; i <= 160; i++) { /* a tick each 66 ms, 10.5 s */
+            const uint64_t t = MS(1200 + 66 * i);
+
+            if (i <= 136 && i % 2 == 0) {
+                start_screen_progress(&s, START_SEG_CHECKS,
+                                      (uint32_t)(i / 2) > 67 ? 67u : (uint32_t)(i / 2), 71, t);
+            }
+            start_screen_tick(&s, t);
+            if (i % 15 == 0) {
+                const double f = frac(&s);
+
+                still += (f - prev) * BAR_PX < 1.0;
+                prev = f;
+            }
+        }
+        CHECK(still == 0);
+        CHECK(prev < 1.0);
+    }
+    CHECK(s_back == 0);
+
+    /* a segment without a count running 20 s past a 1 s weight */
     fresh();
     start_screen_reset(&s, START_MODE_START, k_desktop, NULL, "vulkan");
-    start_screen_progress(&s, START_SEG_SELFTESTS, 0, 2, MS(0));
-    CHECK(frac(&s) == 0.0); /* no tick: the counts alone, as before */
-    start_screen_tick(&s, MS(500));
-    f0 = frac(&s);
-    CHECK(fabs(f0 - (1000.0 / 9000.0) * START_TIME_LINEAR / 2.0) < 1e-9);
-    /* 10 s of one self-test with no count (the Pixel 4 XL's VU pre-pass
-       ran 2.6 s against a 1 s weight): it moves at each 66 ms tick */
-    prev = f0;
-    for (i = 1; i <= 150; i++) {
-        start_screen_tick(&s, MS(500 + 66 * i));
-        f1 = frac(&s);
-        still += f1 <= prev;
-        prev = f1;
-    }
-    CHECK(still == 0);
-    CHECK(prev < (1000.0 / 9000.0) * START_TIME_CAP + 1e-12); /* the segment's cap */
-    /* the count arrives (one of two): the time is already past it, the bar holds */
-    start_screen_progress(&s, START_SEG_SELFTESTS, 1, 2, MS(10500));
-    CHECK(frac(&s) >= prev);
-    /* the segment's end and the next's begin: on from there */
-    start_screen_progress(&s, START_SEG_PIPELINES, 0, 100, MS(10600));
-    start_screen_tick(&s, MS(10600));
-    f0 = frac(&s);
-    CHECK(fabs(f0 - 1000.0 / 9000.0) < 1e-9);
-    /* the pipelines' count ahead of their time: the count's */
-    start_screen_progress(&s, START_SEG_PIPELINES, 50, 100, MS(10700));
-    start_screen_tick(&s, MS(10700));
-    CHECK(fabs(frac(&s) - (1000.0 + 4000.0) / 9000.0) < 1e-9);
-    CHECK(frac(&s) < 1.0);
-    start_screen_finish(&s, MS(11000));
-    CHECK(frac(&s) == 1.0);
+    start_screen_progress(&s, START_SEG_SELFTESTS, 0, 0, MS(0));
+    CHECK(still_seconds(&s, 0, 20.0, &last) == 0);
+    CHECK(last < 1.0);
     CHECK(s_back == 0);
 }
 
 /* the draws' pace on a fake clock: nothing before START_DRAW_AFTER_MS, then
    no gap over START_DRAW_EVERY_MS plus the caller's step while a fake
    segment waits, at once on a redraw asked */
+static int s_hookDraws;
+static uint64_t s_hookLast;
+
+static void hook(const StartScreen *s, uint64_t nowNs)
+{
+    (void)s;
+    s_hookDraws++;
+    s_hookLast = nowNs;
+}
+
+static void testDrawn(void)
+{
+    StartScreen s;
+    StartPace p;
+
+    start_screen_reset(&s, START_MODE_START, k_desktop, NULL, "opengles");
+    start_pace_reset(&p, MS(0));
+    start_screen_set_draw_hook(hook);
+    CHECK(s.firstDrawNs == 0);
+    /* OpenGL's own screen at 0.31 s and 0.41 s, the renderer's at 73.13 s */
+    start_screen_note_drawn_at(&s, MS(310));
+    start_screen_note_drawn_at(&s, MS(410));
+    start_screen_note_drawn_at(&s, MS(73130));
+    CHECK(s.firstDrawNs == MS(310));
+    CHECK(s.drawn == 3);
+    CHECK(s_hookDraws == 3 && s_hookLast == MS(73130));
+    start_screen_set_draw_hook(NULL);
+    start_screen_note_drawn_at(&s, MS(73200));
+    CHECK(s_hookDraws == 3 && s.drawn == 4);
+}
+
 static void testPace(void)
 {
     StartPace p;
@@ -774,8 +949,9 @@ static void testBarFloor(void)
 int main(void)
 {
     testBarFloor();
-    testTimeBar();
+    testStillMoving();
     testPace();
+    testDrawn();
     testGameNext();
     testFade();
     testMaths();

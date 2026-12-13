@@ -1058,3 +1058,13 @@ uint32_t rd__checks_begun(void)
     unlock();
     return n;
 }
+
+void rd_start_checks_count(uint32_t *begun, uint32_t *all)
+{
+    if (begun != NULL) {
+        *begun = rd__checks_begun();
+    }
+    if (all != NULL) {
+        *all = RD_CHECK_COUNT;
+    }
+}
