@@ -119,9 +119,10 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # with a fake output and a synthetic track: the delay and fades, the
     # toggle's events taken and the rest left, the release's order (a cut of
     # START_MUSIC_CUT_MS, the stream closed, then the audio subsystem down,
-    # before it returns), the fade out at the screen's game-next event, no
-    # disc, a failing open and a read failing mid-stream (tried once), the
-    # setting Off.  About 6.5 s (the real delay, three times)
+    # before it returns), the fade out at the screen's game-next event,
+    # nothing started after it, the window closing while it plays, no disc,
+    # a failing open and a read failing mid-stream (tried once), the setting
+    # Off.  About 7.5 s (the real delay, four times)
     add_executable(start_music_host_test "${CMAKE_SOURCE_DIR}/port/platform/test/start_music_host_test.c"
                    "${CMAKE_SOURCE_DIR}/port/platform/start_music_host.c" start_music.c)
     target_include_directories(start_music_host_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")

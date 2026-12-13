@@ -383,8 +383,11 @@ end:
     return 0;
 }
 
-/* the disc's mount for the worker, made and dropped on the main thread
-   (vfs.h: mounting and unmounting are not thread-safe) */
+/* the disc's mount for the workers, taken once a start (the first worker)
+   and given back at the release, both on the main thread (vfs.h: mounting
+   and unmounting are not thread-safe; early_disc.h: the one mount the
+   start-up screen's readers share), so a toggle off and on again reads
+   through the same mount */
 static void unmount_disc(void)
 {
     if (s_m.mounted != NULL && s_m.w.source != NULL && s_m.w.source->unmount != NULL) {
@@ -407,7 +410,6 @@ static void reap_worker(void)
     if (done) {
         SDL_WaitThread(s_m.worker, NULL);
         s_m.worker = NULL;
-        unmount_disc();
     }
 }
 
@@ -421,8 +423,11 @@ static void start_worker(void)
         return;
     }
     SDL_LockMutex(s_m.m);
+    /* not once the game's start is next: a disc named or a first draw only
+       then (Android's first start, a quick start's first draw at "Starting
+       the game") would bring SDL's audio up and read the disc for nothing */
     want = s_m.st.setting && s_m.st.discKnown && s_m.st.possible && s_m.st.shown &&
-           !s_m.st.hidden && !s_m.failed;
+           !s_m.st.hidden && !s_m.st.ending && !s_m.failed;
     SDL_UnlockMutex(s_m.m);
     if (!want) {
         return;
@@ -437,7 +442,7 @@ static void start_worker(void)
         }
         s_m.audioUp = 1;
     }
-    if (s_m.w.source != NULL && s_m.w.source->mount != NULL) {
+    if (s_m.mounted == NULL && s_m.w.source != NULL && s_m.w.source->mount != NULL) {
         s_m.mounted = s_m.w.source->mount();
     }
     SDL_LockMutex(s_m.m);
@@ -446,8 +451,11 @@ static void start_worker(void)
     SDL_UnlockMutex(s_m.m);
     s_m.worker = SDL_CreateThread(worker_main, "ico-start-music", NULL);
     if (s_m.worker == NULL) {
+        /* not tried again this start (one line) */
+        SDL_LockMutex(s_m.m);
+        s_m.failed = 1;
+        SDL_UnlockMutex(s_m.m);
         fprintf(stderr, "audio: start-up music: no thread (%s)\n", SDL_GetError());
-        unmount_disc();
     }
 }
 
@@ -791,8 +799,8 @@ static void shown(void)
         start_music_state_disc(&s_m.st, now);
     }
     SDL_UnlockMutex(s_m.m);
-    if (!s_m.w.possible) {
-        return;
+    if (!s_m.w.possible || s_m.endingSeen) {
+        return; /* no symbol, no toggle and no music from here (game next) */
     }
     filter_on();
     pads_open();
@@ -841,7 +849,6 @@ static void release_with(const char *why)
         SDL_UnlockMutex(s_m.m);
         if (done) {
             SDL_WaitThread(s_m.worker, NULL);
-            unmount_disc();
         } else {
             left = 1;
             fprintf(stderr,
@@ -852,6 +859,9 @@ static void release_with(const char *why)
             SDL_DetachThread(s_m.worker);
         }
         s_m.worker = NULL;
+    }
+    if (!left) {
+        unmount_disc(); /* a reader left behind keeps reading through it */
     }
     filter_off();
     pads_close();
@@ -1042,4 +1052,12 @@ static int cut_ramp(void *stream, const int16_t *ring, uint64_t ringPut, int pit
     }
     start_music_apply_gain(chunk, n, 1.0, 0.0);
     return s_m.out->put(stream, chunk, n) == 0 ? n : 0;
+}
+
+/* the window closing before the game's sound (start_music_host.h) */
+void start_music_host_end(void)
+{
+    if (s_m.installed && !s_m.released) {
+        release_with("the start was stopped");
+    }
 }

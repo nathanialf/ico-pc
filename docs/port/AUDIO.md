@@ -609,13 +609,14 @@ sound path does not run yet, so the screen's music is a player of its own
   and with the setting on and sound on (`[audio] enabled`). It fades in over 1 s and loops at the
   stream's own loop start (`adpcmFile`'s loop sector) as the game's stream reader does
   (`adpcm_init.c` `adpcmTickProc`); a sector with a loop-end block ends a pass early (a blank tail).
-- **The track.** Before the game has mounted the disc (Android's start, the archive named before
-  the window) the music mounts it once more for itself (two mounts share nothing,
-  `port/data/vfs.h`); once the game's own mount of the same archive or image exists, the music
-  reads through that one (`ico_early_disc_mount`, its reads taking that mount's lock), so a disc
-  image is not opened, checked or logged a second time. Either way on the main thread before the
-  worker starts (and an own mount unmounted there after it ends), since mounting is not
-  thread-safe. A worker thread at low priority
+- **The track.** The music reads through the mount the start-up screen's readers share
+  (`ico_early_disc_acquire`, [PLATFORM.md](PLATFORM.md#the-start-up-screen), "The disc before the
+  game's mount"): the game's own mount when it is of the same archive or image (desktop, Android's
+  first start, `use_iso`), so a disc image is not opened, checked or logged a second time; else
+  (Android's start, the archive named before the window) the early mount the title letters made,
+  never a mount of its own. It is taken on the main thread before the first worker starts and
+  given back at the release (not between a toggle off and on), since mounting is not
+  thread-safe; its reads take that mount's lock. A worker thread at low priority
   reads the region's row of
   `adpcmFile` from the boot ELF (`ico_tables_ee_record_vfs`, checked against the manifest's CRC,
   `port/data/tables.h`) and opens the named file in DATA.DF's directory (`ico_df_loose_open`,
@@ -651,16 +652,21 @@ sound path does not run yet, so the screen's music is a player of its own
     the worker closes its stream once the fade has played (`faded out: the game's start is next`)
     and ends on its own.
   - *The release*, `start_music_release_for_game` (`port/platform/host_loop.c`, right before the
-    game's `ico_audio_host_init`; also the screen's hidden event), joins the worker, unmounts its
-    own mount, quits SDL's audio subsystem and removes the filter before it returns. When the fade
+    game's `ico_audio_host_init`; also the screen's hidden event), joins the worker, gives back
+    the disc's mount (`ico_early_disc_release`), quits SDL's audio subsystem and removes the filter before it returns. When the fade
     has played, that is all it does. When the game's audio is reached first, the music is cut: the
     stream's queue is dropped (`SDL_ClearAudioStream`) and its first `START_MUSIC_CUT_MS` (5 ms)
     put back ramped to silence, so the sound goes on from where the device is and stops within
     those milliseconds, and the release waits only for that. A worker still blocked after
     `START_MUSIC_RELEASE_WAIT_MS` (100 ms: a disc read or a device open that does not return) is
     left behind, silent, logged, with SDL's audio left up under its stream.
-  - Before the screen's first draw the event leaves the screen silent. A start fast enough to end
-    before the music's 1 s delay plays nothing. How long the steps between the event and the
+  - Before the screen's first draw the event leaves the screen silent, and once it has come nothing
+    starts the music any more (a disc named or a first draw only after it: no worker, no filter, no
+    pads, SDL's audio not brought up). A start fast enough to end before the music's 1 s delay
+    plays nothing.
+  - *A start stopped* during the screen (Back, a close): the window's close
+    (`start_music_host_end`, before SDL quits) releases the music as for the game, with the stop
+    line `the start was stopped`. How long the steps between the event and the
     game's audio take is not measured here; the release's line gives it on each start.
 
 Lines: `audio: start-up music: <path> (adpcmFile row <row> of <disc id>), <rate> Hz, <n> channels,
@@ -669,7 +675,8 @@ looping from <t0> s to <t1> s (sectors <s0> to <s1>), level 25.0 % of full scale
 file's name is the disc's); `audio: start-up music turned off (the M key); kept in config.toml` (or
 `on`, by a click, a tap or a gamepad button) at each toggle; `audio: start-up music stopped
 (<why>); played <t> s` once at its end, the reason `faded out: the game's start is next`,
-`the screen ended: the game's sound starts` (cut by the release), `turned off`, `no disc: none was
+`the screen ended: the game's sound starts` (cut by the release), `the start was stopped`,
+`turned off`, `no disc: none was
 known before the game started`, `read error: ...` (the disc's mount, the record, the file or a
 read) or `no audio device`; and `audio: start-up music: released in <ms> ms (<how>)` from every
 release, how being `silent already`, `its stream closing, silent already`, `the music still
@@ -681,7 +688,8 @@ error, the level, the state, the ending and the cut; the release's place in `hos
 `start_music_host` (the program's side over SDL's events with a fake output: the delay, the fades,
 the events taken and left, the release while it plays (the cut: dropped once, 240 frames at 48 kHz
 from the playing level to near 0, back within 50 ms), the game's start next (the stream closed
-after the fade, the release after it under 20 ms), no disc, a read error and a read failing while it
+after the fade, the release after it under 20 ms), nothing started after that event, the window
+closing while it plays, one mount for two workers, no disc, a read error and a read failing while it
 plays (the source opened once, one stop line), the setting off).
 
 ## Mixing and volume

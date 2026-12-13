@@ -337,6 +337,13 @@ uint8_t *start_letters_read_disc(IcoVfs *vfs, const char *pack, LettersOrderFn o
             }
         }
     }
+    if (rep->placed < START_LETTERS_COUNT) {
+        fail(rep, "placement",
+             "%d of the %d letters have a screen node in %s's animations (they would be drawn "
+             "on each other)",
+             rep->placed, START_LETTERS_COUNT, rep->pack);
+        goto done;
+    }
     /* step 5: the textures */
     {
         TexScan ts;

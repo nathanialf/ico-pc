@@ -130,6 +130,7 @@ drop_ledger_gate 0.20  # estimate: Python over a dozen sources (LEDGER)
 drop_ledger_gate_selftest 0.05  # estimate: Python, two synthetic functions (LEDGER)
 dump_auto 0.06
 dump_zip 0.08
+early_disc 0.01  # estimate: UNIFY, CPU only, fakes of the mount (0.001 s locally, standalone build)
 ee_layout_fresh_aug6 0.10
 ee_layout_fresh_cn 0.10
 ee_layout_fresh_jpn 0.13
