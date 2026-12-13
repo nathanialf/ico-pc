@@ -115,8 +115,40 @@ int start_record_parse(const char *buf, StartRecord *out)
 
 /* --- the fraction ---------------------------------------------------------- */
 
-/* a segment's own fraction, 0..1 */
-static double seg_frac(const StartSegState *g, int seg)
+double start_screen_time_frac(double elapsedMs, double weightMs)
+{
+    if (!(elapsedMs > 0.0) || !(weightMs > 0.0)) {
+        return 0.0;
+    }
+    if (elapsedMs <= weightMs) {
+        return START_TIME_LINEAR * elapsedMs / weightMs;
+    }
+    /* past the weight: on towards the cap at the same weight's pace, slower
+       and slower, never reaching it */
+    return START_TIME_LINEAR +
+           (START_TIME_CAP - START_TIME_LINEAR) * (1.0 - exp(-(elapsedMs - weightMs) / weightMs));
+}
+
+static double count_frac(const StartSegState *g, int seg); /* below */
+
+/* a segment's own fraction, 0..1: its count's, or at a clock (clockNs) the
+   larger of that and its time's */
+static double seg_frac(const StartSegState *g, int seg, uint64_t clockNs)
+{
+    const double c = count_frac(g, seg);
+
+    if (g->ended || !g->begun || clockNs <= g->beginNs ||
+        (seg == START_SEG_DATA && g->phase >= 0)) {
+        return c;
+    }
+    {
+        const double t = start_screen_time_frac((double)(clockNs - g->beginNs) / 1e6, g->weight);
+
+        return t > c ? t : c;
+    }
+}
+
+static double count_frac(const StartSegState *g, int seg)
 {
     if (g->ended) {
         return 1.0;
@@ -166,7 +198,7 @@ static double raw_fraction(const StartScreen *s, int *allEnded)
             continue;
         }
         {
-            const double f = seg_frac(g, i);
+            const double f = seg_frac(g, i, s->clockNs);
             double part;
 
             if (g->ended || g->f0 >= 1.0) {
@@ -205,6 +237,13 @@ double start_screen_fraction(StartScreen *s)
     return s->shown;
 }
 
+void start_screen_tick(StartScreen *s, uint64_t nowNs)
+{
+    if (nowNs > s->clockNs) {
+        s->clockNs = nowNs;
+    }
+}
+
 /* what is shown becomes the base the open segments share the rest from:
    used whenever the plan or a weight changes (the caller has taken the
    fraction before the change), so the bar never moves back */
@@ -217,7 +256,7 @@ static void rebase(StartScreen *s)
         StartSegState *g = &s->seg[i];
 
         /* an ended one is in the base now: -1 takes it out of the sum */
-        g->f0 = g->planned && !g->skipped && !g->ended ? seg_frac(g, i) : -1.0;
+        g->f0 = g->planned && !g->skipped && !g->ended ? seg_frac(g, i, s->clockNs) : -1.0;
     }
 }
 
@@ -965,4 +1004,54 @@ static void game_next_check(StartScreen *s)
     if (s_listener != NULL) {
         s_listener(START_EVENT_GAME_NEXT, s->mode, s_listenerUser);
     }
+}
+
+/* --- the draws' pace ---------------------------------------------------------- */
+
+void start_pace_reset(StartPace *p, uint64_t nowNs)
+{
+    memset(p, 0, sizeof(*p));
+    p->openNs = nowNs;
+}
+
+void start_pace_step(StartPace *p, const char *step)
+{
+    snprintf(p->step, sizeof(p->step), "%s", step != NULL ? step : "");
+}
+
+int start_pace_due(const StartPace *p, uint64_t nowNs, int asked)
+{
+    if (p->draws == 0) {
+        return nowNs >= p->openNs && (double)(nowNs - p->openNs) / 1e6 >= START_DRAW_AFTER_MS;
+    }
+    return asked ||
+           (nowNs >= p->lastNs && (double)(nowNs - p->lastNs) / 1e6 >= START_DRAW_EVERY_MS);
+}
+
+void start_pace_drawn(StartPace *p, uint64_t nowNs)
+{
+    if (p->draws > 0 && nowNs > p->lastNs && nowNs - p->lastNs > p->longestNs) {
+        p->longestNs = nowNs - p->lastNs;
+        snprintf(p->longestIn, sizeof(p->longestIn), "%s", p->step);
+    }
+    p->draws++;
+    p->lastNs = nowNs;
+}
+
+/* the redraw asked from any thread (the music's toggle) */
+static int s_redrawAsked;
+
+void start_screen_request_redraw(void)
+{
+    __atomic_store_n(&s_redrawAsked, 1, __ATOMIC_RELEASE);
+}
+
+int start_screen_redraw_asked(void)
+{
+    return __atomic_load_n(&s_redrawAsked, __ATOMIC_ACQUIRE);
+}
+
+int start_screen_take_redraw(void)
+{
+    return __atomic_exchange_n(&s_redrawAsked, 0, __ATOMIC_ACQ_REL);
 }

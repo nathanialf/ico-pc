@@ -30,8 +30,11 @@
  *    the dispatcher against the renderer's count, rhi.h rhi_plan_shaders)
  *    begins, and between the compile's 50 ms wait slices
  *    (gl_compile.c), first once the set has taken GL_SCREEN_AFTER_NS,
- *    then at most every GL_SCREEN_EVERY_NS (the renderer's screen's
- *    250 ms and 100 ms, port/platform/window_host.c);
+ *    then at most every GL_SCREEN_EVERY_NS (start_screen.h's
+ *    START_DRAW_AFTER_MS and START_DRAW_EVERY_MS, the renderer's screen's
+ *    pace), sooner when a redraw was asked (start_screen_request_redraw:
+ *    the music's toggle); the bar moves with the shaders' time between
+ *    two counts (start_screen_tick);
  *  - only with the window's wait hooks (the game; never the tests and
  *    tools), a surface, and before the device's first command list or
  *    pipeline (gl_start_screen_end: the renderer's own screen takes over
@@ -51,8 +54,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define GL_SCREEN_AFTER_NS 250000000ull
-#define GL_SCREEN_EVERY_NS 100000000ull
+#define GL_SCREEN_AFTER_NS ((uint64_t)(START_DRAW_AFTER_MS * 1e6))
+#define GL_SCREEN_EVERY_NS ((uint64_t)(START_DRAW_EVERY_MS * 1e6))
 #define GL_SCREEN_SLOW_NS 250000000ull
 /* a compile this long gets the second line; without progress this long it
    says so */
@@ -158,6 +161,7 @@ static void paint(int ww, int wh, uint32_t index, uint64_t heldNs, uint64_t idle
     fillRect(&all, wh, s_black);
     safeInsets(ww, wh, &in);
     start_screen_layout(ww, wh, &in, &L);
+    start_screen_tick(ss, gl_now_ns()); /* the bar moves with the step's time */
     int n = start_screen_rects(&L, start_screen_fraction(ss), list, 2);
     fillList(list, n, wh);
     const int px = start_screen_block_px(L.linePx);
@@ -240,7 +244,8 @@ static void maybeDraw(bool waiting)
     }
     const uint64_t now = gl_now_ns();
     if (now - s->startNs < GL_SCREEN_AFTER_NS ||
-        (s->drawn && now - s->lastNs < GL_SCREEN_EVERY_NS) || (waiting && s->noWaitDraws)) {
+        (s->drawn && now - s->lastNs < GL_SCREEN_EVERY_NS && !start_screen_redraw_asked()) ||
+        (waiting && s->noWaitDraws)) {
         return;
     }
     int ww = 0, wh = 0;
@@ -249,6 +254,7 @@ static void maybeDraw(bool waiting)
         (SDL_GetWindowFlags(g_gl.window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN))) {
         return;
     }
+    (void)start_screen_take_redraw();
     paint(ww, wh, s->index, waiting ? s->heldNs : 0u, s->idleNs);
     const uint64_t end = gl_now_ns();
     const uint64_t took = end - now;

@@ -1237,10 +1237,7 @@ static int pipeline_progress(void *ctx, uint32_t done, uint32_t total);
 static int display_progress(void *ctx, uint32_t done, uint32_t total);
 static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
                                   const char *note0, const char *note1);
-
-/* the start-up screen appears only once a wait is noticeable (the set's
-   rule, pipeline_progress below; the self-tests' too) */
-#define PIPE_SCREEN_AFTER_MS 250.0
+static void start_pulse(const char *next);
 
 /* Issue 188: the start-up screen around the blend and VU pre-pass
    self-tests, in every branch (the set, the lazy start, Apply's switch):
@@ -1248,13 +1245,16 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
    PowerVR B-Series phone the first did not return for 10 s with nothing on
    the screen.  At a start the set's rule holds: nothing is drawn when they
    are quick (every desktop start, a warm phone start), and the screen is
-   drawn between the two self-tests once they have run PIPE_SCREEN_AFTER_MS
+   drawn between two steps once a draw is due (window_start_due)
    (this thread is inside the driver while one compiles, so it cannot draw
    sooner; never inside a self-test, whose frames hold the renderer's state
    under test).  Apply's switch (drawNow) draws it at once: the old picture
    is gone there.  They are the start-up screen's self-test segment (two
    steps, window_start.h); the screen shows the letters or "ICO" and the
-   bar alone (no title, no note).  The watchdog is told the self-tests run (diag_host.h ico_diag_set_selftest)
+   bar alone (no title, no note).  Inside the VU pre-pass self-test and the
+   fog's run of the start's checks the renderer calls start_pulse between
+   two of its steps (rd.h rd_set_start_pulse_fn), so the screen keeps its
+   pace there too (window_start_due).  The watchdog is told the self-tests run (diag_host.h ico_diag_set_selftest)
    until selftests_done, whose line says how long they took and whether
    the screen was drawn */
 static struct {
@@ -1269,6 +1269,34 @@ static void selftests_draw(void)
     s_selftests.drawn = 1;
 }
 
+/* The start-up screen kept live while the start works (docs/port/PLATFORM.md,
+   "The start-up screen"): wherever the main thread is between two steps
+   (the renderer's self-tests, rd.h rd_set_start_pulse_fn; the start's own
+   steps below) it draws when a draw is due (window_start_due: the first
+   after START_DRAW_AFTER_MS, then every START_DRAW_EVERY_MS, at once on a
+   redraw asked by the music's toggle) and takes the window's events with
+   it.  next names the step about to run (the start's line names the one
+   the longest wait fell in).  Only while a start or change screen is open;
+   never re-entered (a draw's own present runs no self-test) */
+static void start_pulse(const char *next)
+{
+    static int inside;
+
+    if (next != NULL) {
+        window_start_step(next);
+    }
+    if (inside || !window_start_shown_screen() || !window_start_due()) {
+        return;
+    }
+    inside = 1;
+    (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
+    if (s_selftests.pending) {
+        s_selftests.pending = 0;
+        s_selftests.drawn = 1;
+    }
+    inside = 0;
+}
+
 static void selftests_screen(int drawNow, int setWillRun)
 {
     s_selftests.startNs = SDL_GetTicksNS();
@@ -1276,21 +1304,20 @@ static void selftests_screen(int drawNow, int setWillRun)
     s_selftests.drawn = 0;
     s_selftests.once = setWillRun;
     window_start_segment(START_SEG_SELFTESTS, 0, 2);
+    window_start_step("the blend self-test");
+    rd_set_start_pulse_fn(start_pulse); /* to the start's end (or the switch's) */
     if (drawNow) {
         selftests_draw();
     }
     ico_diag_set_selftest(1);
 }
 
-/* between the blend and the VU pre-pass self-tests: the screen when they
-   have run PIPE_SCREEN_AFTER_MS */
+/* between the blend and the VU pre-pass self-tests: the screen when a draw
+   is due */
 static void selftests_between(void)
 {
     window_start_segment(START_SEG_SELFTESTS, 1, 2);
-    if (s_selftests.pending &&
-        (double)(SDL_GetTicksNS() - s_selftests.startNs) / 1e6 >= PIPE_SCREEN_AFTER_MS) {
-        selftests_draw();
-    }
+    start_pulse("the VU pre-pass self-test");
 }
 
 static void selftests_done(void)
@@ -1302,7 +1329,7 @@ static void selftests_done(void)
             "window: start: the blend and VU pre-pass self-tests took %.0f ms; the start-up "
             "screen %s\n",
             (double)(SDL_GetTicksNS() - s_selftests.startNs) / 1e6,
-            s_selftests.drawn ? "drawn" : "not drawn (the blend self-test took under 250 ms)");
+            s_selftests.drawn ? "drawn" : "not drawn (no draw due in them)");
     s_selftests.pending = 0;
 }
 
@@ -2698,6 +2725,7 @@ open_window:
            whether to close the app) and a close asked meanwhile stops the
            set after the batch in flight and ends the run */
         ico_diag_step("window: start: the pipeline set");
+        start_pulse("the pipeline set");
         rd_set_pipeline_progress(pipeline_progress, &screen);
         ico_render_thread_pipeline_set(true); /* its workers' cores (render_thread.h) */
         const uint32_t setMade = rd_precreate_pipelines();
@@ -2744,11 +2772,15 @@ open_window:
     /* which way of reading the depth gives the fog its distances on this
        GPU, tried on the real scene size; logged ("fog: depth path") */
     ico_diag_step("window: start: the fog self-test");
+    start_pulse("the fog self-test");
     rd_fog_selftest();
     /* the device's unit costs, once per device, driver, size and version
-       (rd_ratecard.h: a diagnostic, nothing in play reads it) */
+       (rd_ratecard.h: a diagnostic, nothing in play reads it; its timed
+       frames are not broken by draws: up to its budget, RD_RATECARD's) */
     ico_diag_step("window: start: the rate card");
+    start_pulse("the rate card");
     rd_rate_card();
+    start_pulse("the start after the rate card");
     {
         IcoVideoOptions o;
         char res[32], fr[16];
@@ -2899,6 +2931,9 @@ open_window:
        the game, said "the last step: window: start: the fog self-test") */
     ico_diag_step("window: start: up in %.1f s; the game runs",
                   (double)(SDL_GetTicksNS() - openNs) / 1e9);
+    /* the window loop draws from here: no more pulses from the renderer */
+    rd_set_start_pulse_fn(NULL);
+    window_start_step("the game's first frame");
     /* which quit ends the run: a SIGINT or SIGTERM SDL turns into its quit
        event is noted in front of SDL's handler from here to
        ico_window_close (exit_bus.h; Linux) */
@@ -3054,6 +3089,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     skin_probe_after();
     selftests_done();
     if (reopen_lost(backend)) {
+        rd_set_start_pulse_fn(NULL);
         return 0;
     }
     if (!rd_pipelines_lazy_on()) {
@@ -3071,14 +3107,18 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
             (void)rhi_pipeline_cache_save();
         }
     }
-    window_start_change_close();
     ico_diag_set_vu_prepass(rd_vu_prepass_on());
     ico_diag_set_vu_record_stores(rd_vu_prepass_on() && rd_vu_record_buffered());
     window_pipe_skin_check(-1);
     ico_diag_step("window: switch to %s: the fog self-test", backend);
+    start_pulse("the fog self-test");
     rd_fog_selftest();
     ico_diag_step("window: switch to %s: the rate card", backend);
+    start_pulse("the rate card");
     rd_rate_card(); /* its key holds the backend: a new one is measured */
+    /* the change's screen to here: the fog's checks drew under it */
+    rd_set_start_pulse_fn(NULL);
+    window_start_change_close();
     if (reopen_lost(backend)) {
         return 0;
     }
@@ -3898,15 +3938,14 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
    With the graphics already prepared (the driver's saved cache, a start that
    follows another) this takes a few tens of milliseconds and nothing is
    drawn: the screen appears only when the wait is already noticeable, and
-   then at most ten times a second.  The count moves while a batch compiles
+   then at the screen's pace (window_start_due: every START_DRAW_EVERY_MS,
+   at once on a redraw asked).  The count moves while a batch compiles
    (the renderer calls this about every 50 ms from inside it), so the
    window's events are taken meanwhile; the count is the pipeline segment's
    (window_start.h), the bar the start's (or a change's) whole fraction, no
    count or time in words.  Returns 1 when the game is closing (a quit or
    close request came in): the renderer stops the set after the batch in
    flight. */
-#define PIPE_SCREEN_EVERY_MS 100.0
-
 static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 {
     PipeScreen *p = ctx;
@@ -3925,8 +3964,8 @@ static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
         p->drawn = 0;
         return s_quitLatched;
     }
-    if (elapsedMs < PIPE_SCREEN_AFTER_MS ||
-        (p->drawn && (double)(now - p->lastNs) / 1e6 < PIPE_SCREEN_EVERY_MS)) {
+    (void)elapsedMs;
+    if (!window_start_due()) {
         return s_quitLatched;
     }
     p->drawn = 1;

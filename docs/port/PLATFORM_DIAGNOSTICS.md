@@ -713,7 +713,7 @@ the blend and the VU pre-pass self-tests once they have run 250 ms (the window's
 the driver while a self-test's pipeline compiles, so it cannot draw sooner, and never inside a
 self-test, whose frames hold the renderer's state under test); Apply's switch draws it at once
 (`Changing the graphics`: the old picture is gone there). The line `window: start: the blend and VU pre-pass self-tests
-took N ms; the start-up screen drawn|not drawn (the blend self-test took under 250 ms)` says
+took N ms; the start-up screen drawn|not drawn (no draw due in them)` says
 which (`port/platform/window_host.c` (`selftests_screen`, `selftests_between`)).
 
 The window build logs a stats block every 10 s. A host step longer than `[dev] slow_step_ms`

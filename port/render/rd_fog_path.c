@@ -1536,6 +1536,8 @@ void rd_set_selftest_fn(void (*fn)(const char *name))
 
 static void selftestName(const char *name)
 {
+    /* between two of the start's checks: the window's screen may draw */
+    rd__start_pulse(name);
     if (s_selftestFn != NULL && name != NULL) {
         s_selftestFn(name);
     }
@@ -1736,4 +1738,20 @@ void rd__fog_path_shutdown(void)
     s_stRead.tex = (RhiTexture){0};
     s_probe.pending = false;
     s_st.armed = false;
+}
+
+/* the window's start-up screen between two self-tests (rd.h
+   rd_set_start_pulse_fn; rd_start_checks.h rd__start_pulse) */
+static void (*s_pulseFn)(const char *next);
+
+void rd_set_start_pulse_fn(void (*fn)(const char *next))
+{
+    s_pulseFn = fn;
+}
+
+void rd__start_pulse(const char *next)
+{
+    if (s_pulseFn != NULL && rd__checks_idle()) {
+        s_pulseFn(next);
+    }
 }

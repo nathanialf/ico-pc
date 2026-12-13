@@ -1033,6 +1033,12 @@ bool rd_fog_selftest(void);
  * inside one names it in logs/last-run.txt (issue 215).  NULL (the
  * default): none.  Kept until cleared. */
 void rd_set_selftest_fn(void (*fn)(const char *name));
+/* The window's start-up screen drawn between two of the start's self-tests:
+ * fn(next) on the calling thread before each step of rd_fog_selftest's first
+ * run and of rd_vuprepass_selftest, with no check open (next the step about
+ * to run, NULL: unnamed); fn may present (rd_present_blank) and take the
+ * window's events.  NULL (the default): none.  Kept until cleared. */
+void rd_set_start_pulse_fn(void (*fn)(const char *next));
 /* DATE's self-test (rd_date_selftest.c), where the profile asks for DATE
  * through the stencil bit (RdProfile.dateStencil): a frame of its own on
  * SCENE draws a cell of destination alpha 0x80 and one of 0x00, then a
