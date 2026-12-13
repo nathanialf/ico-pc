@@ -5,8 +5,9 @@
  * presented frames per second as small text in the top-left corner of the
  * screen (the whole output, not the 4:3 picture), on the presenter's top
  * layer (ui_host.c hostOverlayTop): at the output's resolution, never
- * through the CRT filter, never mirrored.  One ui_draw_text per present, no
- * background.
+ * through the CRT filter, never mirrored.  One text draw per present, no
+ * background: the menus' lettering with its dark outline by default
+ * (UI_FPS_OUTLINE_DEFAULT below), or the plain font's white letters.
  *
  * The number is made here from the window's calls (port/platform/fps_counter.h:
  * the presents over the last second or more, the 10 s log line's
@@ -21,8 +22,9 @@
  * fit that stretch.  The text is 3.5 % of the output's height (at least 18
  * pixels).
  *
- * Log: "window: frame rate counter on" or "off" when the option changes
- * (and "on" at the start when it is on); "window: frame rate counter: its
+ * Log: "window: frame rate counter on (with the menu outline)" (or "(plain)")
+ * or "off" when the option changes (and "on" at the start when it is on);
+ * "window: frame rate counter: its
  * second started again after time the game was not presenting ..." with
  * the count so far, the first 8 times and then every 100th.
  */
@@ -51,8 +53,33 @@ void ui_fps_present(void);
 void ui_fps_gap(void);
 
 /* The counter on the output (ui_host.c's top overlay callback, when the
-   option is on). */
+   option is on), in the form ui_fps_outlined says. */
 void ui_fps_draw_overlay(const struct RdOverlayCtx *ctx);
+
+/* The counter's form (ui_fps_text.c).  1: the menus' lettering, light
+   letters in the menus' dark outline (menu_font.h ui_draw_menu_text, as the
+   popups have it), so the number reads over a picture of the same light
+   colour; 0: the plain font's white letters without an outline
+   (font.h ui_draw_text).  The default of every build is this constant, the
+   one place it is set; a release candidate's build reads the test word
+   ICO_UI_FPS_OUTLINE=0|1 in its place (no config key), for the phone's
+   measurement of the two forms (the bench's rows "the frame rate counter
+   ...", docs/port/ANDROID_DIAGNOSTICS_BENCH.md). */
+#define UI_FPS_OUTLINE_DEFAULT 1
+
+/* the form in force: UI_FPS_OUTLINE_DEFAULT, or a release candidate's
+   ICO_UI_FPS_OUTLINE (read once, logged once when set) */
+int ui_fps_outlined(void);
+/* the counter's text at (x, y) on the overlay's grid, em size (y units),
+   its top-left corner the anchor, in the form outlined (1 the menus'
+   lettering, 0 the plain font); and its width in x units.  Between
+   ui_begin_overlay and ui_end_overlay. */
+void ui_fps_text_draw(float x, float y, float size, const char *text, int outlined);
+float ui_fps_text_measure(float size, const char *text, int outlined);
+/* The counter showing the number n in the form outlined, where
+   ui_fps_draw_overlay puts it (the rc bench's frame rate counter rows draw
+   it over the bench's picture with this: port/platform/window_bench.c). */
+void ui_fps_draw_counter(const struct RdOverlayCtx *ctx, int n, int outlined);
 
 #ifdef __cplusplus
 }

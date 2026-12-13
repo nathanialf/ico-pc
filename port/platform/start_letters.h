@@ -2,12 +2,24 @@
  * disc (docs/port/PLATFORM.md, "The start-up screen").
  *
  * The title's lettering is three models of the title stage, "I", "C" and
- * "O" (port/game/title_logo.c's list; their "_f" glows and "_sd" shadows
- * are left out), each a stage animation of the title (a BGA node of its
- * name places it).  Nothing of the game runs when the start-up screen
- * shows, so the port reads them itself, on a worker, from the disc the
- * port already knows (the image or the archive of the last start), and
- * draws them on the CPU into one picture for start_screen_offer_picture:
+ * "O" (port/game/title_logo.c's list), each placed by a screen node of its
+ * name in the title's stage animations (title_start.bga, title_loop.bga
+ * and title_end.bga in the European disc's STGLOG.DF: the same places in
+ * all three).  The letters are flat white: their one texture "white" is
+ * 32 x 32 texels of one CLUT colour (255 255 255) and every vertex colour
+ * is 255; the TM mark is part of "O", and the O's middle is a hole.  The
+ * title adds two more models a letter, left out here (no glow): "<L>_f",
+ * a square carrying the letter's flare texture (I_frare, C_frare,
+ * O_frare_tm: a blurred letter, the greenish glow the title fades over the
+ * letters), and "<L>_sd", in one material a soft rim along the letter's
+ * edges (vertex colours from 153 at the edge to 0 outside, inside the O's
+ * hole too) and in another a wide faint halo (63 and less), on "white".
+ * The grey seen inside the O on the title is the backdrop through the
+ * hole with the rim's and the flare's light on it.  Nothing of the game
+ * runs when the start-up screen shows, so the port reads them itself, on a
+ * worker, from the disc the port already knows (the image or the archive
+ * of the last start), and draws them on the CPU into one picture for
+ * start_screen_offer_picture:
  *
  *   1. the title's pack: the disc's boot ELF read for one record of its
  *      stage table, stageData[stage_title] (port/core/region.h
@@ -17,16 +29,18 @@
  *      table of the game is written;
  *   2. the models: the pack's members named I.p2o, C.p2o and O.p2o (any
  *      folder; the first of each in the pack's order), read through an
- *      IcoDfIndex of the worker's own over its own mount (df_pack.h, the
- *      texture export's path); if the title's pack has none of them, the
+ *      IcoDfIndex of the worker's own (df_pack.h, the texture export's
+ *      path) over the mount the start-up screen's readers share
+ *      (port/data/early_disc.h); if the title's pack has none of them, the
  *      first folder of the whole index that holds all three (the rule
  *      ico_df_find_member answers by, which rd_mesh_test's strip order
  *      case checks against the European disc: object/sdf/st26a/model);
- *   3. the placement: in the same pack's BGA files, the first model node
- *      (type 0) named after each letter: its last key's position and
- *      scale, through its parents (the settled pose of the title's
- *      animation), LettersPlace (the rotation is reported, not applied); a
- *      letter with no node is drawn where its model puts it;
+ *   3. the placement: in the same pack's BGA files, the first screen node
+ *      (type 10: the model drawn unrotated at its position in the
+ *      camera's view space, BgAnimation.c) named after each letter: its
+ *      last key's position and scale, through its parents, LettersPlace
+ *      (the rotation is reported, not applied).  A letter without one
+ *      fails the step (the letters would be drawn on each other);
  *   4. the geometry (start_letters_parse_p2o): every strip of every part
  *      of the model as Packet.c pac_makeNormalStrip writes it (the
  *      position, the texture coordinates times the texture's scale, the
@@ -36,10 +50,10 @@
  *   5. the textures: each strip's texture by the name its part's texture
  *      table gives (the pack's *.tm2 member of that name), level 0 decoded
  *      as the renderer decodes it (texpack_walk_tim2, rdtex_decode);
- *   6. the picture (start_letters_draw): an orthographic front view (see
- *      START_LETTERS_FLIP_Y), the letters fitted into the centre box's
- *      shape (start_screen_layout at START_LETTERS_REF_W x _H) and capped
- *      at START_LETTERS_MAX_W x _H pixels, each pixel's coverage by
+ *   6. the picture (start_letters_draw): the title's view (below), the
+ *      letters fitted into the centre box's shape (start_screen_layout
+ *      at START_LETTERS_REF_W x _H) and capped at START_LETTERS_MAX_W x _H
+ *      pixels, each pixel's coverage by
  *      port/ui's rasteriser (ui__raster_polys, the triangles turned to one
  *      winding so overlaps unite), its colour the texel times the vertex
  *      colour over 128 (the GS's modulate) sampled at the pixel's centre.
@@ -47,7 +61,18 @@
  *      Cs * FIX + Cd), so on the screen's black they are that colour: the
  *      picture holds it as straight alpha (alpha the brightest channel
  *      times the coverage, the colour divided by it), which over black
- *      is the same.  No glow, backdrop or shadow; nothing invented.
+ *      is the same.  No flare, rim, backdrop or shadow; nothing invented.
+ *
+ * The view: a screen node's position is in the title camera's view space,
+ * x to the right, y down (the GS's screen y: the letters sit at y -0.42,
+ * above the screen's middle, as the title shows them, and the TM mark,
+ * at the O's +x +y, at its lower right), z away from the camera; the
+ * picture is that view's projection, x / z and y / z (the camera's focal
+ * length scales the whole picture alike, so it is not read).  On the
+ * European disc the letters stand at x -2.6, -0.1 and 2.4, y -0.42, z 6.25,
+ * scale 1, each about 1 high: 5.75 : 1 from the I's left to the TM's
+ * right, the padding alike (1024 x 178; the title spreads them so over its
+ * 16:9 view; the centre box scales the picture down to fit).
  *
  * The cache: the picture in the user folder beside the application icon
  * (app_icon.h's icon/ folder), icon/letters-<disc id>.bin, keyed by the
@@ -62,9 +87,10 @@
  * "ICO", with one log line naming the step and why; success logs one line
  * (from the disc or the cache, the size, the time taken).
  *
- * Threads: start_letters_begin_* and _screen_over and _shutdown on the main
- * thread, which also makes and lets go of the worker's own mount (mounting
- * is not thread-safe, vfs.h); the reading, drawing and caching on the
+ * Threads: start_letters_begin, _reap, _screen_over and _shutdown on the
+ * main thread, which also takes and gives back the worker's mount
+ * (early_disc.h: mounting is not thread-safe, vfs.h); the reading, drawing
+ * and caching on the
  * worker (ico_thread.h), which never blocks the start-up screen: the
  * picture is offered when it is ready (start_screen.h, any thread).
  */
@@ -81,7 +107,7 @@ extern "C" {
 
 /* the picture's version: raised whenever the drawing changes, so the
    cache holds no picture an older drawing made */
-#define START_LETTERS_VERSION 1u
+#define START_LETTERS_VERSION 2u
 
 /* the picture's size: the letters' shape fitted into the centre box of a
    START_LETTERS_REF_W x START_LETTERS_REF_H surface (the largest common
@@ -93,16 +119,6 @@ extern "C" {
 #define START_LETTERS_MAX_W 1024
 #define START_LETTERS_MAX_H 512
 #define START_LETTERS_PAD 0.02
-
-/* the front view: the picture's x is the world's x, its y the world's y
-   turned over (the game's world has y up, docs/port/GAME_JOURNAL.md), the
-   world's z dropped.  The title's own camera is not read: the letters are
-   flat (each strip in a plane of constant z, rd_mesh_test's strip order
-   case on the disc) and the title shows them face on; that the picture
-   matches the title has not been seen (tools: rd_mesh_test's letters_disc
-   case writes it as a PNG) */
-#define START_LETTERS_FLIP_Y 1
-#define START_LETTERS_MIRROR_X 0
 
 /* a model with more than this is not the lettering (refused) */
 #define START_LETTERS_MAX_VERTS 65536u
@@ -127,7 +143,7 @@ typedef struct LettersMesh {
     char texName[START_LETTERS_MAX_TEX][132]; /* the part's texture table's names */
 } LettersMesh;
 
-/* Where the title's animation puts a letter: world = place + scale * model */
+/* Where the title's animation puts a letter: view = place + scale * model */
 typedef struct LettersPlace {
     int found; /* a node of the letter's name was found */
     float pos[3], scale[3];
@@ -149,8 +165,8 @@ int start_letters_parse_p2o(const uint8_t *f, size_t size, const char *model, Le
 void start_letters_mesh_free(LettersMesh *m);
 
 /* The BGA file b (size bytes, ico2/seki/include/BgAnimation.h): for each
-   name of names[0..n) not yet found in places[], its first model node
-   (type 0) of that name, placed by its last key through its parents.
+   name of names[0..n) not yet found in places[], its first screen node
+   (type 10) of that name, placed by its last key through its parents.
    Returns the places found by this file; -1 when b is no BGA. */
 int start_letters_parse_bga(const uint8_t *b, size_t size, const char *const *names, int n,
                             LettersPlace *places);
@@ -161,7 +177,7 @@ typedef struct LettersImage {
     uint8_t *rgba; /* w * h * 4, as rdtex_decode gives it (the alpha not read) */
 } LettersImage;
 
-/* the picture's size for letters whose front view spans spanW x spanH
+/* the picture's size for letters whose view spans spanW x spanH
    world units (the centre box's shape, the cap, the padding) */
 void start_letters_size(double spanW, double spanH, uint32_t *w, uint32_t *h);
 
@@ -222,8 +238,8 @@ typedef struct LettersReport {
 int start_letters_title_pack(struct IcoVfs *vfs, int region, char *pack, size_t size,
                              LettersReport *rep);
 
-/* Steps 2 to 6 on a mount the caller owns and nobody else reads meanwhile
-   (vfs): the models in pack (a DATA.DF entry; NULL or not holding all three:
+/* Steps 2 to 6 on a mount the caller holds (vfs; other threads may read it
+   meanwhile: each read takes the mount's lock, vfs.h): the models in pack (a DATA.DF entry; NULL or not holding all three:
    the first folder of the index that does, reported as "index"), their
    places, textures and the picture (malloc'd, w x h straight alpha), or
    NULL with rep->step and rep->why set.  cancel (may be NULL) is read
@@ -233,19 +249,23 @@ uint8_t *start_letters_read_disc(struct IcoVfs *vfs, const char *pack, LettersOr
                                  LettersReport *rep);
 
 /* --- the job (the window build) ---------------------------------------------- */
-/* Starts the worker once a run, on a mount of its own made here: of the
-   archive or image at path (Android, before the window:
-   start_letters_begin_path) or of the game's mounted disc
-   (start_letters_begin_vfs, ico_vfs_reopen).  userDir: the user folder
-   (the cache).  Any call after the first is ignored. */
-void start_letters_begin_path(const char *path, int region, const char *userDir);
-void start_letters_begin_vfs(const struct IcoVfs *vfs, int region, const char *userDir);
+/* Starts the worker once a run on the disc early_disc.h names, through the
+   mount the start-up screen's readers share (ico_early_disc_acquire: the
+   game's own when it is of that disc, else the one early mount the music
+   shares; main_host.c: on Android before the window when the disc is
+   already named, on every system after the game's mount).  userDir: the
+   user folder (the cache).  No disc named, or the mount failing: one line,
+   the word stays.  Any call after the first is ignored. */
+void start_letters_begin(const char *userDir);
+/* A finished worker joined and its mount given back (each draw of the
+   renderer's start-up screen, window_start_view); nothing while it runs. */
+void start_letters_reap(void);
 /* The start-up screen is over (window_start_finish): a picture finished
    after this is dropped, not offered; a finished worker is joined and its
-   mount let go. */
+   mount given back. */
 void start_letters_screen_over(void);
-/* Asks a running worker to stop at its next step, waits for it and lets
-   its mount go. */
+/* Asks a running worker to stop at its next step, waits for it and gives
+   its mount back. */
 void start_letters_shutdown(void);
 
 #ifdef __cplusplus

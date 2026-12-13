@@ -18,6 +18,9 @@ void rd__target_remake_one(int named);
    its own stamped as target id's */
 void rd__lamps_lowres_bench(int on);
 bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id);
+/* rd_bench.c: a mesh command's screen box over its target's GS area (the
+   list 0 large draws' measure), -1 where it cannot be measured */
+double rd__bench_area_share(const RdFrame *f, const RdCmd *c, const RdStateBlock *st);
 
 static const char *const k_names[RD_TR_ROWS] = {
     [RD_TR_AURA_GS] =
@@ -45,6 +48,11 @@ static const char *const k_names[RD_TR_ROWS] = {
                            "rest not drawn (priced)"),
     [RD_TR_V124_FZT_ON] = "v124: the fog by the depth test on (exact)",
     [RD_TR_V124_FZT_OFF] = "v124: the fog by the depth test off (exact)",
+    [RD_TR_V125_LISTS12] = "v125: lists 1 and 2 not drawn (a bound, priced: the picture changes)",
+    [RD_TR_V125_L2_SECOND] = "v125: list 2's blended second passes not drawn (a bound, priced)",
+    [RD_TR_V125_L2_LARGEST] = "v125: list 2's largest blended draw not drawn (a bound, priced)",
+    [RD_TR_V125_FPS_PLAIN] = "v125: the frame rate counter drawn plain (priced)",
+    [RD_TR_V125_FPS_OUTLINE] = "v125: the frame rate counter drawn with the menu outline (priced)",
 };
 
 static struct {
@@ -66,6 +74,8 @@ static bool s_first; /* the bench's rows chosen by ROWS: offered first */
 
 /* this release's rows' switch (the crack fill off and back), at the file's end */
 static void v124Switch(int was, int now);
+/* the next release's rows' offers (v125), at the file's end */
+static bool v125Offer(int k, const uint32_t listActions[RD_LIST_COUNT]);
 
 void rd__tr_first(bool first)
 {
@@ -175,7 +185,7 @@ bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
     case RD_TR_V124_FZT_OFF:
         return above && listActions[4] != 0u && rd__fog_zt_test_state(NULL) == 1;
     default:
-        return false;
+        return v125Offer(k, listActions); /* the v125 rows (at the file's end) */
     }
 }
 
@@ -384,4 +394,190 @@ bool rd__tr_tint_skip(Replay *r, const RdCmd *c)
                 k_names[RD_TR_V124_TINT], (unsigned)g_rdStoreOrd, (unsigned)g_rd.replayCounter);
     }
     return true;
+}
+
+/* ------------------------------------------- the next release's rows (v125) */
+
+static struct {
+    bool split;        /* L2_SECOND: list 2 has a VU command under the alpha test, blending on */
+    int pick;          /* L2_LARGEST: the chosen command's index in list 2, -1 none */
+    uint32_t pickMesh; /* its mesh and payload offset (the command's identity at the replay) */
+    uint32_t pickOff;
+    double pickArea;    /* its box's share of the target, -1 not measured */
+    uint32_t pickVerts; /* its mesh's vertices */
+    uint32_t blended;   /* list 2's mesh commands with blending on */
+    int lastDropped;    /* the passes the last rd__tr_l2_passes took out */
+    int saidPick;       /* the pick's line said for this plan */
+    bool saidSecond;
+    bool fpsDrawer; /* window_bench.c's counter drawer registered */
+} s_v125 = {.pick = -1, .pickArea = -1.0};
+
+static bool v125Offer(int k, const uint32_t listActions[RD_LIST_COUNT])
+{
+    switch (k) {
+    case RD_TR_V125_LISTS12:
+        return listActions[1] != 0u || listActions[2] != 0u;
+    case RD_TR_V125_L2_SECOND:
+        return listActions[2] != 0u && s_v125.split;
+    case RD_TR_V125_L2_LARGEST:
+        return listActions[2] != 0u && s_v125.pick >= 0;
+    case RD_TR_V125_FPS_PLAIN:
+    case RD_TR_V125_FPS_OUTLINE:
+        return s_v125.fpsDrawer;
+    default:
+        return false;
+    }
+}
+
+void rd__tr_plan(const RdFrame *f)
+{
+    s_v125.split = false;
+    s_v125.pick = -1;
+    s_v125.pickArea = -1.0;
+    s_v125.pickVerts = 0u;
+    s_v125.blended = 0u;
+    s_v125.saidPick = 0;
+    if (!f) {
+        return;
+    }
+    /* the state through lists 0 and 1 to list 2, as the bench's classes
+       walk it (rd_bench.c rd_bench_classify) */
+    RdStateBlock st = f->startState;
+    bool known = false; /* the pick's area measured */
+    for (int l = 0; l <= 2 && l < RD_LIST_COUNT; l++) {
+        const RdCmdList *list = &f->lists[l];
+        for (uint32_t i = 0; i < list->count; i++) {
+            const RdCmd *c = &list->cmds[i];
+            if (rd__cmd_is_state(c->type)) {
+                (void)rd__apply_state(&st, c);
+                continue;
+            }
+            if (l != 2 || c->type < RDC_MESH || c->type > RDC_GRID || !st.ds.abe) {
+                continue;
+            }
+            s_v125.split |= st.ds.test.ate != 0;
+            if (c->type != RDC_MESH) {
+                continue;
+            }
+            s_v125.blended++;
+            const RdMeshRec *m = rd__mesh_rec(c->u[0]);
+            const double area = rd__bench_area_share(f, c, &st);
+            const uint32_t verts = m ? m->vertexCount : 0u;
+            /* a measured box beats none; then the larger box, or (none
+               measured) the more vertices; the first of equals */
+            const bool better = s_v125.pick < 0 ? true
+                                : area >= 0.0   ? !known || area > s_v125.pickArea
+                                                : !known && verts > s_v125.pickVerts;
+            if (better) {
+                s_v125.pick = (int)i;
+                s_v125.pickMesh = c->u[0];
+                s_v125.pickOff = c->u[1];
+                s_v125.pickArea = area;
+                s_v125.pickVerts = verts;
+                known = area >= 0.0;
+            }
+        }
+    }
+}
+
+int rd__tr_l2_pick(double *area, uint32_t *verts)
+{
+    if (area) {
+        *area = s_v125.pickArea;
+    }
+    if (verts) {
+        *verts = s_v125.pickVerts;
+    }
+    return s_v125.pick;
+}
+
+bool rd__tr_l2_second(const RdDrawPass *p)
+{
+    return p && ((p->modeZ >> 16) & 3u) == 2u && p->key.gs.blend != RD_BLEND_COUNT;
+}
+
+int rd__tr_l2_passes(RdDrawPass *dp, int n)
+{
+    s_v125.lastDropped = 0;
+    if (s_tr.force != RD_TR_V125_L2_SECOND || !dp || rd__replay_list() != 2) {
+        return n; /* the bench's alone (a price, never a picture to keep) */
+    }
+    const int m = rd__tr_l2_drop(dp, n);
+    s_v125.lastDropped = n - m;
+    return m;
+}
+
+int rd__tr_l2_drop(RdDrawPass *dp, int n)
+{
+    int m = 0;
+    for (int i = 0; dp && i < n; i++) {
+        if (rd__tr_l2_second(&dp[i])) {
+            continue;
+        }
+        if (m != i) {
+            dp[m] = dp[i];
+        }
+        m++;
+    }
+    return dp ? m : n;
+}
+
+void rd__tr_l2_count(void)
+{
+    if (s_v125.lastDropped <= 0) {
+        return;
+    }
+    g_rdPerf.rowReplaced += (uint32_t)s_v125.lastDropped; /* the passes left out */
+    if (!s_v125.saidSecond) {
+        s_v125.saidSecond = true;
+        rd__log("try rows: %s: %d blended second pass%s of a list 2 draw left out at command %u "
+                "(replay %u, reported once)",
+                k_names[RD_TR_V125_L2_SECOND], s_v125.lastDropped,
+                s_v125.lastDropped == 1 ? "" : "es", (unsigned)g_rdStoreOrd,
+                (unsigned)g_rd.replayCounter);
+    }
+    s_v125.lastDropped = 0;
+}
+
+bool rd__tr_l2_skip(const RdCmd *c)
+{
+    if (s_tr.force != RD_TR_V125_L2_LARGEST || !c || s_v125.pick < 0 || c->type != RDC_MESH ||
+        c->u[0] != s_v125.pickMesh || c->u[1] != s_v125.pickOff || rd__replay_list() != 2) {
+        return false; /* the bench's alone */
+    }
+    g_rdPerf.rowReplaced++; /* the command left out */
+    if (!s_v125.saidPick) {
+        s_v125.saidPick = 1;
+        if (s_v125.pickArea >= 0.0) {
+            rd__log("try rows: %s: list 2's command %d left out, its box %.1f %% of the target "
+                    "(%u vertices), the largest of %u blended mesh draws (replay %u, reported "
+                    "once a frame)",
+                    k_names[RD_TR_V125_L2_LARGEST], s_v125.pick, s_v125.pickArea * 100.0,
+                    (unsigned)s_v125.pickVerts, (unsigned)s_v125.blended,
+                    (unsigned)g_rd.replayCounter);
+        } else {
+            rd__log("try rows: %s: list 2's command %d left out, %u vertices, the most of %u "
+                    "blended mesh draws (no box measured; replay %u, reported once a frame)",
+                    k_names[RD_TR_V125_L2_LARGEST], s_v125.pick, (unsigned)s_v125.pickVerts,
+                    (unsigned)s_v125.blended, (unsigned)g_rd.replayCounter);
+        }
+    }
+    return true;
+}
+
+int rd__tr_fps_row(void)
+{
+    return s_tr.force == RD_TR_V125_FPS_OUTLINE ? 1 : s_tr.force == RD_TR_V125_FPS_PLAIN ? 0 : -1;
+}
+
+void rd__tr_fps_drawer(bool on)
+{
+    s_v125.fpsDrawer = on;
+}
+
+void rd__tr_fps_note(void)
+{
+    if (rd__tr_fps_row() >= 0) {
+        g_rdPerf.rowReplaced++; /* a counter drawn under its row */
+    }
 }
