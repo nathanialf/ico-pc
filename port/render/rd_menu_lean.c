@@ -15,6 +15,7 @@
  * without dual-source blending, g_rd.fsNoDual[...] (rd_pipeline.c
  * pipelineDesc picks the second for a key with gs.nodual). */
 #include "rd_menu_lean.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1098,6 +1099,20 @@ bool rd__mlean_selftest(void)
         snprintf(words, sizeof(words), "not run: no %s module in the shader table", missing);
         return mlFail(words);
     }
+    /* the record (rd_check_record.h): fixed cases, so the blend's form alone (its references,
+       modules and passes); a verdict taken keeps the modules made above, as a test leaves them */
+    const char *ckIn = nd ? "two-pass blend" : "dual-source blend";
+    char ckWas[120];
+    const int ckRec = rd__ckr_front("menu lean", ckIn, ckWas, sizeof(ckWas), NULL, 0);
+    if (ckRec == RD_CKR_FAILED) {
+        return mlFail(ckWas);
+    }
+    if (ckRec == RD_CKR_PASSED) {
+        s_ml.test = 1;
+        snprintf(s_ml.words, sizeof(s_ml.words), "%s", ckWas);
+        stateNote();
+        return true;
+    }
     const bool sabotage = s_ml.env == 2;
     MlOut o;
     memset(&o, 0, sizeof(o));
@@ -1127,8 +1142,10 @@ bool rd__mlean_selftest(void)
                  o.badArm == 2 ? "the references not steady" : "the entries apart", o.got[0],
                  o.got[1], o.got[2], o.got[3], o.want[0], o.want[1], o.want[2], o.want[3],
                  sabotage ? ", ICO_RD_MENU_LEAN=sabotage" : "");
+        rd__ckr_keep("menu lean", ckIn, false, "-");
         return mlFail(words);
     }
+    rd__ckr_keep("menu lean", ckIn, true, "-");
     s_ml.test = 1;
     snprintf(s_ml.words, sizeof(s_ml.words),
              "passed: %llu texels the same as sprite_ps's and font_sheet_ps's, 4 entries, at "

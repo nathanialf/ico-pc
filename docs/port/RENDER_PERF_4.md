@@ -1282,34 +1282,61 @@ The test runs again:
 - wherever the unit's tests' word is set (A/B, sabotage and held runs test the unit itself and
   write nothing).
 
-Each unit keeps up to 4 keys, so the last step's second SCENE size within a run is kept beside the
-first. On lavapipe (`rd_check_record_runs`, 960x672), the three tests took 1752.3 ms on the start
-that wrote the record and 2.4 ms on the start that took it. The phone has not run it. A first start
-after an update pays the three tests as the table above shows; a later start with the same key
-pays the record's read. The depth
-alone (1.6 ms) and the DATE area (2.7 ms) keep their test on every start: a record would save
-nothing measurable there.
+Each unit keeps up to 8 keys (the straight sprites keep one a test, four a blend form; the units
+run again at a new SCENE size keep that size's beside the first). The depth alone (1.6 ms) and the
+DATE area (2.7 ms) keep their test on every start: a record would save nothing measurable there.
 
-The other units on in a release whose self-tests took over 300 ms on the phone's run (the
-start-up checks' times line, its own ms each) are a follow-up:
+**The other slow self-tests.** The other units on in a release whose self-tests took over 300 ms
+on the phone's run (the start-up checks' times line, its own ms each) take the same record, the
+same key rules and the same reruns, with the log lines in the same form (`rd: mblur: on (self-test
+passed on <date> under <version>, not rerun)`, `rd: vu lean: ...: off for the run (self-test failed
+on ..., not rerun)`, the straight sprites' one a test: `rd: sprite straight: the fold entries: on
+(self-test passed on ...)`). What each verdict depends on, and so what its key holds besides the
+device, the build and the checks before it:
 
-| self-test | time |
-|---|---:|
-| vu lean two-way | 1017.9 ms |
-| sprite straight | 923.7 ms |
-| mblur forms | 749.2 ms |
-| shadow count | 621.4 ms |
-| mblur axis | 553.3 ms |
-| menu lean | 551.4 ms |
-| vu lean | 516.4 ms |
-| native draw | 493.5 ms |
-| mblur | 384.1 ms |
-| mblur gather | 384.0 ms |
-| flat | 366.2 ms |
-| shadow volumes | 358.5 ms |
-| vu pm | 344.0 ms |
+| self-test | phone's run | its key's own inputs | a taken pass leaves |
+|---|---:|---|---|
+| vu lean | 516.4 ms | SCENE's size and scale, the blend's form, and the units its frame draws through whose checks are bracketed (outside the digest): the VU pre-pass and its record, the zero-area cull, the discard-free twins, the fast pixel build, the one-pass blend, the destination read's form, depth first, the native draw | its modules made, the entries that drew (and a release candidate's two-pass arm's) from the record's detail |
+| vu pm | 344.0 ms | as the lean entries' | its modules made, the entries that drew |
+| shadow count | 621.4 ms | SCENE's sizes, the disc's step, whether `[dev] shadow_one` keeps the one draw | the stencil read kept (gathers or loads); a recorded failure turns the one draw off as a failed test does |
+| shadow volumes | 358.5 ms | SCENE's sizes, the disc's step, the count's resolve in force (the shadow count's verdict) | passed |
+| flat | 366.2 ms | the blend's form (fixed cases) | passed |
+| mblur | 384.1 ms | SCENE's and DISPLAY's sizes (its own-size case), the blend's form | passed |
+| mblur forms | 749.2 ms | as the motion blur's, and the arms drawn (the forms asked for in a release) | each form's verdict from the record's detail |
+| mblur gather | 384.0 ms | as the motion blur's | passed |
+| sprite straight | 923.7 ms | the test's entries, the blend's form (fixed cases) | its modules made |
+| menu lean | 551.4 ms | the blend's form (fixed cases) | its modules made |
+| mblur axis | 553.3 ms | as the motion blur's (SCENE's scale decides which cases its CPU proves) | its module and table texture made |
 
-Each has a state and verdict of its own, so giving each the record is a change of its own.
+None of these verdicts changes with a setting the player can switch in play: MSAA is held off
+inside each test that draws SCENE, and a preset or resolution change reaches them as a new SCENE
+size, which is in the key of every test that draws at SCENE's size. The motion blur's four units
+and the shadow count run again at a new SCENE size within a run, as before, under that size's key.
+Every one of them guards against a driver's mistake, so the driver's version is in the key: on
+Vulkan through the device words the rate card uses ("Adreno (TM) 640 (Qualcomm Technologies Inc.
+Adreno Vulkan Driver 512.490.0, Vulkan)"). Those words carry no version on OpenGL ES and Direct3D
+11 ("driver ?"), so the record's key adds the driver's own words there (OpenGL's renderer and
+`GL_VERSION`, Direct3D 11's driver version) and a driver update tests again. The checks whose
+verdicts later checks read keep working: a taken verdict returns what the test returned, so the
+digest of the checks before each later unit is the same as after a test.
+
+Left without a record:
+- vu lean two-way (1017.9 ms): a release candidate's diagnosis (or its test word's); it runs in no
+  release and keeps no verdict.
+- native draw (493.5 ms): its run also decides the shared vertices, the position-only stream and
+  the one-pass blend's native pairs, and gives its verdict to the attempts' ledger; a record would
+  have to stand for all four.
+
+On the phone's run (`ico-pc.log` of the release candidate with the six units on) the eleven newly
+recorded self-tests took 5752.2 ms of the start's checks and 1083.7 ms more at the second SCENE
+size (the motion blur's four and the shadow count again); with the first three (1128.5 ms, and the
+last step's 918.9 ms at the second size) the recorded tests took 8883.3 ms of that start. A taken
+pass of the VU entries, the straight sprites, the menu's entries and the motion blur's inside still
+makes their modules, so that sum is not what a later start saves; what a later start costs is not
+measured on the phone. Measured on lavapipe (`rd_check_record_runs`, 640x448, the twelve units
+asked in a release build): those tests took 6970.1 ms on the start that wrote the record and 6.8 ms
+on the start that took it. The motion blur's gathers and its inside by a table are asked in a
+release candidate alone.
 
 **Untried.** None of the five has run on a Mali, an Adreno 710 or 740, or a PowerVR phone. Every
 log with them on comes from the Pixel 4 XL. The Mali gate (`rd_release_mali_gate`) turns all five

@@ -5,9 +5,15 @@
  * in each of its parts, a line this program does not read), a verdict put
  * (first, its own key's line replaced, the other units' kept, a unit's keys
  * past RD_CKR_PER_UNIT dropped, the round trip), and why the record is not
- * taken (the tests' word, a bad end before, the loss ladder, none).
+ * taken (the tests' word, a bad end before, the loss ladder, none).  Then the
+ * same for every recorded unit of rd_ckr_units through rd_ckr_choose, the
+ * start's own decision (a fake record file: a miss, a hit, a key changed, a
+ * bad end before rerunning a recorded verdict, a tests' word, a recorded
+ * failure kept), and every unit's lines at two keys of the phone's length
+ * kept together in one file the size the renderer reads.
  * Exit 0 on success, 1 on a failure. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rd_check_record.h"
@@ -15,7 +21,7 @@
 
 int main(void)
 {
-    char key[400], k2[400], date[48], detail[64], out[4096], out2[4096], why[200];
+    char key[700], k2[700], date[48], detail[64], out[4096], out2[4096], why[200];
 
     /* the key: the device, the build, the inputs */
     rd_ckr_key(key, sizeof key, "Adreno (TM) 640 (Qualcomm 512.530, Vulkan)",
@@ -108,5 +114,100 @@ int main(void)
     CHECK_STR(why, "the run before ended badly (a crash: SIGSEGV)");
     CHECK(rd_ckr_rerun(NULL, NULL, 1, why, sizeof why) != NULL);
     CHECK_STR(why, "the loss ladder: ICO_LOSS_ROW 1");
+    /* every recorded unit: a fake record through the start's decision */
+    CHECK(RD_CKR_UNITS == 14);
+    static char rec[RD_CKR_TEXT], rec2[RD_CKR_TEXT];
+    const char *dev0 =
+        "Adreno (TM) 640 (Qualcomm Technologies Inc. Adreno Vulkan Driver 512.490.0, "
+        "Vulkan)";
+    const char *dev1 =
+        "Adreno (TM) 640 (Qualcomm Technologies Inc. Adreno Vulkan Driver 512.530.0, "
+        "Vulkan)";
+    for (int u = 0; u < RD_CKR_UNITS; u++) {
+        const RdCkrUnit *un = &rd_ckr_units[u];
+        const char *name = un->name;
+        int was = -2;
+        CHECK(un->words[0] != NULL && strncmp(un->words[0], "ICO_RD_", 7) == 0, "%s", name);
+        CHECK(rd_ckr_unit_words(name) == un->words, "%s", name);
+        rd_ckr_key(key, sizeof key, dev0, "v0.12.5 (commit 0123abc)",
+                   "SCENE 3042x1440 GS 816x448, DISPLAY 3040x1440, dual-source blend, checks "
+                   "before 0123456789abcdef");
+        /* a miss: no line, the test runs, nothing recorded */
+        CHECK(rd_ckr_choose("", name, key, NULL, NULL, 0, &was, date, sizeof date, detail,
+                            sizeof detail, why, sizeof why) == RD_CKR_RUN &&
+                  was == RD_CKR_RUN,
+              "%s miss", name);
+        /* the test passed and was written: a hit */
+        rd_ckr_put(NULL, name, true, "2026-12-13 09:00", "d 1", key, rec, sizeof rec);
+        CHECK(rd_ckr_choose(rec, name, key, NULL, NULL, 0, &was, date, sizeof date, detail,
+                            sizeof detail, why, sizeof why) == RD_CKR_PASSED,
+              "%s hit", name);
+        CHECK_STR(detail, "d 1");
+        /* the key changed (the driver updated): the test runs */
+        rd_ckr_key(k2, sizeof k2, dev1, "v0.12.5 (commit 0123abc)",
+                   "SCENE 3042x1440 GS 816x448, DISPLAY 3040x1440, dual-source blend, checks "
+                   "before 0123456789abcdef");
+        CHECK(rd_ckr_choose(rec, name, k2, NULL, NULL, 0, &was, date, sizeof date, detail,
+                            sizeof detail, why, sizeof why) == RD_CKR_RUN &&
+                  was == RD_CKR_RUN,
+              "%s key change", name);
+        /* the run before ended badly: the recorded verdict not taken, said */
+        CHECK(rd_ckr_choose(rec, name, key, NULL, "the run before ended badly (a crash: SIGSEGV)",
+                            0, &was, date, sizeof date, detail, sizeof detail, why,
+                            sizeof why) == RD_CKR_RUN &&
+                  was == RD_CKR_PASSED,
+              "%s bad end", name);
+        CHECK_STR(why, "the run before ended badly (a crash: SIGSEGV)");
+        CHECK(rd_ckr_choose(rec, name, key, NULL, NULL, 1, &was, date, sizeof date, detail,
+                            sizeof detail, why, sizeof why) == RD_CKR_RUN,
+              "%s loss", name);
+        /* a tests' word of the unit: the test runs */
+        char w[96];
+        snprintf(w, sizeof w, "%s=sabotage", un->words[0]);
+        CHECK(rd_ckr_choose(rec, name, key, w, NULL, 0, &was, date, sizeof date, detail,
+                            sizeof detail, why, sizeof why) == RD_CKR_RUN &&
+                  was == RD_CKR_PASSED,
+              "%s word", name);
+        /* a recorded failure: kept, the unit off without its test */
+        rd_ckr_put(rec, name, false, "2026-12-13 09:05", "-", key, rec2, sizeof rec2);
+        CHECK(rd_ckr_choose(rec2, name, key, NULL, NULL, 0, &was, date, sizeof date, detail,
+                            sizeof detail, why, sizeof why) == RD_CKR_FAILED,
+              "%s recorded failure", name);
+        CHECK_STR(date, "2026-12-13 09:05");
+    }
+
+    /* every unit at two keys of the phone's length: all kept in one file the renderer reads */
+    rec[0] = '\0';
+    for (int k = 0; k < 2; k++) {
+        for (int u = 0; u < RD_CKR_UNITS; u++) {
+            char in[400];
+            snprintf(in, sizeof in,
+                     "SCENE %dx1440 GS 816x448, DISPLAY 3040x1440, dual-source blend, VU "
+                     "pre-pass on (stores), zero-area cull on, discard-free twins off, fast pixel "
+                     "build off, one-pass blend on, destination read 0, depth first off, native "
+                     "draw drawing, checks before 0123456789abcdef",
+                     3040 + 2 * k);
+            rd_ckr_key(key, sizeof key, dev0, "v0.12.5 (commit 0123abc)", in);
+            const size_t m = rd_ckr_put(rec, rd_ckr_units[u].name, true, "2026-12-13 09:00",
+                                        "entries fffff two-pass 0 arm 0", key, rec2, sizeof rec2);
+            CHECK(m > 0 && m < RD_CKR_TEXT - 1u);
+            memcpy(rec, rec2, m + 1u);
+        }
+    }
+    for (int k = 0; k < 2; k++) {
+        for (int u = 0; u < RD_CKR_UNITS; u++) {
+            char in[400];
+            snprintf(in, sizeof in,
+                     "SCENE %dx1440 GS 816x448, DISPLAY 3040x1440, dual-source blend, VU "
+                     "pre-pass on (stores), zero-area cull on, discard-free twins off, fast pixel "
+                     "build off, one-pass blend on, destination read 0, depth first off, native "
+                     "draw drawing, checks before 0123456789abcdef",
+                     3040 + 2 * k);
+            rd_ckr_key(key, sizeof key, dev0, "v0.12.5 (commit 0123abc)", in);
+            CHECK(rd_ckr_decide(rec, rd_ckr_units[u].name, key, date, sizeof date, detail,
+                                sizeof detail) == RD_CKR_PASSED,
+                  "%s at key %d kept", rd_ckr_units[u].name, k);
+        }
+    }
     return ico_check_summary("rd_check_record");
 }

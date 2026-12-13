@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "rd_mblur_spec.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -617,6 +618,15 @@ bool rd__mblur_spec_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_ms.test = 2;
+    /* the record (rd_check_record.h): the own case's SCENE and DISPLAY sizes, the blend's form */
+    char ckIn[160];
+    rd__ckr_targets(ckIn, sizeof(ckIn));
+    const int ckRec = rd__ckr_front("mblur", ckIn, s_ms.words, sizeof(s_ms.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_ms.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_ms.test == 1;
+    }
     MsCase cases[4] = {
         {"own", 0, 0, 0, 0, 1.0f, 1.0f, 0, 0, 1.0f, 1.0f},
         {"1x", 96, 56, 96, 56, 1.0f, 1.0f, 96, 28, 1.0f, 1.0f},
@@ -688,6 +698,9 @@ bool rd__mblur_spec_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_MBLUR_SPEC=sabotage)" : "");
+    }
+    if (s_ms.test == 1 || strncmp(s_ms.words, "failed", 6) == 0) {
+        rd__ckr_keep("mblur", ckIn, s_ms.test == 1, "-");
     }
     stateNote();
     return s_ms.test == 1;

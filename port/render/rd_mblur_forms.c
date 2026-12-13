@@ -11,6 +11,7 @@
  * rd__mblur_spec_init) into g_rd.fs[RD_FS_FX_MBLUR_FORMS], an entry past the
  * name table's count (rd_internal.h RD_FS_SLOTS). */
 #include "rd_mblur_forms.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -748,6 +749,34 @@ bool rd__mblur_forms_selftest(void)
         stateNote();
         return true; /* not asked here: nothing to check */
     }
+    /* the record (rd_check_record.h): the own case's SCENE and DISPLAY sizes, the blend's form
+       and the arms drawn (the forms asked for in a release); its detail each form's verdict
+       (0 its arm not drawn, 1 passed, 2 failed, 3 riding on failed direct taps) */
+    char ckIn[200], ckWas[120], ckDetail[32];
+    rd__ckr_targets(ckIn, sizeof(ckIn));
+    {
+        const size_t n = strlen(ckIn);
+        snprintf(ckIn + n, sizeof(ckIn) - n, ", arms drawn %d%d%d", !o.skip[1], !o.skip[2],
+                 !o.skip[3]);
+    }
+    const int ckRec =
+        rd__ckr_front("mblur forms", ckIn, ckWas, sizeof(ckWas), ckDetail, sizeof(ckDetail));
+    int ckF[F_COUNT];
+    if (ckRec != RD_CKR_RUN &&
+        sscanf(ckDetail, "forms %d %d %d", &ckF[0], &ckF[1], &ckF[2]) == F_COUNT) {
+        const char *tail = strstr(ckWas, " on ");
+        for (int f = 0; f < F_COUNT; f++) {
+            s_mf.test[f] = ckF[f] == 1 ? 1 : ckF[f] == 0 ? 0 : 2;
+            snprintf(s_mf.words[f], sizeof(s_mf.words[f]), "%s%s",
+                     ckF[f] == 0   ? "not run: not asked for, its arm not drawn"
+                     : ckF[f] == 1 ? "passed"
+                     : ckF[f] == 3 ? "not taken: the direct taps it rides on failed"
+                                   : "failed",
+                     ckF[f] == 1 || ckF[f] == 2 ? (tail ? tail : "") : "");
+        }
+        stateNote();
+        return s_mf.test[F_DIRECT] == 1;
+    }
     const char *why = NULL;
     uint32_t at = 0;
     int badCase[MF_ARMS] = {-1, -1, -1, -1};
@@ -800,6 +829,19 @@ bool rd__mblur_forms_selftest(void)
             own ? cases[0].w : 0u, own ? cases[0].h : 0u,
             own ? "SCENE's own size" : "SCENE not made yet", own ? "three" : "two",
             s_mf.words[F_DIRECT], s_mf.words[F_TWO], s_mf.words[F_ONE]);
+    if (!why) {
+        int code[F_COUNT];
+        bool anyPassed = false;
+        for (int f = 0; f < F_COUNT; f++) {
+            code[f] = o.skip[f + 1]                                 ? 0
+                      : s_mf.test[f] == 1                           ? 1
+                      : strncmp(s_mf.words[f], "not taken", 9) == 0 ? 3
+                                                                    : 2;
+            anyPassed = anyPassed || code[f] == 1;
+        }
+        snprintf(ckDetail, sizeof(ckDetail), "forms %d %d %d", code[0], code[1], code[2]);
+        rd__ckr_keep("mblur forms", ckIn, anyPassed, ckDetail);
+    }
     stateNote();
     return s_mf.test[F_DIRECT] == 1;
 }

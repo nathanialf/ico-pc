@@ -61,7 +61,8 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_volume_fs.h" /* the frame and its replay, for the volumes' self-test */
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
+#include "rd_volume_fs.h"    /* the frame and its replay, for the volumes' self-test */
 
 #define SB_BANDS 70
 
@@ -266,6 +267,38 @@ bool rd__shadow_selftest(void)
         }
         return false;
     }
+    /* the record (rd_check_record.h): SCENE's sizes (its frame and scale), the disc's step,
+       whether [dev] shadow_one keeps the one draw; the stencil's gathers and view are the
+       device's, in the key; its detail the read kept (gathers or loads) */
+    char ckIn[200], ckWas[120], ckDetail[32];
+    {
+        char tg[160];
+        rd__ckr_targets(tg, sizeof(tg));
+        snprintf(ckIn, sizeof(ckIn), "%s, step %u%s", tg, rd__shadow_disc_step(),
+                 kept ? ", kept by [dev] shadow_one" : "");
+    }
+    const int ckRec =
+        rd__ckr_take("shadow count", ckIn, ckWas, sizeof(ckWas), ckDetail, sizeof(ckDetail));
+    int ckLoads = -1;
+    if (ckRec == RD_CKR_FAILED) {
+        g_rd.shadowLoad = true;
+        if (!kept) {
+            rd__profile_self_test_off(RD_PROFILE_SHADOW_ONE);
+        }
+        rd__log("shadow count: off for the run (self-test %s): seven draws on SCENE %ux%u at %ux%u "
+                "texels",
+                ckWas, t->w, t->h, t->tw, t->th);
+        return false;
+    }
+    if (ckRec == RD_CKR_PASSED && sscanf(ckDetail, "loads %d", &ckLoads) == 1 &&
+        (ckLoads == 0 || ckLoads == 1)) {
+        g_rd.shadowLoad = ckLoads == 1;
+        rd__log("shadow count: on (self-test %s): one draw on SCENE %ux%u at %ux%u texels, the "
+                "stencil read %s",
+                ckWas, t->w, t->h, t->tw, t->th,
+                ckLoads == 1 ? "a texel a load" : "four texels a gather");
+        return true;
+    }
     const uint32_t w = t->w, h = t->h;
     const size_t size = (size_t)w * h * 4u;
     uint8_t *one = malloc(size), *load = malloc(size), *seven = malloc(size);
@@ -366,6 +399,11 @@ bool rd__shadow_selftest(void)
     }
     if (!passed && !kept) {
         rd__profile_self_test_off(RD_PROFILE_SHADOW_ONE);
+    }
+    /* a verdict kept: passed, or a real difference (not an error or a test not run) */
+    if (passed || (done && doneSeven && !viewLost && took)) {
+        snprintf(ckDetail, sizeof(ckDetail), "loads %d", g_rd.shadowLoad ? 1 : 0);
+        rd__ckr_keep("shadow count", ckIn, passed, ckDetail);
     }
     rd__log("shadow count: %s (self-test: %s)%s on SCENE %ux%u at %ux%u texels, step %u",
             g_rd.profile.shadowOne ? "one draw" : "seven draws", res,

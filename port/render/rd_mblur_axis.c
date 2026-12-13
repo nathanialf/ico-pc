@@ -16,6 +16,7 @@
  * the device before it): g_rd.fs[RD_FS_MBLUR_AXIS], an entry past the name
  * table's count (rd_internal.h RD_FS_SLOTS). */
 #include "rd_mblur_axis.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 
 #include <float.h>
 #include <math.h>
@@ -1001,6 +1002,18 @@ bool rd__mblur_axis_selftest(void)
         stateNote();
         return false;
     }
+    /* the record (rd_check_record.h): the own case's SCENE and DISPLAY sizes (its scale, which
+       cases the CPU proves), the blend's form; a verdict taken keeps the module and AXIS made
+       above, as a test leaves them */
+    char ckIn[160];
+    rd__ckr_targets(ckIn, sizeof(ckIn));
+    const int ckRec = rd__ckr_front("mblur axis", ckIn, s_ax.words, sizeof(s_ax.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        tableBackToWaiting();
+        s_ax.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_ax.test == 1;
+    }
     MbaCase cases[3] = {
         {"own", 0, 0, 0, 0, 1.0f, 1.0f, 0, 0, 1.0f, 1.0f},
         {"play", 3060, 1440, 816, 448, 3.75f, 1440.0f / 448.0f, 3060, 1440, 3.75f,
@@ -1068,6 +1081,9 @@ bool rd__mblur_axis_selftest(void)
                  sabotage ? ", ICO_RD_MBLUR_AXIS=sabotage" : "");
     }
     rd__log("mblur axis: self-test of %s against fx_mblur_ps whole: %s", RD_MBA_NAME, s_ax.words);
+    if (s_ax.test == 1 || strncmp(s_ax.words, "failed", 6) == 0) {
+        rd__ckr_keep("mblur axis", ckIn, s_ax.test == 1, "-");
+    }
     stateNote();
     return s_ax.test == 1;
 }

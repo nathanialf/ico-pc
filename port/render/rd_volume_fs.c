@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "attempt_ledger.h"
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 #include "rd_gl_lean.h"
 #include "rd_replay.h"
 #include "rd_volume_fs.h"
@@ -365,6 +366,25 @@ bool rd__volume_fs_selftest(void)
         stateNote();
         return false;
     }
+    /* the record (rd_check_record.h): SCENE's sizes, the disc's step and the count's resolve in
+       force (the shadow count's verdict: one draw by gathers or loads, or seven draws), which its
+       frames are counted by */
+    char ckIn[240];
+    {
+        char tg[160];
+        rd__ckr_targets(tg, sizeof(tg));
+        snprintf(ckIn, sizeof(ckIn), "%s, step %u, the count %s", tg, rd__shadow_disc_step(),
+                 !g_rd.profile.shadowOne ? "in seven draws"
+                 : g_rd.shadowLoad       ? "in one draw by loads"
+                                         : "in one draw by gathers");
+    }
+    const int ckRec =
+        rd__ckr_front("shadow volumes", ckIn, s_vf.words, sizeof(s_vf.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_vf.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_vf.test == 1;
+    }
     /* the targets still owed their first clear (rd_upload.c
      * rd__clear_new_targets): the self-test's first replay would take that
      * clear for them, so the first replay after it (the game's first frame,
@@ -476,6 +496,9 @@ bool rd__volume_fs_selftest(void)
     for (int i = 0; i < 2; i++) {
         free(px[i][0]);
         free(px[i][1]);
+    }
+    if (s_vf.test == 1 || strncmp(s_vf.words, "failed", 6) == 0) {
+        rd__ckr_keep("shadow volumes", ckIn, s_vf.test == 1, "-");
     }
     stateNote();
     return s_vf.test == 1;

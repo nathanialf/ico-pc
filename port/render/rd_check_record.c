@@ -10,6 +10,13 @@
 #include "rd_internal.h"
 #include "rd_ratecard.h"     /* rd__rc_device: the device as the rate card keys it */
 #include "rd_start_checks.h" /* rd__checks_digest */
+#include "rd_fastps.h"       /* the VU units' inputs: rd__fps_on */
+#include "rd_native.h"       /* rd_native_draw_on, rd__native_held */
+#include "rd_nodiscard.h"    /* rd__nd_on */
+#include "rd_onepass.h"      /* rd__op_on */
+#include "rd_vu_record.h"    /* rd__vu_record_name */
+#include "rd_vu_zero.h"      /* rd__vu_zero_on */
+#include "rd_zfirst.h"       /* rd__zf_on */
 #include "host_fs.h"         /* ico_fopen, ico_rename_replace, ico_fsync */
 
 /* ------------------------------------------------------------ the pure part */
@@ -156,6 +163,34 @@ size_t rd_ckr_put(const char *text, const char *unit, bool pass, const char *dat
     return at;
 }
 
+/* the recorded units, in the start-up checks' order (rd_start_checks.h) */
+const RdCkrUnit rd_ckr_units[RD_CKR_UNITS] = {
+    {"vu lean", {"ICO_RD_VU_LEAN", "ICO_RD_VU_LEAN_NODUAL", NULL}},
+    {"vu pm", {"ICO_RD_VU_PM", NULL}},
+    {"shadow count", {"ICO_RD_SHADOW_ONE", "ICO_RD_SHADOW_SABOTAGE", NULL}},
+    {"shadow volumes", {"ICO_RD_VOLUME_FS", NULL}},
+    {"flat", {"ICO_RD_FLAT_HW", NULL}},
+    {"mblur", {"ICO_RD_MBLUR_SPEC", NULL}},
+    {"mblur forms", {"ICO_RD_MBLUR_DIRECT", "ICO_RD_MBLUR_TWO", "ICO_RD_MBLUR_ONE", NULL}},
+    {"mblur gather", {"ICO_RD_MBLUR_GATHER", NULL}},
+    {"sprite straight", {"ICO_RD_SPRITE_STRAIGHT", NULL}},
+    {"menu lean", {"ICO_RD_MENU_LEAN", NULL}},
+    {"mblur axis", {"ICO_RD_MBLUR_AXIS", NULL}},
+    {"tail depth", {"ICO_RD_TAIL_DEPTH", "ICO_RD_L11_NODEPTH", NULL}},
+    {"vu early", {"ICO_RD_VU_EARLY", NULL}},
+    {"shadow rects", {"ICO_RD_SHADOW_RECTS", NULL}},
+};
+
+const char *const *rd_ckr_unit_words(const char *unit)
+{
+    for (int i = 0; unit != NULL && i < RD_CKR_UNITS; i++) {
+        if (strcmp(rd_ckr_units[i].name, unit) == 0) {
+            return rd_ckr_units[i].words;
+        }
+    }
+    return NULL;
+}
+
 const char *rd_ckr_rerun(const char *word, const char *skip, long lossRow, char *out, size_t cap)
 {
     if (out == NULL || cap == 0) {
@@ -172,6 +207,18 @@ const char *rd_ckr_rerun(const char *word, const char *skip, long lossRow, char 
         return NULL;
     }
     return out;
+}
+
+int rd_ckr_choose(const char *text, const char *unit, const char *key, const char *word,
+                  const char *skip, long lossRow, int *recorded, char *date, size_t dateCap,
+                  char *detail, size_t detailCap, char *why, size_t whyCap)
+{
+    const int v = rd_ckr_decide(text, unit, key, date, dateCap, detail, detailCap);
+    if (recorded != NULL) {
+        *recorded = v;
+    }
+    const char *rerun = rd_ckr_rerun(word, skip, lossRow, why, whyCap);
+    return rerun != NULL ? RD_CKR_RUN : v;
 }
 
 /* ------------------------------------------------------- the renderer's part */
@@ -197,8 +244,17 @@ static const char *wordSet(const char *const *names, char *buf, size_t cap)
 
 static void keyOf(const char *inputs, char *key, size_t cap)
 {
-    char device[200], in[400];
+    char device[320], in[400];
     rd__rc_device(device, sizeof device);
+    /* a driver without a version in the device words (OpenGL's GL_VERSION, Direct3D 11's
+       driver version are in its summary words instead): those words too, so a driver
+       update tests again as on Vulkan */
+    const RhiLimits *lim = rhi_limits();
+    if (lim != NULL && (lim->driverVersion == NULL || lim->driverVersion[0] == '\0') &&
+        lim->driverText != NULL && lim->driverText[0] != '\0') {
+        const size_t n = strlen(device);
+        snprintf(device + n, sizeof device - n, " [%s]", lim->driverText);
+    }
     snprintf(in, sizeof in, "%s, checks before %016llx", inputs ? inputs : "?",
              (unsigned long long)rd__checks_digest());
     (void)rd_ckr_key(key, cap, device, rd__ckr_version(), in);
@@ -210,7 +266,7 @@ static const char *fileName(void)
     return f != NULL && f[0] != '\0' ? f : NULL;
 }
 
-static char s_text[16384];
+static char s_text[RD_CKR_TEXT];
 
 static bool readFile(const char *path)
 {
@@ -240,19 +296,20 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
     }
     char key[700];
     keyOf(inputs, key, sizeof key);
-    const int v = readFile(file)
-                      ? rd_ckr_decide(s_text, unit, key, date, dateCap, detail, detailCap)
-                      : RD_CKR_RUN;
+    if (!readFile(file)) {
+        s_text[0] = '\0';
+    }
     char wb[160], why[320];
     const char *lr = getenv("ICO_LOSS_ROW");
-    const char *rerun = rd_ckr_rerun(wordSet(wordNames, wb, sizeof wb), getenv("ICO_RATECARD_SKIP"),
-                                     lr != NULL ? strtol(lr, NULL, 10) : 0, why, sizeof why);
-    if (v != RD_CKR_RUN && rerun != NULL) {
+    int recorded = RD_CKR_RUN;
+    const int v = rd_ckr_choose(s_text, unit, key, wordSet(wordNames, wb, sizeof wb),
+                                getenv("ICO_RATECARD_SKIP"), lr != NULL ? strtol(lr, NULL, 10) : 0,
+                                &recorded, date, dateCap, detail, detailCap, why, sizeof why);
+    if (recorded != RD_CKR_RUN && v == RD_CKR_RUN) {
         rd__log("%s: its recorded self-test (%s on %s) not taken: %s; the test runs", unit,
-                v == RD_CKR_PASSED ? "passed" : "failed", date, rerun);
-        return RD_CKR_RUN;
+                recorded == RD_CKR_PASSED ? "passed" : "failed", date, why);
     }
-    return rerun != NULL ? RD_CKR_RUN : v;
+    return v;
 }
 
 void rd__ckr_store(const char *unit, const char *const *wordNames, const char *inputs, bool pass,
@@ -293,4 +350,60 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
     if (!ok || ico_rename_replace(tmp, file) != 0) {
         rd__log("%s: its self-test's record %s could not be written", unit, file);
     }
+}
+
+int rd__ckr_take(const char *unit, const char *inputs, char *was, size_t wasCap, char *detail,
+                 size_t detailCap)
+{
+    char date[48];
+    if (was != NULL && wasCap > 0) {
+        was[0] = '\0';
+    }
+    const int v =
+        rd__ckr_lookup(unit, rd_ckr_unit_words(unit), inputs, date, sizeof date, detail, detailCap);
+    if (v != RD_CKR_RUN && was != NULL && wasCap > 0) {
+        snprintf(was, wasCap, "%s on %s under %s, not rerun",
+                 v == RD_CKR_PASSED ? "passed" : "failed", date, rd__ckr_version());
+    }
+    return v;
+}
+
+int rd__ckr_front(const char *unit, const char *inputs, char *was, size_t wasCap, char *detail,
+                  size_t detailCap)
+{
+    const int v = rd__ckr_take(unit, inputs, was, wasCap, detail, detailCap);
+    if (v == RD_CKR_PASSED) {
+        rd__log("%s: on (self-test %s)", unit, was);
+    } else if (v == RD_CKR_FAILED) {
+        rd__log("%s: off for the run (self-test %s)", unit, was);
+    }
+    return v;
+}
+
+void rd__ckr_keep(const char *unit, const char *inputs, bool pass, const char *detail)
+{
+    rd__ckr_store(unit, rd_ckr_unit_words(unit), inputs, pass, detail);
+}
+
+void rd__ckr_targets(char *out, size_t cap)
+{
+    const RdTargetRec *sc = g_rd.inited ? rd__target_rec(rd_target(RD_TARGET_SCENE).id) : NULL;
+    const RdTargetRec *dc = g_rd.inited ? rd__target_rec(rd_target(RD_TARGET_DISPLAY).id) : NULL;
+    snprintf(out, cap, "SCENE %ux%u GS %ux%u, DISPLAY %ux%u, %s", sc ? sc->tw : 0u,
+             sc ? sc->th : 0u, sc ? sc->w : 0u, sc ? sc->h : 0u, dc ? dc->tw : 0u, dc ? dc->th : 0u,
+             g_rd.noDual ? "two-pass blend" : "dual-source blend");
+}
+
+void rd__ckr_vu_inputs(char *out, size_t cap)
+{
+    char tg[160];
+    rd__ckr_targets(tg, sizeof tg);
+    snprintf(out, cap,
+             "%s, VU pre-pass %s (%s), zero-area cull %s, discard-free twins %s, fast pixel build "
+             "%s, one-pass blend %s, destination read %u, depth first %s, native draw %s",
+             tg, rd_vu_prepass_on() ? "on" : "off", rd__vu_record_name(),
+             rd__vu_zero_on() ? "on" : "off", rd__nd_on() ? "on" : "off",
+             rd__fps_on() ? "on" : "off", rd__op_on() ? "on" : "off", (unsigned)g_rd.dstMode,
+             rd__zf_on() ? "on" : "off",
+             rd_native_draw_on() && !rd__native_held() ? "drawing" : "off");
 }
