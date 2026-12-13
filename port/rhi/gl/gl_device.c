@@ -1682,7 +1682,7 @@ int rhi_present_timing_next(uint64_t *id, uint64_t *ns)
 
 /* ------------------------------------------------------- pipeline cache
  * The program cache (gl_binprog.c, gl_bincache.h): the linked programs'
- * binaries kept in pipelines-<key>.glcache (.glescache on OpenGL ES) beside
+ * binaries kept in programs.glcache (programs.glescache on OpenGL ES) beside
  * the path the window sets, loaded at rhi_init, written here and at
  * rhi_shutdown. */
 void rhi_set_pipeline_cache_path(const char *path)

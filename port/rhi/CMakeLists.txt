@@ -221,8 +221,9 @@ endif()
 
 # gl/gl_bincache.c: the OpenGL program cache's file and rules (the key, the
 # file read back whole, corrupt and truncated files dropped under fuzz, a
-# driver or build change, the oldest-unused eviction, the paths and the
-# other shader sets' files), CPU only.
+# driver change, a build change that drops nothing, the format before read
+# once, the entries no build uses dropped, the oldest-unused eviction, the
+# paths and the files of the name before), CPU only.
 add_executable(rhi_gl_bincache_test test/rhi_gl_bincache_test.c gl/gl_bincache.c rhi_cache_seal.c)
 target_include_directories(rhi_gl_bincache_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rhi_gl_bincache_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -658,7 +659,8 @@ if(_ico_have_gl_lib)
         d3d12/d3d12_plan.c)
     add_library(ico_rhi_opengl STATIC ${_ico_gl_sources})
     # the build's commit (ICO_BUILD_COMMIT, "git describe --always --dirty")
-    # in the program cache's key (gl/gl_binprog.c): written at every build by
+    # in the program cache's file (gl/gl_binprog.c: it counts the builds, it
+    # is in no entry's key): written at every build by
     # port/platform/build_commit.cmake, the header changed only with the commit
     set(_ico_gl_commit_dir "${CMAKE_CURRENT_BINARY_DIR}/gl_generated")
     add_custom_target(ico_gl_build_commit
@@ -1330,11 +1332,14 @@ if(_ico_have_gl)
         set_tests_properties(rhi_gl_nobindcache PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_gl_nobindcache_env}")
         # rhi_gl_bincache_run (test/rhi_gl_bincache_run_test.c): the program
-        # cache on llvmpipe, five devices in one process: no file (every
+        # cache on llvmpipe, eleven devices in one process: no file (every
         # program compiled and kept), the next start (every one loaded, the
         # same bytes drawn), the window's compile threads (loaded there), one
         # binary damaged (refused by the driver, compiled instead) and the
-        # start after it; Mesa's own disk cache in a folder of the test's
+        # start after it, another build's file (every one loaded), a shader's
+        # text changed (compiled, the new picture) and back, the format and
+        # name before (taken over), a file two builds old (the unused
+        # dropped); Mesa's own disk cache in a folder of the test's
         # (it gives the one binary format), so the home folder is not used
         set(_ico_gl_bincache_env ${_ico_gl_test_env}
             "MESA_SHADER_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_bincache_mesa")
