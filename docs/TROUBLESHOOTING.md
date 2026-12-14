@@ -1186,7 +1186,10 @@ arm64 devices it uses whichever the system prefers. You can choose
 yourself: start the game with `SDL_VIDEODRIVER=wayland` or
 `SDL_VIDEODRIVER=x11` in front of its name in a terminal, for example
 `SDL_VIDEODRIVER=wayland ./ico-pc-linux-x86_64.AppImage` with your file's
-name. Some desktops set this for every program already. If the window
+name. Some desktops set this for every program already. A setting that
+lists both, such as `SDL_VIDEODRIVER=wayland,x11`, gives the game the first
+one that opens, so Wayland there; put `x11` first, or start the game with
+`SDL_VIDEODRIVER=x11` in front, to have X11. If the window
 system you (or your desktop) asked for cannot be opened, the game tries the
 other one and says so in the log, on a line that starts with
 `window: video:`. If neither opens, see

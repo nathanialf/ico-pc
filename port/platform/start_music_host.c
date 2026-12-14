@@ -1245,10 +1245,22 @@ static void finish_worker(int waitMs)
         SDL_LockMutex(s_m.m);
         s_m.workerQuit = 1;
         SDL_BroadcastCondition(s_m.cv);
-        while (!s_m.workerDone && ticks_ns() < end) {
-            const Uint64 left = (end - ticks_ns()) / 1000000u;
+        while (!s_m.workerDone) {
+            /* the clock read once a turn: a second read past the end made
+               the difference wrap, and a negative wait is one with no limit */
+            const Uint64 now = ticks_ns();
+            Uint64 left;
 
-            cv_wait((Sint32)(left > 0 ? left : 1));
+            if (now >= end) {
+                break;
+            }
+            left = (end - now) / 1000000u;
+            if (left < 1u) {
+                left = 1u;
+            } else if (left > (Uint64)waitMs) {
+                left = (Uint64)waitMs;
+            }
+            cv_wait((Sint32)left);
         }
         done = s_m.workerDone;
         SDL_UnlockMutex(s_m.m);

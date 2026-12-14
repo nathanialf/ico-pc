@@ -9,8 +9,9 @@
 
 A Chromebook runs the **Linux version** of the game, inside ChromeOS's
 **Linux development environment** (a Linux system that ChromeOS runs in a
-window of its own). The Android version does not install on a Chromebook
-with an Intel or AMD processor: it is built for ARM processors only.
+window of its own). The Android version is built for ARM processors only;
+on a Chromebook with an Intel or AMD processor it may not install or run,
+and it has not been tried there.
 
 ## What you need
 
