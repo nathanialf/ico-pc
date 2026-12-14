@@ -53,9 +53,13 @@
  * the same frames put back ramped to silence, then closed: SDL3 opens each
  * stream as a logical device of its own, so the game's open does not clash
  * with it); the filter removed, the setting written; an ended worker
- * joined there, one still ending joined at the screen's hidden event (the
- * game's first frame) or the window's close (start_music_host_end), and
- * SDL's audio quit only after that.  The time it took logged.
+ * joined there or at the screen's hidden event (the game's first frame),
+ * neither waiting; one still running joined at the window's close
+ * (start_music_host_end, at most START_MUSIC_CLOSE_WAIT_MS, then left
+ * running: start_music_host_left), and SDL's audio quit only after a join.
+ * The time it took logged.  Nothing that can wait (SDL's audio start, the
+ * device's open, a disc read) runs under a lock a draw or the filter takes;
+ * a draw reads atomics only.
  *
  * The toggle does not wait for the main thread: the filter flips an atomic
  * setting and wakes the worker (which stays for the whole screen, silent
@@ -85,6 +89,13 @@ struct SDL_Window;
    closed once its queue is empty or this long after the queue's length has
    played, whichever comes first */
 #define START_MUSIC_DRAIN_SLACK_MS 30.0
+/* the window's close waits this long at most for the worker (its device's
+   open, a disc read); past it the worker is left running with SDL's audio
+   up under it, as out_sdl.c's OPEN_CLOSE_WAIT_MS for the game's own open
+   (a test may set it shorter) */
+#ifndef START_MUSIC_CLOSE_WAIT_MS
+#define START_MUSIC_CLOSE_WAIT_MS 2000
+#endif
 /* the most gamepads opened for the toggle, and touches tracked */
 #define START_MUSIC_PADS_MAX 8
 #define START_MUSIC_FINGERS_MAX 8
@@ -179,6 +190,11 @@ void start_music_host_reset(void);
    mount given back), with the stop line "the start was stopped"; nothing
    after a release.  Main thread. */
 void start_music_host_end(void);
+/* 1 when start_music_host_end left the worker running (its device's open
+   or a read had not returned): the window's exit then quits every SDL
+   subsystem but the audio and leaves that to the process's end, as for
+   ico_audio_sdl_open_left (window_host.c ico_window_close). */
+int start_music_host_left(void);
 
 #ifdef __cplusplus
 }
