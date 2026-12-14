@@ -616,8 +616,8 @@ sound path does not run yet, so the screen's music is a player of its own
   (Android's start, the archive named before the window) the early mount the title letters made,
   never a mount of its own. It is taken on the main thread before the first worker starts and
   given back at the release (not between a toggle off and on), since mounting is not
-  thread-safe; its reads take that mount's lock. A worker thread at low priority
-  reads the region's row of
+  thread-safe; its reads take that mount's lock. A worker thread, once the music is wanted
+  (nothing is read while the setting stays Off), reads the region's row of
   `adpcmFile` from the boot ELF (`ico_tables_ee_record_vfs`, checked against the manifest's CRC,
   `port/data/tables.h`) and opens the named file in DATA.DF's directory (`ico_df_loose_open`,
   `port/data/df_pack.h`). It reads 16 sectors at a time and decodes a sector at a time (each
@@ -631,7 +631,15 @@ sound path does not run yet, so the screen's music is a player of its own
   `START_MUSIC_DRAIN_SLACK_MS` (30 ms) after the queue's length has played: a stream resampling to
   the device's rate (the disc's 44042 Hz to a phone's 48 kHz) holds its last few frames back and
   never empties on its own (SDL 3's dummy driver here: 28 bytes stay queued for good). The worker
-  runs at normal priority and stays for the whole screen, also while the music is off.
+  runs at normal priority and stays for the whole screen, also while the music is off. Nothing
+  that can wait (SDL's audio start, the device's open, a stream's close, a disc read) runs under a
+  lock a draw or the event filter takes, and a draw reads only atomics (the symbol, the setting,
+  the toggle's time): a device whose open takes seconds or never returns (WASAPI did not return
+  for 30 s on a reporter's machine, `port/audio/out_sdl.c`) leaves the screen drawing and the
+  toggle working. After its open the worker looks at its stop again and closes a stream opened
+  too late, unused. SDL's audio start and the first open are made under the game's own device
+  hints (`port/audio/audio_sdl_hints.h`: the 480-frame period), since SDL keeps a physical
+  device's period from its first open and the game's stream shares it.
 - **The toggle.** The symbol at the screen's top right: a tap or click inside its hit rectangle,
   any gamepad button or the M key turns the music off (a 300 ms fade out, then the stream closed)
   or on again (a fade in, no second delay). Nothing of it waits for the main thread, which spends
@@ -641,9 +649,10 @@ sound path does not run yet, so the screen's music is a player of its own
   `onNativePadDown`), flips the setting the symbol shows (an atomic), wakes the worker, which
   starts the fade within its queue's 60 ms (or opens the stream, when the music was off), and asks
   the drawers for a picture (`start_screen_request_redraw`). `[audio] start_music` is written on
-  the main thread at its next call (a draw, a segment's progress, the game's start next, the
-  release, the window's close), once, with the last value: the config is not thread-safe and a
-  write may wait for the storage. A start killed before any of those keeps the old value.
+  the main thread at its next step of the start's work (`START_EVENT_PROGRESS`: a segment's begin,
+  progress, data phase or end), the game's start next, the release or the window's close, once,
+  with the last value: the config is not thread-safe and a write may wait for the storage. A disc
+  named and the worker's start are taken in at those steps too, never in a draw. A start killed before any of those keeps the old value.
   On desktop SDL makes the events on the main thread, so there they wait for it
   (Options > Audio > Music while the game prepares changes the same key). The events go through an
   SDL event filter from the screen's first draw to the release, which takes exactly these while
@@ -674,17 +683,25 @@ sound path does not run yet, so the screen's music is a player of its own
     (`SDL_ClearAudioStream`) and its first `START_MUSIC_CUT_MS` (5 ms) put back ramped to silence,
     so the sound goes on from where the device is and stops within those milliseconds; the worker
     then closes its stream and ends on its own while the game opens its device (SDL 3 opens each
-    stream as a logical device of its own). A worker still ending is joined at the screen's hidden
-    event (the game's first frame) or the window's close, both on the main thread, so no thread is
-    left behind and SDL's audio is never quit under a stream.
+    stream as a logical device of its own). A worker that has ended by the screen's hidden event
+    (the game's first frame) is joined there without a wait; one still running is joined at the
+    window's close. SDL's audio is never quit under a stream. With the music's open still in
+    flight the game's start does not wait for it: SDL's audio is already up (the game's start adds
+    a reference) and the game's own open runs on its thread with its 2 s limit, after which the
+    game plays on its clock with the sound discarded and adopts the device when it opens
+    (`out_sdl.c`), as without the music.
   - Before the screen's first draw the event leaves the screen silent, and once it has come nothing
     starts the music any more (a disc named or a first draw only after it: no worker, no filter, no
     pads, SDL's audio not brought up). A start fast enough to end before the music's 1 s delay
     plays nothing.
   - *A start stopped* during the screen (Back, a close): the window's close
     (`start_music_host_end`, before SDL quits) releases the music as for the game, with the stop
-    line `the start was stopped`, and joins the worker there: a wait for its last disc read or put
-    at most (it looks at its stop between chunks), needed since SDL quits right after. How long the steps between the event and the
+    line `the start was stopped`, and joins the worker there, needed since SDL quits right after:
+    at most `START_MUSIC_CLOSE_WAIT_MS` (2 s, as the game's own open at the exit). A worker still
+    inside its device's open or a read after that is left running with its mount, and SDL's audio
+    is left to the process's end (`start_music_host_left`, the window's exit, as for the game's
+    own open left behind), logged: `audio: start-up music: at the exit its reader had not ended
+    after 2000 ms (...); it is left running (SDL's audio stays up)`. How long the steps between the event and the
     game's audio take is not measured here; the release's line gives it on each start.
 
 Lines: `audio: start-up music: <path> (adpcmFile row <row> of <disc id>), <rate> Hz, <n> channels,
@@ -714,7 +731,12 @@ thread call at all (off: half the level within the queue and the fade, the strea
 stream open again within 100 ms; the setting written once, at the next main thread call, with the
 last value), on from Off with no main thread, nothing started after that event, the window closing
 while it plays (the worker joined), one mount for the screen, no disc, a read error and a read
-failing while it plays (the source opened once, one stop line), the setting off).
+failing while it plays (the source opened once, one stop line), the setting off (the track not
+opened), the device period hint set before SDL's audio start and the open, an open that blocks
+(a draw, a step, the toggle, the release and the first frame each under 5 ms; the stream opened
+late closed unused, the close joining) and an open that never returns (the release and the first
+frame under 5 ms, SDL's audio left up, the close giving up after 2 s and leaving the worker, the
+program exiting with it still inside the open)).
 
 ## Mixing and volume
 

@@ -426,6 +426,7 @@ void start_screen_begin(StartScreen *s, int seg, uint32_t total, uint64_t nowNs)
 {
     begin_seg(s, seg, total, nowNs);
     game_next_check(s);
+    progress_event(s);
 }
 
 void start_screen_progress(StartScreen *s, int seg, uint32_t done, uint32_t total, uint64_t nowNs)
@@ -483,10 +484,12 @@ void start_screen_data_phase(StartScreen *s, int phase, int pct, uint64_t nowNs)
         g->phase = phase;
         g->phasePct = pct;
         rebase(s);
+        progress_event(s);
         return;
     }
     g->phase = phase;
     g->phasePct = pct;
+    progress_event(s);
 }
 
 void start_screen_end(StartScreen *s, int seg, uint64_t nowNs)

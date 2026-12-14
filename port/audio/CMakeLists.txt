@@ -125,7 +125,11 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # after the event, the window closing while it plays, no disc, a failing
     # open and a read failing mid-stream (tried once), the setting Off; the
     # fake output holds its last frames back until a flush, as SDL's
-    # resampling stream does.  About 12 s (the real delay, six times)
+    # resampling stream does; the device period hint before SDL's audio
+    # start, an open that blocks (nothing else waits) and one that never
+    # returns (the close gives up after 2 s and the program exits with it
+    # left running: the last case).  About 16 s (the real delay, eight
+    # times, and the close's 2 s)
     add_executable(start_music_host_test "${CMAKE_SOURCE_DIR}/port/platform/test/start_music_host_test.c"
                    "${CMAKE_SOURCE_DIR}/port/platform/start_music_host.c" start_music.c)
     target_include_directories(start_music_host_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")
