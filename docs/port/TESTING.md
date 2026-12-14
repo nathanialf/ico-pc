@@ -1401,6 +1401,7 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
 | `ios.yml` | `build-macos`, `build-macos-2`, `publish-macos` | `macos-15`, `ubuntu-24.04` | dispatched for a release: the macOS app from the tag (`apple-build.yml`; the second build likewise), attached to the release's draft |
 | `ios.yml` | `assets` | `ubuntu-24.04` | the release's draft holds the three Apple files (`tools/release_assets.py check --group apple`); red here is a draft without them, which is not published |
 | `ios.yml`, dispatched with `check_only` | `build-ios`, `build-macos` | `macos-15` | the dispatched branch's IPA and macOS app as the run's artifacts, no release, nothing attached |
+| `repeat-tests.yml` | `repeat` | `ubuntu-24.04`, `ubuntu-24.04-arm` | on a push to a branch `repeat/<name>` or dispatched: a named set of tests (a regex) run many times in a row, one at a time, in `linux-x64`, the `linux-x64` window build and `linux-arm64`, each configuration's runs spread over jobs side by side, plain and beside four busy loops; only those tests' programs are built ([Time in tests](#time-in-tests)) |
 
 (`.github/workflows/ci.yml`, jobs `linux`, `tests`, `windows`, `extra`, `linux-arm64`, `linux-arm64-filtered`, `linux-arm64-fixtures`, `android`, `apple`;
 `.github/workflows/ios.yml`; `.github/workflows/apple-build.yml`, the Apple build both call.)
@@ -1578,6 +1579,52 @@ order: about three to four hours. A `tests` job's and a `linux-arm64-fixtures` j
 most of the estimate is scaled from a cut run, and main's CI is green before a tag, so a run that
 ends is worth more than a short one. A shard much longer than its siblings means its table is
 stale.
+
+### Time in tests
+
+A test's outcome must not depend on how a machine schedules its threads (the owner: "we shouldnt
+have flaky tests"). Three forms keep the clock out of it:
+
+- **The test's own clock.** Where the code under test takes its time and its waits through a
+  seam, the test gives it a clock that stands still until the test moves it, and moves it only
+  between two whole looks of the code's thread, so "after N ms" is asserted exactly and "does not
+  wait" on the state, not on a stopwatch (`start_music_host_test.c`: `StartMusicWiring.ticks_ns`
+  and `wait`).
+- **A simulated clock under real threads.** A rate requirement (pictures a second of a faked GPU
+  through the real render, submit and waiter threads) runs as a discrete-event simulation
+  (`rd_tex_test.c`, "the simulated clock"): every time the fake, the tick and the submit thread
+  read is the test's (`RdSubmitTestGpu.nowMs`, `callMs`, `waitMs`), every wait of the fake is a
+  wait for a simulated time, and the clock moves only when every thread is at rest, to the
+  earliest time waited for, waking that one thread. "At rest" is known from the thread layer's
+  test hooks (`ico_thread.h` `ico_thread_test_hooks`: threads made and ended, condition waits
+  begun and ended, broadcasts). The work between two events takes no simulated time, so the
+  rates are counted in simulated seconds and two runs print the same lines, loaded or not. A
+  rule's exact counts are asserted where its inputs are scripted (`pfScripts`), at the rule's own
+  thresholds by name (`RD_GPU_FIRST_NEED`), not at a copied number.
+- **The thread's CPU time.** A CPU budget is read from the calling thread's own CPU time
+  (`rd_perf_test.c` `cpuNowMs`), which has neither its waits nor the time a loaded machine keeps
+  it off a core.
+- **One set of stamps.** Two lengths that should agree are compared on the stamps they were both
+  read from, whose arithmetic is exact, not as two measured lengths with a tolerance
+  (`rd_perf_test.c`: `rd__perf_passes_stamps`).
+
+A real thread or real work that must be waited for is waited for on its condition. The only
+clock bound allowed is a hang's: one that work measured in microseconds or milliseconds cannot
+reach on a machine that runs at all (120 s for a thread's next step in `start_music_host_test.c`
+and `rd_tex_test.c`; 600 s with not one pipeline compile ended in `rd_perf_test.c`'s background
+set, which has no limit on the whole set's time), and the check's text says a hang, not a time.
+Whether a test holds on the runners is asked of the runners themselves, without a whole CI run:
+`.github/workflows/repeat-tests.yml` runs the tests a regex names 20 times in a row
+(`ctest --repeat until-fail`) on CI's own images and configurations, and again beside four busy
+loops, when a branch named `repeat/<name>` is pushed (the tests and the count from the lines
+`tests=` and `count=` of a `repeat-tests.txt` at its root, else the workflow's defaults) or when
+it is dispatched with them ([../BUILDING.md](../BUILDING.md#continuous-integration)).
+What these three tests still read from the machine's clock is hang bounds only:
+`rd_tex_test.c`'s watchdog of the simulation (120 s with nothing moving) and `PF_HANG_MS`,
+`start_music_host_test.c`'s `HANG_S`, `rd_perf_test.c`'s `BG_STALL_S`; `rd_tex_test.c`'s
+fairness case also holds a walk for 300 ms of real time, with either order of the two threads
+accepted. `rd_perf_test.c`'s budget is in CPU time, so it still depends on how fast the
+machine's cores are (20 ms against about 6 measured; 60 under CI), not on what runs beside it.
 
 ### Test timeouts
 

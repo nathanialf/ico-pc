@@ -5,6 +5,9 @@
 
 #include <stdlib.h>
 
+/* the tests' hooks (ico_thread_test_hooks; NULL in the program), at the end */
+static const IcoThreadTestHooks *hooks_now(void);
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -31,6 +34,12 @@ static DWORD WINAPI thread_main(LPVOID p)
     IcoThread *t = (IcoThread *)p;
 
     t->fn(t->arg);
+    {
+        const IcoThreadTestHooks *h = hooks_now();
+        if (h != NULL) {
+            h->thread(0);
+        }
+    }
     return 0;
 }
 
@@ -63,12 +72,19 @@ IcoThread *ico_thread_create(void (*fn)(void *arg), void *arg)
     }
     t->fn = fn;
     t->arg = arg;
+    const IcoThreadTestHooks *h = hooks_now();
+    if (h != NULL) {
+        h->thread(1);
+    }
     {
         Win32CreateThreadFn create = win32_create_thread();
 
         t->h = create != NULL ? create(NULL, 0, thread_main, t, 0, NULL) : NULL;
     }
     if (t->h == NULL) {
+        if (h != NULL) {
+            h->thread(0);
+        }
         free(t);
         return NULL;
     }
@@ -130,11 +146,22 @@ void ico_cond_destroy(IcoCond *c)
 
 void ico_cond_wait(IcoCond *c, IcoMutex *m)
 {
+    const IcoThreadTestHooks *h = hooks_now();
+    if (h != NULL) {
+        h->wait(c, 1);
+    }
     SleepConditionVariableCS(&c->cv, &m->cs, INFINITE);
+    if (h != NULL) {
+        h->wait(c, 0);
+    }
 }
 
 void ico_cond_broadcast(IcoCond *c)
 {
+    const IcoThreadTestHooks *h = hooks_now();
+    if (h != NULL) {
+        h->broadcast(c);
+    }
     WakeAllConditionVariable(&c->cv);
 }
 
@@ -188,6 +215,12 @@ static void *thread_main(void *p)
        (cpu_place.h cpu_place_keep_free) */
     (void)cpu_place_thread_free();
     t->fn(t->arg);
+    {
+        const IcoThreadTestHooks *h = hooks_now();
+        if (h != NULL) {
+            h->thread(0);
+        }
+    }
     return NULL;
 }
 
@@ -200,7 +233,14 @@ IcoThread *ico_thread_create(void (*fn)(void *arg), void *arg)
     }
     t->fn = fn;
     t->arg = arg;
+    const IcoThreadTestHooks *h = hooks_now();
+    if (h != NULL) {
+        h->thread(1);
+    }
     if (pthread_create(&t->t, NULL, thread_main, t) != 0) {
+        if (h != NULL) {
+            h->thread(0);
+        }
         free(t);
         return NULL;
     }
@@ -266,11 +306,22 @@ void ico_cond_destroy(IcoCond *c)
 
 void ico_cond_wait(IcoCond *c, IcoMutex *m)
 {
+    const IcoThreadTestHooks *h = hooks_now();
+    if (h != NULL) {
+        h->wait(c, 1);
+    }
     pthread_cond_wait(&c->c, &m->m);
+    if (h != NULL) {
+        h->wait(c, 0);
+    }
 }
 
 void ico_cond_broadcast(IcoCond *c)
 {
+    const IcoThreadTestHooks *h = hooks_now();
+    if (h != NULL) {
+        h->broadcast(c);
+    }
     pthread_cond_broadcast(&c->c);
 }
 
@@ -290,3 +341,17 @@ int ico_thread_cpu_count(void)
 }
 
 #endif
+
+/* --- the tests' hooks ---------------------------------------------------- */
+
+static const IcoThreadTestHooks *s_hooks;
+
+void ico_thread_test_hooks(const IcoThreadTestHooks *hooks)
+{
+    __atomic_store_n(&s_hooks, hooks, __ATOMIC_RELEASE);
+}
+
+static const IcoThreadTestHooks *hooks_now(void)
+{
+    return __atomic_load_n(&s_hooks, __ATOMIC_ACQUIRE);
+}

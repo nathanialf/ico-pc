@@ -872,6 +872,8 @@ typedef struct PassTable {
     uint32_t count;
     bool closed; /* rd__perf_pass_end wrote the stamp after the last piece */
     RdPerfPass pass[RD_PERF_PASS_MAX];
+    /* the stamps the times were read from (rd__perf_passes_stamps; passFinish) */
+    RdPerfPassStamps stamps;
 } PassTable;
 
 static bool s_passesMode;            /* every replay timed */
@@ -1102,8 +1104,20 @@ void rd__perf_pass_end(RhiCommandList cl)
    their busy times from its busy clock, nb 0 without one), into the queue
    (the oldest dropped when nobody takes them) */
 static void passFinish(PassTable *t, const uint64_t *ts, uint32_t n, const uint64_t *busy,
-                       uint32_t nb)
+                       uint32_t nb, uint64_t recordBegin, uint64_t recordLast)
 {
+    {
+        /* the stamps themselves, for rd__perf_passes_stamps: the record's
+           GPU time is recordLast - recordBegin, the pieces' times the
+           steps from the first piece's stamp to the one after the last */
+        const uint32_t a = RD_PERF_TS_PASS0, b = a + t->count;
+        memset(&t->stamps, 0, sizeof(t->stamps));
+        t->stamps.replay = t->replay;
+        t->stamps.recordBeginNs = recordBegin;
+        t->stamps.recordLastNs = recordLast;
+        t->stamps.piecesBeginNs = t->count > 0 && a < n ? ts[a] : 0;
+        t->stamps.piecesEndNs = t->count > 0 && t->closed && b < n ? ts[b] : 0;
+    }
     for (uint32_t k = 0; k < t->count; k++) {
         const uint32_t a = RD_PERF_TS_PASS0 + k, b = a + 1u;
         RdPerfPass *p = &t->pass[k];
@@ -1130,10 +1144,15 @@ static void passFinish(PassTable *t, const uint64_t *ts, uint32_t n, const uint6
     q->replay = t->replay;
     q->count = t->count;
     q->closed = t->closed;
+    q->stamps = t->stamps;
     memcpy(q->pass, t->pass, (size_t)t->count * sizeof(t->pass[0]));
     s_passCount++;
     qUnlock();
 }
+
+/* the stamps of the pieces rd_perf_passes_of returns, kept for
+   rd__perf_passes_stamps (under the queue's lock; at the end) */
+static void passOutStamps(const RdPerfPassStamps *st);
 
 uint32_t rd_perf_passes_of(uint32_t replay, const RdPerfPass **out)
 {
@@ -1151,6 +1170,7 @@ uint32_t rd_perf_passes_of(uint32_t replay, const RdPerfPass **out)
         s_passCount--;
         if (t->replay == replay) {
             s_passOut.count = t->count;
+            passOutStamps(&t->stamps);
             memcpy(s_passOut.pass, t->pass, (size_t)t->count * sizeof(t->pass[0]));
             *out = s_passOut.pass;
             n = t->count;
@@ -1638,6 +1658,7 @@ void rd__perf_collect_gpu(void)
        the CPU */
     uint64_t busy[RHI_MAX_TIMESTAMPS];
     const uint32_t nb = n ? rhi_read_timestamps_busy(busy, RHI_MAX_TIMESTAMPS) : 0;
+    uint64_t recordBegin = 0, recordLast = 0; /* the stamps gpuMs is read from (passFinish) */
     if (n > RD_PERF_TS_BEGIN && ts[RD_PERF_TS_BEGIN] != 0) {
         const uint64_t t0 = ts[RD_PERF_TS_BEGIN];
         uint64_t prev = t0, last = t0;
@@ -1690,6 +1711,8 @@ void rd__perf_collect_gpu(void)
         }
         r->gpuMs = (double)(last - t0) / 1e6;
         r->gpuValid = 1;
+        recordBegin = t0;
+        recordLast = last;
         rd__gpuclock_collect(r, ts, n); /* the rc bench's calibration taken out (rd_gpuclock.h) */
         /* the timed replay before's last stamp, before gpuGap makes this one
            the last: the pre-pass's end at the compute stage against it
@@ -1768,7 +1791,7 @@ void rd__perf_collect_gpu(void)
     /* no stamps: the next timed record's gap is measured across this one
        (gpuGapSkipped) */
     if (r->passTimed) {
-        passFinish(&s_passPending[slot], ts, n, busy, nb);
+        passFinish(&s_passPending[slot], ts, n, busy, nb, recordBegin, recordLast);
         /* the shadow count's trial (rd_shadow_count.c): its list 3 time */
         rd__shadow_count_trial(s_passPending[slot].replay, s_passPending[slot].pass,
                                s_passPending[slot].count);
@@ -2558,4 +2581,21 @@ static double rd__perf_backend_rate(uint64_t bytes, uint32_t replays)
         return 0.0;
     }
     return (double)bytes / replays * ((double)(replays - 1u) * 1000.0 / spanMs);
+}
+
+/* ---------------------------------------- the pieces' stamps (the tests) */
+
+static RdPerfPassStamps s_passOutStamps;
+
+static void passOutStamps(const RdPerfPassStamps *st)
+{
+    s_passOutStamps = *st;
+}
+
+bool rd__perf_passes_stamps(RdPerfPassStamps *out)
+{
+    qLock();
+    *out = s_passOutStamps;
+    qUnlock();
+    return out->piecesBeginNs != 0 && out->piecesEndNs != 0 && out->recordBeginNs != 0;
 }

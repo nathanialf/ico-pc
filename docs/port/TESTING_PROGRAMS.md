@@ -1516,17 +1516,28 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   filled into a coverage grid: every vertex and all the lit area inside the box at several sizes
   and places, On's arcs and Off's slash each where the other is dark, the body lit in both, the
   grey at the level asked, the blend; nothing drawn for an empty box (under 0.1 s).
-- `start_music_host_test.c` (window build; ctest `start_music_host`, registered in `port/audio`):
-  the start-up screen's music in the program (`start_music_host.c`) over SDL's events and threads
-  with no window, audio device or disc (a fake output that plays queued frames by the clock, a
-  synthetic stream in memory): nothing before the disc is known, the delay and the fade in; a
-  click, a touch, a gamepad button and the M key taken and every other event left in SDL's queue;
-  the setting written at once; a toggle applied with the main thread blocked; the mount made once
-  and dropped at the release, both on the main thread; the release while it plays (back without
-  waiting, the 5 ms cut, the worker joined at the hidden event); the game-next fade; no worker
-  when the game's start comes before the first draw or before the disc is named; a failing open
-  and a read failing mid-stream (one stop line, no retry); the window closing while it plays
-  (about 12 s: real delays and fades).
+- `start_music_host_test.c` (window build; ctest `start_music_host` and `start_music_host_slow`,
+  registered in `port/audio`): the start-up screen's music in the program (`start_music_host.c`)
+  over SDL's events and threads with no window, audio device or disc (a fake output that plays
+  queued frames by the test's clock, a synthetic stream in memory): nothing before the disc is
+  known, the delay and the fade in; a click, a touch, a gamepad button and the M key taken and
+  every other event left in SDL's queue; the setting written at once; a toggle applied with the
+  main thread blocked; the mount made once and dropped at the release, both on the main thread;
+  the release while it plays (back without waiting, the 5 ms cut, the worker joined at the hidden
+  event); the game-next fade; no worker when the game's start comes before the first draw or
+  before the disc is named; a failing open and a read failing mid-stream (one stop line, no
+  retry); the window closing while it plays; a device open that blocks or never returns. Time is
+  the test's: `StartMusicWiring.ticks_ns` is a clock that stands still until the test moves it,
+  `StartMusicWiring.wait` tells the test when the worker has looked at its state and waits again,
+  and the test moves the clock only then and reads results only after a whole look at that time.
+  Every "after N ms" is asserted on that clock (the open at the delay's end, a fade's close inside
+  the fade plus the queue, the cut's close 5 ms on, the window's close giving up at exactly
+  `START_MUSIC_CLOSE_WAIT_MS`), and "does not wait" on the state (the stream still open when the
+  release returns, the worker still inside the device's open when a draw returns), so no outcome
+  is read from the machine's clock; its one use is a hang guard of 120 s for a look of the worker
+  that never comes. Under a second. `start_music_host_slow` sets `ICO_TEST_SLOW_MS=150` (the fake
+  device's open 150 ms and each put 1 ms of the machine's clock): the same outcomes and the same
+  printed times, about 2 s.
 - `start_letters_test.c` (built in `port/ui`): the title letters' picture
   (`port/platform/start_letters.h`) on inputs the test builds: a model file and a placement file
   parsed (bounds, the strip's triangles, a truncated file refused, a screen node only), the CPU

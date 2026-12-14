@@ -610,7 +610,7 @@ static void blockingPresent(void)
     ico_mutex_unlock(s_m);
 }
 
-static const RdSubmitTestGpu k_blocking = {NULL, NULL, blockingPresent, NULL, NULL, NULL, NULL};
+static const RdSubmitTestGpu k_blocking = {.present = blockingPresent};
 
 /* present-alone, the gate's input: one picture's job in a present call
    that blocks.  wantAlone: what it must read before a second post */

@@ -128,8 +128,13 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # resampling stream does; the device period hint before SDL's audio
     # start, an open that blocks (nothing else waits) and one that never
     # returns (the close gives up after 2 s and the program exits with it
-    # left running: the last case).  About 16 s (the real delay, eight
-    # times, and the close's 2 s)
+    # left running: the last case).  Every time is the test's own clock's
+    # (StartMusicWiring.ticks_ns and wait: the clock stands still until
+    # the test moves it, and moves only between two whole looks of the
+    # worker), so no outcome is read from the machine's clock and the run
+    # takes under a second; start_music_host_slow is the same run with
+    # the fake device slow by the machine's clock (ICO_TEST_SLOW_MS: its
+    # open 150 ms, each put 1 ms; about 4 s): the same outcomes
     add_executable(start_music_host_test "${CMAKE_SOURCE_DIR}/port/platform/test/start_music_host_test.c"
                    "${CMAKE_SOURCE_DIR}/port/platform/start_music_host.c" start_music.c)
     target_include_directories(start_music_host_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")
@@ -141,6 +146,8 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
         add_test(NAME audio_pull COMMAND audio_pull_test)
         add_test(NAME audio_open COMMAND audio_open_test)
         add_test(NAME start_music_host COMMAND start_music_host_test)
+        add_test(NAME start_music_host_slow COMMAND start_music_host_test)
+        set_tests_properties(start_music_host_slow PROPERTIES ENVIRONMENT "ICO_TEST_SLOW_MS=150")
     endif()
 endif()
 if(TARGET ico_pc)

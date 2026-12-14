@@ -162,6 +162,14 @@ static int s_gpuFirstForce = -1;
    -1 the device table's) */
 static int s_oneForce = -1;
 
+/* this file's clock: rd's, or the test's faked GPU's own
+   (RdSubmitTestGpu.nowMs: a simulated clock) */
+static double stNow(void)
+{
+    const RdSubmitTestGpu *fake = __atomic_load_n(&s_gpuFake, __ATOMIC_ACQUIRE);
+    return fake != NULL && fake->nowMs != NULL ? fake->nowMs() : rd__now_ms();
+}
+
 void rd__submit_test_hook(void (*fn)(void))
 {
     __atomic_store_n(&s_testHook, fn, __ATOMIC_RELEASE);
@@ -427,10 +435,16 @@ static void gpuSampleTake(RdSubmitJob *j, const RdSubmitTestGpu *fake, double ca
     int32_t r = 0;
     double waitMs = 0.0;
     const bool hasPrev = prev != 0;
+    if (fake != NULL && fake->callMs != NULL) {
+        callMs = fake->callMs(callMs); /* the test's own time of its driver's call */
+    }
     if (callMs >= RD_GPU_FIRST_CALL_MS && hasPrev && prevRead != 1) {
-        const double w0 = rd__now_ms();
+        const double w0 = stNow();
         r = gpuSampleWait(fake, prev);
-        waitMs = rd__now_ms() - w0;
+        waitMs = stNow() - w0;
+        if (fake != NULL && fake->waitMs != NULL) {
+            waitMs = fake->waitMs(waitMs); /* and of the wait after it */
+        }
     }
     const uint8_t cls = rd__sq_gf_class(callMs, hasPrev, prevRead, r, waitMs);
     j->gfSample = cls;
@@ -507,14 +521,14 @@ static void gpuHandOver(RdSubmitJob *j, bool mayWait)
 
     if (on != 0 && mayWait && oneAtATime(j)) {
         uint64_t ns = 0;
-        const double a = rd__now_ms();
+        const double a = stNow();
 
         gpuWaitPhase(true);
         /* counted as waited only where the backend made the wait (0): its
            RHI_WAIT_NONE returns at once, nothing held */
         waited = rhi_wait_value_ns(s_st.gpuPrev[0], &ns) == 0;
         gpuWaitPhase(false);
-        waitMs = waited ? rd__now_ms() - a : 0.0;
+        waitMs = waited ? stNow() - a : 0.0;
         /* the count at the hand-over itself, after the wait: 0 where one at
            a time holds (the clause's evidence, "0 in N") */
         on = gpuOnCount(&unknown);
@@ -553,10 +567,10 @@ static void presentPhase(const RdSubmitJob *j, bool on)
 static void tail(RdSubmitJob *j)
 {
     gpuHandOver(j, true);
-    const double t0 = rd__now_ms();
+    const double t0 = stNow();
     rd__submit_lists(j);
     gpuHandKeep();
-    const double t1 = rd__now_ms();
+    const double t1 = stNow();
     j->submitMs = t1 - t0;
     j->gfSample = RD_GF_NONE;
     j->gfResult = 0;
@@ -634,7 +648,7 @@ static void tail(RdSubmitJob *j)
             prevRead = rhi_submitted_finished(&pv);
         }
     }
-    const double c0 = rd__now_ms();
+    const double c0 = stNow();
     presentPhase(j, true);
     if (fake != NULL && fake->present != NULL) {
         fake->present(); /* the test's driver's present call (it may wait for the GPU) */
@@ -645,11 +659,11 @@ static void tail(RdSubmitJob *j)
         rhi_present();
     }
     presentPhase(j, false);
-    const double c1 = rd__now_ms();
+    const double c1 = stNow();
     rd__present_split_take(j, j->present);
     /* the present's time without the sample's wait after it (the wait is
        its own figure, in the sample's line) */
-    j->presentMs = rd__now_ms() - t1;
+    j->presentMs = stNow() - t1;
     if (sample && j->presentSplit == 2u) {
         /* the lock taken but no driver call made (no swapchain, no
            acquired slot, a failed signal submit): not timed, not sampled */
@@ -776,7 +790,7 @@ static void waiterMain(void *u)
         }
         uint64_t ns = 0;
         const int32_t r = rhi_wait_value_ns(value, &ns);
-        const double t = rd__now_ms();
+        const double t = stNow();
         __atomic_add_fetch(&s_aheadWaits, 1u, __ATOMIC_RELEASE);
         ico_mutex_lock(s_st.m);
         s_st.wArmed = false;
@@ -847,24 +861,24 @@ static int aheadSubmit(RdSubmitJob *j, double *endMs, double *submitMs, uint64_t
     const uint32_t n = rd__sq_tail_steps(j, st);
     double ends = 0.0, subs = 0.0;
     uint32_t submits = 0;
-    const double t0 = rd__now_ms();
+    const double t0 = stNow();
     for (uint32_t k = 0; k < n; k++) {
-        const double a = rd__now_ms();
+        const double a = stNow();
         if (st[k].what == RD_SQ_END) {
             rhi_end_commands((RhiCommandList){st[k].cl});
-            ends += rd__now_ms() - a;
+            ends += stNow() - a;
         } else if (st[k].what == RD_SQ_SUBMIT) {
             rhi_submit((RhiCommandList){st[k].cl});
-            subs += rd__now_ms() - a;
+            subs += stNow() - a;
             submits++;
         }
     }
     if (fake != NULL && fake->submitted != NULL) {
-        const double a = rd__now_ms();
+        const double a = stNow();
         fake->submitted(); /* the test's GPU work begins (its submit time) */
-        subs += rd__now_ms() - a;
+        subs += stNow() - a;
     }
-    j->submitMs = rd__now_ms() - t0;
+    j->submitMs = stNow() - t0;
     gpuHandKeep();
     j->gfSample = RD_GF_NONE;
     j->gfResult = 0;
@@ -943,7 +957,7 @@ static void aheadPresent(RdSubmitJob *j, double t1, Ahead *a, double heldEnd)
         aheadOffSet(RD_AHEAD_OFF_LOST, NULL);
     }
     const int readBefore = later ? aheadLaterRead(fake, a->nextValue) : -2;
-    const double c0 = rd__now_ms();
+    const double c0 = stNow();
     if (fake != NULL && fake->present != NULL) {
         fake->present(); /* the test's driver's present call */
     }
@@ -951,9 +965,9 @@ static void aheadPresent(RdSubmitJob *j, double t1, Ahead *a, double heldEnd)
         rhi_present_desire(j->desiredMs > 0.0 ? (uint64_t)(j->desiredMs * 1e6) : 0u);
         rhi_present();
     }
-    const double c1 = rd__now_ms();
+    const double c1 = stNow();
     rd__present_split_take(j, j->present);
-    j->presentMs = rd__now_ms() - t1;
+    j->presentMs = stNow() - t1;
     if (!later || (j->present && j->presentSplit == 2u)) {
         return; /* no later picture, or no driver call made: not the guard's */
     }
@@ -1018,11 +1032,11 @@ static bool aheadStep(Ahead *a)
                     mark(); /* the install's "in effect" mark, before its first submit */
                 }
             }
-            const double taken = rd__now_ms();
+            const double taken = stNow();
             double endMs = 0.0, subMs = 0.0;
             uint64_t value = 0;
             const int check = aheadSubmit(&j, &endMs, &subMs, &value);
-            const double t1 = rd__now_ms();
+            const double t1 = stNow();
             __atomic_add_fetch(&s_aheadSubmits, 1u, __ATOMIC_RELEASE);
             if (check != RD_AHEAD_OFF_NONE) {
                 char what[96];
@@ -1095,7 +1109,7 @@ static bool aheadStep(Ahead *a)
     const bool waited = !a->heldSelf;
     s_st.wDone = false;
     ico_mutex_unlock(s_st.m);
-    const double wake = rd__now_ms();
+    const double wake = stNow();
     if (waited) {
         const int check = rd__sq_ahead_check_wait(result, rhi_device_lost());
         if (check != RD_AHEAD_OFF_NONE) {
@@ -1115,7 +1129,7 @@ static bool aheadStep(Ahead *a)
                 __atomic_add_fetch(&s_gpuFirstWaited, 1u, __ATOMIC_RELEASE);
             }
             __atomic_add_fetch(&s_gpuFirstWaits, 1u, __ATOMIC_RELEASE);
-            heldEnd = rd__now_ms();
+            heldEnd = stNow();
         }
     }
     if (a->pend) {
@@ -1132,7 +1146,7 @@ static bool aheadStep(Ahead *a)
     }
     RdSubmitJob j = a->held;
     aheadPresent(&j, a->heldT1, a, endSeen);
-    const double presented = rd__now_ms();
+    const double presented = stNow();
     cpu_place_note(&s_cores, cpu_place_now());
     ico_mutex_lock(s_st.m);
     {
@@ -1146,7 +1160,7 @@ static bool aheadStep(Ahead *a)
         __atomic_store_n(&s_st.busy, 0, __ATOMIC_RELEASE);
     }
     ico_cond_broadcast(s_st.c);
-    const double finished = rd__now_ms();
+    const double finished = stNow();
     a->haveHeld = false;
     if (a->haveNext) {
         /* the next one held: its wait armed, or made here (the order off);
@@ -1798,7 +1812,7 @@ uint64_t rd_thread_submit_drain(void)
         return 0;
     }
     const bool onR = rd_thread_on_render();
-    const double t0 = rd__now_ms();
+    const double t0 = stNow();
     RdSubmitJob fin[RD_SUBMIT_DEPTH];
     uint32_t n = 0;
     bool waited = false;
@@ -1810,7 +1824,7 @@ uint64_t rd_thread_submit_drain(void)
     while (n < RD_SUBMIT_DEPTH && rd__sq_take_finished(&s_st.q, &fin[n])) {
         n++;
     }
-    const double ms = rd__now_ms() - t0;
+    const double ms = stNow() - t0;
     if (waited) {
         rd__sq_note_wait(&s_st.q, ms, onR);
     }
@@ -1856,7 +1870,7 @@ uint64_t rd_thread_submit_wait_slot(uint32_t slot)
         return rd_thread_submit_drain();
     }
     slot %= RHI_FRAMES_IN_FLIGHT;
-    const double t0 = rd__now_ms();
+    const double t0 = stNow();
     bool waited = false;
     double ms = 0.0;
     uint64_t nWait = 0;
@@ -1872,7 +1886,7 @@ uint64_t rd_thread_submit_wait_slot(uint32_t slot)
         ico_cond_wait(s_st.c, s_st.m);
     }
     if (waited) {
-        ms = rd__now_ms() - t0;
+        ms = stNow() - t0;
         rd__sq_note_wait(&s_st.q, ms, true);
         nWait = ++s_st.slotWaits;
         s_st.slotWaitMs += ms;

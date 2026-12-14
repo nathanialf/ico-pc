@@ -721,22 +721,28 @@ music: fading out over 300 ms (the game's start is next)` at that event when it 
 that failed (for example the image reader's `iso9660: the CHD's block <n> cannot be read`).
 Tests: `start_music` (synthetic streams: the record, the decode, the loop seam, a blank tail, a read
 error, the level, the state, the ending and the cut; the release's place in `host_loop.c`) and
-`start_music_host` (the program's side over SDL's events with a fake output: the delay, the fades,
-the events taken and left, the release while it plays (back within 20 ms, the cut played by the
-worker: dropped once, 240 frames at 48 kHz from the playing level to near 0, the stream closed
-within the ramp and the slack, SDL's audio down only once the worker is joined), the game's start
-next (the stream closed after the fade, the release after it under 20 ms), all with a fake that
-holds the last 7 frames back until a flush as SDL's resampling stream does; the toggle with no main
-thread call at all (off: half the level within the queue and the fade, the stream closed; on: the
-stream open again within 100 ms; the setting written once, at the next main thread call, with the
-last value), on from Off with no main thread, nothing started after that event, the window closing
-while it plays (the worker joined), one mount for the screen, no disc, a read error and a read
-failing while it plays (the source opened once, one stop line), the setting off (the track not
-opened), the device period hint set before SDL's audio start and the open, an open that blocks
-(a draw, a step, the toggle, the release and the first frame each under 5 ms; the stream opened
-late closed unused, the close joining) and an open that never returns (the release and the first
-frame under 5 ms, SDL's audio left up, the close giving up after 2 s and leaving the worker, the
-program exiting with it still inside the open)).
+`start_music_host` (the program's side over SDL's events with a fake output, on the test's own
+clock: `StartMusicWiring.ticks_ns` and `wait` give the music its time and its waits, the clock
+stands still until the test moves it and moves only between two whole looks of the worker, so
+every time below is that clock's and none is read from the machine's: the stream opened at the
+delay's end, the fades, the events taken and left, the release while it plays (back with the
+stream still open and its worker left to it, the cut played by the worker: dropped once, 240 frames
+at 48 kHz from the playing level to near 0, the stream closed 5 ms of the clock later, SDL's audio
+down only once the worker is joined), the game's start next (the stream closed after the fade and
+what was queued, the release after it joining the ended worker), all with a fake that holds the
+last 7 frames back until a flush as SDL's resampling stream does; the toggle with no main thread
+call at all (off: half the level within the queue and the fade, the stream closed; on: the stream
+open again in the worker's same look, no time passed; the setting written once, at the next main
+thread call, with the last value), on from Off with no main thread, nothing started after that
+event, the window closing while it plays (the worker joined once its cut has played), one mount for
+the screen, no disc, a read error and a read failing while it plays (the source opened once, one
+stop line), the setting off (the track not opened), the device period hint set before SDL's audio
+start and the open, an open that blocks (a draw, a step, the toggle, the release and the first
+frame each return with the worker still inside it; the stream opened late closed unused, the close
+joining) and an open that never returns (the release and the first frame return, SDL's audio left
+up, the close giving up after exactly 2000 ms of the clock and leaving the worker, the program
+exiting with it still inside the open); `start_music_host_slow` is the same run with the fake
+device slow by the machine's clock, the same outcomes).
 
 ## Mixing and volume
 

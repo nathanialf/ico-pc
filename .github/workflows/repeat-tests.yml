@@ -1,0 +1,223 @@
+# A named set of ctest tests run many times on the runners CI uses, to see
+# that a test's outcome does not depend on how a runner schedules its
+# threads (docs/port/TESTING.md, "Time in tests") without a whole CI run.
+# ROM-free as ci.yml is: no secrets, no disc image, no baserom/.
+#
+# Started by a push to a branch named repeat/<anything> (ci.yml runs on
+# main and on pull requests only, so such a push starts nothing else; no
+# pull request is opened for it) or by hand (workflow_dispatch).  The tests
+# and the count: the dispatch's inputs; for a push, the lines `tests=<regex>`
+# and `count=<n>` of a file repeat-tests.txt at the branch's root when it
+# has one, else the defaults below.
+#
+# Three configurations, each CI's own (the runner image, the host packages,
+# the preset and its arguments are ci.yml's `tests` and `linux-arm64` jobs'):
+# linux-x64 (headless) and linux-arm64 for the render tests, linux-x64-window
+# for start_music_host, which only a window build has (linux-arm64 is one).
+# A name the regex matches that a configuration does not have is left out
+# there.  Each configuration's runs are spread over `parts` jobs that run
+# side by side, each job a plain one (every test ceil(count / parts) times in
+# a row, one test at a time, stopping at the first failure) or a loaded one
+# (the same with four busy loops beside it, ceil(5 / parts) times), so a job
+# stays inside its 45 minutes with tests of two to three minutes.  A job
+# builds only the programs its tests run (the whole `tests` target when a
+# test's command is not a built program or it needs a fixture's set-up).
+name: repeat-tests
+
+on:
+  push:
+    branches: ['repeat/**']
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "ctest names to repeat (a regex)"
+        required: false
+        default: ''
+        type: string
+      count:
+        description: "runs of each test in a row, over each configuration's jobs"
+        required: false
+        default: '20'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repeat-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CMAKE: ${{ github.workspace }}/tools/toolchain/cmake/bin
+  # as ci.yml: the developer compiler (Debian's gcc 14)
+  ICO_CC: gcc-14
+  CCACHE_MAXSIZE: 5G
+  # the defaults: the tests that failed on a runner's timing, by the names
+  # they have in any configuration
+  REPEAT_TESTS: '^(rd_tex_mali|rd_tex_adreno|rd_tex_powervr|rd_tex_desktop|start_music_host|start_music_host_slow|rd_perf_vk10|rd_perf_vk11s)$'
+  REPEAT_COUNT: '20'
+  # the loaded runs of each test, over a configuration's loaded jobs
+  REPEAT_LOADED: '5'
+
+jobs:
+  repeat:
+    name: ${{ matrix.cfg }} ${{ matrix.mode }} ${{ matrix.part }}/${{ matrix.parts }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg: [linux-x64, linux-x64-window, linux-arm64]
+        part: [1, 2, 3, 4, 5, 6]
+        mode: [plain, loaded]
+        exclude:
+          # the window configuration runs start_music_host alone (seconds): one part
+          - {cfg: linux-x64-window, part: 2}
+          - {cfg: linux-x64-window, part: 3}
+          - {cfg: linux-x64-window, part: 4}
+          - {cfg: linux-x64-window, part: 5}
+          - {cfg: linux-x64-window, part: 6}
+        include:
+          # runner, set, preset, dir, args: ci.yml's `tests` rows of the same
+          # suite and its linux-arm64 job; only: the names this configuration
+          # is for
+          - {cfg: linux-x64, runner: ubuntu-24.04, set: x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', parts: 6, only: '^rd_'}
+          - {cfg: linux-x64-window, runner: ubuntu-24.04, set: x64, preset: linux-x64, dir: build-host/linux-x64-window, args: '-DICO_HEADLESS=OFF -DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', parts: 1, only: '^start_music_host'}
+          - {cfg: linux-arm64, runner: ubuntu-24.04-arm, set: arm64, preset: linux-arm64, dir: build-host/linux-arm64, args: '-DCMAKE_C_COMPILER=$ICO_CC', parts: 6, only: '.'}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host packages
+        # cached package files and three bounded tries, the later ones on
+        # other mirrors (tools/ci_host_packages.sh says why)
+        timeout-minutes: 12
+        uses: ./.github/actions/host-packages
+        with:
+          set: ${{ matrix.set }}
+
+      - name: Python tools (venv)
+        timeout-minutes: 10
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r tools/requirements.txt
+
+      # ci.yml's caches, read only: the toolchain (its key differs on arm64)
+      # and the suite's ccache; nothing is saved here
+      - name: Toolchain and dependency cache (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/toolchain
+          key: toolchain-${{ matrix.set == 'arm64' && 'arm64-' || '' }}${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}
+
+      - name: Fetch toolchain and dependencies
+        timeout-minutes: 45
+        run: tools/fetch_toolchain.sh
+
+      # ccache publishes no Linux arm64 build (tools/fetch_toolchain.sh): the
+      # runner's own, linked where the presets look for the launcher (ci.yml)
+      - name: ccache (the runner's own, arm64)
+        if: matrix.set == 'arm64'
+        run: |
+          mkdir -p tools/toolchain/ccache/bin
+          ln -sf "$(command -v ccache)" tools/toolchain/ccache/bin/ccache
+          tools/toolchain/ccache/bin/ccache --set-config "max_size=$CCACHE_MAXSIZE"
+
+      - name: ccache (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ matrix.cfg }}-${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ matrix.cfg }}-${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}-
+
+      - name: No disc data in the tree
+        run: tools/check_no_rom.sh
+
+      - name: The tests and the count
+        env:
+          IN_TESTS: ${{ inputs.tests }}
+          IN_COUNT: ${{ inputs.count }}
+        run: |
+          tests="$REPEAT_TESTS"
+          count="$REPEAT_COUNT"
+          if [ -f repeat-tests.txt ]; then
+            t=$(sed -n 's/^tests=//p' repeat-tests.txt | head -1)
+            c=$(sed -n 's/^count=//p' repeat-tests.txt | head -1)
+            [ -n "$t" ] && tests="$t"
+            [ -n "$c" ] && count="$c"
+          fi
+          [ -n "$IN_TESTS" ] && tests="$IN_TESTS"
+          [ -n "$IN_COUNT" ] && count="$IN_COUNT"
+          case "$count" in ''|*[!0-9]*) echo "count is not a number: $count"; exit 1 ;; esac
+          parts=${{ matrix.parts }}
+          {
+            echo "RUN_TESTS=$tests"
+            echo "RUN_PLAIN=$(( (count + parts - 1) / parts ))"
+            echo "RUN_LOADED=$(( (REPEAT_LOADED + parts - 1) / parts ))"
+          } >> "$GITHUB_ENV"
+          echo "tests $tests, $count runs over $parts jobs"
+
+      - name: ${{ matrix.cfg }}, configure
+        run: $CMAKE/cmake --preset ${{ matrix.preset }} -B ${{ matrix.dir }} ${{ matrix.args }}
+
+      # the names of this configuration the regex matches, and the programs
+      # they run: a test's command is its program's path in the build folder,
+      # named as its target
+      - name: The tests here and their programs
+        env:
+          ONLY: ${{ matrix.only }}
+          DIR: ${{ matrix.dir }}
+        run: |
+          $CMAKE/ctest --test-dir "$DIR" --show-only=json-v1 > "$RUNNER_TEMP/tests.json"
+          python3 -I - "$RUNNER_TEMP/tests.json" "$RUNNER_TEMP/names.txt" "$RUNNER_TEMP/targets.txt" <<'EOF'
+          import json, os, re, sys
+          tests = json.load(open(sys.argv[1]))["tests"]
+          want, only = re.compile(os.environ["RUN_TESTS"]), re.compile(os.environ["ONLY"])
+          build = os.path.realpath(os.environ["DIR"]) + os.sep
+          names, targets, whole = [], set(), False
+          for t in tests:
+              name = t["name"]
+              if not want.search(name) or not only.search(name):
+                  continue
+              names.append(name)
+              cmd = t.get("command") or [""]
+              prog = os.path.realpath(cmd[0]) if cmd[0] else ""
+              props = {p["name"] for p in t.get("properties", [])}
+              if not prog.startswith(build) or "FIXTURES_REQUIRED" in props:
+                  whole = True  # a script's test, or one that needs a fixture's set-up
+              else:
+                  targets.add(os.path.basename(prog))
+          open(sys.argv[2], "w").write("".join(n + "\n" for n in names))
+          open(sys.argv[3], "w").write("all tests" if whole else " ".join(sorted(targets)))
+          print("tests here:", " ".join(names) or "(none)")
+          print("targets:", "all tests" if whole else " ".join(sorted(targets)) or "(none)")
+          EOF
+          if [ -s "$RUNNER_TEMP/names.txt" ]; then echo "RUN_ANY=1" >> "$GITHUB_ENV"; else
+            echo "none of the tests exists in ${{ matrix.cfg }}: nothing to run here"; fi
+
+      - name: ${{ matrix.cfg }}, build the tests' programs
+        if: env.RUN_ANY == '1'
+        run: $CMAKE/cmake --build ${{ matrix.dir }} --parallel --target $(cat "$RUNNER_TEMP/targets.txt")
+
+      - name: Each test in a row (plain)
+        if: env.RUN_ANY == '1' && matrix.mode == 'plain'
+        run: |
+          $CMAKE/ctest --test-dir ${{ matrix.dir }} --tests-from-file "$RUNNER_TEMP/names.txt" \
+            --no-tests=error --repeat until-fail:$RUN_PLAIN -j1 --output-on-failure
+
+      # four busy loops beside the tests (the runner has four cores), started
+      # here and stopped by their process ids when the tests end
+      - name: Each test in a row beside four busy loops (loaded)
+        if: env.RUN_ANY == '1' && matrix.mode == 'loaded'
+        run: |
+          pids=""
+          for k in 1 2 3 4; do
+            ( while :; do :; done ) &
+            pids="$pids $!"
+          done
+          rc=0
+          $CMAKE/ctest --test-dir ${{ matrix.dir }} --tests-from-file "$RUNNER_TEMP/names.txt" \
+            --no-tests=error --repeat until-fail:$RUN_LOADED -j1 --output-on-failure || rc=$?
+          kill $pids 2>/dev/null || true
+          echo "runner: load $(cut -d' ' -f1-3 /proc/loadavg)"
+          exit $rc

@@ -75,6 +75,7 @@
 #include <time.h>
 #endif
 #include "rd_internal.h"
+#include "rd_perf_hooks.h" /* rd__perf_passes_stamps */
 #include "rd_vu_record.h"
 #include "rd_mesh.h"
 #include "rd_passring.h"
@@ -723,12 +724,35 @@ static bool cpuBudgetApplies(const char *what)
     return true;
 }
 
-/* The budget in ms: 20 where the test runs on a developer's machine (6.4 ms
- * measured there), 60 under CI (the CI environment variable, which GitHub's
- * runners set): a shared runner 1.7x slower than usual measured 21.1 ms of
- * wall-clock CPU against 20 (v0.11.3), and its load varies from run to run.
- * The local bound stays 20; 60 under CI still catches a walk that costs
- * several times what it did. */
+/* The budget in ms of the thread's own CPU time (cpuNowMs): 20 where the
+ * test runs on a developer's machine (about 5 ms measured there), 60 under
+ * CI (the CI environment variable, which GitHub's runners set), whose cores
+ * are slower (a shared runner measured 21.1 ms against 20 when the figure
+ * was still wall-clock).  Either still catches a walk that costs several
+ * times what it did; neither moves with what else the machine runs. */
+/* The calling thread's own CPU time, ms: what the budget is read from.
+ * The renderer's walk runs on the thread that calls the replay here, and a
+ * thread's CPU time has neither its waits (the fence's, the GPU's) nor the
+ * time a loaded machine keeps it off a core, so the figure is the walk's
+ * work whatever runs beside the test (the records' totalMs less waitMs,
+ * read before, is wall-clock: a pause inside a replay was in it). */
+static double cpuNowMs(void)
+{
+#ifdef _WIN32
+    FILETIME c, e, k, u;
+    if (!GetThreadTimes(GetCurrentThread(), &c, &e, &k, &u)) {
+        return 0.0;
+    }
+    const uint64_t kt = ((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime;
+    const uint64_t ut = ((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime;
+    return (double)(kt + ut) / 1e4;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
+#endif
+}
+
 static double cpuBudgetMs(void)
 {
     const char *ci = getenv("CI");
@@ -879,18 +903,53 @@ static void shortWait(void)
 #endif
 }
 
-/* ticks until the batch in flight is taken or the finisher ends (at most
- * 600 s of compiles on the software rasteriser) */
-static void bgTickUntil(uint32_t pipelines, bool toEnd)
+/* A hang of the background set, the one way bgTickUntil gives up: this
+ * long by the machine's clock with not one of its compiles ended and no
+ * batch taken.  One compile is some tens of ms of CPU on the software
+ * rasteriser (the whole set of several hundred took under 600 s even
+ * beside another heavy test); 600 s without a single one is some ten
+ * thousand times that, which no load reaches while the machine runs at
+ * all.  (A build may set it lower to see the guard is not what the test
+ * passes by: at 0.3 s the set still ends on an idle machine.) */
+#ifndef BG_STALL_S
+#define BG_STALL_S 600.0
+#endif
+
+/* Ticks until the batch in flight is taken or the finisher ends.  No limit
+ * on the whole: the compiles are the software rasteriser's own work, as
+ * slow as the machine is busy, and a limit on their sum fails on a loaded
+ * host with nothing wrong (two heavy tests side by side passed 600 s
+ * once).  It ends on the condition, or on a hang: BG_STALL_S with no
+ * progress, the progress being the backend's count of ended compiles
+ * (rhi.h RhiGpuProgress.bgPipesDone, which only grows) and the pipelines
+ * kept.  False on the hang. */
+static bool bgTickUntil(uint32_t pipelines, bool toEnd)
 {
-    const double until = rd__now_ms() + 600000.0;
-    while (rd_pipelines_background_on() && rd__now_ms() < until) {
+    double lastMove = rd__now_ms();
+    uint64_t done = 0;
+    uint32_t count = rd__pipeline_count();
+    RhiGpuProgress gp;
+    if (rhi_gpu_progress(&gp)) {
+        done = gp.bgPipesDone;
+    }
+    while (rd_pipelines_background_on()) {
         rd__pipe_finish_tick(0.0);
-        if (!toEnd && rd__pipeline_count() != pipelines) {
-            return;
+        const uint32_t c = rd__pipeline_count();
+        if (!toEnd && c != pipelines) {
+            return true;
+        }
+        const uint64_t d = rhi_gpu_progress(&gp) ? gp.bgPipesDone : done;
+        const double now = rd__now_ms();
+        if (c != count || d != done) {
+            count = c;
+            done = d;
+            lastMove = now;
+        } else if (now - lastMove > BG_STALL_S * 1000.0) {
+            return false;
         }
         shortWait();
     }
+    return true;
 }
 
 /* the graphics API's name for the background set's lines */
@@ -962,7 +1021,8 @@ static void checkBackgroundSet(void)
     rd__pipe_finish_tick(0.0);
     CHECK(s_bgMemoryCalls == 1, "background set: the memory asked %d times before the batch",
           s_bgMemoryCalls);
-    bgTickUntil(stopped, false);
+    CHECK(bgTickUntil(stopped, false),
+          "background set: hung in its first batch (%.0f s with no compile ended)", BG_STALL_S);
     const uint32_t one = rd__pipeline_count();
     CHECK(one > stopped && one <= stopped + RD_FINISH_BATCH,
           "background set: one batch took the count from %u to %u", stopped, one);
@@ -981,8 +1041,10 @@ static void checkBackgroundSet(void)
     s_bgMemory = 0;
     s_bgMemoryCalls = 0;
     CHECK(rd_pipelines_background_start(bgMemory) > 0, "background set: not started again");
-    bgTickUntil(rd__pipeline_count(), true);
-    CHECK(!rd_pipelines_background_on(), "background set: still on after 600 s");
+    const bool ended = bgTickUntil(rd__pipeline_count(), true);
+    CHECK(ended && !rd_pipelines_background_on(),
+          "background set: hung (%.0f s with no compile ended and no batch taken), still on %d",
+          BG_STALL_S, (int)rd_pipelines_background_on());
     CHECK(s_bgMemoryCalls >= 2, "background set: the memory asked %d times", s_bgMemoryCalls);
     const uint32_t done = rd__pipeline_count();
     uint32_t missing = 0;
@@ -1484,6 +1546,12 @@ static bool ringKind(int piece)
            piece == RD_PERF_PASS_PREPASS;
 }
 
+/* checkPieces: the timed records whose stamps were checked, and the longest
+   step between the record's first stamp and the first piece's, and between
+   the record's last and the pieces' end (us; printed, not bounded) */
+static uint32_t s_piecesChecked;
+static double s_piecesLeadUs, s_piecesTailUs;
+
 /* one timed record's pieces against the record and the pass ring */
 static void checkPieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_t n, bool prepass)
 {
@@ -1610,13 +1678,54 @@ static void checkPieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_t n, 
     if (r->gpuValid) {
         const double total = r->gpuMs * 1000.0;
         CHECK(untimed == 0, "passes: replay %u: %u pieces without a GPU time", r->replay, untimed);
-        /* lavapipe's "GPU" stamps are wall-clock on a loaded runner: the
-           pieces' sum landed 11 % over the record's with four tests in
-           parallel on CI's arm64 runner (the v0.9.4 tag's run), and 24 %
-           over on the x64 window runner later */
-        CHECK(gpu <= total * 1.4 + 1000.0 && gpu >= total * 0.6 - 1000.0,
-              "passes: replay %u: the pieces' GPU %.1f us against the record's %.1f us", r->replay,
-              gpu, total);
+        /* The pieces partition the replay's GPU work: asserted on the
+           stamps themselves (rd__perf_passes_stamps: one set of stamps for
+           the record and its pieces), whose arithmetic is exact, not on
+           the two sums as two measured lengths.  The record's time is its
+           first stamp to its last, the pieces' sum the first piece's stamp
+           to the stamp after the last piece (each piece ends where the
+           next begins: no gap, no overlap, to the float each piece is kept
+           in), and the four stamps come in the order they were written:
+           the record's first, the first piece's right after it, the
+           record's last, the pieces' end right after that.  So the pieces
+           cover the record's span but for the step between the first two
+           stamps, plus the step between the last two.  Those two steps
+           are between neighbouring stamps with no work recorded between
+           them: next to nothing on a GPU, but lavapipe's stamps are the
+           wall clock's as each is executed, and a runner that takes the
+           thread away between two neighbours puts the whole pause into
+           one sum and not the other (the pieces 11 % and 24 % over the
+           record's on CI runners): printed in the summary line, not
+           bounded */
+        RdPerfPassStamps st;
+        const bool have = rd__perf_passes_stamps(&st) && st.replay == r->replay;
+        CHECK(have, "passes: replay %u: no stamps for its pieces", r->replay);
+        if (have) {
+            const double piecesUs = (double)(st.piecesEndNs - st.piecesBeginNs) / 1e3;
+            const double recordUs = (double)(st.recordLastNs - st.recordBeginNs) / 1e3;
+            /* each piece's float rounds its own length (2^-24 of it) */
+            const double tol = 1e-6 * piecesUs + 0.01 * n;
+            CHECK(st.recordBeginNs <= st.piecesBeginNs && st.piecesBeginNs <= st.recordLastNs &&
+                      st.recordLastNs <= st.piecesEndNs,
+                  "passes: replay %u: the stamps out of their order: the record's first %llu, "
+                  "the first piece's %llu, the record's last %llu, the pieces' end %llu",
+                  r->replay, (unsigned long long)st.recordBeginNs,
+                  (unsigned long long)st.piecesBeginNs, (unsigned long long)st.recordLastNs,
+                  (unsigned long long)st.piecesEndNs);
+            CHECK(gpu >= piecesUs - tol && gpu <= piecesUs + tol,
+                  "passes: replay %u: the pieces' GPU times add up to %.3f us, their stamps' "
+                  "span is %.3f us (a gap or an overlap between two pieces)",
+                  r->replay, gpu, piecesUs);
+            CHECK(total >= recordUs - 1e-6 * recordUs - 0.001 &&
+                      total <= recordUs + 1e-6 * recordUs + 0.001,
+                  "passes: replay %u: the record's GPU time %.3f us, its stamps' span %.3f us",
+                  r->replay, total, recordUs);
+            const double lead = (double)(st.piecesBeginNs - st.recordBeginNs) / 1e3;
+            const double tail = (double)(st.piecesEndNs - st.recordLastNs) / 1e3;
+            s_piecesChecked++;
+            s_piecesLeadUs = lead > s_piecesLeadUs ? lead : s_piecesLeadUs;
+            s_piecesTailUs = tail > s_piecesTailUs ? tail : s_piecesTailUs;
+        }
     }
 }
 
@@ -1719,6 +1828,12 @@ static void checkPasses(const RdFrame *f, bool prepass)
     rd__set_perf_passes(false);
     printf("passes: without list stamps: %u replays checked\n", bare);
     CHECK(bare > 0, "passes: no replay checked without list stamps");
+    printf("passes: %u timed records' pieces checked on their stamps (the pieces tile the span "
+           "from the first piece's stamp to the one after the last); the longest step from the "
+           "record's first stamp to the first piece's %.1f us, from the record's last to the "
+           "pieces' end %.1f us (the machine's on a software rasteriser; not bounded)\n",
+           s_piecesChecked, s_piecesLeadUs, s_piecesTailUs);
+    CHECK(s_piecesChecked > 0, "passes: no timed record's stamps checked");
 }
 
 static int synthetic(void)
@@ -1747,8 +1862,15 @@ static int synthetic(void)
     Sum first, rest;
     memset(&first, 0, sizeof(first));
     memset(&rest, 0, sizeof(rest));
+    double cpuMs = 0.0; /* this thread's CPU time in the steady replays */
+    unsigned cpuN = 0;
     for (int i = 0; i < 200 && f; i++) {
+        const double c0 = cpuNowMs();
         rd__replay_frame(f, 0, true);
+        if (i >= 2) {
+            cpuMs += cpuNowMs() - c0;
+            cpuN++;
+        }
         drain(&first, &rest, 2, &seen);
     }
     for (int i = 0; i < RHI_FRAMES_IN_FLIGHT + 1; i++) {
@@ -1782,10 +1904,13 @@ static int synthetic(void)
           (unsigned long long)rest.texUploads);
     CHECK(rest.meshUploads == 0, "replay: static meshes uploaded again (%llu)",
           (unsigned long long)rest.meshUploads);
+    printf("replay (steady): %.3f ms of this thread's CPU time a replay (%u replays; by the "
+           "records' wall clock %.3f ms without the GPU wait: the machine's, not read)\n",
+           cpuN ? cpuMs / cpuN : 0.0, cpuN, rest.n ? (rest.total - rest.wait) / rest.n : 0.0);
     if (cpuBudgetApplies("replay")) {
-        CHECK(rest.n > 0 && (rest.total - rest.wait) / rest.n < cpuBudgetMs(),
-              "replay: %.3f ms of CPU a replay (without the GPU wait), over %.0f ms",
-              rest.n ? (rest.total - rest.wait) / rest.n : 0.0, cpuBudgetMs());
+        CHECK(cpuN > 0 && cpuMs / cpuN < cpuBudgetMs(),
+              "replay: %.3f ms of the thread's CPU time a replay, over %.0f ms",
+              cpuN ? cpuMs / cpuN : 0.0, cpuBudgetMs());
     }
     checkGroups("replay", &rest, 0);
     checkBarriers("replay", &rest, BARRIERS_REPLAY, BARRIERS_REPLAY_GLOBAL);
@@ -1874,9 +1999,16 @@ static int synthetic(void)
     memset(&first, 0, sizeof(first));
     memset(&rest, 0, sizeof(rest));
     seen = 0;
+    cpuMs = 0.0;
+    cpuN = 0;
     for (uint32_t i = 1; i <= 200; i++) {
         recordFrame(i);
+        const double c0 = cpuNowMs();
         rd_end_frame(0);
+        if (i > 4) {
+            cpuMs += cpuNowMs() - c0;
+            cpuN++;
+        }
         drain(&first, &rest, 4, &seen);
     }
     for (int i = 0; i < RHI_FRAMES_IN_FLIGHT + 1; i++) {
@@ -1902,10 +2034,13 @@ static int synthetic(void)
     CHECK(rest.n > 0 && rest.meshUploads <= rest.n,
           "record: %llu mesh uploads in %u frames (only the morph should upload)",
           (unsigned long long)rest.meshUploads, rest.n);
+    printf("record (steady): %.3f ms of this thread's CPU time a replay (%u replays; by the "
+           "records' wall clock %.3f ms without the GPU wait: the machine's, not read)\n",
+           cpuN ? cpuMs / cpuN : 0.0, cpuN, rest.n ? (rest.total - rest.wait) / rest.n : 0.0);
     if (cpuBudgetApplies("record")) {
-        CHECK(rest.n > 0 && (rest.total - rest.wait) / rest.n < cpuBudgetMs(),
-              "record: %.3f ms of CPU a replay (without the GPU wait), over %.0f ms",
-              rest.n ? (rest.total - rest.wait) / rest.n : 0.0, cpuBudgetMs());
+        CHECK(cpuN > 0 && cpuMs / cpuN < cpuBudgetMs(),
+              "record: %.3f ms of the thread's CPU time a replay, over %.0f ms",
+              cpuN ? cpuMs / cpuN : 0.0, cpuBudgetMs());
     }
     checkGroups("record", &rest, 0);
     checkBarriers("record", &rest, BARRIERS_RECORD, BARRIERS_RECORD_GLOBAL);

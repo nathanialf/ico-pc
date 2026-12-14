@@ -1151,10 +1151,10 @@ rd_tail_depth_sabotage 66.68  # estimate: the local lavapipe run's 50.49 s times
 rd_release_on_default 5.57  # estimate: 7.6 s locally (lavapipe, the validation layer, -j1: two rd_replay_tool runs at 640x448, the default arm with the checks its units draw through alone) x this table's ratio on rd_fog_ztest_default (2.71 / 3.7 s)
 rd_check_record 0.00  # estimate: rd_ratecard_rule's line (a CPU test of the same size)
 rd_check_record_runs 22.71  # estimate: 31.0 s locally (lavapipe, the validation layer, -j1: five rd_replay_tool runs of the recorded units' checks alone at 640x448) x this table's ratio on rd_fog_ztest_default (2.71 / 3.7 s)
-rd_tex 110.65
+rd_tex 40.00  # estimate: 30 s locally (its rate cases on a simulated clock: no real tick or GPU time is waited for)
 rd_tex_gl 3.24
 rd_tex_gles 3.24  # estimate: rd_tex_gl's line: its OpenGL ES twin (4.2 s local cold, 1.6 s warm), not yet in CI
-rd_tex_mali 111.66
+rd_tex_mali 40.00  # estimate: 30 s locally (its rate cases on a simulated clock: no real tick or GPU time is waited for)
 rd_tex_pool 0.56
 rd_thread_ab 464.44  # estimate: 177.69 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_traffic_ledger 11.84  # estimate: 7.64 s local x 1.55
@@ -1651,7 +1651,8 @@ start_letters_disc_aug6 0.01  # estimate: LETTERS, skipped without that disc ima
 start_letters_disc_jun26 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
 start_letters_disc_cn 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
 start_music 0.01  # estimate: CPU only, synthetic streams and the state (0.01 s locally under asan)
-start_music_host 17.00  # estimate: 15.9 s locally under asan (real 1 s delays, fades, the cut, the early fade, the release and the stop over SDL's events with a fake output; the toggle with no main thread call: off, on, on from Off; an open that blocks, one that never returns: the close gives up after 2 s)
+start_music_host 1.00  # estimate: 0.05 s locally (every time the test's own clock's: no real delay or fade is waited for)
+start_music_host_slow 4.00  # estimate: 2.2 s locally (the same run with the fake device slow by the machine's clock: its open 150 ms, each put 1 ms)
 start_symbol_draw 0.02  # estimate: CPU only, the symbol's triangles into a coverage grid (0.02 s locally under asan)
 startup_retry 0.01
 state_carry_check 0.41
