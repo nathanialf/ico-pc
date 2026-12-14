@@ -179,6 +179,11 @@ bool rd__flat_hw_refused(void);
 #define RD_FLAT_HW_GUARD_LEVELS 4
 int rd__flat_hw_guard_level(void);
 bool rd__flat_hw_guard_raise(const char *who);
+/* the level a raise goes to from level (pure): 3 from 1 or 2, 4 from 3, 0
+ * (none) otherwise.  Levels 1 and 2 change a list's first pass alone, and
+ * the checks that raise (list 11's, the fold's) judge under a guard a pass
+ * that is not its list's first, as play's is, so level 2 is never a raise's */
+int rd__flat_hw_guard_next(int level);
 void rd__flat_hw_guard_row(int level);
 
 void rd__flat_hw_init(void);

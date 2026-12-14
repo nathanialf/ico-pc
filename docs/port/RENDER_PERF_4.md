@@ -1276,13 +1276,48 @@ A recorded failure is kept too: the unit stays off and is not tried again until 
 
 The test runs again:
 - where the key differs;
-- where the run before ended badly or lost the device (`ICO_RATECARD_SKIP`, the platform's own
-  signal, or `ICO_LOSS_ROW`). The record is not taken, the line says why, and the new verdict is
-  written;
+- where the run before ended badly (`ICO_RATECARD_SKIP`, the platform's own signal). The record
+  is not taken, the line says why, and the new verdict is written;
+- on a start after a lost device (`ICO_LOSS_ROW` above 0). The record is not taken, the line says
+  why, and nothing is written (`rd__ckr_store`): the units the loss ladder turns off leave the
+  record as it was;
 - wherever the unit's tests' word is set (A/B, sabotage and held runs test the unit itself and
   write nothing).
 
-Each unit keeps up to 8 keys (the straight sprites keep one a test, four a blend form; the units
+The line that says a record was not taken: `rd: <unit>: its recorded self-test (passed|failed on
+<date>) not taken: <why>; the test runs`, the why one of `the tests' word NAME=value asks for the
+test`, the platform's words for the bad end, or `the loss ladder: ICO_LOSS_ROW N`. A test that
+could not run ("not run") is not recorded. Without a record file (`ICO_CHECKS_FILE` not set, as
+in the tests' tools) every test runs and nothing is written; a file that cannot be written is
+said (`rd: <unit>: its self-test's record <file> could not be written`).
+
+The file is text, one line a verdict, the newest first: the unit, `passed` or `failed`, the date,
+a detail the unit reads back (the entries that drew, the forms' verdicts, the guard's level) and
+the key, tab-separated. The key reads `<device> | <version> | <inputs>, checks before <digest>`.
+There is no setting and no config key. The recorded units and the tests' words that make each
+run its test (`rd_check_record.c` `rd_ckr_units`, 14):
+
+| unit | words |
+|---|---|
+| vu lean | `ICO_RD_VU_LEAN`, `ICO_RD_VU_LEAN_NODUAL` |
+| vu pm | `ICO_RD_VU_PM` |
+| shadow count | `ICO_RD_SHADOW_ONE`, `ICO_RD_SHADOW_SABOTAGE` |
+| shadow volumes | `ICO_RD_VOLUME_FS` |
+| flat | `ICO_RD_FLAT_HW` |
+| mblur | `ICO_RD_MBLUR_SPEC` |
+| mblur forms | `ICO_RD_MBLUR_DIRECT`, `ICO_RD_MBLUR_TWO`, `ICO_RD_MBLUR_ONE` |
+| mblur gather | `ICO_RD_MBLUR_GATHER` |
+| sprite straight | `ICO_RD_SPRITE_STRAIGHT` |
+| menu lean | `ICO_RD_MENU_LEAN` |
+| mblur axis | `ICO_RD_MBLUR_AXIS` |
+| tail depth | `ICO_RD_TAIL_DEPTH`, `ICO_RD_L11_NODEPTH` |
+| vu early | `ICO_RD_VU_EARLY` |
+| shadow rects | `ICO_RD_SHADOW_RECTS` |
+
+A word set to any value counts, 0 too.
+
+Each unit keeps up to 8 keys (`RD_CKR_PER_UNIT`; the file 96 lines, `RD_CKR_LINES`; the straight
+sprites keep one a test, four a blend form; the units
 run again at a new SCENE size keep that size's beside the first). The depth alone (1.6 ms) and the
 DATE area (2.7 ms) keep their test on every start: a record would save nothing measurable there.
 
@@ -1438,7 +1473,7 @@ nothing was built.
 
 **The command on each layers line.** `rd_replay_tool --layers` ends each draw's line with
 `, command L:I`, the list and index of the command that drew it as `--list` numbers them
-(`tools/rd_layers_tag.h`: the walk's ordinal recorded with the draw; `L:end` for a draw recorded
+(`port/render/tools/rd_layers_tag.h`: the walk's ordinal recorded with the draw; `L:end` for a draw recorded
 after the list's last command, `-` outside the lists). With the VU draw merge on, a merged run is
 drawn when the walk reaches the command after it and carries that command; under
 `ICO_RD_VU_MERGE=0` every draw carries its own.
@@ -1545,9 +1580,10 @@ then OpenGL ES): the fog alone not drawn -4.32 and -7.68 ms; list 11 not drawn -
 the fog's table sprite not drawn with the crack fill kept -0.47 and -2.45; list 11's dead last
 sprites drawn +0.15 and +2.19. The fog and list 11 cost 7 ms more there, and they are the passes
 whose untextured sprites the flat entry takes (`rd_flat_hw.c`: the fog's offset sprite, list 11's
-dims, fades and bars). On OpenGL ES that entry is off: every start's log on that back end has
-`flat: off` with its self-test failed at the first texel, list 11's pass without the depth check
-refused, and the soft fold's check failed (28 of 28 logs; Vulkan passes all in 38 of 38). The
+dims, fades and bars). In those runs the entry was off on OpenGL ES: every start's log on that
+back end had `flat: off` with its self-test failed at the first texel, list 11's pass without the
+depth check refused, and the soft fold's check failed (28 of 28 logs; Vulkan passed all in 38 of
+38). With the guard below the three pass there and the entry draws. The
 failure is the one of [the lean entries on OpenGL ES](#the-lean-entries-on-opengl-and-opengl-es):
 the self-test's reference draw by `sprite_ps` blends with the second source read as the first
 output, the entry's own draw gives the GS's arithmetic. On Vulkan the same condition is a row,
@@ -1565,8 +1601,10 @@ refused. It is an exact row, so the bench's picture check holds the game's own d
 against the baseline's by `sprite_ps`: the check answers whether the refusal is the self-test's
 reference alone (pictures equal: the game's `sprite_ps` draws are sound and the entry is too) or
 the game's draws too (pictures differ), and the row's time is the entry's price on that back end.
-Whether the entry can then be let on there by a self-test with another reference is decided from
-that result; nothing is known of its time until the phone runs it. The check can tell the two
+The row is offered only while the self-test stands refused: where the probe and the guard below
+find the device's first-pass fault and a remedy for it, the self-test passes, the entry draws, and
+the row to read is the ordinary "untextured sprites (the fog's offset, the pause dim) by sprite_ps
+(not their own entry)". The check can tell the two
 apart: on llvmpipe's OpenGL ES with the tests' fake of that fault on every `sprite_ps` draw
 (`ICO_GL_FAKE_DUAL_LOST=sprite_ps`) the self-test fails with the phone's bytes (32252B4C for
 7B5A694C) and the row's SCENE differs from the baseline's at 378,105 of 379,904 pixels on a play
@@ -1599,24 +1637,33 @@ the tail depth's own check passes its three arms, the dim without a depth among 
 "a pass without a depth" nor "a pipeline's first draw with the second source" alone explains it.
 It is the driver's; the probe below found the condition.
 
-**The probe.** Where the flat self-test runs and fails by its bytes it now draws the failed case
-three more ways and logs each (`rd_flat_hw.c` `fhProbe`; never under the tests' sabotage, never
-where a kept verdict stands):
+**The probe.** Where the flat self-test runs and fails by its bytes it draws the failed case
+four more ways and logs each, then its verdict (`rd_flat_hw.c` `fhProbe`; never under the tests'
+sabotage, never where a kept verdict stands):
 
 ```
 rd: flat: self-test probe, the twins' arm drawn first: bands 0 to 2 apart at A, B and C texels, the first texel apart T; band 0's first: sprite_ps X, the twin Y
 rd: flat: self-test probe, every band with a depth attached: the two arms the same at every texel
 rd: flat: self-test probe, each arm drawn twice, the second read: ...
+rd: flat: self-test probe, after a list of its own not waited for: ...
+rd: flat: self-test probe: the first pass's fault (it moved with the arm drawn first, and each arm drawn twice is the same): the device's, both entries' alike
+rd: flat: self-test probe: not the first pass's fault alone: the entry stays refused
 ```
 
 The first says whether the fault stays with `sprite_ps` or with the arm drawn first; the second
-whether a depth attachment (play's list 11) removes it; the third whether it is a first draw's
-alone. The OpenGL ES audit's line for a blend that reads the second source now names the
-fragment module and whether the pipeline's pass has a depth, for the first 96 forms of a run (24
-before, which ended ahead of the tail depth's and the fold's checks). The run that settles it: a
-new build's first start on OpenGL ES (the verdicts are kept per build, so later starts print
-neither). Test `rd_flat_hw_gles_probe` (llvmpipe's OpenGL ES with the fault faked on every
-`sprite_ps` draw: the three lines, each apart; about 20 s).
+whether a depth attachment (play's list 11) removes it; the third whether it is a first drawing's
+alone; the fourth whether a wait before the list is part of it (the self-test's list drawn
+straight after another list that was submitted and not waited for). The verdict is "the first
+pass's fault" where, with the twins' arm first, the same three bands are apart at the same counts
+with band 0's two values changed places, and each arm drawn twice is the same at every texel;
+only then is the guard below asked for. Any other outcome leaves the entry refused, as a fault
+that follows one module does. The OpenGL ES audit's line for a blend that reads the second
+source names the fragment module and whether the pipeline's pass has a depth, for the first 96
+forms of a run (`state audit: a dual-source blend's first draw ...`). The probe runs where the
+test runs: a build's first start on OpenGL ES, since the verdict is recorded
+([once per key](#the-five-exact-units-on-in-a-release)) and later starts take it. Test
+`rd_flat_hw_gles_probe` (llvmpipe's OpenGL ES with the second source lost in every `sprite_ps`
+draw: the four lines, each apart, and the entry refused).
 
 **The trigger, from the phone's probe.** With the twins' arm drawn first the same three bands
 were apart at the same counts and the two arms' values had changed places (`sprite_ps` 32252B4C,
@@ -1678,12 +1725,36 @@ The flat self-test asks for the guard where its probe found the device's fault: 
 1 is set and the three cases are drawn once; the first level under which they are the same
 bytes stays on (the verdict is recorded with it and asks again on later starts); with none the
 guard is off and the test is left to each arm drawn twice. The checks after it run under that
-level. Where list 11's check or the fold's check fails under it, the next level under which the
-flat cases still hold is taken and kept (`rd__flat_hw_guard_raise`) and the check runs again,
-before its own second way. No setting; a device without the fault never asks, and draws as
-before. What each level costs on the phone is not measured: the rc bench's rows "second-source
-guard level N" and "no second-source guard" price each against the level in force
-([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+level. Levels 1 and 2 change a list's first pass alone, and play's list 11 and the fold's
+passes are not their list's first; so under a guard list 11's check and the fold's check draw
+each list's passes twice from the start and judge the second, a pass placed as play's is. Where
+one of them fails, the guard is raised (`rd__flat_hw_guard_raise`) to level 3, then 4, never to
+2, each only where the flat cases still hold, and the check runs again. The raised level is
+kept under the flat check's own record key, so the next start asks for it at the flat check's
+turn; and the level in force is folded into the checks' digest (`rd__checks_digest_fold`), so
+no later unit's recorded verdict is taken under another level than the one it was reached
+under. On the phone the flat cases held under level 1, and whether a later pass without a depth
+is right there is what these two checks now say: the fold's check drawn twice without a guard
+had failed at its two smaller cases. No setting; a device without the fault never asks, and draws as
+before. No time is given here for any level: the rc bench's rows "v125: second-source guard
+level N ..." and "v125: no second-source guard ..." price each against the level in force on the
+device ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+
+**The checks' second way.** Where no level of the guard makes a check right (or the back end has
+no guard), each of the three checks that draw such a pass judges the same work drawn a second way,
+by the same bytes or the same gate; no gate is loosened:
+- the flat self-test, where its probe's verdict was the first pass's fault: the three cases with
+  each arm filled and drawn twice in its list and the second drawing read; the same at every texel
+  passes (`self-test passed: ... each arm drawn twice ...`);
+- list 11's check without the depth (`rd_tail_depth.c`): after a mismatch, its cases with each arm
+  drawn twice and the second read (`tail depth: list 11's own pass without the depth: drawn once,
+  apart at texel T of case C: ...; each arm drawn twice and the second read: the same at every
+  texel (the first pass's, not the depth's)`);
+- the softening's fold's check (`rd_soft_fold.c`): after a failure, its cases with each list's
+  passes made twice and the second read, under the same gate of 2 levels and a mean of 0.5
+  (`soft fold: start-up check drawn once: failed in case C: ...; run again with each list's passes
+  made twice and the second read`). This check keeps no record, so on such a device it runs
+  twice at every start.
 
 The tests' sabotage runs no second way and raises no level. Lines:
 
@@ -1692,6 +1763,8 @@ rhi_gl: second-source guard: level N: ...
 rd: flat: second-source guard on at level N: under it the cases drawn once are the same bytes (T texels at 3040x1440, 2366x1080 and 2x); it stays on for the run, the game's draws too
 rd: flat: second-source guard: level N does not make it right: case C is still apart (texel T)
 rd: flat: second-source guard raised from level M to level N: CHECK failed under level M (...); that check runs again
+rd: flat: second-source guard off: no level of it makes the cases drawn once the same (or the back end has none): the test is left to each arm drawn twice
+rd: flat: the back end's second-source guard asked for again at level N (the kept self-test passed under it): on
 rhi_gl: second-source guard: level N's first pass: the depth attached at ..., the pass on NAME (WxH, pass P of its list)
 rhi_gl: second-source guard, level N, a picture's mean: A passes given the scratch depth (B at their start, C at a draw, D of those after earlier draws: the pass split), E scratch passes; on NAME WxH n, ...; M scratch depths made so far
 ```

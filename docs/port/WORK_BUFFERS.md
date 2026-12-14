@@ -2412,7 +2412,15 @@ The depth keeps the bytes the last pass with it stored, which is what list 11 wo
 plan keeps those stores because the depth is read after. A list with a draw that writes the depth
 or stencil, or that is no screen prim, keeps today's pass. `ICO_RD_L11_NODEPTH=0|1|sabotage` (tests
 only; sabotage takes a list whose draws write the depth by form A, and the check's second arm draws
-another dim). The rc bench's rows draw the other way. Lines: the check's `rd: tail depth: list 11's
+another dim). Where the check's two arms are apart (not under the tests' sabotage) it first asks
+for the next level of the OpenGL back end's second-source guard, where one is in force
+(`rd__flat_hw_guard_raise`), and runs again; then it draws its cases with each arm drawn twice in
+its list and reads the second: the same at every texel, the mismatch was the list's first pass's
+on that driver and not the missing depth's, and the check passes (`rd: tail depth: list 11's own
+pass without the depth: drawn once, apart at texel T of case C: ...; each arm drawn twice and the
+second read: the same at every texel (the first pass's, not the depth's)`;
+[RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)). The
+rc bench's rows draw the other way. Lines: the check's `rd: tail depth: list 11's
 own pass without the depth: its check passed: ... | refused at texel ...`, once `rd: tail depth:
 list 11 in a pass of its own without SCENE's depth while the depth is read after it, frame F (...)`
 or `... with SCENE's depth read-only, frame F (<why>; ...)`, once a reason `rd: tail depth: list 11

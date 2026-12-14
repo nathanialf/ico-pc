@@ -115,6 +115,7 @@
 
 #include "audio_host.h"
 #include "audio_lock.h"
+#include "audio_sdl_hints.h"
 
 #define CHANNELS 2
 #define BYTES_PER_FRAME (CHANNELS * 2)
@@ -833,7 +834,7 @@ int ico_audio_sdl_open_begin(IcoAudioRender pull, const char *why)
     if (audio_up) {
         return -1; /* once a run */
     }
-    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "480");
+    ico_audio_sdl_device_hints(); /* audio_sdl_hints.h: the music's opener sets the same */
     t0 = SDL_GetTicksNS();
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         fprintf(stderr, "audio: SDL audio unavailable (%s); no sound\n", SDL_GetError());

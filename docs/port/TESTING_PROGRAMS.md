@@ -63,6 +63,14 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   five 10 s scenes (`spu2_render_crc`).
 - `spu2_test.c`: the software SPU2 and its [libsd](ARCHITECTURE.md#terms) front end: interpolation,
   ADSR, voices, the voices cut short, reverb (`spu2`).
+- `start_music_test.c`: the start-up screen's music without SDL, a thread or a disc
+  (`start_music.h`), on synthetic `.int` streams: the `adpcmFile` record read and the records
+  refused, the stereo and mono decode sector by sector, the loop seam frame for frame, a blank
+  tail and a read error, the level (25 % of full scale times Master times Music) and the gain
+  ramp, the state (the delay from the shown time, the fades, the toggle, no sound possible), the
+  game's start next (the fade out, then done for good), the cut at the release, and that
+  `host_loop.c` releases the music before `ico_audio_host_init` (`start_music`; under 0.1 s).
+  [AUDIO.md](AUDIO.md#the-start-up-screens-music).
 - `volume_test.c`: the output volume's mapping, clamp and integer scaling (`volume`).
 
 ## port/config/test, port/null/test, port/save/test
@@ -146,6 +154,13 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   index: the directory, a loose file's bytes, every member's name and row, a member's bytes,
   `ico_df_index_read_pack` against one read per member and its stop, the global index untouched
   (`df_index_disc`).
+- `early_disc_test.c`: the one mount the start-up screen's readers share
+  (`port/data/early_disc.h`) through fakes of the mount, the unmount and the game's own mount (no
+  disc, no file): the game's own mount of the disc named handed to both readers with nothing
+  mounted; named before the game's mount, the first reader mounting once and the next sharing it,
+  a reader after both gave it back still sharing it; let go once at the last release after the
+  game's mount, whichever reader is last; a failed mount tried once and NULL for both; no disc
+  named; the game mounting another disc; the run's end (`early_disc`; well under 0.1 s).
 - `iso_import_test.c`: the Android first start's copy of the chosen image over SDL memory streams
   (`iso_import`).
 - `json_test.c`: `port/data/json.h`: numbers, strings, nesting, the depth limit, malformed input
@@ -1484,6 +1499,43 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   cut at the buffer's end; the box word for word on a computer and on a phone, with the notes and
   without (no version claimed on a computer; Vulkan 1.1 or 1.0 with its maintenance1 extension on
   a phone), the report file's sentence after it (CPU only).
+- `start_screen_test.c` (ctest `start_screen`): the start-up screen's state and layout
+  (`port/platform/start_screen.h`) on the CPU: the segments by their weights (the fraction never
+  backwards, 1 only after the last segment, a skipped pipeline set, OpenGL's shaders, Android's
+  data phases, a count past its total), the bar never still while a segment works, the record
+  (the same graphics API's weights, an older file read, a cold cache's times kept apart from a
+  cached start's, a broken line refused), the draws' pace and the first draw's time, the layout at
+  4:3, 16:9, 20:9, portrait and with safe-area insets (bar, centre box, symbol box and its hit
+  rectangle, text block, picture fit), the rectangles both drawers draw, the block letters, the
+  picture's hand-over and its fade from the word, the drawn bar's floor, the symbol's source,
+  brightness and hit test, and the shown, hidden, progress and game-next events (under 0.1 s).
+  [PLATFORM.md](PLATFORM.md#the-start-up-screen).
+- `start_symbol_draw_test.c` (ctest `start_symbol_draw`, registered in `port/render`): the
+  start-up screen's speaker symbol as the renderer draws it (`start_symbol_draw.c` over
+  `port/ui/ui_prims.c`) on the CPU, its triangles caught by a stand-in `rd_overlay_prims` and
+  filled into a coverage grid: every vertex and all the lit area inside the box at several sizes
+  and places, On's arcs and Off's slash each where the other is dark, the body lit in both, the
+  grey at the level asked, the blend; nothing drawn for an empty box (under 0.1 s).
+- `start_music_host_test.c` (window build; ctest `start_music_host`, registered in `port/audio`):
+  the start-up screen's music in the program (`start_music_host.c`) over SDL's events and threads
+  with no window, audio device or disc (a fake output that plays queued frames by the clock, a
+  synthetic stream in memory): nothing before the disc is known, the delay and the fade in; a
+  click, a touch, a gamepad button and the M key taken and every other event left in SDL's queue;
+  the setting written at once; a toggle applied with the main thread blocked; the mount made once
+  and dropped at the release, both on the main thread; the release while it plays (back without
+  waiting, the 5 ms cut, the worker joined at the hidden event); the game-next fade; no worker
+  when the game's start comes before the first draw or before the disc is named; a failing open
+  and a read failing mid-stream (one stop line, no retry); the window closing while it plays
+  (about 12 s: real delays and fades).
+- `start_letters_test.c` (built in `port/ui`): the title letters' picture
+  (`port/platform/start_letters.h`) on inputs the test builds: a model file and a placement file
+  parsed (bounds, the strip's triangles, a truncated file refused, a screen node only), the CPU
+  drawing (the picture's size from the centre box, coverage, the additive look as straight alpha,
+  the view's y down), the placement (three letters at the title's screen places, in order, not
+  mirrored, the depth dividing) and the cache file's rules (`start_letters`). With a disc image,
+  `--disc <image> <slug>`: the whole read of that disc, a picture or a failure naming its step
+  (`start_letters_disc_pal`, which requires the picture, and `start_letters_disc_jpn`, `_kor`,
+  `_ntsc`, `_aug6`, `_jun26`, `_cn`; 77 without the image).
 - `count_since_test.c` (ctest `count_since`; `port/platform/count_since.cmake`): `ico_count_since`
   (`port/platform/count_since.h`): the difference while a counter runs on, the count itself when it
   started again inside the span (a renderer made again), with the report's wrapped numbers.
@@ -1846,7 +1898,8 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
 ## port/render/test
 
 The renderer's test programs have a page of their own:
-[TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md). Continued in [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md).
+[TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md). Continued in [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md) and
+[TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md).
 
 ## port/rhi/test
 
@@ -2188,6 +2241,19 @@ The graphics layer's test programs have a page of their own:
   view and last, every row the rule shows in view on a page that fits, the marks shown exactly
   while rows are out of view that way. `testGraphicsApply` checks the countdown (Back hidden: two
   rows, no window).
+- `start_lettering_test.c` (ctest `start_lettering`): the start-up screen's lines in the white
+  menu lettering (`start_lettering.h`, `menu_font.h` `UI_RIM_WHITE`) on the CPU: every lit texel
+  white, the alpha the faint-rim menu style's texel for texel, the band wider and taller than the
+  plain letters, one style for every language; every first-start line in every language table at
+  16:9, 20:9 with a camera-cut inset and 4:3, fitted inside its box of the start-up screen's
+  layout at no less than `UI_START_MIN_SCALE` of its size; the line drawer counting a line (no
+  device, well under a second).
+- `touch_disc_cache_test.c` (ctest `touch_disc_cache`): the touch buttons' kept pictures as a
+  file's bytes (`touch_disc_cache.h`) on pictures built by the test: the round trip, a copy with
+  pictures left out and a copy of none, the file's size for a disc's eight pictures, and every
+  refusal with its reason (another disc's, another version's, the texture pack option's other
+  state, a rectangle the running disc does not give the picture, and damage: a changed byte, cut
+  short, bytes added, empty, no header).
 - `strings_complete_test.c`: every language's table defines every `UiStrId`, none empty but
   `UI_STR_NONE`, each with the English entry's printf conversions; the four pack notes filled
   with each disc's serial (`ui_str_serial`); the sheet language's default and setter; the menu

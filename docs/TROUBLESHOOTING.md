@@ -83,12 +83,26 @@ makes it move slowly for a while. The game keeps working meanwhile: leave
 it open until the bar is full. Soft music from the game plays while you
 wait; the speaker at the top right turns it off or on (tap or click it, or
 press any button or the M key), as does Options > Audio > Music while the
-game prepares. The first start after an update that
-changes the graphics prepares them from nothing, because what was prepared
-for the old graphics is thrown away. An update that leaves the graphics as
-they were keeps what was prepared, and the screen shows only for a moment.
-The game keeps what it prepares now, and later starts skip this screen or
-show it only for a moment. If you close the game while it shows, the next
+game prepares. On a phone the very first start has no music and no
+speaker: they come once your disc image has been set up.
+
+What happens at the first start after an update depends on the Graphics
+API (Options > Graphics):
+
+- **Vulkan:** when the update changed the graphics, the game
+  prepares them from nothing, because what was prepared for the old
+  graphics is thrown away. An update that leaves the graphics as they were
+  keeps what was prepared.
+- **OpenGL and OpenGL ES:** the game keeps what it prepared before and
+  prepares only what the update changed, so this start is much shorter
+  than the very first one. On a Pixel 4 XL with OpenGL ES the first start
+  after an update takes about 12 seconds (about two minutes when
+  everything was prepared again), and later starts take about 6 seconds. A wait of minutes after an update
+  is normal only the first time you use OpenGL or OpenGL ES on a device,
+  or after the graphics driver itself was updated.
+
+The game keeps what it prepares, and later starts show this screen only
+for a few seconds or not at all. If you close the game while it shows, the next
 start shows it again. If the game closes by itself
 on this screen, see [The game closes by itself](#the-game-closes-by-itself).
 

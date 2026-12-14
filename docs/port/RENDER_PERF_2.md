@@ -2044,8 +2044,10 @@ other (a case at SCENE's own size, a fit or a window chosen by the steps, a tabl
 within a level): the shadow count, the glow's paste, the reduction, the motion blur's entry, the
 softening fold's gate, the constant fold, the mask, the motion blur's forms and gathers, the fog's
 depth path, the count under MSAA, the softening's AA0 by pairs and by quads, the fog fill, the
-fog's own entry, the count's window, the motion blur's axis table, the last step's dead depth and
-the glow's two passes. Every other check keeps the start's verdict: exact by construction at any
+fog's own entry, the count's window, the motion blur's axis table, the last step's dead depth,
+the glow's two passes, the shadow volumes' bounds and pairs (`rd_volume_bounds.c`,
+`rd_volume_pairs.c`) and the fog by the depth test (22 checks with the count under MSAA, 23 with
+the blend's). Every other check keeps the start's verdict: exact by construction at any
 scale, a property of the device, or off in a release. `tools/check_scene_rerun.py`
 (`scene_rerun_gate`) fails a check of the table that reads SCENE's target and is neither in that
 list nor in the gate's own list of reasons.

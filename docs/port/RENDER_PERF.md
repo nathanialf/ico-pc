@@ -1772,9 +1772,9 @@ D32F_S8 depth cleared to 0.25 in a pass of its own, the corners' Z apart, its de
 compared too where the device reads depth back. Its own rc bench row, `list 11's depth-writing and
 alpha-only full-picture sprites (the letterbox's bars) by sprite_ps (not the flat entry)`, offered
 on a frame with an action in list 11 where the entry is on, keeps the second form on `sprite_ps`
-(the kept reason `a depth-writing or part-mask form kept on sprite_ps (the bench's variant)`). In
-a release candidate the tail's dead depth (`rd_tail_depth.c`, on there) can turn the bars' Z write
-off as dead, so the bars are then the first form and the row prices the As 0 sprite alone.
+(the kept reason `a depth-writing or part-mask form kept on sprite_ps (the bench's variant)`).
+Where the tail's dead depth is on (`rd_tail_depth.c`, on in every build behind its self-test) it
+can turn the bars' Z write off as dead, so the bars are then the first form and the row prices the As 0 sprite alone.
 
 **Switch and lines.** `RD_FLAT_HW_DEFAULT` 1, every device and backend where the module is made,
 off on the loss ladder's rung (`ICO_LOSS_ROW`); the tests' `ICO_RD_FLAT_HW=0`, `1` and `sabotage`
@@ -1790,10 +1790,18 @@ window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite
 <dump>: stats: flat hw on (self-test passed: ...): 3 untextured screen draws by sprite_flat_ps of 3, 2 of them with a Z write or a part mask; the run: 3 of 3
 ```
 
-Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab`, `rd_flat_hw_sabotage` and `rd_flat_hw_row` (the rc
-bench's row of the entry over a refused self-test:
-[RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap))
-([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+The self-test's verdict is kept between starts
+([once per key](RENDER_PERF_4.md#the-five-exact-units-on-in-a-release)). Where it runs and fails
+by its bytes, its probe says whether the failure is the device's (a command list's first pass
+without a depth blending by the first output, found on the Adreno 640's OpenGL ES) or an entry's;
+for the device's it asks the OpenGL back end for its second-source guard, takes the lowest level
+under which the cases drawn once are the same bytes and passes, or, with no level, passes by each
+arm drawn twice; otherwise the entry stays refused
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)).
+
+Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab`, `rd_flat_hw_sabotage`, `rd_flat_hw_row` (the rc
+bench's row of the entry over a refused self-test), `rd_flat_hw_gles_probe` and
+`rd_first_pass_gles` ([TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md)).
 
 ## The glow's mask by its own entry
 
@@ -2473,6 +2481,12 @@ bench's row `the softening applied in the reduction (priced: within two levels)`
 where it is on). Tests: `rd_soft_fold` (the map, the lerp, the gate, the plan on recorded frames),
 `rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`, `rd_soft_fold_gl`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+A failed check (not the tests' sabotage) first asks for the next level of the OpenGL back end's
+second-source guard where one is in force, then runs once more with each list's passes made twice
+and the second read, under the same gate (`rd: soft fold: start-up check drawn once: failed in
+case ...; run again ...`;
+[RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)).
 
 ## The crack fill's early test by gathers
 

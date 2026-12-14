@@ -964,7 +964,9 @@ and dither; its level and the letters' are `UI_MENU_WHITE_LEVEL` (255) and its s
 rim's (`UI_MENU_WHITE_WEIGHT` = `UI_MENU_FAINT_WEIGHT`, 16 of 64): at full strength a white band
 fills the letters' counters and the gaps between them, and a line at the start-up screen's size
 reads as a white bar (seen on the shader's CPU reference, `sheet_ref.c`). One style for every
-language, its own page set (class 3, pages named `ui menu text white`), drawn only by the
+language, its own page set (class 3, pages named `ui menu text white`; held in a file static of
+its own at `menu_font.c`'s end, `s_mfWhite`, reached through `mfPage`, so `s_mf`, which Android
+save states point into, keeps its size and layout), drawn only by the
 start-up screen's line drawer (`port/ui/start_lettering.c`, [PLATFORM.md](PLATFORM.md)). Its
 pages are freed by the first draw of another style once no frame can name them (`freeIdleWhite`,
 logged once: `ui: menu text: the start-up screen's white lettering freed (1 page, 0 left)`), so they

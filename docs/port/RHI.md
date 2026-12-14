@@ -2125,6 +2125,41 @@ the viewport and scissor to its area, clamped to the smallest attachment as on t
 again, so the blits between passes (a resolve, the present) never meet a closed one. Viewports are
 `glViewportIndexedf` and `glDepthRangef`, scissors `glScissor`, unflipped (clip control).
 
+**The second-source guard** (`rhi.h` `int rhi_guard_dual_no_depth(int level)`; `gl_cmd.c`; the
+other backends return 0 and change nothing). For a driver that blends a pass without a depth
+attachment by the first output where the blend's factors name the second (`GL_SRC1_COLOR` and its
+kin). Established on one device, the Adreno 640's OpenGL ES driver, by the renderer's flat
+self-test's probe ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)):
+a command list's first render pass, where it has no depth attachment, blends so, whichever module
+draws and whether or not the list before was waited for; the same pass with a depth attached
+blends right. A later pass without a depth was wrong there too in one check at two sizes, for a
+reason not known. The level is 0 at `rhi_init`. The renderer sets it, never a setting: its flat
+self-test, where the probe found that fault, tries the levels from 1 and keeps the lowest under
+which its cases are the same bytes, and a later check that still fails raises it
+(`rd_flat_hw.c`). The levels, cheapest first:
+
+| level | what `gl_cmd.c` does |
+|---|---|
+| 1 | before a list's first pass, where that pass has no depth and its colours are single-sampled 2D textures, a 16 x 16 framebuffer of the backend's own (RGBA8 and `GL_DEPTH_COMPONENT16`) is bound, cleared and invalidated, so the real pass is not the list's first |
+| 2 | such a first pass takes a scratch depth (`GL_DEPTH_COMPONENT16`, the colour's size) at its start: never cleared, invalidated at the pass's start and end, so a tile-based GPU neither loads nor stores it |
+| 3 | every pass without a depth that draws with a second-source blend takes that depth: at the first such draw of the first such pass on a colour target (the framebuffer changes inside the pass there, counted as a split where draws came before), and at the pass's start for that target's later passes without a depth (`GlTexture.guardSeen`) |
+| 4 | level 3 with a D32F depth, cleared at its attachment |
+
+No pipeline of such a pass has a depth format, so nothing tests or writes the scratch depth, and
+on a driver without the fault the picture is the same bytes at every level. A scratch depth is
+kept per colour size, the `GL_GUARD_MAX` (4) most recently used; a change of level frees them
+(another level's are another format). Once a level was ever asked for, the backend counts the
+passes without a depth that drew by the second source (`RhiStats.dualNoDepthPasses`, whatever the
+level since, 0 too), which the rc bench's guard rows read. Lines: `rhi_gl: second-source guard:
+level N: ...` (or `off`) at each change of level; `rhi_gl: second-source guard: level N's first
+pass: the depth attached at the pass's start|at the pass's first draw|at a draw after earlier draws
+of the pass, the pass on NAME (WxH, pass P of its list)` once a level (levels 2 to 4); and, every 10 s in which the guard did anything, `rhi_gl: second-source guard, level N,
+a picture's mean: A passes given the scratch depth (B at their start, C at a draw, D of those
+after earlier draws: the pass split), E scratch passes; on NAME WxH n, ...; M scratch depths made
+so far` (up to `GL_GUARD_NAMES`, 8, targets named, ` and others` past them). The tests' fake of
+the fault is `ICO_GL_FAKE_FIRST_PASS_DUAL` (below); test `rd_first_pass_gles`
+([TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md)).
+
 **Barriers and copies.** OpenGL orders rendering, clears, copies and texture fetches within its
 context itself, so `rhi_cmd_barrier` has no layouts to change; a texture leaving or entering
 `RHI_STATE_STORAGE` (image loads and stores) takes one `glMemoryBarrier(GL_ALL_BARRIER_BITS)` per

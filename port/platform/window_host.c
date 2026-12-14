@@ -5602,7 +5602,8 @@ void ico_window_close(void)
     /* SDL's own SIGINT and SIGTERM handlers back in place, so SDL_Quit
        restores the defaults as it always did (exit_bus.h) */
     ico_exit_quit_unwatch_signals();
-    window_sdl_end(ico_audio_sdl_open_left()); /* audio_host.h */
+    /* audio_host.h; start_music_host.h: the music's worker left running */
+    window_sdl_end(ico_audio_sdl_open_left() || start_music_host_left());
 }
 
 /* The shortcuts pressed in this pump's input step (port/input/shortcuts.h;

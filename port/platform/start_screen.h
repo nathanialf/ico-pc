@@ -251,9 +251,10 @@ typedef enum StartEvent {
     START_EVENT_SHOWN = 1,
     START_EVENT_HIDDEN = 2,
     START_EVENT_GAME_NEXT = 3,
-    /* a segment's progress or end (start_screen_progress, _end): the main
-       thread is between two pieces of the start's work (the music writes
-       its setting there, between the draws) */
+    /* a segment's begin, progress, data phase or end (start_screen_begin,
+       _progress, _data_phase, _end): the start is between two pieces of
+       its work (the music, on the main thread, takes in a disc named,
+       starts its worker and writes its setting there, never in a draw) */
     START_EVENT_PROGRESS = 4
 } StartEvent;
 
