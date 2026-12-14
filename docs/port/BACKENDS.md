@@ -797,6 +797,10 @@ OpenGL 4.3 gave the backend is there as an extension (`s_gl42Needs`, `gl_device.
 | `GL_ARB_clip_control` | the clip origin and depth range (needed below 4.5 on any context) |
 | `GL_ARB_buffer_storage` | persistent buffers (needed below 4.4 on any context) |
 
+A 4.3 context without `GL_ARB_buffer_storage` is taken with a replacement
+([OpenGL 4.3 without buffer storage](#opengl-43-without-buffer-storage)); the 4.2 table above
+still requires it.
+
 Optional on 4.2: `GL_ARB_stencil_texturing` (core in 4.3; crocus lacks it): without it
 `RhiLimits.stencilView` is false and the shadow count takes the seven draws. Compute shaders are
 not listed: the backend dispatches none (`computeStores` false). The loader's entry points keep
@@ -841,6 +845,68 @@ its extension)`, each one, the first 8), and the version check still runs to nam
 `ICO_GL_EXPECT_CONTEXT=4.2` (tests only, [TESTING.md](TESTING.md)) ends the process with exit
 code 3 unless the context made is OpenGL 4.2 reached after the 4.3 request was refused (`=4.3`:
 a 4.3 context at the first request), so a test held to a 4.2 driver fails instead of skipping.
+
+## OpenGL 4.3 without buffer storage
+
+`GL_ARB_buffer_storage` (core in 4.4) gives the backend its persistently mapped upload and
+read-back buffers. A 4.3 context that does not list it is not refused (a 4.2 context still
+is, by its table: [OpenGL 4.2](#opengl-42)): the start takes the
+buffers' CPU copies, the replacement OpenGL ES takes without `GL_EXT_buffer_storage`
+(`gl_check_version` calls `gl_es_fall_start(GL_ES_FALL_BUFFER_COPIES)`; [OpenGL ES](#opengl-es),
+Replacements, "buffer storage": the same code, the same bytes), and the null binding's buffer is
+made with `glBufferData`. The lines, with `OpenGL` where the ES profile says `OpenGL ES`:
+
+```
+rhi_gl: OpenGL replacement: buffer storage: no GL_ARB_buffer_storage, so no persistently mapped buffers: each upload and read-back buffer keeps a copy in memory, ...
+rhi_gl: OpenGL replacement ran: the first written range sent from a buffer's copy: <n> bytes of a buffer of <size>
+```
+
+`GL_ARB_clip_control` (core in 4.5) stays required below 4.5, as on OpenGL ES (its replacement was
+measured and not taken); a context without it is refused with `rhi_gl: OpenGL 4.3 context:
+refused: the driver lacks GL_ARB_clip_control (...)` and the failed-start box says `the graphics
+driver offers OpenGL 4.3 without an addition the game needs there (clip control; the log names
+it)`.
+
+The driver this is for is Mesa's virgl in a virtual machine whose host renders with OpenGL ES, as
+ChromeOS's Linux development environment does ([ChromeOS](#chromeos)).
+
+Tests (llvmpipe held to 4.3 with `MESA_GL_VERSION_OVERRIDE=4.3`, since its own 4.5 has the storage
+in core, and the extension hidden from the backend's list with `ICO_GL_FAKE_NO_EXT`; each must
+print the `ran` line, none skips): `rhi_gl_gl43_buffer_copies` (every RHI cell),
+`rhi_gl_gl43_no_clip_control` (the refusal and its line, exit 77) and
+`rd_layout_gl43_buffer_copies`, `rd_interp_gl43_buffer_copies`, `rd_fog_gl43_buffer_copies`
+(`port/render/rd_gl43.cmake`; the twins' own picture checks against the same references).
+
+## ChromeOS
+
+The Linux x86-64 package runs in ChromeOS's Linux development environment: a Debian system in a
+virtual machine (crosvm), its windows through the Wayland proxy sommelier (X11 programs through
+Xwayland), its graphics through virtio-gpu and virglrenderer. Not run on a Chromebook by anyone;
+what follows is read from the platform's sources, each named.
+
+| Need | What the environment offers | Source |
+|---|---|---|
+| glibc 2.39 at most (`tools/package_linux.sh` `glibc_floor`; the binaries' newest symbols are 2.38's) | Debian 13 (glibc 2.41) where Linux was first set up on ChromeOS 147 or later, which installs the container-less image built from `trixie`; an older container stays Debian 12 (2.36) or 11 (2.31), where neither `ico_pc` nor `libSDL3.so.0` loads | [ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news), `vm_tools/baguette_image/src/build.sh` in [platform2](https://chromium.googlesource.com/chromiumos/platform2/), [packages.debian.org](https://packages.debian.org/trixie/libc6) |
+| Vulkan, else OpenGL | No Vulkan documented for this environment (Venus is given to the virtual machine only under a board's `crosvm-vulkan` build flag; Google names the Steam-capable Chromebooks). Automatic goes on to OpenGL as on any Linux PC ([the order](#the-window-and-the-order-the-backends-are-tried-in)) | `vm_tools/concierge/termina_vm.cc` in platform2, [Venus on ChromeOS](https://chromeos.dev/en/posts/improving-vulkan-availability-with-venus) |
+| OpenGL 4.3 core, or 4.2 with its extensions | The host renderer is OpenGL ES (crosvm's `gles` defaults to true; only the Steam environment turns it off), where virglrenderer raises the guest's GLSL level to 4.30 when the host has tessellation, geometry shaders, `gpu_shader5`, separate shader objects and compute, and never higher: OpenGL 4.3 core at most, OpenGL ES 3.2 | `vrend_fill_caps_glsl_version` in `src/vrend/vrend_renderer.c` of [virglrenderer](https://chromium.googlesource.com/chromiumos/third_party/virglrenderer/), `devices/src/virtio/gpu/parameters.rs` of [crosvm](https://chromium.googlesource.com/crosvm/crosvm/), `vm_tools/concierge/vm_builder.cc` in platform2 |
+| `GL_ARB_clip_control` | From the host's `GL_EXT_clip_control` | the `clip_control` row of virglrenderer's feature table |
+| `GL_ARB_buffer_storage` | From the host's `GL_EXT_buffer_storage`, only when the host can map the buffers into the guest (a Mesa Intel or AMD host, no external blobs, and a guest kernel with coherent blob resources); else absent: the CPU copies above | `VIRGL_CAP_ARB_BUFFER_STORAGE` in `vrend_renderer.c`, `PIPE_CAP_BUFFER_MAP_PERSISTENT_COHERENT` in Mesa's `src/gallium/drivers/virgl/virgl_screen.c` |
+| Dual-source blending (optional) | From the host's `GL_EXT_blend_func_extended`; without it `GL_MAX_DUAL_SOURCE_DRAW_BUFFERS` is 0 and the renderer takes its path without it | the `dual_src_blend` row, `max_dual_source_render_targets` |
+| Program binaries (optional, the program cache) | One format where Mesa's disk cache is on, which virgl creates | `st_extensions.c`, `virgl_screen.c` in Mesa |
+| A window | Xwayland with glamor where the virtual machine has a render node; sommelier maps X11 full screen to the Wayland call and offers relative pointer and pointer constraints | `cros-sommelier/sommelier-x@.service` in [cros-container-guest-tools](https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/), `vm_tools/sommelier/sommelier.cc` |
+| Sound through PipeWire or PulseAudio | PipeWire with its PulseAudio server in a new install; PulseAudio in older containers | `vm_tools/baguette_image/src/setup_in_guest.sh`, `cros-pipe-config` |
+| Controllers | sommelier's gamepad bridge is a build option that is off by default; otherwise a USB device shared to Linux in ChromeOS's settings. Bluetooth is not passed on | `vm_tools/sommelier/meson_options.txt`, `gaming.md`, the [containers FAQ](https://www.chromium.org/chromium-os/developer-library/guides/containers/containers-and-vms/) |
+| The AppImage's FUSE library | Not installed (no `libfuse2`; Debian 13 has only `libfuse2t64`, not in the image's list): the tar.gz is the package for ChromeOS | `cros-guest-tools/BUILD`, `setup_in_guest.sh` |
+| Memory: a 40 MB arena pinned at `ICO_ARENA_PIN_BASE`, an 80 MB fiber pool reserved without commit (`arena.h`, `fiber.h`) | The virtual machine gets the host's memory less 1 GB on a 4 GB or larger Chromebook, with a balloon | `vm_tools/concierge/vm_util.cc` |
+| Processors: no count assumed (the pipeline builds use one thread less than the count, at least one: `vkr_pipe_threads_for`; `ico_thread_cpu_count`) | As many virtual processors as the host has online | `vm_tools/concierge/service.cc` |
+
+Automatic never starts OpenGL ES there either: a Chromebook whose OpenGL the game refuses is
+left with the failed-start box, and the player's `backend = "opengles"` in `ico-pc.ini`
+(`docs/CHROMEOS.md` says so).
+
+The Android package is `arm64-v8a` only and does not install on an x86-64 Chromebook; Google's
+guidance is that 64-bit ARM code is not translated on every Chromebook
+([device support](https://developer.android.com/topic/arc/device-support)).
 
 ## When no backend starts
 

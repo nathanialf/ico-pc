@@ -1168,6 +1168,13 @@ computer to sleep. If the computer still goes to sleep while you play with a
 controller, send the log with your report (it says which display system the
 game uses).
 
+## Chromebook
+
+The game runs in ChromeOS's Linux development environment, from the
+`-linux.tar.gz` download. Setting it up, the Linux version it needs, the
+graphics, controllers and what to send us are in
+[Playing on a Chromebook](CHROMEOS.md).
+
 ## Steam Deck
 
 1. In Desktop Mode, put the AppImage in a folder of its own in your home

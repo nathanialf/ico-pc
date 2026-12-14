@@ -5,6 +5,7 @@
 - Button pictures for the Wii Classic Controller Pro, by MesaBlack, in Options > Controls > Button pictures. Pick it by hand; the game cannot tell it from the Wii Classic Controller.
 - A new look for the pause menu's statistics: no dark box, the menu's own lettering, names dim and values bright.
 - The frame rate counter (Options > Display) has the menus' dark outline, so it stays readable over light parts of the picture.
+- Chromebooks: a guide for playing the Linux version in ChromeOS's Linux development environment (docs/CHROMEOS.md). Nobody has run it on a Chromebook yet, and its speed there has not been measured.
 
 ## Fixed
 
@@ -19,3 +20,4 @@
 - The Dreamcast pictures show its shoulder buttons as C, Z, L and R, and its D button on Select (pictures by MesaBlack).
 - The Ouya pictures show its shoulder buttons, triggers and stick presses as the Xbox controller's (pictures by MesaBlack).
 - Android save states made with v0.12.4 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- OpenGL: the game starts on a graphics driver that offers OpenGL 4.3 without persistent buffers, as a Chromebook's Linux environment can, instead of refusing to start; and when a driver lacks another addition the game needs, the message names it.
