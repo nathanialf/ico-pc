@@ -31,10 +31,15 @@ libvulkan1 mesa-vulkan-drivers"
 # the OpenGL tests run on the CPU OpenGL driver; libgles2 (libGLESv2.so.2,
 # which SDL loads for an OpenGL ES context through EGL): the OpenGL ES
 # tests run on it too; the GL headers build SDL with GLX and EGL.
+# Wayland (issue 244): SDL's Wayland video backend is built on both
+# architectures (tools/fetch_deps.sh stops without it): its headers,
+# wayland-scanner (libwayland-bin, which libwayland-dev brings) and
+# libdecor's. KMSDRM (libdrm-dev, libgbm-dev) is arm64's alone.
+wayland="libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev"
 case $kind in
-x64) pkgs="build-essential gcc-14 curl xz-utils python3 python3-venv $x11" ;;
+x64) pkgs="build-essential gcc-14 curl xz-utils python3 python3-venv $x11 $wayland" ;;
 arm64) pkgs="build-essential gcc-14 g++ git ccache curl xz-utils python3 python3-venv $x11 \
-libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libdrm-dev libgbm-dev" ;;
+$wayland libdrm-dev libgbm-dev" ;;
 android) pkgs="build-essential curl xz-utils python3 python3-venv" ;;
 *)
     echo "usage: $0 <x64|arm64|android> [--list]" >&2

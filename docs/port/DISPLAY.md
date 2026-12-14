@@ -18,6 +18,7 @@ are [RHI.md](RHI.md).
 | `port/platform/window_pictures.h`, `window_pictures.c` | F12, the bug report's picture, photo mode's captures |
 | `port/platform/upscale_pictures.h`, `upscale_pictures.c`, `upscale_pictures_arm.c` | F12's and the bug-report row's upscaler pictures: the request, the line naming them, the zip under its cap ([FSR 3.1 upscaling](#fsr-31-upscaling), "The upscaler's pictures") |
 | `port/platform/window_video.h`, `window_video.c` | window mode requests (windowed, borderless over the display, fullscreen at the desktop's mode) and their readback |
+| `port/platform/video_start.h`, `video_start.c` | starting SDL's video system: the driver asked for by name, the Linux x86-64 order, the second try and the failed start's sentence ([BACKENDS.md](BACKENDS.md#the-video-driver)) |
 | `port/platform/pace_policy.h`, `pace_policy.c` | the pacing decisions, free of SDL: slow presents, the gap, the vsync lock, the display's intervals, Auto resolution |
 | `port/platform/present_fallback.h`, `present_fallback.c` | the FIFO fallback's decision and lines, free of SDL ([The FIFO fallback](#the-fifo-fallback)) |
 | `port/platform/window_present_fallback.h`, `window_present_fallback.c` | the window's side of the FIFO fallback: the gate, the switch, the lines |
@@ -50,7 +51,7 @@ are [RHI.md](RHI.md).
 | `port/render/rd_fsr1.c`, `port/render/rd_fsr1.h`, `port/shaders/fsr1.hlsl`, `port/third_party/fsr1/` | Upscaling: FSR 1.0, AMD's EASU and RCAS at the present ([FSR 1.0 upscaling](#fsr-10-upscaling)) |
 | `port/render/rd_tone.c`, `port/render/rd_tone.h`, `port/shaders/tone.hlsli` | the colour adjustment (Options > Picture's Gamma, Picture brightness, Contrast, Saturation; [Presentation](#presentation)) |
 | `port/platform/fps_counter.h`, `fps_counter.c` | the Frame rate counter's presents per second, free of SDL and rd ([UI.md](UI.md#the-frame-rate-counter)) |
-| `port/platform/test/` | `fps_counter_test.c`, `pace_loop_test.c`, `pace_policy_test.c`, `present_fallback_test.c`, `display_rate_test.c`, `settle_size_test.c`, `present_hist_test.c`, `perf_block_test.c`, `window_video_test.c`, `hotkeys_test.c` |
+| `port/platform/test/` | `fps_counter_test.c`, `pace_loop_test.c`, `pace_policy_test.c`, `present_fallback_test.c`, `display_rate_test.c`, `settle_size_test.c`, `present_hist_test.c`, `perf_block_test.c`, `window_video_test.c`, `video_start_test.c`, `hotkeys_test.c` |
 
 ## The native frame
 
@@ -412,6 +413,11 @@ output (`port/platform/window_host.c` (`ico_window_pump`, `toggle_fullscreen`)).
 fullscreen state is read back from SDL, not the option, since the window manager can refuse a
 request (`port/platform/window_video.h`; `port/platform/window_host.c` (`window_fullscreen_event`)).
 A lost device shows one message box and ends the session (`device_lost_quit`).
+
+**The video driver.** SDL's video system is started by `ico_video_start`
+(`port/platform/video_start.c`): the driver asked for by name, the Linux x86-64 order, the second
+try and what each driver-dependent part of the window does on Wayland are in
+[BACKENDS.md](BACKENDS.md#the-video-driver).
 
 ### The window's size at start
 
@@ -2780,6 +2786,7 @@ one's pixels: for a measurement, not for play.
 | `port/platform/test/present_fallback_test.c` | the FIFO fallback's decision over the stock driver's blocks (the third within 30 s switches, never a second time), blocks too far apart or too short, Turnip's driver text, `[dev] present_fallback=off`, the window's gate (`ico_present_fallback_gate`: Qualcomm's own yes, Mali, PowerVR, NVIDIA and AMD other, Mesa and Turnip, vsync on, not mailbox, not Vulkan and fifo no, off kept), FIFO from the start on Qualcomm's own driver (auto on Android yes; off, fifo, vsync on, Mesa or Turnip text, other vendors, any other platform no), the lines word for word |
 | `port/platform/test/perf_block_test.c` | a block's sums and maxima, the replays over the threshold, the longest-phase text, a reset |
 | `port/platform/test/window_video_test.c` | the window mode requests and their readback on SDL's offscreen driver (77 without one): fullscreen at the desktop's size, Borderless, Windowed back at 960 x 720; Fullscreen through `ico_window_video_mode` holds the desktop's mode (its size and refresh rate) or, where the driver takes none, no mode, and `ico_window_video_desktop_mode` returns which. Whether the display goes exclusive and the swapchain's `VK_EXT_full_screen_exclusive` request are the window system's and a Windows driver's: no test here sees them (lavapipe has no such extension) |
+| `port/platform/test/video_start_test.c` | SDL's video start on its dummy driver, one process a case: a driver asked for by name that the library does not hold (by `SDL_VIDEODRIVER`, `SDL_VIDEO_DRIVER` and the hint; SDL's own init is shown to fail there first) opens the display on the second try with the request gone from the environment and the hint; a name that starts is taken as asked and left alone; both tries failing gives the box's sentence and no video; the build's order is gone through in its order, is not left behind as a request, yields to a name asked for and has its own second try; a window is made after a second try and two starts need two ends; the sentence word for word |
 | `port/platform/test/hotkeys_test.c` | F11, F12, the stats period, F12's file names |
 | `port/render/test/rd_present_test.c` | the display options from a config (an old file's `window_size` ignored and kept as written), the wide camera at 16:9, `rd__apply_display`'s scales, `rd__present_box`, and presented pictures on a Vulkan device |
 | `port/render/test/rd_interp_test.c` | blending two synthetic frames: the ends, half way, the snaps, ordinals, grids, meshes, particles, shadows, the present clock |
@@ -2789,7 +2796,8 @@ one's pixels: for a measurement, not for play.
 | `port/render/test/rd_replay_tool_prerotate.cmake` | the turned present's twin (`ICO_VK_FAKE_TRANSFORM=90`, `180`, `270`) read back turned back is the identity present byte for byte: rd_pixel's dump plain, wide (1280x720), with the overlay test pattern and under the CRT filter, and the fixtures of `port/render/test/fixtures/lists/prerotate.txt` at 640x480 and 2400x1080; each turned run must name its twin |
 
 The ctest names are the file names without `_test`: `pace_loop`, `pace_policy`, `perf_block`,
-`window_video`, `hotkeys` (`port/platform/CMakeLists.txt`), `rd_present`, `rd_interp`, `rd_crt`,
+`window_video`, `hotkeys`, and `video_start_<case>` for the ten cases of `video_start_test.c`
+(`port/platform/CMakeLists.txt`), `rd_present`, `rd_interp`, `rd_crt`,
 `rd_boot_present`, `rd_replay_tool_prerotate` (`port/render/CMakeLists.txt`), `rhi_vk_present_mode`
 (`port/rhi/CMakeLists.txt`).
 A pacing change runs ([BUILDING.md](../BUILDING.md#building-a-few-targets)):

@@ -1258,6 +1258,29 @@ function(_ico_window_video_test)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_video_test)
 
+# SDL's video start with its second try (video_start.c, issue 244): a video
+# driver asked for by name that does not start (SDL_VIDEODRIVER, SDL_VIDEO_DRIVER
+# or the hint naming a driver the library does not hold) does not end the
+# start. One process a case (SDL reads the environment once), each on SDL's
+# dummy or offscreen driver, which need no display; under a second each.
+function(_ico_video_start_test)
+    if(NOT TARGET SDL3::SDL3-shared)
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    add_executable(video_start_test "${_dir}/test/video_start_test.c" "${_dir}/video_start.c")
+    target_compile_options(video_start_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(video_start_test PRIVATE SDL3::SDL3-shared)
+    ico_copy_sdl3_dll(video_start_test)
+    if(ICO_RUN_TESTS)
+        foreach(_case text env_old env_new hint asked_ok both_fail order order_retry
+                      order_yields window)
+            add_test(NAME video_start_${_case} COMMAND video_start_test ${_case})
+        endforeach()
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_video_start_test)
+
 # backend_switch_window: the window build's Options > Graphics > Apply,
 # Vulkan (lavapipe) -> OpenGL (llvmpipe) -> Vulkan through
 # ico_window_switch_backend and ico_window_reopen, on SDL's offscreen

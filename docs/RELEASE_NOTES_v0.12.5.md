@@ -21,3 +21,4 @@
 - The Ouya pictures show its shoulder buttons, triggers and stick presses as the Xbox controller's (pictures by MesaBlack).
 - Android save states made with v0.12.4 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - OpenGL: the game starts on a graphics driver that offers OpenGL 4.3 without persistent buffers, as a Chromebook's Linux environment can, instead of refusing to start; and when a driver lacks another addition the game needs, the message names it.
+- Linux: the game now starts on desktops that ask programs to use Wayland by name (the SDL_VIDEODRIVER setting); before, it stopped with "Could not open the game window". It can run as a Wayland program there, and when the window system that was asked for cannot be opened it tries the other one. With nothing asked for, it uses X11 as before, or Wayland when there is no X11.
