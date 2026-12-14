@@ -983,6 +983,11 @@ or linked in ([BUILDING.md](../BUILDING.md#toolchains-toolsfetch_toolchainsh)).
 source; none of it was run on a Wayland desktop from this repository's hosts, which have no
 compositor (the tests run on SDL's dummy and offscreen drivers).
 
+A player whose environment lists both names with Wayland first (`SDL_VIDEODRIVER=wayland,x11`, a
+common setting) is on this unconfirmed path too: the library before this one had no Wayland
+driver, so that request ended on X11, and it now ends on Wayland. The troubleshooting guide tells
+such a player how to keep X11.
+
 | place | on Wayland | standing |
 | --- | --- | --- |
 | Borderless (`window_video.c` (`on_wayland`, `ico_window_video_mode`, `ico_window_video_refit`)) | a frameless maximised window: a client cannot place its window | handled in code; a compositor's answer to maximise without a frame is the desktop's to show (`window: borderless on Wayland: maximised without a frame`, then the `window: mode` line) |
