@@ -3617,7 +3617,8 @@ static const int kStatLabel[STAT_LINES] = {
 static int buildStats(void)
 {
     int last = -1;
-    s_statBack = -1; /* no panel behind the lines */
+    s_statBack = -1;  /* no panel behind the lines */
+    (void)s_statBack; /* kept: a state's layout names it */
     for (int i = 0; i < STAT_LINES; i++) {
         const int y = STATS_Y + i * STATS_PITCH;
         s_statLabel[i] =
