@@ -84,15 +84,21 @@ first ([where it is](#where-your-files-are)).
 1. The first time the game opens, and the first time after you install a
    new version, the start-up screen shows the game's title letters in the
    middle (drawn from your disc; the plain word **ICO** until the disc has
-   been set up) and a thin bar along the bottom while the game gets its
-   graphics ready. On some
-   phones this takes a few minutes. The same bar goes on through the steps
-   below and fills once for the whole start; it never goes back. Leave the
-   game open until it is done. After such an update the game
-   starts this from nothing: what was prepared for the old graphics is
-   thrown away; an update that leaves the graphics as they were keeps it.
-   Later starts skip it or show it only for a moment. If you
-   close the game during it, the next start shows it again.
+   been set up, so on the very first start) and a thin bar along the bottom
+   while the game gets its graphics ready. On some phones this takes a few
+   minutes. The same bar goes on through the steps below and fills once for
+   the whole start; it never goes back. Leave the game open until it is
+   done. Once your disc has been set up, soft music from the game plays
+   while you wait: tap the speaker at the top right to turn it off or on
+   (or press any button on a controller). The game remembers your choice,
+   and **Options > Audio > Music while the game prepares** changes it too.
+   After an update, with Vulkan the game starts this from nothing when the
+   update changed the graphics: what was prepared for the old graphics is
+   thrown away. With OpenGL ES it prepares only what the update changed and
+   keeps the rest, so the first start after an update is much shorter than
+   the very first one. An update that leaves the graphics as they were
+   keeps everything. Later starts show the screen only for a few seconds.
+   If you close the game during it, the next start shows it again.
 2. The game opens your phone's file picker, and the screen behind it says
    **Choose your ICO disc image** and **A .iso, .chd or .bin file** (any of
    the seven discs above). Find your disc image and tap it. The picker shows
@@ -109,8 +115,8 @@ first ([where it is](#where-your-files-are)).
 4. Then it says **Checking the disc image** (this includes the few seconds
    the phone takes to finish writing the copy), then **Preparing the
    game**.
-5. On every start the screen then shows **ICO** and the bar alone while
-   the game starts. A few seconds of black can follow it, until the game's
+5. On every start the screen then shows the title letters (or **ICO**)
+   and the bar alone while the game starts. A few seconds of black can follow it, until the game's
    own logo appears. The first time the title screen is up, the game also
    makes the recent-apps icon from it; the title holds still for about half
    a second.
@@ -258,6 +264,11 @@ you swipe to turn the camera) on the rest of the upper right. They are about
 the same real size on every phone and tablet (smaller when the screen is too
 short for the chosen Touch size) and never cover each other. They fade away
 when you stop touching the screen and come back when you touch it.
+The buttons keep their pictures while a room or a menu loads, and from the
+second start on they show them from the moment the game opens. On the first
+start after you install or update the game they show the buttons' names
+(such as L1) until the title screen is up, and with a texture pack that
+replaces those pictures they show the names during loads.
 **Options > Controls > Touch screen** has **Touch size** and **Touch
 opacity** to make them bigger or smaller and more or less see-through, and
 **Edit layout** to move, resize, hide or switch them off yourself, for each

@@ -4,7 +4,9 @@ The renderer's test programs, one entry each: what it checks and its ctest names
 `port/render/test` section of [TESTING_PROGRAMS.md](TESTING_PROGRAMS.md) in a file of its own (the
 repo keeps every file under 256 KiB); the entries read as that page's do
 ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)). The framework, labels, shards and
-the render gates are [TESTING.md](TESTING.md)'s.
+the render gates are [TESTING.md](TESTING.md)'s. Continued in
+[TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md) and
+[TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md).
 
 
 The tests whose pictures or counts are golden or are about something other than the region rule
@@ -2350,8 +2352,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the member's rule broken alone refuses it; fewer than 4 members no run; the rows' names, taps
   and depth words ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced)).
 - `rd_try_rows_test.c` (`rd_try_rows`, CPU): the rc bench's experiment rows (`rd_try_rows.h`):
-  the rows' names (under 96 bytes, distinct, beginning "tryrev:", "v124:" or "v125:", priced, the fog by the
-  depth test's pair exact and the only exact rows); with no row in force no scene factor, the aura
+  the rows' names (under 96 bytes, distinct, beginning "tryrev:", "v124:" or "v125:", priced, or exact and saying so: the fog by the
+  depth test's pair, the flat entry's row over a refused self-test and the second-source guard's
+  four levels, seven in all; "no second-source guard" a priced bound); with no row in force no scene factor, the aura
   row off and the fade not taken; the fog's flat tint's test (list 4 under the fog's effect, an
   untextured full-frame sprite; another list, effect, texturing, primitive or space refused) and no
   tint skipped without its row or a replay; the one-draw passes' rule (the pass's first draw under
@@ -2363,7 +2366,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   list 1's larger mesh and a skinned command not taken; none without blending), the blended
   second pass's rule (split 2 with its blend on taken out, the rest in order) and nothing taken
   or skipped outside a replay's list 2, the frame rate counter's rows offered only with a drawer
-  and counted only under their row.
+  and counted only under their row; the flat entry's row over a refused self-test not offered
+  where no self-test failed, in force by the switch (the entry still off without a refusal), its
+  draws counted under it; the second-source guard's rows not offered without a guard in force.
 - `rd_l0_price_test.c` (`rd_l0_price`, CPU): the rc bench's list 0 price rows (`rd_l0_price.h`):
   the rows' names (under 96 bytes, distinct, beginning "list 0", priced) and their DrawCB words
   (0 to 3, the words `vu_pixel_price` reads); the price entry of every fragment slot (the lean

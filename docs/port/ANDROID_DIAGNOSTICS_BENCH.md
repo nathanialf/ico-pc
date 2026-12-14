@@ -411,7 +411,32 @@ split's (above).
 
 **The next experiment rows** (the same files): priced rows of the adreno family alone, run only
 where `ROWS` names them (`ROWS=v125`: every name begins "v125:", offered first then; or a part of
-a name). Bounds: none changes a default. "lists 1 and 2 not drawn (a bound, priced: the picture
+a name). The names as the code has them (`rd_try_rows.c` `k_names`), which the bench's lines and
+its CSV carry whole:
+
+```
+v125: lists 1 and 2 not drawn (a bound, priced: the picture changes)
+v125: list 2's blended second passes not drawn (a bound, priced)
+v125: list 2's largest blended draw not drawn (a bound, priced)
+v125: the frame rate counter drawn plain (priced)
+v125: the frame rate counter drawn with the menu outline (priced)
+v125: untextured sprites by sprite_flat_ps where its self-test refused it (exact)
+v125: no second-source guard (a bound, priced: the picture differs on a device with the fault)
+v125: second-source guard level 1, a scratch pass first (exact)
+v125: second-source guard level 2, a list's first pass (exact)
+v125: second-source guard level 3, every such pass (exact)
+v125: second-source guard level 4, D32F cleared (exact)
+```
+
+A part of a name in `ROWS` takes the rows that hold it, with `_` for a space: `ROWS=v125` all
+eleven that the frame and the device offer, `ROWS=frame_rate_counter` the counter's two,
+`ROWS=second-source_guard` the guard's five, `ROWS=self-test_refused` the flat entry's one. The
+bench's switch enum keeps a block of 32 numbers for the experiment rows (`rd_bench.h`
+`RD_BENCH_S_TR0` to `RD_BENCH_S_TR_LAST`; `rd_bench_test` holds the 25 rows to it); the numbers
+are the program's own, and a row is named in the CSV and by `ROWS`, never numbered. Below, each
+name is quoted without its "v125: ".
+
+The first five are bounds or prices: none changes a default. "lists 1 and 2 not drawn (a bound, priced: the picture
 changes)", offered where list 1 or 2 has actions: both lists knocked out by the bench, pinned like
 every list knock-out (the commands passed over at the walk, every plan the baseline's); the
 removed count says what it left out. "list 2's blended second passes not drawn (a bound, priced)",
@@ -456,7 +481,10 @@ baseline is the level in force, so each row's difference is that level against t
 start-up checks chose; "no guard" is the bound of what any remedy can give back, and its picture
 is the faulty one (the picture check is not held to it). The level rows are held to the picture:
 a remedy that does not hold in the scene is flagged there. Never offered on a device without
-the fault.
+the fault. Each adds to the replaced count the passes without a depth that drew by the second
+source since the replay before (`RhiStats.dualNoDepthPasses`, which the OpenGL back end counts
+once the guard was ever asked for), and logs once `rd: try rows: <row>: N passes without a depth
+drawn by the second source since the replay before (replay R, reported once)`.
 
 "untextured sprites by sprite_flat_ps where its self-test refused it (exact)"
 (`ROWS=self-test_refused`; `port/render/rd_flat_hw.c`;
@@ -465,7 +493,7 @@ offered where list 4 or 11 has a draw and the flat entry's start-up self-test ra
 its bytes (the Pixel 4 XL's OpenGL ES; never where it passed or did not run). While it is in
 force the entry `sprite_flat_ps` draws the untextured screen draws (the fog's offset sprite, the
 pause menu's dim, the fades and bars) that `sprite_ps` draws for the baseline; outside the row
-the entry stays refused. The one exact row of these: the bench's picture check compares its
+the entry stays refused. An exact row: the bench's picture check compares its
 pictures with the baseline's, so the line says both what the entry costs there and whether its
 picture is the baseline's. It adds 1 to the replaced count for each draw by the entry and logs
 once `rd: try rows: <row>: an untextured screen draw by sprite_flat_ps at command C (replay R,

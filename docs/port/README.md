@@ -73,6 +73,7 @@ In reading order.
 | [TESTING_PROGRAMS_RHI.md](TESTING_PROGRAMS_RHI.md) | The graphics layer's test programs (the port/rhi/test section in its own file). |
 | [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md) | The renderer's test programs (the port/render/test section in its own file). |
 | [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md) | The renderer's test programs, continued (the store plan to the glow light entries). |
+| [TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md) | The renderer's test programs, continued (the untextured screen draws' entry, the second-source guard, the layers word, the start-up screen's present). |
 | [DIVERGENCES.md](DIVERGENCES.md) | Every known way the port's behaviour or output differs from the PS2 game. |
 | [UNUSED_CONTENT_AUDIT.md](UNUSED_CONTENT_AUDIT.md) | What each retail disc holds that the game never reaches, generated from the images: one section per disc. |
 

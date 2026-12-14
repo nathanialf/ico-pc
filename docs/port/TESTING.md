@@ -572,7 +572,7 @@ has their defaults; the registrations are in `port/*/CMakeLists.txt`):
 
 - `ICO_DISC_IMAGE`, the PAL image. Without it `vfs_disc`, `archive_disc`, `appearance_disc`,
   `fmv_fields`, `gsb_cull_stage`, `gsb_cull_sweep.*`, `texpack_disc`, `texpack_export_disc`, `df_index_disc`,
-  `menu_look`, `menu_text`, `gallery`,
+  `menu_look`, `menu_text`, `gallery`, `start_letters_disc_pal`,
   `content_table_chains`, `unused_content_audit` and the headless game runs below skip; `sndn2`, `fmv`, `shadow_spawn` and
   `rd_mesh` run only their synthetic part, and `tables_loader` reads the base ELF instead.
 - `ICO_DISC_IMAGE_KOR`, the Korean image (`baserom/Ico_KOR.iso`). Without it `vfs_disc_kor`,
@@ -586,6 +586,10 @@ has their defaults; the registrations are in `port/*/CMakeLists.txt`):
   North American, August 2001, June 2001 and Asian images, `baserom/Ico_USA.iso`, `Ico_AUG6.iso`,
   `Ico_JUN26.iso`, `Ico_CN.iso`): only `unused_content_audit_ntsc`, `_aug6`, `_jun26` and `_cn` use
   them here, and skip without them.
+- Each of the six images above besides the PAL one also runs `start_letters_disc_<disc>` (`jpn`,
+  `kor`, `ntsc`, `aug6`, `jun26`, `cn`): the start-up screen's title letters read from that disc, a
+  picture or a failure that names its step (the PAL one must give the picture); each skips without
+  its image.
 - `ICO_BASE_ELF`, the PAL base ELF: with pyelftools, `tables_loader` and `tables_manifest` are
   built from it (`port/data/CMakeLists.txt`); `gallery` reads its tables.
 - `ICO_BASE_ELF_JPN` and `ICO_DISC_IMAGE_JPN`, the Japanese base ELF and image (defaults
@@ -1345,6 +1349,12 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
   when the pictures of a dump may differ between the backends.
 - A port site that names a layout, menu row, story flag, stage or pad bit: `region_literals_check`
   (the number goes through `port/core/region.h`, or into the allow list with each disc's number).
+- The start-up screen (`port/platform/start_screen.c`, its drawers, the letters, the music, the
+  first-start lines): `start_screen`, `start_screen_present`, `start_symbol_draw`, `start_letters`
+  (and `start_letters_disc_<disc>` with the images), `start_lettering`, `early_disc`, `start_music`
+  and, in a window build, `start_music_host`; `rd_start_frame` when the frame the renderer is made
+  at changes ([PLATFORM.md](PLATFORM.md#the-start-up-screen),
+  [AUDIO.md](AUDIO.md#the-start-up-screens-music)).
 - A change to these documents: `docs_check`.
 - A change to a test list, a test script or a test's registration: `test_paths_check` (no path outside
   the repository) and `cmake_policy_check` (a new `-P` script's first line); to a fixture, its manifest or its tools: `rd_fixture_format`, `rd_fixtures_check`,

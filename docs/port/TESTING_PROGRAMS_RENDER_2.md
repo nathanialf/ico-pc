@@ -4,7 +4,9 @@ The renderer's test programs, one entry each, continued from
 [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md) (the repo keeps every file under 256 KiB):
 the store plan, the pass cuts, the late pass, the lamps, the glow and shadow families and the pacing
 tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read as that page's do
-([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
+([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)). Continued in
+[TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md) (the untextured screen draws' entry's
+tests, the second-source guard, the layers word).
 
 - `rd_store_plan_test.c` (`rd_store_plan`, lavapipe, 77 without a device): the store plan's keep
   (`rd_store_plan.c`, [WORK_BUFFERS.md](WORK_BUFFERS.md#the-store-plan)) at Enhanced 16:9 2x: after
@@ -367,24 +369,6 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   Enhanced window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the same
   bytes, the same draws and passes, arm 1 on with every composite draw by `sprite_reduce_ps` (each
   pass of the pair without dual-source blending); the path ran (`soft_hw_seen`, `soft_hw_taken`);
-  `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
-  refuses (`failed at texel`), arm 1 off with the same bytes.
-- `rd_flat_hw_test.c` (`rd_flat_hw`; `rd_flat_hw.cmake`): an untextured screen draw by its own
-  entry's pure parts: the key's form taken (a LERP blend, none, a depth neither tested nor written,
-  the two-pass blend's colour and alpha passes), the second form (a Z write under Z ALWAYS, any
-  colour mask) and each field that refuses either (another depth test, the alpha test, ...); a textured DrawCB
-  and each held flag refused, the run-time words free; the twin; the start-up set's twins (the
-  blended and the unblended key with a stand-in module, the blended key's pair and the unblended
-  key's pass without dual-source blending, none for another key); the note (a textured draw not
-  seen, an untextured one kept for want of the module, off on the loss ladder's rung, by the
-  switch's 0 and by the bench's force; the second form by the bench's variant, the first not), the
-  unnoted bind untouched; `ICO_RD_FLAT_HW`'s words, every reason's text.
-- `rd_flat_hw_ab.cmake` (`rd_flat_hw_ab`, `rd_flat_hw_sabotage`; `rd_flat_hw.cmake`): the paused
-  fixtures of `test/fixtures/lists/flat_hw.txt`, `ICO_RD_FLAT_HW=0` against `=1`, at the Pixel 4
-  XL's Enhanced window, Original 1x, Enhanced 2x, without dual-source blending and with the fades
-  fold off (`nofold`: the letterbox's bars drawn with their Z write): every PNG the same bytes, the
-  same draws and passes, arm 1 on with at least one untextured draw by `sprite_flat_ps` and none
-  more than seen; the path ran (`flat_hw_seen`, `flat_hw_taken`, at `nofold` `flat_hw_ext`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
 - `rd_mask_spec_test.c` (`rd_mask_spec`; `rd_mask_spec.cmake`): the glow's mask by its own
@@ -1898,7 +1882,11 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   its state, the baseline's mask the lists whole again, and `rd_bench_variants` without a device
   (the baseline, the six lists, the parts in order with the shadow chain's count, level and
   composite rows, no switch); the rows' marks (`rd_bench_variant_marks`: a list's, list 0's and
-  list 3's knock-outs pinned, an effect's not, every knock-out leaving work out, the families) and
+  list 3's knock-outs pinned, an effect's not, every knock-out leaving work out, the families; the try rows' switch numbers
+  within their block, `RD_BENCH_S_TR0` to `RD_BENCH_S_TR_LAST`, 32 wide; the "v125:" rows of the
+  adreno family alone, lists 1 and 2's knock-out pinned, the three list rows leaving work out,
+  the frame rate counter's, the flat entry's and the second-source guard's five not, the guard's
+  levels held to the picture and "no second-source guard" priced) and
   the pinned form (`rd_bench_pin_skips`: list 0's alpha-tested draws put back in the frame and
   marked, `rd_bench_skip.h`'s walk test true at exactly those until cleared).
 - `rd_bench_ab.cmake` (`rd_bench_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1` on lavapipe over
