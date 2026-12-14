@@ -1673,6 +1673,17 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
     const char *last =
         ico_auto_last_resort(ICO_LINUX_DESKTOP_BUILD, backendExplicit,
                              window_have_backend("opengles"), s_autoGlesTried, failedName);
+    /* a compile thread the OpenGL start left inside the driver holds the
+       desktop library, and SDL would give OpenGL ES that library's context
+       (gl_switch_rule.h, the Apply switch's refusal): not tried then */
+    const char *held = last != NULL
+                           ? ico_gl_switch_refusal(last, failedName, rhi_left_in_driver(NULL, NULL))
+                           : NULL;
+    if (held != NULL) {
+        fprintf(stderr, "window: Automatic: OpenGL ES is not tried after %s: %s\n", failed, held);
+        s_autoGlesTried = true;
+        last = NULL;
+    }
     if (last != NULL) {
         s_autoGlesTried = true;
         if (window_fallback_take(last, failedName, failed, backendExplicit, retry, blendExplicit,
