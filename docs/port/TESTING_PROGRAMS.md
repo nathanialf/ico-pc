@@ -1887,6 +1887,10 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   `name+0xoffset (build ID ...)`, an address outside every library's code, the stack scan with the
   program's range skipped and its limit, each library named once; then the system's table
   (Linux, Android: `dl_iterate_phdr` finds the C library's `memcpy` and the program) (`diag_libs`).
+- `video_start_test.c` (ctest `video_start_<case>`, ten cases, each its own process on SDL's dummy
+  driver; under a second together): SDL's video start with its second try (`video_start.c`): a
+  driver asked for by name that the library does not hold does not end the start
+  ([BACKENDS.md](BACKENDS.md#the-video-driver)).
 - `window_video_test.c`: fullscreen and mode requests on SDL's offscreen driver (`window_video`),
   Fullscreen holding the desktop's mode (its size and refresh rate) or no mode where the driver
   takes none, as `ico_window_video_desktop_mode` returns. The swapchain's

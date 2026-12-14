@@ -811,6 +811,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
         target_compile_definitions(ico_pc PRIVATE ICO_GLES_PROBE_OFF=1)
     endif()
     target_sources(ico_pc PRIVATE port/platform/window_host.c port/platform/window_switch.c
+                                  port/platform/video_start.c
                                   port/platform/window_gles.c
                                   port/platform/window_gfx_restart.c
                                   port/platform/window_gles_probe.c

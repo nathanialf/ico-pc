@@ -156,6 +156,7 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 #include "rhi.h"
 #include "rhi_start_note.h" /* the backends' reasons in the failed-start box */
 #include "start_box.h"      /* that box's text */
+#include "video_start.h"    /* SDL's video with a second try (issue 244) */
 #include "modelpack.h"      /* model packs */
 #include "settings.h"       /* port/ui: Display > Model pack's "None installed" */
 #include "texpack.h"        /* PCSX2 texture packs */
@@ -760,7 +761,7 @@ static int pick_iso_sdl(char *out, size_t size)
     SDL_Event ev;
     int quit = 0;
 
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!ico_video_start("ico_pc")) {
         fprintf(stderr, "ico_pc: no file dialog: %s\n", SDL_GetError());
         return -1;
     }
@@ -1161,7 +1162,7 @@ static StartScreen progressScreen;
 
 static void progress_ui_open(void)
 {
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!ico_video_start("ico_pc")) {
         fprintf(stderr, "ico_pc: no progress window: %s\n", SDL_GetError());
         return;
     }
@@ -1925,7 +1926,11 @@ static int open_window(void)
         const char *rep;
 
         ico_host_log_flush();
-        rep = ico_diag_write_report("the graphics could not start");
+        /* no display at all (video_start.h): no graphics backend was tried */
+        const char *const noDisplay = ico_video_start_failure();
+
+        rep = ico_diag_write_report(noDisplay[0] ? "no display could be opened"
+                                                 : "the graphics could not start");
         if (rep != NULL) {
             snprintf(more, sizeof(more),
                      "\n\nTo report it, attach the newest file in logs that starts with report- "
@@ -1940,7 +1945,12 @@ static int open_window(void)
 #ifdef ICO_ANDROID_UI
         ico_start_box_text(box, sizeof(box), true, notes, more);
 #else
-        ico_start_box_text(box, sizeof(box), false, notes, more);
+        if (noDisplay[0]) {
+            /* not "update your graphics driver": the display never opened */
+            ico_start_box_display_text(box, sizeof(box), noDisplay, more);
+        } else {
+            ico_start_box_text(box, sizeof(box), false, notes, more);
+        }
 #endif
         ico_host_fatal(log_file(), "%s", box);
     }

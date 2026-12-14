@@ -21,6 +21,15 @@
       "texts": [{"file": "tools/toolchain/deps/sdl3/linux-arm64/wayland-protocols/NOTICES.txt"}]
     },
     {
+      "name": "Wayland protocol definitions (SDL3's Wayland support)",
+      "version": "the 24 files in SDL 3.4.18's wayland-protocols/, unmodified",
+      "licence": "MIT, and for text-input-unstable-v3 the historical permission notice; each file's notice below",
+      "used_for": "the code generated from them is part of libSDL3.so.0, for running under a Wayland desktop",
+      "platforms": ["linux"],
+      "arch": ["x64"],
+      "texts": [{"file": "tools/toolchain/deps/sdl3/linux-x64/wayland-protocols/NOTICES.txt"}]
+    },
+    {
       "name": "AppImage runtime (type2-runtime), with the libraries linked into it: musl libc, libfuse, squashfuse, libzstd, zlib, mimalloc",
       "version": "release 20251108 (commit dd6cebedcbddde9c82f89b011e8e1d40b6e43868), unmodified; source at https://github.com/AppImage/type2-runtime; linked: libfuse 3.15.0 (with the runtime's patches/libfuse/mount.c.diff), squashfuse 0.5.2, and Alpine 3.21's musl 1.2.5, Zstandard 1.5.6, zlib 1.3.1 and mimalloc 2.1.7",
       "licence": "MIT (the runtime); the statically linked libraries: musl libc MIT, libfuse LGPL-2.1, squashfuse BSD-2-Clause, libzstd BSD-3-Clause, zlib zlib, mimalloc MIT",
