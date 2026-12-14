@@ -191,6 +191,25 @@ for n in libpipewire-0.3.so.0 libpulse.so.0 libasound.so.2; do
         fail "libSDL3.so.0 has no $n backend: run tools/fetch_deps.sh (rebuilds SDL3 with the audio backends)"
 done
 
+# the video backends: X11 and Wayland, each loaded by soname at run time like the audio ones. A
+# library without the Wayland backend opens no window on a desktop whose environment asks SDL for
+# wayland by name (issue 244), and one that links a backend makes its library a dependency of the
+# package: libSDL3.so.0 itself needs libc and libm alone.
+for n in libX11.so.6 libwayland-client.so.0 libwayland-egl.so.1 libwayland-cursor.so.0 libxkbcommon.so.0 xdg_wm_base; do
+    grep -aqF "$n" "$stage/libSDL3.so.0" ||
+        fail "libSDL3.so.0 has no $n (the X11 and Wayland video backends): run tools/fetch_deps.sh (rebuilds SDL3 with both)"
+done
+sdl_needed="$(readelf -d "$stage/libSDL3.so.0" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+echo "package_linux: NEEDED ($stage/libSDL3.so.0): $sdl_needed" >>"$log"
+for n in $sdl_needed; do
+    case "$n" in
+        libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|"$ldso") ;;
+        *) fail "libSDL3.so.0 needs $n: a backend was linked instead of loaded at run time (tools/fetch_deps.sh)" ;;
+    esac
+done
+[[ -f "$root/tools/toolchain/deps/sdl3/linux-$arch/wayland-protocols/NOTICES.txt" ]] ||
+    fail "no Wayland protocol notices beside SDL3 (deps/sdl3/linux-$arch/wayland-protocols/NOTICES.txt): run tools/fetch_deps.sh"
+
 # licences: the program's (LICENSE, MIT) and every third-party component's
 # notice (NOTICES.txt, tools/gen_notices.py from tools/notices/manifest.json);
 # THIRD_PARTY.md says where each comes from

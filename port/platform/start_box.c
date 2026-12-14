@@ -27,3 +27,20 @@ size_t ico_start_box_text(char *out, size_t cap, bool phone, const char *notes, 
     }
     return (size_t)n < cap ? (size_t)n : cap - 1;
 }
+
+size_t ico_start_box_display_text(char *out, size_t cap, const char *why, const char *more)
+{
+    if (!out || cap == 0) {
+        return 0;
+    }
+    const int n = snprintf(out, cap,
+                           "Could not open the game window.\n%s.\nThe game found no desktop to "
+                           "show its window on. If SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on "
+                           "your system, remove it and try again; the log says why.%s",
+                           why && why[0] ? why : "No display could be opened", more ? more : "");
+    if (n < 0) {
+        out[0] = '\0';
+        return 0;
+    }
+    return (size_t)n < cap ? (size_t)n : cap - 1;
+}

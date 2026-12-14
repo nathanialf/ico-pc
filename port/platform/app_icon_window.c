@@ -5,9 +5,10 @@
  * copy in the user folder is decoded with the texture packs' loader and
  * handed to SDL as the window's icon.  SDL_SetWindowIcon copies the pixels,
  * so the decoded image is freed here.  On X11 it sets _NET_WM_ICON, on
- * Windows the window's big and small icons; the Wayland build of SDL 3.4
- * has no xdg-toplevel-icon support, so a Wayland session shows the
- * applications-menu entry's icon or none.
+ * Windows the window's big and small icons; on Wayland SDL 3.4 sets it
+ * through xdg_toplevel_icon_v1 where the compositor has that protocol,
+ * and a session without it shows the applications-menu entry's icon or
+ * none.
  */
 #include "app_icon_window.h"
 

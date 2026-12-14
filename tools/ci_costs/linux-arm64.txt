@@ -1787,6 +1787,16 @@ vfs_disc_jpn_chd 0.01
 vfs_disc_jpn_cue 0.01
 vfs_disc_kor 0.00
 vfs_synthetic 0.03
+video_start_asked_ok 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_both_fail 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_env_new 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_env_old 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_hint 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_order 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_order_retry 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_order_yields 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_text 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
+video_start_window 0.01  # estimate: SDL's dummy driver, no display, 0.00 s on the build host (not this suite's CI time)
 vmstat_read 0.00
 voice_bank 0.00
 volume 0.00

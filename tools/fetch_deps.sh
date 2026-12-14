@@ -14,14 +14,15 @@
 #                          time through it, so no import library is needed
 #   deps/sdl3/linux-x64/   SDL3 (zlib) built from the release source tarball
 #                          with the pinned CMake and the host gcc, installed
-#                          as a CMake package (lib/cmake/SDL3); X11 video and
-#                          ALSA (and PulseAudio when the host has libpulse)
-#                          audio backends, D-Bus and the X11 screensaver
-#                          extension (the desktop's sleep inhibit), all
-#                          loaded with dlopen
+#                          as a CMake package (lib/cmake/SDL3); X11 and
+#                          Wayland video (issue 244: a desktop that asks
+#                          for Wayland by name), ALSA, PulseAudio and
+#                          PipeWire audio backends, D-Bus and the X11
+#                          screensaver extension (the desktop's sleep
+#                          inhibit), all loaded with dlopen
 #   deps/sdl3/linux-arm64/ the same on an arm64 (aarch64) host, with the
-#                          Wayland and KMSDRM video backends as well (the
-#                          handhelds run a Wayland compositor or none)
+#                          KMSDRM video backend as well (the handhelds run
+#                          a Wayland compositor or none)
 #   deps/sdl3/mingw/       SDL's own mingw development release: its
 #                          x86_64-w64-mingw32 prefix
 #   deps/appimage/<arch>/  appimagetool (MIT), unpacked, and the AppImage
@@ -73,6 +74,9 @@
 #   LIBMPEG2_TAG, LIBMPEG2_COMMIT, LIBMPEG2_TAR_SHA256
 #   LIBCHDR_TAG, LIBCHDR_COMMIT, LIBCHDR_TAR_SHA256, ZSTD_LICENSE_SHA256
 #   FFX_TAG, FFX_COMMIT, FFX_TAR_SHA256, GLSLANG_TAG, GLSLANG_COMMIT, GLSLANG_TAR_SHA256
+#   SDL3_LINUX_DIR   where the Linux SDL3 is installed instead of
+#                    deps/sdl3/linux-<arch> (a trial build beside the one in
+#                    use; -DSDL3_DIR=<dir>/lib/cmake/SDL3 builds against it)
 #   SKIP_SDL3_LINUX=1, SKIP_SDL3_MINGW=1, SKIP_VALIDATION_LAYER=1, SKIP_DXC=1, SKIP_SPIRV_CROSS=1,
 #   SKIP_LIBMPEG2=1, SKIP_LIBCHDR=1, SKIP_NOTO_JP=1, SKIP_NOTO_KR=1, SKIP_NOTO_TC=1,
 #   SKIP_ARIMO=1, SKIP_APPIMAGE=1, SKIP_FFX=1
@@ -95,7 +99,11 @@ fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/tools/toolchain/deps"
 mkdir -p "$DEST"
-TMP="$(mktemp -d "$DEST/.fetch.XXXXXX")"
+# ".fetch-", not ".fetch.": SDL's CMake takes a library whose path holds
+# ".a" for a static one (sdlchecks.cmake FindLibraryAndSONAME) and then links
+# it instead of loading it at run time, which a random name starting with
+# "a" after a dot made of every library unpacked under this directory.
+TMP="$(mktemp -d "$DEST/.fetch-XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 # fetch and stamped
@@ -182,23 +190,28 @@ SDL3_BASE="https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VE
 # and no root; the X11 backend builds against the host's libX11/libxcb
 # headers, the others are probed by SDL's CMake and left out when their
 # headers are missing. SDL loads its video and audio backends with dlopen, so
-# the library runs on hosts with more or fewer of them. On arm64 the Wayland
-# and KMSDRM backends are required too: the build host needs their headers
-# and wayland-scanner (docs/BUILDING.md, "Linux arm64").
-SDL3_LINUX="$DEST/sdl3/linux-$ICO_HOST_ARCH"
+# the library runs on hosts with more or fewer of them. The Wayland backend
+# is required on both architectures (issue 244: SDL takes no other driver
+# when the desktop's environment asks for wayland by name, so a library
+# without it opens no window there); its headers and wayland-scanner are the
+# host's, else pinned Debian packages unpacked for this build (below). On
+# arm64 the KMSDRM backend is required too: the build host needs its headers
+# (docs/BUILDING.md, "Linux arm64").
+SDL3_LINUX="${SDL3_LINUX_DIR:-$DEST/sdl3/linux-$ICO_HOST_ARCH}"
 # "+audio3": the build with the ALSA, PulseAudio and PipeWire backends; a
 # tree stamped by an older run of this script (X11 only, or ALSA alone) is
-# rebuilt. "+wayland+kmsdrm": the arm64 build's video backends;
+# rebuilt. "+wayland": the Wayland video backend (and "+kmsdrm" on arm64);
 # "+wlnotices": the Wayland protocols' notices are copied beside it.
 # "+dbus+xss": D-Bus and the X11 screensaver extension, how SDL keeps the
 # desktop from locking or sleeping while the game runs (issue 86). "+gl":
 # OpenGL contexts through GLX and EGL, for the OpenGL renderer (issue 126;
 # without the GL headers SDL's X11 driver says "SDL not configured with
 # OpenGL/GLX support" and its offscreen driver makes no context).
-SDL3_LINUX_ID="SDL3-${SDL3_VERSION}+audio3$(by_arch "" "+wayland+kmsdrm+wlnotices")+dbus+xss+gl"
-SDL3_LINUX_VIDEO=()
+SDL3_LINUX_ID="SDL3-${SDL3_VERSION}+audio3$(by_arch "+wayland+wlnotices" "+wayland+kmsdrm+wlnotices")+dbus+xss+gl"
+SDL3_LINUX_VIDEO=(-DSDL_X11=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON
+    -DSDL_WAYLAND_LIBDECOR=ON -DSDL_WAYLAND_LIBDECOR_SHARED=ON)
 if [[ "$ICO_HOST_ARCH" == "arm64" ]]; then
-    SDL3_LINUX_VIDEO=(-DSDL_X11=ON -DSDL_WAYLAND=ON -DSDL_KMSDRM=ON)
+    SDL3_LINUX_VIDEO+=(-DSDL_KMSDRM=ON)
 fi
 CMAKE_BIN="${ICO_CMAKE:-}"
 if [[ -z "$CMAKE_BIN" ]]; then
@@ -352,6 +365,48 @@ else
         declare -n GL_DEBS="GL_DEBS_$DEB_ARCH"
         unpack_debs "$X11DEV" "${GL_DEBS[@]}"
     fi
+    # Wayland: SDL builds its Wayland backend only when pkg-config finds
+    # wayland-client, wayland-egl, wayland-cursor, egl and xkbcommon and the
+    # wayland-scanner program runs (sdlchecks.cmake CheckWayland), with
+    # libdecor-0 for the window's frame on desktops that draw none (GNOME),
+    # and loads every one of those libraries by soname at run time, so the
+    # package gains no dependency and the library still runs on a host
+    # without Wayland. A host without the headers (no root on the build
+    # host) takes Debian 13's packages: the headers and pkg-config files
+    # (libwayland-dev, libxkbcommon-dev, libdecor-0-dev; egl.pc is
+    # libegl-dev's, above), wayland-scanner (libwayland-bin; it needs the
+    # host's libexpat and libxml2) and the runtime libraries a stock host
+    # lacks, so the lib*.so links resolve and SDL records their sonames
+    # (libwayland-cursor0, libwayland-egl1, libdecor-0-0; libwayland-client0
+    # and libxkbcommon0 are the host's). Nothing links against them and
+    # none is shipped. The SHA-256s are the trixie main/binary-amd64 and
+    # main/binary-arm64 Packages indexes' (their InRelease signature checked
+    # with the Debian archive keyring, 2026-12-14).
+    wl_scanner=()
+    if ! [[ -f /usr/include/wayland-client.h && -f /usr/include/xkbcommon/xkbcommon.h &&
+        -f /usr/include/libdecor-0/libdecor.h ]] || ! command -v wayland-scanner >/dev/null 2>&1; then
+        WAYLAND_DEBS_amd64=(
+            "pool/main/w/wayland/libwayland-dev_1.23.1-3_amd64.deb 66055b7df9a6c4b15fe0b52a42a76680bb4d0f4d1083800e7cd7ba26e59e68ed"
+            "pool/main/w/wayland/libwayland-bin_1.23.1-3_amd64.deb 9360776a0e973ae3cfb601aa6baa72b855f69109532ec06d5acb727ccc4e003b"
+            "pool/main/w/wayland/libwayland-cursor0_1.23.1-3_amd64.deb 26fccae2b1228744de0cad6c688550b8d13cd4e8d4ccf0cfdae015634ece673f"
+            "pool/main/w/wayland/libwayland-egl1_1.23.1-3_amd64.deb 7c5c3429028b39b9432792db08cb218c43891df439ebc648b83ebee676a80ec5"
+            "pool/main/libx/libxkbcommon/libxkbcommon-dev_1.7.0-2_amd64.deb b62327152ae59bec442c0d7ae893520a3a3a2381100c83332e4a3497157ce5ec"
+            "pool/main/libd/libdecor-0/libdecor-0-dev_0.2.2-2_amd64.deb f02b9409ff31d546beb5bf2f2eddbc432ed051696a632c82dc9e4ba76c9e60c4"
+            "pool/main/libd/libdecor-0/libdecor-0-0_0.2.2-2_amd64.deb e4f228a9d4a38af23fab00f8e20219790b567e2e1f7804b3a215a26294350f82"
+        )
+        WAYLAND_DEBS_arm64=(
+            "pool/main/w/wayland/libwayland-dev_1.23.1-3_arm64.deb 0f93e9f114479730d172c244289b983959159d22c1eeb954bead49a4e6072af2"
+            "pool/main/w/wayland/libwayland-bin_1.23.1-3_arm64.deb fefa3c28220df0ea600456fd2300e248391f046c66934f134d17d3208cb8233d"
+            "pool/main/w/wayland/libwayland-cursor0_1.23.1-3_arm64.deb 824c1ca46458530a670bfd003f1c083e66e395e1800c294a22af38641ccdc11a"
+            "pool/main/w/wayland/libwayland-egl1_1.23.1-3_arm64.deb fe01fb2f3c5d5b54784563d9826fa505fab61dc30333d71343352bddd3812b18"
+            "pool/main/libx/libxkbcommon/libxkbcommon-dev_1.7.0-2_arm64.deb 12bb0dda37d0314d0a1f3f3ba88a0efbdd5a1ac1cb78c9feb42fce04aa7b7dec"
+            "pool/main/libd/libdecor-0/libdecor-0-dev_0.2.2-2_arm64.deb b01155fd7a2367a594e734d8419ad11eacc7f984c30cb6df6ddc81ba3bc00f42"
+            "pool/main/libd/libdecor-0/libdecor-0-0_0.2.2-2_arm64.deb 34c0db59390767ef7b1cb5594f78f142b0673a5e7788e068cdd323f9c16f9207"
+        )
+        declare -n WAYLAND_DEBS="WAYLAND_DEBS_$DEB_ARCH"
+        unpack_debs "$X11DEV" "${WAYLAND_DEBS[@]}"
+        wl_scanner=(-DWAYLAND_SCANNER="$X11DEV/usr/bin/wayland-scanner")
+    fi
     pkgconf=()
     if ! command -v pkg-config >/dev/null 2>&1; then
         PKGCONF_DEBS_amd64=(
@@ -380,13 +435,21 @@ PKGCONF
     # The audio libraries' files get the same treatment (libpipewire-0.3.pc
     # requires libspa-0.2.pc, so all three are needed): SDL's CheckPulseAudio
     # and CheckPipewire ask pkg-config for libpulse and libpipewire-0.3.
-    for pc in dbus-1 libpulse libpipewire-0.3 libspa-0.2; do
+    # And the Wayland backend's (wayland-client.pc's libffi and libdecor's
+    # wayland-client are Requires.private: nothing links against either).
+    for pc in dbus-1 libpulse libpipewire-0.3 libspa-0.2 \
+        wayland-client wayland-egl wayland-cursor xkbcommon libdecor-0 egl; do
         if [[ -f "$X11DEV/usr/lib/$DEB_MULTIARCH/pkgconfig/$pc.pc" ]]; then
             sed -e "s|^prefix=.*|prefix=$X11DEV/usr|" -e '/^Requires.private:/d' \
                 "$X11DEV/usr/lib/$DEB_MULTIARCH/pkgconfig/$pc.pc" >"$X11DEV/pkgconfig/$pc.pc"
         fi
     done
     mkdir -p "$X11DEV/usr/include" "$X11DEV/usr/lib/$DEB_MULTIARCH"
+    # The unpacked headers are searched last (-idirafter), as /usr/include
+    # is: SDL generates its own wayland-client-protocol.h from the protocol
+    # files it ships (newer than Debian 13's libwayland-dev: it uses
+    # WL_KEYBOARD_KEY_STATE_REPEATED) and puts it ahead of the system's; a
+    # plain -I for the unpacked tree would put the older header first.
     gen=()
     if command -v ninja >/dev/null 2>&1 || [[ -x "$ROOT/.venv/bin/ninja" ]]; then
         gen=(-G Ninja)
@@ -395,10 +458,10 @@ PKGCONF
     rm -rf "$SDL3_LINUX"
     PKG_CONFIG_PATH="$X11DEV/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
         "$CMAKE_BIN" -S "$TMP/SDL3-${SDL3_VERSION}" -B "$TMP/sdl3-build" "${gen[@]}" \
-        "${pkgconf[@]}" \
+        "${pkgconf[@]}" "${wl_scanner[@]}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=gcc \
-        -DCMAKE_C_FLAGS="-I$X11DEV/usr/include -I$X11DEV/usr/lib/$DEB_MULTIARCH/dbus-1.0/include" \
+        -DCMAKE_C_FLAGS="-idirafter $X11DEV/usr/include -I$X11DEV/usr/lib/$DEB_MULTIARCH/dbus-1.0/include" \
         -DCMAKE_INCLUDE_PATH="$X11DEV/usr/include" \
         -DCMAKE_LIBRARY_PATH="$X11DEV/usr/lib/$DEB_MULTIARCH" \
         -DCMAKE_INSTALL_PREFIX="$SDL3_LINUX" \
@@ -424,17 +487,39 @@ PKGCONF
             exit 1
         fi
     done
-    # the video backends this build has; arm64 needs Wayland and KMSDRM
-    grep -E "SDL_(X11|WAYLAND|KMSDRM)\b.*: *(ON|OFF)" "$TMP/sdl3-configure.log" || true
-    if [[ "$ICO_HOST_ARCH" == "arm64" ]]; then
-        for b in WAYLAND KMSDRM; do
-            if ! grep -qE "SDL_${b}\b.*: *ON *$" "$TMP/sdl3-configure.log"; then
-                echo "fetch_deps: SDL3 configured without ${b} on arm64: install the" \
-                    "packages docs/BUILDING.md (\"Linux arm64\") lists" >&2
-                exit 1
-            fi
-        done
-    fi
+    # the video backends this build has: X11 and Wayland, each loaded with
+    # dlopen (a Wayland backend linked in would make libwayland-client a
+    # dependency of the package), and KMSDRM on arm64
+    grep -E "SDL_(X11|WAYLAND|KMSDRM)(_SHARED|_LIBDECOR|_LIBDECOR_SHARED)?\b.*: *(ON|OFF)" "$TMP/sdl3-configure.log" || true
+    for b in X11 WAYLAND $(by_arch "" KMSDRM); do
+        if ! grep -qE "SDL_${b}\b.*: *ON *$" "$TMP/sdl3-configure.log"; then
+            echo "fetch_deps: SDL3 configured without ${b}: its headers were not found" \
+                "(X11: libx11-dev and the extension packages; Wayland: libwayland-dev," \
+                "libxkbcommon-dev, libegl-dev and wayland-scanner; KMSDRM: libdrm-dev and" \
+                "libgbm-dev; docs/BUILDING.md)" >&2
+            exit 1
+        fi
+    done
+    # every backend loaded at run time, none linked: the package's library
+    # needs libc and libm alone (checked on the built library below)
+    for b in ALSA PULSEAUDIO PIPEWIRE X11 WAYLAND WAYLAND_LIBDECOR; do
+        if ! grep -qE "SDL_${b}_SHARED\b.*: *ON *$" "$TMP/sdl3-configure.log"; then
+            echo "fetch_deps: SDL3 would link ${b} instead of loading it at run time" \
+                "(SDL_${b}_SHARED is not ON in the configure summary): its lib*.so link" \
+                "was not found, or its path holds \".a\"" >&2
+            exit 1
+        fi
+    done
+    for d in SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_EGL \
+        SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_CURSOR SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_XKBCOMMON \
+        SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR; do
+        if ! grep -qE "^#define ${d} \"lib[^\"]+\"" "$TMP/sdl3-build/CMakeFiles/SDL_build_config.h.intermediate"; then
+            echo "fetch_deps: SDL3's Wayland backend would not load ${d#SDL_VIDEO_DRIVER_WAYLAND_} at" \
+                "run time (${d} is not a library name in its build configuration): its lib*.so" \
+                "link was not found" >&2
+            exit 1
+        fi
+    done
     # the desktop's sleep inhibit (D-Bus is required: KDE Plasma and GNOME
     # take the inhibit there on X11 and Wayland alike)
     grep -E "SDL_(DBUS|X11_XSCRNSAVER|WAYLAND)\b.*: *(ON|OFF)" "$TMP/sdl3-configure.log" || true
@@ -458,35 +543,48 @@ PKGCONF
     "$CMAKE_BIN" --build "$TMP/sdl3-build" --parallel
     "$CMAKE_BIN" --install "$TMP/sdl3-build"
     cp "$TMP/SDL3-${SDL3_VERSION}/LICENSE.txt" "$SDL3_LINUX/"
+    if command -v readelf >/dev/null 2>&1; then
+        sdl_needed="$(readelf -d "$SDL3_LINUX/lib/libSDL3.so.0" |
+            sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+        echo "==> libSDL3.so.0 needs: $sdl_needed"
+        for n in $sdl_needed; do
+            case "$n" in
+                libc.so.6 | libm.so.6 | libdl.so.2 | libpthread.so.0 | librt.so.1) ;;
+                *)
+                    echo "fetch_deps: the built libSDL3.so.0 needs $n: a backend was linked" \
+                        "instead of loaded at run time" >&2
+                    exit 1
+                    ;;
+            esac
+        done
+    fi
     # The Wayland backend compiles code generated from every protocol file in
     # SDL's wayland-protocols/ into the library, and most of those files ask
     # for their notice in every copy: each file's <copyright> block, in one
-    # file the arm64 package's NOTICES.txt takes (tools/notices/manifest.json)
-    if [[ "$ICO_HOST_ARCH" == "arm64" ]]; then
-        wl_notices="$SDL3_LINUX/wayland-protocols/NOTICES.txt"
-        mkdir -p "${wl_notices%/*}"
-        : >"$wl_notices"
-        wl_count=0
-        while IFS= read -r xml; do
-            {
-                echo "${xml##*/}"
-                echo
-                if grep -q '<copyright>' "$xml"; then
-                    sed -n '/<copyright>/,/<\/copyright>/p' "$xml" |
-                        sed -e '/<\/\{0,1\}copyright>/d' -e 's/^    //'
-                else
-                    echo "(this file carries no copyright notice)"
-                fi
-                echo
-            } >>"$wl_notices"
-            wl_count=$((wl_count + 1))
-        done < <(find "$TMP/SDL3-${SDL3_VERSION}/wayland-protocols" -name '*.xml' | LC_ALL=C sort)
-        if [[ "$wl_count" -eq 0 ]]; then
-            echo "fetch_deps: no Wayland protocol files in SDL3 ${SDL3_VERSION}" >&2
-            exit 1
-        fi
-        echo "==> the notices of $wl_count Wayland protocol files at $wl_notices"
+    # file the package's NOTICES.txt takes (tools/notices/manifest.json)
+    wl_notices="$SDL3_LINUX/wayland-protocols/NOTICES.txt"
+    mkdir -p "${wl_notices%/*}"
+    : >"$wl_notices"
+    wl_count=0
+    while IFS= read -r xml; do
+        {
+            echo "${xml##*/}"
+            echo
+            if grep -q '<copyright>' "$xml"; then
+                sed -n '/<copyright>/,/<\/copyright>/p' "$xml" |
+                    sed -e '/<\/\{0,1\}copyright>/d' -e 's/^    //'
+            else
+                echo "(this file carries no copyright notice)"
+            fi
+            echo
+        } >>"$wl_notices"
+        wl_count=$((wl_count + 1))
+    done < <(find "$TMP/SDL3-${SDL3_VERSION}/wayland-protocols" -name '*.xml' | LC_ALL=C sort)
+    if [[ "$wl_count" -eq 0 ]]; then
+        echo "fetch_deps: no Wayland protocol files in SDL3 ${SDL3_VERSION}" >&2
+        exit 1
     fi
+    echo "==> the notices of $wl_count Wayland protocol files at $wl_notices"
     echo "$SDL3_LINUX_ID" > "$SDL3_LINUX/.ico-release"
     echo "==> SDL3 ${SDL3_VERSION} (linux-$ICO_HOST_ARCH) at $SDL3_LINUX"
 fi

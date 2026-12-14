@@ -65,6 +65,7 @@
 #include "popup.h" /* ui_popup_set_vsync_hz */
 #include "ui_mouse.h"
 #include "video_options.h"
+#include "video_start.h" /* SDL's video with a second try (issue 244) */
 #include "window_host.h"
 #include "log_cost.h" /* LOG_COST_DRAIN */
 #include "mem_watch.h"
@@ -2292,8 +2293,16 @@ int ico_window_open(unsigned int gsH)
        point of the pump, only named in the slow-pump line. */
     SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
 #endif
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    /* the video system first, with its second try when a video driver asked
+       for by name does not start (issue 244: video_start.h), then the
+       controllers, in the order one SDL_Init of both takes them */
+    if (!ico_video_start("window")) {
         fprintf(stderr, "window: SDL_Init: %s\n", SDL_GetError());
+        return -1;
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        fprintf(stderr, "window: SDL_Init (controllers): %s\n", SDL_GetError());
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
         return -1;
     }
     IcoVideoOptions start;

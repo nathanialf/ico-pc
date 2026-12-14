@@ -842,6 +842,87 @@ its extension)`, each one, the first 8), and the version check still runs to nam
 code 3 unless the context made is OpenGL 4.2 reached after the 4.3 request was refused (`=4.3`:
 a 4.3 context at the first request), so a test held to a 4.2 driver fails instead of skipping.
 
+## The video driver
+
+SDL's video system is started in one place, `ico_video_start` (`port/platform/video_start.c`,
+`video_start.h`), for the game's window (`ico_window_open` in `window_host.c`, also when Options > Graphics > Apply
+opens the window again), the disc picker's dialog (`pick_iso_sdl`) and the data progress window
+(`progress_ui_open`, both `main_host.c`). The OpenGL library's own headless start
+(`port/rhi/gl/gl_device.c` (`gl_make_own_window`)) is the tests' and tools' alone: it names SDL's
+offscreen driver itself and runs only while no video system is up.
+
+**The cause it answers.** SDL takes a video driver by name from the `SDL_VIDEO_DRIVER` hint, which
+the environment sets: `SDL_VIDEO_DRIVER`, or SDL 2's `SDL_VIDEODRIVER`, which SDL 3 still reads
+(`SDL_hints.c` (`GetHintEnvironmentVariable`)) and which Wayland desktops often export as
+`wayland`. With a name in force, `SDL_VideoInit` (`SDL_video.c`) walks only the drivers of that
+name (a comma-separated list is gone through in its order) and, when none starts, fails with
+`<name> not available` without trying another. A library built without the Wayland driver, or a
+session whose Wayland display cannot be opened, then opened no window at all.
+
+**The rule.**
+
+1. A driver asked for by name (either variable, or the hint) is taken as asked.
+2. With nothing asked for, Linux x86-64 starts with the order `x11,wayland`
+   (`ico_video_start_default_order`): X11, which on a Wayland desktop is XWayland, and Wayland when
+   X11 opens no display. Every other system (Linux arm64 among them) takes SDL's own choice. SDL's
+   own choice on Linux is its Wayland driver first when the compositor has the `wp_fifo_manager_v1`
+   protocol, else X11, then Wayland (`SDL_video.c` `bootstrap[]`: `Wayland_preferred_bootstrap`,
+   `X11_bootstrap`, `Wayland_bootstrap`; `SDL_waylandvideo.c` (`Wayland_IsPreferred`)). The x86-64
+   order keeps desktops on the window system this build's window modes and pacing were checked on;
+   the list below says what a Wayland desktop has yet to confirm. The order is set at SDL's
+   default hint priority, which the environment outranks, and the hint is reset once SDL has read
+   it, so it is never taken for a request by a later start.
+3. When the start fails and a name was in force (the player's, or the order of 2), the request is
+   dropped for the process (both variables unset in SDL's copy of the environment and in the
+   process's own, the hint reset) and SDL's own choice is tried once.
+4. When that fails too, `ico_video_start_failure` holds the sentence the failed start's box and
+   the report take ([below](#when-no-backend-starts)).
+
+The lines, each once a start:
+
+```
+window: video: SDL's x11 video driver, from this build's order "x11,wayland" (nothing asked for by name; SDL_VIDEODRIVER in the environment names another)
+window: video: SDL's wayland video driver, as "wayland" asked for by SDL_VIDEODRIVER in the environment
+window: video: SDL's "wayland" video driver, asked for by SDL_VIDEODRIVER in the environment, did not start (wayland not available); trying again with SDL's own choice
+window: video: the display opened with SDL's x11 video driver instead; the request for "wayland" is dropped for this run
+window: video: this build's order "x11,wayland" opened no display (x11,wayland not available); trying again with SDL's own choice
+window: video: No display could be opened (asked for: wayland: wayland not available; then tried: wayland, x11: No available video device)
+```
+
+The driver in use is also in `window: video driver D; screensaver and idle sleep ...` and in the
+swapchain line.
+
+**The Linux library.** `tools/fetch_deps.sh` builds SDL with the X11 and the Wayland drivers on
+both architectures (KMSDRM too on arm64), each loaded with `dlopen` (`libX11.so.6`,
+`libwayland-client.so.0`, `libwayland-egl.so.1`, `libwayland-cursor.so.0`, `libxkbcommon.so.0`,
+`libdecor-0.so.0`), so `libSDL3.so.0` needs `libc` and `libm` alone and runs on a system with
+either window system or both; the script and `tools/package_linux.sh` stop when a driver is missing
+or linked in ([BUILDING.md](../BUILDING.md#toolchains-toolsfetch_toolchainsh)).
+
+**What depends on the driver**, and where each stands on Wayland. "Read" is by the code and SDL's
+source; none of it was run on a Wayland desktop from this repository's hosts, which have no
+compositor (the tests run on SDL's dummy and offscreen drivers).
+
+| place | on Wayland | standing |
+| --- | --- | --- |
+| Borderless (`window_video.c` (`on_wayland`, `ico_window_video_mode`, `ico_window_video_refit`)) | a frameless maximised window: a client cannot place its window | handled in code; a compositor's answer to maximise without a frame is the desktop's to show (`window: borderless on Wayland: maximised without a frame`, then the `window: mode` line) |
+| Fullscreen (`ico_window_video_desktop_mode`) | SDL's Wayland driver changes no display mode (it emulates one by scaling the surface); the desktop's own mode, which is what the port asks for, is a fullscreen surface at the display's size | handled: the `window: mode` line says `desktop fullscreen` or what the window became |
+| Windowed position (`remember_rect`) | a client reads and sets no position | the size comes back, the place is the compositor's |
+| The window's frame | drawn by the compositor (`zxdg_decoration_manager_v1`), else by libdecor when the system has it (GNOME) | SDL's; without either a windowed window has no title bar |
+| Pixel size and scale (`SDL_WINDOW_HIGH_PIXEL_DENSITY`, `SDL_GetWindowSizeInPixels`, `SDL_GetWindowDisplayScale`) | fractional scales through `wp_fractional_scale_v1` and `wp_viewporter` | the port reads pixels from SDL everywhere and the swapchain takes the window's pixel size when the surface names no extent (`vk_swapchain.c`, `currentExtent` of `UINT32_MAX`, which is what Mesa's Wayland surfaces report); a fractional scale's picture is the desktop's to show |
+| Vulkan surface (`vk_device.c`: `SDL_Vulkan_GetInstanceExtensions`, `SDL_Vulkan_CreateSurface`) | `VK_KHR_wayland_surface` (`SDL_waylandvulkan.c`) | driver-neutral in the port: nothing names an X11 or Wayland extension |
+| Present modes and pacing | the driver's Wayland surface offers its own modes; FIFO waits on the compositor's frame callbacks | the mode choice (`vk_present_mode.c`) reads what is offered. A window the compositor does not show gets no frame callback, so a FIFO present can wait without end on a compositor without `wp_fifo_manager_v1`: the port presents nothing while SDL reports the window minimised, hidden or occluded (`window_present.c` (`window_off_screen`); SDL sets occluded from `xdg_toplevel`'s suspended state), and a present already waiting falls to the GPU hang limit. This is the main reason X11 stays first on x86-64 |
+| The vblank clock ([DISPLAY.md](DISPLAY.md#the-vblank-clock)) | none | the same as X11: only Windows has one (`display_clock_none.c`), so Linux pacing does not change with the driver |
+| OpenGL and OpenGL ES windows (`window_host.c` (`window_flags`), `window_gles.c`, `gl_device.c`) | EGL (X11: GLX for OpenGL, EGL for OpenGL ES through `SDL_HINT_OPENGL_ES_DRIVER`) | SDL's; the OpenGL compile thread's hidden window with a context of its own (`gl_make_own_window` is not that path: the thread shares the game's video system) was run on X11 (`gl_compile_hold_*`) and on the offscreen driver's EGL only |
+| Sleep and screen lock (`SDL_DisableScreenSaver`) | D-Bus first (the portal or `org.freedesktop.ScreenSaver`), `zwp_idle_inhibit_manager_v1` on the window | SDL's; the `window: video driver` line says which driver took it |
+| The window's icon (`app_icon_window.c`) | `xdg_toplevel_icon_v1`, on compositors that have it | [APP_ICON.md](APP_ICON.md#applying-the-icon) |
+| The desktop entry's match (`desktop_entry.h`) | the window's `app_id` is the app id (`com.defnf.icopc`) | [APP_ICON.md](APP_ICON.md#the-applications-menu) |
+| gamescope (the Steam Deck's Game Mode) | gamescope gives its games an X server | unchanged: x86-64 starts on X11 there |
+
+Tests: `video_start_test.c` (ctest `video_start_text`, `_env_old`, `_env_new`, `_hint`, `_asked_ok`,
+`_both_fail`, `_order`, `_order_retry`, `_order_yields`, `_window`; one process a case, on SDL's
+dummy driver, under a second together) and the box's text in `start_box`.
+
 ## When no backend starts
 
 Each backend that gives up notes why in the player's words (`port/rhi/rhi_start_note.h`): OpenGL
@@ -857,6 +938,14 @@ open the game window.` (a phone: `Could not start the game's graphics.`) and the
 note it claims no version on a computer (`The game's graphics could not start.`) and says what
 Vulkan needs on a phone. The box is English, as the start's other boxes before the game's
 language is read.
+
+When SDL's video system itself did not start, no backend was tried and the advice about the
+graphics driver would be wrong: the box is then `ico_start_box_display_text`'s, the first line, the
+sentence of `ico_video_start_failure` (`No display could be opened (asked for: wayland: wayland not
+available; then tried: wayland, x11: No available video device).`) and `The game found no desktop to
+show its window on. If SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on your system, remove it and try
+again; the log says why.`, and the report's reason is `no display could be opened`
+([The video driver](#the-video-driver)).
 
 ## Tests
 
