@@ -693,7 +693,7 @@ that copy with the setting removed (in a terminal,
 name).
 
 **The game does not start: no Vulkan.** On a computer whose graphics card or driver has no
-Vulkan, Automatic goes on with Direct3D 12 (Windows) and then OpenGL by itself. If it still
+Vulkan, Automatic goes on with Direct3D 12 (Windows) and then OpenGL by itself, and on Linux with OpenGL ES after that. If it still
 does not start, choose OpenGL yourself: on Windows add the line `backend=opengl` to `ico-pc.ini`
 in the `x64` folder, beside the program's `.exe`; on any computer, if the game opens, set
 Options > Graphics > Graphics API to OpenGL and start it again, or write `backend = "opengl"`
@@ -1159,8 +1159,9 @@ on a controller that has a light.
 
 ## Linux
 
-The Linux version needs a fairly new system: Debian 13, Ubuntu 24.04 or
-newer. Keep `ico_pc` and `libSDL3.so.0` in the same folder.
+The Linux version needs Debian 12, Ubuntu 22.04 or a newer system. On an
+older one it does not start, and a terminal shows a line that names `GLIBC`.
+Keep `ico_pc` and `libSDL3.so.0` in the same folder.
 
 If the AppImage does nothing when you double-click it, first check that it
 may run as a program (right-click, **Properties**; see

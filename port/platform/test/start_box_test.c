@@ -79,6 +79,24 @@ int main(void)
                     "driver and try again; the log says why.\n\nTo report it, attach the newest "
                     "file in logs that starts with report- (this time: report-x.zip).");
 
+    /* a note's reason alone, for the log line of Automatic's next step */
+    CHECK_TEXT(rhi_start_note_reason("vulkan"), "no Vulkan driver was found");
+    CHECK(rhi_start_note_reason("opengles") == NULL);
+    CHECK(rhi_start_note_reason(NULL) == NULL);
+
+    /* a Linux system where Automatic went through all three (window_host.c
+     * window_fallback_backend: Vulkan, OpenGL, OpenGL ES): the box names
+     * each, in the order tried, with its reason */
+    rhi_start_note("opengles", "the graphics driver lacks a part of OpenGL ES the game needs (the "
+                               "log names it)");
+    rhi_start_note_text(notes, sizeof notes);
+    ico_start_box_text(box, sizeof box, false, notes, NULL);
+    CHECK_TEXT(box, "Could not open the game window.\nVulkan: no Vulkan driver was found.\n"
+                    "OpenGL: the graphics driver offers OpenGL 4.0; the game needs OpenGL 4.3, "
+                    "or OpenGL 4.2 with some additions the log names.\nOpenGL ES: the graphics "
+                    "driver lacks a part of OpenGL ES the game needs (the log names it).\n"
+                    "Update your graphics driver and try again; the log says why.");
+
     /* the player's names of Direct3D, and another backend's window note */
     rhi_start_note_reset();
     rhi_start_note("d3d12", "it did not start");

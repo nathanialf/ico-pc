@@ -31,6 +31,9 @@ void rhi_start_note(const char *backend, const char *fmt, ...) RHI_START_NOTE_FM
 void rhi_start_note_no_window(const char *backend);
 /* Whether backend has a note. */
 bool rhi_start_note_has(const char *backend);
+/* The backend's reason (the sentence, no full stop), NULL without one: for
+ * the log line of Automatic's next step (window_host.c). */
+const char *rhi_start_note_reason(const char *backend);
 /* The notes in the order they were made, one line each: "<Name>: <reason>.\n"
  * with the player's name of the backend (Vulkan, Direct3D 12, Direct3D 11,
  * OpenGL, OpenGL ES), into out (NUL-terminated, cut at cap); the length written.  0 and

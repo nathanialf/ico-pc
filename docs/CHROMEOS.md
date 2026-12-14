@@ -37,13 +37,12 @@ with an Intel or AMD processor: it is built for ARM processors only.
 If there is no **Linux development environment** row, your Chromebook does
 not offer it (or its manager has switched it off).
 
-### If Linux was already set up a long time ago
+### If Linux was set up a long time ago
 
-The game needs a recent Linux system: **Debian 13** or newer. A Linux
-environment set up for the first time on ChromeOS 147 or later is Debian
-13. One set up before that can be Debian 12 or 11, and stays so through
-ChromeOS updates; the game does not start there (the Terminal prints a
-line that names `GLIBC`).
+The game needs the Linux environment to be **Debian 12** or newer. One set
+up in the last few years is. A very old one can still be Debian 11, which
+stays so through ChromeOS updates; the game does not start there (the
+Terminal prints a line that names `GLIBC`).
 
 To see which one you have, type this in the Terminal and press Enter:
 
@@ -51,7 +50,7 @@ To see which one you have, type this in the Terminal and press Enter:
 cat /etc/os-release
 ```
 
-The first line names the version. If it is older than 13, the simplest way
+The first line names the version. If it is older than 12, the simplest way
 is to remove Linux (**Settings > About ChromeOS > Developers > Linux
 development environment > Remove**) and set it up again. **Removing it
 deletes everything in "Linux files"**, so copy what you want to keep to
@@ -113,22 +112,18 @@ folder.
 ## Graphics
 
 The Linux environment has no Vulkan, the way the game normally draws, so
-the game goes on by itself with **OpenGL**. You do not need to choose
-anything. ChromeOS must let Linux use the graphics chip for this; on
-Chromebooks that support it, it is on from the start.
+the game goes on by itself with **OpenGL**, and if that does not start
+either, with **OpenGL ES**. You do not need to choose anything. ChromeOS
+must let Linux use the graphics chip for this; on Chromebooks that support
+it, it is on from the start. **Options > Graphics > Graphics API** shows
+what the game ended up with, for example `Automatic (OpenGL)`.
 
-If the game says it could not open its window, it lists what the graphics
-offered and what the game needs. Two things to try, in this order:
-
-1. Type `chrome://flags#crostini-gpu-support` in the Chrome address bar.
-   If there is a setting with that name, set it to **Enabled**, then
-   restart the Chromebook and start the game again.
-2. Try the game's other way to draw, OpenGL ES. Open `ico-pc.ini` in the
-   game's folder with the **Text** app, find the line that starts with
-   `backend` under `[video]`, and make it read `backend = "opengles"`.
-   Save and start the game again.
-
-If neither helps, send us the log ([below](#if-something-goes-wrong)).
+If the game says it could not open its window, it lists each way of
+drawing it tried and why that one did not start. One thing to try: type
+`chrome://flags#crostini-gpu-support` in the Chrome address bar. If there
+is a setting with that name, set it to **Enabled**, then restart the
+Chromebook and start the game again. If that does not help, send us the
+log ([below](#if-something-goes-wrong)).
 
 If the game starts but is far too slow to play, open `ico-pc.log` and look
 for a line with the word `renderer` near the top. If it names `llvmpipe`,

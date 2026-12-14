@@ -345,7 +345,8 @@ there is nothing to pick, the page is not shown.
 
 - **Graphics API** picks what the game draws with: Automatic, Vulkan, OpenGL, OpenGL ES,
   Direct3D 12 or Direct3D 11, the ones your download has. OpenGL ES (Android and Linux) is
-  listed only on a device that can run it, and Automatic never picks it. Without Apply the
+  listed only on a device that can run it. Automatic picks it only on Linux, and only when
+  neither Vulkan nor OpenGL starts. Without Apply the
   choice is used from the next start. What each one is, what Automatic does and how to undo a
   choice that does not start: [Choosing the renderer](#choosing-the-renderer). The row only shows
   when your download can draw in more than one way; on a phone that means when OpenGL ES can run
@@ -1693,14 +1694,17 @@ settings file does the same. The names are:
 | `opengl` | OpenGL 4.3 or later, or OpenGL 4.2 with the additions the game needs (the log names any that are missing), for a graphics card or driver with no Vulkan. Checked on a software renderer, and started on one older Intel graphics chip, where getting ready took minutes; please tell us how it goes. | Windows and Linux |
 | `d3d12` | Direct3D 12 | Windows |
 | `d3d11` | Direct3D 11. Not tried on any computer yet: it may not start, or may draw wrongly. Please tell us how it goes. | Windows |
-| `opengles` | OpenGL ES 3.2, or OpenGL ES 3.1 with the additions the game needs, for a phone or device whose Vulkan driver gives trouble. Never chosen by Automatic, and listed in the row only on a device that can run it. On the one phone it has been tried on (a Pixel 4 XL) it runs slower than Vulkan; not yet tried on phones with Mali or PowerVR graphics or on a Linux device. Please tell us how it goes. | Linux and Android |
+| `opengles` | OpenGL ES 3.2, or OpenGL ES 3.1 with the additions the game needs, for a phone or device whose Vulkan driver gives trouble. Automatic takes it only on Linux, as its last try when neither Vulkan nor OpenGL starts; on Android it is never chosen for you. Listed in the row only on a device that can run it. On the one phone it has been tried on (a Pixel 4 XL) it runs slower than Vulkan; not yet tried on phones with Mali or PowerVR graphics or on a Linux device. Please tell us how it goes. | Linux and Android |
 
 **Automatic** (the empty choice) starts with Vulkan. If Vulkan does not start at all (no Vulkan
 driver, or a graphics card the game cannot use with it), it goes on with Direct3D 12 on Windows,
-then with OpenGL, whichever your download has. It never picks Direct3D 11 or OpenGL ES. On Windows, after a
+then with OpenGL, whichever your download has. On Linux, if OpenGL does not start either, it
+goes on with OpenGL ES, so a system that offers only OpenGL ES still gets a picture; the Graphics
+API row then shows OpenGL ES as what is in use, and the log says why each one before it did not
+start. It never picks Direct3D 11, and never OpenGL ES on Android. On Windows, after a
 crash of the graphics driver, the game may also start itself again with Direct3D 12.
 
-**OpenGL ES** is a choice you make yourself, on Android and Linux. Shortly after each start the
+**OpenGL ES** is a choice you make yourself on Android, and on Linux unless Automatic had to take it. Shortly after each start the
 game checks, off screen, whether the device's OpenGL ES can run it, and lists OpenGL ES in the
 Graphics API row only when it can; the answer is remembered until the graphics driver changes.
 The log says what it found in a line that starts with `window: OpenGL ES on this device:`, and

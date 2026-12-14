@@ -58,10 +58,10 @@ the PS2's unless you choose Original. The mouse camera starts on.
 | Device | Download | Status |
 |---|---|---|
 | Windows 10 or 11, 64-bit, with a graphics card from NVIDIA, AMD or Intel | `-win.zip` (or `-win-portable.zip`) | The main test machine. Draws with Vulkan, or Direct3D 12 or OpenGL if you choose it in Options > Graphics ([how](docs/OPTIONS.md#choosing-the-renderer)). A Direct3D 11 choice is there too but has not been tried on any computer. |
-| Linux PC, 64-bit x86: Debian 13, Ubuntu 24.04 or newer | `-linux-x86_64.AppImage`, or `-linux.tar.gz` (or `-linux-portable.tar.gz`) | Built and checked by the automatic tests for every release. Draws with Vulkan, or OpenGL if your graphics driver has no Vulkan ([how](docs/OPTIONS.md#choosing-the-renderer)); OpenGL has been checked on a software renderer and started on one older Intel graphics chip. OpenGL ES is there too if you choose it, not yet tried on a Linux device. |
+| Linux PC, 64-bit x86: Debian 12, Ubuntu 22.04 or newer | `-linux-x86_64.AppImage`, or `-linux.tar.gz` (or `-linux-portable.tar.gz`) | Built and checked by the automatic tests for every release. Draws with Vulkan; if your graphics driver has no Vulkan it goes on by itself with OpenGL, and then with OpenGL ES ([how](docs/OPTIONS.md#choosing-the-renderer)). OpenGL has been checked on a software renderer and started on one older Intel graphics chip; OpenGL ES has not yet been tried on a Linux device. |
 | Steam Deck | `-linux-x86_64.AppImage` or `-linux.tar.gz` | Supported; [Steam Deck tips](docs/TROUBLESHOOTING.md#steam-deck). |
-| Chromebook with an Intel or AMD processor, in its Linux development environment (Debian 13) | `-linux.tar.gz` | Not yet run on a Chromebook by anyone: it draws with OpenGL there, and its speed has not been measured. [The Chromebook guide](docs/CHROMEOS.md). |
-| Linux handheld or board, 64-bit ARM: Debian 13, Ubuntu 24.04 or newer, with a Vulkan graphics driver | `-linux-aarch64.AppImage`, or `-linux-arm64.tar.gz` (or `-linux-arm64-portable.tar.gz`) | Built for every release. The graphics driver must offer Vulkan 1.1 for the game to start by itself. A device whose driver offers only OpenGL ES (many Mali handhelds, such as the RK3326 family) can try OpenGL ES, chosen in the settings file: it needs OpenGL ES 3.2, or 3.1 with the additions the game needs, and has not yet been tried on such a device. |
+| Chromebook with an Intel or AMD processor, in its Linux development environment (Debian 12 or newer) | `-linux.tar.gz` | Not yet run on a Chromebook by anyone: it draws with OpenGL or OpenGL ES there, picked by itself, and its speed has not been measured. [The Chromebook guide](docs/CHROMEOS.md). |
+| Linux handheld or board, 64-bit ARM: Debian 12, Ubuntu 22.04 or newer | `-linux-aarch64.AppImage`, or `-linux-arm64.tar.gz` (or `-linux-arm64-portable.tar.gz`) | Built for every release. Draws with Vulkan 1.1; on a device whose driver has no Vulkan the game goes on by itself with OpenGL and then with OpenGL ES (many Mali handhelds, such as the RK3326 family, offer only that). OpenGL ES needs version 3.2, or 3.1 with the additions the game needs, and has not yet been tried on such a device. |
 | Android phone or tablet, 64-bit, Android 8 or newer with Vulkan 1.0 graphics (usually 2017 or newer) | `-android.apk` | Supported. It can be slower than on a PC. Graphics driver packages need Android 9 or newer. OpenGL ES can be chosen in Options > Graphics on a phone that can run it (tried on a Pixel 4 XL, slower than Vulkan there). [The Android guide](docs/ANDROID.md). |
 | iPhone, iOS 15 or newer, through [LiveContainer](https://github.com/LiveContainer/LiveContainer) | `-ios-unsigned.ipa` | The maintainer has no Apple device, so these builds are not tested here; problem reports are welcome. |
 | Apple-silicon Mac, macOS 12 or newer | `-macos-arm64.dmg` (or `-macos-arm64.zip`) | Not tested by the maintainer either. The first time, right-click **ICO** and choose **Open** ([how](#mac)). |
@@ -120,8 +120,8 @@ Or use the archive:
 3. Double-click `ico_pc`, or run it from a terminal. If your file manager
    asks, choose **Run** or **Execute**.
 
-The Linux version needs a fairly new system: Debian 13, Ubuntu 24.04 or
-newer. On a Steam Deck, put it in a folder in Desktop Mode and start it
+The Linux version needs Debian 12, Ubuntu 22.04 or a newer system. On a
+Steam Deck, put it in a folder in Desktop Mode and start it
 once there so it can ask for the disc image, then close Steam (right-click
 its icon in the taskbar and choose **Exit Steam**) and choose Options >
 Extras > Add to Steam on the title screen (or add the AppImage or `ico_pc`
@@ -134,11 +134,11 @@ environment; use the `-linux.tar.gz` download and follow
 
 On a 64-bit ARM Linux handheld or board, download the file whose name ends
 in `-linux-aarch64.AppImage` (or `-linux-arm64.tar.gz`) instead and follow
-the same steps. It also needs a fairly new system (Debian 13, Ubuntu 24.04
-or newer) and a graphics driver with Vulkan 1.1 or later. On a handheld whose
-driver offers only OpenGL ES, you can choose OpenGL ES yourself: it needs
-OpenGL ES 3.2, or OpenGL ES 3.1 with the additions the game needs, and has not
-yet been tried on such a handheld ([how](docs/FAQ.md#does-it-work-on-my-arm-linux-handheld)).
+the same steps. It also needs Debian 12, Ubuntu 22.04 or a newer system. It
+draws with Vulkan 1.1 or later; on a handheld whose driver offers only OpenGL
+ES the game goes on with that by itself. It needs OpenGL ES 3.2, or OpenGL ES
+3.1 with the additions the game needs, and has not yet been tried on such a
+handheld ([more](docs/FAQ.md#does-it-work-on-my-arm-linux-handheld)).
 
 ### Android
 

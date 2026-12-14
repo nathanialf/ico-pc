@@ -48,9 +48,17 @@ unsigned ico_switch_watch_s(const char *name, double hangLimitS)
     return watch > ICO_SWITCH_WATCH_S ? watch : ICO_SWITCH_WATCH_S;
 }
 
-const char *ico_gles_start_fallback(const char *backend, int vulkanLinked)
+const char *ico_gles_start_fallback(const char *backend, int vulkanLinked, int chosen)
 {
-    return isEs(backend) && vulkanLinked ? "vulkan" : NULL;
+    return isEs(backend) && vulkanLinked && chosen ? "vulkan" : NULL;
+}
+
+const char *ico_auto_last_resort(int linuxDesktop, int chosen, int glesLinked, int glesTried,
+                                 const char *failed)
+{
+    return linuxDesktop && !chosen && glesLinked && !glesTried && failed != NULL && !isEs(failed)
+               ? "opengles"
+               : NULL;
 }
 
 int ico_gles_row_names(const char *const *all, int n, int verdict, const char *running,

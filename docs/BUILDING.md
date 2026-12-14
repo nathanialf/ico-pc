@@ -104,8 +104,8 @@ The `linux-arm64` preset builds on an arm64 Linux host with its own gcc 14
 (no cross toolchain): a Raspberry Pi 5 class machine, an arm64 container
 (`docker run --platform linux/arm64 ubuntu:24.04`, native on Apple silicon,
 under qemu-user elsewhere) or GitHub's `ubuntu-24.04-arm` runner. The program
-needs the glibc of its build host or newer, so build on the oldest system the
-package must run on (Ubuntu 24.04 is glibc 2.39). Besides the quickstart's
+loads on glibc 2.35 or newer whatever the build host's
+([The Linux packages' system floor](#the-linux-packages-system-floor)). Besides the quickstart's
 packages it needs the Wayland and KMSDRM headers and `wayland-scanner`:
 
 ```sh
@@ -892,9 +892,48 @@ on an arm64 host it builds `linux-arm64` into `dist/ico-pc-<label>-linux-arm64.t
 SDL3. On either architecture `NOTICES.txt` carries the notices of the Wayland protocol files SDL3
 is built with, and the script fails when `libSDL3.so.0` lacks the X11 or the Wayland backend or
 needs a library besides `libc` and `libm`. On
-either architecture it fails when a shipped binary (`ico_pc`, `tools/mc_import`, `libSDL3.so.0`)
-needs a glibc symbol version newer than 2.39, Ubuntu 24.04's and the oldest system the README names;
-the log has each binary's newest.
+either architecture it fails when a shipped ELF is above the system floor (next section).
+
+### The Linux packages' system floor
+
+The Linux packages load on **glibc 2.35 or newer**: Ubuntu 22.04 (2.35), Debian 12 (2.36), Fedora
+36, and everything after them, ChromeOS's Linux environment on Debian 12 included
+([port/BACKENDS.md](port/BACKENDS.md#chromeos)). They need no libstdc++ of the system's (the one
+C++ library of the program, FidelityFX, links it statically).
+
+It is a gate, not a habit of the build host. `tools/package_linux.sh` runs
+`tools/check_elf_floor.py --glibc 2.35 --glibcxx none` (the floor is the script's `glibc_floor`
+line) on the program, `mc_import` and `libSDL3.so.0` as soon as they are built, then on every ELF
+file under the stage (found by their first bytes, so a file added later is checked too), on every
+ELF inside the unpacked AppImage and on the AppImage's runtime, and fails when one needs a
+`GLIBC_` version above the floor or any `GLIBCXX_` or `CXXABI_` version. The script reads the
+ELF's version needs itself (no binutils; any architecture) and its line names each version above
+the floor with the functions that need it:
+`ico_pc: needs glibc 2.38 (floor 2.35), libstdc++ none: ABOVE THE FLOOR: GLIBC_2.38: __isoc23_strtol, fmod`.
+The AppImage's runtime is a static program: `needs glibc none`.
+
+A build host newer than the floor (Debian 13 has glibc 2.41, CI's Ubuntu 24.04 2.39) would bind a
+few functions to newer versions. What keeps them down, x86-64 and arm64 alike:
+
+| What a newer glibc gives | Since | What the build does | Why nothing changes |
+|---|---|---|---|
+| `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull`, `strtoimax`, `strtoumax`, `wcstol`, `wcstoul`, `wcstoll`, `wcstoull` and the `scanf` family: the C23 twins the headers pick with `_GNU_SOURCE` | 2.38 | `port/platform/glibc_floor.h`, force-included into every C and C++ file (`ICO_GLIBC_FLOOR`, on by default on Linux) and into SDL's build (`tools/fetch_deps.sh`), binds each reference to the classic function at the version every glibc has (`GLIBC_2.2.5` on x86-64, `GLIBC_2.17` on arm64) with a `.symver` line | The twins differ only in taking a `0b` binary prefix with base 0 or 2 (`%i` in scanf). The port passes base 0 once, for a tests-only environment number, has no `%i`, and SDL parses no binary literal; ctest `glibc_floor_same` runs the bound and unbound forms on the port's kinds of input and compares the output |
+| `fmod`, `fmodf`: a second version that sets `errno` without the old error wrapper | 2.38 | the same header | The value is the same (fmod is exact); nothing reads `errno` after them |
+| `strlcpy`, `strlcat`, `wcslcpy`, `wcslcat` | 2.38 | SDL's configure is told the system has none (`-DLIBC_HAS_STRLCPY=` and the three others) | SDL uses its own, as on every glibc before 2.38; the port calls none of them |
+| `arc4random`, and the C23 `strtol` twins again | 2.36, 2.38 | The build host's own `libstdc++.a` refers to them, and the header cannot reach a library compiled elsewhere: `port/platform/glibc_floor.c`, an object of the program, defines `arc4random` (from `getrandom`) and `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull` (the classic functions), so those references bind in the program | `arc4random` is wanted under `std::random_device`, which nothing calls; the twins as in the first row. Another host's `libstdc++.a` may refer to something else newer: the gate names it |
+| `hypot`, `hypotf`, libgcc's `_dl_find_object` | 2.35 | nothing: at the floor | |
+| `__libc_start_main`, `pthread_create`, `dlopen` and the rest of what moved into `libc.so` | 2.34 | nothing | This is why the floor is not lower: a program linked on glibc 2.34 or newer starts through `__libc_start_main@GLIBC_2.34`, and libgcc's unwinder needs 2.35 |
+
+A fortified build (Ubuntu's gcc turns `_FORTIFY_SOURCE` on) takes `__*_chk` forms of the same
+functions; the only ones newer than the floor are those of the `strlcpy` family, which neither the
+port nor this SDL build calls. The gate decides: it has not been run on an Ubuntu build host yet.
+
+Tests (Linux, under a second each): `elf_floor_selftest` (the gate on ELF images it makes:
+at, above and under a floor, numeric order, libstdc++ needs, a static file, a non-ELF),
+`glibc_floor_probe` (a program that calls every bound function, built with the build's own
+flags: at or under the floor), `glibc_floor_probe_unbound` (the same program with the header's
+lines off must be above it, on a host with glibc 2.38 or newer), `glibc_floor_same` (both print
+the same lines).
 
 Last, from the same stage, `tools/package_linux.sh` writes the AppImage,
 `dist/ico-pc-<label>-linux-x86_64.AppImage` (`-linux-aarch64.AppImage` on arm64), with its

@@ -1590,13 +1590,17 @@ static bool window_have_d3d12(void)
 /* Automatic's fallback: the backend did not start (its window, or rd_init:
    the lines before say which), so the start goes on with the next one the
    build links, once each: after Vulkan, Direct3D 12 (Windows: the tested
-   one), then OpenGL (the caller makes a new window: OpenGL needs one made
+   one), then OpenGL, then on a Linux desktop OpenGL ES (s_autoGlesTried) (the caller makes a new window: OpenGL needs one made
    with SDL_WINDOW_OPENGL, window_flags). False, nothing changed, when the
    player chose the backend or nothing is left to try. A crash or loss on
    the fallback takes the start-up retry's orders with its name as the
    backend (startup_retry.c, unchanged) */
 static const char *const s_fallbackOrder[] = {"d3d12", "opengl"};
 static unsigned s_fallbackTried; /* bit i: s_fallbackOrder[i] already tried this start */
+/* Linux: OpenGL ES, Automatic's last resort there, already tried this start
+   (gl_switch_rule.h ico_auto_last_resort; not in s_fallbackOrder, which
+   every platform walks: tools/check_gl_kind.py) */
+static bool s_autoGlesTried;
 
 /* A backend this start has tried outside the fallback (the restart's
    Direct3D 12, before it goes on with Vulkan): the fallback skips it, so a
@@ -1611,15 +1615,46 @@ static void window_fallback_tried(const char *name)
     }
 }
 
+/* One line a step: the renderer that did not start, why (its note for the
+   failed-start box, rhi_start_note.h) and the one tried next */
+static void window_fallback_said(const char *failedName, const char *failed, const char *next)
+{
+    const char *why = rhi_start_note_reason(failedName);
+
+    fprintf(stderr, "window: Automatic: %s did not start (%s); trying %s next\n", failed,
+            why != NULL ? why : "the lines above say why", next);
+}
+
+static bool window_fallback_take(const char *cand, const char *failedName, const char *failed,
+                                 bool backendExplicit, StartupRetry retry, bool blendExplicit,
+                                 const char **backend)
+{
+    if (!window_have_backend(cand) || !rhi_create_backend(cand)) {
+        return false;
+    }
+    window_fallback_said(failedName, failed, rhi_backend_kind_name(rhi_backend()));
+    fprintf(stderr, "ico_pc: no %s device; using %s\n", failed,
+            rhi_backend_kind_name(rhi_backend()));
+    *backend = cand;
+    ico_diag_set_startup_retry((int)retry, window_have_d3d12(), backendExplicit, blendExplicit,
+                               *backend);
+    fprintf(stderr, "window: Graphics API %s (automatic, after %s)\n", *backend, failed);
+    return true;
+}
+
 static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bool blendExplicit,
                                     const char **backend)
 {
     const char *failed = rhi_backend_kind_name(rhi_backend());
+    const char *failedName = *backend;
 
     if (backendExplicit) {
         return false;
     }
     window_fallback_tried(*backend);
+    if (strcmp(*backend, "opengles") == 0) {
+        s_autoGlesTried = true; /* a restart's start on it (startup_retry.h) */
+    }
     for (unsigned i = 0; i < sizeof s_fallbackOrder / sizeof s_fallbackOrder[0]; i++) {
         const char *cand = s_fallbackOrder[i];
 
@@ -1627,17 +1662,31 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
             continue;
         }
         s_fallbackTried |= 1u << i;
-        if (!window_have_backend(cand) || !rhi_create_backend(cand)) {
-            continue;
+        if (window_fallback_take(cand, failedName, failed, backendExplicit, retry, blendExplicit,
+                                 backend)) {
+            return true;
         }
-        fprintf(stderr, "ico_pc: no %s device; using %s\n", failed,
-                rhi_backend_kind_name(rhi_backend()));
-        *backend = cand;
-        ico_diag_set_startup_retry((int)retry, window_have_d3d12(), backendExplicit, blendExplicit,
-                                   *backend);
-        fprintf(stderr, "window: Graphics API %s (automatic, after %s)\n", *backend, failed);
-        return true;
     }
+    /* Linux: OpenGL ES last, once (a driver that offers it alone: a virtual
+       machine's, a small board's); its own start judges the driver
+       (gl_es_needs.h) and notes why it refuses */
+    const char *last =
+        ico_auto_last_resort(ICO_LINUX_DESKTOP_BUILD, backendExplicit,
+                             window_have_backend("opengles"), s_autoGlesTried, failedName);
+    if (last != NULL) {
+        s_autoGlesTried = true;
+        if (window_fallback_take(last, failedName, failed, backendExplicit, retry, blendExplicit,
+                                 backend)) {
+            return true;
+        }
+    }
+    /* nothing left: the start ends with the box, which lists each
+       renderer's reason in the order tried */
+    fprintf(stderr,
+            "window: Automatic: %s did not start (%s); nothing is left to try on this system\n",
+            failed,
+            rhi_start_note_reason(failedName) != NULL ? rhi_start_note_reason(failedName)
+                                                      : "the lines above say why");
     return false;
 }
 
@@ -2104,8 +2153,9 @@ int ico_window_open(unsigned int gsH)
        OpenGL when Vulkan does not start (below, after rd_init) and Direct3D
        12 on a restart after a crash or loss (startup_retry.h); "vulkan",
        "opengl", "d3d12", "d3d11" or "opengles" where the build has it
-       (rhi_create_backend also takes "vk", "gl" and "gles"; OpenGL ES only
-       by this choice) */
+       (rhi_create_backend also takes "vk", "gl" and "gles"; OpenGL ES by
+       this choice, or on a Linux desktop as Automatic's last try after
+       Vulkan and OpenGL: window_fallback_backend) */
     const char *chosen = ico_config_get_string("video.backend", NULL);
     int pickExplicit = chosen != NULL && chosen[0] != '\0';
     /* Android's switch by a restart (window_gfx_restart.h): its marker
@@ -2337,8 +2387,8 @@ open_window:
         if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend)) {
             goto open_window;
         }
-        if (!ICO_ANDROID_BUILD &&
-            ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
+        if (!ICO_ANDROID_BUILD && ico_gles_start_fallback(backend, window_have_backend("vulkan"),
+                                                          backendExplicit) != NULL) {
             window_gles_start_back(&backend); /* no OpenGL ES window: Vulkan */
             goto open_window;
         }
@@ -2513,7 +2563,7 @@ open_window:
         return -1;
     }
     if (!up && !ICO_ANDROID_BUILD &&
-        ico_gles_start_fallback(backend, window_have_backend("vulkan")) != NULL) {
+        ico_gles_start_fallback(backend, window_have_backend("vulkan"), backendExplicit) != NULL) {
         SDL_DestroyWindow(s_window); /* OpenGL ES's way back (gl_switch_rule.h) */
         s_window = NULL;
         window_gles_start_back(&backend);

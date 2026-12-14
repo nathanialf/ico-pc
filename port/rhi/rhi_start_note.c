@@ -47,6 +47,16 @@ bool rhi_start_note_has(const char *backend)
     return false;
 }
 
+const char *rhi_start_note_reason(const char *backend)
+{
+    for (unsigned i = 0; backend && i < s_count; i++) {
+        if (strcmp(s_notes[i].backend, backend) == 0) {
+            return s_notes[i].reason;
+        }
+    }
+    return NULL;
+}
+
 void rhi_start_note(const char *backend, const char *fmt, ...)
 {
     if (!backend || !fmt || !player_name(backend) || rhi_start_note_has(backend) ||

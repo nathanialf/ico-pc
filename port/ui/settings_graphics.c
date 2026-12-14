@@ -205,6 +205,14 @@ const char *ui__gfx_backend_text(char *buf, unsigned size)
 {
     const char *v = backendValue();
     if (v == NULL || v[0] == '\0') {
+        /* Automatic that moved on from Vulkan this run (Direct3D 12 or
+           OpenGL after a Vulkan that did not start; on Linux OpenGL ES last):
+           the renderer in use beside the word, a proper name */
+        const char *a = s_gfxHostSet && s_gfxHost.automatic != NULL ? s_gfxHost.automatic() : NULL;
+        if (a != NULL && a[0] != '\0' && strcmp(a, "vulkan") != 0) {
+            snprintf(buf, size, "%s (%s)", ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC), backendLabel(a));
+            return buf;
+        }
         return ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC);
     }
     snprintf(buf, size, "%s", backendLabel(v));

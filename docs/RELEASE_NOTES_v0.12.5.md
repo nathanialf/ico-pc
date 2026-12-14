@@ -5,7 +5,10 @@
 - Button pictures for the Wii Classic Controller Pro, by MesaBlack, in Options > Controls > Button pictures. Pick it by hand; the game cannot tell it from the Wii Classic Controller.
 - A new look for the pause menu's statistics: no dark box, the menu's own lettering, names dim and values bright.
 - The frame rate counter (Options > Display) has the menus' dark outline, so it stays readable over light parts of the picture.
-- Chromebooks: a guide for playing the Linux version in ChromeOS's Linux development environment (docs/CHROMEOS.md). Nobody has run it on a Chromebook yet, and its speed there has not been measured.
+- Chromebooks: the Linux version runs in ChromeOS's Linux environment (guide: docs/CHROMEOS.md). Not yet tried on a Chromebook, and its speed there has not been measured.
+- Linux: the game runs on older systems: Debian 12, Ubuntu 22.04 or newer (before: Debian 13, Ubuntu 24.04). Not yet tried on those older systems.
+- Linux: when neither Vulkan nor OpenGL can start, Automatic goes on with OpenGL ES by itself, so a system that offers only OpenGL ES (some ARM handhelds, some virtual machines) gets a picture without editing a settings file. The log says why each one before it did not start.
+- Options > Graphics > Graphics API shows which one Automatic ended up with when it is not Vulkan, for example "Automatic (OpenGL)".
 
 ## Fixed
 

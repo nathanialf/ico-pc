@@ -1281,6 +1281,58 @@ function(_ico_video_start_test)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_video_start_test)
 
+# The Linux packages' glibc floor (glibc_floor.h; tools/check_elf_floor.py is
+# the gate tools/package_linux.sh runs on every shipped ELF).  Linux, not
+# Android, the header on (ICO_GLIBC_FLOOR):
+#   elf_floor_selftest          the gate on ELF images it makes itself
+#   glibc_floor_probe           the gate on a program that calls every bound
+#                               function, built with the build's own flags:
+#                               at or under the floor
+#   glibc_floor_probe_unbound   the same program with the header's lines off
+#                               (ICO_GLIBC_FLOOR_OFF): above the floor, or the
+#                               first test proves nothing.  Only on a host
+#                               whose glibc is 2.38 or newer, where the newer
+#                               versions exist
+#   glibc_floor_same            both programs print the same lines
+# Under a second each.  The floor here is the package script's.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND ICO_GLIBC_FLOOR AND NOT CMAKE_CROSSCOMPILING)
+    file(STRINGS "${CMAKE_SOURCE_DIR}/tools/package_linux.sh" _ico_floor_line
+         REGEX "^glibc_floor=[0-9.]+$")
+    string(REGEX REPLACE "^glibc_floor=" "" _ico_glibc_floor "${_ico_floor_line}")
+    if(NOT _ico_glibc_floor)
+        message(FATAL_ERROR "ico: no glibc_floor=<version> line in tools/package_linux.sh")
+    endif()
+    add_executable(glibc_floor_probe test/glibc_floor_probe.c)
+    add_executable(glibc_floor_probe_unbound test/glibc_floor_probe.c)
+    target_compile_definitions(glibc_floor_probe_unbound PRIVATE ICO_GLIBC_FLOOR_OFF=1)
+    target_link_libraries(glibc_floor_probe PRIVATE m)
+    target_link_libraries(glibc_floor_probe_unbound PRIVATE m)
+    if(ICO_RUN_TESTS)
+        set(_ico_floor_tool "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_elf_floor.py")
+        add_test(NAME elf_floor_selftest COMMAND ${_ico_floor_tool} --selftest)
+        add_test(NAME glibc_floor_probe
+                 COMMAND ${_ico_floor_tool} --glibc ${_ico_glibc_floor}
+                         $<TARGET_FILE:glibc_floor_probe>)
+        include(CheckCSourceCompiles)
+        check_c_source_compiles("#include <features.h>
+#if !__GLIBC_PREREQ(2, 38)
+#error older
+#endif
+int main(void) { return 0; }" ICO_HOST_GLIBC_238)
+        if(ICO_HOST_GLIBC_238)
+            add_test(NAME glibc_floor_probe_unbound
+                     COMMAND ${_ico_floor_tool} --glibc ${_ico_glibc_floor} --expect-above
+                             $<TARGET_FILE:glibc_floor_probe_unbound>)
+        endif()
+        add_test(NAME glibc_floor_same
+                 COMMAND "${CMAKE_COMMAND}" -DBOUND=$<TARGET_FILE:glibc_floor_probe>
+                         -DUNBOUND=$<TARGET_FILE:glibc_floor_probe_unbound>
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/glibc_floor_same.cmake")
+        set_tests_properties(elf_floor_selftest glibc_floor_probe glibc_floor_same
+                             PROPERTIES LABELS "platform;tools")
+    endif()
+endif()
+
 # backend_switch_window: the window build's Options > Graphics > Apply,
 # Vulkan (lavapipe) -> OpenGL (llvmpipe) -> Vulkan through
 # ico_window_switch_backend and ico_window_reopen, on SDL's offscreen

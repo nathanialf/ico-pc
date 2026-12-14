@@ -201,9 +201,10 @@ happens only where the runtime emulates command lists (above).
 `[video] backend` (`backend=` in `ico-pc.ini`, the Options > Graphics row) names `vulkan`,
 `d3d12`, `opengl`, `d3d11` or `opengles` (`rhi_create_backend` also takes `vk`, `gl` and `gles`,
 in any case); a name the build does not link logs `window: renderer backend "<name>" is not in
-this build; using vulkan`. Empty is Automatic. Automatic never starts OpenGL ES: it is not in
-the fallback order below, no restart step names it, and `rhi_create_backend` without a name takes
-the first linked backend that is not OpenGL ES ([OpenGL ES](#opengl-es)). `window: Graphics API <name> (chosen in the settings or the config file|automatic)`
+this build; using vulkan`. Empty is Automatic. Automatic starts OpenGL ES only on a Linux desktop
+build and only last (step 2); it is not in the order every platform walks, no restart step names
+it, and `rhi_create_backend` without a name takes the first linked backend that is not OpenGL ES
+([OpenGL ES](#opengl-es)). `window: Graphics API <name> (chosen in the settings or the config file|automatic)`
 says which.
 
 1. The chosen backend, or Vulkan for Automatic.
@@ -211,10 +212,20 @@ says which.
    Vulkan loader, after `window: SDL_CreateWindow: <error>`; or `rd_init` failed after
    `window: no usable vulkan device ...`): the next backend the build links is tried, once each
    (`window_fallback_backend`): Direct3D 12 first where it is linked (Windows: the tested one),
-   then OpenGL. `ico_pc: no <failed> device; using <next>`, the window destroyed and made again
-   with the flags that backend needs (`SDL_WINDOW_OPENGL` for OpenGL),
-   `window: Graphics API <next> (automatic, after <failed>)`, `rd_init` once more. When the last
-   one does not start either, the start ends as any failed start does. A backend this start
+   then OpenGL (`s_fallbackOrder`), and on a Linux desktop build OpenGL ES after those, once
+   (`ico_auto_last_resort`, `gl_switch_rule.c`: not for a renderer the player chose, not on
+   Windows, macOS or Android): Vulkan, OpenGL, OpenGL ES there, each tried only when the one
+   before did not start. Each step says why the one before was refused, from its note for the
+   failed-start box: `window: Automatic: Vulkan did not start (no Vulkan driver was found); trying
+   OpenGL next`, then `ico_pc: no <failed> device; using <next>`, the window destroyed and made
+   again with the flags that backend needs (`SDL_WINDOW_OPENGL` for OpenGL, the ES attributes for
+   OpenGL ES), `window: Graphics API <next> (automatic, after <failed>)`, `rd_init` once more.
+   When the last one does not start either: `window: Automatic: <failed> did not start (<why>);
+   nothing is left to try on this system`, and the start ends as any failed start does, the box
+   listing each renderer tried with its reason, in the order tried. An OpenGL ES that Automatic
+   reached has no way back to Vulkan (`ico_gles_start_fallback`'s `chosen`): Vulkan was the
+   first try. Options > Graphics then shows `Automatic (OpenGL ES)` (`ui__gfx_backend_text`: the
+   renderer Automatic moved on to beside the word, on any platform), and no Apply. A backend this start
    already tried is skipped (`window_fallback_tried`): after a restart whose Direct3D 12 did not
    start and went on with Vulkan, a Vulkan that fails too goes on to OpenGL.
 3. A restart after a crash or a loss follows the start-up retry orders
@@ -256,13 +267,18 @@ instead of `RHI_BACKEND_OPENGL`.
   builds the library. The dispatcher
   lists the table (`ICO_RHI_HAVE_GLES`) on Linux and Android only, last; a Windows build compiles
   both tables and lists no OpenGL ES, so its Graphics API row never shows it.
-- Chosen by the player only: `[video] backend = "opengles"` (or `gles`) or the Graphics API row,
+- Chosen by the player, or by Automatic as its last resort on a Linux desktop (above; the reason
+  it was a choice only is the cost of a wrong automatic pick: a first start on a renderer that
+  compiles for minutes and may draw slower, and on Android a window that cannot be made again
+  for another kind. A last resort replaces a start that would end with the failed-start box, so
+  there is nothing better to lose; Android keeps the rule): `[video] backend = "opengles"` (or `gles`) or the Graphics API row,
   which shows it as `OpenGL ES` in every language (a product name, as `OpenGL`), and lists it only
   once a probe at the start found the device runs it
   ([PLATFORM.md](PLATFORM.md#opengl-es-on-android)); on Android the switch to or from it restarts
-  the app. The automatic
-  pick, its fallback order (`s_fallbackOrder`, `window_host.c`) and the restart steps
-  (`startup_retry.c`) never name it; `ICO_RHI_BACKEND=gles` (tests) selects it as a name does.
+  the app. The order
+  every platform walks (`s_fallbackOrder`, `window_host.c`) and the restart steps
+  (`startup_retry.c`) never name it (a restart of a run that Automatic started on OpenGL ES
+  starts on it again, by the run's own name, and walks the same order when it fails); `ICO_RHI_BACKEND=gles` (tests) selects it as a name does.
 - Where the renderer's behaviour belongs to the library as a whole it tests
   `rhi_backend_is_gl(kind)` (`rhi.h`): the context current on one thread (the renderer's own
   thread is refused, `render_thread.c` hands the context over), the deferred VU compiles
@@ -886,7 +902,7 @@ what follows is read from the platform's sources, each named.
 
 | Need | What the environment offers | Source |
 |---|---|---|
-| glibc 2.39 at most (`tools/package_linux.sh` `glibc_floor`; the binaries' newest symbols are 2.38's) | Debian 13 (glibc 2.41) where Linux was first set up on ChromeOS 147 or later, which installs the container-less image built from `trixie`; an older container stays Debian 12 (2.36) or 11 (2.31), where neither `ico_pc` nor `libSDL3.so.0` loads | [ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news), `vm_tools/baguette_image/src/build.sh` in [platform2](https://chromium.googlesource.com/chromiumos/platform2/), [packages.debian.org](https://packages.debian.org/trixie/libc6) |
+| glibc 2.35 or newer (`tools/package_linux.sh` `glibc_floor`, [BUILDING.md](../BUILDING.md#the-linux-packages-system-floor)) | Debian 13 (glibc 2.41) where Linux was first set up on ChromeOS 147 or later, which installs the container-less image built from `trixie`; an older container stays Debian 12 (2.36), which the packages load on, or Debian 11 (2.31), which they do not | [ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news), `vm_tools/baguette_image/src/build.sh` in [platform2](https://chromium.googlesource.com/chromiumos/platform2/), [packages.debian.org](https://packages.debian.org/trixie/libc6) |
 | Vulkan, else OpenGL | No Vulkan documented for this environment (Venus is given to the virtual machine only under a board's `crosvm-vulkan` build flag; Google names the Steam-capable Chromebooks). Automatic goes on to OpenGL as on any Linux PC ([the order](#the-window-and-the-order-the-backends-are-tried-in)) | `vm_tools/concierge/termina_vm.cc` in platform2, [Venus on ChromeOS](https://chromeos.dev/en/posts/improving-vulkan-availability-with-venus) |
 | OpenGL 4.3 core, or 4.2 with its extensions | The host renderer is OpenGL ES (crosvm's `gles` defaults to true; only the Steam environment turns it off), where virglrenderer raises the guest's GLSL level to 4.30 when the host has tessellation, geometry shaders, `gpu_shader5`, separate shader objects and compute, and never higher: OpenGL 4.3 core at most, OpenGL ES 3.2 | `vrend_fill_caps_glsl_version` in `src/vrend/vrend_renderer.c` of [virglrenderer](https://chromium.googlesource.com/chromiumos/third_party/virglrenderer/), `devices/src/virtio/gpu/parameters.rs` of [crosvm](https://chromium.googlesource.com/crosvm/crosvm/), `vm_tools/concierge/vm_builder.cc` in platform2 |
 | `GL_ARB_clip_control` | From the host's `GL_EXT_clip_control` | the `clip_control` row of virglrenderer's feature table |
@@ -900,9 +916,8 @@ what follows is read from the platform's sources, each named.
 | Memory: a 40 MB arena pinned at `ICO_ARENA_PIN_BASE`, an 80 MB fiber pool reserved without commit (`arena.h`, `fiber.h`) | The virtual machine gets the host's memory less 1 GB on a 4 GB or larger Chromebook, with a balloon | `vm_tools/concierge/vm_util.cc` |
 | Processors: no count assumed (the pipeline builds use one thread less than the count, at least one: `vkr_pipe_threads_for`; `ico_thread_cpu_count`) | As many virtual processors as the host has online | `vm_tools/concierge/service.cc` |
 
-Automatic never starts OpenGL ES there either: a Chromebook whose OpenGL the game refuses is
-left with the failed-start box, and the player's `backend = "opengles"` in `ico-pc.ini`
-(`docs/CHROMEOS.md` says so).
+A Chromebook whose OpenGL the game refuses goes on with OpenGL ES by itself (Automatic's last
+resort on Linux, [the order](#the-window-and-the-order-the-backends-are-tried-in)).
 
 The Android package is `arm64-v8a` only and does not install on an x86-64 Chromebook; Google's
 guidance is that 64-bit ARM code is not translated on every Chromebook
