@@ -279,6 +279,20 @@ change in the release notes' device checklist". When the change is intended:
    here owns: the device, the counts that moved and why, so the owner knows which reporter's next
    log and pictures answer for it before the release.
 
+Who runs it. The four tests are in no other test's family, so a package's merge check runs them
+only when its regex names them: `^(rd_draw_pattern_mali|rd_draw_pattern_powervr|rd_draw_pattern_adreno|rd_draw_pattern_desktop)$`.
+A package names them when it changes a unit's default, a start-up self-test, the pipelines a
+self-test makes or keeps, or any path a replayed frame draws through; whatever the packages
+named, the four run before a push ([Release process](#release-process)). The count
+`pipelines` is the run's, the self-tests' own included (`rd_pipeline_count`: the pipelines alive
+at the stats line, so a self-test that releases its pipelines adds none and one that keeps them
+adds them on every fixture of the profile alike); the other counts are the replayed frame's.
+One fixture alone under one profile: the script with `-DLIST=<a file naming that fixture>` (the
+table's other lines are then reported as not in the list; the fixture's own counts are compared
+first), or `rd_replay_tool <dump> /dev/null --stats --game-selftests` with the profile's fakes
+and settings from the table above on the dump `rd_fixture_tool expand` writes. A unit's share of
+a change is read by the same run with the unit's tests' word at 0.
+
 A table holding the word `ungenerated` fails with the command that writes it. The table's
 `# device:` line is the device line of the run that wrote it; a failure on another device says
 both.
