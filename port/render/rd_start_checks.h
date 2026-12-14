@@ -206,6 +206,10 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
  * (rd_check_record.h), so a recorded verdict is taken only after the same checks went the
  * same way */
 uint64_t rd__checks_digest(void);
+/* a state the checks after this point are judged under, folded in as a check's result is (the
+ * second-source guard's level, rd_flat_hw.h: set by the flat check, raised by a later one), so
+ * a verdict recorded under one state is never taken under another */
+void rd__checks_digest_fold(uint64_t v);
 
 /* the round's lines (above), once; the first round's end also ends the
  * rule's watch.  Nothing when no check ran since the last */

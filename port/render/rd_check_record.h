@@ -37,6 +37,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 enum { RD_CKR_RUN = 0, RD_CKR_PASSED, RD_CKR_FAILED };
 
@@ -119,6 +120,12 @@ int rd__ckr_front(const char *unit, const char *inputs, char *was, size_t wasCap
                   size_t detailCap);
 /* a recorded unit's verdict written (rd__ckr_store with its words) */
 void rd__ckr_keep(const char *unit, const char *inputs, bool pass, const char *detail);
+/* the same under the checks' digest as it stood at the unit's own lookup (digest: what
+ * rd__checks_digest returned then), for a verdict's detail changed by a later check in the
+ * same run (the second-source guard's raised level, rd_flat_hw.h): written with the digest of
+ * the moment it would lie under a key no later start looks up */
+void rd__ckr_keep_at(const char *unit, const char *inputs, bool pass, const char *detail,
+                     uint64_t digest);
 /* the inputs most units' tests read, for their keys: SCENE's size in texels
  * and in GS pixels, DISPLAY's in texels, the blend's form ("SCENE 3042x1440
  * GS 816x448, DISPLAY 3040x1440, dual-source blend") */

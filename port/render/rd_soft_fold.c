@@ -1728,6 +1728,15 @@ bool rd__soft_fold_selftest(void)
     const uint32_t first = own ? 0u : 1u, nCases = 3u;
     static const char kCh[4] = {'R', 'G', 'B', 'A'};
     const bool sabotage = s_sf.env == 2;
+    /* under the back end's second-source guard (rd_flat_hw.h) the judged
+       passes are not their list's first, as play's are not: each list's
+       passes made twice from the start and the second read, so a guard level
+       that only changes a list's first pass cannot pass the check for a pass
+       it does not change in play */
+    const bool guardForm = !sabotage && rd__flat_hw_guard_level() > 0;
+    if (guardForm) {
+        s_sfTwice = 1;
+    }
 again:;
     RdSoftFoldGate sum;
     memset(&sum, 0, sizeof(sum));
@@ -1780,8 +1789,7 @@ again:;
        the two passes' first composite), not the fold's.  On that device
        the second run held at SCENE's own size and not at the two smaller
        cases, so the line names every case (each[] holds three) */
-    if (!why && !holds && !sabotage && !s_sfTwice &&
-        rd__flat_hw_guard_raise("the softening's fold's check")) {
+    if (!why && !holds && guardForm && rd__flat_hw_guard_raise("the softening's fold's check")) {
         goto again; /* the back end's second-source guard's next level (rd_flat_hw.h) */
     }
     if (!why && !holds && !sabotage && !s_sfTwice) {
@@ -1808,7 +1816,9 @@ again:;
             own ? (double)cases[0].h / (double)cases[0].gsH : 1.0,
             (double)cases[1].w / (double)cases[1].gsW, (double)cases[1].h / (double)cases[1].gsH,
             (double)cases[2].w / (double)cases[2].gsW, (double)cases[2].h / (double)cases[2].gsH,
-            twiceRun ? ", each list's passes made twice" : "");
+            guardForm  ? ", each list's passes made twice, the second judged"
+            : twiceRun ? ", each list's passes made twice"
+                       : "");
         rd__log("soft fold: start-up check: the composites and the reduction against soft_fold_ps "
                 "%s: %llu of %llu channels apart, the largest by %u (the gate %u), the mean "
                 "%+.4f level (the gate %.2f)%s",

@@ -242,6 +242,10 @@ static const char *wordSet(const char *const *names, char *buf, size_t cap)
     return NULL;
 }
 
+/* rd__ckr_keep_at's digest, in force for its one write */
+static bool s_keyDigestSet;
+static uint64_t s_keyDigest;
+
 static void keyOf(const char *inputs, char *key, size_t cap)
 {
     char device[320], in[400];
@@ -256,7 +260,7 @@ static void keyOf(const char *inputs, char *key, size_t cap)
         snprintf(device + n, sizeof device - n, " [%s]", lim->driverText);
     }
     snprintf(in, sizeof in, "%s, checks before %016llx", inputs ? inputs : "?",
-             (unsigned long long)rd__checks_digest());
+             (unsigned long long)(s_keyDigestSet ? s_keyDigest : rd__checks_digest()));
     (void)rd_ckr_key(key, cap, device, rd__ckr_version(), in);
 }
 
@@ -383,6 +387,15 @@ int rd__ckr_front(const char *unit, const char *inputs, char *was, size_t wasCap
 void rd__ckr_keep(const char *unit, const char *inputs, bool pass, const char *detail)
 {
     rd__ckr_store(unit, rd_ckr_unit_words(unit), inputs, pass, detail);
+}
+
+void rd__ckr_keep_at(const char *unit, const char *inputs, bool pass, const char *detail,
+                     uint64_t digest)
+{
+    s_keyDigest = digest;
+    s_keyDigestSet = true;
+    rd__ckr_store(unit, rd_ckr_unit_words(unit), inputs, pass, detail);
+    s_keyDigestSet = false;
 }
 
 void rd__ckr_targets(char *out, size_t cap)

@@ -1679,8 +1679,14 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
     uint8_t got[4] = {0}, want[4] = {0};
     uint64_t texels = 0;
     uint32_t at = 0;
-    /* a mismatch under the back end's second-source guard: its next level
-       first (rd_flat_hw.h), the check run again under it */
+    /* under the back end's second-source guard (rd_flat_hw.h) each arm is
+       drawn twice in its list and the second read from the start: the judged
+       pass is then not its list's first, as play's list 11 is not, so a
+       guard level that only changes a list's first pass cannot pass the
+       check for a pass it leaves alone in play.  A mismatch there: the
+       guard's next level (3 or 4), the check run again under it */
+    const bool guardForm = !sabotage && rd__flat_hw_guard_level() > 0;
+    s_l11Twice = guardForm ? 1 : 0;
     do {
         why = NULL;
         bad = -1;
@@ -1691,6 +1697,7 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
         }
     } while (!why && bad >= 0 && !sabotage &&
              rd__flat_hw_guard_raise("list 11's check without the depth"));
+    s_l11Twice = 0;
     const TdCase *c = order[at];
     /* a mismatch (not the tests' sabotage): the cases again with each arm
        drawn twice in its list and the second read.  The same then: the
@@ -1699,7 +1706,7 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
        is such a pass, arm 0 has a depth), not the missing depth's: play's
        list 11 is never a list's first pass */
     bool twice = false;
-    if (!why && bad >= 0 && !sabotage) {
+    if (!why && bad >= 0 && !sabotage && !guardForm) {
         const char *why2 = NULL;
         int bad2 = -1;
         uint8_t g2[4] = {0}, w2[4] = {0};
@@ -1743,7 +1750,9 @@ static void l11Selftest(const TdCase *cases, uint32_t nc)
                  "nine image and sheet text bands%s%s",
                  (unsigned long long)texels,
                  rd__mlean_on() ? ", by the general modules and the menu lean's entries" : "",
-                 twice ? ", each arm drawn twice" : "");
+                 guardForm ? ", each arm drawn twice and the second judged, as play's pass lies"
+                 : twice   ? ", each arm drawn twice"
+                           : "");
     }
     rd__log("tail depth: list 11's own pass without the depth: its check %s%s", s_td.l11Words,
             s_td.l11Tex == 1 ? ": textured draws at a fractional scale taken"
