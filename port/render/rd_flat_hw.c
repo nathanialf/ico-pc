@@ -67,7 +67,9 @@ static struct {
     uint64_t taken, seen;
     int lastWhy;
     bool said[RD_FLAT_HW_WHY_COUNT], firstSaid;
-    char stateSaid[480];
+    /* the longest line fits: the refused row's words, a loss ladder's reason (191) and the
+     * self-test's words (239) */
+    char stateSaid[512];
     /* the self-test's own draw: noted and bound in turn */
     bool pend, testing;
     RdPipeKeyInt pendKey;
