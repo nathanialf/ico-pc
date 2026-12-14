@@ -79,6 +79,24 @@ int main(void)
                     "driver and try again; the log says why.\n\nTo report it, attach the newest "
                     "file in logs that starts with report- (this time: report-x.zip).");
 
+    /* a note's reason alone, for the log line of Automatic's next step */
+    CHECK_TEXT(rhi_start_note_reason("vulkan"), "no Vulkan driver was found");
+    CHECK(rhi_start_note_reason("opengles") == NULL);
+    CHECK(rhi_start_note_reason(NULL) == NULL);
+
+    /* a Linux system where Automatic went through all three (window_host.c
+     * window_fallback_backend: Vulkan, OpenGL, OpenGL ES): the box names
+     * each, in the order tried, with its reason */
+    rhi_start_note("opengles", "the graphics driver lacks a part of OpenGL ES the game needs (the "
+                               "log names it)");
+    rhi_start_note_text(notes, sizeof notes);
+    ico_start_box_text(box, sizeof box, false, notes, NULL);
+    CHECK_TEXT(box, "Could not open the game window.\nVulkan: no Vulkan driver was found.\n"
+                    "OpenGL: the graphics driver offers OpenGL 4.0; the game needs OpenGL 4.3, "
+                    "or OpenGL 4.2 with some additions the log names.\nOpenGL ES: the graphics "
+                    "driver lacks a part of OpenGL ES the game needs (the log names it).\n"
+                    "Update your graphics driver and try again; the log says why.");
+
     /* the player's names of Direct3D, and another backend's window note */
     rhi_start_note_reset();
     rhi_start_note("d3d12", "it did not start");
@@ -96,6 +114,30 @@ int main(void)
     char tiny[8];
     CHECK(ico_start_box_text(tiny, sizeof tiny, false, notes, NULL) == sizeof tiny - 1);
     CHECK_TEXT(tiny, "Could n");
+
+    /* no display opened at all (video_start.h, issue 244): what failed, and
+     * no word about a graphics driver, which was never reached */
+    ico_start_box_display_text(box, sizeof box,
+                               "No display could be opened (asked for: wayland: wayland not "
+                               "available; then tried: x11: No available video device)",
+                               kMore);
+    CHECK_TEXT(box, "Could not open the game window.\nNo display could be opened (asked for: "
+                    "wayland: wayland not available; then tried: x11: No available video "
+                    "device).\nThe game found no desktop to show its window on. If "
+                    "SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on your system, remove it and "
+                    "try again; the log says why.\n\nTo report it, attach the newest file in "
+                    "logs that starts with report- (this time: report-x.zip).");
+    CHECK(strstr(box, "graphics driver") == NULL);
+    ico_start_box_display_text(box, sizeof box, NULL, NULL);
+    CHECK_TEXT(box, "Could not open the game window.\nNo display could be opened.\nThe game "
+                    "found no desktop to show its window on. If SDL_VIDEODRIVER or "
+                    "SDL_VIDEO_DRIVER is set on your system, remove it and try again; the log "
+                    "says why.");
+    CHECK(ico_start_box_display_text(tiny, sizeof tiny, "x", NULL) == sizeof tiny - 1);
+    CHECK_TEXT(tiny, "Could n");
+    /* the graphics box keeps its advice: a backend failed after the display opened */
+    ico_start_box_text(box, sizeof box, false, notes, NULL);
+    CHECK(strstr(box, "Update your graphics driver and try again") != NULL);
 
     if (failures) {
         printf("start_box_test: %d failures\n", failures);

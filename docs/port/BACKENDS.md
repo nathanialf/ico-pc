@@ -201,9 +201,10 @@ happens only where the runtime emulates command lists (above).
 `[video] backend` (`backend=` in `ico-pc.ini`, the Options > Graphics row) names `vulkan`,
 `d3d12`, `opengl`, `d3d11` or `opengles` (`rhi_create_backend` also takes `vk`, `gl` and `gles`,
 in any case); a name the build does not link logs `window: renderer backend "<name>" is not in
-this build; using vulkan`. Empty is Automatic. Automatic never starts OpenGL ES: it is not in
-the fallback order below, no restart step names it, and `rhi_create_backend` without a name takes
-the first linked backend that is not OpenGL ES ([OpenGL ES](#opengl-es)). `window: Graphics API <name> (chosen in the settings or the config file|automatic)`
+this build; using vulkan`. Empty is Automatic. Automatic starts OpenGL ES only on a Linux desktop
+build and only last (step 2); it is not in the order every platform walks, no restart step names
+it, and `rhi_create_backend` without a name takes the first linked backend that is not OpenGL ES
+([OpenGL ES](#opengl-es)). `window: Graphics API <name> (chosen in the settings or the config file|automatic)`
 says which.
 
 1. The chosen backend, or Vulkan for Automatic.
@@ -211,10 +212,20 @@ says which.
    Vulkan loader, after `window: SDL_CreateWindow: <error>`; or `rd_init` failed after
    `window: no usable vulkan device ...`): the next backend the build links is tried, once each
    (`window_fallback_backend`): Direct3D 12 first where it is linked (Windows: the tested one),
-   then OpenGL. `ico_pc: no <failed> device; using <next>`, the window destroyed and made again
-   with the flags that backend needs (`SDL_WINDOW_OPENGL` for OpenGL),
-   `window: Graphics API <next> (automatic, after <failed>)`, `rd_init` once more. When the last
-   one does not start either, the start ends as any failed start does. A backend this start
+   then OpenGL (`s_fallbackOrder`), and on a Linux desktop build OpenGL ES after those, once
+   (`ico_auto_last_resort`, `gl_switch_rule.c`: not for a renderer the player chose, not on
+   Windows, macOS or Android): Vulkan, OpenGL, OpenGL ES there, each tried only when the one
+   before did not start. Each step says why the one before was refused, from its note for the
+   failed-start box: `window: Automatic: Vulkan did not start (no Vulkan driver was found); trying
+   OpenGL next`, then `ico_pc: no <failed> device; using <next>`, the window destroyed and made
+   again with the flags that backend needs (`SDL_WINDOW_OPENGL` for OpenGL, the ES attributes for
+   OpenGL ES), `window: Graphics API <next> (automatic, after <failed>)`, `rd_init` once more.
+   When the last one does not start either: `window: Automatic: <failed> did not start (<why>);
+   nothing is left to try on this system`, and the start ends as any failed start does, the box
+   listing each renderer tried with its reason, in the order tried. An OpenGL ES that Automatic
+   reached has no way back to Vulkan (`ico_gles_start_fallback`'s `chosen`): Vulkan was the
+   first try. Options > Graphics then shows `Automatic (OpenGL ES)` (`ui__gfx_backend_text`: the
+   renderer Automatic moved on to beside the word, on any platform), and no Apply. A backend this start
    already tried is skipped (`window_fallback_tried`): after a restart whose Direct3D 12 did not
    start and went on with Vulkan, a Vulkan that fails too goes on to OpenGL.
 3. A restart after a crash or a loss follows the start-up retry orders
@@ -256,13 +267,18 @@ instead of `RHI_BACKEND_OPENGL`.
   builds the library. The dispatcher
   lists the table (`ICO_RHI_HAVE_GLES`) on Linux and Android only, last; a Windows build compiles
   both tables and lists no OpenGL ES, so its Graphics API row never shows it.
-- Chosen by the player only: `[video] backend = "opengles"` (or `gles`) or the Graphics API row,
+- Chosen by the player, or by Automatic as its last resort on a Linux desktop (above; the reason
+  it was a choice only is the cost of a wrong automatic pick: a first start on a renderer that
+  compiles for minutes and may draw slower, and on Android a window that cannot be made again
+  for another kind. A last resort replaces a start that would end with the failed-start box, so
+  there is nothing better to lose; Android keeps the rule): `[video] backend = "opengles"` (or `gles`) or the Graphics API row,
   which shows it as `OpenGL ES` in every language (a product name, as `OpenGL`), and lists it only
   once a probe at the start found the device runs it
   ([PLATFORM.md](PLATFORM.md#opengl-es-on-android)); on Android the switch to or from it restarts
-  the app. The automatic
-  pick, its fallback order (`s_fallbackOrder`, `window_host.c`) and the restart steps
-  (`startup_retry.c`) never name it; `ICO_RHI_BACKEND=gles` (tests) selects it as a name does.
+  the app. The order
+  every platform walks (`s_fallbackOrder`, `window_host.c`) and the restart steps
+  (`startup_retry.c`) never name it (a restart of a run that Automatic started on OpenGL ES
+  starts on it again, by the run's own name, and walks the same order when it fails); `ICO_RHI_BACKEND=gles` (tests) selects it as a name does.
 - Where the renderer's behaviour belongs to the library as a whole it tests
   `rhi_backend_is_gl(kind)` (`rhi.h`): the context current on one thread (the renderer's own
   thread is refused, `render_thread.c` hands the context over), the deferred VU compiles
@@ -797,6 +813,10 @@ OpenGL 4.3 gave the backend is there as an extension (`s_gl42Needs`, `gl_device.
 | `GL_ARB_clip_control` | the clip origin and depth range (needed below 4.5 on any context) |
 | `GL_ARB_buffer_storage` | persistent buffers (needed below 4.4 on any context) |
 
+A 4.3 context without `GL_ARB_buffer_storage` is taken with a replacement
+([OpenGL 4.3 without buffer storage](#opengl-43-without-buffer-storage)); the 4.2 table above
+still requires it.
+
 Optional on 4.2: `GL_ARB_stencil_texturing` (core in 4.3; crocus lacks it): without it
 `RhiLimits.stencilView` is false and the shadow count takes the seven draws. Compute shaders are
 not listed: the backend dispatches none (`computeStores` false). The loader's entry points keep
@@ -842,6 +862,147 @@ its extension)`, each one, the first 8), and the version check still runs to nam
 code 3 unless the context made is OpenGL 4.2 reached after the 4.3 request was refused (`=4.3`:
 a 4.3 context at the first request), so a test held to a 4.2 driver fails instead of skipping.
 
+## OpenGL 4.3 without buffer storage
+
+`GL_ARB_buffer_storage` (core in 4.4) gives the backend its persistently mapped upload and
+read-back buffers. A 4.3 context that does not list it is not refused (a 4.2 context still
+is, by its table: [OpenGL 4.2](#opengl-42)): the start takes the
+buffers' CPU copies, the replacement OpenGL ES takes without `GL_EXT_buffer_storage`
+(`gl_check_version` calls `gl_es_fall_start(GL_ES_FALL_BUFFER_COPIES)`; [OpenGL ES](#opengl-es),
+Replacements, "buffer storage": the same code, the same bytes), and the null binding's buffer is
+made with `glBufferData`. The lines, with `OpenGL` where the ES profile says `OpenGL ES`:
+
+```
+rhi_gl: OpenGL replacement: buffer storage: no GL_ARB_buffer_storage, so no persistently mapped buffers: each upload and read-back buffer keeps a copy in memory, ...
+rhi_gl: OpenGL replacement ran: the first written range sent from a buffer's copy: <n> bytes of a buffer of <size>
+```
+
+`GL_ARB_clip_control` (core in 4.5) stays required below 4.5, as on OpenGL ES (its replacement was
+measured and not taken); a context without it is refused with `rhi_gl: OpenGL 4.3 context:
+refused: the driver lacks GL_ARB_clip_control (...)` and the failed-start box says `the graphics
+driver offers OpenGL 4.3 without an addition the game needs there (clip control; the log names
+it)`.
+
+The driver this is for is Mesa's virgl in a virtual machine whose host renders with OpenGL ES, as
+ChromeOS's Linux development environment does ([ChromeOS](#chromeos)).
+
+Tests (llvmpipe held to 4.3 with `MESA_GL_VERSION_OVERRIDE=4.3`, since its own 4.5 has the storage
+in core, and the extension hidden from the backend's list with `ICO_GL_FAKE_NO_EXT`; each must
+print the `ran` line, none skips): `rhi_gl_gl43_buffer_copies` (every RHI cell),
+`rhi_gl_gl43_no_clip_control` (the refusal and its line, exit 77) and
+`rd_layout_gl43_buffer_copies`, `rd_interp_gl43_buffer_copies`, `rd_fog_gl43_buffer_copies`
+(`port/render/rd_gl43.cmake`; the twins' own picture checks against the same references).
+
+## ChromeOS
+
+The Linux x86-64 package runs in ChromeOS's Linux development environment: a Debian system in a
+virtual machine (crosvm), its windows through the Wayland proxy sommelier (X11 programs through
+Xwayland), its graphics through virtio-gpu and virglrenderer. Not run on a Chromebook by anyone;
+what follows is read from the platform's sources, each named.
+
+| Need | What the environment offers | Source |
+|---|---|---|
+| glibc 2.35 or newer (`tools/package_linux.sh` `glibc_floor`, [BUILDING.md](../BUILDING.md#the-linux-packages-system-floor)) | Debian 13 (glibc 2.41) where Linux was first set up on ChromeOS 147 or later, which installs the container-less image built from `trixie`; an older container stays Debian 12 (2.36), which the packages load on, or Debian 11 (2.31), which they do not | [ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news), `vm_tools/baguette_image/src/build.sh` in [platform2](https://chromium.googlesource.com/chromiumos/platform2/), [packages.debian.org](https://packages.debian.org/trixie/libc6) |
+| Vulkan, else OpenGL | No Vulkan documented for this environment (Venus is given to the virtual machine only under a board's `crosvm-vulkan` build flag; Google names the Steam-capable Chromebooks). Automatic goes on to OpenGL as on any Linux PC ([the order](#the-window-and-the-order-the-backends-are-tried-in)) | `vm_tools/concierge/termina_vm.cc` in platform2, [Venus on ChromeOS](https://chromeos.dev/en/posts/improving-vulkan-availability-with-venus) |
+| OpenGL 4.3 core, or 4.2 with its extensions | The host renderer is OpenGL ES (crosvm's `gles` defaults to true; only the Steam environment turns it off), where virglrenderer raises the guest's GLSL level to 4.30 when the host has tessellation, geometry shaders, `gpu_shader5`, separate shader objects and compute, and never higher: OpenGL 4.3 core at most, OpenGL ES 3.2 | `vrend_fill_caps_glsl_version` in `src/vrend/vrend_renderer.c` of [virglrenderer](https://chromium.googlesource.com/chromiumos/third_party/virglrenderer/), `devices/src/virtio/gpu/parameters.rs` of [crosvm](https://chromium.googlesource.com/crosvm/crosvm/), `vm_tools/concierge/vm_builder.cc` in platform2 |
+| `GL_ARB_clip_control` | From the host's `GL_EXT_clip_control` | the `clip_control` row of virglrenderer's feature table |
+| `GL_ARB_buffer_storage` | From the host's `GL_EXT_buffer_storage`, only when the host can map the buffers into the guest (a Mesa Intel or AMD host, no external blobs, and a guest kernel with coherent blob resources); else absent: the CPU copies above | `VIRGL_CAP_ARB_BUFFER_STORAGE` in `vrend_renderer.c`, `PIPE_CAP_BUFFER_MAP_PERSISTENT_COHERENT` in Mesa's `src/gallium/drivers/virgl/virgl_screen.c` |
+| Dual-source blending (optional) | From the host's `GL_EXT_blend_func_extended`; without it `GL_MAX_DUAL_SOURCE_DRAW_BUFFERS` is 0 and the renderer takes its path without it | the `dual_src_blend` row, `max_dual_source_render_targets` |
+| Program binaries (optional, the program cache) | One format where Mesa's disk cache is on, which virgl creates | `st_extensions.c`, `virgl_screen.c` in Mesa |
+| A window | Xwayland with glamor where the virtual machine has a render node; sommelier maps X11 full screen to the Wayland call and offers relative pointer and pointer constraints | `cros-sommelier/sommelier-x@.service` in [cros-container-guest-tools](https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/), `vm_tools/sommelier/sommelier.cc` |
+| Sound through PipeWire or PulseAudio | PipeWire with its PulseAudio server in a new install; PulseAudio in older containers | `vm_tools/baguette_image/src/setup_in_guest.sh`, `cros-pipe-config` |
+| Controllers | sommelier's gamepad bridge is a build option that is off by default; otherwise a USB device shared to Linux in ChromeOS's settings. Bluetooth is not passed on | `vm_tools/sommelier/meson_options.txt`, `gaming.md`, the [containers FAQ](https://www.chromium.org/chromium-os/developer-library/guides/containers/containers-and-vms/) |
+| The AppImage's FUSE library | Not installed (no `libfuse2`; Debian 13 has only `libfuse2t64`, not in the image's list): the tar.gz is the package for ChromeOS | `cros-guest-tools/BUILD`, `setup_in_guest.sh` |
+| Memory: a 40 MB arena pinned at `ICO_ARENA_PIN_BASE`, an 80 MB fiber pool reserved without commit (`arena.h`, `fiber.h`) | The virtual machine gets the host's memory less 1 GB on a 4 GB or larger Chromebook, with a balloon | `vm_tools/concierge/vm_util.cc` |
+| Processors: no count assumed (the pipeline builds use one thread less than the count, at least one: `vkr_pipe_threads_for`; `ico_thread_cpu_count`) | As many virtual processors as the host has online | `vm_tools/concierge/service.cc` |
+
+A Chromebook whose OpenGL the game refuses goes on with OpenGL ES by itself (Automatic's last
+resort on Linux, [the order](#the-window-and-the-order-the-backends-are-tried-in)).
+
+The Android package is `arm64-v8a` only and does not install on an x86-64 Chromebook; Google's
+guidance is that 64-bit ARM code is not translated on every Chromebook
+([device support](https://developer.android.com/topic/arc/device-support)).
+## The video driver
+
+SDL's video system is started in one place, `ico_video_start` (`port/platform/video_start.c`,
+`video_start.h`), for the game's window (`ico_window_open` in `window_host.c`, also when Options > Graphics > Apply
+opens the window again), the disc picker's dialog (`pick_iso_sdl`) and the data progress window
+(`progress_ui_open`, both `main_host.c`). The OpenGL library's own headless start
+(`port/rhi/gl/gl_device.c` (`gl_make_own_window`)) is the tests' and tools' alone: it names SDL's
+offscreen driver itself and runs only while no video system is up.
+
+**The cause it answers.** SDL takes a video driver by name from the `SDL_VIDEO_DRIVER` hint, which
+the environment sets: `SDL_VIDEO_DRIVER`, or SDL 2's `SDL_VIDEODRIVER`, which SDL 3 still reads
+(`SDL_hints.c` (`GetHintEnvironmentVariable`)) and which Wayland desktops often export as
+`wayland`. With a name in force, `SDL_VideoInit` (`SDL_video.c`) walks only the drivers of that
+name (a comma-separated list is gone through in its order) and, when none starts, fails with
+`<name> not available` without trying another. A library built without the Wayland driver, or a
+session whose Wayland display cannot be opened, then opened no window at all.
+
+**The rule.**
+
+1. A driver asked for by name (either variable, or the hint) is taken as asked.
+2. With nothing asked for, Linux x86-64 starts with the order `x11,wayland`
+   (`ico_video_start_default_order`): X11, which on a Wayland desktop is XWayland, and Wayland when
+   X11 opens no display. Every other system (Linux arm64 among them) takes SDL's own choice. SDL's
+   own choice on Linux is its Wayland driver first when the compositor has the `wp_fifo_manager_v1`
+   protocol, else X11, then Wayland (`SDL_video.c` `bootstrap[]`: `Wayland_preferred_bootstrap`,
+   `X11_bootstrap`, `Wayland_bootstrap`; `SDL_waylandvideo.c` (`Wayland_IsPreferred`)). The x86-64
+   order keeps desktops on the window system this build's window modes and pacing were checked on;
+   the list below says what a Wayland desktop has yet to confirm. The order is set at SDL's
+   default hint priority, which the environment outranks, and the hint is reset once SDL has read
+   it, so it is never taken for a request by a later start.
+3. When the start fails and a name was in force (the player's, or the order of 2), the request is
+   dropped for the process (both variables unset in SDL's copy of the environment and in the
+   process's own, the hint reset) and SDL's own choice is tried once.
+4. When that fails too, `ico_video_start_failure` holds the sentence the failed start's box and
+   the report take ([below](#when-no-backend-starts)).
+
+The lines, each once a start:
+
+```
+window: video: SDL's x11 video driver, from this build's order "x11,wayland" (nothing asked for by name; SDL_VIDEODRIVER in the environment names another)
+window: video: SDL's wayland video driver, as "wayland" asked for by SDL_VIDEODRIVER in the environment
+window: video: SDL's "wayland" video driver, asked for by SDL_VIDEODRIVER in the environment, did not start (wayland not available); trying again with SDL's own choice
+window: video: the display opened with SDL's x11 video driver instead; the request for "wayland" is dropped for this run
+window: video: this build's order "x11,wayland" opened no display (x11,wayland not available); trying again with SDL's own choice
+window: video: No display could be opened (asked for: wayland: wayland not available; then tried: wayland, x11: No available video device)
+```
+
+The driver in use is also in `window: video driver D; screensaver and idle sleep ...` and in the
+swapchain line.
+
+**The Linux library.** `tools/fetch_deps.sh` builds SDL with the X11 and the Wayland drivers on
+both architectures (KMSDRM too on arm64), each loaded with `dlopen` (`libX11.so.6`,
+`libwayland-client.so.0`, `libwayland-egl.so.1`, `libwayland-cursor.so.0`, `libxkbcommon.so.0`,
+`libdecor-0.so.0`), so `libSDL3.so.0` needs `libc` and `libm` alone and runs on a system with
+either window system or both; the script and `tools/package_linux.sh` stop when a driver is missing
+or linked in ([BUILDING.md](../BUILDING.md#toolchains-toolsfetch_toolchainsh)).
+
+**What depends on the driver**, and where each stands on Wayland. "Read" is by the code and SDL's
+source; none of it was run on a Wayland desktop from this repository's hosts, which have no
+compositor (the tests run on SDL's dummy and offscreen drivers).
+
+| place | on Wayland | standing |
+| --- | --- | --- |
+| Borderless (`window_video.c` (`on_wayland`, `ico_window_video_mode`, `ico_window_video_refit`)) | a frameless maximised window: a client cannot place its window | handled in code; a compositor's answer to maximise without a frame is the desktop's to show (`window: borderless on Wayland: maximised without a frame`, then the `window: mode` line) |
+| Fullscreen (`ico_window_video_desktop_mode`) | SDL's Wayland driver changes no display mode (it emulates one by scaling the surface); the desktop's own mode, which is what the port asks for, is a fullscreen surface at the display's size | handled: the `window: mode` line says `desktop fullscreen` or what the window became |
+| Windowed position (`remember_rect`) | a client reads and sets no position | the size comes back, the place is the compositor's |
+| The window's frame | drawn by the compositor (`zxdg_decoration_manager_v1`), else by libdecor when the system has it (GNOME) | SDL's; without either a windowed window has no title bar |
+| Pixel size and scale (`SDL_WINDOW_HIGH_PIXEL_DENSITY`, `SDL_GetWindowSizeInPixels`, `SDL_GetWindowDisplayScale`) | fractional scales through `wp_fractional_scale_v1` and `wp_viewporter` | the port reads pixels from SDL everywhere and the swapchain takes the window's pixel size when the surface names no extent (`vk_swapchain.c`, `currentExtent` of `UINT32_MAX`, which is what Mesa's Wayland surfaces report); a fractional scale's picture is the desktop's to show |
+| Vulkan surface (`vk_device.c`: `SDL_Vulkan_GetInstanceExtensions`, `SDL_Vulkan_CreateSurface`) | `VK_KHR_wayland_surface` (`SDL_waylandvulkan.c`) | driver-neutral in the port: nothing names an X11 or Wayland extension |
+| Present modes and pacing | the driver's Wayland surface offers its own modes; FIFO waits on the compositor's frame callbacks | the mode choice (`vk_present_mode.c`) reads what is offered. A window the compositor does not show gets no frame callback, so a FIFO present can wait without end on a compositor without `wp_fifo_manager_v1`: the port presents nothing while SDL reports the window minimised, hidden or occluded (`window_present.c` (`window_off_screen`); SDL sets occluded from `xdg_toplevel`'s suspended state), and a present already waiting falls to the GPU hang limit. This is the main reason X11 stays first on x86-64 |
+| The vblank clock ([DISPLAY.md](DISPLAY.md#the-vblank-clock)) | none | the same as X11: only Windows has one (`display_clock_none.c`), so Linux pacing does not change with the driver |
+| OpenGL and OpenGL ES windows (`window_host.c` (`window_flags`), `window_gles.c`, `gl_device.c`) | EGL (X11: GLX for OpenGL, EGL for OpenGL ES through `SDL_HINT_OPENGL_ES_DRIVER`) | SDL's; the OpenGL compile thread's hidden window with a context of its own (`gl_make_own_window` is not that path: the thread shares the game's video system) was run on X11 (`gl_compile_hold_*`) and on the offscreen driver's EGL only |
+| Sleep and screen lock (`SDL_DisableScreenSaver`) | D-Bus first (the portal or `org.freedesktop.ScreenSaver`), `zwp_idle_inhibit_manager_v1` on the window | SDL's; the `window: video driver` line says which driver took it |
+| The window's icon (`app_icon_window.c`) | `xdg_toplevel_icon_v1`, on compositors that have it | [APP_ICON.md](APP_ICON.md#applying-the-icon) |
+| The desktop entry's match (`desktop_entry.h`) | the window's `app_id` is the app id (`com.defnf.icopc`) | [APP_ICON.md](APP_ICON.md#the-applications-menu) |
+| gamescope (the Steam Deck's Game Mode) | gamescope gives its games an X server | unchanged: x86-64 starts on X11 there |
+
+Tests: `video_start_test.c` (ctest `video_start_text`, `_env_old`, `_env_new`, `_hint`, `_asked_ok`,
+`_both_fail`, `_order`, `_order_retry`, `_order_yields`, `_window`; one process a case, on SDL's
+dummy driver, under a second together) and the box's text in `start_box`.
+
 ## When no backend starts
 
 Each backend that gives up notes why in the player's words (`port/rhi/rhi_start_note.h`): OpenGL
@@ -857,6 +1018,14 @@ open the game window.` (a phone: `Could not start the game's graphics.`) and the
 note it claims no version on a computer (`The game's graphics could not start.`) and says what
 Vulkan needs on a phone. The box is English, as the start's other boxes before the game's
 language is read.
+
+When SDL's video system itself did not start, no backend was tried and the advice about the
+graphics driver would be wrong: the box is then `ico_start_box_display_text`'s, the first line, the
+sentence of `ico_video_start_failure` (`No display could be opened (asked for: wayland: wayland not
+available; then tried: wayland, x11: No available video device).`) and `The game found no desktop to
+show its window on. If SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on your system, remove it and try
+again; the log says why.`, and the report's reason is `no display could be opened`
+([The video driver](#the-video-driver)).
 
 ## Tests
 

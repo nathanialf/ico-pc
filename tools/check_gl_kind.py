@@ -17,8 +17,11 @@ dispatcher name their own kinds) and port/third_party/:
             within CASE_WINDOW lines of it (a switch on the kind gives OpenGL
             ES its own answer, or OpenGL's by an adjacent case)
   automatic the automatic pick's fallback order (window_host.c
-            s_fallbackOrder) names OpenGL ES, or is not found: OpenGL ES is
-            the player's choice only (docs/port/BACKENDS.md)
+            s_fallbackOrder) names OpenGL ES, or is not found: the order
+            every platform walks never holds it.  OpenGL ES is the player's
+            choice, or Automatic's last resort on a Linux desktop alone,
+            which is a rule of its own with its own test
+            (gl_switch_rule.h ico_auto_last_resort; docs/port/BACKENDS.md)
 Comments are not read.
 
 tools/check_gl_kind_allow.txt lists the sites kept by hand, one a line:

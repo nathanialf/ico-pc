@@ -110,20 +110,33 @@ check_program_elf() {
 }
 check_program_elf "$b/ico_pc"
 
-# the oldest C library the package runs on: README.md says Ubuntu 24.04 or
-# newer (glibc 2.39), so no shipped binary may need a newer symbol version.
-# A build host newer than that usually still passes; the log has each
-# binary's newest version.
-glibc_floor=2.39
-for f in "$b/ico_pc" "$b/port/save/mc_import" \
-    "$root/tools/toolchain/deps/sdl3/linux-$arch/lib/libSDL3.so.0"; do
-    v="$(objdump -T "$f" | sed -n 's/.*GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -Vu | tail -n 1)" ||
-        fail "objdump -T $f"
-    echo "package_linux: ${f##*/} needs glibc ${v:-(none)}" >>"$log"
-    if [[ -n "$v" && "$(printf '%s\n' "$glibc_floor" "$v" | sort -V | tail -n 1)" != "$glibc_floor" ]]; then
-        fail "${f##*/} needs glibc $v, newer than $glibc_floor (Ubuntu 24.04)"
-    fi
-done
+# The oldest system the package runs on, as a gate (tools/check_elf_floor.py;
+# docs/BUILDING.md, "The Linux packages' system floor"): no ELF the package
+# ships may need a glibc symbol version above glibc_floor, nor any libstdc++
+# version at all (the program links it statically).  2.35 is Ubuntu 22.04's
+# glibc; Debian 12 has 2.36, Fedora 36 2.35.  A build host newer than that
+# passes because port/platform/glibc_floor.h binds the functions a newer
+# glibc's headers would send to newer versions (force-included into the
+# program's build and into SDL's, tools/fetch_deps.sh); the script names the
+# symbols when one is above.  Run here on what was just built, so a failure
+# stops before anything is staged, then on every ELF of the stage and on the
+# AppImage's runtime and contents below.  x86-64 and arm64 alike.
+glibc_floor=2.35
+elf_floor() {
+    python3 -I "$wt/tools/check_elf_floor.py" --glibc "$glibc_floor" --glibcxx none "$@" >>"$log" 2>&1 ||
+        fail "a shipped ELF needs a newer system than glibc $glibc_floor (Ubuntu 22.04, Debian 12): tools/check_elf_floor.py names it in the log"
+}
+# every ELF file under a folder (by its first four bytes)
+elf_files_under() {
+    local f
+    find "$1" -type f -print0 | while IFS= read -r -d '' f; do
+        if [[ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" == 7f454c46 ]]; then
+            printf '%s\n' "$f"
+        fi
+    done
+}
+elf_floor "$b/ico_pc" "$b/port/save/mc_import" \
+    "$root/tools/toolchain/deps/sdl3/linux-$arch/lib/libSDL3.so.0"
 
 # the textures folder's note and the archive checks
 . "$wt/tools/package_textures_lib.sh"
@@ -190,6 +203,25 @@ for n in libpipewire-0.3.so.0 libpulse.so.0 libasound.so.2; do
     grep -aqF "$n" "$stage/libSDL3.so.0" ||
         fail "libSDL3.so.0 has no $n backend: run tools/fetch_deps.sh (rebuilds SDL3 with the audio backends)"
 done
+
+# the video backends: X11 and Wayland, each loaded by soname at run time like the audio ones. A
+# library without the Wayland backend opens no window on a desktop whose environment asks SDL for
+# wayland by name (issue 244), and one that links a backend makes its library a dependency of the
+# package: libSDL3.so.0 itself needs libc and libm alone.
+for n in libX11.so.6 libwayland-client.so.0 libwayland-egl.so.1 libwayland-cursor.so.0 libxkbcommon.so.0 xdg_wm_base; do
+    grep -aqF "$n" "$stage/libSDL3.so.0" ||
+        fail "libSDL3.so.0 has no $n (the X11 and Wayland video backends): run tools/fetch_deps.sh (rebuilds SDL3 with both)"
+done
+sdl_needed="$(readelf -d "$stage/libSDL3.so.0" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+echo "package_linux: NEEDED ($stage/libSDL3.so.0): $sdl_needed" >>"$log"
+for n in $sdl_needed; do
+    case "$n" in
+        libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|"$ldso") ;;
+        *) fail "libSDL3.so.0 needs $n: a backend was linked instead of loaded at run time (tools/fetch_deps.sh)" ;;
+    esac
+done
+[[ -f "$root/tools/toolchain/deps/sdl3/linux-$arch/wayland-protocols/NOTICES.txt" ]] ||
+    fail "no Wayland protocol notices beside SDL3 (deps/sdl3/linux-$arch/wayland-protocols/NOTICES.txt): run tools/fetch_deps.sh"
 
 # licences: the program's (LICENSE, MIT) and every third-party component's
 # notice (NOTICES.txt, tools/gen_notices.py from tools/notices/manifest.json);
@@ -327,6 +359,12 @@ fi
 [[ -x "$sq/usr/bin/ico_pc" ]] || fail "the AppImage's ico_pc is not executable"
 cmp -s "$sq/usr/bin/ico_pc" "$stage/ico_pc" || fail "the AppImage's ico_pc differs from the stage's"
 check_program_elf "$sq/usr/bin/ico_pc"
+# the floor again on what the player gets: every ELF of the stage (the
+# archives' contents), the AppImage's runtime (a static program: no version
+# needs) and every ELF inside the AppImage
+mapfile -t floor_elfs < <(elf_files_under "$stage"; elf_files_under "$sq")
+[[ ${#floor_elfs[@]} -ge 6 ]] || fail "fewer ELF files than the package ships (${#floor_elfs[@]}) under the stage and the AppImage"
+elf_floor "${floor_elfs[@]}" "$ait/runtime"
 rm -rf "$chk"
 (cd "$root/dist" && sha256sum "${appimage##*/}" > "${appimage##*/}.sha256")
 echo "package_linux: AppImage $appimage ($(stat -c %s "$appimage") bytes)" >>"$log"

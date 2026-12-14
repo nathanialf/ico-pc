@@ -63,6 +63,30 @@ renderer: `tools/fetch_deps.sh` unpacks the headers of Debian 13's `libgl-dev`, 
 driver at run time, so the program links no GL library. Its stamp (`.ico-release`) ends in `+gl`; a
 tree whose stamp lacks it is built again by the next run.
 
+It is also built with two video backends on x86-64, X11 and Wayland (arm64 adds KMSDRM): a desktop
+whose environment asks SDL for `wayland` by name opens no window with a library that lacks that
+backend ([port/BACKENDS.md](port/BACKENDS.md#the-video-driver)). The Wayland backend needs
+`wayland-client`, `wayland-egl`, `wayland-cursor`, `egl` and `xkbcommon` from pkg-config, the
+`wayland-scanner` program and, for the window's frame on desktops that draw none, `libdecor-0`.
+When the host lacks any of them (`/usr/include/wayland-client.h`, `xkbcommon/xkbcommon.h`,
+`libdecor-0/libdecor.h`, `wayland-scanner` on the `PATH`), `tools/fetch_deps.sh` unpacks Debian
+13's `libwayland-dev`, `libwayland-bin`, `libwayland-cursor0`, `libwayland-egl1`,
+`libxkbcommon-dev`, `libdecor-0-dev` and `libdecor-0-0` (SHA-256 pinned, both architectures) for the
+build, with no root; the unpacked `wayland-scanner` needs the host's `libexpat` and `libxml2`. With
+root, `sudo apt-get install libwayland-dev libxkbcommon-dev libdecor-0-dev` does the same from the
+system, which is what CI's Linux jobs do (`tools/ci_host_packages.sh`). The unpacked headers are
+searched after the compiler's own (`-idirafter`), because SDL generates a newer
+`wayland-client-protocol.h` than Debian 13's and must find its own first. The script stops when
+SDL's configure leaves X11 or Wayland out, when a backend would be linked instead of loaded at run
+time (`SDL_<backend>_SHARED` not `ON`), and when the built `libSDL3.so.0` needs any library besides
+`libc` and `libm`; `tools/package_linux.sh` checks the same on the library it ships. The stamp
+holds `+wayland+wlnotices`, so a tree built without the backend is built again by the next run of
+`tools/fetch_deps.sh`. `SDL3_LINUX_DIR=<dir> tools/fetch_deps.sh` installs the library into
+`<dir>` instead, for a trial beside the one in use (`-DSDL3_DIR=<dir>/lib/cmake/SDL3` builds
+against it). The script's temporary directory is `deps/.fetch-<random>`: SDL's CMake takes any
+library whose path holds `.a` for a static one and links it, so the name has no dot before its
+random part.
+
 The Linux presets use the host's `gcc` and glibc (`CMAKE_C_COMPILER` `gcc`, `CMakePresets.json`):
 gcc 14 on Debian 13. On Ubuntu 24.04, whose `gcc` is 13, add `-DCMAKE_C_COMPILER=gcc-14` (package
 `gcc-14`) as CI does (`.github/workflows/ci.yml`, `ICO_CC`); gcc 13 also builds, since
@@ -80,8 +104,8 @@ The `linux-arm64` preset builds on an arm64 Linux host with its own gcc 14
 (no cross toolchain): a Raspberry Pi 5 class machine, an arm64 container
 (`docker run --platform linux/arm64 ubuntu:24.04`, native on Apple silicon,
 under qemu-user elsewhere) or GitHub's `ubuntu-24.04-arm` runner. The program
-needs the glibc of its build host or newer, so build on the oldest system the
-package must run on (Ubuntu 24.04 is glibc 2.39). Besides the quickstart's
+loads on glibc 2.35 or newer whatever the build host's
+([The Linux packages' system floor](#the-linux-packages-system-floor)). Besides the quickstart's
 packages it needs the Wayland and KMSDRM headers and `wayland-scanner`:
 
 ```sh
@@ -113,9 +137,9 @@ What differs from an x86-64 host:
   and are for x86-64 hosts, and mingw-gcc's Debian packages are amd64
   programs. `SKIP_LLVM_MINGW=0` and `SKIP_MINGW_GCC=0` fetch them anyway.
 - `tools/fetch_deps.sh` builds SDL3 into `deps/sdl3/linux-arm64/` with the
-  Wayland and KMSDRM video backends as well as X11 (it stops when SDL's
-  configure leaves either out), writes the Wayland protocol files' notices
-  beside it for the package's `NOTICES.txt`, and takes the arm64 builds of
+  KMSDRM video backend as well as X11 and Wayland (it stops when SDL's
+  configure leaves any out), writes the Wayland protocol files' notices
+  beside it for the package's `NOTICES.txt` (as on x86-64), and takes the arm64 builds of
   the pinned Debian packages (the X11, audio, D-Bus and GL headers when the
   host has none, the validation layer). SDL picks the backend at run time.
 - Microsoft publishes no aarch64 Linux DXC, so `tools/fetch_deps.sh` builds
@@ -777,8 +801,8 @@ Graphics Tools; not gating) and runs the renderer's tests on Direct3D 11 through
 The `linux-arm64` job builds the `linux-arm64` preset on GitHub's arm64
 runner and runs its tests, with its own toolchain cache
 (`toolchain-arm64-...`, the same four scripts; a cold fetch builds DXC from
-source) that it saves. Its host packages are `linux`'s plus the Wayland and
-KMSDRM headers, `g++` and `git` ([Linux arm64](#linux-arm64)). Of the hygiene
+source) that it saves. Its host packages are `linux`'s (the Wayland headers among them, on
+both architectures) plus the KMSDRM headers, `g++` and `git` ([Linux arm64](#linux-arm64)). Of the hygiene
 checks it runs only `tools/check_no_rom.sh`. The gating `ctest` leaves out the render tests
 that compare filtered pixels with a tolerance of 1 or 2 (`rd_pixel`,
 `rd_gsbase`, `rd_present`, `rd_crt` and every variant of them, such as
@@ -884,10 +908,51 @@ itself when the window system starts. `tools/package_linux.sh` packages for the 
 on an arm64 host it builds `linux-arm64` into `dist/ico-pc-<label>-linux-arm64.tar.gz` (stage
 `dist/stage/linux-arm64/`, log `build-host/pkg-linux-arm64-<label>.log`) and the portable
 `dist/ico-pc-<label>-linux-arm64-portable.tar.gz`, the same contents with the aarch64 program and
-SDL3 (and, in `NOTICES.txt`, the notices of the Wayland protocol files SDL3 is built with). On
-either architecture it fails when a shipped binary (`ico_pc`, `tools/mc_import`, `libSDL3.so.0`)
-needs a glibc symbol version newer than 2.39, Ubuntu 24.04's and the oldest system the README names;
-the log has each binary's newest.
+SDL3. On either architecture `NOTICES.txt` carries the notices of the Wayland protocol files SDL3
+is built with, and the script fails when `libSDL3.so.0` lacks the X11 or the Wayland backend or
+needs a library besides `libc` and `libm`. On
+either architecture it fails when a shipped ELF is above the system floor (next section).
+
+### The Linux packages' system floor
+
+The Linux packages load on **glibc 2.35 or newer**: Ubuntu 22.04 (2.35), Debian 12 (2.36), Fedora
+36, and everything after them, ChromeOS's Linux environment on Debian 12 included
+([port/BACKENDS.md](port/BACKENDS.md#chromeos)). They need no libstdc++ of the system's (the one
+C++ library of the program, FidelityFX, links it statically).
+
+It is a gate, not a habit of the build host. `tools/package_linux.sh` runs
+`tools/check_elf_floor.py --glibc 2.35 --glibcxx none` (the floor is the script's `glibc_floor`
+line) on the program, `mc_import` and `libSDL3.so.0` as soon as they are built, then on every ELF
+file under the stage (found by their first bytes, so a file added later is checked too), on every
+ELF inside the unpacked AppImage and on the AppImage's runtime, and fails when one needs a
+`GLIBC_` version above the floor or any `GLIBCXX_` or `CXXABI_` version. The script reads the
+ELF's version needs itself (no binutils; any architecture) and its line names each version above
+the floor with the functions that need it:
+`ico_pc: needs glibc 2.38 (floor 2.35), libstdc++ none: ABOVE THE FLOOR: GLIBC_2.38: __isoc23_strtol, fmod`.
+The AppImage's runtime is a static program: `needs glibc none`.
+
+A build host newer than the floor (Debian 13 has glibc 2.41, CI's Ubuntu 24.04 2.39) would bind a
+few functions to newer versions. What keeps them down, x86-64 and arm64 alike:
+
+| What a newer glibc gives | Since | What the build does | Why nothing changes |
+|---|---|---|---|
+| `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull`, `strtoimax`, `strtoumax`, `wcstol`, `wcstoul`, `wcstoll`, `wcstoull` and the `scanf` family: the C23 twins the headers pick with `_GNU_SOURCE` | 2.38 | `port/platform/glibc_floor.h`, force-included into every C and C++ file (`ICO_GLIBC_FLOOR`, on by default on Linux) and into SDL's build (`tools/fetch_deps.sh`), binds each reference to the classic function at the version every glibc has (`GLIBC_2.2.5` on x86-64, `GLIBC_2.17` on arm64) with a `.symver` line | The twins differ only in taking a `0b` binary prefix with base 0 or 2 (`%i` in scanf). The port passes base 0 once, for a tests-only environment number, has no `%i`, and SDL parses no binary literal; ctest `glibc_floor_same` runs the bound and unbound forms on the port's kinds of input and compares the output |
+| `fmod`, `fmodf`: a second version that sets `errno` without the old error wrapper | 2.38 | the same header | The value is the same (fmod is exact); nothing reads `errno` after them |
+| `strlcpy`, `strlcat`, `wcslcpy`, `wcslcat` | 2.38 | SDL's configure is told the system has none (`-DLIBC_HAS_STRLCPY=` and the three others) | SDL uses its own, as on every glibc before 2.38; the port calls none of them |
+| `arc4random`, and the C23 `strtol` twins again | 2.36, 2.38 | The build host's own `libstdc++.a` refers to them, and the header cannot reach a library compiled elsewhere: `port/platform/glibc_floor.c`, an object of the program, defines `arc4random` (from `getrandom`) and `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull` (the classic functions), so those references bind in the program | `arc4random` is wanted under `std::random_device`, which nothing calls; the twins as in the first row. Another host's `libstdc++.a` may refer to something else newer: the gate names it |
+| `hypot`, `hypotf`, libgcc's `_dl_find_object` | 2.35 | nothing: at the floor | |
+| `__libc_start_main`, `pthread_create`, `dlopen` and the rest of what moved into `libc.so` | 2.34 | nothing | This is why the floor is not lower: a program linked on glibc 2.34 or newer starts through `__libc_start_main@GLIBC_2.34`, and libgcc's unwinder needs 2.35 |
+
+A fortified build (Ubuntu's gcc turns `_FORTIFY_SOURCE` on) takes `__*_chk` forms of the same
+functions; the only ones newer than the floor are those of the `strlcpy` family, which neither the
+port nor this SDL build calls. The gate decides: it has not been run on an Ubuntu build host yet.
+
+Tests (Linux, under a second each): `elf_floor_selftest` (the gate on ELF images it makes:
+at, above and under a floor, numeric order, libstdc++ needs, a static file, a non-ELF),
+`glibc_floor_probe` (a program that calls every bound function, built with the build's own
+flags: at or under the floor), `glibc_floor_probe_unbound` (the same program with the header's
+lines off must be above it, on a host with glibc 2.38 or newer), `glibc_floor_same` (both print
+the same lines).
 
 Last, from the same stage, `tools/package_linux.sh` writes the AppImage,
 `dist/ico-pc-<label>-linux-x86_64.AppImage` (`-linux-aarch64.AppImage` on arm64), with its

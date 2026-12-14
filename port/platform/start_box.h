@@ -18,4 +18,10 @@
  * returns the length written. */
 size_t ico_start_box_text(char *out, size_t cap, bool phone, const char *notes, const char *more);
 
+/* The box when no display opened at all (video_start.h: SDL's video system
+ * did not start, so no graphics backend was tried and "update your graphics
+ * driver" would be wrong advice): the first line, why (the sentence of
+ * ico_video_start_failure, a full stop added), what to check, and more. */
+size_t ico_start_box_display_text(char *out, size_t cap, const char *why, const char *more);
+
 #endif /* PORT_PLATFORM_START_BOX_H */

@@ -3651,6 +3651,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_open
 endif()
 # ---- OpenGL twins end ----
 include(rd_gl42.cmake) # the OpenGL twins held to a 4.2 driver (issue 233)
+include(rd_gl43.cmake) # the OpenGL twins on a 4.3 driver without buffer storage (virgl)
 include(rd_gles.cmake) # the renderer on OpenGL ES (its shader column, flat outputs, twins)
 include(rd_early.cmake)
 include(rd_vu_flat0.cmake) # the main shader's flat outputs at the provoking corner

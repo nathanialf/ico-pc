@@ -1320,6 +1320,35 @@ if(_ico_have_gl)
         set_tests_properties(rhi_gl_gl42_refused PROPERTIES ENVIRONMENT
                              "${_ico_gl42_env};MESA_EXTENSION_OVERRIDE=-GL_ARB_shader_storage_buffer_object"
                              LABELS "rhi;gl42")
+        # rhi_gl_gl43_buffer_copies (test/rhi_gles_fall_run.cmake): every
+        # cell on llvmpipe held to an OpenGL 4.3 context that lists no
+        # GL_ARB_buffer_storage: what Mesa's virgl offers a guest whose host
+        # runs OpenGL ES and cannot share the buffers' memory (ChromeOS's
+        # Linux environment; docs/port/BACKENDS.md "OpenGL 4.3 without buffer
+        # storage").  MESA_GL_VERSION_OVERRIDE=4.3 makes the context 4.3
+        # (llvmpipe's own 4.5 has the storage in core) and
+        # ICO_GL_FAKE_NO_EXT hides the extension from the backend's list; the
+        # GLSL stays at the driver's 4.50, which only this program's depth
+        # resolve text needs (no module of the game's table is #version 450).
+        # The start takes the buffers' CPU copies instead of refusing; the
+        # line that says they sent bytes must be there, exit 0, no skip
+        add_test(NAME rhi_gl_gl43_buffer_copies
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gl_gl43_buffer_copies
+                         -DCMD=$<TARGET_FILE:rhi_gl_test>
+                         "-DREGEX=OpenGL replacement: buffer storage: no GL_ARB_buffer_storage$<SEMICOLON>OpenGL replacement ran: the first written range sent from a buffer's copy"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rhi_gl_gl43_buffer_copies PROPERTIES ENVIRONMENT
+                             "${_ico_gl_test_env};MESA_GL_VERSION_OVERRIDE=4.3;ICO_GL_EXPECT_CONTEXT=4.3;ICO_GL_FAKE_NO_EXT=GL_ARB_buffer_storage"
+                             LABELS "rhi;gl43")
+        # rhi_gl_gl43_no_clip_control (test/rhi_gl43_refused.cmake): the same
+        # 4.3 context without GL_ARB_clip_control: refused naming it (exit 77
+        # and the line, or a failure)
+        add_test(NAME rhi_gl_gl43_no_clip_control
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rhi_gl_test>
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gl43_refused.cmake")
+        set_tests_properties(rhi_gl_gl43_no_clip_control PROPERTIES ENVIRONMENT
+                             "${_ico_gl_test_env};MESA_GL_VERSION_OVERRIDE=4.3;ICO_GL_FAKE_NO_EXT=GL_ARB_clip_control"
+                             LABELS "rhi;gl43")
         # the cells without dual-source blending (cells 0 and 1 keep the clear)
         add_test(NAME rhi_gl_nodual COMMAND rhi_gl_test)
         set(_ico_gl_nodual_env ${_ico_gl_test_env} "ICO_GL_FAKE_NO_DUAL=1")

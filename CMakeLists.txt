@@ -26,6 +26,21 @@ if(APPLE)
 endif()
 
 include(cmake/IcoFlags.cmake)
+
+# The Linux packages' glibc floor (port/platform/glibc_floor.h; the gate is
+# tools/check_elf_floor.py, run by tools/package_linux.sh on every shipped
+# ELF and by ctest glibc_floor_probe): the header is force-included into
+# every C and C++ file of a Linux build, the vendored libraries' too, so a
+# newer build host binds no function to a symbol version above the floor.
+# OFF builds as the host's headers say (the probe test's sabotage arm sets
+# ICO_GLIBC_FLOOR_OFF on one program instead).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    option(ICO_GLIBC_FLOOR "Bind glibc functions to the versions of the packages' floor" ON)
+    if(ICO_GLIBC_FLOOR)
+        add_compile_options(
+            "SHELL:$<$<COMPILE_LANGUAGE:C,CXX>:-include ${CMAKE_SOURCE_DIR}/port/platform/glibc_floor.h>")
+    endif()
+endif()
 include(cmake/IcoSources.cmake)
 include(cmake/IcoExclusions.cmake)
 include(cmake/IcoStateSections.cmake)
@@ -390,6 +405,16 @@ if(ICO_LINK_EXE)
             MACOSX_BUNDLE_BUNDLE_VERSION "${ICO_VER_XYZ}")
     else()
         add_executable(ico_pc ${_ico_pc_sources})
+    endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+        # arc4random and the C23 strtol twins in the program itself (glibc
+        # 2.36's and 2.38's, which the host's static libstdc++ refers to):
+        # an object of the program, not of a library, so the references
+        # bind here whatever the link order
+        target_sources(ico_pc PRIVATE port/platform/glibc_floor.c)
+        # the file defines the C23 twins the header would rename
+        set_source_files_properties(port/platform/glibc_floor.c PROPERTIES
+                                    COMPILE_DEFINITIONS ICO_GLIBC_FLOOR_OFF=1)
     endif()
     # ico_version.h (above): ICO_VERSION_LABEL for main_host.c
     target_include_directories(ico_pc PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -811,6 +836,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
         target_compile_definitions(ico_pc PRIVATE ICO_GLES_PROBE_OFF=1)
     endif()
     target_sources(ico_pc PRIVATE port/platform/window_host.c port/platform/window_switch.c
+                                  port/platform/video_start.c
                                   port/platform/window_gles.c
                                   port/platform/window_gfx_restart.c
                                   port/platform/window_gles_probe.c

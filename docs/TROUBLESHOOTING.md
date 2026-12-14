@@ -677,8 +677,23 @@ On a phone, install the latest system update. The lines in the log that
 mention Vulkan or OpenGL say what is missing. If you added `backend=d3d12`
 to `ico-pc.ini` on Windows, delete that line and try again.
 
+**"Could not open the game window. No display could be opened ..."** (Linux)
+The game could not reach your desktop at all, so this is not about the
+graphics driver. The message says which window system was asked for (for
+example `wayland`), what it tried after that, and each one's reason. It
+means no desktop session was found to show a window on: for example the
+game was started from a text console or over a remote login without a
+desktop, or a sandbox hides the desktop from it. If your system sets
+`SDL_VIDEODRIVER` or `SDL_VIDEO_DRIVER` to something unusual, remove that
+and try again. A copy of the game without Wayland support shows "Could not
+open the game window. The game's graphics could not start." instead, on
+every desktop that sets `SDL_VIDEODRIVER=wayland`: update the game, or start
+that copy with the setting removed (in a terminal,
+`env -u SDL_VIDEODRIVER -u SDL_VIDEO_DRIVER` in front of the program's
+name).
+
 **The game does not start: no Vulkan.** On a computer whose graphics card or driver has no
-Vulkan, Automatic goes on with Direct3D 12 (Windows) and then OpenGL by itself. If it still
+Vulkan, Automatic goes on with Direct3D 12 (Windows) and then OpenGL by itself, and on Linux with OpenGL ES after that. If it still
 does not start, choose OpenGL yourself: on Windows add the line `backend=opengl` to `ico-pc.ini`
 in the `x64` folder, beside the program's `.exe`; on any computer, if the game opens, set
 Options > Graphics > Graphics API to OpenGL and start it again, or write `backend = "opengl"`
@@ -1144,8 +1159,9 @@ on a controller that has a light.
 
 ## Linux
 
-The Linux version needs a fairly new system: Debian 13, Ubuntu 24.04 or
-newer. Keep `ico_pc` and `libSDL3.so.0` in the same folder.
+The Linux version needs Debian 12, Ubuntu 22.04 or a newer system. On an
+older one it does not start, and a terminal shows a line that names `GLIBC`.
+Keep `ico_pc` and `libSDL3.so.0` in the same folder.
 
 If the AppImage does nothing when you double-click it, first check that it
 may run as a program (right-click, **Properties**; see
@@ -1163,10 +1179,30 @@ American), `Ico_CN` (Asian), `Ico_AUG6` (August 2001 preview) or `Ico_JUN26`
 (June 2001 magazine demo) and ending in `.iso`, `.chd`, `.bin` or `.cue`,
 instead.
 
+**Wayland and X11.** The game runs on both of Linux's window systems. On a
+PC it uses X11 when your desktop offers it (a Wayland desktop does, through
+its built-in X11 support, XWayland) and Wayland when there is no X11. On
+arm64 devices it uses whichever the system prefers. You can choose
+yourself: start the game with `SDL_VIDEODRIVER=wayland` or
+`SDL_VIDEODRIVER=x11` in front of its name in a terminal, for example
+`SDL_VIDEODRIVER=wayland ./ico-pc-linux-x86_64.AppImage` with your file's
+name. Some desktops set this for every program already. If the window
+system you (or your desktop) asked for cannot be opened, the game tries the
+other one and says so in the log, on a line that starts with
+`window: video:`. If neither opens, see
+["No display could be opened"](#error-messages) below.
+
 While the game runs, it asks your desktop not to lock the screen or put the
 computer to sleep. If the computer still goes to sleep while you play with a
 controller, send the log with your report (it says which display system the
 game uses).
+
+## Chromebook
+
+The game runs in ChromeOS's Linux development environment, from the
+`-linux.tar.gz` download. Setting it up, the Linux version it needs, the
+graphics, controllers and what to send us are in
+[Playing on a Chromebook](CHROMEOS.md).
 
 ## Steam Deck
 

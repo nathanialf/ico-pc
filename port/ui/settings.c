@@ -1992,8 +1992,13 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return s_gpuHostSet ? gpuText(buf, size) : ui_str(UI_STR_VAL_GPU_BUILTIN);
     case UI_OPT_GPU_ADD_FILE:
         return gpuFileCount() > 0 ? gpuFileText(buf, size) : "";
-    case UI_OPT_GRAPHICS_API:
-        return ui__gfx_backend_text(buf, size);
+    case UI_OPT_GRAPHICS_API: {
+        /* "Automatic (OpenGL ES)" where Automatic moved on is longer than
+           any single name: cut to the box like a card's name */
+        char raw[96];
+        const char *t = ui__gfx_backend_text(raw, sizeof(raw));
+        return t == raw ? gpuFit(buf, size, raw) : t;
+    }
     case UI_OPT_GRAPHICS_ADAPTER: {
         /* Automatic, or the card's name (not translated), cut to its box */
         const char *v = ui__gfx_adapter_value();
