@@ -984,9 +984,8 @@ source; none of it was run on a Wayland desktop from this repository's hosts, wh
 compositor (the tests run on SDL's dummy and offscreen drivers).
 
 A player whose environment lists both names with Wayland first (`SDL_VIDEODRIVER=wayland,x11`, a
-common setting) is on this unconfirmed path too: the library before this one had no Wayland
-driver, so that request ended on X11, and it now ends on Wayland. The troubleshooting guide tells
-such a player how to keep X11.
+common setting) is on this unconfirmed path too: a library without the Wayland driver ends that
+request on X11, this one on Wayland. The troubleshooting guide tells such a player how to have X11.
 
 | place | on Wayland | standing |
 | --- | --- | --- |
