@@ -1725,9 +1725,17 @@ The flat self-test asks for the guard where its probe found the device's fault: 
 1 is set and the three cases are drawn once; the first level under which they are the same
 bytes stays on (the verdict is recorded with it and asks again on later starts); with none the
 guard is off and the test is left to each arm drawn twice. The checks after it run under that
-level. Where list 11's check or the fold's check fails under it, the next level under which the
-flat cases still hold is taken and kept (`rd__flat_hw_guard_raise`) and the check runs again,
-before its own second way. No setting; a device without the fault never asks, and draws as
+level. Levels 1 and 2 change a list's first pass alone, and play's list 11 and the fold's
+passes are not their list's first; so under a guard list 11's check and the fold's check draw
+each list's passes twice from the start and judge the second, a pass placed as play's is. Where
+one of them fails, the guard is raised (`rd__flat_hw_guard_raise`) to level 3, then 4, never to
+2, each only where the flat cases still hold, and the check runs again. The raised level is
+kept under the flat check's own record key, so the next start asks for it at the flat check's
+turn; and the level in force is folded into the checks' digest (`rd__checks_digest_fold`), so
+no later unit's recorded verdict is taken under another level than the one it was reached
+under. On the phone the flat cases held under level 1, and whether a later pass without a depth
+is right there is what these two checks now say: the fold's check drawn twice without a guard
+had failed at its two smaller cases. No setting; a device without the fault never asks, and draws as
 before. No time is given here for any level: the rc bench's rows "v125: second-source guard
 level N ..." and "v125: no second-source guard ..." price each against the level in force on the
 device ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).

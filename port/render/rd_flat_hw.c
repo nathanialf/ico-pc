@@ -1025,6 +1025,18 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
  * record's inputs of this run, and the cases every level is judged by */
 static int s_fhGuard;
 static const char *s_fhCkIn;
+static uint64_t s_fhCkDigest;
+
+/* the level the checks after this point are judged under, in their records'
+ * keys (rd_start_checks.h): nothing folded where no guard is on, so a device
+ * without the fault keeps its keys */
+static void fhGuardFold(void)
+{
+    if (s_fhGuard > 0) {
+        rd__checks_digest_fold((uint64_t)s_fhGuard);
+    }
+}
+
 static const FhCase kFhCases[3] = {
     {"p4xl", 3040, 1440, 816, 448},
     {"pixel", 2366, 1080, 842, 448},
@@ -1056,13 +1068,18 @@ int rd__flat_hw_guard_level(void)
     return s_fhGuard;
 }
 
+int rd__flat_hw_guard_next(int level)
+{
+    /* levels 1 and 2 change a list's first pass alone; the checks that raise
+       judge a pass that is not its list's first (as play's is), which only
+       levels 3 and 4 change */
+    return level == 1 || level == 2 ? 3 : level == 3 ? 4 : 0;
+}
+
 bool rd__flat_hw_guard_raise(const char *who)
 {
-    if (s_fhGuard < 1 || s_fhGuard >= RD_FLAT_HW_GUARD_LEVELS) {
-        return false;
-    }
     const int was = s_fhGuard;
-    for (int lv = was + 1; lv <= RD_FLAT_HW_GUARD_LEVELS; lv++) {
+    for (int lv = rd__flat_hw_guard_next(was); lv != 0; lv = rd__flat_hw_guard_next(lv)) {
         if (rhi_guard_dual_no_depth(lv) != lv) {
             break;
         }
@@ -1072,8 +1089,11 @@ bool rd__flat_hw_guard_raise(const char *who)
         if (fhGuardRun(&why, &at, &t) < 0 && !why) {
             s_fhGuard = lv;
             if (s_fhCkIn) {
-                rd__ckr_keep("flat", s_fhCkIn, true, fhGuardDetail());
+                /* under the flat check's own lookup key, so the next start's
+                   flat check asks for this level */
+                rd__ckr_keep_at("flat", s_fhCkIn, true, fhGuardDetail(), s_fhCkDigest);
             }
+            fhGuardFold(); /* the checks from here: recorded under this level */
             rd__log("flat: second-source guard raised from level %d to level %d: %s failed "
                     "under level %d (the flat cases drawn once are the same bytes under level "
                     "%d too); that check runs again",
@@ -1104,6 +1124,7 @@ bool rd__flat_hw_selftest(void)
     const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
     char ckDetail[16] = "";
     s_fhCkIn = ckIn;
+    s_fhCkDigest = rd__checks_digest(); /* this lookup's: a raised level is kept under it */
     s_fhGuard = 0;
     const int ckRec =
         rd__ckr_front("flat", ckIn, s_fh.words, sizeof(s_fh.words), ckDetail, sizeof(ckDetail));
@@ -1119,6 +1140,7 @@ bool rd__flat_hw_selftest(void)
             rd__log("flat: the back end's second-source guard asked for again at level %d (the "
                     "kept self-test passed under it): %s",
                     lv, s_fhGuard ? "on" : "not taken by this back end");
+            fhGuardFold();
         }
         stateNote();
         return s_fh.test == 1;
@@ -1246,6 +1268,7 @@ bool rd__flat_hw_selftest(void)
     if (s_fh.test == 1 || strncmp(s_fh.words, "failed", 6) == 0) {
         rd__ckr_keep("flat", ckIn, s_fh.test == 1, fhGuardDetail());
     }
+    fhGuardFold();
     stateNote();
     return s_fh.test == 1;
 }

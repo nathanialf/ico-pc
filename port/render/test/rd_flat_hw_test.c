@@ -318,6 +318,11 @@ static void testNote(void)
     CHECK(!rd__flat_hw_refused_gate(true, false, 2, "failed at texel 0 of case p4xl"));
     rd__flat_hw_init();
     CHECK(!rd__flat_hw_refused() && !rd__flat_hw_on()); /* no device: no self-test failed */
+    /* the second-source guard's raise: never to level 2 (a list's first pass
+       alone, which the raising checks do not judge), 3 from 1 or 2, 4 from 3 */
+    CHECK(rd__flat_hw_guard_next(1) == 3 && rd__flat_hw_guard_next(2) == 3 &&
+          rd__flat_hw_guard_next(3) == 4 && rd__flat_hw_guard_next(4) == 0 &&
+          rd__flat_hw_guard_next(0) == 0 && rd__flat_hw_guard_level() == 0);
     /* a key of another module: not this entry's */
     RdPipeKeyInt other = formKey();
     other.fs = RD_FS_SPRITE_TEXA;

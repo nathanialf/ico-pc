@@ -692,6 +692,11 @@ uint64_t rd__checks_digest(void)
     return s_digest;
 }
 
+void rd__checks_digest_fold(uint64_t v)
+{
+    s_digest = (s_digest ^ (0x9E3779B97F4A7C15ull + v)) * 1099511628211ull;
+}
+
 static void runRange(RdCheckId first, RdCheckId last, void (*name)(const char *), bool pulsed)
 {
     const bool outer = first >= 0 && first < RD_CHECK_COUNT && !kChecks[first].nested;
