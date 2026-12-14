@@ -445,9 +445,9 @@ A change takes effect the next time you start the game.
   which you change on the game's own Options screen.
 - **Output device** picks the speakers or headphones to use. The default is
   your system's choice.
-- **Music while the game prepares** plays soft music from the game (the
-  music of its save screen) on the start-up screen, the one with the title
-  letters and the bar, while the game gets ready to start. It is On at
+- **Music while the game prepares** plays the game's "heal" track softly
+  on the start-up screen, the one with the title letters and the bar,
+  while the game gets ready to start. It is On at
   first. You can also turn it off or on from that screen: tap or click
   the speaker at the top right, or press any button on a controller or the
   M key. The music plays once the game knows your disc, so not on the very
