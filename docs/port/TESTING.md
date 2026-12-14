@@ -1392,6 +1392,7 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
 | `ios.yml` | `build-macos`, `build-macos-2`, `publish-macos` | `macos-15`, `ubuntu-24.04` | dispatched for a release: the macOS app from the tag (`apple-build.yml`; the second build likewise), attached to the release's draft |
 | `ios.yml` | `assets` | `ubuntu-24.04` | the release's draft holds the three Apple files (`tools/release_assets.py check --group apple`); red here is a draft without them, which is not published |
 | `ios.yml`, dispatched with `check_only` | `build-ios`, `build-macos` | `macos-15` | the dispatched branch's IPA and macOS app as the run's artifacts, no release, nothing attached |
+| `repeat-tests.yml` | `repeat` | `ubuntu-24.04`, `ubuntu-24.04-arm` | on a push to a branch `repeat/<name>` or dispatched: a named set of tests (a regex) run many times in a row, one at a time, in `linux-x64`, the `linux-x64` window build and `linux-arm64`, each configuration's runs spread over jobs side by side, plain and beside four busy loops; only those tests' programs are built ([Time in tests](#time-in-tests)) |
 
 (`.github/workflows/ci.yml`, jobs `linux`, `tests`, `windows`, `extra`, `linux-arm64`, `linux-arm64-filtered`, `linux-arm64-fixtures`, `android`, `apple`;
 `.github/workflows/ios.yml`; `.github/workflows/apple-build.yml`, the Apple build both call.)
@@ -1569,6 +1570,41 @@ order: about three to four hours. A `tests` job's and a `linux-arm64-fixtures` j
 most of the estimate is scaled from a cut run, and main's CI is green before a tag, so a run that
 ends is worth more than a short one. A shard much longer than its siblings means its table is
 stale.
+
+### Time in tests
+
+A test's outcome must not depend on how a machine schedules its threads (the owner: "we shouldnt
+have flaky tests"). Three forms keep the clock out of it:
+
+- **The test's own clock.** Where the code under test takes its time and its waits through a
+  seam, the test gives it a clock that stands still until the test moves it, and moves it only
+  between two whole looks of the code's thread, so "after N ms" is asserted exactly and "does not
+  wait" on the state, not on a stopwatch (`start_music_host_test.c`: `StartMusicWiring.ticks_ns`
+  and `wait`).
+- **Times from the fake.** Where real threads run against a faked device on the wall clock (rate
+  requirements), the times a rule decides by come from the fake's own arithmetic or from a script,
+  never from two wall-clock reads around a call, and exact counts are asserted only where the
+  inputs are scripted (`rd_tex_test.c`: `RdSubmitTestGpu.callMs` and `waitMs`, `pfScripts`). A
+  count the machine's pace decides is printed, or asserted at the rule's own threshold by its
+  name (`RD_GPU_FIRST_NEED`), not at a copied number.
+- **One set of stamps.** Two lengths that should agree are compared on the stamps they were both
+  read from, whose arithmetic is exact, not as two measured lengths with a tolerance
+  (`rd_perf_test.c`: `rd__perf_passes_stamps`).
+
+A real thread or real work that must be waited for is waited for on its condition. The only
+clock bound allowed is a hang's: one that work measured in microseconds or milliseconds cannot
+reach on a machine that runs at all (120 s for a thread's next step in `start_music_host_test.c`
+and `rd_tex_test.c`; 600 s with not one pipeline compile ended in `rd_perf_test.c`'s background
+set, which has no limit on the whole set's time), and the check's text says a hang, not a time.
+Whether a test holds on the runners is asked of the runners themselves, without a whole CI run:
+`.github/workflows/repeat-tests.yml` runs the tests a regex names 20 times in a row
+(`ctest --repeat until-fail`) on CI's own images and configurations, and again beside four busy
+loops, when a branch named `repeat/<name>` is pushed (the tests and the count from the lines
+`tests=` and `count=` of a `repeat-tests.txt` at its root, else the workflow's defaults) or when
+it is dispatched with them ([../BUILDING.md](../BUILDING.md#continuous-integration)).
+What is still read from the wall clock is listed with its reason: `rd_tex_test.c`'s rate
+requirements (pictures a second of a faked GPU on real threads, each held against its own
+control run made in the same process) and `rd_perf_test.c`'s CPU budget a replay.
 
 ### Test timeouts
 

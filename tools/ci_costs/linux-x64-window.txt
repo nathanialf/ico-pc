@@ -1651,7 +1651,8 @@ start_letters_disc_aug6 0.01  # estimate: LETTERS, skipped without that disc ima
 start_letters_disc_jun26 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
 start_letters_disc_cn 0.01  # estimate: LETTERS, skipped without that disc image (CI has none); with it not measured (never run here: no disc read)
 start_music 0.01  # estimate: CPU only, synthetic streams and the state (0.01 s locally under asan)
-start_music_host 17.00  # estimate: 15.9 s locally under asan (real 1 s delays, fades, the cut, the early fade, the release and the stop over SDL's events with a fake output; the toggle with no main thread call: off, on, on from Off; an open that blocks, one that never returns: the close gives up after 2 s)
+start_music_host 1.00  # estimate: 0.05 s locally (every time the test's own clock's: no real delay or fade is waited for)
+start_music_host_slow 4.00  # estimate: 2.2 s locally (the same run with the fake device slow by the machine's clock: its open 150 ms, each put 1 ms)
 start_symbol_draw 0.02  # estimate: CPU only, the symbol's triangles into a coverage grid (0.02 s locally under asan)
 startup_retry 0.02
 state_carry_check 2.40

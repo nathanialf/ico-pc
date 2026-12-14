@@ -78,6 +78,8 @@ extern "C" {
 #endif
 
 struct SDL_Window;
+struct SDL_Condition;
+struct SDL_Mutex;
 
 /* how far ahead the worker queues, and the frames it decodes at a time */
 #define START_MUSIC_QUEUE_MS 60
@@ -146,6 +148,16 @@ typedef struct StartMusicWiring {
     int possible;                /* sound can play at all */
     double master, music;        /* [audio] volume, music (0..1) */
     const char *device;          /* [audio] device ("" the default) */
+    /* A test's clock and wait (NULL: SDL's, the program's).  ticks_ns: the
+       time in ns, as SDL_GetTicksNS, for every time the music reads (the
+       state's and the queue's, the toggle's, the close's deadline; not the
+       release's own length for the log, which is the machine's).  wait:
+       in place of SDL_WaitConditionTimeout(cv, m, ms), on the worker
+       between two looks and on the main thread waiting for the worker's
+       end: called with m held, back with it held, at a signal on cv or once
+       ms have passed by the test's clock. */
+    uint64_t (*ticks_ns)(void);
+    void (*wait)(struct SDL_Condition *cv, struct SDL_Mutex *m, int ms);
 } StartMusicWiring;
 
 /* Installs the music on window w (its pixel scale for taps and clicks;
@@ -176,6 +188,7 @@ typedef struct StartMusicHostStats {
     int saves;           /* the setting written (main thread, deferred from the toggles) */
     int joinedLater;     /* the release left the worker to end and joined it later */
     int on;              /* the setting as the symbol shows it (the filter's) */
+    int workerDone;      /* the worker has ended on its own (joined at a later call) */
 } StartMusicHostStats;
 
 void start_music_host_stats(StartMusicHostStats *out);

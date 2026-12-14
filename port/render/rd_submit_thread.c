@@ -427,10 +427,16 @@ static void gpuSampleTake(RdSubmitJob *j, const RdSubmitTestGpu *fake, double ca
     int32_t r = 0;
     double waitMs = 0.0;
     const bool hasPrev = prev != 0;
+    if (fake != NULL && fake->callMs != NULL) {
+        callMs = fake->callMs(callMs); /* the test's own time of its driver's call */
+    }
     if (callMs >= RD_GPU_FIRST_CALL_MS && hasPrev && prevRead != 1) {
         const double w0 = rd__now_ms();
         r = gpuSampleWait(fake, prev);
         waitMs = rd__now_ms() - w0;
+        if (fake != NULL && fake->waitMs != NULL) {
+            waitMs = fake->waitMs(waitMs); /* and of the wait after it */
+        }
     }
     const uint8_t cls = rd__sq_gf_class(callMs, hasPrev, prevRead, r, waitMs);
     j->gfSample = cls;

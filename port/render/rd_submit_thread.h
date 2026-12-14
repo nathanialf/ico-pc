@@ -397,6 +397,16 @@ typedef struct RdSubmitTestGpu {
        backend's (rhi_submitted_finished): 1 its faked work ended, 0
        running, -1 a failed read */
     int (*laterFinished)(uint64_t value);
+    /* the verdict's two times as the fake has them, in place of rd's clock
+       (either may be NULL: the clock's): callMs(measured) right after a
+       timed Original present, given the call's length as measured, returns
+       the length the verdict reads; waitMs(measured) the same for the one
+       wait after a long call.  A fake that models a driver answers from
+       its model's own arithmetic, a scripted one from its script, so the
+       classes (rd_submit_queue.h rd__sq_gf_class) do not move with the
+       machine's scheduling of the test's threads */
+    double (*callMs)(double measured);
+    double (*waitMs)(double measured);
 } RdSubmitTestGpu;
 
 /* The ahead order's counts ever (the tests' read): the waiter's waits, the

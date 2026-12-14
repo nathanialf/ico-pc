@@ -1513,9 +1513,13 @@ static void threadFair(void)
           callDone, s_hk.begun[0], s_hk.nBegun == 2 ? s_hk.begun[1] : 0u);
     CHECK(b.readWaits <= 1, "fairness: %u read waits, one picture's at most", b.readWaits);
     if (b.readWaits == 1) {
-        CHECK(b.readWaitBy[RD_READ_WALK] == 1 && b.readWaitMaxMs < 2.0 * s_hk.holdMs,
-              "fairness: the wait began in the walk (%u) and lasted one picture's reads (%.1f "
-              "ms, the walk held %.0f ms)",
+        /* one picture's reads and no more is the order above (the call
+           done before picture 2's reads began); how long the wait lasted
+           is the machine's (the walk's hold and whatever it added):
+           printed, not bound */
+        CHECK(b.readWaitBy[RD_READ_WALK] == 1,
+              "fairness: the wait began in the walk (%u); it lasted %.1f ms (the walk held "
+              "%.0f ms)",
               b.readWaitBy[RD_READ_WALK], b.readWaitMaxMs, s_hk.holdMs);
         char text[640];
         rd_thread_read_waits_text(&b, text, sizeof(text));
@@ -1761,8 +1765,11 @@ static int origGate(int keep, bool busy)
 
 /* The submit thread's hook (rd_submit_thread.h rd__submit_test_hook): the
  * first job held unfinished, as a driver's present call that blocks, until
- * this thread releases it (or 10 s pass: a test that would wait for it
- * fails instead of hanging) */
+ * this thread releases it (or PF_HANG_MS pass: a test that would wait for
+ * it fails instead of hanging).  PF_HANG_MS is a hang's bound, not a time
+ * wanted: what is waited for is a thread reaching its next call
+ * (microseconds of work), and two minutes without it is no load's doing */
+#define PF_HANG_MS 120000.0
 static int s_shEntered, s_shRelease, s_shHeld;
 
 static bool spinUntil(const int *flag, double ms)
@@ -1782,7 +1789,7 @@ static void submitHold(void)
         return;
     }
     __atomic_store_n(&s_shEntered, 1, __ATOMIC_RELEASE);
-    (void)spinUntil(&s_shRelease, 10000.0);
+    (void)spinUntil(&s_shRelease, PF_HANG_MS);
 }
 
 /* the presents' records popped since the last call: how many, and how many
@@ -1988,12 +1995,12 @@ static void threadOriginal(void)
             gif_HostFrameReset();
             dl_Clear();
             recordFrame(); /* both threads idle: handed over */
-            const bool entered = spinUntil(&s_shEntered, 5000.0); /* its job in the hook */
+            const bool entered = spinUntil(&s_shEntered, PF_HANG_MS); /* its job in the hook */
             bool renderIdle = false;
             {
                 const double t0 = ico_thread_now_ms();
                 while (!(renderIdle = !rd__thread_picture_busy_render()) &&
-                       ico_thread_now_ms() - t0 < 5000.0) {
+                       ico_thread_now_ms() - t0 < PF_HANG_MS) {
                     /* the render job's end, after its post to the submit thread */
                 }
             }
@@ -2063,7 +2070,17 @@ out:
  * second job (PF_MIXED), returns at the end of the job before's GPU time
  * (PF_PREV, the Mali-G52's in issue 179's v0.11.12 log, line 562: 140.3
  * ms, back at the picture before's signal, its own 91 ms later) or lasts a
- * fixed 5 ms while the job before still runs (PF_FIXED).  The verdict's
+ * fixed 5 ms while the job before still runs (PF_FIXED).  The two times
+ * the verdict reads (the present call's length, the wait's after it) are
+ * the fake's own (RdSubmitTestGpu.callMs, waitMs): the call from where it
+ * began to where its model says it returns, the wait from there to the job
+ * before's faked end, both by arithmetic on the fake's stamps, so a pause
+ * the machine puts into the test's threads is in neither and a sample's
+ * class is the model's (ICO_TEST_SCHED_MS=n puts such pauses in: n ms
+ * after every third faked present and sample wait; the checks hold).  The
+ * verdict's exact counts are pfScripts' (below), where every time is a
+ * script's; here, on the wall clock, only what the model fixes whatever
+ * the machine's load is asserted of the tally.  The verdict's
  * one wait after a long present waits for the job before's faked end
  * (pfSampleWait), except in the case marked real: there it is the real
  * backend's (rhi_last_submitted, rhi_wait_value_ns on lavapipe's
@@ -2123,7 +2140,30 @@ static struct {
     double wake;
     unsigned waitVN;
     double waitVMs;
+    /* the verdict's times by the fake's own arithmetic (pfCallMs, pfWaitMs):
+       where the last faked present call began and where its model says it
+       returns (its own time, then the GPU end it waits for, if later); the
+       longest call and sample wait as rd's clock measured them (printed:
+       the machine's); the calls and waits asked; ICO_TEST_SCHED_MS's
+       pauses made */
+    double callAt, returnAt;
+    double callWallMax, waitWallMax;
+    unsigned callAsks, waitAsks, pauses;
 } s_pf;
+
+/* ICO_TEST_SCHED_MS: the pause put after every third faked present and
+   sample wait, ms (0: none): a machine that takes the thread away there */
+static double s_pfSchedMs;
+
+static void pfWaitUntil(double at);
+
+static void pfSchedPause(unsigned n)
+{
+    if (s_pfSchedMs > 0.0 && n % 3u == 2u) {
+        pfWaitUntil(ico_thread_now_ms() + s_pfSchedMs);
+        s_pf.pauses++;
+    }
+}
 
 #define PF_LOG 512u
 #define PF_RING 64u
@@ -2174,6 +2214,12 @@ static void pfSubmitted(void)
     if (s_pf.submit > 0.0) {
         pfWaitUntil(at + s_pf.submit);
     }
+    if (s_pf.driver == PF_SPORADIC) {
+        /* this case's premise, by construction: its 1 ms of GPU work has
+           ended when the next picture's present begins (two jobs the
+           machine ran back to back would else find it running) */
+        pfWaitUntil(s_pf.end);
+    }
     const double t = ico_thread_now_ms();
     s_pf.prevEnd = s_pf.end;
     s_pf.end = (t > s_pf.end ? t : s_pf.end) + (s_pf.jobs < s_pf.lightN ? 1.0 : s_pf.ms);
@@ -2217,8 +2263,11 @@ static void pfPresentCall(double *callEnd)
 {
     const unsigned p = s_pf.presented++;
     const double call = s_pf.slow && p % 16u < 6u ? 6.0 : s_pf.call;
+    /* the model's own times (pfCallMs): begun here, back after its own time */
+    s_pf.callAt = ico_thread_now_ms();
+    s_pf.returnAt = s_pf.callAt + call;
     if (call > 0.0) {
-        pfWaitUntil(ico_thread_now_ms() + call);
+        pfWaitUntil(s_pf.callAt + call);
     }
     *callEnd = ico_thread_now_ms();
     if (p < s_pf.lightN) {
@@ -2235,13 +2284,15 @@ static void pfPresentCall(double *callEnd)
     } else {
         gpuWait = false;
         if (s_pf.driver == PF_FIXED || (s_pf.driver == PF_SPORADIC && s_pf.jobs % 8u == 0)) {
-            pfWaitUntil(ico_thread_now_ms() + 5.0); /* 5 ms, whatever the GPU does */
+            s_pf.returnAt += 5.0;
+            pfWaitUntil(s_pf.returnAt); /* 5 ms, whatever the GPU does */
         }
     }
     if (gpuWait) {
         const double owed = gpuAt - ico_thread_now_ms();
         s_pf.owedMaxMs = s_pf.owedN == 0 || owed > s_pf.owedMaxMs ? owed : s_pf.owedMaxMs;
         s_pf.owedN++;
+        s_pf.returnAt = gpuAt > s_pf.returnAt ? gpuAt : s_pf.returnAt;
         pfWaitUntil(gpuAt);
     }
 }
@@ -2256,6 +2307,7 @@ static void pfPresent(void)
     const double t1 = ico_thread_now_ms();
     s_pf.presentMaxMs = t1 - t0 > s_pf.presentMaxMs ? t1 - t0 : s_pf.presentMaxMs;
     s_pf.restMaxMs = t1 - callEnd > s_pf.restMaxMs ? t1 - callEnd : s_pf.restMaxMs;
+    pfSchedPause(s_pf.presented);
 }
 
 /* the ahead order's waiter: the faked end of the job whose submission is
@@ -2310,7 +2362,27 @@ static void pfMark(void)
 static bool pfSampleWait(void)
 {
     pfWaitUntil(s_pf.prevEnd);
+    pfSchedPause(s_pf.waitAsks + 2u); /* from the first wait on */
     return true;
+}
+
+/* The verdict's two times by the fake's own arithmetic
+   (RdSubmitTestGpu.callMs, waitMs): the call from its begin to the model's
+   return (pfPresentCall), the wait from that return to the job before's
+   faked end (none left: 0).  What rd's clock measured is kept for the
+   case's line; a pause the machine put into either is in it, not in these */
+static double pfCallMs(double measured)
+{
+    s_pf.callWallMax = measured > s_pf.callWallMax ? measured : s_pf.callWallMax;
+    s_pf.callAsks++;
+    return s_pf.returnAt - s_pf.callAt;
+}
+
+static double pfWaitMs(double measured)
+{
+    s_pf.waitWallMax = measured > s_pf.waitWallMax ? measured : s_pf.waitWallMax;
+    s_pf.waitAsks++;
+    return s_pf.prevEnd > s_pf.returnAt ? s_pf.prevEnd - s_pf.returnAt : 0.0;
 }
 
 /* the witness: the job before's faked work finished by now (1), running
@@ -2323,12 +2395,16 @@ static int pfPrevFinished(void)
     return ico_thread_now_ms() >= s_pf.prevEnd ? 1 : 0;
 }
 
-static const RdSubmitTestGpu kPfGpu = {pfSubmitted,    pfWaitEnd,   pfPresent,      pfSampleWait,
-                                       pfPrevFinished, pfWaitValue, pfLaterFinished};
+static const RdSubmitTestGpu kPfGpu = {pfSubmitted,     pfWaitEnd,      pfPresent,
+                                       pfSampleWait,    pfPrevFinished, pfWaitValue,
+                                       pfLaterFinished, pfCallMs,       pfWaitMs};
 /* the samples' waits the backend's own (PfCase.real; the witness the
-   faked clock's: lavapipe's own work ends at once) */
-static const RdSubmitTestGpu kPfGpuReal = {pfSubmitted,    pfWaitEnd,   pfPresent,      NULL,
-                                           pfPrevFinished, pfWaitValue, pfLaterFinished};
+   faked clock's: lavapipe's own work ends at once): the wait is made on
+   the backend's counter and must succeed; its length for the verdict is
+   the model's (how long lavapipe's wait call took is the machine's) */
+static const RdSubmitTestGpu kPfGpuReal = {pfSubmitted,    pfWaitEnd,   pfPresent,       NULL,
+                                           pfPrevFinished, pfWaitValue, pfLaterFinished, pfCallMs,
+                                           pfWaitMs};
 
 static void pfWalk(int at)
 {
@@ -2416,7 +2492,24 @@ typedef struct PfRun {
     int lightVerdict;
     int verdict;
     double fps, waitMs;
+    /* the verdict's times asked of the fake over the whole run (pfCallMs,
+       pfWaitMs), the longest as rd's clock measured them, the pauses
+       ICO_TEST_SCHED_MS put in */
+    unsigned callAsks, waitAsks, pauses;
+    double callWallMax, waitWallMax;
 } PfRun;
+
+/* The warm-up's ticks are counted against a condition (the verdict taken,
+   so many jobs made), not against the clock: PF_WARM_TICKS is the hang
+   guard, the most ticks a condition is waited for.  A tick posts a
+   picture whenever the one before is not in work, and the conditions need
+   16 counted presents or a few hundred pictures: 4000 ticks are 40 s to
+   160 s of ticks, reached only by a machine that cannot draw a 512 by 512
+   picture of two sprites in several hundred ms on average (the faked GPU
+   of a case that needs the verdict falls behind whenever the pictures
+   come at under its 45 or 60 ms each on average: a run of late ticks is
+   made up at once, pfTick waits for a time, not for a length) */
+#define PF_WARM_TICKS 4000u
 
 static void pfTick(double at)
 {
@@ -2467,7 +2560,7 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
         /* the light stretch first (the reporter's run: ten light seconds
            before the scenes that need the rule) */
         s_pf.lightN = c->lightN;
-        for (unsigned k = 0; s_pf.jobs < c->lightN && k < 3u * c->lightN; k++) {
+        for (unsigned k = 0; s_pf.jobs < c->lightN && k < PF_WARM_TICKS; k++) {
             pfTick(t0 + 8.0 * k);
         }
         (void)rd_thread_drain();
@@ -2475,11 +2568,13 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
         out->lightVerdict = rd_thread_submit_gpu_first_verdict();
         t0 = ico_thread_now_ms() + 5.0;
     }
-    const unsigned warmMax = c->warmJobs > 0                       ? 3u * c->warmJobs
-                             : c->expect == RD_GPU_FIRST_UNDECIDED ? 70u
-                                                                   : 200u;
+    /* until the verdict is taken; a case that takes none, until its jobs
+       are made (warmJobs, else 70: past the 16 a verdict needs) */
+    const unsigned warmJobs = c->warmJobs > 0                       ? c->warmJobs
+                              : c->expect == RD_GPU_FIRST_UNDECIDED ? 70u
+                                                                    : 0u;
     while (wantedNow && rd_thread_submit_gpu_first_verdict() == RD_GPU_FIRST_UNDECIDED &&
-           out->warm < warmMax && (c->warmJobs == 0 || s_pf.jobs < c->warmJobs)) {
+           out->warm < PF_WARM_TICKS && (warmJobs == 0 || s_pf.jobs < warmJobs)) {
         pfTick(t0 + c->tickMs * out->warm++);
     }
     if (wantedNow && (c->guard || c->failWait)) {
@@ -2554,6 +2649,11 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
     out->owedMaxMs = s_pf.owedMaxMs;
     out->restMaxMs = s_pf.restMaxMs;
     out->owedN = s_pf.owedN;
+    out->callAsks = s_pf.callAsks;
+    out->waitAsks = s_pf.waitAsks;
+    out->pauses = s_pf.pauses;
+    out->callWallMax = s_pf.callWallMax;
+    out->waitWallMax = s_pf.waitWallMax;
     memcpy(out->busyBy, fp.busyBy, sizeof(out->busyBy));
     {
         RdAheadTally a;
@@ -2587,6 +2687,295 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
     return read && wantedNow == wanted;
 }
 
+/* ------------------------- the verdict from scripted times (no clock) */
+
+/* The GPU's end first's verdict through the real render and submit
+ * threads with every time it reads given by a script: present k's call
+ * length, what the read of the picture before answers just before it,
+ * whether the wait after it succeeds and how long it took
+ * (RdSubmitTestGpu.prevFinished, callMs, sampleWait, waitMs).  No faked
+ * GPU time and no wait anywhere: each tick's picture is drained before the
+ * next, so every tick presents one picture, the presents come in the
+ * script's order, and the rule's tally is the script's arithmetic, the
+ * same on any machine.  The counts asserted are exact, and the thresholds
+ * are the rule's own names (rd_submit_thread.h RD_GPU_FIRST_SAMPLES, _NEED,
+ * _LATE; rd_submit_queue.h RD_GPU_FIRST_CALL_MS, _NEAR_MS).  A run: n
+ * presents alike. */
+typedef struct PsRun {
+    unsigned n;
+    double callMs;
+    int prevRead; /* 1 finished, 0 running, -1 the read failed */
+    bool waitFails;
+    double waitMs;
+} PsRun;
+
+static struct {
+    const PsRun *runs;
+    unsigned nRuns;
+    unsigned presents; /* made so far: the next one's index (atomic) */
+    unsigned prevAsks, callAsks, waitCalls, waitAsks;
+} s_ps;
+
+/* present k's run (past the script's end: its last) */
+static const PsRun *psAt(unsigned k)
+{
+    unsigned i = 0;
+    while (i + 1u < s_ps.nRuns && k >= s_ps.runs[i].n) {
+        k -= s_ps.runs[i].n;
+        i++;
+    }
+    return &s_ps.runs[i];
+}
+
+static unsigned psNow(void)
+{
+    return __atomic_load_n(&s_ps.presents, __ATOMIC_ACQUIRE);
+}
+
+static void psPresent(void)
+{
+    __atomic_add_fetch(&s_ps.presents, 1u, __ATOMIC_RELEASE);
+}
+
+/* asked just before the present: the next present's answer */
+static int psPrevFinished(void)
+{
+    __atomic_add_fetch(&s_ps.prevAsks, 1u, __ATOMIC_RELEASE);
+    return psAt(psNow())->prevRead;
+}
+
+static double psCallMs(double measured)
+{
+    (void)measured;
+    __atomic_add_fetch(&s_ps.callAsks, 1u, __ATOMIC_RELEASE);
+    return psAt(psNow() - 1u)->callMs;
+}
+
+static bool psSampleWait(void)
+{
+    __atomic_add_fetch(&s_ps.waitCalls, 1u, __ATOMIC_RELEASE);
+    return !psAt(psNow() - 1u)->waitFails;
+}
+
+static double psWaitMs(double measured)
+{
+    (void)measured;
+    __atomic_add_fetch(&s_ps.waitAsks, 1u, __ATOMIC_RELEASE);
+    return psAt(psNow() - 1u)->waitMs;
+}
+
+static const RdSubmitTestGpu kPsGpu = {NULL, NULL, psPresent, psSampleWait, psPrevFinished,
+                                       NULL, NULL, psCallMs,  psWaitMs};
+/* the wait after a long call the backend's own, on lavapipe's counter (the
+   path a phone takes): it must succeed; its length is still the script's */
+static const RdSubmitTestGpu kPsGpuReal = {NULL, NULL, psPresent, NULL,    psPrevFinished,
+                                           NULL, NULL, psCallMs,  psWaitMs};
+
+/* what a script must leave: the verdict, the present it came at (1-based;
+   0: never), and the tally at the end (the last window's: a window that
+   ends undecided clears all but the sample waits, which count the run's) */
+typedef struct PsWant {
+    int verdict;
+    unsigned at;
+    unsigned timed, shortCalls, counted, waited, unknown, waits, prevDone, readFailed;
+} PsWant;
+
+static void psScript(const char *name, const PsRun *runs, unsigned nRuns, bool real,
+                     const PsWant *w)
+{
+    unsigned ticks = 0;
+    for (unsigned i = 0; i < nRuns; i++) {
+        ticks += runs[i].n;
+    }
+    memset(&s_ps, 0, sizeof(s_ps));
+    s_ps.runs = runs;
+    s_ps.nRuns = nRuns;
+    rd__submit_test_gpu_first(1);
+    rd__submit_test_ahead(0); /* one picture at a time after a verdict: no waiter thread */
+    rd__submit_test_ahead_fresh();
+    if (!rd_thread_local_start(RD_THREAD_ON)) {
+        CHECK(0, "the verdict by script, %s: the renderer's own thread could not start", name);
+        rd__submit_test_gpu_first(-1);
+        rd__submit_test_ahead(-1);
+        return;
+    }
+    memset(&s_og, 0, sizeof(s_og));
+    s_og.mode = 2;
+    rd__submit_test_gpu(real ? &kPsGpuReal : &kPsGpu);
+    unsigned at = 0, undecidedBefore = 0;
+    bool oneEach = true;
+    for (unsigned k = 0; k < ticks; k++) {
+        const int before = rd_thread_submit_gpu_first_verdict();
+        pfTick(0.0); /* no wait: the tick's picture at once */
+        (void)rd_thread_drain();
+        oneEach = oneEach && psNow() == k + 1u;
+        if (at == 0 && rd_thread_submit_gpu_first_verdict() != RD_GPU_FIRST_UNDECIDED) {
+            at = k + 1u;
+            undecidedBefore = before == RD_GPU_FIRST_UNDECIDED ? 1u : 0u;
+        }
+    }
+    RdGpuFirstTally t;
+    rd__submit_gpu_first_tally(&t);
+    const int verdict = rd_thread_submit_gpu_first_verdict();
+    rd__submit_test_gpu(NULL);
+    {
+        RdFramePost fp;
+        rd_frame_post_take(&fp);
+        (void)rd_thread_gpu_wait_posts_take();
+    }
+    rd_thread_local_stop();
+    rd__submit_test_gpu_first(-1);
+    rd__submit_test_ahead(-1);
+    rd__submit_test_ahead_fresh();
+    printf("the verdict by script, %s: %u presents, the verdict %s at present %u; %u timed, %u "
+           "short, %u counted, %u at the end of GPU work, %u unknown, %u sample waits, %u long "
+           "with the picture before finished, %u reads failed\n",
+           name, psNow(),
+           verdict == RD_GPU_FIRST_ON    ? "on"
+           : verdict == RD_GPU_FIRST_OFF ? "off"
+                                         : "not taken",
+           at, t.timed, t.shortCalls, t.counted, t.waited, t.unknown, t.waits, t.prevDone,
+           t.readFailed);
+    fflush(stdout);
+    /* the script ran as written: one present a tick (nothing is busy after
+       a drain), every timed present's call time asked of it, every sample
+       wait's time too, the faked wait called for each (or none: the
+       backend's own) */
+    CHECK(oneEach && psNow() == ticks,
+          "the verdict by script, %s: %u presents of %u ticks (one each wanted)", name, psNow(),
+          ticks);
+    CHECK(s_ps.waitAsks == t.waits && s_ps.waitCalls == (real ? 0u : t.waits) &&
+              s_ps.callAsks >= t.timed,
+          "the verdict by script, %s: %u wait times and %u faked waits asked for %u sample "
+          "waits, %u call times for %u timed presents",
+          name, s_ps.waitAsks, s_ps.waitCalls, t.waits, s_ps.callAsks, t.timed);
+    CHECK(verdict == w->verdict && at == w->at && (at == 0 || undecidedBefore == 1u),
+          "the verdict by script, %s: verdict %d at present %u (%d at %u wanted)", name, verdict,
+          at, w->verdict, w->at);
+    CHECK(t.timed == w->timed && t.shortCalls == w->shortCalls && t.counted == w->counted &&
+              t.waited == w->waited && t.unknown == w->unknown && t.waits == w->waits &&
+              t.prevDone == w->prevDone && t.readFailed == w->readFailed,
+          "the verdict by script, %s: %u timed, %u short, %u counted, %u at the end of GPU "
+          "work, %u unknown, %u sample waits, %u with the picture before finished, %u reads "
+          "failed (wanted %u, %u, %u, %u, %u, %u, %u, %u)",
+          name, t.timed, t.shortCalls, t.counted, t.waited, t.unknown, t.waits, t.prevDone,
+          t.readFailed, w->timed, w->shortCalls, w->counted, w->waited, w->unknown, w->waits,
+          w->prevDone, w->readFailed);
+}
+
+/* The scripts.  N samples decide (RD_GPU_FIRST_SAMPLES), NEED of them at
+ * the end of GPU work turn the rule on (RD_GPU_FIRST_NEED), a window is
+ * LATE timed presents (RD_GPU_FIRST_LATE); a call of CALL ms or more is
+ * long (RD_GPU_FIRST_CALL_MS), a wait under NEAR ms after it says the call
+ * lasted to the picture before's end (RD_GPU_FIRST_NEAR_MS).  Each script
+ * ends 4 presents after its verdict (or its last sample): nothing more is
+ * timed and no wait is made after a verdict.  Each starts with one short
+ * call: the run's first present has no picture before it. */
+static void pfScripts(void)
+{
+    enum {
+        N = RD_GPU_FIRST_SAMPLES,
+        NEED = RD_GPU_FIRST_NEED,
+        LATE = RD_GPU_FIRST_LATE,
+        ON = RD_GPU_FIRST_ON,
+        OFF = RD_GPU_FIRST_OFF,
+        NONE = RD_GPU_FIRST_UNDECIDED
+    };
+
+    const double CALL = RD_GPU_FIRST_CALL_MS, NEAR = RD_GPU_FIRST_NEAR_MS;
+    const double shortMs = 0.6;                   /* the owner's Pixel's call */
+    const PsRun after = {4, 45.0, 0, false, 0.0}; /* after a verdict: nothing read */
+    {
+        /* the Mali-G52's (issue 179): the first present long with no
+           picture before it (timed, not counted), two short ones, then
+           every call back at the picture before's end: on at the Nth */
+        const PsRun r[] = {{1, 45.0, 0, false, 0.05},
+                           {2, shortMs, 0, false, 0.0},
+                           {N, 140.3, 0, false, 0.05},
+                           after};
+        const PsWant w = {ON, 3 + N, 3 + N, 2, N, N, 0, N, 0, 0};
+        psScript("a present back at the picture before's end", r, 4, false, &w);
+        /* the same with the wait the backend's own on lavapipe's counter:
+           every wait returns its end (none unknown) */
+        psScript("a present back at the picture before's end, the backend's own wait", r, 4, true,
+                 &w);
+    }
+    {
+        /* the rule's threshold from both sides, at its own boundaries: a
+           call of exactly CALL is long, one just under it short; a wait
+           just under NEAR is at the end of GPU work, one of exactly NEAR
+           early.  NEED of N at the end: on.  One fewer: off */
+        const PsRun on[] = {{1, shortMs, 0, false, 0.0},
+                            {3, CALL - 0.01, 0, false, 0.0},
+                            {NEED, CALL, 0, false, NEAR - 0.01},
+                            {N - NEED, CALL, 0, false, NEAR},
+                            after};
+        const PsWant wOn = {ON, 4 + N, 4 + N, 4, N, NEED, 0, N, 0, 0};
+        psScript("the rule's own number at the end of GPU work", on, 5, false, &wOn);
+        const PsRun off[] = {{1, shortMs, 0, false, 0.0},
+                             {NEED - 1, CALL, 0, false, NEAR - 0.01},
+                             {N - NEED + 1, CALL, 0, false, NEAR},
+                             after};
+        const PsWant wOff = {OFF, 1 + N, 1 + N, 1, N, NEED - 1, 0, N, 0, 0};
+        psScript("one fewer than the rule's number", off, 4, false, &wOff);
+    }
+    {
+        /* one sample of the N displaced past NEAR (a loaded runner's wait
+           read from the wall clock, CI's 15 of 16): still on, the rule's
+           margin */
+        const PsRun r[] = {{1, shortMs, 0, false, 0.0},
+                           {7, 45.0, 0, false, 0.0},
+                           {1, 45.0, 0, false, 1.6},
+                           {N - 8, 45.0, 0, false, 0.0},
+                           after};
+        const PsWant w = {ON, 1 + N, 1 + N, 1, N, N - 1, 0, N, 0, 0};
+        psScript("one sample displaced past the rule's 1 ms", r, 5, false, &w);
+    }
+    {
+        /* a 5 ms call while the picture before runs on 20 ms more: all
+           early, off */
+        const PsRun r[] = {{1, shortMs, 0, false, 0.0}, {N, 5.0, 0, false, 20.0}, after};
+        const PsWant w = {OFF, 1 + N, 1 + N, 1, N, 0, 0, N, 0, 0};
+        psScript("a 5 ms present while the picture before runs", r, 3, false, &w);
+    }
+    {
+        /* long calls that begin with the picture before finished (a
+           present that waits for its own end; the display's wait): never
+           counted, no wait made, no verdict */
+        const PsRun r[] = {{1, shortMs, 0, false, 0.0}, {3 * N, 45.0, 1, false, 0.0}};
+        const PsWant w = {NONE, 0, 1 + 3 * N, 1, 0, 0, 0, 0, 3 * N, 0};
+        psScript("long calls with the picture before finished", r, 2, false, &w);
+    }
+    {
+        /* a window that ends undecided starts again from zero: N - 1
+           samples, then short calls to the window's end (LATE timed: the
+           counts cleared, the verdict not taken), 24 more short ones, then
+           N samples: on at the Nth of the new window, the old N - 1 not
+           among them (the tally the new window's; the sample waits count
+           the run's) */
+        const PsRun r[] = {{1, shortMs, 0, false, 0.0},        {N - 1, 45.0, 0, false, 0.0},
+                           {LATE - N, shortMs, 0, false, 0.0}, {24, shortMs, 0, false, 0.0},
+                           {N, 45.0, 0, false, 0.0},           after};
+        const PsWant w = {ON, LATE + 24 + N, 24 + N, 24, N, N, 0, (N - 1) + N, 0, 0};
+        psScript("a window ended undecided, then the samples", r, 6, false, &w);
+    }
+    {
+        /* three waits that fail (unknown, not counted) among the samples:
+           the verdict from the N that succeed */
+        const PsRun r[] = {
+            {1, shortMs, 0, false, 0.0}, {3, 45.0, 0, true, 0.0}, {N, 45.0, 0, false, 0.0}, after};
+        const PsWant w = {ON, 4 + N, 4 + N, 1, N, N, 3, 3 + N, 0, 0};
+        psScript("three waits failing", r, 4, false, &w);
+    }
+    {
+        /* the read of the picture before failing every time: the call
+           stays eligible, the verdict comes */
+        const PsRun r[] = {{1, shortMs, 0, false, 0.0}, {N, 140.3, -1, false, 0.05}, after};
+        const PsWant w = {ON, 1 + N, 1 + N, 1, N, N, 0, N, 0, N};
+        psScript("the read of the picture before failing", r, 3, false, &w);
+    }
+}
+
 /* The rate requirements (pictures a second at the tick, 50 measured
  * ticks), each case run with the rule not wanted (the reference: the
  * presents as before) and wanted.  The rule's own behaviour, its verdict
@@ -2603,24 +2992,27 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
  *     before has always finished as the next call begins: never counted,
  *     no verdict, no sample wait (the witness's price: a driver of that
  *     shape is not detected);
- *   PF_EARLY (the owner's Pixel at 30 a second): short calls, no verdict,
- *     no rule wait, at most 3 sample waits and counted (a fake call a
- *     loaded runner stretched past 2 ms);
+ *   PF_EARLY (the owner's Pixel at 30 a second): every call short, no
+ *     verdict, no rule wait, no sample wait, none counted;
  *   PF_SPORADIC, 1 ms pictures at 10 ms, a 5 ms call one in eight: after
  *     300 presents no verdict, no sample wait, its long calls counted as
  *     the picture before already finished (review M1);
  *   PF_PREV, 45 ms at 40 ms, the present back at the job before's end (on
  *     lavapipe's counter, on the faked GPU, with the witness's read
  *     failing every time, and after 280 light jobs whose first window of
- *     256 ends undecided and starts again): on, none early or unknown,
- *     every timed present but the first few counted; at least three
- *     quarters of 1000/45 a second and the rule-off posts less a fifth
- *     (without the rule this driver's GPU already runs back to back);
+ *     256 ends undecided and starts again): on, every counted sample at
+ *     the end of GPU work, none unknown; at least three quarters of
+ *     1000/45 a second and the rule-off posts less a fifth (without the
+ *     rule this driver's GPU already runs back to back);
  *   PF_FIXED, 60 ms GPU at 40 ms, 5 ms calls while the job before runs:
- *     16 counted, all early, off.
- * Every case whose verdict is wanted reaches it within the first 64
- * Original presents with none unknown, and after it no sample wait is
- * made.  SCENE and DISPLAY are byte for byte the reference's. */
+ *     16 counted, fewer than the rule needs at the end of GPU work, off.
+ * Every case whose verdict is wanted reaches it inside one window of the
+ * rule (RD_GPU_FIRST_LATE timed presents) with RD_GPU_FIRST_SAMPLES
+ * counted and none unknown, and after it no sample wait is made.  How many
+ * presents come before a verdict (the short ones at the start, while the
+ * faked GPU is not yet a picture behind) is the machine's: printed, not
+ * asserted here; the exact counts are pfScripts'.  SCENE and DISPLAY are
+ * byte for byte the reference's. */
 static void threadPresentFree(void)
 {
     if (rhi_backend_is_gl(rhi_backend())) {
@@ -2658,6 +3050,17 @@ static void threadPresentFree(void)
         printf("GPU's end first: the frame slots are not apart on this device (no submit thread "
                "or no timeline sync): the rule stays off, not driven\n");
         goto out;
+    }
+    pfScripts(); /* the verdict's exact counts, every time a script's */
+    {
+        const char *e = getenv("ICO_TEST_SCHED_MS");
+        s_pfSchedMs = e != NULL ? atof(e) : 0.0;
+        if (s_pfSchedMs > 0.0) {
+            printf("GPU's end first: ICO_TEST_SCHED_MS: a pause of %.1f ms after every third "
+                   "faked present and sample wait (a machine that takes the thread away there): "
+                   "the same checks\n",
+                   s_pfSchedMs);
+        }
     }
 
     enum { ON = RD_GPU_FIRST_ON, OFF = RD_GPU_FIRST_OFF, NONE = RD_GPU_FIRST_UNDECIDED };
@@ -2945,18 +3348,33 @@ static void threadPresentFree(void)
                (unsigned long long)on.guardSlow, (unsigned long long)on.guardDone,
                (unsigned long long)on.guardBrief, (unsigned long long)on.guardFailed, on.aheadOff,
                on.warmOff ? " (in the warm-up)" : "");
+        if (on.callAsks > 0 || on.pauses > 0) {
+            printf("GPU's end first, %s: the verdict's times were the fake's own for %u calls and "
+                   "%u waits (by rd's clock the longest call %.2f ms, the longest wait %.2f ms: "
+                   "the machine's, not read)%s\n",
+                   c->name, on.callAsks, on.waitAsks, on.callWallMax, on.waitWallMax,
+                   on.pauses > 0 ? "; ICO_TEST_SCHED_MS's pauses were put in" : "");
+        }
         fflush(stdout); /* in order with the renderer's lines */
         CHECK(okOff && okOn, "GPU's end first, %s: the runs (off %d, on %d: the rule as forced)",
               c->name, okOff, okOn);
-        /* after a verdict no sample wait is made (the code's rule: exactly
-           none); without one (PF_EARLY) a call the loaded machine
-           stretched past 2 ms makes one, so a few may come (the wall
-           clock's, not the fake's) */
-        const unsigned waitsAllowed = c->expect == RD_GPU_FIRST_UNDECIDED ? 3u : 0u;
-        CHECK(on.verdict == c->expect && on.sampleWaits <= waitsAllowed,
+        /* after a verdict no sample wait is made (the code's rule), and
+           the cases that take none make none either: their calls are short
+           (PF_EARLY) or begin with the picture before finished (PF_BLOCK,
+           PF_SPORADIC) by the fake's own times, whatever the machine does */
+        CHECK(on.verdict == c->expect && on.sampleWaits == 0,
               "GPU's end first, %s: verdict %d (%d wanted), %u sample waits in the measured "
-              "ticks (at most %u wanted)",
-              c->name, on.verdict, c->expect, on.sampleWaits, waitsAllowed);
+              "ticks (none wanted)",
+              c->name, on.verdict, c->expect, on.sampleWaits);
+        /* the verdict's times came from the fake in every sampled case (the
+           seam ran: a tally read from rd's clock would be the machine's) */
+        CHECK(c->forceOn ? on.callAsks == 0
+                         : (on.callAsks > 0 && on.callAsks >= t->timed &&
+                            on.waitAsks == t->waits + on.sampleWaits),
+              "GPU's end first, %s: the fake gave %u call times and %u wait times; %u presents "
+              "timed in the last window, %u sample waits made in all (every one of both from "
+              "the fake wanted; none where the verdict is on from the start)",
+              c->name, on.callAsks, on.waitAsks, t->timed, t->waits + on.sampleWaits);
         if (c->forceOn) {
             /* the verdict forced on at the start: no sample taken */
             CHECK(t->timed == 0 && t->waits == 0,
@@ -2964,33 +3382,43 @@ static void threadPresentFree(void)
                   "verdict on from the start)",
                   c->name, t->timed, t->waits);
         } else if (c->expect != RD_GPU_FIRST_UNDECIDED) {
-            /* the verdict arrives: within the first 64 Original presents,
-               none unknown */
-            CHECK(t->timed <= 64u && t->counted == RD_GPU_FIRST_SAMPLES && t->unknown == 0,
-                  "GPU's end first, %s: %u Original presents timed (at most 64 wanted), %u "
-                  "counted (%u wanted), %u unknown (none wanted)",
-                  c->name, t->timed, t->counted, (unsigned)RD_GPU_FIRST_SAMPLES, t->unknown);
+            /* the verdict arrives as the rule says: inside one window of
+               RD_GPU_FIRST_LATE timed presents, at RD_GPU_FIRST_SAMPLES
+               counted, none unknown (with the backend's own wait, the
+               case marked real: every wait on lavapipe's counter returned
+               its end).  How many timed presents came before the 16th
+               counted one is the machine's (the short calls at the start,
+               a long one that found the picture before finished after a
+               late tick): printed above, exact in pfScripts */
+            CHECK(t->timed <= RD_GPU_FIRST_LATE && t->counted == RD_GPU_FIRST_SAMPLES &&
+                      t->unknown == 0 && t->waits >= t->counted,
+                  "GPU's end first, %s: %u Original presents timed (at most %u wanted: one "
+                  "window), %u counted (%u wanted), %u unknown (none wanted), %u sample waits",
+                  c->name, t->timed, (unsigned)RD_GPU_FIRST_LATE, t->counted,
+                  (unsigned)RD_GPU_FIRST_SAMPLES, t->unknown, t->waits);
         } else {
-            /* no verdict: not counted, no rule wait; PF_EARLY's calls short
-               (a loaded runner may stretch a fake call past 2 ms, its wall
-               clock: at most 3 such); the long calls of PF_SPORADIC and of
-               the own-end present find the picture before finished by the
-               faked clock: never a sample wait, the new count above 0 */
-            CHECK(t->counted <= 3u && t->waits <= 3u && t->timed > RD_GPU_FIRST_SAMPLES &&
-                      on.waits == 0,
-                  "GPU's end first, %s: %u counted, %u sample waits (at most 3 wanted), %u "
-                  "timed (more than %u wanted), %u rule waits (none wanted)",
-                  c->name, t->counted, t->waits, t->timed, (unsigned)RD_GPU_FIRST_SAMPLES,
-                  on.waits);
+            /* no verdict: none counted, no sample wait, no rule wait, by
+               the fake's own times: PF_EARLY's calls are all short, the
+               long calls of PF_SPORADIC and of the own-end present begin
+               with the picture before finished (the fake's clock, where the
+               present before waited that end out, or the submit did).  The
+               warm-up ran until its jobs were made, past a verdict's 16 */
+            CHECK(t->counted == 0 && t->waits == 0 && t->unknown == 0 &&
+                      t->timed > RD_GPU_FIRST_SAMPLES && on.waits == 0,
+                  "GPU's end first, %s: %u counted, %u sample waits, %u unknown (none wanted), "
+                  "%u timed (more than %u wanted), %u rule waits (none wanted)",
+                  c->name, t->counted, t->waits, t->unknown, t->timed,
+                  (unsigned)RD_GPU_FIRST_SAMPLES, on.waits);
             if (c->driver == PF_EARLY) {
-                CHECK(t->shortCalls + 3u >= t->timed,
-                      "GPU's end first, %s: %u of %u timed presents short (all but 3 wanted)",
-                      c->name, t->shortCalls, t->timed);
+                CHECK(t->shortCalls == t->timed,
+                      "GPU's end first, %s: %u of %u timed presents short (all wanted)", c->name,
+                      t->shortCalls, t->timed);
             } else {
-                CHECK(t->waits == 0 && t->counted == 0 && t->prevDone > 0,
-                      "GPU's end first, %s: %u sample waits, %u counted (none wanted), %u long "
-                      "calls with the picture before already finished (some wanted)",
-                      c->name, t->waits, t->counted, t->prevDone);
+                CHECK(t->prevDone > 0 && t->prevDone + t->shortCalls + 1u >= t->timed,
+                      "GPU's end first, %s: of %u timed presents %u long with the picture before "
+                      "already finished (some wanted), %u short (the rest wanted, but the first: "
+                      "no picture before it)",
+                      c->name, t->timed, t->prevDone, t->shortCalls);
             }
         }
         if (c->lightN > 0) {
@@ -2998,37 +3426,46 @@ static void threadPresentFree(void)
                started again: undecided after it, its counts fewer than one
                window, none counted (short calls only) */
             CHECK(on.lightVerdict == RD_GPU_FIRST_UNDECIDED && on.light.timed < RD_GPU_FIRST_LATE &&
-                      on.light.counted <= 3u && on.light.waits <= 3u,
+                      on.light.counted == 0 && on.light.waits == 0 &&
+                      on.light.shortCalls == on.light.timed,
                   "GPU's end first, %s: after the light stretch verdict %d (none wanted), %u "
-                  "timed in the window (under %u wanted: started again), %u counted, %u sample "
-                  "waits (at most 3 each: a call the machine stretched)",
+                  "timed in the window (under %u wanted: started again), %u of them short (all "
+                  "wanted: the fake's own times), %u counted, %u sample waits (none wanted)",
                   c->name, on.lightVerdict, on.light.timed, (unsigned)RD_GPU_FIRST_LATE,
-                  on.light.counted, on.light.waits);
+                  on.light.shortCalls, on.light.counted, on.light.waits);
         }
         if (c->readFails) {
             CHECK(t->readFailed > 0, "GPU's end first, %s: %u failed reads counted (some wanted)",
                   c->name, t->readFailed);
         }
         if (c->driver == PF_PREV) {
-            /* every long call read at the end of GPU work, one after the
-               other: the first (no picture before) and a few short calls
-               at the start left out, while the GPU is not yet a picture
-               behind (two in the first merge check, on lavapipe and on the
-               faked GPU alike; after a light stretch, its short calls in
-               the window too) */
-            CHECK(t->waited == t->counted &&
-                      t->timed <= t->counted + 4u + (c->lightN > 0 ? on.light.timed + 2u : 0u),
-                  "GPU's end first, %s: %u of %u counted at the end of GPU work (all wanted), %u "
-                  "timed (at most %u wanted)",
-                  c->name, t->waited, t->counted, t->timed, t->counted + 4u);
+            /* every counted call at the end of GPU work: this driver's call
+               returns at the picture before's faked end, so by the fake's
+               own times the wait after it has nothing left (0 ms) each
+               time, whatever the machine put between the two.  (Read from
+               rd's clock, one wait of 16 came back over the rule's 1 ms on
+               a loaded CI runner: the wall clock's, and the reason these
+               times are the fake's.)  The presents before the 16th counted
+               one (the first, with no picture before; the short ones while
+               the GPU is not yet a picture behind) are the machine's count:
+               not asserted */
+            CHECK(t->waited == t->counted,
+                  "GPU's end first, %s: %u of %u counted at the end of GPU work (all wanted: "
+                  "the fake's wait after the call is 0), %u timed",
+                  c->name, t->waited, t->counted, t->timed);
         } else if (c->driver == PF_FIXED) {
-            /* a call can end within the rule's 1 ms of the picture
-               before's end by chance (one did in a merge check): the
-               verdict needs 14 of 16, so two leave it far off */
-            CHECK(t->waited <= 2,
-                  "GPU's end first, %s: %u of %u at the end of GPU work (at most 2 "
-                  "wanted: early but for a chance meeting)",
-                  c->name, t->waited, t->counted);
+            /* what the rule decides: off with fewer than RD_GPU_FIRST_NEED
+               of the RD_GPU_FIRST_SAMPLES at the end of GPU work.  A 5 ms
+               call can end within the rule's RD_GPU_FIRST_NEAR_MS of the
+               picture before's end by chance (one did in a merge check);
+               the faked GPU of this case runs further behind with every
+               picture (60 ms of work a 40 ms tick), so a chance meeting
+               needs a pause as long as that lag: NEED of them is no
+               machine's load.  The exact count (none) is pfScripts' */
+            CHECK(t->waited < RD_GPU_FIRST_NEED,
+                  "GPU's end first, %s: %u of %u at the end of GPU work (under %u wanted: the "
+                  "rule's off)",
+                  c->name, t->waited, t->counted, (unsigned)RD_GPU_FIRST_NEED);
         }
         CHECK(on.gpuJobs == on.posts && off.gpuJobs == off.posts && off.waits == 0 &&
                   off.beside == 0 && off.verdict == RD_GPU_FIRST_OFF,
@@ -3092,16 +3529,16 @@ static void threadPresentFree(void)
             /* after the guard no present call waits for GPU work: by the
                faked clock none was owed as any call's wait began (its own
                picture's end waited for before it: exact, whatever the
-               machine's load), and by the wall clock no call took 2 ms past
-               its own time.  The whole call's time is printed, not bound: a
+               machine's load).  The call's times by the wall clock (the whole
+               call, its part past its own time) are printed, not bound: a
                loaded runner stretched the faked 1.5 ms call to 3.70 ms in the
-               first merge check with nothing owed (the bound there was the
-               whole call under 3.5 ms) */
-            CHECK(on.owedN > 0 && on.owedMaxMs <= 0.0 && on.restMaxMs <= 2.0,
+               first merge check with nothing owed, and a pause after the
+               call's own time is as much the machine's */
+            CHECK(on.owedN > 0 && on.owedMaxMs <= 0.0,
                   "GPU's end first, %s: after the guard %u calls that wait for GPU work, the "
-                  "most still owed as the wait began %.2f ms (none wanted), the longest part "
-                  "of a call past its own %.1f ms %.2f ms (at most 2.0 wanted; the whole call "
-                  "%.2f ms)",
+                  "most still owed as the wait began %.2f ms (none wanted); the longest part "
+                  "of a call past its own %.1f ms %.2f ms, the whole call %.2f ms (the "
+                  "machine's: printed)",
                   c->name, on.owedN, on.owedMaxMs, c->callMs, on.restMaxMs, on.presentMaxMs);
         }
         if (c->expect == RD_GPU_FIRST_ON && oneAtATime) {
@@ -3119,14 +3556,19 @@ static void threadPresentFree(void)
                   c->name, on.waits, on.posts, on.overlaps, off.overlaps, on.progBad,
                   (unsigned long long)on.aheadWaits, (unsigned long long)on.aheadSubmits);
             /* the wait happened and lasted: the backend's wait returned true
-               for every job, and the faked GPU time was waited out (the job
-               submitted, then its whole GPU time inside the wait) */
+               for every job, one faked wait a job, and it lasted to the
+               faked work's end: the driver's present call after it found
+               nothing owed (by the faked clock: exact).  The waits' average
+               length is the machine's (a wait begun late is shorter) */
             CHECK(on.waited == on.waits && on.waitN == on.waits && on.waitN > 0 &&
-                      on.waitMs / on.waitN >= 0.8 * c->gpuMs,
-                  "GPU's end first, %s: %u of %u backend waits returned true, %u faked waits of "
-                  "%.1f ms on average (at least %.1f wanted)",
+                      (on.owedN == 0 || on.owedMaxMs <= 0.0),
+                  "GPU's end first, %s: %u of %u backend waits returned true, %u faked waits "
+                  "(one a job wanted) of %.1f ms on average (the machine's: printed); of %u "
+                  "present calls of a driver that waits for GPU work the most still owed as "
+                  "the call's wait began %.2f ms (none wanted: the wait before it lasted to "
+                  "the work's end, by the faked clock)",
                   c->name, on.waited, on.waits, on.waitN, on.waitN ? on.waitMs / on.waitN : 0.0,
-                  0.8 * c->gpuMs);
+                  on.owedN, on.owedMaxMs);
         } else if (c->expect == RD_GPU_FIRST_ON) {
             /* the next picture submitted ahead: every measured job in that
                order, each one's GPU work waited for by the waiter (the
@@ -3136,27 +3578,27 @@ static void threadPresentFree(void)
                submission: each picture presented after its own work ended
                (the faked driver returns at the end of the submission before
                the newest, the presented one's own with the next submitted:
-               by the faked clock nothing owed as any call's wait began, and
-               by the wall clock no call 2 ms past its own time; the whole
-               call printed, the machine's stretch of its own time in it) */
+               by the faked clock nothing owed as any call's wait began: exact;
+               the call's times by the wall clock printed, the machine's) */
             CHECK(on.waits == 0 && on.aheadSubmits == on.posts && on.aheadWaits == on.posts &&
                       on.waitVN == on.posts && on.aheadOff == RD_AHEAD_OFF_NONE &&
-                      on.busyBy[RD_BUSY_SUBMIT] == 0 && on.owedN > 0 && on.owedMaxMs <= 0.0 &&
-                      on.restMaxMs <= 2.0,
+                      on.busyBy[RD_BUSY_SUBMIT] == 0 && on.owedN > 0 && on.owedMaxMs <= 0.0,
                   "GPU's end first, %s: ahead: %u submit thread waits (none wanted), %llu jobs "
                   "submitted ahead, %llu waiter waits, %u faked waiter waits of %u posts, off "
                   "reason %d (none wanted), %u skips for the submit thread (none wanted); of %u "
                   "calls that wait for GPU work the most still owed as the wait began %.2f ms "
-                  "(none wanted), the longest part of a call past its own %.1f ms %.2f ms (at "
-                  "most 2.0 wanted; the whole call %.2f ms)",
+                  "(none wanted); the longest part of a call past its own %.1f ms %.2f ms, the "
+                  "whole call %.2f ms (the machine's: printed)",
                   c->name, on.waits, (unsigned long long)on.aheadSubmits,
                   (unsigned long long)on.aheadWaits, on.waitVN, on.posts, on.aheadOff,
                   on.busyBy[RD_BUSY_SUBMIT], on.owedN, on.owedMaxMs, c->callMs, on.restMaxMs,
                   on.presentMaxMs);
-            CHECK(on.waitVN > 0 && on.waitVMs / on.waitVN >= 0.5 * c->gpuMs,
-                  "GPU's end first, %s: ahead: the waiter's faked waits %.1f ms on average (at "
-                  "least %.1f wanted: the held picture's work waited out)",
-                  c->name, on.waitVN ? on.waitVMs / on.waitVN : 0.0, 0.5 * c->gpuMs);
+            /* (the held picture's work waited out: one waiter wait a post
+               and nothing owed at any present, above; the waits' average
+               length is the machine's) */
+            printf("GPU's end first, %s: ahead: the waiter's %u faked waits %.1f ms on average "
+                   "(the machine's)\n",
+                   c->name, on.waitVN, on.waitVN ? on.waitVMs / on.waitVN : 0.0);
             /* the guard: no long call counted as waiting for the later
                picture (the faked driver never waits for it here: a call a
                loaded runner stretched, or the slow calls below, is slow,

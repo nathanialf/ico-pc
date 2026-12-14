@@ -828,6 +828,25 @@ release notes, so a new release needs no change to the page. The job uploads
 the repository's Pages source is set to GitHub Actions (Settings > Pages >
 Build and deployment > Source: **GitHub Actions**), a one-time setting.
 
+`.github/workflows/repeat-tests.yml` repeats a named set of tests on the same runners, for a test
+whose outcome may depend on a runner's scheduling. It starts on a push to a branch named
+`repeat/<name>` (`ci.yml` runs on main and on pull requests only, so such a push starts nothing
+else; no pull request is opened for it) and by hand (`workflow_dispatch`, inputs `tests`, a regex
+of ctest names, and `count`, 20 by default); a pushed branch may carry a file `repeat-tests.txt`
+at its root with the lines `tests=<regex>` and `count=<n>`, else the workflow's defaults are used
+(the tests that failed on a runner's timing). One job matrix, `repeat`: the `linux-x64` headless
+build and the `linux-x64` window build on `ubuntu-24.04` and `linux-arm64` on `ubuntu-24.04-arm`,
+with `ci.yml`'s host packages, presets, arguments and read-only caches; a name the regex matches
+that a configuration does not have is left out there (the window build runs `start_music_host`,
+which only a window build has). Each configuration's runs are spread over six jobs side by side
+(one for the window build), each a plain job (every test `ceil(count / 6)` times in a row with
+`ctest --repeat until-fail`, one test at a time) or a loaded one (the same beside four busy loops
+started and stopped in the step, five runs over the six jobs), so a job stays inside its 45
+minutes. A job builds only the programs its tests run, read from `ctest --show-only=json-v1` (the
+whole `tests` target when a test's command is not a built program or it needs a fixture's set-up).
+No secrets, no disc, `contents: read`, nothing saved or attached: the result is the run's colour
+and its logs.
+
 ## Packages
 
 `tools/package_win.sh <label>` and `tools/package_linux.sh <label>` build the packages for HEAD in a

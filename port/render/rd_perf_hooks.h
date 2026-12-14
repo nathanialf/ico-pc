@@ -52,4 +52,20 @@ void rd__perf_shadow_tris(uint32_t tris);
 void rd__perf_box_note(int list, const float (*m)[4], const float *lo, const float *hi,
                        bool scissor, double x0, double y0, double x1, double y1);
 
+/* rd_perf.c: the GPU stamps (ns) the pieces last returned by
+ * rd_perf_passes_of and their record's GPU time were read from, for the
+ * tests' arithmetic on one set of stamps: the record's gpuMs is
+ * recordLastNs - recordBeginNs (RD_PERF_TS_BEGIN to the last list or effect
+ * stamp), the pieces' gpuUs the steps from piecesBeginNs (the first piece's
+ * stamp, written right after RD_PERF_TS_BEGIN) to piecesEndNs
+ * (rd__perf_pass_end's, written right after the record's last), each piece
+ * ending where the next begins.  False when a stamp is missing (an untimed
+ * replay). */
+typedef struct RdPerfPassStamps {
+    uint32_t replay;
+    uint64_t recordBeginNs, recordLastNs, piecesBeginNs, piecesEndNs;
+} RdPerfPassStamps;
+
+bool rd__perf_passes_stamps(RdPerfPassStamps *out);
+
 #endif

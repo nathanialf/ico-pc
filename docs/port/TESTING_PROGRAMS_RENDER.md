@@ -1588,7 +1588,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   function is asked once before the first batch, one batch adds at most 32 pipelines, the system's
   signal (the function's 2) ends the finisher with nothing more made, and a second stopped set run
   to the end leaves every key of the reachable set with a pipeline and none made on first use
-  after it; off Vulkan (`rd_perf_gl`, `rd_perf_attachment_gl`: no background creation) the start
+  after it (the test ticks until the finisher ends, with no limit on the whole set's time: the
+  compiles are the software rasteriser's work and as slow as the machine is busy; it gives up
+  only on a hang, 600 s by the machine's clock with not one compile ended, by the backend's
+  count `RhiGpuProgress.bgPipesDone`, and no batch taken); off Vulkan (`rd_perf_gl`, `rd_perf_attachment_gl`: no background creation) the start
   returns 0 with the finisher off and the memory never asked, and every key is made on first use;
   the prepass phase's compute sub-phase (`checkCompute`, where the run took the stores and the
   device offers compute stores): the record turned one rung down to the compute dispatches
@@ -1613,8 +1616,18 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the present (the present's own list, issue 179; the record's display wait within its GPU time),
   the pieces the pass ring also notes are its entries of that replay one for one and in order (a
   render pass at the ring's size), the pieces' draws and pipeline binds add up to the record's,
-  their counts by kind are the record's `passKinds`, every piece has a GPU time and they add up
-  to the record's GPU time within 10 percent and 0.5 ms; without the key a replay is timed only
+  their counts by kind are the record's `passKinds`, every piece has a GPU time, and the pieces
+  partition the replay's GPU work, asserted on the stamps themselves (`rd__perf_passes_stamps`:
+  the four stamps the record's and the pieces' times were read from): the pieces' times add up to
+  the span from the first piece's stamp to the stamp after the last piece (no gap and no overlap
+  between two pieces, to the float each is kept in), the record's GPU time is its first stamp to
+  its last, and the four come in the order written (the record's first, the first piece's, the
+  record's last, the pieces' end). The two steps between neighbouring stamps (the record's first
+  to the first piece's, the record's last to the pieces' end) are printed and not bounded: no work
+  is recorded between them, but lavapipe's stamps are the wall clock's, and a runner that takes
+  the thread away between two neighbours puts the pause into one sum and not the other (the
+  pieces' sum 24 % over the record's time on a CI runner, when the two sums were compared as two
+  measured lengths); without the key a replay is timed only
   250 ms after the last timed one (`RD_PERF_PASS_EVERY_MS`), an untimed one has no pieces, and
   every replay counts one upload, one display wait and one present; without the list and effect stamps
   (`rd__set_perf_list_stamps`) the lists' times are 0, the GPU total is there and the pieces add
@@ -2007,8 +2020,8 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   thread's hook (`rd__submit_test_hook`: after the job's submit, before its present, so
   `rd_thread_submit_unfinished` stays true; the harness's output is offscreen with no swapchain,
   so the job has no present of its own, and the held job is what the busy rule reads), as a
-  driver's present that blocks (released after at most 10 s, so a wait for it fails rather than
-  hangs); with the render thread's part of busy idle (`rd__thread_picture_busy_render`),
+  driver's present that blocks (released after at most 120 s, a hang's bound: a wait for it fails
+  rather than hangs); with the render thread's part of busy idle (`rd__thread_picture_busy_render`),
   `rd__thread_picture_busy` true (deleting the submit thread's part of it fails here); a gate
   answering `RD_GATE_BUSY` when told busy as `window_orig_gate` does: four frames while held are
   left out, and after the release one more is handed over, so the gate runs 6 times, `busySkips`
@@ -2023,40 +2036,62 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the next submitted ahead the presented job's own), or lasts 5 ms while the job before runs; the verdict's one
   wait after a call of 2 ms or more waits for the job before's faked end, except in one of the
   two cases of the job before's end: there it is lavapipe's own, `rhi_last_submitted` and
-  `rhi_wait_value_ns`, the phone's path) with the walk faked
+  `rhi_wait_value_ns`, the phone's path; the two times the verdict reads, the call's length and
+  the wait's, are the fake's own by arithmetic on its stamps, `RdSubmitTestGpu.callMs` and
+  `waitMs`, so a pause the machine puts into the test's threads is in neither) with the walk faked
   (`rd__thread_test_hook` at `RD_READ_WALK`), the test's thread closing a frame every tick with
   the window's busy rule. Wanted, the ticks run first until the verdict is taken
-  (`rd_thread_submit_gpu_first_verdict`), then 50 measured ticks; each case also runs without the
-  rule. The rule's own behaviour, its verdict forced on at the start
+  (`rd_thread_submit_gpu_first_verdict`; a case that takes none, until its jobs are made: a
+  condition, with 4000 ticks as the hang's bound), then 50 measured ticks; each case also runs
+  without the rule. Before these cases the verdict's exact counts are asserted with no clock at
+  all (`pfScripts`): through the same render and submit threads, each present's call length, the
+  read of the picture before, the wait's success and its length come from a script
+  (`RdSubmitTestGpu.prevFinished`, `callMs`, `sampleWait`, `waitMs`), every tick's picture is
+  drained before the next, and the tally must be the script's arithmetic to the count: the first
+  present not counted (no picture before it) and the short ones not, on at the 16th sample; on
+  with exactly `RD_GPU_FIRST_NEED` of `RD_GPU_FIRST_SAMPLES` at the end of GPU work and off with
+  one fewer, at the boundaries of `RD_GPU_FIRST_CALL_MS` and `RD_GPU_FIRST_NEAR_MS`; still on
+  with one sample displaced past 1 ms (what a loaded runner's wall clock once did to one of 16);
+  off with every call early; no verdict from long calls that begin with the picture before
+  finished; a window of `RD_GPU_FIRST_LATE` that ends undecided cleared and the verdict from the
+  next window's samples alone; failed waits unknown and not counted; a failing read of the
+  picture before leaving the call eligible; and the same with the wait the backend's own on
+  lavapipe's counter (none unknown). The rule's own behaviour, its verdict forced on at the start
   (`rd__submit_test_gpu_first(2)`): a present that waits for its own GPU end, 45 ms pictures at
   40 ms, at least three quarters of 1000/45 a second and 1.3 times the rule-off rate, 20 ms
   pictures and the presents that wait every second time or return 0.3 ms early every tick less a
   fifth, 45 ms keep frames every one, every job's wait made (`rd__submit_gpu_first_waits`),
   frames handed over beside it (`rd_thread_gpu_wait_posts_take`), every backend wait returning
-  true (`rd__submit_gpu_first_waited`) and the faked GPU time waited out, the GPU holding one
+  true (`rd__submit_gpu_first_waited`) and the faked GPU time waited out (the driver's present
+  call after the wait finds nothing owed, by the faked clock), the GPU holding one
   picture at a time (each job's recorded submit at or after the job before's faked GPU end, a
   check shown first to find a broken order; the backend's `rhi_gpu_progress` showing the job
   before finished by each submit). The verdict, with the witness (the picture before read just
   before each call, by the faked clock): the own-end present sampled never counts (the picture
   before always finished) and makes no wait; a present that returns at once (the owner's Pixel)
-  makes only short calls, no verdict, no rule wait, at most 3 sample waits; 1 ms pictures at 10
-  ms with a 5 ms call one in eight reach no verdict after 300 presents, no sample wait, the long
-  calls counted as the picture before already finished; a present back at the end of the job
-  before's work, 45 ms at 40 ms (on lavapipe's counter, on the faked GPU, with the witness's read
-  failing every time, and after 280 light jobs whose first window of 256 ends undecided), gets it
-  on with none early or unknown, then at least three quarters of 1000/45 a second and the
-  rule-off posts less a fifth; 5 ms calls while the job before runs (60 ms GPU) get it off, 16
-  counted, at most 2 of them at the end of the GPU work (a call's end meeting the picture
-  before's within 1 ms by chance; the verdict needs 14). Every case whose verdict is wanted reaches it, 16 counted, within the first
-  64 Original presents with none unknown (`rd__submit_gpu_first_tally`), and no sample wait is
-  made after it. The cases with the verdict forced on above run one picture at a time
+  makes only short calls, no verdict, no rule wait, no sample wait, none counted; 1 ms pictures at
+  10 ms with a 5 ms call one in eight reach no verdict after 300 presents, no sample wait, the long
+  calls counted as the picture before already finished (the fake's submit waits that 1 ms of work
+  out, so the premise holds however the machine runs two jobs back to back); a present back at the
+  end of the job before's work, 45 ms at 40 ms (on lavapipe's counter, on the faked GPU, with the
+  witness's read failing every time, and after 280 light jobs whose first window of 256 ends
+  undecided with every call short), gets it on with every counted sample at the end of GPU work
+  (the fake's wait after such a call is 0) and none unknown, then at least three quarters of
+  1000/45 a second and the rule-off posts less a fifth; 5 ms calls while the job before runs (60
+  ms GPU) get it off, 16 counted, fewer than `RD_GPU_FIRST_NEED` of them at the end of the GPU
+  work. Every case whose verdict is wanted reaches it, `RD_GPU_FIRST_SAMPLES` counted, inside one
+  window of `RD_GPU_FIRST_LATE` timed presents with none unknown (`rd__submit_gpu_first_tally`),
+  and no sample wait is made after it. How many presents come before a verdict in these cases is
+  the machine's (the short calls while the faked GPU is not yet a picture behind): printed, and
+  exact only in `pfScripts`. `ICO_TEST_SCHED_MS=n` puts a pause of n ms after every third faked
+  present and sample wait (a machine that takes the thread away there): the same checks hold. The cases with the verdict forced on above run one picture at a time
   (`rd__submit_test_ahead(0)`), the order the ways back return to; the sampled present back at the
   end of the job before's work runs ahead after its verdict (`rd_submit_thread.h` "ahead"): every
   measured job submitted in that order and waited for by the waiter (`rd__submit_ahead_tally`, the
   fake's `waitValue` at that job's faked end), none by the submit thread, no skip for the submit
   thread's sake, no present call waiting for GPU work (by the faked clock nothing owed as any
-  call's wait began, by the wall clock no call 2 ms past its own time; the whole call is printed,
-  not bound: a loaded runner stretches the faked call's own time). The ahead order's rate requirements (the verdict on
+  call's wait began: exact; the call's times by the wall clock are printed, not bound: a loaded
+  runner stretches them). The ahead order's rate requirements (the verdict on
   from the start, a 1.5 ms present call, an 8 ms walk, 40 ms ticks, the present back at the end
   of the job before's work): 33 ms pictures 48 of 50 presented and 37.5 ms pictures 98 of 100 (25
   a second less two ticks), both with the one-at-a-time chain's cost of issue 179's reporter's

@@ -174,9 +174,13 @@ static struct {
     int left;
 } s_m;
 
+/* the clock and the wait (the wiring's for a test, else SDL's; at the end) */
+static Uint64 ticks_ns(void);
+static void cv_wait(int ms);
+
 static double now_ms(void)
 {
-    return (double)SDL_GetTicksNS() / 1e6;
+    return (double)ticks_ns() / 1e6;
 }
 
 /* a stop line, once a session */
@@ -436,7 +440,7 @@ static int SDLCALL worker_main(void *arg)
                the screen or the release signals */
             const int idle = stream == NULL && (phase == SM_OFF || !s_m.st.setting);
 
-            SDL_WaitConditionTimeout(s_m.cv, s_m.m, draining ? 1 : idle ? 100 : 10);
+            cv_wait(draining ? 1 : idle ? 100 : 10);
         }
         SDL_UnlockMutex(s_m.m);
     }
@@ -711,7 +715,7 @@ static bool SDLCALL filter(void *user, SDL_Event *e)
         /* the value to write, as the player sees it (the main thread
            writes it at its next call) */
         __atomic_store_n(&s_m.saveWant, on ? 2 : 1, __ATOMIC_RELEASE);
-        __atomic_store_n(&s_m.toggledAtNs, SDL_GetTicksNS(), __ATOMIC_RELEASE);
+        __atomic_store_n(&s_m.toggledAtNs, ticks_ns(), __ATOMIC_RELEASE);
         __atomic_store_n(&s_m.pendingKind, kind, __ATOMIC_RELAXED);
         __atomic_fetch_add(&s_m.pending, 1, __ATOMIC_ACQ_REL);
         SDL_SignalCondition(s_m.cv);
@@ -874,7 +878,7 @@ static void symbol_source(StartSymbol *out, void *user)
     out->shown = 1;
     out->on = __atomic_load_n(&s_m.wantOn, __ATOMIC_ACQUIRE);
     at = __atomic_load_n(&s_m.toggledAtNs, __ATOMIC_ACQUIRE);
-    out->level = start_screen_symbol_level(at != 0 ? (double)(SDL_GetTicksNS() - at) / 1e6 : -1.0);
+    out->level = start_screen_symbol_level(at != 0 ? (double)(ticks_ns() - at) / 1e6 : -1.0);
 }
 
 static void shown(void)
@@ -1043,6 +1047,7 @@ void start_music_host_stats(StartMusicHostStats *out)
         out->releaseMs = s_m.releaseMs;
         out->cutFrames = s_m.cutFrames;
         out->ending = s_m.endingSeen;
+        out->workerDone = s_m.worker != NULL && s_m.workerDone;
         snprintf(out->lastStop, sizeof(out->lastStop), "%s", s_m.lastStop);
         snprintf(out->lastStart, sizeof(out->lastStart), "%s", s_m.lastStart);
         SDL_UnlockMutex(s_m.m);
@@ -1234,16 +1239,16 @@ static void save_pending(void)
 static void finish_worker(int waitMs)
 {
     if (s_m.worker != NULL) {
-        const Uint64 end = SDL_GetTicksNS() + (Uint64)waitMs * 1000000u;
+        const Uint64 end = ticks_ns() + (Uint64)waitMs * 1000000u;
         int done;
 
         SDL_LockMutex(s_m.m);
         s_m.workerQuit = 1;
         SDL_BroadcastCondition(s_m.cv);
-        while (!s_m.workerDone && SDL_GetTicksNS() < end) {
-            const Uint64 left = (end - SDL_GetTicksNS()) / 1000000u;
+        while (!s_m.workerDone && ticks_ns() < end) {
+            const Uint64 left = (end - ticks_ns()) / 1000000u;
 
-            SDL_WaitConditionTimeout(s_m.cv, s_m.m, (Sint32)(left > 0 ? left : 1));
+            cv_wait((Sint32)(left > 0 ? left : 1));
         }
         done = s_m.workerDone;
         SDL_UnlockMutex(s_m.m);
@@ -1289,4 +1294,21 @@ static void publish_symbol(void)
 int start_music_host_left(void)
 {
     return s_m.left;
+}
+
+/* --- the clock and the wait ---------------------------------------------------------- */
+
+static Uint64 ticks_ns(void)
+{
+    return s_m.w.ticks_ns != NULL ? s_m.w.ticks_ns() : SDL_GetTicksNS();
+}
+
+/* under m: until a signal on cv or ms have passed */
+static void cv_wait(int ms)
+{
+    if (s_m.w.wait != NULL) {
+        s_m.w.wait(s_m.cv, s_m.m, ms);
+    } else {
+        SDL_WaitConditionTimeout(s_m.cv, s_m.m, ms);
+    }
 }
