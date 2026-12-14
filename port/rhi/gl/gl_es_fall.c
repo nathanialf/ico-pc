@@ -118,11 +118,14 @@ bool gl_es_fall_start(unsigned what)
         }
     }
     if (what & GL_ES_FALL_BUFFER_COPIES) {
-        GL_LOG_DIRECT("OpenGL ES replacement: buffer storage: no GL_EXT_buffer_storage, so no "
+        const bool es = gl_profile_es();
+        GL_LOG_DIRECT("%s replacement: buffer storage: no %s, so no "
                       "persistently mapped buffers: each upload and read-back buffer keeps a copy "
                       "in memory, the written ranges sent to the GPU (glBufferSubData) before the "
                       "draws and copies that read them, uploads every frame (the bytes are in the "
-                      "10 s line), and a read-back copied out at each map; the same bytes");
+                      "10 s line), and a read-back copied out at each map; the same bytes",
+                      es ? "OpenGL ES" : "OpenGL",
+                      es ? "GL_EXT_buffer_storage" : "GL_ARB_buffer_storage");
     }
     return true;
 }
@@ -395,9 +398,10 @@ static void fall_cpu_send(GlBuffer *b, uint64_t lo, uint64_t hi)
         s.counts.bufferBytes += hi - lo;
         if (!s.saidSent) {
             s.saidSent = true;
-            GL_LOG("OpenGL ES replacement ran: the first written range sent from a buffer's copy: "
+            GL_LOG("%s replacement ran: the first written range sent from a buffer's copy: "
                    "%llu bytes of a buffer of %llu",
-                   (unsigned long long)(hi - lo), (unsigned long long)b->size);
+                   gl_profile_es() ? "OpenGL ES" : "OpenGL", (unsigned long long)(hi - lo),
+                   (unsigned long long)b->size);
         }
     }
     gl_es_fall_wrote(b, lo, hi);

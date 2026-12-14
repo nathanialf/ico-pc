@@ -207,7 +207,10 @@ SDL3_LINUX="${SDL3_LINUX_DIR:-$DEST/sdl3/linux-$ICO_HOST_ARCH}"
 # OpenGL contexts through GLX and EGL, for the OpenGL renderer (issue 126;
 # without the GL headers SDL's X11 driver says "SDL not configured with
 # OpenGL/GLX support" and its offscreen driver makes no context).
-SDL3_LINUX_ID="SDL3-${SDL3_VERSION}+audio3$(by_arch "+wayland+wlnotices" "+wayland+kmsdrm+wlnotices")+dbus+xss+gl"
+# "+floor235": built to load on glibc 2.35 (port/platform/glibc_floor.h
+# force-included, and glibc 2.38's strlcpy family left to SDL's own; the gate
+# is tools/check_elf_floor.py in tools/package_linux.sh).
+SDL3_LINUX_ID="SDL3-${SDL3_VERSION}+audio3$(by_arch "+wayland+wlnotices" "+wayland+kmsdrm+wlnotices")+dbus+xss+gl+floor235"
 SDL3_LINUX_VIDEO=(-DSDL_X11=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON
     -DSDL_WAYLAND_LIBDECOR=ON -DSDL_WAYLAND_LIBDECOR_SHARED=ON)
 if [[ "$ICO_HOST_ARCH" == "arm64" ]]; then
@@ -455,13 +458,20 @@ PKGCONF
         gen=(-G Ninja)
         PATH="$ROOT/.venv/bin:$PATH"
     fi
+    # The glibc floor (port/platform/glibc_floor.h, 2.35): the header binds
+    # the C23 strtol/scanf twins and fmod of a glibc 2.38 host to the
+    # versions every glibc has, and the four LIBC_HAS_ answers given here
+    # keep SDL's probe from taking glibc 2.38's strlcpy, strlcat, wcslcpy and
+    # wcslcat: SDL then uses its own (src/stdlib/SDL_string.c), as it did on
+    # every glibc before 2.38.
     rm -rf "$SDL3_LINUX"
     PKG_CONFIG_PATH="$X11DEV/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
         "$CMAKE_BIN" -S "$TMP/SDL3-${SDL3_VERSION}" -B "$TMP/sdl3-build" "${gen[@]}" \
         "${pkgconf[@]}" "${wl_scanner[@]}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=gcc \
-        -DCMAKE_C_FLAGS="-idirafter $X11DEV/usr/include -I$X11DEV/usr/lib/$DEB_MULTIARCH/dbus-1.0/include" \
+        -DCMAKE_C_FLAGS="-include $ROOT/port/platform/glibc_floor.h -idirafter $X11DEV/usr/include -I$X11DEV/usr/lib/$DEB_MULTIARCH/dbus-1.0/include" \
+        -DLIBC_HAS_STRLCPY= -DLIBC_HAS_STRLCAT= -DLIBC_HAS_WCSLCPY= -DLIBC_HAS_WCSLCAT= \
         -DCMAKE_INCLUDE_PATH="$X11DEV/usr/include" \
         -DCMAKE_LIBRARY_PATH="$X11DEV/usr/lib/$DEB_MULTIARCH" \
         -DCMAKE_INSTALL_PREFIX="$SDL3_LINUX" \

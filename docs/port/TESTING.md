@@ -331,6 +331,15 @@ fixtures of `lists/gl42.txt` at the driver's version and held to 4.2, every targ
 ([BACKENDS.md](BACKENDS.md#opengl-42)). `ctest -L gl42` runs them with `rhi_gl_gl42`,
 `rhi_gl_gl42_refused` and `shaders_glsl_gl42`.
 
+The 4.3 twins without buffer storage (`port/render/rd_gl43.cmake`):
+`rd_layout_gl43_buffer_copies`, `rd_interp_gl43_buffer_copies` and `rd_fog_gl43_buffer_copies`
+take their `_gl` twin's command and environment with `MESA_GL_VERSION_OVERRIDE=4.3`,
+`MESA_GLSL_VERSION_OVERRIDE=430`, `ICO_GL_EXPECT_CONTEXT=4.3` and
+`ICO_GL_FAKE_NO_EXT=GL_ARB_buffer_storage`, a folder `<build>/port/render/gl43/`, and must print
+the line that says a buffer's copy was sent; nothing skips
+([BACKENDS.md](BACKENDS.md#opengl-43-without-buffer-storage)). `ctest -L gl43` runs them with
+`rhi_gl_gl43_buffer_copies`.
+
 The OpenGL ES twins (`port/render/rd_gles.cmake`): `rd_layout_gles`, `rd_fog_gles`, `rd_tex_gles`,
 `rd_interp_gles`, `rd_raw_gles`, `rd_msaa_gles` and `rd_water_gles` take the base test's command
 and environment with `ICO_RHI_BACKEND=opengles` and `ICO_GL_EXPECT_CONTEXT=es3.2` on llvmpipe, a

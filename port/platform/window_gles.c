@@ -118,7 +118,7 @@ int window_gles_android_step(const char *backend, const char *step, SDL_Window *
 
 void window_gles_start_back(const char **backend)
 {
-    const char *to = ico_gles_start_fallback(*backend, 1);
+    const char *to = ico_gles_start_fallback(*backend, 1, 1); /* the player's choice */
 
     fprintf(stderr,
             "window: OpenGL ES did not start (the lines above say why): this start goes on with "

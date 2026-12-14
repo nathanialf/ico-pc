@@ -41,9 +41,17 @@ static int s_askedWhy[16];
 static int s_begins, s_kepts;
 static int s_answer = UI_GFX_SWITCH_DONE;
 
+static const char *s_fakeRun = "vulkan";
+
 static const char *fakeRunning(void)
 {
-    return "vulkan";
+    return s_fakeRun;
+}
+
+/* Automatic's renderer of this run, where it moved on from Vulkan */
+static const char *fakeAutomatic(void)
+{
+    return s_fakeRun;
 }
 
 static const char *fakeRunningAdapter(void)
@@ -508,6 +516,30 @@ static void testAndroidRow(void)
     ui_settings_step(UI_OPT_GRAPHICS_API, 1);
     frame(0);
     CHECK(strcmp(ico_config_get_string("video.backend", "?"), "") == 0, "Right wraps to Automatic");
+
+    /* Automatic that moved on to OpenGL ES (Linux: neither Vulkan nor OpenGL
+       started): the row names what is in use, and no Apply is offered */
+    {
+        static const UiGraphicsHost kHostMoved = {
+            fakeRunning,   fakeBegin,          fakePoll,         fakeKept,
+            fakeAutomatic, fakeRunningAdapter, fakeSwitchSeconds};
+        char want[96];
+        s_fakeRun = "opengles";
+        ui_settings_set_graphics_host(&kHostMoved);
+        frame(0);
+        snprintf(want, sizeof want, "%s (OpenGL ES)", ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC));
+        CHECK(strcmp(ui_settings_value_text(UI_OPT_GRAPHICS_API), want) == 0 &&
+                  !rowOn(UI_OPT_GRAPHICS_APPLY),
+              "Automatic on OpenGL ES: the row says so, no Apply (%s)",
+              ui_settings_value_text(UI_OPT_GRAPHICS_API));
+        s_fakeRun = "vulkan";
+        frame(0);
+        CHECK(strcmp(ui_settings_value_text(UI_OPT_GRAPHICS_API),
+                     ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC)) == 0,
+              "Automatic on Vulkan: the word alone (%s)",
+              ui_settings_value_text(UI_OPT_GRAPHICS_API));
+        ui_settings_set_graphics_host(&kHostTimed);
+    }
 
     CHECK(ui_settings_graphics_remote("opengl", why, sizeof why) == -1 &&
               strstr(why, "not a renderer") != NULL,

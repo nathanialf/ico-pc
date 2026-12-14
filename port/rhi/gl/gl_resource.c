@@ -951,8 +951,9 @@ static GLuint gl_null_buffer(void)
     }
     glf.GenBuffers(1, &g_gl.nullBuffer);
     glf.BindBuffer(GL_COPY_WRITE_BUFFER, g_gl.nullBuffer);
-    if (gl_profile_es()) {
-        /* plain storage: never written again, and no extension asked of it */
+    if (gl_profile_es() || (g_gl.esFall & GL_ES_FALL_BUFFER_COPIES)) {
+        /* plain storage: never written again, and no extension asked of it
+           (desktop OpenGL below 4.4 without GL_ARB_buffer_storage too) */
         glf.BufferData(GL_COPY_WRITE_BUFFER, GL_NULL_BUFFER_SIZE, zeros, GL_STATIC_DRAW);
     } else {
         glf.BufferStorage(GL_COPY_WRITE_BUFFER, GL_NULL_BUFFER_SIZE, zeros, 0);

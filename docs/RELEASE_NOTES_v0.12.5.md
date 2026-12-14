@@ -5,6 +5,10 @@
 - Button pictures for the Wii Classic Controller Pro, by MesaBlack, in Options > Controls > Button pictures. Pick it by hand; the game cannot tell it from the Wii Classic Controller.
 - A new look for the pause menu's statistics: no dark box, the menu's own lettering, names dim and values bright.
 - The frame rate counter (Options > Display) has the menus' dark outline, so it stays readable over light parts of the picture.
+- Chromebooks: the Linux version runs in ChromeOS's Linux environment (guide: docs/CHROMEOS.md). Not yet tried on a Chromebook, and its speed there has not been measured.
+- Linux: the game runs on older systems: Debian 12, Ubuntu 22.04 or newer (before: Debian 13, Ubuntu 24.04). Not yet tried on those older systems.
+- Linux: when neither Vulkan nor OpenGL can start, Automatic goes on with OpenGL ES by itself, so a system that offers only OpenGL ES (some ARM handhelds, some virtual machines) gets a picture without editing a settings file. The log says why each one before it did not start.
+- Options > Graphics > Graphics API shows which one Automatic ended up with when it is not Vulkan, for example "Automatic (OpenGL)".
 
 ## Fixed
 
@@ -19,4 +23,5 @@
 - The Dreamcast pictures show its shoulder buttons as C, Z, L and R, and its D button on Select (pictures by MesaBlack).
 - The Ouya pictures show its shoulder buttons, triggers and stick presses as the Xbox controller's (pictures by MesaBlack).
 - Android save states made with v0.12.4 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- OpenGL: the game starts on a graphics driver that offers OpenGL 4.3 without persistent buffers, as a Chromebook's Linux environment can, instead of refusing to start; and when a driver lacks another addition the game needs, the message names it.
 - Linux: the game now starts on desktops that ask programs to use Wayland by name (the SDL_VIDEODRIVER setting); before, it stopped with "Could not open the game window". It can run as a Wayland program there, and when the window system that was asked for cannot be opened it tries the other one. With nothing asked for, it uses X11 as before, or Wayland when there is no X11.

@@ -5,7 +5,7 @@
 # and THIRD_PARTY.md are developer documents and are not in this list (the
 # Linux package ships THIRD_PARTY.md at its root).
 
-pkg_player_docs=(FAQ CONTROLS OPTIONS TEXTURE_PACKS MODEL_PACKS RESHADE ANDROID PORTABLE_MODE TROUBLESHOOTING)
+pkg_player_docs=(FAQ CONTROLS OPTIONS TEXTURE_PACKS MODEL_PACKS RESHADE ANDROID CHROMEOS PORTABLE_MODE TROUBLESHOOTING)
 
 # pkg_stage_docs <repo> <dir>: copies the guides into <dir>/docs/ as they are
 # in the repository (README.md is copied the same way), 1 when one is missing

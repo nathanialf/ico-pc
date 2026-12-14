@@ -1210,17 +1210,29 @@ static bool gl_check_version(void)
     }
     if (!(gl_version_at_least(4, 5) || gl_has_extension("GL_ARB_clip_control")) ||
         !glf.ClipControl) {
-        GL_LOG("OpenGL 4.3 with ARB_clip_control is needed; this driver offers %s (%s)", version,
-               gl_str(GL_RENDERER));
-        gl_note_offer(version);
+        GL_LOG_DIRECT("OpenGL %d.%d context: refused: the driver lacks GL_ARB_clip_control (the "
+                      "clip origin and depth range; core from OpenGL 4.5); it offers %s (%s)",
+                      g_gl.major, g_gl.minor, version, gl_str(GL_RENDERER));
+        /* not gl_note_offer: "offers OpenGL 4.3; the game needs OpenGL 4.3"
+         * would tell the player nothing */
+        char v[32];
+        gl_short_version(version, v, sizeof v);
+        rhi_start_note("opengl",
+                       "the graphics driver offers OpenGL %s without an addition the game needs "
+                       "there (clip control; the log names it)",
+                       v);
         return false;
     }
     if (!(gl_version_at_least(4, 4) || gl_has_extension("GL_ARB_buffer_storage")) ||
         !glf.BufferStorage) {
-        GL_LOG("OpenGL 4.3 with ARB_buffer_storage is needed; this driver offers %s (%s)", version,
-               gl_str(GL_RENDERER));
-        gl_note_offer(version);
-        return false;
+        /* a driver below 4.4 without persistent buffers (Mesa's virgl in a
+         * virtual machine whose host cannot share the buffers' memory, as
+         * ChromeOS's Linux environment may be): the buffers' CPU copies,
+         * the replacement OpenGL ES takes without GL_EXT_buffer_storage
+         * (gl_es_fall.c), instead of a refused start */
+        if (!gl_es_fall_start(GL_ES_FALL_BUFFER_COPIES)) {
+            return false;
+        }
     }
     g_gl.hasTextureBarrier =
         (gl_version_at_least(4, 5) || gl_has_extension("GL_ARB_texture_barrier")) &&

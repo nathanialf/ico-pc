@@ -23,9 +23,12 @@
  *    compile limit by ICO_SWITCH_WATCH_MARGIN_S, so a stalled compile is
  *    given up (the switch goes back with the box) before the watch ends
  *    the run;
- *  - the start's way back: a start on OpenGL ES (always the player's
- *    choice: Automatic never picks it) that did not come up goes on with
- *    Vulkan when the build has it, the setting left as it is.
+ *  - the start's way back: a start on an OpenGL ES the player chose that
+ *    did not come up goes on with Vulkan when the build has it, the setting
+ *    left as it is;
+ *  - Automatic's last resort: on a Linux desktop OpenGL ES is tried after
+ *    Vulkan and OpenGL both did not start (ico_auto_last_resort); nowhere
+ *    else does Automatic pick it.
  */
 #ifndef ICO_PLATFORM_GL_SWITCH_RULE_H
 #define ICO_PLATFORM_GL_SWITCH_RULE_H
@@ -56,8 +59,31 @@ double ico_gl_wait_limit_s(const char *name, double hangLimitS);
 unsigned ico_switch_watch_s(const char *name, double hangLimitS);
 
 /* The renderer a start on backend that did not come up goes on with, NULL
-   for none: "vulkan" after "opengles" when vulkanLinked. */
-const char *ico_gles_start_fallback(const char *backend, int vulkanLinked);
+   for none: "vulkan" after an "opengles" the player chose (chosen) when
+   vulkanLinked.  An OpenGL ES that Automatic reached as its last resort
+   (ico_auto_last_resort) has nothing after it: Vulkan was tried first. */
+const char *ico_gles_start_fallback(const char *backend, int vulkanLinked, int chosen);
+
+/* Automatic's last resort on a Linux desktop: the order there is Vulkan,
+   then OpenGL (window_host.c s_fallbackOrder, every desktop's), then OpenGL
+   ES, each tried only when the one before did not start, so a Linux system
+   whose driver offers OpenGL ES alone (a virtual machine's, a small
+   board's) gets a picture without a settings file edit.  Returns
+   "opengles" when the build is a Linux desktop's (linuxDesktop), the player
+   chose no renderer (chosen 0), the build links OpenGL ES (glesLinked),
+   this start has not tried it (glesTried 0) and the renderer that just
+   failed is not OpenGL ES itself; NULL otherwise.  Windows, macOS and
+   Android never take it: Windows and macOS link no OpenGL ES, and on
+   Android a start cannot make its one window again for another kind
+   (ICO_WINDOW_RESTART). */
+const char *ico_auto_last_resort(int linuxDesktop, int chosen, int glesLinked, int glesTried,
+                                 const char *failed);
+/* 1 on a Linux desktop build (the first argument of ico_auto_last_resort) */
+#if defined(__linux__) && !defined(__ANDROID__)
+#define ICO_LINUX_DESKTOP_BUILD 1
+#else
+#define ICO_LINUX_DESKTOP_BUILD 0
+#endif
 
 /* The OpenGL ES probe's verdicts (window_gles_probe.c): whether this
    device can run the OpenGL ES renderer, judged at the start on an

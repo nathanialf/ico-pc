@@ -67,11 +67,41 @@ static void testWatch(void)
 
 static void testStart(void)
 {
-    CHECK_STR(ico_gles_start_fallback("opengles", 1), "vulkan");
-    CHECK(ico_gles_start_fallback("opengles", 0) == NULL);
-    CHECK(ico_gles_start_fallback("vulkan", 1) == NULL);
-    CHECK(ico_gles_start_fallback("opengl", 1) == NULL);
-    CHECK(ico_gles_start_fallback(NULL, 1) == NULL);
+    CHECK_STR(ico_gles_start_fallback("opengles", 1, 1), "vulkan");
+    CHECK(ico_gles_start_fallback("opengles", 0, 1) == NULL);
+    CHECK(ico_gles_start_fallback("vulkan", 1, 1) == NULL);
+    CHECK(ico_gles_start_fallback("opengl", 1, 1) == NULL);
+    CHECK(ico_gles_start_fallback(NULL, 1, 1) == NULL);
+    /* an OpenGL ES Automatic reached last has no way back: Vulkan and
+       OpenGL were tried before it (a way back would try Vulkan twice) */
+    CHECK(ico_gles_start_fallback("opengles", 1, 0) == NULL);
+}
+
+/* Automatic on a Linux desktop: Vulkan, OpenGL, then OpenGL ES, once */
+static void testAutoLastResort(void)
+{
+    /* after OpenGL did not start (Vulkan before it) */
+    CHECK_STR(ico_auto_last_resort(1, 0, 1, 0, "opengl"), "opengles");
+    /* after Vulkan, in a build without desktop OpenGL (linux-arm64 links
+       both, but a build may not) */
+    CHECK_STR(ico_auto_last_resort(1, 0, 1, 0, "vulkan"), "opengles");
+    /* once a start: not again after OpenGL ES itself did not start */
+    CHECK(ico_auto_last_resort(1, 0, 1, 1, "opengl") == NULL);
+    CHECK(ico_auto_last_resort(1, 0, 1, 0, "opengles") == NULL);
+    /* the player's choice is never replaced */
+    CHECK(ico_auto_last_resort(1, 1, 1, 0, "opengl") == NULL);
+    CHECK(ico_auto_last_resort(1, 1, 1, 0, "vulkan") == NULL);
+    /* a build without OpenGL ES */
+    CHECK(ico_auto_last_resort(1, 0, 0, 0, "opengl") == NULL);
+    /* Windows, macOS, Android: never */
+    CHECK(ico_auto_last_resort(0, 0, 1, 0, "opengl") == NULL);
+    CHECK(ico_auto_last_resort(0, 0, 1, 0, "vulkan") == NULL);
+    CHECK(ico_auto_last_resort(1, 0, 1, 0, NULL) == NULL);
+#if defined(__linux__) && !defined(__ANDROID__)
+    CHECK(ICO_LINUX_DESKTOP_BUILD == 1);
+#else
+    CHECK(ICO_LINUX_DESKTOP_BUILD == 0);
+#endif
 }
 
 /* Android's one SDL window (it is never made again in the process): a
@@ -162,6 +192,19 @@ static void testWired(void)
     CHECK(sw != NULL && strstr(sw, "ico_gl_wait_limit_s(") != NULL, "limit not called");
     CHECK(sw != NULL && strstr(sw, "ico_switch_watch_s(") != NULL, "watch not called");
     CHECK(host != NULL && strstr(host, "ico_gles_start_fallback(") != NULL, "start not called");
+    /* Automatic's last resort is the start's (window_fallback_backend), on
+       the build's own answer, and both ways back pass the player's choice */
+    CHECK(host != NULL &&
+              strstr(host, "ico_auto_last_resort(ICO_LINUX_DESKTOP_BUILD, backendExplicit") != NULL,
+          "the last resort is not called by the start");
+    int chosenPassed = 0;
+    for (const char *p = host;
+         p != NULL && (p = strstr(p, "ico_gles_start_fallback(backend,")) != NULL; p++) {
+        /* the call's last argument, wherever the formatter broke the line */
+        const char *arg = strstr(p, "backendExplicit) != NULL");
+        chosenPassed += arg != NULL && arg - p < 200;
+    }
+    CHECK(chosenPassed == 2, "the start's two ways back do not pass the choice (%d)", chosenPassed);
     /* the abort's path: on Android the reopen never destroys the window
        for a restart's switch, the page's host restarts, the start's way
        back for OpenGL ES restarts (not a second window) */
@@ -212,6 +255,7 @@ int main(void)
     testLimit();
     testWatch();
     testStart();
+    testAutoLastResort();
     testReuse();
     testRow();
     testProbeMark();
