@@ -1177,7 +1177,8 @@ The window prints the replay table and then the entries of those three replays (
 entry held when the ring has moved past the start of the first; at most the ring's 2048 lines)
 after a device loss, before the box ([PLATFORM.md](PLATFORM.md#diagnostics)). A crash (not a device
 loss) prints the ring's last 16 entries, numbers only, in the crash block after the render pass the
-Vulkan backend last began ([RHI.md](RHI.md#device-loss), **The crash report's pass**;
+Vulkan backend last began and the last 8 Vulkan commands it recorded
+([RHI.md](RHI.md#device-loss), **The crash report's pass**, **The crash report's last commands**;
 `port/platform/diag_host.c` (`report_gpu_passes`); the ring is its own library, `ico_passring`,
 which the platform layer links)
 (`port/render/rd_passring.h`, header comment; `port/render/rd_passring.c`
