@@ -407,6 +407,11 @@ typedef struct RdSubmitTestGpu {
        machine's scheduling of the test's threads */
     double (*callMs)(double measured);
     double (*waitMs)(double measured);
+    /* the submit thread's and the waiter's clock (ms), in place of rd's
+       (NULL: rd's): a test that runs the faked GPU on a simulated clock
+       gives that clock, so every time this file reads (a job's times, the
+       present-call guard's, the waiter's return) is the simulation's */
+    double (*nowMs)(void);
 } RdSubmitTestGpu;
 
 /* The ahead order's counts ever (the tests' read): the waiter's waits, the

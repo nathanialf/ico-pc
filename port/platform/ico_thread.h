@@ -34,6 +34,23 @@ void ico_cond_broadcast(IcoCond *c);
 /* A monotonic clock in milliseconds (the origin is arbitrary). */
 double ico_thread_now_ms(void);
 
+/* Tests only (NULL: none, the program's state): what the threads of this
+   layer do that a test's simulated clock must know, so it can tell when
+   every thread is waiting and only then move its time on.  thread(1) in the
+   creating thread before a thread is made (thread(0) there when it could
+   not be), thread(0) in a thread as it ends; wait(c, 1) in a thread about
+   to wait on c (its mutex held), wait(c, 0) when it is back (the mutex held
+   again); broadcast(c) before c's waiters are woken.  Set before the first
+   thread is made and left set; a hook must not call this layer's waits on
+   the condition it is told about. */
+typedef struct IcoThreadTestHooks {
+    void (*thread)(int begin);
+    void (*wait)(IcoCond *c, int begin);
+    void (*broadcast)(IcoCond *c);
+} IcoThreadTestHooks;
+
+void ico_thread_test_hooks(const IcoThreadTestHooks *hooks);
+
 /* The hardware threads the system runs this process on (logical
    processors), at least 1. */
 int ico_thread_cpu_count(void);

@@ -1580,7 +1580,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the EE's table turning it to the eye, drawn clipped inside the picture and (wider than 4:3)
   beside it; turned away, nothing; without a table nothing, counted no-table at every width
   (`rd_native`).
-- `rd_perf_test.c`: the renderer's CPU cost per replay (under 20 ms of CPU a replay without the GPU wait, 60 ms where the `CI` variable is set: a shared runner 1.7x slower than usual measured 21.1 ms) and its steady state, the note a replay leaves for the slow-scene dump (`rd_perf_last_replay_work`: that replay's frame and VU counts, with the pre-pass its vertices not 0), and the start-up set
+- `rd_perf_test.c`: the renderer's CPU cost per replay (under 20 ms of the calling thread's own CPU time a replay, `cpuNowMs`: no wait and no time off a core is in it, so it does not move with the machine's load; 60 ms where the `CI` variable is set, the runners' cores being slower) and its steady state, the note a replay leaves for the slow-scene dump (`rd_perf_last_replay_work`: that replay's frame and VU counts, with the pre-pass its vertices not 0), and the start-up set
   through `rhi_create_pipelines`: its progress calls (from 0, never back, the total once at the
   end), a stop after the first batch and the rest made by the next call; last, the background
   finisher (`checkBackgroundSet`): the set stopped after its first batch by the low-memory function
@@ -2040,7 +2040,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the wait's, are the fake's own by arithmetic on its stamps, `RdSubmitTestGpu.callMs` and
   `waitMs`, so a pause the machine puts into the test's threads is in neither) with the walk faked
   (`rd__thread_test_hook` at `RD_READ_WALK`), the test's thread closing a frame every tick with
-  the window's busy rule. Wanted, the ticks run first until the verdict is taken
+  the window's busy rule. These cases run on a simulated clock, not the machine's
+  ([TESTING.md](TESTING.md#time-in-tests)): the fake's waits, the ticks, the walk and the submit
+  thread's own clock (`RdSubmitTestGpu.nowMs`) are the test's, the clock moves only when every
+  thread is at rest (the thread layer's test hooks, `ico_thread_test_hooks`), to the earliest
+  time waited for, so the pictures a second below are counted in simulated seconds and are the
+  same on any machine under any load (the whole test takes about 35 s where it took 115).
+  Wanted, the ticks run first until the verdict is taken
   (`rd_thread_submit_gpu_first_verdict`; a case that takes none, until its jobs are made: a
   condition, with 4000 ticks as the hang's bound), then 50 measured ticks; each case also runs
   without the rule. Before these cases the verdict's exact counts are asserted with no clock at

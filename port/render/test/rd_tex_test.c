@@ -2079,8 +2079,14 @@ out:
  * class is the model's (ICO_TEST_SCHED_MS=n puts such pauses in: n ms
  * after every third faked present and sample wait; the checks hold).  The
  * verdict's exact counts are pfScripts' (below), where every time is a
- * script's; here, on the wall clock, only what the model fixes whatever
- * the machine's load is asserted of the tally.  The verdict's
+ * script's.  These cases run on a simulated clock (vt, below): the fake's
+ * waits, the ticks, the walk and the submit thread's own clock are all
+ * its, it moves only when every thread is at rest, and so the pictures a
+ * second, the verdicts and the tallies are the same on any machine under
+ * any load (two runs print the same lines; the one exception is said at
+ * the keep frames' check).  The comments below that speak of a loaded
+ * runner's stretch are the history of the bounds, from when the cases ran
+ * on the machine's clock.  The verdict's
  * one wait after a long present waits for the job before's faked end
  * (pfSampleWait), except in the case marked real: there it is the real
  * backend's (rhi_last_submitted, rhi_wait_value_ns on lavapipe's
@@ -2155,12 +2161,311 @@ static struct {
    sample wait, ms (0: none): a machine that takes the thread away there */
 static double s_pfSchedMs;
 
-static void pfWaitUntil(double at);
+/* ------------------------------------------- the simulated clock (vt) */
 
+/* The rate cases run on a simulated clock, so "pictures a second" is
+ * counted in simulated seconds and is the same on any machine, whatever
+ * its load.  Every time the faked GPU, the faked driver, the faked walk and
+ * the game's tick read is vt's (pfNow), the submit thread's and the
+ * waiter's too (RdSubmitTestGpu.nowMs), and every wait of the fake is a
+ * wait for a simulated time (pfWaitUntil).  The clock moves as a
+ * discrete-event simulation's does: only when every thread is waiting
+ * (none can change anything at the present time), and then to the earliest
+ * time a thread waits for, waking that one thread alone; the next step
+ * comes when everything is waiting again.  So each event (a tick, a GPU
+ * end, a present's return) is worked through to rest, by however many
+ * threads and however slowly, before the next one begins, and the work
+ * itself (lavapipe's, the lists', the hand-overs) takes no simulated time.
+ *
+ * "Every thread is waiting" is known from the thread layer's test hooks
+ * (ico_thread.h ico_thread_test_hooks, set at main's start): the threads
+ * alive (the ones made through the layer, and main), and of them those
+ * inside a condition wait that no broadcast has reached since (a waiter a
+ * broadcast has reached counts as running from the broadcast on, before it
+ * has woken), plus those inside pfWaitUntil.  Two waits for the same time
+ * are taken one after the other, the GPU's side first (the waiter, the
+ * submit thread, the render thread, then the game's tick), each to rest.
+ *
+ * The machine's clock is read in one place, the watchdog (vtWatch): 120 s
+ * with the simulation on, a thread waiting for a time and nothing moving
+ * ends the test as failed with the simulation's state (a hang: the work
+ * between two events is milliseconds). */
+#define VT_CONDS 64
+#define VT_WAITS 8
+#define VT_HANG_S 120.0
+
+static struct {
+    IcoMutex *m;
+    IcoCond *c; /* pfWaitUntil's own (the hooks pass over it) */
+    int live;   /* the threads alive: main and the layer's */
+    int blocked;
+
+    struct {
+        const IcoCond *c;
+        int waiting, pending;
+    } conds[VT_CONDS];
+
+    int nConds;
+    bool on;
+    double now;
+
+    struct {
+        bool used, woken;
+        double at;
+        int role;
+    } w[VT_WAITS];
+
+    uint64_t events; /* every hook call and wake: the watchdog's "moving" */
+    uint64_t steps;  /* waits woken */
+    bool lost;       /* more conditions than VT_CONDS, more waits than VT_WAITS */
+} s_vt;
+
+/* who waits (ties at one time: the higher first) */
+enum { VT_GAME, VT_RENDER, VT_SUBMIT, VT_WAITER };
+
+static _Thread_local int t_vtRole;
+
+static int vtCond(const IcoCond *c, bool add)
+{
+    for (int i = 0; i < s_vt.nConds; i++) {
+        if (s_vt.conds[i].c == c) {
+            return i;
+        }
+    }
+    if (!add) {
+        return -1;
+    }
+    if (s_vt.nConds == VT_CONDS) {
+        /* one that nobody waits on is given up for it */
+        for (int i = 0; i < s_vt.nConds; i++) {
+            if (s_vt.conds[i].waiting == 0) {
+                s_vt.conds[i].c = c;
+                s_vt.conds[i].pending = 0;
+                return i;
+            }
+        }
+        s_vt.lost = true;
+        return -1;
+    }
+    s_vt.conds[s_vt.nConds].c = c;
+    s_vt.conds[s_vt.nConds].waiting = 0;
+    s_vt.conds[s_vt.nConds].pending = 0;
+    return s_vt.nConds++;
+}
+
+/* under the lock: with every thread waiting, the earliest wait is woken
+   and the clock is its time */
+static void vtStep(void)
+{
+    if (!s_vt.on || s_vt.live - s_vt.blocked > 0) {
+        return;
+    }
+    int best = -1;
+    for (int i = 0; i < VT_WAITS; i++) {
+        if (s_vt.w[i].used && !s_vt.w[i].woken &&
+            (best < 0 || s_vt.w[i].at < s_vt.w[best].at ||
+             (s_vt.w[i].at == s_vt.w[best].at && s_vt.w[i].role > s_vt.w[best].role))) {
+            best = i;
+        }
+    }
+    if (best < 0) {
+        return; /* all at rest with no time waited for */
+    }
+    if (s_vt.w[best].at > s_vt.now) {
+        s_vt.now = s_vt.w[best].at;
+    }
+    s_vt.w[best].woken = true;
+    s_vt.blocked--;
+    s_vt.steps++;
+    s_vt.events++;
+    ico_cond_broadcast(s_vt.c);
+}
+
+static void vtThread(int begin)
+{
+    ico_mutex_lock(s_vt.m);
+    s_vt.live += begin ? 1 : -1;
+    s_vt.events++;
+    vtStep();
+    ico_mutex_unlock(s_vt.m);
+}
+
+static void vtWait(IcoCond *c, int begin)
+{
+    if (c == s_vt.c) {
+        return;
+    }
+    ico_mutex_lock(s_vt.m);
+    const int i = vtCond(c, begin != 0);
+    s_vt.events++;
+    if (i >= 0 && begin) {
+        s_vt.conds[i].waiting++;
+        s_vt.blocked++;
+        vtStep();
+    } else if (i >= 0) {
+        s_vt.conds[i].waiting--;
+        if (s_vt.conds[i].pending > 0) {
+            s_vt.conds[i].pending--; /* counted running since its broadcast */
+        } else {
+            s_vt.blocked--; /* woken with no broadcast seen */
+        }
+    }
+    ico_mutex_unlock(s_vt.m);
+}
+
+static void vtBroadcast(IcoCond *c)
+{
+    if (c == s_vt.c) {
+        return;
+    }
+    ico_mutex_lock(s_vt.m);
+    const int i = vtCond(c, false);
+    s_vt.events++;
+    if (i >= 0) {
+        s_vt.blocked -= s_vt.conds[i].waiting - s_vt.conds[i].pending;
+        s_vt.conds[i].pending = s_vt.conds[i].waiting;
+    }
+    ico_mutex_unlock(s_vt.m);
+}
+
+static const IcoThreadTestHooks kVtHooks = {vtThread, vtWait, vtBroadcast};
+
+static void vtDump(const char *why)
+{
+    printf("FAIL the simulated clock: %s: at %.3f ms, %d threads alive, %d waiting, %llu waits "
+           "woken\n",
+           why, s_vt.now, s_vt.live, s_vt.blocked, (unsigned long long)s_vt.steps);
+    for (int i = 0; i < VT_WAITS; i++) {
+        if (s_vt.w[i].used) {
+            printf("  a wait for %.3f ms (role %d)%s\n", s_vt.w[i].at, s_vt.w[i].role,
+                   s_vt.w[i].woken ? ", woken" : "");
+        }
+    }
+    for (int i = 0; i < s_vt.nConds; i++) {
+        if (s_vt.conds[i].waiting > 0) {
+            printf("  condition %d: %d waiting, %d of them reached by a broadcast\n", i,
+                   s_vt.conds[i].waiting, s_vt.conds[i].pending);
+        }
+    }
+    fflush(stdout);
+}
+
+/* the watchdog, the one reader of the machine's clock: not one of the
+   simulation's threads (made outside the layer's count) */
+static void vtWatch(void *arg)
+{
+    (void)arg;
+    uint64_t last = 0;
+    double since = ico_thread_now_ms();
+    for (;;) {
+#ifdef _WIN32
+        _sleep(500); /* the C runtime's (no windows.h beside the game's headers) */
+#else
+        const struct timespec t = {0, 500000000L};
+        nanosleep(&t, NULL);
+#endif
+        ico_mutex_lock(s_vt.m);
+        bool waits = false;
+        for (int i = 0; i < VT_WAITS; i++) {
+            waits = waits || (s_vt.w[i].used && !s_vt.w[i].woken);
+        }
+        const double now = ico_thread_now_ms();
+        if (!s_vt.on || !waits || s_vt.events != last) {
+            last = s_vt.events;
+            since = now;
+        } else if (now - since > VT_HANG_S * 1000.0) {
+            vtDump("nothing moved for 120 s of the machine's clock with a thread waiting for a "
+                   "time (a hang)");
+            _Exit(1);
+        }
+        ico_mutex_unlock(s_vt.m);
+    }
+}
+
+/* at main's start, before any thread: the hooks for the whole run (the
+   count of threads and waits is kept from the first one on), the watchdog */
+static void vtInstall(void)
+{
+    s_vt.m = ico_mutex_create();
+    s_vt.c = ico_cond_create();
+    s_vt.live = 1; /* main */
+    if (s_vt.m == NULL || s_vt.c == NULL || ico_thread_create(vtWatch, NULL) == NULL) {
+        printf("FAIL the simulated clock: its lock or its watchdog\n");
+        exit(1);
+    }
+    ico_thread_test_hooks(&kVtHooks);
+}
+
+static void vtOn(bool on)
+{
+    ico_mutex_lock(s_vt.m);
+    s_vt.on = on;
+    if (on) {
+        s_vt.now = 1000.0; /* not 0: the fake's "no time" */
+    }
+    s_vt.events++;
+    ico_mutex_unlock(s_vt.m);
+}
+
+/* the fake's clock, ms: the simulated one (the machine's while it is off:
+   nothing waits then) */
+static double pfNow(void)
+{
+    ico_mutex_lock(s_vt.m);
+    const bool on = s_vt.on;
+    const double now = s_vt.now;
+    ico_mutex_unlock(s_vt.m);
+    return on ? now : ico_thread_now_ms();
+}
+
+/* Waits for the simulated time `at`; back at once with the simulation off
+   (the scripts' ticks).  A time that has come already: the fake's threads
+   go on at once (their event's own chain), the game's thread waits for the
+   present time, that is until every other thread is at rest: a tick's read
+   of "busy" and the warm-up's read of the verdict are made with everything
+   before them worked through, also when the tick is late. */
+static void pfWaitUntil(double at)
+{
+    ico_mutex_lock(s_vt.m);
+    if (!s_vt.on || (at <= s_vt.now && t_vtRole != VT_GAME)) {
+        ico_mutex_unlock(s_vt.m);
+        return;
+    }
+    if (at < s_vt.now) {
+        at = s_vt.now;
+    }
+    int i = 0;
+    while (i < VT_WAITS && s_vt.w[i].used) {
+        i++;
+    }
+    if (i == VT_WAITS) {
+        s_vt.lost = true;
+        ico_mutex_unlock(s_vt.m);
+        return;
+    }
+    s_vt.w[i].used = true;
+    s_vt.w[i].woken = false;
+    s_vt.w[i].at = at;
+    s_vt.w[i].role = t_vtRole;
+    s_vt.blocked++;
+    s_vt.events++;
+    vtStep();
+    while (!s_vt.w[i].woken) {
+        ico_cond_wait(s_vt.c, s_vt.m);
+    }
+    s_vt.w[i].used = false;
+    ico_mutex_unlock(s_vt.m);
+}
+
+/* ICO_TEST_SCHED_MS: a pause of the machine's clock (the thread held, the
+   simulated clock standing: its thread counts as running) */
 static void pfSchedPause(unsigned n)
 {
     if (s_pfSchedMs > 0.0 && n % 3u == 2u) {
-        pfWaitUntil(ico_thread_now_ms() + s_pfSchedMs);
+        const double until = ico_thread_now_ms() + s_pfSchedMs;
+        while (ico_thread_now_ms() < until) {
+            /* held */
+        }
         s_pf.pauses++;
     }
 }
@@ -2179,29 +2484,10 @@ static unsigned pfOverlaps(const double *sub, const double *end, unsigned first,
     return bad;
 }
 
-static void pfWaitUntil(double at)
-{
-    for (;;) {
-        const double left = at - ico_thread_now_ms();
-        if (left <= 0.0) {
-            return;
-        }
-#ifndef _WIN32
-        if (left > 1.5) {
-            /* the coarse part asleep (the other threads keep the cores),
-               the last millisecond spun */
-            const double ms = left - 1.0;
-            struct timespec t = {(time_t)(ms / 1000.0),
-                                 (long)((ms - (double)(time_t)(ms / 1000.0) * 1000.0) * 1e6)};
-            nanosleep(&t, NULL);
-        }
-#endif
-    }
-}
-
 static void pfSubmitted(void)
 {
-    const double at = ico_thread_now_ms(); /* the job's own submits are done */
+    t_vtRole = VT_SUBMIT;
+    const double at = pfNow(); /* the job's own submits are done */
     {
         /* the backend's own view: the job before's submission seen finished
            (its wait made) by the time this job submitted */
@@ -2220,7 +2506,7 @@ static void pfSubmitted(void)
            machine ran back to back would else find it running) */
         pfWaitUntil(s_pf.end);
     }
-    const double t = ico_thread_now_ms();
+    const double t = pfNow();
     s_pf.prevEnd = s_pf.end;
     s_pf.end = (t > s_pf.end ? t : s_pf.end) + (s_pf.jobs < s_pf.lightN ? 1.0 : s_pf.ms);
     {
@@ -2241,10 +2527,11 @@ static void pfSubmitted(void)
 
 static void pfWaitEnd(void)
 {
-    const double t = ico_thread_now_ms();
+    t_vtRole = VT_SUBMIT;
+    const double t = pfNow();
     pfWaitUntil(s_pf.end + s_pf.wake);
     s_pf.waitN++;
-    s_pf.waitMs += ico_thread_now_ms() - t;
+    s_pf.waitMs += pfNow() - t;
 }
 
 /* the driver's present call of job p (the presents come in submit order):
@@ -2261,15 +2548,16 @@ static void pfWaitEnd(void)
    (owedMaxMs) */
 static void pfPresentCall(double *callEnd)
 {
+    t_vtRole = VT_SUBMIT;
     const unsigned p = s_pf.presented++;
     const double call = s_pf.slow && p % 16u < 6u ? 6.0 : s_pf.call;
     /* the model's own times (pfCallMs): begun here, back after its own time */
-    s_pf.callAt = ico_thread_now_ms();
+    s_pf.callAt = pfNow();
     s_pf.returnAt = s_pf.callAt + call;
     if (call > 0.0) {
         pfWaitUntil(s_pf.callAt + call);
     }
-    *callEnd = ico_thread_now_ms();
+    *callEnd = pfNow();
     if (p < s_pf.lightN) {
         return; /* a light job's present: back at once */
     }
@@ -2289,7 +2577,7 @@ static void pfPresentCall(double *callEnd)
         }
     }
     if (gpuWait) {
-        const double owed = gpuAt - ico_thread_now_ms();
+        const double owed = gpuAt - pfNow();
         s_pf.owedMaxMs = s_pf.owedN == 0 || owed > s_pf.owedMaxMs ? owed : s_pf.owedMaxMs;
         s_pf.owedN++;
         s_pf.returnAt = gpuAt > s_pf.returnAt ? gpuAt : s_pf.returnAt;
@@ -2301,10 +2589,10 @@ static void pfPresentCall(double *callEnd)
    the call's own time (restMaxMs) */
 static void pfPresent(void)
 {
-    const double t0 = ico_thread_now_ms();
+    const double t0 = pfNow();
     double callEnd = t0;
     pfPresentCall(&callEnd);
-    const double t1 = ico_thread_now_ms();
+    const double t1 = pfNow();
     s_pf.presentMaxMs = t1 - t0 > s_pf.presentMaxMs ? t1 - t0 : s_pf.presentMaxMs;
     s_pf.restMaxMs = t1 - callEnd > s_pf.restMaxMs ? t1 - callEnd : s_pf.restMaxMs;
     pfSchedPause(s_pf.presented);
@@ -2314,9 +2602,10 @@ static void pfPresent(void)
    `value` (the newest such job; none found, the last submitted's) */
 static void pfWaitValue(uint64_t value)
 {
+    t_vtRole = VT_WAITER;
     /* on the waiter's thread, beside the submit thread's pfSubmitted: the
        count read first (its stores before it) */
-    const double t = ico_thread_now_ms();
+    const double t = pfNow();
     const unsigned jobs = __atomic_load_n(&s_pf.jobs, __ATOMIC_ACQUIRE);
     double at = 0.0;
     __atomic_load(&s_pf.endAt[(jobs + PF_RING - 1u) % PF_RING], &at, __ATOMIC_RELAXED);
@@ -2329,7 +2618,7 @@ static void pfWaitValue(uint64_t value)
     }
     pfWaitUntil(at + s_pf.wake);
     s_pf.waitVN++;
-    s_pf.waitVMs += ico_thread_now_ms() - t;
+    s_pf.waitVMs += pfNow() - t;
 }
 
 /* the present-call guard's read of the later picture's submission `value`
@@ -2347,7 +2636,7 @@ static int pfLaterFinished(uint64_t value)
             break;
         }
     }
-    return ico_thread_now_ms() >= at ? 1 : 0;
+    return pfNow() >= at ? 1 : 0;
 }
 
 /* the window's "in effect" mark (rd_thread_submit_ahead_mark_fn,
@@ -2361,6 +2650,7 @@ static void pfMark(void)
 
 static bool pfSampleWait(void)
 {
+    t_vtRole = VT_SUBMIT;
     pfWaitUntil(s_pf.prevEnd);
     pfSchedPause(s_pf.waitAsks + 2u); /* from the first wait on */
     return true;
@@ -2392,24 +2682,25 @@ static int pfPrevFinished(void)
     if (s_pf.readFails) {
         return -1;
     }
-    return ico_thread_now_ms() >= s_pf.prevEnd ? 1 : 0;
+    return pfNow() >= s_pf.prevEnd ? 1 : 0;
 }
 
-static const RdSubmitTestGpu kPfGpu = {pfSubmitted,     pfWaitEnd,      pfPresent,
-                                       pfSampleWait,    pfPrevFinished, pfWaitValue,
-                                       pfLaterFinished, pfCallMs,       pfWaitMs};
+static const RdSubmitTestGpu kPfGpu = {pfSubmitted,    pfWaitEnd,   pfPresent,       pfSampleWait,
+                                       pfPrevFinished, pfWaitValue, pfLaterFinished, pfCallMs,
+                                       pfWaitMs,       pfNow};
 /* the samples' waits the backend's own (PfCase.real; the witness the
    faked clock's: lavapipe's own work ends at once): the wait is made on
    the backend's counter and must succeed; its length for the verdict is
    the model's (how long lavapipe's wait call took is the machine's) */
 static const RdSubmitTestGpu kPfGpuReal = {pfSubmitted,    pfWaitEnd,   pfPresent,       NULL,
                                            pfPrevFinished, pfWaitValue, pfLaterFinished, pfCallMs,
-                                           pfWaitMs};
+                                           pfWaitMs,       pfNow};
 
 static void pfWalk(int at)
 {
+    t_vtRole = VT_RENDER;
     if (at == RD_READ_WALK) {
-        pfWaitUntil(ico_thread_now_ms() + s_pf.walk);
+        pfWaitUntil(pfNow() + s_pf.walk);
     }
 }
 
@@ -2500,19 +2791,21 @@ typedef struct PfRun {
 } PfRun;
 
 /* The warm-up's ticks are counted against a condition (the verdict taken,
-   so many jobs made), not against the clock: PF_WARM_TICKS is the hang
-   guard, the most ticks a condition is waited for.  A tick posts a
-   picture whenever the one before is not in work, and the conditions need
-   16 counted presents or a few hundred pictures: 4000 ticks are 40 s to
-   160 s of ticks, reached only by a machine that cannot draw a 512 by 512
-   picture of two sprites in several hundred ms on average (the faked GPU
-   of a case that needs the verdict falls behind whenever the pictures
-   come at under its 45 or 60 ms each on average: a run of late ticks is
-   made up at once, pfTick waits for a time, not for a length) */
+   so many jobs made), read with every thread at rest (pfSettle).
+   PF_WARM_TICKS bounds the loop: simulated ticks, so the same count on any
+   machine; a case that needed more would fail the same way everywhere */
 #define PF_WARM_TICKS 4000u
+
+/* the game's thread: every other thread at rest at the present time */
+static void pfSettle(void)
+{
+    t_vtRole = VT_GAME;
+    pfWaitUntil(0.0);
+}
 
 static void pfTick(double at)
 {
+    t_vtRole = VT_GAME;
     pfWaitUntil(at); /* the game step's tick */
     gif_HostFrameReset();
     dl_Clear();
@@ -2528,6 +2821,7 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
 {
     RdFramePost fp;
     memset(out, 0, sizeof(*out));
+    vtOn(true); /* the whole run on the simulated clock */
     rd__submit_test_gpu_first(!wanted ? 0 : c->forceOn ? 2 : 1);
     rd__submit_test_ahead(c->old ? 0 : -1);
     rd__submit_test_ahead_fresh(); /* each run as a new process's */
@@ -2536,6 +2830,7 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
     const bool started = rd_thread_local_start(RD_THREAD_ON);
     setEnv("ICO_LOSS_ROW", NULL);
     if (!started) {
+        vtOn(false);
         rd__submit_test_gpu_first(-1);
         rd__submit_test_ahead(-1);
         return false;
@@ -2555,25 +2850,26 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
     rd__submit_test_gpu(c->real ? &kPfGpuReal : &kPfGpu);
     rd__thread_test_hook(pfWalk);
     fbKeep = c->keep ? 1 : 0;
-    double t0 = ico_thread_now_ms() + 5.0;
+    double t0 = pfNow() + 5.0;
     if (wantedNow && c->lightN > 0) {
         /* the light stretch first (the reporter's run: ten light seconds
            before the scenes that need the rule) */
         s_pf.lightN = c->lightN;
-        for (unsigned k = 0; s_pf.jobs < c->lightN && k < PF_WARM_TICKS; k++) {
+        for (unsigned k = 0; (pfSettle(), s_pf.jobs < c->lightN) && k < PF_WARM_TICKS; k++) {
             pfTick(t0 + 8.0 * k);
         }
         (void)rd_thread_drain();
         rd__submit_gpu_first_tally(&out->light);
         out->lightVerdict = rd_thread_submit_gpu_first_verdict();
-        t0 = ico_thread_now_ms() + 5.0;
+        t0 = pfNow() + 5.0;
     }
     /* until the verdict is taken; a case that takes none, until its jobs
        are made (warmJobs, else 70: past the 16 a verdict needs) */
     const unsigned warmJobs = c->warmJobs > 0                       ? c->warmJobs
                               : c->expect == RD_GPU_FIRST_UNDECIDED ? 70u
                                                                     : 0u;
-    while (wantedNow && rd_thread_submit_gpu_first_verdict() == RD_GPU_FIRST_UNDECIDED &&
+    while (wantedNow &&
+           (pfSettle(), rd_thread_submit_gpu_first_verdict()) == RD_GPU_FIRST_UNDECIDED &&
            out->warm < PF_WARM_TICKS && (warmJobs == 0 || s_pf.jobs < warmJobs)) {
         pfTick(t0 + c->tickMs * out->warm++);
     }
@@ -2582,13 +2878,14 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
            guard's present calls, or the waiter's wait failing at the fourth */
         RdAheadTally a0, a;
         rd__submit_ahead_tally(&a0);
-        const double w0 = ico_thread_now_ms() + 5.0;
+        const double w0 = pfNow() + 5.0;
         for (unsigned k = 0; k < 80u; k++) {
             if (c->failWait && k == 3u) {
                 vkr_test_force_wait_result(RHI_VK_TEST_NOT_READY);
             }
             pfTick(w0 + c->tickMs * k);
             out->warm++;
+            pfSettle();
             rd__submit_ahead_tally(&a);
             if (a.off != RD_AHEAD_OFF_NONE) {
                 out->warmOff = true;
@@ -2618,7 +2915,7 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
     s_pf.owedMaxMs = 0.0;
     s_pf.restMaxMs = 0.0;
     s_pf.owedN = 0;
-    t0 = ico_thread_now_ms() + 5.0;
+    t0 = pfNow() + 5.0;
     for (unsigned k = 0; k < ticks; k++) {
         pfTick(t0 + c->tickMs * k);
     }
@@ -2681,6 +2978,7 @@ static bool pfRun(const PfCase *c, bool wanted, unsigned ticks, PfRun *out, uint
     }
     const bool read = readScene(scene, display, dw, dh);
     rd_thread_local_stop();
+    vtOn(false);
     out->marks = __atomic_load_n(&s_pfMarks, __ATOMIC_ACQUIRE) - marks0;
     rd__submit_test_gpu_first(-1);
     rd__submit_test_ahead(-1);
@@ -2765,11 +3063,11 @@ static double psWaitMs(double measured)
 }
 
 static const RdSubmitTestGpu kPsGpu = {NULL, NULL, psPresent, psSampleWait, psPrevFinished,
-                                       NULL, NULL, psCallMs,  psWaitMs};
+                                       NULL, NULL, psCallMs,  psWaitMs,     NULL};
 /* the wait after a long call the backend's own, on lavapipe's counter (the
    path a phone takes): it must succeed; its length is still the script's */
-static const RdSubmitTestGpu kPsGpuReal = {NULL, NULL, psPresent, NULL,    psPrevFinished,
-                                           NULL, NULL, psCallMs,  psWaitMs};
+static const RdSubmitTestGpu kPsGpuReal = {NULL, NULL, psPresent, NULL,     psPrevFinished,
+                                           NULL, NULL, psCallMs,  psWaitMs, NULL};
 
 /* what a script must leave: the verdict, the present it came at (1-based;
    0: never), and the tally at the end (the last window's: a window that
@@ -3664,6 +3962,12 @@ static void threadPresentFree(void)
                           (unsigned long long)on.aheadEarly, on.waits, on.aheadOff);
                 }
             } else if (c->keep) {
+                /* (of this case two printed numbers still differ from run to
+                   run, the frames handed over beside the wait and the busy
+                   share: a keep frame's hand-over waits inside the renderer
+                   on a condition and is let go by a broadcast whose thread
+                   runs on, two threads at one simulated instant; neither is
+                   asserted) */
                 CHECK(on.posts == ticks && off.posts == ticks && on.busySkips == 0 &&
                           off.busySkips == 0,
                       "GPU's end first, %s: %u and %u of %u presented (wanted, not), every keep "
@@ -4099,6 +4403,7 @@ static void slotReloadChecks(void)
 
 int main(void)
 {
+    vtInstall(); /* before any thread: the simulated clock's count of them */
     rd__set_not_implemented_fatal(true); /* a stub command replayed stops the test */
     systemStatus[1] = 1;
     GlobalStageSetting.texSampleMode = 1;

@@ -1581,12 +1581,20 @@ have flaky tests"). Three forms keep the clock out of it:
   between two whole looks of the code's thread, so "after N ms" is asserted exactly and "does not
   wait" on the state, not on a stopwatch (`start_music_host_test.c`: `StartMusicWiring.ticks_ns`
   and `wait`).
-- **Times from the fake.** Where real threads run against a faked device on the wall clock (rate
-  requirements), the times a rule decides by come from the fake's own arithmetic or from a script,
-  never from two wall-clock reads around a call, and exact counts are asserted only where the
-  inputs are scripted (`rd_tex_test.c`: `RdSubmitTestGpu.callMs` and `waitMs`, `pfScripts`). A
-  count the machine's pace decides is printed, or asserted at the rule's own threshold by its
-  name (`RD_GPU_FIRST_NEED`), not at a copied number.
+- **A simulated clock under real threads.** A rate requirement (pictures a second of a faked GPU
+  through the real render, submit and waiter threads) runs as a discrete-event simulation
+  (`rd_tex_test.c`, "the simulated clock"): every time the fake, the tick and the submit thread
+  read is the test's (`RdSubmitTestGpu.nowMs`, `callMs`, `waitMs`), every wait of the fake is a
+  wait for a simulated time, and the clock moves only when every thread is at rest, to the
+  earliest time waited for, waking that one thread. "At rest" is known from the thread layer's
+  test hooks (`ico_thread.h` `ico_thread_test_hooks`: threads made and ended, condition waits
+  begun and ended, broadcasts). The work between two events takes no simulated time, so the
+  rates are counted in simulated seconds and two runs print the same lines, loaded or not. A
+  rule's exact counts are asserted where its inputs are scripted (`pfScripts`), at the rule's own
+  thresholds by name (`RD_GPU_FIRST_NEED`), not at a copied number.
+- **The thread's CPU time.** A CPU budget is read from the calling thread's own CPU time
+  (`rd_perf_test.c` `cpuNowMs`), which has neither its waits nor the time a loaded machine keeps
+  it off a core.
 - **One set of stamps.** Two lengths that should agree are compared on the stamps they were both
   read from, whose arithmetic is exact, not as two measured lengths with a tolerance
   (`rd_perf_test.c`: `rd__perf_passes_stamps`).
@@ -1602,9 +1610,12 @@ Whether a test holds on the runners is asked of the runners themselves, without 
 loops, when a branch named `repeat/<name>` is pushed (the tests and the count from the lines
 `tests=` and `count=` of a `repeat-tests.txt` at its root, else the workflow's defaults) or when
 it is dispatched with them ([../BUILDING.md](../BUILDING.md#continuous-integration)).
-What is still read from the wall clock is listed with its reason: `rd_tex_test.c`'s rate
-requirements (pictures a second of a faked GPU on real threads, each held against its own
-control run made in the same process) and `rd_perf_test.c`'s CPU budget a replay.
+What these three tests still read from the machine's clock is hang bounds only:
+`rd_tex_test.c`'s watchdog of the simulation (120 s with nothing moving) and `PF_HANG_MS`,
+`start_music_host_test.c`'s `HANG_S`, `rd_perf_test.c`'s `BG_STALL_S`; `rd_tex_test.c`'s
+fairness case also holds a walk for 300 ms of real time, with either order of the two threads
+accepted. `rd_perf_test.c`'s budget is in CPU time, so it still depends on how fast the
+machine's cores are (20 ms against about 6 measured; 60 under CI), not on what runs beside it.
 
 ### Test timeouts
 

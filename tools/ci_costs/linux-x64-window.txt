@@ -1151,10 +1151,10 @@ rd_tail_depth_sabotage 27.70  # estimate: the local lavapipe run's 50.49 s times
 rd_release_on_default 2.32  # estimate: 7.6 s locally (lavapipe, the validation layer, -j1: two rd_replay_tool runs at 640x448, the default arm with the checks its units draw through alone) x this table's ratio on rd_fog_ztest_default (1.13 / 3.7 s)
 rd_check_record 0.00  # estimate: rd_ratecard_rule's line (a CPU test of the same size)
 rd_check_record_runs 9.47  # estimate: 31.0 s locally (lavapipe, the validation layer, -j1: five rd_replay_tool runs of the recorded units' checks alone at 640x448) x this table's ratio on rd_fog_ztest_default (1.13 / 3.7 s)
-rd_tex 111.82
+rd_tex 40.00  # estimate: 30 s locally (its rate cases on a simulated clock: no real tick or GPU time is waited for)
 rd_tex_gl 6.59
 rd_tex_gles 6.59  # estimate: rd_tex_gl's line: its OpenGL ES twin (4.2 s local cold, 1.6 s warm), not yet in CI
-rd_tex_mali 110.68
+rd_tex_mali 40.00  # estimate: 30 s locally (its rate cases on a simulated clock: no real tick or GPU time is waited for)
 rd_tex_pool 3.65
 rd_thread_ab 423.35  # estimate: 215.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
 rd_traffic_ledger 11.84  # estimate: 7.64 s local x 1.55

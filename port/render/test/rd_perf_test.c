@@ -724,12 +724,35 @@ static bool cpuBudgetApplies(const char *what)
     return true;
 }
 
-/* The budget in ms: 20 where the test runs on a developer's machine (6.4 ms
- * measured there), 60 under CI (the CI environment variable, which GitHub's
- * runners set): a shared runner 1.7x slower than usual measured 21.1 ms of
- * wall-clock CPU against 20 (v0.11.3), and its load varies from run to run.
- * The local bound stays 20; 60 under CI still catches a walk that costs
- * several times what it did. */
+/* The budget in ms of the thread's own CPU time (cpuNowMs): 20 where the
+ * test runs on a developer's machine (about 5 ms measured there), 60 under
+ * CI (the CI environment variable, which GitHub's runners set), whose cores
+ * are slower (a shared runner measured 21.1 ms against 20 when the figure
+ * was still wall-clock).  Either still catches a walk that costs several
+ * times what it did; neither moves with what else the machine runs. */
+/* The calling thread's own CPU time, ms: what the budget is read from.
+ * The renderer's walk runs on the thread that calls the replay here, and a
+ * thread's CPU time has neither its waits (the fence's, the GPU's) nor the
+ * time a loaded machine keeps it off a core, so the figure is the walk's
+ * work whatever runs beside the test (the records' totalMs less waitMs,
+ * read before, is wall-clock: a pause inside a replay was in it). */
+static double cpuNowMs(void)
+{
+#ifdef _WIN32
+    FILETIME c, e, k, u;
+    if (!GetThreadTimes(GetCurrentThread(), &c, &e, &k, &u)) {
+        return 0.0;
+    }
+    const uint64_t kt = ((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime;
+    const uint64_t ut = ((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime;
+    return (double)(kt + ut) / 1e4;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
+#endif
+}
+
 static double cpuBudgetMs(void)
 {
     const char *ci = getenv("CI");
@@ -1839,8 +1862,15 @@ static int synthetic(void)
     Sum first, rest;
     memset(&first, 0, sizeof(first));
     memset(&rest, 0, sizeof(rest));
+    double cpuMs = 0.0; /* this thread's CPU time in the steady replays */
+    unsigned cpuN = 0;
     for (int i = 0; i < 200 && f; i++) {
+        const double c0 = cpuNowMs();
         rd__replay_frame(f, 0, true);
+        if (i >= 2) {
+            cpuMs += cpuNowMs() - c0;
+            cpuN++;
+        }
         drain(&first, &rest, 2, &seen);
     }
     for (int i = 0; i < RHI_FRAMES_IN_FLIGHT + 1; i++) {
@@ -1874,10 +1904,13 @@ static int synthetic(void)
           (unsigned long long)rest.texUploads);
     CHECK(rest.meshUploads == 0, "replay: static meshes uploaded again (%llu)",
           (unsigned long long)rest.meshUploads);
+    printf("replay (steady): %.3f ms of this thread's CPU time a replay (%u replays; by the "
+           "records' wall clock %.3f ms without the GPU wait: the machine's, not read)\n",
+           cpuN ? cpuMs / cpuN : 0.0, cpuN, rest.n ? (rest.total - rest.wait) / rest.n : 0.0);
     if (cpuBudgetApplies("replay")) {
-        CHECK(rest.n > 0 && (rest.total - rest.wait) / rest.n < cpuBudgetMs(),
-              "replay: %.3f ms of CPU a replay (without the GPU wait), over %.0f ms",
-              rest.n ? (rest.total - rest.wait) / rest.n : 0.0, cpuBudgetMs());
+        CHECK(cpuN > 0 && cpuMs / cpuN < cpuBudgetMs(),
+              "replay: %.3f ms of the thread's CPU time a replay, over %.0f ms",
+              cpuN ? cpuMs / cpuN : 0.0, cpuBudgetMs());
     }
     checkGroups("replay", &rest, 0);
     checkBarriers("replay", &rest, BARRIERS_REPLAY, BARRIERS_REPLAY_GLOBAL);
@@ -1966,9 +1999,16 @@ static int synthetic(void)
     memset(&first, 0, sizeof(first));
     memset(&rest, 0, sizeof(rest));
     seen = 0;
+    cpuMs = 0.0;
+    cpuN = 0;
     for (uint32_t i = 1; i <= 200; i++) {
         recordFrame(i);
+        const double c0 = cpuNowMs();
         rd_end_frame(0);
+        if (i > 4) {
+            cpuMs += cpuNowMs() - c0;
+            cpuN++;
+        }
         drain(&first, &rest, 4, &seen);
     }
     for (int i = 0; i < RHI_FRAMES_IN_FLIGHT + 1; i++) {
@@ -1994,10 +2034,13 @@ static int synthetic(void)
     CHECK(rest.n > 0 && rest.meshUploads <= rest.n,
           "record: %llu mesh uploads in %u frames (only the morph should upload)",
           (unsigned long long)rest.meshUploads, rest.n);
+    printf("record (steady): %.3f ms of this thread's CPU time a replay (%u replays; by the "
+           "records' wall clock %.3f ms without the GPU wait: the machine's, not read)\n",
+           cpuN ? cpuMs / cpuN : 0.0, cpuN, rest.n ? (rest.total - rest.wait) / rest.n : 0.0);
     if (cpuBudgetApplies("record")) {
-        CHECK(rest.n > 0 && (rest.total - rest.wait) / rest.n < cpuBudgetMs(),
-              "record: %.3f ms of CPU a replay (without the GPU wait), over %.0f ms",
-              rest.n ? (rest.total - rest.wait) / rest.n : 0.0, cpuBudgetMs());
+        CHECK(cpuN > 0 && cpuMs / cpuN < cpuBudgetMs(),
+              "record: %.3f ms of the thread's CPU time a replay, over %.0f ms",
+              cpuN ? cpuMs / cpuN : 0.0, cpuBudgetMs());
     }
     checkGroups("record", &rest, 0);
     checkBarriers("record", &rest, BARRIERS_RECORD, BARRIERS_RECORD_GLOBAL);
