@@ -559,7 +559,8 @@ PKGCONF
         echo "==> libSDL3.so.0 needs: $sdl_needed"
         for n in $sdl_needed; do
             case "$n" in
-                libc.so.6 | libm.so.6 | libdl.so.2 | libpthread.so.0 | librt.so.1) ;;
+                # the dynamic loader too: an arm64 library names it for its TLS calls
+                libc.so.6 | libm.so.6 | libdl.so.2 | libpthread.so.0 | librt.so.1 | ld-linux-*.so.*) ;;
                 *)
                     echo "fetch_deps: the built libSDL3.so.0 needs $n: a backend was linked" \
                         "instead of loaded at run time" >&2
