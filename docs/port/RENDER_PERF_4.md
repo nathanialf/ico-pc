@@ -1247,6 +1247,39 @@ The start-up checks took 12571.7 ms in all, against 12269.2 ms in the run with t
 The last step's self-test runs again when SCENE's size changes. No unit adds a key to the start-up
 set.
 
+**The draw pattern** ([TESTING.md](TESTING.md#the-draw-pattern-gate)). The promotion moved two
+counts of the gate's tables on every profile, and nothing else moved them: with the five units'
+words at 0 every count of every fixture is the tables' of before, under each of the four profiles.
+
+- `draws`, the shadows over the volumes' rectangles alone (its word at 0 gives the old count). A
+  shadow count over two bands is two scissored draws where it was one: one more draw in the
+  count's pass on `fx-pattern-mali-slow541`, `fx-mobile-164` and `fx-phone-2199`. A composite over
+  n rectangles is n draws of the same vertices where it was one, in list 3's pass on SCENE: one
+  more draw on `fx-pattern-mali-slow541`, three more on `fx-mobile-164` and `fx-phone-2199`, and
+  six more on those two under the Mali profile, where the two-pass blend draws each rectangle in
+  both of its passes. `fx-pattern-mali-frame`, whose count is one band and whose composites take
+  one rectangle each, has no more draws. The passes, the VU draws, the merge, code 36's pairs
+  and the VU draws drawn twice by the two-pass blend are the same.
+- `pipelines`, two self-tests that keep the pipelines they draw through (the early twins'
+  self-test releases its own). The last step's draws the pause menu's bands with SCENE's depth
+  attached: `sprite_ui_vs` with `font_sheet_ps`, `menu_tex_ps` and `menu_sheet2_ps` to
+  `menu_sheet4_ps`, 5 pipelines under the desktop and PowerVR profiles, 11 under the Adreno's
+  (those and `sprite_ps`, in up to three blend states), 16 under the Mali's (the `_nodual`
+  builds). The shadow rectangles' draws its two-caster frame: `sprite_world_vs` with
+  `sprite_flat_ps` and `sprite_ps` or `sprite_straight_date_gt_ps`, 2 pipelines under the
+  desktop and PowerVR profiles, 3 under the Adreno's, 4 under the Mali's (the `_nodual` builds,
+  and `sprite_straight_date_gt_asf_ps`'s). So 7, 7, 14 and 20 more on every fixture of the
+  desktop, PowerVR, Adreno and Mali profiles. They are made at the start, inside the two
+  self-tests' times above, and not in play: the pipelines alive after each replayed frame are
+  those of before and these.
+
+What to watch on a device nobody here owns: a Mali without dual-source blending, an Adreno on
+Qualcomm's own driver and a PowerVR draw each shadow count once a band and each shadow composite
+once a rectangle from this change on. Their next logs answer for it by the lines `shadow rects:
+on (self-test passed: ...)` and `tail depth: on (self-test passed: ...)`, or the refusal each
+prints in their place, and their pictures by the shadows in a room with two or more casters
+apart; `ICO_RD_SHADOW_RECTS=0` draws the one box as before.
+
 Across the 57 distinct Pixel 4 XL start-up lines in the logs of the release candidates before this change,
 the three slow self-tests took these times, by the graphics API each log names first. Three Vulkan
 starts in which the early twins' test took over 3 s are set apart (two of them the first start
