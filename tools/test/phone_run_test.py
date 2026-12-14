@@ -584,8 +584,19 @@ def case_waits(root):
     raises(lambda: f.phone(hung_after=0.05).wait(lambda s: False, "x", 10), "hung",
            "stopped advancing")
     # the status standing still because the process is gone: a crash, not a held loop
-    f.put({"status": [status(5)], "pidof": ["4242", ""]})  # alive at the first health read
-    raises(lambda: f.phone(hung_after=0.05).wait(lambda s: False, "x", 10), "crashed",
+    # (the fake's pidof answers by the order of its reads, so the order is fixed here and
+    # not left to the clock: one health read first, with no standstill possible, takes the
+    # "alive" answer; then the wait's first health read finds the standstill, any time
+    # after the status read above being over hung_after 0, and asks for the process, gone.
+    # Left to a 0.05 s hung_after a loaded runner found the standstill at the FIRST health
+    # read, took "alive" there and called it a held loop, 2026-12-14)
+    f.put({"status": [status(5)], "pidof": ["4242", ""]})
+    ph = f.phone(hung_after=float("inf"))
+    ph.health(ph.status())
+    ok(f.get()["pidof"] == [""], "the first health read took the process alive: %s"
+       % f.get()["pidof"])
+    ph.hung_after = 0.0
+    raises(lambda: ph.wait(lambda s: False, "x", 10), "crashed",
            "its status stopped at seq 5")
     # the process still there (the system's crash dump holding it), its log's run ended: a crash
     f.put({"status": [status(5)],
