@@ -1,7 +1,7 @@
 ## New
 
 - A new start-up screen: the game's title letters and one thin bar that fills once for the whole start. The letters come from your disc; the plain word ICO shows until a disc has been set up.
-- Soft music (the game's save screen music) plays on the start-up screen. The speaker at the top right turns it off or on: tap or click it, press any controller button, or press M. The game remembers your choice, and Options > Audio > Music while the game prepares changes it too.
+- The "heal" track plays softly on the start-up screen. The speaker at the top right turns it off or on: tap or click it, press any controller button, or press M. The game remembers your choice, and Options > Audio > Music while the game prepares changes it too.
 - Button pictures for the Wii Classic Controller Pro, by MesaBlack, in Options > Controls > Button pictures. Pick it by hand; the game cannot tell it from the Wii Classic Controller.
 - A new look for the pause menu's statistics: no dark box, the menu's own lettering, names dim and values bright.
 - The frame rate counter (Options > Display) has the menus' dark outline, so it stays readable over light parts of the picture.
