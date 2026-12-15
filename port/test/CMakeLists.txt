@@ -134,6 +134,15 @@ endif()
 # compile_commands.json with the build's own compiler, so it runs on native
 # builds only.
 if(Python3_FOUND AND CMAKE_EXPORT_COMPILE_COMMANDS AND NOT CMAKE_CROSSCOMPILING)
+    # offset_audit_flags (tools/test/offset_audit_flags_test.py): the audits'
+    # split of a compile command's flags keeps a two-argument preprocessor
+    # option with its value (a force-included header), and a unit
+    # preprocesses with one; under a second
+    add_test(NAME offset_audit_flags
+             COMMAND "${Python3_EXECUTABLE}" -I
+                     "${CMAKE_SOURCE_DIR}/tools/test/offset_audit_flags_test.py")
+    set_tests_properties(offset_audit_flags PROPERTIES ENVIRONMENT
+                         "CC=${CMAKE_C_COMPILER};TMPDIR=${CMAKE_CURRENT_BINARY_DIR}")
     add_test(NAME offset_audit
              COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/offset_audit.py"
                      --build "${CMAKE_BINARY_DIR}")

@@ -307,6 +307,7 @@ no_shadows_disc_ntsc 0.01
 nodiscard_mark 0.02
 null_devices 0.01
 offset_audit 126.76
+offset_audit_flags 0.50  # estimate: a Python unit test of the audits' flag handling, under a second locally (not this suite's CI time)
 onepass_mark 0.02
 options 0.09
 options_aug6 0.16

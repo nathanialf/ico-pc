@@ -1574,6 +1574,50 @@ def probe_values(u, exprs, workdir):
 
 
 # --- per unit ------------------------------------------------------------------
+# the preprocessor options that take their value as the NEXT argument when
+# written alone ("-include FILE", "-isystem DIR", "-I DIR", "-D NAME"); each
+# is also accepted joined ("-IDIR", "-DNAME=1", "-includeFILE")
+PP_TWO_ARG = ("-I", "-D", "-U", "-include", "-imacros", "-isystem", "-idirafter", "-iquote",
+              "-iprefix", "-iwithprefix", "-iwithprefixbefore", "-isysroot")
+PP_PREFIX = PP_TWO_ARG + ("-fmacro-prefix",)
+# options whose next argument is dropped with them
+DROP_TWO_ARG = ("-o", "-c", "-MF", "-MT", "-MQ")
+
+
+def split_flags(args, src, directory):
+    """A compile command's arguments (without the compiler) as (pp, opts):
+    the preprocessor's options, each kept WITH its value (a force-included
+    header is `-include` and the path, two arguments: kept together, in the
+    command's order), and the others; the output, the dependency files, the
+    source itself and the optimisation, debug and warning options dropped."""
+    pp = []
+    opts = []
+    i = 0
+    n = len(args)
+    while i < n:
+        x = args[i]
+        i += 1
+        if x in DROP_TWO_ARG:
+            if x != "-c":
+                i += 1
+            continue
+        if x == src or os.path.realpath(os.path.join(directory, x)) == src:
+            continue
+        if x in PP_TWO_ARG:
+            pp.append(x)
+            if i < n:
+                pp.append(args[i])
+                i += 1
+            continue
+        if x.startswith(PP_PREFIX):
+            pp.append(x)
+        elif x.startswith(("-O", "-g", "-W", "-MD", "-MMD")) and not x.startswith("-Wno-error"):
+            continue
+        else:
+            opts.append(x)
+    return pp, opts
+
+
 def load_tus(build):
     with open(os.path.join(build, "compile_commands.json")) as f:
         cc = json.load(f)
@@ -1591,24 +1635,7 @@ def load_tus(build):
             continue
         if src in seen:
             continue
-        opts = []
-        pp = []
-        skip = False
-        for x in args[1:]:
-            if skip:
-                skip = False
-                continue
-            if x in ("-o", "-c"):
-                skip = True
-                continue
-            if x == src or os.path.realpath(os.path.join(e["directory"], x)) == src:
-                continue
-            if x.startswith(("-I", "-D", "-U", "-include", "-imacros", "-isystem", "-fmacro-prefix")):
-                pp.append(x)
-            elif x.startswith(("-O", "-g", "-W")) and not x.startswith("-Wno-error"):
-                continue
-            else:
-                opts.append(x)
+        pp, opts = split_flags(args[1:], src, e["directory"])
         seen[src] = {"cc": args[0], "dir": e["directory"], "pp": pp, "opts": opts}
     return seen
 

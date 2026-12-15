@@ -7,7 +7,7 @@
  * the version every glibc of the architecture has.
  *
  * Force-included (-include) into every C and C++ file of the Linux build
- * (CMakeLists.txt ICO_GLIBC_FLOOR) and of the SDL3 build
+ * (CMakeLists.txt ICO_PACKAGE_GLIBC_FLOOR) and of the SDL3 build
  * (tools/fetch_deps.sh), before any system header: it includes nothing and
  * declares nothing, it only tells the assembler which version a reference
  * takes.  A line for a function the file never calls does nothing.

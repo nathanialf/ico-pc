@@ -936,14 +936,29 @@ the floor with the functions that need it:
 The AppImage's runtime is a static program: `needs glibc none`.
 
 A build host newer than the floor (Debian 13 has glibc 2.41, CI's Ubuntu 24.04 2.39) would bind a
-few functions to newer versions. What keeps them down, x86-64 and arm64 alike:
+few functions to newer versions. The package build alone keeps them down: `tools/package_linux.sh`
+configures with `-DICO_PACKAGE_GLIBC_FLOOR=ON`, an option that is `OFF` by default and in every
+preset. No other build takes the bindings:
+
+| Build | Bindings |
+|---|---|
+| `tools/package_linux.sh` (the `linux-x64` preset as a window build, or `linux-arm64`, with the option) | yes: the program, `mc_import` and every library compiled with them; SDL3 from `tools/fetch_deps.sh` always |
+| the presets as CI and developers build them: `linux-x64`, `linux-arm64`, `fptrap`, `linux-x64-clang`, `asan`, `linux-x64-asan` | no |
+| `win-x64`, `win-x64-clang`, `android-arm64`, the Apple presets; `tools/package_win.sh`, `package_android.sh`, `package_macos.sh`, `package_ios.sh` | no (not glibc; the option is refused off Linux) |
+
+The option is refused together with `ICO_SANITIZE`: the bindings are `.symver` directives, and a
+sanitizer's interceptors of `strtol` and the rest do not link against a reference bound to an old
+version (gcc 14: `unresolvable R_X86_64_PLT32 relocation against symbol 'strtol'`). The binding
+is still tested in every plain Linux build: `glibc_floor_probe` compiles its own small program
+with the header asked for explicitly, the package build's flag pair. What the option does,
+x86-64 and arm64 alike (the base version is the one difference: `GLIBC_2.2.5` or `GLIBC_2.17`):
 
 | What a newer glibc gives | Since | What the build does | Why nothing changes |
 |---|---|---|---|
-| `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull`, `strtoimax`, `strtoumax`, `wcstol`, `wcstoul`, `wcstoll`, `wcstoull` and the `scanf` family: the C23 twins the headers pick with `_GNU_SOURCE` | 2.38 | `port/platform/glibc_floor.h`, force-included into every C and C++ file (`ICO_GLIBC_FLOOR`, on by default on Linux) and into SDL's build (`tools/fetch_deps.sh`), binds each reference to the classic function at the version every glibc has (`GLIBC_2.2.5` on x86-64, `GLIBC_2.17` on arm64) with a `.symver` line | The twins differ only in taking a `0b` binary prefix with base 0 or 2 (`%i` in scanf). The port passes base 0 once, for a tests-only environment number, has no `%i`, and SDL parses no binary literal; ctest `glibc_floor_same` runs the bound and unbound forms on the port's kinds of input and compares the output |
+| `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull`, `strtoimax`, `strtoumax`, `wcstol`, `wcstoul`, `wcstoll`, `wcstoull` and the `scanf` family: the C23 twins the headers pick with `_GNU_SOURCE` | 2.38 | `port/platform/glibc_floor.h`, force-included into every C and C++ file of a package build (`ICO_PACKAGE_GLIBC_FLOOR`, below) and into SDL's build (`tools/fetch_deps.sh`), binds each reference to the classic function at the version every glibc has (`GLIBC_2.2.5` on x86-64, `GLIBC_2.17` on arm64) with a `.symver` line | The twins differ only in taking a `0b` binary prefix with base 0 or 2 (`%i` in scanf). The port passes base 0 once, for a tests-only environment number, has no `%i`, and SDL parses no binary literal; ctest `glibc_floor_same` runs the bound and unbound forms on the port's kinds of input and compares the output |
 | `fmod`, `fmodf`: a second version that sets `errno` without the old error wrapper | 2.38 | the same header | The value is the same (fmod is exact); nothing reads `errno` after them |
 | `strlcpy`, `strlcat`, `wcslcpy`, `wcslcat` | 2.38 | SDL's configure is told the system has none (`-DLIBC_HAS_STRLCPY=` and the three others) | SDL uses its own, as on every glibc before 2.38; the port calls none of them |
-| `arc4random`, and the C23 `strtol` twins again | 2.36, 2.38 | The build host's own `libstdc++.a` refers to them, and the header cannot reach a library compiled elsewhere: `port/platform/glibc_floor.c`, an object of the program, defines `arc4random` (from `getrandom`) and `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull` (the classic functions), so those references bind in the program | `arc4random` is wanted under `std::random_device`, which nothing calls; the twins as in the first row. Another host's `libstdc++.a` may refer to something else newer: the gate names it |
+| `arc4random`, and the C23 `strtol` twins again | 2.36, 2.38 | The build host's own `libstdc++.a` refers to them, and the header cannot reach a library compiled elsewhere: `port/platform/glibc_floor.c`, an object of the program in a package build, defines `arc4random` (from `getrandom`) and `__isoc23_strtol`, `strtoul`, `strtoll`, `strtoull` (the classic functions) with hidden visibility: those references bind in the program, the names are not in its dynamic symbol table, so no library in the process binds to them and glibc's own of the same name are no clash | `arc4random` is wanted under `std::random_device`, which nothing calls; the twins as in the first row. Another host's `libstdc++.a` may refer to something else newer: the gate names it |
 | `hypot`, `hypotf`, libgcc's `_dl_find_object` | 2.35 | nothing: at the floor | |
 | `__libc_start_main`, `pthread_create`, `dlopen` and the rest of what moved into `libc.so` | 2.34 | nothing | This is why the floor is not lower: a program linked on glibc 2.34 or newer starts through `__libc_start_main@GLIBC_2.34`, and libgcc's unwinder needs 2.35 |
 
@@ -953,10 +968,13 @@ port nor this SDL build calls. The gate decides: it has not been run on an Ubunt
 
 Tests (Linux, under a second each): `elf_floor_selftest` (the gate on ELF images it makes:
 at, above and under a floor, numeric order, libstdc++ needs, a static file, a non-ELF),
-`glibc_floor_probe` (a program that calls every bound function, built with the build's own
-flags: at or under the floor), `glibc_floor_probe_unbound` (the same program with the header's
+`glibc_floor_probe` (a program that calls every bound function, compiled with the header:
+at or under the floor), `glibc_floor_probe_unbound` (the same program with the header's
 lines off must be above it, on a host with glibc 2.38 or newer), `glibc_floor_same` (both print
-the same lines).
+the same lines); the three probe tests are not registered in a sanitizer build.
+`offset_audit_flags` checks that the audits (`tools/offset_audit.py`, `tools/template_audit.py`)
+keep a two-argument preprocessor option such as `-include <file>` with its value when they
+preprocess a unit again, so they run on a package configuration's compile commands too.
 
 Last, from the same stage, `tools/package_linux.sh` writes the AppImage,
 `dist/ico-pc-<label>-linux-x86_64.AppImage` (`-linux-aarch64.AppImage` on arm64), with its

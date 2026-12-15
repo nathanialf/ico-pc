@@ -81,7 +81,10 @@ cd "$wt"
 rc_flag="$(python3 -I "$wt/tools/check_rc_text.py" --cmake-flag "$label")" ||
     fail "tools/check_rc_text.py --cmake-flag"
 echo "package_linux: $rc_flag" >>"$log"
+# ICO_PACKAGE_GLIBC_FLOOR: the package build alone binds glibc's functions to the
+# versions of the floor (CMakeLists.txt; the gate below judges the result)
 run "$cmake" --preset "$preset" -DICO_HEADLESS=OFF -DICO_LINK_EXE=ON "-DICO_VERSION_LABEL=$label" \
+    -DICO_PACKAGE_GLIBC_FLOOR=ON \
     "$rc_flag" -DCMAKE_SKIP_BUILD_RPATH=ON "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN'"
 run "$cmake" --build "build-host/$preset" --target ico_pc mc_import
 b="$wt/build-host/$preset"
@@ -116,8 +119,8 @@ check_program_elf "$b/ico_pc"
 # version at all (the program links it statically).  2.35 is Ubuntu 22.04's
 # glibc; Debian 12 has 2.36, Fedora 36 2.35.  A build host newer than that
 # passes because port/platform/glibc_floor.h binds the functions a newer
-# glibc's headers would send to newer versions (force-included into the
-# program's build and into SDL's, tools/fetch_deps.sh); the script names the
+# glibc's headers would send to newer versions (force-included into this
+# build by -DICO_PACKAGE_GLIBC_FLOOR=ON above, and into SDL's by tools/fetch_deps.sh); the script names the
 # symbols when one is above.  Run here on what was just built, so a failure
 # stops before anything is staged, then on every ELF of the stage and on the
 # AppImage's runtime and contents below.  x86-64 and arm64 alike.

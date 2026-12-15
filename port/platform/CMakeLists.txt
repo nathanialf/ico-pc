@@ -1282,20 +1282,33 @@ endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_video_start_test)
 
 # The Linux packages' glibc floor (glibc_floor.h; tools/check_elf_floor.py is
-# the gate tools/package_linux.sh runs on every shipped ELF).  Linux, not
-# Android, the header on (ICO_GLIBC_FLOOR):
+# the gate tools/package_linux.sh runs on every shipped ELF).  The build
+# itself takes the header only as a package build (ICO_PACKAGE_GLIBC_FLOOR, OFF in
+# every preset), so these tests do not depend on that option: the probe is
+# compiled with the header asked for explicitly, the package build's own
+# flag pair, and is judged by the package's own gate at the package's own
+# floor.  In every plain Linux build (linux-x64, the window build, fptrap,
+# clang, linux-arm64), not Android, not a cross build, and not a sanitizer
+# build (the bindings do not link with a sanitizer's interceptors: the
+# reason the option is refused there):
 #   elf_floor_selftest          the gate on ELF images it makes itself
 #   glibc_floor_probe           the gate on a program that calls every bound
-#                               function, built with the build's own flags:
-#                               at or under the floor
-#   glibc_floor_probe_unbound   the same program with the header's lines off
-#                               (ICO_GLIBC_FLOOR_OFF): above the floor, or the
-#                               first test proves nothing.  Only on a host
-#                               whose glibc is 2.38 or newer, where the newer
-#                               versions exist
+#                               function, compiled with the header: at or
+#                               under the floor
+#   glibc_floor_probe_unbound   the same program without the header: above
+#                               the floor, or the first test proves nothing.
+#                               Only on a host whose glibc is 2.38 or newer,
+#                               where the newer versions exist
 #   glibc_floor_same            both programs print the same lines
 # Under a second each.  The floor here is the package script's.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND ICO_GLIBC_FLOOR AND NOT CMAKE_CROSSCOMPILING)
+if(ICO_RUN_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    # the gate's own cases: pure Python, in every Linux build, a sanitizer's too
+    add_test(NAME elf_floor_selftest
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_elf_floor.py"
+                     --selftest)
+    set_tests_properties(elf_floor_selftest PROPERTIES LABELS "platform;tools")
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND NOT CMAKE_CROSSCOMPILING AND NOT ICO_SANITIZE)
     file(STRINGS "${CMAKE_SOURCE_DIR}/tools/package_linux.sh" _ico_floor_line
          REGEX "^glibc_floor=[0-9.]+$")
     string(REGEX REPLACE "^glibc_floor=" "" _ico_glibc_floor "${_ico_floor_line}")
@@ -1304,12 +1317,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND ICO_GLIBC_FLOOR AND NO
     endif()
     add_executable(glibc_floor_probe test/glibc_floor_probe.c)
     add_executable(glibc_floor_probe_unbound test/glibc_floor_probe.c)
+    target_compile_options(glibc_floor_probe PRIVATE
+                           "SHELL:-include ${CMAKE_SOURCE_DIR}/port/platform/glibc_floor.h")
+    # (a package build force-includes the header everywhere: off here)
     target_compile_definitions(glibc_floor_probe_unbound PRIVATE ICO_GLIBC_FLOOR_OFF=1)
     target_link_libraries(glibc_floor_probe PRIVATE m)
     target_link_libraries(glibc_floor_probe_unbound PRIVATE m)
     if(ICO_RUN_TESTS)
         set(_ico_floor_tool "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_elf_floor.py")
-        add_test(NAME elf_floor_selftest COMMAND ${_ico_floor_tool} --selftest)
         add_test(NAME glibc_floor_probe
                  COMMAND ${_ico_floor_tool} --glibc ${_ico_glibc_floor}
                          $<TARGET_FILE:glibc_floor_probe>)
@@ -1328,8 +1343,10 @@ int main(void) { return 0; }" ICO_HOST_GLIBC_238)
                  COMMAND "${CMAKE_COMMAND}" -DBOUND=$<TARGET_FILE:glibc_floor_probe>
                          -DUNBOUND=$<TARGET_FILE:glibc_floor_probe_unbound>
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/glibc_floor_same.cmake")
-        set_tests_properties(elf_floor_selftest glibc_floor_probe glibc_floor_same
-                             PROPERTIES LABELS "platform;tools")
+        set_tests_properties(glibc_floor_probe glibc_floor_same PROPERTIES LABELS "platform;tools")
+        if(TEST glibc_floor_probe_unbound)
+            set_tests_properties(glibc_floor_probe_unbound PROPERTIES LABELS "platform;tools")
+        endif()
     endif()
 endif()
 

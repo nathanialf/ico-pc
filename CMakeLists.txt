@@ -29,17 +29,34 @@ include(cmake/IcoFlags.cmake)
 
 # The Linux packages' glibc floor (port/platform/glibc_floor.h; the gate is
 # tools/check_elf_floor.py, run by tools/package_linux.sh on every shipped
-# ELF and by ctest glibc_floor_probe): the header is force-included into
-# every C and C++ file of a Linux build, the vendored libraries' too, so a
-# newer build host binds no function to a symbol version above the floor.
-# OFF builds as the host's headers say (the probe test's sabotage arm sets
-# ICO_GLIBC_FLOOR_OFF on one program instead).
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    option(ICO_GLIBC_FLOOR "Bind glibc functions to the versions of the packages' floor" ON)
-    if(ICO_GLIBC_FLOOR)
-        add_compile_options(
-            "SHELL:$<$<COMPILE_LANGUAGE:C,CXX>:-include ${CMAKE_SOURCE_DIR}/port/platform/glibc_floor.h>")
+# ELF).  ICO_PACKAGE_GLIBC_FLOOR is a property of the PACKAGE build and of no other:
+# OFF by default, in every preset, and turned ON by tools/package_linux.sh
+# alone (x86-64 and arm64).  ON force-includes the header into every C and
+# C++ file, the vendored libraries' too, so a newer build host binds no
+# function to a symbol version above the floor, and gives the program its
+# own arc4random and C23 strtol twins (glibc_floor.c, below).  Test,
+# sanitizer and fptrap builds do not take it: the bindings are .symver
+# directives, and a sanitizer's interceptors of the same functions do not
+# link against a reference bound to an old version (gcc 14 with
+# -fsanitize=address: "unresolvable R_X86_64_PLT32 relocation against symbol
+# strtol"), so the two together are refused here.  The binding itself is
+# tested in every plain Linux build by a probe that asks for the header
+# explicitly (port/platform/CMakeLists.txt, glibc_floor_probe).
+# (Named ICO_PACKAGE_GLIBC_FLOOR, not the ICO_GLIBC_FLOOR an earlier form of
+# this had ON by default: a build folder configured then keeps that cache
+# entry, and must not keep the binding with it.)
+option(ICO_PACKAGE_GLIBC_FLOOR "Package builds: bind glibc functions to the versions of the packages' floor" OFF)
+if(ICO_PACKAGE_GLIBC_FLOOR)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+        message(FATAL_ERROR "ICO_PACKAGE_GLIBC_FLOOR is for the Linux packages (tools/package_linux.sh)")
     endif()
+    if(ICO_SANITIZE)
+        message(FATAL_ERROR "ICO_PACKAGE_GLIBC_FLOOR and ICO_SANITIZE=${ICO_SANITIZE} together: the "
+                            "floor's symbol bindings do not link with a sanitizer's "
+                            "interceptors; the floor is for package builds only")
+    endif()
+    add_compile_options(
+        "SHELL:$<$<COMPILE_LANGUAGE:C,CXX>:-include ${CMAKE_SOURCE_DIR}/port/platform/glibc_floor.h>")
 endif()
 include(cmake/IcoSources.cmake)
 include(cmake/IcoExclusions.cmake)
@@ -406,7 +423,7 @@ if(ICO_LINK_EXE)
     else()
         add_executable(ico_pc ${_ico_pc_sources})
     endif()
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    if(ICO_PACKAGE_GLIBC_FLOOR)
         # arc4random and the C23 strtol twins in the program itself (glibc
         # 2.36's and 2.38's, which the host's static libstdc++ refers to):
         # an object of the program, not of a library, so the references
