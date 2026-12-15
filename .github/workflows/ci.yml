@@ -17,7 +17,9 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    # ci/**: the whole run on a branch, to prove a change on these runners
+    # before main moves (main's own run stays the release's gate)
+    branches: [main, 'ci/**']
   pull_request:
   # A release's Linux arm64 package: only the linux-arm64 job runs (main's
   # run on the same commit is the gate), labelled with `tag`, and attaches

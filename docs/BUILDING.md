@@ -852,6 +852,10 @@ release notes, so a new release needs no change to the page. The job uploads
 the repository's Pages source is set to GitHub Actions (Settings > Pages >
 Build and deployment > Source: **GitHub Actions**), a one-time setting.
 
+A push to a branch named `ci/...` starts the whole `ci` run on that branch, as a push to `main`
+does: a change is proved on these runners before `main` moves. `main`'s own run is still the one a
+release waits for.
+
 `.github/workflows/repeat-tests.yml` repeats a named set of tests on the same runners, for a test
 whose outcome may depend on a runner's scheduling. It starts on a push to a branch named
 `repeat/<name>` (`ci.yml` runs on main and on pull requests only, so such a push starts nothing
