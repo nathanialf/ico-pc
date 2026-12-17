@@ -2167,7 +2167,7 @@ The graphics layer's test programs have a page of their own:
   confirming, Cross and Triangle going back, the title's rows, the notes' serial, the mouse,
   the prompts and the boot's hand-over to the title with Skip the opening
   (`testSkipOpeningTitle`).
-- `settings_pads_test.c` (`settings_pads`, the European disc only): Options > Controls > Button
+- `settings_pads_test.c` (`settings_pads`, the European disc only, in the `settings_toml` lock): Options > Controls > Button
   pictures (`port/ui/settings_pads.c`), moved out of `settings_test.c` to keep that file under the
   256 KiB cap: Auto's set from the last pad kind, the sets chosen by hand (Wii Classic Controller
   and Pro, Nintendo 64, Xbox One / Series, Dreamcast, PlayStation) and their Select pictures, the
