@@ -4914,7 +4914,7 @@ static void testNewGameStartFlags(void)
 /* settings_test DIR SLUG: the Japanese or Korean disc (ctests settings_jpn,
    settings_kor; port/core/region_<slug>.c) over the fixture's tables at that
    disc's numbers (the region row's title, pause and layout fields): the rows it has not (Video
-   mode, Language, Circle goes back) and the one both have (Menu language);
+   mode, Circle goes back) and the ones both have (Language, Menu language);
    Circle confirms, Cross and Triangle go back on the port's pages, Circle
    does not; the title's rows (Continue, New Game twice, the
    copyright's two halves) placed on the menu's pitch; the pack and
@@ -4942,7 +4942,7 @@ static void testOtherDisc(void)
     for (int k = 0; k < 4; k++) {
         frame(0);
     }
-    CHECK(jpnRowShown(UI_PAGE_MAIN, UI_OPT_LANGUAGE) == 0, "no game language row (%d)",
+    CHECK(jpnRowShown(UI_PAGE_MAIN, UI_OPT_LANGUAGE) == 1, "the Language row (%d)",
           jpnRowShown(UI_PAGE_MAIN, UI_OPT_LANGUAGE));
     CHECK(jpnRowShown(UI_PAGE_MAIN, UI_OPT_MENU_LANGUAGE) == 1, "the Menu language row (%d)",
           jpnRowShown(UI_PAGE_MAIN, UI_OPT_MENU_LANGUAGE));
@@ -4950,11 +4950,11 @@ static void testOtherDisc(void)
     CHECK(ui_get_language() == ri->ui_lang_default && ui_sheet_language() == ri->menu_sheet,
           "Auto: the port's text the disc's (%d), the sheets the disc's (%d)", ui_get_language(),
           ui_sheet_language());
-    CHECK(!ui_settings_opt_shown(UI_OPT_VIDEO_MODE) && !ui_settings_opt_shown(UI_OPT_LANGUAGE) &&
+    CHECK(!ui_settings_opt_shown(UI_OPT_VIDEO_MODE) && ui_settings_opt_shown(UI_OPT_LANGUAGE) &&
               ui_settings_opt_shown(UI_OPT_CIRCLE_BACK) == (ri->pad_back == LT_PAD_TRIANGLE) &&
               ui_settings_opt_shown(UI_OPT_MENU_LANGUAGE),
-          "no Video mode or Language row, Circle goes back only where Triangle cancels; Menu "
-          "language");
+          "no Video mode row, the Language row, Circle goes back only where Triangle cancels; "
+          "Menu language");
     /* the confirm face opens Display, the other face goes back; the confirm
        face opens it again, Triangle goes back; the other face on the main
        page goes back to the title (Circle and Cross on the Japanese
