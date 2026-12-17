@@ -3481,7 +3481,7 @@ static IcoStateResult ckpt_plan(const char *path, const char *disc_now, IcoCkptS
 typedef struct SlotVerdict {
     IcoStateResult exact; /* OK: it resumes exactly */
     IcoStateBlocker blk;  /* the refusal box's blocker */
-    char detail[384];
+    char detail[512];
     IcoXbVerdict xv; /* exact OK: the translation (the load's input) */
     int have_xv;
     int ckpt_tried;
@@ -4151,7 +4151,7 @@ static void perform_load(int slot)
     IcoStateMiss miss;
     int xb = 0;
     char path[ICO_PATH_MAX];
-    char detail[384];
+    char detail[512];
     const char *what = "";
     const StateRanges *rg;
     size_t live_pobj_bytes = 0;

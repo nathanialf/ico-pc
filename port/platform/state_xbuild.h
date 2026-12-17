@@ -545,7 +545,8 @@ typedef struct IcoXbPlaceWhy {
 
 typedef struct IcoXbVerdict {
     int kind;      /* ICO_XB_* */
-    char why[200]; /* the log's words for the blocker ("" when ok) */
+    char why[384]; /* the log's words for the blocker ("" when ok); 200 bytes cut a page
+                      word's places' reason at 12-digit addresses */
     /* when ok: the translation (state_reloc.h IcoStateXlate) */
     IcoStateSpan *span;
     size_t n_span;
