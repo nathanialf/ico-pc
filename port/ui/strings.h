@@ -36,8 +36,9 @@ extern "C" {
    their sheets): UI_LANG_COUNT tables, each defining every UiStrId (ctest
    strings_complete).  Then the community translations, from
    UI_LANG_COMMUNITY_FIRST (= UI_LANG_COUNT) to UI_LANG_TABLES: a player's
-   translation of the port's text, the European disc's menu words and its
-   subtitles, drawn as text over the English disc data (docs/TRANSLATING.md);
+   translation of the port's text, the game's menu words and its
+   subtitles, drawn as text over any disc's data (on the European disc its
+   English data, docs/TRANSLATING.md);
    their tables leave an id they have not translated NULL (English at run
    time), so the tests that hold every table to its own word for every id
    walk the first UI_LANG_COUNT. */
@@ -61,7 +62,8 @@ typedef enum UiLang {
 } UiLang;
 
 /* The community translations, UI_LANG_COMMUNITY_FIRST .. UI_LANG_TABLES - 1:
-   the Language row's entries after the European disc's five, [game]
+   the Language row's entries after the game's own language (the European
+   disc's five, another disc's one), [game]
    text_language (port/game/options.h ico_opt_text_language), the Menu
    language row's after the eight, each with a subtitle table
    (port/ui/subtitle_text.h). */
@@ -1246,14 +1248,15 @@ UiLang ui_get_language(void);
 void ui_set_sheet_language(int sheetLang);
 int ui_sheet_language(void);
 /* The language of the game's menu words (UI_STR_MT_*, menu_text.h) over
-   sheet language sheetLang: over the English sheets, the language
+   sheet language sheetLang: over any sheet, the language
    ui_set_menu_words_language set (any UiLang; -1, the default or a value
    out of range, none: settings.c ui_settings_apply_language sets the Menu
-   language while a community translation is in force, so New Game,
-   Continue and the save tiles' words follow the Menu language as the
+   language while a community translation is in force on any disc, so New
+   Game, Continue and the save tiles' words follow the Menu language as the
    port's own rows do), else sheetLang itself (any value, unchecked).  The
    words then keep the English sheet's geometry (menu_text.h
-   UiMenuTextItem: the five European sheets'). */
+   UiMenuTextItem: the five European sheets').  Which sheets' rows are
+   replaced at all is menu_text.c's (ui_menu_text_applies). */
 void ui_set_menu_words_language(int lang);
 UiLang ui_menu_words_language(int sheetLang);
 /* the game's language number (2..6) to a UiLang; English otherwise */

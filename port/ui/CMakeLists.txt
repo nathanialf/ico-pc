@@ -166,12 +166,13 @@ function(ico_ui_settings name)
     # Controls > Button pictures and the set in force once a frame (settings_pads.c)
     # Remap controls' Player row and Yorda's keys (settings_kb2.c), its
     # capture and its rows' texts (settings_remap.c); a note's lines (settings_wrap.c)
+    # the Main page's Language row on every disc and the language names (settings_language.c)
     # a community translation's subtitles as text (subtitle_text.c, jimaku.c's
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
     target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c
                                    settings_states.c settings_pause_rows.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
-                                   settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
+                                   settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c settings_language.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_bobttz.c"
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_cobra838.c"
@@ -336,8 +337,9 @@ ico_settings_test(settings_difficulty_test test/settings_difficulty_test.c)
 # subtitles_ru_test: the Russian (bob-ttz) community translation: its
 # subtitle table, the words jimaku.c's hook gets (subtitle_text.c) and their
 # layout in the band, the Language row's entry and [game] text_language, the
-# menu words over the English sheet (the other runs: no entry, nothing in
-# force)
+# menu words over the English sheet (the other six discs' runs: the row's
+# disc language and three translations, the key in force whatever the
+# game's language word)
 ico_settings_test(subtitles_ru_test test/subtitles_ru_test.c)
 # subtitles_ru_cobra838_test: the same for the Russian (cobra838) translation,
 # the Language row's seventh entry
@@ -364,6 +366,14 @@ if(ICO_RUN_TESTS)
                  COMMAND settings_extras_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
         add_test(NAME settings_states_${_slug}
                  COMMAND settings_states_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
+        # the three translations on the disc (its Language row, the key, the
+        # subtitles' words)
+        add_test(NAME subtitles_ru_${_slug}
+                 COMMAND subtitles_ru_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
+        add_test(NAME subtitles_ru_cobra838_${_slug}
+                 COMMAND subtitles_ru_cobra838_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
+        add_test(NAME subtitles_pt_br_${_slug}
+                 COMMAND subtitles_pt_br_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
     endforeach()
     # the settings executables write the same settings_test.toml in
     # this directory: never in parallel
@@ -388,7 +398,10 @@ if(ICO_RUN_TESTS)
                          subtitles_ru subtitles_ru_jpn subtitles_ru_kor subtitles_ru_cn
                          subtitles_ru_cobra838 subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
                          subtitles_ru_cobra838_cn subtitles_pt_br subtitles_pt_br_jpn
-                         subtitles_pt_br_kor subtitles_pt_br_cn
+                         subtitles_pt_br_kor subtitles_pt_br_cn subtitles_ru_ntsc
+                         subtitles_ru_aug6 subtitles_ru_jun26 subtitles_ru_cobra838_ntsc
+                         subtitles_ru_cobra838_aug6 subtitles_ru_cobra838_jun26
+                         subtitles_pt_br_ntsc subtitles_pt_br_aug6 subtitles_pt_br_jun26
                          settings_difficulty settings_difficulty_jpn settings_difficulty_kor
                          settings_difficulty_cn settings_difficulty_ntsc settings_difficulty_aug6
                          settings_difficulty_jun26

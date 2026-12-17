@@ -1,8 +1,8 @@
 /* subtitles_pt_br_test.c: the Brazilian Portuguese community translation
  * (Igor Chagas, ichagas7, GitHub issue 157) over the shared fixture
  * (settings_fixture.h), one disc per run: no argument the European disc,
- * else the slug (ctests subtitles_pt_br, subtitles_pt_br_<slug> for the
- * Japanese, Korean and Asian discs).  CPU only (measure-only text).  A copy
+ * else the slug (ctests subtitles_pt_br, subtitles_pt_br_<slug> for the six other discs).
+ * CPU only (measure-only text).  A copy
  * of subtitles_ru_cobra838_test.c for the third translation
  * (docs/TRANSLATING.md):
  *   - the subtitle table (port/game/subtitles_pt_br.c): the 42 records of
@@ -15,9 +15,9 @@
  *     on both plays, NULL on the first for Yorda's; records outside it NULL;
  *     ui_subtitle_table: each translation its own table;
  *   - ui_subtitle_words through [game] text_language = "pt-br" (the
- *     fixture's config): his words on the European disc in English only;
- *     nothing with no key, another word, a disc language, or on any other
- *     disc;
+ *     fixture's config): his words on the European disc in English
+ *     only, on the other discs whatever the language word holds;
+ *     nothing with no key, another word or a disc language;
  *   - ui_subtitle_layout of every entry: one or two lines about the band's
  *     middle, the em UI_SUBTITLE_EM or smaller so the widest line fits
  *     UI_SUBTITLE_ROOM, never under 60 % of it, every line inside the band;
@@ -27,11 +27,17 @@
  *     "pt-br", the Menu language's Auto in his Portuguese, the game's menu
  *     words his over the English sheets and his subtitles as text; the step
  *     after it is English again, the key cleared, and eight steps come back
- *     to where they started.  On the other discs the row is not shown and
- *     the key does nothing;
+ *     to where they started.  On the other discs (no game
+ *     language of their own) the row lists the disc's own language in its
+ *     own words, then the three translations; a step writes [game]
+ *     text_language only (the game's language word and [game] language
+ *     untouched), the translation's entry puts Auto, the menu words over the
+ *     disc's sheets and the subtitles in it (the disc's menu sheets keep
+ *     their words: no row table for them yet), and a key from the file
+ *     applies whatever the language word holds;
  *   - the menu words' strips (menu_font.c, ui__menu_strip_raster): the five
- *     sheets' own words byte for byte with or without the translation in
- *     force but for the English sheet, which takes his Portuguese words. */
+ *     sheets take the translation's words in their own geometry: a strip
+ *     the same where the words are the sheet's own, else different. */
 #include "settings_fixture.h"
 #include "subtitle_text.h"
 #include "ui_internal.h" /* ui__menu_strip_raster */
@@ -137,7 +143,21 @@ static void testWords(int pal)
         }
         NonLinearCameraMove = 2;
     } else {
-        CHECK(w == NULL, "%s: the disc's own pictures", ico_region_cur()->slug);
+        /* no game language of its own: the key is in force whatever the
+           language word holds (0 as the disc's boot leaves it) */
+        CHECK(w != NULL && w == ico_subtitles_pt_br[1].words, "%s: the key: record 1 as text",
+              ico_region_cur()->slug);
+        CHECK(ui_subtitle_words(9, 0) == NULL && ui_subtitle_words(9, 1) != NULL,
+              "%s: Yorda's record 9: her script first, the words on a cleared game",
+              ico_region_cur()->slug);
+        CHECK(ui_subtitle_words(3, 0) == NULL, "%s: record 3, not translated: the picture",
+              ico_region_cur()->slug);
+        for (int g = 2; g <= 6; g++) {
+            NonLinearCameraMove = g;
+            CHECK(ui_subtitle_words(1, 0) == ico_subtitles_pt_br[1].words,
+                  "%s: the language word %d changes nothing", ico_region_cur()->slug, g);
+        }
+        NonLinearCameraMove = 0;
     }
     useConfig("version = 1\n[game]\ntext_language = \"klingon\"\n");
     NonLinearCameraMove = pal ? 2 : 0;
@@ -176,26 +196,94 @@ static void testLayout(void)
     CHECK(!ui_subtitle_layout("", &lay) && !ui_subtitle_layout(NULL, &lay), "no words: no layout");
 }
 
+/* the Language row on a disc without a game language of its own: the
+   disc's own language (in its own words), then the three translations;
+   choosing one writes [game] text_language only, never the game's
+   language word or [game] language */
+static void testLanguageRowOther(void)
+{
+    const char *slug = ico_region_cur()->slug;
+    const int own = ico_region_cur()->ui_lang_default;
+    const int sheet = ico_region_cur()->menu_sheet;
+    const char *ownName = own == UI_LANG_JA   ? "日本語"
+                          : own == UI_LANG_KO ? "한국어"
+                          : own == UI_LANG_ZH ? "繁體中文"
+                                              : "English";
+    static const int kText[4] = {-1, UI_LANG_RU_BOBTTZ, UI_LANG_RU_COBRA838, UI_LANG_PT_BR};
+    static const char *const kName[4] = {NULL, "Русский (bob-ttz)", "Русский (cobra838)",
+                                         "Português (Brasil) (ichagas7)"};
+    ui_settings_apply_language();
+    char gameKey[32];
+    snprintf(gameKey, sizeof(gameKey), "%s", ico_config_get_string("game.language", "?"));
+    CHECK(ui_settings_opt_shown(UI_OPT_LANGUAGE), "%s: the Language row", slug);
+    CHECK(NonLinearCameraMove == 2 && ico_opt_text_language() == -1 &&
+              strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), ownName) == 0 &&
+              ui_get_language() == (UiLang)own,
+          "%s: entry 0, the disc's own language %s (%s)", slug, ownName,
+          ui_settings_value_text(UI_OPT_LANGUAGE));
+    for (int e = 1; e <= 4; e++) {
+        ui_settings_step(UI_OPT_LANGUAGE, 1);
+        const int k = e % 4;
+        CHECK(NonLinearCameraMove == 2 && ico_opt_text_language() == kText[k] &&
+                  ui_settings_text_language() == kText[k] &&
+                  strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), k ? kName[k] : ownName) == 0 &&
+                  strcmp(ico_config_get_string("game.text_language", "?"),
+                         ico_opt_text_language_name(kText[k])) == 0 &&
+                  strcmp(ico_config_get_string("game.language", "?"), gameKey) == 0,
+              "%s: entry %d (%s), the game's language word and [game] language untouched", slug, k,
+              ui_settings_value_text(UI_OPT_LANGUAGE));
+        if (k != 3) {
+            continue;
+        }
+        /* this test's translation: Auto in it, the menu words in it over
+           the disc's own sheets, its subtitles as text */
+        CHECK(ui_get_language() == UI_LANG_PT_BR && ui_sheet_language() == sheet &&
+                  ui_menu_words_language(sheet) == UI_LANG_PT_BR,
+              "%s: Auto in Brazilian Portuguese over the disc's sheets (%d, %d)", slug,
+              ui_get_language(), ui_sheet_language());
+        CHECK(ui_subtitle_words(1, 0) == ico_subtitles_pt_br[1].words, "%s: the subtitles", slug);
+        CHECK(strcmp(ui_str(UI_STR_SETTINGS), ui_strings_pt_br[UI_STR_SETTINGS]) == 0,
+              "%s: the Options menu in Brazilian Portuguese", slug);
+        /* no row table for this disc yet (menu_text.c): its sheets' words
+           stay on screen */
+        CHECK(!ui_menu_text_applies(), "%s: the disc's menu sheets keep their words", slug);
+        /* a Menu language of the player's own wins, the menu words too */
+        ico_opt_set_ui_language(UI_LANG_DE);
+        ui_settings_apply_language();
+        CHECK(ui_get_language() == UI_LANG_DE && ui_menu_words_language(sheet) == UI_LANG_DE,
+              "%s: German menus, the menu words German", slug);
+        ico_opt_set_ui_language(-1);
+        ui_settings_apply_language();
+    }
+    /* entry 0 again: the key cleared, the disc's own language */
+    CHECK(ui_get_language() == (UiLang)own && ui_menu_words_language(sheet) == (UiLang)sheet &&
+              ui_subtitle_words(1, 0) == NULL,
+          "%s: wraps to the disc's own language, the key cleared", slug);
+    ui_settings_step(UI_OPT_LANGUAGE, -1);
+    CHECK(ico_opt_text_language() == UI_LANG_PT_BR && NonLinearCameraMove == 2,
+          "%s: left: Brazilian Portuguese", slug);
+    ui_settings_step(UI_OPT_LANGUAGE, 1);
+    CHECK(ico_opt_text_language() == -1 && ui_settings_text_language() == -1,
+          "%s: right: the disc's own language", slug);
+    /* a key from the file: in force whatever the game's language word */
+    useConfig("version = 1\n[game]\ntext_language = \"pt-br\"\n");
+    NonLinearCameraMove = 4;
+    ui_settings_apply_language();
+    CHECK(ui_settings_text_language() == UI_LANG_PT_BR && ui_get_language() == UI_LANG_PT_BR &&
+              strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), "Português (Brasil) (ichagas7)") == 0,
+          "%s: the key applies (%s)", slug, ui_settings_value_text(UI_OPT_LANGUAGE));
+    NonLinearCameraMove = 2;
+    useConfig("version = 1\n");
+    ui_settings_apply_language();
+}
+
 static void testLanguageRow(int pal)
 {
     static const char *const kNames[5] = {"English", "Français", "Deutsch", "Italiano", "Español"};
     useConfig("version = 1\n[ui]\nlanguage = \"auto\"\n");
     enterMainKeep(1); /* the game's word 2 on every disc (the fixture's) */
     if (!pal) {
-        CHECK(!ui_settings_opt_shown(UI_OPT_LANGUAGE), "%s: no Language row",
-              ico_region_cur()->slug);
-        ui_settings_step(UI_OPT_LANGUAGE, 1);
-        CHECK(NonLinearCameraMove == 2 && ico_opt_text_language() == -1 &&
-                  ui_settings_text_language() == -1,
-              "%s: the step does nothing", ico_region_cur()->slug);
-        ico_opt_set_text_language(UI_LANG_PT_BR);
-        ui_settings_apply_language();
-        CHECK(ui_settings_text_language() == -1 &&
-                  ui_menu_words_language(UI_LANG_EN) == UI_LANG_EN &&
-                  ui_get_language() == (UiLang)ico_region_cur()->ui_lang_default,
-              "%s: the key changes nothing", ico_region_cur()->slug);
-        ico_opt_set_text_language(-1);
-        ui_settings_apply_language();
+        testLanguageRowOther();
         return;
     }
     CHECK(ui_settings_opt_shown(UI_OPT_LANGUAGE), "the Language row");
@@ -321,16 +409,18 @@ static void testStrips(void)
             const int rb = ui__menu_strip_raster(it, l, b, it->w, it->h);
             const int eq = memcmp(a, b, (size_t)it->w * it->h) == 0;
             CHECK(ra == 0 && rb == 0, "item %d sheet %d: rasterised", i, l);
-            if (l != UI_LANG_EN) {
-                CHECK(eq, "item %d sheet %d: its own words with the translation in force", i, l);
-                same += eq;
-                continue;
-            }
-            /* the English sheet: the Portuguese words where the table has them */
-            const char *pt = ui_strings_pt_br[it->str];
-            if (pt == NULL || strcmp(pt, ui_strings_en[it->str]) == 0) {
-                CHECK(eq, "item %d: English kept where the translation has none", i);
-                english += eq;
+            /* every sheet takes the translation's words (strings.h
+               ui_menu_words_language) in its own geometry: the same strip
+               where they are the sheet's own words (an id the translation
+               leaves to English over the English sheet) */
+            if (strcmp(ui_str_in(UI_LANG_PT_BR, (UiStrId)it->str),
+                       ui_str_in((UiLang)l, (UiStrId)it->str)) == 0) {
+                CHECK(eq, "item %d sheet %d: the same words, the same strip", i, l);
+                if (l == UI_LANG_EN) {
+                    english += eq;
+                } else {
+                    same += eq;
+                }
             } else {
                 differs += !eq;
             }

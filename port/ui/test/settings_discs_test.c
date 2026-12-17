@@ -17,8 +17,10 @@
 
 typedef struct {
     const char *slug;
-    int hz50;       /* 50 Hz (Display, title only): has_50hz_row */
-    int language;   /* Game language (Main): has_game_language */
+    int hz50; /* 50 Hz (Display, title only): has_50hz_row */
+    /* Language (Main, on every disc) lists the game's five languages
+       before the translations: has_game_language; else the disc's own one */
+    int language;
     int circleBack; /* Circle goes back (Controls): pad_back is Triangle */
     /* Film effect (Gameplay, the pause menu, once cleared): has_film_effect;
        Players (the same page and rule) and Hold type (Controls) show on every
@@ -223,9 +225,20 @@ static void checkTitleRows(const Expect *e)
     enterMainKeep(1);
     CHECK(ui_settings_opt_shown(UI_OPT_VIDEO_MODE) == e->hz50, "%s title: 50 Hz %d, want %d",
           e->slug, ui_settings_opt_shown(UI_OPT_VIDEO_MODE), e->hz50);
-    CHECK(ui_settings_opt_shown(UI_OPT_LANGUAGE) == e->language,
-          "%s title: Game language %d, want %d", e->slug, ui_settings_opt_shown(UI_OPT_LANGUAGE),
-          e->language);
+    {
+        /* the game's English (the fixture's word 2) on the European disc,
+           the disc's own language in its own words on the others */
+        const int own = ico_region_cur()->ui_lang_default;
+        const char *want = e->language         ? "English"
+                           : own == UI_LANG_JA ? "日本語"
+                           : own == UI_LANG_KO ? "한국어"
+                           : own == UI_LANG_ZH ? "繁體中文"
+                                               : "English";
+        CHECK(ui_settings_opt_shown(UI_OPT_LANGUAGE) &&
+                  strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), want) == 0,
+              "%s title: Language %d, %s, want %s", e->slug, ui_settings_opt_shown(UI_OPT_LANGUAGE),
+              ui_settings_value_text(UI_OPT_LANGUAGE), want);
+    }
     CHECK(ui_settings_opt_shown(UI_OPT_CIRCLE_BACK) == e->circleBack,
           "%s title: Circle goes back %d, want %d", e->slug,
           ui_settings_opt_shown(UI_OPT_CIRCLE_BACK), e->circleBack);

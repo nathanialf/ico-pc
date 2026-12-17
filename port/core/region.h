@@ -127,8 +127,14 @@ typedef struct IcoRegionInfo {
     int mc_preview_sofa;
 
     /* --- the game's options ------------------------------------------- */
-    int has_50hz_row;      /* the game offers 50/60 Hz (the port's row too) */
-    int has_game_language; /* the game picks a language (menus, subtitles) */
+    int has_50hz_row; /* the game offers 50/60 Hz (the port's row too) */
+    /* the game picks a language (menus, subtitles): the Settings menu's
+       Language row lists its five there, and a community translation
+       ([game] text_language) applies only over its English; on a disc
+       without one the row lists the disc's own language and the
+       translations, which apply whatever the language word holds
+       (port/ui/ui_lang.h ui_settings_text_language) */
+    int has_game_language;
     /* the game's Options screen has Film effect (la_game_option's
        screenModeItem rows) and the game reads it (optionScreenMode's
        film_noise animations): 1 on the European, Japanese, Korean and Asian

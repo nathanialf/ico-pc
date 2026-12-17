@@ -492,26 +492,34 @@ static void testResolve(void)
 
 static void testCommunity(void)
 {
-    /* the rule over its inputs: a community translation, on a disc with a
-       game language, while the game is in English */
+    /* the rule over its inputs: a community translation on a disc without
+       a game language of its own whatever the language word holds, on a
+       disc with one while the game is in English */
     CHECK(ui_lang_text_resolve(UI_LANG_RU_BOBTTZ, 1, 2) == UI_LANG_RU_BOBTTZ,
           "Russian (bob-ttz) over the English European disc");
     CHECK(ui_lang_text_resolve(UI_LANG_RU_BOBTTZ, 1, 3) == -1, "not over the French game");
-    CHECK(ui_lang_text_resolve(UI_LANG_RU_BOBTTZ, 0, 2) == -1, "not on a disc without one");
+    CHECK(ui_lang_text_resolve(UI_LANG_RU_BOBTTZ, 0, 2) == UI_LANG_RU_BOBTTZ &&
+              ui_lang_text_resolve(UI_LANG_RU_BOBTTZ, 0, 0) == UI_LANG_RU_BOBTTZ &&
+              ui_lang_text_resolve(UI_LANG_RU_BOBTTZ, 0, 3) == UI_LANG_RU_BOBTTZ,
+          "on a disc without a game language: whatever its language word holds");
     CHECK(ui_lang_text_resolve(UI_LANG_RU_COBRA838, 1, 2) == UI_LANG_RU_COBRA838 &&
               ui_lang_text_resolve(UI_LANG_RU_COBRA838, 1, 4) == -1 &&
-              ui_lang_text_resolve(UI_LANG_RU_COBRA838, 0, 2) == -1,
-          "Russian (cobra838): over the English European disc only");
+              ui_lang_text_resolve(UI_LANG_RU_COBRA838, 0, 0) == UI_LANG_RU_COBRA838,
+          "Russian (cobra838): the English European disc and the other discs");
     CHECK(ui_lang_text_resolve(UI_LANG_PT_BR, 1, 2) == UI_LANG_PT_BR &&
               ui_lang_text_resolve(UI_LANG_PT_BR, 1, 6) == -1 &&
-              ui_lang_text_resolve(UI_LANG_PT_BR, 0, 2) == -1,
-          "Brazilian Portuguese: over the English European disc only");
-    CHECK(ui_lang_text_resolve(-1, 1, 2) == -1, "none chosen");
+              ui_lang_text_resolve(UI_LANG_PT_BR, 0, 0) == UI_LANG_PT_BR,
+          "Brazilian Portuguese: the English European disc and the other discs");
+    CHECK(ui_lang_text_resolve(-1, 1, 2) == -1 && ui_lang_text_resolve(-1, 0, 0) == -1,
+          "none chosen");
     for (int l = 0; l < UI_LANG_COMMUNITY_FIRST; l++) {
-        CHECK(ui_lang_text_resolve(l, 1, 2) == -1, "%s is not a community translation", kNames[l]);
+        CHECK(ui_lang_text_resolve(l, 1, 2) == -1 && ui_lang_text_resolve(l, 0, 0) == -1,
+              "%s is not a community translation", kNames[l]);
     }
-    CHECK(ui_lang_text_resolve(UI_LANG_TABLES, 1, 2) == -1, "out of range");
-    /* through the running disc: Auto follows it on the European disc only */
+    CHECK(ui_lang_text_resolve(UI_LANG_TABLES, 1, 2) == -1 &&
+              ui_lang_text_resolve(UI_LANG_TABLES, 0, 0) == -1,
+          "out of range");
+    /* through the running disc: Auto follows it on every disc */
     ico_region_select("pal");
     s_choice = -1;
     s_text = UI_LANG_RU_BOBTTZ;
@@ -534,19 +542,43 @@ static void testCommunity(void)
     NonLinearCameraMove = 5;
     CHECK(ui_settings_text_language() == -1 && ui_settings_resolve_language() == UI_LANG_IT,
           "the game in Italian: the disc's language, no translation");
-    NonLinearCameraMove = 2;
+    /* the other six discs: no game language of their own, so the one key
+       is in force there whatever the language word holds (0, as their boot
+       leaves it, or the European value a state could carry), Auto follows
+       it over the disc's own language, a chosen Menu language still wins,
+       and without one the disc's own language as before */
     static const char *const kOther[] = {"jpn", "kor", "cn", "ntsc", "aug6", "jun26"};
+    static const UiLang kOwn[] = {UI_LANG_JA, UI_LANG_KO, UI_LANG_ZH,
+                                  UI_LANG_EN, UI_LANG_EN, UI_LANG_EN};
     for (unsigned i = 0; i < sizeof(kOther) / sizeof(kOther[0]); i++) {
-        CHECK(ico_region_select(kOther[i]) == 0 && ui_settings_text_language() == -1 &&
-                  ui_settings_resolve_language() != UI_LANG_RU_BOBTTZ,
-              "%s: no translation in force", kOther[i]);
+        for (int t = UI_LANG_COMMUNITY_FIRST; t < UI_LANG_TABLES; t++) {
+            s_text = t;
+            s_choice = -1;
+            NonLinearCameraMove = 0;
+            CHECK(ico_region_select(kOther[i]) == 0 && ui_settings_text_language() == t &&
+                      ui_settings_resolve_language() == (UiLang)t,
+                  "%s: %s in force, Auto follows it", kOther[i], kNames[t]);
+            NonLinearCameraMove = 5;
+            CHECK(ui_settings_text_language() == t, "%s: %s whatever the language word", kOther[i],
+                  kNames[t]);
+            NonLinearCameraMove = 0;
+            s_choice = UI_LANG_DE;
+            CHECK(ui_settings_resolve_language() == UI_LANG_DE,
+                  "%s: a chosen Menu language wins over %s", kOther[i], kNames[t]);
+        }
+        s_text = -1;
+        s_choice = -1;
+        CHECK(ui_settings_text_language() == -1 && ui_settings_resolve_language() == kOwn[i],
+              "%s: none chosen, the disc's own language", kOther[i]);
     }
+    NonLinearCameraMove = 2;
     ico_region_select("pal");
     s_text = -1;
     CHECK(ui_settings_text_language() == -1 && ui_settings_resolve_language() == UI_LANG_EN,
           "none: the game's English");
-    /* the menu words: a community table over the English sheets, the five
-       sheets' own words otherwise */
+    /* the menu words: a community table over any sheet while one is set
+       (settings.c sets one only while a translation is in force), every
+       sheet's own words otherwise */
     for (int l = 0; l < UI_LANG_SHEET_COUNT; l++) {
         CHECK(ui_menu_words_language(l) == (UiLang)l, "sheet %d: its own words", l);
     }
@@ -554,32 +586,37 @@ static void testCommunity(void)
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_RU_BOBTTZ,
           "the English sheets: the translation's words");
     for (int l = 1; l < UI_LANG_SHEET_COUNT; l++) {
-        CHECK(ui_menu_words_language(l) == (UiLang)l, "sheet %d keeps its words", l);
+        CHECK(ui_menu_words_language(l) == UI_LANG_RU_BOBTTZ,
+              "sheet %d: the translation's words too", l);
     }
     CHECK(strcmp(ui_str_in(ui_menu_words_language(UI_LANG_EN), UI_STR_MT_NEW_GAME),
                  ui_strings_ru_bobttz[UI_STR_MT_NEW_GAME]) == 0,
           "the title's New Game in Russian");
     ui_set_menu_words_language(UI_LANG_RU_COBRA838);
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_RU_COBRA838 &&
-              ui_menu_words_language(UI_LANG_FR) == UI_LANG_FR &&
+              ui_menu_words_language(UI_SHEET_JA) == UI_LANG_RU_COBRA838 &&
               strcmp(ui_str_in(ui_menu_words_language(UI_LANG_EN), UI_STR_MT_NEW_GAME),
                      ui_strings_ru_cobra838[UI_STR_MT_NEW_GAME]) == 0,
-          "Russian (cobra838): his words over the English sheets only");
+          "Russian (cobra838): his words over the English and Japanese sheets");
     ui_set_menu_words_language(UI_LANG_PT_BR);
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_PT_BR &&
-              ui_menu_words_language(UI_LANG_ES) == UI_LANG_ES &&
+              ui_menu_words_language(UI_SHEET_KO) == UI_LANG_PT_BR &&
               strcmp(ui_str_in(ui_menu_words_language(UI_LANG_EN), UI_STR_MT_NEW_GAME),
                      "Novo Jogo") == 0,
-          "Brazilian Portuguese: his words over the English sheets only");
+          "Brazilian Portuguese: his words over the English and Korean sheets");
     /* the Menu language over a translation (settings.c sets it): any table */
     ui_set_menu_words_language(UI_LANG_DE);
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_DE &&
-              ui_menu_words_language(UI_LANG_FR) == UI_LANG_FR,
-          "German words over the English sheets only");
+              ui_menu_words_language(UI_SHEET_ZH) == UI_LANG_DE,
+          "German words over the English and Chinese sheets");
     ui_set_menu_words_language(UI_LANG_TABLES);
-    CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_EN, "out of range: none");
+    CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_EN &&
+              ui_menu_words_language(UI_SHEET_JA) == (UiLang)UI_SHEET_JA,
+          "out of range: none");
     ui_set_menu_words_language(-1);
-    CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_EN, "none: English");
+    CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_EN &&
+              ui_menu_words_language(UI_SHEET_KO) == (UiLang)UI_SHEET_KO,
+          "none: every sheet's own words");
 }
 
 static void testBreaks(void)

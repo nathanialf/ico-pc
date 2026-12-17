@@ -57,6 +57,7 @@
 #include "settings_wrap.h"       /* a note's lines */
 #include "settings_step.h"       /* held Left/Right, L1/R1 */
 #include "settings_audio.h"      /* the Audio page's gain rows */
+#include "settings_language.h"   /* the Language row on every disc */
 #include "sim_keys.h"            /* a loaded state's keys (reapply after a load) */
 #include "touch_edit_ui.h"       /* the Edit layout page */
 #include "variants.h"            /* the game variants rows (Gameplay and its pages) */
@@ -1271,35 +1272,6 @@ static const char *onOff(int v)
     return ui_str(v ? UI_STR_ON : UI_STR_OFF);
 }
 
-/* The game's own language (NonLinearCameraMove, 2..6), -1 on a disc that
-   has none (port/core/region.h has_game_language: the Japanese and
-   Korean ones) */
-static int gameLanguage(void)
-{
-    if (ico_region_cur()->has_game_language) {
-        return NonLinearCameraMove;
-    }
-    return -1;
-}
-
-static void setGameLanguage(int game)
-{
-    if (ico_region_cur()->has_game_language) {
-        NonLinearCameraMove = game;
-    }
-}
-
-/* a UiLang's own name (the Menu language row, the Language row's community
-   entries) */
-static const char *menuLanguageName(int lang)
-{
-    static const int ids[UI_LANG_TABLES] = {
-        UI_STR_LANG_EN,        UI_STR_LANG_FR,          UI_STR_LANG_DE,   UI_STR_LANG_IT,
-        UI_STR_LANG_ES,        UI_STR_LANG_JA,          UI_STR_LANG_KO,   UI_STR_LANG_ZH,
-        UI_STR_LANG_RU_BOBTTZ, UI_STR_LANG_RU_COBRA838, UI_STR_LANG_PT_BR};
-    return ui_str((UiStrId)ids[lang >= 0 && lang < UI_LANG_TABLES ? lang : 0]);
-}
-
 static int s_loggedWordsLang = -2; /* the menu words' language last logged */
 
 void ui_settings_apply_language(void)
@@ -1313,13 +1285,14 @@ void ui_settings_apply_language(void)
        language's (the European disc's five sheets), whatever language the
        port's text is in */
     const int sheet = ico_region_cur()->menu_sheet;
-    ui_set_sheet_language(sheet >= 0            ? sheet
-                          : gameLanguage() >= 0 ? (int)ui_lang_from_game(gameLanguage())
-                                                : (int)UI_LANG_EN);
-    /* while a community translation is in force (ui_lang.h
-       ui_settings_text_language) the game's menu words over the English
-       sheets are the Menu language's, as the port's rows beside them (Auto:
-       the translation itself); a disc language keeps the sheets' own words */
+    ui_set_sheet_language(sheet >= 0                 ? sheet
+                          : ui__game_language() >= 0 ? (int)ui_lang_from_game(ui__game_language())
+                                                     : (int)UI_LANG_EN);
+    /* while a community translation is in force on any disc (ui_lang.h
+       ui_settings_text_language) the game's menu words over the sheets are
+       the Menu language's, as the port's rows beside them (Auto: the
+       translation itself; menu_text.c picks the sheets they replace); a
+       disc language keeps the sheets' own words */
     const int wordsLang = ui_settings_text_language() >= 0 ? (int)ui_get_language() : -1;
     if (wordsLang != s_loggedWordsLang) {
         fprintf(stderr, "settings: the game's menu words in %s (%s)\n",
@@ -1345,14 +1318,14 @@ int ui_settings_reapply_after_state_load(const char *saved_keys)
         applyHoldType();
         changed |= UI_REAPPLY_HOLD_TYPE;
     }
-    if (gameLanguage() >= 0 && gameLanguage() != ico_boot_language()) {
+    if (ui__game_language() >= 0 && ui__game_language() != ico_boot_language()) {
         /* the Language row's way: the game's text and subtitles follow at
            their next load, the port's words at once */
         fprintf(stderr,
                 "settings: after the load the game's language is this run's %d again (the "
                 "state had %d)\n",
-                ico_boot_language(), gameLanguage());
-        setGameLanguage(ico_boot_language());
+                ico_boot_language(), ui__game_language());
+        ui__set_game_language(ico_boot_language());
         ui_settings_apply_language();
         changed |= UI_REAPPLY_LANGUAGE;
     }
@@ -1370,49 +1343,6 @@ int ui_settings_reapply_after_state_load(const char *saved_keys)
         changed |= UI_REAPPLY_DEBUG_MENU;
     }
     return changed;
-}
-
-static const char *languageName(int game)
-{
-    static const int ids[5] = {UI_STR_LANG_EN, UI_STR_LANG_FR, UI_STR_LANG_DE, UI_STR_LANG_IT,
-                               UI_STR_LANG_ES};
-    int i = game - ICO_GAME_LANGUAGE_ENGLISH;
-    return ui_str((UiStrId)ids[i >= 0 && i < 5 ? i : 0]);
-}
-
-/* The Language row's entries: the game's five (0..4, NonLinearCameraMove 2..6
-   as the boot's step 102 stores it), then the community translations (5..,
-   UI_LANG_COMMUNITY_FIRST on: English disc data, [game] text_language) */
-#define LANGUAGE_ENTRIES (5 + UI_LANG_COMMUNITY_COUNT)
-
-static int languageEntry(void)
-{
-    const int text = ui_settings_text_language();
-    if (text >= 0) {
-        return 5 + text - UI_LANG_COMMUNITY_FIRST;
-    }
-    const int i = gameLanguage() - ICO_GAME_LANGUAGE_ENGLISH;
-    return i < 0 || i > 4 ? 0 : i;
-}
-
-static const char *languageEntryName(int entry)
-{
-    return entry >= 5 ? menuLanguageName(UI_LANG_COMMUNITY_FIRST + entry - 5)
-                      : languageName(ICO_GAME_LANGUAGE_ENGLISH + entry);
-}
-
-/* the game's language and [game] text_language for entry (a community
-   entry keeps the English disc data: the subtitle files, the menu sheets,
-   the saves' language byte) */
-static void setLanguageEntry(int entry)
-{
-    const int text = entry >= 5 ? UI_LANG_COMMUNITY_FIRST + entry - 5 : -1;
-    setGameLanguage(ICO_GAME_LANGUAGE_ENGLISH + (entry >= 5 ? 0 : entry));
-    ico_opt_set_text_language(text);
-    ico_config_set_string("game.text_language", ico_opt_text_language_name(text));
-    fprintf(stderr, "settings: Language %s (game language %d, [game] text_language \"%s\")\n",
-            entry >= 5 ? ico_opt_ui_language_name(text) : ico_opt_ui_language_name(entry),
-            gameLanguage(), ico_opt_text_language_name(text));
 }
 
 /* the game's brightness step as gsb_controlBrightness clamps it */
@@ -2101,10 +2031,10 @@ static const char *rawValue(int opt, char *buf, unsigned size)
     case UI_OPT_SECOND_CARD:
         return onOff(ico_opt_second_memory_card());
     case UI_OPT_LANGUAGE:
-        return languageEntryName(languageEntry());
+        return ui__language_value();
     case UI_OPT_MENU_LANGUAGE: {
         const int pref = ico_opt_ui_language();
-        return pref < 0 ? ui_str(UI_STR_VAL_AUTO) : menuLanguageName(pref);
+        return pref < 0 ? ui_str(UI_STR_VAL_AUTO) : ui__menu_language_name(pref);
     }
     case UI_OPT_DISC: {
         static const UiStrId kDisc[ICO_REGION_COUNT] = {
@@ -2313,10 +2243,6 @@ static int optShown(int opt, int link)
     }
     if (opt == UI_OPT_DISC) {
         return discRowShown(); /* two or more discs' game data */
-    }
-    if (opt == UI_OPT_LANGUAGE) {
-        /* the game's own language: the European disc's five */
-        return ico_region_cur()->has_game_language;
     }
     if (opt == UI_OPT_VIDEO_MODE || opt == UI_OPT_MODEL_PACK) {
         /* both change only from the title (onTitle): the video mode is
@@ -2844,23 +2770,11 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         ico_config_set_bool("gameplay.second_memory_card", ico_opt_second_memory_card());
         s_dirtyConfig = 1;
         break;
-    case UI_OPT_LANGUAGE: {
-        /* as kanbanBoot.c step 102 stores it; the game's text and subtitles
-           follow at their next load, the port's strings at once while the
-           menu language is Auto; a community entry's menu words and
-           subtitles at once (it draws them over the English data) */
-        if (gameLanguage() < 0) {
-            break; /* no language of the game's own (the row is hidden) */
-        }
-        const int i = gameLanguage() - ICO_GAME_LANGUAGE_ENGLISH;
-        setLanguageEntry(ui_settings_text_language() < 0 && (i < 0 || i > 4)
-                             ? 0
-                             : stepIndex(languageEntry(), LANGUAGE_ENTRIES, dir));
+    case UI_OPT_LANGUAGE:
+        ui__language_step(dir); /* settings_language.c, every disc */
         ui_settings_apply_language();
-        ico_sysconf_set_language(ico_game_to_scf_language(gameLanguage()));
         s_dirtyConfig = 1;
         break;
-    }
     case UI_OPT_DISC: {
         /* [game] disc, read at the next start (main_host.c mount_game_data):
            the next disc whose game data is there (discRowShown), wrapping */

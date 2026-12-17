@@ -4371,10 +4371,11 @@ static void testOtherDisc(const char *slug)
           "Circle confirms, Triangle and Cross go back on the port's pages");
     CHECK(ico_photo_save_button() == 0x20 && ico_photo_back_button() == 0x40,
           "photo mode: Circle saves, Cross leaves");
-    CHECK(!ui_settings_opt_shown(UI_OPT_CIRCLE_BACK) && !ui_settings_opt_shown(UI_OPT_LANGUAGE) &&
+    CHECK(!ui_settings_opt_shown(UI_OPT_CIRCLE_BACK) && ui_settings_opt_shown(UI_OPT_LANGUAGE) &&
               !ui_settings_opt_shown(UI_OPT_VIDEO_MODE) &&
               ui_settings_opt_shown(UI_OPT_MENU_LANGUAGE),
-          "no Circle goes back, game language or 50 Hz row; the Menu language row");
+          "no Circle goes back or 50 Hz row; the Language row (the disc's language and the "
+          "translations) and the Menu language row");
     ico_opt_set_ui_language(-1);
     CHECK(ui_settings_resolve_language() == ri->ui_lang_default,
           "Auto: the disc's language on the disc (%d)", ui_settings_resolve_language());

@@ -24,6 +24,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_kb2.h`, `settings_kb2.c` | Remap controls with Keyboard for player 2 on: the Player row and Yorda's keys ([Remap controls](#remap-controls)) |
 | `port/ui/settings_remap.h`, `settings_remap.c` | Remap controls' capture (`ui_remap_capture_start`, `ui_remap_capture_step`) and its rows' texts (a target's name, a device's sources) |
 | `port/ui/settings_wrap.h`, `settings_wrap.c` | a menu note broken into lines (`ui__settings_wrap_text`: notes, popups, status lines) |
+| `port/ui/settings_language.h`, `settings_language.c` | Main > Language on every disc: its entries (the game's five or the disc's own language, then the community translations), value and step; the language names the Menu language row shares ([Community translations](#community-translations)) |
 | `port/ui/settings_step.h`, `settings_step.c` | holding Left or Right on the value rows (the tracker and the rows that repeat), L1/R1 on the Picture colour rows, the colour rows' field and step |
 | `port/ui/settings_audio.h`, `settings_audio.c` | the Audio page's gain rows (Music, Effects, Voice volume): each row's `[audio]` key and its category in the gains (`port/audio/mix_gain.h`) |
 | `port/ui/settings_variants.h`, `settings_variants.c` | the game variants rows' helpers: which options they are, their value text, the disc's note and whether a row shows on the disc ([Gameplay > Chains and Cutscenes](#gameplay--chains-and-cutscenes)) |
@@ -632,7 +633,8 @@ language is `NonLinearCameraMove`, 2..6 after the boot on the European disc (Eng
 German, Italian, Spanish), mapped by `ui_lang_from_game`; the Language row changes it, so the
 menus follow at once while the menu language is Auto, and writes `[game] language`
 (`port/config/sysconf.h` (`ico_sysconf_set_language`)). The Japanese disc has no game language:
-the row is not shown there and the port never writes the word (`gameLanguage` is -1); `Main` sets it
+the row lists the disc's own language and the community translations there and the port never
+writes the word (`ui__game_language` is -1, `port/ui/settings_language.c`); `Main` sets it
 from `ico_boot_language`, which gives 0 on that disc (`port/config/sysconf.c`), so it stays 0.
 
 The menu language, `[ui] language` (`auto`, `en`, `fr`, `de`, `it`, `es`, `ja`, `ko`, `zh`,
@@ -755,22 +757,34 @@ every table. The tests that hold every table to a word of its own (the notes' fi
 walk every table and its subtitles.
 
 The Menu language row offers the community translations after the eight (`[ui] language`
-`ru-bobttz`, `ru-cobra838`, `pt-br`), and its Auto resolves to the one in force (`port/ui/ui_lang.h`
-(`ui_settings_text_language`): the Language row's community entry, `[game] text_language`, on the
-European disc with the game in English). Two languages are then apart: the Language row's
-translation (the subtitles, the game data stays English) and the Menu language (every menu word).
+`ru-bobttz`, `ru-cobra838`, `pt-br`), and its Auto resolves to the one in force on any disc, before
+the disc's own language (`port/ui/ui_lang.h` (`ui_settings_text_language`): the Language row's
+community entry, `[game] text_language`; in force on the six discs without a game language of
+their own whenever set, whatever their language word holds, and on the European disc with the
+game in English). The Language row shows on every disc (`port/ui/settings_language.c`): on the
+European disc the game's five languages then the three translations; on the others the disc's own
+language, named in its own words as the Menu language row names it (English, 日本語, 한국어,
+繁體中文), then the three translations. There a step writes `[game] text_language` only, never the
+game's language word or `[game] language`; one key for every disc, so a translation chosen on one
+disc is in force on the others too. Two languages are then apart: the Language row's
+translation (the subtitles, the game data stays the disc's) and the Menu language (every menu word).
 While a translation is in force `ui_settings_apply_language` sets the menu words' language to the
 Menu language (`ui_set_menu_words_language(ui_get_language())`; Auto is the translation itself),
-so the game's menu words over the English sheets (New Game, Continue, the save tiles' words) are
+so the game's menu words over the sheets (New Game, Continue, the save tiles' words) are
 that language's `UI_STR_MT_*` strings, as the port's rows beside them are, with the English
 sheet's geometry: an item's strip carries its string language (`textLang`) apart from its sheet
 language (`lang`, which picks the em, width, anchor and halo), is hashed with `textLang` when the
 two differ so the five sheets' own strips stay byte for byte, and its draw key is made from the
 words it draws (`port/ui/menu_font.c` (`rasterItem`, `itemStrip`, `ui_menu_word_draw`); cobra838's
-fix on PR 180). With no translation in force a disc language keeps the sheets' own words whatever
-the Menu language. The log names each change: `settings: the game's menu words in <lang> (...)`.
+fix on PR 180). `ui_menu_words_language` gives the words' language over any sheet language while
+one is set; which discs' sheets get the words at all is `port/ui/menu_text.c`'s
+(`ui_menu_text_applies`: today the European disc's table alone, so the other discs' sheets keep
+their own lettering). With no translation in force a disc language keeps the sheets' own words
+whatever the Menu language. The log names each change: `settings: the game's menu words in <lang> (...)`.
 Ctests `subtitles_ru`, `subtitles_ru_cobra838` (`testMenuWordsApart`: Language his Russian, Menu
-language English or German), `subtitles_pt_br`, `strings_complete`. Its subtitles are drawn by `port/ui/subtitle_text.c`
+language English or German), `subtitles_pt_br` (each with a run per other disc,
+`_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`: the row, the key, the subtitles' words),
+`strings_complete`. Its subtitles are drawn by `port/ui/subtitle_text.c`
 ([GAME_FEATURES.md](GAME_FEATURES.md#community-translations)).
 
 ## Text: the font and the sheet look
@@ -2115,8 +2129,8 @@ and its menu sheets are Traditional Chinese, so its Menu language starts on Chin
 numbers until measured); `ui_cn`, `settings_cn` and the other `_cn` rows run its numbers. The
 North American disc, the August 2001 preview and the June 2001 demo (`region_ntsc.c`, `region_aug6.c`,
 `region_jun26.c`) are PAL's text with their own lines: Cross confirms and Triangle goes back as on
-the European disc, 60 Hz only and no game language (so the Video mode, Language rows are not shown and
-the Menu language starts on English), with the English sheets' look the European one. Their layout, row
+the European disc, 60 Hz only and no game language (so the Video mode row is not shown, the Language row lists
+English and the community translations, and the Menu language starts on English), with the English sheets' look the European one. Their layout, row
 and stage numbers are their own, read from their rows, and none of the three has been run in the
 port yet. The Model viewer's model ids (`mv_id_column`) are PAL's on these three until their
 modelData columns are derived (`tools/gen_mv_region.py` aligns whole rows, and these discs' rows carry
@@ -2138,9 +2152,11 @@ two path strings PAL's do not). On the Japanese disc:
   gamepad's right face button (Circle) confirms and the bottom one (Cross) goes back, as on a
   Japanese PS2. The recorded pad scripts hold buttons, not meanings (`port/input/pad_script.h`).
   [DIVERGENCES.md](DIVERGENCES.md) GL-11 records the convention.
-- **Rows.** The Circle goes back row, the 50 Hz Video mode row and the game's Language row are not
-  shown (`lt_ext_has_circle_back`, `has_50hz_row`, `has_game_language`); the Menu language row is
-  shown on every disc (`port/ui/settings.c` (`optShown`, `ui_settings_opt_shown`)). On the 2001
+- **Rows.** The Circle goes back row and the 50 Hz Video mode row are not shown
+  (`lt_ext_has_circle_back`, `has_50hz_row`); the Language row lists the disc's own language and
+  the community translations instead of the game's five (`has_game_language`,
+  `port/ui/settings_language.c`); the Menu language row is shown on every disc (`port/ui/settings.c`
+  (`optShown`, `ui_settings_opt_shown`)). On the 2001
   discs Film effect is not shown either (`has_film_effect`; Players and Hold type are, Hold type
   starting on the disc's own B), and on
   the June 2001 demo Extras > Credits (`credits_staff_packs`) and Extras > Unused content (no row:

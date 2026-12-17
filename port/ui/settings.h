@@ -894,7 +894,8 @@ typedef enum UiSettingsOpt {
     UI_OPT_ACH_POPUPS,  /* [game] achievements, On/Off: the achievement pop-ups, on the
                               Achievements page before Back */
     /* Main */
-    UI_OPT_LANGUAGE,      /* the game's own language (the European disc only) */
+    UI_OPT_LANGUAGE,      /* the game's language (the European disc) or the disc's own,
+                             then the community translations (settings_language.h) */
     UI_OPT_MENU_LANGUAGE, /* [ui] language: the port's text, Auto or a UiLang */
     UI_OPT_DISC,          /* [game] disc: the disc the next start plays; shown only with both
                              discs' game data (ui_settings_set_disc_handler) */
