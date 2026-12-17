@@ -3212,7 +3212,9 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
     switch (id) {
     case UI_PAGE_MAIN:
         addVersion(pg);
-        addNote(pg, UI_OPT_LANGUAGE, UI_STR_LANGUAGE_NOTE);
+        if (ico_region_cur()->has_game_language) { /* elsewhere a step applies at once */
+            addNote(pg, UI_OPT_LANGUAGE, UI_STR_LANGUAGE_NOTE);
+        }
         addNote(pg, UI_OPT_MENU_LANGUAGE, UI_STR_MENU_LANGUAGE_NOTE);
         addNote(pg, UI_OPT_DISC, UI_STR_DISC_NOTE);
         addNote(pg, UI_OPT_REPORT_PICTURE, UI_STR_REPORT_PICTURE_NOTE);

@@ -238,6 +238,11 @@ static void checkTitleRows(const Expect *e)
                   strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), want) == 0,
               "%s title: Language %d, %s, want %s", e->slug, ui_settings_opt_shown(UI_OPT_LANGUAGE),
               ui_settings_value_text(UI_OPT_LANGUAGE), want);
+        /* its "at the next load" note on the European disc alone: on the
+           others a step changes only the translation, at once */
+        CHECK((ui_settings_note_row_of(UI_PAGE_MAIN, UI_OPT_LANGUAGE) >= 0) == e->language,
+              "%s title: the Language note %d, want %d", e->slug,
+              ui_settings_note_row_of(UI_PAGE_MAIN, UI_OPT_LANGUAGE), e->language);
     }
     CHECK(ui_settings_opt_shown(UI_OPT_CIRCLE_BACK) == e->circleBack,
           "%s title: Circle goes back %d, want %d", e->slug,
