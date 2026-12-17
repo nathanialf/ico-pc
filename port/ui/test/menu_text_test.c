@@ -289,7 +289,7 @@ static const int kAbsentEnglish[] = {
     UI_STR_MT_DIGIT_1,       UI_STR_MT_DIGIT_2,       UI_STR_MT_DIGIT_3,
     UI_STR_MT_DIGIT_4,       UI_STR_MT_HOLD_TYPE,     UI_STR_MT_VAL_A,
     UI_STR_MT_VAL_B,         UI_STR_MT_PLAYERS,       UI_STR_MT_PLAYERS_1,
-    UI_STR_MT_PLAYERS_2};
+    UI_STR_MT_PLAYERS_2,     UI_STR_MT_SLOT_1,        UI_STR_MT_SLOT_2};
 /* and the June 2001 demo's too: its sheets ask for 400KB */
 static const int kAbsentJun26[] = {UI_STR_MT_NEED_START, UI_STR_MT_NO_SPACE_START,
                                    UI_STR_MT_NEED_360};
@@ -352,19 +352,40 @@ static void testDiscTables(void)
                                 r->sy + r->h <= r->sh),
                   "%s row %d: the sprite inside its strip (%d,%d in %dx%d)", ri->slug, r->row,
                   r->sx, r->sy, r->sw, r->sh);
-            CHECK(fabsf(r->dx) < (float)(r->sw ? r->sw : r->w) &&
-                      fabsf(r->dy) < (float)(r->sw ? r->sh : r->h),
-                  "%s row %d: the lettering moved by %g, %g", ri->slug, r->row, r->dx, r->dy);
             if (r->item >= 0 && r->item < ui_menu_text_item_count) {
+                /* the moved lettering's anchor (its left edge, centre or
+                   right edge by the alignment, within the 2 texels a side
+                   bearing reaches past an edge; the first line's middle)
+                   inside the rectangle or strip: dx, dy bring a word from
+                   anywhere in the wider European rectangle */
+                const UiMenuTextItem *eu = &ui_menu_text_items[r->item];
+                const float ax = eu->x[UI_LANG_EN] + r->dx, ay = eu->y[UI_LANG_EN] + r->dy;
+                CHECK(ax >= -2.0f && ax <= (float)(r->sw ? r->sw : r->w) + 2.0f && ay >= 0.0f &&
+                          ay <= (float)(r->sw ? r->sh : r->h),
+                      "%s row %d: the lettering moved by %g, %g to %g, %g, outside", ri->slug,
+                      r->row, r->dx, r->dy, ax, ay);
                 used[r->item]++;
-                CHECK(!absentOn(d->region, ui_menu_text_items[r->item].str),
-                      "%s row %d: item %d is on the disc's absent list", ri->slug, r->row, r->item);
             }
         }
+        /* a word can be on several European items (one a sheet): the absent
+           list names the words with an item no row of this disc reaches, and
+           every item not reached has its word on it */
         for (int i = 0; i < ui_menu_text_item_count; i++) {
             CHECK(used[i] > 0 || absentOn(d->region, ui_menu_text_items[i].str),
                   "%s: European item %d (string %d) neither reached nor on the absent list",
                   ri->slug, i, ui_menu_text_items[i].str);
+        }
+        for (int str = 0; str < UI_STR_COUNT; str++) {
+            if (!absentOn(d->region, str)) {
+                continue;
+            }
+            int missing = 0;
+            for (int i = 0; i < ui_menu_text_item_count; i++) {
+                missing += ui_menu_text_items[i].str == str && used[i] == 0;
+            }
+            CHECK(missing > 0,
+                  "%s: string %d is on the absent list and every item of it is reached", ri->slug,
+                  str);
         }
 
         /* the lookup with the disc selected, over its rows' rectangles */

@@ -41,6 +41,10 @@
  *   140, 141   SLOT 1 / SLOT 2 of the file screens' current slot: the
  *              white box is part of the sprite (title.tm2), words drawn
  *              over it would lose it
+ *   151, 152   SLOT 1 / SLOT 2 of the slot screen (mc04.tm2, no box): the
+ *              European words ("MEMORY CARD slot 1") would fit the 80
+ *              texels only at 0.44 of their size, a translation's smaller
+ *              still
  *   175        "This file will be loaded. Is this okay?" (no European row)
  *   101 .. 139 the save preview's locations the European sheets leave blank
  *              (Altar, Spiral Stairs, Warehouse, ...)
@@ -174,8 +178,8 @@ const UiMenuTextDiscRow ui_menu_text_rows_ntsc[] = {
     {147, 68, 160, 0, 64, 20, 0, 0, 0, 0, 2.0f, 1.0f}, /* BACK (European 183) 0.40 */
     {149, 69, 0, 109, 192, 15, 0, 0, 384, 15, 0.5f, -14.0f}, /* SELECT_SLOT (European 185) -0.04 */
     {150, 69, 0, 125, 192, 15, 192, 0, 384, 15, 0.5f, -14.0f}, /* SELECT_SLOT (European 185) -0.04 */
-    {151, 65, 24, 75, 80, 15, 0, 0, 0, 0, -109.5f, 0.5f}, /* SLOT_1 (European 186) 0.09 */
-    {152, 66, 152, 75, 80, 15, 0, 0, 0, 0, -109.5f, 0.5f}, /* SLOT_2 (European 187) 0.09 */
+    /* row 151 (SLOT_1) left out: the sheet says "SLOT 1 (80 texels: the European words fit at 0.44 of their size)" */
+    /* row 152 (SLOT_2) left out: the sheet says "SLOT 2 (80 texels: the European words fit at 0.44 of their size)" */
     {156, 67, 192, 140, 64, 20, 0, 0, 0, 0, 10.0f, 1.0f}, /* OK (European 191) 0.16 */
     {158, 68, 160, 0, 64, 20, 0, 0, 0, 0, 2.0f, 1.0f}, /* BACK (European 193) 0.40 */
     {160, 70, 0, 170, 192, 15, 0, 0, 384, 15, -1.0f, 1.0f}, /* SELECT_LOAD (European 195) 0.46 */
@@ -377,8 +381,8 @@ const UiMenuTextDiscRow ui_menu_text_rows_aug6[] = {
     {147, 68, 160, 0, 64, 20, 0, 0, 0, 0, 2.0f, 1.0f}, /* BACK (European 183) 0.40, USA 1.00 */
     {149, 69, 0, 109, 192, 15, 0, 0, 384, 15, 0.5f, -13.5f}, /* SELECT_SLOT (European 185) 0.08, USA 0.14 */
     {150, 69, 0, 125, 192, 15, 192, 0, 384, 15, 0.5f, -13.5f}, /* SELECT_SLOT (European 185) 0.08, USA 0.14 */
-    {151, 65, 24, 75, 80, 15, 0, 0, 0, 0, -109.5f, 0.5f}, /* SLOT_1 (European 186) 0.08, USA 0.99 */
-    {152, 66, 152, 75, 80, 15, 0, 0, 0, 0, -109.5f, 0.5f}, /* SLOT_2 (European 187) 0.09, USA 0.99 */
+    /* row 151 (SLOT_1) left out: the sheet says "SLOT 1 (80 texels: the European words fit at 0.44 of their size)" */
+    /* row 152 (SLOT_2) left out: the sheet says "SLOT 2 (80 texels: the European words fit at 0.44 of their size)" */
     {156, 67, 192, 140, 64, 20, 0, 0, 0, 0, 10.0f, 1.0f}, /* OK (European 191) 0.16, USA 1.00 */
     {158, 68, 160, 0, 64, 20, 0, 0, 0, 0, 2.0f, 1.0f}, /* BACK (European 193) 0.40, USA 1.00 */
     {160, 70, 0, 170, 192, 15, 0, 0, 384, 15, -1.0f, 1.0f}, /* SELECT_LOAD (European 195) 0.46, USA 0.98 */
@@ -580,8 +584,8 @@ const UiMenuTextDiscRow ui_menu_text_rows_jun26[] = {
     {147, 68, 160, 0, 64, 20, 0, 0, 0, 0, 2.0f, 1.0f}, /* BACK (European 183) 0.40, USA 1.00 */
     {149, 69, 0, 109, 192, 15, 0, 0, 384, 15, 0.5f, -13.5f}, /* SELECT_SLOT (European 185) 0.08, USA 0.14 */
     {150, 69, 0, 125, 192, 15, 192, 0, 384, 15, 0.5f, -13.5f}, /* SELECT_SLOT (European 185) 0.08, USA 0.14 */
-    {151, 65, 24, 75, 80, 15, 0, 0, 0, 0, -109.5f, 0.5f}, /* SLOT_1 (European 186) 0.08, USA 0.98 */
-    {152, 66, 152, 75, 80, 15, 0, 0, 0, 0, -109.5f, 0.5f}, /* SLOT_2 (European 187) 0.09, USA 0.98 */
+    /* row 151 (SLOT_1) left out: the sheet says "SLOT 1 (80 texels: the European words fit at 0.44 of their size)" */
+    /* row 152 (SLOT_2) left out: the sheet says "SLOT 2 (80 texels: the European words fit at 0.44 of their size)" */
     {156, 67, 192, 140, 64, 20, 0, 0, 0, 0, 10.0f, 1.5f}, /* OK (European 191) 0.17, USA 0.92 */
     {158, 68, 160, 0, 64, 20, 0, 0, 0, 0, 2.0f, 1.0f}, /* BACK (European 193) 0.40, USA 1.00 */
     {160, 70, 0, 170, 192, 15, 0, 0, 384, 15, -1.0f, 1.0f}, /* SELECT_LOAD (European 195) 0.46, USA 0.98 */

@@ -1065,7 +1065,9 @@ tables with the discs (`check`). Each pair was checked by eye. Left out: the Eur
 discs have no screen for (the language and 50/60 Hz screens, Film effect and its values 0 to 4,
 Hold type, A and B, Players, 1 and 2), the rows with no European words (Please wait, the copyright
 lines, "This file will be loaded. Is this okay?", the save preview's place names the European
-sheets leave blank), the boxed SLOT 1 and SLOT 2 of the file screens (the box is in the sprite),
+sheets leave blank), the boxed SLOT 1 and SLOT 2 of the file screens (the box is in the sprite), the slot screen's
+SLOT 1 and SLOT 2 (80 texels, where the European "MEMORY CARD slot 1" fits only at 0.44 of its
+size),
 and on the June 2001 demo the free space prompts, whose sheets ask for 400KB where the European
 words (and the translations) say 360KB. The next tables (the Japanese, Korean and Asian discs) are
 added to `ui_menu_text_discs` the same way, with `lettering` `UI_LANG_EN` (the European English
