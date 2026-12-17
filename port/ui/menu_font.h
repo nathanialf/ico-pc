@@ -138,8 +138,11 @@ void ui_draw_menu_text_rim(float x, float y, float size, const uint8_t rgba[4], 
 int ui_menu_text_set_title(int on);
 
 /* A game row's words where its sprite would be: it the row's item, lang
-   its sheet language (ui_sheet_language: one of the European disc's
-   UiLangs, the item table's columns; any other value draws English), box and uv the sprite's rectangle (x, y, w, h:
+   its sheet language (ui_sheet_language): the ink's (kSheetInk[lang], as
+   the port's rows over that sheet) and the item's geometry column (one of
+   the European disc's UiLangs; any other value, UI_SHEET_JA, UI_SHEET_KO,
+   UI_SHEET_ZH, takes the English column, which another disc's item holds
+   in all five: menu_text.h ui_menu_text_item_of), box and uv the sprite's rectangle (x, y, w, h:
    1/16 pixel and 1/16 field line from the screen centre) and texel
    rectangle (1/16 texel) as the caller hands them to
    gif_SpriteSensitiveOffset, rgba the sprite colour.  glow != 0: the glow

@@ -250,14 +250,10 @@ static void testLanguageRowOther(void)
               slug);
         CHECK(strcmp(ui_str(UI_STR_SETTINGS), ui_strings_ru_cobra838[UI_STR_SETTINGS]) == 0,
               "%s: the Options menu in Russian (cobra838)", slug);
-        /* the USA disc's and the 2001 discs' menu words in the translation
-           (their tables, menu_text_discs.c); the Japanese, Korean and Asian
-           discs have none yet: their sheets' words stay on screen */
-        const int ownTable = ico_region == ICO_REGION_NTSC || ico_region == ICO_REGION_AUG6 ||
-                             ico_region == ICO_REGION_JUN26;
-        CHECK(ui_menu_text_applies() == ownTable && (ui_menu_text_disc() != NULL) == ownTable,
-              "%s: the menu words %s", slug,
-              ownTable ? "from the disc's table" : "of the disc's sheets");
+        /* the disc's menu words in the translation (its table,
+           menu_text_discs.c: every disc but the European has one) */
+        CHECK(ui_menu_text_applies() && ui_menu_text_disc() != NULL,
+              "%s: the menu words from the disc's table", slug);
         /* a Menu language of the player's own wins, the menu words too */
         ico_opt_set_ui_language(UI_LANG_DE);
         ui_settings_apply_language();

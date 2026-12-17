@@ -19,16 +19,19 @@
  * their texels.
  *
  * Other discs (menu_text_discs.c, UiMenuTextDisc): the USA disc, the
- * August 2001 preview and the June 2001 demo draw the same screens from
- * their own English sheets (the Tex_menu01 ones), other rows and other
- * rectangles.  A table per disc names, for each such row, the European
- * item it shows (its words), the disc's rectangle and where the item's
- * English lettering moves to in it.  These rows are lettered only while a
- * community translation is in force (strings.h ui_menu_words_in_force):
- * the translation's words in the European English sheets' look (their own
- * ink is not measured); with none they keep the disc's texels.  The
- * Japanese, Korean and Asian discs have no table yet: their menu words
- * keep their texels.
+ * August 2001 preview, the June 2001 demo and the Japanese, Korean and
+ * Asian discs draw the same screens from sheets of their own (the
+ * Tex_menu01 ones: English, Japanese, Korean, Chinese), other rows and
+ * other rectangles.  A table per disc names, for each such row, the
+ * European item it shows (its words), the disc's rectangle and where the
+ * item's English lettering moves to in it.  These rows are lettered only
+ * while a community translation is in force (strings.h
+ * ui_menu_words_in_force): the translation's words with the European
+ * English sheet's geometry (the table's lettering column, not the kana or
+ * hangul sheets' menu_font.c sheetGeo), in the running sheet language's
+ * ink as the port's own rows over the disc's sheets are
+ * (ui_sheet_language: kSheetInk[UI_SHEET_JA] on the Japanese disc, the
+ * English one on the USA disc); with none they keep the disc's texels.
  */
 #ifndef PORT_UI_MENU_TEXT_H
 #define PORT_UI_MENU_TEXT_H
@@ -85,13 +88,16 @@ typedef struct UiMenuTextRow {
 typedef struct UiMenuTextDiscRow {
     short row;            /* the disc's texProperty index */
     short item;           /* into ui_menu_text_items: the words, ink, alignment and the
-                             English lettering (the item's UI_LANG_EN geometry) */
+                             lettering (the item's geometry in the table's lettering) */
     short u, v, w, h;     /* the sprite's texel rectangle on the disc's sheet */
     short sx, sy, sw, sh; /* sw > 0: one sentence over several sprites, lettered once
                              in a sw x sh strip, this sprite showing it from (sx, sy);
                              0: the sprite's own rectangle */
     float dx, dy;         /* the English lettering moved by, texels (where the
                              disc's words sit in the rectangle) */
+    float k;              /* 1, or the lettering set k times its size (em, pitch,
+                             letter spacing, y) where the disc's strip holds the
+                             European lines in less height */
 } UiMenuTextDiscRow;
 
 /* Another disc's table. */
@@ -99,8 +105,9 @@ typedef struct UiMenuTextDisc {
     int region; /* ICO_REGION_<SLUG> (ico2/common/include/region.h) */
     const UiMenuTextDiscRow *rows;
     int count;     /* rows sorted, each row once, each inside the region's property_count */
-    int lettering; /* the European sheet language whose look the words take
-                       (UiLang, UI_LANG_EN): ui_menu_text_lettering */
+    int lettering; /* the European sheet language whose geometry the items
+                      take, in all five columns (UiLang: UI_LANG_EN on every
+                      table) */
 } UiMenuTextDisc;
 
 extern const UiMenuTextItem ui_menu_text_items[];
@@ -111,30 +118,23 @@ extern const UiMenuTextDisc ui_menu_text_discs[];
 extern const int ui_menu_text_disc_count;
 
 /* The running disc's table among ui_menu_text_discs, NULL for none (the
-   European disc's is ui_menu_text_rows; the Japanese, Korean and Asian
-   discs have none). */
+   European disc's is ui_menu_text_rows). */
 const UiMenuTextDisc *ui_menu_text_disc(void);
 /* Whether the game's menu words are drawn from a table now: always on the
    European disc, whose five sheets ui_menu_text_rows was measured on
    (port/core/region.h ico_region); on a disc with a table of its own
    (ui_menu_text_disc) while a community translation is in force
-   (strings.h ui_menu_words_in_force); never on the others. */
+   (strings.h ui_menu_words_in_force), every other disc. */
 int ui_menu_text_applies(void);
 /* The item game row e is drawn from: NULL for a row not in the running
    disc's table (or not a game row), for a row whose texel rectangle is not
    the one the table names (another disc's or a changed row), which then
    draws its texture, and while the table does not apply.  On another disc
    the item is the European one moved into that disc's rectangle (the
-   table's dx, dy on its English lettering, the same in all five languages'
-   entries), held until the disc changes. */
+   table's dx, dy and k on its lettering column, the same in all five
+   languages' entries, so ui_menu_word_draw letters it so over any sheet
+   language), held until the disc changes. */
 const UiMenuTextItem *ui_menu_text_item_of(const LtProperty *e);
-/* The sheet language the running disc's items are lettered in, for
-   ui_menu_word_draw: the sheet language on the European disc
-   (strings.h ui_sheet_language), the table's lettering on another (the
-   English sheets' look also where the disc's own sheets are not European:
-   the next tables, the Japanese, Korean and Asian discs', name UI_LANG_EN
-   there too). */
-int ui_menu_text_lettering(void);
 /* A number for item it, the same while the disc is (an item of
    ui_menu_text_items: its index; another disc's: past them, by region and
    row), -2 for another pointer: menu_font.c keys its strips by it. */

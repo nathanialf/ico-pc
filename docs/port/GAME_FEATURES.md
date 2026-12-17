@@ -1806,9 +1806,8 @@ game language; a European `[game] language` other than English leaves the disc's
 whatever the key says. In force:
 
 - the port's text follows it while the Menu language is Auto (`ui_settings_resolve_language`);
-- the game's own menu words (the European disc's menu text table, and the USA disc's and the 2001
-  discs' own tables, [UI.md](UI.md#the-games-own-menu-words); the Japanese, Korean and Asian discs
-  keep their sheets' words)
+- the game's own menu words (the European disc's menu text table, and every other disc's own
+  table, [UI.md](UI.md#the-games-own-menu-words))
   are the Menu language's `UI_STR_MT_*` strings (the translation's on Auto), laid out with the
   English sheet's geometry, so New Game, Continue and the save tiles' words agree with the port's
   rows beside them (PR 180, cobra838's fix; `port/ui/settings.c` (`ui_settings_apply_language`),
@@ -1849,7 +1848,10 @@ What stays in English under a translation: the pictures the menu text table leav
 LANGUAGE and TV headers, the 50/60 Hz notes; on the USA disc and the 2001 discs also SLOT 1 and
 SLOT 2 (boxed on the file screens, too small for the translations on the slot screen), "This file
 will be loaded", the save preview's place names the European sheets
-leave blank, and on the June 2001 demo the 400KB prompts: [UI.md](UI.md#the-games-own-menu-words)), the language
+leave blank, and on the June 2001 demo the 400KB prompts; on the Japanese, Korean and Asian discs
+the same in their own script: the publisher plate and copyright lines, the boxed SLOT 1 and SLOT 2,
+"This file will be loaded", "end without saving the clear data", the save preview's place names,
+and on the Asian disc the Options' noise level row: [UI.md](UI.md#the-games-own-menu-words)), the language
 versions of the title and ending logo animations (`ico2/script/src/e3.c` (`actE3TitleFrameChk`),
 `ico2/script/src/end.c` (`actEndLogoChk`) pick by `NonLinearCameraMove`), and the staff roll, whose
 bitmap font has ASCII only ([The credits](#the-credits)).

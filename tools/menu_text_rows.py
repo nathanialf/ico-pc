@@ -26,15 +26,18 @@ build or test time).
       rows by display position): a proposal only, to be checked by eye
   python3 -I tools/menu_text_rows.py table BASEROM SLUG [OUT_DIR]
       the decided rows of the disc (MAP below), each with the pixel score of
-      its lettering against the European English rectangle's and the shift
-      of the lettering, as the C rows of menu_text_discs.c; with OUT_DIR,
+      its lettering against the European English rectangle's, the shift of
+      the lettering and its scale k (below 1 where the disc's strip holds
+      the European lines in less height: fit_scale), as the C rows of
+      menu_text_discs.c; with OUT_DIR,
       OUT_DIR/<slug>_pairs_NN.png: each European English rectangle beside the
       disc's, two texels a texel, to check every pair by eye.  The 2001
       discs (aug6, jun26) take the USA disc's decisions (SAME_AS) with their
       own rectangles and sheets; each row says its score against the USA
-      disc's row of the same number; EXCLUDE drops a disc's rows whose
-      words differ (the June demo's 400KB) or that the European words fit
-      only far below their size (the slot screen's SLOT 1 and SLOT 2)
+      disc's row of the same number; the Asian disc (cn) takes the
+      Japanese disc's the same way; EXCLUDE drops a disc's rows whose
+      words differ (the June demo's 400KB, the Asian disc's "natural sound
+      effects")
 
   python3 -I tools/menu_text_rows.py check BASEROM
       the committed tables (port/ui/menu_text_discs.c) against what the
@@ -50,7 +53,11 @@ The score is the correlation of the two letterings' alpha, each scaled to
 its ink box (1.0 the same picture; the 2001 discs' typeface is not the
 European one, so the same word scores about 0.5 to 0.9 and a different one
 lower): a hint, each pair was also checked by eye on the pairs picture.
+Across scripts (the Japanese, Korean and Asian discs) it says nothing: those
+pairs were made by screen and position and the sheets read for meaning.
 """
+import functools
+import math
 import os
 import re
 import struct
@@ -135,20 +142,117 @@ def _ntsc():
     return m
 
 
+def _jpn():
+    """the Japanese disc's rows (and the Asian disc's: the same tex-property
+    table over Chinese sheets).  Paired by screen and position and read by
+    eye: the sheets letter Japanese, so the score says nothing"""
+    m = {
+        # the boot's memory card prompts: no card (row 1) and the free space
+        # one (rows 6 .. 10) over two lines of two sprites each: "to save
+        # this game's data 360KB or more free space is needed" (rows 2 .. 5,
+        # 7 .. 10; the European words add "Do you want to start?"); the
+        # free space screen is one strip from its first row on (rows 6 ..
+        # 10, the European NO_SPACE_START), the no card screen's second
+        # part a 384 x 30 strip (the European three lines set smaller: k)
+        1: (38, None),
+        2: (39, (0, 0, 384, 30)), 3: (39, (256, 0, 384, 30)),
+        4: (39, (0, 15, 384, 30)), 5: (39, (128, 15, 384, 30)),
+        6: (40, (64, 0, 384, 60)), 7: (40, (0, 30, 384, 60)), 8: (40, (256, 30, 384, 60)),
+        9: (40, (0, 45, 384, 60)), 10: (40, (128, 45, 384, 60)),
+        # "start as it is" / "check again": the European Yes / No
+        11: (41, None), 12: (42, None),
+        # vibration at the start: on / off
+        13: (43, None), 14: (44, None), 15: (45, None),
+        # the title: "from the continuation", "from the beginning"
+        20: (49, None), 21: (50, None), 22: (51, None),
+        # the slot select: "select the memory card (PS2) to access" over two
+        # 192-texel sprites; "slot 1", "slot 2"; "decide" is OK, "back"
+        152: (181, None), 154: (183, None),
+        156: (185, (0, 0, 384, 15)), 157: (185, (192, 0, 384, 15)),
+        158: (186, None), 159: (187, None),
+        163: (191, None), 165: (193, None),
+        167: (195, (0, 0, 384, 15)), 168: (195, (190, 0, 384, 15)),
+        172: (200, None), 173: (201, None), 177: (205, None), 178: (206, None),
+        186: (210, None), 187: (211, None),
+        190: (214, None), 191: (215, None), 194: (218, None), 195: (219, None),
+        196: (220, None), 201: (224, None), 202: (225, None),
+        206: (229, None), 207: (230, None), 208: (231, None),
+        212: (235, None), 214: (237, None),
+        216: (239, (0, 0, 384, 15)), 217: (239, (190, 0, 384, 15)),
+        219: (242, None), 221: (244, None), 225: (248, None), 226: (249, None),
+        230: (253, None), 231: (254, None), 235: (258, None), 236: (259, None),
+        238: (261, None), 241: (264, None), 242: (265, None),
+        246: (269, None), 247: (270, None), 248: (271, None),
+        252: (275, None), 253: (276, None), 257: (280, None), 258: (281, None),
+        262: (285, None), 263: (286, None), 267: (290, None), 268: (291, None),
+        # the pause menu: Options, back, end game
+        271: (294, None), 272: (295, None), 273: (296, None),
+        # Options: "noise level" is the European Film Effect, "hand-holding
+        # setting" Hold Type, "key config" Button Configuration,
+        # "brightness adjustment" Brightness, "number of players" Players,
+        # "one" / "two" the European 1 / 2
+        276: (299, None), 277: (300, None),
+        280: (303, None), 281: (304, None), 282: (305, None), 283: (306, None),
+        284: (307, None), 285: (308, None), 288: (311, None), 289: (312, None),
+        290: (313, None), 293: (316, None), 294: (317, None), 295: (318, None),
+        298: (321, None), 299: (322, None), 300: (323, None), 301: (324, None),
+        302: (325, None), 305: (328, None), 306: (329, None), 309: (332, None),
+        # key config: "get off" is the European Release, "reset" Default
+        312: (335, None), 313: (336, None), 314: (337, None), 315: (338, None),
+        316: (339, None), 317: (340, None), 318: (341, None),
+        367: (390, None), 368: (391, None),
+        # brightness: "adjust the brightness with the direction keys left and
+        # right" over two sprites (256 + 64 texels); dark, bright, decide, reset
+        371: (394, None), 389: (413, (0, 0, 320, 20)), 390: (413, (256, 0, 320, 20)),
+        391: (414, None), 392: (415, None), 393: (416, None), 395: (418, None),
+        400: (423, None), 401: (424, None), 402: (425, None),
+        405: (428, None), 406: (429, None), 407: (430, None),
+    }
+    # the file select's slot numbers and the save preview: the same layouts,
+    # the European rows 29 on (the locations too, which the Japanese sheets
+    # name all; the table has items for the European disc's named ones)
+    for p in list(range(52, 136)) + [140, 142, 145, 146, 147, 149, 151, 153, 155, 156, 159,
+                                     160, 163, 173, 174, 175]:
+        m[p - 29] = (p, None)
+    return m
+
+
+def _kor():
+    """the Korean disc's rows: the Japanese program's screens with its own
+    tex-property table, six rows fewer from the boot's Yes on (the boot's
+    prompts are single sprites)"""
+    m = {
+        1: (38, None), 2: (39, None),
+        # "the Memory Card (PS2)'s free space is insufficient" (3) above the
+        # 360KB lines (4): one strip, as the USA disc's
+        3: (40, (0, 0, 256, 75)), 4: (40, (0, 30, 256, 75)),
+    }
+    for t, v in _jpn().items():
+        if t >= 11:
+            m[t - 6] = v
+    # the brightness hint is one sprite here ("adjust the brightness left and
+    # right with the direction keys"); 383 is a ruler mark
+    del m[389 - 6]
+    m[390 - 6] = (413, None)
+    return m
+
+
 MAP = {
     "ntsc": _ntsc(),
+    "jpn": _jpn(),
+    "kor": _kor(),
 }
-# the 2001 discs take the USA disc's rows (the same numbers and screens)
-SAME_AS = {"aug6": "ntsc", "jun26": "ntsc"}
+# the 2001 discs take the USA disc's rows (the same numbers and screens), the
+# Asian disc the Japanese disc's (its tex-property table, Chinese sheets)
+SAME_AS = {"aug6": "ntsc", "jun26": "ntsc", "cn": "jpn"}
 # rows a disc leaves out of its base's: the June demo's sheets ask for
 # 400KB where the European words (and so the translations) say 360KB
-_SLOTS = {151: "SLOT 1 (80 texels: the European words fit at 0.44 of their size)",
-          152: "SLOT 2 (80 texels: the European words fit at 0.44 of their size)"}
 EXCLUDE = {
-    "ntsc": dict(_SLOTS),
-    "aug6": dict(_SLOTS),
-    "jun26": {**_SLOTS, 2: "At least 400KB is needed", 3: "with row 4: At least 400KB is needed",
+    "jun26": {2: "At least 400KB is needed", 3: "with row 4: At least 400KB is needed",
               4: "At least 400KB is needed", 199: "(Need 400KB or more)"},
+    # the Asian disc's Options name the noise level "natural sound effects"
+    # (the Japanese and Korean sheets: "noise level"): not the item's words
+    "cn": {277: "natural sound effects, not noise level"},
 }
 
 
@@ -482,6 +586,66 @@ def cmd_propose(pal, disc):
             row, it[4], t, r["sheet"], r["u"], r["v"], r["w"], r["h"], sc, how))
 
 
+STRINGS = ("strings_en.c", "strings_ru_bobttz.c", "strings_ru_cobra838.c", "strings_pt_br.c")
+
+
+@functools.lru_cache(maxsize=None)
+def line_counts():
+    """{UI_STR_MT_* id: the most lines English or a community translation
+    gives it} (the languages a disc other than the European one shows)"""
+    out = {}
+    for name in STRINGS:
+        src = open(os.path.join(ROOT, "port", "ui", name), encoding="utf-8").read()
+        for sid, lits in re.findall(r'\[(UI_STR_MT_\w+)\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+)',
+                                    src):
+            n = lits.count("\\n") + 1
+            out[sid] = max(out.get(sid, 1), n)
+    return out
+
+
+def fit_scale(it, room):
+    """k: the item's lettering set smaller when the disc's strip (room
+    texels high) holds fewer of its lines than the European rectangle does:
+    its height per line, the European rectangle's, times the most lines a
+    language gives the words, against room (1 for one line: a single line's
+    em fits any of these rectangles)"""
+    lines = line_counts().get(it[4], 1)
+    if lines < 2:
+        return 1.0
+    eu_lines = max(1, line_counts_en().get(it[4], 1))
+    need = it[3] * lines / float(eu_lines)
+    return min(1.0, round(room / need, 3))
+
+
+# the least k a row's width may ask for; a row whose English would be
+# smaller than this is left out (its disc's own word stays)
+WIDTH_FLOOR = 0.45
+
+
+def fit_width(es, room):
+    """k: 1, or the lettering set smaller where its English line (the ink of
+    the European rectangle es) fits room texels only below two thirds of its
+    size (menu_font.c rasterItem sets a long line down to 60 %, no further;
+    the 2001 and Asian discs' Off, Button Configuration and memory card slot
+    words): the size at which it fits, which leaves a translation's longer
+    line rasterItem's 60 % again.  A row that fits at two thirds or more is
+    left to rasterItem, as on the European disc"""
+    box = ink_box(es)
+    if not box:
+        return 1.0
+    ink = float(box[2] - box[0])
+    if room >= ink * 2.0 / 3.0:
+        return 1.0
+    return math.floor(room / ink * 1000.0) / 1000.0
+
+
+@functools.lru_cache(maxsize=None)
+def line_counts_en():
+    src = open(os.path.join(ROOT, "port", "ui", STRINGS[0]), encoding="utf-8").read()
+    return {sid: lits.count("\\n") + 1 for sid, lits in
+            re.findall(r'\[(UI_STR_MT_\w+)\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+)', src)}
+
+
 def table_rows(pal, disc):
     """([(C row text, comment)], [(row, European row, English strip, disc strip)])
     of a disc's decided rows"""
@@ -510,12 +674,25 @@ def table_rows(pal, disc):
             q = ref.rows[t]
             same = (q["sheet"], q["u"], q["v"], q["w"], q["h"]) == \
                 (r["sheet"], r["u"], r["v"], r["w"], r["h"])
-            note = ", USA %s%.2f" % ("" if same else "(another rectangle) ",
-                                     score(strip_of(ref, decided, t, split), ds))
+            note = ", %s %s%.2f" % ("USA" if base == "ntsc" else "Japanese",
+                                    "" if same else "(another rectangle) ",
+                                    score(strip_of(ref, decided, t, split), ds))
         dx, dy = shift(it, es, it[5], ds)
         sx, sy, sw, shh = split or (0, 0, 0, 0)
-        lines.append(("{%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %.1ff, %.1ff}," % (
-            t, table[prow], r["u"], r["v"], r["w"], r["h"], sx, sy, sw, shh, dx, dy),
+        k = fit_scale(it, shh or r["h"])
+        kw = fit_width(es, sw or r["w"])
+        if kw < WIDTH_FLOOR:
+            lines.append((None, "row %d (%s) left out: %s, its words %.2f times their size" % (
+                t, it[4][10:], "the English ink wider than the rectangle", kw)))
+            continue
+        k = min(k, kw)
+        if k < 1.0:
+            # the lettering set k times its size about the rectangle's top:
+            # its ink's middle k times as far down, then moved to the disc's
+            box = ink_box(es)
+            dy += (1.0 - k) * (box[1] + box[3]) / 2.0 if box else 0.0
+        lines.append(("{%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %.1ff, %.1ff, %.3ff}," % (
+            t, table[prow], r["u"], r["v"], r["w"], r["h"], sx, sy, sw, shh, dx, dy, k),
             "%s (European %d) %.2f%s" % (it[4][10:], prow, sc, note)))
         pairs.append((t, prow, es, ds))
     return lines, pairs
@@ -525,7 +702,7 @@ def cmd_table(pal, disc, out):
     _items, table = european_table()
     slug = disc.slug
     lines, pairs = table_rows(pal, disc)
-    say("/* {row, item, u, v, w, h, sx, sy, sw, sh, dx, dy}: %s */" % slug)
+    say("/* {row, item, u, v, w, h, sx, sy, sw, sh, dx, dy, k}: %s */" % slug)
     for row, comment in lines:
         say("    %s /* %s */" % (row, comment) if row else "/* %s */" % comment)
     if out:

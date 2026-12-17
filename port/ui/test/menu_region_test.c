@@ -13,11 +13,10 @@
  *         layout); the title's, pause menu's and memory card screen's rows are
  *         where the Settings menu and the mouse expect them; the glyph rows'
  *         texel rectangles and heights (IcoGlyphRow) are the table's; the
- *         tables' sizes are the region's counts; and no row of the disc's
- *         tables is drawn from the menu text table (the European sheets'
- *         words), with or without a community translation in force: these
- *         discs have no table of their own yet (menu_text.h), their menu
- *         words keep their own texels.
+ *         tables' sizes are the region's counts; then as rows: the disc's
+ *         own menu text table (menu_text_discs.c) against its rows, no
+ *         row drawn from it without a community translation in force,
+ *         every table row with one.
  *   look  with the disc image: the sheets decoded through the disc's packs
  *         (menu_sheets.c, as menu_look_test does on the European disc):
  *         each glyph's rectangle (its ink and the box of it), the light
@@ -49,12 +48,12 @@
  *         x4; OUT_DIR/index.txt the sheets, the rows (sheet, rectangle,
  *         word), the strings and what has no partner.
  *
- *   rows  the USA disc's and the 2001 discs' own menu text tables
- *         (menu_text_discs.c) over the disc's texProperty: each table row
- *         inside the disc's rows with the table's texel rectangle; no row
- *         drawn from the European words without a community translation,
- *         with one (pt-br here) exactly the table's rows, each as its
- *         item, lettered in the English sheets' look.
+ *   rows  the disc's own menu text table (menu_text_discs.c; the mode the
+ *         USA disc and the 2001 discs run, text runs it after its checks)
+ *         over the disc's texProperty: each table row inside the disc's
+ *         rows with the table's texel rectangle; no row drawn from the
+ *         European words without a community translation, with one (pt-br
+ *         here) exactly the table's rows, each as its item.
  *
  *   menu_region_test text SLUG BASE_ELF
  *   menu_region_test rows SLUG BASE_ELF
@@ -156,6 +155,8 @@ static void checkLayout(int id, void (*proc)(void), const char *name)
     }
 }
 
+static void testRows(void);
+
 static void testText(void)
 {
     const IcoRegionInfo *r = ico_region_cur();
@@ -237,31 +238,18 @@ static void testText(void)
               e->dispH, k->disp_h);
     }
 
-    /* no menu text table for this disc (menu_text.h): no row of it is
-       drawn from the European words, with or without a community
-       translation in force */
-    CHECK(ui_menu_text_disc() == NULL, "the %s disc has a menu text table", r->slug);
-    for (int pass = 0; pass < 2; pass++) {
-        ui_set_menu_words_language(pass ? (int)UI_LANG_PT_BR : -1);
-        CHECK(!ui_menu_text_applies(), "the menu text table applies to the %s disc (%s)", r->slug,
-              pass ? "a translation in force" : "none");
-        int drawn = 0;
-        for (int i = 0; i < r->property_count; i++) {
-            drawn += ui_menu_text_item_of(&texProperty[i]) != NULL;
-        }
-        CHECK(drawn == 0, "%d rows of the disc would be drawn from the European words (%s)", drawn,
-              pass ? "a translation in force" : "none");
-    }
-    ui_set_menu_words_language(-1);
+    /* the disc's menu text table (menu_text_discs.c): its rows against
+       the disc's, drawn only with a community translation in force */
+    testRows();
     printf("menu_text_%s: %d layouts, %d rows; the region's layouts, rows and glyphs checked\n",
            r->slug, r->layout_count, r->property_count);
 }
 
-/* rows: the running disc's own menu text table (menu_text_discs.c, the USA
-   disc's and the 2001 discs') against the disc's texProperty: every row
+/* rows (and text, after the layouts): the running disc's own menu text
+   table (menu_text_discs.c) against the disc's texProperty: every row
    inside the table and with the table's rectangle; with no community
    translation in force no row drawn from it, with one every table row
-   (and no other) drawn as its item, in the English sheets' look */
+   (and no other) drawn as its item, with the English sheet's geometry */
 static void testRows(void)
 {
     const IcoRegionInfo *r = ico_region_cur();
@@ -298,7 +286,6 @@ static void testRows(void)
 
     ui_set_menu_words_language(UI_LANG_PT_BR);
     CHECK(ui_menu_text_applies(), "a translation in force: the table applies");
-    CHECK(ui_menu_text_lettering() == UI_LANG_EN, "lettered as %d", ui_menu_text_lettering());
     drawn = 0;
     for (int i = 0; i < r->property_count; i++) {
         const UiMenuTextItem *it = ui_menu_text_item_of(&texProperty[i]);
