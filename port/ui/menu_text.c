@@ -79,6 +79,7 @@
  */
 #include "menu_text.h"
 
+#include <math.h>
 #include <stddef.h>
 
 #include "font.h"
@@ -470,6 +471,9 @@ static void buildMap(void)
 #define MT_DISC_ROWS 256
 static short s_discRowOf[MT_GAME_ROWS];
 static UiMenuTextItem s_discItem[MT_DISC_ROWS];
+/* 1: a single sprite's item, lettered in the European rectangle around the
+   sprite (ui_menu_text_spills) */
+static unsigned char s_discSpills[MT_DISC_ROWS];
 static const UiMenuTextDisc *s_disc;
 static int s_discRegion = -1;
 
@@ -499,20 +503,41 @@ static void buildDisc(void)
         }
         /* the European item, lettered as the table's lettering column (its
            English sheet) letters it, in the disc's rectangle (or the strip
-           the sprite shares), set k times smaller where the strip is low */
+           the sprite shares), set k times smaller where the strip is low.
+           A single sprite's words get the room and the size the European
+           disc gives them: the European rectangle, moved by dx as the
+           lettering is, joined with the sprite's (the strip, which the
+           sprite's quad is widened to cover: ui_menu_text_spills), and the
+           European em, pitch and spacing (k there only pre-fitted the
+           English words to the sprite; the capital middle stays where the
+           disc's words sit), menu_font.c rasterItem fitting a long word
+           into that room as on the European disc. */
         UiMenuTextItem it = ui_menu_text_items[r->item];
         const int col = s_disc->lettering >= 0 && s_disc->lettering < UI_LANG_PAL_COUNT
                             ? s_disc->lettering
                             : UI_LANG_EN;
-        const float scale = r->k > 0.0f ? r->k : 1.0f;
-        it.u = (short)(r->u - (r->sw > 0 ? r->sx : 0));
-        it.v = (short)(r->v - (r->sw > 0 ? r->sy : 0));
-        it.w = r->sw > 0 ? r->sw : r->w;
-        it.h = r->sw > 0 ? r->sh : r->h;
-        const float x = it.x[col] + r->dx, y = it.y[col] * scale + r->dy;
-        const float em = it.em[col] * scale, wx = it.wx[col], track = it.track[col] * scale;
+        const int spills = r->sw <= 0;
+        const float scale = r->k > 0.0f ? r->k : 1.0f, size = spills ? 1.0f : scale;
+        /* the strip's left edge against the sprite's, texels (<= 0) */
+        int left = 0;
+        if (spills) {
+            const float lo = r->dx < 0.0f ? r->dx : 0.0f;
+            const float hi = r->dx + (float)it.w > (float)r->w ? r->dx + (float)it.w : (float)r->w;
+            left = (int)floorf(lo);
+            it.u = (short)(r->u + left);
+            it.v = r->v;
+            it.w = (short)((int)ceilf(hi) - left);
+            it.h = r->h;
+        } else {
+            it.u = (short)(r->u - r->sx);
+            it.v = (short)(r->v - r->sy);
+            it.w = r->sw;
+            it.h = r->sh;
+        }
+        const float x = it.x[col] + r->dx - (float)left, y = it.y[col] * scale + r->dy;
+        const float em = it.em[col] * size, wx = it.wx[col], track = it.track[col] * size;
         const unsigned char rim = it.rim[col];
-        it.pitch *= scale;
+        it.pitch *= size;
         for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
             it.em[l] = em;
             it.x[l] = x;
@@ -522,8 +547,14 @@ static void buildDisc(void)
             it.rim[l] = rim;
         }
         s_discItem[k] = it;
+        s_discSpills[k] = (unsigned char)spills;
         s_discRowOf[r->row] = (short)k;
     }
+}
+
+int ui_menu_text_spills(const UiMenuTextItem *it)
+{
+    return it >= s_discItem && it < s_discItem + MT_DISC_ROWS && s_discSpills[it - s_discItem];
 }
 
 int ui_menu_text_applies(void)

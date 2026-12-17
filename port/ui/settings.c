@@ -3042,14 +3042,16 @@ static void buildGalleryBar(void)
 /* The window (settings.h UI_SETTINGS_WIN_*): every Options page's rows
    from WIN_Y0, WIN_PITCH field lines apart, in WIN_SLOTS slots, Back pinned
    in the last; the rows past the other slots scroll (layoutPage,
-   scrollMove).  WIN_Y0 36, WIN_PITCH 17 and ten slots put Back at 189, its
-   box to 225, above the 226 lines; the notes (NOTE_Y 196) show only for
-   the cursor's row. */
+   scrollMove).  WIN_Y0 36, WIN_PITCH 17 and nine slots put Back at 172, a
+   pitch and more above the notes' line (NOTE_Y 196, the cursor's row's
+   note), which never covers it. */
 #define WIN_Y0 UI_SETTINGS_WIN_Y0
 #define WIN_PITCH UI_SETTINGS_WIN_PITCH
 #define WIN_SLOTS UI_SETTINGS_WIN_SLOTS
 #define WIN_SCROLL (WIN_SLOTS - 1) /* the slots that scroll; Back has the last */
 #define ROW_H UI_SETTINGS_ROW_H
+_Static_assert(WIN_Y0 + WIN_PITCH * (WIN_SLOTS - 1) + WIN_PITCH <= NOTE_Y,
+               "Back's slot a pitch above the notes' line");
 /* the marks: a font glyph each (U+25B2, U+25BC; Arimo has none, the
    second font draws them, font.c), right of the value arrows (they end at
    x 570); on Characters right of the swatches (578..614) */

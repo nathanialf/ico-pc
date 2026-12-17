@@ -1088,20 +1088,24 @@ unsigned ui_settings_wrap_note(int strId, char *out, unsigned size);
    most UI_SETTINGS_WIN_SLOTS slots, the last of them Back's; a page with
    more rows than that scrolls the rest through the other slots (Back
    stays in its slot), with a mark above and below the window while rows
-   are out of view.  Each row's box is UI_SETTINGS_ROW_H y units: the last
-   one ends at 36 + 17 * 9 + 36 = 225, inside the layout's 226 lines.
-   UI_SETTINGS_WIN_TIGHT 0 is the other spacing (18 apart from 40, nine
-   slots: Back's box to 220); the tests read the numbers from here.  The
-   model viewer's Characters panel keeps its own spacing and no window. */
+   are out of view.  Each row's box is UI_SETTINGS_ROW_H y units.  Back's
+   slot stays a pitch or more above the cursor row's note (settings.c
+   NOTE_Y 196, asserted there): nine slots put Back at 36 + 17 * 8 = 172,
+   as far over the note as a short page's last row (ten put it at 189,
+   under the note's line: the Language row's note over Back on the Main
+   page, v0.12.6-rc1's phone check).  UI_SETTINGS_WIN_TIGHT 0 is the other
+   spacing (18 apart from 40, eight slots: Back at 166); the tests read the
+   numbers from here.  The model viewer's Characters panel keeps its own
+   spacing and no window. */
 #define UI_SETTINGS_WIN_TIGHT 1
 #if UI_SETTINGS_WIN_TIGHT
 #define UI_SETTINGS_WIN_Y0 36
 #define UI_SETTINGS_WIN_PITCH 17
-#define UI_SETTINGS_WIN_SLOTS 10
+#define UI_SETTINGS_WIN_SLOTS 9
 #else
 #define UI_SETTINGS_WIN_Y0 40
 #define UI_SETTINGS_WIN_PITCH 18
-#define UI_SETTINGS_WIN_SLOTS 9
+#define UI_SETTINGS_WIN_SLOTS 8
 #endif
 #define UI_SETTINGS_ROW_H 36
 /* A page's window now: *shownByRule the rows the entry and the game's

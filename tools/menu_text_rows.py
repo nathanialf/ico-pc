@@ -629,7 +629,10 @@ def fit_width(es, room):
     the 2001 and Asian discs' Off, Button Configuration and memory card slot
     words): the size at which it fits, which leaves a translation's longer
     line rasterItem's 60 % again.  A row that fits at two thirds or more is
-    left to rasterItem, as on the European disc"""
+    left to rasterItem, as on the European disc.  On a row that is a sprite
+    of its own the port uses k for the capital middle only: menu_text.c
+    buildDisc letters it at the European size in the European rectangle
+    around the sprite"""
     box = ink_box(es)
     if not box:
         return 1.0

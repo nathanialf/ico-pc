@@ -909,6 +909,15 @@ void checkPageFits(UiSettingsPage page, const char *what)
               lt_ext_prop(down)->dispY);
     }
     CHECK(win == 0 || (up >= 0 && down >= 0), "%s: a page that scrolls has its marks", what);
+    /* every row's note (the cursor's row shows it) a pitch or more under the
+       last row in view, Back: v0.12.6-rc1's Main page had the Language
+       row's note over Back in the tenth slot */
+    for (int i = 0; i < n && last >= 0; i++) {
+        const int note = ui_settings_note_row_of(page, (UiSettingsOpt)opts[i]);
+        CHECK(note < 0 || lt_ext_prop(note)->dispY >= lt_ext_prop(labels[last])->dispY + WIN_PITCH,
+              "%s: row %d's note at y %d, the last row in view at %d", what, i,
+              note >= 0 ? lt_ext_prop(note)->dispY : -1, lt_ext_prop(labels[last])->dispY);
+    }
 }
 
 /* the note row of `page` whose text starts with prefix, -1 */

@@ -151,7 +151,12 @@ and the packets are the texture path's. The boot screens' prompts go through the
 middle two y units above the box's centre (where the game's 20-texel menu rows have theirs, so a
 port row on the game's grid lines up with the game's rows), left, centred or right by the label's
 alignment. A label wider than its box is set smaller to fit, down to 60 %, the widest line of a
-multi-line label counting. The glow pass maps the label through the same stretch the glow sprite
+multi-line label counting; an Options row's stepped value (the box between its arrows, 176 wide,
+the row's pointer role `LT_POINTER_STEP`) goes down to `LT_EXT_STEP_FIT_MIN` (35 %), so the
+translations' longest values stay between the arrows: Russian (bob-ttz) "Автоматическое
+(PlayStation)" needs about 56 %, "Всегда, только кнопка Start в кат-сценах" about 41 %, and every
+language's "Português (Brasil) (ichagas7)" was 180 wide at 60 % (`port/ui/test/settings_pads_test.c`
+measures them, and the six Auto button-picture values, in every language at the floor). The glow pass maps the label through the same stretch the glow sprite
 gets, with the additive blend. Each draw is keyed by the row and the pass, so the presenter
 [interpolates](ARCHITECTURE.md#terms) a row that moves or fades (`port/ui/layout_ext.c`
 (`ROW_CAPS_ABOVE_CENTRE`, `lt_ext_draw_row`, `rowKey`)).
@@ -219,7 +224,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Controls | Remap (a list: the pad rows, the Shortcuts heading and its four rows, Ask Yorda for a hint last on the discs with hints: `REMAP_HINTS` in `settings.c`, `ui__remap_items` in `settings_remap.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
 | Edit layout (`UI_PAGE_TOUCH_LAYOUT`) | no shown rows: the editor's own screen ([The touch layout editor](#the-touch-layout-editor)) |
-| Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's ten slots scroll. The rows a journey's difficulty holds are Customize's (below) |
+| Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's nine slots scroll. The rows a journey's difficulty holds are Customize's (below) |
 | Chains (`UI_PAGE_CHAINS`) | Natural chains, Chain swing speed (`UI_OPT_VAR_CHAIN_SPEED`) and Chain swing slowdown (`UI_OPT_VAR_CHAIN_DAMPING`) (`[variants] chain_swing_speed` and `chain_swing_damping`, `ICO_VARIANT_CHAIN_SWING_SPEED` / `_DAMPING`: the value is the game's number 1 to 10 as text, the game's own 4 reads `UI_STR_VAL_VAR_CHAIN_ORIGINAL`, "4 (original)"; Left and Right wrap 10 and 1; notes `UI_STR_OPT_VAR_CHAIN_SPEED_NOTE` / `_DAMPING_NOTE`; their text is in `settings_variants.c`), Back |
 | Customize (`UI_PAGE_CUSTOMIZE`) | Shadows (`UI_PAGE_SHADOWS`), Combat (`UI_PAGE_COMBAT`), Rules (`UI_PAGE_RULES`), Mirror mode (`UI_OPT_NEWGAME_MIRROR`), New Game+ (`UI_OPT_NEWGAME_PLUS`), Back; the two Off/On rows for every difficulty, the New Game screen's choices (`settings_newgame.c` `ui__newgame_opt`, `_value`, `_step`), never rows of the draft; reached from the New Game screen's Customize row (its Back returns there) and, read-only, from the pause menu's Gameplay > Difficulty link (its Back returns to Gameplay, the cursor on the link) ([Customize: the New Game draft's pages](#customize-the-new-game-drafts-pages)) |
 | Shadows (`UI_PAGE_SHADOWS`) | Shadow speed, Shadow toughness, Shadow aggression, Peaceful shadows, Shadows never take Yorda (`UI_OPT_YORDA`), Shadows attack together, No Shadows (`UI_OPT_DIFF_NO_SHADOWS`), Back: the New Game draft's rows |
@@ -278,12 +283,16 @@ hidden rows, links the shown ones in a loop and places them in the window.
 ### The window
 
 Every Options page places its shown rows in one window: one row a slot, `UI_SETTINGS_WIN_PITCH`
-(17) field lines apart from line `UI_SETTINGS_WIN_Y0` (36), at most `UI_SETTINGS_WIN_SLOTS` (10)
-slots, each row's box `UI_SETTINGS_ROW_H` (36) y units on every page, so Back's box ends at 225,
-inside the layout's 226 lines (`port/ui/settings.h`; `port/ui/settings.c` (`pagePlaces`,
-`layoutPage`)). The other spacing, 18 apart from line 40 in nine slots (Back's box to 220), is
-`UI_SETTINGS_WIN_TIGHT 0` in `settings.h`, one edit. Back, the last row of every table, is
-pinned in the last slot; a page whose rows before Back are more than the other nine slots
+(17) field lines apart from line `UI_SETTINGS_WIN_Y0` (36), at most `UI_SETTINGS_WIN_SLOTS` (9)
+slots, each row's box `UI_SETTINGS_ROW_H` (36) y units on every page (`port/ui/settings.h`;
+`port/ui/settings.c` (`pagePlaces`, `layoutPage`)). Back's slot, at most line 172, stays a pitch
+and more above the line of the cursor row's note (`NOTE_Y` 196; a `_Static_assert` in
+`settings.c` holds it), as a short page's last row does: a tenth slot would put Back at 189, under the note's line, where
+the note of any row on a page that fills the window (the Main page's Language, Menu language and
+Disc rows among them) would cover it. The other spacing, 18 apart from line 40 in
+eight slots (Back at 166), is `UI_SETTINGS_WIN_TIGHT 0` in `settings.h`, one edit. Back, the last
+row of every table, is pinned in the last slot; a page whose rows before Back are more than the
+other eight slots
 scrolls them: `Page.offset` is the shown row in the first slot, clamped at every refresh and moved
 so the cursor's row is in view (its default's before the layout has a cursor), which covers Back
 from a sub-page onto a link out of view (`leaveTo`), `ui_settings_reopen_page` and
@@ -1065,16 +1074,37 @@ lettering smaller (em, line pitch, letter spacing, its line positions) where the
 the European lines in less height: the Japanese and Asian boot prompts, two lines of 15 texels each
 where the European words take three or five, at 0.667 and 0.8 (`tools/menu_text_rows.py`
 `fit_scale`: the European height per line over the most lines English or a translation gives the
-words); every other row has 1. `ui_menu_text_index` gives those items strip numbers of their own
+words), and in width where the English line fits the disc's rectangle only below two thirds of its
+size (Deactivate in the Off rectangle, Button Configuration, the Asian discs' memory card slots:
+`fit_width`); every other row has 1. `ui_menu_text_index` gives those items strip numbers of their own
 for `menu_font.c`'s cache.
 
-A translation's line wider than the disc's rectangle is fitted as on the European disc
+A row that is a sprite of its own (`sw` 0) gets the room and the size the European disc gives the
+same words on the same screen (`port/ui/menu_text.c` (`buildDisc`)): its strip is the European
+rectangle, moved by `dx` as the lettering is, joined with the sprite's, and its words are lettered at
+the European em, line pitch and spacing (`k` keeps only its capital middle where the disc's words
+sit); `ui_menu_text_spills` marks such an item and `ui_menu_word_draw` widens the sprite's quad over
+the whole strip at the sprite's scale. So a translation's word longer than the disc's own (Активировать
+for On, 64 texels; Стандартные for Default, 96 texels on the Japanese disc) is drawn whole beside
+the sprite at the size it has on the European disc, and a word that fits the sprite is drawn as
+before. A strip several sprites share keeps its own size and `k`.
+
+A translation's line wider than its strip is fitted as on the European disc
 (`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em, then its pen is held
-inside the strip, and what is still wider is cut at the sprite's box (the sprite is drawn at its
-own size). The rectangles are the discs' own and fit their words, so where a disc's word is shorter
-than the European one a long translation shrinks more there. No row
-fits the height except by `k`: a translation with more lines than the European words would
-run out of the rectangle, as it would on the European disc (none of the three has more today).
+inside the strip. A community translation's word that is not the sheet's own (the digits and the
+names a translation keeps are lettered exactly as the disc's language letters them) is lettered
+into a strip padded on both sides: where a stroke (coverage `UI_MENU_EDGE_INK` 128 or more,
+`port/ui/ui_internal.h`; a fainter texel is the smoothing's fringe) lands past the strip's edge
+(the side bearings are a guess, the weight adds a little) the line is set 3 % smaller again, down
+to the same 60 %, so the edge cuts no letter; the disc's own languages are lettered as before. No
+row fits the height except by `k`: a translation with more lines than the European words would run
+out of the rectangle, as it would on the European disc (none of the three has more today). ctest
+`menu_text` (`testTranslationsFit`) letters every translation's words in every row of every
+disc's table (the European one in its five columns) and fails on a stroke past a strip's edge
+(`ui__menu_strip_cut`) or a size under 60 % of the item's em or of the European item's (a disc's
+row is never set smaller than the European disc sets it); with the rows' older rule (each sprite's
+own rectangle, `k` on the size) it fails on Активировать cut and Деактивировать and Desativar
+too small.
 
 The rows come from the discs: `tools/menu_text_rows.py` (`python3 -I`, a disc folder such as
 `baserom/`; "skipped: no disc" without one) lists a disc's rows and sheets (`rows`, `sheets`),
@@ -2080,8 +2110,8 @@ Hard's toughness, the toughness values offered, the disc's notes).
 - Free movement (`UI_OPT_FREE_MOVEMENT`) is shown with Developer mode on, on every disc, and steps with
   Left or Right (`ico_free_movement_set`, then `developer.free_movement` set and saved); its note says
   "Switches achievements off." The movement itself needs Developer mode too (`ico_free_movement`).
-- Places: the window's ([The window](#the-window)); Gameplay's ten rows fill its slots (nine shown on
-  ntsc, aug6 and jun26); Yorda (4) and Cutscenes (4) fit with slots to spare; Developer has six rows
+- Places: the window's ([The window](#the-window)); Gameplay's ten rows scroll in its nine slots (nine shown on
+  ntsc, aug6 and jun26 fill them); Yorda (4) and Cutscenes (4) fit with slots to spare; Developer has six rows
   with Developer mode on (five on the June 2001 demo).
 - Log lines: the values once at the first read (`variants: shade_toughness=... ignore_cutscene_cameras=0`),
   each change, the achievements rule when it changes (`variants: achievements are off (one_hit ...)`,

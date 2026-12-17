@@ -97,7 +97,9 @@ typedef struct UiMenuTextDiscRow {
                              disc's words sit in the rectangle) */
     float k;              /* 1, or the lettering set k times its size (em, pitch,
                              letter spacing, y) where the disc's strip holds the
-                             European lines in less height */
+                             European lines in less height (a single sprite, sw
+                             0: y only, its words lettered at the European size
+                             in the European room, ui_menu_text_item_of) */
 } UiMenuTextDiscRow;
 
 /* Another disc's table. */
@@ -133,8 +135,17 @@ int ui_menu_text_applies(void);
    the item is the European one moved into that disc's rectangle (the
    table's dx, dy and k on its lettering column, the same in all five
    languages' entries, so ui_menu_word_draw letters it so over any sheet
-   language), held until the disc changes. */
+   language), held until the disc changes.  A row that is a sprite of its
+   own (sw 0) is lettered at the European em in a strip that is the
+   European rectangle (moved by dx) joined with the sprite's: the room the
+   European disc gives the words on the same screen (ui_menu_text_spills);
+   a strip several sprites share keeps k and its own size. */
 const UiMenuTextItem *ui_menu_text_item_of(const LtProperty *e);
+/* 1 for another disc's single-sprite item (ui_menu_text_item_of): its strip
+   is wider than the sprite, and ui_menu_word_draw widens the sprite's quad
+   over the whole strip, so a translation's longer words are drawn whole
+   beside the sprite; 0 for every other item. */
+int ui_menu_text_spills(const UiMenuTextItem *it);
 /* A number for item it, the same while the disc is (an item of
    ui_menu_text_items: its index; another disc's: past them, by region and
    row), -2 for another pointer: menu_font.c keys its strips by it. */

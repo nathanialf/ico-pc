@@ -33,9 +33,14 @@
  * lines English or a translation gives the words); in width, where the
  * English line fits the disc's rectangle only below two thirds of its size
  * (Deactivate in the Off rectangle, Button Configuration, the Asian discs'
- * memory card slots): the size at which it fits, so menu_font.c
- * rasterItem's own fitting (down to 60 %) is left for a longer
- * translation.
+ * memory card slots): the size at which it fits.  That k sets the size of
+ * a strip several sprites share; a row that is a sprite of its own takes
+ * only its y from it: menu_text.c buildDisc letters its words at the
+ * European size in the European rectangle (moved by dx) joined with the
+ * sprite's, a strip the sprite's quad is widened over (menu_font.c
+ * ui_menu_word_draw), so a translation's longer word keeps the room and the
+ * size the European disc gives it on the same screen, rasterItem fitting it
+ * there as there (down to 60 %).
  *
  * A strip several sprites share (sw > 0): the USA disc breaks a few
  * sentences over two sprites, side by side (the memory card screens'

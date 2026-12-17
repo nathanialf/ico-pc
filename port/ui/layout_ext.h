@@ -361,6 +361,12 @@ enum {
 };
 
 int lt_ext_set_pointer_role(int index, int role);
+/* The smallest a stepped value (LT_POINTER_STEP) is set to fit its box,
+   against its size: a label is set down to 60 %, a value between its
+   arrows further, so a translation's long value ("Автоматическое
+   (PlayStation)") stays whole between them rather than running under the
+   right arrow (lt_ext_draw_row). */
+#define LT_EXT_STEP_FIT_MIN 0.35f
 /* LT_POINTER_AUTO for a game row or an index outside the tables */
 int lt_ext_pointer_role(int index);
 
