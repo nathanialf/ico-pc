@@ -1832,8 +1832,9 @@ other disc, leaves the disc's own pictures, whatever the key says. In force:
 
 What stays in English under a translation: the pictures the menu text table leaves out (the
 "Sony Computer Entertainment Europe Presents" plate and the copyright line, the logos, the
-LANGUAGE and TV headers, the 50/60 Hz notes; on the USA disc and the 2001 discs also the boxed
-SLOT 1 and SLOT 2, "This file will be loaded", the save preview's place names the European sheets
+LANGUAGE and TV headers, the 50/60 Hz notes; on the USA disc and the 2001 discs also SLOT 1 and
+SLOT 2 (boxed on the file screens, too small for the translations on the slot screen), "This file
+will be loaded", the save preview's place names the European sheets
 leave blank, and on the June 2001 demo the 400KB prompts: [UI.md](UI.md#the-games-own-menu-words)), the language
 versions of the title and ending logo animations (`ico2/script/src/e3.c` (`actE3TitleFrameChk`),
 `ico2/script/src/end.c` (`actEndLogoChk`) pick by `NonLinearCameraMove`), and the staff roll, whose

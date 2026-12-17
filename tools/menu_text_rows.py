@@ -33,7 +33,8 @@ build or test time).
       discs (aug6, jun26) take the USA disc's decisions (SAME_AS) with their
       own rectangles and sheets; each row says its score against the USA
       disc's row of the same number; EXCLUDE drops a disc's rows whose
-      words differ (the June demo's 400KB)
+      words differ (the June demo's 400KB) or that the European words fit
+      only far below their size (the slot screen's SLOT 1 and SLOT 2)
 
   python3 -I tools/menu_text_rows.py check BASEROM
       the committed tables (port/ui/menu_text_discs.c) against what the
@@ -141,8 +142,12 @@ MAP = {
 SAME_AS = {"aug6": "ntsc", "jun26": "ntsc"}
 # rows a disc leaves out of its base's: the June demo's sheets ask for
 # 400KB where the European words (and so the translations) say 360KB
+_SLOTS = {151: "SLOT 1 (80 texels: the European words fit at 0.44 of their size)",
+          152: "SLOT 2 (80 texels: the European words fit at 0.44 of their size)"}
 EXCLUDE = {
-    "jun26": {2: "At least 400KB is needed", 3: "with row 4: At least 400KB is needed",
+    "ntsc": dict(_SLOTS),
+    "aug6": dict(_SLOTS),
+    "jun26": {**_SLOTS, 2: "At least 400KB is needed", 3: "with row 4: At least 400KB is needed",
               4: "At least 400KB is needed", 199: "(Need 400KB or more)"},
 }
 
