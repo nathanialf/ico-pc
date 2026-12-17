@@ -281,7 +281,8 @@ static void testTable(void)
 }
 
 /* the European items another disc's table leaves out, by its string: the
-   screens and values those discs do not have (menu_text_discs.c) */
+   screens and values those discs do not have (menu_text_discs.c); the
+   USA disc's and the 2001 discs' */
 static const int kAbsentEnglish[] = {
     UI_STR_MT_LANG_ENGLISH,  UI_STR_MT_LANG_FRANCAIS, UI_STR_MT_LANG_DEUTSCH,
     UI_STR_MT_LANG_ITALIANO, UI_STR_MT_LANG_ESPANOL,  UI_STR_MT_HZ50,
@@ -293,39 +294,59 @@ static const int kAbsentEnglish[] = {
 /* and the June 2001 demo's too: its sheets ask for 400KB */
 static const int kAbsentJun26[] = {UI_STR_MT_NEED_START, UI_STR_MT_NO_SPACE_START,
                                    UI_STR_MT_NEED_360};
+/* the Japanese, Korean and Asian discs': the language and 50 / 60 Hz
+   screens alone (their Options are the European ones) */
+static const int kAbsentAsia[] = {UI_STR_MT_LANG_ENGLISH, UI_STR_MT_LANG_FRANCAIS,
+                                  UI_STR_MT_LANG_DEUTSCH, UI_STR_MT_LANG_ITALIANO,
+                                  UI_STR_MT_LANG_ESPANOL, UI_STR_MT_HZ50,
+                                  UI_STR_MT_HZ60};
 
-static int absentOn(int region, int str)
+static int inList(const int *list, size_t n, int str)
 {
-    for (size_t i = 0; i < sizeof(kAbsentEnglish) / sizeof(kAbsentEnglish[0]); i++) {
-        if (kAbsentEnglish[i] == str) {
-            return 1;
-        }
-    }
-    for (size_t i = 0; region == ICO_REGION_JUN26 && i < sizeof(kAbsentJun26) / sizeof(int); i++) {
-        if (kAbsentJun26[i] == str) {
+    for (size_t i = 0; i < n; i++) {
+        if (list[i] == str) {
             return 1;
         }
     }
     return 0;
 }
 
+static int absentOn(int region, int str)
+{
+    if (region == ICO_REGION_JPN || region == ICO_REGION_KOR || region == ICO_REGION_CN) {
+        /* the Asian disc calls the noise level "natural sound effects" */
+        return inList(kAbsentAsia, sizeof(kAbsentAsia) / sizeof(int), str) ||
+               (region == ICO_REGION_CN && str == UI_STR_MT_FILM_EFFECT);
+    }
+    return inList(kAbsentEnglish, sizeof(kAbsentEnglish) / sizeof(int), str) ||
+           (region == ICO_REGION_JUN26 &&
+            inList(kAbsentJun26, sizeof(kAbsentJun26) / sizeof(int), str));
+}
+
 /* The other discs' tables (menu_text_discs.c), without a disc: the USA
-   disc's and the 2001 discs', each row inside the disc's texProperty, once,
+   disc's, the 2001 discs' and the Japanese, Korean and Asian discs', each
+   row inside the disc's texProperty, once, its lettering's anchor inside
+   its rectangle,
    sorted, its rectangle on a sheet and its strip holding it, every European
    item reached or on the disc's absent list; then with each disc selected
    and its rows given the table's rectangles: no row drawn without a
    community translation in force, with one each row its item in the
-   English lettering moved by dx, dy, a rectangle not the table's its
+   English lettering moved by dx, dy (set k times smaller where k < 1), the
+   same over the disc's own sheet language, a rectangle not the table's its
    texture, a strip number of its own; the European disc's rows unchanged */
 static void testDiscTables(void)
 {
-    static const int kWant[] = {ICO_REGION_NTSC, ICO_REGION_AUG6, ICO_REGION_JUN26};
-    CHECK(ui_menu_text_disc_count == 3, "%d other discs' tables (the USA disc and the 2001 discs)",
-          ui_menu_text_disc_count);
+    static const int kWant[] = {ICO_REGION_NTSC, ICO_REGION_AUG6, ICO_REGION_JUN26,
+                                ICO_REGION_JPN,  ICO_REGION_KOR,  ICO_REGION_CN};
+
+    enum { kWantCount = (int)(sizeof(kWant) / sizeof(kWant[0])) };
+
+    CHECK(ui_menu_text_disc_count == kWantCount,
+          "%d other discs' tables (every disc but the European)", ui_menu_text_disc_count);
     int *used = calloc((size_t)ui_menu_text_item_count, sizeof(int));
     for (int n = 0; n < ui_menu_text_disc_count && used; n++) {
         const UiMenuTextDisc *d = &ui_menu_text_discs[n];
-        CHECK(n < 3 && d->region == kWant[n], "table %d: region %d", n, d->region);
+        CHECK(n < kWantCount && d->region == kWant[n], "table %d: region %d", n, d->region);
         CHECK(d->region >= 0 && d->region < ICO_REGION_COUNT && d->region != ICO_REGION_PAL,
               "table %d: region %d, not the European disc", n, d->region);
         if (d->region < 0 || d->region >= ICO_REGION_COUNT) {
@@ -352,14 +373,16 @@ static void testDiscTables(void)
                                 r->sy + r->h <= r->sh),
                   "%s row %d: the sprite inside its strip (%d,%d in %dx%d)", ri->slug, r->row,
                   r->sx, r->sy, r->sw, r->sh);
+            CHECK(r->k >= 0.45f && r->k <= 1.0f, "%s row %d: the lettering set %g times its size",
+                  ri->slug, r->row, r->k);
             if (r->item >= 0 && r->item < ui_menu_text_item_count) {
                 /* the moved lettering's anchor (its left edge, centre or
                    right edge by the alignment, within the 2 texels a side
-                   bearing reaches past an edge; the first line's middle)
-                   inside the rectangle or strip: dx, dy bring a word from
+                   bearing reaches past an edge; the first line's middle,
+                   k times as far down) inside the rectangle or strip: dx, dy bring a word from
                    anywhere in the wider European rectangle */
                 const UiMenuTextItem *eu = &ui_menu_text_items[r->item];
-                const float ax = eu->x[UI_LANG_EN] + r->dx, ay = eu->y[UI_LANG_EN] + r->dy;
+                const float ax = eu->x[UI_LANG_EN] + r->dx, ay = eu->y[UI_LANG_EN] * r->k + r->dy;
                 CHECK(ax >= -2.0f && ax <= (float)(r->sw ? r->sw : r->w) + 2.0f && ay >= 0.0f &&
                           ay <= (float)(r->sw ? r->sh : r->h),
                       "%s row %d: the lettering moved by %g, %g to %g, %g, outside", ri->slug,
@@ -410,9 +433,7 @@ static void testDiscTables(void)
         CHECK(!ui_menu_text_applies() && drawn == 0,
               "%s, no translation: %d rows drawn from the table (none)", ri->slug, drawn);
         ui_set_menu_words_language(UI_LANG_RU_BOBTTZ);
-        CHECK(ui_menu_text_applies() && ui_menu_text_lettering() == UI_LANG_EN,
-              "%s, a translation in force: the table applies, lettered as %d", ri->slug,
-              ui_menu_text_lettering());
+        CHECK(ui_menu_text_applies(), "%s, a translation in force: the table applies", ri->slug);
         int lastIndex = -1;
         for (int k = 0; k < d->count; k++) {
             const UiMenuTextDiscRow *r = &d->rows[k];
@@ -430,10 +451,13 @@ static void testDiscTables(void)
                   it->v, it->w, it->h);
             for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
                 CHECK(it->x[l] == eu->x[UI_LANG_EN] + r->dx &&
-                          it->y[l] == eu->y[UI_LANG_EN] + r->dy &&
-                          it->em[l] == eu->em[UI_LANG_EN] && it->wx[l] == eu->wx[UI_LANG_EN],
-                      "%s row %d language %d: the English lettering moved by %g, %g", ri->slug,
-                      r->row, l, r->dx, r->dy);
+                          it->y[l] == eu->y[UI_LANG_EN] * r->k + r->dy &&
+                          it->em[l] == eu->em[UI_LANG_EN] * r->k &&
+                          it->track[l] == eu->track[UI_LANG_EN] * r->k &&
+                          it->wx[l] == eu->wx[UI_LANG_EN] && it->pitch == eu->pitch * r->k,
+                      "%s row %d language %d: the English lettering moved by %g, %g, set %g "
+                      "times its size",
+                      ri->slug, r->row, l, r->dx, r->dy, r->k);
             }
             const int idx = ui_menu_text_index(it);
             CHECK(idx >= ui_menu_text_item_count && idx > lastIndex,

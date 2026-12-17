@@ -39,7 +39,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/font.h`, `font.c` | Arimo, then Noto Sans JP, then Noto Sans KR, then Noto Sans TC (first of the three while the language is Chinese), through stb_truetype: atlases, measuring, plain text, the presentation overlay mode, the sheet rasteriser |
 | `port/ui/menu_font.h`, `menu_font.c` | the menus' text in the look of the game's menu sheets: strip pages, inks, rims |
 | `port/ui/menu_text.h`, `menu_text.c` | the table of the game's menu words, measured from the PAL sheets |
-| `port/ui/menu_text_discs.c` | the USA disc's and the 2001 discs' rows of those words (`tools/menu_text_rows.py`) |
+| `port/ui/menu_text_discs.c` | the other discs' rows of those words, every disc but the European (`tools/menu_text_rows.py`) |
 | `port/ui/ui_internal.h` | font.c's and menu_font.c's internals shared with `ui_host.c` and the tests |
 | `port/ui/embed_font.cmake` | a font file as a C array at build time; the subsets' code points |
 | `port/ui/pad_glyphs.h`, `pad_glyphs.c`, `pad_glyphs.cmake` | the button pictures of other controllers: the SVG files embedded, read, rasterised and cached ([Button pictures](#button-pictures)) |
@@ -779,9 +779,8 @@ two differ so the five sheets' own strips stay byte for byte, and its draw key i
 words it draws (`port/ui/menu_font.c` (`rasterItem`, `itemStrip`, `ui_menu_word_draw`); cobra838's
 fix on PR 180). `ui_menu_words_language` gives the words' language over any sheet language while
 one is set; which discs' sheets get the words at all is `port/ui/menu_text.c`'s
-(`ui_menu_text_applies`: the European disc's table, and the USA disc's and the 2001 discs' own
-tables while a translation is in force ([The game's own menu words](#the-games-own-menu-words));
-the Japanese, Korean and Asian discs have no table yet and keep their own lettering). With no translation in force a disc language keeps the sheets' own words
+(`ui_menu_text_applies`: the European disc's table, and every other disc's own table while a
+translation is in force ([The game's own menu words](#the-games-own-menu-words))). With no translation in force a disc language keeps the sheets' own words
 whatever the Menu language. The log names each change: `settings: the game's menu words in <lang> (...)`.
 Ctests `subtitles_ru`, `subtitles_ru_cobra838` (`testMenuWordsApart`: Language his Russian, Menu
 language English or German), `subtitles_pt_br` (each with a run per other disc,
@@ -1035,43 +1034,64 @@ anchor, the first line's capital middle, the line pitch, the width against the m
 (`wx`), the extra letter spacing (`track`) and the rim, fitted item by item to each sheet
 (`port/ui/menu_text.h` (`UiMenuTextItem`); `port/ui/menu_text.c`, header comment). The rows list
 every `texProperty` row that draws each rectangle. The table is the European disc's
-(`ui_menu_text_applies`); on the Japanese, Korean and Asian discs every menu word keeps its own
-texels, and only the port's own rows over those sheets are drawn in the sheet look, in
-`kSheetInk[UI_SHEET_JA]` (`menu_text_jpn`, `menu_text_kor`, `menu_text_cn` check no row of those
-discs is drawn from the table, with or without a translation in force).
+(`ui_menu_text_applies`).
 
-The USA disc, the August 2001 preview and the June 2001 demo draw the same screens from English
-sheets of their own (other rows, other rectangles, another face, some words different: Load for
-Continue, Key Config for Button Configuration, Exit for Back). Each has a table of its own,
+The other discs draw the same screens from sheets of their own: the USA disc, the August 2001
+preview and the June 2001 demo English ones (other rows, other rectangles, another face, some
+words different: Load for Continue, Key Config for Button Configuration, Exit for Back), the
+Japanese, Korean and Asian discs Japanese, Korean and Chinese ones (the Asian disc has the Japanese
+disc's rows and rectangles; the Korean one six rows fewer from the boot screen's Yes on). Each has a table of its own,
 `port/ui/menu_text_discs.c` (`UiMenuTextDisc`, `UiMenuTextDiscRow`): for each of its rows the
 European item it shows, the disc's texel rectangle, and `dx`, `dy`, how far the item's English
 lettering moves so its ink sits where the disc's does (the left, centre or right edge by the
 item's alignment, the ink's vertical middle). These tables apply only while a community translation
 is in force (`ui_menu_words_in_force`, `port/ui/strings.h`): without one the discs' own English
 texels stay. `ui_menu_text_item_of` then gives a copy of the European item in the disc's rectangle,
-its English geometry in all five languages' entries, so `ui_menu_word_draw` letters the
-translation in the European English sheets' look (`ui_menu_text_lettering`: the table's
-`lettering`, `UI_LANG_EN`; the discs' own ink is not measured, as for the port's rows,
-`port/core/region_ntsc.c`). A sentence the USA disc splits over two sprites (the memory card
-prompts, the Brightness hint, the boot's free space prompt) is lettered once in a strip both
-sprites share (`sx`, `sy`, `sw`, `sh`), each sprite showing its part. `ui_menu_text_index` gives
-those items strip numbers of their own for `menu_font.c`'s cache.
+the geometry of the table's `lettering` column (`UI_LANG_EN` on every table: the European English
+sheet's, not the kana, hangul or Chinese `sheetGeo`) in all five languages' entries.
+`ui_menu_word_draw` takes the running sheet language (`ui_sheet_language`) for the ink and the
+light pages' style, the same as the port's own rows over that sheet get (`kSheetInk[UI_SHEET_JA]`
+on the Japanese disc, the English one on the USA disc and the 2001 discs, whose own ink is not
+measured, `port/core/region_ntsc.c`), and the English column for the geometry wherever the sheet
+language is not one of the five (`port/ui/menu_font.c` (`ui_menu_word_draw`: `inkLang`)), so a
+frame with game rows and port rows has one light style. A sentence a disc splits over several
+sprites (the memory card prompts, the Brightness hint, the boot's prompts) is lettered once in a
+strip the sprites share (`sx`, `sy`, `sw`, `sh`), each sprite showing its part. `k` sets the
+lettering smaller (em, line pitch, letter spacing, its line positions) where the disc's strip holds
+the European lines in less height: the Japanese and Asian boot prompts, two lines of 15 texels each
+where the European words take three or five, at 0.667 and 0.8 (`tools/menu_text_rows.py`
+`fit_scale`: the European height per line over the most lines English or a translation gives the
+words); every other row has 1. `ui_menu_text_index` gives those items strip numbers of their own
+for `menu_font.c`'s cache.
+
+A translation's line wider than the disc's rectangle is fitted as on the European disc
+(`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em, then its pen is held
+inside the strip, and what is still wider is cut at the sprite's box (the sprite is drawn at its
+own size). The rectangles are the discs' own and fit their words, so where a disc's word is shorter
+than the European one a long translation shrinks more there. No row
+fits the height except by `k`: a translation with more lines than the European words would
+run out of the rectangle, as it would on the European disc (none of the three has more today).
 
 The rows come from the discs: `tools/menu_text_rows.py` (`python3 -I`, a disc folder such as
 `baserom/`; "skipped: no disc" without one) lists a disc's rows and sheets (`rows`, `sheets`),
 proposes pairs with the European rows through the layouts of the same procedure (`propose`),
 writes a table with pictures of each pair to check by eye (`table`), and compares the committed
-tables with the discs (`check`). Each pair was checked by eye. Left out: the European items those
-discs have no screen for (the language and 50/60 Hz screens, Film effect and its values 0 to 4,
-Hold type, A and B, Players, 1 and 2), the rows with no European words (Please wait, the copyright
-lines, "This file will be loaded. Is this okay?", the save preview's place names the European
-sheets leave blank), the boxed SLOT 1 and SLOT 2 of the file screens (the box is in the sprite), the slot screen's
-SLOT 1 and SLOT 2 (80 texels, where the European "MEMORY CARD slot 1" fits only at 0.44 of its
-size),
-and on the June 2001 demo the free space prompts, whose sheets ask for 400KB where the European
-words (and the translations) say 360KB. The next tables (the Japanese, Korean and Asian discs) are
-added to `ui_menu_text_discs` the same way, with `lettering` `UI_LANG_EN` (the European English
-look, not the discs' kana, hangul or Chinese geometry). A row whose texel rectangle differs from the
+tables with the discs (`check`). Each pair was checked by eye; the Japanese, Korean and Asian
+sheets were read for their meaning screen by screen, since the lettering's correlation says nothing
+across scripts. Left out: the European items those discs have no screen for (the language and
+50/60 Hz screens everywhere; on the English discs also Film effect and its values 0 to 4, Hold
+type, A and B, Players, 1 and 2), the rows with no European words (Please wait, the publisher
+plate and the copyright lines, "This file will be loaded. Is this okay?", on the Japanese and
+Asian discs "end without saving the clear data", the save preview's place names the European
+sheets leave blank), the boxed SLOT 1 and SLOT 2 of the file screens (the box is in the sprite),
+on the English discs the slot screen's SLOT 1 and SLOT 2 (80 texels, where the European "MEMORY
+CARD slot 1" fits only at 0.44 of its size, below the 0.45 the tool allows), on the June 2001 demo the free space prompts, whose sheets ask for 400KB where the European words
+(and the translations) say 360KB, and on the Asian disc the Options' noise level row, which its
+sheet calls "natural sound effects". Some pairs are by meaning rather than words: the boot
+screen's Yes and No are "start as it is" and "check again" on the Asian discs, Back on the Korean
+memory card screens says "to the game", Hold type is "hand-holding setting", Players 1 and 2 "one
+player" and "two players"; as on the USA disc, the Asian discs' Trolley 1 is the European
+Trolley 2's row. A row whose texel rectangle differs from the
 measured one (tables that are not the PAL ones) keeps its texture; artwork, logos, the copyright,
 button glyphs, arrows, the shoulder labels and the subtitles are not in the table and keep their
 texels (`ui_menu_text_item_of`). `ui_menu_word_draw` draws a row's words where its sprite would be,

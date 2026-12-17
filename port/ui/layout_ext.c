@@ -933,9 +933,9 @@ void lt_ext_draw_text_row(const LtProperty *e, const int box[4], const int uv[4]
     /* keyed by the row and the pass (the words, the glow), as the port's
        rows are, so the presenter blends a row that moves or fades */
     const uint64_t owner = ui_set_draw_key(rowKey(e, glow));
-    /* the sheet language on the European disc; another disc's table's
-       lettering (the English sheets' look) */
-    ui_menu_word_draw(it, ui_menu_text_lettering(), box, uv, rgba, glow);
+    /* in the sheet language's ink (the port's rows' over these sheets);
+       another disc's item carries its table's lettering in every column */
+    ui_menu_word_draw(it, (int)ui_sheet_language(), box, uv, rgba, glow);
     ui_set_draw_key(owner);
 }
 
@@ -1041,8 +1041,8 @@ int lt_ext_rim_of(int index)
 
 /* the rim row e's label is drawn with: the one lt_ext_set_rim gave it,
    else the full one, or the rim the game row it is lettered as has on the
-   running disc's sheet in the lettering's language, as ui_menu_word_draw
-   picks it (a row drawn from its texture: the full one, as before) */
+   running disc's sheet in the sheet language, as ui_menu_word_draw picks it
+   (a row drawn from its texture: the full one, as before) */
 static int rowRim(const LtProperty *e)
 {
     const int i = (int)(e - s_props);
@@ -1056,7 +1056,7 @@ static int rowRim(const LtProperty *e)
     if (!it || it->ink != UI_INK_LIGHT) {
         return UI_RIM_FULL;
     }
-    const int lang = ui_menu_text_lettering();
+    const int lang = ui_sheet_language();
     const int rim = it->rim[lang >= 0 && lang < UI_LANG_PAL_COUNT ? lang : UI_LANG_EN];
     if (rim != s_rimLogged) {
         /* an event: the first such row drawn, and a language that changes it */

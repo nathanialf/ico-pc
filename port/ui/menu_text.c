@@ -497,21 +497,29 @@ static void buildDisc(void)
             r->item >= ui_menu_text_item_count) {
             continue;
         }
-        /* the European item, lettered as its English sheet letters it, in
-           the disc's rectangle (or the strip the sprite shares) */
+        /* the European item, lettered as the table's lettering column (its
+           English sheet) letters it, in the disc's rectangle (or the strip
+           the sprite shares), set k times smaller where the strip is low */
         UiMenuTextItem it = ui_menu_text_items[r->item];
+        const int col = s_disc->lettering >= 0 && s_disc->lettering < UI_LANG_PAL_COUNT
+                            ? s_disc->lettering
+                            : UI_LANG_EN;
+        const float scale = r->k > 0.0f ? r->k : 1.0f;
         it.u = (short)(r->u - (r->sw > 0 ? r->sx : 0));
         it.v = (short)(r->v - (r->sw > 0 ? r->sy : 0));
         it.w = r->sw > 0 ? r->sw : r->w;
         it.h = r->sw > 0 ? r->sh : r->h;
-        const float x = it.x[UI_LANG_EN] + r->dx, y = it.y[UI_LANG_EN] + r->dy;
+        const float x = it.x[col] + r->dx, y = it.y[col] * scale + r->dy;
+        const float em = it.em[col] * scale, wx = it.wx[col], track = it.track[col] * scale;
+        const unsigned char rim = it.rim[col];
+        it.pitch *= scale;
         for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
-            it.em[l] = it.em[UI_LANG_EN];
+            it.em[l] = em;
             it.x[l] = x;
             it.y[l] = y;
-            it.wx[l] = it.wx[UI_LANG_EN];
-            it.track[l] = it.track[UI_LANG_EN];
-            it.rim[l] = it.rim[UI_LANG_EN];
+            it.wx[l] = wx;
+            it.track[l] = track;
+            it.rim[l] = rim;
         }
         s_discItem[k] = it;
         s_discRowOf[r->row] = (short)k;
@@ -522,9 +530,8 @@ int ui_menu_text_applies(void)
 {
     /* the European table is its disc's sheets' words (rows and rectangles
        of its Tex_menu01 sheets): ICO_PAL, not "not Japanese".  Another
-       disc's table replaces its English words only with a community
-       translation's; the Japanese, Korean and Asian discs lettered their
-       own sheets and keep their texels. */
+       disc's table replaces its own words only with a community
+       translation's. */
     if (ICO_PAL) {
         return 1;
     }
@@ -563,12 +570,6 @@ const UiMenuTextItem *ui_menu_text_item_of(const LtProperty *e)
         return NULL;
     }
     return it;
-}
-
-int ui_menu_text_lettering(void)
-{
-    const UiMenuTextDisc *d = ICO_PAL ? NULL : ui_menu_text_disc();
-    return d ? d->lettering : ui_sheet_language();
 }
 
 int ui_menu_text_index(const UiMenuTextItem *it)

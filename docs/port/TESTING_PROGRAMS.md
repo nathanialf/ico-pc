@@ -2051,11 +2051,11 @@ The graphics layer's test programs have a page of their own:
   `adpcmFile` paths compared row for row, then the list from that disc's tables and image
   (`gallery_jpn`, `gallery_kor`).
 - `menu_region_test.c` (`text|look|rows <slug>`): the Japanese, Korean and Asian discs' menus: the region's
-  layouts, rows and glyph rows against that disc's ELF tables, no row from the menu text table,
-  with or without a translation in force (`menu_text_jpn`, `menu_text_kor`, `menu_text_cn`); `rows`
-  on the USA disc and the 2001 discs, their own tables (`port/ui/menu_text_discs.c`) against the
-  ELF's rows, drawn only with a translation in force (`menu_text_ntsc`, `menu_text_aug6`,
-  `menu_text_jun26`); with the disc's image, the glyph rectangles'
+  layouts, rows and glyph rows against that disc's ELF tables, then the disc's own menu text table
+  as `rows` does (`menu_text_jpn`, `menu_text_kor`, `menu_text_cn`); `rows` on the USA disc and the
+  2001 discs, their own tables (`port/ui/menu_text_discs.c`) against the ELF's rows, drawn only
+  with a translation in force (`menu_text_ntsc`, `menu_text_aug6`, `menu_text_jun26`); with the
+  disc's image, the glyph rectangles'
   ink, the sheets' light ink held to `kSheetInk[UI_SHEET_JA]`, `kSheetInk[UI_SHEET_KO]` or
   `kSheetInk[UI_SHEET_ZH]`, and the port's words' boxes against the disc's rows (`menu_look_jpn`,
   `menu_look_kor`, `menu_look_cn`; the Korean ink 252.8 fill, 41.8 rim, measured on the disc; the
@@ -2085,10 +2085,11 @@ The graphics layer's test programs have a page of their own:
   English rows 46 and 48 as grey and alpha, binary PGM files under `menu_look/coverage/` with
   `index.txt` (each word's strip size and trim box, each row's sheet and corner).
 - `menu_text_test.c`: the game's menu words and the port's rows drawn in the sheets' look;
-  `testDiscTables`: the USA disc's and the 2001 discs' tables (`menu_text_discs.c`) without a disc,
-  each row inside the disc's rows, once, its rectangle and strip sane, every European item reached
-  or on the disc's absent list, and with the disc selected no row drawn without a translation, with
-  one each row its item in the English lettering moved by `dx`, `dy`; the
+  `testDiscTables`: the six other discs' tables (`menu_text_discs.c`) without a disc,
+  each row inside the disc's rows, once, its rectangle and strip sane, `k` between 0.5 and 1, every
+  European item reached or on the disc's absent list, and with the disc selected no row drawn
+  without a translation, with one each row its item in the English lettering moved by `dx`, `dy`
+  and set `k` times its size; the
   Models viewer's counter drawn for 600 frames at 3x and 1x (`testCounterStream`: shelves
   reclaimed, no plain-font word, no second page, the steady rows in place; at 3x the counter's
   coverage and rim in rd's copy of the texture equal the page's over the strip and the sheet texel
@@ -2300,12 +2301,11 @@ The graphics layer's test programs have a page of their own:
   most, a glyph each), the words `ui_subtitle_words` gives through `[game] text_language` and their
   layout in the band, the Language row's entry after the five (the English game data, the key,
   Auto, the menu words, back to English) and the five sheets' strips unchanged (`subtitles_ru`);
-  on the Japanese, Korean and Asian discs no entry and nothing in force (`subtitles_ru_jpn`,
-  `subtitles_ru_kor`, `subtitles_ru_cn`). The Language row's step after it is now Russian
+  on the six other discs the row, the key and the words (`subtitles_ru_jpn`, `subtitles_ru_kor`,
+  `subtitles_ru_cn`, `subtitles_ru_ntsc`, `subtitles_ru_aug6`, `subtitles_ru_jun26`). The Language row's step after it is now Russian
   (cobra838), then Brazilian Portuguese, then English. `testLanguageRowOther` (the three
   translations' tests alike): with the translation in force the game's menu words come from the
-  disc's own table on the USA disc and the 2001 discs, and keep the sheets' words on the Japanese,
-  Korean and Asian discs.
+  disc's own table on each of the six other discs.
 - `subtitles_ru_cobra838_test.c`: the same for the Russian (cobra838) translation, a copy of
   `subtitles_ru_test.c`: its own 42 subtitles (his pull request's records, his words and not
   bob-ttz's, the same eight second-play only), `[game] text_language = "ru-cobra838"`, the
