@@ -17,6 +17,12 @@
 #include "fiber.h"
 #include "state_reloc.h"
 #include "vm_reserve.h"
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 #if defined(__SANITIZE_ADDRESS__)
 #define ICO_FIBER_ASAN 1
@@ -182,6 +188,81 @@ static uintptr_t slot_addr(int slot)
     return pool.base + (size_t)slot * pool.slot_bytes;
 }
 
+/* Windows: the one-shot guard page ICO_FIBER_GUARD_BAND above a committed
+   stack's bottom lo (fiber.h).  A failure leaves the stack as it was:
+   an overflow then ends the process unreported, as before. */
+static void guard_arm(uintptr_t lo)
+{
+#ifdef _WIN32
+    DWORD old;
+    (void)VirtualProtect((void *)(lo + ICO_FIBER_GUARD_BAND), ico_vm_page_size(),
+                         PAGE_READWRITE | PAGE_GUARD, &old);
+#else
+    (void)lo;
+#endif
+}
+
+int ico_fiber_guard_hit(uintptr_t addr)
+{
+#ifdef _WIN32
+    void *lo;
+    void *hi;
+
+    return ico_fiber_current_stack(&lo, &hi) == 0 && addr >= (uintptr_t)lo &&
+           addr < (uintptr_t)lo + ICO_FIBER_GUARD_BAND + ico_vm_page_size();
+#else
+    (void)addr;
+    return 0;
+#endif
+}
+
+int ico_fiber_fault_unhandled(const void *context)
+{
+#if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
+    /* the dispatcher's own walk (RtlDispatchException): from the faulting
+       frame up, each frame unwound by its function's unwind data, a frame
+       with none a leaf (its return address at the stack pointer); a
+       frame with an exception handler may take the fault, so the answer
+       is no.  The walk ends at minicoro's dummy return address or on
+       leaving the stack: nothing on the way would. */
+    CONTEXT c;
+    void *lo;
+    void *hi;
+    int i;
+
+    if (context == NULL || ico_fiber_current_stack(&lo, &hi) != 0) {
+        return 0;
+    }
+    memcpy(&c, context, sizeof c);
+    for (i = 0; i < 512; i++) {
+        DWORD64 image = 0;
+        PRUNTIME_FUNCTION fe;
+
+        if (c.Rip == 0 || c.Rip == (DWORD64)0xdeaddeaddeaddeadull || c.Rsp < (DWORD64)lo ||
+            c.Rsp + 8 > (DWORD64)hi) {
+            return 1;
+        }
+        fe = RtlLookupFunctionEntry(c.Rip, &image, NULL);
+        if (fe == NULL) {
+            c.Rip = *(const DWORD64 *)(uintptr_t)c.Rsp;
+            c.Rsp += 8;
+        } else {
+            PVOID data = NULL;
+            DWORD64 frame = 0;
+
+            if (RtlVirtualUnwind(UNW_FLAG_EHANDLER, image, c.Rip, fe, &c, &data, &frame, NULL) !=
+                NULL) {
+                return 0;
+            }
+        }
+    }
+    return 0; /* deeper than any game thread's chain: not judged */
+#else
+    (void)context;
+    return 0;
+#endif
+}
+
 /* allocator_data: the slot's address. Commits the header page and the
    stack; the guard page between them stays no-access. */
 static void *slot_alloc(size_t size, void *allocator_data)
@@ -195,6 +276,7 @@ static void *slot_alloc(size_t size, void *allocator_data)
         ico_vm_decommit((void *)s, pool.page);
         return NULL;
     }
+    guard_arm(s + pool.stack_off);
     return (void *)(s + pool.co_off);
 }
 
@@ -248,6 +330,7 @@ static void *host_alloc(size_t size, void *allocator_data)
         ico_vm_release(base, bytes);
         return NULL;
     }
+    guard_arm((uintptr_t)base + 2 * page);
     host->reservation = base;
     host->reservation_bytes = bytes;
     return (char *)base + page - head;
@@ -593,6 +676,29 @@ static void fix_ctxbuf(_mco_ctxbuf *c, uintptr_t lo, uintptr_t hi, const IcoStat
     }
 }
 
+/* Windows: the lowest address at or above lo in the stack's bottom (its
+   band and the guard page, fiber.h) that is not a guard page now, so a
+   read from there up trips none (the save's lowest_used). */
+static uintptr_t past_guard(uintptr_t lo)
+{
+#ifdef _WIN32
+    const size_t page = ico_vm_page_size();
+    uintptr_t a;
+    uintptr_t from = lo;
+
+    for (a = lo; a <= lo + ICO_FIBER_GUARD_BAND; a += page) {
+        MEMORY_BASIC_INFORMATION mbi;
+
+        if (VirtualQuery((LPCVOID)a, &mbi, sizeof mbi) != 0 && (mbi.Protect & PAGE_GUARD)) {
+            from = a + page;
+        }
+    }
+    return from;
+#else
+    return lo;
+#endif
+}
+
 /* The lowest address in [lo, from) from which the stack holds a nonzero
    word, or from.  A slot's stack is committed zeroed and a restore commits
    it zeroed again, so the bytes below that address need no saving: what a
@@ -621,6 +727,7 @@ int ico_fiber_slot_save(int slot, IcoFiberImage *out)
     uintptr_t hi;
     uintptr_t sp;
     uintptr_t from;
+    uintptr_t low;
     IcoFiber *f;
     mco_coro *co;
     _mco_context *cx;
@@ -646,7 +753,10 @@ int ico_fiber_slot_save(int slot, IcoFiberImage *out)
     /* from the stack pointer less the System V red zone, and below it down
        to the deepest word the stack ever held (lowest_used) */
     from = sp - lo >= ICO_STATE_RED_ZONE ? sp - ICO_STATE_RED_ZONE : lo;
-    from = lowest_used(lo, from);
+    /* Windows: never through a guard page (fiber.h ICO_FIBER_GUARD_BAND):
+       the bytes under it were never written */
+    low = past_guard(lo);
+    from = lowest_used(low < from ? low : from, from);
     from &= ~(uintptr_t)15;
     out->slot_base = (uint64_t)s;
     out->slot = (uint32_t)slot;
@@ -856,6 +966,8 @@ int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateRelo
         slot_release(slot);
         return -1;
     }
+    /* the commit above left the stack's bottom without its guard page */
+    guard_arm(lo);
     return 0;
 }
 

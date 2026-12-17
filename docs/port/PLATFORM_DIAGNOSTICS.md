@@ -56,6 +56,44 @@ then puts the system's handlers back so the system still writes its tombstone
 
 On Windows, three exception codes are messages to a debugger and never crashes: 0x406D1388 (the thread-naming exception, which SDL raises for every thread it makes and some drivers raise too) and the two OutputDebugString codes 0x40010006 and 0x4001000A. Both handlers return `EXCEPTION_CONTINUE_EXECUTION` for them (the raise returns to its caller, as SDL's own temporary handler does) and log `diag: thread-name exception from <module> ignored (thread <id>)` once per raising module, at most eight modules, the module being the first stack frame outside kernelbase.dll and ntdll.dll; the unhandled filter's line ends `(reached the unhandled filter)` (`port/platform/diag_host.c` (`ico_diag_benign_exception`, `benign_note`); issue 142, where the filter reported 0x406D1388 as a crash and the report's wait ended the run a minute later).
 
+On Windows a run can end with the fault's own code (0xC0000005) and no `CRASH:` line: the code
+is the process's exit code only when no handler of ours ended it (every report ends with exit
+status 3, `EXIT_CRASH`), so such an end means the fault never reached them (issue 247). Four
+ways are covered:
+
+- a fault on a game thread's fiber in code that is not the game's (`ntdll.dll`, `SDL3.dll`, a
+  driver) or at an address in no library (a call through a stale pointer): the vectored handler
+  reports only the game's own code and the C runtime's and left it to the system, and the system
+  calls the unhandled filter from a thread's first frame, which a fiber's stack does not hold (it
+  ends at minicoro's dummy return address), so nothing reported it. The handler now walks the
+  fiber's frames as the system's dispatcher does and reports the fault when no frame on the way
+  has an exception handler (`ico_fiber_fault_unhandled`; a fault a library handles itself, such as
+  `IsBadReadPtr`'s, is left to it);
+
+- a stack overflow on a game thread's fiber: the system handles a fault on the faulting stack, and
+  an overflow into the stack's no-access guard page left it no room to write the exception's
+  record, so it ended the process at once. Each Windows fiber stack now has a one-shot guard page
+  `ICO_FIBER_GUARD_BAND` (16 KB) above its bottom; the overflow trips it with room left, and the
+  vectored handler reports `EXCEPTION_STACK_OVERFLOW` or `EXCEPTION_GUARD_PAGE (a stack overflow
+  on a game thread)` (`port/platform/fiber.h`, `ico_fiber_guard_hit`; CI's `windows` job runs
+  `fiber_test guard`);
+- a fault in another library (a graphics driver, `SDL3.dll`, the system's): the vectored handler
+  leaves it to that library's own handlers and writes, once per library and at most eight,
+  `diag: <code's name> (0x<code>, <reading|writing|executing> address 0x<address>) at
+  <library>+0x<offset> on thread <id>[ (the main thread)], left to that library's own handling
+  (...)`. A library that handles its own faults writes it once and the run goes on; when it is
+  the log's last line before a silent end, it names the fault;
+- the unhandled filter replaced by another library: the watchdog's thread sets ours again at
+  every poll (250 ms) and writes `diag: the crash report's handler had been replaced by
+  <library>+0x<offset>; put back` (at most four lines). A debugger sees a crash before the filter,
+  which then never runs: `ico_pc: diagnostics: a debugger is attached to the game` at the start
+  says so (`port/platform/diag_host.c` (`foreign_note`, `filter_keep`, `ico_diag_arm_vectored`)).
+
+The log's stdout and stderr lines (`rd:`, `cdvd:` and the rest) wait in a 64 KB buffer on Windows,
+flushed once a frame by the main thread and by the crash report (`port/platform/host_config.c`
+(`ico_host_redirect_output`)); a silent end loses what was waiting, while the diagnostics' own
+`ico_pc:` and `diag:` lines are written at once.
+
 A crash while the renderer builds a pipeline is a graphics driver crash: the activity note
 (`ico_diag_set_activity`) starts with "creating pipeline" or "creating the start-up pipelines". On
 Windows, Linux and macOS the handler then starts the program again at once, with

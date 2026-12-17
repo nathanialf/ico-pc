@@ -48,6 +48,7 @@ PROGRAMS=(
     port/render/rd_crt_test.exe
     port/render/rd_mirror_test.exe
     port/fmv/rd_video_test.exe
+    port/platform/fiber_test.exe
 )
 
 stage() {
@@ -335,6 +336,10 @@ run() {
     # ramp among the cases: FXC read the conversion's hex constants as
     # unsigned and the movies were purple on Direct3D 11
     run_test rd_video "$DIR/rd_video_test.exe"
+    # not the renderer: a stack overflow on a game thread's fiber reaches the
+    # crash handler on Windows, where only a real Windows run shows it
+    # (fiber.h ICO_FIBER_GUARD_BAND, issue 247); no device involved
+    run_test fiber_guard "$DIR/fiber_test.exe" guard
 
     # the whole D3D11 shader set: FXC compiles every shader at run time and
     # warns in its own words; the backend logs each distinct warning text

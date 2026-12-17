@@ -83,6 +83,41 @@ int ico_fiber_has_guard_page(void);
    context or when the backend does not expose them (Windows fibers). */
 int ico_fiber_current_stack(void **lo, void **hi);
 
+/* Windows: a stack overflow on a fiber must reach the crash report (issue
+ * 247).  The fault an overflow makes is handled on the faulting stack: the
+ * system writes the exception's record below the stack pointer, and when
+ * that lands in the no-access guard page it cannot, so it ends the process
+ * with the fault's code (0xC0000005) and no handler of ours runs, no
+ * "CRASH:" line, no box.  So each Windows stack (pool and host) also has a
+ * one-shot guard page (PAGE_GUARD) ICO_FIBER_GUARD_BAND bytes above its
+ * bottom, the band under it committed: an overflow trips that page first,
+ * with the band's room under the stack pointer for the system's record and
+ * the handlers.  The system either takes the page as the stack's guard
+ * (the TEB's stack words, which minicoro's switch swaps, name the fiber's
+ * stack), moves it down through the band and raises
+ * EXCEPTION_STACK_OVERFLOW near its bottom, or raises
+ * STATUS_GUARD_PAGE_VIOLATION (0x80000001) at the page itself;
+ * diag_host.c's handler reports either (ico_fiber_guard_hit).  In the
+ * second case the stack a fiber can use is its size less the band and the
+ * page (236 KB of 256 KB); an overflow of the rest was the silent end
+ * before.  POSIX needs none of it: the crash signal runs on its own stack
+ * (sigaltstack). */
+#define ICO_FIBER_GUARD_BAND (16 * 1024)
+/* 1 when addr is in the running fiber's guard band or guard page (Windows;
+   0 elsewhere, on the host context and for any other address). */
+int ico_fiber_guard_hit(uintptr_t addr);
+/* Windows x86-64: 1 when a fault on the running fiber (context: the
+ * fault's CONTEXT) will reach no handler of the system's.  A thread's
+ * unhandled filter is called from the thread's first frame (the system's
+ * thread start), which a fiber's stack does not hold: its last frame
+ * returns to minicoro's dummy address.  So a fault there that no frame on
+ * the fiber's stack handles ends the process with the fault's code and no
+ * report (issue 247), unless the vectored handler reports it; this says
+ * when: no frame from the fault up to the stack's top has an exception
+ * handler (each frame unwound as the system's dispatcher unwinds it).
+ * 0 elsewhere, on the host context, and when a frame has a handler. */
+int ico_fiber_fault_unhandled(const void *context);
+
 /* --- The pool ---------------------------------------------------------------- */
 
 /* Reserves the pool at `base` exactly (NULL: anywhere) and gives the old

@@ -207,6 +207,10 @@ const char *exception_name(DWORD code)
         return "EXCEPTION_ACCESS_VIOLATION";
     case EXCEPTION_STACK_OVERFLOW:
         return "EXCEPTION_STACK_OVERFLOW";
+    case EXCEPTION_GUARD_PAGE:
+        /* reported only at a game thread's guard page (fiber.h
+           ICO_FIBER_GUARD_BAND) */
+        return "EXCEPTION_GUARD_PAGE (a stack overflow on a game thread)";
     case EXCEPTION_ILLEGAL_INSTRUCTION:
         return "EXCEPTION_ILLEGAL_INSTRUCTION (a trap: __builtin_trap / ICO_BREAK)";
     case EXCEPTION_PRIV_INSTRUCTION:

@@ -1013,6 +1013,9 @@ static char last_body[1024];
 static unsigned int same_beats;
 
 static void last_run_beat_now(void); /* logs/last-run.txt (last_run.h), below */
+#ifdef _WIN32
+static void filter_keep(void); /* the crash handlers', below */
+#endif
 
 static void heartbeat(int fatal_path)
 {
@@ -5685,6 +5688,7 @@ static void watchdog_loop(void)
             last_progress = progress;
         }
 #ifdef _WIN32
+        filter_keep();
         if (WaitForSingleObject(crash_event, 250) == WAIT_OBJECT_0) {
             report_crash();
             SetEvent(crash_done);
@@ -6129,7 +6133,7 @@ static void crash_from_exception(EXCEPTION_POINTERS *ep)
 #endif
     crash.fault_kind = -1;
     if ((r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ||
-         r->ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
+         r->ExceptionCode == EXCEPTION_IN_PAGE_ERROR || r->ExceptionCode == EXCEPTION_GUARD_PAGE) &&
         r->NumberParameters >= 2) {
         crash.fault_kind = (int)r->ExceptionInformation[0];
         crash.fault_addr = (uintptr_t)r->ExceptionInformation[1];
@@ -6194,6 +6198,81 @@ static void benign_note(DWORD code, const char *suffix)
     }
 }
 
+/* A fault in a library that is not the game's (a graphics driver, SDL,
+   the system's own), seen before that library's own handlers: one line per
+   library, at most 8, written at once (issue 247: a run that ended with
+   the fault's code and no crash report; when a library's fault ends the run
+   past every handler of ours, this line is the log's last word on it).
+   Nothing here allocates or takes the log lock. */
+static void foreign_note(const EXCEPTION_RECORD *r)
+{
+    static volatile LONG seen_count;
+    static HMODULE seen[8];
+    const uintptr_t a = (uintptr_t)r->ExceptionAddress;
+    HMODULE m = NULL;
+    char where[96];
+    char access[64] = "";
+    LONG k;
+
+    switch (r->ExceptionCode) {
+    case EXCEPTION_ACCESS_VIOLATION:
+    case EXCEPTION_IN_PAGE_ERROR:
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+    case EXCEPTION_PRIV_INSTRUCTION:
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+        break;
+    default:
+        return;
+    }
+    (void)GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             (LPCSTR)a, &m);
+    for (k = 0; k < seen_count && k < 8; k++) {
+        if (seen[k] == m) {
+            return;
+        }
+    }
+    k = InterlockedIncrement(&seen_count) - 1;
+    if (k >= 8) {
+        return;
+    }
+    seen[k] = m;
+    describe(a, where, sizeof where);
+    if ((r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ||
+         r->ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
+        r->NumberParameters >= 2) {
+        snprintf(access, sizeof access, ", %s address 0x%llx",
+                 r->ExceptionInformation[0] == 1   ? "writing"
+                 : r->ExceptionInformation[0] == 8 ? "executing"
+                                                   : "reading",
+                 (unsigned long long)r->ExceptionInformation[1]);
+    }
+    flog("diag: %s (0x%lx%s) at %s on thread %lu%s, left to that library's own handling (one "
+         "line a library; a crash with no report right after this line is this fault)",
+         exception_name(r->ExceptionCode), (unsigned long)r->ExceptionCode, access, where,
+         (unsigned long)GetCurrentThreadId(),
+         GetCurrentThreadId() == main_tid ? " (the main thread)" : "");
+}
+
+ICO_ENTRY static LONG WINAPI unhandled_filter(EXCEPTION_POINTERS *ep);
+
+/* The watchdog's poll: the unhandled filter set again, and a line when
+   another library had put its own in its place (a crash past the
+   vectored handler then never reached our report; at most 4 lines) */
+static void filter_keep(void)
+{
+    static int said;
+    LPTOP_LEVEL_EXCEPTION_FILTER was = SetUnhandledExceptionFilter(unhandled_filter);
+
+    if (was != unhandled_filter && said < 4) {
+        char where[96];
+
+        said++;
+        describe((uintptr_t)was, where, sizeof where);
+        flog("diag: the crash report's handler had been replaced by %s; put back", where);
+    }
+}
+
 ICO_ENTRY static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
 {
     EXCEPTION_RECORD *r = ep->ExceptionRecord;
@@ -6223,6 +6302,21 @@ ICO_ENTRY static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
     }
     if (fatal_code(r->ExceptionCode) && (ours || r->ExceptionCode == EXCEPTION_STACK_OVERFLOW)) {
         crash_from_exception(ep);
+    }
+    /* a game thread's stack ran into its guard page (fiber.h
+       ICO_FIBER_GUARD_BAND): a stack overflow, whoever's code it was in */
+    if (r->ExceptionCode == EXCEPTION_GUARD_PAGE && r->NumberParameters >= 2 &&
+        ico_fiber_guard_hit((uintptr_t)r->ExceptionInformation[1])) {
+        crash_from_exception(ep);
+    }
+    /* another library's fault on a game thread's fiber that no frame
+       there handles: the unhandled filter would never run (fiber.h
+       ico_fiber_fault_unhandled) */
+    if (!ours && fatal_code(r->ExceptionCode) && ico_fiber_fault_unhandled(ep->ContextRecord)) {
+        crash_from_exception(ep);
+    }
+    if (!ours) {
+        foreign_note(r);
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -6675,6 +6769,11 @@ void ico_diag_init(const char *log_path)
 void ico_diag_arm_vectored(void)
 {
     AddVectoredExceptionHandler(1, vectored_handler);
+    if (IsDebuggerPresent()) {
+        /* a debugger sees a crash before the unhandled filter, which then
+           never runs (the launcher may be one) */
+        ico_diag_log("ico_pc: diagnostics: a debugger is attached to the game");
+    }
 }
 
 #endif
