@@ -906,7 +906,8 @@ endif()
 # text, the layouts the region table names run their procedures, the title,
 # pause and memory card rows and the glyph rows are where
 # port/core/region_<slug>.c says, then as rows; rows (the USA disc and the
-# 2001 discs), the disc's own menu text table (menu_text_discs.c) against
+# 2001 discs; the text mode ends with the same check on the Japanese, Korean
+# and Asian discs), the disc's own menu text table (menu_text_discs.c) against
 # its rows, drawn only with a community translation in force; look, with the disc image: each glyph rectangle holds a
 # picture, the sheets' light ink measured and held to menu_font.c's
 # kSheetInk[the row's menu_sheet] (UI_SHEET_JA, UI_SHEET_KO), and the port's

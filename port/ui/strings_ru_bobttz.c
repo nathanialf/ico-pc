@@ -1,7 +1,7 @@
 /*
  * port/ui/strings_ru_bobttz.c
  *
- * The port's UI strings and the European disc's menu words in Russian,
+ * The port's UI strings and the game's own menu words (every disc) in Russian,
  * translated by bob-ttz (GitHub issue 132), UTF-8: a community translation
  * (strings.h UI_LANG_COMMUNITY_FIRST, docs/TRANSLATING.md).  An id the
  * translation leaves empty, or one newer than its CSV, is NULL and takes

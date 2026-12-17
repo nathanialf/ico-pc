@@ -41,7 +41,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/title_logo.h`, `title_logo.c` | the title logo hidden under the port's menus, the title's full-frame models |
 | `port/game/subtitles.h`, `subtitles_ru_bobttz.c`, `subtitles_ru_cobra838.c`, `subtitles_pt_br.c` | the community translations' subtitle tables: the words of each record each translates |
 | `port/ui/subtitle_text.h`, `subtitle_text.c` | the subtitles of the community translation in force, drawn as text in `jimakuDisp`'s place of the strips |
-| `port/ui/strings_ru_bobttz.c`, `strings_ru_cobra838.c`, `strings_pt_br.c` | the Russian (bob-ttz), Russian (cobra838) and Brazilian Portuguese (Igor Chagas, ichagas7) tables of the port's strings and the European disc's menu words |
+| `port/ui/strings_ru_bobttz.c`, `strings_ru_cobra838.c`, `strings_pt_br.c` | the Russian (bob-ttz), Russian (cobra838) and Brazilian Portuguese (Igor Chagas, ichagas7) tables of the port's strings and the game's menu words |
 | `port/platform/steam_shortcut.h` | Add to Steam |
 | `port/platform/gpu_driver.h` | the Android build's graphics driver packages |
 | `port/game/state_host.c`, `state_rules.h`, `state_rules.c` | save states: the save, the load, the slots, the picture, the [dev] keys; the conditions and the listing |
@@ -837,8 +837,9 @@ hold the rest.
 | row, screen or extra | pal | jpn | kor | ntsc | aug6 | jun26 | cn | decided by; held by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Display: 50 Hz (title only) | W | H | H | H | H | H | H | `has_50hz_row`; `settings_discs`, `settings_<slug>` |
-| Main: Game language | W | H | H | H | H | H | H | `has_game_language`; `settings_discs`, `settings_<slug>` |
-| Main: Game language's community entries (Русский (bob-ttz), Русский (cobra838), Português (Brasil) (ichagas7)) | W | H | H | H | H | H | H | the row's own rule (`has_game_language`); in force only there with the game in English (`ui_settings_text_language`), so `[game] text_language` changes nothing on the other discs ([Community translations](#community-translations)); `subtitles_ru`, `subtitles_ru_<slug>` (jpn, kor, cn), `subtitles_ru_cobra838`, `subtitles_ru_cobra838_<slug>`, `subtitles_pt_br`, `subtitles_pt_br_<slug>`, `jimaku_text` |
+| Main: Language (the row) | W | W | W | W | W | W | W | shown on every disc (`port/ui/settings_language.c`); `settings_discs` (`checkTitleRows`), `settings_extra_<slug>` |
+| Main: Language's game languages (English, French, German, Italian, Spanish) | W | H | H | H | H | H | H | `has_game_language`; elsewhere the row's first entry is the disc's own language alone, named as the Menu language row names it (English, 日本語, 한국어, 繁體中文; `ownEntries`, `ownLang`), and a step there writes `[game] text_language` only; `settings_discs`, `settings_<slug>` |
+| Main: Language's community entries (Русский (bob-ttz), Русский (cobra838), Português (Brasil) (ichagas7)) | W | W | W | W | W | W | W | after the disc's own entries on every disc; one `[game] text_language` for all seven, in force on the European disc while its game is in English and on the six others whenever set (`ui_settings_text_language`): the port's text on Auto, the game's menu words (each disc's menu text table) and the subtitles (every `jimakuDisp` arm) ([Community translations](#community-translations)); `subtitles_ru`, `subtitles_ru_<slug>`, `subtitles_ru_cobra838`, `subtitles_ru_cobra838_<slug>`, `subtitles_pt_br`, `subtitles_pt_br_<slug>` (all six slugs), `menu_text`, `menu_text_<slug>`, `jimaku_text` |
 | Main: Menu language | W | W | W | W | W | W | W | Auto is `ui_lang_default`, the sheets `menu_sheet`; `settings_<slug>`, `settings_render_<slug>` |
 | Controls: Hold type | W | W | W | W | W | W | W | `hold_type_own`, the default `"disc"`: A on pal/jpn/kor/cn, B on ntsc/aug6/jun26 (the 2001 arms `_ACTCommonMailTest_<disc>` read `optionControlType` in the port); `settings_discs`, `options_<slug>`, `save` (per disc) |
 | Controls: Camera reset | W | W | W | W | W | W | W | the four `SetCameraMatrix_Ico2` copies (`camera-ico2.c`), default `"off"` on every disc; on the June 2001 demo the hook is live too while only the zoom stops the look-around (`zoomStop`), so R3 ends a toggled zoom there as on the other discs; `settings_discs`, `options_<slug>`, `camera_reset` |
@@ -1487,7 +1488,7 @@ own `< Special Thanks >` spaces its names: `{R}< Decompilation and PC Port > ` a
 because the roll draws with `font_Print`'s bitmap font (`port/game/credits.c` (`s_lines`, a table
 of the non-blank lines at their indices, the others blank)). The roll logs
 `credits: the port credit is posted` at the port's first heading and
-`credits: the port's last line is posted` at Sad Origami. The 87 lines take about 16 s of the roll
+`credits: the port's last line is posted` at Sad Origami. The 90 lines take about 16 s of the roll
 at its 60 units a second (11 units a line), so the ending's later scenes come that much later
 ([DIVERGENCES.md](DIVERGENCES.md) GL-7). The game's side is three host lines in
 `ico2/common/src/staffroll.c`: `staffRollStart` logs the roll's length through `ico_roll_started`,
@@ -1794,12 +1795,15 @@ have, built into the port as text ([TRANSLATING.md](../TRANSLATING.md) for the c
 maintainer). Russian, by bob-ttz, is the first (`UI_LANG_RU_BOBTTZ`), Russian by cobra838 the
 second (`UI_LANG_RU_COBRA838`, `[game] text_language = "ru-cobra838"`, the same path with its own
 two tables), Brazilian Portuguese by Igor Chagas (ichagas7) the third (`UI_LANG_PT_BR`,
-`[game] text_language = "pt-br"`, likewise); the Language row offers them after the European disc's
-five (entries 5, 6 and 7 of eight), and choosing one sets the game's language to English
-(`NonLinearCameraMove` 2: the English subtitle files, menu sheets and stage animations, and the
-English language byte in the save's product file, so the saves are the English game's) and writes
-`[game] text_language = "ru-bobttz"` (`port/ui/settings_language.c` (`setLanguageEntry`, `languageEntry`)).
-The five disc languages keep their order, their values and their path. The translation is in force
+`[game] text_language = "pt-br"`, likewise). The Language row offers them on every disc after the
+disc's own entries (`port/ui/settings_language.c` (`setLanguageEntry`, `languageEntry`,
+`ownEntries`)): on the European disc after its five game languages (entries 5, 6 and 7 of eight),
+where choosing one also sets the game's language to English (`NonLinearCameraMove` 2: the English
+subtitle files, menu sheets and stage animations, and the English language byte in the save's
+product file, so the saves are the English game's); on the six other discs after the disc's own
+language (entries 1, 2 and 3 of four), where a step writes the key alone and the game's data stay the
+disc's. Either way it writes `[game] text_language = "ru-bobttz"`, one key for every disc. The five
+disc languages keep their order, their values and their path. The translation is in force
 on a disc whose game has a language of its own (the European disc) while that language is English
 (`port/ui/ui_lang.h` (`ui_settings_text_language`)), and whenever set on the six discs without a
 game language; a European `[game] language` other than English leaves the disc's own pictures,
@@ -1843,7 +1847,7 @@ whatever the key says. In force:
   the June 2001 demo's `_jun26` copies) differ from the European scenes in timing only, and the June
   2001 demo's `actConte12Jimaku_jun26` does not show record 109.
 
-What stays in English under a translation: the pictures the menu text table leaves out (the
+What stays as the disc has it under a translation (in English on the European disc): the pictures the menu text table leaves out (the
 "Sony Computer Entertainment Europe Presents" plate and the copyright line, the logos, the
 LANGUAGE and TV headers, the 50/60 Hz notes; on the USA disc and the 2001 discs also SLOT 1 and
 SLOT 2 (boxed on the file screens, too small for the translations on the slot screen), "This file
@@ -1859,7 +1863,7 @@ bitmap font has ASCII only ([The credits](#the-credits)).
 The log names the change of every subtitle record under a translation, the first eight and then
 every hundredth (`ui: subtitles: record N (first|second play) drawn as text|keeps the disc's
 picture (ru-bobttz, 42 entries)`), the Language row's step (`settings: Language ru-bobttz (game
-language 2, [game] text_language "ru-bobttz")`) and the key as read (`options: [game]
+language 2, [game] text_language "ru-bobttz")`; game language -1 on the six discs without one) and the key as read (`options: [game]
 text_language = "ru-bobttz": a community translation`, or the word it does not know).
 
 Russian (cobra838) came as C tables in pull request 180 (`port/ui/strings_ru.c`,

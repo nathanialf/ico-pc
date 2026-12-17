@@ -1045,7 +1045,7 @@ disc's rows and rectangles; the Korean one six rows fewer from the boot screen's
 European item it shows, the disc's texel rectangle, and `dx`, `dy`, how far the item's English
 lettering moves so its ink sits where the disc's does (the left, centre or right edge by the
 item's alignment, the ink's vertical middle). These tables apply only while a community translation
-is in force (`ui_menu_words_in_force`, `port/ui/strings.h`): without one the discs' own English
+is in force (`ui_menu_words_in_force`, `port/ui/strings.h`): without one the discs' own
 texels stay. `ui_menu_text_item_of` then gives a copy of the European item in the disc's rectangle,
 the geometry of the table's `lettering` column (`UI_LANG_EN` on every table: the European English
 sheet's, not the kana, hangul or Chinese `sheetGeo`) in all five languages' entries.

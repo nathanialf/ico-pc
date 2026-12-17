@@ -2086,7 +2086,7 @@ The graphics layer's test programs have a page of their own:
   `index.txt` (each word's strip size and trim box, each row's sheet and corner).
 - `menu_text_test.c`: the game's menu words and the port's rows drawn in the sheets' look;
   `testDiscTables`: the six other discs' tables (`menu_text_discs.c`) without a disc,
-  each row inside the disc's rows, once, its rectangle and strip sane, `k` between 0.5 and 1, every
+  each row inside the disc's rows, once, its rectangle and strip sane, `k` between 0.45 and 1, every
   European item reached or on the disc's absent list, and with the disc selected no row drawn
   without a translation, with one each row its item in the English lettering moved by `dx`, `dy`
   and set `k` times its size; the
@@ -2293,14 +2293,16 @@ The graphics layer's test programs have a page of their own:
   in the Brazilian Portuguese one, rows cobra838 corrected or filled; the Gameplay pages' three
   names, Chains, Shadows and Cutscenes, in the eight tables' own words and NULL, English, in the
   three community tables),
-  the translation in force (`ui_lang_text_resolve`: the European disc in English only), Auto
-  following it, the menu words over the English sheet (`ui_menu_words_language`); the Japanese
+  the translation in force (`ui_lang_text_resolve`: the European disc in English only, the six
+  other discs whatever their language word holds, each disc's own language when none is set), Auto
+  following it, the menu words over every sheet (`ui_menu_words_language`); the Japanese
   line-break rules (`strings_complete`).
 - `subtitles_ru_test.c`: the Russian (bob-ttz) translation over the settings fixture: its 42
   subtitles (the CSV's records, Yorda's eight second-play only, two lines of 50 characters at
   most, a glyph each), the words `ui_subtitle_words` gives through `[game] text_language` and their
   layout in the band, the Language row's entry after the five (the English game data, the key,
-  Auto, the menu words, back to English) and the five sheets' strips unchanged (`subtitles_ru`);
+  Auto, the menu words, back to English) and the five sheets' strips in its words, the same where
+  its words are the sheet's own (`subtitles_ru`);
   on the six other discs the row, the key and the words (`subtitles_ru_jpn`, `subtitles_ru_kor`,
   `subtitles_ru_cn`, `subtitles_ru_ntsc`, `subtitles_ru_aug6`, `subtitles_ru_jun26`). The Language row's step after it is now Russian
   (cobra838), then Brazilian Portuguese, then English. `testLanguageRowOther` (the three
@@ -2309,17 +2311,17 @@ The graphics layer's test programs have a page of their own:
 - `subtitles_ru_cobra838_test.c`: the same for the Russian (cobra838) translation, a copy of
   `subtitles_ru_test.c`: its own 42 subtitles (his pull request's records, his words and not
   bob-ttz's, the same eight second-play only), `[game] text_language = "ru-cobra838"`, the
-  Language row's seven entries (his the seventh, the key, Auto in his Russian from the file's key,
+  Language row's eight entries (his the seventh, the key, Auto in his Russian from the file's key,
   an untranslated row in English, eight steps back to English, Brazilian Portuguese after it) and
   the strips with his words (`subtitles_ru_cobra838`, `subtitles_ru_cobra838_jpn`, `_kor`, `_cn`,
-  in the `settings_toml` lock).
+  `_ntsc`, `_aug6`, `_jun26`, in the `settings_toml` lock).
 - `subtitles_pt_br_test.c`: the same for the Brazilian Portuguese translation (Igor Chagas,
   ichagas7, issue 157), a copy of `subtitles_ru_cobra838_test.c`: its 42 subtitles (his CSV's
   records, the same eight second-play only, two lines of 50 characters at most, a glyph each),
   `[game] text_language = "pt-br"`, the Language row's eight entries (his the eighth, the key,
   Auto in his Portuguese from the file's key, two untranslated rows in English, eight steps back
   to English) and the strips with his words (`subtitles_pt_br`, `subtitles_pt_br_jpn`, `_kor`,
-  `_cn`, in the `settings_toml` lock).
+  `_cn`, `_ntsc`, `_aug6`, `_jun26`, in the `settings_toml` lock).
 - `ui_mouse_test.c`: the pointer's arithmetic in the menus (`ui_mouse`).
 - `ui_test.c`: the embedded fonts, UTF-8, the runtime text; `testPickedOutline`: `kSheetInk`'s
   five European rows are the user's pick of 2026-11-08 (rim on, rim grey 100, fill 255, dither on;

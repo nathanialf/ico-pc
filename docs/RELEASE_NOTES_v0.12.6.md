@@ -1,7 +1,9 @@
 ## New
 
-- The two Russian translations and the Brazilian Portuguese one can be chosen on every disc, not only the European one: Options > Language lists the disc's own language and the three translations. A translation chosen on one disc is used on the others too.
-- Button pictures for the Nintendo 64 controller, by MesaBlack, in Options > Controls > Button pictures. Pick it by hand.
+- The two Russian translations and the Brazilian Portuguese one work with every disc, not only the European one. Options > Language shows on every disc: the disc's own language, then the three translations. One choice counts for all your discs.
+- With a translation, the subtitles and the game's own menus (the title, the memory card screens, the pause menu) are translated on every disc. A few words stay as the disc shows them, such as SLOT 1 and SLOT 2 and the names of some places in a save's preview.
+- Yorda's translated words show on a second playthrough. The North American disc, the August 2001 preview and the June 2001 demo never note that you finished the game, so there they show in a game started with New Game+ turned On.
+- Button pictures for the Nintendo 64 controller, by MesaBlack, in Options > Controls > Button pictures, with its L button on Select. Pick it by hand.
 - Button pictures for the Xbox One and Series controllers, by MesaBlack: the Xbox pictures with the View button. Pick it by hand; Auto shows the Xbox pictures for every Xbox controller.
 - Select now has its own picture with the Xbox (Back), Nintendo, Wii Classic Controller, Wii Classic Controller Pro and Wii Remote + Nunchuk (Minus) button pictures, by MesaBlack, on the touch screen's Select button and in photo mode.
 

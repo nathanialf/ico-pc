@@ -746,7 +746,8 @@ and `ico2/common/src/main.c` (`Main`) sets the language (`sceScfGetLanguage` map
 numbers 2..6 as the boot screen maps it) and the video mode (`[video] video_mode`, else 60 Hz) on
 every boot (`port/config/sysconf.h` (`ico_boot_language`, `ico_boot_video_mode`,
 `ico_scf_to_game_language`)). The Settings menu's Language row writes `[game] language` and the
-cached answer together (`ico_sysconf_set_language`); the boot's 50/60 Hz value is written by
+cached answer together (`ico_sysconf_set_language`) on the European disc, the only one with a game
+language (on the others it writes `[game] text_language` alone, `port/ui/settings_language.c`); the boot's 50/60 Hz value is written by
 `ico_sysconf_set_video_mode`.
 
 ## The user folder and portable mode

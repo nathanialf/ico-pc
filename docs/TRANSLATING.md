@@ -2,8 +2,8 @@
 
 The game can be played in a language its discs do not have, translated by a player. The
 translation is built into the program: the words are drawn with the port's own lettering, in the
-same look as the menus, over the English version of the European disc's game. No picture of the
-game is changed or added.
+same look as the menus, over the disc's own game (the English version on the European disc). It
+works with every disc the game plays. No picture of the game is changed or added.
 
 Translations so far:
 
@@ -27,22 +27,35 @@ A translation's files take the language's own name when it is the first in that 
 
 - The game's own menus: the title, the memory card screens, the pause menu and the Options words
   the game itself shows. The European disc's menus are already drawn as text by the port, so a
-  translation replaces their words.
+  translation replaces their words; on the other discs the port draws the same words, from the same
+  rows of the translation, over the disc's own menu pictures.
 - The menus the port adds: Options and its pages, the extras, photo mode's help, the messages and
   the achievements.
-- The subtitles: 42 lines, each one or two lines on the screen. Yorda's lines are translated for
-  the second playthrough, where the game shows them in English; the first playthrough shows her own
-  script, which stays.
+- The subtitles: 42 lines, each one or two lines on the screen, the same 42 on every disc. Yorda's
+  lines are translated for the second playthrough, where the game shows them in English; the first
+  playthrough shows her own script, which stays. The North American disc, the August 2001 preview
+  and the June 2001 demo never show her words in English and never keep a note that the game was
+  finished: there her translated lines show in a game started with New Game+ On.
 
-What stays as the disc has it, because it is a picture rather than words: the "Sony Computer
-Entertainment Europe Presents" sign and the copyright line at the start, the logos, the LANGUAGE
-and TV headings, the 50/60 Hz notes, the words that come with the title and ending logos, the
-button pictures, and the staff roll (the game draws it with a lettering that has only Latin
-letters).
+What stays as the disc has it, because it is a picture rather than words, on every disc: the
+publisher's sign and the copyright line at the start, the logos, the words that come with the title
+and ending logos, the button pictures, and the staff roll (the game draws it with a lettering that
+has only Latin letters). Also these words, which a translation has no row for, or which do not fit
+the disc's place for them:
 
-A translation works with the European disc (SCES-50760), where Options > Language lists it after
-the game's five languages. The Japanese, Korean and Asian discs keep their own words, and the North
-American disc and the 2001 previews have no Language choice.
+- the European disc: the LANGUAGE and TV headings and the 50/60 Hz notes;
+- the North American disc, the August 2001 preview and the June 2001 demo: "Please wait", SLOT 1
+  and SLOT 2, "This file will be loaded. Is this okay?", and the places in a save's preview that the
+  European disc leaves unnamed; on the June 2001 demo also the memory card messages that ask for
+  400KB (the translations say 360KB, as the European disc does);
+- the Japanese, Korean and Asian discs, in the disc's own writing: SLOT 1 and SLOT 2 in their boxes,
+  the question before a save is loaded, the question before leaving without saving a finished game
+  (Japanese and Asian discs), and the places in a save's preview the European disc leaves unnamed; on
+  the Asian disc also the name of the Film effect row.
+
+A translation is listed in Options > Language on every disc: after the game's five languages on the
+European disc (SCES-50760), after the disc's own language on the others. One choice counts for every
+disc.
 
 ## What a translator sends
 
@@ -127,8 +140,10 @@ can go missing.
   (the new `subtitles_*` ctest).
 
 The tests to run: `strings_complete`, `strings_sync`, `font_audit`, `font_coverage`, `font_subset_arimo`, the
-translation's `subtitles_*` and its other-disc runs, `settings`, `settings_extra`, `options`,
-`jimaku_text`.
+translation's `subtitles_*` and its six other-disc runs (`_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`,
+`_jun26`), `settings`, `settings_discs`, `settings_extra`, `options`, `jimaku_text`, `menu_text` and
+its disc runs (`menu_text_jpn`, `menu_text_kor`, `menu_text_cn`, `menu_text_ntsc`, `menu_text_aug6`,
+`menu_text_jun26`).
 
 ## Keeping a translation up to date
 
@@ -159,5 +174,6 @@ and the words, and the maintainer puts them in.
 ## How it works
 
 [GAME_FEATURES.md](port/GAME_FEATURES.md#community-translations) has the mechanism (the Language
-row's entry, `[game] text_language`, the subtitle hook) and
-[UI.md](port/UI.md#community-translations) the tables and the menu words.
+row's entry, `[game] text_language`, the subtitle hook on every disc) and
+[UI.md](port/UI.md#community-translations) the tables and the menu words
+([each disc's own table](port/UI.md#the-games-own-menu-words)).

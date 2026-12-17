@@ -1050,54 +1050,77 @@ up your data** already does).
 
 ## Language
 
-- **Language** is the game's own language: English, French, German,
-  Italian or Spanish. The game starts in your system's language when it
-  has it. If you change it during play, the menus change at once and the
-  game's own text and subtitles change at the next area. This row is only
-  there with the European disc. The Japanese disc's signs, menus and
-  subtitles are in Japanese and the Korean disc's are in Korean, as on the
-  PS2; the North American disc, the August 2001 preview and the June 2001
-  magazine demo are in English, and the Asian disc's menus are in Chinese.
-  None of them has a language choice of its own.
+- **Language** is the game's own language. With the European disc it is
+  English, French, German, Italian or Spanish. The game starts in your
+  system's language when it has it. If you change it during play, the menus
+  change at once and the game's own text and subtitles change at the next
+  area. The other discs have one language each, and the row shows it: the
+  Japanese disc's signs, menus and subtitles are in Japanese (日本語) and the
+  Korean disc's in Korean (한국어), as on the PS2; the North American disc,
+  the August 2001 preview and the June 2001 magazine demo are in English, and
+  the Asian disc's menus and subtitles are in Chinese (繁體中文).
 
-  After the five comes **Русский (bob-ttz)**: Russian, translated by
-  bob-ttz, a player of the game. It is not on the disc: the game plays its
-  English version, and the port shows the words in Russian with its own
+  After the disc's own languages come three translations by players of the
+  game, on every disc. One choice counts for all of them: a translation you
+  pick with one disc is used with your other discs too (with the European
+  disc while its own language is English, which picking a translation there
+  sets).
+
+  - **Русский (bob-ttz)**: Russian, translated by bob-ttz.
+  - **Русский (cobra838)**: a second Russian translation, by cobra838. The
+    rows he has not translated yet (the newest ones, such as the backups and
+    the second memory card) are in English.
+  - **Português (Brasil) (ichagas7)**: Brazilian Portuguese, translated by
+    Igor Chagas (ichagas7), with corrections by cobra838. The rows not
+    translated yet (the newest ones, such as the backups, and a few left
+    empty, such as the names of the disc versions) and a few notes that are
+    too long for their space are in English.
+
+  A translation is not on any disc: the port shows its words with its own
   lettering, in the same look as the menus. The game's menus (the title, the
   memory card screens, the pause menu), the menus this port adds and the
-  subtitles change at once. The saves are the English game's, so they work
-  with every language and on a PS2. Some things stay in English, because
-  they are pictures on the disc rather than words: the "Presents" sign and
-  the copyright line at the start, the language and TV headings, the words
-  that come with the title and ending logos, and the staff roll. Yorda's words are shown
-  in Russian on a second playthrough only, as the game shows her own script
-  the first time. A few long notes on the Options pages are in English
-  until they are translated again.
+  subtitles change at once. Underneath, the game is the disc's own (the
+  English version on the European disc), so your saves stay that disc's
+  saves and work with every language, and on a PS2. A few long notes on the
+  Options pages are in English until they are translated again. More
+  languages translated by players can join this list;
+  [Translating the game](TRANSLATING.md) says how.
 
-  After it comes **Русский (cobra838)**: a second Russian translation, by
-  cobra838, another player of the game. It works the same way, with his own
-  words for the menus and the subtitles; the rows he has not translated yet
-  (the newest ones, such as the backups and the second memory card) are in
-  English.
+  Yorda's words are shown translated on a second playthrough, as the game
+  shows her own script the first time. On the North American disc, the
+  August 2001 preview and the June 2001 demo the game never shows her words
+  in English and never keeps a note that you finished it, so there her
+  translated words show in a game started with **New Game+** turned On
+  ([Starting a New Game](#starting-a-new-game)); in any other game she speaks
+  her own script, as on the disc.
 
-  After that comes **Português (Brasil) (ichagas7)**: Brazilian Portuguese,
-  translated by Igor Chagas (ichagas7), another player of the game, with
-  corrections by cobra838. It works the same way as the Russian ones. The
-  rows not translated yet (the newest ones, such as the backups, and a few
-  left empty, such as the names of the disc versions) and a few notes that are too long
-  for their space are in English. More languages translated by players can
-  join this list; [Translating the game](TRANSLATING.md) says how.
+  Some things stay as the disc has them, because they are pictures rather
+  than words, on every disc: the publisher's sign and the copyright line at
+  the start, the words that come with the title and ending logos, and the
+  staff roll. Also:
+
+  - The European disc: the language and TV headings.
+  - The North American disc, the August 2001 preview and the June 2001
+    demo: "Please wait", SLOT 1 and SLOT 2 on the memory card screens, "This
+    file will be loaded. Is this okay?", and the names of the places in a
+    save's preview that the European disc does not name. On the June 2001
+    demo also the memory card messages that ask for 400KB of free space.
+  - The Japanese, Korean and Asian discs, in the disc's own writing: SLOT 1
+    and SLOT 2 in their boxes, the question before a save is loaded, the
+    question before leaving without saving a finished game (Japanese and
+    Asian discs), and the names of the places in a save's preview that the
+    European disc does not name. On the Asian disc also the name of the Film
+    effect row in Options.
 - **Menu language** is the language of the menus this port adds (Options,
   the extras, photo mode's help, the messages): English, French, German,
   Italian, Spanish, Japanese (日本語), Korean (한국어), Chinese (繁體中文,
   Traditional Chinese), Russian (Русский (bob-ttz) or Русский (cobra838)) or
   Brazilian Portuguese (Português (Brasil) (ichagas7)).
-  It starts on Auto: Japanese with the Japanese disc, Korean with the Korean
-  disc, Chinese with the Asian disc, and with the European disc the game's
-  language (Russian or Brazilian Portuguese when Language is one of the
-  translations by players).
-  The North American disc, the August 2001 preview and the June 2001
-  magazine demo start on English. It does not
+  It starts on Auto: the translation when Language is one of the
+  translations by players, on any disc; otherwise Japanese with the Japanese
+  disc, Korean with the Korean disc, Chinese with the Asian disc, the game's
+  language with the European disc, and English with the North American disc,
+  the August 2001 preview and the June 2001 magazine demo. It does not
   change the game's own text, which is always the disc's, except while
   Language is one of the translations by players: then the game's own menu
   words (New Game, Continue, the saves' places) follow the Menu language
@@ -1586,10 +1609,15 @@ Customize, whatever the difficulty.
   ending, left and right on the stick and the D-pad move the way you press.
   It starts Off.
 - **New Game+** (under Customize) plays the second journey, the one the PS2
-  gives you after you finish the game. Yorda's words are translated, and the ending and
-  some items change. It starts On when you begin from a finished game's
-  save, and Off otherwise. You can change it either way. When you begin from a
-  finished game's save, Difficulty starts with that save's rules.
+  gives you after you finish the game. Yorda's words are translated, and the
+  ending and some items change. It starts On when you begin from a finished
+  game's save, and Off otherwise. You can change it either way. When you
+  begin from a finished game's save, Difficulty starts with that save's
+  rules. The North American disc, the August 2001 preview and the June 2001
+  demo never keep a note that you finished the game, so there New Game+
+  always starts Off; and since those discs never show Yorda's words in
+  English, only a translation by players shows them, in a game started with
+  New Game+ On ([Language](#language)).
 
 Two things follow from that choice. If you turn New Game+ On before you
 have finished the game, the ending does not offer to save a finished game.

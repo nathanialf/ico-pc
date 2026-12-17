@@ -1,7 +1,7 @@
 /*
  * port/ui/strings_pt_br.c
  *
- * The port's UI strings and the European disc's menu words in Brazilian
+ * The port's UI strings and the game's own menu words (every disc) in Brazilian
  * Portuguese, translated by Igor Chagas (ichagas7, GitHub issue 157's CSVs),
  * UTF-8: a community translation (strings.h UI_LANG_COMMUNITY_FIRST,
  * docs/TRANSLATING.md).  An id the translation leaves empty, one newer than

@@ -241,7 +241,9 @@ whole game; the differences are the original releases' own:
 - **Video mode.** The European disc offers 50 Hz or 60 Hz; the other discs
   are always 60 Hz.
 - **Options the disc's game does not have.** Options only shows what the
-  disc's own game has. Game language is there with the European disc only.
+  disc's own game has. The choice of the game's five languages is there
+  with the European disc only; on the other discs Language lists the disc's
+  own language and the translations by players.
   On the North American disc, the August 2001 preview and the June 2001
   demo there is no Film effect row, as on those discs' own Options screen.
   Players (a second controller for Yorda) and Hold type are there on every
@@ -347,7 +349,7 @@ the language and 50/60 Hz questions the European PS2 disc asks at first
 start live in Options instead, and the language can change in the middle of
 a game; the language list also has Russian and Brazilian Portuguese,
 players' translations of the menus and subtitles drawn as text over the
-English game; the
+game, with every disc; the
 ending credits also name this project, its translators, its contributors
 and its special thanks; and the
 pause menu shows your journey's numbers. Everything else is meant to match
