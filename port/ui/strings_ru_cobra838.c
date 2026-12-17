@@ -1,7 +1,7 @@
 /*
  * port/ui/strings_ru_cobra838.c
  *
- * The port's UI strings and the European disc's menu words in Russian,
+ * The port's UI strings and the game's own menu words (every disc) in Russian,
  * translated by cobra838 (GitHub PR 180's port/ui/strings_ru.c), UTF-8: a
  * community translation (strings.h UI_LANG_COMMUNITY_FIRST,
  * docs/TRANSLATING.md).  An id his table leaves in English, one newer than

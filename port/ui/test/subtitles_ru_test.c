@@ -29,8 +29,8 @@
  *     own words, then the three translations; a step writes [game]
  *     text_language only (the game's language word and [game] language
  *     untouched), the translation's entry puts Auto, the menu words over the
- *     disc's sheets and the subtitles in it (the disc's menu sheets keep
- *     their words: no row table for them yet), and a key from the file
+ *     disc's sheets and the subtitles in it (the disc's own row table,
+ *     menu_text_discs.c, applies), and a key from the file
  *     applies whatever the language word holds;
  *   - the menu words' strips (menu_font.c, ui__menu_strip_raster): the five
  *     sheets take the translation's words in their own geometry: a strip

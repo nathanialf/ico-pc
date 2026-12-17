@@ -10,11 +10,17 @@
  * (jimaku.c jimakuFileName, the 02 file once the game is cleared,
  * gFlagGameClear): record N is the picture the two strips of the subtitle
  * band show (texProperty 434 and 435 on the European disc), picked by the
- * script's sub.block number.  A table here has one entry per record of the English
- * files the translation covers, in record order; a record it leaves out
- * keeps its picture.  The records Yorda speaks show her own script on the
- * first play and English words on a cleared game's: their entries are
- * second-play only, and the first play keeps the script's picture.
+ * script's sub.block number.  The six other discs read their own files
+ * (the three 2001-program discs one Tex_jimaku/data.jim, the European
+ * first-play file's records) and the scripts ask for the same record
+ * numbers on every disc, so one table serves all seven
+ * (docs/port/GAME_FEATURES.md, Community translations).  A table here has
+ * one entry per record of the English files the translation covers, in
+ * record order; a record it leaves out keeps its picture.  The records
+ * Yorda speaks show her own script on the first play and English words on
+ * a cleared game's: their entries are second-play only, and the first play
+ * keeps the script's picture (on the 2001-program discs a cleared game is
+ * one started with New Game+ on).
  */
 #ifndef ICO_PORT_GAME_SUBTITLES_H
 #define ICO_PORT_GAME_SUBTITLES_H
