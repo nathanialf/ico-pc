@@ -2103,10 +2103,11 @@ The graphics layer's test programs have a page of their own:
   and set `k` times its size (a row that is a sprite of its own: in the European rectangle joined
   with the sprite's, at the European size, `ui_menu_text_spills`); `testTranslationsFit`: every
   community translation's words in every row of the six tables and in the European table's five
-  lettering columns, rasterised (`ui__menu_strip_raster`, `ui__menu_strip_em`): no letter in a
-  strip's first or last column and no size under 60 % of the item's em (so Активировать is never
-  cut nor Деактивировать tiny on the Vibration screen, nor Стандартные cut on the Japanese disc);
-  the
+  lettering columns, rasterised (`ui__menu_strip_raster`, `ui__menu_strip_em`,
+  `ui__menu_strip_cut`): no stroke past the strip's edge and no size under 60 % of the item's em
+  or of the European item's (so Активировать is never cut nor Деактивировать tiny on the Vibration
+  screen, nor Стандартные cut on the Japanese disc); a word that is the sheet's own (the digits)
+  is lettered as the disc letters it and not measured; the
   Models viewer's counter drawn for 600 frames at 3x and 1x (`testCounterStream`: shelves
   reclaimed, no plain-font word, no second page, the steady rows in place; at 3x the counter's
   coverage and rim in rd's copy of the texture equal the page's over the strip and the sheet texel

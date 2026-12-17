@@ -239,10 +239,10 @@ static void checkLanguageNote(const Expect *e, int mainL, const char *where)
           "%s: Language and Back in view (masked %d, %d)", what, lt_ext_prop(lang)->defaultMask,
           lt_ext_prop(back)->defaultMask);
     if (e->language) {
-        CHECK(note >= 0 && !lt_ext_prop(note)->defaultMask &&
+        CHECK(note >= 0 && !lt_ext_prop(note)->masked &&
                   lt_ext_prop(note)->dispY >= lt_ext_prop(back)->dispY + WIN_PITCH,
               "%s: the Language note shown (%d) at y %d, Back at %d", what,
-              note >= 0 ? !lt_ext_prop(note)->defaultMask : -1,
+              note >= 0 ? !lt_ext_prop(note)->masked : -1,
               note >= 0 ? lt_ext_prop(note)->dispY : -1, lt_ext_prop(back)->dispY);
     }
     checkPageFits(UI_PAGE_MAIN, what);

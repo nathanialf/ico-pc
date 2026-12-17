@@ -5510,10 +5510,14 @@ static void testScroll(const char *slug)
         press(LT_PAD_DOWN);
         CHECK(cp->curItem == cs[0] && winOffset(UI_PAGE_CHARACTERS) == 0,
               "%s: Characters at the top again", slug);
+        /* the colour rows in the window's scrolling slots in view with
+           their swatches, any past them out of view with theirs */
         for (int i = 0; i < nsw; i++) {
-            CHECK(!lt_ext_prop(sw[i])->defaultMask &&
-                      lt_ext_prop(sw[i])->dispY == lt_ext_prop(cl[i])->dispY,
-                  "%s: at the top swatch %d in view with its row", slug, i);
+            const int in = i < w;
+            CHECK(lt_ext_prop(cl[i])->defaultMask == !in &&
+                      lt_ext_prop(sw[i])->defaultMask == !in &&
+                      (!in || lt_ext_prop(sw[i])->dispY == lt_ext_prop(cl[i])->dispY),
+                  "%s: at the top swatch %d %s with its row", slug, i, in ? "in view" : "out");
         }
         (void)co;
     }

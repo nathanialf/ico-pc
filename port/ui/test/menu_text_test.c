@@ -493,10 +493,14 @@ static void testDiscTables(void)
           "the European disc: its own table, applying");
 }
 
-/* the translation's words in item it's strip (lettering column lang): whole
-   (no letter in the strip's first or last column, which the edge would cut)
-   and no smaller than the 60 % of the item's em rasterItem allows; 1 if so */
-static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int tr)
+/* the translation's words in item it's strip (lettering column lang):
+   whole (no stroke past the strip's edge, which would cut it: rasterItem
+   measures it on a padded strip) and no smaller than the 60 % of the item's
+   em rasterItem allows, nor than 60 % of refEm (the European item's: a
+   disc's row is not set smaller than the European disc's); 1 if so.  A
+   word that is the sheet's own (digits, names the translation keeps) is
+   lettered as the disc letters it, not measured: 1 */
+static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int tr, float refEm)
 {
     const size_t n = (size_t)it->w * (size_t)it->h;
     uint8_t *cov = malloc(n);
@@ -506,21 +510,24 @@ static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int t
     }
     const int r = ui__menu_strip_raster(it, lang, cov, it->w, it->h);
     const float em = ui__menu_strip_em();
-    int edge = 0, ink = 0;
-    for (int y = 0; y < it->h; y++) {
-        edge += cov[(size_t)y * it->w] != 0 || cov[(size_t)y * it->w + it->w - 1] != 0;
-    }
+    const int cut = ui__menu_strip_cut();
+    int ink = 0;
     for (size_t i = 0; i < n; i++) {
         ink += cov[i] != 0;
     }
     free(cov);
     const char *word = ui_str_in((UiLang)tr, (UiStrId)it->str);
+    if (strcmp(word, ui_str_in((UiLang)lang, (UiStrId)it->str)) == 0) {
+        CHECK(cut == -1, "%s: \"%s\", the sheet's own word, measured (%d)", where, word, cut);
+        return 1;
+    }
     CHECK(r == 0 && ink > 0, "%s: \"%s\" not lettered", where, word);
-    CHECK(edge == 0, "%s: \"%s\" cut at the strip's edge (%d rows of the %d-texel strip)", where,
-          word, edge, it->w);
-    CHECK(em >= 0.6f * it->em[lang] - 1e-3f, "%s: \"%s\" at em %.2f, under 60 %% of %.2f", where,
-          word, em, it->em[lang]);
-    return r == 0 && ink > 0 && edge == 0 && em >= 0.6f * it->em[lang] - 1e-3f;
+    CHECK(cut == 0, "%s: \"%s\" cut at the strip's edge (%d rows of the %d-texel strip)", where,
+          word, cut, it->w);
+    const float floorEm = 0.6f * (it->em[lang] > refEm ? it->em[lang] : refEm) - 1e-3f;
+    CHECK(em >= floorEm, "%s: \"%s\" at em %.2f, under 60 %% of %.2f (the European %.2f)", where,
+          word, em, it->em[lang], refEm);
+    return r == 0 && ink > 0 && cut == 0 && em >= floorEm;
 }
 
 /* Every community translation's menu words in every row of every disc's
@@ -543,7 +550,7 @@ static void testTranslationsFit(void)
             for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
                 snprintf(where, sizeof(where), "pal item %d sheet %d translation %d", i, l, tr);
                 words++;
-                bad += !wordFits(it, l, where, tr);
+                bad += !wordFits(it, l, where, tr, it->em[l]);
             }
         }
     }
@@ -569,7 +576,12 @@ static void testTranslationsFit(void)
                 snprintf(where, sizeof(where), "%s row %d translation %d", ri->slug, d->rows[k].row,
                          tr);
                 words++;
-                bad += !wordFits(it, UI_LANG_EN, where, tr);
+                /* the European item's size in the disc's lettering
+                   column (its English sheet's, as buildDisc letters it) */
+                const UiMenuTextItem *eu = &ui_menu_text_items[d->rows[k].item];
+                const int col = d->lettering >= 0 && d->lettering < UI_LANG_PAL_COUNT ? d->lettering
+                                                                                      : UI_LANG_EN;
+                bad += !wordFits(it, UI_LANG_EN, where, tr, eu->em[col]);
             }
         }
         memset(texProperty, 0, sizeof(LtProperty) * LT_GAME_PROPERTY_COUNT_MAX);

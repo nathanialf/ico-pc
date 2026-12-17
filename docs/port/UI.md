@@ -1091,13 +1091,20 @@ before. A strip several sprites share keeps its own size and `k`.
 
 A translation's line wider than its strip is fitted as on the European disc
 (`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em, then its pen is held
-inside the strip; where a fitted or held line's letters still reach the strip's first or last
-column (the side bearings are a guess, the weight adds a little) it is set 3 % smaller again, down
-to the same 60 %, so the edge cuts no letter. No row fits the height except by `k`: a translation
-with more lines than the European words would run out of the rectangle, as it would on the European
-disc (none of the three has more today). ctest `menu_text` (`testTranslationsFit`) letters every
-translation's words in every row of every disc's table (the European one in its five columns) and
-fails on a letter in a strip's edge column or a size under the 60 %.
+inside the strip. A community translation's word that is not the sheet's own (the digits and the
+names a translation keeps are lettered exactly as the disc's language letters them) is lettered
+into a strip padded on both sides: where a stroke (coverage `UI_MENU_EDGE_INK` 128 or more,
+`port/ui/ui_internal.h`; a fainter texel is the smoothing's fringe) lands past the strip's edge
+(the side bearings are a guess, the weight adds a little) the line is set 3 % smaller again, down
+to the same 60 %, so the edge cuts no letter; the disc's own languages are lettered as before. No
+row fits the height except by `k`: a translation with more lines than the European words would run
+out of the rectangle, as it would on the European disc (none of the three has more today). ctest
+`menu_text` (`testTranslationsFit`) letters every translation's words in every row of every
+disc's table (the European one in its five columns) and fails on a stroke past a strip's edge
+(`ui__menu_strip_cut`) or a size under 60 % of the item's em or of the European item's (a disc's
+row is never set smaller than the European disc sets it); with the rows' older rule (each sprite's
+own rectangle, `k` on the size) it fails on Активировать cut and Деактивировать and Desativar
+too small.
 
 The rows come from the discs: `tools/menu_text_rows.py` (`python3 -I`, a disc folder such as
 `baserom/`; "skipped: no disc" without one) lists a disc's rows and sheets (`rows`, `sheets`),

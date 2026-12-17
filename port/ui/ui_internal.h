@@ -112,6 +112,14 @@ int ui__menu_strip_raster(const struct UiMenuTextItem *it, int lang, uint8_t *ou
 /* Tests: the em (texels) the last item strip was lettered at, after the
    fitting (ui__menu_strip_raster, or a strip drawn). */
 float ui__menu_strip_em(void);
+/* Tests: the rows in which the last item strip's ink crossed the strip's
+   edge (a stroke the edge cuts), after the fitting; -1 when not measured
+   (only a community translation's word that is not the sheet's own is) */
+int ui__menu_strip_cut(void);
+/* the coverage (0..255) a texel past a strip's edge needs to be a letter's
+   stroke the edge cuts (menu_font.c rasterItem's refit); fainter is the
+   smoothing's fringe or the weight's */
+#define UI_MENU_EDGE_INK 128
 /* Tests: a port text's coverage strip at 1x, as ui_draw_menu_text lays it
    out and caches it (em size y units, layout the font.h alignment flags;
    the lines, the rim's margin, the weight): *out malloc'd, *w x *h bytes,
