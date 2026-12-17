@@ -61,7 +61,7 @@ APIS = ("opengles", "vulkan")
 FIRST_PAIRS = ((3, 5), (4, 5), (5, 3), (5, 4))
 ASAN_ERROR = re.compile(r"ERROR: AddressSanitizer: ([A-Za-z0-9_-]+)")
 FRAME = re.compile(r"^\s*#(\d+) 0x[0-9a-f]+(?: in ([^\s(]+))?(?:\s+\(?([^()\s]*?)\+0x([0-9a-f]+)\)?)?")
-CRASH_LINE = re.compile(r"^(CRASH:.*|ico_pc: the run ended: .*)$", re.M)
+CRASH_LINE = re.compile(r"^(?:ico_pc: )?(CRASH: .*|the run ended: .*)$", re.M)
 
 
 def parse_pairs(text):
@@ -272,6 +272,10 @@ class Sweep:
         """a start, watched until stage t is up and --after s more, the
         process gone, a report written or the timeout; the verdict's words"""
         os.makedirs(dest, exist_ok=True)
+        c = self.too_warm()
+        if c is not None:
+            raise phone_run.PhoneError("warm", "the battery at %.1f C (above %.1f C) before "
+                                       "the start" % (c, self.args.max_temp))
         prep()
         self.asan_prepare()
         t0 = time.monotonic()
@@ -310,8 +314,15 @@ class Sweep:
                 return self.end(dest, "clean (%.0f s)" % (now - t0), t0, stop=True)
             if now - t0 >= self.args.timeout:
                 st = self.ph.status()
-                return self.end(dest, ("timeout: %s" % phone_run.brief(st)) if up_at is None
-                                else "clean (%s)" % up_words, t0, stop=True)
+                taken = re.search(r"dev: switch_to %d at tick (\d+)" % t,
+                                  self.phone_log_grep("dev: switch_to"))
+                if taken:
+                    words = ("did not reach stage %d: the switch was taken at tick %s and the "
+                             "stage was not up in %.0f s (%s)"
+                             % (t, taken.group(1), self.args.timeout, phone_run.brief(st)))
+                else:
+                    words = "timeout: the switch to %d never fired (%s)" % (t, phone_run.brief(st))
+                return self.end(dest, words, t0, stop=True)
             self.tick.wait(1.0)
 
     def end(self, dest, words, t0, stop=False):
@@ -418,7 +429,8 @@ def selftest():
     ok(kind == "heap-buffer-overflow" and len(frames) == 2 and frames[0][1] == "asan_check_heap"
        and frames[1][3] == "5678", "report: %s %s" % (kind, frames))
     ok(asan_summary("nothing") == (None, []), "no report")
-    ok(CRASH_LINE.findall("x\nCRASH: SIGSEGV at 0x1\n") == ["CRASH: SIGSEGV at 0x1"], "crash line")
+    ok(CRASH_LINE.findall("x\nico_pc: CRASH: SIGSEGV (0xb) at f+0x4\n") ==
+       ["CRASH: SIGSEGV (0xb) at f+0x4"], "crash line")
     for f in fails:
         print("phone_asan_sweep: selftest FAIL: %s" % f)
     print("phone_asan_sweep: selftest %s" % ("ok" if not fails else "%d failures" % len(fails)))
