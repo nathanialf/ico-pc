@@ -106,6 +106,11 @@
  *                                 ends by itself after SECONDS (10 .. 3600,
  *                                 default 600); done at once
  *   blind-ab stop                 the run ended now, its summary the result
+ *   asan-check heap               the AddressSanitizer build's own check
+ *                                 (docs/port/ANDROID_DIAGNOSTICS.md): a
+ *                                 16-byte block written one byte past its
+ *                                 end, which the sanitizer must report;
+ *                                 refused in any other build
  *
  * SPOT, a place on the game window: X,Y as fractions of its width and height
  * (0 .. 1, a '.' in either: "0.8,0.6"), or window pixels (whole numbers:
@@ -170,6 +175,7 @@ enum {
     ICO_RV_DRAG,
     ICO_RV_GRAPHICS_API,
     ICO_RV_BLIND_AB,
+    ICO_RV_ASAN_CHECK,
     ICO_RV_COUNT
 };
 

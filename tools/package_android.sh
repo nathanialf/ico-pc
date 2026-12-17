@@ -34,6 +34,18 @@
 # (tools/check_rc_text.py --diag present); every other package is checked
 # to hold none of them (--diag absent).
 #
+# ICO_PKG_VARIANT=asan builds the AddressSanitizer test build
+# (docs/port/ANDROID_DIAGNOSTICS_ASAN.md, "The AddressSanitizer build"; Gradle
+# -PicoAsan=true, CMake ICO_SANITIZE=address): an rc label alone, the same
+# package name and signing, debuggable, versionName "<label>-asan", as
+# dist/ico-pc-<label>-android-asan.apk with its symbols under
+# dist/stage/android-asan, checked to hold the sanitizer's marks
+# (tools/check_rc_text.py --asan present); every other package is checked
+# to hold none of them (--asan absent). Save states are off in a sanitizer
+# build, so the save states' gates (the carry-over guard, the layout and
+# legacy gates) are not run for it: the sanitizer's padding around each
+# global moves the game's data, which they would judge.
+#
 # ICO_PKG_FILES="path ..." copies those working-tree files over the HEAD
 # worktree before the build, to try a change before it is committed (the
 # package then names HEAD but holds the change; the log lists the files).
@@ -49,7 +61,8 @@ case "$variant" in
 "") vsuf="" ;;
 diag179) vsuf="-diag179" ;;
 diag179-dry) vsuf="-diag179-dry" ;; # the owner's dry run (the loss steps), never the reporter's
-*) fail "ICO_PKG_VARIANT=$variant is not a variant this script builds (diag179, diag179-dry)" ;;
+asan) vsuf="-asan" ;;
+*) fail "ICO_PKG_VARIANT=$variant is not a variant this script builds (diag179, diag179-dry, asan)" ;;
 esac
 log="$root/build-host/pkg-android-$label$vsuf.log"
 wt="$root/build-host/pkg-android-wt"
@@ -117,6 +130,8 @@ done
     fail "ICO_GRADLE_ARGS names icoRcTools: the rc tooling follows the label alone"
 [[ "${ICO_GRADLE_ARGS:-}" != *icoDiag179* ]] ||
     fail "ICO_GRADLE_ARGS names icoDiag179: the test build follows ICO_PKG_VARIANT alone"
+[[ "${ICO_GRADLE_ARGS:-}" != *icoAsan* ]] ||
+    fail "ICO_GRADLE_ARGS names icoAsan: the sanitizer build follows ICO_PKG_VARIANT alone"
 rc_flag="$(python3 -I "$wt/tools/check_rc_text.py" --gradle-flag "$label")" ||
     fail "tools/check_rc_text.py --gradle-flag"
 echo "package_android: $rc_flag" >>"$log"
@@ -124,6 +139,14 @@ diag_flag="-PicoDiag179=false"
 diag_expect="absent"
 dry_flag="-PicoDiag179Dry=false"
 dry_expect="absent"
+asan_flag="-PicoAsan=false"
+asan_expect="absent"
+if [[ "$variant" == "asan" ]]; then
+    [[ "$rc_flag" != *=false ]] ||
+        fail "ICO_PKG_VARIANT=asan with $label: the sanitizer build is an rc's variant (-rc<N>)"
+    asan_flag="-PicoAsan=true"
+    asan_expect="present"
+fi
 # the installs over the test build: Android takes an update only with a
 # versionCode at least the installed one's (the commit count, build.gradle),
 # so the test build's commit and count are kept under build-host/ (not
@@ -155,9 +178,9 @@ elif [[ -f "$diag_mark" ]]; then
         echo "package_android: descends from the test build's $diag_commit (versionCode $count >= $diag_count)" >>"$log"
     fi
 fi
-echo "package_android: $diag_flag $dry_flag" >>"$log"
+echo "package_android: $diag_flag $dry_flag $asan_flag" >>"$log"
 # shellcheck disable=SC2086
-(cd android && run ./gradlew --no-daemon assembleRelease "-PicoLabel=$label" "$rc_flag" "$diag_flag" "$dry_flag" ${ICO_GRADLE_ARGS:-})
+(cd android && run ./gradlew --no-daemon assembleRelease "-PicoLabel=$label" "$rc_flag" "$diag_flag" "$dry_flag" "$asan_flag" ${ICO_GRADLE_ARGS:-})
 unsigned="$wt/android/app/build/outputs/apk/release/app-release-unsigned.apk"
 [[ -f "$unsigned" ]] || fail "Gradle did not produce app-release-unsigned.apk"
 # a release's APK holds no rc row (libmain.so, classes.dex and the resources,
@@ -167,6 +190,9 @@ run python3 -I "$wt/tools/check_rc_text.py" --label "$label" "$unsigned"
 run python3 -I "$wt/tools/check_rc_text.py" --diag "$diag_expect" "$unsigned"
 # the dry run's loss steps in the owner's package alone
 run python3 -I "$wt/tools/check_rc_text.py" --dry "$dry_expect" "$unsigned"
+# the sanitizer's marks (the instrumented library, wrap.sh, its runtime) in
+# the asan variant alone
+run python3 -I "$wt/tools/check_rc_text.py" --asan "$asan_expect" "$unsigned"
 if [[ "$variant" == "diag179" ]]; then
     mkdir -p "$root/build-host"
     echo "$(git rev-list --count "$commit") $commit" >"$diag_mark"
@@ -245,9 +271,20 @@ python3 -I "$wt/tools/android_syms_lines.py" pools "$map" >> "$symdir/libmain.sy
 # release's package gate judges this release's states by them)
 python3 -I "$wt/tools/android_syms_lines.py" locals "$so" >> "$symdir/libmain.syms" 2>>"$log" ||
     fail "tools/android_syms_lines.py locals $so: no local data object after a FILE symbol"
+# (the sanitizer build has no save states: none of the states' lines and
+# gates below, its log says so)
+states=1
+if [[ "$variant" == "asan" ]]; then
+    states=0
+    echo "package_android: asan: the save states' lines and gates not run (save states are off in a sanitizer build)" >>"$log"
+fi
+: > "$symdir/was.txt"
+: > "$symdir/held.txt"
+if ((states)); then
 python3 -I "$wt/tools/state_legacy_table.py" was --syms "$symdir/libmain.syms" --git "$wt" \
     > "$symdir/was.txt" 2>>"$log" ||
     fail "tools/state_legacy_table.py was: the last release's tree cannot be read (the log says why)"
+fi
 # the allocated sections but thread-local storage (its addresses are offsets);
 # worked out before the held step, which reads the code's range from them
 # (the file keeps its order: the was and held lines, then the sections)
@@ -256,9 +293,11 @@ awk 'sub(/^ *\[ *[0-9]+\] */, "") && $7 ~ /A/ && $7 !~ /T/ && $3 ~ /^[0-9a-f]+$/
     "$symdir/sections.txt" > "$symdir/section_lines.txt"
 [ -s "$symdir/section_lines.txt" ] || fail "no allocated section read from $symdir/sections.txt"
 cat "$symdir/libmain.syms" "$symdir/section_lines.txt" > "$symdir/held_in.syms"
+if ((states)); then
 python3 -I "$wt/tools/state_legacy_table.py" held --so "$so" --syms "$symdir/held_in.syms" --map "$map" \
     --git "$wt" > "$symdir/held.txt" 2>>"$log" ||
     fail "tools/state_legacy_table.py held: the held data could not be computed (the log says why)"
+fi
 cat "$symdir/was.txt" "$symdir/held.txt" "$symdir/section_lines.txt" >> "$symdir/libmain.syms"
 rm -f "$symdir/held_in.syms"
 grep -q ' [DdBb] systemStatus$' "$symdir/libmain.syms" ||
@@ -269,6 +308,7 @@ grep -q '^section [0-9a-f]* [0-9a-f]* [A-Z]*X[A-Z]* \.text$' "$symdir/libmain.sy
     fail "libmain.syms lacks the .text section line (the save states' code range)"
 grep -q '^section [0-9a-f]* [0-9a-f]* A[A-Z]* \.rodata$' "$symdir/libmain.syms" ||
     fail "libmain.syms lacks the .rodata section line"
+if ((states)); then
 # the game's data sections hold the game's objects only: a save state copies
 # them whole by offset, and their layout hash covers every item in them
 python3 -I "$wt/tools/android_syms_lines.py" gamesec "$map" "$wt" >>"$log" 2>&1 ||
@@ -282,8 +322,10 @@ python3 -I "$wt/tools/state_checkpoint_table.py" guard "$so" >>"$log" 2>&1 ||
 # a writable data name that repeats could never be told apart in a save state
 python3 -I "$wt/tools/android_syms_lines.py" check "$symdir/libmain.syms" >>"$log" 2>&1 ||
     fail "tools/android_syms_lines.py check: writable data names repeat in libmain.so (the log names them)"
+fi
 gzip -9 -n -c "$symdir/libmain.syms" > "$symdir/libmain.syms.gz"
 echo "package_android: libmain.syms: $(wc -l < "$symdir/libmain.syms") lines ($(grep -c '^section ' "$symdir/libmain.syms") sections, $(awk 'NF == 5 && $1 != "section"' "$symdir/libmain.syms" | wc -l) data symbols with their file), $(wc -c < "$symdir/libmain.syms.gz") bytes gzipped" >>"$log"
+if ((states)); then
 # save states carry over (issue 217): every initialised pointer of the game's
 # data in this library must be one the save can name with this symbol table,
 # or every state the package saves is pinned to it. The guard runs the
@@ -307,6 +349,9 @@ python3 -I "$wt/tools/android_syms_lines.py" layout "$symdir/carry.txt" "$wt" >>
 python3 -I "$wt/tools/state_legacy_table.py" gate --so "$so" --syms "$symdir/libmain.syms.gz" \
     --map "$map" --git "$wt" >>"$log" 2>&1 ||
     fail "tools/state_legacy_table.py gate: a change that sends the last release's save states to their checkpoint is not recorded (game or port functions that hash apart, a save state block gone, resized or new and not FRESH, port data resized or gone, read-only contents, a text or read-only window the load cannot find again): the log's FAIL lines name each and the line to add to port/state_legacy/code_changes.txt ('changed|block|resized|gone|rodata|pieces|window <table> ...') if it is on purpose"
+else
+    echo "asan: the carry-over guard not run (save states are off in a sanitizer build)" > "$symdir/carry.txt"
+fi
 withsyms="$root/build-host/tmp/android-$label-syms.apk"
 cp "$unsigned" "$withsyms"
 run python3 - "$withsyms" "$symdir/libmain.syms.gz" <<'PY'

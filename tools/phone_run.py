@@ -326,7 +326,7 @@ REMOTE_VERBS = ("ping", "press", "hold", "release", "stick", "idle", "skip-openi
                 "play", "skip", "pause", "unpause", "state-load", "state-save", "bench-keep",
                 "bench-file", "bench-run", "bench-stop", "snap", "quit", "new-game",
                 "bench-save", "frame-save", "held-at", "held-worst", "held-save", "finger",
-                "drag", "graphics-api", "blind-ab")
+                "drag", "graphics-api", "blind-ab", "asan-check")
 # a finger's or a drag's result (window_remote.c stick_words): the camera
 # stick given, as pushed, its source, the axes Invert turned and Mirror
 STICK_WORDS = re.compile(r"camera stick (\d+),(\d+) \(pushed (\d+),(\d+), ([a-z ]+), Invert "

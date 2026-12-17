@@ -588,6 +588,12 @@ static void blind_verbs(void)
     refused("45 blind-ab fog", "no blind test row \"fog\" (glowhold");
     refused("46 blind-ab glowhold 9", "SECONDS is a number 10 .. 3600");
     refused("47 blind-ab glowhold 3601", "SECONDS is a number 10 .. 3600");
+    CHECK(parse("48 asan-check heap") == 1 && c.verb == ICO_RV_ASAN_CHECK &&
+              strcmp(c.name, "heap") == 0 &&
+              strcmp(ico_remote_verb_name(ICO_RV_ASAN_CHECK), "asan-check") == 0,
+          "asan-check heap");
+    refused("49 asan-check", "asan-check heap");
+    refused("50 asan-check stack", "asan-check heap");
     refused("48 blind-ab glowhold 60 x", "blind-ab NAME [SECONDS] or blind-ab stop");
 }
 

@@ -27,6 +27,15 @@ their switch from here and check what they built with it:
                                             the dry run's loss steps' marks
                                             (DRY_MARKS): present in the
                                             diag179-dry variant alone
+    check_rc_text.py --asan present|absent FILE...
+                                            the AddressSanitizer build's marks
+                                            (ASAN_MARKS in a file's bytes, an
+                                            APK entry named wrap.sh or the
+                                            sanitizer's runtime): in every
+                                            FILE of the asan variant
+                                            (tools/package_android.sh
+                                            ICO_PKG_VARIANT=asan), in none of
+                                            any other package
     check_rc_text.py --selftest             this file's own cases, and the
                                             package scripts, CMakeLists.txt
                                             and app/build.gradle using it
@@ -81,6 +90,11 @@ BENCH_MARKS = ["window: bench: ", "bench: frame "]
 DIAG_MARKS = ["window: diag179: "]
 # the owner's dry-run variant's loss steps (ICO_DIAG179_DRYLOSS)
 DRY_MARKS = ["window: diag179: dry run: "]
+# the AddressSanitizer test build (docs/port/ANDROID_DIAGNOSTICS_ASAN.md, "The
+# AddressSanitizer build"): an instrumented library calls the runtime's
+# start, and the APK carries the runtime and the wrap script that preloads it
+ASAN_MARKS = ["__asan_init", "libclang_rt.asan-"]
+ASAN_ENTRY = re.compile(r"(^|/)(wrap\.sh|libclang_rt\.asan-[^/]*\.so)$")
 # the native draw's old release candidate default's start line (port/render/rd_native.c before
 # the owner's ruling of 2026-12-02 put the native draw on in a release): in no build now, still
 # refused in a release's program
@@ -289,6 +303,42 @@ def check_diag(expect, files, marks=None, what="issue 179's test build"):
             bad += 1
         else:
             print("check_rc_text: %s: %s %s" % (path, what, expect))
+    return 1 if bad else 0
+
+
+def asan_hits(path):
+    """the places in path that hold an ASAN_MARKS mark, and in a zip the
+    entries named wrap.sh or the sanitizer's runtime"""
+    found = hits(path, False, [m.encode("utf-8") for m in ASAN_MARKS])
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            found += ["%s!%s" % (path, n) for n in z.namelist()
+                      if ASAN_ENTRY.search(n) and "%s!%s" % (path, n) not in found]
+    return found
+
+
+def check_asan(expect, files):
+    """the AddressSanitizer build's marks in every file (present) or in
+    none (absent): such a package is never a release's or an ordinary rc's"""
+    bad = 0
+    for path in files:
+        if not os.path.isfile(path):
+            print("check_rc_text: no file %s" % path)
+            bad += 1
+            continue
+        h = asan_hits(path)
+        if expect == "absent" and h:
+            for where in h:
+                print("check_rc_text: FAIL: %s holds the AddressSanitizer build's marks "
+                      "(%s, wrap.sh, the sanitizer's runtime) in a package that is not that "
+                      "variant" % (where, ", ".join('"%s"' % m for m in ASAN_MARKS)))
+            bad += 1
+        elif expect == "present" and not h:
+            print("check_rc_text: FAIL: %s lacks the AddressSanitizer build's marks: the "
+                  "variant without its switch" % path)
+            bad += 1
+        else:
+            print("check_rc_text: %s: the AddressSanitizer build %s" % (path, expect))
     return 1 if bad else 0
 
 
@@ -745,6 +795,26 @@ def selftest():
                     NATIVE_ON_MARK.encode() + b"\0")
         ok(hits(rowbin, True) == [rowbin] and hits(rowbin, False) == [] and
            check("absent", [rowbin]) == 1, "absent fails on a bench row's mark")
+        # the AddressSanitizer build: its marks by content and by entry name
+        plain, inst, wrap = (os.path.join(d, n) for n in ("plain.apk", "inst.apk", "wrap.apk"))
+        with zipfile.ZipFile(plain, "w") as z:
+            z.writestr("lib/arm64-v8a/libmain.so", b"\x7fELF plain")
+        with zipfile.ZipFile(inst, "w") as z:
+            z.writestr("lib/arm64-v8a/libmain.so", b"\x7fELF __asan_init\0")
+        with zipfile.ZipFile(wrap, "w") as z:
+            z.writestr("lib/arm64-v8a/wrap.sh", b"#!/system/bin/sh\n")
+        ok(check_asan("absent", [plain]) == 0 and check_asan("present", [plain]) == 1,
+           "a plain APK holds no AddressSanitizer mark")
+        ok(check_asan("absent", [inst]) == 1 and check_asan("present", [inst]) == 0,
+           "an instrumented library is the AddressSanitizer build's")
+        ok(check_asan("absent", [wrap]) == 1, "a wrap.sh entry is the AddressSanitizer build's")
+    # the package script checks every package for them, the variant for presence
+    pa = read("tools/package_android.sh")
+    ok('asan_expect="absent"' in pa and '--asan "$asan_expect"' in pa,
+       "package_android.sh checks the AddressSanitizer marks in every package")
+    gr = read("android/app/build.gradle")
+    ok("debuggable = icoAsan" in gr and "src/asan/resources" in gr,
+       "build.gradle makes the app debuggable and adds wrap.sh with icoAsan alone")
     for f in fails:
         print("check_rc_text: selftest FAIL: %s" % f)
     print("check_rc_text: selftest %s" % ("ok" if not fails else "%d failures" % len(fails)))
@@ -769,6 +839,8 @@ def main(argv):
         return check(argv[2], argv[3:], renderer=False)
     if len(argv) >= 3 and argv[0] == "--diag" and argv[1] in ("present", "absent"):
         return check_diag(argv[1], argv[2:])
+    if len(argv) >= 3 and argv[0] == "--asan" and argv[1] in ("present", "absent"):
+        return check_asan(argv[1], argv[2:])
     if len(argv) >= 3 and argv[0] == "--dry" and argv[1] in ("present", "absent"):
         return check_diag(argv[1], argv[2:], DRY_MARKS, "issue 179's dry run")
     print(__doc__.strip().split("\n\n")[1], file=sys.stderr)

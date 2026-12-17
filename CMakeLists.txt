@@ -123,6 +123,12 @@ if(ICO_DIAG179_DRYLOSS)
     endif()
     add_compile_definitions(ICO_DIAG179_DRYLOSS=1)
 endif()
+# ICO_SANITIZE on Android: the AddressSanitizer test build
+# (docs/port/ANDROID_DIAGNOSTICS_ASAN.md, "The AddressSanitizer build";
+# ICO_PKG_VARIANT=asan, Gradle -PicoAsan=true), an rc variant alone
+if(ANDROID AND ICO_SANITIZE AND NOT ICO_RC_TOOLS)
+    message(FATAL_ERROR "ICO_SANITIZE=${ICO_SANITIZE} on Android needs ICO_RC_TOOLS=ON (an rc variant)")
+endif()
 # ICO_STATE_FIXED_IMAGE: the program loads at the address it was linked at
 # (no address randomisation for the image itself), so a save state's code
 # and data pointers are the same in the next process and a load restores
@@ -1018,7 +1024,27 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                 "\"${ICO_ADRENOTOOLS_SRC}\": run tools/fetch_android.sh")
         endif()
         enable_language(CXX)
+        # The sanitizer build instruments libmain.so alone: libadrenotools'
+        # hook libraries are loaded into a linker namespace of their own
+        # (the player's driver), where the sanitizer's runtime is not, so
+        # the library's folder is added without the -fsanitize options and
+        # they are put back after it (the static adrenotools library inside
+        # libmain.so is then plain code, which the runtime allows)
+        if(ICO_SANITIZE)
+            get_directory_property(_ico_san_copts COMPILE_OPTIONS)
+            get_directory_property(_ico_san_lopts LINK_OPTIONS)
+            set(_ico_plain_copts ${_ico_san_copts})
+            set(_ico_plain_lopts ${_ico_san_lopts})
+            list(FILTER _ico_plain_copts EXCLUDE REGEX "^-f(no-)?sanitize")
+            list(FILTER _ico_plain_lopts EXCLUDE REGEX "^-f(no-)?sanitize")
+            set_directory_properties(PROPERTIES COMPILE_OPTIONS "${_ico_plain_copts}"
+                                                LINK_OPTIONS "${_ico_plain_lopts}")
+        endif()
         add_subdirectory("${ICO_ADRENOTOOLS_SRC}" adrenotools EXCLUDE_FROM_ALL)
+        if(ICO_SANITIZE)
+            set_directory_properties(PROPERTIES COMPILE_OPTIONS "${_ico_san_copts}"
+                                                LINK_OPTIONS "${_ico_san_lopts}")
+        endif()
         # liblinkernsbypass finds the linker's internal dlopen by walking the
         # machine code of libdl's dlopen, and did so in a constructor: at the
         # load of libmain.so, on every device, whether or not a driver of the

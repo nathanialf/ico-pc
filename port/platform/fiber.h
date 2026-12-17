@@ -45,7 +45,20 @@
 
 #include "state_reloc.h"
 
+/* The Android AddressSanitizer test build (an rc variant,
+   docs/port/ANDROID_DIAGNOSTICS_ASAN.md "The AddressSanitizer build") gives each
+   game thread 1 MB: the sanitizer puts a poisoned zone around each local the
+   code takes the address of, so frames grow, and a stack the release's
+   frames fit could overflow there for that alone (save states, which store
+   the size, are off in a sanitizer build) */
+#if defined(__ANDROID__) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define ICO_FIBER_STACK_SIZE (1024 * 1024)
+#endif
+#endif
+#ifndef ICO_FIBER_STACK_SIZE
 #define ICO_FIBER_STACK_SIZE (256 * 1024)
+#endif
 #define ICO_FIBER_HOST_STACK_SIZE (32 * 1024 * 1024)
 /* sched.h's ICO_SCHED_MAX_THREADS (sched.c checks they agree) */
 #define ICO_FIBER_POOL_SLOTS 256

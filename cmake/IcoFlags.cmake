@@ -106,4 +106,12 @@ set(ICO_SANITIZE "" CACHE STRING "Comma-separated -fsanitize= list, empty for no
 if(ICO_SANITIZE)
     add_compile_options(-fsanitize=${ICO_SANITIZE} -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
     add_link_options(-fsanitize=${ICO_SANITIZE})
+    # the Android AddressSanitizer test build (an rc variant,
+    # tools/package_android.sh ICO_PKG_VARIANT=asan): a report may let the
+    # game run on (the wrap script's options file, halt_on_error=0), so one
+    # run on the phone can name every error it meets; the default still
+    # stops at the first
+    if(ANDROID AND ICO_SANITIZE MATCHES "address")
+        add_compile_options(-fsanitize-recover=address)
+    endif()
 endif()
