@@ -1237,6 +1237,12 @@ static void save_finished(const IcoStateWriteResult *w)
                     x->code_from ? "the symbol file's sections" : "the loader's segments", x->bytes,
                     s_save.syms_ms);
         }
+        if (x->plain > 0) {
+            fprintf(stderr,
+                    "state: slot %d: %u words lie in the program's unwind tables, where no "
+                    "pointer aims (first 0x%llx, in %s): numbers, kept as they are\n",
+                    s_save.slot, x->plain, (unsigned long long)x->first_plain, x->plain_section);
+        }
         done(0, s_save.slot, ICO_STATE_OK, "");
     } else {
         done(0, s_save.slot, w->result, w->why);
@@ -4216,6 +4222,12 @@ static void perform_load(int slot)
                     xv.literals);
         }
         log_fresh_blocks(slot, &xv);
+        if (xv.plain > 0) {
+            fprintf(stderr,
+                    "state: slot %d: %u words lay in the saving build's unwind tables, where no "
+                    "pointer aims (first 0x%llx, in %s): numbers, kept as they are\n",
+                    slot, xv.plain, (unsigned long long)xv.first_plain, xv.plain_section);
+        }
     }
     {
         /* a state is never refused for a setting: the ones that differ,
