@@ -2629,8 +2629,9 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   run makes too: the boot's layout to the scene layout, the title's switch only once that layout
   has faded in, `lt_host_boot_settled`).
 - `menu_text` (`test/menu_text_test.c`): the menu text table against the boot ELF's rows, every
-  string drawable, the hook through the real `layout_texture.c`; the USA disc's and the 2001
-  discs' tables without a disc (`testDiscTables`: rows inside the disc's count, once, sorted,
+  string drawable, the hook through the real `layout_texture.c`; the six other discs' tables
+  (the USA disc, the 2001 discs, the Japanese, Korean and Asian discs) without a disc
+  (`testDiscTables`: rows inside the disc's count, once, sorted,
   rectangles and strips sane, every European item reached or on the disc's absent list; with each
   disc selected no row drawn without a translation, with one each row its item moved by `dx`,
   `dy`, a strip number of its own).
@@ -2652,8 +2653,9 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
 - `menu_text_jpn`, `menu_look_jpn`, `menu_text_kor`, `menu_look_kor`, `menu_text_cn`,
   `menu_look_cn` (`test/menu_region_test.c` with a slug, and `test/menu_sheets.c`): over the disc's
   boot ELF's tables (`ICO_BASE_ELF_JPN`, `ICO_BASE_ELF_KOR`, `ICO_BASE_ELF_CN`), the region's layouts by their procedures, the title, pause and memory card
-  rows, the glyph rows' rectangles and heights, no row drawn from the menu text table (with or
-  without a translation in force); with the
+  rows, the glyph rows' rectangles and heights, then the disc's own menu text table as
+  `menu_text_ntsc` checks it (no row drawn from it without a translation, with one exactly the
+  table's rows); with the
   disc's image (`ICO_DISC_IMAGE_JPN`, `ICO_DISC_IMAGE_KOR`, `ICO_DISC_IMAGE_CN`) each glyph
   rectangle's ink, the pause and title words' fill and rim, `kSheetInk[UI_SHEET_JA]`,
   `kSheetInk[UI_SHEET_KO]` or `kSheetInk[UI_SHEET_ZH]` held to
