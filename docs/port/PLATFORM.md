@@ -137,7 +137,12 @@ runs it on its own stack until it calls `ico_fiber_yield` (`port/platform/fiber.
 is the only resumer, so every switch between two game threads goes fiber, scheduler, fiber. Stacks
 are 256 KB (`ICO_FIBER_STACK_SIZE`). Every preset uses minicoro's assembly backend (x86-64 Linux
 and Windows, arm64); a no-access guard page below each stack makes an overflow fault instead of
-corrupting the control block (`ico_fiber_has_guard_page`; the `fiber_guard` test). iOS runs UIKit's
+corrupting the control block (`ico_fiber_has_guard_page`; the `fiber_guard` test). On Windows each
+stack also has a one-shot guard page (`PAGE_GUARD`) `ICO_FIBER_GUARD_BAND` (16 KB) above its
+bottom, so an overflow faults with room under it for the system's exception record and the crash
+report (an overflow straight into the no-access page ended the process with 0xC0000005 and no
+report, issue 247); a save never reads through it (`past_guard`) and a restore sets it again
+(`port/platform/fiber.h`). iOS runs UIKit's
 main thread as a host fiber (`ico_fiber_create_host`): a guarded 32 MB stack outside the pool,
 touching no game thread's slot or save image.
 

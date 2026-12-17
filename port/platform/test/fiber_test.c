@@ -8,7 +8,12 @@
  *
  * `fiber_test guard` overflows a fiber's stack in a child process and
  * expects the guard page to stop it (exit status 77 where there is no guard
- * page of ours, which ctest reports as skipped).
+ * page of ours, which ctest reports as skipped).  On Windows (CI's windows
+ * job, tools/ci_d3d11_warp.sh) the child runs a vectored handler as the
+ * game's crash report does, and the overflow must reach it with room to
+ * run (fiber.h ICO_FIBER_GUARD_BAND, issue 247): a child that ends with
+ * 0xC0000005 instead ended past every handler, the silent end; and a
+ * fiber may use its stack down to the band.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +26,11 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#else
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #endif
 
 static int fails;
@@ -266,7 +276,6 @@ static void test_fp_state(void)
     ico_fpenv_host_enter();
 }
 
-#if !defined(_WIN32)
 static int overflow(int n)
 {
     volatile char frame[1024];
@@ -282,6 +291,8 @@ static void runaway(void *arg)
     (void)arg;
     printf("unreachable %d\n", overflow(0));
 }
+
+#if !defined(_WIN32)
 
 static int guard_case(int host)
 {
@@ -326,17 +337,253 @@ static int guard_test(void)
     }
     return guard_case(0) != 0 || guard_case(1) != 0;
 }
+#else
+
+/* the exit codes of a child whose handler saw the overflow */
+#define SEEN_OVERFLOW 0x51 /* EXCEPTION_STACK_OVERFLOW */
+#define SEEN_GUARD 0x52    /* EXCEPTION_GUARD_PAGE at the fiber's guard page */
+
+/* The child's handler: what diag_host.c's vectored handler does at a
+   fiber's overflow (ico_fiber_guard_hit), with some of the crash report's
+   first work on the same stack, then the end with a code that says which */
+static LONG CALLBACK child_handler(EXCEPTION_POINTERS *ep)
+{
+    const EXCEPTION_RECORD *r = ep->ExceptionRecord;
+    const int overflowed = r->ExceptionCode == EXCEPTION_STACK_OVERFLOW;
+
+    if (overflowed || (r->ExceptionCode == EXCEPTION_GUARD_PAGE && r->NumberParameters >= 2 &&
+                       ico_fiber_guard_hit((uintptr_t)r->ExceptionInformation[1]))) {
+        volatile char room[2048];
+        char line[128];
+        DWORD w;
+        int n;
+
+        memset((char *)room, 1, sizeof room);
+        n = snprintf(line, sizeof line, "child: 0x%08lx at the fiber's stack bottom, handled\n",
+                     (unsigned long)r->ExceptionCode);
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line, (DWORD)n, &w, NULL);
+        TerminateProcess(GetCurrentProcess(), overflowed ? SEEN_OVERFLOW : SEEN_GUARD);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static int guard_child(int host)
+{
+    IcoFiber *f;
+
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    AddVectoredExceptionHandler(1, child_handler);
+    f = host ? ico_fiber_create_host(runaway, NULL)
+             : ico_fiber_create(runaway, NULL, ICO_FIBER_STACK_SIZE);
+    if (f == NULL) {
+        return 2; /* a failed allocation is not evidence for a working guard */
+    }
+    ico_fiber_resume(f);
+    return 0; /* the overflow went unnoticed */
+}
+
+/* runs this program again as `fiber_test guard-child <mode>`; its exit code */
+static DWORD run_child(const char *mode)
+{
+    char self[MAX_PATH];
+    char cmd[MAX_PATH + 64];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    DWORD code = 0xFFFFFFFFu;
+
+    if (GetModuleFileNameA(NULL, self, sizeof self) == 0) {
+        return code;
+    }
+    snprintf(cmd, sizeof cmd, "\"%s\" guard-child %s", self, mode);
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    fflush(stdout);
+    if (!CreateProcessA(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
+        printf("FAIL: CreateProcessA (error %lu)\n", (unsigned long)GetLastError());
+        return code;
+    }
+    WaitForSingleObject(pi.hProcess, 120000);
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return code;
+}
+
+static int guard_case(int host)
+{
+    const char *what = host ? "host" : "pool";
+    const DWORD code = run_child(what);
+
+    if (code == SEEN_OVERFLOW || code == SEEN_GUARD) {
+        printf("%s overflow reached the handler (%s)\n", what,
+               code == SEEN_OVERFLOW ? "EXCEPTION_STACK_OVERFLOW" : "EXCEPTION_GUARD_PAGE");
+        return 0;
+    }
+    if (code == 0) {
+        printf("FAIL: a stack overflow in a %s fiber was not caught\n", what);
+    } else if (code == 2) {
+        printf("FAIL: could not allocate the %s fiber for the guard test\n", what);
+    } else if (code == 0xC0000005u) {
+        printf("FAIL: a stack overflow in a %s fiber ended the process with 0xC0000005 before "
+               "any handler ran (the silent end of issue 247)\n",
+               what);
+    } else {
+        printf("FAIL: the %s fiber's child ended with 0x%08lx\n", what, (unsigned long)code);
+    }
+    return 1;
+}
+
+/* --- a fault in another library on a fiber (fiber.h ico_fiber_fault_unhandled) --- */
+
+#define SEEN_FILTER 0x55    /* the unhandled filter ran */
+#define SEEN_UNHANDLED 0x53 /* the vectored handler judged the fault unhandled */
+#define HANDLED_RAN_ON 0x54 /* a library's own handler took its fault; the fiber went on */
+
+typedef void(WINAPI *MoveFn)(void *dst, const void *src, SIZE_T n);
+
+/* ntdll's memmove (RtlMoveMemory; no handler of its own) writing to address 16 */
+static void foreign_fault(void *arg)
+{
+    static const char src[16] = {1};
+    MoveFn move =
+        (MoveFn)(void (*)(void))GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlMoveMemory");
+    (void)arg;
+    if (move != NULL) {
+        move((void *)(uintptr_t)16, src, sizeof src);
+    }
+}
+
+/* IsBadReadPtr reads address 16 under a handler of its own */
+static int handled_said;
+
+static void handled_fault(void *arg)
+{
+    (void)arg;
+    handled_said = IsBadReadPtr((const void *)(uintptr_t)16, 8) != 0;
+}
+
+static LONG WINAPI child_filter(EXCEPTION_POINTERS *ep)
+{
+    (void)ep;
+    TerminateProcess(GetCurrentProcess(), SEEN_FILTER);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+static LONG CALLBACK unhandled_veh(EXCEPTION_POINTERS *ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
+        ico_fiber_fault_unhandled(ep->ContextRecord)) {
+        TerminateProcess(GetCurrentProcess(), SEEN_UNHANDLED);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* foreign-filter: the filter alone (what the game had before: does it run?);
+   foreign: the vectored handler's judgement; handled: no false judgement */
+static int foreign_child(const char *mode)
+{
+    IcoFiber *f;
+    const int handled = strcmp(mode, "handled") == 0;
+
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    SetUnhandledExceptionFilter(child_filter);
+    if (strcmp(mode, "foreign-filter") != 0) {
+        AddVectoredExceptionHandler(1, unhandled_veh);
+    }
+    f = ico_fiber_create(handled ? handled_fault : foreign_fault, NULL, ICO_FIBER_STACK_SIZE);
+    if (f == NULL) {
+        return 2;
+    }
+    ico_fiber_resume(f);
+    return handled && handled_said ? HANDLED_RAN_ON : 0;
+}
+
+static int foreign_cases(void)
+{
+    DWORD code = run_child("foreign-filter");
+    int bad = 0;
+
+    /* an observation, not a verdict: what a release before this one did */
+    printf("a fault in ntdll on a fiber, the unhandled filter alone: %s (exit 0x%08lx)\n",
+           code == SEEN_FILTER ? "the filter ran" : "the filter never ran", (unsigned long)code);
+    code = run_child("foreign");
+    if (code == SEEN_UNHANDLED) {
+        printf("a fault in ntdll on a fiber: judged unhandled by the vectored handler\n");
+    } else {
+        printf("FAIL: a fault in ntdll on a fiber was not judged unhandled (exit 0x%08lx)\n",
+               (unsigned long)code);
+        bad = 1;
+    }
+    code = run_child("handled");
+    if (code == HANDLED_RAN_ON) {
+        printf("a fault IsBadReadPtr handles on a fiber: left to it, the fiber went on\n");
+    } else {
+        printf("FAIL: a fault IsBadReadPtr handles on a fiber ended the child (exit 0x%08lx)\n",
+               (unsigned long)code);
+        bad = 1;
+    }
+    return bad;
+}
+
+/* A fiber uses its stack down to the band without a fault: frames of 1 KB
+   until the next would reach the guard page's top */
+static int band_depth_ok;
+
+static int down_to_band(uintptr_t stop)
+{
+    volatile char frame[1024];
+    frame[0] = 1;
+    if ((uintptr_t)&frame[0] < stop) {
+        band_depth_ok = 1;
+        return frame[0];
+    }
+    return down_to_band(stop) + frame[0];
+}
+
+static void band_fiber(void *arg)
+{
+    void *lo;
+    void *hi;
+
+    (void)arg;
+    if (ico_fiber_current_stack(&lo, &hi) == 0) {
+        /* two pages above the guard page's top: room for the last frames */
+        (void)down_to_band((uintptr_t)lo + ICO_FIBER_GUARD_BAND + 3 * 4096);
+    }
+}
+
+static int guard_test(void)
+{
+    IcoFiber *f = ico_fiber_create(band_fiber, NULL, ICO_FIBER_STACK_SIZE);
+    int bad;
+
+    if (f == NULL || ico_fiber_resume(f) != 0 || !band_depth_ok) {
+        printf("FAIL: a fiber could not use its stack down to the guard band\n");
+        return 1;
+    }
+    ico_fiber_destroy(f);
+    printf("a fiber used its stack down to %d KB above its bottom\n",
+           ICO_FIBER_GUARD_BAND / 1024 + 12);
+    bad = guard_case(0);
+    bad += guard_case(1);
+    bad += foreign_cases();
+    return bad != 0;
+}
 #endif
 
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "guard") == 0) {
-#if !defined(_WIN32)
         return guard_test();
-#else
-        return 77;
-#endif
     }
+#if defined(_WIN32)
+    if (argc > 2 && strcmp(argv[1], "guard-child") == 0) {
+        if (strcmp(argv[2], "host") == 0 || strcmp(argv[2], "pool") == 0) {
+            return guard_child(strcmp(argv[2], "host") == 0);
+        }
+        return foreign_child(argv[2]);
+    }
+#endif
     printf("fiber backend: %s, guard page: %s\n", ico_fiber_backend(),
            ico_fiber_has_guard_page() ? "yes" : "no");
     test_round_robin();

@@ -4265,7 +4265,7 @@ static void perform_load(int slot)
     if (xb && r == ICO_STATE_BAD_FILE && rg != NULL && rg->magic == RANGES_MAGIC) {
         /* another build whose scheduler, fiber slot or a section's size is
            other than this one's: what it holds changed, it is not damaged */
-        char sv[48], tv[48], why[384];
+        char sv[48], tv[48], why[512];
 
         version_text(saved.commit, sv, sizeof sv);
         version_text(ICO_BUILD_COMMIT, tv, sizeof tv);

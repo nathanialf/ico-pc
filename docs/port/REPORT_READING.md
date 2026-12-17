@@ -310,6 +310,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `rd: <attempt>: on ...`, `off ...`, `trying it ...`, `trying them ...`, `every trial ...`, `the in-play judge ...` | the attempts' own lines | the attempts' states and the open self-tests |
 | `<backend>: device lost`, `window: the graphics device was lost; quitting` | `vk_device.c`, `window_host.c` | a lost device |
 | `ico_pc: CRASH: <signal> (<code>) at <where>`, `ico_pc: while: ...`, `ico_pc: the last step: ...` | `diag_host.c` | a crash |
+| `diag: <code's name> (0x<code>, ...) at <library>+0x<offset> on thread <id> ..., left to that library's own handling`, `diag: the crash report's handler had been replaced by ...` | [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md) (Windows, issue 247) | a fault in another library; the last such line before an end with no `CRASH:` names that end |
 | `ico_pc: WATCHDOG: <why>` | `diag_host.c` | the watchdog |
 | `ico_pc: exit: the quit came from <kind>`, `ico_pc: exit: <reason>` | `exit_bus.c`, `main_host.c` | the quit's kind, a clean exit |
 | `ico_pc: the end: the AppImage's files could not be read ...` | [the AppImage's files at the exit](PLATFORM_DIAGNOSTICS.md#the-appimages-files-at-the-exit) | the AppImage's end |
