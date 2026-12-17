@@ -1093,18 +1093,26 @@ A translation's line wider than its strip is fitted as on the European disc
 (`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em, then its pen is held
 inside the strip. A community translation's word that is not the sheet's own (the digits and the
 names a translation keeps are lettered exactly as the disc's language letters them) is lettered
-into a strip padded on both sides: where a stroke (coverage `UI_MENU_EDGE_INK` 128 or more,
-`port/ui/ui_internal.h`; a fainter texel is the smoothing's fringe) lands past the strip's edge
+into a strip padded on every side, the strip being the area the row draws (its height the row's
+`h`, the words placed at the item's `y` plus the row's `dy`). Where a stroke (coverage
+`UI_MENU_EDGE_INK` 128 or more, `port/ui/ui_internal.h`; a fainter texel is the smoothing's
+fringe) lands above or below the strip (a descender under a row moved down, an accent over a
+capital) the lines move up or down into the strip's free rows; where one is still past an edge
 (the side bearings are a guess, the weight adds a little) the line is set 3 % smaller again, down
-to the same 60 %, so the edge cuts no letter; the disc's own languages are lettered as before. No
-row fits the height except by `k`: a translation with more lines than the European words would run
-out of the rectangle, as it would on the European disc (none of the three has more today). ctest
-`menu_text` (`testTranslationsFit`) letters every translation's words in every row of every
-disc's table (the European one in its five columns) and fails on a stroke past a strip's edge
-(`ui__menu_strip_cut`) or a size under 60 % of the item's em or of the European item's (a disc's
-row is never set smaller than the European disc sets it); with the rows' older rule (each sprite's
-own rectangle, `k` on the size) it fails on Активировать cut and Деактивировать and Desativar
-too small.
+to the same 60 %, so the edge cuts no letter; the disc's own languages are lettered as before. The
+Japanese and Asian discs' "Select a file to load" and "to save" rows sit 2.5 lower than the
+European lettering (the disc's own words sit there), so their descenders were cut along the strip's
+bottom; place names (Водопад, Гондола, Caixa D'Água) and Й and Á on the European disc's rows lost
+their tails or accents the same way. No row fits the height except by `k`: a translation with more
+lines than the European words would run out of the rectangle, as it would on the European disc
+(none of the three has more today). ctest `menu_text` (`testTranslationsFit`) letters every
+translation's words in every row of every disc's table (the European one in its five columns) and
+fails on a stroke past any edge of the strip (`ui__menu_strip_cut`: the rows cut at the left or
+right plus the columns cut at the top or bottom) or a size under 60 % of the item's em or of the
+European item's (a disc's row is never set smaller than the European disc sets it); with the rows'
+older rule (each sprite's own rectangle, `k` on the size) it fails on Активировать cut and
+Деактивировать and Desativar too small, and lettered with no move or refit it fails on the
+Japanese and Asian discs' load header cut at the bottom.
 
 The rows come from the discs: `tools/menu_text_rows.py` (`python3 -I`, a disc folder such as
 `baserom/`; "skipped: no disc" without one) lists a disc's rows and sheets (`rows`, `sheets`),

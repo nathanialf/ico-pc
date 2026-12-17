@@ -1071,11 +1071,13 @@ up your data** already does).
     such as Button pictures, Zoom type, Camera reset, Look at Yorda and
     Keyboard for player 2 on the Controls page) are in English.
   - **Русский (cobra838)**: a second Russian translation, by cobra838. The
-    rows he has not translated yet (the newest ones, such as the backups and
-    the second memory card) are in English.
+    rows he has not translated yet (the newest ones, such as the backups,
+    the second memory card and the New Game screen's Difficulty rows) are in
+    English.
   - **Português (Brasil) (ichagas7)**: Brazilian Portuguese, translated by
     Igor Chagas (ichagas7), with corrections by cobra838. The rows not
-    translated yet (the newest ones, such as the backups, and a few left
+    translated yet (the newest ones, such as the backups and the New Game
+    screen's Difficulty rows, and a few left
     empty, such as the names of the disc versions) and a few notes that are
     too long for their space are in English.
 
