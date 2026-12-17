@@ -216,13 +216,45 @@ static void checkDraftRows(const Expect *e)
     ui__diff_draft_start(NULL);
 }
 
+/* The Main page with the cursor on Language (every disc shows the row):
+   its note, on the European disc, shown under Back and clear of it (a
+   pitch or more below Back's slot), and the page's window as
+   checkPageFits wants it, every row's note below the last row in view.
+   v0.12.6-rc1's phone check had the note over Back on the European disc's
+   pause Options page, Back in the window's tenth slot */
+static void checkLanguageNote(const Expect *e, int mainL, const char *where)
+{
+    char what[96];
+    snprintf(what, sizeof(what), "%s %s: Main", e->slug, where);
+    const int lang = ui_settings_row_of(UI_PAGE_MAIN, UI_OPT_LANGUAGE);
+    const int back = ui_settings_row_of(UI_PAGE_MAIN, UI_OPT_BACK);
+    const int note = ui_settings_note_row_of(UI_PAGE_MAIN, UI_OPT_LANGUAGE);
+    CHECK(lang >= 0 && back >= 0, "%s: the Language and Back rows (%d, %d)", what, lang, back);
+    if (lang < 0 || back < 0) {
+        return;
+    }
+    lt_ext_layout(mainL)->curItem = lang;
+    frame(0);
+    CHECK(!lt_ext_prop(lang)->defaultMask && !lt_ext_prop(back)->defaultMask,
+          "%s: Language and Back in view (masked %d, %d)", what, lt_ext_prop(lang)->defaultMask,
+          lt_ext_prop(back)->defaultMask);
+    if (e->language) {
+        CHECK(note >= 0 && !lt_ext_prop(note)->defaultMask &&
+                  lt_ext_prop(note)->dispY >= lt_ext_prop(back)->dispY + WIN_PITCH,
+              "%s: the Language note shown (%d) at y %d, Back at %d", what,
+              note >= 0 ? !lt_ext_prop(note)->defaultMask : -1,
+              note >= 0 ? lt_ext_prop(note)->dispY : -1, lt_ext_prop(back)->dispY);
+    }
+    checkPageFits(UI_PAGE_MAIN, what);
+}
+
 /* the rows the title shows and the pause menu does not (on every disc) */
 static void checkTitleRows(const Expect *e)
 {
     useConfig("version = 1\n[ui]\nlanguage = \"en\"\n");
     stage_no = 1;
     gFlagGameClear = 1; /* the game rows' rule is the pause menu's, not the clear */
-    enterMainKeep(1);
+    const int mainL = enterMainKeep(1);
     CHECK(ui_settings_opt_shown(UI_OPT_VIDEO_MODE) == e->hz50, "%s title: 50 Hz %d, want %d",
           e->slug, ui_settings_opt_shown(UI_OPT_VIDEO_MODE), e->hz50);
     {
@@ -243,6 +275,7 @@ static void checkTitleRows(const Expect *e)
         CHECK((ui_settings_note_row_of(UI_PAGE_MAIN, UI_OPT_LANGUAGE) >= 0) == e->language,
               "%s title: the Language note %d, want %d", e->slug,
               ui_settings_note_row_of(UI_PAGE_MAIN, UI_OPT_LANGUAGE), e->language);
+        checkLanguageNote(e, mainL, "title");
     }
     CHECK(ui_settings_opt_shown(UI_OPT_CIRCLE_BACK) == e->circleBack,
           "%s title: Circle goes back %d, want %d", e->slug,
@@ -378,6 +411,7 @@ static void checkPauseRows(const Expect *e)
     stage_no = 11;
     gFlagGameClear = 1;
     const int mainL = enterMainKeep(0);
+    checkLanguageNote(e, mainL, "pause");
     for (unsigned i = 0; i < sizeof(kEveryDisc) / sizeof(kEveryDisc[0]); i++) {
         CHECK(ui_settings_opt_shown(kEveryDisc[i]), "%s pause: row %d shown", e->slug,
               (int)kEveryDisc[i]);

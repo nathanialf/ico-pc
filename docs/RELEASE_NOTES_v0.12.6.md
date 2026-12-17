@@ -11,3 +11,5 @@
 
 - On the North American disc, the August 2001 preview and the June 2001 demo, a New Game+ journey stays New Game+ when you save it and continue later, and New Game+ starts Off again after one.
 - Android save states made with v0.12.5 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- In Options, the hint under a row of a long page (such as Language on the European disc) no longer covers the Back row.
+- In Options, long values (such as Auto (PlayStation) in Russian) fit between their arrows.

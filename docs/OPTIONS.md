@@ -1066,7 +1066,10 @@ up your data** already does).
   disc while its own language is English, which picking a translation there
   sets).
 
-  - **Русский (bob-ttz)**: Russian, translated by bob-ttz.
+  - **Русский (bob-ttz)**: Russian, translated by bob-ttz. The rows added
+    after the translation came in and not translated yet (the newest ones,
+    such as Button pictures, Zoom type, Camera reset, Look at Yorda and
+    Keyboard for player 2 on the Controls page) are in English.
   - **Русский (cobra838)**: a second Russian translation, by cobra838. The
     rows he has not translated yet (the newest ones, such as the backups and
     the second memory card) are in English.

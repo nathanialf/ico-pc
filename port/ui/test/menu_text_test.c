@@ -443,21 +443,35 @@ static void testDiscTables(void)
             if (it == NULL) {
                 continue;
             }
-            const int sw = r->sw ? r->sw : r->w, sh = r->sw ? r->sh : r->h;
+            /* a strip several sprites share: its own, the lettering k
+               times its size; a single sprite: the European rectangle
+               moved by dx joined with the sprite's (whole texels), the
+               lettering at the European size, its capital middle where
+               the disc's words sit */
+            const int single = r->sw == 0;
+            const int left = single ? (int)floorf(r->dx < 0.0f ? r->dx : 0.0f) : -r->sx;
+            const float right =
+                r->dx + (float)eu->w > (float)r->w ? r->dx + (float)eu->w : (float)r->w;
+            const int sw = single ? (int)ceilf(right) - left : r->sw;
+            const int sh = single ? r->h : r->sh;
+            const float size = single ? 1.0f : r->k;
             CHECK(it->str == eu->str && it->ink == eu->ink && it->align == eu->align &&
-                      it->u == r->u - (r->sw ? r->sx : 0) && it->v == r->v - (r->sw ? r->sy : 0) &&
-                      it->w == sw && it->h == sh,
-                  "%s row %d: item %d's words in %d,%d %dx%d", ri->slug, r->row, r->item, it->u,
-                  it->v, it->w, it->h);
+                      it->u == r->u + left && it->v == r->v - (single ? 0 : r->sy) && it->w == sw &&
+                      it->h == sh && ui_menu_text_spills(it) == single,
+                  "%s row %d: item %d's words in %d,%d %dx%d (spills %d)", ri->slug, r->row,
+                  r->item, it->u, it->v, it->w, it->h, ui_menu_text_spills(it));
+            CHECK(!single || (left <= 0 && left + sw >= r->w && sw >= eu->w),
+                  "%s row %d: the strip %d..%d holds the sprite 0..%d and the European width %d",
+                  ri->slug, r->row, left, left + sw, r->w, eu->w);
             for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
-                CHECK(it->x[l] == eu->x[UI_LANG_EN] + r->dx &&
+                CHECK(it->x[l] == eu->x[UI_LANG_EN] + r->dx - (float)(single ? left : 0) &&
                           it->y[l] == eu->y[UI_LANG_EN] * r->k + r->dy &&
-                          it->em[l] == eu->em[UI_LANG_EN] * r->k &&
-                          it->track[l] == eu->track[UI_LANG_EN] * r->k &&
-                          it->wx[l] == eu->wx[UI_LANG_EN] && it->pitch == eu->pitch * r->k,
+                          it->em[l] == eu->em[UI_LANG_EN] * size &&
+                          it->track[l] == eu->track[UI_LANG_EN] * size &&
+                          it->wx[l] == eu->wx[UI_LANG_EN] && it->pitch == eu->pitch * size,
                       "%s row %d language %d: the English lettering moved by %g, %g, set %g "
                       "times its size",
-                      ri->slug, r->row, l, r->dx, r->dy, r->k);
+                      ri->slug, r->row, l, r->dx, r->dy, size);
             }
             const int idx = ui_menu_text_index(it);
             CHECK(idx >= ui_menu_text_item_count && idx > lastIndex,
@@ -477,6 +491,93 @@ static void testDiscTables(void)
     CHECK(ico_region_select("pal") == 0, "the European disc again");
     CHECK(ui_menu_text_disc() == NULL && ui_menu_text_applies(),
           "the European disc: its own table, applying");
+}
+
+/* the translation's words in item it's strip (lettering column lang): whole
+   (no letter in the strip's first or last column, which the edge would cut)
+   and no smaller than the 60 % of the item's em rasterItem allows; 1 if so */
+static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int tr)
+{
+    const size_t n = (size_t)it->w * (size_t)it->h;
+    uint8_t *cov = malloc(n);
+    if (!cov) {
+        CHECK(0, "%s: no memory", where);
+        return 0;
+    }
+    const int r = ui__menu_strip_raster(it, lang, cov, it->w, it->h);
+    const float em = ui__menu_strip_em();
+    int edge = 0, ink = 0;
+    for (int y = 0; y < it->h; y++) {
+        edge += cov[(size_t)y * it->w] != 0 || cov[(size_t)y * it->w + it->w - 1] != 0;
+    }
+    for (size_t i = 0; i < n; i++) {
+        ink += cov[i] != 0;
+    }
+    free(cov);
+    const char *word = ui_str_in((UiLang)tr, (UiStrId)it->str);
+    CHECK(r == 0 && ink > 0, "%s: \"%s\" not lettered", where, word);
+    CHECK(edge == 0, "%s: \"%s\" cut at the strip's edge (%d rows of the %d-texel strip)", where,
+          word, edge, it->w);
+    CHECK(em >= 0.6f * it->em[lang] - 1e-3f, "%s: \"%s\" at em %.2f, under 60 %% of %.2f", where,
+          word, em, it->em[lang]);
+    return r == 0 && ink > 0 && edge == 0 && em >= 0.6f * it->em[lang] - 1e-3f;
+}
+
+/* Every community translation's menu words in every row of every disc's
+   table (the European disc's in its five lettering columns): whole and at
+   a readable size in the room the screen gives them (the strip: a single
+   sprite's is the European rectangle around it, at the European size), the
+   phone checks of v0.12.6-rc1 having found Активировать cut and
+   Деактивировать tiny on the Vibration screen and Стандартные cut on the
+   Japanese disc's Button Configuration. */
+static void testTranslationsFit(void)
+{
+    char where[160];
+    int words = 0, bad = 0;
+    CHECK(ico_region_select("pal") == 0, "the European disc");
+    for (int tr = UI_LANG_COMMUNITY_FIRST; tr < UI_LANG_TABLES; tr++) {
+        ui_set_menu_words_language(tr);
+        for (int i = 0; i < ui_menu_text_item_count; i++) {
+            const UiMenuTextItem *it = &ui_menu_text_items[i];
+            CHECK(!ui_menu_text_spills(it), "European item %d: its own rectangle", i);
+            for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
+                snprintf(where, sizeof(where), "pal item %d sheet %d translation %d", i, l, tr);
+                words++;
+                bad += !wordFits(it, l, where, tr);
+            }
+        }
+    }
+    for (int n = 0; n < ui_menu_text_disc_count; n++) {
+        const UiMenuTextDisc *d = &ui_menu_text_discs[n];
+        const IcoRegionInfo *ri = ico_region_info[d->region];
+        CHECK(ico_region_select(ri->slug) == 0, "the %s disc", ri->slug);
+        for (int k = 0; k < d->count; k++) {
+            LtProperty *e = &texProperty[d->rows[k].row];
+            e->texU = d->rows[k].u;
+            e->texV = d->rows[k].v;
+            e->texW = d->rows[k].w;
+            e->texH = d->rows[k].h;
+        }
+        for (int tr = UI_LANG_COMMUNITY_FIRST; tr < UI_LANG_TABLES; tr++) {
+            ui_set_menu_words_language(tr);
+            for (int k = 0; k < d->count; k++) {
+                const UiMenuTextItem *it = ui_menu_text_item_of(&texProperty[d->rows[k].row]);
+                CHECK(it != NULL, "%s row %d: drawn from the table", ri->slug, d->rows[k].row);
+                if (!it) {
+                    continue;
+                }
+                snprintf(where, sizeof(where), "%s row %d translation %d", ri->slug, d->rows[k].row,
+                         tr);
+                words++;
+                bad += !wordFits(it, UI_LANG_EN, where, tr);
+            }
+        }
+        memset(texProperty, 0, sizeof(LtProperty) * LT_GAME_PROPERTY_COUNT_MAX);
+    }
+    ui_set_menu_words_language(-1);
+    CHECK(ico_region_select("pal") == 0, "the European disc again");
+    printf("menu_text_test: %d translated words in their rows' strips, %d cut or too small\n",
+           words, bad);
 }
 
 static void testStrings(void)
@@ -1679,6 +1780,7 @@ int main(int argc, char **argv)
     ui_set_language(UI_LANG_EN);
     testTable();
     testDiscTables();
+    testTranslationsFit();
     testStrings();
     ui_strings_for_each(visit, NULL);
     CHECK(s_visits > 5 * 300 && s_visitSub == 0,

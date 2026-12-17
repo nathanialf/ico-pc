@@ -109,6 +109,9 @@ uint64_t ui__text_key(const char *utf8, unsigned flags, int page);
    item's. */
 struct UiMenuTextItem;
 int ui__menu_strip_raster(const struct UiMenuTextItem *it, int lang, uint8_t *out, int w, int h);
+/* Tests: the em (texels) the last item strip was lettered at, after the
+   fitting (ui__menu_strip_raster, or a strip drawn). */
+float ui__menu_strip_em(void);
 /* Tests: a port text's coverage strip at 1x, as ui_draw_menu_text lays it
    out and caches it (em size y units, layout the font.h alignment flags;
    the lines, the rim's margin, the weight): *out malloc'd, *w x *h bytes,

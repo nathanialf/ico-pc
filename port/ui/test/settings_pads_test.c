@@ -100,6 +100,30 @@ static void testButtonPictures(void)
         CHECK(ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.6f, kAuto[i].text) <= 176.0f,
               "the value \"%s\" fits the value column", kAuto[i].text);
     }
+    /* Auto in every language and community translation ("Автоматическое
+       (PlayStation)" is 315 units, wider than the column at 60 %: the
+       phone check of v0.12.6-rc1 saw its bracket under the right arrow),
+       and the longest values the translations have on the 176-unit
+       stepped rows, fit it at the smallest size a stepped value is set to
+       (layout_ext.h LT_EXT_STEP_FIT_MIN) */
+    for (int l = 0; l < UI_LANG_TABLES; l++) {
+        for (int i = 0; i < 6; i++) {
+            char t[160];
+            snprintf(t, sizeof(t), "%s (%s)", ui_str_in((UiLang)l, UI_STR_VAL_AUTO),
+                     pad_glyphs_style_name(kAuto[i].style));
+            const float w = ui_measure_menu_text(UI_MENU_TEXT_SIZE * LT_EXT_STEP_FIT_MIN, t);
+            CHECK(w <= 176.0f, "language %d: the value \"%s\" fits between the arrows (%.1f)", l, t,
+                  (double)w);
+        }
+        static const int kLong[] = {UI_STR_VAL_ALWAYS_SCENES, UI_STR_VAL_VAR_NOT_TOUGHER,
+                                    UI_STR_VAL_VAR_AGG_WARY_PATIENT, UI_STR_LANG_PT_BR};
+        for (size_t i = 0; i < sizeof(kLong) / sizeof(kLong[0]); i++) {
+            const char *t = ui_str_in((UiLang)l, (UiStrId)kLong[i]);
+            const float w = ui_measure_menu_text(UI_MENU_TEXT_SIZE * LT_EXT_STEP_FIT_MIN, t);
+            CHECK(w <= 176.0f, "language %d: the value \"%s\" fits between the arrows (%.1f)", l, t,
+                  (double)w);
+        }
+    }
     /* Auto: the last controller's kind, one change counted a change */
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && ui__pads_changes() == 1 &&
               padsText("Auto (PlayStation)"),

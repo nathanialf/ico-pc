@@ -866,12 +866,14 @@ void lt_ext_draw_row(const LtProperty *e, const int box[4], const unsigned char 
     const int wasTitle = ui_menu_text_set_title(r->titleSheet);
     /* a label wider than its box (a long option, another language) is set
        smaller to fit, down to 60 %; the widest line of a multi-line label
-       counts */
+       counts.  A stepped value (LT_POINTER_STEP: between its arrows, which
+       it would run under) down to LT_EXT_STEP_FIT_MIN */
     if (bw > 0.0f) {
         float w = ui_measure_menu_text(size, text);
         if (w > bw) {
+            const float kMin = r->role == LT_POINTER_STEP ? LT_EXT_STEP_FIT_MIN : 0.6f;
             float k = bw / w;
-            size *= k < 0.6f ? 0.6f : k;
+            size *= k < kMin ? kMin : k;
         }
     }
     /* the row's draws are keyed by the row and the pass (the label,

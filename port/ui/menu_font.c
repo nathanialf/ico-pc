@@ -524,6 +524,21 @@ static void embolden(uint8_t *cov, int w, int h, int scale, float bx, float by)
    community translation is in force: strings.h ui_menu_words_language).
    The strip itemStrip caches, also the comparison test's reference
    (ui__menu_strip_raster). */
+/* coverage in a strip's first or last column: a letter the strip's edge
+   cuts */
+static int edgeInk(const uint8_t *cov, int w, int h)
+{
+    for (int y = 0; y < h; y++) {
+        if (cov[(size_t)y * (size_t)w] || cov[(size_t)y * (size_t)w + (size_t)w - 1]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* the em of the last item rasterItem set (ui__menu_strip_em) */
+static float s_lastItemEm;
+
 static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t *cov, int scale)
 {
     const int w = it->w * scale, hgt = it->h * scale;
@@ -531,43 +546,67 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
     const char *start[MF_LINES];
     size_t len[MF_LINES];
     const int n = splitLines(str, start, len);
-    float em = it->em[lang];
+    const float em0 = it->em[lang], minEm = 0.6f * em0;
     const float wx = it->wx[lang], ax = it->x[lang], track = it->track[lang];
-    float widths[MF_LINES], widest = 0.0f;
-    for (int i = 0; i < n; i++) {
-        widths[i] = ui__sheet_line_width(em, wx, track, start[i], len[i]);
-        widest = widths[i] > widest ? widths[i] : widest;
-    }
+    float em = em0;
     /* a line longer than the rectangle is set smaller to fit, down to 60 %,
        as the port's rows are; one that fits but would cross an edge from
        its anchor is moved inside (the sheets' long words fill their
        rectangles, the anchor is the fit's centre).  The advances' side
-       bearings at the line's ends are not ink. */
-    const float bearings = 0.2f * em, room = (float)it->w;
-    if (widest - bearings > room) {
-        float k = room / (widest - bearings);
-        k = k < 0.6f ? 0.6f : k;
-        em *= k;
+       bearings at the line's ends are not ink; where that guess (or the
+       weight) still leaves a fitted or moved line's letters in the strip's
+       first or last column, the edge would cut them: the lines are set 3 %
+       smaller again, down to the same 60 % (a line that fits from its
+       anchor untouched is drawn as it was) */
+    for (int tries = 0;; tries++) {
+        float e = em, widths[MF_LINES], widest = 0.0f;
         for (int i = 0; i < n; i++) {
-            widths[i] *= k;
+            widths[i] = ui__sheet_line_width(e, wx, track, start[i], len[i]);
+            widest = widths[i] > widest ? widths[i] : widest;
         }
-    }
-    float cap = 0.0f;
-    ui__sheet_v_metrics(em, NULL, NULL, NULL, &cap);
-    for (int i = 0; i < n; i++) {
-        float pen = ax;
-        if (it->align == UI_ALIGN_CENTER) {
-            pen -= widths[i] * 0.5f;
-        } else if (it->align == UI_ALIGN_RIGHT) {
-            pen -= widths[i];
+        const float bearings = 0.2f * e, room = (float)it->w;
+        int fitted = 0;
+        if (widest - bearings > room) {
+            float k = room / (widest - bearings);
+            const float kMin = tries == 0 ? 0.6f : minEm / e;
+            k = k < kMin ? kMin : k;
+            e *= k;
+            for (int i = 0; i < n; i++) {
+                widths[i] *= k;
+            }
+            fitted = 1;
         }
-        const float lo = -0.5f * bearings, hi = room - widths[i] + 0.5f * bearings;
-        pen = pen > hi ? hi : pen;
-        pen = pen < lo ? lo : pen;
-        const float base = it->y[lang] + (float)i * it->pitch + cap * 0.5f;
-        ui__sheet_raster_line(cov, w, hgt, w, em, wx, track, pen, base, start[i], len[i], scale);
+        float cap = 0.0f;
+        ui__sheet_v_metrics(e, NULL, NULL, NULL, &cap);
+        if (tries > 0) {
+            memset(cov, 0, (size_t)w * (size_t)hgt);
+        }
+        for (int i = 0; i < n; i++) {
+            float pen = ax;
+            if (it->align == UI_ALIGN_CENTER) {
+                pen -= widths[i] * 0.5f;
+            } else if (it->align == UI_ALIGN_RIGHT) {
+                pen -= widths[i];
+            }
+            const float lo = -0.5f * bearings, hi = room - widths[i] + 0.5f * bearings;
+            fitted |= pen > hi || pen < lo;
+            pen = pen > hi ? hi : pen;
+            pen = pen < lo ? lo : pen;
+            const float base = it->y[lang] + (float)i * it->pitch + cap * 0.5f;
+            ui__sheet_raster_line(cov, w, hgt, w, e, wx, track, pen, base, start[i], len[i], scale);
+        }
+        embolden(cov, w, hgt, scale, s_boldX, s_boldY);
+        s_lastItemEm = e;
+        if ((tries == 0 && !fitted) || !(e > minEm) || tries >= 16 || !edgeInk(cov, w, hgt)) {
+            return;
+        }
+        em = e * 0.97f > minEm ? e * 0.97f : minEm;
     }
-    embolden(cov, w, hgt, scale, s_boldX, s_boldY);
+}
+
+float ui__menu_strip_em(void)
+{
+    return s_lastItemEm;
 }
 
 int ui__menu_strip_raster(const UiMenuTextItem *it, int lang, uint8_t *out, int w, int h)
@@ -1624,6 +1663,19 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
         q.v0 = (float)s->y + (float)uv[1] / 16.0f - (float)it->v;
         q.u1 = q.u0 + (float)uv[2] / 16.0f;
         q.v1 = q.v0 + (float)uv[3] / 16.0f;
+    }
+    if (ui_menu_text_spills(it)) {
+        /* another disc's single sprite: its quad widened over the whole
+           strip (the European room around it, menu_text.h), at the
+           sprite's grid units per texel */
+        const float per = (float)box[2] / (float)uv[2];
+        const float left = (float)uv[0] / 16.0f - (float)it->u;
+        const float right = (float)(it->u + it->w) - (float)(uv[0] + uv[2]) / 16.0f;
+        const float k = s->scale > 1 ? (float)s->scale : 1.0f;
+        q.x0 -= left * per;
+        q.x1 += right * per;
+        q.u0 -= left * k;
+        q.u1 += right * k;
     }
     /* the packet's state (the row's blend, the glow's additive one) */
     const unsigned flags = UI_KEEP_STATE | (glow ? UI_ADDITIVE : 0u);

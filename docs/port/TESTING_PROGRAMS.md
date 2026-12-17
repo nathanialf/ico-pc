@@ -2093,7 +2093,13 @@ The graphics layer's test programs have a page of their own:
   each row inside the disc's rows, once, its rectangle and strip sane, `k` between 0.45 and 1, every
   European item reached or on the disc's absent list, and with the disc selected no row drawn
   without a translation, with one each row its item in the English lettering moved by `dx`, `dy`
-  and set `k` times its size; the
+  and set `k` times its size (a row that is a sprite of its own: in the European rectangle joined
+  with the sprite's, at the European size, `ui_menu_text_spills`); `testTranslationsFit`: every
+  community translation's words in every row of the six tables and in the European table's five
+  lettering columns, rasterised (`ui__menu_strip_raster`, `ui__menu_strip_em`): no letter in a
+  strip's first or last column and no size under 60 % of the item's em (so Активировать is never
+  cut nor Деактивировать tiny on the Vibration screen, nor Стандартные cut on the Japanese disc);
+  the
   Models viewer's counter drawn for 600 frames at 3x and 1x (`testCounterStream`: shelves
   reclaimed, no plain-font word, no second page, the steady rows in place; at 3x the counter's
   coverage and rim in rd's copy of the texture equal the page's over the strip and the sheet texel
@@ -2175,7 +2181,9 @@ The graphics layer's test programs have a page of their own:
   pictures (`port/ui/settings_pads.c`), moved out of `settings_test.c` to keep that file under the
   256 KiB cap: Auto's set from the last pad kind, the sets chosen by hand (Wii Classic Controller
   and Pro, Nintendo 64, Xbox One / Series, Dreamcast, PlayStation) and their Select pictures, the
-  values' widths, the row's fifteen values from the title and the pause menu with the key saved,
+  values' widths (and, in every language, the six Auto values and the translations' longest
+  values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the 176 between the
+  arrows), the row's fifteen values from the title and the pause menu with the key saved,
   an incomplete set skipped, an unknown word read as Auto ([UI.md](UI.md#button-pictures)).
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on
@@ -2279,7 +2287,10 @@ The graphics layer's test programs have a page of their own:
   window scrolled to it. `checkPageFits` (the fixture) checks a page's window at every step: the
   rows in view one slot each from `UI_SETTINGS_WIN_Y0`, at most `UI_SETTINGS_WIN_SLOTS`, Back in
   view and last, every row the rule shows in view on a page that fits, the marks shown exactly
-  while rows are out of view that way. `testGraphicsApply` checks the countdown (Back hidden: two
+  while rows are out of view that way, every row's note a pitch or more below the last row in view
+  (Back), so a note never covers Back. `settings_discs_test.c`'s `checkLanguageNote` puts the cursor on the Main page's Language
+  row from the title and from the pause menu on all seven discs: the note shown clear of Back on
+  the European disc, then `checkPageFits`. `testGraphicsApply` checks the countdown (Back hidden: two
   rows, no window).
 - `start_lettering_test.c` (ctest `start_lettering`): the start-up screen's lines in the white
   menu lettering (`start_lettering.h`, `menu_font.h` `UI_RIM_WHITE`) on the CPU: every lit texel
