@@ -22,10 +22,12 @@
  *     record without its picture (tex -1) or no subtitle (systemStatus[10]
  *     0): the hook is not asked and nothing is drawn;
  *   - the Japanese and Korean discs run the same arm (rows 410 / 411 and
- *     404 / 405), so the hook is asked there too (port/ui's answer is NULL
- *     on every disc but the European one: ctest subtitles_ru); the North
- *     American disc, the 2001 previews and the Asian disc have their own
- *     arms, which never ask it and draw their strips.
+ *     404 / 405); the North American disc, the 2001 previews (rows 382 /
+ *     383, the preview and the demo on GlobalTimer) and the Asian disc
+ *     (410 / 411) have their own arms, which ask the hook at the same point:
+ *     words given, the text and no strip; NULL, their two strips.  port/ui
+ *     answers on every disc (ctests subtitles_ru, subtitles_ru_cobra838 and
+ *     subtitles_pt_br with their per-disc runs).
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -409,16 +411,48 @@ static void testHidden(void)
     CHECK(s.asked == 0 && s.draws == 0 && s.sprites == 0, "no subtitle: the hook not asked");
 }
 
-/* the discs with their own arms: never asked, their strips drawn */
+/* the discs with their own arms: asked as the shared arm asks, the words in
+   place of the strips, the strips when the answer is NULL */
 static void testOwnArm(const char *slug, int row)
 {
+    static const char kWords[] = "text";
     CHECK(ico_region_select(slug) == 0, "select %s", slug);
     showRecord();
-    s.words = "text";
+    s.words = kWords;
+    resetCounts();
+    gFlagGameClear = 1;
+    jimakuDisp(&s_msg);
+    CHECK(s.asked == 1 && s.askedBlock == 7 && s.askedClear == 1,
+          "%s: the hook is asked about record 7 on a cleared game (%d, %d, %d)", slug, s.asked,
+          s.askedBlock, s.askedClear);
+    CHECK(s.draws == 1 && s.drawWords == kWords && s.drawBlock == 7 && s.sprites == 0 &&
+              s.trans == 0 && s.packets == 1 && s.ends == 1,
+          "%s: the words in place of the strips (draws %d, sprites %d, transfers %d, packets %d)",
+          slug, s.draws, s.sprites, s.trans, s.packets);
+    CHECK(texProperty[row].texNo == 3 && texProperty[row + 1].texNo == 3,
+          "%s: rows %d and %d still name the texture", slug, row, row + 1);
+    CHECK(s.signals == 2, "%s: the semaphores as with the strips (%d)", slug, s.signals);
+
+    showRecord();
+    s.words = NULL;
+    resetCounts();
+    gFlagGameClear = 0;
+    jimakuDisp(&s_msg);
+    CHECK(s.asked == 1 && s.askedBlock == 7 && s.askedClear == 0,
+          "%s: the hook is asked about record 7 on a first play (%d, %d, %d)", slug, s.asked,
+          s.askedBlock, s.askedClear);
+    CHECK(s.draws == 0 && s.sprites == 2 && s.trans == 2 && s.transNo == 3 && s.packets == 2,
+          "%s: no words, its two strips (draws %d, sprites %d, transfers %d, packets %d)", slug,
+          s.draws, s.sprites, s.trans, s.packets);
+
+    /* subtitles off: not asked, nothing drawn */
+    showRecord();
+    s.words = kWords;
+    jimakuOn = 0;
     resetCounts();
     jimakuDisp(&s_msg);
-    CHECK(s.asked == 0 && s.draws == 0 && s.sprites == 2 && texProperty[row].texNo == 3,
-          "%s: its own arm, the strips (asked %d, sprites %d)", slug, s.asked, s.sprites);
+    CHECK(s.asked == 0 && s.draws == 0 && s.sprites == 0, "%s: subtitles off: not asked", slug);
+    s.words = NULL;
 }
 
 int main(void)

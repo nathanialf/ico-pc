@@ -523,6 +523,11 @@ static void jimakuDisp_ntsc(JimakuArg *msg)
             return;
         }
         if (jimakuOn != 0) {
+            /* PC port (a community translation): the words as text, the
+               strips not drawn */
+            if (display_words(g)) {
+                return;
+            }
             JIM_HOST_KEY(g, 0);
             display_texture(&texProperty[382]);
             JIM_HOST_KEY(g, 1);
@@ -564,6 +569,11 @@ static void jimakuDisp_aug6jun26(JimakuArg *msg)
             return;
         }
         if (jimakuOn != 0) {
+            /* PC port (a community translation): the words as text, the
+               strips not drawn */
+            if (display_words(g)) {
+                return;
+            }
             JIM_HOST_KEY(g, 0);
             display_texture(&texProperty[382]);
             JIM_HOST_KEY(g, 1);
@@ -605,6 +615,11 @@ static void jimakuDisp_cn(JimakuArg *msg)
             return;
         }
         if (jimakuOn != 0) {
+            /* PC port (a community translation): the words as text, the
+               strips not drawn */
+            if (display_words(g)) {
+                return;
+            }
             JIM_HOST_KEY(g, 0);
             display_texture(&texProperty[410]);
             JIM_HOST_KEY(g, 1);

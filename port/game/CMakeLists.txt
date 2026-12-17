@@ -810,7 +810,8 @@ endif()
 # stubbed): a disc language draws the record's two strips as before, a
 # community translation the words in display_texture's packet and colour with
 # no strip, the timing and the semaphores alike, nothing in photo mode or with
-# subtitles off; the discs with their own arms never ask.  CPU only.
+# subtitles off; the discs with their own arms (North American, the 2001
+# previews, Asian) ask at the same point.  CPU only.
 add_executable(jimaku_text_test test/jimaku_text_test.c)
 ico_include_dirs(fumi _ico_jimaku_text_incs)
 target_include_directories(jimaku_text_test PRIVATE ${_ico_jimaku_text_incs})
