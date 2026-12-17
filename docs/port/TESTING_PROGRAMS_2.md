@@ -818,7 +818,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   [UI.md](UI.md#button-pictures)), CPU only: the embedded files read (each set's, by its table
   of shipped pieces, and the two full-pull pictures), each set complete, the pieces it does not
   ship missing (no fit, no atlas cell, `pad_glyphs_has` 0), each
-  piece's aspect, fill colour and black stroke present at 96 rows, the alpha never past 0x80; the
+  piece's aspect, fill colour and stroke colour (black; the Minus's grey) present at 96 rows, the
+  alpha never past 0x80; the group fits with Select a group of its own; the
   Xbox B at 24 and 96 rows (the fill in its stem, the stroke left of it, the four corners clear,
   the upper hole's middle clear at 96 rows) and A (the fill in its left leg, the stroke's black in
   its hole, no blue); two squares turning the same way, the middle empty with `evenodd`, filled
@@ -830,7 +831,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   reason, their
   set incomplete and refused as the style in force, a set broken while in force falling back to
   PlayStation, the files back after; the atlas the menus upload (`pad_glyphs_atlas_cpu`) at 48
-  rows with every piece the Xbox set ships inked (no Select), an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
+  rows with every piece the Xbox set ships inked (its Back on Select among them), an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
   alone with its cell clear and the rest kept, a Cross raster failed dropping the atlas; the raster
   range 1 to 256 rows; the Xbox, Nintendo and Wii Classic pieces' texels at 24 and 96 rows as
   before the reader took gradients and more paths (their hashes, before and after the tests that
@@ -838,10 +839,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   files had before its L1 and R1 became the pressed L and R; the contributor's corrections of 12 December 2026 (`testCorrections`, 24 and 96 rows):
   the Wii Classic L1 and R1 byte for byte the full-pull pictures, the Pro's L1 and R1 the Nintendo
   L and R and its other six the Wii Classic files, the Dreamcast's L2 and R2 the Nintendo L1 and
-  R1, its L1 and R1 not those (its C and Z), its D on Select a capital with a fit of its own and
-  the only Select piece of any set, the Ouya's L1 .. R3 the Xbox files; the added sets (GameCube,
-  Sideways Joy-Con, Ouya, Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic
-  Controller Pro) at 24 and 96 rows: an inked cell for every shipped piece within
+  R1, its L1 and R1 not those (its C and Z), its D on Select a capital with a fit of its own, the
+  Ouya's L1 .. R3 the Xbox files; the contributor's pictures of 14 and 17 December 2026
+  (`testSelects`, 24 and 96 rows): Select in exactly the Xbox, Nintendo, Wii Classic Controller
+  (and Pro), Wii Remote + Nunchuk, Dreamcast, Nintendo 64 and Xbox One / Series sets, each a
+  capital, the Minus the same texels in the four Nintendo and Wii sets, the Xbox One / Series set's
+  ten the Xbox texels and its View not the Back, the Nintendo 64's R and L the Nintendo R1 and L1
+  texels and its Z not the L, its four C buttons told apart by their triangles' tips (the brown at
+  the piece's own tip, the yellow at the other three), the Xbox and Xbox One LS and RS fitted as
+  the first Xbox's (no Select) and the Back's fit smaller, the Back drawn with Xbox in force and no
+  Select picture with the first Xbox; the added sets (GameCube, Sideways Joy-Con, Ouya, Dreamcast,
+  First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One /
+  Series) at 24 and 96 rows: an inked cell for every shipped piece within
   0x80 and none for the rest, each place's file by its colour, the Joy-Con's lit dot, PSP/Vita in
   force drawing L1 and R1 only; four paths on three rules painted in order, open strokes with
   `butt`, `square` and `round` caps (their ink boxes and corners), two open subpaths, and the

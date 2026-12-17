@@ -322,7 +322,7 @@ pace_policy 0.01
 pace_rate 2.95
 package_textures 1.96
 pad_caps 0.01
-pad_glyphs 3.20
+pad_glyphs 6.72  # estimate: 3.20 x 2.1 (the local time of pad_glyphs_test with the Nintendo 64, Xbox One / Series and Select pictures over main 0a361dc7f's, 6.36 / 2.73 s and 7.50 / 3.82 s)
 pad_invert 0.01
 pad_kind 0.00
 pad_light 0.01
@@ -1680,6 +1680,7 @@ settings_light_cn 0.21
 settings_light_jpn 0.28
 settings_light_kor 0.34
 settings_ntsc 0.03
+settings_pads 0.18  # estimate: settings_step's time (a test of the same fixture and size)
 settings_ra 0.52
 settings_ra_cn 0.21
 settings_ra_jpn 0.28

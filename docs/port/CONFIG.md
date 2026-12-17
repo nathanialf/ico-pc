@@ -384,17 +384,18 @@ The bindings and the input switches, applied over the defaults at start
 | `touch_mode` | string | `"auto"` | `off`, `auto`, `always`, `always_scenes` |
 | `touch_size` | string | `"medium"` | `small`, `medium`, `large` |
 | `touch_opacity` | number | `75` | 10..100 |
-| `button_pictures` | string | `"auto"` | `auto`, `playstation`, `xbox`, `nintendo`, `wii_classic`, `gamecube`, `joycon`, `ouya`, `dreamcast`, `first_xbox`, `psp_vita`, `wii_remote`, `wii_classic_pro` (Options > Controls > Button pictures) |
+| `button_pictures` | string | `"auto"` | `auto`, `playstation`, `xbox`, `nintendo`, `wii_classic`, `gamecube`, `joycon`, `ouya`, `dreamcast`, `first_xbox`, `psp_vita`, `wii_remote`, `wii_classic_pro`, `n64`, `xbox_one` (Options > Controls > Button pictures) |
 | `trigger_stages` | bool | `false` | Options > Controls > Trigger stages (the row shows only while a controller with an analog trigger is connected; hidden, it keeps its value): each analog trigger a half pull (`lefttrigger` / `righttrigger`, on at 0.20) and a full pull (`lefttrigger_full` / `righttrigger_full`, on at 0.90), [INPUT.md](INPUT.md#trigger-stages); on a Sony DualSense a trigger whose full pull is bound also gets a resistance step between the two ([INPUT.md](INPUT.md#the-resistance-step-on-a-dualsense)); off, every trigger name reads at half as before; not a simulation key (a pad recording keeps the frame after it); written when it differs from the default or is in the file |
 
 `button_pictures` is not read by the input layer: `port/game/options.c` (`ico_opt_button_pictures`,
 `ico_opt_button_pictures_store`) reads and writes it, and another word reads as `auto` with the
 line `options: [input] button_pictures = "sega" is not one of auto, playstation, xbox, nintendo,
-wii_classic, gamecube, joycon, ouya, dreamcast, first_xbox, psp_vita, wii_remote, wii_classic_pro: auto`. `port/ui/settings_pads.c` resolves it once a frame (`ui_settings_pads_frame`,
+wii_classic, gamecube, joycon, ouya, dreamcast, first_xbox, psp_vita, wii_remote, wii_classic_pro, n64, xbox_one: auto`. `port/ui/settings_pads.c` resolves it once a frame (`ui_settings_pads_frame`,
 called by `port/ui/ui_host.c` `ui_host_vsync` and `ui_host_init`): `auto` takes the kind of the
 controller pressed last (`port/input/input.h` `ico_input_last_pad_kind`: Xbox, Nintendo,
 GameCube, Sideways Joy-Con for a single Joy-Con, else PlayStation; never Wii Classic, Ouya,
-Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk or Wii Classic Controller Pro), and a set that `port/ui/pad_glyphs.h` (`pad_glyphs_set_complete`)
+Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64 or
+Xbox One / Series), and a set that `port/ui/pad_glyphs.h` (`pad_glyphs_set_complete`)
 says is not complete reads as `auto` (`controls: button pictures: Xbox is not a complete set:
 Auto`, once a set). A change of the set in force or of where it came from logs `controls: button
 pictures: Xbox (Auto, the last pad used), change 2` or `... Nintendo (chosen in Options), change

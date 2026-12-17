@@ -94,8 +94,9 @@
  *                                 ru-bobttz, ru-cobra838 or pt-br
  *   [input] button_pictures
  *                          "auto" the button pictures drawn: "auto" (the
- *                                 controller pressed last), "playstation",
- *                                 "xbox", "nintendo" or "wii_classic"
+ *                                 controller pressed last), "playstation"
+ *                                 or a set's word ("xbox" .. "xbox_one",
+ *                                 ICO_BUTTON_PICTURES_* below)
  *   [dev] debug_option     0      with developer mode: non-zero loads the
  *                                 debug option table the Debug Mode page saves
  *
@@ -482,9 +483,10 @@ const char *ico_opt_yorda_look_name(int type);
    disc's own pictures), "xbox", "nintendo" (Switch, Wii U),
    "wii_classic", "gamecube", "joycon" (one Joy-Con held sideways),
    "ouya", "dreamcast", "first_xbox" (the first Xbox's controller),
-   "psp_vita", "wii_remote" (a Wii Remote with a Nunchuk) or
-   "wii_classic_pro" (the Wii Classic Controller Pro).  The numbers 0..11
-   are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
+   "psp_vita", "wii_remote" (a Wii Remote with a Nunchuk),
+   "wii_classic_pro" (the Wii Classic Controller Pro), "n64" (the Nintendo
+   64 controller) or "xbox_one" (the Xbox One and Series controllers).  The
+   numbers 0..13 are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
    logged once.  Not a pad-recording key: it changes what is drawn only.
    A set the build cannot draw whole reads as auto too (settings_pads.c,
    which can ask the pictures; this file cannot). */
@@ -501,13 +503,16 @@ const char *ico_opt_yorda_look_name(int type);
 #define ICO_BUTTON_PICTURES_PSP_VITA 9
 #define ICO_BUTTON_PICTURES_WII_REMOTE 10
 #define ICO_BUTTON_PICTURES_WII_CLASSIC_PRO 11
-#define ICO_BUTTON_PICTURES_COUNT 12
+#define ICO_BUTTON_PICTURES_N64 12
+#define ICO_BUTTON_PICTURES_XBOX_ONE 13
+#define ICO_BUTTON_PICTURES_COUNT 14
 int ico_opt_button_pictures(void);
-/* out of -1..11 sets auto */
+/* out of -1..13 sets auto */
 void ico_opt_set_button_pictures(int choice);
 /* the key's word: "auto", "playstation", "xbox", "nintendo", "wii_classic",
    "gamecube", "joycon", "ouya", "dreamcast", "first_xbox", "psp_vita",
-   "wii_remote", "wii_classic_pro" ("auto" for anything else) */
+   "wii_remote", "wii_classic_pro", "n64", "xbox_one" ("auto" for anything
+   else) */
 const char *ico_opt_button_pictures_name(int choice);
 /* Writes the run's choice into [input] button_pictures without saving the
    file: 0, or -1 when it cannot be set. */

@@ -30,17 +30,12 @@ target	wii_classic/l3	that controller has no stick buttons
 target	wii_classic/r3	that controller has no stick buttons
 target	wii_classic_pro/l3	that controller has no stick buttons
 target	wii_classic_pro/r3	that controller has no stick buttons
-# Select: only the Dreamcast set has a picture for it (its D button); the others show the word
-target	xbox/select	shown as a word, no picture contributed for this set
-target	nintendo/select	shown as a word, no picture contributed for this set
-target	wii_classic/select	shown as a word, no picture contributed for this set
+# Select: the sets below have no picture for it; they show the word
 target	gamecube/select	shown as a word, no picture contributed for this set
-target	joycon/select	shown as a word, no picture contributed for this set
-target	ouya/select	shown as a word, no picture contributed for this set
+target	joycon/select	the set serves both Joy-Cons and only the left has a Minus button
+target	ouya/select	the Ouya controller has no Back or Select button
 target	first_xbox/select	shown as a word, no picture contributed for this set
 target	psp_vita/select	shown as a word, no picture contributed for this set
-target	wii_remote/select	shown as a word, no picture contributed for this set
-target	wii_classic_pro/select	shown as a word, no picture contributed for this set
 # the sets of other controllers: a button the controller lacks, or one no picture has
 # been contributed for, shows the disc's picture (pad_glyphs.h)
 target	gamecube/l1	the GameCube controller has only one shoulder button (Z, on R1)
@@ -63,6 +58,8 @@ target	wii_remote/r1	the Wii Remote and Nunchuk have no right shoulder button
 target	wii_remote/r2	the Wii Remote and Nunchuk have no right trigger
 target	wii_remote/l3	the Wii Remote and Nunchuk have no stick buttons
 target	wii_remote/r3	the Wii Remote and Nunchuk have no stick buttons
+target	n64/l3	the Nintendo 64 controller has no stick buttons
+target	n64/r3	the Nintendo 64 controller has no stick buttons
 # actions of the port, not pad buttons: shown as words
 target	*/hint	a port action shown as words, no set has a piece for it
 target	*/state_save	a port shortcut shown as words, no set has a piece for it
