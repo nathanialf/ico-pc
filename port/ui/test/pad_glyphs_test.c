@@ -7,17 +7,18 @@
  * arithmetic), not from a reference picture.  A raster is the piece's ink
  * box (its outline, the stroke's half width and miter joins, clipped to the
  * viewBox) at a lettering height of `rows` pixels:
- *   - every set: the pieces it ships (kShips: Xbox, Nintendo and the first
- *     Xbox ten; the others fewer, by their controllers) valid and complete,
- *     the rest missing, not refused; for the first three sets in detail
- *     (Xbox, Nintendo, the Wii Classic Controller), each ink box inside its
- *     viewBox, the aspect the box's, the capitals one lettering height
- *     tall and the Wii Classic Controller's a, x and y their sizes against
- *     its b, the fill colour and the black stroke present in each at 96
- *     rows, the alpha never past the GS's 0x80;
- *   - the group fits: every face (or shoulder) piece of a set inside a box
- *     or circle at the group's one scale, one touching, twice the button
- *     twice the scale;
+ *   - every set: the pieces it ships (kShips: Xbox, Nintendo and Xbox One /
+ *     Series eleven; the others fewer, by their controllers) valid and
+ *     complete, the rest missing, not refused; for the first three sets in
+ *     detail (Xbox, Nintendo, the Wii Classic Controller), each ink box
+ *     inside its viewBox, the aspect the box's, the capitals one lettering
+ *     height tall and the Wii Classic Controller's a, x and y their sizes
+ *     against its b, the fill colour and the stroke colour (black; the
+ *     Minus's grey) present in each at 96 rows, the alpha never past the
+ *     GS's 0x80;
+ *   - the group fits: every face (or shoulder, or stick press) piece of a
+ *     set inside a box or circle at the group's one scale, one touching,
+ *     twice the button twice the scale; Select a group of its own;
  *   - every piece at 24, 48 and 96 rows: its ink reaching all four sides of
  *     its raster within a pixel (no bearing left), every capital of a set
  *     the same height within a pixel, and the Wii Classic b as tall as the
@@ -59,11 +60,18 @@
  *     the Wii Classic Controller's L1 and R1 the full-pull pictures' texels
  *     (the pressed L and R), the Wii Classic Controller Pro's the plain L
  *     and R, the Dreamcast's L2 and R2 the L and R files, its C and Z on
- *     L1 and R1 and its D on Select (no other set has Select), the Ouya's
- *     shoulders and sticks the Xbox files;
+ *     L1 and R1 and its D on Select, the Ouya's shoulders and sticks the
+ *     Xbox files;
+ *   - the contributor's pictures of 14 and 17 December 2026 (testSelects):
+ *     Select in each set that ships it and in no other, the Minus one file
+ *     in the Nintendo and Wii sets, the Xbox Back and the Xbox One View,
+ *     the Xbox One / Series set the Xbox files elsewhere, the Nintendo 64's
+ *     R and L the Nintendo set's R1 and L1 files and its four C buttons
+ *     told apart by their triangles' tips, the stick presses' fit not
+ *     changed by a wide Select picture;
  *   - the sets added after them (GameCube, Sideways Joy-Con, Ouya,
  *     Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic
- *     Controller Pro): the atlas the
+ *     Controller Pro, Nintendo 64, Xbox One / Series): the atlas the
  *     menus upload at 24 and 96 rows holds an inked cell for every piece the
  *     set ships and none for the rest, with the colour of the file each
  *     place takes (the GameCube's green A on Cross, the sideways Joy-Con's
@@ -122,17 +130,19 @@ enum { CROSS = 0, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3, SELECT };
 #define S (B(L1) | B(R1) | B(L2) | B(R2))
 #define K (B(L3) | B(R3))
 static const unsigned kShips[ICO_PAD_GLYPHS_COUNT] = {
-    [ICO_PAD_GLYPHS_XBOX] = F | S | K,
-    [ICO_PAD_GLYPHS_NINTENDO] = F | S | K,
-    [ICO_PAD_GLYPHS_WII_CLASSIC] = F | S,
+    [ICO_PAD_GLYPHS_XBOX] = F | S | K | B(SELECT),
+    [ICO_PAD_GLYPHS_NINTENDO] = F | S | K | B(SELECT),
+    [ICO_PAD_GLYPHS_WII_CLASSIC] = F | S | B(SELECT),
     [ICO_PAD_GLYPHS_GAMECUBE] = F | B(R1) | B(L2) | B(R2),
     [ICO_PAD_GLYPHS_JOYCON] = F | B(L1) | B(R1) | B(L3),
     [ICO_PAD_GLYPHS_OUYA] = F | S | K,
     [ICO_PAD_GLYPHS_DREAMCAST] = F | S | B(SELECT),
     [ICO_PAD_GLYPHS_FIRST_XBOX] = F | S | K,
     [ICO_PAD_GLYPHS_PSP_VITA] = B(L1) | B(R1),
-    [ICO_PAD_GLYPHS_WII_REMOTE] = F | B(L1) | B(L2),
-    [ICO_PAD_GLYPHS_WII_CLASSIC_PRO] = F | S,
+    [ICO_PAD_GLYPHS_WII_REMOTE] = F | B(L1) | B(L2) | B(SELECT),
+    [ICO_PAD_GLYPHS_WII_CLASSIC_PRO] = F | S | B(SELECT),
+    [ICO_PAD_GLYPHS_N64] = F | S | B(SELECT),
+    [ICO_PAD_GLYPHS_XBOX_ONE] = F | S | K | B(SELECT),
 };
 #undef F
 #undef S
@@ -226,13 +236,19 @@ static void freeImg(Img *im)
     im->p = NULL;
 }
 
-/* the files' fill colours (port/assets/buttons/<set>/<button>.svg, .s0 fill) */
+/* the files' fill colours (port/assets/buttons/<set>/<button>.svg, .s0
+   fill; Select: the Back's letters, .s2 (its .s0 is a gradient), and the
+   Minus's white disc) and their stroke colours (black; the Minus's
+   #808080) */
 static const unsigned kFill[3][PAD_GLYPHS_PIECES] = {
     {0x0078ff, 0xff0000, 0x00ff01, 0xffed00, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1,
-     0xe1e1e1},
+     0xe1e1e1, 0xf0f0f0},
     {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1,
-     0xe1e1e1},
-    {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0, 0}};
+     0xe1e1e1, 0xffffff},
+    {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0, 0,
+     0xffffff}};
+static const unsigned kStroke[3][PAD_GLYPHS_PIECES] = {[1] = {[SELECT] = 0x808080},
+                                                       [2] = {[SELECT] = 0x808080}};
 /* their viewBox sizes (the Wii Classic Controller's L1 and R1 the pressed L
    and R, stages/l_full.svg and r_full.svg's 32 x 24); the capitals and
    ascender letters (the Wii Classic
@@ -247,7 +263,8 @@ static const float kVb[3][PAD_GLYPHS_PIECES][2] = {{{24, 24},
                                                     {40, 24},
                                                     {40, 24},
                                                     {40, 24},
-                                                    {40, 24}},
+                                                    {40, 24},
+                                                    {96, 24}},
                                                    {{24, 24},
                                                     {24, 24},
                                                     {24, 24},
@@ -257,7 +274,8 @@ static const float kVb[3][PAD_GLYPHS_PIECES][2] = {{{24, 24},
                                                     {40, 24},
                                                     {40, 24},
                                                     {40, 24},
-                                                    {40, 24}},
+                                                    {40, 24},
+                                                    {24, 24}},
                                                    {{24, 32},
                                                     {24, 32},
                                                     {24, 32},
@@ -267,10 +285,13 @@ static const float kVb[3][PAD_GLYPHS_PIECES][2] = {{{24, 24},
                                                     {40, 24},
                                                     {40, 24},
                                                     {0, 0},
-                                                    {0, 0}}};
-/* the LS and RS are capitals */
-static const int kTall[3][PAD_GLYPHS_PIECES] = {
-    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 0, 0, 0, 1, 1, 1, 1, 0, 0}};
+                                                    {0, 0},
+                                                    {24, 24}}};
+/* the LS and RS are capitals; so are the Back and the Minus (their
+   outlines' tops 2 and 0.5 units down, under a quarter of 20 and 23) */
+static const int kTall[3][PAD_GLYPHS_PIECES] = {{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+                                                {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+                                                {1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1}};
 
 static void testSets(void)
 {
@@ -318,7 +339,7 @@ static void testSets(void)
             for (int i = 0; im.p && i < im.w * im.h; i++) {
                 const uint8_t *t = im.p + 4 * i;
                 fill += isColour(t, kFill[s - 1][g], OPAQUE);
-                stroke += isColour(t, 0x000000, OPAQUE);
+                stroke += isColour(t, kStroke[s - 1][g], OPAQUE);
                 over += t[3] > OPAQUE;
             }
             CHECK(fill > 0 && stroke > 0 && over == 0,
@@ -577,8 +598,9 @@ static void testInk(int rows)
           "at %d rows: the Nintendo B %d rows tall, the Wii Classic b %d", rows, bH[0], bH[1]);
 }
 
-/* The group fits (pad_glyphs_fit_box / _circle): for every set and both
-   groups (the faces 0 .. 3, the shoulders 4 .. 7), in boxes of the discs'
+/* The group fits (pad_glyphs_fit_box / _circle): for every set and every
+   group (the faces 0 .. 3, the shoulders 4 .. 7, the stick presses 8 and
+   9, Select 10 alone), in boxes of the discs'
    sizes (32 x 30, 40 x 30, 64 x 40 y units, here square) and a 10 x 10,
    and circles of 10 and 80: every piece of the group inside at that one
    scale, one of them touching (as large as fits), the same for every
@@ -594,10 +616,12 @@ static void testFit(void)
               pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, CROSS, 0, 30) == 0.0f,
           "no fit for PlayStation, a piece out of range, a missing stick press or an empty box");
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
-        /* the faces, the shoulders and the stick presses (a group of two),
-           each over the pieces the set ships; a button it lacks has no fit */
-        for (int first = 0; first < PAD_GLYPHS_PIECES; first += 4) {
-            const int count = first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
+        /* the faces, the shoulders, the stick presses (a group of two) and
+           Select (alone), each over the pieces the set ships; a button it
+           lacks has no fit */
+        static const int kGroup[4][2] = {{CROSS, 4}, {L1, 4}, {L3, 2}, {SELECT, 1}};
+        for (int gi = 0; gi < 4; gi++) {
+            const int first = kGroup[gi][0], count = kGroup[gi][1];
             int one = -1;
             for (int g = first; g < first + count; g++) {
                 if (!ships(s, g)) {
@@ -871,11 +895,18 @@ static void testEveryHeight(void)
     int want = 0;
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
-            /* every height for each stick press and Select but the first
-               Xbox's and the Ouya's, the Xbox set's two files again
-               (testSticks: the same ink) */
-            const int every = g >= PAD_GLYPHS_REQUIRED && s != ICO_PAD_GLYPHS_FIRST_XBOX &&
-                              s != ICO_PAD_GLYPHS_OUYA;
+            /* every height for each stick press and Select but the
+               copies: the first Xbox's, the Ouya's and the Xbox One /
+               Series set's stick presses (the Xbox set's two files again,
+               testSticks: the same ink) and the Wii sets' Minus (the
+               Nintendo set's file, testSelects) */
+            const int copyK =
+                g < SELECT && (s == ICO_PAD_GLYPHS_FIRST_XBOX || s == ICO_PAD_GLYPHS_OUYA ||
+                               s == ICO_PAD_GLYPHS_XBOX_ONE);
+            const int copyS =
+                g == SELECT && (s == ICO_PAD_GLYPHS_WII_CLASSIC || s == ICO_PAD_GLYPHS_WII_REMOTE ||
+                                s == ICO_PAD_GLYPHS_WII_CLASSIC_PRO);
+            const int every = g >= PAD_GLYPHS_REQUIRED && !copyK && !copyS;
             want += ships(s, g) ? (every ? 256 : 9) : 0;
             if (!pad_glyphs_piece_valid(s, g)) {
                 continue;
@@ -905,7 +936,7 @@ static void testEveryHeight(void)
 }
 
 /* pad_glyphs_has with each style in force; the Xbox, Nintendo, first
-   Xbox and Ouya LS and RS are the same two files */
+   Xbox, Ouya and Xbox One / Series LS and RS are the same two files */
 static void testSticks(void)
 {
     for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
@@ -930,11 +961,14 @@ static void testSticks(void)
               "piece %d: the first Xbox's the Xbox file", g);
         CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_OUYA, g, b) && memcmp(a, b, sizeof(a)) == 0,
               "piece %d: the Ouya's the Xbox file", g);
+        CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_XBOX_ONE, g, b) && memcmp(a, b, sizeof(a)) == 0,
+              "piece %d: the Xbox One / Series set's the Xbox file", g);
         CHECK(pad_glyphs_height(ICO_PAD_GLYPHS_XBOX, g) == 1.0f, "piece %d: a capital", g);
     }
 }
 
-/* ---- every piece of the first three sets as it always was: the FNV-1a of
+/* ---- every piece of the first three sets as it always was (their Select
+   pictures, added on 17 December 2026, apart): the FNV-1a of
    its raster's width, height and texels at 24 and 96 rows (style, glyph, at
    24, at 96), taken by this function from the reader before it read
    gradients and two paths (the files of one path are drawn by the same
@@ -1034,7 +1068,9 @@ static void testOldPieces(void)
         same += a == kOldHash[i].at24 && b == kOldHash[i].at96;
     }
     CHECK(n == 34 && same == n, "%d of %d set pieces as before", same, n);
-    CHECK(ICO_PAD_GLYPHS_WII_CLASSIC_PRO == 11, "the Pro's style number in the table");
+    CHECK(ICO_PAD_GLYPHS_WII_CLASSIC_PRO == 11 && ICO_PAD_GLYPHS_N64 == 12 &&
+              ICO_PAD_GLYPHS_XBOX_ONE == 13 && ICO_PAD_GLYPHS_COUNT == 14,
+          "the styles' numbers (the Pro's in the table)");
 }
 
 /* ---- the full-pull pictures (port/assets/buttons/stages/, by MesaBlack):
@@ -1466,18 +1502,32 @@ static void testNewSets(void)
         {ICO_PAD_GLYPHS_FIRST_XBOX, L1, 0xffffff},      /* White */
         {ICO_PAD_GLYPHS_FIRST_XBOX, R1, 0x000000},      /* Black, a white ring */
         {ICO_PAD_GLYPHS_FIRST_XBOX, R1, 0xffffff},
-        {ICO_PAD_GLYPHS_PSP_VITA, L1, 0x5289c6},        /* the frame */
-        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0x0a163f},        /* the letter */
-        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0xbbc6e1},        /* the face */
-        {ICO_PAD_GLYPHS_WII_REMOTE, CROSS, 0x4e4e4e},   /* the A */
-        {ICO_PAD_GLYPHS_WII_REMOTE, L1, 0x808080},      /* the C */
-        {ICO_PAD_GLYPHS_DREAMCAST, L1, 0xffffff},       /* the white C */
-        {ICO_PAD_GLYPHS_DREAMCAST, R1, 0xffffff},       /* the white Z */
-        {ICO_PAD_GLYPHS_DREAMCAST, L2, 0xe1e1e1},       /* the L */
-        {ICO_PAD_GLYPHS_DREAMCAST, SELECT, 0xff00ff},   /* the D */
-        {ICO_PAD_GLYPHS_OUYA, L1, 0xe1e1e1},            /* LB */
-        {ICO_PAD_GLYPHS_OUYA, L3, 0xe1e1e1},            /* LS */
-        {ICO_PAD_GLYPHS_WII_CLASSIC_PRO, L1, 0xe1e1e1}, /* the plain L */
+        {ICO_PAD_GLYPHS_PSP_VITA, L1, 0x5289c6},            /* the frame */
+        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0x0a163f},            /* the letter */
+        {ICO_PAD_GLYPHS_PSP_VITA, R1, 0xbbc6e1},            /* the face */
+        {ICO_PAD_GLYPHS_WII_REMOTE, CROSS, 0x4e4e4e},       /* the A */
+        {ICO_PAD_GLYPHS_WII_REMOTE, L1, 0x808080},          /* the C */
+        {ICO_PAD_GLYPHS_DREAMCAST, L1, 0xffffff},           /* the white C */
+        {ICO_PAD_GLYPHS_DREAMCAST, R1, 0xffffff},           /* the white Z */
+        {ICO_PAD_GLYPHS_DREAMCAST, L2, 0xe1e1e1},           /* the L */
+        {ICO_PAD_GLYPHS_DREAMCAST, SELECT, 0xff00ff},       /* the D */
+        {ICO_PAD_GLYPHS_OUYA, L1, 0xe1e1e1},                /* LB */
+        {ICO_PAD_GLYPHS_OUYA, L3, 0xe1e1e1},                /* LS */
+        {ICO_PAD_GLYPHS_WII_CLASSIC_PRO, L1, 0xe1e1e1},     /* the plain L */
+        {ICO_PAD_GLYPHS_WII_CLASSIC_PRO, SELECT, 0x808080}, /* the Minus's bar */
+        {ICO_PAD_GLYPHS_WII_REMOTE, SELECT, 0x808080},      /* the Minus's bar */
+        {ICO_PAD_GLYPHS_N64, CROSS, 0xb8b8ff},              /* the A */
+        {ICO_PAD_GLYPHS_N64, SQUARE, 0x00d900},             /* the green B */
+        {ICO_PAD_GLYPHS_N64, CIRCLE, 0xffdd00},             /* a C button's disc */
+        {ICO_PAD_GLYPHS_N64, TRIANGLE, 0xffdd00},
+        {ICO_PAD_GLYPHS_N64, L2, 0xffdd00},
+        {ICO_PAD_GLYPHS_N64, R2, 0xffdd00},
+        {ICO_PAD_GLYPHS_N64, L1, 0xe1e1e1},          /* the Z */
+        {ICO_PAD_GLYPHS_N64, R1, 0xe1e1e1},          /* the R */
+        {ICO_PAD_GLYPHS_N64, SELECT, 0xe1e1e1},      /* the L */
+        {ICO_PAD_GLYPHS_XBOX_ONE, CROSS, 0x0078ff},  /* the Xbox A */
+        {ICO_PAD_GLYPHS_XBOX_ONE, SELECT, 0xcdcdcd}, /* the View's two windows */
+        {ICO_PAD_GLYPHS_XBOX_ONE, SELECT, 0xf0f0f0}, /* its letters */
     };
 
     for (int i = 0; i < (int)(sizeof(kColour) / sizeof(kColour[0])); i++) {
@@ -1514,8 +1564,8 @@ static void testNewSets(void)
      Controller Pro (all-digital shoulders) the plain L and R, the Nintendo
      set's L1 and R1 texels;
    - the Dreamcast: L1 and R1 C and Z, L2 and R2 its L and R (the Nintendo
-     set's L1 and R1 files: the same texels), Select its D (the only set
-     with a Select picture), no stick buttons;
+     set's L1 and R1 files: the same texels), Select its D, no stick
+     buttons;
    - the Ouya: the Xbox set's shoulder and stick files on L1 .. R3 (the
      same layout): the same texels. */
 static int sameRaster(int s0, int g0, int s1, int g1, int src, int rows)
@@ -1571,21 +1621,116 @@ static void testCorrections(void)
                   g);
         }
     }
-    /* the Dreamcast's D on Select: a capital, fitted in the third group,
-       which has no stick presses in this set */
+    /* the Dreamcast's D on Select: a capital with a fit of its own (Select
+       is a group alone); this set has no stick presses */
     CHECK(pad_glyphs_height(D, SELECT) == 1.0f && pad_glyphs_fit_box(D, SELECT, 40, 30) > 0.0f &&
               pad_glyphs_fit_box(D, L3, 40, 30) == 0.0f,
           "the Dreamcast's D a capital with a fit of its own, no L3");
-    for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
-        CHECK(pad_glyphs_piece_valid(s, SELECT) == (s == D),
-              "%s: a Select picture only in the Dreamcast set", pad_glyphs_style_name(s));
-    }
     pad_glyphs_set_style(D);
     CHECK(pad_glyphs_has(SELECT) && pad_glyphs_draws(SELECT) && !pad_glyphs_has(L3) &&
               pad_glyphs_has(L1) && pad_glyphs_has(R2),
           "Dreamcast in force: Select, L1 .. R2, no stick presses");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+}
+
+/* ---- the contributor's pictures of 14 and 17 December 2026 (issue 187),
+   each place by the file it takes:
+   - Select: the sets whose controller has a button there ship it (the
+     Dreamcast's D, the Nintendo 64's L, the Minus of the Nintendo, Wii
+     Classic Controller (Pro) and Wii Remote sets, the Xbox Back, the Xbox
+     One View), the others show the word (the sideways Joy-Con set serves
+     the right Joy-Con too, which has no Minus; the Ouya has no such button;
+     no picture of the first Xbox's Back was given);
+   - the Minus one file in the four Nintendo and Wii sets: the same texels;
+   - the Xbox One / Series set: the Xbox set's files on the ten, its own
+     View on Select (not the Back);
+   - the Nintendo 64: R1 and Select the Nintendo set's R1 and L1 files (its
+     R and L), the Z on L1 not the Nintendo L, and its four C buttons told
+     apart by their triangles' tips: C-Down's (18, 8) (12, 18) (6, 8) on
+     Circle reaches (12, 16.5), which the other three leave yellow (C-Up's
+     base is y 16 with a stroke 0.2 out; C-Left's and C-Right's sides cross
+     x 12 at y 15.6), and so on round: C-Up (12, 7.5) on L2, C-Left (7.5,
+     12) on Triangle, C-Right (16.5, 12) on R2;
+   - the fit: the Back and View (about four times as wide as tall) leave
+     the stick presses' fit as it is without them (the first Xbox's, the
+     same LS and RS files and no Select). */
+static void testSelects(void)
+{
+    const int X = ICO_PAD_GLYPHS_XBOX, N = ICO_PAD_GLYPHS_NINTENDO;
+    const int X1 = ICO_PAD_GLYPHS_XBOX_ONE, N64 = ICO_PAD_GLYPHS_N64;
+    const int FX = ICO_PAD_GLYPHS_FIRST_XBOX;
+    static const int kSelect[] = {ICO_PAD_GLYPHS_XBOX,        ICO_PAD_GLYPHS_NINTENDO,
+                                  ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_DREAMCAST,
+                                  ICO_PAD_GLYPHS_WII_REMOTE,  ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
+                                  ICO_PAD_GLYPHS_N64,         ICO_PAD_GLYPHS_XBOX_ONE};
+    static const int kMinus[] = {ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_WII_REMOTE,
+                                 ICO_PAD_GLYPHS_WII_CLASSIC_PRO};
+    static const int kRows[2] = {24, 96};
+
+    for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
+        int want = 0;
+        for (int i = 0; i < (int)(sizeof(kSelect) / sizeof(kSelect[0])); i++) {
+            want |= kSelect[i] == s;
+        }
+        CHECK(pad_glyphs_piece_valid(s, SELECT) == want && ships(s, SELECT) == want,
+              "%s: a Select picture %d (want %d)", pad_glyphs_style_name(s),
+              pad_glyphs_piece_valid(s, SELECT), want);
+        if (want) {
+            CHECK(pad_glyphs_height(s, SELECT) == 1.0f, "%s: Select a capital",
+                  pad_glyphs_style_name(s));
+        }
+    }
+    for (int r = 0; r < 2; r++) {
+        const int rows = kRows[r];
+        for (int i = 0; i < (int)(sizeof(kMinus) / sizeof(kMinus[0])); i++) {
+            CHECK(sameRaster(kMinus[i], SELECT, N, SELECT, 0, rows), "%d rows: %s's Minus", rows,
+                  pad_glyphs_style_name(kMinus[i]));
+        }
+        for (int g = CROSS; g <= R3; g++) {
+            CHECK(sameRaster(X1, g, X, g, 0, rows), "%d rows: the Xbox One's piece %d the Xbox's",
+                  rows, g);
+        }
+        CHECK(!sameRaster(X1, SELECT, X, SELECT, 0, rows),
+              "%d rows: the Xbox One's View not the Xbox Back", rows);
+        CHECK(sameRaster(N64, R1, N, R1, 0, rows) && sameRaster(N64, SELECT, N, L1, 0, rows) &&
+                  !sameRaster(N64, L1, N, L1, 0, rows),
+              "%d rows: the Nintendo 64's R and L the Nintendo R1 and L1, its Z not the L", rows);
+    }
+
+    static const struct {
+        int glyph;
+        float x, y;
+    } kTip[4] = {
+        {CIRCLE, 12.0f, 16.5f}, {L2, 12.0f, 7.5f}, {TRIANGLE, 7.5f, 12.0f}, {R2, 16.5f, 12.0f}};
+
+    for (int i = 0; i < 4; i++) {
+        Img im = raster(N64, kTip[i].glyph, 96);
+        for (int k = 0; k < 4; k++) {
+            const unsigned want = k == i ? 0x752600 : 0xffdd00;
+            CHECK(isColour(at(&im, kTip[k].x, kTip[k].y), want, OPAQUE),
+                  "Nintendo 64 piece %d at (%g, %g): #%06x", kTip[i].glyph, (double)kTip[k].x,
+                  (double)kTip[k].y, want);
+        }
+        freeImg(&im);
+    }
+    for (int k = 0; k < 6; k++) {
+        const float d = 10.0f * (float)(k + 1);
+        CHECK(pad_glyphs_fit_circle(X, L3, d) == pad_glyphs_fit_circle(FX, L3, d) &&
+                  pad_glyphs_fit_box(X1, R3, d, d) == pad_glyphs_fit_box(FX, R3, d, d) &&
+                  pad_glyphs_fit_box(X, SELECT, d, d) > 0.0f &&
+                  pad_glyphs_fit_box(X, SELECT, d, d) < pad_glyphs_fit_box(X, L3, d, d),
+              "button %g: the Xbox LS and RS fitted as without the Back, the Back alone",
+              (double)d);
+    }
     pad_glyphs_set_style(X);
-    CHECK(!pad_glyphs_has(SELECT) && !pad_glyphs_draws(SELECT), "Xbox in force: no Select picture");
+    CHECK(pad_glyphs_has(SELECT) && pad_glyphs_draws(SELECT), "Xbox in force: the Back drawn");
+    pad_glyphs_set_style(FX);
+    CHECK(!pad_glyphs_has(SELECT) && !pad_glyphs_draws(SELECT),
+          "First Xbox in force: no Select picture");
+    pad_glyphs_set_style(N64);
+    CHECK(pad_glyphs_active() && pad_glyphs_has(SELECT) && !pad_glyphs_has(L3) &&
+              !pad_glyphs_has(R3),
+          "Nintendo 64 in force: its L on Select, no stick presses");
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
 }
 
@@ -1700,6 +1845,7 @@ int main(void)
     testSets();
     testNewSets();
     testCorrections();
+    testSelects();
     testB(24);
     testB(96);
     testA(24);

@@ -25,6 +25,8 @@ _Static_assert(ICO_BUTTON_PICTURES_PLAYSTATION == ICO_PAD_GLYPHS_PLAYSTATION &&
                    ICO_BUTTON_PICTURES_PSP_VITA == ICO_PAD_GLYPHS_PSP_VITA &&
                    ICO_BUTTON_PICTURES_WII_REMOTE == ICO_PAD_GLYPHS_WII_REMOTE &&
                    ICO_BUTTON_PICTURES_WII_CLASSIC_PRO == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
+                   ICO_BUTTON_PICTURES_N64 == ICO_PAD_GLYPHS_N64 &&
+                   ICO_BUTTON_PICTURES_XBOX_ONE == ICO_PAD_GLYPHS_XBOX_ONE &&
                    ICO_BUTTON_PICTURES_COUNT == ICO_PAD_GLYPHS_COUNT,
                "the option's numbers are the pictures' styles");
 
@@ -59,8 +61,9 @@ int ui__pads_choice(void)
 
 /* Auto's style: the last controller's kind (SDL tells these five apart);
    the Wii Classic Controller, Ouya, Dreamcast, first Xbox, PSP/Vita,
-   Wii Remote and Wii Classic Controller Pro sets never, they are chosen in
-   Options (SDL has no type for them) */
+   Wii Remote, Wii Classic Controller Pro and Nintendo 64 sets never, they
+   are chosen in Options (SDL has no type for them); nor the Xbox One /
+   Series set (every Xbox pad is Auto's Xbox set) */
 static int autoStyle(void)
 {
     const int k = ico_input_last_pad_kind();

@@ -979,28 +979,34 @@ static void testPhotoPanel(void)
                   "filling its box %d",
                   grpN[gi], (double)grpW[gi], (double)grpLo[gi], (double)grpHi[gi], grpFill[gi]);
         }
-        /* nine pictures: the seven on the disc pictures' boxes and the
-           stick presses' LS and RS in L3's and R3's word places (no disc
-           picture there) */
-        CHECK(sheets == 0 && art == 2 * 9 && shape == 9 && placed == 7,
+        /* ten pictures: the seven on the disc pictures' boxes, the stick
+           presses' LS and RS in L3's and R3's word places and the Back in
+           Select's (no disc picture there) */
+        CHECK(sheets == 0 && art == 2 * 10 && shape == 10 && placed == 7,
               "pad with Xbox: %d sheet vertices (0), %d art vertices (%d), %d of the art's shape, "
               "%d centred on a disc picture's box",
-              sheets, art, 2 * 9, shape, placed);
+              sheets, art, 2 * 10, shape, placed);
     }
-    /* the panel's items with Xbox: L3 and R3 the stick presses' pieces,
-       their words kept (the layout is the words'); with the Wii Classic
-       Controller (no stick pictures) and PlayStation the words alone; with
-       the Dreamcast the D on Select (Reset), its word kept, and no stick
-       pictures (the Dreamcast controller has no stick buttons) */
+    /* the panel's items with Xbox: L3 and R3 the stick presses' pieces and
+       Select (Reset) the Back, their words kept (the layout is the words');
+       with the Wii Classic Controller (no stick pictures) its Minus on
+       Select; with the first Xbox the stick presses and no Select picture;
+       with the Dreamcast the D and with the Nintendo 64 the L on Select and
+       no stick pictures (those controllers have no stick buttons); with
+       PlayStation the words alone */
     {
-        static const int kStyles[] = {ICO_PAD_GLYPHS_XBOX, ICO_PAD_GLYPHS_NINTENDO,
-                                      ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_DREAMCAST,
-                                      ICO_PAD_GLYPHS_PLAYSTATION};
+        static const struct {
+            int style, pic, sel;
+        } kStyles[] = {{ICO_PAD_GLYPHS_XBOX, 1, 1},        {ICO_PAD_GLYPHS_NINTENDO, 1, 1},
+                       {ICO_PAD_GLYPHS_WII_CLASSIC, 0, 1}, {ICO_PAD_GLYPHS_DREAMCAST, 0, 1},
+                       {ICO_PAD_GLYPHS_FIRST_XBOX, 1, 0},  {ICO_PAD_GLYPHS_N64, 0, 1},
+                       {ICO_PAD_GLYPHS_XBOX_ONE, 1, 1},    {ICO_PAD_GLYPHS_PLAYSTATION, 0, 0}};
+
         UiHudSet hs;
         for (size_t i = 0; i < sizeof(kStyles) / sizeof(kStyles[0]); i++) {
-            const int st = kStyles[i];
-            const int pic = st == ICO_PAD_GLYPHS_XBOX || st == ICO_PAD_GLYPHS_NINTENDO;
-            const int sel = st == ICO_PAD_GLYPHS_DREAMCAST;
+            const int st = kStyles[i].style;
+            const int pic = kStyles[i].pic;
+            const int sel = kStyles[i].sel;
             pad_glyphs_set_style(st);
             ui__photo_hud_build(&hs, 1, 0, "t", "f");
             const UiHudIcon *l3 = &hs.item[6].icon[0], *r3 = &hs.item[7].icon[0];
@@ -1482,8 +1488,27 @@ static void testTouchArt(void)
         const IcoTouchButton *bt = &o.layout.button[kZones[i]];
         want |= bt->rect.w > 0.0f && bt->rect.h > 0.0f && bt->alpha > 0.0f ? 1u << kZones[i] : 0u;
     }
-    CHECK(want != 0 && ui__touch_art_zones() == want,
-          "Xbox: the zones with a picture take the art (%#x, %#x)", ui__touch_art_zones(), want);
+    /* and the Select key, where the layout shows it: the Xbox Back */
+    const IcoTouchButton *selKey = &o.layout.button[ICO_TOUCH_B_SELECT];
+    const unsigned sel = selKey->rect.w > 0.0f && selKey->rect.h > 0.0f && selKey->alpha > 0.0f
+                             ? 1u << ICO_TOUCH_B_SELECT
+                             : 0u;
+    CHECK(want != 0 && sel != 0u && ui__touch_art_zones() == (want | sel),
+          "Xbox: the zones with a picture take the art, Select too (%#x, %#x)",
+          ui__touch_art_zones(), want | sel);
+    {
+        /* the Back (about four times as wide as tall) inside the Select key
+           and centred on it within half a pixel */
+        float q[4];
+        const IcoTouchRect *r = &selKey->rect;
+        CHECK(ui__touch_art_quad(ICO_TOUCH_B_SELECT, q) && q[0] >= r->x && q[2] <= r->x + r->w &&
+                  q[1] >= r->y && q[3] <= r->y + r->h && q[2] > q[0] && q[3] > q[1] &&
+                  fabsf((q[0] + q[2]) * 0.5f - (r->x + r->w * 0.5f)) <= 0.5f &&
+                  fabsf((q[1] + q[3]) * 0.5f - (r->y + r->h * 0.5f)) <= 0.5f,
+              "Xbox: the Back %.1f,%.1f-%.1f,%.1f inside the Select key %.1f,%.1f %.1fx%.1f",
+              (double)q[0], (double)q[1], (double)q[2], (double)q[3], (double)r->x, (double)r->y,
+              (double)r->w, (double)r->h);
+    }
     /* each picture wholly inside its button and centred on it within half
        an output pixel (the layout is the output's size: layout pixels are
        output pixels): a round button's corners inside the circle of
@@ -1597,9 +1622,6 @@ static void testTouchArt(void)
     frame(0);
     {
         const IcoTouchButton *sb = &o.layout.button[ICO_TOUCH_B_SELECT];
-        const unsigned sel = sb->rect.w > 0.0f && sb->rect.h > 0.0f && sb->alpha > 0.0f
-                                 ? 1u << ICO_TOUCH_B_SELECT
-                                 : 0u;
         CHECK(sel != 0u && ui__touch_art_zones() == (want | sel),
               "Dreamcast: the art on the eight and on Select (%#x of %#x)", ui__touch_art_zones(),
               want | sel);

@@ -508,8 +508,8 @@ int ui__touch_art_quad(int zone, float q[4])
    while a set is in force: its ink fitted inside the button it stands on
    and centred on it, at its group's fit (pad_glyphs_fit_circle /
    pad_glyphs_fit_box: one scale for the four face pictures, one for the
-   four shoulders, one for the two stick presses L3 and R3 and Select where
-   the set has them (pad_glyphs_has; else their words), the largest at which every one
+   four shoulders, one for the two stick presses L3 and R3 and one for
+   Select where the set has them (pad_glyphs_has; else their words), the largest at which every one
    of them fits a button of this shape and size, so A is not bigger than B), so the picture scales
    with the button (the size setting, the editor's per-button scale, the
    output's resolution) and never leaves it.  The room (touch_ui.h): a

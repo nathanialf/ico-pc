@@ -12,14 +12,17 @@
  * Korean 404/405, the three 2001 discs 382/383).  While a community
  * translation is in force (ui_lang.h ui_settings_text_language: [game]
  * text_language set, on the European disc with its game in English), the
- * jimakuDisp arm asks ui_subtitle_words for the shown
- * record's words; when the translation has them it opens display_texture's
+ * jimakuDisp arm (the shared European, Japanese and Korean one and the North
+ * American, 2001 preview and Asian discs' own) asks ui_subtitle_words for
+ * the shown record's words; when the translation has them it opens display_texture's
  * packet (list 11, ALPHA 0x44, no Z, the fade's colour) and calls
  * ui_subtitle_draw instead of drawing the two strips, under the same
  * conditions (the record shown, its picture loaded, subtitles on, photo mode
  * off), so the timing, the semaphores and the record reads stay the game's.
  * A European disc language other than English, a record the table leaves
- * out and Yorda's words on a first play keep the picture.
+ * out and Yorda's words on a first play keep the picture (on the three 2001
+ * discs, whose saves hold no cleared-game word, a second play is a game
+ * started with New Game+ on).
  */
 #ifndef PORT_UI_SUBTITLE_TEXT_H
 #define PORT_UI_SUBTITLE_TEXT_H

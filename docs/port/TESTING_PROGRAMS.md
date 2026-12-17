@@ -501,7 +501,9 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   two port calls stubbed): with no words the record's two strips as before, with words one packet in
   `display_texture`'s state and colour around the text call and no strip, the semaphores and the
   display time alike, nothing in photo mode, with subtitles off or without the picture; the Japanese
-  and Korean discs' shared arm asks too, the other discs' own arms never (`jimaku_text`).
+  and Korean discs' shared arm asks too, and the North American, 2001 preview and Asian discs' own
+  arms ask at the same point: the words in place of the strips, their strips when the answer is
+  NULL, nothing asked with subtitles off (`jimaku_text`).
 - `kanban_boot_test.c`: the boot's card check and signs (`kanbanBoot.c`) for a first and a later
   boot (`kanban_boot`); with `jpn` or `kor`, the Japanese program's check (`kanbanBootMcCheck_jpn`,
   which the Korean disc runs too): no language or video step, no read of the card's system file,
@@ -2157,6 +2159,12 @@ The graphics layer's test programs have a page of their own:
   confirming, Cross and Triangle going back, the title's rows, the notes' serial, the mouse,
   the prompts and the boot's hand-over to the title with Skip the opening
   (`testSkipOpeningTitle`).
+- `settings_pads_test.c` (`settings_pads`, the European disc only): Options > Controls > Button
+  pictures (`port/ui/settings_pads.c`), moved out of `settings_test.c` to keep that file under the
+  256 KiB cap: Auto's set from the last pad kind, the sets chosen by hand (Wii Classic Controller
+  and Pro, Nintendo 64, Xbox One / Series, Dreamcast, PlayStation) and their Select pictures, the
+  values' widths, the row's fifteen values from the title and the pause menu with the key saved,
+  an incomplete set skipped, an unknown word read as Auto ([UI.md](UI.md#button-pictures)).
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on
   Gamma (the press alone for 15 ticks, the first repeat at the 16th, one every 3 ticks after,

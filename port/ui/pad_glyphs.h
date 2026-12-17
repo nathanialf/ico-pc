@@ -53,6 +53,13 @@ typedef enum IcoPadGlyphStyle {
        (the Wii Classic Controller set's L1 and R1 are the pressed L and R
        of that controller's analog-digital triggers) */
     ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
+    /* the Nintendo 64 controller: chosen by hand only (SDL has no Nintendo
+       64 gamepad type for Auto) */
+    ICO_PAD_GLYPHS_N64,
+    /* the Xbox One and Series controllers: the Xbox set's files with the
+       View button on Select; chosen by hand only (Auto shows the Xbox set
+       for every Xbox pad) */
+    ICO_PAD_GLYPHS_XBOX_ONE,
     ICO_PAD_GLYPHS_COUNT
 } IcoPadGlyphStyle;
 
@@ -65,15 +72,17 @@ typedef enum IcoPadGlyphStyle {
    controller has a picture for (pad_glyphs.cmake _ui_pad_glyph_set_<set>):
    the Xbox and Nintendo sets the first ten, the others fewer (the Wii
    Classic Controller has no stick buttons, the GameCube controller no left
-   shoulder button, the PSP/Vita set only its L and R); Select only the
-   Dreamcast set (its D button).  A button the set has no file for is
+   shoulder button, the PSP/Vita set only its L and R); Select the sets
+   whose controller has a button for it (the Dreamcast's D, the Nintendo
+   64's L, the Minus of the Nintendo and Wii sets, the Xbox Back, the Xbox
+   One View).  A button the set has no file for is
    missing, not refused: pad_glyphs_has is 0 for it and the caller draws
    the disc's picture (the eight) or the button's word (the stick presses,
    Select).  8, 9 and 10 are not LtExtGlyph's numbers (LT_GLYPH_LEFT /
    RIGHT, the menu arrows, have no picture here): layout_ext.c maps only
    the eight.  The art is mapped by position: nintendo/cross.svg is the B
    letter (the south button), xbox/cross.svg the A, xbox/l3.svg the LS,
-   dreamcast/select.svg the D. */
+   dreamcast/select.svg the D, n64/circle.svg the C-Down. */
 #define PAD_GLYPHS_REQUIRED 8
 #define PAD_GLYPHS_L1 4
 #define PAD_GLYPHS_R1 5
@@ -123,7 +132,8 @@ int pad_glyphs_active(void);
 
 /* "PlayStation", "Xbox", "Nintendo", "Wii Classic Controller", "GameCube",
    "Sideways Joy-Con", "Ouya", "Dreamcast", "First Xbox", "PSP/Vita",
-   "Wii Remote + Nunchuk", "Wii Classic Controller Pro" (the Button pictures row and log lines, not
+   "Wii Remote + Nunchuk", "Wii Classic Controller Pro", "Nintendo 64",
+   "Xbox One / Series" (the Button pictures row and log lines, not
    translated); "?" out of range */
 const char *pad_glyphs_style_name(int style);
 
@@ -193,7 +203,9 @@ float pad_glyphs_height(int style, int glyph);
 
 /* The fit of a picture to the button it stands on, as one scale for its
    group (the four face buttons, glyphs 0 .. 3, the four shoulders, 4 .. 7,
-   or the two stick presses and Select, 8 .. 10), so on same-sized buttons a set's face letters come out one
+   the two stick presses, 8 and 9, or Select alone, 10: the Xbox Back and
+   View pictures are about four times as wide as tall, which would shrink
+   the LS and RS beside them), so on same-sized buttons a set's face letters come out one
    size, and its shoulder pieces another: the largest lettering height at
    which EVERY piece of the group's ink lies inside the button (the pieces
    the set ships: a button it lacks is left out of its group).

@@ -1801,8 +1801,9 @@ English language byte in the save's product file, so the saves are the English g
 `[game] text_language = "ru-bobttz"` (`port/ui/settings_language.c` (`setLanguageEntry`, `languageEntry`)).
 The five disc languages keep their order, their values and their path. The translation is in force
 on a disc whose game has a language of its own (the European disc) while that language is English
-(`port/ui/ui_lang.h` (`ui_settings_text_language`)); a `[game] language` other than English, or any
-other disc, leaves the disc's own pictures, whatever the key says. In force:
+(`port/ui/ui_lang.h` (`ui_settings_text_language`)), and whenever set on the six discs without a
+game language; a European `[game] language` other than English leaves the disc's own pictures,
+whatever the key says. In force:
 
 - the port's text follows it while the Menu language is Auto (`ui_settings_resolve_language`);
 - the game's own menu words (the European disc's menu text table, [UI.md](UI.md#the-games-own-menu-words))
@@ -1812,9 +1813,12 @@ other disc, leaves the disc's own pictures, whatever the key says. In force:
   `port/ui/strings.h` (`ui_menu_words_language`), `port/ui/menu_font.c` (an item strip's
   `textLang` apart from its sheet language `lang`, the draw key from the drawn words)); an id a
   table leaves untranslated is the English sheet's word;
-- the subtitles: `jimakuDisp` (`ico2/fumi/src/jimaku.c`, the arm the European, Japanese and Korean
-  discs share) asks `ui_subtitle_words` for the shown record's words before it draws the record's
-  two strips (texProperty 434 and 435), under the same conditions (the record shown, its picture
+- the subtitles: every `jimakuDisp` arm (`ico2/fumi/src/jimaku.c`: the one the European, Japanese
+  and Korean discs share, texProperty 434 and 435 on the European disc, 410 and 411 on the
+  Japanese, 404 and 405 on the Korean; `jimakuDisp_ntsc` and `jimakuDisp_aug6jun26`, 382 and 383,
+  the August 2001 preview and the June 2001 demo timing on `GlobalTimer`; `jimakuDisp_cn`, 410 and
+  411) asks `ui_subtitle_words` for the shown record's words before it draws the record's
+  two strips, under the same conditions (the record shown, its picture
   loaded, subtitles on); with words it opens `display_texture`'s packet (list 11, ALPHA
   `(1, 7, 0)`, register 74, no Z) and calls `ui_subtitle_draw` with the strips' colour (the fade's
   `~reductionCol`) instead of the two `display_texture` calls (`display_words`). The words are
@@ -1825,8 +1829,18 @@ other disc, leaves the disc's own pictures, whatever the key says. In force:
   the game's, photo mode shows neither. A record the table leaves out keeps its picture, and so
   do Yorda's records on a first play: the disc's first-play files show her own script there and
   the cleared game's files English (`IcoSubtitle.secondOnly`; records 9, 29, 31, 48, 49, 86, 91,
-  112). The North American disc, the 2001 previews and the Asian disc have their own `jimakuDisp`
-  arms, which do not ask.
+  112). The three 2001-program discs read one file, `Tex_jimaku/data.jim`, whatever the game's
+  state (`jimakuMgrBegin_ntscaug6jun26`): its records are byte for byte the European first-play
+  file's (`data_EG01.jim`) for every record the scripts show, so the same eight records are her
+  script there, and the June 2001 demo's records 37, 99 and 100 are the same lines in an earlier
+  spelling ("with here", "ressurected", "fullfilment"; read from the discs). Those discs' saves
+  hold no cleared-game word (`gflagSave` writes `gFlag` alone there) and their ending has no
+  ending save (`actEndLogoChk_ntscaug6jun26` changes stage straight away), so `gFlagGameClear` is
+  set there only by the New Game screen's New Game+ (`port/ui/settings_newgame.c`): Yorda's
+  translated words show in a game started with New Game+ on, her script otherwise. The scripts
+  ask for the same record numbers on every disc; the 2001 copies (`actConte09Jimaku_ntscaug6jun26`,
+  the June 2001 demo's `_jun26` copies) differ from the European scenes in timing only, and the June
+  2001 demo's `actConte12Jimaku_jun26` does not show record 109.
 
 What stays in English under a translation: the pictures the menu text table leaves out (the
 "Sony Computer Entertainment Europe Presents" plate and the copyright line, the logos, the
