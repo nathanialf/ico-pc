@@ -357,14 +357,27 @@ static void testDiscTables(void)
                   "%s row %d: the lettering moved by %g, %g", ri->slug, r->row, r->dx, r->dy);
             if (r->item >= 0 && r->item < ui_menu_text_item_count) {
                 used[r->item]++;
-                CHECK(!absentOn(d->region, ui_menu_text_items[r->item].str),
-                      "%s row %d: item %d is on the disc's absent list", ri->slug, r->row, r->item);
             }
         }
+        /* a word can be on several European items (one a sheet): the absent
+           list names the words with an item no row of this disc reaches, and
+           every item not reached has its word on it */
         for (int i = 0; i < ui_menu_text_item_count; i++) {
             CHECK(used[i] > 0 || absentOn(d->region, ui_menu_text_items[i].str),
                   "%s: European item %d (string %d) neither reached nor on the absent list",
                   ri->slug, i, ui_menu_text_items[i].str);
+        }
+        for (int str = 0; str < UI_STR_COUNT; str++) {
+            if (!absentOn(d->region, str)) {
+                continue;
+            }
+            int missing = 0;
+            for (int i = 0; i < ui_menu_text_item_count; i++) {
+                missing += ui_menu_text_items[i].str == str && used[i] == 0;
+            }
+            CHECK(missing > 0,
+                  "%s: string %d is on the absent list and every item of it is reached", ri->slug,
+                  str);
         }
 
         /* the lookup with the disc selected, over its rows' rectangles */
