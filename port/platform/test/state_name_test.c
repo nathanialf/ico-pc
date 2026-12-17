@@ -1655,13 +1655,16 @@ static void test_pages(void)
     sec = pg_save(&a, regs, 4, stack, 1, arena, 1, &n, &st);
     if (pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) == 0 && sec != NULL) {
         k = pg_check(sec, n, &b, &a, &v);
-        CHECK(k == ICO_XB_DATA && strstr(v.why, "both the page an ADRP in f_b+0x0 makes") != NULL &&
-                  strstr(v.why, "nor by where it is held: not tried (the fibers were not read)") !=
-                      NULL &&
-                  v.want_fibers == 1,
-              "a page word that is an ordinary address too: tried by its places, refused without "
-              "the fibers: %d %s",
-              k, v.why);
+        /* the reason's words, not its length: the addresses in it are
+           this run's (8 digits on one host, 12 under asan or on arm64) */
+        CHECK(
+            k == ICO_XB_DATA && strstr(v.why, "both the page an ADRP in f_b+0x0 makes") != NULL &&
+                strstr(v.why, "; nor by where it is held: not tried (the fibers were not read)") !=
+                    NULL &&
+                strlen(v.why) + 1 < sizeof v.why && v.want_fibers == 1,
+            "a page word that is an ordinary address too: tried by its places, refused without "
+            "the fibers: %d %s",
+            k, v.why);
         ico_xb_verdict_free(&v);
     }
     pg_free(&b);

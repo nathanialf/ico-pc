@@ -2487,7 +2487,7 @@ __attribute__((format(printf, 3, 4)))
 static void verdict(IcoXbVerdict *v, int kind, const char *fmt, ...)
 {
     va_list ap;
-    char m[200];
+    char m[sizeof v->why];
 
     va_start(ap, fmt);
     vsnprintf(m, sizeof m, fmt, ap);
@@ -2699,7 +2699,7 @@ static const UMap *umap_find(const UMap *m, size_t n, uint64_t old)
    points, so one refusal names every word that blocks) */
 static void block(IcoXbVerdict *v, int kind, const char *fmt, ...)
 {
-    char m[200];
+    char m[sizeof v->why];
     va_list ap;
 
     va_start(ap, fmt);
