@@ -20,8 +20,10 @@ int ui_lang_text_resolve(int textLang, int hasGameLanguage, int gameLanguage)
     if (textLang < UI_LANG_COMMUNITY_FIRST || textLang >= UI_LANG_TABLES) {
         return -1;
     }
-    /* over the English disc data only (NonLinearCameraMove 2) */
-    return hasGameLanguage && gameLanguage == 2 ? textLang : -1;
+    /* on a disc without a game language of its own (every disc but the
+       European one) whatever the language word holds; on the European disc
+       over its English data only (NonLinearCameraMove 2) */
+    return !hasGameLanguage || gameLanguage == 2 ? textLang : -1;
 }
 
 int ui_settings_text_language(void)
@@ -49,9 +51,10 @@ UiLang ui_settings_resolve_language(void)
     const IcoRegionInfo *r = ico_region_cur();
     const int choice = ico_opt_ui_language();
     const int text = ui_settings_text_language();
-    /* Auto on the European disc: the community translation in force, as the
-       game's language would be (its region row names no language) */
-    if (choice < 0 && r->ui_lang_default < 0 && text >= 0) {
+    /* Auto: the community translation in force on any disc, before the
+       language the disc's region row names (English, Japanese, Korean,
+       Chinese) or the game's own (the European disc) */
+    if (choice < 0 && text >= 0) {
         return (UiLang)text;
     }
     return ui_lang_resolve(choice, r->ui_lang_default, r->has_game_language, NonLinearCameraMove);

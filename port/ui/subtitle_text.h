@@ -7,16 +7,19 @@
  * The game shows a subtitle as the two strips of one record's picture in a
  * band of the 4:3 picture (ico2/fumi/src/jimaku.c jimakuDisp: texProperty
  * 434 and 435 on the European disc, grid x 64 .. 576, field lines 144 ..
- * 192).  While a community translation is in force (ui_lang.h
- * ui_settings_text_language: the European disc, its game in English, [game]
- * text_language set), jimakuDisp asks ui_subtitle_words for the shown
+ * 192; the same band on every disc: dispX 64 and 320, dispY 144, 256 x 48
+ * texels in the six other discs' rows too: Japanese and Asian 410/411,
+ * Korean 404/405, the three 2001 discs 382/383).  While a community
+ * translation is in force (ui_lang.h ui_settings_text_language: [game]
+ * text_language set, on the European disc with its game in English), the
+ * jimakuDisp arm asks ui_subtitle_words for the shown
  * record's words; when the translation has them it opens display_texture's
  * packet (list 11, ALPHA 0x44, no Z, the fade's colour) and calls
  * ui_subtitle_draw instead of drawing the two strips, under the same
  * conditions (the record shown, its picture loaded, subtitles on, photo mode
  * off), so the timing, the semaphores and the record reads stay the game's.
- * A disc language, another disc, a record the table leaves out and Yorda's
- * words on a first play keep the picture.
+ * A European disc language other than English, a record the table leaves
+ * out and Yorda's words on a first play keep the picture.
  */
 #ifndef PORT_UI_SUBTITLE_TEXT_H
 #define PORT_UI_SUBTITLE_TEXT_H

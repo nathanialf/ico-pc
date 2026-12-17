@@ -1798,7 +1798,7 @@ two tables), Brazilian Portuguese by Igor Chagas (ichagas7) the third (`UI_LANG_
 five (entries 5, 6 and 7 of eight), and choosing one sets the game's language to English
 (`NonLinearCameraMove` 2: the English subtitle files, menu sheets and stage animations, and the
 English language byte in the save's product file, so the saves are the English game's) and writes
-`[game] text_language = "ru-bobttz"` (`port/ui/settings.c` (`setLanguageEntry`, `languageEntry`)).
+`[game] text_language = "ru-bobttz"` (`port/ui/settings_language.c` (`setLanguageEntry`, `languageEntry`)).
 The five disc languages keep their order, their values and their path. The translation is in force
 on a disc whose game has a language of its own (the European disc) while that language is English
 (`port/ui/ui_lang.h` (`ui_settings_text_language`)); a `[game] language` other than English, or any

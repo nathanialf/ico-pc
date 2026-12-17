@@ -91,7 +91,7 @@ can go missing.
    - `port/ui/strings.c` (`s_tables`);
    - `port/game/options.c` (`kUiLanguages`: the name the config files take, `ru-cobra838`) and
      `port/game/options.h` (`ICO_OPT_UI_LANGUAGE_COUNT`, and the names in the comments);
-   - `port/ui/settings.c` (`menuLanguageName`'s `ids`);
+   - `port/ui/settings_language.c` (`ui__menu_language_name`'s `ids`);
    - `port/game/subtitles.h` (the subtitle table's `extern`), `port/ui/subtitle_text.c`
      (`ui_subtitle_table`'s `case`, and the count in its `_Static_assert`);
    - `port/ui/CMakeLists.txt` (`_ui_string_srcs`, and the subtitle file in `ico_ui_settings` and

@@ -84,14 +84,16 @@
  *                                 European disc's; the Japanese disc's
  *                                 menus confirm with Circle)
  *   [ui] language          auto   the language of the port's own text:
- *                                 auto (Japanese on the Japanese disc,
- *                                 the game's language on the European
- *                                 one) or en, fr, de, it, es, ja, ko,
- *                                 zh, ru-bobttz, ru-cobra838, pt-br
+ *                                 auto (the community translation in
+ *                                 force, else Japanese on the Japanese
+ *                                 disc, the game's language on the
+ *                                 European one) or en, fr, de, it, es,
+ *                                 ja, ko, zh, ru-bobttz, ru-cobra838, pt-br
  *   [game] text_language   ""     a community translation of the game's
  *                                 menu words and subtitles, drawn as text
- *                                 over the English disc data: "" none or
- *                                 ru-bobttz, ru-cobra838 or pt-br
+ *                                 over the disc data (the European disc's
+ *                                 English, every other disc's own): ""
+ *                                 none or ru-bobttz, ru-cobra838 or pt-br
  *   [input] button_pictures
  *                          "auto" the button pictures drawn: "auto" (the
  *                                 controller pressed last), "playstation",
@@ -323,10 +325,13 @@ int ico_opt_debug_option(void);
 int ico_opt_circle_back(void);
 void ico_opt_set_circle_back(int on);
 /* [ui] language: the language of the port's own text (the menus it adds,
-   photo mode's help, the messages): "auto" (-1, the default: the disc's,
-   port/ui/ui_lang.h ui_settings_resolve_language) or "en", "fr", "de",
-   "it", "es", "ja", "ko", "zh" (0..7, port/ui/strings.h UiLang order); another value
-   is "auto", logged once.  The game's own text is always the disc's.
+   photo mode's help, the messages): "auto" (-1, the default: the community
+   translation in force, else the disc's, port/ui/ui_lang.h
+   ui_settings_resolve_language) or "en", "fr", "de", "it", "es", "ja",
+   "ko", "zh" (0..7, port/ui/strings.h UiLang order), "ru-bobttz",
+   "ru-cobra838", "pt-br" (8..10); another value is "auto", logged once.
+   The game's own text is the disc's, or a community translation's
+   ([game] text_language).
    ico_opt_ui_language_name gives the config value of one ("auto" for -1;
    the Settings menu writes it). */
 int ico_opt_ui_language(void);
@@ -338,14 +343,17 @@ const char *ico_opt_ui_language_name(int lang);
 #define ICO_OPT_UI_LANGUAGE_COUNT 11
 #define ICO_OPT_TEXT_LANGUAGE_FIRST 8
 /* [game] text_language: a community translation of the game's text
-   (docs/TRANSLATING.md), the Language row's entries after the game's five:
+   (docs/TRANSLATING.md), the Language row's entries after the game's five
+   (the European disc) or the disc's own language (every other disc):
    "" (-1, the default: none, the game's own language and pictures) or
    "ru-bobttz" (UI_LANG_RU_BOBTTZ, 8), "ru-cobra838" (UI_LANG_RU_COBRA838,
    9) or "pt-br" (UI_LANG_PT_BR, 10); any other word is "", logged once.
-   It applies on a disc whose game has a language of its own (the European
-   disc) while that language is English (port/ui/ui_lang.h
+   One key for every disc.  It applies on a disc whose game has no language
+   of its own (every disc but the European one) whenever set, and on the
+   European disc while the game's language is English (port/ui/ui_lang.h
    ui_settings_text_language): the menu words and the subtitles in the
-   translation, the disc's English data under them.  Not a pad-recording
+   translation, the disc's own data (the European disc's English) under
+   them.  Not a pad-recording
    key: it changes what is drawn only.  ico_opt_text_language_name gives the
    config value ("" for -1). */
 int ico_opt_text_language(void);

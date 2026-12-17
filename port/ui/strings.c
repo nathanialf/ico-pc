@@ -55,10 +55,12 @@ void ui_set_menu_words_language(int lang)
 
 UiLang ui_menu_words_language(int sheetLang)
 {
-    /* a community translation is drawn over the English disc data, so the
-       words (the Menu language's while one is in force, settings.c) keep the
-       English sheets' geometry */
-    if (s_wordsLang >= 0 && sheetLang == UI_LANG_EN) {
+    /* a community translation's words (the Menu language's while one is in
+       force, settings.c) over any disc's sheets: the European disc's English
+       ones, or the other discs' own (English, Japanese, Korean, Chinese),
+       whose rows menu_text.c maps; the caller keeps the English sheets'
+       geometry */
+    if (s_wordsLang >= 0) {
         return (UiLang)s_wordsLang;
     }
     return (UiLang)sheetLang;

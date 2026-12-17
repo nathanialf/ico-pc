@@ -1791,17 +1791,26 @@ strings_complete 0.01
 strings_sync 0.06
 strings_sync_selftest 0.05
 subtitles_pt_br 0.34
+subtitles_pt_br_aug6 0.34  # estimate: the European run subtitles_pt_br in this table (the same program on the disc's tables)
 subtitles_pt_br_cn 0.03
 subtitles_pt_br_jpn 0.04
+subtitles_pt_br_jun26 0.34  # estimate: the European run subtitles_pt_br in this table (the same program on the disc's tables)
 subtitles_pt_br_kor 0.05
+subtitles_pt_br_ntsc 0.34  # estimate: the European run subtitles_pt_br in this table (the same program on the disc's tables)
 subtitles_ru 0.33
+subtitles_ru_aug6 0.33  # estimate: the European run subtitles_ru in this table (the same program on the disc's tables)
 subtitles_ru_cn 0.03
 subtitles_ru_cobra838 0.37
+subtitles_ru_cobra838_aug6 0.37  # estimate: the European run subtitles_ru_cobra838 in this table (the same program on the disc's tables)
 subtitles_ru_cobra838_cn 0.03
 subtitles_ru_cobra838_jpn 0.04
+subtitles_ru_cobra838_jun26 0.37  # estimate: the European run subtitles_ru_cobra838 in this table (the same program on the disc's tables)
 subtitles_ru_cobra838_kor 0.05
+subtitles_ru_cobra838_ntsc 0.37  # estimate: the European run subtitles_ru_cobra838 in this table (the same program on the disc's tables)
 subtitles_ru_jpn 0.05
+subtitles_ru_jun26 0.33  # estimate: the European run subtitles_ru in this table (the same program on the disc's tables)
 subtitles_ru_kor 0.05
+subtitles_ru_ntsc 0.33  # estimate: the European run subtitles_ru in this table (the same program on the disc's tables)
 sys_cell 0.03
 system_log 0.01
 template_audit 94.19
