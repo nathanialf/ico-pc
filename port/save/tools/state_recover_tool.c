@@ -135,6 +135,12 @@ int main(int argc, char **argv)
                "is in the stage\n",
                info.weapon);
     }
+    if (res.made_files > 0) {
+        printf("state_recover: %d empty slots' game files written as well: the game lists a "
+               "card's saves (and offers Continue) only when all ten are there, as its first save "
+               "writes them\n",
+               res.made_files);
+    }
     if (!res.icons) {
         printf("state_recover: the card's directory has no icon files yet: the game writes them "
                "at its next save\n");

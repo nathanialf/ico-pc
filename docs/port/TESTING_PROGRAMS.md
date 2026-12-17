@@ -111,7 +111,8 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 - `state_recover_test.c`: the rescue of an old save state's progress as a memory-card save, with
   the disc its `unit` argument selects (`state_recover`, `state_recover_jpn`, `_kor`, `_cn`,
   `_ntsc`, `_aug6`, `_jun26`): the side file, the globals and their refusals, the card writes
-  through `mcard.c` laid out byte by byte and read back through the game's loader; and for the
+  through `mcard.c` laid out byte by byte and read back through the game's loader, all ten game
+  files on a card made from nothing or by an earlier tool (the game's Continue needs ten); and for the
   European disc the script's chain: `files` writes three builds' state files with the state writer
   and their symbol tables (an ELF library in a package, GNU ld's ELF and PE maps, a functions-only
   nm table), `tools/state_recover.py` reads each (`state_recover_py_apk`, which also writes the

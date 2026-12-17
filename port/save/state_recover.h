@@ -129,7 +129,8 @@ typedef struct IcoRecoverResult {
     int file_bytes;      /* game.00N's size */
     int product_existed; /* 1 the card's product file was read, 0 made */
     int icons;           /* 1 the directory holds icon.sys and boy_blk.ico */
-    uint32_t used_mask;  /* the slots that held a save before */
+    uint32_t used_mask;  /* the slots that held a save before (file and preview) */
+    int made_files;      /* the empty slots' game files written (the game wants all ten) */
     char path[320];      /* <card>/<directory>/game.00N */
     char why[256];       /* a refusal's or failure's reason */
 } IcoRecoverResult;

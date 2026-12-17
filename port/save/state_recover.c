@@ -737,6 +737,7 @@ static void write_job(void)
     IcoRecoverInfo info;
     McProductFile *prod = &IosMcProductFile[0];
     int prev[6];
+    uint32_t files;
     int slot = s_slot_arg;
     int i;
     char name[64];
@@ -792,7 +793,16 @@ static void write_job(void)
         refuse(-1, "the card's save list cannot be read (card result %d)", s_req.result);
         return;
     }
-    s_res->used_mask = (uint32_t)s_req.mask & 0x3FFu;
+    /* a slot holds a save when its file is there and the product record
+       names a stage for it (layout_action.c's file lists: a first save
+       writes all ten game files, the empty ones' previews at stage -1) */
+    files = (uint32_t)s_req.mask & 0x3FFu;
+    for (i = 0; i < 10; i++) {
+        if (((files >> i) & 1u) != 0 && s_res->product_existed &&
+            prod->file[i].stage != 0xFFFFFFFFu) {
+            s_res->used_mask |= 1u << i;
+        }
+    }
     if (slot < 0) {
         for (i = 0; i < 10 && ((s_res->used_mask >> i) & 1u) != 0; i++) {}
         if (i == 10) {
@@ -858,6 +868,27 @@ static void write_job(void)
         return;
     }
     s_res->sum = (uint32_t)s_req.sum;
+
+    /* the game counts a card as holding saves (Continue, the load list)
+       only with all ten game files on it (layout_action.c
+       _la_memory_card_check: dirCount 10), which its first save writes
+       (la_system_save_processing steps 7 to 10, each the block in hand):
+       the ones missing are written as it writes them, their previews
+       empty */
+    for (i = 0; i < 10; i++) {
+        if (i == slot || ((files >> i) & 1u) != 0) {
+            continue;
+        }
+        s_req.fileNo = i;
+        iosMcSaveGameBlock(&s_req, gameSysMainSaveBuff);
+        if (wait_request() != 0 || s_req.result != 0) {
+            refuse(-1, "game.%03d (an empty slot's file) was not written (card result %d)", i,
+                   s_req.result);
+            return;
+        }
+        s_res->made_files++;
+    }
+    s_req.fileNo = slot;
 
     /* read back through the card: the block, the option words, the sum */
     snprintf(name, sizeof name, "/%s/game.%03d", dir, slot);

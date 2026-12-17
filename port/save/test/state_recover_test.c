@@ -509,7 +509,12 @@ static void test_card(const char *slug)
     CHECK(r == 0, "first write: %d %s", r, res.why);
     CHECK(res.slot == 0 && res.product_existed == 0 && res.icons == 0 && res.used_mask == 0);
     CHECK(res.file_bytes == game_file_bytes());
-    check_game_file(card, 0);
+    /* all ten game files, as the game's first save writes them: the game
+       offers Continue only with ten (layout_action.c _la_memory_card_check) */
+    CHECK(res.made_files == 9, "the empty slots' files made: %d", res.made_files);
+    for (i = 0; i < 10; i++) {
+        check_game_file(card, i);
+    }
     want = s_prod[0];
     for (i = 0; i < 10; i++) {
         want.file[i].stage = 0xFFFFFFFFu;
@@ -524,7 +529,9 @@ static void test_card(const char *slug)
     apply_progress(slug, 46, 331);
     r = ico_recover_write_card(card, -1, 0, &res);
     CHECK(r == 0, "second write: %d %s", r, res.why);
-    CHECK(res.slot == 1 && res.product_existed == 1 && res.used_mask == 1u);
+    CHECK(res.slot == 1 && res.product_existed == 1 && res.used_mask == 1u && res.made_files == 0,
+          "second write: slot %d, used 0x%x, made %d", res.slot, (unsigned)res.used_mask,
+          res.made_files);
     check_game_file(card, 1);
     preview_of(&want.file[1], 46, 331);
     if (!ICO_NTSCAUG6JUN26) {
@@ -570,17 +577,46 @@ static void test_card(const char *slug)
     /* a damaged product file: refused, nothing written */
     {
         static unsigned char file[1024];
+        static unsigned char before[26000], after[26000];
         long n = slurp(cpath(card, NULL), file, sizeof file);
-        struct stat st;
+        long nb = slurp(cpath(card, "game.002"), before, sizeof before);
 
         CHECK(n > 8);
         file[8] ^= 0xFF;
         CHECK(spit(cpath(card, NULL), file, (size_t)n) == 0);
         r = ico_recover_write_card(card, -1, 0, &res);
         CHECK(r == 1 && strstr(res.why, "damaged") != NULL, "%d %s", r, res.why);
-        CHECK(stat(cpath(card, "game.002"), &st) != 0);
+        CHECK(nb > 0 && slurp(cpath(card, "game.002"), after, sizeof after) == nb &&
+                  memcmp(before, after, (size_t)nb) == 0,
+              "the first free slot's file changed");
         file[8] ^= 0xFF;
         CHECK(spit(cpath(card, NULL), file, (size_t)n) == 0);
+    }
+
+    /* a card an earlier tool made (the product file and game.000 alone):
+       the missing files are written, the save in slot 0 kept */
+    {
+        static unsigned char before[26000], after[26000];
+        long nb = slurp(cpath(card, "game.000"), before, sizeof before);
+        char name[16];
+        struct stat st;
+
+        for (i = 1; i < 10; i++) {
+            snprintf(name, sizeof name, "game.%03d", i);
+            CHECK(remove(cpath(card, name)) == 0, "%s", name);
+        }
+        apply_progress(slug, 46, 331);
+        r = ico_recover_write_card(card, -1, 0, &res);
+        CHECK(r == 0 && res.slot == 1 && res.used_mask == 1u && res.made_files == 8,
+              "an earlier tool's card: %d slot %d used 0x%x made %d %s", r, res.slot,
+              (unsigned)res.used_mask, res.made_files, res.why);
+        for (i = 1; i < 10; i++) {
+            snprintf(name, sizeof name, "game.%03d", i);
+            CHECK(stat(cpath(card, name), &st) == 0, "%s missing", name);
+        }
+        CHECK(nb > 0 && slurp(cpath(card, "game.000"), after, sizeof after) == nb &&
+                  memcmp(before, after, (size_t)nb) == 0,
+              "slot 0's save changed");
     }
 
     /* all ten slots taken */
