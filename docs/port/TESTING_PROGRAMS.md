@@ -961,7 +961,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   range's address, an ordinary address of a variable and a page-aligned arena word by their
   symbols; f_a's two ADRPs making two pages refused (`f_a+0x0 and f_a+0x8`); one page word on two
   fibers whose frames aim at variables now on two pages translated per fiber; a page word also an
-  ordinary address refused when the readings differ; a page-aligned word no ADRP on its fiber makes, not
+  ordinary address refused when the readings differ and the fibers' bytes are not given (tried by its places); a page-aligned word no ADRP on its fiber makes, not
   recorded, translated as the ordinary address it is even into a page (`test_pages`); an earlier
   version's state read again with its legacy table (issue 217), where A's code and read-only data
   are wiped after the table is made from them (symbol file, one text run, code hashes under rules

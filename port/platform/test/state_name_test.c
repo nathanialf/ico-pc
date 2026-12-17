@@ -1655,8 +1655,13 @@ static void test_pages(void)
     sec = pg_save(&a, regs, 4, stack, 1, arena, 1, &n, &st);
     if (pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) == 0 && sec != NULL) {
         k = pg_check(sec, n, &b, &a, &v);
-        CHECK(k == ICO_XB_DATA && strstr(v.why, "both the page an ADRP in f_b+0x0 makes") != NULL,
-              "a page word that is an ordinary address too: refused: %d %s", k, v.why);
+        CHECK(k == ICO_XB_DATA && strstr(v.why, "both the page an ADRP in f_b+0x0 makes") != NULL &&
+                  strstr(v.why, "nor by where it is held: not tried (the fibers were not read)") !=
+                      NULL &&
+                  v.want_fibers == 1,
+              "a page word that is an ordinary address too: tried by its places, refused without "
+              "the fibers: %d %s",
+              k, v.why);
         ico_xb_verdict_free(&v);
     }
     pg_free(&b);
@@ -2736,6 +2741,7 @@ enum {
     PF_OTHER,      /* ... from one it names only for another page of the fiber */
     PF_TWOCAND,    /* ... from two named ADRPs that make two pages here */
     PF_ORD,        /* the page is a variable's address too (a symbol starts at it) */
+    PF_ORD1,       /* ... and both ADRPs make one page here, apart from that address */
     PF_NOTANDROID, /* the state is not Android's */
     PF_ARGREAD,    /* PF_ARG without f_mid's store: a stale word there f_y0 reads */
     PF_TAIL,       /* ... f_y0 tail-calls f_k after its wait, which reads it */
@@ -2958,7 +2964,7 @@ static void pf_code(Pg *g, uint64_t base, int kind)
     c[1] = 0xA90167FAu; /* stp x26, x25, [sp, #0x10] */
     c[2] = 0x910003FDu;
     c[3] = adrp(w + 12, g->lo + g->bss + 0x100u, 25);
-    c[4] = adrp(w + 16, g->lo + g->bss + 0xE00u, 26);
+    c[4] = adrp(w + 16, g->lo + g->bss + (kind == PF_ORD1 ? 0x200u : 0xE00u), 26);
     n = 5;
     if (PF_PATH2(kind)) {
         c[n++] = 0xB4000040u;                /* cbz x0, +8 */
@@ -3226,9 +3232,13 @@ static void test_page_place(void)
         size_t n = 0;
         uint8_t *sec;
 
-        s_pg_extra = kind == PF_ORD ? eao : PF_TAILS(kind) || kind >= PF_SETUPST ? eat : ea;
+        s_pg_extra = kind == PF_ORD || kind == PF_ORD1      ? eao
+                     : PF_TAILS(kind) || kind >= PF_SETUPST ? eat
+                                                            : ea;
         k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
-        s_pg_extra = kind == PF_ORD ? ebo : PF_TAILS(kind) || kind >= PF_SETUPST ? ebt : eb;
+        s_pg_extra = kind == PF_ORD || kind == PF_ORD1      ? ebo
+                     : PF_TAILS(kind) || kind >= PF_SETUPST ? ebt
+                                                            : eb;
         if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
             s_pg_extra = NULL;
             pg_free(&a);
@@ -3422,9 +3432,28 @@ static void test_page_place(void)
                   "two candidates, two pages here: refused: %d %s", k, v.plwhy[0].why);
             break;
         case PF_ORD:
-            CHECK(
-                k == ICO_XB_DATA && strstr(v.plwhy[0].why, "is an address of its own too") != NULL,
-                "the page a variable's address too, apart here: refused: %d %s", k, v.plwhy[0].why);
+            /* each place traced to its ADRP holds that ADRP's page, the
+               value's other reading (s_pgo's address) notwithstanding */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 2 &&
+                      v.fiber_n_place != NULL && v.fiber_n_place[0] == 2 &&
+                      v.fiber_place[0][0].now == p1 && v.fiber_place[0][1].now == p0,
+                  "the page a variable's address too, apart here: by its places: %d %u %s", k,
+                  v.places, v.why);
+            break;
+        case PF_ORD1:
+            /* one page here, s_pgo's address 0x400 into it: the fiber-wide
+               reading cannot take both, its places can (the v0.12.5 phone
+               state's scheduler page, exit_no at the page's start) */
+            CHECK(k == ICO_XB_OK && v.pages == 0 && v.page_placed == 1 && v.places == 2 &&
+                      v.fiber_n_place != NULL && v.fiber_n_place[0] == 2 &&
+                      v.fiber_place[0][0].now == p0 && v.fiber_place[0][1].now == p0,
+                  "one page here, an address of its own apart: by its places: %d %u %s", k,
+                  v.places, v.why);
+            if (k == ICO_XB_OK) {
+                CHECK(!pf_xlate(&v, p, 1, &to), "marked on its fiber: no translation");
+                CHECK(pf_xlate(&v, p, 0, &to) && to == b.lo + PG_BSS + 0x400u,
+                      "off the fibers: s_pgo's address");
+            }
             break;
         case PF_NOTANDROID:
             CHECK(k == ICO_XB_DATA && v.want_fibers == 0 && v.page_placed == 0 &&

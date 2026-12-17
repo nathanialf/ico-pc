@@ -417,7 +417,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   frame 0 reads after its wait: refused; x26 from an ADRP the
   record names for no page: refused; from one it names only for another page of the fiber:
   passed over; from two named ADRPs that make two pages here: refused; the page a variable's
-  address too, apart here: refused; a state not Android's: not tried; a setup word storing the
+  address too, apart here: each place takes its ADRP's page; both ADRPs making one page with the
+  variable's address apart from it (an earlier release's scheduler page): each place takes that
+  page, the value off the fibers the variable's address; a state not Android's: not tried; a setup word storing the
   page with the sp move, a load through x29 after its reload, a call with the frame popped:
   refused by the analysis; the middle frame's outgoing word holding the page, whoever reads it
   or none (the reviews' counter-examples: frame 0, its tail callee or a later call reading it,
