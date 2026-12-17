@@ -464,20 +464,92 @@ static void buildMap(void)
     s_mapBuilt = 1;
 }
 
+/* another disc's rows (menu_text_discs.c): the row -> table row map and
+   each table row's item (the European one moved into the disc's
+   rectangle), built for the disc in s_discRegion */
+#define MT_DISC_ROWS 256
+static short s_discRowOf[MT_GAME_ROWS];
+static UiMenuTextItem s_discItem[MT_DISC_ROWS];
+static const UiMenuTextDisc *s_disc;
+static int s_discRegion = -1;
+
+const UiMenuTextDisc *ui_menu_text_disc(void)
+{
+    for (int i = 0; i < ui_menu_text_disc_count; i++) {
+        if (ui_menu_text_discs[i].region == ico_region) {
+            return &ui_menu_text_discs[i];
+        }
+    }
+    return NULL;
+}
+
+static void buildDisc(void)
+{
+    s_disc = ui_menu_text_disc();
+    s_discRegion = ico_region;
+    for (int i = 0; i < MT_GAME_ROWS; i++) {
+        s_discRowOf[i] = -1;
+    }
+    const int n = s_disc ? (s_disc->count < MT_DISC_ROWS ? s_disc->count : MT_DISC_ROWS) : 0;
+    for (int k = 0; k < n; k++) {
+        const UiMenuTextDiscRow *r = &s_disc->rows[k];
+        if (r->row < 0 || r->row >= MT_GAME_ROWS || r->item < 0 ||
+            r->item >= ui_menu_text_item_count) {
+            continue;
+        }
+        /* the European item, lettered as its English sheet letters it, in
+           the disc's rectangle (or the strip the sprite shares) */
+        UiMenuTextItem it = ui_menu_text_items[r->item];
+        it.u = (short)(r->u - (r->sw > 0 ? r->sx : 0));
+        it.v = (short)(r->v - (r->sw > 0 ? r->sy : 0));
+        it.w = r->sw > 0 ? r->sw : r->w;
+        it.h = r->sw > 0 ? r->sh : r->h;
+        const float x = it.x[UI_LANG_EN] + r->dx, y = it.y[UI_LANG_EN] + r->dy;
+        for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
+            it.em[l] = it.em[UI_LANG_EN];
+            it.x[l] = x;
+            it.y[l] = y;
+            it.wx[l] = it.wx[UI_LANG_EN];
+            it.track[l] = it.track[UI_LANG_EN];
+            it.rim[l] = it.rim[UI_LANG_EN];
+        }
+        s_discItem[k] = it;
+        s_discRowOf[r->row] = (short)k;
+    }
+}
+
 int ui_menu_text_applies(void)
 {
-    /* the table is the European disc's sheets' words (rows and rectangles
-       of its Tex_menu01 sheets): ICO_PAL, not "not Japanese". The Japanese
-       and Korean discs lettered their own sheets and keep their texels. */
-    return ICO_PAL;
+    /* the European table is its disc's sheets' words (rows and rectangles
+       of its Tex_menu01 sheets): ICO_PAL, not "not Japanese".  Another
+       disc's table replaces its English words only with a community
+       translation's; the Japanese, Korean and Asian discs lettered their
+       own sheets and keep their texels. */
+    if (ICO_PAL) {
+        return 1;
+    }
+    return ui_menu_text_disc() != NULL && ui_menu_words_in_force();
 }
 
 const UiMenuTextItem *ui_menu_text_item_of(const LtProperty *e)
 {
-    /* the rows and rectangles are the European disc's sheets; every other
-       disc's menu words keep their texels (the Japanese and Korean sheets) */
-    if (!ui_menu_text_applies() || !e || e < texProperty || e >= texProperty + MT_GAME_ROWS) {
+    if (!e || e < texProperty || e >= texProperty + MT_GAME_ROWS || !ui_menu_text_applies()) {
         return NULL;
+    }
+    if (!ICO_PAL) {
+        /* another disc: its own rows and rectangles */
+        if (s_discRegion != ico_region) {
+            buildDisc();
+        }
+        const int k = s_discRowOf[e - texProperty];
+        if (k < 0 || !s_disc) {
+            return NULL;
+        }
+        const UiMenuTextDiscRow *r = &s_disc->rows[k];
+        if (e->texU != r->u || e->texV != r->v || e->texW != r->w || e->texH != r->h) {
+            return NULL;
+        }
+        return &s_discItem[k];
     }
     if (!s_mapBuilt) {
         buildMap();
@@ -491,4 +563,21 @@ const UiMenuTextItem *ui_menu_text_item_of(const LtProperty *e)
         return NULL;
     }
     return it;
+}
+
+int ui_menu_text_lettering(void)
+{
+    const UiMenuTextDisc *d = ICO_PAL ? NULL : ui_menu_text_disc();
+    return d ? d->lettering : ui_sheet_language();
+}
+
+int ui_menu_text_index(const UiMenuTextItem *it)
+{
+    if (it >= ui_menu_text_items && it < ui_menu_text_items + ui_menu_text_item_count) {
+        return (int)(it - ui_menu_text_items);
+    }
+    if (it >= s_discItem && it < s_discItem + MT_DISC_ROWS) {
+        return ui_menu_text_item_count + s_discRegion * MT_DISC_ROWS + (int)(it - s_discItem);
+    }
+    return -2;
 }

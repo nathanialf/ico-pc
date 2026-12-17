@@ -248,8 +248,9 @@ void lt_ext_draw_row(const LtProperty *e, const int box[4], const unsigned char 
 /* Whether display_texture (and kanban.c's) draws e as text: a row showing
    a button while a set of button pictures is in force (its art, above), a
    port row (a glyph row only when it has no texture: it then draws
-   nothing), or a game row of the menu text table (menu_text.h
-   ui_menu_text_item_of: its rectangle the PAL one).  Every other game row
+   nothing), or a game row of the running disc's menu text table (menu_text.h
+   ui_menu_text_item_of: its rectangle the table's; on the USA disc and the
+   2001 discs only while a community translation is in force).  Every other game row
    draws its texture. */
 int lt_ext_is_text_row(const LtProperty *e);
 /* The text hook of display_texture, lt_glow_sprite and kanban.c's

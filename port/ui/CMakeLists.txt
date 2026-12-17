@@ -95,6 +95,7 @@ set(_ui_sources
     layout_ext.c
     menu_font.c
     menu_text.c
+    menu_text_discs.c
     pad_glyphs.c
     popup.c
     start_lettering.c
@@ -106,7 +107,7 @@ set(_ui_sources
 # layout_ext.h includes the game's layout_texture.h (LtProp, LtProperty),
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
-set_source_files_properties(layout_ext.c menu_font.c menu_text.c popup.c settings.c start_lettering.c ui_fps_text.c
+set_source_files_properties(layout_ext.c menu_font.c menu_text.c menu_text_discs.c popup.c settings.c start_lettering.c ui_fps_text.c
                             settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
@@ -872,6 +873,7 @@ endif()
 # their pictures compressed).
 if(_ico_cov_elf AND TARGET ico_sheet_ref)
     add_executable(menu_look_test test/menu_look_test.c test/menu_sheets.c menu_font.c menu_text.c
+        menu_text_discs.c
         ${_ui_string_srcs} $<TARGET_OBJECTS:ico_ui_font_rd>
         "${CMAKE_SOURCE_DIR}/port/data/tables.c" ${ICO_TABLE_SOURCES})
     # ee_symbols.c's ICO_EE_SYMBOLS_STUBS and menu_font.c/menu_text.c's
@@ -904,13 +906,16 @@ endif()
 # text, the layouts the region table names run their procedures, the title,
 # pause and memory card rows and the glyph rows are where
 # port/core/region_<slug>.c says, and no row of the disc is drawn from the
-# menu text table; look, with the disc image: each glyph rectangle holds a
+# menu text table; rows (the USA disc and the 2001 discs), the disc's own
+# menu text table (menu_text_discs.c) against its rows, drawn only with a
+# community translation in force; look, with the disc image: each glyph rectangle holds a
 # picture, the sheets' light ink measured and held to menu_font.c's
 # kSheetInk[the row's menu_sheet] (UI_SHEET_JA, UI_SHEET_KO), and the port's
 # words' geometry held to the disc's. Exit 77 without the ELF (or, for look,
 # the disc).
-if((ICO_BASE_ELF_JPN OR ICO_BASE_ELF_KOR) AND TARGET ico_sheet_ref)
+if((ICO_BASE_ELF_JPN OR ICO_BASE_ELF_KOR OR ICO_BASE_ELF_NTSC) AND TARGET ico_sheet_ref)
     add_executable(menu_region_test test/menu_region_test.c test/menu_sheets.c menu_font.c menu_text.c
+        menu_text_discs.c
         ${_ui_string_srcs} $<TARGET_OBJECTS:ico_ui_font_rd>
         "${CMAKE_SOURCE_DIR}/port/data/tables.c" ${ICO_TABLE_SOURCES})
     set_source_files_properties(test/menu_region_test.c PROPERTIES COMPILE_OPTIONS
@@ -940,8 +945,12 @@ if((ICO_BASE_ELF_JPN OR ICO_BASE_ELF_KOR) AND TARGET ico_sheet_ref)
         add_test(NAME menu_text_cn COMMAND menu_region_test text cn "${ICO_BASE_ELF_CN}")
         add_test(NAME menu_look_cn COMMAND menu_region_test look cn "${ICO_BASE_ELF_CN}"
                  "${ICO_DISC_IMAGE_CN}")
+        add_test(NAME menu_text_ntsc COMMAND menu_region_test rows ntsc "${ICO_BASE_ELF_NTSC}")
+        add_test(NAME menu_text_aug6 COMMAND menu_region_test rows aug6 "${ICO_BASE_ELF_AUG6}")
+        add_test(NAME menu_text_jun26 COMMAND menu_region_test rows jun26 "${ICO_BASE_ELF_JUN26}")
         set_tests_properties(menu_text_jpn menu_look_jpn menu_text_kor menu_look_kor menu_text_cn
-                             menu_look_cn PROPERTIES SKIP_RETURN_CODE 77)
+                             menu_look_cn menu_text_ntsc menu_text_aug6 menu_text_jun26
+                             PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 endif()
 # font_edge_test: an overlay line of text presented at Enhanced

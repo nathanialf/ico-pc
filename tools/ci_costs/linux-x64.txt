@@ -269,9 +269,12 @@ menu_look_cn 0.00
 menu_look_jpn 0.00
 menu_look_kor 0.00
 menu_text 1.67
+menu_text_aug6 0.01  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_cn 0.01
 menu_text_jpn 0.01
+menu_text_jun26 0.01  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_kor 0.01
+menu_text_ntsc 0.01  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 mix_gain 0.00
 model_viewer 0.01
 model_viewer_cam 0.00

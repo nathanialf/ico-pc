@@ -1256,9 +1256,13 @@ int ui_sheet_language(void);
    port's own rows do), else sheetLang itself (any value, unchecked).  The
    words then keep the English sheet's geometry (menu_text.h
    UiMenuTextItem: the five European sheets').  Which sheets' rows are
-   replaced at all is menu_text.c's (ui_menu_text_applies). */
+   replaced at all is menu_text.c's (ui_menu_text_applies: on the USA disc
+   and the 2001 discs only while words are set, ui_menu_words_in_force). */
 void ui_set_menu_words_language(int lang);
 UiLang ui_menu_words_language(int sheetLang);
+/* Whether ui_set_menu_words_language set a language (a community
+   translation is in force). */
+int ui_menu_words_in_force(void);
 /* the game's language number (2..6) to a UiLang; English otherwise */
 UiLang ui_lang_from_game(int nonLinearCameraMove);
 /* the string of id in the current language; "" for an unknown id; a

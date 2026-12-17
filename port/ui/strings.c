@@ -66,6 +66,11 @@ UiLang ui_menu_words_language(int sheetLang)
     return (UiLang)sheetLang;
 }
 
+int ui_menu_words_in_force(void)
+{
+    return s_wordsLang >= 0;
+}
+
 UiLang ui_lang_from_game(int nonLinearCameraMove)
 {
     switch (nonLinearCameraMove) {

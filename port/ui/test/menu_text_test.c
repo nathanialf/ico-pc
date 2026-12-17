@@ -59,6 +59,7 @@
 #include "DmaPacket.h"
 #include "GifHost.h"
 #include "GifPacket.h"
+#include "../../core/region.h" /* ico_region_select, ico_region_info */
 /* port/ui */
 #include "font.h"
 #include "layout_ext.h"
@@ -248,14 +249,14 @@ static void testTable(void)
         const UiMenuTextItem *it = &ui_menu_text_items[i];
         CHECK(used && used[i] > 0, "item %d is drawn by a row", i);
         CHECK(it->w > 0 && it->h > 0 && it->u + it->w <= 512 && it->v + it->h <= 256,
-              "item %d: a non-empty rectangle on a sheet (%u,%u %ux%u)", i, it->u, it->v, it->w,
+              "item %d: a non-empty rectangle on a sheet (%d,%d %dx%d)", i, it->u, it->v, it->w,
               it->h);
         /* a digit tile's figure fills it (capitals 13 of 15
            texels: an em of 18) */
         for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
             CHECK(it->x[l] >= 0.0f && it->x[l] <= (float)it->w && it->em[l] > 0.0f &&
                       it->em[l] <= (float)it->h * 1.25f && it->wx[l] > 0.7f && it->wx[l] < 1.4f,
-                  "item %d language %d: anchor %g, em %g, width %g inside %ux%u", i, l, it->x[l],
+                  "item %d language %d: anchor %g, em %g, width %g inside %dx%d", i, l, it->x[l],
                   it->em[l], it->wx[l], it->w, it->h);
         }
         CHECK(it->ink <= UI_INK_GREY, "item %d: ink %u", i, it->ink);
@@ -270,13 +271,188 @@ static void testTable(void)
             }
             const float last = it->y[l] + (float)(lines - 1) * it->pitch;
             CHECK(it->y[l] > 0.0f && last < (float)it->h + 0.5f,
-                  "item %d language %d: %d lines from %g by %g inside %u texels", i, l, lines,
+                  "item %d language %d: %d lines from %g by %g inside %d texels", i, l, lines,
                   it->y[l], it->pitch, it->h);
         }
     }
     free(used);
     printf("menu_text_test: %d rows from %d texel rectangles\n", ui_menu_text_row_count,
            ui_menu_text_item_count);
+}
+
+/* the European items another disc's table leaves out, by its string: the
+   screens and values those discs do not have (menu_text_discs.c) */
+static const int kAbsentEnglish[] = {
+    UI_STR_MT_LANG_ENGLISH,  UI_STR_MT_LANG_FRANCAIS, UI_STR_MT_LANG_DEUTSCH,
+    UI_STR_MT_LANG_ITALIANO, UI_STR_MT_LANG_ESPANOL,  UI_STR_MT_HZ50,
+    UI_STR_MT_HZ60,          UI_STR_MT_FILM_EFFECT,   UI_STR_MT_DIGIT_0,
+    UI_STR_MT_DIGIT_1,       UI_STR_MT_DIGIT_2,       UI_STR_MT_DIGIT_3,
+    UI_STR_MT_DIGIT_4,       UI_STR_MT_HOLD_TYPE,     UI_STR_MT_VAL_A,
+    UI_STR_MT_VAL_B,         UI_STR_MT_PLAYERS,       UI_STR_MT_PLAYERS_1,
+    UI_STR_MT_PLAYERS_2,     UI_STR_MT_SLOT_1,        UI_STR_MT_SLOT_2};
+/* and the June 2001 demo's too: its sheets ask for 400KB */
+static const int kAbsentJun26[] = {UI_STR_MT_NEED_START, UI_STR_MT_NO_SPACE_START,
+                                   UI_STR_MT_NEED_360};
+
+static int absentOn(int region, int str)
+{
+    for (size_t i = 0; i < sizeof(kAbsentEnglish) / sizeof(kAbsentEnglish[0]); i++) {
+        if (kAbsentEnglish[i] == str) {
+            return 1;
+        }
+    }
+    for (size_t i = 0; region == ICO_REGION_JUN26 && i < sizeof(kAbsentJun26) / sizeof(int); i++) {
+        if (kAbsentJun26[i] == str) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The other discs' tables (menu_text_discs.c), without a disc: the USA
+   disc's and the 2001 discs', each row inside the disc's texProperty, once,
+   sorted, its rectangle on a sheet and its strip holding it, every European
+   item reached or on the disc's absent list; then with each disc selected
+   and its rows given the table's rectangles: no row drawn without a
+   community translation in force, with one each row its item in the
+   English lettering moved by dx, dy, a rectangle not the table's its
+   texture, a strip number of its own; the European disc's rows unchanged */
+static void testDiscTables(void)
+{
+    static const int kWant[] = {ICO_REGION_NTSC, ICO_REGION_AUG6, ICO_REGION_JUN26};
+    CHECK(ui_menu_text_disc_count == 3, "%d other discs' tables (the USA disc and the 2001 discs)",
+          ui_menu_text_disc_count);
+    int *used = calloc((size_t)ui_menu_text_item_count, sizeof(int));
+    for (int n = 0; n < ui_menu_text_disc_count && used; n++) {
+        const UiMenuTextDisc *d = &ui_menu_text_discs[n];
+        CHECK(n < 3 && d->region == kWant[n], "table %d: region %d", n, d->region);
+        CHECK(d->region >= 0 && d->region < ICO_REGION_COUNT && d->region != ICO_REGION_PAL,
+              "table %d: region %d, not the European disc", n, d->region);
+        if (d->region < 0 || d->region >= ICO_REGION_COUNT) {
+            continue;
+        }
+        const IcoRegionInfo *ri = ico_region_info[d->region];
+        CHECK(d->lettering == UI_LANG_EN, "%s: lettered as %d (English)", ri->slug, d->lettering);
+        CHECK(d->count > 0 && d->count <= 256, "%s: %d rows", ri->slug, d->count);
+        memset(used, 0, sizeof(int) * (size_t)ui_menu_text_item_count);
+        for (int k = 0; k < d->count; k++) {
+            const UiMenuTextDiscRow *r = &d->rows[k];
+            CHECK(r->row >= 0 && r->row < ri->property_count && r->row < LT_GAME_PROPERTY_COUNT_MAX,
+                  "%s row %d inside its %d rows", ri->slug, r->row, ri->property_count);
+            CHECK(k == 0 || r->row > d->rows[k - 1].row, "%s: rows sorted, once each (%d)",
+                  ri->slug, r->row);
+            CHECK(r->item >= 0 && r->item < ui_menu_text_item_count, "%s row %d: item %d", ri->slug,
+                  r->row, r->item);
+            CHECK(r->w > 0 && r->h > 0 && r->u >= 0 && r->v >= 0 && r->u + r->w <= 512 &&
+                      r->v + r->h <= 512,
+                  "%s row %d: a rectangle on a sheet (%d,%d %dx%d)", ri->slug, r->row, r->u, r->v,
+                  r->w, r->h);
+            CHECK(r->sw == 0 ? (r->sx == 0 && r->sy == 0 && r->sh == 0)
+                             : (r->sx >= 0 && r->sy >= 0 && r->sx + r->w <= r->sw &&
+                                r->sy + r->h <= r->sh),
+                  "%s row %d: the sprite inside its strip (%d,%d in %dx%d)", ri->slug, r->row,
+                  r->sx, r->sy, r->sw, r->sh);
+            if (r->item >= 0 && r->item < ui_menu_text_item_count) {
+                /* the moved lettering's anchor (its left edge, centre or
+                   right edge by the alignment, within the 2 texels a side
+                   bearing reaches past an edge; the first line's middle)
+                   inside the rectangle or strip: dx, dy bring a word from
+                   anywhere in the wider European rectangle */
+                const UiMenuTextItem *eu = &ui_menu_text_items[r->item];
+                const float ax = eu->x[UI_LANG_EN] + r->dx, ay = eu->y[UI_LANG_EN] + r->dy;
+                CHECK(ax >= -2.0f && ax <= (float)(r->sw ? r->sw : r->w) + 2.0f && ay >= 0.0f &&
+                          ay <= (float)(r->sw ? r->sh : r->h),
+                      "%s row %d: the lettering moved by %g, %g to %g, %g, outside", ri->slug,
+                      r->row, r->dx, r->dy, ax, ay);
+                used[r->item]++;
+            }
+        }
+        /* a word can be on several European items (one a sheet): the absent
+           list names the words with an item no row of this disc reaches, and
+           every item not reached has its word on it */
+        for (int i = 0; i < ui_menu_text_item_count; i++) {
+            CHECK(used[i] > 0 || absentOn(d->region, ui_menu_text_items[i].str),
+                  "%s: European item %d (string %d) neither reached nor on the absent list",
+                  ri->slug, i, ui_menu_text_items[i].str);
+        }
+        for (int str = 0; str < UI_STR_COUNT; str++) {
+            if (!absentOn(d->region, str)) {
+                continue;
+            }
+            int missing = 0;
+            for (int i = 0; i < ui_menu_text_item_count; i++) {
+                missing += ui_menu_text_items[i].str == str && used[i] == 0;
+            }
+            CHECK(missing > 0,
+                  "%s: string %d is on the absent list and every item of it is reached", ri->slug,
+                  str);
+        }
+
+        /* the lookup with the disc selected, over its rows' rectangles */
+        CHECK(ico_region_select(ri->slug) == 0, "the %s disc", ri->slug);
+        CHECK(ui_menu_text_disc() == d, "%s: its table", ri->slug);
+        for (int k = 0; k < d->count; k++) {
+            const UiMenuTextDiscRow *r = &d->rows[k];
+            if (r->row < 0 || r->row >= LT_GAME_PROPERTY_COUNT_MAX) {
+                continue;
+            }
+            LtProperty *e = &texProperty[r->row];
+            e->texU = r->u;
+            e->texV = r->v;
+            e->texW = r->w;
+            e->texH = r->h;
+        }
+        ui_set_menu_words_language(-1);
+        int drawn = 0;
+        for (int k = 0; k < d->count; k++) {
+            drawn += ui_menu_text_item_of(&texProperty[d->rows[k].row]) != NULL;
+        }
+        CHECK(!ui_menu_text_applies() && drawn == 0,
+              "%s, no translation: %d rows drawn from the table (none)", ri->slug, drawn);
+        ui_set_menu_words_language(UI_LANG_RU_BOBTTZ);
+        CHECK(ui_menu_text_applies() && ui_menu_text_lettering() == UI_LANG_EN,
+              "%s, a translation in force: the table applies, lettered as %d", ri->slug,
+              ui_menu_text_lettering());
+        int lastIndex = -1;
+        for (int k = 0; k < d->count; k++) {
+            const UiMenuTextDiscRow *r = &d->rows[k];
+            const UiMenuTextItem *eu = &ui_menu_text_items[r->item];
+            const UiMenuTextItem *it = ui_menu_text_item_of(&texProperty[r->row]);
+            CHECK(it != NULL, "%s row %d: drawn from the table", ri->slug, r->row);
+            if (it == NULL) {
+                continue;
+            }
+            const int sw = r->sw ? r->sw : r->w, sh = r->sw ? r->sh : r->h;
+            CHECK(it->str == eu->str && it->ink == eu->ink && it->align == eu->align &&
+                      it->u == r->u - (r->sw ? r->sx : 0) && it->v == r->v - (r->sw ? r->sy : 0) &&
+                      it->w == sw && it->h == sh,
+                  "%s row %d: item %d's words in %d,%d %dx%d", ri->slug, r->row, r->item, it->u,
+                  it->v, it->w, it->h);
+            for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
+                CHECK(it->x[l] == eu->x[UI_LANG_EN] + r->dx &&
+                          it->y[l] == eu->y[UI_LANG_EN] + r->dy &&
+                          it->em[l] == eu->em[UI_LANG_EN] && it->wx[l] == eu->wx[UI_LANG_EN],
+                      "%s row %d language %d: the English lettering moved by %g, %g", ri->slug,
+                      r->row, l, r->dx, r->dy);
+            }
+            const int idx = ui_menu_text_index(it);
+            CHECK(idx >= ui_menu_text_item_count && idx > lastIndex,
+                  "%s row %d: strip number %d of its own", ri->slug, r->row, idx);
+            lastIndex = idx;
+        }
+        /* a rectangle not the table's: the row draws its texture */
+        const UiMenuTextDiscRow *r0 = &d->rows[0];
+        texProperty[r0->row].texW = r0->w - 1;
+        CHECK(ui_menu_text_item_of(&texProperty[r0->row]) == NULL,
+              "%s row %d: another rectangle, its texture", ri->slug, r0->row);
+        ui_set_menu_words_language(-1);
+        printf("menu_text_test: %s: %d rows from the table\n", ri->slug, d->count);
+    }
+    free(used);
+    memset(texProperty, 0, sizeof(LtProperty) * LT_GAME_PROPERTY_COUNT_MAX);
+    CHECK(ico_region_select("pal") == 0, "the European disc again");
+    CHECK(ui_menu_text_disc() == NULL && ui_menu_text_applies(),
+          "the European disc: its own table, applying");
 }
 
 static void testStrings(void)
@@ -399,8 +575,9 @@ static void testDiscRows(const char *iso)
             const uint8_t *p = elf + base + (size_t)r->row * EE_ROW_SIZE;
             uint32_t file = le32(p + 0x58), u = le32(p + 0x5C), h = le32(p + 0x60),
                      w = le32(p + 0x64), v = le32(p + 0x68);
-            CHECK(u == it->u && v == it->v && w == it->w && h == it->h && w > 0 && h > 0,
-                  "row %d: the disc's rectangle %u,%u %ux%u, the table's %u,%u %ux%u", r->row, u, v,
+            CHECK(u == (uint32_t)it->u && v == (uint32_t)it->v && w == (uint32_t)it->w &&
+                      h == (uint32_t)it->h && w > 0 && h > 0,
+                  "row %d: the disc's rectangle %u,%u %ux%u, the table's %d,%d %dx%d", r->row, u, v,
                   w, h, it->u, it->v, it->w, it->h);
             /* a text sheet: scei, title, menu_PAL_01..04 (texture-path's 0..5,
                10..29), not buttons (8), exp (9) or a TEX/ sign */
@@ -1477,6 +1654,7 @@ int main(int argc, char **argv)
 #endif
     ui_set_language(UI_LANG_EN);
     testTable();
+    testDiscTables();
     testStrings();
     ui_strings_for_each(visit, NULL);
     CHECK(s_visits > 5 * 300 && s_visitSub == 0,
