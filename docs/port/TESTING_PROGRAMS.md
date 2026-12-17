@@ -338,7 +338,8 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   `mc_preview_sofa`) the ones `layout_action.c`'s `la_preview_play` / `la_preview_sofa` read; a
   text scan of the hooks in `layout_action.c` (the save hook, both load twins' hook and backstop
   before `gflagKeepState`, the Continue list's refusal in both twins with the negative sound, the
-  three game over twins' Quit only, the helper setting Continue's own mask too and clearing Left and the stick's x on Quit) and of `backup.c`; the log lines (found by slot / by sum /
+  three game over twins' Quit only, the helper setting Continue's own mask too and clearing Left and the stick's x on Quit, New Game+'s
+  two load hooks and save hook inside the 2001 discs' Players gate and nowhere else) and of `backup.c`; the log lines (found by slot / by sum /
   carry-over / none, the writes, the refusals, the damaged file) (`difficulty_file`,
   `difficulty_file_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`).
 - `difficulty_knock_test.c`: the knock-down limit's game side
@@ -576,7 +577,10 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   -> Original, resolution 2x -> 1x, aspect auto -> 4:3`, the fields in order, cut at the size),
   `test_players_slots` (selects each 2001 disc and checks the `[players]` count kept
   per save slot and sum, a missing entry or another sum loading as one player, a later save
-  winning, each disc's prefix in the file), the video effects' keys (the
+  winning, each disc's prefix in the file), `test_new_game_plus_slots` (the same for
+  `[new_game_plus]`: the flag kept per slot and sum on each 2001 disc, read by the next run, no
+  entry or another sum a first journey, a later save winning, `[players]` and `[mirror]` not
+  answering for it), the video effects' keys (the
   retired `effect_water_sharp`, `true` or `false`, read as a file without it, kept by a save
   as written, never written by the game, the saved file loaded again and saved byte for byte the same; Motion blur's
   `effect_motion_blur_mode`: `"original"` with no key, `"original"` and `"smooth"` read in any
@@ -2233,7 +2237,12 @@ The graphics layer's test programs have a page of their own:
   to the journey (`ico_difficulty_begin`: its rows, Custom, a New Game's origin and journey, counts 0);
   a cleared Hard save's New Game+ starting at Hard, kept through Triangle and back, a cleared Custom
   save's at Custom, the title's at Normal; Mirror mode and New Game+ (`testScreenRows`: no draft
-  rows, a step leaving the draft, kept by Difficulty, read-only greyed and refused); the screen's
+  rows, a step leaving the draft, kept by Difficulty, read-only greyed and refused);
+  `testNewGamePlusKept`: on the North American disc and the 2001 discs a New Game+ journey's save
+  continued in a new run is New Game+ again, a first journey's save continued after a New Game+
+  game is not (with or without the title between), a save with no entry is not, the title clears
+  the flag and the screen starts Off after a New Game+ journey; on the other four discs the title
+  leaves `gFlagGameClear` alone; the screen's
   notes in two lines in every table; no
   Customize note naming achievements; the pause menu's read-only view (no link from the title, the link
   from the pause menu, the journey's values greyed with their note, a step ignored, Back to Gameplay on

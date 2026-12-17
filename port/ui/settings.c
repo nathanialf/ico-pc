@@ -4666,6 +4666,7 @@ int ui_settings_entry_item(int item)
 
 void ui_settings_title_mask(int masked)
 {
+    ui__newgame_title(); /* the title belongs to no journey */
     const int pending = s_titleReturn >= 0;
     const int cur = current_layout_id;
     s_titleDecided = !masked;

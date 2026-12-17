@@ -807,6 +807,27 @@ static void test_hooks(void)
               2);
         CHECK(each_followed(src, "ico_ach_slot_loaded(mc.fileNo, (unsigned int)mc.sum);",
                             "ico_difficulty_slot_loaded(mc.port, mc.fileNo", 240) == 2);
+        /* New Game+ on the North American disc and the 2001 discs
+           (options.h ico_new_game_plus_slot_*): both load twins and the save
+           step, inside the Players gate of those discs and nowhere else (two
+           declarations, three calls), so the other discs keep gflagLoad's
+           and gflagSave's own gFlagGameClear */
+        {
+            static const char kGate[] =
+                "        if (ICO_NTSCAUG6JUN26) {\n"
+                "            /* PC port: Players, kept beside the save on these discs (the\n";
+            CHECK(count(src, kGate) == 3);
+            CHECK(each_followed(src, kGate, "ico_new_game_plus_slot_", 600) == 3);
+            CHECK(count(src, "ico_new_game_plus_slot_") == 5);
+            CHECK(each_followed(src,
+                                "gFlagGameClear = ico_new_game_plus_slot_loaded(mc.fileNo, "
+                                "(unsigned int)mc.sum);",
+                                "\n        }\n", 100) == 2);
+            CHECK(each_followed(src,
+                                "ico_new_game_plus_slot_saved(mc.fileNo, (unsigned int)mc.sum, "
+                                "gFlagGameClear);",
+                                "\n        }\n", 100) == 1);
+        }
         /* the backstop of each load twin comes before gflagKeepState and goes
            back to the file list */
         CHECK(each_followed(src, "if (ico_difficulty_sum_finished((unsigned int)mc.sum)) {",

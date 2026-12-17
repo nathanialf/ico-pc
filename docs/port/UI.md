@@ -422,7 +422,11 @@ Difficulty (`ui__diff_step_mode` copies the draft's rows only) leaves them. The 
 starts on Difficulty at Normal; a cleared save's New Game+ (`gFlagGameClear` set while that save's
 record, with a journey, is in force) starts from that save's rows, copied before
 `ico_opt_mirror_reset` puts Normal in force and kept while the player goes back to the vibration
-screen and here again. Left and Right on Difficulty step the mode: a preset replaces the draft's rows,
+screen and here again. On the North American disc and the 2001 discs, whose game never sets
+`gFlagGameClear`, the title clears a journey's flag (`ui__newgame_title`, from
+`ui_settings_title_mask`; `newgame: the title: New Game+ off (<disc id>)`), so the screen there
+always starts Off, and the choice is kept per save slot in `config.toml`'s `[new_game_plus]`
+([CONFIG.md](CONFIG.md#new_game_plus)). Left and Right on Difficulty step the mode: a preset replaces the draft's rows,
 and a Custom draft is kept aside, so stepping back to Custom restores it (`ui__diff_step_mode`). The
 left stick (and the keys and touch stick bound to it) steps it too: the screen's proc runs the game's
 d-pad emulation (`lt_analog2Pad`) before it reads the pad word, as `settingsProc` does (the game's own
@@ -2268,7 +2272,8 @@ The game code calls the menus at named places, each marked "PC port" in a commen
   (`ui_settings_entry_item`, `ui_settings_title_mask`, `LA_HOST_NOT_SETTINGS_ROW`); `LA_BACK`;
   `la_host_new_game_screen` and `la_host_new_game_go` for the New Game screen; the slot hooks for
   mirror mode and the achievements (`ico_mirror_slot_saved`, `ico_ach_slot_saved` and their
-  `_loaded` pair) and the Stereo/Mono row (`ico_opt_output_toggled`); `ui_settings_key_config_back`,
+  `_loaded` pair), and on the North American disc and the 2001 discs for Players and New Game+
+  (`ico_players_slot_saved`, `ico_new_game_plus_slot_saved` and their `_loaded` pair) and the Stereo/Mono row (`ico_opt_output_toggled`); `ui_settings_key_config_back`,
   which returns the game's button configuration screen to Settings > Controls; `la_host_leave`,
   what every proc does before switching layout; `la_host_film_effect`, the Film effect row's stage
   animations; `la_host_title_music_fade` and `la_host_end_game` for the model viewer;

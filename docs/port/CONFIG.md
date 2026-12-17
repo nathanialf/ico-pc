@@ -14,7 +14,7 @@ files are written, and how libscf's system configuration is answered from them.
 | `port/config/sysconf.h`, `sysconf.c` | libscf (`sceScfGetLanguage`, `sceScfGetTimeZone`, `sceScfGetSummerTime`) and the boot screens' language and video mode |
 | `port/platform/host_config.h`, `host_config.c` | the ini reader, `ini_map` (the toml keys the ini may override), the TOML reader and writer, the user folder, portable mode, the card folders |
 | `port/game/video_options.h` | the `[video]` key table and their reader |
-| `port/game/options.h` | the `[gameplay]`, `[game] circle_back`, `[ui] language`, `[audio] output`, `[mirror]`, `[players]` and `[dev] debug_option` keys |
+| `port/game/options.h` | the `[gameplay]`, `[game] circle_back`, `[ui] language`, `[audio] output`, `[mirror]`, `[players]`, `[new_game_plus]` and `[dev] debug_option` keys |
 | `port/input/input_config.c`, `port/input/input.h` | the `[input]` keys and the bindings |
 | `port/game/photo_mode.h` | `[photo]` |
 | `port/game/appearance.h` | `[characters]` |
@@ -123,8 +123,8 @@ It is written at these moments only:
 - when the game's own Stereo/Mono row changes with `[audio] output` set to stereo or mono
   (`port/game/options.c` (`ico_opt_output_toggled`));
 - when a save is written, for the slot's `[mirror]` entry (`port/game/options.c`
-  (`ico_mirror_slot_saved`)), and on the 2001 discs its `[players]` entry
-  (`ico_players_slot_saved`);
+  (`ico_mirror_slot_saved`)), and on the 2001 discs its `[players]` and `[new_game_plus]` entries
+  (`ico_players_slot_saved`, `ico_new_game_plus_slot_saved`);
 - in photo mode, for `hide_ui` and `film_effect` (`port/game/photo_mode.c`);
 - on Android, when a graphics driver is chosen, fails or is removed
   (`port/platform/android/gpu_driver_android.c`); with unsaved changes, on Android when the app is
@@ -342,6 +342,29 @@ whose checksum differs, loads as one player (`port/game/options.h` (`ico_players
 ```toml
 [players]
 ntsc_slot_1 = 2
+ntsc_slot_1_sum = 4660
+```
+
+### [new_game_plus]
+
+`slot_N` (bool) and `slot_N_sum` (the save's game-block checksum) for save file N, on the North
+American disc, the August 2001 preview and the June 2001 demo only (`ntsc_slot_N`, `aug6_slot_N`,
+`jun26_slot_N` and their `_sum`): whether each save was made in a journey started with New Game+
+On (`gFlagGameClear`). The other discs keep that word in the card's save file (`gflagSave` writes
+it before the story flags); these discs' game block has no word for it and their game never sets
+it, so the port's New Game screen is their only way into a second playthrough
+([SAVES.md](SAVES.md#the-seven-discs)). Continuing a save sets `gFlagGameClear` from its entry; a
+slot without an entry, or whose checksum differs, continues as a first journey. On those discs the
+title clears the flag, so a journey's New Game+ ends with it (`port/game/options.h`
+(`ico_new_game_plus_slot_saved`, `ico_new_game_plus_slot_loaded`); `port/ui/settings_newgame.h`
+(`ui__newgame_title`); [GAME_FEATURES.md](GAME_FEATURES.md#community-translations)). The keys
+follow `[mirror]` and `[players]`: the table is the choice's name (`new_game_plus`, as the New Game
+screen's row is called in the Settings log), one bool per slot like `[mirror]`'s, with the sum and
+the disc's prefix, and written beside `[players]` at the same save step.
+
+```toml
+[new_game_plus]
+ntsc_slot_1 = true
 ntsc_slot_1_sum = 4660
 ```
 

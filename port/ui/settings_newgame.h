@@ -44,6 +44,15 @@ int ui__newgame_customize_back(void);
 int ui__newgame_opt(int opt);
 int ui__newgame_value(int opt, int journey);
 void ui__newgame_step(int opt);
+/* the title belongs to no journey (ui_settings_title_mask, each title
+   tick): on the North American disc, the August 2001 preview and the June
+   2001 demo, whose game never sets gFlagGameClear and keeps it in no save
+   (New Game+ there is this screen's, kept per save slot by
+   port/game/options.h ico_new_game_plus_slot_*), a journey's flag is
+   cleared, so the screen starts Off and a Continue takes the save's own;
+   logged "newgame: the title: New Game+ off (<disc id>)".  The other discs
+   keep the game's own rule (op.c, layout_action.c): nothing here. */
+void ui__newgame_title(void);
 
 #ifdef __cplusplus
 }

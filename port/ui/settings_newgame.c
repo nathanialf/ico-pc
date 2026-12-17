@@ -318,3 +318,11 @@ void ui__newgame_step(int opt)
                 ico_difficulty_mode_name(ui__diff_draft_mode()));
     }
 }
+
+void ui__newgame_title(void)
+{
+    if (ICO_NTSCAUG6JUN26 && gFlagGameClear != 0) {
+        fprintf(stderr, "newgame: the title: New Game+ off (%s)\n", ico_region_cur()->disc_id);
+        gFlagGameClear = 0;
+    }
+}

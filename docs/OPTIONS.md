@@ -1090,7 +1090,8 @@ up your data** already does).
   shows her own script the first time. On the North American disc, the
   August 2001 preview and the June 2001 demo the game never shows her words
   in English and never keeps a note that you finished it, so there her
-  translated words show in a game started with **New Game+** turned On
+  translated words show in a journey started with **New Game+** turned On,
+  also when you save it and continue later
   ([Starting a New Game](#starting-a-new-game)); in any other game she speaks
   her own script, as on the disc.
 
@@ -1608,16 +1609,20 @@ Customize, whatever the difficulty.
   menus, on the save and memory card screens and on the screens after the
   ending, left and right on the stick and the D-pad move the way you press.
   It starts Off.
-- **New Game+** (under Customize) plays the second journey, the one the PS2
-  gives you after you finish the game. Yorda's words are translated, and the
-  ending and some items change. It starts On when you begin from a finished
-  game's save, and Off otherwise. You can change it either way. When you
-  begin from a finished game's save, Difficulty starts with that save's
-  rules. The North American disc, the August 2001 preview and the June 2001
-  demo never keep a note that you finished the game, so there New Game+
-  always starts Off; and since those discs never show Yorda's words in
-  English, only a translation by players shows them, in a game started with
-  New Game+ On ([Language](#language)).
+- **New Game+** (under Customize) plays a second journey. On the European,
+  Japanese, Korean and Asian discs it is the one the PS2 gives you after you
+  finish the game: Yorda's words are translated, and the ending and some
+  items change. It starts On when you begin from a finished game's save, and
+  Off otherwise. You can change it either way. When you begin from a
+  finished game's save, Difficulty starts with that save's rules. The North
+  American disc, the August 2001 preview and the June 2001 demo have no
+  second journey on the PS2 and never keep a note that you finished the
+  game, so there New Game+ always starts Off and this row is the only way
+  to play one. A New Game+ journey stays one when you save it and continue
+  later, even after closing the game, and a first journey's save continues
+  as a first journey. Since those discs never show Yorda's words in
+  English, only a translation by players shows them, in a New Game+
+  journey ([Language](#language)).
 
 Two things follow from that choice. If you turn New Game+ On before you
 have finished the game, the ending does not offer to save a finished game.

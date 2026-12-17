@@ -942,6 +942,11 @@ The count is kept with each save on those discs in `config.toml`'s `[players]` (
 it after the card's load, and `la_save_processing` writes it after the save, on those discs only
 (`ico2/common/src/layout_action.c`; `port/game/options.h` (`ico_players_slot_saved`,
 `ico_players_slot_loaded`)). A save without an entry, or with another sum, loads as one player.
+New Game+ (`gFlagGameClear`) is kept beside it the same way, in `[new_game_plus]`: the same
+three hooks set the flag from the slot's entry at a load (0 without one) and write it at a save
+(`ico_new_game_plus_slot_saved`, `ico_new_game_plus_slot_loaded`), and the title clears it on
+those discs (`ui__newgame_title`, from `ui_settings_title_mask`), as `op.c` and the title's Continue
+and New Game clear it on the others ([CONFIG.md](CONFIG.md#new_game_plus)).
 `actOpDemo01_ntsc` and `_aug6jun26` set one player at a new game, as the European arm does. Every
 disc's girl thread reports the count each frame, and a change is logged once: `options: Players
 <1|2> on <disc id> (Yorda on the second controller, port 1 | Yorda led by the game)`; the sidecar
@@ -1841,8 +1846,11 @@ whatever the key says. In force:
   spelling ("with here", "ressurected", "fullfilment"; read from the discs). Those discs' saves
   hold no cleared-game word (`gflagSave` writes `gFlag` alone there) and their ending has no
   ending save (`actEndLogoChk_ntscaug6jun26` changes stage straight away), so `gFlagGameClear` is
-  set there only by the New Game screen's New Game+ (`port/ui/settings_newgame.c`): Yorda's
-  translated words show in a game started with New Game+ on, her script otherwise. The scripts
+  set there only by the New Game screen's New Game+ (`port/ui/settings_newgame.c`), kept per save
+  slot in `config.toml`'s `[new_game_plus]` and set again when that save is continued (cleared at
+  the title and by a save of a first journey; [CONFIG.md](CONFIG.md#new_game_plus)): Yorda's
+  translated words show in a journey started with New Game+ on, before and after a save, her
+  script otherwise. The scripts
   ask for the same record numbers on every disc; the 2001 copies (`actConte09Jimaku_ntscaug6jun26`,
   the June 2001 demo's `_jun26` copies) differ from the European scenes in timing only, and the June
   2001 demo's `actConte12Jimaku_jun26` does not show record 109.
