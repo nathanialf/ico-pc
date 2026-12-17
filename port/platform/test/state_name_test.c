@@ -31,6 +31,10 @@
  *            the later build lacks, a code word no unit holds (pinned, its
  *            list entry: the reason, the section, the nearest symbol, where
  *            it was found), the list bounded by ICO_XB_LIST.
+ *   unwind   words in .eh_frame, .eh_frame_hdr and .gcc_except_table are
+ *            numbers: kept as plain points, the state resumes exactly; a
+ *            v0.12.5 record that listed such a word unnamed resumes too;
+ *            code and data words nothing names still refuse.
  *   hashed   a window longer than the record's pool holds: named by its
  *            length, hash and first bytes, found again; missing refused.
  *   format   a version 2 record (a text point of at most 24 bytes) loads
@@ -61,6 +65,11 @@ static const char *const kLayName[3] = {"android", "linux", "windows"};
 #define TEXT_BYTES 0x4000u
 #define GDATA_BYTES 0x400u
 #define GBSS_BYTES 0x800u
+/* Nb.unwind: .gcc_except_table, .eh_frame_hdr and .eh_frame between
+   .rodata and the code, as Android's library lays them out */
+#define UNW_LO 0x1700u
+#define UNW_HDR 0x1780u
+#define UNW_EH 0x1800u
 
 /* the literals (kLong longer than a version 2 text point's 24 bytes) */
 static const char kSleep[] = "SleepThread";
@@ -80,6 +89,7 @@ typedef struct Nb {
     uint64_t o_relro; /* two "t.c:kTab" and a private table, read-only once loaded */
     int relro_tweak;  /* the second kTab's contents changed */
     int no_long;
+    int unwind; /* the section lines end .rodata at UNW_LO: the unwinder's tables after it */
     uint64_t snap[GDATA_BYTES / 8];
     IcoSymTab *tab;
 } Nb;
@@ -227,7 +237,14 @@ static size_t nb_nm(const Nb *b, int sections, char *out, size_t size)
     LINE4(b->o_gbss + 0x10, 4, 'B', "stage_no");
     if (sections) {
         /* as tools/package_android.sh writes them from the section headers */
-        SECTION(HDR_BYTES, b->o_text - HDR_BYTES, "AMS", ".rodata");
+        if (b->unwind) {
+            SECTION(HDR_BYTES, UNW_LO - HDR_BYTES, "AMS", ".rodata");
+            SECTION(UNW_LO, UNW_HDR - UNW_LO, "A", ".gcc_except_table");
+            SECTION(UNW_HDR, UNW_EH - UNW_HDR, "A", ".eh_frame_hdr");
+            SECTION(UNW_EH, b->o_text - UNW_EH, "A", ".eh_frame");
+        } else {
+            SECTION(HDR_BYTES, b->o_text - HDR_BYTES, "AMS", ".rodata");
+        }
         SECTION(b->o_text, TEXT_BYTES, "AX", ".text");
         SECTION(0x8000, 0x800, "WA", ".data");
         SECTION(0x8800, 0x800, "WA", ".data.rel.ro");
@@ -571,6 +588,209 @@ static void test_refuse(void)
           "the load reads the bounded list: %u of %u", v.listed, v.left);
     ico_xb_verdict_free(&v);
     free(sec);
+    nb_free(&a);
+    nb_free(&b);
+}
+
+/* --- words in the unwinder's tables -------------------------------------------------- */
+
+/* a version 3 record as builds up to v0.12.5 wrote one whose words nothing
+   names lie in the image: no units, data or points, the n listed words
+   (each with its section's name and reason, found in "the game's bss") and
+   `left` counted */
+static size_t v3_unnamed_record(uint8_t *out, size_t cap, uint64_t layout, int arch,
+                                const uint64_t *word, const char *const *section,
+                                const unsigned *reason, unsigned n, unsigned left)
+{
+    static const char kWhere[] = "the game's bss";
+    size_t ns = 1u + sizeof kWhere, total;
+    uint32_t at_where = 1u, at_sec[4];
+    uint8_t *str;
+    unsigned i;
+
+    for (i = 0; i < n && i < 4u; i++) {
+        at_sec[i] = (uint32_t)ns;
+        ns += strlen(section[i]) + 1u;
+    }
+    total = 80u + (size_t)n * 40u + ns;
+    if (n > 4u || total > cap) {
+        return 0;
+    }
+    memset(out, 0, total);
+    put32le(out, ICO_XB_MAGIC);
+    put32le(out + 4, 3);
+    put32le(out + 8, ICO_XB_TABLE | ICO_XB_UNNAMED);
+    put32le(out + 12, ICO_CODE_HASH_RULES);
+    put32le(out + 16, (uint32_t)arch);
+    put32le(out + 36, (uint32_t)ns);
+    put64le(out + 40, layout);
+    put64le(out + 48, n > 0 ? word[0] : 0);
+    put32le(out + 56, n);
+    put32le(out + 60, left);
+    put32le(out + 68, n);
+    str = out + 80u + (size_t)n * 40u;
+    memcpy(str + at_where, kWhere, sizeof kWhere);
+    for (i = 0; i < n; i++) {
+        uint8_t *q = out + 80u + (size_t)i * 40u;
+
+        put64le(q, word[i]);
+        put64le(q + 8, 0x0000007400009398ull + 8u * i); /* where it was found */
+        put32le(q + 24, at_where);
+        put32le(q + 28, at_sec[i]);
+        put32le(q + 36, reason[i]);
+        memcpy(str + at_sec[i], section[i], strlen(section[i]) + 1u);
+    }
+    return total;
+}
+
+/* A word whose address lies in .eh_frame, .eh_frame_hdr or
+   .gcc_except_table is a number (a stage's name "proto" in the game's bss
+   was 0x6f746f7270, inside v0.12.5's .eh_frame on a phone): the save keeps
+   it as a plain point and the state carries over exactly, the word as it
+   was.  A record that left such words unnamed (v0.12.5's) carries over
+   too when its list names each one there.  A word in the code or in
+   writable data that nothing names still refuses, with the words it
+   always had. */
+static void test_unwind(void)
+{
+    Nb a, b;
+    IcoXbStats st;
+    IcoXbVerdict v;
+    uint64_t w[4], orig[4], missed = 0;
+    uint8_t rec[512];
+    void *sec;
+    size_t n = 0;
+    int k, i;
+
+    nb_make(&a, 0);
+    nb_make(&b, 1);
+    a.unwind = 1;
+    b.unwind = 1;
+    nb_fill(&a);
+    nb_fill(&b);
+    nb_parse(&a, LAY_ANDROID, 1);
+    nb_parse(&b, LAY_ANDROID, 1);
+    if (a.tab == NULL || b.tab == NULL) {
+        nb_free(&a);
+        nb_free(&b);
+        return;
+    }
+    CHECK(ico_xb_plain_section(".eh_frame") && ico_xb_plain_section(".eh_frame_hdr") &&
+              ico_xb_plain_section(".gcc_except_table") && !ico_xb_plain_section(".rodata") &&
+              !ico_xb_plain_section(".text") && !ico_xb_plain_section(".data") &&
+              !ico_xb_plain_section(".eh_frame.x") && !ico_xb_plain_section("") &&
+              !ico_xb_plain_section(NULL),
+          "the unwinder's tables by their exact names");
+
+    /* this build's save: three numbers in the three tables, a static */
+    w[0] = a.lo + UNW_EH + 0x10;
+    w[1] = a.lo + UNW_HDR + 4;
+    w[2] = a.lo + UNW_LO + 8;
+    w[3] = a.lo + a.o_data_b; /* b.c's s_count */
+    memcpy(orig, w, sizeof w);
+    sec = save_words(&a, LAY_ANDROID, w, 4, "the game's bss", &n, &st);
+    CHECK(sec != NULL && (st.flags & ICO_XB_UNNAMED) == 0 && st.left == 0 && st.plain == 3 &&
+              st.points == 0 && st.data == 1 &&
+              (st.first_plain == w[0] || st.first_plain == w[1] || st.first_plain == w[2]) &&
+              ico_xb_plain_section(st.plain_section),
+          "the save keeps the unwind tables' words as numbers (%u plain, first 0x%llx in %s; %u "
+          "left, %u points, %u data, flags %#x)",
+          st.plain, (unsigned long long)st.first_plain, st.plain_section, st.left, st.points,
+          st.data, st.flags);
+    k = sec != NULL ? check_words(sec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_OK && v.plain == 3 && v.points == 0 && ico_xb_plain_section(v.plain_section),
+          "the later build resumes it exactly: %d %s (%u plain, %u points)", k, v.why, v.plain,
+          v.points);
+    if (k == ICO_XB_OK) {
+        translate(&v, &a, &b, w, 4, &missed);
+        for (i = 0; i < 3; i++) {
+            CHECK(w[i] == orig[i], "the number %d kept as it was: 0x%llx, wanted 0x%llx", i,
+                  (unsigned long long)w[i], (unsigned long long)orig[i]);
+        }
+        CHECK(w[3] == b.lo + b.o_data_b, "the static translated: 0x%llx", (unsigned long long)w[3]);
+        CHECK(missed == 0, "words without a translation: %llu", (unsigned long long)missed);
+    }
+    ico_xb_verdict_free(&v);
+    free(sec);
+
+    /* beside a word in writable data that nothing names: still refused */
+    w[0] = a.lo + UNW_EH + 0x10;
+    w[1] = a.lo + 0x8400; /* .data, no symbol there */
+    sec = save_words(&a, LAY_ANDROID, w, 2, "the game's bss", &n, &st);
+    CHECK(sec != NULL && st.plain == 1 && st.left == 1 && st.listed == 1 &&
+              st.list[0].word == w[1] && st.list[0].reason == ICO_XB_WHY_DATA &&
+              strcmp(st.list[0].section, ".data") == 0,
+          "a data word nothing names stays unnamed (%u plain, %u left)", st.plain, st.left);
+    k = sec != NULL ? check_words(sec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_PINNED && v.by_unnamed && strstr(v.why, "no symbol names") != NULL,
+          "and refuses: %d %s", k, v.why);
+    ico_xb_verdict_free(&v);
+    free(sec);
+    /* a code word no unit holds: still refused */
+    w[0] = a.lo + a.o_text + 8;
+    sec = save_words(&a, LAY_ANDROID, w, 1, "the game's bss", &n, &st);
+    CHECK(sec != NULL && st.plain == 0 && st.left == 1 && st.list[0].reason == ICO_XB_WHY_CODE,
+          "a code word no unit holds stays unnamed (%u plain, %u left)", st.plain, st.left);
+    k = sec != NULL ? check_words(sec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_PINNED && v.by_unnamed, "and refuses: %d %s", k, v.why);
+    ico_xb_verdict_free(&v);
+    free(sec);
+
+    /* v0.12.5's record: the word left unnamed, listed in .eh_frame */
+    {
+        const uint64_t old = 0x0000007400001810ull; /* above judge(LAY_ANDROID) */
+        const uint64_t two[2] = {old, 0x0000007400008400ull};
+        static const char *const kEh[2] = {".eh_frame", ".eh_frame"};
+        static const char *const kEhData[2] = {".eh_frame", ".data"};
+        static const char *const kText[1] = {".text"};
+        static const unsigned kData[2] = {ICO_XB_WHY_DATA, ICO_XB_WHY_DATA};
+        static const unsigned kCode[1] = {ICO_XB_WHY_CODE};
+        const uint64_t lay = b.tab->layout_hash;
+        const int arch = b.tab->env.arch;
+        IcoStateXlate xl;
+        uint64_t to = 0;
+
+        n = v3_unnamed_record(rec, sizeof rec, lay, arch, two, kEh, kData, 1, 1);
+        k = n > 0 ? check_words(rec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+        CHECK(k == ICO_XB_OK && !v.by_unnamed && v.left == 1 && v.plain == 1 &&
+                  v.first_plain == old && strcmp(v.plain_section, ".eh_frame") == 0,
+              "v0.12.5's state with a number in .eh_frame resumes exactly: %d %s (%u plain)", k,
+              v.why, v.plain);
+        if (k == ICO_XB_OK) {
+            memset(&xl, 0, sizeof xl);
+            xl.span = v.span;
+            xl.n_span = v.n_span;
+            xl.point = v.point;
+            xl.n_point = v.n_point;
+            CHECK(ico_state_xlate(&xl, old, &to) && to == old, "the number kept as it was: 0x%llx",
+                  (unsigned long long)to);
+        }
+        ico_xb_verdict_free(&v);
+        /* one of them in writable data: refused as before */
+        n = v3_unnamed_record(rec, sizeof rec, lay, arch, two, kEhData, kData, 2, 2);
+        k = n > 0 ? check_words(rec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+        CHECK(k == ICO_XB_PINNED && v.by_unnamed && v.plain == 0 &&
+                  strcmp(v.why, "it holds a program address no symbol names (0x7400001810, 2 such "
+                                "words): the version that saved it left them unnamed") == 0,
+              "a word in .data beside it refuses: %d %s", k, v.why);
+        ico_xb_verdict_free(&v);
+        /* more counted than listed: refused */
+        n = v3_unnamed_record(rec, sizeof rec, lay, arch, two, kEh, kData, 1, 2);
+        k = n > 0 ? check_words(rec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+        CHECK(k == ICO_XB_PINNED && v.by_unnamed, "a word the list does not show refuses: %d %s", k,
+              v.why);
+        ico_xb_verdict_free(&v);
+        /* in the code, or in .eh_frame for a code reason: refused */
+        n = v3_unnamed_record(rec, sizeof rec, lay, arch, two, kText, kCode, 1, 1);
+        k = n > 0 ? check_words(rec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+        CHECK(k == ICO_XB_PINNED && v.by_unnamed, "a code word refuses: %d %s", k, v.why);
+        ico_xb_verdict_free(&v);
+        n = v3_unnamed_record(rec, sizeof rec, lay, arch, two, kEh, kCode, 1, 1);
+        k = n > 0 ? check_words(rec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
+        CHECK(k == ICO_XB_PINNED && v.by_unnamed, "a code reason in .eh_frame refuses: %d %s", k,
+              v.why);
+        ico_xb_verdict_free(&v);
+    }
     nb_free(&a);
     nb_free(&b);
 }
@@ -3895,6 +4115,7 @@ int main(void)
     test_carry(LAY_LINUX);
     test_carry(LAY_WINDOWS);
     test_refuse();
+    test_unwind();
     test_hashed();
     test_format();
     test_layout();

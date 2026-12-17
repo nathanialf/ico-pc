@@ -1250,6 +1250,19 @@ record's image start; `ico_xb_check`):
   by Android's library holds the text words its loader-flag ranges left unnamed (every one did:
   the game's initialised tables hold over two hundred pointers to literals), so it stays refused
   with this reason and no list.
+- In the unwind and exception tables (`.eh_frame`, `.eh_frame_hdr`, `.gcc_except_table`, exact
+  section names, `ico_xb_plain_section`), at any base: a number. Only the unwinder reads these
+  tables, from its own frames during an unwind, and no thread is paused inside one at a save, so no
+  word the save scans points there. The save keeps such a word as a plain point (kind 4, its
+  section's name in the point) and a load keeps it as the number it is. A phone's state held one:
+  a stage's key `proto` in `stageData` (in the game's bss, `stageData+0xB60`, a record's `key`
+  field) read as the word `0x6f746f7270`, inside `.eh_frame` of the library mapped at
+  `0x6f73342000`. A record made before the plain points left such a word unnamed and its save
+  said it loads only into its build; a load reads such a record as kept numbers when its list
+  holds every unnamed word, each with the section the saving build's symbol file gave it among
+  these three and the reason `in writable data` or `in read-only data`. Any other unnamed word, or
+  more than the list's 16, still refuses as above. A build made before the plain points refuses a
+  record that holds one (`a point of another kind`) and continues the state from its checkpoint.
 
 What the first case leaves: a number that happens to land on named code or data is read as an
 address (translated when that function or variable moved, or a refusal when the function a word
@@ -1585,6 +1598,8 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: slot N can carry over to a later version that keeps U functions (P with a thread inside), D data symbols (M of a repeated name, by their contents), K start-up values and texts (R of them read-only data found by its bytes, T texts), B blocks and the game's data layout (W program words, X of them naming nothing and kept as numbers, first 0x..; G page words of the threads, A ADRPs making them; code from <the symbol file's sections\|the loader's segments>; record <bytes> bytes in <ms> ms)`, or `state: slot N loads only into this build: <why> (W program words, B blocks; X naming nothing, first 0x..)` | after each `saved` line: the `syms` record ([Across versions](#across-versions)) |
 | `state: slot N saved: word I of X named by nothing: 0x.., <reason>; section <name\|none named>, <symbol\|no symbol>+0x..; found in <the block B\|the arena\|the game's data\|the game's bss\|the model tables\|the scheduler's table\|fiber slot S's control page\|fiber slot S's stack\|a place not recorded> at 0x..` | after a `loads only into this build` line for words nothing names: the first 16 |
 | `state: slot N refused: word I of X named by nothing: ...` (the same words) | a load refused for words nothing names, from a version 3 state's list, before the `refused` line |
+| `state: slot N: W words lie in the program's unwind tables, where no pointer aims (first 0x.., in <section>): numbers, kept as they are` | after a save's carry-over line when the record holds plain points |
+| `state: slot N: W words lay in the saving build's unwind tables, where no pointer aims (first 0x.., in <section>): numbers, kept as they are` | a load of another build's state that kept such words (its plain points, or an older record's listed words) |
 | `state: symbols: N functions, M data symbols, K game data items (layout <hash>) from <file> in T ms, S KB; the code 0x..-0x.. from <its code sections\|the loader's segments (it names no code section)> (C sections)`, or `state: symbols: none (<file>: <why>); a state saved here loads only into this build, and no other build's state loads here` | once, at the first save, load or listing that needs the table |
 | `state: slot N was saved by version <v>, this is <v>: everything it points into is unchanged here, so it is translated (U functions, D data symbols, K start-up values and texts, S spans, P points; L dead-frame words without one; X words naming nothing kept as numbers, first 0x..)` and, after the `loaded` line, `state: slot N from version <commit>: M program words in dead stack frames had no translation and were left as they were (first 0x..); 0 in live memory` | a load of another build's state |
 | `state: slot N: P pointers into merged constants found again by their whole constant; G variables grown at their end since it was saved, their old bytes where they were (<first>: <name> (<old> -> <new> bytes), or none); W variables found by the name the symbol file's was lines give them here; L texts found again by their whole literal (the saving build's merged strings)` | a load of another build's state that used any of these rules |

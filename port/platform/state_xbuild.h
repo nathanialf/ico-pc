@@ -164,6 +164,9 @@
  * Above that (Android's library at a randomised 64-bit base) no float
  * next to a small integer reaches the image, so such a word is an address
  * the table does not name and the state is refused, pinned to its build.
+ * A word in a section of the unwinder's tables (ico_xb_plain_section) is
+ * not counted here: no pointer aims there, so the record keeps it as the
+ * number it is (a plain point) and a load leaves it as it is.
  * A state is pinned to its
  * build by more references than the bounds (ICO_XB_OVERFLOW), a saving
  * build without a symbol file (no ICO_XB_TABLE) and a program image below
@@ -178,7 +181,10 @@
  * each), data (48; 40 in a version 1 record, without the input section),
  * points (48; 64 in version 3, a window's length, offset, hash, pool place
  * and nearest symbol, and since rules 3 where the save found the word: its
- * region's name at 44 and its address at 56, zeros before) and blocks (40) records, in version 3 the list of
+ * region's name at 44 and its address at 56, zeros before; from v0.12.6 a
+ * plain point, kind 4, holds the word, its section's name at 40 and where
+ * it was found: a build before v0.12.6 refuses the record for a point of
+ * another kind) and blocks (40) records, in version 3 the list of
  * words nothing names (40 each), then the names, and in version 3 the pool
  * of the windows' bytes.  The header's word at 60 counts the words nothing
  * names (0 in a record from before it was counted).  Versions 1 and 2 are
@@ -251,6 +257,20 @@ typedef struct IcoXbUnnamed {
 
 /* the reason's words for a log line */
 const char *ico_xb_why_text(unsigned reason);
+
+/* 1 when a section of this name holds only the unwinder's tables
+   (.eh_frame, .eh_frame_hdr, .gcc_except_table): the compiler's call frame
+   and exception data, which no C pointer of the game or the port aims into
+   (only the unwinder reads them, from its own frames, during an unwind; no
+   thread is paused inside one at a save).  A word that lies there is a
+   number whose bytes happen to fall in the image's range: the text "proto"
+   of a stage's name in the game's bss was 0x6f746f7270, in .eh_frame of
+   the Android library mapped at 0x6f73342000 (v0.12.5).  The save keeps
+   such a word as the number it is (a plain point, state_xbuild.c
+   XP_PLAIN) and a load leaves it as it is; a record that left such words
+   unnamed (up to v0.12.5) is read the same way when its list names each
+   one in such a section (ico_xb_check). */
+int ico_xb_plain_section(const char *name);
 
 /* The image as the symbol table places it: [text_lo, text_hi) narrowed to
    the table's code range (state_syms.h) when the file names its code
@@ -339,6 +359,11 @@ typedef struct IcoXbStats {
     /* of the windows: whole pieces of a merged constant pool (XW_PIECE in
        state_xbuild.c; the symbol file's "pool" lines) */
     unsigned pieces;
+    /* words in the unwinder's tables kept as numbers (ico_xb_plain_section),
+       the first of them and its section */
+    unsigned plain;
+    uint64_t first_plain;
+    char plain_section[32];
 } IcoXbStats;
 
 /* The section's bytes (malloc'd, *n long) and what it holds.  0, or -1
@@ -536,8 +561,15 @@ typedef struct IcoXbVerdict {
        first of them */
     unsigned left;
     uint64_t first_left;
-    unsigned version;     /* the record's */
-    int by_unnamed;       /* refused (ICO_XB_PINNED) for the words nothing names */
+    unsigned version; /* the record's */
+    int by_unnamed;   /* refused (ICO_XB_PINNED) for the words nothing names */
+    /* words in the saving build's unwinder tables (ico_xb_plain_section),
+       kept as the numbers they are: the record's plain points and, in a
+       record that left them unnamed, its listed words; the first of them
+       and its section */
+    unsigned plain;
+    uint64_t first_plain;
+    char plain_section[32];
     unsigned windows;     /* the points that were windows */
     unsigned data_masked; /* the data matched by ordinal and contents */
     unsigned pages;       /* page words translated by their producers */
