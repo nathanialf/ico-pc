@@ -501,7 +501,9 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   two port calls stubbed): with no words the record's two strips as before, with words one packet in
   `display_texture`'s state and colour around the text call and no strip, the semaphores and the
   display time alike, nothing in photo mode, with subtitles off or without the picture; the Japanese
-  and Korean discs' shared arm asks too, the other discs' own arms never (`jimaku_text`).
+  and Korean discs' shared arm asks too, and the North American, 2001 preview and Asian discs' own
+  arms ask at the same point: the words in place of the strips, their strips when the answer is
+  NULL, nothing asked with subtitles off (`jimaku_text`).
 - `kanban_boot_test.c`: the boot's card check and signs (`kanbanBoot.c`) for a first and a later
   boot (`kanban_boot`); with `jpn` or `kor`, the Japanese program's check (`kanbanBootMcCheck_jpn`,
   which the Korean disc runs too): no language or video step, no read of the card's system file,
