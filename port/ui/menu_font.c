@@ -1577,11 +1577,16 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
                    rgba, glow, &cls, col)) {
         return;
     }
-    /* an item is a European sheet's word: its geometry per those languages */
+    /* the ink is the sheet language's (the Japanese, Korean and Chinese
+       sheets' too, as the port's rows over them: one style for the light
+       pages); an item is a European sheet's word: its geometry per those
+       languages (another disc's item holds its table's lettering in all
+       five) */
+    const int inkLang = lang >= 0 && lang < UI_LANG_SHEET_COUNT ? lang : UI_LANG_EN;
     lang = lang >= 0 && lang < UI_LANG_PAL_COUNT ? lang : UI_LANG_EN;
     const int textLang = (int)ui_menu_words_language(lang);
     if (cls != MF_PLAIN) {
-        styleLight(lang);
+        styleLight(inkLang);
     }
     freeIdleWhite(); /* no game row has the white lettering */
     /* the European table's index, or another disc's item's number past
@@ -1595,7 +1600,7 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
         itemFallback(it, lang, textLang, box, uv, col, glow);
         return;
     }
-    const uint32_t tex = pageTex(s->cls, s->page, lang);
+    const uint32_t tex = pageTex(s->cls, s->page, inkLang);
     if (!tex) {
         return;
     }
