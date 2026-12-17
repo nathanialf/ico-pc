@@ -14,3 +14,4 @@
 - In Options, the hint under a row of a long page (such as Language on the European disc) no longer covers the Back row.
 - In Options, long values (such as Auto (PlayStation) in Russian) fit between their arrows.
 - With a translation on the European disc, the tails and accents of some menu words (such as НЕМЕЦКИЙ, Старый мост and Caixa D'Água) are no longer cut off.
+- On Windows, some crashes closed the game with no message and nothing in the log about where they happened. They now show the error box and write the crash report to the log, so they can be found and fixed.
