@@ -112,8 +112,9 @@ int ui__menu_strip_raster(const struct UiMenuTextItem *it, int lang, uint8_t *ou
 /* Tests: the em (texels) the last item strip was lettered at, after the
    fitting (ui__menu_strip_raster, or a strip drawn). */
 float ui__menu_strip_em(void);
-/* Tests: the rows in which the last item strip's ink crossed the strip's
-   edge (a stroke the edge cuts), after the fitting; -1 when not measured
+/* Tests: the lines in which the last item strip's ink crossed the strip's
+   edges (a stroke an edge cuts: the rows at the left or right plus the
+   columns at the top or bottom), after the fitting; -1 when not measured
    (only a community translation's word that is not the sheet's own is) */
 int ui__menu_strip_cut(void);
 /* the coverage (0..255) a texel past a strip's edge needs to be a letter's

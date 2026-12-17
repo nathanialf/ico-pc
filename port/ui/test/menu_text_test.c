@@ -494,12 +494,14 @@ static void testDiscTables(void)
 }
 
 /* the translation's words in item it's strip (lettering column lang):
-   whole (no stroke past the strip's edge, which would cut it: rasterItem
-   measures it on a padded strip) and no smaller than the 60 % of the item's
-   em rasterItem allows, nor than 60 % of refEm (the European item's: a
-   disc's row is not set smaller than the European disc's); 1 if so.  A
-   word that is the sheet's own (digits, names the translation keeps) is
-   lettered as the disc letters it, not measured: 1 */
+   whole (no stroke past any edge of the strip, the area the row draws: at
+   the left or right, or at the top or bottom, as a descender under a row
+   moved down; rasterItem measures it on a strip padded on every side) and
+   no smaller than the 60 % of the item's em rasterItem allows, nor than
+   60 % of refEm (the European item's: a disc's row is not set smaller than
+   the European disc's); 1 if so.  A word that is the sheet's own (digits,
+   names the translation keeps) is lettered as the disc letters it, not
+   measured: 1 */
 static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int tr, float refEm)
 {
     const size_t n = (size_t)it->w * (size_t)it->h;
@@ -522,8 +524,8 @@ static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int t
         return 1;
     }
     CHECK(r == 0 && ink > 0, "%s: \"%s\" not lettered", where, word);
-    CHECK(cut == 0, "%s: \"%s\" cut at the strip's edge (%d rows of the %d-texel strip)", where,
-          word, cut, it->w);
+    CHECK(cut == 0, "%s: \"%s\" cut at the strip's edges (%d rows and columns, the strip %d x %d)",
+          where, word, cut, it->w, it->h);
     const float floorEm = 0.6f * (it->em[lang] > refEm ? it->em[lang] : refEm) - 1e-3f;
     CHECK(em >= floorEm, "%s: \"%s\" at em %.2f, under 60 %% of %.2f (the European %.2f)", where,
           word, em, it->em[lang], refEm);

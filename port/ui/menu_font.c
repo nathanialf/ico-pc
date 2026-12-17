@@ -524,26 +524,46 @@ static void embolden(uint8_t *cov, int w, int h, int scale, float bx, float by)
    community translation is in force: strings.h ui_menu_words_language).
    The strip itemStrip caches, also the comparison test's reference
    (ui__menu_strip_raster). */
-/* the rows of a padded strip (pw x h, the strip's own columns from pad)
-   whose ink outside the strip is a stroke (coverage at least
-   UI_MENU_EDGE_INK): a letter the strip's edge cuts; a fainter texel there
-   is the smoothing's fringe or the weight's */
-static int inkPast(const uint8_t *pcov, int pw, int h, int pad)
+/* A padded strip (pw x ph, the strip's own texels from pad on every
+   side): the strokes (coverage at least UI_MENU_EDGE_INK) outside the
+   strip, a letter the strip's edge cuts (a fainter texel there is the
+   smoothing's fringe or the weight's).  Returns the rows with a stroke
+   left or right of the strip plus the columns with one above or below it;
+   *top and *bottom are the first and last rows with a stroke anywhere (-1
+   for none). */
+static int inkPast(const uint8_t *pcov, int pw, int ph, int pad, int *top, int *bottom)
 {
-    int rows = 0;
-    for (int y = 0; y < h; y++) {
+    int lines = 0;
+    *top = *bottom = -1;
+    for (int y = 0; y < ph; y++) {
         const uint8_t *r = pcov + (size_t)y * (size_t)pw;
-        int past = 0;
-        for (int x = 0; x < pad && !past; x++) {
-            past = r[x] >= UI_MENU_EDGE_INK || r[pw - 1 - x] >= UI_MENU_EDGE_INK;
+        int past = 0, any = 0;
+        for (int x = 0; x < pw; x++) {
+            if (r[x] >= UI_MENU_EDGE_INK) {
+                any = 1;
+                past |= x < pad || x >= pw - pad;
+            }
         }
-        rows += past;
+        lines += past && y >= pad && y < ph - pad;
+        if (any) {
+            *top = *top < 0 ? y : *top;
+            *bottom = y;
+        }
     }
-    return rows;
+    for (int x = pad; x < pw - pad; x++) {
+        int past = 0;
+        for (int y = 0; y < ph && !past; y++) {
+            past = (y < pad || y >= ph - pad) &&
+                   pcov[(size_t)y * (size_t)pw + (size_t)x] >= UI_MENU_EDGE_INK;
+        }
+        lines += past;
+    }
+    return lines;
 }
 
-/* the em of the last item rasterItem set and the rows its ink crossed the
-   strip's edge in (-1: not measured, a disc's own word) */
+/* the em of the last item rasterItem set and the lines (rows and columns)
+   its ink crossed the strip's edges in (-1: not measured, a disc's own
+   word) */
 static float s_lastItemEm;
 static int s_lastItemCut = -1;
 
@@ -563,15 +583,18 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
        rectangles, the anchor is the fit's centre).  The advances' side
        bearings at the line's ends are not ink.  A community translation's
        word that is not the sheet's own (the sheet's digits and names are
-       drawn as they were) is lettered into a strip padded on both sides:
-       where that guess (or the weight) leaves a stroke past the strip's
-       edge, which would cut it, the lines are set 3 % smaller again, down
-       to the same 60 % */
+       drawn as they were) is lettered into a strip padded on every side:
+       where a stroke lands above or below the strip (a descender under a
+       low row) the lines move up or down into the strip's free rows; where
+       one is still past an edge, which would cut it, the lines are set 3 %
+       smaller again, down to the same 60 % */
     const int own =
         (UiLang)lang < UI_LANG_COUNT && strcmp(str, ui_str_in((UiLang)lang, (UiStrId)it->str)) == 0;
     const int measure = textLang >= UI_LANG_COMMUNITY_FIRST && !own;
-    const int pad = measure ? ((int)ceilf(0.3f * em0) + 2) * scale : 0, pw = w + 2 * pad;
-    uint8_t *pcov = measure ? calloc((size_t)pw * (size_t)hgt, 1) : NULL;
+    const int pad = measure ? ((int)ceilf(0.3f * em0) + 2) * scale : 0;
+    const int pw = w + 2 * pad, ph = hgt + 2 * pad;
+    uint8_t *pcov = measure ? calloc((size_t)pw * (size_t)ph, 1) : NULL;
+    float lift = 0.0f; /* the lines moved down (y units, negative up) */
     s_lastItemCut = -1;
     for (int tries = 0;; tries++) {
         float e = em, widths[MF_LINES], widest = 0.0f;
@@ -592,9 +615,10 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
         float cap = 0.0f;
         ui__sheet_v_metrics(e, NULL, NULL, NULL, &cap);
         uint8_t *dst = pcov ? pcov : cov;
-        const int dw = pcov ? pw : w;
+        const int dw = pcov ? pw : w, dh = pcov ? ph : hgt;
+        const float off = (float)(pad / (scale > 0 ? scale : 1));
         if (pcov && tries > 0) {
-            memset(pcov, 0, (size_t)pw * (size_t)hgt);
+            memset(pcov, 0, (size_t)pw * (size_t)ph);
         }
         for (int i = 0; i < n; i++) {
             float pen = ax;
@@ -607,18 +631,34 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
             pen = pen > hi ? hi : pen;
             pen = pen < lo ? lo : pen;
             const float base = it->y[lang] + (float)i * it->pitch + cap * 0.5f;
-            ui__sheet_raster_line(dst, dw, hgt, dw, e, wx, track, pen + (float)(pad / scale), base,
+            ui__sheet_raster_line(dst, dw, dh, dw, e, wx, track, pen + off, base + off + lift,
                                   start[i], len[i], scale);
         }
-        embolden(dst, dw, hgt, scale, s_boldX, s_boldY);
+        embolden(dst, dw, dh, scale, s_boldX, s_boldY);
         s_lastItemEm = e;
         if (!pcov) {
             return;
         }
-        s_lastItemCut = inkPast(pcov, pw, hgt, pad);
+        int top = -1, bottom = -1;
+        s_lastItemCut = inkPast(pcov, pw, ph, pad, &top, &bottom);
+        /* a stroke under the strip with free rows above the ink (or over
+           it with free rows below): the lines move by the overrun, at most
+           by the free rows, then are measured again at the same size */
+        const int under = bottom - (pad + hgt - 1), over = pad - top;
+        int move = 0;
+        if (top >= 0 && under > 0 && top > pad) {
+            move = -(under < top - pad ? under : top - pad);
+        } else if (top >= 0 && over > 0 && bottom < pad + hgt - 1) {
+            move = over < pad + hgt - 1 - bottom ? over : pad + hgt - 1 - bottom;
+        }
+        if (s_lastItemCut > 0 && move != 0 && tries < 16) {
+            lift += (float)move / (float)scale;
+            continue;
+        }
         if (s_lastItemCut == 0 || !(e > minEm) || tries >= 16) {
             for (int y = 0; y < hgt; y++) {
-                memcpy(cov + (size_t)y * (size_t)w, pcov + (size_t)y * (size_t)pw + pad, (size_t)w);
+                memcpy(cov + (size_t)y * (size_t)w, pcov + (size_t)(y + pad) * (size_t)pw + pad,
+                       (size_t)w);
             }
             free(pcov);
             return;
