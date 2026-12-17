@@ -1,0 +1,17 @@
+# tools/state_legacy_table.py build --record 3 from ico-pc-v0.12.5-android.apk
+commit v0.12.4-122-g0a361dc7f6
+platform android-arm64
+kind release
+record 3
+apk ico-pc-v0.12.5-android.apk
+apk_sha256 57b3331355872a0311655c27a76c4a119ef72097a1236ac70b31427910f57a56
+hash_rules 3
+hash_verify_rules 2
+hashes 19554
+strings 20dca0 144dc6
+file carry.z 19735 1053b8a45034c516beec511c81a4766a41ede67fd242dab253436db03dfe6ecf
+file hashes.z 213825 493d32499aa786e1b6af941b0d1dc55a8364b69862d7a1c77ca1f1d0f1409846
+file ro.z 49374 73ff25f40c665168645f54bfd369b668d253b349df1d534ff9d21a0258273214
+file rohold.z 60284 860ca9ff78b025912c76b4f6628d1f57aebaa50ffbb016def6b4cb03353b6acc
+file syms.gzip 250000 cc679ac25a0e7b17eec8a94cc2759428472e41ab8d536df7921f429f7c708c8a
+file syms.gzip.1 127979 f29b1339f5997a622c8f15c780cf2bac86d646f5a14e49c24e5e808c82606aa8
