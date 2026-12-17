@@ -1584,9 +1584,9 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
         styleLight(lang);
     }
     freeIdleWhite(); /* no game row has the white lettering */
-    const int item = it >= ui_menu_text_items && it < ui_menu_text_items + ui_menu_text_item_count
-                         ? (int)(it - ui_menu_text_items)
-                         : -2;
+    /* the European table's index, or another disc's item's number past
+       them (menu_text.h ui_menu_text_index) */
+    const int item = ui_menu_text_index(it);
     const MfStrip *s = itemStrip(it, item, lang, textLang, cls, mfScale());
     if (!s) {
         if (!glow) {

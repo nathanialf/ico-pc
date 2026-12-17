@@ -15,7 +15,9 @@
  *         texel rectangles and heights (IcoGlyphRow) are the table's; the
  *         tables' sizes are the region's counts; and no row of the disc's
  *         tables is drawn from the menu text table (the European sheets'
- *         words): the disc's menu words keep their own texels.
+ *         words), with or without a community translation in force: these
+ *         discs have no table of their own yet (menu_text.h), their menu
+ *         words keep their own texels.
  *   look  with the disc image: the sheets decoded through the disc's packs
  *         (menu_sheets.c, as menu_look_test does on the European disc):
  *         each glyph's rectangle (its ink and the box of it), the light
@@ -47,12 +49,22 @@
  *         x4; OUT_DIR/index.txt the sheets, the rows (sheet, rectangle,
  *         word), the strings and what has no partner.
  *
+ *   rows  the USA disc's and the 2001 discs' own menu text tables
+ *         (menu_text_discs.c) over the disc's texProperty: each table row
+ *         inside the disc's rows with the table's texel rectangle; no row
+ *         drawn from the European words without a community translation,
+ *         with one (pt-br here) exactly the table's rows, each as its
+ *         item, lettered in the English sheets' look.
+ *
  *   menu_region_test text SLUG BASE_ELF
+ *   menu_region_test rows SLUG BASE_ELF
  *   menu_region_test look SLUG BASE_ELF DISC_IMAGE
  *   menu_region_test dump SLUG BASE_ELF DISC_IMAGE OUT_DIR [BASE_ELF_PAL]
  *
  * SLUG is "jpn", "kor" or "cn" (ctests menu_text_jpn, menu_look_jpn,
- * menu_text_kor, menu_look_kor, menu_text_cn, menu_look_cn).  Exit 0, 1 on a failure, 77 without the ELF (or, for look
+ * menu_text_kor, menu_look_kor, menu_text_cn, menu_look_cn); for rows
+ * "ntsc", "aug6" or "jun26" (ctests menu_text_ntsc, menu_text_aug6,
+ * menu_text_jun26).  Exit 0, 1 on a failure, 77 without the ELF (or, for look
  * and dump, the disc).
  */
 #include <math.h>
@@ -225,15 +237,90 @@ static void testText(void)
               e->dispH, k->disp_h);
     }
 
-    /* the menu text table is the European sheets': no row of this disc */
-    CHECK(!ui_menu_text_applies(), "the menu text table applies to the %s disc", r->slug);
+    /* no menu text table for this disc (menu_text.h): no row of it is
+       drawn from the European words, with or without a community
+       translation in force */
+    CHECK(ui_menu_text_disc() == NULL, "the %s disc has a menu text table", r->slug);
+    for (int pass = 0; pass < 2; pass++) {
+        ui_set_menu_words_language(pass ? (int)UI_LANG_PT_BR : -1);
+        CHECK(!ui_menu_text_applies(), "the menu text table applies to the %s disc (%s)", r->slug,
+              pass ? "a translation in force" : "none");
+        int drawn = 0;
+        for (int i = 0; i < r->property_count; i++) {
+            drawn += ui_menu_text_item_of(&texProperty[i]) != NULL;
+        }
+        CHECK(drawn == 0, "%d rows of the disc would be drawn from the European words (%s)", drawn,
+              pass ? "a translation in force" : "none");
+    }
+    ui_set_menu_words_language(-1);
+    printf("menu_text_%s: %d layouts, %d rows; the region's layouts, rows and glyphs checked\n",
+           r->slug, r->layout_count, r->property_count);
+}
+
+/* rows: the running disc's own menu text table (menu_text_discs.c, the USA
+   disc's and the 2001 discs') against the disc's texProperty: every row
+   inside the table and with the table's rectangle; with no community
+   translation in force no row drawn from it, with one every table row
+   (and no other) drawn as its item, in the English sheets' look */
+static void testRows(void)
+{
+    const IcoRegionInfo *r = ico_region_cur();
+    const UiMenuTextDisc *d = ui_menu_text_disc();
+    CHECK(d != NULL, "the %s disc has a menu text table", r->slug);
+    if (d == NULL) {
+        return;
+    }
+    CHECK(rowsOf(texProperty) == r->property_count, "texProperty: %d rows, the region %d",
+          rowsOf(texProperty), r->property_count);
+    CHECK(d->lettering == UI_LANG_EN, "lettered as %d (the English sheets, %d)", d->lettering,
+          UI_LANG_EN);
+    for (int k = 0; k < d->count; k++) {
+        const UiMenuTextDiscRow *t = &d->rows[k];
+        CHECK(t->row >= 0 && t->row < r->property_count, "table row %d: %d inside %d rows", k,
+              t->row, r->property_count);
+        if (t->row < 0 || t->row >= r->property_count) {
+            continue;
+        }
+        const LtProperty *e = &texProperty[t->row];
+        CHECK(e->texU == t->u && e->texV == t->v && e->texW == t->w && e->texH == t->h &&
+                  t->w > 0 && t->h > 0,
+              "row %d: the disc's rectangle %d,%d %dx%d, the table's %d,%d %dx%d", t->row,
+              (int)e->texU, (int)e->texV, (int)e->texW, (int)e->texH, t->u, t->v, t->w, t->h);
+    }
+
+    ui_set_menu_words_language(-1);
     int drawn = 0;
     for (int i = 0; i < r->property_count; i++) {
         drawn += ui_menu_text_item_of(&texProperty[i]) != NULL;
     }
-    CHECK(drawn == 0, "%d rows of the disc would be drawn from the European words", drawn);
-    printf("menu_text_%s: %d layouts, %d rows; the region's layouts, rows and glyphs checked\n",
-           r->slug, r->layout_count, r->property_count);
+    CHECK(!ui_menu_text_applies() && drawn == 0,
+          "no translation in force: %d rows drawn from the table (none)", drawn);
+
+    ui_set_menu_words_language(UI_LANG_PT_BR);
+    CHECK(ui_menu_text_applies(), "a translation in force: the table applies");
+    CHECK(ui_menu_text_lettering() == UI_LANG_EN, "lettered as %d", ui_menu_text_lettering());
+    drawn = 0;
+    for (int i = 0; i < r->property_count; i++) {
+        const UiMenuTextItem *it = ui_menu_text_item_of(&texProperty[i]);
+        if (it == NULL) {
+            continue;
+        }
+        drawn++;
+        int k = 0;
+        while (k < d->count && d->rows[k].row != i) {
+            k++;
+        }
+        CHECK(k < d->count && it->str == ui_menu_text_items[d->rows[k].item].str,
+              "row %d drawn as string %d, the table's item %d", i, it->str,
+              k < d->count ? d->rows[k].item : -1);
+        CHECK(ui_menu_text_index(it) >= ui_menu_text_item_count,
+              "row %d: its strip number %d past the European items", i, ui_menu_text_index(it));
+    }
+    CHECK(drawn == d->count, "a translation in force: %d rows drawn, the table's %d", drawn,
+          d->count);
+    ui_set_menu_words_language(-1);
+    printf("menu_text_%s: %d of %d rows from the menu text table, their rectangles the disc's\n",
+           r->slug, d->count, r->property_count);
 }
 
 /* The measures over one rectangle of a sheet, as menu_look_test's survey
@@ -1564,9 +1651,11 @@ int main(int argc, char **argv)
 {
     /* menu_region_test MODE SLUG ELF [DISC [OUT_DIR [PAL_ELF]]] */
     const int isDump = argc > 1 && strcmp(argv[1], "dump") == 0;
-    if (argc < 4 || (strcmp(argv[1], "text") != 0 && strcmp(argv[1], "look") != 0 && !isDump) ||
+    const int isRows = argc > 1 && strcmp(argv[1], "rows") == 0;
+    if (argc < 4 ||
+        (strcmp(argv[1], "text") != 0 && strcmp(argv[1], "look") != 0 && !isDump && !isRows) ||
         (isDump && argc < 6)) {
-        fprintf(stderr, "usage: menu_region_test text|look SLUG BASE_ELF [DISC_IMAGE]\n"
+        fprintf(stderr, "usage: menu_region_test text|look|rows SLUG BASE_ELF [DISC_IMAGE]\n"
                         "       menu_region_test dump SLUG BASE_ELF DISC_IMAGE OUT_DIR "
                         "[BASE_ELF_PAL]\n");
         return 2;
@@ -1580,7 +1669,8 @@ int main(int argc, char **argv)
         }
     }
     if (s_set == NULL || strcmp(slug, "pal") == 0) {
-        fprintf(stderr, "menu_region_test: no region %s (jpn, kor or cn)\n", slug);
+        fprintf(stderr, "menu_region_test: no region %s (jpn, kor, cn; rows: ntsc, aug6, jun26)\n",
+                slug);
         return 2;
     }
     if (isDump && argc > 6) {
@@ -1623,6 +1713,8 @@ int main(int argc, char **argv)
     ui__font_prefer_chinese(ico_region_cur()->ui_lang_default == UI_LANG_ZH);
     if (strcmp(argv[1], "text") == 0) {
         testText();
+    } else if (isRows) {
+        testRows();
     } else if (isDump) {
         IcoVfs *vfs = ico_vfs_mount(&ico_vfs_iso9660, discPath);
         if (!vfs) {

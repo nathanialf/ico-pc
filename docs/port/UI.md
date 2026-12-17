@@ -39,6 +39,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/font.h`, `font.c` | Arimo, then Noto Sans JP, then Noto Sans KR, then Noto Sans TC (first of the three while the language is Chinese), through stb_truetype: atlases, measuring, plain text, the presentation overlay mode, the sheet rasteriser |
 | `port/ui/menu_font.h`, `menu_font.c` | the menus' text in the look of the game's menu sheets: strip pages, inks, rims |
 | `port/ui/menu_text.h`, `menu_text.c` | the table of the game's menu words, measured from the PAL sheets |
+| `port/ui/menu_text_discs.c` | the USA disc's and the 2001 discs' rows of those words (`tools/menu_text_rows.py`) |
 | `port/ui/ui_internal.h` | font.c's and menu_font.c's internals shared with `ui_host.c` and the tests |
 | `port/ui/embed_font.cmake` | a font file as a C array at build time; the subsets' code points |
 | `port/ui/pad_glyphs.h`, `pad_glyphs.c`, `pad_glyphs.cmake` | the button pictures of other controllers: the SVG files embedded, read, rasterised and cached ([Button pictures](#button-pictures)) |
@@ -778,8 +779,9 @@ two differ so the five sheets' own strips stay byte for byte, and its draw key i
 words it draws (`port/ui/menu_font.c` (`rasterItem`, `itemStrip`, `ui_menu_word_draw`); cobra838's
 fix on PR 180). `ui_menu_words_language` gives the words' language over any sheet language while
 one is set; which discs' sheets get the words at all is `port/ui/menu_text.c`'s
-(`ui_menu_text_applies`: today the European disc's table alone, so the other discs' sheets keep
-their own lettering). With no translation in force a disc language keeps the sheets' own words
+(`ui_menu_text_applies`: the European disc's table, and the USA disc's and the 2001 discs' own
+tables while a translation is in force ([The game's own menu words](#the-games-own-menu-words));
+the Japanese, Korean and Asian discs have no table yet and keep their own lettering). With no translation in force a disc language keeps the sheets' own words
 whatever the Menu language. The log names each change: `settings: the game's menu words in <lang> (...)`.
 Ctests `subtitles_ru`, `subtitles_ru_cobra838` (`testMenuWordsApart`: Language his Russian, Menu
 language English or German), `subtitles_pt_br` (each with a run per other disc,
@@ -1032,10 +1034,42 @@ string and where the lettering sits, per language, as the five PAL sheets letter
 anchor, the first line's capital middle, the line pitch, the width against the menus'
 (`wx`), the extra letter spacing (`track`) and the rim, fitted item by item to each sheet
 (`port/ui/menu_text.h` (`UiMenuTextItem`); `port/ui/menu_text.c`, header comment). The rows list
-every `texProperty` row that draws each rectangle. The table applies to the European disc only
-(`ui_menu_text_applies`): on the Japanese disc every menu word keeps its own texels, and only the
-port's own rows over those sheets are drawn in the sheet look, in `kSheetInk[UI_SHEET_JA]`
-(`menu_text_jpn` checks no Japanese row is drawn from the table). A row whose texel rectangle differs from the
+every `texProperty` row that draws each rectangle. The table is the European disc's
+(`ui_menu_text_applies`); on the Japanese, Korean and Asian discs every menu word keeps its own
+texels, and only the port's own rows over those sheets are drawn in the sheet look, in
+`kSheetInk[UI_SHEET_JA]` (`menu_text_jpn`, `menu_text_kor`, `menu_text_cn` check no row of those
+discs is drawn from the table, with or without a translation in force).
+
+The USA disc, the August 2001 preview and the June 2001 demo draw the same screens from English
+sheets of their own (other rows, other rectangles, another face, some words different: Load for
+Continue, Key Config for Button Configuration, Exit for Back). Each has a table of its own,
+`port/ui/menu_text_discs.c` (`UiMenuTextDisc`, `UiMenuTextDiscRow`): for each of its rows the
+European item it shows, the disc's texel rectangle, and `dx`, `dy`, how far the item's English
+lettering moves so its ink sits where the disc's does (the left, centre or right edge by the
+item's alignment, the ink's vertical middle). These tables apply only while a community translation
+is in force (`ui_menu_words_in_force`, `port/ui/strings.h`): without one the discs' own English
+texels stay. `ui_menu_text_item_of` then gives a copy of the European item in the disc's rectangle,
+its English geometry in all five languages' entries, so `ui_menu_word_draw` letters the
+translation in the European English sheets' look (`ui_menu_text_lettering`: the table's
+`lettering`, `UI_LANG_EN`; the discs' own ink is not measured, as for the port's rows,
+`port/core/region_ntsc.c`). A sentence the USA disc splits over two sprites (the memory card
+prompts, the Brightness hint, the boot's free space prompt) is lettered once in a strip both
+sprites share (`sx`, `sy`, `sw`, `sh`), each sprite showing its part. `ui_menu_text_index` gives
+those items strip numbers of their own for `menu_font.c`'s cache.
+
+The rows come from the discs: `tools/menu_text_rows.py` (`python3 -I`, a disc folder such as
+`baserom/`; "skipped: no disc" without one) lists a disc's rows and sheets (`rows`, `sheets`),
+proposes pairs with the European rows through the layouts of the same procedure (`propose`),
+writes a table with pictures of each pair to check by eye (`table`), and compares the committed
+tables with the discs (`check`). Each pair was checked by eye. Left out: the European items those
+discs have no screen for (the language and 50/60 Hz screens, Film effect and its values 0 to 4,
+Hold type, A and B, Players, 1 and 2), the rows with no European words (Please wait, the copyright
+lines, "This file will be loaded. Is this okay?", the save preview's place names the European
+sheets leave blank), the boxed SLOT 1 and SLOT 2 of the file screens (the box is in the sprite),
+and on the June 2001 demo the free space prompts, whose sheets ask for 400KB where the European
+words (and the translations) say 360KB. The next tables (the Japanese, Korean and Asian discs) are
+added to `ui_menu_text_discs` the same way, with `lettering` `UI_LANG_EN` (the European English
+look, not the discs' kana, hangul or Chinese geometry). A row whose texel rectangle differs from the
 measured one (tables that are not the PAL ones) keeps its texture; artwork, logos, the copyright,
 button glyphs, arrows, the shoulder labels and the subtitles are not in the table and keep their
 texels (`ui_menu_text_item_of`). `ui_menu_word_draw` draws a row's words where its sprite would be,
@@ -2550,7 +2584,15 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   run makes too: the boot's layout to the scene layout, the title's switch only once that layout
   has faded in, `lt_host_boot_settled`).
 - `menu_text` (`test/menu_text_test.c`): the menu text table against the boot ELF's rows, every
-  string drawable, the hook through the real `layout_texture.c`.
+  string drawable, the hook through the real `layout_texture.c`; the USA disc's and the 2001
+  discs' tables without a disc (`testDiscTables`: rows inside the disc's count, once, sorted,
+  rectangles and strips sane, every European item reached or on the disc's absent list; with each
+  disc selected no row drawn without a translation, with one each row its item moved by `dx`,
+  `dy`, a strip number of its own).
+- `menu_text_ntsc`, `menu_text_aug6`, `menu_text_jun26` (`test/menu_region_test.c rows <slug>`):
+  over the disc's boot ELF's tables (`ICO_BASE_ELF_NTSC`, `ICO_BASE_ELF_AUG6`,
+  `ICO_BASE_ELF_JUN26`), each table row's rectangle the disc's; no row drawn from the table
+  without a translation, with one exactly the table's rows. 77 without the ELF.
 - `menu_look` (`test/menu_look_test.c`, `test/menu_sheets.c`): the menus' strips against the
   player's sheets through the sheet shader's CPU reference; the sheets' survey is its record, and
   it pins the port's look (the outline's grey 100, the falloff tables, the eight levels, the solid
@@ -2565,7 +2607,8 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
 - `menu_text_jpn`, `menu_look_jpn`, `menu_text_kor`, `menu_look_kor`, `menu_text_cn`,
   `menu_look_cn` (`test/menu_region_test.c` with a slug, and `test/menu_sheets.c`): over the disc's
   boot ELF's tables (`ICO_BASE_ELF_JPN`, `ICO_BASE_ELF_KOR`, `ICO_BASE_ELF_CN`), the region's layouts by their procedures, the title, pause and memory card
-  rows, the glyph rows' rectangles and heights, no row drawn from the menu text table; with the
+  rows, the glyph rows' rectangles and heights, no row drawn from the menu text table (with or
+  without a translation in force); with the
   disc's image (`ICO_DISC_IMAGE_JPN`, `ICO_DISC_IMAGE_KOR`, `ICO_DISC_IMAGE_CN`) each glyph
   rectangle's ink, the pause and title words' fill and rim, `kSheetInk[UI_SHEET_JA]`,
   `kSheetInk[UI_SHEET_KO]` or `kSheetInk[UI_SHEET_ZH]` held to

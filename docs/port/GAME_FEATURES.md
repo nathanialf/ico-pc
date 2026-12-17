@@ -1805,7 +1805,9 @@ on a disc whose game has a language of its own (the European disc) while that la
 other disc, leaves the disc's own pictures, whatever the key says. In force:
 
 - the port's text follows it while the Menu language is Auto (`ui_settings_resolve_language`);
-- the game's own menu words (the European disc's menu text table, [UI.md](UI.md#the-games-own-menu-words))
+- the game's own menu words (the European disc's menu text table, and the USA disc's and the 2001
+  discs' own tables, [UI.md](UI.md#the-games-own-menu-words); the Japanese, Korean and Asian discs
+  keep their sheets' words)
   are the Menu language's `UI_STR_MT_*` strings (the translation's on Auto), laid out with the
   English sheet's geometry, so New Game, Continue and the save tiles' words agree with the port's
   rows beside them (PR 180, cobra838's fix; `port/ui/settings.c` (`ui_settings_apply_language`),
@@ -1830,7 +1832,9 @@ other disc, leaves the disc's own pictures, whatever the key says. In force:
 
 What stays in English under a translation: the pictures the menu text table leaves out (the
 "Sony Computer Entertainment Europe Presents" plate and the copyright line, the logos, the
-LANGUAGE and TV headers, the 50/60 Hz notes: [UI.md](UI.md#the-games-own-menu-words)), the language
+LANGUAGE and TV headers, the 50/60 Hz notes; on the USA disc and the 2001 discs also the boxed
+SLOT 1 and SLOT 2, "This file will be loaded", the save preview's place names the European sheets
+leave blank, and on the June 2001 demo the 400KB prompts: [UI.md](UI.md#the-games-own-menu-words)), the language
 versions of the title and ending logo animations (`ico2/script/src/e3.c` (`actE3TitleFrameChk`),
 `ico2/script/src/end.c` (`actEndLogoChk`) pick by `NonLinearCameraMove`), and the staff roll, whose
 bitmap font has ASCII only ([The credits](#the-credits)).
