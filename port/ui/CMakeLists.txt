@@ -86,7 +86,7 @@ set(_ui_string_srcs strings.c strings_en.c strings_fr.c strings_de.c strings_it.
                     strings_ru_cobra838.c strings_pt_br.c)
 
 # the button pictures of other controllers and the two full-pull pictures
-# (pad_glyphs.c over the 89 SVG files pad_glyphs.cmake embeds:
+# (pad_glyphs.c over the 114 SVG files pad_glyphs.cmake embeds:
 # _ui_pad_glyph_data)
 include("${CMAKE_CURRENT_SOURCE_DIR}/pad_glyphs.cmake")
 
@@ -229,9 +229,9 @@ endif()
 ico_ui_library(ico_ui_cpu OFF)
 ico_ui_settings(ico_ui_cpu)
 ico_include_dirs(common _ico_ui_settings_incs)
-# ico_settings_test(<name> <main.c>): a settings test program over the shared
-# fixture (settings_fixture.c) and sources, and its ctest <name> without the
-# _test suffix
+# ico_settings_test(<name> <main.c> [PAL_ONLY]): a settings test program over
+# the shared fixture (settings_fixture.c) and sources, and its ctest <name>
+# without the _test suffix (with PAL_ONLY, not its other discs' runs)
 function(ico_settings_test name main_c)
     add_executable(${name} ${main_c} test/settings_fixture.c
         $<TARGET_OBJECTS:ico_ui_cpu>
@@ -251,15 +251,22 @@ function(ico_settings_test name main_c)
     if(ICO_RUN_TESTS)
         string(REGEX REPLACE "_test$" "" _test "${name}")
         add_test(NAME ${_test} COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}")
-        # the Japanese and the Korean disc's runs (the fixture's tables at
-        # that disc's numbers, from its region row)
-        add_test(NAME ${_test}_jpn COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" jpn)
-        add_test(NAME ${_test}_kor COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" kor)
-        # and the Asian disc's (the Korean program on the Japanese records)
-        add_test(NAME ${_test}_cn COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" cn)
+        if(NOT "PAL_ONLY" IN_LIST ARGN)
+            # the Japanese and the Korean disc's runs (the fixture's tables at
+            # that disc's numbers, from its region row)
+            add_test(NAME ${_test}_jpn COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" jpn)
+            add_test(NAME ${_test}_kor COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" kor)
+            # and the Asian disc's (the Korean program on the Japanese records)
+            add_test(NAME ${_test}_cn COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" cn)
+        endif()
     endif()
 endfunction()
 ico_settings_test(settings_test test/settings_test.c)
+# settings_pads_test: Controls > Button pictures (settings_pads.c): Auto from
+# the last pad, the sets chosen by hand, the row's values and key, a set not
+# complete skipped; the European disc only (it ran there alone inside
+# settings_test before)
+ico_settings_test(settings_pads_test test/settings_pads_test.c PAL_ONLY)
 
 # settings_extras_test: the Extras and Characters pages and the pages that
 # hide the title's logo

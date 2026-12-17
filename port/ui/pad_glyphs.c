@@ -59,7 +59,7 @@
  * had (pad_glyphs_test holds every set piece's texels to their hashes).
  *
  * What is drawn is the piece's ink, not its viewBox (pad_glyphs.h): the
- * files place their letters differently in boxes of three sizes, so each
+ * files place their letters differently in boxes of several sizes, so each
  * piece's ink box is measured once from the outline (pgInk) and every
  * raster, cell and aspect is that box at the set's lettering height
  * (pgRefs).
@@ -100,11 +100,14 @@
 PG_FACES(xbox)
 PG_SHOULDERS(xbox)
 PG_STICKS(xbox)
+PG_SVG(xbox, select)
 PG_FACES(nintendo)
 PG_SHOULDERS(nintendo)
 PG_STICKS(nintendo)
+PG_SVG(nintendo, select)
 PG_FACES(wii_classic)
 PG_SHOULDERS(wii_classic)
+PG_SVG(wii_classic, select)
 PG_FACES(gamecube)
 PG_SVG(gamecube, r1)
 PG_SVG(gamecube, l2)
@@ -127,8 +130,17 @@ PG_SVG(psp_vita, r1)
 PG_FACES(wii_remote)
 PG_SVG(wii_remote, l1)
 PG_SVG(wii_remote, l2)
+PG_SVG(wii_remote, select)
 PG_FACES(wii_classic_pro)
 PG_SHOULDERS(wii_classic_pro)
+PG_SVG(wii_classic_pro, select)
+PG_FACES(n64)
+PG_SHOULDERS(n64)
+PG_SVG(n64, select)
+PG_FACES(xbox_one)
+PG_SHOULDERS(xbox_one)
+PG_STICKS(xbox_one)
+PG_SVG(xbox_one, select)
 
 typedef struct PgSource {
     const unsigned char *data;
@@ -144,16 +156,21 @@ typedef struct PgSource {
 #define PG_AT_SHOULDERS(set)                                                                       \
     [4] = PG_REF(set, l1), [5] = PG_REF(set, r1), [6] = PG_REF(set, l2), [7] = PG_REF(set, r2)
 #define PG_AT_STICKS(set) [8] = PG_REF(set, l3), [9] = PG_REF(set, r3)
+#define PG_AT_SELECT(set) [10] = PG_REF(set, select)
 
 #define PG_SETS (ICO_PAD_GLYPHS_COUNT - 1) /* the styles with files: Xbox .. */
 
 static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
-    [ICO_PAD_GLYPHS_XBOX - 1] = {PG_AT_FACES(xbox), PG_AT_SHOULDERS(xbox), PG_AT_STICKS(xbox)},
+    /* Back on Select */
+    [ICO_PAD_GLYPHS_XBOX - 1] = {PG_AT_FACES(xbox), PG_AT_SHOULDERS(xbox), PG_AT_STICKS(xbox),
+                                 PG_AT_SELECT(xbox)},
+    /* Minus on Select (the Nintendo and Wii sets' one file) */
     [ICO_PAD_GLYPHS_NINTENDO - 1] = {PG_AT_FACES(nintendo), PG_AT_SHOULDERS(nintendo),
-                                     PG_AT_STICKS(nintendo)},
+                                     PG_AT_STICKS(nintendo), PG_AT_SELECT(nintendo)},
     /* L1 and R1 the pressed L and R: that controller's analog-digital
        triggers press its shoulder buttons at the end of their pull */
-    [ICO_PAD_GLYPHS_WII_CLASSIC - 1] = {PG_AT_FACES(wii_classic), PG_AT_SHOULDERS(wii_classic)},
+    [ICO_PAD_GLYPHS_WII_CLASSIC - 1] = {PG_AT_FACES(wii_classic), PG_AT_SHOULDERS(wii_classic),
+                                        PG_AT_SELECT(wii_classic)},
     /* no left shoulder button, no stick buttons */
     [ICO_PAD_GLYPHS_GAMECUBE - 1] = {PG_AT_FACES(gamecube), [5] = PG_REF(gamecube, r1),
                                      [6] = PG_REF(gamecube, l2), [7] = PG_REF(gamecube, r2)},
@@ -165,24 +182,32 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
     /* C and Z on L1 and R1, the L and R triggers on L2 and R2, D on Select;
        no stick buttons */
     [ICO_PAD_GLYPHS_DREAMCAST - 1] = {PG_AT_FACES(dreamcast), PG_AT_SHOULDERS(dreamcast),
-                                      [10] = PG_REF(dreamcast, select)},
+                                      PG_AT_SELECT(dreamcast)},
     [ICO_PAD_GLYPHS_FIRST_XBOX - 1] = {PG_AT_FACES(first_xbox), PG_AT_SHOULDERS(first_xbox),
                                        PG_AT_STICKS(first_xbox)},
     /* the shoulders alone: the faces are the disc's own pictures */
     [ICO_PAD_GLYPHS_PSP_VITA - 1] = {[4] = PG_REF(psp_vita, l1), [5] = PG_REF(psp_vita, r1)},
-    /* A, B, 1, 2 and the Nunchuk's C and Z */
+    /* A, B, 1, 2 and the Nunchuk's C and Z; Minus on Select */
     [ICO_PAD_GLYPHS_WII_REMOTE - 1] = {PG_AT_FACES(wii_remote), [4] = PG_REF(wii_remote, l1),
-                                       [6] = PG_REF(wii_remote, l2)},
+                                       [6] = PG_REF(wii_remote, l2), PG_AT_SELECT(wii_remote)},
     /* all-digital shoulders: the plain L and R on L1 and R1 */
     [ICO_PAD_GLYPHS_WII_CLASSIC_PRO - 1] = {PG_AT_FACES(wii_classic_pro),
-                                            PG_AT_SHOULDERS(wii_classic_pro)},
+                                            PG_AT_SHOULDERS(wii_classic_pro),
+                                            PG_AT_SELECT(wii_classic_pro)},
+    /* A, B, C-Down and C-Left on the faces, Z and R on L1 and R1, C-Up
+       and C-Right on L2 and R2, L on Select (R and L the Nintendo set's
+       files); no stick buttons */
+    [ICO_PAD_GLYPHS_N64 - 1] = {PG_AT_FACES(n64), PG_AT_SHOULDERS(n64), PG_AT_SELECT(n64)},
+    /* the Xbox set's files, View on Select */
+    [ICO_PAD_GLYPHS_XBOX_ONE - 1] = {PG_AT_FACES(xbox_one), PG_AT_SHOULDERS(xbox_one),
+                                     PG_AT_STICKS(xbox_one), PG_AT_SELECT(xbox_one)},
 };
 
 /* each set's directory under port/assets/buttons (pad_glyphs.cmake
    _ui_pad_glyph_sets, the same order) and each style's name */
 static const char *const kSetDir[PG_SETS] = {
-    "xbox",      "nintendo",   "wii_classic", "gamecube",   "joycon",         "ouya",
-    "dreamcast", "first_xbox", "psp_vita",    "wii_remote", "wii_classic_pro"};
+    "xbox",       "nintendo", "wii_classic", "gamecube",        "joycon", "ouya",    "dreamcast",
+    "first_xbox", "psp_vita", "wii_remote",  "wii_classic_pro", "n64",    "xbox_one"};
 static const char *const kPieceName[PAD_GLYPHS_PIECES] = {
     "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3", "select"};
 static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
@@ -196,7 +221,9 @@ static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
                                                              "First Xbox",
                                                              "PSP/Vita",
                                                              "Wii Remote + Nunchuk",
-                                                             "Wii Classic Controller Pro"};
+                                                             "Wii Classic Controller Pro",
+                                                             "Nintendo 64",
+                                                             "Xbox One / Series"};
 _Static_assert(sizeof(kSetDir) / sizeof(kSetDir[0]) == PG_SETS &&
                    sizeof(kStyleName) / sizeof(kStyleName[0]) == ICO_PAD_GLYPHS_COUNT &&
                    sizeof(s_embedded) / sizeof(s_embedded[0]) == PG_SETS,
@@ -2398,8 +2425,13 @@ static float groupFit(int style, int glyph, float w, float h, float d)
     if (!over && pgMissing(style - 1, glyph)) {
         return 0.0f; /* a button the set has no file for */
     }
-    const int first = over ? glyph : glyph < 4 ? 0 : glyph < 8 ? 4 : 8;
-    const int count = over ? 1 : first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
+    /* the faces, the shoulders, the stick presses, Select alone (pad_glyphs.h) */
+    const int first = over                        ? glyph
+                      : glyph < 4                 ? 0
+                      : glyph < 8                 ? 4
+                      : glyph < PAD_GLYPHS_SELECT ? 8
+                                                  : PAD_GLYPHS_SELECT;
+    const int count = over || first == PAD_GLYPHS_SELECT ? 1 : first < 8 ? 4 : 2;
     float L = -1.0f;
     for (int g = first; g < first + count; g++) {
         if (!over && pgMissing(style - 1, g)) {

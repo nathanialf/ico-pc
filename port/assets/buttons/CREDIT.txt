@@ -8,12 +8,12 @@ contribution. The files are the contributor's SVG files, unchanged, renamed
 by the PlayStation 2 button whose place each one takes:
 
   xbox/         cross A, circle B, square X, triangle Y,
-                l1 LB, r1 RB, l2 LT, r2 RT, l3 LS, r3 RS
+                l1 LB, r1 RB, l2 LT, r2 RT, l3 LS, r3 RS, select Back
   nintendo/     cross B, circle A, square Y, triangle X,
-                l1 L, r1 R, l2 ZL, r2 ZR, l3 LS, r3 RS
+                l1 L, r1 R, l2 ZL, r2 ZR, l3 LS, r3 RS, select Minus
   wii_classic/  cross b, circle a, square y, triangle x,
                 l1 pressed L, r1 pressed R (the same files as stages/
-                l_full and r_full), l2 Zl, r2 Zr
+                l_full and r_full), l2 Zl, r2 Zr, select Minus
                 (no l3 or r3: that controller has no stick buttons)
 
 The LS and RS pictures (l3.svg, r3.svg, the same two files in xbox/ and
@@ -29,7 +29,7 @@ shoulder buttons are all digital.
 
 From the same issue (December 2026), sets for more controllers, each with
 the files its controller has a picture for; a button a set has no file
-for shows the PlayStation picture (the word, for L3 and R3):
+for shows the PlayStation picture (the word, for L3, R3 and Select):
 
   gamecube/     cross A, circle X, square B, triangle Y,
                 r1 Z, l2 L, r2 R (L and R the Nintendo set's l1 and r1
@@ -47,15 +47,31 @@ for shows the PlayStation picture (the word, for L3 and R3):
                 (the Xbox set's files)
   psp_vita/     l1 L, r1 R
   wii_remote/   a Wii Remote with a Nunchuk: cross A, circle B, square 1,
-                triangle 2, l1 C, l2 Z (the Nunchuk's)
+                triangle 2, l1 C, l2 Z (the Nunchuk's), select Minus
   wii_classic_pro/
                 the Wii Classic Controller Pro: cross b, circle a, square y,
                 triangle x, l1 L, r1 R, l2 Zl, r2 Zr (the Wii Classic
-                Controller's files with the plain L and R)
+                Controller's files with the plain L and R), select Minus
 
 The Ouya's shoulders and sticks, the Dreamcast's C, Z, L, R and D and the
 two Wii Classic Controller sets' shoulders follow the contributor's
 corrections of 12 December 2026 in the same issue.
+
+The Select pictures follow the contributor's files of 14 December 2026 in
+the same issue: the Minus (one file, "Wii / Wii Classic Controller (Pro) /
+Wii U / Nintendo Switch Minus") as select in nintendo/, wii_classic/,
+wii_classic_pro/ and wii_remote/; the Xbox 360 Back as select in xbox/;
+the Xbox One and Series View as select in xbox_one/ below. The Nintendo 64
+set follows the contributor's files and layout of 17 December 2026 in the
+same issue:
+
+  n64/          the Nintendo 64 controller: cross A, circle C-Down,
+                square B, triangle C-Left, l1 Z, r1 R, l2 C-Up,
+                r2 C-Right, select L (R and L the Nintendo set's r1 and
+                l1 files)
+                (no l3 or r3: that controller has no stick buttons)
+  xbox_one/     the Xbox One and Series controllers: the Xbox set's files
+                (cross A .. r3 RS), select View
 
   stages/       l_full, r_full: the pictures of a trigger pulled all the
                 way (L2 and R2 at their full-pull stage), on any controller
@@ -64,7 +80,8 @@ Drawn by MesaBlack for ICO PC and contributed in
 https://github.com/nathanialf/ico-pc/issues/236 (December 2026). The
 files are the contributor's SVG files, unchanged.
 
-The pictures are letters and plain shapes. Xbox, Nintendo, Nintendo Switch, Wii,
-Wii U, GameCube, Joy-Con, Wii Remote, Nunchuk, Ouya, Dreamcast, PSP and
-PlayStation Vita are trademarks of their owners; ICO PC is not affiliated
-with or endorsed by them.
+The pictures are letters and plain shapes. Xbox, Xbox 360, Xbox One, Xbox
+Series X|S, Nintendo, Nintendo 64, Nintendo Switch, Wii, Wii U, GameCube,
+Joy-Con, Wii Remote, Nunchuk, Ouya, Dreamcast, PSP and PlayStation Vita
+are trademarks of their owners; ICO PC is not affiliated with or endorsed
+by them.

@@ -42,7 +42,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/ui_internal.h` | font.c's and menu_font.c's internals shared with `ui_host.c` and the tests |
 | `port/ui/embed_font.cmake` | a font file as a C array at build time; the subsets' code points |
 | `port/ui/pad_glyphs.h`, `pad_glyphs.c`, `pad_glyphs.cmake` | the button pictures of other controllers: the SVG files embedded, read, rasterised and cached ([Button pictures](#button-pictures)) |
-| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (eleven sets, each the buttons its controller has a picture for: Xbox, Nintendo, Ouya and First Xbox ten, Dreamcast nine (with Select), the Wii Classic Controller and Pro eight, the others two to seven) and their credit |
+| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (thirteen sets, each the buttons its controller has a picture for: Xbox, Nintendo and Xbox One / Series eleven, Ouya and First Xbox ten, Dreamcast, Nintendo 64 and the Wii Classic Controller and Pro nine, the others two to seven) and their credit |
 | `port/assets/fonts/Arimo-Regular.ttf`, `OFL.txt` | the font and its licence |
 | `port/assets/fonts/NotoSansJP-Regular-subset.ttf`, `NotoSansJP-OFL.txt` | the second font (the characters Arimo lacks) and its licence |
 | `tools/subset_font_arimo.py` | makes and checks Arimo's subset |
@@ -1059,21 +1059,26 @@ picture for:
 
 | Set (`IcoPadGlyphStyle`, config word) | Files |
 |---|---|
-| Xbox (`xbox`) | all ten (L3 and R3 the LS and RS letters) |
-| Nintendo (`nintendo`) | all ten (the same LS and RS files) |
-| Wii Classic Controller (`wii_classic`) | the eight, no stick buttons (L1 and R1 the pressed L and R, the same files as `stages/l_full.svg` and `r_full.svg`: that controller's L and R are analog triggers whose click at the end of the pull is the shoulder button, as the GameCube's; L2 and R2 the lower-case Zl and Zr) |
+| Xbox (`xbox`) | all eleven (L3 and R3 the LS and RS letters, Select the Xbox 360 Back) |
+| Nintendo (`nintendo`) | all eleven (the same LS and RS files, Select the Minus) |
+| Wii Classic Controller (`wii_classic`) | the eight and Select (the Minus), no stick buttons (L1 and R1 the pressed L and R, the same files as `stages/l_full.svg` and `r_full.svg`: that controller's L and R are analog triggers whose click at the end of the pull is the shoulder button, as the GameCube's; L2 and R2 the lower-case Zl and Zr) |
 | GameCube (`gamecube`) | the faces (A south, X east, B west, Y north), R1 the Z, L2 and R2 the Nintendo L and R letters |
 | Sideways Joy-Con (`joycon`) | the faces (four dots, the place's dot lit), L1 SL, R1 SR, L3 the stick button |
 | Ouya (`ouya`) | the faces (O south, A east, U west, Y north); L1 .. R3 the Xbox set's LB, RB, LT, RT, LS and RS files (the same layout) |
 | Dreamcast (`dreamcast`) | the faces (A south, B east, X west, Y north), L1 C, R1 Z, L2 and R2 the L and R letters (the Nintendo set's L1 and R1 files), Select D; no stick buttons |
 | First Xbox (`first_xbox`) | all ten: the Xbox faces, L1 White, R1 Black, the Xbox LT, RT, LS and RS |
 | PSP/Vita (`psp_vita`) | L1 and R1 (the shoulder L and R) |
-| Wii Remote + Nunchuk (`wii_remote`) | the faces (A south, B east, 1 west, 2 north), L1 the Nunchuk C, L2 the Nunchuk Z |
-| Wii Classic Controller Pro (`wii_classic_pro`) | the eight, no stick buttons: the Wii Classic Controller's files with the plain L and R on L1 and R1 (its shoulders are all digital); SDL reports both controllers alike, so this set is chosen by hand |
+| Wii Remote + Nunchuk (`wii_remote`) | the faces (A south, B east, 1 west, 2 north), L1 the Nunchuk C, L2 the Nunchuk Z, Select the Minus |
+| Wii Classic Controller Pro (`wii_classic_pro`) | the eight and Select (the Minus), no stick buttons: the Wii Classic Controller's files with the plain L and R on L1 and R1 (its shoulders are all digital); SDL reports both controllers alike, so this set is chosen by hand |
+| Nintendo 64 (`n64`) | the eight and Select, no stick buttons: A south, C-Down east, B west, C-Left north, L1 Z, R1 R, L2 C-Up, R2 C-Right, Select L (R and L the Nintendo set's R1 and L1 files); chosen by hand (SDL has no Nintendo 64 gamepad type) |
+| Xbox One / Series (`xbox_one`) | all eleven: the Xbox set's ten files, Select the View; chosen by hand (Auto shows the Xbox set for every Xbox pad) |
 
 The places follow SDL's gamepad positions for that controller, corrected by the contributor
 on 12 December 2026 (issue 187: the Wii Classic Controller's pressed L and R and the Pro set, the
-Dreamcast's C, Z, L, R and D, the Ouya's Xbox layout). A button a set has no file for
+Dreamcast's C, Z, L, R and D, the Ouya's Xbox layout); the Select pictures (the Minus, the Xbox
+Back and View) are the contributor's of 14 December 2026, the Nintendo 64 set and its layout of
+17 December 2026. The sideways Joy-Con set has no Select file: it serves the right Joy-Con too,
+which has no Minus. A button a set has no file for
 shows what the PlayStation set shows there: the disc's picture for the eight (the PSP/Vita faces,
 the GameCube's L1), the word for L3, R3 and Select; `tools/check_button_pictures_allow.txt` gives
 each missing file's reason. The stick presses are
@@ -1081,8 +1086,9 @@ pieces 8 and 9 (`PAD_GLYPHS_L3`, `PAD_GLYPHS_R3`) and Select piece 10 (`PAD_GLYP
 `PAD_GLYPHS_PIECES` 11), after the eight
 `PAD_GLYPHS_REQUIRED` ones that share `LtExtGlyph`'s numbers; the disc has no picture for them,
 so the PlayStation set keeps the words, and `layout_ext.c` maps only the eight (its 8 and 9 are
-the menu arrows). The three share the atlas's third row and one group fit; only the Dreamcast set
-has a Select file. `pad_glyphs_has(glyph)` says whether the set in force has a picture, and is 0
+the menu arrows). The three share the atlas's third row; the stick presses share one group fit
+and Select has its own (`groupFit`: the Back and View are about four times as wide as tall, and
+in the stick presses' group they would draw the Xbox LS and RS at under half their size). `pad_glyphs_has(glyph)` says whether the set in force has a picture, and is 0
 for a piece `pad_glyphs_set_absent` marks: `settings_pads.c` marks L1 and R1 while Auto shows the
 Sideways Joy-Con set for a single Joy-Con whose SDL mapping has no left and right shoulder buttons
 (`ICO_PAD_KIND_JOYCON_NO_SHOULDERS`, `pad_kind.c ico_pad_kind_of_sdl`: SDL 3.4.18's mapping for a
@@ -1269,7 +1275,7 @@ never be in force: `pad_glyphs_set_style` sets PlayStation instead (one line per
 `pad_glyphs_active` checks completeness again at every call. The start-up line names each set:
 
 ```
-ui: button pictures: Xbox complete without select, Nintendo complete without select, Wii Classic Controller complete without l3 r3 select, GameCube complete without l1 l3 r3 select, Sideways Joy-Con complete without l2 r2 r3 select, Ouya complete without select, Dreamcast complete without l3 r3, First Xbox complete without select, PSP/Vita complete without cross circle square triangle l2 r2 l3 r3 select, Wii Remote + Nunchuk complete without r1 r2 l3 r3 select, Wii Classic Controller Pro complete without l3 r3 select; PlayStation: the disc's own
+ui: button pictures: Xbox complete, Nintendo complete, Wii Classic Controller complete without l3 r3, GameCube complete without l1 l3 r3 select, Sideways Joy-Con complete without l2 r2 r3 select, Ouya complete without select, Dreamcast complete without l3 r3, First Xbox complete without select, PSP/Vita complete without cross circle square triangle l2 r2 l3 r3 select, Wii Remote + Nunchuk complete without r1 r2 l3 r3, Wii Classic Controller Pro complete without l3 r3, Nintendo 64 complete without l3 r3, Xbox One / Series complete; PlayStation: the disc's own
 ```
 
 (`without` lists the buttons the set has no file for; a refused stick press adds `(l3 refused)`),
@@ -1317,7 +1323,8 @@ Hold type, on the title and the pause menu, every disc and platform; note
   every call (cheap; it lets another set's atlases go): the chosen set, or under Auto the kind of
   the controller pressed last (Xbox, Nintendo, GameCube, Sideways Joy-Con for a single Joy-Con,
   else PlayStation; keyboard, mouse and touch give PlayStation; Wii Classic, Ouya, Dreamcast,
-  First Xbox, PSP/Vita, Wii Remote + Nunchuk and Wii Classic Controller Pro only by hand). `port/ui/ui_host.c` calls it from `ui_host_vsync`, at the
+  First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64 and Xbox One
+  / Series only by hand). `port/ui/ui_host.c` calls it from `ui_host_vsync`, at the
   frame's quiescent point after the pump read the pads and before the next step draws the menus and
   prompts and the next present draws the photo and touch overlays, and once from `ui_host_init` for
   the first frame; so a style chosen by hand or by Auto is in force before the frame's first
@@ -2437,12 +2444,17 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   picture's once the override is cleared.
 - `pad_glyphs` (`test/pad_glyphs_test.c`): the button pictures' core, CPU only
   ([Button pictures](#button-pictures)): every set's shipped pieces read and the rest missing
-  (Xbox, Nintendo and First Xbox ten, the Wii Classic Controller's stick presses missing and falling
-  back, the added sets by their tables), the contributor's corrections of 12 December 2026
+  (Xbox, Nintendo and Xbox One / Series eleven, First Xbox ten, the Wii Classic Controller's stick
+  presses missing and falling back, the added sets by their tables), the contributor's corrections
+  of 12 December 2026
   (`testCorrections`: the Wii Classic L1 and R1 the full-pull pictures' texels, the Pro's the plain
   L and R and its other six the Wii Classic files, the Dreamcast's L2 and R2 the Nintendo L1 and
-  R1 texels, its C and Z on L1 and R1 and its D on Select, the only Select picture, the Ouya's L1
-  .. R3 the Xbox texels), the added sets' atlases with a cell for each shipped piece
+  R1 texels, its C and Z on L1 and R1 and its D on Select, the Ouya's L1 .. R3 the Xbox texels),
+  the contributor's pictures of 14 and 17 December 2026 (`testSelects`: Select in exactly the
+  sets that ship it, the Minus one file in the Nintendo and Wii sets, the Xbox One / Series set
+  the Xbox texels with its own View, the Nintendo 64's R and L the Nintendo R1 and L1 texels, its
+  four C buttons told apart by their triangles' tips, the Xbox LS and RS fit as without the Back),
+  Select a group of its own in the group fits, the added sets' atlases with a cell for each shipped piece
   and none for the rest and each piece's colour (the file in that place), the reader's paths,
   shared rules and line caps on synthetic files and their refusals, every piece at
   the atlases' heights and the stick presses at every height to 256 rows, `pad_glyphs_has` per
@@ -2470,13 +2482,17 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   language's rule, the Japanese line-break rules.
 - `settings` (`test/settings_test.c`): the menu over fake PAL-shaped tables: pages and labels, the
   entry repoint, the title and pause rows' places, navigation through the real `layout_texture.c`,
-  the game's settings on the pages, what is written. `testButtonPictures`: Auto's set from a faked
-  last pad kind (`ico_input_note_pad_kind`, GameCube and Joy-Con among them) with one change
-  counted a change, Wii Classic and Wii Classic Controller Pro only by hand (the Pro without stick
-  or Select pictures; the Dreamcast with its D on Select), the row's thirteen values around from
-  the title and the pause menu with the key written and
-  saved on leaving, an incomplete set (`pad_glyphs_test_source`) skipped and the file's word for it
-  read as Auto, an unknown word read as Auto.
+  the game's settings on the pages, what is written.
+- `settings_pads` (`test/settings_pads_test.c`, the European disc only, moved out of
+  `settings_test.c` to keep that file under the 256 KiB cap): `testButtonPictures`: Auto's set
+  from a faked last pad kind (`ico_input_note_pad_kind`, GameCube and Joy-Con among them) with one
+  change counted a change, Wii Classic, Wii Classic Controller Pro, Nintendo 64 and Xbox One /
+  Series only by hand (the Pro without stick pictures and with its Minus on Select; the Nintendo
+  64 with its L on Select and no stick pictures; the Xbox One / Series with its View and LS and RS;
+  the Dreamcast with its D on Select), the row's fifteen values around from the title and the
+  pause menu with the key written and saved on leaving, an incomplete set
+  (`pad_glyphs_test_source`) skipped and the file's word for it read as Auto, an unknown word read
+  as Auto.
 - `settings_states` (`test/settings_states_test.c`): the Save states page, the pause menu's row
   and the Continue screen's prompt over a fake host ([Save states](#save-states)).
 - `settings_extras` (`test/settings_extras_test.c`): the Extras page from the title and the pause
@@ -2519,13 +2535,15 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   panel in every language. The button pictures: the model viewer's prompt lines at 1x with each
   set (`settings_pad_glyphs_<set>.png`: every glyph row one sprite from an atlas in its box and
   centred on it, the pixels there not the stand-in sheet's, flat opaque art the texel times the
-  sprite's colour); photo mode's panel with Xbox (nine pictures from the atlas, none from the
+  sprite's colour); photo mode's panel with Xbox (ten pictures from the atlas, none from the
   sheets, seven centred on a disc picture's box within half a pixel and inside it, the faces one
-  height and the shoulders one height, one of each filling its box, and the LS and RS in L3's and
-  R3's word places; per set the L3, R3 and Select (Reset) items' pieces, the words kept: Xbox and
-  Nintendo the stick pictures, the Dreamcast the D on Select, the Wii Classic Controller and
-  PlayStation the words); the touch overlay at 1080p
-  (`settings_touch_<set>_1080.png`: with Xbox every zone with a picture takes the art,
+  height and the shoulders one height, one of each filling its box, the LS and RS in L3's and
+  R3's word places and the Back in Select's; per set the L3, R3 and Select (Reset) items' pieces,
+  the words kept: Xbox, Xbox One / Series and Nintendo the stick pictures and Select, the first
+  Xbox the stick pictures alone, the Wii Classic Controller, the Dreamcast and the Nintendo 64
+  Select alone, PlayStation the words); the touch overlay at 1080p
+  (`settings_touch_<set>_1080.png`: with Xbox every zone with a picture takes the art, the Select
+  key's Back inside the key and centred on it within half a pixel,
   `ui__touch_art_zones`; for each set each picture centred on its button within half a pixel and
   inside its circle or key box, the faces at one scale and the shoulder keys at one, the tightest
   at its limit, and every button at 0.5 and 2 times its size giving pictures 0.5 and 2 times as

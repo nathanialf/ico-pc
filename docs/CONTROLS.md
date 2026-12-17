@@ -29,13 +29,15 @@ pictures of the controller you used last: Xbox pictures for an Xbox
 controller, Nintendo pictures for a Switch Pro Controller or a pair of
 Joy-Cons, GameCube pictures for a GameCube controller, Sideways Joy-Con
 pictures for a single Joy-Con, and the PlayStation ones otherwise. With
-Xbox, Nintendo, Ouya or First Xbox pictures the stick presses show as LS
-and RS on the touch screen's L3 and R3 buttons and in photo mode, and with
-Dreamcast pictures Select shows as D. Options > Controls > Button pictures
-picks a set yourself, also the Wii Classic Controller, Wii Classic
-Controller Pro, Ouya, Dreamcast, First Xbox, PSP/Vita and Wii Remote +
-Nunchuk ones; a button a set has no picture for shows the PlayStation
-picture (the word, for L3, R3 and Select).
+Xbox, Xbox One / Series, Nintendo, Ouya or First Xbox pictures the stick
+presses show as LS and RS on the touch screen's L3 and R3 buttons and in
+photo mode, and Select shows as Back (Xbox), View (Xbox One / Series),
+Minus (Nintendo, the Wii sets), L (Nintendo 64) or D (Dreamcast).
+Options > Controls > Button pictures picks a set yourself, also the Wii
+Classic Controller, Wii Classic Controller Pro, Ouya, Dreamcast, First
+Xbox, PSP/Vita, Wii Remote + Nunchuk, Nintendo 64 and Xbox One / Series
+ones; a button a set has no picture for shows the PlayStation picture
+(the word, for L3, R3 and Select).
 [More about Button pictures](OPTIONS.md#controls).
 
 | PS2 button | Gamepad | Keyboard | Mouse |

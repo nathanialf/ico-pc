@@ -335,9 +335,9 @@ static void addIcon(UiHudSet *set, UiHudItem *it, HudBtn b, int keyboard)
         return;
     }
     /* L3, R3 and Select have no picture on the disc's sheets: the set in
-       force's where it has one (Xbox, Nintendo: LS, RS; Dreamcast: D on
-       Select), or a full-pull picture (settings_pads.h), drawn in the
-       word's place, else the word */
+       force's where it has one (Xbox, Nintendo: LS, RS; Select: the
+       Dreamcast's D, the Xbox Back, the Minus ...), or a full-pull picture
+       (settings_pads.h), drawn in the word's place, else the word */
     const int piece = b == BTN_L3       ? PAD_GLYPHS_L3
                       : b == BTN_R3     ? PAD_GLYPHS_R3
                       : b == BTN_SELECT ? PAD_GLYPHS_SELECT
@@ -542,7 +542,7 @@ static int hudArt(int glyph, float x, float mid, float size)
 /* A stick press's or Select's picture of the set in force (piece
    PAD_GLYPHS_L3 / _R3 / _SELECT: no disc picture to stand in for) in its word's place: a box as wide as
    the word (w, grid units, from x) and as tall as the L1 picture's, centred
-   on mid; its ink at its group's fit (pad_glyphs_fit_box over L3, R3 and Select, as
+   on mid; its ink at its group's fit (pad_glyphs_fit_box over L3 and R3, or Select alone, as
    lt_ext_art_fit fits the eight in the disc's boxes), centred, at the size
    it is shown on the output.  1 when drawn, 0 to draw the word. */
 static int hudPiece(int piece, float x, float mid, float size, float w)

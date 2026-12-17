@@ -2627,17 +2627,18 @@ static void test_video_changes_text(void)
 /* options_test DIR [SLUG]: SLUG the selected disc (config/regions.txt: pal,
    the default, jpn or kor) */
 /* [input] button_pictures: auto by default and for a word that is none of
-   the thirteen; "playstation", "xbox", "nintendo", "wii_classic",
+   the fifteen; "playstation", "xbox", "nintendo", "wii_classic",
    "gamecube", "joycon", "ouya", "dreamcast", "first_xbox", "psp_vita",
-   "wii_remote", "wii_classic_pro" their numbers 0..11 (port/ui/pad_glyphs.h's
-   styles; a v0.12.3 or earlier word keeps its number); the setter takes
-   -1..11 (anything else auto); the store writes the run's
+   "wii_remote", "wii_classic_pro", "n64", "xbox_one" their numbers 0..13
+   (port/ui/pad_glyphs.h's styles; a v0.12.3 or earlier word keeps its
+   number); the setter takes -1..13 (anything else auto); the store writes the run's
    choice, which reads back after a save and a reload, for every word */
 static void test_button_pictures(const char *dir)
 {
     static const char *const names[ICO_BUTTON_PICTURES_COUNT] = {
         "playstation", "xbox",      "nintendo",   "wii_classic", "gamecube",   "joycon",
-        "ouya",        "dreamcast", "first_xbox", "psp_vita",    "wii_remote", "wii_classic_pro"};
+        "ouya",        "dreamcast", "first_xbox", "psp_vita",    "wii_remote", "wii_classic_pro",
+        "n64",         "xbox_one"};
     char path[512];
     char text[96];
     FILE *f;
@@ -2695,7 +2696,8 @@ static void test_button_pictures(const char *dir)
     }
     CHECK(ICO_BUTTON_PICTURES_WII_CLASSIC == 3 && ICO_BUTTON_PICTURES_GAMECUBE == 4 &&
           ICO_BUTTON_PICTURES_WII_REMOTE == 10 && ICO_BUTTON_PICTURES_WII_CLASSIC_PRO == 11 &&
-          ICO_BUTTON_PICTURES_COUNT == 12);
+          ICO_BUTTON_PICTURES_N64 == 12 && ICO_BUTTON_PICTURES_XBOX_ONE == 13 &&
+          ICO_BUTTON_PICTURES_COUNT == 14);
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
     CHECK(ico_opt_button_pictures_store() == 0 && ico_config_save() == 0);
     ico_config_reset(path, "/nonexistent/options_test.ini");

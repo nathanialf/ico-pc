@@ -1,0 +1,17 @@
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 24" width="90" height="24">
+	<defs>
+		<radialGradient id="g1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="matrix(11,0,0,11,12,12)">
+			<stop offset="0" stop-color="#454545"/>
+			<stop offset=".41" stop-color="#454545"/>
+			<stop offset="1" stop-color="#262626"/>
+		</radialGradient>
+	</defs>
+	<style>
+		.s0 { fill: url(#g1);stroke: #000000;paint-order:stroke fill markers;stroke-miterlimit:100;stroke-width: 2 } 
+		.s1 { fill: #cdcdcd } 
+		.s2 { fill: #f0f0f0;stroke: #000000;paint-order:stroke fill markers;stroke-miterlimit:100;stroke-width: 4 } 
+	</style>
+	<path id="Shape 5" fill-rule="evenodd" class="s0" d="m12 1c6.08 0 11 4.92 11 11 0 6.08-4.92 11-11 11-6.08 0-11-4.92-11-11 0-6.08 4.92-11 11-11z"/>
+	<path id="Shape 6" fill-rule="evenodd" class="s1" d="m19 10v7h-9v-7zm-1 6v-5h-7v5zm-12-8v5h3v1h-4v-7h9v2h-1v-1z"/>
+	<path id="VIEW" class="s2" d="m32.24 22h4.53l5.61-20h-3.77l-4 15.97h-0.06l-3.77-15.97h-3.78zm15.22-20v20h-3.55v-20zm3.4 20h12.29v-2.69h-8.73v-6.39h7.98v-2.68h-7.98v-5.55h8.48v-2.69h-12.04zm17.69 0h4.12l2.84-15.07h0.06l2.87 15.07h4.12l4.43-20h-3.53l-2.9 15.63h-0.06l-3-15.63h-3.74l-2.93 15.55h-0.07l-2.93-15.55h-3.59z"/>
+</svg>
