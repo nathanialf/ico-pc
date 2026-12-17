@@ -35,7 +35,8 @@ A translation's files take the language's own name when it is the first in that 
   lines are translated for the second playthrough, where the game shows them in English; the first
   playthrough shows her own script, which stays. The North American disc, the August 2001 preview
   and the June 2001 demo never show her words in English and never keep a note that the game was
-  finished: there her translated lines show in a game started with New Game+ On.
+  finished: there her translated lines show in a journey started with New Game+ On, also after
+  you save it and continue later.
 
 What stays as the disc has it, because it is a picture rather than words, on every disc: the
 publisher's sign and the copyright line at the start, the logos, the words that come with the title

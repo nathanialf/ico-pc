@@ -64,7 +64,8 @@ void ui_photo_draw_overlay(const struct RdOverlayCtx *ctx);
    key in square brackets: "[Space]", "[W A S D]").  piece (-1 none): a
    button with no disc picture that the button pictures' set in force has
    (pad_glyphs.h PAD_GLYPHS_L3 / _R3, the stick presses, and
-   PAD_GLYPHS_SELECT, the Dreamcast set's D): its word is kept
+   PAD_GLYPHS_SELECT, which the Xbox, Nintendo, Wii, Dreamcast, Nintendo
+   64 and Xbox One / Series sets have): its word is kept
    for the layout, and the picture is drawn in that word's place (its width,
    the L1 picture's height), so the panel's layout is the word's. */
 typedef struct UiHudIcon {

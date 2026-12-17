@@ -569,6 +569,47 @@ int ico_players_slot_loaded(int slot, unsigned int sum)
     return v > 0;
 }
 
+/* [new_game_plus] slot_N, slot_N_sum (options.h): only for the discs whose
+   game block has no word for gFlagGameClear (the 2001 discs) */
+int ico_new_game_plus_slot_get(int slot, unsigned int sum)
+{
+    char flag[32], key[32];
+
+    if (section_slot_keys("new_game_plus", slot, flag, key, sizeof(flag)) != 0) {
+        return -1;
+    }
+    if (ico_config_get_int(key, MIRROR_NO_SUM) != (long long)sum) {
+        return -1;
+    }
+    return ico_config_get_bool(flag, 0) != 0;
+}
+
+int ico_new_game_plus_slot_saved(int slot, unsigned int sum, int on)
+{
+    char flag[32], key[32];
+
+    if (section_slot_keys("new_game_plus", slot, flag, key, sizeof(flag)) != 0) {
+        return -1;
+    }
+    if (ico_config_set_bool(flag, on != 0) != 0 || ico_config_set_int(key, (long long)sum) != 0 ||
+        ico_config_save() != 0) {
+        fprintf(stderr, "options: cannot write [new_game_plus] %s\n", flag);
+        return -1;
+    }
+    fprintf(stderr, "options: New Game+ %s kept for save slot %d on %s\n", on ? "on" : "off", slot,
+            ico_region_cur()->disc_id);
+    return 0;
+}
+
+int ico_new_game_plus_slot_loaded(int slot, unsigned int sum)
+{
+    const int v = ico_new_game_plus_slot_get(slot, sum);
+
+    fprintf(stderr, "options: New Game+ %s from save slot %d on %s%s\n", v > 0 ? "on" : "off", slot,
+            ico_region_cur()->disc_id, v < 0 ? " (no entry for this save: off)" : "");
+    return v > 0;
+}
+
 void ico_players_note(int mode)
 {
     static int s_last = -1;

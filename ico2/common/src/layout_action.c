@@ -439,6 +439,10 @@ int ico_difficulty_finished(void);
    2001 discs, whose game block has no word for it (mcard.c gameblock_write) */
 int ico_players_slot_saved(int slot, unsigned int sum, int mode);
 int ico_players_slot_loaded(int slot, unsigned int sum);
+/* port/game/options.h: New Game+ (gFlagGameClear) kept per save slot on the
+   same discs, whose game block has no word for it either (gflag.c gflagSave) */
+int ico_new_game_plus_slot_saved(int slot, unsigned int sum, int on);
+int ico_new_game_plus_slot_loaded(int slot, unsigned int sum);
 void ico_opt_mirror_reset(void);
 /* port/game/options.h: the Stereo/Mono row's choice, for [audio] output */
 void ico_opt_output_toggled(int mode);
@@ -2849,6 +2853,9 @@ static int la_load_processing_jun26(int first)
             /* PC port: Players, kept beside the save on these discs (the
                European gameblock_read reads it from the card) */
             girlControlMode = ico_players_slot_loaded(mc.fileNo, (unsigned int)mc.sum);
+            /* PC port: New Game+, kept beside the save too (the European
+               gflagLoad reads gFlagGameClear from the card) */
+            gFlagGameClear = ico_new_game_plus_slot_loaded(mc.fileNo, (unsigned int)mc.sum);
         }
         debug_StdPrintfDummy("stage no %d\n", gFlagSaveStage);
         seEnvForceClose = 1;
@@ -2969,6 +2976,9 @@ int la_load_processing(int first)
             /* PC port: Players, kept beside the save on these discs (the
                European gameblock_read reads it from the card) */
             girlControlMode = ico_players_slot_loaded(mc.fileNo, (unsigned int)mc.sum);
+            /* PC port: New Game+, kept beside the save too (the European
+               gflagLoad reads gFlagGameClear from the card) */
+            gFlagGameClear = ico_new_game_plus_slot_loaded(mc.fileNo, (unsigned int)mc.sum);
         }
         debug_StdPrintfDummy("stage no %d\n", gFlagSaveStage);
         seEnvForceClose = 1;
@@ -4480,6 +4490,8 @@ int la_save_processing(int first)
             /* PC port: Players, kept beside the save on these discs (the
                European gameblock_write writes it to the card) */
             ico_players_slot_saved(mc.fileNo, (unsigned int)mc.sum, girlControlMode);
+            /* PC port: New Game+ (the European gflagSave writes it) */
+            ico_new_game_plus_slot_saved(mc.fileNo, (unsigned int)mc.sum, gFlagGameClear);
         }
         saveStep = 0;
         lt_set_item_select_func(0);

@@ -55,8 +55,9 @@ stores what the game writes. Nothing else is written, and nothing at
 all before the game's first `sceMcMkdir`: until then a card folder that does not exist is an
 empty card, and `sceMcMkdir` creates the card folder and any missing parent
 (`port/save/mc_host.c` (`sceMcGetDir`, `sceMcMkdir`, `make_root`)). The PC-only facts about a
-save, the mirror-mode flag of each slot, the achievements' run state and the save's difficulty,
-live outside the card, in `config.toml`'s `[mirror]`, `achievements.toml` and `difficulty.toml`,
+save, the mirror-mode flag of each slot, the achievements' run state and the save's difficulty
+(and on the North American disc and the 2001 discs the Players count and New Game+),
+live outside the card, in `config.toml`'s `[mirror]` (`[players]`, `[new_game_plus]`), `achievements.toml` and `difficulty.toml`,
 keyed by the slot (and, for the difficulty, the card) and the save block's checksum, one set of
 keys per disc ([The seven discs](#the-seven-discs), [CONFIG.md](CONFIG.md);
 `port/game/options.h`, `ico_mirror_slot_saved`; `port/game/achievements.h`,
@@ -166,7 +167,9 @@ the output mode at 0x144, the vibration at 0x148 and the pad bytes at 0x14C; the
 keeps the European layout. Their game block has no option words after it: 25,596 bytes on the
 North American disc and the preview, 20,480 bytes on the demo (`gameblock_write`), then the sum.
 The Players count the port offers there is kept beside the save instead, in `config.toml`'s
-`[players]` ([CONFIG.md](CONFIG.md#players)).
+`[players]` ([CONFIG.md](CONFIG.md#players)), and so is New Game+ (`gFlagGameClear`, which
+`gflagSave` writes before the story flags on the other discs and not on these), in
+`[new_game_plus]` ([CONFIG.md](CONFIG.md#new_game_plus)).
 All three ship `icon/icon.sys` (964 bytes) and `icon/boy_blk.ico` (95,624 bytes; the symbol tables'
 `iconFile` entries) and save them as `icon.sys` and `boy_blk.ico`. The demo writes each file
 with the 4-byte sum after it, writes its second and third `boy_blk.ico` segments as no-ops (a

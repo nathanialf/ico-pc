@@ -721,6 +721,81 @@ static void testScreenRows(void)
     ico_difficulty_reset();
 }
 
+/* the New Game screen's Start with New Game+ chosen or not (the journey's
+   gFlagGameClear) */
+static void ngStart(int plus)
+{
+    const int ml = ngOpen(gFlagGameClear);
+    if (ui__newgame_value(UI_OPT_NEWGAME_PLUS, 0) != plus) {
+        ui__newgame_step(UI_OPT_NEWGAME_PLUS);
+    }
+    lt_ext_layout(ml)->curItem = ui_new_game_screen_difficulty();
+    frame(0);
+    press(LT_PAD_START);
+    CHECK(gFlagGameClear == plus, "Start with New Game+ %d: the flag %d", plus, gFlagGameClear);
+}
+
+/* New Game+ across saves on the North American disc and the 2001 discs,
+   whose game block has no gFlagGameClear: layout_action.c's save step keeps
+   it per slot (ico_new_game_plus_slot_saved, called here as that step
+   does), a later run's Continue takes the slot's own (_loaded, as both load
+   twins do), a first journey's save loads as one after a New Game+ game,
+   and the title clears a journey's flag, so the screen starts Off. On the
+   other discs the title leaves the flag to the game's own rule. */
+static void testNewGamePlusKept(void)
+{
+    const char *slug = ico_region_cur()->slug;
+    ngSetup();
+    if (!ICO_NTSCAUG6JUN26) {
+        gFlagGameClear = 1;
+        ui_settings_title_mask(1);
+        CHECK(gFlagGameClear == 1, "%s: the title leaves gFlagGameClear to the game", slug);
+        gFlagGameClear = 0;
+        return;
+    }
+    /* a first journey saved in slot 4, a New Game+ journey in slot 2 */
+    ngStart(0);
+    CHECK(ico_new_game_plus_slot_saved(4, 0xAB04u, gFlagGameClear) == 0, "%s: slot 4 saved", slug);
+    ui_settings_title_mask(1);
+    ngStart(1);
+    CHECK(ico_new_game_plus_slot_saved(2, 0xAB02u, gFlagGameClear) == 0, "%s: slot 2 saved", slug);
+    /* the program started again: the flag's initial 0, config.toml read
+       again; the title, then Continue on slot 2 */
+    gFlagGameClear = 0;
+    char p[1100];
+    path(p, sizeof(p), "settings_test.toml");
+    ico_config_reset(p, "");
+    ico_opt_reload();
+    ui_settings_title_mask(1);
+    gFlagGameClear = ico_new_game_plus_slot_loaded(2, 0xAB02u);
+    CHECK(gFlagGameClear == 1 && ui__newgame_value(UI_OPT_NEWGAME_PLUS, 1) == 1,
+          "%s: the New Game+ save continued in a new run: New Game+ (%d)", slug, gFlagGameClear);
+    /* back at the title: the journey's flag cleared, the screen Off */
+    ui_settings_title_mask(1);
+    CHECK(gFlagGameClear == 0, "%s: the title clears a journey's New Game+", slug);
+    ngOpen(gFlagGameClear);
+    CHECK(ui__newgame_value(UI_OPT_NEWGAME_PLUS, 0) == 0,
+          "%s: the screen after a New Game+ journey starts Off", slug);
+    press(LT_PAD_TRIANGLE);
+    settle(fxLayout(9), 60);
+    /* a New Game+ game, then Continue on the first journey's save: no New
+       Game+ (with or without the title between) */
+    ngStart(1);
+    gFlagGameClear = ico_new_game_plus_slot_loaded(4, 0xAB04u);
+    CHECK(gFlagGameClear == 0, "%s: a first journey continued after a New Game+ game", slug);
+    gFlagGameClear = 1;
+    ui_settings_title_mask(1);
+    gFlagGameClear = ico_new_game_plus_slot_loaded(4, 0xAB04u);
+    CHECK(gFlagGameClear == 0, "%s: the same through the title", slug);
+    /* a save from elsewhere (no entry, another sum): a first journey */
+    CHECK(ico_new_game_plus_slot_loaded(2, 0x9999u) == 0 &&
+              ico_new_game_plus_slot_loaded(6, 1u) == 0,
+          "%s: no entry for the save: no New Game+", slug);
+    gFlagGameClear = 0;
+    ico_opt_set_mirror(0);
+    ico_difficulty_reset();
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
@@ -734,6 +809,7 @@ int main(int argc, char **argv)
     testClearedSave();
     testReadOnly();
     testScreenRows();
+    testNewGamePlusKept();
     testNoPopups();
     testNotes();
     gFlagGameClear = 0;

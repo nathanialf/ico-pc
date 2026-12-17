@@ -412,7 +412,7 @@ if(ICO_RUN_TESTS)
                          subtitles_pt_br_ntsc subtitles_pt_br_aug6 subtitles_pt_br_jun26
                          settings_difficulty settings_difficulty_jpn settings_difficulty_kor
                          settings_difficulty_cn settings_difficulty_ntsc settings_difficulty_aug6
-                         settings_difficulty_jun26
+                         settings_difficulty_jun26 settings_pads
                          PROPERTIES RESOURCE_LOCK settings_toml)
 endif()
 

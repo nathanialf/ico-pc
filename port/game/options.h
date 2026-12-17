@@ -300,6 +300,22 @@ int ico_mirror_slot_get(int slot, unsigned int sum);
 int ico_players_slot_saved(int slot, unsigned int sum, int mode);
 int ico_players_slot_loaded(int slot, unsigned int sum);
 int ico_players_slot_get(int slot, unsigned int sum);
+/* New Game+ (the game's gFlagGameClear) of each save slot on the same three
+   discs, whose game block has no word for it either (gflag.c gflagSave
+   writes it before the story flags on the others) and whose game never sets
+   it (no ending save): the port's New Game screen is their only way into a
+   second playthrough.  Kept in config.toml as Players is:
+     [new_game_plus] slot_N = true/false   the flag when slot N was saved
+                     slot_N_sum = <uint32> that save's game-block checksum
+   with the region's key_prefix (ntsc_, aug6_, jun26_).  _saved writes both
+   keys and saves the file (0, or -1 when it cannot be written; logged both
+   ways); _loaded returns the value to set gFlagGameClear to (0 without a
+   matching entry: a first journey), logged; _get the stored value, 1 or 0,
+   -1 for none or another sum.  The game calls them from layout_action.c's
+   load and save steps on those discs only. */
+int ico_new_game_plus_slot_saved(int slot, unsigned int sum, int on);
+int ico_new_game_plus_slot_loaded(int slot, unsigned int sum);
+int ico_new_game_plus_slot_get(int slot, unsigned int sum);
 /* The girl's control thread on the 2001 discs (girl_act.c
    subGirlControl_<disc>) reports girlControlMode each frame; a change is
    logged once: "options: Players <1|2> on <disc id> (Yorda on the second

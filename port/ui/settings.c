@@ -3212,7 +3212,9 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
     switch (id) {
     case UI_PAGE_MAIN:
         addVersion(pg);
-        addNote(pg, UI_OPT_LANGUAGE, UI_STR_LANGUAGE_NOTE);
+        if (ico_region_cur()->has_game_language) { /* elsewhere a step applies at once */
+            addNote(pg, UI_OPT_LANGUAGE, UI_STR_LANGUAGE_NOTE);
+        }
         addNote(pg, UI_OPT_MENU_LANGUAGE, UI_STR_MENU_LANGUAGE_NOTE);
         addNote(pg, UI_OPT_DISC, UI_STR_DISC_NOTE);
         addNote(pg, UI_OPT_REPORT_PICTURE, UI_STR_REPORT_PICTURE_NOTE);
@@ -4664,6 +4666,7 @@ int ui_settings_entry_item(int item)
 
 void ui_settings_title_mask(int masked)
 {
+    ui__newgame_title(); /* the title belongs to no journey */
     const int pending = s_titleReturn >= 0;
     const int cur = current_layout_id;
     s_titleDecided = !masked;
