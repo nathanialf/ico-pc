@@ -3190,12 +3190,14 @@ static int pl_place(PlCtx *c, PlFiber *pf, uint32_t fib, uint64_t w, uint32_t fl
     if (e <= 0) {
         return e;
     }
-    if ((fl & PG_ORDINARY) != 0 && have_n && to != res.now) {
-        snprintf(why, wn,
-                 "0x%llx is an address of its own too, here 0x%llx, and %s it is the page 0x%llx",
-                 (unsigned long long)w, (unsigned long long)to, what, (unsigned long long)res.now);
-        return 0;
-    }
+    /* a place traced to the ADRP holds its page, also where the value is
+       an ordinary address too (PG_ORDINARY): the resumed function reads
+       the register with this build's own offsets into the page, and a
+       copy of the value elsewhere on the fiber has no translation (a
+       miss when live) */
+    (void)fl;
+    (void)have_n;
+    (void)to;
     if (pl_push(l, off, w, res.now) != 0) {
         return -1;
     }
@@ -4124,7 +4126,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             int have_q = 0, have_n;
 
             size_t nc = 0, j;
-            int split = 0;
+            int split = 0, ord_apart;
 
             for (k = 0; k < npr; k++) {
                 const unsigned char *pp = prd + (size_t)k * PROD_BYTES;
@@ -4177,7 +4179,16 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 cand[nc].page = np2;
                 nc++;
             }
-            if (split) {
+            /* one page here, but the word is an ordinary address too (a
+               symbol, a block or a start-up value starts at it, or it was
+               seen off the fibers) and that address lies elsewhere: the
+               fiber-wide reading cannot take both, so each place on the
+               fiber is resolved by where it is held, as for two pages
+               (below); a place traced to the ADRP holds its page, whatever
+               else the value names */
+            have_n = ico_state_xlate(&xl, w, &to);
+            ord_apart = !split && have_q && (fl & PG_ORDINARY) != 0 && have_n && to != q;
+            if (split || ord_apart) {
                 /* the producers make two or more pages here: only those
                    whose page a paused thread can hold can have made the
                    word (code_hash.h ico_code_a64_page_carried), judged on
@@ -4207,7 +4218,13 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 char agree_why[320], pwhy[200];
 
                 agree_why[0] = '\0';
-                if ((flags & ICO_XB_CARRIED) != 0 || now->carry_lt == NULL) {
+                if (ord_apart) {
+                    snprintf(agree_why, sizeof agree_why,
+                             "0x%llx is both the page an ADRP in %s+0x%x makes and an address of "
+                             "its own, and here the two lie apart (0x%llx, 0x%llx)",
+                             (unsigned long long)w, nm0, (unsigned)off0, (unsigned long long)q,
+                             (unsigned long long)to);
+                } else if ((flags & ICO_XB_CARRIED) != 0 || now->carry_lt == NULL) {
                     snprintf(agree_why, sizeof agree_why,
                              "fiber slot %u holds the page 0x%llx, which %zu ADRPs (%s) make: here "
                              "they make two pages or more, and %s",

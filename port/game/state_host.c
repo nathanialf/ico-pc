@@ -2606,6 +2606,15 @@ static void xb_log_extra(const IcoXbVerdict *v)
 {
     unsigned i;
 
+    /* with every verdict worked out (the listing's or a load's), whatever
+       it is: the check reads these words before any later refusal */
+    if (v->plain > 0) {
+        fprintf(stderr,
+                "state: %u words of the state lay in the saving build's unwind tables, where no "
+                "pointer aims (first 0x%llx, in %s): numbers, kept as they are\n",
+                v->plain, (unsigned long long)v->first_plain, v->plain_section);
+    }
+
     for (i = 0; i < v->forward && i < ICO_XB_FORWARD_LOG; i++) {
         const IcoXbForward *e = &v->fwd[i];
         char hex[3 * 8 + 1];
@@ -4222,12 +4231,6 @@ static void perform_load(int slot)
                     xv.literals);
         }
         log_fresh_blocks(slot, &xv);
-        if (xv.plain > 0) {
-            fprintf(stderr,
-                    "state: slot %d: %u words lay in the saving build's unwind tables, where no "
-                    "pointer aims (first 0x%llx, in %s): numbers, kept as they are\n",
-                    slot, xv.plain, (unsigned long long)xv.first_plain, xv.plain_section);
-        }
     }
     {
         /* a state is never refused for a setting: the ones that differ,

@@ -1000,9 +1000,18 @@ that made it:
     at its four per-frame waits no register holds a page; at the four first waits after it
     starts, five or six of x19-x28 do, each from one ADRP.
   - A word that is both a page word and an ordinary address (seen outside the fibers' frames, or a
-    symbol, a block or a start-up value starts at it) must get one value from both readings:
-    `0x.. is both the page an ADRP in f+0x.. makes and an address of its own, and here the two lie
-    apart`.
+    symbol, a block or a start-up value starts at it) whose producers make one page here but whose
+    address lies elsewhere cannot be read fiber-wide, so each place on its fiber is resolved by
+    where it is held, as for two pages. A place traced to its ADRP holds that ADRP's page, whatever
+    else the value names: the resumed function reads the register with this build's own offsets
+    into the page, and the value at any other place on that fiber has no translation (a miss when
+    live). Off the fibers the value keeps its ordinary reading. Without its fibers' bytes, or with
+    a place no rule resolves, it is refused: `0x.. is both the page an ADRP in f+0x.. makes and an
+    address of its own, and here the two lie apart (..); nor by where it is held: <reason>`. A
+    phone state of an earlier release held such a word: the scheduler thread's x26, `adrp x26` of
+    the page of `vsyncCount` (read at `[x26, #0x41c]`), whose page starts with `exit_no`; the value
+    lay nowhere else in the state. In the next build `vsyncCount` and `exit_no` lie 0x9dc and 0x5c0
+    into their page, so the old fiber-wide check refused it.
   - A page-aligned word with no producer on its fiber is an ordinary address, named by the ordinary
     rules and not recorded. In the owner's state: an element of `texTable`, one of
     `stageAnimTable`, and `sgHeadContext`'s start; two of them would land inside a page in the
@@ -1599,7 +1608,7 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: slot N saved: word I of X named by nothing: 0x.., <reason>; section <name\|none named>, <symbol\|no symbol>+0x..; found in <the block B\|the arena\|the game's data\|the game's bss\|the model tables\|the scheduler's table\|fiber slot S's control page\|fiber slot S's stack\|a place not recorded> at 0x..` | after a `loads only into this build` line for words nothing names: the first 16 |
 | `state: slot N refused: word I of X named by nothing: ...` (the same words) | a load refused for words nothing names, from a version 3 state's list, before the `refused` line |
 | `state: slot N: W words lie in the program's unwind tables, where no pointer aims (first 0x.., in <section>): numbers, kept as they are` | after a save's carry-over line when the record holds plain points |
-| `state: slot N: W words lay in the saving build's unwind tables, where no pointer aims (first 0x.., in <section>): numbers, kept as they are` | a load of another build's state that kept such words (its plain points, or an older record's listed words) |
+| `state: W words of the state lay in the saving build's unwind tables, where no pointer aims (first 0x.., in <section>): numbers, kept as they are` | each time another build's state is checked (the listing's verdict or a load's) and the check kept such words (its plain points, or an older record's listed words), whatever the verdict |
 | `state: symbols: N functions, M data symbols, K game data items (layout <hash>) from <file> in T ms, S KB; the code 0x..-0x.. from <its code sections\|the loader's segments (it names no code section)> (C sections)`, or `state: symbols: none (<file>: <why>); a state saved here loads only into this build, and no other build's state loads here` | once, at the first save, load or listing that needs the table |
 | `state: slot N was saved by version <v>, this is <v>: everything it points into is unchanged here, so it is translated (U functions, D data symbols, K start-up values and texts, S spans, P points; L dead-frame words without one; X words naming nothing kept as numbers, first 0x..)` and, after the `loaded` line, `state: slot N from version <commit>: M program words in dead stack frames had no translation and were left as they were (first 0x..); 0 in live memory` | a load of another build's state |
 | `state: slot N: P pointers into merged constants found again by their whole constant; G variables grown at their end since it was saved, their old bytes where they were (<first>: <name> (<old> -> <new> bytes), or none); W variables found by the name the symbol file's was lines give them here; L texts found again by their whole literal (the saving build's merged strings)` | a load of another build's state that used any of these rules |

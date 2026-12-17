@@ -111,7 +111,8 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 - `state_recover_test.c`: the rescue of an old save state's progress as a memory-card save, with
   the disc its `unit` argument selects (`state_recover`, `state_recover_jpn`, `_kor`, `_cn`,
   `_ntsc`, `_aug6`, `_jun26`): the side file, the globals and their refusals, the card writes
-  through `mcard.c` laid out byte by byte and read back through the game's loader; and for the
+  through `mcard.c` laid out byte by byte and read back through the game's loader, all ten game
+  files on a card made from nothing or by an earlier tool (the game's Continue needs ten); and for the
   European disc the script's chain: `files` writes three builds' state files with the state writer
   and their symbol tables (an ELF library in a package, GNU ld's ELF and PE maps, a functions-only
   nm table), `tools/state_recover.py` reads each (`state_recover_py_apk`, which also writes the
@@ -961,7 +962,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   range's address, an ordinary address of a variable and a page-aligned arena word by their
   symbols; f_a's two ADRPs making two pages refused (`f_a+0x0 and f_a+0x8`); one page word on two
   fibers whose frames aim at variables now on two pages translated per fiber; a page word also an
-  ordinary address refused when the readings differ; a page-aligned word no ADRP on its fiber makes, not
+  ordinary address refused when the readings differ and the fibers' bytes are not given (tried by its places); a page-aligned word no ADRP on its fiber makes, not
   recorded, translated as the ordinary address it is even into a page (`test_pages`); an earlier
   version's state read again with its legacy table (issue 217), where A's code and read-only data
   are wiped after the table is made from them (symbol file, one text run, code hashes under rules

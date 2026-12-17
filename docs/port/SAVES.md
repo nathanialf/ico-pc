@@ -392,11 +392,16 @@ empty previews, the state's serial and options); the chosen slot's preview set a
 `la_save_processing` step 4 sets it (the image's stage and cleared flag, the sofa when the image is
 a sofa save, else -1, the state's play time), the record's current file set to the slot; the
 product file written, then the game block (`gameblock_write`: the image's first 25,588 bytes and
-the two option words, or the 2001 discs' block) and its sum; the file read back through the card
-and compared. The slot is the lowest one with no `game.00N`, or `--slot`; a slot that holds a save
-needs `--overwrite`. The icon files are never written (they come from the disc); a directory
-without them gets them at the game's next save. `config.toml`'s `[mirror]`, `achievements.toml`
-and `difficulty.toml` are not touched, so the slot has no mirror flag or achievement run of its
+the two option words, or the 2001 discs' block) and its sum; then every one of `game.000` to
+`game.009` the card lacks, written with the same block as the game's first save writes them
+(`la_system_save_processing` steps 7 to 10): the game lists a card's saves and offers Continue only
+when the directory holds all ten (`_la_memory_card_check`, `dirCount` 10), and a card made from
+nothing by an earlier tool held `game.000` alone; the slot's file read back through the card and
+compared. A slot holds a save when its `game.00N` is there and the product record gives it a stage
+(not -1), as the game's file lists read it; the slot is the lowest one that holds none, or
+`--slot`; a slot that holds a save needs `--overwrite`. The icon files are never written (they
+come from the disc); a directory without them gets them at the game's next save.
+`config.toml`'s `[mirror]`, `achievements.toml` and `difficulty.toml` are not touched, so the slot has no mirror flag or achievement run of its
 own, and its first load takes the difficulty carry-over of the config keys, not the state's own
 `difficulty.record` (neither tool reads that block, and a state made before the record existed
 has none): a journey recovered from a state comes back with the rows `config.toml` still lists and
@@ -770,7 +775,7 @@ game data (`port/save/test/save_test.c`, header comment; `port/save/CMakeLists.t
 `port/save/test/state_recover_test.c` is the ctests `state_recover` (the European disc) and
 `state_recover_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6` and `_jun26`: the side file, the globals and
 their refusals, and the card writes through `mcard.c` laid out byte by byte (the product record in
-each disc's own layout, the game block, the option words, the sums), a second write to the next
+each disc's own layout, the game block, the option words, the sums), all ten game files on a new card, a second write to the next
 free slot keeping the card's record, a taken slot, a damaged product file, a full card, and both
 read back through the game's loader. `state_recover_files`, `state_recover_py_apk`,
 `state_recover_py_map`, `state_recover_py_win`, `state_recover_py_refuse` and `state_recover_check`
