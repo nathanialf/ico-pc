@@ -79,6 +79,9 @@ enum {
 #define XP_SNAP 1u   /* aux: the byte offset of the value in the game's data range */
 #define XP_TEXT 2u   /* version 2: content, a C string of at most ICO_XB_CONTENT bytes */
 #define XP_WINDOW 3u /* version 3: a window of read-only data (state_xbuild.h) */
+/* version 3, from v0.12.6: a word in the unwinder's tables, kept as the
+   number it is (ico_xb_plain_section); its section's name at 40 */
+#define XP_PLAIN 4u
 /* a window's flags */
 #define XW_TEXT 1u   /* a text */
 #define XW_HASHED 2u /* the pool holds its prefix only: found by the hash */
@@ -727,6 +730,20 @@ void ico_xb_image(const IcoSymTab *t, IcoStateImage *im)
         im->ro_hi[im->n_ro] = hi;
         im->n_ro++;
     }
+}
+
+int ico_xb_plain_section(const char *name)
+{
+    /* exact names: a linked library's output sections (lld and GNU ld) */
+    static const char *const plain[] = {".eh_frame", ".eh_frame_hdr", ".gcc_except_table"};
+    size_t i;
+
+    for (i = 0; name != NULL && i < sizeof plain / sizeof plain[0]; i++) {
+        if (strcmp(name, plain[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 const char *ico_xb_why_text(unsigned reason)
@@ -2063,6 +2080,37 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
             note_unnamed(r, t, i, w, ICO_XB_WHY_READONLY, &flags, &left, &first_unnamed, st);
             continue;
         }
+        {
+            /* in the unwinder's tables, where no pointer aims: a number
+               whose bytes fall in the image (ico_xb_plain_section), kept
+               as it is by a plain point */
+            const IcoSymSec *ps = t->n_sec > 0 ? ico_symtab_section_at(t, w) : NULL;
+            const char *pn = ps != NULL ? ico_symtab_name(t, ps->name) : NULL;
+
+            if (pn != NULL && ico_xb_plain_section(pn)) {
+                if (np == ICO_XB_MAX_POINTS) {
+                    flags |= ICO_XB_OVERFLOW;
+                    continue;
+                }
+                q = out_grow(&points, POINT_BYTES);
+                if (q == NULL) {
+                    goto done;
+                }
+                memset(q, 0, POINT_BYTES);
+                put64(q, w);
+                put32(q + 8, XP_PLAIN);
+                put32(q + 40, str_put(&strs, pn));
+                put32(q + 44,
+                      r->labels[r->lab[i]][0] != '\0' ? str_put(&strs, r->labels[r->lab[i]]) : 0u);
+                put64(q + 56, r->at[i]);
+                np++;
+                if (st->plain++ == 0) {
+                    st->first_plain = w;
+                    snprintf(st->plain_section, sizeof st->plain_section, "%s", pn);
+                }
+                continue;
+            }
+        }
         /* nothing names it: a number that lies in the image's range (a
            float next to the integer 1 under Windows' 0x140000000, a word
            into the image's headers), kept as it is */
@@ -2246,7 +2294,7 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
     st->units = nu;
     st->positions = npos;
     st->data = nd;
-    st->points = np;
+    st->points = np - st->plain; /* the plain points apart (st->plain) */
     st->windows = nwin;
     st->pages = (unsigned)npe;
     st->producers = (unsigned)npr;
@@ -2464,6 +2512,30 @@ typedef struct Spans {
     size_t n, cap;
     int failed;
 } Spans;
+
+/* 1 when a record's words nothing names are all listed and each lies in a
+   section of the saving build's unwinder tables (ico_xb_plain_section),
+   found in data (a record from before the plain points, up to v0.12.5,
+   left such words unnamed): numbers, which the load keeps as they are.
+   The list holds the saving build's own reading of its symbol file. */
+static int unnamed_all_plain(const IcoXbVerdict *v, uint64_t old_image_lo)
+{
+    unsigned i;
+
+    if (v->left == 0 || v->listed != v->left) {
+        return 0;
+    }
+    for (i = 0; i < v->listed; i++) {
+        const IcoXbUnnamed *e = &v->list[i];
+
+        if (!ico_xb_plain_section(e->section) ||
+            (e->reason != ICO_XB_WHY_DATA && e->reason != ICO_XB_WHY_READONLY) ||
+            e->word < old_image_lo) {
+            return 0;
+        }
+    }
+    return 1;
+}
 
 static void span_add(Spans *s, uint64_t lo, uint64_t hi, uint64_t now)
 {
@@ -3611,7 +3683,20 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
     v->left = get32(sec + H_LEFT);
     v->first_left = get64(sec + H_UNNAMED);
     if ((flags & ICO_XB_UNNAMED) != 0 &&
-        ((now->old_image_lo != 0 ? now->old_image_lo : v->first_left) >> 32) > 1u) {
+        ((now->old_image_lo != 0 ? now->old_image_lo : v->first_left) >> 32) > 1u &&
+        unnamed_all_plain(v, now->old_image_lo)) {
+        /* a record from before the plain points (up to v0.12.5) whose
+           list names every such word in the saving build's unwinder
+           tables (ico_xb_plain_section): numbers, each kept as it is */
+        for (i = 0; i < v->listed; i++) {
+            span_add(&points, v->list[i].word, v->list[i].word, v->list[i].word);
+            if (v->plain++ == 0) {
+                v->first_plain = v->list[i].word;
+                snprintf(v->plain_section, sizeof v->plain_section, "%s", v->list[i].section);
+            }
+        }
+    } else if ((flags & ICO_XB_UNNAMED) != 0 &&
+               ((now->old_image_lo != 0 ? now->old_image_lo : v->first_left) >> 32) > 1u) {
         snprintf(name, sizeof name, "0x%llx", (unsigned long long)v->first_left);
         v->by_unnamed = 1;
         FAIL(v, ICO_XB_PINNED,
@@ -3966,6 +4051,14 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             }
             span_add(&points, old, old, w + at);
             v->windows++;
+        } else if (kind == XP_PLAIN && ver >= 3) {
+            /* a number in the saving build's unwinder tables: kept */
+            span_add(&points, old, old, old);
+            if (v->plain++ == 0) {
+                v->first_plain = old;
+                snprintf(v->plain_section, sizeof v->plain_section, "%s", NAME_AT(get32(r + 40)));
+            }
+            continue;
         } else if (kind == XP_TEXT && ver < 3) {
             const uint32_t len = get32(r + 12);
             uint64_t w;

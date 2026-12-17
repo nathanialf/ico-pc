@@ -935,7 +935,14 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   (`is in more than one place here`), a text it lacks (`is missing here`), a code word no unit
   holds (pinned, the save's list entry and the load's from the record: the reason, `.text`, the
   nearest symbol and offset, the scan's label and the word's address), twenty such words counted
-  with `ICO_XB_LIST` listed (`test_refuse`); a 5 MB window (zeros with one marker) recorded by its
+  with `ICO_XB_LIST` listed (`test_refuse`); with `.gcc_except_table`, `.eh_frame_hdr` and
+  `.eh_frame` lines between `.rodata` and the code, a word in each table is kept as a plain point
+  (nothing unnamed) and left as it was by the later build's translation beside a static that moves;
+  a word in `.data` no symbol holds and a code word no unit holds beside them stay unnamed and
+  refuse; a hand-made record from before the plain points listing one unnamed word in `.eh_frame` (reason `in
+  writable data`) loads with the word kept, while one beside a listed `.data` word (the old
+  refusal's exact words), more counted than listed, a `.text` word or a code reason in `.eh_frame`
+  refuse (`test_unwind`); a 5 MB window (zeros with one marker) recorded by its
   length, hash and prefix and found again past 16 more zeros, refused once the marker is gone
   (`test_hashed`); a version 2 record's text point translated as before, a version 2 record's
   unnamed words refused with their own words and no list, an arm64 record without page words
