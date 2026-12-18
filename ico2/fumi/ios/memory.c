@@ -894,8 +894,9 @@ static int heapAsanRoots;
 static int heapAsanDepth;
 
 /* ICO_HEAP_ASAN_FREE=1 in the environment also poisons free areas' bodies;
-   off by default, since the EE code writes into free memory on purpose in
-   places (seki/src/Packet.c's line list end mark) */
+   off by default. The one write into free memory this was kept off for,
+   the original's line list end mark in seki/src/Packet.c, is corrected
+   (docs/port/DIVERGENCES.md, GL-21) */
 static int heapAsanFree = -1;
 
 /* each block's requested bytes + 1, by (node - root) / 16; 0 = unknown */

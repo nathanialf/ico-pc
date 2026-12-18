@@ -49,11 +49,9 @@ uintptr_t ico_arena_ee_addr(unsigned int ee);
 int ico_arena_contains(const void *p, size_t n);
 /* The Android AddressSanitizer test build alone (arena.c, defined there
    only): each sanitizer report is followed by a `heap:` line saying what
-   its address is to the game's allocator; the describer itself; and the
-   note ico2/seki/src/Packet.c makes of each line list's end mark. */
+   its address is to the game's allocator; and the describer itself. */
 void ico_heap_asan_install(void);
 void ico_heap_asan_describe(const void *p, char *out, size_t n);
-void ico_heap_asan_stray(const void *block, const void *at, int lines);
 /* 1 when the arena sits at ICO_ARENA_PIN_BASE. */
 int ico_arena_pinned(void);
 

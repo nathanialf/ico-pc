@@ -15,3 +15,4 @@
 - In Options, long values (such as Auto (PlayStation) in Russian) fit between their arrows.
 - With a translation on the European disc, the tails and accents of some menu words (such as НЕМЕЦКИЙ, Старый мост and Caixa D'Água) are no longer cut off.
 - On Windows, some crashes closed the game with no message and nothing in the log about where they happened. They now show the error box and write the crash report to the log, so they can be found and fixed.
+- A memory error while some rooms load, which could damage the game's memory and lead to a crash later, is fixed. It was in the original game and had no known visible effect.

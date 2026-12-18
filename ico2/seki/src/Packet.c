@@ -1736,15 +1736,13 @@ static void pac_makePacket(PObjModel *obj, int variant, int mode)
                 line++;
                 p++;
             }
-#ifdef ICO_HEAP_ASAN
-            {
-                /* the AddressSanitizer test build alone: where the end mark
-                   lands (port/platform/arena.c) */
-                void ico_heap_asan_stray(const void *block, const void *at, int lines);
-                ico_heap_asan_stray(top, &p[src->lineCount].attr, src->lineCount);
-            }
-#endif
-            p[src->lineCount].attr.b.type = 0;
+            /* PC port: the end mark goes in the record after the last line,
+               the one the block's extra record is for and the line display
+               stops at. The original wrote it at p[src->lineCount], and p
+               has already walked the list: twice the list's length from the
+               block's start, outside the block, with the list's own end
+               record left unwritten (docs/port/DIVERGENCES.md, GL-21) */
+            p->attr.b.type = 0;
             mtbl->lineSet = mallocseki(sizeof(PacLineSet));
             mtbl->lineSet->lines = top;
             mtbl++;

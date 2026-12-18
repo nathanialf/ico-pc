@@ -286,36 +286,4 @@ void ico_heap_asan_install(void)
 {
     __asan_set_error_report_callback(arena_asan_report);
 }
-
-/* ico2/seki/src/Packet.c pac_makePacket, this build alone: where the line
-   list's end mark is about to be written.  The game writes it at twice the
-   list's length from the block's start (its pointer has already walked the
-   list), outside the block for a list of one line or more; the sanitizer
-   reports the first such write of a run alone, this line names each. */
-void ico_heap_asan_stray(const void *block, const void *at, int lines)
-{
-    char words[256];
-    unsigned short was = 0;
-    unsigned short last = 0;
-    /* the record after the list's last, where the drawing looks for the
-       mark (its word at 0xB8 of a 192-byte record) and the game never
-       writes one */
-    const unsigned char *end = (const unsigned char *)block + (size_t)lines * 192 + 0xB8;
-
-    /* the mark clears the top three bits of the 16-bit word there */
-    ico_heap_asan_describe(at, words, sizeof words);
-    if (ico_arena_contains(at, sizeof was)) {
-        ico_diag_raw_copy(&was, at, sizeof was);
-    }
-    if (lines >= 0 && ico_arena_contains(end, sizeof last)) {
-        ico_diag_raw_copy(&last, end, sizeof last);
-    }
-    fprintf(stderr,
-            "heap: line list end mark: %d lines at %p, the mark at %p (+%zu): %s; the word there "
-            "0x%04x (%s); the list's own end record's word 0x%04x (%s)\n",
-            lines, block, at, (size_t)((uintptr_t)at - (uintptr_t)block), words, was,
-            (was & 0xe000) ? "the write changes it" : "the write changes nothing", last,
-            (last & 0xe000) ? "not an end: the drawing reads on past the block"
-                            : "reads as the end");
-}
 #endif

@@ -61,7 +61,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   strip records for the VU stream's strips and the models are placed at the identity; both are
   approximations the table's reader should know.
 - `modelpack_test.c`: model packs end to end on synthetic models under the build tree
-  (`modelpack`).
+  (`modelpack`); also a line model built by `p2o_MakePacket` on a heap filled with a pattern: its
+  records, the end mark in the record after the last line, and nothing written after the block
+  ([DIVERGENCES.md](DIVERGENCES.md#game-logic), GL-21).
 - `rd_alpha_plan_test.c`: the alpha/blend planner on the CPU ([RENDER.md](PIPELINES.md),
   the alpha plan): every ATST x AREF x As range under AFAIL KEEP and the FB_ONLY split against
   `gs_alpha_pass` over every As of the range, the other AFAIL shapes pixel by pixel, the blend

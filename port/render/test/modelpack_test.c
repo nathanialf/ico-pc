@@ -24,6 +24,12 @@
  *              reg_DispObj in the original's place: RDC_SKINNED with the
  *              original's counts, kicks and bones
  *   switch     modelpack_set_enabled retiring, modelpack_decline
+ *   lines      a line model (two points, three lines) built by
+ *              p2o_MakePacket on a heap filled with a pattern: the records
+ *              are the lines', the record after the last holds the end mark
+ *              (type 0), and nothing is written after the block (the
+ *              original wrote the mark at twice the list's length;
+ *              docs/port/DIVERGENCES.md, GL-21)
  * Then on a Vulkan device (77 without one): the prelit and the cluster
  * model rendered from the original and from the round-tripped replacement
  * agree within 1 per channel. */
@@ -873,6 +879,116 @@ static void buildModels(void)
     p2o_MakePacket(&s_objB);
 }
 
+/* ------------------------------------------------------------- lines */
+
+/* one line of a line part as Packet.c reads it (its PObjLine, private to
+ * that file): 80 bytes */
+typedef struct TestLine {
+    int vtx[2]; /* 0x00 */
+    char pad08[24];
+    int uv[2]; /* 0x20 */
+    char pad28[8];
+    int col[2]; /* 0x30 */
+    char pad38[8];
+    int num; /* 0x40: 1 a point, 2 a line */
+    char pad44[4];
+    int mat; /* 0x48 */
+    int tex; /* 0x4C: the texture slot, -1 for none */
+} TestLine;
+
+_Static_assert(sizeof(TestLine) == 80, "a line is 80 bytes");
+_Static_assert(sizeof(PacLine) == 192, "a line record is 192 bytes");
+
+#define LINES 5
+#define LINE_FILL 0xA5
+
+static Sub15C s_objL;
+static Model s_modelL;
+static TestLine s_lines[LINES];
+
+/* The line branch of pac_makePacket: a block of LINES + 1 records, the
+ * last one the end mark reg_dispPointLineObj stops at.  The heap's blocks
+ * and the free bytes after them hold LINE_FILL, so a record the game did
+ * not write, and a write outside the block, both show. */
+static void lineChecks(void)
+{
+    static const int kNum[LINES] = {2, 1, 2, 1, 2};
+    static const int kTex[LINES] = {0, -1, -1, -1, 0};
+    Model *m = &s_modelL;
+    const size_t guard = 64u << 10;
+
+    printf("lines\n");
+    makeModel(m, &s_objL, 0, 1);
+    for (int i = 0; i < LINES; i++) {
+        TestLine *l = &s_lines[i];
+        l->vtx[0] = 3 + 7 * i;
+        l->vtx[1] = 50 + 5 * i;
+        l->uv[0] = 1 + 9 * i;
+        l->uv[1] = 60 + 4 * i;
+        l->col[0] = 2 + 11 * i;
+        l->col[1] = 70 + 3 * i;
+        l->num = kNum[i];
+        l->mat = 0;
+        l->tex = kTex[i];
+    }
+    m->part.lines = (struct PObjLine *)s_lines;
+    m->part.lineCount = LINES;
+
+    memset(s_heap + s_heapAt, LINE_FILL, guard);
+    s_heapFill = LINE_FILL;
+    p2o_MakePacket(&s_objL);
+    s_heapFill = 0;
+
+    CHECK(m->mdl.mode.s.type == 2, "lines: display type %d, not 2", (int)m->mdl.mode.s.type);
+    const PacLineSet *set = (const PacLineSet *)m->mdl.groups->packets;
+    const PacLine *top = set->lines;
+    const unsigned char *block = (const unsigned char *)top;
+    CHECK(block >= s_heap && block + (2 * LINES + 2) * 192 <= s_heap + sizeof(s_heap),
+          "lines: the block is not in the test heap");
+    for (int i = 0; i < LINES; i++) {
+        const PacLine *r = &top[i];
+        const TestLine *l = &s_lines[i];
+        CHECK(r->attr.b.type == l->num, "lines: record %d type %d, not %d", i, (int)r->attr.b.type,
+              l->num);
+        CHECK(r->attr.b.blend == 1, "lines: record %d blend %d", i, (int)r->attr.b.blend);
+        CHECK(memcmp(r->pos[0], m->vtx[l->vtx[0]], 16) == 0, "lines: record %d first point", i);
+        CHECK(memcmp(&r->col0, m->col[l->col[0]], 4) == 0, "lines: record %d first colour", i);
+        if (l->num != 2) {
+            continue;
+        }
+        CHECK(memcmp(r->pos[1], m->vtx[l->vtx[1]], 16) == 0, "lines: record %d second point", i);
+        CHECK(memcmp(&r->col1, m->col[l->col[1]], 4) == 0, "lines: record %d second colour", i);
+        CHECK(memcmp(r->uv[0], m->uv[l->uv[0]], 8) == 0 && r->uv[0][2] == 1.0f,
+              "lines: record %d first uv", i);
+        CHECK(memcmp(r->uv[1], m->uv[l->uv[1]], 8) == 0 && r->uv[1][3] == 0.0f,
+              "lines: record %d second uv", i);
+        CHECK(r->attr.b.tex == (l->tex >= 0 ? 0 : 0x7FF), "lines: record %d texture %d", i,
+              (int)r->attr.b.tex);
+    }
+    /* the end mark: the record after the last line, where the display's
+     * walk stops (the top three bits of its 16-bit word at 0xB8) */
+    CHECK(top[LINES].attr.b.type == 0 && (top[LINES].attr.word & 0xE000) == 0,
+          "lines: record %d, the list's end, has type %d, not 0 (word 0x%04x)", LINES,
+          (int)top[LINES].attr.b.type, (unsigned)(top[LINES].attr.word & 0xFFFF));
+    /* nothing after the heap's last block was written: from there to the
+     * end of record 2 * LINES + 1 counted from the block's start (the
+     * original's mark went to record 2 * LINES) the fill is whole */
+    const unsigned char *used = s_heap + s_heapAt;
+    const unsigned char *end = block + (2 * LINES + 2) * 192;
+    CHECK(used <= block + 2 * LINES * 192 && end <= used + guard,
+          "lines: the fixture: record %d is not in the filled free bytes", 2 * LINES);
+    for (const unsigned char *b = used; b < end; b++) {
+        if (*b != LINE_FILL) {
+            CHECK(0,
+                  "lines: byte %zu after the block's start (record %zu, byte 0x%zx of it), "
+                  "%zu bytes past the block's end, was written: 0x%02x, not 0x%02x",
+                  (size_t)(b - block), (size_t)(b - block) / 192, (size_t)(b - block) % 192,
+                  (size_t)(b - block) - (LINES + 1) * 192, *b, LINE_FILL);
+            break;
+        }
+    }
+}
+
 static PkDesc s_pdA, s_pdB;
 static uint64_t s_hA, s_hB;
 
@@ -1107,6 +1223,7 @@ int main(int argc, char **argv)
     stripChecks();
     boneChecks();
     clusterChecks();
+    lineChecks();
     rd_shutdown();
     if (failures) {
         printf("modelpack_test: %d failures\n", failures);
