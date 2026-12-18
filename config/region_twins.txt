@@ -116,6 +116,7 @@ ico2/fumi/src/boyact.c	ACTSendMail_PULLUP_GO	ACTSendMail_PULLUP_GO_aug6jun26
 ico2/fumi/src/boyact.c	ACTSendMail_PULLUP_GO	ACTSendMail_PULLUP_GO_ntsc
 ico2/fumi/src/boyact.c	CheckCollisionAttr	CheckCollisionAttr_ntscaug6jun26
 ico2/fumi/src/boyact.c	MakeCharacterPacket	MakeCharacterPacket_ntscaug6jun26
+ico2/fumi/src/boyact.c	ReadCharacterPacket	ReadCharacterPacket_ntscaug6jun26
 ico2/fumi/src/boyact.c	SwapBoyWeapon	SwapBoyWeapon_aug6
 ico2/fumi/src/boyact.c	actBoyAttack	actBoyAttack_ntsc
 ico2/fumi/src/boyact.c	actBoyCliffHesitate	actBoyCliffHesitate_aug6

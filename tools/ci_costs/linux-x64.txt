@@ -56,6 +56,7 @@ camera_wall_stage 0.01
 capsule 0.01
 capture_trigger 0.00
 cdvd_host 0.51
+char_packet 0.01  # estimate: 0.0 s local (a hand build and run of char_packet_test, 2026-12-18) x 0.92
 charfile_image 0.00
 clock_trap 0.01
 cmake_policy_check 0.30

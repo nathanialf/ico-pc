@@ -438,6 +438,14 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   `weapon_kinds_disc_<disc>` for each other image set).
 - `env_bits_test.c`: where each disc's wall-reach read in `act-env.c` takes its two bits of a motion record (a shift of 6 on every disc, the host layout), every `config/motion_bits.*.txt` row naming the field at bit 24 for two bits, and a synthetic word read through the shift (the June 2001 demo once read the item-mode bits) (`env_bits`).
 - `keep_flags_test.c`: the twenty words a load's keep and restore walk reads on each disc, exactly as that disc's objects have them (issue 160's new-game flag), with the key-config slots as at start and after a Button configuration visit; one argument selects the disc (`keep_flags`, `keep_flags_<disc>`).
+- `char_packet_test.c`: the save image's character record on every disc, through the game's own
+  writer and reader (`boyact.c` compiled in, the rest of the game it names stubbed by
+  `char_packet_stubs.c`): the record's size (24 bytes on the three 2001 discs, 32 on the others);
+  for each of the eight settings of the three flags (Yorda seated, hand in hand, the stick alight)
+  the record made with the boy on a sofa, kept at the disc's size and read back after `Boy_Init`
+  gives the same stick, held object, sofa and flags, also with the buffer's words past a 24-byte
+  record raised; the flags sit at the disc's own places (0x14 or 0x1C); a new game's record reads
+  empty. Every disc in one run (`char_packet`).
 - `eye_trail_test.c`: the shadows' eye trails rebuilt from their world points
   (`port/game/eye_trail.c`) against the game's own point blur (`enemyParts.c` compiled in) on each
   disc: after 12 ticks of a moving point the rebuild through the same matrices is the game's
