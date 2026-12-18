@@ -90,6 +90,14 @@ float ui_menu_text_fit_floor(const UiMenuTextItem *it)
     return UI_MENU_FIT_FLOOR;
 }
 
+int ui_menu_text_band(const UiMenuTextItem *it, int *top, int *rows)
+{
+    (void)it;
+    (void)top;
+    (void)rows;
+    return 0;
+}
+
 /* the lit texels' box: columns [x0, x1], rows [y0, y1]; 0 when none */
 typedef struct Lit {
     int x0, x1, y0, y1;

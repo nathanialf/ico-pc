@@ -2116,15 +2116,17 @@ The graphics layer's test programs have a page of their own:
   from the tables and the committed marks (`menu_text_marks.h`, written by
   `tools/menu_text_rows.py marks`), every row's strip and its words' ink clear of each picture
   beside the row by the mark's clearance (a button picture, an arrow, the save preview's stg
-  label), inside the panel around it by the European margin, and no two lettered rows of one
-  layout over each other (the place name over stg, the saved screen's two choices, the overwrite
+  label), the strip's rows clear of each picture above and below it in its columns (the panel's
+  slot tab and rule around the place name), inside the panel around it by the European margin,
+  and no two lettered rows of one layout over each other, side by side or one above the other (the place name over stg, the saved screen's two choices, the overwrite
   question's margin, the button picture's gap); `testTranslationsFit`: every
   community translation's words in every row of the six tables and in the European table's five
   lettering columns, rasterised (`ui__menu_strip_raster`, `ui__menu_strip_em`,
   `ui__menu_strip_cut`): no stroke past any edge of the strip the row draws (left, right, top or
-  bottom, the row's `dy` included) and no size under the fit's floor (60 % of the item's em or of
-  the European item's, less in a room narrower than the European rectangle:
-  `ui_menu_text_fit_floor`) (so Активировать is never cut nor Деактивировать tiny on the Vibration screen, nor
+  bottom, the row's `dy` included) and no size under the readable floor on any disc (60 % of the
+  item's em and of the European item's, `UI_MENU_FIT_FLOOR`; letters no narrower than
+  `UI_MENU_FIT_NARROW` and two lines only in another disc's room, `ui__menu_strip_wx`,
+  `ui__menu_strip_lines`; each word set in two lines or narrower is printed) (so Активировать is never cut nor Деактивировать tiny on the Vibration screen, nor
   Стандартные cut on the Japanese disc, nor the load header's descenders on the Japanese and Asian
   discs); a word that is the sheet's own (the digits)
   is lettered as the disc letters it and not measured; the

@@ -1121,11 +1121,37 @@ Rows whose words no translation changes (the digits, the colon) have no room (`x
 keep their strip, and count as pictures for the rows beside them. The rows that take turns at one
 place and do not share the item's alignment edge but share another (the place names: ink from 2
 to 4 texels at the left on every one) are set from that edge (`al`, with `dx` moving the item's
-anchor there). A room narrower than the European rectangle lowers the fit's floor in proportion
-(`ui_menu_text_fit_floor`: 60 % times the room's width over the rectangle's), so a word the
-European disc shows whole is whole here, set smaller: Деактивировать between the Options arrows
-of the Japanese disc (98 pixels for the European 128) at 0.56 of its European size, the longest
-place names (Восточные ступени идола) at 0.45 in the 128 pixels after the label. A row whose
+anchor there).
+
+The readable floor. No translated word is set smaller than 60 % of the size the European disc
+gives it (`UI_MENU_FIT_FLOOR`, the European fit's own floor), on any disc. The floor is a phone
+reading: the smallest lettering of the tables is the card slot labels' (em 9.2 texels); on the
+Japanese disc a check on a Pixel 4 XL read "MEMORY CARD slot 1" set near that floor
+(capitals 29 pixels high on a 1440-line screen: small, readable) and did not read "Entrada do
+Cartão de memória 1" set at 0.43 (20 pixels) beside it, in a panel otherwise empty. A room
+narrower than the European rectangle cannot hold every word on one line at the floor, so the room
+also has rows (`y0` to `y1`, field lines: a texel a field line): the sprite's own and the free
+ones above and below it, at most the sprite's height each way, measured by the tool
+(`rows_room`) to the ink of a picture of the layout above or below in the room's columns and the
+host panel's light texels there (2 lines clear: the save preview's place name has the 21 lines
+between the panel's slot tab and the rule over the play time), half of the way to a lettered row
+above or below, and inside the panel that holds the row by the margin of its sides. The strip
+covers the room's rows (`ui_menu_text_band` names the sprite's among them) and
+`ui_menu_word_draw` moves the quad's top and bottom to it as it does the sides.
+`rasterItem` then takes, for a translation's word in such a room, the first of these that sets it
+whole at the floor or more: one line in the sprite's rows, as before (every word that fitted
+keeps its place and size); the line broken in two at the space that leaves the shorter longest
+line, the two lines about the sprite's line in the room's rows, at the largest size that fits
+(the long place names, Восточные ступени идола and Escadaria do Ídolo Oeste among them, at 0.68
+to 0.84 of the European size, the Brazilian slot labels at 0.74, "Nenhum Cartão de Memória (PS2) inserido" at
+0.95 in its sprite's own two lines); the letters set narrower, down to 85 %
+(`UI_MENU_FIT_NARROW`: one word between two arrows has no other room, Деактивировать on the
+Options screen at 0.60 with its letters 0.94 as wide on the Japanese disc, 0.88 on the USA
+disc); both. Only where none does is the word set whole below the floor
+(`ui_menu_text_fit_floor`: 60 % times the room's width over the rectangle's), and the test fails
+on any such word (none today: 51 of the 5595 words are in two lines, 6 have narrower letters).
+
+A row whose
 English words would fit its room only below 0.45 of their size is left out, as for a narrow
 rectangle (none today). The boxes the rooms were measured against are committed for the test
 (`port/ui/test/menu_text_marks.h`, the tool's `marks` command), and ctest `menu_text`
@@ -1138,8 +1164,8 @@ same faults elsewhere: Деактивировать over both Options arrows and
 each other on the Japanese, Korean and Asian discs.
 
 A translation's line wider than its strip is fitted as on the European disc
-(`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em (less in a room narrower
-than the European rectangle, above), then its pen is held inside the strip (a measured word in
+(`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em (in another disc's room
+then broken in two lines or set narrower, above), then its pen is held inside the strip (a measured word in
 another disc's room without the side bearings' allowance: with it, a word whose anchor is near
 the room's edge stayed past the edge at every smaller size). A community translation's word that is not the sheet's own (the digits and the
 names a translation keeps are lettered exactly as the disc's language letters them) is lettered
@@ -1158,9 +1184,9 @@ lines than the European words would run out of the rectangle, as it would on the
 (none of the three has more today). ctest `menu_text` (`testTranslationsFit`) letters every
 translation's words in every row of every disc's table (the European one in its five columns) and
 fails on a stroke past any edge of the strip (`ui__menu_strip_cut`: the rows cut at the left or
-right plus the columns cut at the top or bottom) or a size under the fit's floor (60 % of the
-item's em or of the European item's, times the room's share of the European rectangle where it
-is narrower); with the rows'
+right plus the columns cut at the top or bottom) or a size under the readable floor (60 % of the
+item's em and of the European item's, on every disc), letters narrower than 85 % or a word in two
+lines outside another disc's room; with the rows'
 older rule (each sprite's own rectangle, `k` on the size) it fails on Активировать cut and
 Деактивировать and Desativar too small, and lettered with no move or refit it fails on the
 Japanese and Asian discs' load header cut at the bottom.

@@ -113,6 +113,12 @@ typedef struct UiMenuTextDiscRow {
                              strip is cut to it); 0, 0: a strip several
                              sprites share and a row whose words no
                              translation changes, which keep theirs */
+    short y0, y1;         /* the room's field lines: the sprite's and the free
+                             ones above and below it (to the layout's next
+                             row or the panel's art there, inside the panel
+                             that holds the row), where a word too long for
+                             one line of the room is set in two; 0, 0 with
+                             no room */
 } UiMenuTextDiscRow;
 
 /* Another disc's table. */
@@ -153,24 +159,43 @@ int ui_menu_text_applies(void);
    European rectangle (moved by dx) joined with the sprite's, cut to the
    row's room on this disc's screen (x0 .. x1: clear of the pictures and
    words beside it, inside the panel around it), which may be wider or
-   narrower than the sprite (ui_menu_text_spills); a strip several sprites
-   share keeps k and its own size. */
+   narrower than the sprite (ui_menu_text_spills), over the room's rows
+   (y0 .. y1: the sprite's, where one line is set, and the free ones above
+   and below, ui_menu_text_band); a strip several sprites share keeps k and
+   its own size. */
 const UiMenuTextItem *ui_menu_text_item_of(const LtProperty *e);
 /* 1 for another disc's single-sprite item (ui_menu_text_item_of): its strip
    is not the sprite's rectangle (wider where the screen has room beside the
-   sprite, narrower where a picture or a panel's edge is closer), and
-   ui_menu_word_draw moves the sprite's quad's sides to the strip's, so a
+   sprite, narrower where a picture or a panel's edge is closer, higher by
+   the free rows above and below), and ui_menu_word_draw moves the sprite's
+   quad's sides, top and bottom to the strip's, so a
    translation's longer words are drawn whole beside the sprite and clear of
    its neighbours; 0 for every other item. */
 int ui_menu_text_spills(const UiMenuTextItem *it);
-/* The least size item it's words are fitted to when a line is longer than
-   the strip, against the item's em (menu_font.c rasterItem):
-   UI_MENU_FIT_FLOOR, and for another disc's single-sprite item whose room
-   is narrower than the European rectangle, that times the room's width
-   over the rectangle's (a word the European disc shows whole at 60 % is
-   whole in the narrower room). */
+/* The least size an item's words are fitted to when a line is longer than
+   the strip, against the item's em (menu_font.c rasterItem), on every disc:
+   the smallest lettering of the tables (the card slot labels, em 9.2
+   texels) at this size is the smallest a phone check read (v0.12.6, the
+   Japanese disc's "MEMORY CARD slot 1": capitals 29 pixels high on a 1440
+   line screen; at 0.43 the same label, 20 pixels, did not read).  A word in
+   another disc's single sprite's room that one line there would put under
+   it is broken in two lines over the room's rows, or its letters set
+   narrower, down to UI_MENU_FIT_NARROW of their width (one word between
+   two arrows has no other room). */
 #define UI_MENU_FIT_FLOOR 0.6f
+#define UI_MENU_FIT_NARROW 0.85f
+/* The size of last resort for another disc's single-sprite item whose room
+   is narrower than the European rectangle and holds its words in no way at
+   UI_MENU_FIT_FLOOR: that times the room's width over the rectangle's (the
+   words whole and smaller rather than cut; menu_text_test holds that no
+   translation's word gets there); UI_MENU_FIT_FLOOR for every other item. */
 float ui_menu_text_fit_floor(const UiMenuTextItem *it);
+/* 1 for another disc's single-sprite item, with the rows of its strip the
+   sprite takes (*top from the strip's first row, *rows): one line of words
+   is set there, as on the sprite, and the item's y is measured from *top;
+   the strip's other rows are the room's free ones above and below.  0 for every other item (its strip's rows are
+   its own). */
+int ui_menu_text_band(const UiMenuTextItem *it, int *top, int *rows);
 /* A number for item it, the same while the disc is (an item of
    ui_menu_text_items: its index; another disc's: past them, by region and
    row), -2 for another pointer: menu_font.c keys its strips by it. */

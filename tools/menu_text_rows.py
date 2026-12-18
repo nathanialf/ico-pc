@@ -30,7 +30,7 @@ build or test time).
       the lettering and its scale k (below 1 where the disc's strip holds
       the European lines in less height: fit_scale), the edge its words are
       set from where not the item's (al), its layout and place on the
-      screen (lay, px, py) and its room there (x0, x1: see "the rooms"
+      screen (lay, px, py) and its room there (x0, x1, y0, y1: see "the rooms"
       below), as the C rows of menu_text_discs.c; with OUT_DIR,
       OUT_DIR/<slug>_pairs_NN.png: each European English rectangle beside the
       disc's, two texels a texel, to check every pair by eye.  The 2001
@@ -542,6 +542,10 @@ def shift(eu, es, align, dis):
 #
 # A row whose words would start closer to the picture before them than the
 # clearance has its lettering moved (dx) to keep it.
+#
+# The room's rows (rows_room): the sprite's field lines and the free ones
+# above and below, where menu_font.c sets a word in two lines that one line
+# of the room would put under the readable floor.
 
 SCREEN_W = 640
 ALIGN = {"UI_ALIGN_LEFT": 0, "UI_ALIGN_CENTER": 1, "UI_ALIGN_RIGHT": 2}
@@ -552,13 +556,16 @@ HOSTS = {"la_mc_preview_info": "la_mc_load_file_select"}
 # the spread, texels, within which the rows that take turns at one place
 # share an edge (their alignment there)
 FAMILY_TOL = 3
-MARK_BESIDE, MARK_INSIDE = 0, 1
+MARK_BESIDE, MARK_INSIDE, MARK_OVER = 0, 1, 2
 # the clearance from a picture the European screen does not have beside the
 # row, texels (the European screens' button pictures stand 4 and more from
 # their words), and the gap two lettered rows share where the European
 # screen does not have them side by side (a capital's height and a little)
 MIN_GAP = 4
 WORD_GAP = 16
+# the clearance, field lines, of a room's rows from a picture above or below
+# the sprite (MIN_GAP on the screen: a field line is two of its lines)
+LINE_GAP = MIN_GAP // 2
 
 
 def screen_rect(disc, i):
@@ -710,7 +717,7 @@ def room(pal, disc, lettered, t, prow, align):
     me = screen_ink(disc, t)
     lo, hi, push, marks = 0.0, float(SCREEN_W), 0.0, []
     if not me:
-        return 0, SCREEN_W, 0.0, marks
+        return 0, SCREEN_W, 0.0, marks, 0, 0
     ns, es = beside(disc, t, lettered), beside(pal, prow, set(european_table()[1]), True)
     er = screen_rect(pal, prow)
     for side, sign in (("left", 1.0), ("right", -1.0)):
@@ -741,12 +748,77 @@ def room(pal, disc, lettered, t, prow, align):
             lo = max(lo, limit)
         else:
             hi = min(hi, limit)
+    m = 0.0
     if "in" in ns:
         g = ns["in"][0]
         m = float(panel_margins(pal).get(panel_key(pal, es["in"][1]), 0)) if "in" in es else 0.0
         lo, hi = max(lo, g[0] + m), min(hi, g[2] - m)
         marks.append((MARK_INSIDE, g[0], g[1], g[2], g[3], m))
-    return int(math.ceil(lo - 1e-6)), int(math.floor(hi + 1e-6)), push, marks
+    x0, x1 = int(math.ceil(lo - 1e-6)), int(math.floor(hi + 1e-6))
+    y0, y1, over = rows_room(disc, lettered, t, x0, x1, ns.get("in"), m if "in" in ns else 0.0)
+    return x0, x1, push, marks + over, y0, y1
+
+
+def rows_room(disc, lettered, t, x0, x1, holder, margin):
+    """(y0, y1, marks): the field lines row t's words may take in the columns
+    x0 .. x1: its sprite's and the free ones above and below, at most the
+    sprite's height each way, to
+      - the ink of a picture of its layout above or below in those columns,
+        and the light texels of its host's panel there, LINE_GAP clear;
+      - half of the way to a lettered row of its layout above or below;
+      - the sprite that holds it (holder), margin pixels of the screen
+        inside its top and bottom (the margin of the room's sides);
+      - the picture's 224 lines.
+    The sprite's own rows are always the row's."""
+    rect = screen_rect(disc, t)
+    h = rect[3] - rect[1]
+    lo, hi, marks = max(0.0, rect[1] - h), min(224.0, rect[3] + h), []
+    li, _proc = disc.layout_of(t)
+    _n, first, last, _p = disc.layouts[li]
+    for j in range(first, last):
+        g = screen_rect(disc, j)
+        if j == t or (holder and j == holder[1]):
+            continue
+        if g[0] < rect[2] and g[2] > rect[0] and g[1] < rect[3] and g[3] > rect[1]:
+            continue  # the rows that take turns at this place, a sprite across it
+        if j in lettered:
+            if g[3] <= rect[1]:
+                lo = max(lo, (g[3] + rect[1]) / 2.0)
+            elif g[1] >= rect[3]:
+                hi = min(hi, (g[1] + rect[3]) / 2.0)
+            continue
+        o = screen_ink(disc, j)
+        if not o or o[0] >= x1 or o[2] <= x0:
+            continue
+        if o[3] <= rect[1] and o[3] + LINE_GAP > lo:
+            lo = o[3] + LINE_GAP
+            marks.append((MARK_OVER, o[0], o[1], o[2], o[3], LINE_GAP))
+        elif o[1] >= rect[3] and o[1] - LINE_GAP < hi:
+            hi = o[1] - LINE_GAP
+            marks.append((MARK_OVER, o[0], o[1], o[2], o[3], LINE_GAP))
+    host = host_panel(disc, t)
+    if host:
+        r, g = disc.rows[host[0]], host[1]
+        c = crop(disc.sheet(r["sheet"]), r["u"], r["v"], r["w"], r["h"])
+        cols = range(max(0, int(x0 - g[0])), min(r["w"], int(math.ceil(x1 - g[0]))))
+        light = [y for y in range(r["h"])
+                 if any(c[y][x][3] >= 40 and max(c[y][x][:3]) >= 128 for x in cols)]
+        above = [y for y in light if g[1] + y < rect[1]]
+        below = [y for y in light if g[1] + y >= rect[3]]
+        if above and g[1] + above[-1] + 1 + LINE_GAP > lo:
+            lo = g[1] + above[-1] + 1 + LINE_GAP
+            marks.append((MARK_OVER, x0, g[1] + above[-1], x1, g[1] + above[-1] + 1, LINE_GAP))
+        if below and g[1] + below[0] - LINE_GAP < hi:
+            hi = g[1] + below[0] - LINE_GAP
+            marks.append((MARK_OVER, x0, g[1] + below[0], x1, g[1] + below[0] + 1, LINE_GAP))
+    if holder:
+        g = holder[0]
+        lo, hi = max(lo, g[1] + margin / 2.0), min(hi, g[3] - margin / 2.0)
+    y0, y1 = min(int(rect[1]), int(math.ceil(lo - 1e-6))), max(int(math.ceil(rect[3])),
+                                                               int(math.floor(hi + 1e-6)))
+    # the marks the room stopped at (a nearer one replaced a farther)
+    marks = [k for k in marks if k[4] + k[5] <= y0 + 1e-6 or k[2] - k[5] >= y1 - 1e-6]
+    return y0, y1, marks
 
 
 DIGITS = {
@@ -1003,18 +1075,20 @@ def table_rows(pal, disc):
             continue
         r, it = disc.rows[t], f["it"]
         rect = screen_rect(disc, t)
-        al, x0, x1, dx = -1, 0, 0, f["dx"]
+        al, x0, x1, y0, y1, dx = -1, 0, 0, 0, 0, f["dx"]
         if t in lettered:
-            x0, x1, push, ms = rooms[t]
+            x0, x1, push, ms, y0, y1 = rooms[t]
             dx += push
             al = ALIGN[f["align"]] if f["align"] != it[5] else -1
             marks += [(t, kind, int(math.floor(a)), int(math.floor(b)), int(math.ceil(c)),
                        int(math.ceil(d)), int(m)) for kind, a, b, c, d, m in ms]
         sx, sy, sw, shh = f["split"] or (0, 0, 0, 0)
         lines.append((
-            "{%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %.1ff, %.1ff, %.3ff, %d, %d, %d, %d, %d, %d}," % (
+            "{%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %.1ff, %.1ff, %.3ff, %d, %d, %d, %d, %d, %d, "
+            "%d, %d}," % (
                 t, table[f["prow"]], r["u"], r["v"], r["w"], r["h"], sx, sy, sw, shh, dx, f["dy"],
-                f["k"], al, disc.layout_of(t)[0], int(math.floor(rect[0])), int(rect[1]), x0, x1),
+                f["k"], al, disc.layout_of(t)[0], int(math.floor(rect[0])), int(rect[1]), x0, x1,
+                y0, y1),
             f["comment"]))
     return lines, pairs, marks
 
@@ -1023,7 +1097,7 @@ def cmd_table(pal, disc, out):
     _items, table = european_table()
     slug = disc.slug
     lines, pairs, _marks = table_rows(pal, disc)
-    say("/* {row, item, u, v, w, h, sx, sy, sw, sh, dx, dy, k, al, lay, px, py, x0, x1}: %s */" % slug)
+    say("/* {row, item, u, v, w, h, sx, sy, sw, sh, dx, dy, k, al, lay, px, py, x0, x1, y0, y1}: %s */" % slug)
     for row, comment in lines:
         say("    %s /* %s */" % (row, comment) if row else "/* %s */" % comment)
     if out:
@@ -1074,18 +1148,23 @@ MARKS_HEAD = """/*
  * not change, the stg label of the save preview's panel), screen pixels
  * and field lines; the row's strip stays c pixels clear of it.
  * MT_MARK_INSIDE: the sprite that holds the row (the card screens' panel);
- * the strip stays c pixels inside its left and right edges.
+ * the strip stays c pixels inside its left and right edges, and where it
+ * is higher than the row's sprite, c pixels of the screen (c / 2 field
+ * lines) inside its top and bottom.  MT_MARK_OVER: the ink of a picture
+ * above or below the row in its room's columns (the save preview's time
+ * under the place name, the panel's tab and rule there); the strip's rows
+ * stay c field lines clear of it.
  */
 #ifndef PORT_UI_TEST_MENU_TEXT_MARKS_H
 #define PORT_UI_TEST_MENU_TEXT_MARKS_H
 
-enum { MT_MARK_BESIDE = 0, MT_MARK_INSIDE = 1 };
+enum { MT_MARK_BESIDE = 0, MT_MARK_INSIDE = 1, MT_MARK_OVER = 2 };
 
 typedef struct MtMark {
     short row;            /* the disc's texProperty index (a row of its table) */
     short kind;           /* MT_MARK_* */
     short x0, y0, x1, y1; /* the box on the screen */
-    short c;              /* the clearance, pixels */
+    short c;              /* the clearance, pixels (MT_MARK_OVER: field lines) */
 } MtMark;
 
 /* clang-format off */

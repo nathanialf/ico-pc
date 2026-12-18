@@ -477,6 +477,9 @@ static unsigned char s_discSpills[MT_DISC_ROWS];
 /* the least size a row's words are fitted to, against the item's em
    (ui_menu_text_fit_floor) */
 static float s_discFloor[MT_DISC_ROWS];
+/* the rows of a single sprite's strip above the sprite's (the room's free
+   rows there, ui_menu_text_band) and the sprite's */
+static short s_discTop[MT_DISC_ROWS], s_discRows[MT_DISC_ROWS];
 static const UiMenuTextDisc *s_disc;
 static int s_discRegion = -1;
 
@@ -521,7 +524,9 @@ static void buildDisc(void)
            the row's room on this screen (x0 .. x1, measured from the
            disc's layout by tools/menu_text_rows.py: clear of the pictures
            and words beside the row, inside the panel that holds it), and
-           the words are set from the edge the disc sets them from (al). */
+           the words are set from the edge the disc sets them from (al).
+           The room's rows are the sprite's and the free ones above and
+           below it (y0 .. y1). */
         UiMenuTextItem it = ui_menu_text_items[r->item];
         const int col = s_disc->lettering >= 0 && s_disc->lettering < UI_LANG_PAL_COUNT
                             ? s_disc->lettering
@@ -531,7 +536,7 @@ static void buildDisc(void)
         /* the strip's left edge against the sprite's, texels (before it
            where the row has room there, inside it where a room starts
            later) */
-        int left = 0;
+        int left = 0, top = 0;
         float fitFloor = UI_MENU_FIT_FLOOR;
         if (spills) {
             /* the European rectangle moved by dx; with the words set from
@@ -555,16 +560,25 @@ static void buildDisc(void)
                 left = 0;
                 right = r->w;
             }
+            /* the room's rows: the sprite's with the free ones above and
+               below (a texel a field line), where a word too long for one
+               line of the room is set in two (menu_font.c rasterItem) */
+            int bottom = r->h;
+            if (r->x1 > r->x0 && r->y1 > r->y0) {
+                top = r->y0 - r->py < 0 ? r->y0 - r->py : 0;
+                bottom = r->y1 - r->py > r->h ? r->y1 - r->py : r->h;
+            }
             it.u = (short)(r->u + left);
-            it.v = r->v;
+            it.v = (short)(r->v + top);
             it.w = (short)(right - left);
-            it.h = r->h;
+            it.h = (short)(bottom - top);
             if (r->al >= 0) {
                 it.align = (unsigned char)r->al;
             }
-            /* a room narrower than the European rectangle: the words may
-               be set as much smaller than the European 60 %, so that a
-               word whole on the European disc is whole here */
+            /* a room narrower than the European rectangle: the size of
+               last resort, as much smaller than the European 60 %, at
+               which a word whole on the European disc is whole here
+               (menu_text.h ui_menu_text_fit_floor) */
             if ((float)it.w < euW) {
                 fitFloor *= (float)it.w / euW;
             }
@@ -574,7 +588,10 @@ static void buildDisc(void)
             it.w = r->sw;
             it.h = r->sh;
         }
-        const float x = it.x[col] + r->dx - (float)left, y = it.y[col] * scale + r->dy;
+        const float x = it.x[col] + r->dx - (float)left;
+        /* y from the sprite's first row (a single sprite's strip may start
+           above it: menu_text.h ui_menu_text_band) */
+        const float y = it.y[col] * scale + r->dy;
         const float em = it.em[col] * size, wx = it.wx[col], track = it.track[col] * size;
         const unsigned char rim = it.rim[col];
         it.pitch *= size;
@@ -588,6 +605,8 @@ static void buildDisc(void)
         }
         s_discItem[k] = it;
         s_discFloor[k] = fitFloor;
+        s_discTop[k] = (short)-top;
+        s_discRows[k] = r->h;
         s_discSpills[k] = (unsigned char)spills;
         s_discRowOf[r->row] = (short)k;
     }
@@ -602,6 +621,16 @@ float ui_menu_text_fit_floor(const UiMenuTextItem *it)
 {
     return it >= s_discItem && it < s_discItem + MT_DISC_ROWS ? s_discFloor[it - s_discItem]
                                                               : UI_MENU_FIT_FLOOR;
+}
+
+int ui_menu_text_band(const UiMenuTextItem *it, int *top, int *rows)
+{
+    if (!ui_menu_text_spills(it)) {
+        return 0;
+    }
+    *top = s_discTop[it - s_discItem];
+    *rows = s_discRows[it - s_discItem];
+    return 1;
 }
 
 int ui_menu_text_applies(void)
