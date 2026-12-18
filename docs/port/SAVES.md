@@ -180,6 +180,20 @@ listing finds the file), and never rewrites an icon file that is already on the 
 game-code merge's; `save_test`'s part B, which lays the product file out byte by byte, has no run
 for these three discs until that is known.
 
+Inside the save image the character record differs too (`ico2/fumi/src/boyact.c`
+(`GetsizeCharacterPacket`, `MakeCharacterPacket`, `ReadCharacterPacket`)): 32 bytes on the
+European, Japanese, Korean and Asian discs, with the kidnap labels at 0x14 and 0x18 and the three
+flags (Yorda seated on the sofa, hand in hand, the stick alight) at 0x1C, 0x1D and 0x1E; 24 bytes
+on these three discs, with the flags at 0x14, 0x15 and 0x16 and no kidnap labels. The stick's
+label (8), the held object's (0xC) and the sofa's (0x10) are at the same places everywhere. Each
+disc's writer and reader are its own (`MakeCharacterPacket_ntscaug6jun26`,
+`ReadCharacterPacket_ntscaug6jun26`), and every load of the image goes through the reader (a
+card save, the return after a game over, a state's checkpoint). Read with the European reader,
+the three discs' flags would come from beyond the record: Yorda standing by the sofa, the hands
+apart and the stick out after a load, whatever the save holds. ctest `char_packet`
+(`port/game/test/char_packet_test.c`) makes, keeps and reads the record with the game's own pair
+on every disc.
+
 A real card's saves need no conversion: a card or archive with any of the directories imports into the
 card folder as it is ([Importing a PS2 save](#importing-a-ps2-save)). There is no exporter. The
 card folder is the export format: PCSX2 reads it as a folder memory card, and tools such as mymc

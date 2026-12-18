@@ -115,6 +115,26 @@ if(ICO_RUN_TESTS)
     endforeach()
 endif()
 
+# The save image's character record on every disc (ico2/fumi/src/boyact.c,
+# compiled into the test whole, the rest of the game it names stubbed by
+# char_packet_stubs.c): the record made by the game's writer, kept at the
+# disc's size and read by the game's reader gives back the stick, the object
+# in hand, the couch and the three flags (Yorda seated, hand in hand, the
+# stick alight); the 2001 discs' flags were once read from beyond their
+# 24-byte record (Yorda standing by the couch after a load).  Every disc in
+# one run.  CPU only.
+add_executable(char_packet_test test/char_packet_test.c test/char_packet_stubs.c)
+ico_include_dirs(fumi _ico_char_packet_incs)
+target_include_directories(char_packet_test PRIVATE ${_ico_char_packet_incs}
+    "${CMAKE_SOURCE_DIR}/port/include")
+target_compile_definitions(char_packet_test PRIVATE ${ICO_GAME_DEFINITIONS})
+target_compile_options(char_packet_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
+                       ${ICO_GAME_WARNINGS})
+target_link_libraries(char_packet_test PRIVATE ico_region)
+if(ICO_RUN_TESTS)
+    add_test(NAME char_packet COMMAND char_packet_test)
+endif()
+
 # The record every torch starts from on each disc (ico2/sugipon/src/torch.c,
 # compiled into the test whole, what it names from the rest of the game stubbed
 # in the test): a torch lit at its layout stays lit (life 65536) and puts out

@@ -9163,8 +9163,36 @@ typedef struct { /* field names derived */
     unsigned int h1E : 16; /* 0x1E */
 } CharacterPacket;         /* derived name */
 
+/* the 2001 discs' packet: 24 bytes, the flag bytes straight after the sofa's label */
+typedef struct {          /* field names derived */
+    CharPos pos;          /* 0x00 */
+    int boyID;            /* 0x08 */
+    int girlID;           /* 0x0C */
+    int f10;              /* 0x10 */
+    unsigned int b14 : 8; /* 0x14 */
+    unsigned int b15 : 8;
+    unsigned int h16 : 16;       /* 0x16 */
+} CharacterPacket_ntscaug6jun26; /* derived name */
+
+static inline void ReadCharacterPacket_ntscaug6jun26(void)
+{
+    CharacterPacket_ntscaug6jun26 *p = (CharacterPacket_ntscaug6jun26 *)characterPacket;
+
+    BOYINFO.boyID = p->boyID;
+    BOYINFO.girlID = p->girlID;
+    BOYINFO.layoutID = p->f10;
+    BOYINFO.bit32 = p->b14;
+    BOYINFO.fire = p->b15;
+    BOYINFO.torch = p->h16;
+    BOYINFO.f50 = p->pos;
+}
+
 inline void ReadCharacterPacket(void)
 {
+    if (ICO_NTSCAUG6JUN26) {
+        ReadCharacterPacket_ntscaug6jun26();
+        return;
+    }
     CharacterPacket *p = (CharacterPacket *)characterPacket;
 
     BOYINFO.boyID = p->boyID;
