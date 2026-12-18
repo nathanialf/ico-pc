@@ -23,7 +23,12 @@ void ico_heap_stats_free(const void *part, unsigned int bytes);
  * as in the normal build (same partitions, offsets and bookkeeping); its public functions
  * are the wrappers at the end of this file, which unpoison the heap around
  * the original code and poison it again from the node lists afterwards. */
-#ifndef __SANITIZE_ADDRESS__
+#if !defined(__SANITIZE_ADDRESS__) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define ICO_HEAP_ASAN_BUILD 1 /* clang says it this way */
+#endif
+#endif
+#if !defined(__SANITIZE_ADDRESS__) && !defined(ICO_HEAP_ASAN_BUILD)
 #error "ICO_HEAP_ASAN needs -fsanitize=address"
 #endif
 #define iosMallocInitPartition heapAsan_iosMallocInitPartition
