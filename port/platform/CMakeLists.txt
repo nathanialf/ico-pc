@@ -149,6 +149,8 @@ endif()
 # blocks or a read of a released one goes unreported.
 if(ANDROID AND ICO_SANITIZE MATCHES "address")
     target_compile_definitions(ico_fumi PRIVATE ICO_HEAP_ASAN=1)
+    # seki/src/Packet.c notes where each line list's end mark lands (arena.c)
+    target_compile_definitions(ico_seki PRIVATE ICO_HEAP_ASAN=1)
 endif()
 
 # The start-up screen's state and layout (start_screen.c): no renderer, GL

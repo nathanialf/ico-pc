@@ -10,6 +10,13 @@
 #include "arena.h"
 #include "vm_reserve.h"
 
+/* the Android AddressSanitizer test build (the end of this file) */
+#if defined(__ANDROID__) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define ARENA_ASAN 1
+#endif
+#endif
+
 static unsigned char *arena;
 
 static int arena_pinned;
@@ -43,6 +50,9 @@ int ico_arena_init(void)
         p = ((uintptr_t)m + ICO_ARENA_ALIGN - 1) & ~(uintptr_t)(ICO_ARENA_ALIGN - 1);
     }
     arena = (unsigned char *)p;
+#ifdef ARENA_ASAN
+    ico_heap_asan_install();
+#endif
     if (ico_arena_cached_base != NULL && ico_arena_cached_base != arena) {
         fprintf(stderr, "arena: the base changed\n");
         abort();
@@ -165,3 +175,129 @@ void ico_heap_stats_reset(void)
 {
     n_stats = 0;
 }
+
+/* --- The Android AddressSanitizer test build: where in the game's heap ---- */
+
+#ifdef ARENA_ASAN
+#include <sanitizer/asan_interface.h>
+
+#include "diag_libs.h" /* ico_diag_raw_copy: the headers are poisoned */
+
+/* the game's block header as the host lays it out (ico2/fumi/include/memory.h
+   IosMemNode: 0x50 bytes with 8-byte pointers) */
+typedef struct ArenaNode {
+    char tag[16];
+    char name[16];
+    void *prev, *next, *free_prev, *free_next, *part;
+    int size; /* the body's, in 16-byte units */
+    int line;
+} ArenaNode;
+
+_Static_assert(sizeof(ArenaNode) == 0x50, "the game's block header on a 64-bit host");
+
+#define ARENA_BACK (64u << 20) /* how far below an address its header is looked for */
+
+/* What an address in the arena is to the game's allocator
+   (ico2/fumi/ios/memory.c, whose marking this build has on): the nearest
+   block header at or below it, found a quadword at a time by its tag, and
+   the address's place in that block.  The allocator keeps the rounded size
+   alone, so "past the asked size" is told by the poison: an allocated
+   block's body is not poisoned up to the size its caller asked for. */
+void ico_heap_asan_describe(const void *p, char *out, size_t n)
+{
+    const uintptr_t a = (uintptr_t)p;
+    uintptr_t at = a & ~(uintptr_t)15;
+    uintptr_t back;
+
+    if (!ico_arena_contains(p, 1)) {
+        snprintf(out, n, "not in the game's memory");
+        return;
+    }
+    for (back = 0; back < ARENA_BACK && ico_arena_contains((const void *)(at - back), 0x50);
+         back += 16) {
+        ArenaNode h;
+        int alloc;
+        int len;
+        uintptr_t body;
+        size_t bytes;
+
+        ico_diag_raw_copy(&h, (const void *)(at - back), 16);
+        alloc = memcmp(h.tag, "<ALLOC>________", 16) == 0;
+        if (!alloc && memcmp(h.tag, "<FREE AREA>____", 16) != 0) {
+            continue;
+        }
+        ico_diag_raw_copy(&h, (const void *)(at - back), sizeof h);
+        body = at - back + sizeof h;
+        bytes = (size_t)(unsigned int)h.size << 4;
+        /* a header's words left in a body since released are not a block:
+           a block's next header follows its body, and holds the address */
+        if (a >= body + bytes || (h.next != NULL && (uintptr_t)h.next != body + bytes)) {
+            continue;
+        }
+        len = 11;
+        while (len > 0 && h.name[len - 1] == ' ') {
+            len--;
+        }
+        if (!alloc) {
+            if (a < body) {
+                snprintf(out, n, "in the header of a free area of %zu bytes (byte %zu of it)",
+                         bytes, (size_t)(a - (at - back)));
+            } else {
+                snprintf(out, n, "in a free area of %zu bytes, %zu bytes into it", bytes,
+                         (size_t)(a - body));
+            }
+        } else if (a < body) {
+            snprintf(out, n,
+                     "in the header (byte %zu of it) of a block of %zu bytes allocated by %.*s "
+                     "line %d",
+                     (size_t)(a - (at - back)), bytes, len, h.name, h.line);
+        } else {
+            snprintf(out, n,
+                     "%zu bytes into a block of %zu bytes (rounded) allocated by %.*s line %d: "
+                     "%s",
+                     (size_t)(a - body), bytes, len, h.name, h.line,
+                     __asan_address_is_poisoned(p)
+                         ? "past the size its caller asked for"
+                         : "inside what its caller asked for (a live block)");
+        }
+        return;
+    }
+    snprintf(out, n, "in no block the search found");
+}
+
+/* after each of the sanitizer's reports: the address's place in the game's
+   heap, in the game's log */
+static void arena_asan_report(const char *text)
+{
+    char words[256];
+    const void *p = __asan_get_report_address();
+
+    (void)text;
+    if (ico_arena_contains(p, 1)) {
+        ico_heap_asan_describe(p, words, sizeof words);
+        fprintf(stderr, "heap: the sanitizer's report at %p (pc %p, %s of %zu): %s\n", p,
+                __asan_get_report_pc(), __asan_get_report_access_type() ? "write" : "read",
+                __asan_get_report_access_size(), words);
+        fflush(stderr);
+    }
+}
+
+void ico_heap_asan_install(void)
+{
+    __asan_set_error_report_callback(arena_asan_report);
+}
+
+/* ico2/seki/src/Packet.c pac_makePacket, this build alone: where the line
+   list's end mark is about to be written.  The game writes it at twice the
+   list's length from the block's start (its pointer has already walked the
+   list), outside the block for a list of one line or more; the sanitizer
+   reports the first such write of a run alone, this line names each. */
+void ico_heap_asan_stray(const void *block, const void *at, int lines)
+{
+    char words[256];
+
+    ico_heap_asan_describe(at, words, sizeof words);
+    fprintf(stderr, "heap: line list end mark: %d lines at %p, the mark at %p (+%zu): %s\n", lines,
+            block, at, (size_t)((uintptr_t)at - (uintptr_t)block), words);
+}
+#endif
