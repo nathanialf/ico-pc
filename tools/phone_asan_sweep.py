@@ -505,11 +505,13 @@ class Sweep:
             if crash and not crash[0].startswith("CRASH: abort()"):
                 a += "; then " + crash[0]
             return a + tail
-        if words and words.startswith("clean"):
-            return words[:-1] + tail + ")" if tail and words.endswith(")") else words + tail
         if crash or (words is None):
+            # before "clean": a crash whose report was still being written
+            # when the run's time was up is a crash
             return "crashed, no ASan report: %s%s" % (
                 crash[0] if crash else "the process ended with no crash line", tail)
+        if words.startswith("clean"):
+            return words[:-1] + tail + ")" if tail and words.endswith(")") else words + tail
         return words + tail
 
     def selftest(self):
