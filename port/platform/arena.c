@@ -295,9 +295,17 @@ void ico_heap_asan_install(void)
 void ico_heap_asan_stray(const void *block, const void *at, int lines)
 {
     char words[256];
+    unsigned short was = 0;
 
+    /* the mark clears the top three bits of the 16-bit word there */
     ico_heap_asan_describe(at, words, sizeof words);
-    fprintf(stderr, "heap: line list end mark: %d lines at %p, the mark at %p (+%zu): %s\n", lines,
-            block, at, (size_t)((uintptr_t)at - (uintptr_t)block), words);
+    if (ico_arena_contains(at, sizeof was)) {
+        ico_diag_raw_copy(&was, at, sizeof was);
+    }
+    fprintf(stderr,
+            "heap: line list end mark: %d lines at %p, the mark at %p (+%zu): %s; the word there "
+            "0x%04x (%s)\n",
+            lines, block, at, (size_t)((uintptr_t)at - (uintptr_t)block), words, was,
+            (was & 0xe000) ? "the write changes it" : "the write changes nothing");
 }
 #endif
