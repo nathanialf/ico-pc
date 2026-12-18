@@ -94,7 +94,15 @@ reads the game has always made one row before a table, reported as a `global-buf
 READ and told by the first `libmain.so` frame's function: `bga_DispLightning` and
 `bga_DispLightning_ntsc` (`objLayout[-1]` for an object whose label is -1),
 `getNearestPosition` (`pts[i - 1]` with `i` 0, also inside `sceVu0SubVector` called from it)
-and `prim_DispMesh3D` (`tex_GetTexExtData(-1)`). `--known KIND:FUNCTION,...` adds sites for one
+and `prim_DispMesh3D` (`tex_GetTexExtData(-1)`). Through the allocator's marking the same kind
+of read is a `use-after-poison` READ of a block's header or of the bytes after a block, known at
+`CopyBlendMotionDataSource` (`skel[-1].parent`, the block's own header), `reg_setShape` (the
+strip walk's look at the record after the list), `reg_dispMObj` (`parts[i]` for a chain's nodes
+past its one part; the value is not used), `soundBDDataSet` through `sceSifSetDma` (a sound
+bank's size rounded up to 64 for its copy), `_SgTableEnvAdd` (the sound library's table lookup)
+and `pac_makePacket` (the read that goes with a line list's end mark). The end mark itself is a
+write outside the list's block: the build's log places each one, and one that lands in a live
+block makes the run's verdict (`END MARK in a live block`). `--known KIND:FUNCTION,...` adds sites for one
 sweep; `--run-on` (with `--keep-going`) lets a run go on after a report and names every
 distinct site on its line. A sanitizer report on the phone names frames as
 `(.../libmain.so+0x<offset>)`; `--symbols dist/stage/android-asan/libmain.so` names them with

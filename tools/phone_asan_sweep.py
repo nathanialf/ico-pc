@@ -47,12 +47,14 @@ battery's temperature is read before each start and every 10 s; above
       sites for this sweep (KIND a report's kind or *, FUNCTION the first
       libmain.so frame's)
 
-Known sites (KNOWN_SITES below; they need --symbols, since they are told by
-the first libmain.so frame's function name): reads the game has always made
-one row before a table (index -1), which the sanitizer reports as a
-global-buffer-overflow READ. A report at one is counted per run ("known
-sites: K") and neither ends the run nor makes its verdict; every other
-report does.
+Known sites (KNOWN_SITES and HEAP_SITES below; they need --symbols, since
+they are told by the first libmain.so frame's function name): reads the
+game has always made one row before a table or just past a block, which the
+sanitizer reports as a global-buffer-overflow READ or, through the game
+allocator's marking, a use-after-poison READ. A report at one is counted per
+run ("known sites: K") and neither ends the run nor makes its verdict; every
+other report does, and so does a line list's end mark that the build's log
+places in a live block ("END MARK in a live block").
   python3 -I tools/phone_asan_sweep.py --selftest   the pure parts' cases
 
 Never runs anything on the phone but the app, adb's file reads and writes,
@@ -88,6 +90,23 @@ KNOWN_KIND = "global-buffer-overflow"
 KNOWN_SITES = ("bga_DispLightning", "bga_DispLightning_ntsc", "getNearestPosition",
                "prim_DispMesh3D")
 KNOWN_THROUGH = {"sceVu0SubVector": "getNearestPosition"}
+# The same kind of read seen through the allocator's marking (the build's
+# ICO_HEAP_ASAN): a use-after-poison READ of a block header or of the bytes
+# after a block, each read and classified (issue 247, the second sweep):
+# skel[-1].parent, the block's own header (CopyBlendMotionDataSource); the
+# strip walk's look at the record after the list (reg_setShape); parts[i]
+# for a chain's nodes past its one part, whose value the code then does not
+# use (reg_dispMObj); a sound bank's size rounded up to 64 for its copy
+# (soundBDDataSet, the copy made by sceSifSetDma); the sound library's
+# table lookup (_SgTableEnvAdd); and the bit-field read that goes with the
+# line list's end mark (pac_makePacket), whose writes the build's own log
+# lines place (MARK_LINE below: one that lands in a live block is a
+# verdict).
+HEAP_KIND = "use-after-poison"
+HEAP_SITES = ("CopyBlendMotionDataSource", "reg_setShape", "reg_dispMObj", "_SgTableEnvAdd",
+              "pac_makePacket")
+HEAP_THROUGH = {"sceSifSetDma": "soundBDDataSet"}
+MARK_LINE = re.compile(r"^heap: line list end mark: (.*)$", re.M)
 CRASH_LINE = re.compile(r"^(?:ico_pc: )?(CRASH: .*|the run ended: .*)$", re.M)
 
 
@@ -217,14 +236,24 @@ def known_site(kind, access, chains, extra=()):
     for k, fn in extra:
         if k in ("*", kind) and fn in first:
             return True
-    if kind != KNOWN_KIND or access != "READ":
+    if access != "READ":
         return False
-    if first & set(KNOWN_SITES):
-        return True
-    for inner, outer in KNOWN_THROUGH.items():
-        if inner in first and len(chains) > 1 and outer in chains[1]:
+    for k, sites, through in ((KNOWN_KIND, KNOWN_SITES, KNOWN_THROUGH),
+                              (HEAP_KIND, HEAP_SITES, HEAP_THROUGH)):
+        if kind != k:
+            continue
+        if first & set(sites):
             return True
+        for inner, outer in through.items():
+            if inner in first and any(outer in c for c in chains[1:4]):
+                return True
     return False
+
+
+def marks_in_blocks(log):
+    """the end marks of line lists (the build's own log lines) that did
+    not land in a free area: each is a write into a live block"""
+    return [m for m in MARK_LINE.findall(log or "") if "free area" not in m]
 
 
 class Names:
@@ -466,6 +495,10 @@ class Sweep:
         a, known = self.asan_words(texts)
         tail = "; known sites: %d" % known if known else ""
         crash = CRASH_LINE.findall(log)
+        hit = marks_in_blocks(log)
+        if hit:
+            m = "END MARK in a live block (%d): %s" % (len(hit), hit[0])
+            a = "%s; %s" % (a, m) if a else m
         if a:
             # a report the game ran on from (--keep-going) and a crash
             # after it are two findings: both named
@@ -599,6 +632,17 @@ def selftest():
     ok(not known_site("use-after-poison", "READ", [["prim_DispMesh3D"]]), "another kind")
     ok(not known_site(g, "READ", [["DispIcoMisc"], ["bga_DispLightning"]]), "a caller only")
     ok(not known_site(g, "READ", [[]]) and not known_site(g, "READ", []), "no names")
+    h = HEAP_KIND
+    ok(known_site(h, "READ", [["reg_setShape"], ["reg_dispCObj"]]), "heap: the first frame")
+    ok(known_site(h, "READ", [["sceSifSetDma"], ["Ee2Iop"], ["soundBDDataSet"]]), "heap: through")
+    ok(not known_site(h, "READ", [["sceSifSetDma"], ["Ee2Iop"], ["other"]]), "heap: another copy")
+    ok(not known_site(h, "WRITE", [["reg_setShape"]]) and
+       not known_site(g, "READ", [["reg_setShape"]]) and
+       not known_site(h, "READ", [["prim_DispMesh3D"]]), "heap: kind and access")
+    ok(marks_in_blocks("heap: line list end mark: 2 lines at 0x1, the mark at 0x2 (+440): in a "
+                       "free area of 64 bytes, 8 bytes into it\n") == [] and
+       len(marks_in_blocks("x\nheap: line list end mark: 1 lines at 0x1, the mark at 0x2 "
+                           "(+440): 24 bytes into a block of 64 bytes\n")) == 1, "end marks")
     ok(known_site("use-after-poison", "WRITE", [["f"]], [("use-after-poison", "f")]) and
        known_site("x", "READ", [["f"]], [("*", "f")]) and
        not known_site("x", "READ", [["f"]], [("y", "f")]), "--known")
