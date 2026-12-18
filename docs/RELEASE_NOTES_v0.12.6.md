@@ -10,7 +10,7 @@
 ## Fixed
 
 - On the North American disc, the August 2001 preview and the June 2001 demo, a New Game+ journey stays New Game+ when you save it and continue later, and New Game+ starts Off again after one.
-- On the North American disc, the August 2001 preview and the June 2001 demo, Yorda was standing beside the couch after loading a save. She now wakes on the couch with Ico, as on the other discs. On the same discs, continuing after a game over now gives back a burning stick and Yorda's hand if you had them at the checkpoint.
+- On the North American disc, the August 2001 preview and the June 2001 demo, Yorda was standing beside the couch after loading a save. She now wakes on the couch with Ico, as on the other discs. On the same discs, loading a save or continuing after a game over now also keeps Yorda's hand in Ico's and a burning stick, if you had them when the game was saved.
 - Android save states made with v0.12.5 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - In Options, the hint under a row of a long page (such as Language on the European disc) no longer covers the Back row.
 - In Options, long values (such as Auto (PlayStation) in Russian) fit between their arrows.
