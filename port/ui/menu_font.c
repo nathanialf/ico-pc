@@ -574,11 +574,13 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
     const char *start[MF_LINES];
     size_t len[MF_LINES];
     const int n = splitLines(str, start, len);
-    const float em0 = it->em[lang], minEm = 0.6f * em0;
+    const float fitFloor = ui_menu_text_fit_floor(it);
+    const float em0 = it->em[lang], minEm = fitFloor * em0;
     const float wx = it->wx[lang], ax = it->x[lang], track = it->track[lang];
     float em = em0;
-    /* a line longer than the rectangle is set smaller to fit, down to 60 %,
-       as the port's rows are; one that fits but would cross an edge from
+    /* a line longer than the rectangle is set smaller to fit, down to 60 %
+       (ui_menu_text_fit_floor: less in another disc's room narrower than
+       the European rectangle), as the port's rows are; one that fits but would cross an edge from
        its anchor is moved inside (the sheets' long words fill their
        rectangles, the anchor is the fit's centre).  The advances' side
        bearings at the line's ends are not ink.  A community translation's
@@ -605,7 +607,7 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
         const float bearings = 0.2f * e, room = (float)it->w;
         if (widest - bearings > room) {
             float k = room / (widest - bearings);
-            const float kMin = tries == 0 ? 0.6f : minEm / e;
+            const float kMin = tries == 0 ? fitFloor : minEm / e;
             k = k < kMin ? kMin : k;
             e *= k;
             for (int i = 0; i < n; i++) {
@@ -627,7 +629,12 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
             } else if (it->align == UI_ALIGN_RIGHT) {
                 pen -= widths[i];
             }
-            const float lo = -0.5f * bearings, hi = room - widths[i] + 0.5f * bearings;
+            /* a measured word in another disc's room (cut to its
+               neighbours, the anchor near an edge): moved inside whole,
+               without the bearings' allowance, which a smaller setting
+               would keep past the same edge */
+            const float slack = pcov && ui_menu_text_spills(it) ? 0.0f : 0.5f * bearings;
+            const float lo = -slack, hi = room - widths[i] + slack;
             pen = pen > hi ? hi : pen;
             pen = pen < lo ? lo : pen;
             const float base = it->y[lang] + (float)i * it->pitch + cap * 0.5f;
