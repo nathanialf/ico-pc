@@ -100,6 +100,19 @@ typedef struct UiMenuTextDiscRow {
                              European lines in less height (a single sprite, sw
                              0: y only, its words lettered at the European size
                              in the European room, ui_menu_text_item_of) */
+    short al;             /* -1: the item's alignment; UI_ALIGN_*: the words set
+                             from this edge, dx moving the item's anchor to it
+                             (the rows taking turns at one place share it: the
+                             save preview's place names, centred in the European
+                             rectangle, from the left beside the stg label here) */
+    short lay;            /* the disc's layout the row belongs to */
+    short px, py;         /* the sprite's left and top on the screen (pixels of
+                             the 640-pixel line, field lines) */
+    short x0, x1;         /* the room: the screen pixels the words may take
+                             beside the layout's other rows (x1 > x0; the
+                             strip is cut to it); 0, 0: a strip several
+                             sprites share and a row whose words no
+                             translation changes, which keep theirs */
 } UiMenuTextDiscRow;
 
 /* Another disc's table. */
@@ -137,15 +150,27 @@ int ui_menu_text_applies(void);
    languages' entries, so ui_menu_word_draw letters it so over any sheet
    language), held until the disc changes.  A row that is a sprite of its
    own (sw 0) is lettered at the European em in a strip that is the
-   European rectangle (moved by dx) joined with the sprite's: the room the
-   European disc gives the words on the same screen (ui_menu_text_spills);
-   a strip several sprites share keeps k and its own size. */
+   European rectangle (moved by dx) joined with the sprite's, cut to the
+   row's room on this disc's screen (x0 .. x1: clear of the pictures and
+   words beside it, inside the panel around it), which may be wider or
+   narrower than the sprite (ui_menu_text_spills); a strip several sprites
+   share keeps k and its own size. */
 const UiMenuTextItem *ui_menu_text_item_of(const LtProperty *e);
 /* 1 for another disc's single-sprite item (ui_menu_text_item_of): its strip
-   is wider than the sprite, and ui_menu_word_draw widens the sprite's quad
-   over the whole strip, so a translation's longer words are drawn whole
-   beside the sprite; 0 for every other item. */
+   is not the sprite's rectangle (wider where the screen has room beside the
+   sprite, narrower where a picture or a panel's edge is closer), and
+   ui_menu_word_draw moves the sprite's quad's sides to the strip's, so a
+   translation's longer words are drawn whole beside the sprite and clear of
+   its neighbours; 0 for every other item. */
 int ui_menu_text_spills(const UiMenuTextItem *it);
+/* The least size item it's words are fitted to when a line is longer than
+   the strip, against the item's em (menu_font.c rasterItem):
+   UI_MENU_FIT_FLOOR, and for another disc's single-sprite item whose room
+   is narrower than the European rectangle, that times the room's width
+   over the rectangle's (a word the European disc shows whole at 60 % is
+   whole in the narrower room). */
+#define UI_MENU_FIT_FLOOR 0.6f
+float ui_menu_text_fit_floor(const UiMenuTextItem *it);
 /* A number for item it, the same while the disc is (an item of
    ui_menu_text_items: its index; another disc's: past them, by region and
    row), -2 for another pointer: menu_font.c keys its strips by it. */

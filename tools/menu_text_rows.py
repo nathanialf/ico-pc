@@ -28,8 +28,10 @@ build or test time).
       the decided rows of the disc (MAP below), each with the pixel score of
       its lettering against the European English rectangle's, the shift of
       the lettering and its scale k (below 1 where the disc's strip holds
-      the European lines in less height: fit_scale), as the C rows of
-      menu_text_discs.c; with OUT_DIR,
+      the European lines in less height: fit_scale), the edge its words are
+      set from where not the item's (al), its layout and place on the
+      screen (lay, px, py) and its room there (x0, x1: see "the rooms"
+      below), as the C rows of menu_text_discs.c; with OUT_DIR,
       OUT_DIR/<slug>_pairs_NN.png: each European English rectangle beside the
       disc's, two texels a texel, to check every pair by eye.  The 2001
       discs (aug6, jun26) take the USA disc's decisions (SAME_AS) with their
@@ -39,9 +41,15 @@ build or test time).
       words differ (the June demo's 400KB, the Asian disc's "natural sound
       effects")
 
+  python3 -I tools/menu_text_rows.py marks BASEROM
+      port/ui/test/menu_text_marks.h on stdout: for the six discs, the
+      boxes each row's room on the screen was measured against (the
+      pictures beside it, the panel around it), which menu_text_test holds
+      the rows' strips to
   python3 -I tools/menu_text_rows.py check BASEROM
       the committed tables (port/ui/menu_text_discs.c) against what the
-      table command gives for each disc: exit 1 on a difference
+      table command gives for each disc, and the committed marks against
+      the marks command: exit 1 on a difference
 
 BASEROM is the folder of the disc images (baserom/<image>.iso, the image
 names of port/data/discs.c); SLUG one of config/regions.txt.  Without the
@@ -409,12 +417,14 @@ def score(a, b):
 # --------------------------------------------------- the European table
 
 def european_table():
-    """(items, rows): items [(u, v, w, h, str, align)], rows {row: item}"""
+    """(items, rows): items [(u, v, w, h, str, align, x)], x the English
+    anchor (the lettering's left edge, centre or right edge); rows {row: item}"""
     src = open(MENU_TEXT_C, encoding="utf-8").read()
     ib = src[src.index("const UiMenuTextItem ui_menu_text_items[] = {"):]
     ib = ib[:ib.index("\n};")]
-    items = [(int(a), int(b), int(c), int(d), s, al) for a, b, c, d, s, al in
-             re.findall(r"\{(\d+), (\d+), (\d+), (\d+), (UI_STR_MT_\w+), (UI_ALIGN_\w+)", ib)]
+    items = [(int(a), int(b), int(c), int(d), s, al, float(x)) for a, b, c, d, s, al, x in
+             re.findall(r"\{(\d+), (\d+), (\d+), (\d+), (UI_STR_MT_\w+), (UI_ALIGN_\w+), \w+, "
+                        r"\{[^}]*\}, \{(-?[\d.]+)f", ib)]
     rb = src[src.index("const UiMenuTextRow ui_menu_text_rows[] = {"):]
     rb = rb[:rb.index("};")]
     rows = {int(r): int(i) for r, i in re.findall(r"\{(\d+), (\d+)\}", rb)}
@@ -496,6 +506,247 @@ def shift(eu, es, align, dis):
         dx = (b[0] + b[2]) / 2.0 - (a[0] + a[2]) / 2.0
     dy = (b[1] + b[3]) / 2.0 - (a[1] + a[3]) / 2.0
     return dx, dy
+
+
+# ------------------------------------------------------------ the rooms
+#
+# Where a row's words may go on the screen.  A translation's word is longer
+# than the disc's own, and the port letters a single sprite's words in the
+# European rectangle moved to the sprite (menu_text.c buildDisc): room the
+# European screen has and this disc's screen may not.  The room of a row is
+# measured here from the disc's own layout, in screen units (a texel is a
+# pixel of the 640-pixel line, a field line down), and the strip is cut to it.
+#
+#   beside   another row of the same layout on the same lines, its ink left
+#            or right of this row's: the words keep a clearance from it.
+#            On the side the words are anchored (a left-aligned word and the
+#            button picture before it): the gap the European screen leaves
+#            between the same two (its English ink) or the gap the disc's
+#            own words leave, the larger.  On a side the words grow to: from
+#            another lettered row the smaller of those two gaps, shared half
+#            each about the middle of the disc's gap (two choices side by
+#            side keep the distance the disc's own words or the European
+#            ones have); from a picture (a button picture, an arrow) the
+#            gap the European rectangle leaves to the same picture or the
+#            disc's own gap, the smaller, and MIN_GAP where the European
+#            screen has no such picture.
+#   inside   a row of the same layout that is not lettered and whose sprite
+#            holds this one (the card screens' panel around a prompt): the
+#            words keep the margin the European panel leaves around its
+#            widest lettered rectangle (panel_margins).
+#   host     the save preview's rows are a layout of their own drawn over
+#            the card screens' panel, whose texels hold the stg and time
+#            labels: the panel's light texels beside the row count as a
+#            picture beside it, the panel as the sprite that holds it.
+#   picture  the 640 pixels of the line.
+#
+# A row whose words would start closer to the picture before them than the
+# clearance has its lettering moved (dx) to keep it.
+
+SCREEN_W = 640
+ALIGN = {"UI_ALIGN_LEFT": 0, "UI_ALIGN_CENTER": 1, "UI_ALIGN_RIGHT": 2}
+# a layout drawn over another's panel: the procedure of the layout whose
+# first sprite holding the row is that panel (the same sprite on every card
+# screen)
+HOSTS = {"la_mc_preview_info": "la_mc_load_file_select"}
+# the spread, texels, within which the rows that take turns at one place
+# share an edge (their alignment there)
+FAMILY_TOL = 3
+MARK_BESIDE, MARK_INSIDE = 0, 1
+# the clearance from a picture the European screen does not have beside the
+# row, texels (the European screens' button pictures stand 4 and more from
+# their words), and the gap two lettered rows share where the European
+# screen does not have them side by side (a capital's height and a little)
+MIN_GAP = 4
+WORD_GAP = 16
+
+
+def screen_rect(disc, i):
+    """(x0, y0, x1, y1) of a row's sprite on the screen"""
+    r = disc.rows[i]
+    w = r["dw"] or r["w"]
+    x0 = (SCREEN_W - w) / 2.0 if r["cx"] else float(r["x"])
+    return x0, float(r["y"]), x0 + w, r["y"] + (r["dh"] or 2 * r["h"]) / 2.0
+
+
+def screen_ink(disc, i, english=False):
+    """the ink box of a row's sprite on the screen, or None (a fill, an empty
+    rectangle); english: the European row's English sheet"""
+    cache = disc.__dict__.setdefault("_ink", {})
+    if (i, english) not in cache:
+        r = disc.rows[i]
+        box = None
+        if r["w"] > 2 and r["h"] > 2:
+            sh = disc.sheet(english_sheet(r["sheet"]) if english else r["sheet"])
+            box = ink_box(crop(sh, r["u"], r["v"], r["w"], r["h"])) if sh else None
+        if box:
+            x0, y0, x1, y1 = screen_rect(disc, i)
+            kx, ky = (x1 - x0) / r["w"], (y1 - y0) / r["h"]
+            box = (x0 + box[0] * kx, y0 + box[1] * ky, x0 + box[2] * kx, y0 + box[3] * ky)
+        cache[(i, english)] = box
+    return cache[(i, english)]
+
+
+def host_panel(disc, i):
+    """(row, rect) of the sprite a hosted row is drawn over (HOSTS), or None"""
+    _li, proc = disc.layout_of(i)
+    me, rect = screen_ink(disc, i), screen_rect(disc, i)
+    host = [(f, l) for _n, f, l, p in disc.layouts if p == HOSTS.get(proc)]
+    if not host or not me:
+        return None
+    for j in range(*host[0]):
+        g = screen_rect(disc, j)
+        if (disc.rows[j]["w"] > 2 and g[0] <= rect[0] and g[2] >= rect[2] and g[1] <= me[1] and
+                g[3] >= me[3]):
+            return j, g
+    return None
+
+
+def host_art(disc, i):
+    """the ink boxes (screen) of the host panel's light texels left and right
+    of row i, on its ink's lines: [] for a row of a layout without a host"""
+    host = host_panel(disc, i)
+    if not host:
+        return []
+    me, rect = screen_ink(disc, i), screen_rect(disc, i)
+    r, g = disc.rows[host[0]], host[1]
+    c = crop(disc.sheet(r["sheet"]), r["u"], r["v"], r["w"], r["h"])
+    y0, y1 = int(me[1] - g[1]), int(math.ceil(me[3] - g[1]))
+    light = [x for x in range(r["w"])
+             if any(c[y][x][3] >= 40 and max(c[y][x][:3]) >= 128 for y in range(y0, y1))]
+    out = []
+    for cols in ([x for x in light if g[0] + x < me[0]], [x for x in light if g[0] + x >= rect[2]]):
+        if cols:
+            out.append((g[0] + cols[0], me[1], g[0] + cols[-1] + 1, me[3]))
+    return out
+
+
+def beside(disc, i, lettered=(), english=False):
+    """{"left" / "right": (gap, box, row, lettered), "in": (box, row)}: the
+    nearest ink beside row i's on its lines in its layout (and its host's
+    art), and the sprite of the layout that holds it"""
+    li, _proc = disc.layout_of(i)
+    me, rect = screen_ink(disc, i, english), screen_rect(disc, i)
+    out = {}
+    if not me:
+        return out
+    _n, first, last, _p = disc.layouts[li]
+    others = [(j, screen_ink(disc, j, english)) for j in range(first, last) if j != i]
+    others += [(-1, box) for box in host_art(disc, i)]
+    for j, o in others:
+        if not o or o[3] <= me[1] or o[1] >= me[3]:
+            continue
+        if o[2] <= me[0]:
+            side, gap = "left", me[0] - o[2]
+        elif o[0] >= me[2]:
+            side, gap = "right", o[0] - me[2]
+        else:
+            g = screen_rect(disc, j) if j >= 0 else None
+            if (g and j not in lettered and g[0] <= rect[0] and g[2] >= rect[2] and
+                    (g[2] - g[0] > rect[2] - rect[0] or g[3] - g[1] > rect[3] - rect[1]) and
+                    "in" not in out):
+                out["in"] = (g, j)
+            continue  # the rows that take turns at this place
+        if side not in out or gap < out[side][0]:
+            out[side] = (gap, o, j, j in lettered)
+    host = host_panel(disc, i)
+    if host and "in" not in out:
+        out["in"] = (host[1], host[0])
+    return out
+
+
+def family_align(disc, decided, items, table, t):
+    """the alignment of row t's words: its item's, or the edge the rows that
+    take turns at its place share when they do not share the item's (the
+    save preview's place names: centred in the European rectangle, set from
+    the left beside the stg label on the other discs)"""
+    it = items[table[decided[t][0]]]
+    r = disc.rows[t]
+    lay = disc.layout_of(t)[0]
+    fam = [screen_ink(disc, j) for j, (p, split) in decided.items()
+           if not split and disc.layout_of(j)[0] == lay and items[table[p]][5] == it[5] and
+           (disc.rows[j]["x"], disc.rows[j]["y"], disc.rows[j]["cx"]) == (r["x"], r["y"], r["cx"])]
+    fam = [b for b in fam if b]
+    if len(fam) < 3:
+        return it[5]
+    spread = {
+        "UI_ALIGN_LEFT": max(b[0] for b in fam) - min(b[0] for b in fam),
+        "UI_ALIGN_CENTER": max(b[0] + b[2] for b in fam) / 2.0 - min(b[0] + b[2] for b in fam) / 2.0,
+        "UI_ALIGN_RIGHT": max(b[2] for b in fam) - min(b[2] for b in fam),
+    }
+    if spread[it[5]] <= FAMILY_TOL:
+        return it[5]
+    for al in ("UI_ALIGN_LEFT", "UI_ALIGN_RIGHT", "UI_ALIGN_CENTER"):
+        if spread[al] <= FAMILY_TOL:
+            return al
+    return it[5]
+
+
+def panel_key(disc, j):
+    r = disc.rows[j]
+    return english_sheet(r["sheet"]), r["u"], r["v"], r["w"], r["h"]
+
+
+def panel_margins(pal):
+    """{a European panel (sheet and rectangle): the least margin, texels, it
+    leaves around the rectangle of any lettered row it holds} (the card
+    screens' panel: 22 at each side of its widest prompts)"""
+    cache = pal.__dict__.setdefault("_margins", {})
+    if not cache:
+        table = set(european_table()[1])
+        for prow in sorted(table):
+            b = beside(pal, prow, table, True)
+            if "in" in b:
+                g, er, key = b["in"][0], screen_rect(pal, prow), panel_key(pal, b["in"][1])
+                m = int(math.floor(max(0.0, min(er[0] - g[0], g[2] - er[2]))))
+                cache[key] = min(cache.get(key, m), m)
+    return cache
+
+
+def room(pal, disc, lettered, t, prow, align):
+    """(x0, x1, push, marks): the screen pixels row t's words may take, how
+    far its lettering moves to keep the clearance on its anchored side, and
+    the boxes the room was measured against [(kind, x0, y0, x1, y1, c)]"""
+    me = screen_ink(disc, t)
+    lo, hi, push, marks = 0.0, float(SCREEN_W), 0.0, []
+    if not me:
+        return 0, SCREEN_W, 0.0, marks
+    ns, es = beside(disc, t, lettered), beside(pal, prow, set(european_table()[1]), True)
+    er = screen_rect(pal, prow)
+    for side, sign in (("left", 1.0), ("right", -1.0)):
+        if side not in ns:
+            continue
+        gap, box, _j, is_lettered = ns[side]
+        anchored = align == ("UI_ALIGN_LEFT" if side == "left" else "UI_ALIGN_RIGHT")
+        if anchored:
+            c = max(gap, es[side][0]) if side in es else gap
+        elif is_lettered:
+            c = min(gap, es[side][0] if side in es else WORD_GAP)
+        elif side in es:
+            eb = es[side][1]
+            c = min(gap, max(0.0, er[0] - eb[2] if side == "left" else eb[0] - er[2]))
+        else:
+            c = min(gap, MIN_GAP)
+        c = float(math.floor(c))
+        edge = box[2] if side == "left" else box[0]
+        own = me[0] if side == "left" else me[2]
+        if is_lettered:
+            limit = (edge + own) / 2.0 + sign * c / 2.0
+        else:
+            limit = edge + sign * c
+            marks.append((MARK_BESIDE, box[0], box[1], box[2], box[3], c))
+        if anchored and sign * (limit - own) > 0:
+            push = limit - own
+        if side == "left":
+            lo = max(lo, limit)
+        else:
+            hi = min(hi, limit)
+    if "in" in ns:
+        g = ns["in"][0]
+        m = float(panel_margins(pal).get(panel_key(pal, es["in"][1]), 0)) if "in" in es else 0.0
+        lo, hi = max(lo, g[0] + m), min(hi, g[2] - m)
+        marks.append((MARK_INSIDE, g[0], g[1], g[2], g[3], m))
+    return int(math.ceil(lo - 1e-6)), int(math.floor(hi + 1e-6)), push, marks
 
 
 DIGITS = {
@@ -632,7 +883,7 @@ def fit_width(es, room):
     left to rasterItem, as on the European disc.  On a row that is a sprite
     of its own the port uses k for the capital middle only: menu_text.c
     buildDisc letters it at the European size in the European rectangle
-    around the sprite"""
+    around the sprite, cut to the row's room (room)"""
     box = ink_box(es)
     if not box:
         return 1.0
@@ -643,6 +894,20 @@ def fit_width(es, room):
 
 
 @functools.lru_cache(maxsize=None)
+def fixed_words():
+    """the UI_STR_MT_* ids no community translation changes (the digits, the
+    colon, a name left as it is): their words are never longer than the
+    sheet's, so they need no room and take none from a neighbour"""
+    lits = []
+    for name in STRINGS:
+        src = open(os.path.join(ROOT, "port", "ui", name), encoding="utf-8").read()
+        lits.append(dict(re.findall(r'\[(UI_STR_MT_\w+)\]\s*=\s*((?:"(?:[^"\\]|\\.)*"\s*)+)', src)))
+    norm = lambda v: re.sub(r'"\s*"', "", v.strip())  # noqa: E731
+    return {sid for sid, v in lits[0].items()
+            if all(sid not in t or norm(t[sid]) == norm(v) for t in lits[1:])}
+
+
+@functools.lru_cache(maxsize=None)
 def line_counts_en():
     src = open(os.path.join(ROOT, "port", "ui", STRINGS[0]), encoding="utf-8").read()
     return {sid: lits.count("\\n") + 1 for sid, lits in
@@ -650,20 +915,21 @@ def line_counts_en():
 
 
 def table_rows(pal, disc):
-    """([(C row text, comment)], [(row, European row, English strip, disc strip)])
-    of a disc's decided rows"""
+    """([(C row text, comment)], [(row, European row, English strip, disc strip)],
+    [(row, kind, x0, y0, x1, y1, c)]) of a disc's decided rows: the table's
+    lines, the pairs to look at and the boxes the rooms were measured against"""
     items, table = european_table()
     slug = disc.slug
     base = SAME_AS.get(slug)
     ref = Disc(base, BASEROM) if base else None
     decided = MAP[base or slug]
-    lines, pairs = [], []
+    found, pairs, marks = [], [], []
     for t in sorted(decided):
         prow, split = decided[t]
         it = items[table[prow]]
         r = disc.rows[t]
         if t in EXCLUDE.get(slug, {}):
-            lines.append((None, "row %d (%s) left out: the sheet says \"%s\"" % (
+            found.append((t, "row %d (%s) left out: the sheet says \"%s\"" % (
                 t, it[4][10:], EXCLUDE[slug][t])))
             continue
         e = pal.rows[prow]
@@ -680,12 +946,23 @@ def table_rows(pal, disc):
             note = ", %s %s%.2f" % ("USA" if base == "ntsc" else "Japanese",
                                     "" if same else "(another rectangle) ",
                                     score(strip_of(ref, decided, t, split), ds))
-        dx, dy = shift(it, es, it[5], ds)
+        # the words' alignment: the item's, or the edge the rows taking turns
+        # at this place share (a sprite of its own whose words a translation
+        # changes; the digits stay as they are)
+        align = it[5] if split or it[4] in fixed_words() else \
+            family_align(disc, decided, items, table, t)
+        dx, dy = shift(it, es, align, ds)
+        if align != it[5]:
+            # the item's anchor is its own alignment's: to the disc's edge
+            box = ink_box(ds)
+            if box:
+                dx = {"UI_ALIGN_LEFT": box[0], "UI_ALIGN_RIGHT": box[2],
+                      "UI_ALIGN_CENTER": (box[0] + box[2]) / 2.0}[align] - it[6]
         sx, sy, sw, shh = split or (0, 0, 0, 0)
         k = fit_scale(it, shh or r["h"])
         kw = fit_width(es, sw or r["w"])
         if kw < WIDTH_FLOOR:
-            lines.append((None, "row %d (%s) left out: %s, its words %.2f times their size" % (
+            found.append((t, "row %d (%s) left out: %s, its words %.2f times their size" % (
                 t, it[4][10:], "the English ink wider than the rectangle", kw)))
             continue
         k = min(k, kw)
@@ -694,18 +971,59 @@ def table_rows(pal, disc):
             # its ink's middle k times as far down, then moved to the disc's
             box = ink_box(es)
             dy += (1.0 - k) * (box[1] + box[3]) / 2.0 if box else 0.0
-        lines.append(("{%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %.1ff, %.1ff, %.3ff}," % (
-            t, table[prow], r["u"], r["v"], r["w"], r["h"], sx, sy, sw, shh, dx, dy, k),
-            "%s (European %d) %.2f%s" % (it[4][10:], prow, sc, note)))
+        found.append((t, dict(prow=prow, split=split, it=it, align=align, dx=dx, dy=dy, k=k,
+                              comment="%s (European %d) %.2f%s" % (it[4][10:], prow, sc, note))))
         pairs.append((t, prow, es, ds))
-    return lines, pairs
+    # the rooms: a sprite of its own against its layout (the rows lettered as
+    # sprites of their own share a gap; every other row is a picture)
+    lettered = {t for t, f in found if isinstance(f, dict) and not f["split"] and
+                f["it"][4] not in fixed_words()}
+    rooms = {}
+    while True:
+        # a row whose room holds its English words only below WIDTH_FLOOR of
+        # their size keeps the disc's own words, and is a picture to the rest
+        rooms = {t: room(pal, disc, lettered, t, f["prow"], f["align"])
+                 for t, f in found if t in lettered}
+        small = {}
+        for t, f in found:
+            box = ink_box(next(es for q, _p, es, _d in pairs if q == t)) if t in lettered else None
+            if box and rooms[t][1] - rooms[t][0] < WIDTH_FLOOR * (box[2] - box[0]):
+                small[t] = float(rooms[t][1] - rooms[t][0]) / (box[2] - box[0])
+        if not small:
+            break
+        lettered -= set(small)
+        found = [(t, "row %d (%s) left out: %s, its words %.2f times their size" % (
+            t, f["it"][4][10:], "the English ink wider than its room on the screen", small[t]))
+            if t in small else (t, f) for t, f in found]
+        pairs = [p for p in pairs if p[0] not in small]
+    lines = []
+    for t, f in found:
+        if not isinstance(f, dict):
+            lines.append((None, f))
+            continue
+        r, it = disc.rows[t], f["it"]
+        rect = screen_rect(disc, t)
+        al, x0, x1, dx = -1, 0, 0, f["dx"]
+        if t in lettered:
+            x0, x1, push, ms = rooms[t]
+            dx += push
+            al = ALIGN[f["align"]] if f["align"] != it[5] else -1
+            marks += [(t, kind, int(math.floor(a)), int(math.floor(b)), int(math.ceil(c)),
+                       int(math.ceil(d)), int(m)) for kind, a, b, c, d, m in ms]
+        sx, sy, sw, shh = f["split"] or (0, 0, 0, 0)
+        lines.append((
+            "{%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %.1ff, %.1ff, %.3ff, %d, %d, %d, %d, %d, %d}," % (
+                t, table[f["prow"]], r["u"], r["v"], r["w"], r["h"], sx, sy, sw, shh, dx, f["dy"],
+                f["k"], al, disc.layout_of(t)[0], int(math.floor(rect[0])), int(rect[1]), x0, x1),
+            f["comment"]))
+    return lines, pairs, marks
 
 
 def cmd_table(pal, disc, out):
     _items, table = european_table()
     slug = disc.slug
-    lines, pairs = table_rows(pal, disc)
-    say("/* {row, item, u, v, w, h, sx, sy, sw, sh, dx, dy, k}: %s */" % slug)
+    lines, pairs, _marks = table_rows(pal, disc)
+    say("/* {row, item, u, v, w, h, sx, sy, sw, sh, dx, dy, k, al, lay, px, py, x0, x1}: %s */" % slug)
     for row, comment in lines:
         say("    %s /* %s */" % (row, comment) if row else "/* %s */" % comment)
     if out:
@@ -741,6 +1059,57 @@ def cmd_table(pal, disc, out):
             say("/* %s */" % path)
 
 
+MARKS_HEAD = """/*
+ * port/ui/test/menu_text_marks.h
+ *
+ * What the rooms of the other discs' menu words were measured against
+ * (menu_text_discs.c, the x0 and x1 of a row): written by
+ * tools/menu_text_rows.py marks BASEROM, checked by its check command,
+ * from the discs' layouts and sheets (nothing of a disc is kept here but
+ * these boxes).  menu_text_test's testRooms holds every row's strip to
+ * them, so the test needs no disc.
+ *
+ * A mark belongs to a table row.  MT_MARK_BESIDE: the ink of a picture on
+ * the row's lines (a button picture, an arrow, a row the translations do
+ * not change, the stg label of the save preview's panel), screen pixels
+ * and field lines; the row's strip stays c pixels clear of it.
+ * MT_MARK_INSIDE: the sprite that holds the row (the card screens' panel);
+ * the strip stays c pixels inside its left and right edges.
+ */
+#ifndef PORT_UI_TEST_MENU_TEXT_MARKS_H
+#define PORT_UI_TEST_MENU_TEXT_MARKS_H
+
+enum { MT_MARK_BESIDE = 0, MT_MARK_INSIDE = 1 };
+
+typedef struct MtMark {
+    short row;            /* the disc's texProperty index (a row of its table) */
+    short kind;           /* MT_MARK_* */
+    short x0, y0, x1, y1; /* the box on the screen */
+    short c;              /* the clearance, pixels */
+} MtMark;
+
+/* clang-format off */
+"""
+MARKS_H = os.path.join(ROOT, "port", "ui", "test", "menu_text_marks.h")
+DISC_ORDER = ("ntsc", "aug6", "jun26", "jpn", "kor", "cn")
+
+
+def marks_text(pal):
+    """the text of MARKS_H from the discs, or None without one of them"""
+    out = [MARKS_HEAD]
+    for slug in DISC_ORDER:
+        try:
+            disc = Disc(slug, BASEROM)
+        except FileNotFoundError:
+            return None
+        marks = table_rows(pal, disc)[2]
+        out.append("static const MtMark kMarks_%s[] = {\n" % slug)
+        out += ["    {%d, %d, %d, %d, %d, %d, %d},\n" % m for m in marks]
+        out.append("};\n")
+    out.append("/* clang-format on */\n\n#endif /* PORT_UI_TEST_MENU_TEXT_MARKS_H */\n")
+    return "".join(out)
+
+
 def cmd_check(pal):
     """the committed tables (MENU_TEXT_DISCS_C) against the discs"""
     src = open(MENU_TEXT_DISCS_C, encoding="utf-8").read()
@@ -758,6 +1127,7 @@ def cmd_check(pal):
             say("%s: skipped: no disc (%s)" % (slug, e))
             continue
         want = [row for row, _c in table_rows(pal, disc)[0] if row]
+        committed = [re.sub(r"\s+", " ", c) for c in committed]
         if committed != want:
             bad += 1
             say("%s: the committed rows differ from the disc's (%d committed, %d from the disc)" % (
@@ -767,6 +1137,14 @@ def cmd_check(pal):
                     say("  committed %s\n  disc      %s" % (a, b))
         else:
             say("%s: %d rows, as the disc" % (slug, len(want)))
+    text = marks_text(pal)
+    if text is None:
+        say("marks: skipped: no disc")
+    elif not os.path.isfile(MARKS_H) or open(MARKS_H, encoding="utf-8").read() != text:
+        bad += 1
+        say("marks: %s differs from the discs' (write it with the marks command)" % MARKS_H)
+    else:
+        say("marks: %d lines, as the discs" % text.count("\n"))
     return 1 if bad else 0
 
 
@@ -775,14 +1153,21 @@ BASEROM = None
 
 def main(argv):
     global BASEROM
-    if len(argv) == 2 and argv[0] == "check":
+    if len(argv) == 2 and argv[0] in ("check", "marks"):
         BASEROM = argv[1]
         try:
             pal = Disc("pal", BASEROM)
         except FileNotFoundError as e:
             print("skipped: no disc (%s)" % e)
             return 0
-        return cmd_check(pal)
+        if argv[0] == "check":
+            return cmd_check(pal)
+        text = marks_text(pal)
+        if text is None:
+            print("skipped: no disc")
+            return 0
+        sys.stdout.write(text)
+        return 0
     if len(argv) < 3 or argv[0] not in ("rows", "sheets", "propose", "table"):
         print(__doc__)
         return 2

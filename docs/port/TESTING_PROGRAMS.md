@@ -2074,7 +2074,8 @@ The graphics layer's test programs have a page of their own:
   layouts, rows and glyph rows against that disc's ELF tables, then the disc's own menu text table
   as `rows` does (`menu_text_jpn`, `menu_text_kor`, `menu_text_cn`); `rows` on the USA disc and the
   2001 discs, their own tables (`port/ui/menu_text_discs.c`) against the ELF's rows, drawn only
-  with a translation in force (`menu_text_ntsc`, `menu_text_aug6`, `menu_text_jun26`); with the
+  with a translation in force (`menu_text_ntsc`, `menu_text_aug6`, `menu_text_jun26`), and each
+  table row's place on the screen (`px`, `py`) against the ELF's row; with the
   disc's image, the glyph rectangles'
   ink, the sheets' light ink held to `kSheetInk[UI_SHEET_JA]`, `kSheetInk[UI_SHEET_KO]` or
   `kSheetInk[UI_SHEET_ZH]`, and the port's words' boxes against the disc's rows (`menu_look_jpn`,
@@ -2110,12 +2111,20 @@ The graphics layer's test programs have a page of their own:
   European item reached or on the disc's absent list, and with the disc selected no row drawn
   without a translation, with one each row its item in the English lettering moved by `dx`, `dy`
   and set `k` times its size (a row that is a sprite of its own: in the European rectangle joined
-  with the sprite's, at the European size, `ui_menu_text_spills`); `testTranslationsFit`: every
+  with the sprite's and cut to the row's room `x0` to `x1`, at the European size, from the edge
+  `al` names, `ui_menu_text_spills`); `testRooms`: on the six discs in the three translations,
+  from the tables and the committed marks (`menu_text_marks.h`, written by
+  `tools/menu_text_rows.py marks`), every row's strip and its words' ink clear of each picture
+  beside the row by the mark's clearance (a button picture, an arrow, the save preview's stg
+  label), inside the panel around it by the European margin, and no two lettered rows of one
+  layout over each other (the place name over stg, the saved screen's two choices, the overwrite
+  question's margin, the button picture's gap); `testTranslationsFit`: every
   community translation's words in every row of the six tables and in the European table's five
   lettering columns, rasterised (`ui__menu_strip_raster`, `ui__menu_strip_em`,
   `ui__menu_strip_cut`): no stroke past any edge of the strip the row draws (left, right, top or
-  bottom, the row's `dy` included) and no size under 60 % of the item's em or of the European
-  item's (so Активировать is never cut nor Деактивировать tiny on the Vibration screen, nor
+  bottom, the row's `dy` included) and no size under the fit's floor (60 % of the item's em or of
+  the European item's, less in a room narrower than the European rectangle:
+  `ui_menu_text_fit_floor`) (so Активировать is never cut nor Деактивировать tiny on the Vibration screen, nor
   Стандартные cut on the Japanese disc, nor the load header's descenders on the Japanese and Asian
   discs); a word that is the sheet's own (the digits)
   is lettered as the disc letters it and not measured; the

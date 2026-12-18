@@ -41,6 +41,7 @@
 #include <assert.h>
 
 #include "menu_font.h"
+#include "menu_text.h"
 #include "sheet_ref.h"
 #include "start_lettering.h"
 #include "start_screen.h"
@@ -72,6 +73,21 @@ void ico_assert(const char *file, int line, const char *failedexpr)
 {
     printf("start_lettering: assert %s:%d: %s\n", file, line, failedexpr);
     abort();
+}
+
+/* menu_font.c's item lettering asks the menu text tables for another
+   disc's row (menu_text.h); the program letters port texts only and has no
+   tables: every item the European kind */
+int ui_menu_text_spills(const UiMenuTextItem *it)
+{
+    (void)it;
+    return 0;
+}
+
+float ui_menu_text_fit_floor(const UiMenuTextItem *it)
+{
+    (void)it;
+    return UI_MENU_FIT_FLOOR;
 }
 
 /* the lit texels' box: columns [x0, x1], rows [y0, y1]; 0 when none */

@@ -68,6 +68,8 @@
 #include "strings.h"
 #include "ui_internal.h"
 
+#include "menu_text_marks.h"
+
 static int failures;
 
 #define CHECK(c, ...)                                                                              \
@@ -375,6 +377,15 @@ static void testDiscTables(void)
                   r->sx, r->sy, r->sw, r->sh);
             CHECK(r->k >= 0.45f && r->k <= 1.0f, "%s row %d: the lettering set %g times its size",
                   ri->slug, r->row, r->k);
+            CHECK(r->al >= -1 && r->al <= UI_ALIGN_RIGHT && (r->sw == 0 || r->al == -1),
+                  "%s row %d: alignment %d", ri->slug, r->row, r->al);
+            CHECK(r->lay >= 0 && r->px >= 0 && r->px + r->w <= 640 && r->py >= 0 &&
+                      r->py + r->h <= 256,
+                  "%s row %d: layout %d, on the screen at %d, %d", ri->slug, r->row, r->lay, r->px,
+                  r->py);
+            CHECK((r->x0 == 0 && r->x1 == 0) ||
+                      (r->sw == 0 && r->x0 >= 0 && r->x1 <= 640 && r->x1 > r->x0),
+                  "%s row %d: the room %d..%d", ri->slug, r->row, r->x0, r->x1);
             if (r->item >= 0 && r->item < ui_menu_text_item_count) {
                 /* the moved lettering's anchor (its left edge, centre or
                    right edge by the alignment, within the 2 texels a side
@@ -448,21 +459,41 @@ static void testDiscTables(void)
                moved by dx joined with the sprite's (whole texels), the
                lettering at the European size, its capital middle where
                the disc's words sit */
-            const int single = r->sw == 0;
-            const int left = single ? (int)floorf(r->dx < 0.0f ? r->dx : 0.0f) : -r->sx;
-            const float right =
-                r->dx + (float)eu->w > (float)r->w ? r->dx + (float)eu->w : (float)r->w;
-            const int sw = single ? (int)ceilf(right) - left : r->sw;
+            const int single = r->sw == 0, roomed = single && r->x1 > r->x0;
+            /* the European rectangle moved by dx, or from the anchor's
+               edge where the words are set from another than the item's */
+            const float anchor = eu->x[UI_LANG_EN] + r->dx;
+            const float e0 = r->al == UI_ALIGN_LEFT     ? anchor
+                             : r->al == UI_ALIGN_CENTER ? anchor - 0.5f * (float)eu->w
+                             : r->al == UI_ALIGN_RIGHT  ? anchor - (float)eu->w
+                                                        : r->dx;
+            int left = single ? (int)floorf(e0 < 0.0f ? e0 : 0.0f) : -r->sx;
+            const float wide = e0 + (float)eu->w > (float)r->w ? e0 + (float)eu->w : (float)r->w;
+            int right = single ? (int)ceilf(wide) : left + r->sw;
+            if (roomed) {
+                /* cut to the row's room on the disc's screen */
+                left = left < r->x0 - r->px ? r->x0 - r->px : left;
+                right = right > r->x1 - r->px ? r->x1 - r->px : right;
+            }
+            const int sw = right - left;
             const int sh = single ? r->h : r->sh;
             const float size = single ? 1.0f : r->k;
-            CHECK(it->str == eu->str && it->ink == eu->ink && it->align == eu->align &&
+            const int align = r->al >= 0 ? r->al : eu->align;
+            CHECK(it->str == eu->str && it->ink == eu->ink && it->align == align &&
                       it->u == r->u + left && it->v == r->v - (single ? 0 : r->sy) && it->w == sw &&
                       it->h == sh && ui_menu_text_spills(it) == single,
                   "%s row %d: item %d's words in %d,%d %dx%d (spills %d)", ri->slug, r->row,
                   r->item, it->u, it->v, it->w, it->h, ui_menu_text_spills(it));
-            CHECK(!single || (left <= 0 && left + sw >= r->w && sw >= eu->w),
+            CHECK(!single || roomed || (left <= 0 && left + sw >= r->w && sw >= eu->w),
                   "%s row %d: the strip %d..%d holds the sprite 0..%d and the European width %d",
                   ri->slug, r->row, left, left + sw, r->w, eu->w);
+            /* a room holds the lettering's anchor (2 texels of side
+               bearing either way) and a part of the sprite, which the
+               quad is drawn from */
+            CHECK(!roomed || (it->x[UI_LANG_EN] >= -2.0f && it->x[UI_LANG_EN] <= (float)sw + 2.0f &&
+                              sw >= 8 && left < r->w && right > 0),
+                  "%s row %d: the room %d..%d (the sprite 0..%d) and the anchor at %g", ri->slug,
+                  r->row, left, right, r->w, it->x[UI_LANG_EN] + (float)left);
             for (int l = 0; l < UI_LANG_PAL_COUNT; l++) {
                 CHECK(it->x[l] == eu->x[UI_LANG_EN] + r->dx - (float)(single ? left : 0) &&
                           it->y[l] == eu->y[UI_LANG_EN] * r->k + r->dy &&
@@ -502,6 +533,9 @@ static void testDiscTables(void)
    the European disc's); 1 if so.  A word that is the sheet's own (digits,
    names the translation keeps) is lettered as the disc letters it, not
    measured: 1 */
+static float s_leastEm = 1.0f;
+static char s_leastWord[256];
+
 static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int tr, float refEm)
 {
     const size_t n = (size_t)it->w * (size_t)it->h;
@@ -526,9 +560,14 @@ static int wordFits(const UiMenuTextItem *it, int lang, const char *where, int t
     CHECK(r == 0 && ink > 0, "%s: \"%s\" not lettered", where, word);
     CHECK(cut == 0, "%s: \"%s\" cut at the strip's edges (%d rows and columns, the strip %d x %d)",
           where, word, cut, it->w, it->h);
-    const float floorEm = 0.6f * (it->em[lang] > refEm ? it->em[lang] : refEm) - 1e-3f;
-    CHECK(em >= floorEm, "%s: \"%s\" at em %.2f, under 60 %% of %.2f (the European %.2f)", where,
-          word, em, it->em[lang], refEm);
+    const float fitFloor = ui_menu_text_fit_floor(it);
+    const float floorEm = fitFloor * (it->em[lang] > refEm ? it->em[lang] : refEm) - 1e-3f;
+    CHECK(em >= floorEm, "%s: \"%s\" at em %.2f, under %.0f %% of %.2f (the European %.2f)", where,
+          word, em, 100.0f * fitFloor, it->em[lang], refEm);
+    if (em < s_leastEm * refEm) {
+        s_leastEm = em / refEm;
+        snprintf(s_leastWord, sizeof(s_leastWord), "%s: \"%s\"", where, word);
+    }
     return r == 0 && ink > 0 && cut == 0 && em >= floorEm;
 }
 
@@ -590,8 +629,200 @@ static void testTranslationsFit(void)
     }
     ui_set_menu_words_language(-1);
     CHECK(ico_region_select("pal") == 0, "the European disc again");
-    printf("menu_text_test: %d translated words in their rows' strips, %d cut or too small\n",
-           words, bad);
+    printf("menu_text_test: %d translated words in their rows' strips, %d cut or too small; the "
+           "smallest %.2f of the European size (%s)\n",
+           words, bad, s_leastEm, s_leastWord);
+}
+
+/* a table row's strip on the screen (pixels of the 640-pixel line): a
+   single sprite's from the item's rectangle against the sprite's, a shared
+   strip's from the sprite's place in it */
+static void stripOnScreen(const UiMenuTextDiscRow *r, const UiMenuTextItem *it, int *x0, int *x1)
+{
+    *x0 = r->sw == 0 ? r->px + (it->u - r->u) : r->px - r->sx;
+    *x1 = *x0 + it->w;
+}
+
+/* the columns of item it's strip with a stroke of the words in force
+   (coverage at least UI_MENU_EDGE_INK), as screen pixels from sx: 0 for no
+   ink */
+static int inkOnScreen(const UiMenuTextItem *it, int sx, int *x0, int *x1)
+{
+    const size_t n = (size_t)it->w * (size_t)it->h;
+    uint8_t *cov = malloc(n);
+    int lo = it->w, hi = -1;
+    if (cov && ui__menu_strip_raster(it, UI_LANG_EN, cov, it->w, it->h) == 0) {
+        for (int y = 0; y < it->h; y++) {
+            for (int x = 0; x < it->w; x++) {
+                if (cov[(size_t)y * (size_t)it->w + (size_t)x] >= UI_MENU_EDGE_INK) {
+                    lo = x < lo ? x : lo;
+                    hi = x > hi ? x : hi;
+                }
+            }
+        }
+    }
+    free(cov);
+    *x0 = sx + lo;
+    *x1 = sx + hi + 1;
+    return hi >= 0;
+}
+
+static const struct {
+    int region;
+    const MtMark *marks;
+    int count;
+} kMarks[] = {
+
+#define MT_MARKS(R, a) {R, a, (int)(sizeof(a) / sizeof((a)[0]))}
+    MT_MARKS(ICO_REGION_NTSC, kMarks_ntsc),   MT_MARKS(ICO_REGION_AUG6, kMarks_aug6),
+    MT_MARKS(ICO_REGION_JUN26, kMarks_jun26), MT_MARKS(ICO_REGION_JPN, kMarks_jpn),
+    MT_MARKS(ICO_REGION_KOR, kMarks_kor),     MT_MARKS(ICO_REGION_CN, kMarks_cn),
+#undef MT_MARKS
+};
+
+/* Every table row's words in its room on the disc's own screen, on the six
+   discs in the three translations, the phone check of v0.12.6-rc4 having
+   found, on the Japanese, Korean, Asian and USA discs' memory card screens
+   in ru-bobttz: the save preview's place name drawn over the panel's stg
+   label, the saved screen's two choices one inside the other, the
+   overwrite question from edge to edge of its panel and a button picture
+   touching its word.  From the tables' numbers and the marks (the boxes
+   the rooms were measured against, menu_text_marks.h), without a disc:
+     - a mark beside a row (a button picture, an arrow, the stg label): the
+       row's strip and its words' ink stay its clearance away from the box;
+     - a mark around a row (the panel): the strip and the ink stay its
+       clearance (the European panel's margin) inside the box's sides;
+     - two rows of one layout on the same lines, each a place of its own
+       (their sprites apart), whose words a translation changes: their
+       strips do not overlap, nor their words' ink. */
+static void testRooms(void)
+{
+    enum { kMaxRows = 256 };
+
+    static int sx0[kMaxRows], sx1[kMaxRows], ix0[kMaxRows], ix1[kMaxRows], has[kMaxRows];
+    int checks = 0, bad = 0;
+    for (int n = 0; n < ui_menu_text_disc_count; n++) {
+        const UiMenuTextDisc *d = &ui_menu_text_discs[n];
+        const IcoRegionInfo *ri = ico_region_info[d->region];
+        const MtMark *marks = NULL;
+        int markCount = 0;
+        for (size_t m = 0; m < sizeof(kMarks) / sizeof(kMarks[0]); m++) {
+            if (kMarks[m].region == d->region) {
+                marks = kMarks[m].marks;
+                markCount = kMarks[m].count;
+            }
+        }
+        CHECK(marks != NULL && markCount > 0 && d->count <= kMaxRows, "%s: its marks (%d)",
+              ri->slug, markCount);
+        CHECK(ico_region_select(ri->slug) == 0, "the %s disc", ri->slug);
+        for (int k = 0; k < d->count; k++) {
+            LtProperty *e = &texProperty[d->rows[k].row];
+            e->texU = d->rows[k].u;
+            e->texV = d->rows[k].v;
+            e->texW = d->rows[k].w;
+            e->texH = d->rows[k].h;
+        }
+        /* every mark names a row of the table with a room */
+        for (int m = 0; m < markCount; m++) {
+            int k = 0;
+            while (k < d->count && d->rows[k].row != marks[m].row) {
+                k++;
+            }
+            CHECK(k < d->count && d->rows[k].x1 > d->rows[k].x0 && marks[m].x1 > marks[m].x0 &&
+                      marks[m].c >= 0,
+                  "%s: mark %d of row %d: a row with a room", ri->slug, m, marks[m].row);
+        }
+        for (int tr = UI_LANG_COMMUNITY_FIRST; tr < UI_LANG_TABLES; tr++) {
+            ui_set_menu_words_language(tr);
+            for (int k = 0; k < d->count && k < kMaxRows; k++) {
+                const UiMenuTextDiscRow *r = &d->rows[k];
+                const UiMenuTextItem *it = ui_menu_text_item_of(&texProperty[r->row]);
+                has[k] = 0;
+                if (!it) {
+                    continue;
+                }
+                stripOnScreen(r, it, &sx0[k], &sx1[k]);
+                has[k] = 1 + inkOnScreen(it, sx0[k], &ix0[k], &ix1[k]);
+                CHECK(sx0[k] >= 0 && sx1[k] <= 640 &&
+                          (r->x1 == r->x0 || (sx0[k] >= r->x0 && sx1[k] <= r->x1)),
+                      "%s row %d: the strip %d..%d on the screen, in its room %d..%d", ri->slug,
+                      r->row, sx0[k], sx1[k], r->x0, r->x1);
+            }
+            for (int m = 0; m < markCount; m++) {
+                const MtMark *mk = &marks[m];
+                int k = 0;
+                while (k < d->count && d->rows[k].row != mk->row) {
+                    k++;
+                }
+                if (k >= d->count || !has[k]) {
+                    continue;
+                }
+                const char *word =
+                    ui_str_in((UiLang)tr, (UiStrId)ui_menu_text_items[d->rows[k].item].str);
+                checks++;
+                if (mk->kind == MT_MARK_INSIDE) {
+                    const int ok =
+                        sx0[k] >= mk->x0 + mk->c && sx1[k] <= mk->x1 - mk->c &&
+                        (has[k] < 2 || (ix0[k] >= mk->x0 + mk->c && ix1[k] <= mk->x1 - mk->c));
+                    bad += !ok;
+                    CHECK(ok,
+                          "%s row %d translation %d: \"%s\" in the strip %d..%d (ink %d..%d), "
+                          "not %d inside its panel %d..%d",
+                          ri->slug, mk->row, tr, word, sx0[k], sx1[k], ix0[k], ix1[k], mk->c,
+                          mk->x0, mk->x1);
+                } else {
+                    const int clear = sx1[k] <= mk->x0 - mk->c || sx0[k] >= mk->x1 + mk->c;
+                    const int inkClear =
+                        has[k] < 2 || ix1[k] <= mk->x0 - mk->c || ix0[k] >= mk->x1 + mk->c;
+                    bad += !(clear && inkClear);
+                    CHECK(clear && inkClear,
+                          "%s row %d translation %d: \"%s\" in the strip %d..%d (ink %d..%d), "
+                          "not %d clear of the picture at %d..%d",
+                          ri->slug, mk->row, tr, word, sx0[k], sx1[k], ix0[k], ix1[k], mk->c,
+                          mk->x0, mk->x1);
+                }
+            }
+            for (int a = 0; a < d->count && a < kMaxRows; a++) {
+                const UiMenuTextDiscRow *ra = &d->rows[a];
+                const int changesA = ra->sw > 0 || ra->x1 > ra->x0;
+                for (int b = a + 1; has[a] && changesA && b < d->count && b < kMaxRows; b++) {
+                    const UiMenuTextDiscRow *rb = &d->rows[b];
+                    if (!has[b] || !(rb->sw > 0 || rb->x1 > rb->x0) || ra->lay != rb->lay ||
+                        ra->py >= rb->py + rb->h || rb->py >= ra->py + ra->h) {
+                        continue;
+                    }
+                    /* the same place (the rows that take turns there, the
+                       sprites of one shared strip): not side by side */
+                    if (ra->px < rb->px + rb->w && rb->px < ra->px + ra->w) {
+                        continue;
+                    }
+                    if (ra->sw > 0 && rb->sw > 0 && ra->item == rb->item) {
+                        continue;
+                    }
+                    checks++;
+                    const int apart = sx1[a] <= sx0[b] || sx1[b] <= sx0[a];
+                    const int inkApart =
+                        has[a] < 2 || has[b] < 2 || ix1[a] <= ix0[b] || ix1[b] <= ix0[a];
+                    bad += !(apart && inkApart);
+                    CHECK(apart && inkApart,
+                          "%s rows %d and %d (layout %d) translation %d: \"%s\" in %d..%d (ink "
+                          "%d..%d) over \"%s\" in %d..%d (ink %d..%d)",
+                          ri->slug, ra->row, rb->row, ra->lay, tr,
+                          ui_str_in((UiLang)tr, (UiStrId)ui_menu_text_items[ra->item].str), sx0[a],
+                          sx1[a], ix0[a], ix1[a],
+                          ui_str_in((UiLang)tr, (UiStrId)ui_menu_text_items[rb->item].str), sx0[b],
+                          sx1[b], ix0[b], ix1[b]);
+                }
+            }
+        }
+        memset(texProperty, 0, sizeof(LtProperty) * LT_GAME_PROPERTY_COUNT_MAX);
+    }
+    ui_set_menu_words_language(-1);
+    CHECK(ico_region_select("pal") == 0, "the European disc again");
+    CHECK(checks > 1000, "%d room checks", checks);
+    printf("menu_text_test: %d checks of the rows' rooms on the six discs' screens, %d words "
+           "over a neighbour or past a panel's margin\n",
+           checks, bad);
 }
 
 static void testStrings(void)
@@ -1795,6 +2026,7 @@ int main(int argc, char **argv)
     testTable();
     testDiscTables();
     testTranslationsFit();
+    testRooms();
     testStrings();
     ui_strings_for_each(visit, NULL);
     CHECK(s_visits > 5 * 300 && s_visitSub == 0,

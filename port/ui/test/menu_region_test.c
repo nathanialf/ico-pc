@@ -274,6 +274,14 @@ static void testRows(void)
                   t->w > 0 && t->h > 0,
               "row %d: the disc's rectangle %d,%d %dx%d, the table's %d,%d %dx%d", t->row,
               (int)e->texU, (int)e->texV, (int)e->texW, (int)e->texH, t->u, t->v, t->w, t->h);
+        /* where the table says the sprite is on the screen (its rooms
+           were measured from there): the disc's place, a texel a pixel
+           but for the Button Configuration title (132 texels in 128) */
+        const int w = e->dispW ? (int)e->dispW : (int)e->texW;
+        const int px = e->centerX ? (640 - w) / 2 : (int)e->dispX;
+        CHECK(w <= (int)e->texW && w >= (int)e->texW - 4 && t->px == px && t->py == (int)e->dispY,
+              "row %d: on the disc's screen at %d, %d, %d wide; the table's %d, %d, %d", t->row, px,
+              (int)e->dispY, w, t->px, t->py, t->w);
     }
 
     ui_set_menu_words_language(-1);

@@ -1079,19 +1079,69 @@ size (Deactivate in the Off rectangle, Button Configuration, the Asian discs' me
 `fit_width`); every other row has 1. `ui_menu_text_index` gives those items strip numbers of their own
 for `menu_font.c`'s cache.
 
-A row that is a sprite of its own (`sw` 0) gets the room and the size the European disc gives the
-same words on the same screen (`port/ui/menu_text.c` (`buildDisc`)): its strip is the European
-rectangle, moved by `dx` as the lettering is, joined with the sprite's, and its words are lettered at
-the European em, line pitch and spacing (`k` keeps only its capital middle where the disc's words
-sit); `ui_menu_text_spills` marks such an item and `ui_menu_word_draw` widens the sprite's quad over
-the whole strip at the sprite's scale. So a translation's word longer than the disc's own (Активировать
-for On, 64 texels; Стандартные for Default, 96 texels on the Japanese disc) is drawn whole beside
-the sprite at the size it has on the European disc, and a word that fits the sprite is drawn as
-before. A strip several sprites share keeps its own size and `k`.
+A row that is a sprite of its own (`sw` 0) gets the size the European disc gives the same words
+(`port/ui/menu_text.c` (`buildDisc`)): its strip is the European rectangle, moved by `dx` as the
+lettering is, joined with the sprite's, then cut to the row's room on this disc's screen (below),
+and its words are lettered at the European em, line pitch and spacing (`k` keeps only its capital
+middle where the disc's words sit); `ui_menu_text_spills` marks such an item and
+`ui_menu_word_draw` moves the sides of the sprite's quad to the strip's at the sprite's scale. So
+a translation's word longer than the disc's own (Активировать for On, 64 texels; Стандартные for
+Default, 96 texels on the Japanese disc) is drawn whole beside the sprite, and a word that fits
+the sprite is drawn as before. A strip several sprites share keeps its own size and `k`.
+
+The room. The European rectangle is room the European screen has; the other discs lay the same
+screens out closer: the card screens' panel is 256 pixels wide for the European 384, the saved
+screen's two choices stand 152 pixels apart for 256, and the save preview's place name is set
+from the left beside a "stg" label that is part of the panel's picture, where the European name
+is centred with no label. Lettered in the European rectangle, a translation's place name covered
+the label, "Продолжить игру" and "Закончить игру" ran into each other, the overwrite question
+reached both edges of its panel and a word stood closer to its button picture than on the
+European disc. So each such row has a room, `x0` to `x1` in screen pixels (a texel is a pixel of
+the 640-pixel line; `px`, `py` and `lay` are the sprite's place and its layout), measured by
+`tools/menu_text_rows.py` (`room`) from the disc's own layout and committed with the row:
+
+- Beside the row: another row of its layout on the same lines, left or right of the disc's own
+  ink. On the side the words are anchored (a left-aligned word and the button picture before it)
+  the words keep the gap the European screen has between the same two, or the disc's own gap,
+  whichever is larger, and `dx` is moved to keep it. On a side the words grow to, a button picture
+  or an arrow keeps the gap the European rectangle leaves to the same picture, or the disc's own
+  gap, whichever is smaller (4 pixels where the European screen has no such picture); another
+  lettered row shares the smaller of the disc's gap and the European one (16 pixels where the
+  European screen does not have the two side by side), half each about the middle of the disc's
+  gap, so two choices keep the distance the disc's own words have.
+- Around the row: a sprite of its layout that is not lettered and holds it (the card screens'
+  panel around a prompt). The words keep the margin the European panel leaves around its widest
+  lettered rectangle (22 pixels).
+- The save preview is a layout of its own drawn over the card screens' panel: the panel is taken
+  as the sprite around its rows, and the panel's light texels on the row's lines (the "stg"
+  label) as a picture beside them.
+- The picture's 640 pixels.
+
+Rows whose words no translation changes (the digits, the colon) have no room (`x0`, `x1` 0) and
+keep their strip, and count as pictures for the rows beside them. The rows that take turns at one
+place and do not share the item's alignment edge but share another (the place names: ink from 2
+to 4 texels at the left on every one) are set from that edge (`al`, with `dx` moving the item's
+anchor there). A room narrower than the European rectangle lowers the fit's floor in proportion
+(`ui_menu_text_fit_floor`: 60 % times the room's width over the rectangle's), so a word the
+European disc shows whole is whole here, set smaller: Деактивировать between the Options arrows
+of the Japanese disc (98 pixels for the European 128) at 0.56 of its European size, the longest
+place names (Восточные ступени идола) at 0.45 in the 128 pixels after the label. A row whose
+English words would fit its room only below 0.45 of their size is left out, as for a narrow
+rectangle (none today). The boxes the rooms were measured against are committed for the test
+(`port/ui/test/menu_text_marks.h`, the tool's `marks` command), and ctest `menu_text`
+(`testRooms`) holds every row's strip and every translation's ink to them on the six discs: clear
+of each picture beside the row by its clearance, inside the panel by its margin, and no two
+lettered rows of one layout over each other. With the rows lettered in the European rectangle as
+before it fails on each of the four defects (the place name's ink from 214 to 395 over the label
+at 227 to 263 on the Japanese disc, the two choices' ink overlapping from 316 to 335) and on the
+same faults elsewhere: Деактивировать over both Options arrows and the two card slot names over
+each other on the Japanese, Korean and Asian discs.
 
 A translation's line wider than its strip is fitted as on the European disc
-(`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em, then its pen is held
-inside the strip. A community translation's word that is not the sheet's own (the digits and the
+(`port/ui/menu_font.c` (`rasterItem`)): it shrinks down to 60 % of its em (less in a room narrower
+than the European rectangle, above), then its pen is held inside the strip (a measured word in
+another disc's room without the side bearings' allowance: with it, a word whose anchor is near
+the room's edge stayed past the edge at every smaller size). A community translation's word that is not the sheet's own (the digits and the
 names a translation keeps are lettered exactly as the disc's language letters them) is lettered
 into a strip padded on every side, the strip being the area the row draws (its height the row's
 `h`, the words placed at the item's `y` plus the row's `dy`). Where a stroke (coverage
@@ -1108,8 +1158,9 @@ lines than the European words would run out of the rectangle, as it would on the
 (none of the three has more today). ctest `menu_text` (`testTranslationsFit`) letters every
 translation's words in every row of every disc's table (the European one in its five columns) and
 fails on a stroke past any edge of the strip (`ui__menu_strip_cut`: the rows cut at the left or
-right plus the columns cut at the top or bottom) or a size under 60 % of the item's em or of the
-European item's (a disc's row is never set smaller than the European disc sets it); with the rows'
+right plus the columns cut at the top or bottom) or a size under the fit's floor (60 % of the
+item's em or of the European item's, times the room's share of the European rectangle where it
+is narrower); with the rows'
 older rule (each sprite's own rectangle, `k` on the size) it fails on Активировать cut and
 Деактивировать and Desativar too small, and lettered with no move or refit it fails on the
 Japanese and Asian discs' load header cut at the bottom.
@@ -1117,8 +1168,8 @@ Japanese and Asian discs' load header cut at the bottom.
 The rows come from the discs: `tools/menu_text_rows.py` (`python3 -I`, a disc folder such as
 `baserom/`; "skipped: no disc" without one) lists a disc's rows and sheets (`rows`, `sheets`),
 proposes pairs with the European rows through the layouts of the same procedure (`propose`),
-writes a table with pictures of each pair to check by eye (`table`), and compares the committed
-tables with the discs (`check`). Each pair was checked by eye; the Japanese, Korean and Asian
+writes a table with pictures of each pair to check by eye (`table`) and the boxes the rooms were
+measured against (`marks`), and compares the committed tables and marks with the discs (`check`). Each pair was checked by eye; the Japanese, Korean and Asian
 sheets were read for their meaning screen by screen, since the lettering's correlation says nothing
 across scripts. Left out: the European items those discs have no screen for (the language and
 50/60 Hz screens everywhere; on the English discs also Film effect and its values 0 to 4, Hold

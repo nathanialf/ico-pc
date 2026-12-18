@@ -474,6 +474,9 @@ static UiMenuTextItem s_discItem[MT_DISC_ROWS];
 /* 1: a single sprite's item, lettered in the European rectangle around the
    sprite (ui_menu_text_spills) */
 static unsigned char s_discSpills[MT_DISC_ROWS];
+/* the least size a row's words are fitted to, against the item's em
+   (ui_menu_text_fit_floor) */
+static float s_discFloor[MT_DISC_ROWS];
 static const UiMenuTextDisc *s_disc;
 static int s_discRegion = -1;
 
@@ -511,23 +514,60 @@ static void buildDisc(void)
            European em, pitch and spacing (k there only pre-fitted the
            English words to the sprite; the capital middle stays where the
            disc's words sit), menu_font.c rasterItem fitting a long word
-           into that room as on the European disc. */
+           into that room as on the European disc.  The European room is
+           not this disc's: its screens are laid out closer (two choices
+           152 pixels apart for the European 256, a panel of 256 for 384, a
+           label in the panel before a place name), so the strip is cut to
+           the row's room on this screen (x0 .. x1, measured from the
+           disc's layout by tools/menu_text_rows.py: clear of the pictures
+           and words beside the row, inside the panel that holds it), and
+           the words are set from the edge the disc sets them from (al). */
         UiMenuTextItem it = ui_menu_text_items[r->item];
         const int col = s_disc->lettering >= 0 && s_disc->lettering < UI_LANG_PAL_COUNT
                             ? s_disc->lettering
                             : UI_LANG_EN;
         const int spills = r->sw <= 0;
         const float scale = r->k > 0.0f ? r->k : 1.0f, size = spills ? 1.0f : scale;
-        /* the strip's left edge against the sprite's, texels (<= 0) */
+        /* the strip's left edge against the sprite's, texels (before it
+           where the row has room there, inside it where a room starts
+           later) */
         int left = 0;
+        float fitFloor = UI_MENU_FIT_FLOOR;
         if (spills) {
-            const float lo = r->dx < 0.0f ? r->dx : 0.0f;
-            const float hi = r->dx + (float)it.w > (float)r->w ? r->dx + (float)it.w : (float)r->w;
+            /* the European rectangle moved by dx; with the words set from
+               another edge than the item's (al), the rectangle's width
+               from that edge, where dx has put the anchor */
+            const float euW = (float)it.w, a = it.x[col] + r->dx;
+            const float e0 = r->al == UI_ALIGN_LEFT     ? a
+                             : r->al == UI_ALIGN_CENTER ? a - 0.5f * euW
+                             : r->al == UI_ALIGN_RIGHT  ? a - euW
+                                                        : r->dx;
+            const float lo = e0 < 0.0f ? e0 : 0.0f;
+            const float hi = e0 + euW > (float)r->w ? e0 + euW : (float)r->w;
+            int right = (int)ceilf(hi);
             left = (int)floorf(lo);
+            if (r->x1 > r->x0) {
+                left = left < r->x0 - r->px ? r->x0 - r->px : left;
+                right = right > r->x1 - r->px ? r->x1 - r->px : right;
+            }
+            if (right - left < 1) {
+                /* no room in the table's numbers: the sprite's own */
+                left = 0;
+                right = r->w;
+            }
             it.u = (short)(r->u + left);
             it.v = r->v;
-            it.w = (short)((int)ceilf(hi) - left);
+            it.w = (short)(right - left);
             it.h = r->h;
+            if (r->al >= 0) {
+                it.align = (unsigned char)r->al;
+            }
+            /* a room narrower than the European rectangle: the words may
+               be set as much smaller than the European 60 %, so that a
+               word whole on the European disc is whole here */
+            if ((float)it.w < euW) {
+                fitFloor *= (float)it.w / euW;
+            }
         } else {
             it.u = (short)(r->u - r->sx);
             it.v = (short)(r->v - r->sy);
@@ -547,6 +587,7 @@ static void buildDisc(void)
             it.rim[l] = rim;
         }
         s_discItem[k] = it;
+        s_discFloor[k] = fitFloor;
         s_discSpills[k] = (unsigned char)spills;
         s_discRowOf[r->row] = (short)k;
     }
@@ -555,6 +596,12 @@ static void buildDisc(void)
 int ui_menu_text_spills(const UiMenuTextItem *it)
 {
     return it >= s_discItem && it < s_discItem + MT_DISC_ROWS && s_discSpills[it - s_discItem];
+}
+
+float ui_menu_text_fit_floor(const UiMenuTextItem *it)
+{
+    return it >= s_discItem && it < s_discItem + MT_DISC_ROWS ? s_discFloor[it - s_discItem]
+                                                              : UI_MENU_FIT_FLOOR;
 }
 
 int ui_menu_text_applies(void)
