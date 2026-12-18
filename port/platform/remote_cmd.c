@@ -35,7 +35,7 @@ static const char *const k_verbs[ICO_RV_COUNT] = {
     "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
     "bench-stop", "snap",         "quit",       "new-game",   "bench-save", "frame-save",
     "held-at",    "held-worst",   "held-save",  "finger",     "drag",       "graphics-api",
-    "blind-ab",
+    "blind-ab",   "asan-check",
 };
 
 /* a SPOT's control names: touch.h's ICO_TOUCH_B_* in order, then the stick
@@ -617,6 +617,15 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
     }
     case ICO_RV_BLIND_AB:
         return blind_ab(extra, arg, out, why, n);
+    case ICO_RV_ASAN_CHECK:
+        /* the heap, or the game's own blocks in the arena (the window
+           refuses both outside the sanitizer build) */
+        if (extra != 1 || (strcmp(arg[2], "heap") != 0 && strcmp(arg[2], "arena") != 0)) {
+            snprintf(why, n, "asan-check heap|arena");
+            return -1;
+        }
+        snprintf(out->name, sizeof(out->name), "%s", arg[2]);
+        return 1;
     case ICO_RV_BENCH_KEEP:
     case ICO_RV_BENCH_FILE:
         if (extra != (out->verb == ICO_RV_BENCH_KEEP ? 1 : 2)) {

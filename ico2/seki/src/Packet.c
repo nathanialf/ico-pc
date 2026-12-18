@@ -1736,7 +1736,13 @@ static void pac_makePacket(PObjModel *obj, int variant, int mode)
                 line++;
                 p++;
             }
-            p[src->lineCount].attr.b.type = 0;
+            /* PC port: the end mark goes in the record after the last line,
+               the one the block's extra record is for and the line display
+               stops at. The original wrote it at p[src->lineCount], and p
+               has already walked the list: twice the list's length from the
+               block's start, outside the block, with the list's own end
+               record left unwritten (docs/port/DIVERGENCES.md, GL-21) */
+            p->attr.b.type = 0;
             mtbl->lineSet = mallocseki(sizeof(PacLineSet));
             mtbl->lineSet->lines = top;
             mtbl++;

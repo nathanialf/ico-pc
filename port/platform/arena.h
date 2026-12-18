@@ -47,6 +47,11 @@ size_t ico_arena_size(void);
 uintptr_t ico_arena_ee_addr(unsigned int ee);
 /* 1 when [p, p+n) lies inside the arena. */
 int ico_arena_contains(const void *p, size_t n);
+/* The Android AddressSanitizer test build alone (arena.c, defined there
+   only): each sanitizer report is followed by a `heap:` line saying what
+   its address is to the game's allocator; and the describer itself. */
+void ico_heap_asan_install(void);
+void ico_heap_asan_describe(const void *p, char *out, size_t n);
 /* 1 when the arena sits at ICO_ARENA_PIN_BASE. */
 int ico_arena_pinned(void);
 

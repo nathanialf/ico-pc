@@ -26,10 +26,14 @@ float inflateSec;
 int texturetranssize, GlobalTimer, currentScreenWidth;
 
 /* The game heaps: one 16-byte aligned bump arena (no aligned_alloc on
- * mingw; the EE heaps align quadwords), never freed. */
+ * mingw; the EE heaps align quadwords), never freed.  A block comes filled
+ * with s_heapFill (0 unless a case sets it, to tell what the game wrote in
+ * a block from what the block held). */
 static unsigned char s_heap[48u << 20] __attribute__((aligned(16)));
 
 static size_t s_heapAt;
+
+static unsigned char s_heapFill;
 
 static void *zalloc(size_t n)
 {
@@ -40,7 +44,7 @@ static void *zalloc(size_t n)
     }
     void *p = s_heap + s_heapAt;
     s_heapAt += n ? n : 16;
-    memset(p, 0, n);
+    memset(p, s_heapFill, n);
     return p;
 }
 

@@ -19,6 +19,13 @@
 // "The test build for one report"), the native -DICO_DIAG179=ON: only with
 // -PicoRcTools=true (refused otherwise); tools/package_android.sh passes it for
 // ICO_PKG_VARIANT=diag179 alone.
+// -PicoAsan=true: the AddressSanitizer test build (docs/port/ANDROID_DIAGNOSTICS_ASAN.md,
+// "The AddressSanitizer build"): the native -DICO_SANITIZE=address, the
+// app debuggable (a wrap script runs only in a debuggable app), the NDK's
+// ASan runtime beside libmain.so and src/asan/resources/lib/arm64-v8a/wrap.sh,
+// which preloads it; versionName gets "-asan". Only with -PicoRcTools=true
+// (refused otherwise); tools/package_android.sh passes it for
+// ICO_PKG_VARIANT=asan alone.
 import org.gradle.process.ExecOperations
 
 import javax.inject.Inject
@@ -79,6 +86,25 @@ if (icoDiag179 && !icoRcTools) {
 def icoDiag179Dry = (project.findProperty('icoDiag179Dry') ?: 'false').toString() == 'true'
 if (icoDiag179Dry && !icoDiag179) {
     throw new GradleException("android: -PicoDiag179Dry=true needs -PicoDiag179=true")
+}
+// the AddressSanitizer test build: an rc variant alone, never with issue 179's
+def icoAsan = (project.findProperty('icoAsan') ?: 'false').toString() == 'true'
+if (icoAsan && (!icoRcTools || icoDiag179)) {
+    throw new GradleException("android: -PicoAsan=true needs -PicoRcTools=true and no -PicoDiag179 (an rc's variant of its own)")
+}
+// its runtime, the NDK's own (the clang that compiles libmain.so), copied
+// where the packaging takes native libraries from
+def icoAsanLibs = layout.buildDirectory.dir('generated/icoAsanLibs').get().asFile
+if (icoAsan) {
+    def clangLib = new File(icoEnv['ANDROID_NDK_ROOT'] ?: '', 'toolchains/llvm/prebuilt/linux-x86_64/lib/clang')
+    def rts = (clangLib.listFiles() ?: []).collect { new File(it, 'lib/linux/libclang_rt.asan-aarch64-android.so') }.findAll { it.isFile() }
+    if (rts.size() != 1) {
+        throw new GradleException("android: -PicoAsan=true: not one libclang_rt.asan-aarch64-android.so under ${clangLib} (${rts})")
+    }
+    def out = new File(icoAsanLibs, 'arm64-v8a')
+    out.mkdirs()
+    java.nio.file.Files.copy(rts[0].toPath(), new File(out, rts[0].name).toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
 }
 
 // assets/VERSION.txt and assets/NOTICES.txt
@@ -151,7 +177,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = icoVersionCode
-        versionName = icoLabel
+        versionName = icoAsan ? icoLabel + '-asan' : icoLabel
         // the rc-only tooling (IcoActivity.shareReport, AndroidManifest.xml's provider)
         buildConfigField 'boolean', 'RC_TOOLS', icoRcTools ? 'true' : 'false'
         manifestPlaceholders = [icoRcTools: icoRcTools ? 'true' : 'false']
@@ -173,6 +199,7 @@ android {
                         "-DICO_RC_TOOLS=${icoRcTools ? 'ON' : 'OFF'}",
                         "-DICO_DIAG179=${icoDiag179 ? 'ON' : 'OFF'}",
                         "-DICO_DIAG179_DRYLOSS=${icoDiag179Dry ? 'ON' : 'OFF'}",
+                        "-DICO_SANITIZE=${icoAsan ? 'address' : ''}",
                         '-DICO_RHI_D3D12=OFF',
                         '-DICO_RHI_D3D11=OFF',
                         '-DICO_SHADERS_DXIL=OFF',
@@ -208,6 +235,12 @@ android {
             if (icoDiag179) {
                 java.srcDirs += 'src/diag179/java'
             }
+            // the AddressSanitizer build's wrap script (lib/arm64-v8a/wrap.sh
+            // in the APK) and its runtime, in that variant alone
+            if (icoAsan) {
+                resources.srcDirs += 'src/asan/resources'
+                jniLibs.srcDirs += icoAsanLibs
+            }
         }
     }
 
@@ -215,6 +248,9 @@ android {
         release {
             minifyEnabled = false
             signingConfig = null
+            // the AddressSanitizer build: Android runs an app's wrap.sh only
+            // when the app is debuggable
+            debuggable = icoAsan
         }
     }
 

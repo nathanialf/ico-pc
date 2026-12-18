@@ -52,6 +52,18 @@
 #include "window_pictures.h"    /* report_picture_arm: snap */
 #include "window_thermal.h"
 
+/* the AddressSanitizer test build (docs/port/ANDROID_DIAGNOSTICS_ASAN.md, "The
+   AddressSanitizer build"): asan-check runs there alone */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define WR_ASAN 1
+#include <sanitizer/asan_interface.h>
+#endif
+#endif
+#ifndef WR_ASAN
+#define WR_ASAN 0
+#endif
+
 extern void *boyGObj;
 extern int data_loading;
 extern int stage_no;
@@ -68,6 +80,63 @@ extern int mpegPlayReturnStage; /* StageManager.c: the stage a movie returns to 
 #define STILL_MS 60000.0     /* the Main tick standing still this long fails a command */
 #define STATE_WAIT_MS 120000.0
 #define HELPER_WALL_MS 600000.0 /* a helper's bound in time, beside its ticks */
+
+#if WR_ASAN
+/* asan-check heap: one byte written past a 16-byte block (through a volatile
+   index, so the compiler keeps the write); the sanitizer reports it as a
+   heap-buffer-overflow, and with its default options ends the run there.
+   1 when the byte past the block was poisoned before the write */
+__attribute__((noinline)) static int asan_check_heap(void)
+{
+    char *volatile p = (char *)malloc(16);
+    volatile size_t at = 16;
+    int poisoned;
+
+    if (p == NULL) {
+        return 0;
+    }
+    poisoned = __asan_address_is_poisoned(p + 16) != 0;
+    p[at] = 1;
+    free(p);
+    return poisoned;
+}
+
+struct IosMemPart;
+extern struct IosMemPart *ios_partition_seki;
+extern void *iosMallocDebugNoAssert(struct IosMemPart *part, int size, const char *file, int line);
+extern void *iosFree(void *p);
+
+/* asan-check arena: the game's own allocator's marking in this build
+   (ico2/fumi/ios/memory.c ICO_HEAP_ASAN). A 24-byte block (the allocator
+   rounds it up to 32) read one byte past the 24, then its first byte read
+   after the block is freed; both reads are reports (use-after-poison), the
+   second only where freed blocks are marked (ICO_HEAP_ASAN_FREE=1, the wrap
+   script's). Bit 0: the byte past the block was poisoned; bit 1: the freed
+   block's first byte was; -1 no block */
+__attribute__((noinline)) static int asan_check_arena(void)
+{
+    char *volatile p;
+    volatile size_t at = 24;
+    volatile char seen;
+    int marks;
+
+    if (ios_partition_seki == NULL) {
+        return -1;
+    }
+    p = (char *)iosMallocDebugNoAssert(ios_partition_seki, 24, "asan-check", 1);
+    if (p == NULL) {
+        return -1;
+    }
+    marks = __asan_address_is_poisoned(p + 24) != 0 ? 1 : 0;
+    seen = p[at];
+    iosFree(p);
+    marks |= __asan_address_is_poisoned(p) != 0 ? 2 : 0;
+    at = 0;
+    seen = p[at];
+    (void)seen;
+    return marks;
+}
+#endif
 /* graphics-api: the renderer switch's bound (its own watch ends a hung one
    sooner: gl_switch_rule.h) */
 #define GRAPHICS_WAIT_MS 600000.0
@@ -999,6 +1068,51 @@ static void begin(const IcoRemoteCmd *c)
         finish(r == 0 ? "done" : "failed", "%s", res);
         break;
     }
+    case ICO_RV_ASAN_CHECK:
+#if WR_ASAN
+        if (strcmp(c->name, "arena") == 0) {
+            int marks;
+            fprintf(stderr,
+                    "window: remote: command %u (%s): a 24-byte block of the game's allocator "
+                    "read one byte past its end and again after its release; the sanitizer's "
+                    "reports go to files/asan/asan.<pid>\n",
+                    c->id, c->text);
+            fflush(stderr);
+            marks = asan_check_arena();
+            if (marks < 0) {
+                finish("failed", "no block from the game's allocator (the game's memory is "
+                                 "not set up yet)");
+            } else if ((marks & 1) == 0) {
+                finish("failed", "the byte past the block was not poisoned: the game's "
+                                 "blocks are not marked in this build");
+            } else {
+                /* only with halt_on_error=0 */
+                finish("done",
+                       "read past the block and the run went on (halt_on_error=0); "
+                       "the released block was %s",
+                       (marks & 2) ? "poisoned too"
+                                   : "not poisoned (ICO_HEAP_ASAN_FREE is "
+                                     "not 1)");
+            }
+            break;
+        }
+        fprintf(stderr,
+                "window: remote: command %u (%s): a 16-byte block written one byte past its "
+                "end; the sanitizer's report goes to files/asan/asan.<pid>\n",
+                c->id, c->text);
+        fflush(stderr);
+        if (!asan_check_heap()) {
+            finish("failed", "the byte past the block was not poisoned: the heap is not the "
+                             "sanitizer's");
+        } else {
+            /* only with halt_on_error=0 (the wrap script's options file) */
+            finish("done", "written past the block and the run went on (halt_on_error=0): the "
+                           "report is in files/asan/asan.<pid>");
+        }
+#else
+        finish("refused", "asan-check runs in the AddressSanitizer build alone");
+#endif
+        break;
     case ICO_RV_SNAP:
         report_picture_arm();
         finish("done", "the bug report's picture armed: its dump follows in about 3 s (logs)");

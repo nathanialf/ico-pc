@@ -112,6 +112,67 @@ static void testSynthetic(void)
     CHECK(ico_diag_libs_describe(0x7f89cf64412b, out, sizeof(out)) == 0, "an empty table");
 }
 
+#if defined(__SANITIZE_ADDRESS__)
+#define TEST_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TEST_ASAN 1
+#endif
+#endif
+#ifdef TEST_ASAN
+#include <sanitizer/asan_interface.h>
+#endif
+
+/* A report's reads of a live stack (issue 247): the raw copy gives memcpy's
+   bytes for every length and offset, and neither it nor the scan is stopped
+   by the sanitizer's poison between a frame's locals (an AddressSanitizer
+   build poisons two of the words here; a report there ends this test). */
+static void testRaw(void)
+{
+    unsigned char src[64];
+    unsigned char dst[64];
+    unsigned char want[64];
+    for (size_t i = 0; i < sizeof(src); i++) {
+        src[i] = (unsigned char)(i * 7 + 3);
+    }
+    for (size_t off = 0; off < 9; off++) {
+        for (size_t len = 0; len + off <= sizeof(src); len += 5) {
+            memset(dst, 0xee, sizeof(dst));
+            memset(want, 0xee, sizeof(want));
+            memcpy(want + 1, src + off, len < sizeof(want) - 1 ? len : sizeof(want) - 1);
+            ico_diag_raw_copy(dst + 1, src + off, len < sizeof(dst) - 1 ? len : sizeof(dst) - 1);
+            CHECK(memcmp(dst, want, sizeof(dst)) == 0, "the raw copy at %zu, %zu bytes", off, len);
+        }
+    }
+
+    const IcoDiagLib libs[] = {
+        {0x7f89cf600000, 0x7f89cf700000, 0x7f89cf5f0000, "libvulkan_intel.so", ""},
+    };
+    ico_diag_libs_set(libs, 1);
+    static uintptr_t stack[8];
+    stack[1] = 0x7f89cf650000;
+    stack[3] = 0x7f89cf600010; /* poisoned below, still read */
+    stack[6] = 0x7f89cf6000ff;
+#ifdef TEST_ASAN
+    ASAN_POISON_MEMORY_REGION(&stack[2], 2 * sizeof(stack[0]));
+#endif
+    char line[256] = "";
+    uintptr_t w = 0;
+    const int n =
+        ico_diag_libs_scan((const unsigned char *)stack, (const unsigned char *)(stack + 8), 0, 0,
+                           line, sizeof(line), 8);
+    ico_diag_raw_copy(&w, &stack[3], sizeof(w));
+#ifdef TEST_ASAN
+    ASAN_UNPOISON_MEMORY_REGION(&stack[2], 2 * sizeof(stack[0]));
+#endif
+    CHECK(n == 3, "the scan over poisoned words: %d (%s)", n, line);
+    CHECK(strcmp(line, " libvulkan_intel.so+0x60000 libvulkan_intel.so+0x10010 "
+                       "libvulkan_intel.so+0x100ff") == 0,
+          "the scan over poisoned words: %s", line);
+    CHECK(w == 0x7f89cf600010, "the raw copy of a poisoned word: 0x%lx", (unsigned long)w);
+    ico_diag_libs_set(NULL, 0);
+}
+
 static void testSystem(void)
 {
 #if defined(__linux__) || defined(__ANDROID__)
@@ -171,6 +232,7 @@ static void testPin(void)
 int main(void)
 {
     testSynthetic();
+    testRaw();
     testSystem();
     testPin();
     if (s_fail) {

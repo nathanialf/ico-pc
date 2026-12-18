@@ -70,6 +70,15 @@ int ico_diag_libs_describe(uintptr_t a, char *out, size_t size);
  * " name+0xoffset", innermost first, at most max; returns the count. */
 int ico_diag_libs_scan(const unsigned char *lo, const unsigned char *hi, uintptr_t skipLo,
                        uintptr_t skipHi, char *line, size_t size, int max);
+/* n bytes of a live stack copied as they are (signal-safe).  A report's
+ * scans read the stack of the crashed or sampled thread from its stack
+ * pointer up, whole frames with no regard for their locals; in an
+ * AddressSanitizer build those frames keep the poison between their locals,
+ * which a checked read would report as an error of its own (issue 247, the
+ * sanitizer build on the phone: stack-buffer-underflow in scan_stack after
+ * every crash).  This copy is not checked there; every other build reads
+ * the same bytes as memcpy would. */
+void ico_diag_raw_copy(void *dst, const void *src, size_t n);
 /* Each library a describe or scan named since the last call, once, as
  * "name: build ID hex, code at 0x..-0x.." through emit; the marks
  * cleared. */
