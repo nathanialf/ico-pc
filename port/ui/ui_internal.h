@@ -117,6 +117,12 @@ float ui__menu_strip_em(void);
    columns at the top or bottom), after the fitting; -1 when not measured
    (only a community translation's word that is not the sheet's own is) */
 int ui__menu_strip_cut(void);
+/* Tests: the last item strip's letters' width against the item's (1, or
+   less where a word in another disc's room was set narrower:
+   UI_MENU_FIT_NARROW) and the lines it was set in (a word broken in two
+   there: one more than its string's). */
+float ui__menu_strip_wx(void);
+int ui__menu_strip_lines(void);
 /* the coverage (0..255) a texel past a strip's edge needs to be a letter's
    stroke the edge cuts (menu_font.c rasterItem's refit); fainter is the
    smoothing's fringe or the weight's */

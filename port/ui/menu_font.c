@@ -567,37 +567,47 @@ static int inkPast(const uint8_t *pcov, int pw, int ph, int pad, int *top, int *
 static float s_lastItemEm;
 static int s_lastItemCut = -1;
 
-static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t *cov, int scale)
+/* the width of the last item's lettering against the item's (1, or less
+   where rasterItem set a word narrower) and its lines */
+static float s_lastItemWx = 1.0f;
+static int s_lastItemLines;
+
+/* n lines of item it's words into rows top .. top + rows of its strip
+   (cov: it->w x it->h texels times scale; the lines' ink kept inside those
+   rows), fitted no smaller than fitFloor of the item's em; the lettering
+   wxK times the item's width; pitchK 0: the item's first line and pitch,
+   else the lines pitchK times their em apart about the item's line.
+   line: the strip's row the item's y is measured from (0; the sprite's
+   first row in another disc's single sprite's higher strip, so that one
+   line in the sprite's rows is lettered with the item's own numbers).
+   measure: a community translation's word, measured (s_lastItemCut). */
+static void rasterLines(const UiMenuTextItem *it, int lang, const char *const *start,
+                        const size_t *len, int n, int measure, float fitFloor, float wxK,
+                        float pitchK, int top, int rows, int line, uint8_t *cov, int scale)
 {
-    const int w = it->w * scale, hgt = it->h * scale;
-    const char *str = ui_str_in((UiLang)textLang, (UiStrId)it->str);
-    const char *start[MF_LINES];
-    size_t len[MF_LINES];
-    const int n = splitLines(str, start, len);
-    const float fitFloor = ui_menu_text_fit_floor(it);
+    const int w = it->w * scale, hgt = rows * scale;
+    cov += (size_t)top * (size_t)scale * (size_t)w;
     const float em0 = it->em[lang], minEm = fitFloor * em0;
-    const float wx = it->wx[lang], ax = it->x[lang], track = it->track[lang];
+    const float wx = it->wx[lang] * wxK, ax = it->x[lang], track = it->track[lang];
     float em = em0;
     /* a line longer than the rectangle is set smaller to fit, down to 60 %
-       (ui_menu_text_fit_floor: less in another disc's room narrower than
-       the European rectangle), as the port's rows are; one that fits but would cross an edge from
-       its anchor is moved inside (the sheets' long words fill their
-       rectangles, the anchor is the fit's centre).  The advances' side
-       bearings at the line's ends are not ink.  A community translation's
-       word that is not the sheet's own (the sheet's digits and names are
-       drawn as they were) is lettered into a strip padded on every side:
-       where a stroke lands above or below the strip (a descender under a
-       low row) the lines move up or down into the strip's free rows; where
-       one is still past an edge, which would cut it, the lines are set 3 %
-       smaller again, down to the same 60 % */
-    const int own =
-        (UiLang)lang < UI_LANG_COUNT && strcmp(str, ui_str_in((UiLang)lang, (UiStrId)it->str)) == 0;
-    const int measure = textLang >= UI_LANG_COMMUNITY_FIRST && !own;
+       (fitFloor), as the port's rows are; one that fits but would cross an
+       edge from its anchor is moved inside (the sheets' long words fill
+       their rectangles, the anchor is the fit's centre).  The advances'
+       side bearings at the line's ends are not ink.  A community
+       translation's word that is not the sheet's own (the sheet's digits
+       and names are drawn as they were) is lettered into a strip padded on
+       every side: where a stroke lands above or below the strip (a
+       descender under a low row) the lines move up or down into the
+       strip's free rows; where one is still past an edge, which would cut
+       it, the lines are set 3 % smaller again, down to the same 60 % */
     const int pad = measure ? ((int)ceilf(0.3f * em0) + 2) * scale : 0;
     const int pw = w + 2 * pad, ph = hgt + 2 * pad;
     uint8_t *pcov = measure ? calloc((size_t)pw * (size_t)ph, 1) : NULL;
     float lift = 0.0f; /* the lines moved down (y units, negative up) */
     s_lastItemCut = -1;
+    s_lastItemWx = wxK;
+    s_lastItemLines = n;
     for (int tries = 0;; tries++) {
         float e = em, widths[MF_LINES], widest = 0.0f;
         for (int i = 0; i < n; i++) {
@@ -622,6 +632,9 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
         if (pcov && tries > 0) {
             memset(pcov, 0, (size_t)pw * (size_t)ph);
         }
+        const float pitch = pitchK > 0.0f ? pitchK * e : it->pitch;
+        const float first = it->y[lang] + (float)(line - top) -
+                            (pitchK > 0.0f ? 0.5f * (float)(n - 1) * pitch : 0.0f);
         for (int i = 0; i < n; i++) {
             float pen = ax;
             if (it->align == UI_ALIGN_CENTER) {
@@ -637,7 +650,7 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
             const float lo = -slack, hi = room - widths[i] + slack;
             pen = pen > hi ? hi : pen;
             pen = pen < lo ? lo : pen;
-            const float base = it->y[lang] + (float)i * it->pitch + cap * 0.5f;
+            const float base = first + (float)i * pitch + cap * 0.5f;
             ui__sheet_raster_line(dst, dw, dh, dw, e, wx, track, pen + off, base + off + lift,
                                   start[i], len[i], scale);
         }
@@ -646,16 +659,16 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
         if (!pcov) {
             return;
         }
-        int top = -1, bottom = -1;
-        s_lastItemCut = inkPast(pcov, pw, ph, pad, &top, &bottom);
+        int inkTop = -1, bottom = -1;
+        s_lastItemCut = inkPast(pcov, pw, ph, pad, &inkTop, &bottom);
         /* a stroke under the strip with free rows above the ink (or over
            it with free rows below): the lines move by the overrun, at most
            by the free rows, then are measured again at the same size */
-        const int under = bottom - (pad + hgt - 1), over = pad - top;
+        const int under = bottom - (pad + hgt - 1), over = pad - inkTop;
         int move = 0;
-        if (top >= 0 && under > 0 && top > pad) {
-            move = -(under < top - pad ? under : top - pad);
-        } else if (top >= 0 && over > 0 && bottom < pad + hgt - 1) {
+        if (inkTop >= 0 && under > 0 && inkTop > pad) {
+            move = -(under < inkTop - pad ? under : inkTop - pad);
+        } else if (inkTop >= 0 && over > 0 && bottom < pad + hgt - 1) {
             move = over < pad + hgt - 1 - bottom ? over : pad + hgt - 1 - bottom;
         }
         if (s_lastItemCut > 0 && move != 0 && tries < 16) {
@@ -674,6 +687,95 @@ static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t
     }
 }
 
+/* whether the last rasterLines set its words whole at fitFloor or more */
+static int linesFit(const UiMenuTextItem *it, int lang, float fitFloor)
+{
+    return s_lastItemCut == 0 && s_lastItemEm >= fitFloor * it->em[lang] - 1e-3f;
+}
+
+static void rasterItem(const UiMenuTextItem *it, int lang, int textLang, uint8_t *cov, int scale)
+{
+    const char *str = ui_str_in((UiLang)textLang, (UiStrId)it->str);
+    const char *start[MF_LINES];
+    size_t len[MF_LINES];
+    const int n = splitLines(str, start, len);
+    const int own =
+        (UiLang)lang < UI_LANG_COUNT && strcmp(str, ui_str_in((UiLang)lang, (UiStrId)it->str)) == 0;
+    const int measure = textLang >= UI_LANG_COMMUNITY_FIRST && !own;
+    int top = 0, rows = it->h;
+    if (!ui_menu_text_band(it, &top, &rows) || !measure) {
+        /* a European item, a strip several sprites share, a word that is
+           the sheet's own: in its rows (all of the strip but another
+           disc's single sprite's, whose room may be higher) */
+        rasterLines(it, lang, start, len, n, measure, UI_MENU_FIT_FLOOR, 1.0f, 0.0f, top, rows, top,
+                    cov, scale);
+        return;
+    }
+    /* a translation's word in another disc's single sprite's room, which
+       may be narrower than the European rectangle (menu_text.h): no smaller
+       than the European floor while the room has a way to hold it.  In
+       turn, the first that sets it whole at the floor or more:
+         1. as it is, in the sprite's rows;
+         2. one line broken in two at the space that leaves the shorter
+            longest line, the two about the sprite's line in the room's
+            rows (the free rows above and below the sprite);
+         3. as it is with the letters narrower, down to
+            UI_MENU_FIT_NARROW of their width;
+         4. broken and narrower;
+       and where none does, as it is at the size that fits (the room's
+       share of the European rectangle's 60 %), smaller than the floor. */
+    const size_t strip = (size_t)it->w * (size_t)scale * (size_t)it->h * (size_t)scale;
+    const char *bs[2] = {start[0], NULL};
+    size_t bl[2] = {0, 0};
+    if (n == 1) {
+        float best = 0.0f;
+        for (size_t i = 1; i + 1 < len[0]; i++) {
+            if (start[0][i] != ' ') {
+                continue;
+            }
+            const float a =
+                ui__sheet_line_width(it->em[lang], it->wx[lang], it->track[lang], start[0], i);
+            const float b = ui__sheet_line_width(it->em[lang], it->wx[lang], it->track[lang],
+                                                 start[0] + i + 1, len[0] - i - 1);
+            const float widest = a > b ? a : b;
+            if (!bs[1] || widest < best) {
+                best = widest;
+                bs[1] = start[0] + i + 1;
+                bl[0] = i;
+                bl[1] = len[0] - i - 1;
+            }
+        }
+    }
+    const float pitchK = it->pitch > 0.0f && it->em[lang] > 0.0f ? it->pitch / it->em[lang] : 1.15f;
+    for (int pass = 0; pass < 2; pass++) {
+        for (float wxK = 1.0f; wxK >= UI_MENU_FIT_NARROW - 1e-3f; wxK -= 0.03f) {
+            if (pass == 0 && wxK < 1.0f) {
+                break; /* the letters' own width first, on one line and broken */
+            }
+            if (pass == 1 && wxK == 1.0f) {
+                continue;
+            }
+            memset(cov, 0, strip);
+            rasterLines(it, lang, start, len, n, 1, UI_MENU_FIT_FLOOR, wxK, 0.0f, top, rows, top,
+                        cov, scale);
+            if (linesFit(it, lang, UI_MENU_FIT_FLOOR)) {
+                return;
+            }
+            if (bs[1]) {
+                memset(cov, 0, strip);
+                rasterLines(it, lang, bs, bl, 2, 1, UI_MENU_FIT_FLOOR, wxK, pitchK, 0, it->h, top,
+                            cov, scale);
+                if (linesFit(it, lang, UI_MENU_FIT_FLOOR)) {
+                    return;
+                }
+            }
+        }
+    }
+    memset(cov, 0, strip);
+    rasterLines(it, lang, start, len, n, 1, ui_menu_text_fit_floor(it), 1.0f, 0.0f, top, rows, top,
+                cov, scale);
+}
+
 float ui__menu_strip_em(void)
 {
     return s_lastItemEm;
@@ -682,6 +784,16 @@ float ui__menu_strip_em(void)
 int ui__menu_strip_cut(void)
 {
     return s_lastItemCut;
+}
+
+float ui__menu_strip_wx(void)
+{
+    return s_lastItemWx;
+}
+
+int ui__menu_strip_lines(void)
+{
+    return s_lastItemLines;
 }
 
 int ui__menu_strip_raster(const UiMenuTextItem *it, int lang, uint8_t *out, int w, int h)
@@ -1669,12 +1781,18 @@ static void itemFallback(const UiMenuTextItem *it, int lang, int textLang, const
     const char *start[MF_LINES];
     size_t len[MF_LINES];
     const int n = splitLines(text, start, len);
+    /* another disc's single sprite: its y from the sprite's first row */
+    int bandTop = 0, bandRows = 0;
+    if (!ui_menu_text_band(it, &bandTop, &bandRows)) {
+        bandTop = 0;
+    }
     for (int i = 0; i < n; i++) {
         char line[256];
         const size_t k = len[i] < sizeof(line) - 1 ? len[i] : sizeof(line) - 1;
         memcpy(line, start[i], k);
         line[k] = 0;
-        ui_draw_text(x0 + it->x[lang] * sx, y0 + (it->y[lang] + (float)i * it->pitch) * sy,
+        ui_draw_text(x0 + it->x[lang] * sx,
+                     y0 + (it->y[lang] + (float)bandTop + (float)i * it->pitch) * sy,
                      it->em[lang] * sy, col, line, (unsigned)it->align | UI_VALIGN_MIDDLE);
     }
 }
@@ -1741,8 +1859,8 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
     }
     if (ui_menu_text_spills(it)) {
         /* another disc's single sprite: its quad widened over the whole
-           strip (the European room around it, menu_text.h), at the
-           sprite's grid units per texel */
+           strip (the row's room around it, menu_text.h), at the sprite's
+           grid units per texel */
         const float per = (float)box[2] / (float)uv[2];
         const float left = (float)uv[0] / 16.0f - (float)it->u;
         const float right = (float)(it->u + it->w) - (float)(uv[0] + uv[2]) / 16.0f;
@@ -1751,6 +1869,15 @@ void ui_menu_word_draw(const UiMenuTextItem *it, int lang, const int box[4], con
         q.x1 += right * per;
         q.u0 -= left * k;
         q.u1 += right * k;
+        /* and over the room's rows above and below the sprite's (a word
+           broken in two lines there) */
+        const float perY = ((float)box[3] / 8.0f) / ((float)uv[3] / 16.0f);
+        const float above = (float)uv[1] / 16.0f - (float)it->v;
+        const float below = (float)(it->v + it->h) - (float)(uv[1] + uv[3]) / 16.0f;
+        q.y0 -= above * perY;
+        q.y1 += below * perY;
+        q.v0 -= above * k;
+        q.v1 += below * k;
     }
     /* the packet's state (the row's blend, the glow's additive one) */
     const unsigned flags = UI_KEEP_STATE | (glow ? UI_ADDITIVE : 0u);
