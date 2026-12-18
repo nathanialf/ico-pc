@@ -140,6 +140,16 @@ option(ICO_HEAP_STATS "Log the game heap's per-partition high-water marks" OFF)
 if(ICO_HEAP_STATS)
     target_compile_definitions(ico_fumi PRIVATE ICO_HEAP_STATS=1)
 endif()
+# ICO_HEAP_ASAN: the game's allocator marks its block headers, the slack
+# after each block and its free areas for AddressSanitizer (memory.c). On in
+# the Android AddressSanitizer test build alone
+# (docs/port/ANDROID_DIAGNOSTICS_ASAN.md; its wrap script sets
+# ICO_HEAP_ASAN_FREE=1, which marks released blocks too): the sanitizer sees
+# the arena as one block otherwise, and an overrun between the game's own
+# blocks or a read of a released one goes unreported.
+if(ANDROID AND ICO_SANITIZE MATCHES "address")
+    target_compile_definitions(ico_fumi PRIVATE ICO_HEAP_ASAN=1)
+endif()
 
 # The start-up screen's state and layout (start_screen.c): no renderer, GL
 # or SDL; one copy for the program, which the window's drawer

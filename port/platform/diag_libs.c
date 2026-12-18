@@ -272,6 +272,29 @@ int ico_diag_libs_describe(uintptr_t a, char *out, size_t size)
     return 1;
 }
 
+#if defined(__SANITIZE_ADDRESS__)
+#define DIAG_LIBS_RAW __attribute__((no_sanitize_address))
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define DIAG_LIBS_RAW __attribute__((no_sanitize_address))
+#endif
+#endif
+#ifndef DIAG_LIBS_RAW
+#define DIAG_LIBS_RAW
+#endif
+
+/* byte by byte through volatile pointers: no call to memcpy (the
+   sanitizer's own checks its ranges) and none made of the loop */
+DIAG_LIBS_RAW void ico_diag_raw_copy(void *dst, const void *src, size_t n)
+{
+    volatile unsigned char *d = (volatile unsigned char *)dst;
+    const volatile unsigned char *s = (const volatile unsigned char *)src;
+
+    while (n-- > 0) {
+        *d++ = *s++;
+    }
+}
+
 int ico_diag_libs_scan(const unsigned char *lo, const unsigned char *hi, uintptr_t skipLo,
                        uintptr_t skipHi, char *line, size_t size, int max)
 {
@@ -281,7 +304,7 @@ int ico_diag_libs_scan(const unsigned char *lo, const unsigned char *hi, uintptr
     for (const unsigned char *p = lo; t && p + sizeof(uintptr_t) <= hi && hits < max;
          p += sizeof(uintptr_t)) {
         uintptr_t w;
-        memcpy(&w, p, sizeof(w));
+        ico_diag_raw_copy(&w, p, sizeof(w));
         if (w >= skipLo && w < skipHi) {
             continue;
         }

@@ -618,10 +618,10 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
     case ICO_RV_BLIND_AB:
         return blind_ab(extra, arg, out, why, n);
     case ICO_RV_ASAN_CHECK:
-        /* the one check there is: the heap (the window refuses it outside
-           the sanitizer build) */
-        if (extra != 1 || strcmp(arg[2], "heap") != 0) {
-            snprintf(why, n, "asan-check heap");
+        /* the heap, or the game's own blocks in the arena (the window
+           refuses both outside the sanitizer build) */
+        if (extra != 1 || (strcmp(arg[2], "heap") != 0 && strcmp(arg[2], "arena") != 0)) {
+            snprintf(why, n, "asan-check heap|arena");
             return -1;
         }
         snprintf(out->name, sizeof(out->name), "%s", arg[2]);

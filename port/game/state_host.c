@@ -733,11 +733,15 @@ static int copy_live(Copy *c, uint64_t *cap)
 /* The game data range's words before the game runs: a later build takes a
    saved word that equals one of them to its own word at the same offset
    (state_xbuild.h, points).  A constructor takes them, after the loader
-   relocated the initialised pointers and before main runs any game code. */
+   relocated the initialised pointers and before main runs any game code.
+   Not in a sanitizer build: save states are off there (ico_state_init), so
+   nothing reads the words, and with AddressSanitizer the range holds the
+   poisoned zones between the game's globals, which the copy would read
+   (the sanitizer build stopped here at its start, issue 247). */
 static uint64_t *s_snap;
 static size_t s_snap_words;
 
-#if defined(__GNUC__)
+#if defined(__GNUC__) && !defined(STATE_SANITIZED)
 __attribute__((constructor)) static void snap_game_data(void)
 {
     IcoMemRange r[2];

@@ -107,10 +107,15 @@
  *                                 default 600); done at once
  *   blind-ab stop                 the run ended now, its summary the result
  *   asan-check heap               the AddressSanitizer build's own check
- *                                 (docs/port/ANDROID_DIAGNOSTICS.md): a
+ *                                 (docs/port/ANDROID_DIAGNOSTICS_ASAN.md): a
  *                                 16-byte block written one byte past its
  *                                 end, which the sanitizer must report;
  *                                 refused in any other build
+ *   asan-check arena              the same build's check of the game's own
+ *                                 blocks (the marking in fumi/ios/memory.c):
+ *                                 a 24-byte block of the game's allocator
+ *                                 read one byte past its end, then read
+ *                                 after it is freed
  *
  * SPOT, a place on the game window: X,Y as fractions of its width and height
  * (0 .. 1, a '.' in either: "0.8,0.6"), or window pixels (whole numbers:

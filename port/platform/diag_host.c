@@ -1342,7 +1342,7 @@ static void scan_stack(const unsigned char *lo, const unsigned char *hi)
     line[0] = '\0';
     for (p = lo; p + sizeof(uintptr_t) <= hi && hits < STACK_HITS; p += sizeof(uintptr_t)) {
         uintptr_t w;
-        memcpy(&w, p, sizeof w);
+        ico_diag_raw_copy(&w, p, sizeof w);
         if (in_exe(w)) {
             sym_note(w);
             n +=
@@ -4860,7 +4860,7 @@ static int sample_main(void)
         stack_bounds(sample_sp, &lo, &hi);
         if (hi > lo) {
             sample_len = hi - lo > sizeof sample_stack ? sizeof sample_stack : hi - lo;
-            memcpy(sample_stack, (const void *)lo, sample_len);
+            ico_diag_raw_copy(sample_stack, (const void *)lo, sample_len);
         }
     }
     sample_thread = ico_sched_current();
@@ -4903,7 +4903,7 @@ ICO_ENTRY static void sample_handler(int sig, siginfo_t *si, void *ucv)
     stack_bounds_here(sample_sp, &lo, &hi);
     if (hi > lo) {
         sample_len = hi - lo > sizeof sample_stack ? sizeof sample_stack : hi - lo;
-        memcpy(sample_stack, (const void *)lo, sample_len);
+        ico_diag_raw_copy(sample_stack, (const void *)lo, sample_len);
     }
     sample_thread = ico_sched_current();
     sample_done = 1;

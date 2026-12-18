@@ -153,8 +153,10 @@ build's path onto `port/render`, about 200 sites, most in `seki/src`: `RegistPac
 `ICO_HEAP_STATS` and `ICO_HEAP_ASAN` (`fumi/ios/memory.c`), and `ICO_OFFSET_AUDIT`
 (`fumi/include/ee_view.h`); `sound.c` has one on `ICO_UNCACHED`. `ICO_HEAP_ASAN` is a preprocessor
 switch, not a CMake option: defined by hand on an AddressSanitizer build (`memory.c` stops with an
-error without `-fsanitize=address`), it poisons the game heap's block headers, slack and free areas;
-`ICO_HEAP_ASAN_FREE=1` in the environment also poisons free areas' bodies.
+error without `-fsanitize=address`) and by CMake in the Android AddressSanitizer test build
+([ANDROID_DIAGNOSTICS_ASAN.md](ANDROID_DIAGNOSTICS_ASAN.md#the-addresssanitizer-build)), it poisons
+the game heap's block headers, slack and free areas; `ICO_HEAP_ASAN_FREE=1` in the environment
+also poisons free areas' bodies.
 
 A comment that starts `PC port` marks a host path and says what the original did and why the
 host differs. `grep -a -rn "PC port" ico2/` finds about 400, most of them in `ico2/seki/`; they

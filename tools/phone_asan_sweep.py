@@ -11,8 +11,8 @@ with the 1.0/8.0 fade), plays --after seconds in T, and is stopped. Each
 pair's game log and sanitizer report are pulled and one verdict line is
 printed:
 
-    <api> <disc> r-S-T: clean (stage T up at tick N, X s)
-    <api> <disc> r-S-T: ASAN <kind>: #0 ... | #1 ... | #2 ...
+    <api> <disc> r-S-T: clean (stage T up at tick N, X s[; known sites: K])
+    <api> <disc> r-S-T: ASAN <kind>: #0 ... | #1 ... | #2 ...[; known sites: K]
     <api> <disc> r-S-T: crashed, no ASan report: <the log's crash line>
     <api> <disc> r-S-T: did not reach stage T: <why>
     <api> <disc> r-S-T: timeout: <the last status>
@@ -25,18 +25,34 @@ battery's temperature is read before each start and every 10 s; above
 
   python3 -I tools/phone_asan_sweep.py --device HOST:PORT --out DIR selftest
       a plain start, then the remote's `asan-check heap`: PASS when the
-      sanitizer's report names a heap-buffer-overflow in asan_check_heap
+      sanitizer's report names a heap-buffer-overflow in asan_check_heap;
+      a second start and `asan-check arena` (the game's own blocks): PASS
+      when it names a use-after-poison in asan_check_arena. With
+      --keep-going the arena check makes two reports, the second the
+      released block's
   python3 -I tools/phone_asan_sweep.py --device HOST:PORT --out DIR sweep
           [--apis opengles,vulkan] [--discs pal,ntsc,jpn,kor,cn,aug6,jun26]
           [--pairs 3-5,4-5,5-3,5-4] [--pairs-dir DIR] [--switch-at 300]
           [--after 20] [--timeout 420] [--max-temp 42] [--keep-going]
-          [--symbols LIBMAIN_SO]
+          [--run-on] [--known KIND:FUNCTION,...] [--symbols LIBMAIN_SO]
       --pairs-dir: a folder of r-S-T folders (the transition sweep's), their
       pairs after --pairs' (repeats dropped); --keep-going: the sanitizer
       reports and the game runs on (halt_on_error=0 in the wrap script's
       options file); --symbols: the unstripped libmain.so the package staged
       (dist/stage/android-asan/libmain.so), the report's libmain.so frames
-      named with the NDK's llvm-symbolizer
+      named with the NDK's llvm-symbolizer (found through
+      tools/toolchain/android.env, else ANDROID_NDK_ROOT); --run-on (with
+      --keep-going): a report does not end the run, and the verdict names
+      every distinct site that is not a known one; --known: more known
+      sites for this sweep (KIND a report's kind or *, FUNCTION the first
+      libmain.so frame's)
+
+Known sites (KNOWN_SITES below; they need --symbols, since they are told by
+the first libmain.so frame's function name): reads the game has always made
+one row before a table (index -1), which the sanitizer reports as a
+global-buffer-overflow READ. A report at one is counted per run ("known
+sites: K") and neither ends the run nor makes its verdict; every other
+report does.
   python3 -I tools/phone_asan_sweep.py --selftest   the pure parts' cases
 
 Never runs anything on the phone but the app, adb's file reads and writes,
@@ -61,6 +77,17 @@ APIS = ("opengles", "vulkan")
 FIRST_PAIRS = ((3, 5), (4, 5), (5, 3), (5, 4))
 ASAN_ERROR = re.compile(r"ERROR: AddressSanitizer: ([A-Za-z0-9_-]+)")
 FRAME = re.compile(r"^\s*#(\d+) 0x[0-9a-f]+(?: in ([^\s(]+))?(?:\s+\(?([^()\s]*?)\+0x([0-9a-f]+)\)?)?")
+ACCESS = re.compile(r"^(READ|WRITE) of size", re.M)
+# The game's own reads one row before a table, each read and classified
+# (issue 247): objLayout[-1] for an object whose label is -1
+# (bga_DispLightning and its USA twin), pts[i - 1] with i = 0
+# (getNearestPosition, also inside sceVu0SubVector called from it),
+# tex_GetTexExtData(-1) (prim_DispMesh3D). Told by function name: the
+# offsets move with every build.
+KNOWN_KIND = "global-buffer-overflow"
+KNOWN_SITES = ("bga_DispLightning", "bga_DispLightning_ntsc", "getNearestPosition",
+               "prim_DispMesh3D")
+KNOWN_THROUGH = {"sceVu0SubVector": "getNearestPosition"}
 CRASH_LINE = re.compile(r"^(?:ico_pc: )?(CRASH: .*|the run ended: .*)$", re.M)
 
 
@@ -160,24 +187,86 @@ def asan_summary(text):
     return m.group(1), frames
 
 
-def symbolize(frames, so, tool):
-    """libmain.so's frames named by llvm-symbolizer (function and line);
-    the others as they are"""
-    if not so or not tool:
-        return frames
+def reports_in(text):
+    """a sanitizer log's reports, each from its ERROR line"""
+    parts = re.split(r"(?=^==\d+==ERROR: AddressSanitizer)", text or "", flags=re.M)
+    return [q for q in parts if ASAN_ERROR.search(q)]
+
+
+def parse_known(text):
+    """--known's KIND:FUNCTION list as [(kind, function)]"""
     out = []
-    for n, fn, mod, off in frames:
-        if mod.endswith("libmain.so") and off:
+    for w in (text or "").split(","):
+        w = w.strip()
+        if w:
+            kind, sep, fn = w.partition(":")
+            if not sep or not kind or not fn:
+                raise ValueError("--known: %r is not KIND:FUNCTION" % w)
+            out.append((kind, fn))
+    return out
+
+
+def known_site(kind, access, chains, extra=()):
+    """whether a report is at a known site. chains: for each libmain.so
+    frame in order, its function names (the inlined ones first, then the
+    function holding them); an unnamed frame's is empty, so a report with
+    no symbols is never known"""
+    if not chains or not chains[0]:
+        return False
+    first = set(chains[0])
+    for k, fn in extra:
+        if k in ("*", kind) and fn in first:
+            return True
+    if kind != KNOWN_KIND or access != "READ":
+        return False
+    if first & set(KNOWN_SITES):
+        return True
+    for inner, outer in KNOWN_THROUGH.items():
+        if inner in first and len(chains) > 1 and outer in chains[1]:
+            return True
+    return False
+
+
+class Names:
+    """libmain.so's offsets named by llvm-symbolizer, each asked once"""
+
+    def __init__(self, so, tool):
+        self.so = so
+        self.tool = tool
+        self.seen = {}
+
+    def chain(self, off):
+        """[(function, file:line)], the inlined frames first; [] unnamed"""
+        if not self.so or not self.tool or not off:
+            return []
+        if off not in self.seen:
+            got = []
             try:
-                r = subprocess.run([tool, "--obj=" + so, "0x" + off], capture_output=True,
-                                   text=True, timeout=60)
+                r = subprocess.run([self.tool, "--obj=" + self.so, "0x" + off],
+                                   capture_output=True, text=True, timeout=60)
                 words = [w for w in r.stdout.splitlines() if w.strip()]
-                if words:
-                    fn = "%s %s" % (words[0], os.path.basename(words[1]) if len(words) > 1 else "")
+                got = [(words[i], os.path.basename(words[i + 1]))
+                       for i in range(0, len(words) - 1, 2) if words[i] != "??"]
             except (OSError, subprocess.TimeoutExpired):
                 pass
-        out.append((n, fn.strip(), mod, off))
-    return out
+            self.seen[off] = got
+        return self.seen[off]
+
+    def chains(self, frames):
+        """known_site's chains for a report's frames"""
+        return [[fn for fn, _ in self.chain(off)] for _, _, mod, off in frames
+                if mod.endswith("libmain.so")]
+
+    def named(self, frames):
+        """the frames with libmain.so's named (the innermost function and
+        its line); the others as they are"""
+        out = []
+        for n, fn, mod, off in frames:
+            c = self.chain(off) if mod.endswith("libmain.so") else []
+            if c:
+                fn = "%s %s" % c[0]
+            out.append((n, fn.strip(), mod, off))
+        return out
 
 
 def frames_words(frames, n=3):
@@ -186,15 +275,18 @@ def frames_words(frames, n=3):
 
 
 def find_symbolizer():
-    ndk = os.environ.get("ANDROID_NDK_ROOT", "")
-    env = os.path.join(phone_run.__file__.rsplit("/tools/", 1)[0], "tools", "toolchain",
-                       "android.env")
-    if not ndk and os.path.isfile(env):
+    """the NDK's llvm-symbolizer: the NDK tools/toolchain/android.env names
+    (tools/fetch_android.sh writes it), else ANDROID_NDK_ROOT's"""
+    ndk = ""
+    env = os.path.join(os.path.dirname(os.path.abspath(__file__)), "toolchain", "android.env")
+    if os.path.isfile(env):
         with open(env) as f:
             for ln in f:
                 m = re.match(r'^ANDROID_NDK_ROOT="?([^"\n]*)"?$', ln)
                 if m:
                     ndk = m.group(1)
+    if not ndk:
+        ndk = os.environ.get("ANDROID_NDK_ROOT", "")
     tool = os.path.join(ndk, "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-symbolizer")
     return tool if os.path.isfile(tool) else None
 
@@ -205,6 +297,8 @@ class Sweep:
         self.args = args
         self.tick = threading.Event()
         self.tool = find_symbolizer() if args.symbols else None
+        self.names = Names(args.symbols, self.tool)
+        self.judged = {}  # a report's text -> (kind, words) or None when known
 
     def say(self, line):
         print(line, flush=True)
@@ -241,6 +335,33 @@ class Sweep:
                 texts.append(out)
         return texts
 
+    def judge(self, rep):
+        """None for a report at a known site, else (its kind, its words)"""
+        if rep not in self.judged:
+            kind, frames = asan_summary(rep)
+            m = ACCESS.search(rep)
+            if known_site(kind, m.group(1) if m else "", self.names.chains(frames),
+                          self.args.known):
+                self.judged[rep] = None
+            else:
+                self.judged[rep] = (kind, "%s: %s" % (kind,
+                                                      frames_words(self.names.named(frames))))
+        return self.judged[rep]
+
+    def new_report(self):
+        """whether the phone holds a report that is not at a known site"""
+        for n in self.asan_reports():
+            rc, out, _ = self.ph.run(["exec-out", "run-as", APP, "cat", "%s/%s" % (ASAN_DIR, n)],
+                                     timeout=60)
+            if rc != 0:
+                continue
+            reps = reports_in(out)
+            # the last one may still be being written: judged when whole
+            for r in reps[:-1] + [r for r in reps[-1:] if "SUMMARY: AddressSanitizer" in r]:
+                if self.judge(r) is not None:
+                    return True
+        return False
+
     def pull_log(self, dest):
         path = os.path.join(dest, "ico-pc.log")
         self.ph.run(["pull", phone_run.LOG, path], timeout=60)
@@ -261,12 +382,22 @@ class Sweep:
         return None
 
     def asan_words(self, texts):
-        for t in texts:
-            kind, frames = asan_summary(t)
-            if kind:
-                return "ASAN %s: %s" % (kind, frames_words(symbolize(frames, self.args.symbols,
-                                                                     self.tool)))
-        return None
+        """(the verdict's words for the reports that are not known, or
+        None; the count of known ones)"""
+        known = 0
+        sites = []
+        for r in [r for t in texts for r in reports_in(t)]:
+            j = self.judge(r)
+            if j is None:
+                known += 1
+            elif j[1] not in sites:
+                sites.append(j[1])
+        if not sites:
+            return None, known
+        if not self.args.run_on:
+            return "ASAN " + sites[0], known
+        return "ASAN %d site%s: %s" % (len(sites), "" if len(sites) == 1 else "s",
+                                       "; ".join(sites)), known
 
     def one(self, name, dest, t, prep):
         """a start, watched until stage t is up and --after s more, the
@@ -295,7 +426,7 @@ class Sweep:
                     self.ph.shell("am force-stop %s" % APP, timeout=30)
                     raise phone_run.PhoneError("warm", "the battery at %.1f C (above %.1f C)"
                                                % (c, self.args.max_temp))
-            if self.asan_reports():
+            if not self.args.run_on and self.new_report():
                 self.tick.wait(2.0)  # the report's last lines written
                 return self.end(dest, None, t0)
             if not self.ph.pid():
@@ -332,34 +463,62 @@ class Sweep:
             self.ph.shell("am force-stop %s" % APP, timeout=30)
         texts = self.pull_reports(dest)
         log = self.pull_log(dest)
-        a = self.asan_words(texts)
-        if a:
-            return a
-        if words and words.startswith("clean"):
-            return words
+        a, known = self.asan_words(texts)
+        tail = "; known sites: %d" % known if known else ""
         crash = CRASH_LINE.findall(log)
+        if a:
+            # a report the game ran on from (--keep-going) and a crash
+            # after it are two findings: both named
+            if crash and not crash[0].startswith("CRASH: abort()"):
+                a += "; then " + crash[0]
+            return a + tail
+        if words and words.startswith("clean"):
+            return words[:-1] + tail + ")" if tail and words.endswith(")") else words + tail
         if crash or (words is None):
-            return "crashed, no ASan report: %s" % (crash[0] if crash else
-                                                     "the process ended with no crash line")
-        return words
+            return "crashed, no ASan report: %s%s" % (
+                crash[0] if crash else "the process ended with no crash line", tail)
+        return words + tail
 
     def selftest(self):
-        dest = os.path.join(self.args.out, "selftest")
-        os.makedirs(dest, exist_ok=True)
-        self.put_config(self.base)
-        self.asan_prepare()
-        self.ph.launch(timeout=self.args.timeout)
-        self.ph.wait(lambda s: s.get("ready") == "1" and phone_run.num(s, "main_tick") > 0,
-                     "the game's first ticks", self.args.timeout)
-        self.ph.send(["asan-check", "heap"])
-        t0 = time.monotonic()
-        while time.monotonic() - t0 < 60 and self.ph.pid() and not self.asan_reports():
-            self.tick.wait(1.0)
-        self.tick.wait(2.0)
-        words = self.end(dest, "no report in 60 s", t0, stop=True)
-        ok = words.startswith("ASAN heap-buffer-overflow") and "asan_check_heap" in words
-        self.say("selftest: %s: %s" % ("PASS" if ok else "FAIL", words))
-        return 0 if ok else 1
+        """a start per check: the heap's, then the game's own blocks'"""
+        bad = 0
+        for what, kind, fn in (("heap", "heap-buffer-overflow", "asan_check_heap"),
+                               ("arena", "use-after-poison", "asan_check_arena")):
+            dest = os.path.join(self.args.out, "selftest", what)
+            os.makedirs(dest, exist_ok=True)
+            c = self.too_warm()
+            if c is not None:
+                raise phone_run.PhoneError("warm", "the battery at %.1f C (above %.1f C) "
+                                           "before the start" % (c, self.args.max_temp))
+            self.put_config(self.base)
+            self.asan_prepare()
+            self.ph.launch(timeout=self.args.timeout)
+            self.ph.wait(lambda s: s.get("ready") == "1" and phone_run.num(s, "main_tick") > 0,
+                         "the game's first ticks", self.args.timeout)
+            if self.new_report():
+                words = self.end(dest, "a report before the check", time.monotonic(), stop=True)
+                self.say("selftest %s: FAIL: a report before the check: %s" % (what, words))
+                bad += 1
+                continue
+            self.ph.send(["asan-check", what])
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < 60 and self.ph.pid() and not self.new_report():
+                self.tick.wait(1.0)
+            self.tick.wait(2.0)
+            words = self.end(dest, "no report in 60 s", t0, stop=True)
+            ok = words.startswith("ASAN %s" % kind) and fn in words
+            n = 0
+            for name in sorted(os.listdir(dest)):
+                if name.startswith("asan."):
+                    with open(os.path.join(dest, name), errors="replace") as f:
+                        n += sum(1 for r in reports_in(f.read())
+                                 if any(fn in [x for x, _ in self.names.chain(off)]
+                                        for _, _, mod, off in asan_summary(r)[1]
+                                        if mod.endswith("libmain.so")))
+            self.say("selftest %s: %s: %s (reports in %s: %d)"
+                     % (what, "PASS" if ok else "FAIL", words, fn, n))
+            bad += not ok
+        return 1 if bad else 0
 
     def put_config(self, text):
         phone_run.stop_app(self.ph)
@@ -429,6 +588,21 @@ def selftest():
     ok(kind == "heap-buffer-overflow" and len(frames) == 2 and frames[0][1] == "asan_check_heap"
        and frames[1][3] == "5678", "report: %s %s" % (kind, frames))
     ok(asan_summary("nothing") == (None, []), "no report")
+    ok(len(reports_in(rep + rep.replace("==123==", "==124=="))) == 2 and
+       reports_in("nothing") == [], "reports")
+    g = KNOWN_KIND
+    ok(known_site(g, "READ", [["bga_DispLightning"], ["DispIcoMisc"]]), "known: the first frame")
+    ok(known_site(g, "READ", [["sceVu0SubVector"], ["getNearestPosition"]]), "known: through")
+    ok(known_site(g, "READ", [["sceVu0SubVector", "getNearestPosition"]]), "known: inlined")
+    ok(not known_site(g, "READ", [["sceVu0SubVector"], ["other"]]), "through another caller")
+    ok(not known_site(g, "WRITE", [["prim_DispMesh3D"]]), "a write at a known site")
+    ok(not known_site("use-after-poison", "READ", [["prim_DispMesh3D"]]), "another kind")
+    ok(not known_site(g, "READ", [["DispIcoMisc"], ["bga_DispLightning"]]), "a caller only")
+    ok(not known_site(g, "READ", [[]]) and not known_site(g, "READ", []), "no names")
+    ok(known_site("use-after-poison", "WRITE", [["f"]], [("use-after-poison", "f")]) and
+       known_site("x", "READ", [["f"]], [("*", "f")]) and
+       not known_site("x", "READ", [["f"]], [("y", "f")]), "--known")
+    ok(parse_known("a:b, *:c") == [("a", "b"), ("*", "c")], "--known's list")
     ok(CRASH_LINE.findall("x\nico_pc: CRASH: SIGSEGV (0xb) at f+0x4\n") ==
        ["CRASH: SIGSEGV (0xb) at f+0x4"], "crash line")
     for f in fails:
@@ -453,6 +627,8 @@ def main(argv):
     ap.add_argument("--timeout", type=float, default=420.0)
     ap.add_argument("--max-temp", type=float, default=42.0)
     ap.add_argument("--keep-going", action="store_true")
+    ap.add_argument("--run-on", action="store_true")
+    ap.add_argument("--known", default="")
     ap.add_argument("--symbols", default=None)
     ap.add_argument("what", choices=("selftest", "sweep"))
     args = ap.parse_args(argv)
@@ -464,6 +640,12 @@ def main(argv):
     for d in args.discs:
         if d not in DISCS:
             ap.error("--discs: %s is not one of %s" % (d, ", ".join(DISCS)))
+    try:
+        args.known = parse_known(args.known)
+    except ValueError as e:
+        ap.error(str(e))
+    if args.run_on and not args.keep_going:
+        ap.error("--run-on needs --keep-going (the game must run on after a report)")
     if args.symbols and not os.path.isfile(args.symbols):
         ap.error("--symbols %s is not a file" % args.symbols)
     ph = phone_run.Phone(phone_run.find_adb(args.adb), args.device, max_temp=args.max_temp)
