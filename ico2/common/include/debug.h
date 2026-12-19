@@ -190,6 +190,7 @@ void debug_MenuOpen(void);
    from the other discs) and each row's label (NULL past the last) */
 int debug_MenuRowCount(void);
 const char *debug_MenuRowLabel(int row);
+int debug_ModeRowInfo(int row, const char **name, int *min, int *max, int *own);
 void debug_SetDmaCallback(void);
 void debug_StdPrintfDummy(const char *fmt, ...);
 void debug_openLog(void);

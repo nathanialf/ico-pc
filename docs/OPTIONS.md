@@ -1575,10 +1575,7 @@ Ico about freely:
   came from there; it works as the Select button opens it in Developer mode.
   Switches achievements off. A save state made with Developer mode on and
   loaded with it off also switches them off until you restart the game, and
-  some of the menu's settings stay as the state had them until then. The June
-  2001 magazine demo has no Debug menu row: some of the demo's own debug pages
-  are not in the port (its Debug Mode page and some of its lists are the
-  August 2001 preview's). Select in play still opens the menu there. What
+  some of the menu's settings stay as the state had them until then. What
   is in the menu: [The debug menu](#the-debug-menu).
 - **Free movement** is Off or On. On, pressing L2 (Z on the keyboard) hands
   Ico to the sticks, as the people who built the game moved him about to test
@@ -1620,8 +1617,18 @@ others have not been tried yet.
 
 - **Debug Mode**: a page of the makers' switches (the frame step, the debug
   text, collision and character displays, enemy behaviour and more). Left
-  and Right change the highlighted one; Triangle saves them all to a file in
-  the dev folder.
+  and Right change the highlighted one. Each disc lists its own switches in
+  its own order: 76 on the European, Japanese, Korean and Asian discs, 69 on
+  the North American disc, 67 on the August 2001 preview and 62 on the June
+  2001 demo. After them, on every disc but the June demo, the
+  `------ other discs ------` line and DebugZoom, the demo's camera zoom
+  switch (50 to 300 %), which works on every disc. The other discs' other
+  switches are not added: the disc has no code that reads them. Triangle
+  saves the disc's own switches to the file `thisIsYourDebugOption` in the
+  dev folder, laid out as the disc's own build wrote it (DebugZoom is not
+  saved). With `debug_option` set in the `[dev]` part of the settings file,
+  the game reads that file at start-up; a file that does not hold exactly
+  this disc's list, such as one from another disc, sets nothing.
 - **Free Camera**: the makers' free camera.
 - **Stage Select**: a list of the disc's areas; Circle takes you to the one
   you pick.

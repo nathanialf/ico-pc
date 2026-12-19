@@ -2199,17 +2199,8 @@ static int optShown(int opt, int link)
         return ico_opt_developer_mode(); /* pack authors; Free movement */
     }
     if (opt == UI_OPT_VAR_DEBUG_MENU) {
-        /* the game's debug menu; PC port: not on the June 2001 demo, whose
-           debug.c option table and stage select are the preview's */
-        static int demoLogged;
-        if (ico_opt_developer_mode() && ICO_JUN26) {
-            if (!demoLogged) {
-                demoLogged = 1;
-                fprintf(stderr, "variants: the Debug menu is not offered on the June 2001 demo "
-                                "(its debug tables are the preview's)\n");
-            }
-            return 0;
-        }
+        /* the game's debug menu, on every disc (debug.c lists each disc's own
+           rows and switches, the June 2001 demo's included) */
         return ico_opt_developer_mode();
     }
     if (opt == UI_OPT_REPORT_PICTURE) {
@@ -3927,7 +3918,7 @@ static void build(void)
                                   UI_STR_OPT_MODEL_PACK,
                                   UI_STR_BACK};
     /* Developer: Developer mode, and what it unlocks: the two dumps and
-       the game's Debug menu (not on the June 2001 demo) */
+       the game's Debug menu */
     static const int devOpts[] = {UI_OPT_DEVELOPER,      UI_OPT_DUMP_TEXTURES, UI_OPT_DUMP_MODELS,
                                   UI_OPT_VAR_DEBUG_MENU, UI_OPT_FREE_MOVEMENT, UI_OPT_BACK};
     static const int devStrs[] = {UI_STR_OPT_DEVELOPER_MODE, UI_STR_OPT_DUMP_TEXTURES,

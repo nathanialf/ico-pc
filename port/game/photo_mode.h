@@ -206,7 +206,9 @@ int ico_photo_hide_ui(void);
 /* The Film effect photo mode shows, 0 (off) .. ICO_PHOTO_FILM_MODES - 1:
    1 .. 4 the modes Options > Gameplay > Film effect has, whose grain
    GsBase.c draws while photo mode is active, whatever the game's setting
-   and whether or not the game is cleared; ICO_PHOTO_FILM_DEJA the deja
+   and whether or not the game is cleared (only on the discs with the Film
+   effect, region has_film_effect: elsewhere Right steps from off to Deja
+   vu and a saved 1 .. 4 reads as off); ICO_PHOTO_FILM_DEJA the deja
    vision's grain veil (stage 40's two layers of the "sandstorm" sheets)
    and its film reel (the animated noiseA..E specks and scratches), which
    photo_view.c ico_photo_view_veil draws through the game's own object

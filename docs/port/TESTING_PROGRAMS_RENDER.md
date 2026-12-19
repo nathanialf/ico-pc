@@ -988,7 +988,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the European family, the USA disc's and the August 2001 preview's own 26 with Tsuresari Time Zero
   and no Hint Start, the June 2001 demo's own 25, the separator line and Tsuresari Time Zero; Up from
   the first row then Circle runs Tsuresari Time Zero on each disc, and on the demo the cursor steps
-  over the line both ways).
+  over the line both ways); Debug Mode's switches and option file on every disc (`checkModeRows`).
 - `rd_display_change_test.c`: a display change while the game runs (`rd_display_change`, and
   `rd_display_change_gl`): a frame of VU meshes under linear filters, strips, sprites and the
   reduction; a fresh start at Original (1x), then a second start at Original with the start-up

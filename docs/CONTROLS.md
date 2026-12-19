@@ -434,6 +434,8 @@ in its own place as in the vision, never repeated across a wide screen,
 here over any place you are. During the vision itself the game already
 shows them, so Deja vu adds nothing there. The Film effect works whether or not you have
 finished the game, and it does not change the Film effect row in Options.
+The North American disc and the two 2001 previews have no Film effect of
+their own, so there Right goes from Off to Deja vu and back to Off.
 The game remembers your choice for the next time you open photo mode, and
 your saved pictures include the effect.
 

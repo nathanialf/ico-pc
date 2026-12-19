@@ -141,6 +141,12 @@ static void readConfig(void)
     s.hideUi = ico_config_get_bool("photo.hide_ui", 0);
     const long long film = ico_config_get_int("photo.film_effect", 0);
     s.film = film > 0 && film < ICO_PHOTO_FILM_MODES ? (int)film : 0;
+    if (s.film > 0 && s.film < ICO_PHOTO_FILM_DEJA && !ico_region_cur()->has_film_effect) {
+        /* the file's choice is kept for the discs that have it */
+        fprintf(stderr, "photo: film effect %d is not on this disc (no Film effect values): off\n",
+                s.film);
+        s.film = 0;
+    }
     const char *d = ico_config_get_string("photo.png_dir", "screenshots");
     snprintf(s.pngDir, sizeof(s.pngDir), "%s", d && d[0] ? d : "screenshots");
 }
@@ -558,8 +564,15 @@ int ico_photo_update(const IcoPhotoPad *pad)
     }
     if (pad->pressed & ICO_PHOTO_RIGHT) {
         /* the Film effect: off, the game's four, Deja vu, off ...; kept
-           for the next time */
+           for the next time. The game's four only on the discs that have
+           the Film effect: the others' stage setting has no grain values
+           (sceneManager.c sets them on the later discs only, and
+           gsb_LoadStageSettings reads 0x130 bytes there), so their grain
+           would be drawn clear */
         s.film = s.film + 1 >= ICO_PHOTO_FILM_MODES ? 0 : s.film + 1;
+        if (s.film > 0 && s.film < ICO_PHOTO_FILM_DEJA && !ico_region_cur()->has_film_effect) {
+            s.film = ICO_PHOTO_FILM_DEJA;
+        }
         fprintf(stderr, "photo: film effect %d\n", s.film);
         if (ico_config_set_int("photo.film_effect", s.film) != 0 || ico_config_save() != 0) {
             fprintf(stderr, "photo: could not save film_effect\n");

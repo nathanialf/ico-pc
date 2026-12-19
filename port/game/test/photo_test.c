@@ -25,6 +25,8 @@
  *             next enter starts with it hidden, as hide_ui = true does
  *   film      Right cycles the Film effect off, 1 .. 4, Deja vu (5), off,
  *             saved as [photo] film_effect and read back at the next enter;
+ *             on the USA disc (no Film effect) off, Deja vu, off, a saved 3
+ *             read as off and the file kept;
  *             ico_photo_deja is 1 only while photo mode is open with Deja vu
  *   keys      Cross asks one capture, Triangle, Circle and Start ask to
  *             leave; [photo] keys from a config
@@ -47,6 +49,7 @@
 #include <string.h>
 #include "config.h"
 #include "photo_mode.h"
+#include "../../core/region.h" /* ico_region_select: a disc without the Film effect */
 
 static int failures;
 
@@ -431,6 +434,25 @@ int main(int argc, char **argv)
     CHECK(ico_photo_film() == 0, "film: film_effect = 6 is out of range, off (%d)",
           ico_photo_film());
     ico_photo_exit();
+    /* a disc without the Film effect (the USA disc; the 2001 builds the
+       same): its stage settings hold no grain values, so Right steps from
+       off to Deja vu and back; a saved 1 .. 4 is off there and stays in the
+       file */
+    CHECK(ico_region_select("ntsc") == 0 && !ico_region_cur()->has_film_effect,
+          "film: the USA disc has no Film effect");
+    writeConfig(path, "version = 1\n[photo]\nfilm_effect = 3\n");
+    ico_photo_enter();
+    CHECK(ico_photo_film() == 0 && ico_config_get_int("photo.film_effect", -1) == 3,
+          "film ntsc: film_effect = 3 is off, the file kept (%d)", ico_photo_film());
+    p = pressed(ICO_PHOTO_RIGHT);
+    ico_photo_update(&p);
+    CHECK(ico_photo_film() == ICO_PHOTO_FILM_DEJA && ico_photo_deja(),
+          "film ntsc: Right from off is Deja vu (%d)", ico_photo_film());
+    ico_photo_update(&p);
+    CHECK(ico_photo_film() == 0 && ico_config_get_int("photo.film_effect", -1) == 0,
+          "film ntsc: Right again is off, saved (%d)", ico_photo_film());
+    ico_photo_exit();
+    CHECK(ico_region_select("pal") == 0, "film: the European disc again");
     /* hide_ui = true from the file; stick_speed 2 doubles the zoom's rate */
     writeConfig(path, "version = 1\n[photo]\nstick_speed = 2.0\nhide_ui = true\n");
     ico_photo_enter();
