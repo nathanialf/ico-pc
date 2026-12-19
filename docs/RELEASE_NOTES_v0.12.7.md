@@ -32,3 +32,8 @@
 - The debug menu's Target Object, Chara Info, Pad2 Control, Motion Viewer and Collision Test no longer read things that are gone after an area changes.
 - On Windows, v0.12.6 could close without a message or a crash report a few seconds after starting, or later in play. This version has a fix for the likely cause, not yet confirmed on an affected computer; if it still closes, the log now says where it came from.
 - When the game closes with an error, the last lines of its log now say in short what went wrong, which graphics card and settings were in use, and the name of the report file, so a launcher's report, which shows only the end of the log, includes them.
+- Debug menu: tools no longer crash when used while an area loads. They wait until the area is there, and a tool that was open goes back to the menu's list.
+- Debug menu: Motion Viewer no longer crashes when you pick a kind of character the area does not have.
+- Debug menu: the Camera Editor works after Free Camera was used. Before, its cursor did not move and it could not be left.
+- Debug menu: leaving the Camera Editor brings back the game's camera, and the debug text goes if it was off before. Select now also leaves the editor.
+- A second controller unplugged and plugged back in during play is read again.
