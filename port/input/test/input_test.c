@@ -1879,6 +1879,11 @@ static void test_debug_pad2(void)
     CHECK(ico_pad_script_parse("0 0050 128 0 255 128\n", "pad2") == 0);
     ico_input_debug_pad2_claim();
     CHECK(ico_input_debug_pad2_routed() && scePadGetState(1, 0) == 6);
+    /* port 1 read as disconnected since the second controller left: it
+       connects again digital, as an unplugged DualShock (pad.c's walk up
+       switches only a digital pad to analog), and the walk makes it analog */
+    CHECK(scePadInfoMode(1, 0, 1, 0) == 4);
+    CHECK(scePadSetMainMode(1, 0, 1, 3) == 1 && scePadInfoMode(1, 0, 1, 0) == 7);
     CHECK(pad2_read(1, &b, &m, st) == 0 && b == 0x0050 && m == 0x0050);
     CHECK(st[0] == 255 && st[1] == 128 && st[2] == 128 && st[3] == 0);
     CHECK(pad2_read(0, &b, &m, st) == 0 && b == 0 && m == 0);

@@ -1407,9 +1407,14 @@ inline void InitCameraEditor(void)
 /* PC port: port/input/input.h: the editor's claim on the second controller */
 void ico_input_debug_pad2_claim(void);
 static int cameraEditLoadStage(void);
+/* PC port: port/game/debug_menu_gate.c: the camera mode and DebugFont
+   switch from before the editor opened, put back when it is left */
+void ico_debug_camera_editor_tick(void);
+void ico_debug_camera_editor_left(void);
 
 inline int debug_CameraEditor(void)
 {
+    ico_debug_camera_editor_tick(); /* PC port: what its leave puts back (debug_menu_gate.c) */
     debug_font_flag = 1;
     if (curmenu == 0) {
         /* PC port: the editor's two sets are filled from the stage's camera
@@ -1419,6 +1424,7 @@ inline int debug_CameraEditor(void)
            set into the stage's camera.  With nothing loaded the editor
            does not open. */
         if (!cameraEditLoadStage()) {
+            ico_debug_camera_editor_left(); /* PC port */
             return -1;
         }
         test_camedit();
@@ -1426,11 +1432,16 @@ inline int debug_CameraEditor(void)
     wakeup_cameraedit();
     CameraSetMode(1);
     ico_input_debug_pad2_claim(); /* PC port: its menus and sticks are pad 2's (input.h) */
-    if (exit_f == 0) {
+    /* PC port: Select leaves too, as it leaves Free Camera: the first
+       controller's Select reaches the game while the editor reads it as
+       the second (port/input/pad_host.c), so the editor can always be
+       left */
+    if (exit_f == 0 && (pad[0].flags & 0x100) == 0) {
         return 0;
     }
     exit_f = 0;
     CameraEdit_Reflect();
+    ico_debug_camera_editor_left(); /* PC port: the camera mode and DebugFont from before */
     return -1;
 }
 

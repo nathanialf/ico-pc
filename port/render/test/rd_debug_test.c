@@ -141,6 +141,10 @@ int gFlagGameClear, debugAdpcmOn, debugKindOld, seEnvForceClose, scpBoyControlRe
 
 int mpegPlayReturnStage;
 
+/* the stage manager's words port/game/debug_menu_gate.c reads (main.c,
+   StageManager.c) */
+int lock_execIcoMisc, stageManagerFreeResourceFlag, mpegPlay;
+
 void *boyGObj, *CurrentTargetGObjSub;
 
 /* the stage record as debug.c is built here: sizeof(StgPre) on a 64-bit
@@ -342,10 +346,30 @@ int soundSeDefPlay(int kind, unsigned int owner, float *pos, int playMode)
     return 0;
 }
 
+/* the camera's mode as the tools set it */
+static int s_cameraMode = 3;
+
 void CameraSetMode(int mode)
 {
-    (void)mode;
+    s_cameraMode = mode;
     s_cameraModes++;
+}
+
+int CameraGetMode(void);
+
+int CameraGetMode(void)
+{
+    return s_cameraMode;
+}
+
+/* port/platform/trace_host.h: the Main tick (the Camera Editor's open) */
+static unsigned int s_mainTicks;
+
+unsigned int ico_host_main_ticks(void);
+
+unsigned int ico_host_main_ticks(void)
+{
+    return s_mainTicks;
 }
 
 void stgmgrForceSwitch(int stage)
@@ -1622,6 +1646,240 @@ static void checkPixels(const char *root)
     debug_snapshot_size = 0;
 }
 
+/* debug.h's DbgMenuItem: the menu's table, each row's tool swapped for a
+   probe below */
+typedef struct {
+    char *label;
+    int (*fn)(int);
+    int stay;
+} TestMenuItem;
+
+extern TestMenuItem debugMenu[27];
+
+int ico_debug_area_ready(void);
+void ico_debug_camera_editor_tick(void);
+void ico_debug_camera_editor_left(void);
+
+/* a tool's stand-in: counted, its opens counted, never the tool itself (the
+   tools of the other files are stubs that fail when run) */
+static int s_probeCalls, s_probeFirsts;
+
+static int toolProbe(int a)
+{
+    s_probeCalls++;
+    s_probeFirsts += a != 0;
+    return 0;
+}
+
+/* a stage switch in flight (the switch's lock, the stage change, no boy) or
+   the area up again */
+static void areaLoading(int on)
+{
+    graphics_ready = on;
+    systemStatus[6] = on;
+    if (on) {
+        boyGObj = 0;
+    }
+}
+
+/* the menu open on row r of the European disc's list */
+static void openOnRow(int r)
+{
+    debug_Menu_off();
+    debugBackGroundDisableFlag = 0;
+    debug_MenuOpen();
+    menuTick(0, 0);
+    for (int i = 0; i < r; i++) {
+        menuTick(0x4000, 0);
+    }
+}
+
+/* The Debug menu while an area loads (port/game/debug_menu_gate.c, called
+   from debug_Menu): the phone's crashes were Target Object and Motion Viewer
+   reading the objects a stage switch had freed (GetRootPosition reading
+   address 0 under debug_TargetGObj; SetMotionPlaySpeedRatio at 0x288 under
+   Motion Viewer).  For every row: chosen while the area loads and operated
+   with Circle, Down, Up, Triangle, Cross, Square and Select, the tool does
+   not run (none can read a missing object) and the grey line says why; once
+   the area is up it opens (its first tick, with the open's argument).  A
+   tool open when the switch begins does not run during it and goes back to
+   the list once the area is up, then opens afresh when chosen.  Debug Mode
+   and LoadINFO run all the same.  The game's words: graphics_ready on the
+   European family and the USA disc, lock_execIcoMisc on the 2001 builds,
+   the stage change, the freeing, a film.  SE TEST and Free Camera across a
+   switch with their own code.  The Camera Editor's leave puts back the
+   camera mode and the DebugFont switch from before its open. */
+static void checkAreaLoading(void)
+{
+    static const int ops[][2] = {{0, 0x20}, {0x4000, 0}, {0x1000, 0}, {0, 0x10},
+                                 {0, 0x40}, {0, 0x80},   {0, 0x100},  {0, 0x20}};
+    const int dev = s_dev;
+    char note[64];
+
+    s_dev = 1;
+    ico_region_select("pal");
+    systemStatus[6] = 0;
+    for (int r = 0; r < 27; r++) {
+        const char *label = debug_MenuRowLabel(r);
+        const int runs = strcmp(label, "Debug Mode") == 0 || strcmp(label, "LoadINFO") == 0;
+        int (*const fn)(int) = debugMenu[r].fn;
+        int grey, least;
+
+        snprintf(note, sizeof(note), "AREA LOADING: %s WAITS", label);
+        least = strGlyphPts(note);
+        debugMenu[r].fn = toolProbe;
+
+        /* chosen while the area loads */
+        openOnRow(r);
+        areaLoading(1);
+        s_probeCalls = s_probeFirsts = 0;
+        rowTick(0, 0x20);
+        grey = rowTick(0, 0);
+        for (size_t k = 0; k < sizeof(ops) / sizeof(ops[0]); k++) {
+            const int g = rowTick(ops[k][0], ops[k][1]);
+            grey = g < grey ? g : grey;
+        }
+        if (runs) {
+            CHECK(s_probeCalls > 0, "%s: did not run while the area loads", label);
+        } else {
+            CHECK(s_probeCalls == 0, "%s: ran %d times while the area loads", label, s_probeCalls);
+            CHECK(grey >= least, "%s: %d grey points while it waits, %d for the line", label, grey,
+                  least);
+        }
+        areaLoading(0);
+        s_probeCalls = s_probeFirsts = 0;
+        rowTick(0, 0);
+        if (!runs) {
+            CHECK(s_probeCalls == 1 && s_probeFirsts == 1,
+                  "%s: once the area is up %d ticks ran, %d of them an open", label, s_probeCalls,
+                  s_probeFirsts);
+
+            /* open when the switch begins */
+            openOnRow(r);
+            s_probeCalls = s_probeFirsts = 0;
+            rowTick(0, 0x20);
+            rowTick(0, 0);
+            rowTick(0, 0);
+            CHECK(s_probeCalls == 2 && s_probeFirsts == 1, "%s: opened, %d ticks ran (%d opens)",
+                  label, s_probeCalls, s_probeFirsts);
+            areaLoading(1);
+            for (size_t k = 0; k < sizeof(ops) / sizeof(ops[0]); k++) {
+                rowTick(ops[k][0], ops[k][1]);
+            }
+            CHECK(s_probeCalls == 2, "%s: ran %d times across the switch", label, s_probeCalls - 2);
+            areaLoading(0);
+            rowTick(0, 0);
+            rowTick(0, 0);
+            CHECK(s_probeCalls == 2 && debugBackGroundDisableFlag != 0,
+                  "%s: after the switch %d more ticks ran (back to the list expected), menu up "
+                  "%d",
+                  label, s_probeCalls - 2, debugBackGroundDisableFlag);
+            rowTick(0, 0x20);
+            rowTick(0, 0);
+            CHECK(s_probeCalls == 3 && s_probeFirsts == 2,
+                  "%s: chosen again: %d ticks, %d opens (3, 2 expected)", label, s_probeCalls,
+                  s_probeFirsts);
+        }
+        debugMenu[r].fn = fn;
+        debug_Menu_off();
+        debugBackGroundDisableFlag = 0;
+    }
+
+    /* the words, one at a time, on the European disc and the 2001 builds */
+    areaLoading(0);
+    CHECK(ico_debug_area_ready(), "the area reads as loading with every word clear");
+    graphics_ready = 1;
+    CHECK(!ico_debug_area_ready(), "pal: graphics_ready set reads as ready");
+    graphics_ready = 0;
+    stageManagerFreeResourceFlag = 1;
+    CHECK(!ico_debug_area_ready(), "the freeing reads as ready");
+    stageManagerFreeResourceFlag = 0;
+    mpegPlay = 3;
+    CHECK(!ico_debug_area_ready(), "a film reads as ready");
+    mpegPlay = 0;
+    systemStatus[6] = 1;
+    CHECK(!ico_debug_area_ready(), "the stage change reads as ready");
+    systemStatus[6] = 0;
+    ico_region_select("jun26");
+    lock_execIcoMisc = 1;
+    CHECK(!ico_debug_area_ready(), "jun26: lock_execIcoMisc set reads as ready");
+    lock_execIcoMisc = 0;
+    graphics_ready = 1;
+    CHECK(ico_debug_area_ready(), "jun26: graphics_ready (not its lock) reads as loading");
+    graphics_ready = 0;
+    ico_region_select("pal");
+
+    /* SE TEST (row 14) across a switch, no boy (the title's movie to stage
+       1): Circle plays without a position before, nothing during */
+    openOnRow(14);
+    s_sePlays = 0;
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    rowTick(0, 0x20);
+    CHECK(s_sePlays == 1 && s_sePos == NULL, "SE TEST before the switch: %d plays", s_sePlays);
+    areaLoading(1);
+    for (int k = 0; k < 4; k++) {
+        rowTick(0, 0x20);
+        rowTick(0, 0);
+    }
+    CHECK(s_sePlays == 1, "SE TEST: %d plays during the switch", s_sePlays - 1);
+    areaLoading(0);
+    rowTick(0, 0);
+    rowTick(0, 0x20); /* the list's Circle: SE TEST opens again */
+    rowTick(0, 0);
+    rowTick(0, 0x20);
+    CHECK(s_sePlays == 2, "SE TEST after the switch: %d plays (2 expected)", s_sePlays);
+    debug_Menu_off();
+    debugBackGroundDisableFlag = 0;
+
+    /* Free Camera (row 1) across a switch: no claim on the second
+       controller while the area loads */
+    openOnRow(1);
+    s_pad2Claims = 0;
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    CHECK(s_pad2Claims == 1, "Free Camera: %d claims before the switch (its one tick)",
+          s_pad2Claims);
+    areaLoading(1);
+    rowTick(0, 0);
+    rowTick(0, 0x100);
+    CHECK(s_pad2Claims == 1, "Free Camera: %d claims during the switch", s_pad2Claims - 1);
+    areaLoading(0);
+    debug_Menu_off();
+    debugBackGroundDisableFlag = 0;
+
+    /* the Camera Editor's leave: the camera mode and DebugFont from before */
+    s_mainTicks = 100;
+    s_cameraMode = 3;
+    debug_font_flag = 0;
+    ico_debug_camera_editor_tick();
+    CameraSetMode(1);
+    debug_font_flag = 1;
+    s_mainTicks = 101;
+    ico_debug_camera_editor_tick();
+    ico_debug_camera_editor_left();
+    CHECK(s_cameraMode == 3 && debug_font_flag == 0,
+          "Camera Editor left: camera mode %d, DebugFont %d (3, 0 expected)", s_cameraMode,
+          debug_font_flag);
+    /* a later open from the semi-automatic camera, DebugFont on */
+    s_mainTicks = 200;
+    s_cameraMode = 2;
+    debug_font_flag = 1;
+    ico_debug_camera_editor_tick();
+    CameraSetMode(1);
+    ico_debug_camera_editor_left();
+    CHECK(s_cameraMode == 2 && debug_font_flag == 1,
+          "Camera Editor left again: camera mode %d, DebugFont %d (2, 1 expected)", s_cameraMode,
+          debug_font_flag);
+    /* a leave with no open puts nothing back */
+    CameraSetMode(1);
+    ico_debug_camera_editor_left();
+    CHECK(s_cameraMode == 1, "a second leave set the camera mode to %d", s_cameraMode);
+    s_cameraMode = 3;
+    debug_font_flag = 0;
+    s_dev = dev;
+}
+
 int main(int argc, char **argv)
 {
     rd__set_not_implemented_fatal(true); /* a stub command replayed stops the test */
@@ -1649,6 +1907,7 @@ int main(int argc, char **argv)
     checkMenuOpen();
     checkMenuRows();
     checkDiscLists();
+    checkAreaLoading();
     checkModeRows();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded register writes", gif_HostUndecodedTotal());
     rd_shutdown();
