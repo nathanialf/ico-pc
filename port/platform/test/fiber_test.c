@@ -13,7 +13,11 @@
  * game's crash report does, and the overflow must reach it with room to
  * run (fiber.h ICO_FIBER_GUARD_BAND, issue 247): a child that ends with
  * 0xC0000005 instead ended past every handler, the silent end; and a
- * fiber may use its stack down to the band.
+ * fiber may use its stack down to the band.  Issue 251: a fiber that reads
+ * another (suspended) fiber's guard page is named by the handler's rule and
+ * goes on (the bare case, no handler, prints the end code v0.12.6 had), and
+ * an exception of a code no handler knows, raised on a fiber with no frame
+ * to take it, reaches the last vectored handler's rule.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -525,6 +529,131 @@ static int foreign_cases(void)
     return bad;
 }
 
+/* --- another fiber's guard page, an unhandled code (issue 251) --------------------- */
+
+#define CROSS_RAN_ON 0x56 /* the touch was named and the reading fiber went on */
+#define SEEN_LAST 0x57    /* the last vectored handler judged the exception unhandled */
+
+static uintptr_t cross_lo; /* the suspended fiber's stack bottom */
+static int cross_slot = -1;
+static volatile int cross_named = -2; /* the slot the handler named */
+static volatile int cross_read_done;
+
+static void cross_owner(void *arg)
+{
+    void *lo;
+    void *hi;
+
+    (void)arg;
+    if (ico_fiber_current_stack(&lo, &hi) == 0) {
+        cross_lo = (uintptr_t)lo;
+    }
+    ico_fiber_yield(); /* suspended, its guard page armed */
+}
+
+/* reads the suspended fiber's guard page (the toucher is not its owner) */
+static void cross_reader(void *arg)
+{
+    (void)arg;
+    (void)*(volatile const char *)(cross_lo + ICO_FIBER_GUARD_BAND);
+    cross_read_done = 1;
+}
+
+/* diag_host.c's vectored handler at another fiber's guard page: named,
+   then the access goes on */
+static LONG CALLBACK cross_veh(EXCEPTION_POINTERS *ep)
+{
+    const EXCEPTION_RECORD *r = ep->ExceptionRecord;
+
+    if (r->ExceptionCode == EXCEPTION_GUARD_PAGE && r->NumberParameters >= 2 &&
+        !ico_fiber_guard_hit((uintptr_t)r->ExceptionInformation[1])) {
+        const int slot = ico_fiber_guard_slot((uintptr_t)r->ExceptionInformation[1]);
+
+        if (slot >= 0) {
+            cross_named = slot;
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* diag_host.c's last vectored handler: any code no frame on the fiber
+   handles */
+static LONG CALLBACK last_veh(EXCEPTION_POINTERS *ep)
+{
+    if (ico_fiber_current() != NULL && ico_fiber_fault_unhandled(ep->ContextRecord)) {
+        TerminateProcess(GetCurrentProcess(), SEEN_LAST);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void raise_unhandled(void *arg)
+{
+    (void)arg;
+    RaiseException(0xE0000251u, 0, 0, NULL);
+}
+
+/* cross-bare: the touch with no handler of ours (what v0.12.6 did: the
+   run's end code); cross: the handler's rule; last: an exception of a code
+   no handler knows on a fiber */
+static int cross_child(const char *mode)
+{
+    IcoFiber *owner;
+    IcoFiber *reader;
+
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    if (strcmp(mode, "last") == 0) {
+        AddVectoredExceptionHandler(0, last_veh);
+        reader = ico_fiber_create(raise_unhandled, NULL, ICO_FIBER_STACK_SIZE);
+        if (reader == NULL) {
+            return 2;
+        }
+        ico_fiber_resume(reader);
+        return 0;
+    }
+    if (strcmp(mode, "cross") == 0) {
+        AddVectoredExceptionHandler(1, cross_veh);
+    }
+    owner = ico_fiber_create(cross_owner, NULL, ICO_FIBER_STACK_SIZE);
+    reader = ico_fiber_create(cross_reader, NULL, ICO_FIBER_STACK_SIZE);
+    if (owner == NULL || reader == NULL || ico_fiber_resume(owner) != 0 || cross_lo == 0) {
+        return 2;
+    }
+    cross_slot = ico_fiber_slot(owner);
+    ico_fiber_resume(reader);
+    return cross_read_done && cross_named == cross_slot ? CROSS_RAN_ON : 0;
+}
+
+static int cross_cases(void)
+{
+    DWORD code = run_child("cross-bare");
+    int bad = 0;
+
+    /* an observation, not a verdict: how v0.12.6 ended at such a touch */
+    printf("another fiber's guard page read from a fiber, no handler: exit 0x%08lx%s\n",
+           (unsigned long)code,
+           code == 0x80000001u ? " (STATUS_GUARD_PAGE_VIOLATION: issue 251's end code)" : "");
+    code = run_child("cross");
+    if (code == CROSS_RAN_ON) {
+        printf("another fiber's guard page read from a fiber: named, the reader went on\n");
+    } else {
+        printf("FAIL: another fiber's guard page read from a fiber ended the child (exit "
+               "0x%08lx)\n",
+               (unsigned long)code);
+        bad = 1;
+    }
+    code = run_child("last");
+    if (code == SEEN_LAST) {
+        printf("an exception no frame on a fiber handles: judged by the last vectored handler\n");
+    } else {
+        printf("FAIL: an exception no frame on a fiber handles was not judged unhandled (exit "
+               "0x%08lx)\n",
+               (unsigned long)code);
+        bad = 1;
+    }
+    return bad;
+}
+
 /* A fiber uses its stack down to the band without a fault: frames of 1 KB
    until the next would reach the guard page's top */
 static int band_depth_ok;
@@ -567,6 +696,7 @@ static int guard_test(void)
     bad = guard_case(0);
     bad += guard_case(1);
     bad += foreign_cases();
+    bad += cross_cases();
     return bad != 0;
 }
 #endif
@@ -580,6 +710,9 @@ int main(int argc, char **argv)
     if (argc > 2 && strcmp(argv[1], "guard-child") == 0) {
         if (strcmp(argv[2], "host") == 0 || strcmp(argv[2], "pool") == 0) {
             return guard_child(strcmp(argv[2], "host") == 0);
+        }
+        if (strncmp(argv[2], "cross", 5) == 0 || strcmp(argv[2], "last") == 0) {
+            return cross_child(argv[2]);
         }
         return foreign_child(argv[2]);
     }
