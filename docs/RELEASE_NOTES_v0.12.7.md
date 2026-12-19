@@ -9,12 +9,14 @@
 - The debug menu (Developer mode) lists each disc's own rows in that disc's order, then, after a line, the rows from the other discs that work on it: Tsuresari Time Zero on the June 2001 demo, UnLock Quit in Stage Setting on the North American disc and the 2001 previews, and the demo's camera zoom switch in Debug Mode on every other disc.
 - On the June 2001 demo, Options > Developer > Debug menu is there too, and the demo's debug pages are its own: its area list, sound lists, credits test, collision test and build date.
 - The debug menu, Stage Setting and its Fog Tool are described row by row in the options guide.
+- A short sound from the save screen plays when the start-up bar is full: at the end of the start-up screen and at the end of a change of graphics. Turning the start-up music off silences it too.
+- The start-up music has a volume: small bars beside the speaker on the start-up screen. Press Left or Right, or tap, click or drag on the bars. Options > Audio > Start-up music volume changes it too, and the game remembers it. It starts at the volume the music always had and goes up to full volume.
 
 ## Fixed
 
 - Android save states made with v0.12.6 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - Changing the Graphics API on a slow device no longer closes the game while its start-up checks are still running.
-- While the graphics are changing (a new Graphics API or graphics card on a computer), the game's sound pauses and the start-up sound plays, instead of the menu's background sound carrying on.
+- While the graphics are changing (a new Graphics API or graphics card on a computer), the game's sound pauses and the start-up music plays, instead of the menu's background sound carrying on.
 - On computers that draw without a graphics chip (some Chromebooks), the game starts a few seconds sooner from the second start on: four more start-up checks keep their result between starts.
 - On the North American disc and the 2001 previews the debug menu showed a Hint Start row those discs never had in place of Tsuresari Time Zero, Stage Setting's Other Settings showed three rows that did nothing in place of Motion Blur and the two softening levels, and Debug Mode listed hair switches those versions do not have instead of their own last switches.
 - The Debug Mode file holds the disc's own switches as its version wrote them. A file that does not match the disc sets nothing.
