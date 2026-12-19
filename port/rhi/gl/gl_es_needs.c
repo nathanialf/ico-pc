@@ -24,6 +24,8 @@ typedef struct ItemDef {
     const char *ext[3];    /* in the order tried */
     const char *otherwise; /* absent (or CLS_FIXED): the words */
     int need;              /* CLS_LIMIT */
+    const char *why;       /* a hard item: why the backend has no replacement (the refusal
+                              line), NULL nothing said */
 } ItemDef;
 
 static const ItemDef s_items[GL_ES_ITEM_COUNT] = {
@@ -69,7 +71,16 @@ static const ItemDef s_items[GL_ES_ITEM_COUNT] = {
                             false,
                             {"GL_EXT_clip_control", NULL, NULL},
                             NULL,
-                            0},
+                            0,
+                            /* gs_math.hlsli gs_z_to_depth: the game's 3D depths lie near
+                               2^-9 of a float depth buffer, a step 2^-32 there; a depth of
+                               -1 to 1 leaves the vertex shader as 2 d - 1 near -1, a float
+                               step of 2^-24, which is 2^-25 of depth: 128 times coarser
+                               before the driver has done anything, so no rewrite of the
+                               shaders gives the 0 to 1 range's depths (BACKENDS.md) */
+                            "no replacement: without it a depth leaves the vertex shader between "
+                            "-1 and 1, in steps 128 times coarser than the game's own where its "
+                            "3D depths lie, and layers the game draws apart tie"},
     [GL_ES_BUFFER_STORAGE] = {"buffer storage",
                               "persistently mapped buffers (every upload)",
                               CLS_REPLACE,
@@ -244,6 +255,11 @@ const char *gl_es_item_name(GlEsItem item)
     return (unsigned)item < GL_ES_ITEM_COUNT ? s_items[item].name : NULL;
 }
 
+const char *gl_es_item_why(GlEsItem item)
+{
+    return (unsigned)item < GL_ES_ITEM_COUNT ? s_items[item].why : NULL;
+}
+
 const char *gl_es_item_use(GlEsItem item)
 {
     return (unsigned)item < GL_ES_ITEM_COUNT ? s_items[item].use : NULL;
@@ -384,6 +400,9 @@ void gl_es_needs_judge(const GlEsFacts *f, GlEsNeeds *out)
                         d->core % 10);
                 }
                 add(missing, sizeof missing, &ml, " for %s", d->use);
+                if (d->why) {
+                    add(missing, sizeof missing, &ml, " (%s)", d->why);
+                }
             }
             out->missingHard++;
             break;
@@ -395,7 +414,9 @@ void gl_es_needs_judge(const GlEsFacts *f, GlEsNeeds *out)
     if (!out->ok) {
         add(out->refusal, sizeof out->refusal, &rl,
             "OpenGL ES %d.%d context: refused: the driver lacks %u of the features the game needs: "
-            "%s; it offers %s (%s)",
+            "%s; it offers %s (%s); the game needs another Graphics API on this driver (Vulkan "
+            "where the device offers it: Options > Graphics, or backend = \"vulkan\" in the "
+            "config file)",
             f->major, f->minor, out->missingHard, missing, f->version ? f->version : "?",
             f->renderer ? f->renderer : "?");
         snprintf(out->note, sizeof out->note,
