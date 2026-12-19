@@ -496,16 +496,51 @@ at each stage start) `debug_CameraEditor` fills both sets from the stage's live 
 the editor does not open. Leaving reflects the set as loaded (the same camera) or as edited. Log:
 `camera editor: N groups and P pins from the stage's camera set`, `camera editor: no memory for
 group N of M (...); not opened`, `camera editor: this stage has no camera groups; not opened`.
+The editor sets the hand camera (`CameraSetMode(1)`) and DebugFont (`debug_font_flag` 1, its list's
+lines) at every tick; the makers' Triangle leave kept both, so the picture stayed on the still hand
+camera with HANDCAM, GOBJ, BLUR, FEED and LOD drawn until Select (the camera's own way back to the
+game camera, `camera-root.c` mode 1), and Ico walked out of a picture that did not follow him. The
+camera mode and DebugFont from before the open are put back at the leave
+(`ico_debug_camera_editor_tick`/`_left`, `debug_menu_gate.c`; log `debug: Camera Editor left: the
+camera mode back to M (from 1), DebugFont back to F`), and Select leaves the editor as it leaves
+Free Camera (it reaches the game while the editor has the pad).
+
+**A second port that connects again.** When port 1 reads as disconnected (a claim lapsed, a second
+controller unplugged), the host's pad there starts over in digital mode (`port_unplugged`,
+`pad_host.c`), as a DualShock does when unplugged. The game's walk for a pad that connects
+(`pad.c` `controler_stable_check`, every disc's arm) clears its "seen digital" flag (0x40000) at
+phase 0 and only goes on for an analog id (7) with that flag set; the host kept the pad analog
+across the disconnection, so the second walk went 0, 1, 0, 1 for good and port 1 was never read:
+after Free Camera had been used and left, the Camera Editor's cursor never moved and Triangle never
+left it. Log once a disconnection of an analog pad: `input: port N disconnected: its pad starts
+over in digital mode, as a controller unplugged`.
 
 **Tools across a stage switch.** The game keeps running under the menu, so an area can load while a
-tool is open, and for a few ticks there is no boy (`boyGObj` 0, `sceneManager.c`). The PS2 read
-low memory where the tools asked for his place; the host faults. SE TEST plays the sound without a
+tool is open: Main calls `debug_Menu` every tick while the stage manager frees the old area and
+`InitIcoMisc` builds the new one in their own threads (`StageManager.c`
+`start_stage_Load_thread`), as the development build's Main did. The PS2 read garbage where a tool
+asked for a freed or missing object; the host faults (Target Object: `GetRootPosition` reading 0
+under `CameraChangeTargetParallel`; Motion Viewer: `SetMotionPlaySpeedRatio` at 0x288). One gate
+holds them: `debug_Menu` asks `ico_debug_tool_gate` (`port/game/debug_menu_gate.c`) before each
+tick of the open tool. While the game's own "objects not there" words are set (the switch's lock,
+`graphics_ready`, or `lock_execIcoMisc` on the 2001 builds, set by `stgmgrForceSwitch*` and
+cleared at `InitIcoMisc`'s end, which `ExecIcoMisc` and Main already test; `systemStatus[6]`;
+`stageManagerFreeResourceFlag`; `mpegPlay`) the tool is not run and a grey `AREA LOADING: <tool>
+WAITS` is drawn; a tool that had run before the switch holds the old area's objects, so once the
+area is up it goes back to the list (`menuState` 1) without another tick and opens afresh when
+chosen; one chosen during the load opens when the area is up. Debug Mode and LoadINFO run
+throughout. Log: `debug: <tool> waits: an area is loading (stage N, lock L, change C, freeing F,
+film M)`, `debug: <tool>: the area changed while it was open (stage N now); back to the menu's
+list`, `debug: <tool> opens: the area is up (stage N)`. The tools are also kept safe where there
+is no boy or object outside a load (the title, an area without the kind): SE TEST plays the sound without a
 place then (`debug: SE TEST: no boy, sound N played without a position`), Collision Test starts its
 ray at the origin (`debug: Collision Test: no boy, the ray starts at the origin`) and Way Test draws
 no circle at him. Target Object closes when its index names no object (`debug: Target Object: no
 object N of M; closed`), Chara Info lists at most its ten lines and shows a line the list holds,
-Pad2 Control takes a line the list holds, and Motion Viewer lets go of an object the switch freed
-(`debug: Motion Viewer: the viewed object is gone (a stage switch); back to the object list`). On
+Pad2 Control takes a line the list holds, Target Object also closes on a slot with no object, Motion
+Viewer sets a play speed only on an object (Circle on a kind the area lacks wrote at address 0) and
+lets go of an object the switch freed (`debug: Motion Viewer: the viewed object is gone (a stage
+switch); back to the object list`). On
 the title the countdown to the opening movie starts over while the menu is open (`op.c` `tick`,
 `debug_MenuIsUp`), as on the Options pages: a press under the menu landed after the movie had
 switched the stage.
