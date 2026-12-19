@@ -369,7 +369,8 @@ include(rhi_device_table.cmake)
 # rhi_adapter.c: the exact-name match the Vulkan and Direct3D backends force
 # a pick with, and the device-list line's text. Each of those backends links
 # its own copy (a static library member, taken once).
-add_executable(rhi_adapter_match_test test/rhi_adapter_match_test.c rhi_adapter.c)
+add_executable(rhi_adapter_match_test test/rhi_adapter_match_test.c rhi_adapter.c
+               rhi_start_note.c)
 target_include_directories(rhi_adapter_match_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rhi_adapter_match_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
                        ${ICO_PORT_WARNINGS})

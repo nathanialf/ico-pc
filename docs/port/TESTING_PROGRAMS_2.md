@@ -799,7 +799,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `ui_test.c`, its popups block (`ui`, `ui_jpn`, `ui_kor`, `ui_cn`): the shortened popup
   messages (the save states' checkpoint and other-version messages, the refused check, the
   restore and backup answers, the Steam failure's body) in every language, each line within the
-  panel at the body's size, and the Graphics driver's unreadable answer, a title, at the title's.
+  panel at the body's size, and the Graphics driver's unreadable answer, a title, at the title's;
+  issue 243's start notice (`soft_notice.h`), each cause in every language with the group
+  `render`, kept whole, each line within the panel and its title at the title's size; and a popup
+  held for a time of its own (`ui_popup_push_held`): 10 s outlasts the usual 4 s, holds to one
+  vsync short of 10 s, the plain one queued after it then holds 4 s, and 0 s holds the usual
+  time.
 - `settings_test.c`, `settings_extra_test.c`, `settings_discs_test.c`, added: Controls' seventeen
   rows with Zoom type and Camera reset between Hold type and Stick fix, shown from the title and the pause menu;
   `testZoomType` steps it from both (Hold, Right to Toggle with the key set and its note on the

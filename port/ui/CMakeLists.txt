@@ -98,6 +98,7 @@ set(_ui_sources
     menu_text_discs.c
     pad_glyphs.c
     popup.c
+    soft_notice.c
     start_lettering.c
     ui_fps_text.c
     ${_ui_string_srcs}

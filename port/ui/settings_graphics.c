@@ -201,22 +201,61 @@ static const char *backendLabel(const char *name)
     return raw;
 }
 
+/* the row's value names the renderer running (Automatic: the one it
+   started, Vulkan unless it moved on) and its device draws with the
+   processor (the host's software(), issue 243) */
+static int valueSoftware(void)
+{
+    char buf[32];
+    if (!s_gfxHostSet || s_gfxHost.software == NULL || s_gfxHost.running == NULL ||
+        !s_gfxHost.software()) {
+        return 0;
+    }
+    const char *v = backendValue();
+    if (v == NULL || v[0] == '\0') {
+        const char *a = s_gfxHost.automatic != NULL ? s_gfxHost.automatic() : NULL;
+        v = a != NULL && a[0] != '\0' ? a : "vulkan";
+    }
+    return strcmp(backendCanon(v, buf, sizeof(buf)), s_gfxHost.running()) == 0;
+}
+
 const char *ui__gfx_backend_text(char *buf, unsigned size)
 {
     const char *v = backendValue();
+    const int soft = valueSoftware();
     if (v == NULL || v[0] == '\0') {
         /* Automatic that moved on from Vulkan this run (Direct3D 12 or
            OpenGL after a Vulkan that did not start; on Linux OpenGL ES last):
-           the renderer in use beside the word, a proper name */
+           the renderer in use beside the word, a proper name; when its
+           device draws with the processor, that word in its place
+           ("Automatic (processor)": the box holds about as much as
+           "Automatic (OpenGL ES)"; the row's note says the rest,
+           ui__gfx_api_note) */
         const char *a = s_gfxHostSet && s_gfxHost.automatic != NULL ? s_gfxHost.automatic() : NULL;
+        if (soft) {
+            snprintf(buf, size, "%s (%s)", ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC),
+                     ui_str(UI_STR_VAL_GRAPHICS_SOFTWARE));
+            return buf;
+        }
         if (a != NULL && a[0] != '\0' && strcmp(a, "vulkan") != 0) {
             snprintf(buf, size, "%s (%s)", ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC), backendLabel(a));
             return buf;
         }
         return ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC);
     }
+    if (soft) {
+        /* the renderer chosen, running, drawn by the processor ("Vulkan
+           (processor)") */
+        snprintf(buf, size, "%s (%s)", backendLabel(v), ui_str(UI_STR_VAL_GRAPHICS_SOFTWARE));
+        return buf;
+    }
     snprintf(buf, size, "%s", backendLabel(v));
     return buf;
+}
+
+int ui__gfx_api_note(void)
+{
+    return valueSoftware() ? UI_STR_GRAPHICS_API_SOFT_NOTE : UI_STR_GRAPHICS_API_NOTE;
 }
 
 int ui__gfx_step_backend(int dir)

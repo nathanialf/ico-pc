@@ -346,6 +346,10 @@ typedef struct UiGraphicsHost {
     const char *(*automatic)(void);
     const char *(*runningAdapter)(void);
     double (*switchSeconds)(void);
+    /* (may be NULL: 0) 1 when the renderer running draws with the
+       processor (a software renderer, issue 243): the Graphics API row
+       says so beside it (UI_STR_VAL_GRAPHICS_SOFTWARE) */
+    int (*software)(void);
 } UiGraphicsHost;
 
 void ui_settings_set_graphics_host(const UiGraphicsHost *host);

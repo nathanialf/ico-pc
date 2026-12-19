@@ -53,6 +53,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/assets/fonts/NotoSansTC-Regular-subset.ttf`, `NotoSansTC-OFL.txt` | the fourth font (the Chinese table's ideographs) and its licence |
 | `tools/subset_font_zh.py` | makes and checks the fourth font's subset |
 | `port/ui/popup.h`, `popup.c` | the notification popups |
+| `port/ui/soft_notice.h`, `soft_notice.c` | the words of the start's notice that the processor draws every picture, by cause (issue 243) |
 | `port/ui/touch_ui.h`, `touch_ui.c` | the touch overlay's drawing |
 | `port/ui/ui_fps.h`, `ui_fps.c`, `ui_fps_text.c` | the Frame rate counter: its text on the top layer in its two forms and the calls that feed its number (`port/platform/fps_counter.h`) |
 | `port/ui/ui_mouse.h`, `ui_mouse.c`, `ui_mouse_geom.h`, `ui_mouse_geom.c` | the mouse pointer in menus: the glue and the arithmetic |
@@ -1609,6 +1610,15 @@ units, 10 units of padding left and right, 13 above and below (the text's dark h
 11 let it spill), 2 between the title and the body, a panel at least 160 units wide and 18 in from
 the picture's right edge; a body line holds `UI_POPUP_BODY_WIDTH` (584 units), and the Graphics
 driver page wraps its long answers to it (`port/ui/settings.c` (`gpuFolderPopup`)).
+
+`ui_popup_push_held` queues one held for a time of its own (`ui_popup_push` is it with 4 s). The
+start's notice that the processor draws every picture (issue 243) is the one user: held 20 s
+(`UI_SOFT_NOTICE_SECONDS`), pushed once a run by `port/platform/window_soft.c`, its words from
+`port/ui/soft_notice.c` (`ui_soft_notice_title`, `ui_soft_notice_body`: the general text, or on a
+Linux desktop the cause's: the ChromeOS flag, the Terminal line with the device's group, Shut
+down Linux, or send the log; [BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)).
+It never waits for a button, so a start that nobody watches goes on. The Latin bodies are broken
+into lines by hand (`\n`) to fit `UI_POPUP_BODY_WIDTH`; Japanese, Korean and Chinese wrap.
 
 A Japanese body wider than the panel takes line breaks
 ([Strings and languages](#strings-and-languages)); a title is one line. `[dev] popup_test` queues a test popup from Main tick 100 and every

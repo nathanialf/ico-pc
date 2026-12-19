@@ -25,10 +25,18 @@
  * - Android's two renderers (Vulkan, OpenGL ES): the Graphics API row's
  *   values, Automatic on Vulkan, and the rc remote's graphics-api through
  *   the row's own Apply and Keep;
- * - the strings, translated in every language.
+ * - the strings, translated in every language;
+ * - issue 243: the Graphics API row's word and note when the device in
+ *   use draws with the processor (Automatic on Vulkan and moved on to
+ *   OpenGL, a renderer chosen and running; none on a graphics chip or on a
+ *   renderer stepped to), the start's notice for each cause (soft_notice.h: the
+ *   flag, the Terminal line with the device's group, "Shut down Linux",
+ *   the log), each fitting a popup and translated in every language.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "popup.h"
+#include "settings_graphics.h" /* ui__gfx_api_note */
+#include "soft_notice.h"
 #include "pointer.h" /* a tap on the touch screen */
 
 static const char *const kCards[] = {"NVIDIA GeForce RTX 3060 Laptop GPU",
@@ -565,6 +573,142 @@ static void testAndroidRow(void)
     ui_popup_reset();
 }
 
+/* issue 243: the renderer running draws with the processor */
+static int s_soft;
+
+/* a value text v is want, or want cut to its box with an ellipsis */
+static int fitted(const char *v, const char *want)
+{
+    const size_t n = strlen(v);
+    if (strcmp(v, want) == 0) {
+        return 1;
+    }
+    return n > 3 && strcmp(v + n - 3, "\xE2\x80\xA6") == 0 && strncmp(v, want, n - 3) == 0;
+}
+
+static int fakeSoftware(void)
+{
+    return s_soft;
+}
+
+/* Linux's three renderers: the Graphics API row's words when the device in
+   use draws with the processor, and the start's notice for each cause
+   (soft_notice.h) */
+static void testSoftware(void)
+{
+    static const char *const kThree[] = {"vulkan", "opengl", "opengles"};
+    static const UiGraphicsHost kHostSoft = {fakeRunning,       fakeBegin,     fakePoll,
+                                             fakeKept,          fakeAutomatic, fakeRunningAdapter,
+                                             fakeSwitchSeconds, fakeSoftware};
+    const char *v;
+
+    s_answer = UI_GFX_SWITCH_DONE;
+    s_begins = s_kepts = 0;
+    ui_popup_reset();
+    ui_settings_set_backend_names(kThree, 3);
+    ui_settings_set_adapter_names(NULL, 0, NULL, NULL);
+    ui_settings_set_graphics_host(&kHostSoft);
+    useConfig("version = 1\n");
+    const int mainL = enterMain(1);
+    frame(0);
+    (void)openPage(mainL, -1, UI_PAGE_GRAPHICS);
+    /* Automatic on Vulkan's llvmpipe (every API software): the word in
+       the renderer's place, the note says the rest */
+    s_fakeRun = "vulkan";
+    s_soft = 1;
+    frame(0);
+    v = ui_settings_value_text(UI_OPT_GRAPHICS_API);
+    CHECK(fitted(v, "Automatic (processor)"), "%s", v);
+    CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_SOFT_NOTE, "the note: drawn by the processor");
+    /* Automatic that moved on to OpenGL, still software */
+    s_fakeRun = "opengl";
+    frame(0);
+    v = ui_settings_value_text(UI_OPT_GRAPHICS_API);
+    CHECK(fitted(v, "Automatic (processor)"), "%s", v);
+    /* a graphics chip: the words and the note as before */
+    s_soft = 0;
+    frame(0);
+    v = ui_settings_value_text(UI_OPT_GRAPHICS_API);
+    CHECK(fitted(v, "Automatic (OpenGL)"), "%s", v);
+    CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_NOTE, "the note: Apply's");
+    s_fakeRun = "vulkan";
+    frame(0);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_GRAPHICS_API), "Automatic") == 0, "%s",
+          ui_settings_value_text(UI_OPT_GRAPHICS_API));
+    /* a renderer chosen and running on the processor; stepped to another
+       one not running, the word and the note go */
+    s_soft = 1;
+    ui_settings_step(UI_OPT_GRAPHICS_API, 1);
+    frame(0);
+    v = ui_settings_value_text(UI_OPT_GRAPHICS_API);
+    CHECK(fitted(v, "Vulkan (processor)"), "%s", v);
+    CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_SOFT_NOTE, "the note, Vulkan chosen");
+    ui_settings_step(UI_OPT_GRAPHICS_API, 1);
+    frame(0);
+    v = ui_settings_value_text(UI_OPT_GRAPHICS_API);
+    CHECK(strcmp(v, "OpenGL") == 0, "%s", v);
+    CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_NOTE, "the note, OpenGL not running");
+    s_soft = 0;
+    s_fakeRun = "vulkan";
+
+    /* the notice: the title, each cause's body, the group in the line */
+    char body[400];
+    CHECK(strcmp(ui_soft_notice_title(), "The graphics chip is not in use") == 0, "%s",
+          ui_soft_notice_title());
+    ui_soft_notice_body(UI_SOFT_GENERIC, NULL, body, sizeof body);
+    CHECK(strstr(body, "drawing every picture with the\nprocessor") != NULL &&
+              strstr(body, "no graphics driver is in use") != NULL &&
+              strstr(body, "very slow") != NULL,
+          "generic: %s", body);
+    ui_soft_notice_body(UI_SOFT_NO_NODE, "render", body, sizeof body);
+    CHECK(strstr(body, "chrome://flags#crostini-gpu-support") != NULL &&
+              strstr(body, "Enabled") != NULL && strstr(body, "restart the Chromebook") != NULL &&
+              strstr(body, "Google says") != NULL,
+          "no node: %s", body);
+    ui_soft_notice_body(UI_SOFT_NO_GROUP, "video", body, sizeof body);
+    CHECK(strstr(body, "\nsudo usermod -aG video $USER\n") != NULL &&
+              strstr(body, "\"Shut down Linux\"") != NULL,
+          "no group: %s", body);
+    ui_soft_notice_body(UI_SOFT_NO_GROUP, NULL, body, sizeof body);
+    CHECK(strstr(body, "sudo usermod -aG render $USER") != NULL, "no group, unnamed: %s", body);
+    ui_soft_notice_body(UI_SOFT_NO_GROUP, "a b;rm", body, sizeof body);
+    CHECK(strstr(body, "sudo usermod -aG render $USER") != NULL, "no group, odd name: %s", body);
+    ui_soft_notice_body(UI_SOFT_NOT_LIVE, "render", body, sizeof body);
+    CHECK(strstr(body, "\"Shut down Linux\"") != NULL && strstr(body, "usermod") == NULL,
+          "not live: %s", body);
+    ui_soft_notice_body(UI_SOFT_UNKNOWN, "render", body, sizeof body);
+    CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",
+          body);
+    /* every body fits a popup (UI_POPUP_TEXT with room for the wide
+       languages' line breaks) and every language translates the words */
+    static const UiStrId kIds[] = {UI_STR_VAL_GRAPHICS_SOFTWARE,
+                                   UI_STR_GRAPHICS_API_SOFT_NOTE,
+                                   UI_STR_SOFT_TITLE,
+                                   UI_STR_SOFT_GENERIC,
+                                   UI_STR_SOFT_NO_NODE,
+                                   UI_STR_SOFT_NO_GROUP,
+                                   UI_STR_SOFT_NOT_LIVE,
+                                   UI_STR_SOFT_UNKNOWN};
+    for (int l = 0; l < UI_LANG_COUNT; l++) {
+        for (size_t i = 0; i < sizeof kIds / sizeof kIds[0]; i++) {
+            const char *tr = ui_str_in((UiLang)l, kIds[i]);
+            CHECK(strlen(tr) + 24 < UI_POPUP_TEXT, "language %d, string %d: %u bytes", l,
+                  (int)kIds[i], (unsigned)strlen(tr));
+            CHECK(l == 0 || (tr[0] != '\0' && strcmp(tr, ui_str_in(UI_LANG_EN, kIds[i])) != 0),
+                  "language %d, string %d translated", l, (int)kIds[i]);
+        }
+        CHECK(strstr(ui_str_in((UiLang)l, UI_STR_SOFT_NO_GROUP), "sudo usermod -aG %s $USER") !=
+                  NULL,
+              "language %d: the Terminal line as it is typed", l);
+        CHECK(strstr(ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE),
+                     "chrome://flags#crostini-gpu-support") != NULL,
+              "language %d: the flag as it is typed", l);
+    }
+    ui_settings_set_graphics_host(NULL);
+    ui_settings_set_backend_names(NULL, 0);
+    ui_popup_reset();
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
@@ -583,6 +727,7 @@ int main(int argc, char **argv)
     testKeepWait();
     testKeepWaitTap();
     testAndroidRow();
+    testSoftware();
     if (failures) {
         printf("settings_adapter_test: %d failure(s)\n", failures);
         return 1;

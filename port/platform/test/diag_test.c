@@ -26,6 +26,10 @@
  *               start-up set's pipelines;
  *   - stall:    the tick stands still and nothing else moves: the later
  *               limit fires;
+ *   - playchecks: in play the start-up checks run again inside one Main
+ *               tick (a new SCENE size): each check begun, drawn in or
+ *               ended is progress, 2.4 s of them pass a 1 s later limit;
+ *               a silent check after them fires it;
  *   - present:  with an effects program set, a fake present of 4 s inside a
  *               2 s later limit (the tick stands still) does not fire (only
  *               the part above 1 s is excused); the stall after it does,
@@ -386,6 +390,30 @@ static void progress_child(int progress)
     if (progress) {
         ico_diag_log("test: progress kept it alive (%u)", ico_diag_progress());
     }
+    pause_ms(5000);
+    exit(0);
+}
+
+/* In play (no switch), a new SCENE size's checks run again inside one
+   Main tick (issue 243's question from issue 248): ticks stopped at 1, a
+   1 s later limit, three checks for 2.4 s in all, each begun, a picture
+   every 0.4 s inside and ended (ico_diag_switch_check): no fire; then a
+   check that begins and stays silent: the later limit fires naming the
+   tick, as for any stall */
+static void play_checks_child(void)
+{
+    static const char *const names[] = {"shadow count", "mblur", "tail depth"};
+    fake_ticks = 1;
+    ico_diag_start(0, 1);
+    for (int c = 0; c < 3; c++) {
+        ico_diag_switch_check(ICO_DIAG_CHECK_BEGIN, names[c]);
+        pause_ms(400);
+        ico_diag_switch_check(ICO_DIAG_CHECK_PICTURE, names[c]);
+        pause_ms(400);
+        ico_diag_switch_check(ICO_DIAG_CHECK_END, names[c]);
+    }
+    ico_diag_log("test: the checks kept it alive (progress %u)", ico_diag_progress());
+    ico_diag_switch_check(ICO_DIAG_CHECK_BEGIN, "fog");
     pause_ms(5000);
     exit(0);
 }
@@ -1380,6 +1408,8 @@ static void run_child(const char *mode, const char *log)
         ico_diag_start(1, 2);
     } else if (strcmp(mode, "progress") == 0 || strcmp(mode, "stall") == 0) {
         progress_child(strcmp(mode, "progress") == 0 ? 1 : 0);
+    } else if (strcmp(mode, "playchecks") == 0) {
+        play_checks_child();
     } else if (strcmp(mode, "present") == 0 || strcmp(mode, "presentfirst") == 0 ||
                strcmp(mode, "presentplain") == 0) {
         present_child(strcmp(mode, "presentfirst") == 0, strcmp(mode, "presentplain") != 0);
@@ -2332,6 +2362,22 @@ int main(int argc, char **argv)
     CHECK(strstr(s, "a movie was playing") == NULL);
     if (fails) {
         printf("--- stall log ---\n%s\n", s);
+    }
+
+    /* in play, the size checks run again inside one Main tick: each check
+       begun, drawn in or ended is the second sign of life, so 2.4 s of them
+       against a 1 s later limit do not fire; a silent check after them
+       does, as a stall */
+    r = run(argv[0], "playchecks", log);
+    s = read_file(log);
+    CHECK(r == 4);
+    CHECK(strstr(s, "test: the checks kept it alive (progress 9)") != NULL);
+    CHECK(strstr(s, "WATCHDOG: no new Main tick for 1 s (the last was tick 1, progress 10)") !=
+          NULL);
+    CHECK(strstr(s, "WATCHDOG:") != NULL &&
+          strstr(s, "test: the checks kept it alive") < strstr(s, "WATCHDOG:"));
+    if (fails) {
+        printf("--- playchecks log ---\n%s\n", s);
     }
 
     /* with an effects program a long present is not a stall: the later limit

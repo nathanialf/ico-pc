@@ -1142,6 +1142,31 @@ static void gl_expect_context(bool made)
     exit(3);
 }
 
+/* Issue 243: the context's device draws with the processor (Mesa's
+ * llvmpipe, rhi_start_note.h rhi_soft_name): said for the on-screen notice
+ * and the Graphics API row; while Automatic asks for a graphics chip first
+ * (rhi_soft_refused) the start is refused here, before any shader, so the
+ * window tries the next API.  kind: "opengl" or "opengles". */
+static bool gl_software_ok(const char *kind)
+{
+    const char *r = gl_str(GL_RENDERER);
+    const bool soft = rhi_soft_name(r);
+
+    rhi_soft_note_device(soft, r);
+    if (soft && rhi_soft_refused()) {
+        GL_LOG_DIRECT("passed over \"%s\": a software renderer, the processor draws every "
+                      "picture; Automatic tries the next graphics API for a graphics chip first",
+                      r);
+        rhi_soft_note_passed(kind, r);
+        rhi_start_note(kind,
+                       "the graphics driver is a software renderer (%s), which draws "
+                       "with the processor",
+                       r);
+        return false;
+    }
+    return true;
+}
+
 static bool gl_check_version(void)
 {
     if (!glf.GetString || !glf.GetIntegerv || !glf.GetStringi) {
@@ -1161,6 +1186,9 @@ static bool gl_check_version(void)
                   gl_str(GL_SHADING_LANGUAGE_VERSION), g_gl.major, g_gl.minor,
                   g_gl.core ? "core" : "compatibility",
                   g_gl.refused43 ? "4.3 core, refused, then 4.2 core" : "4.3 core");
+    if (!gl_software_ok("opengl")) {
+        return false;
+    }
     if (!gl_version_at_least(4, 2)) {
         GL_LOG("OpenGL 4.3, or 4.2 with the extensions docs/port/BACKENDS.md lists, is needed; "
                "this driver offers %s (%s)",
@@ -1977,6 +2005,9 @@ static bool gl_check_version_es(void)
                   version, gl_str(GL_VENDOR), gl_str(GL_RENDERER),
                   gl_str(GL_SHADING_LANGUAGE_VERSION), g_gl.major, g_gl.minor,
                   g_gl.refused32 ? "3.2, refused, then 3.1" : "3.2");
+    if (!gl_software_ok("opengles")) {
+        return false;
+    }
     if (!gl_version_at_least(3, 1)) {
         GL_LOG("OpenGL ES 3.2, or 3.1 with the extensions docs/port/BACKENDS.md lists, is needed; "
                "this driver offers %s (%s)",

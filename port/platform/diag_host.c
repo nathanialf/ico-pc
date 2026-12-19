@@ -1152,6 +1152,13 @@ void ico_diag_switch_check(int what, const char *name)
     }
     sw_checks_last = now;
     sw_progress++;
+    /* the game's own later limit too (the second sign of life, as a
+       movie's pictures): in play a new SCENE size runs the size checks
+       again inside one Main tick (rd_fog_path.c rd__fog_scene_remade), and
+       on a processor-drawn device their start took 15 to 30 s of the 60 s
+       (issue 243's logs, Mesa's llvmpipe at 512x448 and 960x720), more at
+       a larger SCENE; a check silent for the limit still ends the run */
+    progress++;
 }
 
 /* the switch's checks when its limit ends the run (issue 248): what moved

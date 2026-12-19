@@ -32,6 +32,7 @@
 typedef struct Popup {
     char title[UI_POPUP_TEXT];
     char body[UI_POPUP_TEXT];
+    int holdSeconds; /* ui_popup_push_held's, else UI_POPUP_HOLD_SECONDS */
 } Popup;
 
 static Popup s_queue[UI_POPUP_QUEUE];
@@ -113,6 +114,11 @@ static void wrapWide(char *s)
 
 int ui_popup_push(const char *title, const char *body)
 {
+    return ui_popup_push_held(title, body, UI_POPUP_HOLD_SECONDS);
+}
+
+int ui_popup_push_held(const char *title, const char *body, int seconds)
+{
     if (s_count == UI_POPUP_QUEUE) {
         return -1;
     }
@@ -120,6 +126,7 @@ int ui_popup_push(const char *title, const char *body)
     copyText(p->title, title);
     copyText(p->body, body);
     wrapWide(p->body);
+    p->holdSeconds = seconds > 0 ? seconds : UI_POPUP_HOLD_SECONDS;
     if (s_count == 0) {
         s_age = 0;
     }
@@ -159,13 +166,19 @@ int ui_popup_hold_vsyncs(void)
     return s_hz * UI_POPUP_HOLD_SECONDS;
 }
 
+/* the head popup's hold in vsyncs */
+static int headHold(void)
+{
+    return s_count > 0 ? s_hz * s_queue[s_head].holdSeconds : ui_popup_hold_vsyncs();
+}
+
 void ui_popup_vsync(void)
 {
     if (s_count == 0) {
         return;
     }
     s_age++;
-    if (s_age >= (unsigned int)(2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs())) {
+    if (s_age >= (unsigned int)(2 * ui_popup_slide_vsyncs() + headHold())) {
         s_head = (s_head + 1) % UI_POPUP_QUEUE;
         s_count--;
         s_age = 0;
@@ -190,7 +203,7 @@ void ui_popup_dev_tick(unsigned int mainTick)
 /* 0 .. 1: how far in the panel is (smoothstep in, hold, smoothstep out) */
 static float shown(void)
 {
-    const int slide = ui_popup_slide_vsyncs(), hold = ui_popup_hold_vsyncs();
+    const int slide = ui_popup_slide_vsyncs(), hold = headHold();
     const int age = (int)s_age;
     float t;
     if (age < slide) {

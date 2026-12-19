@@ -42,4 +42,38 @@ size_t rhi_start_note_text(char *out, size_t cap);
 /* Forgets every note (the tests). */
 void rhi_start_note_reset(void);
 
+/* --- A device that draws with the processor (issue 243) ---------------------
+ * A software renderer (Mesa's llvmpipe or softpipe, SwiftShader; Vulkan's
+ * device type CPU) runs the game at a few pictures a second.  The backends
+ * say which device they took (rhi_soft_note_device: every start's, the
+ * dispatcher forgets it at each rhi_init), the window reads it for the
+ * on-screen notice, the Graphics API row's words and the summary.
+ *
+ * Automatic on a Linux desktop prefers a graphics chip on any API
+ * (port/platform/gl_switch_rule.h ico_auto_walk_next): while the window
+ * sets rhi_soft_set_refused(true), a backend whose automatic pick is a
+ * software device does not start, notes it (rhi_soft_note_passed, one log
+ * line of its own) and fails, so the walk tries the next API.  A device
+ * the player named ([video] adapter, ICO_VK_DEVICE) is never refused. */
+
+/* Whether a renderer's name (GL_RENDERER, a Vulkan device's name) is a
+ * software renderer's: it holds llvmpipe, softpipe, lavapipe or SwiftShader
+ * (any case), or is "Microsoft Basic Render Driver" or "GDI Generic". */
+bool rhi_soft_name(const char *renderer);
+/* The window's switch for the next rhi_init (main thread). */
+void rhi_soft_set_refused(bool on);
+bool rhi_soft_refused(void);
+/* A backend passed over its software device under the switch: backend's
+ * config name and the device's name. */
+void rhi_soft_note_passed(const char *backend, const char *device);
+/* Whether a device was passed over since the last call (the walk reads it
+ * once after each start); *device (may be NULL) its name, cut at n. */
+bool rhi_soft_take_passed(char *device, size_t n);
+/* The device the backend started on: software or not, and its name. */
+void rhi_soft_note_device(bool software, const char *name);
+/* Whether the device the last rhi_init took draws with the processor, and
+ * its name ("" before a backend noted one). */
+bool rhi_soft_device(void);
+const char *rhi_soft_device_name(void);
+
 #endif /* PORT_RHI_RHI_START_NOTE_H */

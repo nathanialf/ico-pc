@@ -1371,6 +1371,7 @@ static bool vkr_pick_device(void)
             a->score = score;
             a->suitable = score >= 0 && p.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
             a->why = score < 0 ? why : a->suitable ? NULL : "a software renderer";
+            a->software = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
             names[i] = score >= 0 ? a->name : NULL;
             s_adapterCount = i + 1;
         }
@@ -1392,11 +1393,13 @@ static bool vkr_pick_device(void)
         }
     }
     int pick = autoPick;
+    bool byAuto = true; /* the automatic rule's pick, not a device named */
     char source[320];
     snprintf(source, sizeof(source), "automatic");
     if (forcing) {
         if (forcePick >= 0) {
             pick = forcePick;
+            byAuto = false;
             snprintf(source, sizeof(source), "ICO_VK_DEVICE=%s", force);
         } else {
             snprintf(source, sizeof(source), "automatic; ICO_VK_DEVICE=%s matched no device",
@@ -1406,6 +1409,7 @@ static bool vkr_pick_device(void)
         const int want = rhi_adapter_match(s_adapterWanted, names, (int)s_adapterCount);
         if (want >= 0) {
             pick = want;
+            byAuto = false;
             snprintf(source, sizeof(source), "[video] adapter \"%s\"", s_adapterWanted);
         } else {
             VKR_LOG("[video] adapter \"%s\" is not among the devices; automatic pick",
@@ -1427,6 +1431,26 @@ static bool vkr_pick_device(void)
             VKR_LOG("devices: %s; none picked", text);
         }
     }
+    /* issue 243: Automatic on a Linux desktop prefers a graphics chip on
+       any API; while the window asks it (rhi_start_note.h
+       rhi_soft_set_refused), a software device the automatic rule picked
+       (only when no graphics chip can run the renderer) does not start, so
+       the window tries OpenGL, then OpenGL ES, and comes back here with
+       the switch off when every one draws with the processor */
+    if (rhi_adapter_refuse_software(s_adapters, (int)s_adapterCount, pick, byAuto,
+                                    rhi_soft_refused())) {
+        VKR_LOG("passed over device %d (%s): a software renderer, the processor draws every "
+                "picture; Automatic tries the next graphics API for a graphics chip first",
+                pick, s_adapters[pick].name);
+        rhi_soft_note_passed("vulkan", s_adapters[pick].name);
+        rhi_start_note("vulkan",
+                       "the only Vulkan device is a software renderer (%s), which draws with the "
+                       "processor",
+                       s_adapters[pick].name);
+        free(pds);
+        free(queues);
+        return false;
+    }
     uint32_t bestQueue = 0;
     if (pick >= 0) {
         g_vkr.phys = pds[pick];
@@ -1444,6 +1468,9 @@ static bool vkr_pick_device(void)
     }
     g_vkr.queueFamily = bestQueue;
     vkGetPhysicalDeviceProperties(g_vkr.phys, &g_vkr.props);
+    /* the on-screen notice and the Graphics API row's words (issue 243) */
+    rhi_soft_note_device(g_vkr.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU,
+                         g_vkr.props.deviceName);
     vkr_driver_text(g_vkr.phys, &g_vkr.props);
     vkr_fake_limits();
 #ifdef ICO_RHI_MOLTENVK
@@ -3568,6 +3595,15 @@ bool rhi_init(const RhiDeviceDesc *desc)
         SDL_GetWindowSizeInPixels((SDL_Window *)g_vkr.window, &w, &h);
 #endif
         if (!vkr_swapchain_create((uint32_t)w, (uint32_t)h, desc->vsync)) {
+            /* the window's first swapchain (reported for Vulkan through an
+               X11 window in ChromeOS's Linux environment): the start fails,
+               so Automatic goes on to OpenGL (window_host.c
+               window_fallback_backend, gl_switch_rule_test's walk) */
+            VKR_LOG("the window's first swapchain (%dx%d pixels) could not be made; the device "
+                    "is given up",
+                    w, h);
+            rhi_start_note("vulkan", "the system could not give the game's window Vulkan "
+                                     "pictures (its swapchain could not be made)");
             rhi_shutdown();
             return false;
         }

@@ -294,6 +294,10 @@ bool rhi_init(const RhiDeviceDesc *desc)
     /* the renderer plans the new device's set */
     s_planTotal = s_planMade = s_planGot = 0;
     s_planOpen = false;
+    /* the device this start takes says whether it draws with the processor
+       (rhi_start_note.h rhi_soft_note_device); a backend that never says is
+       taken as a graphics chip */
+    rhi_soft_note_device(false, NULL);
     if (desc && !desc->waits && s_waitsOn) {
         RhiDeviceDesc d = *desc;
         d.waits = &s_waits;

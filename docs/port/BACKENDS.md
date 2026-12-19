@@ -211,11 +211,14 @@ says which.
 2. Automatic, the backend did not start (SDL refused the `SDL_WINDOW_VULKAN` window, as without a
    Vulkan loader, after `window: SDL_CreateWindow: <error>`; or `rd_init` failed after
    `window: no usable vulkan device ...`): the next backend the build links is tried, once each
-   (`window_fallback_backend`): Direct3D 12 first where it is linked (Windows: the tested one),
-   then OpenGL (`s_fallbackOrder`), and on a Linux desktop build OpenGL ES after those, once
-   (`ico_auto_last_resort`, `gl_switch_rule.c`: not for a renderer the player chose, not on
-   Windows, macOS or Android): Vulkan, OpenGL, OpenGL ES there, each tried only when the one
-   before did not start. Each step says why the one before was refused, from its note for the
+   (`window_fallback_backend`, the walk `ico_auto_walk_next` in `gl_switch_rule.c`): Direct3D
+   12 first where it is linked (Windows: the tested one), then OpenGL (`s_fallbackOrder`), and on
+   a Linux desktop build OpenGL ES after those, once (`ico_auto_last_resort`: not for a renderer
+   the player chose, not on Windows, macOS or Android): Vulkan, OpenGL, OpenGL ES there, each
+   tried only when the one before did not start. A first swapchain that cannot be made is a
+   Vulkan that did not start (`rhi_init` gives the device up: `rhi_vk: the window's first
+   swapchain (<w>x<h> pixels) could not be made; the device is given up`), so it goes on to
+   OpenGL as well (`gl_switch_rule_test`'s walk case). Each step says why the one before was refused, from its note for the
    failed-start box: `window: Automatic: Vulkan did not start (no Vulkan driver was found); trying
    OpenGL next`, then `ico_pc: no <failed> device; using <next>`, the window destroyed and made
    again with the flags that backend needs (`SDL_WINDOW_OPENGL` for OpenGL, the ES attributes for
@@ -228,6 +231,36 @@ says which.
    renderer Automatic moved on to beside the word, on any platform), and no Apply. A backend this start
    already tried is skipped (`window_fallback_tried`): after a restart whose Direct3D 12 did not
    start and went on with Vulkan, a Vulkan that fails too goes on to OpenGL.
+   On a Linux desktop build Automatic also passes over a software renderer (issue 243: a
+   Chromebook whose Linux was not given the graphics chip took Mesa's llvmpipe Vulkan device, the
+   only one listed, and drew at 2 to 4 pictures a second). Each of its tries refuses a device that
+   draws with the processor (`rhi_soft_set_refused`, `ico_auto_refuse_software`): Vulkan's pick
+   when it is of type CPU and was picked by the automatic rule, not by `[video] adapter` or
+   `ICO_VK_DEVICE` (`rhi_adapter_refuse_software`), OpenGL's and OpenGL ES's context when its
+   `GL_RENDERER` names llvmpipe, softpipe, lavapipe or SwiftShader (`rhi_soft_name`,
+   `gl_device.c` `gl_software_ok`). The refusal is a start that did not happen: `rhi_vk: passed
+   over device <n> (<name>): a software renderer, the processor draws every picture; Automatic
+   tries the next graphics API for a graphics chip first` (`rhi_gl: passed over ...` for OpenGL),
+   the note for the failed-start box, and the walk goes on as above with the first refused one
+   remembered (`IcoAutoWalk.passed`). When every API was refused or did not start, the walk goes
+   back to the first refused one with software allowed (`IcoAutoWalk.final`): `window:
+   Automatic: no graphics API found a graphics chip on this system; going back to <name>, drawn
+   by the processor`. So a software Vulkan with OpenGL on a chip runs OpenGL, and a system where
+   all three are software runs Vulkan as before, after two more context tries. A machine whose
+   Vulkan device is a graphics chip does no added work (the refusal is one test on the pick). The
+   player's choice is never refused, and Windows (WARP, Basic Render Driver) is left as it was.
+   Options > Graphics > Apply to Automatic does not walk: it starts Vulkan as a switch does.
+
+   Whatever the start ended on, when its device draws with the processor
+   (`rhi_soft_note_device`, set by both backends at device creation), `window_soft.c` logs
+   `window: <backend> draws every picture with the processor (<device>, a software renderer: no
+   graphics chip in use; the game will be very slow); the cause on this system: <words>; notice
+   shown` and queues one popup for the run (`ui_popup_push_held`, 20 s, `soft_notice.c`): the
+   cause on a Linux desktop from `gpu_access_linux.c` ([PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)),
+   else a general sentence. The Graphics API row then shows `Automatic (processor)` or
+   `<name> (processor)` with a note of its own (`ui__gfx_backend_text`, `ui__gfx_api_note`), and
+   the `ico_pc: summary:` line's GPU field gains `, drawn by the processor` and, on Linux,
+   `, graphics device access: <summary>`.
 3. A restart after a crash or a loss follows the start-up retry orders
    ([PLATFORM.md](PLATFORM.md#diagnostics)): their backend steps go between Vulkan and
    Direct3D 12 only; a run on OpenGL or Direct3D 11 takes the same-backend steps, and the
@@ -897,13 +930,15 @@ print the `ran` line, none skips): `rhi_gl_gl43_buffer_copies` (every RHI cell),
 
 The Linux x86-64 package runs in ChromeOS's Linux development environment: a Debian system in a
 virtual machine (crosvm), its windows through the Wayland proxy sommelier (X11 programs through
-Xwayland), its graphics through virtio-gpu and virglrenderer. Not run on a Chromebook by anyone;
-what follows is read from the platform's sources, each named.
+Xwayland), its graphics through virtio-gpu and virglrenderer. One player has run it (issue 243:
+an ASUS Chromebook CX15, a 2-core Celeron N4500, Debian 13 with Mesa 25.0.7): Linux had no
+graphics chip in use, so Vulkan's only device was llvmpipe and OpenGL's renderer too, at 2 to 4
+pictures a second at Original. The rest is read from the platform's sources, each named.
 
 | Need | What the environment offers | Source |
 |---|---|---|
 | glibc 2.35 or newer (`tools/package_linux.sh` `glibc_floor`, [BUILDING.md](../BUILDING.md#the-linux-packages-system-floor)) | Debian 13 (glibc 2.41) where Linux was first set up on ChromeOS 147 or later, which installs the container-less image built from `trixie`; an older container stays Debian 12 (2.36), which the packages load on, or Debian 11 (2.31), which they do not | [ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news), `vm_tools/baguette_image/src/build.sh` in [platform2](https://chromium.googlesource.com/chromiumos/platform2/), [packages.debian.org](https://packages.debian.org/trixie/libc6) |
-| Vulkan, else OpenGL | No Vulkan documented for this environment (Venus is given to the virtual machine only under a board's `crosvm-vulkan` build flag; Google names the Steam-capable Chromebooks). Automatic goes on to OpenGL as on any Linux PC ([the order](#the-window-and-the-order-the-backends-are-tried-in)) | `vm_tools/concierge/termina_vm.cc` in platform2, [Venus on ChromeOS](https://chromeos.dev/en/posts/improving-vulkan-availability-with-venus) |
+| Vulkan, else OpenGL | No Vulkan on a graphics chip documented for this environment (Venus is given to the virtual machine only under a board's `crosvm-vulkan` build flag; Google names the Steam-capable Chromebooks), but Mesa's llvmpipe Vulkan device is installed (issue 243's logs). Automatic passes over it and tries OpenGL, then OpenGL ES, for a graphics chip ([the order](#the-window-and-the-order-the-backends-are-tried-in)) | `vm_tools/concierge/termina_vm.cc` in platform2, [Venus on ChromeOS](https://chromeos.dev/en/posts/improving-vulkan-availability-with-venus) |
 | OpenGL 4.3 core, or 4.2 with its extensions | The host renderer is OpenGL ES (crosvm's `gles` defaults to true; only the Steam environment turns it off), where virglrenderer raises the guest's GLSL level to 4.30 when the host has tessellation, geometry shaders, `gpu_shader5`, separate shader objects and compute, and never higher: OpenGL 4.3 core at most, OpenGL ES 3.2 | `vrend_fill_caps_glsl_version` in `src/vrend/vrend_renderer.c` of [virglrenderer](https://chromium.googlesource.com/chromiumos/third_party/virglrenderer/), `devices/src/virtio/gpu/parameters.rs` of [crosvm](https://chromium.googlesource.com/crosvm/crosvm/), `vm_tools/concierge/vm_builder.cc` in platform2 |
 | `GL_ARB_clip_control` | From the host's `GL_EXT_clip_control` | the `clip_control` row of virglrenderer's feature table |
 | `GL_ARB_buffer_storage` | From the host's `GL_EXT_buffer_storage`, only when the host can map the buffers into the guest (a Mesa Intel or AMD host, no external blobs, and a guest kernel with coherent blob resources); else absent: the CPU copies above | `VIRGL_CAP_ARB_BUFFER_STORAGE` in `vrend_renderer.c`, `PIPE_CAP_BUFFER_MAP_PERSISTENT_COHERENT` in Mesa's `src/gallium/drivers/virgl/virgl_screen.c` |
@@ -918,6 +953,20 @@ what follows is read from the platform's sources, each named.
 
 A Chromebook whose OpenGL the game refuses goes on with OpenGL ES by itself (Automatic's last
 resort on Linux, [the order](#the-window-and-the-order-the-backends-are-tried-in)).
+
+Two causes of a Linux with no graphics chip in use have been reported there, neither seen by
+the project on a device: no `/dev/dri` at all (the virtual machine was not given the GPU:
+`chrome://flags#crostini-gpu-support`, off by default in Chromium's `ash_features.cc`), and a
+`/dev/dri/renderD128` owned by group `render` that the user is not in (Chrome's user creation in
+`crostini_manager.cc` adds no such group; one report with the same Debian and Mesa as issue
+243's logs got the graphics chip with `sudo usermod -aG render $USER` and "Shut down Linux", which X11 needs
+since the X bridge looks for the device node only when Linux starts:
+`cros-sommelier/sommelier-x@.service`). From ChromeOS 147 the new container-less Linux lists
+graphics acceleration as not supported: it may still work but will not be fixed
+([ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news)).
+`gpu_access_linux.c` tells these apart on every Linux start
+([PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)) and the start's notice gives the
+step for each.
 
 The Android package is `arm64-v8a` only and does not install on an x86-64 Chromebook; Google's
 guidance is that 64-bit ARM code is not translated on every Chromebook

@@ -6170,6 +6170,8 @@ static void refreshPage(Page *pg, int id, int cur)
             lt_ext_set_dim(r->value, ui__diff_dimmed(r->opt));
         } else if (r->opt == UI_OPT_VAR_NO_LOOK) {
             r->noteStr = ui__variant_note(r->opt, UI_STR_OPT_VAR_NO_LOOK_NOTE);
+        } else if (r->opt == UI_OPT_GRAPHICS_API) {
+            r->noteStr = ui__gfx_api_note(); /* issue 243: drawn by the processor */
         }
         if (r->opt == UI_OPT_EFFECT_GLOW_SMOOTH) {
             /* locked: the note says when the row matters (it shows always) */
