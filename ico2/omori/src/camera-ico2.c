@@ -2327,3 +2327,12 @@ int ico_host_camera_view(float *eye, float *at, int *mode, int *computed)
     *computed = CameraCalclated_f != 0;
     return cameraGroupCurrent;
 }
+
+/* PC port: the stage's live camera set (ReflectCameraSetBinary's copy): its
+   groups and their count, for the Camera Editor's load (camera-editor.c
+   cameraEditLoadStage) */
+CamGroup *CameraSetLiveGroups(int *count)
+{
+    *count = cameraSetGroupNum;
+    return (CamGroup *)cameraSetGroups;
+}

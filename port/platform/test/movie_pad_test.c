@@ -25,6 +25,19 @@
  * button held the pad's word (pad[0].now) shows it, and
  * ico_input_start_source names the source for the log line
  * "fmv: skip (START, <source>)" (port/fmv/movie.c).
+ *
+ * Second, the debug camera tools' second controller (pad_host.c
+ * ico_input_debug_pad2_claim) through the same game code: Main claims each
+ * tick as Free Camera and the Camera Editor do, then runs ExecKeyInput, with
+ * one gamepad and then the Android remote's pad scripts (a script loaded,
+ * cleared and loaded again between taps).  Asserted on pad[1], what
+ * camera-root.c CameraEditManual and camera-editor.c's menus read: the right
+ * stick reaches pad[1].ana[0] (the camera's turn) and the left stick
+ * pad[1].ana[2] (its move), past the tool's dead zone, a D-pad Down and Up tap
+ * each make one edge (the editor's cursor), a Triangle tap one 0x10 edge (the
+ * editor's and the tools' leave), a script's stick and Triangle the same,
+ * and pad[0] reads none of it; a script loaded one tick before its Triangle
+ * still gives the edge (port 1 is not walked up again between taps).
  */
 #include <stdio.h>
 #include <string.h>
@@ -190,6 +203,11 @@ static int abort_check(void)
     return ret;
 }
 
+/* the pad2 scenario: Main claims the second controller from this tick on
+   (-1: the movie scenario), and what pad[0] and pad[1] read each tick */
+static int g_claimFrom = -1;
+static int g_p1edge[TICKS], g_p1ana0[TICKS], g_p1ana2[TICKS], g_p0now[TICKS];
+
 static void mainThread(void)
 {
     struct SemaParam sp = {0, 1, 0, 0, 0, 0};
@@ -198,6 +216,24 @@ static void mainThread(void)
     systemStatus[0] = 0;
     systemStatus[1] = 1;
     InitKeyInput(0);
+    if (g_claimFrom >= 0) {
+        for (tick = 0; tick < TICKS; tick++) {
+            RotateThreadReadyQueue(27);
+            ico_sched_spin_vsync();
+            if (tick >= g_claimFrom) {
+                ico_input_debug_pad2_claim(); /* debug_FreeCamera, debug_CameraEditor */
+            }
+            ExecKeyInput();
+            g_p1edge[tick] = pad[1].flags;
+            g_p1ana0[tick] = pad[1].ana[0];
+            g_p1ana2[tick] = pad[1].ana[2];
+            g_p0now[tick] = pad[0].now;
+        }
+        g_done = 1;
+        for (;;) {
+            iosThreadSleep();
+        }
+    }
     for (tick = 0; tick < TICKS; tick++) {
         /* movie.c next_vsync */
         RotateThreadReadyQueue(27);
@@ -261,6 +297,116 @@ typedef struct Press {
     int gamepad; /* else the keyboard */
     const char *name;
 } Press;
+
+/* the ticks in [from, to) whose pad[1] edge word has bit */
+static int edges1(int from, int to, int bit, int *first)
+{
+    int n = 0;
+
+    *first = -1;
+    for (int t = from; t < to && t < TICKS; t++) {
+        if (g_p1edge[t] & bit) {
+            n++;
+            if (*first < 0) {
+                *first = t;
+            }
+        }
+    }
+    return n;
+}
+
+/* Free Camera's and the Camera Editor's pad 2 with one gamepad, then with
+   the remote's pad scripts */
+static void pad2Scenario(void)
+{
+    IcoInputRaw raw;
+    int t, first;
+
+    /* the remote: "stick" (left stick right, ticks 70..79), "press triangle"
+       at 84, the script cleared at 90, "press down" loaded at 96 for 97, a
+       script loaded at 105 for a Triangle at 106 */
+    static const struct {
+        int at;
+        const char *text; /* NULL: cleared */
+    } scripts[] = {
+        {66, "70 0000 255 128 128 128\n80 0000\n84 0010\n86 0000\n"},
+        {90, NULL},
+        {96, "97 4000\n99 0000\n"},
+        {103, NULL},
+        {105, "106 0010\n108 0000\n"},
+        {112, NULL},
+    };
+
+    size_t si = 0;
+
+    ico_sched_reset();
+    ico_kernel_reset();
+    memset(pad, 0, sizeof(pad));
+    g_done = 0;
+    g_claimFrom = 10;
+    ico_pad_script_clear();
+    ico_input_set_live(1);
+    ico_input_set_gamepad_present(1, 0);
+    ico_sched_boot(boot, NULL, 1);
+    CHECK(ico_sched_run() == ICO_SCHED_SPINNING);
+    for (t = 0; t < TICKS; t++) {
+        ico_pad_script_set_tick((unsigned int)t);
+        while (si < sizeof(scripts) / sizeof(scripts[0]) && scripts[si].at == t) {
+            if (scripts[si].text != NULL) {
+                CHECK(ico_pad_script_parse(scripts[si].text, "remote") == 0);
+            } else {
+                ico_pad_script_clear();
+            }
+            si++;
+        }
+        memset(&raw, 0, sizeof(raw));
+        raw.gamepads = 1;
+        raw.dt = 1.0f / 60.0f;
+        if (t >= 25 && t < 40) {
+            raw.axis[0] = 1.0f;  /* the left stick right: the camera moves */
+            raw.axis[2] = -1.0f; /* the right stick left: it turns */
+        }
+        if (t >= 45 && t < 47) {
+            raw.gp[ICO_GP_DPDOWN] = 1.0f;
+        }
+        if (t >= 50 && t < 52) {
+            raw.gp[ICO_GP_DPUP] = 1.0f;
+        }
+        if (t >= 55 && t < 57) {
+            raw.gp[ICO_GP_NORTH] = 1.0f; /* Triangle */
+        }
+        feed(&raw);
+        vsync(t & 1);
+    }
+    CHECK(g_done);
+    /* the gamepad: the sticks reach pad[1] (the walk up done by tick 25),
+       past CameraEditManual's dead zone of 50 from 128, not pad[0]; ana[0]
+       is the right stick (the turn), ana[2] the left (the move) */
+    printf("pad2: pad[1].ana[0] %d ana[2] %d at tick 30, %d %d at tick 42; pad[0].now 0x%x\n",
+           g_p1ana0[30], g_p1ana2[30], g_p1ana0[42], g_p1ana2[42], g_p0now[30]);
+    CHECK(g_p1ana0[30] < 128 - 50 && g_p1ana2[30] > 128 + 50);
+    CHECK(g_p1ana0[42] > 128 - 50 && g_p1ana0[42] < 128 + 50);
+    CHECK(g_p1ana2[42] > 128 - 50 && g_p1ana2[42] < 128 + 50);
+    CHECK(edges1(44, 49, 0x4000, &first) == 1 && first <= 46);
+    CHECK(edges1(49, 54, 0x1000, &first) == 1 && first <= 51);
+    CHECK(edges1(54, 60, 0x10, &first) == 1 && first <= 56);
+    for (t = 20; t < 60; t++) {
+        CHECK((g_p0now[t] & 0x50FF) == 0); /* Ico reads none of it */
+    }
+    /* the remote's scripts: the stick, Triangle, Down after a clear, and a
+       Triangle one tick after its script was loaded */
+    printf("pad2: script stick pad[1].ana[2] %d at tick 75\n", g_p1ana2[75]);
+    CHECK(g_p1ana2[75] > 128 + 50);
+    CHECK(edges1(83, 88, 0x10, &first) == 1 && first <= 85);
+    CHECK(edges1(96, 101, 0x4000, &first) == 1 && first <= 98);
+    CHECK(edges1(105, 110, 0x10, &first) == 1 && first <= 107);
+    for (t = 66; t < 112; t++) {
+        CHECK((g_p0now[t] & 0x50FF) == 0);
+    }
+    ico_pad_script_clear();
+    ico_sched_reset();
+    g_claimFrom = -1;
+}
 
 int main(void)
 {
@@ -335,6 +481,7 @@ int main(void)
     }
     CHECK(strcmp(nameAt[5], "none") == 0);
     ico_sched_reset();
+    pad2Scenario();
 
     if (fails != 0) {
         printf("%d failure(s)\n", fails);

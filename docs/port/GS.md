@@ -314,7 +314,11 @@ held another picture (a stage change): ...` (the first 8 frames, then every 100t
 `tex_Init` registers `texHostResolve` with `gif_HostSetTex0Resolver`. `tex_setTexReg` notes
 (list, TEX0) → table index; the resolver looks the TEX0 up in its own list's notes first, then in
 the other lists', and logs a TBP that names neither a texture nor a named target once
-(`ico2/seki/src/Texture.c` (`tex_Init`, `texHostBind`, `texHostResolve`)). The UV scroll stays a
+(`ico2/seki/src/Texture.c` (`tex_Init`, `texHostBind`, `texHostResolve`)). The TEX1, TEST and
+TEX0 pairs it writes reach the decoder from the open packet; the June 2001 demo's own
+`tex_setTexReg_jun26` opens its PATH1 packet through `gif_StartPacketPriPath1` on the host (the
+build's macro alone leaves the pairs undecoded, and a sprite then draws with the texture bound
+before it: the demo's menu pictures as grey boxes; ctest `rd_tex`, `jun26Checks`). The UV scroll stays a
 VU1 packet, read by the mesh path from the record (`ico2/seki/src/Texture.c`). Texture packs hook
 in at `texHostPack` ([PACKS.md](PACKS.md)).
 

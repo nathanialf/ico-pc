@@ -78,6 +78,7 @@ static int failures;
 /* ------------------------------------------------ debug.c's entry points */
 void debug_Init(void);
 void debug_VariableInit(void);
+int debug_MenuIsUp(void);
 void debug_Printf(int a, int b, unsigned int c, const char *fmt, ...);
 void debug_PrintFontWindow(int col, const char *fmt, ...);
 void debug_FlushFont(void);
@@ -303,7 +304,6 @@ UNUSED_FN(sceVu0UnitMatrix)
 UNUSED_FN(scpTriggerPosBall)
 UNUSED_FN(soundReverbDepthGet)
 UNUSED_FN(soundReverbDepthSet)
-UNUSED_FN(soundSeDefPlay)
 UNUSED_FN(soundSeGroupStop)
 UNUSED_FN(staffRollStart)
 UNUSED_FN(stgmgrForceSwitchWithFade)
@@ -324,6 +324,22 @@ void scpAdpcmPlayRequestFunc(int kind, struct SqEntry **id, int ch, int loopNum,
     (void)play;
     s_adpcmPlays++;
     s_adpcmKind = kind;
+}
+
+/* SE TEST's play: counted, the position kept */
+static int s_sePlays;
+static const float *s_sePos;
+
+int soundSeDefPlay(int kind, unsigned int owner, float *pos, int playMode);
+
+int soundSeDefPlay(int kind, unsigned int owner, float *pos, int playMode)
+{
+    (void)kind;
+    (void)owner;
+    (void)playMode;
+    s_sePlays++;
+    s_sePos = pos;
+    return 0;
 }
 
 void CameraSetMode(int mode)
@@ -861,7 +877,12 @@ static int rowTick(int rep, int flags)
      and the list stays; a NOCD_ row's Circle is the game's own (nothing
      entered, the menu closes); a row the disc holds is entered;
    - Free Camera claims the second controller each tick it runs and Select
-     leaves it for the list. */
+     leaves it for the list;
+   - SE TEST with no boy (the stage switch after the title's opening movie,
+     where a Circle crashed reading his position): Circle plays the sound
+     without a position;
+   - debug_MenuIsUp (op.c's title countdown starts over while it is 1): 1
+     from the opening to the close, with a tool open too. */
 static void checkDiscLists(void)
 {
     const int dev = s_dev;
@@ -999,6 +1020,28 @@ static void checkDiscLists(void)
     /* the menu's cursor back on its first row for the checks after */
     debug_MenuOpen();
     debug_Menu_off();
+    debugBackGroundDisableFlag = 0;
+
+    /* SE TEST: row 14, no boy */
+    CHECK(!debug_MenuIsUp(), "the menu reads as up while closed");
+    debug_MenuOpen();
+    CHECK(debug_MenuIsUp(), "the menu opened does not read as up");
+    menuTick(0, 0);
+    for (int i = 0; i < 14; i++) {
+        menuTick(0x4000, 0);
+    }
+    boyGObj = 0;
+    s_sePlays = 0;
+    s_sePos = (const float *)1;
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    rowTick(0, 0x20);
+    CHECK(s_sePlays == 1 && s_sePos == NULL,
+          "SE TEST with no boy: %d plays, position %p (expected one, none)", s_sePlays,
+          (const void *)s_sePos);
+    CHECK(debug_MenuIsUp(), "the menu with SE TEST open does not read as up");
+    debug_Menu_off();
+    CHECK(!debug_MenuIsUp(), "the menu closed reads as up");
     debugBackGroundDisableFlag = 0;
     s_dev = dev;
 }

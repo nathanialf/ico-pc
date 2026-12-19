@@ -1803,7 +1803,11 @@ static int pad2_read(int port, unsigned int *buttons, unsigned int *menu, unsign
    menu word, sticks) and leaves port 0 only Select; a claim two ticks old
    does not; a second controller in port 1 keeps its own pad there and
    port 0 the first player's; at the hand-back a button still held stays
-   up on port 0 until let go; a pad script is never routed. */
+   up on port 0 until let go; a pad script (the Android remote's press,
+   stick and idle verbs) is routed as the live pad is: port 1 reads the
+   script's frame (buttons, menu word, sticks), port 0 only Select, and a
+   script loaded or cleared while the claim holds keeps port 1 connected;
+   a replay capsule's second port is never replaced. */
 static void test_debug_pad2(void)
 {
     unsigned char dma[256], st[4];
@@ -1870,8 +1874,32 @@ static void test_debug_pad2(void)
     CHECK(pad2_read(0, &b, &m, st) == 0 && b == ICO_PAD_TRIANGLE);
     ico_input_set_gamepad_present(1, 0);
 
-    /* a pad script: never routed */
-    CHECK(ico_pad_script_parse("0 0040\n", "pad2") == 0);
+    /* a pad script: routed, port 1 the script's frame, port 0 only Select */
+    ico_pad_script_set_tick(200);
+    CHECK(ico_pad_script_parse("0 0050 128 0 255 128\n", "pad2") == 0);
+    ico_input_debug_pad2_claim();
+    CHECK(ico_input_debug_pad2_routed() && scePadGetState(1, 0) == 6);
+    CHECK(pad2_read(1, &b, &m, st) == 0 && b == 0x0050 && m == 0x0050);
+    CHECK(st[0] == 255 && st[1] == 128 && st[2] == 128 && st[3] == 0);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == 0 && m == 0);
+    CHECK(st[0] == 128 && st[1] == 128 && st[2] == 128 && st[3] == 128);
+    /* the script ends (the remote's verb done), the claim still holds: port
+       1 stays connected with the live pad's frame */
+    ico_pad_script_clear();
+    ico_pad_script_set_tick(201);
+    v.buttons = v.menu_buttons = ICO_PAD_CIRCLE;
+    ico_input_set_vpad(&v);
+    CHECK(ico_input_debug_pad2_routed() && scePadGetState(1, 0) == 6);
+    CHECK(pad2_read(1, &b, &m, st) == 0 && b == ICO_PAD_CIRCLE && m == ICO_PAD_CIRCLE);
+    /* not live, a script loaded: still routed (a scripted run) */
+    ico_input_set_live(0);
+    CHECK(ico_pad_script_parse("0 0010\n", "pad2") == 0);
+    ico_input_debug_pad2_claim();
+    CHECK(ico_input_debug_pad2_routed());
+    CHECK(pad2_read(1, &b, &m, st) == 0 && b == ICO_PAD_TRIANGLE && m == ICO_PAD_TRIANGLE);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == 0 && m == 0);
+    /* a replay capsule's second port: its own, never routed */
+    CHECK(ico_pad_script_parse("0 0010\np1 0 0020\n", "pad2") == 0);
     ico_input_debug_pad2_claim();
     CHECK(!ico_input_debug_pad2_routed());
     ico_pad_script_clear();

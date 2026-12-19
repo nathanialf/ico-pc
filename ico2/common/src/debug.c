@@ -3710,7 +3710,14 @@ int debug_SETest(int reset)
     r = debug_SelectCsvWindowWithLineColor("SE LIST", 0xA, 0x3C, 0xA, seDef, 0x3C, 0,
                                                0, PAL_NTSC_AUG6_JUN26(0x592, 0x56D, 1389, 1337), &seSelect, debug_SETest_color);
     if (r > 0) {
-        seHandle = soundSeDefPlay(seSelect, 0, (float *)(GOBJ_SUB(boyGObj)->nodeMtx + 0x30), 1);
+        /* PC port: with no boy (a stage switch, the title's load) the sound
+           plays without a position: the PS2 read low memory for one */
+        if (boyGObj == 0) {
+            fprintf(stderr, "debug: SE TEST: no boy, sound %d played without a position\n",
+                    seSelect);
+        }
+        seHandle = soundSeDefPlay(
+            seSelect, 0, boyGObj != 0 ? (float *)(GOBJ_SUB(boyGObj)->nodeMtx + 0x30) : 0, 1);
         return 0;
     }
     if (r < 0) {
@@ -3901,7 +3908,8 @@ static inline int debug_ListActGobj_ntscaug6jun26(DbgGobjEnt *list) /* derived n
 {
     void *g;
     int n = 0;
-    for (g = isysGObjGetExist_begin(); g != 0; g = isysGObjGetExist_next(g)) {
+    for (g = isysGObjGetExist_begin(); g != 0 && n < 10; /* PC port: at most the caller's ten lines */
+         g = isysGObjGetExist_next(g)) {
         int kind = ((GObj *)g)->kind;
         switch (kind) {
         case 1:
@@ -3928,7 +3936,8 @@ static inline int debug_ListActGobj(DbgGobjEnt *list) /* derived name */
     }
     void *g;
     int n = 0;
-    for (g = isysGObjGetExist_begin(); g != 0; g = isysGObjGetExist_next(g)) {
+    for (g = isysGObjGetExist_begin(); g != 0 && n < 10; /* PC port: at most the caller's ten lines */
+         g = isysGObjGetExist_next(g)) {
         int kind = ((GObj *)g)->kind;
         switch (kind) {
         case 1:
@@ -3971,7 +3980,9 @@ static int debug_SelectActGobj(int reset)
         actGobjSelect = 0;
     }
     r = debug_SelectCsvWindow("CHARACTER DEBUG INFO", 0xA, 0x32, 0xB, list, 8, 0, 1, n, &actGobjSelect);
-    if (actGobjSelect >= 0) {
+    /* PC port: a line the list holds this tick (the window keeps its cursor
+       unclamped while L2 is held, and the list shrinks at a stage switch) */
+    if (actGobjSelect >= 0 && actGobjSelect < n) {
         _ACTDebugPrint(list[actGobjSelect].obj);
     }
     return (r == -1) ? -1 : 0;
@@ -3989,7 +4000,9 @@ inline int debug_SelectPad2ControlGobj(int reset)
         pad2GobjSelect = 0;
     }
     r = debug_SelectCsvWindow("CHARACTER PAD2 CONTROL", 0xA, 0x32, 0xB, list, 8, 0, 1, n, &pad2GobjSelect);
-    if (r > 0) {
+    /* PC port: a line the list holds (none at a stage switch: the PS2 took
+       a stack word for the object) */
+    if (r > 0 && pad2GobjSelect >= 0 && pad2GobjSelect < n) {
         CurrentTargetGObjSub = list[pad2GobjSelect].obj;
         return 1;
     }
@@ -4177,7 +4190,14 @@ static int debug_CollisionTest(int reset)
     r = debug_SelectCsvWindow("Collision Test", 10, 50, 11, collisionMoveName, 4, 0, 1, 3,
                               &collisionTestRow);
     if (reset != 0) {
-        GetRootPosition(collisionRay.pt[0], boyGObj);
+        /* PC port: with no boy (a stage switch, the title's load) the ray
+           starts at the origin: the PS2 read low memory for a position */
+        memset(collisionRay.pt[0], 0, sizeof(collisionRay.pt[0]));
+        if (boyGObj != 0) {
+            GetRootPosition(collisionRay.pt[0], boyGObj);
+        } else {
+            fprintf(stderr, "debug: Collision Test: no boy, the ray starts at the origin\n");
+        }
         CopyVector(collisionRay.pt[1], collisionRay.pt[0]);
         collisionRay.radius = 0;
         collisionRay.pt[1][2] += 100.0f;
@@ -5070,4 +5090,11 @@ static const char *debug_MenuHelpJun26(int i)
     default:
         return 0;
     }
+}
+
+/* PC port: the debug menu is open (op.c's title countdown starts over
+   while it is, as on the Options pages) */
+int debug_MenuIsUp(void)
+{
+    return menuState != 0;
 }

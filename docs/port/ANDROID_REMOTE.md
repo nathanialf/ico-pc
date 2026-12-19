@@ -214,6 +214,18 @@ before the lift camera stick 0,128 (pushed 255,128, live, Invert x, Mirror off, 
 camera stick 128,128 (pushed 128,128, live, Invert none, Mirror off, read 5140); touch holds r2; finger 1 down at r2 (<x>,<y> px)
 ```
 
+**The debug camera tools.** While Free Camera or the Camera Editor is open with no second
+controller, the first player's pad reads as the second controller's
+([GAME_FEATURES.md](GAME_FEATURES.md#gameplay-options), "The debug camera tools' second
+controller"), the remote's pad scripts included: `stick r left 30` turns the free camera, `stick l
+up 30` moves it, `press down` and `press up` move the editor's cursor, `press triangle` leaves the
+editor, `press select` leaves Free Camera. An `idle` or a script ending between them does not
+disconnect the second controller. With fingers, the touch stick and the look pad are floating: a
+finger put down and held still pushes nothing, so use `drag` (`drag stick stick:0,-1 30 60`
+moves the camera forward, `drag look look:-1,0 30 60` turns it) or `finger ID move` after
+`finger ID down`. The `camera stick` in a result is the first controller's, which the game is
+given centred while a tool has the pad.
+
 `camera stick X,Y` are the right stick's bytes the game's camera turns by (Invert camera X / Y
 and Mirror applied), `pushed X,Y` the same stick before both (0 left or up, 255 right or down,
 128 the centre), then its source (`live`, `script` or `no frame`), the axes Invert turned and

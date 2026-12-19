@@ -1406,11 +1406,21 @@ inline void InitCameraEditor(void)
 
 /* PC port: port/input/input.h: the editor's claim on the second controller */
 void ico_input_debug_pad2_claim(void);
+static int cameraEditLoadStage(void);
 
 inline int debug_CameraEditor(void)
 {
     debug_font_flag = 1;
     if (curmenu == 0) {
+        /* PC port: the editor's two sets are filled from the stage's camera
+           set first (cameraEditLoadStage, the file's end): the retail game
+           has no caller of ConvertCameraSetBuffer, so the group list was
+           empty, Circle on it read no group and leaving reflected an empty
+           set into the stage's camera.  With nothing loaded the editor
+           does not open. */
+        if (!cameraEditLoadStage()) {
+            return -1;
+        }
         test_camedit();
     }
     wakeup_cameraedit();
@@ -1586,3 +1596,47 @@ inline void ConvertCameraSetBuffer(int n, CamGroup *item, char *groups)
 }
 
 inline void CameraEdit_Enter(void) {}
+
+/* PC port: camera-ico2.c: the stage's live camera set */
+CamGroup *CameraSetLiveGroups(int *count);
+
+/* PC port: the Camera Editor's sets (the original and the copy it edits)
+   from the stage's live camera set, as ConvertCameraSetBuffer fills them
+   from a set file: each group and its pins, in a pin block of its own from
+   the game's heap.  A block that cannot be had gives back all of them and
+   leaves both sets empty (the editor then does not open); logged either
+   way.  1 when the sets hold the stage's groups. */
+static int cameraEditLoadStage(void)
+{
+    int n;
+    int i;
+    int j;
+    int pins = 0;
+    CamGroup *g = CameraSetLiveGroups(&n);
+
+    if (g == 0 || n <= 0) {
+        fprintf(stderr, "camera editor: this stage has no camera groups; not opened\n");
+        return 0;
+    }
+    if (n > 100) {
+        fprintf(stderr, "camera editor: %d camera groups, the editor holds the first 100\n", n);
+        n = 100;
+    }
+    ConvertCameraSetBuffer(0, g, 0); /* the old blocks given back, both sets emptied */
+    for (i = 0; i < n; i++) {
+        if (CameraEdit_add_box(&g[i]) != i || CS_COUNT(cameraSetOrg) != i + 1) {
+            fprintf(stderr,
+                    "camera editor: no memory for group %d of %d (9200 bytes a group in each "
+                    "set); not opened\n",
+                    i, n);
+            ConvertCameraSetBuffer(0, g, 0);
+            return 0;
+        }
+        for (j = g[i].first; j < g[i].end; j++) {
+            CameraEdit_add_pin(i, (char *)&CAMGROUP_ITEMS(&g[i])[j]);
+            pins++;
+        }
+    }
+    fprintf(stderr, "camera editor: %d groups and %d pins from the stage's camera set\n", n, pins);
+    return 1;
+}

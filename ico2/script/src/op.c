@@ -100,6 +100,8 @@ void actTitleCamera2(GObj *volatile self)
 
 void actTitleReadTimeDemo0(GObj *volatile self);
 void actTitleShortCut(GObj *volatile self);
+/* PC port: ico2/common/src/debug.c: the debug menu is open */
+extern int debug_MenuIsUp(void);
 
 /* The timer countdown (tick) was a GNU nested function: it reads and writes
    the parent's `t`, now passed by pointer, and is inlined at both of
@@ -107,9 +109,12 @@ void actTitleShortCut(GObj *volatile self);
    is written out in case 0 and again in case 1. */
 static inline int tick(int *pt) /* derived name */
 {
+    /* PC port: the countdown also starts over while the debug menu is open,
+       as it does on the Options pages: the opening movie began under the
+       menu, and a tool then ran across the stage switch with no boy */
     if ((current_layout_id == PAL_JPNKORNTSCAUG6JUN26CN(12, 9) ||
          current_layout_id == PAL_JPNKORNTSCAUG6JUN26CN(13, 10)) &&
-        (ICO_JUN26 || lt_continue_selected == 0)) {
+        (ICO_JUN26 || lt_continue_selected == 0) && !debug_MenuIsUp()) {
         (*pt)--;
     } else {
         *pt = (60 - systemStatus[0] * 10) / systemStatus[1] * 10;

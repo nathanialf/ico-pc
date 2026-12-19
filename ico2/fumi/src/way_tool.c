@@ -137,6 +137,9 @@ WayMenuLine debugWayGroupSelect[64] = {
     {"55 ( -)  ", 0}, {"56 ( -)  ", 0}, {"57 ( -)  ", 0}, {"58 ( -)  ", 0}, {"59 ( -)  ", 0},
     {"60 ( -)  ", 0}, {"61 ( -)  ", 0}, {"62 ( -)  ", 0}, {"63 ( -)  ", 0}};
 
+static void way_group_label(int n, int count, int bridge);
+static int way_group_lines(int count);
+
 /* relabels the way-group selector: a helper between group_create and
    group_select, which inlines it at all three of its call sites */
 static inline void relabel_way_groups(void) /* derived name */
@@ -146,10 +149,11 @@ static inline void relabel_way_groups(void) /* derived name */
 
     for (i = 0; i < PAL_AUG6JUN26(94, 64); i++) {
         if (way_group[i].used == 1) {
-            sprintf(debugWayGroupSelect[n].s, "% 2d (% 2d) ", n, way_group[i].count);
-            if (way_group[i].bridge == 1) {
-                strcat(debugWayGroupSelect[n].s, "b");
-            }
+            /* PC port: the label is written into a buffer of the line's own
+               (way_group_label, the same text): the PS2 rewrote the string
+               literal in place, which is read-only on the host (Way Test's
+               group selector crashed there) */
+            way_group_label(n, way_group[i].count, way_group[i].bridge);
             n++;
         }
     }
@@ -186,8 +190,11 @@ static int group_select(void)
             way_group[current_select_gid].bridge = 0;
             relabel_way_groups();
         }
+        /* PC port: the window lists at most the table's 64 lines
+           (way_group_lines): a stage with more groups (the European disc
+           has room for 94) read past the table */
         r = debug_SelectCsvWindow("group + select", 0x12, 0x36, 0xB, debugWayGroupSelect, 8, 0, 1,
-                                  n_way_group, &wayGroupSel);
+                                  way_group_lines(n_way_group), &wayGroupSel);
         switch (r) {
         case 0:
             current_select_gid = wayGroupSel;
@@ -666,6 +673,11 @@ static void way_toolDL(GObj *self)
     }
     MatrixDrive_PopMatrix();
 
+    /* PC port: no boy (a stage switch, the title's load), no circle: the
+       PS2 read low memory for his position */
+    if (boyGObj == 0) {
+        return;
+    }
     GetRootPosition(&blink, boyGObj);
     GetRootProjectionPosOfGObj(pp.f, boyGObj);
     w = visible_waypoint_of_all(&pp);
@@ -768,4 +780,28 @@ inline void cursor_control(GObj *volatile self)
         }
         _ACTWait(1);
     }
+}
+
+/* PC port: port/game/debug_menu_live.c: line n's label in a buffer of the
+   port's (the table's labels are string literals, read-only on the host),
+   and the selector's line count, at most the table's 64 */
+char *ico_debug_way_label(int n, int count, int bridge);
+int ico_debug_way_lines(int count);
+
+/* PC port: line n of the way-group selector, "% 2d (% 2d) " and a "b" for a
+   bridge as relabel_way_groups wrote it, pointed at a buffer of the port's;
+   lines past the table's 64 are left out */
+static void way_group_label(int n, int count, int bridge)
+{
+    char *s = ico_debug_way_label(n, count, bridge);
+
+    if (s != 0 && n >= 0 && n < 64) {
+        debugWayGroupSelect[n].s = s;
+    }
+}
+
+/* PC port: the selector's line count, at most the table's 64 lines */
+static int way_group_lines(int count)
+{
+    return ico_debug_way_lines(count);
 }

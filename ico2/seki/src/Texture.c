@@ -901,7 +901,18 @@ static void tex_setTexReg_jun26(Tim2Picture *pic, TexData *t, int levels, int lv
     if (t->ext.animated != 0) {
         tfx = t->ext.file.texFnc;
     }
+#ifdef ICO_RD
+    /* PC port: the PATH1 packet opened through GifPacket.c, whose start
+       marks where the decoder reads the A+D pairs written below (the
+       macro's statements alone leave TEX1, TEST and TEX0 undecoded, and
+       the 2001 demo's menu sprites then sampled the texture bound before) */
+    extern void gif_StartPacketPriPath1(int pri); /* GifPacket.h, not included */
+
+    (void)c;
+    gif_StartPacketPriPath1(dl_GetPri());
+#else
     gifStartPacketPath1(c);
+#endif
 #ifdef ICO_RD
     /* the record's TEX1 and TEST, which the PS2 chains just before
        this packet by reference (tex_transRegister) */
