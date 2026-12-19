@@ -2193,7 +2193,8 @@ Hard's toughness, the toughness values offered, the disc's notes).
   changes and "From the next room" (neither suspends them). No cutscene look-around's note on the
   three 2001 discs is their own (`ui__variant_note`: it changes nothing there).
 - Debug menu is shown only while Developer mode is on and not on the June 2001 demo (`optShown`,
-  one log line there). Light sword colour is not shown on the North American disc and the two 2001
+  one log line there: the demo's own `debug.c` pages are the preview's in this tree; SELECT still
+  opens the menu there; the rows each disc's menu lists: GAME_FEATURES.md "Developer mode"). Light sword colour is not shown on the North American disc and the two 2001
   previews (no light sword: `ui__variant_shown`, `settings: no Light sword colour row on <disc
   id> (the game has no light sword)` once per disc). Cross calls
   `ico_variants_debug_menu_pressed`, which logs `variants: the Debug menu is opened from Options`,

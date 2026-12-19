@@ -21,6 +21,12 @@
  *            for a draw after it and ends at the anti-alias pass's FRAME
  *            write or the reduction's
  *   vu       gsb_MakeCommonMatrix's VU block and the frame camera
+ *   stage    Stage Setting's rows on every disc: the European family's
+ *            eleven; the 2001 discs' own six, a grey separator line the
+ *            cursor skips and UnLock Quit added from the other discs, drawn
+ *            as gsb_StageSettingRowLabel lists them; UnLock Quit's Circle
+ *            reads the lock file, loads the .ssb and writes the lock file,
+ *            Load Settings' reads the .ssb alone
  *   zscale   rd__gs_depth: 0xFFFFFF9B and 0xFFFFFFFF apart under PSMZ32, and
  *            Z 17 apart at 2^24 (the depth grows with Z)
  *   photo    photo mode's camera in the game's matrices
@@ -102,6 +108,7 @@
  *            references of the GS within 1 LSB
  */
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -219,12 +226,26 @@ void debug_StdPrintfDummy(const char *fmt, ...)
     (void)fmt;
 }
 
+/* the debug lines drawn while s_drawn.on (checkStageSettingRows): the text
+   and its colour */
+static struct {
+    int on;
+    int n;
+    char text[24][64];
+    unsigned int col[24];
+} s_drawn;
+
 void debug_PrintfDummy(int x, int y, unsigned int c, const char *fmt, ...)
 {
     (void)x;
     (void)y;
-    (void)c;
-    (void)fmt;
+    if (s_drawn.on && s_drawn.n < 24) {
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(s_drawn.text[s_drawn.n], sizeof(s_drawn.text[0]), fmt, ap);
+        va_end(ap);
+        s_drawn.col[s_drawn.n++] = c;
+    }
 }
 
 void debug_Printf(int x, int y, unsigned int c, const char *fmt, ...)
@@ -249,10 +270,18 @@ void ico_assert(const char *file, int line, const char *e)
     abort();
 }
 
+/* the host0: files the stage setting rows opened (checkStageSettingRows):
+   "<name> <mode>", one per open */
+static struct {
+    int n;
+    char line[8][80];
+} s_opened;
+
 int debugSceOpen(const char *name, int mode)
 {
-    (void)name;
-    (void)mode;
+    if (s_opened.n < 8) {
+        snprintf(s_opened.line[s_opened.n++], sizeof(s_opened.line[0]), "%s %x", name, mode);
+    }
     return -1;
 }
 
@@ -3176,8 +3205,172 @@ static void checkCameraWall(void)
     stage_no = stage;
 }
 
+/* one tick of Stage Setting with these pad bits: the lines it drew */
+static void stageSettingTick(int rep, int flags)
+{
+    pad[0].rep = rep;
+    pad[0].flags = flags;
+    pad[0].now = 0;
+    s_drawn.n = 0;
+    s_drawn.on = 1;
+    gsb_StageSetting();
+    s_drawn.on = 0;
+    pad[0].rep = pad[0].flags = 0;
+}
+
+/* the opens one row's Circle made: the row runs on the tick after */
+static int stageSettingRun(int flags, const char *const *want, int nWant, const char *slug,
+                           const char *row)
+{
+    int ok = 1;
+    s_opened.n = 0;
+    stageSettingTick(0, flags);
+    stageSettingTick(0, 0);
+    ok = s_opened.n == nWant;
+    for (int i = 0; ok && i < nWant; i++) {
+        ok = strcmp(s_opened.line[i], want[i]) == 0;
+    }
+    CHECK(ok, "stage setting %s: %s opened %d files (%s, ...), %d expected (%s, ...)", slug, row,
+          s_opened.n, s_opened.n > 0 ? s_opened.line[0] : "-", nWant, nWant > 0 ? want[0] : "-");
+    return ok;
+}
+
+/* Stage Setting's rows on every disc (gsb_StageSetting, GsBase.c's end):
+   the European family's eleven; the 2001 discs' own six, the separator line
+   (grey, the cursor skips it) and UnLock Quit added from the other discs;
+   gsb_StageSettingRowCount and gsb_StageSettingRowLabel give the same list
+   the menu draws; Circle on UnLock Quit reads the area's lock file, loads
+   the settings and writes the lock file; on the 2001 discs Up from UnLock
+   Quit lands on Save Settings, Up again on Load Settings, whose Circle
+   reads the .ssb alone.  Then Other Settings' 2001 rows. */
+static void checkStageSettingRows(void)
+{
+    static const char *const pal[11] = {"Light Tool",    "Shadow Tool",    "Fog Tool",
+                                        "Film Noise 1",  "Film Noise 2",   "Film Noise 3",
+                                        "Film Noise 4",  "Other Settings", "Load Settings",
+                                        "Save Settings", "UnLock Quit"};
+    static const char *const y2001[8] = {"Light Tool",
+                                         "Shadow Tool",
+                                         "Fog Tool",
+                                         "Other Settings",
+                                         "Load Settings",
+                                         "Save Settings",
+                                         "------ other discs ------",
+                                         "UnLock Quit"};
+    static const char *const unlock[3] = {"object/stagesetting/.lock 1",
+                                          "object/stagesetting/.ssb 1",
+                                          "object/stagesetting/.lock 602"};
+    static const char *const load[1] = {"object/stagesetting/.ssb 1"};
+    static const char *const order[7] = {"ntsc", "aug6", "jun26", "pal", "jpn", "kor", "cn"};
+    const int stage = stage_no;
+
+    stage_no = 0;
+    for (int k = 0; k < 7; k++) {
+        const char *slug = order[k];
+        ico_region_select(slug);
+        const int y01 = k < 3; /* the 2001 discs */
+        const char *const *want = y01 ? y2001 : pal;
+        const int n = y01 ? 8 : 11;
+        int added = -1;
+        const int own = gsb_StageSettingRowCount(&added);
+
+        CHECK(own == (y01 ? 6 : 11) && added == (y01 ? 1 : 0),
+              "stage setting %s: %d own rows, %d added", slug, own, added);
+        for (int i = 0; i < n; i++) {
+            const char *l = gsb_StageSettingRowLabel(i);
+            CHECK(l != NULL && strcmp(l, want[i]) == 0, "stage setting %s: row %d \"%s\", \"%s\"",
+                  slug, i, l ? l : "(null)", want[i]);
+        }
+        CHECK(gsb_StageSettingRowLabel(n) == NULL && gsb_StageSettingRowLabel(-1) == NULL,
+              "stage setting %s: no row past the list", slug);
+        /* the menu as drawn, the cursor on the first row */
+        stageSettingTick(0, 0);
+        CHECK(s_drawn.n == n, "stage setting %s: %d lines drawn, %d rows", slug, s_drawn.n, n);
+        for (int i = 0; i < n && i < s_drawn.n; i++) {
+            const unsigned int col = y01 && i == 6 ? 0x80808000u
+                                     : i == 0      ? 0xFF000000u
+                                                   : 0xFFFFFF00u;
+            CHECK(strcmp(s_drawn.text[i], want[i]) == 0 && s_drawn.col[i] == col,
+                  "stage setting %s: line %d \"%s\" %08x, \"%s\" %08x", slug, i, s_drawn.text[i],
+                  s_drawn.col[i], want[i], col);
+        }
+        /* Up wraps to the last row, UnLock Quit */
+        stageSettingTick(0x1000, 0);
+        CHECK(s_drawn.n == n && s_drawn.col[n - 1] == 0xFF000000u,
+              "stage setting %s: Up from the first row is on the last", slug);
+        stageSettingRun(0x20, unlock, 3, slug, "UnLock Quit");
+        if (y01) {
+            /* Up skips the separator: Save Settings, then Load Settings */
+            stageSettingTick(0x1000, 0);
+            CHECK(s_drawn.n == n && s_drawn.col[5] == 0xFF000000u && s_drawn.col[6] == 0x80808000u,
+                  "stage setting %s: Up from UnLock Quit is on Save Settings", slug);
+            stageSettingTick(0x1000, 0);
+            stageSettingRun(0x20, load, 1, slug, "Load Settings");
+            /* Down from Save Settings skips it too */
+            stageSettingTick(0x4000, 0);
+            stageSettingTick(0x4000, 0);
+            CHECK(s_drawn.n == n && s_drawn.col[7] == 0xFF000000u,
+                  "stage setting %s: Down from Save Settings is on UnLock Quit", slug);
+        }
+        /* back to the first row */
+        stageSettingTick(0x4000, 0);
+        CHECK(s_drawn.n == n && s_drawn.col[0] == 0xFF000000u,
+              "stage setting %s: Down from the last row wraps to the first", slug);
+        /* Cross leaves */
+        pad[0].flags = 0x40;
+        CHECK(gsb_StageSetting() == -1, "stage setting %s: Cross goes back", slug);
+        pad[0].flags = 0;
+    }
+
+    /* Other Settings on the USA disc: the 2001 builds' 17 rows, the last
+       three Motion Blur, AntiLevel0 and AntiLevel1; Triangle on AntiLevel0
+       puts back the 2001 default, 24 */
+    ico_region_select("ntsc");
+    for (int i = 0; i < 3; i++) {
+        stageSettingTick(0x4000, 0);
+    }
+    stageSettingTick(0, 0x20);
+    stageSettingTick(0, 0);
+    CHECK(s_drawn.n == 18 && strcmp(s_drawn.text[0], "StageSetting Tool") == 0,
+          "other settings ntsc: %d lines, the first \"%s\"", s_drawn.n, s_drawn.text[0]);
+    {
+        static const char *const tail[3] = {
+            " Motion Blur          : ", " AntiLevel0           : ", " AntiLevel1           : "};
+        for (int i = 0; i < 3 && s_drawn.n == 18; i++) {
+            CHECK(strncmp(s_drawn.text[15 + i], tail[i], strlen(tail[i])) == 0,
+                  "other settings ntsc: row %d \"%s\", \"%s...\"", 14 + i, s_drawn.text[15 + i],
+                  tail[i]);
+        }
+    }
+    GlobalStageSetting.antiLevel0 = 7;
+    for (int i = 0; i < 15; i++) {
+        stageSettingTick(0x4000, 0);
+    }
+    stageSettingTick(0, 0x10);
+    CHECK(GlobalStageSetting.antiLevel0 == 24,
+          "other settings ntsc: Triangle on AntiLevel0 gives %d, 24",
+          GlobalStageSetting.antiLevel0);
+    GlobalStageSetting.antiLevel0 = 0;
+    /* Cross back to the list (the tool's row back to the first), Up three
+       times to the list's first row, Cross out */
+    stageSettingTick(0, 0x40);
+    stageSettingTick(0, 0);
+    CHECK(s_drawn.n == 8 && s_drawn.col[3] == 0xFF000000u,
+          "other settings ntsc: Cross goes back to the list on Other Settings (%d lines)",
+          s_drawn.n);
+    for (int i = 0; i < 3; i++) {
+        stageSettingTick(0x1000, 0);
+    }
+    pad[0].flags = 0x40;
+    gsb_StageSetting();
+    pad[0].flags = 0;
+    ico_region_select("pal");
+    stage_no = stage;
+}
+
 static void recordingChecks(void)
 {
+    checkStageSettingRows();
     checkBgTiming();
     checkKeep();
     checkParity();

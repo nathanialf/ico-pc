@@ -1576,8 +1576,10 @@ Ico about freely:
   Switches achievements off. A save state made with Developer mode on and
   loaded with it off also switches them off until you restart the game, and
   some of the menu's settings stay as the state had them until then. The June
-  2001 magazine demo has no Debug menu row: the demo's debug menu is not right for it (it is the August 2001
-  preview's).
+  2001 magazine demo has no Debug menu row: some of the demo's own debug pages
+  are not in the port (its Debug Mode page and some of its lists are the
+  August 2001 preview's). Select in play still opens the menu there. What
+  is in the menu: [The debug menu](#the-debug-menu).
 - **Free movement** is Off or On. On, pressing L2 (Z on the keyboard) hands
   Ico to the sticks, as the people who built the game moved him about to test
   it: the left stick moves him over the ground, the right stick moves him up
@@ -1586,6 +1588,118 @@ Ico about freely:
   it is On. While it is On, **Invert camera up/down** is set aside, so
   pushing the right stick up always moves him up. It works on every disc,
   and only while Developer mode is On.
+
+### The debug menu
+
+Turn on Developer mode, then choose **Options > Developer > Debug menu**, or
+press **Select** while you play (on a touch screen, the Select button at the
+top in the middle). The menu shows **DEBUG MENU**, the disc's build date and
+the makers' list of fixed bugs. **Up** and **Down** move the cursor (the
+highlighted row is red, which can be hard to read on a bright or red
+picture), **Circle** opens a row, and **Cross** goes back one step
+(press it again, or Select, to close the menu). These buttons are the same on
+every disc. The game keeps running under the menu and keeps reading the
+controller, so the D-pad and Cross also move and act for Ico while you use
+it. Files the tools write go in the `dev` folder of your
+[user folder](PORTABLE_MODE.md#where-your-saves-are).
+
+Every disc lists its own rows first, in the order its PS2 build had them.
+Where another disc's build had a row this disc's did not, and that row works
+on this disc, it comes after a line that reads `------ other discs ------`;
+the cursor steps over the line.
+
+- European, Japanese, Korean and Asian discs: 27 rows, all their own.
+- North American disc and August 2001 preview: 26 rows, all their own. Hint
+  Start is not there: those discs have no hints.
+- June 2001 demo: its own 25 rows, the line, then Tsuresari Time Zero from
+  the other discs.
+
+The rows, from the game's code. Only the Debug menu itself, Stage Setting,
+the Fog Tool and Save and Load Settings have been tried on the port; the
+others have not been tried yet.
+
+- **Debug Mode**: a page of the makers' switches (the frame step, the debug
+  text, collision and character displays, enemy behaviour and more). Left
+  and Right change the highlighted one; Triangle saves them all to a file in
+  the dev folder.
+- **Free Camera**: the makers' free camera.
+- **Stage Select**: a list of the disc's areas; Circle takes you to the one
+  you pick.
+- **Target Object**: a list of the things in the area, to pick one for the
+  other tools.
+- **Stage Setting**: the tools for each area's light, shadows, fog and
+  picture (below).
+- **Way Test**: the editor for the paths characters follow (make, pick,
+  delete and insert points, play a path, quick save and load, save as text).
+- **Camera Editor**: the makers' camera editor.
+- **Motion Viewer**: plays the characters' animations.
+- **Effect Tool**: the makers' tool for the effects.
+- **TextureList**: a list of the textures in memory.
+- **Snap Shot**: saves a picture of the screen in the dev folder's
+  `screenshots` folder, at the size Debug Mode's SnapSize sets (None saves
+  nothing).
+- **Memory Card**: the makers' memory card menu (load, save and more). It
+  works on the game's memory card, so a wrong choice can overwrite a save.
+- **STAFF ROLL TEST**: starts the closing credits.
+- **ADPCM TEST**: a list of the disc's voice and music streams; Circle plays
+  one.
+- **SE TEST**: a list of the game's sound effects; Circle plays one at Ico,
+  and leaving the list stops them.
+- **REVERB TEST**: Up and Down set the sound's echo, 0 to 100 %.
+- **Game Over** and **Ending Demo**: in the discs' builds these only close
+  the menu.
+- **BackStage Test**: runs what happens away from Ico as if a very long time
+  had passed.
+- **LoadINFO**: how much of each kind of file the game has loaded, for all
+  areas and for this one; Triangle marks the current amounts.
+- **Chara Info**: a list of the characters in the area; the one you pick
+  shows its state.
+- **Pad2 Control**: picks a character for the second controller to move.
+- **DispBox** and **DispBall**: a box or a ball drawn at Ico, whose place and
+  size the rows change.
+- **Collision Test**: a line from Ico and what it hits; the sticks move it.
+- **Hint Start** (European, Japanese, Korean and Asian discs): the hint
+  Yorda is waiting to give starts now.
+- **Tsuresari Time Zero**: when Ico has left Yorda behind, the wait before
+  the Shadows come for her ends at once.
+
+**Stage Setting** holds the tools the people who built the game had for setting
+up each area's light, shadows and fog. Every disc lists its own rows first:
+
+- European, Japanese, Korean and Asian discs: 11 rows, all their own: Light
+  Tool, Shadow Tool, Fog Tool, Film Noise 1 to 4, Other Settings, Load
+  Settings, Save Settings and UnLock Quit.
+- North American disc, August 2001 preview and June 2001 demo: their own 6
+  (Light Tool, Shadow Tool, Fog Tool, Other Settings, Load Settings and Save
+  Settings), the line, then UnLock Quit from the other discs. Film Noise 1 to
+  4 are not there: they set up the Film effect you get after finishing the
+  game, which those discs do not have.
+
+To open it, press Down to Stage Setting and press Circle; Fog Tool is the
+third row, open it with Circle too. In every tool, Up and Down choose a row,
+Right and Left change its value (hold to keep changing it), and Cross goes
+back one step. The picture changes as you change a value, and your changes
+last until the next area loads.
+
+- **Light Tool** and **Shadow Tool**: the area's lights and shadows.
+- **Fog Tool**: Fog On/Off; Fog Color R, G and B, the fog's colour; Fog
+  Color A, how thick the fog is at its thickest; Fog Offset A, a light veil
+  of the fog's colour over the whole picture; Fog Near and Fog Far, where the
+  fog starts and where it is at its thickest; and Fog Strength, how strong
+  the fog is overall. The fog shows only while Options > Effects > Fog is on.
+- **Film Noise 1 to 4**: the four looks of the Film effect: tint, grain,
+  motion blur and softening.
+- **Other Settings**: the area's tint, zoom, texture filtering, picture
+  effects, depth of field, motion blur and softening (21 rows on the
+  European, Japanese, Korean and Asian discs, which add the hand camera's
+  limits, the cutscene zoom and the film grain's size; 17 on the 2001
+  discs).
+- **Save Settings** keeps the area's settings in a file in the dev folder
+  (`dev/object/stagesetting/`, one file for each area), and **Load
+  Settings** puts them back; the game itself never reads that file.
+- **UnLock Quit**: loads the area's saved settings and marks the area as
+  free for anyone to edit (the makers shared their settings files). Not
+  tried yet.
 
 ## The pause menu's journey panel
 

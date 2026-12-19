@@ -30,6 +30,11 @@
  *     the menu opened through that opener (as Options > Extras > Game
  *     variants > Debug menu does) is up on each of the next three ticks with
  *     no pad, its title and bug list drawn, and nothing drew while closed;
+ *   - the rows on every disc: the European family's 27; the USA disc's and
+ *     the August 2001 preview's own 26 (Tsuresari Time Zero after Collision
+ *     Test, no Hint Start); the June 2001 demo's own 25, a separator line the
+ *     cursor skips and Tsuresari Time Zero added from the other discs; Up
+ *     from the first row then Circle runs Tsuresari Time Zero on each;
  *   - nothing reached the decoder as an undecoded register.
  * Then on a Vulkan device (exit 77 without one): a printed glyph changes
  * SCENE where its points fall, and debug_SnapShot writes a PNG under
@@ -45,6 +50,7 @@
 #include "vk/rhi_vk.h"
 #include "GifHost.h"
 #include <sifdev.h>
+#include "../../core/region.h" /* ico_region_select */
 
 static int failures;
 
@@ -67,6 +73,8 @@ void debug_FlushFont(void);
 void debug_Menu(void);
 void debug_Menu_off(void);
 void debug_MenuOpen(void);
+int debug_MenuRowCount(void);
+const char *debug_MenuRowLabel(int row);
 extern int debug_one_hit_only, debug_ignore_dodge, debug_enemy_battle_type,
     debug_ignore_demo_camera, debug_hand_camera, debugBackGroundDisableFlag,
     debug_chain_cycle_speed, debug_chain_slow_speed;
@@ -244,7 +252,6 @@ UNUSED_FN(MotionViewer)
 UNUSED_FN(SgGetSlotStatus)
 UNUSED_FN(_ACTDebugPrint)
 UNUSED_FN(_AddVector)
-UNUSED_FN(backStageDebugTimeZero)
 UNUSED_FN(backStageProcessInStage)
 UNUSED_FN(brainCheckView)
 UNUSED_FN(brainGetLevel)
@@ -291,6 +298,23 @@ UNUSED_FN(staffRollStart)
 UNUSED_FN(stgmgrForceSwitch)
 UNUSED_FN(stgmgrForceSwitchWithFade)
 UNUSED_FN(tex_ListTool)
+
+/* Tsuresari Time Zero's call (backStage.c): counted */
+static int s_timeZero;
+
+void backStageDebugTimeZero(void)
+{
+    s_timeZero++;
+}
+
+/* GsBase.c: Stage Setting's rows, for the Debug menu's log line */
+int gsb_StageSettingRowCount(int *added)
+{
+    if (added != NULL) {
+        *added = 0;
+    }
+    return 11;
+}
 
 /* called by debug_VariableInit */
 void ChangeFieldCollisionDebugMode(int on)
@@ -586,6 +610,94 @@ static void checkMenu(void)
     }
 }
 
+/* one Debug menu tick with these pad bits */
+static void menuTick(int rep, int flags)
+{
+    pad[0].rep = rep;
+    pad[0].flags = flags;
+    pad[0].now = 0;
+    debug_Menu();
+    endFrame();
+    pad[0].rep = pad[0].flags = 0;
+}
+
+/* The Debug menu's rows on every disc (debug_MenuRowCount, debug_MenuRowLabel,
+   debug.c's end): the European family's 27; the USA disc's and the August
+   2001 preview's own 26 (Collision Test then Tsuresari Time Zero, no Hint
+   Start); the June 2001 demo's own 25, a separator line and Tsuresari Time
+   Zero added from the other discs.  On each disc Up from the first row and
+   Circle runs Tsuresari Time Zero (once, and the menu closes as its row
+   says); on the demo Up from it skips the separator to Collision Test and
+   Down from there back onto it. */
+static void checkMenuRows(void)
+{
+    static const char *const shared[25] = {
+        "Debug Mode",  "Free Camera",   "Stage Select",    "Target Object",  "Stage Setting",
+        "Way Test",    "Camera Editor", "Motion Viewer",   "Effect Tool",    "TextureList",
+        "Snap Shot",   "Memory Card",   "STAFF ROLL TEST", "ADPCM TEST",     "SE TEST",
+        "REVERB TEST", "Game Over",     "Ending Demo",     "BackStage Test", "LoadINFO",
+        "Chara Info",  "Pad2 Control",  "DispBox",         "DispBall",       "Collision Test"};
+
+    static const struct {
+        const char *slug;
+        int n;
+        const char *tail[2];
+    } disc[7] = {{"pal", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"jpn", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"kor", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"cn", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"ntsc", 26, {"Tsuresari Time Zero", NULL}},
+                 {"aug6", 26, {"Tsuresari Time Zero", NULL}},
+                 {"jun26", 27, {"------ other discs ------", "Tsuresari Time Zero"}}};
+
+    const int dev = s_dev;
+
+    s_dev = 1;
+    for (int d = 0; d < 7; d++) {
+        const char *slug = disc[d].slug;
+        ico_region_select(slug);
+        CHECK(debug_MenuRowCount() == disc[d].n, "debug menu %s: %d rows, %d expected", slug,
+              debug_MenuRowCount(), disc[d].n);
+        for (int i = 0; i < disc[d].n; i++) {
+            const char *want = i < 25 ? shared[i] : disc[d].tail[i - 25];
+            const char *got = debug_MenuRowLabel(i);
+            CHECK(got != NULL && want != NULL && strcmp(got, want) == 0,
+                  "debug menu %s: row %d \"%s\", \"%s\"", slug, i, got ? got : "(null)",
+                  want ? want : "(null)");
+        }
+        CHECK(debug_MenuRowLabel(disc[d].n) == NULL && debug_MenuRowLabel(-1) == NULL,
+              "debug menu %s: no row past the list", slug);
+        /* Up from the first row, Circle: Tsuresari Time Zero runs and closes it */
+        debug_Menu_off();
+        debug_MenuOpen();
+        s_timeZero = 0;
+        menuTick(0x1000, 0);
+        menuTick(0, 0x20);
+        menuTick(0, 0);
+        CHECK(
+            s_timeZero == 1 && debugBackGroundDisableFlag == 0,
+            "debug menu %s: the last row ran Tsuresari Time Zero %d times and closed the menu (%d)",
+            slug, s_timeZero, debugBackGroundDisableFlag);
+        if (strcmp(slug, "jun26") == 0) {
+            /* Up from Tsuresari Time Zero skips the separator; Down comes back */
+            debug_MenuOpen();
+            s_timeZero = 0;
+            menuTick(0x1000, 0);
+            menuTick(0x1000, 0);
+            menuTick(0x4000, 0);
+            menuTick(0, 0x20);
+            menuTick(0, 0);
+            CHECK(s_timeZero == 1,
+                  "debug menu jun26: Up, Up, Down, Circle ran Tsuresari Time Zero %d times",
+                  s_timeZero);
+        }
+        debug_Menu_off();
+        debugBackGroundDisableFlag = 0;
+    }
+    ico_region_select("pal");
+    s_dev = dev;
+}
+
 /* the game variants' way in: the bind and the menu opened through it */
 static void checkMenuOpen(void)
 {
@@ -875,6 +987,7 @@ int main(int argc, char **argv)
     checkFontWindow();
     checkOptionFile(root);
     checkMenuOpen();
+    checkMenuRows();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded register writes", gif_HostUndecodedTotal());
     rd_shutdown();
     if (failures) {

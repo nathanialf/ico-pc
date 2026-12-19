@@ -55,6 +55,12 @@ void gsb_SetMotionBlur(void);
 void gsb_SetVSMatrix(int w, int h, float d);
 void gsb_UpdateGSSystem(int keep);
 int gsb_StageSetting(void);
+/* PC port: Stage Setting's rows on this disc: its own (11 on the European
+   family, 6 on the 2001 discs), in *added the rows added there from the
+   other discs after a separator line, and each row's label (NULL past the
+   last) */
+int gsb_StageSettingRowCount(int *added);
+const char *gsb_StageSettingRowLabel(int row);
 /* PC port (photo mode): the camera saved and put back, and the
    distance of the last full-screen gsb_SetVSMatrix (GsBase.c lists what the
    save holds) */

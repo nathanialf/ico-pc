@@ -4299,6 +4299,12 @@ static inline void debug_MenuHelp(void) /* derived name */
     }
 }
 
+/* PC port: the Debug menu's rows on the 2001 discs and the open's log line
+   (the file's end) */
+static int debug_MenuWindow2001(int *psel);
+static const DbgMenuItem *debug_MenuItem(int row);
+static void debug_MenuRowsLog(void);
+
 void debug_Menu(void)
 {
     int state;
@@ -4311,14 +4317,22 @@ void debug_Menu(void)
                 debugBackGroundDisableFlag = 1;
                 menuState = 1;
                 menuSelect = 0;
+                debug_MenuRowsLog(); /* PC port: the rows this disc shows */
                 return;
             }
         }
     }
     state = menuState;
     if (state == 1) {
-        r = debug_SelectCsvWindow("DEBUG MENU", 0xA, 0x32, 0xB, debugMenu, 0xC, 0, 1, PAL_NTSC_AUG6JUN26(0x1B, 0x1A, 26),
-                                  &menuSelect);
+        /* PC port: the 2001 discs' own rows (the one table here is the
+           European disc's), then the rows added from the other discs
+           (debug_MenuWindow2001, the file's end) */
+        if (ICO_NTSCAUG6JUN26) {
+            r = debug_MenuWindow2001(&menuSelect);
+        } else {
+            r = debug_SelectCsvWindow("DEBUG MENU", 0xA, 0x32, 0xB, debugMenu, 0xC, 0, 1, 0x1B,
+                                      &menuSelect);
+        }
         switch (r) {
         case 0:
             break;
@@ -4334,7 +4348,7 @@ void debug_Menu(void)
         debug_MenuHelp();
         debug_MenuBlink();
     } else if (state == 2) {
-        fn = debugMenu[menuSelect].fn;
+        fn = debug_MenuItem(menuSelect)->fn; /* PC port: debugMenu[menuSelect] on the European disc */
         if (fn == 0) {
             menuState = 0;
             debugBackGroundDisableFlag = 0;
@@ -4344,7 +4358,7 @@ void debug_Menu(void)
             if (r == -1) {
                 menuState = 1;
             } else if (r != 0) {
-                if (debugMenu[menuSelect].stay == 0) {
+                if (debug_MenuItem(menuSelect)->stay == 0) {
                     menuState = 1;
                 } else {
                     menuState = 0;
@@ -4369,6 +4383,7 @@ void debug_MenuOpen(void)
         debugBackGroundDisableFlag = 1;
         menuState = 1;
         menuSelect = 0;
+        debug_MenuRowsLog();
     }
 }
 
@@ -4582,3 +4597,157 @@ int debug_hair_bend_angle = 0; /* derived name */
 int debug_hair_collision = 0; /* derived name */
 
 int debug_no_breast_hang = 0; /* derived name */
+
+/* PC port: the Debug menu on the 2001 discs (the USA disc, the August 2001
+   preview, the June 2001 demo).  debugMenu above is the European disc's 27
+   rows; each 2001 build had its own table (upstream's debug.c: 26 rows on
+   the USA disc and the preview, Debug Mode to Collision Test then Tsuresari
+   Time Zero; 25 on the demo, Debug Mode to Collision Test).  Those discs
+   show their own rows first in that order, then a separator line the
+   cursor skips, then the rows added from the other discs, each one whose
+   code and data work on that disc (docs/OPTIONS.md "Debug menu"):
+   - the June 2001 demo: Tsuresari Time Zero (backStageDebugTimeZero clears
+     kidnapTime, which the demo's own backStageProcessMain_jun26 counts down).
+   - not added anywhere: Hint Start, whose IsTopHint finds the hint objects
+     of the final builds (kind 61 with a HintInfo record); the 2001 builds
+     make no such object (CreateKyomiGObj's 2001 arms) and their kind 61 is
+     another object.
+   The debug menu runs only in developer mode (main.c), so the added rows
+   are there whenever it is open.  No state of its own: the cursor is
+   debug_Menu's menuSelect, the labels are built on the stack each tick. */
+
+/* the rows every disc shares: debugMenu[0 .. 24], Debug Mode to Collision
+   Test */
+#define DEBUG_MENU_SHARED 25
+/* debugMenu's Tsuresari Time Zero row */
+#define DEBUG_MENU_TSURESARI 26
+/* the line between a disc's own rows and the added ones */
+#define DEBUG_MENU_SEPARATOR "------ other discs ------"
+
+/* rows this disc's own table had after the shared 25 (the USA disc and the
+   preview: Tsuresari Time Zero) */
+static int debug_MenuOwnTail2001(void)
+{
+    return ICO_JUN26 ? 0 : 1;
+}
+
+/* rows added from the other discs (the demo: Tsuresari Time Zero) */
+static int debug_MenuAdded2001(void)
+{
+    return ICO_JUN26 ? 1 : 0;
+}
+
+/* a row of the 2001 list as a debugMenu index, -1 for the separator */
+static int debug_MenuIndex2001(int row)
+{
+    const int own = DEBUG_MENU_SHARED + debug_MenuOwnTail2001();
+
+    if (row < DEBUG_MENU_SHARED) {
+        return row;
+    }
+    if (row < own) {
+        return DEBUG_MENU_TSURESARI;
+    }
+    if (row == own) {
+        return -1;
+    }
+    return DEBUG_MENU_TSURESARI;
+}
+
+/* the rows the Debug menu lists on this disc */
+int debug_MenuRowCount(void)
+{
+    if (!ICO_NTSCAUG6JUN26) {
+        return 0x1B;
+    }
+    return DEBUG_MENU_SHARED + debug_MenuOwnTail2001() +
+           (debug_MenuAdded2001() > 0 ? 1 + debug_MenuAdded2001() : 0);
+}
+
+/* row's label on this disc: the separator's line, NULL past the last row */
+const char *debug_MenuRowLabel(int row)
+{
+    int i;
+
+    if (row < 0 || row >= debug_MenuRowCount()) {
+        return NULL;
+    }
+    if (!ICO_NTSCAUG6JUN26) {
+        return debugMenu[row].label;
+    }
+    i = debug_MenuIndex2001(row);
+    return i < 0 ? DEBUG_MENU_SEPARATOR : debugMenu[i].label;
+}
+
+/* the entry row runs (never the separator: the window keeps the cursor off
+   it) */
+static const DbgMenuItem *debug_MenuItem(int row)
+{
+    int i = row;
+
+    if (ICO_NTSCAUG6JUN26) {
+        i = debug_MenuIndex2001(row);
+        if (i < 0) {
+            i = DEBUG_MENU_TSURESARI;
+        }
+    }
+    return &debugMenu[i];
+}
+
+/* a row's colour off the cursor: the window's white, the separator grey */
+static int debug_MenuColor2001(int row)
+{
+    return debug_MenuIndex2001(row) < 0 ? (int)0x80808000u : (int)0xFFFFFF00u;
+}
+
+/* debug_SelectCsvWindow's window over this disc's labels (a char * table: PS2 stride
+   4, deref 1); a step onto the separator goes one row further, as the
+   window takes the step itself */
+static int debug_MenuWindow2001(int *psel)
+{
+    const char *labels[32];
+    const int n = debug_MenuRowCount();
+    const int sep = debug_MenuAdded2001() > 0 ? DEBUG_MENU_SHARED + debug_MenuOwnTail2001() : -1;
+    int i;
+    int r;
+
+    for (i = 0; i < n; i++) {
+        labels[i] = debug_MenuRowLabel(i);
+    }
+    if (sep >= 0 && (pad[0].now & 2) == 0) {
+        const int down = (pad[0].rep & 0x4000) != 0;
+        const int up = (pad[0].rep & 0x1000) != 0;
+        if (down && !up && *psel + 1 == sep) {
+            *psel = sep;
+        } else if (up && !down && *psel - 1 == sep) {
+            *psel = sep;
+        }
+    }
+    r = csvWindowHost("DEBUG MENU", 0xA, 0x32, 0xB, (const char *)labels, 4, 0, 1, n, psel,
+                      csvGetHost, debug_MenuColor2001);
+    if (*psel == sep) {
+        /* not a row: CIRCLE there opens nothing */
+        *psel = sep + 1;
+        if (r == 1) {
+            r = 0;
+        }
+    }
+    return r;
+}
+
+/* one line each time the menu opens: the rows this disc lists, its own and
+   those added from the other discs, here and in Stage Setting */
+static void debug_MenuRowsLog(void)
+{
+    int ssAdded = 0;
+    const int ssOwn = gsb_StageSettingRowCount(&ssAdded);
+    const int n = debug_MenuRowCount();
+    const int added = ICO_NTSCAUG6JUN26 ? debug_MenuAdded2001() : 0;
+
+    fprintf(stderr,
+            "debug: Debug menu opened: %d rows (%d this disc's own, %d added from the other "
+            "discs%s); Stage Setting: %d own, %d added%s\n",
+            added > 0 ? n - 1 : n, (added > 0 ? n - 1 : n) - added, added,
+            added > 0 ? ": Tsuresari Time Zero" : "", ssOwn, ssAdded,
+            ssAdded > 0 ? ": UnLock Quit" : "");
+}
