@@ -41,3 +41,5 @@
 - A second controller unplugged and plugged back in during play is read again.
 - On a Linux handheld whose system has no desktop, the game starts by itself over the whole screen at the screen's own size. Before, the first start failed there until the settings file was edited by hand (reported on a handheld with a 640 by 480 screen; not yet tried on one with this version).
 - When OpenGL ES cannot be used because the graphics driver lacks the depth range addition, the message says so and points to Vulkan.
+- On a computer that draws without a graphics chip (some Chromebooks), movies no longer play in slow motion with broken sound: the movie keeps its speed and sound and shows as many of its pictures as the computer can draw. Not yet tried on a Chromebook.
+- Small handhelds with a Mali graphics chip whose driver made the game take its slowest drawing path (reported on an RK3326 handheld with Mali-G31 at 8 to 10 pictures a second) now draw the way phones do. How much faster that is there has not been measured yet.
