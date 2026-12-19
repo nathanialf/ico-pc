@@ -448,7 +448,7 @@ the four Hair rows and the last three (GAME CLEAR COUNT, GIRL PAD CONTROL, NO BR
 August 2001 preview's 67 are the USA list without ONE HIT ONLY and IGNORE DODGE; the June 2001
 demo's 62 are the August list without IgnoreDemoCamera, DebugFont3, CollisionOldProc, Fly Limit
 Info, GIRL DETOUR and LWSKYOMI LOOKONLY, with DebugZoom (`debug_zoom_per`, 50 to 300) after
-SnapForm. On the three 2001 builds SnapSize goes 0 to 3 (the first four Japanese names), on the
+Jimaku Test. On the three 2001 builds SnapSize goes 0 to 3 (the first four Japanese names), on the
 demo Scissoring 0 to 2 (AllOff, CarryZOnly, AllOn). The merge had paged through the Japanese
 table's first 69, 67 and 67 records there. `debug_ModeRow` (the file's end) maps each disc's rows
 onto the two tables: its own in its order, then on the six discs without DebugZoom a grey `------

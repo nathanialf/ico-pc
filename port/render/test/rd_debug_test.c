@@ -762,7 +762,7 @@ static const char *const kModeJpn[76] = {
 /* a disc's own Debug Mode list, as its program's table has it: the
    Japanese list without the rows named in gone, the European disc's
    SnapShotView for SnapShotNum, the June 2001 demo's DebugZoom after
-   SnapForm; returns the count */
+   Jimaku Test; returns the count */
 static int modeOwnList(const char *slug, const char **out)
 {
     static const char *const ntscGone[] = {" HairTightLevel     ", " HairGravityLevel   ",
@@ -803,7 +803,7 @@ static int modeOwnList(const char *slug, const char **out)
             name = " SnapShotView       ";
         }
         out[n++] = name;
-        if (isJun && strcmp(name, " SnapForm           ") == 0) {
+        if (isJun && strcmp(name, " Jimaku Test        ") == 0) {
             out[n++] = MODE_ZOOM;
         }
     }

@@ -3815,13 +3815,13 @@ inline int debugCdvdLoadInfoSegDisp(void)
     if (loadInfoPage != 0) {
         strcpy(title, "CD LOAD INFO STAGE");
     }
-    /* PC port: the June 2001 demo's 25 rows (its initFunc's) */
-    r = debug_SelectCsvWindowVal(title, 80, 70, 10, ICO_JUN26 ? 25 : 26, &loadInfoSelect,
+    r = debug_SelectCsvWindowVal(title, 80, 70, 10, ICO_JUN26 ? 25 : 26, /* PC port: the demo's 25 */
+                                 &loadInfoSelect,
                                  (int (*)(int, int))debugCdvdLoadInfoSegDispFunc, loadInfoPage);
     if (pad[0].flags & 0x10) {
         int i;
         int *p = (int *)((char *)loadInfoSeg + loadInfoPage * 0xD0);
-        for (i = 25; i >= 0; i--) {
+        for (i = ICO_JUN26 ? 24 : 25; i >= 0; i--) {
             p[1] = p[0];
             p += 2;
         }
@@ -4306,8 +4306,7 @@ static inline void debug_MenuHelp(void) /* derived name */
     x = 0xF0;
     y = 0x50;
     i = 0;
-    /* PC port: the demo's lines and its column height (201) */
-    while ((line = ICO_JUN26 ? debug_MenuHelpJun26(i) : debugMenuHelp[i]) != 0) {
+    while ((line = ICO_JUN26 ? debug_MenuHelpJun26(i) : debugMenuHelp[i]) != 0) { /* PC port: the demo's */
         debug_PrintfDummy(x, y, 0x80808080u, "%s", line);
         y += 10;
         if (y >= (ICO_JUN26 ? 201 : 301)) {
@@ -4785,7 +4784,7 @@ static void debug_MenuRowsLog(void)
    CONTROL, NO BREAST HANG); the August 2001 preview's 67, the USA list
    without ONE HIT ONLY and IGNORE DODGE; the June 2001 demo's 62, the August
    list without IgnoreDemoCamera, DebugFont3, CollisionOldProc, Fly Limit
-   Info, GIRL DETOUR and LWSKYOMI LOOKONLY and with DebugZoom after SnapForm.
+   Info, GIRL DETOUR and LWSKYOMI LOOKONLY and with DebugZoom after Jimaku Test.
    On the three 2001 builds SnapSize steps through four sizes (0 to 3, the
    first four Japanese names), and on the June demo Scissoring through three
    (AllOff, CarryZOnly, AllOn).

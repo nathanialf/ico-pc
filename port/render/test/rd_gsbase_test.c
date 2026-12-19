@@ -3294,14 +3294,18 @@ static void checkStageSettingRows(void)
                   "stage setting %s: line %d \"%s\" %08x, \"%s\" %08x", slug, i, s_drawn.text[i],
                   s_drawn.col[i], want[i], col);
         }
-        /* Up wraps to the last row, UnLock Quit */
+        /* Up wraps to the last row, UnLock Quit (as the disc's own code
+           wraps: gsb_StageSetting draws the rows before it reads the pad,
+           so a move shows on the tick after) */
         stageSettingTick(0x1000, 0);
+        stageSettingTick(0, 0);
         CHECK(s_drawn.n == n && s_drawn.col[n - 1] == 0xFF000000u,
               "stage setting %s: Up from the first row is on the last", slug);
         stageSettingRun(0x20, unlock, 3, slug, "UnLock Quit");
         if (y01) {
             /* Up skips the separator: Save Settings, then Load Settings */
             stageSettingTick(0x1000, 0);
+            stageSettingTick(0, 0);
             CHECK(s_drawn.n == n && s_drawn.col[5] == 0xFF000000u && s_drawn.col[6] == 0x80808000u,
                   "stage setting %s: Up from UnLock Quit is on Save Settings", slug);
             stageSettingTick(0x1000, 0);
@@ -3309,11 +3313,13 @@ static void checkStageSettingRows(void)
             /* Down from Save Settings skips it too */
             stageSettingTick(0x4000, 0);
             stageSettingTick(0x4000, 0);
+            stageSettingTick(0, 0);
             CHECK(s_drawn.n == n && s_drawn.col[7] == 0xFF000000u,
                   "stage setting %s: Down from Save Settings is on UnLock Quit", slug);
         }
         /* back to the first row */
         stageSettingTick(0x4000, 0);
+        stageSettingTick(0, 0);
         CHECK(s_drawn.n == n && s_drawn.col[0] == 0xFF000000u,
               "stage setting %s: Down from the last row wraps to the first", slug);
         /* Cross leaves */
