@@ -1236,9 +1236,7 @@ speed and its sound, and the picture came at 8 to 10 pictures a second with the
 default effects: the graphics chip was busy 150 to 230 thousandths of a second
 with each picture, over a third of it the Effects page's motion blur, screen
 softening and fog (the first two cost the same in every room). Turning the
-effects off in Options gave that player a steady 10 pictures a second. The game now draws through its lighter drawing
-code on such a chip, as it does on phones; how much that gives there has not
-been measured yet. If you play on one, please send the log
+effects off in Options gave that player a steady 10 pictures a second. If you play on one, please send the log
 (`logs/ico-pc.log`): its lines starting with `window: perf ranked` say where
 the time goes.
 
