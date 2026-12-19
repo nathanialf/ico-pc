@@ -3908,9 +3908,8 @@ static inline int debug_ListActGobj_ntscaug6jun26(DbgGobjEnt *list) /* derived n
 {
     void *g;
     int n = 0;
-    /* PC port: at most the caller's ten lines (more matching objects wrote
-       past its list) */
-    for (g = isysGObjGetExist_begin(); g != 0 && n < 10; g = isysGObjGetExist_next(g)) {
+    for (g = isysGObjGetExist_begin(); g != 0 && n < 10; /* PC port: at most the caller's ten lines */
+         g = isysGObjGetExist_next(g)) {
         int kind = ((GObj *)g)->kind;
         switch (kind) {
         case 1:
@@ -3937,9 +3936,8 @@ static inline int debug_ListActGobj(DbgGobjEnt *list) /* derived name */
     }
     void *g;
     int n = 0;
-    /* PC port: at most the caller's ten lines (more matching objects wrote
-       past its list) */
-    for (g = isysGObjGetExist_begin(); g != 0 && n < 10; g = isysGObjGetExist_next(g)) {
+    for (g = isysGObjGetExist_begin(); g != 0 && n < 10; /* PC port: at most the caller's ten lines */
+         g = isysGObjGetExist_next(g)) {
         int kind = ((GObj *)g)->kind;
         switch (kind) {
         case 1:
