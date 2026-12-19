@@ -14,7 +14,7 @@
 
 - Android save states made with v0.12.6 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - Changing the Graphics API on a slow device no longer closes the game while its start-up checks are still running.
-- While the graphics change (a new Graphics API or graphics card on a computer), the game's sound pauses and the start-up sound plays, instead of the menu's background sound carrying on.
+- While the graphics are changing (a new Graphics API or graphics card on a computer), the game's sound pauses and the start-up sound plays, instead of the menu's background sound carrying on.
 - On computers that draw without a graphics chip (some Chromebooks), the game starts a few seconds sooner from the second start on: four more start-up checks keep their result between starts.
 - On the North American disc and the 2001 previews the debug menu showed a Hint Start row those discs never had in place of Tsuresari Time Zero, Stage Setting's Other Settings showed three rows that did nothing in place of Motion Blur and the two softening levels, and Debug Mode listed hair switches those versions do not have instead of their own last switches.
 - The Debug Mode file holds the disc's own switches as its version wrote them. A file that does not match the disc sets nothing.

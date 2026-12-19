@@ -714,15 +714,19 @@ first one on a graphics chip; only if none has one does it go back to
 Vulkan on the processor. A Graphics API you chose yourself is kept as it
 is. The fix is outside the game: install or repair the graphics driver for
 your graphics chip. On a Chromebook the box names the cause and the steps;
-they are also in [Playing on a Chromebook](CHROMEOS.md#graphics). The log's
+they are also in [Playing on a Chromebook](CHROMEOS.md#graphics). The box,
+the causes it names on a Chromebook and Automatic's search are new and
+have not been tried on a Chromebook yet: if a step does not help, tell us
+what the box said. The log's
 line that starts with `window:` and ends with `notice shown` says which
 renderer was in use, and on Linux the line that starts with
 `ico_pc: graphics device access:` says what the game found about the
 graphics device.
 
 **Vulkan crashes, freezes or draws wrongly on my phone or ARM device: try OpenGL ES.** On
-Android and Linux the game can also draw with OpenGL ES. It is never chosen for you: set
-Options > Graphics > Graphics API to OpenGL ES; where the game does not open far enough to reach
+Android and Linux the game can also draw with OpenGL ES. On Android it is never chosen for you;
+on Linux, Automatic tries it only when Vulkan and OpenGL find no graphics chip or do not start.
+To choose it yourself, set Options > Graphics > Graphics API to OpenGL ES; where the game does not open far enough to reach
 it, write `backend = "opengles"` under `[video]` in `config.toml` instead
 ([more](OPTIONS.md#choosing-the-renderer)).
 The row lists OpenGL ES only when the device can run it: OpenGL ES 3.2, or OpenGL ES 3.1 with
