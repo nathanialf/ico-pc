@@ -73,6 +73,24 @@ same issue:
   xbox_one/     the Xbox One and Series controllers: the Xbox set's files
                 (cross A .. r3 RS), select View
 
+The sets below follow the contributor's files of 18 and 19 December 2026
+in the same issue; the places the owner chose from them:
+
+  stadia/       the Stadia controller: cross A, circle B, square X,
+                triangle Y (the Nintendo set's white A, B, X and Y files:
+                circle, cross, triangle and square there), select Options
+                (the file "ICO Stadia Options")
+  luna/         the Amazon Luna controller: the Xbox set's files
+                (cross A .. r3 RS), select the action button (the file
+                "ICO action freshup")
+  fire/         the Amazon Fire TV game controller: cross A (the Nintendo
+                set's white A, nintendo/circle.svg), circle B, square X,
+                triangle Y (the contributor's blue B, red X and green Y),
+                select Back (the file "ICO fire game controller back")
+  ps4/          the PlayStation 4 and 5 controllers: select the touchpad
+                (the file "ICO ps4-5 touchpad"); the other buttons are the
+                disc's own pictures
+
   stages/       l_full, r_full: the pictures of a trigger pulled all the
                 way (L2 and R2 at their full-pull stage), on any controller
 
@@ -82,6 +100,7 @@ files are the contributor's SVG files, unchanged.
 
 The pictures are letters and plain shapes. Xbox, Xbox 360, Xbox One, Xbox
 Series X|S, Nintendo, Nintendo 64, Nintendo Switch, Wii, Wii U, GameCube,
-Joy-Con, Wii Remote, Nunchuk, Ouya, Dreamcast, PSP and PlayStation Vita
-are trademarks of their owners; ICO PC is not affiliated with or endorsed
-by them.
+Joy-Con, Wii Remote, Nunchuk, Ouya, Dreamcast, PSP, PlayStation Vita,
+PlayStation 4, PlayStation 5, Stadia, Amazon Luna and Amazon Fire TV are
+trademarks of their owners; ICO PC is not affiliated with or endorsed by
+them.

@@ -139,6 +139,7 @@ const char *const
                 [UI_STR_PAD_MISC4] = "Tasto extra 4",
                 [UI_STR_PAD_MISC5] = "Tasto extra 5",
                 [UI_STR_PAD_MISC6] = "Tasto extra 6",
+                [UI_STR_PAD_TOUCHPAD] = "Touchpad",
                 [UI_STR_PAD_LSTICK_LEFT] = "Levetta S sinistra",
                 [UI_STR_PAD_LSTICK_RIGHT] = "Levetta S destra",
                 [UI_STR_PAD_LSTICK_UP] = "Levetta S su",

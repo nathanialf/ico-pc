@@ -511,18 +511,23 @@ A change takes effect the next time you start the game.
   controller (or a Steam Controller) gets Xbox pictures, a Nintendo Switch
   Pro Controller or a pair of Joy-Cons gets Nintendo pictures, a GameCube
   controller gets GameCube pictures, a single Joy-Con held sideways gets
-  Sideways Joy-Con pictures, and any other controller, the keyboard, the
-  mouse and the touch screen get the PlayStation ones. The row shows which
+  Sideways Joy-Con pictures, a PlayStation 4 or 5 controller gets
+  PlayStation 4 / 5 pictures, a Stadia controller gets Stadia pictures, an
+  Amazon Luna controller gets Amazon Luna pictures, and any other
+  controller, the keyboard, the mouse and the touch screen get the
+  PlayStation ones. The row shows which
   Auto picked, for example **Auto (Xbox)**. You can also pick one yourself:
   **PlayStation**, **Xbox**, **Nintendo** (Switch, Wii U), **Wii Classic
   Controller**, **GameCube**, **Sideways Joy-Con**, **Ouya**,
   **Dreamcast**, **First Xbox** (the first Xbox's controller, with its
   Black and White buttons), **PSP/Vita**, **Wii Remote + Nunchuk**,
-  **Wii Classic Controller Pro**, **Nintendo 64** or **Xbox One / Series**.
+  **Wii Classic Controller Pro**, **Nintendo 64**, **Xbox One / Series**,
+  **Stadia**, **Amazon Luna**, **Amazon Fire** (the Fire TV game
+  controller) or **PlayStation 4 / 5**.
   The Wii Classic Controller, Ouya, Dreamcast, First Xbox, PSP/Vita, Wii
-  Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64 and Xbox One /
-  Series pictures are only used when you pick them (Auto shows the Xbox
-  pictures for every Xbox controller). Buttons are
+  Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One /
+  Series and Amazon Fire pictures are only used when you pick them (Auto
+  shows the Xbox pictures for every Xbox controller). Buttons are
   shown by where they sit on the controller, so the bottom face button is
   always the one the game calls Cross:
 
@@ -541,6 +546,10 @@ A change takes effect the next time you start the game.
   | PSP/Vita | | | | | L | R | | | | | |
   | Wii Remote + Nunchuk | A | B | 1 | 2 | C | | Z | | | | Minus |
   | Nintendo 64 | A | C-Down | B | C-Left | Z | R | C-Up | C-Right | | | L |
+  | Stadia | A | B | X | Y | | | | | | | Options |
+  | Amazon Luna | A | B | X | Y | LB | RB | LT | RT | LS | RS | action |
+  | Amazon Fire | A | B | X | Y | | | | | | | Back |
+  | PlayStation 4 / 5 | | | | | | | | | | | touchpad |
 
   An empty place shows the PlayStation picture there (or the word, for L3,
   R3 and Select): the controller has no such button, or no picture for it
@@ -554,14 +563,19 @@ A change takes effect the next time you start the game.
   them; where they do not (on Android, for example), Auto shows the
   PlayStation pictures in those two places instead of SL and SR. The
   stick presses L3 and R3 show as LS and RS with the
-  Xbox, Xbox One / Series, Nintendo, Ouya and First Xbox sets, on the
+  Xbox, Xbox One / Series, Nintendo, Ouya, First Xbox and Amazon Luna sets, on the
   touch screen's L3 and R3 buttons and in photo mode; the PlayStation set
   and the sets of controllers without stick buttons show the words L3 and
   R3. Select shows the Back button with the Xbox set, View with Xbox One /
   Series, Minus with the Nintendo, Wii Classic Controller (and Pro) and
-  Wii Remote + Nunchuk sets, L with Nintendo 64 and D with Dreamcast, on
-  the touch screen's Select button and in photo mode; the other sets show
-  the word Select. Not covered: button
+  Wii Remote + Nunchuk sets, L with Nintendo 64, D with Dreamcast, Options
+  with Stadia, the action button with Amazon Luna, Back with Amazon Fire
+  and the touchpad with PlayStation 4 / 5, on the touch screen's Select
+  button and in photo mode; the other sets show the word Select. On a
+  PlayStation 4 or 5 controller, pressing the touchpad is Select, as is
+  the Share or Create button; if you changed Select's controller button
+  before, your choice stays and the touchpad can be given it on the Remap
+  controls page. Not covered: button
   names written in sentences and the Remap controls page stay as they
   are, and Start and the sticks are still words. With
   **Trigger stages** On, a button you put on a trigger's full pull shows a
@@ -1702,7 +1716,7 @@ Under `[input]`, for the camera, vibration and the button pictures:
 | `mouse_hold = 0.75` | How many seconds the mouse must stay still before the camera swings back behind Ico. |
 | `rumble = true` | `false` stops all vibration: a gamepad's rumble and, on a phone, the phone's own. |
 | `light_bar = true` | The Light bar row of the Controls page: `false` and the game never changes a controller's light. |
-| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"`, `"wii_classic"`, `"gamecube"`, `"joycon"` (Sideways Joy-Con), `"ouya"`, `"dreamcast"`, `"first_xbox"`, `"psp_vita"`, `"wii_remote"` (Wii Remote + Nunchuk), `"wii_classic_pro"` (Wii Classic Controller Pro), `"n64"` (Nintendo 64) or `"xbox_one"` (Xbox One / Series). Any other word counts as `"auto"`. |
+| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"`, `"wii_classic"`, `"gamecube"`, `"joycon"` (Sideways Joy-Con), `"ouya"`, `"dreamcast"`, `"first_xbox"`, `"psp_vita"`, `"wii_remote"` (Wii Remote + Nunchuk), `"wii_classic_pro"` (Wii Classic Controller Pro), `"n64"` (Nintendo 64), `"xbox_one"` (Xbox One / Series), `"stadia"`, `"luna"` (Amazon Luna), `"fire"` (Amazon Fire) or `"ps4"` (PlayStation 4 / 5). Any other word counts as `"auto"`. |
 | `trigger_stages = false` | The Trigger stages row. `true` turns it on, also while the row is hidden because no controller with analog triggers is connected. |
 
 Under `[game]`:

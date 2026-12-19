@@ -27,6 +27,10 @@ _Static_assert(ICO_BUTTON_PICTURES_PLAYSTATION == ICO_PAD_GLYPHS_PLAYSTATION &&
                    ICO_BUTTON_PICTURES_WII_CLASSIC_PRO == ICO_PAD_GLYPHS_WII_CLASSIC_PRO &&
                    ICO_BUTTON_PICTURES_N64 == ICO_PAD_GLYPHS_N64 &&
                    ICO_BUTTON_PICTURES_XBOX_ONE == ICO_PAD_GLYPHS_XBOX_ONE &&
+                   ICO_BUTTON_PICTURES_STADIA == ICO_PAD_GLYPHS_STADIA &&
+                   ICO_BUTTON_PICTURES_LUNA == ICO_PAD_GLYPHS_LUNA &&
+                   ICO_BUTTON_PICTURES_FIRE == ICO_PAD_GLYPHS_FIRE &&
+                   ICO_BUTTON_PICTURES_PS4 == ICO_PAD_GLYPHS_PS4 &&
                    ICO_BUTTON_PICTURES_COUNT == ICO_PAD_GLYPHS_COUNT,
                "the option's numbers are the pictures' styles");
 
@@ -59,11 +63,13 @@ int ui__pads_choice(void)
     return c;
 }
 
-/* Auto's style: the last controller's kind (SDL tells these five apart);
-   the Wii Classic Controller, Ouya, Dreamcast, first Xbox, PSP/Vita,
-   Wii Remote, Wii Classic Controller Pro and Nintendo 64 sets never, they
-   are chosen in Options (SDL has no type for them); nor the Xbox One /
-   Series set (every Xbox pad is Auto's Xbox set) */
+/* Auto's style: the last controller's kind (SDL's type tells five apart
+   and the PlayStation 4 / 5 pads; the Stadia and Luna pads by their ids,
+   pad_kind.h ico_pad_kind_of_ids); the Wii Classic Controller, Ouya,
+   Dreamcast, first Xbox, PSP/Vita, Wii Remote, Wii Classic Controller Pro,
+   Nintendo 64 and Amazon Fire sets never, they are chosen in Options (SDL
+   has no type for them and no ids are known); nor the Xbox One / Series
+   set (every Xbox pad is Auto's Xbox set) */
 static int autoStyle(void)
 {
     const int k = ico_input_last_pad_kind();
@@ -72,6 +78,9 @@ static int autoStyle(void)
                   : k == ICO_PAD_KIND_GAMECUBE            ? ICO_PAD_GLYPHS_GAMECUBE
                   : k == ICO_PAD_KIND_JOYCON              ? ICO_PAD_GLYPHS_JOYCON
                   : k == ICO_PAD_KIND_JOYCON_NO_SHOULDERS ? ICO_PAD_GLYPHS_JOYCON
+                  : k == ICO_PAD_KIND_PS45                ? ICO_PAD_GLYPHS_PS4
+                  : k == ICO_PAD_KIND_STADIA              ? ICO_PAD_GLYPHS_STADIA
+                  : k == ICO_PAD_KIND_LUNA                ? ICO_PAD_GLYPHS_LUNA
                                                           : ICO_PAD_GLYPHS_PLAYSTATION;
 
     return pad_glyphs_set_complete(s) ? s : ICO_PAD_GLYPHS_PLAYSTATION;

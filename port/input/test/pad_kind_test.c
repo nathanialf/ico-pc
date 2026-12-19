@@ -5,14 +5,19 @@
  * button pictures' Auto input.  Every value of SDL 3.4.18's
  * SDL_GamepadType (mirrored in pad_kind.h, checked against SDL by
  * input_sdl.c's _Static_asserts) to its kind (GameCube and a single
- * Joy-Con their own, for the sets Auto chooses for them) and the pictures
- * Auto names for each kind, values out of range, and the
+ * Joy-Con their own, for the sets Auto chooses for them; PS4 and PS5 the
+ * PlayStation 4 / 5 kind, PS3 PlayStation) and the pictures
+ * Auto names for each kind; the id table (the Stadia controller and the
+ * Amazon Luna controller over USB and Bluetooth, before the type; ids it
+ * has no row for, the Fire game controller's among them, left to the
+ * type); values out of range, and the
  * kind the reported presses leave (keyboard, mouse and touch give
  * PlayStation), with the changes counted once per change; whether the
  * last press came from a controller (ico_input_last_press_from_pad: not
  * before any, not after a key, a mouse button or a touch).
  */
 #include <stdio.h>
+#include <string.h>
 
 #include "input.h"
 #include "pad_kind.h"
@@ -40,8 +45,8 @@ int main(void)
         {ICO_SDLPAD_XBOX360, ICO_PAD_KIND_XBOX, "xbox360"},
         {ICO_SDLPAD_XBOXONE, ICO_PAD_KIND_XBOX, "xboxone"},
         {ICO_SDLPAD_PS3, ICO_PAD_KIND_PLAYSTATION, "ps3"},
-        {ICO_SDLPAD_PS4, ICO_PAD_KIND_PLAYSTATION, "ps4"},
-        {ICO_SDLPAD_PS5, ICO_PAD_KIND_PLAYSTATION, "ps5"},
+        {ICO_SDLPAD_PS4, ICO_PAD_KIND_PS45, "ps4"},
+        {ICO_SDLPAD_PS5, ICO_PAD_KIND_PS45, "ps5"},
         {ICO_SDLPAD_NINTENDO_SWITCH_PRO, ICO_PAD_KIND_NINTENDO, "switch_pro"},
         {ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT, ICO_PAD_KIND_JOYCON, "joycon_left"},
         {ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_RIGHT, ICO_PAD_KIND_JOYCON, "joycon_right"},
@@ -72,19 +77,61 @@ int main(void)
           "the kind names");
     /* the pictures Auto names (pad_glyphs.c kStyleName's words) */
     static const char *const kPictures[ICO_PAD_KIND_COUNT] = {
-        "PlayStation", "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con", "Sideways Joy-Con"};
+        "PlayStation",       "Xbox",
+        "Nintendo",          "GameCube",
+        "Sideways Joy-Con",  "Sideways Joy-Con",
+        "PlayStation 4 / 5", "Stadia",
+        "Amazon Luna"};
     /* an open pad's mapping: a single Joy-Con without shoulder buttons
        (Android's SDL puts SL and SR on paddles) is the kind of its own,
        every other type as by its type alone, shoulders or not */
     for (int t = -1; t <= ICO_SDLPAD_COUNT; t++) {
         const int joy = t == ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT ||
                         t == ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_RIGHT;
-        CHECK(ico_pad_kind_of_sdl(t, 1) == ico_pad_kind_of_sdl_type(t),
+        CHECK(ico_pad_kind_of_sdl(t, 1, 0, 0) == ico_pad_kind_of_sdl_type(t),
               "type %d with shoulders: its type's kind", t);
-        CHECK(ico_pad_kind_of_sdl(t, 0) ==
+        CHECK(ico_pad_kind_of_sdl(t, 0, 0, 0) ==
                   (joy ? ICO_PAD_KIND_JOYCON_NO_SHOULDERS : ico_pad_kind_of_sdl_type(t)),
-              "type %d without shoulders: kind %d", t, ico_pad_kind_of_sdl(t, 0));
+              "type %d without shoulders: kind %d", t, ico_pad_kind_of_sdl(t, 0, 0, 0));
     }
+
+    /* the id table: the Stadia controller (18d1:9400) and the Amazon Luna
+       controller (1949:0419 over USB, 0171:0419 over Bluetooth, 1949:041a
+       SDL's Xbox 360 type) whatever SDL's type says (with shoulders or
+       not); the ids of a pad the table has no row for leave the type's
+       kind (an Xbox 360 pad of Amazon's vendor, a PS4 pad, Google's vendor
+       with another product, the products swapped) */
+    static const struct {
+        int vendor, product, kind;
+    } kIds[] = {
+        {0x18d1, 0x9400, ICO_PAD_KIND_STADIA},
+        {0x1949, 0x0419, ICO_PAD_KIND_LUNA},
+        {0x0171, 0x0419, ICO_PAD_KIND_LUNA},
+        {0x1949, 0x041a, ICO_PAD_KIND_LUNA},
+        {0x1949, 0x0402, -1},
+        {0x054c, 0x09cc, -1},
+        {0x18d1, 0x9401, -1},
+        {0x9400, 0x18d1, -1},
+        {0, 0, -1},
+    };
+
+    for (int i = 0; i < (int)(sizeof(kIds) / sizeof(kIds[0])); i++) {
+        const int v = kIds[i].vendor, p = kIds[i].product;
+        CHECK(ico_pad_kind_of_ids(v, p) == kIds[i].kind, "ids %04x:%04x: kind %d, not %d", v, p,
+              ico_pad_kind_of_ids(v, p), kIds[i].kind);
+        for (int t = 0; t < ICO_SDLPAD_COUNT; t++) {
+            const int want = kIds[i].kind >= 0 ? kIds[i].kind : ico_pad_kind_of_sdl(t, 1, 0, 0);
+            CHECK(ico_pad_kind_of_sdl(t, 1, v, p) == want &&
+                      ico_pad_kind_of_sdl(t, 0, v, p) ==
+                          (kIds[i].kind >= 0 ? kIds[i].kind : ico_pad_kind_of_sdl(t, 0, 0, 0)),
+                  "ids %04x:%04x, type %d: kind %d", v, p, t, ico_pad_kind_of_sdl(t, 1, v, p));
+        }
+    }
+    CHECK(strcmp(ico_pad_kind_name(ICO_PAD_KIND_PS45), "PlayStation 4 / 5") == 0 &&
+              strcmp(ico_pad_kind_name(ICO_PAD_KIND_STADIA), "Stadia") == 0 &&
+              strcmp(ico_pad_kind_name(ICO_PAD_KIND_LUNA), "Luna") == 0,
+          "the new kinds named: %s, %s, %s", ico_pad_kind_name(ICO_PAD_KIND_PS45),
+          ico_pad_kind_name(ICO_PAD_KIND_STADIA), ico_pad_kind_name(ICO_PAD_KIND_LUNA));
     CHECK(ico_pad_kind_name(ICO_PAD_KIND_JOYCON_NO_SHOULDERS)[8] == 'w',
           "the kind without shoulders named: %s",
           ico_pad_kind_name(ICO_PAD_KIND_JOYCON_NO_SHOULDERS));
@@ -106,9 +153,9 @@ int main(void)
     ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "keyboard");
     CHECK(ico_pad_kind_changes() == 0, "the keyboard first: no change");
     CHECK(!ico_input_last_press_from_pad(), "the keyboard: not a controller");
-    ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "ps5");
+    ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "ps3");
     CHECK(ico_pad_kind_changes() == 0 && ico_input_last_press_from_pad(),
-          "a PS5 pad's press: a controller, the kind unchanged");
+          "a PS3 pad's press: a controller, the kind unchanged");
     ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "keyboard");
     CHECK(!ico_input_last_press_from_pad(), "the keyboard again: not a controller");
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_XBOXONE), "xboxone");
@@ -132,7 +179,7 @@ int main(void)
                             "joycon_left");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_JOYCON && ico_pad_kind_changes() == 5,
           "a single Joy-Con: Joy-Con");
-    ico_input_note_pad_kind(ico_pad_kind_of_sdl(ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT, 0),
+    ico_input_note_pad_kind(ico_pad_kind_of_sdl(ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT, 0, 0, 0),
                             "joycon_left");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_JOYCON_NO_SHOULDERS &&
               ico_pad_kind_changes() == 6,
@@ -140,7 +187,13 @@ int main(void)
     ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_GAMECUBE), "gamecube");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_GAMECUBE && ico_pad_kind_changes() == 7,
           "a GameCube controller: GameCube");
-    ico_input_note_pad_kind(7, NULL);
+    ico_input_note_pad_kind(ico_pad_kind_of_sdl_type(ICO_SDLPAD_PS5), "ps5");
+    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PS45 && ico_pad_kind_changes() == 8,
+          "a PS5 pad: PlayStation 4 / 5");
+    ico_input_note_pad_kind(ico_pad_kind_of_sdl(ICO_SDLPAD_XBOX360, 1, 0x1949, 0x0419), "xbox360");
+    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_LUNA && ico_pad_kind_changes() == 9,
+          "a Luna pad (SDL's Xbox 360 type): Luna");
+    ico_input_note_pad_kind(ICO_PAD_KIND_COUNT, NULL);
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION, "a kind out of range");
     /* 250 changes: the counter counts each (the log writes 8, then every 100th) */
     ico_pad_kind_reset();

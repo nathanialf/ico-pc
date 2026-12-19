@@ -28,13 +28,41 @@ int ico_pad_kind_of_sdl_type(int t)
     case ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_LEFT:
     case ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_RIGHT:
         return ICO_PAD_KIND_JOYCON;
+    case ICO_SDLPAD_PS4:
+    case ICO_SDLPAD_PS5:
+        return ICO_PAD_KIND_PS45;
     default:
         return ICO_PAD_KIND_PLAYSTATION;
     }
 }
 
-int ico_pad_kind_of_sdl(int t, int shoulders)
+/* the pads told apart by their ids (pad_kind.h ico_pad_kind_of_ids: the
+   ids SDL's sources name for them) */
+static const struct {
+    int vendor, product, kind;
+} kIds[] = {
+    {0x18d1, 0x9400, ICO_PAD_KIND_STADIA}, /* Google Stadia controller, USB */
+    {0x1949, 0x0419, ICO_PAD_KIND_LUNA},   /* Amazon Luna controller, USB */
+    {0x0171, 0x0419, ICO_PAD_KIND_LUNA},   /* Amazon Luna controller, Bluetooth */
+    {0x1949, 0x041a, ICO_PAD_KIND_LUNA},   /* Amazon Luna controller (Xbox 360 type) */
+};
+
+int ico_pad_kind_of_ids(int vendor, int product)
 {
+    for (size_t i = 0; i < sizeof(kIds) / sizeof(kIds[0]); i++) {
+        if (kIds[i].vendor == vendor && kIds[i].product == product) {
+            return kIds[i].kind;
+        }
+    }
+    return -1;
+}
+
+int ico_pad_kind_of_sdl(int t, int shoulders, int vendor, int product)
+{
+    const int byIds = ico_pad_kind_of_ids(vendor, product);
+    if (byIds >= 0) {
+        return byIds;
+    }
     const int kind = ico_pad_kind_of_sdl_type(t);
     return kind == ICO_PAD_KIND_JOYCON && !shoulders ? ICO_PAD_KIND_JOYCON_NO_SHOULDERS : kind;
 }
@@ -50,15 +78,20 @@ const char *ico_pad_sdl_type_name(int t)
 const char *ico_pad_kind_name(int kind)
 {
     static const char *const kName[ICO_PAD_KIND_COUNT] = {
-        "PlayStation", "Xbox", "Nintendo", "GameCube", "Joy-Con", "Joy-Con without shoulders"};
+        "PlayStation",       "Xbox",    "Nintendo",
+        "GameCube",          "Joy-Con", "Joy-Con without shoulders",
+        "PlayStation 4 / 5", "Stadia",  "Luna"};
     return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "?";
 }
 
 const char *ico_pad_kind_pictures_name(int kind)
 {
     /* pad_glyphs.c kStyleName's words for the sets these kinds choose */
-    static const char *const kName[ICO_PAD_KIND_COUNT] = {
-        "PlayStation", "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con", "Sideways Joy-Con"};
+    static const char *const kName[ICO_PAD_KIND_COUNT] = {"PlayStation",       "Xbox",
+                                                          "Nintendo",          "GameCube",
+                                                          "Sideways Joy-Con",  "Sideways Joy-Con",
+                                                          "PlayStation 4 / 5", "Stadia",
+                                                          "Amazon Luna"};
     return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "PlayStation";
 }
 

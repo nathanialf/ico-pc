@@ -112,6 +112,7 @@ void ui__remap_target_name(int t, char *buf, unsigned size)
    order: the extra buttons after R2, the full pulls after the right stick */
 _Static_assert(UI_STR_PAD_R2_FULL - UI_STR_PAD_SOUTH == ICO_GP_RTRIGGER_FULL - ICO_GP_SOUTH &&
                    UI_STR_PAD_MISC6 - UI_STR_PAD_SOUTH == ICO_GP_MISC6 - ICO_GP_SOUTH &&
+                   UI_STR_PAD_TOUCHPAD - UI_STR_PAD_SOUTH == ICO_GP_TOUCHPAD - ICO_GP_SOUTH &&
                    UI_STR_PAD_RSTICK_DOWN - UI_STR_PAD_SOUTH == ICO_GP_RY_POS - ICO_GP_SOUTH,
                "the UI_STR_PAD_* names follow the ICO_GP_* sources");
 

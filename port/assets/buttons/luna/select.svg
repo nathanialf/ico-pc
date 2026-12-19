@@ -1,0 +1,17 @@
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 105 24" width="105" height="24">
+	<defs>
+		<radialGradient id="g1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="matrix(11,0,0,11,12,12)">
+			<stop offset="0" stop-color="#1f1f1f"/>
+			<stop offset=".6" stop-color="#1f1f1f"/>
+			<stop offset="1" stop-color="#262626"/>
+		</radialGradient>
+	</defs>
+	<style>
+		.s0 { fill: url(#g1);stroke: #000000;stroke-miterlimit:100;stroke-width: 2 } 
+		.s1 { fill: none;stroke: #939393;stroke-miterlimit:100;stroke-width: 2 } 
+		.s2 { fill: #f0f0f0;stroke: #000000;paint-order:stroke fill markers;stroke-miterlimit:100;stroke-width: 4 } 
+	</style>
+	<path id="Shape 7" fill-rule="evenodd" class="s0" d="m12 23c-6.08 0-11-4.92-11-11 0-6.08 4.92-11 11-11 6.08 0 11 4.92 11 11 0 6.08-4.92 11-11 11z"/>
+	<path id="Shape 7 copy" fill-rule="evenodd" class="s1" d="m12 18c-3.32 0-6-2.68-6-6 0-3.32 2.68-6 6-6 3.32 0 6 2.68 6 6 0 3.32-2.68 6-6 6z"/>
+	<path id="ACTION" fill-rule="evenodd" class="s2" d="m30.56 21.62h-3.21l5.47-19.24h3.94l5.06 19.24h-3.2l-1.19-4.71h-5.63zm4.09-16.66l-2.29 9.49h4.56l-2.21-9.49zm17.16 10.08v-0.32h3.07v0.4c0 3.48-1.4 6.87-5.93 6.87-4.85 0-6.36-3.12-6.36-10 0-6.87 1.51-10 6.39-10 5.47 0 5.79 4.05 5.79 6.04v0.35h-3.07v-0.32c0-1.78-0.54-3.83-2.75-3.75-2.26 0-3.29 1.4-3.29 7.6 0 6.2 1.03 7.76 3.29 7.76 2.56 0 2.86-2.85 2.86-4.63zm11.69 6.58h-3.07v-16.66h-4.59v-2.59h12.16v2.59h-4.5zm9.16-19.25v19.25h-3.08v-19.25zm15.38 9.63c0 6.87-1.94 10-6.36 10-4.42 0-6.37-3.13-6.37-10 0-6.88 1.95-10 6.37-10 4.42 0 6.36 3.12 6.36 10zm-9.65-0.09c0 6.64 1.45 7.77 3.29 7.77 1.83 0 3.28-1.13 3.28-7.77 0-6.46-1.45-7.6-3.28-7.6-1.84 0-3.29 1.14-3.29 7.6zm15.23 9.71h-2.91v-19.25h3.75l5.58 14.34h0.05v-14.34h2.91v19.25h-3.75l-5.58-14.72h-0.05z"/>
+</svg>

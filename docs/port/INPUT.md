@@ -58,8 +58,9 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
 - `ico_input_sdl_event(e)` takes one SDL event: keys by scancode, mouse buttons (SDL's middle
   and right swapped to the port's 2 right, 3 middle), motion, wheel, fingers, gamepad hotplug
   (`input: gamepad slot N "<name>" (<what it can do>)`, then, once a connection, the button
-  pictures Auto shows for it and why: `input: gamepad slot 0: Auto button pictures GameCube (SDL
-  gamepad type gamecube, kind GameCube)`; `input: gamepad slot N "<name>" removed`). Focus loss and going to the background release what is held.
+  pictures Auto shows for it and why, with the pad's USB or Bluetooth vendor and product ids:
+  `input: gamepad slot 0: Auto button pictures GameCube (SDL gamepad type gamecube, ids
+  057e:0337, kind GameCube)`, and `, by its ids` after the kind when the id table chose it; `input: gamepad slot N "<name>" removed`). Focus loss and going to the background release what is held.
   A key whose press and release both come before the next read of the pad (in one pump: a
   quick tap when the game makes few pictures a second, or Android's injected keys, whose down
   and up come milliseconds apart) is kept down until the game's next read of port 0 after its
@@ -89,8 +90,18 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
   pad (a button, a trigger or a stick past half, as the remap screen's edges are found, per slot)
   reports the kind of that pad's `SDL_GetGamepadType`: Xbox 360, Xbox One and Steam (A B X Y in
   the Xbox places) are Xbox, the Switch Pro Controller and a pair of Joy-Cons Nintendo, GameCube
-  GameCube, a single left or right Joy-Con Joy-Con (the Sideways Joy-Con pictures), every other
-  type (PS3, PS4, PS5, standard, unknown) PlayStation; a key
+  GameCube, a single left or right Joy-Con Joy-Con (the Sideways Joy-Con pictures), PS4 and PS5
+  PlayStation 4 / 5 (the touchpad picture on Select), every other type (PS3, standard, unknown)
+  PlayStation. Before the type, the pad's vendor and product ids (`SDL_GetGamepadVendor`,
+  `SDL_GetGamepadProduct`) are looked up in `pad_kind.c`'s table (`ico_pad_kind_of_ids`): the
+  Stadia controller `18d1:9400` is Stadia, the Amazon Luna controller `1949:0419` (USB),
+  `0171:0419` (Bluetooth) and `1949:041a` Luna (SDL 3.2.31's `src/joystick/usb_ids.h`
+  `USB_VENDOR_GOOGLE`, `USB_PRODUCT_GOOGLE_STADIA_CONTROLLER`, `USB_VENDOR_AMAZON`,
+  `USB_PRODUCT_AMAZON_LUNA_CONTROLLER`, `BLUETOOTH_VENDOR_AMAZON`,
+  `BLUETOOTH_PRODUCT_LUNA_CONTROLLER`, and `controller_list.h`'s `0x1949, 0x041a` "Amazon Luna
+  Controller"; SDL types both pads as an Xbox 360 or standard pad, so only the ids tell them
+  apart). The Amazon Fire TV game controller has no id SDL knows, so its set is chosen by hand; a
+  key
   press, a mouse button and a finger down on the touch screen report PlayStation. Before any press,
   and in the headless build, it is PlayStation. `pad_kind.h` mirrors SDL 3.4.18's
   `SDL_GamepadType` values so the mapping's test needs no SDL; `input_sdl.c` checks each with
@@ -702,6 +713,23 @@ GameCube adapter mappings, and `src/joystick/hidapi/SDL_hidapi_gamecube.c`, "The
 for the bottoms of the analog triggers", at the `release-3.4.18` tag). So the click is a button of
 its own, bindable as `misc3` / `misc4`, apart from the trigger's stages.
 
+### The touchpad
+
+`SDL_GAMEPAD_BUTTON_TOUCHPAD`, the click of a PlayStation 4 or 5 pad's touchpad, is the gamepad
+source `touchpad` (`input.h` `ICO_GP_TOUCHPAD`, after `misc6`; `input_sdl.c` `sample_pads`,
+`bindings.c` `gp_names`), shown on the remap screen as "Touchpad". It is Select's second default
+source beside `back` (Share on a PS4 pad, Create on a PS5 pad): `bindings.c`'s default text reads
+`select = ["back", "touchpad"]` and `ico_bindings_gp_default_target` gives it Select. A config
+names a row only once it differs from the default or the file named it before
+(`ico_input_write_bindings`), so a player whose file has no `[input.pad]` `select` line gets the
+touchpad with Back, and one whose file has that line (a remap of Select, or of Back onto another
+action, wrote it) keeps that line's sources; the remap screen can give the touchpad to Select or
+anything else. SDL 3.2.31's `src/joystick/SDL_gamepad.c` maps a touchpad button for the PS4 and
+PS5 pads (`touchpad:b11` in their HIDAPI and Android mappings) and for the original NVIDIA SHIELD
+controller on Android (`touchpad:b12`), so that pad's touchpad is Select too. The start-up
+screen's own touchpad handling (`port/platform/start_music_host.c`, SDL's touchpad finger events)
+is separate and unchanged.
+
 A press of an extra button bound to nothing shows nowhere but the remap screen's capture
 (`bindings.c` `ico_bindings_press_seen`, `input_config.c` `ico_input_note_pad_press`): the device
 layer notes it with `ico_input_note_capture_press`, so it does not change the last press that
@@ -1252,12 +1280,12 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 
 | test | checks |
 | --- | --- |
-| `input` (`input_test.c`) | binding resolution from config text, the keyboard for player 2 (`test_kb2`: switch off, both pads as before the switch to the byte; on, Yorda's keys and walk key on port 1 only through libpad and let go for Ico; the presence rule, on with none bound not connected; one key, one row; a key released from her rows for Ico; `[input.kb2]` lines read for her rows and the d-pad only (`kb2.start`, `l2`, `hint`, `rstick_up` ignored); `[input.kb2]` and `keyboard_p2` read, written only once bound, a config without them saved back byte for byte), the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button, a target's first gamepad source (`ico_bindings_pad_first_source`: the first set place, none for an empty row or a target out of range) |
+| `input` (`input_test.c`) | binding resolution from config text, the keyboard for player 2 (`test_kb2`: switch off, both pads as before the switch to the byte; on, Yorda's keys and walk key on port 1 only through libpad and let go for Ico; the presence rule, on with none bound not connected; one key, one row; a key released from her rows for Ico; `[input.kb2]` lines read for her rows and the d-pad only (`kb2.start`, `l2`, `hint`, `rstick_up` ignored); `[input.kb2]` and `keyboard_p2` read, written only once bound, a config without them saved back byte for byte), the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button, a target's first gamepad source (`ico_bindings_pad_first_source`: the first set place, none for an empty row or a target out of range), the touchpad (`test_touchpad`: its name, Select's second default source beside Back and its default target, a file without a Select row getting both and one with it keeping its own) |
 | `input_record` (`input_record_test.c`) | the recording's line format, the round trip through the script reader over a long session, the "only when it changes" rule, a second read in a tick, the poll's timing, a scripted session recorded through libpad and loaded back |
 | `touch` (`touch_test.c`) | the mapper's layouts over phones, a notch, foldables, a tablet and monitors at every size, the hinge rule, the floating stick, the d-pad and face buttons, sliding, cancel, the look pad's decay, hiding and fades, the merged pad with the stick fix off and on |
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
-| `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each, and whether the last press came from a pad (`ico_input_last_press_from_pad`) |
+| `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name (PS4 and PS5 the PlayStation 4 / 5 kind), the id table (Stadia, Luna over USB and Bluetooth, before the type; ids it has no row for left to the type), values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each, and whether the last press came from a pad (`ico_input_last_press_from_pad`) |
 | `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; both players' paths with two and three pads, option on and off (another slot's pull, light or full, never reaches player 1; slot 1's reaches player 2 alone; slot 0's reaches player 1 alone; a lone pad in slot 1); the extra buttons bound to nothing reaching the remap capture only (not photo mode's prompts or the controller kind), bound ones counting as presses; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
 | `trigger_feel` (`trigger_feel_test.c`) | the resistance step through a fake sender: the packet byte for byte (each trigger's step and clear, both in one, a step and a clear in one, nothing to send), the gate (a Steam Input stand-in, another maker's PS5 pad, a DualShock 4, an Xbox pad), nothing with the option off, one packet per change and none while it stays, the clear when the binding or the option goes, at close and at quit, a slot reopened, a refusal stopping the slot until it reconnects, the rumble's re-send at once after a packet with a changed low bit (twice in a row, the high motor alone, a value of 1, none with no rumble, none after a refusal), the log text |
 | `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots from the real type), the properties read again after the open (a light appearing, the connection, trigger rumble; types and triggers kept), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot); the start summary's controller field with four fake pads with long names (whole records or none in every room from the least to 448 bytes, the ones left out counted, the summary's later fields never cut whatever the other fields take) |
