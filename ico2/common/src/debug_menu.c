@@ -44,10 +44,11 @@ int debug_TargetGObj(int reset)
     }
     ret = debug_SelectCsvWindowVal("object target", 10, 60, 10, n, &targetGObjIdx,
                                    (int (*)(int, int))debug_TargetGObj_Func, 0);
-    /* PC port: no object at the cursor (the camera's target in no slot, or
-       the table emptied by a stage switch): the tool closes, the PS2 read
-       the word before the table as an object */
-    if (targetGObjIdx < 0 || targetGObjIdx >= n) {
+    /* PC port: no object at the cursor (the camera's target in no slot, the
+       table emptied by a stage switch, or a slot with no object): the tool
+       closes, the PS2 read the word before the table, or address 0, as an
+       object */
+    if (targetGObjIdx < 0 || targetGObjIdx >= n || GetGObjP(targetGObjIdx) == 0) {
         fprintf(stderr, "debug: Target Object: no object %d of %d; closed\n", targetGObjIdx, n);
         targetGObj = 0;
         return -1;

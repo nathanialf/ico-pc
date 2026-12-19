@@ -3562,6 +3562,13 @@ bool rhi_init(const RhiDeviceDesc *desc)
         if (!SDL_Vulkan_CreateSurface((SDL_Window *)desc->sdlWindow, g_vkr.instance, NULL,
                                       &g_vkr.surface)) {
             VKR_LOG("SDL_Vulkan_CreateSurface: %s", SDL_GetError());
+            /* the failed-start box's and Automatic's reason (issue 253: on
+               SDL's kmsdrm a window that is not one of the display's modes
+               ends here; the window host opens at the display's mode there) */
+            rhi_start_note("vulkan",
+                           "the system could not make a Vulkan surface on the game's "
+                           "window (%s)",
+                           SDL_GetError());
             rhi_shutdown();
             return false;
         }

@@ -346,7 +346,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   held by a compile goes back to the software OpenGL with the reason; a build of Vulkan alone
   goes back to it at once; the player's choice is not walked; Windows walks Direct3D 12 then
   OpenGL with no OpenGL ES and no refusal, a marked Direct3D 12 skipped; and `window_host.c`
-  calling the walk and the refusal with the build and the choice (`gl_switch_rule`).
+  calling the walk and the refusal with the build and the choice; issue 253, `testDisplayOnly`:
+  the video drivers without a window manager by name (`ico_window_display_only`: kmsdrm and
+  vivante, no desktop driver, SDL's own spelling only) and the start's window
+  (`ico_window_start_place` over fake display lists): on kmsdrm the default Windowed 960x720
+  becomes Fullscreen at the display's desktop mode 640x480, Borderless and Fullscreen too, the
+  first listed mode with a size when the desktop mode is unknown, the size asked when nothing is
+  known, nothing changed on a desktop driver; and `window_host.c` with `window_place.c` making every try's
+  window at the rule's place, asking SDL for no window mode there and holding the row
+  (`gl_switch_rule`).
 - `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
   left the title; the attract movie the idle title gave way to is Start back to the title, the
   switch to it waited out, neither taken for the new game, and `title` the same) (`remote_cmd.h`,

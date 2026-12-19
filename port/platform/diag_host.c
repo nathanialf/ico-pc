@@ -325,6 +325,11 @@ static HANDLE main_thread;
 
 static DWORD main_tid;
 
+DWORD diag_main_tid(void)
+{
+    return main_tid;
+}
+
 static HANDLE crash_event;
 
 static HANDLE crash_done;
@@ -523,9 +528,9 @@ void ico_diag_log(const char *fmt, ...)
 
 /* The fatal paths' writer: no lock (the lock's holder may be the thread
    that crashed or the main thread the watchdog interrupted). */
-static void flog(const char *fmt, ...) ICO_DIAG_PRINTF(1, 2);
+#define flog diag_flog
 
-static void flog(const char *fmt, ...)
+void diag_flog(const char *fmt, ...)
 {
     static char buf[LINE_MAX_BYTES];
     va_list ap;
@@ -599,7 +604,9 @@ static int in_exe(uintptr_t a)
 }
 
 /* "ico_pc.exe+0x1234", "msvcrt.dll+0x56" or "0x...". */
-static void describe(uintptr_t a, char *out, size_t size)
+#define describe diag_describe
+
+void diag_describe(uintptr_t a, char *out, size_t size)
 {
     if (a == 0) {
         snprintf(out, size, "(unknown)");
@@ -4775,8 +4782,53 @@ static void report_box(char *box, size_t size, const char *box_text)
 }
 #endif
 
+/* The log's last lines in short (issue 251): a launcher's report keeps only
+   the log's end, cut at a line count, so what ended the run, the start's
+   facts and where the whole log and the report are come last, before the
+   end line.  Lockless (flog), as the rest of a fatal end. */
+static void tail_block(const char *reason)
+{
+    char where[96];
+    char tmp[80];
+    char facts[320];
+    size_t n;
+    int fields = 0;
+
+    flog("ico_pc: ---- the end of this run in short (the lines above hold the detail) ----");
+    if (crash.what != NULL) {
+        char access[64] = "";
+
+        describe(crash.pc, where, sizeof where);
+        if (crash.fault_kind >= 0) {
+            snprintf(access, sizeof access, "; %s address 0x%llx",
+                     crash.fault_kind == 1   ? "writing"
+                     : crash.fault_kind == 8 ? "executing"
+                                             : "reading",
+                     (unsigned long long)crash.fault_addr);
+        }
+        flog("ico_pc: CRASH: %s (0x%lx) at %s on game thread #%d %s%s", crash.what, crash.code,
+             where, crash.thread, thread_name(crash.thread, tmp, sizeof tmp), access);
+    } else {
+        flog("ico_pc: the end: %s", reason);
+    }
+    /* the summary's first five fields: the version, the system, the GPU and
+       its driver, the Graphics API, the preset with the resolution, aspect
+       and frame rate */
+    for (n = 0; summary_text[n] != '\0' && n + 1 < sizeof facts; n++) {
+        if (summary_text[n] == ';' && ++fields == 5) {
+            break;
+        }
+        facts[n] = summary_text[n];
+    }
+    facts[n] = '\0';
+    flog("ico_pc: this run: %s", facts[0] != '\0' ? facts : "(before the start's summary)");
+    flog("ico_pc: the whole log: %s; the report: %s", ico_diag_log_path(),
+         report_name[0] != '\0' ? report_name : "none written");
+}
+
 static void finish(const char *reason, const char *box_text, int code)
 {
+    tail_block(reason);
     flog("ico_pc: the run ended: %s", reason);
     if (exit_hook != NULL) {
         exit_hook(reason);
@@ -6309,117 +6361,6 @@ static void crash_from_exception(EXCEPTION_POINTERS *ep)
     crash_common();
 }
 
-/* A benign exception (ico_diag_benign_exception) was raised on this thread:
-   log it once per raising module, at most 8 modules. The raiser is the first
-   stack frame outside kernelbase.dll and ntdll.dll (the VEH runs on the
-   raising thread). Nothing here allocates or takes the log lock. */
-static void benign_note(DWORD code, const char *suffix)
-{
-    static volatile LONG seen_count;
-    static HMODULE seen[8];
-    void *frames[16];
-    USHORT n, i;
-    HMODULE who = NULL;
-    char path[MAX_PATH];
-    const char *name = "unknown module";
-    LONG k;
-
-    n = CaptureStackBackTrace(0, 16, frames, NULL);
-    for (i = 0; i < n; i++) {
-        HMODULE m = NULL;
-        const char *b;
-        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                (LPCSTR)frames[i], &m) ||
-            GetModuleFileNameA(m, path, sizeof path) == 0) {
-            continue;
-        }
-        b = strrchr(path, '\\');
-        b = b != NULL ? b + 1 : path;
-        if (_stricmp(b, "kernelbase.dll") == 0 || _stricmp(b, "ntdll.dll") == 0 ||
-            _stricmp(b, "kernel32.dll") == 0) {
-            continue;
-        }
-        who = m;
-        name = b;
-        break;
-    }
-    for (k = 0; k < seen_count && k < 8; k++) {
-        if (seen[k] == who) {
-            return;
-        }
-    }
-    k = InterlockedIncrement(&seen_count) - 1;
-    if (k >= 8) {
-        return;
-    }
-    seen[k] = who;
-    if (code == 0x406D1388u) {
-        flog("diag: thread-name exception from %s ignored (thread %lu)%s", name,
-             (unsigned long)GetCurrentThreadId(), suffix);
-    } else {
-        /* the two OutputDebugString codes (DBG_PRINTEXCEPTION_C / _WIDE_C) */
-        flog("diag: debugger message 0x%08lx from %s ignored (thread %lu)%s", (unsigned long)code,
-             name, (unsigned long)GetCurrentThreadId(), suffix);
-    }
-}
-
-/* A fault in a library that is not the game's (a graphics driver, SDL,
-   the system's own), seen before that library's own handlers: one line per
-   library, at most 8, written at once (issue 247: a run that ended with
-   the fault's code and no crash report; when a library's fault ends the run
-   past every handler of ours, this line is the log's last word on it).
-   Nothing here allocates or takes the log lock. */
-static void foreign_note(const EXCEPTION_RECORD *r)
-{
-    static volatile LONG seen_count;
-    static HMODULE seen[8];
-    const uintptr_t a = (uintptr_t)r->ExceptionAddress;
-    HMODULE m = NULL;
-    char where[96];
-    char access[64] = "";
-    LONG k;
-
-    switch (r->ExceptionCode) {
-    case EXCEPTION_ACCESS_VIOLATION:
-    case EXCEPTION_IN_PAGE_ERROR:
-    case EXCEPTION_ILLEGAL_INSTRUCTION:
-    case EXCEPTION_PRIV_INSTRUCTION:
-    case EXCEPTION_INT_DIVIDE_BY_ZERO:
-        break;
-    default:
-        return;
-    }
-    (void)GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                             (LPCSTR)a, &m);
-    for (k = 0; k < seen_count && k < 8; k++) {
-        if (seen[k] == m) {
-            return;
-        }
-    }
-    k = InterlockedIncrement(&seen_count) - 1;
-    if (k >= 8) {
-        return;
-    }
-    seen[k] = m;
-    describe(a, where, sizeof where);
-    if ((r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ||
-         r->ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
-        r->NumberParameters >= 2) {
-        snprintf(access, sizeof access, ", %s address 0x%llx",
-                 r->ExceptionInformation[0] == 1   ? "writing"
-                 : r->ExceptionInformation[0] == 8 ? "executing"
-                                                   : "reading",
-                 (unsigned long long)r->ExceptionInformation[1]);
-    }
-    flog("diag: %s (0x%lx%s) at %s on thread %lu%s, left to that library's own handling (one "
-         "line a library; a crash with no report right after this line is this fault)",
-         exception_name(r->ExceptionCode), (unsigned long)r->ExceptionCode, access, where,
-         (unsigned long)GetCurrentThreadId(),
-         GetCurrentThreadId() == main_tid ? " (the main thread)" : "");
-}
-
 ICO_ENTRY static LONG WINAPI unhandled_filter(EXCEPTION_POINTERS *ep);
 
 /* The watchdog's poll: the unhandled filter set again, and a line when
@@ -6459,7 +6400,7 @@ ICO_ENTRY static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
     }
     if (ico_diag_benign_exception(r->ExceptionCode)) {
         /* what SDL's own temporary handler does: the raise returns */
-        benign_note(r->ExceptionCode, "");
+        diag_benign_note(r->ExceptionCode, "");
         /* a raise that is not continuable cannot return: leave it to the next handler */
         if (!(r->ExceptionFlags & EXCEPTION_NONCONTINUABLE)) {
             return EXCEPTION_CONTINUE_EXECUTION;
@@ -6475,6 +6416,17 @@ ICO_ENTRY static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
         ico_fiber_guard_hit((uintptr_t)r->ExceptionInformation[1])) {
         crash_from_exception(ep);
     }
+    /* another game thread's guard page (issue 251): not an overflow of the
+       running stack; the system has taken the guard off, so the access
+       goes on as on an ordinary stack page, with a line naming who touched it */
+    if (r->ExceptionCode == EXCEPTION_GUARD_PAGE && r->NumberParameters >= 2) {
+        const int slot = ico_fiber_guard_slot((uintptr_t)r->ExceptionInformation[1]);
+
+        if (slot >= 0) {
+            diag_guard_touch_note(r, slot);
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+    }
     /* another library's fault on a game thread's fiber that no frame
        there handles: the unhandled filter would never run (fiber.h
        ico_fiber_fault_unhandled) */
@@ -6482,15 +6434,35 @@ ICO_ENTRY static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
         crash_from_exception(ep);
     }
     if (!ours) {
-        foreign_note(r);
+        diag_foreign_note(r);
     }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* The last vectored handler (issue 251): called after every other
+   library's vectored handler has passed on the exception and before the
+   frames' own handlers.  On a game thread's fiber the system never calls
+   the unhandled filter (fiber.h ico_fiber_fault_unhandled), so an
+   exception of any code that no frame there handles (a guard page, a
+   breakpoint, a C++ exception, a status no handler knows) would end the
+   run with its code and no word: it is reported as a crash here.  On an
+   OS thread of its own the unhandled filter reports it. */
+ICO_ENTRY static LONG CALLBACK last_vectored_handler(EXCEPTION_POINTERS *ep)
+{
+    const DWORD code = ep->ExceptionRecord->ExceptionCode;
+
+    if (ico_diag_benign_exception(code) || ico_fiber_current() == NULL ||
+        !ico_fiber_fault_unhandled(ep->ContextRecord)) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    crash_from_exception(ep);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
 ICO_ENTRY static LONG WINAPI unhandled_filter(EXCEPTION_POINTERS *ep)
 {
     if (ico_diag_benign_exception(ep->ExceptionRecord->ExceptionCode)) {
-        benign_note(ep->ExceptionRecord->ExceptionCode, " (reached the unhandled filter)");
+        diag_benign_note(ep->ExceptionRecord->ExceptionCode, " (reached the unhandled filter)");
         if (!(ep->ExceptionRecord->ExceptionFlags & EXCEPTION_NONCONTINUABLE)) {
             return EXCEPTION_CONTINUE_EXECUTION;
         }
@@ -6935,6 +6907,7 @@ void ico_diag_init(const char *log_path)
 void ico_diag_arm_vectored(void)
 {
     AddVectoredExceptionHandler(1, vectored_handler);
+    AddVectoredExceptionHandler(0, last_vectored_handler);
     if (IsDebuggerPresent()) {
         /* a debugger sees a crash before the unhandled filter, which then
            never runs (the launcher may be one) */

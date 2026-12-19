@@ -444,7 +444,21 @@ instead of `RHI_BACKEND_OPENGL`.
   - clip control: the replacement measured (`2z - w` written to `gl_Position.z` after each
     vertex main, `RHI_GL_ES_FALL_DEPTH_REMAP` of `gl_glsl.h`, depth then -1 to 1) moved 4 SCENE
     pixels and 1 DISPLAY pixel by one level in `rd_gles_ab`'s fixtures and failed `rd_fog`'s
-    1-LSB check on 2048 pixels, so it is not used and clip control stays hard.
+    1-LSB check on 2048 pixels, so it is not used and clip control stays hard. No rewrite of the
+    shaders can be exact, and the loss is in the vertex shader's output, before the driver: the
+    renderer's depth is the GS Z scaled into a float depth buffer (`gs_math.hlsli`
+    `gs_z_to_depth`, `GS_ZSCALE_32F`), the game's 3D depths near 2^-9, where a float steps 2^-32
+    (2 GS units). For a -1 to 1 range the same depth leaves the vertex shader as `2d - 1`, near
+    -1, where a float steps 2^-24: 2^-25 of depth, 128 times coarser (256 GS units, the tie the
+    comment at `gs_z_to_depth` records for depths near 1). OpenGL ES has no other way to the
+    range: `glDepthRangef` clamps to 0 to 1, so the point of -1 to 1 where floats are dense (0)
+    maps to the middle of the depth buffer, where a float steps 2^-24 as well. Writing the depth
+    from the pixel shaders is not the rasteriser's own interpolation and takes the early depth
+    test from every draw. The refusal line says so in plain words and names the way out
+    (`gl_es_needs.c`, the item's `why`; another Graphics API, Vulkan first). Issue 253's
+    handheld (Mali-G31, driver g29p1, OpenGL ES 3.2 with every other item) is refused for this
+    one item and plays on Vulkan; `rhi_gl_es_needs` holds its case, the line's words and the
+    128.
   - Tests: `rhi_gl_es_needs` (the classes), `shaders_glsl_es_table` (both rewrites over every ES
     text on the CPU), `shaders_glsl_es_noperspective`, `shaders_glsl_es_vertex_blocks0` and `2`,
     `shaders_glsl_es_fall_all` (OpenGL ES 3.1 with every replacement: each text compiled, the

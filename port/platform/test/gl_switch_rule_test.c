@@ -273,6 +273,61 @@ static void testReuse(void)
 }
 
 /* the Graphics API row: OpenGL ES only after the probe's CAN, or running */
+/* issue 253: a handheld whose screen has one mode (640x480) under SDL's
+   kmsdrm, the option at its default (Windowed, 960x720) */
+static void testDisplayOnly(void)
+{
+    enum { WINDOWED = 0, BORDERLESS = 1, FULL = 2 };
+
+    static const IcoDisplaySize one[] = {{640, 480}};
+    static const IcoDisplaySize three[] = {{0, 0}, {1280, 720}, {640, 480}};
+
+    CHECK(ico_window_display_only("kmsdrm") == 1);
+    CHECK(ico_window_display_only("vivante") == 1);
+    CHECK(ico_window_display_only("x11") == 0);
+    CHECK(ico_window_display_only("wayland") == 0);
+    CHECK(ico_window_display_only("windows") == 0);
+    CHECK(ico_window_display_only("cocoa") == 0);
+    CHECK(ico_window_display_only("KMSDRM") == 0); /* SDL's own spelling only */
+    CHECK(ico_window_display_only("") == 0);
+    CHECK(ico_window_display_only(NULL) == 0);
+
+    /* the reporter's device: the default window becomes the display's mode */
+    IcoWindowPlace p = ico_window_start_place("kmsdrm", WINDOWED, FULL, 960, 720, 640, 480, one, 1);
+    CHECK(p.displayOnly == 1 && p.changed == 1);
+    CHECK(p.mode == FULL && p.w == 640 && p.h == 480);
+    /* Borderless too; Fullscreen asked: the mode stands, the size is the display's */
+    p = ico_window_start_place("kmsdrm", BORDERLESS, FULL, 960, 720, 640, 480, one, 1);
+    CHECK(p.mode == FULL && p.w == 640 && p.h == 480 && p.changed == 1);
+    p = ico_window_start_place("kmsdrm", FULL, FULL, 960, 720, 640, 480, one, 1);
+    CHECK(p.mode == FULL && p.w == 640 && p.h == 480 && p.changed == 1);
+    /* the display's own mode is the one lit, whatever else the list holds */
+    p = ico_window_start_place("kmsdrm", WINDOWED, FULL, 960, 720, 640, 480, three, 3);
+    CHECK(p.w == 640 && p.h == 480);
+    /* the desktop mode unknown: the first listed mode with a size */
+    p = ico_window_start_place("kmsdrm", WINDOWED, FULL, 960, 720, 0, 0, three, 3);
+    CHECK(p.mode == FULL && p.w == 1280 && p.h == 720 && p.changed == 1);
+    p = ico_window_start_place("kmsdrm", WINDOWED, FULL, 960, 720, 0, 480, three, 3);
+    CHECK(p.w == 1280 && p.h == 720);
+    /* nothing known: fullscreen at the size asked, SDL chooses the mode */
+    p = ico_window_start_place("kmsdrm", WINDOWED, FULL, 960, 720, 0, 0, NULL, 0);
+    CHECK(p.mode == FULL && p.w == 960 && p.h == 720 && p.changed == 1);
+    p = ico_window_start_place("kmsdrm", FULL, FULL, 960, 720, 0, 0, three, 1);
+    CHECK(p.mode == FULL && p.w == 960 && p.h == 720 && p.changed == 0);
+    /* a display that is 960x720 and Fullscreen asked: nothing changed */
+    p = ico_window_start_place("kmsdrm", FULL, FULL, 960, 720, 960, 720, NULL, 0);
+    CHECK(p.displayOnly == 1 && p.changed == 0);
+
+    /* a desktop: every mode as asked, the display's modes not consulted */
+    for (int m = WINDOWED; m <= FULL; m++) {
+        p = ico_window_start_place("x11", m, FULL, 960, 720, 640, 480, one, 1);
+        CHECK(p.displayOnly == 0 && p.changed == 0);
+        CHECK(p.mode == m && p.w == 960 && p.h == 720);
+    }
+    p = ico_window_start_place(NULL, WINDOWED, FULL, 960, 720, 640, 480, one, 1);
+    CHECK(p.displayOnly == 0 && p.changed == 0 && p.mode == WINDOWED && p.w == 960);
+}
+
 static void testRow(void)
 {
     static const char *const all[3] = {"vulkan", "opengles", "opengl"};
@@ -342,6 +397,7 @@ static void testWired(void)
 {
     char *sw = slurp("port/platform/window_switch.c");
     char *host = slurp("port/platform/window_host.c");
+    char *place = slurp("port/platform/window_place.c");
     CHECK(sw != NULL && strstr(sw, "ico_gl_switch_refusal(") != NULL, "refusal not called");
     CHECK(sw != NULL && strstr(sw, "ico_gl_wait_limit_s(") != NULL, "limit not called");
     CHECK(sw != NULL && strstr(sw, "ico_switch_watch_s(") != NULL, "watch not called");
@@ -369,6 +425,20 @@ static void testWired(void)
               strstr(host, "open_window:\n    s_tryT0 = SDL_GetTicksNS();") != NULL &&
               strstr(host, "drawn by the processor (the search: %s, at every start") != NULL,
           "the walk's time is not counted or not said");
+    /* issue 253: every try's window is made at the rule's place (the
+       display's mode where the video driver has no window manager), the
+       option is not written for it and the row is held */
+    CHECK(host != NULL &&
+              strstr(host, "window_start_place(start.windowMode, WINDOW_W, WINDOW_H);") != NULL &&
+              strstr(host, "window_create(place.mode, place.w, place.h,") != NULL &&
+              strstr(host, "window_attach(place.mode);") != NULL && place != NULL &&
+              strstr(place, "ico_window_start_place(driver, mode, ICO_WINDOW_FULLSCREEN,") != NULL,
+          "the start's window is not made at the rule's place");
+    CHECK(host != NULL && strstr(host, "if (request && window_place_keeps(") != NULL &&
+              strstr(host, "ui_settings_set_window_mode_fixed(window_place_display_only());") !=
+                  NULL,
+          "a display-only driver's window mode is asked of SDL, or its row steps");
+    free(place);
     /* the window tests name their renderer (a chosen one never walks), so
        a run on a software Vulkan (CI's lavapipe) starts on it at once and
        tests the renderer its name says */
@@ -444,6 +514,7 @@ int main(void)
     testAutoLastResort();
     testAutoWalk();
     testReuse();
+    testDisplayOnly();
     testRow();
     testProbeMark();
     testWired();

@@ -242,7 +242,12 @@ static int objMenuProc(void)
     }
     if (ret == 1) {
         motionSpeed = 1.0f;
-        setMotionSpeed(motionSpeed);
+        /* PC port: only an object's speed: with no object of the row's kind
+           here (a stage without one, or one loading) the PS2 wrote the
+           speed at address 0 */
+        if (viewObj != 0) {
+            setMotionSpeed(motionSpeed);
+        }
         if (viewObj != 0) {
             motSel = 0;
         } else {
