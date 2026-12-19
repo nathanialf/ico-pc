@@ -151,11 +151,27 @@ struct RdVisBox;
  * Mali-G52 frames: the largest difference 1 level, no wide pixel, at most 2
  * pixels of an image (9 ppm); with every corner's own state (the triangle
  * form, the same positions) one wide pixel of a 29,184-pixel shadow target
- * (13 levels).  The bounds are that plus a margin. */
+ * (13 levels).  The bounds are that plus a margin.
+ *
+ * The share of pixels differing at all is set from the devices' own
+ * start-up checks (rd_native_selftest.c: the same check frame on each),
+ * which differ more than the host's fixtures did, every pixel within the
+ * levels and none wide:
+ *   Mali-G52 MC2, driver r32p1, v0.12.0 (issue 179)   66 of 262,144 pixels,
+ *                                                     252 a million
+ *   Mali-G31, driver g29p1, v0.12.5 (issue 253)       624 of 229,376,
+ *                                                     2,720 a million
+ * At 500 a million (v0.11.17 to v0.12.6: about 50 times the host's 9) the
+ * G31's check failed on the share alone ("the gate failed: 624 of 229376
+ * pixels differ, the largest by 2 levels, 0 wide, no 2 x 2 block") and the
+ * native draw was off for its runs.  A pixel within the levels is not a
+ * visible difference by itself; the share guards against a drift over
+ * the whole picture (a level everywhere), which 1 pixel in 200 is not.  So
+ * the share is about twice the largest a device has measured. */
 #define RD_NATIVE_GATE_LEVELS 2u
 #define RD_NATIVE_GATE_WIDE_PPM 10u
 #define RD_NATIVE_GATE_WIDE_MIN 4u
-#define RD_NATIVE_GATE_ANY_PPM 500u
+#define RD_NATIVE_GATE_ANY_PPM 5000u
 #define RD_NATIVE_GATE_SHOWN_WIDE 0u
 
 /* The gate on two RGBA8 pictures of w x h texels (row stride bytes): the

@@ -128,7 +128,9 @@ void rd__fog_tiler_reset(void);
  *   - the shown targets (SCENE, DISPLAY, the presented picture) at most
  *     RD_FOG_FILL_GATE_SHOWN_WIDE wide pixels: 500 a million of the Pixel
  *     4 XL's 3040 x 1440.
- * The share is the native draw's (rd_native.h RD_NATIVE_GATE_ANY_PPM), the
+ * The share is the native draw's of v0.11.17 to v0.12.6 (rd_native.h
+ * RD_NATIVE_GATE_ANY_PPM, raised since from the devices' start-up checks;
+ * this one is not: no device has measured the fill), the
  * owner's "looks the same" bound; the wide allowance is the cracks', a
  * number of texels of the order of the fill's own count (unmeasured on the
  * phone: the game does not count them), for the owner to rule on with the

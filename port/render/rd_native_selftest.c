@@ -1604,6 +1604,15 @@ void rd__native_selftest(RdTargetRec *t)
              (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block",
              (unsigned long long)order, gate.differ ? "; the differing pixels by case: " : "",
              gate.differ ? byCase : "");
+    if (gate.pixels != 0u) {
+        /* the share the gate judged, in its own unit (rd_native.h: the bound
+           is set from these lines of the devices' logs) */
+        rd__log("native draw: the gate's share: %llu pixels a million differ of the %u it allows "
+                "(%llu of them beyond its %u levels, none allowed in SCENE)",
+                (unsigned long long)(gate.differ * 1000000u / gate.pixels),
+                (unsigned)RD_NATIVE_GATE_ANY_PPM, (unsigned long long)gate.wide,
+                (unsigned)RD_NATIVE_GATE_LEVELS);
+    }
     if (pass) {
         rd__log(
             "native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
