@@ -107,6 +107,10 @@ const char *gl_es_item_name(GlEsItem item);
 /* What a hard item is for ("the clip origin and depth range"), NULL for
  * another. */
 const char *gl_es_item_use(GlEsItem item);
+/* Why a hard item has no replacement of the backend's own (clip control:
+ * the depth steps it would cost), in the refusal line after its use; NULL
+ * for an item that says nothing. */
+const char *gl_es_item_why(GlEsItem item);
 /* True for an item whose absence refuses the start. */
 bool gl_es_item_hard(GlEsItem item);
 

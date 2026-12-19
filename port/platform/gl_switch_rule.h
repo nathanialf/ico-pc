@@ -196,6 +196,41 @@ int ico_window_reuse(int android, const char *running, const char *want);
 #define ICO_ANDROID_BUILD 0
 #endif
 
+/* A video driver without a window manager (issue 253: SDL's kmsdrm on a
+   handheld with one 640x480 mode): the game's window there is the display
+   itself, so no window of another size can exist.  SDL does not say so
+   through its API (its kmsdrm driver does not mark itself fullscreen-only,
+   and gives an OpenGL window the display's closest mode on its own), and
+   its Vulkan surface there fails for a window that is not one of the
+   display's modes (SDL 3.4 src/video/kmsdrm/SDL_kmsdrmvulkan.c: "Vulkan
+   couldn't find a predefined mode for that window size and couldn't create
+   a suitable mode"), so the rule goes by the driver's name: 1 for "kmsdrm"
+   and "vivante" (SDL's two Linux drivers that draw straight to a display),
+   0 for every other name and for NULL. */
+int ico_window_display_only(const char *driver);
+
+/* The window the start makes (window_host.c ico_window_run, before
+   SDL_CreateWindow) from the option's mode and the default size w x h.  On
+   a display-only driver: fullMode (the Fullscreen mode's number) at the
+   display's own mode, deskW x deskH (SDL's desktop mode), or, when that is
+   unknown (0), the first of the display's listed modes with a size, or,
+   with no list either, w x h as asked (SDL then chooses).  Elsewhere the
+   option's mode and w x h unchanged.  changed is 1 where the mode or the
+   size is not what was asked (the start says so in one line); the option
+   and the config file are never written for it. */
+typedef struct IcoDisplaySize {
+    int w, h;
+} IcoDisplaySize;
+
+typedef struct IcoWindowPlace {
+    int mode, w, h;
+    int displayOnly; /* ico_window_display_only(driver) */
+    int changed;
+} IcoWindowPlace;
+
+IcoWindowPlace ico_window_start_place(const char *driver, int mode, int fullMode, int w, int h,
+                                      int deskW, int deskH, const IcoDisplaySize *modes, int n);
+
 /* The probe's marker in its cache (window_gles_probe.c, gles-probe.txt).
    While a probe runs the cache holds "probing <version>": read again by the
    next start of the same version, the run ended inside the probe (a driver

@@ -181,6 +181,36 @@ int ico_window_reuse(int android, const char *running, const char *want)
     return glWindow(running) == glWindow(want) ? ICO_WINDOW_KEEP : ICO_WINDOW_RESTART;
 }
 
+int ico_window_display_only(const char *driver)
+{
+    return driver != NULL && (strcmp(driver, "kmsdrm") == 0 || strcmp(driver, "vivante") == 0);
+}
+
+IcoWindowPlace ico_window_start_place(const char *driver, int mode, int fullMode, int w, int h,
+                                      int deskW, int deskH, const IcoDisplaySize *modes, int n)
+{
+    IcoWindowPlace p = {mode, w, h, ico_window_display_only(driver), 0};
+
+    if (!p.displayOnly) {
+        return p;
+    }
+    p.mode = fullMode;
+    if (deskW > 0 && deskH > 0) {
+        p.w = deskW;
+        p.h = deskH;
+    } else {
+        for (int i = 0; modes != NULL && i < n; i++) {
+            if (modes[i].w > 0 && modes[i].h > 0) {
+                p.w = modes[i].w;
+                p.h = modes[i].h;
+                break;
+            }
+        }
+    }
+    p.changed = p.mode != mode || p.w != w || p.h != h;
+    return p;
+}
+
 #define MARK_PROBING "probing "
 #define MARK_UNANSWERED "unanswered "
 

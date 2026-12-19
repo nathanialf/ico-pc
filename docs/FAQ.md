@@ -479,16 +479,25 @@ It needs Debian 12, Ubuntu 22.04 or a newer system; on an older one it does
 not start at all, because the system's libraries are too old for it.
 
 With a graphics driver that offers Vulkan 1.1 or later it starts by itself.
-Many handhelds offer only OpenGL ES (for example the ones built on the RK3326
-chip with Mali-G31 graphics). On those the game tries Vulkan, then OpenGL,
-then OpenGL ES, and goes on with the first that starts; you do not need to
-choose anything. OpenGL ES needs version 3.2, or 3.1 with the additions the
-game needs; if something is missing, the game stops with a message that says,
-for each way of drawing it tried, why it did not start, and the lines starting
-with `rhi_gl:` in `logs/ico-pc.log` name what is missing. The first start
-takes a while to prepare the graphics. OpenGL ES has not yet been tried on such
-a handheld (only on a phone, where it ran slower than Vulkan), so please tell
-us how it goes, with the log.
+The game tries Vulkan, then OpenGL, then OpenGL ES, and goes on with the first
+that starts; you do not need to choose anything. On a handheld whose system
+has no desktop the game takes the whole screen at the screen's own size by
+itself. OpenGL ES needs version 3.2, or 3.1 with the additions the game needs;
+if something is missing, the game stops with a message that says, for each way
+of drawing it tried, why it did not start, and the lines starting with
+`rhi_gl:` in `logs/ico-pc.log` name what is missing. The first start takes a
+while to prepare the graphics.
+
+What a player measured: a handheld built on the RK3326 chip with Mali-G31
+graphics, 1 GB of memory and a 640 by 480 screen (an R36S clone) plays on
+Vulkan. Its driver's OpenGL ES 3.2 lacks one addition the game cannot do
+without, so OpenGL ES does not start there. It is slow: the game keeps its
+speed and its sound, and the picture came at 8 to 10 pictures a second with
+the default effects, the graphics chip busy 150 to 230 thousandths
+of a second with each picture. That system's own libraries were older than
+the game needs, and the player ran it with newer ones beside the game, which
+we have not tried ourselves. If you play on such a device, please tell us how
+it goes, with the log.
 
 ## Which graphics drivers does it need on a computer?
 

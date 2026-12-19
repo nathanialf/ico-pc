@@ -414,6 +414,15 @@ fullscreen state is read back from SDL, not the option, since the window manager
 request (`port/platform/window_video.h`; `port/platform/window_host.c` (`window_fullscreen_event`)).
 A lost device shows one message box and ends the session (`device_lost_quit`).
 
+**A video driver without a window manager (issue 253).** Under SDL's `kmsdrm` (a handheld with no
+desktop) the window is the display, and SDL's Vulkan surface fails for a window that is not one of
+the display's modes. So the start makes every try's window fullscreen at the display's own mode,
+one line a start (`window: the video driver kmsdrm has no window manager, ...`), the option is
+never written for it and the Window mode row shows Fullscreen and cannot be stepped. The rule goes
+by the driver's name (`ico_window_display_only`, `ico_window_start_place` in
+`port/platform/gl_switch_rule.c`); `port/platform/window_place.h` has the calls, the lines and the
+cause in SDL's source. Tested by `gl_switch_rule` and `settings_test`; not run on such a device.
+
 **The video driver.** SDL's video system is started by `ico_video_start`
 (`port/platform/video_start.c`): the driver asked for by name, the Linux x86-64 order, the second
 try and what each driver-dependent part of the window does on Wayland are in
