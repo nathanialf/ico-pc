@@ -291,6 +291,14 @@ typedef struct IcoRegionInfo {
        (adpcmFile[row].path), read from the boot ELF.  At the end for the
        reason above */
     int save_music;
+    /* the seDef row of the menus' "decide" effect (layout_action.c
+       POSITIVE_SE: 412 on the retail discs of the European family, 400 on
+       the North American disc and the two 2001 builds), the low gong the
+       save screen plays when a choice is confirmed: the start-up screen
+       plays it when its bar finishes (port/audio/start_music.h), its bank
+       and its place in it read from the disc's own tables (seDef, seList,
+       seFile in the boot ELF).  At the end for the reason above */
+    int menu_decide_se;
 } IcoRegionInfo;
 
 /* Each row's table (region_<slug>.c) and all of them in config/regions.txt's

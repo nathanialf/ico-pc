@@ -768,6 +768,21 @@ void start_screen_layout(int w, int h, const StartInsets *insets, StartLayout *L
         L->symbolHit.w = imax(x1 - x0, 0);
         L->symbolHit.h = imax(y1 - y0, 0);
     }
+    /* the volume bars: their box ends where the symbol's hit rectangle
+       begins, their own hit rectangle goes on to the left from there */
+    L->volume.w = start_volume_width(side);
+    L->volume.h = side;
+    L->volume.x = L->symbol.x - grow - L->volume.w;
+    L->volume.y = L->symbol.y;
+    {
+        const int x0 = imax(L->volume.x - grow, 0);
+        const int x1 = imax(L->symbol.x - grow, x0);
+
+        L->volumeHit.x = x0;
+        L->volumeHit.y = L->symbolHit.y;
+        L->volumeHit.w = x1 - x0;
+        L->volumeHit.h = L->symbolHit.h;
+    }
 
     /* the lines under the centre, down to the bar */
     L->linePx = imax(iround(START_LINE_FRAC * L->box43.h), START_LINE_MIN_PX);
@@ -1067,6 +1082,43 @@ int start_symbol_rects(const StartRectI *box, int on, StartRect *out, int max)
         }
     }
     return n < max ? n : max;
+}
+
+/* --- the volume bars ---------------------------------------------------------- */
+int start_volume_rects(const StartRectI *box, int step, int on, StartRect *out, int max)
+{
+    int i, n = 0;
+
+    for (i = 0; i < START_VOLUME_STEPS; i++) {
+        if (n < max) {
+            out[n].r = start_volume_bar(box, i, on && i < step);
+            out[n].colour = START_COL_SYMBOL;
+            n++;
+        }
+    }
+    return n;
+}
+
+int start_screen_volume_step_at(const StartLayout *L, double x)
+{
+    const StartRectI first = start_volume_bar(&L->volume, 0, 1);
+    const StartRectI second = start_volume_bar(&L->volume, 1, 1);
+    const double pitch = (double)(second.x - first.x);
+    /* each bar's place is its pitch wide, centred on the bar */
+    const double at = (x - ((double)first.x + (double)first.w * 0.5)) / pitch + 0.5;
+    const int step = at < 0.0 ? 1 : (int)at + 1;
+
+    return step < 1 ? 1 : step > START_VOLUME_STEPS ? START_VOLUME_STEPS : step;
+}
+
+int start_screen_volume_hit(const StartLayout *L, double x, double y)
+{
+    const StartRectI *r = &L->volumeHit;
+
+    if (!(r->w > 0 && r->h > 0 && x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h)) {
+        return 0;
+    }
+    return start_screen_volume_step_at(L, x);
 }
 
 /* --- the fade --------------------------------------------------------------- */

@@ -144,7 +144,7 @@ static void ring_switch_poll(void)
     /* the renderer made again in place is a change of graphics like
        Apply's: the same "Changing the graphics" screen (window_host.c
        ico_window_reopen), so the same session around it, the game's sound
-       paused and the start-up sound over the screen (start_music_host.h
+       paused and the start-up music over the screen (start_music_host.h
        start_music_host_change_begin names this case); not a silent
        rebuild */
     if (ico_window_switch_restart("issue 123's ladder: the bones through the ring") != 0) {

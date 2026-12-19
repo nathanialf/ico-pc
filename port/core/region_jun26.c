@@ -227,6 +227,7 @@ const IcoRegionInfo ico_region_info_jun26 = {
         },
     .gflag_ckpt_spot = 332, /* script.c scpSekizouCheckPoint */
     .save_music = 24,       /* layout_action.c la_mc_confirm_save_file_jun26: openLayoutVoice(24) */
+    .menu_decide_se = 400,  /* layout_action.c POSITIVE_SE: soundSeDefPlay(400), seDef "decide" */
     .gflag_count = 352,     /* ico2/script/src/gflag.c gFlag[44]: 352 flags (PAL 50 bytes, 400;
                            credits_live.c asserts 400 on every disc: owed to the merge) */
 

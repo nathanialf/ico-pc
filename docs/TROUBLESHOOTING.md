@@ -82,8 +82,10 @@ opening the disc image and starting the game), so a part that goes slowly
 makes it move slowly for a while. The game keeps working meanwhile: leave
 it open until the bar is full. Soft music from the game plays while you
 wait; the speaker at the top right turns it off or on (tap or click it, or
-press any button or the M key), as does Options > Audio > Music while the
-game prepares. On a phone the very first start has no music and no
+press a button or the M key), as does Options > Audio > Music while the
+game prepares. The small bars beside the speaker set how loud it is (Left
+and Right, or tap, click or drag on them), and a low gong plays when the bar
+is full. On a phone the very first start has no music and no
 speaker: they come once your disc image has been set up.
 
 What happens at the first start after an update depends on the Graphics

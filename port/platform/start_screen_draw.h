@@ -37,6 +37,7 @@ typedef struct StartView {
        asked on the main thread by window_start_view) */
     int symbolShown, symbolOn;
     float symbolLevel;
+    int symbolVolume; /* the volume bars' step (0: none drawn) */
 } StartView;
 
 /* Before the present, on the presenting thread, outside the overlay

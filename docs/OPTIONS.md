@@ -450,18 +450,24 @@ A change takes effect the next time you start the game.
   on the start-up screen, the one with the title letters and the bar,
   while the game gets ready to start. It is On at
   first. You can also turn it off or on from that screen: tap or click
-  the speaker at the top right, or press any button on a controller or the
+  the speaker at the top right, or press a button on a controller or the
   M key. The music plays once the game knows your disc, so not on the very
   first start before the disc image is copied, and it fades out just before
   the game starts. It also plays while the game changes its graphics (after
   you pick a new Graphics API or graphics card on a computer); the game's own
   sound pauses for that moment and comes back after. A change that takes
   less than a second stays silent.
-- **Start-up sound** picks what plays on the start-up screen: **Heal**, the
-  music of the save screen (the default), or **Ambience**, the title
-  screen's own sounds. None of the discs the game supports has title
-  sounds that this screen can play yet, so for now Ambience plays Heal too.
-  Turning off **Music while the game prepares** silences both.
+  When the bar is full, the low gong you hear on the save screen plays
+  once, at the end of the start-up screen and at the end of a change of
+  graphics. Turning the music off silences the gong too.
+- **Start-up music volume** sets how loud that music and its gong are, in
+  eight steps. It starts at step 4, the volume the music has always had;
+  each step up is a little louder, and step 8 is the music at its full
+  volume. **Master volume** and **Music volume** still apply on top. You can also
+  change it on the start-up screen itself: the small bars beside the
+  speaker show the volume. Press Left or Right on a controller or the
+  keyboard, or tap, click or drag on the bars. Changing the volume while
+  the music is off turns it back on. The game remembers the volume.
 
 ## Controls
 

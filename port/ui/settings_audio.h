@@ -24,11 +24,12 @@ void ui__gain_set_live(int opt, double v);
    (written only when the player steps the row) */
 int ui__start_music_on(void);
 void ui__start_music_toggle(void);
-/* Start-up sound ([audio] start_sound, Heal when missing or another word;
-   port/audio/start_music.h): START_SOUND_HEAL or _AMBIENCE, and the key
-   stepped to the other (two choices: either way is the other; written only
-   when the player steps the row) */
-int ui__start_sound(void);
-void ui__start_sound_step(void);
+/* Start-up music volume ([audio] start_music_volume, the default step when
+   missing, a value outside the steps held to the nearest;
+   port/audio/start_music.h): the step, 1..START_MUSIC_VOLUME_STEPS, and the
+   key moved one step down (dir < 0) or up, stopping at the ends: 1 when it
+   moved (written only then) */
+int ui__start_volume(void);
+int ui__start_volume_step(int dir);
 
 #endif

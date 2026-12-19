@@ -23,8 +23,9 @@
  *    in the centre box, scaled with its aspect kept, in place of the word;
  *  - the symbol at the top right (the music toggle): StartLayout.symbol
  *    (nothing is drawn there by this component) and StartLayout.symbolHit
- *    (the place a tap or click hits), and start_screen_set_listener for the
- *    screen's shown / hidden events;
+ *    (the place a tap or click hits), the volume bars to its left
+ *    (StartLayout.volume, .volumeHit), and start_screen_set_listener for
+ *    the screen's shown / hidden events;
  *  - the lines under the centre (the onboarding texts): the lines given to
  *    the window's screen (window_start.h) are laid out in StartLayout.text,
  *    START_SCREEN_LINES_MAX at most, each drawn through the line drawer
@@ -318,6 +319,24 @@ typedef struct StartInsets {
 #define START_SYMBOL_MIN_PX 20
 #define START_SYMBOL_MARGIN_FRAC 0.03
 #define START_SYMBOL_HIT_GROW 0.5
+/* the volume bars to the left of the symbol: START_VOLUME_STEPS bars in a
+   box as high as the symbol, each START_VOLUME_BAR_FRAC of its side wide
+   (at least START_VOLUME_BAR_MIN_PX) with START_VOLUME_GAP_FRAC between two
+   (at least 1 pixel), the box's right edge where the symbol's hit rectangle
+   begins; its own hit rectangle reaches from there as far left again as
+   the symbol's reaches past the symbol, over the symbol's hit rows */
+#define START_VOLUME_STEPS 8
+#define START_VOLUME_BAR_FRAC 0.10
+#define START_VOLUME_BAR_MIN_PX 2
+#define START_VOLUME_GAP_FRAC 0.06
+/* a bar's height, of the box's: the first START_VOLUME_LOW_FRAC, the last
+   START_VOLUME_HIGH_FRAC, evenly between; a bar above the step is a stub
+   START_VOLUME_STUB_FRAC high (at least 1 pixel); all stand on the line
+   START_VOLUME_FOOT_FRAC down the box (the speaker's foot) */
+#define START_VOLUME_LOW_FRAC 0.16
+#define START_VOLUME_HIGH_FRAC 0.72
+#define START_VOLUME_STUB_FRAC 0.06
+#define START_VOLUME_FOOT_FRAC 0.86
 /* the text block under the centre: a line START_LINE_FRAC of the safe
    area's 4:3 height (at least START_LINE_MIN_PX), the text
    START_TEXT_OF_LINE of it; the block starts START_TEXT_GAP_FRAC below the
@@ -339,6 +358,8 @@ typedef struct StartLayout {
     StartRectI bar;       /* the bar's whole length (the track) */
     StartRectI symbol;    /* the symbol's box (nothing drawn by this component) */
     StartRectI symbolHit; /* where a tap or click hits it */
+    StartRectI volume;    /* the volume bars' box, left of the symbol */
+    StartRectI volumeHit; /* where a tap, click or drag sets the volume */
     StartRectI text;      /* the lines under the centre */
     int linePx, textPx;   /* a line's height and its text's size */
     StartRectI title;     /* a change's title line */
@@ -398,6 +419,7 @@ typedef struct StartSymbol {
     int shown;   /* draw it */
     int on;      /* the music's setting */
     float level; /* its brightness, 0..1 of white */
+    int volume;  /* the volume's step, 1..START_VOLUME_STEPS (the bars; 0: none drawn) */
 } StartSymbol;
 
 typedef void (*StartSymbolFn)(StartSymbol *out, void *user);
@@ -425,6 +447,62 @@ int start_screen_symbol_hit(const StartLayout *L, double x, double y);
    and the cone, and a slash from the top left to the bottom right as a
    staircase of overlapping squares.  The count (written up to max). */
 int start_symbol_rects(const StartRectI *box, int on, StartRect *out, int max);
+
+/* --- the volume bars (the music's volume, port/audio/start_music.h) ---------
+ * START_VOLUME_STEPS bars rising to the right in StartLayout.volume, the
+ * symbol's colour and brightness: with the music On the first `step` bars
+ * stand at their heights and the rest are stubs on the foot line; Off,
+ * all are stubs.  Both drawers take each bar from start_volume_bar. */
+static inline int start_volume_px(double v)
+{
+    return (int)(v + 0.5);
+}
+
+/* bar i (0 the first) of the bars in box, lit (at its height) or a stub */
+static inline StartRectI start_volume_bar(const StartRectI *box, int i, int lit)
+{
+    const int barW = start_volume_px(START_VOLUME_BAR_FRAC * box->h) > START_VOLUME_BAR_MIN_PX
+                         ? start_volume_px(START_VOLUME_BAR_FRAC * box->h)
+                         : START_VOLUME_BAR_MIN_PX;
+    const int gap = start_volume_px(START_VOLUME_GAP_FRAC * box->h) > 1
+                        ? start_volume_px(START_VOLUME_GAP_FRAC * box->h)
+                        : 1;
+    const double share = START_VOLUME_LOW_FRAC + (START_VOLUME_HIGH_FRAC - START_VOLUME_LOW_FRAC) *
+                                                     (double)i / (double)(START_VOLUME_STEPS - 1);
+    const int full = start_volume_px(share * box->h) > 2 ? start_volume_px(share * box->h) : 2;
+    const int stub = start_volume_px(START_VOLUME_STUB_FRAC * box->h) > 1
+                         ? start_volume_px(START_VOLUME_STUB_FRAC * box->h)
+                         : 1;
+    const int foot = box->y + start_volume_px(START_VOLUME_FOOT_FRAC * box->h);
+    StartRectI r;
+
+    r.w = barW;
+    r.h = lit ? full : stub;
+    r.x = box->x + i * (barW + gap);
+    r.y = foot - r.h;
+    return r;
+}
+
+/* the box's width for a symbol of this side (the layout's) */
+static inline int start_volume_width(int side)
+{
+    StartRectI box = {0, 0, 0, 0}, last;
+
+    box.h = side;
+    last = start_volume_bar(&box, START_VOLUME_STEPS - 1, 1);
+    return last.x + last.w;
+}
+
+/* the shaderless screen's bars: rectangles, colour START_COL_SYMBOL; the
+   count (written up to max) */
+int start_volume_rects(const StartRectI *box, int step, int on, StartRect *out, int max);
+/* the step the point (pixels of the layout's surface) picks in the volume's
+   hit rectangle: 1..START_VOLUME_STEPS (left of the first bar's middle the
+   first, right of the last's the last), 0 outside it */
+int start_screen_volume_hit(const StartLayout *L, double x, double y);
+/* the step at x alone, held to 1..START_VOLUME_STEPS (a drag that began in
+   the hit rectangle goes on outside it) */
+int start_screen_volume_step_at(const StartLayout *L, double x);
 
 /* --- the draws' pace -------------------------------------------------------
  * Wherever the main thread can draw during a start or a change (the

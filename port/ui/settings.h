@@ -1042,9 +1042,9 @@ typedef enum UiSettingsOpt {
     /* Audio's Music while the game prepares: [audio] start_music, On/Off
        (port/audio/start_music.h; settings_audio.h) */
     UI_OPT_START_MUSIC,
-    /* Audio's Start-up sound: [audio] start_sound, Heal or Ambience
-       (port/audio/start_music.h; settings_audio.h) */
-    UI_OPT_START_SOUND,
+    /* Audio's Start-up music volume: [audio] start_music_volume, a step
+       from 1 to 8 (port/audio/start_music.h; settings_audio.h) */
+    UI_OPT_START_VOLUME,
 } UiSettingsOpt;
 
 /* The entry rows and the menu's layouts (-1 before ui_settings_install):

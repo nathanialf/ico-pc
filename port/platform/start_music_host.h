@@ -11,32 +11,44 @@
  * change session, start_music_host_change_begin below) with a disc known
  * (port/data/early_disc.h) and sound possible:
  *
- *  - a worker thread at low priority opens the track of the sound chosen
- *    ([audio] start_sound, StartMusicPick: Heal, the disc's adpcmFile
- *    record of the region's save music row, or the ambience, else Heal in
- *    its place with the reason; the file in DATA.DF), through the one
- *    mount the start-up screen's readers share,
- *    early_disc.h: the game's own when it is of the same disc, else the
- *    early mount the title letters share; taken on the main thread before
- *    the first worker and given back at the release),
- *    then decodes one sector at a time
+ *  - a worker thread opens the track (Heal: the disc's adpcmFile record
+ *    of the region's save music row, the file in DATA.DF) through the one
+ *    mount the start-up screen's readers share (early_disc.h: the game's
+ *    own when it is of the same disc, else the early mount the title
+ *    letters share; taken on the main thread before the first worker and
+ *    given back after the last has ended), then the finish sound (the
+ *    menus' "decide" effect from the disc's sound bank, rendered once at
+ *    the track's rate: start_music.h start_gong_parse, _render; a disc
+ *    without it plays none, one line), then decodes one sector at a time
  *    into a stream of its own on the audio device (SDL_OpenAudioDeviceStream
  *    at the track's rate, on [audio] device's device or the default),
  *    START_MUSIC_QUEUE_MS ahead, the gain applied as it is queued; the
- *    stream opens only when the state's fade in starts and closes after
- *    its fade out has played;
+ *    stream opens only when the state's fade in starts (or for the finish
+ *    sound alone, when the bar finishes before the music has begun) and
+ *    closes after its fade out and the finish sound have played;
  *  - the symbol (start_screen.h start_screen_set_symbol_source) shows the
- *    setting; a tap or click inside its hit rectangle, any gamepad button
- *    or the M key toggles it, the choice written to config.toml at once;
+ *    setting; a tap or click inside its hit rectangle, a gamepad button
+ *    other than the D-pad's Left and Right or the M key toggles it, the
+ *    choice written to config.toml at once;
+ *  - the volume bars to the symbol's left show the volume's step
+ *    ([audio] start_music_volume, start_music.h): Left and Right (the
+ *    D-pad's or the keyboard's arrows) lower and raise it a step, a tap or
+ *    click on the bars sets the step under it and a drag follows the
+ *    finger or the held mouse button; a change turns the music On when it
+ *    was Off; the level moves at once (the worker reads the step for each
+ *    chunk it queues, ramped across the chunk), written to config.toml on
+ *    the main thread as the setting is;
  *  - SDL's audio subsystem is up from the first open to the release.
  *
  * The events: an SDL event filter (SDL_SetEventFilter) from the shown
  * event to the release takes, while the symbol shows, exactly these and
  * nothing else: a mouse button press inside the hit rectangle (not one SDL
  * made from a touch) and its release; a finger's touch inside it (not one
- * SDL made from the mouse), that finger's moves and its lift; any gamepad
- * button press and its release; the M key's press (no modifier, not a
- * repeat) and its release.  Everything else stays in SDL's queue in its
+ * SDL made from the mouse), that finger's moves and its lift; the same
+ * inside the volume bars' hit rectangle, with the mouse's moves while that
+ * button is held; any gamepad button press and its release; the M key's
+ * press (no modifier, not a repeat) and its release; the Left and Right
+ * arrow keys' presses (no modifier; repeats too) and their releases.  Everything else stays in SDL's queue in its
  * order for whoever reads it (the start-up screens take only quit, close
  * and key presses before the window loop opens; the game's first pump
  * gets the rest).  Gamepads: before the port's own pad layer opens them
@@ -48,16 +60,27 @@
  * events left alone from then on.
  *
  * The end in two steps (start_music.h).  The screen's
- * START_EVENT_GAME_NEXT: the state fades out (START_MUSIC_FADE_OUT_MS),
- * the symbol goes, the worker closes its stream once the fade has played
- * and ends.  The release (start_music_release_for_game, host_loop.c right
- * before the game's ico_audio_host_init) waits for nothing: a stream still
- * sounding is cut by its worker (its queue dropped, START_MUSIC_CUT_MS of
- * the same frames put back ramped to silence, then closed: SDL3 opens each
- * stream as a logical device of its own, so the game's open does not clash
- * with it); the filter removed, the setting written; an ended worker
- * joined there or at the screen's hidden event (the game's first frame),
- * neither waiting; one still running joined at the window's close
+ * START_EVENT_GAME_NEXT (the bar finishes): the state fades out
+ * (START_MUSIC_FADE_OUT_MS), the symbol goes, and with the music On the
+ * finish sound is mixed in from the next chunk queued (start_gong_mix:
+ * the music ducked over START_GONG_DUCK_MS, then the gong at
+ * START_GONG_PEAK of the level; only within START_GONG_LATE_MS of the
+ * event, else left out with a line); the worker closes its stream once
+ * both have played and ends.  The release (start_music_release_for_game,
+ * host_loop.c right before the game's ico_audio_host_init; the screen's
+ * hidden event; a change's end) waits for nothing.  While the finish sound
+ * is due or playing the worker is left to play it and the fade out to
+ * their end (SDL3 opens each stream as a logical device of its own, so the
+ * game's open does not clash with it and the game's sound starts or goes
+ * on under the gong's tail: at most the effect's length, START_GONG_MAX_MS
+ * at the very most).  Otherwise a stream still sounding is cut by its
+ * worker (its queue dropped, START_MUSIC_CUT_MS of the same frames put
+ * back ramped to silence, then closed); the window's close and a new
+ * change cut a gong still playing the same way.  The filter removed, the
+ * setting and the volume written; an ended worker joined at the release,
+ * at the screen's hidden event (the game's first frame) or at the game's
+ * sound start, none waiting; one still running joined at the next change
+ * of graphics or the window's close
  * (start_music_host_end, at most START_MUSIC_CLOSE_WAIT_MS, then left
  * running: start_music_host_left), and SDL's audio quit only after a join.
  * The time it took logged.  Nothing that can wait (SDL's audio start, the
@@ -125,15 +148,15 @@ typedef struct StartMusicOutput {
     void (*flush)(void *s);
 } StartMusicOutput;
 
-/* The sound a session asks its source for, and what the source gave. */
-typedef struct StartMusicPick {
-    int want;      /* START_SOUND_* the player chose ([audio] start_sound) */
-    int used;      /* the one the track is (the source sets it) */
-    char why[200]; /* why Heal was given in place of the one chosen ("" when
-                      it is the one chosen; the source writes it) */
-    char from[96]; /* where the track was found, for the log ("adpcmFile row
-                      22"; the source writes it) */
-} StartMusicPick;
+/* The finish sound's bank as the source gives it: the bank's header and
+   body (made with malloc; the host frees them) and the effect's program
+   and tone in it. */
+typedef struct StartGongBank {
+    uint8_t *hd, *bd;
+    size_t hdSize, bdSize;
+    int prog, tone;
+    char from[160]; /* where it was found, for the log */
+} StartGongBank;
 
 /* Where the track comes from (the disc by default; a test's own). */
 typedef struct StartMusicSource {
@@ -144,13 +167,15 @@ typedef struct StartMusicSource {
        behind) */
     void *(*mount)(void);
     void (*unmount)(void *mounted);
-    /* the track of the sound pick->want names and its reader ready (on the
-       worker) from mounted, pick->used, ->why and ->from set (Heal in place
-       of a sound the disc has none of): 0, or -1 with the reason in why;
-       *what names the disc for the log */
-    int (*open)(void *mounted, StartMusicPick *pick, StartMusicTrack *t, StartMusicReadFn *read,
-                void **user, const char **what, char *why, size_t whysize);
+    /* the track and its reader ready (on the worker) from mounted: 0, or
+       -1 with the reason in why; *what names the disc for the log */
+    int (*open)(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
+                const char **what, char *why, size_t whysize);
     void (*close)(void *user); /* the reader's own state (on the worker) */
+    /* the finish sound's bank from mounted (on the worker, after open): 0
+       with *bank filled, or -1 with the reason in why (the disc has no such
+       effect: none plays); NULL: no finish sound */
+    int (*gong)(void *mounted, StartGongBank *bank, char *why, size_t whysize);
 } StartMusicSource;
 
 /* What the program wires in. */
@@ -160,7 +185,10 @@ typedef struct StartMusicWiring {
     int (*disc_known)(void);     /* a disc named (early_disc.h) */
     int (*setting)(void);        /* [audio] start_music */
     void (*set_setting)(int on); /* written at once */
-    int (*sound)(void);          /* [audio] start_sound: START_SOUND_*; NULL: Heal */
+    /* [audio] start_music_volume: the step, 1..START_MUSIC_VOLUME_STEPS
+       (NULL: the default), and a new one written at once */
+    int (*volume)(void);
+    void (*set_volume)(int step);
     /* the game's own output paused (1) for a change of graphics and
        resumed (0) after it (start_music_host_change_begin, _end; the
        program's: ico_audio_sdl_pause_for with the change's own hold, so
@@ -199,19 +227,21 @@ void start_music_host_pads_to_game(void);
    did not start, the renderer made again in place): begin before the
    first window is made again, end after the last, on the main thread.
    The begin pauses the game's own output (wiring.pause_game) and opens a
-   change session: the same sound as the start's, chosen the same way,
-   silent when [audio] start_music is Off, through its own mount (the
+   change session: the same music and finish sound as the start's, at the
+   same volume, silent when [audio] start_music is Off, through its own mount (the
    game's: early_disc.h), on SDL's audio as the game left it up (not
    brought up or down here), with no symbol, no event filter and no
    gamepads.  The change's screen (START_MODE_CHANGE) drives it as the
    start's screen drives the start's: its first draw starts the delay
-   (START_MUSIC_DELAY_MS), its START_EVENT_GAME_NEXT the fade out; a
-   second change screen in the same session (the switch back) goes on with
-   the same sound.  The end releases it as start_music_release_for_game
-   does (a fade still sounding cut to START_MUSIC_CUT_MS by its worker,
-   nothing waited for; the worker joined at the next begin or the window's
-   close) and then resumes the game's output, which goes on where it
-   stopped.  A change's screen outside a session ("Changing the display")
+   (START_MUSIC_DELAY_MS), its START_EVENT_GAME_NEXT the fade out and the
+   finish sound; a second change screen in the same session (the switch
+   back) goes on with the same session (its finish sound has played).  The
+   end releases it as start_music_release_for_game does (the finish sound
+   left to play out on its own stream, else a fade still sounding cut to
+   START_MUSIC_CUT_MS by its worker; nothing waited for; the worker joined
+   at the next begin or the window's close) and then resumes the game's
+   output, which goes on where it stopped, under the gong's tail if it is
+   still playing.  A change's screen outside a session ("Changing the display")
    does nothing here.  Each logged. */
 void start_music_host_change_begin(void);
 void start_music_host_change_end(void);
@@ -235,7 +265,15 @@ typedef struct StartMusicHostStats {
     int workerDone;      /* the worker has ended on its own (joined at a later call) */
     int changes;         /* change sessions begun */
     int inChange;        /* a change session is open */
-    int pick;            /* the last session's source: START_SOUND_* given (-1 none) */
+    int volume;          /* the volume's step now (as the bars show it) */
+    int volumeChanges;   /* changes of the step applied (a line each batch) */
+    int volumeSaves;     /* the step written (main thread) */
+    int gongLoaded; /* the session's finish sound: 1 rendered, -1 none (the reason logged), 0 not tried */
+    int gongPlays;   /* finish sounds begun */
+    int gongSkipped; /* finish sounds left out as too late */
+    int gongFrames;  /* frames of the last one mixed */
+    int gongClipped; /* samples of it held to full scale (0 by the mix's rule) */
+    int tail;        /* the release left the reader to play the finish sound out */
 } StartMusicHostStats;
 
 void start_music_host_stats(StartMusicHostStats *out);

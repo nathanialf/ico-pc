@@ -41,7 +41,7 @@
 #include "rhi.h"
 #include "rhi_start_note.h" /* rhi_soft_device (issue 243) */
 #include "settings.h"
-#include "start_music_host.h"   /* the start-up sound over the change */
+#include "start_music_host.h"   /* the start-up music over the change */
 #include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
 #include "window_switch.h"
 #if ICO_DIAG179
@@ -265,7 +265,7 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
                 name, old, name);
         return -2;
     }
-    /* the game's sound paused, the start-up sound over the change, for the
+    /* the game's sound paused, the start-up music over the change, for the
        whole switch (a switch back included); resumed before a box shows */
     box[0] = '\0';
     start_music_host_change_begin();

@@ -128,13 +128,19 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # resampling stream does; the device period hint before SDL's audio
     # start, an open that blocks (nothing else waits) and one that never
     # returns (the close gives up after 2 s and the program exits with it
-    # left running: the last case); the sound asked of the source (Heal,
-    # Ambience given Heal), a change's screen with no change session
+    # left running: the last case); a change's screen with no change session
     # (nothing opened, the game's output untouched) and a change of
     # graphics (the game's output paused before the session's stream and
     # resumed after it, no symbol, the delay from the change screen's draw,
-    # a switch back going on, short and Off changes silent).  Every time is
-    # the test's own clock's
+    # a switch back going on, short and Off changes silent); the finish
+    # sound from a bank made in memory (port/audio/test/gong_fixture.h) at
+    # the bar's finish of a start and of a change (played out after the
+    # release with nothing cut, the game's output resumed meanwhile, alone
+    # before the delay, none with the setting Off or on a disc without it,
+    # cut by the window's close); the volume bars (the arrow keys, a
+    # gamepad's Left and Right, a click and a drag, a finger, the level
+    # following, the step written once, a change turning the music On).
+    # Every time is the test's own clock's
     # (StartMusicWiring.ticks_ns and wait: the clock stands still until
     # the test moves it, and moves only between two whole looks of the
     # worker), so no outcome is read from the machine's clock and the run
@@ -165,7 +171,8 @@ endif()
 # the loop seam, a blank tail, a read error, the level and gain ramp, the
 # state (delay, fades, toggles, hidden, the game's start next, the
 # release's cut), host_loop.c's release before the game's audio opens, the
-# start-up sound's key words, and window_switch.c's change session around
+# volume's steps, the finish sound (a bank made in memory read, rendered
+# and mixed with no clipping), and window_switch.c's change session around
 # the renderer's switch (not window_host.c's display change).  Under 0.1 s
 add_executable(start_music_test test/start_music_test.c start_music.c)
 target_compile_definitions(start_music_test PRIVATE

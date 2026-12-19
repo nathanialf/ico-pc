@@ -10,9 +10,14 @@
  * Off leaves dark, Off's slash crosses the top left and the bottom right
  * corners On leaves dark; the body lit in both; the grey at the level asked
  * (0x80 white), opaque, the blend RD_BLEND_LERP_AS; nothing drawn for an
- * empty box.  Under 0.1 s.
+ * empty box.  The volume bars beside it (start_volume_draw): at each step,
+ * On and Off, eight rectangles, each exactly start_volume_bar's (the first
+ * `step` at their heights when On, the rest and all when Off stubs), in the
+ * symbol's grey, inside the box and the output; nothing for an empty box.
+ * Under 0.1 s.
  */
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -118,8 +123,50 @@ static void one(const StartRectI *b, uint32_t outW, uint32_t outH)
     CHECK(lit(off, 24, 24, 32, 32) > 4 && lit(on, 24, 24, 32, 32) == 0); /* and its bottom */
 }
 
+/* the volume bars in box: the triangles' extent over each bar's columns is
+   the bar start_volume_bar gives */
+static void bars(const StartRectI *b, uint32_t outW, uint32_t outH)
+{
+    for (int on = 0; on < 2; on++) {
+        for (int step = 0; step <= START_VOLUME_STEPS; step++) {
+            s_n = 0;
+            s_calls = 0;
+            s_badCall = 0;
+            start_volume_draw(b, step, on, 0.55f, outW, outH);
+            CHECK(s_calls >= 1 && !s_badCall && s_n == START_VOLUME_STEPS * 6u);
+            for (uint32_t i = 0; i < s_n; i++) {
+                const RdScreenVtx *v = &s_v[i];
+
+                CHECK(v->x >= b->x * 16 && v->x <= (b->x + b->w) * 16 && v->y >= b->y * 16 &&
+                      v->y <= (b->y + b->h) * 16);
+                CHECK(v->x >= 0 && v->y >= 0 && v->x <= (int32_t)outW * 16 &&
+                      v->y <= (int32_t)outH * 16);
+                CHECK(v->rgba[3] == 0x80 && v->rgba[0] == 70);
+                CHECK(v->rgba[0] == v->rgba[1] && v->rgba[1] == v->rgba[2]);
+            }
+            for (int i = 0; i < START_VOLUME_STEPS; i++) {
+                const StartRectI want = start_volume_bar(b, i, on && i < step);
+                int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+
+                /* the bar's six vertices, in the order drawn */
+                for (uint32_t j = (uint32_t)i * 6u; j < (uint32_t)i * 6u + 6u && j < s_n; j++) {
+                    x0 = s_v[j].x < x0 ? s_v[j].x : x0;
+                    y0 = s_v[j].y < y0 ? s_v[j].y : y0;
+                    x1 = s_v[j].x > x1 ? s_v[j].x : x1;
+                    y1 = s_v[j].y > y1 ? s_v[j].y : y1;
+                }
+                CHECK(x0 == want.x * 16 && y0 == want.y * 16 && x1 == (want.x + want.w) * 16 &&
+                      y1 == (want.y + want.h) * 16);
+            }
+        }
+    }
+}
+
 int main(void)
 {
+    /* the bars' boxes: as wide as start_volume_width gives for the height */
+    static const int kBarSide[] = {65, 29, 120, 20};
+    static const StartRectI empty2 = {10, 10, 0, 0};
     static const StartRectI k[] = {
         {1193, 32, 65, 65}, {600, 14, 29, 29}, {2200, 40, 120, 120}, {0, 0, 20, 20}};
     static const StartRectI empty = {10, 10, 0, 0};
@@ -136,6 +183,17 @@ int main(void)
     s_n = 0;
     start_symbol_draw(&k[0], 1, 1.0f, 1280, 720);
     CHECK(s_n > 0 && s_v[0].rgba[0] == 0x80);
+    for (size_t i = 0; i < sizeof(kBarSide) / sizeof(kBarSide[0]); i++) {
+        StartRectI b = {40 + (int)i * 100, 30, 0, 0};
+
+        b.h = kBarSide[i];
+        b.w = start_volume_width(kBarSide[i]);
+        bars(&b, 2400, 1080);
+    }
+    s_n = 0;
+    s_calls = 0;
+    start_volume_draw(&empty2, 4, 1, 1.0f, 640, 480);
+    CHECK(s_calls == 0 && s_n == 0);
     if (failures != 0) {
         printf("start_symbol_draw: %d failure(s)\n", failures);
         return 1;

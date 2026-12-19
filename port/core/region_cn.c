@@ -189,6 +189,7 @@ const IcoRegionInfo ico_region_info_cn = {
         },
     .gflag_ckpt_spot = 381, /* script.c scpSekizouCheckPoint */
     .save_music = 22,       /* layout_action.c la_mc_confirm_save_file: openLayoutVoice(0x16) */
+    .menu_decide_se = 412,  /* layout_action.c POSITIVE_SE: soundSeDefPlay(412), seDef "decide" */
     .gflag_count = 400,     /* gflag.c has no region block */
 
     .credits_song = 47, /* adpcmFile[47] event/39_8.int, the table as PAL */
