@@ -1626,7 +1626,11 @@ driver page wraps its long answers to it (`port/ui/settings.c` (`gpuFolderPopup`
 
 `ui_popup_push_held` queues one held for a time of its own (`ui_popup_push` is it with 4 s). The
 start's notice that the processor draws every picture (issue 243) is the one user: held 20 s
-(`UI_SOFT_NOTICE_SECONDS`), pushed once a run by `port/platform/window_soft.c`, its words from
+(`UI_SOFT_NOTICE_SECONDS`) of real time, since such a popup's age comes from the window's clock
+(`ui_popup_set_clock`, set by `ui_host_init` to `SDL_GetTicksNS`; the device the notice is for
+steps the game a few times a second, where 20 s of counted vsyncs would be minutes), from the
+first `ui_popup_vsync` that shows it; without a clock (the tests, the headless build) and for
+every `ui_popup_push` popup the vsyncs are counted. Pushed once a run by `port/platform/window_soft.c`, its words from
 `port/ui/soft_notice.c` (`ui_soft_notice_title`, `ui_soft_notice_body`: the general text, or on a
 Linux desktop the cause's: the ChromeOS flag, the Terminal line with the device's group, Shut
 down Linux, or send the log; [BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)).

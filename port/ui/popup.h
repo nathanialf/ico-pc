@@ -16,6 +16,8 @@
 #ifndef PORT_UI_POPUP_H
 #define PORT_UI_POPUP_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -61,9 +63,18 @@ int ui_popup_hold_vsyncs(void);
    queue is full. */
 int ui_popup_push(const char *title, const char *body);
 /* The same held for seconds instead of UI_POPUP_HOLD_SECONDS (0 or less:
-   that), for a body with steps to read (the notice that the processor
+   that, counted in vsyncs), for a body with steps to read (the notice that the processor
    draws the pictures, port/ui/soft_notice.h). */
 int ui_popup_push_held(const char *title, const char *body, int seconds);
+/* The clock a popup of ui_popup_push_held (seconds above 0) is timed by,
+   in nanoseconds, never going back (the window's: SDL_GetTicksNS, set by
+   ui_host_init); NULL for none (the default: the tests and the headless
+   build).  With one, such a popup's slides and hold are real time from the
+   first ui_popup_vsync that shows it, whatever the rate ui_popup_vsync is
+   called at: the notice it was made for shows on devices that step the
+   game a few times a second, where 20 s of vsyncs would be minutes.  A
+   popup of ui_popup_push counts vsyncs as before. */
+void ui_popup_set_clock(uint64_t (*nowNs)(void));
 /* One vsync passed: advances the current popup. */
 void ui_popup_vsync(void);
 /* whether a popup is showing or waiting (tests) */

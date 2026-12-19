@@ -824,7 +824,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `render`, kept whole, each line within the panel and its title at the title's size; and a popup
   held for a time of its own (`ui_popup_push_held`): 10 s outlasts the usual 4 s, holds to one
   vsync short of 10 s, the plain one queued after it then holds 4 s, and 0 s holds the usual
-  time.
+  time; with a clock (`ui_popup_set_clock`) a 20 s one is real time: at 3 vsync calls a second in
+  after 0.33 s, up at 61 calls and gone at the 62nd (20.6 s), timed from its first vsync and not
+  the push, not ended early by calls at 8 times the rate, a plain one still counting vsyncs.
 - `settings_test.c`, `settings_extra_test.c`, `settings_discs_test.c`, added: Controls' seventeen
   rows with Zoom type and Camera reset between Hold type and Stick fix, shown from the title and the pause menu;
   `testZoomType` steps it from both (Hold, Right to Toggle with the key set and its note on the

@@ -38,7 +38,9 @@ typedef enum UiSoftCase {
     UI_SOFT_CASES
 } UiSoftCase;
 
-/* how long the notice stays up */
+/* how long the notice stays up: seconds of real time in the window
+   (popup.h ui_popup_set_clock), not of game steps, which a device that
+   draws with the processor takes a few of a second */
 #define UI_SOFT_NOTICE_SECONDS 20
 
 /* the notice's title */

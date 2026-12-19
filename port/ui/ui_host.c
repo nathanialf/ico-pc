@@ -111,6 +111,14 @@ static void hostQuit(void)
 
 #endif
 
+#ifdef ICO_UI_HAVE_SDL
+/* the held popups' clock (popup.h ui_popup_set_clock) */
+static uint64_t popupNowNs(void)
+{
+    return (uint64_t)SDL_GetTicksNS();
+}
+#endif
+
 void ui_host_init(void)
 {
     ui_font_init();
@@ -121,6 +129,9 @@ void ui_host_init(void)
     rd_set_present_overlay_top(hostOverlayTop, NULL);
 #endif
     ui_popup_set_dev_test(truthy(getenv("ICO_UI_POPUP_TEST")));
+#ifdef ICO_UI_HAVE_SDL
+    ui_popup_set_clock(popupNowNs); /* a held popup's seconds are real ones */
+#endif
     ui_settings_pads_frame(); /* the button pictures of the first frame */
 #ifdef ICO_UI_HAVE_SDL
     ui_settings_set_quit_handler(hostQuit);

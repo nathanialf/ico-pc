@@ -33,12 +33,18 @@ typedef struct Popup {
     char title[UI_POPUP_TEXT];
     char body[UI_POPUP_TEXT];
     int holdSeconds; /* ui_popup_push_held's, else UI_POPUP_HOLD_SECONDS */
+    int wall;        /* ui_popup_push_held's: timed by the clock when there is one */
 } Popup;
 
 static Popup s_queue[UI_POPUP_QUEUE];
 static int s_head, s_count;
 static unsigned int s_age;             /* vsyncs the head popup has been shown */
 static int s_hz = UI_POPUP_DEFAULT_HZ; /* the rate ui_popup_vsync runs at */
+/* the clock a held popup is timed by (ui_popup_set_clock), and when the
+   head one was first advanced on it (s_wallOn 0: not yet) */
+static uint64_t (*s_clock)(void);
+static uint64_t s_wallT0;
+static int s_wallOn;
 static int s_devTest;
 static unsigned int s_devNext = DEV_TEST_TICK;
 
@@ -112,12 +118,7 @@ static void wrapWide(char *s)
     }
 }
 
-int ui_popup_push(const char *title, const char *body)
-{
-    return ui_popup_push_held(title, body, UI_POPUP_HOLD_SECONDS);
-}
-
-int ui_popup_push_held(const char *title, const char *body, int seconds)
+static int push(const char *title, const char *body, int seconds, int wall)
 {
     if (s_count == UI_POPUP_QUEUE) {
         return -1;
@@ -127,17 +128,36 @@ int ui_popup_push_held(const char *title, const char *body, int seconds)
     copyText(p->body, body);
     wrapWide(p->body);
     p->holdSeconds = seconds > 0 ? seconds : UI_POPUP_HOLD_SECONDS;
+    p->wall = wall;
     if (s_count == 0) {
         s_age = 0;
+        s_wallOn = 0;
     }
     s_count++;
     return 0;
+}
+
+int ui_popup_push(const char *title, const char *body)
+{
+    return push(title, body, UI_POPUP_HOLD_SECONDS, 0);
+}
+
+int ui_popup_push_held(const char *title, const char *body, int seconds)
+{
+    return push(title, body, seconds, seconds > 0);
+}
+
+void ui_popup_set_clock(uint64_t (*nowNs)(void))
+{
+    s_clock = nowNs;
+    s_wallOn = 0; /* the head one's time starts again on the new clock */
 }
 
 void ui_popup_reset(void)
 {
     s_head = s_count = 0;
     s_age = 0;
+    s_wallOn = 0;
     s_devNext = DEV_TEST_TICK;
 }
 
@@ -177,11 +197,28 @@ void ui_popup_vsync(void)
     if (s_count == 0) {
         return;
     }
-    s_age++;
+    if (s_clock != NULL && s_queue[s_head].wall) {
+        /* a held popup's age is the real time since its first vsync, in
+           vsyncs at the rate: a device that steps the game a few times a
+           second (the one the 20 s notice is for) still shows it for its
+           seconds and slides it in 0.3 s, and one that steps faster than
+           the rate does not end it early */
+        const uint64_t now = s_clock();
+        if (!s_wallOn) {
+            s_wallOn = 1;
+            s_wallT0 = now;
+        }
+        const uint64_t ns = now >= s_wallT0 ? now - s_wallT0 : 0;
+        const uint64_t byClock = ns / 1000000u * (uint64_t)s_hz / 1000u;
+        s_age = byClock > 0x7fffffffu ? 0x7fffffffu : (unsigned int)byClock;
+    } else {
+        s_age++;
+    }
     if (s_age >= (unsigned int)(2 * ui_popup_slide_vsyncs() + headHold())) {
         s_head = (s_head + 1) % UI_POPUP_QUEUE;
         s_count--;
         s_age = 0;
+        s_wallOn = 0;
     }
 }
 
