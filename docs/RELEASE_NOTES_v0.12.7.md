@@ -30,3 +30,5 @@
 - The title screen waits while the debug menu is open, so the opening movie no longer starts under it.
 - The debug menu's Camera Editor lists the area's cameras; before, the list was empty and leaving it could break the area's camera.
 - The debug menu's Target Object, Chara Info, Pad2 Control, Motion Viewer and Collision Test no longer read things that are gone after an area changes.
+- On Windows, v0.12.6 could close without a message or a crash report a few seconds after starting, or later in play. This version has a fix for the likely cause, not yet confirmed on an affected computer; if it still closes, the log now says where it came from.
+- When the game closes with an error, the last lines of its log now say in short what went wrong, which graphics card and settings were in use, and the name of the report file, so a launcher's report, which shows only the end of the log, includes them.
