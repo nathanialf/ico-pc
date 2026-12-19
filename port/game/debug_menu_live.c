@@ -139,19 +139,30 @@ int ico_debug_stage_switch_ok(int stage)
 /* Way Test's group selector (way_tool.c relabel_way_groups, group_select):
    the PS2 rewrote each line's label, a string literal, in place; on the host
    the literal is read-only and the selector crashed at its first open.  Line
-   n's label is written here instead, the same text ("% 2d (% 2d) " and "b"
+   n's label is written here instead, the same text (the game's own form
+   "% 2d (% 2d) ", passed from way_tool.c so the text stays in the game's
+   read-only data where an earlier version's save state may point, and "b"
    for a bridge), NULL past the table's 64 lines. */
-char *ico_debug_way_label(int n, int count, int bridge);
+char *ico_debug_way_label(const char *form, int n, int count, int bridge)
+    __attribute__((format(printf, 1, 0)));
 int ico_debug_way_lines(int count);
 
-char *ico_debug_way_label(int n, int count, int bridge)
+char *ico_debug_way_label(const char *form, int n, int count, int bridge)
 {
     static char text[64][16];
+    int len;
 
     if (n < 0 || n >= 64) {
         return NULL;
     }
-    snprintf(text[n], sizeof(text[n]), "% 2d (% 2d) %s", n, count, bridge == 1 ? "b" : "");
+    len = snprintf(text[n], sizeof(text[n]) - 1, form, n, count);
+    if (len < 0) {
+        len = 0;
+    } else if (len > (int)sizeof(text[n]) - 2) {
+        len = (int)sizeof(text[n]) - 2;
+    }
+    text[n][len] = bridge == 1 ? 'b' : '\0';
+    text[n][len + 1] = '\0';
     return text[n];
 }
 
