@@ -7,8 +7,11 @@
 > CX15 with a two-core Celeron. There, Linux was not using the graphics
 > chip, so the processor drew every picture and the game ran at 2 to 4
 > pictures a second at Original: too slow to play. The game now says so on
-> screen and names the cause ([Graphics](#graphics)). How fast it runs on
-> a Chromebook whose graphics chip Linux does use has not been measured.
+> screen and names the cause ([Graphics](#graphics)). That message, the
+> causes it names and the way the game looks for the graphics chip are
+> new and have not been tried on a Chromebook yet. How
+> fast the game runs on a Chromebook whose graphics chip Linux does use
+> has not been measured.
 
 A Chromebook runs the **Linux version** of the game, inside ChromeOS's
 **Linux development environment** (a Linux system that ChromeOS runs in a
@@ -114,6 +117,14 @@ saves and settings are kept in the Linux environment
 folder.
 
 ## Graphics
+
+Everything in this section is new and has not been tried on a Chromebook
+yet: the box the game shows, the causes it names, the
+steps below and the way Automatic looks for the graphics chip. It was
+written from the one player's log and from Google's notes on ChromeOS. If
+the box says something else than this page, or a step does not help, tell
+us what the box said and send the log
+([below](#if-something-goes-wrong)).
 
 The game should draw with the Chromebook's graphics chip. When Linux does
 not let it, the processor draws every picture instead and the game is far

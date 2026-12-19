@@ -583,7 +583,8 @@ A change takes effect the next time you start the game.
   PlayStation 4 or 5 controller, pressing the touchpad is Select, as is
   the Share or Create button; if you changed Select's controller button
   before, your choice stays and the touchpad can be given it on the Remap
-  controls page. Not covered: button
+  controls page; until then Auto shows the PlayStation pictures for that
+  controller, without the touchpad. Not covered: button
   names written in sentences and the Remap controls page stay as they
   are, and Start and the sticks are still words. With
   **Trigger stages** On, a button you put on a trigger's full pull shows a

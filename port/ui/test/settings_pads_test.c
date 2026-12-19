@@ -142,6 +142,9 @@ static void testButtonPictures(void)
                   (double)w);
         }
     }
+    /* the controller bindings in force are the defaults (Select: Back and
+       the touchpad), as input_sdl.c fills them at the start */
+    ico_bindings_defaults(ico_input_live_bindings());
     /* Auto: the last controller's kind, one change counted a change */
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION && ui__pads_changes() == 1 &&
               padsText("Auto (PlayStation)"),
@@ -186,6 +189,52 @@ static void testButtonPictures(void)
         CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_JOYCON && pad_glyphs_has(PAD_GLYPHS_L1) &&
                   pad_glyphs_absent() == 0u,
               "a Joy-Con with shoulders again: SL and SR shown");
+    }
+    /* Auto on a PlayStation 4 / 5 pad follows Select's controller row: the
+       touchpad picture only while the touchpad is one of its buttons.  A
+       file that kept select = "back" (Share or Create alone) gets the
+       PlayStation set, Select the disc's own picture, and no touchpad
+       drawn for a press that does nothing; the touchpad given back to
+       Select (the Remap page) brings the set back the next frame; another
+       action holding the touchpad does not; chosen by hand the set stays */
+    {
+        IcoBindings *b = ico_input_live_bindings();
+        const IcoBindings was = *b;
+
+        ico_input_note_pad_kind(ICO_PAD_KIND_PS45, "test");
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PS4 &&
+                  pad_glyphs_draws(PAD_GLYPHS_SELECT) && padsText("Auto (PlayStation 4 / 5)"),
+              "a PS4 / 5 pad, the default Select row: the touchpad on Select");
+        const unsigned c0 = ui__pads_changes();
+        memset(b->gp[ICO_T_SELECT], 0, sizeof(b->gp[ICO_T_SELECT]));
+        b->gp[ICO_T_SELECT][0] = ICO_GP_BACK;
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION &&
+                  pad_glyphs_style() == ICO_PAD_GLYPHS_PLAYSTATION &&
+                  !pad_glyphs_draws(PAD_GLYPHS_SELECT) && !pad_glyphs_has(PAD_GLYPHS_SELECT) &&
+                  ui__pads_changes() == c0 + 1 && padsText("Auto (PlayStation)"),
+              "a PS4 / 5 pad, Select on Back alone: the PlayStation set, no touchpad (%d, %u)",
+              pad_glyphs_style(), ui__pads_changes());
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION &&
+                  ui__pads_changes() == c0 + 1,
+              "the next frame: no change counted");
+        b->gp[ICO_T_START][1] = ICO_GP_TOUCHPAD;
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PLAYSTATION,
+              "the touchpad on Start: still no touchpad picture on Select");
+        b->gp[ICO_T_START][1] = was.gp[ICO_T_START][1];
+        b->gp[ICO_T_SELECT][ICO_BIND_MAX - 1] = ICO_GP_TOUCHPAD;
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PS4 &&
+                  pad_glyphs_draws(PAD_GLYPHS_SELECT) && ui__pads_changes() == c0 + 2,
+              "the touchpad given back to Select (its last place): the set again (%u)",
+              ui__pads_changes());
+        memset(b->gp[ICO_T_SELECT], 0, sizeof(b->gp[ICO_T_SELECT]));
+        ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_PS4);
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_PS4 && pad_glyphs_draws(PAD_GLYPHS_SELECT),
+              "chosen in Options: the set whatever Select's row holds");
+        ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
+        ico_input_note_pad_kind(ICO_PAD_KIND_XBOX, "test");
+        CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_XBOX,
+              "an Xbox pad with no touchpad on Select: its own set as before");
+        *b = was;
     }
     /* by hand: Wii Classic Controller and PlayStation, whatever the last pad */
     ico_input_note_pad_kind(ICO_PAD_KIND_XBOX, "test");

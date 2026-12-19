@@ -220,11 +220,11 @@ says which.
    swapchain (<w>x<h> pixels) could not be made; the device is given up`), so it goes on to
    OpenGL as well (`gl_switch_rule_test`'s walk case). Each step says why the one before was refused, from its note for the
    failed-start box: `window: Automatic: Vulkan did not start (no Vulkan driver was found); trying
-   OpenGL next`, then `ico_pc: no <failed> device; using <next>`, the window destroyed and made
+   OpenGL next (so far 1 try that did not start, 0.21 s)`, then `ico_pc: no <failed> device; using <next>`, the window destroyed and made
    again with the flags that backend needs (`SDL_WINDOW_OPENGL` for OpenGL, the ES attributes for
    OpenGL ES), `window: Graphics API <next> (automatic, after <failed>)`, `rd_init` once more.
    When the last one does not start either: `window: Automatic: <failed> did not start (<why>);
-   nothing is left to try on this system`, and the start ends as any failed start does, the box
+   nothing is left to try on this system (<n> tries that did not start, <s> s)`, and the start ends as any failed start does, the box
    listing each renderer tried with its reason, in the order tried. An OpenGL ES that Automatic
    reached has no way back to Vulkan (`ico_gles_start_fallback`'s `chosen`): Vulkan was the
    first try. Options > Graphics then shows `Automatic (OpenGL ES)` (`ui__gfx_backend_text`: the
@@ -245,8 +245,22 @@ says which.
    remembered (`IcoAutoWalk.passed`). When every API was refused or did not start, the walk goes
    back to the first refused one with software allowed (`IcoAutoWalk.final`): `window:
    Automatic: no graphics API found a graphics chip on this system; going back to <name>, drawn
-   by the processor`. So a software Vulkan with OpenGL on a chip runs OpenGL, and a system where
-   all three are software runs Vulkan as before, after two more context tries. A machine whose
+   by the processor (the search: 3 tries that did not start, <s> s, at every start until a
+   graphics API finds a graphics chip)`. So a software Vulkan with OpenGL on a chip runs OpenGL,
+   and a system where all three are software runs Vulkan as before, after three passed-over
+   tries. What a passed-over try makes, from the code (no device has timed it yet; the line
+   above is where a log gives the time, `ico_auto_walk_spent`, each try counted from its
+   window's making): Vulkan its window, instance, surface and device list, with no logical
+   device, swapchain or shader (`vkr_pick_device` refuses before `vkr_create_device`); OpenGL
+   and OpenGL ES each a window, one context and its `GL_RENDERER` string, with no shader
+   (`gl_check_version` refuses first). Those are the cheapest answers each API gives: OpenGL
+   names its renderer only through a context, and SDL makes a window of the API's own kind for
+   one, so the three tries cannot share a window. The outcome is not kept between starts: what
+   the notice asks the player to change (a group, a ChromeOS setting) changes the answer and
+   no file the game could key a kept answer on. The cost falls only on a system that ends on
+   the processor. A start with a renderer chosen never walks, and the window tests name theirs
+   (`backend=vulkan` in `backend_switch.cmake` and `gl_compile_hold.cmake`, held by
+   `gl_switch_rule_test`), so CI's lavapipe runs start on it at once. A machine whose
    Vulkan device is a graphics chip does no added work (the refusal is one test on the pick). The
    player's choice is never refused, and Windows (WARP, Basic Render Driver) is left as it was.
    Options > Graphics > Apply to Automatic does not walk: it starts Vulkan as a switch does.

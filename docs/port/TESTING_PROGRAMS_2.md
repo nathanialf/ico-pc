@@ -305,10 +305,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   openable node), no node (ChromeOS's newer kind with an empty `/dev/dri`), the node's group not
   held and not listed (`no-group`), listed but not held (`not-live`, also with a group name that
   starts like the user's and the user's first group from `/etc/passwd`), openable, held yet
-  refused (`denied`); each case's log text and summary exactly, and the case names
-  (`gpu_access_linux`; Linux hosts).
+  refused (`denied`); a process with 70 groups, the node's the 68th (held when every group is
+  asked, never the usermod case; with only the first 64 known, or the groups not read,
+  `ICO_GPU_ACCESS_GROUPS_UNREAD` and "could not be determined"; the real calls give this
+  process's own count whatever the room); each case's log text and summary exactly, and the
+  case names (`gpu_access_linux`; Linux hosts).
 - `gl_switch_rule_test.c`, continued ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)): issue 243,
-  Automatic's walk
+  Automatic's walk, its time (`ico_auto_walk_spent`: three tries of 0.21, 0.33 and 0.30 s read
+  "3 tries that did not start, 0.84 s"; the start counts each from `open_window` and says it in
+  the line that ends a search on the processor) and the two window tests' ini naming
+  `backend=vulkan` (a chosen renderer never walks, so CI's lavapipe runs start on it at once);
+  the walk
   (`ico_auto_walk_next` over fake linked lists): a Vulkan that did not start (its first swapchain
   or its device) goes to OpenGL, then OpenGL ES, then nothing; a software Vulkan goes to OpenGL
   and the refusal stays on; every API software ends on Vulkan with the refusal off; OpenGL ES
@@ -810,6 +817,342 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/ui/test
 
+- `credits_headless.py`: Extras > Credits in the headless game (`credits_headless`).
+- `font_coverage_test.c`: every character of the eight languages and the community translations
+  (their tables and subtitles) has a glyph in Arimo, in Noto
+  Sans JP's subset, in Noto Sans KR's or in Noto Sans TC's, a Japanese character the second font's
+  own, a Hangul one the third's and a Chinese-only ideograph the fourth's, the Chinese face first
+  or last by the language (`font_coverage`); `font_corpus/` holds the per-language text, `ja.txt`,
+  `ko.txt` and `zh.txt` the Japanese, Korean and Chinese menus' text that no table holds.
+- `font_edge_test.c`: the port's plain text at the output's resolution on a device (`font_edge`).
+- `gallery_sweep.py`: every stream and a sample of every bank in one headless run
+  (`gallery_sweep`).
+- `gallery_test.c`: the music gallery's list from the base ELF's tables (`gallery`); with
+  `--region jpn` or `--region kor` (`--jpn` is `--region jpn`), the European and that disc's 105
+  `adpcmFile` paths compared row for row, then the list from that disc's tables and image
+  (`gallery_jpn`, `gallery_kor`).
+- `menu_region_test.c` (`text|look|rows <slug>`): the Japanese, Korean and Asian discs' menus: the region's
+  layouts, rows and glyph rows against that disc's ELF tables, then the disc's own menu text table
+  as `rows` does (`menu_text_jpn`, `menu_text_kor`, `menu_text_cn`); `rows` on the USA disc and the
+  2001 discs, their own tables (`port/ui/menu_text_discs.c`) against the ELF's rows, drawn only
+  with a translation in force (`menu_text_ntsc`, `menu_text_aug6`, `menu_text_jun26`), and each
+  table row's place on the screen (`px`, `py`) against the ELF's row; with the
+  disc's image, the glyph rectangles'
+  ink, the sheets' light ink held to `kSheetInk[UI_SHEET_JA]`, `kSheetInk[UI_SHEET_KO]` or
+  `kSheetInk[UI_SHEET_ZH]`, and the port's words' boxes against the disc's rows (`menu_look_jpn`,
+  `menu_look_kor`, `menu_look_cn`; the Korean ink 252.8 fill, 41.8 rim, measured on the disc; the
+  Asian disc's expectation is the Japanese numbers until `menu_look_cn` has been run on it).
+- `menu_look_test.c`: the menus' Arimo text against the game's menu sheets from the disc
+  (`menu_look`): the sheets' survey held to its record, the port's outline pinned (the European
+  rows' rim grey 100, the falloff tables as `sheetref_default_look` reads them, eight levels, the
+  solid threshold), each item's strip against its sheet rectangle within limits that pin the
+  port's look; `menu_sheets.c`/`.h` decode the sheets. Three development modes run from the
+  environment on the same binary instead of the checks (exit 0 unless a row does not resolve):
+  `ICO_MENU_LOOK_REF46=1` measures the title's publisher plate (texProperty row 46, "Sony Computer
+  Entertainment Europe Presents", and row 48, the copyright line) on each language's sheet once:
+  the grey/alpha histogram, then per distance from the letters (0 the ink, 1..8 texels across in
+  the row and down in the column) the mean alpha, the alpha-weighted darkness, the count, the
+  variance, the alpha histogram and the agreement with the 4x4 and 8x8 Bayer orders at their best
+  phase (the 8x8 told from the 4x4 by its fine pairs), the outline's alpha steps and grey, and the
+  falloff normalised to the ink (`WX'`, `WY'`); `ICO_MENU_LOOK_INK=<grey>` lowers the ink rule
+  (200), `ICO_MENU_LOOK_BG=g1,g2` adds backdrop greys to the pictures
+  (`menu_look/ref46/<row>-<lang>.png`, x1 and x4 on black, the greys and 128).
+  `ICO_MENU_LOOK_OUTLINE=1` draws the menus' words (Continue, New Game, Options, the save prompt,
+  the card warning, one French row, the port's "Mirror mode", "Picture" and a note) in candidate
+  looks through `sheet_ref.h`'s `SheetLook` (C1..C3 and C6 fixed tables, C4 the plate's measured
+  profile, C5 the shader's constants) with the full and the faint rim, rim black and the
+  language's grey, beside the plate's crop: `menu_look/outline/<candidate>.png`, `contact.png`
+  and the legend `contact.txt`. `ICO_MENU_LOOK_COVERAGE=1` writes the outline design page's
+  material: each of those words' strip coverage (before the rim, the dither's phase kept) and the
+  English rows 46 and 48 as grey and alpha, binary PGM files under `menu_look/coverage/` with
+  `index.txt` (each word's strip size and trim box, each row's sheet and corner).
+- `menu_text_test.c`: the game's menu words and the port's rows drawn in the sheets' look;
+  `testDiscTables`: the six other discs' tables (`menu_text_discs.c`) without a disc,
+  each row inside the disc's rows, once, its rectangle and strip sane, `k` between 0.45 and 1, every
+  European item reached or on the disc's absent list, and with the disc selected no row drawn
+  without a translation, with one each row its item in the English lettering moved by `dx`, `dy`
+  and set `k` times its size (a row that is a sprite of its own: in the European rectangle joined
+  with the sprite's and cut to the row's room `x0` to `x1`, at the European size, from the edge
+  `al` names, `ui_menu_text_spills`); `testRooms`: on the six discs in the three translations,
+  from the tables and the committed marks (`menu_text_marks.h`, written by
+  `tools/menu_text_rows.py marks`), every row's strip and its words' ink clear of each picture
+  beside the row by the mark's clearance (a button picture, an arrow, the save preview's stg
+  label), the strip's rows clear of each picture above and below it in its columns (the panel's
+  slot tab and rule around the place name), inside the panel around it by the European margin,
+  and no two lettered rows of one layout over each other, side by side or one above the other (the place name over stg, the saved screen's two choices, the overwrite
+  question's margin, the button picture's gap); `testTranslationsFit`: every
+  community translation's words in every row of the six tables and in the European table's five
+  lettering columns, rasterised (`ui__menu_strip_raster`, `ui__menu_strip_em`,
+  `ui__menu_strip_cut`): no stroke past any edge of the strip the row draws (left, right, top or
+  bottom, the row's `dy` included) and no size under the readable floor on any disc (60 % of the
+  item's em and of the European item's, `UI_MENU_FIT_FLOOR`; letters no narrower than
+  `UI_MENU_FIT_NARROW` and two lines only in another disc's room, `ui__menu_strip_wx`,
+  `ui__menu_strip_lines`; each word set in two lines or narrower is printed) (so Активировать is never cut nor Деактивировать tiny on the Vibration screen, nor
+  Стандартные cut on the Japanese disc, nor the load header's descenders on the Japanese and Asian
+  discs); a word that is the sheet's own (the digits)
+  is lettered as the disc letters it and not measured; the
+  Models viewer's counter drawn for 600 frames at 3x and 1x (`testCounterStream`: shelves
+  reclaimed, no plain-font word, no second page, the steady rows in place; at 3x the counter's
+  coverage and rim in rd's copy of the texture equal the page's over the strip and the sheet texel
+  round it on every frame, and a frame that empties shelves uploads under a quarter of the
+  texture); `testStaleRowReturns`: four upper rows at another size leave for 100 frames, their
+  shelf is emptied meanwhile (the first row's old cell then holds other texels) and they come
+  back with the same letters, no word in the plain font (`menu_text`); `testPauseRowsLook`: the
+  PAL pause menu (Options, Back, End Game and three port rows lettered as Options) through the real
+  `layout_texture.c` with the cursor on a port row and on Options, in English and French: every
+  row's strip on the game's page set (faint in English, full in French), the rows off the cursor
+  one colour, the row under it the same colour whether the game's or the port's.
+- `settings_desktop_test.c`: Options > Extras > Add to the applications menu over a fake handler
+  (`settings_desktop`, and on the other discs `_jpn`, `_kor`, `_cn`: the row and the disc's confirm
+  button): hidden without a handler and on the pause menu, shown on the title right after Add to
+  Steam with its words, Down from Add to Steam lands on it, Cross runs the handler once and its
+  answer is the popup (done, failed, an unknown answer as failed), the page kept, the strings
+  translated in every built-in language.
+- `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls, the
+  Shortcuts heading one item lower with the Player row and none in Yorda's view (`testShortcutRows`)
+  (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
+- `settings_invert_test.c`: Controls > Invert camera left/right and up/down (no Invert mouse
+  up/down row; an old `mouse_invert_y = true` shown as up/down On), the menus with the right stick
+  held, and photo mode taking the stick as pushed (`settings_invert`, `_jpn`, `_kor`, `_cn`;
+  [UI.md](UI.md#pages)).
+- `settings_light_test.c`: Controls > Light bar: shown only while the `ICO_PAD_FAKE` pads include
+  one with an RGB light (hidden with no query, no pad, a pad without a light, a Steam virtual pad
+  reporting PS5), title and pause, phone and computer; after Vibration, On by default, its note,
+  Right to Off saving `[input] light_bar = false` alone, read back; the fullest Controls page
+  (`ICO_PAD_FAKE=ps5+light+axis`: Light bar and Trigger stages both shown, in that order around
+  Button pictures) of twenty-two rows fits (`settings_light`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#pages),
+  [INPUT.md](INPUT.md#the-light-bar)).
+- `settings_backup_test.c`: Options > Extras > Back up your data and Restore from a backup over
+  a fake `UiBackupHost` (`settings_backup`, and on the other discs `_jpn`, `_kor`, `_cn`: the rows
+  and the disc's confirm button): the rows hidden without a host and on the pause menu, shown on
+  the title after Export textures with their words and notes, Down and Up between them, the page
+  fitting; Back up: Cross asks once, the dialog's note, the progress, the host's pump on every
+  `ui_settings_vsync`, the done popup once with the files and the name, the failed popup's
+  reason, nothing for a closed dialog or a begin the host refused; Restore: the first press asks
+  nothing of the host and shows what is replaced, the label asks again, the press runs out after
+  8 s and when the cursor moves off, the second opens the dialog; the backup read: its popup
+  (version, date, discs, another disc) once, the label and the note, the press that restores it,
+  the progress, the done popup for a restart and for a close, nothing asked while the run ends,
+  the backup dropped when the cursor moves off and after a minute, a refused one's reason; the
+  strings translated and the row names fitting in every language.
+- `settings_test.c`, `settings_extra_test.c`, `settings_extras_test.c`: the Settings menu over
+  fake tables, CPU only (`settings`, `settings_extra`, `settings_extras`); `settings_extras_test.c`'s
+  `testUnused` (Extras > Unused content over a fake `UiUnusedHost`: the link hidden without a host
+  and, with one line, with no row; the rows per `available`; Cross calling `open` once and
+  leaving on its layout; the reopen; nothing from the pause menu) and `settings_discs_test.c`'s
+  `checkUnusedRows` (each disc's four rows and the link through the real CPU side over a fake
+  DATA.DF engine); `settings_test.c`'s
+  `testStartSoundRow` steps Audio > Start-up sound (under Music while the game prepares, its note,
+  Heal with no key and none written, Right and Left both switch it, `[audio] start_sound` saved as
+  `ambience` and `heal`, a file's `Ambience` read, another word shown as Heal);
+  `testShowFps` steps Display > Frame rate counter (Off by default, Right then Left both switch it, the preset kept, `[video] show_fps` saved as `true`, a file's `true` read; the Display row list is nine rows with the new row after Frame rate, and the pause menu's Display page is eight with Video mode hidden, both in the Options window's slots ([UI.md](UI.md#the-window))); `ui_fps.c` itself is in the window build only and has no test (the number is `fps_counter_test`'s; a hand check: the corner, legible, off by default; on a phone with the touch controls on the top edge between the D-pad and Select);
+  `testEffects` steps Motion blur round Off, Original (the default) and Smooth, each step saved as
+  `effect_motion_blur` and `effect_motion_blur_mode` with the getters at once, the note under the
+  row and the page fitting from both menus; `settings_test.c` also
+  `testDownsample` (the Downsampling row right after Anti-aliasing on Picture and not on Display, Off by default, its note, Right and Left, the preset kept, `[video] downsample` saved and read), `testUpscale` (the Upscaling row right after Downsampling with Sharpness under it, hidden while Upscaling is Off, Off by default, its note, Right and Left, Sharpness 80 stepping by 10 and held at 0 and 100, the preset kept, `[video] upscaling` and `upscaling_sharpness` saved and read), the texture and model pack rows and the CRT rows on Picture, the dump rows and the Debug menu through the Developer page (five rows with Developer mode on, on every disc, two without), and `settings_photo_test.c` writing `settings_picture.png` and `settings_developer.png` beside the other pages; `settings_test.c`'s `testNotesFit` (every page's note in all eight languages wraps to at most two lines and is kept whole by the note row's 256-byte buffer); `settings_extra_test.c`'s `testGraphicsApi` (Options > Graphics: the link hidden with no renderer names and with one, shown after Effects with four; the Graphics API row's value text and the `video.backend` key through Right round Vulkan, OpenGL, Direct3D 12, Direct3D 11 and Automatic, Left wrapping, the key saved after leaving the page, an unlinked value shown as written and stepped from Automatic; with `opengles` listed last the row shows `OpenGL ES` and writes `opengles`, and `GLES` in the file shows as `OpenGL ES` and steps from its place) and `testGraphicsApply` (Graphics > Apply over a fake `UiGraphicsHost` running `vulkan`: Apply hidden without a host, for Automatic and Vulkan, with one renderer, shown for OpenGL with its note; Cross asks for `opengl` once; the countdown's Keep and Revert alone with the cursor on Revert and the note counting 10 then 9 s; 600 `ui_settings_vsync` calls at 60 Hz ask for `vulkan` with the timeout reason and put the value back to Automatic; Keep calls `kept()` and saves `[video] backend = "opengl"`; Revert and Triangle ask for the backend that ran and put the value back; a failed answer's popup names both renderers and puts the value the page found back (no Apply then); a refused one shows nothing and keeps the choice; a pending one is polled every frame with Cross ignored until it answers; `ui_settings_save_on_quit` during the countdown writes the value the page found, the countdown going on, and Keep then saves the choice; Automatic with the host's `automatic()` naming OpenGL offers no Apply while OpenGL runs and offers it on Vulkan; the strings translated in every language) and `settings_test.c`'s `testBuild` (the Main page's sixteen rows, the Display page's nine, the Picture page's eleven, the Effects page's nine (Back included), the Developer page's five, the Gameplay page's eleven (the Chains, Cutscenes and pause menu Difficulty links before Back), the Chains page's four, the Cutscenes page's four, Customize's six (its three links, Mirror mode, New Game+, Back) and its Shadows page's eight, Combat page's seven and Rules page's seven (each with Back), the Extras page's eleven with the Unused content link fifth, the Unused content page's five and the Graphics page's six: Graphics API, Graphics card, Apply, Keep, Revert, Back); `settings_adapter_test.c` (`settings_adapter`, and on the other discs `_jpn`, `_kor`, `_cn`: the row alone): Options > Graphics > Graphics card over a fake `UiGraphicsHost` with a fake `runningAdapter()`: the row and, with one renderer, the link hidden with no card names and with one, both shown with two and the Graphics API row hidden, the note, the page fitting; Right round the two cards and Automatic writing `video.adapter` (`""` for Automatic), Left wrapping, the key saved; a saved name the list lacks shown as written and stepped from Automatic; Apply hidden for the card running and for Automatic on Automatic's card, shown for the other card; Cross asks for `vulkan` on that card; the countdown hides the row; 600 vsyncs ask for the card before with the timeout reason; Keep saves `[video] adapter`; Automatic on the other card asks for `""`, Revert for the card before; a failed answer's popup names both cards and puts the value found back; the strings translated in every language; `testKeepWait` (a fake `switchSeconds()`: after a switch of 200.4 s the note asks for a button and 1000 vsyncs switch nothing back, Down starts the 10 s, which then run out after exactly 600 vsyncs with the timeout reason; a switch of exactly `UI_GFX_KEEP_LONG_SWITCH_SECONDS` counts at once; the waiting note translated in the eight languages); `testKeepWaitTap` (the same wait started by a tap on the touch screen, `ico_pointer_touch_down`, and not by one before the switch; 600 vsyncs after the tap go back); `testAndroidRow` (Android's two renderers, `vulkan` and `opengles`: the Graphics API row goes Automatic, Vulkan, OpenGL ES, Automatic on Vulkan offers no Apply, OpenGL ES does; the rc remote's `ui_settings_graphics_remote`: a name the build lacks and the renderer running refused with the setting untouched, Revert with nothing on trial refused, `GLES` applied as `opengles` with Apply's reason and on trial, Keep writing `video.backend`); `testSoftware` (issue 243, a fake `software()`: Automatic on Vulkan and moved on to OpenGL shows `Automatic (processor)` with the note of its own, a graphics chip `Automatic (OpenGL)` and `Automatic` with Apply's note, a chosen renderer running on the processor `Vulkan (processor)`, one stepped to and not running `OpenGL`; the start's notice: its title, the general text, the flag's, the Terminal line with the device's group (`video`, and `render` for none or an odd name), Shut down Linux without the line, the log's; each of the eight strings within a popup's text in every language and translated, the flag and the Terminal line as typed in each); the Main page's row lists in the settings tests read sixteen rows (seventeen with the rc build's Share a bug report); `settings_extra_test.c`'s Graphics driver case (`testGpuDriver`, a fake host) checks the eight answers' popups (picker not opened, no picker app, file unreadable and the wrong memory page size, whose popup holds the host's own sentence, among them), the note's last-seen line for each driver (the phone's own, the first, one never started: the line first, the Adreno note after it, a failed driver's note kept, the note alone again without a line from the host) and the Add from the drivers folder row: hidden at 0 zips, shown at 2, Left and Right going round the names, Cross calling `installFileBegin` once for the shown zip with a second Cross ignored while it runs, the poll's popup; presses Right in photo mode through Deja vu and checks the popup's words (`ui__photo_film_word`)
+  and holds the fixed row lists of Controls (14 rows) and Touch screen (9 rows);
+  `settings_extra_test.c` opens the Touch screen page (`testTouchPage`: the link only with a touch screen, the three overlay rows' values and save, both pages fitting from both entries) and the Edit layout page over a fake editor host and a real editor (`testTouchEditorPage`: open, Back to the Edit layout row with the edits kept, locked while Touch controls is Off or without a host, Snap to grid and Grid size saved as `touch.snap` and `touch.grid`, Reset layout and Reset all layouts), and steps Controls > Hold type from the title and the pause menu (the disc's own first, then A, then B), checks the saved
+  `gameplay.hold_type` and `hold_type_chosen` and that `ui_settings_install` sets `optionControlType` from it, a bare `"hold"` (the old first-run text) as the disc's own (`testHoldType`),
+  checks Effects has no Water reflections row or note and keeps a file's
+  `effect_water_sharp = true` or `false` line through a save as written (`testWaterRetired`),
+  and Main's Disc row
+  (`testDiscRow`: shown with more than one disc's game data only, its values and `[game] disc`, the page
+  with all fourteen rows), and Main's Save a picture for a bug report (`testReportPicture`: shown with
+  a host handler only, with developer mode off and on, directly above the Developer link, Cross calls the handler once and
+  shows its popup, the page with all fifteen rows, the label fitting and translated in every
+  language), and Share a bug report (`testShareReport`; in the default build `rc_tools_off`: on a
+  phone with a share handler and every other row shown, Main has its fifteen shown rows (sixteen built), none of them the
+  row and no English string its text; with `ICO_RC_TOOLS` the row below Save a picture, its note,
+  Cross calling the handler once, hidden on a desktop and without a handler, sixteen shown rows (seventeen built) from
+  26, the strings fitting and translated). Each also runs with `jpn`
+  as the Japanese or Korean disc over the fixture's tables at that disc's numbers (`settings_jpn`,
+  `settings_extra_jpn`, `settings_extras_jpn`; `kor` the same, `settings_kor`, `settings_extra_kor`,
+  `settings_extras_kor`, with the numbers from the Korean region row): the rows it has not, Menu language, Circle
+  confirming, Cross and Triangle going back, the title's rows, the notes' serial, the mouse,
+  the prompts and the boot's hand-over to the title with Skip the opening
+  (`testSkipOpeningTitle`).
+- `settings_pads_test.c` (`settings_pads`, the European disc only, in the `settings_toml` lock): Options > Controls > Button
+  pictures (`port/ui/settings_pads.c`), moved out of `settings_test.c` to keep that file under the
+  256 KiB cap: Auto's set from the last pad kind (PlayStation 4 / 5, Stadia and Amazon Luna
+  among them; the PlayStation 4 / 5 set only while the touchpad is one of Select's controller
+  sources: Back alone gets PlayStation with no touchpad picture, the touchpad on another action
+  too, given back to Select the set returns, chosen by hand it stays), the sets chosen by hand (Wii Classic Controller and Pro, Nintendo 64, Xbox One /
+  Series, Dreamcast, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, PlayStation) and their
+  Select pictures, the values' widths (and, in every language, the nine Auto values and the
+  translations' longest values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the
+  176 between the arrows), the row's nineteen values from the title and the pause menu with the key saved,
+  an incomplete set skipped, an unknown word read as Auto ([UI.md](UI.md#button-pictures)).
+- `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
+  CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on
+  Gamma (the press alone for 15 ticks, the first repeat at the 16th, one every 3 ticks after,
+  release and hold again, the other direction, the stick's d-pad emulation, held at 1 and 100,
+  1 to 100 in 98 repeats, presses with gaps never repeating), a wrapping row (Filter) held for 75
+  ticks stepping once, L1/R1 by 10 on the four colour rows (held at 1 and 100, nothing on Filter,
+  written on leaving the page), the rows that repeat, and Mirror mode's stick on the menus
+  (`ico_pad_menu_stick_x`, `docs/port/INPUT.md`).
+- `settings_photo_test.c`: the Settings screens through rd on a device, written as PNGs
+  (`settings_render`, which also draws the Touch screen page, the editor page and the main page
+  scrolled by nine Downs, `settings_main_scrolled.png`, the Picture and Developer pages, `settings_picture.png` and `settings_developer.png`, and Gameplay's Chains, Shadows and Cutscenes pages opened through Gameplay, `settings_gameplay_chains.png`, `settings_gameplay_shadows.png` and `settings_gameplay_cutscenes.png`, also at 1080p; the pause menu with the cursor on Options and on Achievements, in English and French, `settings_pause_stats_1080.png`, `settings_pause_stats_port_cursor_1080.png` and their `_fr` twins, where each row's halo per letter is measured off the presented picture and the rows off the cursor must match within 0.25, the row under it the same on Options as on Achievements, and the journey's lines on the right, which have nothing behind them, read over white and over black (`settings_pause_stats_white_1080.png`, `_black_1080.png` and their `_fr` twins: seven lines apart, each with enough dark pixels over white and light ones over black, the label and the value apart, `statsReadCheck`); the touch buttons keeping the disc's pictures through loads, `testTouchDiscCopy`: the slot table's stub driven by hand, never loaded the words, loaded and then unloaded the eight pictures from the port's copy with the same pixels, another texture in the slot never drawn, changed pictures copied again, a texture pack's picture of the sheet drawn from the slot while loaded and the words during loads, `settings_touch_disc_loaded_1080.png` and `settings_touch_disc_unloaded_1080.png`); with `--touch-boot` (`settings_render_touch_boot`) the touch buttons' pictures from a start's first draw alone, `testTouchBoot`: the copy kept in a file under `touch_boot_user` beside the test, a start played by naming the folder again with no sheet in a slot and the glyph rows' slots unset; the first start shows the words and writes the file when the sheet loads, the next shows the eight from the kept copy at its first draw with the first start's pixels and writes nothing when the sheet loads with the same pictures, changed pictures are copied and written again, a damaged file, another disc's and one written with the texture pack option's other state are not used and written again, and with no folder named no file is read, `settings_touch_boot_1080.png`; the file's bytes alone in `touch_disc_cache` (`touch_disc_cache_test`: the round trip, the size and every refusal); with `jpn` or `kor`, that disc's title and main page (`settings_render_jpn`,
+  `settings_render_kor`); `cn` the same for the Asian disc (`settings_cn`, `settings_extra_cn`,
+  `settings_extras_cn`, `settings_render_cn`, `ui_cn`, `gallery_cn`, `model_viewer_cn`); `ntsc`,
+  `aug6` and `jun26` run settings_extra_test's game variants pages, the Options window
+  (`testScroll`) and the boot's hand-over to the title with Skip the opening
+  (`testSkipOpeningTitle`: the boot's layout 4 handing over to 51, the title 9; issue 160) only
+  (`settings_extra_ntsc`, `settings_extra_aug6`, `settings_extra_jun26`: Cross
+  confirms, the 2001 notes, the demo's 7-hit barrier, its toughness row without American and no
+  Debug menu row; the window's edge moves through that disc's own cursor move).
+- `settings_extra_test.c`'s `testSecondCard`: Options > Gameplay > Second memory card from the
+  title and the pause menu, after the East Reflector door fix and before Film effect, Off by default; a
+  registered listener hears the current value, Right turns it on with one call and sets
+  `gameplay.second_memory_card`, the saved file has it, its note shows on the cursor, Left turns
+  it off with one more call; the cleared page still fits. `settings_test.c`'s `testBuild` reads
+  the Gameplay page's eleven rows, `testGameOptions` three Downs from the stick fix to Film effect, and
+  `settings_discs` (every disc) shows the row from both entries.
+- `settings_test.c`'s `testNewGameMouse` (`settings`): the New Game screen with the mouse
+  (`ui_mouse_tick`, 640 x 480): a hover moves nothing; a click steps Difficulty, opens Customize
+  (there a click turns Mirror mode On) and starts the game mirrored at Hard.
+- `settings_test.c`: Gameplay > Chains' four rows (the Chain swing speed and Chain swing slowdown rows
+  after Natural chains), their value text ("4 (original)", else the number), ten steps round
+  4..10, 1..4 with the key written as the number and the achievements untouched, and their notes after
+  Natural chains' note.
+- `settings_extra_test.c`'s `testNaturalChains` and `testSkipOpening`: Options > Gameplay > Chains >
+  Natural chains (the page's first row, before the chain rows) and Gameplay > Cutscenes > Skip the opening (the
+  page's first row), each opened through Gameplay (`openGameplayPage`, `openLink` in
+  `settings_fixture.c`) from the title and the pause menu, Off by default, Right on and the key,
+  saved, the note on the cursor, Left off, the page fitting, Back to Gameplay and then to the main
+  page.
+- `settings_extra_test.c`'s `testVariantsPage` (`testVariants`, and `testVariantsOtherDisc` on
+  `jpn`, `kor`, `ntsc`, `aug6`, `jun26`), from the title and the pause menu: no Game variants row
+  on Extras; Gameplay's ten labels and the two links, no journey row on Gameplay or its Chains page;
+  Light sword colour (shown with a light sword) and Stick stepped with their keys, kinds and notes;
+  Gameplay > Cutscenes' five rows (Keep zoom between shots hidden on the 2001 discs), No cutscene look-around and Ignore cutscene cameras on and off
+  with the achievements rule (the 2001 discs' own notes); `checkPageFits` on each; Developer's Debug
+  menu hidden without Developer mode, shown with it (not on the demo) before Back, its note, unbound
+  staying on Developer, bound opening the game's menu once and closing Options into the title or
+  the game.
+- `settings_difficulty_test.c` (`settings_difficulty`, and on every other disc
+  `settings_difficulty_<slug>`): the New Game screen's Difficulty row and Customize's pages run by the
+  real layout code: Normal, Hard (three knock-downs in a room), Easy round with their notes, nothing in
+  force before the confirm; the left stick stepping Difficulty one step a push (held 60 ticks: one),
+  toggling Mirror mode, and stepping Customize's Shadow speed; Customize opened on its first row, Shadows from it, Right on Shadow speed
+  turning the draft Custom (no config key, the journey in force untouched), No Shadows' row and note,
+  Back to Customize on the link and to the screen on Customize, Difficulty from Custom to Easy and back
+  to the kept Custom rows, an edit back to Normal's rows; Rules: the count greyed while the limit is Off
+  and not after, the limit around 0..9, Whole journey, Permadeath On and its note; START hands the draft
+  to the journey (`ico_difficulty_begin`: its rows, Custom, a New Game's origin and journey, counts 0);
+  a cleared Hard save's New Game+ starting at Hard, kept through Triangle and back, a cleared Custom
+  save's at Custom, the title's at Normal; Mirror mode and New Game+ (`testScreenRows`: no draft
+  rows, a step leaving the draft, kept by Difficulty, read-only greyed and refused);
+  `testNewGamePlusKept`: on the North American disc and the 2001 discs a New Game+ journey's save
+  continued in a new run is New Game+ again, a first journey's save continued after a New Game+
+  game is not (with or without the title between), a save with no entry is not, the title clears
+  the flag and the screen starts Off after a New Game+ journey; on the other four discs the title
+  leaves `gFlagGameClear` alone; the screen's
+  notes in two lines in every table; no
+  Customize note naming achievements; the pause menu's read-only view (no link from the title, the link
+  from the pause menu, the journey's values greyed with their note, a step ignored, Back to Gameplay on
+  the link, the New Game pages the draft's again); the journey line's text and the journey events' pop-ups (a counted
+  knock-down short of the limit, the limit and a Permadeath journey's end raise none; the refusal's does).
+- `settings_test.c`'s `testNewGameScreen`, `testNewGameMouse` and `testNewGameStartFlags`: the
+  screen's three rows round, Mirror mode and New Game+ set on Customize and applied at Start, the journey Normal after a plain confirm, the mouse's
+  click on Difficulty's arrows and value (a hover moving nothing) and the start with Hard, and on every
+  other disc Right then START putting Hard in force with that disc's Shadow toughness;
+  `settings_discs_test.c`'s `checkDraftRows`: every draft row on Customize's pages shown on every disc,
+  Hard's toughness, the toughness values the disc offers, the disc's toughness and No hints notes.
+- `settings_test.c`'s `testFreeMovement`: Options > Developer > Free movement after the Debug
+  menu, shown with Developer mode, Off by default, Right turning it on (`ico_free_movement`, the
+  key set and saved), its note on the cursor, Developer mode off leaving the row's value and
+  switching the movement off, Left turning it off; `settings_test.c`'s Developer page now lists six
+  rows (five on the demo); `settings_discs_test.c` shows the row on every disc with Developer mode
+  and walks Remap controls to its end: after the right stick's Right the Shortcuts heading passed
+  and its four rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
+  defaults straight after Achievements page on ntsc, aug6 and jun26 (`settings_discs`,
+  `settings_discs_<slug>`); `strings_complete_test.c` checks the three new strings, and the
+  shortcuts' five, in the eight tables. `settings_test.c`'s `testRemapShortcuts` (`settings` and
+  each disc's): the page's order (24 pad rows, the heading, the four shortcuts, the hint where the
+  disc has hints, Reset, Back), every target once, the five labels within the 180-unit label
+  column in the eight languages, the cursor passing the heading both ways, F7 captured for
+  Achievements page and written as `achievements_page = "F7"`, Square clearing Save state
+  (`state_save = "none"`), Reset putting F5 back.
+- `settings_extra_test.c`'s `testScroll` (the Options window, [UI.md](UI.md#the-window)): Controls
+  from the pause menu, with a touch screen, opens at the top with the down mark only (Effects and Display fit in the window and do not scroll); Down on the window's last row scrolls one
+  row, Up on its first scrolls back; Up on the first row wraps to Back and Up on Back shows the end
+  on the last row; Down on Back shows the top on the first row; three wheel notches move three rows
+  across the edge; a click on a mark is Up or Down on the cursor's row; Characters from the pause
+  menu keeps its swatches with their rows in and out of view and its marks right of the swatches; a
+  reopen on Touch screen from the title, then Back, lands on Controls' Touch screen row with the
+  window scrolled to it. `checkPageFits` (the fixture) checks a page's window at every step: the
+  rows in view one slot each from `UI_SETTINGS_WIN_Y0`, at most `UI_SETTINGS_WIN_SLOTS`, Back in
+  view and last, every row the rule shows in view on a page that fits, the marks shown exactly
+  while rows are out of view that way, every row's note a pitch or more below the last row in view
+  (Back), so a note never covers Back. `settings_discs_test.c`'s `checkLanguageNote` puts the cursor on the Main page's Language
+  row from the title and from the pause menu on all seven discs: the note shown clear of Back on
+  the European disc, then `checkPageFits`. `testGraphicsApply` checks the countdown (Back hidden: two
+  rows, no window).
+- `start_lettering_test.c` (ctest `start_lettering`): the start-up screen's lines in the white
+  menu lettering (`start_lettering.h`, `menu_font.h` `UI_RIM_WHITE`) on the CPU: every lit texel
+  white, the alpha the faint-rim menu style's texel for texel, the band wider and taller than the
+  plain letters, one style for every language; every first-start line in every language table at
+  16:9, 20:9 with a camera-cut inset and 4:3, fitted inside its box of the start-up screen's
+  layout at no less than `UI_START_MIN_SCALE` of its size; the line drawer counting a line (no
+  device, well under a second).
+- `touch_disc_cache_test.c` (ctest `touch_disc_cache`): the touch buttons' kept pictures as a
+  file's bytes (`touch_disc_cache.h`) on pictures built by the test: the round trip, a copy with
+  pictures left out and a copy of none, the file's size for a disc's eight pictures, and every
+  refusal with its reason (another disc's, another version's, the texture pack option's other
+  state, a rectangle the running disc does not give the picture, and damage: a changed byte, cut
+  short, bytes added, empty, no header).
+- `strings_complete_test.c`: every language's table defines every `UiStrId`, none empty but
+  `UI_STR_NONE`, each with the English entry's printf conversions; the four pack notes filled
+  with each disc's serial (`ui_str_serial`); the sheet language's default and setter; the menu
+  language's rule (`ui_lang.c`, its inputs stubbed); a community translation's table (an id it has
+  not translated NULL, English at run time, at least half translated, its name in every table;
+  in the Brazilian Portuguese one, rows cobra838 corrected or filled; the Gameplay pages' three
+  names, Chains, Shadows and Cutscenes, in the eight tables' own words and NULL, English, in the
+  three community tables),
+  the translation in force (`ui_lang_text_resolve`: the European disc in English only, the six
+  other discs whatever their language word holds, each disc's own language when none is set), Auto
+  following it, the menu words over every sheet (`ui_menu_words_language`); the Japanese
+  line-break rules (`strings_complete`).
+- `subtitles_ru_test.c`: the Russian (bob-ttz) translation over the settings fixture: its 42
+  subtitles (the CSV's records, Yorda's eight second-play only, two lines of 50 characters at
+  most, a glyph each), the words `ui_subtitle_words` gives through `[game] text_language` and their
+  layout in the band, the Language row's entry after the five (the English game data, the key,
+  Auto, the menu words, back to English) and the five sheets' strips in its words, the same where
+  its words are the sheet's own (`subtitles_ru`);
+  on the six other discs the row, the key and the words (`subtitles_ru_jpn`, `subtitles_ru_kor`,
+  `subtitles_ru_cn`, `subtitles_ru_ntsc`, `subtitles_ru_aug6`, `subtitles_ru_jun26`). The Language row's step after it is now Russian
+  (cobra838), then Brazilian Portuguese, then English. `testLanguageRowOther` (the three
+  translations' tests alike): with the translation in force the game's menu words come from the
+  disc's own table on each of the six other discs.
+- `subtitles_ru_cobra838_test.c`: the same for the Russian (cobra838) translation, a copy of
+  `subtitles_ru_test.c`: its own 42 subtitles (his pull request's records, his words and not
+  bob-ttz's, the same eight second-play only), `[game] text_language = "ru-cobra838"`, the
+  Language row's eight entries (his the seventh, the key, Auto in his Russian from the file's key,
+  an untranslated row in English, eight steps back to English, Brazilian Portuguese after it) and
+  the strips with his words (`subtitles_ru_cobra838`, `subtitles_ru_cobra838_jpn`, `_kor`, `_cn`,
+  `_ntsc`, `_aug6`, `_jun26`, in the `settings_toml` lock).
+- `subtitles_pt_br_test.c`: the same for the Brazilian Portuguese translation (Igor Chagas,
+  ichagas7, issue 157), a copy of `subtitles_ru_cobra838_test.c`: its 42 subtitles (his CSV's
+  records, the same eight second-play only, two lines of 50 characters at most, a glyph each),
+  `[game] text_language = "pt-br"`, the Language row's eight entries (his the eighth, the key,
+  Auto in his Portuguese from the file's key, two untranslated rows in English, eight steps back
+  to English) and the strips with his words (`subtitles_pt_br`, `subtitles_pt_br_jpn`, `_kor`,
+  `_cn`, `_ntsc`, `_aug6`, `_jun26`, in the `settings_toml` lock).
+- `ui_mouse_test.c`: the pointer's arithmetic in the menus (`ui_mouse`).
+- `ui_test.c`: the embedded fonts, UTF-8, the runtime text; `testPickedOutline`: `kSheetInk`'s
+  five European rows are the user's pick of 2026-11-08 (rim on, rim grey 100, fill 255, dither on;
+  the falloff, levels, solid rule and Bayer matrix of that pick are `_Static_assert`s in
+  `port/render/test/sheet_ref.c`); each language's own Deja vu string
+  (`UI_STR_PHOTO_FILM_DEJA`); a Japanese popup body wider than the panel takes a second line, an
+  English one keeps its one; the popups' timing in seconds at the default 50 Hz and at 60 Hz
+  (`ui_popup_set_vsync_hz`) (`ui`); with `jpn` or `kor`, the glyph rows, the table sizes and the pad
+  convention on that disc (`ui_jpn`, `ui_kor`); `testFpsCounterPixels`: the Frame rate counter's
+  text (`ui_fps.h` `ui_fps_text_draw`) over light grey on a 2560 x 1440 Original present in each
+  form, light letters in both, pixels darker than the grey around them with the menu outline and
+  none plain (`ui_test_fps_plain.png`, `ui_test_fps_outline.png`) (`ui`).
+- Helpers: `settings_fixture.c`/`.h`, `headless_common.py`.
+
 - `settings_test.c`, `settings_extra_test.c`, `settings_discs_test.c`, added: Gameplay >
   Cutscenes' five rows with Keep zoom between shots after No cutscene look-around; from the title
   and the pause menu Off by default, Right On with `gameplay.zoom_keep_on_cut` set and saved, its
@@ -824,7 +1167,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `render`, kept whole, each line within the panel and its title at the title's size; and a popup
   held for a time of its own (`ui_popup_push_held`): 10 s outlasts the usual 4 s, holds to one
   vsync short of 10 s, the plain one queued after it then holds 4 s, and 0 s holds the usual
-  time.
+  time; with a clock (`ui_popup_set_clock`) a 20 s one is real time: at 3 vsync calls a second in
+  after 0.33 s, up at 61 calls and gone at the 62nd (20.6 s), timed from its first vsync and not
+  the push, not ended early by calls at 8 times the rate, a plain one still counting vsyncs.
 - `settings_test.c`, `settings_extra_test.c`, `settings_discs_test.c`, added: Controls' seventeen
   rows with Zoom type and Camera reset between Hold type and Stick fix, shown from the title and the pause menu;
   `testZoomType` steps it from both (Hold, Right to Toggle with the key set and its note on the

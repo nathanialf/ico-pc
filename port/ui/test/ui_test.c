@@ -577,6 +577,14 @@ static void testLayoutExtension(void)
 
 /* --------------------------------------------------------------- popups */
 
+/* the held popups' clock in the tests (ui_popup_set_clock) */
+static uint64_t s_popupNow;
+
+static uint64_t popupNow(void)
+{
+    return s_popupNow;
+}
+
 static void testPopups(void)
 {
     ui_popup_reset();
@@ -643,6 +651,71 @@ static void testPopups(void)
     }
     CHECK(!ui_popup_active(), "0 seconds: the usual time");
     ui_popup_reset();
+    /* with a clock (the window's: ui_popup_set_clock) a held popup is timed
+       in real time, whatever the rate of the vsync calls: at 3 calls a
+       second (the device issue 243's 20 s notice is for) it is in after
+       0.3 s, still up one call before 20.6 s and gone at 20.6 s, where 20 s
+       of counted vsyncs would be 1030 calls (5.7 minutes); the time starts
+       at the first call that shows it, not at the push; a plain popup
+       after it counts vsyncs as before */
+    {
+        const uint64_t third = 1000000000ull / 3u;
+        const int slide = ui_popup_slide_vsyncs(), hz = ui_popup_vsync_hz();
+        float in[4] = {0}, held[4] = {0};
+        int calls = 0;
+
+        s_popupNow = 5000000000ull;
+        ui_popup_set_clock(popupNow);
+        CHECK(ui_popup_push_held("clock", "z", 20) == 0 && ui_popup_push("after", "z") == 0,
+              "held and plain queue with a clock");
+        s_popupNow += 60000000000ull; /* a minute between the push and its first vsync */
+        ui_popup_vsync();
+        CHECK(ui_popup_active() && strcmp(ui_popup_title(), "clock") == 0,
+              "the time starts at the first vsync (%s)", ui_popup_title());
+        s_popupNow += third;
+        ui_popup_vsync();
+        calls = 1;
+        CHECK(ui_popup_panel(in), "a panel after a third of a second");
+        s_popupNow += third;
+        ui_popup_vsync();
+        calls++;
+        CHECK(ui_popup_panel(held) && in[2] == held[2] && held[2] <= UI_GRID_W,
+              "slid in after 0.33 s of real time, 1 call (%g, %g)", in[2], held[2]);
+        while ((uint64_t)(calls + 1) * third < 20600000000ull) {
+            s_popupNow += third;
+            ui_popup_vsync();
+            calls++;
+        }
+        CHECK(ui_popup_active() && strcmp(ui_popup_title(), "clock") == 0 &&
+                  calls < 2 * slide + 20 * hz,
+              "still up after %d calls, %.2f s (%s)", calls, (double)calls / 3.0, ui_popup_title());
+        s_popupNow += third;
+        ui_popup_vsync();
+        calls++;
+        CHECK(ui_popup_active() && strcmp(ui_popup_title(), "after") == 0 && calls == 62,
+              "gone at 20.6 s of real time, %d calls at 3 a second (%s)", calls, ui_popup_title());
+        /* calls faster than the rate do not end a held one early */
+        ui_popup_reset();
+        CHECK(ui_popup_push_held("fast", "z", 20) == 0, "held queues");
+        for (int i = 0; i < 4 * (2 * slide + 20 * hz); i++) {
+            s_popupNow += 1000000000ull / (uint64_t)(8 * hz);
+            ui_popup_vsync();
+        }
+        CHECK(ui_popup_active(), "held for its seconds at 8 times the rate (10.3 s so far)");
+        s_popupNow += 11000000000ull;
+        ui_popup_vsync();
+        CHECK(!ui_popup_active(), "and gone past 20.6 s");
+        /* the plain one: counted vsyncs, the clock not read */
+        ui_popup_push("plain", "z");
+        for (int i = 0; i < 2 * slide + ui_popup_hold_vsyncs() - 1; i++) {
+            ui_popup_vsync();
+        }
+        CHECK(ui_popup_active(), "a plain popup counts vsyncs with a clock set");
+        ui_popup_vsync();
+        CHECK(!ui_popup_active(), "and ends at its count");
+        ui_popup_set_clock(NULL);
+        ui_popup_reset();
+    }
     ui_popup_set_dev_test(0);
 
     /* the shortened messages (the owner, 2026-11-23: less wordy) in every

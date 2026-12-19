@@ -35,7 +35,13 @@
  * whose group the process does not hold is ICO_GPU_ACCESS_NOT_LIVE when
  * the database lists the user in it and ICO_GPU_ACCESS_NO_GROUP when not,
  * and a node the process cannot open although it holds the group (or the
- * group is not known) is ICO_GPU_ACCESS_DENIED.
+ * group is not known) is ICO_GPU_ACCESS_DENIED.  Where the process's
+ * groups could not be read (getgroups failed) the cause is not guessed:
+ * ICO_GPU_ACCESS_GROUPS_UNREAD, never "not in its group".  The real call
+ * asks for the count first and reads every group, however many the
+ * process holds (a fixed 64 made getgroups fail on a user with more, and
+ * the notice then gave the usermod line to someone already in the group);
+ * the facts keep the first ICO_GPU_ACCESS_MAX_GROUPS for the log line.
  *
  * Linux desktop builds only (CMake: ico_pc on UNIX and not Android or
  * Apple); the declarations hold on every build so callers need no #if,
@@ -59,6 +65,9 @@ typedef enum IcoGpuAccessCase {
     ICO_GPU_ACCESS_NOT_LIVE,     /* the group added, Linux not started again */
     ICO_GPU_ACCESS_DENIED,       /* not openable for another reason */
     ICO_GPU_ACCESS_OPENABLE,     /* the process opened it */
+    /* not openable, and whether the process holds the node's group could
+       not be determined (its groups not read) */
+    ICO_GPU_ACCESS_GROUPS_UNREAD,
     ICO_GPU_ACCESS_CASES
 } IcoGpuAccessCase;
 
@@ -75,11 +84,17 @@ typedef struct IcoGpuAccessOs {
     /* 0 when path opened for reading and writing (and closed again), else
        the errno of the refusal */
     int (*open_rw)(const char *path);
-    /* the process: its user id, effective group and supplementary groups
-       (up to max in groups); the count of groups written */
+    /* the process: its user id, effective group and supplementary groups:
+       the first max of them into groups, and the count the process holds
+       (which may be more than max), -1 when they could not be read */
     unsigned (*uid)(void);
     unsigned (*egid)(void);
     int (*groups)(unsigned *groups, int max);
+    /* whether gid is among all the process's supplementary groups: 1, 0,
+       or -1 when they could not be read.  NULL: answered from groups()
+       (-1 when it read none or the process holds more than it wrote and
+       gid is not among those) */
+    int (*in_groups)(unsigned gid);
 } IcoGpuAccessOs;
 
 typedef struct IcoGpuAccessFacts {
@@ -99,14 +114,16 @@ typedef struct IcoGpuAccessFacts {
     char user[64];      /* its name ("" not in the database) */
     unsigned egid;
     unsigned groups[ICO_GPU_ACCESS_MAX_GROUPS];
-    int groupCount;
-    int holds;  /* the process holds nodeGid */
-    int listed; /* the database lists the user in nodeGid */
+    int groupCount; /* those in groups */
+    int groupTotal; /* those the process holds, -1 not read */
+    int holds;      /* the process holds nodeGid */
+    int holdsKnown; /* holds was determined (0: the groups could not be read) */
+    int listed;     /* the database lists the user in nodeGid */
     IcoGpuAccessCase kase;
 } IcoGpuAccessFacts;
 
 /* The real calls (stat, open with O_RDWR | O_CLOEXEC, getuid, getegid,
-   getgroups). */
+   getgroups with a buffer of the count it reports). */
 const IcoGpuAccessOs *ico_gpu_access_os_real(void);
 
 /* Reads the facts under root ("/" for the system; a trailing slash or none)

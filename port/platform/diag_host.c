@@ -139,7 +139,10 @@ static IcoDiagStatusFn status_fn;
 static unsigned int (*ticks_fn)(void);
 static unsigned int (*vsyncs_fn)(void);
 /* ico_diag_note_progress and ico_diag_set_movie: written by the game's
-   thread, read by the watchdog's; a plain aligned word, as the tick count */
+   thread, read by the watchdog's.  The count is also added to by the
+   thread that runs the renderer's start-up checks (ico_diag_switch_check:
+   the main one at the start and in a switch, the render thread for a new
+   SCENE size in play), so every add is atomic and none is lost */
 static volatile unsigned int progress;
 
 static volatile int movie_playing;
@@ -157,7 +160,7 @@ static volatile unsigned int pipes_done, pipes_total, pipes_longest_ms;
    the switch's watch (ico_diag_watchdog_switch): its limit in seconds (0
    off), its progress count (steps, shaders and pipelines made), what it
    switches to, and the uptime it began; written by the main thread (the
-   progress count by any), read by the watchdog's */
+   progress count by any, atomically), read by the watchdog's */
 static char step_line[256];
 static volatile unsigned int sw_limit_s;
 static volatile unsigned int sw_progress;
@@ -167,12 +170,23 @@ static volatile double sw_since;
    (issue 248): checks ended since the last step line and in the switch,
    pictures begun inside one since the last step line, the checks open, the
    innermost one's name, and the uptimes of the last begin or end, of the
-   last picture, of the switch's first and last check event (0: none yet);
-   written by the thread running the checks, read by the watchdog's */
+   last picture, of the switch's first and last check event (0: none yet).
+   Three threads meet here: the one running the checks writes (the main
+   thread at the start and in a switch, the render thread when a new SCENE
+   size runs the size checks again in play), the main thread clears them
+   (ico_diag_step, ico_diag_watchdog_switch) and the watchdog's reads.  So
+   every count and time is one word read and written atomically (the times
+   in microseconds of uptime, SW_NO_TIME for none), and the name is
+   published whole: written to the slot after the current one, then the
+   slot number stored (sw_name_put), read by copying the current slot and
+   checking the number did not run a lap meanwhile (sw_name_get) */
+#define SW_NAME_SLOTS 4u
+#define SW_NO_TIME 0ull
 static volatile unsigned int sw_checks_step, sw_checks_all, sw_pics_step, sw_pics_all;
 static volatile int sw_check_depth;
-static char sw_check_name[64];
-static volatile double sw_check_at, sw_pic_at, sw_checks_first, sw_checks_last;
+static char sw_check_names[SW_NAME_SLOTS][64];
+static volatile unsigned int sw_check_name_at;
+static volatile unsigned long long sw_check_at, sw_pic_at, sw_checks_first, sw_checks_last;
 /* ico_diag_present_enter/leave (diag_host.h): when the main thread entered
    the present it is in (0 = not inside one), and the capped time of the
    presents that finished, both in ico_diag_now_ns */
@@ -543,7 +557,7 @@ void ico_diag_set_sources(IcoDiagStatusFn status, unsigned int (*main_ticks)(voi
 
 void ico_diag_note_progress(void)
 {
-    progress++;
+    __atomic_add_fetch(&progress, 1u, __ATOMIC_RELEASE);
 }
 
 unsigned int ico_diag_progress(void)
@@ -1111,8 +1125,9 @@ void ico_diag_step(const char *fmt, ...)
     ico_diag_log("%s", msg);
     log_sync_ask(); /* issue 215: a step's line survives the device restarting inside it */
     memcpy(step_line, msg, sizeof step_line);
-    sw_checks_step = sw_pics_step = 0;
-    sw_progress++;
+    __atomic_store_n(&sw_checks_step, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&sw_pics_step, 0u, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&sw_progress, 1u, __ATOMIC_RELEASE);
     last_run_step(msg);
 }
 
@@ -1123,69 +1138,115 @@ const char *ico_diag_last_step(void)
 
 void ico_diag_switch_progress(void)
 {
-    sw_progress++;
+    __atomic_add_fetch(&sw_progress, 1u, __ATOMIC_RELEASE);
+}
+
+/* the uptime in microseconds, never SW_NO_TIME */
+static unsigned long long sw_now_us(void)
+{
+    const double up = ico_diag_uptime();
+    const unsigned long long us = up > 0.0 ? (unsigned long long)(up * 1e6) : 0ull;
+    return us != SW_NO_TIME ? us : 1ull;
+}
+
+static void sw_name_put(const char *name)
+{
+    const unsigned int next = __atomic_load_n(&sw_check_name_at, __ATOMIC_ACQUIRE) + 1u;
+    snprintf(sw_check_names[next % SW_NAME_SLOTS], sizeof sw_check_names[0], "%s", name);
+    __atomic_store_n(&sw_check_name_at, next, __ATOMIC_RELEASE);
+}
+
+/* the name published last into out (64 bytes), whole: a copy that a lap of
+   the slots overtook is taken again (three more names set while 64 bytes
+   were copied); after three tries the last copy stands, ended inside out */
+static void sw_name_get(char *out)
+{
+    for (int tries = 0; tries < 3; tries++) {
+        const unsigned int at = __atomic_load_n(&sw_check_name_at, __ATOMIC_ACQUIRE);
+        memcpy(out, sw_check_names[at % SW_NAME_SLOTS], sizeof sw_check_names[0]);
+        out[sizeof sw_check_names[0] - 1] = '\0';
+        if (__atomic_load_n(&sw_check_name_at, __ATOMIC_ACQUIRE) - at < SW_NAME_SLOTS - 1u) {
+            break;
+        }
+    }
 }
 
 void ico_diag_switch_check(int what, const char *name)
 {
-    const double now = ico_diag_uptime();
-    if (name != NULL && (what != ICO_DIAG_CHECK_END || sw_check_depth <= 1)) {
-        snprintf(sw_check_name, sizeof sw_check_name, "%s", name);
+    const unsigned long long now = sw_now_us();
+    if (name != NULL &&
+        (what != ICO_DIAG_CHECK_END || __atomic_load_n(&sw_check_depth, __ATOMIC_ACQUIRE) <= 1)) {
+        sw_name_put(name);
     }
     if (what == ICO_DIAG_CHECK_BEGIN) {
-        sw_check_depth++;
-        sw_check_at = now;
+        __atomic_add_fetch(&sw_check_depth, 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_check_at, now, __ATOMIC_RELEASE);
     } else if (what == ICO_DIAG_CHECK_END) {
-        if (sw_check_depth > 0) {
-            sw_check_depth--;
-        }
-        sw_checks_step++;
-        sw_checks_all++;
-        sw_check_at = now;
+        /* never under 0: an end without its begin (a switch that began
+           inside a check) is not counted as one open */
+        int d = __atomic_load_n(&sw_check_depth, __ATOMIC_ACQUIRE);
+        while (d > 0 && !__atomic_compare_exchange_n(&sw_check_depth, &d, d - 1, 0,
+                                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {}
+        __atomic_add_fetch(&sw_checks_step, 1u, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&sw_checks_all, 1u, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_check_at, now, __ATOMIC_RELEASE);
     } else {
-        sw_pics_step++;
-        sw_pics_all++;
-        sw_pic_at = now;
+        __atomic_add_fetch(&sw_pics_step, 1u, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&sw_pics_all, 1u, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_pic_at, now, __ATOMIC_RELEASE);
     }
-    if (sw_checks_first == 0.0) {
-        sw_checks_first = now;
+    {
+        unsigned long long none = SW_NO_TIME;
+        (void)__atomic_compare_exchange_n(&sw_checks_first, &none, now, 0, __ATOMIC_ACQ_REL,
+                                          __ATOMIC_ACQUIRE);
     }
-    sw_checks_last = now;
-    sw_progress++;
+    __atomic_store_n(&sw_checks_last, now, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&sw_progress, 1u, __ATOMIC_RELEASE);
     /* the game's own later limit too (the second sign of life, as a
        movie's pictures): in play a new SCENE size runs the size checks
        again inside one Main tick (rd_fog_path.c rd__fog_scene_remade), and
        on a processor-drawn device their start took 15 to 30 s of the 60 s
        (issue 243's logs, Mesa's llvmpipe at 512x448 and 960x720), more at
        a larger SCENE; a check silent for the limit still ends the run */
-    progress++;
+    __atomic_add_fetch(&progress, 1u, __ATOMIC_RELEASE);
 }
 
 /* the switch's checks when its limit ends the run (issue 248): what moved
-   under the last step line, and where the checks stood */
+   under the last step line, and where the checks stood; every field read
+   once (the thread running the checks may still be moving them) */
 static void switch_checks_report(double now)
 {
-    char where[160];
-    if (sw_checks_first == 0.0) {
+    char where[160], name[sizeof sw_check_names[0]];
+    const unsigned long long first = __atomic_load_n(&sw_checks_first, __ATOMIC_ACQUIRE);
+    const unsigned long long at = __atomic_load_n(&sw_check_at, __ATOMIC_ACQUIRE);
+    const unsigned long long pic = __atomic_load_n(&sw_pic_at, __ATOMIC_ACQUIRE);
+    const int depth = __atomic_load_n(&sw_check_depth, __ATOMIC_ACQUIRE);
+    const unsigned int step = __atomic_load_n(&sw_checks_step, __ATOMIC_ACQUIRE);
+    const unsigned int pics = __atomic_load_n(&sw_pics_step, __ATOMIC_ACQUIRE);
+    const double atS = (double)at / 1e6, picS = (double)pic / 1e6;
+
+    sw_name_get(name);
+    if (first == SW_NO_TIME) {
         snprintf(where, sizeof where, "no start-up check began in this switch");
-    } else if (sw_check_depth > 0) {
-        if (sw_pic_at >= sw_check_at) {
+    } else if (depth > 0) {
+        if (pic >= at) {
             snprintf(where, sizeof where,
                      "inside the check \"%.60s\" for %.1f s, its last picture begun %.1f s ago",
-                     sw_check_name, now - sw_check_at, now - sw_pic_at);
+                     name, now - atS, now - picS);
         } else {
             snprintf(where, sizeof where,
-                     "inside the check \"%.60s\" for %.1f s, no picture begun in it", sw_check_name,
-                     now - sw_check_at);
+                     "inside the check \"%.60s\" for %.1f s, no picture begun in it", name,
+                     now - atS);
         }
     } else {
-        snprintf(where, sizeof where, "no check open, the last (\"%.60s\") ended %.1f s ago",
-                 sw_check_name, now - sw_check_at);
+        snprintf(where, sizeof where, "no check open, the last (\"%.60s\") ended %.1f s ago", name,
+                 now - atS);
     }
     ico_diag_log("ico_pc: watchdog: %s: since the last step line %u start-up check%s ended "
                  "and %u picture%s began in them (%u and %u in the switch); %s",
-                 sw_what, sw_checks_step, sw_checks_step == 1 ? "" : "s", sw_pics_step,
-                 sw_pics_step == 1 ? "" : "s", sw_checks_all, sw_pics_all, where);
+                 sw_what, step, step == 1 ? "" : "s", pics, pics == 1 ? "" : "s",
+                 __atomic_load_n(&sw_checks_all, __ATOMIC_ACQUIRE),
+                 __atomic_load_n(&sw_pics_all, __ATOMIC_ACQUIRE), where);
 }
 
 void ico_diag_shader_set(unsigned made, unsigned total, double secs)
@@ -5667,11 +5728,17 @@ void ico_diag_watchdog_switch(unsigned int seconds, const char *what)
     if (seconds != 0) {
         snprintf(sw_what, sizeof sw_what, "%s", what != NULL ? what : "a switch");
         sw_since = ico_diag_uptime();
-        sw_checks_step = sw_checks_all = sw_pics_step = sw_pics_all = 0;
-        sw_check_depth = 0;
-        sw_check_name[0] = '\0';
-        sw_check_at = sw_pic_at = sw_checks_first = sw_checks_last = 0.0;
-        sw_progress++;
+        __atomic_store_n(&sw_checks_step, 0u, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_checks_all, 0u, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_pics_step, 0u, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_pics_all, 0u, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_check_depth, 0, __ATOMIC_RELEASE);
+        sw_name_put("");
+        __atomic_store_n(&sw_check_at, SW_NO_TIME, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_pic_at, SW_NO_TIME, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_checks_first, SW_NO_TIME, __ATOMIC_RELEASE);
+        __atomic_store_n(&sw_checks_last, SW_NO_TIME, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&sw_progress, 1u, __ATOMIC_RELEASE);
         ico_diag_log("ico_pc: diagnostics: watchdog: %s; its limit is %u s without a step, a "
                      "shader or a pipeline made, or a start-up check begun, ended or drawing "
                      "(the game's own limits wait)",
@@ -5811,7 +5878,7 @@ static void watchdog_loop(void)
             /* a switch begins: its own clock from now */
             sw_on = 1;
             sw_half_said = 0;
-            sw_seen = sw_progress;
+            sw_seen = __atomic_load_n(&sw_progress, __ATOMIC_ACQUIRE);
             sw_pipes = pipes_done;
             sw_alive = now;
         } else if (sw_lim == 0) {
@@ -5850,8 +5917,9 @@ static void watchdog_loop(void)
                report, the main thread's stack sampled where it stands
                (inside the driver, when it hung there); only while a limit
                is in force, as the GPU hang limit */
-            if (sw_progress != sw_seen || pipes_done != sw_pipes) {
-                sw_seen = sw_progress;
+            const unsigned int sw_now = __atomic_load_n(&sw_progress, __ATOMIC_ACQUIRE);
+            if (sw_now != sw_seen || pipes_done != sw_pipes) {
+                sw_seen = sw_now;
                 sw_pipes = pipes_done;
                 sw_alive = now;
             }
@@ -5859,17 +5927,22 @@ static void watchdog_loop(void)
                 last_beat = now;
                 heartbeat(0);
             }
-            if (!sw_half_said && sw_checks_first != 0.0 &&
-                sw_checks_last - sw_checks_first >= (double)sw_lim / 2.0) {
-                /* issue 248: a slow device's checks run long in total, each
-                   moving the watch; said once a switch */
-                sw_half_said = 1;
-                ico_diag_log("ico_pc: diagnostics: watchdog: %s: the start-up checks have run "
-                             "%.0f s so far (%u ended, %u pictures), past half the switch's "
-                             "limit of %u s; each check begun or ended and each picture drawn "
-                             "in one is progress, so only %u s with none ends the run",
-                             sw_what, sw_checks_last - sw_checks_first, sw_checks_all, sw_pics_all,
-                             sw_lim, sw_lim);
+            {
+                const unsigned long long cf = __atomic_load_n(&sw_checks_first, __ATOMIC_ACQUIRE);
+                const unsigned long long cl = __atomic_load_n(&sw_checks_last, __ATOMIC_ACQUIRE);
+                const double ran = cl > cf ? (double)(cl - cf) / 1e6 : 0.0;
+
+                if (!sw_half_said && cf != SW_NO_TIME && ran >= (double)sw_lim / 2.0) {
+                    /* issue 248: a slow device's checks run long in total,
+                       each moving the watch; said once a switch */
+                    sw_half_said = 1;
+                    ico_diag_log("ico_pc: diagnostics: watchdog: %s: the start-up checks have run "
+                                 "%.0f s so far (%u ended, %u pictures), past half the switch's "
+                                 "limit of %u s; each check begun or ended and each picture drawn "
+                                 "in one is progress, so only %u s with none ends the run",
+                                 sw_what, ran, __atomic_load_n(&sw_checks_all, __ATOMIC_ACQUIRE),
+                                 __atomic_load_n(&sw_pics_all, __ATOMIC_ACQUIRE), sw_lim, sw_lim);
+                }
             }
             if ((first_s != 0 || later_s != 0) && now - sw_alive >= (double)sw_lim) {
                 char st[sizeof step_line];

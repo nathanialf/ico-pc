@@ -29,7 +29,8 @@
 #include <string.h>
 
 #include "../core/region.h" /* save_music, stage_title */
-#include "audio_host.h"     /* ico_audio_sdl_pause */
+#include "audio_host.h"     /* ico_audio_sdl_pause_for */
+#include "pause_hold.h"     /* ICO_AUDIO_PAUSE_CHANGE */
 #include "archive.h"        /* ico_discs */
 #include "config.h"
 #include "df_pack.h"
@@ -259,6 +260,16 @@ static double env_gain(const char *name)
     return g < 0.0 ? 0.0 : g > 1.0 ? 1.0 : g;
 }
 
+/* the game's output held paused for a change of graphics, as a holder of
+   its own (pause_hold.h): on Android the app coming back from the
+   background inside the change gives the lifecycle's hold back and the
+   game's sound stays paused until the change ends, and a change that ends
+   while the app is in the background leaves it paused until the return */
+static void pause_game_for_change(int paused)
+{
+    ico_audio_sdl_pause_for(ICO_AUDIO_PAUSE_CHANGE, paused);
+}
+
 void start_music_wire_install(struct SDL_Window *w)
 {
     StartMusicWiring wiring;
@@ -271,7 +282,7 @@ void start_music_wire_install(struct SDL_Window *w)
     wiring.setting = setting;
     wiring.set_setting = set_setting;
     wiring.sound = sound;
-    wiring.pause_game = ico_audio_sdl_pause;
+    wiring.pause_game = pause_game_for_change;
     /* [audio] enabled = false (audio=0): no device at all, so no music and
        no symbol */
     wiring.possible = !(enable != NULL && strcmp(enable, "0") == 0);

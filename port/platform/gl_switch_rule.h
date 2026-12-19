@@ -101,12 +101,32 @@ const char *ico_auto_last_resort(int linuxDesktop, int chosen, int glesLinked, i
    has nothing left and a renderer was passed over that way, it ends on
    the first one passed over (Vulkan when that was its software device),
    with a software device then taken (final 1): the choice the walk made
-   before this rule.  A renderer the player chose is never walked (NULL). */
+   before this rule.  A renderer the player chose is never walked (NULL).
+
+   What a try that is passed over costs (read from the code, not timed on
+   a device): each try judges its device at the cheapest question its API
+   has an answer to, before anything of the renderer is made.  Vulkan: the
+   window, the instance, the window's surface and the device list
+   (port/rhi/vk/vk_device.c vkr_pick_device); no logical device, no
+   swapchain, no shader.  OpenGL and OpenGL ES: the window, one context and
+   its GL_RENDERER string (port/rhi/gl/gl_device.c gl_software_ok); no
+   shader.  A context is the least OpenGL answers through, and SDL makes a
+   window of the API's own kind for it, so the three windows cannot be
+   one.  On a system whose every API draws with the processor the walk is
+   therefore three passed-over tries (Vulkan, OpenGL, OpenGL ES) and then
+   Vulkan's whole start, at every start: nothing is remembered between
+   starts, since the fix the notice asks for (a group, a ChromeOS setting)
+   changes the answer without changing any file the game could key on.
+   The time the tries took is counted (ico_auto_walk_spent) and written
+   in the walk's lines.  A start with a renderer chosen ([video] backend,
+   as every window test's ini has) or a device named never walks. */
 typedef struct IcoAutoWalk {
-    unsigned tried;  /* bit i: order[i] tried this start */
-    int glesTried;   /* OpenGL ES tried this start */
-    char passed[16]; /* the first renderer passed over for drawing with the processor */
-    int final;       /* the last step taken: passed[] again, software allowed */
+    unsigned tried;       /* bit i: order[i] tried this start */
+    int glesTried;        /* OpenGL ES tried this start */
+    char passed[16];      /* the first renderer passed over for drawing with the processor */
+    int final;            /* the last step taken: passed[] again, software allowed */
+    unsigned failedTries; /* tries that did not start (ico_auto_walk_spent) */
+    uint64_t spentNs;     /* and the time they took, each from its window's making */
 } IcoAutoWalk;
 
 typedef struct IcoAutoFacts {
@@ -125,6 +145,13 @@ void ico_auto_walk_mark(IcoAutoWalk *w, const IcoAutoFacts *f, const char *name)
    NULL) gets glesHeld when OpenGL ES was skipped for it. */
 const char *ico_auto_walk_next(IcoAutoWalk *w, const IcoAutoFacts *f, const char *failed,
                                int failedSoftware, const char **held);
+/* A try that did not start took ns (from the making of its window to the
+   renderer's answer): counted, whatever the walk does next. */
+void ico_auto_walk_spent(IcoAutoWalk *w, uint64_t ns);
+/* "3 tries that did not start, 0.84 s" (or "1 try that did not start,
+   0.21 s"; "no try before it" with none) into out for the walk's lines;
+   out is returned. */
+const char *ico_auto_walk_spent_text(const IcoAutoWalk *w, char *out, size_t n);
 /* Whether this start's try refuses a software device: a Linux desktop, no
    renderer chosen, not the walk's last step (IcoAutoWalk.final). */
 int ico_auto_refuse_software(int linuxDesktop, int chosen, int final);

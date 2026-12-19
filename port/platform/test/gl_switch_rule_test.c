@@ -230,6 +230,32 @@ static void testAutoWalk(void)
     memset(&w, 0, sizeof w);
     CHECK_STR(ico_auto_walk_next(&w, &f, "vulkan", 0, NULL), "opengl");
     CHECK_STR(ico_auto_walk_next(&w, &f, NULL, 0, NULL), "opengles");
+
+    /* the walk's time: each try that did not start counted with what it
+       took, whatever the walk does next (every API software: three tries
+       before Vulkan's second start), and its words for the lines */
+    {
+        char t[64];
+
+        memset(&w, 0, sizeof w);
+        CHECK_STR(ico_auto_walk_spent_text(&w, t, sizeof t), "no try before it");
+        ico_auto_walk_spent(&w, 210000000ull);
+        CHECK_STR(ico_auto_walk_next(&w, &f, "vulkan", 1, NULL), "opengl");
+        CHECK_STR(ico_auto_walk_spent_text(&w, t, sizeof t), "1 try that did not start, 0.21 s");
+        ico_auto_walk_spent(&w, 330000000ull);
+        CHECK_STR(ico_auto_walk_next(&w, &f, "opengl", 1, NULL), "opengles");
+        ico_auto_walk_spent(&w, 300000000ull);
+        CHECK_STR(ico_auto_walk_next(&w, &f, "opengles", 1, NULL), "vulkan");
+        CHECK(w.final == 1 && w.failedTries == 3 && w.spentNs == 840000000ull, "%u %llu",
+              w.failedTries, (unsigned long long)w.spentNs);
+        CHECK_STR(ico_auto_walk_spent_text(&w, t, sizeof t), "3 tries that did not start, 0.84 s");
+        /* the walk's steps do not touch the count, and a short buffer ends */
+        CHECK(ico_auto_walk_next(&w, &f, "vulkan", 0, NULL) == NULL && w.failedTries == 3);
+        ico_auto_walk_spent_text(&w, t, 8);
+        CHECK(strlen(t) == 7, "%s", t);
+        ico_auto_walk_spent(NULL, 1);
+        CHECK(ico_auto_walk_spent_text(NULL, NULL, 0) == NULL);
+    }
 }
 
 /* Android's one SDL window (it is never made again in the process): a
@@ -335,6 +361,28 @@ static void testWired(void)
                            "s_walk.final)") != NULL &&
               strstr(host, "rhi_soft_set_refused(false);") != NULL,
           "the start's refusal is not the rule's");
+    /* the walk's time is counted per try that did not start, from the
+       try's window (open_window), and said in the line that ends a search
+       on the processor */
+    CHECK(host != NULL &&
+              strstr(host, "ico_auto_walk_spent(&s_walk, SDL_GetTicksNS() - s_tryT0);") != NULL &&
+              strstr(host, "open_window:\n    s_tryT0 = SDL_GetTicksNS();") != NULL &&
+              strstr(host, "drawn by the processor (the search: %s, at every start") != NULL,
+          "the walk's time is not counted or not said");
+    /* the window tests name their renderer (a chosen one never walks), so
+       a run on a software Vulkan (CI's lavapipe) starts on it at once and
+       tests the renderer its name says */
+    {
+        static const char *const kWindowTests[] = {"port/platform/test/backend_switch.cmake",
+                                                   "port/platform/test/gl_compile_hold.cmake"};
+        for (size_t i = 0; i < sizeof kWindowTests / sizeof kWindowTests[0]; i++) {
+            char *t = slurp(kWindowTests[i]);
+            CHECK(t != NULL && strstr(t, "\\nbackend=vulkan\\n") != NULL,
+                  "%s does not choose its renderer: on a software device its start would walk",
+                  kWindowTests[i]);
+            free(t);
+        }
+    }
     int chosenPassed = 0;
     for (const char *p = host;
          p != NULL && (p = strstr(p, "ico_gles_start_fallback(backend,")) != NULL; p++) {

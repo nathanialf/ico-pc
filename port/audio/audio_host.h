@@ -269,6 +269,14 @@ void ico_audio_sdl_device_removed(uint32_t which);
    cushion; the pull path primes nothing and ramps in). Nothing without an
    open stream; a stub without the SDL output. */
 void ico_audio_sdl_pause(int paused);
+/* The same for a holder of its own (pause_hold.h ICO_AUDIO_PAUSE_*; the
+   call above is ICO_AUDIO_PAUSE_APP's): the output is paused while any
+   holder stands and resumed, its queue emptied, when the last gives its
+   hold back, so the app's return from the background inside a change of
+   graphics does not start the game's sound under the change, nor a change
+   that ends in the background.  One line when a hold is given back and
+   another stands. */
+void ico_audio_sdl_pause_for(unsigned who, int paused);
 /* A save state's load (ico_audio_host_flush): the stream's queue emptied
    and the output started from silence as after a resume (the pull path
    ramps in and is level with the game again; the sync path primes its

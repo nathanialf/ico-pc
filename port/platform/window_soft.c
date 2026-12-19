@@ -25,6 +25,7 @@ int window_soft_case(const struct IcoGpuAccessFacts *facts)
         return UI_SOFT_NOT_LIVE;
     case ICO_GPU_ACCESS_DENIED:
     case ICO_GPU_ACCESS_OPENABLE:
+    case ICO_GPU_ACCESS_GROUPS_UNREAD: /* no usermod line on a guess */
         return UI_SOFT_UNKNOWN;
     default:
         return UI_SOFT_GENERIC;

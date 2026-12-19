@@ -159,6 +159,48 @@ int main(void)
     ico_audio_sdl_push(pcm, 0);
     CHECK(drops == 2);
 
+    /* the pause's holders (pause_hold.h): the output stays paused while
+       any holds it; the resume that gives the last hold back empties the
+       queue and primes the cushion.  The rule first */
+    {
+        volatile unsigned h = 0;
+
+        CHECK(ico_pause_hold_apply(&h, ICO_AUDIO_PAUSE_CHANGE, 1) == ICO_PAUSE_HOLD_PAUSE);
+        CHECK(ico_pause_hold_apply(&h, ICO_AUDIO_PAUSE_APP, 1) == ICO_PAUSE_HOLD_PAUSE && h == 3u);
+        CHECK(ico_pause_hold_apply(&h, ICO_AUDIO_PAUSE_APP, 0) == ICO_PAUSE_HOLD_KEPT && h == 2u);
+        CHECK(ico_pause_hold_apply(&h, ICO_AUDIO_PAUSE_APP, 0) == ICO_PAUSE_HOLD_KEPT);
+        CHECK(ico_pause_hold_apply(&h, ICO_AUDIO_PAUSE_CHANGE, 0) == ICO_PAUSE_HOLD_RESUME &&
+              h == 0u);
+        /* a resume without a pause still resumes (the queue emptied) */
+        CHECK(ico_pause_hold_apply(&h, ICO_AUDIO_PAUSE_APP, 0) == ICO_PAUSE_HOLD_RESUME);
+        CHECK(strcmp(ico_pause_hold_name(ICO_AUDIO_PAUSE_CHANGE), "the change of graphics") == 0);
+    }
+    /* Android, back from the background inside a change of graphics: the
+       lifecycle's resume does not start the game's sound (nothing primed),
+       the change's end does */
+    SDL_ClearAudioStream(stream);
+    ico_audio_sdl_pause_for(ICO_AUDIO_PAUSE_CHANGE, 1);
+    ico_audio_sdl_pause(1);
+    ico_audio_sdl_pause(0);
+    CHECK(queued_frames() == 0 && pause_holders == ICO_AUDIO_PAUSE_CHANGE);
+    ico_audio_sdl_pause_for(ICO_AUDIO_PAUSE_CHANGE, 0);
+    CHECK(queued_frames() == cushion_frames() && pause_holders == 0u);
+    /* a change that ends in the background: paused until the return */
+    SDL_ClearAudioStream(stream);
+    ico_audio_sdl_pause_for(ICO_AUDIO_PAUSE_CHANGE, 1);
+    ico_audio_sdl_pause(1);
+    ico_audio_sdl_pause_for(ICO_AUDIO_PAUSE_CHANGE, 0);
+    CHECK(queued_frames() == 0 && pause_holders == ICO_AUDIO_PAUSE_APP);
+    /* a save state's load while held: the queue is left for the resume */
+    ico_audio_sdl_flush();
+    CHECK(queued_frames() == 0 && pause_holders == ICO_AUDIO_PAUSE_APP);
+    ico_audio_sdl_pause(0);
+    CHECK(queued_frames() == cushion_frames() && pause_holders == 0u);
+    /* and with no holder the load drops the queue as before */
+    ico_audio_sdl_push(pcm, 800);
+    ico_audio_sdl_flush();
+    CHECK(queued_frames() == cushion_frames() && pause_holders == 0u);
+
     SDL_DestroyAudioStream(stream);
     stream = NULL;
     CHECK(!ico_audio_sdl_active());

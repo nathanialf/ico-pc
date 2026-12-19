@@ -594,6 +594,12 @@ void ico_audio_sdl_pause(int paused)
     (void)paused;
 }
 
+void ico_audio_sdl_pause_for(unsigned who, int paused)
+{
+    (void)who;
+    (void)paused;
+}
+
 void ico_audio_sdl_flush(void) {}
 
 void ico_audio_set_rate_ratio(double ratio)
