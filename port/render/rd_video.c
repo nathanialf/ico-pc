@@ -653,15 +653,22 @@ static struct {
     RdVideoPicture pics[3];
     uint32_t w, h, flags;
     uint32_t fails;        /* __atomic: handed over and not presented */
+    uint32_t done;         /* __atomic: the jobs that ended */
+    uint64_t lastNs;       /* __atomic: the last one's time on the render thread */
     uint32_t handed, left; /* the game thread's counts */
 } s_late;
 
 static void lateJob(void *arg)
 {
     (void)arg;
+    const double t0 = rd__now_ms();
     if (presentVideo(s_late.pics, s_late.w, s_late.h, s_late.flags, NULL) != 0) {
         __atomic_add_fetch(&s_late.fails, 1u, __ATOMIC_RELAXED);
     }
+    /* the field's time, as a waited field's is taken (the player's rule
+       back to waiting, movie_pace.h): written before the count */
+    __atomic_store_n(&s_late.lastNs, (uint64_t)((rd__now_ms() - t0) * 1e6), __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_late.done, 1u, __ATOMIC_RELEASE);
     rd__overlay_hand_over_drop(); /* the layers of a field that failed before taking them */
     __atomic_store_n(&s_late.busy, 0, __ATOMIC_RELEASE);
 }
@@ -729,6 +736,16 @@ bool rd__video_late_busy(void)
 void rd_video_set_late(int on)
 {
     s_late.on = on != 0;
+}
+
+uint32_t rd_video_late_done(uint64_t *last_ns)
+{
+    const uint32_t n = __atomic_load_n(&s_late.done, __ATOMIC_ACQUIRE);
+
+    if (last_ns != NULL) {
+        *last_ns = __atomic_load_n(&s_late.lastNs, __ATOMIC_RELAXED);
+    }
+    return n;
 }
 
 void rd_video_late_counts(uint32_t *handed, uint32_t *left)

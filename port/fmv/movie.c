@@ -157,9 +157,12 @@ static struct {
 } mv;
 
 #ifdef ICO_RD
-/* The late rule (movie_pace.h "Late fields"): latched for the run, so the
-   movies after the one that found it start with it. */
+/* The late rule (movie_pace.h "Late fields"): kept between movies, so the
+   ones after the movie that found the device late start with it. */
 static IcoMovieLate s_late;
+/* rd_video_late_done's count at the last look (the program's, as its
+   count is: not the movie's) */
+static uint32_t s_lateDone;
 #endif
 
 /* --- byte buffers ------------------------------------------------------------- */
@@ -765,9 +768,11 @@ static void show_field(int field, int has_next)
 }
 
 /* One vsync's show (a field, or a progressive picture whole), timed: a
-   field that was waited for goes to the late rule, which from its latch on
-   has the fields handed over instead (after one waited field in each
-   movie: the game's last picture has left the render thread by then). */
+   field that was waited for goes to the late rule, which while the device
+   is late has the fields handed over instead (after one waited field in
+   each movie: the game's last picture has left the render thread by
+   then); a handed-over field's time on the render thread goes to the
+   rule's way back. */
 static void show_timed(int field, int has_next)
 {
 #ifdef ICO_RD
@@ -792,6 +797,24 @@ static void show_timed(int field, int has_next)
     rd_video_late_counts(&handed1, &left1);
     mv.times.handed += handed1 - handed0;
     mv.times.left += left1 - left0;
+    {
+        /* the handed-over fields that ended since the last look (one is in
+           flight at a time): each one's time to the rule's way back */
+        uint64_t jobNs;
+        const uint32_t done = rd_video_late_done(&jobNs);
+
+        if (done != s_lateDone) {
+            s_lateDone = done;
+            ico_movie_times_add(&mv.times.jobNs, &mv.times.jobMaxNs, &mv.times.jobs, jobNs);
+            if (ico_movie_late_done(&s_late, jobNs, period)) {
+                rd_video_set_late(0);
+                ico_diag_log("fmv: the device keeps up again: %d fields running each took under "
+                             "one and a half vsyncs on the render thread (the last %.1f ms of "
+                             "%.1f ms); the fields are waited for again",
+                             ICO_MOVIE_LATE_BACK_RUN, (double)jobNs / 1e6, (double)period / 1e6);
+            }
+        }
+    }
     if (handed1 != handed0 || left1 != left0) {
         return; /* not waited for */
     }
@@ -800,12 +823,13 @@ static void show_timed(int field, int has_next)
         mv.times.firstShowNs = ns;
     }
     if (ico_movie_late_note(&s_late, ns, period)) {
-        ico_diag_log("fmv: the device is late: %d fields running each took longer than their "
-                     "vsync to draw and present (the last %.1f ms of %.1f ms); from here, and in "
-                     "the movies after this one, a field is handed to the render thread and not "
-                     "waited for, and one that comes while the field before is still being drawn "
-                     "is left out, so the sound keeps its time",
-                     ICO_MOVIE_LATE_RUN, (double)ns / 1e6, (double)period / 1e6);
+        ico_diag_log("fmv: the device is late: %d fields running each took %d vsyncs or more to "
+                     "draw and present (the last %.1f ms, a vsync %.1f ms); from here a field is "
+                     "handed to the render thread and not waited for, and one that comes while "
+                     "the field before is still being drawn is left out, so the sound keeps its "
+                     "time",
+                     ICO_MOVIE_LATE_RUN, ICO_MOVIE_LATE_PERIODS, (double)ns / 1e6,
+                     (double)period / 1e6);
     }
     if (s_late.on) {
         rd_video_set_late(1);

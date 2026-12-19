@@ -206,8 +206,10 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 - `fmv_fields_test.c`: with the disc, every `.pss` demuxed whole and its pictures' field flags and
   cadence counted (`fmv_fields`).
 - `fmv_test.c`: the player's parts without the game: a synthetic PSS, the demuxer, the decoder,
-  the display timing, and the late rule (four long fields running latch it, single ones and a
-  device that keeps up never do) with the `fmv: times` line's text (`fmv`).
+  the display timing, and the late rule (a keeping-up device's fields with jitter around one
+  vsync and bursts of fifteen hitches never latch it, 105 to 149 ms fields latch it at the
+  sixteenth, the limits to the nanosecond, the way back after 120 quick fields) with the
+  `fmv: times` line's text (`fmv`).
 - `rd_video_test.c`: `rd_video.c` on [rd](ARCHITECTURE.md#terms)'s headless device, pictures in and
   the present target read back (`rd_video`, `rd_video_mali`); its late case hands fields to a
   render thread of the test's own (a job that is not waited for runs at the next drain): the field

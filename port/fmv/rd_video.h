@@ -69,12 +69,18 @@ int rd_video_field(const RdVideoPicture *prev, const RdVideoPicture *cur,
    running, rd_video_field hands the field over and returns at once (0),
    or leaves it out (1) while the one handed over before has not been
    presented; without the render thread it waits as before.  The picture of
-   a field that is drawn is the same either way.  The player sets it once
-   its fields have run late and clears it at the movie's end. */
+   a field that is drawn is the same either way.  The player sets it while
+   its rule says the device is late and clears it at the movie's end. */
 void rd_video_set_late(int on);
 /* The fields handed over and the fields left out since the program
    started (either may be NULL). */
 void rd_video_late_counts(uint32_t *handed, uint32_t *left);
+/* The fields handed over whose work on the render thread has ended, since
+   the program started, and in *last_ns (may be NULL) the time the last of
+   them took there: the slot's wait, the record, the image's wait, the
+   submit and the present, as a waited field's time holds them.  One is in
+   flight at a time, so a caller that asks after each field sees each. */
+uint32_t rd_video_late_done(uint64_t *last_ns);
 /* The pictures rd_video_frame and rd_video_field put on screen since the
    program started, and in *failed (may be NULL) the ones they could not
    (no device, no swapchain image).  The window's 10 s statistics line and movie_proc's summary take

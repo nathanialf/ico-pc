@@ -692,10 +692,12 @@ static void testLate(void)
 
     rd_set_thread_host(&host);
     const uint32_t presents0 = rd_video_presents(&failed0);
+    const uint32_t done0 = rd_video_late_done(NULL);
     const int calls0 = mainL.calls;
     /* handed over: not drawn yet, the overlay's layers collected here */
     CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 1, 1, RD_VIDEO_DEINTERLACE) == 0,
           "late: field 1 handed over");
+    CHECK(rd_video_late_done(NULL) == done0, "late: not ended before the drain");
     CHECK(s_lateHost.posts == 1 && s_lateHost.fn != NULL, "late: posted, not run (%d)",
           s_lateHost.posts);
     CHECK(mainL.calls == calls0 + 1, "late: the layers collected at the hand-over (%d)",
@@ -713,6 +715,11 @@ static void testLate(void)
     rd_video_late_counts(&handed, &left);
     CHECK(handed == handed0 + 1 && left == left0 + 2, "late: 1 handed over, 2 left out (%u, %u)",
           handed - handed0, left - left0);
+    {
+        uint64_t jobNs = 0;
+        CHECK(rd_video_late_done(&jobNs) == done0 + 1 && jobNs > 0,
+              "late: the field's end counted with its time");
+    }
     CHECK(rd_video_presents(&failed) == presents0 + 1 && failed == failed0,
           "late: one present counted, none failed");
     if (have[1] && readOut() == 0) {

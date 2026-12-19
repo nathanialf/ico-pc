@@ -188,15 +188,32 @@ a Chromebook on llvmpipe, 72 movie presents and 72 vsyncs in a 10.1 s block, the
 [render thread](ARCHITECTURE.md#terms), kept its sound whole at 3 pictures a second) the movie ran
 in slow motion with its sound in pieces.
 
-The rule (`port/fmv/movie_pace.h` "Late fields", `ico_movie_late_note`): once
-`ICO_MOVIE_LATE_RUN` (4) fields running each took longer than their vsync, the device is late for
-the rest of the run, logged once:
+A waited field's time holds the wait for the frame slot, the record, the wait for a swapchain
+image, the submit and the present call (`port/render/rd_video.c` (`presentVideo`)). Where the
+presents follow the display (FIFO, OpenGL's swap, Direct3D's present) a device that keeps up
+spends one display refresh a field: about one vsync on a 60 Hz display with jitter to both sides,
+1.2 vsyncs on a 50 Hz display under the 60 Hz video mode; under mailbox on a graphics chip, its
+GPU time alone (`port/rhi/rhi.h` (`rhi_prefer_mailbox`, `fenceWaitsHoldDisplay`)). A phone that
+keeps up showed 8236 movie presents in 8238 vsyncs; the Chromebook's fields took 105 to 149 ms,
+6 to 9 vsyncs.
 
-    fmv: the device is late: 4 fields running each took longer than their vsync to draw and
-    present (the last <ms> of <ms>); from here, and in the movies after this one, a field is
-    handed to the render thread and not waited for, ...
+The rule (`port/fmv/movie_pace.h` "Late fields", `ico_movie_late_note`): a field is slow when it
+took `ICO_MOVIE_LATE_PERIODS` (2) vsyncs or more, which no display from 34 Hz up brings a device
+that keeps up to; once `ICO_MOVIE_LATE_RUN` (16) fields running were slow the device is late (a
+burst of hitches, the first field's shaders, an app switch or a resized window, is shorter),
+logged:
 
-From then `movie.c` (`show_timed`) switches `rd_video_set_late` on after the first waited field of
+    fmv: the device is late: 16 fields running each took 2 vsyncs or more to draw and present
+    (the last <ms>, a vsync <ms>); from here a field is handed to the render thread and not
+    waited for, ...
+
+The way back (`ico_movie_late_done`): the handed-over fields are timed on the render thread
+(`rd_video_late_done`); once `ICO_MOVIE_LATE_BACK_RUN` (120) of them running each took under one
+and a half vsyncs the fields are waited for again and the rule starts anew, logged `fmv: the
+device keeps up again: ...`. Between one and a half and two vsyncs neither rule moves. The state
+is kept between movies of one run and written nowhere.
+
+While late, `movie.c` (`show_timed`) switches `rd_video_set_late` on after the first waited field of
 each movie (the game's last picture has left the render thread by then) and off at the movie's
 end. With it on and the window's render thread running, `rd_video_field` copies the three
 pictures, collects the overlay's layers on the game thread (`rd__overlay_hand_over_film`, as a
@@ -205,7 +222,7 @@ game frame's hand-over collects them) and posts the present without waiting
 (return 1), as a game frame is left out while the render thread is busy. The steps then cost the
 decode alone, the vsyncs keep real time and the sound is not held back. A field that is drawn is
 drawn by the same code from the same bytes (`rd_video_test`, late), and the movie's length in
-vsyncs is untouched. A device that keeps up never has four such fields running and waits for
+vsyncs is untouched. A device that keeps up never has sixteen such fields running and waits for
 every field as before; without the render thread the fields wait as before too
 (`port/render/rd_video.c`, "late fields"). While a late field is on the render thread the pacer's
 own presents (frame rates above Original) return at once instead of waiting for it
@@ -216,8 +233,9 @@ A second summary line follows `movie_proc`'s in the window build, where the movi
 
     fmv: times: preroll <ms>; <n> pictures decoded in <ms> each (longest <ms>); <n> fields drawn
     and presented with the movie waiting, <ms> each (longest <ms>, the first <ms>); <n> fields
-    handed to the render thread and not waited for, <n> left out (the one before still being
-    drawn); <s> of movie played in <s> (<n> % of its speed)
+    handed to the render thread and not waited for (<n> timed, <ms> each there, longest <ms>),
+    <n> left out (the one before still being drawn); <s> of movie played in <s> (<n> % of its
+    speed)
 
 ## The picture on screen
 
