@@ -45,3 +45,9 @@ char *rhi_adapter_list_text(const RhiAdapterInfo *list, int n, char *buf, size_t
     }
     return buf;
 }
+
+bool rhi_adapter_refuse_software(const RhiAdapterInfo *list, int n, int pick, bool byAuto,
+                                 bool refused)
+{
+    return refused && byAuto && list != NULL && pick >= 0 && pick < n && list[pick].software;
+}

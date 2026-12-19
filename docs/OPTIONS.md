@@ -453,7 +453,15 @@ A change takes effect the next time you start the game.
   the speaker at the top right, or press any button on a controller or the
   M key. The music plays once the game knows your disc, so not on the very
   first start before the disc image is copied, and it fades out just before
-  the game starts.
+  the game starts. It also plays while the game changes its graphics (after
+  you pick a new Graphics API or graphics card on a computer); the game's own
+  sound pauses for that moment and comes back after. A change that takes
+  less than a second stays silent.
+- **Start-up sound** picks what plays on the start-up screen: **Heal**, the
+  music of the save screen (the default), or **Ambience**, the title
+  screen's own sounds. None of the discs the game supports has title
+  sounds that this screen can play yet, so for now Ambience plays Heal too.
+  Turning off **Music while the game prepares** silences both.
 
 ## Controls
 

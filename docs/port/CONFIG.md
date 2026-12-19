@@ -216,6 +216,7 @@ keys are handed to the pack loader as its budget, cache size and precache switch
 | `output` | string | `"auto"` | `auto` leaves the PS2's stereo/mono choice to the game and its card; `stereo` or `mono` win over it (`port/game/options.h` (`ico_opt_output_mode`)) |
 | `device` | string | `""` | an output device's name; empty is the system's default (`ICO_AUDIO_DEVICE`; `port/ui/settings.c` (`stepDevice`)) |
 | `start_music` | bool | `true` | the start-up screen's music ([AUDIO.md](AUDIO.md#the-start-up-screens-music); `port/platform/start_music_wire.c`), Settings > Audio > Music while the game prepares (`port/ui/settings_audio.c`); not in the first-run template: written only when the player turns it off or on, by the row or by the screen's symbol (then at once) |
+| `start_sound` | string | `"heal"` | which sound the start-up screen and a change of graphics play: `heal` (the save screen's music) or `ambience` (the title screen's own sound; on every supported disc the title's stage has no environment sounds, so Heal plays in its place, logged), Settings > Audio > Start-up sound (`port/ui/settings_audio.c`); any other word is `heal`, logged once (`port/platform/start_music_wire.c`); `start_music` = `false` silences either; not in the first-run template: written only when the row is stepped ([AUDIO.md](AUDIO.md#the-start-up-screens-music)) |
 
 The gains and the device are read once at start from the environment `ico_ini_export` sets; the
 Settings menu changes the running values and the file (`port/platform/host_config.c`

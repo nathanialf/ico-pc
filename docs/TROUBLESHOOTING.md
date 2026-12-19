@@ -703,6 +703,23 @@ and names anything missing. OpenGL has been checked on a software renderer and s
 older Intel graphics chip, so if it fails or looks wrong, send `logs/ico-pc.log` (the lines starting `window:`
 and `rhi_gl:`) with your graphics card and driver.
 
+**The game is far too slow and says the processor is drawing.** When no
+graphics driver is in use, the system draws every picture with the
+processor (a "software renderer"), and the game runs at a few pictures a
+second. The game then shows a box when it starts, and Options > Graphics >
+Graphics API shows **(processor)** after the way of drawing. On Linux, with
+the Graphics API on Automatic, the game first passes over a Vulkan that
+draws with the processor and tries OpenGL, then OpenGL ES, keeping the
+first one on a graphics chip; only if none has one does it go back to
+Vulkan on the processor. A Graphics API you chose yourself is kept as it
+is. The fix is outside the game: install or repair the graphics driver for
+your graphics chip. On a Chromebook the box names the cause and the steps;
+they are also in [Playing on a Chromebook](CHROMEOS.md#graphics). The log's
+line that starts with `window:` and ends with `notice shown` says which
+renderer was in use, and on Linux the line that starts with
+`ico_pc: graphics device access:` says what the game found about the
+graphics device.
+
 **Vulkan crashes, freezes or draws wrongly on my phone or ARM device: try OpenGL ES.** On
 Android and Linux the game can also draw with OpenGL ES. It is never chosen for you: set
 Options > Graphics > Graphics API to OpenGL ES; where the game does not open far enough to reach
@@ -1204,8 +1221,9 @@ game uses).
 
 The game runs in ChromeOS's Linux development environment, from the
 `-linux.tar.gz` download. Setting it up, the Linux version it needs, the
-graphics, controllers and what to send us are in
-[Playing on a Chromebook](CHROMEOS.md).
+graphics (and what to do when the processor draws every picture),
+controllers, the game's name and icon on the shelf, and what to send us
+are in [Playing on a Chromebook](CHROMEOS.md).
 
 ## Steam Deck
 

@@ -346,6 +346,10 @@ typedef struct UiGraphicsHost {
     const char *(*automatic)(void);
     const char *(*runningAdapter)(void);
     double (*switchSeconds)(void);
+    /* (may be NULL: 0) 1 when the renderer running draws with the
+       processor (a software renderer, issue 243): the Graphics API row
+       says so beside it (UI_STR_VAL_GRAPHICS_SOFTWARE) */
+    int (*software)(void);
 } UiGraphicsHost;
 
 void ui_settings_set_graphics_host(const UiGraphicsHost *host);
@@ -1038,6 +1042,9 @@ typedef enum UiSettingsOpt {
     /* Audio's Music while the game prepares: [audio] start_music, On/Off
        (port/audio/start_music.h; settings_audio.h) */
     UI_OPT_START_MUSIC,
+    /* Audio's Start-up sound: [audio] start_sound, Heal or Ambience
+       (port/audio/start_music.h; settings_audio.h) */
+    UI_OPT_START_SOUND,
 } UiSettingsOpt;
 
 /* The entry rows and the menu's layouts (-1 before ui_settings_install):

@@ -1307,6 +1307,9 @@ typedef struct RhiAdapterInfo {
     bool automatic;
     int score;
     const char *why;
+    /* a software renderer: the processor draws (Vulkan's device type CPU;
+       issue 243, rhi_adapter_refuse_software) */
+    bool software;
 } RhiAdapterInfo;
 
 /* Copies up to max entries into out; returns how many the list holds

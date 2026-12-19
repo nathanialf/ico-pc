@@ -60,6 +60,10 @@ int ui_popup_hold_vsyncs(void);
 /* Queues a popup (copied; UTF-8, '\n' allowed in body); 0, or -1 when the
    queue is full. */
 int ui_popup_push(const char *title, const char *body);
+/* The same held for seconds instead of UI_POPUP_HOLD_SECONDS (0 or less:
+   that), for a body with steps to read (the notice that the processor
+   draws the pictures, port/ui/soft_notice.h). */
+int ui_popup_push_held(const char *title, const char *body, int seconds);
 /* One vsync passed: advances the current popup. */
 void ui_popup_vsync(void);
 /* whether a popup is showing or waiting (tests) */

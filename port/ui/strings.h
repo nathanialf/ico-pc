@@ -704,6 +704,19 @@ typedef enum UiStrId {
     UI_STR_OPT_GRAPHICS_API,
     UI_STR_VAL_GRAPHICS_AUTOMATIC,
     UI_STR_GRAPHICS_API_NOTE,
+    /* Settings > Graphics > Graphics API: the words beside the renderer
+       when its device draws with the processor (issue 243) and the row's
+       note then, and the start's notice then (port/ui/soft_notice.h): its
+       title and its body for each cause (UI_STR_SOFT_NO_GROUP: one %s, the
+       device's group) */
+    UI_STR_VAL_GRAPHICS_SOFTWARE,
+    UI_STR_GRAPHICS_API_SOFT_NOTE,
+    UI_STR_SOFT_TITLE,
+    UI_STR_SOFT_GENERIC,
+    UI_STR_SOFT_NO_NODE,
+    UI_STR_SOFT_NO_GROUP,
+    UI_STR_SOFT_NOT_LIVE,
+    UI_STR_SOFT_UNKNOWN,
     /* Settings > Graphics > Graphics card: the row and its note, and the
        popup when the card chosen did not start (two %s: that card, the one
        kept; the cards' names are not translated) */
@@ -1230,6 +1243,12 @@ typedef enum UiStrId {
        (port/audio/start_music.h) */
     UI_STR_OPT_START_MUSIC,
     UI_STR_START_MUSIC_NOTE,
+    /* Options > Audio > Start-up sound, its two values and its note
+       (port/audio/start_music.h START_SOUND_KEY) */
+    UI_STR_OPT_START_SOUND,
+    UI_STR_VAL_HEAL,
+    UI_STR_VAL_AMBIENCE,
+    UI_STR_START_SOUND_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

@@ -28,7 +28,10 @@
  *    left as it is;
  *  - Automatic's last resort: on a Linux desktop OpenGL ES is tried after
  *    Vulkan and OpenGL both did not start (ico_auto_last_resort); nowhere
- *    else does Automatic pick it.
+ *    else does Automatic pick it;
+ *  - Automatic's walk over those (ico_auto_walk_next), which on a Linux
+ *    desktop passes over a device that draws with the processor while
+ *    another API may have a graphics chip (issue 243).
  */
 #ifndef ICO_PLATFORM_GL_SWITCH_RULE_H
 #define ICO_PLATFORM_GL_SWITCH_RULE_H
@@ -78,6 +81,54 @@ const char *ico_gles_start_fallback(const char *backend, int vulkanLinked, int c
    (ICO_WINDOW_RESTART). */
 const char *ico_auto_last_resort(int linuxDesktop, int chosen, int glesLinked, int glesTried,
                                  const char *failed);
+
+/* Automatic's walk at the start (window_host.c window_fallback_backend):
+   after a renderer did not start, the next one to try.  The order: Vulkan
+   first (the start's own), then the build's fallback order (order[0..n),
+   window_host.c s_fallbackOrder: Direct3D 12 on Windows, then OpenGL),
+   each once a start and only when linked; then OpenGL ES as the last
+   resort on a Linux desktop (ico_auto_last_resort), once, unless a compile
+   thread holds the desktop library (glesHeld: ico_gl_switch_refusal's
+   words, which the walk hands back in *held instead of trying it).  The
+   walk sees only that a renderer did not start: a Vulkan whose device
+   could not be made and one whose window's first swapchain could not be
+   made (port/rhi/vk/vk_device.c) are followed alike by OpenGL.
+
+   Issue 243, a graphics chip on any API first: on a Linux desktop with
+   no renderer chosen, each try refuses a device that draws with the
+   processor (ico_auto_refuse_software, the window's rhi_soft_set_refused)
+   and the try counts as not started with failedSoftware 1.  When the walk
+   has nothing left and a renderer was passed over that way, it ends on
+   the first one passed over (Vulkan when that was its software device),
+   with a software device then taken (final 1): the choice the walk made
+   before this rule.  A renderer the player chose is never walked (NULL). */
+typedef struct IcoAutoWalk {
+    unsigned tried;  /* bit i: order[i] tried this start */
+    int glesTried;   /* OpenGL ES tried this start */
+    char passed[16]; /* the first renderer passed over for drawing with the processor */
+    int final;       /* the last step taken: passed[] again, software allowed */
+} IcoAutoWalk;
+
+typedef struct IcoAutoFacts {
+    const char *const *order; /* window_host.c s_fallbackOrder */
+    int n;
+    int linuxDesktop;                /* ICO_LINUX_DESKTOP_BUILD */
+    int chosen;                      /* the player chose the renderer */
+    int (*linked)(const char *name); /* the build has it */
+    const char *glesHeld;            /* NULL, or why OpenGL ES cannot be tried now */
+} IcoAutoFacts;
+
+/* name tried this start outside the walk (the restart's Direct3D 12) */
+void ico_auto_walk_mark(IcoAutoWalk *w, const IcoAutoFacts *f, const char *name);
+/* The renderer to try after failed (NULL: a try the walk itself offered
+   could not be set up, go on), NULL when nothing is left; *held (may be
+   NULL) gets glesHeld when OpenGL ES was skipped for it. */
+const char *ico_auto_walk_next(IcoAutoWalk *w, const IcoAutoFacts *f, const char *failed,
+                               int failedSoftware, const char **held);
+/* Whether this start's try refuses a software device: a Linux desktop, no
+   renderer chosen, not the walk's last step (IcoAutoWalk.final). */
+int ico_auto_refuse_software(int linuxDesktop, int chosen, int final);
+
 /* 1 on a Linux desktop build (the first argument of ico_auto_last_resort) */
 #if defined(__linux__) && !defined(__ANDROID__)
 #define ICO_LINUX_DESKTOP_BUILD 1

@@ -509,6 +509,21 @@ const char *const
                 [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "Automatico",
                 [UI_STR_GRAPHICS_API_NOTE] =
                     "Applica cambia subito; senza Applica la scelta vale dal prossimo avvio.",
+                [UI_STR_VAL_GRAPHICS_SOFTWARE] = "processore",
+                [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+                    "Il processore disegna ogni immagine: nessun chip grafico è in uso, il gioco è molto lento.",
+                [UI_STR_SOFT_TITLE] =
+                    "Il chip grafico non è in uso",
+                [UI_STR_SOFT_GENERIC] =
+                    "Il sistema disegna ogni immagine con il\nprocessore: nessun driver grafico è in uso, quindi\nil gioco sarà molto lento.",
+                [UI_STR_SOFT_NO_NODE] =
+                    "ChromeOS non dà il chip grafico a Linux.\nScrivi chrome://flags#crostini-gpu-support nella\nbarra degli indirizzi di Chrome, scegli Enabled e\nriavvia il Chromebook. Secondo Google la grafica\nnel nuovo Linux può funzionare ma non sarà più\ncorretta.",
+                [UI_STR_SOFT_NO_GROUP] =
+                    "Linux non lascia usare il chip grafico al gioco.\nNel Terminale scrivi questa riga e premi Invio:\nsudo usermod -aG %s $USER\nPoi fai clic destro sull'icona del Terminale,\nscegli \"Arresta Linux\" (chiudere la finestra non\nbasta) e riavvia il gioco.",
+                [UI_STR_SOFT_NOT_LIVE] =
+                    "Il gruppo del chip grafico è stato aggiunto, ma\nLinux non è stato riavviato da allora. Fai clic\ndestro sull'icona del Terminale, scegli \"Arresta\nLinux\" (chiudere la finestra non basta) e riavvia\nil gioco.",
+                [UI_STR_SOFT_UNKNOWN] =
+                    "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",
                 [UI_STR_GRAPHICS_ADAPTER_NOTE] =
                     "Quale scheda grafica disegna il gioco. Applica cambia subito; senza Applica la scelta vale dal prossimo avvio.",
@@ -981,5 +996,10 @@ const char *const
                 [UI_STR_OPT_START_MUSIC] = ("Musica durante la preparazione del gioco"),
                 [UI_STR_START_MUSIC_NOTE] =
                     ("Musica tenue mentre il gioco si prepara. Tocca l’altoparlante in alto a destra o premi un tasto o M per spegnerla o riaccenderla."),
+                [UI_STR_OPT_START_SOUND] = ("Suono di avvio"),
+                [UI_STR_VAL_HEAL] = ("Heal"),
+                [UI_STR_VAL_AMBIENCE] = ("Ambiente"),
+                [UI_STR_START_SOUND_NOTE] =
+                    ("Heal: la musica del salvataggio. Ambiente: i suoni della schermata del titolo (Heal su un disco che non li ha)."),
 };
 /* clang-format on */

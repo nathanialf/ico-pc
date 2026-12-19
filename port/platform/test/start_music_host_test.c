@@ -434,10 +434,20 @@ static void src_unmount(void *m)
     CHECK(m == &s_mountToken);
 }
 
-static int src_open(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
-                    const char **what, char *why, size_t whysize)
+/* the sound the last open was asked for; the fake disc has Heal alone, as
+   every disc has (start_music_wire.c: the title stage has no environment
+   sounds), so Ambience gets Heal with a reason */
+static int s_lastWant = -1;
+
+static int src_open(void *mounted, StartMusicPick *pick, StartMusicTrack *t, StartMusicReadFn *read,
+                    void **user, const char **what, char *why, size_t whysize)
 {
     s_mountedOk += mounted == &s_mountToken;
+    s_lastWant = pick->want;
+    if (pick->want == START_SOUND_AMBIENCE) {
+        snprintf(pick->why, sizeof(pick->why), "TEST-DISC has no ambience");
+    }
+    pick->used = START_SOUND_HEAL;
     uint8_t rec[START_MUSIC_RECORD_BYTES];
     size_t i;
 
@@ -471,6 +481,24 @@ static const StartMusicSource k_src = {src_mount, src_unmount, src_open, NULL};
 /* --- the fake program -------------------------------------------------------------- */
 
 static int s_disc, s_setting = 1, s_saved = -1, s_saves;
+static int s_sound = START_SOUND_HEAL, s_pauses, s_resumes;
+
+static int get_sound(void)
+{
+    return s_sound;
+}
+
+/* the game's output paused and resumed (StartMusicWiring.pause_game), in
+   the fake output's log beside the music's own opens and closes */
+static void pause_game(int paused)
+{
+    if (paused) {
+        s_pauses++;
+    } else {
+        s_resumes++;
+    }
+    out_log(paused ? "pause" : "resume");
+}
 
 static int disc_known(void)
 {
@@ -501,6 +529,8 @@ static void install(void)
     w.disc_known = disc_known;
     w.setting = get_setting;
     w.set_setting = set_setting;
+    w.sound = get_sound;
+    w.pause_game = pause_game;
     w.possible = 1;
     w.master = 1.0;
     w.music = 1.0;
@@ -795,6 +825,9 @@ static void reset_all(void)
     s_saved = -1;
     s_saves = 0;
     s_srcFail = 0;
+    s_sound = START_SOUND_HEAL;
+    s_pauses = s_resumes = 0;
+    s_lastWant = -1;
     s_openBlock = s_openRelease = s_inOpen = 0;
     s_hintAtUp[0] = s_hintAtOpen[0] = '\0';
     SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
@@ -944,6 +977,10 @@ static void test_play_toggle_release(void)
           strcmp(s_out.log[s_out.nLog - 1], "down") == 0);
     CHECK(strstr(st.lastStop, "the game's sound starts") != NULL);
     CHECK(strstr(st.lastStart, "TEST.int (adpcmFile row 22 of TEST-DISC), 48000 Hz") != NULL);
+    /* Heal chosen (the default) and given */
+    CHECK(strncmp(st.lastStart, "Heal: ", 6) == 0 && st.pick == START_SOUND_HEAL &&
+          s_lastWant == START_SOUND_HEAL);
+    CHECK(s_pauses == 0 && s_resumes == 0); /* the start never touches the game's output */
     /* one worker for the whole screen (it stays, silent, while the music
        is off, for an On again without the main thread), its one mount made
        before it and dropped when it is joined, on the main thread */
@@ -1401,6 +1438,200 @@ static void test_open_never_returns(void)
           in_open()); /* its mount kept: it may still read through it */
 }
 
+/* the index of the last line `what` in the fake output's log, -1 */
+static int log_last(const char *what)
+{
+    int i, at = -1;
+
+    SDL_LockMutex(s_out.m);
+    for (i = 0; i < s_out.nLog; i++) {
+        if (strcmp(s_out.log[i], what) == 0) {
+            at = i;
+        }
+    }
+    SDL_UnlockMutex(s_out.m);
+    return at;
+}
+
+static int log_first(const char *what, int from)
+{
+    int i, at = -1;
+
+    SDL_LockMutex(s_out.m);
+    for (i = from; i < s_out.nLog && at < 0; i++) {
+        if (strcmp(s_out.log[i], what) == 0) {
+            at = i;
+        }
+    }
+    SDL_UnlockMutex(s_out.m);
+    return at;
+}
+
+/* a start with the disc known, released at once (the game's sound
+   starts) before the delay: silent, its worker joined at the first frame */
+static void start_and_release(void)
+{
+    install();
+    start_screen_note_drawn(start_screen_main());
+    (void)draw();
+    start_music_release_for_game();
+    sync_worker(NULL);
+    start_screen_note_hidden(start_screen_main());
+}
+
+/* a change's screen opened (window_start_change_open) and drawn: its shown
+   event */
+static StartScreen *change_screen(void)
+{
+    StartScreen *c = start_screen_change();
+
+    start_screen_reset(c, START_MODE_CHANGE, 1u << START_SEG_PIPELINES, NULL, NULL);
+    start_screen_set_change_open(1);
+    start_screen_note_drawn(c);
+    return c;
+}
+
+static void change_screen_close(StartScreen *c)
+{
+    start_screen_note_hidden(c);
+    start_screen_set_change_open(0);
+}
+
+/*   display   "Changing the display" (a change's screen with no change
+ *             session): no worker, no source opened, the game's output
+ *             neither paused nor resumed, no SDL audio brought up
+ *   change    "Changing the graphics" after the start's release, Ambience
+ *             chosen: the game's output paused at the begin (before any
+ *             open); no symbol and the M key left in SDL's queue; the
+ *             stream opened START_MUSIC_DELAY_MS after the change's screen
+ *             was first drawn, Heal given in the ambience's place; SDL's
+ *             audio never brought up or down; the fade out at the change
+ *             screen's GAME_NEXT; the end releases it and resumes the game's
+ *             output after; a switch back's second screen goes on with the
+ *             same session; the next begin joins the ended worker and gives
+ *             its mount back
+ *   short     a change that ends before the delay: nothing opened, the
+ *             game's output paused and resumed all the same
+ *   change off [audio] start_music Off: silent, paused and resumed */
+static void test_change_display(void)
+{
+    StartMusicHostStats st;
+    StartScreen *c;
+    int opens, ups;
+
+    reset_all();
+    s_disc = 1;
+    start_and_release();
+    start_music_host_stats(&st);
+    CHECK(st.released && !st.workerRunning && s_out.ups == s_out.downs);
+    opens = st.sourceOpens;
+    ups = s_out.ups;
+    c = change_screen();
+    start_screen_progress(c, START_SEG_PIPELINES, 0, 100, clk_ns());
+    clk_add(3000);
+    start_screen_progress(c, START_SEG_PIPELINES, 100, 100, clk_ns());
+    change_screen_close(c);
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning && !st.inChange && st.changes == 0 && st.sourceOpens == opens);
+    CHECK(s_pauses == 0 && s_resumes == 0 && s_out.ups == ups && !is_open());
+}
+
+static void test_change(void)
+{
+    StartMusicHostStats st;
+    StartScreen *c;
+    StartSymbol sym;
+    double shownAt, ms;
+    int ups, downs, mounts, unmounts, pauseAt, openAt;
+    SDL_Event e;
+
+    reset_all();
+    s_disc = 1;
+    start_and_release();
+    ups = s_out.ups;
+    downs = s_out.downs;
+    mounts = s_mounts;
+    unmounts = s_unmounts;
+    s_sound = START_SOUND_AMBIENCE;
+    start_music_host_change_begin();
+    start_music_host_stats(&st);
+    CHECK(st.inChange && st.changes == 1 && !st.released && s_pauses == 1 && s_resumes == 0);
+    pauseAt = log_last("pause");
+    CHECK(pauseAt >= 0);
+    c = change_screen();
+    shownAt = clk_ms();
+    start_screen_progress(c, START_SEG_PIPELINES, 0, 100, clk_ns());
+    start_music_host_stats(&st);
+    CHECK(st.workerRunning && !st.filterOn && st.padsOpen == 0);
+    sym = look();
+    CHECK(!sym.shown);               /* no symbol on a change's screen */
+    CHECK(push_key(SDLK_M, 1) == 1); /* not taken: no filter */
+    CHECK(SDL_PollEvent(&e) && e.type == SDL_EVENT_KEY_DOWN);
+    drain();
+    CHECK(advance_until(is_open, STEP_MS, 3000) >= 0.0);
+    ms = opened_at_ms() - shownAt;
+    printf("start_music_host: a change's stream opened %.0f ms after its screen's first draw\n",
+           ms);
+    CHECK(ms >= START_MUSIC_DELAY_MS && ms < START_MUSIC_DELAY_MS + STEP_MS);
+    openAt = log_first("open", pauseAt);
+    CHECK(openAt > pauseAt); /* the game's output paused before the change's sound */
+    CHECK(s_out.ups == ups && s_out.downs == downs); /* SDL's audio as the game keeps it */
+    CHECK(s_lastWant == START_SOUND_AMBIENCE);
+    start_music_host_stats(&st);
+    CHECK(st.pick == START_SOUND_HEAL && strncmp(st.lastStart, "Heal: ", 6) == 0);
+    CHECK(advance_until(fade_up, STEP_MS, 2000) >= 0.0);
+    /* a switch back: a second change's screen in the same session goes on */
+    change_screen_close(c);
+    c = change_screen();
+    clk_step(100);
+    CHECK(is_open() && s_out.opens == 1);
+    /* the pipeline set's last step: the fade out, then the stream closed */
+    start_screen_progress(c, START_SEG_PIPELINES, 100, 100, clk_ns());
+    ms = advance_until(is_closed, 1, 2000);
+    printf("start_music_host: the change's pipeline set done, the stream closed after %.0f ms\n",
+           ms);
+    CHECK(ms >= START_MUSIC_FADE_OUT_MS && ms <= FADE_CLOSE_MAX_MS);
+    sync_worker(NULL); /* its stop line written */
+    start_music_host_stats(&st);
+    CHECK(strcmp(st.lastStop, "faded out: the change of graphics is ending") == 0);
+    change_screen_close(c);
+    start_music_host_change_end();
+    start_music_host_stats(&st);
+    CHECK(!st.inChange && st.released && s_resumes == 1);
+    CHECK(log_last("resume") > log_last("close")); /* silent before the game's sound is back */
+    CHECK(s_out.ups == ups && s_out.downs == downs);
+    /* the ended worker joined (at the end or the next begin), its mount
+       given back */
+    sync_worker(NULL);
+    start_music_host_change_begin();
+    CHECK(s_mounts == mounts + 1 && s_unmounts == unmounts + 1);
+    start_music_host_stats(&st);
+    CHECK(st.changes == 2 && !st.workerRunning && s_pauses == 2);
+    /* short: ended before the delay, nothing opened */
+    c = change_screen();
+    start_screen_progress(c, START_SEG_PIPELINES, 0, 100, clk_ns());
+    clk_step((int)START_MUSIC_DELAY_MS / 2);
+    CHECK(!is_open() && s_out.opens == 1);
+    change_screen_close(c);
+    start_music_host_change_end();
+    CHECK(s_resumes == 2 && s_out.opens == 1);
+    sync_worker(NULL);
+    /* Off: silent all through, the game's output paused and resumed */
+    s_setting = 0;
+    start_music_host_change_begin();
+    c = change_screen();
+    start_screen_progress(c, START_SEG_PIPELINES, 0, 100, clk_ns());
+    clk_step((int)START_MUSIC_DELAY_MS + 500);
+    CHECK(!is_open() && s_out.opens == 1);
+    change_screen_close(c);
+    start_music_host_change_end();
+    CHECK(s_pauses == 3 && s_resumes == 3);
+    sync_worker(NULL);
+    start_music_host_end(); /* the window's close: the last worker joined */
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning && s_out.ups == ups && s_out.downs == downs);
+}
+
 int main(void)
 {
     const char *slow = SDL_getenv("ICO_TEST_SLOW_MS");
@@ -1431,6 +1662,8 @@ int main(void)
     test_off();
     test_toggle_no_main();
     test_on_from_off_no_main();
+    test_change_display();
+    test_change();
     test_open_blocks();
     test_open_never_returns(); /* last: its worker stays inside the open */
     start_music_host_reset();

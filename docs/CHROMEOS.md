@@ -3,9 +3,12 @@
 [Back to the front page](../README.md)
 
 > [!NOTE]
-> Nobody has run the game on a Chromebook yet. This page says how it is
-> meant to work and what to send us if it does not. How fast it runs on a
-> Chromebook has not been measured.
+> One player has run the game on a Chromebook so far: an ASUS Chromebook
+> CX15 with a two-core Celeron. There, Linux was not using the graphics
+> chip, so the processor drew every picture and the game ran at 2 to 4
+> pictures a second at Original: too slow to play. The game now says so on
+> screen and names the cause ([Graphics](#graphics)). How fast it runs on
+> a Chromebook whose graphics chip Linux does use has not been measured.
 
 A Chromebook runs the **Linux version** of the game, inside ChromeOS's
 **Linux development environment** (a Linux system that ChromeOS runs in a
@@ -112,27 +115,62 @@ folder.
 
 ## Graphics
 
-The Linux environment has no Vulkan, the way the game normally draws, so
-the game goes on by itself with **OpenGL**, and if that does not start
-either, with **OpenGL ES**. You do not need to choose anything. ChromeOS
-must let Linux use the graphics chip for this; on Chromebooks that support
-it, it is on from the start. **Options > Graphics > Graphics API** shows
-what the game ended up with, for example `Automatic (OpenGL)`.
+The game should draw with the Chromebook's graphics chip. When Linux does
+not let it, the processor draws every picture instead and the game is far
+too slow to play. The game checks this itself each time it starts: if the
+processor is drawing, a box says so for about 20 seconds with the cause it
+found and what to do, and **Options > Graphics > Graphics API** shows
+**(processor)** after the way of drawing, for example
+`Automatic (processor)`. On a Chromebook the cause is one of these:
+
+- **ChromeOS is not giving Linux the graphics chip.** Type
+  `chrome://flags#crostini-gpu-support` in Chrome's address bar, set that
+  setting to **Enabled**, then restart the Chromebook and start the game
+  again.
+- **Linux is not letting the game use the graphics chip.** The game's box
+  shows one line to type in the Terminal, most often:
+
+  ```
+  sudo usermod -aG render $USER
+  ```
+
+  Then **right-click the Terminal icon** on the shelf and choose **Shut
+  down Linux**. Closing the Terminal window is not enough: Linux only
+  takes the change when it starts again. Then start the game again.
+- **The line above was typed, but Linux has not been shut down since.**
+  Right-click the Terminal icon, choose **Shut down Linux** and start the
+  game again.
+
+If the box says the cause is not known, send us the log
+([below](#if-something-goes-wrong)).
+
+Google's own notes say that in the newer Linux environment (the one
+ChromeOS sets up from version M147 on) the graphics chip may still work
+but is not supported and will not be fixed
+([ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news)).
+On some Chromebooks none of the steps above may help.
+
+The game normally draws with Vulkan. In the Linux environment Vulkan is
+often there only as a stand-in that draws with the processor. When the
+setting is **Automatic** (as it is from the start), the game passes over
+such a Vulkan and tries **OpenGL**, then **OpenGL ES**, and keeps the
+first one that has the graphics chip. Only if none has it does it go back
+to Vulkan on the processor. You do not need to choose anything; if you
+have set **Graphics API** to something other than Automatic yourself, the
+game keeps your choice, so set it back to Automatic first.
 
 If the game says it could not open its window, it lists each way of
-drawing it tried and why that one did not start. One thing to try: type
-`chrome://flags#crostini-gpu-support` in the Chrome address bar. If there
-is a setting with that name, set it to **Enabled**, then restart the
-Chromebook and start the game again. If that does not help, send us the
-log ([below](#if-something-goes-wrong)).
+drawing it tried and why that one did not start. Send us the log
+([below](#if-something-goes-wrong)).
 
-If the game starts but is far too slow to play, open `ico-pc.log` and look
-for a line with the word `renderer` near the top. If it names `llvmpipe`,
-Linux is not using the graphics chip at all and the processor is drawing
-every picture; step 1 above is the thing to try. Google's notes for the
-newest Linux environment say that its use of the graphics chip may work
-but is not looked after any more, so on some Chromebooks this cannot be
-fixed from the game's side.
+## The game's name and icon on the shelf
+
+Started from the Terminal, the game may show on the shelf with no name and
+a plain icon. Once the title screen has shown, open **Options > Extras**
+and choose **Add to the applications menu**: the game then has its name
+and icon in the launcher's **Linux apps** folder, and can be started from
+there. This has not been tried on a Chromebook yet; tell us if it does not
+work.
 
 ## Controllers
 
@@ -160,16 +198,21 @@ keyboard that makes a window fill the screen works too.
 
 ## What to expect
 
-- **Speed: not measured.** A Chromebook's Linux environment draws through
-  an extra layer, which costs speed, and many Chromebooks have small
-  processors. If it is slow, open **Options > Display** and set
-  **Preset** and **Frame rate** to **Original**.
-- The graphics, the sound and controllers on a Chromebook are untested. A
-  report of what works on yours helps, even if everything does.
+- **Speed.** On the one Chromebook that has run the game, Linux was not
+  using the graphics chip, and the game ran at 2 to 4 pictures a second
+  ([Graphics](#graphics) says what to try). With the graphics chip in
+  use, Linux in ChromeOS still draws through an extra layer, which costs
+  speed, and many Chromebooks have small processors; this has not been
+  measured. If it is slow, open **Options > Display** and set **Preset**
+  and **Frame rate** to **Original**.
+- The sound and controllers on a Chromebook are untested. A report of
+  what works on yours helps, even if everything does.
 
 ## If something goes wrong
 
 Open the game's folder in **Linux files**, then `logs`, and send
 `ico-pc.log` with a [problem report](TROUBLESHOOTING.md#send-a-problem-report),
-with the model of your Chromebook. If the game printed lines in the
+with the model of your Chromebook. The log's line that starts with
+`ico_pc: graphics device access:` says what the game found about the
+graphics chip. If the game printed lines in the
 Terminal and closed before making a log, copy those lines instead.

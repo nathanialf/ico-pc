@@ -506,6 +506,21 @@ const char *const
             [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "Automatique",
             [UI_STR_GRAPHICS_API_NOTE] =
                 "Appliquer change maintenant ; sinon, le choix sert au prochain démarrage.",
+            [UI_STR_VAL_GRAPHICS_SOFTWARE] = "processeur",
+            [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+                "Le processeur dessine chaque image : aucune puce graphique n'est utilisée, le jeu est très lent.",
+            [UI_STR_SOFT_TITLE] =
+                "La puce graphique n'est pas utilisée",
+            [UI_STR_SOFT_GENERIC] =
+                "Le système dessine chaque image avec le\nprocesseur : aucun pilote graphique n'est utilisé,\nle jeu sera donc très lent.",
+            [UI_STR_SOFT_NO_NODE] =
+                "ChromeOS ne donne pas la puce graphique à Linux.\nTapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, choisissez Enabled\net redémarrez le Chromebook. Selon Google, le\ngraphisme du nouveau Linux peut marcher mais ne\nsera pas corrigé.",
+            [UI_STR_SOFT_NO_GROUP] =
+                "Linux ne laisse pas le jeu utiliser la puce\ngraphique. Dans le Terminal, tapez puis Entrée :\nsudo usermod -aG %s $USER\nFaites ensuite un clic droit sur l'icône Terminal,\nchoisissez « Arrêter Linux » (fermer la fenêtre\nne suffit pas) et relancez le jeu.",
+            [UI_STR_SOFT_NOT_LIVE] =
+                "Le groupe de la puce graphique a été ajouté, mais\nLinux n'a pas redémarré depuis. Faites un clic\ndroit sur l'icône Terminal, choisissez « Arrêter\nLinux » (fermer la fenêtre ne suffit pas) et\nrelancez le jeu.",
+            [UI_STR_SOFT_UNKNOWN] =
+                "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",
             [UI_STR_GRAPHICS_ADAPTER_NOTE] =
                 "La carte graphique qui dessine le jeu. Appliquer change maintenant ; sinon, le choix sert au prochain démarrage.",
@@ -975,5 +990,10 @@ const char *const
             [UI_STR_OPT_START_MUSIC] = ("Musique pendant la préparation du jeu"),
             [UI_STR_START_MUSIC_NOTE] =
                 ("Musique douce pendant que le jeu se prépare. Touchez le haut-parleur en haut à droite ou appuyez sur un bouton ou M pour la couper ou la remettre."),
+            [UI_STR_OPT_START_SOUND] = ("Son de démarrage"),
+            [UI_STR_VAL_HEAL] = ("Heal"),
+            [UI_STR_VAL_AMBIENCE] = ("Ambiance"),
+            [UI_STR_START_SOUND_NOTE] =
+                ("Heal : la musique de l’écran de sauvegarde. Ambiance : les sons de l’écran titre (Heal sur un disque qui n’en a pas)."),
 };
 /* clang-format on */

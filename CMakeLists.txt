@@ -861,6 +861,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
     target_sources(ico_pc PRIVATE port/platform/window_host.c port/platform/window_switch.c
                                   port/platform/video_start.c
                                   port/platform/window_gles.c
+                                  port/platform/window_soft.c
                                   port/platform/window_gfx_restart.c
                                   port/platform/window_gles_probe.c
                                   port/platform/window_pictures.c port/platform/window_pump.c
@@ -973,6 +974,9 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
     if(UNIX AND NOT ANDROID AND NOT APPLE)
         # Extras > Add to the applications menu: Linux only in v0.11.0
         target_sources(ico_pc PRIVATE port/platform/desktop_entry.c)
+        # the graphics device's access at every Linux start (issue 243;
+        # gpu_access_linux.h, its body Linux only)
+        target_sources(ico_pc PRIVATE port/platform/gpu_access_linux.c)
     endif()
     if(NOT ANDROID AND NOT APPLE)
         if(WIN32)

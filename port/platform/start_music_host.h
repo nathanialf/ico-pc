@@ -7,12 +7,15 @@
  *
  * The window installs it before its start-up screen can show
  * (start_music_wire_install).  From the screen's first draw in the start's
- * mode (start_screen.h START_EVENT_SHOWN; never a change's screen) with a
- * disc known (port/data/early_disc.h) and sound possible:
+ * mode (start_screen.h START_EVENT_SHOWN; a change's screen only inside a
+ * change session, start_music_host_change_begin below) with a disc known
+ * (port/data/early_disc.h) and sound possible:
  *
- *  - a worker thread at low priority opens the track (the disc's
- *    adpcmFile record of the region's save music row and the file in
- *    DATA.DF, through the one mount the start-up screen's readers share,
+ *  - a worker thread at low priority opens the track of the sound chosen
+ *    ([audio] start_sound, StartMusicPick: Heal, the disc's adpcmFile
+ *    record of the region's save music row, or the ambience, else Heal in
+ *    its place with the reason; the file in DATA.DF), through the one
+ *    mount the start-up screen's readers share,
  *    early_disc.h: the game's own when it is of the same disc, else the
  *    early mount the title letters share; taken on the main thread before
  *    the first worker and given back at the release),
@@ -122,6 +125,16 @@ typedef struct StartMusicOutput {
     void (*flush)(void *s);
 } StartMusicOutput;
 
+/* The sound a session asks its source for, and what the source gave. */
+typedef struct StartMusicPick {
+    int want;      /* START_SOUND_* the player chose ([audio] start_sound) */
+    int used;      /* the one the track is (the source sets it) */
+    char why[200]; /* why Heal was given in place of the one chosen ("" when
+                      it is the one chosen; the source writes it) */
+    char from[96]; /* where the track was found, for the log ("adpcmFile row
+                      22"; the source writes it) */
+} StartMusicPick;
+
 /* Where the track comes from (the disc by default; a test's own). */
 typedef struct StartMusicSource {
     /* on the main thread before the first worker starts, once a start
@@ -131,10 +144,12 @@ typedef struct StartMusicSource {
        behind) */
     void *(*mount)(void);
     void (*unmount)(void *mounted);
-    /* the track and its reader ready (on the worker) from mounted: 0, or -1
-       with the reason in why; *what names the disc for the log */
-    int (*open)(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
-                const char **what, char *why, size_t whysize);
+    /* the track of the sound pick->want names and its reader ready (on the
+       worker) from mounted, pick->used, ->why and ->from set (Heal in place
+       of a sound the disc has none of): 0, or -1 with the reason in why;
+       *what names the disc for the log */
+    int (*open)(void *mounted, StartMusicPick *pick, StartMusicTrack *t, StartMusicReadFn *read,
+                void **user, const char **what, char *why, size_t whysize);
     void (*close)(void *user); /* the reader's own state (on the worker) */
 } StartMusicSource;
 
@@ -145,9 +160,14 @@ typedef struct StartMusicWiring {
     int (*disc_known)(void);     /* a disc named (early_disc.h) */
     int (*setting)(void);        /* [audio] start_music */
     void (*set_setting)(int on); /* written at once */
-    int possible;                /* sound can play at all */
-    double master, music;        /* [audio] volume, music (0..1) */
-    const char *device;          /* [audio] device ("" the default) */
+    int (*sound)(void);          /* [audio] start_sound: START_SOUND_*; NULL: Heal */
+    /* the game's own output paused (1) for a change of graphics and
+       resumed (0) after it (start_music_host_change_begin, _end; the
+       program's: ico_audio_sdl_pause); NULL: none */
+    void (*pause_game)(int paused);
+    int possible;         /* sound can play at all */
+    double master, music; /* [audio] volume, music (0..1) */
+    const char *device;   /* [audio] device ("" the default) */
     /* A test's clock and wait (NULL: SDL's, the program's).  ticks_ns: the
        time in ns, as SDL_GetTicksNS, for every time the music reads (the
        state's and the queue's, the toggle's, the close's deadline; not the
@@ -172,6 +192,28 @@ void start_music_wire_install(struct SDL_Window *w);
    the ones opened for the toggle closed, their events left alone. */
 void start_music_host_pads_to_game(void);
 
+/* "Changing the graphics" (window_switch.c ico_window_switch_backend: a
+   Graphics API or card applied from Options, a switch back after one that
+   did not start, the renderer made again in place): begin before the
+   first window is made again, end after the last, on the main thread.
+   The begin pauses the game's own output (wiring.pause_game) and opens a
+   change session: the same sound as the start's, chosen the same way,
+   silent when [audio] start_music is Off, through its own mount (the
+   game's: early_disc.h), on SDL's audio as the game left it up (not
+   brought up or down here), with no symbol, no event filter and no
+   gamepads.  The change's screen (START_MODE_CHANGE) drives it as the
+   start's screen drives the start's: its first draw starts the delay
+   (START_MUSIC_DELAY_MS), its START_EVENT_GAME_NEXT the fade out; a
+   second change screen in the same session (the switch back) goes on with
+   the same sound.  The end releases it as start_music_release_for_game
+   does (a fade still sounding cut to START_MUSIC_CUT_MS by its worker,
+   nothing waited for; the worker joined at the next begin or the window's
+   close) and then resumes the game's output, which goes on where it
+   stopped.  A change's screen outside a session ("Changing the display")
+   does nothing here.  Each logged. */
+void start_music_host_change_begin(void);
+void start_music_host_change_end(void);
+
 /* Tests: what happened.  The stream's state and the counts. */
 typedef struct StartMusicHostStats {
     int installed, released, workerRunning, streamOpen, filterOn, padsOpen;
@@ -189,6 +231,9 @@ typedef struct StartMusicHostStats {
     int joinedLater;     /* the release left the worker to end and joined it later */
     int on;              /* the setting as the symbol shows it (the filter's) */
     int workerDone;      /* the worker has ended on its own (joined at a later call) */
+    int changes;         /* change sessions begun */
+    int inChange;        /* a change session is open */
+    int pick;            /* the last session's source: START_SOUND_* given (-1 none) */
 } StartMusicHostStats;
 
 void start_music_host_stats(StartMusicHostStats *out);

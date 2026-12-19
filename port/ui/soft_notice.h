@@ -1,0 +1,51 @@
+/*
+ * port/ui/soft_notice.h
+ *
+ * The notice at a start whose graphics device draws with the processor (a
+ * software renderer: Mesa's llvmpipe, SwiftShader; issue 243), in the
+ * player's language: a title and a body with the step for the cause found
+ * (port/platform/gpu_access_linux.h, mapped by port/platform/window_soft.c):
+ *   UI_SOFT_GENERIC    not ChromeOS's Linux environment: the system draws
+ *                      with the processor, no graphics driver is in use,
+ *                      the game will be very slow;
+ *   UI_SOFT_NO_NODE    ChromeOS does not give Linux the graphics chip: the
+ *                      chrome://flags#crostini-gpu-support flag, Enabled,
+ *                      restart the Chromebook; Google's note that graphics
+ *                      in the newer Linux environment may not work;
+ *   UI_SOFT_NO_GROUP   the device's group: one Terminal line, sudo usermod
+ *                      -aG <group> $USER, then "Shut down Linux";
+ *   UI_SOFT_NOT_LIVE   the group added, Linux not started again: "Shut down
+ *                      Linux" alone;
+ *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
+ *                      reason) and still the processor draws: the cause is
+ *                      not known here, send the log.
+ * Shown once a start as a popup held UI_SOFT_NOTICE_SECONDS (popup.h
+ * ui_popup_push_held: it never waits for a button, so an unattended start
+ * goes on); Options > Graphics > Graphics API says it as well
+ * (UI_STR_VAL_GRAPHICS_SOFTWARE).
+ */
+#ifndef PORT_UI_SOFT_NOTICE_H
+#define PORT_UI_SOFT_NOTICE_H
+
+#include <stddef.h>
+
+typedef enum UiSoftCase {
+    UI_SOFT_GENERIC = 0,
+    UI_SOFT_NO_NODE,
+    UI_SOFT_NO_GROUP,
+    UI_SOFT_NOT_LIVE,
+    UI_SOFT_UNKNOWN,
+    UI_SOFT_CASES
+} UiSoftCase;
+
+/* how long the notice stays up */
+#define UI_SOFT_NOTICE_SECONDS 20
+
+/* the notice's title */
+const char *ui_soft_notice_title(void);
+/* its body for case c into buf (n bytes): group is the device's group for
+   UI_SOFT_NO_GROUP's Terminal line (NULL or "": "render"); buf is
+   returned */
+const char *ui_soft_notice_body(UiSoftCase c, const char *group, char *buf, size_t n);
+
+#endif /* PORT_UI_SOFT_NOTICE_H */

@@ -7,11 +7,20 @@
  * - rhi_adapter_list_text: suitable entries with their score, the score
  *   left out at 0 (Direct3D), an unsuitable entry with its reason and its
  *   score when it has one, the reason "?" when it has none; an empty list;
- *   a short buffer is cut and terminated.
+ *   a short buffer is cut and terminated;
+ * - rhi_adapter_refuse_software (issue 243): a software-only list's pick
+ *   is passed over under the switch, not a device named, not with the
+ *   switch off, not past the list; beside a graphics chip the chip is
+ *   picked and never refused;
+ * - rhi_start_note.h's software names (llvmpipe, softpipe, lavapipe,
+ *   SwiftShader in any case, WARP's and GDI's) against graphics chips'
+ *   (virgl among them), the passed-over note taken once, the device's
+ *   note.
  * Exit 0 on success, 1 on a failure. */
 #include <string.h>
 
 #include "rhi_adapter.h"
+#include "rhi_start_note.h"
 #include "../../test/ico_check.h"
 
 static RhiAdapterInfo entry(const char *name, bool suitable, int score, const char *why)
@@ -71,5 +80,63 @@ int main(void)
         rhi_adapter_list_text(list, 3, small, sizeof(small));
         CHECK_STR(small, "0 NVIDI");
     }
+    {
+        /* issue 243: Automatic passes over a software pick while another
+           API may have a graphics chip (rhi_adapter_refuse_software) */
+        RhiAdapterInfo soft[2];
+        soft[0] = entry("llvmpipe (LLVM 19.1.7, 128 bits)", false, 165, "a software renderer");
+        soft[0].software = true;
+        /* a software-only list: its one device, the automatic rule's pick */
+        CHECK(rhi_adapter_refuse_software(soft, 1, 0, true, true), "software only");
+        CHECK(!rhi_adapter_refuse_software(soft, 1, 0, true, false), "the switch off");
+        CHECK(!rhi_adapter_refuse_software(soft, 1, 0, false, true), "a device named");
+        CHECK(!rhi_adapter_refuse_software(soft, 1, -1, true, true), "no pick");
+        CHECK(!rhi_adapter_refuse_software(soft, 1, 1, true, true), "past the list");
+        CHECK(!rhi_adapter_refuse_software(NULL, 1, 0, true, true), "no list");
+        /* a graphics chip beside it: the chip is the pick, never refused */
+        soft[1] = soft[0];
+        soft[0] = entry("Intel(R) UHD Graphics (JSL)", true, 565, NULL);
+        CHECK(!rhi_adapter_refuse_software(soft, 2, 0, true, true), "a chip picked");
+        CHECK(rhi_adapter_refuse_software(soft, 2, 1, true, true), "llvmpipe picked");
+        /* the list's text keeps its words */
+        CHECK_STR(rhi_adapter_list_text(soft, 2, buf, sizeof(buf)),
+                  "0 Intel(R) UHD Graphics (JSL) (suitable, score 565) "
+                  "1 llvmpipe (LLVM 19.1.7, 128 bits) (unsuitable: a software renderer; score "
+                  "165)");
+    }
+    /* the renderer names that draw with the processor (rhi_start_note.h
+       rhi_soft_name: OpenGL's GL_RENDERER, Vulkan's device name) */
+    CHECK(rhi_soft_name("llvmpipe (LLVM 19.1.7, 128 bits)"));
+    CHECK(rhi_soft_name("LLVMPIPE"));
+    CHECK(rhi_soft_name("softpipe"));
+    CHECK(rhi_soft_name("Google SwiftShader"));
+    CHECK(rhi_soft_name("SwiftShader Device (Subzero)"));
+    CHECK(rhi_soft_name("lavapipe"));
+    CHECK(rhi_soft_name("Microsoft Basic Render Driver"));
+    CHECK(rhi_soft_name("GDI Generic"));
+    CHECK(!rhi_soft_name("Mesa Intel(R) UHD Graphics (JSL)"));
+    CHECK(!rhi_soft_name("virgl (Mesa Intel(R) UHD Graphics (JSL))"));
+    CHECK(!rhi_soft_name("Adreno (TM) 640"));
+    CHECK(!rhi_soft_name(""));
+    CHECK(!rhi_soft_name(NULL));
+    /* the backends' notes: passed over, taken once; the device in use */
+    rhi_soft_set_refused(true);
+    CHECK(rhi_soft_refused());
+    rhi_soft_set_refused(false);
+    CHECK(!rhi_soft_refused());
+    {
+        char name[64] = "x";
+        CHECK(!rhi_soft_take_passed(name, sizeof name) && name[0] == '\0');
+        rhi_soft_note_passed("vulkan", "llvmpipe (LLVM 19.1.7, 128 bits)");
+        CHECK(rhi_soft_take_passed(name, sizeof name));
+        CHECK_STR(name, "llvmpipe (LLVM 19.1.7, 128 bits)");
+        CHECK(!rhi_soft_take_passed(NULL, 0), "taken once");
+    }
+    rhi_soft_note_device(true, "llvmpipe (LLVM 19.1.7, 128 bits)");
+    CHECK(rhi_soft_device());
+    CHECK_STR(rhi_soft_device_name(), "llvmpipe (LLVM 19.1.7, 128 bits)");
+    rhi_soft_note_device(false, NULL);
+    CHECK(!rhi_soft_device());
+    CHECK_STR(rhi_soft_device_name(), "");
     return ico_check_summary("rhi_adapter_match");
 }

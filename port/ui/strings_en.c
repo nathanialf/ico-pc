@@ -564,6 +564,32 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "Automatic",
     [UI_STR_GRAPHICS_API_NOTE] =
         "Apply switches now; without Apply the choice is used from the next start.",
+    [UI_STR_VAL_GRAPHICS_SOFTWARE] = "processor",
+    [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+        "The processor draws every picture: no graphics chip is in use, so the game is very slow.",
+    [UI_STR_SOFT_TITLE] = "The graphics chip is not in use",
+    [UI_STR_SOFT_GENERIC] = "The system is drawing every picture with the\n"
+                            "processor: no graphics driver is in use, so the\n"
+                            "game will be very slow.",
+    [UI_STR_SOFT_NO_NODE] = "ChromeOS is not giving Linux the graphics chip.\n"
+                            "Type chrome://flags#crostini-gpu-support in\n"
+                            "Chrome's address bar, set it to Enabled and\n"
+                            "restart the Chromebook. Google says graphics in\n"
+                            "the newer Linux may work but will not be fixed.",
+    [UI_STR_SOFT_NO_GROUP] = "Linux is not letting the game use the graphics\n"
+                             "chip. In the Terminal, type this and press Enter:\n"
+                             "sudo usermod -aG %s $USER\n"
+                             "Then right-click the Terminal icon, choose\n"
+                             "\"Shut down Linux\" (closing the window is not\n"
+                             "enough) and start the game again.",
+    [UI_STR_SOFT_NOT_LIVE] = "The graphics chip's group was added, but Linux\n"
+                             "has not started again since. Right-click the\n"
+                             "Terminal icon, choose \"Shut down Linux\" (closing\n"
+                             "the window is not enough) and start the game again.",
+    [UI_STR_SOFT_UNKNOWN] = "Linux can reach the graphics chip, yet the\n"
+                            "system is drawing with the processor, so the game\n"
+                            "will be very slow. The cause is not known here:\n"
+                            "please send us ico-pc.log from the logs folder.",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "Graphics card",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "Which graphics card draws the game. Apply switches now; without Apply the choice is used from the next start.",
@@ -1009,4 +1035,9 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("Music while the game prepares"),
     [UI_STR_START_MUSIC_NOTE] =
         ("Soft music while the game gets ready. Tap or click the speaker at the top right, or press any button or M, to turn it off or on."),
+    [UI_STR_OPT_START_SOUND] = ("Start-up sound"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("Ambience"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal is the save screen's music, Ambience the title screen's sounds (Heal on a disc without them)."),
 };

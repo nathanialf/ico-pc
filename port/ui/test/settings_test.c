@@ -125,11 +125,13 @@ static void testBuild(void)
         UI_STR_OPT_PRESET,      UI_STR_OPT_RESOLUTION, UI_STR_OPT_ASPECT,
         UI_STR_OPT_WINDOW_MODE, UI_STR_OPT_VSYNC,      UI_STR_OPT_FRAMERATE,
         UI_STR_OPT_SHOW_FPS,    UI_STR_OPT_VIDEO_MODE, UI_STR_BACK};
-    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS,     UI_OPT_VOICE,
-                                    UI_OPT_OUTPUT, UI_OPT_DEVICE, UI_OPT_START_MUSIC, UI_OPT_BACK};
+    static const int audioOpts[] = {UI_OPT_VOLUME,      UI_OPT_MUSIC,       UI_OPT_EFFECTS,
+                                    UI_OPT_VOICE,       UI_OPT_OUTPUT,      UI_OPT_DEVICE,
+                                    UI_OPT_START_MUSIC, UI_OPT_START_SOUND, UI_OPT_BACK};
     static const int audioStrs[] = {
-        UI_STR_OPT_VOLUME, UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL, UI_STR_OPT_VOICE_VOL,
-        UI_STR_OPT_OUTPUT, UI_STR_OPT_DEVICE,    UI_STR_OPT_START_MUSIC, UI_STR_BACK};
+        UI_STR_OPT_VOLUME,      UI_STR_OPT_MUSIC_VOL,   UI_STR_OPT_EFFECTS_VOL,
+        UI_STR_OPT_VOICE_VOL,   UI_STR_OPT_OUTPUT,      UI_STR_OPT_DEVICE,
+        UI_STR_OPT_START_MUSIC, UI_STR_OPT_START_SOUND, UI_STR_BACK};
     static const int ctlOpts[] = {UI_OPT_LINK,
                                   UI_OPT_BUTTON_CONFIG,
                                   UI_OPT_VIBRATION,
@@ -281,7 +283,7 @@ static void testBuild(void)
     }
     CHECK(labelsAre(UI_PAGE_DISPLAY, dispOpts, dispStrs, 9),
           "display rows (Frame rate without a framerate key)");
-    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 8), "audio rows");
+    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 9), "audio rows");
     CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 22),
           "controls rows (Light bar and Trigger stages among them, hidden without such a pad)");
     CHECK(labelsAre(UI_PAGE_TOUCH, touchOpts, touchStrs, 9), "touch screen rows");
@@ -2738,6 +2740,64 @@ static void testStartMusicRow(void)
     CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "On") == 0, "start music: On again");
 }
 
+/* Start-up sound ([audio] start_sound, port/audio/start_music.h): under
+   Music while the game prepares, a value box with a note, Heal with no key
+   and none written until stepped, Ambience and Heal again either way, the
+   word on disk, a file's word read back (any case), another word Heal */
+static void testStartSoundRow(void)
+{
+    int row = ui_settings_row_of(UI_PAGE_AUDIO, UI_OPT_START_SOUND);
+    int above = ui_settings_row_of(UI_PAGE_AUDIO, UI_OPT_START_MUSIC);
+    int labels[16], opts[16], values[16], has = 0, after = 0, note = 0;
+    int n = ui_settings_page_rows(UI_PAGE_AUDIO, labels, opts, values, 16);
+    char p[1024];
+    IcoToml *t;
+
+    for (int i = 0; i < n; i++) {
+        has |= labels[i] == row && values[i] >= 0;
+        after |= i > 0 && labels[i] == row && labels[i - 1] == above;
+        note |= opts[i] == UI_OPT_START_SOUND &&
+                ui_settings_page_note_str(UI_PAGE_AUDIO, i) == UI_STR_START_SOUND_NOTE;
+    }
+    CHECK(note, "Start-up sound has its note");
+    CHECK(row >= 0 && has, "Start-up sound has a value box");
+    CHECK(after, "Start-up sound sits under Music while the game prepares");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_SOUND), "Heal") == 0 &&
+              ico_config_get_string("audio.start_sound", NULL) == NULL,
+          "start sound: Heal with no key, none written (%s)",
+          ui_settings_value_text(UI_OPT_START_SOUND));
+    ui_settings_step(UI_OPT_START_SOUND, 1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_SOUND), "Ambience") == 0 &&
+              strcmp(ico_config_get_string("audio.start_sound", ""), "ambience") == 0,
+          "start sound: stepped to Ambience");
+    ico_config_save();
+    path(p, sizeof(p), "settings_test.toml");
+    t = ico_toml_load(p);
+    CHECK(t != NULL && ico_toml_get(t, "audio.start_sound") != NULL &&
+              strstr(ico_toml_get(t, "audio.start_sound"), "ambience") != NULL,
+          "start sound: ambience on disk");
+    ico_toml_free(t);
+    ui_settings_step(UI_OPT_START_SOUND, -1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_SOUND), "Heal") == 0 &&
+              strcmp(ico_config_get_string("audio.start_sound", ""), "heal") == 0,
+          "start sound: stepped back to Heal");
+    ui_settings_step(UI_OPT_START_SOUND, -1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_SOUND), "Ambience") == 0,
+          "start sound: two values, either way is the other");
+    useConfig("version = 1\n[audio]\nstart_sound = \"Ambience\"\n");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_SOUND), "Ambience") == 0,
+          "start sound: a file's Ambience read back");
+    useConfig("version = 1\n[audio]\nstart_sound = \"birds\"\n");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_SOUND), "Heal") == 0,
+          "start sound: another word is Heal");
+    ui_settings_step(UI_OPT_START_SOUND, 1);
+    CHECK(strcmp(ico_config_get_string("audio.start_sound", ""), "ambience") == 0,
+          "start sound: stepped from another word to Ambience");
+    useConfig("version = 1\n");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_SOUND), "Heal") == 0,
+          "start sound: Heal again");
+}
+
 static void testAudio(void)
 {
     char p[1100];
@@ -2763,6 +2823,7 @@ static void testAudio(void)
         CHECK(row >= 0 && has, "audio opt %d has a value box", o);
     }
     testStartMusicRow();
+    testStartSoundRow();
 
     /* music and effects: 0 % to 100 % in tens, live */
     CHECK(strcmp(ui_settings_value_text(UI_OPT_MUSIC), "100 %") == 0, "music 100 %% (%s)",

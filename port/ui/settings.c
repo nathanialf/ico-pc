@@ -57,6 +57,7 @@
 #include "settings_wrap.h"       /* a note's lines */
 #include "settings_step.h"       /* held Left/Right, L1/R1 */
 #include "settings_audio.h"      /* the Audio page's gain rows */
+#include "start_music.h"         /* START_SOUND_*: the Start-up sound row */
 #include "settings_language.h"   /* the Language row on every disc */
 #include "sim_keys.h"            /* a loaded state's keys (reapply after a load) */
 #include "touch_edit_ui.h"       /* the Edit layout page */
@@ -1918,6 +1919,9 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return deviceText(buf, size);
     case UI_OPT_START_MUSIC:
         return onOff(ui__start_music_on());
+    case UI_OPT_START_SOUND:
+        return ui_str(ui__start_sound() == START_SOUND_AMBIENCE ? UI_STR_VAL_AMBIENCE
+                                                                : UI_STR_VAL_HEAL);
     case UI_OPT_GPU_DRIVER:
         return s_gpuHostSet ? gpuText(buf, size) : ui_str(UI_STR_VAL_GPU_BUILTIN);
     case UI_OPT_GPU_ADD_FILE:
@@ -2253,7 +2257,7 @@ static int steppable(int opt)
     return (opt >= UI_OPT_PRESET && opt <= UI_OPT_DEVELOPER) /* includes the Effects rows */ ||
            opt == UI_OPT_FREE_MOVEMENT || opt == UI_OPT_GPU_DRIVER || opt == UI_OPT_GPU_ADD_FILE ||
            opt == UI_OPT_GRAPHICS_API || opt == UI_OPT_GRAPHICS_ADAPTER || ui__diff_opt(opt) ||
-           opt == UI_OPT_START_MUSIC;
+           opt == UI_OPT_START_MUSIC || opt == UI_OPT_START_SOUND;
 }
 
 static int resolutionLocked(void)
@@ -2579,6 +2583,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     case UI_OPT_START_MUSIC:
         ui__start_music_toggle();
+        s_dirtyConfig = 1;
+        break;
+    case UI_OPT_START_SOUND:
+        ui__start_sound_step();
         s_dirtyConfig = 1;
         break;
     case UI_OPT_GPU_DRIVER:
@@ -3249,6 +3257,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
         break;
     case UI_PAGE_AUDIO:
         addNote(pg, UI_OPT_START_MUSIC, UI_STR_START_MUSIC_NOTE);
+        addNote(pg, UI_OPT_START_SOUND, UI_STR_START_SOUND_NOTE);
         break;
     case UI_PAGE_EFFECTS:
         addNote(pg, UI_OPT_EFFECT_GLOW, UI_STR_EFFECTS_NOTE);
@@ -3985,11 +3994,13 @@ static void build(void)
         UI_STR_OPT_PRESET,      UI_STR_OPT_RESOLUTION, UI_STR_OPT_ASPECT,
         UI_STR_OPT_WINDOW_MODE, UI_STR_OPT_VSYNC,      UI_STR_OPT_FRAMERATE,
         UI_STR_OPT_SHOW_FPS,    UI_STR_OPT_VIDEO_MODE, UI_STR_BACK};
-    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS,     UI_OPT_VOICE,
-                                    UI_OPT_OUTPUT, UI_OPT_DEVICE, UI_OPT_START_MUSIC, UI_OPT_BACK};
+    static const int audioOpts[] = {UI_OPT_VOLUME,      UI_OPT_MUSIC,       UI_OPT_EFFECTS,
+                                    UI_OPT_VOICE,       UI_OPT_OUTPUT,      UI_OPT_DEVICE,
+                                    UI_OPT_START_MUSIC, UI_OPT_START_SOUND, UI_OPT_BACK};
     static const int audioStrs[] = {
-        UI_STR_OPT_VOLUME, UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL, UI_STR_OPT_VOICE_VOL,
-        UI_STR_OPT_OUTPUT, UI_STR_OPT_DEVICE,    UI_STR_OPT_START_MUSIC, UI_STR_BACK};
+        UI_STR_OPT_VOLUME,      UI_STR_OPT_MUSIC_VOL,   UI_STR_OPT_EFFECTS_VOL,
+        UI_STR_OPT_VOICE_VOL,   UI_STR_OPT_OUTPUT,      UI_STR_OPT_DEVICE,
+        UI_STR_OPT_START_MUSIC, UI_STR_OPT_START_SOUND, UI_STR_BACK};
     /* the game's Button configuration and Vibration after Remap, from the
        pause menu, then Light bar (with a pad that has one, settings_light.h),
        Button pictures, Trigger stages (with a pad whose triggers are analog,
@@ -6161,6 +6172,8 @@ static void refreshPage(Page *pg, int id, int cur)
             lt_ext_set_dim(r->value, ui__diff_dimmed(r->opt));
         } else if (r->opt == UI_OPT_VAR_NO_LOOK) {
             r->noteStr = ui__variant_note(r->opt, UI_STR_OPT_VAR_NO_LOOK_NOTE);
+        } else if (r->opt == UI_OPT_GRAPHICS_API) {
+            r->noteStr = ui__gfx_api_note(); /* issue 243: drawn by the processor */
         }
         if (r->opt == UI_OPT_EFFECT_GLOW_SMOOTH) {
             /* locked: the note says when the row matters (it shows always) */

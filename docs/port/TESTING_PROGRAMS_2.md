@@ -299,6 +299,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/platform/test
 
+- `gpu_access_linux_test.c`: the graphics device's access on a Linux desktop
+  (`gpu_access_linux.c`, [PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)) over fake
+  roots under the build folder and fake process calls: not ChromeOS (a plain system with an
+  openable node), no node (ChromeOS's newer kind with an empty `/dev/dri`), the node's group not
+  held and not listed (`no-group`), listed but not held (`not-live`, also with a group name that
+  starts like the user's and the user's first group from `/etc/passwd`), openable, held yet
+  refused (`denied`); each case's log text and summary exactly, and the case names
+  (`gpu_access_linux`; Linux hosts).
+- `gl_switch_rule_test.c`, continued ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)): issue 243,
+  Automatic's walk
+  (`ico_auto_walk_next` over fake linked lists): a Vulkan that did not start (its first swapchain
+  or its device) goes to OpenGL, then OpenGL ES, then nothing; a software Vulkan goes to OpenGL
+  and the refusal stays on; every API software ends on Vulkan with the refusal off; OpenGL ES
+  held by a compile goes back to the software OpenGL with the reason; a build of Vulkan alone
+  goes back to it at once; the player's choice is not walked; Windows walks Direct3D 12 then
+  OpenGL with no OpenGL ES and no refusal, a marked Direct3D 12 skipped; and `window_host.c`
+  calling the walk and the refusal with the build and the choice (`gl_switch_rule`).
 - `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
   left the title; the attract movie the idle title gave way to is Start back to the title, the
   switch to it waited out, neither taken for the new game, and `title` the same) (`remote_cmd.h`,
@@ -802,7 +819,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `ui_test.c`, its popups block (`ui`, `ui_jpn`, `ui_kor`, `ui_cn`): the shortened popup
   messages (the save states' checkpoint and other-version messages, the refused check, the
   restore and backup answers, the Steam failure's body) in every language, each line within the
-  panel at the body's size, and the Graphics driver's unreadable answer, a title, at the title's.
+  panel at the body's size, and the Graphics driver's unreadable answer, a title, at the title's;
+  issue 243's start notice (`soft_notice.h`), each cause in every language with the group
+  `render`, kept whole, each line within the panel and its title at the title's size; and a popup
+  held for a time of its own (`ui_popup_push_held`): 10 s outlasts the usual 4 s, holds to one
+  vsync short of 10 s, the plain one queued after it then holds 4 s, and 0 s holds the usual
+  time.
 - `settings_test.c`, `settings_extra_test.c`, `settings_discs_test.c`, added: Controls' seventeen
   rows with Zoom type and Camera reset between Hold type and Stick fix, shown from the title and the pause menu;
   `testZoomType` steps it from both (Hold, Right to Toggle with the key set and its note on the

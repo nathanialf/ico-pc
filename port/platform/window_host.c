@@ -105,6 +105,8 @@
 #include "window_switch.h"
 #include "window_video.h"
 #include "gl_switch_rule.h"     /* OpenGL ES's way back at the start */
+#include "gpu_access_linux.h"   /* the graphics device's access (issue 243) */
+#include "window_soft.h"        /* the notice when the processor draws (issue 243) */
 #include "window_gles.h"        /* the OpenGL ES window */
 #include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
 #include "state.h"              /* save states: the shortcuts and the picture */
@@ -1594,17 +1596,42 @@ static bool window_have_d3d12(void)
 /* Automatic's fallback: the backend did not start (its window, or rd_init:
    the lines before say which), so the start goes on with the next one the
    build links, once each: after Vulkan, Direct3D 12 (Windows: the tested
-   one), then OpenGL, then on a Linux desktop OpenGL ES (s_autoGlesTried) (the caller makes a new window: OpenGL needs one made
-   with SDL_WINDOW_OPENGL, window_flags). False, nothing changed, when the
-   player chose the backend or nothing is left to try. A crash or loss on
-   the fallback takes the start-up retry's orders with its name as the
-   backend (startup_retry.c, unchanged) */
+   one), then OpenGL, then on a Linux desktop OpenGL ES (the caller makes a
+   new window: OpenGL needs one made with SDL_WINDOW_OPENGL, window_flags).
+   The order's walk is gl_switch_rule.h ico_auto_walk_next (its test pins
+   a Vulkan whose first swapchain could not be made going on to OpenGL).
+   On a Linux desktop a try whose device draws with the processor does not
+   start while another API may have a graphics chip (issue 243: the walk's
+   failedSoftware, the window's rhi_soft_set_refused); with every one
+   software the walk ends on the first one passed over, a software device
+   then taken. False, nothing changed, when the player chose the backend or
+   nothing is left to try. A crash or loss on the fallback takes the
+   start-up retry's orders with its name as the backend (startup_retry.c,
+   unchanged) */
 static const char *const s_fallbackOrder[] = {"d3d12", "opengl"};
-static unsigned s_fallbackTried; /* bit i: s_fallbackOrder[i] already tried this start */
-/* Linux: OpenGL ES, Automatic's last resort there, already tried this start
-   (gl_switch_rule.h ico_auto_last_resort; not in s_fallbackOrder, which
-   every platform walks: tools/check_gl_kind.py) */
-static bool s_autoGlesTried;
+/* the walk's state this start (tried, OpenGL ES tried, passed over, last
+   step); OpenGL ES, the last resort on Linux, is not in s_fallbackOrder,
+   which every platform walks: tools/check_gl_kind.py */
+static IcoAutoWalk s_walk;
+
+static int window_linked(const char *name)
+{
+    return window_have_backend(name) ? 1 : 0;
+}
+
+static IcoAutoFacts window_walk_facts(bool backendExplicit, const char *glesHeld)
+{
+    IcoAutoFacts f;
+
+    memset(&f, 0, sizeof f);
+    f.order = s_fallbackOrder;
+    f.n = (int)(sizeof s_fallbackOrder / sizeof s_fallbackOrder[0]);
+    f.linuxDesktop = ICO_LINUX_DESKTOP_BUILD;
+    f.chosen = backendExplicit ? 1 : 0;
+    f.linked = window_linked;
+    f.glesHeld = glesHeld;
+    return f;
+}
 
 /* A backend this start has tried outside the fallback (the restart's
    Direct3D 12, before it goes on with Vulkan): the fallback skips it, so a
@@ -1612,11 +1639,9 @@ static bool s_autoGlesTried;
    again */
 static void window_fallback_tried(const char *name)
 {
-    for (unsigned i = 0; i < sizeof s_fallbackOrder / sizeof s_fallbackOrder[0]; i++) {
-        if (strcmp(s_fallbackOrder[i], name) == 0) {
-            s_fallbackTried |= 1u << i;
-        }
-    }
+    const IcoAutoFacts f = window_walk_facts(false, NULL);
+
+    ico_auto_walk_mark(&s_walk, &f, name);
 }
 
 /* One line a step: the renderer that did not start, why (its note for the
@@ -1646,8 +1671,11 @@ static bool window_fallback_take(const char *cand, const char *failedName, const
     return true;
 }
 
+/* softPassed: the backend that did not start passed over a device that
+   draws with the processor (rhi_soft_take_passed, read after its rd_init);
+   0 for a window the system did not give */
 static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bool blendExplicit,
-                                    const char **backend)
+                                    const char **backend, int softPassed)
 {
     const char *failed = rhi_backend_kind_name(rhi_backend());
     const char *failedName = *backend;
@@ -1655,45 +1683,35 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
     if (backendExplicit) {
         return false;
     }
-    window_fallback_tried(*backend);
-    if (strcmp(*backend, "opengles") == 0) {
-        s_autoGlesTried = true; /* a restart's start on it (startup_retry.h) */
-    }
-    for (unsigned i = 0; i < sizeof s_fallbackOrder / sizeof s_fallbackOrder[0]; i++) {
-        const char *cand = s_fallbackOrder[i];
-
-        if (s_fallbackTried & (1u << i)) {
-            continue;
+    /* a compile thread the OpenGL start left inside the driver holds the
+       desktop library, and SDL would give OpenGL ES that library's context
+       (gl_switch_rule.h, the Apply switch's refusal): not tried then */
+    const char *held =
+        ico_gl_switch_refusal("opengles", failedName, rhi_left_in_driver(NULL, NULL));
+    const IcoAutoFacts f = window_walk_facts(backendExplicit, held);
+    const char *said = NULL;
+    const char *cand = ico_auto_walk_next(&s_walk, &f, failedName, softPassed, &said);
+    for (;;) {
+        if (said != NULL) {
+            fprintf(stderr, "window: Automatic: OpenGL ES is not tried after %s: %s\n", failed,
+                    said);
         }
-        s_fallbackTried |= 1u << i;
+        if (cand == NULL) {
+            break;
+        }
+        if (s_walk.final && strcmp(cand, s_walk.passed) == 0) {
+            /* issue 243: every API drew with the processor (or did not
+               start): the first one passed over, its software device taken */
+            fprintf(stderr,
+                    "window: Automatic: no graphics API found a graphics chip on this system; "
+                    "going back to %s, drawn by the processor\n",
+                    cand);
+        }
         if (window_fallback_take(cand, failedName, failed, backendExplicit, retry, blendExplicit,
                                  backend)) {
             return true;
         }
-    }
-    /* Linux: OpenGL ES last, once (a driver that offers it alone: a virtual
-       machine's, a small board's); its own start judges the driver
-       (gl_es_needs.h) and notes why it refuses */
-    const char *last =
-        ico_auto_last_resort(ICO_LINUX_DESKTOP_BUILD, backendExplicit,
-                             window_have_backend("opengles"), s_autoGlesTried, failedName);
-    /* a compile thread the OpenGL start left inside the driver holds the
-       desktop library, and SDL would give OpenGL ES that library's context
-       (gl_switch_rule.h, the Apply switch's refusal): not tried then */
-    const char *held = last != NULL
-                           ? ico_gl_switch_refusal(last, failedName, rhi_left_in_driver(NULL, NULL))
-                           : NULL;
-    if (held != NULL) {
-        fprintf(stderr, "window: Automatic: OpenGL ES is not tried after %s: %s\n", failed, held);
-        s_autoGlesTried = true;
-        last = NULL;
-    }
-    if (last != NULL) {
-        s_autoGlesTried = true;
-        if (window_fallback_take(last, failedName, failed, backendExplicit, retry, blendExplicit,
-                                 backend)) {
-            return true;
-        }
+        cand = ico_auto_walk_next(&s_walk, &f, NULL, 0, &said);
     }
     /* nothing left: the start ends with the box, which lists each
        renderer's reason in the order tried */
@@ -1759,16 +1777,17 @@ static int summary_format(char *out, size_t n, const IcoVideoOptions *o, const c
                           const char *pads)
 {
     const RhiLimits *l = rhi_limits();
+    char soft[320]; /* issue 243: drawn by the processor, the device's access */
 
     return snprintf(
         out, n,
-        "version %s; %s; GPU %s (%s); %s; %s preset, resolution %s, aspect %s, framerate %s%s; "
+        "version %s; %s; GPU %s (%s)%s; %s; %s preset, resolution %s, aspect %s, framerate %s%s; "
         "window mode %s; %s; index values up to %u; robust access %s; controller %s%s; disc %s; %s; "
         "%s; %s",
         ico_diag_version(), summary_platform(), rhi_adapter_name(),
         l->driverText != NULL ? l->driverText : "driver unknown",
-        rhi_backend_kind_name(rhi_backend()), video_preset_label(o), res,
-        ico_video_aspect_name(o->aspect), fr, window_fifo_words(),
+        window_soft_summary(soft, sizeof soft), rhi_backend_kind_name(rhi_backend()),
+        video_preset_label(o), res, ico_video_aspect_name(o->aspect), fr, window_fifo_words(),
         ico_video_window_mode_name(o->windowMode), rd, (unsigned)l->maxDrawIndexedIndexValue,
         l->robustText != NULL                ? l->robustText
         : rhi_backend() == RHI_BACKEND_D3D12 ? "D3D12's own"
@@ -2326,6 +2345,7 @@ int ico_window_open(unsigned int gsH)
                         "the plain 3D vertex shaders\n");
     }
 #endif
+    ico_gpu_access_start(); /* Linux: the graphics device's access, one line (issue 243) */
     if (!rhi_create_backend(backend)) {
         fprintf(stderr, "window: renderer backend \"%s\" is not in this build; using vulkan\n",
                 backend);
@@ -2399,7 +2419,7 @@ open_window:
             window_sdl_end(0); /* the app starts again (window_gfx_restart.h) */
             return -1;
         }
-        if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend)) {
+        if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend, 0)) {
             goto open_window;
         }
         if (!ICO_ANDROID_BUILD && ico_gles_start_fallback(backend, window_have_backend("vulkan"),
@@ -2539,7 +2559,14 @@ open_window:
     /* the start-up screen from here (OpenGL's shaders are its first part) */
     window_start_begin(backend);
     start_music_wire_install(s_window); /* its music and symbol (once) */
+    /* issue 243: Automatic on a Linux desktop passes over a device that
+       draws with the processor while another API may have a graphics chip
+       (gl_switch_rule.h ico_auto_walk_next); never a renderer chosen */
+    rhi_soft_set_refused(
+        ico_auto_refuse_software(ICO_LINUX_DESKTOP_BUILD, backendExplicit, s_walk.final) != 0);
     bool up = rd_init(gsW, gsH, &rs, s_window);
+    const int softPassed = rhi_soft_take_passed(NULL, 0) ? 1 : 0;
+    rhi_soft_set_refused(false);
 #ifdef __ANDROID__
     /* not after a bisect that lost the device: the player's driver did not
        fail, it cannot make a second device in the process that lost one
@@ -2628,8 +2655,9 @@ open_window:
     if (!up) {
         SDL_DestroyWindow(s_window);
         s_window = NULL;
-        /* Automatic: no Vulkan device, or one the renderer cannot use */
-        if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend)) {
+        /* Automatic: no Vulkan device, or one the renderer cannot use, or
+           (issue 243) one that draws with the processor */
+        if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend, softPassed)) {
             goto open_window;
         }
         window_stall_gpu_close(); /* a sampler a failed open started */
@@ -2646,6 +2674,7 @@ open_window:
 #endif
     /* Apply's switch back to the start's choice (window_switch.c) */
     ico_window_switch_started(backendExplicit, backend);
+    window_soft_start(backend); /* issue 243: a device that draws with the processor */
     if (rhi_backend() == RHI_BACKEND_OPENGL_ES) {
         window_gles_up(s_window); /* its context's and pacing's lines */
     }

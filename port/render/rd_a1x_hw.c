@@ -23,6 +23,7 @@
 #include "rd_a1x_form.h"       /* one entry a form: the turn's entry, the modules */
 #include "rd_aa0_fixed.h"      /* the fixed taps' entries in the start-up set */
 #include "rd_aa0_rows.h"       /* the column over its rows: its twins there too */
+#include "rd_check_record.h"   /* the self-test's verdict kept between starts */
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
 #include "rd_soft_hw.h" /* the key's form, a note's run */
@@ -819,6 +820,14 @@ bool rd__a1x_hw_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_ah.test = 2;
+    /* the record (rd_check_record.h): fixed cases, so the blend's form alone */
+    const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
+    const int ckRec = rd__ckr_front("a1x", ckIn, s_ah.words, sizeof(s_ah.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_ah.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_ah.test == 1;
+    }
     static const AhCase cases[2] = {
         {"p4xl", 408, 224, 3040, 1440},
         {"2x", 424, 224, 1696, 896},
@@ -865,6 +874,9 @@ bool rd__a1x_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_A1X_HW=sabotage)" : "");
+    }
+    if (s_ah.test == 1 || strncmp(s_ah.words, "failed", 6) == 0) {
+        rd__ckr_keep("a1x", ckIn, s_ah.test == 1, "-");
     }
     stateNote();
     return s_ah.test == 1;

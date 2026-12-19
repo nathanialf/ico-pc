@@ -3,10 +3,11 @@
  *
  * The slow self-tests of the units on in a release (rd_ckr_units: the VU
  * passes' lean and premultiplied entries, the shadow count, the volumes'
- * stencil entry, the flat screen draws, the motion blur's four units, the
- * straight sprites, the menu's entries, the last step without SCENE's dead
- * depth, the early twins, the shadows over the volumes' rectangles) run once
- * per key, as the rate card measures once per
+ * stencil entry, the reduction above 1x, the softening's composite, the flat
+ * screen draws, the motion blur's four units, the screen draws above 1x, the
+ * straight sprites, the reduction's float bodies, the menu's entries, the
+ * last step without SCENE's dead depth, the early twins, the shadows over the
+ * volumes' rectangles) run once per key, as the rate card measures once per
  * key (rd_ratecard.h): the verdict, passed or failed, is written to the
  * record file (ICO_CHECKS_FILE, logs/checks.txt beside the rate card's,
  * from the platform: ratecard_env.c) under a key of everything the verdict
@@ -55,7 +56,7 @@ typedef struct RdCkrUnit {
     const char *words[RD_CKR_WORDS_MAX + 1]; /* NULL ended */
 } RdCkrUnit;
 
-#define RD_CKR_UNITS 14
+#define RD_CKR_UNITS 18
 extern const RdCkrUnit rd_ckr_units[RD_CKR_UNITS];
 /* a recorded unit's words by its name (NULL: not a recorded unit) */
 const char *const *rd_ckr_unit_words(const char *unit);

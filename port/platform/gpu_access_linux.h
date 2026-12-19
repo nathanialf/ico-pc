@@ -1,0 +1,144 @@
+/*
+ * port/platform/gpu_access_linux.h
+ *
+ * Whether this Linux process can reach the graphics chip, and if not why
+ * (issue 243: on a Chromebook, ChromeOS's Linux environment drew every
+ * picture with the processor, Mesa's llvmpipe on Vulkan and OpenGL alike).
+ * Read once at the start of every Linux desktop run (window_host.c), one
+ * log line with every fact, a short clause in the summary line, and the
+ * case that picks the on-screen notice's words when the device in use is a
+ * software renderer (port/ui/soft_notice.h).
+ *
+ * What is read, under a root folder ("/" in the game, a fake folder in the
+ * tests):
+ *  - ChromeOS's Linux environment: /opt/google/cros-containers (the guest
+ *    tools of the container kind) or /dev/.container_token exists; the
+ *    newer kind without a container ("Baguette", ChromeOS 147 on):
+ *    /etc/profile.d/10-baguette-envs.sh exists;
+ *  - every /dev/dri/renderD* and /dev/dri/card* there;
+ *  - /dev/dri/renderD128: whether it is a character device, its group id
+ *    and the group's name (<root>/etc/group), whether the process can open
+ *    it for reading and writing;
+ *  - the process's groups (its effective group and getgroups), and whether
+ *    the group database lists the user (by the process's user id,
+ *    <root>/etc/passwd) in the node's group (as its first group or in the
+ *    group's member list) while the process does not hold it: a group
+ *    added with usermod that takes effect only once Linux starts again.
+ * The calls that need the real system (stat of the node, the open, the
+ * process's ids and groups) come through IcoGpuAccessOs, so a test gives
+ * its own; the files are read under the root.  Nothing is written.
+ *
+ * The case: off ChromeOS's Linux environment ICO_GPU_ACCESS_NOT_CROS (the
+ * facts are still read and logged); on it, no character device at
+ * renderD128 is ICO_GPU_ACCESS_NO_NODE (ChromeOS did not give Linux the
+ * chip), a node the process opened is ICO_GPU_ACCESS_OPENABLE, else a node
+ * whose group the process does not hold is ICO_GPU_ACCESS_NOT_LIVE when
+ * the database lists the user in it and ICO_GPU_ACCESS_NO_GROUP when not,
+ * and a node the process cannot open although it holds the group (or the
+ * group is not known) is ICO_GPU_ACCESS_DENIED.
+ *
+ * Linux desktop builds only (CMake: ico_pc on UNIX and not Android or
+ * Apple); the declarations hold on every build so callers need no #if,
+ * ICO_GPU_ACCESS_BUILD says whether the code is there.
+ */
+#ifndef ICO_PLATFORM_GPU_ACCESS_LINUX_H
+#define ICO_PLATFORM_GPU_ACCESS_LINUX_H
+
+#include <stddef.h>
+
+#if defined(__linux__) && !defined(__ANDROID__)
+#define ICO_GPU_ACCESS_BUILD 1
+#else
+#define ICO_GPU_ACCESS_BUILD 0
+#endif
+
+typedef enum IcoGpuAccessCase {
+    ICO_GPU_ACCESS_NOT_CROS = 0, /* not ChromeOS's Linux environment */
+    ICO_GPU_ACCESS_NO_NODE,      /* ChromeOS's, no /dev/dri/renderD128 */
+    ICO_GPU_ACCESS_NO_GROUP,     /* not openable: the user is not in its group */
+    ICO_GPU_ACCESS_NOT_LIVE,     /* the group added, Linux not started again */
+    ICO_GPU_ACCESS_DENIED,       /* not openable for another reason */
+    ICO_GPU_ACCESS_OPENABLE,     /* the process opened it */
+    ICO_GPU_ACCESS_CASES
+} IcoGpuAccessCase;
+
+/* the node the facts are about */
+#define ICO_GPU_ACCESS_NODE "/dev/dri/renderD128"
+#define ICO_GPU_ACCESS_MAX_GROUPS 64
+
+/* The calls on the real system; each may be NULL in a test (the default
+   then: ico_gpu_access_os_real's). */
+typedef struct IcoGpuAccessOs {
+    /* the node at path: 0 when it exists, *isChar 1 for a character
+       device, *gid its group; -1 (errno-style code in *err) when not */
+    int (*stat_node)(const char *path, int *isChar, unsigned *gid, int *err);
+    /* 0 when path opened for reading and writing (and closed again), else
+       the errno of the refusal */
+    int (*open_rw)(const char *path);
+    /* the process: its user id, effective group and supplementary groups
+       (up to max in groups); the count of groups written */
+    unsigned (*uid)(void);
+    unsigned (*egid)(void);
+    int (*groups)(unsigned *groups, int max);
+} IcoGpuAccessOs;
+
+typedef struct IcoGpuAccessFacts {
+    int cros;           /* ChromeOS's Linux environment */
+    int crosNew;        /* its newer kind, without a container */
+    char crosWhy[96];   /* the marks found ("" none) */
+    char nodes[256];    /* the renderD* and card* names in /dev/dri, sorted ("" none) */
+    int driDir;         /* /dev/dri exists */
+    int nodeExists;     /* renderD128 exists */
+    int nodeChar;       /* and is a character device */
+    int nodeErr;        /* stat's error when it does not exist */
+    unsigned nodeGid;   /* its group */
+    char nodeGroup[64]; /* the group's name ("" not in the database) */
+    int opened;         /* opened for reading and writing */
+    int openErr;        /* the open's errno when not */
+    unsigned uid;       /* the process's user */
+    char user[64];      /* its name ("" not in the database) */
+    unsigned egid;
+    unsigned groups[ICO_GPU_ACCESS_MAX_GROUPS];
+    int groupCount;
+    int holds;  /* the process holds nodeGid */
+    int listed; /* the database lists the user in nodeGid */
+    IcoGpuAccessCase kase;
+} IcoGpuAccessFacts;
+
+/* The real calls (stat, open with O_RDWR | O_CLOEXEC, getuid, getegid,
+   getgroups). */
+const IcoGpuAccessOs *ico_gpu_access_os_real(void);
+
+/* Reads the facts under root ("/" for the system; a trailing slash or none)
+   with os (NULL: the real calls), and sets their case.  Always fills f. */
+void ico_gpu_access_read(const char *root, const IcoGpuAccessOs *os, IcoGpuAccessFacts *f);
+
+/* The case's name for the log ("not ChromeOS's Linux environment", ...). */
+const char *ico_gpu_access_case_name(IcoGpuAccessCase c);
+
+/* The log line's text (without "ico_pc: graphics device access: "), every
+   fact, into out; out is returned. */
+const char *ico_gpu_access_text(const IcoGpuAccessFacts *f, char *out, size_t size);
+
+/* The summary's short clause ("ChromeOS Linux (newer kind), renderD128
+   not openable, group render not held"; "renderD128 openable" off
+   ChromeOS), into out; out is returned. */
+const char *ico_gpu_access_summary(const IcoGpuAccessFacts *f, char *out, size_t size);
+
+/* The game's own reading: ico_gpu_access_start reads the system's facts
+   once ("/", the real calls) and writes the log line; later calls do
+   nothing.  ico_gpu_access_current is NULL before it or where the code is
+   not built (ICO_GPU_ACCESS_BUILD 0). */
+#if ICO_GPU_ACCESS_BUILD
+void ico_gpu_access_start(void);
+const IcoGpuAccessFacts *ico_gpu_access_current(void);
+#else
+static inline void ico_gpu_access_start(void) {}
+
+static inline const IcoGpuAccessFacts *ico_gpu_access_current(void)
+{
+    return NULL;
+}
+#endif
+
+#endif /* ICO_PLATFORM_GPU_ACCESS_LINUX_H */

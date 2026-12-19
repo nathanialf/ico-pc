@@ -493,6 +493,20 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "자동",
     [UI_STR_GRAPHICS_API_NOTE] =
         "적용하면 바로 바뀝니다. 적용하지 않으면 다음 실행부터 적용됩니다.",
+    [UI_STR_VAL_GRAPHICS_SOFTWARE] = "프로세서",
+    [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+        "프로세서가 모든 화면을 그리고 있습니다. 그래픽 장치를 쓰지 않아 게임이 매우 느립니다.",
+    [UI_STR_SOFT_TITLE] = "그래픽 장치를 쓰지 않고 있습니다",
+    [UI_STR_SOFT_GENERIC] =
+        "시스템이 모든 화면을 프로세서로 그리고 있습니다. 그래픽 드라이버를 쓰지 않아 게임이 매우 느립니다.",
+    [UI_STR_SOFT_NO_NODE] =
+        "ChromeOS가 Linux에 그래픽 장치를 주지 않습니다. Chrome 주소창에 chrome://flags#crostini-gpu-support를 입력해 Enabled로 바꾸고 Chromebook을 다시 시작하세요. Google에 의하면 새 Linux의 그래픽은 작동할 수도 있지만 수정되지 않습니다.",
+    [UI_STR_SOFT_NO_GROUP] =
+        "Linux가 게임이 그래픽 장치를 쓰지 못하게 합니다. 터미널에 다음 줄을 입력하고 Enter를 누르세요:\nsudo usermod -aG %s $USER\n그다음 터미널 아이콘을 오른쪽 클릭해 'Linux 종료'를 고르고(창만 끄는 것으로는 부족합니다) 게임을 다시 시작하세요.",
+    [UI_STR_SOFT_NOT_LIVE] =
+        "그래픽 장치 권한은 추가되었지만 그 뒤로 Linux가 다시 시작되지 않았습니다. 터미널 아이콘을 오른쪽 클릭해 'Linux 종료'를 고르고(창만 끄는 것으로는 부족합니다) 게임을 다시 시작하세요.",
+    [UI_STR_SOFT_UNKNOWN] =
+        "Linux에서 그래픽 장치가 보이지만 시스템이 프로세서로 그리고 있어 게임이 매우 느립니다. 여기서는 원인을 알 수 없습니다. logs 폴더의 ico-pc.log를 보내 주세요.",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "그래픽 카드",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "게임을 그리는 그래픽 카드입니다. 적용하면 바로 바뀝니다. 적용하지 않으면 다음 실행부터 적용됩니다.",
@@ -940,4 +954,9 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("시작 중 음악"),
     [UI_STR_START_MUSIC_NOTE] =
         ("게임이 시작되는 동안 음악을 작게 재생합니다. 오른쪽 위의 스피커를 터치하거나 아무 버튼이나 M 키를 누르면 켜지거나 꺼집니다."),
+    [UI_STR_OPT_START_SOUND] = ("시작 중 소리"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("환경음"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal은 저장 화면의 음악, 환경음은 타이틀 화면의 소리입니다(없는 디스크에서는 Heal)."),
 };

@@ -494,6 +494,20 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "自動",
     [UI_STR_GRAPHICS_API_NOTE] =
         "「適用」ですぐに切り替わります。適用しない場合は次回の起動から使われます。",
+    [UI_STR_VAL_GRAPHICS_SOFTWARE] = "プロセッサ",
+    [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+        "プロセッサがすべての画面を描いています。グラフィックチップが使われていないため、とても遅くなります。",
+    [UI_STR_SOFT_TITLE] = "グラフィックチップが使われていません",
+    [UI_STR_SOFT_GENERIC] =
+        "システムがすべての画面をプロセッサで描いています。グラフィックドライバーが使われていないため、ゲームはとても遅くなります。",
+    [UI_STR_SOFT_NO_NODE] =
+        "ChromeOS が Linux にグラフィックチップを使わせていません。Chrome のアドレスバーに chrome://flags#crostini-gpu-support と入力して Enabled にし、Chromebook を再起動してください。新しい Linux のグラフィックは動く場合もありますが、Google は修正しません。",
+    [UI_STR_SOFT_NO_GROUP] =
+        "ゲームがグラフィックチップを使えません。ターミナルで次を入力して Enter:\nsudo usermod -aG %s $USER\n次にターミナルのアイコンを右クリックして「Linux をシャットダウン」を選び（閉じるだけでは不可）、ゲームを起動し直してください。",
+    [UI_STR_SOFT_NOT_LIVE] =
+        "グループは追加されましたが、Linux がまだ再起動されていません。ターミナルのアイコンを右クリックして「Linux をシャットダウン」を選び（閉じるだけでは不可）、ゲームを起動し直してください。",
+    [UI_STR_SOFT_UNKNOWN] =
+        "Linux からグラフィックチップは見えますが、プロセッサで描いているためゲームはとても遅くなります。原因は不明です。logs フォルダの ico-pc.log を送ってください。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "グラフィックカード",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "ゲームを描画するグラフィックカードです。「適用」ですぐに切り替わります。適用しない場合は次回の起動から使われます。",
@@ -947,4 +961,9 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("起動中の音楽"),
     [UI_STR_START_MUSIC_NOTE] =
         ("ゲームの起動中に音楽を小さく流します。右上のスピーカーをタップするか、ボタンかMキーを押すと、オン・オフを切り替えます。"),
+    [UI_STR_OPT_START_SOUND] = ("起動中の音"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("環境音"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal はセーブ画面の音楽、環境音はタイトル画面の音（ないディスクでは Heal）。"),
 };

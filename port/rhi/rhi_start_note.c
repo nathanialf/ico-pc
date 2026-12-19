@@ -1,5 +1,6 @@
 /* rhi_start_note.c: why a graphics backend did not start (rhi_start_note.h). */
 #include "rhi_start_note.h"
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -102,4 +103,84 @@ void rhi_start_note_reset(void)
 {
     memset(s_notes, 0, sizeof s_notes);
     s_count = 0;
+}
+
+/* --- a device that draws with the processor ------------------------------- */
+
+static bool s_softRefused;
+static bool s_softPassed;
+static char s_softPassedName[256];
+static bool s_softDevice;
+static char s_softDeviceName[256];
+
+/* whether word is in text, any case (ASCII) */
+static bool has_word(const char *text, const char *word)
+{
+    const size_t w = strlen(word);
+    for (const char *s = text; *s != '\0'; s++) {
+        size_t i = 0;
+        while (i < w && s[i] != '\0' &&
+               tolower((unsigned char)s[i]) == tolower((unsigned char)word[i])) {
+            i++;
+        }
+        if (i == w) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool rhi_soft_name(const char *renderer)
+{
+    if (renderer == NULL) {
+        return false;
+    }
+    return has_word(renderer, "llvmpipe") || has_word(renderer, "softpipe") ||
+           has_word(renderer, "lavapipe") || has_word(renderer, "swiftshader") ||
+           strcmp(renderer, "Microsoft Basic Render Driver") == 0 ||
+           strcmp(renderer, "GDI Generic") == 0;
+}
+
+void rhi_soft_set_refused(bool on)
+{
+    s_softRefused = on;
+}
+
+bool rhi_soft_refused(void)
+{
+    return s_softRefused;
+}
+
+void rhi_soft_note_passed(const char *backend, const char *device)
+{
+    (void)backend;
+    s_softPassed = true;
+    snprintf(s_softPassedName, sizeof s_softPassedName, "%s", device != NULL ? device : "");
+}
+
+bool rhi_soft_take_passed(char *device, size_t n)
+{
+    const bool was = s_softPassed;
+    if (device != NULL && n > 0) {
+        snprintf(device, n, "%s", was ? s_softPassedName : "");
+    }
+    s_softPassed = false;
+    s_softPassedName[0] = '\0';
+    return was;
+}
+
+void rhi_soft_note_device(bool software, const char *name)
+{
+    s_softDevice = software;
+    snprintf(s_softDeviceName, sizeof s_softDeviceName, "%s", name != NULL ? name : "");
+}
+
+bool rhi_soft_device(void)
+{
+    return s_softDevice;
+}
+
+const char *rhi_soft_device_name(void)
+{
+    return s_softDeviceName;
 }
