@@ -593,6 +593,79 @@ static void raise_unhandled(void *arg)
     RaiseException(0xE0000251u, 0, 0, NULL);
 }
 
+/* --- a fresh fiber's top frame stays in its own slot (issue 251, round 2) --- */
+
+#define TOP_OK 0x59    /* every top-of-stack access done, no guard page touched */
+#define TOP_GUARD 0x58 /* a guard page was touched */
+
+static LONG CALLBACK top_veh(EXCEPTION_POINTERS *ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_GUARD_PAGE) {
+        TerminateProcess(GetCurrentProcess(), TOP_GUARD);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* a callee of four register arguments, which may spill them into its
+   caller's home space */
+__attribute__((noinline)) static uintptr_t top_four(uintptr_t a, uintptr_t b, uintptr_t c,
+                                                    uintptr_t d)
+{
+    volatile uintptr_t spill[4] = {a, b, c, d};
+    return spill[0] + spill[1] + spill[2] + spill[3];
+}
+
+static volatile uintptr_t top_sink;
+
+/* on a fresh fiber, from its first frame: a stack capture (the system's
+   own walker, to the TEB's StackBase), a four-argument call, a copy of
+   every byte from the stack pointer to the stack's top, and the walk the
+   guard-page note makes */
+static void top_fiber(void *arg)
+{
+    void *frames[62];
+    unsigned char copy[512];
+    void *lo;
+    void *hi;
+    uintptr_t sp = (uintptr_t)&frames[0];
+    uintptr_t p;
+    CONTEXT c;
+    uintptr_t pcs[16];
+
+    (void)arg;
+    top_sink = RtlCaptureStackBackTrace(0, 62, frames, NULL);
+    top_sink += top_four(1, 2, 3, 4);
+    if (ico_fiber_current_stack(&lo, &hi) == 0) {
+        for (p = sp & ~(uintptr_t)15; p < (uintptr_t)hi; p += sizeof copy) {
+            const size_t n =
+                (uintptr_t)hi - p < sizeof copy ? (size_t)((uintptr_t)hi - p) : sizeof copy;
+            memcpy(copy, (const void *)p, n);
+            top_sink += copy[0];
+        }
+    }
+    RtlCaptureContext(&c);
+    top_sink += (uintptr_t)ico_fiber_walk(&c, pcs, 16);
+}
+
+/* the top case: a fiber's top frame next to a live slot above it */
+static int top_child(void)
+{
+    IcoFiber *f;
+    IcoFiber *above;
+
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    AddVectoredExceptionHandler(1, top_veh);
+    f = ico_fiber_create(top_fiber, NULL, ICO_FIBER_STACK_SIZE);
+    above = ico_fiber_create(cross_owner, NULL, ICO_FIBER_STACK_SIZE);
+    if (f == NULL || above == NULL) {
+        return 2;
+    }
+    if (ico_fiber_resume(f) != 0 || !ico_fiber_finished(f)) {
+        return 3;
+    }
+    return TOP_OK;
+}
+
 /* cross-bare: the touch with no handler of ours (what v0.12.6 did: the
    run's end code); cross: the handler's rule; last: an exception of a code
    no handler knows on a fiber */
@@ -639,6 +712,15 @@ static int cross_cases(void)
     } else {
         printf("FAIL: another fiber's guard page read from a fiber ended the child (exit "
                "0x%08lx)\n",
+               (unsigned long)code);
+        bad = 1;
+    }
+    code = run_child("top");
+    if (code == TOP_OK) {
+        printf("a fresh fiber's top frame (a stack capture, a four-argument call, a copy to the "
+               "top, the note's walk): no guard page touched\n");
+    } else {
+        printf("FAIL: a fresh fiber's top frame touched a guard page or failed (exit 0x%08lx)\n",
                (unsigned long)code);
         bad = 1;
     }
@@ -710,6 +792,9 @@ int main(int argc, char **argv)
     if (argc > 2 && strcmp(argv[1], "guard-child") == 0) {
         if (strcmp(argv[2], "host") == 0 || strcmp(argv[2], "pool") == 0) {
             return guard_child(strcmp(argv[2], "host") == 0);
+        }
+        if (strcmp(argv[2], "top") == 0) {
+            return top_child();
         }
         if (strncmp(argv[2], "cross", 5) == 0 || strcmp(argv[2], "last") == 0) {
             return cross_child(argv[2]);

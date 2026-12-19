@@ -238,6 +238,61 @@ int ico_fiber_guard_slot(uintptr_t addr)
 #endif
 }
 
+int ico_fiber_slot_stack(int slot, uintptr_t *lo, uintptr_t *hi)
+{
+    IcoFiber *f = ico_fiber_in_slot(slot);
+    mco_coro *co = f != NULL ? f->co : NULL;
+
+    if (co == NULL || co->stack_base == NULL) {
+        return -1;
+    }
+    *lo = (uintptr_t)co->stack_base;
+    *hi = *lo + co->stack_size;
+    return 0;
+}
+
+int ico_fiber_walk(const void *context, uintptr_t *pcs, int max)
+{
+#if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
+    /* ico_fiber_fault_unhandled's walk, the frames' addresses kept */
+    CONTEXT c;
+    void *lo;
+    void *hi;
+    int n = 0;
+
+    if (context == NULL || max <= 0 || ico_fiber_current_stack(&lo, &hi) != 0) {
+        return 0;
+    }
+    memcpy(&c, context, sizeof c);
+    while (n < max) {
+        DWORD64 image = 0;
+        PRUNTIME_FUNCTION fe;
+
+        if (c.Rip == 0 || c.Rip == (DWORD64)0xdeaddeaddeaddeadull || c.Rsp < (DWORD64)lo ||
+            c.Rsp + 8 > (DWORD64)hi) {
+            break;
+        }
+        pcs[n++] = (uintptr_t)c.Rip;
+        fe = RtlLookupFunctionEntry(c.Rip, &image, NULL);
+        if (fe == NULL) {
+            c.Rip = *(const DWORD64 *)(uintptr_t)c.Rsp;
+            c.Rsp += 8;
+        } else {
+            PVOID data = NULL;
+            DWORD64 frame = 0;
+
+            (void)RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, c.Rip, fe, &c, &data, &frame, NULL);
+        }
+    }
+    return n;
+#else
+    (void)context;
+    (void)pcs;
+    (void)max;
+    return 0;
+#endif
+}
+
 int ico_fiber_fault_unhandled(const void *context)
 {
 #if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))

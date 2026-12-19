@@ -131,6 +131,14 @@ int ico_fiber_guard_hit(uintptr_t addr);
  * time the handler runs, so diag_host.c logs the touch and lets the access
  * go on as it did then. */
 int ico_fiber_guard_slot(uintptr_t addr);
+/* A live pool slot's stack bounds [lo, hi) (minicoro's stack_base and
+   size); -1 for a free slot. */
+int ico_fiber_slot_stack(int slot, uintptr_t *lo, uintptr_t *hi);
+/* Windows x86-64: the running fiber's frames from a fault's CONTEXT, as
+   ico_fiber_fault_unhandled walks them, into pcs (at most max): their
+   count; 0 elsewhere and on the host.  For the guard-page note (issue
+   251), which names the call that reached into another stack. */
+int ico_fiber_walk(const void *context, uintptr_t *pcs, int max);
 /* Windows x86-64: 1 when a fault on the running fiber (context: the
  * fault's CONTEXT) will reach no handler of the system's.  A thread's
  * unhandled filter is called from the thread's first frame (the system's

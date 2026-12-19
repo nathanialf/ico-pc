@@ -105,7 +105,15 @@ the run ended with that code and no word. Two rules cover it now:
   on game thread #<m> <name> (OS thread <id>): not that stack's own overflow; the access goes on
   as on an ordinary stack page and thread #<n>'s stack has no overflow alarm until it ends (issue 251)` and
   returns `EXCEPTION_CONTINUE_EXECUTION`: the access completes as it did when the page was an
-  ordinary stack page. The line names the code that reached into the other stack;
+  ordinary stack page. The line names the code that reached into the other stack,
+  and gives the address as the page's owner's stack bottom + 0x<offset>; a second line, `diag:   the
+  touching code's stack pointer 0x<sp>; the thread's stack words (TEB): base, limit, deallocation;
+  its frames, newest first: <module>+0x<offset> ...`, gives where the toucher's own stack was, what
+  the system's thread block said it was (minicoro's switch sets those three words), and the calls
+  that led to the touch (`ico_fiber_walk`, the same walk as `ico_fiber_fault_unhandled`). A
+  debugger run on the issue (Vulkan and Direct3D 12) saw the touch from `msvcrt.dll` and
+  from `D3D12.dll` at another slot's guard page; this line is what tells the call apart in a
+  player's log;
 - the last vectored handler (`last_vectored_handler`, added with first = 0, so it runs after every
   other library's vectored handler and before the frames' own): on a game thread's fiber, an
   exception of any code (the benign three excepted) that no frame there handles

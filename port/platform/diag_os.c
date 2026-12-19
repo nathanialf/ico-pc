@@ -380,14 +380,25 @@ void diag_foreign_note(const EXCEPTION_RECORD *r)
 /* Another game thread's guard page touched (issue 251, fiber.h
    ico_fiber_guard_slot): one line a slot, at most 8, written at once.
    Nothing here allocates or takes the log lock. */
-void diag_guard_touch_note(const EXCEPTION_RECORD *r, int slot)
+void diag_guard_touch_note(const EXCEPTION_POINTERS *ep, int slot)
 {
     static volatile LONG seen_count;
     static int seen[8];
+    const EXCEPTION_RECORD *r = ep->ExceptionRecord;
+    const uintptr_t a = (uintptr_t)r->ExceptionInformation[1];
     const int by = ico_sched_current();
     char where[96];
     char tmp[80];
     char tmp2[80];
+    char frames[16 * 48];
+    uintptr_t pcs[16];
+    uintptr_t olo = 0, ohi = 0;
+    uintptr_t rsp = 0;
+    const NT_TIB *tib = (const NT_TIB *)NtCurrentTeb();
+    uintptr_t dealloc = 0;
+    size_t at = 0;
+    int n;
+    int i;
     LONG k;
 
     for (k = 0; k < seen_count && k < 8; k++) {
@@ -400,18 +411,46 @@ void diag_guard_touch_note(const EXCEPTION_RECORD *r, int slot)
         return;
     }
     seen[k] = slot;
+    (void)ico_fiber_slot_stack(slot, &olo, &ohi);
+#if defined(_M_X64) || defined(__x86_64__)
+    rsp = (uintptr_t)ep->ContextRecord->Rsp;
+    /* the TEB's DeallocationStack (x64), which minicoro's switch sets with
+       StackBase and StackLimit */
+    dealloc = *(const uintptr_t *)((const char *)tib + 0x1478);
+#endif
     diag_describe((uintptr_t)r->ExceptionAddress, where, sizeof where);
     diag_flog(
-        "diag: game thread #%d %s's stack guard page touched (%s address 0x%llx) by code at %s "
-        "on %s #%d %s (OS thread %lu): not that stack's own overflow; the access goes on as "
-        "on an ordinary stack page and thread #%d's stack has no overflow alarm until it ends (issue 251)",
+        "diag: game thread #%d %s's stack guard page touched (%s address 0x%llx, its stack's "
+        "bottom + 0x%llx of 0x%llx) by code at %s on %s #%d %s (OS thread %lu): not that stack's "
+        "own overflow; the access goes on as on an ordinary stack page and thread #%d's stack has "
+        "no overflow alarm until it ends (issue 251)",
         slot, ico_diag_thread_name(slot, tmp, sizeof tmp),
         r->ExceptionInformation[0] == 1   ? "writing"
         : r->ExceptionInformation[0] == 8 ? "executing"
                                           : "reading",
-        (unsigned long long)r->ExceptionInformation[1], where,
-        ico_fiber_current() != NULL ? "game thread" : "the host,", by,
+        (unsigned long long)a, (unsigned long long)(a - olo), (unsigned long long)(ohi - olo),
+        where, ico_fiber_current() != NULL ? "game thread" : "the host,", by,
         ico_diag_thread_name(by, tmp2, sizeof tmp2), (unsigned long)GetCurrentThreadId(), slot);
+    /* what pins the cause: where the toucher's own stack and the system's
+       idea of it (the TEB's words) were, and the calls that led there */
+    frames[0] = '\0';
+    n = ico_fiber_walk(ep->ContextRecord, pcs, 16);
+    for (i = 0; i < n && at + 48 < sizeof frames; i++) {
+        char d[96];
+        int w;
+
+        diag_describe(pcs[i], d, sizeof d);
+        w = snprintf(frames + at, sizeof frames - at, " %.44s", d);
+        if (w <= 0) {
+            break;
+        }
+        at += (size_t)w;
+    }
+    diag_flog("diag:   the touching code's stack pointer 0x%llx; the thread's stack words (TEB): "
+              "base 0x%llx, limit 0x%llx, deallocation 0x%llx; its frames, newest first:%s",
+              (unsigned long long)rsp, (unsigned long long)(uintptr_t)tib->StackBase,
+              (unsigned long long)(uintptr_t)tib->StackLimit, (unsigned long long)dealloc,
+              n > 0 ? frames : " (not walked: not on a game thread)");
 }
 
 int fatal_code(DWORD code)
