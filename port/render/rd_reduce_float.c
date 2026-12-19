@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_record.h"    /* the self-test's verdict kept between starts */
 #include "rd_reduce_hw.h"       /* rd__reduce_hw_key_ok, rd__reduce_hw_window */
 #include "rd_replay.h"          /* rd__replay_bind_group */
 #include "rd_sprite_straight.h" /* rd__sstr_case: the TEX and TEX_FADES cases */
@@ -742,6 +743,14 @@ bool rd__reduce_float_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_rf.test = 2;
+    /* the record (rd_check_record.h): fixed cases, so the blend's form alone */
+    const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
+    const int ckRec = rd__ckr_front("reduce float", ckIn, s_rf.words, sizeof(s_rf.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_rf.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_rf.test == 1;
+    }
     static const RfCase cases[2] = {
         /* the scales the target's texels over the frame's GS pixels exactly: the
            frame fills the target, so the UV's span is the target's texels */
@@ -784,6 +793,9 @@ bool rd__reduce_float_selftest(void)
                 sabotage ? " (ICO_RD_REDUCE_FLOAT=sabotage: the copy for every band, its draws "
                            "taken all the same)"
                          : "");
+    }
+    if (s_rf.test == 1 || strncmp(s_rf.words, "failed", 6) == 0) {
+        rd__ckr_keep("reduce float", ckIn, s_rf.test == 1, "-");
     }
     stateNote();
     return s_rf.test == 1;
