@@ -66,6 +66,15 @@ void ico_variants_bind_debug(int *one_hit, int *ignore_dodge, int *battle_type,
 /* Gameplay > Chains' Chain swing speed and slowdown: the two chain switches
    (port/game/variants.h ico_variants_bind_debug_chain) */
 void ico_variants_bind_debug_chain(int *cycle_speed, int *slow_speed);
+/* PC port: port/game/debug_menu_live.c: ADPCM TEST's and Stage Select's rows
+   against DATA.DF's directory (a stream or a stage the disc does not hold
+   stops the game: cdvd.c getFileLsn's assertion, a stage with no pack);
+   port/input/input.h: Free Camera's claim on the second controller */
+int ico_debug_adpcm_on_disc(int no);
+int ico_debug_adpcm_play_ok(int no);
+int ico_debug_stage_on_disc(int stage);
+int ico_debug_stage_switch_ok(int stage);
+void ico_input_debug_pad2_claim(void);
 
 #ifdef ICO_RD
 
@@ -2929,9 +2938,10 @@ static int debug_Mode(void)
    menus, motionViewer.c's MvMenuEnt and OriRow): its host stride is the
    PS2 stride plus 4 rounded up to 8, except the debug menu ({char *, fn,
    int}: sizeof).  The deref 0 tables hold no pointer before their text and
-   keep their layout (stageData, the card directory, adpcmFile,
-   particleEffectFile, motionKind), except seDef, whose check pointer makes
-   the record 0x48 bytes (sizeof).
+   keep their layout (the card directory, adpcmFile, particleEffectFile,
+   motionKind), except seDef, whose check pointer makes the record 0x48
+   bytes, and stageData, whose host record is larger than the disc's 404
+   bytes (both sizeof).
 
    The value functions of debug_SelectCsvWindowVal return a char *, which
    the PS2 build read through int; the host calls them as returning one. */
@@ -2966,6 +2976,10 @@ static int csvWindowHost(char *title, int x, int y, int rows, const char *base, 
         stride = (int)sizeof(DbgMenuItem);
     } else if (base == (const char *)seDef) {
         stride = (int)sizeof(SeDef);
+    } else if (base == (const char *)stageData) {
+        /* the European family's and the USA disc's Stage Select pass the
+           disc's 404 */
+        stride = (int)sizeof(StgPre);
     } else if (deref == 1) {
         stride = (stride + 4 + 7) & ~7;
     }
@@ -3107,6 +3121,16 @@ static int debug_SelectStageMain(int ret, int stage)
 {
     if (systemStatus[6] != 0) {
         return 0;
+    }
+    /* PC port: a row whose pack or film this disc does not hold says so, and
+       Circle on it stays in the list (debug_menu_live.c); a NOCD_ row's
+       Circle is the game's own below (nothing entered, the menu closes) */
+    if (stage != 0 && !ico_debug_stage_on_disc(stage)) {
+        debug_PrintfDummy(10, 184, 0x80808000u, "NOT ON THIS DISC");
+        if (ret > 0 && strstr(stageData[stage].dataFile, "NOCD_") == 0 &&
+            !ico_debug_stage_switch_ok(stage)) {
+            return 0;
+        }
     }
     if (ret > 0) {
         debug_StdPrintfDummy("stage:%d\n", stage);
@@ -3762,6 +3786,14 @@ inline int debug_AdpcmTest(int first)
         adpcmHandle = -1;
     }
     r = debug_SelectCsvWindow("ADPCM LIST", 10, PAL_NTSC(0x3C, 60), 10, adpcmFile, PAL_NTSC(0x40, 64), 0, 0, PAL_NTSC_AUG6_JUN26(0x69, 96, 96, 90), &adpcmSelect);
+    /* PC port: a stream this disc does not hold says so, and Circle on it
+       stays in the list (debug_menu_live.c) */
+    if (adpcmSelect != 0 && !ico_debug_adpcm_on_disc(adpcmSelect)) {
+        debug_PrintfDummy(10, 156, 0x80808000u, "NOT ON THIS DISC");
+        if (r > 0 && !ico_debug_adpcm_play_ok(adpcmSelect)) {
+            r = 0;
+        }
+    }
     if (r > 0) {
         if (adpcmSelect != 0) {
             scpAdpcmPlayRequestFunc(adpcmSelect, 0, 1, 1, 1);
@@ -4228,6 +4260,7 @@ static inline int debug_FreeCamera(int first)
         CameraSetMode(1);
     }
     CameraSetMode(1);
+    ico_input_debug_pad2_claim(); /* PC port: the second controller's sticks (input.h) */
     return (pad[0].flags & 0x100) ? -1 : 0;
 }
 

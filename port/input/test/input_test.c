@@ -1782,6 +1782,103 @@ static void kb2_old_player2(const IcoBindings *b, const IcoInputRaw *pad, IcoVir
 
 static const char kKb2File[] = "input_kb2_test.toml";
 
+/* the logical buttons and the menu word of a port's read; -1 when it is
+   not connected */
+static int pad2_read(int port, unsigned int *buttons, unsigned int *menu, unsigned char *sticks)
+{
+    unsigned char d[32];
+
+    if (scePadRead(port, 0, d) == 0) {
+        return -1;
+    }
+    *buttons = ((((unsigned int)d[2] << 8) | d[3]) ^ 0xFFFFu);
+    *menu = ico_pad_menu_word(d);
+    memcpy(sticks, d + 4, 4);
+    return 0;
+}
+
+/* Free Camera's and the Camera Editor's second controller
+   (ico_input_debug_pad2_claim): with no second controller, a claim this
+   tick or the one before routes the first player's pad to port 1 (buttons,
+   menu word, sticks) and leaves port 0 only Select; a claim two ticks old
+   does not; a second controller in port 1 keeps its own pad there and
+   port 0 the first player's; at the hand-back a button still held stays
+   up on port 0 until let go; a pad script is never routed. */
+static void test_debug_pad2(void)
+{
+    unsigned char dma[256], st[4];
+    unsigned int b, m;
+    IcoVirtualPad v, v2;
+
+    ico_pad_script_clear();
+    ico_input_set_stick_fix(0);
+    ico_input_set_mirror(0);
+    ico_input_set_live(1);
+    ico_input_set_gamepad_present(1, 0);
+    CHECK(scePadInit(0) == 1);
+    CHECK(scePadPortOpen(0, 0, dma) == 1 && scePadPortOpen(1, 0, dma) == 1);
+    CHECK(scePadSetMainMode(0, 0, 1, 3) == 1);
+    memset(&v, 0, sizeof(v));
+    v.buttons = ICO_PAD_TRIANGLE | ICO_PAD_SELECT | ICO_PAD_UP;
+    v.menu_buttons = ICO_PAD_TRIANGLE | ICO_PAD_SELECT | ICO_PAD_UP;
+    v.lx = 1.0f;
+    v.ry = -1.0f;
+    ico_input_set_vpad(&v);
+    ico_pad_script_set_tick(100);
+
+    /* no claim: port 1 empty, port 0 the first player's */
+    CHECK(!ico_input_debug_pad2_routed() && scePadGetState(1, 0) == 0);
+    CHECK(pad2_read(1, &b, &m, st) == -1);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == v.buttons && st[2] == 255);
+
+    /* claimed: port 1 is the first player's pad, port 0 only Select */
+    ico_input_debug_pad2_claim();
+    CHECK(ico_input_debug_pad2_routed() && scePadGetState(1, 0) == 6);
+    CHECK(scePadSetMainMode(1, 0, 1, 3) == 1);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == ICO_PAD_SELECT && m == ICO_PAD_SELECT);
+    CHECK(st[0] == 128 && st[1] == 128 && st[2] == 128 && st[3] == 128);
+    CHECK(pad2_read(1, &b, &m, st) == 0 && b == v.buttons && m == v.menu_buttons);
+    CHECK(st[2] == 255 && st[1] == 0);
+    /* the next tick still; two ticks on, not */
+    ico_pad_script_set_tick(101);
+    CHECK(ico_input_debug_pad2_routed());
+    ico_pad_script_set_tick(102);
+    CHECK(!ico_input_debug_pad2_routed() && scePadGetState(1, 0) == 0);
+    /* the hand-back: Triangle and Up still held stay up on port 0, Select
+       and a new press pass; let go, they pass again */
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == ICO_PAD_SELECT && m == ICO_PAD_SELECT);
+    CHECK(st[2] == 255);
+    v.buttons |= ICO_PAD_CROSS;
+    ico_input_set_vpad(&v);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == (ICO_PAD_SELECT | ICO_PAD_CROSS));
+    CHECK(m == ICO_PAD_SELECT);
+    v.buttons = v.menu_buttons = 0;
+    ico_input_set_vpad(&v);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == 0 && m == 0);
+    v.buttons = v.menu_buttons = ICO_PAD_TRIANGLE;
+    ico_input_set_vpad(&v);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == ICO_PAD_TRIANGLE && m == ICO_PAD_TRIANGLE);
+
+    /* a second controller: its own pad in port 1, the first player's in 0 */
+    ico_input_set_gamepad_present(1, 1);
+    memset(&v2, 0, sizeof(v2));
+    v2.buttons = v2.menu_buttons = ICO_PAD_CIRCLE;
+    ico_input_set_vpad_for_port(1, &v2);
+    ico_input_debug_pad2_claim();
+    CHECK(!ico_input_debug_pad2_routed());
+    CHECK(pad2_read(1, &b, &m, st) == 0 && b == ICO_PAD_CIRCLE && m == ICO_PAD_CIRCLE);
+    CHECK(pad2_read(0, &b, &m, st) == 0 && b == ICO_PAD_TRIANGLE);
+    ico_input_set_gamepad_present(1, 0);
+
+    /* a pad script: never routed */
+    CHECK(ico_pad_script_parse("0 0040\n", "pad2") == 0);
+    ico_input_debug_pad2_claim();
+    CHECK(!ico_input_debug_pad2_routed());
+    ico_pad_script_clear();
+    ico_input_set_vpad(&(IcoVirtualPad){0});
+    ico_input_set_live(0);
+}
+
 static void test_kb2(void)
 {
     IcoBindings b, ico;
@@ -2367,6 +2464,7 @@ int main(void)
     test_touch_file_without_l3_r3();
     test_hint_binding();
     test_kb2();
+    test_debug_pad2();
     test_light_bar();
     test_shortcuts();
     test_pad_first_source();

@@ -65,11 +65,37 @@ int ui__pause_back_ok(int dy)
 
 static int s_endDy = -1; /* End Game's data place under Options, -1 not found */
 
+/* End Game's place under Options for the data place dy and the geometry */
+static int endAt(int dy, int shown)
+{
+    const UiPauseGeom g = ui__pause_geom(shown);
+    const int at = dy + g.endDrop;
+    return shown > 0 && at < g.back + UI_PAUSE_END_GAP ? g.back + UI_PAUSE_END_GAP : at;
+}
+
+int ui__pause_end_at(int shown)
+{
+    return s_endDy < 0 ? -1 : endAt(s_endDy, shown);
+}
+
 void ui__pause_end_capture(int optionsY, int backY, int endY)
 {
-    const UiPauseGeom all = ui__pause_geom(UI_PAUSE_PORT_ROWS);
-    const int was = s_endDy;
-    s_endDy = endY - optionsY - (backY - optionsY == all.back ? all.endDrop : 0);
+    const int was = s_endDy, dy = endY - optionsY, by = backY - optionsY;
+    int shown = 0;
+    for (int k = 1; k <= UI_PAUSE_PORT_ROWS; k++) {
+        if (by == ui__pause_geom(k).back) {
+            shown = k;
+        }
+    }
+    /* tables placePause moved: the drop taken back; End Game on the gap's
+       line may have come from any data place above it, so the one found
+       before stays when it gives that line (a first look at moved tables,
+       a save state's, takes the drop alone back) */
+    if (shown > 0 && was >= 0 && endAt(was, shown) == dy) {
+        s_endDy = was;
+    } else {
+        s_endDy = dy - ui__pause_geom(shown).endDrop;
+    }
     if (s_endDy != was) {
         fprintf(stderr,
                 "settings: the pause menu's End Game is %d lines under Options in the data\n",

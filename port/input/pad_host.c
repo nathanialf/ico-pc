@@ -94,6 +94,12 @@ static struct {
 static unsigned long s_asPushedUndone;
 static unsigned long s_freeMoveUnturned; /* frames whose y Free movement took back */
 
+/* the debug camera tools' second controller (below, at
+   ico_input_debug_pad2_claim): port 0's last read was routed; port 0's
+   buttons held at the hand-back */
+static int s_pad2On;
+static unsigned int s_pad2Held;
+
 /* ico_input_camera_given: port 0's camera stick of the frame being made
    (frame_for_port) and of the last one the game's read took (scePadRead) */
 static IcoCameraGiven s_camNext, s_camGiven;
@@ -107,6 +113,8 @@ void ico_input_set_live(int on)
         memset(s_tap_age, 0, sizeof(s_tap_age));
         memset(s_vpad, 0, sizeof(s_vpad));
         s_gamepad_mask = 0;
+        s_pad2On = 0;
+        s_pad2Held = 0;
         memset(s_rumble_high, 0, sizeof(s_rumble_high));
         memset(s_rumble_low, 0, sizeof(s_rumble_low));
     }
@@ -194,6 +202,72 @@ void ico_input_set_gamepad_present(int port, int present)
             s_gamepad_mask &= ~(1u << port);
         }
     }
+}
+
+/* --- the debug camera tools' second controller ---------------------------
+ * Free Camera and the Camera Editor read only the second controller (the
+ * development kit's pad 2: camera-root.c CameraEditManual, camera-editor.c's
+ * menus). With nothing in port 1 (no second controller, the keyboard for
+ * player 2 off), a live run and no pad script, a tool's claim
+ * (ico_input_debug_pad2_claim, each Main tick it runs) routes the first
+ * player's pad there: port 1 reads as connected with player 1's frame (the
+ * game's own pad code walks it up, as for a controller plugged in), and port
+ * 0 hands the game only Select (Ico stands, the Debug menu's Select still
+ * closes the tool). The claim holds for the Main tick after it; when it
+ * lapses, port 0 is player 1's again, with the buttons still held then kept
+ * up until let go (a Triangle that left the Camera Editor makes no press for
+ * Ico or the menu). Logged at each start and end. */
+static int s_pad2Claimed;       /* a claim was made */
+static unsigned int s_pad2Tick; /* the Main tick of the last claim */
+static unsigned long s_pad2Starts;
+
+void ico_input_debug_pad2_claim(void)
+{
+    s_pad2Claimed = 1;
+    s_pad2Tick = ico_pad_script_tick();
+}
+
+int ico_input_debug_pad2_routed(void)
+{
+    return s_pad2Claimed && s_live && !ico_pad_script_active() && !ico_pad_script_port1() &&
+           (s_gamepad_mask & 2u) == 0 && ico_pad_script_tick() - s_pad2Tick <= 1u;
+}
+
+/* port 0's frame and menu word while a tool has the pad, and at the
+   hand-back */
+static void pad2_port0(IcoPadFrame *f, unsigned int *menu)
+{
+    if (ico_input_debug_pad2_routed()) {
+        if (!s_pad2On) {
+            s_pad2On = 1;
+            s_pad2Starts++;
+            if (s_pad2Starts <= 8 || s_pad2Starts % 100 == 0) {
+                fprintf(stderr,
+                        "input: Free Camera or the Camera Editor reads the first controller as "
+                        "the second (none connected); Ico gets only Select until it closes "
+                        "(%lu so far)\n",
+                        s_pad2Starts);
+            }
+        }
+        f->buttons &= ICO_PAD_SELECT;
+        *menu &= ICO_PAD_SELECT;
+        f->lx = f->ly = f->rx = f->ry = ICO_PAD_STICK_CENTRE;
+        s_pad2Held = 0;
+        return;
+    }
+    if (s_pad2On) {
+        s_pad2On = 0;
+        s_pad2Held = (f->buttons | *menu) & ~(unsigned int)ICO_PAD_SELECT;
+        if (s_pad2Starts <= 8 || s_pad2Starts % 100 == 0) {
+            fprintf(stderr,
+                    "input: the first controller is the first player's again (the debug camera "
+                    "tool closed); buttons held then (%#x) stay up until let go\n",
+                    s_pad2Held);
+        }
+    }
+    s_pad2Held &= f->buttons | *menu;
+    f->buttons &= ~s_pad2Held;
+    *menu &= ~s_pad2Held;
 }
 
 static unsigned int s_start_sources;
@@ -362,6 +436,12 @@ void ico_input_frame_for_port(int port, IcoPadFrame *out)
     } else if (port == 1 && ico_pad_script_port1()) {
         /* a replay capsule's second port (pad_script.h) */
         (void)ico_pad_script_port1_at(ico_pad_script_tick(), out);
+    } else if (port == 1 && ico_input_debug_pad2_routed()) {
+        /* a debug camera tool's: the first player's pad (above) */
+        IcoVirtualPad v = s_vpad[0];
+
+        ico_input_vpad_to_frame(&v, ico_opt_stick_fix(), ico_opt_mirror(), out);
+        out->buttons |= s_tap_held[0];
     } else if (s_live && (unsigned int)port < ICO_INPUT_PLAYERS) {
         IcoVirtualPad v = s_vpad[port];
         const unsigned int turned = port == 0 ? camera_turn(&v) : 0u;
@@ -421,6 +501,9 @@ static int connected(int port, int slot)
         IcoPadFrame f;
 
         return ico_pad_script_port1_at(ico_pad_script_tick(), &f);
+    }
+    if (port == 1 && ico_input_debug_pad2_routed()) {
+        return 1;
     }
     return (port == 0 && ico_pad_script_active()) ||
            (s_live && (port == 0 || (s_gamepad_mask & (1u << port)) != 0));
@@ -513,6 +596,15 @@ int scePadRead(int port, int slot, void *data)
         return 0;
     }
     ico_input_frame_for_port(port, &f);
+    /* the menus' word (bytes 20, 21): a script's frame, else the live pad's;
+       a debug camera tool's second port reads the first player's */
+    const int pad2 = port == 1 && ico_input_debug_pad2_routed();
+    unsigned int menu = port == 0 && ico_pad_script_active() ? f.buttons
+                        : pad2                               ? s_vpad[0].menu_buttons
+                                                             : s_vpad[port].menu_buttons;
+    if (port == 0 && !ico_pad_script_active()) {
+        pad2_port0(&f, &menu);
+    }
     if ((unsigned int)port < ICO_INPUT_PLAYERS) {
         s_reads[port]++;
     }
@@ -522,7 +614,12 @@ int scePadRead(int port, int slot, void *data)
     }
     if (s_live && !(port == 0 && ico_pad_script_active()) &&
         !(port == 1 && ico_pad_script_port1())) {
-        tap_read(port);
+        /* while routed, the first player's kept presses go to port 1's read */
+        if (pad2) {
+            tap_read(0);
+        } else if (!(port == 0 && s_pad2On)) {
+            tap_read(port);
+        }
     }
     /* what this tick read, for the pad recording (input_record.h); the
        second port for the replay capsule's inputs alone */
@@ -540,8 +637,6 @@ int scePadRead(int port, int slot, void *data)
         d[2] = (unsigned char)(raw >> 8);
         d[3] = (unsigned char)raw;
         {
-            const unsigned int menu =
-                port == 0 && ico_pad_script_active() ? f.buttons : s_vpad[port].menu_buttons;
             const unsigned int mraw = ~menu & 0xFFFFu;
 
             d[20] = (unsigned char)(mraw >> 8);

@@ -142,10 +142,15 @@ int mpegPlayReturnStage;
 
 void *boyGObj, *CurrentTargetGObjSub;
 
+/* the stage record as debug.c is built here: sizeof(StgPre) on a 64-bit
+   host (the disc's record is 404 bytes; port/test/layout_asserts.c holds
+   that size for the EE layout only) */
+#define STG_SIZE 416
+
 /* tables and records debug.c reaches only from the paths not tested */
 _Alignas(64) unsigned char mc[16384];
 
-unsigned char db[1024], stageData[106 * 404], seDef[0x600 * 0x48], adpcmFile[0x70 * 0x40],
+unsigned char db[1024], stageData[106 * STG_SIZE], seDef[0x600 * 0x48], adpcmFile[0x70 * 0x40],
     initFunc[64 * 64], objKindData[256 * 64], brainGirl[8192], gameSysMainSaveBuff[32768],
     gameSysMemoryFuncList[256], seKind[256], iosPadConfDefault[256];
 
@@ -243,8 +248,6 @@ int ico_host_pref_dir(char *out, size_t size)
         return 0;                                                                                  \
     }
 
-UNUSED_FN(ACTGame_SetActors_Debug)
-UNUSED_FN(CameraSetMode)
 UNUSED_FN(ClipCollision)
 UNUSED_FN(ClipWallDebug)
 UNUSED_FN(CopyVector)
@@ -273,8 +276,6 @@ UNUSED_FN(debug_TargetGObj)
 UNUSED_FN(debug_WayTool)
 UNUSED_FN(gamesysMemoryLoad)
 UNUSED_FN(gamesysMemorySave)
-UNUSED_FN(gflagOff)
-UNUSED_FN(gflagOn)
 UNUSED_FN(gsb_Init)
 UNUSED_FN(gsb_StageSetting)
 UNUSED_FN(iosMcChdirProduct)
@@ -297,20 +298,116 @@ UNUSED_FN(iosPadRead)
 UNUSED_FN(iosPadStickCameraCoord)
 UNUSED_FN(isysGObjGetExist_begin)
 UNUSED_FN(isysGObjGetExist_next)
-UNUSED_FN(kanbanInit)
 UNUSED_FN(prim_DispWireSphere)
 UNUSED_FN(sceVu0UnitMatrix)
-UNUSED_FN(scpAdpcmPlayRequestFunc)
 UNUSED_FN(scpTriggerPosBall)
-UNUSED_FN(soundDataSegAllClose)
 UNUSED_FN(soundReverbDepthGet)
 UNUSED_FN(soundReverbDepthSet)
 UNUSED_FN(soundSeDefPlay)
 UNUSED_FN(soundSeGroupStop)
 UNUSED_FN(staffRollStart)
-UNUSED_FN(stgmgrForceSwitch)
 UNUSED_FN(stgmgrForceSwitchWithFade)
 UNUSED_FN(tex_ListTool)
+
+/* the calls ADPCM TEST, Stage Select and Free Camera make: counted, the
+   last argument kept */
+static int s_adpcmPlays, s_adpcmKind, s_stageSwitches, s_stageTo, s_cameraModes, s_pad2Claims;
+static int s_stageCalls;
+
+struct SqEntry;
+
+void scpAdpcmPlayRequestFunc(int kind, struct SqEntry **id, int ch, int loopNum, int play)
+{
+    (void)id;
+    (void)ch;
+    (void)loopNum;
+    (void)play;
+    s_adpcmPlays++;
+    s_adpcmKind = kind;
+}
+
+void CameraSetMode(int mode)
+{
+    (void)mode;
+    s_cameraModes++;
+}
+
+void stgmgrForceSwitch(int stage)
+{
+    s_stageSwitches++;
+    s_stageTo = stage;
+}
+
+/* the rest of Stage Select's way into a stage */
+void ACTGame_SetActors_Debug(int stage, int on)
+{
+    (void)stage;
+    (void)on;
+    s_stageCalls++;
+}
+
+void gflagOn(int flag)
+{
+    (void)flag;
+    s_stageCalls++;
+}
+
+void gflagOff(int flag)
+{
+    (void)flag;
+    s_stageCalls++;
+}
+
+void kanbanInit(int a)
+{
+    (void)a;
+    s_stageCalls++;
+}
+
+void soundDataSegAllClose(int a, int b)
+{
+    (void)a;
+    (void)b;
+    s_stageCalls++;
+}
+
+/* port/game/debug_menu_live.c and port/input/input.h, faked: the entries and
+   stages the disc lacks are the ones marked here; the refusals counted */
+static unsigned char s_adpcmMissing[128], s_stageMissing[128];
+static int s_adpcmRefused, s_stageRefused;
+
+int ico_debug_adpcm_on_disc(int no)
+{
+    return no <= 0 || no >= 128 || !s_adpcmMissing[no];
+}
+
+int ico_debug_adpcm_play_ok(int no)
+{
+    if (ico_debug_adpcm_on_disc(no)) {
+        return 1;
+    }
+    s_adpcmRefused++;
+    return 0;
+}
+
+int ico_debug_stage_on_disc(int stage)
+{
+    return stage <= 0 || stage >= 128 || !s_stageMissing[stage];
+}
+
+int ico_debug_stage_switch_ok(int stage)
+{
+    if (ico_debug_stage_on_disc(stage)) {
+        return 1;
+    }
+    s_stageRefused++;
+    return 0;
+}
+
+void ico_input_debug_pad2_claim(void)
+{
+    s_pad2Claims++;
+}
 
 /* Tsuresari Time Zero's call (backStage.c): counted */
 static int s_timeZero;
@@ -729,6 +826,180 @@ static void checkMenuRows(void)
         debugBackGroundDisableFlag = 0;
     }
     ico_region_select("pal");
+    s_dev = dev;
+}
+
+/* the points of "NOT ON THIS DISC" drawn in this tick's frame, grey */
+static int greyNotOnDisc(const Pts *p)
+{
+    int grey = 0;
+    for (int i = 0; i < p->n; i++) {
+        grey += p->p[i].rgba[3] == 0x70 && p->p[i].rgba[0] == 0x80;
+    }
+    return grey;
+}
+
+/* one tick of the Debug menu with a row open; the frame's grey glyph points */
+static int rowTick(int rep, int flags)
+{
+    pad[0].rep = rep;
+    pad[0].flags = flags;
+    pad[0].now = 0;
+    debug_Menu();
+    const int grey = greyNotOnDisc(endFrame());
+    pad[0].rep = pad[0].flags = 0;
+    return grey;
+}
+
+/* The Debug menu's rows against the disc (debug.c with port/game/
+   debug_menu_live.c faked above), on the European disc:
+   - ADPCM TEST: Circle plays an entry the disc holds (and returns to the
+     menu's list, the game's own); on one it lacks the list says NOT ON
+     THIS DISC (grey), Circle plays nothing and the list stays (the next
+     entry plays);
+   - Stage Select: Circle on a row whose pack the disc lacks enters nothing
+     and the list stays; a NOCD_ row's Circle is the game's own (nothing
+     entered, the menu closes); a row the disc holds is entered;
+   - Free Camera claims the second controller each tick it runs and Select
+     leaves it for the list. */
+static void checkDiscLists(void)
+{
+    const int dev = s_dev;
+    const int least = strGlyphPts("NOT ON THIS DISC");
+
+    s_dev = 1;
+    ico_region_select("pal");
+    for (int i = 0; i < 0x70; i++) {
+        snprintf((char *)&adpcmFile[i * 0x40], 0x40, "sound/ICO_ADPCM/s%d.int", i);
+    }
+    for (int i = 0; i < 106; i++) {
+        snprintf((char *)&stageData[i * STG_SIZE + 0x20], 32, "st%02d", i);
+        snprintf((char *)&stageData[i * STG_SIZE + 0x80], 32, "STG%02d", i);
+    }
+    snprintf((char *)&stageData[3 * STG_SIZE + 0x80], 32, "STGONLYSAMPLE_X");
+    snprintf((char *)&stageData[4 * STG_SIZE + 0x80], 32, "STGNOCD_X");
+    memset(s_adpcmMissing, 0, sizeof(s_adpcmMissing));
+    memset(s_stageMissing, 0, sizeof(s_stageMissing));
+    s_adpcmMissing[2] = 1;
+    s_stageMissing[3] = s_stageMissing[4] = 1;
+    systemStatus[6] = 0;
+
+    /* ADPCM TEST: row 13 */
+    debug_Menu_off();
+    debug_MenuOpen();
+    menuTick(0, 0);
+    for (int i = 0; i < 13; i++) {
+        menuTick(0x4000, 0);
+    }
+    s_adpcmPlays = s_adpcmRefused = 0;
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    rowTick(0x4000, 0);
+    rowTick(0, 0x20);
+    CHECK(s_adpcmPlays == 1 && s_adpcmKind == 1, "ADPCM TEST: entry 1 played %d times (kind %d)",
+          s_adpcmPlays, s_adpcmKind);
+    /* a play returns to the menu's list (the game's own); Circle again */
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    int grey = rowTick(0x4000, 0);
+    CHECK(grey >= least, "ADPCM TEST: entry 2 (not on the disc): %d grey points, %d for the note",
+          grey, least);
+    rowTick(0, 0x20);
+    CHECK(s_adpcmPlays == 1 && s_adpcmRefused == 1,
+          "ADPCM TEST: Circle on entry 2 played (%d) or was not refused (%d)", s_adpcmPlays,
+          s_adpcmRefused);
+    grey = rowTick(0x4000, 0);
+    CHECK(grey == 0, "ADPCM TEST: entry 3: %d grey points", grey);
+    rowTick(0, 0x20);
+    CHECK(s_adpcmPlays == 2 && s_adpcmKind == 3,
+          "ADPCM TEST: the list stayed after the refusal: entry 3 played (%d, kind %d)",
+          s_adpcmPlays, s_adpcmKind);
+    debug_Menu_off();
+
+    /* Stage Select: row 2 */
+    debug_MenuOpen();
+    menuTick(0, 0);
+    menuTick(0x4000, 0);
+    menuTick(0x4000, 0);
+    s_stageSwitches = s_stageRefused = s_stageCalls = 0;
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    {
+        /* the list's names from the host's records (debug.c csvWindowHost):
+           "stage select" and rows 00 to 10, nothing else */
+        int want = strPts("stage select");
+        char line[16];
+        for (int i = 0; i <= 10; i++) {
+            snprintf(line, sizeof(line), "%02d:st%02d", i, i);
+            want += strPts(line);
+        }
+        /* the names whole: the list's scroll past their length */
+        for (int i = 0; i < 10; i++) {
+            rowTick(0, 0);
+        }
+        pad[0].rep = pad[0].flags = pad[0].now = 0;
+        debug_Menu();
+        const Pts *p = endFrame();
+        CHECK(p->n == want, "Stage Select: %d points, %d for rows 00 to 10 named", p->n, want);
+    }
+    for (int i = 0; i < 3; i++) {
+        rowTick(0x4000, 0);
+    }
+    /* the row's number is read before the list moves: the note a tick on */
+    grey = rowTick(0, 0);
+    CHECK(grey >= least, "Stage Select: row 3 (no pack): %d grey points, %d for the note", grey,
+          least);
+    rowTick(0, 0x20);
+    CHECK(s_stageSwitches == 0 && s_stageCalls == 0 && s_stageRefused == 1 &&
+              debugBackGroundDisableFlag != 0,
+          "Stage Select: row 3 entered (%d, %d calls), refused %d, menu up %d", s_stageSwitches,
+          s_stageCalls, s_stageRefused, debugBackGroundDisableFlag);
+    rowTick(0x4000, 0);
+    rowTick(0, 0);
+    rowTick(0, 0x20);
+    CHECK(s_stageSwitches == 0 && s_stageCalls == 0 && s_stageRefused == 1 &&
+              debugBackGroundDisableFlag == 0,
+          "Stage Select: the NOCD_ row entered (%d, %d calls), refused %d, menu up %d",
+          s_stageSwitches, s_stageCalls, s_stageRefused, debugBackGroundDisableFlag);
+    debug_Menu_off();
+    debugBackGroundDisableFlag = 0;
+    debug_MenuOpen();
+    menuTick(0, 0);
+    menuTick(0x4000, 0);
+    menuTick(0x4000, 0);
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    for (int i = 0; i < 3; i++) {
+        rowTick(0x1000, 0);
+    }
+    rowTick(0, 0);
+    rowTick(0, 0x20);
+    CHECK(s_stageSwitches == 1 && s_stageTo == 1, "Stage Select: row 1 entered %d times (%d)",
+          s_stageSwitches, s_stageTo);
+    debug_Menu_off();
+    debugBackGroundDisableFlag = 0;
+
+    /* Free Camera: row 1 */
+    debug_MenuOpen();
+    menuTick(0, 0);
+    menuTick(0x4000, 0);
+    s_pad2Claims = s_cameraModes = 0;
+    rowTick(0, 0x20);
+    rowTick(0, 0);
+    rowTick(0, 0);
+    CHECK(s_pad2Claims >= 2 && s_cameraModes >= 2,
+          "Free Camera: %d claims on the second controller, %d camera mode sets", s_pad2Claims,
+          s_cameraModes);
+    rowTick(0, 0x100);
+    const int claims = s_pad2Claims;
+    rowTick(0, 0);
+    CHECK(s_pad2Claims == claims && debugBackGroundDisableFlag != 0,
+          "Free Camera: Select left it for the list (claims %d to %d, menu up %d)", claims,
+          s_pad2Claims, debugBackGroundDisableFlag);
+    /* the menu's cursor back on its first row for the checks after */
+    debug_MenuOpen();
+    debug_Menu_off();
+    debugBackGroundDisableFlag = 0;
     s_dev = dev;
 }
 
@@ -1188,9 +1459,11 @@ static void drawOverlay(int kind)
         debug_window_flag = 0;
         break;
     default:
-        /* SELECT opens the menu, 66 ticks later it is whole */
+        /* SELECT opens the menu, then 65 ticks: a whole turn of the blink
+           line (debug_MenuBlink counts 0 to 64), so each draw ends with the
+           line as it began, whatever the checks before left it at */
         dl_Swap();
-        for (int step = 0; step < 67; step++) {
+        for (int step = 0; step < 66; step++) {
             sceneFrame(RD_TARGET_SCENE);
             pad[0].flags = step == 0 ? 0x100 : 0;
             debug_Menu();
@@ -1332,6 +1605,7 @@ int main(int argc, char **argv)
     checkOptionFile(root);
     checkMenuOpen();
     checkMenuRows();
+    checkDiscLists();
     checkModeRows();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded register writes", gif_HostUndecodedTotal());
     rd_shutdown();

@@ -2499,15 +2499,21 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   | rows shown | pitch | the rows | Back | End Game |
   | --- | --- | --- | --- | --- |
   | none | - | - | + 20 (the data's) | its data place |
-  | 1 | 20 (`UI_PAUSE_PITCH`) | + 20 | + 40 | its data place |
-  | 2 | 16 (`UI_PAUSE_PITCH_CLOSE`) | + 16, + 32 | + 48 | its data place |
-  | 3 | 16 | + 16, + 32, + 48 | + 64 | its data place + 16 (`UI_PAUSE_END_DROP`) |
+  | 1 | 20 (`UI_PAUSE_PITCH`) | + 20 | + 40 | its data place, at least Back + 22 |
+  | 2 | 16 (`UI_PAUSE_PITCH_CLOSE`) | + 16, + 32 | + 48 | its data place, at least Back + 22 |
+  | 3 | 16 | + 16, + 32, + 48 | + 64 | its data place + 16 (`UI_PAUSE_END_DROP`), at least Back + 22 |
+
+  Back + 22 (`UI_PAUSE_END_GAP`, `ui__pause_end_at`) is the European disc's room with all three
+  rows, so it changes nothing there. The North American disc and the 2001 discs have End Game 60
+  lines under Options in the data, not 70: with the drop alone it sat 12 lines under Back with
+  three rows, the two boxes nearly touching.
 
   On the European disc with all three: Options 50, Photo mode 66, Save states 82, Achievements 98,
   Back 114, End Game 136 (120 in the data); its box ends on line 156, above the lower bar (200),
   and the rows' boxes end at x 296, left of the journey's lines (x 300). End Game's data place
   is taken in `repoint` on tables the check accepts (`ui__pause_end_capture`: its place under
-  Options, less the 16 when Back is at + 64, so a second install over moved rows finds the same
+  Options, less the 16 when Back is at + 64, and the place found before kept when moved tables
+  show End Game where that place puts it, so a second install over moved rows finds the same
   place), logged when it is found or changes (each build of the menus finds it again) as
   `settings: the pause menu's End Game is N lines under Options in the data`; before that it is
   not moved. On a Permadeath journey (`ico_difficulty_states_locked`)

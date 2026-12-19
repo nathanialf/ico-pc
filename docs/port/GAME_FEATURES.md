@@ -441,6 +441,43 @@ run only while the menu is open, which needs Developer mode. `debug_MenuRowCount
 this disc's own, K added from the other discs[: Tsuresari Time Zero]); Stage Setting: N own, K
 added[: UnLock Quit]; Debug Mode: N own switches, K added[: DebugZoom]`.
 
+**The Debug menu's lists against the disc.** ADPCM TEST lists every row of the disc's `adpcmFile`
+and the stream reader finds a stream by its file name in DATA.DF's directory
+(`iosCdvdBackGroundMgrAdd`); a name not there fails `getFileLsn`'s `debug_assert` (`cdvd.c`, line
+749 of the European source), which ends the run. Every disc's table names streams its DATA.DF does
+not hold: rows 2 to 5 (`e3/e3_1.int` to `e3_4.int`) on six discs, 72 rows on the June 2001 demo
+([UNUSED_CONTENT_AUDIT.md](UNUSED_CONTENT_AUDIT.md), the missing sound streams). Going on after the
+assertion would use an index past the search cache, so the row is refused before it is played:
+`port/game/debug_menu_live.c` checks the row's file name in DATA.DF's directory (`ico_df_has`, the
+music gallery's test); a missing row draws a grey `NOT ON THIS DISC` under the list and Circle on it
+stays in the list (`debug_AdpcmTest`). Stage Select does the same for a row whose pack (or, for a
+movie row, film) is not in DATA.DF (the 2001 show's `STGONLYSAMPLE_` rows on every disc but the
+June 2001 demo, which holds them); a `NOCD_` row keeps the game's own Circle (nothing entered, the
+menu closes). Without a readable DATA.DF both checks pass, as before. Log, on each refused press:
+`debug: ADPCM TEST: entry N (path) is not on this disc (DATA.DF has no name): not played ...`,
+`debug: Stage Select: stage N (name) is not on this disc (DATA.DF has no name.DF): not entered`.
+Stage Select's list passes the disc's 404-byte record stride on the European family and the USA
+disc; the host's `StgPre` is larger, so `csvWindowHost` uses `sizeof(StgPre)` for `stageData` (the
+names had been read from the wrong place, the list showing `01:`, `02:` with no names).
+
+**The debug camera tools' second controller.** Free Camera (`CameraEditManual`) and the Camera
+Editor (`camera-editor.c`'s menus, exit and pin edit) read only `pad[1]`, the kit's second
+controller; with nothing in port 1 the Camera Editor could not be left and Free Camera did nothing
+while the first controller walked Ico. Each tick one runs, `debug_FreeCamera` and
+`debug_CameraEditor` call `ico_input_debug_pad2_claim` (`port/input/pad_host.c`); while a claim is
+that Main tick's or the one before, the run is live, no pad script plays and port 1 is empty (no
+second controller, Keyboard for player 2 off), port 1 reads as connected with the first player's
+frame and menu word (keyboard, touch and controller alike) and port 0 hands the game only Select
+(Free Camera's way out; Ico stands). When the claims stop, the buttons held at that moment stay up
+on port 0 until let go, so the Triangle that left the editor is no press for Ico. A second
+controller or the keyboard for player 2 keeps the kit's two-pad use. The other tools that read
+`pad[1]` (Pad2 Control's character, the Effect Tool's save, the snapshot's Start, the Light Tool's
+cursor, Motion Viewer's second-pad keys) are not routed. Log, at each start and end (the first 8,
+then every 100th): `input: Free Camera or the Camera Editor reads the first controller as the
+second (none connected); Ico gets only Select until it closes (N so far)`, `input: the first
+controller is the first player's again (the debug camera tool closed); buttons held then (0x...)
+stay up until let go`.
+
 **Debug Mode's switches on each disc.** `debugOption_pal` and `debugOption_jpn` (`debug.c`) are the
 European and Japanese family's 76 records; the 2001 builds had their own tables (upstream's
 `debug.c` and the discs' ELFs, record by record): the USA disc's 69 are the Japanese list without
