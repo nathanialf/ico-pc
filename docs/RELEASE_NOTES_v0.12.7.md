@@ -21,3 +21,7 @@
 - On the North American disc and the 2001 previews, photo mode's Film effect goes from Off to Deja vu: looks 1 to 4 showed nothing there.
 - With button pictures on Auto, a PlayStation 4 or 5 controller no longer shows the touchpad for Select when Select was set to another button.
 - On Android, coming back to the game while it is changing its graphics no longer starts the game's sound before the change is done.
+- The debug menu's ADPCM TEST no longer stops the game on a stream the disc does not have; such streams say NOT ON THIS DISC.
+- The debug menu's Stage Select shows the areas' names on the European, Japanese, Korean, Asian and North American discs, and areas the disc does not have say NOT ON THIS DISC instead of loading nothing.
+- The debug menu's Free Camera and Camera Editor work with one controller, the keyboard or the touch screen; the Camera Editor can be left with Triangle.
+- On the North American disc and the 2001 previews, the pause menu's Exit and End game no longer nearly touch.
