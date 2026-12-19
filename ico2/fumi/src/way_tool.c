@@ -784,8 +784,13 @@ inline void cursor_control(GObj *volatile self)
 
 /* PC port: port/game/debug_menu_live.c: line n's label in a buffer of the
    port's (the table's labels are string literals, read-only on the host),
-   and the selector's line count, at most the table's 64 */
-char *ico_debug_way_label(int n, int count, int bridge);
+   and the selector's line count, at most the table's 64.  The label's form
+   stays the game's own text, passed from here: a save state of an earlier
+   version may hold its address (the Android package gate, v0.12.6's
+   read-only window at 0x34e69e) */
+char *ico_debug_way_label(const char *form, int n, int count, int bridge)
+    __attribute__((format(printf, 1, 0)));
+
 int ico_debug_way_lines(int count);
 
 /* PC port: line n of the way-group selector, "% 2d (% 2d) " and a "b" for a
@@ -793,7 +798,7 @@ int ico_debug_way_lines(int count);
    lines past the table's 64 are left out */
 static void way_group_label(int n, int count, int bridge)
 {
-    char *s = ico_debug_way_label(n, count, bridge);
+    char *s = ico_debug_way_label("% 2d (% 2d) ", n, count, bridge);
 
     if (s != 0 && n >= 0 && n < 64) {
         debugWayGroupSelect[n].s = s;
