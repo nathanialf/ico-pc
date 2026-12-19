@@ -694,9 +694,9 @@ static void show_clear(unsigned int col)
 #endif
 }
 
-#ifdef ICO_RD
 static void show_slot(const Slot *s)
 {
+#ifdef ICO_RD
     if (s->valid) {
         uint32_t cw = (s->w + 1) / 2, ch = (s->h + 1) / 2;
         const uint8_t *y = s->planes;
@@ -705,8 +705,10 @@ static void show_slot(const Slot *s)
         uint32_t pitch[3] = {s->w, cw, cw};
         rd_video_frame(y, u, v, pitch, s->w, s->h);
     }
-}
+#else
+    (void)s;
 #endif
+}
 
 #ifdef ICO_RD
 static void slot_picture(const Slot *s, RdVideoPicture *p)
@@ -773,23 +775,27 @@ static void show_field(int field, int has_next)
    rule's way back. */
 static void show_timed(int field, int has_next)
 {
-#ifdef ICO_RD
     const Slot *cur = &mv.slots[mv.slotShow];
+#ifdef ICO_RD
     const uint64_t period = 1000000000ull / (uint64_t)ico_movie_vsync_hz();
     uint32_t handed0, left0, handed1, left1;
     uint64_t t0, ns;
 
-    if (!cur->valid) {
-        return;
-    }
     rd_video_late_counts(&handed0, &left0);
     t0 = ico_diag_now_ns();
+#endif
+    /* the shows as the vsync's event asks for them, with or without a
+       renderer (without one their bodies are empty) */
     if (shows_fields(cur)) {
         show_field(field, has_next);
     } else if (field == 0) {
         show_slot(cur);
     } else {
         return;
+    }
+#ifdef ICO_RD
+    if (!cur->valid) {
+        return; /* nothing was shown: nothing to time */
     }
     ns = ico_diag_now_ns() - t0;
     rd_video_late_counts(&handed1, &left1);
@@ -832,9 +838,6 @@ static void show_timed(int field, int has_next)
     if (s_late.on) {
         rd_video_set_late(1);
     }
-#else
-    (void)field;
-    (void)has_next;
 #endif
 }
 
