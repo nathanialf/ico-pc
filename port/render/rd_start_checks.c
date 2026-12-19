@@ -590,6 +590,10 @@ static void sceneSize(uint32_t *tw, uint32_t *th)
     }
 }
 
+/* rd.h rd_set_check_progress_fn: the switch's watch (the window's); kept
+   across rd__checks_init (a renderer made again) */
+static void (*s_progressFn)(int what, const char *name);
+
 void rd__check_begin(RdCheckId id)
 {
     if (id < 0 || id >= RD_CHECK_COUNT) {
@@ -639,6 +643,9 @@ void rd__check_begin(RdCheckId id)
         rd__log("start-up checks: out of order: %s (the order is rd_start_checks.h's RdCheckId)",
                 said);
     }
+    if (s_progressFn != NULL) {
+        s_progressFn(RD_CHECK_PROGRESS_BEGIN, kChecks[id].name);
+    }
 }
 
 void rd__check_end(RdCheckId id)
@@ -658,6 +665,27 @@ void rd__check_end(RdCheckId id)
     s_c.ended[id] = true;
     s_c.mark = now;
     unlock();
+    if (s_progressFn != NULL) {
+        s_progressFn(RD_CHECK_PROGRESS_END, kChecks[id].name);
+    }
+}
+
+void rd__checks_picture(void)
+{
+    if (s_progressFn == NULL || !__atomic_load_n(&g_rdChecksOn, __ATOMIC_ACQUIRE)) {
+        return; /* play: no round open (every picture's fast path) */
+    }
+    lock();
+    const int top = running();
+    unlock();
+    if (top >= 0) {
+        s_progressFn(RD_CHECK_PROGRESS_PICTURE, kChecks[top].name);
+    }
+}
+
+void rd_set_check_progress_fn(void (*fn)(int what, const char *name))
+{
+    s_progressFn = fn;
 }
 
 /* ICO_RD_CHECKS_ONLY (the tests only: no config key): a list of the table's

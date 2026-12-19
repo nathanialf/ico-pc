@@ -2541,12 +2541,27 @@ Log lines (stderr, one per event):
   not kept yet: the game does not start again; the next start uses the renderer the settings
   name`
 - `ico_pc: diagnostics: watchdog: switching the renderer from <old> to <new>; its limit is 60 s
-  without a step, a shader or a pipeline made (the game's own limits wait)` before, `ico_pc:
-  diagnostics: watchdog: switching ... over after <s> s; the game's limits count again` after;
-  the heartbeat meanwhile ends `| switching the renderer from <old> to <new> for N s, last step:
-  <step>`; a hang: `ico_pc: WATCHDOG: switching the renderer from <old> to <new>: nothing moved
-  for 60 s (the last step: <step>)`, the main thread's place and stack, `ico_pc: the last step:
-  <step>`, the threads, the report file, exit code 4
+  without a step, a shader or a pipeline made, or a start-up check begun, ended or drawing (the
+  game's own limits wait)` before, `ico_pc: diagnostics: watchdog: switching ... over after <s>
+  s; the game's limits count again` after; the heartbeat meanwhile ends `| switching the renderer
+  from <old> to <new> for N s, last step: <step>`. Progress for the limit: each step line, each
+  shader or pipeline made (and an OpenGL compile still using the CPU), each pipeline of the set
+  finished, each start of the window's start-up screen pulse between two self-test steps or rate
+  card frames, and (issue 248) each of the renderer's start-up checks begun or ended and each
+  picture begun inside one (`rd.h rd_set_check_progress_fn`, `diag_host.h
+  ico_diag_switch_check`): on a processor-drawn device (Mesa's llvmpipe) the checks under the fog
+  self-test's one step line ran past 60 s in all, each moving, and the watch ended the run. Once
+  a switch's checks have run for half the limit: `ico_pc: diagnostics: watchdog: switching ...:
+  the start-up checks have run N s so far (C ended, P pictures), past half the switch's limit of
+  60 s; each check begun or ended and each picture drawn in one is progress, so only 60 s with
+  none ends the run`. A hang: `ico_pc: watchdog: switching ...: since the last step line C
+  start-up checks ended and P pictures began in them (C and P in the switch); inside the check
+  "<name>" for N s, its last picture begun N s ago` (or `no check open, the last ("<name>")
+  ended N s ago`, or `no start-up check began in this switch`), then `ico_pc: WATCHDOG:
+  switching the renderer from <old> to <new>: nothing moved for 60 s (the last step: <step>)`,
+  the main thread's place and stack, `ico_pc: the last step: <step>`, the threads, the report
+  file, exit code 4. At a game's start the same checks run before the watchdog's limits are in
+  force (`ico_diag_start` follows the window's start), so no limit counts them there
 - the steps, each written at once before it runs: `window: switch: <old> -> <new>[ on <card>]
   begins`; `window: switch to <new>: stopping the render thread`, `... suspending the renderer (the
   old device's end)`, `... destroying the old window`, `... creating the window (windowed|full

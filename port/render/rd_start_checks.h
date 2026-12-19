@@ -243,6 +243,11 @@ void rd__start_pulse(const char *next);
  * function is set (play). */
 void rd__start_pulse_nested(const char *next);
 void rd__checks_run_pulsed(RdCheckId first, RdCheckId last);
+/* A picture begun while one of the start-up checks is open (rd_replay.c
+ * rd__wait_frame, every picture's start): rd.h rd_set_check_progress_fn's
+ * fn(RD_CHECK_PROGRESS_PICTURE, the innermost open check's name) when one
+ * is set and a check is open; nothing in play (no round open). */
+void rd__checks_picture(void);
 
 /* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */
