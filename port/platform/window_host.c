@@ -1613,6 +1613,9 @@ static const char *const s_fallbackOrder[] = {"d3d12", "opengl"};
    step); OpenGL ES, the last resort on Linux, is not in s_fallbackOrder,
    which every platform walks: tools/check_gl_kind.py */
 static IcoAutoWalk s_walk;
+/* when this start's try began (its window's making, open_window): a try
+   that does not start is timed from here (ico_auto_walk_spent) */
+static Uint64 s_tryT0;
 
 static int window_linked(const char *name)
 {
@@ -1649,9 +1652,11 @@ static void window_fallback_tried(const char *name)
 static void window_fallback_said(const char *failedName, const char *failed, const char *next)
 {
     const char *why = rhi_start_note_reason(failedName);
+    char spent[64];
 
-    fprintf(stderr, "window: Automatic: %s did not start (%s); trying %s next\n", failed,
-            why != NULL ? why : "the lines above say why", next);
+    fprintf(stderr, "window: Automatic: %s did not start (%s); trying %s next (so far %s)\n",
+            failed, why != NULL ? why : "the lines above say why", next,
+            ico_auto_walk_spent_text(&s_walk, spent, sizeof spent));
 }
 
 static bool window_fallback_take(const char *cand, const char *failedName, const char *failed,
@@ -1683,6 +1688,9 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
     if (backendExplicit) {
         return false;
     }
+    /* the try that did not start, from its window's making to here */
+    ico_auto_walk_spent(&s_walk, SDL_GetTicksNS() - s_tryT0);
+    char spent[64];
     /* a compile thread the OpenGL start left inside the driver holds the
        desktop library, and SDL would give OpenGL ES that library's context
        (gl_switch_rule.h, the Apply switch's refusal): not tried then */
@@ -1704,8 +1712,9 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
                start): the first one passed over, its software device taken */
             fprintf(stderr,
                     "window: Automatic: no graphics API found a graphics chip on this system; "
-                    "going back to %s, drawn by the processor\n",
-                    cand);
+                    "going back to %s, drawn by the processor (the search: %s, at every start "
+                    "until a graphics API finds a graphics chip)\n",
+                    cand, ico_auto_walk_spent_text(&s_walk, spent, sizeof spent));
         }
         if (window_fallback_take(cand, failedName, failed, backendExplicit, retry, blendExplicit,
                                  backend)) {
@@ -1716,10 +1725,12 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
     /* nothing left: the start ends with the box, which lists each
        renderer's reason in the order tried */
     fprintf(stderr,
-            "window: Automatic: %s did not start (%s); nothing is left to try on this system\n",
+            "window: Automatic: %s did not start (%s); nothing is left to try on this system "
+            "(%s)\n",
             failed,
             rhi_start_note_reason(failedName) != NULL ? rhi_start_note_reason(failedName)
-                                                      : "the lines above say why");
+                                                      : "the lines above say why",
+            ico_auto_walk_spent_text(&s_walk, spent, sizeof spent));
     return false;
 }
 
@@ -2401,6 +2412,7 @@ int ico_window_open(unsigned int gsH)
        SDL's "auto" minimizing it (Windows, X11) */
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 open_window:
+    s_tryT0 = SDL_GetTicksNS(); /* this try, for the walk's time */
     /* fullscreen from the config is asked for at creation, not
        after: SDL's X11 backend then writes _NET_WM_STATE before the window
        is mapped, which KWin and gamescope honour (borderless at the desktop

@@ -121,6 +121,29 @@ const char *ico_auto_walk_next(IcoAutoWalk *w, const IcoAutoFacts *f, const char
     return NULL;
 }
 
+void ico_auto_walk_spent(IcoAutoWalk *w, uint64_t ns)
+{
+    if (w == NULL) {
+        return;
+    }
+    w->failedTries++;
+    w->spentNs += ns;
+}
+
+const char *ico_auto_walk_spent_text(const IcoAutoWalk *w, char *out, size_t n)
+{
+    if (out == NULL || n == 0) {
+        return out;
+    }
+    if (w == NULL || w->failedTries == 0) {
+        snprintf(out, n, "no try before it");
+    } else {
+        snprintf(out, n, "%u %s that did not start, %.2f s", w->failedTries,
+                 w->failedTries == 1 ? "try" : "tries", (double)w->spentNs / 1e9);
+    }
+    return out;
+}
+
 int ico_auto_refuse_software(int linuxDesktop, int chosen, int final)
 {
     return linuxDesktop && !chosen && !final;
