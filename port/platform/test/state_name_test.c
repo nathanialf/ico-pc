@@ -51,6 +51,12 @@
  *            at its ordinal is never taken).  A build that names such
  *            objects saves the word by the object's ordinal and contents
  *            though its name is held once, and finds it numbered otherwise.
+ *   namesake a function pointer to a changed static of a repeated name
+ *            (ICO_XB_NAMESAKE_RULE): refused without the saving version's
+ *            functions, loaded with them when its namesake is unchanged,
+ *            refused when both changed, when the changed one holds its
+ *            namesake's code, when this build holds one of the name, and
+ *            for a return address inside it.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -2154,6 +2160,145 @@ static void test_xlate(void)
     ico_xb_verdict_free(&v);
     printf("state_name: a rules 2 record of %zu functions through its legacy table\n", nu);
     free(sec);
+    pg_free(&a);
+    pg_free(&b);
+}
+
+/* --- a changed function of a repeated name held by its start -------------------- */
+
+/* g_sel number `ord` at off in g: mov x0, #imm; ret */
+static void ns_put(Pg *g, uint64_t off, unsigned imm)
+{
+    put32le(g->mem + off, 0xD2800000u | (uint32_t)imm << 5);
+    put32le(g->mem + off + 4, 0xD65F03C0u);
+}
+
+/* rows: every unit of g's table, (offset, the hash, the hash), sorted (a
+   legacy table's hashes under the current rules) */
+static size_t ns_rows(const Pg *g, uint64_t *rows, size_t max)
+{
+    size_t i, n = 0;
+
+    for (i = 0; i < g->tab->n_unit && n < max; i++, n++) {
+        rows[3 * n] = g->tab->unit[i].start - g->lo;
+        rows[3 * n + 1] = rows[3 * n + 2] =
+            ico_symtab_unit_hash_rules(g->tab, &g->tab->unit[i], ICO_CODE_HASH_RULES);
+    }
+    qsort(rows, n, 3 * sizeof *rows, xt_cmp);
+    return n;
+}
+
+static int ns_check(const void *sec, size_t n, const Pg *b, const Pg *a, const uint64_t *rows,
+                    size_t nrow, IcoXbVerdict *v)
+{
+    IcoXbNow now;
+
+    memset(&now, 0, sizeof now);
+    now.tab = b->tab;
+    pg_image(b, &now.image);
+    now.game_lo[1] = b->lo + b->bss;
+    now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
+    now.old_game_lo[1] = a->lo + a->bss;
+    now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
+    now.old_image_lo = a->lo;
+    now.android = 1;
+    if (rows != NULL) {
+        now.old_tab = a->tab;
+        now.old_hash = rows;
+        now.n_old_hash = nrow;
+    }
+    return ico_xb_check(sec, n, &now, v);
+}
+
+/* ICO_XB_NAMESAKE_RULE: the state holds a function pointer to the first of
+   two statics "g_sel" in its arena (a menu table's entry), and B changed
+   that one's code (issue: the Way Test's group_select, v0.12.6 -> v0.12.7).
+   Without the saving version's functions it is refused, asking for them;
+   with them it loads and the word names B's first g_sel, since the second
+   is unchanged at its ordinal.  Refused still: both changed, B's first
+   holding A's second's code (which is which cannot be told), B holding one
+   g_sel, and a return address inside the changed one. */
+static void test_namesake(void)
+{
+    static const char ea[] = "0000000000002000 t g_sel\n"
+                             "0000000000002100 t g_sel\n"
+                             "0000000000002200 T f_after\n";
+    static const char eb[] = "0000000000002040 t g_sel\n"
+                             "0000000000002140 t g_sel\n"
+                             "0000000000002240 T f_after\n";
+    static const char eb1[] = "0000000000002040 t g_sel\n"
+                              "0000000000002240 T f_after\n";
+    static const char *const kCase[] = {"B's second changed too",
+                                        "B's first holds A's second's code", "B holds one g_sel"};
+    Pg a, b;
+    IcoXbStats st;
+    IcoXbVerdict v;
+    uint64_t arena[1], regs[1], rows[3 * 32];
+    size_t n = 0, n2 = 0, nrow;
+    void *sec, *sec2;
+    int k, i;
+
+    s_pg_extra = ea;
+    k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+    s_pg_extra = eb;
+    if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
+        s_pg_extra = NULL;
+        pg_free(&a);
+        pg_free(&b);
+        return;
+    }
+    s_pg_extra = NULL;
+    ns_put(&a, 0x2000, 1);
+    ns_put(&a, 0x2100, 2);
+    ns_put(&a, 0x2200, 9);
+    ns_put(&b, 0x2040, 3); /* changed */
+    ns_put(&b, 0x2140, 2);
+    ns_put(&b, 0x2240, 9);
+    arena[0] = a.lo + 0x2000; /* the first g_sel's start: a function pointer */
+    sec = pg_save(&a, NULL, 0, NULL, 0, arena, 1, &n, &st);
+    regs[0] = a.lo + 0x2004; /* a return address inside it */
+    sec2 = pg_save(&a, regs, 1, NULL, 0, arena, 1, &n2, &st);
+    nrow = ns_rows(&a, rows, 32);
+    CHECK(sec != NULL && sec2 != NULL, "A's records");
+    if (sec != NULL && sec2 != NULL) {
+        k = ns_check(sec, n, &b, &a, NULL, 0, &v);
+        CHECK(k == ICO_XB_CODE && v.want_namesakes && strstr(v.why, "g_sel changed") != NULL,
+              "without A's functions: refused, asking for them: %d %d %s", k, v.want_namesakes,
+              v.why);
+        ico_xb_verdict_free(&v);
+        k = ns_check(sec, n, &b, &a, rows, nrow, &v);
+        CHECK(k == ICO_XB_OK && v.namesakes == 1 && strstr(v.namesake_txt, "g_sel") != NULL,
+              "with them: loads, one told apart (%u, %s): %s", v.namesakes, v.namesake_txt, v.why);
+        if (k == ICO_XB_OK) {
+            CHECK(pg_xlate(&v, arena[0], 0) == b.lo + 0x2040,
+                  "the pointer names B's first g_sel: +0x%llx",
+                  (unsigned long long)(pg_xlate(&v, arena[0], 0) - b.lo));
+        }
+        ico_xb_verdict_free(&v);
+        k = ns_check(sec2, n2, &b, &a, rows, nrow, &v);
+        CHECK(k == ICO_XB_CODE && strstr(v.why, "g_sel changed") != NULL,
+              "a return address inside the changed g_sel: refused: %d %s", k, v.why);
+        ico_xb_verdict_free(&v);
+    }
+    for (i = 0; i < 3 && sec != NULL; i++) {
+        pg_free(&b);
+        s_pg_extra = i == 2 ? eb1 : eb;
+        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            break;
+        }
+        ns_put(&b, 0x2040, i == 1 ? 2 : 3);
+        ns_put(&b, 0x2140, i == 0 ? 4 : 2);
+        ns_put(&b, 0x2240, 9);
+        k = ns_check(sec, n, &b, &a, rows, nrow, &v);
+        CHECK(k == ICO_XB_CODE && v.namesakes == 0 && strstr(v.why, "g_sel changed") != NULL,
+              "%s: refused: %d %s", kCase[i], k, v.why);
+        ico_xb_verdict_free(&v);
+    }
+    printf("state_name: a changed function of a repeated name held by its start\n");
+    free(sec);
+    free(sec2);
     pg_free(&a);
     pg_free(&b);
 }
@@ -4449,6 +4594,7 @@ int main(void)
     test_pages_plain();
     test_legacy();
     test_xlate();
+    test_namesake();
     test_window_page();
     test_page_split();
     test_page_place();

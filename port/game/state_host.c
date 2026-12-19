@@ -2705,6 +2705,86 @@ static void xb_log_extra(const IcoXbVerdict *v)
                 "thread may sit in, and its saved bytes show none can; the first, %s\n",
                 v->not_held, v->not_held_txt);
     }
+    if (v->namesakes > 0) {
+        fprintf(stderr,
+                "state: %u functions that differ here, of a name another function shares, are "
+                "held by their start alone (a function pointer: it calls the new code from its "
+                "start) and told apart from their namesakes by those namesakes' unchanged code; "
+                "the first, %s\n",
+                v->namesakes, v->namesake_txt);
+    }
+}
+
+static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow *now,
+                           IcoXbVerdict *v);
+
+/* ICO_XB_NAMESAKE_RULE (state_xbuild.h): a check that refused a changed
+   function of a repeated name it holds by its start alone, the saving
+   version's functions not given, checked again with them (its legacy table,
+   lt when already read, else read here; the state's ranges rg place its
+   symbols).  The verdict's kind. */
+static int xb_check_namesakes(const char *path, const char *commit, const StateRanges *rg,
+                              const void *sec, size_t n, IcoXbNow *now, IcoLegacyTable *lt,
+                              IcoXbVerdict *v)
+{
+    IcoLegacyTable *own = NULL;
+    IcoSymTab *ot = NULL;
+    IcoSymTabEnv env;
+    char name[64], why[200];
+    int k = v->kind;
+    const double t0 = ico_thread_now_ms();
+
+    why[0] = '\0';
+    if (lt == NULL) {
+        if (ico_legacy_find(legacy_read, NULL, ico_state_platform_tag(), commit, name,
+                            sizeof name) != 1) {
+            snprintf(why, sizeof why, "no legacy table for its version is packaged here");
+        } else {
+            own = ico_legacy_load(legacy_read, NULL, name, why, sizeof why);
+            lt = own;
+        }
+    }
+    if (lt != NULL && lt->hash_rules != ICO_CODE_HASH_RULES) {
+        snprintf(why, sizeof why,
+                 "its legacy table %s holds code hashes of rules %d, this build's are %d", lt->name,
+                 lt->hash_rules, ICO_CODE_HASH_RULES);
+    } else if (lt != NULL) {
+        memset(&env, 0, sizeof env);
+        env.image_lo = rg->image_lo;
+        env.image_hi = rg->image_hi;
+        env.text_lo = rg->text_lo;
+        env.text_hi = rg->text_hi;
+        env.game_lo[ICO_GAME_DATA] = rg->gdata_lo;
+        env.game_hi[ICO_GAME_DATA] = rg->gdata_hi;
+        env.game_lo[ICO_GAME_BSS] = rg->gbss_lo;
+        env.game_hi[ICO_GAME_BSS] = rg->gbss_hi;
+        env.arch = ICO_CODE_A64;
+        ot = ico_legacy_symtab(lt, &env, why, sizeof why);
+    }
+    if (ot == NULL) {
+        fprintf(stderr,
+                "state: a changed function of a name another function shares is held by its start "
+                "alone, and its namesakes cannot be read to tell it apart (%s): refused\n",
+                why);
+        ico_legacy_free(own);
+        return k;
+    }
+    now->old_tab = ot;
+    now->old_hash = lt->hash;
+    now->n_old_hash = lt->n_hash;
+    ico_xb_verdict_free(v);
+    k = xb_check_fibers(path, sec, n, now, v);
+    fprintf(stderr,
+            "state: the saving version's functions read from its legacy table %s in %.1f ms to "
+            "tell a changed function of a name another function shares from its namesakes: %u "
+            "told apart\n",
+            lt->name, ico_thread_now_ms() - t0, v->namesakes);
+    now->old_tab = NULL;
+    now->old_hash = NULL;
+    now->n_old_hash = 0;
+    ico_symtab_free(ot);
+    ico_legacy_free(own);
+    return k;
 }
 
 /* ico_xb_check, and again with the fibers' saved bytes when the check
@@ -2888,6 +2968,9 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
 
         if (lr == 0) {
             k = xb_check_fibers(path, sec3, n3, &now, v);
+            if (k != ICO_XB_OK && v->want_namesakes) {
+                k = xb_check_namesakes(path, commit, rg, sec3, n3, &now, NULL, v);
+            }
             xb_log_extra(v);
             free(sec3);
             copy_free(&c);
@@ -2958,6 +3041,10 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
             xb_old_locals(commit, &now);
         }
         k = xb_check_fibers(path, c.p[SEC_SYMS], (size_t)c.n[SEC_SYMS], &now, v);
+        if (k != ICO_XB_OK && v->want_namesakes) {
+            k = xb_check_namesakes(path, commit, rg, c.p[SEC_SYMS], (size_t)c.n[SEC_SYMS], &now, lt,
+                                   v);
+        }
         xb_log_extra(v);
         if (v->xlated == 1) {
             fprintf(stderr,

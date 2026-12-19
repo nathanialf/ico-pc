@@ -48,7 +48,11 @@ changed, the object gone (its window's bytes still there), two of its key with i
 an object the symbol file gives no size at its ordinal (never taken, as the loader's exact),
 it fails naming the object; rohold_rows on a build whose symbol file names the table records
 the word made into it with the object as its window, grown into the constant when unnamed;
-locals.z's rows and local_at; android_syms_lines' private objects from a small map. The files are written
+locals.z's rows and local_at; android_syms_lines' private objects from a small map. A function
+pointer (namesake_cases): a changed static of a repeated name whose start the data holds by a
+relocation fails while the new tree's state_xbuild.h lacks ICO_XB_NAMESAKE_RULE and passes with
+it when its namesake is unchanged; both changed fail; recorded passes; nothing holding it, no
+start line; start_verdict's table of the load's rule. The files are written
 under $TMPDIR."""
 import gzip
 import os
@@ -89,10 +93,17 @@ POOL = 0x3d00
 STR = 0x3e00  # merged strings (library's text), in .rodata after the pool
 
 
-def library(patch=False, change=None, kro=0x11, pool=(0x21, 0x22, 0x23, 0x24), text=b""):
+HOLD = 0x3f00  # the data word a relocation fills with a function's start (library's hold)
+RELA = 0x3f20  # its R_AARCH64_RELATIVE entry; the section headers at SHDR
+SHDR = 0x3f80
+
+
+def library(patch=False, change=None, kro=0x11, pool=(0x21, 0x22, 0x23, 0x24), text=b"", hold=None):
     """the ELF bytes; gYield's ADRP x9 at page offset 0xff8 and the load through it 8 bytes
     later (lld's erratum sequence), patched into a B to a stub when patch; kRo's bytes kro,
-    the pool's pieces' bytes pool in their order, text at STR"""
+    the pool's pieces' bytes pool in their order, text at STR; change one (name or "name#N",
+    word index, word) or a list of them; hold: a function's address the data word at HOLD
+    holds by a relative relocation (a menu table's entry: section headers with one SHT_RELA)"""
     img = bytearray(TEXT_HI)
     img[RO:RO + 16] = bytes([kro]) * 16
     img[STR:STR + len(text)] = text
@@ -129,14 +140,20 @@ def library(patch=False, change=None, kro=0x11, pool=(0x21, 0x22, 0x23, 0x24), t
         if patch and name == "gYield":
             ws[4] = b_to(at + 16, STUB)
             struct.pack_into("<II", img, STUB, 0xF9422529, b_to(STUB + 4, at + 20))
-        if change and change[0] in (name, "%s#%d" % (name, i - 5)):
-            ws[change[1]] = change[2]
+        for ch in ([change] if change and isinstance(change[0], str) else change or []):
+            if ch[0] in (name, "%s#%d" % (name, i - 5)):
+                ws[ch[1]] = ch[2]
         for k, w in enumerate(ws):
             struct.pack_into("<I", img, at + 4 * k, w)
     # the ELF header and one LOAD segment over the whole file
     struct.pack_into("<4sBBBBB7xHHIQQQIHHHHHH", img, 0, b"\x7fELF", 2, 1, 1, 0, 0, 3, 183, 1, 0x1000,
                      64, 0, 0, 64, 56, 1, 64, 0, 0)
     struct.pack_into("<IIQQQQQQ", img, 64, 1, 5, 0, 0, 0, TEXT_HI, TEXT_HI, 0x1000)
+    if hold is not None:
+        struct.pack_into("<QQq", img, RELA, HOLD, 1027, hold)
+        struct.pack_into("<IIQQQQIIQQ", img, SHDR + 64, 0, 4, 2, RELA, RELA, 24, 0, 0, 8, 24)
+        struct.pack_into("<Q", img, 0x28, SHDR)
+        struct.pack_into("<HHH", img, 0x3A, 64, 2, 0)
     return bytes(img)
 
 
@@ -521,6 +538,63 @@ def local_cases(tmp, root):
     return bad
 
 
+NAMESAKE_H = "#define ICO_XB_NAMESAKE_RULE 1\n"
+
+
+def namesake_cases(tmp, root, files):
+    """the load's verdict on a function pointer (gate_starts): gRep#0's start held in the data
+    by a relocation (a menu table's entry, the v0.12.6 Way Test's group_select), gRep#0
+    changed with its file (so its frames are explained): the gate fails while the new tree's
+    state_xbuild.h lacks ICO_XB_NAMESAKE_RULE (the load refuses such a state: rc3's), passes
+    with it (gRep#1 unchanged tells them apart), fails with it when both changed, passes
+    recorded; gRep#0 changed and its start held nowhere: no start line"""
+    bad = []
+    cam = [files["camera-root.c"]]
+    one = library(change=("gRep#0", 3, 0xF9400820), hold=0x3000)
+    both = library(change=[("gRep#0", 3, 0xF9400820), ("gRep#1", 3, 0xF9400920)], hold=0x3000)
+    table(root, library(hold=0x3000))
+    tree(os.path.join(tmp, "new"))
+    rc, out = gate(tmp, root, one, cam)
+    if (rc == 0 or "FAIL v9.9.9-android's states holding the start of gRep#0 (held by construction in "
+            "the data at 0x3f00)" not in out or "the namesake rule off" not in out):
+        bad.append("a held changed namesake, the load without the rule: exit %d: %s" % (rc, out))
+    rc, out = gate(tmp, root, library(hold=0x3000), cam)
+    if rc != 0 or "start of a changed function" in out or "3 same" not in out:
+        bad.append("held namesakes unchanged: exit %d: %s" % (rc, out))
+    tree(os.path.join(tmp, "new"), more=[("port/platform/state_xbuild.h", NAMESAKE_H)])
+    rc, out = gate(tmp, root, one, cam)
+    if (rc != 0 or "translated (its namesakes unchanged at their own numbers): gRep#0" not in out or
+            "1 told apart" not in out or "the namesake rule on" not in out):
+        bad.append("a held changed namesake, the rule on: exit %d: %s" % (rc, out))
+    rc, out = gate(tmp, root, both, cam)
+    if rc == 0 or "holding the start of gRep#0" not in out or "holding the start of gRep#1" not in out:
+        bad.append("both namesakes changed, the rule on: exit %d: %s" % (rc, out))
+    tree(os.path.join(tmp, "new"))
+    new = [h for h in state_legacy_table.unit_hashes(syms(), [l for l in syms().splitlines()
+                                                               if l.startswith("section ")], one, 3)
+           if h[0] == 0x3000][0][2]
+    write(os.path.join(root, "code_changes.txt"), "changed v9.9.9-android gRep#0 %016x\n" % new)
+    rc, out = gate(tmp, root, one, cam)
+    if rc != 0 or "refused, recorded in code_changes.txt: gRep#0" not in out:
+        bad.append("a held changed namesake, recorded: exit %d: %s" % (rc, out))
+    os.remove(os.path.join(root, "code_changes.txt"))
+    table(root, library())
+    rc, out = gate(tmp, root, library(change=("gRep#0", 3, 0xF9400820)), cam)
+    if rc != 0 or "start of gRep" in out:
+        bad.append("a changed namesake nothing points at: exit %d: %s" % (rc, out))
+    # the load's predicate itself
+    sv = state_legacy_table.start_verdict
+    cases = [(([1, 2], [1, 2], 0, True), "same"), (([1], [5], 0, False), "unique"),
+             (([1, 2], [5, 2], 0, True), "told apart"), (([1, 2], [5, 2], 0, False), "refused"),
+             (([1, 2], [5, 6], 0, True), "refused"), (([1, 2], [2, 2], 0, True), "refused"),
+             (([1, 2, 2], [5, 2, 2], 0, True), "refused"), (([1, 2], [5], 0, True), "refused"),
+             (([1, 2], [1], 1, True), "missing"), (([1], [5, 1], 0, True), "refused")]
+    for args, want in cases:
+        if sv(*args) != want:
+            bad.append("start_verdict%r: %s, want %s" % (args, sv(*args), want))
+    return bad
+
+
 def dead_paths_cases():
     """dead_at_make, main's conservative rules (straight-line from the making word, held at any
     conditional branch, at a branch out of the unit and with the value in x0 to x7 or x19 to x30)
@@ -661,6 +735,9 @@ def main():
         rc, out = gate(tmp, root, patched)
         if rc != 0 or "0 differ" not in out:
             bad.append("the new library with an erratum patch site: exit %d: %s" % (rc, out))
+        bad += namesake_cases(tmp, root, files)
+        table(root, rel)
+        tree(os.path.join(tmp, "new"))
         bad += carry_cases(tmp, root, rel)
         bad += rohold_cases(tmp, root)
         table(root, rel)

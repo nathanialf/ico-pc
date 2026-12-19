@@ -713,6 +713,16 @@ def frame_holders(units, so, loads, indirect=True):
     return seen
 
 
+def relative_holders(so):
+    """{target: [the data addresses holding it]} by the library's dynamic relocations (rela_pairs):
+    a pointer the library's data holds from its start (a table's function pointer), held by every
+    state that saves that data"""
+    out = {}
+    for off, t in rela_pairs(so):
+        out.setdefault(t, []).append(off)
+    return out
+
+
 def relative_targets(so):
     """the addresses the library's data holds once loaded, by its dynamic relocations (.rela.dyn,
     .rela.plt): a relative one's addend, an absolute or GOT one's symbol value plus addend
@@ -830,6 +840,7 @@ def port_positions(units, so, loads, game):
     frame = (seen & chain) | {a for a, _, nm in units if nm in game}
     PORT_REACH["frame"] = [(by_start[a], refs.get(a, set())) for a in frame]
     PORT_REACH["frame_starts"] = sorted(frame)
+    PORT_REACH["taken_starts"] = set(taken)
     return ({by_start[a] for a in seen & chain if by_start[a] not in game and
              not by_start[a].startswith(("__AArch64", "__CortexA53843419_"))},
             {by_start[a] for a in taken})
@@ -893,6 +904,128 @@ def after_call_units(units, so, loads, taken):
         if w & 0xFC000000 == 0x94000000 or w & 0xFFFFFC1F == 0xD63F0000:
             out.add(nm)
     return out
+
+
+NAMESAKE_RULE = "#define ICO_XB_NAMESAKE_RULE"  # port/platform/state_xbuild.h: the load has the rule
+NAMESAKE_MAX = 16  # port/platform/state_xbuild.c namesake_told: the namesakes it compares at most
+
+
+def start_verdict(olds, nows, j, rule):
+    """the load's verdict on a word at the start of the release's function number j of a name
+    (state_xbuild.c ico_xb_check's units, ICO_XB_NAMESAKE_RULE), olds and nows that name's units in
+    address order, each its hash under the current rules (None: not known): "same" (its code is the
+    release's: translated), "unique" (changed, the name held once in both: translated by it),
+    "told apart" (changed, a repeated name, every namesake unchanged at its own ordinal, their code
+    distinct from each other and from the changed one: translated), "missing" (no unit of that
+    ordinal here: refused), "refused" (changed and not told apart); rule False: the load without
+    the namesake rule (a changed function of a repeated name refused)"""
+    if j >= len(nows):
+        return "missing"
+    oh, nh = olds[j], nows[j]
+    if oh is not None and nh == oh:
+        return "same"
+    if len(olds) == 1 and len(nows) == 1:
+        return "unique"
+    if not rule or len(olds) < 2 or len(olds) != len(nows) or len(olds) > NAMESAKE_MAX:
+        return "refused"
+    seen = set()
+    for k in range(len(olds)):
+        if k == j:
+            continue
+        h = olds[k]
+        if h is None or nows[k] != h or nh == h or h in seen:
+            return "refused"
+        seen.add(h)
+    return "told apart"
+
+
+def data_name_at(syms_text):
+    """a lookup (address -> "symbol+0xoff" or None) over the symbol file's sized data symbols"""
+    rows = []
+    for line in syms_text.splitlines():
+        t = line.split()
+        if len(t) in (4, 5) and t[0] not in ("section", "local", "held", "pool", "was") and \
+                len(t[2]) == 1 and t[2] in "DdBbRrVvSsGg":
+            rows.append((int(t[0], 16), int(t[1], 16), t[3]))
+    rows.sort()
+    starts = [r[0] for r in rows]
+
+    def at(x):
+        i = bisect.bisect_right(starts, x) - 1
+        if i >= 0 and rows[i][0] <= x < rows[i][0] + max(rows[i][1], 1):
+            return "%s+0x%x" % (rows[i][2], x - rows[i][0])
+        return None
+    return at
+
+
+def gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule):
+    """the load's verdict on a word at the start of each of the release's functions whose address
+    this build's code or data takes (port_positions' taken: a function pointer a state can hold),
+    when its code differs here (start_verdict): each refused fails unless code_changes.txt records
+    it ('changed <table> <name or name#N> <hash>'). Lists every one that differs with where its
+    start is held: in the library's data from its start (a relative relocation: every state holds
+    it, "by construction"), else taken by the code (the states that stored it). Returns the failing
+    keys."""
+    taken = PORT_REACH.get("taken_starts", set())
+    by_start = {a: nm for a, _, nm in units}
+    names = {by_start[a] for a in taken if a in by_start}
+    old_by_name, now_by_name = {}, {}
+    for st, _, nm in old_units:
+        if nm in names:
+            old_by_name.setdefault(nm, []).append(st)
+    for st, _, nm in units:
+        if nm in names:
+            now_by_name.setdefault(nm, []).append(st)
+    now_h = {st: h for st, _, h in unit_hashes(syms, sec_lines, so, HASH_RULES, set(old_by_name))}
+    holders = relative_holders(so)
+    where = data_name_at(syms)
+    counts, bad, rows = {}, [], []
+    for nm in sorted(old_by_name):
+        olds = [old_hash.get(st) for st in old_by_name[nm]]
+        nows_st = now_by_name.get(nm, [])
+        nows = [now_h.get(st) for st in nows_st]
+        for j in range(len(olds)):
+            v = start_verdict(olds, nows, j, rule)
+            counts[v] = counts.get(v, 0) + 1
+            if v == "same":
+                continue
+            key = nm if len(olds) == 1 and len(nows) <= 1 else "%s#%d" % (nm, j)
+            st = nows_st[j] if j < len(nows_st) else None
+            held = holders.get(st, []) if st is not None else []
+            if held:
+                hw = "held by construction in the data at %s" % ", ".join(
+                    where(x) or "0x%x" % x for x in held[:4]) + (" and %d more" % (len(held) - 4)
+                                                                  if len(held) > 4 else "")
+            elif st is not None and st in taken:
+                hw = "its address taken by the code (held by the states that stored it)"
+            else:
+                hw = "its address taken by a namesake's code or data (the name is)"
+            ok = v in ("unique", "told apart")
+            recd = not ok and st is not None and rec.get(key) == now_h.get(st)
+            rows.append((key, v, hw, ok, recd))
+            if not ok and not recd:
+                bad.append(key)
+    print("state_legacy_table: gate against %s: %d game and port functions whose address the code or data "
+          "takes, by a word at their start (a function pointer): %s; the namesake rule %s" %
+          (name, sum(counts.values()), ", ".join("%d %s" % (counts[k], k) for k in sorted(counts)),
+           "on (%s)" % NAMESAKE_RULE.split()[1] if rule else "off: this tree's state_xbuild.h has no " +
+           NAMESAKE_RULE.split()[1]))
+    for key, v, hw, ok, recd in rows:
+        if ok:
+            print("state_legacy_table: gate:   start of a changed function, %s: translated (%s): %s" %
+                  (hw, "its name held once in both" if v == "unique" else
+                   "its namesakes unchanged at their own numbers", key))
+        elif recd:
+            print("state_legacy_table: gate:   start of a changed function, %s: refused, recorded in %s: %s" %
+                  (hw, CHANGES, key))
+        else:
+            print("state_legacy_table: gate: FAIL %s's states holding the start of %s (%s) take their checkpoint: "
+                  "it %s, and the load cannot tell which function it is (%s); if on purpose, record "
+                  "'changed %s %s <hash>' in port/state_legacy/%s, knowing every such state then takes its "
+                  "checkpoint" % (name, key, hw, "is gone here" if v == "missing" else "changed",
+                                  "no function of that number here" if v == "missing" else
+                                  "a repeated name, its namesakes not all unchanged", name, key, CHANGES))
+    return bad
 
 
 NOT_POSITIONS = "not_positions.txt"  # port/state_legacy: port functions no state saves inside
@@ -1441,8 +1574,12 @@ def gate(a):
               "rebuilt). Only when the game code changed on purpose (a compiler or flag change), add a line "
               "'changed %s <function> <hash>' for each to port/state_legacy/%s, knowing those states then "
               "take the checkpoint path." % (name, name, CHANGES))
+    new_root = a.new_tree if a.new_tree is not None else (a.git if a.git is not None else ROOT)
+    h = os.path.join(new_root, "port", "platform", "state_xbuild.h")
+    rule = os.path.isfile(h) and NAMESAKE_RULE in open(h, errors="replace").read()
+    start_bad = gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule)
     more = gate_carry(a, root, name, commit, old_syms, syms, so)
-    if bad or port_bad or more:
+    if bad or port_bad or start_bad or more:
         sys.exit(1)
 
 
