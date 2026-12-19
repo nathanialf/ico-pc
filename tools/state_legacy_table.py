@@ -72,6 +72,13 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       other data, c the code; build --map writes it for a new table): the gate's function
       pointers (gate_starts), checked to be that release's by its symbol file.
 
+  state_legacy_table.py objcheck OBJ... [--positions LOG] [--against NAME]
+      A package author's check before a merge (README.md "Before a merge"): the functions of
+      Android object files hashed against the release table's by name (an object's unrelocated
+      fields are zero, which the hash masks alike), the data objects' sizes against the
+      release's; exit 1 on a differing function in the gate's port functions list (the line
+      'the port functions judged' of a package log LOG) or a resized held data object.
+
   state_legacy_table.py gate --so LIB --syms SYMS.gz --map MAP (--git WT | --changed FILE)
                              [--against NAME] [--root port/state_legacy]
                              [--old-tree DIR] [--new-tree DIR]
@@ -1662,6 +1669,8 @@ def gate(a):
     print("state_legacy_table: gate against %s: %d port functions a paused game thread can sit in, %d "
           "differ (%d recorded in %s, %d unrecorded)" %
           (name, len(port_want), len(port_differ), len(port_noted), CHANGES, len(port_bad)))
+    print("state_legacy_table: gate:   the port functions judged (objcheck --positions takes this line): %s" %
+          " ".join(sorted(port_want)))
     for nm in port_noted:
         print("state_legacy_table: gate:   recorded in %s: the port's %s" % (CHANGES, nm))
     for nm in port_bad:
@@ -2550,6 +2559,86 @@ def gate_rohold(root, name, syms, so, new_root, fails):
     return len(rows)
 
 
+def elf_symbols(path):
+    """an ELF64 little-endian relocatable's (an object file's) defined functions and data objects:
+    [(kind "f" or "d", name, size, the function's bytes or None)]"""
+    b = open(path, "rb").read()
+    if b[:4] != b"\x7fELF" or b[4] != 2 or b[5] != 1:
+        sys.exit("state_legacy_table: objcheck: %s is not a 64-bit little-endian ELF file" % path)
+    shoff, = struct.unpack_from("<Q", b, 0x28)
+    shentsize, shnum = struct.unpack_from("<HH", b, 0x3A)
+    secs = [struct.unpack_from("<IIQQQQIIQQ", b, shoff + i * shentsize) for i in range(shnum)]
+    out = []
+    for st in secs:
+        if st[1] != 2:  # SHT_SYMTAB
+            continue
+        strs = secs[st[6]]
+        for k in range(st[5] // 24):
+            nm, info, _, shndx, value, size = struct.unpack_from("<IBBHQQ", b, st[4] + 24 * k)
+            kind = {1: "d", 2: "f"}.get(info & 15)
+            if kind is None or shndx == 0 or shndx >= 0xFF00 or size == 0:
+                continue
+            o = strs[4] + nm
+            name = b[o:b.index(b"\0", o)].decode()
+            sec = secs[shndx]
+            code = b[sec[4] + value:sec[4] + value + size] if kind == "f" and sec[1] != 8 else None
+            out.append((kind, name, size, code))
+    return out
+
+
+def objcheck(a):
+    """the gate's port functions and named data, judged from object files alone (a package
+    author's check before a merge, README.md "Before a merge"): every function of the objects
+    hashed under the current rules (an object's unrelocated calls, pages and page offsets are
+    zero, which the hash masks to the same words as the linked library's) against the release
+    table's hash of that name, and every data object's size against the release's"""
+    root = a.root
+    name = a.against or newest_release(root)
+    d = os.path.join(root, name)
+    syms = gzip.decompress(read_syms(d)).decode()
+    hz = inflate(open(os.path.join(d, "hashes.z"), "rb").read())
+    old_hash = {off: h for off, _, h in struct.iter_unpack("<IQQ", hz)}
+    sec_lines = [l for l in syms.splitlines() if l.startswith("section ")]
+    lo, hi = code_range(sec_lines)
+    count, start = {}, {}
+    for st, _, nm in unit_starts(syms, lo, hi):
+        count[nm] = count.get(nm, 0) + 1
+        start[nm] = st
+    rows, _ = data_rows(syms)
+    held = {l.split()[1] for l in syms.splitlines() if l.startswith("held ")}
+    pos = set()
+    if a.positions:
+        for line in open(a.positions, errors="replace"):
+            if "the port functions judged" in line:
+                pos = set(line.split(": ", 2)[-1].split())
+    fails = 0
+    for path in a.obj:
+        for kind, nm, size, code in elf_symbols(path):
+            if kind == "f":
+                if code is None or count.get(nm) != 1 or start[nm] not in old_hash:
+                    continue
+                h = code_hash_a64.code_hash(code, 0, HASH_RULES, None)
+                if h == old_hash[start[nm]]:
+                    continue
+                bad = nm in pos
+                fails += bad
+                print("state_legacy_table: objcheck: %s%s: %s's code differs from %s's (%016x, %016x)%s" % (
+                    "FAIL " if bad else "", os.path.basename(path), nm, name, h, old_hash[start[nm]],
+                    ": a paused game thread can sit in it" if bad else ""))
+            else:
+                r = rows.get(nm)
+                if r is None or r[2] == size:
+                    continue
+                bad = nm in held
+                fails += bad
+                print("state_legacy_table: objcheck: %s%s: %s is %d bytes, %s's %d%s" % (
+                    "FAIL " if bad else "", os.path.basename(path), nm, size, name, r[2],
+                    ": its states hold it by construction" if bad else ""))
+    print("state_legacy_table: objcheck against %s: %d failures%s" % (
+        name, fails, "" if pos else " (no --positions: a function that differs is not judged)"))
+    sys.exit(1 if fails else 0)
+
+
 def taken(a):
     """adds taken.z to an existing table from its release's own library (the package's staged
     dist/stage/android: the unstripped libmain.so, libmain.syms.gz and ico_pc.map), checked to be
@@ -2630,11 +2719,16 @@ def main():
     t.add_argument("--map", required=True, help="its release's link map")
     t.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     t.add_argument("--root-tree", default=ROOT, help="the source tree the map's game objects are named from")
+    o = sub.add_parser("objcheck")
+    o.add_argument("obj", nargs="+", help="object files built for Android (arm64) with the package's flags")
+    o.add_argument("--positions", help="a package log holding the gate's 'the port functions judged' line")
+    o.add_argument("--against", help="the table to compare with (default: the newest release's)")
+    o.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     a = ap.parse_args()
     if not hasattr(a, "old_tree"):
         a.old_tree = None
     {"build": build, "check": check, "apkcheck": apkcheck, "gate": gate, "was": was, "held": held,
-     "taken": taken}[a.cmd](a)
+     "taken": taken, "objcheck": objcheck}[a.cmd](a)
 
 
 if __name__ == "__main__":

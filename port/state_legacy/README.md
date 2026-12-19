@@ -180,6 +180,43 @@ with no source change (a compiler or flag change) goes in `code_changes.txt`
 as `changed <table> <function> <hash>`, as `layout.txt` records a layout
 change made on purpose, knowing those states then take the checkpoint path.
 
+## Before a merge: the objects alone
+
+The merge checks build and test on Linux only and never run this gate, so a
+change that breaks it is found at the next Android package. v0.12.7-rc4 failed
+there on `port/fmv/movie.c`: the movie's new timing grew `mv` (held by
+construction) and changed `movie_init` and `movie_proc` (a game thread can be
+paused in both). A package author who touches `port/` or `ico2/` code that a
+game thread runs can check the change before the merge from the Android
+object files of the changed sources alone:
+
+```
+python3 -I tools/state_legacy_table.py objcheck <file.c.o>... \
+    [--positions <the last Android package log>] [--against <table>]
+```
+
+The objects come from the package's own build (`android/app/.cxx/*/*/arm64-v8a`
+after `./gradlew externalNativeBuildRelease` in the worktree, or the CMake
+Android preset's build dir): the same compiler and flags as the library, each
+function in its own section. An object's calls, pages and page offsets are
+unrelocated zeros, which the code hash masks to the same words as the linked
+library's, so an unchanged function hashes as the release's. `objcheck`
+prints every function of the objects whose code differs from the release
+table's and every data object whose size differs. It fails on a function in
+the gate's list of port functions a paused game thread can sit in (the
+package log's line `the port functions judged (objcheck --positions takes
+this line)`, given by `--positions`) and on a size change of data the
+release's states hold by construction (its symbol file's `held` lines).
+A game function that differs is the gate's to judge (its source changed, or
+not). It does not replace the gate: the read-only windows, the blocks and the
+function pointers need the linked library.
+
+How to keep a pause function's code: add new state in a separate static, not
+in a held struct, and new work inside the functions it already called (a
+call's target is masked, so a call to a new function in place of an old one
+with the same arguments keeps the caller's code: `movie.c`'s `show_frame`
+for `rd_video_frame`, kept out of line).
+
 ## The gate's other classes
 
 The same gate then fails the package where the load would refuse the newest
