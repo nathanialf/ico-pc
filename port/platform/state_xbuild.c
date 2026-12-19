@@ -3457,6 +3457,78 @@ static int place_cmp(const void *a, const void *b)
     return x->off < y->off ? -1 : x->off > y->off;
 }
 
+/* the saving version's current-rules hash of its unit u (its legacy table's
+   row), or NULL */
+static const uint64_t *old_row(const IcoXbNow *now, const IcoSymUnit *u)
+{
+    return u != NULL && u->start >= now->old_image_lo
+               ? legacy_hash_at(now->old_hash, now->n_old_hash, u->start - now->old_image_lo)
+               : NULL;
+}
+
+/* ICO_XB_NAMESAKE_RULE (state_xbuild.h): whether the record's function of a
+   repeated name (name_hash, nm, its ordinal ord, its start old_start in the
+   saving build), changed here as w, is told apart from its namesakes: 1 yes,
+   0 no, -1 when the saving version's functions were not given
+   (IcoXbNow.old_tab, old_hash).  Every one of them must have its row in the
+   saving version's table; the changed one's own code there must differ from
+   every namesake's there (else which was which is not known), and every
+   other one must keep its code here at its own number, unlike the changed
+   one's code here and unlike each other's. */
+static int namesake_told(const IcoXbNow *now, IcoSymTab *t, uint64_t name_hash, const char *nm,
+                         uint32_t ord, uint64_t old_start, const IcoSymUnit *w)
+{
+    const IcoSymUnit *o;
+    const uint64_t *mine;
+    uint64_t seen[ICO_XB_NAMESAKE_MAX], hw;
+    uint32_t k, q, n_old = 0, n_new = 0;
+
+    if (now->old_tab == NULL || now->old_hash == NULL || now->old_image_lo == 0) {
+        return -1;
+    }
+    while (ico_symtab_unit_named(now->old_tab, name_hash, nm, n_old) != NULL) {
+        n_old++;
+    }
+    while (ico_symtab_unit_named(t, name_hash, nm, n_new) != NULL) {
+        n_new++;
+    }
+    o = ico_symtab_unit_named(now->old_tab, name_hash, nm, ord);
+    if (n_old < 2 || n_old != n_new || n_old > ICO_XB_NAMESAKE_MAX || o == NULL ||
+        o->start != old_start) {
+        return 0;
+    }
+    mine = old_row(now, o);
+    if (mine == NULL) {
+        return 0;
+    }
+    hw = ico_symtab_unit_hash_rules(t, w, ICO_CODE_HASH_RULES);
+    for (k = 0; k < n_old; k++) {
+        const uint64_t *row;
+        const IcoSymUnit *nk;
+
+        if (k == ord) {
+            continue;
+        }
+        row = old_row(now, ico_symtab_unit_named(now->old_tab, name_hash, nm, k));
+        nk = ico_symtab_unit_named(t, name_hash, nm, k);
+        /* a row for it; its code there not the changed one's there; unchanged
+           here at its own number, unlike the changed one here */
+        if (row == NULL || row[2] == mine[2] || nk == NULL ||
+            ico_symtab_unit_hash_rules(t, nk, ICO_CODE_HASH_RULES) != row[2] || hw == row[2]) {
+            return 0;
+        }
+        /* and unlike every other namesake (two of one code are not told
+           apart by it) */
+        for (q = 0; q < k; q++) {
+            if (q != ord && seen[q] == row[2]) {
+                return 0;
+            }
+        }
+        seen[k] = row[2];
+    }
+    return 1;
+}
+
 /* IcoXbVerdict.code_patch for this build's function w compared under
    `rules` */
 static int code_patch_of(const IcoSymTab *t, const IcoSymUnit *w, int rules)
@@ -3837,7 +3909,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         const char *nm = NAME_AT(get32(r + 32));
         const IcoSymUnit *w = ico_symtab_unit_named(t, get64(r + 16), nm, get32(r + 36));
         int strict = (f & (XU_START | XU_POSITION)) != 0;
-        int same = 0;
+        int same = 0, named;
 
         if (w == NULL) {
             if (strict) {
@@ -3852,8 +3924,23 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         } else {
             same = ico_symtab_unit_hash_rules(t, w, (int)get32(sec + H_RULES)) == get64(r + 24);
         }
-        if (!same && ((f & XU_POSITION) != 0 ||
-                      ((f & XU_START) != 0 && !((f & XU_UNIQUE) != 0 && w->unique)))) {
+        /* the name says which function it is: held once in both builds, or
+           told apart from its namesakes (ICO_XB_NAMESAKE_RULE) */
+        named = (f & XU_UNIQUE) != 0 && w->unique;
+        if (!same && !named && (f & XU_START) != 0) {
+            const int ns = namesake_told(now, t, get64(r + 16), nm, get32(r + 36), start, w);
+
+            if (ns > 0) {
+                named = 1;
+                if (v->namesakes++ == 0) {
+                    snprintf(v->namesake_txt, sizeof v->namesake_txt, "%.60s (number %u)", nm,
+                             (unsigned)get32(r + 36) + 1u);
+                }
+            } else if (ns < 0) {
+                v->want_namesakes = 1;
+            }
+        }
+        if (!same && ((f & XU_POSITION) != 0 || ((f & XU_START) != 0 && !named))) {
             char held[256];
             int cold = strstr(nm, ".cold") != NULL;
             uint32_t q;
@@ -3883,8 +3970,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 snprintf(v->held, sizeof v->held, "%.60s: %.190s", nm, held);
             }
         }
-        if (!same && ((f & XU_POSITION) != 0 ||
-                      ((f & XU_START) != 0 && !((f & XU_UNIQUE) != 0 && w->unique)))) {
+        if (!same && ((f & XU_POSITION) != 0 || ((f & XU_START) != 0 && !named))) {
             v->code_patch = code_patch_of(
                 t, w, v->xlated == 1 ? ICO_CODE_HASH_RULES : (int)get32(sec + H_RULES));
             BLOCK(v, ICO_XB_CODE, "the function %s changed%s", nm,

@@ -448,6 +448,16 @@ typedef struct IcoXbNow {
        carry.z: IcoLegacyTable.carry), or NULL: for a page word whose
        producers make two pages here (a record without ICO_XB_CARRIED) */
     const IcoLegacyTable *carry_lt;
+    /* the saving version's own functions, for a changed one of a repeated
+       name whose start alone the state holds (ICO_XB_NAMESAKE_RULE): its
+       legacy table's symbol table placed at its image (old_image_lo) and
+       that table's hashes (n_old_hash triples as in xlate, the third under
+       the current rules), or NULL: such a function is then refused with
+       IcoXbVerdict.want_namesakes set, and the caller gives them and checks
+       again */
+    const IcoSymTab *old_tab;
+    const uint64_t *old_hash;
+    size_t n_old_hash;
     /* the fibers' saved bytes (NULL: not read; a check that needs them says
        so, IcoXbVerdict.want_fibers) */
     const IcoXbFiber *fibers;
@@ -638,6 +648,16 @@ typedef struct IcoXbVerdict {
        and the state's bytes were not given (IcoXbNow.regions and .fibers):
        the caller reads them and checks again (state_held.h) */
     int want_regions;
+    /* a changed function of a repeated name whose start alone the state
+       holds was refused because the saving version's functions were not
+       given (IcoXbNow.old_tab): the caller reads its legacy table and checks
+       again (ICO_XB_NAMESAKE_RULE) */
+    int want_namesakes;
+    /* changed functions of a repeated name whose start alone the state
+       holds, told apart from their namesakes by those namesakes' unchanged
+       code (ICO_XB_NAMESAKE_RULE): their count and the first's name */
+    unsigned namesakes;
+    char namesake_txt[96];
     /* the first changed function that blocks it: where the state holds the
        word that names it ("" none, or the bytes were not read) */
     char held[256];
@@ -697,6 +717,31 @@ typedef struct IcoXbVerdict {
    package gate mirrors the rule (tools/state_legacy_table.py gate) and
    names this define to know the load has it. */
 #define ICO_XB_LOCAL_RULE 1
+
+/* A function pointer (a word at a function's start, XU_START) to a function
+   whose code changed is translated by the function's name: calling the new
+   code from its start is what the game would do with it in this build.  A
+   return address or any word inside it (XU_POSITION) is another matter: a
+   thread would resume in the middle of other instructions, so that still
+   refuses (state_held.h settles only the words no thread can take).  The
+   name must say which function it is.  A name held once in both builds
+   does.  For a repeated name (two statics of one name in two files) the
+   state's record gives the name and its ordinal (address order among the
+   namesakes), which no hash can confirm once the code changed; it is taken
+   when the saving version's functions (its legacy table: IcoXbNow.old_tab,
+   old_hash) hold as many of that name as this build, each with its row
+   there, the changed one's own code there unlike every namesake's there,
+   and every other one unchanged at its own ordinal, their code distinct
+   from each other and from the changed one here: the changed one is then
+   the one left.  Else refused as before (ICO_XB_CODE, "the function X changed").
+   The package gate mirrors the rule (tools/state_legacy_table.py gate: a
+   changed function of a repeated name whose address the code or data
+   takes, not told apart so, fails it unless code_changes.txt records it)
+   and names this define to know the load has it. */
+#define ICO_XB_NAMESAKE_RULE 1
+/* the namesakes the rule compares at most (more: refused); the gate's
+   NAMESAKE_MAX (tools/state_legacy_table.py) */
+#define ICO_XB_NAMESAKE_MAX 16
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
 

@@ -1,0 +1,7 @@
+# Functions whose address the port's code takes but that no save state can hold.
+# One line each: not_held <name or name#N> <why>. The package gate
+# (tools/state_legacy_table.py gate, port/state_legacy/README.md "Function
+# pointers") accepts a refused start named here. The proof must hold for every
+# function of that name, since the ordinal is the saving version's.
+not_held cmpFloat#1 every cmpFloat is a static qsort comparator (port/platform/bench_plan.c, port/render/rd_perf_rank.c, port/render/rd_overlap.c): its address is only passed to qsort and never stored, so no saved memory can hold it
+not_held state_done#0 every state_done (port/platform/window_remote.c, port/platform/window_gfx_restart.c) is stored only through ico_state_set_done_callback in port/game/state_host.c's s_done_fn, and the one it replaces in the port statics s_prevDone and s_rs.prevDone; all three are in .bss, outside the game's data sections (the package's gamesec check), and none is a registered save state block, so no state holds them
