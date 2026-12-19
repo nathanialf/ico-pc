@@ -50,7 +50,9 @@ start), which the load uses for the literal rule below, `rohold.z`: the
 read-only windows the release's states hold by construction (below), which
 the package gate judges, and (from v0.12.7's rule on) `locals.z`: the
 release's compiler-private read-only objects, which the load and the gate
-use for the object rule below. `check` enforces all of this.
+use for the object rule below, and `taken.z`: the functions whose address
+the release's code or data takes, which the package gate judges by the load's
+rule for a function pointer (below). `check` enforces all of this.
 
 `index.txt` lists the tables. Each line gives the platform, the kind, the
 folder and the commit text that the version's states carry.
@@ -354,9 +356,10 @@ Test's `group_select` in `way_tool.c` and the camera editor's in
 hash confirms once one changed: the load (`ICO_XB_NAMESAKE_RULE`,
 `port/platform/state_xbuild.h`) then reads the saving version's table (its
 symbols and hashes) and takes the changed one when that version held as many
-of the name as this build, every other one keeps its code at its own number,
-and their code differs from each other's and from the changed one's (the one
-left is the changed one). A pointer in a static table is held by every state,
+of the name as this build, each with its row there, the changed one's own
+code there unlike every namesake's there, every other one keeps its code at
+its own number, and their code differs from each other's and from the
+changed one's here (the one left is the changed one). A pointer in a static table is held by every state,
 so without the rule one such change sends all of that version's states to
 their checkpoint: v0.12.7-rc3 changed `group_select`, which `debugWayMenu`
 holds in v0.12.6's game data, and the frames-only gate passed it.
@@ -374,22 +377,33 @@ held by its start alone, and its namesakes cannot be read to tell it apart
 (<why>): refused` when no table is packaged for the version.
 
 The gate runs the same rule (`start_verdict`, on only when the new tree's
-`state_xbuild.h` names `ICO_XB_NAMESAKE_RULE`) on every function whose
-address this build's code or data takes, by name: the same code, its name
-held once in both, or told apart by its namesakes, translated; a changed one
-not told apart, or one of a number gone, fails (`FAIL <table>'s states holding
-the start of <name> (...) take their checkpoint`) unless `code_changes.txt`
-records `changed <table> <function or function#N> <hash>`, when a state holds
-it by construction or it is a game function (the game's code keeps its
-function pointers in the game's memory, which every state saves). A port
-function the port's code takes and no saved data holds from its start (a
-`qsort` comparator, a host callback kept in a port static) is a note: a state
-holds it only where port code stored it in saved memory. Each that differs is
-listed with where its start is held: `held by construction in the game's data
-at <symbol>+0x..` (a relocation fills the word in `ico_gdata`: every state
-holds it), `held in the port's data at ...` or `its address taken by the
-code`. The count line:
-`gate against <table>: N game and port functions whose address the code or
-data takes, by a word at their start (a function pointer): ...`. The
-release's library is not at hand, so the taking is read from this build's,
-and a function gone from this build entirely is not judged.
+`state_xbuild.h` names `ICO_XB_NAMESAKE_RULE`) on every function a state of
+the release can hold by its start: those whose address the release's own
+code or data takes, as its table's `taken.z` records them (each start with
+its class: `g`, a relocation writes it into the release's game data, which
+every state saves; `d`, into other data; `c`, its code alone makes it, such
+as a fiber's `thread_main`, `fiber_main` and `slot_dealloc`, which every
+saved fiber's control page holds), with the ones this build's code or data
+takes, by name. A table without `taken.z` adds every game function of a
+repeated name. They are judged by the release's units, so a function the
+release took that this build lacks is `missing`. The same code, its name held
+once in both, or told apart by its namesakes: translated. Any other fails
+(`FAIL <table>'s states holding the start of <name> (...) take their
+checkpoint`) unless `code_changes.txt` records `changed <table> <function or
+function#N> <hash>`, or `not_held.txt` proves that no state can hold it
+(`not_held <function or function#N> <why>`: where its address goes, and why
+that is never memory a state saves). Each that differs is listed with where
+the release held its start. The count line: `gate against <table>: N
+functions whose start its states can hold (...): ...`.
+
+`build --map` writes `taken.z` for a new table; `state_legacy_table.py taken
+--name <table> --so --syms --map` adds it to an existing one from its
+release's staged library (`dist/stage/android` of its package), checked to be
+that release's by its symbol file. v0.12.6-android's was added so.
+
+The rule takes part with the changed one's own code: its row must be in the
+table and its code there must differ from every namesake's there. Two
+namesakes of one masked code (statics that differ only in the globals or
+callees they touch) cannot be told apart in the saving build, so a later
+build that swapped them and changed one would otherwise receive the pointer
+at the wrong function.

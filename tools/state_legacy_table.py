@@ -66,6 +66,12 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       This build's "held <key>" lines (held_keys): the data its states hold by construction,
       which the next release's gate judges them by.
 
+  state_legacy_table.py taken --name TABLE --so LIB --syms SYMS.gz --map MAP [--root DIR]
+      Adds taken.z to an existing table from its release's staged library (the functions whose
+      address the release's code or data takes, by class: g its game data by construction, d
+      other data, c the code; build --map writes it for a new table): the gate's function
+      pointers (gate_starts), checked to be that release's by its symbol file.
+
   state_legacy_table.py gate --so LIB --syms SYMS.gz --map MAP (--git WT | --changed FILE)
                              [--against NAME] [--root port/state_legacy]
                              [--old-tree DIR] [--new-tree DIR]
