@@ -1643,7 +1643,8 @@ SCENE size, so each line is whole (`port/render/rd_blend_selftest.c`; `port/rend
 
 Where the device orders the attachment read (Vulkan with `RhiLimits.rasterOrderAttachment`: Mali
 with the ARM extension, Adreno on Turnip, lavapipe; not PowerVR, not Qualcomm's own driver, not
-MoltenVK), `[dev] uber = auto` (the default, on a tile-based GPU; `on` anywhere the read is) asks
+MoltenVK), `[dev] uber = on` (`auto`, the default, takes it on no device:
+[PIPELINES.md](PIPELINES.md#gs-state-as-data)) asks
 for the attachment read itself and draws every pass it can through it: the blend, the write mask
 and DATE become shader data and leave the pipeline key, so the start-up set is several times
 smaller ([PIPELINES.md](PIPELINES.md#gs-state-as-data) has the fields, the set, the device rule,

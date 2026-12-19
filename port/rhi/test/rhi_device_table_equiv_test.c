@@ -383,7 +383,9 @@ static void rendererReads(const RefIn *in, const RhiDeviceChoices *have, bool li
     SAME(in, "rd skin as before", ref_tile_phone(in), RV(RHI_DC_SKIN_AS_BEFORE) != 0);
     SAME(in, "rd MSAA max 4", ref_lim_tiler(in), RV(RHI_DC_MSAA_MAX4) != 0);
     SAME(in, "rd shot late", ref_lim_tiler(in), RV(RHI_DC_SHOT_LATE) != 0);
-    SAME(in, "rd uber auto", ref_lim_tiler(in), RV(RHI_DC_UBER_AUTO) != 0);
+    /* the rule before the table was the tiler's; no row sets it since
+       v0.12.7 (issue 253, rhi_device_table.c kTiler's comment) */
+    SAME(in, "rd uber auto", false, RV(RHI_DC_UBER_AUTO) != 0);
     {
         const RefVuSet o = ref_vu_set(ref_vu_plain_only(in).plain, ref_driver_is_turnip(in));
         const RefVuSet n =
@@ -553,7 +555,7 @@ static void compare(const RefIn *in, bool withRun)
     SAME(in, "MSAA_BUDGET", tiler, v[RHI_DC_MSAA_BUDGET]);
     SAME(in, "SHOT_LATE", tiler, v[RHI_DC_SHOT_LATE]);
     SAME(in, "LATE_PASS_TILER", tiler && vulkan, v[RHI_DC_LATE_PASS_TILER]);
-    SAME(in, "UBER_AUTO", tiler, v[RHI_DC_UBER_AUTO]);
+    SAME(in, "UBER_AUTO", 0, v[RHI_DC_UBER_AUTO]); /* no row since v0.12.7 (issue 253) */
     SAME(in, "FOG_ORDER_TILER", tiler, v[RHI_DC_FOG_ORDER_TILER]);
     SAME(in, "CULL_FRUSTUM", tiler, v[RHI_DC_CULL_FRUSTUM]);
     /* no rule before the table: v0.11.12's row (rd_submit_thread.c), every

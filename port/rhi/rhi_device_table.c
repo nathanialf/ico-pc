@@ -75,10 +75,16 @@ static const RhiDeviceSetting kIos[] = {
 
 /* the rules keyed on RhiLimits.tiler: vk_device.c (dynamic state),
    rd_core.c (MSAA), rd_present.c (scene cap, MSAA budget, late shot),
-   rd_late_pass.c, rd_uber.c, rd_fog_path.c, rd_vis.c.  The late pass reads
+   rd_late_pass.c, rd_fog_path.c, rd_vis.c.  The late pass reads
    the profile's tiler and the backend (Vulkan): RhiLimits.tiler is set on
    Vulkan and on OpenGL ES (a tile-based vendor's id, gl_device.c), so the
-   late pass keeps its backend term */
+   late pass keeps its backend term.
+   UBER_AUTO (rd_uber.c: GS state as shader data under [dev] uber = auto)
+   was this row's from v0.10.0 to v0.12.6 and no row sets it now: every
+   lean entry refuses a key with the destination read (rd_uber.c's header,
+   "Auto"), and the first device log with it on showed them refused (issue
+   253, a Mali-G31 whose driver has the attachment read and the local read).
+   A row may set it again for a device whose log shows it paying */
 static const RhiDeviceSetting kTiler[] = {
     {RHI_DC_DYNAMIC_STATE_OFF, 1, "dynamic depth and blend state off by default", NULL, "",
      "commit b6aed5556: a PowerVR phone's pictures shook between ticks with it on and were "
@@ -96,8 +102,6 @@ static const RhiDeviceSetting kTiler[] = {
      "v0.11.5", "a phone log whose state pictures cost nothing with the old path"},
     {RHI_DC_LATE_PASS_TILER, 1, "list 11's late pass (RD_LATE_DEFAULT) under Vulkan", NULL, "",
      "commit 7a78f02b4", "v0.11.5", "a tile-based phone's pass times without it"},
-    {RHI_DC_UBER_AUTO, 1, "the uber shader on under auto", NULL, "", "commit 01eff8f7c", "v0.10.0",
-     "a desktop log where it pays"},
     {RHI_DC_FOG_ORDER_TILER, 1, "the tile-based fog order", NULL, "", "commit 336bc4e00", "v0.5.2",
      "never: a tile-based GPU's copy path first"},
     {RHI_DC_CULL_FRUSTUM, 1, "cull frustum by default", NULL, "issue 179",
