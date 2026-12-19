@@ -398,3 +398,10 @@ static void end_fade(StartMusicState *s, double now, double ms)
         ramp(s, now, 0.0, 0.0);
     }
 }
+
+/* --- the sound chosen ---------------------------------------------------------------- */
+
+const char *start_sound_name(int sound)
+{
+    return sound == START_SOUND_AMBIENCE ? "Ambience" : "Heal";
+}

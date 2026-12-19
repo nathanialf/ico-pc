@@ -136,6 +136,7 @@ const char *const
             [UI_STR_PAD_MISC4] = "Bouton extra 4",
             [UI_STR_PAD_MISC5] = "Bouton extra 5",
             [UI_STR_PAD_MISC6] = "Bouton extra 6",
+            [UI_STR_PAD_TOUCHPAD] = "Pavé tactile",
             [UI_STR_PAD_LSTICK_LEFT] = "Stick G gauche",
             [UI_STR_PAD_LSTICK_RIGHT] = "Stick G droite",
             [UI_STR_PAD_LSTICK_UP] = "Stick G haut",
@@ -989,5 +990,10 @@ const char *const
             [UI_STR_OPT_START_MUSIC] = ("Musique pendant la préparation du jeu"),
             [UI_STR_START_MUSIC_NOTE] =
                 ("Musique douce pendant que le jeu se prépare. Touchez le haut-parleur en haut à droite ou appuyez sur un bouton ou M pour la couper ou la remettre."),
+            [UI_STR_OPT_START_SOUND] = ("Son de démarrage"),
+            [UI_STR_VAL_HEAL] = ("Heal"),
+            [UI_STR_VAL_AMBIENCE] = ("Ambiance"),
+            [UI_STR_START_SOUND_NOTE] =
+                ("Heal : la musique de l’écran de sauvegarde. Ambiance : les sons de l’écran titre (Heal sur un disque qui n’en a pas)."),
 };
 /* clang-format on */

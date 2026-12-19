@@ -293,6 +293,7 @@ typedef enum UiStrId {
     UI_STR_PAD_MISC4,
     UI_STR_PAD_MISC5,
     UI_STR_PAD_MISC6,
+    UI_STR_PAD_TOUCHPAD, /* the touchpad's click (PlayStation 4 and 5) */
     UI_STR_PAD_LSTICK_LEFT,
     UI_STR_PAD_LSTICK_RIGHT,
     UI_STR_PAD_LSTICK_UP,
@@ -1242,6 +1243,12 @@ typedef enum UiStrId {
        (port/audio/start_music.h) */
     UI_STR_OPT_START_MUSIC,
     UI_STR_START_MUSIC_NOTE,
+    /* Options > Audio > Start-up sound, its two values and its note
+       (port/audio/start_music.h START_SOUND_KEY) */
+    UI_STR_OPT_START_SOUND,
+    UI_STR_VAL_HEAL,
+    UI_STR_VAL_AMBIENCE,
+    UI_STR_START_SOUND_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

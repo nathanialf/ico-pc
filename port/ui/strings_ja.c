@@ -129,6 +129,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_PAD_MISC4] = "追加ボタン4",
     [UI_STR_PAD_MISC5] = "追加ボタン5",
     [UI_STR_PAD_MISC6] = "追加ボタン6",
+    [UI_STR_PAD_TOUCHPAD] = "タッチパッド",
     [UI_STR_PAD_LSTICK_LEFT] = "左スティック左",
     [UI_STR_PAD_LSTICK_RIGHT] = "左スティック右",
     [UI_STR_PAD_LSTICK_UP] = "左スティック上",
@@ -960,4 +961,9 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("起動中の音楽"),
     [UI_STR_START_MUSIC_NOTE] =
         ("ゲームの起動中に音楽を小さく流します。右上のスピーカーをタップするか、ボタンかMキーを押すと、オン・オフを切り替えます。"),
+    [UI_STR_OPT_START_SOUND] = ("起動中の音"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("環境音"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal はセーブ画面の音楽、環境音はタイトル画面の音（ないディスクでは Heal）。"),
 };

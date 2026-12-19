@@ -77,3 +77,18 @@ void ui__start_music_toggle(void)
 {
     ico_config_set_bool(START_MUSIC_KEY, !ui__start_music_on());
 }
+
+int ui__start_sound(void)
+{
+    const int s = start_sound_parse(ico_config_get_string(START_SOUND_KEY, NULL));
+
+    return s >= 0 ? s : START_SOUND_DEFAULT;
+}
+
+void ui__start_sound_step(void)
+{
+    const int next =
+        ui__start_sound() == START_SOUND_AMBIENCE ? START_SOUND_HEAL : START_SOUND_AMBIENCE;
+
+    ico_config_set_string(START_SOUND_KEY, start_sound_word(next));
+}

@@ -131,6 +131,7 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_PAD_MISC4] = "Extra-Taste 4",
     [UI_STR_PAD_MISC5] = "Extra-Taste 5",
     [UI_STR_PAD_MISC6] = "Extra-Taste 6",
+    [UI_STR_PAD_TOUCHPAD] = "Touchpad",
     [UI_STR_PAD_LSTICK_LEFT] = "L-Stick links",
     [UI_STR_PAD_LSTICK_RIGHT] = "L-Stick rechts",
     [UI_STR_PAD_LSTICK_UP] = "L-Stick oben",
@@ -987,4 +988,9 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("Musik während der Spielvorbereitung"),
     [UI_STR_START_MUSIC_NOTE] =
         ("Leise Musik, während sich das Spiel vorbereitet. Tippe auf den Lautsprecher oben rechts oder drücke eine Taste oder M, um sie aus- oder einzuschalten."),
+    [UI_STR_OPT_START_SOUND] = ("Startklang"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("Atmosphäre"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal: die Musik des Speicherbildschirms. Atmosphäre: die Klänge des Titelbildschirms (Heal auf einer Disc ohne sie)."),
 };

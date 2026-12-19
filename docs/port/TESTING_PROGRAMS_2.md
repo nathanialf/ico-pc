@@ -238,9 +238,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `pad_kind_test.c`: the kind of controller pressed last (`port/input/pad_kind.c`,
   [INPUT.md](INPUT.md#devices)): every value of SDL 3.4.18's gamepad type to its kind (Xbox 360,
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; GameCube: GameCube; a single
-  Joy-Con: Joy-Con; the rest PlayStation) and name; with the pad's mapping
-  (`ico_pad_kind_of_sdl`), a single Joy-Con without shoulder buttons Joy-Con without shoulders and
-  every other type its type's kind, shoulders or not; the pictures Auto names for each kind,
+  Joy-Con: Joy-Con; PS4 and PS5: PlayStation 4 / 5; the rest PlayStation) and name; with the pad's
+  mapping (`ico_pad_kind_of_sdl`), a single Joy-Con without shoulder buttons Joy-Con without
+  shoulders and every other type its type's kind, shoulders or not; the id table
+  (`ico_pad_kind_of_ids`: the Stadia controller and the Amazon Luna controller over USB and
+  Bluetooth whatever the type, ids without a row, the Fire game controller's among them, left to
+  the type); the pictures Auto names for each kind,
   values out of range, the kind a sequence of reported presses leaves (keyboard, mouse and touch
   PlayStation) and the changes counted once each, and whether the last press came from a
   controller (`ico_input_last_press_from_pad`: not before any press, not after a key, a mouse
@@ -296,6 +299,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/platform/test
 
+- `gpu_access_linux_test.c`: the graphics device's access on a Linux desktop
+  (`gpu_access_linux.c`, [PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)) over fake
+  roots under the build folder and fake process calls: not ChromeOS (a plain system with an
+  openable node), no node (ChromeOS's newer kind with an empty `/dev/dri`), the node's group not
+  held and not listed (`no-group`), listed but not held (`not-live`, also with a group name that
+  starts like the user's and the user's first group from `/etc/passwd`), openable, held yet
+  refused (`denied`); each case's log text and summary exactly, and the case names
+  (`gpu_access_linux`; Linux hosts).
+- `gl_switch_rule_test.c`, continued ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)): issue 243,
+  Automatic's walk
+  (`ico_auto_walk_next` over fake linked lists): a Vulkan that did not start (its first swapchain
+  or its device) goes to OpenGL, then OpenGL ES, then nothing; a software Vulkan goes to OpenGL
+  and the refusal stays on; every API software ends on Vulkan with the refusal off; OpenGL ES
+  held by a compile goes back to the software OpenGL with the reason; a build of Vulkan alone
+  goes back to it at once; the player's choice is not walked; Windows walks Direct3D 12 then
+  OpenGL with no OpenGL ES and no refusal, a marked Direct3D 12 skipped; and `window_host.c`
+  calling the walk and the refusal with the build and the choice (`gl_switch_rule`).
 - `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
   left the title; the attract movie the idle title gave way to is Start back to the title, the
   switch to it waited out, neither taken for the new game, and `title` the same) (`remote_cmd.h`,
@@ -855,21 +875,29 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   texels and its Z not the L, its four C buttons told apart by their triangles' tips (the brown at
   the piece's own tip, the yellow at the other three), the Xbox and Xbox One LS and RS fitted as
   the first Xbox's (no Select) and the Back's fit smaller, the Back drawn with Xbox in force and no
-  Select picture with the first Xbox; the added sets (GameCube, Sideways Joy-Con, Ouya, Dreamcast,
+  Select picture with the first Xbox; the contributor's pictures of 18 and 19 December 2026
+  (`testDecember18`): the Stadia faces the Nintendo white letters at the Xbox places, the Luna set's
+  ten the Xbox texels and its action button not the Back, the Fire A the Nintendo A and its B, X
+  and Y the Dreamcast outlines, each file's colours, the touchpad's linear gradient #efefef half
+  way, the 142-unit Options drawn at 256 rows, PlayStation 4 / 5 in force drawing Select only and
+  Amazon Fire the faces and Select; Select also in the Stadia, Amazon Luna, Amazon Fire and
+  PlayStation 4 / 5 sets; the added sets (GameCube, Sideways Joy-Con, Ouya, Dreamcast,
   First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One /
   Series) at 24 and 96 rows: an inked cell for every shipped piece within
   0x80 and none for the rest, each place's file by its colour, the Joy-Con's lit dot, PSP/Vita in
   force drawing L1 and R1 only; four paths on three rules painted in order, open strokes with
-  `butt`, `square` and `round` caps (their ink boxes and corners), two open subpaths, and the
-  refusals (an open subpath on a filled path, an unknown cap, a `stroke-linejoin` other than
+  `butt`, `square` and `round` caps (their ink boxes and corners), two open subpaths, an open
+  subpath on a filled path filled as if closed with its stroke left open, and the
+  refusals (an unknown cap, a `stroke-linejoin` other than
   `miter`, a path without a rule), `stroke-linejoin: miter` read with the same texels as
   without it; the
   two full-pull pictures (`stages/l_full.svg`, `r_full.svg`) at 24 and 96 rows: their ink boxes,
   the letter's grey and black stroke, the burst's radial gradient worked out at a texel near its
   centre and at its tip, the burst over the letter's foot; the reader's new forms (two paths, two
-  rules, three paths with two on one rule, a gradient with and without its matrix, four stops)
-  and each of their refusals with its
-  reason; the source override (`pad_glyphs_set_source_override`) under PlayStation and Xbox: the
+  rules, three paths with two on one rule, a gradient with and without its matrix, four stops, a
+  linear gradient with and without its matrix and its colour along the vector) and each of their
+  refusals with its reason (a linear gradient without `x2`, with no length, with a percentage, a
+  radial attribute on it and a linear one on a radial gradient, two gradients); the source override (`pad_glyphs_set_source_override`) under PlayStation and Xbox: the
   piece drawn as the full-pull picture (`pad_glyphs_draws`, its aspect, height, own fit and draw
   key), the group's other pieces untouched, cleared, out of range, a refused picture never drawn,
   and the source atlas (`pad_glyphs_source_atlas_cpu`) (`pad_glyphs`).

@@ -133,6 +133,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_PAD_MISC4] = "추가 버튼 4",
     [UI_STR_PAD_MISC5] = "추가 버튼 5",
     [UI_STR_PAD_MISC6] = "추가 버튼 6",
+    [UI_STR_PAD_TOUCHPAD] = "터치패드",
     [UI_STR_PAD_LSTICK_LEFT] = "왼쪽 스틱 왼쪽",
     [UI_STR_PAD_LSTICK_RIGHT] = "왼쪽 스틱 오른쪽",
     [UI_STR_PAD_LSTICK_UP] = "왼쪽 스틱 위",
@@ -953,4 +954,9 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("시작 중 음악"),
     [UI_STR_START_MUSIC_NOTE] =
         ("게임이 시작되는 동안 음악을 작게 재생합니다. 오른쪽 위의 스피커를 터치하거나 아무 버튼이나 M 키를 누르면 켜지거나 꺼집니다."),
+    [UI_STR_OPT_START_SOUND] = ("시작 중 소리"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("환경음"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal은 저장 화면의 음악, 환경음은 타이틀 화면의 소리입니다(없는 디스크에서는 Heal)."),
 };

@@ -244,7 +244,10 @@ enum {
    are SDL's extra buttons (SDL_GAMEPAD_BUTTON_MISC1..6: a pad's share,
    capture or microphone button, a GameCube controller's trigger clicks as
    misc3 and misc4, ...), bindable like any button and bound to nothing by
-   default. The two full-pull sources come last: derived from the trigger's
+   default. TOUCHPAD is the touchpad's click (SDL_GAMEPAD_BUTTON_TOUCHPAD:
+   PlayStation 4 and 5 pads; SDL 3.2.31's Android mapping gives one to the
+   first NVIDIA SHIELD controller too), Select's second source by default
+   beside Back. The two full-pull sources come last: derived from the trigger's
    value like the stick directions from the axes (trigger_stages.h), they
    carry no value of their own. */
 enum {
@@ -271,6 +274,7 @@ enum {
     ICO_GP_MISC4,
     ICO_GP_MISC5,
     ICO_GP_MISC6,
+    ICO_GP_TOUCHPAD,
     ICO_GP_BUTTONS, /* count of the value sources, with NONE */
     ICO_GP_LX_NEG = ICO_GP_BUTTONS,
     ICO_GP_LX_POS,
@@ -502,6 +506,13 @@ typedef enum IcoPadKind {
        not read): the Sideways Joy-Con set with no L1 or R1 picture
        (pad_kind.h ico_pad_kind_of_sdl) */
     ICO_PAD_KIND_JOYCON_NO_SHOULDERS,
+    /* SDL's PS4 and PS5 types: the PlayStation 4 / 5 set (the disc's
+       pictures, the touchpad on Select); PS3 and the rest stay PlayStation */
+    ICO_PAD_KIND_PS45,
+    /* by the pad's USB or Bluetooth ids (pad_kind.h ico_pad_kind_of_ids):
+       the Stadia controller and the Amazon Luna controller */
+    ICO_PAD_KIND_STADIA,
+    ICO_PAD_KIND_LUNA,
     ICO_PAD_KIND_COUNT
 } IcoPadKind;
 
@@ -510,7 +521,9 @@ typedef enum IcoPadKind {
    for the Switch Pro Controller and a pair of Joy-Cons, GameCube for SDL's
    GameCube type, Joy-Con for a single left or right Joy-Con (held
    sideways; Joy-Con without shoulders where its mapping has no left and
-   right shoulder buttons); PlayStation for every other type, and when the last press
+   right shoulder buttons), PlayStation 4 / 5 for SDL's PS4 and PS5 types,
+   Stadia and Luna by the pad's ids, whatever its type (pad_kind.h
+   ico_pad_kind_of_ids); PlayStation for every other type, and when the last press
    came from the keyboard, the mouse or the touch screen; PlayStation
    before any press and in the headless build (nothing reports there). */
 int ico_input_last_pad_kind(void);

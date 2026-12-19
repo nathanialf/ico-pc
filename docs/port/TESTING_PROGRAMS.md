@@ -69,7 +69,10 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   tail and a read error, the level (25 % of full scale times Master times Music) and the gain
   ramp, the state (the delay from the shown time, the fades, the toggle, no sound possible), the
   game's start next (the fade out, then done for good), the cut at the release, and that
-  `host_loop.c` releases the music before `ico_audio_host_init` (`start_music`; under 0.1 s).
+  `host_loop.c` releases the music before `ico_audio_host_init`, `[audio] start_sound`'s words
+  (`start_sound_parse`, `_word`, `_name`), and that `window_switch.c` opens the change session
+  before the renderer's switch and its switch back and ends it before a box, while
+  `window_host.c` ("Changing the display") opens none (`start_music`; under 0.1 s).
   [AUDIO.md](AUDIO.md#the-start-up-screens-music).
 - `volume_test.c`: the output volume's mapping, clamp and integer scaling (`volume`).
 
@@ -648,7 +651,7 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
 
 - `input_record_test.c`: the pad recording's format, round trip through the script reader, the
   change-only rule and the sample point (`input_record`).
-- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`), an old `[touch]` file kept byte for byte, the shortcuts (`test_shortcuts`: their names and order after the hint, F5 to F10 named and F11 and F12 not, the defaults F5, F9 and F6 on the keyboard alone, `kb2.state_save` refused, `shortcut_down` from a key (also with `[input] keyboard` off), a mouse button (only with the mouse on) and a gamepad source, the positional bit for a face or d-pad source alone, the pad frame and the menus' word unchanged, no swap into a shortcut row while the hint keeps its swap, `state_save = "F7"` parsed, a default table writing no row and a changed one writing one) (`input`).
+- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`), an old `[touch]` file kept byte for byte, the shortcuts (`test_shortcuts`: their names and order after the hint, F5 to F10 named and F11 and F12 not, the defaults F5, F9 and F6 on the keyboard alone, `kb2.state_save` refused, `shortcut_down` from a key (also with `[input] keyboard` off), a mouse button (only with the mouse on) and a gamepad source, the positional bit for a face or d-pad source alone, the pad frame and the menus' word unchanged, no swap into a shortcut row while the hint keeps its swap, `state_save = "F7"` parsed, a default table writing no row and a changed one writing one), the touchpad (`test_touchpad`: the name `touchpad`, Select's second default source beside Back, a file without a Select row getting both and one with it keeping its own) (`input`).
   [libpad](ARCHITECTURE.md#terms) buffer, rumble, Escape, whether Start opens the pause menu (the page
   shortcuts' tap: the play layout only, not a scene) (`input`).
 - `mouse_camera_test.c`: the mouse camera's speed and range for the hand camera (`mouse_camera`).
@@ -1125,14 +1128,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   Vulkan and OpenGL ES, a new one on a computer); the Graphics API row's names from the probe's
   verdict (`ico_gles_row_names`); and `window_switch.c` and `window_host.c` calling each rule,
   the reopen refusing a restart's switch instead of making a second window, the start's two ways
-  back guarded on Android (read through `ICO_SOURCE_DIR`); issue 243, Automatic's walk
-  (`ico_auto_walk_next` over fake linked lists): a Vulkan that did not start (its first swapchain
-  or its device) goes to OpenGL, then OpenGL ES, then nothing; a software Vulkan goes to OpenGL
-  and the refusal stays on; every API software ends on Vulkan with the refusal off; OpenGL ES
-  held by a compile goes back to the software OpenGL with the reason; a build of Vulkan alone
-  goes back to it at once; the player's choice is not walked; Windows walks Direct3D 12 then
-  OpenGL with no OpenGL ES and no refusal, a marked Direct3D 12 skipped; and `window_host.c`
-  calling the walk and the refusal with the build and the choice (`gl_switch_rule`).
+  back guarded on Android (read through `ICO_SOURCE_DIR`) (`gl_switch_rule`).
 - `gfx_trial_test.c`: Android's renderer switch by a restart (`gfx_trial.h`,
   [PLATFORM.md](PLATFORM.md#opengl-es-on-android)), each run played as the start's decision on the
   marker the run before left: switch, restart, up, Keep; Revert and the countdown's end; a trial
@@ -1564,7 +1560,15 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   the release while it plays (back without waiting, the 5 ms cut, the worker joined at the hidden
   event); the game-next fade; no worker when the game's start comes before the first draw or
   before the disc is named; a failing open and a read failing mid-stream (one stop line, no
-  retry); the window closing while it plays; a device open that blocks or never returns. Time is
+  retry); the window closing while it plays; a device open that blocks or never returns; the
+  sound asked of the source (Heal by default, Ambience given Heal in its place with a reason);
+  a change's screen with no change session ("Changing the display": nothing opened, the game's
+  output neither paused nor resumed); a change of graphics after the start's release (the game's
+  output paused before the session's stream opens and resumed after it closed, in the fake's log;
+  no symbol and the M key left alone; the open 1 s after the change screen's first draw; SDL's
+  audio neither brought up nor down; the fade out at the pipeline set's end; a switch back's second
+  screen going on; a change shorter than the delay and one with the setting Off opening nothing).
+  Time is
   the test's: `StartMusicWiring.ticks_ns` is a clock that stands still until the test moves it,
   `StartMusicWiring.wait` tells the test when the worker has looked at its state and waits again,
   and the test moves the clock only then and reads results only after a whole look at that time.
@@ -1900,14 +1904,6 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   writer produced before the split (a 2 x 2 image, RGBA and RGB), equal to the file writer's bytes
   for a multi-block image, a round trip through `texpack_load_png` with a padded pitch, and the
   refusals (`rd_png_mem`).
-- `gpu_access_linux_test.c`: the graphics device's access on a Linux desktop
-  (`gpu_access_linux.c`, [PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)) over fake
-  roots under the build folder and fake process calls: not ChromeOS (a plain system with an
-  openable node), no node (ChromeOS's newer kind with an empty `/dev/dri`), the node's group not
-  held and not listed (`no-group`), listed but not held (`not-live`, also with a group name that
-  starts like the user's and the user's first group from `/etc/passwd`), openable, held yet
-  refused (`denied`); each case's log text and summary exactly, and the case names
-  (`gpu_access_linux`; Linux hosts).
 - `desktop_entry_test.c`: Extras > Add to the applications menu's pure functions (`desktop_entry.c`,
   Unix hosts): the entry's exact text, the `Exec` quoting for `/games/my dir/ico_pc` and for `$`, `"`,
   `\`, a backtick and `%`, the refusals (empty, a control character, too small a buffer), the data
@@ -2205,6 +2201,9 @@ The graphics layer's test programs have a page of their own:
   leaving on its layout; the reopen; nothing from the pause menu) and `settings_discs_test.c`'s
   `checkUnusedRows` (each disc's four rows and the link through the real CPU side over a fake
   DATA.DF engine); `settings_test.c`'s
+  `testStartSoundRow` steps Audio > Start-up sound (under Music while the game prepares, its note,
+  Heal with no key and none written, Right and Left both switch it, `[audio] start_sound` saved as
+  `ambience` and `heal`, a file's `Ambience` read, another word shown as Heal);
   `testShowFps` steps Display > Frame rate counter (Off by default, Right then Left both switch it, the preset kept, `[video] show_fps` saved as `true`, a file's `true` read; the Display row list is nine rows with the new row after Frame rate, and the pause menu's Display page is eight with Video mode hidden, both in the Options window's slots ([UI.md](UI.md#the-window))); `ui_fps.c` itself is in the window build only and has no test (the number is `fps_counter_test`'s; a hand check: the corner, legible, off by default; on a phone with the touch controls on the top edge between the D-pad and Select);
   `testEffects` steps Motion blur round Off, Original (the default) and Smooth, each step saved as
   `effect_motion_blur` and `effect_motion_blur_mode` with the getters at once, the note under the
@@ -2233,11 +2232,12 @@ The graphics layer's test programs have a page of their own:
   (`testSkipOpeningTitle`).
 - `settings_pads_test.c` (`settings_pads`, the European disc only, in the `settings_toml` lock): Options > Controls > Button
   pictures (`port/ui/settings_pads.c`), moved out of `settings_test.c` to keep that file under the
-  256 KiB cap: Auto's set from the last pad kind, the sets chosen by hand (Wii Classic Controller
-  and Pro, Nintendo 64, Xbox One / Series, Dreamcast, PlayStation) and their Select pictures, the
-  values' widths (and, in every language, the six Auto values and the translations' longest
-  values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the 176 between the
-  arrows), the row's fifteen values from the title and the pause menu with the key saved,
+  256 KiB cap: Auto's set from the last pad kind (PlayStation 4 / 5, Stadia and Amazon Luna
+  among them), the sets chosen by hand (Wii Classic Controller and Pro, Nintendo 64, Xbox One /
+  Series, Dreamcast, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, PlayStation) and their
+  Select pictures, the values' widths (and, in every language, the nine Auto values and the
+  translations' longest values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the
+  176 between the arrows), the row's nineteen values from the title and the pause menu with the key saved,
   an incomplete set skipped, an unknown word read as Auto ([UI.md](UI.md#button-pictures)).
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on

@@ -9,7 +9,10 @@
  * masked for Ico, the presence rule, the config lines), and the shortcut
  * rows (names, F5 to F10, defaults, their held bits from a key, a mouse
  * button and a pad source with the keyboard switch off too, the
- * positional bit, the menu word, no swap into them, the config lines).
+ * positional bit, the menu word, no swap into them, the config lines);
+ * the touchpad's click (its name, Select's second default source beside
+ * Back, a config's own Select row kept, its press Select in play and in
+ * the menus, a remap of Back leaving Select the touchpad).
  */
 #include <libpad.h>
 #include <stdio.h>
@@ -2156,11 +2159,13 @@ static void test_shortcuts(void)
     ico_bindings_step(&b, &r, &v);
     CHECK(b.shortcut_down == 0);
 
-    /* a pad source: Back (Select's by default) on the Achievements page is
-       not positional and gives no menu bit; the gamepad off, nothing */
+    /* a pad source: Back (Select's by default, with the touchpad) on the
+       Achievements page is not positional and gives no menu bit; Select
+       keeps the touchpad; the gamepad off, nothing */
     b = def;
     CHECK(ico_bindings_assign(&b, ICO_T_ACH_PAGE, ICO_SRC_PAD, ICO_GP_BACK) == 0);
-    CHECK(b.gp[ICO_T_ACH_PAGE][0] == ICO_GP_BACK && b.gp[ICO_T_SELECT][0] == 0);
+    CHECK(b.gp[ICO_T_ACH_PAGE][0] == ICO_GP_BACK && b.gp[ICO_T_SELECT][0] == ICO_GP_TOUCHPAD &&
+          b.gp[ICO_T_SELECT][1] == 0);
     blank(&r);
     r.gp[ICO_GP_BACK] = 1.0f;
     ico_bindings_step(&b, &r, &v);
@@ -2251,7 +2256,7 @@ static void test_shortcuts(void)
     CHECK(ico_bindings_assign(&b, ICO_T_ACH_PAGE, ICO_SRC_PAD, ICO_GP_BACK) == 0);
     CHECK(ico_input_write_bindings(&b) == 3); /* state_save, pad achievements_page, pad select */
     CHECK(strcmp(ico_config_get_string("input.pad.achievements_page", ""), "back") == 0 &&
-          strcmp(ico_config_get_string("input.pad.select", ""), "none") == 0);
+          strcmp(ico_config_get_string("input.pad.select", ""), "touchpad") == 0);
     CHECK(ico_config_save() == 0);
     ico_config_reset(kShortcutFile, "");
     ico_input_reload_bindings(&b);
@@ -2265,6 +2270,60 @@ static void test_shortcuts(void)
    Remap page's first, the full-pull pictures' rule), the first one set
    when a hand-edited row starts with an empty place; NONE for an empty
    row, a target out of range and no table */
+/* The touchpad's click (input.h ICO_GP_TOUCHPAD, SDL_GAMEPAD_BUTTON_TOUCHPAD
+   on PlayStation 4 and 5 pads): a value source named "touchpad", Select's
+   second default source beside Back (the default text's row), its press
+   Select in play and in the menus.  A config without an [input.pad] select
+   line gets both; one that names Select's row keeps its own sources (an
+   older file's "back" alone: the touchpad does nothing); the shipped row
+   is not written to a file that does not name it. */
+static void test_touchpad(void)
+{
+    IcoBindings b;
+    unsigned int play, menu;
+
+    CHECK(ICO_GP_TOUCHPAD == ICO_GP_MISC6 + 1 && ICO_GP_TOUCHPAD < ICO_GP_BUTTONS);
+    CHECK(ico_gp_from_name("touchpad") == ICO_GP_TOUCHPAD &&
+          strcmp(ico_gp_name(ICO_GP_TOUCHPAD), "touchpad") == 0);
+    CHECK(ico_gp_from_name("leftx-") == ICO_GP_LX_NEG && ICO_GP_LX_NEG == ICO_GP_TOUCHPAD + 1);
+    ico_bindings_defaults(&b);
+    CHECK(b.gp[ICO_T_SELECT][0] == ICO_GP_BACK && b.gp[ICO_T_SELECT][1] == ICO_GP_TOUCHPAD &&
+          b.gp[ICO_T_SELECT][2] == 0);
+    CHECK(strstr(ico_bindings_default_text(), "select = [\"back\", \"touchpad\"]\n") != NULL);
+    CHECK(ico_bindings_gp_default_target(ICO_GP_TOUCHPAD) == ICO_PAD_SELECT);
+    CHECK(ico_bindings_press_seen(&b, ICO_GP_TOUCHPAD));
+    gp_press(&b, ICO_GP_TOUCHPAD, &play, &menu);
+    CHECK(play == ICO_PAD_SELECT && menu == ICO_PAD_SELECT);
+    gp_press(&b, ICO_GP_BACK, &play, &menu);
+    CHECK(play == ICO_PAD_SELECT && menu == ICO_PAD_SELECT);
+    /* a file with no Select line: both */
+    {
+        IcoToml *t = ico_toml_parse("[input.pad]\ncross = \"south\"\n");
+
+        ico_bindings_defaults(&b);
+        CHECK(ico_input_apply_toml(&b, t) == 0);
+        CHECK(has_key(b.gp[ICO_T_SELECT], ICO_GP_BACK) &&
+              has_key(b.gp[ICO_T_SELECT], ICO_GP_TOUCHPAD));
+        ico_toml_free(t);
+    }
+    /* a file that names Select's row: its sources alone */
+    {
+        IcoToml *t = ico_toml_parse("[input.pad]\nselect = \"back\"\n");
+
+        ico_bindings_defaults(&b);
+        CHECK(ico_input_apply_toml(&b, t) == 0);
+        CHECK(b.gp[ICO_T_SELECT][0] == ICO_GP_BACK && b.gp[ICO_T_SELECT][1] == 0);
+        CHECK(!ico_bindings_pad_source_bound(&b, ICO_GP_TOUCHPAD));
+        gp_press(&b, ICO_GP_TOUCHPAD, &play, &menu);
+        CHECK(play == 0 && menu == 0); /* unbound: nothing (no face or d-pad source) */
+        ico_toml_free(t);
+    }
+    /* bound by hand elsewhere: Start */
+    ico_bindings_defaults(&b);
+    CHECK(ico_bindings_set(&b, "pad.start", "start, touchpad") == 0);
+    CHECK(has_key(b.gp[ICO_T_START], ICO_GP_TOUCHPAD));
+}
+
 static void test_pad_first_source(void)
 {
     IcoBindings b;
@@ -2311,6 +2370,7 @@ int main(void)
     test_light_bar();
     test_shortcuts();
     test_pad_first_source();
+    test_touchpad();
     if (failures != 0) {
         fprintf(stderr, "input_test: %d failure(s)\n", failures);
         return 1;

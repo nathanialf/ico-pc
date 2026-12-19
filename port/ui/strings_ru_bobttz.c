@@ -1076,4 +1076,9 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_SOFT_UNKNOWN] = NULL,
     /* "The processor draws every picture: no graphics chip is in use, so the game is very slow." */
     [UI_STR_GRAPHICS_API_SOFT_NOTE] = NULL,
+    [UI_STR_OPT_START_SOUND] = NULL,  /* "" */
+    [UI_STR_VAL_HEAL] = NULL,         /* "" */
+    [UI_STR_VAL_AMBIENCE] = NULL,     /* "" */
+    [UI_STR_START_SOUND_NOTE] = NULL, /* "" */
+    [UI_STR_PAD_TOUCHPAD] = NULL,     /* "Touchpad" */
 };

@@ -60,6 +60,22 @@ typedef enum IcoPadGlyphStyle {
        View button on Select; chosen by hand only (Auto shows the Xbox set
        for every Xbox pad) */
     ICO_PAD_GLYPHS_XBOX_ONE,
+    /* the Stadia controller: the Nintendo set's white A, B, X and Y files at
+       the Xbox places and its Options button on Select; its shoulders and
+       sticks are PlayStation's, so the set leaves them to the disc's
+       pictures.  Auto picks it by the pad's USB ids (input/pad_kind.c) */
+    ICO_PAD_GLYPHS_STADIA,
+    /* the Amazon Luna controller: the Xbox set's files with its action
+       button on Select.  Auto picks it by the pad's USB and Bluetooth ids */
+    ICO_PAD_GLYPHS_LUNA,
+    /* the Amazon Fire game controller: the second model's coloured B, X
+       and Y, a white A (the Nintendo set's), Back on Select; shoulders and
+       sticks left to the disc's.  Chosen by hand only (no ids known) */
+    ICO_PAD_GLYPHS_FIRE,
+    /* PlayStation 4 and 5 pads: the disc's pictures with the touchpad on
+       Select (the touchpad click is a default Select there).  Auto picks it
+       for SDL's PS4 and PS5 types */
+    ICO_PAD_GLYPHS_PS4,
     ICO_PAD_GLYPHS_COUNT
 } IcoPadGlyphStyle;
 
@@ -75,7 +91,9 @@ typedef enum IcoPadGlyphStyle {
    shoulder button, the PSP/Vita set only its L and R); Select the sets
    whose controller has a button for it (the Dreamcast's D, the Nintendo
    64's L, the Minus of the Nintendo and Wii sets, the Xbox Back, the Xbox
-   One View).  A button the set has no file for is
+   One View, the Stadia Options, the Luna action button, the Fire Back,
+   the PlayStation 4 / 5 touchpad; that last set ships Select alone).  A
+   button the set has no file for is
    missing, not refused: pad_glyphs_has is 0 for it and the caller draws
    the disc's picture (the eight) or the button's word (the stick presses,
    Select).  8, 9 and 10 are not LtExtGlyph's numbers (LT_GLYPH_LEFT /
@@ -133,7 +151,8 @@ int pad_glyphs_active(void);
 /* "PlayStation", "Xbox", "Nintendo", "Wii Classic Controller", "GameCube",
    "Sideways Joy-Con", "Ouya", "Dreamcast", "First Xbox", "PSP/Vita",
    "Wii Remote + Nunchuk", "Wii Classic Controller Pro", "Nintendo 64",
-   "Xbox One / Series" (the Button pictures row and log lines, not
+   "Xbox One / Series", "Stadia", "Amazon Luna", "Amazon Fire",
+   "PlayStation 4 / 5" (the Button pictures row and log lines, not
    translated); "?" out of range */
 const char *pad_glyphs_style_name(int style);
 

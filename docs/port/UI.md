@@ -43,7 +43,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/ui_internal.h` | font.c's and menu_font.c's internals shared with `ui_host.c` and the tests |
 | `port/ui/embed_font.cmake` | a font file as a C array at build time; the subsets' code points |
 | `port/ui/pad_glyphs.h`, `pad_glyphs.c`, `pad_glyphs.cmake` | the button pictures of other controllers: the SVG files embedded, read, rasterised and cached ([Button pictures](#button-pictures)) |
-| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (thirteen sets, each the buttons its controller has a picture for: Xbox, Nintendo and Xbox One / Series eleven, Ouya and First Xbox ten, Dreamcast, Nintendo 64 and the Wii Classic Controller and Pro nine, the others two to seven) and their credit |
+| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (seventeen sets, each the buttons its controller has a picture for: Xbox, Nintendo, Xbox One / Series and Amazon Luna eleven, Ouya and First Xbox ten, Dreamcast, Nintendo 64 and the Wii Classic Controller and Pro nine, PlayStation 4 / 5 one, the others two to seven) and their credit |
 | `port/assets/fonts/Arimo-Regular.ttf`, `OFL.txt` | the font and its licence |
 | `port/assets/fonts/NotoSansJP-Regular-subset.ttf`, `NotoSansJP-OFL.txt` | the second font (the characters Arimo lacks) and its licence |
 | `tools/subset_font_arimo.py` | makes and checks Arimo's subset |
@@ -76,7 +76,7 @@ rectangle, its box on screen, its item links); on the Japanese disc `texLayout[7
 rows 66..79 sit inside every stage's layout range, whose textures the game initialises at each
 stage load, so a port row there would be looked up as a texture file. The port therefore extends
 both tables past their ends: layouts `80 ..` and properties `436 ..`, up to
-`LT_EXT_MAX_LAYOUTS` (40) and `LT_EXT_MAX_PROPERTIES` (1024) (`port/ui/layout_ext.h`, header
+`LT_EXT_MAX_LAYOUTS` (40) and `LT_EXT_MAX_PROPERTIES` (1280) (`port/ui/layout_ext.h`, header
 comment). `layout_texture.c` reads both tables through `LT_LAYOUT(i)` and `LT_PROP(i)`, which are
 `lt_ext_layout(i)` and `lt_ext_prop(i)`: the game's row below its count, the port's above it, and
 a zeroed scratch row for an index in neither, never memory outside the tables
@@ -1248,12 +1248,18 @@ picture for:
 | Wii Classic Controller Pro (`wii_classic_pro`) | the eight and Select (the Minus), no stick buttons: the Wii Classic Controller's files with the plain L and R on L1 and R1 (its shoulders are all digital); SDL reports both controllers alike, so this set is chosen by hand |
 | Nintendo 64 (`n64`) | the eight and Select, no stick buttons: A south, C-Down east, B west, C-Left north, L1 Z, R1 R, L2 C-Up, R2 C-Right, Select L (R and L the Nintendo set's R1 and L1 files); chosen by hand (SDL has no Nintendo 64 gamepad type) |
 | Xbox One / Series (`xbox_one`) | all eleven: the Xbox set's ten files, Select the View; chosen by hand (Auto shows the Xbox set for every Xbox pad) |
+| Stadia (`stadia`) | the faces (A south, B east, X west, Y north: the Nintendo set's white A, B, X and Y files, `nintendo/circle.svg`, `cross.svg`, `triangle.svg` and `square.svg`), Select Options; Auto's for the Stadia controller by its ids (`18d1:9400`) |
+| Amazon Luna (`luna`) | all eleven: the Xbox set's ten files, Select the action button; Auto's for the Luna controller by its ids (`1949:0419` over USB, `0171:0419` over Bluetooth, `1949:041a`) |
+| Amazon Fire (`fire`) | the faces (A south: `nintendo/circle.svg`; B east blue, X west red, Y north green, the Dreamcast letters' outlines), Select Back; chosen by hand (no id of the Fire TV game controller is known to SDL) |
+| PlayStation 4 / 5 (`ps4`) | Select the touchpad alone (the other ten are the disc's own); Auto's for SDL's PS4 and PS5 gamepad types (a PS3 pad keeps the PlayStation set) |
 
 The places follow SDL's gamepad positions for that controller, corrected by the contributor
 on 12 December 2026 (issue 187: the Wii Classic Controller's pressed L and R and the Pro set, the
 Dreamcast's C, Z, L, R and D, the Ouya's Xbox layout); the Select pictures (the Minus, the Xbox
 Back and View) are the contributor's of 14 December 2026, the Nintendo 64 set and its layout of
-17 December 2026. The sideways Joy-Con set has no Select file: it serves the right Joy-Con too,
+17 December 2026, the Stadia, Amazon Luna, Amazon Fire and PlayStation 4 / 5 files of 18 and 19
+December 2026 (the places the owner chose: the Stadia and Fire faces reuse the Nintendo white
+letters, the Luna set the Xbox files). The sideways Joy-Con set has no Select file: it serves the right Joy-Con too,
 which has no Minus. A button a set has no file for
 shows what the PlayStation set shows there: the disc's picture for the eight (the PSP/Vita faces,
 the GameCube's L1), the word for L3, R3 and Select; `tools/check_button_pictures_allow.txt` gives
@@ -1263,7 +1269,8 @@ pieces 8 and 9 (`PAD_GLYPHS_L3`, `PAD_GLYPHS_R3`) and Select piece 10 (`PAD_GLYP
 `PAD_GLYPHS_REQUIRED` ones that share `LtExtGlyph`'s numbers; the disc has no picture for them,
 so the PlayStation set keeps the words, and `layout_ext.c` maps only the eight (its 8 and 9 are
 the menu arrows). The three share the atlas's third row; the stick presses share one group fit
-and Select has its own (`groupFit`: the Back and View are about four times as wide as tall, and
+and Select has its own (`groupFit`: the Back and View are about four times as wide as tall, the
+Stadia Options about six, and
 in the stick presses' group they would draw the Xbox LS and RS at under half their size). `pad_glyphs_has(glyph)` says whether the set in force has a picture, and is 0
 for a piece `pad_glyphs_set_absent` marks: `settings_pads.c` marks L1 and R1 while Auto shows the
 Sideways Joy-Con set for a single Joy-Con whose SDL mapping has no left and right shoulder buttons
@@ -1325,7 +1332,8 @@ no list embeds, fails;
 missing.
 
 **The reader.** A file may hold exactly what the contributed files use, and anything else refuses
-the piece: an `<?xml?>` line and comments; one root `<svg>` with a `viewBox` (required; `version`,
+the piece: an `<?xml?>` line and comments; one root `<svg>` with a `viewBox` (required, each side
+1 to 1000 and at most six times the other, `PG_MAX_ASPECT`: the Stadia Options is 142 x 24; `version`,
 `xmlns`, `width`, `height`, `id`); `<g>` with an `id` only (no `transform`); one `<style>` with one
 to six rules (`PG_MAX_RULES`) `.<class> { ... }` of `fill` (`#rgb`, `#rrggbb`, `none` or
 `url(#<id>)`), `stroke` (`#rgb`, `#rrggbb` or `none`), `stroke-width`, `stroke-miterlimit`,
@@ -1333,16 +1341,21 @@ to six rules (`PG_MAX_RULES`) `.<class> { ... }` of `fill` (`#rgb`, `#rrggbb`, `
 alone); and one to eight `<path>`s
 (`PG_MAX_LAYERS`: `id`, `class` naming a rule, a rule may be named by several paths and each rule
 by at least one, `d`, `fill-rule` `nonzero` or `evenodd`) whose data uses `M L H V Q C Z` in their
-absolute and relative forms with implicit repeats, every subpath closed except on a path with a
-stroke and no fill (the Ouya's A, U and Y are open strokes). A `fill: url(#<id>)` names the one
-gradient a file may have: `<defs>` (no attributes, a child of the root) holding one
-`<radialGradient>` (`id`; `cx`, `cy` and `r` over 0, required; `gradientUnits="userSpaceOnUse"`,
-required; `gradientTransform` of exactly one `matrix(a,b,c,d,e,f)` that can be inverted,
-optional) holding 2 to 4 `<stop>`s (`offset` a number from 0 to 1, never below the one before;
-`stop-color` `#rgb` or `#rrggbb`). Another element (a `linearGradient`, a `circle`), attribute,
+absolute and relative forms with implicit repeats; a subpath may be left open (the Ouya's A, U and
+Y are open strokes, the Amazon Fire Back's arrow open filled subpaths): its fill is closed back to
+its start, as SVG fills it, and its stroke keeps its two ends with their caps. A `fill:
+url(#<id>)` names the one gradient a file may have: `<defs>` (no attributes, a child of the root)
+holding one `<radialGradient>` (`id`; `cx`, `cy` and `r` over 0, required) or one
+`<linearGradient>` (`id`; `x2` required, its default being a percentage; `x1`, `y1`, `y2` 0 when
+left out; a vector of some length: the PlayStation 4 / 5 touchpad), either with
+`gradientUnits="userSpaceOnUse"`, required, and `gradientTransform` of exactly one
+`matrix(a,b,c,d,e,f)` that can be inverted, optional, holding 2 to 4 `<stop>`s (`offset` a number
+from 0 to 1, never below the one before; `stop-color` `#rgb` or `#rrggbb`); a linear gradient's
+colour at a point is its projection on the vector, clamped to the two ends. Another element (a
+`circle`), a percentage, a radial attribute on the linear gradient or the other way round, attribute,
 property or path command (`opacity` among them), a `stroke-linejoin` other than `miter` (the
 join the reader draws, SVG's default), `objectBoundingBox` units, a ninth path or seventh rule, a path
-without a rule when there are several, an open subpath on a filled path, a line cap other than the
+without a rule when there are several, a line cap other than the
 three, a rule or gradient nothing uses, a `url` no gradient answers, descending or out-of-range offsets, a
 transform that is not one invertible matrix, an attribute on `<defs>`, an entity, more than 8192
 bytes, more than 512 path commands a path or nesting deeper than 8 refuses it, each with a named
@@ -1451,7 +1464,7 @@ never be in force: `pad_glyphs_set_style` sets PlayStation instead (one line per
 `pad_glyphs_active` checks completeness again at every call. The start-up line names each set:
 
 ```
-ui: button pictures: Xbox complete, Nintendo complete, Wii Classic Controller complete without l3 r3, GameCube complete without l1 l3 r3 select, Sideways Joy-Con complete without l2 r2 r3 select, Ouya complete without select, Dreamcast complete without l3 r3, First Xbox complete without select, PSP/Vita complete without cross circle square triangle l2 r2 l3 r3 select, Wii Remote + Nunchuk complete without r1 r2 l3 r3, Wii Classic Controller Pro complete without l3 r3, Nintendo 64 complete without l3 r3, Xbox One / Series complete; PlayStation: the disc's own
+ui: button pictures: Xbox complete, Nintendo complete, Wii Classic Controller complete without l3 r3, GameCube complete without l1 l3 r3 select, Sideways Joy-Con complete without l2 r2 r3 select, Ouya complete without select, Dreamcast complete without l3 r3, First Xbox complete without select, PSP/Vita complete without cross circle square triangle l2 r2 l3 r3 select, Wii Remote + Nunchuk complete without r1 r2 l3 r3, Wii Classic Controller Pro complete without l3 r3, Nintendo 64 complete without l3 r3, Xbox One / Series complete, Stadia complete without l1 r1 l2 r2 l3 r3, Amazon Luna complete, Amazon Fire complete without l1 r1 l2 r2 l3 r3, PlayStation 4 / 5 complete without cross circle square triangle l1 r1 l2 r2 l3 r3; PlayStation: the disc's own
 ```
 
 (`without` lists the buttons the set has no file for; a refused stick press adds `(l3 refused)`),
@@ -2640,6 +2653,11 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   sets that ship it, the Minus one file in the Nintendo and Wii sets, the Xbox One / Series set
   the Xbox texels with its own View, the Nintendo 64's R and L the Nintendo R1 and L1 texels, its
   four C buttons told apart by their triangles' tips, the Xbox LS and RS fit as without the Back),
+  the contributor's pictures of 18 and 19 December 2026 (`testDecember18`: the Stadia faces the
+  Nintendo white letters at the Xbox places, the Luna set the Xbox texels with its own action
+  button, the Fire A the Nintendo A and its B, X and Y the Dreamcast outlines in their colours,
+  each file's colours, the touchpad's linear gradient half way, the 142-unit Options drawn at 256
+  rows, the PlayStation 4 / 5 set the touchpad alone),
   Select a group of its own in the group fits, the added sets' atlases with a cell for each shipped piece
   and none for the rest and each piece's colour (the file in that place), the reader's paths,
   shared rules and line caps on synthetic files and their refusals, every piece at
@@ -2659,7 +2677,9 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   took gradients and two paths; the full-pull pictures at 24 and 96 rows (their ink boxes, the
   letter's grey and black stroke, the burst's gradient worked out at a texel near its centre and at
   its tip, the burst over the letter's foot); two paths, two rules and a gradient read, with and
-  without its matrix alike, and each new refusal with its named reason; the source override with
+  without its matrix alike, a linear gradient with and without its matrix alike and its colour
+  along the vector, an open subpath on a filled path filled as if closed with its stroke left
+  open, and each new refusal with its named reason; the source override with
   PlayStation and with Xbox in force (drawn, its aspect, height, own fit and draw key, the group
   untouched, cleared, out of range, a refused picture never drawn) and the source atlas. Every
   sample point comes from the file's path data.
@@ -2671,11 +2691,13 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   the game's settings on the pages, what is written.
 - `settings_pads` (`test/settings_pads_test.c`, the European disc only, moved out of
   `settings_test.c` to keep that file under the 256 KiB cap): `testButtonPictures`: Auto's set
-  from a faked last pad kind (`ico_input_note_pad_kind`, GameCube and Joy-Con among them) with one
-  change counted a change, Wii Classic, Wii Classic Controller Pro, Nintendo 64 and Xbox One /
-  Series only by hand (the Pro without stick pictures and with its Minus on Select; the Nintendo
-  64 with its L on Select and no stick pictures; the Xbox One / Series with its View and LS and RS;
-  the Dreamcast with its D on Select), the row's fifteen values around from the title and the
+  from a faked last pad kind (`ico_input_note_pad_kind`, GameCube, Joy-Con, PlayStation 4 / 5,
+  Stadia and Luna among them) with one change counted a change, Wii Classic, Wii Classic
+  Controller Pro, Nintendo 64, Xbox One / Series and Amazon Fire only by hand (the Pro without
+  stick pictures and with its Minus on Select; the Nintendo 64 with its L on Select and no stick
+  pictures; the Xbox One / Series with its View and LS and RS; the Dreamcast with its D on Select;
+  Stadia, Luna, Fire and PlayStation 4 / 5 with their Select pictures), the row's nineteen values
+  around from the title and the
   pause menu with the key written and saved on leaving, an incomplete set
   (`pad_glyphs_test_source`) skipped and the file's word for it read as Auto, an unknown word read
   as Auto.
@@ -2725,9 +2747,9 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   sheets, seven centred on a disc picture's box within half a pixel and inside it, the faces one
   height and the shoulders one height, one of each filling its box, the LS and RS in L3's and
   R3's word places and the Back in Select's; per set the L3, R3 and Select (Reset) items' pieces,
-  the words kept: Xbox, Xbox One / Series and Nintendo the stick pictures and Select, the first
-  Xbox the stick pictures alone, the Wii Classic Controller, the Dreamcast and the Nintendo 64
-  Select alone, PlayStation the words); the touch overlay at 1080p
+  the words kept: Xbox, Xbox One / Series, Amazon Luna and Nintendo the stick pictures and Select,
+  the first Xbox the stick pictures alone, the Wii Classic Controller, the Dreamcast, the Nintendo
+  64, Stadia, Amazon Fire and PlayStation 4 / 5 Select alone, PlayStation the words); the touch overlay at 1080p
   (`settings_touch_<set>_1080.png`: with Xbox every zone with a picture takes the art, the Select
   key's Back inside the key and centred on it within half a pixel,
   `ui__touch_art_zones`; for each set each picture centred on its button within half a pixel and
