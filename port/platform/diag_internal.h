@@ -50,7 +50,7 @@ DWORD diag_main_tid(void);
    pool slot for another game thread's guard page touched (issue 251) */
 void diag_benign_note(DWORD code, const char *suffix);
 void diag_foreign_note(const EXCEPTION_RECORD *r);
-void diag_guard_touch_note(const EXCEPTION_RECORD *r, int slot);
+void diag_guard_touch_note(const EXCEPTION_POINTERS *ep, int slot);
 #endif
 
 #endif /* ICO_PLATFORM_DIAG_INTERNAL_H */

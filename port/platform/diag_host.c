@@ -4785,7 +4785,7 @@ static void report_box(char *box, size_t size, const char *box_text)
 /* The log's last lines in short (issue 251): a launcher's report keeps only
    the log's end, cut at a line count, so what ended the run, the start's
    facts and where the whole log and the report are come last, before the
-   end line.  Lockless (flog), as the rest of a fatal end. */
+   end line.  Lockless (flog) as the rest of a fatal end. */
 static void tail_block(const char *reason)
 {
     char where[96];
@@ -6423,7 +6423,7 @@ ICO_ENTRY static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
         const int slot = ico_fiber_guard_slot((uintptr_t)r->ExceptionInformation[1]);
 
         if (slot >= 0) {
-            diag_guard_touch_note(r, slot);
+            diag_guard_touch_note(ep, slot);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
     }
