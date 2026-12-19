@@ -280,22 +280,15 @@ holds by construction: one the code of a paused frame or the game's own code
 makes (an ADRP and its ADD, or an ADR), the targets of the relative lookup
 tables those make, and the read-only addresses of the data they reach. An
 address the code makes is left out when no state can hold it
-(`dead_at_make`), judged on the registers alone: on every path from the
-making word (both ways of each conditional branch, a loop's way back), it is
-never stored, kept in x19 to x30, put in a SIMD register, or in x0 to x7 at a
-call, an indirect call, a tail call or a return; it may lie only in x8 to
-x18 there, which AAPCS64 lets the next function clobber and which compiled
-code never reads before it writes them, so no frame ever holds them. A path
-ends when no register holds the value any more. Anything the tool cannot
-follow is held: an indirect branch, a branch out of the function to anything
-but a function's start, an instruction it does not know, 4,096 words
-followed. The rule never follows a value into a callee. A save windows a
-paused thread's stack from 128 bytes below its stack pointer up, the
-unwritten slots of live frames included, and a variadic function's
-prologue stores x0 to x7 there whatever the caller left in them, so a value
-a callee was given can lie in a state's memory long after that callee
-returned (v0.12.7's first pass followed values into callees and was backed
-out for that reason).
+(`dead_at_make`): from the making word on, straight-line (an unconditional
+branch inside the function followed), it is never stored, kept in x19 to
+x30, put in a SIMD register or left in x0 to x7, and lies only in x8 to x18
+at the next call or return. Anything else is held: a conditional or
+indirect branch, a branch out of the function, an instruction the tool does
+not know, more than 64 words. The tool reads each instruction exactly
+(CCMP, CCMN, RMIF and SETF write no register, PRFM loads none, an atomic
+stores its Rs, EXTR reads Rm, BFM keeps the rest of Rd); a misread can only
+hold a value, never release one.
 
 The gate runs the load's own window rules on each against this build (the
 object rule below when the table has `locals.z` and this tree's
@@ -342,11 +335,6 @@ relro`'s `r` lines), and a save names a word inside one, or inside a
 name is held once; a later build that numbers it otherwise finds the one of
 its key with those contents.
 
-v0.12.6's table records 488 objects; 51 of its 2,073 windows lie inside one
-(49 switch tables, one constant initialiser, one `.L.str`), and 50 of those
-windows reach past the object. None is dropped: the count of windows is the
-same with and without the rule.
-
-v0.12.6's `rohold.z` was rebuilt from the same APK and map with the
-register rule above (2,073 windows, from 2,155; nothing added): the 82 left
-out lie only in x8 to x18, or are overwritten, on every path.
+v0.12.6's table records 488 objects; 124 of its 2,155 windows lie inside one
+(119 switch tables, four constant initialisers, one `.L.str`), and 123 of
+those windows reach past the object.

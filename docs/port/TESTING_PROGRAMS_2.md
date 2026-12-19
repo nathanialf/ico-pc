@@ -75,18 +75,21 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   named with its proof. A port function ending in a call right before
   one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes.
   The read-only windows a state holds by construction (`port/state_legacy/README.md`): which
-  addresses the code makes no state can hold (`dead_at_make`, registers only), on hand-built
-  code: on every path (both ways of a `cbz` or `tbz`, a loop's way back, a value gone before
-  the branch) left only in x8 to x18 at a call, a tail call or a return, dead; in x0 to x7 at
-  any of them, stored on one way, kept in x19, behind an indirect branch, an unknown or SIMD
-  instruction or past the word budget, held; the decoder's cases (CCMP and CCMN, PRFM, an LSE
-  atomic's Rs, EXTR's Rm, BFXIL, SETF8 and RMIF). The object rule (`local_cases`): a window
-  word inside a switch table of the release's `locals.z`, its window grown into the constant
-  before it and the new library padding the table: without `locals.z` it fails naming the
-  window; with it, found by its object, or by its bytes when numbered second; without
-  `ICO_XB_LOCAL_RULE` in the new tree, with its bytes changed, gone (its window's bytes still
-  there) or two of its key with its bytes, it fails naming the object; `locals.z`'s rows and
-  the row holding a word; `tools/android_syms_lines.py relro`'s objects from a small map (a
+  addresses the code makes no state can hold (`dead_at_make`), on hand-built code: left in x9
+  at a return or a `blr`, or with fewer than 64 words before the call, dead; at a `cbz`, `tbz`
+  or a loop's way back, a branch out of the function, a `br`, in x0 to x7 at a call or return,
+  kept in x19, x28 or x30, stored, put in a SIMD register, behind an unknown instruction or past
+  64 words, held; the decoder's cases (CCMP and CCMN, PRFM, an LSE atomic's Rs, EXTR's Rm,
+  BFXIL, SETF8 and RMIF, MADD's Ra). The object rule (`local_cases`): a window word inside a
+  switch table of the release's `locals.z`, its window grown into the constant before it and
+  the new library padding the table: without `locals.z` it fails naming the window; with it,
+  found by its object, or by its bytes when numbered second; without `ICO_XB_LOCAL_RULE` in the
+  new tree, with its bytes changed, gone (its window's bytes still there), two of its key with
+  its bytes, or an object of no given size at its ordinal (never taken, as the loader's
+  `exact`), it fails naming the object. `rohold_rows` on a build whose symbol file names the
+  table records the word a paused frame's code makes into it with the object as its window,
+  and with the window grown into the constant when unnamed; `locals.z`'s rows and the row
+  holding a word; `tools/android_syms_lines.py relro`'s objects from a small map (a
   `.rodata..L` one and a `.data.rel.ro` one named without their counters, one holding a symbol
   and the merged strings left out).
 
@@ -488,7 +491,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   file names the table (`test_local_named`): the save names the word by the object's ordinal
   and contents though its name is held once; B finds it at its ordinal or numbered second,
   refuses two with its bytes or changed bytes. `test_masked`'s private `.data.rel.ro` table is
-  saved by its contents too.
+  saved by its contents too. Its ordinal an object the symbol file gives no size, two sized
+  ones with its bytes: refused (`in more than one place`).
 - `dump_zip_test.c`, its scene ledger case (`dump_zip`): with a ledger text set
   (`ico_dump_zip_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) a capture's zip that
   takes the log holds `scene-ledger.txt` byte for byte beside it; one without the log holds

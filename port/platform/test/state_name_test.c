@@ -47,7 +47,8 @@
  *            it is lost when the table moves by padding; the saving build's
  *            objects (its legacy table's locals.z) find it by the object at
  *            its key and ordinal, or by its bytes among its key's objects,
- *            and refuse it changed, gone or twice.  A build that names such
+ *            and refuse it changed, gone or twice (an object of no given size
+ *            at its ordinal is never taken).  A build that names such
  *            objects saves the word by the object's ordinal and contents
  *            though its name is held once, and finds it numbered otherwise.
  */
@@ -4194,7 +4195,8 @@ static void test_local(void)
         int locals; /* the saving build's objects given */
         int b_kind; /* 0 its key's one object moved, 1 its bytes changed, 2 gone, 3 numbered
                           second (the first of its key another table), 4 two of its key with its
-                          bytes, neither at its ordinal, 5 B as A (no symbol: the window found) */
+                          bytes, neither at its ordinal, 5 B as A (no symbol: the window found),
+                          6 its ordinal an object of no given size, two sized with its bytes */
         int ok;
         uint64_t to; /* the word's offset in B */
         const char *why;
@@ -4207,6 +4209,8 @@ static void test_local(void)
         {"its object numbered second here", 1, 3, 1, WP_RO + 0x404u + 8u, NULL},
         {"two of its key with its bytes", 1, 4, 0, 0, "is in more than one place"},
         {"no objects, B as A: the window found", 0, 5, 1, LC_OLD + 8u, NULL},
+        {"unsized at its ordinal, two sized with its bytes", 1, 6, 0, 0,
+         "is in more than one place"},
     };
 
     size_t i;
@@ -4233,6 +4237,13 @@ static void test_local(void)
         if (c[i].b_kind == 0 || c[i].b_kind == 1) {
             k = snprintf(extra, sizeof extra, "%016x %016x r .rodata..Lswitch.table.f Packet.c\n",
                          WP_RO + 0x304u, 24u);
+        } else if (c[i].b_kind == 6) {
+            /* no size given (never exact), then two sized copies */
+            k = snprintf(extra, sizeof extra,
+                         "%016x r Packet.c:.rodata..Lswitch.table.f\n"
+                         "%016x %016x r .rodata..Lswitch.table.f Packet.c\n"
+                         "%016x %016x r .rodata..Lswitch.table.f Packet.c\n",
+                         WP_RO + 0x304u, WP_RO + 0x404u, 24u, WP_RO + 0x604u, 24u);
         } else if (c[i].b_kind == 3 || c[i].b_kind == 4) {
             k = snprintf(extra, sizeof extra,
                          "%016x %016x r .rodata..Lswitch.table.f Packet.c\n"
@@ -4264,6 +4275,9 @@ static void test_local(void)
         } else if (c[i].b_kind == 2) {
             /* the window's bytes where A had them, no object of its key */
             memcpy(b.mem + LC_OLD - 2, a.mem + LC_OLD - 2, sizeof kLcTab + 2);
+        } else if (c[i].b_kind == 6) {
+            memcpy(b.mem + WP_RO + 0x404u, kLcTab, sizeof kLcTab);
+            memcpy(b.mem + WP_RO + 0x604u, kLcTab, sizeof kLcTab);
         } else if (c[i].b_kind == 3 || c[i].b_kind == 4) {
             memset(b.mem + WP_RO + 0x304u, 0x11, sizeof kLcTab);
             memcpy(b.mem + WP_RO + 0x404u, kLcTab, sizeof kLcTab);

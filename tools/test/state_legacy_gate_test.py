@@ -44,9 +44,11 @@ switch table the release's locals.z records, whose window grew into the constant
 the new library padding the table and changing the object after it: without locals.z it
 fails naming the window; with it, found by its object at its key and ordinal, or by its bytes
 when numbered second; with this tree's state_xbuild.h lacking ICO_XB_LOCAL_RULE, its bytes
-changed, the object gone (its window's bytes still there), or two of its key with its bytes,
-it fails naming the object; locals.z's rows and local_at; android_syms_lines' private objects
-from a small map. The files are written
+changed, the object gone (its window's bytes still there), two of its key with its bytes, or
+an object the symbol file gives no size at its ordinal (never taken, as the loader's exact),
+it fails naming the object; rohold_rows on a build whose symbol file names the table records
+the word made into it with the object as its window, grown into the constant when unnamed;
+locals.z's rows and local_at; android_syms_lines' private objects from a small map. The files are written
 under $TMPDIR."""
 import gzip
 import os
@@ -461,7 +463,33 @@ def local_cases(tmp, root):
         rc, out = gate(tmp, root, library(text=t), extra=ex)
         if (rc != 0) != bool(want) or needle not in out:
             bad.append("the object rule, %s: exit %d: %s" % (what, rc, out))
+    # an object the symbol file gives no size (never exact, as the loader's IcoSymData.exact) is no
+    # candidate but counts in the ordinals: unsized at its ordinal and two sized copies of its bytes
+    # is refused as the loader refuses it (taking the first sized one would have passed)
+    t = local_text(8, b"\x06") + b"\0" * 7 + TAB + TAB
+    unsized = "%016x r %s\n" % (STR + 16, TAB_KEY)
+    for what, ex, needle in (
+            ("unsized at its ordinal, two sized copies", unsized + line(at2) + line(at2 + 24),
+             "is in more than one place here"),
+            ("unsized alone", unsized, "is changed here")):
+        table(root, rel_t, rohold=[row], locals_=[lrow])
+        tree(os.path.join(tmp, "new"), more=both)
+        rc, out = gate(tmp, root, library(text=t), extra=ex)
+        if rc == 0 or needle not in out:
+            bad.append("the object rule, %s: exit %d: %s" % (what, rc, out))
     tree(os.path.join(tmp, "new"))
+    # the forward path: a build whose symbol file names the table (relro's r line) records a word
+    # the code of a paused frame makes into it (pWait's add x19, x10, #0xe10) with the object as its
+    # window; unnamed, with the window grown into the constant before it
+    m = os.path.join(tmp, "fwd.map")
+    write(m, link_map())
+    lib = library(change=("pWait", 7, 0x91000000 | (0xE10 << 10) | (10 << 5) | 19), text=local_text(8, b"\x06"))
+    for what, ex, want in (
+            ("named", line(STR + 16), (0, STR + 16, STR + 16, 0, TAB, "pWait+0x1c")),
+            ("unnamed", "", (1, STR + 16, STR + 14, 4, b"\0\0" + TAB[:4], "pWait+0x1c"))):
+        rows, _ = state_legacy_table.rohold_rows(lib, syms(extra=ex), m, ROOT, set())
+        if rows != [want]:
+            bad.append("rohold_rows, the table %s: %r, want %r" % (what, rows, [want]))
     # locals.z's rows, and the row holding a word
     rows = [(0x100, 24, 5, 0, "a.c:.rodata..Lswitch.table.f"), (0x118, 8, 6, 1, "a.c:.rodata..Lswitch.table.f")]
     if state_legacy_table.locals_unpack(state_legacy_table.locals_pack(rows)) != rows or \
@@ -494,68 +522,58 @@ def local_cases(tmp, root):
 
 
 def dead_paths_cases():
-    """dead_at_make on every path, registers only: v0.12.7's first pass followed values into
-    callees and let a callee spill them into its own frame, which a save still windows after the
-    return (a fiber's stack from its saved sp less 128 up), so a value in x0 to x7 at a call, a
-    return or a tail call stays held, and so does anything the walk does not know"""
+    """dead_at_make, main's conservative rules (straight-line from the making word, held at any
+    conditional branch, at a branch out of the unit and with the value in x0 to x7 or x19 to x30)
+    with an exact decoder underneath: each case must stay held but the few dead ones"""
     bad = []
     add8, bl, ret, nop = 0x91004108, 0x94000000, 0xD65F03C0, 0xD503201F
     out = 0x14000040  # b +0x100: out of the unit
-    # each: the code from the making word, the register made, entries, want
-    for name, ws, rd, ent, dead in (
-            ("both ways of a cbz reach a call", (add8, 0x34000049, bl, bl), 8, None, 1),
-            ("one way of a cbz stores it (str x8, [sp, #8])", (add8, 0x34000049, bl, 0xF90007E8, bl), 8, None, 0),
-            ("both ways of a tbz reach a call", (add8, 0x36180049, bl, bl), 8, None, 1),
-            ("a loop's way back (ldr x10, [x8]; cbnz w9 back)", (add8, 0xF940010A, 0x35FFFFE9, bl), 8, None, 1),
-            ("in x19 only on a loop's third pass (mov x19, x10; mov x10, x9; mov x9, x8; cbnz back)",
-             (add8, 0xAA0A03F3, 0xAA0903EA, 0xAA0803E9, 0x35FFFFA5, bl), 8, None, 0),
-            ("in no register before a conditional branch (ldr x10, [x8]; mov x8, x10)",
-             (add8, 0xF940010A, 0xAA0A03E8, 0x34000049, 0xAA0803F3, bl), 8, None, 1),
-            ("cset's condition is no register (cset w12, lo; mov x19, x12)",
-             (0x91004129, 0x1A9F27EC, 0xAA0C03F3, bl), 9, None, 1),
-            ("madd's Ra is (madd x12, x10, x11, x9; mov x19, x12)", (0x91004129, 0x9B0B254C, 0xAA0C03F3, bl), 9, None, 0),
-            ("mrs writes its register (mrs x8, TPIDR_EL0; mov x19, x8)", (add8, 0xD53BD048, 0xAA0803F3, bl), 8, None, 1),
+    # each: the code from the making word, the register made, want
+    for name, ws, rd, dead in (
+            ("a cbz (held at a conditional branch)", (add8, 0x34000049, bl, bl), 8, 0),
+            ("a tbz", (add8, 0x36180049, bl, bl), 8, 0),
+            ("a loop's way back (ldr x10, [x8]; cbnz w9 back)", (add8, 0xF940010A, 0x35FFFFE9, bl), 8, 0),
+            ("madd's Ra is a source (madd x12, x10, x11, x9; mov x19, x12)",
+             (0x91004129, 0x9B0B254C, 0xAA0C03F3, bl), 9, 0),
+            ("mrs (a system instruction)", (add8, 0xD53BD048, 0xAA0803F3, bl), 8, 0),
             ("ccmp writes no register (mov x4, x8; ccmp w1, #0, #4, ne; mov x19, x4)",
-             (add8, 0xAA0803E4, 0x7A401824, 0xAA0403F3, bl), 8, None, 0),
+             (add8, 0xAA0803E4, 0x7A401824, 0xAA0403F3, bl), 8, 0),
             ("prfm writes no register (mov x0, x8; prfm pldl1keep, [x1]; mov x19, x0)",
-             (add8, 0xAA0803E0, 0xF9800020, 0xAA0003F3, bl), 8, None, 0),
+             (add8, 0xAA0803E0, 0xF9800020, 0xAA0003F3, bl), 8, 0),
             ("prfm, register offset (mov x0, x8; prfm [x1, x2]; mov x19, x0)",
-             (add8, 0xAA0803E0, 0xF8A26820, 0xAA0003F3, bl), 8, None, 0),
-            ("prfum (mov x0, x8; prfum [x1, #1]; mov x19, x0)", (add8, 0xAA0803E0, 0xF8801020, 0xAA0003F3, bl), 8, None, 0),
-            ("swp stores Rs (swp x8, x9, [x10])", (add8, 0xF8288149, ret), 8, None, 0),
-            ("stadd stores Rs (stadd x8, [x10])", (add8, 0xF828015F, ret), 8, None, 0),
-            ("extr reads Rm (extr x19, x9, x8, #0)", (add8, 0x93C80133, bl), 8, None, 0),
+             (add8, 0xAA0803E0, 0xF8A26820, 0xAA0003F3, bl), 8, 0),
+            ("prfum (mov x0, x8; prfum [x1, #1]; mov x19, x0)", (add8, 0xAA0803E0, 0xF8801020, 0xAA0003F3, bl), 8, 0),
+            ("swp stores Rs (swp x8, x9, [x10])", (add8, 0xF8288149, ret), 8, 0),
+            ("stadd stores Rs (stadd x8, [x10])", (add8, 0xF828015F, ret), 8, 0),
+            ("extr reads Rm (extr x19, x9, x8, #0)", (add8, 0x93C80133, bl), 8, 0),
             ("bfxil keeps the rest of Rd (bfxil x8, x10, #0, #1; mov x19, x8)",
-             (add8, 0xB3400148, 0xAA0803F3, bl), 8, None, 0),
+             (add8, 0xB3400148, 0xAA0803F3, bl), 8, 0),
             ("setf8 writes no register (in x13; setf8 w1; mov x19, x13)",
-             (0x910041AD, 0x3A00082D, 0xAA0D03F3, bl), 13, None, 0),
+             (0x910041AD, 0x3A00082D, 0xAA0D03F3, bl), 13, 0),
             ("rmif writes no register (in x10; rmif x1, #3, #10; mov x19, x10)",
-             (0x9100414A, 0xBA01842A, 0xAA0A03F3, bl), 10, None, 0),
-            ("stur to the stack (stur x8, [sp, #-8])", (add8, 0xF81F83E8, ret), 8, None, 0),
-            ("stlr (mov x0, x8; stlr x0, [x10])", (add8, 0xAA0803E0, 0xC89FFD40, ret), 8, None, 0),
-            ("fmov to a SIMD register (fmov d0, x8)", (add8, 0x9E670100, bl), 8, None, 0),
-            ("ins to a SIMD register (mov v0.d[1], x8)", (add8, 0x4E181D00, bl), 8, None, 0),
-            ("an instruction it does not know (udf)", (add8, 0x00000000, bl), 8, None, 0),
-            ("returned in x0 (mov x0, x8; ret)", (add8, 0xAA0803E0, ret), 8, None, 0),
-            ("returned in x1 (mov x1, x8; ret)", (add8, 0xAA0803E1, ret), 8, None, 0),
-            ("left in x2 at a return (mov x2, x8; ret)", (add8, 0xAA0803E2, ret), 8, None, 0),
-            ("left in x9 at a return", (add8, 0xAA0803E9, ret), 8, None, 1),
-            ("in x2 at a call (a variadic callee stores it: mov x2, x8; bl)", (add8, 0xAA0803E2, bl, ret), 8, None, 0),
-            ("in x4 at a call, then another (mov x4, x8; bl; bl)", (add8, 0xAA0803E4, bl, bl, ret), 8, None, 0),
-            ("in x0 at a blr (mov x0, x8; blr x9)", (add8, 0xAA0803E0, 0xD63F0120), 8, None, 0),
-            ("in x9 at a blr", (add8, 0xAA0803E9, 0xD63F0120), 8, None, 1),
-            ("a br (br x9)", (add8, 0xD61F0120), 8, None, 0),
-            ("in x9 at a tail call to a function's start (mov x9, x8; b out)",
-             (add8, 0xAA0803E9, out), 8, lambda t: True, 1),
-            ("in x9 at a branch out of the unit, entries not given", (add8, 0xAA0803E9, out), 8, None, 0),
-            ("in x9 at a branch into a cold part or a patch stub (not an entry)",
-             (add8, 0xAA0803E9, out), 8, lambda t: False, 0),
-            ("in x2 at a tail call (mov x2, x8; b out)", (add8, 0xAA0803E2, out), 8, lambda t: True, 0),
-            ("more words than DEAD_WORDS before the call",
-             (add8,) + (nop,) * (state_legacy_table.DEAD_WORDS + 1) + (bl,), 8, None, 0),
-            ("fewer words than DEAD_WORDS before the call", (add8,) + (nop,) * 64 + (bl,), 8, None, 1)):
+             (0x9100414A, 0xBA01842A, 0xAA0A03F3, bl), 10, 0),
+            ("stur to the stack (stur x8, [sp, #-8])", (add8, 0xF81F83E8, ret), 8, 0),
+            ("stlr (mov x0, x8; stlr x0, [x10])", (add8, 0xAA0803E0, 0xC89FFD40, ret), 8, 0),
+            ("fmov to a SIMD register (fmov d0, x8)", (add8, 0x9E670100, bl), 8, 0),
+            ("ins to a SIMD register (mov v0.d[1], x8)", (add8, 0x4E181D00, bl), 8, 0),
+            ("an instruction it does not know (udf)", (add8, 0x00000000, bl), 8, 0),
+            ("kept in x28 at a call (mov x28, x8; bl)", (add8, 0xAA0803FC, bl), 8, 0),
+            ("kept in x30 at a return (mov x30, x8; ret)", (add8, 0xAA0803FE, ret), 8, 0),
+            ("returned in x0 (mov x0, x8; ret)", (add8, 0xAA0803E0, ret), 8, 0),
+            ("returned in x1 (mov x1, x8; ret)", (add8, 0xAA0803E1, ret), 8, 0),
+            ("left in x2 at a return (mov x2, x8; ret)", (add8, 0xAA0803E2, ret), 8, 0),
+            ("left in x9 at a return", (add8, 0xAA0803E9, ret), 8, 1),
+            ("in x2 at a call (mov x2, x8; bl)", (add8, 0xAA0803E2, bl, ret), 8, 0),
+            ("in x0 at a blr (mov x0, x8; blr x9)", (add8, 0xAA0803E0, 0xD63F0120), 8, 0),
+            ("in x9 at a blr", (add8, 0xAA0803E9, 0xD63F0120), 8, 1),
+            ("a br (br x9)", (add8, 0xD61F0120), 8, 0),
+            ("in x9 at a branch out of the unit (mov x9, x8; b out)", (add8, 0xAA0803E9, out), 8, 0),
+            ("more words than DEAD_STEPS before the call",
+             (add8,) + (nop,) * state_legacy_table.DEAD_STEPS + (bl,), 8, 0),
+            ("fewer words than DEAD_STEPS before the call",
+             (add8,) + (nop,) * (state_legacy_table.DEAD_STEPS - 2) + (bl,), 8, 1)):
         c = struct.pack("<%dI" % len(ws), *ws)
-        if state_legacy_table.dead_at_make(c, 0, rd, 0, ent) != dead:
+        if state_legacy_table.dead_at_make(c, 0, rd, 0) != dead:
             bad.append("dead_at_make, %s: want %d" % (name, dead))
     return bad
 
