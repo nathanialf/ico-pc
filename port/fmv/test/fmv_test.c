@@ -16,6 +16,9 @@
  *   pace     the display state machine: two vsyncs per picture at 50 Hz,
  *            five ahead, the end when the last picture is decoded, the
  *            abort at the next freed slot, the poll from 11 pictures
+ *   late     the late rule (movie_pace.h): four fields running longer than
+ *            their vsync latch it once, single long fields and a device
+ *            that keeps up never do; the "fmv: times" line's text
  *   disc     with the PAL image (argv[1]) present: the real
  *            pal_advertise.pss demuxed whole (picture count, audio header,
  *            byte totals) and its first 60 pictures decoded without error
@@ -685,6 +688,79 @@ static void test_pace(void)
     printf("pace: done\n");
 }
 
+/* --- late fields (movie_pace.h) -------------------------------------------- */
+
+static void test_late(void)
+{
+    const uint64_t period = 16683333u; /* an NTSC vsync */
+    IcoMovieLate l = {0, 0};
+    int i, latched = 0;
+
+    /* a device that keeps up: no field takes longer than its vsync */
+    for (i = 0; i < 1000; i++) {
+        latched += ico_movie_late_note(&l, i % 7 == 0 ? period : 3000000u, period);
+    }
+    CHECK(latched == 0 && !l.on, "late: fields within their vsync never latch (%d)", latched);
+    /* single long fields between quick ones (the first field's shaders, a
+       hitch): the run starts again each time */
+    for (i = 0; i < 1000; i++) {
+        latched += ico_movie_late_note(&l, i % 4 == 3 ? 3000000u : 40000000u, period);
+    }
+    CHECK(latched == 0 && !l.on, "late: %d long fields running do not latch (%d)",
+          ICO_MOVIE_LATE_RUN - 1, latched);
+    /* the processor-drawn device: every field several vsyncs long */
+    for (i = 0; i < ICO_MOVIE_LATE_RUN - 1; i++) {
+        latched += ico_movie_late_note(&l, 137000000u, period);
+    }
+    CHECK(latched == 0 && !l.on, "late: not before the run is whole");
+    latched = ico_movie_late_note(&l, 137000000u, period);
+    CHECK(latched == 1 && l.on, "late: latched by long field %d", ICO_MOVIE_LATE_RUN);
+    /* once, and for good: quick fields after it change nothing */
+    CHECK(ico_movie_late_note(&l, 137000000u, period) == 0 &&
+              ico_movie_late_note(&l, 1000000u, period) == 0 && l.on,
+          "late: latched once, kept");
+    /* no period known: never */
+    l = (IcoMovieLate){0, 0};
+    for (i = 0; i < 10; i++) {
+        latched = ico_movie_late_note(&l, 137000000u, 0);
+    }
+    CHECK(latched == 0 && !l.on, "late: no period, no rule");
+
+    /* the times line */
+    {
+        IcoMovieTimes t;
+        char line[640];
+
+        memset(&t, 0, sizeof(t));
+        t.prerollNs = 250000000u;
+        ico_movie_times_add(&t.decodeNs, &t.decodeMaxNs, &t.decodes, 4000000u);
+        ico_movie_times_add(&t.decodeNs, &t.decodeMaxNs, &t.decodes, 6000000u);
+        ico_movie_times_add(&t.showNs, &t.showMaxNs, &t.shows, 150000000u);
+        t.firstShowNs = 150000000u;
+        ico_movie_times_add(&t.showNs, &t.showMaxNs, &t.shows, 130000000u);
+        CHECK(t.decodes == 2 && t.decodeNs == 10000000u && t.decodeMaxNs == 6000000u &&
+                  t.shows == 2 && t.showMaxNs == 150000000u,
+              "times: sums, counts and the longest");
+        t.handed = 80;
+        t.left = 518;
+        t.playNs = 10000000000u;
+        ico_movie_times_line(&t, 600, 16666666u, line, sizeof line);
+        CHECK(strcmp(line,
+                     "preroll 250 ms; 2 pictures decoded in 5.0 ms each (longest 6.0 ms); 2 "
+                     "fields drawn and presented with the movie waiting, 140.0 ms each (longest "
+                     "150.0 ms, the first 150.0 ms); 80 fields handed to the render thread and "
+                     "not waited for, 518 left out (the one before still being drawn); 10.0 s "
+                     "of movie played in 10.0 s (100 % of its speed)") == 0,
+              "times: the line reads \"%s\"", line);
+        memset(&t, 0, sizeof(t));
+        ico_movie_times_line(&t, 0, 16666666u, line, sizeof line);
+        CHECK(strstr(line, "0 pictures decoded in 0.0 ms each") != NULL &&
+                  strstr(line, "(0 % of its speed)") != NULL,
+              "times: an empty movie divides by nothing");
+    }
+    printf("late: done\n");
+}
+
 /* --- the disc ------------------------------------------------------------------ */
 
 static void test_disc(const char *iso)
@@ -807,6 +883,7 @@ int main(int argc, char **argv)
     test_decode();
     test_resize();
     test_pace();
+    test_late();
     test_disc(argc > 1 ? argv[1] : NULL);
     if (failures != 0) {
         printf("fmv_test: %d failures\n", failures);

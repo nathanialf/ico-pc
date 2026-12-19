@@ -860,6 +860,19 @@ bool rd__render_call(void (*fn)(void *arg), void *arg)
     return s_host.post(s_host.user, callTramp, &t, false, true);
 }
 
+/* the one call posted and not waited for (rd__render_post): its record
+   outlives the caller's stack */
+static Tramp s_postTramp;
+
+bool rd__render_post(void (*fn)(void *arg), void *arg)
+{
+    if (!s_on || t_onR) {
+        return false;
+    }
+    s_postTramp = (Tramp){fn, arg, false, NULL};
+    return s_host.post(s_host.user, callTramp, &s_postTramp, false, false);
+}
+
 /* ---------------------------------------------------------- the replays */
 
 /* the ring's sent flags (rd_internal.h rd__frame_sent), a slot each */
@@ -1317,6 +1330,13 @@ bool rd_present_post(float alpha)
     }
     if (!s_on || t_onR) {
         return rd_present(alpha);
+    }
+    if (rd__video_late_busy()) {
+        /* a movie's late field is on the render thread (rd_video.c "late
+           fields"): a movie is shown, so rd_present has nothing to present,
+           and the wait below for the picture before would be a wait for
+           that field, in the pace of the vsync it must not hold up */
+        return false;
     }
     {
         /* the frames are the game thread's: no wait to read which */

@@ -38,7 +38,10 @@
  * slot (rhi_wait_frame), records, submits and presents on its own, as
  * rd_end_frame does for a game frame; it runs on the simulation thread
  * between game frames (the scheduler draws none while a movie plays).
+ * On a device that is late (rd_video_set_late) a field is handed to the
+ * render thread and not waited for: "late fields" below.
  */
+#include <stdlib.h>
 #include <string.h>
 #include "../fmv/rd_video.h"
 #include "rd_internal.h"
@@ -630,6 +633,114 @@ static uint32_t s_presents;
 
 static uint32_t s_presentFails;
 
+/* --- late fields: handed to the render thread, not waited for ---------------
+ *
+ * port/fmv/movie_pace.h "Late fields".  With the rule on (rd_video_set_late)
+ * and the window's render thread running, rd_video_field copies the three
+ * pictures, collects the overlay's layers here on the game thread
+ * (rd__overlay_hand_over_film, as a game frame's hand-over does) and posts
+ * presentVideo without waiting for it; while that job has not ended the
+ * next field is left out.  One job at a time, so the copy and the layers
+ * are written only with none in flight; every other call here
+ * (rd_video_clear, rd_video_frame, a field that waits) is posted behind it
+ * and waited for as before.  The picture drawn is presentVideo's, from the
+ * same bytes. */
+static struct {
+    int on;   /* rd_video_set_late: the game thread's */
+    int busy; /* __atomic: a field handed over has not ended */
+    uint8_t *mem;
+    size_t cap;
+    RdVideoPicture pics[3];
+    uint32_t w, h, flags;
+    uint32_t fails;        /* __atomic: handed over and not presented */
+    uint32_t handed, left; /* the game thread's counts */
+} s_late;
+
+static void lateJob(void *arg)
+{
+    (void)arg;
+    if (presentVideo(s_late.pics, s_late.w, s_late.h, s_late.flags, NULL) != 0) {
+        __atomic_add_fetch(&s_late.fails, 1u, __ATOMIC_RELAXED);
+    }
+    rd__overlay_hand_over_drop(); /* the layers of a field that failed before taking them */
+    __atomic_store_n(&s_late.busy, 0, __ATOMIC_RELEASE);
+}
+
+/* 0: handed over; 1: left out (the field before still being drawn); -1:
+   not taken (the rule off, no render thread, no memory, the post refused):
+   the caller presents it and waits */
+static int lateField(const RdVideoPicture pics[3], uint32_t w, uint32_t h, uint32_t flags)
+{
+    if (!s_late.on || !rd_thread_host_on() || rd_thread_on_render()) {
+        return -1;
+    }
+    if (__atomic_load_n(&s_late.busy, __ATOMIC_ACQUIRE) != 0) {
+        s_late.left++;
+        return 1;
+    }
+    const uint32_t cw = (w + 1) / 2, ch = (h + 1) / 2;
+    const size_t ySize = (size_t)w * h, cSize = (size_t)cw * ch;
+    const size_t one = ySize + 2 * cSize;
+
+    if (s_late.cap < 3 * one) {
+        uint8_t *np = realloc(s_late.mem, 3 * one);
+        if (np == NULL) {
+            return -1;
+        }
+        s_late.mem = np;
+        s_late.cap = 3 * one;
+    }
+    for (int k = 0; k < 3; k++) {
+        uint8_t *dy = s_late.mem + (size_t)k * one;
+        uint8_t *du = dy + ySize, *dv = du + cSize;
+
+        for (uint32_t r = 0; r < h; r++) {
+            memcpy(dy + (size_t)r * w, pics[k].y + (size_t)r * pics[k].pitch[0], w);
+        }
+        for (uint32_t r = 0; r < ch; r++) {
+            memcpy(du + (size_t)r * cw, pics[k].u + (size_t)r * pics[k].pitch[1], cw);
+            memcpy(dv + (size_t)r * cw, pics[k].v + (size_t)r * pics[k].pitch[2], cw);
+        }
+        s_late.pics[k] = (RdVideoPicture){dy, du, dv, {w, cw, cw}};
+    }
+    s_late.w = w;
+    s_late.h = h;
+    s_late.flags = flags;
+    {
+        RhiRect filmBox;
+        box43(g_rd.settings.outputWidth, g_rd.settings.outputHeight, &filmBox);
+        rd__overlay_hand_over_film(&filmBox);
+    }
+    __atomic_store_n(&s_late.busy, 1, __ATOMIC_RELEASE);
+    if (!rd__render_post(lateJob, NULL)) {
+        __atomic_store_n(&s_late.busy, 0, __ATOMIC_RELEASE);
+        rd__overlay_hand_over_drop();
+        return -1;
+    }
+    s_late.handed++;
+    return 0;
+}
+
+bool rd__video_late_busy(void)
+{
+    return __atomic_load_n(&s_late.busy, __ATOMIC_ACQUIRE) != 0;
+}
+
+void rd_video_set_late(int on)
+{
+    s_late.on = on != 0;
+}
+
+void rd_video_late_counts(uint32_t *handed, uint32_t *left)
+{
+    if (handed != NULL) {
+        *handed = s_late.handed;
+    }
+    if (left != NULL) {
+        *left = s_late.left;
+    }
+}
+
 int rd_video_frame(const uint8_t *y, const uint8_t *u, const uint8_t *v, const uint32_t pitch[3],
                    uint32_t w, uint32_t h)
 {
@@ -668,6 +779,14 @@ int rd_video_field(const RdVideoPicture *prev, const RdVideoPicture *cur,
     const uint32_t flags = YUV_FIELD | (odd ? YUV_FIELD_ODD : 0u) |
                            (field != 0 ? YUV_FIELD_SECOND : 0u) |
                            (fill == RD_VIDEO_WEAVE_CUR ? YUV_WEAVE : 0u);
+    const int late = lateField(pics, w, h, flags);
+    if (late == 1) {
+        return 1; /* left out: neither a present nor a failure */
+    }
+    if (late == 0) {
+        s_presents++; /* a failure on the render thread is taken off (rd_video_presents) */
+        return 0;
+    }
     const int r = presentVideoOnHost(pics, w, h, flags, NULL);
     if (r == 0) {
         s_presents++;
@@ -679,10 +798,14 @@ int rd_video_field(const RdVideoPicture *prev, const RdVideoPicture *cur,
 
 uint32_t rd_video_presents(uint32_t *failed)
 {
+    /* the late fields that failed on the render thread were counted as
+       presents at their hand-over */
+    const uint32_t lateFails = __atomic_load_n(&s_late.fails, __ATOMIC_RELAXED);
+
     if (failed != NULL) {
-        *failed = s_presentFails;
+        *failed = s_presentFails + lateFails;
     }
-    return s_presents;
+    return s_presents - lateFails;
 }
 
 int rd_video_clear(const uint8_t rgba[4])
@@ -692,6 +815,11 @@ int rd_video_clear(const uint8_t rgba[4])
 
 void rd_video_shutdown(void)
 {
+    (void)rd_thread_drain(); /* a late field still on the render thread */
+    s_late.on = 0;
+    free(s_late.mem);
+    s_late.mem = NULL;
+    s_late.cap = 0;
     if (!g_rd.hasDevice) {
         memset(&s_v.pipe, 0, sizeof(s_v.pipe));
         s_v.fieldPipe = (RhiPipeline){0};

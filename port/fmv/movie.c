@@ -22,7 +22,11 @@
  *            pictures decoded ahead, the end when the last one is decoded.
  *            Here: movie_pace.c, driven once per simulated vsync; the
  *            timing depends only on the stream's picture count, so it is
- *            the same with or without decoding or a window.
+ *            the same with or without decoding or a window.  A device
+ *            whose fields take longer than their vsync to draw has them
+ *            handed to the render thread and not waited for, so the
+ *            vsyncs and the sound keep real time (movie_pace.h "Late
+ *            fields"; show_timed).
  *   audio    mv_audiodec.c: the PCM after the 40-byte header goes through an
  *            EE ring into a 24576-byte IOP buffer read by SNDN2DRV's PCM
  *            channels 0 and 1 (SgStPcmOpen with 0x10400: 0x400 bytes a
@@ -61,6 +65,7 @@
 
 #ifdef ICO_RD
 
+#include "host_loop.h"
 #include "rd_video.h"
 
 #elif !defined(ICO_HEADLESS)
@@ -146,7 +151,16 @@ static struct {
     uint32_t vsyncs;
     uint32_t padLogAt; /* vsyncs at the last "fmv: pad" line */
     int callerPri;
+    /* what the movie cost (movie_proc's "fmv: times" line) */
+    IcoMovieTimes times;
+    uint32_t showVsync0; /* vsyncs at the display's start */
 } mv;
+
+#ifdef ICO_RD
+/* The late rule (movie_pace.h "Late fields"): latched for the run, so the
+   movies after the one that found it start with it. */
+static IcoMovieLate s_late;
+#endif
 
 /* --- byte buffers ------------------------------------------------------------- */
 
@@ -656,6 +670,16 @@ static void audio_reset(void)
 
 /* --- display ------------------------------------------------------------------ */
 
+#ifdef ICO_RD
+/* The simulated vsyncs a second (50 in the European disc's PAL mode). */
+static int ico_movie_vsync_hz(void)
+{
+    const int hz = ico_host_vsync_hz();
+
+    return hz > 0 ? hz : 60;
+}
+#endif
+
 static void show_clear(unsigned int col)
 {
 #ifdef ICO_RD
@@ -728,11 +752,63 @@ static void show_field(int field, int has_next)
         slot_picture(nx, &pn);
     }
     if (rd_video_field(hp ? &pp : NULL, &pc, hn ? &pn : NULL, cur->w, cur->h, field, cur->top_first,
-                       RD_VIDEO_DEINTERLACE) != 0 &&
+                       RD_VIDEO_DEINTERLACE) < 0 &&
         field == 0) {
         /* the field pass could not be set up: the picture whole, as a
            progressive one goes out */
         show_slot(cur);
+    }
+#else
+    (void)field;
+    (void)has_next;
+#endif
+}
+
+/* One vsync's show (a field, or a progressive picture whole), timed: a
+   field that was waited for goes to the late rule, which from its latch on
+   has the fields handed over instead (after one waited field in each
+   movie: the game's last picture has left the render thread by then). */
+static void show_timed(int field, int has_next)
+{
+#ifdef ICO_RD
+    const Slot *cur = &mv.slots[mv.slotShow];
+    const uint64_t period = 1000000000ull / (uint64_t)ico_movie_vsync_hz();
+    uint32_t handed0, left0, handed1, left1;
+    uint64_t t0, ns;
+
+    if (!cur->valid) {
+        return;
+    }
+    rd_video_late_counts(&handed0, &left0);
+    t0 = ico_diag_now_ns();
+    if (shows_fields(cur)) {
+        show_field(field, has_next);
+    } else if (field == 0) {
+        show_slot(cur);
+    } else {
+        return;
+    }
+    ns = ico_diag_now_ns() - t0;
+    rd_video_late_counts(&handed1, &left1);
+    mv.times.handed += handed1 - handed0;
+    mv.times.left += left1 - left0;
+    if (handed1 != handed0 || left1 != left0) {
+        return; /* not waited for */
+    }
+    ico_movie_times_add(&mv.times.showNs, &mv.times.showMaxNs, &mv.times.shows, ns);
+    if (mv.times.shows == 1) {
+        mv.times.firstShowNs = ns;
+    }
+    if (ico_movie_late_note(&s_late, ns, period)) {
+        ico_diag_log("fmv: the device is late: %d fields running each took longer than their "
+                     "vsync to draw and present (the last %.1f ms of %.1f ms); from here, and in "
+                     "the movies after this one, a field is handed to the render thread and not "
+                     "waited for, and one that comes while the field before is still being drawn "
+                     "is left out, so the sound keeps its time",
+                     ICO_MOVIE_LATE_RUN, (double)ns / 1e6, (double)period / 1e6);
+    }
+    if (s_late.on) {
+        rd_video_set_late(1);
     }
 #else
     (void)field;
@@ -910,6 +986,8 @@ static int next_vsync(void)
 static int readMpeg(int (*poll)(void))
 {
     int abort = 0;
+    const uint64_t tStart = ico_diag_now_ns();
+    uint64_t tShow;
 
     /* the whole movie runs inside this call, inside one Main tick: the
        watchdog hears from it through the progress count instead (each
@@ -939,24 +1017,23 @@ static int readMpeg(int (*poll)(void))
     mv.vsyncs++;
     ico_movie_pace_start(&mv.pace);
     audio_start();
+    tShow = ico_diag_now_ns();
+    mv.times.prerollNs = tShow - tStart;
+    mv.showVsync0 = mv.vsyncs;
 
     for (;;) {
         int field = next_vsync();
         int ev = ico_movie_pace_vblank(&mv.pace, field);
 
         if (ev == ICO_PACE_SHOW) {
-            if (shows_fields(&mv.slots[mv.slotShow])) {
-                show_field(0, mv.pace.count > 1);
-            } else {
-                show_slot(&mv.slots[mv.slotShow]);
-            }
+            /* an interlaced picture's first field, or a progressive
+               picture whole */
+            show_timed(0, mv.pace.count > 1);
         } else if (ev == ICO_PACE_FREE) {
             /* the odd vblank: an interlaced picture's second field (the
                slot is freed, but nothing is decoded into it before
                fill_slots below) */
-            if (shows_fields(&mv.slots[mv.slotShow])) {
-                show_field(1, mv.pace.count > 0);
-            }
+            show_timed(1, mv.pace.count > 0);
             keep_prev(&mv.slots[mv.slotShow]);
             mv.slotShow = (mv.slotShow + 1) % ICO_MOVIE_SLOTS;
         }
@@ -979,13 +1056,24 @@ static int readMpeg(int (*poll)(void))
             break;
         }
         if (!mv.pace.abort_pending) {
+            const uint32_t before = mv.pace.decoded;
+            const uint64_t t0 = ico_diag_now_ns();
+
             fill_slots();
+            if (mv.pace.decoded != before) {
+                ico_movie_times_add(&mv.times.decodeNs, &mv.times.decodeMaxNs, &mv.times.decodes,
+                                    ico_diag_now_ns() - t0);
+            }
         }
         audio_send();
         if (ico_movie_pace_check_end(&mv.pace, mv.total, ev == ICO_PACE_FREE)) {
             break;
         }
     }
+    mv.times.playNs = ico_diag_now_ns() - tShow;
+#ifdef ICO_RD
+    rd_video_set_late(0); /* the next movie's first field is waited for again */
+#endif
 
     gsb_ClearFrameBuffer();
     if (mv.sawAudio) {
@@ -1018,6 +1106,7 @@ int movie_proc(int (*poll)(void))
         uint32_t failed0, failed1;
         const uint32_t presents0 = rd_video_presents(&failed0);
 #endif
+        memset(&mv.times, 0, sizeof(mv.times));
         r = readMpeg(poll);
 #ifdef ICO_RD
         {
@@ -1036,6 +1125,19 @@ int movie_proc(int (*poll)(void))
                      (unsigned)(mv.total >= 0 ? mv.total : (int64_t)mv.units),
                      mv.total >= 0 ? "" : " so far", mv.pace.decoded, mv.pace.shown,
                      mv.decodedFrames, ico_m2v_errors(mv.dec), mv.pcmSent, presents);
+#ifdef ICO_RD
+        {
+            /* where its time went (movie_pace.h IcoMovieTimes): a movie
+               that ran slow or with its sound in pieces is read from here
+               (the window build: the headless run's log holds no times) */
+            char line[640];
+
+            ico_diag_log("fmv: times: %s",
+                         ico_movie_times_line(&mv.times, mv.vsyncs - mv.showVsync0,
+                                              1000000000ull / (uint64_t)ico_movie_vsync_hz(), line,
+                                              sizeof line));
+        }
+#endif
     } else {
         ico_diag_log("fmv: movie_proc without an open movie: returns 0");
     }

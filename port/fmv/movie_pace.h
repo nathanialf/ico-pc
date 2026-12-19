@@ -26,6 +26,7 @@
 #ifndef ICO_PORT_FMV_MOVIE_PACE_H
 #define ICO_PORT_FMV_MOVIE_PACE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define ICO_MOVIE_SLOTS 5
@@ -71,5 +72,56 @@ int ico_movie_pace_poll_due(const IcoMoviePace *p);
    count once known (-1 before the end of the stream is reached), freed_now
    whether this vsync's vblank freed a slot.  Sets and returns p->ended. */
 int ico_movie_pace_check_end(IcoMoviePace *p, int64_t total, int freed_now);
+
+/*
+ * Late fields (the window build).  A movie's clock is its sound track: the
+ * PCM plays at the device's rate as far as the simulated vsyncs have come,
+ * so a movie whose vsyncs fall behind real time plays in slow motion with
+ * its sound in pieces.  That happens where the draw and present of one
+ * field take several vsyncs (a device that draws with the processor): the
+ * player waited for each field inside its vsync's step, where a game
+ * frame's picture is handed to the render thread and the step goes on.
+ *
+ * The rule: once ICO_MOVIE_LATE_RUN fields running each took longer than
+ * the vsync they belong to, the device is late for the rest of the run.
+ * From then a field is handed to the render thread and not waited for
+ * (port/fmv/rd_video.h rd_video_set_late), and a field that comes while the
+ * one before is still being drawn is left out, as a game frame is left out
+ * while the render thread is busy.  A field that is drawn is drawn exactly
+ * as before, from the same three pictures; the movie's timing in vsyncs is
+ * untouched.  A device that keeps up never has such a run and waits for
+ * every field as before.
+ */
+#define ICO_MOVIE_LATE_RUN 4
+
+typedef struct IcoMovieLate {
+    int run; /* fields running that took longer than their vsync */
+    int on;  /* the device is late: latched */
+} IcoMovieLate;
+
+/* One field that was waited for took show_ns of a vsync of period_ns:
+   returns 1 when this one latched the rule (once), else 0. */
+int ico_movie_late_note(IcoMovieLate *l, uint64_t show_ns, uint64_t period_ns);
+
+/* What one movie cost, for movie_proc's second summary line: sums and the
+   longest of the timed parts, in nanoseconds. */
+typedef struct IcoMovieTimes {
+    uint64_t prerollNs;             /* movie_proc's start to the display's start */
+    uint64_t decodeNs, decodeMaxNs; /* a vsync's refill of the ring: demux and decode */
+    uint32_t decodes;               /* the refills that decoded a picture */
+    uint64_t showNs, showMaxNs;     /* the fields waited for: draw and present */
+    uint32_t shows;
+    uint64_t firstShowNs; /* the first of them (its shaders and targets made) */
+    uint32_t handed;      /* fields handed to the render thread, not waited for */
+    uint32_t left;        /* fields left out: the one before still being drawn */
+    uint64_t playNs;      /* the display's start to its end */
+} IcoMovieTimes;
+
+/* One timed part added to its sum, longest and count (max and n may be NULL). */
+void ico_movie_times_add(uint64_t *sum, uint64_t *max, uint32_t *n, uint64_t ns);
+/* The line's text after "fmv: times: " into buf (size bytes); vsyncs: the
+   movie's display vsyncs, period_ns one of them.  Returns buf. */
+const char *ico_movie_times_line(const IcoMovieTimes *t, uint32_t vsyncs, uint64_t period_ns,
+                                 char *buf, size_t size);
 
 #endif /* ICO_PORT_FMV_MOVIE_PACE_H */

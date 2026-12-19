@@ -207,6 +207,10 @@ The game opens in a window. **Options > Display > Window mode** switches
 to the whole screen, as on any Linux PC; the key at the top of the
 keyboard that makes a window fill the screen works too.
 
+The Chromebook's screenshot key may do nothing while the game's window is
+selected (one player found this): open the menu at the clock in the corner
+of the screen and choose **Screen capture** there instead.
+
 ## What to expect
 
 - **Speed.** On the one Chromebook that has run the game, Linux was not

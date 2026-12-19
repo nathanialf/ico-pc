@@ -205,10 +205,14 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 
 - `fmv_fields_test.c`: with the disc, every `.pss` demuxed whole and its pictures' field flags and
   cadence counted (`fmv_fields`).
-- `fmv_test.c`: the player's parts without the game: a synthetic PSS, the demuxer, the decoder
-  (`fmv`).
+- `fmv_test.c`: the player's parts without the game: a synthetic PSS, the demuxer, the decoder,
+  the display timing, and the late rule (four long fields running latch it, single ones and a
+  device that keeps up never do) with the `fmv: times` line's text (`fmv`).
 - `rd_video_test.c`: `rd_video.c` on [rd](ARCHITECTURE.md#terms)'s headless device, pictures in and
-  the present target read back (`rd_video`, `rd_video_mali`).
+  the present target read back (`rd_video`, `rd_video_mali`); its late case hands fields to a
+  render thread of the test's own (a job that is not waited for runs at the next drain): the field
+  handed over is the waited field's picture byte for byte with the overlay's layers collected at
+  the hand-over, the fields behind it are left out, and without a render thread the field waits.
 - `rd_video_window_test.c`: the renderer's output following the swapchain on SDL's offscreen
   driver when the window is resized (`rd_video_window`); the same on an OpenGL window
   (`rd_video_window_gl`: `ICO_RHI_BACKEND=opengl`, the window made with `SDL_WINDOW_OPENGL`,

@@ -32,6 +32,12 @@
  *            alternate, each field deinterlaced is the bar of that field's
  *            instant over the whole height, no row alternation; afterwards
  *            rd_video_frame shows the ramp exactly again
+ *   late     rd_video_set_late with a render thread of the test's own: a
+ *            field handed over and not waited for is the waited field's
+ *            picture byte for byte (its pictures copied, the overlay's
+ *            layers collected at the hand-over), the fields behind it are
+ *            left out; without a render thread, or with the rule off, the
+ *            field waits
  *   overlay  the presentation overlay's two layers (the touch controls, the
  *            popups) are drawn over the film's picture, in its 4:3 box, and
  *            not drawn when none is registered
@@ -608,6 +614,132 @@ static void testOverlay(void)
     }
 }
 
+/* Late fields (rd_video_set_late; movie_pace.h): with a render thread a
+ * field is handed over and not waited for, the next one left out while it
+ * is in flight, and the picture drawn is the waited field's byte for byte,
+ * the overlay's layers (collected at the hand-over, on this thread) with
+ * it.  The test's own host runs a job that is not waited for at the next
+ * drain, on this thread. */
+static struct {
+    void (*fn)(void *arg);
+    void *arg;
+    int posts;
+} s_lateHost;
+
+static bool latePost(void *u, void (*fn)(void *arg), void *arg, bool picture, bool wait)
+{
+    (void)u;
+    (void)picture;
+    if (wait) {
+        fn(arg);
+    } else {
+        s_lateHost.fn = fn;
+        s_lateHost.arg = arg;
+        s_lateHost.posts++;
+    }
+    return true;
+}
+
+static uint64_t lateDrain(void *u)
+{
+    (void)u;
+    void (*fn)(void *arg) = s_lateHost.fn;
+    s_lateHost.fn = NULL;
+    if (fn) {
+        fn(s_lateHost.arg);
+    }
+    return 0;
+}
+
+static void testLate(void)
+{
+    static const RdThreadHost host = {NULL, latePost, lateDrain, false, false, NULL};
+    static uint8_t py[3][OW * OH], pu[(OW / 2) * (OH / 2)], pv[(OW / 2) * (OH / 2)];
+    static uint8_t want[2][OW * OH * 4];
+    RdVideoPicture pic[3];
+    FilmOv mainL = {0, {0, 0, 0, 0}, 2, {255, 0, 0, 128}};
+    uint32_t handed0, left0, handed, left, failed0, failed;
+    int have[2] = {0, 0};
+
+    memset(pu, 100, sizeof(pu));
+    memset(pv, 160, sizeof(pv));
+    for (int k = 0; k < 3; k++) {
+        interlaced_picture(py[k], k);
+        pic[k] = (RdVideoPicture){py[k], pu, pv, {OW, OW / 2, OW / 2}};
+    }
+    rd_video_set_display(OW, OH);
+    rd_set_present_overlay(filmOverlay, &mainL);
+    /* the two fields waited for: the pictures to match */
+    for (int field = 0; field < 2; field++) {
+        CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, field, 1, RD_VIDEO_DEINTERLACE) ==
+                  0,
+              "late: field %d waited for", field);
+        if (readOut() == 0) {
+            memcpy(want[field], s_out, sizeof(s_out));
+            have[field] = 1;
+        }
+    }
+    /* the rule on without a render thread: waited for as before */
+    rd_video_late_counts(&handed0, &left0);
+    rd_video_set_late(1);
+    CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 0, 1, RD_VIDEO_DEINTERLACE) == 0,
+          "late: no render thread, the field waits");
+    rd_video_late_counts(&handed, &left);
+    CHECK(handed == handed0 && left == left0, "late: no render thread, none handed over");
+    if (have[0] && readOut() == 0) {
+        CHECK(memcmp(want[0], s_out, sizeof(s_out)) == 0, "late: that field's picture");
+    }
+
+    rd_set_thread_host(&host);
+    const uint32_t presents0 = rd_video_presents(&failed0);
+    const int calls0 = mainL.calls;
+    /* handed over: not drawn yet, the overlay's layers collected here */
+    CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 1, 1, RD_VIDEO_DEINTERLACE) == 0,
+          "late: field 1 handed over");
+    CHECK(s_lateHost.posts == 1 && s_lateHost.fn != NULL, "late: posted, not run (%d)",
+          s_lateHost.posts);
+    CHECK(mainL.calls == calls0 + 1, "late: the layers collected at the hand-over (%d)",
+          mainL.calls - calls0);
+    /* the caller's pictures may change at once: the hand-over copied them */
+    memset(py[1], 0, sizeof(py[1]));
+    /* in flight: the next fields are left out, nothing collected or posted */
+    CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 0, 1, RD_VIDEO_DEINTERLACE) == 1 &&
+              rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 1, 1, RD_VIDEO_DEINTERLACE) == 1,
+          "late: the fields behind it are left out");
+    CHECK(s_lateHost.posts == 1 && mainL.calls == calls0 + 1, "late: nothing posted for them");
+    (void)rd_thread_drain();
+    CHECK(mainL.calls == calls0 + 1, "late: the job copies the layers, calls none (%d)",
+          mainL.calls - calls0);
+    rd_video_late_counts(&handed, &left);
+    CHECK(handed == handed0 + 1 && left == left0 + 2, "late: 1 handed over, 2 left out (%u, %u)",
+          handed - handed0, left - left0);
+    CHECK(rd_video_presents(&failed) == presents0 + 1 && failed == failed0,
+          "late: one present counted, none failed");
+    if (have[1] && readOut() == 0) {
+        CHECK(memcmp(want[1], s_out, sizeof(s_out)) == 0,
+              "late: the field handed over is the waited field's picture byte for byte");
+    }
+    /* free again: the next one is handed over, and drawn from its own bytes */
+    interlaced_picture(py[1], 1);
+    CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 0, 1, RD_VIDEO_DEINTERLACE) == 0 &&
+              s_lateHost.posts == 2,
+          "late: the next field after it ended is handed over");
+    (void)rd_thread_drain();
+    if (have[0] && readOut() == 0) {
+        CHECK(memcmp(want[0], s_out, sizeof(s_out)) == 0, "late: field 0 handed over, its picture");
+    }
+    /* the rule off: waited for (the host runs a waited job at once) */
+    rd_video_set_late(0);
+    CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 1, 1, RD_VIDEO_DEINTERLACE) == 0 &&
+              s_lateHost.posts == 2,
+          "late: off, the field waits");
+    if (have[1] && readOut() == 0) {
+        CHECK(memcmp(want[1], s_out, sizeof(s_out)) == 0, "late: off, its picture");
+    }
+    rd_set_thread_host(NULL);
+    rd_set_present_overlay(NULL, NULL);
+}
+
 int main(void)
 {
     RdSettings s;
@@ -629,6 +761,7 @@ int main(void)
     testFit();
     testField();
     testOverlay();
+    testLate();
     rd_video_shutdown();
     if (rhi_backend() == RHI_BACKEND_VULKAN) {
         /* the Vulkan layer's count; the other backends have their own (the
