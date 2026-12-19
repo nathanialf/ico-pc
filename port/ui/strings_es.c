@@ -135,6 +135,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_PAD_MISC4] = "Botón extra 4",
         [UI_STR_PAD_MISC5] = "Botón extra 5",
         [UI_STR_PAD_MISC6] = "Botón extra 6",
+        [UI_STR_PAD_TOUCHPAD] = "Panel táctil",
         [UI_STR_PAD_LSTICK_LEFT] = "Stick izq. izquierda",
         [UI_STR_PAD_LSTICK_RIGHT] = "Stick izq. derecha",
         [UI_STR_PAD_LSTICK_UP] = "Stick izq. arriba",

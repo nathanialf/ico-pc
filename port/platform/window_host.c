@@ -1290,6 +1290,10 @@ static void start_pulse(const char *next)
     static int inside;
 
     checks_count(); /* the checks segment's count, while it runs */
+    /* a step of the self-tests or the rate card done: the switch's watch
+       moves (issue 248; the checks themselves move it inside, window_switch.c
+       checkProgress) */
+    ico_diag_switch_progress();
     /* the draw first, then the next step's name: a gap ending here is
        named after the step that ran in it, not the one about to run */
     if (!inside && window_start_shown_screen() && window_start_due()) {

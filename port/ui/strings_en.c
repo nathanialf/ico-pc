@@ -200,6 +200,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_PAD_MISC4] = "Extra 4",
     [UI_STR_PAD_MISC5] = "Extra 5",
     [UI_STR_PAD_MISC6] = "Extra 6",
+    [UI_STR_PAD_TOUCHPAD] = "Touchpad",
     [UI_STR_PAD_LSTICK_LEFT] = "L-stick Left",
     [UI_STR_PAD_LSTICK_RIGHT] = "L-stick Right",
     [UI_STR_PAD_LSTICK_UP] = "L-stick Up",

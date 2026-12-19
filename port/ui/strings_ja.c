@@ -129,6 +129,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_PAD_MISC4] = "追加ボタン4",
     [UI_STR_PAD_MISC5] = "追加ボタン5",
     [UI_STR_PAD_MISC6] = "追加ボタン6",
+    [UI_STR_PAD_TOUCHPAD] = "タッチパッド",
     [UI_STR_PAD_LSTICK_LEFT] = "左スティック左",
     [UI_STR_PAD_LSTICK_RIGHT] = "左スティック右",
     [UI_STR_PAD_LSTICK_UP] = "左スティック上",

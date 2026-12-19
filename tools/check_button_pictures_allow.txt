@@ -60,6 +60,28 @@ target	wii_remote/l3	the Wii Remote and Nunchuk have no stick buttons
 target	wii_remote/r3	the Wii Remote and Nunchuk have no stick buttons
 target	n64/l3	the Nintendo 64 controller has no stick buttons
 target	n64/r3	the Nintendo 64 controller has no stick buttons
+target	stadia/l1	no picture contributed for this button, the disc's picture is shown
+target	stadia/r1	no picture contributed for this button, the disc's picture is shown
+target	stadia/l2	no picture contributed for this button, the disc's picture is shown
+target	stadia/r2	no picture contributed for this button, the disc's picture is shown
+target	stadia/l3	no picture contributed for this button, the disc's picture is shown
+target	stadia/r3	no picture contributed for this button, the disc's picture is shown
+target	fire/l1	no picture contributed for this button, the disc's picture is shown
+target	fire/r1	no picture contributed for this button, the disc's picture is shown
+target	fire/l2	no picture contributed for this button, the disc's picture is shown
+target	fire/r2	no picture contributed for this button, the disc's picture is shown
+target	fire/l3	no picture contributed for this button, the disc's picture is shown
+target	fire/r3	no picture contributed for this button, the disc's picture is shown
+target	ps4/cross	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/circle	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/square	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/triangle	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/l1	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/r1	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/l2	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/r2	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/l3	the PlayStation 4 and 5 pads have the disc's own buttons here
+target	ps4/r3	the PlayStation 4 and 5 pads have the disc's own buttons here
 # actions of the port, not pad buttons: shown as words
 target	*/hint	a port action shown as words, no set has a piece for it
 target	*/state_save	a port shortcut shown as words, no set has a piece for it
@@ -83,6 +105,7 @@ source	dpleft	no picture of its own: prompts draw the picture of the game button
 source	dpright	no picture of its own: prompts draw the picture of the game button it is bound to
 source	lefttrigger	no picture of its own: prompts draw the picture of the game button it is bound to
 source	righttrigger	no picture of its own: prompts draw the picture of the game button it is bound to
+source	touchpad	no picture of its own: prompts draw the picture of the game button it is bound to
 source	misc1	shown as the words Extra 1, no picture has been contributed
 source	misc2	shown as the words Extra 2, no picture has been contributed
 source	misc3	shown as the words Extra 3, no picture has been contributed

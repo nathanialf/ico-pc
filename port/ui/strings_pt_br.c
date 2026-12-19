@@ -1029,4 +1029,5 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_VAL_HEAL] = NULL,         /* "" */
     [UI_STR_VAL_AMBIENCE] = NULL,     /* "" */
     [UI_STR_START_SOUND_NOTE] = NULL, /* "" */
+    [UI_STR_PAD_TOUCHPAD] = NULL,     /* "Touchpad" */
 };

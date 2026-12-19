@@ -408,18 +408,20 @@ The bindings and the input switches, applied over the defaults at start
 | `touch_mode` | string | `"auto"` | `off`, `auto`, `always`, `always_scenes` |
 | `touch_size` | string | `"medium"` | `small`, `medium`, `large` |
 | `touch_opacity` | number | `75` | 10..100 |
-| `button_pictures` | string | `"auto"` | `auto`, `playstation`, `xbox`, `nintendo`, `wii_classic`, `gamecube`, `joycon`, `ouya`, `dreamcast`, `first_xbox`, `psp_vita`, `wii_remote`, `wii_classic_pro`, `n64`, `xbox_one` (Options > Controls > Button pictures) |
+| `button_pictures` | string | `"auto"` | `auto`, `playstation`, `xbox`, `nintendo`, `wii_classic`, `gamecube`, `joycon`, `ouya`, `dreamcast`, `first_xbox`, `psp_vita`, `wii_remote`, `wii_classic_pro`, `n64`, `xbox_one`, `stadia`, `luna`, `fire`, `ps4` (Options > Controls > Button pictures) |
 | `trigger_stages` | bool | `false` | Options > Controls > Trigger stages (the row shows only while a controller with an analog trigger is connected; hidden, it keeps its value): each analog trigger a half pull (`lefttrigger` / `righttrigger`, on at 0.20) and a full pull (`lefttrigger_full` / `righttrigger_full`, on at 0.90), [INPUT.md](INPUT.md#trigger-stages); on a Sony DualSense a trigger whose full pull is bound also gets a resistance step between the two ([INPUT.md](INPUT.md#the-resistance-step-on-a-dualsense)); off, every trigger name reads at half as before; not a simulation key (a pad recording keeps the frame after it); written when it differs from the default or is in the file |
 
 `button_pictures` is not read by the input layer: `port/game/options.c` (`ico_opt_button_pictures`,
 `ico_opt_button_pictures_store`) reads and writes it, and another word reads as `auto` with the
 line `options: [input] button_pictures = "sega" is not one of auto, playstation, xbox, nintendo,
-wii_classic, gamecube, joycon, ouya, dreamcast, first_xbox, psp_vita, wii_remote, wii_classic_pro, n64, xbox_one: auto`. `port/ui/settings_pads.c` resolves it once a frame (`ui_settings_pads_frame`,
+wii_classic, gamecube, joycon, ouya, dreamcast, first_xbox, psp_vita, wii_remote, wii_classic_pro, n64, xbox_one, stadia, luna, fire, ps4: auto`. `port/ui/settings_pads.c` resolves it once a frame (`ui_settings_pads_frame`,
 called by `port/ui/ui_host.c` `ui_host_vsync` and `ui_host_init`): `auto` takes the kind of the
 controller pressed last (`port/input/input.h` `ico_input_last_pad_kind`: Xbox, Nintendo,
-GameCube, Sideways Joy-Con for a single Joy-Con, else PlayStation; never Wii Classic, Ouya,
-Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64 or
-Xbox One / Series), and a set that `port/ui/pad_glyphs.h` (`pad_glyphs_set_complete`)
+GameCube, Sideways Joy-Con for a single Joy-Con, PlayStation 4 / 5 for SDL's PS4 and PS5 types,
+Stadia and Amazon Luna by the pad's vendor and product ids (`port/input/pad_kind.c`
+`ico_pad_kind_of_ids`), else PlayStation; never Wii Classic, Ouya, Dreamcast, First Xbox,
+PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One / Series or
+Amazon Fire), and a set that `port/ui/pad_glyphs.h` (`pad_glyphs_set_complete`)
 says is not complete reads as `auto` (`controls: button pictures: Xbox is not a complete set:
 Auto`, once a set). A change of the set in force or of where it came from logs `controls: button
 pictures: Xbox (Auto, the last pad used), change 2` or `... Nintendo (chosen in Options), change
@@ -430,7 +432,10 @@ The bindings themselves are `kb.<target>`, `mouse.<target>` and `pad.<target>` f
 (`cross`, `circle`, `lstick_up`, ...; `bindings.c` (`target_names`)), plus `kb.walk`; a value is
 one name or an array of names from `port/input/keys.def`, the mouse buttons and the gamepad
 sources (among them the extra buttons `misc1` .. `misc6` and the full pulls `lefttrigger_full`,
-`righttrigger_full`, none bound by default; [INPUT.md](INPUT.md#trigger-stages)). A key or value that does not parse is logged and skipped (`ico_bindings_set`). The writer
+`righttrigger_full`, none bound by default; [INPUT.md](INPUT.md#trigger-stages); and `touchpad`,
+the click of a PlayStation 4 or 5 pad's touchpad, Select's with `back` by default: `pad.select =
+["back", "touchpad"]`, so a file without a `select` row under `[input.pad]` gets both and one
+that has the row keeps its own sources). A key or value that does not parse is logged and skipped (`ico_bindings_set`). The writer
 puts back only what differs from the defaults or is already in the file
 (`port/input/input.h` (`ico_input_write_bindings`)). [INPUT.md](INPUT.md) has the bindings.
 

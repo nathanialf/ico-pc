@@ -731,10 +731,23 @@ void ico_window_switch_install(void)
     installAdapters();
 }
 
+/* a start-up check begun or ended, or a picture inside one (rd.h
+   rd_set_check_progress_fn): the switch's watch moves (issue 248: on a
+   processor-drawn device the checks under the fog self-test's step line
+   ran past the watch's 60 s, each one moving) */
+static void checkProgress(int what, const char *name)
+{
+    ico_diag_switch_check(what == RD_CHECK_PROGRESS_BEGIN ? ICO_DIAG_CHECK_BEGIN
+                          : what == RD_CHECK_PROGRESS_END ? ICO_DIAG_CHECK_END
+                                                          : ICO_DIAG_CHECK_PICTURE,
+                          name);
+}
+
 /* the wait hooks (rhi.h RhiWaitHooks) for a start of the renderer name,
    handed to its rhi_init: the compile wait's limit is the GPU hang limit,
    on OpenGL ES at least ICO_GLES_COMPILE_WALL_S (gl_switch_rule.h; logged
-   when it differs) */
+   when it differs), and the start-up checks' progress hook (rd.h
+   rd_set_check_progress_fn) */
 static void waitLimitFor(const char *name)
 {
     const double hang = ico_diag_gpu_hang_limit();
@@ -748,6 +761,7 @@ static void waitLimitFor(const char *name)
     h.moved = waitMoved;
     h.limitNs = limit > 0.0 ? (uint64_t)(limit * 1e9) : 0u;
     rhi_set_wait_hooks(&h);
+    rd_set_check_progress_fn(checkProgress);
     if (limit != hang) {
         fprintf(stderr,
                 "window: %s: a shader compile is given up after %.0f s without progress (the GPU "

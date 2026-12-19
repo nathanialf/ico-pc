@@ -163,6 +163,16 @@ static volatile unsigned int sw_limit_s;
 static volatile unsigned int sw_progress;
 static char sw_what[96];
 static volatile double sw_since;
+/* ico_diag_switch_check: the renderer's start-up checks under the switch
+   (issue 248): checks ended since the last step line and in the switch,
+   pictures begun inside one since the last step line, the checks open, the
+   innermost one's name, and the uptimes of the last begin or end, of the
+   last picture, of the switch's first and last check event (0: none yet);
+   written by the thread running the checks, read by the watchdog's */
+static volatile unsigned int sw_checks_step, sw_checks_all, sw_pics_step, sw_pics_all;
+static volatile int sw_check_depth;
+static char sw_check_name[64];
+static volatile double sw_check_at, sw_pic_at, sw_checks_first, sw_checks_last;
 /* ico_diag_present_enter/leave (diag_host.h): when the main thread entered
    the present it is in (0 = not inside one), and the capped time of the
    presents that finished, both in ico_diag_now_ns */
@@ -1101,6 +1111,7 @@ void ico_diag_step(const char *fmt, ...)
     ico_diag_log("%s", msg);
     log_sync_ask(); /* issue 215: a step's line survives the device restarting inside it */
     memcpy(step_line, msg, sizeof step_line);
+    sw_checks_step = sw_pics_step = 0;
     sw_progress++;
     last_run_step(msg);
 }
@@ -1113,6 +1124,61 @@ const char *ico_diag_last_step(void)
 void ico_diag_switch_progress(void)
 {
     sw_progress++;
+}
+
+void ico_diag_switch_check(int what, const char *name)
+{
+    const double now = ico_diag_uptime();
+    if (name != NULL && (what != ICO_DIAG_CHECK_END || sw_check_depth <= 1)) {
+        snprintf(sw_check_name, sizeof sw_check_name, "%s", name);
+    }
+    if (what == ICO_DIAG_CHECK_BEGIN) {
+        sw_check_depth++;
+        sw_check_at = now;
+    } else if (what == ICO_DIAG_CHECK_END) {
+        if (sw_check_depth > 0) {
+            sw_check_depth--;
+        }
+        sw_checks_step++;
+        sw_checks_all++;
+        sw_check_at = now;
+    } else {
+        sw_pics_step++;
+        sw_pics_all++;
+        sw_pic_at = now;
+    }
+    if (sw_checks_first == 0.0) {
+        sw_checks_first = now;
+    }
+    sw_checks_last = now;
+    sw_progress++;
+}
+
+/* the switch's checks when its limit ends the run (issue 248): what moved
+   under the last step line, and where the checks stood */
+static void switch_checks_report(double now)
+{
+    char where[160];
+    if (sw_checks_first == 0.0) {
+        snprintf(where, sizeof where, "no start-up check began in this switch");
+    } else if (sw_check_depth > 0) {
+        if (sw_pic_at >= sw_check_at) {
+            snprintf(where, sizeof where,
+                     "inside the check \"%.60s\" for %.1f s, its last picture begun %.1f s ago",
+                     sw_check_name, now - sw_check_at, now - sw_pic_at);
+        } else {
+            snprintf(where, sizeof where,
+                     "inside the check \"%.60s\" for %.1f s, no picture begun in it", sw_check_name,
+                     now - sw_check_at);
+        }
+    } else {
+        snprintf(where, sizeof where, "no check open, the last (\"%.60s\") ended %.1f s ago",
+                 sw_check_name, now - sw_check_at);
+    }
+    ico_diag_log("ico_pc: watchdog: %s: since the last step line %u start-up check%s ended "
+                 "and %u picture%s began in them (%u and %u in the switch); %s",
+                 sw_what, sw_checks_step, sw_checks_step == 1 ? "" : "s", sw_pics_step,
+                 sw_pics_step == 1 ? "" : "s", sw_checks_all, sw_pics_all, where);
 }
 
 void ico_diag_shader_set(unsigned made, unsigned total, double secs)
@@ -5594,9 +5660,14 @@ void ico_diag_watchdog_switch(unsigned int seconds, const char *what)
     if (seconds != 0) {
         snprintf(sw_what, sizeof sw_what, "%s", what != NULL ? what : "a switch");
         sw_since = ico_diag_uptime();
+        sw_checks_step = sw_checks_all = sw_pics_step = sw_pics_all = 0;
+        sw_check_depth = 0;
+        sw_check_name[0] = '\0';
+        sw_check_at = sw_pic_at = sw_checks_first = sw_checks_last = 0.0;
         sw_progress++;
         ico_diag_log("ico_pc: diagnostics: watchdog: %s; its limit is %u s without a step, a "
-                     "shader or a pipeline made (the game's own limits wait)",
+                     "shader or a pipeline made, or a start-up check begun, ended or drawing "
+                     "(the game's own limits wait)",
                      sw_what, seconds);
         sw_limit_s = seconds;
     } else if (sw_limit_s != 0) {
@@ -5658,6 +5729,7 @@ static void watchdog_loop(void)
     /* the switch's watch (ico_diag_watchdog_switch): on, the progress and
        pipeline counts last seen, when either last moved */
     int sw_on = 0;
+    int sw_half_said = 0; /* the switch's checks past half its limit: said */
     unsigned int sw_seen = 0, sw_pipes = 0;
     double sw_alive = start;
     memset(&hang_watch, 0, sizeof hang_watch);
@@ -5731,6 +5803,7 @@ static void watchdog_loop(void)
         if (sw_lim != 0 && !sw_on) {
             /* a switch begins: its own clock from now */
             sw_on = 1;
+            sw_half_said = 0;
             sw_seen = sw_progress;
             sw_pipes = pipes_done;
             sw_alive = now;
@@ -5779,8 +5852,21 @@ static void watchdog_loop(void)
                 last_beat = now;
                 heartbeat(0);
             }
+            if (!sw_half_said && sw_checks_first != 0.0 &&
+                sw_checks_last - sw_checks_first >= (double)sw_lim / 2.0) {
+                /* issue 248: a slow device's checks run long in total, each
+                   moving the watch; said once a switch */
+                sw_half_said = 1;
+                ico_diag_log("ico_pc: diagnostics: watchdog: %s: the start-up checks have run "
+                             "%.0f s so far (%u ended, %u pictures), past half the switch's "
+                             "limit of %u s; each check begun or ended and each picture drawn "
+                             "in one is progress, so only %u s with none ends the run",
+                             sw_what, sw_checks_last - sw_checks_first, sw_checks_all, sw_pics_all,
+                             sw_lim, sw_lim);
+            }
             if ((first_s != 0 || later_s != 0) && now - sw_alive >= (double)sw_lim) {
                 char st[sizeof step_line];
+                switch_checks_report(now);
                 memcpy(st, step_line, sizeof st);
                 st[sizeof st - 1] = '\0';
                 snprintf(reason, sizeof reason,

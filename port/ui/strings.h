@@ -293,6 +293,7 @@ typedef enum UiStrId {
     UI_STR_PAD_MISC4,
     UI_STR_PAD_MISC5,
     UI_STR_PAD_MISC6,
+    UI_STR_PAD_TOUCHPAD, /* the touchpad's click (PlayStation 4 and 5) */
     UI_STR_PAD_LSTICK_LEFT,
     UI_STR_PAD_LSTICK_RIGHT,
     UI_STR_PAD_LSTICK_UP,

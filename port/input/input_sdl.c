@@ -343,16 +343,25 @@ static void open_pad(SDL_JoystickID id)
             capsText);
     {
         const int type = (int)SDL_GetGamepadType(pad);
+        const int vendor = (int)SDL_GetGamepadVendor(pad),
+                  product = (int)SDL_GetGamepadProduct(pad);
         /* a single Joy-Con's SL and SR are L1 and R1 only where its mapping
-           has the shoulders (pad_kind.h ico_pad_kind_of_sdl) */
-        const int kind = ico_pad_kind_of_sdl(
-            type, SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
-                      SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
-        /* once a pad: the pictures Auto shows when it is pressed, and why */
+           has the shoulders; the Stadia and Luna pads by their ids
+           (pad_kind.h ico_pad_kind_of_sdl) */
+        const int kind =
+            ico_pad_kind_of_sdl(type,
+                                SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                                    SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER),
+                                vendor, product);
+        /* once a pad: the pictures Auto shows when it is pressed, and why;
+           its vendor:product ids name a pad no rule knows in a reporter's
+           log */
         fprintf(stderr,
-                "input: gamepad slot %d: Auto button pictures %s (SDL gamepad type %s, kind %s)\n",
+                "input: gamepad slot %d: Auto button pictures %s (SDL gamepad type %s, ids "
+                "%04x:%04x, kind %s%s)\n",
                 slot, ico_pad_kind_pictures_name(kind), ico_pad_sdl_type_name(type),
-                ico_pad_kind_name(kind));
+                (unsigned)vendor, (unsigned)product, ico_pad_kind_name(kind),
+                ico_pad_kind_of_ids(vendor, product) >= 0 ? ", by its ids" : "");
     }
 }
 
@@ -1223,7 +1232,7 @@ static void sample_pads(void)
         SDL_GAMEPAD_BUTTON_INVALID,        SDL_GAMEPAD_BUTTON_MISC1,
         SDL_GAMEPAD_BUTTON_MISC2,          SDL_GAMEPAD_BUTTON_MISC3,
         SDL_GAMEPAD_BUTTON_MISC4,          SDL_GAMEPAD_BUTTON_MISC5,
-        SDL_GAMEPAD_BUTTON_MISC6};
+        SDL_GAMEPAD_BUTTON_MISC6,          SDL_GAMEPAD_BUTTON_TOUCHPAD};
     static const SDL_GamepadAxis ax[4] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY,
                                           SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY};
     int i, j;
@@ -1507,7 +1516,9 @@ static void note_pad_kind_presses(void)
                 SDL_GamepadHasButton(s_pad[i], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
                 SDL_GamepadHasButton(s_pad[i], SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
 
-            ico_input_note_pad_kind(ico_pad_kind_of_sdl(type, shoulders),
+            ico_input_note_pad_kind(ico_pad_kind_of_sdl(type, shoulders,
+                                                        (int)SDL_GetGamepadVendor(s_pad[i]),
+                                                        (int)SDL_GetGamepadProduct(s_pad[i])),
                                     ico_pad_sdl_type_name(type));
         }
     }

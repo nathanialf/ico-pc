@@ -37,8 +37,9 @@ static const char *const gp_names[ICO_GP_COUNT] = {
     "none", "south", "east", "west", "north", "back", "start", "leftstick", "rightstick",
     "leftshoulder", "rightshoulder", "dpup", "dpdown", "dpleft", "dpright", "lefttrigger",
     "righttrigger",
-    /* its extra buttons (SDL_GAMEPAD_BUTTON_MISC1..6) */
-    "misc1", "misc2", "misc3", "misc4", "misc5", "misc6",
+    /* its extra buttons (SDL_GAMEPAD_BUTTON_MISC1..6) and its touchpad's
+       click (SDL_GAMEPAD_BUTTON_TOUCHPAD) */
+    "misc1", "misc2", "misc3", "misc4", "misc5", "misc6", "touchpad",
     /* the stick half-axes */
     "leftx-", "leftx+", "lefty-", "lefty+", "rightx-", "rightx+", "righty-", "righty+",
     /* the triggers' full pulls (trigger_stages.h) */
@@ -164,6 +165,12 @@ static int mouse_from_name(const char *name)
 
 /* --- defaults ------------------------------------------------------------- */
 
+/* Select's pad row holds Back and the touchpad's click (PlayStation 4 and 5
+   pads: v0.12.7).  A config names a row only once it differs from the
+   default or the file named it before (input_config.c
+   ico_input_write_bindings), so a player whose file has no [input.pad]
+   select line gets the touchpad with Back, and one whose file has it keeps
+   that line's sources. */
 static const char default_text[] = "[input]\n"
                                    "keyboard = true\n"
                                    "mouse = true\n"
@@ -234,7 +241,7 @@ static const char default_text[] = "[input]\n"
                                    "l3 = \"leftstick\"\n"
                                    "r3 = \"rightstick\"\n"
                                    "start = \"start\"\n"
-                                   "select = \"back\"\n"
+                                   "select = [\"back\", \"touchpad\"]\n"
                                    "up = \"dpup\"\n"
                                    "down = \"dpdown\"\n"
                                    "left = \"dpleft\"\n"
@@ -577,14 +584,15 @@ static float gp_value(const IcoInputRaw *raw, int src)
    rows above), by ICO_GP_*; 0 for a source with none (the stick half-axes).
    The menus go by these for the face buttons and d-pad (gp_menu_word). */
 static const unsigned int gp_default_target[ICO_GP_COUNT] = {
-    [ICO_GP_SOUTH] = ICO_PAD_CROSS,  [ICO_GP_EAST] = ICO_PAD_CIRCLE,
-    [ICO_GP_WEST] = ICO_PAD_SQUARE,  [ICO_GP_NORTH] = ICO_PAD_TRIANGLE,
-    [ICO_GP_BACK] = ICO_PAD_SELECT,  [ICO_GP_START] = ICO_PAD_START,
-    [ICO_GP_LSTICK] = ICO_PAD_L3,    [ICO_GP_RSTICK] = ICO_PAD_R3,
-    [ICO_GP_LSHOULDER] = ICO_PAD_L1, [ICO_GP_RSHOULDER] = ICO_PAD_R1,
-    [ICO_GP_DPUP] = ICO_PAD_UP,      [ICO_GP_DPDOWN] = ICO_PAD_DOWN,
-    [ICO_GP_DPLEFT] = ICO_PAD_LEFT,  [ICO_GP_DPRIGHT] = ICO_PAD_RIGHT,
-    [ICO_GP_LTRIGGER] = ICO_PAD_L2,  [ICO_GP_RTRIGGER] = ICO_PAD_R2,
+    [ICO_GP_SOUTH] = ICO_PAD_CROSS,     [ICO_GP_EAST] = ICO_PAD_CIRCLE,
+    [ICO_GP_WEST] = ICO_PAD_SQUARE,     [ICO_GP_NORTH] = ICO_PAD_TRIANGLE,
+    [ICO_GP_BACK] = ICO_PAD_SELECT,     [ICO_GP_START] = ICO_PAD_START,
+    [ICO_GP_LSTICK] = ICO_PAD_L3,       [ICO_GP_RSTICK] = ICO_PAD_R3,
+    [ICO_GP_LSHOULDER] = ICO_PAD_L1,    [ICO_GP_RSHOULDER] = ICO_PAD_R1,
+    [ICO_GP_DPUP] = ICO_PAD_UP,         [ICO_GP_DPDOWN] = ICO_PAD_DOWN,
+    [ICO_GP_DPLEFT] = ICO_PAD_LEFT,     [ICO_GP_DPRIGHT] = ICO_PAD_RIGHT,
+    [ICO_GP_LTRIGGER] = ICO_PAD_L2,     [ICO_GP_RTRIGGER] = ICO_PAD_R2,
+    [ICO_GP_TOUCHPAD] = ICO_PAD_SELECT,
 };
 
 unsigned int ico_bindings_gp_default_target(int src)

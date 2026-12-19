@@ -651,7 +651,7 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
 
 - `input_record_test.c`: the pad recording's format, round trip through the script reader, the
   change-only rule and the sample point (`input_record`).
-- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`), an old `[touch]` file kept byte for byte, the shortcuts (`test_shortcuts`: their names and order after the hint, F5 to F10 named and F11 and F12 not, the defaults F5, F9 and F6 on the keyboard alone, `kb2.state_save` refused, `shortcut_down` from a key (also with `[input] keyboard` off), a mouse button (only with the mouse on) and a gamepad source, the positional bit for a face or d-pad source alone, the pad frame and the menus' word unchanged, no swap into a shortcut row while the hint keeps its swap, `state_save = "F7"` parsed, a default table writing no row and a changed one writing one) (`input`).
+- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`), an old `[touch]` file kept byte for byte, the shortcuts (`test_shortcuts`: their names and order after the hint, F5 to F10 named and F11 and F12 not, the defaults F5, F9 and F6 on the keyboard alone, `kb2.state_save` refused, `shortcut_down` from a key (also with `[input] keyboard` off), a mouse button (only with the mouse on) and a gamepad source, the positional bit for a face or d-pad source alone, the pad frame and the menus' word unchanged, no swap into a shortcut row while the hint keeps its swap, `state_save = "F7"` parsed, a default table writing no row and a changed one writing one), the touchpad (`test_touchpad`: the name `touchpad`, Select's second default source beside Back, a file without a Select row getting both and one with it keeping its own) (`input`).
   [libpad](ARCHITECTURE.md#terms) buffer, rumble, Escape, whether Start opens the pause menu (the page
   shortcuts' tap: the play layout only, not a scene) (`input`).
 - `mouse_camera_test.c`: the mouse camera's speed and range for the hand camera (`mouse_camera`).
@@ -735,7 +735,13 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   starts: the renderer's start step, the start-up shader set's first (`window: shaders: the
   start-up set begins, 1 of 16`), its quarters (4, 8, 12 of 16, once each; none for the shaders
   between them nor for a pipeline's call with the same count), its end (`the start-up set is
-  over, 16 made in 4.0 s`, once), the pipeline set's step (`ico_diag_shader_set`).
+  over, 16 made in 4.0 s`, once), the pipeline set's step (`ico_diag_shader_set`); issue 248:
+  under the fog self-test's step, three start-up checks (`ico_diag_switch_check`; two draw
+  nothing for 1.2 s, one begins a picture every 0.5 s), 3.9 s in all against the 2 s watch, end
+  in exit 0 with the once-a-switch line that the checks ran past half the limit; a check that ends
+  and one that begins a picture and is then silent end the run with exit 4, the WATCHDOG line
+  naming the fog self-test's step and the line before it counting one check ended and one
+  picture since the step and naming the silent check.
 - `share_report_test.c`: an rc build's Share a bug report's files over a fake logs and dumps
   folder: the log, the run before's when there, the newest dump zip by modification time (a loss
   zip included, an `.rddump` left out), the newest `-present.png`, the newest `report-*.zip` (not
@@ -2223,11 +2229,12 @@ The graphics layer's test programs have a page of their own:
   (`testSkipOpeningTitle`).
 - `settings_pads_test.c` (`settings_pads`, the European disc only, in the `settings_toml` lock): Options > Controls > Button
   pictures (`port/ui/settings_pads.c`), moved out of `settings_test.c` to keep that file under the
-  256 KiB cap: Auto's set from the last pad kind, the sets chosen by hand (Wii Classic Controller
-  and Pro, Nintendo 64, Xbox One / Series, Dreamcast, PlayStation) and their Select pictures, the
-  values' widths (and, in every language, the six Auto values and the translations' longest
-  values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the 176 between the
-  arrows), the row's fifteen values from the title and the pause menu with the key saved,
+  256 KiB cap: Auto's set from the last pad kind (PlayStation 4 / 5, Stadia and Amazon Luna
+  among them), the sets chosen by hand (Wii Classic Controller and Pro, Nintendo 64, Xbox One /
+  Series, Dreamcast, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, PlayStation) and their
+  Select pictures, the values' widths (and, in every language, the nine Auto values and the
+  translations' longest values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the
+  176 between the arrows), the row's nineteen values from the title and the pause menu with the key saved,
   an incomplete set skipped, an unknown word read as Auto ([UI.md](UI.md#button-pictures)).
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on

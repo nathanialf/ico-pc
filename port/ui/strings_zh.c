@@ -131,6 +131,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_PAD_MISC4] = "其他按鈕 4",
     [UI_STR_PAD_MISC5] = "其他按鈕 5",
     [UI_STR_PAD_MISC6] = "其他按鈕 6",
+    [UI_STR_PAD_TOUCHPAD] = "觸控板",
     [UI_STR_PAD_LSTICK_LEFT] = "左搖桿左",
     [UI_STR_PAD_LSTICK_RIGHT] = "左搖桿右",
     [UI_STR_PAD_LSTICK_UP] = "左搖桿上",

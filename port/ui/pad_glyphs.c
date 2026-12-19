@@ -11,7 +11,9 @@
  * What a file may hold (anything else refuses the piece, and a set with a
  * refused piece can never be the style in force):
  *   <?xml ...?> and comments; one root <svg> (version, xmlns, width, height,
- *   id, and a viewBox, which is required); <g> (id only: no transform);
+ *   id, and a viewBox, which is required, its sides 1 to 1000 units and
+ *   at most six times each other: the Stadia Options picture is 142 x 24);
+ *   <g> (id only: no transform);
  *   <style> (type) holding one to PG_MAX_RULES rules ".<class> { ... }"
  *   with fill (#rgb, #rrggbb, none or url(#<the gradient's id>)), stroke
  *   (#rgb, #rrggbb or none), stroke-width, stroke-miterlimit,
@@ -19,19 +21,24 @@
  *   join drawn and SVG's default) and paint-order; one to
  *   PG_MAX_LAYERS <path>s (id, class naming a rule, which several paths
  *   may name, d, fill-rule nonzero or evenodd) whose data uses M L H V Q C
- *   Z in absolute and relative forms with implicit repeats, every subpath
- *   closed except on a path with a stroke and no fill (an open subpath's
- *   ends are drawn with its rule's line cap); painted in file order, each
+ *   Z in absolute and relative forms with implicit repeats; a subpath may
+ *   end without a close (SVG's rule: its fill is closed by a straight line
+ *   back to its start, as a browser fills it, and its stroke is not: the
+ *   stroke's two ends are drawn with its rule's line cap; the Fire game
+ *   controller's Back arrow is such a fill); painted in file order, each
  *   over the ones before.  A fill url names the one gradient the file may
  *   have: <defs> (no attributes, a child of the root) holding one
- *   <radialGradient> (id, cx, cy, r over 0, gradientUnits="userSpaceOnUse",
+ *   <radialGradient> (id, cx, cy, r over 0) or <linearGradient> (id, x1, y1,
+ *   x2, y2 as plain numbers, x2 required: SVG's default for it is a
+ *   percentage; x1, y1 and y2 default to 0; the vector from (x1, y1) to
+ *   (x2, y2) of some length), each with gradientUnits="userSpaceOnUse",
  *   which is required, and an optional gradientTransform of one
- *   matrix(a,b,c,d,e,f) that can be inverted) holding 2 to 4 <stop>s
+ *   matrix(a,b,c,d,e,f) that can be inverted, holding 2 to 4 <stop>s
  *   (offset a number in 0 .. 1, never below the one before; stop-color #rgb
- *   or #rrggbb).  Refused with a named reason: a linearGradient,
- *   objectBoundingBox units, a path or rule past the limits, an open
- *   subpath on a filled path, a line cap or join other than those, a url no
- *   gradient answers, descending stops, attributes on <defs>, a rule or
+ *   or #rrggbb).  Refused with a named reason: objectBoundingBox units, a
+ *   path or rule past the limits, a line cap or join other than those, a
+ *   url no gradient answers, descending stops, attributes on <defs>, a
+ *   linear gradient without its x2 or with a vector of no length, a rule or
  *   gradient nothing uses.
  *
  * How a piece is drawn, as a browser draws the file: the curves flattened
@@ -54,7 +61,9 @@
  * paths is that many layers, each drawn so, composited bottom to top in straight
  * colour; a gradient fill takes its colour at each texel's centre (the
  * point taken back through the gradient's transform, t its distance from
- * the centre over r, clamped to 0 .. 1, the stops' bytes interpolated).  A
+ * the centre over r for a radial gradient, its projection on the vector
+ * from (x1, y1) to (x2, y2) over that vector's length for a linear one,
+ * clamped to 0 .. 1, the stops' bytes interpolated).  A
  * file of one path is layer 0 alone, drawn with the arithmetic it always
  * had (pad_glyphs_test holds every set piece's texels to their hashes).
  *
@@ -141,6 +150,15 @@ PG_FACES(xbox_one)
 PG_SHOULDERS(xbox_one)
 PG_STICKS(xbox_one)
 PG_SVG(xbox_one, select)
+PG_FACES(stadia)
+PG_SVG(stadia, select)
+PG_FACES(luna)
+PG_SHOULDERS(luna)
+PG_STICKS(luna)
+PG_SVG(luna, select)
+PG_FACES(fire)
+PG_SVG(fire, select)
+PG_SVG(ps4, select)
 
 typedef struct PgSource {
     const unsigned char *data;
@@ -201,13 +219,26 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
     /* the Xbox set's files, View on Select */
     [ICO_PAD_GLYPHS_XBOX_ONE - 1] = {PG_AT_FACES(xbox_one), PG_AT_SHOULDERS(xbox_one),
                                      PG_AT_STICKS(xbox_one), PG_AT_SELECT(xbox_one)},
+    /* the Nintendo set's white A, B, X and Y files at the Xbox places,
+       Options on Select; the shoulders and sticks the disc's (the
+       controller's are PlayStation's) */
+    [ICO_PAD_GLYPHS_STADIA - 1] = {PG_AT_FACES(stadia), PG_AT_SELECT(stadia)},
+    /* the Xbox set's files, the action button on Select */
+    [ICO_PAD_GLYPHS_LUNA - 1] = {PG_AT_FACES(luna), PG_AT_SHOULDERS(luna), PG_AT_STICKS(luna),
+                                 PG_AT_SELECT(luna)},
+    /* the second model's coloured B, X and Y, the Nintendo set's white A,
+       Back on Select; the shoulders and sticks the disc's */
+    [ICO_PAD_GLYPHS_FIRE - 1] = {PG_AT_FACES(fire), PG_AT_SELECT(fire)},
+    /* the touchpad on Select alone: the rest is the disc's */
+    [ICO_PAD_GLYPHS_PS4 - 1] = {PG_AT_SELECT(ps4)},
 };
 
 /* each set's directory under port/assets/buttons (pad_glyphs.cmake
    _ui_pad_glyph_sets, the same order) and each style's name */
 static const char *const kSetDir[PG_SETS] = {
-    "xbox",       "nintendo", "wii_classic", "gamecube",        "joycon", "ouya",    "dreamcast",
-    "first_xbox", "psp_vita", "wii_remote",  "wii_classic_pro", "n64",    "xbox_one"};
+    "xbox",       "nintendo", "wii_classic", "gamecube",        "joycon", "ouya",     "dreamcast",
+    "first_xbox", "psp_vita", "wii_remote",  "wii_classic_pro", "n64",    "xbox_one", "stadia",
+    "luna",       "fire",     "ps4"};
 static const char *const kPieceName[PAD_GLYPHS_PIECES] = {
     "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3", "select"};
 static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
@@ -223,7 +254,11 @@ static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
                                                              "Wii Remote + Nunchuk",
                                                              "Wii Classic Controller Pro",
                                                              "Nintendo 64",
-                                                             "Xbox One / Series"};
+                                                             "Xbox One / Series",
+                                                             "Stadia",
+                                                             "Amazon Luna",
+                                                             "Amazon Fire",
+                                                             "PlayStation 4 / 5"};
 _Static_assert(sizeof(kSetDir) / sizeof(kSetDir[0]) == PG_SETS &&
                    sizeof(kStyleName) / sizeof(kStyleName[0]) == ICO_PAD_GLYPHS_COUNT &&
                    sizeof(s_embedded) / sizeof(s_embedded[0]) == PG_SETS,
@@ -244,6 +279,11 @@ _Static_assert(sizeof(kSetDir) / sizeof(kSetDir[0]) == PG_SETS &&
    snap's fixed tolerance (PG_FLAT_EPS) is not checked: the Xbox RB's
    outline tripped the rasteriser's check at 981 rows */
 #define PG_MAX_PX 256
+/* a viewBox's sides at most this many times each other, and a raster's at
+   most this many times PG_MAX_PX texels each way: the widest picture is
+   the Stadia Options (a 142 x 24 viewBox, its ink 142 x 24 units, 1515
+   texels wide at 256 rows) */
+#define PG_MAX_ASPECT 6.0f
 
 typedef struct PgOp {
     char op; /* 'M' 'L' 'Q' 'C' 'Z', absolute user units */
@@ -274,13 +314,15 @@ typedef struct PgLayer {
     PgOp *ops; /* malloc'd, nops */
 } PgLayer;
 
-/* the one radialGradient (userSpaceOnUse): centre and radius in its own
-   space, m = matrix(a, b, c, d, e, f) into user space, inv the inverse of
-   its 2 x 2 part (a c / b d) */
+/* the one gradient (userSpaceOnUse): a radialGradient's centre and radius
+   or a linearGradient's vector (x1, y1) to (x2, y2), in its own space, m =
+   matrix(a, b, c, d, e, f) into user space, inv the inverse of its 2 x 2
+   part (a c / b d) */
 typedef struct PgGrad {
-    int on;
+    int on, linear;
     char id[32];
     float cx, cy, r;
+    float x1, y1, x2, y2;
     float m[6], inv[4];
     int nstops;
     float off[PG_MAX_STOPS];
@@ -736,14 +778,15 @@ static int pgEmit(PgPiece *pc, PgOp *ops, int *n, char op, const float *p, int n
     return 1;
 }
 
-/* the path data into absolute ops; allowOpen: a subpath may end without a
-   close (a path with a stroke and no fill: its ends get the line cap) */
-static int pgPath(PgPiece *pc, const char *d, size_t len, int allowOpen, PgOp *ops, int *nops)
+/* the path data into absolute ops; a subpath may end without a close (its
+   fill closed back to its start, its stroke's ends capped: flatten keeps
+   which contours were closed) */
+static int pgPath(PgPiece *pc, const char *d, size_t len, PgOp *ops, int *nops)
 {
     const char *p = d, *e = d + len;
     float cx = 0.0f, cy = 0.0f, sx = 0.0f, sy = 0.0f;
     char cmd = 0;
-    int haveSub = 0, segs = 0, closed = 0;
+    int haveSub = 0, closed = 0;
 
     *nops = 0;
     for (;;) {
@@ -768,7 +811,6 @@ static int pgPath(PgPiece *pc, const char *d, size_t len, int allowOpen, PgOp *o
                 }
                 cx = sx;
                 cy = sy;
-                segs = 0;
                 closed = 1;
                 continue;
             }
@@ -787,10 +829,6 @@ static int pgPath(PgPiece *pc, const char *d, size_t len, int allowOpen, PgOp *o
             }
         }
         if (lc == 'm') {
-            if (haveSub && segs > 0 && !closed && !allowOpen) {
-                return pgFail(pc, "an open subpath on a filled path (only a stroke without a "
-                                  "fill may be open)");
-            }
             cx = rel ? cx + a[0] : a[0];
             cy = rel ? cy + a[1] : a[1];
             sx = cx;
@@ -800,7 +838,6 @@ static int pgPath(PgPiece *pc, const char *d, size_t len, int allowOpen, PgOp *o
                 return 0;
             }
             haveSub = 1;
-            segs = 0;
             closed = 0;
             cmd = rel ? 'l' : 'L'; /* the implicit repeats of a moveto are linetos */
             continue;
@@ -815,7 +852,6 @@ static int pgPath(PgPiece *pc, const char *d, size_t len, int allowOpen, PgOp *o
                 return 0;
             }
             closed = 0;
-            segs = 0;
         }
         const float ox = rel ? cx : 0.0f, oy = rel ? cy : 0.0f;
         float q[6];
@@ -865,11 +901,6 @@ static int pgPath(PgPiece *pc, const char *d, size_t len, int allowOpen, PgOp *o
         }
         cx = q[np - 2];
         cy = q[np - 1];
-        segs++;
-    }
-    if (haveSub && segs > 0 && !closed && !allowOpen) {
-        return pgFail(pc, "an open subpath on a filled path (only a stroke without a fill may "
-                          "be open)");
     }
     if (*nops == 0) {
         return pgFail(pc, "an empty path");
@@ -922,7 +953,19 @@ static int pgAttr(const char **pp, const char *e, const char **name, size_t *nam
     return 1;
 }
 
-enum { EL_SVG = 1, EL_STYLE, EL_G, EL_PATH, EL_DEFS, EL_RADIAL, EL_STOP };
+enum { EL_SVG = 1, EL_STYLE, EL_G, EL_PATH, EL_DEFS, EL_RADIAL, EL_LINEAR, EL_STOP };
+
+/* the gradient attributes read (pgParse's gradC): a radial gradient's cx,
+   cy and r, a linear one's x1, y1, x2 and y2 */
+enum {
+    PG_GA_CX = 1,
+    PG_GA_CY = 2,
+    PG_GA_R = 4,
+    PG_GA_X1 = 8,
+    PG_GA_Y1 = 16,
+    PG_GA_X2 = 32,
+    PG_GA_Y2 = 64
+};
 
 /* gradientTransform: exactly one matrix(a, b, c, d, e, f) */
 static int pgMatrix(const char *v, size_t n, float m[6])
@@ -952,15 +995,27 @@ static int pgMatrix(const char *v, size_t n, float m[6])
     return p == e;
 }
 
-/* the gradient read whole: its id, centre, radius, units and stops, and
-   the inverse of its transform; 1, or 0 with the refusal */
+/* the gradient read whole: its id, centre and radius (radial) or vector
+   (linear), units and stops, and the inverse of its transform; 1, or 0
+   with the refusal */
 static int pgGradDone(PgPiece *pc, int haveC, int units)
 {
     PgGrad *g = &pc->grad;
     if (!g->id[0]) {
         return pgFail(pc, "a gradient without an id");
     }
-    if (haveC != 7 || !(g->r > 0.0f)) {
+    if (g->linear) {
+        /* SVG's x2 is 100 % when absent, a percentage this reader does not
+           take; x1, y1 and y2 are 0 then in any units */
+        if (!(haveC & PG_GA_X2)) {
+            return pgFail(pc, "the linear gradient's x2 is required (its default is a "
+                              "percentage)");
+        }
+        const float dx = g->x2 - g->x1, dy = g->y2 - g->y1;
+        if (!(dx * dx + dy * dy > 1e-12f)) {
+            return pgFail(pc, "the linear gradient's vector has no length");
+        }
+    } else if (haveC != (PG_GA_CX | PG_GA_CY | PG_GA_R) || !(g->r > 0.0f)) {
         return pgFail(pc, "the gradient's cx, cy and r (r over 0) are required");
     }
     if (units != 1) {
@@ -1087,6 +1142,8 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
             el = EL_DEFS;
         } else if (nameIs(n0, nn, "radialGradient")) {
             el = EL_RADIAL;
+        } else if (nameIs(n0, nn, "linearGradient")) {
+            el = EL_LINEAR;
         } else if (nameIs(n0, nn, "stop")) {
             el = EL_STOP;
         } else {
@@ -1102,7 +1159,7 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
             if (depth == 0) {
                 rootClosed = 1;
             }
-            if (el == EL_RADIAL && !pgGradDone(pc, gradC, gradUnits)) {
+            if ((el == EL_RADIAL || el == EL_LINEAR) && !pgGradDone(pc, gradC, gradUnits)) {
                 return 0;
             }
             continue;
@@ -1119,25 +1176,27 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
         /* the gradient's nesting: <defs> a child of the root, the gradient
            <defs>' only kind of child, <stop> the gradient's */
         const int parent = depth > 0 ? stack[depth - 1] : 0;
+        const int isGrad = el == EL_RADIAL || el == EL_LINEAR;
         if (parent == EL_STOP) {
             return pgFail(pc, "an element inside <stop>");
         }
-        if ((parent == EL_DEFS) != (el == EL_RADIAL)) {
-            return pgFail(pc, el == EL_RADIAL ? "a radialGradient outside <defs>"
-                                              : "an element other than a radialGradient in <defs>");
+        if ((parent == EL_DEFS) != isGrad) {
+            return pgFail(pc, isGrad ? "a gradient outside <defs>"
+                                     : "an element other than a gradient in <defs>");
         }
-        if ((parent == EL_RADIAL) != (el == EL_STOP)) {
+        if ((parent == EL_RADIAL || parent == EL_LINEAR) != (el == EL_STOP)) {
             return pgFail(pc, el == EL_STOP ? "a <stop> outside the gradient"
                                             : "an element other than <stop> in the gradient");
         }
         if (el == EL_DEFS && (parent != EL_SVG || defs++)) {
             return pgFail(pc, "a <defs> that is not the root's one child <defs>");
         }
-        if (el == EL_RADIAL && grads++) {
+        if (isGrad && grads++) {
             return pgFail(pc, "more than one gradient");
         }
-        if (el == EL_RADIAL) {
+        if (isGrad) {
             pc->grad.on = 1;
+            pc->grad.linear = el == EL_LINEAR;
             pc->grad.m[0] = pc->grad.m[3] = 1.0f; /* no transform: the identity */
         }
         if (el == EL_STOP && pc->grad.nstops >= PG_MAX_STOPS) {
@@ -1174,12 +1233,14 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
                     skipWs(&vp, ve);
                     if (vp != ve ||
                         !(v[2] >= 1.0f && v[3] >= 1.0f && v[2] <= 1000.0f && v[3] <= 1000.0f &&
-                          v[2] <= 4.0f * v[3] && v[3] <= 4.0f * v[2] && fabsf(v[0]) <= 100000.0f &&
-                          fabsf(v[1]) <= 100000.0f)) {
+                          v[2] <= PG_MAX_ASPECT * v[3] && v[3] <= PG_MAX_ASPECT * v[2] &&
+                          fabsf(v[0]) <= 100000.0f && fabsf(v[1]) <= 100000.0f)) {
                         /* a size under 1 would scale the outline past what
                            the rasteriser's floats hold (a NaN there) */
-                        return pgFail(pc, "the viewBox (four numbers, a size from 1 to 1000, "
-                                          "an aspect within 4)");
+                        return pgFail(pc,
+                                      "the viewBox (four numbers, a size from 1 to 1000, "
+                                      "an aspect within %g)",
+                                      (double)PG_MAX_ASPECT);
                     }
                     pc->vbx = v[0];
                     pc->vby = v[1];
@@ -1222,29 +1283,37 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
                     }
                     ok = 1;
                 }
-            } else if (el == EL_RADIAL) {
+            } else if (el == EL_RADIAL || el == EL_LINEAR) {
                 PgGrad *g = &pc->grad;
                 float f = 0.0f;
+
+                /* the geometry's attributes of this kind of gradient */
+                static const struct {
+                    const char *name;
+                    int bit, linear;
+                } kGeom[] = {{"cx", PG_GA_CX, 0}, {"cy", PG_GA_CY, 0}, {"r", PG_GA_R, 0},
+                             {"x1", PG_GA_X1, 1}, {"y1", PG_GA_Y1, 1}, {"x2", PG_GA_X2, 1},
+                             {"y2", PG_GA_Y2, 1}};
+
+                int geom = -1;
+                for (int k = 0; k < (int)(sizeof(kGeom) / sizeof(kGeom[0])); k++) {
+                    if (kGeom[k].linear == g->linear && nameIs(an, ann, kGeom[k].name)) {
+                        geom = k;
+                    }
+                }
                 if (nameIs(an, ann, "id")) {
                     if (avn == 0 || avn >= sizeof(g->id)) {
                         return pgFail(pc, "the gradient's id");
                     }
                     memcpy(g->id, av, avn);
                     g->id[avn] = '\0';
-                } else if (nameIs(an, ann, "cx") || nameIs(an, ann, "cy") || nameIs(an, ann, "r")) {
-                    if (!pgValueNum(av, avn, &f)) {
+                } else if (geom >= 0) {
+                    if (!pgValueNum(av, avn, &f) || !(fabsf(f) <= PG_MAX_COORD)) {
                         return pgFail(pc, "the gradient's %.*s is not a number", (int)ann, an);
                     }
-                    if (an[0] == 'r') {
-                        g->r = f;
-                        gradC |= 4;
-                    } else if (an[1] == 'x') {
-                        g->cx = f;
-                        gradC |= 1;
-                    } else {
-                        g->cy = f;
-                        gradC |= 2;
-                    }
+                    float *const dst[] = {&g->cx, &g->cy, &g->r, &g->x1, &g->y1, &g->x2, &g->y2};
+                    *dst[geom] = f;
+                    gradC |= kGeom[geom].bit;
                     ok = 1;
                 } else if (nameIs(an, ann, "gradientUnits")) {
                     if (nameIs(av, avn, "userSpaceOnUse")) {
@@ -1308,7 +1377,7 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
             if (el == EL_SVG) {
                 rootClosed = 1;
             }
-            if (el == EL_RADIAL && !pgGradDone(pc, gradC, gradUnits)) {
+            if ((el == EL_RADIAL || el == EL_LINEAR) && !pgGradDone(pc, gradC, gradUnits)) {
                 return 0;
             }
             continue;
@@ -1381,8 +1450,7 @@ static int pgParse(PgPiece *pc, const char *src, size_t n)
         ly->ops = NULL;
         ly->nops = 0;
         int nops = 0;
-        const int allowOpen = !ly->hasFill && ly->hasStroke && ly->strokeW > 0.0f;
-        if (!pgPath(pc, ps[i].d, ps[i].dn, allowOpen, ops, &nops)) {
+        if (!pgPath(pc, ps[i].d, ps[i].dn, ops, &nops)) {
             free(ops);
             pgFreeOps(pc);
             return 0;
@@ -1997,7 +2065,7 @@ static int pgSize(const PgPiece *pc, int pixelH, int *w, int *h)
     const float fh = ceilf((pc->iy1 - pc->iy0) * s - 1e-3f);
     /* a short letter of a test file may be far taller than its set's
        capitals: the reader's raster bound */
-    if (!(fw <= 4.0f * PG_MAX_PX && fh <= 4.0f * PG_MAX_PX)) {
+    if (!(fw <= PG_MAX_ASPECT * PG_MAX_PX && fh <= PG_MAX_ASPECT * PG_MAX_PX)) {
         return -1;
     }
     *w = fw < 1.0f ? 1 : (int)fw;
@@ -2048,13 +2116,21 @@ static int layerCover(const PgPiece *pc, const PgLayer *ly, float s, int W, int 
 }
 
 /* the gradient's colour at user point (ux, uy): the point taken back
-   through the transform, t its distance from the centre over r (clamped to
-   0 .. 1: SVG's pad), the two stops around t interpolated in bytes */
+   through the transform, t its distance from the centre over r (radial) or
+   its projection on the vector (x1, y1) to (x2, y2) over the vector's
+   length (linear), clamped to 0 .. 1 (SVG's pad), the two stops around t
+   interpolated in bytes */
 static void gradAt(const PgGrad *g, float ux, float uy, uint8_t rgb[3])
 {
     const float dx = ux - g->m[4], dy = uy - g->m[5];
     const float gx = g->inv[0] * dx + g->inv[2] * dy, gy = g->inv[1] * dx + g->inv[3] * dy;
-    float t = hypotf(gx - g->cx, gy - g->cy) / g->r;
+    float t;
+    if (g->linear) {
+        const float vx = g->x2 - g->x1, vy = g->y2 - g->y1;
+        t = ((gx - g->x1) * vx + (gy - g->y1) * vy) / (vx * vx + vy * vy);
+    } else {
+        t = hypotf(gx - g->cx, gy - g->cy) / g->r;
+    }
     t = t > 0.0f ? (t < 1.0f ? t : 1.0f) : 0.0f;
     const int n = g->nstops;
     if (t <= g->off[0] || t >= g->off[n - 1]) {
