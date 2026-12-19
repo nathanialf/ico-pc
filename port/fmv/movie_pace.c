@@ -4,6 +4,7 @@
  * movie_pace.h.  The comments name the ito/mpeg code each step follows.
  */
 #include "movie_pace.h"
+#include <stdio.h>
 #include <string.h>
 
 void ico_movie_pace_init(IcoMoviePace *p)
@@ -73,4 +74,84 @@ int ico_movie_pace_check_end(IcoMoviePace *p, int64_t total, int freed_now)
         p->running = 0; /* endDisplay */
     }
     return p->ended;
+}
+
+/* --- late fields (movie_pace.h) ------------------------------------------- */
+
+int ico_movie_late_note(IcoMovieLate *l, uint64_t show_ns, uint64_t period_ns)
+{
+    if (l->on || period_ns == 0) {
+        return 0;
+    }
+    if (show_ns < ICO_MOVIE_LATE_PERIODS * period_ns) {
+        l->run = 0;
+        return 0;
+    }
+    if (++l->run < ICO_MOVIE_LATE_RUN) {
+        return 0;
+    }
+    l->on = 1;
+    l->quick = 0;
+    return 1;
+}
+
+int ico_movie_late_done(IcoMovieLate *l, uint64_t job_ns, uint64_t period_ns)
+{
+    if (!l->on || period_ns == 0) {
+        return 0;
+    }
+    /* under one and a half vsyncs */
+    if (2 * job_ns >= 3 * period_ns) {
+        l->quick = 0;
+        return 0;
+    }
+    if (++l->quick < ICO_MOVIE_LATE_BACK_RUN) {
+        return 0;
+    }
+    l->on = 0;
+    l->run = 0;
+    l->quick = 0;
+    return 1;
+}
+
+void ico_movie_times_add(uint64_t *sum, uint64_t *max, uint32_t *n, uint64_t ns)
+{
+    *sum += ns;
+    if (max != NULL && ns > *max) {
+        *max = ns;
+    }
+    if (n != NULL) {
+        (*n)++;
+    }
+}
+
+static double ms_of(uint64_t ns)
+{
+    return (double)ns / 1e6;
+}
+
+static double mean_ms(uint64_t ns, uint32_t n)
+{
+    return n != 0 ? (double)ns / 1e6 / (double)n : 0.0;
+}
+
+const char *ico_movie_times_line(const IcoMovieTimes *t, uint32_t vsyncs, uint64_t period_ns,
+                                 char *buf, size_t size)
+{
+    /* the movie's own length (its vsyncs) against the time they took */
+    const double filmS = (double)vsyncs * (double)period_ns / 1e9;
+    const double playS = (double)t->playNs / 1e9;
+
+    snprintf(buf, size,
+             "preroll %.0f ms; %u pictures decoded in %.1f ms each (longest %.1f ms); %u "
+             "fields drawn and presented with the movie waiting, %.1f ms each (longest %.1f ms, "
+             "the first %.1f ms); %u fields handed to the render thread and not waited for (%u "
+             "timed, %.1f ms each there, longest %.1f ms), %u left out (the one before still "
+             "being drawn); %.1f s of movie played in %.1f s (%.0f %% of its speed)",
+             ms_of(t->prerollNs), (unsigned)t->decodes, mean_ms(t->decodeNs, t->decodes),
+             ms_of(t->decodeMaxNs), (unsigned)t->shows, mean_ms(t->showNs, t->shows),
+             ms_of(t->showMaxNs), ms_of(t->firstShowNs), (unsigned)t->handed, (unsigned)t->jobs,
+             mean_ms(t->jobNs, t->jobs), ms_of(t->jobMaxNs), (unsigned)t->left, filmS, playS,
+             playS > 0.0 ? 100.0 * filmS / playS : 0.0);
+    return buf;
 }

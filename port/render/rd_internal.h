@@ -3861,6 +3861,15 @@ void rd__overlay_hand_over_drop(void);
  * (RENDER_TARGET, fmt, w x h) after the picture, the touch controls over the
  * HUD and the popups; rd__overlay_ring_bytes is the ring it takes. */
 void rd__overlay_collect_film(const RhiRect *box);
+/* A film's field handed to the render thread (rd_video.c's late fields):
+ * the layers collected on the game thread for box, as rd__overlay_hand_over
+ * collects a game frame's; the field's rd__overlay_collect_film then copies
+ * them instead of calling the callbacks.  Called with no handed-over
+ * picture or field unfinished on the render thread. */
+void rd__overlay_hand_over_film(const RhiRect *box);
+/* rd_video.c: a movie's late field handed to the render thread has not
+ * ended (any thread). */
+bool rd__video_late_busy(void);
 void rd__overlay_film_record(RhiCommandList cl, RhiTexture out, RhiFormat fmt, uint32_t w,
                              uint32_t h);
 /* The dirty textures the next upload walk takes from the ring (the tail of

@@ -341,6 +341,12 @@ void rd__thread_retire_kept(void);
 /* fn(arg) on the render thread, waited for (rd__on_host); false when not
  * taken (no host: the caller runs it its own way) */
 bool rd__render_call(void (*fn)(void *arg), void *arg);
+/* fn(arg) on the render thread after what was posted before it, not waited
+ * for (a movie's late field, rd_video.c: the caller keeps fn's data alive
+ * and unchanged until fn has run, one such call at a time); false when not
+ * taken (no host, on the render thread, the host refused): nothing was
+ * posted.  Under [dev] render_thread = sync the host waits for it. */
+bool rd__render_post(void (*fn)(void *arg), void *arg);
 /* the replay posted as a picture: waited for unless the caller is the game
  * thread's present (rd__replay_frame_async: rd_present, rd_reshow.c) */
 bool rd__replay_frame_here(const RdFrame *f, int keep, bool present);

@@ -16,6 +16,12 @@
  *   pace     the display state machine: two vsyncs per picture at 50 Hz,
  *            five ahead, the end when the last picture is decoded, the
  *            abort at the next freed slot, the poll from 11 pictures
+ *   late     the late rule (movie_pace.h): a keeping-up device's fields
+ *            (a refresh each with jitter, slower displays, mailbox) and
+ *            bursts of hitches never latch it, 105 to 149 ms fields latch
+ *            it at the sixteenth, the limits to the nanosecond; the way
+ *            back after 120 quick handed-over fields; the "fmv: times"
+ *            line's text
  *   disc     with the PAL image (argv[1]) present: the real
  *            pal_advertise.pss demuxed whole (picture count, audio header,
  *            byte totals) and its first 60 pictures decoded without error
@@ -685,6 +691,172 @@ static void test_pace(void)
     printf("pace: done\n");
 }
 
+/* --- late fields (movie_pace.h) -------------------------------------------- */
+
+/* a keeping-up device's field times: a display refresh a field with
+   jitter to both sides (FIFO), from a fixed generator */
+static uint32_t s_lcg;
+
+static uint64_t jitter_ns(uint64_t centre, uint64_t spread)
+{
+    s_lcg = s_lcg * 1664525u + 1013904223u;
+    return centre - spread + (uint64_t)(s_lcg >> 8) % (2 * spread + 1);
+}
+
+static void test_late(void)
+{
+    const uint64_t period = 16683333u; /* an NTSC vsync */
+    const uint64_t slow = ICO_MOVIE_LATE_PERIODS * period;
+    const uint64_t back = (3 * period + 1) / 2; /* the least time that is not quick */
+    IcoMovieLate l = {0, 0, 0};
+    int i, latched = 0, at = 0;
+
+    /* a device that keeps up, a whole movie (the disc's longest runs 8238
+       vsyncs): a 60 Hz display's refresh a field, 40 % to either side */
+    s_lcg = 1;
+    for (i = 0; i < 8238; i++) {
+        latched += ico_movie_late_note(&l, jitter_ns(period, period * 2 / 5), period);
+    }
+    CHECK(latched == 0 && !l.on && l.run == 0, "late: a field a vsync with jitter never latches");
+    /* the same on a 50 Hz and a 48 Hz display under the 60 Hz video mode
+       (1.2 and 1.25 vsyncs a field), and under mailbox (a few ms) */
+    for (i = 0; i < 8238; i++) {
+        latched += ico_movie_late_note(&l, jitter_ns(20000000u, 4000000u), period);
+        latched += ico_movie_late_note(&l, jitter_ns(20833333u, 4000000u), period);
+        latched += ico_movie_late_note(&l, jitter_ns(3000000u, 2000000u), period);
+    }
+    CHECK(latched == 0 && !l.on, "late: slower displays and mailbox never latch");
+    /* the boundary: a hair under two vsyncs for ever is not slow; two
+       vsyncs exactly is */
+    for (i = 0; i < 1000; i++) {
+        latched += ico_movie_late_note(&l, slow - 1, period);
+    }
+    CHECK(latched == 0 && !l.on && l.run == 0, "late: under %d vsyncs is not slow",
+          ICO_MOVIE_LATE_PERIODS);
+    for (i = 0; i < ICO_MOVIE_LATE_RUN - 1; i++) {
+        latched += ico_movie_late_note(&l, slow, period);
+    }
+    CHECK(latched == 0 && !l.on && l.run == ICO_MOVIE_LATE_RUN - 1,
+          "late: %d vsyncs exactly counts (%d running)", ICO_MOVIE_LATE_PERIODS, l.run);
+    /* a burst of hitches one short of the run, however long each (a
+       window resized, an app switch: 44 s), then one field in time: the
+       run starts again, every time */
+    latched += ico_movie_late_note(&l, period, period);
+    CHECK(latched == 0 && l.run == 0, "late: a field in time ends the run");
+    for (i = 0; i < 200; i++) {
+        int k;
+        for (k = 0; k < ICO_MOVIE_LATE_RUN - 1; k++) {
+            latched += ico_movie_late_note(&l, k == 0 ? 44000000000u : 250000000u, period);
+        }
+        latched += ico_movie_late_note(&l, slow - 1, period);
+    }
+    CHECK(latched == 0 && !l.on, "late: bursts of %d hitches never latch", ICO_MOVIE_LATE_RUN - 1);
+    /* the processor-drawn device: every field 105 to 149 ms (6 to 9
+       vsyncs): late at field ICO_MOVIE_LATE_RUN, once */
+    s_lcg = 7;
+    for (i = 1; i <= 100 && !l.on; i++) {
+        if (ico_movie_late_note(&l, jitter_ns(127000000u, 22000000u), period)) {
+            latched++;
+            at = i;
+        }
+    }
+    CHECK(latched == 1 && l.on && at == ICO_MOVIE_LATE_RUN,
+          "late: 105 to 149 ms fields latch at "
+          "field %d (want %d)",
+          at, ICO_MOVIE_LATE_RUN);
+    CHECK(ico_movie_late_note(&l, 137000000u, period) == 0 &&
+              ico_movie_late_note(&l, 1000000u, period) == 0 && l.on,
+          "late: latched once; waited fields change nothing while late");
+
+    /* the way back: the handed-over fields' times on the render thread.
+       The device still slow: never */
+    for (i = 0; i < 5000; i++) {
+        latched += ico_movie_late_done(&l, jitter_ns(127000000u, 22000000u), period);
+    }
+    CHECK(latched == 1 && l.on && l.quick == 0, "late: a slow device stays late");
+    /* between the limits (one and a half to two vsyncs): neither way */
+    for (i = 0; i < 5000; i++) {
+        latched += ico_movie_late_done(&l, back + (uint64_t)(i % 7) * 1000000u, period);
+    }
+    CHECK(latched == 1 && l.on && l.quick == 0, "late: one and a half vsyncs or more is not quick");
+    /* quick fields one short of the run, then a slow one: again and again */
+    for (i = 0; i < 50; i++) {
+        int k;
+        for (k = 0; k < ICO_MOVIE_LATE_BACK_RUN - 1; k++) {
+            latched += ico_movie_late_done(&l, back - 1, period);
+        }
+        latched += ico_movie_late_done(&l, back, period);
+    }
+    CHECK(latched == 1 && l.on, "late: %d quick fields running do not end it",
+          ICO_MOVIE_LATE_BACK_RUN - 1);
+    /* the device keeps up after all: ended by quick field
+       ICO_MOVIE_LATE_BACK_RUN, and the rule starts anew */
+    s_lcg = 3;
+    at = 0;
+    for (i = 1; i <= 1000 && l.on; i++) {
+        if (ico_movie_late_done(&l, jitter_ns(period, period * 2 / 5), period)) {
+            at = i;
+        }
+    }
+    CHECK(!l.on && at == ICO_MOVIE_LATE_BACK_RUN && l.run == 0 && l.quick == 0,
+          "late: ended by quick field %d (want %d)", at, ICO_MOVIE_LATE_BACK_RUN);
+    CHECK(ico_movie_late_done(&l, 1000000u, period) == 0 && !l.on,
+          "late: nothing to end while not late");
+    for (i = 0; i < ICO_MOVIE_LATE_RUN - 1; i++) {
+        latched += ico_movie_late_note(&l, 137000000u, period);
+    }
+    CHECK(latched == 1 && !l.on, "late: anew, not before the run is whole");
+    CHECK(ico_movie_late_note(&l, 137000000u, period) == 1 && l.on, "late: anew, latched again");
+    /* no period known: neither way */
+    l = (IcoMovieLate){0, 0, 0};
+    latched = 0;
+    for (i = 0; i < 100; i++) {
+        latched += ico_movie_late_note(&l, 137000000u, 0);
+    }
+    l.on = 1;
+    for (i = 0; i < 500; i++) {
+        latched += ico_movie_late_done(&l, 1000000u, 0);
+    }
+    CHECK(latched == 0 && l.on, "late: no period, no rule");
+
+    /* the times line */
+    {
+        IcoMovieTimes t;
+        char line[640];
+
+        memset(&t, 0, sizeof(t));
+        t.prerollNs = 250000000u;
+        ico_movie_times_add(&t.decodeNs, &t.decodeMaxNs, &t.decodes, 4000000u);
+        ico_movie_times_add(&t.decodeNs, &t.decodeMaxNs, &t.decodes, 6000000u);
+        ico_movie_times_add(&t.showNs, &t.showMaxNs, &t.shows, 150000000u);
+        t.firstShowNs = 150000000u;
+        ico_movie_times_add(&t.showNs, &t.showMaxNs, &t.shows, 130000000u);
+        CHECK(t.decodes == 2 && t.decodeNs == 10000000u && t.decodeMaxNs == 6000000u &&
+                  t.shows == 2 && t.showMaxNs == 150000000u,
+              "times: sums, counts and the longest");
+        t.handed = 80;
+        ico_movie_times_add(&t.jobNs, &t.jobMaxNs, &t.jobs, 120000000u);
+        ico_movie_times_add(&t.jobNs, &t.jobMaxNs, &t.jobs, 140000000u);
+        t.left = 518;
+        t.playNs = 10000000000u;
+        ico_movie_times_line(&t, 600, 16666666u, line, sizeof line);
+        CHECK(strcmp(line,
+                     "preroll 250 ms; 2 pictures decoded in 5.0 ms each (longest 6.0 ms); 2 "
+                     "fields drawn and presented with the movie waiting, 140.0 ms each (longest "
+                     "150.0 ms, the first 150.0 ms); 80 fields handed to the render thread and "
+                     "not waited for (2 timed, 130.0 ms each there, longest 140.0 ms), 518 left "
+                     "out (the one before still being drawn); 10.0 s of movie played in 10.0 s "
+                     "(100 % of its speed)") == 0,
+              "times: the line reads \"%s\"", line);
+        memset(&t, 0, sizeof(t));
+        ico_movie_times_line(&t, 0, 16666666u, line, sizeof line);
+        CHECK(strstr(line, "0 pictures decoded in 0.0 ms each") != NULL &&
+                  strstr(line, "(0 % of its speed)") != NULL,
+              "times: an empty movie divides by nothing");
+    }
+    printf("late: done\n");
+}
+
 /* --- the disc ------------------------------------------------------------------ */
 
 static void test_disc(const char *iso)
@@ -807,6 +979,7 @@ int main(int argc, char **argv)
     test_decode();
     test_resize();
     test_pace();
+    test_late();
     test_disc(argc > 1 ? argv[1] : NULL);
     if (failures != 0) {
         printf("fmv_test: %d failures\n", failures);

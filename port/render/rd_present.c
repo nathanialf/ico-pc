@@ -1354,6 +1354,7 @@ static struct {
 static struct {
     bool have; /* collected for the picture posted, not drawn yet */
     bool ok;   /* overlayLayout's answer: something to collect */
+    bool film; /* collected for a film's field (rd__overlay_hand_over_film) */
     RdOverlayCtx ctx, topCtx;
     int grid;
     OverlayBuf buf;
@@ -1874,8 +1875,20 @@ void rd__overlay_hand_over(void)
         return; /* this picture's already: a refused post run here */
     }
     s_pre.have = true;
+    s_pre.film = false;
     s_pre.buf.vCount = s_pre.buf.bCount = s_pre.topFirst = 0;
     s_pre.ok = overlayLayout(NULL, &s_pre.ctx, &s_pre.topCtx, &s_pre.grid);
+    if (s_pre.ok) {
+        layersCollect(&s_pre.buf, &s_pre.ctx, &s_pre.topCtx, &s_pre.topFirst);
+    }
+}
+
+void rd__overlay_hand_over_film(const RhiRect *box)
+{
+    s_pre.have = true;
+    s_pre.film = true;
+    s_pre.buf.vCount = s_pre.buf.bCount = s_pre.topFirst = 0;
+    s_pre.ok = overlayLayout(box, &s_pre.ctx, &s_pre.topCtx, &s_pre.grid);
     if (s_pre.ok) {
         layersCollect(&s_pre.buf, &s_pre.ctx, &s_pre.topCtx, &s_pre.topFirst);
     }
@@ -1889,13 +1902,14 @@ void rd__overlay_hand_over_drop(void)
 /* rd__overlay_collect for a game frame (filmBox NULL) or for a film's
  * present (rd__overlay_collect_film: no CRT grid, no deferred text); a
  * game frame the game thread handed over takes the layers it collected
- * (s_pre) */
+ * (s_pre), and so does a film's field handed over (rd_video.c's late
+ * fields) */
 static void overlayCollect(const RdFrame *f, int keep, const RhiRect *filmBox)
 {
     overlayForget();
     s_ov.grid = 0;
     g_rd.deferText = false;
-    const bool pre = !filmBox && s_pre.have;
+    const bool pre = s_pre.have && s_pre.film == (filmBox != NULL);
     if (pre) {
         s_pre.have = false;
         if (!s_pre.ok) {
