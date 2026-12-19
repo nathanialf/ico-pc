@@ -958,14 +958,18 @@ def data_name_at(syms_text):
     return at
 
 
-def gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule):
+def gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule, game):
     """the load's verdict on a word at the start of each of the release's functions whose address
     this build's code or data takes (port_positions' taken: a function pointer a state can hold),
-    when its code differs here (start_verdict): each refused fails unless code_changes.txt records
-    it ('changed <table> <name or name#N> <hash>'). Lists every one that differs with where its
-    start is held: in the library's data from its start (a relative relocation: every state holds
-    it, "by construction"), else taken by the code (the states that stored it). Returns the failing
-    keys."""
+    when its code differs here (start_verdict). Each that differs is listed with where its start is
+    held: in the game's data from its start (a relocation into ico_gdata, which every state saves:
+    "by construction"), in other data from its start, or taken by the code. A refused one fails
+    unless code_changes.txt records it ('changed <table> <name or name#N> <hash>') when a state
+    holds it by construction or it is a game function (the game's code stores its function pointers
+    in the game's memory, which a state saves: an act function, a menu's entry); a port function the
+    port's code takes and no saved data holds from its start (a qsort comparator, a host callback
+    in a port static) is a note: a state holds it only where port code stored it in saved memory.
+    game: the game functions' names (game_functions). Returns the failing keys."""
     taken = PORT_REACH.get("taken_starts", set())
     by_start = {a: nm for a, _, nm in units}
     names = {by_start[a] for a in taken if a in by_start}
@@ -979,6 +983,11 @@ def gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule
     now_h = {st: h for st, _, h in unit_hashes(syms, sec_lines, so, HASH_RULES, set(old_by_name))}
     holders = relative_holders(so)
     where = data_name_at(syms)
+    saved = [(int(l.split()[1], 16), int(l.split()[1], 16) + int(l.split()[2], 16)) for l in sec_lines
+             if l.split()[4:5] in (["ico_gdata"], ["ico_gbss"])]
+
+    def in_saved(x):
+        return any(lo <= x < hi for lo, hi in saved)
     counts, bad, rows = {}, [], []
     for nm in sorted(old_by_name):
         olds = [old_hash.get(st) for st in old_by_name[nm]]
@@ -992,8 +1001,14 @@ def gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule
             key = nm if len(olds) == 1 and len(nows) <= 1 else "%s#%d" % (nm, j)
             st = nows_st[j] if j < len(nows_st) else None
             held = holders.get(st, []) if st is not None else []
-            if held:
-                hw = "held by construction in the data at %s" % ", ".join(
+            in_game = [x for x in held if in_saved(x)]
+            strict = bool(in_game) or nm in game
+            if in_game:
+                hw = "held by construction in the game's data at %s" % ", ".join(
+                    where(x) or "0x%x" % x for x in in_game[:4]) + (
+                        " and %d more" % (len(in_game) - 4) if len(in_game) > 4 else "")
+            elif held:
+                hw = "held in the port's data at %s (saved only in a block)" % ", ".join(
                     where(x) or "0x%x" % x for x in held[:4]) + (" and %d more" % (len(held) - 4)
                                                                   if len(held) > 4 else "")
             elif st is not None and st in taken:
@@ -1002,15 +1017,15 @@ def gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule
                 hw = "its address taken by a namesake's code or data (the name is)"
             ok = v in ("unique", "told apart")
             recd = not ok and st is not None and rec.get(key) == now_h.get(st)
-            rows.append((key, v, hw, ok, recd))
-            if not ok and not recd:
+            rows.append((key, v, hw, ok, recd, strict))
+            if not ok and not recd and strict:
                 bad.append(key)
     print("state_legacy_table: gate against %s: %d game and port functions whose address the code or data "
           "takes, by a word at their start (a function pointer): %s; the namesake rule %s" %
           (name, sum(counts.values()), ", ".join("%d %s" % (counts[k], k) for k in sorted(counts)),
            "on (%s)" % NAMESAKE_RULE.split()[1] if rule else "off: this tree's state_xbuild.h has no " +
            NAMESAKE_RULE.split()[1]))
-    for key, v, hw, ok, recd in rows:
+    for key, v, hw, ok, recd, strict in rows:
         if ok:
             print("state_legacy_table: gate:   start of a changed function, %s: translated (%s): %s" %
                   (hw, "its name held once in both" if v == "unique" else
@@ -1018,6 +1033,10 @@ def gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule
         elif recd:
             print("state_legacy_table: gate:   start of a changed function, %s: refused, recorded in %s: %s" %
                   (hw, CHANGES, key))
+        elif not strict:
+            print("state_legacy_table: gate:   start of a changed port function, %s, no saved data holding it "
+                  "from its start: refused (a repeated name, its namesakes not all unchanged), a note: a state "
+                  "holds it only where port code stored it in saved memory: %s" % (hw, key))
         else:
             print("state_legacy_table: gate: FAIL %s's states holding the start of %s (%s) take their checkpoint: "
                   "it %s, and the load cannot tell which function it is (%s); if on purpose, record "
@@ -1577,7 +1596,7 @@ def gate(a):
     new_root = a.new_tree if a.new_tree is not None else (a.git if a.git is not None else ROOT)
     h = os.path.join(new_root, "port", "platform", "state_xbuild.h")
     rule = os.path.isfile(h) and NAMESAKE_RULE in open(h, errors="replace").read()
-    start_bad = gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule)
+    start_bad = gate_starts(name, old_units, old_hash, units, syms, sec_lines, so, rec, rule, game)
     more = gate_carry(a, root, name, commit, old_syms, syms, so)
     if bad or port_bad or start_bad or more:
         sys.exit(1)

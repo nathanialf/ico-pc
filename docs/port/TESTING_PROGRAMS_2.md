@@ -71,7 +71,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   rules 3 not. A yielding static of one name in two places is gated by its ordinal (`gRep#1`
   changed fails naming it, `gRep#0` not). A function pointer (`namesake_cases`): `gRep#0`'s start
   held in the data by a relative relocation, `gRep#0` changed with its file: the gate fails
-  (`states holding the start of gRep#0 (held by construction in the data at 0x3f00)`) while the
+  (`states holding the start of gRep#0 (held by construction in the game's data at 0x3f00)`, a
+  section line placing `ico_gdata` there) while the
   new tree's `state_xbuild.h` lacks `ICO_XB_NAMESAKE_RULE`, passes with it (`gRep#1` unchanged
   tells them apart), fails with it when both changed, passes recorded in `code_changes.txt`; not
   held, no start line; `start_verdict`'s table of the load's rule. A port wait a game function calls, which yields

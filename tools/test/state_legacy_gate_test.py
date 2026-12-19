@@ -539,6 +539,7 @@ def local_cases(tmp, root):
 
 
 NAMESAKE_H = "#define ICO_XB_NAMESAKE_RULE 1\n"
+GDATA = "section %016x %06x WA ico_gdata\n" % (HOLD, 0x20)  # the game's data around HOLD
 
 
 def namesake_cases(tmp, root, files):
@@ -554,9 +555,9 @@ def namesake_cases(tmp, root, files):
     both = library(change=[("gRep#0", 3, 0xF9400820), ("gRep#1", 3, 0xF9400920)], hold=0x3000)
     table(root, library(hold=0x3000))
     tree(os.path.join(tmp, "new"))
-    rc, out = gate(tmp, root, one, cam)
+    rc, out = gate(tmp, root, one, cam, extra=GDATA)
     if (rc == 0 or "FAIL v9.9.9-android's states holding the start of gRep#0 (held by construction in "
-            "the data at 0x3f00)" not in out or "the namesake rule off" not in out):
+            "the game's data at 0x3f00)" not in out or "the namesake rule off" not in out):
         bad.append("a held changed namesake, the load without the rule: exit %d: %s" % (rc, out))
     rc, out = gate(tmp, root, library(hold=0x3000), cam)
     if rc != 0 or "start of a changed function" in out or "3 same" not in out:

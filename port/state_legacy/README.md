@@ -379,10 +379,16 @@ address this build's code or data takes, by name: the same code, its name
 held once in both, or told apart by its namesakes, translated; a changed one
 not told apart, or one of a number gone, fails (`FAIL <table>'s states holding
 the start of <name> (...) take their checkpoint`) unless `code_changes.txt`
-records `changed <table> <function or function#N> <hash>`. Each that differs
-is listed with where its start is held: `held by construction in the data at
-<symbol>+0x..` (a relocation fills the word: every state holds it) or `its
-address taken by the code` (the states that stored it). The count line:
+records `changed <table> <function or function#N> <hash>`, when a state holds
+it by construction or it is a game function (the game's code keeps its
+function pointers in the game's memory, which every state saves). A port
+function the port's code takes and no saved data holds from its start (a
+`qsort` comparator, a host callback kept in a port static) is a note: a state
+holds it only where port code stored it in saved memory. Each that differs is
+listed with where its start is held: `held by construction in the game's data
+at <symbol>+0x..` (a relocation fills the word in `ico_gdata`: every state
+holds it), `held in the port's data at ...` or `its address taken by the
+code`. The count line:
 `gate against <table>: N game and port functions whose address the code or
 data takes, by a word at their start (a function pointer): ...`. The
 release's library is not at hand, so the taking is read from this build's,
