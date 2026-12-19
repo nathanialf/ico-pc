@@ -1,7 +1,8 @@
 /*
  * port/game/debug_menu_live.c
  *
- * The Debug menu's lists checked against the disc (debug.c calls these).
+ * The Debug menu's lists checked against the disc (debug.c calls these),
+ * and Way Test's group labels (way_tool.c, at the file's end).
  *
  * ADPCM TEST lists every stream of the disc's adpcmFile table; the stream
  * manager finds a stream by its file name in DATA.DF's directory
@@ -133,4 +134,39 @@ int ico_debug_stage_switch_ok(int stage)
             "entered\n",
             stage, stageData[stage].name, name);
     return 0;
+}
+
+/* Way Test's group selector (way_tool.c relabel_way_groups, group_select):
+   the PS2 rewrote each line's label, a string literal, in place; on the host
+   the literal is read-only and the selector crashed at its first open.  Line
+   n's label is written here instead, the same text ("% 2d (% 2d) " and "b"
+   for a bridge), NULL past the table's 64 lines. */
+char *ico_debug_way_label(int n, int count, int bridge);
+int ico_debug_way_lines(int count);
+
+char *ico_debug_way_label(int n, int count, int bridge)
+{
+    static char text[64][16];
+
+    if (n < 0 || n >= 64) {
+        return NULL;
+    }
+    snprintf(text[n], sizeof(text[n]), "% 2d (% 2d) %s", n, count, bridge == 1 ? "b" : "");
+    return text[n];
+}
+
+/* the selector's line count: at most the table's 64 (the European disc has
+   room for 94 groups); a stage with more is logged once a count */
+int ico_debug_way_lines(int count)
+{
+    static int logged = -1;
+
+    if (count <= 64) {
+        return count;
+    }
+    if (logged != count) {
+        fprintf(stderr, "way tool: %d way groups, the group selector lists the first 64\n", count);
+        logged = count;
+    }
+    return 64;
 }

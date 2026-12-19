@@ -991,8 +991,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   over the line both ways); the lists against the disc (`checkDiscLists`, European: ADPCM TEST
   and Stage Select rows the disc lacks show NOT ON THIS DISC and Circle stays in the list, a NOCD_
   row's Circle closes the menu, present rows play or enter; Stage Select's names at the host
-  record's stride; Free Camera claims the second controller each tick, Select leaves it); Debug
-  Mode's switches and option file on every disc (`checkModeRows`).
+  record's stride; Free Camera claims the second controller each tick, Select leaves it; SE TEST
+  with no boy plays without a position; `debug_MenuIsUp` from the open to the close, with a row
+  open too); Debug Mode's switches and option file on every disc (`checkModeRows`).
 - `rd_display_change_test.c`: a display change while the game runs (`rd_display_change`, and
   `rd_display_change_gl`): a frame of VU meshes under linear filters, strips, sprites and the
   reduction; a fresh start at Original (1x), then a second start at Original with the start-up
@@ -2003,7 +2004,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
 - `diag_test.c`: the crash report (also from a worker thread under a batch's pipeline note), assert, watchdog, progress (with the heartbeat's start-up set count), start-up activity file (the batch notes), device-loss restart and loss bisect (the loss noted in the activity file, the bisect stubbed: once, before the game, never again after a start ended inside it) cases, each in a child process; the symbolizer, the report file and `ico_log_limited` (above)
 - `rd_tex_test.c`: the texture cache and `Texture.c` on synthetic TIM2 files, and a text texture
   that could not be uploaded named once in the log, the game's own textures never
-  (`textUploadLogChecks`) (`rd_tex`). `slotReloadChecks` (issue 174): a slot `tex_Init` hands the
+  (`textUploadLogChecks`) (`rd_tex`). `jun26Checks`: under the June 2001 demo's region
+  (its own `tex_setTexReg`, a PATH1 packet) a sprite after `tex_TransTexture` binds the texture
+  sent, not the one bound before (the demo's menu pictures drew as grey boxes), and no register is
+  left undecoded. `slotReloadChecks` (issue 174): a slot `tex_Init` hands the
   next stage, loaded with a picture of the same size and format, gets a new texture (one create,
   no in-place update) and the old texture keeps its texels for one frame tick and is destroyed
   after two. `threadPixels`: thirty replays handed to the renderer's own

@@ -1606,7 +1606,9 @@ picture), **Circle** opens a row, and **Cross** goes back one step
 (press it again, or Select, to close the menu). These buttons are the same on
 every disc. The game keeps running under the menu and keeps reading the
 controller, so the D-pad and Cross also move and act for Ico while you use
-it. Files the tools write go in the `dev` folder of your
+it. On the title screen the title waits while the menu is open: the opening
+movie does not start under it, as when you are in Options. Files the tools
+write go in the `dev` folder of your
 [user folder](PORTABLE_MODE.md#where-your-saves-are).
 
 Every disc lists its own rows first, in the order its PS2 build had them.
@@ -1644,13 +1646,15 @@ are noted below.
   the game reads that file at start-up; a file that does not hold exactly
   this disc's list, such as one from another disc, sets nothing.
 - **Free Camera**: the makers' free camera, which stays where it is until
-  you move it. Left stick turns it (with R2 held, up and down raise and
-  lower it), right stick moves it, the D-pad's four directions set its speed
+  you move it. Right stick turns it (with R2 held, up and down raise and
+  lower it), left stick moves it, the D-pad's four directions set its speed
   (1 to 4), and Select ends it. The makers moved it with a second
   controller; with no second controller connected (and Keyboard for player
   2 off), your controller, keyboard or touch screen does it and Ico stands
-  still until you press Select. With a second controller, that one moves the
-  camera, as on the makers' kit. In places where the game moves the camera
+  still until you press Select. On a touch screen the sticks work as in
+  play: put a finger down on the stick's side of the screen and slide it;
+  a finger that does not move does not push the stick. With a second
+  controller, that one moves the camera, as on the makers' kit. In places where the game moves the camera
   along its own path, **Ignore cutscene cameras** (Debug Mode's
   IgnoreDemoCamera) has to be on for the free camera to take over; the June
   2001 demo's build has no such switch.
@@ -1664,14 +1668,16 @@ are noted below.
   picture (below).
 - **Way Test**: the editor for the paths characters follow (make, pick,
   delete and insert points, play a path, quick save and load, save as text).
-- **Camera Editor**: the makers' editor for each area's fixed cameras. Up
-  and Down choose a group, Circle edits it (Up and Down choose a value,
-  Left and Right change it), Square goes to the group's camera points
-  (Circle edits one; the sticks move the camera and what it looks at, R2
-  held for up and down), Triangle goes back a step and, from the group
-  list, leaves the editor. R3 saves the edited cameras to the dev folder.
-  Like Free Camera it takes your controller when no second controller is
-  connected (Ico stands still); with a second controller, that one runs it.
+- **Camera Editor**: the makers' editor for each area's fixed cameras. It
+  opens on the list of the area's camera groups. Up and Down choose a group,
+  Circle edits it (Up and Down choose a value, Left and Right change it),
+  Square goes to the group's camera points (Circle edits one; the sticks
+  move the camera and what it looks at, R2 held for up and down), Triangle
+  goes back a step and, from the group list, leaves the editor. Your changes
+  are used by the area's camera when you leave, until the next area loads.
+  R3 saves the edited cameras to the dev folder. Like Free Camera it takes
+  your controller when no second controller is connected (Ico stands
+  still); with a second controller, that one runs it.
 - **Motion Viewer**: plays the characters' animations.
 - **Effect Tool**: the makers' tool for the effects.
 - **TextureList**: a list of the textures in memory.
@@ -1685,8 +1691,9 @@ are noted below.
   one and goes back to the menu. Every disc's list names streams it does
   not hold (entries 2 to 5, the 2001 show's, and 72 entries on the June
   2001 demo); those show NOT ON THIS DISC and Circle does nothing there.
-- **SE TEST**: a list of the game's sound effects; Circle plays one at Ico,
-  and leaving the list stops them.
+- **SE TEST**: a list of the game's sound effects; Circle plays one at Ico
+  (while an area is loading and Ico is not there yet, it plays without a
+  place), and leaving the list stops them.
 - **REVERB TEST**: Up and Down set the sound's echo, 0 to 100 %.
 - **Game Over** and **Ending Demo**: in the discs' builds these do nothing
   you can see: the game closes the menu and opens its list again at once.
@@ -1701,6 +1708,8 @@ are noted below.
 - **DispBox** and **DispBall**: a box or a ball drawn at Ico, whose place and
   size the rows change.
 - **Collision Test**: a line from Ico and what it hits; the sticks move it.
+  Opened while an area is loading, the line starts at the middle of the
+  area instead.
 - **Hint Start** (European, Japanese, Korean and Asian discs): the hint
   Yorda is waiting to give starts now.
 - **Tsuresari Time Zero**: when Ico has left Yorda behind, the wait before

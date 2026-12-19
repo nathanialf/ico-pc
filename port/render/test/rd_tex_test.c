@@ -27,7 +27,9 @@
  *            frames that drew it until two frame ticks later; a CLUT
  *            scroll still re-expands in place (scroll above);
  *   resolve  tex_TransTexture's packet decodes to TEX1/TEST/TEX0 with the
- *            cached texture bound, and no register is left undecoded;
+ *            cached texture bound, and no register is left undecoded; the
+ *            same under the June 2001 demo's region (its PATH1 packet), a
+ *            sprite after it binding its texture, not the one before;
  *   pixels   (Vulkan, lavapipe in the container) one PSMT8 sprite and one
  *            PSMCT16 sprite under TEXA 7F/81+AEM, drawn through
  *            tex_TransTexture + gif_SpriteSensitiveOrg, give the exact
@@ -122,6 +124,7 @@
 #include "Texture.h"
 #include "Tim2.h"
 #include "photo_mode.h"
+#include "region.h"
 
 static int failures;
 
@@ -1150,6 +1153,51 @@ static void checkRecording(const RdFrame *f)
     CHECK(w.st[1].ds.magFilter == RD_FILTER_LINEAR, "sprite 2: TEX1 default (linear)");
     CHECK(w.st[1].ds.texa == RD_TEXA_7F_81_AEM, "sprite 2: TEXA 7F/81 AEM");
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded register writes", gif_HostUndecodedTotal());
+}
+
+/* The June 2001 demo's tex_TransTexture (tex_setTexReg's PATH1 packet):
+   the sprite after it binds the texture it sent, as on the other discs.
+   A texture made under the demo's region (its own packet builder), drawn
+   after the PSMCT16 texture was bound, so a TEX0 left undecoded shows as
+   the PSMCT16 texture. */
+static void jun26Checks(void)
+{
+    const int keep = ico_region;
+    Walk w;
+
+    ico_region = ICO_REGION_JUN26;
+    Made j = makeIndexed("jun26", 8, 0, 0, 16, 16, NULL);
+    dl_Clear();
+    dl_SetDLPriority(0);
+    tex_TransTexture(s_c16.id, 11);
+    gif_StartPacketPri(11);
+    sprite(0, 0, 16, 16);
+    gif_EndPacket();
+    tex_TransTexture(j.id, 11);
+    gif_StartPacketPri(11);
+    sprite(32, 0, 16, 16);
+    gif_EndPacket();
+    dl_Swap();
+    ico_region = keep;
+    const RdFrame *f = rd__last_frame();
+    CHECK(f != NULL, "jun26: a closed frame");
+    if (f == NULL) {
+        free(j.ref);
+        return;
+    }
+    memset(&w, 0, sizeof(w));
+    RdStateBlock s = f->startState;
+    rd__walk(f, 0, &s, collect, &w);
+    CHECK(w.screens == 2, "jun26: list 11 holds %d screen batches, expected 2", w.screens);
+    if (w.screens == 2) {
+        CHECK(w.st[1].ds.texEnabled && w.st[1].tex == tex_HostTextureId(j.id),
+              "jun26: the sprite binds the texture sent (%u, expected %u; the one before %u)",
+              w.st[1].tex, tex_HostTextureId(j.id), tex_HostTextureId(s_c16.id));
+        CHECK(w.st[1].ds.magFilter == RD_FILTER_LINEAR, "jun26: TEX1 default (linear)");
+    }
+    CHECK(gif_HostUndecodedTotal() == 0, "jun26: %u undecoded register writes",
+          gif_HostUndecodedTotal());
+    free(j.ref);
 }
 
 static void checkPixels(void)
@@ -4432,6 +4480,7 @@ int main(void)
             checkRecording(f);
         }
     }
+    jun26Checks();
     rd_shutdown();
     rdtex_reset();
     if (failures) {

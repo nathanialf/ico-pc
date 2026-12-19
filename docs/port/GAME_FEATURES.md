@@ -465,18 +465,58 @@ Editor (`camera-editor.c`'s menus, exit and pin edit) read only `pad[1]`, the ki
 controller; with nothing in port 1 the Camera Editor could not be left and Free Camera did nothing
 while the first controller walked Ico. Each tick one runs, `debug_FreeCamera` and
 `debug_CameraEditor` call `ico_input_debug_pad2_claim` (`port/input/pad_host.c`); while a claim is
-that Main tick's or the one before, the run is live, no pad script plays and port 1 is empty (no
-second controller, Keyboard for player 2 off), port 1 reads as connected with the first player's
-frame and menu word (keyboard, touch and controller alike) and port 0 hands the game only Select
-(Free Camera's way out; Ico stands). When the claims stop, the buttons held at that moment stay up
-on port 0 until let go, so the Triangle that left the editor is no press for Ico. A second
-controller or the keyboard for player 2 keeps the kit's two-pad use. The other tools that read
+that Main tick's or the one before, the run is live or a pad script plays (the Android remote's
+`press`, `stick` and `idle`), and port 1 is empty (no second controller, Keyboard for player 2 off,
+no replay capsule's second port), port 1 reads as connected with the first player's frame and menu
+word (keyboard, touch and controller alike; the script's frame while one is loaded) and port 0
+hands the game only Select (Free Camera's way out; Ico stands). A script loaded or ending while a
+tool is open does not end the routing (were it ended, each remote `idle` between two taps would
+disconnect port 1 and the game's pad code would walk it up again, about 7 ticks on the European
+disc, eating the taps). When the claims stop, the buttons held at that
+moment stay up on port 0 until let go, so the Triangle that left the editor is no press for Ico. A
+second controller or the keyboard for player 2 keeps the kit's two-pad use. `pad[1].ana[0..1]` is
+the right stick (the pad's bytes 4 and 5) and turns Free Camera, `ana[2..3]` the left stick and
+moves it (`CameraEditManual`); the touch screen's sticks are floating (`port/input/touch.c`), so a
+finger put down and held still pushes nothing: slide it. The other tools that read
 `pad[1]` (Pad2 Control's character, the Effect Tool's save, the snapshot's Start, the Light Tool's
 cursor, Motion Viewer's second-pad keys) are not routed. Log, at each start and end (the first 8,
 then every 100th): `input: Free Camera or the Camera Editor reads the first controller as the
 second (none connected); Ico gets only Select until it closes (N so far)`, `input: the first
 controller is the first player's again (the debug camera tool closed); buttons held then (0x...)
 stay up until let go`.
+
+**The Camera Editor's groups.** The editor edits two sets (`cameraSetOrg`, `cameraSetEdit` in
+`camera-editor.c`) that the makers' build filled from a camera set file with
+`ConvertCameraSetBuffer`; the retail game has no caller, so the group list was empty, Circle on it
+read a group through a null pointer, and leaving reflected the empty set into the stage's camera
+(`CameraEdit_Reflect`). At its first open in an area (`curmenu` 0, which `InitCameraEditor` sets
+at each stage start) `debug_CameraEditor` fills both sets from the stage's live camera set
+(`cameraEditLoadStage`, from `CameraSetLiveGroups` in `camera-ico2.c`), each group's pins in a
+9200-byte block of the game's heap as before; a block that cannot be had gives back all of them and
+the editor does not open. Leaving reflects the set as loaded (the same camera) or as edited. Log:
+`camera editor: N groups and P pins from the stage's camera set`, `camera editor: no memory for
+group N of M (...); not opened`, `camera editor: this stage has no camera groups; not opened`.
+
+**Tools across a stage switch.** The game keeps running under the menu, so an area can load while a
+tool is open, and for a few ticks there is no boy (`boyGObj` 0, `sceneManager.c`). The PS2 read
+low memory where the tools asked for his place; the host faults. SE TEST plays the sound without a
+place then (`debug: SE TEST: no boy, sound N played without a position`), Collision Test starts its
+ray at the origin (`debug: Collision Test: no boy, the ray starts at the origin`) and Way Test draws
+no circle at him. Target Object closes when its index names no object (`debug: Target Object: no
+object N of M; closed`), Chara Info lists at most its ten lines and shows a line the list holds,
+Pad2 Control takes a line the list holds, and Motion Viewer lets go of an object the switch freed
+(`debug: Motion Viewer: the viewed object is gone (a stage switch); back to the object list`). On
+the title the countdown to the opening movie starts over while the menu is open (`op.c` `tick`,
+`debug_MenuIsUp`), as on the Options pages: a press under the menu landed after the movie had
+switched the stage.
+
+**Way Test's group labels.** `relabel_way_groups` (`way_tool.c`) rewrote the selector's labels in
+place; they are string literals, writable on the PS2 and read-only on the host, so Way Test's
+group selector crashed at its first open on every disc. Each label is written into a buffer of the
+port's (`ico_debug_way_label` in `port/game/debug_menu_live.c`, the same text; the game's data
+keeps its layout), and the window lists at most the table's 64 lines (`ico_debug_way_lines`; the
+European disc has room for 94 groups; logged `way tool: N way groups, the group selector lists the
+first 64`).
 
 **Debug Mode's switches on each disc.** `debugOption_pal` and `debugOption_jpn` (`debug.c`) are the
 European and Japanese family's 76 records; the 2001 builds had their own tables (upstream's

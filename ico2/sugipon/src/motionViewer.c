@@ -648,6 +648,8 @@ static int lookHeadStep = 0; /* derived name */
 
 static float lookRadius = 100.0f; /* derived name */
 
+static void motionViewerForgetGone(void);
+
 int MotionViewer(void)
 {
     MvVec v;
@@ -668,6 +670,10 @@ int MotionViewer(void)
     int mode;
 
     debug_now_motion_viewer = 1;
+    /* PC port: an object a stage switch took away is let go first
+       (motionViewerForgetGone, the file's end): the PS2 wrote its saved
+       function back into the freed object and read its model */
+    motionViewerForgetGone();
     switch (menuLevel) {
     default:
     case 0:
@@ -854,4 +860,27 @@ int MotionViewer(void)
     }
     blinkCount = (blinkCount + 1) & 0x7F;
     return 0;
+}
+
+/* PC port: the viewed object, if it is no longer among the live objects of
+   its kind (a stage switch freed it), is forgotten without a write to it,
+   and the viewer goes back to its object list; logged */
+static void motionViewerForgetGone(void)
+{
+    void *g;
+
+    if (viewObj == 0) {
+        return;
+    }
+    for (g = isysGObjGetExist_begin(); g != 0; g = isysGObjGetExist_next(g)) {
+        if (g == (void *)viewObj && viewObj->kind == objMenu[objSel].kind) {
+            return;
+        }
+    }
+    fprintf(stderr, "debug: Motion Viewer: the viewed object is gone (a stage switch); back to "
+                    "the object list\n");
+    viewObj = 0;
+    savedFn = 0;
+    lastObjSel = -1;
+    menuLevel = 0;
 }
