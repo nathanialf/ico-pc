@@ -993,14 +993,19 @@ static void testPhotoPanel(void)
        Select; with the first Xbox the stick presses and no Select picture;
        with the Dreamcast the D and with the Nintendo 64 the L on Select and
        no stick pictures (those controllers have no stick buttons); with
-       PlayStation the words alone */
+       Stadia, Amazon Fire and PlayStation 4 / 5 their Select pictures
+       (Options, Back, the touchpad) and no stick pictures (none were given:
+       the disc's words), with Amazon Luna the Xbox stick presses and its
+       action button; with PlayStation the words alone */
     {
         static const struct {
             int style, pic, sel;
         } kStyles[] = {{ICO_PAD_GLYPHS_XBOX, 1, 1},        {ICO_PAD_GLYPHS_NINTENDO, 1, 1},
                        {ICO_PAD_GLYPHS_WII_CLASSIC, 0, 1}, {ICO_PAD_GLYPHS_DREAMCAST, 0, 1},
                        {ICO_PAD_GLYPHS_FIRST_XBOX, 1, 0},  {ICO_PAD_GLYPHS_N64, 0, 1},
-                       {ICO_PAD_GLYPHS_XBOX_ONE, 1, 1},    {ICO_PAD_GLYPHS_PLAYSTATION, 0, 0}};
+                       {ICO_PAD_GLYPHS_XBOX_ONE, 1, 1},    {ICO_PAD_GLYPHS_STADIA, 0, 1},
+                       {ICO_PAD_GLYPHS_LUNA, 1, 1},        {ICO_PAD_GLYPHS_FIRE, 0, 1},
+                       {ICO_PAD_GLYPHS_PS4, 0, 1},         {ICO_PAD_GLYPHS_PLAYSTATION, 0, 0}};
 
         UiHudSet hs;
         for (size_t i = 0; i < sizeof(kStyles) / sizeof(kStyles[0]); i++) {

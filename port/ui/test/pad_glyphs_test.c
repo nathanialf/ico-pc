@@ -79,18 +79,30 @@
  *   - the reader's forms the added sets need: more than two paths, paths
  *     sharing a rule, three rules, open subpaths on a stroke without a fill
  *     with butt, round and square line caps (their ink boxes and corners);
- *     stroke-linejoin miter read (the same texels as without it); a path, a
- *     rule past the limits, an open subpath on a filled path, an unknown
- *     line cap and a line join other than miter refused;
+ *     an open subpath on a filled path filled as if closed (SVG's rule) and
+ *     its stroke left open; stroke-linejoin miter read (the same texels as
+ *     without it); a path, a rule past the limits, an unknown line cap and
+ *     a line join other than miter refused;
  *   - the full-pull pictures (stages/l_full.svg, r_full.svg: a letter and a
  *     burst with a radial gradient, two paths) at 24 and 96 rows: their ink
  *     boxes, the letter's grey in its stem and its black stroke beside it,
  *     the burst's gradient worked out at a texel near its centre (nearer
  *     #ffa300) and at its tip (nearer #ff5800), the burst painted over the
  *     letter's foot, the corner clear;
+ *   - the contributor's pictures of 18 and 19 December 2026 (testDecember18):
+ *     the Stadia set the Nintendo set's white A, B, X and Y files at the
+ *     Xbox places with Options on Select, the Amazon Luna set the Xbox
+ *     files with its action button, the Amazon Fire set the Dreamcast
+ *     letters' outlines in the second model's colours with the Nintendo
+ *     white A and Back on Select, the PlayStation 4 / 5 set the touchpad
+ *     alone; the touchpad's linear gradient worked out at two texels, the
+ *     Back arrow's open subpaths filled, the 142-unit-wide Options drawn at
+ *     256 rows;
  *   - the reader's gradient forms: two paths, two rules, a gradient with and
- *     without its matrix (the same texels), four stops; and each refusal
- *     with its named reason (a linearGradient, objectBoundingBox or missing
+ *     without its matrix (the same texels), four stops, a linear gradient
+ *     (its vector through a matrix, the identity's texels the same); and
+ *     each refusal with its named reason (a linear gradient without x2 or
+ *     with no length, a percentage, objectBoundingBox or missing
  *     units, a path or rule past the limits, a url no gradient answers, descending,
  *     too many or too few stops, offsets past 0 .. 1, a transform not one
  *     invertible matrix, attributes on <defs>, a rule or gradient nothing
@@ -143,6 +155,10 @@ static const unsigned kShips[ICO_PAD_GLYPHS_COUNT] = {
     [ICO_PAD_GLYPHS_WII_CLASSIC_PRO] = F | S | B(SELECT),
     [ICO_PAD_GLYPHS_N64] = F | S | B(SELECT),
     [ICO_PAD_GLYPHS_XBOX_ONE] = F | S | K | B(SELECT),
+    [ICO_PAD_GLYPHS_STADIA] = F | B(SELECT),
+    [ICO_PAD_GLYPHS_LUNA] = F | S | K | B(SELECT),
+    [ICO_PAD_GLYPHS_FIRE] = F | B(SELECT),
+    [ICO_PAD_GLYPHS_PS4] = B(SELECT),
 };
 #undef F
 #undef S
@@ -766,9 +782,6 @@ static void testBroken(void)
         HEAD24 "<g transform=\"rotate(45)\"><path class=\"s0\" d=\"" A_D "\"/></g></svg>",
         /* an unknown command (an arc) */
         HEAD24 "<path class=\"s0\" d=\"m2 2h20v20a10 10 0 0 1-20 0z\"/></svg>",
-        /* an open subpath */
-        HEAD24 "<path class=\"s0\" d=\"m6.15 21.55h-3.44l7.32-19.1h3.56z"
-               "m5.66-15.8h-0.08l-2.88 8.21h5.83\"/></svg>",
         /* no viewBox */
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><path d=\"" A_D
         "\"/></svg>",
@@ -896,13 +909,14 @@ static void testEveryHeight(void)
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
             /* every height for each stick press and Select but the
-               copies: the first Xbox's, the Ouya's and the Xbox One /
-               Series set's stick presses (the Xbox set's two files again,
+               copies: the first Xbox's, the Ouya's, the Xbox One / Series
+               set's and the Amazon Luna set's stick presses (the Xbox set's
+               two files again,
                testSticks: the same ink) and the Wii sets' Minus (the
                Nintendo set's file, testSelects) */
             const int copyK =
                 g < SELECT && (s == ICO_PAD_GLYPHS_FIRST_XBOX || s == ICO_PAD_GLYPHS_OUYA ||
-                               s == ICO_PAD_GLYPHS_XBOX_ONE);
+                               s == ICO_PAD_GLYPHS_XBOX_ONE || s == ICO_PAD_GLYPHS_LUNA);
             const int copyS =
                 g == SELECT && (s == ICO_PAD_GLYPHS_WII_CLASSIC || s == ICO_PAD_GLYPHS_WII_REMOTE ||
                                 s == ICO_PAD_GLYPHS_WII_CLASSIC_PRO);
@@ -936,7 +950,8 @@ static void testEveryHeight(void)
 }
 
 /* pad_glyphs_has with each style in force; the Xbox, Nintendo, first
-   Xbox, Ouya and Xbox One / Series LS and RS are the same two files */
+   Xbox, Ouya, Xbox One / Series and Amazon Luna LS and RS are the same two
+   files */
 static void testSticks(void)
 {
     for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
@@ -963,6 +978,8 @@ static void testSticks(void)
               "piece %d: the Ouya's the Xbox file", g);
         CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_XBOX_ONE, g, b) && memcmp(a, b, sizeof(a)) == 0,
               "piece %d: the Xbox One / Series set's the Xbox file", g);
+        CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_LUNA, g, b) && memcmp(a, b, sizeof(a)) == 0,
+              "piece %d: the Amazon Luna set's the Xbox file", g);
         CHECK(pad_glyphs_height(ICO_PAD_GLYPHS_XBOX, g) == 1.0f, "piece %d: a capital", g);
     }
 }
@@ -1069,8 +1086,10 @@ static void testOldPieces(void)
     }
     CHECK(n == 34 && same == n, "%d of %d set pieces as before", same, n);
     CHECK(ICO_PAD_GLYPHS_WII_CLASSIC_PRO == 11 && ICO_PAD_GLYPHS_N64 == 12 &&
-              ICO_PAD_GLYPHS_XBOX_ONE == 13 && ICO_PAD_GLYPHS_COUNT == 14,
-          "the styles' numbers (the Pro's in the table)");
+              ICO_PAD_GLYPHS_XBOX_ONE == 13 && ICO_PAD_GLYPHS_STADIA == 14 &&
+              ICO_PAD_GLYPHS_LUNA == 15 && ICO_PAD_GLYPHS_FIRE == 16 && ICO_PAD_GLYPHS_PS4 == 17 &&
+              ICO_PAD_GLYPHS_COUNT == 18,
+          "the styles' numbers (the Pro's in the table; appended, none renumbered)");
 }
 
 /* ---- the full-pull pictures (port/assets/buttons/stages/, by MesaBlack):
@@ -1096,6 +1115,11 @@ static void testOldPieces(void)
     "<radialGradient id=\"g1\" cx=\"0\" cy=\"0\" r=\"1\" " units " " xf ">" stops                  \
     "</radialGradient>"
 #define FP_DEFS "<defs>" FP_GRAD(FP_UNITS, FP_XF, FP_STOPS) "</defs>"
+/* a linear gradient from (0, 0) to (1, 0) through the matrix xf (the
+   touchpad's form: ps4/select.svg) */
+#define FP_LIN(xf)                                                                                 \
+    "<linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\" " FP_UNITS                      \
+    " gradientTransform=\"" xf "\">" FP_STOPS "</linearGradient>"
 #define FP_STYLE                                                                                   \
     "<style>.s0 { fill: #e1e1e1;stroke: #000000;paint-order:stroke fill markers;"                  \
     "stroke-miterlimit:100;stroke-width: 4 } .s1 { fill: url(#g1) }</style>"
@@ -1227,6 +1251,12 @@ static void testLayersRead(void)
             "<stop offset=\"1\" stop-color=\"#ff5800\"/>") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
         /* three paths, two of them on one rule (the gradient's) */
         FP_SVG FP_DEFS FP_STYLE FP_L FP_BURST FP_BURST FP_END,
+        /* a linear gradient up the burst, the foot (16, 24) to (16, 4):
+           with its vector in user units (the identity), then the unit
+           vector through matrix(0,-20,20,0,16,24) (the same line) */
+        FP_SVG "<defs><linearGradient id=\"g1\" x1=\"16\" y1=\"24\" x2=\"16\" y2=\"4\" " FP_UNITS
+               ">" FP_STOPS "</linearGradient></defs>" FP_STYLE FP_L FP_BURST FP_END,
+        FP_SVG "<defs>" FP_LIN("matrix(0,-20,20,0,16,24)") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
     };
     for (int i = 0; i < (int)(sizeof(kGood) / sizeof(kGood[0])); i++) {
         CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, kGood[i]) == 1, "good file %d read: %s", i,
@@ -1241,12 +1271,44 @@ static void testLayersRead(void)
           differences(&a, &b));
     freeImg(&a);
     freeImg(&b);
+    /* the linear forms: the same texels, and the colour along the vector
+       (t = (24 - y) / 20: #ffa300 at the foot to #ff5800 at y 4; the
+       burst's band at y 23 near the foot's green 163, its middle tip at y
+       17.6 a third of the way, green 139) */
+    load(ICO_PAD_GLYPHS_XBOX, CROSS, kGood[4]);
+    a = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 48);
+    load(ICO_PAD_GLYPHS_XBOX, CROSS, kGood[5]);
+    b = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 48);
+    CHECK(a.p && b.p && differences(&a, &b) == 0, "matrix and identity linear gradients alike (%d)",
+          differences(&a, &b));
+    {
+        const uint8_t *lo = at(&a, 16.0f, 23.0f), *hi = at(&a, 16.0f, 17.6f);
+        CHECK(lo[0] == 255 && lo[2] == 0 && abs(lo[1] - 159) <= 3 && hi[0] == 255 && hi[2] == 0 &&
+                  abs(hi[1] - 139) <= 3,
+              "the linear gradient along its vector: green %d at y 23 (159), %d at y 17.6 (139)",
+              lo[1], hi[1]);
+    }
+    freeImg(&a);
+    freeImg(&b);
 
     static const struct {
         const char *svg, *why;
     } kBad[] = {
-        {FP_SVG "<defs><linearGradient id=\"g1\"/></defs>" FP_STYLE FP_L FP_BURST FP_END,
-         "<linearGradient>"},
+        {FP_SVG "<defs><linearGradient id=\"g1\" " FP_UNITS ">" FP_STOPS
+                "</linearGradient></defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "x2 is required"},
+        {FP_SVG "<defs><linearGradient id=\"g1\" x1=\"3\" x2=\"3\" " FP_UNITS ">" FP_STOPS
+                "</linearGradient></defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "vector has no length"},
+        {FP_SVG "<defs><linearGradient id=\"g1\" x2=\"100%\" " FP_UNITS ">" FP_STOPS
+                "</linearGradient></defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "the gradient's x2 is not a number"},
+        {FP_SVG "<defs><linearGradient id=\"g1\" x2=\"1\" r=\"4\" " FP_UNITS ">" FP_STOPS
+                "</linearGradient></defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "the attribute r on <linearGradient>"},
+        {FP_SVG "<defs><radialGradient id=\"g1\" cx=\"0\" cy=\"0\" r=\"1\" x2=\"1\" " FP_UNITS
+                ">" FP_STOPS "</radialGradient></defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "the attribute x2 on <radialGradient>"},
         {FP_SVG "<defs>" FP_GRAD("gradientUnits=\"objectBoundingBox\"", FP_XF,
                                  FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
          "objectBoundingBox"},
@@ -1306,9 +1368,12 @@ static void testLayersRead(void)
          "the stroke colour"},
         {FP_SVG
          "<defs><stop offset=\"0\" stop-color=\"#fff\"/></defs>" FP_STYLE FP_L FP_BURST FP_END,
-         "other than a radialGradient in <defs>"},
+         "other than a gradient in <defs>"},
         {FP_SVG FP_GRAD(FP_UNITS, FP_XF, FP_STOPS) FP_STYLE FP_L FP_BURST FP_END,
-         "a radialGradient outside <defs>"},
+         "a gradient outside <defs>"},
+        {FP_SVG "<defs>" FP_GRAD(FP_UNITS, FP_XF, FP_STOPS)
+             FP_LIN("matrix(0,-20,32,0,16,24)") "</defs>" FP_STYLE FP_L FP_BURST FP_END,
+         "more than one gradient"},
         {FP_SVG "<defs>" FP_GRAD(FP_UNITS, FP_XF, FP_STOPS)
              FP_GRAD(FP_UNITS, FP_XF, FP_STOPS) "</defs>" FP_STYLE FP_L FP_BURST FP_END,
          "more than one gradient"},
@@ -1659,10 +1724,11 @@ static void testSelects(void)
     const int X = ICO_PAD_GLYPHS_XBOX, N = ICO_PAD_GLYPHS_NINTENDO;
     const int X1 = ICO_PAD_GLYPHS_XBOX_ONE, N64 = ICO_PAD_GLYPHS_N64;
     const int FX = ICO_PAD_GLYPHS_FIRST_XBOX;
-    static const int kSelect[] = {ICO_PAD_GLYPHS_XBOX,        ICO_PAD_GLYPHS_NINTENDO,
-                                  ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_DREAMCAST,
-                                  ICO_PAD_GLYPHS_WII_REMOTE,  ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
-                                  ICO_PAD_GLYPHS_N64,         ICO_PAD_GLYPHS_XBOX_ONE};
+    static const int kSelect[] = {
+        ICO_PAD_GLYPHS_XBOX,      ICO_PAD_GLYPHS_NINTENDO,   ICO_PAD_GLYPHS_WII_CLASSIC,
+        ICO_PAD_GLYPHS_DREAMCAST, ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
+        ICO_PAD_GLYPHS_N64,       ICO_PAD_GLYPHS_XBOX_ONE,   ICO_PAD_GLYPHS_STADIA,
+        ICO_PAD_GLYPHS_LUNA,      ICO_PAD_GLYPHS_FIRE,       ICO_PAD_GLYPHS_PS4};
     static const int kMinus[] = {ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_WII_REMOTE,
                                  ICO_PAD_GLYPHS_WII_CLASSIC_PRO};
     static const int kRows[2] = {24, 96};
@@ -1747,6 +1813,104 @@ static void testSelects(void)
     LY_SVG "<style>.s0 { fill: none; stroke: #ff0000; stroke-width: 4" cap " }</style>"            \
            "<path class=\"s0\" d=\"M6 12H18\"/></svg>"
 
+/* ---- the contributor's pictures of 18 and 19 December 2026 (issue 187),
+   each place by the file it takes:
+   - Stadia: A, B, X and Y the Nintendo set's white letters at the Xbox
+     places (A on Cross: nintendo/circle.svg; B on Circle: nintendo/cross.svg;
+     X on Square: nintendo/triangle.svg; Y on Triangle: nintendo/square.svg),
+     its Options on Select (a dark pill #363636, white dots, letters
+     #f0f0f0, 142 x 24: drawn whole at 256 rows, about 1515 texels wide);
+   - Amazon Luna: the Xbox set's ten files, its action button on Select
+     (letters #f0f0f0 beside a ring #939393);
+   - Amazon Fire: the white A on Cross (nintendo/circle.svg), Y, B and X
+     green #54ff8b, blue #3fb2ff and red #ff5555 (the Dreamcast letters'
+     outlines: the same ink boxes), Back on Select (its arrow #e5e5e5 open
+     subpaths, filled; letters #f0f0f0);
+   - PlayStation 4 / 5: the touchpad on Select alone, a linear gradient
+     #dfdfdf at the foot to #ffffff at the top (y 23.5 to 0.5): #efefef
+     half way. */
+static void testDecember18(void)
+{
+    const int N = ICO_PAD_GLYPHS_NINTENDO, X = ICO_PAD_GLYPHS_XBOX;
+    const int ST = ICO_PAD_GLYPHS_STADIA, LU = ICO_PAD_GLYPHS_LUNA;
+    const int FI = ICO_PAD_GLYPHS_FIRE, P45 = ICO_PAD_GLYPHS_PS4, D = ICO_PAD_GLYPHS_DREAMCAST;
+    static const int kRows[2] = {24, 96};
+
+    CHECK(strcmp(pad_glyphs_style_name(ST), "Stadia") == 0 &&
+              strcmp(pad_glyphs_style_name(LU), "Amazon Luna") == 0 &&
+              strcmp(pad_glyphs_style_name(FI), "Amazon Fire") == 0 &&
+              strcmp(pad_glyphs_style_name(P45), "PlayStation 4 / 5") == 0,
+          "the four sets' names");
+    for (int s = ST; s <= P45; s++) {
+        CHECK(pad_glyphs_set_complete(s), "%s complete", pad_glyphs_style_name(s));
+    }
+    for (int r = 0; r < 2; r++) {
+        const int rows = kRows[r];
+        CHECK(sameRaster(ST, CROSS, N, CIRCLE, 0, rows) &&
+                  sameRaster(ST, CIRCLE, N, CROSS, 0, rows) &&
+                  sameRaster(ST, SQUARE, N, TRIANGLE, 0, rows) &&
+                  sameRaster(ST, TRIANGLE, N, SQUARE, 0, rows),
+              "%d rows: Stadia's A, B, X, Y the Nintendo letters at the Xbox places", rows);
+        for (int g = CROSS; g <= R3; g++) {
+            CHECK(sameRaster(LU, g, X, g, 0, rows), "%d rows: Luna's piece %d the Xbox's", rows, g);
+        }
+        CHECK(!sameRaster(LU, SELECT, X, SELECT, 0, rows) &&
+                  sameRaster(FI, CROSS, N, CIRCLE, 0, rows),
+              "%d rows: Luna's action not the Xbox Back; Fire's A the Nintendo A", rows);
+    }
+    for (int g = CIRCLE; g <= TRIANGLE; g++) {
+        float a[4], b[4];
+        CHECK(pad_glyphs_ink_box(FI, g, a) && pad_glyphs_ink_box(D, g, b) &&
+                  memcmp(a, b, sizeof(a)) == 0,
+              "Fire's piece %d: the Dreamcast letter's outline", g);
+    }
+
+    static const struct {
+        int style, glyph;
+        unsigned rgb;
+    } kColour[] = {
+        {ICO_PAD_GLYPHS_STADIA, CROSS, 0xffffff},  {ICO_PAD_GLYPHS_STADIA, SELECT, 0x363636},
+        {ICO_PAD_GLYPHS_STADIA, SELECT, 0xffffff}, {ICO_PAD_GLYPHS_STADIA, SELECT, 0xf0f0f0},
+        {ICO_PAD_GLYPHS_LUNA, CROSS, 0x0078ff},    {ICO_PAD_GLYPHS_LUNA, SELECT, 0xf0f0f0},
+        {ICO_PAD_GLYPHS_LUNA, SELECT, 0x939393},   {ICO_PAD_GLYPHS_FIRE, CROSS, 0xffffff},
+        {ICO_PAD_GLYPHS_FIRE, CIRCLE, 0x3fb2ff},   {ICO_PAD_GLYPHS_FIRE, SQUARE, 0xff5555},
+        {ICO_PAD_GLYPHS_FIRE, TRIANGLE, 0x54ff8b}, {ICO_PAD_GLYPHS_FIRE, SELECT, 0xe5e5e5},
+        {ICO_PAD_GLYPHS_FIRE, SELECT, 0xf0f0f0},   {ICO_PAD_GLYPHS_PS4, SELECT, 0x808080},
+    };
+
+    for (int i = 0; i < (int)(sizeof(kColour) / sizeof(kColour[0])); i++) {
+        Img im = raster(kColour[i].style, kColour[i].glyph, 96);
+        CHECK(count(&im, kColour[i].rgb) > 0, "%s piece %d: #%06x drawn",
+              pad_glyphs_style_name(kColour[i].style), kColour[i].glyph, kColour[i].rgb);
+        freeImg(&im);
+    }
+    {
+        Img im = raster(P45, SELECT, 96);
+        const uint8_t *t = at(&im, 24.0f, 12.0f);
+        CHECK(abs(t[0] - 0xef) <= 2 && t[0] == t[1] && t[1] == t[2] && t[3] == OPAQUE,
+              "the touchpad's gradient half way: #%02x%02x%02x (#efefef)", t[0], t[1], t[2]);
+        freeImg(&im);
+    }
+    {
+        int w = 0, h = 0;
+        CHECK(pad_glyphs_raster_size(ST, SELECT, 256, &w, &h) == 0 && w > 1400 && w <= 1600 &&
+                  h >= 256,
+              "Stadia's Options at 256 rows: %d x %d", w, h);
+        Img im = raster(ST, SELECT, 256);
+        CHECK(im.p != NULL && count(&im, 0xf0f0f0) > 0, "Stadia's Options drawn at 256 rows");
+        freeImg(&im);
+    }
+    pad_glyphs_set_style(P45);
+    CHECK(pad_glyphs_active() && pad_glyphs_has(SELECT) && pad_glyphs_draws(SELECT) &&
+              !pad_glyphs_has(CROSS) && !pad_glyphs_has(L1) && !pad_glyphs_has(L3),
+          "PlayStation 4 / 5 in force: the touchpad on Select, the rest the disc's");
+    pad_glyphs_set_style(FI);
+    CHECK(pad_glyphs_has(CROSS) && pad_glyphs_has(SELECT) && !pad_glyphs_has(L1) &&
+              !pad_glyphs_has(R3),
+          "Amazon Fire in force: the faces and Back, the shoulders and sticks the disc's");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+}
+
 static void testLayersMore(void)
 {
     static const char kFour[] = LY_SVG LY_STYLE LY_SQ("a", "2", "8") LY_SQ("b", "8", "14")
@@ -1816,12 +1980,35 @@ static void testLayersMore(void)
 #undef JOIN_SVG
     }
 
+    /* an open subpath on a filled path (the Amazon Fire Back's arrow): its
+       fill closed back to its start, as SVG fills it, its stroke left open
+       (no line along the closing edge, from (18, 16) to (6, 8)); closed
+       with z, the stroke runs along that edge too */
+    {
+#define OPEN_SVG(z)                                                                                \
+    LY_SVG "<style>.s0 { fill: #ffffff; stroke: #000000; stroke-width: 2 }</style>"                \
+           "<path class=\"s0\" d=\"M6 8H18V16" z "\"/></svg>"
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, OPEN_SVG("")) == 1,
+              "an open subpath on a filled path read: %s",
+              pad_glyphs_piece_error(ICO_PAD_GLYPHS_XBOX, CROSS));
+        Img o = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 96);
+        CHECK(isColour(at(&o, 15.0f, 10.0f), 0xffffff, OPAQUE) &&
+                  isColour(at(&o, 12.0f, 7.5f), 0x000000, OPAQUE) && at(&o, 11.5f, 12.6f)[3] == 0,
+              "open: the fill closed, the stroke on two sides only (alpha %d past the third)",
+              at(&o, 11.5f, 12.6f)[3]);
+        CHECK(load(ICO_PAD_GLYPHS_XBOX, CROSS, OPEN_SVG("Z")) == 1, "the closed form read");
+        Img c = raster(ICO_PAD_GLYPHS_XBOX, CROSS, 96);
+        CHECK(isColour(at(&c, 15.0f, 10.0f), 0xffffff, OPAQUE) &&
+                  isColour(at(&c, 11.5f, 12.6f), 0x000000, OPAQUE),
+              "closed: the stroke along the third side too");
+        freeImg(&o);
+        freeImg(&c);
+#undef OPEN_SVG
+    }
+
     static const struct {
         const char *svg, *why;
     } kBad[] = {
-        {LY_SVG "<style>.s0 { fill: #fff; stroke: #000; stroke-width: 2 }</style>"
-                "<path class=\"s0\" d=\"M6 12H18\"/></svg>",
-         "an open subpath on a filled path"},
         {CAP_SVG("; stroke-linecap: inherit"), "the line cap"},
         {CAP_SVG("; stroke-linejoin: round"), "the line join is not miter"},
         {CAP_SVG("; stroke-linejoin: bevel"), "the line join is not miter"},
@@ -1846,6 +2033,7 @@ int main(void)
     testNewSets();
     testCorrections();
     testSelects();
+    testDecember18();
     testB(24);
     testB(96);
     testA(24);

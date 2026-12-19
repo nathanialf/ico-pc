@@ -133,6 +133,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_PAD_MISC4] = "추가 버튼 4",
     [UI_STR_PAD_MISC5] = "추가 버튼 5",
     [UI_STR_PAD_MISC6] = "추가 버튼 6",
+    [UI_STR_PAD_TOUCHPAD] = "터치패드",
     [UI_STR_PAD_LSTICK_LEFT] = "왼쪽 스틱 왼쪽",
     [UI_STR_PAD_LSTICK_RIGHT] = "왼쪽 스틱 오른쪽",
     [UI_STR_PAD_LSTICK_UP] = "왼쪽 스틱 위",
