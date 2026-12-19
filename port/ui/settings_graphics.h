@@ -34,6 +34,10 @@ int ui__gfx_adapter_count(void);
 /* the Graphics API row's text into buf (Automatic, or the renderer's
    proper name) */
 const char *ui__gfx_backend_text(char *buf, unsigned size);
+/* the Graphics API row's note: UI_STR_GRAPHICS_API_SOFT_NOTE while the
+   row's value is the renderer running and it draws with the processor
+   (issue 243), else UI_STR_GRAPHICS_API_NOTE */
+int ui__gfx_api_note(void);
 /* [video] adapter as the row shows it: the trial's while Apply's switch or
    the countdown is under way, else the config's ("" Automatic) */
 const char *ui__gfx_adapter_value(void);

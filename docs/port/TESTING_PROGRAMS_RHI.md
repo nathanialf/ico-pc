@@ -325,7 +325,12 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
  `rhi_adapter_match_test.c`: the `[video] adapter` rules (`port/rhi/rhi_adapter.c`): the exact
   name's index, the first of two equal names, no match for another case, a part of a name, a
   longer name, `""`, NULL or a NULL entry; the device-list text with and without scores, the
-  unsuitable reasons, a short buffer cut (`rhi_adapter_match`).
+  unsuitable reasons, a short buffer cut; issue 243: Automatic's refusal of a software pick
+  (`rhi_adapter_refuse_software`: a software-only list's pick refused under the switch, not with
+  the switch off, not for a device named, not past the list; beside a graphics chip the chip
+  picked and kept), the software renderer names (`rhi_soft_name`: llvmpipe, softpipe, lavapipe,
+  SwiftShader in any case, WARP's and GDI's; not Intel, virgl or Adreno), the passed-over note
+  taken once and the device's note (`rhi_adapter_match`; links `rhi_start_note.c`).
 - `rhi_backend_select_test.c`: the dispatcher's backend selection (`port/rhi/rhi_backend.c`) over
   fake backend tables, CPU only, compiled with every backend's table (`rhi_backend_select`) and
   with OpenGL ES's alone (`rhi_backend_select_es_only`): the names in order with `opengles` last,

@@ -486,6 +486,20 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_GRAPHICS_API] = "圖形 API",
     [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "自動",
     [UI_STR_GRAPHICS_API_NOTE] = "按「套用」會立即切換；不按則從下次啟動起使用您的選擇。",
+    [UI_STR_VAL_GRAPHICS_SOFTWARE] = "處理器",
+    [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+        "處理器正在繪製每個畫面：未使用圖形晶片，因此遊戲會慢到難以遊玩。",
+    [UI_STR_SOFT_TITLE] = "未使用圖形晶片",
+    [UI_STR_SOFT_GENERIC] =
+        "系統正以處理器繪製每個畫面。沒有使用任何顯示驅動程式，因此遊戲會慢到難以遊玩。",
+    [UI_STR_SOFT_NO_NODE] =
+        "ChromeOS 沒有讓 Linux 使用圖形晶片。請在 Chrome 開啟 chrome://flags#crostini-gpu-support，設為 Enabled，然後重新啟動 Chromebook。Google 表示新版 Linux 的圖形功能可能可用，但不會再修正。",
+    [UI_STR_SOFT_NO_GROUP] =
+        "Linux 不讓遊戲使用圖形晶片。請在終端機輸入下面這一行並按 Enter：\nsudo usermod -aG %s $USER\n然後在終端機圖示上按右鍵，選擇「關閉 Linux」（只關閉視窗沒有用），再重新啟動遊戲。",
+    [UI_STR_SOFT_NOT_LIVE] =
+        "圖形晶片的權限已經加入，但 Linux 之後還沒重新啟動。請在終端機圖示上按右鍵，選擇「關閉 Linux」（只關閉視窗沒有用），再重新啟動遊戲。",
+    [UI_STR_SOFT_UNKNOWN] =
+        "Linux 能存取圖形晶片，但系統仍以處理器繪製，因此遊戲會慢到難以遊玩。這裡無法得知原因：請回報 logs 資料夾中的 ico-pc.log。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "顯示卡",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "繪製遊戲畫面的顯示卡。按「套用」會立即切換；不按則從下次啟動起使用您的選擇。",

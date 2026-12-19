@@ -489,6 +489,18 @@ if(UNIX)
     endif()
 endif()
 
+# The graphics device's access (gpu_access_linux.c, issue 243): each case
+# over fake roots under the build folder with fake system calls (Linux)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_executable(gpu_access_linux_test test/gpu_access_linux_test.c gpu_access_linux.c)
+    target_compile_options(gpu_access_linux_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                           ${ICO_PORT_WARNINGS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME gpu_access_linux
+                 COMMAND gpu_access_linux_test "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
+endif()
+
 # The bug report's zip (report.c): the stored loss dump deflated into it,
 # the slow-scene zip stored, read back with miniz's reader; it writes under
 # the build folder

@@ -502,6 +502,21 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "Automático",
         [UI_STR_GRAPHICS_API_NOTE] =
             "Aplicar cambia ahora; sin Aplicar, la elección se usa en el próximo inicio.",
+        [UI_STR_VAL_GRAPHICS_SOFTWARE] = "procesador",
+        [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+            "El procesador dibuja cada imagen: no hay chip gráfico en uso, el juego va muy lento.",
+        [UI_STR_SOFT_TITLE] =
+            "El chip gráfico no está en uso",
+        [UI_STR_SOFT_GENERIC] =
+            "El sistema dibuja cada imagen con el procesador:\nno hay ningún controlador gráfico en uso, así que\nel juego irá muy lento.",
+        [UI_STR_SOFT_NO_NODE] =
+            "ChromeOS no le da a Linux el chip gráfico.\nEscribe chrome://flags#crostini-gpu-support en la\nbarra de direcciones de Chrome, elige Enabled y\nreinicia el Chromebook. Según Google, los gráficos\ndel Linux nuevo pueden funcionar pero no se\ncorregirán.",
+        [UI_STR_SOFT_NO_GROUP] =
+            "Linux no deja que el juego use el chip gráfico.\nEn la Terminal, escribe esto y pulsa Intro:\nsudo usermod -aG %s $USER\nLuego haz clic derecho en el icono de Terminal,\nelige \"Apagar Linux\" (cerrar la ventana no basta)\ny vuelve a iniciar el juego.",
+        [UI_STR_SOFT_NOT_LIVE] =
+            "Se añadió el grupo del chip gráfico, pero Linux\nno se ha reiniciado desde entonces. Haz clic\nderecho en el icono de Terminal, elige \"Apagar\nLinux\" (cerrar la ventana no basta) y vuelve a\niniciar el juego.",
+        [UI_STR_SOFT_UNKNOWN] =
+            "Linux llega al chip gráfico, pero el sistema\ndibuja con el procesador, así que el juego irá muy\nlento. Aquí no se sabe la causa: envíanos\nico-pc.log de la carpeta logs.",
         [UI_STR_OPT_GRAPHICS_ADAPTER] = "Tarjeta gráfica",
         [UI_STR_GRAPHICS_ADAPTER_NOTE] =
             "Qué tarjeta gráfica dibuja el juego. Aplicar cambia ahora; sin Aplicar, la elección se usa en el próximo inicio.",

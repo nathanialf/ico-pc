@@ -297,8 +297,12 @@ void ico_diag_switch_progress(void);
    and counted for its lines: once a switch's checks have run for half its
    limit, "watchdog: <what>: the start-up checks have run N s ..."; when the
    limit ends the run, a line before the report with the checks ended since
-   the last step line and the check running and for how long.  Outside a
-   switch only counted.  The thread that runs the checks (the main one). */
+   the last step line and the check running and for how long.  Each call is
+   also the game's second sign of life (ico_diag_note_progress), so a run
+   of checks inside one Main tick in play (a new SCENE size runs the size
+   checks again) does not trip the later limit while they move; a check
+   silent for that limit still does.  The thread that runs the checks (the
+   main one). */
 enum { ICO_DIAG_CHECK_BEGIN = 0, ICO_DIAG_CHECK_END = 1, ICO_DIAG_CHECK_PICTURE = 2 };
 
 void ico_diag_switch_check(int what, const char *name);

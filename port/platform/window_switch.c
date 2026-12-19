@@ -39,6 +39,7 @@
 #include "photo_mode.h"
 #include "rd.h"
 #include "rhi.h"
+#include "rhi_start_note.h" /* rhi_soft_device (issue 243) */
 #include "settings.h"
 #include "start_music_host.h"   /* the start-up sound over the change */
 #include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
@@ -715,6 +716,12 @@ static const char *hostAutomatic(void)
     return s_start.automatic[0] != '\0' ? s_start.automatic : NULL;
 }
 
+/* the renderer running draws with the processor (issue 243) */
+static int hostSoftware(void)
+{
+    return rhi_soft_device() ? 1 : 0;
+}
+
 void ico_window_switch_install(void)
 {
     UiGraphicsHost h;
@@ -727,6 +734,7 @@ void ico_window_switch_install(void)
     h.kept = hostKept;
     h.automatic = hostAutomatic;
     h.runningAdapter = hostRunningAdapter;
+    h.software = hostSoftware;
     ui_settings_set_graphics_host(&h);
     installAdapters();
 }

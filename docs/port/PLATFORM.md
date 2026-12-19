@@ -50,6 +50,8 @@ run explain itself. [ARCHITECTURE.md](ARCHITECTURE.md) places this layer among t
 | `port/platform/render_thread.c`, `render_thread.h` | the render thread: the submit and the present of the pictures the game thread records, park and unpark, the drain, the heartbeat, `[dev] render_thread` ([The render thread](#the-render-thread); window build) |
 | `port/platform/frame_mailbox.c`, `frame_mailbox.h` | what the game thread and the render thread hand each other, free of SDL and locks (the latest frame, the lock grid, the last present, slot pins, the job queue and its handshake, park and quit, the heartbeat, the mode); `frame_mailbox_test` |
 | `port/platform/window_video.c`, `window_video.h` | window mode requests and their readback |
+| `port/platform/window_soft.c`, `window_soft.h` | a start whose device draws with the processor: its log line, the one notice of the run, the summary clause (issue 243, window build) |
+| `port/platform/gpu_access_linux.c`, `gpu_access_linux.h` | whether the process can use the graphics device on a Linux desktop, and why not ([Graphics device access on Linux](#graphics-device-access-on-linux)) |
 | `port/platform/window_switch.c`, `window_switch.h` | Options > Graphics > Apply: the renderer switched to another backend or graphics card in the process, the Graphics page's host and its card names |
 | `port/platform/window_lifecycle.c`, `window_lifecycle.h` | the steps run when a mobile system moves the app |
 | `port/platform/ico_thread.c`, `ico_thread.h` | one OS thread, mutex and condition wrapper (pthreads, Win32) for code that must not need SDL; the achievements file writer, the texture decode pool, the VFS's per-mount mutex and the disc reader thread ([DATA.md](DATA.md#the-disc-reader-thread)) use it (`ico_thread_test.c`); `ico_thread_test_hooks` (NULL in the program) tells a test of threads made and ended, condition waits begun and ended and broadcasts, for a simulated clock that moves only when every thread is at rest ([TESTING.md](TESTING.md#time-in-tests)) |
@@ -2567,7 +2569,15 @@ Log lines (stderr, one per event):
   switching the renderer from <old> to <new>: nothing moved for 60 s (the last step: <step>)`,
   the main thread's place and stack, `ico_pc: the last step: <step>`, the threads, the report
   file, exit code 4. At a game's start the same checks run before the watchdog's limits are in
-  force (`ico_diag_start` follows the window's start), so no limit counts them there
+  force (`ico_diag_start` follows the window's start), so no limit counts them there. In play a
+  new SCENE size (a resolution change) runs the size checks again inside one Main tick, with no
+  switch watch: each check call is also the game's second sign of life (`progress`, as
+  `ico_diag_note_progress`), so the later limit (60 s with no new Main tick) does not end a run
+  whose checks move. Sizes from issue 243's and 248's logs (Mesa's llvmpipe on a 2-core Celeron):
+  the start's rerun set took 23.5 s at 512x448, 30.4 s at 960x720 (its largest check, the tail
+  depth one, 6.8 s) and 14.8 s on Vulkan; 4.2 s on OpenGL. Half the limit at 960x720 meant a
+  larger SCENE could pass it; a check silent for 60 s still ends the run (`diag_test`'s
+  `playchecks`)
 - the steps, each written at once before it runs: `window: switch: <old> -> <new>[ on <card>]
   begins`; `window: switch to <new>: stopping the render thread`, `... suspending the renderer (the
   old device's end)`, `... destroying the old window`, `... creating the window (windowed|full
@@ -2792,6 +2802,34 @@ The rules:
 ## Android graphics driver packages
 
 See [ANDROID_DRIVERS.md](ANDROID_DRIVERS.md): the driver package picker, the drivers folder, the driver page and the fallback to the phone's own driver after a loss.
+
+## Graphics device access on Linux
+
+`port/platform/gpu_access_linux.c` (Linux desktop builds only: `ICO_GPU_ACCESS_BUILD`; elsewhere
+`ico_gpu_access_start` and `ico_gpu_access_current` are empty inlines) answers, once a start,
+whether the process can open the graphics device and why not (issue 243). It reads, under a root
+path and through injected process calls (`IcoGpuAccessOs`) so the test runs over fake roots:
+ChromeOS's Linux environment (`/opt/google/cros-containers`, `/dev/.container_token`) and its
+newer container-less kind (`/etc/profile.d/10-baguette-envs.sh`); `/dev/dri`'s render and card
+nodes; whether `/dev/dri/renderD128` exists, is a character device, can be opened read-write,
+and its group; the process's user, group and groups; and the group database
+(`/etc/passwd`, `/etc/group`). The case, first match: `not-chromeos` (any system that is not
+ChromeOS's Linux), `no-node` (no render node: the VM was not given the GPU), `opened` (the node
+opens), `not-live` (the group database lists the user in the node's group but this process does
+not hold it: added, Linux not started again), `no-group` (neither), `denied` (the group held,
+the open still refused). `window_host.c` calls `ico_gpu_access_start` before the start's
+`rhi_create_backend`, which logs one line:
+
+```
+ico_pc: graphics device access: ChromeOS's Linux environment, the newer kind without a container; /dev/dri: card0 renderD128; /dev/dri/renderD128: a character device, group 993 (render), open refused (Permission denied); this process: user 1000 (pat), group 1000, groups 1000 24 27; holds the node's group: no; the group database lists the user in it: no; case: no-group
+```
+
+The case picks the start's notice text when the device draws with the processor
+([BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)), and
+`ico_gpu_access_summary` the summary line's clause (`graphics device access: ChromeOS Linux
+(newer kind), renderD128 not openable, group render not held`). The notice's Terminal line names
+the node's group as read (letters, digits, `_`, `.` and `-` only, else `render`). The test:
+`gpu_access_linux` ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
 ## Steam shortcut
 

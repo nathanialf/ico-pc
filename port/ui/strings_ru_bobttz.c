@@ -1062,6 +1062,20 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = NULL,  /* "" */
     [UI_STR_START_MUSIC_NOTE] = NULL, /* "" */
     /* ---- new since v0.12.6: English until translated ---- */
+    [UI_STR_VAL_GRAPHICS_SOFTWARE] = NULL, /* "processor" */
+    [UI_STR_SOFT_TITLE] = NULL,            /* "The graphics chip is not in use" */
+    /* "The system is drawing every picture with the\nprocessor: no graphics driver is in use, so the\ngame will be very slow." */
+    [UI_STR_SOFT_GENERIC] = NULL,
+    /* "ChromeOS is not giving Linux the graphics chip.\nType chrome://flags#crostini-gpu-support in\nChrome's address bar, set it to Enabled and\nrestart the Chromebook. Google says graphics in\nthe newer Linux may work but will not be fixed." */
+    [UI_STR_SOFT_NO_NODE] = NULL,
+    /* "Linux is not letting the game use the graphics\nchip. In the Terminal, type this and press Enter:\nsudo usermod -aG %s $USER\nThen right-click the Terminal icon, choose\n\"Shut down Linux\" (closing the window is not\nenough) and start the game again." */
+    [UI_STR_SOFT_NO_GROUP] = NULL,
+    /* "The graphics chip's group was added, but Linux\nhas not started again since. Right-click the\nTerminal icon, choose \"Shut down Linux\" (closing\nthe window is not enough) and start the game again." */
+    [UI_STR_SOFT_NOT_LIVE] = NULL,
+    /* "Linux can reach the graphics chip, yet the\nsystem is drawing with the processor, so the game\nwill be very slow. The cause is not known here:\nplease send us ico-pc.log from the logs folder." */
+    [UI_STR_SOFT_UNKNOWN] = NULL,
+    /* "The processor draws every picture: no graphics chip is in use, so the game is very slow." */
+    [UI_STR_GRAPHICS_API_SOFT_NOTE] = NULL,
     [UI_STR_OPT_START_SOUND] = NULL,  /* "" */
     [UI_STR_VAL_HEAL] = NULL,         /* "" */
     [UI_STR_VAL_AMBIENCE] = NULL,     /* "" */

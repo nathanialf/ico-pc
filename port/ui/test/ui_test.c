@@ -70,6 +70,7 @@
 #include "pad_glyphs.h"
 #include "sheet_ref.h"
 #include "popup.h"
+#include "soft_notice.h"
 #include "strings.h"
 #include "ui_fps.h" /* the frame rate counter's text in its two forms */
 #include "ui_internal.h"
@@ -612,6 +613,36 @@ static void testPopups(void)
     }
     CHECK(ui_popup_push("x", "y") == -1, "the queue is bounded");
     ui_popup_reset();
+    /* a popup held for a time of its own (ui_popup_push_held, issue 243's
+       20 s notice), then a plain one after it held for the usual 4 s; 0
+       seconds holds for the usual time */
+    CHECK(ui_popup_push_held("long", "z", 10) == 0 && ui_popup_push("short", "z") == 0,
+          "held and plain queue");
+    for (int i = 0; i < 2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs(); i++) {
+        ui_popup_vsync();
+    }
+    CHECK(ui_popup_active() && strcmp(ui_popup_title(), "long") == 0,
+          "the held one still shows after the usual time (%s)", ui_popup_title());
+    for (int i = 0;
+         i < ui_popup_hold_vsyncs() * 10 / UI_POPUP_HOLD_SECONDS - ui_popup_hold_vsyncs() - 1;
+         i++) {
+        ui_popup_vsync();
+    }
+    CHECK(ui_popup_active() && strcmp(ui_popup_title(), "long") == 0,
+          "held one vsync short of 10 s");
+    ui_popup_vsync();
+    CHECK(ui_popup_active() && strcmp(ui_popup_title(), "short") == 0, "then the plain one (%s)",
+          ui_popup_title());
+    for (int i = 0; i < 2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs(); i++) {
+        ui_popup_vsync();
+    }
+    CHECK(!ui_popup_active(), "the plain one for the usual time");
+    CHECK(ui_popup_push_held("zero", "z", 0) == 0, "0 seconds queues");
+    for (int i = 0; i < 2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs(); i++) {
+        ui_popup_vsync();
+    }
+    CHECK(!ui_popup_active(), "0 seconds: the usual time");
+    ui_popup_reset();
     ui_popup_set_dev_test(0);
 
     /* the shortened messages (the owner, 2026-11-23: less wordy) in every
@@ -646,6 +677,36 @@ static void testPopups(void)
             const float tw =
                 ui_measure_menu_text(UI_POPUP_TITLE_SIZE, ui_str(UI_STR_GPU_DRIVER_UNREADABLE));
             CHECK(tw <= UI_POPUP_BODY_WIDTH, "language %d: the unreadable title is %g wide", l, tw);
+        }
+        ui_popup_reset();
+        ui_set_language(langWas);
+    }
+
+    /* issue 243's start notice (soft_notice.h), every cause in every
+       language with the usual group name: each line within the widest
+       panel at the body's size, the title at the title's */
+    {
+        const UiLang langWas = ui_get_language();
+        for (int l = 0; l < UI_LANG_COUNT; l++) {
+            ui_set_language((UiLang)l);
+            for (int c = 0; c < UI_SOFT_CASES; c++) {
+                char text[UI_POPUP_TEXT];
+                ui_soft_notice_body((UiSoftCase)c, "render", text, sizeof text);
+                ui_popup_reset();
+                CHECK(ui_popup_push_held(ui_soft_notice_title(), text, UI_SOFT_NOTICE_SECONDS) == 0,
+                      "pushed");
+                CHECK(strlen(ui_popup_body()) >= strlen(text), "language %d, cause %d: whole", l,
+                      c);
+                char body[UI_POPUP_TEXT];
+                snprintf(body, sizeof(body), "%s", ui_popup_body());
+                for (char *ln = strtok(body, "\n"); ln != NULL; ln = strtok(NULL, "\n")) {
+                    const float w = ui_measure_menu_text(UI_POPUP_BODY_SIZE, ln);
+                    CHECK(w <= UI_POPUP_BODY_WIDTH,
+                          "language %d, cause %d: the line \"%s\" is %g units wide", l, c, ln, w);
+                }
+            }
+            const float tw = ui_measure_menu_text(UI_POPUP_TITLE_SIZE, ui_soft_notice_title());
+            CHECK(tw <= UI_POPUP_BODY_WIDTH, "language %d: the notice's title is %g wide", l, tw);
         }
         ui_popup_reset();
         ui_set_language(langWas);

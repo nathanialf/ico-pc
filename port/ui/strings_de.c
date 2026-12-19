@@ -499,6 +499,34 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_VAL_GRAPHICS_AUTOMATIC] = "Automatisch",
     [UI_STR_GRAPHICS_API_NOTE] =
         "Übernehmen wechselt sofort; ohne Übernehmen gilt die Wahl ab dem nächsten Start.",
+    [UI_STR_VAL_GRAPHICS_SOFTWARE] = "Prozessor",
+    [UI_STR_GRAPHICS_API_SOFT_NOTE] =
+        "Der Prozessor zeichnet jedes Bild: Kein Grafikchip ist in Gebrauch, das Spiel läuft sehr langsam.",
+    [UI_STR_SOFT_TITLE] = "Der Grafikchip wird nicht genutzt",
+    [UI_STR_SOFT_GENERIC] = "Das System zeichnet jedes Bild mit dem Prozessor:\n"
+                            "Kein Grafiktreiber ist in Gebrauch, daher läuft\n"
+                            "das Spiel sehr langsam.",
+    [UI_STR_SOFT_NO_NODE] = "ChromeOS gibt Linux den Grafikchip nicht.\n"
+                            "Gib chrome://flags#crostini-gpu-support in die\n"
+                            "Adressleiste von Chrome ein, wähle Enabled und\n"
+                            "starte das Chromebook neu. Laut Google kann die\n"
+                            "Grafik im neueren Linux gehen, wird aber nicht\n"
+                            "mehr repariert.",
+    [UI_STR_SOFT_NO_GROUP] = "Linux lässt das Spiel den Grafikchip nicht nutzen.\n"
+                             "Gib im Terminal ein und drücke die Eingabetaste:\n"
+                             "sudo usermod -aG %s $USER\n"
+                             "Klicke dann mit rechts auf das Terminal-Symbol,\n"
+                             "wähle „Linux herunterfahren“ (das Fenster zu\n"
+                             "schließen reicht nicht) und starte das Spiel neu.",
+    [UI_STR_SOFT_NOT_LIVE] = "Die Gruppe des Grafikchips wurde hinzugefügt,\n"
+                             "aber Linux wurde seitdem nicht neu gestartet.\n"
+                             "Klicke mit rechts auf das Terminal-Symbol, wähle\n"
+                             "„Linux herunterfahren“ (das Fenster zu schließen\n"
+                             "reicht nicht) und starte das Spiel neu.",
+    [UI_STR_SOFT_UNKNOWN] = "Linux erreicht den Grafikchip, doch das System\n"
+                            "zeichnet mit dem Prozessor, daher läuft das Spiel\n"
+                            "sehr langsam. Die Ursache ist hier nicht bekannt:\n"
+                            "bitte schick uns ico-pc.log aus dem Ordner logs.",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "Grafikkarte",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "Welche Grafikkarte das Spiel zeichnet. Übernehmen wechselt sofort; ohne Übernehmen gilt die Wahl ab dem nächsten Start.",

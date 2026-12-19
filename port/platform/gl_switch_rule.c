@@ -61,6 +61,71 @@ const char *ico_auto_last_resort(int linuxDesktop, int chosen, int glesLinked, i
                : NULL;
 }
 
+void ico_auto_walk_mark(IcoAutoWalk *w, const IcoAutoFacts *f, const char *name)
+{
+    if (w == NULL || f == NULL || name == NULL) {
+        return;
+    }
+    for (int i = 0; i < f->n && i < 32; i++) {
+        if (f->order[i] != NULL && strcmp(f->order[i], name) == 0) {
+            w->tried |= 1u << i;
+        }
+    }
+    if (isEs(name)) {
+        w->glesTried = 1;
+    }
+}
+
+const char *ico_auto_walk_next(IcoAutoWalk *w, const IcoAutoFacts *f, const char *failed,
+                               int failedSoftware, const char **held)
+{
+    if (held != NULL) {
+        *held = NULL;
+    }
+    if (w == NULL || f == NULL || f->chosen) {
+        return NULL;
+    }
+    if (failed != NULL) {
+        ico_auto_walk_mark(w, f, failed);
+        if (failedSoftware && !w->final && w->passed[0] == '\0') {
+            snprintf(w->passed, sizeof w->passed, "%s", failed);
+        }
+    }
+    for (int i = 0; i < f->n && i < 32; i++) {
+        if (w->tried & (1u << i)) {
+            continue;
+        }
+        w->tried |= 1u << i;
+        if (f->order[i] != NULL && (f->linked == NULL || f->linked(f->order[i]))) {
+            return f->order[i];
+        }
+    }
+    if (!w->glesTried) {
+        const int esLinked = f->linked != NULL && f->linked("opengles");
+        const char *last = ico_auto_last_resort(f->linuxDesktop, f->chosen, esLinked, 0,
+                                                failed != NULL ? failed : "");
+        if (last != NULL) {
+            w->glesTried = 1;
+            if (f->glesHeld == NULL) {
+                return last;
+            }
+            if (held != NULL) {
+                *held = f->glesHeld;
+            }
+        }
+    }
+    if (!w->final && w->passed[0] != '\0' && (f->linked == NULL || f->linked(w->passed))) {
+        w->final = 1;
+        return w->passed;
+    }
+    return NULL;
+}
+
+int ico_auto_refuse_software(int linuxDesktop, int chosen, int final)
+{
+    return linuxDesktop && !chosen && !final;
+}
+
 int ico_gles_row_names(const char *const *all, int n, int verdict, const char *running,
                        const char **out)
 {

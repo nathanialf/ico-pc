@@ -193,6 +193,7 @@ glibc_floor_probe 0.02  # estimate: 0.0 s local (merge-wt_CHROMEOS-20261214T1753
 glibc_floor_probe_unbound 0.02  # estimate: 0.0 s local (merge-wt_CHROMEOS-20261214T175332Z.rest.log) x 0.92
 glibc_floor_same 0.01  # estimate: 0.0 s local (merge-wt_CHROMEOS-20261214T175332Z.rest.log) x 0.92
 gltf 0.14
+gpu_access_linux 0.02  # estimate: unmeasured, a new test of seven fake roots (about desktop_entry's time)
 gpu_driver 0.14
 gpu_hang 0.01
 gpu_sysfs 0.01
