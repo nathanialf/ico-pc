@@ -64,14 +64,35 @@
  * The device rule: Vulkan with the rasterization-order attachment read
  * and local read (RhiLimits.rasterOrderAttachment: never on Qualcomm's own
  * driver, issue 89, nor on PowerVR or under MoltenVK, which lack the
- * order); [dev] uber = auto (the default: on a tile-based GPU that has it,
- * Mali with the ARM extension, Adreno on Turnip), on (any device that has
+ * order); [dev] uber = auto (the default: where a device table row sets
+ * UBER_AUTO, which none does: see "Auto" below), on (any device that has
  * it: lavapipe, which the tests use) or off; a [dev] blend other than
  * attachment (fixed, storage: the start-up retry's fixed blend among them)
  * turns it off.  The blend's self-test (rd_blend_selftest.c) checks the
  * read first: a failure under auto turns it off (rd__uber_off), the
  * fixed-function blend drawing; DATE's self-test checks the per-primitive
  * test, a failure leaving DATE to the snapshot (g_rd.uberDate).
+ *
+ * Auto.  From v0.10.0 to v0.12.6 the tile-based GPUs' row set UBER_AUTO, so
+ * auto took it on a tile-based GPU with the read and the local read.  No
+ * device log showed it until issue 253 (a Mali-G31 on driver g29p1, Vulkan
+ * 1.3, v0.12.5): the phones logged before it lack the read or the local
+ * read (the Mali-G52 of issue 179), have it switched off (Qualcomm's own
+ * driver) or lack the order (PowerVR).  Under it every draw the read can
+ * draw carries the destination read in its key, and each lean entry made
+ * since takes only keys without one: rd_vu_lean.c rd_vl_eligible and
+ * rd_vu_pm.c rd_vpm_eligible (list 0's entries, and rd_vu_early.c's twins
+ * of them), rd_soft_hw.c rd__soft_hw_key_ok (the softening's composite),
+ * rd_flat_hw.c (its key tests), rd_reduce_hw.c rd__reduce_hw_key_ok,
+ * rd_fog_straight.c rd__fog_straight_why and rd_soft_fold.c globalWhy (off
+ * under an exact blend), with the fades fold (rd_fades_fold.c).  That log's 10 s lines
+ * count it: 0 of 134 softening composites and 0 of 201 untextured screen
+ * draws by their lean entries ("not a key of the form"), the VU entries
+ * "off for the run", and the general entries drawing every pass at 150 to
+ * 230 ms of GPU time a picture.  So no row sets UBER_AUTO: such a device
+ * draws through the fixed-function blend and the lean entries as every
+ * other device does, its picture theirs (the blender's rounding, VD-7),
+ * and [dev] uber = on still asks for GS state as shader data.
  *
  * The log: the profile's start line ("GS state as shader data (raster-order
  * read)" or why not), "pipelines: GS state as shader data: on (...)" at
@@ -133,8 +154,10 @@ bool rd__uber_wanted(const char **why)
         } else if (!lim->localRead) {
             snprintf(s_why, sizeof s_why, "off (no local read)");
         } else if (ask < 0 && !rd__device_value(RHI_DC_UBER_AUTO)) {
+            /* no device table row sets UBER_AUTO (the header's "Auto") */
             snprintf(s_why, sizeof s_why,
-                     "off (auto: tile-based GPUs only; [dev] uber = on draws with it here)");
+                     "off (auto: the lean entries take only keys without the colour read, so "
+                     "no device takes it by default; [dev] uber = on draws with it here)");
         } else {
             on = true;
             snprintf(s_why, sizeof s_why, "on (raster-order read%s)",

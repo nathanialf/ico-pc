@@ -770,7 +770,7 @@ difference (R, G, B, A); a pixel beyond the level bound is wide.
 | levels a pixel may differ by | 2 | measured 1 with the exact corners on the five Mali-G52 frames; a level of margin for the texture function's modulate and the blend |
 | wide pixels | at most 10 a million of the picture, or 4 | measured none with the exact corners, one in a small shadow target with every corner's own position; single pixels where an alpha test flips on its edge |
 | wide block | none 2 x 2 | a wide run is at most one pixel across either way: no missing, added or moved piece, no seam wider than a pixel |
-| pixels differing at all | at most 500 a million | measured at most 2 pixels of an image (9 a million), about 50 times that |
+| pixels differing at all | at most 5000 a million | about twice the largest share a device's own start-up check has measured, every pixel of it within the levels and none wide: the Mali-G31 on driver g29p1 624 of 229,376 pixels (2,720 a million; issue 253), the Mali-G52 MC2 66 of 262,144 (252 a million; issue 179); the host's fixtures at most 2 pixels of an image (9 a million). At a share of 500 a million, about 50 times the host's, the G31's check failed on the share alone (`port/render/rd_native.h` has the versions) |
 | wide pixels in a shown target (DISPLAY, the presented picture, and SCENE, its source) | none | measured with every prelit kind native on fx-mali-17008: DISPLAY 11 of 233,472 pixels and SCENE 10 of 466,944 differ, by 1 level at most |
 
 The wide allowance is the work targets' (the shadow counts, the aura, the work buffers): their

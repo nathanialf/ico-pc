@@ -34,8 +34,7 @@ if(ICO_RUN_TESTS)
                          PROPERTIES SKIP_RETURN_CODE 77 WORKING_DIRECTORY "${_bat}"
                                     ENVIRONMENT "${_env_blend_attachment}")
     # GS state as shader data (rd_uber.c) on lavapipe, which orders the
-    # attachment read (ICO_RD_UBER=on: auto takes it on tile-based GPUs
-    # only): rd_pixel's cases and expectations as under the attachment read
+    # attachment read (ICO_RD_UBER=on: auto takes it on no device): rd_pixel's cases and expectations as under the attachment read
     # (its exact-mode matrix leaves out and counts the cells the colour read
     # draws its own way: the premultiplied subtracts' floor and DATE per
     # primitive; testUberSubtractOracle holds the subtracts to the GS's

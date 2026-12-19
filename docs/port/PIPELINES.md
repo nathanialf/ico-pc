@@ -290,8 +290,9 @@ table's `ATTACHMENT_READ_OFF` and `UBER_AUTO`, [DEVICE_TABLE.md](DEVICE_TABLE.md
 Qualcomm's own driver (issue 89), on PowerVR (no rasterization order: `rhi_vk: destination read:
 interlock no, rasterization-order attachment read no; local read yes`) or under MoltenVK; Mali
 (`VK_ARM_rasterization_order_attachment_access`) and Turnip have it; lavapipe has it, which the
-tests use. `[dev] uber` (`ICO_RD_UBER`): `auto` (the default) takes it on a tile-based GPU that has
-the read, `on` on any device that has it, `off` never; a `[dev] blend` other than `attachment` or
+tests use. `[dev] uber` (`ICO_RD_UBER`): `auto` (the default) takes it where a
+device table row sets `UBER_AUTO`, which none does (below), `on` on any device that has it, `off`
+never; a `[dev] blend` other than `attachment` or
 `exact` turns it off, the start-up retry's `fixed` among them (`port/platform/startup_retry.h`). It
 asks for the attachment read itself (`rd__dst_asked_env`), so the read's layout and twins are made
 and `rd: blend: exact (attachment read) (GS state as shader data)` is the blend line. The log:
@@ -307,6 +308,40 @@ own pictures (DATE through the snapshot or the bit, the premultiplied forms on t
 both the collapse's machinery must draw the attachment read's bytes, which a `rd_replay_tool
 --pass-dump` of the corpus under `ICO_RD_UBER=on` against baselines made with
 `ICO_RD_BLEND=attachment ICO_RD_UBER=off` checks ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
+
+**Auto takes it nowhere.** The device table's `tiler` row once set `UBER_AUTO`, so `auto` took GS
+state as shader data on a tile-based GPU with the read and the local read
+([DEVICE_TABLE.md](DEVICE_TABLE.md) has the versions). No device log showed it in force until
+issue 253: a Mali-G31 (driver g29p1, Vulkan 1.3), at 150 to 230 ms of GPU time a picture at 1x. The phones logged before lack the read or
+the local read (issue 179's Mali-G52), have it switched off (Qualcomm's own driver) or lack the
+order (PowerVR). With it in force every draw the read can draw carries the destination read in its
+key, and each lean entry takes only keys without one: `port/render/rd_vu_lean.c`
+(`rd_vl_eligible`) and `port/render/rd_vu_pm.c` (`rd_vpm_eligible`) for list 0,
+`port/render/rd_soft_hw.c` (`rd__soft_hw_key_ok`), `port/render/rd_flat_hw.c`,
+`port/render/rd_reduce_hw.c` (`rd__reduce_hw_key_ok`), `port/render/rd_fog_straight.c`
+(`rd__fog_straight_why`), `port/render/rd_soft_fold.c` (`globalWhy`), and the fades fold is off.
+That log's 10 s lines count it: `soft: 0 softening composites by sprite_reduce_ps of 134`, `flat: 0
+untextured screen draws by sprite_flat_ps of 201`, both `not a key of the form`. So no row sets
+`UBER_AUTO`: such a device draws through the fixed-function blend and the lean entries, as every
+other device does, and its start line reads `rd: pipelines: GS state as shader data: off (auto: the
+lean entries take only keys without the colour read, so no device takes it by default; [dev] uber =
+on draws with it here)`. The start-up rate card of the two Mali logs, each measured by the device
+itself:
+
+| the rate card's unit | Mali-G52 MC2 (issue 179), the fixed-function two-pass blend | Mali-G31 (issue 253), GS state as shader data |
+| --- | --- | --- |
+| a shaded fragment, `vu_ps` | 11.60 ns | 39.15 ns |
+| a shaded fragment, `vu_texa_ps` with a linear filter | 11.43 ns | 109.09 ns |
+| a fragment hidden by depth | 3.02 ns | 18.39 ns |
+| a blended fragment | 7.53 ns | 39.93 ns |
+| a vertex | 140.16 ns | 400.08 ns |
+| a triangle binned | 588.46 ns | 2198.37 ns |
+
+The vertex and the triangle (no pixel shader in them) put the G31 at about 2.9 to 3.7 times the
+G52's time; its textured, hidden and blended fragments are 5.3 to 9.5 times. The two differ in
+more than this path (the driver, dual-source blending on the G31), so the table is not a
+measurement of the path alone: a log from the G31 on the fixed-function path is the measurement
+owed.
 
 The picture is the attachment exact mode's, the GS's integer arithmetic: the blend equals
 `ICO_RD_BLEND=attachment` ([DIVERGENCES.md](DIVERGENCES.md) VD-7 does not apply), the premultiplied

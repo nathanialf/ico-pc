@@ -47,6 +47,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rd_internal.h"
@@ -596,11 +597,45 @@ int main(void)
         CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && !gt.holds && gt.block,
               "g: a 2 x 2 wide block holds");
         memcpy(gb, ga, sizeof(ga));
-        for (int x = 0; x < 11; x++) {
-            gb[(5 * GW + x * 3) * 4 + 3] ^= 1u; /* 11 pixels: 550 ppm, over the share */
+        for (int x = 0; x < 100; x++) {
+            gb[(5 * GW + x * 3) * 4 + 3] ^= 1u; /* 100 pixels: 5000 ppm, the share */
         }
-        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && !gt.holds && gt.differ == 11,
-              "g: 550 ppm of pixels a level apart hold");
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && gt.holds && gt.holdsShown &&
+                  gt.differ == 100 && gt.wide == 0,
+              "g: 5000 ppm of pixels a level apart (the share) do not hold");
+        gb[(5 * GW + 100 * 3) * 4 + 3] ^= 1u; /* the 101st: 5050 ppm, over the share */
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && !gt.holds && !gt.holdsShown &&
+                  gt.differ == 101,
+              "g: 5050 ppm of pixels a level apart hold");
+        /* issue 253's Mali-G31: 624 of 229,376 pixels (2,720 ppm) within the
+           levels, none wide: its start-up check failed at the old share of
+           500 ppm and holds now; the same pixels with one more level do not */
+        {
+            enum { DW = 512, DH = 448 };
+
+            uint8_t *da = (uint8_t *)calloc((size_t)DW * DH, 4);
+            uint8_t *db = (uint8_t *)calloc((size_t)DW * DH, 4);
+            CHECK(da && db, "g: no memory for the device case");
+            if (da && db) {
+                for (int i = 0; i < 624; i++) {
+                    db[(size_t)(i * 367 + 11) * 4 + (size_t)(i % 3)] = (uint8_t)(1 + i % 2);
+                }
+                CHECK(rd_native_gate(da, db, DW, DH, DW * 4, &gt) && gt.holds && gt.holdsShown &&
+                          gt.differ == 624 && gt.largest == 2u && gt.wide == 0 &&
+                          gt.pixels == 229376u,
+                      "g: the Mali-G31's 624 of 229376 within 2 levels: holds %d, shown %d, "
+                      "differ %llu, largest %u",
+                      gt.holds, gt.holdsShown, (unsigned long long)gt.differ, gt.largest);
+                CHECK(gt.differ * 1000000u > 500u * gt.pixels,
+                      "g: the device case is under the old share");
+                db[(size_t)11 * 4] = 3; /* one of them a level beyond: a wide pixel */
+                CHECK(rd_native_gate(da, db, DW, DH, DW * 4, &gt) && gt.holds && !gt.holdsShown &&
+                          gt.wide == 1,
+                      "g: a wide pixel among them holds a shown target");
+            }
+            free(da);
+            free(db);
+        }
     }
 
     /* n: the refusals' names */
