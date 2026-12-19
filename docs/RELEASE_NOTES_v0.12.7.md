@@ -4,7 +4,7 @@
 
 - Button pictures for the Stadia, Amazon Luna and Amazon Fire game controllers, and a PlayStation 4 / 5 set that shows the touchpad on Select. Auto picks the Stadia, Luna and PlayStation 4 / 5 pictures by itself; choose Amazon Fire in Options > Controls > Button pictures. The pictures are by MesaBlack.
 - On a PlayStation 4 or 5 controller, pressing the touchpad is now Select too, as well as Share or Create. If you changed Select's controller button before, your choice is kept, and you can give the touchpad any action on the Remap controls page.
-- When the game is drawn by the processor instead of a graphics chip, and so is very slow, it now says so when it starts, names the cause it found and what to do. On a Chromebook that is a Chrome setting to switch on, or one line to type in the Terminal followed by "Shut down Linux". Options > Graphics > Graphics API shows "(processor)" too.
+- When the game is drawn by the processor instead of a graphics chip, and so is very slow, it now says so when it starts, names the cause it found and what to do. On a Chromebook that is a Chrome setting to switch on, or one line to type in the Terminal followed by "Shut down Linux". Options > Graphics > Graphics API shows "(processor)" too. This has not been tried on a Chromebook yet.
 - On Linux, Automatic now looks for a graphics chip on OpenGL and OpenGL ES before settling for a Vulkan that draws with the processor.
 - The debug menu (Developer mode) lists each disc's own rows in that disc's order, then, after a line, the rows from the other discs that work on it: Tsuresari Time Zero on the June 2001 demo, UnLock Quit in Stage Setting on the North American disc and the 2001 previews, and the demo's camera zoom switch in Debug Mode on every other disc.
 - On the June 2001 demo, Options > Developer > Debug menu is there too, and the demo's debug pages are its own: its area list, sound lists, credits test, collision test and build date.
@@ -19,3 +19,5 @@
 - On the North American disc and the 2001 previews the debug menu showed a Hint Start row those discs never had in place of Tsuresari Time Zero, Stage Setting's Other Settings showed three rows that did nothing in place of Motion Blur and the two softening levels, and Debug Mode listed hair switches those versions do not have instead of their own last switches.
 - The Debug Mode file holds the disc's own switches as its version wrote them. A file that does not match the disc sets nothing.
 - On the North American disc and the 2001 previews, photo mode's Film effect goes from Off to Deja vu: looks 1 to 4 showed nothing there.
+- With button pictures on Auto, a PlayStation 4 or 5 controller no longer shows the touchpad for Select when Select was set to another button.
+- On Android, coming back to the game while it is changing its graphics no longer starts the game's sound before the change is done.
