@@ -962,5 +962,10 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_OPT_START_MUSIC] = ("Música mientras el juego se prepara"),
         [UI_STR_START_MUSIC_NOTE] =
             ("Música suave mientras el juego se prepara. Toca el altavoz de arriba a la derecha o pulsa un botón o M para apagarla o encenderla."),
+        [UI_STR_OPT_START_SOUND] = ("Sonido de inicio"),
+        [UI_STR_VAL_HEAL] = ("Heal"),
+        [UI_STR_VAL_AMBIENCE] = ("Ambiente"),
+        [UI_STR_START_SOUND_NOTE] =
+            ("Heal: la música del guardado. Ambiente: los sonidos de la pantalla de título (Heal en un disco que no los tiene)."),
 };
 /* clang-format on */

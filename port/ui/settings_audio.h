@@ -24,5 +24,11 @@ void ui__gain_set_live(int opt, double v);
    (written only when the player steps the row) */
 int ui__start_music_on(void);
 void ui__start_music_toggle(void);
+/* Start-up sound ([audio] start_sound, Heal when missing or another word;
+   port/audio/start_music.h): START_SOUND_HEAL or _AMBIENCE, and the key
+   stepped to the other (two choices: either way is the other; written only
+   when the player steps the row) */
+int ui__start_sound(void);
+void ui__start_sound_step(void);
 
 #endif

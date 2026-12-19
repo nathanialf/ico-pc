@@ -601,10 +601,26 @@ save couch plays softly from the disc: the stream the game opens with `openLayou
 European, Japanese, Korean and Chinese discs, 21 on the North American disc and the August 2001
 preview, 24 on the June 2001 demo (`IcoRegionInfo.save_music`, `port/core/region.h`). The game's
 sound path does not run yet, so the screen's music is a player of its own
-(`port/audio/start_music.h`, `port/platform/start_music_host.h`):
+(`port/audio/start_music.h`, `port/platform/start_music_host.h`). The same player plays over
+"Changing the graphics" (below).
 
+- **The sound chosen.** Options > Audio > Start-up sound, `[audio] start_sound`: `heal` (the
+  default, the save couch's music above) or `ambience`, the title screen's own sound. The game
+  plays a stage's environment sounds from its `stageData` row's `seEnvFirst..seEnvLast`
+  (`ico2/fumi/sound/s_init.c` `soundSeEnvPlay`); the title's stage (`stage_title`, 1, `logo`)
+  and the stage after it (2, `title`) have no such rows on any of the seven discs:
+  `tools/title_ambience.py` reads them from each disc image and finds an empty range (first 0,
+  last -1) for both. The
+  title screen's sound is instead a stream the title script opens itself
+  (`ico2/script/src/op.c` `titleAdpcm`: `event2/50.int`, `adpcmFile` row 56 on the European
+  disc and its family, 54 on the North American disc and the August 2001 preview, 51 on the June
+  2001 demo), which the start-up screen does not play. So the worker reads the title stage's
+  row from the disc (`start_music_wire.c` `title_env_rows`) and, finding none, plays Heal in the
+  ambience's place, the reason in the log; a disc whose title stage had rows would get Heal too
+  (the start-up screen has no player for a stage's environment rows). `[audio] start_music` Off
+  silences either.
 - **When.** From `START_MUSIC_DELAY_MS` (1 s) after the screen's first draw in the start's form
-  (never a change's screen), once the disc is known (`port/data/early_disc.h`: on Android named
+  (a change's screen only inside a change session, below), once the disc is known (`port/data/early_disc.h`: on Android named
   before the window when its game data is there, on every system once the game data is mounted)
   and with the setting on and sound on (`[audio] enabled`). It fades in over 1 s and loops at the
   stream's own loop start (`adpcmFile`'s loop sector) as the game's stream reader does
@@ -703,24 +719,60 @@ sound path does not run yet, so the screen's music is a player of its own
     own open left behind), logged: `audio: start-up music: at the exit its reader had not ended
     after 2000 ms (...); it is left running (SDL's audio stays up)`. How long the steps between the event and the
     game's audio take is not measured here; the release's line gives it on each start.
+- **Changing the graphics.** A Graphics API or card applied from Options on desktop, the switch
+  back after one that did not start, and the renderer made again in place all run through
+  `ico_window_switch_backend` (`port/platform/window_switch.c`), which opens a change session
+  around the whole switch (`start_music_host_change_begin`, `_end`). The begin pauses the game's
+  own output with the call the Android lifecycle uses (`ico_audio_sdl_pause(1)`,
+  `port/audio/out_sdl.c`: the game's stream's device paused, so SDL's audio thread asks for no
+  more and the SPU2, rendered in that pull, stands still: its looping voices and its ADPCM streams
+  hold their place, and the game thread does not step during the switch either). The session then
+  plays the start-up sound as the start does, chosen the same way (Heal in the ambience's place, as
+  above), silent when `[audio] start_music` is Off: its delay counts from the first draw of the
+  change's screen ("Changing the graphics", `START_MODE_CHANGE`), its fade out begins at that
+  screen's `START_EVENT_GAME_NEXT` (the pipeline set's last step), and a second change screen in the
+  same session (the switch back) goes on with it. It uses the game's mount
+  (`ico_early_disc_acquire` gives it), plays on SDL's audio as the game keeps it up (the session
+  never brings SDL's audio subsystem up or down), and has no symbol, no event filter and no
+  gamepads. The end, after the last window is made again and before a box the switch shows,
+  releases it as the game's start does (a fade still sounding cut over 5 ms by its worker, nothing
+  waited for; the worker joined at the next session or the window's close) and then resumes the
+  game's output (`ico_audio_sdl_pause(0)`: the queue dropped and the sound ramped in from where the
+  SPU2 stood, at most one period of lead lost). A change shorter than the delay plays nothing, the
+  game's sound paused all the same. "Changing the display" (`window_host.c` `display_progress`)
+  opens no session: its screen's events are ignored and the game's sound is left alone. On Android
+  a switch between Vulkan and OpenGL ES restarts the app, so its next screen is a start, which
+  reads `[audio] start_sound` and `start_music` again.
 
-Lines: `audio: start-up music: <path> (adpcmFile row <row> of <disc id>), <rate> Hz, <n> channels,
+Lines: `audio: start-up sound for the start: <Heal|Ambience> ([audio] start_sound)` at the screen's
+first draw and `audio: start-up sound for the change of graphics: ...` at each change, with `, silent
+([audio] start_music is Off)` or `, silent (no sound output)` when it will not sound; `audio:
+start-up sound: Ambience chosen; Heal plays in its place (the title's stage (stageData row 1) has no
+environment sounds on <disc id>)` when the track is opened; `audio: the game's sound paused for the
+change of graphics` and `audio: the game's sound resumed after the change of graphics (paused <t>
+s)` around each change; `audio: [audio] start_sound = "<word>" is not heal or ambience: heal`
+once for another word; `audio: start-up music: <Heal>: <path> (adpcmFile row <row>, the save
+screen's music of <disc id>), <rate> Hz, <n> channels,
 looping from <t0> s to <t1> s (sectors <s0> to <s1>), level 25.0 % of full scale (25 % at Master
 100 % and Music 100 %)` when its stream opens (every value from the disc's own record, so the
 file's name is the disc's); `audio: start-up music turned off (the M key); kept in config.toml` (or
 `on`, by a click, a tap or a gamepad button) at each toggle; `audio: start-up music stopped
 (<why>); played <t> s` once at its end, the reason `faded out: the game's start is next`,
-`the screen ended: the game's sound starts` (cut by the release), `the start was stopped`,
+`faded out: the change of graphics is ending`, `the change of graphics ended` (cut by a change's
+end), `the screen ended: the game's sound starts` (cut by the release), `the start was stopped`,
 `turned off`, `no disc: none was
 known before the game started`, `read error: ...` (the disc's mount, the record, the file or a
 read) or `no audio device`; and `audio: start-up music: released in <ms> ms (<how>)` from every
 release, how being `silent already, its reader joined`, `the music still sounding: cut over 5 ms
-by its reader, ...` or `silent, its reader ...; joined at the first frame`; and `audio: start-up
+by its reader, ...` or `silent, its reader ...; joined at the first frame` (`at the next change or
+the exit` after a change); and `audio: start-up
 music: fading out over 300 ms (the game's start is next)` at that event when it sounds. A read error is not tried again in that start
 (nor after a toggle): one stop line, silence, and at most the data layer's own line for the read
 that failed (for example the image reader's `iso9660: the CHD's block <n> cannot be read`).
 Tests: `start_music` (synthetic streams: the record, the decode, the loop seam, a blank tail, a read
-error, the level, the state, the ending and the cut; the release's place in `host_loop.c`) and
+error, the level, the state, the ending and the cut; the release's place in `host_loop.c`;
+`[audio] start_sound`'s words; `window_switch.c`'s change session around the switch and its switch
+back, none in `window_host.c`) and
 `start_music_host` (the program's side over SDL's events with a fake output, on the test's own
 clock: `StartMusicWiring.ticks_ns` and `wait` give the music its time and its waits, the clock
 stands still until the test moves it and moves only between two whole looks of the worker, so
@@ -741,8 +793,15 @@ start and the open, an open that blocks (a draw, a step, the toggle, the release
 frame each return with the worker still inside it; the stream opened late closed unused, the close
 joining) and an open that never returns (the release and the first frame return, SDL's audio left
 up, the close giving up after exactly 2000 ms of the clock and leaving the worker, the program
-exiting with it still inside the open); `start_music_host_slow` is the same run with the fake
-device slow by the machine's clock, the same outcomes).
+exiting with it still inside the open), the sound asked of the source (Heal by default; Ambience
+given Heal in its place), "Changing the display" (a change's screen with no session: nothing opened,
+the game's output untouched) and "Changing the graphics" after the start's release (the game's
+output paused before the session's stream opens, no symbol and the M key left alone, the stream
+opened 1 s of the clock after the change screen's first draw, SDL's audio neither brought up nor
+down, the fade out at its pipeline set's end, a switch back's second screen going on, the game's
+output resumed after the stream closed; a change shorter than the delay and one with the setting Off
+opening nothing, paused and resumed all the same); `start_music_host_slow` is the same run with the
+fake device slow by the machine's clock, the same outcomes).
 
 ## Mixing and volume
 

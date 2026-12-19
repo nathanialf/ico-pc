@@ -7,7 +7,12 @@
  * makes the rest again as the game draws (its textures from the game's
  * memory, its meshes from the packets); the glow and the blur trail start
  * again, as after a resume, and the pipelines come from the backend's
- * cache or are compiled.  The audio is not touched.  Nothing is written:
+ * cache or are compiled.  The game's sound is paused for the switch and the
+ * start-up screen's sound plays over "Changing the graphics" in its place
+ * (start_music_host.h start_music_host_change_begin, _end: the sound the
+ * player chose, silent when it is turned off), then the game's sound goes
+ * on where it stopped; the same for a switch back and for the renderer made
+ * again in place.  Nothing is written:
  * the page writes [video] backend and [video] adapter when the player keeps
  * the choice.  The card goes to the backend as rhi_set_adapter_wanted
  * before the renderer is made again; the page's card names are installed
@@ -35,6 +40,7 @@
 #include "rd.h"
 #include "rhi.h"
 #include "settings.h"
+#include "start_music_host.h"   /* the start-up sound over the change */
 #include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
 #include "window_switch.h"
 #if ICO_DIAG179
@@ -228,10 +234,14 @@ static const char *refusal(const char *name)
     return ico_gl_switch_refusal(name, ico_window_switch_running(), rhi_left_in_driver(NULL, NULL));
 }
 
+static int switchReopen(const char *name, const char *adapter, int trial, const char *old,
+                        const char *oldWanted, char *box, size_t boxSize);
+
 int ico_window_switch_backend(const char *name, const char *adapter, int trial)
 {
-    char old[16], oldWanted[256];
+    char old[16], oldWanted[256], box[640];
     const char *why = refusal(name);
+    int r;
 
     snprintf(old, sizeof(old), "%s", ico_window_switch_running());
     snprintf(oldWanted, sizeof(oldWanted), "%s", rhi_adapter_wanted());
@@ -254,6 +264,25 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
                 name, old, name);
         return -2;
     }
+    /* the game's sound paused, the start-up sound over the change, for the
+       whole switch (a switch back included); resumed before a box shows */
+    box[0] = '\0';
+    start_music_host_change_begin();
+    r = switchReopen(name, adapter, trial, old, oldWanted, box, sizeof(box));
+    start_music_host_change_end();
+    if (box[0] != '\0') {
+        ico_diag_watchdog_pause(1);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "ICO PC", box, NULL);
+        ico_diag_watchdog_pause(0);
+    }
+    return r;
+}
+
+/* the switch itself (ico_window_switch_backend): the renderer made again on
+   name, else back on old; a box's text for the player in box ("" none) */
+static int switchReopen(const char *name, const char *adapter, int trial, const char *old,
+                        const char *oldWanted, char *box, size_t boxSize)
+{
     s_stalled[0] = '\0';
     /* each step's line goes to the log at once (diag_host.h ico_diag_step;
        the rest of the switch's lines sit in stderr's buffer on Windows
@@ -300,9 +329,7 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
             /* the driver stalled in a compile (rc2: NVIDIA's GLSL compiler
                on sprite_aa1_ps): the player is told, and the switch is
                back where it was; the box's time is not a hang */
-            char text[640];
-
-            snprintf(text, sizeof(text),
+            snprintf(box, boxSize,
                      "%s could not start: the graphics driver stalled compiling %s (no answer "
                      "in %.0f s).\n\nThe game went back to %s. The log in the logs folder "
                      "says more.",
@@ -315,10 +342,7 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
                 /* the switch test's run (gl_compile_hold.cmake): no one to
                    close a box; its own lines say how the switch went */
                 fprintf(stderr, "window: backend switch test: the box not shown\n");
-            } else {
-                ico_diag_watchdog_pause(1);
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "ICO PC", text, NULL);
-                ico_diag_watchdog_pause(0);
+                box[0] = '\0';
             }
         }
         return -1;
