@@ -25,3 +25,8 @@
 - The debug menu's Stage Select shows the areas' names on the European, Japanese, Korean, Asian and North American discs, and areas the disc does not have say NOT ON THIS DISC instead of loading nothing.
 - The debug menu's Free Camera and Camera Editor work with one controller, the keyboard or the touch screen; the Camera Editor can be left with Triangle.
 - On the North American disc and the 2001 previews, the pause menu's Exit and End game no longer nearly touch.
+- The June 2001 demo's menus show their pictures again: the pause menu's rows and the bands at the top and bottom were grey boxes.
+- The debug menu's SE TEST no longer crashes on the title screen or while an area loads, and Way Test's group list no longer crashes.
+- The title screen waits while the debug menu is open, so the opening movie no longer starts under it.
+- The debug menu's Camera Editor lists the area's cameras; before, the list was empty and leaving it could break the area's camera.
+- The debug menu's Target Object, Chara Info, Pad2 Control, Motion Viewer and Collision Test no longer read things that are gone after an area changes.
