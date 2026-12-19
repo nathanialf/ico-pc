@@ -116,6 +116,7 @@
 #include "audio_host.h"
 #include "audio_lock.h"
 #include "audio_sdl_hints.h"
+#include "pause_hold.h"
 
 #define CHANNELS 2
 #define BYTES_PER_FRAME (CHANNELS * 2)
@@ -775,6 +776,9 @@ static int open_threads_out;
 /* the app went to the background while the device opened (Android): the
    adoption pauses the device again (ico_audio_sdl_pause) */
 static int open_paused;
+/* who holds the output paused (pause_hold.h), and the pause itself */
+static volatile unsigned pause_holders;
+static void pause_raw(int paused);
 
 static void open_job_free(OpenJob *j)
 {
@@ -988,7 +992,7 @@ int ico_audio_sdl_open_adopt(void)
     fprintf(stderr, "audio: the device opened after %.0f ms\n", ms);
     if (open_paused) {
         open_paused = 0;
-        ico_audio_sdl_pause(1);
+        pause_raw(1);
     }
     return 1;
 }
@@ -1102,12 +1106,37 @@ void ico_audio_sdl_flush(void)
        pause and resume the Android lifecycle uses (the resume empties the
        queue and starts the pull path's accounting again while no callback
        runs) */
-    ico_audio_sdl_pause(1);
-    ico_audio_sdl_pause(0);
+    if (__atomic_load_n(&pause_holders, __ATOMIC_ACQUIRE) != 0u) {
+        /* held paused (the app in the background, a change of graphics):
+           it stays so, and the resume that ends the hold empties the queue */
+        fprintf(stderr, "audio: the output is held paused: its queue is dropped at the resume\n");
+        return;
+    }
+    pause_raw(1);
+    pause_raw(0);
     fprintf(stderr, "audio: the output's queue dropped after a save state's load\n");
 }
 
+void ico_audio_sdl_pause_for(unsigned who, int paused)
+{
+    const int act = ico_pause_hold_apply(&pause_holders, who, paused);
+
+    if (act == ICO_PAUSE_HOLD_KEPT) {
+        fprintf(stderr,
+                "audio: the output stays paused: %s gave its hold back, %s still holds it\n",
+                ico_pause_hold_name(who),
+                ico_pause_hold_name(__atomic_load_n(&pause_holders, __ATOMIC_ACQUIRE)));
+        return;
+    }
+    pause_raw(act == ICO_PAUSE_HOLD_PAUSE);
+}
+
 void ico_audio_sdl_pause(int paused)
+{
+    ico_audio_sdl_pause_for(ICO_AUDIO_PAUSE_APP, paused);
+}
+
+static void pause_raw(int paused)
 {
     if (stream == NULL) {
         /* the start's open still under way: the adoption pauses it */

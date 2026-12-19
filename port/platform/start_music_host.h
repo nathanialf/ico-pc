@@ -163,7 +163,9 @@ typedef struct StartMusicWiring {
     int (*sound)(void);          /* [audio] start_sound: START_SOUND_*; NULL: Heal */
     /* the game's own output paused (1) for a change of graphics and
        resumed (0) after it (start_music_host_change_begin, _end; the
-       program's: ico_audio_sdl_pause); NULL: none */
+       program's: ico_audio_sdl_pause_for with the change's own hold, so
+       the Android lifecycle's pause and this one count: pause_hold.h);
+       NULL: none */
     void (*pause_game)(int paused);
     int possible;         /* sound can play at all */
     double master, music; /* [audio] volume, music (0..1) */

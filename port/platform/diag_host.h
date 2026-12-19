@@ -301,8 +301,11 @@ void ico_diag_switch_progress(void);
    also the game's second sign of life (ico_diag_note_progress), so a run
    of checks inside one Main tick in play (a new SCENE size runs the size
    checks again) does not trip the later limit while they move; a check
-   silent for that limit still does.  The thread that runs the checks (the
-   main one). */
+   silent for that limit still does.  The thread that runs the checks: the
+   main one at the start and in a switch, the render thread when a new
+   SCENE size runs the size checks again in play; the counts are atomic and
+   the name is published whole, so the watchdog's thread reads them while
+   either writes. */
 enum { ICO_DIAG_CHECK_BEGIN = 0, ICO_DIAG_CHECK_END = 1, ICO_DIAG_CHECK_PICTURE = 2 };
 
 void ico_diag_switch_check(int what, const char *name);

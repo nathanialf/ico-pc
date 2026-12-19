@@ -737,8 +737,15 @@ sound path does not run yet, so the screen's music is a player of its own
   gamepads. The end, after the last window is made again and before a box the switch shows,
   releases it as the game's start does (a fade still sounding cut over 5 ms by its worker, nothing
   waited for; the worker joined at the next session or the window's close) and then resumes the
-  game's output (`ico_audio_sdl_pause(0)`: the queue dropped and the sound ramped in from where the
-  SPU2 stood, at most one period of lead lost). A change shorter than the delay plays nothing, the
+  game's output (the queue dropped and the sound ramped in from where the
+  SPU2 stood, at most one period of lead lost). The change and the Android lifecycle each hold
+  the pause under a bit of their own (`port/audio/pause_hold.h`, `ico_audio_sdl_pause_for`:
+  `ICO_AUDIO_PAUSE_CHANGE` here, `ICO_AUDIO_PAUSE_APP` for `ico_audio_sdl_pause`), and the
+  device resumes only when the last hold is given back: the app back from the background inside
+  a change does not start the game's sound under the change's screen, and a change that ends in
+  the background leaves it paused until the return (`audio: the output stays paused: <who> gave
+  its hold back, <who> still holds it`); a save state's load while held leaves the queue to that
+  resume. A change shorter than the delay plays nothing, the
   game's sound paused all the same. "Changing the display" (`window_host.c` `display_progress`)
   opens no session: its screen's events are ignored and the game's sound is left alone. On Android
   a switch between Vulkan and OpenGL ES restarts the app, so its next screen is a start, which

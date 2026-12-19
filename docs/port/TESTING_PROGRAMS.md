@@ -50,7 +50,10 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   behind closing what it opens) (`audio_open`). Its one wall-clock check is the shutdown's bound.
 - `audio_queue_test.c` (window build): the output on the game's clock (`out_sdl.c`'s push) on a
   device-less SDL stream: the cushion, the refill after a dry queue and its ramp with frames still
-  queued, plain silence after a queue run empty, the trim and the drop limit (`audio_queue`).
+  queued, plain silence after a queue run empty, the trim and the drop limit; and the pause's holders
+  (`pause_hold.h`): the rule, the app back from the background inside a change of graphics
+  (nothing resumed until the change ends), a change that ends in the background (paused until
+  the return), a save state's load while held and with no holder (`audio_queue`).
 - `libsd_irx_test.c`: the LIBSD.IRX reader on a synthetic module, its structural checks and its
   fallback (`libsd_irx`).
 - `mix_gain_test.c`: the music, effects and film gains, every fixed volume word unchanged at 100 %

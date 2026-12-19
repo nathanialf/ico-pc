@@ -20,6 +20,12 @@
  *             ICO_GPU_ACCESS_OPENABLE (the container kind, by its token);
  *   denied    the process holds render and the open is still refused:
  *             ICO_GPU_ACCESS_DENIED;
+ *   many      a process with 70 groups, the node's the 68th: asked of
+ *             every group the process holds it (ICO_GPU_ACCESS_DENIED when
+ *             the open is still refused, never the usermod case); with
+ *             only the first 64 known, or the groups not read at all,
+ *             ICO_GPU_ACCESS_GROUPS_UNREAD and "could not be determined";
+ *             the real calls read every group of this process;
  *   names     every case has a name; the text never runs past its buffer.
  * CPU only, Linux.  Exit 0 on success, 1 on a failure.
  */
@@ -39,8 +45,9 @@ static int s_nodeIsChar = 1;
 static unsigned s_nodeGid = 993;
 static int s_openErr = EACCES;
 static unsigned s_uid = 1000, s_egid = 1000;
-static unsigned s_groups[8] = {1000, 24, 27};
+static unsigned s_groups[80] = {1000, 24, 27};
 static int s_groupCount = 3;
+static int s_groupsFail; /* the groups cannot be read */
 
 /* a file under the fake root stands for the node: its group and kind are
    the fake's */
@@ -74,16 +81,37 @@ static unsigned fakeEgid(void)
     return s_egid;
 }
 
+/* the first max, and the count the process holds (the real call's
+   contract) */
 static int fakeGroups(unsigned *out, int max)
 {
-    int k = 0;
-    for (int i = 0; i < s_groupCount && k < max; i++) {
-        out[k++] = s_groups[i];
+    if (s_groupsFail) {
+        return -1;
     }
-    return k;
+    for (int i = 0; i < s_groupCount && i < max; i++) {
+        out[i] = s_groups[i];
+    }
+    return s_groupCount;
 }
 
-static const IcoGpuAccessOs kFake = {fakeStat, fakeOpen, fakeUid, fakeEgid, fakeGroups};
+static int fakeInGroups(unsigned gid)
+{
+    if (s_groupsFail) {
+        return -1;
+    }
+    for (int i = 0; i < s_groupCount; i++) {
+        if (s_groups[i] == gid) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* without in_groups: answered from the first ICO_GPU_ACCESS_MAX_GROUPS */
+static const IcoGpuAccessOs kFake = {fakeStat, fakeOpen, fakeUid, fakeEgid, fakeGroups, NULL};
+/* with it: every group asked */
+static const IcoGpuAccessOs kFakeAll = {fakeStat, fakeOpen,   fakeUid,
+                                        fakeEgid, fakeGroups, fakeInGroups};
 
 /* --- the fake roots ---------------------------------------------------------- */
 
@@ -159,6 +187,7 @@ static void defaults(void)
     s_groups[1] = 24;
     s_groups[2] = 27;
     s_groupCount = 3;
+    s_groupsFail = 0;
 }
 
 static void testNotCros(void)
@@ -333,6 +362,92 @@ static void testDenied(void)
     cleanup(r);
 }
 
+/* more groups than the facts keep (64): the node's group is the 68th of 70 */
+static void testManyGroups(void)
+{
+    char r[700], text[2048], sum[256];
+    IcoGpuAccessFacts f;
+
+    defaults();
+    root(r, sizeof r, "many", "render:x:993:");
+    put(r, "/opt/google/cros-containers/bin/sommelier", "");
+    put(r, "/dev/dri/renderD128", "");
+    s_groupCount = 70;
+    for (int i = 0; i < 70; i++) {
+        s_groups[i] = 2000u + (unsigned)i;
+    }
+    s_groups[67] = 993;
+    /* every group asked: held, so the refused open is not the group's
+       (before, getgroups failed on such a user, no group was seen and the
+       notice gave the usermod line) */
+    ico_gpu_access_read(r, &kFakeAll, &f);
+    CHECK(f.kase == ICO_GPU_ACCESS_DENIED && f.holds && f.holdsKnown, "%d %d %d", (int)f.kase,
+          f.holds, f.holdsKnown);
+    CHECK(f.groupCount == ICO_GPU_ACCESS_MAX_GROUPS && f.groupTotal == 70, "%d %d", f.groupCount,
+          f.groupTotal);
+    ico_gpu_access_text(&f, text, sizeof text);
+    CHECK(strstr(text, " 2063 and 6 more (70 in all); holds the node's group: yes;") != NULL, "%s",
+          text);
+    /* every group asked and the node's is none of them: the usermod case */
+    s_groups[67] = 2067;
+    ico_gpu_access_read(r, &kFakeAll, &f);
+    CHECK(f.kase == ICO_GPU_ACCESS_NO_GROUP && !f.holds && f.holdsKnown, "%d", (int)f.kase);
+    /* among the first 64: held without asking further */
+    s_groups[5] = 993;
+    ico_gpu_access_read(r, &kFake, &f);
+    CHECK(f.kase == ICO_GPU_ACCESS_DENIED && f.holds && f.holdsKnown, "%d", (int)f.kase);
+    s_groups[5] = 2005;
+    /* only the first 64 known and the node's not among them: not guessed */
+    s_groups[67] = 993;
+    ico_gpu_access_read(r, &kFake, &f);
+    CHECK(f.kase == ICO_GPU_ACCESS_GROUPS_UNREAD && !f.holds && !f.holdsKnown, "%d", (int)f.kase);
+    ico_gpu_access_text(&f, text, sizeof text);
+    CHECK(strstr(text, "holds the node's group: could not be determined;") != NULL &&
+              strstr(text, "case: the node is not openable, and whether the process holds its "
+                           "group could not be determined") != NULL,
+          "%s", text);
+    CHECK_STR(ico_gpu_access_summary(&f, sum, sizeof sum),
+              "ChromeOS Linux (container), renderD128 not openable, group render not known to be "
+              "held (its groups could not all be read)");
+    /* the groups not read at all: the same, with or without the full ask */
+    s_groupsFail = 1;
+    for (int k = 0; k < 2; k++) {
+        ico_gpu_access_read(r, k ? &kFakeAll : &kFake, &f);
+        CHECK(f.kase == ICO_GPU_ACCESS_GROUPS_UNREAD && f.groupCount == 0 && f.groupTotal == -1,
+              "%d: %d %d %d", k, (int)f.kase, f.groupCount, f.groupTotal);
+        ico_gpu_access_text(&f, text, sizeof text);
+        CHECK(strstr(text, "groups not read (getgroups failed); holds the node's group: could "
+                           "not be determined;") != NULL,
+              "%s", text);
+    }
+    /* the effective group is known without the list */
+    s_egid = 993;
+    ico_gpu_access_read(r, &kFake, &f);
+    CHECK(f.kase == ICO_GPU_ACCESS_DENIED && f.holds && f.holdsKnown, "%d", (int)f.kase);
+    /* an open that succeeds needs no group */
+    s_egid = 1000;
+    s_openErr = 0;
+    ico_gpu_access_read(r, &kFake, &f);
+    CHECK(f.kase == ICO_GPU_ACCESS_OPENABLE, "%d", (int)f.kase);
+    cleanup(r);
+
+    /* the real calls on this process: the count getgroups reports whatever
+       the room given, and each group of the list found by the full ask */
+    {
+        const IcoGpuAccessOs *os = ico_gpu_access_os_real();
+        unsigned one[1] = {0}, some[ICO_GPU_ACCESS_MAX_GROUPS];
+        const int want = getgroups(0, NULL);
+        const int total1 = os->groups(one, 1);
+        const int total = os->groups(some, ICO_GPU_ACCESS_MAX_GROUPS);
+
+        CHECK(os->in_groups != NULL && total1 == want && total == want, "%d %d %d", total1, total,
+              want);
+        for (int i = 0; i < total && i < ICO_GPU_ACCESS_MAX_GROUPS; i++) {
+            CHECK(os->in_groups(some[i]) == 1, "group %u", some[i]);
+        }
+    }
+}
+
 static void testNames(void)
 {
     char r[700], small[24];
@@ -364,6 +479,7 @@ int main(int argc, char **argv)
     testNotLive();
     testOpenable();
     testDenied();
+    testManyGroups();
     testNames();
     return ico_check_summary("gpu_access_linux");
 }

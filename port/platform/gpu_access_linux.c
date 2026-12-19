@@ -55,19 +55,62 @@ static unsigned realEgid(void)
     return (unsigned)getegid();
 }
 
-static int realGroups(unsigned *out, int max)
+/* every supplementary group of the process in a buffer of the count
+   getgroups reports (a fixed one fails with EINVAL on a user with more
+   groups than it holds); *n the count, NULL with *n 0 for none, NULL with
+   *n -1 when they could not be read.  The caller frees it. */
+static gid_t *allGroups(int *n)
 {
-    gid_t g[ICO_GPU_ACCESS_MAX_GROUPS];
-    const int n = getgroups(ICO_GPU_ACCESS_MAX_GROUPS, g);
-    int k = 0;
-
-    for (int i = 0; i < n && k < max; i++) {
-        out[k++] = (unsigned)g[i];
+    *n = -1;
+    for (int tries = 0; tries < 3; tries++) {
+        const int want = getgroups(0, NULL);
+        if (want < 0) {
+            return NULL;
+        }
+        if (want == 0) {
+            *n = 0;
+            return NULL;
+        }
+        gid_t *g = malloc((size_t)want * sizeof *g);
+        if (g == NULL) {
+            return NULL;
+        }
+        const int got = getgroups(want, g);
+        if (got >= 0) {
+            *n = got;
+            return g;
+        }
+        free(g); /* the list grew between the two calls: once more */
     }
-    return k;
+    return NULL;
 }
 
-static const IcoGpuAccessOs s_real = {realStat, realOpen, realUid, realEgid, realGroups};
+static int realGroups(unsigned *out, int max)
+{
+    int n;
+    gid_t *g = allGroups(&n);
+
+    for (int i = 0; i < n && i < max; i++) {
+        out[i] = (unsigned)g[i];
+    }
+    free(g);
+    return n;
+}
+
+static int realInGroups(unsigned gid)
+{
+    int n, in = 0;
+    gid_t *g = allGroups(&n);
+
+    for (int i = 0; i < n && !in; i++) {
+        in = (unsigned)g[i] == gid;
+    }
+    free(g);
+    return n < 0 ? -1 : in;
+}
+
+static const IcoGpuAccessOs s_real = {realStat, realOpen,   realUid,
+                                      realEgid, realGroups, realInGroups};
 
 const IcoGpuAccessOs *ico_gpu_access_os_real(void)
 {
@@ -252,6 +295,9 @@ void ico_gpu_access_read(const char *root, const IcoGpuAccessOs *os, IcoGpuAcces
     unsigned (*uidFn)(void) = os != NULL && os->uid != NULL ? os->uid : realUid;
     unsigned (*egidFn)(void) = os != NULL && os->egid != NULL ? os->egid : realEgid;
     int (*groupsFn)(unsigned *, int) = os != NULL && os->groups != NULL ? os->groups : realGroups;
+    /* the test's own groups() answers for its in_groups too */
+    int (*inFn)(unsigned) =
+        os != NULL && (os->in_groups != NULL || os->groups != NULL) ? os->in_groups : realInGroups;
 
     /* ChromeOS's Linux environment and its kind */
     {
@@ -271,10 +317,10 @@ void ico_gpu_access_read(const char *root, const IcoGpuAccessOs *os, IcoGpuAcces
     /* the process */
     f->uid = uidFn();
     f->egid = egidFn();
-    f->groupCount = groupsFn(f->groups, ICO_GPU_ACCESS_MAX_GROUPS);
-    if (f->groupCount < 0) {
-        f->groupCount = 0;
-    }
+    f->groupTotal = groupsFn(f->groups, ICO_GPU_ACCESS_MAX_GROUPS);
+    f->groupCount = f->groupTotal < 0                           ? 0
+                    : f->groupTotal > ICO_GPU_ACCESS_MAX_GROUPS ? ICO_GPU_ACCESS_MAX_GROUPS
+                                                                : f->groupTotal;
     haveFirst = passwdUser(root, f->uid, f->user, sizeof f->user, &firstGid) == 0;
 
     /* the node */
@@ -294,6 +340,17 @@ void ico_gpu_access_read(const char *root, const IcoGpuAccessOs *os, IcoGpuAcces
             for (int i = 0; i < f->groupCount && !f->holds; i++) {
                 f->holds = f->groups[i] == gid;
             }
+            f->holdsKnown = 1;
+            if (!f->holds) {
+                /* not the effective group nor among those kept: every
+                   group asked, or not known when they were not all read */
+                const int in = inFn != NULL                    ? inFn(gid)
+                               : f->groupTotal < 0             ? -1
+                               : f->groupTotal > f->groupCount ? -1
+                                                               : 0;
+                f->holds = in > 0;
+                f->holdsKnown = in >= 0;
+            }
             f->listed = member || (haveFirst && firstGid == gid);
             if (isChar) {
                 f->openErr = openFn(p);
@@ -311,6 +368,8 @@ void ico_gpu_access_read(const char *root, const IcoGpuAccessOs *os, IcoGpuAcces
         f->kase = ICO_GPU_ACCESS_NO_NODE;
     } else if (f->opened) {
         f->kase = ICO_GPU_ACCESS_OPENABLE;
+    } else if (!f->holdsKnown) {
+        f->kase = ICO_GPU_ACCESS_GROUPS_UNREAD; /* never a guessed "not in its group" */
     } else if (!f->holds && f->listed) {
         f->kase = ICO_GPU_ACCESS_NOT_LIVE;
     } else if (!f->holds) {
@@ -335,6 +394,9 @@ const char *ico_gpu_access_case_name(IcoGpuAccessCase c)
         return "the node is not openable, and not for its group";
     case ICO_GPU_ACCESS_OPENABLE:
         return "the node is openable";
+    case ICO_GPU_ACCESS_GROUPS_UNREAD:
+        return "the node is not openable, and whether the process holds its group could not be "
+               "determined (its groups could not all be read)";
     default:
         return "?";
     }
@@ -352,7 +414,7 @@ static void groupText(const IcoGpuAccessFacts *f, char *out, size_t n)
 
 const char *ico_gpu_access_text(const IcoGpuAccessFacts *f, char *out, size_t size)
 {
-    char node[256], groups[ICO_GPU_ACCESS_MAX_GROUPS * 12 + 8], grp[96];
+    char node[256], groups[ICO_GPU_ACCESS_MAX_GROUPS * 12 + 64], grp[96];
     size_t at = 0;
 
     if (size == 0) {
@@ -366,8 +428,13 @@ const char *ico_gpu_access_text(const IcoGpuAccessFacts *f, char *out, size_t si
         }
         at += (size_t)w < sizeof groups - at ? (size_t)w : sizeof groups - at - 1;
     }
-    if (at == 0) {
+    if (f->groupTotal < 0) {
+        snprintf(groups, sizeof groups, "not read (getgroups failed)");
+    } else if (at == 0) {
         snprintf(groups, sizeof groups, "none");
+    } else if (f->groupTotal > f->groupCount && at < sizeof groups) {
+        snprintf(groups + at, sizeof groups - at, " and %d more (%d in all)",
+                 f->groupTotal - f->groupCount, f->groupTotal);
     }
     groupText(f, grp, sizeof grp);
     if (!f->nodeExists) {
@@ -401,9 +468,10 @@ const char *ico_gpu_access_text(const IcoGpuAccessFacts *f, char *out, size_t si
                                    : "empty",
              node, f->uid, f->user[0] != '\0' ? " (" : "", f->user, f->user[0] != '\0' ? ")" : "",
              f->egid, groups,
-             !f->nodeExists ? "no node"
-             : f->holds     ? "yes"
-                            : "no",
+             !f->nodeExists  ? "no node"
+             : f->holds      ? "yes"
+             : f->holdsKnown ? "no"
+                             : "could not be determined",
              !f->nodeExists ? "no node"
              : f->listed    ? "yes"
                             : "no",
@@ -430,8 +498,10 @@ const char *ico_gpu_access_summary(const IcoGpuAccessFacts *f, char *out, size_t
         snprintf(out, size, "%srenderD128 openable", where);
     } else {
         snprintf(out, size, "%srenderD128 not openable, group %s %s%s", where, group,
-                 f->holds ? "held" : "not held",
-                 !f->holds && f->listed ? " (added, not live)" : "");
+                 f->holds        ? "held"
+                 : f->holdsKnown ? "not held"
+                                 : "not known to be held (its groups could not all be read)",
+                 !f->holds && f->holdsKnown && f->listed ? " (added, not live)" : "");
     }
     return out;
 }

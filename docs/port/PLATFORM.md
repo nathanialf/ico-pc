@@ -2515,7 +2515,7 @@ the Apply renderer running again, on trial.
 
 The game's sound is paused for the whole switch, steps 2 to 4 and a switch back inside it
 (`start_music_host_change_begin` before them, `start_music_host_change_end` after them and before
-a box the switch shows: `ico_audio_sdl_pause`, as the Android lifecycle pauses it), and the
+a box the switch shows: a hold of its own beside the Android lifecycle's, `pause_hold.h`), and the
 start-up sound plays over the "Changing the graphics" screen as at the start, after the same 1 s
 delay, so a short switch plays nothing ([AUDIO.md](AUDIO.md#the-start-up-screens-music), "Changing
 the graphics"). "Changing the display" leaves the sound alone. The game's state is the CPU's: its textures are decoded again from its
@@ -2817,7 +2817,10 @@ and its group; the process's user, group and groups; and the group database
 ChromeOS's Linux), `no-node` (no render node: the VM was not given the GPU), `opened` (the node
 opens), `not-live` (the group database lists the user in the node's group but this process does
 not hold it: added, Linux not started again), `no-group` (neither), `denied` (the group held,
-the open still refused). `window_host.c` calls `ico_gpu_access_start` before the start's
+the open still refused), and `ICO_GPU_ACCESS_GROUPS_UNREAD` when the process's groups could not
+be read (the notice then says the cause is not known, never the usermod line). The groups are
+read with a buffer of the count `getgroups` reports (a user with more than 64 made the fixed one
+fail and read as `no-group`); the facts keep the first 64 for the line. `window_host.c` calls `ico_gpu_access_start` before the start's
 `rhi_create_backend`, which logs one line:
 
 ```

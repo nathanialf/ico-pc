@@ -305,10 +305,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   openable node), no node (ChromeOS's newer kind with an empty `/dev/dri`), the node's group not
   held and not listed (`no-group`), listed but not held (`not-live`, also with a group name that
   starts like the user's and the user's first group from `/etc/passwd`), openable, held yet
-  refused (`denied`); each case's log text and summary exactly, and the case names
-  (`gpu_access_linux`; Linux hosts).
+  refused (`denied`); a process with 70 groups, the node's the 68th (held when every group is
+  asked, never the usermod case; with only the first 64 known, or the groups not read,
+  `ICO_GPU_ACCESS_GROUPS_UNREAD` and "could not be determined"; the real calls give this
+  process's own count whatever the room); each case's log text and summary exactly, and the
+  case names (`gpu_access_linux`; Linux hosts).
 - `gl_switch_rule_test.c`, continued ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)): issue 243,
-  Automatic's walk
+  Automatic's walk, its time (`ico_auto_walk_spent`: three tries of 0.21, 0.33 and 0.30 s read
+  "3 tries that did not start, 0.84 s"; the start counts each from `open_window` and says it in
+  the line that ends a search on the processor) and the two window tests' ini naming
+  `backend=vulkan` (a chosen renderer never walks, so CI's lavapipe runs start on it at once);
+  the walk
   (`ico_auto_walk_next` over fake linked lists): a Vulkan that did not start (its first swapchain
   or its device) goes to OpenGL, then OpenGL ES, then nothing; a software Vulkan goes to OpenGL
   and the refusal stays on; every API software ends on Vulkan with the refusal off; OpenGL ES
