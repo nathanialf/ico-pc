@@ -729,15 +729,19 @@ typedef struct IcoXbVerdict {
    state's record gives the name and its ordinal (address order among the
    namesakes), which no hash can confirm once the code changed; it is taken
    when the saving version's functions (its legacy table: IcoXbNow.old_tab,
-   old_hash) hold as many of that name as this build and every other one of
-   them is unchanged at its own ordinal, their code distinct from each
-   other and from the changed one here: the changed one is then the one
-   left.  Else refused as before (ICO_XB_CODE, "the function X changed").
+   old_hash) hold as many of that name as this build, each with its row
+   there, the changed one's own code there unlike every namesake's there,
+   and every other one unchanged at its own ordinal, their code distinct
+   from each other and from the changed one here: the changed one is then
+   the one left.  Else refused as before (ICO_XB_CODE, "the function X changed").
    The package gate mirrors the rule (tools/state_legacy_table.py gate: a
    changed function of a repeated name whose address the code or data
    takes, not told apart so, fails it unless code_changes.txt records it)
    and names this define to know the load has it. */
 #define ICO_XB_NAMESAKE_RULE 1
+/* the namesakes the rule compares at most (more: refused); the gate's
+   NAMESAKE_MAX (tools/state_legacy_table.py) */
+#define ICO_XB_NAMESAKE_MAX 16
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
 

@@ -51,8 +51,9 @@ the word made into it with the object as its window, grown into the constant whe
 locals.z's rows and local_at; android_syms_lines' private objects from a small map. A function
 pointer (namesake_cases): a changed static of a repeated name whose start the data holds by a
 relocation fails while the new tree's state_xbuild.h lacks ICO_XB_NAMESAKE_RULE and passes with
-it when its namesake is unchanged; both changed fail; recorded passes; nothing holding it, no
-start line; start_verdict's table of the load's rule. The files are written
+it when its namesake is unchanged; both changed fail; the release's two of one code fail;
+recorded passes; a function the release's taken.z lists and this build lacks fails as gone, and
+passes proven in not_held.txt; start_verdict's table of the load's rule. The files are written
 under $TMPDIR."""
 import gzip
 import os
@@ -542,25 +543,40 @@ NAMESAKE_H = "#define ICO_XB_NAMESAKE_RULE 1\n"
 GDATA = "section %016x %06x WA ico_gdata\n" % (HOLD, 0x20)  # the game's data around HOLD
 
 
+REL1 = ("gRep#1", 3, 0xF9400C20)  # the release's gRep#1: ldr x0, [x1, #24] (its own code, unlike gRep#0's)
+
+
+def with_taken(root, rows):
+    """the table's taken.z of rows (start, class, game, name), as build --map or taken writes it"""
+    d = os.path.join(root, "v9.9.9-android")
+    b = state_legacy_table.taken_pack(rows)
+    write(os.path.join(d, "taken.z"), b)
+    with open(os.path.join(d, "manifest.txt"), "a") as f:
+        f.write("file taken.z %d %s\n" % (len(b), state_legacy_table.sha(b)))
+
+
 def namesake_cases(tmp, root, files):
     """the load's verdict on a function pointer (gate_starts): gRep#0's start held in the data
-    by a relocation (a menu table's entry, the v0.12.6 Way Test's group_select), gRep#0
-    changed with its file (so its frames are explained): the gate fails while the new tree's
-    state_xbuild.h lacks ICO_XB_NAMESAKE_RULE (the load refuses such a state: rc3's), passes
-    with it (gRep#1 unchanged tells them apart), fails with it when both changed, passes
-    recorded; gRep#0 changed and its start held nowhere: no start line"""
+    by a relocation (a menu table's entry, the v0.12.6 Way Test's group_select), the release's
+    gRep#0 and gRep#1 of different code, gRep#0 changed with its file (so its frames are
+    explained): the gate fails while the new tree's state_xbuild.h lacks ICO_XB_NAMESAKE_RULE (the
+    load refuses such a state: rc3's), passes with it (gRep#1 unchanged tells them apart), fails
+    with it when both changed, and when the release's two had one code (which was which is not
+    known), passes recorded. With the release's taken.z: a function it took and this build lacks
+    fails as gone (passes with a not_held.txt proof); a changed namesake neither build takes: no
+    start line. start_verdict's table of the load's rule, each refusal a case of its own."""
     bad = []
     cam = [files["camera-root.c"]]
-    one = library(change=("gRep#0", 3, 0xF9400820), hold=0x3000)
+    one = library(change=[REL1, ("gRep#0", 3, 0xF9400820)], hold=0x3000)
     both = library(change=[("gRep#0", 3, 0xF9400820), ("gRep#1", 3, 0xF9400920)], hold=0x3000)
-    table(root, library(hold=0x3000))
+    table(root, library(change=[REL1], hold=0x3000))
     tree(os.path.join(tmp, "new"))
     rc, out = gate(tmp, root, one, cam, extra=GDATA)
-    if (rc == 0 or "FAIL v9.9.9-android's states holding the start of gRep#0 (held by construction in "
-            "the game's data at 0x3f00)" not in out or "the namesake rule off" not in out):
+    if (rc == 0 or "FAIL v9.9.9-android's states holding the start of gRep#0" not in out or
+            "here in the game's data at 0x3f00" not in out or "the namesake rule off" not in out):
         bad.append("a held changed namesake, the load without the rule: exit %d: %s" % (rc, out))
-    rc, out = gate(tmp, root, library(hold=0x3000), cam)
-    if rc != 0 or "start of a changed function" in out or "3 same" not in out:
+    rc, out = gate(tmp, root, library(change=[REL1], hold=0x3000), cam)
+    if rc != 0 or "start of a changed function" in out or " same" not in out:
         bad.append("held namesakes unchanged: exit %d: %s" % (rc, out))
     tree(os.path.join(tmp, "new"), more=[("port/platform/state_xbuild.h", NAMESAKE_H)])
     rc, out = gate(tmp, root, one, cam)
@@ -570,6 +586,12 @@ def namesake_cases(tmp, root, files):
     rc, out = gate(tmp, root, both, cam)
     if rc == 0 or "holding the start of gRep#0" not in out or "holding the start of gRep#1" not in out:
         bad.append("both namesakes changed, the rule on: exit %d: %s" % (rc, out))
+    # the release's two of one code: B's first changed, its second the release's code (the probe)
+    table(root, library(hold=0x3000))
+    rc, out = gate(tmp, root, library(change=[("gRep#0", 3, 0xF9400820)], hold=0x3000), cam)
+    if rc == 0 or "FAIL v9.9.9-android's states holding the start of gRep#0" not in out:
+        bad.append("the release's two namesakes of one code, the rule on: exit %d: %s" % (rc, out))
+    table(root, library(change=[REL1], hold=0x3000))
     tree(os.path.join(tmp, "new"))
     new = [h for h in state_legacy_table.unit_hashes(syms(), [l for l in syms().splitlines()
                                                                if l.startswith("section ")], one, 3)
@@ -579,17 +601,35 @@ def namesake_cases(tmp, root, files):
     if rc != 0 or "refused, recorded in code_changes.txt: gRep#0" not in out:
         bad.append("a held changed namesake, recorded: exit %d: %s" % (rc, out))
     os.remove(os.path.join(root, "code_changes.txt"))
-    table(root, library())
-    rc, out = gate(tmp, root, library(change=("gRep#0", 3, 0xF9400820)), cam)
-    if rc != 0 or "start of gRep" in out:
-        bad.append("a changed namesake nothing points at: exit %d: %s" % (rc, out))
-    # the load's predicate itself
+    # the release's taken.z: gGone (its code took it) is not in this build
+    table(root, library(change=[REL1]), extra="0000000000003b00 T gGone\n")
+    with_taken(root, [(0x3b00, "c", 1, "gGone")])
+    rc, out = gate(tmp, root, library(change=[REL1, ("gRep#0", 3, 0xF9400820)]), cam)
+    if (rc == 0 or "FAIL v9.9.9-android's states holding the start of gGone (the release's code took its "
+            "address)" not in out or "is gone here" not in out or "start of gRep" in out):
+        bad.append("a function the release took, gone here: exit %d: %s" % (rc, out))
+    write(os.path.join(root, "not_held.txt"), "# proofs\nnot_held gGone only ever passed to qsort\n")
+    rc, out = gate(tmp, root, library(change=[REL1, ("gRep#0", 3, 0xF9400820)]), cam)
+    if rc != 0 or "no state holds it (not_held.txt): gGone: only ever passed to qsort" not in out:
+        bad.append("a function the release took, gone here, proven not held: exit %d: %s" % (rc, out))
+    os.remove(os.path.join(root, "not_held.txt"))
+    # the load's predicate itself: every refusal a case of its own
     sv = state_legacy_table.start_verdict
+    many = list(range(1, 18))
     cases = [(([1, 2], [1, 2], 0, True), "same"), (([1], [5], 0, False), "unique"),
              (([1, 2], [5, 2], 0, True), "told apart"), (([1, 2], [5, 2], 0, False), "refused"),
              (([1, 2], [5, 6], 0, True), "refused"), (([1, 2], [2, 2], 0, True), "refused"),
              (([1, 2, 2], [5, 2, 2], 0, True), "refused"), (([1, 2], [5], 0, True), "refused"),
-             (([1, 2], [1], 1, True), "missing"), (([1], [5, 1], 0, True), "refused")]
+             (([1, 2], [1], 1, True), "missing"), (([1], [5, 1], 0, True), "refused"),
+             # the release's two of one code (which was which is not known)
+             (([1, 1], [5, 1], 0, True), "refused"), (([1, 2, 1], [5, 2, 1], 0, True), "refused"),
+             # the counts differ: a namesake added (two then three)
+             (([1, 2], [5, 2, 7], 0, True), "refused"),
+             # an unknown hash: the changed one's own, a namesake's
+             (([None, 2], [5, 2], 0, True), "refused"), (([1, None], [5, None], 0, True), "refused"),
+             # more namesakes than the load compares (NAMESAKE_MAX), and as many
+             ((many, [99] + many[1:], 0, True), "refused"),
+             ((many[:16], [99] + many[1:16], 0, True), "told apart")]
     for args, want in cases:
         if sv(*args) != want:
             bad.append("start_verdict%r: %s, want %s" % (args, sv(*args), want))

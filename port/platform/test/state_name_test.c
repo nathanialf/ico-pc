@@ -56,7 +56,11 @@
  *            functions, loaded with them when its namesake is unchanged,
  *            refused when both changed, when the changed one holds its
  *            namesake's code, when this build holds one of the name, and
- *            for a return address inside it.
+ *            for a return address inside it; every refusal of the rule
+ *            a case of its own (test_namesake_cases): two old namesakes of
+ *            one code swapped and changed, two of three of one code, a
+ *            namesake added in front, the record's start not the table's,
+ *            a namesake's row or the changed one's own row missing.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -2188,6 +2192,8 @@ static size_t ns_rows(const Pg *g, uint64_t *rows, size_t max)
     return n;
 }
 
+static const IcoSymTab *s_ns_otab; /* the saving version's table given in place of A's */
+
 static int ns_check(const void *sec, size_t n, const Pg *b, const Pg *a, const uint64_t *rows,
                     size_t nrow, IcoXbVerdict *v)
 {
@@ -2203,7 +2209,7 @@ static int ns_check(const void *sec, size_t n, const Pg *b, const Pg *a, const u
     now.old_image_lo = a->lo;
     now.android = 1;
     if (rows != NULL) {
-        now.old_tab = a->tab;
+        now.old_tab = s_ns_otab != NULL ? s_ns_otab : a->tab;
         now.old_hash = rows;
         now.n_old_hash = nrow;
     }
@@ -2301,6 +2307,174 @@ static void test_namesake(void)
     free(sec2);
     pg_free(&a);
     pg_free(&b);
+}
+
+/* one build of test_namesake_cases: its symbol lines and, per namesake or
+   other function, its place and code (mov x0, #imm; ret) */
+typedef struct NsSide {
+    const char *syms;
+    uint64_t at[4];
+    unsigned imm[4];
+    int n;
+} NsSide;
+
+/* A's state holding A's function at `held` in its arena, checked by B with
+   A's table rows (all of them but the one at drop, when drop is not 0; with
+   the saving version's symbols read from A's own lines where `from` is
+   replaced by `to`, when from is not NULL): the verdict's kind */
+static int ns_case(const NsSide *as, const NsSide *bs, uint64_t held, uint64_t drop,
+                   const char *from, const char *to, IcoXbVerdict *v, uint64_t *xl)
+{
+    Pg a, b;
+    IcoXbStats st;
+    IcoSymTab *ot = NULL;
+    uint64_t arena[1], rows[3 * 32];
+    size_t n = 0, nrow, i, j;
+    void *sec;
+    int k;
+
+    memset(v, 0, sizeof *v);
+    s_pg_extra = as->syms;
+    k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+    s_pg_extra = bs->syms;
+    k |= pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+    s_pg_extra = NULL;
+    if (k != 0) {
+        pg_free(&a);
+        pg_free(&b);
+        return -100;
+    }
+    for (i = 0; i < (size_t)as->n; i++) {
+        ns_put(&a, as->at[i], as->imm[i]);
+    }
+    for (i = 0; i < (size_t)bs->n; i++) {
+        ns_put(&b, bs->at[i], bs->imm[i]);
+    }
+    arena[0] = a.lo + held;
+    sec = pg_save(&a, NULL, 0, NULL, 0, arena, 1, &n, &st);
+    nrow = ns_rows(&a, rows, 32);
+    for (i = j = 0; i < nrow; i++) {
+        if (drop == 0 || rows[3 * i] != drop) {
+            memmove(rows + 3 * j++, rows + 3 * i, 3 * sizeof *rows);
+        }
+    }
+    nrow = j;
+    if (from != NULL) {
+        /* A's lines with one namesake placed otherwise, at A's image */
+        char nm[1400], why[160], *p;
+        IcoSymTabEnv e;
+        uint64_t moved = 0;
+
+        memcpy(nm, a.nm, a.nm_n);
+        nm[a.nm_n] = '\0';
+        p = strstr(nm, from);
+        if (p != NULL && strlen(from) == strlen(to)) {
+            memcpy(p, to, strlen(to));
+            (void)sscanf(to, "%llx", (unsigned long long *)&moved);
+        }
+        memset(&e, 0, sizeof e);
+        e.anchor = "ico_diag_init";
+        e.anchor_addr = a.lo + 0x1800;
+        e.check = "ico_diag_log";
+        e.check_addr = a.lo + 0x1880;
+        e.image_lo = a.lo;
+        e.image_hi = a.hi;
+        e.text_lo = a.lo + 0x1000;
+        e.text_hi = a.lo + 0x5000;
+        e.game_lo[1] = a.lo + PG_BSS;
+        e.game_hi[1] = e.game_lo[1] + PG_BSS_N;
+        e.arch = ICO_CODE_A64;
+        ot = ico_symtab_parse(nm, a.nm_n, &e, why, sizeof why);
+        CHECK(ot != NULL, "the saving version's table placed otherwise: %s", why);
+        /* the moved one's row: the held one's code (only its start differs) */
+        for (i = 0; i < nrow && moved != 0; i++) {
+            if (rows[3 * i] == held && nrow < 32) {
+                rows[3 * nrow] = moved;
+                rows[3 * nrow + 1] = rows[3 * i + 1];
+                rows[3 * nrow + 2] = rows[3 * i + 2];
+                nrow++;
+                qsort(rows, nrow, 3 * sizeof *rows, xt_cmp);
+                break;
+            }
+        }
+        s_ns_otab = ot;
+    }
+    k = sec != NULL ? ns_check(sec, n, &b, &a, rows, nrow, v) : -101;
+    s_ns_otab = NULL;
+    *xl = k == ICO_XB_OK ? pg_xlate(v, arena[0], 0) - b.lo : 0;
+    ico_symtab_free(ot);
+    free(sec);
+    pg_free(&a);
+    pg_free(&b);
+    return k;
+}
+
+/* ICO_XB_NAMESAKE_RULE's refusals, each a check of its own (a mutation
+   that drops one is caught by its case): A's two namesakes of one code,
+   swapped in B with the one now first changed (which was which is not
+   known); three namesakes, two of them of one code; a third namesake
+   added in front (the counts differ, every old one still there); the
+   record's start not the saving table's start of that number; the saving
+   table without a namesake's row, without the changed one's own row.  And
+   the base case loads. */
+static void test_namesake_cases(void)
+{
+    static const char e2[] = "0000000000002000 t g_sel\n"
+                             "0000000000002100 t g_sel\n"
+                             "0000000000002200 T f_after\n";
+    static const char e2b[] = "0000000000002040 t g_sel\n"
+                              "0000000000002140 t g_sel\n"
+                              "0000000000002240 T f_after\n";
+    static const char e3[] = "0000000000002000 t g_sel\n"
+                             "0000000000002100 t g_sel\n"
+                             "0000000000002180 t g_sel\n"
+                             "0000000000002200 T f_after\n";
+    static const char e3b[] = "0000000000002040 t g_sel\n"
+                              "0000000000002140 t g_sel\n"
+                              "00000000000021c0 t g_sel\n"
+                              "0000000000002240 T f_after\n";
+    const NsSide a2 = {e2, {0x2000, 0x2100, 0x2200}, {1, 2, 9}, 3};
+    const NsSide b2 = {e2b, {0x2040, 0x2140, 0x2240}, {3, 2, 9}, 3};
+    const NsSide a2same = {e2, {0x2000, 0x2100, 0x2200}, {2, 2, 9}, 3};
+    const NsSide a3 = {e3, {0x2000, 0x2100, 0x2180, 0x2200}, {1, 2, 2, 9}, 4};
+    const NsSide b3 = {e3b, {0x2040, 0x2140, 0x21c0, 0x2240}, {3, 2, 2, 9}, 4};
+    /* old A#0 (1), B#1 (2); new X#0 (5), B#1 (2), A'#2 (3) */
+    const NsSide bfront = {e3b, {0x2040, 0x2140, 0x21c0, 0x2240}, {5, 2, 3, 9}, 4};
+    IcoXbVerdict v;
+    uint64_t xl = 0;
+    int k;
+
+    k = ns_case(&a2, &b2, 0x2000, 0, NULL, NULL, &v, &xl);
+    CHECK(k == ICO_XB_OK && v.namesakes == 1 && xl == 0x2040, "the base case loads: %d +0x%llx %s",
+          k, (unsigned long long)xl, v.why);
+    ico_xb_verdict_free(&v);
+    k = ns_case(&a2same, &b2, 0x2000, 0, NULL, NULL, &v, &xl);
+    CHECK(k == ICO_XB_CODE && v.namesakes == 0,
+          "A's two namesakes of one code, B's first changed: refused: %d %s", k, v.why);
+    ico_xb_verdict_free(&v);
+    k = ns_case(&a3, &b3, 0x2000, 0, NULL, NULL, &v, &xl);
+    CHECK(k == ICO_XB_CODE && v.namesakes == 0, "three namesakes, two of one code: refused: %d %s",
+          k, v.why);
+    ico_xb_verdict_free(&v);
+    k = ns_case(&a2, &bfront, 0x2000, 0, NULL, NULL, &v, &xl);
+    CHECK(k == ICO_XB_CODE && v.namesakes == 0,
+          "a namesake added in front (two then three): refused: %d +0x%llx %s", k,
+          (unsigned long long)xl, v.why);
+    ico_xb_verdict_free(&v);
+    k = ns_case(&a2, &b2, 0x2000, 0, "0000000000002000 t g_sel", "0000000000002010 t g_sel", &v,
+                &xl);
+    CHECK(k == ICO_XB_CODE && v.namesakes == 0,
+          "the saving table's first g_sel not at the record's start: refused: %d %s", k, v.why);
+    ico_xb_verdict_free(&v);
+    k = ns_case(&a2, &b2, 0x2000, 0x2100, NULL, NULL, &v, &xl);
+    CHECK(k == ICO_XB_CODE && v.namesakes == 0, "no row for the namesake: refused: %d %s", k,
+          v.why);
+    ico_xb_verdict_free(&v);
+    k = ns_case(&a2, &b2, 0x2000, 0x2000, NULL, NULL, &v, &xl);
+    CHECK(k == ICO_XB_CODE && v.namesakes == 0, "no row for the changed one: refused: %d %s", k,
+          v.why);
+    ico_xb_verdict_free(&v);
+    printf("state_name: a changed function of a repeated name: every refusal of the rule\n");
 }
 
 /* --- a word at the start of an anonymous constant ---------------------------------- */
@@ -4595,6 +4769,7 @@ int main(void)
     test_legacy();
     test_xlate();
     test_namesake();
+    test_namesake_cases();
     test_window_page();
     test_page_split();
     test_page_place();

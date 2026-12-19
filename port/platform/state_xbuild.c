@@ -3457,17 +3457,31 @@ static int place_cmp(const void *a, const void *b)
     return x->off < y->off ? -1 : x->off > y->off;
 }
 
+/* the saving version's current-rules hash of its unit u (its legacy table's
+   row), or NULL */
+static const uint64_t *old_row(const IcoXbNow *now, const IcoSymUnit *u)
+{
+    return u != NULL && u->start >= now->old_image_lo
+               ? legacy_hash_at(now->old_hash, now->n_old_hash, u->start - now->old_image_lo)
+               : NULL;
+}
+
 /* ICO_XB_NAMESAKE_RULE (state_xbuild.h): whether the record's function of a
    repeated name (name_hash, nm, its ordinal ord, its start old_start in the
-   saving build), changed here as w, is told apart from its namesakes by
-   theirs being unchanged: 1 yes, 0 no, -1 when the saving version's
-   functions were not given (IcoXbNow.old_tab, old_hash) */
+   saving build), changed here as w, is told apart from its namesakes: 1 yes,
+   0 no, -1 when the saving version's functions were not given
+   (IcoXbNow.old_tab, old_hash).  Every one of them must have its row in the
+   saving version's table; the changed one's own code there must differ from
+   every namesake's there (else which was which is not known), and every
+   other one must keep its code here at its own number, unlike the changed
+   one's code here and unlike each other's. */
 static int namesake_told(const IcoXbNow *now, IcoSymTab *t, uint64_t name_hash, const char *nm,
                          uint32_t ord, uint64_t old_start, const IcoSymUnit *w)
 {
     const IcoSymUnit *o;
-    uint64_t seen[16], hw;
-    uint32_t k, n_old = 0, n_new = 0;
+    const uint64_t *mine;
+    uint64_t seen[ICO_XB_NAMESAKE_MAX], hw;
+    uint32_t k, q, n_old = 0, n_new = 0;
 
     if (now->old_tab == NULL || now->old_hash == NULL || now->old_image_lo == 0) {
         return -1;
@@ -3479,25 +3493,27 @@ static int namesake_told(const IcoXbNow *now, IcoSymTab *t, uint64_t name_hash, 
         n_new++;
     }
     o = ico_symtab_unit_named(now->old_tab, name_hash, nm, ord);
-    if (n_old < 2 || n_old != n_new || n_old > sizeof seen / sizeof seen[0] || o == NULL ||
+    if (n_old < 2 || n_old != n_new || n_old > ICO_XB_NAMESAKE_MAX || o == NULL ||
         o->start != old_start) {
+        return 0;
+    }
+    mine = old_row(now, o);
+    if (mine == NULL) {
         return 0;
     }
     hw = ico_symtab_unit_hash_rules(t, w, ICO_CODE_HASH_RULES);
     for (k = 0; k < n_old; k++) {
-        const IcoSymUnit *ok = ico_symtab_unit_named(now->old_tab, name_hash, nm, k);
-        const IcoSymUnit *nk = ico_symtab_unit_named(t, name_hash, nm, k);
         const uint64_t *row;
-        uint32_t q;
+        const IcoSymUnit *nk;
 
         if (k == ord) {
             continue;
         }
-        row = ok != NULL && ok->start >= now->old_image_lo
-                  ? legacy_hash_at(now->old_hash, now->n_old_hash, ok->start - now->old_image_lo)
-                  : NULL;
-        /* unchanged at its own ordinal, unlike the changed one here */
-        if (row == NULL || nk == NULL ||
+        row = old_row(now, ico_symtab_unit_named(now->old_tab, name_hash, nm, k));
+        nk = ico_symtab_unit_named(t, name_hash, nm, k);
+        /* a row for it; its code there not the changed one's there; unchanged
+           here at its own number, unlike the changed one here */
+        if (row == NULL || row[2] == mine[2] || nk == NULL ||
             ico_symtab_unit_hash_rules(t, nk, ICO_CODE_HASH_RULES) != row[2] || hw == row[2]) {
             return 0;
         }
