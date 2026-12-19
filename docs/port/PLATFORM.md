@@ -836,7 +836,7 @@ unchanged. Each distinct word is classed:
 | --- | --- | --- |
 | inside a code unit, past its start (a return address) | the unit: name, ordinal, old start and size, code hash; POSITION | the unit by name and ordinal, with the same code hash |
 | on a fiber, at a unit's start right after a call (BL, BLR) that ends the unit before it, in its stack or saved registers (the return address of a call that does not return) | the unit before it; POSITION | as above |
-| at a unit's start (a function pointer) | the unit; START | the unit; the same hash too when its name is not unique |
+| at a unit's start (a function pointer) | the unit; START | the unit; repeated: the same hash or [its namesakes'](../../port/state_legacy/README.md#function-pointers) |
 | into the game's data or bss range (the end included) | nothing: the range moves whole | the same layout hash |
 | into a registered block | the block (every block is recorded: name, size, flags, old address, offset in its packed section) | the block by name, with the same size and flags; every block of either build in the other |
 | into a named variable of a unique name | the variable: name, ordinal, old start, size (exact when the file gave one); without a size (a GNU ld map names globals only, so its span runs to the next item and may hold the object's statics) also its input section's size and its offset in it | the variable (or the one a `was` line names for it), still unique, of the same exact size, or of a larger one that `state_grown.h` lists for that name and pair of sizes (grown at its end, its old bytes where they were); without one, in an input section of the same size at the same offset (`the data around the variable <name> changed`) |
@@ -871,8 +871,8 @@ show none can; the first, <function>: its end ... is held only in fiber slot N's
 at +0x..`. Any other finding keeps the refusal and says where the state holds the word: `state:
 the changed function <function>: the state holds its end (just past the call that ends it in the
 saving build: a return address after a call) in fiber slot N's stack at sp+0x.. (a live word)`,
-`... a word inside it (+0x..) in the arena at +0x..`, `... in fiber slot N's saved x30`, or `the
-state holds its start (a function pointer) in ...` for a start of a repeated name.
+`... a word inside it (+0x..) in the arena at +0x..`, `... in fiber slot N's saved x30`, `the
+state holds its start ... in ...`.
 
 A word inside such a function that only plain data holds does not refuse the state: the arena,
 the game's data and bss, the registered blocks, the audio blocks and the model tables, never a
@@ -1191,8 +1191,8 @@ file, since the release's states paused inside it take their checkpoint whatever
 inside, each with its proof (the only way it reaches the yield, and why no save is taken then:
 a state is saved at the host loop's quiescent point with the game paused past the title); the
 gate names them with the proof and does not compare them. A
-function that ends in a call right before one whose address the code takes (an older record
-may name it through a function pointer, above) is only noted when it differs. After each Android release, its
+function ending in a call right before one whose address the code takes is only noted when it
+differs ([function pointers](../../port/state_legacy/README.md#function-pointers)). After each Android release, its
 `--record 3` table is added (the next release's gate compares with it, and its states compare
 through it if the rules change again).
 

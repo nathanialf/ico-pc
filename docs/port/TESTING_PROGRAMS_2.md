@@ -69,7 +69,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   another); the indirect caller is gated, the leaf is not; the new library holding an erratum
   843419 patch site where the release had the load passes, rules 2 telling the two apart and
   rules 3 not. A yielding static of one name in two places is gated by its ordinal (`gRep#1`
-  changed fails naming it, `gRep#0` not). A port wait a game function calls, which yields
+  changed fails naming it, `gRep#0` not). A function pointer (`namesake_cases`): `gRep#0`'s start
+  held in the data by a relative relocation, `gRep#0` changed with its file: the gate fails
+  (`states holding the start of gRep#0 (held by construction in the data at 0x3f00)`) while the
+  new tree's `state_xbuild.h` lacks `ICO_XB_NAMESAKE_RULE`, passes with it (`gRep#1` unchanged
+  tells them apart), fails with it when both changed, passes recorded in `code_changes.txt`; not
+  held, no start line; `start_verdict`'s table of the load's rule. A port wait a game function calls, which yields
   (`pWait`): changed, it fails naming it (`FAIL the port's pWait`); recorded in
   `code_changes.txt` with its new hash, it passes; listed in `not_positions.txt`, it passes,
   named with its proof. A port function ending in a call right before
@@ -431,7 +436,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`IcoXbNow.xlate`: each function's row the record's hash and the current rules'), its return
   address translated; a table of another build (one row not the record's hash: `another
   build's`) or checking by other rules is not used, and a function whose current-rules hash
-  differs too is refused with `(its instructions differ)` (`test_xlate`). A word on a thread's
+  differs too is refused with `(its instructions differ)` (`test_xlate`). A function pointer in
+  the arena to the first of two statics `g_sel` whose code B changed (`ICO_XB_NAMESAKE_RULE`):
+  refused without the saving version's functions (`want_namesakes`), loaded with A's symbols and
+  hashes and named as B's first `g_sel` (the second unchanged at its number); refused when both
+  changed, when B's first holds A's second's code, when B holds one `g_sel`, and for a return
+  address inside the changed one (`test_namesake`). A word on a thread's
   stack at a page start between two named objects, where a 16-byte anonymous constant follows
   an 8-byte one that B put elsewhere: placed by its 8 bytes from the word on, found once in B,
   counted and kept for the log (old and new place, the saving build's nearest symbol, where the

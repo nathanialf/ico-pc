@@ -188,6 +188,7 @@ then take the checkpoint path:
 | Class | What fails | The line that records it |
 | --- | --- | --- |
 | Port functions a paused game thread can sit in | a different hash (or a `not_position <name> <why>` line in `not_positions.txt` when no state saves inside it) | `changed <table> <function> <hash>` |
+| Functions whose address the code or data takes (a state may hold their start: a function pointer) | a changed one the load cannot name (a repeated name whose namesakes do not all keep their code, `ICO_XB_NAMESAKE_RULE`), or one of a number gone | `changed <table> <function or function#N> <hash>` |
 | Save state blocks | a block gone, resized, or new and not `ICO_STATE_FRESH` | `block <table> <name> gone`, `block <table> <name> new` or `block <table> <name> <size>` |
 | The port's named data that the release's states hold by construction | a variable resized, or not found under its name with no `was` line for it | `resized <table> <key> <size>`, `gone <table> <key>` |
 | Read-only data of a repeated name held by construction | its contents (pointers masked) | `rodata <table> <key> <hash>` |
@@ -338,3 +339,51 @@ its key with those contents.
 v0.12.6's table records 488 objects; 124 of its 2,155 windows lie inside one
 (119 switch tables, four constant initialisers, one `.L.str`), and 123 of
 those windows reach past the object.
+
+## Function pointers
+
+A word at a function's start is a function pointer (a menu table's entry, a
+thread's act function, a callback). Whatever the function's code became,
+calling it from its start is what the game does in this build, so the load
+translates the word by the function's name; only a word inside a changed
+function (a return address: a thread would resume in the middle of other
+instructions) refuses. The name must say which function it is. A name held
+once in both builds does. Two statics of one name in two files (the Way
+Test's `group_select` in `way_tool.c` and the camera editor's in
+`camera-editor.c`) have only their number in address order, which no code
+hash confirms once one changed: the load (`ICO_XB_NAMESAKE_RULE`,
+`port/platform/state_xbuild.h`) then reads the saving version's table (its
+symbols and hashes) and takes the changed one when that version held as many
+of the name as this build, every other one keeps its code at its own number,
+and their code differs from each other's and from the changed one's (the one
+left is the changed one). A pointer in a static table is held by every state,
+so without the rule one such change sends all of that version's states to
+their checkpoint: v0.12.7-rc3 changed `group_select`, which `debugWayMenu`
+holds in v0.12.6's game data, and the frames-only gate passed it.
+
+The load's log lines: `state: the saving version's functions read from its
+legacy table <name> in <ms> ms to tell a changed function of a name another
+function shares from its namesakes: N told apart`, `state: N functions that
+differ here, of a name another function shares, are held by their start alone
+(a function pointer: it calls the new code from its start) and told apart
+from their namesakes by those namesakes' unchanged code; the first, <name>
+(number K)`; a refusal keeps `the function <name> changed` with `state: the
+changed function <name>: the state holds its start (a function pointer) in
+<where>`, and `state: a changed function of a name another function shares is
+held by its start alone, and its namesakes cannot be read to tell it apart
+(<why>): refused` when no table is packaged for the version.
+
+The gate runs the same rule (`start_verdict`, on only when the new tree's
+`state_xbuild.h` names `ICO_XB_NAMESAKE_RULE`) on every function whose
+address this build's code or data takes, by name: the same code, its name
+held once in both, or told apart by its namesakes, translated; a changed one
+not told apart, or one of a number gone, fails (`FAIL <table>'s states holding
+the start of <name> (...) take their checkpoint`) unless `code_changes.txt`
+records `changed <table> <function or function#N> <hash>`. Each that differs
+is listed with where its start is held: `held by construction in the data at
+<symbol>+0x..` (a relocation fills the word: every state holds it) or `its
+address taken by the code` (the states that stored it). The count line:
+`gate against <table>: N game and port functions whose address the code or
+data takes, by a word at their start (a function pointer): ...`. The
+release's library is not at hand, so the taking is read from this build's,
+and a function gone from this build entirely is not judged.
