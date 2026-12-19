@@ -216,6 +216,28 @@ int ico_fiber_guard_hit(uintptr_t addr)
 #endif
 }
 
+int ico_fiber_guard_slot(uintptr_t addr)
+{
+#ifdef _WIN32
+    int slot;
+    uintptr_t lo;
+
+    if (pool.base == 0 || pool.slot_bytes == 0 || addr < pool.base ||
+        addr >= pool.base + pool.bytes) {
+        return -1;
+    }
+    slot = (int)((addr - pool.base) / pool.slot_bytes);
+    lo = slot_addr(slot) + pool.stack_off;
+    if (!pool.used[slot] || addr < lo || addr >= lo + ICO_FIBER_GUARD_BAND + pool.page) {
+        return -1;
+    }
+    return slot;
+#else
+    (void)addr;
+    return -1;
+#endif
+}
+
 int ico_fiber_fault_unhandled(const void *context)
 {
 #if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))

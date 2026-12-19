@@ -133,6 +133,11 @@ void (*ui_settings_quit_handler(void))(void);
    is installed; the window host installs it so the row follows Alt+Enter and
    the window manager.  NULL removes it (headless, tests). */
 void ui_settings_set_window_mode_query(int (*fn)(void));
+/* on 1: the Window mode row cannot be stepped (it still shows the query's
+   answer): the window host sets it where the video driver has no window
+   manager and the game's window is the display (issue 253).  0, the
+   default, steps as ever. */
+void ui_settings_set_window_mode_fixed(int on);
 /* The Anti-aliasing row's list: the RdAntiAlias values (a bit each, as
    rd_aa_supported_mask) the row steps through.  Without a query the
    renderer's own answer (a build without it: Off and the supersampling

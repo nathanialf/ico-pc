@@ -545,9 +545,40 @@ int scePadPortOpen(int port, int slot, void *addr)
     return 1;
 }
 
+/* A port seen disconnected: its pad starts over in digital mode, as a
+   DualShock does when it is unplugged.  The game's walk for a pad that
+   connects (pad.c controler_stable_check) clears its "seen digital" flag and
+   switches only a digital pad to analog; a pad that reported analog at its
+   first look stayed in that walk for good and was never read (the debug
+   camera tools' second controller after its first claim had lapsed: the
+   Camera Editor's cursor never moved after Free Camera).  Logged once a
+   disconnection of a pad that was analog. */
+static void port_unplugged(int port)
+{
+    if ((unsigned int)port >= ICO_INPUT_PLAYERS) {
+        return;
+    }
+    if (s_analog[port] || s_press[port]) {
+        fprintf(stderr,
+                "input: port %d disconnected: its pad starts over in digital mode, as a "
+                "controller unplugged\n",
+                port + 1);
+    }
+    s_analog[port] = 0;
+    s_press[port] = 0;
+    memset(s_align[port], 0xFF, sizeof(s_align[port]));
+    s_rumble_high[port] = s_rumble_low[port] = 0;
+}
+
 int scePadGetState(int port, int slot)
 {
-    return connected(port, slot) ? PAD_STATE_STABLE : PAD_STATE_DISCONNECTED;
+    if (!connected(port, slot)) {
+        if (slot == 0) {
+            port_unplugged(port);
+        }
+        return PAD_STATE_DISCONNECTED;
+    }
+    return PAD_STATE_STABLE;
 }
 
 int scePadGetReqState(int port, int slot)
@@ -586,6 +617,9 @@ int scePadRead(int port, int slot, void *data)
         ico_input_record_sample_port1(ico_pad_script_tick(), connected(1, 0), NULL);
     }
     if (!connected(port, slot)) {
+        if (slot == 0) {
+            port_unplugged(port);
+        }
         if (port == 0) {
             s_asPushed.turned = 0; /* no frame handed out: nothing turned */
             s_camGiven.from = 0;

@@ -74,8 +74,8 @@ ways are covered:
   an overflow into the stack's no-access guard page left it no room to write the exception's
   record, so it ended the process at once. Each Windows fiber stack now has a one-shot guard page
   `ICO_FIBER_GUARD_BAND` (16 KB) above its bottom; the overflow trips it with room left, and the
-  vectored handler reports `EXCEPTION_STACK_OVERFLOW` or `EXCEPTION_GUARD_PAGE (a stack overflow
-  on a game thread)` (`port/platform/fiber.h`, `ico_fiber_guard_hit`; CI's `windows` job runs
+  vectored handler reports `EXCEPTION_STACK_OVERFLOW` or `EXCEPTION_GUARD_PAGE (a guard page
+  touched: at a game thread's own, its stack overflowed)` (`port/platform/fiber.h`, `ico_fiber_guard_hit`; CI's `windows` job runs
   `fiber_test guard`);
 - a fault in another library (a graphics driver, `SDL3.dll`, the system's): the vectored handler
   leaves it to that library's own handlers and writes, once per library and at most eight,
@@ -88,6 +88,53 @@ ways are covered:
   <library>+0x<offset>; put back` (at most four lines). A debugger sees a crash before the filter,
   which then never runs: `ico_pc: diagnostics: a debugger is attached to the game` at the start
   says so (`port/platform/diag_host.c` (`foreign_note`, `filter_keep`, `ico_diag_arm_vectored`)).
+
+The guard pages made a fifth way, and issue 251's end code (0x80000001,
+`STATUS_GUARD_PAGE_VIOLATION`, after 24 s from a launcher, with no `CRASH:` line). A guard page
+raises that code on whichever code touches it: the system takes the touch as stack growth only
+when the page lies in the running stack (the thread's TEB stack words, which minicoro's switch
+swaps), so a read or write of another fiber's stack at its guard page's depth raised it on the
+toucher's fiber, where `ico_fiber_guard_hit` (the running fiber's band only) did not claim it,
+`EXCEPTION_GUARD_PAGE` was not a fatal code, no frame handled it and no unhandled filter runs:
+the run ended with that code and no word. Two rules cover it now:
+
+- another fiber's guard band or page (`ico_fiber_guard_slot`: any pool slot's, the running one's
+  excepted): not an overflow. The system has taken the guard off before the handler runs, so the
+  vectored handler writes, once per slot and at most eight, `diag: game thread #<n> <name>'s
+  stack guard page touched (<reading|writing> address 0x<address>) by code at <module>+0x<offset>
+  on game thread #<m> <name> (OS thread <id>): not that stack's own overflow; the access goes on
+  as on an ordinary stack page and thread #<n>'s stack has no overflow alarm until it ends (issue 251)` and
+  returns `EXCEPTION_CONTINUE_EXECUTION`: the access completes as it did when the page was an
+  ordinary stack page. The line names the code that reached into the other stack;
+- the last vectored handler (`last_vectored_handler`, added with first = 0, so it runs after every
+  other library's vectored handler and before the frames' own): on a game thread's fiber, an
+  exception of any code (the benign three excepted) that no frame there handles
+  (`ico_fiber_fault_unhandled`) is reported as a crash (`CRASH: <name> (0x<code>) ...`). A code
+  another library's vectored handler takes, or a frame on the fiber handles, never reaches it; on
+  an OS thread of its own the unhandled filter reports it as before.
+
+What no handler in the process can see: a fast fail (`__fastfail`, the stack cookie's 0xC0000409,
+the heap's corruption stop) and `TerminateProcess` by another program. Such an end still leaves
+no `CRASH:` line; the next start's `ico_pc: the previous run ended: without a word` line and
+`exit-info.txt` say where it was.
+
+Every fatal end (a crash, an abort, the watchdog) ends the log with the same short block before
+`ico_pc: the run ended: <reason>`, so a reader that keeps only the log's last lines (a launcher's
+report cuts the log at a line count; issue 251's held ten lines) still has what ended the run and
+the start's facts:
+
+```
+ico_pc: ---- the end of this run in short (the lines above hold the detail) ----
+ico_pc: CRASH: <name> (0x<code>) at <module>+0x<offset> on game thread #<n> <name>[; <reading|writing|executing> address 0x<address>]
+ico_pc: this run: version <v>; <system>; GPU <name> (<driver>); <Graphics API>; <preset> preset, resolution <scale>, aspect <a>, framerate <f>
+ico_pc: the whole log: <path of ico-pc.log>; the report: <report-...zip in the logs folder, or none written>
+```
+
+The watchdog's end writes `ico_pc: the end: <reason>` in the `CRASH:` line's place. `this run`
+is the start's `ico_pc: summary:` line cut after its fifth field (`port/platform/diag_host.c`
+(`tail_block`); `diag_test` checks the block's order after a crash and the watchdog's line;
+`fiber_test guard` on CI's `windows` job runs the guard-page touch from another fiber, with and
+without the rule, and an unhandled exception code on a fiber).
 
 The log's stdout and stderr lines (`rd:`, `cdvd:` and the rest) wait in a 64 KB buffer on Windows,
 flushed once a frame by the main thread and by the crash report (`port/platform/host_config.c`
