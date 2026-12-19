@@ -524,3 +524,93 @@ int ico_legacy_strings(IcoLegacyRead rd, void *user, const char *name, uint64_t 
     }
     return n;
 }
+
+long ico_legacy_locals(IcoLegacyRead rd, void *user, const char *name, IcoLegacyLocals *out,
+                       char *why, size_t why_n)
+{
+    void *man = NULL, *z = NULL;
+    size_t man_n = 0, z_n = 0, txt_n = 0, cap = 0, i;
+    char *txt, *p, *end;
+    int listed = 0, bad;
+    const char *m, *me;
+
+    memset(out, 0, sizeof *out);
+    if (rd == NULL || read_file(rd, user, name, "manifest.txt", &man, &man_n, why, why_n) != 0) {
+        return -1;
+    }
+    m = (const char *)man;
+    me = m + man_n;
+    while (m < me) {
+        const char *le;
+        const char *next = line_of(m, me, &le);
+
+        listed |= le - m > 14 && memcmp(m, "file locals.z ", 14) == 0;
+        m = next;
+    }
+    free(man);
+    if (!listed) {
+        return 0;
+    }
+    if (read_file(rd, user, name, "locals.z", &z, &z_n, why, why_n) != 0) {
+        return -1;
+    }
+    txt = (char *)inflate_raw(z, z_n, &txt_n);
+    free(z);
+    if (txt == NULL) {
+        say(why, why_n, "its locals.z does not inflate");
+        return -1;
+    }
+    out->str = txt; /* every line ends in a newline, made its end below */
+    p = out->str;
+    end = p + txt_n;
+    while (p < end) {
+        char *nl = memchr(p, '\n', (size_t)(end - p)), *key;
+        unsigned long long a = 0, s = 0, h = 0;
+        unsigned o = 0;
+        int k = 0;
+
+        if (nl == NULL) {
+            break;
+        }
+        *nl = '\0';
+        if (sscanf(p, "%llx %llx %llx %u %n", &a, &s, &h, &o, &k) != 4 || k == 0 || s == 0 ||
+            a + s < a || p[k] == '\0' || strchr(p + k, ' ') != NULL) {
+            break;
+        }
+        key = p + k;
+        if (out->n == cap) {
+            IcoLegacyLocal *g;
+
+            cap = cap ? cap * 2 : 256;
+            g = (IcoLegacyLocal *)realloc(out->row, cap * sizeof *g);
+            if (g == NULL) {
+                break;
+            }
+            out->row = g;
+        }
+        out->row[out->n].off = a;
+        out->row[out->n].size = s;
+        out->row[out->n].hash = h;
+        out->row[out->n].ordinal = o;
+        out->row[out->n].key = key;
+        out->n++;
+        p = nl + 1;
+    }
+    bad = p < end || out->n == 0;
+    for (i = 1; !bad && i < out->n; i++) {
+        bad = out->row[i - 1].off + out->row[i - 1].size > out->row[i].off; /* out of order */
+    }
+    if (bad) {
+        ico_legacy_locals_free(out);
+        say(why, why_n, "its locals.z is damaged");
+        return -1;
+    }
+    return (long)out->n;
+}
+
+void ico_legacy_locals_free(IcoLegacyLocals *l)
+{
+    free(l->row);
+    free(l->str);
+    memset(l, 0, sizeof *l);
+}

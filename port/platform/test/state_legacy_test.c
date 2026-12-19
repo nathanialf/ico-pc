@@ -412,6 +412,45 @@ int main(int argc, char **argv)
                                  why, sizeof why) == 0,
               "v0.12.1-android: no strings lines");
     }
+    /* the compiler-private objects (the load's object rule): v0.12.6's table records its
+       488 .rodata..L objects, pac_MakePacket's two switch tables among them (the window at
+       0x408048 its first's); v0.12.5's, built before them, none: it still loads (above) */
+    {
+        IcoLegacyLocals l;
+        char why[200];
+        long n = ico_legacy_locals(dir_read, &d, "v0.12.6-android", &l, why, sizeof why);
+        size_t i, pac = 0, ordered = 1;
+
+        for (i = 0; n > 0 && i < l.n; i++) {
+            if (strcmp(l.row[i].key, "Packet.c:.rodata..Lswitch.table.pac_MakePacket") == 0) {
+                pac +=
+                    (l.row[i].off == 0x408048u && l.row[i].size == 24u && l.row[i].ordinal == 0u) ||
+                    (l.row[i].off == 0x408060u && l.row[i].size == 24u && l.row[i].ordinal == 1u);
+            }
+            if (i > 0) {
+                ordered &= l.row[i - 1].off + l.row[i - 1].size <= l.row[i].off;
+            }
+        }
+        CHECK(n == 488 && pac == 2 && ordered,
+              "v0.12.6-android: 488 compiler-private objects in address order, pac_MakePacket's "
+              "two at 0x408048 and 0x408060 (%ld, %zu: %s)",
+              n, pac, n < 0 ? why : "");
+        ico_legacy_locals_free(&l);
+        CHECK(ico_legacy_locals(dir_read, &d, "v0.12.5-android", &l, why, sizeof why) == 0 &&
+                  l.n == 0,
+              "v0.12.5-android: no locals.z (a table built before them)");
+    }
+    {
+        /* a locals.z cut short: refused, named */
+        Dir cut = d;
+        IcoLegacyLocals l;
+        char why[200];
+
+        cut.cut = "v0.12.6-android/locals.z";
+        CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.6-android", &l, why, sizeof why) == -1 &&
+                  strstr(why, "locals.z") != NULL && l.n == 0,
+              "a locals.z cut short: refused (%s)", why);
+    }
     /* no table: another platform's, an unknown commit, no index */
     CHECK(ico_legacy_find(dir_read, &d, "windows-x64", "v0.11.7-68-gaeb00e6100", found,
                           sizeof found) == 0,

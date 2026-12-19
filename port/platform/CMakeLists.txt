@@ -215,7 +215,9 @@ endif()
 # statics of one name in two files) into a build where each moved; a text
 # twice or missing there, a code word no unit holds (its listed line), a
 # window longer than the record's pool, version 2 records, a GNU ld map's
-# output sections
+# output sections; a word inside a compiler-private switch table found by the
+# object alone (ICO_XB_LOCAL_RULE: by its key and ordinal or its bytes,
+# refused changed, gone or twice)
 # state_frames: a paused fiber's frames from its saved bytes (state_frames.c):
 # hand-made arm64 functions laid out as a bird thread's chain unwound to
 # minicoro's start (a tail call that leaves no frame, two functions of one
@@ -341,7 +343,9 @@ endif()
 # every function its symbol file cuts hashed, the format 3 records' tables
 # (their code hashes alone) too; the index's
 # lookup (a release, an rc, another platform, an unknown commit, no index), a
-# missing and a cut file; the source tree's folder, no game
+# missing and a cut file; the merged strings lines and the compiler-private
+# objects (locals.z: v0.12.6's 488, none in an older table, a cut one
+# refused); the source tree's folder, no game
 add_executable(state_legacy_test test/state_legacy_test.c)
 target_include_directories(state_legacy_test PRIVATE "${ICO_COMPAT_DIR}")
 target_compile_options(state_legacy_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

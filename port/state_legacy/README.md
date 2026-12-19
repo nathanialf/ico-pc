@@ -46,9 +46,11 @@ named `.rodata` symbol's and each pool piece's address, size and contents hash,
 which the package gate compares. A table built with the release's link map
 (`build --map`) also has `strings <offset> <size>` lines in its manifest (the
 release's merged strings, `<internal>:(.rodata.str1.1)`, from the image's
-start), which the load uses for the literal rule below, and `rohold.z`: the
+start), which the load uses for the literal rule below, `rohold.z`: the
 read-only windows the release's states hold by construction (below), which
-the package gate judges. `check` enforces all of this.
+the package gate judges, and (from v0.12.7's rule on) `locals.z`: the
+release's compiler-private read-only objects, which the load and the gate
+use for the object rule below. `check` enforces all of this.
 
 `index.txt` lists the tables. Each line gives the platform, the kind, the
 folder and the commit text that the version's states carry.
@@ -275,13 +277,64 @@ so.
 **The read-only windows held by construction.** `build --map` records the
 windows the release's save would make for every read-only address a state
 holds by construction: one the code of a paused frame or the game's own code
-makes (an ADRP and its ADD, or an ADR), but one made only into registers a
-call clobbers before the next call (AAPCS64's x0 to x18, never stored or
-passed), the targets of the relative lookup tables those make, and the
-read-only addresses of the data they reach. The gate runs the load's own
-window rules on each against this build (the window once, the identical
-twins, the merged constant's piece, the literal rule when this tree's
-`state_xbuild.h` defines `ICO_XB_LITERAL_RULE`, and the bytes from the word
-on found once) and fails on every one the load would refuse, naming the text
-or the bytes, the function that makes it and the `window` line that records
-it.
+makes (an ADRP and its ADD, or an ADR), the targets of the relative lookup
+tables those make, and the read-only addresses of the data they reach. An
+address the code makes is left out when no state can hold it
+(`dead_at_make`): from the making word on, straight-line (an unconditional
+branch inside the function followed), it is never stored, kept in x19 to
+x30, put in a SIMD register or left in x0 to x7, and lies only in x8 to x18
+at the next call or return. Anything else is held: a conditional or
+indirect branch, a branch out of the function, an instruction the tool does
+not know, more than 64 words. The tool reads each instruction exactly
+(CCMP, CCMN, RMIF and SETF write no register, PRFM loads none, an atomic
+stores its Rs, EXTR reads Rm, BFM keeps the rest of Rd); a misread can only
+hold a value, never release one.
+
+The gate runs the load's own window rules on each against this build (the
+object rule below when the table has `locals.z` and this tree's
+`state_xbuild.h` defines `ICO_XB_LOCAL_RULE`, else the window once, the
+identical twins, the merged constant's piece, the literal rule when this
+tree's `state_xbuild.h` defines `ICO_XB_LITERAL_RULE`, and the bytes from
+the word on found once) and fails on every one the load would refuse,
+naming the text or the bytes, the function that makes it and the `window`
+line that records it.
+
+## Compiler-private objects and the object rule
+
+The compiler puts switch tables (`.Lswitch.table.<function>`), relative
+lookup tables (`.Lreltable.<function>`) and constant initialisers
+(`.L__const.<function>.<variable>`) into read-only data with no symbol;
+only the link map names them, as `.rodata..L*` input sections. A word into
+one was named by its window, and a window grows into the neighbours when
+the object's first bytes occur elsewhere, so padding or a new neighbour
+loses it while the object is byte for byte the same. v0.12.7's package
+first failed on exactly that: GsBase.c's two new relative tables (68
+bytes, 4 past a multiple of 8) ahead of `Packet.c`'s 2-byte arrays put 4
+bytes of alignment padding before v0.12.6's
+`.Lswitch.table.pac_MakePacket.61` (24 bytes whose first bytes read as the
+text `"D"`), and its window (2 bytes of `pacStripORightGood`, then `"D"`)
+was gone.
+
+A table built with `build --map` has `locals.z`: every such object of the
+release (its offset from the image start, size, XXH3-64 of its bytes, its
+ordinal among the objects of its key in address order and its key
+`<file>:<section name without its counter>`, for example
+`Packet.c:.rodata..Lswitch.table.pac_MakePacket`; one text line each, raw
+deflate). The release's symbol file never named them, so the release's
+states hold windows for them; the load (`state_xbuild.h`
+`ICO_XB_LOCAL_RULE`) judges a window word inside one by the object alone:
+the object of its key and ordinal in this build with its size and bytes,
+else the one object of its key with its size and bytes. The word goes to
+the same offset in it. The object gone or changed, or two of its key with
+its bytes: refused, and the window is not tried. The window's bounds are
+kept as the release's save recorded them (a state of that release holds
+exactly those bytes); the rule decides by the object, never by the window.
+From v0.12.7 the symbol file names these objects (`tools/android_syms_lines.py
+relro`'s `r` lines), and a save names a word inside one, or inside a
+`.data.rel.ro` one, as data by its ordinal and its contents even when its
+name is held once; a later build that numbers it otherwise finds the one of
+its key with those contents.
+
+v0.12.6's table records 488 objects; 124 of its 2,155 windows lie inside one
+(119 switch tables, four constant initialisers, one `.L.str`), and 123 of
+those windows reach past the object.

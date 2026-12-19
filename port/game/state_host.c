@@ -2816,6 +2816,7 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
 /* the saving build's merged strings from its legacy table (at the file's
    end) */
 static void xb_old_strings(const char *commit, IcoXbNow *now);
+static void xb_old_locals(const char *commit, IcoXbNow *now);
 
 static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v)
 {
@@ -2954,6 +2955,7 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
         }
         if (c.n[SEC_SYMS] >= 20 && sy[4] == 3 && sy[16] == ICO_CODE_A64) {
             xb_old_strings(commit, &now);
+            xb_old_locals(commit, &now);
         }
         k = xb_check_fibers(path, c.p[SEC_SYMS], (size_t)c.n[SEC_SYMS], &now, v);
         xb_log_extra(v);
@@ -4224,15 +4226,16 @@ static void perform_load(int slot)
                 slot, sv, tv, xv.units, xv.data, xv.points, xv.n_span, xv.n_point, xv.soft_left,
                 xv.left, (unsigned long long)xv.first_left, xv.twins, xv.forward, xv.page_resolved,
                 xv.page_placed, xv.places);
-        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0 || xv.literals > 0) {
+        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0 || xv.literals > 0 || xv.locals > 0) {
             fprintf(stderr,
                     "state: slot %d: %u pointers into merged constants found again by their "
                     "whole constant; %u variables grown at their end since it was saved, their "
                     "old bytes where they were (%s); %u variables found by the name the symbol "
                     "file's was lines give them here; %u texts found again by their whole "
-                    "literal (the saving build's merged strings)\n",
+                    "literal (the saving build's merged strings); %u words found by the "
+                    "compiler-private object that held them (a switch or lookup table)\n",
                     slot, xv.pieces, xv.grown, xv.grown > 0 ? xv.grown_txt : "none", xv.data_was,
-                    xv.literals);
+                    xv.literals, xv.locals);
         }
         log_fresh_blocks(slot, &xv);
     }
@@ -5097,4 +5100,43 @@ static void xb_old_strings(const char *commit, IcoXbNow *now)
     now->old_str_lo = s_str_lo;
     now->old_str_hi = s_str_hi;
     now->n_old_str = n;
+}
+
+/* IcoXbNow.old_local: the compiler-private read-only objects of the build
+   that saved a state of `commit`, by its version's legacy table
+   (state_legacy.h ico_legacy_locals; the xb lock held: kept in these
+   statics for the table last read).  A version with no table or a table
+   without them keeps the window rule alone, said once per table in a row */
+static void xb_old_locals(const char *commit, IcoXbNow *now)
+{
+    static IcoLegacyLocals s_loc;
+    static char s_name[64]; /* the table s_loc is of ("" none) */
+    static char s_said[64];
+    char name[64], why[200];
+    long n;
+
+    if (strcmp(commit, ICO_BUILD_COMMIT) == 0 ||
+        ico_legacy_find(legacy_read, NULL, ico_state_platform_tag(), commit, name, sizeof name) !=
+            1) {
+        return;
+    }
+    if (strcmp(s_name, name) != 0) {
+        ico_legacy_locals_free(&s_loc);
+        s_name[0] = '\0';
+        why[0] = '\0';
+        n = ico_legacy_locals(legacy_read, NULL, name, &s_loc, why, sizeof why);
+        if (n <= 0) {
+            if (strcmp(s_said, name) != 0) {
+                snprintf(s_said, sizeof s_said, "%s", name);
+                fprintf(stderr,
+                        "state: the legacy table %s gives no compiler-private objects (%s): its "
+                        "version's switch and lookup tables are found by their windows alone\n",
+                        name, n < 0 ? why : "a table built before they were recorded");
+            }
+            return;
+        }
+        snprintf(s_name, sizeof s_name, "%s", name);
+    }
+    now->old_local = s_loc.row;
+    now->n_old_local = s_loc.n;
 }

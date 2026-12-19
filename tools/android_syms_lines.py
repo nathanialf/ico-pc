@@ -7,11 +7,18 @@ for the save states' symbol table (port/platform/state_syms.h).
       input section of .data.rel.ro in lld's link map that holds no symbol:
       the compiler's private objects (switch lookup tables
       .Lswitch.table.<function>, aggregate initialisers .L__const.<function>.<var>,
-      compound literals), which nm cannot name.  The name is the section's
-      without ".data.rel.ro." and its trailing ".<number>" (a counter of the
-      object file that moves when the file changes), the file the object's
-      (its archive member's) without ".o"; two of one name in one file are
-      told apart by their order and their contents (state_xbuild.h).
+      compound literals), which nm cannot name; and one ("<address> <size> r
+      <name> <file>") for every such .rodata..L* input section of .rodata
+      (switch tables of values .rodata..Lswitch.table.<function>, relative
+      lookup tables .rodata..Lreltable.<function>, constant initialisers).
+      The name is the section's without ".data.rel.ro." (a .rodata one keeps
+      its whole section name, so a switch table of pointers and one of
+      values of one function keep their names apart) and without its
+      trailing ".<number>" (a counter of the object file that moves when the
+      file changes), the file the object's (its archive member's) without
+      ".o"; two of one name in one file are told apart by their order and
+      their contents, a compiler-private one always by its contents
+      (state_xbuild.h).
 
   android_syms_lines.py check SYMS
       Exit 1, naming them, when two data symbols of one name ("<file>:<name>"
@@ -92,7 +99,14 @@ import struct
 import sys
 
 
-def relro_lines(path):
+def private_objects(path):
+    """[(address, size, name, file, nm type)] of the compiler's private objects in lld's link
+    map: every input section of .data.rel.ro (type d, named without ".data.rel.ro."), and every
+    .rodata..L* input section of .rodata (type r, named by the whole section name: switch tables
+    .rodata..Lswitch.table.<fn>, relative lookup tables .rodata..Lreltable.<fn>, constant
+    initialisers .rodata..L__const.<fn>.<var>), that holds no symbol, in the map's order; the name
+    without its trailing ".<number>", the file the object's (its archive member's) without its .o
+    ending"""
     it = iter(open(path, encoding="utf-8", errors="replace"))
     hdr = next(it, "")
     if " In " not in hdr or "Symbol" not in hdr:
@@ -101,8 +115,8 @@ def relro_lines(path):
     out, cur, res = "", None, []
 
     def flush():
-        if cur is not None and not cur[4] and cur[1] > 0 and out.startswith(".data.rel.ro"):
-            res.append(cur[:4])
+        if cur is not None and not cur[5] and cur[1] > 0:
+            res.append(tuple(cur[:5]))
 
     for line in it:
         t = line.split()
@@ -111,7 +125,7 @@ def relro_lines(path):
         pos = line.find(t[4], line.find(t[3]) + len(t[3]))
         if pos >= symc:
             if cur is not None and not t[4].startswith("$"):
-                cur[4] = True  # a symbol (not an ARM mapping symbol) names it
+                cur[5] = True  # a symbol (not an ARM mapping symbol) names it
             continue
         flush()
         cur = None
@@ -122,13 +136,24 @@ def relro_lines(path):
                 b = re.search(r"\(([^()]*)\)$", obj)
                 obj = b.group(1) if b else re.split(r"[/\\]", obj)[-1]
                 obj = re.sub(r"\.o(bj)?$", "", obj)
-                stem = re.sub(r"\.\d+$", "", re.sub(r"^\.data\.rel\.ro\.", "", sec))
-                cur = [int(t[0], 16), int(t[2], 16), stem, obj, False]
+                if out.startswith(".data.rel.ro"):
+                    stem, kind = re.sub(r"^\.data\.rel\.ro\.", "", sec), "d"
+                elif out == ".rodata" and sec.startswith(".rodata..L"):
+                    # its section's whole name: a .data.rel.ro object of the same stem (a switch
+                    # table of pointers beside one of values) keeps its name held once
+                    stem, kind = sec, "r"
+                else:
+                    continue
+                cur = [int(t[0], 16), int(t[2], 16), re.sub(r"\.\d+$", "", stem), obj, kind, False]
         else:
             out = t[4]
     flush()
-    for a, s, stem, obj in res:
-        print("%016x %016x d %s %s" % (a, s, stem, obj))
+    return res
+
+
+def relro_lines(path):
+    for a, s, stem, obj, kind in private_objects(path):
+        print("%016x %016x %s %s %s" % (a, s, kind, stem, obj))
 
 
 def check(path):
