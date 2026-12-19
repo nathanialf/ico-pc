@@ -74,13 +74,41 @@ extern "C" {
 enum { START_SOUND_HEAL = 0, START_SOUND_AMBIENCE = 1 };
 
 #define START_SOUND_DEFAULT START_SOUND_HEAL
+
 /* the key's word: START_SOUND_HEAL or _AMBIENCE (any case), the default
    for NULL or "", -1 for another word (the caller logs it and uses the
    default) */
-int start_sound_parse(const char *word);
+static inline int start_sound_parse(const char *word)
+{
+    static const char *const words[2] = {"heal", "ambience"};
+
+    if (word == NULL || word[0] == '\0') {
+        return START_SOUND_DEFAULT;
+    }
+    for (int s = 0; s < 2; s++) {
+        const char *a = word, *b = words[s];
+
+        for (; *a != '\0' && *b != '\0'; a++, b++) {
+            const char ca = *a >= 'A' && *a <= 'Z' ? (char)(*a - 'A' + 'a') : *a;
+
+            if (ca != *b) {
+                break;
+            }
+        }
+        if (*a == '\0' && *b == '\0') {
+            return s;
+        }
+    }
+    return -1;
+}
+
 /* "heal" or "ambience" (the key's word), and the name the log and the row
    give ("Heal", "Ambience") */
-const char *start_sound_word(int sound);
+static inline const char *start_sound_word(int sound)
+{
+    return sound == START_SOUND_AMBIENCE ? "ambience" : "heal";
+}
+
 const char *start_sound_name(int sound);
 
 /* the level at full Master and Music volume: a quarter of full scale */
