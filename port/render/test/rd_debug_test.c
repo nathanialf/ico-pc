@@ -18,7 +18,9 @@
  *     bug list), the first row in the cursor colour;
  *   - the option list: CIRCLE on "Debug Mode" and the next frame holds the
  *     points of "DEBUG MODE", its help line and the 13 option lines as
- *     debug_Mode formats them from the retail values;
+ *     debug_Mode formats them from the retail values (the European page's
+ *     last four switches, the grey "------ other discs ------" line and
+ *     DebugZoom added after them, then the page's first rows);
  *   - the font window: debug_PrintFontWindow then debug_FlushFont draws the
  *     line with debug_window_flag set and nothing without;
  *   - the option file ([dev] debug_option): TRIANGLE on the option page
@@ -30,6 +32,20 @@
  *     the menu opened through that opener (as Options > Extras > Game
  *     variants > Debug menu does) is up on each of the next three ticks with
  *     no pad, its title and bug list drawn, and nothing drew while closed;
+ *   - the rows on every disc: the European family's 27; the USA disc's and
+ *     the August 2001 preview's own 26 (Tsuresari Time Zero after Collision
+ *     Test, no Hint Start); the June 2001 demo's own 25, a separator line the
+ *     cursor skips and Tsuresari Time Zero added from the other discs; Up
+ *     from the first row then Circle runs Tsuresari Time Zero on each;
+ *   - Debug Mode's switches on every disc (debug_ModeRowInfo): each disc's
+ *     own names, in its order, with its ranges (SnapSize 0 to 3 on the 2001
+ *     builds, the demo's Scissoring 0 to 2 and DebugZoom), then on all but
+ *     the demo the separator and DebugZoom; on the page Right changes the
+ *     first switch, Up from the first row reaches the last, Down skips the
+ *     separator; TRIANGLE writes the disc's own names only, in order, which
+ *     read back set the values; a file in the Japanese order on a disc with
+ *     another list sets nothing; a value outside its switch's range is set
+ *     to the nearer end;
  *   - nothing reached the decoder as an undecoded register.
  * Then on a Vulkan device (exit 77 without one): a printed glyph changes
  * SCENE where its points fall, and debug_SnapShot writes a PNG under
@@ -45,6 +61,7 @@
 #include "vk/rhi_vk.h"
 #include "GifHost.h"
 #include <sifdev.h>
+#include "../../core/region.h" /* ico_region_select */
 
 static int failures;
 
@@ -67,6 +84,9 @@ void debug_FlushFont(void);
 void debug_Menu(void);
 void debug_Menu_off(void);
 void debug_MenuOpen(void);
+int debug_MenuRowCount(void);
+const char *debug_MenuRowLabel(int row);
+int debug_ModeRowInfo(int row, const char **name, int *min, int *max, int *own);
 extern int debug_one_hit_only, debug_ignore_dodge, debug_enemy_battle_type,
     debug_ignore_demo_camera, debug_hand_camera, debugBackGroundDisableFlag,
     debug_chain_cycle_speed, debug_chain_slow_speed;
@@ -226,6 +246,7 @@ int ico_host_pref_dir(char *out, size_t size)
 UNUSED_FN(ACTGame_SetActors_Debug)
 UNUSED_FN(CameraSetMode)
 UNUSED_FN(ClipCollision)
+UNUSED_FN(ClipWallDebug)
 UNUSED_FN(CopyVector)
 UNUSED_FN(DebugDisp1Collision)
 UNUSED_FN(DebugDispBox)
@@ -244,7 +265,6 @@ UNUSED_FN(MotionViewer)
 UNUSED_FN(SgGetSlotStatus)
 UNUSED_FN(_ACTDebugPrint)
 UNUSED_FN(_AddVector)
-UNUSED_FN(backStageDebugTimeZero)
 UNUSED_FN(backStageProcessInStage)
 UNUSED_FN(brainCheckView)
 UNUSED_FN(brainGetLevel)
@@ -291,6 +311,23 @@ UNUSED_FN(staffRollStart)
 UNUSED_FN(stgmgrForceSwitch)
 UNUSED_FN(stgmgrForceSwitchWithFade)
 UNUSED_FN(tex_ListTool)
+
+/* Tsuresari Time Zero's call (backStage.c): counted */
+static int s_timeZero;
+
+void backStageDebugTimeZero(void)
+{
+    s_timeZero++;
+}
+
+/* GsBase.c: Stage Setting's rows, for the Debug menu's log line */
+int gsb_StageSettingRowCount(int *added)
+{
+    if (added != NULL) {
+        *added = 0;
+    }
+    return 11;
+}
 
 /* called by debug_VariableInit */
 void ChangeFieldCollisionDebugMode(int on)
@@ -558,23 +595,35 @@ static void checkMenu(void)
     debug_Menu();
     p = endFrame();
     {
-        /* debugOption[70..75], [0..6] (debug.c) and their values after
-           debug_VariableInit, systemStatus {1, 2}: "%c%s : %s(%d)" or
-           "%c%s : %d", '>' on the cursor's (0) */
+        /* the European disc's rows 72..77 (its own 72..75, the separator
+           line, DebugZoom added from the June 2001 demo) and 0..6 (debug.c,
+           debug_ModeRow) with their values after debug_VariableInit,
+           systemStatus {1, 2}: "%c%s : %s(%d)" or "%c%s : %d", '>' on the
+           cursor's (0), the separator " %s" in grey */
         static const struct {
             const char *name, *val;
             int n;
-        } opt[13] = {{" LWSKYOMI LOOKONLY  ", "Off", 0},         {" ONE HIT ONLY       ", "Off", 0},
-                     {" IGNORE DODGE       ", "Off", 0},         {" GAME CLEAR COUNT   ", NULL, 0},
-                     {" GIRL PAD CONTROL   ", "Off", 0},         {" NO BREAST HANG     ", "Off", 0},
-                     {" FrameStep          ", "Double", 2},      {" NTSC/PAL           ", "PAL", 1},
-                     {" IgnoreDemoCamera   ", "Off", 0},         {" DebugFrameStep     ", NULL, 15},
-                     {" DebugFont          ", "Through-Low", 0}, {" DebugFont2         ", "Off", 0},
+        } opt[13] = {{" IGNORE DODGE       ", "Off", 0},
+                     {" GAME CLEAR COUNT   ", NULL, 0},
+                     {" GIRL PAD CONTROL   ", "Off", 0},
+                     {" NO BREAST HANG     ", "Off", 0},
+                     {NULL, NULL, 0},
+                     {" DebugZoom          ", NULL, 100},
+                     {" FrameStep          ", "Double", 2},
+                     {" NTSC/PAL           ", "PAL", 1},
+                     {" IgnoreDemoCamera   ", "Off", 0},
+                     {" DebugFrameStep     ", NULL, 15},
+                     {" DebugFont          ", "Through-Low", 0},
+                     {" DebugFont2         ", "Off", 0},
                      {" DebugFont3         ", "Off", 0}};
+
+        int grey = 0;
 
         want = strPts("DEBUG MODE") + strPts("Push '\202' to save debug options.");
         for (int i = 0; i < 13; i++) {
-            if (opt[i].val != NULL) {
+            if (opt[i].name == NULL) {
+                snprintf(buf, sizeof(buf), " %s", "------ other discs ------");
+            } else if (opt[i].val != NULL) {
                 snprintf(buf, sizeof(buf), "%c%s : %s(%d)", i == 6 ? '>' : ' ', opt[i].name,
                          opt[i].val, opt[i].n);
             } else {
@@ -583,7 +632,414 @@ static void checkMenu(void)
             want += strPts(buf);
         }
         CHECK(p->n == want, "option page: %d points, %d for its strings", p->n, want);
+        for (int i = 0; i < p->n; i++) {
+            if (p->p[i].rgba[0] == 0x80 && p->p[i].rgba[1] == 0x80 && p->p[i].rgba[2] == 0x80 &&
+                p->p[i].rgba[3] == 0x70) {
+                grey++;
+            }
+        }
+        CHECK(grey == strGlyphPts(" ------ other discs ------"),
+              "option page: %d grey points, %d for the separator line", grey,
+              strGlyphPts(" ------ other discs ------"));
     }
+}
+
+/* one Debug menu tick with these pad bits */
+static void menuTick(int rep, int flags)
+{
+    pad[0].rep = rep;
+    pad[0].flags = flags;
+    pad[0].now = 0;
+    debug_Menu();
+    endFrame();
+    pad[0].rep = pad[0].flags = 0;
+}
+
+/* The Debug menu's rows on every disc (debug_MenuRowCount, debug_MenuRowLabel,
+   debug.c's end): the European family's 27; the USA disc's and the August
+   2001 preview's own 26 (Collision Test then Tsuresari Time Zero, no Hint
+   Start); the June 2001 demo's own 25, a separator line and Tsuresari Time
+   Zero added from the other discs.  On each disc Up from the first row and
+   Circle runs Tsuresari Time Zero (once, and the menu closes as its row
+   says); on the demo Up from it skips the separator to Collision Test and
+   Down from there back onto it. */
+static void checkMenuRows(void)
+{
+    static const char *const shared[25] = {
+        "Debug Mode",  "Free Camera",   "Stage Select",    "Target Object",  "Stage Setting",
+        "Way Test",    "Camera Editor", "Motion Viewer",   "Effect Tool",    "TextureList",
+        "Snap Shot",   "Memory Card",   "STAFF ROLL TEST", "ADPCM TEST",     "SE TEST",
+        "REVERB TEST", "Game Over",     "Ending Demo",     "BackStage Test", "LoadINFO",
+        "Chara Info",  "Pad2 Control",  "DispBox",         "DispBall",       "Collision Test"};
+
+    static const struct {
+        const char *slug;
+        int n;
+        const char *tail[2];
+    } disc[7] = {{"pal", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"jpn", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"kor", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"cn", 27, {"Hint Start", "Tsuresari Time Zero"}},
+                 {"ntsc", 26, {"Tsuresari Time Zero", NULL}},
+                 {"aug6", 26, {"Tsuresari Time Zero", NULL}},
+                 {"jun26", 27, {"------ other discs ------", "Tsuresari Time Zero"}}};
+
+    const int dev = s_dev;
+
+    s_dev = 1;
+    for (int d = 0; d < 7; d++) {
+        const char *slug = disc[d].slug;
+        ico_region_select(slug);
+        CHECK(debug_MenuRowCount() == disc[d].n, "debug menu %s: %d rows, %d expected", slug,
+              debug_MenuRowCount(), disc[d].n);
+        for (int i = 0; i < disc[d].n; i++) {
+            const char *want = i < 25 ? shared[i] : disc[d].tail[i - 25];
+            const char *got = debug_MenuRowLabel(i);
+            CHECK(got != NULL && want != NULL && strcmp(got, want) == 0,
+                  "debug menu %s: row %d \"%s\", \"%s\"", slug, i, got ? got : "(null)",
+                  want ? want : "(null)");
+        }
+        CHECK(debug_MenuRowLabel(disc[d].n) == NULL && debug_MenuRowLabel(-1) == NULL,
+              "debug menu %s: no row past the list", slug);
+        /* Up from the first row, Circle: Tsuresari Time Zero runs and closes it */
+        debug_Menu_off();
+        debug_MenuOpen();
+        s_timeZero = 0;
+        menuTick(0x1000, 0);
+        menuTick(0, 0x20);
+        menuTick(0, 0);
+        CHECK(
+            s_timeZero == 1 && debugBackGroundDisableFlag == 0,
+            "debug menu %s: the last row ran Tsuresari Time Zero %d times and closed the menu (%d)",
+            slug, s_timeZero, debugBackGroundDisableFlag);
+        if (strcmp(slug, "jun26") == 0) {
+            /* Up from Tsuresari Time Zero skips the separator; Down comes back */
+            debug_MenuOpen();
+            s_timeZero = 0;
+            menuTick(0x1000, 0);
+            menuTick(0x1000, 0);
+            menuTick(0x4000, 0);
+            menuTick(0, 0x20);
+            menuTick(0, 0);
+            CHECK(s_timeZero == 1,
+                  "debug menu jun26: Up, Up, Down, Circle ran Tsuresari Time Zero %d times",
+                  s_timeZero);
+        }
+        debug_Menu_off();
+        debugBackGroundDisableFlag = 0;
+    }
+    ico_region_select("pal");
+    s_dev = dev;
+}
+
+/* The Japanese build's 76 Debug Mode switches in its order, as its program's
+   option table names them; the other discs' own lists are made from it by
+   the rows they lack (below) */
+static const char *const kModeJpn[76] = {
+    " FrameStep          ", " NTSC/PAL           ", " IgnoreDemoCamera   ", " DebugFrameStep     ",
+    " DebugFont          ", " DebugFont2         ", " DebugFont3         ", " Printf             ",
+    " MemPartition       ", " WireString         ", " KIND ROUTINE OLD   ", " DebugBar           ",
+    " DebugBarProfileType", " DebugBarStartItem  ", " DebugBarScale      ", " DebugMemoryBar     ",
+    " ADPCM PLAY         ", " SE SLOT DISP       ", " WallCheck          ", " WallHitColDisp     ",
+    " FieldCollision     ", " CollisionRayDisp   ", " CollisionOldProc   ", " Skelton            ",
+    " ClothInfo          ", " HairTightLevel     ", " HairGravityLevel   ", " HairBendAngle      ",
+    " HairCollision      ", " FaceWInterpRatio   ", " CharaTarget        ", " MotionActNode      ",
+    " MotionInterporate  ", " MotionDebugWin     ", " MotionDebugTgt     ", " MotionSlopeInterp  ",
+    " Fly Limit Info     ", " BrainBar           ", " BrainOnOff         ", " GBrainInfo         ",
+    " WayTool            ", " SnapShotNum        ", " SnapSize           ", " SnapForm           ",
+    " Jimaku Test        ", " Camera             ", " RippleRoughness    ", " Bounding           ",
+    " Specular           ", " LightVolume        ", " ShadowOff          ", " Scissoring         ",
+    " FullScreenEffect   ", " DispClusterModel   ", " DispNormalModel    ", " DispLwsModel       ",
+    " DispParticle       ", " DispMesh           ", " DISPLAY BRIGHTNESS ", " STICK INPUT        ",
+    " STICK SIMULATE     ", " DEBUG SUB THREAD   ", " NEW QUEEN BATTLE   ", " CHAIN CYCLE SPEED  ",
+    " CHAIN SLOW  SPEED  ", " DISP ENEMY STATE   ", " ENEMY BATTLE TYPE  ", " ENEMY FLY WITH GIRL",
+    " DISP ESCORT BALL   ", " GIRL DETOUR        ", " LWSKYOMI LOOKONLY  ", " ONE HIT ONLY       ",
+    " IGNORE DODGE       ", " GAME CLEAR COUNT   ", " GIRL PAD CONTROL   ", " NO BREAST HANG     "};
+
+#define MODE_ZOOM " DebugZoom          "
+#define MODE_SEPARATOR "------ other discs ------"
+
+/* a disc's own Debug Mode list, as its program's table has it: the
+   Japanese list without the rows named in gone, the European disc's
+   SnapShotView for SnapShotNum, the June 2001 demo's DebugZoom after
+   Jimaku Test; returns the count */
+static int modeOwnList(const char *slug, const char **out)
+{
+    static const char *const ntscGone[] = {" HairTightLevel     ", " HairGravityLevel   ",
+                                           " HairBendAngle      ", " HairCollision      ",
+                                           " GAME CLEAR COUNT   ", " GIRL PAD CONTROL   ",
+                                           " NO BREAST HANG     ", NULL};
+    static const char *const aug6Gone[] = {" ONE HIT ONLY       ", " IGNORE DODGE       ", NULL};
+    static const char *const jun26Gone[] = {" IgnoreDemoCamera   ",
+                                            " DebugFont3         ",
+                                            " CollisionOldProc   ",
+                                            " Fly Limit Info     ",
+                                            " GIRL DETOUR        ",
+                                            " LWSKYOMI LOOKONLY  ",
+                                            NULL};
+    const int is2001 =
+        strcmp(slug, "ntsc") == 0 || strcmp(slug, "aug6") == 0 || strcmp(slug, "jun26") == 0;
+    const int isLate = strcmp(slug, "aug6") == 0 || strcmp(slug, "jun26") == 0;
+    const int isJun = strcmp(slug, "jun26") == 0;
+    int n = 0;
+
+    for (int i = 0; i < 76; i++) {
+        const char *name = kModeJpn[i];
+        int gone = 0;
+
+        for (int k = 0; is2001 && ntscGone[k] != NULL; k++) {
+            gone |= strcmp(name, ntscGone[k]) == 0;
+        }
+        for (int k = 0; isLate && aug6Gone[k] != NULL; k++) {
+            gone |= strcmp(name, aug6Gone[k]) == 0;
+        }
+        for (int k = 0; isJun && jun26Gone[k] != NULL; k++) {
+            gone |= strcmp(name, jun26Gone[k]) == 0;
+        }
+        if (gone) {
+            continue;
+        }
+        if (strcmp(slug, "pal") == 0 && strcmp(name, " SnapShotNum        ") == 0) {
+            name = " SnapShotView       ";
+        }
+        out[n++] = name;
+        if (isJun && strcmp(name, " Jimaku Test        ") == 0) {
+            out[n++] = MODE_ZOOM;
+        }
+    }
+    return n;
+}
+
+/* the option file as a disc's own build writes it: "#name" and the value,
+   value(i) for row i */
+static void writeModeFile(const char *const *names, int n, int (*value)(int))
+{
+    char path[1100];
+    FILE *f;
+
+    CHECK(ico_host0_path("host0:thisIsYourDebugOption", path, sizeof(path), 0) == 0, "path");
+    f = fopen(path, "wb");
+    CHECK(f != NULL, "%s not written", path);
+    if (f != NULL) {
+        for (int i = 0; i < n; i++) {
+            fprintf(f, "#%s\n%d\n", names[i], value(i));
+        }
+        fclose(f);
+    }
+}
+
+static const char *const *s_valueNames;
+
+/* DebugFrameStep 7, SnapSize 5 (past the 2001 builds' 3), FrameStep 1,
+   every other switch its range's low end or 0 */
+static int modeFileValue(int i)
+{
+    const char *name = s_valueNames[i];
+
+    if (strcmp(name, " DebugFrameStep     ") == 0) {
+        return 7;
+    }
+    if (strcmp(name, " SnapSize           ") == 0) {
+        return 5;
+    }
+    if (strcmp(name, " FrameStep          ") == 0) {
+        return 1;
+    }
+    if (strcmp(name, MODE_ZOOM) == 0) {
+        return 150;
+    }
+    if (strcmp(name, " SnapShotView       ") == 0) {
+        return 20;
+    }
+    if (strcmp(name, " DebugBarScale      ") == 0) {
+        return -9;
+    }
+    if (strcmp(name, " CHAIN CYCLE SPEED  ") == 0 || strcmp(name, " CHAIN SLOW  SPEED  ") == 0) {
+        return 1;
+    }
+    return 0;
+}
+
+extern int debug_frame, debug_disp_escort_ball, debug_no_breast_hang, debug_lwskyomi_lookonly;
+
+/* The Debug Mode page on every disc (debug.c, debug_ModeRow):
+   - its rows: the disc's own switches in its program's order (76 on the
+     European family, the USA disc's 69, the August 2001 preview's 67, the
+     June 2001 demo's 62 with DebugZoom), then on the six discs without
+     DebugZoom a separator line and DebugZoom; SnapSize's range (0 to 6
+     Japanese, 0 to 4 European, 0 to 3 on the 2001 builds), Scissoring's
+     (0 to 2 on the June demo, else 0 to 3), SnapShotView's 20 to 500;
+   - the page: Up from the first switch goes to the last row, Up again skips
+     the separator, Down skips it back; Right changes the switch the cursor
+     is on;
+   - the option file: TRIANGLE writes this disc's own switches only, in its
+     order, and debug_option 1 reads them back (DebugZoom only where it is
+     the disc's own); a file in the Japanese order (as v0.12.6 wrote on the
+     USA disc and the 2001 builds) sets no switch; a file in this disc's
+     order with SnapSize 5 sets it to the end of this disc's range (3 on the
+     2001 builds, 4 European). */
+static void checkModeRows(void)
+{
+    static const char *const slugs[7] = {"pal", "jpn", "kor", "cn", "ntsc", "aug6", "jun26"};
+    char path[1100];
+    const int dev = s_dev;
+
+    CHECK(ico_host0_path("host0:thisIsYourDebugOption", path, sizeof(path), 0) == 0, "path");
+    for (int d = 0; d < 7; d++) {
+        const char *slug = slugs[d];
+        const char *own[80];
+        const int n = modeOwnList(slug, own);
+        const int isJun = strcmp(slug, "jun26") == 0;
+        const int is2001 = isJun || strcmp(slug, "ntsc") == 0 || strcmp(slug, "aug6") == 0;
+        const int rows = isJun ? n : n + 2;
+        int got = -1, min, max, retailFrame;
+        const char *name;
+
+        ico_region_select(slug);
+        s_dev = 1;
+        s_option = 0;
+        debug_VariableInit();
+        retailFrame = debug_frame;
+
+        /* the rows */
+        CHECK(n == (isJun                       ? 62
+                    : strcmp(slug, "aug6") == 0 ? 67
+                    : strcmp(slug, "ntsc") == 0 ? 69
+                                                : 76),
+              "debug mode %s: %d own switches", slug, n);
+        for (int i = 0; i < rows; i++) {
+            const int k = debug_ModeRowInfo(i, &name, &min, &max, &got);
+            const char *want = i < n ? own[i] : i == n ? MODE_SEPARATOR : MODE_ZOOM;
+
+            CHECK(k == (i == n && !isJun ? 0 : 1) && name != NULL && strcmp(name, want) == 0,
+                  "debug mode %s: row %d \"%s\" (%d), \"%s\"", slug, i, name ? name : "(null)", k,
+                  want);
+            if (strcmp(want, " SnapSize           ") == 0) {
+                const int top = is2001 ? 3 : strcmp(slug, "pal") == 0 ? 4 : 6;
+                CHECK(min == 0 && max == top, "debug mode %s: SnapSize %d to %d, 0 to %d", slug,
+                      min, max, top);
+            }
+            if (strcmp(want, " Scissoring         ") == 0) {
+                CHECK(min == 0 && max == (isJun ? 2 : 3), "debug mode %s: Scissoring %d to %d",
+                      slug, min, max);
+            }
+            if (strcmp(want, " SnapShotView       ") == 0) {
+                CHECK(min == 20 && max == 500, "debug mode %s: SnapShotView %d to %d", slug, min,
+                      max);
+            }
+            if (strcmp(want, MODE_ZOOM) == 0) {
+                CHECK(min == 50 && max == 300, "debug mode %s: DebugZoom %d to %d", slug, min, max);
+            }
+        }
+        CHECK(got == n, "debug mode %s: %d own switches reported, %d", slug, got, n);
+        CHECK(debug_ModeRowInfo(rows, &name, &min, &max, NULL) == -1 &&
+                  debug_ModeRowInfo(-1, &name, &min, &max, NULL) == -1,
+              "debug mode %s: no row past the list", slug);
+
+        /* the page: Circle on Debug Mode, Up to the last row and Right */
+        debug_Menu_off();
+        debug_MenuOpen();
+        menuTick(0, 0x20);
+        menuTick(0x1000, 0);
+        menuTick(0x2000, 0);
+        if (isJun) {
+            CHECK(debug_disp_escort_ball == 1, "debug mode jun26: Up, Right: DISP ESCORT BALL %d",
+                  debug_disp_escort_ball);
+        } else {
+            CHECK(debug_zoom_per == 101, "debug mode %s: Up, Right: DebugZoom %d", slug,
+                  debug_zoom_per);
+            /* Up skips the separator to the last own switch */
+            menuTick(0x1000, 0);
+            menuTick(0x2000, 0);
+            if (strcmp(slug, "ntsc") == 0) {
+                CHECK(debug_ignore_dodge == 1, "debug mode ntsc: IGNORE DODGE %d",
+                      debug_ignore_dodge);
+            } else if (strcmp(slug, "aug6") == 0) {
+                CHECK(debug_lwskyomi_lookonly == 0, "debug mode aug6: LWSKYOMI LOOKONLY %d",
+                      debug_lwskyomi_lookonly);
+            } else {
+                CHECK(debug_no_breast_hang == 1, "debug mode %s: NO BREAST HANG %d", slug,
+                      debug_no_breast_hang);
+            }
+            /* Down skips it back to DebugZoom */
+            menuTick(0x4000, 0);
+            menuTick(0x2000, 0);
+            CHECK(debug_zoom_per == 102, "debug mode %s: Down, Right: DebugZoom %d", slug,
+                  debug_zoom_per);
+        }
+
+        /* the file: TRIANGLE writes this disc's own switches */
+        debug_frame = 7;
+        debug_zoom_per = 222;
+        menuTick(0, 0x10);
+        menuTick(0, 0x40);
+        debug_Menu_off();
+        debugBackGroundDisableFlag = 0;
+        {
+            FILE *f = fopen(path, "rb");
+            char line[128];
+            int names = 0, frame = -1;
+
+            CHECK(f != NULL, "debug mode %s: %s not written", slug, path);
+            while (f != NULL && fgets(line, sizeof(line), f) != NULL) {
+                if (line[0] != '#') {
+                    continue;
+                }
+                line[strcspn(line, "\n")] = 0;
+                CHECK(names < n && strcmp(&line[1], own[names]) == 0,
+                      "debug mode %s: file switch %d \"%s\", \"%s\"", slug, names, &line[1],
+                      names < n ? own[names] : "(past the list)");
+                if (strcmp(&line[1], " DebugFrameStep     ") == 0 &&
+                    fgets(line, sizeof(line), f) != NULL) {
+                    frame = atoi(line);
+                }
+                names++;
+            }
+            if (f != NULL) {
+                fclose(f);
+            }
+            CHECK(names == n && frame == 7,
+                  "debug mode %s: the file holds %d switches (%d), "
+                  "DebugFrameStep %d",
+                  slug, names, n, frame);
+        }
+        /* debug_option 1 reads it back */
+        debug_frame = 0;
+        s_option = 1;
+        debug_VariableInit();
+        CHECK(debug_frame == 7 && debug_zoom_per == (isJun ? 222 : 100),
+              "debug mode %s: read back DebugFrameStep %d, DebugZoom %d", slug, debug_frame,
+              debug_zoom_per);
+
+        /* the Japanese order on a disc without it: no switch set */
+        if (n != 76) {
+            s_valueNames = kModeJpn;
+            writeModeFile(kModeJpn, n, modeFileValue);
+            debug_VariableInit();
+            CHECK(debug_frame == retailFrame,
+                  "debug mode %s: a file in the Japanese order set DebugFrameStep %d (%d)", slug,
+                  debug_frame, retailFrame);
+        }
+        /* this disc's order, SnapSize 5: set to the range's end */
+        s_valueNames = own;
+        writeModeFile(own, n, modeFileValue);
+        debug_VariableInit();
+        CHECK(debug_frame == 7, "debug mode %s: own-order file DebugFrameStep %d", slug,
+              debug_frame);
+        CHECK(debug_snapshot_size == (is2001                     ? 3
+                                      : strcmp(slug, "pal") == 0 ? 4
+                                                                 : 5),
+              "debug mode %s: SnapSize 5 read as %d", slug, debug_snapshot_size);
+        s_option = 0;
+        remove(path);
+    }
+    ico_region_select("pal");
+    systemStatus[0] = 1;
+    systemStatus[1] = 2;
+    s_dev = 0;
+    s_option = 0;
+    debug_VariableInit();
+    s_dev = dev;
 }
 
 /* the game variants' way in: the bind and the menu opened through it */
@@ -875,6 +1331,8 @@ int main(int argc, char **argv)
     checkFontWindow();
     checkOptionFile(root);
     checkMenuOpen();
+    checkMenuRows();
+    checkModeRows();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded register writes", gif_HostUndecodedTotal());
     rd_shutdown();
     if (failures) {

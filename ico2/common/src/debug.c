@@ -588,8 +588,9 @@ static const DbgOpt debugOption_pal[76] = {
 
 /* The two discs page through different SnapShot rows (the Japanese disc names
    seven sizes and counts snapshots up from 0); every other row is the same. */
-/* the USA disc's and the August 2001 preview's option list is the Japanese build's less
-   seven rows; their SnapSize takes the Japanese names (snapshot as the Japanese disc's) */
+/* PC port: the USA disc and the two 2001 builds list their own switches, out
+   of the Japanese build's records in their own order (debug_ModeRow, the
+   file's end) */
 #define debugOption PAL_JPNKORNTSCAUG6JUN26CN(debugOption_pal, debugOption_jpn)
 
 /* the font window's line count */
@@ -1009,22 +1010,36 @@ inline int debug_TryToGetStartStage(void)
     return n;
 }
 
+/* PC port: the Debug Mode page's rows on each disc (the file's end) */
+static int debug_ModeRowCount(int *own);
+static int debug_ModeRow(const DbgOpt *tab, int row, DbgOpt *o);
+static const char *debug_ModeValueName(const DbgOpt *o);
+static int debug_ModeFileRead(const DbgOpt *tab, int fd);
+
 static void debug_SaveDebugOptionFile(void)
 {
     char buf[256];
     int i;
     int fd;
+    int own;
+    DbgOpt o;
     debug_StdPrintfDummy("==== Save Debug Option ======================================\n");
     fd = debugSceOpen("thisIsYourDebugOption", 0x602) < 0;
     if (fd) {
         debug_StdPrintfDummy("debug_SaveDebugOptionFile: host file open error.\n");
     } else {
-        for (i = 0; i < PAL_NTSC_AUG6JUN26(76, 69, 67); i++) {
-            sprintf(buf, "#%s\n", debugOption[i].name);
+        /* PC port: this disc's own switches in its own order, as its build
+           wrote them (debug_ModeRow, the file's end); the switches added
+           from the other discs after the separator are not saved */
+        debug_ModeRowCount(&own);
+        for (i = 0; i < own; i++) {
+            debug_ModeRow(debugOption, i, &o);
+            sprintf(buf, "#%s\n", o.name);
             sceWrite(fd, buf, strlen(buf));
-            sprintf(buf, "%d\n", *debugOption[i].val);
+            sprintf(buf, "%d\n", *o.val);
             sceWrite(fd, buf, strlen(buf));
         }
+        fprintf(stderr, "debug: Debug Mode switches saved: %d, this disc's own\n", own);
         debugSceClose(fd);
         debug_StdPrintfDummy("Save Debug Option file.\n");
     }
@@ -1034,14 +1049,8 @@ static void debug_SaveDebugOptionFile(void)
 
 static int debug_GetDebugOption(void)
 {
-    char buf[256];
     int fd;
-    int size;
-    int i;
-    int n;
     int cnt;
-    const DbgOpt *o;
-    const DbgOpt *p;
 
     debug_StdPrintfDummy("==== Try to read Debug Option file. =========================\n");
     fd = debugSceOpen("thisIsYourDebugOption", 1);
@@ -1049,51 +1058,17 @@ static int debug_GetDebugOption(void)
         debug_StdPrintfDummy("debug_GetDebugOption:No Debug Option file. Setting to default.\n");
         fd = -1;
     } else {
-        cnt = 0;
-        size = sceLseek(fd, 0, 2);
-        sceLseek(fd, 0, 0);
-        /* clang-format off */
-        n = 0; i = 0;
-        p = o = debugOption; do {
-            /* clang-format on */
-            sceRead(fd, &buf[n], 1);
-            if (buf[n++] == '\n') {
-                switch (buf[0]) {
-                default:
-                    if (buf[0] != '\n') {
-                        /* clang-format off */
-                        *o->val = atoi(buf); o++; p++; cnt++;
-                        /* clang-format on */
-                    } else {
-                        debug_StdPrintfDummy(
-                            "\033[36mInvalid line appeard.\n    Use default one.\033[m\n");
-                        cnt = -1;
-                        goto done;
-                    }
-                    break;
-                case '#':
-                    buf[strlen(buf) - 1] = 0;
-                    if (strcmp(o->name, &buf[1]) != 0) {
-                        debug_StdPrintfDummy(
-                            "\033[36mInvalid name appeard.(%s!=%s)\n    Use default one.\033[m\n",
-                            p->name, &buf[1]);
-                        cnt = -1;
-                        goto done;
-                    }
-                }
-                n = 0;
-            }
-        } while (++i < size);
-    done:
+        /* PC port: the file is checked whole against this disc's own
+           switches before any is set (debug_ModeFileRead, the file's end):
+           the game set each value as it read it and gave up at the first
+           wrong name, keeping those set before it */
+        cnt = debug_ModeFileRead(debugOption, fd);
         debugSceClose(fd);
-        if (cnt != PAL_NTSC_AUG6JUN26(76, 69, 67)) {
+        if (cnt < 0) {
             fd = -1;
             debug_StdPrintfDummy("debug_GetDebugOption:Found Debug Option file, But illegal.\n");
         } else {
             debug_StdPrintfDummy("Found Debug Option file.\n");
-            for (i = 0; i < PAL_NTSC_AUG6JUN26(76, 69, 67); i++) {
-                debug_StdPrintfDummy("%s => %d\n", debugOption[i].name, *debugOption[i].val);
-            }
         }
     }
     debug_StdPrintfDummy("=============================================================\n");
@@ -2051,7 +2026,8 @@ static void debug_brainBar(void)
             col = &c1;
         }
         gif_Line(&a.x, &b.x, 0xFFFFFFFFU, 0xFFFFFFFFU, col, 1);
-        if (brain->tgt[i].gobj->kind == PAL_NTSC_AUG6JUN26(0x3D, 0x3C, 59)) {
+        /* PC port: the June 2001 demo draws no marks */
+        if (!ICO_JUN26 && brain->tgt[i].gobj->kind == PAL_NTSC_AUG6JUN26(0x3D, 0x3C, 59)) {
             /* a.z is never written: the copy reads it uninitialised */
             c.x = a.x;
             c.y = a.y;
@@ -2354,7 +2330,11 @@ inline void debug_SetBar(char *name, unsigned int col, char *file, int line)
 {
     DebugBar *p = &debugBars[debugBarCount];
     if (debug_profile_type == 0 && debugBarCount != 0x400) {
-        sprintf(p->name, "%8s", name);
+        if (ICO_JUN26) {
+            sprintf(p->name, "%s", name); /* PC port: the demo's labels are not padded */
+        } else {
+            sprintf(p->name, "%8s", name);
+        }
         p->count = 0; /* no EE timer 0 on the host */
         p->col.r = col >> 24;
         p->col.g = col >> 16;
@@ -2372,7 +2352,11 @@ inline void debug_SetBar2(char *name, unsigned int col, char *file, int line)
 {
     DebugBar *p = &debugBars[debugBarCount];
     if (debug_profile_type != 0 && debugBarCount != 0x400) {
-        sprintf(p->name, "%8s", name);
+        if (ICO_JUN26) {
+            sprintf(p->name, "%s", name); /* PC port: the demo's labels are not padded */
+        } else {
+            sprintf(p->name, "%8s", name);
+        }
         p->count = 0; /* no EE timer 0 on the host */
         p->col.r = col >> 24;
         p->col.g = col >> 16;
@@ -2864,51 +2848,66 @@ static const unsigned int blinkColor[] = {0xFFFFFF00, 0xC0C0C000}; /* derived na
 /* clang-format off */
 static int debug_Mode(void)
 {
-    int i, end, j;
+    int i, end, j, n;
     int ret = 0;
+    DbgOpt o;
 
     modeBlink++;
 
     debug_PrintfDummy(10, 50, 0xFFFFFF00u, "DEBUG MODE");
     debug_PrintfDummy(138, 50, 0x00FFFF00u, "Push '\202' to save debug options.");
 
-    i = (modeSelect + PAL_NTSC_AUG6JUN26(70, 63, 61)) % PAL_NTSC_AUG6JUN26(76, 69, 67);
-    end = (modeSelect + PAL_NTSC_AUG6JUN26(83, 76, 74)) % PAL_NTSC_AUG6JUN26(76, 69, 67);
+    /* PC port: the rows are this disc's own switches in its own order, then
+       a separator line and the switches added from the other discs
+       (debug_ModeRow, the file's end); the window is the game's, the six
+       rows above the cursor's and the six below */
+    n = debug_ModeRowCount(0);
+    i = (modeSelect + n - 6) % n;
+    end = (modeSelect + 7) % n;
     j = 1;
     while (i != end) {
-        if (debugOption[i].strs != 0) {
-            debug_PrintfDummy(18, j * 8 + 50, modeSelect == i ? (((modeBlink >> 3) & 1) ? blinkColor[0] : debugOption[i].col) : debugOption[i].col, "%c%s : %s(%d)", modeSelect == i ? 62 : 32, debugOption[i].name, debugOption[i].strs[*debugOption[i].val - debugOption[i].min], *debugOption[i].val);
+        if (debug_ModeRow(debugOption, i, &o) == 0) {
+            debug_PrintfDummy(18, j * 8 + 50, 0x80808000u, " %s", o.name);
+        } else if (o.strs != 0) {
+            debug_PrintfDummy(18, j * 8 + 50, modeSelect == i ? (((modeBlink >> 3) & 1) ? blinkColor[0] : o.col) : o.col, "%c%s : %s(%d)", modeSelect == i ? 62 : 32, o.name, debug_ModeValueName(&o), *o.val);
         } else {
-            debug_PrintfDummy(18, j * 8 + 50, modeSelect == i ? (((modeBlink >> 3) & 1) ? blinkColor[0] : debugOption[i].col) : debugOption[i].col, "%c%s : %d", modeSelect == i ? 62 : 32, debugOption[i].name, *debugOption[i].val);
+            debug_PrintfDummy(18, j * 8 + 50, modeSelect == i ? (((modeBlink >> 3) & 1) ? blinkColor[0] : o.col) : o.col, "%c%s : %d", modeSelect == i ? 62 : 32, o.name, *o.val);
         }
-        if (++i == PAL_NTSC_AUG6JUN26(76, 69, 67)) i = 0;
+        if (++i == n) i = 0;
         j++;
     }
 
+    /* the separator is never the first or the last row: a step onto it
+       takes one more */
     if (pad[0].rep & 0x4000) {
-        if (++modeSelect >= PAL_NTSC_AUG6JUN26(76, 69, 67)) modeSelect = 0;
+        if (++modeSelect >= n) modeSelect = 0;
+        if (debug_ModeRow(debugOption, modeSelect, &o) == 0) modeSelect++;
     }
     if (pad[0].rep & 0x1000) {
-        if (--modeSelect < 0) modeSelect = PAL_NTSC_AUG6JUN26(75, 68, 66);
+        if (--modeSelect < 0) modeSelect = n - 1;
+        if (debug_ModeRow(debugOption, modeSelect, &o) == 0) modeSelect--;
     }
+    debug_ModeRow(debugOption, modeSelect, &o);
     if (pad[0].rep & 0x2000) {
-        if (++*debugOption[modeSelect].val > debugOption[modeSelect].max)
-            *debugOption[modeSelect].val = debugOption[modeSelect].min;
-        if (debugOption[modeSelect].func != 0)
-            debugOption[modeSelect].func(*debugOption[modeSelect].val);
+        if (++*o.val > o.max)
+            *o.val = o.min;
+        if (o.func != 0)
+            o.func(*o.val);
     }
     if (pad[0].rep & 0x8000) {
-        if (--*debugOption[modeSelect].val < debugOption[modeSelect].min)
-            *debugOption[modeSelect].val = debugOption[modeSelect].max;
-        if (debugOption[modeSelect].func != 0)
-            debugOption[modeSelect].func(*debugOption[modeSelect].val);
+        if (--*o.val < o.min)
+            *o.val = o.max;
+        if (o.func != 0)
+            o.func(*o.val);
     }
     if (pad[0].flags & 0x20) {
-        for (i = 0; i < PAL_NTSC_AUG6JUN26(76, 69, 67); i++) {
-            if (debugOption[i].min == 0 && debugOption[i].max == 1)
-                debug_StdPrintfDummy("debug%s => %s\n", debugOption[i].name, modeValueName[*debugOption[i].val]);
+        for (i = 0; i < n; i++) {
+            if (debug_ModeRow(debugOption, i, &o) == 0)
+                continue;
+            if (o.min == 0 && o.max == 1)
+                debug_StdPrintfDummy("debug%s => %s\n", o.name, modeValueName[*o.val]);
             else
-                debug_StdPrintfDummy("debug%s => %d\n", debugOption[i].name, *debugOption[i].val);
+                debug_StdPrintfDummy("debug%s => %d\n", o.name, *o.val);
         }
         ret = 1;
     }
@@ -3119,10 +3118,14 @@ static int debug_SelectStageMain(int ret, int stage)
                 seEnvForceClose = on;
                 enable_game_pause = on;
                 kanbanInit(0);
-                gflagOn(PAL_NTSC_AUG6JUN26(394, 361, 360));
-                scpBoyControlReadDisable = 0;
+                /* PC port: the June 2001 demo's flags are 343 and 339 and its
+                   Stage Select leaves scpBoyControlReadDisable alone */
+                gflagOn(PAL_NTSC_AUG6_JUN26(394, 361, 360, 343));
+                if (!ICO_JUN26) {
+                    scpBoyControlReadDisable = 0;
+                }
                 stgmgrForceSwitch(stage);
-                gflagOff(PAL_NTSC_AUG6JUN26(388, 355, 354));
+                gflagOff(PAL_NTSC_AUG6_JUN26(388, 355, 354, 339));
                 ACTGame_SetActors_Debug(stage, on);
             }
         }
@@ -3170,7 +3173,7 @@ void ico_host_skip_entry_walk(void)
 int debug_SelectStage(void)
 {
     return debug_SelectStageMain(PAL_JPNKORNTSCCN_AUG6JUN26(debug_SelectCsvWindowWithLine("stage select", 10, 80, 11, stageData,
-                                                               404, 0x20, 0, 106, &stageSelectNo), debug_SelectCsvWindowWithLine("stage select", 10, 80, 11, stageData, 404, 0x20, 0, 104, &stageSelectNo), debug_SelectCsvWindowWithLine("stage select", 10, 80, 11, stageData, sizeof(StgPre), 0x20, 0, 104, &stageSelectNo)),
+                                                               404, 0x20, 0, 106, &stageSelectNo), debug_SelectCsvWindowWithLine("stage select", 10, 80, 11, stageData, 404, 0x20, 0, 104, &stageSelectNo), debug_SelectCsvWindowWithLine("stage select", 10, 80, 11, stageData, sizeof(StgPre), 0x20, 0, ICO_JUN26 ? 103 : 104, &stageSelectNo)),
                                  stageSelectNo);
 }
 
@@ -3660,7 +3663,7 @@ int debug_MemoryCard(void)
 
 inline int debug_STAFFROLLTest(void)
 {
-    staffRollStart(1.0f, 0x80);
+    staffRollStart(1.0f, ICO_JUN26 ? 255 : 0x80); /* PC port: 255 on the June 2001 demo */
     return 1;
 }
 
@@ -3681,7 +3684,7 @@ int debug_SETest(int reset)
         seHandle = -1;
     }
     r = debug_SelectCsvWindowWithLineColor("SE LIST", 0xA, 0x3C, 0xA, seDef, 0x3C, 0,
-                                               0, PAL_NTSC_AUG6JUN26(0x592, 0x56D, 1389), &seSelect, debug_SETest_color);
+                                               0, PAL_NTSC_AUG6_JUN26(0x592, 0x56D, 1389, 1337), &seSelect, debug_SETest_color);
     if (r > 0) {
         seHandle = soundSeDefPlay(seSelect, 0, (float *)(GOBJ_SUB(boyGObj)->nodeMtx + 0x30), 1);
         return 0;
@@ -3758,7 +3761,7 @@ inline int debug_AdpcmTest(int first)
     if (first != 0) {
         adpcmHandle = -1;
     }
-    r = debug_SelectCsvWindow("ADPCM LIST", 10, PAL_NTSC(0x3C, 60), 10, adpcmFile, PAL_NTSC(0x40, 64), 0, 0, PAL_NTSCAUG6JUN26(0x69, 96), &adpcmSelect);
+    r = debug_SelectCsvWindow("ADPCM LIST", 10, PAL_NTSC(0x3C, 60), 10, adpcmFile, PAL_NTSC(0x40, 64), 0, 0, PAL_NTSC_AUG6_JUN26(0x69, 96, 96, 90), &adpcmSelect);
     if (r > 0) {
         if (adpcmSelect != 0) {
             scpAdpcmPlayRequestFunc(adpcmSelect, 0, 1, 1, 1);
@@ -3812,12 +3815,13 @@ inline int debugCdvdLoadInfoSegDisp(void)
     if (loadInfoPage != 0) {
         strcpy(title, "CD LOAD INFO STAGE");
     }
-    r = debug_SelectCsvWindowVal(title, 80, 70, 10, 26, &loadInfoSelect,
+    r = debug_SelectCsvWindowVal(title, 80, 70, 10, ICO_JUN26 ? 25 : 26, /* PC port: the demo's 25 */
+                                 &loadInfoSelect,
                                  (int (*)(int, int))debugCdvdLoadInfoSegDispFunc, loadInfoPage);
     if (pad[0].flags & 0x10) {
         int i;
         int *p = (int *)((char *)loadInfoSeg + loadInfoPage * 0xD0);
-        for (i = 25; i >= 0; i--) {
+        for (i = ICO_JUN26 ? 24 : 25; i >= 0; i--) {
             p[1] = p[0];
             p += 2;
         }
@@ -3871,7 +3875,12 @@ static inline int debug_ListActGobj_ntscaug6jun26(DbgGobjEnt *list) /* derived n
         case 1:
         case 2:
         case 4:
+        case 45:
         case 46:
+            /* PC port: kind 45 on the June 2001 demo, 46 on the other two */
+            if (kind >= 45 && kind != (ICO_JUN26 ? 45 : 46)) {
+                break;
+            }
             list[n].name = objKindData[kind].name;
             list[n].obj = g;
             n++;
@@ -4170,7 +4179,12 @@ static int debug_CollisionTest(int reset)
         _AddVector(collisionRay.pt[1], collisionRay.pt[1], &mv);
         break;
     }
-    ClipCollision(&collisionRay);
+    /* PC port: the June 2001 demo tests the wall only, with the debug clip */
+    if (ICO_JUN26) {
+        ClipWallDebug(&collisionRay);
+    } else {
+        ClipCollision(&collisionRay);
+    }
     if (collisionRay.wall.elem != 0) {
         wall.o = collisionRay.wall.o;
         wall.elem = collisionRay.wall.elem;
@@ -4188,7 +4202,7 @@ static int debug_CollisionTest(int reset)
         debug_PrintfDummy(80, 190, 0xFFFFFF00u, "ATTR: %x",
                           GetWallAttribute(&collisionRay));
     }
-    if (collisionRay.floor.elem != 0) {
+    if (!ICO_JUN26 && collisionRay.floor.elem != 0) {
         gif_StartPacketPri(11);
         gif_SetZWrite(0);
         gif_SetZTest(0);
@@ -4270,7 +4284,7 @@ static int menuArg = 0; /* derived name */
 static inline void debug_MenuBlink(void) /* derived name */
 {
     if (menuBlink >> 4) {
-        debug_PrintfDummy(220, 60, 0x80C0FF80u, "DISC VER.%s %s", PAL_JPNCN_KOR_NTSC_AUG6JUN26("Jan 17 2002", "Nov  2 2001", "Jan  9 2002", "Aug 20 2001", "Aug  7 2001"), PAL_JPN_KOR_NTSC_AUG6JUN26_CN("15:37:26", "17:26:01", "19:03:40", "22:01:44", "15:03:20", "19:35:51"));
+        debug_PrintfDummy(220, 60, 0x80C0FF80u, "DISC VER.%s %s", ICO_JUN26 ? "Jun 26 2001" : PAL_JPNCN_KOR_NTSC_AUG6JUN26("Jan 17 2002", "Nov  2 2001", "Jan  9 2002", "Aug 20 2001", "Aug  7 2001"), ICO_JUN26 ? "20:01:21" : PAL_JPN_KOR_NTSC_AUG6JUN26_CN("15:37:26", "17:26:01", "19:03:40", "22:01:44", "15:03:20", "19:35:51"));
     }
     menuBlink++;
     if (menuBlink >= 0x41) {
@@ -4278,26 +4292,36 @@ static inline void debug_MenuBlink(void) /* derived name */
     }
 }
 
+/* PC port: the June 2001 demo's own bug list (the file's end) */
+static const char *debug_MenuHelpJun26(int i);
+
 static inline void debug_MenuHelp(void) /* derived name */
 {
     int x;
     int y;
     int i;
+    const char *line;
 
     debug_PrintfDummy(220, 70, 0xFFFFFF80u, "FIXED BUG ID LIST");
     x = 0xF0;
     y = 0x50;
     i = 0;
-    while (debugMenuHelp[i] != 0) {
-        debug_PrintfDummy(x, y, 0x80808080u, "%s", debugMenuHelp[i]);
+    while ((line = ICO_JUN26 ? debug_MenuHelpJun26(i) : debugMenuHelp[i]) != 0) { /* PC port: the demo's */
+        debug_PrintfDummy(x, y, 0x80808080u, "%s", line);
         y += 10;
-        if (y >= 301) {
+        if (y >= (ICO_JUN26 ? 201 : 301)) {
             y = 0x50;
             x += 200;
         }
         i++;
     }
 }
+
+/* PC port: the Debug menu's rows on the 2001 discs and the open's log line
+   (the file's end) */
+static int debug_MenuWindow2001(int *psel);
+static const DbgMenuItem *debug_MenuItem(int row);
+static void debug_MenuRowsLog(void);
 
 void debug_Menu(void)
 {
@@ -4311,14 +4335,22 @@ void debug_Menu(void)
                 debugBackGroundDisableFlag = 1;
                 menuState = 1;
                 menuSelect = 0;
+                debug_MenuRowsLog(); /* PC port: the rows this disc shows */
                 return;
             }
         }
     }
     state = menuState;
     if (state == 1) {
-        r = debug_SelectCsvWindow("DEBUG MENU", 0xA, 0x32, 0xB, debugMenu, 0xC, 0, 1, PAL_NTSC_AUG6JUN26(0x1B, 0x1A, 26),
-                                  &menuSelect);
+        /* PC port: the 2001 discs' own rows (the one table here is the
+           European disc's), then the rows added from the other discs
+           (debug_MenuWindow2001, the file's end) */
+        if (ICO_NTSCAUG6JUN26) {
+            r = debug_MenuWindow2001(&menuSelect);
+        } else {
+            r = debug_SelectCsvWindow("DEBUG MENU", 0xA, 0x32, 0xB, debugMenu, 0xC, 0, 1, 0x1B,
+                                      &menuSelect);
+        }
         switch (r) {
         case 0:
             break;
@@ -4334,7 +4366,7 @@ void debug_Menu(void)
         debug_MenuHelp();
         debug_MenuBlink();
     } else if (state == 2) {
-        fn = debugMenu[menuSelect].fn;
+        fn = debug_MenuItem(menuSelect)->fn; /* PC port: debugMenu[menuSelect] on the European disc */
         if (fn == 0) {
             menuState = 0;
             debugBackGroundDisableFlag = 0;
@@ -4344,7 +4376,7 @@ void debug_Menu(void)
             if (r == -1) {
                 menuState = 1;
             } else if (r != 0) {
-                if (debugMenu[menuSelect].stay == 0) {
+                if (debug_MenuItem(menuSelect)->stay == 0) {
                     menuState = 1;
                 } else {
                     menuState = 0;
@@ -4369,6 +4401,7 @@ void debug_MenuOpen(void)
         debugBackGroundDisableFlag = 1;
         menuState = 1;
         menuSelect = 0;
+        debug_MenuRowsLog();
     }
 }
 
@@ -4582,3 +4615,426 @@ int debug_hair_bend_angle = 0; /* derived name */
 int debug_hair_collision = 0; /* derived name */
 
 int debug_no_breast_hang = 0; /* derived name */
+
+/* PC port: the Debug menu on the 2001 discs (the USA disc, the August 2001
+   preview, the June 2001 demo).  debugMenu above is the European disc's 27
+   rows; each 2001 build had its own table (upstream's debug.c: 26 rows on
+   the USA disc and the preview, Debug Mode to Collision Test then Tsuresari
+   Time Zero; 25 on the demo, Debug Mode to Collision Test).  Those discs
+   show their own rows first in that order, then a separator line the
+   cursor skips, then the rows added from the other discs, each one whose
+   code and data work on that disc (docs/OPTIONS.md "Debug menu"):
+   - the June 2001 demo: Tsuresari Time Zero (backStageDebugTimeZero clears
+     kidnapTime, which the demo's own backStageProcessMain_jun26 counts down).
+   - not added anywhere: Hint Start, whose IsTopHint finds the hint objects
+     of the final builds (kind 61 with a HintInfo record); the 2001 builds
+     make no such object (CreateKyomiGObj's 2001 arms) and their kind 61 is
+     another object.
+   The debug menu runs only in developer mode (main.c), so the added rows
+   are there whenever it is open.  No state of its own: the cursor is
+   debug_Menu's menuSelect, the labels are built on the stack each tick. */
+
+/* the rows every disc shares: debugMenu[0 .. 24], Debug Mode to Collision
+   Test */
+#define DEBUG_MENU_SHARED 25
+/* debugMenu's Tsuresari Time Zero row */
+#define DEBUG_MENU_TSURESARI 26
+/* the line between a disc's own rows and the added ones */
+#define DEBUG_MENU_SEPARATOR "------ other discs ------"
+
+/* rows this disc's own table had after the shared 25 (the USA disc and the
+   preview: Tsuresari Time Zero) */
+static int debug_MenuOwnTail2001(void)
+{
+    return ICO_JUN26 ? 0 : 1;
+}
+
+/* rows added from the other discs (the demo: Tsuresari Time Zero) */
+static int debug_MenuAdded2001(void)
+{
+    return ICO_JUN26 ? 1 : 0;
+}
+
+/* a row of the 2001 list as a debugMenu index, -1 for the separator */
+static int debug_MenuIndex2001(int row)
+{
+    const int own = DEBUG_MENU_SHARED + debug_MenuOwnTail2001();
+
+    if (row < DEBUG_MENU_SHARED) {
+        return row;
+    }
+    if (row < own) {
+        return DEBUG_MENU_TSURESARI;
+    }
+    if (row == own) {
+        return -1;
+    }
+    return DEBUG_MENU_TSURESARI;
+}
+
+/* the rows the Debug menu lists on this disc */
+int debug_MenuRowCount(void)
+{
+    if (!ICO_NTSCAUG6JUN26) {
+        return 0x1B;
+    }
+    return DEBUG_MENU_SHARED + debug_MenuOwnTail2001() +
+           (debug_MenuAdded2001() > 0 ? 1 + debug_MenuAdded2001() : 0);
+}
+
+/* row's label on this disc: the separator's line, NULL past the last row */
+const char *debug_MenuRowLabel(int row)
+{
+    int i;
+
+    if (row < 0 || row >= debug_MenuRowCount()) {
+        return NULL;
+    }
+    if (!ICO_NTSCAUG6JUN26) {
+        return debugMenu[row].label;
+    }
+    i = debug_MenuIndex2001(row);
+    return i < 0 ? DEBUG_MENU_SEPARATOR : debugMenu[i].label;
+}
+
+/* the entry row runs (never the separator: the window keeps the cursor off
+   it) */
+static const DbgMenuItem *debug_MenuItem(int row)
+{
+    int i = row;
+
+    if (ICO_NTSCAUG6JUN26) {
+        i = debug_MenuIndex2001(row);
+        if (i < 0) {
+            i = DEBUG_MENU_TSURESARI;
+        }
+    }
+    return &debugMenu[i];
+}
+
+/* a row's colour off the cursor: the window's white, the separator grey */
+static int debug_MenuColor2001(int row)
+{
+    return debug_MenuIndex2001(row) < 0 ? (int)0x80808000u : (int)0xFFFFFF00u;
+}
+
+/* debug_SelectCsvWindow's window over this disc's labels (a char * table: PS2 stride
+   4, deref 1); a step onto the separator goes one row further, as the
+   window takes the step itself */
+static int debug_MenuWindow2001(int *psel)
+{
+    const char *labels[32];
+    const int n = debug_MenuRowCount();
+    const int sep = debug_MenuAdded2001() > 0 ? DEBUG_MENU_SHARED + debug_MenuOwnTail2001() : -1;
+    int i;
+    int r;
+
+    for (i = 0; i < n; i++) {
+        labels[i] = debug_MenuRowLabel(i);
+    }
+    if (sep >= 0 && (pad[0].now & 2) == 0) {
+        const int down = (pad[0].rep & 0x4000) != 0;
+        const int up = (pad[0].rep & 0x1000) != 0;
+        if (down && !up && *psel + 1 == sep) {
+            *psel = sep;
+        } else if (up && !down && *psel - 1 == sep) {
+            *psel = sep;
+        }
+    }
+    r = csvWindowHost("DEBUG MENU", 0xA, 0x32, 0xB, (const char *)labels, 4, 0, 1, n, psel,
+                      csvGetHost, debug_MenuColor2001);
+    if (*psel == sep) {
+        /* not a row: CIRCLE there opens nothing */
+        *psel = sep + 1;
+        if (r == 1) {
+            r = 0;
+        }
+    }
+    return r;
+}
+
+/* one line each time the menu opens: the rows this disc lists, its own and
+   those added from the other discs, here and in Stage Setting */
+static void debug_MenuRowsLog(void)
+{
+    int ssAdded = 0;
+    const int ssOwn = gsb_StageSettingRowCount(&ssAdded);
+    const int n = debug_MenuRowCount();
+    const int added = ICO_NTSCAUG6JUN26 ? debug_MenuAdded2001() : 0;
+    int modeOwn = 0;
+    const int modeRows = debug_ModeRowCount(&modeOwn);
+    const int modeAdded = modeRows > modeOwn ? modeRows - modeOwn - 1 : 0;
+
+    fprintf(stderr,
+            "debug: Debug menu opened: %d rows (%d this disc's own, %d added from the other "
+            "discs%s); Stage Setting: %d own, %d added%s; Debug Mode: %d own switches, %d "
+            "added%s\n",
+            added > 0 ? n - 1 : n, (added > 0 ? n - 1 : n) - added, added,
+            added > 0 ? ": Tsuresari Time Zero" : "", ssOwn, ssAdded,
+            ssAdded > 0 ? ": UnLock Quit" : "", modeOwn, modeAdded,
+            modeAdded > 0 ? ": DebugZoom" : "");
+}
+
+/* PC port: the Debug Mode page's rows on each disc.
+
+   Each disc lists its own switches in its own build's order, as its
+   program's option table has them: the European and Japanese family's 76
+   (debugOption_pal, debugOption_jpn); the USA disc's 69, the Japanese list
+   without the four Hair rows and the last three (GAME CLEAR COUNT, GIRL PAD
+   CONTROL, NO BREAST HANG); the August 2001 preview's 67, the USA list
+   without ONE HIT ONLY and IGNORE DODGE; the June 2001 demo's 62, the August
+   list without IgnoreDemoCamera, DebugFont3, CollisionOldProc, Fly Limit
+   Info, GIRL DETOUR and LWSKYOMI LOOKONLY and with DebugZoom after Jimaku Test.
+   On the three 2001 builds SnapSize steps through four sizes (0 to 3, the
+   first four Japanese names), and on the June demo Scissoring through three
+   (AllOff, CarryZOnly, AllOn).
+
+   After a separator line come the other discs' switches whose code this
+   disc's program has: DebugZoom (debug_zoom_per, the zoom every disc's
+   camera eases to and from) on the six discs without it.  The others are
+   left out where nothing reads them: the Hair rows on the 2001 builds
+   (their cloth code has no hair, girl.c execClothes_ntscaug6 and
+   execClothes_jun26), GAME CLEAR COUNT, GIRL PAD CONTROL and NO BREAST HANG
+   on the 2001 builds (read only by the later discs' code), ONE HIT ONLY and
+   IGNORE DODGE on the August and June builds (their attack and dodge code,
+   AttackGenerate and enemy_dodge_aug6jun26, has no test of them),
+   IgnoreDemoCamera, DebugFont3, Fly Limit Info, GIRL DETOUR and LWSKYOMI
+   LOOKONLY on the June demo (its camera, fly and route code has no test of
+   them) and CollisionOldProc (read on no disc).
+
+   The option file keeps each disc's own switches only, in its own order:
+   the file the disc's own build wrote and reads. */
+
+/* the switches added after the separator on this disc */
+static int debug_ModeAdded(void)
+{
+    return ICO_JUN26 ? 0 : 1;
+}
+
+/* this disc's own switch at row (from 0) as a debugOption record, -2 for
+   the June demo's DebugZoom */
+static int debug_ModeOwnIndex(int row)
+{
+    if (ICO_JUN26) {
+        if (row < 2) {
+            return row;
+        }
+        if (row < 5) {
+            return row + 1; /* no IgnoreDemoCamera */
+        }
+        if (row < 20) {
+            return row + 2; /* no DebugFont3 */
+        }
+        if (row < 22) {
+            return row + 3; /* no CollisionOldProc */
+        }
+        if (row < 29) {
+            return row + 7; /* no Hair rows */
+        }
+        if (row < 37) {
+            return row + 8; /* no Fly Limit Info */
+        }
+        if (row == 37) {
+            return -2;
+        }
+        return row + 7; /* DebugZoom before Camera */
+    }
+    if (ICO_NTSCAUG6) {
+        return row < 25 ? row : row + 4; /* no Hair rows */
+    }
+    return row;
+}
+
+/* the page's rows on this disc, the separator included; *own: this disc's
+   own switches (the rows before the separator) */
+static int debug_ModeRowCount(int *own)
+{
+    const int n = ICO_JUN26 ? 62 : ICO_AUG6 ? 67 : ICO_NTSC ? 69 : 76;
+    const int added = debug_ModeAdded();
+
+    if (own != 0) {
+        *own = n;
+    }
+    return added > 0 ? n + 1 + added : n;
+}
+
+/* the June demo's DebugZoom record (its option table's) */
+static void debug_ModeZoom(DbgOpt *o)
+{
+    o->name = (char *)" DebugZoom          ";
+    o->col = 0xC0C0C080u;
+    o->val = &debug_zoom_per;
+    o->min = 50;
+    o->max = 300;
+    o->strs = 0;
+    o->func = 0;
+}
+
+/* the record at row into o, the own switches' from tab (this disc's
+   debugOption): 1; the separator: 0 (its line in o->name); past the list:
+   -1 */
+static int debug_ModeRow(const DbgOpt *tab, int row, DbgOpt *o)
+{
+    int own;
+    const int n = debug_ModeRowCount(&own);
+    int k;
+
+    memset(o, 0, sizeof(*o));
+    if (row < 0 || row >= n) {
+        return -1;
+    }
+    if (row == own) {
+        o->name = (char *)DEBUG_MENU_SEPARATOR;
+        return 0;
+    }
+    if (row > own) {
+        debug_ModeZoom(o); /* the one added switch */
+        return 1;
+    }
+    k = debug_ModeOwnIndex(row);
+    if (k < 0) {
+        debug_ModeZoom(o);
+        return 1;
+    }
+    *o = tab[k];
+    if (ICO_NTSCAUG6JUN26 && o->val == &debug_snapshot_size) {
+        o->max = 3;
+    }
+    if (ICO_JUN26 && o->val == &debug_scissor) {
+        o->max = 2;
+    }
+    return 1;
+}
+
+/* the name the page prints for a named switch's value */
+static const char *debug_ModeValueName(const DbgOpt *o)
+{
+    const int v = *o->val;
+
+    if (v < o->min || v > o->max) {
+        return "?";
+    }
+    if (ICO_JUN26 && o->val == &debug_scissor && v == 2) {
+        return "AllOn"; /* the demo's three names */
+    }
+    return o->strs[v - o->min];
+}
+
+/* host0:thisIsYourDebugOption into this disc's own switches (tab, this
+   disc's debugOption): the whole file
+   is checked first ("#name" lines in this disc's order, one value after
+   each, as many as this disc has), then every switch is set, a value outside
+   its range set to the nearer end; a file that does not match sets nothing.
+   Returns the switches set, or -1.  One line either way. */
+static int debug_ModeFileRead(const DbgOpt *tab, int fd)
+{
+    char buf[256];
+    char why[200];
+    int vals[80];
+    DbgOpt o;
+    int own, size, i, n, cnt, clamped, v;
+
+    debug_ModeRowCount(&own);
+    memset(&o, 0, sizeof(o));
+    why[0] = 0;
+    n = 0;
+    cnt = 0;
+    clamped = 0;
+    size = sceLseek(fd, 0, 2);
+    sceLseek(fd, 0, 0);
+    for (i = 0; i < size && why[0] == 0; i++) {
+        if (sceRead(fd, &buf[n], 1) != 1) {
+            snprintf(why, sizeof(why), "the read stopped at byte %d of %d", i, size);
+            break;
+        }
+        if (buf[n] != '\n') {
+            if (n < (int)sizeof(buf) - 1) {
+                n++;
+            }
+            continue;
+        }
+        buf[n] = 0;
+        if (n > 0 && buf[n - 1] == '\r') {
+            buf[n - 1] = 0;
+        }
+        n = 0;
+        if (buf[0] == '#') {
+            if (cnt >= own) {
+                snprintf(why, sizeof(why), "switch %d is \"%.60s\" in the file, this disc has %d",
+                         cnt + 1, &buf[1], own);
+            } else if (debug_ModeRow(tab, cnt, &o) != 1 || strcmp(o.name, &buf[1]) != 0) {
+                snprintf(why, sizeof(why), "switch %d is \"%.60s\" in the file, \"%s\" on this disc",
+                         cnt + 1, &buf[1], o.name);
+            }
+        } else if (buf[0] == 0) {
+            snprintf(why, sizeof(why), "an empty line at switch %d", cnt + 1);
+        } else if (cnt >= own) {
+            snprintf(why, sizeof(why), "more values than this disc's %d switches", own);
+        } else {
+            vals[cnt++] = atoi(buf);
+        }
+    }
+    if (why[0] == 0 && cnt != own) {
+        snprintf(why, sizeof(why), "%d switches in the file, %d on this disc", cnt, own);
+    }
+    if (why[0] != 0) {
+        fprintf(stderr, "debug: Debug Mode switch file not read, no switch set: %s\n", why);
+        return -1;
+    }
+    for (i = 0; i < own; i++) {
+        debug_ModeRow(tab, i, &o);
+        v = vals[i] < o.min ? o.min : vals[i] > o.max ? o.max : vals[i];
+        if (v != vals[i]) {
+            fprintf(stderr, "debug: Debug Mode switch file: %s at %d, outside %d to %d, set to %d\n",
+                    o.name, vals[i], o.min, o.max, v);
+            clamped++;
+        }
+        *o.val = v;
+    }
+    fprintf(stderr, "debug: Debug Mode switch file read: %d switches set, %d of them at a range end\n",
+            own, clamped);
+    return own;
+}
+
+/* debug_ModeRow on this disc's table.  A function of its own: a mention of
+   debugOption in a function the file exports would move the tables'
+   records and their value names in the Android game data (clang emits them
+   at the first mention it reaches). */
+static int debug_ModeRowHere(int row, DbgOpt *o)
+{
+    return debug_ModeRow(debugOption, row, o);
+}
+
+/* PC port: a Debug Mode row on this disc, for the tests: its line (the
+   separator's too) and its range; 1 a switch, 0 the separator, -1 past the
+   list.  *own (if given): this disc's own switches. */
+int debug_ModeRowInfo(int row, const char **name, int *min, int *max, int *own)
+{
+    DbgOpt o;
+    const int r = debug_ModeRowHere(row, &o);
+
+    debug_ModeRowCount(own);
+    if (name != 0) {
+        *name = o.name;
+    }
+    if (min != 0) {
+        *min = o.min;
+    }
+    if (max != 0) {
+        *max = o.max;
+    }
+    return r;
+}
+
+/* the June 2001 demo's FIXED BUG ID LIST lines, then 0 */
+static const char *debug_MenuHelpJun26(int i)
+{
+    switch (i) {
+    case 0:
+        return "B0911-2 SORRY!! LEVER UNDER WATER";
+    case 1:
+        return "REFINE WATER FLOAT BOX(B0672)";
+    default:
+        return 0;
+    }
+}

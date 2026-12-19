@@ -4177,15 +4177,14 @@ static void testTexturePack(void)
               back->dispY);
         CHECK(back->dispY + back->dispH <= 226, "Back's box ends at %d", back->dispY + back->dispH);
         checkPageFits(UI_PAGE_MAIN, "Main (title, developer mode)");
-        /* the Developer page: its five rows and Back (no Debug menu on
-           the June 2001 demo) */
+        /* the Developer page: its five rows and Back, on every disc */
         openPage(mainL, -1, UI_PAGE_DEVELOPER);
-        CHECK(winShownCount(UI_PAGE_DEVELOPER) == (ICO_JUN26 ? 5 : 6),
+        CHECK(winShownCount(UI_PAGE_DEVELOPER) == 6,
               "Developer: Developer mode, the two dumps, the Debug menu, Free movement, Back (%d)",
               winShownCount(UI_PAGE_DEVELOPER));
         CHECK(rowShown(UI_PAGE_DEVELOPER, UI_OPT_FREE_MOVEMENT),
               "Developer: the Free movement row in developer mode, on every disc");
-        CHECK(rowShown(UI_PAGE_DEVELOPER, UI_OPT_VAR_DEBUG_MENU) == !ICO_JUN26,
+        CHECK(rowShown(UI_PAGE_DEVELOPER, UI_OPT_VAR_DEBUG_MENU),
               "Developer: the Debug menu row in developer mode");
         checkPageFits(UI_PAGE_DEVELOPER, "Developer (title, developer mode)");
         press(0x10);

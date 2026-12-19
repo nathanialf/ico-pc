@@ -984,7 +984,11 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
 - `rd_debug_test.c`: `debug.c` on the host, recorded (`rd_debug`); with the game variants' bind
   (`debug_VariableInit` hands `ico_variants_bind_debug` the five switches and `debug_MenuOpen`)
   and the menu opened through that opener drawn on each of three ticks with no pad (title and bug
-  list), nothing while closed, Triangle closing it.
+  list), nothing while closed, Triangle closing it; the rows on every disc (`checkMenuRows`: 27 on
+  the European family, the USA disc's and the August 2001 preview's own 26 with Tsuresari Time Zero
+  and no Hint Start, the June 2001 demo's own 25, the separator line and Tsuresari Time Zero; Up from
+  the first row then Circle runs Tsuresari Time Zero on each disc, and on the demo the cursor steps
+  over the line both ways); Debug Mode's switches and option file on every disc (`checkModeRows`).
 - `rd_display_change_test.c`: a display change while the game runs (`rd_display_change`, and
   `rd_display_change_gl`): a frame of VU meshes under linear filters, strips, sprites and the
   reduction; a fresh start at Original (1x), then a second start at Original with the start-up
@@ -1193,7 +1197,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   frame's edges, gives 32 rows in each of the 16 columns and the left's run (`checkEdgeProbe`; on
   Vulkan and OpenGL, which copy a region of a depth to a buffer, else only on the buffer path), and
   with it off a line, if one was logged, says the border is closed.
-- `rd_gsbase_test.c`: `GsBase.c`'s host path driving a synthetic scene (`rd_gsbase`; its post
+- `rd_gsbase_test.c`: `GsBase.c`'s host path driving a synthetic scene (`rd_gsbase`; Stage
+  Setting's rows on every disc, `checkStageSettingRows`: the European family's 11, the 2001 discs'
+  own 6, a grey separator line the cursor skips and UnLock Quit, drawn as
+  `gsb_StageSettingRowLabel` lists them, UnLock Quit reading the lock file, loading the .ssb and
+  writing the lock file, Load Settings reading the .ssb alone, and Other Settings' 17 rows on the
+  USA disc ending Motion Blur, AntiLevel0, AntiLevel1 with Triangle's AntiLevel default 24; its post
   checks read SCENE back, so it draws list 11's last sprites whatever `ICO_RD_FADES_FOLD` says:
   the fold's DISPLAY is `rd_fades_fold`'s and `rd_fades_fold_ab`'s); photo mode's
   Deja vu draws the stage's sandstorm object once a frame with the vision's two nodes, gives back

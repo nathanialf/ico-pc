@@ -3549,6 +3549,18 @@ static char *stageSettingOnOffText[] = {"Off", "On"}; /* derived name */
 
 static int stageSettingRow = 0; /* derived name */ /* the highlighted row */
 
+/* PC port: the 2001 builds' own 17 rows: the European table's first 14,
+   then its Motion Blur, AntiLevel0 and AntiLevel1 (17 to 19), whose
+   defaults there were 32, 24 and 24 (the 2001 discs' own stageSettingItems,
+   17 rows of 28 bytes; the one table here had shown HandCamera Limit P, V
+   and ZOOM MAX IN DEMO in their place, which the 2001 builds never read:
+   camera-root.c takes them on the European family only).
+   gsb_StageSettingRow2001 and gsb_StageSettingDef2001 are at the file's end. */
+static int gsb_StageSettingRow2001(int row);
+static int gsb_StageSettingDef2001(int row, float def);
+
+#define SS_ITEM_2001(i) stageSettingItems[gsb_StageSettingRow2001(i)]
+
 /* The stage setting page of the debug menu: twenty one editable words of the
  * stage record, the pad keys that walk and change them, and the key that dumps
  * the page to the log. */
@@ -3560,15 +3572,15 @@ static int gsb_StageSettingTool_ntscaug6jun26(void)
     debug_PrintfDummy(10, 50, 0xFF800000, "StageSetting Tool");
 
     for (i = 0; i < 17; i++) {
-        if (stageSettingItems[i].min == 0 && stageSettingItems[i].max == 1) {
+        if (SS_ITEM_2001(i).min == 0 && SS_ITEM_2001(i).max == 1) {
             debug_PrintfDummy(18, (i + 1) * 8 + 50,
                               stageSettingRowColor[(stageSettingRow == i) ? 1 : 0], "%s : %s",
-                              stageSettingItems[i].name,
-                              stageSettingOnOffText[*(int *)stageSettingItems[i].val]);
+                              SS_ITEM_2001(i).name,
+                              stageSettingOnOffText[*(int *)SS_ITEM_2001(i).val]);
         } else {
             debug_PrintfDummy(18, (i + 1) * 8 + 50,
                               stageSettingRowColor[(stageSettingRow == i) ? 1 : 0], "%s : %d",
-                              stageSettingItems[i].name, *(int *)stageSettingItems[i].val);
+                              SS_ITEM_2001(i).name, *(int *)SS_ITEM_2001(i).val);
         }
     }
 
@@ -3583,40 +3595,39 @@ static int gsb_StageSettingTool_ntscaug6jun26(void)
         }
     }
     if (pad[0].rep & 0x2000) {
-        int v = *(int *)stageSettingItems[stageSettingRow].val +
-                stageSettingItems[stageSettingRow].step;
+        int v = *(int *)SS_ITEM_2001(stageSettingRow).val + SS_ITEM_2001(stageSettingRow).step;
 
-        *(int *)stageSettingItems[stageSettingRow].val = v;
-        if (stageSettingItems[stageSettingRow].max < v) {
-            *(int *)stageSettingItems[stageSettingRow].val = stageSettingItems[stageSettingRow].min;
+        *(int *)SS_ITEM_2001(stageSettingRow).val = v;
+        if (SS_ITEM_2001(stageSettingRow).max < v) {
+            *(int *)SS_ITEM_2001(stageSettingRow).val = SS_ITEM_2001(stageSettingRow).min;
         }
-        if (stageSettingItems[stageSettingRow].fn != 0) {
-            stageSettingItems[stageSettingRow].fn(0);
+        if (SS_ITEM_2001(stageSettingRow).fn != 0) {
+            SS_ITEM_2001(stageSettingRow).fn(0);
         }
     }
     if (pad[0].rep & 0x8000) {
-        int v = *(int *)stageSettingItems[stageSettingRow].val -
-                stageSettingItems[stageSettingRow].step;
+        int v = *(int *)SS_ITEM_2001(stageSettingRow).val - SS_ITEM_2001(stageSettingRow).step;
 
-        *(int *)stageSettingItems[stageSettingRow].val = v;
-        if (v < stageSettingItems[stageSettingRow].min) {
-            *(int *)stageSettingItems[stageSettingRow].val = stageSettingItems[stageSettingRow].max;
+        *(int *)SS_ITEM_2001(stageSettingRow).val = v;
+        if (v < SS_ITEM_2001(stageSettingRow).min) {
+            *(int *)SS_ITEM_2001(stageSettingRow).val = SS_ITEM_2001(stageSettingRow).max;
         }
-        if (stageSettingItems[stageSettingRow].fn != 0) {
-            stageSettingItems[stageSettingRow].fn(0);
+        if (SS_ITEM_2001(stageSettingRow).fn != 0) {
+            SS_ITEM_2001(stageSettingRow).fn(0);
         }
     }
     if (pad[0].flags & 0x10) {
-        *(int *)stageSettingItems[stageSettingRow].val = stageSettingItems[stageSettingRow].def;
+        *(int *)SS_ITEM_2001(stageSettingRow).val =
+            gsb_StageSettingDef2001(stageSettingRow, SS_ITEM_2001(stageSettingRow).def);
     }
     if (pad[0].flags & 0x20) {
         for (i = 0; i < 17; i++) {
-            if (stageSettingItems[i].min == 0 && stageSettingItems[i].max == 1) {
-                debug_StdPrintfDummy("StageSetting %s => %s\n", stageSettingItems[i].name,
-                                     stageSettingOnOffText[*(int *)stageSettingItems[i].val]);
+            if (SS_ITEM_2001(i).min == 0 && SS_ITEM_2001(i).max == 1) {
+                debug_StdPrintfDummy("StageSetting %s => %s\n", SS_ITEM_2001(i).name,
+                                     stageSettingOnOffText[*(int *)SS_ITEM_2001(i).val]);
             } else {
-                debug_StdPrintfDummy("StageSetting %s => %d\n", stageSettingItems[i].name,
-                                     *(int *)stageSettingItems[i].val);
+                debug_StdPrintfDummy("StageSetting %s => %d\n", SS_ITEM_2001(i).name,
+                                     *(int *)SS_ITEM_2001(i).val);
             }
         }
         ret = 1;
@@ -3918,9 +3929,18 @@ static int menuCursor = 0; /* derived name */
 
 static int menuSelected = -1; /* derived name */
 
+/* PC port: the rows added from the other discs (the file's end) */
+static int gsb_StageSettingAdded2001(void);
+static int gsb_StageSettingWithAdded2001(GsbMenuItem *own, int nOwn, int *cursor, int *selected);
+
 static int gsb_StageSetting_ntscaug6jun26(void)
 {
     int i;
+    /* PC port: these discs' six rows, then a separator line and the rows
+       added from the other discs */
+    if (gsb_StageSettingAdded2001() > 0) {
+        return gsb_StageSettingWithAdded2001(stageSettingMenu, 6, &menuCursor, &menuSelected);
+    }
     if (menuSelected >= 0) {
         if (stageSettingMenu[menuSelected].fn != 0) {
             int r = stageSettingMenu[menuSelected].fn(0);
@@ -3992,4 +4012,162 @@ int gsb_StageSetting(void)
         }
     }
     return (pad[0].flags & 0x40) ? -1 : 0;
+}
+
+/* PC port: Stage Setting on the 2001 discs (the USA disc, the August 2001
+   preview, the June 2001 demo).  Their own six rows first (Light Tool,
+   Shadow Tool, Fog Tool, Other Settings, Load Settings, Save Settings, the
+   table above), then a separator line the cursor skips, then the rows added
+   from the European family's eleven whose code and data work there
+   (docs/OPTIONS.md "Debug menu"):
+   - UnLock Quit (unlockOtherEditing): reads the area's lock file, runs Load
+     Settings and writes the lock file back as "nouser", as on the European
+     disc, whose gsb_StageSetting sets editingSettings every tick so its
+     locked page never shows either.
+   - not added: Film Noise 1 to 4.  Their rows set up the game's own Film
+     effect (the screen modes after a clear), which the 2001 builds do not
+     have: their record is 0x130 bytes (the words start at 0x130), the stage
+     start sets no defaults for them (sceneManager.c), Save and Load Settings
+     there keep 0x130 bytes, and six of each page's seven rows feed paths that
+     run only with optionScreenMode set.
+   The Debug menu runs only in developer mode, so the added rows are there
+   whenever it is open.  No state of its own: the cursor and the open row are
+   menuCursor and menuSelected, passed in. */
+
+/* the added rows on the 2001 discs */
+static int gsb_StageSettingAdded2001(void)
+{
+    return 1;
+}
+
+/* Stage Setting's own rows on this disc, and in *added those added from the
+   other discs (for debug.c's log line and the tests) */
+int gsb_StageSettingRowCount(int *added)
+{
+    if (added != 0) {
+        *added = ICO_NTSCAUG6JUN26 ? gsb_StageSettingAdded2001() : 0;
+    }
+    return ICO_NTSCAUG6JUN26 ? 6 : 11;
+}
+
+/* row's label on this disc (with the separator's line), NULL past the last */
+const char *gsb_StageSettingRowLabel(int row)
+{
+    int added = 0;
+    const int own = gsb_StageSettingRowCount(&added);
+
+    if (!ICO_NTSCAUG6JUN26) {
+        switch (row) {
+        case 0:
+            return "Light Tool";
+        case 1:
+            return "Shadow Tool";
+        case 2:
+            return "Fog Tool";
+        case 3:
+            return "Film Noise 1";
+        case 4:
+            return "Film Noise 2";
+        case 5:
+            return "Film Noise 3";
+        case 6:
+            return "Film Noise 4";
+        case 7:
+            return "Other Settings";
+        case 8:
+            return "Load Settings";
+        case 9:
+            return "Save Settings";
+        case 10:
+            return "UnLock Quit";
+        default:
+            return 0;
+        }
+    }
+    switch (row) {
+    case 0:
+        return "Light Tool";
+    case 1:
+        return "Shadow Tool";
+    case 2:
+        return "Fog Tool";
+    case 3:
+        return "Other Settings";
+    case 4:
+        return "Load Settings";
+    case 5:
+        return "Save Settings";
+    default:
+        break;
+    }
+    if (added == 0 || row < own) {
+        return 0;
+    }
+    if (row == own) {
+        return "------ other discs ------";
+    }
+    return row == own + 1 ? "UnLock Quit" : 0;
+}
+
+/* the 2001 menu with the added rows: gsb_StageSetting_ntscaug6jun26's
+   drawing, keys and dispatch over the longer list */
+static int gsb_StageSettingWithAdded2001(GsbMenuItem *own, int nOwn, int *cursor, int *selected)
+{
+    const int sep = nOwn;
+    const int n = nOwn + 1 + gsb_StageSettingAdded2001();
+    int i;
+
+    if (*selected >= 0) {
+        int r = 0;
+        int ran = 1;
+        if (*selected < nOwn && own[*selected].fn != 0) {
+            r = own[*selected].fn(0);
+        } else if (*selected == sep + 1) {
+            r = unlockOtherEditing();
+        } else {
+            ran = 0;
+        }
+        if (ran) {
+            if (r == -1) {
+                *selected = r;
+            }
+            return 0;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        const unsigned int col = i == sep ? 0x80808000 : (*cursor == i ? 0xFF000000 : 0xFFFFFF00);
+        debug_PrintfDummy(18, (i + 1) * 8 + 50, col, "%s",
+                          i < nOwn ? own[i].name : gsb_StageSettingRowLabel(i));
+    }
+    if (pad[0].rep & 0x4000) {
+        if (++*cursor == sep) {
+            ++*cursor;
+        }
+        if (*cursor >= n)
+            *cursor = 0;
+    }
+    if (pad[0].rep & 0x1000) {
+        if (--*cursor == sep) {
+            --*cursor;
+        }
+        if (*cursor < 0)
+            *cursor = n - 1;
+    }
+    if (pad[0].flags & 0x20) {
+        *selected = *cursor;
+    }
+    return (pad[0].flags & 0x40) ? -1 : 0;
+}
+
+/* Other Settings' row on the 2001 discs as an index into stageSettingItems */
+static int gsb_StageSettingRow2001(int row)
+{
+    return row < 14 ? row : row + 3;
+}
+
+/* the 2001 builds' TRIANGLE default: 24 for AntiLevel0 and AntiLevel1 (the
+   European table's is 0) */
+static int gsb_StageSettingDef2001(int row, float def)
+{
+    return (row == 15 || row == 16) ? 24 : (int)def;
 }

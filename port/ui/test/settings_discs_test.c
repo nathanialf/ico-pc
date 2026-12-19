@@ -30,7 +30,7 @@ typedef struct {
        (hold_type_own) */
     int holdOwn;
     int credits;   /* Extras > Credits (title): credits_staff_packs */
-    int debugMenu; /* Developer > Debug menu (Developer mode): not jun26 */
+    int debugMenu; /* Developer > Debug menu (Developer mode): every disc */
     int startFlag; /* the New Game screen's start flag: gflag_new_game */
     /* Extras > Unused content (title): the arena, the climbing room, the
        attract movie, the early show art, and the page's link */
@@ -58,7 +58,7 @@ static const Expect kExpect[] = {
     {"kor", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
     {"ntsc", 0, 0, 1, 0, 1, 1, 1, 349, {1, 1, 0, 1}, 1, 0, 0, ICO_TOUGHNESS_AMERICAN, 1, 0, 0},
     {"aug6", 0, 0, 1, 0, 1, 1, 1, 348, {1, 1, 0, 1}, 1, 0, 0, ICO_TOUGHNESS_AMERICAN, 1, 0, 0},
-    {"jun26", 0, 0, 1, 0, 1, 0, 0, 333, {0, 0, 0, 0}, 0, 0, 0, ICO_TOUGHNESS_ORIGINAL, 0, 0, 0},
+    {"jun26", 0, 0, 1, 0, 1, 0, 1, 333, {0, 0, 0, 0}, 0, 0, 0, ICO_TOUGHNESS_ORIGINAL, 0, 0, 0},
     {"cn", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
 };
 

@@ -407,6 +407,85 @@ Developer mode turns on what the development build had and the retail build left
   `port/data/sifdev_host.c` maps to `dev/` in the [user folder](ARCHITECTURE.md#terms); off, the
   retail `cdrom0:` path, which finds nothing.
 
+**The Debug menu's rows on each disc.** `debugMenu` (`debug.c`) is the European table, 27 rows;
+the 2001 builds had their own (upstream's `debug.c` and the discs' ELFs: the USA disc and the
+August 2001 preview 26 rows, Debug Mode to Collision Test then Tsuresari Time Zero, no Hint Start;
+the June 2001 demo 25, Debug Mode to Collision Test). The one-core merge had passed the European
+table with each disc's count, so those discs showed Hint Start in Tsuresari Time Zero's place (and
+the demo a 26th row it never had). On `ICO_NTSCAUG6JUN26` `debug_Menu` now draws
+`debug_MenuWindow2001` (the file's end): the disc's own rows in its order, then, where rows from
+the other discs work there, a grey `------ other discs ------` line the cursor steps over
+(`csvWindowHost` with a colour function) and those rows; `debug_MenuItem` maps the cursor to a
+`debugMenu` entry for the dispatch. The demo gains Tsuresari Time Zero (`backStageDebugTimeZero`
+clears `kidnapTime`, which `backStageProcessMain_jun26` counts down). Hint Start is not added to any
+2001 disc: `IsTopHint` looks for the final builds' hint objects (kind 61 with a `HintInfo`), which
+`CreateKyomiGObj`'s 2001 arms never make, and kind 61 is another object there.
+
+Stage Setting (`GsBase.c`): the European family's 11 rows; the 2001 discs' own 6, then the line
+and UnLock Quit (`gsb_StageSettingWithAdded2001`, the file's end: `unlockOtherEditing` reads the
+area's lock file, runs Load Settings and writes the file back as `nouser`, as on the European
+disc, where `gsb_StageSetting` sets `editingSettings` every tick so the locked page never shows).
+Film Noise 1 to 4 are not added there: they edit the record's words from 0x130 on, which the 2001
+record (0x130 bytes) does not have; the stage start sets no defaults for them on those discs
+(`sceneManager.c`), their Save and Load Settings keep 0x130 bytes, and six of each page's seven
+rows feed paths that run only with `optionScreenMode` set (the game's Film effect, which those
+discs lack); the one reader there is photo mode's grain. Other Settings on the 2001 discs is now
+their own 17 rows (`gsb_StageSettingRow2001`: the European table's first 14, then Motion Blur,
+AntiLevel0 and AntiLevel1, Triangle's AntiLevel default 24 as theirs); the merged table had shown
+HandCamera Limit P, V and ZOOM MAX IN DEMO there, which `camera-root.c` reads on the European
+family only. The added rows and the per-disc lists hold no state of their own (the cursor statics
+are the game's; labels are built each tick; the Android object's data sections are unchanged) and
+run only while the menu is open, which needs Developer mode. `debug_MenuRowCount`,
+`debug_MenuRowLabel`, `gsb_StageSettingRowCount` and `gsb_StageSettingRowLabel` give the lists
+(ctest `rd_debug`, `rd_gsbase`). Log, each time the menu opens: `debug: Debug menu opened: N rows (M
+this disc's own, K added from the other discs[: Tsuresari Time Zero]); Stage Setting: N own, K
+added[: UnLock Quit]; Debug Mode: N own switches, K added[: DebugZoom]`.
+
+**Debug Mode's switches on each disc.** `debugOption_pal` and `debugOption_jpn` (`debug.c`) are the
+European and Japanese family's 76 records; the 2001 builds had their own tables (upstream's
+`debug.c` and the discs' ELFs, record by record): the USA disc's 69 are the Japanese list without
+the four Hair rows and the last three (GAME CLEAR COUNT, GIRL PAD CONTROL, NO BREAST HANG); the
+August 2001 preview's 67 are the USA list without ONE HIT ONLY and IGNORE DODGE; the June 2001
+demo's 62 are the August list without IgnoreDemoCamera, DebugFont3, CollisionOldProc, Fly Limit
+Info, GIRL DETOUR and LWSKYOMI LOOKONLY, with DebugZoom (`debug_zoom_per`, 50 to 300) after
+Jimaku Test. On the three 2001 builds SnapSize goes 0 to 3 (the first four Japanese names), on the
+demo Scissoring 0 to 2 (AllOff, CarryZOnly, AllOn). The merge had paged through the Japanese
+table's first 69, 67 and 67 records there. `debug_ModeRow` (the file's end) maps each disc's rows
+onto the two tables: its own in its order, then on the six discs without DebugZoom a grey `------
+other discs ------` line the cursor steps over and DebugZoom (every disc's camera eases
+`debug_zoom_per` to its target each frame, as on the demo). No other switch is added anywhere: on
+the 2001 builds nothing reads the Hair rows (their cloth code has no hair, `girl.c`
+`execClothes_ntscaug6` and `execClothes_jun26`), GAME CLEAR COUNT, GIRL PAD CONTROL or NO BREAST
+HANG; the August and June builds' attack and dodge code (`attackhit.c` `AttackGenerate`,
+`enemy_act.c` `enemy_dodge_aug6jun26`) has no test of ONE HIT ONLY or IGNORE DODGE; the demo's
+camera, fly and route code has none of IgnoreDemoCamera, DebugFont3, Fly Limit Info, GIRL DETOUR or
+LWSKYOMI LOOKONLY; CollisionOldProc is read on no disc. The option file
+(`dev/thisIsYourDebugOption`, Triangle on the page, `[dev] debug_option`) holds this disc's own
+switches only, `#name` and the value for each in its order and count, so it is the file the disc's
+own build wrote and read; the added DebugZoom is not saved. Reading checks the whole file first
+(`debug_ModeFileRead`): every name in this disc's order and as many values as it has switches, then
+sets them all, a value outside a switch's range set to the nearer end; a file that does not match
+sets nothing. The game set each value as it read it and gave up at the first wrong name, keeping
+those set before it. A file in the Japanese order on the USA disc or a 2001 build (as the merged
+table wrote there) does not match and sets nothing. Log: `debug: Debug Mode switches saved: N, this disc's own`,
+`debug: Debug Mode switch file read: N switches set, K of them at a range end` (and one line for each
+of those K), or `debug: Debug Mode switch file not read, no switch set: <reason>`. ctest `rd_debug`
+holds each disc's list, ranges, the page's cursor and the file round trip.
+
+**The June 2001 demo's other debug pages.** Upstream's `debug.c` has about 80 `VERSION_JUN26`
+arms, which this tree had taken as the August preview's. Those that change what the demo shows are
+now its own (`ICO_JUN26`): Stage Select lists its 103 areas (104 read one past its `stageData`) and
+sets flags 343 and 339, leaving `scpBoyControlReadDisable` alone (the preview's 360 and 354 are
+other flags there); SE TEST lists 1337 sounds (1389), ADPCM TEST 90 streams (96), LoadINFO 25 rows
+(26, one past its `initFunc`); STAFF ROLL TEST starts the roll at alpha 255; Chara Info and Pad2
+Control list kind 45 (46 is another object there); Collision Test clips the wall only through the
+debug clip (`ClipWallDebug`) and draws no floor sphere; the brain bar draws no target marks; the
+menu shows its own build date (Jun 26 2001 20:01:21) and fixed bug list; the profiler bar's labels
+are not padded. The rest are layout and code-shape differences with the same result (the font
+packet, `GifTag`'s alignment, `used_dl_memory`'s size, the motion area sizes in dummy prints), the
+memory card file list's step that only prints the list, and `debug_VariableInit` setting switches
+the demo has no reader for.
+
 On the port's side it suspends achievements (`port/game/gamestate.c` (`ico_gs_developer_mode`)),
 is written in the [trace](ARCHITECTURE.md#terms)'s header (`port/platform/trace_host.c`
 (`# developer_mode`)), gates the texture and model dumps (`port/platform/window_host.c`
@@ -769,7 +848,7 @@ Local reads.
 | Shadows wait while Ico is down | `ico_variant_shadows_wait_down()` (key `shadows_wait_down`, On = the game's): `IsBoyStatus_EnemyMustWait` (`ico2/fumi/src/boyact.c`), read by `ebrain.c` (`enemiesWait`, which holds every Shadow's brain in status 8) returns 1 for act modes 0x16 and 0x17, for 0x13..0x15 while the boy is stone (`stoneLevel != 0`), and for act mode 0x15 or `downTimer > 0` (`actAfterDown`, `commonact.c`: 130 frames at 60 Hz, 108 at 50 Hz, on every disc). Off drops only the last pair (mode 0x15 and the get-up timer); the stone part and modes 0x16..0x17 stay. The Shadows' dodge decisions (`IsBoyStatus_NotDanger`) are not touched. The second mechanism is the `hit` flag: the down action (`actCommonDown`, four copies: `_ntsc`, `_jun26`, `_aug6` and the European/Japanese/Korean/Chinese body, `commonact.c`) sets `GOBJ_ACT(self)->hit = 1` every frame of its loop for every actor but kind 4, and `AttackGenerate*` (`ico2/omori/src/attackhit.c`) skips a target with `hit != 0` (the game's "invincible ok"), so a swing passes through a lying Ico; the flag clears again in act mode 1 (NTSC and 2001 discs) or 1 to 3 (the European family) (`act-game.c`). The loops now set it only when `ico_variant_down_keeps_hit(self == boyGObj)` (`variants.c`): 1 for every other actor and for Ico with the row On (the game's), 0 for Ico with it Off. A second knockdown while he is down follows the game's own damage handling (`_ACTCorrectMsg` case 13: the guard check, then the down message), which can chain knockdowns. Log line (first 8, then every 600th): `variants: down_keeps_hit: Ico's down action leaves his hit flag clear (hittable while down) is off (N)`. The lever list of a hard mode is in [HARD_MODE.md](HARD_MODE.md) |
 | Light sword colour | `ico_variant_weapon_kind(kind)` (key `sword_colour`, `"original"` or `"red"`): each disc's `InitWeaponGeo` (`ico2/sugipon/src/weapon.c`: the European body and `_ntsc`, `_aug6`, `_jun26`) sets `w->kind` from the layout's `lay->obj & 0xFF` (`objLayout` `initArg`, `sceneManager.c` `initSceneGObj`) through it: with Red, kind 9 (the light sword of a cleared game, `objLayout` 1772 and the makers' row 87) is made as kind 8. The two kinds share `InitWeaponGeo`'s case (the blade's two models, `setWeaponOffsetMode(g, 1)`), `WeaponGeo`'s blade branch (`kind >= 8 && kind < 10`), `dispLaserSword`, model 85 and accessary 19; their `weaponKind` rows are the same bytes but the trail's colour (8: 255, 32, 32, 80; 9: 215, 255, 248, 80), which `dispBlur` reads. Two kind tests differ: `dispBlur`'s `kind == 8` block (an empty packet with alpha mode 5, then an unmatched `gif_EndPacket` while the blade is under 12; on the host only a flush and a DMA tag no one replays) and `PutWeapon`'s `kind == 9` offset (`ico2/fumi/src/boyact.c`), which reads `ico_variant_weapon_put_kind` (8 reads as 9 on every disc that offers Red, so a red sword still in play after the row goes back to Original is set down as kind 9 is; the only other kind-8 placements, `objLayout` 12 and 86, are the makers' unused rows), so the sword set down stands as the game's. The achievements count 8 and 9 alike (Powered by Love). Only the European, Japanese, Korean and Asian discs have the kinds (10 rows); Red is not offered elsewhere (`ico_variant_offered`) and the row is hidden there (`settings_variants.c` `ui__variant_shown`). From the next room: the kind is read when the weapon object is made |
 | Stick | `ico_variant_weapon_kind(kind)` (key `weapon`, `"original"` or `"net"`): the same read; with Insect net, kind 1 (the stick, the only kind that makes a torch in `InitWeaponGeo` and the only one `ACTGame_isWeaponCombustible` lights, `act-game.c`) is made as `ico_variant_net_kind()`: 7, or 6 on the June 2001 demo, whose `WeaponDL_jun26` draws `dispInsectNet` at case 6 (its table has seven rows). The net's row on every disc: length 120, grip 40, power 0 (`attackhit.c`: attackData's power times the row's: no damage), weight 1500 (the stick's), flags 0, request kind 0. `WeaponDL` (every copy) draws it with `dispInsectNet`: 17 Gouraud lines in list 11 (the handle from z -50 to 100 and a 16-segment hoop of radius 30 at z 130), grey 128, no model. It is a weapon to the boy (`ACTGame_NoWeapon` is kind 0 only; `CheckSwapableWeapon` passes over kind 0 only), so he picks it up, holds and carries it; his swing asks the motion-orient table for the weapon's request kind (`ACTGetOrientFromIntrK` cases 205-207 European, 189-191 and the 2001 twins: `ACTGame_GetMotOrientFromWeapon`), 0 for the net, and no row of any disc's table has request 0, so `getMotionOrient` answers the table's last row, the "no motion" row (id = next = 1145 European, 1084 NTSC, 1086 AUG6, 1165 JUN26), and the swing does not start (inference from the tables: no game run). No layout row of any disc places the net. From the next room, as Light sword colour |
-| Debug menu | the row's press (`port/ui/settings.c`) calls `ico_variants_debug_menu_pressed`, which opens the menu through the bound `debug_MenuOpen` (`menuState` 1 as SELECT sets it, `debugBackGroundDisableFlag` 1, the first row) and returns 1; Options then closes (`closeForDebugMenu`): from the title back to the title, from the pause menu into the game as the pause menu's Back does (`la_host_resume_play`, `ico2/common/src/layout_action.c`: the sound resumed, `la_game_loop`). `debug_Menu` runs in developer mode only (`main.c`), and the row shows only then. Unbound, the press logs, Options stays and nothing is marked used (achievements stay on). PC port: on the June 2001 demo the row is never shown (`settings.c` `optShown`): its `debug.c` option table (67 rows against the demo's 62) and stage-select flags are the preview's; `variants: the Debug menu is not offered on the June 2001 demo (its debug tables are the preview's)` once, when Developer mode would show it. SELECT in Developer mode still opens the game's menu there (game code) |
+| Debug menu | the row's press (`port/ui/settings.c`) calls `ico_variants_debug_menu_pressed`, which opens the menu through the bound `debug_MenuOpen` (`menuState` 1 as SELECT sets it, `debugBackGroundDisableFlag` 1, the first row) and returns 1; Options then closes (`closeForDebugMenu`): from the title back to the title, from the pause menu into the game as the pause menu's Back does (`la_host_resume_play`, `ico2/common/src/layout_action.c`: the sound resumed, `la_game_loop`). `debug_Menu` runs in developer mode only (`main.c`), and the row shows only then. Unbound, the press logs, Options stays and nothing is marked used (achievements stay on). The row shows on every disc, the June 2001 demo's included: `debug.c` lists each disc's own rows, Debug Mode switches and tool lists ([Developer mode](#developer-mode)) |
 
 Log lines: `variants: the game's debug switches are bound (...)` once per `debug_VariableInit`;
 `variants: applied shade_toughness=... ; one_hit_only=... hand_camera=...` once per apply (a
@@ -865,7 +944,7 @@ hold the rest.
 | Gameplay: Players (pause, once cleared) | W | W | W | W | W | W | W | the 2001 arms carry the European second-pad branches ([Players on the 2001 discs](#players-on-the-2001-discs)); the count kept per save beside the card there (`[players]`); `settings_discs`, `options_<slug>` |
 | Audio: Sound output | W | W | W | W | W | W | W | `soundOutputModeSet` on every disc; `options_<slug>` |
 | Developer: Developer mode | W | W | W | W | W | W | W | `achievements_<slug>` (the suspension) |
-| Developer: Debug menu | W | W | W | W | W | H | W | `ICO_JUN26` (the demo's debug tables are the preview's); `settings_discs`, `settings_extra_<slug>` |
+| Developer: Debug menu | W | W | W | W | W | W | W | `settings_discs`, `settings_extra_<slug>`; the menu's rows per disc: [Developer mode](#developer-mode) |
 | Developer: Free movement | W | W | W | W | W | W | W | the four `subBoyControl` copies carry the game's debug move on every disc (`ACTDebugMove_jun26` on `jun26`); `settings_discs`, `ico_rows` |
 | Controls: Ask Yorda for a hint (Remap controls) | W | W | W | H | H | H | W | `ICO_NTSCAUG6JUN26` (no hint objects: `LwsKyomiGeo_ntscaug6jun26`); `settings_discs` |
 | Customize > Shadows: Shadow toughness American | W | W | W | W | W | N | W | `ico_variant_offered`; `variants_<slug>`, `settings_extra_<slug>` |
@@ -885,7 +964,7 @@ hold the rest.
 | Extras > Unused content: Early show title art (title) | W | W | W | W | W | H | W | the member `object/sdf/e3/st13b/model/copy_right.p2o` in a pack of the disc (`ico_df_find_member`; the demo has no `STGLOG.DF`) and a member row the model viewer offers (`mv_member_first_row`); the row opens the viewer's list there, which offers the copyright only on pal (its `STGLOG.DF` holds no other) and all three elsewhere; the link itself hidden on the demo, one line; `unused_content_<slug>`, `model_viewer_rows_<slug>`, `charfile_image`, `settings_discs_<slug>` |
 | Extras > Export textures, Add to Steam | W | W | W | W | W | W | W | the running disc's `DATA.DF`; disc-independent |
 | Extras > Back up your data, Restore from a backup (title) | W | W | W | W | W | W | W | the user folder's files, every disc's at once (the card folders hold each disc's directory; `states/<slug>/`); the manifest names the disc played; `backup`, `settings_backup`, `settings_backup_<slug>` (jpn, kor, cn) |
-| Photo mode (Film effect 1 to 4, Deja vu) | W | W | W | W | W | W | W | the grain is `gsb_filmNoise` on every disc (the 2001 arm's call is the port's); no reel scratches where `reel_row` is -1 (logged) |
+| Photo mode (Film effect 1 to 4, Deja vu) | W | W | W | W | W | W | W | the grain is `gsb_filmNoise` (the 2001 arm's call is the port's); 1 to 4 only where `has_film_effect` (the other discs' stage settings hold no grain values: Right goes off, Deja vu, off; `photo`); no reel scratches where `reel_row` is -1 (logged) |
 | Achievements | W | W | W | W | W | W | W | `ach_flags`, `key_suffix`; `achievements_<slug>` |
 | The New Game screen (Mirror mode, New Game+) | W | W | W | W | W | W | W | the start flag `gflag_new_game` (issue 147); `settings` `testNewGameStartFlags`, `settings_discs` |
 | The title's Settings and Quit rows, the quit screen | W | W | W | W | W | W | W | `row_title_*` (placeTitle); `settings_<slug>`, `settings_render_<slug>` |
@@ -1212,7 +1291,7 @@ presenter blends it (`port/game/photo_mode.h` (`ico_photo_camera`); `port/game/p
 | `[photo] stick_speed` | `1.0` | every rate times this |
 | `[photo] invert_y` | `false` | the looking stick's up and down swapped |
 | `[photo] hide_ui` | `false` | the help panel hidden at enter; Square saves it |
-| `[photo] film_effect` | `0` | the Film effect photo mode shows, 0 to 4, or 5 (Deja vu); the game's own setting is untouched |
+| `[photo] film_effect` | `0` | the Film effect photo mode shows, 0 to 4, or 5 (Deja vu); the game's own setting is untouched; 1 to 4 only on the discs with `has_film_effect` (the others' stage settings hold no grain values: `sceneManager.c` sets the defaults on the later discs only and their `gsb_LoadStageSettings` reads 0x130 bytes, so `gsb_filmNoise` drew clear grain there; `photo: film effect N is not on this disc (no Film effect values): off`) |
 | `[photo] png_dir` | `"screenshots"` | the captures' folder in the user folder |
 
 Captures are named `ico-YYYYMMDD-HHMMSS.png`, then `-2`, `-3` (`ico_photo_file_name`), and taken

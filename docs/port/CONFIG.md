@@ -531,7 +531,7 @@ the default back.
 | `stick_speed` | float | `1.0` | every rate of the photo camera times this |
 | `invert_y` | bool | `false` | the looking stick's and the mouse's up and down swapped in photo mode (`ico_photo_invert_y`); `[input] camera_invert_y` never reaches photo mode, so the two never stack; an old `[input] mouse_invert_y`, which also swapped photo mode's mouse, is not carried to it (a file with `mouse_invert_y = true` and no `invert_y` here has photo mode's mouse unswapped) |
 | `hide_ui` | bool | `false` | the help panel hidden at enter; Square saves it |
-| `film_effect` | int | `0` | the Film effect photo mode shows, 0 (off) to 4, or 5 (Deja vu, `ICO_PHOTO_FILM_DEJA`); Right cycles and saves it |
+| `film_effect` | int | `0` | the Film effect photo mode shows, 0 (off) to 4, or 5 (Deja vu, `ICO_PHOTO_FILM_DEJA`); Right cycles and saves it; on a disc without `has_film_effect` 1 to 4 read as off (logged, the key kept) and Right skips them |
 | `png_dir` | string | `"screenshots"` | the captures' folder, inside the user folder |
 
 (`port/game/photo_mode.h`, header comment.)

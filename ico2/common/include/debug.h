@@ -185,6 +185,12 @@ void debug_Menu_off(void);
 /* PC port: opens the debug menu as SELECT does in developer mode (Options >
    Developer > Debug menu, through port/game/variants.c) */
 void debug_MenuOpen(void);
+/* PC port: the Debug menu's rows on this disc (27 on the European family;
+   on the 2001 discs their own, then a separator line and the rows added
+   from the other discs) and each row's label (NULL past the last) */
+int debug_MenuRowCount(void);
+const char *debug_MenuRowLabel(int row);
+int debug_ModeRowInfo(int row, const char **name, int *min, int *max, int *own);
 void debug_SetDmaCallback(void);
 void debug_StdPrintfDummy(const char *fmt, ...);
 void debug_openLog(void);
