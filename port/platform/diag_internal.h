@@ -10,6 +10,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "diag_host.h" /* ICO_DIAG_PRINTF */
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -29,6 +30,11 @@ const char *diag_act_version(void);
 void diag_act_write_bisect2(void);
 void diag_act_remove(void);
 
+/* diag_host.c's lockless fatal-path writer (one log line, at once) and a
+   code address as module+offset */
+void diag_flog(const char *fmt, ...) ICO_DIAG_PRINTF(1, 2);
+void diag_describe(uintptr_t a, char *out, size_t size);
+
 #ifdef _WIN32
 /* diag_os.c, for the crash handlers and the watchdog's pump sample
    (diag_host.c): an exception code's name in the crash report, whether it
@@ -37,6 +43,14 @@ void diag_act_remove(void);
 const char *exception_name(DWORD code);
 int fatal_code(DWORD code);
 int image_export_name(uintptr_t base, char *out, size_t size);
+/* the thread that started the diagnostics */
+DWORD diag_main_tid(void);
+/* diag_os.c, for the vectored handler (diag_host.c): one line a raising
+   module for a benign exception, one a library for its own fault, one a
+   pool slot for another game thread's guard page touched (issue 251) */
+void diag_benign_note(DWORD code, const char *suffix);
+void diag_foreign_note(const EXCEPTION_RECORD *r);
+void diag_guard_touch_note(const EXCEPTION_RECORD *r, int slot);
 #endif
 
 #endif /* ICO_PLATFORM_DIAG_INTERNAL_H */

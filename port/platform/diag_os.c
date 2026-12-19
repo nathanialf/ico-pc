@@ -16,6 +16,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "diag_internal.h"
+#ifdef _WIN32
+#include "fiber.h" /* ico_fiber_current (the guard page note) */
+#include "sched.h" /* ico_sched_current */
+#endif
 #ifndef _WIN32
 #include <fcntl.h>
 #include <unistd.h>
@@ -208,9 +212,11 @@ const char *exception_name(DWORD code)
     case EXCEPTION_STACK_OVERFLOW:
         return "EXCEPTION_STACK_OVERFLOW";
     case EXCEPTION_GUARD_PAGE:
-        /* reported only at a game thread's guard page (fiber.h
-           ICO_FIBER_GUARD_BAND) */
-        return "EXCEPTION_GUARD_PAGE (a stack overflow on a game thread)";
+        /* reported at the running game thread's own guard page (fiber.h
+           ICO_FIBER_GUARD_BAND), and as any other code no frame on a game
+           thread handles (diag_host.c last_vectored_handler, issue 251) */
+        return "EXCEPTION_GUARD_PAGE (a guard page touched: at a game thread's own, its stack "
+               "overflowed)";
     case EXCEPTION_ILLEGAL_INSTRUCTION:
         return "EXCEPTION_ILLEGAL_INSTRUCTION (a trap: __builtin_trap / ICO_BREAK)";
     case EXCEPTION_PRIV_INSTRUCTION:
@@ -247,8 +253,165 @@ const char *exception_name(DWORD code)
         return "STATUS_FLOAT_MULTIPLE_FAULTS";
     case 0xC0000409:
         return "STATUS_STACK_BUFFER_OVERRUN (fast fail)";
+    case 0xC0000374:
+        return "STATUS_HEAP_CORRUPTION";
+    case 0xC0000194:
+        return "STATUS_POSSIBLE_DEADLOCK";
+    case 0xE06D7363:
+        return "a C++ exception no handler caught";
+    case EXCEPTION_SINGLE_STEP:
+        return "EXCEPTION_SINGLE_STEP";
     }
     return "an exception";
+}
+
+/* (moved here from diag_host.c at its file size gate)
+   A benign exception (ico_diag_benign_exception) was raised on this thread:
+   log it once per raising module, at most 8 modules. The raiser is the first
+   stack frame outside kernelbase.dll and ntdll.dll (the VEH runs on the
+   raising thread). Nothing here allocates or takes the log lock. */
+void diag_benign_note(DWORD code, const char *suffix)
+{
+    static volatile LONG seen_count;
+    static HMODULE seen[8];
+    void *frames[16];
+    USHORT n, i;
+    HMODULE who = NULL;
+    char path[MAX_PATH];
+    const char *name = "unknown module";
+    LONG k;
+
+    n = CaptureStackBackTrace(0, 16, frames, NULL);
+    for (i = 0; i < n; i++) {
+        HMODULE m = NULL;
+        const char *b;
+        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                (LPCSTR)frames[i], &m) ||
+            GetModuleFileNameA(m, path, sizeof path) == 0) {
+            continue;
+        }
+        b = strrchr(path, '\\');
+        b = b != NULL ? b + 1 : path;
+        if (_stricmp(b, "kernelbase.dll") == 0 || _stricmp(b, "ntdll.dll") == 0 ||
+            _stricmp(b, "kernel32.dll") == 0) {
+            continue;
+        }
+        who = m;
+        name = b;
+        break;
+    }
+    for (k = 0; k < seen_count && k < 8; k++) {
+        if (seen[k] == who) {
+            return;
+        }
+    }
+    k = InterlockedIncrement(&seen_count) - 1;
+    if (k >= 8) {
+        return;
+    }
+    seen[k] = who;
+    if (code == 0x406D1388u) {
+        diag_flog("diag: thread-name exception from %s ignored (thread %lu)%s", name,
+                  (unsigned long)GetCurrentThreadId(), suffix);
+    } else {
+        /* the two OutputDebugString codes (DBG_PRINTEXCEPTION_C / _WIDE_C) */
+        diag_flog("diag: debugger message 0x%08lx from %s ignored (thread %lu)%s",
+                  (unsigned long)code, name, (unsigned long)GetCurrentThreadId(), suffix);
+    }
+}
+
+/* A fault in a library that is not the game's (a graphics driver, SDL,
+   the system's own), seen before that library's own handlers: one line per
+   library, at most 8, written at once (issue 247: a run that ended with
+   the fault's code and no crash report; when a library's fault ends the run
+   past every handler of ours, this line is the log's last word on it).
+   Nothing here allocates or takes the log lock. */
+void diag_foreign_note(const EXCEPTION_RECORD *r)
+{
+    static volatile LONG seen_count;
+    static HMODULE seen[8];
+    const uintptr_t a = (uintptr_t)r->ExceptionAddress;
+    HMODULE m = NULL;
+    char where[96];
+    char access[64] = "";
+    LONG k;
+
+    switch (r->ExceptionCode) {
+    case EXCEPTION_ACCESS_VIOLATION:
+    case EXCEPTION_IN_PAGE_ERROR:
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+    case EXCEPTION_PRIV_INSTRUCTION:
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+        break;
+    default:
+        return;
+    }
+    (void)GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             (LPCSTR)a, &m);
+    for (k = 0; k < seen_count && k < 8; k++) {
+        if (seen[k] == m) {
+            return;
+        }
+    }
+    k = InterlockedIncrement(&seen_count) - 1;
+    if (k >= 8) {
+        return;
+    }
+    seen[k] = m;
+    diag_describe(a, where, sizeof where);
+    if ((r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ||
+         r->ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
+        r->NumberParameters >= 2) {
+        snprintf(access, sizeof access, ", %s address 0x%llx",
+                 r->ExceptionInformation[0] == 1   ? "writing"
+                 : r->ExceptionInformation[0] == 8 ? "executing"
+                                                   : "reading",
+                 (unsigned long long)r->ExceptionInformation[1]);
+    }
+    diag_flog("diag: %s (0x%lx%s) at %s on thread %lu%s, left to that library's own handling (one "
+              "line a library; a crash with no report right after this line is this fault)",
+              exception_name(r->ExceptionCode), (unsigned long)r->ExceptionCode, access, where,
+              (unsigned long)GetCurrentThreadId(),
+              GetCurrentThreadId() == diag_main_tid() ? " (the main thread)" : "");
+}
+
+/* Another game thread's guard page touched (issue 251, fiber.h
+   ico_fiber_guard_slot): one line a slot, at most 8, written at once.
+   Nothing here allocates or takes the log lock. */
+void diag_guard_touch_note(const EXCEPTION_RECORD *r, int slot)
+{
+    static volatile LONG seen_count;
+    static int seen[8];
+    const int by = ico_sched_current();
+    char where[96];
+    char tmp[80];
+    char tmp2[80];
+    LONG k;
+
+    for (k = 0; k < seen_count && k < 8; k++) {
+        if (seen[k] == slot) {
+            return;
+        }
+    }
+    k = InterlockedIncrement(&seen_count) - 1;
+    if (k >= 8) {
+        return;
+    }
+    seen[k] = slot;
+    diag_describe((uintptr_t)r->ExceptionAddress, where, sizeof where);
+    diag_flog(
+        "diag: game thread #%d %s's stack guard page touched (%s address 0x%llx) by code at %s "
+        "on %s #%d %s (OS thread %lu): not that stack's own overflow; the access goes on as "
+        "on an ordinary stack page and thread #%d's stack has no overflow alarm until it ends (issue 251)",
+        slot, ico_diag_thread_name(slot, tmp, sizeof tmp),
+        r->ExceptionInformation[0] == 1   ? "writing"
+        : r->ExceptionInformation[0] == 8 ? "executing"
+                                          : "reading",
+        (unsigned long long)r->ExceptionInformation[1], where,
+        ico_fiber_current() != NULL ? "game thread" : "the host,", by,
+        ico_diag_thread_name(by, tmp2, sizeof tmp2), (unsigned long)GetCurrentThreadId(), slot);
 }
 
 int fatal_code(DWORD code)

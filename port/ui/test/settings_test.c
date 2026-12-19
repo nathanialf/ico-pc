@@ -1034,6 +1034,23 @@ static void testPreset(void)
     ico_video_get(&o);
     CHECK(s_fsAsked > 0 && o.windowMode == ICO_WINDOW_BORDERLESS, "step from the query (%d)",
           o.windowMode);
+    /* issue 253: where the window is the display the row shows the window's
+       mode and a step changes nothing (the option keeps what the player set) */
+    s_fsAnswer = ICO_WINDOW_FULLSCREEN;
+    o.windowMode = ICO_WINDOW_WINDOWED;
+    ico_video_set(&o);
+    ui_settings_set_window_mode_fixed(1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_WINDOW_MODE), "Fullscreen") == 0,
+          "fixed: the row shows the window's mode");
+    ui_settings_step(UI_OPT_WINDOW_MODE, 1);
+    ui_settings_step(UI_OPT_WINDOW_MODE, -1);
+    ico_video_get(&o);
+    CHECK(o.windowMode == ICO_WINDOW_WINDOWED, "fixed: a step leaves the option (%d)",
+          o.windowMode);
+    ui_settings_set_window_mode_fixed(0);
+    ui_settings_step(UI_OPT_WINDOW_MODE, -1);
+    ico_video_get(&o);
+    CHECK(o.windowMode == ICO_WINDOW_BORDERLESS, "not fixed: steps again (%d)", o.windowMode);
     ui_settings_set_window_mode_query(NULL);
 
     /* the note: the CRT one under Resolution, only while locked (one line,

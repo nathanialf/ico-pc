@@ -7,7 +7,9 @@
  *    every extension, the 3.1 device without each hard item in turn (the
  *    refusal line names it and only it, with its use; the note counts one),
  *    zero vertex storage blocks (ES lets a driver offer none), every hard
- *    item missing at once (each named in one line), and a 3.1 device with
+ *    item missing at once (each named in one line), issue 253's OpenGL ES
+ *    3.2 device without clip control alone (the refusal says why nothing
+ *    replaces it and names the way out), and a 3.1 device with
  *    GL_OES_gpu_shader5 only (precise taken from it, and the 3.1 rewrite of
  *    gl_glsl.c writes that extension's #extension line: ESGLSL's open item);
  *  - the read-back plans and the CPU narrowing (gl_es_pixels.c) for every
@@ -268,6 +270,55 @@ static void eachHardMissing(void)
           "bare 3.1: optional items");
 }
 
+/* Issue 253's device (a Mali-G31 handheld, driver g29p1): OpenGL ES 3.2
+   with everything but GL_EXT_clip_control.  Refused for that one item; the
+   refusal says why the backend has no replacement for it and names the way
+   out (another Graphics API), and no other hard item carries a reason.  The
+   reason's figure is checked against float arithmetic: a depth of the
+   game's 3D range on a float depth buffer (gs_math.hlsli GS_ZSCALE_32F:
+   Z about 2^24 times 2^-33, so 2^-9) steps 2^-32, and written as 2 d - 1
+   for a -1 to 1 range it steps 2^-24, which is 2^-25 of depth: 128 times
+   coarser. */
+static void noClipControl(void)
+{
+    static GlEsNeeds n;
+    const Device g31 = {s_full32, "GL_EXT_clip_control"};
+    GlEsFacts f = facts(3, 2, &g31, 16);
+    f.version = "OpenGL ES 3.2 v1.g29p1-12eac0";
+    f.renderer = "Mali-G31";
+    gl_es_needs_judge(&f, &n);
+    CHECK(!n.ok && n.missingHard == 1, "no clip control: ok %d, %u missing", (int)n.ok,
+          n.missingHard);
+    CHECK(n.item[GL_ES_CLIP_CONTROL].how == GL_ES_HOW_MISSING, "no clip control: how %d",
+          (int)n.item[GL_ES_CLIP_CONTROL].how);
+    for (int i = 0; i < GL_ES_ITEM_COUNT; i++) {
+        CHECK(i == GL_ES_CLIP_CONTROL || n.item[i].how != GL_ES_HOW_MISSING,
+              "no clip control: %s missing too", gl_es_item_name((GlEsItem)i));
+        CHECK((gl_es_item_why((GlEsItem)i) != NULL) == (i == GL_ES_CLIP_CONTROL), "a reason for %s",
+              gl_es_item_name((GlEsItem)i));
+    }
+    const char *why = gl_es_item_why(GL_ES_CLIP_CONTROL);
+    CHECK(why && strstr(why, "no replacement") != NULL && strstr(why, "128 times") != NULL,
+          "no clip control: the reason \"%s\"", why ? why : "(null)");
+    CHECK(why && strstr(n.refusal, why) != NULL, "no clip control: no reason in \"%s\"", n.refusal);
+    CHECK(strstr(n.refusal, "clip control: GL_EXT_clip_control for the clip origin and the 0 to "
+                            "1 depth range (no replacement") != NULL,
+          "no clip control: refusal \"%s\"", n.refusal);
+    CHECK(strstr(n.refusal, "it offers OpenGL ES 3.2 v1.g29p1-12eac0 (Mali-G31); the game needs "
+                            "another Graphics API on this driver (Vulkan") != NULL,
+          "no clip control: no way out in \"%s\"", n.refusal);
+    CHECK(strlen(n.refusal) < 1000, "no clip control: the refusal is %zu characters",
+          strlen(n.refusal));
+    /* the figure, in float arithmetic (volatile: no wider intermediate): at
+       2^-9 a float takes a step of 2^-32 and not of 2^-33; at 2 * 2^-9 - 1 it
+       takes 2^-24 and not 2^-25, and half of that is 128 steps of the first */
+    volatile float d = 0x1p-9f, ndc = 2.0f * 0x1p-9f - 1.0f;
+    volatile float d1 = d + 0x1p-32f, d0 = d + 0x1p-33f;
+    volatile float n1 = ndc + 0x1p-24f, n0 = ndc + 0x1p-25f;
+    CHECK(d1 > d && d0 == d && n1 > ndc && n0 == ndc && (0x1p-24f / 2.0f) / 0x1p-32f == 128.0f,
+          "the steps: depth %a %a, -1 to 1 %a %a", (double)d1, (double)d0, (double)n1, (double)n0);
+}
+
 /* ESGLSL's open item: a 3.1 device with GL_OES_gpu_shader5 only */
 static void oesGpuShader5(void)
 {
@@ -502,6 +553,7 @@ int main(void)
 {
     fullDevices();
     eachHardMissing();
+    noClipControl();
     oesGpuShader5();
     pixels();
     varyings();

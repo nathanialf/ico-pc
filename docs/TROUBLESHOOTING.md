@@ -26,6 +26,16 @@ Each run starts the file again and keeps the one from the run before as
 `ico-pc-previous.log` in the same folder, so the log of a run that went
 wrong is still there after you start the game once more.
 
+If you start the game from a launcher (RecompLauncher, for example), the
+problem report the launcher writes for you shows only the last few lines
+of `ico-pc.log`. That is rarely enough to find the cause. Please attach
+the whole `ico-pc.log` and the newest `report-` zip from the same `logs`
+folder (the launcher's report names the folder: it is the `logs` folder
+beside the game, such as `...\ico-pc\x64\logs`). When the game closes
+with an error, the last lines of the log also say in short what went
+wrong, which graphics card and settings were in use, and the name of the
+report file.
+
 When the game closes with an error, stops responding and closes itself,
 loses the graphics card, or cannot start its graphics, it also writes a
 report file in the same `logs` folder: its name starts with `report-` and
@@ -734,7 +744,11 @@ it, write `backend = "opengles"` under `[video]` in `config.toml` instead
 The row lists OpenGL ES only when the device can run it: OpenGL ES 3.2, or OpenGL ES 3.1 with
 the additions the game needs. The log's line that starts with `window: OpenGL ES on this device:`
 says whether it can, and when it cannot, what is missing; if the line says it cannot run, OpenGL
-ES will not help on that device. On Android, changing it restarts the game, which then asks
+ES will not help on that device. One addition has no stand-in: the one that lets the game keep
+its own depth range (the line calls it clip control). Without it, surfaces the game draws close
+behind each other would show through one another, so the game does not start with OpenGL ES
+there and Vulkan is the way to play. A handheld with a Mali-G31 graphics chip, as a player
+reported it, is such a device: it plays on Vulkan. On Android, changing it restarts the game, which then asks
 whether to keep it. The first start with OpenGL ES shows the start-up screen for a while; later
 starts reuse what it prepared. If OpenGL ES does not start, a message says so and
 the game uses Vulkan that time; the log's lines that start with `rhi_gl:` say why. On the one
@@ -1217,6 +1231,26 @@ system you (or your desktop) asked for cannot be opened, the game tries the
 other one and says so in the log, on a line that starts with
 `window: video:`. If neither opens, see
 ["No display could be opened"](#error-messages) below.
+
+**A handheld without a desktop.** On a handheld whose system has no desktop
+and no windows (the game draws straight to the screen), the game opens over
+the whole screen at the screen's own size, whatever Window mode is set to.
+Options > Display > Window mode shows Fullscreen there and cannot be changed,
+and your settings file is left as it is. A `window_mode = "fullscreen"`
+line under `[video]` in `config.toml` is not needed there and does no harm
+(a player reported this on a handheld with a 640 by 480 screen, where Vulkan
+cannot draw into a window of any other size). The log says what the game did
+on a line that starts with `window: the video driver`.
+
+**A slow picture on a small handheld.** On the handheld that player reported
+(an RK3326 chip with Mali-G31 graphics, 1 GB of memory) the game keeps its
+speed and its sound, and the picture came at 8 to 10 pictures a second with the
+default effects: the graphics chip was busy 150 to 230 thousandths of a second
+with each picture, over a third of it the Effects page's motion blur, screen
+softening and fog (the first two cost the same in every room). Turning the
+effects off in Options gave that player a steady 10 pictures a second. If you play on one, please send the log
+(`logs/ico-pc.log`): its lines starting with `window: perf ranked` say where
+the time goes.
 
 While the game runs, it asks your desktop not to lock the screen or put the
 computer to sleep. If the computer still goes to sleep while you play with a

@@ -206,7 +206,10 @@ static int abort_check(void)
 /* the pad2 scenario: Main claims the second controller from this tick on
    (-1: the movie scenario), and what pad[0] and pad[1] read each tick */
 static int g_claimFrom = -1;
-static int g_p1edge[TICKS], g_p1ana0[TICKS], g_p1ana2[TICKS], g_p0now[TICKS];
+/* no claim in [g_gapFrom, g_gapTo) (the tool left, another opened) nor from
+   g_claimTo on */
+static int g_gapFrom = -1, g_gapTo = -1, g_claimTo = TICKS;
+static int g_p1edge[TICKS], g_p1ana0[TICKS], g_p1ana2[TICKS], g_p0now[TICKS], g_p0ana2[TICKS];
 
 static void mainThread(void)
 {
@@ -220,7 +223,7 @@ static void mainThread(void)
         for (tick = 0; tick < TICKS; tick++) {
             RotateThreadReadyQueue(27);
             ico_sched_spin_vsync();
-            if (tick >= g_claimFrom) {
+            if (tick >= g_claimFrom && tick < g_claimTo && !(tick >= g_gapFrom && tick < g_gapTo)) {
                 ico_input_debug_pad2_claim(); /* debug_FreeCamera, debug_CameraEditor */
             }
             ExecKeyInput();
@@ -228,6 +231,7 @@ static void mainThread(void)
             g_p1ana0[tick] = pad[1].ana[0];
             g_p1ana2[tick] = pad[1].ana[2];
             g_p0now[tick] = pad[0].now;
+            g_p0ana2[tick] = pad[0].ana[2];
         }
         g_done = 1;
         for (;;) {
@@ -408,6 +412,76 @@ static void pad2Scenario(void)
     g_claimFrom = -1;
 }
 
+/* Free Camera, left, then the Camera Editor, then the walk: the second
+   claim's pad 2 is read again (the game's walk up of port 1 after it read
+   as disconnected: the host's pad starts over in digital mode, as an
+   unplugged DualShock; it stayed analog before and pad.c's walk, which
+   switches only a digital pad, never ended), the editor's Down and
+   Triangle reach pad[1], and once the claim lapses the left stick is
+   Ico's (pad[0]) again */
+static void pad2TwiceScenario(void)
+{
+    IcoInputRaw raw;
+    int t, first;
+
+    ico_sched_reset();
+    ico_kernel_reset();
+    memset(pad, 0, sizeof(pad));
+    memset(g_p1edge, 0, sizeof(g_p1edge));
+    g_done = 0;
+    g_claimFrom = 10;
+    g_gapFrom = 40; /* Free Camera left with Select */
+    g_gapTo = 55;   /* the Camera Editor opened */
+    g_claimTo = 95; /* the editor left with Triangle */
+    ico_pad_script_clear();
+    ico_input_set_live(1);
+    ico_input_set_gamepad_present(1, 0);
+    ico_sched_boot(boot, NULL, 1);
+    CHECK(ico_sched_run() == ICO_SCHED_SPINNING);
+    for (t = 0; t < TICKS; t++) {
+        ico_pad_script_set_tick((unsigned int)t);
+        memset(&raw, 0, sizeof(raw));
+        raw.gamepads = 1;
+        raw.dt = 1.0f / 60.0f;
+        if (t >= 25 && t < 30) {
+            raw.gp[ICO_GP_DPDOWN] = 1.0f; /* Free Camera's speed */
+        }
+        if (t >= 75 && t < 77) {
+            raw.gp[ICO_GP_DPDOWN] = 1.0f; /* the editor's cursor */
+        }
+        if (t >= 80 && t < 82) {
+            raw.gp[ICO_GP_DPUP] = 1.0f;
+        }
+        if (t >= 88 && t < 90) {
+            raw.gp[ICO_GP_NORTH] = 1.0f; /* Triangle: the editor's leave */
+        }
+        if (t >= 105) {
+            raw.axis[0] = 1.0f; /* the left stick right: Ico walks */
+        }
+        feed(&raw);
+        vsync(t & 1);
+    }
+    CHECK(g_done);
+    printf("pad2 twice: Down edges %d (first claim), %d (second); Triangle %d; pad[0].ana[2] %d "
+           "at tick 110\n",
+           edges1(24, 31, 0x4000, &first), edges1(74, 79, 0x4000, &first),
+           edges1(87, 92, 0x10, &first), g_p0ana2[110]);
+    CHECK(edges1(24, 31, 0x4000, &first) == 1 && first <= 26);
+    CHECK(edges1(74, 79, 0x4000, &first) == 1 && first <= 76);
+    CHECK(edges1(79, 84, 0x1000, &first) == 1 && first <= 81);
+    CHECK(edges1(87, 92, 0x10, &first) == 1 && first <= 89);
+    for (t = 60; t < 95; t++) {
+        CHECK((g_p0now[t] & 0x50FF) == 0); /* Ico reads none of the editor's */
+    }
+    /* the claim released: port 0 is Ico's, the stick reaches the game */
+    CHECK(g_p0ana2[110] > 128 + 50);
+    ico_pad_script_clear();
+    ico_sched_reset();
+    g_claimFrom = -1;
+    g_gapFrom = g_gapTo = -1;
+    g_claimTo = TICKS;
+}
+
 int main(void)
 {
     static const Press presses[] = {
@@ -482,6 +556,7 @@ int main(void)
     CHECK(strcmp(nameAt[5], "none") == 0);
     ico_sched_reset();
     pad2Scenario();
+    pad2TwiceScenario();
 
     if (fails != 0) {
         printf("%d failure(s)\n", fails);

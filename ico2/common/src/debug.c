@@ -74,6 +74,8 @@ int ico_debug_adpcm_on_disc(int no);
 int ico_debug_adpcm_play_ok(int no);
 int ico_debug_stage_on_disc(int stage);
 int ico_debug_stage_switch_ok(int stage);
+/* port/game/debug_menu_gate.c: the open tool's tick while an area loads */
+int ico_debug_tool_gate(int row, int first);
 void ico_input_debug_pad2_claim(void);
 
 #ifdef ICO_RD
@@ -4419,6 +4421,15 @@ void debug_Menu(void)
         debug_MenuHelp();
         debug_MenuBlink();
     } else if (state == 2) {
+        /* PC port: while an area loads the open tool waits, and one that
+           ran before the switch goes back to the list once the area is up
+           (port/game/debug_menu_gate.c) */
+        if ((r = ico_debug_tool_gate(menuSelect, menuArg)) != 0) {
+            if (r < 0) {
+                menuState = 1;
+            }
+            return;
+        }
         fn = debug_MenuItem(menuSelect)->fn; /* PC port: debugMenu[menuSelect] on the European disc */
         if (fn == 0) {
             menuState = 0;

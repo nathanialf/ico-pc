@@ -75,6 +75,7 @@
 #include "window_bones.h"
 #include "window_robust.h"
 #include "window_display_rate.h"
+#include "window_place.h"
 #include "window_settle.h"
 #include "window_pipe_finish.h"
 #include "window_present.h"
@@ -685,6 +686,9 @@ static void video_apply(int force)
        flag); the option follows the window (window_fullscreen_event) */
     request = 0;
 #endif
+    if (request && window_place_keeps(ico_video_window_mode_name(o.windowMode))) {
+        request = 0; /* issue 253: the window is the display (window_place.h) */
+    }
     int exclusiveChanged = 0;
     if (request) {
         /* the swapchain's exclusive request first: the resize event that
@@ -2418,10 +2422,13 @@ open_window:
        is mapped, which KWin and gamescope honour (borderless at the desktop
        resolution; no exclusive mode) */
     ico_diag_step("window: start: creating the %s window", backend);
-    s_window = window_create(start.windowMode, WINDOW_W, WINDOW_H, SDL_WINDOWPOS_UNDEFINED,
+    /* issue 253: the display's mode where there is no window manager */
+    const IcoWindowPlace place = window_start_place(start.windowMode, WINDOW_W, WINDOW_H);
+
+    s_window = window_create(place.mode, place.w, place.h, SDL_WINDOWPOS_UNDEFINED,
                              SDL_WINDOWPOS_UNDEFINED);
-    if (start.windowMode != ICO_WINDOW_WINDOWED) {
-        WINDOW_LAST_FULL(start.windowMode);
+    if (place.mode != ICO_WINDOW_WINDOWED) {
+        WINDOW_LAST_FULL(place.mode);
     }
     if (s_window == NULL) {
         fprintf(stderr, "window: SDL_CreateWindow: %s\n", SDL_GetError());
@@ -2443,7 +2450,7 @@ open_window:
         window_sdl_end(0);
         return -1;
     }
-    window_attach(start.windowMode);
+    window_attach(place.mode);
     window_settle(s_window, &w, &h); /* Android: its size once settled (window_settle.h) */
     WINDOW_PIX_NOTE(w, h);           /* window_size_recheck compares against it */
 #if ICO_DIAG179
@@ -2991,6 +2998,7 @@ open_window:
     /* the Window mode row shows what the window is, not the
        option (the window manager can refuse or change it) */
     ui_settings_set_window_mode_query(window_mode_now);
+    ui_settings_set_window_mode_fixed(window_place_display_only()); /* issue 253 */
     /* Display > Texture pack says "None installed" without one */
     ui_settings_set_texture_pack_count(texpack_count);
 #if !defined(__ANDROID__) && !defined(__APPLE__)
@@ -3417,6 +3425,9 @@ static void toggle_fullscreen(void)
     IcoVideoOptions o;
     const int now = window_mode_now();
 
+    if (window_place_display_only()) {
+        return; /* issue 253: the option is left alone */
+    }
     ico_video_get(&o);
     /* from what the window is, so a refused or WM-made change never needs
        two presses */
@@ -3650,7 +3661,9 @@ static void window_fullscreen_event(int entered)
     /* fullscreen entered makes the option Fullscreen; left
        turns Fullscreen into Windowed.  A requested Borderless is left alone:
        it is what a fullscreen window becomes when asked to be borderless. */
-    if (s_fullscreen && o.windowMode != ICO_WINDOW_FULLSCREEN) {
+    if (window_place_display_only()) {
+        /* issue 253: the option keeps what the player set */
+    } else if (s_fullscreen && o.windowMode != ICO_WINDOW_FULLSCREEN) {
         o.windowMode = ICO_WINDOW_FULLSCREEN;
         ico_video_set(&o);
     } else if (!s_fullscreen && o.windowMode == ICO_WINDOW_FULLSCREEN) {
@@ -5667,6 +5680,7 @@ void ico_window_close(void)
     set_capture(ICO_CAPTURE_OFF);
     ico_input_sdl_shutdown();
     ui_settings_set_window_mode_query(NULL);
+    ui_settings_set_window_mode_fixed(0);
     ui_settings_set_texture_pack_count(NULL);
     ui_settings_set_touch_query(NULL);
     ui_settings_set_light_query(NULL);

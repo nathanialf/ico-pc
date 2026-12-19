@@ -106,7 +106,9 @@ The window, the picture's size and shape, and the speed.
   window. None of them changes your screen's resolution. Alt+Enter
   switches between Windowed and the other mode you used last. In Game
   Mode, the Steam Deck shows every game on the whole screen, whatever this
-  row says. This row is not on phones and tablets.
+  row says. On a handheld whose system has no desktop the game always takes
+  the whole screen, and this row shows Fullscreen and cannot be changed.
+  This row is not on phones and tablets.
 - **Vertical sync** stops the picture from tearing. With it off, the
   picture can tear if your screen allows it. With it on, **Video mode** at
   60 Hz (the normal choice) and **Frame rate** at 60 on a 60 Hz screen or
@@ -1679,12 +1681,15 @@ are noted below.
   Circle edits it (Up and Down choose a value, Left and Right change it),
   Square goes to the group's camera points (Circle edits one; the sticks
   move the camera and what it looks at, R2 held for up and down), Triangle
-  goes back a step and, from the group list, leaves the editor. Your changes
+  goes back a step and, from the group list, leaves the editor; Select
+  leaves it from any page. Leaving puts the game's own camera back, and the
+  debug lines on the screen go if they were off before. Your changes
   are used by the area's camera when you leave, until the next area loads.
   R3 saves the edited cameras to the dev folder. Like Free Camera it takes
   your controller when no second controller is connected (Ico stands
   still); with a second controller, that one runs it.
-- **Motion Viewer**: plays the characters' animations.
+- **Motion Viewer**: plays the characters' animations. Circle on a kind of
+  character the area does not have does nothing.
 - **Effect Tool**: the makers' tool for the effects.
 - **TextureList**: a list of the textures in memory.
 - **Snap Shot**: saves a picture of the screen in the dev folder's
@@ -1698,7 +1703,7 @@ are noted below.
   not hold (entries 2 to 5, the 2001 show's, and 72 entries on the June
   2001 demo); those show NOT ON THIS DISC and Circle does nothing there.
 - **SE TEST**: a list of the game's sound effects; Circle plays one at Ico
-  (while an area is loading and Ico is not there yet, it plays without a
+  (where Ico is not there, such as the title screen, it plays without a
   place), and leaving the list stops them.
 - **REVERB TEST**: Up and Down set the sound's echo, 0 to 100 %.
 - **Game Over** and **Ending Demo**: in the discs' builds these do nothing
@@ -1714,12 +1719,19 @@ are noted below.
 - **DispBox** and **DispBall**: a box or a ball drawn at Ico, whose place and
   size the rows change.
 - **Collision Test**: a line from Ico and what it hits; the sticks move it.
-  Opened while an area is loading, the line starts at the middle of the
-  area instead.
+  With no Ico in the area, the line starts at the middle of the area
+  instead.
 - **Hint Start** (European, Japanese, Korean and Asian discs): the hint
   Yorda is waiting to give starts now.
 - **Tsuresari Time Zero**: when Ico has left Yorda behind, the wait before
   the Shadows come for her ends at once.
+
+While an area is loading (after Stage Select, a door, a film or a loaded
+game), the tools wait: the menu shows AREA LOADING and the tool's name in
+grey, and the tool does nothing until the new area is there, then opens. A
+tool that was already open when the area began to load goes back to the
+menu's list once the new area is there; choose it again to use it on the
+new area. Debug Mode and LoadINFO keep working while an area loads.
 
 **Stage Setting** holds the tools the people who built the game had for setting
 up each area's light, shadows and fog. Every disc lists its own rows first:

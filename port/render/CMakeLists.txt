@@ -1049,7 +1049,8 @@ add_executable(rd_debug_test test/rd_debug_test.c
     "${CMAKE_SOURCE_DIR}/ico2/seki/src/GifPacket.c"
     "${CMAKE_SOURCE_DIR}/ico2/seki/src/DisplayList.c"
     "${CMAKE_SOURCE_DIR}/ico2/seki/src/DmaPacket.c"
-    "${CMAKE_SOURCE_DIR}/port/data/sifdev_host.c")
+    "${CMAKE_SOURCE_DIR}/port/data/sifdev_host.c"
+    "${CMAKE_SOURCE_DIR}/port/game/debug_menu_gate.c")
 ico_include_dirs(common _ico_common_incs)
 target_include_directories(rd_debug_test PRIVATE ${_ico_common_incs}
                            "${CMAKE_SOURCE_DIR}/port/shaders" "${CMAKE_SOURCE_DIR}/port/math"
@@ -1059,6 +1060,10 @@ target_compile_options(rd_debug_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_
                        ${ICO_GAME_WARNINGS})
 # sifdev_host.c opens host0: files through host_fs (ico_widen, ico_mkdir)
 target_link_libraries(rd_debug_test PRIVATE ico_render ico_math ico_host_fs)
+# the gate reads the game's headers as port/game's object does (typedef.h's
+# old-style declarations)
+set_source_files_properties("${CMAKE_SOURCE_DIR}/port/game/debug_menu_gate.c" TARGET_DIRECTORY
+                            rd_debug_test PROPERTIES COMPILE_OPTIONS "-Wno-strict-prototypes")
 
 # rd_passring_test: the pass ring the device-loss report prints
 # (rd_passring.c): order, wrap, the replay table, the replays printed, the line
