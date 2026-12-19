@@ -63,26 +63,51 @@ int ui__pads_choice(void)
     return c;
 }
 
+/* Whether the controller bindings in force give Select to the touchpad's
+   click (the default row is Back and the touchpad; a file that names
+   [input.pad] select keeps its own sources, input_config.c) */
+static int touchpadIsSelect(void)
+{
+    const IcoBindings *b = ico_input_live_bindings();
+
+    for (int i = 0; i < ICO_BIND_MAX; i++) {
+        if (b->gp[ICO_T_SELECT][i] == ICO_GP_TOUCHPAD) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Auto's style: the last controller's kind (SDL's type tells five apart
    and the PlayStation 4 / 5 pads; the Stadia and Luna pads by their ids,
    pad_kind.h ico_pad_kind_of_ids); the Wii Classic Controller, Ouya,
    Dreamcast, first Xbox, PSP/Vita, Wii Remote, Wii Classic Controller Pro,
    Nintendo 64 and Amazon Fire sets never, they are chosen in Options (SDL
    has no type for them and no ids are known); nor the Xbox One / Series
-   set (every Xbox pad is Auto's Xbox set) */
-static int autoStyle(void)
+   set (every Xbox pad is Auto's Xbox set).  The PlayStation 4 / 5 set is
+   the disc's pictures with the touchpad on Select, so Auto takes it only
+   while the touchpad is one of Select's controller buttons: with a Select
+   row that leaves it out (Share or Create alone, another button) the
+   touchpad would be pictured for a press that does nothing, and the pad
+   gets the PlayStation set, whose Select is the disc's own picture
+   (*ps45Plain 1 then, for the log) */
+static int autoStyle(int *ps45Plain)
 {
     const int k = ico_input_last_pad_kind();
+    const int plain = k == ICO_PAD_KIND_PS45 && !touchpadIsSelect();
     const int s = k == ICO_PAD_KIND_XBOX                  ? ICO_PAD_GLYPHS_XBOX
                   : k == ICO_PAD_KIND_NINTENDO            ? ICO_PAD_GLYPHS_NINTENDO
                   : k == ICO_PAD_KIND_GAMECUBE            ? ICO_PAD_GLYPHS_GAMECUBE
                   : k == ICO_PAD_KIND_JOYCON              ? ICO_PAD_GLYPHS_JOYCON
                   : k == ICO_PAD_KIND_JOYCON_NO_SHOULDERS ? ICO_PAD_GLYPHS_JOYCON
-                  : k == ICO_PAD_KIND_PS45                ? ICO_PAD_GLYPHS_PS4
+                  : k == ICO_PAD_KIND_PS45 && !plain      ? ICO_PAD_GLYPHS_PS4
                   : k == ICO_PAD_KIND_STADIA              ? ICO_PAD_GLYPHS_STADIA
                   : k == ICO_PAD_KIND_LUNA                ? ICO_PAD_GLYPHS_LUNA
                                                           : ICO_PAD_GLYPHS_PLAYSTATION;
 
+    if (ps45Plain != NULL) {
+        *ps45Plain = plain;
+    }
     return pad_glyphs_set_complete(s) ? s : ICO_PAD_GLYPHS_PLAYSTATION;
 }
 
@@ -90,7 +115,8 @@ int ui_settings_pads_frame(void)
 {
     const int c = ui__pads_choice();
     const int fromAuto = c == ICO_BUTTON_PICTURES_AUTO;
-    const int style = fromAuto ? autoStyle() : c;
+    int ps45Plain = 0;
+    const int style = fromAuto ? autoStyle(&ps45Plain) : c;
 
     pad_glyphs_set_style(style);
     fullPullFrame();
@@ -100,9 +126,12 @@ int ui_settings_pads_frame(void)
         s_pads.fromAuto = fromAuto;
         s_pads.changes++;
         if (s_pads.changes <= 8 || s_pads.changes % 100 == 0) {
-            fprintf(stderr, "controls: button pictures: %s (%s)%s, change %u\n",
+            fprintf(stderr, "controls: button pictures: %s (%s)%s%s, change %u\n",
                     pad_glyphs_style_name(style),
                     fromAuto ? "Auto, the last pad used" : "chosen in Options",
+                    ps45Plain ? ": a PlayStation 4 / 5 pad whose touchpad is not one of Select's "
+                                "controller buttons, so Select keeps the disc's picture"
+                              : "",
                     pad_glyphs_absent() ? " without L1 and R1 (the Joy-Con's SL and SR are not "
                                           "shoulder buttons in its mapping: the disc's pictures)"
                                         : "",
@@ -117,7 +146,8 @@ const char *ui__pads_text(char *buf, unsigned size)
     const int c = ui__pads_choice();
 
     if (c == ICO_BUTTON_PICTURES_AUTO) {
-        snprintf(buf, size, "%s (%s)", ui_str(UI_STR_VAL_AUTO), pad_glyphs_style_name(autoStyle()));
+        snprintf(buf, size, "%s (%s)", ui_str(UI_STR_VAL_AUTO),
+                 pad_glyphs_style_name(autoStyle(NULL)));
         return buf;
     }
     return pad_glyphs_style_name(c);

@@ -1251,7 +1251,7 @@ picture for:
 | Stadia (`stadia`) | the faces (A south, B east, X west, Y north: the Nintendo set's white A, B, X and Y files, `nintendo/circle.svg`, `cross.svg`, `triangle.svg` and `square.svg`), Select Options; Auto's for the Stadia controller by its ids (`18d1:9400`) |
 | Amazon Luna (`luna`) | all eleven: the Xbox set's ten files, Select the action button; Auto's for the Luna controller by its ids (`1949:0419` over USB, `0171:0419` over Bluetooth, `1949:041a`) |
 | Amazon Fire (`fire`) | the faces (A south: `nintendo/circle.svg`; B east blue, X west red, Y north green, the Dreamcast letters' outlines), Select Back; chosen by hand (no id of the Fire TV game controller is known to SDL) |
-| PlayStation 4 / 5 (`ps4`) | Select the touchpad alone (the other ten are the disc's own); Auto's for SDL's PS4 and PS5 gamepad types (a PS3 pad keeps the PlayStation set) |
+| PlayStation 4 / 5 (`ps4`) | Select the touchpad alone (the other ten are the disc's own); Auto's for SDL's PS4 and PS5 gamepad types while the touchpad is one of Select's controller sources in the bindings in force (`settings_pads.c` `touchpadIsSelect`; a kept `select = "back"` gets the PlayStation set, logged in the set's line); a PS3 pad keeps the PlayStation set |
 
 The places follow SDL's gamepad positions for that controller, corrected by the contributor
 on 12 December 2026 (issue 187: the Wii Classic Controller's pressed L and R and the Pro set, the
