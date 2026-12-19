@@ -217,8 +217,10 @@ static void listNodes(const char *root, IcoGpuAccessFacts *f)
         return;
     }
     while ((e = readdir(d)) != NULL && n < 24) {
-        if (strncmp(e->d_name, "renderD", 7) == 0 || strncmp(e->d_name, "card", 4) == 0) {
-            snprintf(names[n++], sizeof names[0], "%s", e->d_name);
+        /* a longer name is no device node of this kind: left out */
+        if ((strncmp(e->d_name, "renderD", 7) == 0 || strncmp(e->d_name, "card", 4) == 0) &&
+            strlen(e->d_name) < sizeof names[0]) {
+            memcpy(names[n++], e->d_name, strlen(e->d_name) + 1);
         }
     }
     closedir(d);
