@@ -119,6 +119,18 @@ int ico_fiber_current_stack(void **lo, void **hi);
 /* 1 when addr is in the running fiber's guard band or guard page (Windows;
    0 elsewhere, on the host context and for any other address). */
 int ico_fiber_guard_hit(uintptr_t addr);
+/* Windows: the pool slot whose guard band or guard page holds addr (any
+ * fiber's, running or not), -1 for any other address and elsewhere.
+ * Issue 251: a touch of another fiber's guard page (a read or write of a
+ * stack that is not the running one's, at the depth where the page lies)
+ * raises STATUS_GUARD_PAGE_VIOLATION on the toucher; ico_fiber_guard_hit
+ * names only the running fiber's, so before v0.12.7 the fault went to the
+ * system with no handler on the fiber's stack and the run ended with code
+ * 0x80000001 and nothing in the log.  The page was an ordinary stack page
+ * before v0.12.6, and the system has already taken the guard off by the
+ * time the handler runs, so diag_host.c logs the touch and lets the access
+ * go on as it did then. */
+int ico_fiber_guard_slot(uintptr_t addr);
 /* Windows x86-64: 1 when a fault on the running fiber (context: the
  * fault's CONTEXT) will reach no handler of the system's.  A thread's
  * unhandled filter is called from the thread's first frame (the system's

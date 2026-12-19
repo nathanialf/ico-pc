@@ -26,6 +26,16 @@ Each run starts the file again and keeps the one from the run before as
 `ico-pc-previous.log` in the same folder, so the log of a run that went
 wrong is still there after you start the game once more.
 
+If you start the game from a launcher (RecompLauncher, for example), the
+problem report the launcher writes for you shows only the last few lines
+of `ico-pc.log`. That is rarely enough to find the cause. Please attach
+the whole `ico-pc.log` and the newest `report-` zip from the same `logs`
+folder (the launcher's report names the folder: it is the `logs` folder
+beside the game, such as `...\ico-pc\x64\logs`). When the game closes
+with an error, the last lines of the log also say in short what went
+wrong, which graphics card and settings were in use, and the name of the
+report file.
+
 When the game closes with an error, stops responding and closes itself,
 loses the graphics card, or cannot start its graphics, it also writes a
 report file in the same `logs` folder: its name starts with `report-` and

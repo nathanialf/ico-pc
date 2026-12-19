@@ -2205,6 +2205,21 @@ int main(int argc, char **argv)
     CHECK(strstr(s, "test: exit hook") != NULL);
     CHECK(strstr(s, "ico_pc: while:") == NULL);
     CHECK(strstr(s, "graphics driver") == NULL);
+    {
+        /* issue 251: the end in short as the log's last lines, for a
+           reader that keeps only the end (a launcher's report) */
+        const char *t = strstr(s, "ico_pc: ---- the end of this run in short");
+        const char *c = t != NULL ? strstr(t, "ico_pc: CRASH: SIGSEGV") : NULL;
+        const char *f = c != NULL ? strstr(c, "ico_pc: this run: ") : NULL;
+        const char *w = f != NULL ? strstr(f, "ico_pc: the whole log: ") : NULL;
+        const char *e = w != NULL ? strstr(w, "ico_pc: the run ended: ") : NULL;
+
+        CHECK(t != NULL && c != NULL && f != NULL && w != NULL && e != NULL);
+        CHECK(c != NULL &&
+              strstr(c, "on game thread #1 segv_thread; reading address 0x0\n") != NULL);
+        /* after the whole block (its stack scan's lines) */
+        CHECK(t != NULL && t > strstr(s, "return-address candidates"));
+    }
     if (fails) {
         printf("--- segv log ---\n%s\n", s);
     }
@@ -2254,6 +2269,8 @@ int main(int argc, char **argv)
     s = read_file(log);
     CHECK(r == 4);
     CHECK(strstr(s, "WATCHDOG: no Main tick 1 s after boot started") != NULL);
+    /* issue 251: the end in short before the end line */
+    CHECK(strstr(s, "ico_pc: the end: watchdog\nico_pc: this run: ") != NULL);
     CHECK(strstr(s, "the main thread was at") != NULL);
     CHECK(strstr(s, "#1 spin_thread") != NULL);
     CHECK(strstr(s, "test: exit hook (watchdog)") != NULL);
