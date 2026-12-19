@@ -28,7 +28,11 @@
  *            the first dropped line once;
  *   quiet    rd__checks_quiet: true while another unit's check runs (the
  *            innermost one open), false in play, between checks, in the
- *            unit's own check and in its unit's other checks. */
+ *            unit's own check and in its unit's other checks;
+ *   progress rd_set_check_progress_fn (issue 248): each check's begin and
+ *            end with its name, nested ones too, a picture inside a check
+ *            with the innermost one's name, none between checks or in
+ *            play, none once cleared. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -374,6 +378,60 @@ static void testQuiet(void)
     setEnv("ICO_RD_CHECKS_WATCH", "");
 }
 
+/* rd_set_check_progress_fn (issue 248, the switch's watch): each check's
+   begin and end with its name, nested ones too, a picture begun inside a
+   check with the innermost open one's name, none between checks or after
+   the round's end (play), none once cleared */
+static int s_prog[3];
+static char s_progName[64];
+
+static void progressFn(int what, const char *name)
+{
+    if (what >= 0 && what < 3) {
+        s_prog[what]++;
+    }
+    snprintf(s_progName, sizeof(s_progName), "%s", name != NULL ? name : "(null)");
+}
+
+static void testProgress(void)
+{
+    setEnv("ICO_RD_CHECKS_WATCH", "0");
+    rd__checks_init();
+    logBegin();
+    memset(s_prog, 0, sizeof(s_prog));
+    rd_set_check_progress_fn(progressFn);
+    rd__checks_picture(); /* no round: play */
+    CHECK(s_prog[RD_CHECK_PROGRESS_PICTURE] == 0);
+    rd__check_begin(RD_CHECK_BLEND);
+    CHECK(s_prog[RD_CHECK_PROGRESS_BEGIN] == 1 && strcmp(s_progName, "blend") == 0);
+    rd__checks_picture();
+    rd__checks_picture();
+    CHECK(s_prog[RD_CHECK_PROGRESS_PICTURE] == 2 && strcmp(s_progName, "blend") == 0);
+    rd__check_end(RD_CHECK_BLEND);
+    CHECK(s_prog[RD_CHECK_PROGRESS_END] == 1 && strcmp(s_progName, "blend") == 0);
+    rd__checks_picture(); /* a round open, no check: the start screen's own */
+    CHECK(s_prog[RD_CHECK_PROGRESS_PICTURE] == 2);
+    rd__check_begin(RD_CHECK_LAMPS_AREA);
+    rd__check_begin(RD_CHECK_POST_LEAN);
+    rd__checks_picture();
+    CHECK(strcmp(s_progName, rd__check_name(RD_CHECK_POST_LEAN)) == 0);
+    rd__check_end(RD_CHECK_POST_LEAN);
+    rd__checks_picture();
+    CHECK(strcmp(s_progName, rd__check_name(RD_CHECK_LAMPS_AREA)) == 0);
+    rd__check_end(RD_CHECK_LAMPS_AREA);
+    CHECK(s_prog[RD_CHECK_PROGRESS_BEGIN] == 3 && s_prog[RD_CHECK_PROGRESS_END] == 3 &&
+          s_prog[RD_CHECK_PROGRESS_PICTURE] == 4);
+    rd__checks_round_end("the start");
+    rd__checks_picture(); /* the round ended: play */
+    CHECK(s_prog[RD_CHECK_PROGRESS_PICTURE] == 4);
+    rd_set_check_progress_fn(NULL);
+    run(RD_CHECK_BLEND);
+    CHECK(s_prog[RD_CHECK_PROGRESS_BEGIN] == 3 && s_prog[RD_CHECK_PROGRESS_END] == 3);
+    rd__checks_round_end("the start");
+    free(logEnd());
+    setEnv("ICO_RD_CHECKS_WATCH", "");
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_logPath, sizeof(s_logPath), "%s", argc > 1 ? argv[1] : "rd_start_checks_test.log");
@@ -383,6 +441,7 @@ int main(int argc, char **argv)
     testUnwatched();
     testRepeat();
     testQuiet();
+    testProgress();
     printf("rd_start_checks_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

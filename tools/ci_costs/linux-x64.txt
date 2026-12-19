@@ -107,7 +107,7 @@ diag 45.96
 diag179_fs 0.01
 diag179_plan 0.05
 diag_libs 0.01
-diag_switch 6.83
+diag_switch 13.50
 difficulty 0.01
 difficulty_aug6 0.00
 difficulty_cn 0.01

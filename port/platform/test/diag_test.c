@@ -407,7 +407,48 @@ static void progress_child(int progress)
    between with the same count, the set's end with total 0) and then the
    pipeline set's step: the log holds the progress phases' lines in order,
    the set's first, its three quarters, its end, the pipeline set, and no
-   line for the shaders between the quarters. */
+   line for the shaders between the quarters.
+   "switchchecks" (issue 248): under one step line, three start-up checks
+   (ico_diag_switch_check), 3.9 s in all against the watch's 2 s: the
+   first and the last draw nothing for 1.2 s (their begin and end alone
+   move the watch), the middle one begins a picture every 0.5 s; no end,
+   and the line that the checks ran past half the limit, once;
+   "switchcheckhang": the same step, a check that ends, then one that
+   begins a picture and is then silent: the watch ends the run naming the
+   step, and the line before the report counts the check ended and the
+   picture since the step and names the silent check. */
+static void switch_checks(int hang)
+{
+    int i;
+    ico_diag_step("window: switch to opengl: the fog self-test");
+    if (hang) {
+        ico_diag_switch_check(ICO_DIAG_CHECK_BEGIN, "shadow count");
+        pause_ms(300);
+        ico_diag_switch_check(ICO_DIAG_CHECK_END, "shadow count");
+        ico_diag_switch_check(ICO_DIAG_CHECK_BEGIN, "a1x forms");
+        ico_diag_switch_check(ICO_DIAG_CHECK_PICTURE, "a1x forms");
+        pause_ms(10000);
+        exit(0);
+    }
+    ico_diag_switch_check(ICO_DIAG_CHECK_BEGIN, "shadow count");
+    pause_ms(1200);
+    ico_diag_switch_check(ICO_DIAG_CHECK_END, "shadow count");
+    ico_diag_switch_check(ICO_DIAG_CHECK_BEGIN, "paste");
+    for (i = 0; i < 3; i++) {
+        pause_ms(500);
+        ico_diag_switch_check(ICO_DIAG_CHECK_PICTURE, "paste");
+    }
+    ico_diag_switch_check(ICO_DIAG_CHECK_END, "paste");
+    ico_diag_switch_check(ICO_DIAG_CHECK_BEGIN, "a1x forms");
+    pause_ms(1200);
+    ico_diag_switch_check(ICO_DIAG_CHECK_END, "a1x forms");
+    ico_diag_step("window: switch to opengl: the rate card");
+    ico_diag_watchdog_switch(0, NULL);
+    ico_diag_log("test: switch done");
+    pause_ms(300);
+    exit(0);
+}
+
 static void switch_child(const char *mode, const char *log)
 {
     int i;
@@ -430,6 +471,9 @@ static void switch_child(const char *mode, const char *log)
         ico_diag_step("window: switch to opengl: a stub step that never returns");
         pause_ms(10000);
         exit(0);
+    }
+    if (strcmp(mode, "switchchecks") == 0 || strcmp(mode, "switchcheckhang") == 0) {
+        switch_checks(strcmp(mode, "switchcheckhang") == 0);
     }
     ico_diag_step("window: switch to opengl: starting the renderer (the device and its shaders)");
     for (i = 0; i < 16; i++) {
@@ -1319,7 +1363,8 @@ static void run_child(const char *mode, const char *log)
     } else if (strcmp(mode, "abort") == 0) {
         fn = abort_thread;
     } else if (strcmp(mode, "step") == 0 || strcmp(mode, "switchhang") == 0 ||
-               strcmp(mode, "switchok") == 0) {
+               strcmp(mode, "switchok") == 0 || strcmp(mode, "switchchecks") == 0 ||
+               strcmp(mode, "switchcheckhang") == 0) {
         switch_child(mode, log);
     } else if (strcmp(mode, "watchdog") == 0) {
         fn = spin_thread;
@@ -1848,6 +1893,32 @@ static int switch_cases(const char *self)
         CHECK(count_of(s, "\nwindow: shaders: the start-up set is over") == 1);
         CHECK(strstr(s, "\nwindow: shaders: 2 of 16") == NULL);
     }
+
+    /* issue 248: the checks under one step line, 3.9 s in all against
+       the 2 s watch, each moving it */
+    r = run(self, "switchchecks", log);
+    s = read_file(log);
+    CHECK(r == 0);
+    CHECK(strstr(s, "test: switch done") != NULL);
+    CHECK(strstr(s, "WATCHDOG") == NULL);
+    CHECK(count_of(s, "ico_pc: diagnostics: watchdog: switching the renderer from vulkan to "
+                      "opengl (test): the start-up checks have run ") == 1);
+    CHECK(strstr(s,
+                 "past half the switch's limit of 2 s; each check begun or ended and each "
+                 "picture drawn in one is progress, so only 2 s with none ends the run") != NULL);
+
+    /* one check silent past the watch's limit still ends the run */
+    r = run(self, "switchcheckhang", log);
+    s = read_file(log);
+    CHECK(r == 4);
+    CHECK(strstr(s,
+                 "WATCHDOG: switching the renderer from vulkan to opengl (test): nothing moved "
+                 "for 2 s (the last step: window: switch to opengl: the fog self-test)") != NULL);
+    CHECK(strstr(s, "ico_pc: watchdog: switching the renderer from vulkan to opengl (test): since "
+                    "the last step line 1 start-up check ended and 1 picture began in them (1 "
+                    "and 1 in the switch); inside the check \"a1x forms\" for ") != NULL);
+    CHECK(strstr(s, "s, its last picture begun ") != NULL);
+    CHECK(strstr(s, "no new Main tick") == NULL);
     remove(log);
     if (fails != 0) {
         printf("diag_test --switch: %d check(s) failed\n", fails);

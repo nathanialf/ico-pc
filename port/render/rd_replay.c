@@ -794,7 +794,7 @@ uint64_t rd__ring_alloc(uint64_t size, uint64_t align)
 
 /* Bind groups are transient (rhi.h: valid in the frame slot
  * they were made in), so the caches below are tagged with the epoch, which
- * every rhi_wait_frame of the renderer starts anew (rd__wait_frame). */
+ * every rhi_wait_frame starts anew (rd__wait_frame). */
 static uint32_t s_bindEpoch = 1;
 
 void rd__wait_frame(void)
@@ -812,6 +812,7 @@ void rd__wait_frame(void)
     rd__vu_skin_harvest(); /* a skin check its fence let go */
     rd__thread_phase(RD_READ_UPLOAD);
     s_bindEpoch++;
+    rd__checks_picture();
 }
 
 void rd__bind_epoch_next(void)

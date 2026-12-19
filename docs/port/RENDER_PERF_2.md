@@ -2105,8 +2105,11 @@ Without the brackets every release candidate's watch said `native draw made or a
 pipeline of the native draw's vertex shader 43 (pixel entry 39) during the vu lean two-way check,
 before its turn`, and `rd_start_checks_order` failed in a build with the release candidate's
 tooling while passing in one without (where the two-way line does not run). The counters are one atomic
-load a draw while no round is open and the watch is off. Tests: `rd_start_checks` (no device) and
-`rd_start_checks_order` (the game's order on a fixture; the lean entries' mutant `=leak` named).
+load a draw while no round is open and the watch is off. Each check's begin and end, and each
+picture begun while one is open (`rd__wait_frame`), also go to `rd.h rd_set_check_progress_fn`
+when one is set: the window's switch watch counts them as progress (issue 248, PLATFORM.md's
+Graphics API switch lines). Tests: `rd_start_checks` (no device) and `rd_start_checks_order` (the
+game's order on a fixture; the lean entries' mutant `=leak` named).
 
 The bench's variants switch a unit off and back at every row, and each switch wrote the unit's
 state line again (a phone run of a release candidate: "a1x: screen draws above 1x ...: on (the build's default; self-test
