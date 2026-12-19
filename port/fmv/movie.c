@@ -694,9 +694,9 @@ static void show_clear(unsigned int col)
 #endif
 }
 
+#ifdef ICO_RD
 static void show_slot(const Slot *s)
 {
-#ifdef ICO_RD
     if (s->valid) {
         uint32_t cw = (s->w + 1) / 2, ch = (s->h + 1) / 2;
         const uint8_t *y = s->planes;
@@ -705,10 +705,8 @@ static void show_slot(const Slot *s)
         uint32_t pitch[3] = {s->w, cw, cw};
         rd_video_frame(y, u, v, pitch, s->w, s->h);
     }
-#else
-    (void)s;
-#endif
 }
+#endif
 
 #ifdef ICO_RD
 static void slot_picture(const Slot *s, RdVideoPicture *p)
