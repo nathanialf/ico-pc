@@ -37,3 +37,5 @@
 - Debug menu: the Camera Editor works after Free Camera was used. Before, its cursor did not move and it could not be left.
 - Debug menu: leaving the Camera Editor brings back the game's camera, and the debug text goes if it was off before. Select now also leaves the editor.
 - A second controller unplugged and plugged back in during play is read again.
+- On a Linux handheld whose system has no desktop, the game starts by itself over the whole screen at the screen's own size. Before, the first start failed there until the settings file was edited by hand (reported on a handheld with a 640 by 480 screen; not yet tried on one with this version).
+- When OpenGL ES cannot be used because the graphics driver lacks the depth range addition, the message says so and points to Vulkan.
