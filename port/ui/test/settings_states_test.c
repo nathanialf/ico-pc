@@ -1,6 +1,7 @@
 /* settings_states_test.c: the Save states page, the pause menu's rows
  * (Photo mode, Save states, Achievements: their places with three, two and
- * one shown, End Game 16 lines lower with three, offsets from the data's
+ * one shown, End Game 16 lines lower with three and at least 22 under Back
+ * with any (End Game 60 under Options, the North American data), offsets from the data's
  * own places; no Square prompt there) and the Continue screen's Square prompt (settings.c, "the
  * Save states page"), over the shared fixture (settings_fixture.h) with a
  * fake UiStatesHost, fake picture textures and a fake Continue screen; the
@@ -19,6 +20,7 @@
  * Debug menu closed when the state had developer mode on and this run has
  * it off; nothing when they already are this run's. */
 #include "settings_fixture.h"
+#include "settings_pause_rows.h" /* ui__pause_end_dy */
 #include "photo_mode.h"
 #include "pointer.h"
 #include "popup.h"
@@ -415,6 +417,33 @@ static void testPauseRows(void)
     pausePlaces("Options 46, End Game 124", all2, 46, 110, 140);
     CHECK(lt_ext_rim_of(all2[0]) == o && lt_ext_rim_of(all2[1]) == o && lt_ext_rim_of(all2[2]) == o,
           "built again: the rows lettered as Options");
+
+    /* End Game 60 lines under Options in the data (the North American and
+       2001 discs): with rows shown it stays 22 lines under Back, as on the
+       European disc (three rows: 136; two: 120), and installing the moved
+       tables again keeps its data place */
+    startMenus(1, 11);
+    texProperty[o].dispY = 50;
+    texProperty[fxRow(295)].dispY = 70;
+    texProperty[e].dispY = 110;
+    lt_ext_reset();
+    ui_settings_reset();
+    ui_settings_install();
+    toPause();
+    const int all3[3] = {ui_settings_photo_row(), ui_settings_states_row(),
+                         ui_settings_achievements_row()};
+    pausePlaces("End Game 110", all3, 50, 114, 136);
+    ui_settings_install();
+    frame(0);
+    pausePlaces("End Game 110, installed again", all3, 50, 114, 136);
+    CHECK(ui__pause_end_dy() == 60, "End Game's data place kept: %d under Options",
+          ui__pause_end_dy());
+    stage_no = 1;
+    lt_switch_layout(fxLayout(54));
+    settle(fxLayout(54), 20);
+    toPause();
+    const int noPhoto3[3] = {-1, all3[1], all3[2]};
+    pausePlaces("End Game 110, no stage", noPhoto3, 50, 98, 120);
 }
 
 /* Extras: nine rows from both entries, host or not, none of them Save states */

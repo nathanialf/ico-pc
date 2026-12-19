@@ -952,6 +952,16 @@ if(TARGET ico_pc)
                            ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes
                            -iquote "${CMAKE_SOURCE_DIR}/port/ui")
     target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_unused_live>)
+    # the Debug menu's lists checked against DATA.DF's directory (debug.c's
+    # ADPCM TEST and Stage Select): the game's tables and port/data df_pack.h
+    add_library(ico_debug_menu_live OBJECT debug_menu_live.c)
+    target_include_directories(ico_debug_menu_live PRIVATE "${_ico_gs_include}"
+                               "${CMAKE_CURRENT_SOURCE_DIR}" ${_ico_gs_game_incs}
+                               $<TARGET_PROPERTY:ico_port_data,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_definitions(ico_debug_menu_live PRIVATE ${ICO_GAME_DEFINITIONS})
+    target_compile_options(ico_debug_menu_live PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                           ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
+    target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_debug_menu_live>)
     # Load on a save state that cannot resume where it was saved: the game's
     # side (state_checkpoint_live.c), the checkpoint put in through the
     # game's own load at a Main tick's end (port/save/state_checkpoint.h

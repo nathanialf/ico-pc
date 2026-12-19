@@ -29,6 +29,11 @@ extern "C" {
 /* how far End Game moves below its place in the data with all three rows
    shown (Back at Options + 64 would reach into it) */
 #define UI_PAUSE_END_DROP 16
+/* the least room from Back's line to End Game's with port rows shown: the
+   European disc's with all three (Back 64, End Game 70 + 16 under Options).
+   The North American disc and the 2001 discs have End Game 60 under Options
+   in the data, which the drop alone left 12 lines under Back */
+#define UI_PAUSE_END_GAP 22
 
 /* the places for `shown` port rows (0..3), under Options' line: the
    pitch, Back's offset and how far End Game is moved from its data place.
@@ -49,6 +54,10 @@ int ui__pause_back_ok(int dy);
    put it.  ui__pause_end_dy: that offset, or -1 before one was found */
 void ui__pause_end_capture(int optionsY, int backY, int endY);
 int ui__pause_end_dy(void);
+/* End Game's place under Options for `shown` port rows: its data place
+   with the drop, and at least UI_PAUSE_END_GAP under Back while rows are
+   shown (the European disc's places either way) */
+int ui__pause_end_at(int shown);
 
 /* the Achievements row (-1 none) and whether the page was opened from the
    pause menu (its row or the shortcut: Back returns to the row) */

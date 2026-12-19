@@ -4438,7 +4438,9 @@ static void placeTitle(void)
    rows.  The places are ui__pause_geom's from Options' line: the game's 20
    lines with one row, 16 with two or more (Options 50, Photo mode 66, Save
    states 82, Achievements 98, Back 114, End Game 136: with all three End
-   Game moves 16 lines below its data place, ui__pause_end_dy).  The rows'
+   Game moves 16 lines below its data place, ui__pause_end_dy, and with any
+   shown it stays 22 lines under Back, ui__pause_end_at: the North American
+   and 2001 discs' End Game is 10 lines higher in the data).  The rows'
    letters start where the pause rows' do. */
 static void placePause(void)
 {
@@ -4479,7 +4481,8 @@ static void placePause(void)
     }
     back->dispY = opt->dispY + g.back;
     if (ui__pause_end_dy() >= 0) {
-        texProperty[ROW_PAUSE_END].dispY = opt->dispY + ui__pause_end_dy() + g.endDrop;
+        texProperty[ROW_PAUSE_END].dispY =
+            opt->dispY + ui__pause_end_at(shown[0] + shown[1] + shown[2]);
     }
     if (prev == ROW_PAUSE_OPTIONS) {
         opt->downItem = ROW_PAUSE_BACK;

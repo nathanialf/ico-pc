@@ -1404,6 +1404,9 @@ inline void InitCameraEditor(void)
     exit_f = 0;
 }
 
+/* PC port: port/input/input.h: the editor's claim on the second controller */
+void ico_input_debug_pad2_claim(void);
+
 inline int debug_CameraEditor(void)
 {
     debug_font_flag = 1;
@@ -1412,6 +1415,7 @@ inline int debug_CameraEditor(void)
     }
     wakeup_cameraedit();
     CameraSetMode(1);
+    ico_input_debug_pad2_claim(); /* PC port: its menus and sticks are pad 2's (input.h) */
     if (exit_f == 0) {
         return 0;
     }

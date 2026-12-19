@@ -68,6 +68,20 @@ void ico_input_set_vpad(const IcoVirtualPad *v);
    The game opens ports 0 and 1, slot 0; keyboard/mouse remain on port 0. */
 void ico_input_set_vpad_for_port(int port, const IcoVirtualPad *v);
 void ico_input_set_gamepad_present(int port, int present);
+/* The Debug menu's Free Camera and Camera Editor read only the second
+   controller (pad 2 of the development kit). Each Main tick one runs it
+   calls ico_input_debug_pad2_claim (debug.c debug_FreeCamera,
+   camera-editor.c debug_CameraEditor); while a claim is that tick's or the
+   one before, the run is live, no pad script plays and nothing is in port 1
+   (no second controller, the keyboard for player 2 off), port 1 reads as a
+   connected pad with the first player's frame and port 0 gives the game
+   only Select. When the claims stop, port 0 is the first player's again and
+   the buttons held at that moment stay up until let go. Logged at each start
+   and end ("input: Free Camera or the Camera Editor reads the first
+   controller as the second ...", the first 8 then every 100th).
+   ico_input_debug_pad2_routed: 1 while it is so. */
+void ico_input_debug_pad2_claim(void);
+int ico_input_debug_pad2_routed(void);
 /* [gameplay] stick_fix (off by default on every platform, options.h
    ico_opt_stick_fix_default) and the mirror mode: negate stick X, both
    sticks, of the live sources (a script is bytes and is left as
