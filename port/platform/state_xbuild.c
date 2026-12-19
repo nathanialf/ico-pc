@@ -859,6 +859,63 @@ static uint64_t masked_hash(uint64_t at, uint64_t n, const IcoStateImage *im)
     return h;
 }
 
+/* a compiler-private object's name (".L..." or ".rodata..L...", or a
+   repeated local's "<file>:" before it: tools/android_syms_lines.py relro):
+   a switch table, a relative lookup table or a constant initialiser, which
+   the compiler names after the function and numbers in its file
+   (state_xbuild.h ICO_XB_LOCAL_RULE) */
+static int private_name(const char *nm)
+{
+    const char *c = strrchr(nm, ':');
+
+    c = c != NULL ? c + 1 : nm;
+    return strncmp(c, ".L", 2) == 0 || strncmp(c, ".rodata..L", 10) == 0;
+}
+
+/* the one compiler-private object of the name nm (its hash nh) here with
+   the size and the hash `want` (its masked contents', or its plain bytes'
+   when !masked), else NULL; *count the objects that match */
+static const IcoSymData *private_by_bytes(const IcoSymTab *t, const IcoStateImage *im, uint64_t nh,
+                                          const char *nm, uint64_t size, uint64_t want, int masked,
+                                          unsigned *count)
+{
+    const IcoSymData *d, *one = NULL;
+    uint32_t o;
+
+    *count = 0;
+    for (o = 0; t != NULL && (d = ico_symtab_data_named(t, nh, nm, o)) != NULL; o++) {
+        if (d->exact && d->size == size &&
+            (masked ? masked_hash(d->start, d->size, im)
+                    : xxh3_64((const void *)(uintptr_t)d->start, (size_t)d->size)) == want) {
+            one = d;
+            ++*count;
+        }
+    }
+    return *count == 1 ? one : NULL;
+}
+
+/* the saving build's compiler-private object holding the offset x from its
+   image start (IcoXbNow.old_local, in address order), or NULL */
+static const IcoLegacyLocal *old_local_at(const IcoXbNow *now, uint64_t x)
+{
+    size_t lo = 0, hi = now->n_old_local;
+
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+
+        if (now->old_local[mid].off <= x) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo == 0) {
+        return NULL;
+    }
+    return x - now->old_local[lo - 1].off < now->old_local[lo - 1].size ? &now->old_local[lo - 1]
+                                                                        : NULL;
+}
+
 /* --- arm64 page words ---------------------------------------------------------- */
 
 static int64_t sext(uint64_t v, int bits)
@@ -1976,6 +2033,14 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
                symbol starts at may be the next, unnamed one's start (a
                string literal after a table): its window names it */
             if (d != NULL && !(ro && d->exact && w != d->start && w == d->start + d->size)) {
+                /* a compiler-private object: by its ordinal and contents
+                   even when its name is unique here (the next build may
+                   number it otherwise or hold two) */
+                if (private_name(ico_symtab_name(t, d->name)) &&
+                    settled(t, &p->image, d, p->legacy != NULL)) {
+                    dflag[d - t->data] = 2;
+                    continue;
+                }
                 if (d->unique) {
                     dflag[d - t->data] = 1;
                     continue;
@@ -3863,6 +3928,23 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 v->data_was += w != NULL;
             }
         }
+        if (ver >= 3 && (df & XD_MASKED) != 0 && private_name(nm) &&
+            (w == NULL || !w->exact || w->size != get64(r + 8) ||
+             masked_hash(w->start, w->size, &im) != get64(r + 40))) {
+            /* a compiler-private object numbered otherwise here: the one
+               of its name with its size and contents (ICO_XB_LOCAL_RULE) */
+            unsigned c;
+            const IcoSymData *o =
+                private_by_bytes(t, &im, get64(r + 16), nm, get64(r + 8), get64(r + 40), 1, &c);
+
+            if (o == NULL && c > 1) {
+                BLOCK(v, ICO_XB_DATA,
+                      "the read-only data %s (number %u of its name) is in more than one place "
+                      "here",
+                      nm, (unsigned)get32(r + 28) + 1u);
+            }
+            w = o != NULL ? o : w;
+        }
         if (w == NULL) {
             BLOCK(v, ICO_XB_DATA, "the variable %s is missing here", nm);
         }
@@ -3946,6 +4028,42 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             if (!have_freq) {
                 ro_freq(&im, 0, freq);
                 have_freq = 1;
+            }
+            /* inside one of the saving build's compiler-private objects:
+               by that object alone (ICO_XB_LOCAL_RULE) */
+            if (now->n_old_local != 0 && now->old_image_lo != 0 && old >= now->old_image_lo) {
+                const IcoLegacyLocal *lo = old_local_at(now, old - now->old_image_lo);
+
+                if (lo != NULL) {
+                    const uint64_t nh = ico_symtab_name_hash(lo->key);
+                    const IcoSymData *o =
+                        t != NULL ? ico_symtab_data_named(t, nh, lo->key, lo->ordinal) : NULL;
+                    unsigned c = 0;
+
+                    if (o == NULL || !o->exact || o->size != lo->size ||
+                        xxh3_64((const void *)(uintptr_t)o->start, (size_t)o->size) != lo->hash) {
+                        o = private_by_bytes(t, &im, nh, lo->key, lo->size, lo->hash, 0, &c);
+                    }
+                    if (o == NULL) {
+                        const char *where = NAME_AT(get32(r + 44));
+                        char held[96];
+
+                        held[0] = '\0';
+                        if (where[0] != '\0') {
+                            snprintf(held, sizeof held, ", a word of %.40s at 0x%llx", where,
+                                     (unsigned long long)get64(r + 56));
+                        }
+                        BLOCK(v, ICO_XB_DATA,
+                              "the read-only data %.60s (number %u of its name) is %s here%s",
+                              lo->key, (unsigned)lo->ordinal + 1u,
+                              c > 1 ? "in more than one place" : "changed or missing", held);
+                    }
+                    span_add(&points, old, old, o->start + (old - now->old_image_lo - lo->off));
+                    v->locals++;
+                    v->windows++;
+                    v->points++;
+                    continue;
+                }
             }
             found = 3;
             if ((wf & XW_PIECE) != 0 && !text) {

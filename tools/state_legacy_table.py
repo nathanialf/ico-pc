@@ -113,6 +113,7 @@ import zipfile
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import android_syms_lines  # noqa: E402
 import code_hash_a64  # noqa: E402
 
 HASH_RULES = 3  # port/platform/code_hash.h ICO_CODE_HASH_RULES
@@ -389,6 +390,12 @@ def build(a):
             rows, dead = rohold_rows(so, gzip.decompress(syms).decode(), a.map, a.root_tree,
                                      not_positions(a.out))
             files["rohold.z"] = rohold_pack(rows)
+            # its compiler-private read-only objects, by which a load finds a window word
+            # inside one (port/platform/state_legacy.h ico_legacy_locals)
+            lrows = local_rows(a.map, so)
+            files["locals.z"] = locals_pack(lrows)
+            print("state_legacy_table: %s: %d compiler-private read-only objects (locals.z), %d of the windows "
+                  "lie in one" % (a.name, len(lrows), sum(1 for r in rows if local_at(lrows, r[1]) is not None)))
             print("state_legacy_table: %s: %d read-only windows its states hold by construction (%d texts), "
                   "%d made where no state can hold them (dead_at_make: every path, registers only)" %
                   (a.name, len(rows), sum(1 for r in rows if r[0] == 1), dead))
@@ -517,6 +524,11 @@ def check(a):
                 if len(want) >= 3 and "rohold.z" in m["files"]:
                     want.insert(2, "rohold.z")  # its held read-only windows (build --map)
                     rohold_unpack(open(os.path.join(p, "rohold.z"), "rb").read())
+                    if "locals.z" in m["files"]:
+                        want.insert(2, "locals.z")  # its compiler-private objects (v0.12.7's rule on)
+                        lr = locals_unpack(open(os.path.join(p, "locals.z"), "rb").read())
+                        if any(x[0] + x[1] > y[0] for x, y in zip(lr, lr[1:])):
+                            bad.append("%s: its locals.z rows overlap or are out of order" % d)
                 strs = manifest_strings(open(os.path.join(p, "manifest.txt")).read())
                 if any(x[0] + x[1] > y[0] for x, y in zip(strs, strs[1:])):
                     bad.append("%s: its strings lines overlap" % d)
@@ -1618,6 +1630,8 @@ def gate_carry(a, root, name, commit, old_syms, syms, so):
     for key, (ty, addr, size) in sorted(old_rows.items()):
         if size == 0 or in_sections(secs_old, addr, game_secs):
             continue
+        if key.split(":")[-1].startswith(".rodata..L"):
+            continue  # a compiler-private object: the object rule judges it (rohold.z, locals.z)
         old_key = key
         now = now_rows.get(key)
         if now is None and key in was_want:
@@ -1712,6 +1726,8 @@ def gate_carry(a, root, name, commit, old_syms, syms, so):
             key = by_addr.get(ad)
             if key is None or key not in now_named or now_named[key] == h:
                 continue  # gone or resized: named above
+            if key.split(":")[-1].startswith(".rodata..L"):
+                continue  # a compiler-private object: the object rule judges it (rohold.z, locals.z)
             if ":" not in key or key not in held:
                 other += 1  # a unique name: the load compares its size alone
                 continue
@@ -2055,7 +2071,8 @@ def rohold_rows(so, syms_text, map_path, root, exempt):
     never paused at a save) and a state can hold (dead_at_make: on some path), the targets
     of the relative lookup tables those make, and the read-only addresses the initialised pointers
     of the data they reach hold (reached_data); not one inside a named data symbol (the save names
-    it, judged by the named data class), a start-up value of the game's data (the save names it by
+    it, judged by the named data class) but a compiler-private one of .rodata (its window the
+    object, judged by the object rule: the named data class leaves a repeated key out), a start-up value of the game's data (the save names it by
     its offset there) or a word no save would window.  Then (for the log) the dead count."""
     sec_lines = [l for l in syms_text.splitlines() if l.startswith("section ")]
     lo, hi = code_range(sec_lines)
@@ -2105,16 +2122,25 @@ def rohold_rows(so, syms_text, map_path, root, exempt):
         if x in snap:
             continue  # the save names a start-up value of the game's data by its offset
         i = bisect.bisect_right(starts_d, x) - 1
-        named = False
+        named, obj = False, None
         for j in range(i, max(i - 8, -1), -1):
-            a, z, _ = order[j]
+            a, z, k = order[j]
             if a <= x <= a + z and (z > 0 or x == a) and not (x == a + z and x != a):
+                if k.split(":")[-1].startswith(".rodata..L") and x < a + z:
+                    obj = (a, z)  # a compiler-private object: judged by the object rule below
+                    break
                 named = True
                 break
         if named:
             continue
         pl = [p for p in pools if p[0] <= x < p[0] + p[1]]
         rlo, _, b = img.at(x)
+        if obj is not None:
+            # the save names it by its ordinal and contents (port/platform/state_xbuild.c
+            # private_name); the row's window is the object itself, which the gate judges by
+            # locals.z (ICO_XB_LOCAL_RULE), the named data class not judging a repeated key
+            out.append((0, x, obj[0], 0, b[obj[0] - rlo:obj[0] + obj[1] - rlo], words[x]))
+            continue
         if pl and 0 < pl[0][2] <= XB_CONTENT + 8:
             a = pl[0][0] + (x - pl[0][0]) // pl[0][2] * pl[0][2]
             out.append((2, x, a, 0, b[a - rlo:a - rlo + pl[0][2]], words[x]))
@@ -2139,6 +2165,78 @@ def rohold_unpack(raw):
         k, x, a, f, b, m = line.split(" ", 5)
         out.append((int(k), int(x, 16), int(a, 16), int(f), bytes.fromhex(b), m))
     return out
+
+
+LOCAL_RULE = "#define ICO_XB_LOCAL_RULE"  # port/platform/state_xbuild.h: the load has the rule
+
+
+def local_rows(map_path, so):
+    """the library's compiler-private read-only objects (tools/android_syms_lines.py
+    private_objects, type r: lld's .rodata..L* input sections that hold no symbol), as locals.z
+    records them: [(image offset, size, XXH3-64 of its bytes, ordinal among its key's objects in
+    address order, key "<file>:<name>" as the next build's symbol file names it: "Packet.c:
+    .rodata..Lswitch.table.pac_MakePacket")], sorted"""
+    loads = load_map(so)
+    objs = sorted((a, z, "%s:%s" % (obj, nm))
+                  for a, z, nm, obj, kind in android_syms_lines.private_objects(map_path) if kind == "r")
+    ords, out = {}, []
+    for a, z, key in objs:
+        o = ords.get(key, 0)
+        ords[key] = o + 1
+        out.append((a, z, code_hash_a64.xxh3_64(va_bytes(so, loads, a, a + z)), o, key))
+    return out
+
+
+def locals_pack(rows):
+    return deflate("".join("%x %x %016x %d %s\n" % r for r in rows).encode())
+
+
+def locals_unpack(raw):
+    out = []
+    for line in inflate(raw).decode().splitlines():
+        a, z, h, o, key = line.split(" ", 4)
+        out.append((int(a, 16), int(z, 16), int(h, 16), int(o), key))
+    return out
+
+
+def local_at(rows, x):
+    """the locals.z row whose object holds the image offset x, or None"""
+    if not rows:
+        return None
+    i = bisect.bisect_right(rows, (x, float("inf"))) - 1
+    return rows[i] if i >= 0 and rows[i][0] <= x < rows[i][0] + rows[i][1] else None
+
+
+def private_ro(syms_text, so):
+    """{key: [(address, size, XXH3-64 of its bytes or None)]} of this build's compiler-private
+    objects as its symbol file names them (tools/android_syms_lines.py relro's lines), each key's in
+    address order (its ordinals, as port/platform/state_syms.c counts them); the hash of the
+    read-only ones (type r) alone"""
+    loads = load_map(so)
+    out = {}
+    for line in syms_text.splitlines():
+        t = line.split()
+        if len(t) == 5 and t[0] not in ("section", "pool", "was") and len(t[2]) == 1 and \
+                t[2] in DATA_TYPES and t[3].startswith((".L", ".rodata..L")):
+            a, z = int(t[0], 16), int(t[1], 16)
+            out.setdefault("%s:%s" % (t[4], t[3]), []).append((a, z, t[2]))
+    return {k: [(a, z, code_hash_a64.xxh3_64(va_bytes(so, loads, a, a + z)) if kind == "r" else None)
+                for a, z, kind in sorted(v)]
+            for k, v in out.items()}
+
+
+def local_place(lo, news):
+    """the load's object rule (port/platform/state_xbuild.h ICO_XB_LOCAL_RULE) on a window word inside the
+    release's compiler-private object lo: the object of its key and ordinal here, of its size and
+    bytes, else the one of its key with its size and bytes; (how, None) or (None, why)"""
+    _, z, h, o, key = lo
+    cands = news.get(key, [])
+    if o < len(cands) and cands[o][1] == z and cands[o][2] == h:
+        return "its object", None
+    same = [c for c in cands if c[1] == z and c[2] == h]
+    if len(same) == 1:
+        return "its object (another of its name, by its bytes)", None
+    return None, "in more than one place" if same else "changed" if cands else "missing"
 
 
 def rohold_place(row, img, pools, strings, rule):
@@ -2195,15 +2293,24 @@ def gate_rohold(root, name, syms, so, new_root, fails):
     img = RoImage(so, syms)
     pools = pool_rows(syms)
     rec = recorded_lines(root, name, "window")
+    lp = os.path.join(root, name, "locals.z")
+    olds = locals_unpack(open(lp, "rb").read()) if os.path.isfile(lp) else None
+    h_local = os.path.isfile(h) and LOCAL_RULE in open(h, errors="replace").read()
+    news = private_ro(syms, so)
     how, bad = {}, 0
     for row in rows:
         k, x, a, f, b, maker = row
-        ok, why = rohold_place(row, img, pools, strings, rule)
+        lo = local_at(olds, x) if olds and h_local else None
+        if lo is not None:
+            ok, why = local_place(lo, news)
+        else:
+            ok, why = rohold_place(row, img, pools, strings, rule)
         if ok is not None:
             how[ok] = how.get(ok, 0) + 1
             continue
         key = "%x" % x
-        what = ("the text \"%s\"" % show(b, x - a) if k == 1 else
+        what = ("the read-only data %s (number %d of its name)" % (lo[4], lo[3] + 1) if lo is not None else
+                "the text \"%s\"" % show(b, x - a) if k == 1 else
                 "the merged constant at 0x%x (%d bytes)" % (a, len(b)) if k == 2 else
                 "the read-only data at 0x%x (%d bytes)" % (a, len(b)))
         if key in rec:
@@ -2217,11 +2324,15 @@ def gate_rohold(root, name, syms, so, new_root, fails):
     kinds = [sum(1 for r in rows if r[0] == i) for i in range(3)]
     print("state_legacy_table: gate against %s: read-only windows its states hold by construction: %d (%d texts, "
           "%d data, %d merged constants), %d unrecorded failures; found by %s; the load's literal rule %s "
-          "(%d merged strings ranges of %s)" % (
+          "(%d merged strings ranges of %s); its object rule %s" % (
               name, len(rows), kinds[1], kinds[0], kinds[2], bad,
               ", ".join("%s %d" % kv for kv in sorted(how.items())) or "none",
               "on (%s)" % LITERAL_RULE.split()[1] if rule else "off: this tree's state_xbuild.h has no " +
-              LITERAL_RULE.split()[1], len(strings), name))
+              LITERAL_RULE.split()[1], len(strings), name,
+              "off: the table has no locals.z" if olds is None else
+              "off: this tree's state_xbuild.h has no " + LOCAL_RULE.split()[1] if not h_local else
+              "on (%s; %d compiler-private objects of %s, %d of them named here)" % (
+                  LOCAL_RULE.split()[1], len(olds), name, sum(len(v) for v in news.values()))))
     return len(rows)
 
 

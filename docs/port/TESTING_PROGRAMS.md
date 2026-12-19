@@ -1014,8 +1014,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
 - `tools/state_legacy_table.py check`: each legacy table's files against its manifest (sizes,
   SHA-256, the text runs inside `.rodata` and in order, the text index's format `text_index 2`
   and its literal-start count `lstarts`, the symbol file's `ico_diag_init`, the code
-  hashes' count, rules and address order), and the index naming each table once
-  (`state_legacy_tables`). `tools/code_hash_a64.py --selftest`: the Python XXH3-64 against
+  hashes' count, rules and address order, `locals.z`'s objects in address order and apart),
+  and the index naming each table once (`state_legacy_tables`). `tools/code_hash_a64.py --selftest`: the Python XXH3-64 against
   xxHash's sanity vectors and the rules-2 masking against hand-made functions
   (`code_hash_a64_selftest`). `tools/test/android_syms_layout_test.py`: the Android packaging gate
   on the game data layout hash (`tools/android_syms_lines.py layout` against

@@ -42,6 +42,14 @@
  *            words they always had and no list; a damaged version 3 window.
  *   sections a GNU ld map's output sections (a long name's numbers on the
  *            next line), the code range from them, the image they make.
+ *   local    a word inside a compiler-private switch table no symbol names
+ *            (ICO_XB_LOCAL_RULE): its window grown into the constant before
+ *            it is lost when the table moves by padding; the saving build's
+ *            objects (its legacy table's locals.z) find it by the object at
+ *            its key and ordinal, or by its bytes among its key's objects,
+ *            and refuse it changed, gone or twice.  A build that names such
+ *            objects saves the word by the object's ordinal and contents
+ *            though its name is held once, and finds it numbered otherwise.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -55,6 +63,7 @@
 #include "state_frames.h"
 #include "state_syms.h"
 #include "state_xbuild.h"
+#include "xxh3.h"
 
 enum { LAY_ANDROID, LAY_LINUX, LAY_WINDOWS };
 
@@ -1245,12 +1254,12 @@ static void test_masked(void)
     want[1] = b.lo + b.o_relro + 0x30;
     want[2] = b.lo + b.o_relro + 0x40;
     sec = save_words(&a, LAY_ANDROID, w, 3, "the test's words", &n, &st);
-    CHECK(sec != NULL && st.left == 0 && st.data == 3 && st.data_masked == 2,
-          "the two of one name by their contents, the private table by its name (%u data, %u by "
-          "contents, %u left)",
+    CHECK(sec != NULL && st.left == 0 && st.data == 3 && st.data_masked == 3,
+          "the two of one name and the private table (held once: ICO_XB_LOCAL_RULE) by their "
+          "contents (%u data, %u by contents, %u left)",
           st.data, st.data_masked, st.left);
     k = sec != NULL ? check_words(sec, n, &b, &a, LAY_ANDROID, &v) : ICO_XB_BAD;
-    CHECK(k == ICO_XB_OK && v.data_masked == 2,
+    CHECK(k == ICO_XB_OK && v.data_masked == 3,
           "B, its pointers its own: the masked contents match: %d %s", k, v.why);
     if (k == ICO_XB_OK) {
         translate(&v, &a, &b, w, 3, &missed);
@@ -4140,6 +4149,276 @@ static void test_literal(void)
     printf("state_name: a text of the merged strings found by its whole literal\n");
 }
 
+/* --- a word inside a compiler-private object (ICO_XB_LOCAL_RULE) ------------------- */
+
+#define LC_OLD (WP_RO + 0x100u)  /* A's switch table (no symbol names it in A) */
+#define LC_TWIN (WP_RO + 0x500u) /* A's other table, the same first 20 bytes */
+#define LC_KEY "Packet.c:.rodata..Lswitch.table.f"
+
+static const unsigned char kLcTab[24] = {0x44, 0, 0, 0, 0x80, 0, 0, 0, 0x48, 0, 0, 0,
+                                         0x80, 0, 0, 0, 0x42, 0, 0, 0, 0x80, 0, 0, 0};
+
+static int lc_check(const void *sec, size_t n, const Pg *b, const Pg *a, const IcoLegacyLocal *lo,
+                    size_t n_lo, IcoXbVerdict *v)
+{
+    IcoXbNow now;
+
+    memset(&now, 0, sizeof now);
+    now.tab = b->tab;
+    wp_image(b, &now.image);
+    now.game_lo[1] = b->lo + b->bss;
+    now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
+    now.old_game_lo[1] = a->lo + a->bss;
+    now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
+    now.old_image_lo = a->lo;
+    now.android = 1;
+    now.old_local = lo;
+    now.n_old_local = n_lo;
+    return ico_xb_check(sec, n, &now, v);
+}
+
+/* v0.12.6's pac_MakePacket in small: A's switch table of values (24 bytes,
+   no symbol) follows a 2-byte constant, and A's second table holds the
+   same first 20 bytes after two zero bytes, so the window of a word into the first grows into
+   the constant before it; B pads the table by 4 bytes (another file's new
+   table before it), and the window is found nowhere.  The saving build's
+   objects (its legacy table's locals.z) find the word by the object alone:
+   at its key and ordinal, or as the one of its key with its bytes when B
+   numbers it otherwise; refused when its bytes changed, when it is gone or
+   when two of its key hold its bytes, even where the window's bytes would
+   be found; without the objects, the window rule as before. */
+static void test_local(void)
+{
+    static const struct {
+        const char *what;
+        int locals; /* the saving build's objects given */
+        int b_kind; /* 0 its key's one object moved, 1 its bytes changed, 2 gone, 3 numbered
+                          second (the first of its key another table), 4 two of its key with its
+                          bytes, neither at its ordinal, 5 B as A (no symbol: the window found) */
+        int ok;
+        uint64_t to; /* the word's offset in B */
+        const char *why;
+    } c[] = {
+        {"no objects: the window grown into the constant before it", 0, 0, 0, 0, "is missing"},
+        {"its object at its key and ordinal", 1, 0, 1, WP_RO + 0x304u + 8u, NULL},
+        {"its object's bytes changed", 1, 1, 0, 0, "(number 1 of its name) is changed or missing"},
+        {"its object gone (the window's bytes still here)", 1, 2, 0, 0,
+         "(number 1 of its name) is changed or missing"},
+        {"its object numbered second here", 1, 3, 1, WP_RO + 0x404u + 8u, NULL},
+        {"two of its key with its bytes", 1, 4, 0, 0, "is in more than one place"},
+        {"no objects, B as A: the window found", 0, 5, 1, LC_OLD + 8u, NULL},
+    };
+
+    size_t i;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        Pg a, b;
+        IcoXbVerdict v;
+        IcoLegacyLocal lo;
+        uint64_t stack[1];
+        char extra[512];
+        void *sec;
+        size_t n = 0;
+        int k = 0;
+
+        if (pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000) != 0) {
+            pg_free(&a);
+            return;
+        }
+        a.mem[LC_OLD - 2] = 0x8b; /* the constant before it */
+        memcpy(a.mem + LC_OLD, kLcTab, sizeof kLcTab);
+        memcpy(a.mem + LC_TWIN, kLcTab, 20);
+        a.mem[LC_TWIN + 20] = 0x43;
+        extra[0] = '\0';
+        if (c[i].b_kind == 0 || c[i].b_kind == 1) {
+            k = snprintf(extra, sizeof extra, "%016x %016x r .rodata..Lswitch.table.f Packet.c\n",
+                         WP_RO + 0x304u, 24u);
+        } else if (c[i].b_kind == 3 || c[i].b_kind == 4) {
+            k = snprintf(extra, sizeof extra,
+                         "%016x %016x r .rodata..Lswitch.table.f Packet.c\n"
+                         "%016x %016x r .rodata..Lswitch.table.f Packet.c\n",
+                         WP_RO + 0x304u, 24u, WP_RO + 0x404u, 24u);
+            if (c[i].b_kind == 4) {
+                snprintf(extra + k, sizeof extra - (size_t)k,
+                         "%016x %016x r .rodata..Lswitch.table.f Packet.c\n", WP_RO + 0x604u, 24u);
+            }
+        }
+        s_pg_extra = extra;
+        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        if (c[i].b_kind == 5) {
+            memcpy(b.mem + WP_RO, a.mem + WP_RO, 0x2000);
+        } else {
+            b.mem[WP_RO + 0x300u] = 0x8b; /* the constant, then 4 bytes of padding */
+            memcpy(b.mem + WP_RO + 0x304u, kLcTab, sizeof kLcTab);
+            memcpy(b.mem + LC_TWIN, kLcTab, 20);
+            b.mem[LC_TWIN + 20] = 0x43;
+        }
+        if (c[i].b_kind == 1) {
+            b.mem[WP_RO + 0x304u + 16u] = 0x41;
+        } else if (c[i].b_kind == 2) {
+            /* the window's bytes where A had them, no object of its key */
+            memcpy(b.mem + LC_OLD - 2, a.mem + LC_OLD - 2, sizeof kLcTab + 2);
+        } else if (c[i].b_kind == 3 || c[i].b_kind == 4) {
+            memset(b.mem + WP_RO + 0x304u, 0x11, sizeof kLcTab);
+            memcpy(b.mem + WP_RO + 0x404u, kLcTab, sizeof kLcTab);
+            if (c[i].b_kind == 4) {
+                memcpy(b.mem + WP_RO + 0x604u, kLcTab, sizeof kLcTab);
+            }
+        }
+        lo.off = LC_OLD;
+        lo.size = sizeof kLcTab;
+        lo.hash = xxh3_64(kLcTab, sizeof kLcTab);
+        lo.ordinal = 0;
+        lo.key = LC_KEY;
+        stack[0] = a.lo + LC_OLD + 8u; /* the second entry */
+        sec = wp_save(&a, stack, 1, NULL, 0, &n);
+        k = sec != NULL ? lc_check(sec, n, &b, &a, &lo, c[i].locals ? 1u : 0u, &v) : ICO_XB_BAD;
+        if (c[i].ok) {
+            CHECK(k == ICO_XB_OK && pg_xlate(&v, stack[0], 1) == b.lo + c[i].to &&
+                      v.locals == (unsigned)c[i].locals,
+                  "%s: loads, the word at 0x%llx: %d %u %s", c[i].what,
+                  (unsigned long long)(pg_xlate(&v, stack[0], 1) - b.lo), k, v.locals, v.why);
+        } else {
+            CHECK(k == ICO_XB_DATA && v.locals == 0 && strstr(v.why, c[i].why) != NULL &&
+                      (!c[i].locals || strstr(v.why, LC_KEY) != NULL),
+                  "%s: refused: %d %s", c[i].what, k, v.why);
+        }
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    printf("state_name: a word inside a compiler-private object found by the object alone\n");
+}
+
+/* A's record of one word on fiber 1's stack, its stats out (wp_save2's) */
+static void *lc_save(const Pg *a, const uint64_t *stack, size_t *n, IcoXbStats *st)
+{
+    IcoXbProc p;
+    IcoXbRefs *r;
+    void *sec = NULL;
+
+    memset(&p, 0, sizeof p);
+    memset(st, 0, sizeof *st);
+    p.tab = a->tab;
+    wp_image(a, &p.image);
+    p.game_lo[1] = a->lo + a->bss;
+    p.game_hi[1] = p.game_lo[1] + PG_BSS_N;
+    p.any_address = 1;
+    p.judge_lo = 0x0000007400000000ull;
+    *n = 0;
+    r = ico_xb_begin(&p);
+    if (r == NULL) {
+        return NULL;
+    }
+    ico_xb_frames(r, 1);
+    ico_xb_where(r, "fiber slot 0's stack");
+    ico_xb_scan(r, stack, 8u, (uint64_t)(uintptr_t)stack, 1);
+    ico_xb_frames(r, 0);
+    CHECK(ico_xb_finish(r, &sec, n, st) == 0, "ico_xb_finish");
+    return sec;
+}
+
+/* A build that names its compiler-private objects (tools/android_syms_lines.py
+   relro's .rodata..L lines): a word inside one is saved as named data by its
+   ordinal and contents even when its name is held once; a build that
+   numbers it otherwise finds the one of its key with its bytes, two such
+   refuse it, changed bytes refuse it. */
+static void test_local_named(void)
+{
+    static const struct {
+        const char *what;
+        int b_kind; /* 0 at its ordinal, 1 numbered second, 2 two with its bytes, 3 changed */
+        int ok;
+        uint64_t to;
+        const char *why;
+    } c[] = {
+        {"at its ordinal", 0, 1, WP_RO + 0x304u + 8u, NULL},
+        {"numbered second here", 1, 1, WP_RO + 0x404u + 8u, NULL},
+        {"two of its key with its bytes", 2, 0, 0, "is in more than one place"},
+        {"its bytes changed", 3, 0, 0, "(number 1 of its name) changed"},
+    };
+
+    size_t i;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        Pg a, b;
+        IcoXbVerdict v;
+        IcoXbStats st;
+        uint64_t stack[1];
+        char ea[256], eb[512];
+        void *sec;
+        size_t n = 0;
+        int k;
+
+        snprintf(ea, sizeof ea, "%016x %016x r .rodata..Lswitch.table.f Packet.c\n", LC_OLD, 24u);
+        s_pg_extra = ea;
+        k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            return;
+        }
+        memcpy(a.mem + LC_OLD, kLcTab, sizeof kLcTab);
+        k = snprintf(eb, sizeof eb, "%016x %016x r .rodata..Lswitch.table.f Packet.c\n",
+                     WP_RO + 0x304u, 24u);
+        if (c[i].b_kind == 1 || c[i].b_kind == 2) {
+            k += snprintf(eb + k, sizeof eb - (size_t)k,
+                          "%016x %016x r .rodata..Lswitch.table.f Packet.c\n", WP_RO + 0x404u, 24u);
+        }
+        if (c[i].b_kind == 2) {
+            snprintf(eb + k, sizeof eb - (size_t)k,
+                     "%016x %016x r .rodata..Lswitch.table.f Packet.c\n", WP_RO + 0x604u, 24u);
+        }
+        s_pg_extra = eb;
+        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        memcpy(b.mem + WP_RO + 0x304u, kLcTab, sizeof kLcTab);
+        if (c[i].b_kind == 1 || c[i].b_kind == 2) {
+            memset(b.mem + WP_RO + 0x304u, 0x11, sizeof kLcTab);
+            memcpy(b.mem + WP_RO + 0x404u, kLcTab, sizeof kLcTab);
+        }
+        if (c[i].b_kind == 2) {
+            memcpy(b.mem + WP_RO + 0x604u, kLcTab, sizeof kLcTab);
+        }
+        if (c[i].b_kind == 3) {
+            b.mem[WP_RO + 0x304u + 16u] = 0x41;
+        }
+        stack[0] = a.lo + LC_OLD + 8u;
+        sec = lc_save(&a, stack, &n, &st);
+        CHECK(sec != NULL && st.data_masked == 1 && st.left == 0,
+              "%s: saved by its ordinal and contents though held once (%u by contents, %u left)",
+              c[i].what, st.data_masked, st.left);
+        k = sec != NULL ? lc_check(sec, n, &b, &a, NULL, 0, &v) : ICO_XB_BAD;
+        if (c[i].ok) {
+            CHECK(k == ICO_XB_OK && v.data_masked == 1 &&
+                      pg_xlate(&v, stack[0], 1) == b.lo + c[i].to,
+                  "%s: loads, the word at 0x%llx: %d %s", c[i].what,
+                  (unsigned long long)(pg_xlate(&v, stack[0], 1) - b.lo), k, v.why);
+        } else {
+            CHECK(k == ICO_XB_DATA && strstr(v.why, c[i].why) != NULL &&
+                      strstr(v.why, LC_KEY) != NULL,
+                  "%s: refused: %d %s", c[i].what, k, v.why);
+        }
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    printf("state_name: a compiler-private object named by its ordinal and contents\n");
+}
+
 int main(void)
 {
     test_sections();
@@ -4165,5 +4444,7 @@ int main(void)
     test_grown();
     test_was();
     test_literal();
+    test_local();
+    test_local_named();
     return ico_check_summary("state_name");
 }

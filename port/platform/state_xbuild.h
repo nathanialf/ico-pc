@@ -475,6 +475,13 @@ typedef struct IcoXbNow {
     const uint64_t *old_str_lo;
     const uint64_t *old_str_hi;
     int n_old_str;
+    /* the saving build's compiler-private read-only objects (its legacy
+       table's locals.z, state_legacy.h ico_legacy_locals), in address order,
+       offsets from old_image_lo; none when its table records none or it has
+       no table.  A window word inside one is found by the object alone
+       (ICO_XB_LOCAL_RULE) */
+    const IcoLegacyLocal *old_local;
+    size_t n_old_local;
 } IcoXbNow;
 
 /* what blocks a state (the first blocker found) */
@@ -654,6 +661,9 @@ typedef struct IcoXbVerdict {
        (ICO_XB_LITERAL_RULE): the word lay at a literal's start inside the
        saving build's merged strings (IcoXbNow.old_str_lo) */
     unsigned literals;
+    /* window words found by the compiler-private object that held them in
+       the saving build (ICO_XB_LOCAL_RULE) */
+    unsigned locals;
 } IcoXbVerdict;
 
 /* A text window whose word lay at the start of a literal inside the saving
@@ -670,6 +680,23 @@ typedef struct IcoXbVerdict {
    (tools/state_legacy_table.py gate) and names this define to know the
    load has it. */
 #define ICO_XB_LITERAL_RULE 1
+
+/* A window word that lay inside one of the saving build's compiler-private
+   read-only objects (a switch table, a relative lookup table, a constant
+   initialiser: lld's .rodata..L* input sections, which hold no symbol; the
+   version's legacy table records each, IcoXbNow.old_local) is found by that
+   object alone: the object of its key (its file and name) and ordinal here,
+   of its size and with its bytes (XXH3-64 in full), else the one object of
+   its key with its size and bytes; the word goes to the same offset in it.
+   The object is gone or changed, or two of its key hold its bytes: the
+   state is refused, and the window is not tried (it may have grown into a
+   neighbour that has nothing to do with the word, which is how v0.12.7's
+   padding before pac_MakePacket's switch table lost a v0.12.6 window).  A
+   later build's own records name such an object as data, by its ordinal
+   and contents, the same way (the save's compiler-private names).  The
+   package gate mirrors the rule (tools/state_legacy_table.py gate) and
+   names this define to know the load has it. */
+#define ICO_XB_LOCAL_RULE 1
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
 

@@ -257,8 +257,9 @@ awk 'FNR == NR {
             }
         }
      }' "$symdir/symtab.txt" "$symdir/data.txt" >> "$symdir/libmain.syms"
-# the compiler's private objects in .data.rel.ro (switch tables, aggregate
-# initialisers, compound literals), which nm cannot name, from the link map
+# the compiler's private objects in .data.rel.ro and .rodata (switch tables,
+# relative lookup tables, aggregate initialisers, compound literals), which nm
+# cannot name, from the link map (port/state_legacy/README.md, the object rule)
 python3 -I "$wt/tools/android_syms_lines.py" relro "$map" >> "$symdir/libmain.syms" 2>>"$log" ||
     fail "tools/android_syms_lines.py relro $map"
 # the merged constant pools: a save names a pointer into one by its whole

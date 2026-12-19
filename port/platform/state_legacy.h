@@ -144,4 +144,35 @@ int ico_legacy_run(const IcoLegacyTable *t, uint64_t off, uint64_t *lo, uint64_t
 int ico_legacy_strings(IcoLegacyRead rd, void *user, const char *name, uint64_t *lo, uint64_t *hi,
                        int max, char *why, size_t why_n);
 
+/* The version's compiler-private read-only objects (the input sections
+   .rodata..L* of its link map that hold no symbol: switch tables
+   .Lswitch.table.<function>, relative lookup tables .Lreltable.<function>,
+   constant initialisers .L__const.<function>.<var>), as its locals.z
+   records them (tables built with --map from v0.12.7's rule on): one text
+   line each, raw deflate, "<offset> <size> <XXH3-64 of its bytes>
+   <ordinal> <file>:<name>" (the numbers hexadecimal but the ordinal; the
+   offset from the image start; the ordinal among the objects of its key
+   in address order, as the next build's symbol file counts them), in
+   address order and apart.  A load finds a window word inside one by the
+   object alone (state_xbuild.h ICO_XB_LOCAL_RULE). */
+typedef struct IcoLegacyLocal {
+    uint64_t off, size;
+    uint64_t hash;
+    uint32_t ordinal;
+    const char *key; /* in IcoLegacyLocals.str */
+} IcoLegacyLocal;
+
+typedef struct IcoLegacyLocals {
+    IcoLegacyLocal *row;
+    size_t n;
+    char *str;
+} IcoLegacyLocals;
+
+/* the table's objects into out: their count, 0 (out empty) when its
+   manifest lists no locals.z, -1 with why when it cannot be read or a line
+   is damaged or out of order.  ico_legacy_locals_free releases them. */
+long ico_legacy_locals(IcoLegacyRead rd, void *user, const char *name, IcoLegacyLocals *out,
+                       char *why, size_t why_n);
+void ico_legacy_locals_free(IcoLegacyLocals *l);
+
 #endif /* ICO_PLATFORM_STATE_LEGACY_H */

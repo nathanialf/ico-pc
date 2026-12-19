@@ -29,18 +29,24 @@ short text ("0" between two other literals, as build --map records it) and a str
 a new library where another literal came between them fails naming the text and its
 code_changes.txt line while the new tree's state_xbuild.h lacks ICO_XB_LITERAL_RULE, and
 passes found by its literal with it; recorded, it passes; the release's own library finds
-the window; a table without rohold.z judges none.  dead_at_make: an address made into x8
-and used only as a relative table's base before a call is dead there; stored, kept in x19
-or passed in x0, it is held. On every path (dead_paths_cases): both ways of a cbz or tbz
-reaching a call, a loop's way back and a value gone before the branch are dead, a store
-on one way is held; cset's condition is no register and MRS writes its own, MADD's Ra is a
-source; returned in x0 it is held, left in x2 at a return it is dead.  Passed in x2 to a
-followed callee: one that returns, passes it to one that returns, or stores it into its
-own frame (sub sp; stp) and returns is dead; one that stores it elsewhere, returns it in
-x0, keeps it in x19, stores it above its frame or by a pre-index store, or calls or loads
-after storing it in its frame holds it; so does a call with no calls given, one it cannot
-follow, another library's function of 3 arguments, and a callee entered past its start;
-another library's of 2 arguments, or one that keeps none, is dead. The files are written
+the window; a table without rohold.z judges none.  dead_at_make, registers only: an address
+made into x8 and used only as a relative table's base before a call is dead there; stored,
+kept in x19 or passed in x0, it is held. On every path (dead_paths_cases): both ways of a cbz
+or tbz reaching a call, a loop's way back and a value gone before the branch are dead, a
+store on one way is held; cset's condition is no register and MRS writes its own; left in x9
+at a return, a blr or a tail call to a function's start, dead; in x0 to x7 at a bl, blr, tail
+call or ret, held whatever the callee does (a save windows the stack's unwritten slots, which
+a variadic prologue fills from x0 to x7); an indirect branch, a branch out to no function's
+start, an unknown or SIMD instruction, or more words than DEAD_WORDS: held. The decoder:
+CCMP and CCMN and SETF8 and RMIF write no register, PRFM loads none, an LSE atomic's Rs, EXTR's
+Rm, MADD's Ra and BFXIL's Rd are sources. The object rule (local_cases): a word inside a
+switch table the release's locals.z records, whose window grew into the constant before it,
+the new library padding the table and changing the object after it: without locals.z it
+fails naming the window; with it, found by its object at its key and ordinal, or by its bytes
+when numbered second; with this tree's state_xbuild.h lacking ICO_XB_LOCAL_RULE, its bytes
+changed, the object gone (its window's bytes still there), or two of its key with its bytes,
+it fails naming the object; locals.z's rows and local_at; android_syms_lines' private objects
+from a small map. The files are written
 under $TMPDIR."""
 import gzip
 import os
@@ -184,7 +190,7 @@ def write(path, data):
         f.write(data)
 
 
-def table(root, so, ro=False, extra="", rohold=None, strings=()):
+def table(root, so, ro=False, extra="", rohold=None, strings=(), locals_=None):
     """a record 3 table "v9.9.9-android" of the release library so, as build --record 3 makes it
     (with ro.z, its read-only contents, given ro; with rohold.z of the rows rohold and the
     manifest's strings lines (start, size), as build --map makes them)"""
@@ -203,6 +209,8 @@ def table(root, so, ro=False, extra="", rohold=None, strings=()):
     write(os.path.join(d, "hashes.z"), state_legacy_table.deflate(b"".join(struct.pack("<IQQ", *h) for h in hs)))
     if rohold is not None:
         write(os.path.join(d, "rohold.z"), state_legacy_table.rohold_pack(rohold))
+    if locals_ is not None:
+        write(os.path.join(d, "locals.z"), state_legacy_table.locals_pack(locals_))
     write(os.path.join(d, "manifest.txt"), "commit v9.9.8-1-g0123456789\nplatform android-arm64\nkind release\n"
           "record 3\nhash_rules %d\nhash_verify_rules 2\nhashes %d\n" % (state_legacy_table.HASH_RULES, len(hs)) +
           "".join("strings %x %x\n" % st for st in strings))
@@ -385,6 +393,103 @@ def rohold_cases(tmp, root):
         if state_legacy_table.dead_at_make(c, 0, 8, 0) != dead:
             bad.append("dead_at_make, %s: want %d" % (name, dead))
     bad += dead_paths_cases()
+    bad += local_cases(tmp, root)
+    return bad
+
+
+# v0.12.6's pac_MakePacket in small: a 2-byte constant, then a switch table of values (no symbol
+# names it), whose first 16 bytes another table repeats, so the window of a word into it grows into
+# the constant; the new library pads the table by 8 bytes and changes the object after it
+TAB = bytes([0x44, 0, 0, 0, 0x80, 0, 0, 0, 0x48, 0, 0, 0, 0x80, 0, 0, 0, 0x42, 0, 0, 0, 0x80, 0, 0, 0])
+TAB_KEY = "Packet.c:.rodata..Lswitch.table.f"
+
+
+def local_text(pad, after, tab=TAB, twin=TAB):
+    return b"\0" * 6 + b"\x8b\0" + b"\0" * pad + tab + after * 8 + twin[:16] + b"\x43"
+
+
+def local_cases(tmp, root):
+    """the load's object rule (ICO_XB_LOCAL_RULE) on a window word inside a compiler-private
+    object the release's locals.z records; android_syms_lines' relro lines for such objects"""
+    bad = []
+    rel_t = library(text=local_text(0, b"\x05"))
+    tab_at, word = STR + 8, STR + 16
+    img = state_legacy_table.RoImage(rel_t, syms())
+    g = state_legacy_table.grow_window(img, word, 0)
+    if g is None or g[0] >= tab_at:
+        return ["the window of the table's word did not grow into the constant before it: %r" % (g,)]
+    row = (0, word, g[0], 0, rel_t[g[0]:g[1]], "f+0x10")
+    lrow = (tab_at, len(TAB), code_hash_a64.xxh3_64(TAB), 0, TAB_KEY)
+    both = (("port/platform/state_xbuild.h", "#define ICO_XB_LITERAL_RULE 1\n#define ICO_XB_LOCAL_RULE 1\n"),)
+
+    def line(at):
+        return "%016x %016x r .rodata..Lswitch.table.f Packet.c\n" % (at, len(TAB))
+
+    cases = (
+        # (what, locals.z, the define, the new library's text, its symbol lines, want, in the output)
+        ("no locals.z: the window grown into the constant", False, True, local_text(8, b"\x06"),
+         line(STR + 16), 1, ("FAIL v9.9.9-android's the read-only data at 0x%x" % g[0],
+                             "its object rule off: the table has no locals.z")),
+        ("its object at its key and ordinal", True, True, local_text(8, b"\x06"), line(STR + 16), 0,
+         ("found by its object 1", "its object rule on (ICO_XB_LOCAL_RULE; 1 compiler-private")),
+        ("no ICO_XB_LOCAL_RULE in the new tree", True, False, local_text(8, b"\x06"), line(STR + 16), 1,
+         ("its object rule off: this tree's state_xbuild.h has no ICO_XB_LOCAL_RULE",)),
+        ("its bytes changed", True, True, local_text(8, b"\x06", tab=TAB[:16] + b"\x41" + TAB[17:]),
+         line(STR + 16), 1, ("FAIL v9.9.9-android's the read-only data %s (number 1 of its name) at 0x%x "
+                             "(held by construction: f+0x10) is changed here" % (TAB_KEY, word),)),
+        ("gone, its window's bytes still there", True, True, rel_t[STR:STR + 0x100], "", 1,
+         ("(number 1 of its name) at 0x%x (held by construction: f+0x10) is missing here" % word,)),
+    )
+    for what, with_l, define, text, extra, want, needles in cases:
+        table(root, rel_t, rohold=[row], locals_=[lrow] if with_l else None)
+        tree(os.path.join(tmp, "new"), more=both if define else ())
+        rc, out = gate(tmp, root, library(text=text), extra=extra)
+        if (rc != 0) != bool(want) or any(n not in out for n in needles):
+            bad.append("the object rule, %s: exit %d: %s" % (what, rc, out))
+    # numbered second, then two of its key with its bytes: by placing the table twice
+    text = local_text(8, b"\x06") + b"\0" * 7
+    at2 = STR + len(text)
+    other = bytes(range(1, 25))
+    for what, first, second, want, needle in (
+            ("numbered second here", other, TAB, 0, "found by its object (another of its name, by its bytes) 1"),
+            ("two of its key with its bytes, neither at its ordinal", other, TAB, 1,
+             "is in more than one place here")):
+        t = local_text(8, b"\x06", tab=first) + b"\0" * 7 + second + (TAB if want else b"")
+        ex = line(STR + 16) + line(at2) + (line(at2 + 24) if want else "")
+        table(root, rel_t, rohold=[row], locals_=[lrow])
+        tree(os.path.join(tmp, "new"), more=both)
+        rc, out = gate(tmp, root, library(text=t), extra=ex)
+        if (rc != 0) != bool(want) or needle not in out:
+            bad.append("the object rule, %s: exit %d: %s" % (what, rc, out))
+    tree(os.path.join(tmp, "new"))
+    # locals.z's rows, and the row holding a word
+    rows = [(0x100, 24, 5, 0, "a.c:.rodata..Lswitch.table.f"), (0x118, 8, 6, 1, "a.c:.rodata..Lswitch.table.f")]
+    if state_legacy_table.locals_unpack(state_legacy_table.locals_pack(rows)) != rows or \
+            [state_legacy_table.local_at(rows, x) for x in (0xff, 0x100, 0x117, 0x118, 0x11f, 0x120)] != \
+            [None, rows[0], rows[0], rows[1], rows[1], None]:
+        bad.append("locals.z's rows: %r" % (state_legacy_table.locals_unpack(state_legacy_table.locals_pack(rows)),))
+    # the relro lines: a .data.rel.ro object and a .rodata one holding no symbol (an ARM mapping
+    # symbol is none), named without their counters; one holding a symbol and the merged strings
+    # are not lines
+    import android_syms_lines
+    m = os.path.join(tmp, "relro.map")
+    write(m, "             VMA              LMA     Size Align Out     In      Symbol\n"
+             "            3000             3000      100    16 .rodata\n"
+             "            3000             3000       18     8         libico_game.a(Packet.c.o):"
+             "(.rodata..Lswitch.table.pac_MakePacket.61)\n"
+             "            3000             3000        0     1                 $d.37\n"
+             "            3018             3018       10     8         libico_game.a(Packet.c.o):"
+             "(.rodata..L__const.f.x)\n"
+             "            3018             3018       10     1                 kNamed\n"
+             "            3028             3028       20     1         <internal>:(.rodata.str1.1)\n"
+             "            4000             4000       10    16 .data.rel.ro\n"
+             "            4000             4000       10     8         libico_platform.a(x.c.o):"
+             "(.data.rel.ro..Lswitch.table.g.3)\n")
+    got = android_syms_lines.private_objects(m)
+    want = [(0x3000, 0x18, ".rodata..Lswitch.table.pac_MakePacket", "Packet.c", "r"),
+            (0x4000, 0x10, ".Lswitch.table.g", "x.c", "d")]
+    if got != want:
+        bad.append("android_syms_lines private_objects: %r, want %r" % (got, want))
     return bad
 
 

@@ -75,11 +75,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   named with its proof. A port function ending in a call right before
   one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes.
   The read-only windows a state holds by construction (`port/state_legacy/README.md`): which
-  addresses the code makes no state can hold (`dead_at_make`), on hand-built code: on every
-  path (both ways of a `cbz` or `tbz`, a loop's way back) and into the callees (one that
-  returns, passes the value on, or stores it in its own frame and returns, dead; one that
-  stores it elsewhere, returns it in x0, keeps it in x19 or calls after storing it, held;
-  another library's function by its argument count).
+  addresses the code makes no state can hold (`dead_at_make`, registers only), on hand-built
+  code: on every path (both ways of a `cbz` or `tbz`, a loop's way back, a value gone before
+  the branch) left only in x8 to x18 at a call, a tail call or a return, dead; in x0 to x7 at
+  any of them, stored on one way, kept in x19, behind an indirect branch, an unknown or SIMD
+  instruction or past the word budget, held; the decoder's cases (CCMP and CCMN, PRFM, an LSE
+  atomic's Rs, EXTR's Rm, BFXIL, SETF8 and RMIF). The object rule (`local_cases`): a window
+  word inside a switch table of the release's `locals.z`, its window grown into the constant
+  before it and the new library padding the table: without `locals.z` it fails naming the
+  window; with it, found by its object, or by its bytes when numbered second; without
+  `ICO_XB_LOCAL_RULE` in the new tree, with its bytes changed, gone (its window's bytes still
+  there) or two of its key with its bytes, it fails naming the object; `locals.z`'s rows and
+  the row holding a word; `tools/android_syms_lines.py relro`'s objects from a small map (a
+  `.rodata..L` one and a `.data.rel.ro` one named without their counters, one holding a symbol
+  and the merged strings left out).
 
 - `test/report_read_test.py` (`report_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
   `tools/report_read.py` with `-I` from the build folder over `tools/test/report_read/`, each whole
@@ -401,7 +410,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
-  cuts every function they hash.
+  cuts every function they hash. The compiler-private objects (`ico_legacy_locals`): the newest
+  table's `locals.z` gives 488 in address order, `pac_MakePacket`'s two switch tables at
+  0x408048 and 0x408060 among them; the table before it, built without one, gives none and
+  loads; a `locals.z` cut short is refused, naming the file.
 - `state_name_test.c`, its later cases (`state_name`): a legacy table kept at rules 2 is read
   (its record says rules 2) and B loads the state; a table of rules 1 is not read
   (`test_legacy`). A format 3 record of rules 2 whose functions hash apart from B's under those
@@ -465,6 +477,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   1, the control page offset named); g_next in a live stack word too: refused, the place named
   (`a return address after a call`, `sp+0x8`), and the save names it a position too;
   a word inside g_end in the arena: refused, named (`inside it (+0x4) in the arena at +0x8`).
+  A word inside a compiler-private switch table no symbol names (`test_local`, the load's
+  object rule `ICO_XB_LOCAL_RULE`): A's 24-byte table follows a 2-byte constant and another
+  table repeats its first 20 bytes, so the word's window grows into the constant; B pads the
+  table by 4 bytes. Without the saving build's objects the window is missing and the state
+  refused; with them (`IcoXbNow.old_local`, its `locals.z`) the word goes to the same offset in
+  B's object of its key and ordinal, or in the one of its key with its bytes when B numbers it
+  second (counted in `locals`); its bytes changed, the object gone (its window's bytes still
+  there) or two of its key with its bytes: refused, naming the object. A build whose symbol
+  file names the table (`test_local_named`): the save names the word by the object's ordinal
+  and contents though its name is held once; B finds it at its ordinal or numbered second,
+  refuses two with its bytes or changed bytes. `test_masked`'s private `.data.rel.ro` table is
+  saved by its contents too.
 - `dump_zip_test.c`, its scene ledger case (`dump_zip`): with a ledger text set
   (`ico_dump_zip_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) a capture's zip that
   takes the log holds `scene-ledger.txt` byte for byte beside it; one without the log holds
