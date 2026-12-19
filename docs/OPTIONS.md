@@ -106,7 +106,9 @@ The window, the picture's size and shape, and the speed.
   window. None of them changes your screen's resolution. Alt+Enter
   switches between Windowed and the other mode you used last. In Game
   Mode, the Steam Deck shows every game on the whole screen, whatever this
-  row says. This row is not on phones and tablets.
+  row says. On a handheld whose system has no desktop the game always takes
+  the whole screen, and this row shows Fullscreen and cannot be changed.
+  This row is not on phones and tablets.
 - **Vertical sync** stops the picture from tearing. With it off, the
   picture can tear if your screen allows it. With it on, **Video mode** at
   60 Hz (the normal choice) and **Frame rate** at 60 on a 60 Hz screen or

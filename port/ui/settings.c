@@ -1408,7 +1408,8 @@ static int extrasMusic(void)
 /* the model viewer's list (port/game/model_viewer.c registers
    it), -1 without one */
 static int (*s_modelsEnter)(void);
-static int (*s_windowModeQuery)(void);  /* the window's truth, when installed */
+static int (*s_windowModeQuery)(void); /* the window's truth, when installed */
+static int s_windowModeFixed;          /* the row not stepped (ui_settings_set_window_mode_fixed) */
 static unsigned (*s_aaMaskQuery)(void); /* the Anti-aliasing list, when installed */
 
 /* the RdAntiAlias values the row offers, a bit each (Off always) */
@@ -2441,6 +2442,9 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     }
     case UI_OPT_WINDOW_MODE:
+        if (s_windowModeFixed) {
+            return; /* the window is the display: nothing to choose (issue 253) */
+        }
         /* from what the window is: Windowed, Borderless, Fullscreen */
         o.windowMode = stepIndex(s_windowModeQuery ? s_windowModeQuery() : o.windowMode,
                                  ICO_WINDOW_COUNT, dir);
@@ -4267,6 +4271,11 @@ int ui_settings_capturing(void)
 void ui_settings_set_window_mode_query(int (*fn)(void))
 {
     s_windowModeQuery = fn;
+}
+
+void ui_settings_set_window_mode_fixed(int on)
+{
+    s_windowModeFixed = on != 0;
 }
 
 void ui_settings_set_aa_mask_query(unsigned (*fn)(void))
