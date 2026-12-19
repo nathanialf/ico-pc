@@ -74,6 +74,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `code_changes.txt` with its new hash, it passes; listed in `not_positions.txt`, it passes,
   named with its proof. A port function ending in a call right before
   one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes.
+  The read-only windows a state holds by construction (`port/state_legacy/README.md`): which
+  addresses the code makes no state can hold (`dead_at_make`), on hand-built code: on every
+  path (both ways of a `cbz` or `tbz`, a loop's way back) and into the callees (one that
+  returns, passes the value on, or stores it in its own frame and returns, dead; one that
+  stores it elsewhere, returns it in x0, keeps it in x19 or calls after storing it, held;
+  another library's function by its argument count).
 
 - `test/report_read_test.py` (`report_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
   `tools/report_read.py` with `-I` from the build folder over `tools/test/report_read/`, each whole

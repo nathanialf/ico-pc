@@ -31,8 +31,17 @@ code_changes.txt line while the new tree's state_xbuild.h lacks ICO_XB_LITERAL_R
 passes found by its literal with it; recorded, it passes; the release's own library finds
 the window; a table without rohold.z judges none.  dead_at_make: an address made into x8
 and used only as a relative table's base before a call is dead there; stored, kept in x19
-or passed in x0, it is held. The files are written under
-$TMPDIR."""
+or passed in x0, it is held. On every path (dead_paths_cases): both ways of a cbz or tbz
+reaching a call, a loop's way back and a value gone before the branch are dead, a store
+on one way is held; cset's condition is no register and MRS writes its own, MADD's Ra is a
+source; returned in x0 it is held, left in x2 at a return it is dead.  Passed in x2 to a
+followed callee: one that returns, passes it to one that returns, or stores it into its
+own frame (sub sp; stp) and returns is dead; one that stores it elsewhere, returns it in
+x0, keeps it in x19, stores it above its frame or by a pre-index store, or calls or loads
+after storing it in its frame holds it; so does a call with no calls given, one it cannot
+follow, another library's function of 3 arguments, and a callee entered past its start;
+another library's of 2 arguments, or one that keeps none, is dead. The files are written
+under $TMPDIR."""
 import gzip
 import os
 import shutil
@@ -375,6 +384,64 @@ def rohold_cases(tmp, root):
         c = struct.pack("<%dI" % (len(ws) + 2), 0x91004108, *ws, bl)
         if state_legacy_table.dead_at_make(c, 0, 8, 0) != dead:
             bad.append("dead_at_make, %s: want %d" % (name, dead))
+    bad += dead_paths_cases()
+    return bad
+
+
+def dead_paths_cases():
+    """dead_at_make on every path and into the callees (v0.12.7's pac_MakePacket: the switch
+    table .Lswitch.table.pac_MakePacket.61 made into x16 before a loop of conditional branches,
+    and into x4 before a call to mallocseki, whose callees never read x4 but a variadic one's
+    register save area)"""
+    bad = []
+    add8, add9, bl, ret = 0x91004108, 0x91004129, 0x94000000, 0xD65F03C0
+    # each: the code from the making word, the register made, want
+    for name, ws, rd, dead in (
+            ("both ways of a cbz reach a call", (add8, 0x34000049, bl, bl), 8, 1),
+            ("one way of a cbz stores it (str x8, [sp, #8])", (add8, 0x34000049, bl, 0xF90007E8, bl), 8, 0),
+            ("both ways of a tbz reach a call", (add8, 0x36180049, bl, bl), 8, 1),
+            ("a loop's way back (ldr x10, [x8]; cbnz w9 back)", (add8, 0xF940010A, 0x35FFFFE9, bl), 8, 1),
+            ("in no register before a conditional branch (ldr x10, [x8]; mov x8, x10)",
+             (add8, 0xF940010A, 0xAA0A03E8, 0x34000049, 0xAA0803F3, bl), 8, 1),
+            ("cset's condition is no register (cset w12, lo; mov x19, x12)", (add9, 0x1A9F27EC, 0xAA0C03F3, bl), 9, 1),
+            ("madd's Ra is (madd x12, x10, x11, x9; mov x19, x12)", (add9, 0x9B0B254C, 0xAA0C03F3, bl), 9, 0),
+            ("mrs writes its register (mrs x8, TPIDR_EL0; mov x19, x8)", (add8, 0xD53BD048, 0xAA0803F3, bl), 8, 1),
+            ("returned in x0 (mov x0, x8; ret)", (add8, 0xAA0803E0, ret), 8, 0),
+            ("left in x2 at a return (mov x2, x8; ret)", (add8, 0xAA0803E2, ret), 8, 1)):
+        c = struct.pack("<%dI" % len(ws), *ws)
+        if state_legacy_table.dead_at_make(c, 0, rd, 0) != dead:
+            bad.append("dead_at_make, %s: want %d" % (name, dead))
+    # passed in x2 (mov x2, x8; bl): the callee judged from its entry
+    caller = struct.pack("<4I", add8, 0xAA0803E2, bl, ret)
+    sub, stp, add = 0xD10103FF, 0xA9010FE2, 0x910103FF  # sub sp, sp, #0x40; stp x2, x3, [sp, #0x10]
+    for name, ws, dead in (
+            ("a callee that returns", (ret,), 1),
+            ("a callee that stores it (str x2, [x9])", (0xF9000122, ret), 0),
+            ("a callee that returns it (mov x0, x2)", (0xAA0203E0, ret), 0),
+            ("a callee that keeps it in x19 (mov x19, x2)", (0xAA0203F3, ret), 0),
+            ("a variadic callee's save area, then its return", (sub, stp, add, ret), 1),
+            ("a variadic callee's save area, then a call", (sub, stp, bl, add, ret), 0),
+            ("a variadic callee's save area, then a load", (sub, stp, 0xF940010A, add, ret), 0),
+            ("above the callee's frame (stp x2, x3, [sp, #0x10] with no stack taken)", (stp, ret), 0),
+            ("a pre-index store of it (stp x2, x3, [sp, #-0x10]!)", (0xA9BF0FE2, add, ret), 0),
+            ("a callee that passes it on (bl) to one that returns", (bl, ret), 1)):
+        callee = struct.pack("<%dI" % len(ws), *ws)
+
+        def calls(t, callee=callee):
+            """the caller's call enters the callee at 0x1000, the callee's own (from 0x1000 on) a
+            unit that returns"""
+            return [(struct.pack("<I", ret), 0x2000, True)] if t >= 0x1000 else [(callee, 0x1000, True)]
+        if state_legacy_table.dead_at_make(caller, 0, 8, 0, calls) != dead:
+            bad.append("dead_at_make, passed in x2 to %s: want %d" % (name, dead))
+    for name, calls, dead in (("no calls given", None, 0),
+                              ("a call it cannot follow", lambda t: None, 0),
+                              ("another library's function of 2 arguments", lambda t: 2, 1),
+                              ("another library's function of 3 arguments", lambda t: 3, 0),
+                              ("another library's function that keeps none", lambda t: -1, 1),
+                              ("a callee entered past its start (its frame unknown)",
+                               lambda t: [(struct.pack("<4I", sub, stp, add, ret), 0x1000, False)], 0)):
+        if state_legacy_table.dead_at_make(caller, 0, 8, 0, calls) != dead:
+            bad.append("dead_at_make, passed in x2, %s: want %d" % (name, dead))
     return bad
 
 

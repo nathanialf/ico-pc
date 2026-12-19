@@ -390,7 +390,7 @@ def build(a):
                                      not_positions(a.out))
             files["rohold.z"] = rohold_pack(rows)
             print("state_legacy_table: %s: %d read-only windows its states hold by construction (%d texts), "
-                  "%d made only into registers dead before the next call" %
+                  "%d made where no state can hold them (dead_at_make: every path and callee)" %
                   (a.name, len(rows), sum(1 for r in rows if r[0] == 1), dead))
         if not a.hashes_only:
             files["syms.gzip"] = syms[:CAP]
@@ -1752,6 +1752,19 @@ STR_SECTION = re.compile(r"^\s*([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s+<in
 RELTABLE = re.compile(r"^\s*([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s+\S+:\(\.rodata\.\.Lreltable\.[^)]*\)\s*$")
 XB_CONTENT = 24  # port/platform/state_xbuild.h ICO_XB_CONTENT
 FWD_PLACES = 8  # port/platform/state_xbuild.c FWD_PLACES
+DEAD_WORDS = 4096  # dead_at_make: the words it follows on all paths and callees together
+# the other libraries' functions a game function calls with an address still in a register past
+# its arguments: the count of its integer arguments (AAPCS64: x0 up; none of them variadic), from
+# their C declarations; a register from there on it never reads
+EXTERN_ARGS = {"strcmp": 2, "strncmp": 3, "strlen": 1, "memcpy": 3, "memmove": 3, "memset": 3, "memcmp": 3,
+               "strcpy": 2, "strncpy": 3, "strchr": 2, "strrchr": 2, "strstr": 2, "free": 1, "malloc": 1,
+               "calloc": 2, "realloc": 2, "abort": 0, "__stack_chk_fail": 0}
+# and the ones that keep no argument past their return, whatever they read: the formatted
+# output functions (they write text, never a pointer they were given)
+EXTERN_ARGS.update({f: -1 for f in ("printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf",
+                                    "vsprintf", "vsnprintf", "__android_log_print",
+                                    "__android_log_vprint", "__android_log_write")})
+DEAD_DEPTH = 8  # dead_at_make: the calls deep it follows an argument register
 LITERAL_RULE = "#define ICO_XB_LITERAL_RULE"  # port/platform/state_xbuild.h: the load has the rule
 ROHOLD_KINDS = ("data", "text", "piece")
 
@@ -1858,97 +1871,230 @@ def grow_window(img, x, tl):
         hi = hi + ext if rhi - hi > ext else rhi
 
 
-def dead_at_make(c, k, rd, a):
+def dead_at_make(c, k, rd, a, calls=None):
     """1 when the address an ADD or ADR (word k of the unit's code c, at a) makes into the
-    general register rd is provably on no paused frame: from there on, straight-line (an
-    unconditional branch followed), the value (and any register made from it by a move or an
+    general register rd is provably on no paused frame and in no memory: on every path from
+    there (an unconditional branch followed, both ways of a conditional one, a loop's way back
+    taken once per register state), the value (and any register made from it by a move or an
     add, but the target an add of an offset loaded through it makes: a relative lookup table's
-    entry) lies only in the caller-saved temporaries x8 to x18 at the next call, never stored,
-    passed in x0 to x7, kept in x19 to x30 or put in a SIMD register: AAPCS64 lets a callee
-    clobber those, so no callee holds it and the caller never reads it again (x8 is the indirect
-    result register only for a writable result, which read-only data never is).  Anything else
-    (a conditional branch, a store of it, a return with it, too many words): 0, held"""
-    S, off = {rd}, set()
-    n = len(c) // 4
-    j, steps = k + 1, 0
-    while 0 <= j < n and steps < 64:
-        steps += 1
-        w = code_hash_a64.rd32(c, 4 * j)
-        d, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
-        if S & set(range(19, 31)):
-            return 0
-        if w & 0xFC000000 == 0x14000000:  # B
-            j += code_hash_a64.sext(w & 0x3FFFFFF, 26)
-            continue
-        if w & 0xFC000000 == 0x94000000 or w & 0xFFFFFC1F == 0xD63F0000:  # BL, BLR
-            return 0 if S & set(range(8)) else 1
-        if w & 0xFFFFFC1F == 0xD65F0000:  # RET
-            return 0 if S & set(range(8)) else 1
-        if w & 0x1C000000 == 0x14000000:  # every other branch, exception, system
-            if w == 0xD503201F or w & 0xFFFFF01F == 0xD503201F:  # NOP and the hints
-                j += 1
-                continue
-            return 0
-        if w & 0x0A000000 == 0x08000000:  # loads and stores
-            v = (w >> 26) & 1
-            if w & 0x3A000000 == 0x28000000:  # LDP/STP (and their SIMD forms)
-                rt2 = (w >> 10) & 31
-                if (w >> 22) & 1:
-                    if not v:
-                        S.discard(d)
-                        S.discard(rt2)
-                        off.discard(d)
-                        off.discard(rt2)
-                elif not v and (d in S or rt2 in S):
+    entry) lies only in the caller-saved temporaries x8 to x18 at the next call or return, or in
+    no register at all, never stored, kept in x19 to x30 or put in a SIMD register: AAPCS64 lets
+    a callee clobber those, so no callee holds it and the caller never reads it again (x8 is the
+    indirect result register only for a writable result, which read-only data never is; a
+    return gives back x0 and x1 alone).  In an argument register x0 to x7 at a call (or a branch
+    out of the unit: a tail call) the callee gets it: with calls (unit_calls) each callee is
+    judged the same way from where the call enters it, the value in those registers, to
+    DEAD_DEPTH calls deep; another library's function by EXTERN_ARGS; without calls, or a call
+    it cannot follow (an indirect one, another library's not listed), held.  A callee entered at
+    its start may store it into its own frame (sp-based, inside what it took of the stack since
+    its start: a variadic function's register save area) when from there it makes no call and
+    reads nothing before it returns: no save can happen while that frame lives, and the return
+    drops it.  Anything else on any path (a store of it, a return with it in x0 or x1, an
+    indirect branch, more than DEAD_WORDS words in all): 0, held"""
+    sx = code_hash_a64.sext
+    steps = [0]
+    seen = set()
+
+    def walk(c, a, j0, S0, depth, entry):
+        n = len(c) // 4
+        # each path: (word, the registers holding it, the offsets loaded through it, the stack
+        # this unit took since its start (None: unknown), stored into that frame)
+        work = [(j0, set(S0), set(), 0 if entry else None, False)]
+        while work:
+            j, S, off, fs, spill = work.pop()
+            while True:
+                if not S and not spill:
+                    break  # in no register on this path
+                if not 0 <= j < n:
+                    if spill or not call(a + 4 * j, S, depth):
+                        return 0  # a branch out of the unit: a tail call
+                    break
+                key = (a, j, frozenset(S), frozenset(off), fs, spill)
+                if key in seen:
+                    break  # a way back with the same registers: judged on its first pass
+                seen.add(key)
+                steps[0] += 1
+                if steps[0] > DEAD_WORDS:
                     return 0
-            elif w & 0x3B000000 in (0x39000000, 0x38000000):  # LDR/STR, unsigned/register/indexed
-                load = (w >> 22) & 3 != 0
-                if not load:
-                    if not v and d in S:
+                w = code_hash_a64.rd32(c, 4 * j)
+                d, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
+                if S & set(range(19, 31)):
+                    return 0
+                if spill:
+                    # stored in its own frame: only stores to the stack, the stack's release,
+                    # the hints and the return until it returns
+                    if w & 0xFFFFFC1F == 0xD65F0000:  # RET
+                        if S & {0, 1}:
+                            return 0
+                        break
+                    if w & 0xFFFFF01F in (0xD503201F, 0xD503301F):
+                        j += 1
+                        continue
+                    if not ((w & 0x1F000000 == 0x11000000 and d == 31 and rn == 31) or
+                            (rn == 31 and (w & 0x3B400000 == 0x39000000 or w & 0x3BC00000 == 0x29000000))):
+                        return 0  # (a store to the stack and the stack's release go on below)
+                if w & 0xFC000000 == 0x14000000:  # B
+                    j += sx(w & 0x3FFFFFF, 26)
+                    continue
+                if w & 0xFC000000 == 0x94000000:  # BL
+                    if not call(a + 4 * j + sx(w & 0x3FFFFFF, 26) * 4, S, depth):
                         return 0
-                elif not v:
-                    S.discard(d)
-                    if rn in S:
-                        off.add(d)  # an offset loaded through it
-                    else:
+                    break
+                if w & 0xFFFFFC1F == 0xD63F0000:  # BLR
+                    if S & set(range(8)):
+                        return 0
+                    break
+                if w & 0xFFFFFC1F == 0xD65F0000:  # RET: AAPCS64 returns in x0 and x1 (x8: memory)
+                    if S & {0, 1}:
+                        return 0
+                    break
+                if w & 0x1C000000 == 0x14000000:  # every other branch, exception, system
+                    if w & 0xFFFFF01F in (0xD503201F, 0xD503301F):  # NOP, the hints, the barriers
+                        j += 1
+                        continue
+                    if w & 0xFFF00000 == 0xD5300000:  # MRS Xt: a system register read into Xt
+                        S.discard(d)
                         off.discard(d)
-            else:  # exclusives, literals, atomics: conservative
-                if d in S or rn in S or rm in S:
+                        j += 1
+                        continue
+                    if w & 0xFF000010 == 0x54000000 or w & 0x7E000000 == 0x34000000:  # B.cond, CBZ/CBNZ
+                        work.append((j + sx((w >> 5) & 0x7FFFF, 19), set(S), set(off), fs, spill))
+                        j += 1
+                        continue
+                    if w & 0x7E000000 == 0x36000000:  # TBZ/TBNZ
+                        work.append((j + sx((w >> 5) & 0x3FFF, 14), set(S), set(off), fs, spill))
+                        j += 1
+                        continue
                     return 0
-                S.discard(d)
-            j += 1
-            continue
-        if w & 0x0E000000 == 0x0E000000:  # SIMD and floating point
-            if rn in S or d in S or rm in S:
-                return 0
-            j += 1
-            continue
-        if w & 0x1C000000 == 0x10000000:  # data processing (immediate)
-            if w & 0x1F800000 == 0x12800000:  # MOVN/MOVZ/MOVK
-                if (w >> 29) & 3 != 3:
+                if w & 0x0A000000 == 0x08000000:  # loads and stores
+                    v = (w >> 26) & 1
+                    if w & 0x3A000000 == 0x28000000:  # LDP/STP (and their SIMD forms)
+                        rt2 = (w >> 10) & 31
+                        mode = (w >> 23) & 3  # 1 post-index, 2 offset, 3 pre-index
+                        sc = (4 << ((w >> 30) & 3)) if v else (8 if w >> 31 else 4)
+                        imm = sx((w >> 15) & 0x7F, 7) * sc
+                        if rn == 31 and mode in (1, 3) and fs is not None:
+                            fs -= imm  # the stack taken (pre-index) or given back (post-index)
+                        if (w >> 22) & 1:
+                            if not v:
+                                S.discard(d)
+                                S.discard(rt2)
+                                off.discard(d)
+                                off.discard(rt2)
+                        elif not v and (d in S or rt2 in S):
+                            if not (rn == 31 and mode == 2 and fs is not None and 0 <= imm and imm + 2 * sc <= fs):
+                                return 0
+                            spill = True  # into its own frame
+                    elif w & 0x3B000000 in (0x39000000, 0x38000000):  # LDR/STR, unsigned/register/indexed
+                        load = (w >> 22) & 3 != 0
+                        if rn == 31 and w & 0x3B200400 == 0x38000400 and fs is not None:
+                            fs -= sx((w >> 12) & 0x1FF, 9)  # pre- or post-index
+                        if not load:
+                            if not v and d in S:
+                                sz = 1 << (w >> 30)
+                                at = ((w >> 10) & 0xFFF) * sz
+                                if not (rn == 31 and w & 0x3B000000 == 0x39000000 and fs is not None and
+                                        at + sz <= fs):
+                                    return 0
+                                spill = True  # into its own frame
+                        elif not v:
+                            S.discard(d)
+                            if rn in S:
+                                off.add(d)  # an offset loaded through it
+                            else:
+                                off.discard(d)
+                    else:  # exclusives, literals, atomics: conservative
+                        if d in S or rn in S or rm in S:
+                            return 0
+                        S.discard(d)
+                    j += 1
+                    continue
+                if w & 0x0E000000 == 0x0E000000:  # SIMD and floating point
+                    if rn in S or d in S or rm in S:
+                        return 0
+                    j += 1
+                    continue
+                if w & 0x1C000000 == 0x10000000:  # data processing (immediate)
+                    if w & 0x1F800000 == 0x12800000:  # MOVN/MOVZ/MOVK
+                        if (w >> 29) & 3 != 3:
+                            S.discard(d)
+                            off.discard(d)
+                    elif w & 0x1F000000 == 0x10000000:  # ADR/ADRP
+                        S.discard(d)
+                        off.discard(d)
+                    else:
+                        if d == 31 and w & 0x1F000000 == 0x11000000 and not (w >> 29) & 1:  # ADD/SUB to sp
+                            imm = ((w >> 10) & 0xFFF) << (12 if (w >> 22) & 1 else 0)
+                            fs = None if rn != 31 or fs is None else fs + (imm if (w >> 30) & 1 else -imm)
+                        elif d == 31 and w & 0x1F800000 == 0x12000000 and (w >> 29) & 3 != 3:
+                            fs = None  # a logical immediate into sp
+                        if rn in S:
+                            S.add(d)
+                        else:
+                            S.discard(d)
+                            off.discard(d)
+                    j += 1
+                    continue
+                # data processing (register)
+                if d == 31 and w & 0x1F200000 == 0x0B200000 and not (w >> 29) & 1:
+                    fs = None  # an add or subtract (extended register) into sp
+                if w & 0x1F000000 == 0x0B000000 and ((rn in S and rm in off) or (rm in S and rn in off)):
+                    S.discard(d)  # a relative table's target: another item
+                    off.discard(d)
+                elif rn in S or rm in S or (w & 0x1F000000 == 0x1B000000 and (w >> 10) & 31 in S):  # MADD/MSUB's Ra
+                    S.add(d)
+                else:
                     S.discard(d)
                     off.discard(d)
-            elif w & 0x1F000000 == 0x10000000:  # ADR/ADRP
-                S.discard(d)
-                off.discard(d)
-            elif rn in S:
-                S.add(d)
+                j += 1
+        return 1
+
+    def call(t, S, depth):
+        """the callees of a call to t, the value in S's argument registers, hold it not"""
+        A = S & set(range(8))
+        if not A:
+            return 1
+        units = calls(t) if calls is not None and depth < DEAD_DEPTH else None
+        if isinstance(units, int):  # another library's function: its arguments, or none kept (-1)
+            return 0 if units >= 0 and A & set(range(units)) else 1
+        if not units:
+            return 0
+        return all(walk(cc, ca, 0, A, depth + 1, ent) for cc, ca, ent in units)
+
+    return walk(c, a, k + 1, {rd}, 0, False)
+
+
+def unit_calls(units, so, loads):
+    """dead_at_make's calls: the code a branch to an address enters, [(code from there, its
+    address)], or None for one it cannot follow (another library's function through the PLT,
+    an address in no unit).  A PLT entry enters the units of the name it binds, a linker thunk
+    its target's; any other address the unit holding it, from there"""
+    starts = [a for a, _, _ in units]
+    starts_set = set(starts)
+    plt = plt_names(so)
+    by_name = {}
+    for a, e, nm in units:
+        by_name.setdefault(nm, []).append((a, e))
+    memo = {}
+
+    def at(t):
+        i = bisect.bisect_right(starts, t) - 1
+        if i < 0 or not units[i][0] <= t < units[i][1]:
+            return None
+        m = re.match(r"^__AArch64(ADRP|AbsLong)Thunk_(.*)$", units[i][2])
+        if m:
+            return [(a, e) for a, e in by_name.get(m.group(2), [])] or None
+        return [(t, units[i][1])]  # an entry when t is the unit's start
+
+    def calls(t):
+        if t not in memo:
+            if t in plt and plt[t] not in by_name and plt[t] in EXTERN_ARGS:
+                memo[t] = EXTERN_ARGS[plt[t]]
             else:
-                S.discard(d)
-                off.discard(d)
-            j += 1
-            continue
-        # data processing (register)
-        if w & 0x1F000000 == 0x0B000000 and ((rn in S and rm in off) or (rm in S and rn in off)):
-            S.discard(d)  # a relative table's target: another item
-            off.discard(d)
-        elif rn in S or rm in S or ((w >> 10) & 31) in S:
-            S.add(d)
-        else:
-            S.discard(d)
-            off.discard(d)
-        j += 1
-    return 0
+                sp = (by_name.get(plt[t]) or None) if t in plt else at(t)
+                memo[t] = None if sp is None else [(va_bytes(so, loads, a, e), a, a in starts_set) for a, e in sp]
+        return memo[t]
+    return calls
 
 
 def ro_made(units, so, loads, starts, ro):
@@ -1958,6 +2104,7 @@ def ro_made(units, so, loads, starts, ro):
     rule names)"""
     by_start = {a: (e, nm) for a, e, nm in units}
     sx = code_hash_a64.sext
+    calls = unit_calls(units, so, loads)
     out = {}
     for a in starts:
         if a not in by_start:
@@ -1977,7 +2124,7 @@ def ro_made(units, so, loads, starts, ro):
             # each register's page, dropped when the code writes the register (ref_page)
             ref_page(w, pc, page, sink)
             if t is not None and ro.at(t) is not None:
-                out.setdefault(t, []).append((nm, pc - a, dead_at_make(c, k, w & 31, a)))
+                out.setdefault(t, []).append((nm, pc - a, dead_at_make(c, k, w & 31, a, calls)))
     return out
 
 
@@ -1986,7 +2133,7 @@ def rohold_rows(so, syms_text, map_path, root, exempt):
     [(kind, word, window start, flags, bytes, maker)] (kind 0 data, 1 text, 2 a merged constant's
     piece; flags XW_LSTART 4 as the record's).  The words: every read-only address the code of a
     paused frame or the game's own code makes (port_positions' frame, but the units exempt proves
-    never paused at a save) and does not drop dead before its next call (dead_at_make), the targets
+    never paused at a save) and a state can hold (dead_at_make: on some path or callee), the targets
     of the relative lookup tables those make, and the read-only addresses the initialised pointers
     of the data they reach hold (reached_data); not one inside a named data symbol (the save names
     it, judged by the named data class), a start-up value of the game's data (the save names it by
@@ -2025,7 +2172,7 @@ def rohold_rows(so, syms_text, map_path, root, exempt):
     snap = {t for o, t in relas if in_sections(secs, o, ("ico_gdata", "ico_gbss"))}
     roots = set().union(*(r for nm, r in PORT_REACH.get("frame", []) if nm not in exempt)) | snap
     span = {k: (a, z) for a, z, k in order}
-    for k in reached_data(order, relas, roots, secs):
+    for k in sorted(reached_data(order, relas, roots, secs)):  # sorted: the same maker every run
         a, z = span[k]
         i = bisect.bisect_left(relas, (a, -1))
         while i < len(relas) and relas[i][0] < a + z:

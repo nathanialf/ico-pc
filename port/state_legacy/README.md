@@ -275,13 +275,36 @@ so.
 **The read-only windows held by construction.** `build --map` records the
 windows the release's save would make for every read-only address a state
 holds by construction: one the code of a paused frame or the game's own code
-makes (an ADRP and its ADD, or an ADR), but one made only into registers a
-call clobbers before the next call (AAPCS64's x0 to x18, never stored or
-passed), the targets of the relative lookup tables those make, and the
-read-only addresses of the data they reach. The gate runs the load's own
-window rules on each against this build (the window once, the identical
-twins, the merged constant's piece, the literal rule when this tree's
-`state_xbuild.h` defines `ICO_XB_LITERAL_RULE`, and the bytes from the word
-on found once) and fails on every one the load would refuse, naming the text
+makes (an ADRP and its ADD, or an ADR), the targets of the relative lookup
+tables those make, and the read-only addresses of the data they reach. An
+address the code makes is left out when no state can hold it
+(`dead_at_make`): on every path from the making word (both ways of each
+conditional branch, a loop's way back once), it is never stored, kept in
+x19 to x30, put in a SIMD register or returned in x0 or x1, and at each call
+it lies only in registers the callee may clobber (AAPCS64's x8 to x18) or in
+an argument register the callee itself never keeps. The tool follows such a
+callee (to 8 calls deep): a unit of the library from where the call enters
+it, judged by the same rules, or another library's function from the short
+list in `EXTERN_ARGS` (one past its argument count, or a formatted output
+function, which keeps no argument). A callee entered at its start may store
+the value into its own frame (a variadic function's register save area)
+when it then makes no call and reads nothing before it returns: no save can
+happen while that frame lives. Every other case is held. v0.12.7's package
+first failed on v0.12.6's `.Lswitch.table.pac_MakePacket.61` (a 24-byte
+switch table whose first bytes read as the text `"D"`): GsBase.c's two new
+relative tables (68 bytes, 4 past a multiple of 8) ahead of `Packet.c`'s
+2-byte arrays put 4 bytes of alignment padding before the 8-byte table, so
+its window (2 bytes of `pacStripORightGood`, then `"D"`) was gone, while
+the table itself is byte for byte the same. `pac_MakePacket` makes its address into x16 before a
+loop of conditional branches with no call, and into x4 before a call to
+`mallocseki`, whose callees never keep x4. Both were held only because the
+rule then stopped at the first conditional branch and at any call with the
+value in x0 to x7, so v0.12.6's `rohold.z` was rebuilt with the rule above
+from the same APK and map (1,846 windows, from 2,155; nothing added).
+
+The gate runs the load's own window rules on each against this build (the
+window once, the identical twins, the merged constant's piece, the literal
+rule when this tree's `state_xbuild.h` defines `ICO_XB_LITERAL_RULE`, and
+the bytes from the word on found once) and fails on every one the load would refuse, naming the text
 or the bytes, the function that makes it and the `window` line that records
 it.
