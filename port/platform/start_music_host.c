@@ -172,6 +172,13 @@ static struct {
     int opening, symShown;
     /* main thread: the worker left running at the window's close */
     int left;
+    /* a change session (start_music_host_change_begin .. _end): open, how
+       many began, the game's output paused by it and since when; the sound
+       chosen for the session (read on the main thread at its start); under
+       m: the sound its source gave (-1 none yet) */
+    int change, changes, gamePaused;
+    Uint64 pausedAtNs;
+    int want, pick;
 } s_m;
 
 /* the clock and the wait (the wiring's for a test, else SDL's; at the end) */
@@ -230,6 +237,7 @@ static void save_pending(void);
 static int on_main(void);
 static void finish_worker(int waitMs);
 static void publish_symbol(void);
+static void session_line(const char *when);
 
 /* the cut's helpers (at the end) */
 static void ring_keep(int16_t *ring, uint64_t *ringPut, const int16_t *frames, int n);
@@ -252,6 +260,7 @@ static int SDLCALL worker_main(void *arg)
     uint64_t ringPut = 0;
     int cutDone = 0, draining = 0;
     double level = 0.0;
+    StartMusicPick pick;
 
     (void)arg;
     /* normal priority: a few hundred microseconds a 60 ms queue, and the
@@ -261,7 +270,7 @@ static int SDLCALL worker_main(void *arg)
     why[0] = '\0';
     for (;;) {
         double now = now_ms();
-        int streaming, phase, quit, cut, ending, setting;
+        int streaming, phase, quit, cut, ending, setting, change;
 
         apply_toggles(now); /* the filter's toggles, without the main thread */
         SDL_LockMutex(s_m.m);
@@ -272,6 +281,7 @@ static int SDLCALL worker_main(void *arg)
         cut = s_m.st.cut;
         ending = s_m.st.ending;
         setting = s_m.st.setting;
+        change = s_m.change;
         publish_symbol();
         SDL_UnlockMutex(s_m.m);
         if (quit && stream == NULL) {
@@ -283,14 +293,28 @@ static int SDLCALL worker_main(void *arg)
                No lock held: the disc's reads may wait */
             SDL_LockMutex(s_m.m);
             s_m.sourceOpens++;
+            memset(&pick, 0, sizeof(pick));
+            pick.want = s_m.want;
+            pick.used = s_m.want;
             SDL_UnlockMutex(s_m.m);
-            if (s_m.w.source == NULL ||
-                s_m.w.source->open(s_m.mounted, &t, &read, &user, &what, why, sizeof(why)) != 0) {
+            if (s_m.w.source == NULL || s_m.w.source->open(s_m.mounted, &pick, &t, &read, &user,
+                                                           &what, why, sizeof(why)) != 0) {
                 char line[240];
 
                 snprintf(line, sizeof(line), "read error: %s", why[0] != '\0' ? why : "no source");
                 fail_line(line);
                 goto end;
+            }
+            if (pick.from[0] == '\0') {
+                snprintf(pick.from, sizeof(pick.from), "adpcmFile row %d", t.row);
+            }
+            SDL_LockMutex(s_m.m);
+            s_m.pick = pick.used;
+            SDL_UnlockMutex(s_m.m);
+            if (pick.used != pick.want) {
+                fprintf(stderr, "audio: start-up sound: %s chosen; %s plays in its place (%s)\n",
+                        start_sound_name(pick.want), start_sound_name(pick.used),
+                        pick.why[0] != '\0' ? pick.why : "the disc has none");
             }
             d = malloc(sizeof(*d));
             ring = malloc(sizeof(int16_t) * 2u * START_MUSIC_RING_FRAMES);
@@ -332,10 +356,11 @@ static int SDLCALL worker_main(void *arg)
             s_m.stopLogged = 0;
             s_m.playedS = 0.0;
             snprintf(s_m.lastStart, sizeof(s_m.lastStart),
-                     "%s (adpcmFile row %d of %s), %d Hz, %d channel%s, looping from %.1f s to "
+                     "%s: %s (%s of %s), %d Hz, %d channel%s, looping from %.1f s to "
                      "%.1f s (sectors %u to %u), level %.1f %% of full scale (%.0f %% at Master "
                      "%.0f %% and Music %.0f %%)",
-                     t.path, t.row, what, t.pitch, t.channels, t.channels == 1 ? "" : "s",
+                     start_sound_name(pick.used), t.path, pick.from, what, t.pitch, t.channels,
+                     t.channels == 1 ? "" : "s",
                      (double)(t.loopStart / START_MUSIC_SECTOR) * sector_s(&t),
                      (double)(t.pass / START_MUSIC_SECTOR) * sector_s(&t),
                      (unsigned)(t.loopStart / START_MUSIC_SECTOR),
@@ -423,7 +448,8 @@ static int SDLCALL worker_main(void *arg)
                 } else if (phase == SM_OFF) {
                     stop_line("turned off");
                 } else if (ending) {
-                    stop_line("faded out: the game's start is next");
+                    stop_line(change ? "faded out: the change of graphics is ending"
+                                     : "faded out: the game's start is next");
                 }
                 if (cutDone || quit || phase == SM_DONE) {
                     break;
@@ -514,10 +540,11 @@ static void start_worker(void)
     if (!want) {
         return;
     }
-    if (!s_m.audioUp) {
+    if (!s_m.audioUp && !s_m.change) {
         /* the game's own device hints before SDL's audio starts and the
            first open: the physical device keeps the period of its first
-           open, which may be this one (audio_sdl_hints.h) */
+           open, which may be this one (audio_sdl_hints.h); a change
+           session plays on SDL's audio as the game keeps it up */
         ico_audio_sdl_device_hints();
         if (s_m.out->up() != 0) {
             fprintf(stderr, "audio: start-up music: no sound (%s)\n", SDL_GetError());
@@ -890,6 +917,9 @@ static void shown(void)
         start_music_state_init(&s_m.st, s_m.w.setting != NULL ? s_m.w.setting() : 1,
                                s_m.w.possible);
         s_m.stateInited = 1;
+        s_m.want = s_m.w.sound != NULL ? s_m.w.sound() : START_SOUND_HEAL;
+        s_m.pick = -1;
+        session_line(s_m.change ? "the change of graphics" : "the start");
         __atomic_store_n(&s_m.wantOn, s_m.st.setting, __ATOMIC_RELEASE);
         if (s_m.endingSeen) {
             start_music_state_ending(&s_m.st, now); /* the screen stays silent */
@@ -904,8 +934,11 @@ static void shown(void)
     if (!s_m.w.possible || s_m.endingSeen) {
         return; /* no symbol, no toggle and no music from here (game next) */
     }
-    filter_on();
-    pads_open();
+    if (!s_m.change) {
+        /* the symbol's toggle: the start's screen only */
+        filter_on();
+        pads_open();
+    }
     poll();
 }
 
@@ -964,12 +997,15 @@ static void release_with(const char *why)
     SDL_LockMutex(s_m.m);
     s_m.releaseMs = ms;
     SDL_UnlockMutex(s_m.m);
-    fprintf(stderr, "audio: start-up music: released in %.1f ms (%s)\n", ms,
+    fprintf(stderr, "audio: start-up music: released in %.1f ms (%s%s)\n", ms,
             done             ? "silent already, its reader joined"
             : wasOpen && cut ? "the music still sounding: cut over 5 ms by its reader, which "
-                               "closes its stream and is joined at the first frame"
-            : wasOpen        ? "silent, its reader closing its stream; joined at the first frame"
-                             : "silent, its reader ending; joined at the first frame");
+                               "closes its stream and is joined "
+            : wasOpen        ? "silent, its reader closing its stream; joined "
+                             : "silent, its reader ending; joined ",
+            done         ? ""
+            : s_m.change ? "at the next change or the exit"
+                         : "at the first frame");
 }
 
 static void release_for_game(void)
@@ -982,7 +1018,14 @@ static void game_next(void); /* at the end */
 static void on_screen(int event, int mode, void *user)
 {
     (void)user;
-    if (mode != START_MODE_START) {
+    if (mode == START_MODE_CHANGE) {
+        /* a change's screen: only inside a change session ("Changing the
+           graphics"); its end is start_music_host_change_end, so its hidden
+           event (a switch back opens another) ends nothing */
+        if (!s_m.change || s_m.released || event == START_EVENT_HIDDEN) {
+            return;
+        }
+    } else if (mode != START_MODE_START || s_m.change) {
         return;
     }
     if (event == START_EVENT_HIDDEN) {
@@ -1037,6 +1080,8 @@ void start_music_host_stats(StartMusicHostStats *out)
     out->on = __atomic_load_n(&s_m.wantOn, __ATOMIC_ACQUIRE);
     out->saves = s_m.saves;
     out->joinedLater = s_m.joinLater;
+    out->changes = s_m.changes;
+    out->inChange = s_m.change;
     if (s_m.m != NULL) {
         SDL_LockMutex(s_m.m);
         out->streamOpen = s_m.streamOpen;
@@ -1048,6 +1093,7 @@ void start_music_host_stats(StartMusicHostStats *out)
         out->cutFrames = s_m.cutFrames;
         out->ending = s_m.endingSeen;
         out->workerDone = s_m.worker != NULL && s_m.workerDone;
+        out->pick = s_m.pick;
         snprintf(out->lastStop, sizeof(out->lastStop), "%s", s_m.lastStop);
         snprintf(out->lastStart, sizeof(out->lastStart), "%s", s_m.lastStart);
         SDL_UnlockMutex(s_m.m);
@@ -1170,7 +1216,8 @@ static int cut_ramp(void *stream, const int16_t *ring, uint64_t ringPut, int pit
 void start_music_host_end(void)
 {
     if (s_m.installed && !s_m.released) {
-        release_with("the start was stopped");
+        release_with(s_m.change ? "the game was closed during the change of graphics"
+                                : "the start was stopped");
     }
     if (s_m.installed) {
         /* SDL quits after this: the worker may still hold its stream, so it
@@ -1298,7 +1345,8 @@ static void finish_worker(int waitMs)
    without the lock) */
 static void publish_symbol(void)
 {
-    const int v = s_m.stateInited && !s_m.released ? start_music_state_symbol(&s_m.st) : 0;
+    const int v =
+        s_m.stateInited && !s_m.released && !s_m.change ? start_music_state_symbol(&s_m.st) : 0;
 
     __atomic_store_n(&s_m.symShown, v, __ATOMIC_RELEASE);
 }
@@ -1306,6 +1354,88 @@ static void publish_symbol(void)
 int start_music_host_left(void)
 {
     return s_m.left;
+}
+
+/* --- a change of graphics (start_music_host_change_begin, _end) --------------------- */
+
+/* the session's line: the sound chosen and whether it may sound (main
+   thread, under m) */
+static void session_line(const char *when)
+{
+    fprintf(stderr, "audio: start-up sound for %s: %s ([audio] start_sound)%s\n", when,
+            start_sound_name(s_m.want),
+            !s_m.st.possible  ? ", silent (no sound output)"
+            : !s_m.st.setting ? ", silent ([audio] start_music is Off)"
+                              : "");
+}
+
+void start_music_host_change_begin(void)
+{
+    int free_;
+
+    if (!s_m.installed) {
+        return;
+    }
+    if (s_m.change) {
+        start_music_host_change_end(); /* never two at once */
+    }
+    if (!s_m.released) {
+        /* the start's screen still up: not a change during play */
+        release_with("a change of graphics began");
+    }
+    /* the last session's reader (the start's or a change's) joined when it
+       has ended, its mount given back and the start's SDL audio down; one
+       still ending keeps this change silent (one reader at a time) */
+    finish_worker(0);
+    free_ = s_m.worker == NULL && !s_m.left;
+    if (s_m.w.pause_game != NULL) {
+        s_m.w.pause_game(1);
+        s_m.gamePaused = 1;
+        s_m.pausedAtNs = SDL_GetTicksNS();
+        fprintf(stderr, "audio: the game's sound paused for the change of graphics\n");
+    }
+    SDL_LockMutex(s_m.m);
+    s_m.change = 1;
+    s_m.changes++;
+    s_m.released = 0;
+    s_m.endingSeen = 0;
+    s_m.failed = 0;
+    s_m.stopLogged = 0;
+    s_m.joinLater = 0;
+    s_m.cutFrames = 0;
+    s_m.playedS = 0.0;
+    s_m.releaseWhy[0] = '\0';
+    start_music_state_init(&s_m.st, s_m.w.setting != NULL ? s_m.w.setting() : 1,
+                           s_m.w.possible && free_);
+    s_m.stateInited = 1;
+    s_m.want = s_m.w.sound != NULL ? s_m.w.sound() : START_SOUND_HEAL;
+    s_m.pick = -1;
+    __atomic_store_n(&s_m.wantOn, s_m.st.setting, __ATOMIC_RELEASE);
+    publish_symbol();
+    session_line("the change of graphics");
+    SDL_UnlockMutex(s_m.m);
+    if (!free_ && s_m.w.possible) {
+        fprintf(stderr, "audio: start-up sound: silent for this change (%s)\n",
+                s_m.left ? "the start's reader was left running" : "the last reader is ending");
+    }
+}
+
+void start_music_host_change_end(void)
+{
+    if (!s_m.installed || !s_m.change) {
+        return;
+    }
+    release_with("the change of graphics ended");
+    SDL_LockMutex(s_m.m);
+    s_m.change = 0; /* under m: the worker reads it */
+    SDL_UnlockMutex(s_m.m);
+    if (s_m.gamePaused) {
+        s_m.gamePaused = 0;
+        s_m.w.pause_game(0);
+        fprintf(stderr,
+                "audio: the game's sound resumed after the change of graphics (paused %.1f s)\n",
+                (double)(SDL_GetTicksNS() - s_m.pausedAtNs) / 1e9);
+    }
 }
 
 /* --- the clock and the wait ---------------------------------------------------------- */

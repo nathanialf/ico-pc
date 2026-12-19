@@ -1061,4 +1061,9 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_START_BACK] = NULL,       /* "Press Back to stop" */
     [UI_STR_OPT_START_MUSIC] = NULL,  /* "" */
     [UI_STR_START_MUSIC_NOTE] = NULL, /* "" */
+    /* ---- new since v0.12.6: English until translated ---- */
+    [UI_STR_OPT_START_SOUND] = NULL,  /* "" */
+    [UI_STR_VAL_HEAL] = NULL,         /* "" */
+    [UI_STR_VAL_AMBIENCE] = NULL,     /* "" */
+    [UI_STR_START_SOUND_NOTE] = NULL, /* "" */
 };

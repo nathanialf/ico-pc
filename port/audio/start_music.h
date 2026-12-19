@@ -63,6 +63,26 @@ extern "C" {
 #define START_MUSIC_KEY "audio.start_music"
 #define START_MUSIC_DEFAULT 1
 
+/* the sound chosen (Options > Audio > Start-up sound): config.toml's
+   [audio] start_sound, "heal" (the save screen's music, the default) or
+   "ambience" (the title screen's own sound); written only when the player
+   steps the row.  The disc gives Heal in place of the ambience when it has
+   none the start-up screen can play (start_music_wire.c says why in the
+   log); [audio] start_music = false silences either. */
+#define START_SOUND_KEY "audio.start_sound"
+
+enum { START_SOUND_HEAL = 0, START_SOUND_AMBIENCE = 1 };
+
+#define START_SOUND_DEFAULT START_SOUND_HEAL
+/* the key's word: START_SOUND_HEAL or _AMBIENCE (any case), the default
+   for NULL or "", -1 for another word (the caller logs it and uses the
+   default) */
+int start_sound_parse(const char *word);
+/* "heal" or "ambience" (the key's word), and the name the log and the row
+   give ("Heal", "Ambience") */
+const char *start_sound_word(int sound);
+const char *start_sound_name(int sound);
+
 /* the level at full Master and Music volume: a quarter of full scale */
 #define START_MUSIC_LEVEL 0.25
 /* the screen shown this long before the music fades in: a screen up for

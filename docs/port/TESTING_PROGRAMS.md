@@ -69,7 +69,10 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   tail and a read error, the level (25 % of full scale times Master times Music) and the gain
   ramp, the state (the delay from the shown time, the fades, the toggle, no sound possible), the
   game's start next (the fade out, then done for good), the cut at the release, and that
-  `host_loop.c` releases the music before `ico_audio_host_init` (`start_music`; under 0.1 s).
+  `host_loop.c` releases the music before `ico_audio_host_init`, `[audio] start_sound`'s words
+  (`start_sound_parse`, `_word`, `_name`), and that `window_switch.c` opens the change session
+  before the renderer's switch and its switch back and ends it before a box, while
+  `window_host.c` ("Changing the display") opens none (`start_music`; under 0.1 s).
   [AUDIO.md](AUDIO.md#the-start-up-screens-music).
 - `volume_test.c`: the output volume's mapping, clamp and integer scaling (`volume`).
 
@@ -1548,7 +1551,15 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   the release while it plays (back without waiting, the 5 ms cut, the worker joined at the hidden
   event); the game-next fade; no worker when the game's start comes before the first draw or
   before the disc is named; a failing open and a read failing mid-stream (one stop line, no
-  retry); the window closing while it plays; a device open that blocks or never returns. Time is
+  retry); the window closing while it plays; a device open that blocks or never returns; the
+  sound asked of the source (Heal by default, Ambience given Heal in its place with a reason);
+  a change's screen with no change session ("Changing the display": nothing opened, the game's
+  output neither paused nor resumed); a change of graphics after the start's release (the game's
+  output paused before the session's stream opens and resumed after it closed, in the fake's log;
+  no symbol and the M key left alone; the open 1 s after the change screen's first draw; SDL's
+  audio neither brought up nor down; the fade out at the pipeline set's end; a switch back's second
+  screen going on; a change shorter than the delay and one with the setting Off opening nothing).
+  Time is
   the test's: `StartMusicWiring.ticks_ns` is a clock that stands still until the test moves it,
   `StartMusicWiring.wait` tells the test when the worker has looked at its state and waits again,
   and the test moves the clock only then and reads results only after a whole look at that time.
@@ -2181,6 +2192,9 @@ The graphics layer's test programs have a page of their own:
   leaving on its layout; the reopen; nothing from the pause menu) and `settings_discs_test.c`'s
   `checkUnusedRows` (each disc's four rows and the link through the real CPU side over a fake
   DATA.DF engine); `settings_test.c`'s
+  `testStartSoundRow` steps Audio > Start-up sound (under Music while the game prepares, its note,
+  Heal with no key and none written, Right and Left both switch it, `[audio] start_sound` saved as
+  `ambience` and `heal`, a file's `Ambience` read, another word shown as Heal);
   `testShowFps` steps Display > Frame rate counter (Off by default, Right then Left both switch it, the preset kept, `[video] show_fps` saved as `true`, a file's `true` read; the Display row list is nine rows with the new row after Frame rate, and the pause menu's Display page is eight with Video mode hidden, both in the Options window's slots ([UI.md](UI.md#the-window))); `ui_fps.c` itself is in the window build only and has no test (the number is `fps_counter_test`'s; a hand check: the corner, legible, off by default; on a phone with the touch controls on the top edge between the D-pad and Select);
   `testEffects` steps Motion blur round Off, Original (the default) and Smooth, each step saved as
   `effect_motion_blur` and `effect_motion_blur_mode` with the getters at once, the note under the

@@ -2152,7 +2152,8 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   generation, `start_screen_redraw_generation` reads it: a drawer's rule draws as soon as it can
   when the generation differs from the one it drew last. The music's toggle asks for one from the
   event filter's thread (on Android the UI thread, while the main thread may be busy for seconds).
-- **The music's symbol.** A speaker in the top-right box, only in the start's form and only while
+- **The music's symbol.** A speaker in the top-right box, only in the start's form (a change of
+  graphics plays the start-up sound with no symbol) and only while
   the start-up music can play there (a disc known, sound on: [AUDIO.md](AUDIO.md#the-start-up-screens-music)):
   On, the body and the cone with two sound arcs; Off, the body and the cone with a slash from the
   top left to the bottom right and no arcs. Grey at 55 % of white (`START_SYMBOL_DIM`), white at a
@@ -2510,7 +2511,12 @@ for the start's backend, so an Automatic start keeps Automatic's Direct3D 12 ste
 the kept backend as the player's (`ico_diag_set_backend_choice`). A switch back that failed has
 the Apply renderer running again, on trial.
 
-The audio is not touched. The game's state is the CPU's: its textures are decoded again from its
+The game's sound is paused for the whole switch, steps 2 to 4 and a switch back inside it
+(`start_music_host_change_begin` before them, `start_music_host_change_end` after them and before
+a box the switch shows: `ico_audio_sdl_pause`, as the Android lifecycle pauses it), and the
+start-up sound plays over the "Changing the graphics" screen as at the start, after the same 1 s
+delay, so a short switch plays nothing ([AUDIO.md](AUDIO.md#the-start-up-screens-music), "Changing
+the graphics"). "Changing the display" leaves the sound alone. The game's state is the CPU's: its textures are decoded again from its
 memory on the next cache miss, its meshes built again from the packets, and the glow and the
 motion blur trail start again as after a resume. Nothing is written by the window. The page keeps
 the choice outside the config from Apply until Keep (`s_gfx.trial` and `s_gfx.trialAdapter`,

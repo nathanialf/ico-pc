@@ -909,4 +909,9 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("啟動時的音樂"),
     [UI_STR_START_MUSIC_NOTE] =
         ("遊戲啟動時小聲播放音樂。點按右上角的圖示，或按任一按鈕或 M 鍵，即可開啟或關閉。"),
+    [UI_STR_OPT_START_SOUND] = ("啟動時的聲音"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("環境音"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal 是存檔畫面的音樂，環境音是標題畫面的聲音（光碟沒有時播放 Heal）。"),
 };

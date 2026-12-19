@@ -33,6 +33,13 @@
  *   order     host_loop.c releases the music (start_music_release_for_game)
  *             before the game's ico_audio_host_init, and the release hook
  *             runs once set
+ *   sound     [audio] start_sound's words: heal and ambience in any case,
+ *             the default (Heal) for none, -1 for another word; the words
+ *             and names back
+ *   switch    window_switch.c opens the change session before the
+ *             renderer's switch (switchReopen, a switch back inside it) and
+ *             ends it after, before a box shows; window_host.c (its
+ *             "Changing the display") opens none
  *
  * Exit status 0 when every check passes.  Under 0.1 s.
  */
@@ -491,6 +498,60 @@ static void test_order(const char *host_loop)
     CHECK(rel != NULL && strstr(rel + 1, "start_music_release_for_game();") == NULL);
 }
 
+static void test_sound(void)
+{
+    CHECK(start_sound_parse("heal") == START_SOUND_HEAL);
+    CHECK(start_sound_parse("Ambience") == START_SOUND_AMBIENCE);
+    CHECK(start_sound_parse("AMBIENCE") == START_SOUND_AMBIENCE);
+    CHECK(start_sound_parse(NULL) == START_SOUND_HEAL && start_sound_parse("") == START_SOUND_HEAL);
+    CHECK(START_SOUND_DEFAULT == START_SOUND_HEAL);
+    CHECK(start_sound_parse("birds") == -1 && start_sound_parse("ambiences") == -1 &&
+          start_sound_parse("amb") == -1);
+    CHECK(strcmp(start_sound_word(START_SOUND_AMBIENCE), "ambience") == 0 &&
+          strcmp(start_sound_word(START_SOUND_HEAL), "heal") == 0);
+    CHECK(strcmp(start_sound_name(START_SOUND_AMBIENCE), "Ambience") == 0 &&
+          strcmp(start_sound_name(START_SOUND_HEAL), "Heal") == 0);
+    CHECK(strcmp(START_SOUND_KEY, "audio.start_sound") == 0);
+}
+
+static char *slurp(const char *path)
+{
+    static char text[2][1 << 21];
+    static int k;
+    FILE *f = fopen(path, "rb");
+    char *t = text[k++ & 1];
+    size_t n;
+
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return NULL;
+    }
+    n = fread(t, 1, sizeof(text[0]) - 1, f);
+    fclose(f);
+    t[n] = '\0';
+    return t;
+}
+
+/* window_switch.c: the change session around the switch, window_host.c none */
+static void test_switch(void)
+{
+    const char *sw = slurp(ICO_WINDOW_SWITCH_SRC);
+    const char *host = slurp(ICO_WINDOW_HOST_SRC);
+    const char *fn = sw != NULL ? strstr(sw, "\nint ico_window_switch_backend(") : NULL;
+    const char *begin = fn != NULL ? strstr(fn, "start_music_host_change_begin();") : NULL;
+    const char *call = begin != NULL ? strstr(begin, "switchReopen(") : NULL;
+    const char *end = call != NULL ? strstr(call, "start_music_host_change_end();") : NULL;
+    const char *box = end != NULL ? strstr(end, "SDL_ShowSimpleMessageBox(") : NULL;
+    const char *body = sw != NULL ? strstr(sw, "\nstatic int switchReopen(") : NULL;
+
+    CHECK(fn != NULL && begin != NULL && call != NULL && end != NULL && box != NULL);
+    /* the switch and its switch back inside the session */
+    CHECK(body != NULL && strstr(body, "ico_window_reopen(name") != NULL &&
+          strstr(body, "ico_window_reopen(old") != NULL);
+    CHECK(sw != NULL && body != NULL && strstr(sw, "ico_window_reopen(") > body);
+    CHECK(host != NULL && strstr(host, "start_music_host_change_begin") == NULL);
+}
+
 int main(int argc, char **argv)
 {
     test_track();
@@ -501,6 +562,8 @@ int main(int argc, char **argv)
     test_state();
     test_ending_and_cut();
     test_order(argc > 1 ? argv[1] : ICO_HOST_LOOP_SRC);
+    test_sound();
+    test_switch();
     if (failures != 0) {
         printf("start_music: %d failure(s)\n", failures);
         return 1;

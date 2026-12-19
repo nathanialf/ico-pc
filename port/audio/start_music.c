@@ -398,3 +398,41 @@ static void end_fade(StartMusicState *s, double now, double ms)
         ramp(s, now, 0.0, 0.0);
     }
 }
+
+/* --- the sound chosen ---------------------------------------------------------------- */
+
+static int same_word(const char *a, const char *b)
+{
+    for (; *a != '\0' && *b != '\0'; a++, b++) {
+        const char ca = *a >= 'A' && *a <= 'Z' ? (char)(*a - 'A' + 'a') : *a;
+
+        if (ca != *b) {
+            return 0;
+        }
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+int start_sound_parse(const char *word)
+{
+    if (word == NULL || word[0] == '\0') {
+        return START_SOUND_DEFAULT;
+    }
+    if (same_word(word, "heal")) {
+        return START_SOUND_HEAL;
+    }
+    if (same_word(word, "ambience")) {
+        return START_SOUND_AMBIENCE;
+    }
+    return -1;
+}
+
+const char *start_sound_word(int sound)
+{
+    return sound == START_SOUND_AMBIENCE ? "ambience" : "heal";
+}
+
+const char *start_sound_name(int sound)
+{
+    return sound == START_SOUND_AMBIENCE ? "Ambience" : "Heal";
+}

@@ -1008,4 +1008,9 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("Music while the game prepares"),
     [UI_STR_START_MUSIC_NOTE] =
         ("Soft music while the game gets ready. Tap or click the speaker at the top right, or press any button or M, to turn it off or on."),
+    [UI_STR_OPT_START_SOUND] = ("Start-up sound"),
+    [UI_STR_VAL_HEAL] = ("Heal"),
+    [UI_STR_VAL_AMBIENCE] = ("Ambience"),
+    [UI_STR_START_SOUND_NOTE] =
+        ("Heal is the save screen's music, Ambience the title screen's sounds (Heal on a disc without them)."),
 };
