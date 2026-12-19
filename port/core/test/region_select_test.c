@@ -1173,6 +1173,27 @@ static void test_save_music(void)
     }
 }
 
+/* the menus' "decide" effect, the start-up screen's finish sound
+   (start_music.h): layout_action.c POSITIVE_SE's row per disc */
+static void test_menu_decide_se(void)
+{
+    static const struct {
+        const IcoRegionInfo *r;
+        int want;
+    } rows[] = {{&ico_region_info_pal, 412},  {&ico_region_info_jpn, 412},
+                {&ico_region_info_kor, 412},  {&ico_region_info_ntsc, 400},
+                {&ico_region_info_aug6, 400}, {&ico_region_info_jun26, 400},
+                {&ico_region_info_cn, 412}};
+
+    size_t i;
+
+    CHECK(sizeof(rows) / sizeof(rows[0]) == ICO_REGION_COUNT);
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        CHECK(rows[i].r->menu_decide_se == rows[i].want);
+        CHECK(rows[i].r->menu_decide_se > 0 && rows[i].r->menu_decide_se < rows[i].r->n_sedef);
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_select();
@@ -1189,5 +1210,6 @@ int main(int argc, char **argv)
     test_stage();
     test_start_stage();
     test_save_music();
+    test_menu_decide_se();
     return ico_check_summary("region_select_test");
 }

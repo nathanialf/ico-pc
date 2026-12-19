@@ -57,8 +57,8 @@ int lt_ext_game_property_count(void);
 #define LT_EXT_MAX_LAYOUTS 40
 /* room for every page's rows, the mouse rows, the Android driver page and
    the model viewer's rows among them, with 64 spare (settings_test); 706
-   used in v0.10.0, 961 in v0.12.7 (the Start-up sound row and the new
-   button pictures' rows left 63 of 1024) */
+   used in v0.10.0, 961 in v0.12.7 (the Start-up music volume row and the
+   new button pictures' rows left 63 of 1024) */
 #define LT_EXT_MAX_PROPERTIES 1280
 
 /* The label of a port row. */

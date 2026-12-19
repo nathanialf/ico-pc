@@ -327,6 +327,7 @@ static void view_symbol(StartView *v, SDL_Window *w)
     v->symbolShown = sym.shown;
     v->symbolOn = sym.on;
     v->symbolLevel = sym.level;
+    v->symbolVolume = sym.volume;
 }
 
 /* the draws' paces: the start's, a change's, and the one with no screen

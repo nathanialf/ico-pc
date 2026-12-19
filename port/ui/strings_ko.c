@@ -954,9 +954,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("시작 중 음악"),
     [UI_STR_START_MUSIC_NOTE] =
         ("게임이 시작되는 동안 음악을 작게 재생합니다. 오른쪽 위의 스피커를 터치하거나 아무 버튼이나 M 키를 누르면 켜지거나 꺼집니다."),
-    [UI_STR_OPT_START_SOUND] = ("시작 중 소리"),
-    [UI_STR_VAL_HEAL] = ("Heal"),
-    [UI_STR_VAL_AMBIENCE] = ("환경음"),
-    [UI_STR_START_SOUND_NOTE] =
-        ("Heal은 저장 화면의 음악, 환경음은 타이틀 화면의 소리입니다(없는 디스크에서는 Heal)."),
+    [UI_STR_OPT_START_VOLUME] = ("시작 중 음악 음량"),
+    [UI_STR_START_VOLUME_NOTE] =
+        ("그 음악과 마지막 종소리의 음량입니다. 그 화면에서도 좌우나 스피커 옆 막대로 바꿉니다."),
 };

@@ -2,33 +2,31 @@
  * port/platform/start_music_wire.c
  *
  * The start-up screen's music wired to the program (start_music_host.h
- * start_music_wire_install): the sound chosen ([audio] start_sound: Heal,
- * the save screen's music, or the ambience, the title stage's own
- * environment sounds; Heal in place of an ambience the disc has none of,
- * the reason logged), the track from the disc named early
- * (port/data/early_disc.h) through the one mount the start-up screen's
- * readers share (the game's own once it has mounted the same disc, else the
- * early mount the title letters share; taken and given back on the main
- * thread: vfs.h), the setting in
- * config.toml, the volumes and device the environment carries from
- * [audio] (host_config.c ico_ini_export), as audio_host.c reads them; the
- * game's output paused for a change of graphics (ico_audio_sdl_pause, as
- * the Android lifecycle pauses it).
+ * start_music_wire_install): the track (Heal, the save screen's music)
+ * and the finish sound (the menus' "decide" effect, the save screen's low
+ * gong) from the disc named early (port/data/early_disc.h) through the one
+ * mount the start-up screen's readers share (the game's own once it has
+ * mounted the same disc, else the early mount the title letters share;
+ * taken and given back on the main thread: vfs.h), the setting and the
+ * volume's step in config.toml, the volumes and device the environment
+ * carries from [audio] (host_config.c ico_ini_export), as audio_host.c
+ * reads them; the game's output paused for a change of graphics
+ * (ico_audio_sdl_pause_for, as the Android lifecycle pauses it).
  *
- * The ambience.  The game plays a stage's environment sounds from its
- * stageData row's seEnvFirst..seEnvLast (ico2/fumi/sound/s_init.c
- * soundSeEnvPlay).  The title's stage (region.h stage_title, 1) has none on
- * any of the seven discs (tools/title_ambience.py lists them: rows 0..0 on
- * the logo and title stages), so the ambience is read from the disc's own
- * row here and, when it has none, Heal plays with that reason in the log.
- * A disc whose title stage had rows would get Heal too: the start-up screen
- * has no player for a stage's environment rows.
+ * The finish sound's place on a disc, from the disc's own tables in its
+ * boot ELF: the region's seDef row (port/core/region.h menu_decide_se,
+ * which must be named "decide") gives the effect's kind; the seList row of
+ * that kind in a common bank (the banks every stage has loaded, 1 to 6;
+ * the last of them that lists it, as the game's soundSeKindBuild leaves
+ * it) gives the bank, the program and the tone; the seFile row gives the
+ * bank's two files, members of a pack in DATA.DF (COMMON.DF on the seven
+ * discs: sound/ICO_SE/com_sys.hd and .bd).
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../core/region.h" /* save_music, stage_title */
+#include "../core/region.h" /* save_music, menu_decide_se */
 #include "audio_host.h"     /* ico_audio_sdl_pause_for */
 #include "pause_hold.h"     /* ICO_AUDIO_PAUSE_CHANGE */
 #include "archive.h"        /* ico_discs */
@@ -86,79 +84,10 @@ static void disc_close(void *user)
     free(user);
 }
 
-/* on the worker: the title stage's environment rows on this disc
-   (stageData[stage_title] seEnvLast - seEnvFirst, from the boot ELF checked
-   against the manifest), or -1 with the reason in why */
-static int title_env_rows(const DiscMount *m, char *why, size_t whysize)
-{
-    const IcoTableSet *set = ico_table_sets[m->row];
-    const IcoTableRecord *rec = NULL;
-    const IcoTableField *f0, *f1;
-    uint8_t *b;
-    char err[256];
-    int32_t first, last;
-    uint32_t i;
-    int n;
-
-    for (i = 0; i < set->row_count && rec == NULL; i++) {
-        if (set->rows[i].id == (uint32_t)ICO_TID_stageData) {
-            rec = set->rows[i].record;
-        }
-    }
-    f0 = rec != NULL ? ico_tables_field(rec, "seEnvFirst") : NULL;
-    f1 = rec != NULL ? ico_tables_field(rec, "seEnvLast") : NULL;
-    if (f0 == NULL || f1 == NULL || f0->ee_size != 4 || f1->ee_size != 4) {
-        snprintf(why, whysize, "this disc's stage table has no environment rows' fields");
-        return -1;
-    }
-    b = malloc(rec->ee_size);
-    if (b == NULL) {
-        snprintf(why, whysize, "out of memory");
-        return -1;
-    }
-    n = ico_tables_ee_record_vfs(m->vfs, set, ICO_TID_stageData,
-                                 (uint32_t)ico_region_at(m->row)->stage_title, b, rec->ee_size, err,
-                                 sizeof(err));
-    if (n != (int)rec->ee_size) {
-        snprintf(why, whysize, "%s", n < 0 ? err : "the stage table's records are not its size");
-        free(b);
-        return -1;
-    }
-    memcpy(&first, b + f0->ee_offset, 4); /* the EE is little-endian, as the host */
-    memcpy(&last, b + f1->ee_offset, 4);
-    free(b);
-    return last > first ? (int)(last - first) : 0;
-}
-
-/* on the worker: the ambience asked for; Heal in its place, with the
-   reason, whenever the title stage gives nothing the screen can play */
-static void ambience_or_heal(const DiscMount *m, StartMusicPick *pick)
-{
-    const int stage = ico_region_at(m->row)->stage_title;
-    char err[160];
-    int rows;
-
-    pick->used = START_SOUND_HEAL;
-    rows = title_env_rows(m, err, sizeof(err));
-    if (rows < 0) {
-        snprintf(pick->why, sizeof(pick->why), "the title stage could not be read: %s", err);
-    } else if (rows == 0) {
-        snprintf(pick->why, sizeof(pick->why),
-                 "the title's stage (stageData row %d) has no environment sounds on %s", stage,
-                 ico_discs[m->row].id);
-    } else {
-        snprintf(pick->why, sizeof(pick->why),
-                 "the title's stage (stageData row %d) has %d environment sound%s on %s, which "
-                 "the start-up screen cannot play",
-                 stage, rows, rows == 1 ? "" : "s", ico_discs[m->row].id);
-    }
-}
-
 /* on the worker: the region's save music row's record from the boot ELF
    (checked against the manifest), its file in DATA.DF's directory */
-static int disc_open(void *mounted, StartMusicPick *pick, StartMusicTrack *t,
-                     StartMusicReadFn *read, void **user, const char **what, char *why,
-                     size_t whysize)
+static int disc_open(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
+                     const char **what, char *why, size_t whysize)
 {
     const DiscMount *m = mounted;
     uint8_t rec[START_MUSIC_RECORD_BYTES];
@@ -175,12 +104,7 @@ static int disc_open(void *mounted, StartMusicPick *pick, StartMusicTrack *t,
         return -1;
     }
     *what = ico_discs[m->row].id;
-    if (pick->want == START_SOUND_AMBIENCE) {
-        ambience_or_heal(m, pick);
-    }
-    pick->used = START_SOUND_HEAL;
     music = ico_region_at(m->row)->save_music;
-    snprintf(pick->from, sizeof(pick->from), "adpcmFile row %d, the save screen's music", music);
     n = ico_tables_ee_record_vfs(m->vfs, ico_table_sets[m->row], ICO_TID_adpcmFile, (uint32_t)music,
                                  rec, sizeof(rec), err, sizeof(err));
     if (n != START_MUSIC_RECORD_BYTES) {
@@ -211,7 +135,193 @@ static int disc_open(void *mounted, StartMusicPick *pick, StartMusicTrack *t,
     return 0;
 }
 
-static const StartMusicSource k_disc_source = {disc_mount, disc_unmount, disc_open, disc_close};
+/* --- the finish sound's bank ------------------------------------------------------ */
+
+/* the common banks: loaded on every stage (port/ui/gallery.c
+   FIRST_COMMON_BANK, LAST_COMMON_BANK) */
+#define GONG_FIRST_COMMON_BANK 1
+#define GONG_LAST_COMMON_BANK 6
+
+/* a record's integer field by its name (the EE is little-endian): 0 with
+   *v, or -1 when the record type has no such field of 1, 2 or 4 bytes */
+static int rec_int(const IcoTableRecord *rec, const uint8_t *b, const char *name, uint32_t *v)
+{
+    const IcoTableField *f = ico_tables_field(rec, name);
+    uint32_t i;
+
+    if (f == NULL || (f->ee_size != 1 && f->ee_size != 2 && f->ee_size != 4)) {
+        return -1;
+    }
+    *v = 0;
+    for (i = 0; i < f->ee_size; i++) {
+        *v |= (uint32_t)b[f->ee_offset + i] << (8 * i);
+    }
+    return 0;
+}
+
+/* a record's text field (its bytes up to a 0) into out */
+static int rec_text(const IcoTableRecord *rec, const uint8_t *b, const char *name, char *out,
+                    size_t size)
+{
+    const IcoTableField *f = ico_tables_field(rec, name);
+    size_t n;
+
+    if (f == NULL || size == 0) {
+        return -1;
+    }
+    n = (size_t)f->ee_size * (f->count > 0 ? f->count : 1);
+    if (n >= size) {
+        n = size - 1;
+    }
+    memcpy(out, b + f->ee_offset, n);
+    out[n] = '\0';
+    return 0;
+}
+
+/* the records a table has on this disc (0: no such table) */
+static uint32_t table_count(const IcoTableSet *set, IcoTableId id)
+{
+    uint32_t i;
+
+    for (i = 0; i < set->row_count; i++) {
+        if (set->rows[i].id == (uint32_t)id && set->rows[i].record != NULL) {
+            return set->rows[i].count;
+        }
+    }
+    return 0;
+}
+
+/* a pack member's bytes (made with malloc) through the index: 0, or -1 */
+static int member_bytes(IcoDfIndex *idx, const char *name, uint8_t **out, size_t *size)
+{
+    IcoDfMember mem;
+
+    *out = NULL;
+    *size = 0;
+    if (ico_df_index_find(idx, name, &mem) != 0 || mem.size == 0) {
+        return -1;
+    }
+    *out = malloc(mem.size);
+    if (*out == NULL || ico_df_index_read_member(idx, &mem, *out) != 0) {
+        free(*out);
+        *out = NULL;
+        return -1;
+    }
+    *size = mem.size;
+    return 0;
+}
+
+/* on the worker: the bank and the place of the menus' "decide" effect on
+   this disc, by the disc's own tables (this file's header) */
+static int disc_gong(void *mounted, StartGongBank *bank, char *why, size_t whysize)
+{
+    const DiscMount *m = mounted;
+    const IcoTableSet *set;
+    const IcoTableRecord *rec = NULL;
+    const uint8_t *b;
+    IcoVfsFile f;
+    IcoDfIndex *idx;
+    uint8_t *elf = NULL;
+    char err[256], name[40], hdPath[52], bdPath[52];
+    uint32_t size, kind = 0, rows, j, num = 0, prog = 0, tone = 0, at = 0, found = 0;
+    int se, rc = -1;
+
+    if (m == NULL || m->row < 0 || m->row >= ICO_TABLE_SET_COUNT || m->vfs == NULL) {
+        snprintf(why, whysize, "no disc to read");
+        return -1;
+    }
+    set = ico_table_sets[m->row];
+    se = ico_region_at(m->row)->menu_decide_se;
+    snprintf(bank->from, sizeof(bank->from), "seDef row %d of %s", se, ico_discs[m->row].id);
+    if (ico_vfs_open(m->vfs, set->boot_elf, &f) != 0) {
+        snprintf(why, whysize, "the disc has no %s", set->boot_elf);
+        return -1;
+    }
+    size = ico_vfs_size(&f);
+    elf = malloc(size ? size : 1);
+    if (elf == NULL || ico_vfs_read(&f, 0, elf, size) != (int64_t)size) {
+        snprintf(why, whysize, "cannot read %s from the disc", set->boot_elf);
+        free(elf);
+        return -1;
+    }
+    hdPath[0] = bdPath[0] = name[0] = '\0';
+    /* the effect: its name checked, its kind taken */
+    b = ico_tables_peek(set, elf, size, ICO_TID_seDef, (uint32_t)se, &rec, err, sizeof(err));
+    if (b == NULL) {
+        snprintf(why, whysize, "%s", err);
+    } else if (rec_text(rec, b, "name", name, sizeof(name)) != 0 ||
+               rec_int(rec, b, "kind", &kind) != 0) {
+        snprintf(why, whysize, "this disc's effect table has no name or kind");
+    } else if (strcmp(name, "decide") != 0) {
+        snprintf(why, whysize, "the row is \"%s\", not the menus' \"decide\"", name);
+    } else {
+        /* the kind's row in a common bank: the last bank that lists it,
+           its first row there */
+        rows = table_count(set, ICO_TID_seList);
+        b = rows > 0 ? ico_tables_peek(set, elf, size, ICO_TID_seList, 0, &rec, err, sizeof(err))
+                     : NULL;
+        for (j = 0; b != NULL && j < rows; j++) {
+            const uint8_t *r = b + (size_t)j * rec->ee_size;
+            uint32_t n = 0, idxv = 0, p = 0, t = 0;
+
+            if (rec_int(rec, r, "num", &n) != 0 || rec_int(rec, r, "idx", &idxv) != 0 ||
+                rec_int(rec, r, "prog", &p) != 0 || rec_int(rec, r, "tone", &t) != 0) {
+                break;
+            }
+            if (idxv == kind && n >= GONG_FIRST_COMMON_BANK && n <= GONG_LAST_COMMON_BANK &&
+                (!found || n > num)) {
+                found = 1;
+                num = n;
+                prog = p;
+                tone = t;
+                at = j;
+            }
+        }
+        if (!found) {
+            snprintf(why, whysize, "no common bank lists the effect's kind %u", (unsigned)kind);
+        } else if ((b = ico_tables_peek(set, elf, size, ICO_TID_seFile, num, &rec, err,
+                                        sizeof(err))) == NULL) {
+            snprintf(why, whysize, "%s", err);
+        } else if (rec_text(rec, b, "hdPath", hdPath, sizeof(hdPath)) != 0 ||
+                   rec_text(rec, b, "bdPath", bdPath, sizeof(bdPath)) != 0) {
+            snprintf(why, whysize, "this disc's bank table has no file names");
+        } else {
+            rc = 0;
+        }
+    }
+    free(elf);
+    if (rc != 0) {
+        return -1;
+    }
+    snprintf(bank->from, sizeof(bank->from),
+             "seDef row %d \"decide\" of %s: bank %u %s, program %u tone %u (seList row %u)", se,
+             ico_discs[m->row].id, (unsigned)num, hdPath, (unsigned)prog, (unsigned)tone,
+             (unsigned)at);
+    /* the bank's two files: members of a pack, through an index of this
+       reader's own (df_pack.h) */
+    idx = ico_df_index_open(m->vfs);
+    if (idx == NULL) {
+        snprintf(why, whysize, "DATA.DF's packs could not be read");
+        return -1;
+    }
+    if (member_bytes(idx, hdPath, &bank->hd, &bank->hdSize) != 0) {
+        snprintf(why, whysize, "no pack holds %s", hdPath);
+        rc = -1;
+    } else if (member_bytes(idx, bdPath, &bank->bd, &bank->bdSize) != 0) {
+        snprintf(why, whysize, "no pack holds %s", bdPath);
+        free(bank->hd);
+        bank->hd = NULL;
+        bank->hdSize = 0;
+        rc = -1;
+    }
+    ico_df_index_close(idx);
+    bank->prog = (int)prog;
+    bank->tone = (int)tone;
+    return rc;
+}
+
+static const StartMusicSource k_disc_source = {disc_mount, disc_unmount, disc_open, disc_close,
+                                               disc_gong};
 
 static int disc_known(void)
 {
@@ -230,21 +340,28 @@ static void set_setting(int on)
     }
 }
 
-/* [audio] start_sound (main thread): another word is Heal, logged once */
-static int sound(void)
+/* [audio] start_music_volume (main thread): the step, a value outside
+   1..START_MUSIC_VOLUME_STEPS held to the nearest, logged once */
+static int volume(void)
 {
     static int s_badLogged;
-    const char *v = ico_config_get_string(START_SOUND_KEY, NULL);
-    const int s = start_sound_parse(v);
+    const long long v = ico_config_get_int(START_MUSIC_VOLUME_KEY, START_MUSIC_VOLUME_DEFAULT);
+    const int step = start_music_volume_clamp(v);
 
-    if (s >= 0) {
-        return s;
-    }
-    if (!s_badLogged) {
+    if ((long long)step != v && !s_badLogged) {
         s_badLogged = 1;
-        fprintf(stderr, "audio: [audio] start_sound = \"%s\" is not heal or ambience: heal\n", v);
+        fprintf(stderr, "audio: [audio] start_music_volume = %lld is outside 1 to %d: %d\n", v,
+                START_MUSIC_VOLUME_STEPS, step);
     }
-    return START_SOUND_DEFAULT;
+    return step;
+}
+
+static void set_volume(int step)
+{
+    if (ico_config_set_int(START_MUSIC_VOLUME_KEY, start_music_volume_clamp(step)) != 0 ||
+        ico_config_save() != 0) {
+        fprintf(stderr, "audio: start-up music: cannot write config.toml\n");
+    }
 }
 
 /* an [audio] gain the environment carries (0..1), 1 when absent */
@@ -281,7 +398,8 @@ void start_music_wire_install(struct SDL_Window *w)
     wiring.disc_known = disc_known;
     wiring.setting = setting;
     wiring.set_setting = set_setting;
-    wiring.sound = sound;
+    wiring.volume = volume;
+    wiring.set_volume = set_volume;
     wiring.pause_game = pause_game_for_change;
     /* [audio] enabled = false (audio=0): no device at all, so no music and
        no symbol */

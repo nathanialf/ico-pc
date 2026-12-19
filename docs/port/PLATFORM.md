@@ -2165,10 +2165,10 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   when the generation differs from the one it drew last. The music's toggle asks for one from the
   event filter's thread (on Android the UI thread, while the main thread may be busy for seconds).
 - **The music's symbol.** A speaker in the top-right box, only in the start's form (a change of
-  graphics plays the start-up sound with no symbol) and only while
+  graphics plays the start-up music with no symbol) and only while
   the start-up music can play there (a disc known, sound on: [AUDIO.md](AUDIO.md#the-start-up-screens-music)):
-  On, the body and the cone with two sound arcs; Off, the body and the cone with a slash from the
-  top left to the bottom right and no arcs. Grey at 55 % of white (`START_SYMBOL_DIM`), white at a
+  On, the body and the cone with two arcs; Off, with a slash from the top left to the bottom right.
+  The volume's bars stand left of it (see there). Grey at 55 % of white (`START_SYMBOL_DIM`), white at a
   toggle fading back over 600 ms (`START_SYMBOL_BRIGHT_MS`; `start_screen_symbol_level`). Both
   drawers ask `start_screen_symbol` at each draw (its source, `start_screen_set_symbol_source`, is
   `port/platform/start_music_host.c`; none: not drawn) and note the layout they drew
@@ -2526,7 +2526,7 @@ the Apply renderer running again, on trial.
 The game's sound is paused for the whole switch, steps 2 to 4 and a switch back inside it
 (`start_music_host_change_begin` before them, `start_music_host_change_end` after them and before
 a box the switch shows: a hold of its own beside the Android lifecycle's, `pause_hold.h`), and the
-start-up sound plays over the "Changing the graphics" screen as at the start, after the same 1 s
+start-up music plays over the "Changing the graphics" screen as at the start, after the same 1 s
 delay, so a short switch plays nothing ([AUDIO.md](AUDIO.md#the-start-up-screens-music), "Changing
 the graphics"). "Changing the display" leaves the sound alone. The game's state is the CPU's: its textures are decoded again from its
 memory on the next cache miss, its meshes built again from the packets, and the glow and the

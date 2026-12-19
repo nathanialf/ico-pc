@@ -4,7 +4,8 @@
  * The start-up screen's music, the program's side (start_music_host.c),
  * over SDL's events and threads with no window, no audio device and no
  * disc: the output is a fake that plays queued frames at the track's rate
- * by the clock, the track a synthetic stream in memory.
+ * by the clock, the track a synthetic stream in memory, the finish sound a
+ * bank made in memory (port/audio/test/gong_fixture.h).
  *
  *   wait      shown before the disc is known: no symbol, no worker, the M
  *             key left in SDL's queue; the disc known: the symbol (On, dim),
@@ -66,6 +67,8 @@
  *             at the next main thread call, with the last value; on from
  *             Off likewise, then the window's close joins the worker
  *
+ *   gong, volume and the change session: at their tests below
+ *
  *   hint      the game's device period (audio_sdl_hints.h) set before
  *             SDL's audio start and the open
  *   blocks    the device's open blocking (until the test lets it go): a
@@ -112,6 +115,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../audio/test/gong_fixture.h"
 #include "audio_sdl_hints.h"
 #include "start_music_host.h"
 #include "start_screen.h"
@@ -434,23 +438,13 @@ static void src_unmount(void *m)
     CHECK(m == &s_mountToken);
 }
 
-/* the sound the last open was asked for; the fake disc has Heal alone, as
-   every disc has (start_music_wire.c: the title stage has no environment
-   sounds), so Ambience gets Heal with a reason */
-static int s_lastWant = -1;
-
-static int src_open(void *mounted, StartMusicPick *pick, StartMusicTrack *t, StartMusicReadFn *read,
-                    void **user, const char **what, char *why, size_t whysize)
+static int src_open(void *mounted, StartMusicTrack *t, StartMusicReadFn *read, void **user,
+                    const char **what, char *why, size_t whysize)
 {
-    s_mountedOk += mounted == &s_mountToken;
-    s_lastWant = pick->want;
-    if (pick->want == START_SOUND_AMBIENCE) {
-        snprintf(pick->why, sizeof(pick->why), "TEST-DISC has no ambience");
-    }
-    pick->used = START_SOUND_HEAL;
     uint8_t rec[START_MUSIC_RECORD_BYTES];
     size_t i;
 
+    s_mountedOk += mounted == &s_mountToken;
     if (s_srcFail) {
         snprintf(why, whysize, "DATA.DF has no TEST.int");
         return -1;
@@ -476,16 +470,71 @@ static int src_open(void *mounted, StartMusicPick *pick, StartMusicTrack *t, Sta
     return 0;
 }
 
-static const StartMusicSource k_src = {src_mount, src_unmount, src_open, NULL};
+/* the fake disc's finish sound (gong_fixture.h): three notes of
+   GONG_BLOCKS blocks, 0.76 s; s_gong 0: a disc without one (the source
+   says why), -1: no gong wired at all, as the cases before it had */
+#define GONG_BLOCKS 1200
+
+static int s_gong = -1, s_gongAsks;
+
+static int src_gong(void *mounted, StartGongBank *bank, char *why, size_t whysize)
+{
+    CHECK(mounted == &s_mountToken);
+    __atomic_add_fetch(&s_gongAsks, 1, __ATOMIC_RELAXED);
+    snprintf(bank->from, sizeof(bank->from), "seDef row 412 of TEST-DISC");
+    if (s_gong <= 0) {
+        snprintf(why, whysize, "the row is \"move\", not the menus' \"decide\"");
+        return -1;
+    }
+    bank->hdSize = GONG_FX_HD_BYTES;
+    bank->bdSize = gong_fx_bd_bytes(3, GONG_BLOCKS);
+    bank->hd = malloc(bank->hdSize);
+    bank->bd = malloc(bank->bdSize);
+    CHECK(bank->hd != NULL && bank->bd != NULL);
+    gong_fx_make(bank->hd, bank->bd, 3, GONG_BLOCKS, 0, 0);
+    bank->prog = 0;
+    bank->tone = 0;
+    return 0;
+}
+
+/* the fake finish sound's frames at the track's rate, as the host renders it */
+static int gong_frames(void)
+{
+    static uint8_t hd[GONG_FX_HD_BYTES], bd[3 * GONG_BLOCKS * 16];
+    StartGongInfo info;
+    StartGong g;
+    char err[200];
+    int n = 0;
+
+    gong_fx_make(hd, bd, 3, GONG_BLOCKS, 0, 0);
+    if (start_gong_parse(hd, sizeof(hd), bd, sizeof(bd), 0, 0, &info, err, sizeof(err)) == 0 &&
+        start_gong_render(&info, bd, sizeof(bd), RATE, &g, err, sizeof(err)) == 0) {
+        n = g.frames;
+        start_gong_free(&g);
+    }
+    return n;
+}
+
+static const StartMusicSource k_src = {src_mount, src_unmount, src_open, NULL, NULL};
+static const StartMusicSource k_src_gong = {src_mount, src_unmount, src_open, NULL, src_gong};
 
 /* --- the fake program -------------------------------------------------------------- */
 
 static int s_disc, s_setting = 1, s_saved = -1, s_saves;
-static int s_sound = START_SOUND_HEAL, s_pauses, s_resumes;
+static int s_pauses, s_resumes;
+/* [audio] start_music_volume as the fake program keeps it, and its writes */
+static int s_volume = START_MUSIC_VOLUME_DEFAULT, s_volSaved = -1, s_volSaves;
 
-static int get_sound(void)
+static int get_volume(void)
 {
-    return s_sound;
+    return s_volume;
+}
+
+static void set_volume(int step)
+{
+    s_volSaved = step;
+    s_volume = step;
+    s_volSaves++;
 }
 
 /* the game's output paused and resumed (StartMusicWiring.pause_game), in
@@ -525,11 +574,12 @@ static void install(void)
 
     memset(&w, 0, sizeof(w));
     w.output = &k_fake;
-    w.source = &k_src;
+    w.source = s_gong >= 0 ? &k_src_gong : &k_src;
     w.disc_known = disc_known;
     w.setting = get_setting;
     w.set_setting = set_setting;
-    w.sound = get_sound;
+    w.volume = get_volume;
+    w.set_volume = set_volume;
     w.pause_game = pause_game;
     w.possible = 1;
     w.master = 1.0;
@@ -783,15 +833,44 @@ static int push_finger(Uint32 type, float x, float y)
     return push(&e);
 }
 
-static int push_pad(int down)
+static int push_pad_button(int button, int down)
 {
     SDL_Event e;
 
     memset(&e, 0, sizeof(e));
     e.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
     e.gbutton.which = 5;
-    e.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
+    e.gbutton.button = (Uint8)button;
     e.gbutton.down = down != 0;
+    return push(&e);
+}
+
+static int push_pad(int down)
+{
+    return push_pad_button(SDL_GAMEPAD_BUTTON_SOUTH, down);
+}
+
+static int push_motion(float x, float y)
+{
+    SDL_Event e;
+
+    memset(&e, 0, sizeof(e));
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.which = 1;
+    e.motion.x = x;
+    e.motion.y = y;
+    return push(&e);
+}
+
+static int push_key_mod(SDL_Keycode k, SDL_Keymod mod, int down)
+{
+    SDL_Event e;
+
+    memset(&e, 0, sizeof(e));
+    e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    e.key.key = k;
+    e.key.mod = mod;
+    e.key.down = down != 0;
     return push(&e);
 }
 
@@ -825,9 +904,12 @@ static void reset_all(void)
     s_saved = -1;
     s_saves = 0;
     s_srcFail = 0;
-    s_sound = START_SOUND_HEAL;
     s_pauses = s_resumes = 0;
-    s_lastWant = -1;
+    s_gong = -1;
+    s_gongAsks = 0;
+    s_volume = START_MUSIC_VOLUME_DEFAULT;
+    s_volSaved = -1;
+    s_volSaves = 0;
     s_openBlock = s_openRelease = s_inOpen = 0;
     s_hintAtUp[0] = s_hintAtOpen[0] = '\0';
     SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
@@ -977,9 +1059,11 @@ static void test_play_toggle_release(void)
           strcmp(s_out.log[s_out.nLog - 1], "down") == 0);
     CHECK(strstr(st.lastStop, "the game's sound starts") != NULL);
     CHECK(strstr(st.lastStart, "TEST.int (adpcmFile row 22 of TEST-DISC), 48000 Hz") != NULL);
-    /* Heal chosen (the default) and given */
-    CHECK(strncmp(st.lastStart, "Heal: ", 6) == 0 && st.pick == START_SOUND_HEAL &&
-          s_lastWant == START_SOUND_HEAL);
+    /* Heal, at the default volume step */
+    CHECK(strncmp(st.lastStart, "Heal: ", 6) == 0 &&
+          strstr(st.lastStart, "level 25.0 % of full scale (volume 4 of 8") != NULL);
+    CHECK(st.volume == START_MUSIC_VOLUME_DEFAULT && st.gongLoaded == -1 && st.gongPlays == 0 &&
+          !st.tail);
     CHECK(s_pauses == 0 && s_resumes == 0); /* the start never touches the game's output */
     /* one worker for the whole screen (it stays, silent, while the music
        is off, for an On again without the main thread), its one mount made
@@ -1500,12 +1584,11 @@ static void change_screen_close(StartScreen *c)
 /*   display   "Changing the display" (a change's screen with no change
  *             session): no worker, no source opened, the game's output
  *             neither paused nor resumed, no SDL audio brought up
- *   change    "Changing the graphics" after the start's release, Ambience
- *             chosen: the game's output paused at the begin (before any
+ *   change    "Changing the graphics" after the start's release: the
+ *             game's output paused at the begin (before any
  *             open); no symbol and the M key left in SDL's queue; the
  *             stream opened START_MUSIC_DELAY_MS after the change's screen
- *             was first drawn, Heal given in the ambience's place; SDL's
- *             audio never brought up or down; the fade out at the change
+ *             was first drawn; SDL's audio never brought up or down; the fade out at the change
  *             screen's GAME_NEXT; the end releases it and resumes the game's
  *             output after; a switch back's second screen goes on with the
  *             same session; the next begin joins the ended worker and gives
@@ -1552,7 +1635,6 @@ static void test_change(void)
     downs = s_out.downs;
     mounts = s_mounts;
     unmounts = s_unmounts;
-    s_sound = START_SOUND_AMBIENCE;
     start_music_host_change_begin();
     start_music_host_stats(&st);
     CHECK(st.inChange && st.changes == 1 && !st.released && s_pauses == 1 && s_resumes == 0);
@@ -1576,9 +1658,8 @@ static void test_change(void)
     openAt = log_first("open", pauseAt);
     CHECK(openAt > pauseAt); /* the game's output paused before the change's sound */
     CHECK(s_out.ups == ups && s_out.downs == downs); /* SDL's audio as the game keeps it */
-    CHECK(s_lastWant == START_SOUND_AMBIENCE);
     start_music_host_stats(&st);
-    CHECK(st.pick == START_SOUND_HEAL && strncmp(st.lastStart, "Heal: ", 6) == 0);
+    CHECK(strncmp(st.lastStart, "Heal: ", 6) == 0);
     CHECK(advance_until(fade_up, STEP_MS, 2000) >= 0.0);
     /* a switch back: a second change's screen in the same session goes on */
     change_screen_close(c);
@@ -1632,6 +1713,413 @@ static void test_change(void)
     CHECK(!st.workerRunning && s_out.ups == ups && s_out.downs == downs);
 }
 
+/* --- the finish sound and the volume ---------------------------------------------- */
+
+/* the last put's peak against a level asked (advance_until's conditions) */
+static int s_peakWant;
+
+static int peak_reached(void)
+{
+    return peak_now() >= s_peakWant;
+}
+
+static int peak_under(void)
+{
+    return peak_now() <= s_peakWant;
+}
+
+/* the music at its level at the volume step (the fake track's every sample
+   is FULL) */
+static int level_peak(int step)
+{
+    return (int)(FULL * start_music_volume_gain(step));
+}
+
+/* the finish sound's peak at the default volume step: START_GONG_PEAK of
+   full scale times the step's quarter */
+#define GONG_LEVEL_PEAK ((int)(32767.0 * START_GONG_PEAK * START_MUSIC_LEVEL))
+
+/* a start, playing at its full level */
+static void start_playing(void)
+{
+    install();
+    start_screen_note_drawn(start_screen_main());
+    (void)draw();
+    CHECK(advance_until(is_open, STEP_MS, 3000) >= 0.0);
+    s_peakWant = level_peak(s_volume) - 1;
+    CHECK(advance_until(peak_reached, STEP_MS, 2000) >= 0.0);
+}
+
+/*   gong      the bar's finish (START_EVENT_GAME_NEXT) while the music
+ *             plays, the fake disc with a finish sound: begun at the
+ *             worker's next look, heard over the music's fade out (the
+ *             put's peak above the music's level: the music at half and the
+ *             gong's half on top); the game's sound start next
+ *             (start_music_release_for_game) and the first frame cut
+ *             nothing and wait for nothing (the stream still open, no
+ *             queue dropped): the worker plays it to its end, closes its
+ *             stream and ends on its own, every frame of it mixed and none
+ *             held to full scale; joined at a later call, its mount given
+ *             back, SDL's audio down
+ *   gong alone the bar's finish before the music's delay has passed: the
+ *             stream opened for the finish sound alone, over silence, at
+ *             the volume's level
+ *   gong off  the setting Off: the bank never read, nothing opened at the
+ *             bar's finish; turned Off while it plays: none either
+ *   no gong   a disc without the sound: one reason, the music as ever, the
+ *             release as before (the cut)
+ *   gong cut  the window closing while the finish sound plays: cut over
+ *             START_MUSIC_CUT_MS, joined before the close returns */
+static void test_gong(void)
+{
+    StartMusicHostStats st;
+    const int want = gong_frames();
+    const double gongMs = (double)want * 1000.0 / RATE;
+    double t0, ms;
+    int peak;
+
+    CHECK(want > RATE / 2 && want < RATE);
+    reset_all();
+    s_disc = 1;
+    s_gong = 1;
+    start_playing();
+    start_music_host_stats(&st);
+    CHECK(st.gongLoaded == 1 && st.gongPlays == 0 && s_gongAsks == 1);
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, clk_ns());
+    t0 = clk_ms();
+    /* heard: above the music's own level */
+    s_peakWant =
+        level_peak(START_MUSIC_VOLUME_DEFAULT) + level_peak(START_MUSIC_VOLUME_DEFAULT) / 8;
+    ms = advance_until(peak_reached, 1, 500);
+    printf("start_music_host: the finish sound in the puts %.0f ms after the bar's finish\n", ms);
+    CHECK(ms >= 0.0 && ms <= START_GONG_DUCK_MS + 2 * CHUNK_MS);
+    start_music_host_stats(&st);
+    CHECK(st.gongPlays == 1 && st.gongSkipped == 0);
+    /* the game's sound starts: nothing cut, nothing waited for */
+    start_music_release_for_game();
+    start_music_host_stats(&st);
+    CHECK(st.released && st.tail && st.cutFrames == 0 && s_out.clears == 0 && is_open());
+    CHECK(st.workerRunning && !st.filterOn);
+    /* the first frame: the same */
+    start_screen_note_hidden(start_screen_main());
+    start_music_host_stats(&st);
+    CHECK(st.tail && s_out.clears == 0 && is_open() && s_out.downs == 0);
+    /* the music brought to half and the gong's half of full scale on top,
+       both at the volume's level: no more than that */
+    clk_step(100);
+    SDL_LockMutex(s_out.m);
+    peak = s_out.peakAll;
+    SDL_UnlockMutex(s_out.m);
+    CHECK(peak >= GONG_LEVEL_PEAK + level_peak(START_MUSIC_VOLUME_DEFAULT) / 4 &&
+          peak <= GONG_LEVEL_PEAK + level_peak(START_MUSIC_VOLUME_DEFAULT) / 2 + 1);
+    CHECK(advance_until(is_closed, 1, 3000) >= 0.0);
+    ms = since_ms(t0);
+    printf("start_music_host: the finish sound (%.0f ms) played out, the stream closed %.0f ms "
+           "after the bar's finish\n",
+           gongMs, ms);
+    CHECK(ms >= gongMs && ms <= gongMs + START_GONG_DUCK_MS + START_MUSIC_QUEUE_MS + 2 * CHUNK_MS +
+                                    START_MUSIC_DRAIN_SLACK_MS + 2.0);
+    sync_worker(NULL);
+    start_music_host_stats(&st);
+    CHECK(st.workerDone && st.gongFrames == want && st.gongClipped == 0);
+    CHECK(strcmp(st.lastStop, "faded out: the game's start is next") == 0 && st.stopLines == 1);
+    CHECK(s_out.clears == 0 && s_out.closes == 1 && s_unmounts == 0);
+    /* joined at a later call */
+    start_music_release_for_game();
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning && !st.tail && s_unmounts == 1 && s_out.downs == 1);
+
+    /* alone: the bar's finish before the delay has passed */
+    reset_all();
+    s_disc = 1;
+    s_gong = 1;
+    install();
+    start_screen_note_drawn(start_screen_main());
+    (void)draw();
+    clk_step(100);
+    start_music_host_stats(&st);
+    CHECK(st.gongLoaded == 1 && !is_open());
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, clk_ns());
+    CHECK(advance_until(is_open, 1, 100) >= 0.0);
+    start_music_host_stats(&st);
+    CHECK(strstr(st.lastStart, "opened for the finish sound alone") != NULL && st.gongPlays == 1);
+    s_peakWant = GONG_LEVEL_PEAK - 2;
+    CHECK(advance_until(peak_reached, 1, 200) >= 0.0);
+    start_music_release_for_game();
+    CHECK(advance_until(is_closed, 1, 3000) >= 0.0);
+    sync_worker(NULL);
+    start_music_host_stats(&st);
+    SDL_LockMutex(s_out.m);
+    peak = s_out.peakAll;
+    SDL_UnlockMutex(s_out.m);
+    /* over silence: the gong's half of full scale at the volume's level,
+       no more */
+    CHECK(peak >= GONG_LEVEL_PEAK - 2 && peak <= GONG_LEVEL_PEAK + 1);
+    CHECK(st.gongFrames == want && st.gongClipped == 0 && st.playedS == 0.0);
+    start_music_host_end();
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning && s_unmounts == 1);
+
+    /* Off: nothing read, nothing opened */
+    reset_all();
+    s_disc = 1;
+    s_gong = 1;
+    s_setting = 0;
+    install();
+    start_screen_note_drawn(start_screen_main());
+    (void)draw();
+    clk_step((int)START_MUSIC_DELAY_MS + 200);
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, clk_ns());
+    clk_step(400);
+    start_music_host_stats(&st);
+    CHECK(st.gongLoaded == 0 && st.gongPlays == 0 && s_gongAsks == 0 && s_out.opens == 0);
+    start_music_release_for_game();
+    start_music_host_stats(&st);
+    CHECK(!st.tail);
+    sync_worker(NULL);
+    start_screen_note_hidden(start_screen_main());
+
+    /* turned Off while it plays, then the bar's finish: none */
+    reset_all();
+    s_disc = 1;
+    s_gong = 1;
+    start_playing();
+    CHECK(push_key(SDLK_M, 1) == 0);
+    CHECK(push_key(SDLK_M, 0) == 0);
+    CHECK(advance_until(is_closed, 1, 2000) >= 0.0);
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, clk_ns());
+    clk_step(400);
+    start_music_host_stats(&st);
+    CHECK(st.gongLoaded == 1 && st.gongPlays == 0 && s_out.opens == 1 && !is_open());
+    start_music_release_for_game();
+    start_music_host_stats(&st);
+    CHECK(!st.tail);
+    sync_worker(NULL);
+    start_screen_note_hidden(start_screen_main());
+
+    /* a disc without the sound: the music as ever, the release's cut */
+    reset_all();
+    s_disc = 1;
+    s_gong = 0;
+    start_playing();
+    start_music_host_stats(&st);
+    CHECK(st.gongLoaded == -1 && s_gongAsks == 1);
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, clk_ns());
+    clk_step(50);
+    start_music_release_for_game();
+    start_music_host_stats(&st);
+    CHECK(!st.tail && st.gongPlays == 0);
+    CHECK(advance_until(is_closed, 1, 200) >= 0.0);
+    sync_worker(NULL);
+    start_screen_note_hidden(start_screen_main());
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning && s_out.clears == 1);
+
+    /* the window closing while the finish sound plays: cut, joined */
+    reset_all();
+    s_disc = 1;
+    s_gong = 1;
+    start_playing();
+    start_screen_progress(start_screen_main(), START_SEG_PIPELINES, 4, 4, clk_ns());
+    clk_step(200);
+    start_music_release_for_game();
+    start_music_host_stats(&st);
+    CHECK(st.tail && is_open());
+    start_music_host_end();
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning && !is_open() && s_out.clears == 1 && s_unmounts == 1);
+    CHECK(st.gongFrames > 0 && st.gongFrames < want);
+}
+
+/*   gong change the same at the end of "Changing the graphics": the change's
+ *             end comes while the finish sound plays: the game's output
+ *             resumed at once (before the stream's close), the sound played
+ *             out; the next begin joins its worker */
+static void test_gong_change(void)
+{
+    StartMusicHostStats st;
+    StartScreen *c;
+    const int want = gong_frames();
+    int unmounts;
+
+    reset_all();
+    s_disc = 1;
+    s_gong = 1;
+    start_and_release();
+    unmounts = s_unmounts;
+    start_music_host_change_begin();
+    c = change_screen();
+    start_screen_progress(c, START_SEG_PIPELINES, 0, 100, clk_ns());
+    CHECK(advance_until(is_open, STEP_MS, 3000) >= 0.0);
+    s_peakWant = level_peak(START_MUSIC_VOLUME_DEFAULT) - 1;
+    CHECK(advance_until(peak_reached, STEP_MS, 2000) >= 0.0);
+    start_screen_progress(c, START_SEG_PIPELINES, 100, 100, clk_ns());
+    clk_step(50);
+    start_music_host_stats(&st);
+    CHECK(st.gongPlays == 1);
+    change_screen_close(c);
+    start_music_host_change_end();
+    start_music_host_stats(&st);
+    CHECK(!st.inChange && st.released && st.tail && s_resumes == 1 && is_open());
+    CHECK(s_out.clears == 0 && log_last("resume") > log_last("open") &&
+          log_last("close") < log_last("open"));
+    CHECK(advance_until(is_closed, 1, 3000) >= 0.0);
+    sync_worker(NULL);
+    start_music_host_stats(&st);
+    CHECK(st.workerDone && st.gongFrames == want && st.gongClipped == 0 && s_out.clears == 0);
+    CHECK(strcmp(st.lastStop, "faded out: the change of graphics is ending") == 0);
+    CHECK(log_last("close") > log_last("resume"));
+    /* the next change joins it and plays its own */
+    start_music_host_change_begin();
+    CHECK(s_unmounts == unmounts + 1 && s_pauses == 2);
+    c = change_screen();
+    start_screen_progress(c, START_SEG_PIPELINES, 0, 100, clk_ns());
+    CHECK(advance_until(is_open, STEP_MS, 3000) >= 0.0);
+    start_screen_progress(c, START_SEG_PIPELINES, 100, 100, clk_ns());
+    clk_step(50);
+    start_music_host_stats(&st);
+    CHECK(st.gongPlays == 2);
+    change_screen_close(c);
+    start_music_host_change_end();
+    CHECK(s_resumes == 2);
+    start_music_host_end(); /* the window's close: cut and joined */
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning && !is_open());
+}
+
+/*   volume    the bars: the step the program keeps shown and played (the
+ *             level in the start line), Right and Left (the arrow keys, a
+ *             gamepad's D-pad) a step each, taken with their releases,
+ *             stopping at the ends; a click on a bar sets its step, a drag
+ *             with the button held follows, the release taken and a move
+ *             after it left; a finger likewise; the music's level follows
+ *             within the queue, to full scale at the top step and no
+ *             further; the step written once at the next main thread call;
+ *             a change while Off turns the music On; a key with Ctrl held,
+ *             a click left of the bars and anything after the release are
+ *             left alone */
+static void test_volume(void)
+{
+    StartMusicHostStats st;
+    StartSymbol sym;
+    StartRectI bar;
+    float y, x8, x2, x6, x3;
+    int peak, i;
+    SDL_Event e;
+
+    reset_all();
+    s_disc = 1;
+    s_volume = 6;
+    start_playing();
+    start_music_host_stats(&st);
+    CHECK(st.volume == 6 &&
+          strstr(st.lastStart, "level 50.0 % of full scale (volume 6 of 8") != NULL);
+    sym = look();
+    CHECK(sym.shown && sym.volume == 6);
+    CHECK(s_L.volumeHit.w > 0 && s_L.volumeHit.x + s_L.volumeHit.w <= s_L.symbolHit.x);
+    y = (float)s_L.volume.y + (float)s_L.volume.h / 2.0f;
+    bar = start_volume_bar(&s_L.volume, 7, 1);
+    x8 = (float)bar.x + (float)bar.w / 2.0f;
+    bar = start_volume_bar(&s_L.volume, 1, 1);
+    x2 = (float)bar.x + (float)bar.w / 2.0f;
+    bar = start_volume_bar(&s_L.volume, 5, 1);
+    x6 = (float)bar.x + (float)bar.w / 2.0f;
+    bar = start_volume_bar(&s_L.volume, 2, 1);
+    x3 = (float)bar.x + (float)bar.w / 2.0f;
+
+    /* Right: taken with its release, shown at once, heard within the queue */
+    CHECK(push_key(SDLK_RIGHT, 1) == 0);
+    CHECK(push_key(SDLK_RIGHT, 0) == 0);
+    CHECK(look().volume == 7);
+    s_peakWant = level_peak(7) - 1;
+    CHECK(advance_until(peak_reached, 1, START_MUSIC_QUEUE_MS + 2 * CHUNK_MS) >= 0.0);
+    CHECK(s_volSaves == 0); /* no main thread call yet */
+    (void)draw();
+    CHECK(s_volSaves == 1 && s_volSaved == 7);
+    start_music_host_stats(&st);
+    CHECK(st.volume == 7 && st.volumeChanges == 1 && st.volumeSaves == 1 && st.toggles == 0);
+    /* a gamepad's Left, then its other buttons still toggle */
+    CHECK(push_pad_button(SDL_GAMEPAD_BUTTON_DPAD_LEFT, 1) == 0);
+    CHECK(push_pad_button(SDL_GAMEPAD_BUTTON_DPAD_LEFT, 0) == 0);
+    CHECK(look().volume == 6 && look().on);
+    CHECK(push_pad_button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 1) == 0);
+    CHECK(push_pad_button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 0) == 0);
+    CHECK(look().volume == 7);
+    /* a click on the last bar: the top step; a drag to the second bar */
+    CHECK(push_mouse(x8, y, 1) == 0);
+    CHECK(look().volume == 8 && look().on);
+    s_peakWant = level_peak(8) - 1;
+    CHECK(advance_until(peak_reached, 1, START_MUSIC_QUEUE_MS + 2 * CHUNK_MS) >= 0.0);
+    clk_step(100);
+    SDL_LockMutex(s_out.m);
+    peak = s_out.peakAll;
+    SDL_UnlockMutex(s_out.m);
+    CHECK(peak == FULL);                     /* full scale of the track, no further */
+    CHECK(push_motion(x2, y + 500.0f) == 0); /* the drag follows across, whatever its height */
+    CHECK(look().volume == 2);
+    CHECK(push_mouse(x2, y, 0) == 0);
+    CHECK(push_motion(x6, y) == 1); /* no button held: left alone */
+    CHECK(SDL_PollEvent(&e) && e.type == SDL_EVENT_MOUSE_MOTION);
+    drain();
+    CHECK(look().volume == 2);
+    s_peakWant = level_peak(2) + 1;
+    CHECK(advance_until(peak_under, 1, START_MUSIC_QUEUE_MS + 2 * CHUNK_MS) >= 0.0);
+    /* a finger on the sixth bar, moved to the third, lifted */
+    CHECK(push_finger(SDL_EVENT_FINGER_DOWN, x6, y) == 0);
+    CHECK(look().volume == 6);
+    CHECK(push_finger(SDL_EVENT_FINGER_MOTION, x3, y) == 0);
+    CHECK(look().volume == 3);
+    CHECK(push_finger(SDL_EVENT_FINGER_UP, x3, y) == 0);
+    CHECK(push_finger(SDL_EVENT_FINGER_MOTION, x8, y) == 1);
+    drain();
+    CHECK(look().volume == 3);
+    /* Left stops at the first step, Right at the last; the keys are taken
+       all the same */
+    for (i = 0; i < 5; i++) {
+        CHECK(push_key(SDLK_LEFT, 1) == 0);
+        CHECK(push_key(SDLK_LEFT, 0) == 0);
+    }
+    CHECK(look().volume == 1);
+    for (i = 0; i < 10; i++) {
+        CHECK(push_key(SDLK_RIGHT, 1) == 0);
+        CHECK(push_key(SDLK_RIGHT, 0) == 0);
+    }
+    CHECK(look().volume == START_MUSIC_VOLUME_STEPS);
+    (void)draw();
+    CHECK(s_volSaved == START_MUSIC_VOLUME_STEPS && s_saves == 0);
+    /* left alone: Right with Ctrl held, a click left of the bars */
+    CHECK(push_key_mod(SDLK_RIGHT, SDL_KMOD_LCTRL, 1) == 1);
+    CHECK(push_mouse((float)s_L.volumeHit.x - 3.0f, y, 1) == 1);
+    CHECK(push_mouse((float)s_L.volumeHit.x - 3.0f, y, 0) == 1);
+    drain();
+    /* Off, then a change of the volume: On again at the new step */
+    CHECK(push_key(SDLK_M, 1) == 0);
+    CHECK(push_key(SDLK_M, 0) == 0);
+    sym = look();
+    CHECK(!sym.on && sym.volume == START_MUSIC_VOLUME_STEPS);
+    CHECK(advance_until(is_closed, 1, 2000) >= 0.0);
+    CHECK(push_key(SDLK_LEFT, 1) == 0);
+    CHECK(push_key(SDLK_LEFT, 0) == 0);
+    sym = look();
+    CHECK(sym.on && sym.volume == 7);
+    CHECK(advance_until(is_open, 1, 200) >= 0.0);
+    (void)draw();
+    CHECK(s_saved == 1 && s_volSaved == 7);
+    start_music_host_stats(&st);
+    CHECK(st.on && st.volume == 7 && st.toggles == 2);
+    /* after the release: left alone */
+    start_music_release_for_game();
+    CHECK(push_key(SDLK_RIGHT, 1) == 1);
+    CHECK(push_mouse(x8, y, 1) == 1);
+    drain();
+    CHECK(look().volume == 7 || !look().shown);
+    CHECK(advance_until(is_closed, 1, 200) >= 0.0);
+    sync_worker(NULL);
+    start_screen_note_hidden(start_screen_main());
+    start_music_host_stats(&st);
+    CHECK(!st.workerRunning);
+}
+
 int main(void)
 {
     const char *slow = SDL_getenv("ICO_TEST_SLOW_MS");
@@ -1664,6 +2152,9 @@ int main(void)
     test_on_from_off_no_main();
     test_change_display();
     test_change();
+    test_gong();
+    test_gong_change();
+    test_volume();
     test_open_blocks();
     test_open_never_returns(); /* last: its worker stays inside the open */
     start_music_host_reset();

@@ -78,17 +78,20 @@ void ui__start_music_toggle(void)
     ico_config_set_bool(START_MUSIC_KEY, !ui__start_music_on());
 }
 
-int ui__start_sound(void)
+int ui__start_volume(void)
 {
-    const int s = start_sound_parse(ico_config_get_string(START_SOUND_KEY, NULL));
-
-    return s >= 0 ? s : START_SOUND_DEFAULT;
+    return start_music_volume_clamp(
+        ico_config_get_int(START_MUSIC_VOLUME_KEY, START_MUSIC_VOLUME_DEFAULT));
 }
 
-void ui__start_sound_step(void)
+int ui__start_volume_step(int dir)
 {
-    const int next =
-        ui__start_sound() == START_SOUND_AMBIENCE ? START_SOUND_HEAL : START_SOUND_AMBIENCE;
+    const int now = ui__start_volume();
+    const int next = start_music_volume_clamp((long long)now + (dir < 0 ? -1 : 1));
 
-    ico_config_set_string(START_SOUND_KEY, start_sound_word(next));
+    if (next == now) {
+        return 0;
+    }
+    ico_config_set_int(START_MUSIC_VOLUME_KEY, next);
+    return 1;
 }
