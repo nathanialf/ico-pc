@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 #include "rd_reduce_hw.h"
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
@@ -752,6 +753,14 @@ bool rd__soft_hw_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_sh.test = 2;
+    /* the record (rd_check_record.h): fixed cases, so the blend's form alone */
+    const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
+    const int ckRec = rd__ckr_front("soft", ckIn, s_sh.words, sizeof(s_sh.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_sh.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_sh.test == 1;
+    }
     static const ShCase cases[3] = {
         {"p4xl", 3042, 1440, 816, 448, 408, 256},
         {"pixel", 2366, 1080, 842, 448, 421, 256},
@@ -797,6 +806,9 @@ bool rd__soft_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_SOFT_HW=sabotage)" : "");
+    }
+    if (s_sh.test == 1 || strncmp(s_sh.words, "failed", 6) == 0) {
+        rd__ckr_keep("soft", ckIn, s_sh.test == 1, "-");
     }
     stateNote();
     return s_sh.test == 1;

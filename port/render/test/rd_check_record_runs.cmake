@@ -3,11 +3,12 @@
 # window, the record file and the build's words given as the platform gives them
 # (ICO_CHECKS_FILE, ICO_RATECARD_VERSION, ICO_RATECARD_SKIP), for its recorded units
 # (rd_ckr_units: the VU passes' lean and premultiplied entries, the shadow count, the volumes'
-# stencil entry, the flat screen draws, the motion blur's four units, the straight sprites, the
-# menu's entries, the last step without SCENE's dead depth, the early twins, the shadows over the
-# volumes' rectangles), the table's other checks left out (ICO_RD_CHECKS_ONLY names the recorded
-# units and the two checks that run the nested ones; the VU entries' checks are bracketed and run
-# whatever it names):
+# stencil entry, the reduction above 1x, the softening's composite, the flat screen draws, the
+# motion blur's four units, the screen draws above 1x, the straight sprites, the reduction's float
+# bodies, the menu's entries, the last step without SCENE's dead depth, the early twins, the
+# shadows over the volumes' rectangles), the table's other checks left out (ICO_RD_CHECKS_ONLY
+# names the recorded units and the two checks that run the nested ones; the VU entries' checks are
+# bracketed and run whatever it names):
 #   first   no file: each test runs, none taken ("passed on"), each pass written under test-1;
 #   again   the same key: each verdict taken ("on (self-test passed on <date> under test-1, not
 #           rerun"), no test run;
@@ -31,13 +32,14 @@ rd_fixture_expand(${FIXTURE} "${OUT}/fixtures" dump)
 set(args --enhanced --resolution 640x448 --full-height --present 640x448 --game-selftests)
 set(file "${OUT}/checks.txt")
 file(REMOVE "${file}" "${file}.tmp")
-set(units "vu lean" "vu pm" "shadow count" "shadow volumes" "flat" "mblur" "mblur forms"
-          "mblur gather" "sprite straight" "menu lean" "mblur axis" "tail depth" "vu early"
-          "shadow rects")
-set(only "ICO_RD_CHECKS_ONLY=shadow count,shadow volumes,crack fill swap,lamps,flat,mblur,mblur forms,mblur gather,sprite straight,menu lean,mblur axis,tail depth,vu early,shadow rects")
+set(units "vu lean" "vu pm" "shadow count" "shadow volumes" "reduce above 1x" "soft" "flat"
+          "mblur" "a1x" "mblur forms" "mblur gather" "sprite straight" "reduce float" "menu lean"
+          "mblur axis" "tail depth" "vu early" "shadow rects")
+set(only "ICO_RD_CHECKS_ONLY=shadow count,shadow volumes,crack fill swap,lamps,reduce above 1x,soft,flat,mblur,a1x,mblur forms,mblur gather,sprite straight,reduce float,menu lean,mblur axis,tail depth,vu early,shadow rects")
 set(clean --unset=ICO_RATECARD_SKIP --unset=ICO_LOSS_ROW)
 foreach(w ICO_RD_VU_LEAN ICO_RD_VU_LEAN_NODUAL ICO_RD_VU_PM ICO_RD_SHADOW_ONE
-          ICO_RD_SHADOW_SABOTAGE ICO_RD_VOLUME_FS ICO_RD_FLAT_HW ICO_RD_MBLUR_SPEC
+          ICO_RD_SHADOW_SABOTAGE ICO_RD_VOLUME_FS ICO_RD_REDUCE_HW ICO_RD_SOFT_HW
+          ICO_RD_FLAT_HW ICO_RD_MBLUR_SPEC ICO_RD_A1X_HW ICO_RD_REDUCE_FLOAT
           ICO_RD_MBLUR_DIRECT ICO_RD_MBLUR_TWO ICO_RD_MBLUR_ONE ICO_RD_MBLUR_GATHER
           ICO_RD_SPRITE_STRAIGHT ICO_RD_MENU_LEAN ICO_RD_MBLUR_AXIS ICO_RD_TAIL_DEPTH
           ICO_RD_L11_NODEPTH ICO_RD_VU_EARLY ICO_RD_SHADOW_RECTS)

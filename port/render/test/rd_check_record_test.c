@@ -115,7 +115,7 @@ int main(void)
     CHECK(rd_ckr_rerun(NULL, NULL, 1, why, sizeof why) != NULL);
     CHECK_STR(why, "the loss ladder: ICO_LOSS_ROW 1");
     /* every recorded unit: a fake record through the start's decision */
-    CHECK(RD_CKR_UNITS == 14);
+    CHECK(RD_CKR_UNITS == 18);
     static char rec[RD_CKR_TEXT], rec2[RD_CKR_TEXT];
     const char *dev0 =
         "Adreno (TM) 640 (Qualcomm Technologies Inc. Adreno Vulkan Driver 512.490.0, "

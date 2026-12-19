@@ -1328,7 +1328,7 @@ The file is text, one line a verdict, the newest first: the unit, `passed` or `f
 a detail the unit reads back (the entries that drew, the forms' verdicts, the guard's level) and
 the key, tab-separated. The key reads `<device> | <version> | <inputs>, checks before <digest>`.
 There is no setting and no config key. The recorded units and the tests' words that make each
-run its test (`rd_check_record.c` `rd_ckr_units`, 14):
+run its test (`rd_check_record.c` `rd_ckr_units`, 18):
 
 | unit | words |
 |---|---|
@@ -1336,11 +1336,15 @@ run its test (`rd_check_record.c` `rd_ckr_units`, 14):
 | vu pm | `ICO_RD_VU_PM` |
 | shadow count | `ICO_RD_SHADOW_ONE`, `ICO_RD_SHADOW_SABOTAGE` |
 | shadow volumes | `ICO_RD_VOLUME_FS` |
+| reduce above 1x | `ICO_RD_REDUCE_HW` |
+| soft | `ICO_RD_SOFT_HW` |
 | flat | `ICO_RD_FLAT_HW` |
 | mblur | `ICO_RD_MBLUR_SPEC` |
+| a1x | `ICO_RD_A1X_HW` |
 | mblur forms | `ICO_RD_MBLUR_DIRECT`, `ICO_RD_MBLUR_TWO`, `ICO_RD_MBLUR_ONE` |
 | mblur gather | `ICO_RD_MBLUR_GATHER` |
 | sprite straight | `ICO_RD_SPRITE_STRAIGHT` |
+| reduce float | `ICO_RD_REDUCE_FLOAT` |
 | menu lean | `ICO_RD_MENU_LEAN` |
 | mblur axis | `ICO_RD_MBLUR_AXIS` |
 | tail depth | `ICO_RD_TAIL_DEPTH`, `ICO_RD_L11_NODEPTH` |
@@ -1405,6 +1409,24 @@ measured on the phone. Measured on lavapipe (`rd_check_record_runs`, 640x448, th
 asked in a release build): those tests took 6970.1 ms on the start that wrote the record and 6.8 ms
 on the start that took it. The motion blur's gathers and its inside by a table are asked in a
 release candidate alone.
+
+**The CPU renderer's start (issue 243).** On a Chromebook drawing with Mesa's software renderer
+(llvmpipe on two Celeron N4500 cores) the start-up checks took 71.7 to 140.9 s, the
+phone-sized cases (3040x1440, 2366x1080, 2x) most of it. Four more units with fixed cases keep
+their verdict the same way: the reduction above 1x (`rd_reduce_hw.c`, 2249.3 ms in that log), the
+softening's composite (`rd_soft_hw.c`, 2214.4 ms), the screen draws above 1x (`rd_a1x_hw.c`,
+765.9 ms) and the reduction's float bodies (`rd_reduce_float.c`, 1400.4 ms): 6630.0 ms of that
+start's checks, each a test whose cases do not depend on SCENE, so the key's own input is the
+blend's form alone, as the flat draws'. A taken pass leaves the unit on as a passed test does
+(their modules and pipelines are made before their turn, at the renderer's start); a recorded
+failure keeps it off. Measured here on lavapipe held to the Chromebook's shape (two threads,
+128-bit vectors, two cores, an i7-7700 host, the title frame at a 960x720 window): a second start's
+checks took 4384.1 ms with the four verdicts taken and 6598.5 ms without, and the main gate frame's picture
+was the same bytes. Left without a record
+for now: the softening's forms (`rd_a1x_form.c`: five verdicts and an OpenGL ES retry with rebuilt
+modules), the column over its rows (`rd_aa0_rows.c`), the straight-line effects entries
+(`rd_fx_straight.c`, `rd_glow_straight.c`, `rd_post_lean.c`: their modules made inside the test)
+and the VU pre-pass's own test.
 
 **Untried.** None of the five has run on a Mali, an Adreno 710 or 740, or a PowerVR phone. Every
 log with them on comes from the Pixel 4 XL. The Mali gate (`rd_release_mali_gate`) turns all five

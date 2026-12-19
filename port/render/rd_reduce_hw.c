@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_record.h" /* the self-test's verdict kept between starts */
 #include "rd_reduce_hw.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -741,6 +742,15 @@ bool rd__reduce_hw_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_rh.test = 2;
+    /* the record (rd_check_record.h): fixed cases, so the blend's form alone */
+    const char *ckIn = g_rd.noDual ? "two-pass blend" : "dual-source blend";
+    const int ckRec =
+        rd__ckr_front("reduce above 1x", ckIn, s_rh.words, sizeof(s_rh.words), NULL, 0);
+    if (ckRec != RD_CKR_RUN) {
+        s_rh.test = ckRec == RD_CKR_PASSED ? 1 : 2;
+        stateNote();
+        return s_rh.test == 1;
+    }
     static const RhCase cases[3] = {
         {"pixel", 2366, 1080, 842, 448, 2.812f, 2.411f, 1, 0},
         {"2x", 1696, 896, 848, 448, 2.0f, 2.0f, 1, 0},
@@ -789,6 +799,9 @@ bool rd__reduce_hw_selftest(void)
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_REDUCE_HW=sabotage)" : "");
+    }
+    if (s_rh.test == 1 || strncmp(s_rh.words, "failed", 6) == 0) {
+        rd__ckr_keep("reduce above 1x", ckIn, s_rh.test == 1, "-");
     }
     stateNote();
     return s_rh.test == 1;
