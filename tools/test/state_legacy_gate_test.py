@@ -442,7 +442,8 @@ def jump_fixture():
         elif t[0] == "case":
             what, given, put, lines, want = [x.strip() for x in line[5:].split(";")]
             put = {int(c.split(":")[0]): bytes.fromhex(c.split(":")[1]) for c in put.split()}
-            lines = [] if lines == "-" else [tuple(int(v) for v in c.split(":")) for c in lines.split()]
+            lines = [] if lines == "-" else [(int(c.split(":")[0]), None if c.split(":")[1] == "-" else
+                                              int(c.split(":")[1])) for c in lines.split()]
             cases.append((what, given == "1", put, lines, int(want.split()[1]) if want.startswith("ok") else None))
     return rel, sec, word, cases
 
@@ -468,7 +469,8 @@ def jump_cases(tmp, root):
         text = bytearray(0x100)
         for o, b in put.items():
             text[o:o + len(b)] = b
-        extra = "".join("%016x %016x r .rodata.f FileManager.c\n" % (STR + o, z) for o, z in lines)
+        extra = "".join("%016x %016x r .rodata.f FileManager.c\n" % (STR + o, z) if z is not None else
+                        "%016x r %s\n" % (STR + o, JUMP_KEY) for o, z in lines)
         rc, out = gate(tmp, root, library(text=bytes(text)), extra=extra)
         ok = rc == 0 and ("found by its object" in out if given else True)
         if ok != (want is not None) or (want is None and "FAIL v9.9.9-android's" not in out):

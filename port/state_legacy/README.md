@@ -218,6 +218,19 @@ call's target is masked, so a call to a new function in place of an old one
 with the same arguments keeps the caller's code: `movie.c`'s `show_frame`
 for `rd_video_frame`, kept out of line).
 
+**The checkout's path.** The read-only data held every source file's full
+path in its texts (an assert's or a log line's `__FILE__`), so the layout,
+and with it the windows the gate judges, moved with the folder the package
+was built in: v0.12.7-rc4's chance copy of `20 00 ad` turned up at one
+checkout's path and not at another's. The Android build maps the
+checkout's top away (`-ffile-prefix-map`, the top `CMakeLists.txt`): two
+builds of one commit in two folders give the same loaded bytes and the same
+symbol file (only the debug sections and the build id differ), so the
+gate's verdict holds wherever the release is built. v0.12.6's library
+holds the full path of the worktree it was packaged in, in 2,281 texts; its
+windows are recorded as its states hold them, so this changes nothing for
+them.
+
 ## The gate's other classes
 
 The same gate then fails the package where the load would refuse the newest

@@ -10,7 +10,8 @@
 #   jumps <offset> <size>          its jump-table section (jumps.z's row, ordinal 0)
 #   word <offset>                  the word a state holds
 #   case <what> ; <the saving build's jump tables given: 1 or 0> ; <offset>:<hex> ... ;
-#        <the new symbol file's sized lines for the key: offset:size ... or -> ; ok <offset> | refuse
+#        <the new symbol file's lines for the key: offset:size, offset:- (no size given) ... or -> ;
+#        ok <offset> | refuse
 release 0 000000000000 8b00 00ad0921212106 0f15181e20 00ad0921212106 0f15181e20
 jumps 8 24
 word 20
@@ -21,3 +22,4 @@ case no line names it, its window's bytes in place ; 1 ; 0:0000000000008b0000ad0
 case numbered second here ; 1 ; 64:77001111111111111111111111111111111111111111111111 128:7700 130:00ad09212121060f15181e2000ad09212121060f15181e20 ; 66:24 130:24 ; ok 142
 case two of its key with its bytes, neither at its ordinal ; 1 ; 64:77001111111111111111111111111111111111111111111111 128:7700 130:00ad09212121060f15181e2000ad09212121060f15181e20 176:7700 178:00ad09212121060f15181e2000ad09212121060f15181e20 ; 66:24 130:24 178:24 ; refuse
 case as the release, without the saving build's jump tables (the window once) ; 0 ; 0:0000000000008b0000ad09212121060f15181e2000ad09212121060f15181e20 ; - ; ok 20
+case named at its ordinal with no size, its bytes there ; 1 ; 64:7700 66:00ad09212121060f15181e2000ad09212121060f15181e20 ; 66:- ; refuse
