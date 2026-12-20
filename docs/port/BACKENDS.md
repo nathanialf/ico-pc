@@ -243,10 +243,12 @@ says which.
    tries the next graphics API for a graphics chip first` (`rhi_gl: passed over ...` for OpenGL),
    the note for the failed-start box, and the walk goes on as above with the first refused one
    remembered (`IcoAutoWalk.passed`). When every API was refused or did not start, the walk goes
-   back to the first refused one with software allowed (`IcoAutoWalk.final`): `window:
-   Automatic: no graphics API found a graphics chip on this system; going back to <name>, drawn
-   by the processor (the search: 3 tries that did not start, <s> s, at every start until a
-   graphics API finds a graphics chip)`. So a software Vulkan with OpenGL on a chip runs OpenGL,
+   back to the first refused one with software allowed (`IcoAutoWalk.final`), in two lines in the
+   order things happened: the last try's `window: Automatic: <API> did not start (<why>); no
+   graphics API is left to try for a graphics chip (so far 3 tries that did not start, <s> s)`,
+   then `window: Automatic: no graphics API found a graphics chip on this system; going back to
+   <name>, drawn by the processor (the search: 3 tries that did not start, <s> s, at every start
+   until a graphics API finds a graphics chip)`. So a software Vulkan with OpenGL on a chip runs OpenGL,
    and a system where all three are software runs Vulkan as before, after three passed-over
    tries. What a passed-over try makes, from the code (no device has timed it yet; the line
    above is where a log gives the time, `ico_auto_walk_spent`, each try counted from its
