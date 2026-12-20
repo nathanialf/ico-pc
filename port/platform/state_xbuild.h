@@ -684,6 +684,9 @@ typedef struct IcoXbVerdict {
     /* window words found by the compiler-private object that held them in
        the saving build (ICO_XB_LOCAL_RULE) */
     unsigned locals;
+    /* windows found at several places, told by the one clear of this
+       build's compiler-private objects (ICO_XB_CLEAR_RULE) */
+    unsigned cleared;
 } IcoXbVerdict;
 
 /* A text window whose word lay at the start of a literal inside the saving
@@ -717,6 +720,24 @@ typedef struct IcoXbVerdict {
    package gate mirrors the rule (tools/state_legacy_table.py gate) and
    names this define to know the load has it. */
 #define ICO_XB_LOCAL_RULE 1
+
+/* A window that lay outside every compiler-private object of the saving
+   build (its legacy table's old_local: ICO_XB_LOCAL_RULE's objects) and is
+   found at several places here is taken at the one place whose bytes
+   overlap none of this build's compiler-private objects (the symbol file's
+   .rodata..L* lines with their size).  Those objects (switch tables,
+   relative lookup tables of 32-bit distances that change whenever the
+   layout moves) are where a short window turns up again by chance: a
+   v0.12.6 state's window on file_LoadFile's second jump table, the bytes
+   20 00 ad (one held byte each side of the word), also lay in a v0.12.7
+   build where comp_mark.c's text kHead ends with a space and pace_policy.c's
+   relative table after it began with 0xad.  Bytes that were not in such an
+   object there are not in one here (the code that makes them is the same);
+   more than ICO_XB_CLEAR_MAX places, or none or several left: refused as
+   before.  The package gate mirrors the rule (tools/state_legacy_table.py
+   gate) and names this define to know the load has it. */
+#define ICO_XB_CLEAR_RULE 1
+#define ICO_XB_CLEAR_MAX 16
 
 /* A function pointer (a word at a function's start, XU_START) to a function
    whose code changed is translated by the function's name: calling the new

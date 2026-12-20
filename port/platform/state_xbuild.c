@@ -540,18 +540,21 @@ static void ro_freq(const IcoStateImage *im, int64_t delta, uint32_t freq[256])
 
 /* The places in the image's read-only data where the n bytes b start a run
    of len bytes (len >= n) inside one range, whose XXH3-64 is `hash` when
-   `hashed`: their count, at most `stop`, and the first.  The search
-   anchors on the window's rarest byte (freq: ro_freq).  The image's bytes
-   lie at its addresses plus delta (0 but for a legacy table's copy). */
-static unsigned find_in(const IcoStateImage *im, int64_t delta, const uint32_t *freq,
-                        const unsigned char *b, size_t n, size_t len, int hashed, uint64_t hash,
-                        int lstart, unsigned stop, uint64_t *first)
+   `hashed`: their count, at most `stop`, and the first nout of them in
+   out.  The search anchors on the window's rarest byte (freq: ro_freq).
+   The image's bytes lie at its addresses plus delta (0 but for a legacy
+   table's copy). */
+static unsigned find_places(const IcoStateImage *im, int64_t delta, const uint32_t *freq,
+                            const unsigned char *b, size_t n, size_t len, int hashed, uint64_t hash,
+                            int lstart, unsigned stop, uint64_t *out, unsigned nout)
 {
     size_t k = 0, i;
     unsigned c = 0;
     int r;
 
-    *first = 0;
+    if (nout > 0) {
+        out[0] = 0;
+    }
     if (n == 0 || len < n) {
         return 0;
     }
@@ -582,8 +585,8 @@ static unsigned find_in(const IcoStateImage *im, int64_t delta, const uint32_t *
             at = q - k;
             if (memcmp(at, b, n) == 0 && (!hashed || xxh3_64(at, len) == hash) &&
                 (!lstart || (at > lo && at[-1] == 0))) {
-                if (c == 0) {
-                    *first = (uint64_t)(uintptr_t)at - (uint64_t)delta;
+                if (c < nout) {
+                    out[c] = (uint64_t)(uintptr_t)at - (uint64_t)delta;
                 }
                 if (++c >= stop) {
                     return c;
@@ -593,6 +596,14 @@ static unsigned find_in(const IcoStateImage *im, int64_t delta, const uint32_t *
         }
     }
     return c;
+}
+
+/* find_places: the count, at most stop, and the first */
+static unsigned find_in(const IcoStateImage *im, int64_t delta, const uint32_t *freq,
+                        const unsigned char *b, size_t n, size_t len, int hashed, uint64_t hash,
+                        int lstart, unsigned stop, uint64_t *first)
+{
+    return find_places(im, delta, freq, b, n, len, hashed, hash, lstart, stop, first, 1);
 }
 
 /* The window of the word w in its read-only range [rlo, rhi) (a text of
@@ -914,6 +925,49 @@ static const IcoLegacyLocal *old_local_at(const IcoXbNow *now, uint64_t x)
     }
     return x - now->old_local[lo - 1].off < now->old_local[lo - 1].size ? &now->old_local[lo - 1]
                                                                         : NULL;
+}
+
+/* ICO_XB_CLEAR_RULE: a window [a, a + len) of the saving build that lay
+   outside every one of its compiler-private objects (IcoXbNow.old_local),
+   found at several places here, is the one place whose bytes overlap none
+   of this build's (the symbol file's .rodata..L* objects, exact): 1 and
+   *place, else 0 (the rule does not apply, or none or several remain) */
+static int clear_place(const IcoStateImage *im, const uint32_t *freq, const IcoSymTab *t,
+                       const IcoXbNow *now, uint64_t a, const unsigned char *b, size_t n,
+                       size_t len, int hashed, uint64_t hash, int lstart, uint64_t *place)
+{
+    uint64_t at[ICO_XB_CLEAR_MAX];
+    unsigned c, i, left = 0;
+    uint64_t x;
+
+    if (t == NULL || now->n_old_local == 0 || now->old_image_lo == 0 || a < now->old_image_lo) {
+        return 0;
+    }
+    for (x = a; x < a + len; x++) {
+        if (old_local_at(now, x - now->old_image_lo) != NULL) {
+            return 0;
+        }
+    }
+    c = find_places(im, 0, freq, b, n, len, hashed, hash, lstart, ICO_XB_CLEAR_MAX + 1, at,
+                    ICO_XB_CLEAR_MAX);
+    if (c < 2 || c > ICO_XB_CLEAR_MAX) {
+        return 0;
+    }
+    for (i = 0; i < c; i++) {
+        int hit = 0;
+
+        for (x = at[i]; x < at[i] + len && !hit; x++) {
+            const IcoSymData *d = ico_symtab_data_at(t, x);
+
+            hit = d != NULL && d->exact && x - d->start < d->size &&
+                  private_name(ico_symtab_name(t, d->name));
+        }
+        if (!hit) {
+            *place = at[i];
+            left++;
+        }
+    }
+    return left == 1;
 }
 
 /* --- arm64 page words ---------------------------------------------------------- */
@@ -4172,6 +4226,15 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 pool[pool_at + stored - 1] == 0) {
                 found = 1;
                 v->twins++;
+            }
+            /* a window clear of the saving build's compiler-private objects
+               found more than once: the places that overlap one of this
+               build's are not it (ICO_XB_CLEAR_RULE) */
+            if (found == 2 && (wf & XW_PIECE) == 0 &&
+                clear_place(&im, freq, t, now, old - at, pool + pool_at, stored, len, hashed,
+                            get64(r + 24), (wf & XW_LSTART) != 0, &w)) {
+                found = 1;
+                v->cleared++;
             }
             /* a literal of the saving build's merged strings: by its own
                bytes alone (ICO_XB_LITERAL_RULE) */

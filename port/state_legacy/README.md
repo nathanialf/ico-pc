@@ -375,6 +375,25 @@ relro`'s `r` lines), and a save names a word inside one, or inside a
 name is held once; a later build that numbers it otherwise finds the one of
 its key with those contents.
 
+**The clear rule.** A short window can turn up again by chance, and the
+compiler-private objects are where it does: a relative lookup table holds
+32-bit distances that change whenever the layout moves. A v0.12.6 state holds
+the start of `file_LoadFile`'s second byte jump table (`.rodata.file_LoadFile`,
+not a `.L` object) by the window `20 00 ad`: the last byte of the first,
+identical, table, the word's zero byte and the next. v0.12.7-rc4, built in the
+package's worktree, also had those bytes where `comp_mark.c`'s text `kHead`
+ends with a space and `pace_policy.c`'s `.Lreltable.trace_end` after it began
+with `0xad`; rc3 had `0xd0` there, and a build of the same commit at another
+path (the library holds its sources' paths) had neither. When a window that
+lay outside every compiler-private object of the saving build (`locals.z`) is
+found at two places or more (at most 16), the load (`state_xbuild.h`
+`ICO_XB_CLEAR_RULE`) takes the one place whose bytes overlap none of this
+build's (the symbol file's sized `.rodata..L*` lines); none or several left:
+refused as before. Bytes that were outside such objects there are outside
+them here, since the code that makes them is the same; the gate mirrors the
+rule (`clear_place`) and counts it as "its window clear of this build's
+compiler-private objects".
+
 v0.12.6's table records 488 objects; 124 of its 2,155 windows lie inside one
 (119 switch tables, four constant initialisers, one `.L.str`), and 123 of
 those windows reach past the object.

@@ -4313,16 +4313,19 @@ static void perform_load(int slot)
                 slot, sv, tv, xv.units, xv.data, xv.points, xv.n_span, xv.n_point, xv.soft_left,
                 xv.left, (unsigned long long)xv.first_left, xv.twins, xv.forward, xv.page_resolved,
                 xv.page_placed, xv.places);
-        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0 || xv.literals > 0 || xv.locals > 0) {
+        if (xv.pieces > 0 || xv.grown > 0 || xv.data_was > 0 || xv.literals > 0 || xv.locals > 0 ||
+            xv.cleared > 0) {
             fprintf(stderr,
                     "state: slot %d: %u pointers into merged constants found again by their "
                     "whole constant; %u variables grown at their end since it was saved, their "
                     "old bytes where they were (%s); %u variables found by the name the symbol "
                     "file's was lines give them here; %u texts found again by their whole "
                     "literal (the saving build's merged strings); %u words found by the "
-                    "compiler-private object that held them (a switch or lookup table)\n",
+                    "compiler-private object that held them (a switch or lookup table); %u "
+                    "texts and data found at several places, taken at the one clear of this "
+                    "build's compiler-private objects\n",
                     slot, xv.pieces, xv.grown, xv.grown > 0 ? xv.grown_txt : "none", xv.data_was,
-                    xv.literals, xv.locals);
+                    xv.literals, xv.locals, xv.cleared);
         }
         log_fresh_blocks(slot, &xv);
     }
