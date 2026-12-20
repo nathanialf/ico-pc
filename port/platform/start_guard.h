@@ -165,6 +165,11 @@ void start_guard_session_line(void);
    which this build links); and SDL's video start in place of
    ico_video_start("window"): the session line, the order, the step, the
    start and the hand-over of SIGINT and SIGTERM. */
+/* The display's start limit in seconds (0 off): a start whose SDL video start
+   has not returned by then logs it, marks last-run.txt's end and ends, so
+   the next start tests the drivers (Linux).  main_host.c sets the watchdog's
+   start limit. */
+void start_guard_set_display_limit(unsigned seconds);
 const char *start_guard_window_begin(const char *backend, bool (*have)(const char *name));
 bool start_guard_video_start(void);
 /* the order for ico_video_start_orders (probes run here when wanted) */

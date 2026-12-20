@@ -388,8 +388,19 @@ static void exit_marker_run(int status)
 #if defined(__GLIBC__)
 static void exit_marker(int status, void *arg)
 {
+    const int known = s_known;
     (void)arg;
     exit_marker_run(status);
+    if (!known) {
+        /* an exit() a library called from inside its own call: the rest of
+           exit() runs the libraries' destructors, and one that takes the
+           lock its own caller still holds never returns (the Vulkan loader
+           from a driver's exit(1) inside vkEnumerateInstanceExtensionProperties:
+           the process stayed with no window until SIGKILL).  The game's own
+           handlers ran before this one (registered first, run last), the log
+           is unbuffered: the process ends here with the same status. */
+        _exit(status);
+    }
 }
 #else
 static void exit_marker(void)

@@ -1297,13 +1297,32 @@ builds; the other systems get empty stubs):
   `last-run.txt`'s end with the first frame outside the C library:
 
   ```
-  ico_pc: the process is ending through exit(1) outside the game's own ends (a library ended the program); called from: libX11.so.6+0x4a2b0 (_XDefaultIOError) <- libX11.so.6+0x4a3c1 (_XIOError) <- ...
+  X connection to :97 broken (explicit kill or server shutdown).
+  ico_pc: exit: exit() from the game or the C library
+  ico_pc: the process is ending through exit(1) outside the game's own ends (a library's or the system's call; its words, if it wrote any, are the lines above); called from: libc.so.6+0x42138 (build ID ...) <- libc.so.6+0x422fa (build ID ...) <- libX11.so.6+0x48554 (_XDefaultIOError) <- libX11.so.6+0x48863 (_XIOError) <- libX11.so.6+0x46738 (_XReply) <- libX11.so.6+0x3b945 (XQueryExtension) <- ...
   ```
 
+  A library SDL loads after the start (libX11, libwayland-client, a Vulkan driver) is named by the
+  dynamic loader (`dladdr`) where the crash handler's table, made at the start, does not have it.
+
+  After the line, on glibc, the handler ends the process with `_exit` and the same status: the
+  game's own handlers ran before it (it is set first, so it runs last), and the rest of `exit()`
+  is the libraries' destructors, where one can wait for a lock its own caller still holds. The
+  harness's driver that calls `exit(1)` inside `vkEnumerateInstanceExtensionProperties` (from
+  SDL's `X11_Vulkan_LoadLibrary`) left the process blocked in the Vulkan loader's destructor
+  (`pthread_mutex_lock` under `exit` in the debugger's stack) with no window until SIGKILL.
   `_exit` itself runs no handler; the next start's lines below still name where it was.
 - **A start that hangs.** On Linux the heartbeat thread now starts with the log
   (`main_host.c`, after `ico_diag_set_fatal_ui`), not after the window opened, so a start stuck in
-  the display's connection keeps writing `last-run.txt` and the watchdog's limit applies there too.
+  the display's connection keeps writing `last-run.txt`. The watchdog's own limits start with the
+  game, after the window, so the display's start has a limit of its own, the watchdog's start
+  limit (`watchdog=` in `ico-pc.ini`, 30 s by default; 0 is off): a thread
+  (`start_guard_host.c`, `display_limit_main`) waits on SDL's video start and, when it has not
+  returned by then, logs `window: start: the display's start has not returned for 30 s (SDL's x11
+  video driver first: the window system does not answer); the run ends here, ...`, marks
+  `last-run.txt`'s end and ends the process (a box would need the display that does not answer).
+  In the harness a SIGTERM did not end such a start either (it was still running 60 s later), so
+  without the limit only SIGKILL ended it.
 
 The next start then says what it found (`start_guard_begin`, before the video start):
 
@@ -1319,10 +1338,10 @@ program), so a reused pid is not taken for it. Before the video start one line n
 session the display depends on (`start_guard_session_line`):
 
 ```
-window: session: DISPLAY :0, its socket answers; WAYLAND_DISPLAY wayland-0, its socket answers; XDG_RUNTIME_DIR set, a folder; XDG_SESSION_TYPE not set; DBUS_SESSION_BUS_ADDRESS set, its socket answers; SDL_VIDEODRIVER not set; SDL_VIDEO_DRIVER not set; Linux up for 812 s (boot id 7aee07c2)
+window: session: DISPLAY :0, its socket answers (its abstract name); WAYLAND_DISPLAY wayland-0, its socket answers; XDG_RUNTIME_DIR set, a folder; XDG_SESSION_TYPE wayland; DBUS_SESSION_BUS_ADDRESS set, its socket answers; SDL_VIDEODRIVER not set; SDL_VIDEO_DRIVER not set; Linux up for 812 s (boot id 7aee07c2)
 ```
 
-Each socket is opened and closed at once (`answers`, `refuses (Connection refused)`, `no socket`);
+Each socket is opened and closed at once (`answers`, `refuses (Connection refused)`, `is missing`; X11's abstract name first, as Xlib tries it);
 the values printed are the display names, not paths. "Linux up for" is `/proc/uptime`: on issue
 243's Chromebook `last-run.txt`'s boot id (the first 8 hex digits of
 `/proc/sys/kernel/random/boot_id`) was the same in every run across the player's ChromeOS

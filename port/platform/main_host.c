@@ -2512,6 +2512,9 @@ static void set_gpu_hang_limit(const IcoIni *ini)
     if (v != NULL && v[0] != '\0' && parse_count(v, &watchdog) != 0) {
         watchdog = WATCHDOG_DEFAULT_S;
     }
+#ifndef ICO_HEADLESS
+    start_guard_set_display_limit((unsigned)watchdog); /* a start stuck in the display */
+#endif
     limit = ico_gpu_hang_limit_s(watchdog);
     ico_diag_set_gpu_hang_limit(limit);
     snprintf(text, sizeof(text), "%.1f", limit);

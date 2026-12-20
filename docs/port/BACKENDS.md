@@ -1037,6 +1037,10 @@ session whose Wayland display cannot be opened, then opened no window at all.
    the list below says what a Wayland desktop has yet to confirm. The order is set at SDL's
    default hint priority, which the environment outranks, and the hint is reset once SDL has read
    it, so it is never taken for a request by a later start.
+   On ChromeOS's Linux environment (`gpu_access_linux.c`'s ChromeOS marks: issue 243) the order is
+   `wayland,x11` instead ([below](#chromeos-wayland-first)). A start that ended while opening the
+   display moves the order for the next start ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#starts-that-end-before-their-first-picture)):
+   both drivers tested in a process of their own after one end, the other driver first after two.
 3. When the start fails and a name was in force (the player's, or the order of 2), the request is
    dropped for the process (both variables unset in SDL's copy of the environment and in the
    process's own, the hint reset) and SDL's own choice is tried once.
@@ -1087,6 +1091,66 @@ request on X11, this one on Wayland. The troubleshooting guide tells such a play
 | The window's icon (`app_icon_window.c`) | `xdg_toplevel_icon_v1`, on compositors that have it | [APP_ICON.md](APP_ICON.md#applying-the-icon) |
 | The desktop entry's match (`desktop_entry.h`) | the window's `app_id` is the app id (`com.defnf.icopc`) | [APP_ICON.md](APP_ICON.md#the-applications-menu) |
 | gamescope (the Steam Deck's Game Mode) | gamescope gives its games an X server | unchanged: x86-64 starts on X11 there |
+
+### ChromeOS: Wayland first
+
+On ChromeOS's Linux environment the game asks SDL for `wayland,x11` (`start_guard.c`
+(`start_guard_base_order`); the line `window: video: ChromeOS: Wayland first (...)`), where every
+other Linux x86-64 system keeps `x11,wayland`. It asks for no right and changes no setting: the
+order is SDL's default-priority hint as in rule 2, which the player's `SDL_VIDEODRIVER` still
+outranks, and the died-start rule above still turns it either way.
+
+**Why.** Issue 243's three dud starts on a Chromebook (the first with `#crostini-gpu-support` on,
+the next two after the player restarted ChromeOS, the setting's state then not stated) end inside
+SDL's X11 start-up: the log stops
+after SDL's `SDL revision` line, where a healthy start of the same machine prints `window: video:
+SDL's x11 video driver ...` next. ChromeOS's own window bridge is a Wayland compositor: sommelier
+serves Wayland clients itself on `wayland-0` and runs Xwayland for X11 clients behind it, started
+with sommelier, not on a client's first connection
+([`sommelier.cc`](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/sommelier/sommelier.cc),
+`sl_spawn_xwayland`; [`sommelier-x@.service`](https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-sommelier/sommelier-x@.service)),
+and ChromeOS sets `XDG_SESSION_TYPE=wayland` for the session
+([`cros-garcon.service`](https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-garcon/cros-garcon.service),
+[`10-baguette-envs.sh`](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/baguette_image/src/data/etc/profile.d/10-baguette-envs.sh)).
+An X11 program has one more process in its path that can fail on its own: sommelier's
+`sl_handle_sigchld` exits on an Xwayland that ends with a status (systemd starts it again) but
+only forgets one that a signal ended, running on with no X server and no line. ChromeOS sets no
+`SDL_VIDEODRIVER` (none in cros-container-guest-tools or platform2's `vm_tools`), so SDL's
+choice and this build's order decide.
+
+**What a Wayland client gets there** (read in the sources; not run on a Chromebook):
+
+- sommelier offers `wl_drm` and, with `--enable-linux-dmabuf` (both of ChromeOS's sommelier units
+  pass it), `zwp_linux_dmabuf_v1` up to version 4, when the host compositor offers dmabuf;
+  `wl_drm` names the virtio-gpu render node it found by driver name (`virtgpu_channel.cc`
+  `open_virtgpu`, `compositor/sommelier-drm.cc`).
+- Mesa's EGL on Wayland takes the render node from dmabuf feedback (version 4) or `wl_drm`; with
+  neither, `eglInitialize` falls back to its software path presenting through `wl_shm`
+  ([`platform_wayland.c`](https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-25.0.7/src/egl/drivers/dri2/platform_wayland.c)
+  `dri2_initialize_wayland_drm_extensions`; [`eglapi.c`](https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-25.0.7/src/egl/main/eglapi.c)).
+  So virgl's OpenGL on Wayland draws with the graphics chip where sommelier offers those.
+- Mesa's Vulkan WSI binds only `zwp_linux_dmabuf_v1` (3 or later) for a hardware driver such as
+  Venus, and fails the surface without it; `wl_shm` is for the processor drivers (lavapipe)
+  ([`wsi_common_wayland.c`](https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-25.0.7/src/vulkan/wsi/wsi_common_wayland.c)).
+- sommelier offers no `wp_presentation` and no `wp_fifo_manager_v1`; frame callbacks are passed
+  through. The FIFO wait the table above names stays the GPU hang limit's.
+
+**Where X11 first came from.** Rule 2's `x11,wayland` came with the build's Wayland driver (issue
+244, `video_start.c`): this build's window modes and pacing were checked on X11 and the Wayland
+path shipped unconfirmed (the table above). The ChromeOS exception is tied to ChromeOS's marks
+only; every other desktop keeps X11 first.
+
+**The harness.** The game ran on Wayland under a headless Weston 14.0.2 in a Debian 13 guest
+(Mesa 25.0.7, lavapipe and llvmpipe), started with `SDL_VIDEODRIVER=wayland,x11` (ChromeOS's
+order; the ChromeOS marks are files under `/` and cannot be faked without a switch in the code):
+Vulkan from the title into play through the opening scene (stage 41, then 3; 30 game frames a
+second), OpenGL the same (stage 45), Vulkan fullscreen at the output's 1664x939 with the
+advertisement film; each closed by SIGTERM as `the quit came from a signal`. Seen on Wayland: the
+OpenGL window's size read once as 1x1 right after the start (`rhi_gl: swapchain 1x1`, then `rd:
+output follows the swapchain 960x720 (was 1x1)`), no visible effect; SDL's `Unable to add inotify
+watch` warning, as on X11. Not run there (no input on a headless compositor): a Graphics API
+switch from the menu, a window resize by hand, the mute tap and text input. The test of the rule:
+`start_guard` ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
 Tests: `video_start_test.c` (ctest `video_start_text`, `_env_old`, `_env_new`, `_hint`, `_asked_ok`,
 `_both_fail`, `_order`, `_order_retry`, `_order_yields`, `_window`; one process a case, on SDL's

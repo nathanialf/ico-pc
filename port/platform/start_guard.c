@@ -188,8 +188,8 @@ int start_guard_display_order(int cros, const StartGuardState *s, const int prob
     const char *second = cros ? "x11" : "wayland";
     const char *pick = first;
     snprintf(why, whySize, "%s",
-             cros ? "ChromeOS's Linux environment: Wayland first, ChromeOS's own choice (its "
-                    "window bridge speaks Wayland itself and X11 through Xwayland)"
+             cros ? "ChromeOS's Linux environment: its window bridge is a Wayland one "
+                    "(sommelier); X11 programs go through an X server behind it"
                   : "this build's order");
     if (s->displayWorked[0] != '\0' && strcmp(s->displayWorked, second) == 0) {
         pick = second;

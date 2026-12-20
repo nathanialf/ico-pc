@@ -208,6 +208,14 @@ headphones with no setup. If there is none, see
 
 ## The window
 
+On a Chromebook the game opens its window through ChromeOS's own window
+system first (Wayland), and through the older X11 way only if that one
+does not open. Other Linux computers keep X11 first. If a start ever
+closes by itself before the game's picture shows, the next start tries
+both ways in a short test of its own and opens the game with the one
+that works; after two such starts in a row it uses the other way. You do
+not need to do anything, and nothing needs `sudo`.
+
 The game opens in a window. **Options > Display > Window mode** switches
 to the whole screen, as on any Linux PC; the key at the top of the
 keyboard that makes a window fill the screen works too.
@@ -229,6 +237,10 @@ of the screen and choose **Screen capture** there instead.
   what works on yours helps, even if everything does.
 
 ## If something goes wrong
+
+If the game closes right after you start it, without a message, start
+it once more: the second start tries another way by itself, and its log
+says how the first one ended.
 
 Open the game's folder in **Linux files**, then `logs`, and send
 `ico-pc.log` with a [problem report](TROUBLESHOOTING.md#send-a-problem-report),

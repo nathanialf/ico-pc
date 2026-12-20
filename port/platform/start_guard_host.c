@@ -26,6 +26,7 @@
 #include "exit_info.h"
 #include "host_config.h" /* ico_path_join, ico_host_logs_dir */
 #include "host_fs.h"
+#include "last_run.h" /* last_run_end_async */
 #include "popup.h"
 #include "strings.h"
 
@@ -330,7 +331,7 @@ static int run_probe(const char *driver, char *why, size_t size, double *secs)
 }
 
 /* a unix socket: "answers" (a connection taken, closed at once), "refuses
-   (why)", "no socket" */
+   (why)", "is missing", "is not checked" */
 static const char *socket_words(const char *path, int abstract, char *buf, size_t size)
 {
     struct sockaddr_un a;
@@ -338,10 +339,10 @@ static const char *socket_words(const char *path, int abstract, char *buf, size_
     const size_t len = strlen(path);
     int fd;
     if (len == 0 || len >= sizeof a.sun_path - 1) {
-        return "not checked";
+        return "is not checked";
     }
     if (!abstract && (stat(path, &st) != 0 || !S_ISSOCK(st.st_mode))) {
-        return "no socket";
+        return "is missing";
     }
     memset(&a, 0, sizeof a);
     a.sun_family = AF_UNIX;
@@ -352,7 +353,7 @@ static const char *socket_words(const char *path, int abstract, char *buf, size_
     }
     fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
-        return "not checked";
+        return "is not checked";
     }
     const socklen_t al =
         (socklen_t)(offsetof(struct sockaddr_un, sun_path) + len + (abstract ? 1 : 0));
@@ -363,6 +364,17 @@ static const char *socket_words(const char *path, int abstract, char *buf, size_
     }
     close(fd);
     return "answers";
+}
+
+/* X11's socket: Xlib tries the abstract name first on Linux (Xvfb and
+   Xwayland listen on both; a sandbox may show only one) */
+static const char *x_socket_words(const char *path, char *buf, size_t size)
+{
+    const char *w = socket_words(path, 1, buf, size);
+    if (strcmp(w, "answers") == 0) {
+        return "answers (its abstract name)";
+    }
+    return socket_words(path, 0, buf, size);
 }
 
 void start_guard_session_line(void)
@@ -382,7 +394,7 @@ void start_guard_session_line(void)
         snprintf(xw, sizeof xw, "%.40s (not understood)", display);
     } else {
         snprintf(xw, sizeof xw, "%.40s, its socket %s", display,
-                 xs[0] != '\0' ? socket_words(xs, 0, b1, sizeof b1)
+                 xs[0] != '\0' ? x_socket_words(xs, b1, sizeof b1)
                                : "is a network one (not checked)");
     }
     if (wl == NULL) {
@@ -616,6 +628,90 @@ int start_guard_probe_child_main(void)
     return 0;
 }
 
+/* --- The display's start limit (a start stuck in it, issue 243) ------------ */
+
+static unsigned s_displayLimit = 30; /* the watchdog's start limit (main_host.c) */
+
+void start_guard_set_display_limit(unsigned seconds)
+{
+    s_displayLimit = seconds;
+}
+
+#if START_GUARD_LINUX
+static SDL_Mutex *s_limitLock;
+static SDL_Condition *s_limitCond;
+static int s_limitDone;
+static char s_limitDriver[32];
+
+static int SDLCALL display_limit_main(void *arg)
+{
+    const Uint64 until = SDL_GetTicksNS() + (Uint64)s_displayLimit * SDL_NS_PER_SECOND;
+    int done;
+    (void)arg;
+    SDL_LockMutex(s_limitLock);
+    while (!s_limitDone && SDL_GetTicksNS() < until) {
+        const Uint64 left = until - SDL_GetTicksNS();
+        (void)SDL_WaitConditionTimeout(s_limitCond, s_limitLock,
+                                       (Sint32)(left / SDL_NS_PER_MS + 1));
+    }
+    done = s_limitDone;
+    SDL_UnlockMutex(s_limitLock);
+    if (!done) {
+        char words[120];
+        /* a box would need the display that does not answer: the line, the
+           end's mark, and the next start tests the drivers (start-ends.txt) */
+        ico_diag_log("window: start: the display's start has not returned for %u s (SDL's %s "
+                     "video driver first: the window system does not answer); the run ends "
+                     "here, and the next start tests each video driver in a separate process "
+                     "(the limit is the watchdog's start limit, watchdog= in ico-pc.ini)",
+                     s_displayLimit, s_limitDriver);
+        /* "ended by": last-run.txt's word for an end the game names (exit_info.c) */
+        snprintf(words, sizeof words,
+                 "ended by the display's start limit: SDL's %s video driver did not return in %u s",
+                 s_limitDriver, s_displayLimit);
+        last_run_end_async(words);
+        _exit(1);
+    }
+    return 0;
+}
+
+static void display_limit_begin(const char *order)
+{
+    SDL_Thread *t;
+    snprintf(s_limitDriver, sizeof s_limitDriver, "%.*s", (int)strcspn(order, ","), order);
+    s_limitDone = 0;
+    if (s_displayLimit == 0 || (s_limitLock == NULL && (s_limitLock = SDL_CreateMutex()) == NULL) ||
+        (s_limitCond == NULL && (s_limitCond = SDL_CreateCondition()) == NULL)) {
+        s_limitDone = 1;
+        return;
+    }
+    t = SDL_CreateThread(display_limit_main, "ico-display-limit", NULL);
+    if (t == NULL) {
+        s_limitDone = 1;
+        return;
+    }
+    SDL_DetachThread(t);
+}
+
+static void display_limit_end(void)
+{
+    if (s_limitLock == NULL) {
+        return;
+    }
+    SDL_LockMutex(s_limitLock);
+    s_limitDone = 1;
+    SDL_SignalCondition(s_limitCond);
+    SDL_UnlockMutex(s_limitLock);
+}
+#else
+static void display_limit_begin(const char *order)
+{
+    (void)order;
+}
+
+static void display_limit_end(void) {}
+#endif
+
 /* --- The window's two calls (window_host.c, which is at its size cap) ------ */
 
 const char *start_guard_window_begin(const char *backend, bool (*have)(const char *name))
@@ -655,7 +751,9 @@ bool start_guard_video_start(void)
     ico_diag_step(START_GUARD_STEP_DISPLAY "%.*s video driver first (the order: %s)",
                   (int)(firstLen > 0 ? firstLen : 6), firstLen > 0 ? vo : "own",
                   vo[0] != '\0' ? vo : "SDL's own");
+    display_limit_begin(vo);
     const bool up = ico_video_start_orders("window", order, NULL);
+    display_limit_end();
     end_watch_sdl_after();
     if (up) {
         start_guard_up(SDL_GetCurrentVideoDriver(), NULL);
