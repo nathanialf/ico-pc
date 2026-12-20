@@ -188,15 +188,89 @@ static uintptr_t slot_addr(int slot)
     return pool.base + (size_t)slot * pool.slot_bytes;
 }
 
+#if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
+#define FIBER_TEB_WORDS 1
+
+/* the running thread's TEB (gs:0x30, its own address), read directly as
+   diag_os.c does; its stack words: NT_TIB StackBase (+0x08), StackLimit
+   (+0x10) and DeallocationStack (+0x1478), the three minicoro's switch
+   swaps */
+static volatile uintptr_t *teb_word(size_t off)
+{
+    unsigned char *teb;
+
+    __asm__ volatile("movq %%gs:0x30, %0" : "=r"(teb));
+    return (volatile uintptr_t *)(teb + off);
+}
+#endif
+
+#ifdef FIBER_TEB_WORDS
+static unsigned long guard_limit_put_back;
+#endif
+
+unsigned long ico_fiber_guard_limit_put_back(void)
+{
+#ifdef FIBER_TEB_WORDS
+    return guard_limit_put_back;
+#else
+    return 0;
+#endif
+}
+
 /* Windows: the one-shot guard page ICO_FIBER_GUARD_BAND above a committed
    stack's bottom lo (fiber.h).  A failure leaves the stack as it was:
-   an overflow then ends the process unreported, as before. */
+   an overflow then ends the process unreported, as before.
+
+   Setting PAGE_GUARD also moves the CALLING thread's TEB StackLimit to the
+   page above the new guard page (issue 251: a dump of v0.12.6 on Windows
+   11 showed Main's StackLimit at thread #42's guard page + 0x1000, Main
+   having made #42; StackBase and DeallocationStack were Main's own), the
+   system taking it for the thread's own stack guard.  The caller is a game
+   thread making another thread's stack (or the host making the first
+   ones, or a load), so the limit then names another slot; minicoro's
+   switch keeps it with the caller's context from then on.  An MSVC-built
+   function with more than a page of locals (msvcrt's, D3D12.dll's) probes
+   its stack with __chkstk, which touches every page from StackLimit down
+   to its frame: from that limit its first touch is the other slot's guard
+   page, an exception the fiber cannot survive (0x80000001).  So the three
+   words are put back as they were before the call. */
 static void guard_arm(uintptr_t lo)
 {
 #ifdef _WIN32
     DWORD old;
+#ifdef FIBER_TEB_WORDS
+    const uintptr_t base = *teb_word(0x08);
+    const uintptr_t limit = *teb_word(0x10);
+    const uintptr_t dealloc = *teb_word(0x1478);
+    uintptr_t now_base;
+    uintptr_t now_limit;
+    uintptr_t now_dealloc;
+#endif
+
     (void)VirtualProtect((void *)(lo + ICO_FIBER_GUARD_BAND), ico_vm_page_size(),
                          PAGE_READWRITE | PAGE_GUARD, &old);
+#ifdef FIBER_TEB_WORDS
+    now_base = *teb_word(0x08);
+    now_limit = *teb_word(0x10);
+    now_dealloc = *teb_word(0x1478);
+    if (now_base != base || now_limit != limit || now_dealloc != dealloc) {
+        *teb_word(0x08) = base;
+        *teb_word(0x10) = limit;
+        *teb_word(0x1478) = dealloc;
+        if (guard_limit_put_back++ == 0) {
+            fprintf(stderr,
+                    "fiber: setting the guard page at 0x%llx moved this thread's stack words "
+                    "(StackLimit 0x%llx to 0x%llx, StackBase 0x%llx to 0x%llx, "
+                    "DeallocationStack 0x%llx to 0x%llx); put back, as on every guard page this "
+                    "run (issue 251: a stack probe from the moved limit touched another game "
+                    "thread's guard page); said once\n",
+                    (unsigned long long)(lo + ICO_FIBER_GUARD_BAND), (unsigned long long)limit,
+                    (unsigned long long)now_limit, (unsigned long long)base,
+                    (unsigned long long)now_base, (unsigned long long)dealloc,
+                    (unsigned long long)now_dealloc);
+        }
+    }
+#endif
 #else
     (void)lo;
 #endif
@@ -751,8 +825,12 @@ static void fix_ctxbuf(_mco_ctxbuf *c, uintptr_t lo, uintptr_t hi, const IcoStat
     typed_word(&c->stack_limit, r, ICO_RELOC_POOL, bad);
     typed_word(&c->dealloc_stack, r, ICO_RELOC_POOL, bad);
     scan_word(&c->fiber_storage, r);
+    /* a v0.12.6 state's limit may name another slot's stack (guard_arm,
+       issue 251): the slot's own bottom, as a new fiber starts with */
+    if ((uintptr_t)c->stack_limit < lo || (uintptr_t)c->stack_limit > hi) {
+        c->stack_limit = (void *)lo;
+    }
     if ((uintptr_t)c->stack_base < lo || (uintptr_t)c->stack_base > hi ||
-        (uintptr_t)c->stack_limit < lo || (uintptr_t)c->stack_limit > hi ||
         (uintptr_t)c->dealloc_stack < lo || (uintptr_t)c->dealloc_stack > hi) {
         *bad = 1;
     }
