@@ -5223,6 +5223,13 @@ static void xb_old_locals(const char *commit, IcoXbNow *now)
             return;
         }
         snprintf(s_name, sizeof s_name, "%s", name);
+        if (strcmp(s_said, name) != 0) {
+            snprintf(s_said, sizeof s_said, "%s", name);
+            fprintf(stderr,
+                    "state: the legacy table %s gives %ld compiler-private objects (switch, "
+                    "lookup and jump tables): a word inside one is found by it alone\n",
+                    name, n);
+        }
     }
     now->old_local = s_loc.row;
     now->n_old_local = s_loc.n;
