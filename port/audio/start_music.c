@@ -190,9 +190,9 @@ static double clamp01(double v)
     return v < 0.0 ? 0.0 : v > 1.0 ? 1.0 : v;
 }
 
-double start_music_level(double master, double music, int step)
+double start_music_level(double master, double music)
 {
-    return start_music_volume_gain(step) * clamp01(master) * clamp01(music);
+    return START_MUSIC_LEVEL * clamp01(master) * clamp01(music);
 }
 
 void start_music_apply_gain(int16_t *s, int frames, double g0, double g1)

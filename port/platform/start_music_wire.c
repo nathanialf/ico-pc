@@ -8,9 +8,9 @@
  * mount the start-up screen's readers share (the game's own once it has
  * mounted the same disc, else the early mount the title letters share;
  * taken and given back on the main thread: vfs.h), the setting and the
- * volume's step in config.toml, the volumes and device the environment
- * carries from [audio] (host_config.c ico_ini_export), as audio_host.c
- * reads them; the game's output paused for a change of graphics
+ * game's Master and Music volumes in config.toml, the device the
+ * environment carries from [audio] (host_config.c ico_ini_export), as
+ * audio_host.c reads it; the game's output paused for a change of graphics
  * (ico_audio_sdl_pause_for, as the Android lifecycle pauses it).
  *
  * The finish sound's place on a disc, from the disc's own tables in its
@@ -340,41 +340,33 @@ static void set_setting(int on)
     }
 }
 
-/* [audio] start_music_volume (main thread): the step, a value outside
-   1..START_MUSIC_VOLUME_STEPS held to the nearest, logged once */
-static int volume(void)
+/* [audio] volume and music as Options > Audio reads them (main thread):
+   the config's value, 100 % when the key is missing */
+static double master(void)
 {
-    static int s_badLogged;
-    const long long v = ico_config_get_int(START_MUSIC_VOLUME_KEY, START_MUSIC_VOLUME_DEFAULT);
-    const int step = start_music_volume_clamp(v);
-
-    if ((long long)step != v && !s_badLogged) {
-        s_badLogged = 1;
-        fprintf(stderr, "audio: [audio] start_music_volume = %lld is outside 1 to %d: %d\n", v,
-                START_MUSIC_VOLUME_STEPS, step);
-    }
-    return step;
+    return start_master_unit(ico_config_get_float(START_MASTER_KEY, 1.0));
 }
 
-static void set_volume(int step)
+static double music(void)
 {
-    if (ico_config_set_int(START_MUSIC_VOLUME_KEY, start_music_volume_clamp(step)) != 0 ||
-        ico_config_save() != 0) {
-        fprintf(stderr, "audio: start-up music: cannot write config.toml\n");
-    }
+    return start_master_unit(ico_config_get_float("audio.music", 1.0));
 }
 
-/* an [audio] gain the environment carries (0..1), 1 when absent */
-static double env_gain(const char *name)
+/* The Master volume set on the start-up screen (main thread): written to
+   config.toml at once, as the symbol's setting is, and put in force as
+   Options > Audio > Volume puts it (the game's output reads it for
+   each block, so a game whose sound is paused for a change of graphics
+   resumes at it).  Before the game's sound has started, audio_host.c's
+   start would set the volume the environment carries from the program's
+   start (host_config.c): ico_audio_choose_volume tells it the player has
+   chosen since, and it leaves this one in force. */
+static void set_master(double v)
 {
-    const char *v = getenv(name);
-    double g;
-
-    if (v == NULL || v[0] == '\0') {
-        return 1.0;
+    v = start_master_unit(v);
+    if (ico_config_set_float(START_MASTER_KEY, v) != 0 || ico_config_save() != 0) {
+        fprintf(stderr, "audio: Master volume: cannot write config.toml\n");
     }
-    g = strtod(v, NULL);
-    return g < 0.0 ? 0.0 : g > 1.0 ? 1.0 : g;
+    ico_audio_choose_volume(v);
 }
 
 /* the game's output held paused for a change of graphics, as a holder of
@@ -398,14 +390,13 @@ void start_music_wire_install(struct SDL_Window *w)
     wiring.disc_known = disc_known;
     wiring.setting = setting;
     wiring.set_setting = set_setting;
-    wiring.volume = volume;
-    wiring.set_volume = set_volume;
+    wiring.master = master;
+    wiring.music = music;
+    wiring.set_master = set_master;
     wiring.pause_game = pause_game_for_change;
     /* [audio] enabled = false (audio=0): no device at all, so no music and
        no symbol */
     wiring.possible = !(enable != NULL && strcmp(enable, "0") == 0);
-    wiring.master = env_gain("ICO_AUDIO_VOLUME");
-    wiring.music = env_gain("ICO_AUDIO_MUSIC");
     wiring.device = dev != NULL ? dev : "";
     start_music_host_install(w, &wiring);
 }

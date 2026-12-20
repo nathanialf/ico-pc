@@ -990,8 +990,5 @@ const char *const
             [UI_STR_OPT_START_MUSIC] = ("Musique pendant la préparation du jeu"),
             [UI_STR_START_MUSIC_NOTE] =
                 ("Musique douce pendant que le jeu se prépare. Le haut-parleur en haut à droite, M ou un bouton autre que Gauche et Droite la coupe ou la remet."),
-            [UI_STR_OPT_START_VOLUME] = ("Volume de la musique de démarrage"),
-            [UI_STR_START_VOLUME_NOTE] =
-                ("Le volume de cette musique et du gong final. Là aussi : Gauche et Droite, ou les barres près du haut-parleur."),
 };
 /* clang-format on */

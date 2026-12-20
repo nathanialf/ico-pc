@@ -1377,7 +1377,7 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
   first-start lines): `start_screen`, `start_screen_present`, `start_symbol_draw`, `start_letters`
   (and `start_letters_disc_<disc>` with the images), `start_lettering`, `early_disc`, `start_music`
   and, in a window build, `start_music_host` (also for the change session in
-  `port/platform/window_switch.c`); `settings` for the Start-up music volume row; `rd_start_frame` when
+  `port/platform/window_switch.c`); `settings` for the Master volume row the level bar shares; `rd_start_frame` when
   the frame the renderer is made at changes ([PLATFORM.md](PLATFORM.md#the-start-up-screen),
   [AUDIO.md](AUDIO.md#the-start-up-screens-music)).
 - A change to these documents: `docs_check`.

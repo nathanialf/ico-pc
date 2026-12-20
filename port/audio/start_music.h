@@ -22,9 +22,10 @@
  *    the loop start, the decoder's history carried on, as the game's
  *    reader does (adpcm_init.c adpcmTickProc seeks to loopStart +
  *    the overrun at dataSize);
- *  - the level: the volume step's share of full scale (START_MUSIC_LEVEL
- *    at the default step, full scale at the top one) under the player's
- *    Master and Music volumes ([audio] volume, music);
+ *  - the level: START_MUSIC_LEVEL of full scale under the player's Master
+ *    and Music volumes ([audio] volume, music), as the game's own sound is
+ *    under them: there is one volume, the game's, and the control beside
+ *    the symbol sets it (start_master_step);
  *  - the finish sound: the menus' "decide" effect, the low gong the save
  *    screen plays when a choice is confirmed, read from the disc's own
  *    sound bank and rendered once (start_gong_parse, _render), mixed over
@@ -71,38 +72,48 @@ extern "C" {
 #define START_MUSIC_KEY "audio.start_music"
 #define START_MUSIC_DEFAULT 1
 
-/* The volume (the bars beside the symbol; Options > Audio > Start-up music
-   volume): config.toml's [audio] start_music_volume, a step from 1 to
-   START_MUSIC_VOLUME_STEPS, written when the player changes it.  Each step
-   is the square root of 2 times the one before (3 dB): the default,
-   START_MUSIC_VOLUME_DEFAULT, is START_MUSIC_LEVEL of full scale, as the
-   music has always played, and the top step is full scale.  The finish
-   sound follows the same step. */
-#define START_MUSIC_VOLUME_KEY "audio.start_music_volume"
-#define START_MUSIC_VOLUME_STEPS 8
-#define START_MUSIC_VOLUME_DEFAULT 4
-
-/* a step held to 1..START_MUSIC_VOLUME_STEPS (a value under 1 is 1, one
-   over the top the top) */
-static inline int start_music_volume_clamp(long long step)
-{
-    return step < 1 ? 1 : step > START_MUSIC_VOLUME_STEPS ? START_MUSIC_VOLUME_STEPS : (int)step;
-}
-
-/* the step's share of full scale: 0.088, 0.125, 0.177, 0.25, 0.354, 0.5,
-   0.707, 1 (the steps clamped) */
-static inline double start_music_volume_gain(int step)
-{
-    static const double k_gain[START_MUSIC_VOLUME_STEPS] = {
-        0.08838834764831845, 0.125, 0.1767766952966369, 0.25,
-        0.3535533905932738,  0.5,   0.7071067811865476, 1.0};
-
-    return k_gain[start_music_volume_clamp(step) - 1];
-}
-
-/* the level at full Master and Music volume at the default step: a quarter
-   of full scale */
+/* The level at full Master and Music volume: a quarter of full scale, as
+   every release has played it.  The music has no volume of its own. */
 #define START_MUSIC_LEVEL 0.25
+
+/* The game's Master volume (the row Options > Audio > Volume): config.toml's
+   [audio] volume, 0 to 1, moved a tenth at a press and shown in per cent.
+   The level display beside the symbol shows it and sets it, in the same
+   steps, so the two screens always agree: the Options row steps with
+   start_master_step too (port/ui/settings.c).  The music and the finish
+   sound follow it as the game's sound does. */
+#define START_MASTER_KEY "audio.volume"
+#define START_MASTER_STEPS 10
+
+/* a volume as the output applies it: held to 0..1, NaN as 0 */
+static inline double start_master_unit(double v)
+{
+    if (!(v > 0.0)) {
+        return 0.0;
+    }
+    return v < 1.0 ? v : 1.0;
+}
+
+/* the nearest tenth of a 0..1 volume: 0..START_MASTER_STEPS */
+static inline int start_master_tenth(double v)
+{
+    const int t = (int)(start_master_unit(v) * (double)START_MASTER_STEPS + 0.5);
+
+    return t < 0 ? 0 : t > START_MASTER_STEPS ? START_MASTER_STEPS : t;
+}
+
+/* a 0..1 volume moved a tenth down (dir < 0) or up from its nearest tenth,
+   held at 0 and 1 */
+static inline double start_master_step(double v, int dir)
+{
+    const int t = start_master_tenth(v) + (dir < 0 ? -1 : dir > 0 ? 1 : 0);
+
+    return (double)(t < 0                    ? 0
+                    : t > START_MASTER_STEPS ? START_MASTER_STEPS
+                                             : t) /
+           (double)START_MASTER_STEPS;
+}
+
 /* the screen shown this long before the music fades in: a screen up for
    less than this stays silent (the screen itself appears only after the
    start's work has taken 250 ms, port/platform/window_host.c) */
@@ -164,10 +175,8 @@ void start_music_decoder_init(StartMusicDecoder *d, const StartMusicTrack *t, St
 int start_music_decode(StartMusicDecoder *d, int16_t *out, int frames);
 
 /* --- the level --------------------------------------------------------------- */
-/* the step's share of full scale (start_music_volume_gain: START_MUSIC_LEVEL
-   at the default step, 1 at the top) times master and music (each clamped
-   to 0..1) */
-double start_music_level(double master, double music, int step);
+/* START_MUSIC_LEVEL times master and music (each held to 0..1) */
+double start_music_level(double master, double music);
 /* frames of stereo S16 scaled by a gain that moves from g0 at the first
    frame to g1 after the last (rounded, clamped) */
 void start_music_apply_gain(int16_t *s, int frames, double g0, double g1);
@@ -241,11 +250,13 @@ int start_music_state_symbol(const StartMusicState *s);
  * SPU's envelope (an attack of a few ms on some of the notes, then held to
  * the sample's end) and the game's reverb.
  *
- * The mix (start_gong_mix) cannot clip at any volume step: over the first
- * START_GONG_DUCK_MS the music, already fading, is brought to
- * 1 - START_GONG_PEAK of its level, then the gong is added at
- * START_GONG_PEAK of the same level (Master, Music and the volume step),
- * so the two never sum past full scale. */
+ * The mix (start_gong_mix) cannot clip: over the first START_GONG_DUCK_MS
+ * the music, already fading, is brought to 1 - START_GONG_PEAK of its
+ * level, then the gong is added at START_GONG_PEAK of the same level
+ * (start_music_level: START_MUSIC_LEVEL under Master and Music), so the two
+ * never sum past that level: at most START_MUSIC_LEVEL of full scale with
+ * Master and Music at 100 %, the gong's own peak half of that.  The rule
+ * holds for any level up to full scale. */
 #define START_GONG_NOTES_MAX 8
 #define START_GONG_PEAK 0.5
 #define START_GONG_DUCK_MS 10.0

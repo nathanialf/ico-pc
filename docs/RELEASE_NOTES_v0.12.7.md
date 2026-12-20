@@ -10,7 +10,7 @@
 - On the June 2001 demo, Options > Developer > Debug menu is there too, and the demo's debug pages are its own: its area list, sound lists, credits test, collision test and build date.
 - The debug menu, Stage Setting and its Fog Tool are described row by row in the options guide.
 - A short sound from the save screen plays when the start-up bar is full: at the end of the start-up screen and at the end of a change of graphics. Turning the start-up music off silences it too.
-- The start-up music has a volume: small bars beside the speaker on the start-up screen. Press Left or Right, or tap, click or drag on the bars. Options > Audio > Start-up music volume changes it too, and the game remembers it. It starts at the volume the music always had and goes up to full volume.
+- The start-up screen shows the game's volume as a slim bar beside the speaker: the same volume as Options > Audio > Volume. Press Left or Right, or tap, click or drag on the bar, to turn the whole game down or up before it starts. The start-up music follows it, and the game remembers it.
 
 ## Fixed
 

@@ -271,9 +271,8 @@ void start_screen_overlay(const struct RdOverlayCtx *ctx, void *user)
     }
     if (v->mode == START_MODE_START && v->symbolShown) {
         start_symbol_draw(&L.symbol, v->symbolOn, v->symbolLevel, ctx->outW, ctx->outH);
-        if (v->symbolVolume > 0) {
-            start_volume_draw(&L.volume, v->symbolVolume, v->symbolOn, v->symbolLevel, ctx->outW,
-                              ctx->outH);
+        if (v->symbolHasVolume) {
+            start_volume_draw(&L.volume, v->symbolVolume, v->symbolLevel, ctx->outW, ctx->outH);
         }
     }
     s_lastPicture = 0;

@@ -1036,8 +1036,4 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     /* "The processor draws every picture: no graphics chip is in use, so the game is very slow." */
     [UI_STR_GRAPHICS_API_SOFT_NOTE] = NULL,
     [UI_STR_PAD_TOUCHPAD] = NULL, /* "Touchpad" */
-    /* ---- new since v0.12.6: English until translated ---- */
-    [UI_STR_OPT_START_VOLUME] = NULL, /* "Start-up music volume" */
-    /* "How loud that music and its closing gong are. There too: Left and Right, or the speaker's bars." */
-    [UI_STR_START_VOLUME_NOTE] = NULL,
 };

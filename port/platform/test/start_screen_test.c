@@ -60,16 +60,17 @@
  *             the box's centre and corners and the hit rectangle's corners,
  *             missed just outside it and in the screen's middle; the
  *             source (none: not shown), the noted layout, the brightness;
- *             the volume bars beside it (StartLayout.volume, .volumeHit,
- *             start_volume_rects): the box left of the symbol's hit
- *             rectangle and inside the safe area, as high as the symbol,
- *             eight bars inside it left to right with a gap, rising, on one
- *             foot line; at step n On the first n at their heights and the
- *             rest stubs, all stubs when Off; a point on each bar picks its
- *             step, one left of the first the first and right of the last
- *             the last, the gap between two the nearer; the hit rectangle
- *             touches the symbol's without sharing a point with it, a point
- *             outside picks none
+ *             the level bar beside it (StartLayout.volume, .volumeHit,
+ *             start_volume_rects: the game's Master volume): one slim bar
+ *             left of the symbol's hit rectangle and inside the safe area,
+ *             its middle on the symbol's, at least 4 pixels high; an
+ *             outline of four rectangles on its edges and a fill inside it
+ *             from the left, none at 0, the whole inside at 100 %, growing
+ *             with the level, at least 1 pixel above 0; a point along it
+ *             picks the nearest of the Master volume's eleven tenths, 0 at
+ *             and left of its inner left end, 10 at and right of its inner
+ *             right end; the hit rectangle touches the symbol's without
+ *             sharing a point with it, a point outside is not in it
  *             (full at a toggle, START_SYMBOL_DIM after
  *             START_SYMBOL_BRIGHT_MS and with no toggle)
  *
@@ -536,7 +537,8 @@ static void symbolSource(StartSymbol *out, void *user)
     out->shown = 1;
     out->on = 1;
     out->level = 0.75f;
-    out->volume = 5;
+    out->hasVolume = 1;
+    out->volume = 500;
 }
 
 static void testSymbol(void)
@@ -592,84 +594,102 @@ static void testSymbol(void)
         CHECK(h->x >= 0 && h->y >= 0 && h->x + h->w <= k[c].w && h->y + h->h <= k[c].h);
     }
 
-    /* the volume bars */
+    /* the level bar */
     for (size_t c = 0; c < sizeof(k) / sizeof(k[0]); c++) {
         StartRect r[16];
         StartRectI surf = {0, 0, 0, 0};
+        int last = -1;
 
         surf.w = k[c].w;
         surf.h = k[c].h;
         start_screen_layout(k[c].w, k[c].h, &k[c].in, &L);
         const StartRectI *b = &L.volume, *h = &L.volumeHit, *sh = &L.symbolHit;
-        CHECK(b->h == L.symbol.h && b->y == L.symbol.y && b->w == start_volume_width(b->h));
+        const int t = start_volume_line_px(b);
+        const int innerW = b->w - 2 * t, innerH = b->h - 2 * t;
+
+        /* slim, long, its middle on the symbol's */
+        CHECK(b->h >= START_VOLUME_MIN_H_PX && b->h * 4 <= L.symbol.h && b->w >= 2 * b->h);
+        CHECK(abs((2 * b->y + b->h) - (2 * L.symbol.y + L.symbol.h)) <= 1);
+        CHECK(t >= 1 && innerW >= START_VOLUME_STEPS && innerH >= 1);
         CHECK(b->x + b->w <= sh->x && b->x >= L.safe.x);
         CHECK(inside(*b, *h) && inside(*h, surf));
         /* beside the symbol's: touching, no point in both */
         CHECK(h->x + h->w == sh->x && h->y == sh->y && h->h == sh->h);
-        CHECK(start_screen_volume_hit(&L, h->x + h->w - 0.5, h->y + 1.0) == START_VOLUME_STEPS);
+        CHECK(start_screen_volume_hit(&L, h->x + h->w - 0.5, h->y + 1.0));
         CHECK(!start_screen_symbol_hit(&L, h->x + h->w - 0.5, h->y + 1.0));
-        CHECK(start_screen_volume_hit(&L, sh->x + 0.5, sh->y + 1.0) == 0);
-        CHECK(start_screen_volume_hit(&L, h->x - 1.0, h->y + 1.0) == 0);
-        CHECK(start_screen_volume_hit(&L, h->x + 1.0, h->y + h->h + 0.5) == 0);
-        CHECK(start_screen_volume_hit(&L, k[c].w / 2.0, k[c].h / 2.0) == 0);
-        CHECK(start_screen_volume_hit(&L, h->x, h->y) == 1);
-        for (int step = 0; step <= START_VOLUME_STEPS; step++) {
-            for (int on = 0; on < 2; on++) {
-                const int n = start_volume_rects(b, step, on, r, 16);
+        CHECK(!start_screen_volume_hit(&L, sh->x + 0.5, sh->y + 1.0));
+        CHECK(!start_screen_volume_hit(&L, h->x - 1.0, h->y + 1.0));
+        CHECK(!start_screen_volume_hit(&L, h->x + 1.0, h->y + h->h + 0.5));
+        CHECK(!start_screen_volume_hit(&L, k[c].w / 2.0, k[c].h / 2.0));
+        CHECK(start_screen_volume_hit(&L, h->x, h->y));
+        for (int level = 0; level <= START_VOLUME_FULL; level += 25) {
+            const int n = start_volume_rects(b, level, r, 16);
 
-                CHECK(n == START_VOLUME_STEPS);
-                for (int i = 0; i < n; i++) {
-                    const StartRectI lit = start_volume_bar(b, i, 1);
-                    const StartRectI stub = start_volume_bar(b, i, 0);
-                    const StartRectI *want = on && i < step ? &lit : &stub;
-
-                    CHECK(r[i].colour == START_COL_SYMBOL);
-                    CHECK(r[i].r.x == want->x && r[i].r.y == want->y && r[i].r.w == want->w &&
-                          r[i].r.h == want->h);
-                    CHECK(inside(r[i].r, *b) && r[i].r.w >= START_VOLUME_BAR_MIN_PX);
-                    CHECK(stub.h >= 1 && stub.h < lit.h);
-                    /* one foot line, a gap to the bar before, rising */
-                    CHECK(lit.y + lit.h == stub.y + stub.h);
-                    if (i > 0) {
-                        const StartRectI prev = start_volume_bar(b, i - 1, 1);
-
-                        CHECK(lit.x > prev.x + prev.w && lit.h >= prev.h &&
-                              lit.y + lit.h == prev.y + prev.h);
-                    }
-                }
+            CHECK(n == (level > 0 ? 5 : 4) && n <= START_VOLUME_RECTS_MAX);
+            for (int i = 0; i < n; i++) {
+                CHECK(r[i].colour == START_COL_SYMBOL && r[i].r.w > 0 && r[i].r.h > 0);
+                CHECK(inside(r[i].r, *b));
+            }
+            /* the outline: the top and bottom edges whole, the sides between */
+            CHECK(r[0].r.x == b->x && r[0].r.y == b->y && r[0].r.w == b->w && r[0].r.h == t);
+            CHECK(r[1].r.x == b->x && r[1].r.y == b->y + b->h - t && r[1].r.w == b->w &&
+                  r[1].r.h == t);
+            CHECK(r[2].r.x == b->x && r[2].r.y == b->y + t && r[2].r.w == t && r[2].r.h == innerH);
+            CHECK(r[3].r.x == b->x + b->w - t && r[3].r.y == b->y + t && r[3].r.w == t &&
+                  r[3].r.h == innerH);
+            if (n == 5) {
+                /* the fill: inside the outline from its left, the level's share */
+                CHECK(r[4].r.x == b->x + t && r[4].r.y == b->y + t && r[4].r.h == innerH);
+                CHECK(r[4].r.w >= 1 && r[4].r.w <= innerW && r[4].r.w >= last);
+                CHECK(abs(r[4].r.w * START_VOLUME_FULL - innerW * level) <= START_VOLUME_FULL);
+                last = r[4].r.w;
+            }
+            if (level == START_VOLUME_FULL) {
+                CHECK(r[4].r.w == innerW);
             }
         }
-        CHECK(start_volume_bar(b, START_VOLUME_STEPS - 1, 1).h > start_volume_bar(b, 0, 1).h);
-        CHECK(start_volume_rects(b, 4, 1, r, 3) == 3);
-        /* a point picks its bar's step; between two bars the nearer */
-        for (int i = 0; i < START_VOLUME_STEPS; i++) {
-            const StartRectI bar = start_volume_bar(b, i, 1);
-            const double y = b->y + b->h / 2.0;
+        /* each tenth its own length, growing */
+        for (int i = 1; i <= START_VOLUME_STEPS; i++) {
+            StartRect a[5], z[5];
 
-            CHECK(start_screen_volume_hit(&L, bar.x + bar.w / 2.0, y) == i + 1);
-            CHECK(start_screen_volume_hit(&L, bar.x + 0.25, y) == i + 1);
-            CHECK(start_screen_volume_step_at(&L, bar.x + bar.w / 2.0) == i + 1);
+            (void)start_volume_rects(b, i * 100, a, 5);
+            if (i > 1) {
+                (void)start_volume_rects(b, (i - 1) * 100, z, 5);
+                CHECK(a[4].r.w > z[4].r.w);
+            }
+        }
+        /* a level outside the range is the nearest end's, a short list cut */
+        CHECK(start_volume_rects(b, -40, r, 16) == 4 && start_volume_rects(b, 5000, r, 16) == 5);
+        CHECK(r[4].r.w == innerW);
+        CHECK(start_volume_rects(b, 500, r, 3) == 3);
+        /* a point picks the nearest tenth */
+        for (int i = 0; i <= START_VOLUME_STEPS; i++) {
+            const double x = b->x + t + (double)i * innerW / START_VOLUME_STEPS;
+            const double halfStep = (double)innerW / START_VOLUME_STEPS / 2.0;
+
+            CHECK(start_screen_volume_tenth_at(&L, x) == i);
             if (i > 0) {
-                const StartRectI prev = start_volume_bar(b, i - 1, 1);
-
-                CHECK(start_screen_volume_step_at(&L, prev.x + prev.w + 0.01) == i);
-                CHECK(start_screen_volume_step_at(&L, bar.x - 0.01) == i + 1);
+                CHECK(start_screen_volume_tenth_at(&L, x - halfStep + 0.01) == i);
+                CHECK(start_screen_volume_tenth_at(&L, x - halfStep - 0.01) == i - 1);
             }
         }
-        CHECK(start_screen_volume_step_at(&L, -5000.0) == 1);
-        CHECK(start_screen_volume_step_at(&L, 50000.0) == START_VOLUME_STEPS);
+        CHECK(start_screen_volume_tenth_at(&L, -5000.0) == 0);
+        CHECK(start_screen_volume_tenth_at(&L, h->x + 0.5) == 0);
+        CHECK(start_screen_volume_tenth_at(&L, 50000.0) == START_VOLUME_STEPS);
     }
-    CHECK(START_VOLUME_STEPS == 8);
+    /* the Master volume's tenths (Options > Audio > Volume) */
+    CHECK(START_VOLUME_STEPS == 10 && START_VOLUME_FULL == 1000);
 
     /* the source and the noted layout */
     start_screen_set_symbol_source(NULL, NULL);
     sym.shown = 7;
     start_screen_symbol(&sym);
-    CHECK(sym.shown == 0 && sym.on == 0 && sym.level == 0.0f && sym.volume == 0);
+    CHECK(sym.shown == 0 && sym.on == 0 && sym.level == 0.0f && sym.hasVolume == 0 &&
+          sym.volume == 0);
     start_screen_set_symbol_source(symbolSource, NULL);
     start_screen_symbol(&sym);
     CHECK(s_sourceCalls == 1 && sym.shown == 1 && sym.on == 1 && sym.level == 0.75f &&
-          sym.volume == 5);
+          sym.hasVolume == 1 && sym.volume == 500);
     start_screen_set_symbol_source(NULL, NULL);
     start_screen_layout(1920, 1080, NULL, &L);
     start_screen_note_layout(&L);

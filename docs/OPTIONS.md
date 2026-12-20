@@ -462,14 +462,13 @@ A change takes effect the next time you start the game.
   When the bar is full, the low gong you hear on the save screen plays
   once, at the end of the start-up screen and at the end of a change of
   graphics. Turning the music off silences the gong too.
-- **Start-up music volume** sets how loud that music and its gong are, in
-  eight steps. It starts at step 4, the volume the music has always had;
-  each step up is a little louder, and step 8 is the music at its full
-  volume. **Master volume** and **Music volume** still apply on top. You can also
-  change it on the start-up screen itself: the small bars beside the
-  speaker show the volume. Press Left or Right on a controller or the
-  keyboard, or tap, click or drag on the bars. Changing the volume while
-  the music is off turns it back on. The game remembers the volume.
+  The slim bar beside the speaker on that screen is the game's volume, the
+  same as **Volume** at the top of this page: there is one volume
+  for everything. Press Left or Right on a controller or the keyboard, or
+  tap, click or drag on the bar, to turn the whole game down or up before
+  it starts. The start-up music and its gong follow it, and **Music
+  volume** too, as the rest of the game's music does. The game remembers
+  it, and Volume here shows the same value.
 
 ## Controls
 

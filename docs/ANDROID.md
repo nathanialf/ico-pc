@@ -90,10 +90,11 @@ first ([where it is](#where-your-files-are)).
    the whole start; it never goes back. Leave the game open until it is
    done. Once your disc has been set up, soft music from the game plays
    while you wait: tap the speaker at the top right to turn it off or on
-   (or press a button on a controller), and tap or drag on the small bars
-   beside it to make it quieter or louder (or press Left or Right). A low
-   gong plays when the bar is full. The game remembers your choices, and
-   **Options > Audio** changes them too.
+   (or press a button on a controller). The slim bar beside it is the
+   game's volume: tap or drag on it to make the whole game quieter or
+   louder (or press Left or Right). A low gong plays when the bar at the
+   bottom is full. The game remembers your choices, and **Options > Audio**
+   changes them too (**Volume** there is that same volume).
    After an update, with Vulkan the game starts this from nothing when the
    update changed the graphics: what was prepared for the old graphics is
    thrown away. With OpenGL ES it prepares only what the update changed and
