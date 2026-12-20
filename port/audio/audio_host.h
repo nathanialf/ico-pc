@@ -112,6 +112,13 @@ void ico_audio_pan_mirror(int16_t *frames, int count, int mirror);
    clamped, and live: the next pushed block uses it. */
 void ico_audio_set_volume(double volume);
 int ico_audio_volume_q8(void);
+/* The volume the player set before the game's sound started (the start-up
+   screen's level bar, port/platform/start_music_wire.c): set as
+   ico_audio_set_volume sets it, and ico_audio_host_init then leaves it in
+   force in place of ICO_AUDIO_VOLUME, which carries the config's value
+   from the program's start.  ico_audio_volume_chosen: whether one was. */
+void ico_audio_choose_volume(double volume);
+int ico_audio_volume_chosen(void);
 /* dst[i] = clamp16(src[i] * q8 / 256), `count` samples (dst may equal src);
    integer math, q8 clamped to 0..256, 256 is a copy. */
 void ico_audio_scale(int16_t *dst, const int16_t *src, int count, int q8);

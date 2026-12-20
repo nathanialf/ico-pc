@@ -77,21 +77,3 @@ void ui__start_music_toggle(void)
 {
     ico_config_set_bool(START_MUSIC_KEY, !ui__start_music_on());
 }
-
-int ui__start_volume(void)
-{
-    return start_music_volume_clamp(
-        ico_config_get_int(START_MUSIC_VOLUME_KEY, START_MUSIC_VOLUME_DEFAULT));
-}
-
-int ui__start_volume_step(int dir)
-{
-    const int now = ui__start_volume();
-    const int next = start_music_volume_clamp((long long)now + (dir < 0 ? -1 : 1));
-
-    if (next == now) {
-        return 0;
-    }
-    ico_config_set_int(START_MUSIC_VOLUME_KEY, next);
-    return 1;
-}

@@ -1001,11 +1001,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   leaving on its layout; the reopen; nothing from the pause menu) and `settings_discs_test.c`'s
   `checkUnusedRows` (each disc's four rows and the link through the real CPU side over a fake
   DATA.DF engine); `settings_test.c`'s
-  `testStartVolumeRow` steps Audio > Start-up music volume (under Music while the game prepares,
-  its note, `4 / 8` with no key and none written, Right and Left a step each stopping at 8 and 1
-  with nothing written there, `[audio] start_music_volume` saved as the number, a file's number
-  read and one outside the steps held to the nearest; no Audio row shows Heal or Ambience or is
-  labelled Start-up sound, and a file's old `start_sound` changes nothing and is kept);
+  `testMasterRow` steps Audio > Volume, the volume the start-up screen's level bar sets
+  too (the page's first row of eight, `100 %` by default, a tenth a step stopping at 0 % and
+  100 % with the output's volume moved at once, `[audio] volume` saved as the number; from
+  fourteen values a file may hold, each way, the row's step is `start_master_step`'s and the row
+  shows it; each tenth written as the level bar writes it is what the row shows; no Audio row
+  shows Heal, Ambience or `n / 8` or is labelled Start-up sound or Start-up music volume, and a
+  file's old `start_music_volume` and `start_sound` change nothing and are kept beside a new
+  volume);
   `testShowFps` steps Display > Frame rate counter (Off by default, Right then Left both switch it, the preset kept, `[video] show_fps` saved as `true`, a file's `true` read; the Display row list is nine rows with the new row after Frame rate, and the pause menu's Display page is eight with Video mode hidden, both in the Options window's slots ([UI.md](UI.md#the-window))); `ui_fps.c` itself is in the window build only and has no test (the number is `fps_counter_test`'s; a hand check: the corner, legible, off by default; on a phone with the touch controls on the top edge between the D-pad and Select);
   `testEffects` steps Motion blur round Off, Original (the default) and Smooth, each step saved as
   `effect_motion_blur` and `effect_motion_blur_mode` with the getters at once, the note under the

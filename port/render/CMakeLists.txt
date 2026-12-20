@@ -649,13 +649,15 @@ target_link_libraries(start_screen_present_test PRIVATE ico_render ico_start_scr
 # start_symbol_draw_test: the start-up screen's speaker symbol as the
 # renderer draws it (port/platform/start_symbol_draw.c over port/ui's
 # ui_prims.c), on the CPU with a stand-in rd_overlay_prims: inside its box,
-# On and Off lighting different parts, the level's grey.  Under 0.1 s
+# On and Off lighting different parts, the level's grey; the level bar
+# beside it, its rectangles the layout's (ico_start_screen).  Under 0.1 s
 add_executable(start_symbol_draw_test ../platform/test/start_symbol_draw_test.c
                ../platform/start_symbol_draw.c ../ui/ui_prims.c)
 target_compile_options(start_symbol_draw_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(start_symbol_draw_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                            "${CMAKE_SOURCE_DIR}/port/rhi" "${CMAKE_SOURCE_DIR}/port/platform"
                            "${CMAKE_SOURCE_DIR}/port/ui")
+target_link_libraries(start_symbol_draw_test PRIVATE ico_start_screen)
 if(NOT WIN32)
     target_link_libraries(start_symbol_draw_test PRIVATE m)
 endif()
