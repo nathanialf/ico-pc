@@ -617,7 +617,8 @@
 #include "rd_fsr1.h"
 #include "rd_fsr3.h"
 #include "rd_upscale_temporal.h"
-#include "vk/rhi_vk.h" /* the validation layer's count (--fsr3's stats) */
+#include "vk/rhi_vk.h"       /* the validation layer's count (--fsr3's stats) */
+#include "rd_replay_files.h" /* the dump's files, the PNG writes, the overlay test */
 #include "rd_internal.h"
 #include "rd_price_env.h"
 #include "rd_upload_late.h"
@@ -1201,128 +1202,6 @@ static void listMesh(const char *name)
     }
 }
 
-static void dumpTextures(const char *dir)
-{
-    char path[1024];
-    for (uint32_t i = 0; g_rd.textures && i < RD_MAX_TEXTURES; i++) {
-        const RdTexRec *t = &g_rd.textures[i];
-        if (!t->live || t->kind != RD_TEXKIND_IMAGE || !t->pixels) {
-            continue;
-        }
-        const uint32_t id = (t->gen << 16) | (i + 1);
-        snprintf(path, sizeof(path), "%s/tex-%u-%ux%u.png", dir, id, t->w, t->h);
-        if (rd__texel_is_coverage(t->format)) {
-            /* coverage as grey (a sheet's too) */
-            uint8_t *grey = malloc((size_t)t->w * t->h * 4);
-            for (size_t k = 0; grey && k < (size_t)t->w * t->h; k++) {
-                grey[k * 4] = grey[k * 4 + 1] = grey[k * 4 + 2] = t->pixels[k];
-                grey[k * 4 + 3] = 0xFF;
-            }
-            if (grey && rd_write_png(path, grey, t->w, t->h, t->w * 4, 0)) {
-                printf("%s\n", path);
-            }
-            free(grey);
-        } else if (rd_write_png(path, t->pixels, t->w, t->h, t->w * 4, 1)) {
-            printf("%s\n", path);
-        }
-        /* the GS levels (gsChain: levels 1.. as RGBA8, each half the one before) */
-        const uint8_t *lv = t->gsLevels > 1 ? t->gsChain : NULL;
-        uint32_t w = t->w, h = t->h;
-        for (uint32_t l = 1; lv && l < t->gsLevels; l++) {
-            w = w > 1 ? w / 2 : 1;
-            h = h > 1 ? h / 2 : 1;
-            snprintf(path, sizeof(path), "%s/tex-%u-%ux%u-gslevel%u.png", dir, id, t->w, t->h, l);
-            if (rd_write_png(path, lv, w, h, w * 4, 1)) {
-                printf("%s\n", path);
-            }
-            lv += (size_t)w * h * 4;
-        }
-    }
-}
-
-static char s_zipTemps[2][1100];
-
-static void removeZipTemp(void)
-{
-    for (int k = 0; k < 2; k++) {
-        if (s_zipTemps[k][0] != '\0') {
-            remove(s_zipTemps[k]);
-        }
-    }
-}
-
-/* a .zip given as a dump: its .rddump goes to a temporary file (the loader
-   takes a path) and *dump names that file; false with a message when it
-   cannot.  nth 0: the zip's first .rddump (the frame); 1: --interp's PREV,
-   the zip's second (F12's and the loss dump's tick before), its first when
-   it holds one only */
-static bool unzipDump(const char **dump, int nth)
-{
-    char *tmp = s_zipTemps[nth];
-    const char *path = *dump;
-    const size_t n = strlen(path);
-
-    if (n < 4 || (strcmp(path + n - 4, ".zip") != 0 && strcmp(path + n - 4, ".ZIP") != 0)) {
-        return true;
-    }
-    size_t size = 0;
-    void *data = nth ? ico_dump_zip_extract_nth(path, 1, &size, NULL, 0) : NULL;
-    if (data == NULL) {
-        data = ico_dump_zip_extract(path, &size, NULL, 0);
-    }
-
-    if (data == NULL) {
-        fprintf(stderr, "%s: no .rddump in this zip\n", path);
-        return false;
-    }
-    const char *dir = getenv("TMPDIR");
-
-    if (dir == NULL) {
-        dir = getenv("TEMP");
-    }
-    if (dir == NULL) {
-        dir = getenv("TMP");
-    }
-    if (dir == NULL) {
-        dir = "/tmp";
-    }
-    /* named by the process: no two live tools share a name.  The name was the
-       low 24 bits of the extracted copy's address, which ASLR leaves 12 random
-       bits of (a page-aligned mmap chunk), so two replays run side by side
-       (ctest -j: rd_fades_fold_ab and rd_crack_late_ab both replay the phone's
-       v4657.zip) could pick one name: the first to exit removed the other's
-       dump before it was read ("rd: load: cannot open", exit 1), or one
-       overwrote the other's with a different frame */
-#ifdef _WIN32
-    const unsigned pid = (unsigned)_getpid();
-#else
-    const unsigned pid = (unsigned)getpid();
-#endif
-    snprintf(tmp, sizeof(s_zipTemps[0]), "%s/rd_replay_%u_%d.rddump", dir, pid, nth);
-    FILE *fp = fopen(tmp, "wb");
-    const bool ok = fp != NULL && fwrite(data, 1, size, fp) == size;
-
-    if (fp != NULL && fclose(fp) != 0) {
-        tmp[0] = '\0';
-        free(data);
-        return false;
-    }
-    free(data);
-    if (!ok) {
-        fprintf(stderr, "%s: cannot write the temporary dump\n", tmp);
-        removeZipTemp();
-        tmp[0] = '\0';
-        return false;
-    }
-    static bool registered;
-    if (!registered) {
-        registered = true;
-        atexit(removeZipTemp);
-    }
-    *dump = tmp;
-    return true;
-}
-
 #define kAspect43 (4.0f / 3.0f)
 
 /* an aspect as the options name it (16:9) or its number */
@@ -1343,93 +1222,6 @@ static const char *aspectName(float a, char buf[16])
     }
     snprintf(buf, 16, "%.3f", (double)a);
     return buf;
-}
-
-/* a named target's picture to path (--target, --pass-dump) */
-static bool writeTarget(int k, const char *path)
-{
-    const size_t cap = (size_t)4096 * 4096 * 4;
-    static uint8_t *px;
-    uint32_t w = 0, h = 0;
-
-    if (!px) {
-        px = malloc(cap);
-    }
-    return px && rd__read_target(rd_target((RdTargetId)k), px, cap, &w, &h) &&
-           rd_write_png(path, px, w, h, w * 4, 1);
-}
-
-/* The presented picture (an ow x oh output) to path as a pw x ph picture.
- * When the output is the whole picture (ow x oh = pw x ph) that is the
- * readback; when --aspect asked for less than the dump holds (a crop) the
- * output is the recorded aspect's box at the requested box's height, and the
- * picture is the centre columns of it that the requested box (want, in the
- * pw x ph picture) covers, on black. */
-static bool writePresent(const char *path, uint32_t ow, uint32_t oh, RhiRect want, uint32_t pw,
-                         uint32_t ph)
-{
-    uint32_t w = 0, h = 0;
-    uint8_t *px = malloc((size_t)ow * oh * 4);
-    bool ok = px && rd_read_presented(px, &w, &h) && w == ow && h == oh;
-
-    if (ok && (ow != pw || oh != ph)) {
-        uint8_t *canvas = calloc((size_t)pw * ph, 4);
-        const uint32_t cx = (ow - (uint32_t)want.w) / 2;
-
-        ok = canvas != NULL && (uint32_t)want.w <= ow && (uint32_t)want.h <= oh;
-        for (uint32_t y = 0; ok && y < (uint32_t)want.h; y++) {
-            memcpy(canvas + (((size_t)want.y + y) * pw + (size_t)want.x) * 4,
-                   px + ((size_t)y * ow + cx) * 4, (size_t)want.w * 4);
-        }
-        for (size_t k = 3; ok && k < (size_t)pw * ph * 4; k += 4) {
-            canvas[k] = 0xFF;
-        }
-        ok = ok && rd_write_png(path, canvas, pw, ph, pw * 4, 1);
-        free(canvas);
-    } else if (ok) {
-        ok = rd_write_png(path, px, w, h, w * 4, 1);
-    }
-    free(px);
-    return ok;
-}
-
-/* --overlay-test: rd_overlay_prims sprites in 12.4 output pixels */
-static void overlaySprite(int32_t x0, int32_t y0, int32_t x1, int32_t y1, const uint8_t c[4])
-{
-    RdScreenVtx v[2];
-    memset(v, 0, sizeof(v));
-    v[0].x = x0 * 16;
-    v[0].y = y0 * 16;
-    v[1].x = x1 * 16;
-    v[1].y = y1 * 16;
-    v[0].q = v[1].q = 1.0f;
-    memcpy(v[0].rgba, c, 4);
-    memcpy(v[1].rgba, c, 4);
-    rd_overlay_prims(RD_PRIM_SPRITES, v, 2, (RdTex){0}, RD_BLEND_LERP_AS);
-}
-
-static void overlayTest(const RdOverlayCtx *ctx, void *user)
-{
-    (void)user;
-    static const uint8_t white[4] = {0xFF, 0xFF, 0xFF, 0x80}, red[4] = {0xFF, 0, 0, 0x80},
-                         half[4] = {0xFF, 0xFF, 0xFF, 0x40};
-    const int32_t x0 = ctx->box.x, y0 = ctx->box.y;
-    const int32_t x1 = x0 + (int32_t)ctx->box.w, y1 = y0 + (int32_t)ctx->box.h;
-    overlaySprite(x0, y0, x1, y0 + 1, white);
-    overlaySprite(x0, y1 - 1, x1, y1, white);
-    overlaySprite(x0, y0, x0 + 1, y1, white);
-    overlaySprite(x1 - 1, y0, x1, y1, white);
-    overlaySprite(x0 + 16, y0 + 16, x0 + 48, y0 + 48, red);
-    overlaySprite(x0 + 64, y0 + 16, x0 + 96, y0 + 48, half);
-    /* a popup as port/ui draws one (a dark panel, two rows of
-     * text through font.c's overlay mode), to see the UI under the filter */
-    static const uint8_t panel[4] = {0x10, 0x10, 0x18, 0x60}, row[4] = {0xFF, 0xFF, 0xFF, 0x80},
-                         dim[4] = {0xA0, 0xA0, 0xA0, 0x80};
-    ui_begin_overlay(ctx);
-    ui_draw_rect(200.0f, 170.0f, 440.0f, 282.0f, panel);
-    ui_draw_text(320.0f, 214.0f, 27.0f, row, "Continue", UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
-    ui_draw_text(320.0f, 254.0f, 27.0f, dim, "Quit Game", UI_ALIGN_CENTER | UI_VALIGN_BASELINE);
-    ui_end_overlay();
 }
 
 /* the replay's frame edits and the interpolation (prepareFrame) */
@@ -2343,7 +2135,7 @@ static int presentsRun(const char *dump, const char *png, RdFrame *pf, RdFrame *
         bool ok = rd__present_blended(rf, k == 0, pw != 0);
         const bool reshown = rd__reshow_count(RD_RESHOW_SHOWN) != shown0;
         if (ok && pw) {
-            ok = writePresent(name, ow, oh, want, pw, ph);
+            ok = rd_replay_write_present(name, ow, oh, want, pw, ph);
             w = pw;
             h = ph;
         } else if (ok) {
@@ -2965,7 +2757,7 @@ int main(int argc, char **argv)
         }
     }
     uint32_t gw = 0, gh = 0;
-    if (!unzipDump(&dump, 0) || (interpPrev && !unzipDump(&interpPrev, 1))) {
+    if (!rd_replay_unzip_dump(&dump, 0) || (interpPrev && !rd_replay_unzip_dump(&interpPrev, 1))) {
         return 1;
     }
     FILE *probe = fopen(dump, "rb");
@@ -3250,7 +3042,7 @@ int main(int argc, char **argv)
         return 1;
     }
     if (overlay) {
-        rd_set_present_overlay(overlayTest, NULL);
+        rd_set_present_overlay(rd_replay_overlay_test, NULL);
     }
     if (velocityOn) {
         rd__velocity_set(true); /* the temporal upscaler's switch (rd_velocity.h) */
@@ -3341,7 +3133,7 @@ int main(int argc, char **argv)
         vuRefDraw(rf, vuRefL[k], vuRefI[k]);
     }
     if (texDir) {
-        dumpTextures(texDir);
+        rd_replay_dump_textures(texDir);
     }
     if (meshName) {
         listMesh(meshName);
@@ -4794,7 +4586,7 @@ int main(int argc, char **argv)
              * Vulkan backend allows 8 a frame (VKR_MAX_CMD_LISTS): a new
              * frame slot per target (the targets keep their contents) */
             rhi_wait_frame();
-            if (writeTarget(k, name)) {
+            if (rd_replay_write_target(k, name)) {
                 written++;
             } else {
                 fprintf(stderr, "%s: readback or PNG write failed\n", kNames[k]);
@@ -4839,7 +4631,7 @@ int main(int argc, char **argv)
                 }
             }
             if (overlay) {
-                rd_set_present_overlay(overlayTest, NULL);
+                rd_set_present_overlay(rd_replay_overlay_test, NULL);
             }
             rf = prepareFrame(dump, &pf, &f);
             if (!rf) {
@@ -4848,7 +4640,7 @@ int main(int argc, char **argv)
             char name[1024];
             snprintf(name, sizeof(name), "%s/PRESENT.png", passDir);
             if (!rd__replay_frame(rf, (int)rf->keep, true) ||
-                !writePresent(name, ow, oh, want, pw, ph)) {
+                !rd_replay_write_present(name, ow, oh, want, pw, ph)) {
                 fprintf(stderr, "PRESENT: readback or PNG write failed\n");
                 rc = 1;
             }
@@ -4859,7 +4651,7 @@ int main(int argc, char **argv)
         uint8_t *px = malloc(cap);
         bool ok = false;
         if (pw) {
-            ok = writePresent(png, ow, oh, want, pw, ph);
+            ok = rd_replay_write_present(png, ow, oh, want, pw, ph);
             w = pw;
             h = ph;
         } else if (px) {

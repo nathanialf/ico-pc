@@ -995,7 +995,7 @@ const char *const
                 [UI_STR_START_BACK] = "Premi Indietro per interrompere",
                 [UI_STR_OPT_START_MUSIC] = ("Musica durante la preparazione del gioco"),
                 [UI_STR_START_MUSIC_NOTE] =
-                    ("Musica tenue mentre il gioco si prepara. Tocca l’altoparlante in alto a destra o premi un tasto o M per spegnerla o riaccenderla."),
+                    ("Musica tenue mentre il gioco si prepara. Tocca l’altoparlante in alto a destra o premi M o un tasto diverso da Sinistra e Destra per spegnerla o riaccenderla."),
                 [UI_STR_OPT_START_VOLUME] = ("Volume della musica di avvio"),
                 [UI_STR_START_VOLUME_NOTE] =
                     ("Il volume di quella musica e del gong finale. Anche lì: Sinistra e Destra, o le barre vicino all’altoparlante."),

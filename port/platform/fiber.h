@@ -139,6 +139,10 @@ int ico_fiber_slot_stack(int slot, uintptr_t *lo, uintptr_t *hi);
    count; 0 elsewhere and on the host.  For the guard-page note (issue
    251), which names the call that reached into another stack. */
 int ico_fiber_walk(const void *context, uintptr_t *pcs, int max);
+/* The same walk on any stack [lo, hi) (an OS thread's, from its thread
+   block's StackLimit and StackBase): the frames' count, 0 off Windows
+   x86-64 and when the context's stack pointer is not in the range. */
+int ico_stack_walk(const void *context, uintptr_t lo, uintptr_t hi, uintptr_t *pcs, int max);
 /* Windows x86-64: 1 when a fault on the running fiber (context: the
  * fault's CONTEXT) will reach no handler of the system's.  A thread's
  * unhandled filter is called from the thread's first frame (the system's

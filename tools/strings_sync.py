@@ -77,11 +77,14 @@ def c_literals(s):
     return "".join(out)
 
 
-def english():
-    """id -> the English words as written in the C source (escapes kept)."""
-    text = (UI / "strings_en.c").read_text(encoding="utf-8")
+def english(text=None):
+    """id -> the English words as written in the C source (escapes kept).  A row's
+    literals may stand in parentheses (`[UI_STR_X] =\n        ("words"),`, the form
+    strings_en.c gives a long row): read as the bare form."""
+    if text is None:
+        text = (UI / "strings_en.c").read_text(encoding="utf-8")
     words = {}
-    for m in re.finditer(r"\[(UI_STR_\w+)\]\s*=\s*((?:\s*\"(?:[^\"\\]|\\.)*\")+)", text):
+    for m in re.finditer(r"\[(UI_STR_\w+)\]\s*=\s*\(?((?:\s*\"(?:[^\"\\]|\\.)*\")+)", text):
         words[m.group(1)] = c_literals(m.group(2))
     return words
 
@@ -157,6 +160,12 @@ def self_test():
     got = [(k, n, i) for (k, n, i, _q) in stale_quotes(None, en, table)]
     if got != [(2, 1, "UI_STR_B"), (3, 2, "UI_STR_C")]:
         bad.append(f"stale quotes: {got}")
+    src = ('    [UI_STR_A] = "Plain",\n    [UI_STR_B] =\n        ("In parentheses, "\n'
+           '         "two literals"),\n    [UI_STR_C] = ("Short in parentheses"),\n')
+    words = english(src)
+    if words != {"UI_STR_A": "Plain", "UI_STR_B": "In parentheses, two literals",
+                 "UI_STR_C": "Short in parentheses"}:
+        bad.append(f"english parse: {words}")
     for b in bad:
         print(f"strings_sync self-test: {b}", file=sys.stderr)
     print("strings_sync self-test: " + ("FAILED" if bad else "ok"))

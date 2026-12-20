@@ -1194,6 +1194,13 @@ int ico_diag_fatal_started(void);
    faults); main_host.c calls it. */
 void ico_diag_arm_vectored(void);
 #endif
+/* Windows: registers the last vectored handler again, so it is behind the
+   handlers libraries have added since (the graphics driver's and SDL's
+   load with the window and the renderer, after ico_diag_arm_vectored);
+   one line with when.  main_host.c calls it once the renderer is open,
+   window_switch.c after each switch.  Nothing before ico_diag_arm_vectored
+   and elsewhere. */
+void ico_diag_last_handler_again(const char *when);
 
 /* --- The game's hooks (calls in ico2/) ----------------------------------- */
 

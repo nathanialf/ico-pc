@@ -314,7 +314,7 @@ typedef enum RhiShaderStage {
 /* Shaders are precompiled at build time by DXC from one HLSL source to
  * SPIR-V (Vulkan) and DXIL (D3D12), translated to GLSL (OpenGL) from the
  * SPIR-V, and embedded as byte arrays; the backend receives whichever blob
- * it understands (port/render/rd_replay.c rd__make_shader picks it by
+ * it understands (port/render/rd_gpu_init.c rd__make_shader picks it by
  * rhi_backend).  The Direct3D 11 backend compiles the HLSL itself at run
  * time (shader model 5.0 has no build-time compiler on the build hosts):
  * it receives the source file's name, the entry, the macros and the table
@@ -1220,7 +1220,7 @@ typedef void (*RhiCreateHook)(int kind, const char *name, uint64_t bytes);
 void rhi_set_create_hook(RhiCreateHook fn);
 
 /* The device's start-up shader set, as the renderer is about to make it
- * (port/render/rd_replay.c rd__gpu_init, rd_shader_plan.c): count more
+ * (port/render/rd_gpu_init.c rd__gpu_init, rd_shader_plan.c): count more
  * shaders of the set to come; rhi_init starts the device with none.  The
  * dispatcher numbers each rhi_create_shader against it (RhiShaderDesc.
  * planIndex, planTotal; the size grows with a later count, and never

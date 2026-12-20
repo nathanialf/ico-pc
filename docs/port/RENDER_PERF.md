@@ -694,7 +694,7 @@ compression on a mutable-format image, so a frame-sized target takes it only whe
 says), the snapshot as its target (`port/render/rd_replay.c` (`snapEnsure`)). A staticBlur sprite
 whose every texture has the view draws through `fx_sprite_u_ps` (`ICO_UINT_SRC=1`: `Texture2D<uint4>`
 loads), the same bytes (`port/render/rd_replay.c` (`doBlurSpriteDraw`, `blurUintGroup`);
-`port/render/rd_pipeline.c` (`rd__blur_key`, whose six enumerated keys get their twins while a
+`port/render/rd_pipeline_reach.c` (`rd__blur_key`, whose six enumerated keys get their twins while a
 target can have the view)). The start line `rd: UINT view: work targets on|off, scene targets
 on|off (the profile); the device's view and fx_sprite_u_ps present|absent` says what is in force,
 `--stats` counts the sprites (`... staticBlur sprites through the UINT views`), and `rd_blur`'s

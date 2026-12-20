@@ -219,7 +219,12 @@ end. With it on and the window's render thread running, `rd_video_field` copies 
 pictures, collects the overlay's layers on the game thread (`rd__overlay_hand_over_film`, as a
 game frame's hand-over collects them) and posts the present without waiting
 (`rd__render_post`); a field that comes while the one before is still being drawn is left out
-(return 1), as a game frame is left out while the render thread is busy. The steps then cost the
+(return 1), as a game frame is left out while the render thread is busy. The busy flag is
+cleared on the render thread as the job's last step there, after the job's end has dropped a
+hand-over the present did not take and read the post's record (`port/render/rd_thread.c`
+(`runTramp`), as a picture's flag is): cleared by the job itself, the game thread could hand the
+next field's layers over before that drop, and that field's overlay would then be called from the
+render thread (`rd_video_test`, order). The steps then cost the
 decode alone, the vsyncs keep real time and the sound is not held back. A field that is drawn is
 drawn by the same code from the same bytes (`rd_video_test`, late), and the movie's length in
 vsyncs is untouched. A device that keeps up never has sixteen such fields running and waits for

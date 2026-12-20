@@ -233,6 +233,7 @@ add_library(ico_render STATIC
     rd_perf_gap.c # the GPU's time between timed replays (pure)
     rd_pixel_plan.c # the VU pixel side at a fractional scale
     rd_pipeline.c
+    rd_pipeline_reach.c # the screen passes' reachable pipeline keys (moved out of rd_pipeline.c)
     rd_png.c
     rd_post.c
     rd_present.c
@@ -240,6 +241,7 @@ add_library(ico_render STATIC
     rd_present_info.c # rd_last_present_info's record: what the last present drew
     rd_icon_hold.c # the title's last picture held on screen while the icon capture's frames are drawn
     rd_replay.c
+    rd_gpu_init.c # the device start and end (moved from rd_replay.c for the file cap)
     rd_readback.c # the readbacks (moved from rd_replay.c for the file cap)
     rd_live_pic.c # the live picture check's picture: DISPLAY read at its slot's recycle, armed alone
     rd_why_fake.c # the why steps' planted faults (the tests' ICO_RD_WHY_FAKE) and upload note
@@ -344,7 +346,7 @@ add_executable(rd_replay_tool tools/rd_replay_tool.c tools/rd_replay_region.c
                               tools/rd_replay_crack.c tools/rd_replay_folddesign.c tools/rd_replay_sheettri.c
                               tools/rd_replay_l0fill.c tools/rd_replay_l0acct.c tools/rd_replay_holdtick.c
                               tools/rd_replay_traffic.c
-                              tools/rd_replay_layers.c
+                              tools/rd_replay_layers.c tools/rd_replay_files.c
                               ../platform/dump_zip.c)
 target_compile_options(rd_replay_tool PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_replay_tool PRIVATE ../platform)

@@ -54,7 +54,7 @@ is added. On Android the handler
 then puts the system's handlers back so the system still writes its tombstone
 (`port/platform/diag_host.c` (`restore_handlers`)).
 
-On Windows, three exception codes are messages to a debugger and never crashes: 0x406D1388 (the thread-naming exception, which SDL raises for every thread it makes and some drivers raise too) and the two OutputDebugString codes 0x40010006 and 0x4001000A. Both handlers return `EXCEPTION_CONTINUE_EXECUTION` for them (the raise returns to its caller, as SDL's own temporary handler does) and log `diag: thread-name exception from <module> ignored (thread <id>)` once per raising module, at most eight modules, the module being the first stack frame outside kernelbase.dll and ntdll.dll; the unhandled filter's line ends `(reached the unhandled filter)` (`port/platform/diag_host.c` (`ico_diag_benign_exception`, `benign_note`); issue 142, where the filter reported 0x406D1388 as a crash and the report's wait ended the run a minute later).
+On Windows, three exception codes are messages to a debugger and never crashes: 0x406D1388 (the thread-naming exception, which SDL raises for every thread it makes and some drivers raise too) and the two OutputDebugString codes 0x40010006 and 0x4001000A. Both handlers return `EXCEPTION_CONTINUE_EXECUTION` for them (the raise returns to its caller, as SDL's own temporary handler does) and log `diag: thread-name exception from <module> ignored (thread <id>)` once per raising module, at most eight modules, the module being the first stack frame outside kernelbase.dll and ntdll.dll; the unhandled filter's line ends `(reached the unhandled filter)` (`port/platform/diag_host.c` (`ico_diag_benign_exception`), `port/platform/diag_os.c` (`diag_benign_note`); issue 142, where the filter reported 0x406D1388 as a crash and the report's wait ended the run a minute later).
 
 On Windows a run can end with the fault's own code (0xC0000005) and no `CRASH:` line: the code
 is the process's exit code only when no handler of ours ended it (every report ends with exit
@@ -87,7 +87,8 @@ ways are covered:
   every poll (250 ms) and writes `diag: the crash report's handler had been replaced by
   <library>+0x<offset>; put back` (at most four lines). A debugger sees a crash before the filter,
   which then never runs: `ico_pc: diagnostics: a debugger is attached to the game` at the start
-  says so (`port/platform/diag_host.c` (`foreign_note`, `filter_keep`, `ico_diag_arm_vectored`)).
+  says so (`port/platform/diag_os.c` (`diag_foreign_note`), `port/platform/diag_host.c`
+  (`filter_keep`, `ico_diag_arm_vectored`)).
 
 The guard pages made a fifth way, and issue 251's end code (0x80000001,
 `STATUS_GUARD_PAGE_VIOLATION`, after 24 s from a launcher, with no `CRASH:` line). A guard page
@@ -102,23 +103,42 @@ the run ended with that code and no word. Two rules cover it now:
   excepted): not an overflow. The system has taken the guard off before the handler runs, so the
   vectored handler writes, once per slot and at most eight, `diag: game thread #<n> <name>'s
   stack guard page touched (<reading|writing> address 0x<address>) by code at <module>+0x<offset>
-  on game thread #<m> <name> (OS thread <id>): not that stack's own overflow; the access goes on
+  on <who>: not that stack's own overflow; the access goes on
   as on an ordinary stack page and thread #<n>'s stack has no overflow alarm until it ends (issue 251)` and
   returns `EXCEPTION_CONTINUE_EXECUTION`: the access completes as it did when the page was an
   ordinary stack page. The line names the code that reached into the other stack,
-  and gives the address as the page's owner's stack bottom + 0x<offset>; a second line, `diag:   the
-  touching code's stack pointer 0x<sp>; the thread's stack words (TEB): base, limit, deallocation;
-  its frames, newest first: <module>+0x<offset> ...`, gives where the toucher's own stack was, what
-  the system's thread block said it was (minicoro's switch sets those three words), and the calls
-  that led to the touch (`ico_fiber_walk`, the same walk as `ico_fiber_fault_unhandled`). A
-  debugger run on the issue (Vulkan and Direct3D 12) saw the touch from `msvcrt.dll` and
-  from `D3D12.dll` at another slot's guard page; this line is what tells the call apart in a
-  player's log;
-- the last vectored handler (`last_vectored_handler`, added with first = 0, so it runs after every
-  other library's vectored handler and before the frames' own): on a game thread's fiber, an
+  and gives the address as the page's owner's stack bottom + 0x<offset>. `<who>` is the toucher:
+  `game thread #<m> <name> (OS thread <id>)` on a fiber, `the host between game threads (OS
+  thread <id>, the main thread)` on the main thread off a fiber, and `OS thread <id> (not a game
+  thread)` on a thread of its own (the render and submit threads, a library's). A second line,
+  `diag:   the touching code's stack pointer 0x<sp>; the thread's stack words (TEB): base, limit,
+  deallocation; its frames, newest first: <module>+0x<offset> ...`, gives where the toucher's own
+  stack was, what the system's thread block said it was (minicoro's switch sets those three
+  words), and the calls that led to the touch: on a fiber `ico_fiber_walk` walks the fiber's
+  stack (the same walk as `ico_fiber_fault_unhandled`), off one `ico_stack_walk` walks within the
+  thread block's limit and base; `(none: the stack pointer is outside those stack words)` when
+  neither holds the stack pointer. A debugger run on the issue (Vulkan and Direct3D 12) saw the
+  touch from `msvcrt.dll` and from `D3D12.dll` at another slot's guard page; this line is what
+  tells the call apart in a player's log (`port/platform/diag_os.c` (`diag_guard_touch_note`)).
+  The guard is not put back after a touch that is let through: the system takes it off as it
+  raises the exception, and the slot's page is armed again only when the slot's next thread
+  starts or a state is loaded (`port/platform/fiber.c` (`guard_arm`)). Until then an
+  overflow of that one thread's stack meets no guard page and runs into the no-access page
+  under it, which is the end with no line that every thread had before the guard pages; the log line's
+  "no overflow alarm until it ends" says which thread;
+- the last vectored handler (`last_vectored_handler`, added with first = 0): the system calls
+  such handlers in the order they were added, so it runs after the vectored handlers registered
+  before it and before the frames' own. It is first added before the window opens
+  (`ico_diag_arm_vectored`), and SDL's video, the graphics driver and overlays load after that,
+  so `ico_diag_last_handler_again` registers it again (the new one in, then the old one out)
+  once the renderer is open and after each Graphics API switch, with one line each time:
+  `ico_pc: diagnostics: the last exception handler is behind the handlers added so far (<when>)`.
+  A handler a library adds after the newest such line still runs after ours; a code that handler
+  would have taken is then reported as a crash, so a `CRASH:` line for a code other than the
+  usual faults, later than that line, is read with this in mind. On a game thread's fiber, an
   exception of any code (the benign three excepted) that no frame there handles
   (`ico_fiber_fault_unhandled`) is reported as a crash (`CRASH: <name> (0x<code>) ...`). A code
-  another library's vectored handler takes, or a frame on the fiber handles, never reaches it; on
+  an earlier vectored handler takes, or a frame on the fiber handles, never reaches it; on
   an OS thread of its own the unhandled filter reports it as before.
 
 What no handler in the process can see: a fast fail (`__fastfail`, the stack cookie's 0xC0000409,

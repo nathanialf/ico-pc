@@ -314,7 +314,11 @@ void rd__room_ahead_take(void);
 void rd__thread_room_hook(bool (*fn)(void));
 /* The tests' seam (rd_tex_test): fn(at) on the render thread inside a
  * picture's open hand-over as it enters phase `at` (RdReadPhase), and with
- * at = RD_READ_PHASES in the slot ahead before its wait; NULL: none */
+ * at = RD_READ_PHASES in the slot ahead before its wait; with at =
+ * RD_THREAD_HOOK_POST_END (rd_video_test) at the end of a job posted with
+ * a busy flag (rd__render_post), everything of the job done but the
+ * flag's clear; NULL: none */
+#define RD_THREAD_HOOK_POST_END (RD_READ_PHASES + 1)
 void rd__thread_test_hook(void (*fn)(int at));
 /* The submit thread's time of a picture (its submit and present), for the
  * block, on the thread that took it (rd_submit_thread.c) */
@@ -345,8 +349,14 @@ bool rd__render_call(void (*fn)(void *arg), void *arg);
  * for (a movie's late field, rd_video.c: the caller keeps fn's data alive
  * and unchanged until fn has run, one such call at a time); false when not
  * taken (no host, on the render thread, the host refused): nothing was
- * posted.  Under [dev] render_thread = sync the host waits for it. */
-bool rd__render_post(void (*fn)(void *arg), void *arg);
+ * posted.  Under [dev] render_thread = sync the host waits for it.
+ * busy (the caller's flag, set before the call, or NULL) is cleared on the
+ * render thread as the job's very last step there, after fn has returned
+ * and after the job's end has dropped an overlay hand-over fn did not
+ * take and read the call's record: a caller that posts again as soon as
+ * busy reads 0 never has its next hand-over dropped or its record read by
+ * the job before.  fn itself must not clear it. */
+bool rd__render_post(void (*fn)(void *arg), void *arg, int *busy);
 /* the replay posted as a picture: waited for unless the caller is the game
  * thread's present (rd__replay_frame_async: rd_present, rd_reshow.c) */
 bool rd__replay_frame_here(const RdFrame *f, int keep, bool present);

@@ -1044,13 +1044,14 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     /* "Complete the game in 2h or less (in-game time)" */
     [UI_STR_ACH_MASTER_OF_THE_CASTLE_DESC] = NULL,
     /* ---- new since v0.12.2: English until translated ---- */
-    [UI_STR_REMAP_SHORTCUTS] = NULL,   /* "" */
-    [UI_STR_REMAP_STATE_SAVE] = NULL,  /* "" */
-    [UI_STR_REMAP_STATE_LOAD] = NULL,  /* "" */
-    [UI_STR_REMAP_STATES_PAGE] = NULL, /* "" */
-    [UI_STR_REMAP_ACH_PAGE] = NULL,    /* "" */
+    [UI_STR_REMAP_SHORTCUTS] = NULL,   /* "Shortcuts" */
+    [UI_STR_REMAP_STATE_SAVE] = NULL,  /* "Save state" */
+    [UI_STR_REMAP_STATE_LOAD] = NULL,  /* "Load state" */
+    [UI_STR_REMAP_STATES_PAGE] = NULL, /* "Save states page" */
+    [UI_STR_REMAP_ACH_PAGE] = NULL,    /* "Achievements page" */
     /* ---- new since v0.12.2: English until translated ---- */
-    [UI_STR_GRAPHICS_RESTART_REFUSED] = NULL, /* "" */
+    /* "Changing the renderer restarts the game, and this moment cannot be saved. Change it from the title screen." */
+    [UI_STR_GRAPHICS_RESTART_REFUSED] = NULL,
     /* ---- new since v0.12.4: English until translated ---- */
     [UI_STR_ISO_COPYING] = NULL,      /* "Copying the disc image" */
     [UI_STR_ISO_COPYING_LONG] = NULL, /* "This takes a few minutes" */
@@ -1059,8 +1060,9 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_START_CHECKING] = NULL,   /* "Checking the disc image" */
     [UI_STR_START_PREPARING] = NULL,  /* "Preparing the game" */
     [UI_STR_START_BACK] = NULL,       /* "Press Back to stop" */
-    [UI_STR_OPT_START_MUSIC] = NULL,  /* "" */
-    [UI_STR_START_MUSIC_NOTE] = NULL, /* "" */
+    [UI_STR_OPT_START_MUSIC] = NULL,  /* "Music while the game prepares" */
+    /* "Soft music while the game gets ready. Tap or click the speaker at the top right, or press M or any button except Left and Right, to turn it off or on." */
+    [UI_STR_START_MUSIC_NOTE] = NULL,
     /* ---- new since v0.12.6: English until translated ---- */
     [UI_STR_VAL_GRAPHICS_SOFTWARE] = NULL, /* "processor" */
     [UI_STR_SOFT_TITLE] = NULL,            /* "The graphics chip is not in use" */
@@ -1078,6 +1080,7 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_API_SOFT_NOTE] = NULL,
     [UI_STR_PAD_TOUCHPAD] = NULL, /* "Touchpad" */
     /* ---- new since v0.12.6: English until translated ---- */
-    [UI_STR_OPT_START_VOLUME] = NULL,  /* "" */
-    [UI_STR_START_VOLUME_NOTE] = NULL, /* "" */
+    [UI_STR_OPT_START_VOLUME] = NULL, /* "Start-up music volume" */
+    /* "How loud that music and its closing gong are. There too: Left and Right, or the speaker's bars." */
+    [UI_STR_START_VOLUME_NOTE] = NULL,
 };

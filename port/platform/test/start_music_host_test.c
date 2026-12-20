@@ -897,6 +897,8 @@ static void reset_all(void)
     s_out.clears = s_out.lastN = s_out.lastFirst = s_out.lastLast = 0;
     s_out.flushed = s_out.flushes = 0;
     SDL_UnlockMutex(s_out.m);
+    /* the worker is gone with the reset: the cases count mounts from 0 */
+    s_mounts = s_unmounts = 0;
     s_srcFailAt = 0;
     s_srcReadFails = 0;
     s_disc = 0;

@@ -51,7 +51,7 @@ size per 512 columns of the frame (`port/render/rd_core.c` (`namedTargetDesc`)):
 | WORK3_HELD | (none: the host's) | W / 2 x 128, WORK3's |
 | WORK2_PAD | 256 x 64 | W / 2 x 64 |
 | SHADOW2 | 64 x 64 | W / 8 x 64 |
-| WORK2, AURA_WORK, DATE_SNAPSHOT | the frame | W x H, the scene's scale (WORK2 the GS size with its own depth on the PowerVR class above 1x: the resolve of a 4-sample colour and depth, transient, that live in the lamps' pass only, [RENDER_POST.md](RENDER_POST.md#the-lamps-glow-for-less)) |
+| WORK2, AURA_WORK, DATE_SNAPSHOT | the frame | W x H, the scene's scale (WORK2 the GS size with its own depth on the PowerVR class above 1x: the resolve of a 4-sample colour and depth, transient, that live in the lamps' pass only, [RENDER_LAMPS.md](RENDER_LAMPS.md#the-lamps-glow-for-less)) |
 
 At 848 the W / 2 buffers are 424 wide and the W / 4 ones 212. A sprite into a buffer B GS pixels
 wide covers pixel x when `x0 <= o + 16 x < x1` with `o = 16 (2048 - B / 2)` (12.4 units), and
@@ -151,7 +151,7 @@ each WORK1 texel pass 2 weighs from WORK0 as pass 1 writes it ([RENDER.md](RENDE
 "The blur pair fold"; `port/render/rd_replay_tiler.c` (`rd__replay_blur_fold`, `blurFoldFirst`,
 `blurFoldOk`), `port/shaders/fx_sprite.hlsl` (`fx_blur2_ps`); two pairs a pass where the next
 pair folds too, `fx_blur4_ps`, under the lamps' `RD_LAMPS_FOLD4`:
-[RENDER_POST.md](RENDER_POST.md#the-lamps-glow-for-less)). On a frame wider than 512 GS
+[RENDER_LAMPS.md](RENDER_LAMPS.md#the-lamps-glow-for-less)). On a frame wider than 512 GS
 pixels pass 1's rect starts `d` sixteenths right of WORK1's pixel 0, so it covers from column
 `cx0 = ceil(d / 16)` (1 at 16:9), while pass 2's first pixel weighs column 0 (13/16 at 16:9): a
 fold that took only taps inside pass 1's coverage would fold no pair there.
@@ -332,7 +332,7 @@ texture or renderer holds none. The alphas differ from the chain's only where WO
 
 Under the lamps plan the pass that draws the lamps into WORK2 loads, clears and stores only the
 tiles of the lamps' screen boxes and of the region the last lamps frame lit
-([RENDER_POST.md](RENDER_POST.md#the-lamps-glow-for-less), `port/render/rd_lamps.c`). What it
+([RENDER_LAMPS.md](RENDER_LAMPS.md#the-lamps-glow-for-less), `port/render/rd_lamps.c`). What it
 keeps across frames: WORK2's texture (id and size) and the texel rect a confirmed lamps pass may
 have lit; every other texel of WORK2 holds (0, 0, 0, 0), the fill's colour, stored by that pass.
 The rect is forgotten (the next lamps pass whole) at `rd_init`, at a new WORK2 texture or one
@@ -2508,7 +2508,7 @@ ROWBOX's 1440 rows, each texel 16 loads of its WORK2 row: on that phone the pass
 channel 0) in place of DONT_CARE and draws its one triangle under a scissor over the lamps' rows
 alone. The rows come from `rd_lamps.c` (`rd__lamps_lit_rows`): the union of the lamps' and the sun's
 fans' boxes the lamps' pass area already relies on ([The lamps' glow for
-less](RENDER_POST.md#the-lamps-glow-for-less)), clipped to WORK2, given in a LAMPS picture whose scan
+less](RENDER_LAMPS.md#the-lamps-glow-for-less)), clipped to WORK2, given in a LAMPS picture whose scan
 knew every box, saw nothing else written into WORK2 and found the fill before the reduction, with
 WORK2 at its full size and no pass window, and whose passes on WORK2 from the fill to the reduction
 began with the fill's CLEAR to (0, 0, 0, 0), then loaded. Why the bytes are the same: a ROWBOX texel

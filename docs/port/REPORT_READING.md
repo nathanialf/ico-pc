@@ -134,7 +134,7 @@ read from this input (...)` while the others still run.
    ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-live-picture-check)): each picture kept in
    play with what was in flight, each one's verdict against its quiet redraw, a difference's why,
    and the check's end with the stages it checked and those seen with none; and the flicker
-   watch's lines ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)): its start,
+   watch's lines ([ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md#the-flicker-watch)): its start,
    each event (its frame and stage, the tiles' box, the jump's size and length, where the jump and
    the return fall against the ticks, what became of its picture), each stage visit's events
    line, the 10 s counts summed over the log (pictures watched and not, jumps armed and past the
