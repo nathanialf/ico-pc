@@ -1234,7 +1234,15 @@ static bool SDLCALL lifecycle_watch(void *userdata, SDL_Event *event)
 }
 
 /* the start-up screen's state (PipeScreen, window_loss.h) and callback (below,
-   with the progress view) */
+   with the progress view).  Both keep the names and the linkage v0.12.6 gave
+   them: its code took pipeline_progress's address, so a save state of that
+   release may hold its start and the load finds the function again by this
+   name (port/state_legacy/README.md, "Function pointers"), and
+   progress_present_notes names its own static.  window_loss.c reaches them
+   through the forwards at this file's end. */
+static int pipeline_progress(void *ctx, uint32_t done, uint32_t total);
+static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
+                                  const char *note0, const char *note1);
 
 /* the screen's title: the start's, or Apply's switch (ico_window_reopen) */
 static const char *s_pipeTitle = "Starting ICO";
@@ -1267,7 +1275,7 @@ static struct {
 
 static void selftests_draw(void)
 {
-    (void)window_progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
+    (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
     s_selftests.pending = 0;
     s_selftests.drawn = 1;
 }
@@ -1298,7 +1306,7 @@ static void start_pulse(const char *next)
        named after the step that ran in it, not the one about to run */
     if (!inside && window_start_shown_screen() && window_start_due()) {
         inside = 1;
-        (void)window_progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
+        (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
         if (s_selftests.pending) {
             s_selftests.pending = 0;
             s_selftests.drawn = 1;
@@ -2650,7 +2658,7 @@ open_window:
         /* the set's weight on the screen: a cold driver cache's own time */
         window_start_set_cold(START_SEG_PIPELINES, !rhi_pipeline_cache_loaded());
         start_pulse("the pipeline set");
-        rd_set_pipeline_progress(window_pipeline_progress, &screen);
+        rd_set_pipeline_progress(pipeline_progress, &screen);
         ico_render_thread_pipeline_set(true); /* its workers' cores (render_thread.h) */
         const uint32_t setMade = rd_precreate_pipelines();
         ico_render_thread_pipeline_set(false);
@@ -3035,7 +3043,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         static PipeScreen screen;
 
         ico_diag_step("window: switch to %s: the pipeline set", backend);
-        rd_set_pipeline_progress(window_pipeline_progress, &screen);
+        rd_set_pipeline_progress(pipeline_progress, &screen);
         ico_render_thread_pipeline_set(true); /* its workers' cores (render_thread.h) */
         const uint32_t setMade = rd_precreate_pipelines();
         ico_render_thread_pipeline_set(false);
@@ -3781,7 +3789,7 @@ static void progress_event(const SDL_Event *e, int *cancel, int *closing)
    none).  The look is window_start.h's: in the start, the letters or
    "ICO", the bar, and the phase and notes as lines under the centre (no
    title); a change's title, bar and lines otherwise. */
-int window_progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
+static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
                                   const char *note0, const char *note1)
 {
     static int s_cancelLogged;
@@ -3874,7 +3882,7 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
     if (!s_open) {
         return 0;
     }
-    stop = window_progress_present_notes(title, phase, pct, 1, note0, note1);
+    stop = progress_present_notes(title, phase, pct, 1, note0, note1);
     /* a quit or close from an earlier screen that could not stop (the
        start-up graphics screen) stops this one too */
     return stop || s_quitLatched;
@@ -3892,7 +3900,7 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
    count or time in words.  Returns 1 when the game is closing (a quit or
    close request came in): the renderer stops the set after the batch in
    flight. */
-int window_pipeline_progress(void *ctx, uint32_t done, uint32_t total)
+static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 {
     PipeScreen *p = ctx;
     const uint64_t now = SDL_GetTicksNS();
@@ -3916,7 +3924,7 @@ int window_pipeline_progress(void *ctx, uint32_t done, uint32_t total)
     }
     p->drawn = 1;
     /* 1 from a screen that cannot stop: the device was lost */
-    stop = window_progress_present_notes(
+    stop = progress_present_notes(
         s_pipeTitle, NULL, total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0, NULL, NULL);
     /* the present itself took time: the next draw is measured from its end */
     p->lastNs = SDL_GetTicksNS();
@@ -3941,7 +3949,7 @@ static int display_progress(void *ctx, uint32_t done, uint32_t total)
         window_start_change_open("Changing the display", 1u << START_SEG_PIPELINES);
     }
     s_pipeTitle = "Changing the display";
-    stop = window_pipeline_progress(ctx, done, total);
+    stop = pipeline_progress(ctx, done, total);
     s_pipeTitle = was;
     if (total > 0 && done >= total) {
         window_start_change_close();
@@ -5635,4 +5643,18 @@ static void checks_end(void)
         s_checks.on = 0;
         window_start_end_segment(START_SEG_CHECKS);
     }
+}
+
+/* window_loss.c's way to the start-up screen's two functions above (the loss
+   bisect shows the same screen): forwards, so that the functions themselves
+   stay this file's statics under their v0.12.6 names */
+int window_pipeline_progress(void *ctx, uint32_t done, uint32_t total)
+{
+    return pipeline_progress(ctx, done, total);
+}
+
+int window_progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
+                                  const char *note0, const char *note1)
+{
+    return progress_present_notes(title, phase, pct, allowCancel, note0, note1);
 }
