@@ -143,12 +143,16 @@ found and what to do, and **Options > Graphics > Graphics API** shows
   for every Chromebook.
 - **Linux is not letting the game use the graphics chip.** ChromeOS makes
   your Linux user without the graphics chip's group. The game never
-  changes that itself. Its box shows one line for you to type in the
-  Terminal, most often:
+  changes that itself: it never asks for administrator rights and never
+  runs `sudo`. Its box shows one line for you to type in the Terminal
+  yourself, most often:
 
   ```
   sudo usermod -aG render $USER
   ```
+
+  The line starts with `sudo` because it changes your Linux user, which
+  only an administrator may do. ChromeOS's Linux asks no password for it.
 
   Then **right-click the Terminal icon** on the shelf and choose **Shut
   down Linux**. Closing the Terminal window is not enough: Linux only
@@ -214,7 +218,7 @@ does not open. Other Linux computers keep X11 first. If a start ever
 closes by itself before the game's picture shows, the next start tries
 both ways in a short test of its own and opens the game with the one
 that works; after two such starts in a row it uses the other way. You do
-not need to do anything, and nothing needs `sudo`.
+not need to do anything for this.
 
 The game opens in a window. **Options > Display > Window mode** switches
 to the whole screen, as on any Linux PC; the key at the top of the
