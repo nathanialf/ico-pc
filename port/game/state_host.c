@@ -2775,10 +2775,11 @@ static int xb_check_namesakes(const char *path, const char *commit, const StateR
     ico_xb_verdict_free(v);
     k = xb_check_fibers(path, sec, n, now, v);
     fprintf(stderr,
-            "state: the saving version's functions read from its legacy table %s in %.1f ms to "
+            "state: the saving version's functions read from its legacy table %s%s in %.1f ms to "
             "tell a changed function of a name another function shares from its namesakes: %u "
             "told apart\n",
-            lt->name, ico_thread_now_ms() - t0, v->namesakes);
+            lt->name, lt->namesakes_only ? " (its namesakes file)" : "", ico_thread_now_ms() - t0,
+            v->namesakes);
     now->old_tab = NULL;
     now->old_hash = NULL;
     now->n_old_hash = 0;

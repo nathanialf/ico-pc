@@ -168,6 +168,9 @@ static void check_carry(const char *name, const IcoLegacyTable *t)
           name, judged, t->n_hash, with);
 }
 
+/* the table's symbol file as the load places it: every function it cuts has
+   its hashes; an earlier release's namesakes file (t->namesakes_only) holds
+   functions of a repeated name and the anchor alone */
 static void check_rows(const char *name, const IcoLegacyTable *t)
 {
     IcoSymTabEnv env;
@@ -183,8 +186,20 @@ static void check_rows(const char *name, const IcoLegacyTable *t)
     env.text_hi = env.image_hi;
     env.arch = ICO_CODE_A64;
     st = ico_legacy_symtab(t, &env, why, sizeof why);
-    CHECK(st != NULL && st->n_unit > 10000 && st->code_from,
+    CHECK(st != NULL && st->n_unit > (t->namesakes_only ? 400u : 10000u) && st->code_from,
           "%s: its symbol file places at an image (%s)", name, st != NULL ? "" : why);
+    if (st != NULL && t->namesakes_only) {
+        size_t lone = 0;
+
+        for (i = 0; i < st->n_unit; i++) {
+            lone += st->unit[i].unique &&
+                    strcmp(ico_symtab_name(st, st->unit[i].name), "ico_diag_init") != 0;
+        }
+        CHECK(lone < st->n_unit / 10,
+              "%s: its namesakes file holds functions of a repeated name (%zu of %zu held once: "
+              "a symbol at one of their addresses)",
+              name, lone, st->n_unit);
+    }
     if (st != NULL) {
         size_t hit = 0;
 
@@ -248,8 +263,16 @@ static void check_table3(const Dir *d, const char *name, const char *commit)
     /* the symbol file as the load reads it (ico_legacy_load: syms.gzip
        and syms.gzip.1 when the manifest lists it), never put together
        here: the namesake rule's ico_legacy_symtab reads the table's own */
-    if (!manifest_has(d, name, "file " ICO_LEGACY_SYMS)) {
-        /* a table of the code hashes alone (every one but the newest release's) */
+    if (manifest_has(d, name, "file " ICO_LEGACY_NAMESAKES)) {
+        /* an earlier release's: the part of its symbol file the namesake
+           rule reads */
+        CHECK(t->syms != NULL && t->syms_n > 0 && t->namesakes_only,
+              "%s: its namesakes file loads with the table", name);
+        if (t->syms != NULL) {
+            check_rows(name, t);
+        }
+    } else if (!manifest_has(d, name, "file " ICO_LEGACY_SYMS)) {
+        /* a table of the code hashes alone (a release candidate's) */
         CHECK(t->syms == NULL, "%s: no symbol file listed, none loaded", name);
     } else {
         CHECK(t->syms != NULL && t->syms_n > 0, "%s: its symbol file loads with the table", name);

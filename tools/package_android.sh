@@ -386,16 +386,18 @@ legacy_rc=
 if [[ "$label" =~ -rc[0-9]+$ ]]; then legacy_rc=--rc; fi
 python3 -I "$wt/tools/state_legacy_table.py" apkcheck "$apk" $legacy_rc >>"$log" 2>&1 ||
     fail "tools/state_legacy_table.py apkcheck: the APK's legacy tables are not the repository's (the log names the file)"
-# the load's own code judges the last release's states against this library:
+# the load's own code judges every release's states against this library:
 # the signed APK's tables read as the phone reads them (state_legacy.c), every
 # function start and compiler-private window those states can hold judged by
 # state_xbuild.c's own verdicts, built with the host compiler (the gate above
 # restates the rules in Python; v0.12.7-rc4 passed it while the phone's load
-# could not read v0.12.6's symbol file and refused group_select)
+# could not read v0.12.6's symbol file and refused group_select; rc5 read it,
+# but no earlier release's table had one, so every state of v0.11.9 to v0.12.5
+# took its checkpoint for group_select): a line per release
 if ((states)); then
 python3 -I "$wt/tools/state_carry_check.py" legacy --binary "$so" --syms "$symdir/libmain.syms.gz" \
     --apk "$apk" --records "$wt/port/state_legacy" --workdir "$symdir/legacy" --cc "${CC:-cc}" >>"$log" 2>&1 ||
-    fail "tools/state_carry_check.py legacy: the load would refuse a state of the last release that the gate passed, or cannot read its table (the log's FAIL lines name each)"
+    fail "tools/state_carry_check.py legacy: the load would refuse a state of the last release that the gate passed, every state of an earlier release, or cannot read a release's table (the log's FAIL lines name each)"
 fi
 
 "$bt/apksigner" verify --verbose --print-certs "$apk" >>"$log" 2>&1 ||
