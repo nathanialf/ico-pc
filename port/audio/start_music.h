@@ -1,8 +1,8 @@
 /*
  * port/audio/start_music.h
  *
- * The save couch's music ("Heal") during the start-up screen, softly, with
- * the speaker symbol at the screen's top right to turn it off and on
+ * The save couch's music ("Heal") during the start-up screen, as loud as
+ * the game plays it, with the speaker symbol at the screen's top right to turn it off and on
  * (docs/port/AUDIO.md, "Music while the game prepares").
  *
  * This file is the part with no SDL, thread or disc in it, so the tests
@@ -22,10 +22,9 @@
  *    the loop start, the decoder's history carried on, as the game's
  *    reader does (adpcm_init.c adpcmTickProc seeks to loopStart +
  *    the overrun at dataSize);
- *  - the level: START_MUSIC_LEVEL of full scale under the player's Master
- *    and Music volumes ([audio] volume, music), as the game's own sound is
- *    under them: there is one volume, the game's, and the control beside
- *    the symbol sets it (start_master_step);
+ *  - the level: the game's own (START_MUSIC_LEVEL: full scale) under the
+ *    player's Master and Music volumes ([audio] volume, music), as loud as
+ *    the game plays the same file on its save screen;
  *  - the finish sound: the menus' "decide" effect, the low gong the save
  *    screen plays when a choice is confirmed, read from the disc's own
  *    sound bank and rendered once (start_gong_parse, _render), mixed over
@@ -72,47 +71,21 @@ extern "C" {
 #define START_MUSIC_KEY "audio.start_music"
 #define START_MUSIC_DEFAULT 1
 
-/* The level at full Master and Music volume: a quarter of full scale, as
-   every release has played it.  The music has no volume of its own. */
-#define START_MUSIC_LEVEL 0.25
-
-/* The game's Master volume (the row Options > Audio > Volume): config.toml's
-   [audio] volume, 0 to 1, moved a tenth at a press and shown in per cent.
-   The level display beside the symbol shows it and sets it, in the same
-   steps, so the two screens always agree: the Options row steps with
-   start_master_step too (port/ui/settings.c).  The music and the finish
-   sound follow it as the game's sound does. */
-#define START_MASTER_KEY "audio.volume"
-#define START_MASTER_STEPS 10
-
-/* a volume as the output applies it: held to 0..1, NaN as 0 */
-static inline double start_master_unit(double v)
-{
-    if (!(v > 0.0)) {
-        return 0.0;
-    }
-    return v < 1.0 ? v : 1.0;
-}
-
-/* the nearest tenth of a 0..1 volume: 0..START_MASTER_STEPS */
-static inline int start_master_tenth(double v)
-{
-    const int t = (int)(start_master_unit(v) * (double)START_MASTER_STEPS + 0.5);
-
-    return t < 0 ? 0 : t > START_MASTER_STEPS ? START_MASTER_STEPS : t;
-}
-
-/* a 0..1 volume moved a tenth down (dir < 0) or up from its nearest tenth,
-   held at 0 and 1 */
-static inline double start_master_step(double v, int dir)
-{
-    const int t = start_master_tenth(v) + (dir < 0 ? -1 : dir > 0 ? 1 : 0);
-
-    return (double)(t < 0                    ? 0
-                    : t > START_MASTER_STEPS ? START_MASTER_STEPS
-                                             : t) /
-           (double)START_MASTER_STEPS;
-}
+/* The level at full Master and Music volume: full scale, the level the
+   game's own stream mixer plays the same file at on the save screen.  There
+   a stereo stream's two voices are opened at VOLL/VOLR 0x3FFF, one side
+   each (ico2/fumi/sound/adpcm_init.c adpcmDataSet), the top of the SPU2's
+   fixed volume (port/audio/spu2.c vol_write: the level is the word times
+   two, 0x7FFE of 0x8000), under an envelope that holds 0x7FFF
+   (port/audio/stream.c st_adpcm_open) and the master volume 0x3FFF
+   (ico2/fumi/sound/s_init.c SgSetMasterVol); the Music volume scales the
+   voices' volume words (mix_gain.h) and the Master volume the output
+   (audio_host.h ico_audio_scale).  So the game's mix gives the file's
+   samples at 0.9999 of their decoded value under the two volumes, and the
+   music here plays at 1.0 of it under the same two: adpcm_stream_test
+   plays one file through both paths and holds their loudness together.
+   The music has no volume of its own and the screen no volume control. */
+#define START_MUSIC_LEVEL 1.0
 
 /* the screen shown this long before the music fades in: a screen up for
    less than this stays silent (the screen itself appears only after the
@@ -254,9 +227,9 @@ int start_music_state_symbol(const StartMusicState *s);
  * the music, already fading, is brought to 1 - START_GONG_PEAK of its
  * level, then the gong is added at START_GONG_PEAK of the same level
  * (start_music_level: START_MUSIC_LEVEL under Master and Music), so the two
- * never sum past that level: at most START_MUSIC_LEVEL of full scale with
- * Master and Music at 100 %, the gong's own peak half of that.  The rule
- * holds for any level up to full scale. */
+ * never sum past that level: at most full scale with Master and Music at
+ * 100 %, the gong's own peak half of that.  The music's samples are at
+ * most full scale themselves, so the rule holds at every setting. */
 #define START_GONG_NOTES_MAX 8
 #define START_GONG_PEAK 0.5
 #define START_GONG_DUCK_MS 10.0

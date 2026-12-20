@@ -21,6 +21,9 @@
  *             START_PICTURE_FADE_NS in (lit, none of it white), and whole
  *             at the fade's end
  *   lines     a line under the centre: lit inside its box only
+ *   symbol    the music's speaker shown, On and Off: lit inside its box
+ *             (StartLayout.symbol) and no pixel lit beside it: the screen
+ *             has no volume control
  *   change    the change's look ("Changing the display"): the title lit
  *             inside the title box, its own bar, no word in the centre
  *             above and below the title box
@@ -168,6 +171,25 @@ static void startCase(uint32_t w, uint32_t h, const StartInsets *in)
               outside);
     }
     v.nLines = 0;
+    /* the music's speaker, On and Off: lit inside its box, and nothing
+       beside it (the screen has no volume control: no pixel lit outside
+       the bar, the centre and the speaker's box) */
+    for (int on = 1; on >= 0; on--) {
+        v.symbolShown = 1;
+        v.symbolOn = on;
+        v.symbolLevel = 1.0f;
+        if (present(&v, px, w, h)) {
+            const StartRectI boxes[2] = {L.centre, L.symbol};
+            outside = checkBar(px, w, h, &L, 0.5, boxes, 2, litIn);
+            CHECK(litIn[1] > (unsigned)(L.symbol.w * L.symbol.h) / 10u,
+                  "%ux%u: the speaker (%s) lit in its box (%u pixels)", w, h, on ? "On" : "Off",
+                  litIn[1]);
+            CHECK(outside == 0,
+                  "%ux%u: %u pixels lit outside the bar, the centre and the speaker (%s)", w, h,
+                  outside, on ? "On" : "Off");
+        }
+    }
+    v.symbolShown = 0;
     /* the picture in place of the word */
     StartPicture *pic = malloc(sizeof(*pic));
     if (pic != NULL) {

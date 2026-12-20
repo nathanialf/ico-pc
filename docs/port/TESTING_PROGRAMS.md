@@ -69,17 +69,17 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 - `start_music_test.c`: the start-up screen's music without SDL, a thread or a disc
   (`start_music.h`), on synthetic `.int` streams: the `adpcmFile` record read and the records
   refused, the stereo and mono decode sector by sector, the loop seam frame for frame, a blank
-  tail and a read error, the level (25 % of full scale times Master times Music; the Master
-  volume's key and its steps, a tenth from the nearest tenth, held at 0 and 1) and the gain ramp, the state (the delay from the shown time, the fades, the toggle, no sound possible), the
+  tail and a read error, the level (the game's own, full scale, times Master times Music; a chunk
+  at 100 % and 100 % the decoder's sample for sample) and the gain ramp, the state (the delay from the shown time, the fades, the toggle, no sound possible), the
   game's start next (the fade out, then done for good), the cut at the release, and that
   `host_loop.c` releases the music before `ico_audio_host_init`, the finish sound on a bank made
   in memory (`gong_fixture.h`: the pitch words; the effect's key-ons read with their tone entries
   and samples, a note after a wait counted and left out; a header that is not a bank, a missing
   program or tone, a sample with no end, an effect with no note and an unknown event refused; the
   render at the stream's rate with each note's pan and its peak at half of full scale, a looping
-  sample's one pass faded; the mix over music at full scale at the top step with no sample held
-  to full scale, the music brought down over 10 ms first; a quarter of that at the default step;
-  nothing added at level 0), and that `window_switch.c` opens the change session
+  sample's one pass faded; the mix over music at full scale at level 1 (Master and Music at
+  100 %) with no sample held to full scale, the music brought down over 10 ms first; the sum
+  within the music's level at each tenth of Master; nothing added at level 0), and that `window_switch.c` opens the change session
   before the renderer's switch and its switch back and ends it before a box, while
   `window_host.c` ("Changing the display") opens none (`start_music`; under 0.1 s).
   [AUDIO.md](AUDIO.md#the-start-up-screens-music).
@@ -1572,19 +1572,14 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   4:3, 16:9, 20:9, portrait and with safe-area insets (bar, centre box, symbol box and its hit
   rectangle, text block, picture fit), the rectangles both drawers draw, the block letters, the
   picture's hand-over and its fade from the word, the drawn bar's floor, the symbol's source,
-  brightness and hit test, the level bar (one slim bar left of the symbol's hit rectangle, its
-  middle on the symbol's; an outline of four rectangles and a fill from the left that grows with
-  the level, none at 0 and the whole inside at 100 %; the tenth a point picks along it and past
-  either end, the hit rectangle touching the symbol's with no point in both), and the shown, hidden, progress and game-next events (under 0.1 s).
+  brightness and hit test, and the shown, hidden, progress and game-next events (under 0.1 s).
   [PLATFORM.md](PLATFORM.md#the-start-up-screen).
 - `start_symbol_draw_test.c` (ctest `start_symbol_draw`, registered in `port/render`): the
   start-up screen's speaker symbol as the renderer draws it (`start_symbol_draw.c` over
   `port/ui/ui_prims.c`) on the CPU, its triangles caught by a stand-in `rd_overlay_prims` and
   filled into a coverage grid: every vertex and all the lit area inside the box at several sizes
   and places, On's arcs and Off's slash each where the other is dark, the body lit in both, the
-  grey at the level asked, the blend; nothing drawn for an empty box; the level bar
-  (`start_volume_draw`) at 21 levels on four surfaces' layouts: exactly the rectangles of
-  `start_volume_rects` in their order, in the same grey (under 0.1 s).
+  grey at the level asked, the blend; nothing drawn for an empty box (under 0.1 s).
 - `start_music_host_test.c` (window build; ctest `start_music_host` and `start_music_host_slow`,
   registered in `port/audio`): the start-up screen's music in the program (`start_music_host.c`)
   over SDL's events and threads with no window, audio device or disc (a fake output that plays
@@ -1609,15 +1604,12 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   closed and the worker ended, joined at a later call; alone on a stream opened for it when the
   bar finishes before the delay; none with the setting Off, after a mute or on a disc without it;
   cut by the window's close; at a change's end the game's output resumed while it still plays);
-  the volume (`test_volume`: the game's Master volume as the fake config has it shown and in the
-  start line, the arrow keys and the D-pad taken with their releases, a tenth each, a click on
-  the level bar and a drag across, a finger, the level following within the queue up to a
-  quarter of the track's full scale at 100 % and silent at 0, the ends, the volume handed to the
-  program once at the next main thread call and the music's setting not written by it, a change
-  while off leaving the music off, a key with Ctrl, a click left of the bar and everything after
-  the release left alone; the finish sound with the music under a Master volume of 50 %; a change
-  of graphics under the Master volume the config has by then, no level bar, the Right key left
-  alone).
+  the volume (`test_volume`: the track's own samples at Master and Music 100 %, three tenths of
+  them at 60 % and 50 % with the level in the start line; no volume control: the arrow keys, a
+  click, a held move and a touch left of the symbol's hit rectangle left in SDL's queue, the
+  D-pad's Left and Right toggling the music as any button, the volumes never written; the finish
+  sound with the music under a Master volume of 50 %; a change of graphics under the Master and
+  Music volumes the config has by then, the Right key left alone).
   Time is
   the test's: `StartMusicWiring.ticks_ns` is a clock that stands still until the test moves it,
   `StartMusicWiring.wait` tells the test when the worker has looked at its state and waits again,

@@ -14,11 +14,12 @@
  *             sector after the last is the loop start's), several times
  *   blank     a sector with a loop-end block ends the pass there (a blank
  *             tail), and a read error stops it for good (-1)
- *   level     25 % of full scale times Master times Music, each held to
- *             0..1: the music has no volume of its own; the Master
- *             volume's steps (start_master_step: a tenth from the nearest
- *             tenth, held at 0 and 1, the key [audio] volume); the gain
- *             ramp over a chunk from its first to its last frame
+ *   level     the game's own level (full scale: adpcm_stream_test holds
+ *             it to the game's stream mix) times Master times Music, each
+ *             held to 0..1: the music has no volume of its own; a chunk
+ *             at full Master and Music is the decoder's, sample for
+ *             sample; the gain ramp over a chunk from its first to its
+ *             last frame
  *   state     shown before the disc is known (waits, then the delay from
  *             the shown time), hidden during the fade in (fade out from
  *             where the gain is, then done), toggled Off during the fade in
@@ -42,10 +43,10 @@
  *             headers and effects refused; rendered at the stream's rate
  *             with each note's pan, its peak half of full scale, a looping
  *             sample's pass faded at its end; mixed over full-scale music
- *             at level 1 with no sample clipped (the rule holds for any
- *             level), the music brought down over 10 ms first; at the
- *             level in force with Master and Music at 100 % the sum stays
- *             within 25 % of full scale; nothing added at level 0
+ *             at level 1 (the level in force with Master and Music at
+ *             100 %) with no sample clipped, the music brought down over
+ *             10 ms first; at each Master step the sum stays within the
+ *             music's own level; nothing added at level 0
  *   switch    window_switch.c opens the change session before the
  *             renderer's switch (switchReopen, a switch back inside it) and
  *             ends it after, before a box shows; window_host.c (its
@@ -308,37 +309,31 @@ static void test_level(void)
 
     int i;
 
-    /* the level every release has played at, under Master and Music */
-    CHECK(START_MUSIC_LEVEL == 0.25);
-    CHECK(fabs(start_music_level(1.0, 1.0) - 0.25) < 1e-12);
-    CHECK(fabs(start_music_level(0.5, 0.5) - 0.0625) < 1e-12);
-    CHECK(fabs(start_music_level(0.5, 1.0) - 0.125) < 1e-12);
+    /* the game's own level, under Master and Music */
+    CHECK(START_MUSIC_LEVEL == 1.0);
+    CHECK(start_music_level(1.0, 1.0) == 1.0);
+    CHECK(fabs(start_music_level(0.5, 0.5) - 0.25) < 1e-12);
+    CHECK(fabs(start_music_level(0.5, 1.0) - 0.5) < 1e-12);
     CHECK(start_music_level(0.0, 1.0) == 0.0);
     CHECK(start_music_level(1.0, 0.0) == 0.0);
     CHECK(fabs(start_music_level(3.0, -1.0)) < 1e-12);
-    CHECK(fabs(start_music_level(2.0, 1.0) - 0.25) < 1e-12);
+    CHECK(start_music_level(2.0, 1.0) == 1.0);
     CHECK(start_music_level(2.0, 2.0) <= START_MUSIC_LEVEL);
-    /* the Master volume: the game's own key, a tenth a step */
-    CHECK(strcmp(START_MASTER_KEY, "audio.volume") == 0 && START_MASTER_STEPS == 10);
-    CHECK(start_master_unit(-1.0) == 0.0 && start_master_unit((double)NAN) == 0.0);
-    CHECK(start_master_unit(0.3) == 0.3 && start_master_unit(7.0) == 1.0);
-    CHECK(start_master_tenth(0.0) == 0 && start_master_tenth(1.0) == 10);
-    CHECK(start_master_tenth(0.549) == 5 && start_master_tenth(0.55) == 6);
-    for (i = 0; i <= START_MASTER_STEPS; i++) {
+    for (i = 0; i <= 10; i++) {
         const double v = (double)i / 10.0;
 
-        CHECK(start_master_tenth(v) == i);
-        CHECK(start_master_step(v, 0) == v);
-        CHECK(start_master_step(v, 1) == (double)(i < 10 ? i + 1 : 10) / 10.0);
-        CHECK(start_master_step(v, -1) == (double)(i > 0 ? i - 1 : 0) / 10.0);
-        /* the music follows it in proportion */
-        CHECK(fabs(start_music_level(v, 1.0) - 0.25 * v) < 1e-12);
+        /* the music follows each volume in proportion */
+        CHECK(fabs(start_music_level(v, 1.0) - v) < 1e-12);
+        CHECK(fabs(start_music_level(1.0, v) - v) < 1e-12);
     }
-    /* a value between two tenths (a file edited by hand) steps from its
-       nearest tenth, as the Options row always has */
-    CHECK(start_master_step(0.55, 1) == 0.7 && start_master_step(0.55, -1) == 0.5);
-    CHECK(start_master_step(0.54, 1) == 0.6 && start_master_step(0.54, -1) == 0.4);
-    CHECK(start_master_step(9.0, 1) == 1.0 && start_master_step(-9.0, -1) == 0.0);
+    {
+        /* at full Master and Music the samples are the decoder's own */
+        int16_t g[8];
+
+        memcpy(g, f, sizeof(g));
+        start_music_apply_gain(g, 4, start_music_level(1.0, 1.0), start_music_level(1.0, 1.0));
+        CHECK(memcmp(g, f, sizeof(g)) == 0);
+    }
     start_music_apply_gain(f, 4, 0.0, 0.5);
     CHECK(f[0] == 0 && f[1] == 0);
     CHECK(f[6] == 16384 && f[7] == -16384);
@@ -594,8 +589,8 @@ static void test_gong(void)
        value on the left (hard left, hard right, the middle's 120) */
     CHECK(abs(g.peak - GONG_FX_VALUE * 247 / 127) <= 2);
 
-    /* mixed over music at full scale at level 1 (no level in force is that
-       high: the rule's own limit): the music brought to half over the duck,
+    /* mixed over music at full scale at level 1 (the level in force with
+       Master and Music at 100 %): the music brought to half over the duck,
        then the gong added: no sample over full scale */
     duck = (int)(GONG_FX_RATE * START_GONG_DUCK_MS / 1000.0 + 0.5);
     start_gong_play_begin(&pl, &g);
@@ -635,17 +630,22 @@ static void test_gong(void)
         start_gong_mix(&pl, chunk, 4096, 1.0);
     }
     CHECK(pl.clipped == 0);
-    /* the level in force (Master and Music at 100 %): a quarter of the
-       gong over silence */
+    /* over silence at Master 50 % and Music 50 %: a quarter of the gong */
+    start_gong_play_begin(&pl, &g);
+    memset(chunk, 0, sizeof(chunk));
+    start_gong_mix(&pl, chunk, 4096, start_music_level(0.5, 0.5));
+    CHECK(chunk[0] == 0 && chunk[2 * (duck - 1)] == 0);
+    CHECK(abs(chunk[2 * (duck + 100)] - g.pcm[2 * 100] / 4) <= 1);
+    /* and at Master and Music 100 %: the gong as rendered, its peak half of
+       full scale */
     start_gong_play_begin(&pl, &g);
     memset(chunk, 0, sizeof(chunk));
     start_gong_mix(&pl, chunk, 4096, start_music_level(1.0, 1.0));
-    CHECK(chunk[0] == 0 && chunk[2 * (duck - 1)] == 0);
-    CHECK(abs(chunk[2 * (duck + 100)] - g.pcm[2 * 100] / 4) <= 1);
+    CHECK(chunk[2 * (duck + 100)] == g.pcm[2 * 100] && pl.clipped == 0);
     /* and over the music at that level's own peak (a full-scale stream
-       times the level), at each Master step: the sum never passes the
-       music's level, so never 25 % of full scale, and nothing is held */
-    for (k = 0; k <= START_MASTER_STEPS; k++) {
+       times the level), at each tenth of Master: the sum never passes the
+       music's level, so never full scale, and nothing is held */
+    for (k = 0; k <= 10; k++) {
         const double lv = start_music_level((double)k / 10.0, 1.0);
         const int top = (int)(32767.0 * lv + 0.5);
 
@@ -662,7 +662,7 @@ static void test_gong(void)
         }
         CHECK(pl.clipped == 0 && start_gong_play_done(&pl));
         CHECK(most <= top + 1);
-        CHECK(most <= (int)(32767.0 * START_MUSIC_LEVEL + 0.5) + 1);
+        CHECK(most <= 32767);
     }
     /* level 0 (Master or Music at 0): nothing added */
     start_gong_play_begin(&pl, &g);

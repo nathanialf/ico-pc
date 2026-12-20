@@ -987,6 +987,6 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_START_BACK] = "Pulsa Atrás para detener",
         [UI_STR_OPT_START_MUSIC] = ("Música mientras el juego se prepara"),
         [UI_STR_START_MUSIC_NOTE] =
-            ("Música suave mientras el juego se prepara. El altavoz de arriba a la derecha, M o un botón que no sea Izquierda ni Derecha la apaga o la enciende."),
+            ("Música mientras el juego se prepara. Toca el altavoz de arriba a la derecha o pulsa un botón o M para apagarla o encenderla."),
 };
 /* clang-format on */

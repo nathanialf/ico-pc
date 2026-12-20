@@ -27,33 +27,22 @@
  *    sound alone, when the bar finishes before the music has begun) and
  *    closes after its fade out and the finish sound have played;
  *  - the symbol (start_screen.h start_screen_set_symbol_source) shows the
- *    setting; a tap or click inside its hit rectangle, a gamepad button
- *    other than the D-pad's Left and Right or the M key toggles it, the
- *    choice written to config.toml at once;
- *  - the level bar to the symbol's left shows the game's Master volume
- *    ([audio] volume, the Options > Audio > Volume row;
- *    start_music.h START_MASTER_KEY) and sets it: Left and Right (the
- *    D-pad's or the keyboard's arrows) lower and raise it a tenth as the
- *    Options row does (start_master_step), a tap or click on the bar sets
- *    the tenth under it and a drag follows the finger or the held mouse
- *    button; the music's own setting is not touched (Off stays Off); the
- *    music and the finish sound follow at once (the worker reads the
- *    volume for each chunk it queues, ramped across the chunk); on the
- *    main thread, as the setting is, the wiring writes it to config.toml
- *    and sets the game's output to it (set_master), so the game's sound
- *    starts at it and Options shows it.  There is no volume of the music's
- *    own;
+ *    setting; a tap or click inside its hit rectangle, any gamepad button
+ *    or the M key toggles it, the choice written to config.toml at once;
+ *  - the level is the game's own (start_music.h START_MUSIC_LEVEL) under
+ *    the game's Master and Music volumes ([audio] volume and music, the
+ *    Options > Audio rows Volume and Music volume), read from the config
+ *    at each session's begin: the screen has no volume control and the
+ *    music no volume of its own;
  *  - SDL's audio subsystem is up from the first open to the release.
  *
  * The events: an SDL event filter (SDL_SetEventFilter) from the shown
  * event to the release takes, while the symbol shows, exactly these and
  * nothing else: a mouse button press inside the hit rectangle (not one SDL
  * made from a touch) and its release; a finger's touch inside it (not one
- * SDL made from the mouse), that finger's moves and its lift; the same
- * inside the level bar's hit rectangle, with the mouse's moves while that
- * button is held; any gamepad button press and its release; the M key's
- * press (no modifier, not a repeat) and its release; the Left and Right
- * arrow keys' presses (no modifier; repeats too) and their releases.  Everything else stays in SDL's queue in its
+ * SDL made from the mouse), that finger's moves and its lift; any gamepad
+ * button press and its release; the M key's press (no modifier, not a
+ * repeat) and its release.  Everything else stays in SDL's queue in its
  * order for whoever reads it (the start-up screens take only quit, close
  * and key presses before the window loop opens; the game's first pump
  * gets the rest).  Gamepads: before the port's own pad layer opens them
@@ -82,7 +71,7 @@
  * worker (its queue dropped, START_MUSIC_CUT_MS of the same frames put
  * back ramped to silence, then closed); the window's close and a new
  * change cut a gong still playing the same way.  The filter removed, the
- * setting and the Master volume written; an ended worker joined at the release,
+ * setting written; an ended worker joined at the release,
  * at the screen's hidden event (the game's first frame) or at the game's
  * sound start, none waiting; one still running joined at the next change
  * of graphics or the window's close
@@ -192,12 +181,9 @@ typedef struct StartMusicWiring {
     void (*set_setting)(int on); /* written at once */
     /* the game's volumes as the config has them now, 0..1: [audio] volume
        (Master) and [audio] music, read on the main thread at each
-       session's begin (NULL: 100 %); and the Master volume the player set
-       on the screen (a tenth) written at once and put in force for the
-       game's own output (main thread; NULL: not kept) */
+       session's begin (NULL: 100 %) */
     double (*master)(void);
     double (*music)(void);
-    void (*set_master)(double volume);
     /* the game's own output paused (1) for a change of graphics and
        resumed (0) after it (start_music_host_change_begin, _end; the
        program's: ico_audio_sdl_pause_for with the change's own hold, so
@@ -274,9 +260,7 @@ typedef struct StartMusicHostStats {
     int workerDone;      /* the worker has ended on its own (joined at a later call) */
     int changes;         /* change sessions begun */
     int inChange;        /* a change session is open */
-    int volume;          /* the Master volume now, thousandths (as the level bar shows it) */
-    int volumeChanges;   /* changes of it applied (a line each batch) */
-    int volumeSaves;     /* times it was written (main thread) */
+    int master, music;   /* the session's Master and Music volumes, thousandths */
     int gongLoaded; /* the session's finish sound: 1 rendered, -1 none (the reason logged), 0 not tried */
     int gongPlays;   /* finish sounds begun */
     int gongSkipped; /* finish sounds left out as too late */

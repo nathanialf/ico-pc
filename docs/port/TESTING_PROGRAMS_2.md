@@ -1015,11 +1015,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   leaving on its layout; the reopen; nothing from the pause menu) and `settings_discs_test.c`'s
   `checkUnusedRows` (each disc's four rows and the link through the real CPU side over a fake
   DATA.DF engine); `settings_test.c`'s
-  `testMasterRow` steps Audio > Volume, the volume the start-up screen's level bar sets
+  `testMasterRow` steps Audio > Volume, the volume the start-up music plays under
   too (the page's first row of eight, `100 %` by default, a tenth a step stopping at 0 % and
   100 % with the output's volume moved at once, `[audio] volume` saved as the number; from
-  fourteen values a file may hold, each way, the row's step is `start_master_step`'s and the row
-  shows it; each tenth written as the level bar writes it is what the row shows; no Audio row
+  fourteen values a file may hold, each way, a tenth from the nearest tenth and the row
+  shows it; no Audio row
   shows Heal, Ambience or `n / 8` or is labelled Start-up sound or Start-up music volume, and a
   file's old `start_music_volume` and `start_sound` change nothing and are kept beside a new
   volume);

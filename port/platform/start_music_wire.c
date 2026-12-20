@@ -341,32 +341,16 @@ static void set_setting(int on)
 }
 
 /* [audio] volume and music as Options > Audio reads them (main thread):
-   the config's value, 100 % when the key is missing */
+   the config's value, 100 % when the key is missing (the music's side
+   holds them to 0..1) */
 static double master(void)
 {
-    return start_master_unit(ico_config_get_float(START_MASTER_KEY, 1.0));
+    return ico_config_get_float("audio.volume", 1.0);
 }
 
 static double music(void)
 {
-    return start_master_unit(ico_config_get_float("audio.music", 1.0));
-}
-
-/* The Master volume set on the start-up screen (main thread): written to
-   config.toml at once, as the symbol's setting is, and put in force as
-   Options > Audio > Volume puts it (the game's output reads it for
-   each block, so a game whose sound is paused for a change of graphics
-   resumes at it).  Before the game's sound has started, audio_host.c's
-   start would set the volume the environment carries from the program's
-   start (host_config.c): ico_audio_choose_volume tells it the player has
-   chosen since, and it leaves this one in force. */
-static void set_master(double v)
-{
-    v = start_master_unit(v);
-    if (ico_config_set_float(START_MASTER_KEY, v) != 0 || ico_config_save() != 0) {
-        fprintf(stderr, "audio: Master volume: cannot write config.toml\n");
-    }
-    ico_audio_choose_volume(v);
+    return ico_config_get_float("audio.music", 1.0);
 }
 
 /* the game's output held paused for a change of graphics, as a holder of
@@ -392,7 +376,6 @@ void start_music_wire_install(struct SDL_Window *w)
     wiring.set_setting = set_setting;
     wiring.master = master;
     wiring.music = music;
-    wiring.set_master = set_master;
     wiring.pause_game = pause_game_for_change;
     /* [audio] enabled = false (audio=0): no device at all, so no music and
        no symbol */

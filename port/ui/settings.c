@@ -57,7 +57,6 @@
 #include "settings_wrap.h"       /* a note's lines */
 #include "settings_step.h"       /* held Left/Right, L1/R1 */
 #include "settings_audio.h"      /* the Audio page's gain rows */
-#include "start_music.h"         /* start_master_step: the Master volume row's steps */
 #include "settings_language.h"   /* the Language row on every disc */
 #include "sim_keys.h"            /* a loaded state's keys (reapply after a load) */
 #include "touch_edit_ui.h"       /* the Edit layout page */
@@ -2550,10 +2549,8 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         s_dirtyConfig = 1;
         break;
     case UI_OPT_VOLUME: {
-        /* the same steps as the start-up screen's level bar, which sets the
-           same key (start_music.h) */
-        double v = start_master_step(unit01(START_MASTER_KEY), dir);
-        ico_config_set_float(START_MASTER_KEY, v);
+        double v = stepTenth(unit01("audio.volume"), dir);
+        ico_config_set_float("audio.volume", v);
         ico_audio_set_volume(v); /* live; the SDL output reads it per block */
         s_dirtyConfig = 1;
         break;

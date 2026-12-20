@@ -23,9 +23,8 @@
  *    in the centre box, scaled with its aspect kept, in place of the word;
  *  - the symbol at the top right (the music toggle): StartLayout.symbol
  *    (nothing is drawn there by this component) and StartLayout.symbolHit
- *    (the place a tap or click hits), the volume bars to its left
- *    (StartLayout.volume, .volumeHit), and start_screen_set_listener for
- *    the screen's shown / hidden events;
+ *    (the place a tap or click hits), and start_screen_set_listener for the
+ *    screen's shown / hidden events;
  *  - the lines under the centre (the onboarding texts): the lines given to
  *    the window's screen (window_start.h) are laid out in StartLayout.text,
  *    START_SCREEN_LINES_MAX at most, each drawn through the line drawer
@@ -319,21 +318,6 @@ typedef struct StartInsets {
 #define START_SYMBOL_MIN_PX 20
 #define START_SYMBOL_MARGIN_FRAC 0.03
 #define START_SYMBOL_HIT_GROW 0.5
-/* the level bar to the left of the symbol (the game's Master volume): one
-   slim outlined bar that fills from the left, START_VOLUME_W_FRAC of the
-   symbol's side long and START_VOLUME_H_FRAC of it high (at least
-   START_VOLUME_MIN_H_PX), its middle on the symbol's, its outline
-   START_VOLUME_LINE_FRAC of the side thick (at least 1 pixel); its right
-   end where the symbol's hit rectangle begins; its own hit rectangle
-   reaches from there as far left again as the symbol's reaches past the
-   symbol, over the symbol's hit rows.  START_VOLUME_STEPS places along it
-   past empty: the Master volume's tenths */
-#define START_VOLUME_STEPS 10
-#define START_VOLUME_FULL 1000 /* a level is given in thousandths */
-#define START_VOLUME_W_FRAC 2.0
-#define START_VOLUME_H_FRAC 0.16
-#define START_VOLUME_MIN_H_PX 4
-#define START_VOLUME_LINE_FRAC 0.03
 /* the text block under the centre: a line START_LINE_FRAC of the safe
    area's 4:3 height (at least START_LINE_MIN_PX), the text
    START_TEXT_OF_LINE of it; the block starts START_TEXT_GAP_FRAC below the
@@ -355,8 +339,6 @@ typedef struct StartLayout {
     StartRectI bar;       /* the bar's whole length (the track) */
     StartRectI symbol;    /* the symbol's box (nothing drawn by this component) */
     StartRectI symbolHit; /* where a tap or click hits it */
-    StartRectI volume;    /* the level bar's outline, left of the symbol */
-    StartRectI volumeHit; /* where a tap, click or drag sets the volume */
     StartRectI text;      /* the lines under the centre */
     int linePx, textPx;   /* a line's height and its text's size */
     StartRectI title;     /* a change's title line */
@@ -413,11 +395,9 @@ StartRectI start_screen_picture_rect(const StartLayout *L, uint32_t w, uint32_t 
 #define START_SYMBOL_BRIGHT_MS 600.0
 
 typedef struct StartSymbol {
-    int shown;     /* draw it */
-    int on;        /* the music's setting */
-    float level;   /* its brightness, 0..1 of white */
-    int hasVolume; /* draw the level bar */
-    int volume;    /* the game's Master volume, 0..START_VOLUME_FULL thousandths */
+    int shown;   /* draw it */
+    int on;      /* the music's setting */
+    float level; /* its brightness, 0..1 of white */
 } StartSymbol;
 
 typedef void (*StartSymbolFn)(StartSymbol *out, void *user);
@@ -445,30 +425,6 @@ int start_screen_symbol_hit(const StartLayout *L, double x, double y);
    and the cone, and a slash from the top left to the bottom right as a
    staircase of overlapping squares.  The count (written up to max). */
 int start_symbol_rects(const StartRectI *box, int on, StartRect *out, int max);
-
-/* --- the level bar (the game's Master volume, port/audio/start_music.h) ------
- * Options > Audio shows the Master volume as a number in per cent, moved a
- * tenth at a press; here it is one slim bar in StartLayout.volume, the
- * symbol's colour and brightness: a thin outline with the part up to the
- * level filled from the left (empty at 0, whole at 100 %).  It shows the
- * game's volume whether the start-up music is On or Off.  Both drawers
- * draw the rectangles of start_volume_rects. */
-#define START_VOLUME_RECTS_MAX 5
-
-/* the outline's thickness for a bar this high */
-int start_volume_line_px(const StartRectI *box);
-/* the bar at level (thousandths, held to 0..START_VOLUME_FULL): the
-   outline's top, bottom, left and right, then the fill inside it (none at
-   0), colour START_COL_SYMBOL; the count (written up to max; at most
-   START_VOLUME_RECTS_MAX) */
-int start_volume_rects(const StartRectI *box, int level, StartRect *out, int max);
-/* whether the point (pixels of the layout's surface) is in the volume's hit
-   rectangle */
-int start_screen_volume_hit(const StartLayout *L, double x, double y);
-/* the tenth at x alone, 0..START_VOLUME_STEPS: the nearest of the eleven
-   places from the bar's inner left end (0) to its inner right end (a drag
-   that began in the hit rectangle goes on outside it) */
-int start_screen_volume_tenth_at(const StartLayout *L, double x);
 
 /* --- the draws' pace -------------------------------------------------------
  * Wherever the main thread can draw during a start or a change (the

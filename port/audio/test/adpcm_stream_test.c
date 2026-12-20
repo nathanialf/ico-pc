@@ -32,6 +32,16 @@
  *      (the sea song's 265.6 s ran 13,254 vsyncs in 10.8 s with the same
  *      result: 35 wraps, no silence, the close 0.5 s before the file's
  *      end); the test prints its wall time.
+ *   4. the save screen's music against the start-up screen's player
+ *      (issue 252): one file, a sine near full scale, opened as the save
+ *      screen opens Heal (a stereo stream, layout_action.c
+ *      openLayoutVoice) and played through the game's mix with the Music
+ *      volume on the voices (mix_gain.h) and the Master volume on the
+ *      output (ico_audio_scale, as out_sdl.c applies it), and the same
+ *      bytes through the start-up screen's decoder at its level
+ *      (start_music.h start_music_level): the RMS and the peak of the two,
+ *      each channel, within LEVEL_TOLERANCE of each other at Master and
+ *      Music 100 %, 50 % and 60 %, and 30 % and 100 %; neither clips.
  *
  * Exit status 0 when every check passes.
  */
@@ -43,11 +53,14 @@
 
 #include "../../../ico2/fumi/sound/adpcm_init.c"
 
+#include "audio_host.h"
 #include "iop_ram.h"
+#include "mix_gain.h"
 #include "sif_host.h"
 #include "sndn2_host.h"
 #include "spu2.h"
 #include "spu2_sd.h"
+#include "start_music.h"
 #include "stream_watch.h"
 
 static int failures;
@@ -64,6 +77,9 @@ static int checks;
 
 /* --- the stream files --------------------------------------------------------- */
 
+/* the level case's file (4.): a sine, not a square */
+#define LEVEL_FILE 49
+
 /* the ending's streams, their lengths in sectors as on the disc (ed1..ed4,
    the sea song) and two more for the shape; pitch 44100 is 1x */
 const AdpcmDataRec adpcmFile[64] = {
@@ -73,6 +89,7 @@ const AdpcmDataRec adpcmFile[64] = {
     [46] = {.sectors = 1056, .pitch = 44100, .channels = 2},
     [47] = {.sectors = 6536, .pitch = 44100, .channels = 2},
     [48] = {.sectors = 600, .pitch = 44100, .channels = 2},
+    [LEVEL_FILE] = {.sectors = 600, .pitch = 44100, .channels = 2},
 };
 
 /* the stream's square: amplitude (7 << 12) >> shift */
@@ -81,12 +98,34 @@ static int stream_shift(int no)
     return 2 + (no % 3); /* 43: 3, 44: 4, 45: 2, ... */
 }
 
+/* The level case's file: filter 0 at shift 0, so a sample is its nibble
+   times 4096; a sine of 56 samples (two blocks, 787.5 Hz at 44.1 kHz) with
+   its peak at nibble 7, 28672 or 87.5 % of full scale.  A channel's bytes
+   come 1024 at a time (64 blocks), so the wave runs on across the sectors
+   and both channels carry it. */
+static uint8_t level_file_byte(uint32_t off)
+{
+    const uint32_t b = off & 15;
+    const uint32_t k = ((off >> 4) & 1) * 28 + (b - 2) * 2;
+    int lo, hi;
+
+    if (b < 2) {
+        return 0; /* shift 0, filter 0; no flags */
+    }
+    lo = (int)__builtin_lround(7.0 * __builtin_sin(2.0 * 3.14159265358979323846 * k / 56.0));
+    hi = (int)__builtin_lround(7.0 * __builtin_sin(2.0 * 3.14159265358979323846 * (k + 1) / 56.0));
+    return (uint8_t)((lo & 15) | ((hi & 15) << 4));
+}
+
 /* byte `off` of stream `no`'s file: 16-byte blocks of shift, flags 0 and
    14 bytes of nibbles (+7 in the first seven bytes, -7 = 9 in the rest) */
 static uint8_t file_byte(int no, uint32_t off)
 {
     uint32_t b = off & 15;
 
+    if (no == LEVEL_FILE) {
+        return level_file_byte(off);
+    }
     if (b == 0) {
         return (uint8_t)stream_shift(no);
     }
@@ -578,6 +617,142 @@ static void test_long_stream(void)
     CHECK(has_line("adpcm: 43 at close: voices 0,1 vol 3fff/3fff env "));
 }
 
+/* --- 4. the save screen's music against the start-up screen's player ------------- */
+
+/* how far apart the two paths' RMS and peak may be, of the start-up
+   player's.  The game's mix is the lower by its three fixed gains just
+   under one (the envelope 0x7FFF, the voice volume 0x7FFE and the master
+   volume 0x7FFE of 0x8000), the SPU2's interpolation from 44.1 to 48 kHz,
+   and the rounding of the Music volume to 1/4096 and the Master volume to
+   1/256 */
+#define LEVEL_TOLERANCE 0.01
+
+typedef struct Loud {
+    double rms[2];
+    int peak[2];
+    int clipped;
+} Loud;
+
+static void loud_add(Loud *l, double sum[2], const int16_t *frames, int n)
+{
+    int i, ch;
+
+    for (i = 0; i < n; i++) {
+        for (ch = 0; ch < 2; ch++) {
+            const int v = frames[2 * i + ch];
+            const int a = v < 0 ? -v : v;
+
+            sum[ch] += (double)v * v;
+            l->peak[ch] = a > l->peak[ch] ? a : l->peak[ch];
+            l->clipped += a >= 32767;
+        }
+    }
+}
+
+static int level_read(void *user, uint64_t off, void *dst, size_t n)
+{
+    size_t i;
+
+    (void)user;
+    for (i = 0; i < n; i++) {
+        ((uint8_t *)dst)[i] = file_byte(LEVEL_FILE, (uint32_t)(off + i));
+    }
+    return 0;
+}
+
+/* one second of the file through the game's mix under the two volumes */
+static Loud level_game(double master, double music)
+{
+    static int16_t out[960 * 2];
+    double sum[2] = {0, 0};
+    Loud l;
+    SqEntry *e;
+    int t;
+
+    memset(&l, 0, sizeof l);
+    power_on();
+    ico_audio_set_gain(ICO_AUDIO_CAT_MUSIC, music); /* Options > Audio > Music volume */
+    ico_audio_set_volume(master);                   /* Options > Audio > Volume */
+    e = open_stream(LEVEL_FILE, 0);
+    run(25); /* the key-on and the envelope's rise */
+    CHECK(envx(0) == 0x7FFF && envx(1) == 0x7FFF);
+    for (t = 0; t < 50; t++) {
+        vsync();
+        ico_audio_scale(out, mixbuf, 960 * 2, ico_audio_volume_q8());
+        loud_add(&l, sum, out, 960);
+    }
+    l.rms[0] = __builtin_sqrt(sum[0] / (50 * 960));
+    l.rms[1] = __builtin_sqrt(sum[1] / (50 * 960));
+    soundDataClose(e);
+    run(3);
+    ico_audio_set_gain(ICO_AUDIO_CAT_MUSIC, 1.0);
+    ico_audio_set_volume(1.0);
+    return l;
+}
+
+/* one second of the same file through the start-up screen's player */
+static Loud level_start(double master, double music)
+{
+    static StartMusicDecoder d;
+    static int16_t chunk[1024 * 2];
+    const double lv = start_music_level(master, music);
+    double sum[2] = {0, 0};
+    StartMusicTrack t;
+    int frames = 0;
+    Loud l;
+
+    memset(&l, 0, sizeof l);
+    memset(&t, 0, sizeof t);
+    snprintf(t.path, sizeof t.path, "level.int");
+    t.name = t.path;
+    t.pass = (uint32_t)adpcmFile[LEVEL_FILE].sectors << 11;
+    t.pitch = adpcmFile[LEVEL_FILE].pitch;
+    t.channels = adpcmFile[LEVEL_FILE].channels;
+    start_music_decoder_init(&d, &t, level_read, NULL);
+    while (frames < 44100) {
+        const int n = 44100 - frames < 1024 ? 44100 - frames : 1024;
+
+        CHECK(start_music_decode(&d, chunk, n) == n);
+        start_music_apply_gain(chunk, n, lv, lv);
+        loud_add(&l, sum, chunk, n);
+        frames += n;
+    }
+    l.rms[0] = __builtin_sqrt(sum[0] / frames);
+    l.rms[1] = __builtin_sqrt(sum[1] / frames);
+    return l;
+}
+
+static void test_level_against_start_music(void)
+{
+    static const double k_set[][2] = {{1.0, 1.0}, {0.5, 0.6}, {0.3, 1.0}};
+    size_t i;
+    int ch;
+
+    printf("4. the save screen's music against the start-up screen's player\n");
+    for (i = 0; i < sizeof k_set / sizeof k_set[0]; i++) {
+        const double master = k_set[i][0], music = k_set[i][1];
+        const Loud g = level_game(master, music);
+        const Loud s = level_start(master, music);
+
+        printf("   Master %.0f %% Music %.0f %%: the game's mix rms %.1f / %.1f peak %d / %d, "
+               "the start-up player rms %.1f / %.1f peak %d / %d (rms ratio %.4f, peak ratio "
+               "%.4f)\n",
+               master * 100, music * 100, g.rms[0], g.rms[1], g.peak[0], g.peak[1], s.rms[0],
+               s.rms[1], s.peak[0], s.peak[1], g.rms[0] / s.rms[0], (double)g.peak[0] / s.peak[0]);
+        for (ch = 0; ch < 2; ch++) {
+            CHECK(s.rms[ch] > 1000.0 * master * music);
+            CHECK(__builtin_fabs(g.rms[ch] / s.rms[ch] - 1.0) <= LEVEL_TOLERANCE);
+            CHECK(__builtin_fabs((double)g.peak[ch] / s.peak[ch] - 1.0) <= LEVEL_TOLERANCE);
+        }
+        CHECK(g.clipped == 0 && s.clipped == 0);
+        if (i == 0) {
+            /* at 100 % and 100 % the start-up player's samples are the
+               file's: the sine's peak, 7 * 4096 */
+            CHECK(START_MUSIC_LEVEL == 1.0 && s.peak[0] == 28672 && s.peak[1] == 28672);
+        }
+    }
+}
+
 int main(void)
 {
     clock_t c0 = clock();
@@ -586,6 +761,7 @@ int main(void)
     test_reopen_after_fade();
     test_ending_shape();
     test_long_stream();
+    test_level_against_start_music();
     ico_audio_stream_status(hb, sizeof hb);
     printf("heartbeat part after the close: %s\n", hb);
     printf("adpcm_stream_test: %d checks, %s, %.2f s\n", checks, failures ? "FAILED" : "ok",

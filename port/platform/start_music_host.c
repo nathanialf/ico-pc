@@ -14,9 +14,8 @@
 #include "audio_sdl_hints.h"
 #include "start_screen.h"
 
-/* the level bar's places are the Master volume's tenths */
-_Static_assert(START_VOLUME_STEPS == START_MASTER_STEPS,
-               "the level bar and the Master volume's steps");
+/* the volumes are held in thousandths (atomics) */
+#define VOL_Q 1000
 
 /* --- SDL's output --------------------------------------------------------------- */
 
@@ -104,16 +103,6 @@ enum { TOG_KEY = 1, TOG_CLICK, TOG_TAP, TOG_PAD };
 static const char *const k_tog_words[] = {"", "the M key", "a click on the symbol",
                                           "a tap on the symbol", "a gamepad button"};
 
-/* what changed the volume, for its line */
-enum { VOL_KEY = 1, VOL_PAD, VOL_CLICK, VOL_TAP };
-
-static const char *const k_vol_words[] = {"", "the arrow keys", "a gamepad's Left or Right",
-                                          "the mouse on the level bar",
-                                          "a finger on the level bar"};
-
-/* the keys held that the filter took (their releases are taken too) */
-enum { KEY_M = 1, KEY_LEFT = 2, KEY_RIGHT = 4 };
-
 #define HELD_MAX 16
 
 static struct {
@@ -145,19 +134,12 @@ static struct {
     int filterOn;
     int active; /* the symbol shows: the toggle's events are taken */
     StartRectI hit;
-    StartLayout lay; /* the layout last drawn (the level bar's place) */
-    int layValid;
     float sx, sy; /* pixels per window point (mouse) */
     float pw, ph; /* the surface in pixels (touch) */
     SDL_FingerID fingers[START_MUSIC_FINGERS_MAX];
     int nFingers;
     unsigned mouseHeld;
-    int keyHeld; /* KEY_* */
-    /* the volume's drag: the mouse button holding it (0: none), the finger
-       (volFingerOn) */
-    unsigned volMouse;
-    SDL_FingerID volFinger;
-    int volFingerOn;
+    int keyHeld;
 
     struct {
         SDL_JoystickID id;
@@ -200,17 +182,10 @@ static struct {
        many began, the game's output paused by it and since when */
     int change, changes, gamePaused;
     Uint64 pausedAtNs;
-    /* the game's Master volume ([audio] volume).  Under the filter's lock:
-       master, the value itself (the config's as read at the session's
-       begin, a tenth once the player has moved it here).  Atomics: wantVol
-       the same in thousandths, as the level bar shows it and the worker
-       plays at; musicQ [audio] music in thousandths (read at the session's
-       begin); volPending the changes not yet logged and volKind what made
-       the last; saveVol the tenth to write plus 1 (0 none: the main thread
-       writes it).  Main thread: the writes; under m: the batches logged */
-    double master;
-    int wantVol, musicQ, volPending, volKind, saveVol;
-    int volSaves, volChanges;
+    /* atomics: the game's Master and Music volumes ([audio] volume and
+       music) in thousandths, read from the config at each session's begin
+       (main thread); the worker plays under them */
+    int masterQ, musicQ;
     /* the finish sound.  Under m: endingAtMs the bar's finish (the music's
        clock), gongLoaded the session's (1 rendered, -1 none, 0 not tried),
        gongOver (played out, left out or none: nothing more will sound),
@@ -304,7 +279,6 @@ static int SDLCALL worker_main(void *arg)
     int16_t *ring = NULL;
     uint64_t ringPut = 0;
     int cutDone = 0, draining = 0;
-    double level = -1.0; /* the level of the chunk put last (under 0: none yet) */
     /* the finish sound: rendered (1), none (-1) or not tried; its play */
     StartGong gong;
     StartGongPlay play;
@@ -440,7 +414,6 @@ static int SDLCALL worker_main(void *arg)
             }
             frames = 0;
             draining = 0;
-            level = -1.0;
             SDL_LockMutex(s_m.m);
             s_m.streamOpen = 1;
             s_m.sessions++;
@@ -449,15 +422,14 @@ static int SDLCALL worker_main(void *arg)
             snprintf(s_m.lastStart, sizeof(s_m.lastStart),
                      "Heal: %.96s (adpcmFile row %d of %.48s), %d Hz, %d "
                      "channel%s, looping from %.1f s to %.1f s (sectors %u to %u), level %.1f %% "
-                     "of full scale (%.0f %% of it at Master %.0f %% and Music %.0f %%)%s",
+                     "of full scale (the game's own level at Master %.0f %% and Music %.0f %%)%s",
                      t.path, t.row, what, t.pitch, t.channels, t.channels == 1 ? "" : "s",
                      (double)(t.loopStart / START_MUSIC_SECTOR) * sector_s(&t),
                      (double)(t.pass / START_MUSIC_SECTOR) * sector_s(&t),
                      (unsigned)(t.loopStart / START_MUSIC_SECTOR),
                      (unsigned)(t.pass / START_MUSIC_SECTOR),
-                     start_music_level(vol_master(), vol_music()) * 100.0,
-                     START_MUSIC_LEVEL * 100.0, vol_master() * 100.0, vol_music() * 100.0,
-                     streaming ? "" : "; opened for the finish sound alone");
+                     start_music_level(vol_master(), vol_music()) * 100.0, vol_master() * 100.0,
+                     vol_music() * 100.0, streaming ? "" : "; opened for the finish sound alone");
             SDL_UnlockMutex(s_m.m);
             fprintf(stderr, "audio: start-up music: %s\n", s_m.lastStart);
         }
@@ -481,8 +453,7 @@ static int SDLCALL worker_main(void *arg)
             while (sounding && !cutDone && q < target) {
                 const double t0 = now + (double)q * 1000.0 / t.pitch;
                 const double t1 = t0 + (double)START_MUSIC_CHUNK_FRAMES * 1000.0 / t.pitch;
-                /* the level at the Master volume now, reached across this
-                   chunk from the last chunk's (the level bar moved) */
+                /* the game's level under the session's volumes */
                 const double lv = start_music_level(vol_master(), vol_music());
                 double g0, g1;
 
@@ -504,10 +475,8 @@ static int SDLCALL worker_main(void *arg)
                     SDL_UnlockMutex(s_m.m);
                     goto end;
                 } else {
-                    start_music_apply_gain(chunk, START_MUSIC_CHUNK_FRAMES,
-                                           (level >= 0.0 ? level : lv) * g0, lv * g1);
+                    start_music_apply_gain(chunk, START_MUSIC_CHUNK_FRAMES, lv * g0, lv * g1);
                 }
-                level = lv;
                 if (gongOn) {
                     start_gong_mix(&play, chunk, START_MUSIC_CHUNK_FRAMES, lv);
                     gongOn = !start_gong_play_done(&play);
@@ -744,107 +713,35 @@ static int finger_index(SDL_FingerID f)
     return -1;
 }
 
-/* under the filter's lock: the Master volume set to v by what `how` names;
-   1 when it changed.  The thousandths the level bar shows are the atomic
-   the worker and the drawers read */
-static int vol_set_locked(double v, int how, int *changedKind)
-{
-    if (v == s_m.master) {
-        return 0;
-    }
-    s_m.master = v;
-    __atomic_store_n(&s_m.wantVol, (int)(v * (double)START_VOLUME_FULL + 0.5), __ATOMIC_RELEASE);
-    __atomic_store_n(&s_m.saveVol, start_master_tenth(v) + 1, __ATOMIC_RELEASE);
-    *changedKind = how;
-    return 1;
-}
-
-/* under the filter's lock: a tenth down or up, as the row Options > Audio >
-   Volume steps (start_master_step) */
-static int vol_step_locked(int dir, int how, int *changedKind)
-{
-    return vol_set_locked(start_master_step(s_m.master, dir), how, changedKind);
-}
-
-/* under the filter's lock: the tenth at a point of the level bar (pixels
-   of the layout last drawn), -1 outside its hit rectangle (any: a drag,
-   which goes on outside it) */
-static int vol_at_locked(float x, float y, int any)
-{
-    if (!s_m.layValid || (!any && !start_screen_volume_hit(&s_m.lay, x, y))) {
-        return -1;
-    }
-    return start_screen_volume_tenth_at(&s_m.lay, x);
-}
-
-/* under the filter's lock: the Master volume set to a tenth */
-static int vol_tenth_locked(int tenth, int how, int *changedKind)
-{
-    return vol_set_locked((double)tenth / (double)START_MASTER_STEPS, how, changedKind);
-}
-
 /* SDL's filter: false takes the event out (start_music_host.h, the
    events); any thread */
 static bool SDLCALL filter(void *user, SDL_Event *e)
 {
     bool keep = true;
-    int kind = 0, vol = 0, i, step;
+    int kind = 0, i;
 
     (void)user;
     SDL_LockSpinlock(&s_m.lock);
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
-        if (!s_m.active ||
-            (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) != 0) {
-            break;
-        }
-        if (e->key.key == SDLK_M && !e->key.repeat) {
-            s_m.keyHeld |= KEY_M;
+        if (s_m.active && e->key.key == SDLK_M && !e->key.repeat &&
+            (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) == 0) {
+            s_m.keyHeld = 1;
             kind = TOG_KEY;
-            keep = false;
-        } else if (e->key.key == SDLK_LEFT || e->key.key == SDLK_RIGHT) {
-            /* a step down or up (a held key's repeats too) */
-            const int dir = e->key.key == SDLK_LEFT ? -1 : 1;
-
-            s_m.keyHeld |= dir < 0 ? KEY_LEFT : KEY_RIGHT;
-            (void)vol_step_locked(dir, VOL_KEY, &vol);
             keep = false;
         }
         break;
     case SDL_EVENT_KEY_UP:
-        i = e->key.key == SDLK_M       ? KEY_M
-            : e->key.key == SDLK_LEFT  ? KEY_LEFT
-            : e->key.key == SDLK_RIGHT ? KEY_RIGHT
-                                       : 0;
-        if (i != 0 && (s_m.keyHeld & i)) {
-            s_m.keyHeld &= ~i;
+        if (s_m.keyHeld && e->key.key == SDLK_M) {
+            s_m.keyHeld = 0;
             keep = false;
         }
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (!s_m.active || e->button.which == SDL_TOUCH_MOUSEID || e->button.button >= 32) {
-            break;
-        }
-        if (hit_px(e->button.x * s_m.sx, e->button.y * s_m.sy)) {
+        if (s_m.active && e->button.which != SDL_TOUCH_MOUSEID && e->button.button < 32 &&
+            hit_px(e->button.x * s_m.sx, e->button.y * s_m.sy)) {
             s_m.mouseHeld |= 1u << e->button.button;
             kind = TOG_CLICK;
-            keep = false;
-        } else if ((step = vol_at_locked(e->button.x * s_m.sx, e->button.y * s_m.sy, 0)) >= 0) {
-            /* the level bar: the tenth under the click, and a drag while held */
-            s_m.mouseHeld |= 1u << e->button.button;
-            if (s_m.volMouse == 0) {
-                s_m.volMouse = 1u << e->button.button;
-            }
-            (void)vol_tenth_locked(step, VOL_CLICK, &vol);
-            keep = false;
-        }
-        break;
-    case SDL_EVENT_MOUSE_MOTION:
-        if (s_m.volMouse != 0 && e->motion.which != SDL_TOUCH_MOUSEID) {
-            step = vol_at_locked(e->motion.x * s_m.sx, e->motion.y * s_m.sy, 1);
-            if (step >= 0) {
-                (void)vol_tenth_locked(step, VOL_CLICK, &vol);
-            }
             keep = false;
         }
         break;
@@ -852,38 +749,20 @@ static bool SDLCALL filter(void *user, SDL_Event *e)
         if (e->button.button < 32 && (s_m.mouseHeld & (1u << e->button.button)) &&
             e->button.which != SDL_TOUCH_MOUSEID) {
             s_m.mouseHeld &= ~(1u << e->button.button);
-            if (s_m.volMouse == 1u << e->button.button) {
-                s_m.volMouse = 0;
-            }
             keep = false;
         }
         break;
     case SDL_EVENT_FINGER_DOWN:
-        if (!s_m.active || e->tfinger.touchID == SDL_MOUSE_TOUCHID ||
-            s_m.nFingers >= START_MUSIC_FINGERS_MAX) {
-            break;
-        }
-        if (hit_px(e->tfinger.x * s_m.pw, e->tfinger.y * s_m.ph)) {
+        if (s_m.active && e->tfinger.touchID != SDL_MOUSE_TOUCHID &&
+            s_m.nFingers < START_MUSIC_FINGERS_MAX &&
+            hit_px(e->tfinger.x * s_m.pw, e->tfinger.y * s_m.ph)) {
             s_m.fingers[s_m.nFingers++] = e->tfinger.fingerID;
             kind = TOG_TAP;
-            keep = false;
-        } else if ((step = vol_at_locked(e->tfinger.x * s_m.pw, e->tfinger.y * s_m.ph, 0)) >= 0) {
-            /* the level bar: the tenth under the finger, and its drag */
-            s_m.fingers[s_m.nFingers++] = e->tfinger.fingerID;
-            if (!s_m.volFingerOn) {
-                s_m.volFingerOn = 1;
-                s_m.volFinger = e->tfinger.fingerID;
-            }
-            (void)vol_tenth_locked(step, VOL_TAP, &vol);
             keep = false;
         }
         break;
     case SDL_EVENT_FINGER_MOTION:
         if (finger_index(e->tfinger.fingerID) >= 0) {
-            if (s_m.volFingerOn && s_m.volFinger == e->tfinger.fingerID &&
-                (step = vol_at_locked(e->tfinger.x * s_m.pw, e->tfinger.y * s_m.ph, 1)) >= 0) {
-                (void)vol_tenth_locked(step, VOL_TAP, &vol);
-            }
             keep = false;
         }
         break;
@@ -892,9 +771,6 @@ static bool SDLCALL filter(void *user, SDL_Event *e)
         i = finger_index(e->tfinger.fingerID);
         if (i >= 0) {
             s_m.fingers[i] = s_m.fingers[--s_m.nFingers];
-            if (s_m.volFingerOn && s_m.volFinger == e->tfinger.fingerID) {
-                s_m.volFingerOn = 0;
-            }
             keep = false;
         }
         break;
@@ -903,14 +779,7 @@ static bool SDLCALL filter(void *user, SDL_Event *e)
             s_m.held[s_m.nHeld].id = e->gbutton.which;
             s_m.held[s_m.nHeld].button = e->gbutton.button;
             s_m.nHeld++;
-            if (e->gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT ||
-                e->gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
-                /* Left and Right: a tenth down or up */
-                (void)vol_step_locked(e->gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT ? -1 : 1,
-                                      VOL_PAD, &vol);
-            } else {
-                kind = TOG_PAD;
-            }
+            kind = TOG_PAD;
             keep = false;
         } else if (own_pad(e->gbutton.which)) {
             keep = false;
@@ -957,17 +826,6 @@ static bool SDLCALL filter(void *user, SDL_Event *e)
         break;
     }
     SDL_UnlockSpinlock(&s_m.lock);
-    if (vol != 0) {
-        /* the Master volume moved: the worker reads it at its next chunk,
-           the drawers at their next picture; the write and the line are
-           left to the main thread and the worker, as a toggle's.  The
-           music's own setting is not touched: Off stays Off */
-        __atomic_store_n(&s_m.volKind, vol, __ATOMIC_RELAXED);
-        __atomic_fetch_add(&s_m.volPending, 1, __ATOMIC_ACQ_REL);
-        __atomic_store_n(&s_m.toggledAtNs, ticks_ns(), __ATOMIC_RELEASE);
-        SDL_SignalCondition(s_m.cv);
-        start_screen_request_redraw();
-    }
     if (kind != 0) {
         /* the toggle takes effect from this thread: the setting the symbol
            shows flipped, the worker woken to apply it (its fade starts within
@@ -1083,8 +941,6 @@ static void update_hit(int active)
     SDL_LockSpinlock(&s_m.lock);
     if (have) {
         s_m.hit = L.symbolHit;
-        s_m.lay = L;
-        s_m.layValid = 1;
     }
     s_m.sx = sx;
     s_m.sy = sy;
@@ -1142,8 +998,6 @@ static void symbol_source(StartSymbol *out, void *user)
     }
     out->shown = 1;
     out->on = __atomic_load_n(&s_m.wantOn, __ATOMIC_ACQUIRE);
-    out->hasVolume = 1;
-    out->volume = __atomic_load_n(&s_m.wantVol, __ATOMIC_ACQUIRE);
     at = __atomic_load_n(&s_m.toggledAtNs, __ATOMIC_ACQUIRE);
     out->level = start_screen_symbol_level(at != 0 ? (double)(ticks_ns() - at) / 1e6 : -1.0);
 }
@@ -1182,7 +1036,7 @@ static void shown(void)
 }
 
 /* the music ended for good, without waiting: the filter off, the pads
-   closed, the setting and the Master volume written.  With keepTail and the
+   closed, the setting written.  With keepTail and the
    finish sound due or playing (the bar finished, the music On, the gong
    rendered and not over), the worker is left to play it and the fade out
    to their end, then closes its stream and ends on its own.  Otherwise
@@ -1341,8 +1195,8 @@ void start_music_host_stats(StartMusicHostStats *out)
     out->joinedLater = s_m.joinLater;
     out->changes = s_m.changes;
     out->inChange = s_m.change;
-    out->volume = __atomic_load_n(&s_m.wantVol, __ATOMIC_ACQUIRE);
-    out->volumeSaves = s_m.volSaves;
+    out->master = __atomic_load_n(&s_m.masterQ, __ATOMIC_ACQUIRE);
+    out->music = __atomic_load_n(&s_m.musicQ, __ATOMIC_ACQUIRE);
     out->tail = s_m.tail;
     if (s_m.m != NULL) {
         SDL_LockMutex(s_m.m);
@@ -1355,7 +1209,6 @@ void start_music_host_stats(StartMusicHostStats *out)
         out->cutFrames = s_m.cutFrames;
         out->ending = s_m.endingSeen;
         out->workerDone = s_m.worker != NULL && s_m.workerDone;
-        out->volumeChanges = s_m.volChanges;
         out->gongLoaded = s_m.gongLoaded;
         out->gongPlays = s_m.gongPlays;
         out->gongSkipped = s_m.gongSkipped;
@@ -1532,22 +1385,6 @@ static void apply_toggles(double now)
         fprintf(stderr, "audio: start-up music turned %s (%s); kept in config.toml\n",
                 on ? "on" : "off", kind > 0 && kind <= TOG_PAD ? k_tog_words[kind] : "?");
     }
-    if (__atomic_exchange_n(&s_m.volPending, 0, __ATOMIC_ACQ_REL) > 0) {
-        /* the Master volume's changes since the last look (a drag's are
-           one line) */
-        const int how = __atomic_load_n(&s_m.volKind, __ATOMIC_RELAXED);
-
-        SDL_LockMutex(s_m.m);
-        s_m.volChanges++;
-        SDL_BroadcastCondition(s_m.cv);
-        SDL_UnlockMutex(s_m.m);
-        fprintf(stderr,
-                "audio: Master volume %.0f %% set on the start-up screen (%s): the game's volume, "
-                "[audio] volume, kept in config.toml; the start-up music at %.1f %% of full scale "
-                "(Music %.0f %%)\n",
-                vol_master() * 100.0, how > 0 && how <= VOL_TAP ? k_vol_words[how] : "?",
-                start_music_level(vol_master(), vol_music()) * 100.0, vol_music() * 100.0);
-    }
 }
 
 /* main thread: the last toggle's setting written to config.toml (the
@@ -1557,17 +1394,10 @@ static void apply_toggles(double now)
 static void save_pending(void)
 {
     const int v = __atomic_exchange_n(&s_m.saveWant, 0, __ATOMIC_ACQ_REL);
-    const int vol = __atomic_exchange_n(&s_m.saveVol, 0, __ATOMIC_ACQ_REL);
 
     if (v != 0 && s_m.w.set_setting != NULL) {
         s_m.w.set_setting(v == 2);
         s_m.saves++;
-    }
-    if (vol != 0 && s_m.w.set_master != NULL) {
-        /* [audio] volume written and the game's output set to it (the
-           wiring's): the game's sound starts, or goes on, at this volume */
-        s_m.w.set_master((double)(vol - 1) / (double)START_MASTER_STEPS);
-        s_m.volSaves++;
     }
 }
 
@@ -1667,24 +1497,32 @@ static void session_line(const char *when)
 {
     fprintf(stderr,
             "audio: start-up music for %s: Heal and the finish sound at %.1f %% of full scale "
-            "(%.0f %% of it under the game's Master volume %.0f %% and Music volume %.0f %%)%s\n",
-            when, start_music_level(vol_master(), vol_music()) * 100.0, START_MUSIC_LEVEL * 100.0,
-            vol_master() * 100.0, vol_music() * 100.0,
+            "(the game's own level under Master volume %.0f %% and Music volume %.0f %%)%s\n",
+            when, start_music_level(vol_master(), vol_music()) * 100.0, vol_master() * 100.0,
+            vol_music() * 100.0,
             !s_m.st.possible  ? ", silent (no sound output)"
             : !s_m.st.setting ? ", silent ([audio] start_music is Off)"
                               : "");
 }
 
-/* the Master and Music volumes the music plays under now, 0..1 (any
-   thread) */
+/* a volume as the output applies it: held to 0..1, NaN as 0 */
+static double unit01(double v)
+{
+    if (!(v > 0.0)) {
+        return 0.0;
+    }
+    return v < 1.0 ? v : 1.0;
+}
+
+/* the Master and Music volumes the music plays under, 0..1 (any thread) */
 static double vol_master(void)
 {
-    return (double)__atomic_load_n(&s_m.wantVol, __ATOMIC_ACQUIRE) / (double)START_VOLUME_FULL;
+    return (double)__atomic_load_n(&s_m.masterQ, __ATOMIC_ACQUIRE) / (double)VOL_Q;
 }
 
 static double vol_music(void)
 {
-    return (double)__atomic_load_n(&s_m.musicQ, __ATOMIC_ACQUIRE) / (double)START_VOLUME_FULL;
+    return (double)__atomic_load_n(&s_m.musicQ, __ATOMIC_ACQUIRE) / (double)VOL_Q;
 }
 
 /* main thread, at a session's begin: [audio] volume and music as the
@@ -1692,15 +1530,11 @@ static double vol_music(void)
    graphics plays under the volumes Options has set since the start */
 static void vol_read(void)
 {
-    const double master = start_master_unit(s_m.w.master != NULL ? s_m.w.master() : 1.0);
-    const double music = start_master_unit(s_m.w.music != NULL ? s_m.w.music() : 1.0);
+    const double master = unit01(s_m.w.master != NULL ? s_m.w.master() : 1.0);
+    const double music = unit01(s_m.w.music != NULL ? s_m.w.music() : 1.0);
 
-    SDL_LockSpinlock(&s_m.lock);
-    s_m.master = master;
-    __atomic_store_n(&s_m.wantVol, (int)(master * (double)START_VOLUME_FULL + 0.5),
-                     __ATOMIC_RELEASE);
-    SDL_UnlockSpinlock(&s_m.lock);
-    __atomic_store_n(&s_m.musicQ, (int)(music * (double)START_VOLUME_FULL + 0.5), __ATOMIC_RELEASE);
+    __atomic_store_n(&s_m.masterQ, (int)(master * (double)VOL_Q + 0.5), __ATOMIC_RELEASE);
+    __atomic_store_n(&s_m.musicQ, (int)(music * (double)VOL_Q + 0.5), __ATOMIC_RELEASE);
 }
 
 /* on the worker: the finish sound from the source's bank, rendered at the

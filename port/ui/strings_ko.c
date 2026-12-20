@@ -963,5 +963,5 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_START_BACK] = "뒤로 버튼을 누르면 중지됩니다",
     [UI_STR_OPT_START_MUSIC] = ("시작 중 음악"),
     [UI_STR_START_MUSIC_NOTE] =
-        ("게임이 시작되는 동안 음악을 작게 재생합니다. 오른쪽 위의 스피커를 터치하거나 M 키 또는 좌우를 제외한 아무 버튼을 누르면 켜지거나 꺼집니다."),
+        ("게임이 시작되는 동안 음악을 재생합니다. 오른쪽 위의 스피커를 터치하거나 아무 버튼이나 M 키를 누르면 켜지거나 꺼집니다."),
 };

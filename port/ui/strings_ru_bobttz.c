@@ -1061,7 +1061,7 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_START_PREPARING] = NULL,  /* "Preparing the game" */
     [UI_STR_START_BACK] = NULL,       /* "Press Back to stop" */
     [UI_STR_OPT_START_MUSIC] = NULL,  /* "Music while the game prepares" */
-    /* "Soft music while the game gets ready. Tap or click the speaker at the top right, or press M or any button except Left and Right, to turn it off or on." */
+    /* "Music while the game gets ready. Tap or click the speaker at the top right, or press any button or M, to turn it off or on." */
     [UI_STR_START_MUSIC_NOTE] = NULL,
     /* ---- new since v0.12.6: English until translated ---- */
     [UI_STR_VAL_GRAPHICS_SOFTWARE] = NULL, /* "processor" */
