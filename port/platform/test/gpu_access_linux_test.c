@@ -26,7 +26,10 @@
  *             only the first 64 known, or the groups not read at all,
  *             ICO_GPU_ACCESS_GROUPS_UNREAD and "could not be determined";
  *             the real calls read every group of this process;
- *   names     every case has a name; the text never runs past its buffer.
+ *   names     every case has a name; the text never runs past its buffer;
+ *   env       the second log line (ico_gpu_access_env_text): the driver
+ *             settings in the environment and the Vulkan drivers listed,
+ *             exactly; none of either; a 16-byte buffer.
  * CPU only, Linux.  Exit 0 on success, 1 on a failure.
  */
 #include "../gpu_access_linux.h"
@@ -470,6 +473,46 @@ static void testNames(void)
     CHECK(ico_gpu_access_os_real() != NULL && ico_gpu_access_os_real()->open_rw != NULL);
 }
 
+static const char *fakeEnv(const char *name)
+{
+    if (strcmp(name, "LIBGL_ALWAYS_SOFTWARE") == 0) {
+        return "1";
+    }
+    if (strcmp(name, "VK_DRIVER_FILES") == 0) {
+        return "/usr/share/vulkan/icd.d/lvp_icd.json";
+    }
+    return NULL;
+}
+
+static const char *noEnv(const char *name)
+{
+    (void)name;
+    return NULL;
+}
+
+static void testEnv(void)
+{
+    char r[700], empty[700], out[1024];
+
+    root(r, sizeof r, "env", "render:x:993:");
+    put(r, "/usr/share/vulkan/icd.d/virtio_icd.json", "{}");
+    put(r, "/usr/share/vulkan/icd.d/lvp_icd.json", "{}");
+    put(r, "/usr/share/vulkan/icd.d/README", "");
+    ico_gpu_access_env_text(r, fakeEnv, out, sizeof out);
+    CHECK_STR(out, "the driver settings in the environment: LIBGL_ALWAYS_SOFTWARE=\"1\", "
+                   "VK_DRIVER_FILES=\"/usr/share/vulkan/icd.d/lvp_icd.json\"; Vulkan drivers "
+                   "listed: /usr/share/vulkan/icd.d/lvp_icd.json, "
+                   "/usr/share/vulkan/icd.d/virtio_icd.json");
+    root(empty, sizeof empty, "env-empty", "render:x:993:");
+    ico_gpu_access_env_text(empty, noEnv, out, sizeof out);
+    CHECK_STR(out, "the driver settings in the environment: none; Vulkan drivers listed: none");
+    char small[16];
+    ico_gpu_access_env_text(r, fakeEnv, small, sizeof small);
+    CHECK(strlen(small) < sizeof small, "cut at its buffer");
+    cleanup(r);
+    cleanup(empty);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_base, sizeof s_base, "%s", argc > 1 ? argv[1] : ".");
@@ -481,5 +524,6 @@ int main(int argc, char **argv)
     testDenied();
     testManyGroups();
     testNames();
+    testEnv();
     return ico_check_summary("gpu_access_linux");
 }

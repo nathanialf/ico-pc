@@ -524,17 +524,6 @@ const char *const
                     "Il gruppo del chip grafico è stato aggiunto, ma\nLinux non è stato riavviato da allora. Fai clic\ndestro sull'icona del Terminale, scegli \"Arresta\nLinux\" (chiudere la finestra non basta) e riavvia\nil gioco.",
                 [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
-                [UI_STR_GPU_FIX_ASK] =
-                    "Linux non lascia usare al gioco il chip grafico,\n"
-                    "quindi il gioco sarà molto lento.\n"
-                    "\n"
-                    "Il gioco può risolvere con un solo comando:\n"
-                    "\n"
-                    "%s\n"
-                    "\n"
-                    "Ti aggiunge al gruppo del chip grafico. Non cambia\n"
-                    "nient'altro e non chiede alcuna password.\n"
-                    "Eseguirlo ora?",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",
                 [UI_STR_GRAPHICS_ADAPTER_NOTE] =
                     "Quale scheda grafica disegna il gioco. Applica cambia subito; senza Applica la scelta vale dal prossimo avvio.",

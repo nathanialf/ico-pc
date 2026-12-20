@@ -119,10 +119,10 @@ folder.
 ## Graphics
 
 Everything in this section is new and has not been tried on a Chromebook
-yet: the boxes the game shows, the causes it names, the button that adds
-the group, the steps below and the way Automatic looks for the graphics
-chip. It was written from the one player's logs and from ChromeOS's own
-source code and notes. If
+yet: the box the game shows, the causes it names, the
+steps below and the way Automatic looks for the graphics chip. It was
+written from the one player's log, from ChromeOS's source code and from
+Google's notes on ChromeOS. If
 the box says something else than this page, or a step does not help, tell
 us what the box said and send the log
 ([below](#if-something-goes-wrong)).
@@ -142,31 +142,17 @@ found and what to do, and **Options > Graphics > Graphics API** shows
   you. In ChromeOS's current source code it is off unless switched on,
   for every Chromebook.
 - **Linux is not letting the game use the graphics chip.** ChromeOS makes
-  your Linux user without the graphics chip's group. Before its window
-  opens, the game shows a box that says so, shows the one command that
-  adds the group, for example:
-
-  ```
-  sudo usermod -aG render yourname
-  ```
-
-  and asks whether to run it now, with **Yes** and **No**. The game runs
-  the command only when you choose **Yes**; it never asks for a password and
-  changes nothing else. The box is offered only when the Linux environment
-  lets that command run without a password, as ChromeOS sets it up. When it
-  is done, a second box says what is left: close the game, **right-click
-  the Terminal icon** on the shelf, choose **Shut down Linux** and start the
-  game again. Closing the Terminal window is not enough: Linux only takes
-  the change when it starts again. If you choose **No**, the box comes
-  back at the next start.
-
-  If the box does not come up, or the command did not work, type this in
-  the Terminal yourself, press Enter, then do the same **Shut down Linux**
-  step:
+  your Linux user without the graphics chip's group. The game never
+  changes that itself. Its box shows one line for you to type in the
+  Terminal, most often:
 
   ```
   sudo usermod -aG render $USER
   ```
+
+  Then **right-click the Terminal icon** on the shelf and choose **Shut
+  down Linux**. Closing the Terminal window is not enough: Linux only
+  takes the change when it starts again. Then start the game again.
 - **The line above was typed, but Linux has not been shut down since.**
   Right-click the Terminal icon, choose **Shut down Linux** and start the
   game again.
@@ -248,7 +234,5 @@ Open the game's folder in **Linux files**, then `logs`, and send
 `ico-pc.log` with a [problem report](TROUBLESHOOTING.md#send-a-problem-report),
 with the model of your Chromebook. The log's line that starts with
 `ico_pc: graphics device access:` says what the game found about the
-graphics chip, and a line that starts with `ico_pc: graphics device fix:`
-says whether the game offered to add the group and what happened. If the
-game printed lines in the
+graphics chip. If the game printed lines in the
 Terminal and closed before making a log, copy those lines instead.

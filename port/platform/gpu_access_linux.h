@@ -142,10 +142,6 @@ const char *ico_gpu_access_text(const IcoGpuAccessFacts *f, char *out, size_t si
    ChromeOS), into out; out is returned. */
 const char *ico_gpu_access_summary(const IcoGpuAccessFacts *f, char *out, size_t size);
 
-/* The game's own reading: ico_gpu_access_start reads the system's facts
-   once ("/", the real calls) and writes the log line; later calls do
-   nothing.  ico_gpu_access_current is NULL before it or where the code is
-   not built (ICO_GPU_ACCESS_BUILD 0). */
 /* The Mesa and Vulkan loader settings in the environment that pick a
    driver (LIBGL_ALWAYS_SOFTWARE, GALLIUM_DRIVER, MESA_LOADER_DRIVER_OVERRIDE,
    VK_DRIVER_FILES, VK_ICD_FILENAMES, MESA_VK_DEVICE_SELECT: only logged,
@@ -157,23 +153,19 @@ const char *ico_gpu_access_summary(const IcoGpuAccessFacts *f, char *out, size_t
 const char *ico_gpu_access_env_text(const char *root, const char *(*getenvFn)(const char *),
                                     char *out, size_t size);
 
+/* The game's own reading: ico_gpu_access_start reads the system's facts
+   once ("/", the real calls) and writes the log's two lines; later calls do
+   nothing.  ico_gpu_access_current is NULL before it or where the code is
+   not built (ICO_GPU_ACCESS_BUILD 0). */
 #if ICO_GPU_ACCESS_BUILD
 void ico_gpu_access_start(void);
 const IcoGpuAccessFacts *ico_gpu_access_current(void);
-/* Reads the facts again (after the one-press fix, gpu_fix_linux.h) and
-   writes the line again with why. */
-void ico_gpu_access_reread(const char *why);
 #else
 static inline void ico_gpu_access_start(void) {}
 
 static inline const IcoGpuAccessFacts *ico_gpu_access_current(void)
 {
     return NULL;
-}
-
-static inline void ico_gpu_access_reread(const char *why)
-{
-    (void)why;
 }
 #endif
 

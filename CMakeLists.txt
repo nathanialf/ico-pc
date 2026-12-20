@@ -989,9 +989,6 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
         # the graphics device's access at every Linux start (issue 243;
         # gpu_access_linux.h, its body Linux only)
         target_sources(ico_pc PRIVATE port/platform/gpu_access_linux.c)
-        # ChromeOS's Linux: the one-press fix for the device's group
-        # (gpu_fix_linux.h, offered by window_soft.c)
-        target_sources(ico_pc PRIVATE port/platform/gpu_fix_linux.c)
     endif()
     if(NOT ANDROID AND NOT APPLE)
         if(WIN32)

@@ -500,16 +500,6 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
         "圖形晶片的權限已經加入，但 Linux 之後還沒重新啟動。請在終端機圖示上按右鍵，選擇「關閉 Linux」（只關閉視窗沒有用），再重新啟動遊戲。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux 能存取圖形晶片，但系統仍以處理器繪製，因此遊戲會慢到難以遊玩。這裡無法得知原因：請回報 logs 資料夾中的 ico-pc.log。",
-    [UI_STR_GPU_FIX_ASK] = "Linux 不讓遊戲使用圖形晶片，\n"
-                           "因此遊戲會慢到難以遊玩。\n"
-                           "\n"
-                           "遊戲可以執行下面這一行來修正：\n"
-                           "\n"
-                           "%s\n"
-                           "\n"
-                           "它只會加入圖形晶片的權限，\n"
-                           "不會改變其他東西，也不會詢問密碼。\n"
-                           "要現在執行嗎？",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "顯示卡",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "繪製遊戲畫面的顯示卡。按「套用」會立即切換；不按則從下次啟動起使用您的選擇。",

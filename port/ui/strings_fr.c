@@ -521,17 +521,6 @@ const char *const
                 "Le groupe de la puce graphique a été ajouté, mais\nLinux n'a pas redémarré depuis. Faites un clic\ndroit sur l'icône Terminal, choisissez « Arrêter\nLinux » (fermer la fenêtre ne suffit pas) et\nrelancez le jeu.",
             [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
-            [UI_STR_GPU_FIX_ASK] =
-                "Linux ne laisse pas le jeu utiliser la puce graphique :\n"
-                "le jeu sera donc très lent.\n"
-                "\n"
-                "Le jeu peut corriger cela avec une seule commande :\n"
-                "\n"
-                "%s\n"
-                "\n"
-                "Elle vous ajoute au groupe de la puce graphique. Rien\n"
-                "d'autre n'est modifié et aucun mot de passe n'est demandé.\n"
-                "L'exécuter maintenant ?",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",
             [UI_STR_GRAPHICS_ADAPTER_NOTE] =
                 "La carte graphique qui dessine le jeu. Appliquer change maintenant ; sinon, le choix sert au prochain démarrage.",

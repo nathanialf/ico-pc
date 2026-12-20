@@ -527,16 +527,6 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
                             "zeichnet mit dem Prozessor, daher läuft das Spiel\n"
                             "sehr langsam. Die Ursache ist hier nicht bekannt:\n"
                             "bitte schick uns ico-pc.log aus dem Ordner logs.",
-    [UI_STR_GPU_FIX_ASK] = "Linux lässt das Spiel den Grafikchip nicht nutzen,\n"
-                           "daher wird das Spiel sehr langsam sein.\n"
-                           "\n"
-                           "Das Spiel kann das mit einem Befehl beheben:\n"
-                           "\n"
-                           "%s\n"
-                           "\n"
-                           "Er fügt dich der Gruppe des Grafikchips hinzu. Sonst\n"
-                           "wird nichts geändert und kein Passwort abgefragt.\n"
-                           "Jetzt ausführen?",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "Grafikkarte",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "Welche Grafikkarte das Spiel zeichnet. Übernehmen wechselt sofort; ohne Übernehmen gilt die Wahl ab dem nächsten Start.",
