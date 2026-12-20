@@ -90,6 +90,14 @@ uint32_t rd_video_presents(uint32_t *failed);
 /* Shows the display area filled with one colour (mv_disp.c's dispClear;
    GS RGBA, alpha ignored). */
 int rd_video_clear(const uint8_t rgba[4]);
+/* The first use (rd_video.c warmVideo): a device makes a shader's code for
+   a state at the first draw through it (Mesa's llvmpipe took 5.7 to 8.1 s
+   for a film's first field while its shader cache was empty, the sound
+   running on), so a movie's first rd_video_clear draws the films' field
+   pass once, off screen, before the movie's clock starts.  1 once it is
+   drawn so for this device, 0 before and when it could not be (the film's
+   own first field then makes it, as before). */
+int rd_video_first_use(void);
 /* Releases the FMV's GPU objects; call before rd_shutdown (tests; the
    program leaves them to the device's teardown at exit). */
 void rd_video_shutdown(void);

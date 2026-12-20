@@ -101,6 +101,55 @@ static int readOut(void)
     return 0;
 }
 
+/* The first use: a movie's first clear draws the films' field pass once,
+   off screen, before the movie's clock (rd_video.c
+   warmVideo); the clear's own picture is the clear colour alone, and a
+   field of the display area's size after it makes no texture (the planes
+   and the field's target are there) */
+static void testFirstUse(void)
+{
+    const uint8_t grey[4] = {0x40, 0x80, 0xC0, 0x80};
+    static uint8_t y[OW * OH], u[(OW / 2) * (OH / 2)], v[(OW / 2) * (OH / 2)];
+    const RdVideoPicture pic = {y, u, v, {OW, OW / 2, OW / 2}};
+    RhiStats s0, s1, s2;
+    uint32_t failed = 0;
+
+    CHECK(rd_video_first_use() == 0, "first use: said drawn (%d) before any movie",
+          rd_video_first_use());
+    rd_video_set_display(OW, OH);
+    rhi_get_stats(&s0);
+    const uint32_t presents0 = rd_video_presents(&failed);
+    CHECK(rd_video_clear(grey) == 0, "first use: clear");
+    rhi_get_stats(&s1);
+    CHECK(rd_video_first_use() == 1,
+          "first use: the field pass not drawn before the movie's clock");
+    /* the field pass's two draws: the field, then the box */
+    CHECK(s1.draws - s0.draws == 2, "first use: %llu draws at the first clear, not the pass's 2",
+          (unsigned long long)(s1.draws - s0.draws));
+    CHECK(rd_video_presents(&failed) == presents0, "first use: counted as a movie's picture");
+    if (readOut() == 0) {
+        int bad = 0;
+        for (int i = 0; i < OW * OH; i++) {
+            bad += s_out[i * 4] != grey[0] || s_out[i * 4 + 1] != grey[1] ||
+                   s_out[i * 4 + 2] != grey[2];
+        }
+        CHECK(bad == 0, "first use: %d pixels of the clear are not its colour", bad);
+    }
+    memset(y, 16, sizeof(y));
+    memset(u, 128, sizeof(u));
+    memset(v, 128, sizeof(v));
+    CHECK(rd_video_field(&pic, &pic, &pic, OW, OH, 0, 1, RD_VIDEO_DEINTERLACE) == 0,
+          "first use: the field after");
+    rhi_get_stats(&s2);
+    CHECK(s2.texturesCreated == s1.texturesCreated,
+          "first use: the first field made %llu textures the first use should have left",
+          (unsigned long long)(s2.texturesCreated - s1.texturesCreated));
+    /* once a device: the next movie's clear draws nothing */
+    CHECK(rd_video_clear(grey) == 0, "first use: the second clear");
+    rhi_get_stats(&s1);
+    CHECK(s1.draws == s2.draws, "first use: drawn again at the second movie");
+}
+
 static void testFlat(void)
 {
     /* a 32 x 24 picture in a 64 x 48 display area: the box is the whole
@@ -1005,6 +1054,7 @@ int main(void)
         return 77;
     }
     printf("rd_video_test: adapter %s\n", rhi_adapter_name());
+    testFirstUse(); /* the first: before any movie */
     testMovieBox();
     testFlat();
     testRamp();
