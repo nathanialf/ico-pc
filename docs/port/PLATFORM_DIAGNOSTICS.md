@@ -1251,6 +1251,146 @@ Off Android the system keeps no record: the line says so and uses the files alon
 (`ICO_TEST_EXIT_INFO` feeds records to the tests, [TESTING.md](TESTING.md)). Test: `exit_info`,
 `report`.
 
+### Ends no handler names
+
+Issue 243's Chromebook ended three starts 0.1 s in, inside SDL's start of its video system, with no
+line at all: no crash block, no `ico_pc: exit:` summary (which an `exit()` from a library would have
+printed, since `summary()` is an `atexit` handler set before the window opens), and no word of
+Xlib's on stderr (which is the log: `host_config.c` (`redirect_output`) reopens stdout and stderr on
+`ico-pc.log` with `freopen`, which keeps descriptor 2, so a library's own `fprintf(stderr, ...)` and
+`write(2, ...)` land in the log as they are; Windows buffers stderr in 64 KB blocks). Each end that
+left nothing now leaves a line (`port/platform/end_watch.h`, `end_watch.c`, Linux and macOS desktop
+builds; the other systems get empty stubs):
+
+- **Signals no other handler took.** The crash handler has SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP
+  and SIGABRT (and SIGUSR2 for sampling). `end_watch_install` takes SIGTERM, SIGINT, SIGHUP,
+  SIGQUIT, SIGPIPE, SIGSYS, SIGXCPU, SIGXFSZ, SIGUSR1, SIGALRM, SIGVTALRM, SIGPROF, SIGSTKFLT and
+  SIGPWR where each is still at its default (one ignored or taken by someone else is left alone).
+  The handler writes one line with async-signal-safe calls only, marks `last-run.txt`'s end
+  (`last_run_end_async`, the crash end's own writer), then puts the default back and raises the
+  signal again, so the process ends as it would have (the exit status and a core where one is
+  made are the same):
+
+  ```
+  ico_pc: the run ended: SIGPIPE (a write to a pipe or socket whose other end is closed, such as the display server's connection), from inside the game's own process
+  ico_pc: the run ended: SIGTERM (asked to end, by the system or another program), sent by process 4711 (user 1000)
+  ```
+
+  SIGPIPE is the one a display server that closes its connection gives an X11 program: libxcb
+  writes the request queue with `writev` (or `sendmsg` with descriptors) and no `MSG_NOSIGNAL`
+  ([libxcb `src/xcb_conn.c` `write_vec`](https://gitlab.freedesktop.org/xorg/lib/libxcb/-/blob/master/src/xcb_conn.c)),
+  and SDL ignores no signal. SIGKILL (the system's out-of-memory killer among its senders) cannot
+  be caught: the next start's verdict says the run ended without a word, the heartbeat's last
+  write says when.
+- **SDL's SIGINT and SIGTERM.** SDL takes both at its event start only where they are at their
+  default (`SDL_quit.c` `SDL_QuitInit`), and the game's quit request wraps SDL's
+  (`exit_bus.c` (`ico_exit_quit_watch_signals`)). `end_watch_sdl_before` puts them back to the
+  default just before SDL's video start and `end_watch_sdl_after` takes back each SDL left at the
+  default, so a SIGTERM during the start ends with the line above and one after it still asks the
+  game to quit.
+- **`exit()` from a library.** Xlib's default handlers print `XIO: fatal IO error` or `X Error of
+  failed request` and call `exit(1)`; libdbus calls `_exit(1)` on a lost bus with its exit-on-
+  disconnect set. An `on_exit` handler (glibc; `atexit` elsewhere) and an `at_quick_exit` one,
+  set at `ico_diag_init`, stay quiet once the game has said the end is its own
+  (`ico_diag_exit_known`: the game's `Exit`, the host loop's two ends, the first start cancelled,
+  a fatal box, `main` returning); else they log the status and the calls that led there, and mark
+  `last-run.txt`'s end with the first frame outside the C library:
+
+  ```
+  X connection to :97 broken (explicit kill or server shutdown).
+  ico_pc: exit: exit() from the game or the C library
+  ico_pc: the process is ending through exit(1) outside the game's own ends (a library's or the system's call; its words, if it wrote any, are the lines above); called from: libc.so.6+0x42138 (build ID ...) <- libc.so.6+0x422fa (build ID ...) <- libX11.so.6+0x48554 (_XDefaultIOError) <- libX11.so.6+0x48863 (_XIOError) <- libX11.so.6+0x46738 (_XReply) <- libX11.so.6+0x3b945 (XQueryExtension) <- ...
+  ```
+
+  A library SDL loads after the start (libX11, libwayland-client, a Vulkan driver) is named by the
+  dynamic loader (`dladdr`) where the crash handler's table, made at the start, does not have it.
+
+  After the line, on glibc, the handler ends the process with `_exit` and the same status: the
+  game's own exit steps ran before it (they are set after it, and the last set runs first), and
+  the rest of `exit()` is the libraries' destructors, where one can wait for a lock its own caller still holds. The
+  harness's driver that calls `exit(1)` inside `vkEnumerateInstanceExtensionProperties` (from
+  SDL's `X11_Vulkan_LoadLibrary`) left the process blocked in the Vulkan loader's destructor
+  (`pthread_mutex_lock` under `exit` in the debugger's stack) with no window until SIGKILL.
+  `_exit` itself runs no handler; the next start's lines below still name where it was.
+- **A start that hangs.** On Linux the heartbeat thread now starts with the log
+  (`main_host.c`, after `ico_diag_set_fatal_ui`), not after the window opened, so a start stuck in
+  the display's connection keeps writing `last-run.txt`. The watchdog's own limits start with the
+  game, after the window, so the display's start has a limit of its own, the watchdog's start
+  limit (`watchdog=` in `ico-pc.ini`, 30 s by default; 0 is off): a thread
+  (`start_guard_host.c`, `display_limit_main`) waits on SDL's video start and, when it has not
+  returned by then, logs `window: start: the display's start has not returned for 30 s (SDL's x11
+  video driver first: the window system does not answer); the run ends here, ...`, marks
+  `last-run.txt`'s end and ends the process (a box would need the display that does not answer).
+  In the harness a SIGTERM did not end such a start either (it was still running 60 s later), so
+  without the limit only SIGKILL ended it.
+
+The next start then says what it found (`start_guard_begin`, before the video start):
+
+```
+ico_pc: the previous run (pid 5219) is still running, 41 s after its start, at starting: window: start: opening the display with SDL's x11 video driver first (the order: x11,wayland): it did not end, it is stuck there; its threads (name, state, kernel wait): ico_pc S do_poll, ico-heartbeat S hrtimer_nanosleep
+ico_pc: the previous run's last lines in its log (ico-pc-previous.log): X Error of failed request: BadWindow | ico_pc: the process is ending through exit(1) ...
+ico_pc: the previous start ended while opening the display with X11 (1 in a row; start-ends.txt)
+```
+
+The still-running check reads `/proc/<pid>/stat` (not a zombie, started within 3 s of
+`last-run.txt`'s start time by the boot time in `/proc/stat`) and `/proc/<pid>/exe` (this same
+program), so a reused pid is not taken for it. Before the video start one line names the
+session the display depends on (`start_guard_session_line`):
+
+```
+window: session: DISPLAY :0, its socket answers (its abstract name); WAYLAND_DISPLAY wayland-0, its socket answers; XDG_RUNTIME_DIR set, a folder; XDG_SESSION_TYPE wayland; DBUS_SESSION_BUS_ADDRESS set, its socket answers; SDL_VIDEODRIVER not set; SDL_VIDEO_DRIVER not set; Linux up for 812 s (boot id 7aee07c2)
+```
+
+Each socket is opened and closed at once (`answers`, `refuses (Connection refused)`, `is missing`; X11's abstract name first, as Xlib tries it);
+the values printed are the display names, not paths. "Linux up for" is `/proc/uptime`: on issue
+243's Chromebook `last-run.txt`'s boot id (the first 8 hex digits of
+`/proc/sys/kernel/random/boot_id`) was the same in every run across the player's ChromeOS
+restarts, so the time since Linux started says whether the virtual machine started again.
+SDL's D-Bus start is not an exit path: SDL connects with `dbus_bus_get_private` and turns
+exit-on-disconnect off at once (`SDL_dbus.c` `SDL_DBus_Init`), and libdbus registers on the bus
+before it turns it on (`dbus-bus.c` `internal_bus_get`), so a bus lost during that call fails the
+call. Tests: `end_watch`, `start_guard` ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
+
+### Starts that end before their first picture
+
+`port/platform/start_guard.h` (the rule, pure, in `ico_platform`) and `start_guard_host.c` (the
+window build). A start counts as ended in the display when `last-run.txt`'s phase is the step
+`window: start: opening the display with SDL's <driver> video driver first` and its end is none, a
+crash or a signal or exit (above), or the run is still stuck there; in the renderer when the step
+is `creating the <api> window` or `starting the renderer on <api>`. A start that reached a later
+phase, or that the player closed, counts as passed. The counts are kept in `logs/start-ends.txt`
+(not a setting; deleting it forgets them):
+
+```
+# the starts that ended before their first picture (start_guard.h)
+display x11 2
+renderer vulkan 0
+display_worked wayland
+renderer_avoid vulkan
+```
+
+- **The display.** After one end in the display, the next start tests both video drivers, each in
+  a process of its own (`/proc/self/exe` run again with `ICO_DISPLAY_PROBE=<driver>` in its
+  environment, the way `ICO_STARTUP_RETRY` restarts the game; the child opens SDL's video with
+  that driver alone and a hidden 64x64 window, prints `ico display probe: ok <driver>` and ends;
+  8 s at most, then it is ended): `window: display test in a separate process with SDL's x11
+  video driver: failed, ended by SIGPIPE; its last words: ... (0.21 s)`. When the driver that
+  ended failed and the other opened, the other goes first. After two ends in a row with one
+  driver, the other goes first whatever the tests said. The one that then reaches the first
+  picture is kept first (`display_worked`) until it ends two starts itself:
+  `window: video: this start: Wayland first (X11 ended the last 2 starts in a row while opening
+  the display)`.
+- **The Graphics API.** After two ends in a row in one API's window or renderer, the start takes
+  the next API this build has, in the order Vulkan, Direct3D 12, Direct3D 11, OpenGL, OpenGL ES,
+  and keeps doing so until the player applies an API in **Options > Graphics**
+  (`start_guard_forget_renderer`). The start shows a note for 12 s (`UI_STR_START_GUARD_TITLE`,
+  `_BODY`: `Vulkan did not start the last two times, so this start uses OpenGL. You can change it
+  in the Options.`) and logs `window: Graphics API: Vulkan ended the last two starts ... uses
+  OpenGL (until a Graphics API is applied in Options > Graphics)`. A driver crash the game sees
+  goes through the start-up retry (`startup_retry.h`), as before; this rule is for the ends it
+  cannot see.
+- The first picture (`ico_diag_present_enter`) clears both counts.
+
 ### The AppImage's files at the exit
 
 A Steam Deck player's runs ended `CRASH: SIGBUS` at every exit, after the saves were written: an

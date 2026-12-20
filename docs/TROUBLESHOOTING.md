@@ -983,6 +983,22 @@ also open `ico-pc.ini` in the `x64` folder with Notepad and add the line
 ([how](OPTIONS.md#choosing-the-renderer)). If you report it,
 attach the log: it shows every attempt.
 
+**The game closes right after it starts, with no message (Linux and Mac).**
+A part of the system the game uses, such as the window system, can end the
+game without a word, or a start can get stuck before the window shows. The
+log then ends with a line that says how it ended (`the run ended:` or `the
+process is ending through exit`), and the next start's log says where the
+one before stopped and shows the last lines of that run's log
+(`ico-pc-previous.log` in `logs`). On Linux, when a start ends while the
+window is being opened, the next start first tries each window system in a
+small test of its own and opens the game with the one that works; after two
+such ends in a row it uses the other window system. When a start ends twice
+in a row while getting a Graphics API ready, the next start uses the next
+Graphics API and says so on the screen for a few seconds; choosing a
+Graphics API in **Options > Graphics** makes the game try yours again. You
+need do nothing: send the log of the start that worked, and the one
+before it, `ico-pc-previous.log`.
+
 If the game stops responding, it closes itself after a while: 30 seconds
 while it is starting, 60 seconds once it is running. Windows, Linux and
 Android show a message that says so. The log then has a line of `=` signs, and the

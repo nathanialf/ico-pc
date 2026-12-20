@@ -66,6 +66,7 @@
 #include "ui_mouse.h"
 #include "video_options.h"
 #include "video_start.h" /* SDL's video with a second try (issue 244) */
+#include "start_guard.h" /* starts that end before their first picture (issue 243) */
 #include "window_host.h"
 #include "log_cost.h" /* LOG_COST_DRAIN */
 #include "mem_watch.h"
@@ -1232,20 +1233,13 @@ static bool SDLCALL lifecycle_watch(void *userdata, SDL_Event *event)
     return true;
 }
 
-/* the start-up screen's state and callback (the callback is below, with the
-   progress view) */
-typedef struct PipeScreen {
-    uint64_t startNs, lastNs;
-    int drawn;
-} PipeScreen;
+/* the start-up screen's state (PipeScreen, window_loss.h) and callback (below,
+   with the progress view) */
 
 /* the screen's title: the start's, or Apply's switch (ico_window_reopen) */
 static const char *s_pipeTitle = "Starting ICO";
 
-static int pipeline_progress(void *ctx, uint32_t done, uint32_t total);
 static int display_progress(void *ctx, uint32_t done, uint32_t total);
-static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
-                                  const char *note0, const char *note1);
 static void start_pulse(const char *next);
 
 /* Issue 188: the start-up screen around the blend and VU pre-pass
@@ -1273,7 +1267,7 @@ static struct {
 
 static void selftests_draw(void)
 {
-    (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
+    (void)window_progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
     s_selftests.pending = 0;
     s_selftests.drawn = 1;
 }
@@ -1304,7 +1298,7 @@ static void start_pulse(const char *next)
        named after the step that ran in it, not the one about to run */
     if (!inside && window_start_shown_screen() && window_start_due()) {
         inside = 1;
-        (void)progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
+        (void)window_progress_present_notes(s_pipeTitle, NULL, -1, 0, NULL, NULL);
         if (s_selftests.pending) {
             s_selftests.pending = 0;
             s_selftests.drawn = 1;
@@ -1390,190 +1384,6 @@ static void choose_driver(void)
     fprintf(stderr, "window: the player quit at the graphics driver choice\n");
 }
 #endif
-
-/* rd's note of the pipeline it asks the driver for, into the crash
-   report's activity note (diag_host.h) */
-static void window_activity(const char *note)
-{
-    if (note != NULL) {
-        ico_diag_set_activity("%s", note);
-    } else {
-        ico_diag_clear_activity();
-    }
-}
-
-/* The loss bisect (docs/port/RENDER.md, "The loss bisect";
-   diag_host.h ico_diag_loss_bisect): the lost frame of the previous run's
-   loss dump (the zip's first .rddump, taken out to a file beside it)
-   replayed by a renderer of its own on this window, one pass longer each
-   time with a wait for the GPU after each (rd.h rd_loss_bisect); that
-   renderer is shut down after, the device lost or not, and the game's
-   own starts as at any start. Diagnostics only: whatever happens, the
-   game starts. user: the game's RdSettings. */
-/* the start-up screen's progress function while the bisect creates the
-   lost frame's pipelines (rd.h rd_loss_bisect): the same screen and event
-   pump as the start-up set's, but never a present on a lost device (the
-   bisect reports a loss itself; device_lost_quit's box and dump are the
-   game's) */
-static int bisect_progress(void *ctx, uint32_t done, uint32_t total)
-{
-    if (rhi_device_lost()) {
-        return 1;
-    }
-    return pipeline_progress(ctx, done, total);
-}
-
-static bool bisect_dump_file(const char *zip, char *dump, size_t dumpSize, uint32_t *gw,
-                             uint32_t *gh, float *aspect, char *line, size_t size)
-{
-    return window_bisect_dump_nth(zip, 0, ".rddump", dump, dumpSize, gw, gh, aspect, line, size);
-}
-
-/* what the first level found, for the second (window_bisect_step) */
-static struct {
-    uint32_t pass, draws, passes;
-} s_bisect1;
-
-static int window_loss_bisect(const char *zip, char *line, size_t size, void *user)
-{
-    const RdSettings *game = (const RdSettings *)user;
-    char dump[ICO_PATH_MAX + 32];
-    uint32_t gw = 0, gh = 0;
-    float aspect = 0.0f;
-    RdLossBisect b;
-
-    memset(&s_bisect1, 0, sizeof(s_bisect1));
-    if (!bisect_dump_file(zip, dump, sizeof(dump), &gw, &gh, &aspect, line, size)) {
-        return ICO_DIAG_BISECT_NOT_RUN;
-    }
-    /* the frame's own size and aspect, the game's other settings */
-    RdSettings rs = *game;
-    rs.aspect = aspect;
-    rd_set_activity_fn(window_activity);
-    if (!rd_init(gw, gh, &rs, s_window)) {
-        snprintf(line, size, "the renderer did not start (the lines above say why)");
-        ico_remove(dump);
-        return ICO_DIAG_BISECT_NOT_RUN;
-    }
-    /* the frame's pipelines compile on worker threads behind the
-       start-up screen, which takes the window's events */
-    static PipeScreen screen;
-    rd_set_pipeline_progress(bisect_progress, &screen);
-    rd_loss_bisect(dump, &b);
-    /* the last step, with the renderer still up: the two frames of the zip
-       back to back with no wait between them, as the game's pictures
-       overlap (the passes above each wait for the GPU, so they never do) */
-    RdLossOverlap ov;
-    const bool overlapRan = window_bisect_overlap(zip, dump, &b, gw, gh, &ov);
-
-    rd_set_pipeline_progress(NULL, NULL);
-    ico_diag_set_pipelines(0, 0, 0);
-    rd_shutdown();
-    ico_remove(dump);
-    fprintf(stderr,
-            "window: loss bisect: frame %u, %u passes, %u replays in %.1f s; the bisect's "
-            "renderer is shut down\n",
-            (unsigned)b.frame, (unsigned)b.passes, (unsigned)b.replays, b.ms / 1000.0);
-    if (overlapRan && ov.result == RD_BISECT_LOST) {
-        /* no pass to narrow (the second level has nothing to replay draw by
-           draw: s_bisect1 stays empty) */
-        snprintf(line, size,
-                 "pass by pass with a wait after each, the whole frame (%u passes) did not lose "
-                 "the device, but frames %u%s%u replayed back to back %u times with no wait "
-                 "between them lost it%s (the game's pictures overlap like that)",
-                 (unsigned)b.passes, (unsigned)ov.beforeFrame,
-                 ov.beforeFrame ? " and " : " (alone) ", (unsigned)ov.lostFrame,
-                 (unsigned)ov.rounds, ov.lostAt ? "" : ", at the wait after the last");
-        return ICO_DIAG_BISECT_LOST;
-    }
-    switch (b.result) {
-    case RD_BISECT_LOST:
-        s_bisect1.pass = b.pass;
-        s_bisect1.draws = b.draws;
-        s_bisect1.passes = b.passes;
-        if (b.next[0] != '\0') {
-            fprintf(stderr,
-                    "window: loss bisect: the replay stopped as %s began (drawing nothing "
-                    "in it)\n",
-                    b.next);
-        }
-        snprintf(line, size, "%s", b.line);
-        return ICO_DIAG_BISECT_LOST;
-    case RD_BISECT_CLEAN:
-        snprintf(line, size,
-                 "the whole frame (%u passes) ran one more pass at a time without losing the "
-                 "device%s",
-                 (unsigned)b.passes,
-                 overlapRan ? "; then the frames back to back with no wait between them "
-                              "(overlapping like the game's pictures) did not lose it either"
-                            : "; the overlap step did not run (the lines above say why)");
-        return ICO_DIAG_BISECT_CLEAN;
-    default:
-        snprintf(line, size, "%s", b.line);
-        return ICO_DIAG_BISECT_NOT_RUN;
-    }
-}
-
-/* One step of the loss bisect's second level (diag_host.h
-   IcoBisect2StepFn): the lost frame taken out of the zip again, a renderer
-   of its own (rd_init; NOINIT when it does not start: the step runs again
-   at the next start), the progress screen on it before the replay (never
-   on a lost device), the replay with the step's draw window
-   (rd_loss_bisect_step), then that renderer shut down, the device lost or
-   not. */
-static int window_bisect_step(const char *zip, uint32_t pass, uint32_t number,
-                              const RdBisectStep *step, RdBisectKey *key, char *note,
-                              size_t noteSize, double *ms, void *user)
-{
-    const RdSettings *game = (const RdSettings *)user;
-    const Uint64 t0 = SDL_GetTicksNS();
-    char dump[ICO_PATH_MAX + 32], phase[64];
-    uint32_t gw = 0, gh = 0;
-    float aspect = 0.0f;
-    RdLossStep o;
-
-    if (!bisect_dump_file(zip, dump, sizeof(dump), &gw, &gh, &aspect, note, noteSize)) {
-        return ICO_DIAG_BISECT2_NOT_RUN;
-    }
-    RdSettings rs = *game;
-    rs.aspect = aspect;
-    rd_set_activity_fn(window_activity);
-    if (!rd_init(gw, gh, &rs, s_window)) {
-        ico_remove(dump);
-        *ms = (double)(SDL_GetTicksNS() - t0) / 1e6;
-        return ICO_DIAG_BISECT2_NOINIT;
-    }
-    snprintf(phase, sizeof(phase), "Checking the graphics problem (step %u of %u)",
-             (unsigned)number, (unsigned)RD_BISECT_PLAN_STEPS);
-    if (!rhi_device_lost()) {
-        progress_present_notes("Starting ICO", phase, (int)(number * 100u / RD_BISECT_PLAN_STEPS),
-                               0, NULL, NULL);
-    }
-    static PipeScreen screen;
-    rd_set_pipeline_progress(bisect_progress, &screen);
-    rd_loss_bisect_step(dump, pass, step->drawFirst, step->drawLast, step->filter, step->arg, &o);
-    rd_set_pipeline_progress(NULL, NULL);
-    ico_diag_set_pipelines(0, 0, 0);
-    rd_shutdown();
-    ico_remove(dump);
-    *ms = (double)(SDL_GetTicksNS() - t0) / 1e6;
-    if (o.result == RD_BISECT_NOT_RUN) {
-        snprintf(note, noteSize, "%s", o.line);
-        return ICO_DIAG_BISECT2_NOT_RUN;
-    }
-    memset(key, 0, sizeof(*key));
-    key->valid = o.note.valid;
-    key->vu = o.note.vu;
-    key->skinned = o.note.skinned;
-    key->vs = o.note.vs;
-    key->clip = o.note.clip;
-    key->tex = o.note.tex;
-    rd_draw_note_text(&o.note, note, noteSize);
-    return o.result == RD_BISECT_LOST ? ICO_DIAG_BISECT2_LOST : ICO_DIAG_BISECT2_CLEAN;
-}
-
-/* the second level's wall bound a start (diag_host.h ico_diag_loss_bisect2) */
-#define WINDOW_BISECT2_BUDGET_MS 90000.0
 
 /* the restart step this run is at (startup_retry.h; ico_window_open):
    device_lost_quit's box says when a loss step's run lost the card too */
@@ -2368,6 +2178,9 @@ int ico_window_open(unsigned int gsH)
     }
 #endif
     ico_gpu_access_start(); /* Linux: the graphics device's access, one line (issue 243) */
+#if !ICO_ANDROID_BUILD && !defined(ICO_IOS)
+    backend = start_guard_window_begin(backend, window_have_backend); /* issue 243 */
+#endif
     if (!rhi_create_backend(backend)) {
         fprintf(stderr, "window: renderer backend \"%s\" is not in this build; using vulkan\n",
                 backend);
@@ -2403,10 +2216,15 @@ int ico_window_open(unsigned int gsH)
     /* the video system first, with its second try when a video driver asked
        for by name does not start (issue 244: video_start.h), then the
        controllers, in the order one SDL_Init of both takes them */
+#if !ICO_ANDROID_BUILD && !defined(ICO_IOS)
+    if (!start_guard_video_start()) { /* the order, its step and lines (issue 243) */
+#else
     if (!ico_video_start("window")) {
+#endif
         fprintf(stderr, "window: SDL_Init: %s\n", SDL_GetError());
         return -1;
     }
+
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
         fprintf(stderr, "window: SDL_Init (controllers): %s\n", SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -2474,59 +2292,9 @@ open_window:
     const int customDriver =
         rhi_backend() == RHI_BACKEND_VULKAN ? ico_gpu_driver_android_start() : 0; /* Vulkan's */
 #endif
-    /* the previous run lost the device and left its loss dump: the pass
-       that loses it, found before the game starts (once). Only on a start
-       with the player's own blending and backend: a restart step's run
-       (the fixed-function blend, or Direct3D 12 after Vulkan) would replay
-       the frame on another path than the one that lost it, and a loss it
-       reproduced would add a GPU reset to the restart chain */
-    bool bisectLost = false;
-    {
-        char logs[ICO_PATH_MAX], st[ICO_PATH_MAX + 32];
-
-        if (ico_host_logs_dir(logs, sizeof(logs)) == 0 &&
-            ico_path_join(st, sizeof(st), logs, "loss-bisect.txt") == 0) {
-            ico_diag_loss_bisect2_path(st);
-        }
-    }
-    /* the bisect's renderers replay under what the lost start ran (the
-       loss ladder's row one less than this start's: rhi_tile_rule.h), this
-       start's row back after them (diag_host.c loss_ladder_export) */
-    const unsigned lossRow = ico_diag_startup_loss_row();
-    char lossRowText[16];
-    snprintf(lossRowText, sizeof(lossRowText), "%u", lossRow > 1u ? lossRow - 1u : 0u);
-    window_setenv("ICO_LOSS_ROW", lossRow > 1u ? lossRowText : "");
-    if (retry == STARTUP_RETRY_NONE && ico_diag_loss_bisect2_pending()) {
-        /* the second level a start before left unfinished goes first; a
-           newer loss dump stays in logs */
-        if (ico_diag_loss_dump() != NULL) {
-            ico_diag_log("ico_pc: loss bisect: the unfinished one goes first; the loss dump %s "
-                         "stays in logs",
-                         ico_diag_loss_dump());
-        }
-        const int r2 =
-            ico_diag_loss_bisect2(NULL, 0, 0, 0, window_bisect_step, &rs, WINDOW_BISECT2_BUDGET_MS);
-        bisectLost = r2 == ICO_DIAG_BISECT2_LOST || r2 == ICO_DIAG_BISECT2_NOINIT;
-    } else if (ico_diag_loss_dump() != NULL) {
-        if (retry == STARTUP_RETRY_NONE) {
-            char zip[ICO_PATH_MAX + 32];
-
-            snprintf(zip, sizeof(zip), "%s", ico_diag_loss_dump());
-            bisectLost = ico_diag_loss_bisect(window_loss_bisect, &rs) == ICO_DIAG_BISECT_LOST;
-            if (bisectLost && s_bisect1.pass > 0 && s_bisect1.draws > 0) {
-                /* the pass drew: the second level narrows it to the draw,
-                   in this start (a renderer of its own a step) */
-                (void)ico_diag_loss_bisect2(zip, s_bisect1.pass, s_bisect1.draws, s_bisect1.passes,
-                                            window_bisect_step, &rs, WINDOW_BISECT2_BUDGET_MS);
-            }
-        } else {
-            ico_diag_log("ico_pc: loss bisect: not run (this start changed the blending or "
-                         "backend after the loss); the loss dump stays in logs: %s",
-                         ico_diag_loss_dump());
-        }
-    }
-    snprintf(lossRowText, sizeof(lossRowText), "%u", lossRow);
-    window_setenv("ICO_LOSS_ROW", lossRow ? lossRowText : "");
+    /* the previous run's loss dump: the bisect, once (window_loss.h) */
+    const bool bisectLost =
+        window_loss_bisect_start(retry == STARTUP_RETRY_NONE, &rs, window_setenv);
     /* the loss order's robust step: the device line says why robust
        access is on (ICO_GPU_ROBUST=1 came from ico_ini_export; the step's
        variable is forgotten above) */
@@ -2700,6 +2468,9 @@ open_window:
 #endif
     /* Apply's switch back to the start's choice (window_switch.c) */
     ico_window_switch_started(backendExplicit, backend);
+#if !ICO_ANDROID_BUILD && !defined(ICO_IOS)
+    start_guard_up(SDL_GetCurrentVideoDriver(), backend); /* the note when the API was changed */
+#endif
     window_soft_start(backend); /* issue 243: a device that draws with the processor */
     if (rhi_backend() == RHI_BACKEND_OPENGL_ES) {
         window_gles_up(s_window); /* its context's and pacing's lines */
@@ -2879,7 +2650,7 @@ open_window:
         /* the set's weight on the screen: a cold driver cache's own time */
         window_start_set_cold(START_SEG_PIPELINES, !rhi_pipeline_cache_loaded());
         start_pulse("the pipeline set");
-        rd_set_pipeline_progress(pipeline_progress, &screen);
+        rd_set_pipeline_progress(window_pipeline_progress, &screen);
         ico_render_thread_pipeline_set(true); /* its workers' cores (render_thread.h) */
         const uint32_t setMade = rd_precreate_pipelines();
         ico_render_thread_pipeline_set(false);
@@ -3264,7 +3035,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         static PipeScreen screen;
 
         ico_diag_step("window: switch to %s: the pipeline set", backend);
-        rd_set_pipeline_progress(pipeline_progress, &screen);
+        rd_set_pipeline_progress(window_pipeline_progress, &screen);
         ico_render_thread_pipeline_set(true); /* its workers' cores (render_thread.h) */
         const uint32_t setMade = rd_precreate_pipelines();
         ico_render_thread_pipeline_set(false);
@@ -4010,7 +3781,7 @@ static void progress_event(const SDL_Event *e, int *cancel, int *closing)
    none).  The look is window_start.h's: in the start, the letters or
    "ICO", the bar, and the phase and notes as lines under the centre (no
    title); a change's title, bar and lines otherwise. */
-static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
+int window_progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
                                   const char *note0, const char *note1)
 {
     static int s_cancelLogged;
@@ -4103,7 +3874,7 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
     if (!s_open) {
         return 0;
     }
-    stop = progress_present_notes(title, phase, pct, 1, note0, note1);
+    stop = window_progress_present_notes(title, phase, pct, 1, note0, note1);
     /* a quit or close from an earlier screen that could not stop (the
        start-up graphics screen) stops this one too */
     return stop || s_quitLatched;
@@ -4121,7 +3892,7 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
    count or time in words.  Returns 1 when the game is closing (a quit or
    close request came in): the renderer stops the set after the batch in
    flight. */
-static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
+int window_pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 {
     PipeScreen *p = ctx;
     const uint64_t now = SDL_GetTicksNS();
@@ -4145,7 +3916,7 @@ static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
     }
     p->drawn = 1;
     /* 1 from a screen that cannot stop: the device was lost */
-    stop = progress_present_notes(
+    stop = window_progress_present_notes(
         s_pipeTitle, NULL, total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0, NULL, NULL);
     /* the present itself took time: the next draw is measured from its end */
     p->lastNs = SDL_GetTicksNS();
@@ -4170,7 +3941,7 @@ static int display_progress(void *ctx, uint32_t done, uint32_t total)
         window_start_change_open("Changing the display", 1u << START_SEG_PIPELINES);
     }
     s_pipeTitle = "Changing the display";
-    stop = pipeline_progress(ctx, done, total);
+    stop = window_pipeline_progress(ctx, done, total);
     s_pipeTitle = was;
     if (total > 0 && done >= total) {
         window_start_change_close();

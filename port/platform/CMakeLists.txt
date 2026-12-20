@@ -17,6 +17,7 @@ target_sources(ico_platform PRIVATE
     diag_bisect.c
     diag_log_limit.c
     diag_os.c
+    end_watch.c
     exit_bus.c
     exit_info.c
     fiber.c
@@ -65,6 +66,7 @@ target_sources(ico_platform PRIVATE
     robust_persist.c
     sched.c
     stall_coincide.c
+    start_guard.c
     startup_retry.c
     state_check.c
     state_file.c
@@ -496,6 +498,27 @@ if(UNIX)
     if(ICO_RUN_TESTS)
         add_test(NAME desktop_entry COMMAND desktop_entry_test "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
+endif()
+
+# The ends no other handler names (end_watch.c, issue 243): an exit() after a
+# library's words on stderr, an exit the game called its own, each newly
+# covered signal and SDL's hand-over of SIGINT and SIGTERM, each in a child
+# process writing under the build folder (Linux, macOS; the words elsewhere)
+add_executable(end_watch_test test/end_watch_test.c end_watch.c)
+target_compile_options(end_watch_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(end_watch_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME end_watch COMMAND end_watch_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# Starts that end before their first picture (start_guard.c, issue 243):
+# where a start ended, the counts file, the display order (ChromeOS's own,
+# the probes, two ends), the next Graphics API; fake facts only
+add_executable(start_guard_test test/start_guard_test.c start_guard.c)
+target_compile_options(start_guard_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(start_guard_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME start_guard COMMAND start_guard_test)
 endif()
 
 # The graphics device's access (gpu_access_linux.c, issue 243): each case

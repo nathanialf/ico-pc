@@ -44,6 +44,7 @@
 #include "start_music_host.h"   /* the start-up music over the change */
 #include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
 #include "window_switch.h"
+#include "start_guard.h"
 #if ICO_DIAG179
 #include "window_diag179.h" /* issue 179's test build: its settings before rd_init */
 #endif
@@ -536,6 +537,7 @@ int ico_window_switch_pump(void)
         if (backendChanged || !adapterChanged) {
             fprintf(stderr, "window: Graphics API %s applied from the menu (was %s), %.1f s\n",
                     want, old, secs);
+            start_guard_forget_renderer(); /* issue 243: a passed-over API tried again */
         }
         if (adapterChanged) {
             fprintf(stderr, "window: Graphics card %s applied from the menu (was %s), %.1f s\n",

@@ -873,6 +873,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/video_start.c
                                   port/platform/window_gles.c
                                   port/platform/window_soft.c
+                                  port/platform/start_guard_host.c
                                   port/platform/window_gfx_restart.c
                                   port/platform/window_gles_probe.c
                                   port/platform/window_pictures.c port/platform/window_pump.c

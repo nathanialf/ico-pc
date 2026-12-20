@@ -1827,6 +1827,8 @@ void ico_host_message_box(const char *text, int error)
 #endif
 }
 
+void (*ico_host_exit_known_hook)(const char *why);
+
 void ico_host_fatal(const char *log_path, const char *fmt, ...)
 {
     char msg[2048];
@@ -1838,6 +1840,9 @@ void ico_host_fatal(const char *log_path, const char *fmt, ...)
     fprintf(stderr, "ico_pc: error: %s\n", msg);
     fflush(stderr);
     fflush(stdout);
+    if (ico_host_exit_known_hook != NULL) {
+        ico_host_exit_known_hook("the fatal error box"); /* not a silent exit (end_watch.h) */
+    }
 #if defined(ICO_HOST_ANDROID)
     /* the box, the log written out, then _exit: the next start is a fresh
        process (exit()'s handlers would run on this thread while SDL's Java

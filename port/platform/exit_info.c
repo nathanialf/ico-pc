@@ -437,6 +437,18 @@ static int how_from_mark(const LastRunFacts *last, const ExitInfoActivity *act, 
                      "it was closed normally; the AppImage's files could not be read at the very "
                      "end, after the saves were written");
             return 1;
+        case LAST_RUN_END_UNKNOWN:
+            /* end_watch.h's words: a signal whose default ends the run, an
+               exit() outside the game's own ends */
+            if (strncmp(v, "ended by ", 9) == 0) {
+                snprintf(out, size, "it %.180s", v);
+                return 1;
+            }
+            if (strncmp(v, "exit(", 5) == 0) {
+                snprintf(out, size, "it ended through %.170s", v);
+                return 1;
+            }
+            break;
         case LAST_RUN_END_CLEAN:
             snprintf(out, size, "it was closed normally%s%.160s",
                      strncmp(v, "clean, after: ", 14) == 0 ? ", after: " : "",
@@ -686,6 +698,14 @@ static long read_small(const char *path, char *buf, size_t size)
     return (long)n;
 }
 
+/* the previous run's last-run.txt as exit_info_begin read it (NULL none) */
+static const LastRunFacts *s_lastFacts;
+
+const LastRunFacts *exit_info_last_facts(void)
+{
+    return s_lastFacts;
+}
+
 void exit_info_begin(const char *logsDir, const char *activityPath)
 {
     static char text[EXIT_INFO_TEXT_MAX];
@@ -722,6 +742,7 @@ void exit_info_begin(const char *logsDir, const char *activityPath)
         (n = read_small(cur, buf, sizeof buf)) >= 0) {
         (void)last_run_parse(buf, (size_t)n, &last);
         haveLast = 1;
+        s_lastFacts = &last;
     }
     if (read_small(activityPath, actText, sizeof actText) >= 0) {
         exit_info_activity_parse(actText, &act);

@@ -315,6 +315,11 @@ void ico_diag_switch_check(int what, const char *name);
    crash and watchdog reports repeat it ("ico_pc: the last step: <line>"),
    and it is progress for the switch's limit. Main thread. */
 void ico_diag_step(const char *fmt, ...) ICO_DIAG_PRINTF(1, 2);
+/* The game's own end is under way (main returned, the fatal box, the
+   game's Exit): the exit marker (end_watch.h) stays silent from here.  An
+   exit() before this call is logged with its callers and becomes
+   last-run.txt's end. */
+void ico_diag_exit_known(const char *why);
 /* The device's start-up shader set as it is made (window_switch.c's made
    hook from rhi.h rhi_plan_progress): made of total so far, secs since its
    first shader; total 0 once the set ended (rhi_plan_end).  Steps

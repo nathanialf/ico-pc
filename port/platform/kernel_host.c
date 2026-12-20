@@ -508,6 +508,9 @@ int ReferSemaStatus(int sema, struct SemaParam *info)
 void Exit(int status)
 {
     ico_diag_log("ico_pc: the game called Exit(%d)", status);
+#if !defined(__ANDROID__) /* the Android game data stays as v0.12.6 (objcheck) */
+    ico_diag_exit_known("the game's Exit");
+#endif
     fflush(stdout);
     fflush(stderr);
     exit(status);

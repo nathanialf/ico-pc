@@ -1243,6 +1243,12 @@ typedef enum UiStrId {
        (port/audio/start_music.h) */
     UI_STR_OPT_START_MUSIC,
     UI_STR_START_MUSIC_NOTE,
+    /* issue 243: the note when two starts in a row ended while the
+       renderer was being made and this start uses the next Graphics API
+       (port/platform/start_guard.h): its title and its body (two %s: the
+       API passed over, the one used) */
+    UI_STR_START_GUARD_TITLE,
+    UI_STR_START_GUARD_BODY,
     UI_STR_COUNT
 } UiStrId;
 

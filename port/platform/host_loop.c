@@ -74,6 +74,9 @@ static void boot_main(void *arg)
     ico_game_main();
     /* main returned: crt0 would call Exit */
     fprintf(stderr, "ico_pc: the game's main returned\n");
+#if !defined(__ANDROID__) /* the Android game data stays as v0.12.6 (objcheck) */
+    ico_diag_exit_known("the game's main returned");
+#endif
     exit(0);
 }
 
@@ -82,6 +85,9 @@ void ico_host_init(void)
     ico_fpenv_sim_enter();
     if (ico_arena_init() != 0) {
         fprintf(stderr, "ico_pc: cannot allocate the EE RAM arena\n");
+#if !defined(__ANDROID__) /* the Android game data stays as v0.12.6 (objcheck) */
+        ico_diag_exit_known("no EE RAM arena");
+#endif
         exit(1);
     }
     /* The base turns the object pointers in the renderer's draw keys (a

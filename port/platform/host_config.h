@@ -362,6 +362,10 @@ void ico_host_message_box(const char *text, int error);
 /* Logs the message (stderr, the log when redirected), shows it in a message
    box on Windows and Android naming the log (log_path NULL: no log was
    opened), and exits 1 (Android: the log written out, then _exit). */
+/* Called by ico_host_fatal before its exit(1) when set (main_host.c sets
+   ico_diag_exit_known): the exit marker then knows the end is the game's
+   own (end_watch.h).  NULL in the programs without the diagnostics. */
+extern void (*ico_host_exit_known_hook)(const char *why);
 void ico_host_fatal(const char *log_path, const char *fmt, ...)
 #ifdef __GNUC__
     __attribute__((format(printf, 2, 3), noreturn))
