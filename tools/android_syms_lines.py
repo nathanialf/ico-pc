@@ -104,7 +104,9 @@ def private_objects(path):
     map: every input section of .data.rel.ro (type d, named without ".data.rel.ro."), and every
     .rodata..L* input section of .rodata (type r, named by the whole section name: switch tables
     .rodata..Lswitch.table.<fn>, relative lookup tables .rodata..Lreltable.<fn>, constant
-    initialisers .rodata..L__const.<fn>.<var>), that holds no symbol, in the map's order; the name
+    initialisers .rodata..L__const.<fn>.<var>) and every other .rodata.* input section but the
+    merged strings and constants (a function's jump tables, .rodata.<fn>), that holds no
+    symbol, in the map's order; the name
     without its trailing ".<number>", the file the object's (its archive member's) without its .o
     ending"""
     it = iter(open(path, encoding="utf-8", errors="replace"))
@@ -141,6 +143,12 @@ def private_objects(path):
                 elif out == ".rodata" and sec.startswith(".rodata..L"):
                     # its section's whole name: a .data.rel.ro object of the same stem (a switch
                     # table of pointers beside one of values) keeps its name held once
+                    stem, kind = sec, "r"
+                elif out == ".rodata" and sec.startswith(".rodata.") and \
+                        not re.match(r"\.rodata\.(str\d|cst\d)", sec):
+                    # a function's jump tables (.rodata.<function>: no symbol, only $d), by
+                    # its section's whole name too; one that holds a symbol (a variable's own
+                    # section, a relative table's reltable.<name>) is left to that symbol
                     stem, kind = sec, "r"
                 else:
                     continue

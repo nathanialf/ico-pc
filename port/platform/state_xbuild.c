@@ -859,17 +859,21 @@ static uint64_t masked_hash(uint64_t at, uint64_t n, const IcoStateImage *im)
     return h;
 }
 
-/* a compiler-private object's name (".L..." or ".rodata..L...", or a
-   repeated local's "<file>:" before it: tools/android_syms_lines.py relro):
-   a switch table, a relative lookup table or a constant initialiser, which
-   the compiler names after the function and numbers in its file
+/* a compiler-private object's name (".L...", ".rodata..L..." or
+   ".rodata.<function>", or a repeated local's "<file>:" before it:
+   tools/android_syms_lines.py relro): a switch table, a relative lookup
+   table, a constant initialiser or a function's jump tables, which the
+   compiler names after the function and numbers in its file
    (state_xbuild.h ICO_XB_LOCAL_RULE) */
 static int private_name(const char *nm)
 {
     const char *c = strrchr(nm, ':');
 
     c = c != NULL ? c + 1 : nm;
-    return strncmp(c, ".L", 2) == 0 || strncmp(c, ".rodata..L", 10) == 0;
+    /* ".rodata." covers ".rodata..L" and a function's jump tables
+       (".rodata.<function>"): no C name starts with a dot, so a data line
+       of that name is an input section the symbol file names */
+    return strncmp(c, ".L", 2) == 0 || strncmp(c, ".rodata.", 8) == 0;
 }
 
 /* the one compiler-private object of the name nm (its hash nh) here with

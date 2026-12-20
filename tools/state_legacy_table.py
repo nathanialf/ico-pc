@@ -72,6 +72,18 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       other data, c the code; build --map writes it for a new table): the gate's function
       pointers (gate_starts), checked to be that release's by its symbol file.
 
+  state_legacy_table.py jumps --name TABLE --so LIB --syms SYMS.gz --map MAP [--root DIR]
+      Adds jumps.z to an existing table with locals.z from its release's staged library: its
+      functions' jump tables (.rodata.<function> input sections that hold no symbol), which a
+      locals.z recorded before the jump-table rule lacks (state_xbuild.h ICO_XB_JUMP_RULE).
+
+  state_legacy_table.py objcheck OBJ... [--positions LOG] [--against NAME]
+      A package author's check before a merge (README.md "Before a merge"): the functions of
+      Android object files hashed against the release table's by name (an object's unrelocated
+      fields are zero, which the hash masks alike), the data objects' sizes against the
+      release's; exit 1 on a differing function in the gate's port functions list (the line
+      'the port functions judged' of a package log LOG) or a resized held data object.
+
   state_legacy_table.py gate --so LIB --syms SYMS.gz --map MAP (--git WT | --changed FILE)
                              [--against NAME] [--root port/state_legacy]
                              [--old-tree DIR] [--new-tree DIR]
@@ -538,6 +550,14 @@ def check(a):
                     if "locals.z" in m["files"]:
                         want.insert(2, "locals.z")  # its compiler-private objects (v0.12.7's rule on)
                         lr = locals_unpack(open(os.path.join(p, "locals.z"), "rb").read())
+                        if JUMPS in m["files"]:
+                            want.insert(2, JUMPS)  # its jump tables, recorded after it (jumps)
+                            jr = locals_unpack(open(os.path.join(p, JUMPS), "rb").read())
+                            if any(x[0] + x[1] > y[0] for x, y in zip(jr, jr[1:])) or \
+                                    {r[4] for r in jr} & {r[4] for r in lr}:
+                                bad.append("%s: its %s rows overlap, are out of order or repeat a locals.z "
+                                           "key" % (d, JUMPS))
+                            lr = sorted(lr + jr)
                         if any(x[0] + x[1] > y[0] for x, y in zip(lr, lr[1:])):
                             bad.append("%s: its locals.z rows overlap or are out of order" % d)
                 strs = manifest_strings(open(os.path.join(p, "manifest.txt")).read())
@@ -972,6 +992,16 @@ def data_name_at(syms_text):
             return "%s+0x%x" % (rows[i][2], x - rows[i][0])
         return None
     return at
+
+
+JUMPS = "jumps.z"  # a table's functions' jump tables, recorded after its locals.z (the jumps subcommand)
+JUMP_RULE = "#define ICO_XB_JUMP_RULE"  # port/platform/state_xbuild.h: the load has the rule
+
+
+def private_key(key):
+    """a compiler-private object's key ("<file>:" and ".L...", ".rodata..L..." or a function's jump
+    tables ".rodata.<function>"; state_xbuild.c private_name): no C name starts with a dot"""
+    return key.split(":")[-1].startswith((".L", ".rodata."))
 
 
 TAKEN = "taken.z"  # a table's functions whose address its build's code or data takes (taken_rows)
@@ -1662,6 +1692,8 @@ def gate(a):
     print("state_legacy_table: gate against %s: %d port functions a paused game thread can sit in, %d "
           "differ (%d recorded in %s, %d unrecorded)" %
           (name, len(port_want), len(port_differ), len(port_noted), CHANGES, len(port_bad)))
+    print("state_legacy_table: gate:   the port functions judged (objcheck --positions takes this line): %s" %
+          " ".join(sorted(port_want)))
     for nm in port_noted:
         print("state_legacy_table: gate:   recorded in %s: the port's %s" % (CHANGES, nm))
     for nm in port_bad:
@@ -1876,7 +1908,7 @@ def gate_carry(a, root, name, commit, old_syms, syms, so):
     for key, (ty, addr, size) in sorted(old_rows.items()):
         if size == 0 or in_sections(secs_old, addr, game_secs):
             continue
-        if key.split(":")[-1].startswith(".rodata..L"):
+        if private_key(key):
             continue  # a compiler-private object: the object rule judges it (rohold.z, locals.z)
         old_key = key
         now = now_rows.get(key)
@@ -1972,7 +2004,7 @@ def gate_carry(a, root, name, commit, old_syms, syms, so):
             key = by_addr.get(ad)
             if key is None or key not in now_named or now_named[key] == h:
                 continue  # gone or resized: named above
-            if key.split(":")[-1].startswith(".rodata..L"):
+            if private_key(key):
                 continue  # a compiler-private object: the object rule judges it (rohold.z, locals.z)
             if ":" not in key or key not in held:
                 other += 1  # a unique name: the load compares its size alone
@@ -2325,7 +2357,7 @@ def rohold_rows(so, syms_text, map_path, root, exempt):
         for j in range(i, max(i - 8, -1), -1):
             a, z, k = order[j]
             if a <= x <= a + z and (z > 0 or x == a) and not (x == a + z and x != a):
-                if k.split(":")[-1].startswith(".rodata..L") and x < a + z:
+                if private_key(k) and x < a + z:
                     obj = (a, z)  # a compiler-private object: judged by the object rule below
                     break
                 named = True
@@ -2371,7 +2403,7 @@ LOCAL_RULE = "#define ICO_XB_LOCAL_RULE"  # port/platform/state_xbuild.h: the lo
 
 def local_rows(map_path, so):
     """the library's compiler-private read-only objects (tools/android_syms_lines.py
-    private_objects, type r: lld's .rodata..L* input sections that hold no symbol), as locals.z
+    private_objects, type r: lld's .rodata..L* and jump-table input sections that hold no symbol), as locals.z
     records them: [(image offset, size, XXH3-64 of its bytes, ordinal among its key's objects in
     address order, key "<file>:<name>" as the next build's symbol file names it: "Packet.c:
     .rodata..Lswitch.table.pac_MakePacket")], sorted"""
@@ -2426,7 +2458,7 @@ def private_ro(syms_text, so):
             nm = key.split(":")[-1]
         else:
             continue
-        if nm.startswith((".L", ".rodata..L")):
+        if nm.startswith((".L", ".rodata.")):
             out.setdefault(key, []).append((a, z, ty))
     return {k: [(a, z, code_hash_a64.xxh3_64(va_bytes(so, loads, a, a + z)) if ty == "r" and z else None,
                  z is not None)
@@ -2510,6 +2542,14 @@ def gate_rohold(root, name, syms, so, new_root, fails):
     lp = os.path.join(root, name, "locals.z")
     olds = locals_unpack(open(lp, "rb").read()) if os.path.isfile(lp) else None
     h_local = os.path.isfile(h) and LOCAL_RULE in open(h, errors="replace").read()
+    h_jump = os.path.isfile(h) and JUMP_RULE in open(h, errors="replace").read()
+    jp = os.path.join(root, name, JUMPS)
+    n_jumps = 0
+    if olds is not None and h_jump and os.path.isfile(jp):
+        # ico_legacy_locals: the jump tables merged into the objects in address order
+        jr = locals_unpack(open(jp, "rb").read())
+        n_jumps = len(jr)
+        olds = sorted(olds + jr)
     news = private_ro(syms, so)
     how, bad = {}, 0
     for row in rows:
@@ -2545,9 +2585,121 @@ def gate_rohold(root, name, syms, so, new_root, fails):
               LITERAL_RULE.split()[1], len(strings), name,
               "off: the table has no locals.z" if olds is None else
               "off: this tree's state_xbuild.h has no " + LOCAL_RULE.split()[1] if not h_local else
-              "on (%s; %d compiler-private objects of %s, %d of them named here)" % (
-                  LOCAL_RULE.split()[1], len(olds), name, sum(len(v) for v in news.values()))))
+              "on (%s; %d compiler-private objects of %s, %d of them jump tables from %s%s, %d of them named "
+              "here)" % (LOCAL_RULE.split()[1], len(olds), name, n_jumps, JUMPS,
+                         "" if h_jump else ": this tree's state_xbuild.h has no " + JUMP_RULE.split()[1],
+                         sum(len(v) for v in news.values()))))
     return len(rows)
+
+
+def elf_symbols(path):
+    """an ELF64 little-endian relocatable's (an object file's) defined functions and data objects:
+    [(kind "f" or "d", name, size, the function's bytes or None)]"""
+    b = open(path, "rb").read()
+    if b[:4] != b"\x7fELF" or b[4] != 2 or b[5] != 1:
+        sys.exit("state_legacy_table: objcheck: %s is not a 64-bit little-endian ELF file" % path)
+    shoff, = struct.unpack_from("<Q", b, 0x28)
+    shentsize, shnum = struct.unpack_from("<HH", b, 0x3A)
+    secs = [struct.unpack_from("<IIQQQQIIQQ", b, shoff + i * shentsize) for i in range(shnum)]
+    out = []
+    for st in secs:
+        if st[1] != 2:  # SHT_SYMTAB
+            continue
+        strs = secs[st[6]]
+        for k in range(st[5] // 24):
+            nm, info, _, shndx, value, size = struct.unpack_from("<IBBHQQ", b, st[4] + 24 * k)
+            kind = {1: "d", 2: "f"}.get(info & 15)
+            if kind is None or shndx == 0 or shndx >= 0xFF00 or size == 0:
+                continue
+            o = strs[4] + nm
+            name = b[o:b.index(b"\0", o)].decode()
+            sec = secs[shndx]
+            code = b[sec[4] + value:sec[4] + value + size] if kind == "f" and sec[1] != 8 else None
+            out.append((kind, name, size, code))
+    return out
+
+
+def objcheck(a):
+    """the gate's port functions and named data, judged from object files alone (a package
+    author's check before a merge, README.md "Before a merge"): every function of the objects
+    hashed under the current rules (an object's unrelocated calls, pages and page offsets are
+    zero, which the hash masks to the same words as the linked library's) against the release
+    table's hash of that name, and every data object's size against the release's"""
+    root = a.root
+    name = a.against or newest_release(root)
+    d = os.path.join(root, name)
+    syms = gzip.decompress(read_syms(d)).decode()
+    hz = inflate(open(os.path.join(d, "hashes.z"), "rb").read())
+    old_hash = {off: h for off, _, h in struct.iter_unpack("<IQQ", hz)}
+    sec_lines = [l for l in syms.splitlines() if l.startswith("section ")]
+    lo, hi = code_range(sec_lines)
+    count, start = {}, {}
+    for st, _, nm in unit_starts(syms, lo, hi):
+        count[nm] = count.get(nm, 0) + 1
+        start[nm] = st
+    rows, _ = data_rows(syms)
+    held = {l.split()[1] for l in syms.splitlines() if l.startswith("held ")}
+    pos = set()
+    if a.positions:
+        for line in open(a.positions, errors="replace"):
+            if "the port functions judged" in line:
+                pos = set(line.split(": ", 2)[-1].split())
+    fails = 0
+    for path in a.obj:
+        for kind, nm, size, code in elf_symbols(path):
+            if kind == "f":
+                if code is None or count.get(nm) != 1 or start[nm] not in old_hash:
+                    continue
+                h = code_hash_a64.code_hash(code, 0, HASH_RULES, None)
+                if h == old_hash[start[nm]]:
+                    continue
+                bad = nm in pos
+                fails += bad
+                print("state_legacy_table: objcheck: %s%s: %s's code differs from %s's (%016x, %016x)%s" % (
+                    "FAIL " if bad else "", os.path.basename(path), nm, name, h, old_hash[start[nm]],
+                    ": a paused game thread can sit in it" if bad else ""))
+            else:
+                r = rows.get(nm)
+                if r is None or r[2] == size:
+                    continue
+                bad = nm in held
+                fails += bad
+                print("state_legacy_table: objcheck: %s%s: %s is %d bytes, %s's %d%s" % (
+                    "FAIL " if bad else "", os.path.basename(path), nm, size, name, r[2],
+                    ": its states hold it by construction" if bad else ""))
+    print("state_legacy_table: objcheck against %s: %d failures%s" % (
+        name, fails, "" if pos else " (no --positions: a function that differs is not judged)"))
+    sys.exit(1 if fails else 0)
+
+
+def jumps(a):
+    """adds jumps.z to an existing table with locals.z from its release's own library (as taken):
+    the release's functions' jump tables (local_rows' .rodata.<function> rows, which its locals.z,
+    recorded before the jump-table rule, lacks), for the load's object rule (ICO_XB_JUMP_RULE)"""
+    d = os.path.join(a.root, a.name)
+    m = manifest(d)
+    syms = gzip.decompress(open(a.syms, "rb").read())
+    if "syms.gzip" not in m["files"] or gzip.decompress(read_syms(d)) != syms:
+        sys.exit("state_legacy_table: jumps: %s is not the library of %s (its symbol file differs from the "
+                 "table's)" % (a.syms, a.name))
+    if "locals.z" not in m["files"]:
+        sys.exit("state_legacy_table: jumps: %s has no locals.z (a table built with --map records its jump "
+                 "tables in it)" % a.name)
+    have = {r[4] for r in locals_unpack(open(os.path.join(d, "locals.z"), "rb").read())}
+    rows = [r for r in local_rows(a.map, open(a.so, "rb").read()) if r[4] not in have]
+    if any(not r[4].split(":")[-1].startswith(".rodata.") or r[4].split(":")[-1].startswith(".rodata..L")
+           for r in rows):
+        sys.exit("state_legacy_table: jumps: the library's .L objects differ from the table's locals.z")
+    b = locals_pack(rows)
+    with open(os.path.join(d, JUMPS), "wb") as f:
+        f.write(b)
+    lines = [l for l in open(os.path.join(d, "manifest.txt")) if not l.startswith("file %s " % JUMPS)]
+    lines.append("file %s %d %s\n" % (JUMPS, len(b), sha(b)))
+    head = [l for l in lines if not l.startswith("file ")]
+    files = sorted(l for l in lines if l.startswith("file "))
+    with open(os.path.join(d, "manifest.txt"), "w") as f:
+        f.write("".join(head + files))
+    print("state_legacy_table: %s: %d jump tables (%s)" % (a.name, len(rows), JUMPS))
 
 
 def taken(a):
@@ -2630,11 +2782,22 @@ def main():
     t.add_argument("--map", required=True, help="its release's link map")
     t.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     t.add_argument("--root-tree", default=ROOT, help="the source tree the map's game objects are named from")
+    j = sub.add_parser("jumps")
+    j.add_argument("--name", required=True, help="the table (port/state_legacy/<name>)")
+    j.add_argument("--so", required=True, help="its release's unstripped libmain.so")
+    j.add_argument("--syms", required=True, help="its release's libmain.syms.gz")
+    j.add_argument("--map", required=True, help="its release's link map")
+    j.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
+    o = sub.add_parser("objcheck")
+    o.add_argument("obj", nargs="+", help="object files built for Android (arm64) with the package's flags")
+    o.add_argument("--positions", help="a package log holding the gate's 'the port functions judged' line")
+    o.add_argument("--against", help="the table to compare with (default: the newest release's)")
+    o.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     a = ap.parse_args()
     if not hasattr(a, "old_tree"):
         a.old_tree = None
     {"build": build, "check": check, "apkcheck": apkcheck, "gate": gate, "was": was, "held": held,
-     "taken": taken}[a.cmd](a)
+     "taken": taken, "objcheck": objcheck, "jumps": jumps}[a.cmd](a)
 
 
 if __name__ == "__main__":
