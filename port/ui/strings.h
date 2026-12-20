@@ -1249,10 +1249,6 @@ typedef enum UiStrId {
        (port/audio/start_music.h) */
     UI_STR_OPT_START_MUSIC,
     UI_STR_START_MUSIC_NOTE,
-    /* Options > Audio > Start-up music volume and its note
-       (port/audio/start_music.h START_MUSIC_VOLUME_KEY) */
-    UI_STR_OPT_START_VOLUME,
-    UI_STR_START_VOLUME_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

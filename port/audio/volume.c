@@ -33,6 +33,21 @@ int ico_audio_volume_q8(void)
     return __atomic_load_n(&volume_q8, __ATOMIC_RELAXED);
 }
 
+/* set once the player has set the volume before the game's sound started
+   (the start-up screen's level bar) */
+static int volume_chosen;
+
+void ico_audio_choose_volume(double volume)
+{
+    ico_audio_set_volume(volume);
+    __atomic_store_n(&volume_chosen, 1, __ATOMIC_RELEASE);
+}
+
+int ico_audio_volume_chosen(void)
+{
+    return __atomic_load_n(&volume_chosen, __ATOMIC_ACQUIRE);
+}
+
 int ico_audio_pick_mode(int window_build, const char *enable, int dumping, int repeatable,
                         const char *sync, const char **why)
 {

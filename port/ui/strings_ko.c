@@ -964,7 +964,4 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("시작 중 음악"),
     [UI_STR_START_MUSIC_NOTE] =
         ("게임이 시작되는 동안 음악을 작게 재생합니다. 오른쪽 위의 스피커를 터치하거나 M 키 또는 좌우를 제외한 아무 버튼을 누르면 켜지거나 꺼집니다."),
-    [UI_STR_OPT_START_VOLUME] = ("시작 중 음악 음량"),
-    [UI_STR_START_VOLUME_NOTE] =
-        ("그 음악과 마지막 종소리의 음량입니다. 그 화면에서도 좌우나 스피커 옆 막대로 바꿉니다."),
 };

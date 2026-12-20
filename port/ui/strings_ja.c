@@ -972,7 +972,4 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_START_MUSIC_NOTE] =
         ("ゲームの起動中に音楽を小さく流します。右上のスピーカーをタップするか、"
          "Mキーか左右以外のボタンを押すと、オン・オフを切り替えます。"),
-    [UI_STR_OPT_START_VOLUME] = ("起動中の音楽の音量"),
-    [UI_STR_START_VOLUME_NOTE] =
-        ("その音楽と最後のゴングの音量。その画面では左右かスピーカー横のバーで変更。"),
 };

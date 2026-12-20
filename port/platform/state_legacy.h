@@ -165,12 +165,16 @@ typedef struct IcoLegacyLocal {
 typedef struct IcoLegacyLocals {
     IcoLegacyLocal *row;
     size_t n;
-    char *str;
+    char *str, *str2; /* the keys of locals.z's rows, of jumps.z's */
 } IcoLegacyLocals;
 
 /* the table's objects into out: their count, 0 (out empty) when its
    manifest lists no locals.z, -1 with why when it cannot be read or a line
-   is damaged or out of order.  ico_legacy_locals_free releases them. */
+   is damaged or out of order.  A table recorded before the jump-table rule
+   (state_xbuild.h ICO_XB_JUMP_RULE) may list jumps.z beside it, of the same
+   lines: its functions' jump tables (.rodata.<function> input sections that
+   hold no symbol), merged into out in address order.
+   ico_legacy_locals_free releases them. */
 long ico_legacy_locals(IcoLegacyRead rd, void *user, const char *name, IcoLegacyLocals *out,
                        char *why, size_t why_n);
 void ico_legacy_locals_free(IcoLegacyLocals *l);

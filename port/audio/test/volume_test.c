@@ -26,6 +26,7 @@ int main(void)
     int i;
 
     check_eq(ico_audio_volume_q8(), 256, "default is full");
+    check_eq(ico_audio_volume_chosen(), 0, "none chosen at first");
     ico_audio_set_volume(0.0);
     check_eq(ico_audio_volume_q8(), 0, "0.0");
     ico_audio_set_volume(0.5);
@@ -40,6 +41,15 @@ int main(void)
     check_eq(ico_audio_volume_q8(), 0, "below 0 clamps");
     ico_audio_set_volume(-0.0);
     check_eq(ico_audio_volume_q8(), 0, "zero again");
+
+    /* the volume set before the game's sound starts (the start-up screen's
+       level bar): in force as any other, and marked so the sound's start
+       keeps it */
+    ico_audio_set_volume(0.5);
+    check_eq(ico_audio_volume_chosen(), 0, "set is not chosen");
+    ico_audio_choose_volume(0.3);
+    check_eq(ico_audio_volume_q8(), 77, "chosen 0.3");
+    check_eq(ico_audio_volume_chosen(), 1, "chosen");
 
     ico_audio_scale(out, in, 6, 256);
     for (i = 0; i < 6; i++) {

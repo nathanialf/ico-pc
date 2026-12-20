@@ -1510,7 +1510,7 @@ its segments and draws it from `progress_present_notes` (`window_host.c`).
   graphics plays the start-up music with no symbol) and only while
   the start-up music can play there (a disc known, sound on: [AUDIO.md](AUDIO.md#the-start-up-screens-music)):
   On, the body and the cone with two arcs; Off, with a slash from the top left to the bottom right.
-  The volume's bars stand left of it (see there). Grey at 55 % of white (`START_SYMBOL_DIM`), white at a
+  The level bar left of it shows and sets the game's Master volume (see there). Grey at 55 % of white (`START_SYMBOL_DIM`), white at a
   toggle fading back over 600 ms (`START_SYMBOL_BRIGHT_MS`; `start_screen_symbol_level`). Both
   drawers ask `start_screen_symbol` at each draw (its source, `start_screen_set_symbol_source`, is
   `port/platform/start_music_host.c`; none: not drawn) and note the layout they drew

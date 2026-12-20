@@ -666,6 +666,148 @@ static int top_child(void)
     return TOP_OK;
 }
 
+/* --- a thread that makes another's stack keeps its own stack limit (issue 251) ---
+ *
+ * v0.12.6 on Windows: setting a new slot's guard page moved the CALLING
+ * thread's TEB StackLimit to the page above it, in the other slot.  An
+ * MSVC-built function with over a page of locals (msvcrt's, D3D12.dll's)
+ * probes from StackLimit down to its frame (__chkstk), so its first touch
+ * was the other slot's guard page.  teb_probe makes that probe as
+ * __chkstk does, for a 16 KB frame. */
+
+#define TEB_OK 0x5B    /* every limit in its own stack, no guard page touched */
+#define TEB_GUARD 0x5A /* the probe touched a guard page */
+#define TEB_WRONG 0x5C /* a StackLimit outside its stack, or a word moved */
+
+static volatile uintptr_t *teb_at(size_t off)
+{
+    unsigned char *teb;
+
+    __asm__ volatile("movq %%gs:0x30, %0" : "=r"(teb));
+    return (volatile uintptr_t *)(teb + off);
+}
+
+static int teb_bad;
+
+/* StackLimit within [DeallocationStack, StackBase], and (want != 0) the
+   value the thread had before */
+static void teb_check(const char *where, uintptr_t want)
+{
+    const uintptr_t base = *teb_at(0x08);
+    const uintptr_t limit = *teb_at(0x10);
+    const uintptr_t dealloc = *teb_at(0x1478);
+
+    if (limit < dealloc || limit > base || (want != 0 && limit != want)) {
+        printf("teb: %s: StackLimit 0x%llx, StackBase 0x%llx, DeallocationStack 0x%llx%s\n", where,
+               (unsigned long long)limit, (unsigned long long)base, (unsigned long long)dealloc,
+               want != 0 && limit != want ? " (moved)" : "");
+        teb_bad = 1;
+    }
+}
+
+static LONG CALLBACK teb_veh(EXCEPTION_POINTERS *ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_GUARD_PAGE) {
+        TerminateProcess(GetCurrentProcess(), TEB_GUARD);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static volatile uintptr_t teb_sink;
+
+/* __chkstk for a 16 KB frame: every page from StackLimit down to the
+   frame's bottom read, when that bottom is under StackLimit */
+__attribute__((noinline)) static void teb_probe(void)
+{
+    volatile char here = 0;
+    const uintptr_t bottom = ((uintptr_t)&here - 16 * 1024) & ~(uintptr_t)4095;
+    uintptr_t p = *teb_at(0x10);
+
+    while (p > bottom) {
+        p -= 4096;
+        teb_sink += *(volatile const char *)p;
+    }
+    teb_sink += here;
+}
+
+static void teb_leaf(void *arg)
+{
+    (void)arg;
+    teb_check("a new fiber's first frame", 0);
+    teb_probe();
+}
+
+/* a game thread that makes a thread in a higher slot (Main making #42),
+   twice in the same slot (the second a reused slot), then probes */
+static void teb_maker(void *arg)
+{
+    const uintptr_t mine = *teb_at(0x10);
+    int k;
+
+    (void)arg;
+    for (k = 0; k < 2; k++) {
+        IcoFiber *child = ico_fiber_create_in_slot(40, teb_leaf, NULL);
+
+        if (child == NULL) {
+            teb_bad = 1;
+            return;
+        }
+        teb_check(k == 0 ? "the maker after a new slot's guard page"
+                         : "the maker after a reused slot's guard page",
+                  mine);
+        teb_probe();
+        ico_fiber_yield(); /* the host runs the child and gives it back */
+    }
+}
+
+static int teb_child(void)
+{
+    IcoFiber *maker;
+    uintptr_t host_limit;
+    int k;
+
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    AddVectoredExceptionHandler(1, teb_veh);
+    host_limit = *teb_at(0x10);
+    maker = ico_fiber_create_in_slot(10, teb_maker, NULL);
+    if (maker == NULL) {
+        return 2;
+    }
+    teb_check("the host after a new slot's guard page", host_limit);
+    for (k = 0; k < 2; k++) {
+        IcoFiber *child;
+
+        if (ico_fiber_resume(maker) != 0) {
+            return 3;
+        }
+        child = ico_fiber_in_slot(40);
+        if (child == NULL || ico_fiber_resume(child) != 0 || !ico_fiber_finished(child)) {
+            return 4;
+        }
+        ico_fiber_destroy(child);
+    }
+    printf("teb: guard pages set %lu time(s) moved the caller's stack words and were put back\n",
+           ico_fiber_guard_limit_put_back());
+    return teb_bad ? TEB_WRONG : TEB_OK;
+}
+
+static int teb_case(void)
+{
+    DWORD code = run_child("teb");
+
+    if (code == TEB_OK) {
+        printf("a fiber that makes another's stack keeps its own stack limit; a 16 KB frame's "
+               "probe touches no guard page\n");
+        return 0;
+    }
+    printf("FAIL: a fiber that makes another's stack: %s (exit 0x%08lx)\n",
+           code == TEB_GUARD   ? "a 16 KB frame's probe touched a guard page"
+           : code == TEB_WRONG ? "a stack limit outside its own stack"
+                               : "the case failed",
+           (unsigned long)code);
+    return 1;
+}
+
 /* cross-bare: the touch with no handler of ours (what v0.12.6 did: the
    run's end code); cross: the handler's rule; last: an exception of a code
    no handler knows on a fiber */
@@ -779,6 +921,7 @@ static int guard_test(void)
     bad += guard_case(1);
     bad += foreign_cases();
     bad += cross_cases();
+    bad += teb_case();
     return bad != 0;
 }
 #endif
@@ -795,6 +938,9 @@ int main(int argc, char **argv)
         }
         if (strcmp(argv[2], "top") == 0) {
             return top_child();
+        }
+        if (strcmp(argv[2], "teb") == 0) {
+            return teb_child();
         }
         if (strncmp(argv[2], "cross", 5) == 0 || strcmp(argv[2], "last") == 0) {
             return cross_child(argv[2]);

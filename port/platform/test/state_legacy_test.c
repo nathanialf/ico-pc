@@ -414,12 +414,14 @@ int main(int argc, char **argv)
     }
     /* the compiler-private objects (the load's object rule): v0.12.6's table records its
        488 .rodata..L objects, pac_MakePacket's two switch tables among them (the window at
-       0x408048 its first's); v0.12.5's, built before them, none: it still loads (above) */
+       0x408048 its first's), and in jumps.z its 67 functions' jump tables, file_LoadFile's
+       at 0x407a8c (the window at 0x407ac0 its second table's), merged in address order;
+       v0.12.5's, built before them, none: it still loads (above) */
     {
         IcoLegacyLocals l;
         char why[200];
         long n = ico_legacy_locals(dir_read, &d, "v0.12.6-android", &l, why, sizeof why);
-        size_t i, pac = 0, ordered = 1;
+        size_t i, pac = 0, ordered = 1, jt = 0;
 
         for (i = 0; n > 0 && i < l.n; i++) {
             if (strcmp(l.row[i].key, "Packet.c:.rodata..Lswitch.table.pac_MakePacket") == 0) {
@@ -427,14 +429,17 @@ int main(int argc, char **argv)
                     (l.row[i].off == 0x408048u && l.row[i].size == 24u && l.row[i].ordinal == 0u) ||
                     (l.row[i].off == 0x408060u && l.row[i].size == 24u && l.row[i].ordinal == 1u);
             }
+            jt += strcmp(l.row[i].key, "FileManager.c:.rodata.file_LoadFile") == 0 &&
+                  l.row[i].off == 0x407a8cu && l.row[i].size == 0x104u && l.row[i].ordinal == 0u;
             if (i > 0) {
                 ordered &= l.row[i - 1].off + l.row[i - 1].size <= l.row[i].off;
             }
         }
-        CHECK(n == 488 && pac == 2 && ordered,
-              "v0.12.6-android: 488 compiler-private objects in address order, pac_MakePacket's "
-              "two at 0x408048 and 0x408060 (%ld, %zu: %s)",
-              n, pac, n < 0 ? why : "");
+        CHECK(n == 488 + 67 && pac == 2 && jt == 1 && ordered,
+              "v0.12.6-android: 488 compiler-private objects and 67 jump tables in address order, "
+              "pac_MakePacket's two at 0x408048 and 0x408060, file_LoadFile's at 0x407a8c (%ld, "
+              "%zu, %zu: %s)",
+              n, pac, jt, n < 0 ? why : "");
         ico_legacy_locals_free(&l);
         CHECK(ico_legacy_locals(dir_read, &d, "v0.12.5-android", &l, why, sizeof why) == 0 &&
                   l.n == 0,
@@ -450,6 +455,10 @@ int main(int argc, char **argv)
         CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.6-android", &l, why, sizeof why) == -1 &&
                   strstr(why, "locals.z") != NULL && l.n == 0,
               "a locals.z cut short: refused (%s)", why);
+        cut.cut = "v0.12.6-android/jumps.z";
+        CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.6-android", &l, why, sizeof why) == -1 &&
+                  strstr(why, "jumps.z") != NULL && l.n == 0,
+              "a jumps.z cut short: refused (%s)", why);
     }
     /* no table: another platform's, an unknown commit, no index */
     CHECK(ico_legacy_find(dir_read, &d, "windows-x64", "v0.11.7-68-gaeb00e6100", found,

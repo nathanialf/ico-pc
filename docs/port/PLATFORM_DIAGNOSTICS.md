@@ -68,7 +68,11 @@ ways are covered:
   ends at minicoro's dummy return address), so nothing reported it. The handler now walks the
   fiber's frames as the system's dispatcher does and reports the fault when no frame on the way
   has an exception handler (`ico_fiber_fault_unhandled`; a fault a library handles itself, such as
-  `IsBadReadPtr`'s, is left to it);
+  `IsBadReadPtr`'s, is left to it). A frame whose handler is MSVC's stack cookie check
+  (`__GSHandlerCheck`, the handler of most frames in Windows' own and the drivers' libraries,
+  `RaiseException` among them) does not count: that handler always passes the exception on. A
+  Windows 11 run showed the need: `RaiseException` on a fiber was judged handled through it, so
+  an exception raised by code with no handler went unreported;
 
 - a stack overflow on a game thread's fiber: the system handles a fault on the faulting stack, and
   an overflow into the stack's no-access guard page left it no room to write the exception's
@@ -97,7 +101,22 @@ when the page lies in the running stack (the thread's TEB stack words, which min
 swaps), so a read or write of another fiber's stack at its guard page's depth raised it on the
 toucher's fiber, where `ico_fiber_guard_hit` (the running fiber's band only) did not claim it,
 `EXCEPTION_GUARD_PAGE` was not a fatal code, no frame handled it and no unhandled filter runs:
-the run ended with that code and no word. Two rules cover it now:
+the run ended with that code and no word.
+
+What touched the page (a dump taken on Windows 11 at the fault, before the fix below): a stack probe. Setting a
+page to `PAGE_GUARD` also moves the calling thread's TEB StackLimit to the page above it: Main had
+made game thread #42, and its StackLimit was #42's guard page + 0x1000 while its StackBase and
+DeallocationStack were its own. minicoro's switch kept that limit with Main's context. An
+MSVC-built function with more than a page of locals (msvcrt's at `msvcrt.dll+0x7ae67`, rax 0x3ca0;
+on Direct3D 12 one of D3D12.dll's) probes its frame with `__chkstk`, which reads every page from
+StackLimit down to the frame: its first read was #42's guard page. Without guard pages that walk
+read ordinary pool memory, so nothing showed. `guard_arm` (`port/platform/fiber.c`) now puts the
+calling thread's three stack words back after each guard page it sets, and says so once:
+`fiber: setting the guard page at 0x<a> moved this thread's stack words (StackLimit 0x<old> to
+0x<new>, ...); put back, as on every guard page this run (issue 251: ...); said once`. A state
+saved on Windows whose context holds such a limit loads with the slot's own bottom as
+its limit (`fix_ctxbuf`). `fiber_test guard`'s `teb` case (Windows CI) checks it. Two rules
+cover the touch itself as a safety net:
 
 - another fiber's guard band or page (`ico_fiber_guard_slot`: any pool slot's, the running one's
   excepted): not an overflow. The system has taken the guard off before the handler runs, so the

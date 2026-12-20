@@ -4630,6 +4630,167 @@ static void test_local(void)
     printf("state_name: a word inside a compiler-private object found by the object alone\n");
 }
 
+/* --- a function's jump tables (ICO_XB_JUMP_RULE): the gate's fixture ------------------- */
+
+#define JT_BASE (WP_RO + 0x100u) /* the fixture's offset 0 in A and in B */
+#define JT_KEY "FileManager.c:.rodata.f"
+
+/* hex digits into b (at most n bytes): the count */
+static size_t jt_hex(const char *s, unsigned char *b, size_t n)
+{
+    size_t k = 0;
+    unsigned v;
+
+    while (k < n && sscanf(s, "%2x", &v) == 1 && s[0] != '\0' && s[1] != '\0' && s[0] != ' ' &&
+           s[0] != ';') {
+        b[k++] = (unsigned char)v;
+        s += 2;
+    }
+    return k;
+}
+
+/* port/platform/test/jump_rule_cases.txt, which the package gate's test
+   (tools/test/state_legacy_gate_test.py jump_cases) reads too: v0.12.6's
+   file_LoadFile in small, a word at the start of the second of two
+   identical byte tables in a jump-table section that no symbol names.  The
+   load finds it by the section of its key and ordinal with its whole bytes,
+   else the one of its key with them, never by the window's bytes when the
+   saving build's jump tables are given; without them, by its window as
+   before.  Each case must come out as the fixture says. */
+static void test_jump(void)
+{
+    char path[512], line[1024];
+    unsigned char rel[256];
+    size_t nrel = 0;
+    unsigned sec_off = 0, sec_size = 0, word = 0, cases = 0;
+    FILE *f;
+
+    snprintf(path, sizeof path, "%s/port/platform/test/jump_rule_cases.txt", ICO_SOURCE_DIR);
+    f = fopen(path, "r");
+    CHECK(f != NULL, "jump_rule_cases.txt opens (%s)", path);
+    if (f == NULL) {
+        return;
+    }
+    memset(rel, 0, sizeof rel);
+    while (fgets(line, sizeof line, f) != NULL) {
+        if (strncmp(line, "release ", 8) == 0) {
+            unsigned at = 0;
+            int k = 0;
+            char *p;
+
+            if (sscanf(line + 8, "%u %n", &at, &k) == 1) {
+                nrel = at;
+                for (p = line + 8 + k; *p != '\0' && *p != '\n';) {
+                    nrel += jt_hex(p, rel + nrel, sizeof rel - nrel);
+                    p = strchr(p, ' ');
+                    if (p == NULL) {
+                        break;
+                    }
+                    p++;
+                }
+            }
+        } else if (strncmp(line, "jumps ", 6) == 0) {
+            sscanf(line + 6, "%u %u", &sec_off, &sec_size);
+        } else if (strncmp(line, "word ", 5) == 0) {
+            sscanf(line + 5, "%u", &word);
+        } else if (strncmp(line, "case ", 5) == 0) {
+            char *what = line + 5, *given = strchr(what, ';'), *put, *lines, *want;
+            char extra[512];
+            size_t ke = 0;
+            Pg a, b;
+            IcoXbVerdict v;
+            IcoLegacyLocal lo;
+            uint64_t stack[1];
+            void *sec;
+            size_t n = 0;
+            int k, ok, to = -1;
+            char *p;
+
+            put = given != NULL ? strchr(given + 1, ';') : NULL;
+            lines = put != NULL ? strchr(put + 1, ';') : NULL;
+            want = lines != NULL ? strchr(lines + 1, ';') : NULL;
+            CHECK(want != NULL, "a case line of five fields: %s", line);
+            if (want == NULL) {
+                continue;
+            }
+            *given++ = *put++ = *lines++ = *want++ = '\0';
+            ok = strstr(want, "ok") != NULL;
+            if (ok) {
+                to = atoi(strstr(want, "ok") + 2);
+            }
+            extra[0] = '\0';
+            for (p = lines; (p = strchr(p, ':')) != NULL; p++) {
+                char *q = p;
+                unsigned o, z;
+
+                while (q > lines && q[-1] != ' ') {
+                    q--;
+                }
+                if (sscanf(q, "%u:", &o) == 1 && p[1] == '-' && ke < sizeof extra) {
+                    /* no size given: never exact */
+                    ke += (size_t)snprintf(extra + ke, sizeof extra - ke, "%016x r " JT_KEY "\n",
+                                           JT_BASE + o);
+                } else if (sscanf(q, "%u:%u", &o, &z) == 2 && ke < sizeof extra) {
+                    ke +=
+                        (size_t)snprintf(extra + ke, sizeof extra - ke,
+                                         "%016x %016x r .rodata.f FileManager.c\n", JT_BASE + o, z);
+                }
+            }
+            if (pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000) != 0) {
+                pg_free(&a);
+                break;
+            }
+            memcpy(a.mem + JT_BASE, rel, nrel);
+            s_pg_extra = extra;
+            k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+            s_pg_extra = NULL;
+            if (k != 0) {
+                pg_free(&a);
+                pg_free(&b);
+                break;
+            }
+            for (p = put; (p = strchr(p, ':')) != NULL; p++) {
+                char *q = p;
+                unsigned o;
+
+                while (q > put && q[-1] != ' ') {
+                    q--;
+                }
+                if (sscanf(q, "%u:", &o) == 1 && o < 0x200u) {
+                    jt_hex(p + 1, b.mem + JT_BASE + o, 0x200u - o);
+                }
+            }
+            lo.off = JT_BASE + sec_off;
+            lo.size = sec_size;
+            lo.hash = xxh3_64(rel + sec_off, sec_size);
+            lo.ordinal = 0;
+            lo.key = JT_KEY;
+            stack[0] = a.lo + JT_BASE + word;
+            sec = wp_save(&a, stack, 1, NULL, 0, &n);
+            k = sec != NULL ? lc_check(sec, n, &b, &a, &lo, atoi(given) ? 1u : 0u, &v) : ICO_XB_BAD;
+            if (ok) {
+                CHECK(k == ICO_XB_OK &&
+                          pg_xlate(&v, stack[0], 1) == b.lo + JT_BASE + (unsigned)to &&
+                          v.locals == (atoi(given) ? 1u : 0u),
+                      "%s: loads, the word at %lld: %d %u %s", what,
+                      (long long)(pg_xlate(&v, stack[0], 1) - b.lo - JT_BASE), k, v.locals, v.why);
+            } else {
+                CHECK(k == ICO_XB_DATA && v.locals == 0, "%s: refused: %d %s", what, k, v.why);
+            }
+            cases++;
+            ico_xb_verdict_free(&v);
+            free(sec);
+            pg_free(&a);
+            pg_free(&b);
+        }
+    }
+    fclose(f);
+    CHECK(cases >= 8 && nrel > 0 && sec_size > 0, "the fixture's cases read (%u)", cases);
+    printf("state_name: a word in a function's jump tables found by its section (%u cases, the "
+           "gate's fixture)\n",
+           cases);
+}
+
 /* A's record of one word on fiber 1's stack, its stats out (wp_save2's) */
 static void *lc_save(const Pg *a, const uint64_t *stack, size_t *n, IcoXbStats *st)
 {
@@ -4678,78 +4839,83 @@ static void test_local_named(void)
         {"its bytes changed", 3, 0, 0, "(number 1 of its name) changed"},
     };
 
-    size_t i;
+    /* a .L object, and a function's jump tables (ICO_XB_JUMP_RULE) */
+    static const char *const nm[] = {".rodata..Lswitch.table.f", ".rodata.f"};
+    static const char *const key[] = {LC_KEY, "Packet.c:.rodata.f"};
+    size_t i, j;
 
-    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
-        Pg a, b;
-        IcoXbVerdict v;
-        IcoXbStats st;
-        uint64_t stack[1];
-        char ea[256], eb[512];
-        void *sec;
-        size_t n = 0;
-        int k;
+    for (j = 0; j < 2; j++)
+        for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+            Pg a, b;
+            IcoXbVerdict v;
+            IcoXbStats st;
+            uint64_t stack[1];
+            char ea[256], eb[512];
+            void *sec;
+            size_t n = 0;
+            int k;
 
-        snprintf(ea, sizeof ea, "%016x %016x r .rodata..Lswitch.table.f Packet.c\n", LC_OLD, 24u);
-        s_pg_extra = ea;
-        k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
-        s_pg_extra = NULL;
-        if (k != 0) {
-            pg_free(&a);
-            return;
-        }
-        memcpy(a.mem + LC_OLD, kLcTab, sizeof kLcTab);
-        k = snprintf(eb, sizeof eb, "%016x %016x r .rodata..Lswitch.table.f Packet.c\n",
-                     WP_RO + 0x304u, 24u);
-        if (c[i].b_kind == 1 || c[i].b_kind == 2) {
-            k += snprintf(eb + k, sizeof eb - (size_t)k,
-                          "%016x %016x r .rodata..Lswitch.table.f Packet.c\n", WP_RO + 0x404u, 24u);
-        }
-        if (c[i].b_kind == 2) {
-            snprintf(eb + k, sizeof eb - (size_t)k,
-                     "%016x %016x r .rodata..Lswitch.table.f Packet.c\n", WP_RO + 0x604u, 24u);
-        }
-        s_pg_extra = eb;
-        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
-        s_pg_extra = NULL;
-        if (k != 0) {
+            snprintf(ea, sizeof ea, "%016x %016x r %s Packet.c\n", LC_OLD, 24u, nm[j]);
+            s_pg_extra = ea;
+            k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+            s_pg_extra = NULL;
+            if (k != 0) {
+                pg_free(&a);
+                return;
+            }
+            memcpy(a.mem + LC_OLD, kLcTab, sizeof kLcTab);
+            k = snprintf(eb, sizeof eb, "%016x %016x r %s Packet.c\n", WP_RO + 0x304u, 24u, nm[j]);
+            if (c[i].b_kind == 1 || c[i].b_kind == 2) {
+                k += snprintf(eb + k, sizeof eb - (size_t)k, "%016x %016x r %s Packet.c\n",
+                              WP_RO + 0x404u, 24u, nm[j]);
+            }
+            if (c[i].b_kind == 2) {
+                snprintf(eb + k, sizeof eb - (size_t)k, "%016x %016x r %s Packet.c\n",
+                         WP_RO + 0x604u, 24u, nm[j]);
+            }
+            s_pg_extra = eb;
+            k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+            s_pg_extra = NULL;
+            if (k != 0) {
+                pg_free(&a);
+                pg_free(&b);
+                return;
+            }
+            memcpy(b.mem + WP_RO + 0x304u, kLcTab, sizeof kLcTab);
+            if (c[i].b_kind == 1 || c[i].b_kind == 2) {
+                memset(b.mem + WP_RO + 0x304u, 0x11, sizeof kLcTab);
+                memcpy(b.mem + WP_RO + 0x404u, kLcTab, sizeof kLcTab);
+            }
+            if (c[i].b_kind == 2) {
+                memcpy(b.mem + WP_RO + 0x604u, kLcTab, sizeof kLcTab);
+            }
+            if (c[i].b_kind == 3) {
+                b.mem[WP_RO + 0x304u + 16u] = 0x41;
+            }
+            stack[0] = a.lo + LC_OLD + 8u;
+            sec = lc_save(&a, stack, &n, &st);
+            CHECK(sec != NULL && st.data_masked == 1 && st.left == 0,
+                  "%s %s: saved by its ordinal and contents though held once (%u by contents, %u "
+                  "left)",
+                  nm[j], c[i].what, st.data_masked, st.left);
+            k = sec != NULL ? lc_check(sec, n, &b, &a, NULL, 0, &v) : ICO_XB_BAD;
+            if (c[i].ok) {
+                CHECK(k == ICO_XB_OK && v.data_masked == 1 &&
+                          pg_xlate(&v, stack[0], 1) == b.lo + c[i].to,
+                      "%s: loads, the word at 0x%llx: %d %s", c[i].what,
+                      (unsigned long long)(pg_xlate(&v, stack[0], 1) - b.lo), k, v.why);
+            } else {
+                CHECK(k == ICO_XB_DATA && strstr(v.why, c[i].why) != NULL &&
+                          strstr(v.why, key[j]) != NULL,
+                      "%s: refused: %d %s", c[i].what, k, v.why);
+            }
+            ico_xb_verdict_free(&v);
+            free(sec);
             pg_free(&a);
             pg_free(&b);
-            return;
         }
-        memcpy(b.mem + WP_RO + 0x304u, kLcTab, sizeof kLcTab);
-        if (c[i].b_kind == 1 || c[i].b_kind == 2) {
-            memset(b.mem + WP_RO + 0x304u, 0x11, sizeof kLcTab);
-            memcpy(b.mem + WP_RO + 0x404u, kLcTab, sizeof kLcTab);
-        }
-        if (c[i].b_kind == 2) {
-            memcpy(b.mem + WP_RO + 0x604u, kLcTab, sizeof kLcTab);
-        }
-        if (c[i].b_kind == 3) {
-            b.mem[WP_RO + 0x304u + 16u] = 0x41;
-        }
-        stack[0] = a.lo + LC_OLD + 8u;
-        sec = lc_save(&a, stack, &n, &st);
-        CHECK(sec != NULL && st.data_masked == 1 && st.left == 0,
-              "%s: saved by its ordinal and contents though held once (%u by contents, %u left)",
-              c[i].what, st.data_masked, st.left);
-        k = sec != NULL ? lc_check(sec, n, &b, &a, NULL, 0, &v) : ICO_XB_BAD;
-        if (c[i].ok) {
-            CHECK(k == ICO_XB_OK && v.data_masked == 1 &&
-                      pg_xlate(&v, stack[0], 1) == b.lo + c[i].to,
-                  "%s: loads, the word at 0x%llx: %d %s", c[i].what,
-                  (unsigned long long)(pg_xlate(&v, stack[0], 1) - b.lo), k, v.why);
-        } else {
-            CHECK(k == ICO_XB_DATA && strstr(v.why, c[i].why) != NULL &&
-                      strstr(v.why, LC_KEY) != NULL,
-                  "%s: refused: %d %s", c[i].what, k, v.why);
-        }
-        ico_xb_verdict_free(&v);
-        free(sec);
-        pg_free(&a);
-        pg_free(&b);
-    }
-    printf("state_name: a compiler-private object named by its ordinal and contents\n");
+    printf("state_name: a compiler-private object and a function's jump tables named by their "
+           "ordinal and contents\n");
 }
 
 int main(void)
@@ -4780,6 +4946,7 @@ int main(void)
     test_was();
     test_literal();
     test_local();
+    test_jump();
     test_local_named();
     return ico_check_summary("state_name");
 }

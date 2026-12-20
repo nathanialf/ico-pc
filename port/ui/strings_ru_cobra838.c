@@ -1037,10 +1037,6 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_API_SOFT_NOTE] = NULL,
     [UI_STR_PAD_TOUCHPAD] = NULL, /* "Touchpad" */
     /* ---- new since v0.12.6: English until translated ---- */
-    [UI_STR_OPT_START_VOLUME] = NULL, /* "Start-up music volume" */
-    /* "How loud that music and its closing gong are. There too: Left and Right, or the speaker's bars." */
-    [UI_STR_START_VOLUME_NOTE] = NULL,
-    /* ---- new since v0.12.6: English until translated ---- */
     /* "Linux is not letting the game use the graphics chip,\nso the game will be very slow.\n\nThe game can fix this by running one command:\n\n%s\n\nIt adds you to the graphics chip's group. Nothing\nelse is changed, and no password is asked for.\nRun it now?" */
     [UI_STR_GPU_FIX_ASK] = NULL,
 };

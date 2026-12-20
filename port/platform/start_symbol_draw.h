@@ -21,10 +21,10 @@ extern "C" {
 /* inside the overlay callback (before the font's overlay): the symbol in
    box on an outW x outH output */
 void start_symbol_draw(const StartRectI *box, int on, float level, uint32_t outW, uint32_t outH);
-/* the same for the volume bars in box (StartLayout.volume): the bars of
-   start_volume_bar as flat rectangles, the first `step` at their heights
-   when on, the rest (all when off) stubs; the symbol's grey at level */
-void start_volume_draw(const StartRectI *box, int step, int on, float level, uint32_t outW,
+/* the same for the level bar in box (StartLayout.volume) at level
+   (thousandths): the rectangles of start_volume_rects, flat, in the
+   symbol's grey at brightness */
+void start_volume_draw(const StartRectI *box, int level, float brightness, uint32_t outW,
                        uint32_t outH);
 
 #ifdef __cplusplus

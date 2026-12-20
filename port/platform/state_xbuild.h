@@ -718,6 +718,25 @@ typedef struct IcoXbVerdict {
    names this define to know the load has it. */
 #define ICO_XB_LOCAL_RULE 1
 
+/* The object rule above also takes a function's jump tables: the input
+   section .rodata.<function> that holds no symbol (clang's switch jump
+   tables, byte or halfword offsets from the function's code; the symbol
+   file names it as relro's "r" lines name the .L objects, and its key is
+   "<file>:.rodata.<function>").  Their identity is the function's and their
+   bytes are its code's: a window word into one is found by the section of
+   its key and ordinal with its size and whole contents (XXH3-64), else
+   refused, whatever the window's bytes say.  The window may reach past the
+   section into neighbours whose bytes moved (v0.12.6's window 20 00 ad on
+   file_LoadFile's second table turned up again by chance in v0.12.7-rc4,
+   where comp_mark.c's kHead ended with a space and a relative table after
+   it began with 0xad); those bytes say nothing about the word, which reads
+   only its own table.  A version recorded before this rule keeps these
+   rows in jumps.z beside its locals.z (state_legacy.h ico_legacy_locals);
+   a later table's locals.z holds them.  The package gate mirrors the rule
+   (tools/state_legacy_table.py gate) and names this define to know the
+   load has it. */
+#define ICO_XB_JUMP_RULE 1
+
 /* A function pointer (a word at a function's start, XU_START) to a function
    whose code changed is translated by the function's name: calling the new
    code from its start is what the game would do with it in this build.  A

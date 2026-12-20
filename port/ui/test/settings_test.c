@@ -34,6 +34,7 @@
 #include "ui_lang.h"             /* ui_settings_text_language */
 #include "settings_difficulty.h" /* the New Game draft */
 #include "settings_remap.h"      /* the remap items */
+#include "start_music.h"         /* start_master_step: the Volume row and the level bar */
 
 static void testBuild(void)
 {
@@ -125,13 +126,11 @@ static void testBuild(void)
         UI_STR_OPT_PRESET,      UI_STR_OPT_RESOLUTION, UI_STR_OPT_ASPECT,
         UI_STR_OPT_WINDOW_MODE, UI_STR_OPT_VSYNC,      UI_STR_OPT_FRAMERATE,
         UI_STR_OPT_SHOW_FPS,    UI_STR_OPT_VIDEO_MODE, UI_STR_BACK};
-    static const int audioOpts[] = {UI_OPT_VOLUME,      UI_OPT_MUSIC,        UI_OPT_EFFECTS,
-                                    UI_OPT_VOICE,       UI_OPT_OUTPUT,       UI_OPT_DEVICE,
-                                    UI_OPT_START_MUSIC, UI_OPT_START_VOLUME, UI_OPT_BACK};
+    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS,     UI_OPT_VOICE,
+                                    UI_OPT_OUTPUT, UI_OPT_DEVICE, UI_OPT_START_MUSIC, UI_OPT_BACK};
     static const int audioStrs[] = {
-        UI_STR_OPT_VOLUME,      UI_STR_OPT_MUSIC_VOL,    UI_STR_OPT_EFFECTS_VOL,
-        UI_STR_OPT_VOICE_VOL,   UI_STR_OPT_OUTPUT,       UI_STR_OPT_DEVICE,
-        UI_STR_OPT_START_MUSIC, UI_STR_OPT_START_VOLUME, UI_STR_BACK};
+        UI_STR_OPT_VOLUME, UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL, UI_STR_OPT_VOICE_VOL,
+        UI_STR_OPT_OUTPUT, UI_STR_OPT_DEVICE,    UI_STR_OPT_START_MUSIC, UI_STR_BACK};
     static const int ctlOpts[] = {UI_OPT_LINK,
                                   UI_OPT_BUTTON_CONFIG,
                                   UI_OPT_VIBRATION,
@@ -283,7 +282,7 @@ static void testBuild(void)
     }
     CHECK(labelsAre(UI_PAGE_DISPLAY, dispOpts, dispStrs, 9),
           "display rows (Frame rate without a framerate key)");
-    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 9), "audio rows");
+    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 8), "audio rows");
     CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 22),
           "controls rows (Light bar and Trigger stages among them, hidden without such a pad)");
     CHECK(labelsAre(UI_PAGE_TOUCH, touchOpts, touchStrs, 9), "touch screen rows");
@@ -2757,102 +2756,113 @@ static void testStartMusicRow(void)
     CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "On") == 0, "start music: On again");
 }
 
-/* Start-up music volume ([audio] start_music_volume, port/audio/
-   start_music.h): under Music while the game prepares, a value box with a
-   note, step 4 of 8 with no key and none written until stepped, Right and
-   Left one step each stopping at 8 and at 1 (nothing written there), the
-   number on disk, a file's number read back and one outside the steps held
-   to the nearest; the removed Start-up sound row's key is read by nothing
-   and kept in the file */
-static void testStartVolumeRow(void)
+/* The Volume row (the Master volume, [audio] volume) is the one volume: the start-up screen's
+   level bar sets the same key in the same steps (port/audio/start_music.h
+   start_master_step; port/platform/start_music_wire.c writes it as the
+   row does), so the two screens agree.  The row: first on the page, a
+   value box, 100 % with the default, a tenth a step from the nearest
+   tenth stopping at 0 % and 100 %, the output's volume moved with it, the
+   number on disk; from any value a file may hold the row's step is the
+   level bar's; a volume written as the level bar writes it is what the
+   row shows.  No row is the removed Start-up music volume or Start-up
+   sound: their keys from a test build are read by nothing and kept in the
+   file */
+static void testMasterRow(void)
 {
-    int row = ui_settings_row_of(UI_PAGE_AUDIO, UI_OPT_START_VOLUME);
-    int above = ui_settings_row_of(UI_PAGE_AUDIO, UI_OPT_START_MUSIC);
-    int labels[16], opts[16], values[16], has = 0, after = 0, note = 0;
+    static const double k_file[] = {0.0,  0.05, 0.1, 0.25, 0.3,  0.449, 0.45,
+                                    0.55, 0.7,  0.9, 0.95, 0.99, 1.0,   1.7};
+    int row = ui_settings_row_of(UI_PAGE_AUDIO, UI_OPT_VOLUME);
+    int labels[16], opts[16], values[16];
     int n = ui_settings_page_rows(UI_PAGE_AUDIO, labels, opts, values, 16);
-    char p[1024];
+    char p[1024], text[96];
     IcoToml *t;
 
-    for (int i = 0; i < n; i++) {
-        has |= labels[i] == row && values[i] >= 0;
-        after |= i > 0 && labels[i] == row && labels[i - 1] == above;
-        note |= opts[i] == UI_OPT_START_VOLUME &&
-                ui_settings_page_note_str(UI_PAGE_AUDIO, i) == UI_STR_START_VOLUME_NOTE;
-    }
-    CHECK(note, "Start-up music volume has its note");
-    CHECK(row >= 0 && has, "Start-up music volume has a value box");
-    CHECK(after, "Start-up music volume sits under Music while the game prepares");
-    CHECK(strcmp(ui_str(UI_STR_OPT_START_VOLUME), "Start-up music volume") == 0,
-          "start volume: the row's label");
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "4 / 8") == 0 &&
-              ico_config_get_int("audio.start_music_volume", -1) == -1,
-          "start volume: 4 of 8 with no key, none written (%s)",
-          ui_settings_value_text(UI_OPT_START_VOLUME));
-    ui_settings_step(UI_OPT_START_VOLUME, 1);
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "5 / 8") == 0 &&
-              ico_config_get_int("audio.start_music_volume", -1) == 5,
-          "start volume: Right is 5");
+    CHECK(n == 8 && row >= 0 && labels[0] == row && values[0] >= 0 && opts[0] == UI_OPT_VOLUME,
+          "Master volume is the Audio page's first row of 8 (%d rows)", n);
+    CHECK(strcmp(ui_str(UI_STR_OPT_VOLUME), "Volume") == 0, "master: the row's label");
+    CHECK(strcmp(START_MASTER_KEY, "audio.volume") == 0, "master: the key");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "100 %") == 0, "master: 100 %% (%s)",
+          ui_settings_value_text(UI_OPT_VOLUME));
+    ui_settings_step(UI_OPT_VOLUME, 1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "100 %") == 0 &&
+              ico_audio_volume_q8() == 256,
+          "master: Right stops at 100 %%");
+    ui_settings_step(UI_OPT_VOLUME, -1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "90 %") == 0 &&
+              ico_config_get_float("audio.volume", -1.0) == 0.9 && ico_audio_volume_q8() == 230,
+          "master: Left is 90 %%, live (%s, %d)", ui_settings_value_text(UI_OPT_VOLUME),
+          ico_audio_volume_q8());
     ico_config_save();
     path(p, sizeof(p), "settings_test.toml");
     t = ico_toml_load(p);
-    CHECK(t != NULL && ico_toml_get_int(t, "audio.start_music_volume", -1) == 5,
-          "start volume: 5 on disk");
+    CHECK(t != NULL && ico_toml_get_float(t, "audio.volume", 0) == 0.9, "master: 0.9 on disk");
     ico_toml_free(t);
-    ui_settings_step(UI_OPT_START_VOLUME, -1);
-    ui_settings_step(UI_OPT_START_VOLUME, -1);
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "3 / 8") == 0,
-          "start volume: Left twice is 3");
     for (int i = 0; i < 12; i++) {
-        ui_settings_step(UI_OPT_START_VOLUME, 1);
+        ui_settings_step(UI_OPT_VOLUME, -1);
     }
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "8 / 8") == 0 &&
-              ico_config_get_int("audio.start_music_volume", -1) == 8,
-          "start volume: Right stops at 8 (%s)", ui_settings_value_text(UI_OPT_START_VOLUME));
-    for (int i = 0; i < 12; i++) {
-        ui_settings_step(UI_OPT_START_VOLUME, -1);
-    }
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "1 / 8") == 0 &&
-              ico_config_get_int("audio.start_music_volume", -1) == 1,
-          "start volume: Left stops at 1 (%s)", ui_settings_value_text(UI_OPT_START_VOLUME));
-    useConfig("version = 1\n[audio]\nstart_music_volume = 7\n");
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "7 / 8") == 0,
-          "start volume: a file's 7 read back");
-    useConfig("version = 1\n[audio]\nstart_music_volume = 40\n");
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "8 / 8") == 0,
-          "start volume: a number over the steps is 8");
-    ui_settings_step(UI_OPT_START_VOLUME, 1);
-    CHECK(ico_config_get_int("audio.start_music_volume", -1) == 40,
-          "start volume: Right at the top writes nothing");
-    ui_settings_step(UI_OPT_START_VOLUME, -1);
-    CHECK(ico_config_get_int("audio.start_music_volume", -1) == 7,
-          "start volume: Left from a number over the steps is 7");
-    useConfig("version = 1\n[audio]\nstart_music_volume = 0\n");
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "1 / 8") == 0,
-          "start volume: 0 is 1");
-    /* the removed row: no value says Heal or Ambience, its key changes
-       nothing and stays in the file when another key is saved */
-    useConfig("version = 1\n[audio]\nstart_sound = \"ambience\"\n");
-    for (int i = 0; i < n; i++) {
-        const char *text = opts[i] >= 0 ? ui_settings_value_text((UiSettingsOpt)opts[i]) : NULL;
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "0 %") == 0 &&
+              ico_config_get_float("audio.volume", -1.0) == 0.0 && ico_audio_volume_q8() == 0,
+          "master: Left stops at 0 %%");
+    /* both screens agree: from any value in a file, the row's step is the
+       level bar's step, and the row shows it */
+    for (size_t i = 0; i < sizeof(k_file) / sizeof(k_file[0]); i++) {
+        for (int dir = -1; dir <= 1; dir += 2) {
+            const double want = start_master_step(start_master_unit(k_file[i]), dir);
+            char cfg[96];
 
-        CHECK(text == NULL || (strcmp(text, "Heal") != 0 && strcmp(text, "Ambience") != 0),
-              "start sound: no Audio row shows it (row %d)", i);
-        CHECK(strcmp(lt_ext_row_text(labels[i]), "Start-up sound") != 0,
-              "start sound: no Audio row is labelled so (row %d)", i);
+            snprintf(cfg, sizeof(cfg), "version = 1\n[audio]\nvolume = %.3f\n", k_file[i]);
+            useConfig(cfg);
+            snprintf(text, sizeof(text), "%d %%",
+                     (int)(start_master_unit(k_file[i]) * 100.0 + 0.5));
+            CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), text) == 0,
+                  "master: a file's %.3f shows %s (%s)", k_file[i], text,
+                  ui_settings_value_text(UI_OPT_VOLUME));
+            ui_settings_step(UI_OPT_VOLUME, dir);
+            snprintf(text, sizeof(text), "%d %%", (int)(want * 100.0 + 0.5));
+            CHECK(ico_config_get_float("audio.volume", -1.0) == want &&
+                      strcmp(ui_settings_value_text(UI_OPT_VOLUME), text) == 0,
+                  "master: from %.3f a step %d is the level bar's %.1f (%s)", k_file[i], dir, want,
+                  ui_settings_value_text(UI_OPT_VOLUME));
+        }
     }
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "4 / 8") == 0 &&
+    /* each tenth the level bar can write is what the row then shows */
+    useConfig("version = 1\n");
+    for (int k = 0; k <= START_MASTER_STEPS; k++) {
+        ico_config_set_float(START_MASTER_KEY, (double)k / (double)START_MASTER_STEPS);
+        snprintf(text, sizeof(text), "%d %%", k * 10);
+        CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), text) == 0,
+              "master: the level bar's tenth %d shows %s (%s)", k, text,
+              ui_settings_value_text(UI_OPT_VOLUME));
+    }
+    /* the removed rows: no label or value of theirs, their keys change
+       nothing and stay in the file when another key is saved */
+    useConfig("version = 1\n[audio]\nstart_music_volume = 8\nstart_sound = \"ambience\"\n");
+    for (int i = 0; i < n; i++) {
+        const char *v = opts[i] >= 0 ? ui_settings_value_text((UiSettingsOpt)opts[i]) : NULL;
+
+        CHECK(v == NULL || (strcmp(v, "Heal") != 0 && strcmp(v, "Ambience") != 0 &&
+                            strstr(v, "/ 8") == NULL),
+              "removed rows: no Audio row shows their values (row %d)", i);
+        CHECK(strcmp(lt_ext_row_text(labels[i]), "Start-up sound") != 0 &&
+                  strcmp(lt_ext_row_text(labels[i]), "Start-up music volume") != 0,
+              "removed rows: no Audio row is labelled so (row %d)", i);
+    }
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "100 %") == 0 &&
+              strcmp(ui_settings_value_text(UI_OPT_MUSIC), "100 %") == 0 &&
               strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "On") == 0,
-          "start sound: an old key changes nothing");
-    ui_settings_step(UI_OPT_START_VOLUME, 1);
+          "removed rows: an old key changes nothing");
+    ui_settings_step(UI_OPT_VOLUME, -1);
     ico_config_save();
     t = ico_toml_load(p);
-    CHECK(t != NULL && ico_toml_get(t, "audio.start_sound") != NULL &&
-              strstr(ico_toml_get(t, "audio.start_sound"), "ambience") != NULL,
-          "start sound: an old key is kept in the file");
+    CHECK(t != NULL && ico_toml_get_int(t, "audio.start_music_volume", -1) == 8 &&
+              ico_toml_get(t, "audio.start_sound") != NULL &&
+              strstr(ico_toml_get(t, "audio.start_sound"), "ambience") != NULL &&
+              ico_toml_get_float(t, "audio.volume", 0) == 0.9,
+          "removed rows: the old keys are kept in the file beside the new volume");
     ico_toml_free(t);
     useConfig("version = 1\n");
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_START_VOLUME), "4 / 8") == 0,
-          "start volume: 4 again");
+    ico_audio_set_volume(1.0);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "100 %") == 0, "master: 100 %% again");
 }
 
 static void testAudio(void)
@@ -2880,7 +2890,7 @@ static void testAudio(void)
         CHECK(row >= 0 && has, "audio opt %d has a value box", o);
     }
     testStartMusicRow();
-    testStartVolumeRow();
+    testMasterRow();
 
     /* music and effects: 0 % to 100 % in tens, live */
     CHECK(strcmp(ui_settings_value_text(UI_OPT_MUSIC), "100 %") == 0, "music 100 %% (%s)",

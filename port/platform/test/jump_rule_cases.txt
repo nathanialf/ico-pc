@@ -1,0 +1,25 @@
+# The jump-table rule's cases (port/platform/state_xbuild.h ICO_XB_JUMP_RULE), one fixture for
+# the load (port/platform/test/state_name_test.c, test_jump) and the package gate
+# (tools/test/state_legacy_gate_test.py, jump_cases), so the two are held to the same verdicts.
+#
+# v0.12.6's file_LoadFile in small: a 2-byte constant, then the function's jump-table section
+# (no symbol: key FileManager.c:.rodata.f) holding two identical byte tables; a state holds the
+# second table's start.  Offsets are from each harness's read-only base, bytes in hexadecimal.
+#
+#   release <offset> <hex>...      the saving build's read-only bytes
+#   jumps <offset> <size>          its jump-table section (jumps.z's row, ordinal 0)
+#   word <offset>                  the word a state holds
+#   case <what> ; <the saving build's jump tables given: 1 or 0> ; <offset>:<hex> ... ;
+#        <the new symbol file's lines for the key: offset:size, offset:- (no size given) ... or -> ;
+#        ok <offset> | refuse
+release 0 000000000000 8b00 00ad0921212106 0f15181e20 00ad0921212106 0f15181e20
+jumps 8 24
+word 20
+case its section moved, a chance copy of its bytes elsewhere ; 1 ; 64:7700 66:00ad09212121060f15181e2000ad09212121060f15181e20 128:8b0000ad09212121060f15181e2000ad09212121060f15181e20 ; 66:24 ; ok 78
+case the same without the saving build's jump tables (the window twice) ; 0 ; 64:7700 66:00ad09212121060f15181e2000ad09212121060f15181e20 128:8b0000ad09212121060f15181e2000ad09212121060f15181e20 ; 66:24 ; refuse
+case its bytes changed ; 1 ; 64:7700 66:00ad09212121060f15181e2000ad09212121060f15181e21 128:8b0000ad09212121060f15181e2000ad09212121060f15181e20 ; 66:24 ; refuse
+case no line names it, its window's bytes in place ; 1 ; 0:0000000000008b0000ad09212121060f15181e2000ad09212121060f15181e20 ; - ; refuse
+case numbered second here ; 1 ; 64:77001111111111111111111111111111111111111111111111 128:7700 130:00ad09212121060f15181e2000ad09212121060f15181e20 ; 66:24 130:24 ; ok 142
+case two of its key with its bytes, neither at its ordinal ; 1 ; 64:77001111111111111111111111111111111111111111111111 128:7700 130:00ad09212121060f15181e2000ad09212121060f15181e20 176:7700 178:00ad09212121060f15181e2000ad09212121060f15181e20 ; 66:24 130:24 178:24 ; refuse
+case as the release, without the saving build's jump tables (the window once) ; 0 ; 0:0000000000008b0000ad09212121060f15181e2000ad09212121060f15181e20 ; - ; ok 20
+case named at its ordinal with no size, its bytes there ; 1 ; 64:7700 66:00ad09212121060f15181e2000ad09212121060f15181e20 ; 66:- ; refuse

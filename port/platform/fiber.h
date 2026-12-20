@@ -119,6 +119,10 @@ int ico_fiber_current_stack(void **lo, void **hi);
 /* 1 when addr is in the running fiber's guard band or guard page (Windows;
    0 elsewhere, on the host context and for any other address). */
 int ico_fiber_guard_hit(uintptr_t addr);
+/* Windows x64: how many times setting a guard page moved the calling
+   thread's TEB stack words and they were put back (fiber.c guard_arm,
+   issue 251); 0 elsewhere. */
+unsigned long ico_fiber_guard_limit_put_back(void);
 /* Windows: the pool slot whose guard band or guard page holds addr (any
  * fiber's, running or not), -1 for any other address and elsewhere.
  * Issue 251: a touch of another fiber's guard page (a read or write of a
