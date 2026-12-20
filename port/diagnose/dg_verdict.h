@@ -88,10 +88,13 @@ const char *dg_api_pretty(int a);
 /* "a graphics chip", "quick", "slow", "very slow" from a combination's
    measures (the classes: docs/port/DIAGNOSE.md) */
 /* Marks the processor-drawn combinations whose rate card figures cannot be
-   trusted: another one measured a textured fragment more than five times
-   slower while this one's rate card took more than half its wall time
-   (seen: OpenGL ES on llvmpipe reading 1.5 ns where OpenGL and Vulkan read
-   43 to 44 ns on the same processor, its rate card 5.1 s against 5.6 s).
+   trusted: another one measured a textured or a shaded fragment more than
+   five times slower while this one's rate card took more than half its wall
+   time (seen: OpenGL ES on llvmpipe reading 1.5 ns textured where OpenGL and
+   Vulkan read 43 to 44 ns on the same processor, its rate card 5.1 s against
+   5.6 s; under a 0.45 core quota 74 ns textured against 195 to 197, but
+   0.16 ns shaded against 8.7 to 21, its rate card 14.0 s against 7.7 and
+   12.5 s).
    Their figures stay in the table; they rank after the trusted ones. */
 void dg_verdict_check_timers(DgFacts *f);
 const char *dg_speed_class(const DgCombo *c);

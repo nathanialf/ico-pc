@@ -66,7 +66,9 @@ void dg_verdict_check_timers(DgFacts *f)
                     if (o == c || !works(o) || o->software != 1 || o->rcTotalMs <= 0.0) {
                         continue;
                     }
-                    if (o->texaNs > 5.0 * c->texaNs && c->rcTotalMs > 0.5 * o->rcTotalMs) {
+                    const int texa = o->texaNs > 5.0 * c->texaNs;
+                    const int shade = c->shadeNs > 0.0 && o->shadeNs > 5.0 * c->shadeNs;
+                    if ((texa || shade) && c->rcTotalMs > 0.5 * o->rcTotalMs) {
                         c->timerSuspect = 1;
                     }
                 }

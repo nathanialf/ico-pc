@@ -261,6 +261,22 @@ int main(void)
     (void)dg_combo_words(&f.combo[DG_VIDEO_X11][DG_API_OPENGLES], t, sizeof t);
     HAS(t, "speed unclear (its timer disagrees with its wall time)");
     HAS(t, "the draw test 5.1 s");
+    /* under the 0.45 core quota: textured only 2.6 times quicker, shaded
+       130 times: the shaded figure gives it away */
+    works(&f.combo[DG_VIDEO_X11][DG_API_VULKAN], 1, "llvmpipe", 194.75, 21.13);
+    f.combo[DG_VIDEO_X11][DG_API_VULKAN].rcTotalMs = 7700.0;
+    works(&f.combo[DG_VIDEO_X11][DG_API_OPENGL], 1, "llvmpipe", 197.30, 8.65);
+    f.combo[DG_VIDEO_X11][DG_API_OPENGL].rcTotalMs = 12500.0;
+    works(&f.combo[DG_VIDEO_X11][DG_API_OPENGLES], 1, "llvmpipe", 73.66, 0.16);
+    f.combo[DG_VIDEO_X11][DG_API_OPENGLES].rcTotalMs = 14000.0;
+    for (a = 0; a < DG_APIS; a++) {
+        memset(&f.combo[DG_VIDEO_WAYLAND][a], 0, sizeof f.combo[DG_VIDEO_WAYLAND][a]);
+    }
+    dg_verdict_check_timers(&f);
+    CHECK(f.combo[DG_VIDEO_X11][DG_API_OPENGLES].timerSuspect, "suspect by its shaded figure");
+    CHECK(dg_verdict_pick(&f, &v, &a) == 0 && v == DG_VIDEO_X11 && a == DG_API_VULKAN,
+          "quota: %d %d", v, a);
+
     /* a genuinely quicker one (its wall time short too) stays trusted */
     f.combo[DG_VIDEO_X11][DG_API_OPENGLES].rcTotalMs = 400.0;
     dg_verdict_check_timers(&f);

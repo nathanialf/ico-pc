@@ -100,9 +100,17 @@ leaves the report as written. The parts:
   "slow" below 60 ns a textured pixel and 15 ns a shaded one (a desktop processor with two cores),
   "very slow" below 150 ns and 35 ns, else "far too slow to play" (a Chromebook's Celeron, 229 ns
   and 53 ns). No frame rate is estimated.
+- A processor-drawn combination's rate card figures are not trusted when another one measured a
+  textured or shaded fragment more than five times slower while this one's rate card took more
+  than half as long in wall time (`dg_verdict_check_timers`): OpenGL ES on llvmpipe reads its
+  timer that way (1.4 to 1.6 ns a textured pixel against 42 to 49 ns on Vulkan and OpenGL with
+  its rate card as long; under a 0.45 core quota 0.16 ns shaded against 8.7 to 21 ns). It is
+  shown as "speed unclear" and ranked after the trusted ones; the table gives each rate card's
+  wall time.
+- A graphics API that fails where its window system opens a window gets a note line.
 - When no combination reaches a chip, the cause, in this order: no `/dev/dri` or no render node
   (on ChromeOS: the `chrome://flags#crostini-gpu-support` setting); the node there but refused
-  (`EACCES` and the user not in its group, the group listed but not held since Linux started,
+  (`EACCES` with a mode that only its owner may open, the user not in its group, the group listed but not held since Linux started,
   another error); the node opens but its driver offers no 3D (virtio_gpu with neither virgl nor
   Venus), or a graphics driver's own first line (`MESA-LOADER`, `libEGL`...). When no window opens
   at all, the window systems' failure is given first.
@@ -130,4 +138,5 @@ leaves the report as written. The parts:
   on OpenGL with Vulkan on the processor, no node on ChromeOS, the node's group not held, listed
   but not held, another refusal, virtio_gpu without 3D, a driver's words, X11 ending by `SIGPIPE`
   with Wayland working, no window at all, a window with every API failing, the quickest processor
-  combination and the game's order among equals, the speed classes).
+  combination and the game's order among equals, a timer that disagrees with its wall time by
+  its textured or its shaded figure, the speed classes).
