@@ -53,6 +53,14 @@ int window_loss_bisect(const char *zip, char *line, size_t size, void *user);
 int window_bisect_step(const char *zip, uint32_t pass, uint32_t number, const RdBisectStep *step,
                        RdBisectKey *key, char *note, size_t noteSize, double *ms, void *user);
 const WindowBisectFirst *window_bisect_first(void);
+/* At the window's start (ico_window_open), the previous run having lost the
+   device and left its loss dump: the bisect's first level, then its second
+   (or a second level a start before left unfinished first), on a start with
+   the player's own blending and backend only (retryNone); ICO_LOSS_ROW for
+   the bisect's renderers through setenv_fn, this start's row back after.
+   True when a bisect lost the device. */
+bool window_loss_bisect_start(bool retryNone, RdSettings *rs,
+                              void (*setenv_fn)(const char *name, const char *value));
 /* the second level's wall bound a start (diag_host.h ico_diag_loss_bisect2) */
 #define WINDOW_BISECT2_BUDGET_MS 90000.0
 

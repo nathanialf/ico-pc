@@ -634,3 +634,64 @@ int window_bisect_step(const char *zip, uint32_t pass, uint32_t number, const Rd
     rd_draw_note_text(&o.note, note, noteSize);
     return o.result == RD_BISECT_LOST ? ICO_DIAG_BISECT2_LOST : ICO_DIAG_BISECT2_CLEAN;
 }
+
+bool window_loss_bisect_start(bool retryNone, RdSettings *rs,
+                              void (*setenv_fn)(const char *name, const char *value))
+{
+    /* the previous run lost the device and left its loss dump: the pass
+       that loses it, found before the game starts (once). Only on a start
+       with the player's own blending and backend: a restart step's run
+       (the fixed-function blend, or Direct3D 12 after Vulkan) would replay
+       the frame on another path than the one that lost it, and a loss it
+       reproduced would add a GPU reset to the restart chain */
+    bool bisectLost = false;
+    {
+        char logs[ICO_PATH_MAX], st[ICO_PATH_MAX + 32];
+
+        if (ico_host_logs_dir(logs, sizeof(logs)) == 0 &&
+            ico_path_join(st, sizeof(st), logs, "loss-bisect.txt") == 0) {
+            ico_diag_loss_bisect2_path(st);
+        }
+    }
+    /* the bisect's renderers replay under what the lost start ran (the
+       loss ladder's row one less than this start's: rhi_tile_rule.h), this
+       start's row back after them (diag_host.c loss_ladder_export) */
+    const unsigned lossRow = ico_diag_startup_loss_row();
+    char lossRowText[16];
+    snprintf(lossRowText, sizeof(lossRowText), "%u", lossRow > 1u ? lossRow - 1u : 0u);
+    setenv_fn("ICO_LOSS_ROW", lossRow > 1u ? lossRowText : "");
+    if (retryNone && ico_diag_loss_bisect2_pending()) {
+        /* the second level a start before left unfinished goes first; a
+           newer loss dump stays in logs */
+        if (ico_diag_loss_dump() != NULL) {
+            ico_diag_log("ico_pc: loss bisect: the unfinished one goes first; the loss dump %s "
+                         "stays in logs",
+                         ico_diag_loss_dump());
+        }
+        const int r2 =
+            ico_diag_loss_bisect2(NULL, 0, 0, 0, window_bisect_step, rs, WINDOW_BISECT2_BUDGET_MS);
+        bisectLost = r2 == ICO_DIAG_BISECT2_LOST || r2 == ICO_DIAG_BISECT2_NOINIT;
+    } else if (ico_diag_loss_dump() != NULL) {
+        if (retryNone) {
+            char zip[ICO_PATH_MAX + 32];
+
+            snprintf(zip, sizeof(zip), "%s", ico_diag_loss_dump());
+            bisectLost = ico_diag_loss_bisect(window_loss_bisect, rs) == ICO_DIAG_BISECT_LOST;
+            if (bisectLost && window_bisect_first()->pass > 0 && window_bisect_first()->draws > 0) {
+                /* the pass drew: the second level narrows it to the draw,
+                   in this start (a renderer of its own a step) */
+                (void)ico_diag_loss_bisect2(zip, window_bisect_first()->pass,
+                                            window_bisect_first()->draws,
+                                            window_bisect_first()->passes, window_bisect_step, rs,
+                                            WINDOW_BISECT2_BUDGET_MS);
+            }
+        } else {
+            ico_diag_log("ico_pc: loss bisect: not run (this start changed the blending or "
+                         "backend after the loss); the loss dump stays in logs: %s",
+                         ico_diag_loss_dump());
+        }
+    }
+    snprintf(lossRowText, sizeof(lossRowText), "%u", lossRow);
+    setenv_fn("ICO_LOSS_ROW", lossRow ? lossRowText : "");
+    return bisectLost;
+}

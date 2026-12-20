@@ -69,7 +69,7 @@ void start_guard_classify(const LastRunFacts *f, int stillRunning, StartEnd *out
     if (strncmp(v, head, sizeof head - 1) == 0) {
         v += sizeof head - 1;
     }
-    if (name_after(v, START_GUARD_STEP_DISPLAY + (sizeof head - 1), out->name)) {
+    if (name_after(v, &START_GUARD_STEP_DISPLAY[sizeof head - 1], out->name)) {
         out->at = START_AT_DISPLAY;
     } else if (name_after(v, "creating the ", out->name) ||
                name_after(v, "starting the renderer on ", out->name)) {
