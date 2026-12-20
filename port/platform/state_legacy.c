@@ -90,6 +90,67 @@ static int read_file(IcoLegacyRead rd, void *user, const char *dir, const char *
     return 0;
 }
 
+/* whether the manifest's text [m, m + n) has the line "file <file> ..." */
+static int manifest_lists(const char *m, size_t n, const char *file)
+{
+    const char *p = m, *end = m + n;
+    const size_t k = strlen(file);
+
+    while (p < end) {
+        const char *le;
+        const char *next = line_of(p, end, &le);
+
+        if ((size_t)(le - p) > 6 + k && memcmp(p, "file ", 5) == 0 && memcmp(p + 5, file, k) == 0 &&
+            p[5 + k] == ' ') {
+            return 1;
+        }
+        p = next;
+    }
+    return 0;
+}
+
+/* the table's symbol file, inflated: ICO_LEGACY_SYMS, and its second part
+   ICO_LEGACY_SYMS ".1" after it when the manifest lists one (a file over
+   the repository's cap for one file is kept in two parts of one gzip
+   stream).  The text (malloc'd), or NULL with why. */
+static char *read_syms(IcoLegacyRead rd, void *user, const char *name, const char *man,
+                       size_t man_n, size_t *out_n, char *why, size_t why_n)
+{
+    void *gz = NULL, *more = NULL;
+    size_t gz_n = 0, more_n = 0;
+    char *txt;
+
+    *out_n = 0;
+    if (read_file(rd, user, name, ICO_LEGACY_SYMS, &gz, &gz_n, why, why_n) != 0) {
+        return NULL;
+    }
+    if (manifest_lists(man, man_n, ICO_LEGACY_SYMS ".1")) {
+        void *both;
+
+        if (read_file(rd, user, name, ICO_LEGACY_SYMS ".1", &more, &more_n, why, why_n) != 0) {
+            free(gz);
+            return NULL;
+        }
+        both = realloc(gz, gz_n + more_n + 1);
+        if (both == NULL) {
+            free(gz);
+            free(more);
+            say(why, why_n, "no memory");
+            return NULL;
+        }
+        gz = both;
+        memcpy((char *)gz + gz_n, more, more_n);
+        gz_n += more_n;
+        free(more);
+    }
+    txt = ico_symtab_gunzip(gz, gz_n, out_n);
+    free(gz);
+    if (txt == NULL) {
+        say(why, why_n, "its symbol file " ICO_LEGACY_SYMS " does not inflate");
+    }
+    return txt;
+}
+
 static uint32_t get32(const uint8_t *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -99,8 +160,8 @@ IcoLegacyTable *ico_legacy_load(IcoLegacyRead rd, void *user, const char *name, 
                                 size_t why_n)
 {
     IcoLegacyTable *t = (IcoLegacyTable *)calloc(1, sizeof *t);
-    void *man = NULL, *gz = NULL, *sec = NULL, *idx = NULL, *runs = NULL;
-    size_t man_n = 0, gz_n = 0, sec_n = 0, idx_n = 0, runs_n = 0, text_n = 0, files = 0;
+    void *man = NULL, *sec = NULL, *idx = NULL, *runs = NULL;
+    size_t man_n = 0, sec_n = 0, idx_n = 0, runs_n = 0, text_n = 0, files = 0;
     long text_index = 1; /* a manifest without the line: the first format */
     int carry_listed = 0;
     char *syms = NULL;
@@ -161,8 +222,19 @@ IcoLegacyTable *ico_legacy_load(IcoLegacyRead rd, void *user, const char *name, 
         goto fail;
     }
     if (t->record == 3) {
+        /* a format 3 record names its own words: the code hashes, and the
+           version's symbol file when the table keeps it (the newest
+           release's): the load's namesake rule (state_xbuild.h
+           ICO_XB_NAMESAKE_RULE) reads that version's functions from it
+           (ico_legacy_symtab) */
         t->n_run = 0;
-        goto hashes; /* a format 3 record names its own words: the code hashes alone */
+        if (manifest_lists((const char *)man, man_n, ICO_LEGACY_SYMS)) {
+            t->syms = read_syms(rd, user, name, (const char *)man, man_n, &t->syms_n, why, why_n);
+            if (t->syms == NULL) {
+                goto fail;
+            }
+        }
+        goto hashes;
     }
     if (text_index != ICO_LEGACY_TEXT_INDEX) {
         if (why != NULL && why_n > 0) {
@@ -173,13 +245,8 @@ IcoLegacyTable *ico_legacy_load(IcoLegacyRead rd, void *user, const char *name, 
         }
         goto fail;
     }
-    if (read_file(rd, user, name, ICO_LEGACY_SYMS, &gz, &gz_n, why, why_n) != 0 ||
-        read_file(rd, user, name, "sections.txt", &sec, &sec_n, why, why_n) != 0) {
-        goto fail;
-    }
-    syms = ico_symtab_gunzip(gz, gz_n, &syms_n);
-    if (syms == NULL) {
-        say(why, why_n, "its symbol file " ICO_LEGACY_SYMS " does not inflate");
+    syms = read_syms(rd, user, name, (const char *)man, man_n, &syms_n, why, why_n);
+    if (syms == NULL || read_file(rd, user, name, "sections.txt", &sec, &sec_n, why, why_n) != 0) {
         goto fail;
     }
     t->syms = (char *)malloc(syms_n + sec_n + 2);
@@ -363,7 +430,6 @@ hashes:
         }
     }
     free(man);
-    free(gz);
     free(sec);
     free(idx);
     free(runs);
@@ -372,7 +438,6 @@ hashes:
     return t;
 fail:
     free(man);
-    free(gz);
     free(sec);
     free(idx);
     free(runs);

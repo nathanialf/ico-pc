@@ -80,6 +80,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -928,6 +929,193 @@ def check(a):
     return 0
 
 
+# --- legacy: the load's own verdicts on the last release's states -------------------
+
+def legacy_tables(a, workdir):
+    """the tables' root as the game reads it: the APK's assets/state_legacy (its bytes, as the phone's
+    asset reader returns them), else --tables"""
+    if a.apk is None:
+        return a.tables
+    out = os.path.join(workdir, "tables")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    with zipfile.ZipFile(a.apk) as z:
+        names = [n for n in z.namelist() if n.startswith("assets/state_legacy/") and not n.endswith("/")]
+        if not names:
+            raise Fail("%s holds no assets/state_legacy" % a.apk)
+        for n in names:
+            rel = n[len("assets/state_legacy/"):]
+            if rel.startswith("/") or ".." in rel.split("/"):
+                raise Fail("%s: an asset path outside the tables' root: %s" % (a.apk, n))
+            dst = os.path.join(out, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(z.read(n))
+    return out
+
+
+def legacy_newest(root):
+    """the newest android-arm64 release table the index names: (name, commit)"""
+    best = None
+    for line in open(os.path.join(root, "index.txt")):
+        t = line.split()
+        if len(t) == 4 and not line.startswith("#") and t[1] == "release" and t[0] == "android-arm64":
+            v = tuple(int(x) for x in re.findall(r"\d+", t[2].split("-")[0]))
+            if best is None or v > best[0]:
+                best = (v, t[2], t[3])
+    return (best[1], best[2]) if best else (None, None)
+
+
+def legacy_records(records, name):
+    """port/state_legacy's proofs and records for the table: not_held.txt's keys, code_changes.txt's
+    'changed <table> <key> <hash>' ({key: hash}) and 'window <table> <offset>' (offsets)"""
+    held, changed, windows = {}, {}, set()
+    p = os.path.join(records, "not_held.txt")
+    if os.path.isfile(p):
+        for line in open(p):
+            t = line.split(None, 2)
+            if len(t) == 3 and t[0] == "not_held":
+                held[t[1]] = t[2].strip()
+    p = os.path.join(records, "code_changes.txt")
+    if os.path.isfile(p):
+        for line in open(p):
+            t = line.split()
+            if len(t) == 4 and t[0] == "changed" and t[1] == name:
+                changed[t[2]] = int(t[3], 16)
+            elif len(t) >= 3 and t[0] == "window" and t[1] == name:
+                windows.add(int(t[2], 16))
+    return held, changed, windows
+
+
+def run_legacy_probe(probe, prog, workdir, tables, commit):
+    os.makedirs(workdir, exist_ok=True)
+    img = os.path.join(workdir, "image.bin")
+    with open(img, "wb") as f:
+        f.write(prog["buf"])
+    rel = os.path.join(workdir, "relocs.bin")
+    with open(rel, "wb") as f:
+        f.write(struct.pack("<%dQ" % len(prog["slots"]), *prog["slots"]))
+    text = os.path.join(workdir, "syms.txt")
+    with open(text, "wb") as f:
+        f.write(prog["symtext"])
+    im = prog["im"]
+    desc = os.path.join(workdir, "legacy.txt")
+    with open(desc, "w") as f:
+        f.write("image %s %x\n" % (img, len(prog["buf"])))
+        f.write("range %x %x\n" % (0, im["hi"]))
+        f.write("text %x %x\n" % (im["text_lo"], im["text_hi"]))
+        for lo, hi in im["ro"]:
+            f.write("ro %x %x\n" % (lo, hi))
+        for i, (lo, hi) in enumerate(prog["game"]):
+            f.write("game %d %x %x\n" % (i, lo, hi))
+        f.write("relocs %s %d\n" % (rel, len(prog["slots"])))
+        f.write("syms %s\n" % text)
+        f.write("arch %d\n" % prog["arch"])
+        f.write("anchor ico_diag_init %x\n" % prog["anchor"])
+        f.write("judge %x\n" % ELF_JUDGE)
+        f.write("legacy %s %s\n" % (os.path.abspath(tables), commit))
+    r = subprocess.run([probe, desc], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out = r.stdout.decode("utf-8", "replace")
+    if r.returncode not in (0, 1):
+        raise Fail("the probe failed (status %d):\n%s" % (r.returncode, out))
+    return r.returncode, out
+
+
+def legacy(a):
+    """the load's own code (state_legacy.c, state_xbuild.c ico_xb_unit_verdict and
+    ico_xb_local_find, built with the host compiler) over the tables as the package ships them and
+    this build's library: every function whose start a state of the last release can hold, and every
+    read-only window its states hold by construction inside a compiler-private object, judged as the
+    phone's load judges it.  A refusal not proven by not_held.txt or recorded in code_changes.txt
+    fails (status 1): the package gate's Python rules must never pass what the load refuses."""
+    workdir = os.path.abspath(a.workdir)
+    os.makedirs(workdir, exist_ok=True)
+    tables = legacy_tables(a, workdir)
+    name, commit = (a.name, None) if a.name else legacy_newest(tables)
+    if name is None:
+        raise Fail("%s/index.txt names no android-arm64 release table" % tables)
+    if commit is None:
+        for line in open(os.path.join(tables, "index.txt")):
+            t = line.split()
+            if len(t) == 4 and t[2] == name:
+                commit = t[3]
+    if commit is None:
+        raise Fail("%s/index.txt names no table %s" % (tables, name))
+    syms = SymFile(a.syms)
+    prog = load_program(a.binary, syms)
+    prog["symtext"] = syms.text
+    anchor = syms.find("ico_diag_init")
+    if anchor is None:
+        raise Fail("the symbol file does not name ico_diag_init (the anchor)")
+    prog["anchor"] = anchor - prog["link_lo"]
+    if prog["arch"] != 2:
+        raise Fail("the legacy tables are Android's (arm64): %s is not arm64" % a.binary)
+    _, _, slots = collect_words(prog)
+    prog["slots"] = slots
+    probe = a.probe or build_probe(a.cc, workdir)
+    rc, out = run_legacy_probe(probe, prog, workdir, tables, commit)
+    held, changed, windows = legacy_records(a.records, name)
+    pre = "state_carry_check: legacy"
+    print("%s: %s's states against %s (the tables from %s; the load's own code: %s)" % (
+        pre, name, a.binary, a.apk or tables, probe))
+    bad = []
+    if rc == 1:
+        for line in out.splitlines():
+            if line.startswith("legacy refused-table "):
+                print("%s: FAIL the load cannot read the table %s: %s" % (pre, name, line[21:]))
+        print("%s: FAIL a state of %s whose verdict needs the table (a changed function of a repeated "
+              "name it holds by its start, ICO_XB_NAMESAKE_RULE) takes its checkpoint here" % (pre, name))
+        return 1
+    starts = locals_line = None
+    for line in out.splitlines():
+        t = line.split()
+        if not t:
+            continue
+        if t[0] == "start" and len(t) == 5:
+            v, key, cls, h = t[1], t[2], t[3], int(t[4], 16)
+            where = {"g": "its game data holds it by construction", "d": "its other data held it",
+                     "c": "its code took its address"}.get(cls, "not in taken.z")
+            if v == "same":
+                continue
+            if v in ("unique", "told"):
+                print("%s:   start of a changed function (%s): the load translates it (%s): %s" % (
+                    pre, where, "its name held once in both" if v == "unique" else
+                    "told apart from its namesakes", key))
+            elif key in held:
+                print("%s:   start of a changed function (%s): refused, no state holds it (not_held.txt): %s" % (
+                    pre, where, key))
+            elif key in changed and changed[key] == h:
+                print("%s:   start of a changed function (%s): refused, recorded in code_changes.txt: %s" % (
+                    pre, where, key))
+            else:
+                bad.append(key)
+                print("%s: FAIL the load refuses a state holding the start of %s (%s): %s" % (
+                    pre, key, where, {"missing": "no function of that name and number here",
+                                      "changed": "it changed and its name does not say which it is",
+                                      "ask": "the release's functions were not given"}[v]))
+        elif t[0] == "local" and len(t) == 6 and t[1] == "refused":
+            x = int(t[2], 16)
+            if x in windows:
+                print("%s:   read-only window 0x%x in %s (number %d): refused, recorded in code_changes.txt" % (
+                    pre, x, t[3], int(t[4]) + 1))
+            else:
+                bad.append("%x" % x)
+                print("%s: FAIL the load refuses a state holding the read-only window 0x%x in %s (number %d): %s" % (
+                    pre, x, t[3], int(t[4]) + 1, t[5].replace("-", " ")))
+        elif t[0] == "starts":
+            starts = line
+        elif t[0] == "locals":
+            locals_line = line
+    if starts is None or locals_line is None:
+        raise Fail("the probe's answer lacks its counts:\n" + out)
+    print("%s: %s: functions whose start its states can hold, by the load: %s" % (pre, name, starts[7:]))
+    print("%s: %s: read-only windows its states hold by construction, by the load's object rule: %s" % (
+        pre, name, locals_line[7:]))
+    print("%s: %s: %d refusals neither proven nor recorded%s" % (pre, name, len(bad), "" if not bad else
+                                                                  " (FAIL)"))
+    return 1 if bad else 0
+
+
 def preview(buf, w):
     """the bytes at w when they are a C string (the usual unnamed target)"""
     if not 0 <= w < len(buf):
@@ -1307,6 +1495,16 @@ def main():
     b.add_argument("--cc", default="cc")
     i = sub.add_parser("self-image")
     i.add_argument("--probe", required=True)
+    lg = sub.add_parser("legacy")
+    lg.add_argument("--binary", required=True)
+    lg.add_argument("--syms", required=True)
+    lg.add_argument("--workdir", required=True)
+    lg.add_argument("--apk", default=None)
+    lg.add_argument("--tables", default=os.path.join(ROOT, "port", "state_legacy"))
+    lg.add_argument("--records", default=os.path.join(ROOT, "port", "state_legacy"))
+    lg.add_argument("--name", default=None)
+    lg.add_argument("--probe", default=None)
+    lg.add_argument("--cc", default="cc")
     x = sub.add_parser("xbuild")
     x.add_argument("--a", required=True)
     x.add_argument("--b", required=True)
@@ -1332,6 +1530,8 @@ def main():
             return selftest(a)
         if a.cmd == "xbuild":
             return xbuild(a)
+        if a.cmd == "legacy":
+            return legacy(a)
         return self_image(a)
     except Fail as e:
         print("state_carry_check: cannot judge: %s" % e)
