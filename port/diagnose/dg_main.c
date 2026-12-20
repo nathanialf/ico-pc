@@ -382,7 +382,9 @@ static void on_stop(int sig)
         (void)kill((pid_t)-pid, SIGKILL);
     }
     if (g.haveReport && g.rep.fd >= 0) {
-        (void)write(g.rep.fd, line, sizeof line - 1);
+        if (write(g.rep.fd, line, sizeof line - 1) < 0) {
+            /* nothing to do about it in a signal handler */
+        }
     }
     (void)sig;
     _exit(130);

@@ -461,7 +461,8 @@ static void dri_entries(DgReport *r, DgSysFacts *f)
                        (unsigned)(st.st_mode & 07777), fd >= 0 ? "yes" : strerror(err),
                        drv[0] != '\0' ? drv : "not named");
         if (strcmp(e->d_name, "renderD128") == 0) {
-            snprintf(f->renderDriver, sizeof f->renderDriver, "%s", drv);
+            snprintf(f->renderDriver, sizeof f->renderDriver, "%.*s",
+                     (int)sizeof f->renderDriver - 1, drv);
         }
     }
     closedir(d);
