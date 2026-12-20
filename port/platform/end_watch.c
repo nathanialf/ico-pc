@@ -53,8 +53,6 @@ const char *end_watch_signal_name(int sig)
         return "SIGXFSZ";
     case SIGUSR1:
         return "SIGUSR1";
-    case SIGALRM:
-        return "SIGALRM";
     case SIGVTALRM:
         return "SIGVTALRM";
     case SIGPROF:
@@ -96,7 +94,6 @@ const char *end_watch_signal_meaning(int sig)
         return "the processor time limit was reached";
     case SIGXFSZ:
         return "the file size limit was reached";
-    case SIGALRM:
     case SIGVTALRM:
     case SIGPROF:
         return "a timer's signal that nothing in the game asked for";
@@ -219,13 +216,17 @@ int end_watch_frame_is_runtime(const char *d)
 
 static int s_installed;
 static volatile int s_fd = -1;
-static void (*s_endWords)(const char *words);
+static int (*s_endWords)(const char *words, int fromExit);
 static void (*s_describe)(uintptr_t addr, char *out, size_t size);
 static volatile sig_atomic_t s_known;
 
+/* Not SIGALRM: the watchdog's and the GPU hang's box (diag_host.c
+   fatal_exit) sets alarm(30) and relies on the signal's default action to
+   end a process whose box does not return; the end is already written
+   then, and a handler's line here would write over it. */
 static const int s_sigs[] = {
-    SIGTERM,   SIGINT,  SIGHUP,  SIGQUIT, SIGPIPE,   SIGSYS,
-    SIGXCPU,   SIGXFSZ, SIGUSR1, SIGALRM, SIGVTALRM, SIGPROF,
+    SIGTERM,   SIGINT,  SIGHUP,  SIGQUIT,   SIGPIPE, SIGSYS,
+    SIGXCPU,   SIGXFSZ, SIGUSR1, SIGVTALRM, SIGPROF,
 #ifdef SIGSTKFLT
     SIGSTKFLT,
 #endif
@@ -258,6 +259,11 @@ static int given_by_user(const siginfo_t *si)
     return si->si_code <= 0;
 }
 
+/* an end written before this one (the watchdog's, a hang's, a crash's, a
+   clean end) stays the run's end: the first cause is the cause */
+static const char k_endStands[] =
+    "ico_pc: last-run.txt keeps the end written before this one (the first end stands)\n";
+
 static void end_handler(int sig, siginfo_t *si, void *uc)
 {
     static char words[END_WATCH_WORDS_MAX];
@@ -279,7 +285,9 @@ static void end_handler(int sig, siginfo_t *si, void *uc)
         if (s_endWords != NULL) {
             n = put_text(line, sizeof line, 0, "ended by ");
             n = put_text(line, sizeof line, n, words);
-            s_endWords(line);
+            if (!s_endWords(line, 0)) {
+                put_fd(k_endStands, sizeof k_endStands - 1);
+            }
         }
     }
     /* the default back, the signal again: the process ends as it would
@@ -380,8 +388,8 @@ static void exit_marker_run(int status)
     line[n++] = '\n';
     put_fd(line, n);
     (void)end_watch_exit_words(status, where, words, sizeof words);
-    if (s_endWords != NULL) {
-        s_endWords(words);
+    if (s_endWords != NULL && !s_endWords(words, 1)) {
+        put_fd(k_endStands, sizeof k_endStands - 1);
     }
 }
 
@@ -418,7 +426,7 @@ static void quick_exit_marker(void)
     exit_marker_run(-1);
 }
 
-void end_watch_install(int logFd, void (*endWords)(const char *words),
+void end_watch_install(int logFd, int (*endWords)(const char *words, int fromExit),
                        void (*describe)(uintptr_t addr, char *out, size_t size))
 {
     s_fd = logFd;
@@ -492,7 +500,7 @@ void end_watch_sdl_after(void)
 
 #else /* Windows, Android */
 
-void end_watch_install(int logFd, void (*endWords)(const char *words),
+void end_watch_install(int logFd, int (*endWords)(const char *words, int fromExit),
                        void (*describe)(uintptr_t addr, char *out, size_t size))
 {
     (void)logFd;

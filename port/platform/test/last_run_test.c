@@ -41,6 +41,14 @@
  *   serve    a stage change on the game's thread once the watchdog's
  *            thread serves: the file untouched by the milestone, written
  *            with the stage by the next serving poll, once.
+ *   first    the first end stands (Linux, macOS; each case in a child
+ *            process with end_watch.h's handlers and the real file): the
+ *            watchdog's end, then a signal, an exit() or the box's
+ *            SIGALRM: the file still says the watchdog and start_guard.h
+ *            counts no start that ended by itself; a crash's end and a
+ *            clean end kept under a later signal; a clean end written over
+ *            by an exit() the game did not call; no end before a signal:
+ *            the signal's words, counted for SIGPIPE and not for SIGTERM.
  * argv[1]: a folder the test may write in (the build folder).
  */
 #include <stdio.h>
@@ -906,6 +914,184 @@ static void run_sync(const char *base)
     (void)ico_remove_tree(dir);
 }
 
+#if !defined(_WIN32) && !defined(__ANDROID__)
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+
+#include "end_watch.h"
+#include "start_guard.h"
+
+enum {
+    FIRST_WATCHDOG_TERM, /* the watchdog's end, then SIGTERM */
+    FIRST_WATCHDOG_ALRM, /* the watchdog's end, then its box's alarm */
+    FIRST_WATCHDOG_EXIT, /* the watchdog's end, then a library's exit(1) */
+    FIRST_HANG_PIPE,     /* a GPU hang's end, then SIGPIPE */
+    FIRST_CRASH_PIPE,    /* a crash's end, then SIGPIPE */
+    FIRST_CLEAN_PIPE,    /* a clean end, then SIGPIPE on the way out */
+    FIRST_CLEAN_EXIT,    /* a clean end, then an exit() the game did not call */
+    FIRST_NONE_PIPE,     /* no end yet: SIGPIPE's words */
+    FIRST_NONE_TERM,     /* no end yet: SIGTERM's words */
+    FIRST_CASES
+};
+
+static void first_child(int which, const char *act, const char *logPath)
+{
+    const struct rlimit noCore = {0, 0};
+    const int fd = open(logPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int sig = 0;
+    (void)setrlimit(RLIMIT_CORE, &noCore);
+    last_run_begin(act, "v0.12.7 (commit test)", log_line);
+    last_run_step("window: start: starting the renderer on vulkan (the device and its shaders)");
+    /* as diag_host.c installs it */
+    end_watch_install(fd, last_run_end_async_first, NULL);
+    switch (which) {
+    case FIRST_WATCHDOG_TERM:
+    case FIRST_WATCHDOG_ALRM:
+    case FIRST_WATCHDOG_EXIT:
+        last_run_end_words("the watchdog: no Main tick for 30 s");
+        sig = which == FIRST_WATCHDOG_TERM ? SIGTERM : which == FIRST_WATCHDOG_ALRM ? SIGALRM : 0;
+        break;
+    case FIRST_HANG_PIPE:
+        last_run_end_words("the graphics driver stopped responding (a GPU hang)");
+        sig = SIGPIPE;
+        break;
+    case FIRST_CRASH_PIPE:
+        last_run_end_crash(11);
+        sig = SIGPIPE;
+        break;
+    case FIRST_CLEAN_PIPE:
+        last_run_end_clean();
+        sig = SIGPIPE;
+        break;
+    case FIRST_CLEAN_EXIT:
+        last_run_end_clean();
+        break;
+    case FIRST_NONE_PIPE:
+        sig = SIGPIPE;
+        break;
+    default:
+        sig = SIGTERM;
+        break;
+    }
+    if (sig == 0) {
+        exit(1); /* not the game's own end: the exit marker speaks */
+    }
+    if (sig == SIGALRM) {
+        /* the box's alarm (diag_host.c: alarm(30) there), 50 ms here */
+        const struct itimerval soon = {{0, 0}, {0, 50000}};
+        (void)setitimer(ITIMER_REAL, &soon, NULL);
+        for (;;) {
+            pause();
+        }
+    }
+    raise(sig);
+    _exit(99);
+}
+
+static void run_first(const char *base)
+{
+    static char buf[LAST_RUN_BYTES + 64], log[4096];
+    char dir[512], act[600], cur[700], logPath[700];
+
+    snprintf(dir, sizeof dir, "%s/last_run_first_logs", base);
+    snprintf(act, sizeof act, "%s/startup-activity.txt", dir);
+    snprintf(cur, sizeof cur, "%s/last-run.txt", dir);
+    snprintf(logPath, sizeof logPath, "%s/end.log", dir);
+    for (int which = 0; which < FIRST_CASES; which++) {
+        LastRunFacts f;
+        StartEnd e;
+        int st = 0;
+        pid_t pid;
+        FILE *lf;
+        size_t n = 0;
+        (void)ico_remove_tree(dir);
+        CHECK(ico_mkdir(dir) == 0);
+        fflush(NULL);
+        pid = fork();
+        if (pid == 0) {
+            first_child(which, act, logPath);
+            _exit(98);
+        }
+        CHECK(pid > 0 && waitpid(pid, &st, 0) == pid);
+        CHECK(read_file(cur, buf, sizeof buf, &f) == LAST_RUN_BYTES && f.found);
+        lf = fopen(logPath, "rb");
+        if (lf != NULL) {
+            n = fread(log, 1, sizeof log - 1, lf);
+            fclose(lf);
+        }
+        log[n] = '\0';
+        CHECK(f.phase == LAST_RUN_PHASE_STARTING);
+        start_guard_classify(&f, 0, &e);
+        if (fails != 0) {
+            printf("first: case %d: end \"%s\", status %d, log: %s\n", which, f.value[LAST_RUN_END],
+                   st, log);
+        }
+        switch (which) {
+        case FIRST_WATCHDOG_TERM:
+            CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGTERM);
+            CHECK(f.end == LAST_RUN_END_WATCHDOG &&
+                  text_is(f.value[LAST_RUN_END], "the watchdog: no Main tick for 30 s"));
+            CHECK(strstr(log, "ico_pc: the run ended: SIGTERM (") != NULL &&
+                  strstr(log, "last-run.txt keeps the end written before this one") != NULL);
+            CHECK(e.known && e.at == START_AT_NONE && !e.passed);
+            break;
+        case FIRST_WATCHDOG_ALRM:
+            /* the default action ended it: no handler, no line, the end as
+               the watchdog wrote it, not an end without a cause */
+            CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGALRM);
+            CHECK(f.end == LAST_RUN_END_WATCHDOG &&
+                  text_is(f.value[LAST_RUN_END], "the watchdog: no Main tick for 30 s"));
+            CHECK(strstr(log, "the run ended") == NULL);
+            CHECK(e.known && e.at == START_AT_NONE && !e.passed);
+            break;
+        case FIRST_WATCHDOG_EXIT:
+            CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 1);
+            CHECK(f.end == LAST_RUN_END_WATCHDOG);
+            CHECK(strstr(log, "ico_pc: the process is ending through exit(") != NULL &&
+                  strstr(log, "last-run.txt keeps the end written before this one") != NULL);
+            CHECK(e.at == START_AT_NONE);
+            break;
+        case FIRST_HANG_PIPE:
+            CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGPIPE);
+            CHECK(f.end == LAST_RUN_END_HANG && e.at == START_AT_NONE);
+            break;
+        case FIRST_CRASH_PIPE:
+            /* the crash stays the end (and counts as the crash it was) */
+            CHECK(f.end == LAST_RUN_END_CRASH && f.endSignal == 11);
+            CHECK(e.at == START_AT_RENDERER && text_is(e.name, "vulkan"));
+            break;
+        case FIRST_CLEAN_PIPE:
+            CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGPIPE);
+            CHECK(f.end == LAST_RUN_END_CLEAN && text_is(f.value[LAST_RUN_END], "clean"));
+            CHECK(e.at == START_AT_NONE && e.passed);
+            break;
+        case FIRST_CLEAN_EXIT:
+            /* an exit() the game did not call, a "clean" written by a step
+               on its way out: the exit's words, as before */
+            CHECK(f.end == LAST_RUN_END_UNKNOWN &&
+                  strstr(f.value[LAST_RUN_END], ") outside the game's own ends") != NULL);
+            CHECK(e.at == START_AT_RENDERER);
+            break;
+        case FIRST_NONE_PIPE:
+            CHECK(f.end == LAST_RUN_END_UNKNOWN &&
+                  strncmp(f.value[LAST_RUN_END], "ended by SIGPIPE (", 18) == 0);
+            CHECK(e.at == START_AT_RENDERER && text_is(e.name, "vulkan"));
+            break;
+        default:
+            /* asked for from outside: its words, and no failed start */
+            CHECK(f.end == LAST_RUN_END_UNKNOWN &&
+                  strncmp(f.value[LAST_RUN_END], "ended by SIGTERM (", 18) == 0);
+            CHECK(e.at == START_AT_NONE && e.requested && !e.passed);
+            break;
+        }
+    }
+    (void)ico_remove_tree(dir);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -918,6 +1104,9 @@ int main(int argc, char **argv)
     torn();
     lines();
     rules();
+#if !defined(_WIN32) && !defined(__ANDROID__)
+    run_first(argv[1]); /* first: its children are still in the starting phase */
+#endif
     run_sync(argv[1]);
     run(argv[1]);
     run_skin(argv[1]);

@@ -137,9 +137,9 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # the bar's finish of a start and of a change (played out after the
     # release with nothing cut, the game's output resumed meanwhile, alone
     # before the delay, none with the setting Off or on a disc without it,
-    # cut by the window's close); the volume bars (the arrow keys, a
-    # gamepad's Left and Right, a click and a drag, a finger, the level
-    # following, the step written once, a change turning the music On).
+    # cut by the window's close); the arrow keys, a gamepad's Left and
+    # Right and a click beside the speaker left alone; the session's
+    # volumes read from the config at its begin (Master 80 %, Music 50 %).
     # Every time is the test's own clock's
     # (StartMusicWiring.ticks_ns and wait: the clock stands still until
     # the test moves it, and moves only between two whole looks of the

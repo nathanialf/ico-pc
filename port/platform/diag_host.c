@@ -4891,7 +4891,10 @@ static void finish(const char *reason, const char *box_text, int code)
         report_box(box, sizeof box, box_text);
         /* the box runs SDL's dialog from this thread while the main thread
            hangs; if that call blocks on the stuck window, SIGALRM's default
-           action still ends the process (the log is already written) */
+           action still ends the process (the log and last-run.txt's end
+           are already written; end_watch.c takes no SIGALRM, and the
+           default is set here again in case a library took it) */
+        (void)signal(SIGALRM, SIG_DFL);
         alarm(30);
         fatal_box(box);
     }
@@ -6909,7 +6912,7 @@ void ico_diag_init(const char *log_path)
 #if !defined(_WIN32) && !defined(__ANDROID__)
     /* the signals whose default ends the run and an exit() outside the
        game's own ends: a line and last-run.txt's end (end_watch.h) */
-    end_watch_install(log_fd, last_run_end_async, diag_describe);
+    end_watch_install(log_fd, last_run_end_async_first, diag_describe);
 #endif
     main_alive = 1;
     inited = 1;

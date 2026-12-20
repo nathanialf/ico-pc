@@ -115,8 +115,9 @@ calling thread's three stack words back after each guard page it sets, and says 
 `fiber: setting the guard page at 0x<a> moved this thread's stack words (StackLimit 0x<old> to
 0x<new>, ...); put back, as on every guard page this run (issue 251: ...); said once`. A state
 saved on Windows whose context holds such a limit loads with the slot's own bottom as
-its limit (`fix_ctxbuf`). `fiber_test guard`'s `teb` case (Windows CI) checks it. Two rules
-cover the touch itself as a safety net:
+its limit (`fix_ctxbuf`). `fiber_test guard`'s `teb` case (Windows CI) checks it. The fixed
+build was run on the same Windows 11 PC on Vulkan, Direct3D 12 and Direct3D 11, 90 s each, past
+the point where the build without the fix ended there. Two rules cover the touch itself as a safety net:
 
 - another fiber's guard band or page (`ico_fiber_guard_slot`: any pool slot's, the running one's
   excepted): not an overflow. The system has taken the guard off before the handler runs, so the
@@ -1264,17 +1265,28 @@ builds; the other systems get empty stubs):
 
 - **Signals no other handler took.** The crash handler has SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP
   and SIGABRT (and SIGUSR2 for sampling). `end_watch_install` takes SIGTERM, SIGINT, SIGHUP,
-  SIGQUIT, SIGPIPE, SIGSYS, SIGXCPU, SIGXFSZ, SIGUSR1, SIGALRM, SIGVTALRM, SIGPROF, SIGSTKFLT and
+  SIGQUIT, SIGPIPE, SIGSYS, SIGXCPU, SIGXFSZ, SIGUSR1, SIGVTALRM, SIGPROF, SIGSTKFLT and
   SIGPWR where each is still at its default (one ignored or taken by someone else is left alone).
+  Not SIGALRM: the watchdog's and the GPU hang's box sets `alarm(30)` before it shows
+  (`diag_host.c` `fatal_exit`) and relies on that signal's default action to end a process whose
+  box does not return; the end is written before the box.
   The handler writes one line with async-signal-safe calls only, marks `last-run.txt`'s end
-  (`last_run_end_async`, the crash end's own writer), then puts the default back and raises the
-  signal again, so the process ends as it would have (the exit status and a core where one is
-  made are the same):
+  (`last_run_end_async_first`, over the crash end's own writer), then puts the default back and
+  raises the signal again, so the process ends as it would have (the exit status and a core where
+  one is made are the same):
 
   ```
   ico_pc: the run ended: SIGPIPE (a write to a pipe or socket whose other end is closed, such as the display server's connection), from inside the game's own process
   ico_pc: the run ended: SIGTERM (asked to end, by the system or another program), sent by process 4711 (user 1000)
   ```
+
+  The first end stands: when `last-run.txt`'s end is already written (the watchdog's, a GPU
+  hang's, a crash's, a clean end), a later signal's words are not written over it, and the log
+  gets a second line, `ico_pc: last-run.txt keeps the end written before this one (the first end
+  stands)`. A signal that arrives while the watchdog's box is open therefore leaves the next
+  start's verdict the watchdog's, and the start rule below does not count it. The exit marker
+  (below) follows the same rule, except that it still writes over a `clean` an end-of-run step
+  wrote on the way out of an `exit()` the game did not call.
 
   SIGPIPE is the one a display server that closes its connection gives an X11 program: libxcb
   writes the request queue with `writev` (or `sendmsg` with descriptors) and no `MSG_NOSIGNAL`
@@ -1354,19 +1366,42 @@ call. Tests: `end_watch`, `start_guard` ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.
 ### Starts that end before their first picture
 
 `port/platform/start_guard.h` (the rule, pure, in `ico_platform`) and `start_guard_host.c` (the
-window build). A start counts as ended in the display when `last-run.txt`'s phase is the step
+window build). Linux only: issue 243 and every proof are Linux's. On Windows, macOS and Android
+`start_guard_window_begin` returns the Graphics API it was given and nothing reads or writes
+`start-ends.txt` (the Windows object of `start_guard_host.c` has no reference to the rule's
+functions); Windows keeps its crash relaunch and retry ladder (`startup_retry.h`) as it was, and
+macOS has the end lines above only.
+
+A start counts as ended in the display when `last-run.txt`'s phase is the step
 `window: start: opening the display with SDL's <driver> video driver first` and its end is none, a
 crash or a signal or exit (above), or the run is still stuck there; in the renderer when the step
-is `creating the <api> window` or `starting the renderer on <api>`. A start that reached a later
-phase, or that the player closed, counts as passed. The counts are kept in `logs/start-ends.txt`
-(not a setting; deleting it forgets them):
+is `creating the <api> window` or `starting the renderer on <api>` and the run has ended. A start
+that reached a later phase, or that the player closed, counts as passed. Never counted, and the
+counts left as they were:
+
+- an end by SIGTERM, SIGINT, SIGHUP or SIGQUIT (the terminal closed, Ctrl+C, a logout while the
+  game starts): `ico_pc: the previous start was ended from outside while it started (ended by
+  SIGTERM ...): not counted as a start that ended by itself`;
+- a previous run that is still running while its window or renderer is made: a first start on a
+  computer that draws with its processor takes a minute or more there, and a second launch
+  during it is no failed start. The line says `it may still be starting (a first start's shaders
+  can take a minute or more), so it is not counted as a start that ended`. Still running inside
+  the display's start-up does count (nothing legitimate takes seconds there);
+- the watchdog's end, a GPU hang's, a device loss (they have their own rules), whatever signal
+  follows them (the first end stands, above).
+
+A window the player closes while the start-up screen runs is a clean end: the close is latched
+and taken by the first pump after the start (`window_host.c` `s_quitLatched`), the run ends
+through its own steps and `ico_window_close` writes `clean`. The counts are kept in
+`logs/start-ends.txt` (not a setting; deleting it forgets them):
 
 ```
-# the starts that ended before their first picture (start_guard.h)
+# ico-pc: starts that ended before their first picture (port/platform/start_guard.h); delete this file to forget them
 display x11 2
-renderer vulkan 0
+renderer vulkan 2
 display_worked wayland
 renderer_avoid vulkan
+version <the running build's version text, its commit included>
 ```
 
 - **The display.** After one end in the display, the next start tests both video drivers, each in
@@ -1381,14 +1416,25 @@ renderer_avoid vulkan
   `window: video: this start: Wayland first (X11 ended the last 2 starts in a row while opening
   the display)`.
 - **The Graphics API.** After two ends in a row in one API's window or renderer, the start takes
-  the next API this build has, in the order Vulkan, Direct3D 12, Direct3D 11, OpenGL, OpenGL ES,
-  and keeps doing so until the player applies an API in **Options > Graphics**
-  (`start_guard_forget_renderer`). The start shows a note for 12 s (`UI_STR_START_GUARD_TITLE`,
-  `_BODY`: `Vulkan did not start the last two times, so this start uses OpenGL. You can change it
-  in the Options.`) and logs `window: Graphics API: Vulkan ended the last two starts ... uses
-  OpenGL (until a Graphics API is applied in Options > Graphics)`. A driver crash the game sees
-  goes through the start-up retry (`startup_retry.h`), as before; this rule is for the ends it
-  cannot see.
+  the next API this build has, in the order Vulkan, OpenGL, OpenGL ES, and keeps doing so
+  (`renderer_avoid`) until the player applies an API in **Options > Graphics**
+  (`start_guard_forget_renderer`) or the game's version changes: the file's `version` line holds
+  the version that wrote it (`ico_diag_version`'s text, the commit included), and a start of
+  another version, or one that finds no such line, forgets the passed-over API and the API's
+  count (`start_guard_version`), since a new build may have what ended the starts fixed:
+  `window: Graphics API: Vulkan was passed over after two starts in a row ended on it with
+  <the file's version>; this is another version of the game (<the running one>), so it is tried again
+  (start-ends.txt)`. The start that makes the switch shows a note for 12 s
+  (`UI_STR_START_GUARD_TITLE`, `_BODY`: `Vulkan did not start the last two times, so this start
+  uses OpenGL. You can change it in the Options.`) and logs `window: the note shown: ...`; the
+  starts after it show no note (its sentence would be false by then) and every one logs
+  `window: Graphics API: Vulkan ended two starts in a row before while the window or the renderer
+  was being made; this start uses OpenGL (until a Graphics API is applied in Options >
+  Graphics)` (`the last two starts` on the first). The configured API stays the key: when the
+  API switched to ends starts in its turn, the rule does not move on by itself, and the player
+  applies an API in the Options or deletes `start-ends.txt`. A driver crash the game sees goes
+  through the start-up retry (`startup_retry.h`), as before; this rule is for the ends it cannot
+  see.
 - The first picture (`ico_diag_present_enter`) clears both counts.
 
 ### The AppImage's files at the exit

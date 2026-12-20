@@ -1827,3 +1827,11 @@ sequence:
    or wait). Before the first release with changed workflows, `release_assets.py rehearse` runs
    the same path on main against a throwaway draft and deletes it
    ([../BUILDING.md](../BUILDING.md#packages)).
+7. **After the release: the Android state tables.** The release's own table is added
+   (`tools/state_legacy_table.py build --record 3` from the package's staged library and link
+   map), and the table that was the newest until then is built again with `build --hashes-only`
+   (it drops its symbol file for its namesakes file) and keeps its `taken.z` (`taken --apk` from
+   its APK when the rebuild dropped it). The `state_legacy_tables` ctest
+   (`state_legacy_table.py check`) fails while the second half is forgotten: only the newest
+   release's table may hold a symbol file. The whole procedure:
+   [`port/state_legacy/README.md`](../../port/state_legacy/README.md).

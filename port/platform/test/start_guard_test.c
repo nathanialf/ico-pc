@@ -4,7 +4,9 @@
  * start_guard.h's pure part with fake last-run facts: where a start ended,
  * the counts file, the display order (ChromeOS's own, the probes' answers,
  * two ends in a row, the driver that worked kept first), the next Graphics
- * API after two ends, /proc's stat fields and the log's last lines.
+ * API after two ends (the note's start, the version that forgets it), what
+ * is never counted (a requested end, a run still starting, a window the
+ * player closed), /proc's stat fields and the log's last lines.
  */
 #include "start_guard.h"
 
@@ -75,7 +77,34 @@ static void test_classify(void)
     CHECK(e.at == START_AT_NONE && e.passed, "clean end");
     /* still running there: counted whatever the file says */
     start_guard_classify(&f, 1, &e);
-    CHECK(e.at == START_AT_DISPLAY, "stuck run");
+    CHECK(e.at == START_AT_DISPLAY && !e.stillStarting, "stuck run");
+    /* an end asked for from outside while the display opened (the terminal
+       closed, Ctrl+C, a logout; end_watch.c's words): not counted, and the
+       counts are not reset either */
+    {
+        static const char *const asked[] = {
+            "ended by SIGTERM (a request to end the program), sent by process 4242 (user 1000)",
+            "ended by SIGINT (Ctrl+C in the terminal the game was started from), sent by the "
+            "kernel",
+            "ended by SIGHUP (the terminal or session the game was started from closed), sent "
+            "by the kernel",
+            "ended by SIGQUIT (a request to end the program with a core dump), sender not known",
+        };
+        for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) {
+            f.end = LAST_RUN_END_UNKNOWN;
+            f.state[LAST_RUN_END] = LAST_RUN_SLOT_READ;
+            snprintf(f.value[LAST_RUN_END], sizeof f.value[LAST_RUN_END], "%s", asked[i]);
+            start_guard_classify(&f, 0, &e);
+            CHECK(e.known && e.at == START_AT_NONE && e.requested && !e.passed, "asked: %s",
+                  asked[i]);
+        }
+        /* SIGPIPE is no request: counted */
+        snprintf(f.value[LAST_RUN_END], sizeof f.value[LAST_RUN_END],
+                 "ended by SIGPIPE (a write to a pipe or socket whose other end is closed, such "
+                 "as the display server's connection), sent by the kernel");
+        start_guard_classify(&f, 0, &e);
+        CHECK(e.at == START_AT_DISPLAY && !e.requested, "SIGPIPE counts");
+    }
     /* the renderer's steps */
     facts(&f, LAST_RUN_PHASE_STARTING, LAST_RUN_END_CRASH,
           "starting: window: start: creating the vulkan window (since 0.4 s)");
@@ -86,6 +115,52 @@ static void test_classify(void)
           "(since 1.0 s)");
     start_guard_classify(&f, 0, &e);
     CHECK(e.at == START_AT_RENDERER && strcmp(e.name, "opengl") == 0, "renderer: %s", e.name);
+    /* the previous run still running while its renderer starts (a second
+       launch during a long first start): not an end, not counted, the
+       counts as they were; with the window being made the same */
+    start_guard_classify(&f, 1, &e);
+    CHECK(e.known && e.at == START_AT_NONE && e.stillStarting && !e.passed &&
+              strcmp(e.name, "opengl") == 0,
+          "still starting: %d %s", e.at, e.name);
+    {
+        StartGuardState s;
+        memset(&s, 0, sizeof s);
+        snprintf(s.rendererName, sizeof s.rendererName, "opengl");
+        s.rendererCount = 1;
+        s.displayCount = 1;
+        start_guard_count(&s, &e);
+        CHECK(s.rendererCount == 1 && s.displayCount == 1, "still starting: counts kept (%d %d)",
+              s.rendererCount, s.displayCount);
+    }
+    facts(&f, LAST_RUN_PHASE_STARTING, LAST_RUN_END_RUNNING,
+          "starting: creating the vulkan window (since 0.7 s)");
+    start_guard_classify(&f, 1, &e);
+    CHECK(e.at == START_AT_NONE && e.stillStarting, "still making the window");
+    /* the window closed by the player while the start-up screen ran: the
+       close is latched and taken by the first pump after the start
+       (window_host.c s_quitLatched), the run ends through its own steps and
+       writes "clean" (ico_window_close).  Whatever the phase the file
+       holds then, a clean end is never counted and resets the counts */
+    {
+        static const int phases[] = {LAST_RUN_PHASE_STARTING, LAST_RUN_PHASE_SET,
+                                     LAST_RUN_PHASE_SELFTEST, LAST_RUN_PHASE_GAME};
+        for (size_t i = 0; i < sizeof phases / sizeof phases[0]; i++) {
+            facts(&f, phases[i], LAST_RUN_END_CLEAN,
+                  phases[i] == LAST_RUN_PHASE_STARTING
+                      ? "starting: starting the renderer on opengl (the device and its shaders) "
+                        "(since 40.0 s)"
+                      : "the start-up set: 12 of 684 (since 3.0 s)");
+            start_guard_classify(&f, 0, &e);
+            CHECK(e.known && e.at == START_AT_NONE && e.passed, "closed by the player: phase %d",
+                  phases[i]);
+        }
+        /* and a run ended without a word inside the start-up screen (past
+           the window and the renderer) is not the API's either */
+        facts(&f, LAST_RUN_PHASE_SET, LAST_RUN_END_RUNNING,
+              "the start-up set: 12 of 684 (since 3.0 s)");
+        start_guard_classify(&f, 0, &e);
+        CHECK(e.at == START_AT_NONE && e.passed, "ended in the start-up set");
+    }
     /* past the start: counts reset */
     facts(&f, LAST_RUN_PHASE_PLAY, LAST_RUN_END_RUNNING, "play: stage 3");
     start_guard_classify(&f, 0, &e);
@@ -127,6 +202,56 @@ static void test_file_and_counts(void)
                       &t);
     CHECK(t.displayCount == 0 && t.rendererCount == 0 && strcmp(t.displayWorked, "wayland") == 0,
           "junk: %d %d", t.displayCount, t.rendererCount);
+    /* the version line: kept through a round trip, spaces and all */
+    {
+        StartGuardState v;
+        char was[START_GUARD_NAME_MAX];
+        memset(&v, 0, sizeof v);
+        snprintf(v.rendererAvoid, sizeof v.rendererAvoid, "vulkan");
+        snprintf(v.rendererName, sizeof v.rendererName, "vulkan");
+        v.rendererCount = 2;
+        snprintf(v.displayWorked, sizeof v.displayWorked, "wayland");
+        /* a file without the line (none was written before): another version */
+        CHECK(start_guard_version(&v, "v0.12.7 (commit abc1234)", was) == 1 &&
+                  strcmp(was, "vulkan") == 0 && v.rendererAvoid[0] == '\0' &&
+                  v.rendererCount == 0 && strcmp(v.displayWorked, "wayland") == 0 &&
+                  strcmp(v.version, "v0.12.7 (commit abc1234)") == 0,
+              "no version line: forgotten (%s)", v.version);
+        start_guard_format(&v, text, sizeof text);
+        CHECK(strstr(text, "version v0.12.7 (commit abc1234)\n") != NULL, "version line: %s", text);
+        start_guard_parse(text, &t);
+        CHECK(strcmp(t.version, "v0.12.7 (commit abc1234)") == 0, "version read: %s", t.version);
+        /* the same version: the mark stands, start after start */
+        snprintf(t.rendererAvoid, sizeof t.rendererAvoid, "vulkan");
+        CHECK(start_guard_version(&t, "v0.12.7 (commit abc1234)", was) == 0 &&
+                  strcmp(t.rendererAvoid, "vulkan") == 0,
+              "same version: kept");
+        start_guard_format(&t, text, sizeof text);
+        start_guard_parse(text, &v);
+        CHECK(strcmp(v.rendererAvoid, "vulkan") == 0 &&
+                  start_guard_version(&v, "v0.12.7 (commit abc1234)", was) == 0,
+              "same version after a round trip");
+        /* another version (or another build of it): tried again */
+        CHECK(start_guard_version(&v, "v0.12.8 (commit def5678)", was) == 1 &&
+                  strcmp(was, "vulkan") == 0 && v.rendererAvoid[0] == '\0',
+              "new version: forgotten");
+        {
+            const char *linux3[] = {"vulkan", "opengl", "opengles"};
+            char why[400];
+            CHECK(start_guard_renderer("vulkan", &v, linux3, 3, why, sizeof why, NULL) == NULL,
+                  "new version: Vulkan again");
+        }
+        /* nothing passed over: 0, the version still recorded */
+        memset(&v, 0, sizeof v);
+        CHECK(start_guard_version(&v, "v0.12.8 (commit def5678)", was) == 0 && was[0] == '\0' &&
+                  strcmp(v.version, "v0.12.8 (commit def5678)") == 0,
+              "nothing to forget");
+        /* no version known: nothing done */
+        snprintf(v.rendererAvoid, sizeof v.rendererAvoid, "opengl");
+        CHECK(start_guard_version(&v, "", was) == 0 && start_guard_version(&v, NULL, was) == 0 &&
+                  strcmp(v.rendererAvoid, "opengl") == 0,
+              "no version");
+    }
     /* a start that passed resets the counts, keeps the marks */
     e.passed = 1;
     start_guard_count(&s, &e);
@@ -195,27 +320,37 @@ static void test_renderer(void)
     StartGuardState s;
     char why[400];
     const char *linux3[] = {"vulkan", "opengl", "opengles"};
+    int fresh = -1;
     memset(&s, 0, sizeof s);
-    CHECK(start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why) == NULL, "no ends");
+    CHECK(start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why, &fresh) == NULL && !fresh,
+          "no ends");
     snprintf(s.rendererName, sizeof s.rendererName, "vulkan");
     s.rendererCount = 1;
-    CHECK(start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why) == NULL, "one end");
+    CHECK(start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why, &fresh) == NULL && !fresh,
+          "one end");
     s.rendererCount = 2;
-    const char *n = start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why);
+    const char *n = start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why, &fresh);
     CHECK(n != NULL && strcmp(n, "opengl") == 0 && strcmp(s.rendererAvoid, "vulkan") == 0 &&
               strstr(why, "Vulkan ended the last two starts") != NULL,
           "two ends: %s (%s)", n ? n : "NULL", why);
-    /* the mark alone keeps it passed over */
+    CHECK(fresh == 1, "the start that makes the switch: the note's start");
+    /* the same start asked again (the counts as they are): no longer fresh */
+    n = start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why, &fresh);
+    CHECK(n != NULL && fresh == 0, "asked again: not fresh");
+    /* the mark alone keeps it passed over, with the log's words and no
+       note: the last starts used OpenGL */
     s.rendererCount = 0;
-    n = start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why);
-    CHECK(n != NULL && strcmp(n, "opengl") == 0, "avoid mark: %s", n ? n : "NULL");
+    n = start_guard_renderer("vulkan", &s, linux3, 3, why, sizeof why, &fresh);
+    CHECK(n != NULL && strcmp(n, "opengl") == 0 && fresh == 0 &&
+              strstr(why, "two starts in a row before") != NULL,
+          "avoid mark: %s (%s)", n ? n : "NULL", why);
     /* OpenGL ES wraps to Vulkan */
     memset(&s, 0, sizeof s);
     snprintf(s.rendererAvoid, sizeof s.rendererAvoid, "opengles");
-    n = start_guard_renderer("opengles", &s, linux3, 3, why, sizeof why);
+    n = start_guard_renderer("opengles", &s, linux3, 3, why, sizeof why, &fresh);
     CHECK(n != NULL && strcmp(n, "vulkan") == 0, "wrap: %s", n ? n : "NULL");
     /* one API only: nothing to move to */
-    n = start_guard_renderer("opengles", &s, linux3 + 2, 1, why, sizeof why);
+    n = start_guard_renderer("opengles", &s, linux3 + 2, 1, why, sizeof why, NULL);
     CHECK(n == NULL, "one API");
 }
 

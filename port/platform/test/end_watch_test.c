@@ -5,7 +5,10 @@
  * process: an exit(1) after a library's words on stderr (Xlib's default
  * error handler's shape), an exit the game called its own, every newly
  * covered signal (raised, and SIGPIPE from a real write to a closed pipe),
- * and SDL's hand-over of SIGINT and SIGTERM.  Each child writes its log to
+ * SDL's hand-over of SIGINT and SIGTERM, an end written before a signal
+ * or an exit (the callback's 0: the log says the first end stands), and
+ * SIGALRM left at its default with no line (the watchdog's box relies on
+ * it, diag_host.c).  Each child writes its log to
  * a file in the folder given (argv[1], the build folder) and its end words
  * to a second one; the parent reads both.
  */
@@ -58,12 +61,19 @@ static const char *s_dir;
 static char s_log[1024], s_words[1024];
 static int s_wordsFd = -1;
 
-static void words_cb(const char *words)
+static int s_endStands; /* an end is already written: the callback's 0 */
+
+static int words_cb(const char *words, int fromExit)
 {
     size_t n = strlen(words);
+    (void)fromExit;
+    if (s_endStands) {
+        return 0;
+    }
     if (s_wordsFd >= 0) {
         (void)!write(s_wordsFd, words, n);
     }
+    return 1;
 }
 
 static void slurp(const char *path, char *buf, size_t size)
@@ -126,6 +136,35 @@ static int s_sig;
 static void do_raise(void)
 {
     kill(getpid(), s_sig);
+    for (;;) {
+        pause();
+    }
+}
+
+/* an end written before the signal (the watchdog's): the callback says so */
+static void do_raise_after_end(void)
+{
+    s_endStands = 1;
+    do_raise();
+}
+
+static void do_exit_after_end(void)
+{
+    s_endStands = 1;
+    exit(1);
+}
+
+/* SIGALRM is not taken: its action is the default one after the install,
+   and the alarm ends the process with no line (status 20: it was taken) */
+static void do_alarm(void)
+{
+    struct sigaction cur;
+    if (sigaction(SIGALRM, NULL, &cur) != 0 || (cur.sa_flags & SA_SIGINFO) != 0 ||
+        cur.sa_handler != SIG_DFL) {
+        _exit(20);
+    }
+    s_endStands = 1; /* the watchdog's end is written before its box */
+    raise(SIGALRM);
     for (;;) {
         pause();
     }
@@ -194,8 +233,8 @@ static void test_children(void)
           log, words);
 
     static const int sigs[] = {
-        SIGTERM,   SIGINT,  SIGHUP,  SIGQUIT, SIGPIPE,   SIGSYS,
-        SIGXCPU,   SIGXFSZ, SIGUSR1, SIGALRM, SIGVTALRM, SIGPROF,
+        SIGTERM,   SIGINT,  SIGHUP,  SIGQUIT,   SIGPIPE, SIGSYS,
+        SIGXCPU,   SIGXFSZ, SIGUSR1, SIGVTALRM, SIGPROF,
 #ifdef SIGSTKFLT
         SIGSTKFLT,
 #endif
@@ -223,6 +262,27 @@ static void test_children(void)
     CHECK(strstr(log, "the run ended: SIGPIPE (a write to a pipe or socket whose other end is "
                       "closed") != NULL,
           "pipe: %s", log);
+
+    /* an end already written (the watchdog's, a hang's, a crash's): the
+       signal's line in the log, the end left alone and said so */
+    s_sig = SIGTERM;
+    CHECK(child("stands", do_raise_after_end, &st, log, words, sizeof log) == 0, "stands child");
+    CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGTERM, "stands: %d", st);
+    CHECK(strstr(log, "ico_pc: the run ended: SIGTERM (") != NULL, "stands: line: %s", log);
+    CHECK(strstr(log, "ico_pc: last-run.txt keeps the end written before this one") != NULL,
+          "stands: said: %s", log);
+    CHECK(words[0] == '\0', "stands: no words: %s", words);
+    CHECK(child("exitstands", do_exit_after_end, &st, log, words, sizeof log) == 0,
+          "exitstands child");
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 1, "exitstands: %d", st);
+    CHECK(strstr(log, "ico_pc: last-run.txt keeps the end written before this one") != NULL &&
+              words[0] == '\0',
+          "exitstands: %s / %s", log, words);
+    /* SIGALRM: the default action, no handler, no line, no words */
+    CHECK(child("alarm", do_alarm, &st, log, words, sizeof log) == 0, "alarm child");
+    CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGALRM, "alarm: ended by the default (%d)", st);
+    CHECK(strstr(log, "the run ended") == NULL && words[0] == '\0', "alarm: silent: %s / %s", log,
+          words);
 
     CHECK(child("sdl", do_sdl_handover, &st, log, words, sizeof log) == 0, "sdl child");
     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "sdl hand-over: status %d (10 to 12: a step)",

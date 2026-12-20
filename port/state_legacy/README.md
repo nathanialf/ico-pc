@@ -122,7 +122,11 @@ so it cannot say which row was which namesake.
 An earlier release's table also keeps `taken.z`, the functions whose start its
 states can hold, made from the released APK's own library without its link map
 (`taken --apk`: the game column is `-`; v0.12.6's rows made so equal its
-map-built ones). Only the package's check of every table reads it (below).
+map-built ones). Only the package's check of every table reads it (below):
+nothing on the device does (the judge is the package tool's, not linked into
+the game). The files are in the APK's assets all the same, with the rest of
+each table's folder: 17 of them, 479,407 bytes together at v0.12.7, about
+30 KB more with every release.
 The rc table `v0.11.15-rc6-android` has neither: its APK is not kept.
 
 ## Which versions have a table
