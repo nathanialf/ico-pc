@@ -50,6 +50,10 @@ typedef struct DgCombo {
     double texaNs;    /* the rate card's textured fragment, ns (0 not measured) */
     double shadeNs;   /* its shaded fragment, ns (0 not measured) */
     double presentMs; /* an empty picture's time, median, ms (0 not measured) */
+    double rcTotalMs; /* the rate card's wall time in all, ms (0 not measured): the same
+                         work on every API, so a coarse check of the timer's figures */
+    int timerSuspect; /* set by dg_verdict_check_timers: its timer's figures disagree with
+                         its wall time against another processor-drawn combination */
 } DgCombo;
 
 typedef struct DgFacts {
@@ -64,6 +68,7 @@ typedef struct DgFacts {
     int holdsKnown;
     int listed; /* the group database lists the user in it */
     char nodeGroup[64];
+    unsigned nodeMode;     /* the node's permission bits (0 not read) */
     char drmDriver[32];    /* the kernel driver behind the node ("" unknown) */
     int virgl;             /* the virtual GPU offers virgl (OpenGL): 1, 0, -1 unknown */
     int venus;             /* it offers Venus (Vulkan): 1, 0, -1 unknown */
@@ -82,6 +87,13 @@ const char *dg_api_pretty(int a);
 
 /* "a graphics chip", "quick", "slow", "very slow" from a combination's
    measures (the classes: docs/port/DIAGNOSE.md) */
+/* Marks the processor-drawn combinations whose rate card figures cannot be
+   trusted: another one measured a textured fragment more than five times
+   slower while this one's rate card took more than half its wall time
+   (seen: OpenGL ES on llvmpipe reading 1.5 ns where OpenGL and Vulkan read
+   43 to 44 ns on the same processor, its rate card 5.1 s against 5.6 s).
+   Their figures stay in the table; they rank after the trusted ones. */
+void dg_verdict_check_timers(DgFacts *f);
 const char *dg_speed_class(const DgCombo *c);
 
 /* The best working combination: *video, *api; 1 on a graphics chip, 0

@@ -270,6 +270,7 @@ static void fill_combo(DgCombo *c, const DgChildResult *res)
     snprintf(c->device, sizeof c->device, "%s", dev != NULL ? dev : "");
     c->texaNs = kv_num(res, "rc_texa");
     c->shadeNs = kv_num(res, "rc_shade");
+    c->rcTotalMs = kv_num(res, "ratecard_ms");
     c->presentMs = kv_num(res, "picture_ms");
     if (c->presentMs <= 0.0) {
         c->presentMs = kv_num(res, "present_bare_ms");
@@ -591,11 +592,18 @@ int dg_parent_main(void)
     facts.holdsKnown = sys.access.holdsKnown;
     facts.listed = sys.access.listed;
     snprintf(facts.nodeGroup, sizeof facts.nodeGroup, "%s", sys.access.nodeGroup);
+    {
+        struct stat st;
+        if (stat("/dev/dri/renderD128", &st) == 0) {
+            facts.nodeMode = (unsigned)st.st_mode & 07777u;
+        }
+    }
     facts.videoAsked = sys.videoAsked;
     {
         static char verdict[8192];
         size_t at = 0;
         const double took = now_s() - g.t0;
+        dg_verdict_check_timers(&facts);
         (void)dg_verdict_text(&facts, verdict, sizeof verdict);
         at += (size_t)snprintf(head + at, sizeof head - at,
                                "ICO PC diagnostic report (ico_pc_diagnose %s)\n"
@@ -635,6 +643,20 @@ int dg_parent_main(void)
                                ico_gpu_access_summary(&sys.access, w, sizeof w),
                                window_state((char[96]){0}, 96));
         printf("\n%s", verdict);
+        int anyWindow = 0;
+        for (int v = 0; v < DG_VIDEOS; v++) {
+            for (int a = 0; a < DG_APIS; a++) {
+                anyWindow |= facts.combo[v][a].reached >= DG_STEP_WINDOW;
+            }
+        }
+        if (!anyWindow && (getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL)) {
+            printf("\nNo window could be opened on the display this program was given (DISPLAY "
+                   "%s, WAYLAND_DISPLAY %s): the display does not answer. Please start it from "
+                   "the Terminal app of the desktop (on a Chromebook: the Terminal app's Linux "
+                   "(penguin) tab).\n",
+                   getenv("DISPLAY") != NULL ? getenv("DISPLAY") : "not set",
+                   getenv("WAYLAND_DISPLAY") != NULL ? getenv("WAYLAND_DISPLAY") : "not set");
+        }
         if (getenv("DISPLAY") == NULL && getenv("WAYLAND_DISPLAY") == NULL) {
             printf("\nNo display was found for this program (neither DISPLAY nor WAYLAND_DISPLAY "
                    "is set): the graphics checks could not open a window. Please start it from "

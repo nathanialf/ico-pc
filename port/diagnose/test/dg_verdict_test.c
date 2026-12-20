@@ -18,6 +18,7 @@
  *   - a window opens, every API fails
  *   - the quickest processor combination is picked, ties broken by the
  *     game's own order
+ *   - a processor-drawn combination whose timer disagrees with its wall time
  *   - the speed classes
  */
 #include <errno.h>
@@ -138,6 +139,12 @@ int main(void)
     (void)dg_verdict_text(&f, t, sizeof t);
     HAS(t, "belongs to the group render and this user is not in it (ChromeOS makes");
 
+    /* the owner alone may open it (WSL's renderD128, root 0600) */
+    f.nodeMode = 0600;
+    (void)dg_verdict_text(&f, t, sizeof t);
+    HAS(t, "may be opened by its owner alone (its mode 0600: neither its group render");
+    f.nodeMode = 0660;
+
     /* listed but not held: Linux not started again */
     f.listed = 1;
     (void)dg_verdict_text(&f, t, sizeof t);
@@ -185,6 +192,7 @@ int main(void)
     (void)dg_verdict_text(&f, t, sizeof t);
     HAS(t, "Use: OpenGL with the Wayland window system");
     HAS(t, "X11 fails (ended by SIGPIPE");
+    HAS(t, "Note: OpenGL ES on Wayland fails at the graphics device: device: no context.");
     HAS(t, "Wayland opens a window.");
 
     /* nothing opens a window */
@@ -229,6 +237,34 @@ int main(void)
     (void)dg_combo_words(&f.combo[DG_VIDEO_X11][DG_API_VULKAN], t, sizeof t);
     HAS(t, "works, the processor, speed not measured");
     HAS(t, "then failed at the game's renderer (its shaders): renderer: no");
+
+    /* OpenGL ES's timer reading far quicker than its wall time allows (the
+       harness's llvmpipe: 1.46 ns against 43-44 ns, its rate card 5.1 s
+       against 3.6 and 5.6 s): not trusted, Vulkan picked */
+    base(&f);
+    all_soft(&f, 0.0);
+    for (v = 0; v < DG_VIDEOS; v++) {
+        works(&f.combo[v][DG_API_VULKAN], 1, "llvmpipe", 42.97, 6.45);
+        f.combo[v][DG_API_VULKAN].rcTotalMs = 3633.6;
+        works(&f.combo[v][DG_API_OPENGL], 1, "llvmpipe", 44.21, 8.63);
+        f.combo[v][DG_API_OPENGL].rcTotalMs = 5627.3;
+        works(&f.combo[v][DG_API_OPENGLES], 1, "llvmpipe", 1.46, 0.13);
+        f.combo[v][DG_API_OPENGLES].rcTotalMs = 5089.3;
+    }
+    dg_verdict_check_timers(&f);
+    CHECK(f.combo[DG_VIDEO_X11][DG_API_OPENGLES].timerSuspect &&
+              !f.combo[DG_VIDEO_X11][DG_API_VULKAN].timerSuspect &&
+              !f.combo[DG_VIDEO_X11][DG_API_OPENGL].timerSuspect,
+          "timer suspect");
+    CHECK(dg_verdict_pick(&f, &v, &a) == 0 && v == DG_VIDEO_X11 && a == DG_API_VULKAN,
+          "trusted first: %d %d", v, a);
+    (void)dg_combo_words(&f.combo[DG_VIDEO_X11][DG_API_OPENGLES], t, sizeof t);
+    HAS(t, "speed unclear (its timer disagrees with its wall time)");
+    HAS(t, "the draw test 5.1 s");
+    /* a genuinely quicker one (its wall time short too) stays trusted */
+    f.combo[DG_VIDEO_X11][DG_API_OPENGLES].rcTotalMs = 400.0;
+    dg_verdict_check_timers(&f);
+    CHECK(!f.combo[DG_VIDEO_X11][DG_API_OPENGLES].timerSuspect, "a short wall time is believed");
 
     /* speed classes */
     {

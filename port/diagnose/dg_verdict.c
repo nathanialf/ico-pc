@@ -51,10 +51,37 @@ static int works(const DgCombo *c)
     return c->ran && c->reached >= DG_STEP_PRESENTED;
 }
 
+void dg_verdict_check_timers(DgFacts *f)
+{
+    for (int v = 0; v < DG_VIDEOS; v++) {
+        for (int a = 0; a < DG_APIS; a++) {
+            DgCombo *c = &f->combo[v][a];
+            c->timerSuspect = 0;
+            if (!works(c) || c->software != 1 || c->texaNs <= 0.0 || c->rcTotalMs <= 0.0) {
+                continue;
+            }
+            for (int v2 = 0; v2 < DG_VIDEOS; v2++) {
+                for (int a2 = 0; a2 < DG_APIS; a2++) {
+                    const DgCombo *o = &f->combo[v2][a2];
+                    if (o == c || !works(o) || o->software != 1 || o->rcTotalMs <= 0.0) {
+                        continue;
+                    }
+                    if (o->texaNs > 5.0 * c->texaNs && c->rcTotalMs > 0.5 * o->rcTotalMs) {
+                        c->timerSuspect = 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
 const char *dg_speed_class(const DgCombo *c)
 {
     if (c->software == 0) {
         return "a graphics chip";
+    }
+    if (c->timerSuspect) {
+        return "the processor, speed unclear (its timer disagrees with its wall time)";
     }
     if (c->texaNs > 0.0) {
         return c->texaNs < DG_TEXA_SLOW_NS        ? "the processor, slow"
@@ -73,6 +100,9 @@ const char *dg_speed_class(const DgCombo *c)
    combination not measured sorts after the measured ones */
 static double cost(const DgCombo *c)
 {
+    if (c->timerSuspect) {
+        return 1e11;
+    }
     if (c->texaNs > 0.0) {
         return c->texaNs;
     }
@@ -184,6 +214,9 @@ size_t dg_combo_words(const DgCombo *c, char *out, size_t size)
         if (c->presentMs > 0.0) {
             put(&o, "; an empty picture %.1f ms", c->presentMs);
         }
+        if (c->rcTotalMs > 0.0) {
+            put(&o, "; the draw test %.1f s", c->rcTotalMs / 1000.0);
+        }
         if (c->reached < DG_STEP_MEASURED) {
             put(&o, "; then failed at %s", step_failed_at(c->reached));
             if (c->failWords[0] != '\0') {
@@ -235,7 +268,13 @@ static void cause_no_chip(const DgFacts *f, Out *o)
         return;
     }
     if (!f->nodeOpens) {
-        if (f->openErr == EACCES && f->holdsKnown && !f->holds && !f->listed) {
+        if (f->openErr == EACCES && f->nodeMode != 0 && (f->nodeMode & 0066) == 0) {
+            put(o,
+                "Cause: the graphics device does not open: /dev/dri/renderD128 may be opened by "
+                "its owner alone (its mode %04o: neither its group %s nor other users may open "
+                "it).\n",
+                f->nodeMode & 07777, f->nodeGroup[0] != '\0' ? f->nodeGroup : "(unnamed)");
+        } else if (f->openErr == EACCES && f->holdsKnown && !f->holds && !f->listed) {
             put(o,
                 "Cause: the graphics device does not open: /dev/dri/renderD128 belongs to the "
                 "group %s and this user is not in it%s.\n",
@@ -318,10 +357,24 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
             }
         } else {
             put(&o,
-                "Graphics chip: NOT reachable: every graphics API draws with the processor "
-                "(%s), which is %s.\n",
+                "Graphics chip: NOT reachable: every graphics API that works draws with the "
+                "processor (%s), which is %s.\n",
                 c->device[0] != '\0' ? c->device : "a software renderer", dg_speed_class(c));
             cause_no_chip(f, &o);
+        }
+        /* an API that fails where the window system opens a window */
+        for (int vv = 0; vv < DG_VIDEOS; vv++) {
+            if (!video_opens(f, vv)) {
+                continue;
+            }
+            for (int k = 0; k < DG_APIS; k++) {
+                const DgCombo *ck = &f->combo[vv][k];
+                if (ck->ran && !works(ck)) {
+                    char w[400];
+                    (void)dg_combo_words(ck, w, sizeof w);
+                    put(&o, "Note: %s on %s %s.\n", dg_api_pretty(k), dg_video_pretty(vv), w);
+                }
+            }
         }
     } else {
         int anyWindow = 0;
