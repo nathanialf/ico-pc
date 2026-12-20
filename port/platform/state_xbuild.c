@@ -3533,6 +3533,53 @@ static int namesake_told(const IcoXbNow *now, IcoSymTab *t, uint64_t name_hash, 
     return 1;
 }
 
+int ico_xb_unit_verdict(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
+                        const IcoSymUnit **w_out)
+{
+    const IcoSymUnit *w = ico_symtab_unit_named(t, u->name_hash, u->name, u->ordinal);
+    int same, ns;
+
+    if (w_out != NULL) {
+        *w_out = w;
+    }
+    if (w == NULL) {
+        return ICO_XB_UNIT_MISSING;
+    }
+    if (u->xlated == 1) {
+        same = legacy_hash_at(now->xlate, now->n_xlate, u->old_start - now->old_image_lo)[2] ==
+               ico_symtab_unit_hash(t, w);
+    } else {
+        same = ico_symtab_unit_hash_rules(t, w, u->rules) == u->hash;
+    }
+    if (same) {
+        return ICO_XB_UNIT_SAME;
+    }
+    /* the name says which function it is: held once in both builds, or
+       told apart from its namesakes (ICO_XB_NAMESAKE_RULE) */
+    if (u->unique && w->unique) {
+        return ICO_XB_UNIT_UNIQUE;
+    }
+    if (!u->start) {
+        return ICO_XB_UNIT_CHANGED;
+    }
+    ns = namesake_told(now, t, u->name_hash, u->name, u->ordinal, u->old_start, w);
+    return ns > 0 ? ICO_XB_UNIT_TOLD : ns < 0 ? ICO_XB_UNIT_ASK : ICO_XB_UNIT_CHANGED;
+}
+
+const IcoSymData *ico_xb_local_find(IcoSymTab *t, const IcoStateImage *im, const char *key,
+                                    uint32_t ordinal, uint64_t size, uint64_t hash, unsigned *count)
+{
+    const uint64_t nh = ico_symtab_name_hash(key);
+    const IcoSymData *o = t != NULL ? ico_symtab_data_named(t, nh, key, ordinal) : NULL;
+
+    *count = 0;
+    if (o == NULL || !o->exact || o->size != size ||
+        xxh3_64((const void *)(uintptr_t)o->start, (size_t)o->size) != hash) {
+        o = private_by_bytes(t, im, nh, key, size, hash, 0, count);
+    }
+    return o;
+}
+
 /* IcoXbVerdict.code_patch for this build's function w compared under
    `rules` */
 static int code_patch_of(const IcoSymTab *t, const IcoSymUnit *w, int rules)
@@ -3911,38 +3958,39 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         const uint64_t start = get64(r), size = get64(r + 8);
         unsigned f = get32(r + 40);
         const char *nm = NAME_AT(get32(r + 32));
-        const IcoSymUnit *w = ico_symtab_unit_named(t, get64(r + 16), nm, get32(r + 36));
+        const IcoSymUnit *w = NULL;
         int strict = (f & (XU_START | XU_POSITION)) != 0;
-        int same = 0, named;
+        int same = 0, named, vd;
+        IcoXbUnitIn in;
 
-        if (w == NULL) {
+        /* the unit's verdict (ico_xb_unit_verdict: the package's check runs
+           the same code on the saving release's functions) */
+        in.name_hash = get64(r + 16);
+        in.name = nm;
+        in.ordinal = get32(r + 36);
+        in.old_start = start;
+        in.hash = get64(r + 24);
+        in.rules = (int)get32(sec + H_RULES);
+        in.start = (f & XU_START) != 0;
+        in.unique = (f & XU_UNIQUE) != 0;
+        in.xlated = v->xlated;
+        vd = ico_xb_unit_verdict(now, t, &in, &w);
+        if (vd == ICO_XB_UNIT_MISSING) {
             if (strict) {
                 BLOCK(v, ICO_XB_CODE, "the function %s is missing here", nm);
             }
             v->soft_left++;
             continue;
         }
-        if (v->xlated == 1) {
-            same = legacy_hash_at(now->xlate, now->n_xlate, start - now->old_image_lo)[2] ==
-                   ico_symtab_unit_hash(t, w);
-        } else {
-            same = ico_symtab_unit_hash_rules(t, w, (int)get32(sec + H_RULES)) == get64(r + 24);
-        }
-        /* the name says which function it is: held once in both builds, or
-           told apart from its namesakes (ICO_XB_NAMESAKE_RULE) */
-        named = (f & XU_UNIQUE) != 0 && w->unique;
-        if (!same && !named && (f & XU_START) != 0) {
-            const int ns = namesake_told(now, t, get64(r + 16), nm, get32(r + 36), start, w);
-
-            if (ns > 0) {
-                named = 1;
-                if (v->namesakes++ == 0) {
-                    snprintf(v->namesake_txt, sizeof v->namesake_txt, "%.60s (number %u)", nm,
-                             (unsigned)get32(r + 36) + 1u);
-                }
-            } else if (ns < 0) {
-                v->want_namesakes = 1;
+        same = vd == ICO_XB_UNIT_SAME;
+        named = vd == ICO_XB_UNIT_UNIQUE || vd == ICO_XB_UNIT_TOLD;
+        if (vd == ICO_XB_UNIT_TOLD) {
+            if (v->namesakes++ == 0) {
+                snprintf(v->namesake_txt, sizeof v->namesake_txt, "%.60s (number %u)", nm,
+                         (unsigned)get32(r + 36) + 1u);
             }
+        } else if (vd == ICO_XB_UNIT_ASK) {
+            v->want_namesakes = 1;
         }
         if (!same && ((f & XU_POSITION) != 0 || ((f & XU_START) != 0 && !named))) {
             char held[256];
@@ -4125,15 +4173,11 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 const IcoLegacyLocal *lo = old_local_at(now, old - now->old_image_lo);
 
                 if (lo != NULL) {
-                    const uint64_t nh = ico_symtab_name_hash(lo->key);
-                    const IcoSymData *o =
-                        t != NULL ? ico_symtab_data_named(t, nh, lo->key, lo->ordinal) : NULL;
                     unsigned c = 0;
-
-                    if (o == NULL || !o->exact || o->size != lo->size ||
-                        xxh3_64((const void *)(uintptr_t)o->start, (size_t)o->size) != lo->hash) {
-                        o = private_by_bytes(t, &im, nh, lo->key, lo->size, lo->hash, 0, &c);
-                    }
+                    /* the package's check runs the same code on the saving
+                       release's objects (ico_xb_local_find) */
+                    const IcoSymData *o =
+                        ico_xb_local_find(t, &im, lo->key, lo->ordinal, lo->size, lo->hash, &c);
                     if (o == NULL) {
                         const char *where = NAME_AT(get32(r + 44));
                         char held[96];

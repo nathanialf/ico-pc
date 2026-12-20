@@ -11,7 +11,7 @@
 if(ANDROID OR IOS)
     return()
 endif()
-add_executable(state_carry_probe state_carry_probe.c)
+add_executable(state_carry_probe state_carry_probe.c state_legacy_judge.c)
 target_compile_definitions(state_carry_probe PRIVATE ICO_CARRY_PROBE_SELF=1)
 target_compile_options(state_carry_probe PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(state_carry_probe PRIVATE ico_platform)

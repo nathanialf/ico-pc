@@ -88,9 +88,16 @@ candidate the owner's test states came from; like rc4's it ships in release
 candidate APKs only.
 
 The newest release's table keeps the release's symbol file for the package
-gate. A symbol file over the repository's size cap for one file is kept in two
-parts, `syms.gzip` and `syms.gzip.1` (v0.12.6's is 378,375 bytes): the bytes of
-the two together are the release's file.
+gate and for the load's namesake rule (below), which reads the release's
+functions from it. A symbol file over the repository's size cap for one file
+is kept in two parts, `syms.gzip` and `syms.gzip.1` (v0.12.6's is 378,375
+bytes): the bytes of the two together are the release's file, and both the
+tools and the load (`state_legacy.c ico_legacy_load`, when the manifest lists
+the file) read them as one. Until v0.12.7-rc4 the load read no symbol file
+from a table of format 3 records, so the namesake rule could never read one
+(`its symbol file names no ico_diag_init`) while the gate, reading the file
+itself, passed: the phone's v0.12.6 state that holds `group_select`'s start
+took its checkpoint.
 
 ## Which versions have a table
 
@@ -484,6 +491,31 @@ function#N> <hash>`, or `not_held.txt` proves that no state can hold it
 that is never memory a state saves). Each that differs is listed with where
 the release held its start. The count line: `gate against <table>: N
 functions whose start its states can hold (...): ...`.
+
+**The load's own code checks the gate.** The gate above restates the load's
+rules in Python, and v0.12.7-rc4 showed the two can disagree. After the APK is
+signed, `tools/package_android.sh` runs `tools/state_carry_check.py legacy`:
+the tree's own `state_legacy.c`, `state_xbuild.c` and
+`state_legacy_judge.c`, built with the host compiler into
+`state_carry_probe`, read the newest release's table from the signed APK's
+`assets/state_legacy` (the bytes the phone reads) exactly as the load does
+(`ico_legacy_find`, `ico_legacy_load`, `ico_legacy_symtab`,
+`ico_legacy_locals`), then judge, against this build's library mapped as its
+loader maps it, every start `taken.z` lists (`ico_xb_unit_verdict`, the
+function `ico_xb_check` calls for every unit of a record) and every
+`rohold.z` window inside a `locals.z` or `jumps.z` object
+(`ico_xb_local_find`, the object rule's lookup). A table the load cannot read
+fails the package, and so does every refusal that `not_held.txt` does not
+prove or `code_changes.txt` does not record (`changed` for a start, `window`
+for a window). Its lines in the package log: `state_carry_check: legacy:
+<table>: functions whose start its states can hold, by the load: N same N
+unique N told N refused N from taken.z`, `... read-only windows its states
+hold by construction, by the load's object rule: windows N inside N found N
+refused N objects N` and `... N refusals neither proven nor recorded`, with a
+`FAIL` line for each. `state_name`'s `test_legacy_judge` runs the same code
+on a synthetic table (two symbol parts, a changed namesake told apart, both
+changed, a table without its symbol file or its second part, a held window
+found and refused).
 
 `build --map` writes `taken.z` for a new table; `state_legacy_table.py taken
 --name <table> --so --syms --map` adds it to an existing one from its

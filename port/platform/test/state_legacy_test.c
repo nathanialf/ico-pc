@@ -215,10 +215,9 @@ static void check_rows(const char *name, const IcoLegacyTable *t)
    file cuts every function it hashes */
 static void check_table3(const Dir *d, const char *name, const char *commit)
 {
-    char why[200], found[64], path[128];
+    char why[200], found[64];
     IcoLegacyTable *t;
-    void *gz = NULL;
-    size_t gz_n = 0, i, differ = 0;
+    size_t i, differ = 0;
     int sorted = 1;
 
     CHECK(ico_legacy_find(dir_read, (void *)d, "android-arm64", commit, found, sizeof found) == 1 &&
@@ -230,7 +229,7 @@ static void check_table3(const Dir *d, const char *name, const char *commit)
         return;
     }
     CHECK(t->record == 3 && t->verify_rules == 2 && t->hash_rules == ICO_CODE_HASH_RULES &&
-              t->n_run == 0 && t->syms == NULL,
+              t->n_run == 0,
           "%s: format 3 records' hashes, rules %d and %d, no texts", name, t->verify_rules,
           t->hash_rules);
     CHECK((long)t->n_hash == manifest_num(d, name, "hashes") && t->n_hash > 10000,
@@ -246,43 +245,20 @@ static void check_table3(const Dir *d, const char *name, const char *commit)
     CHECK(differ > 0 && differ < t->n_hash / 100,
           "%s: %zu functions hash apart under rules 2 and 3 (a few: the rules changed little)",
           name, differ);
-    snprintf(path, sizeof path, "%s/" ICO_LEGACY_SYMS, name);
+    /* the symbol file as the load reads it (ico_legacy_load: syms.gzip
+       and syms.gzip.1 when the manifest lists it), never put together
+       here: the namesake rule's ico_legacy_symtab reads the table's own */
     if (!manifest_has(d, name, "file " ICO_LEGACY_SYMS)) {
         /* a table of the code hashes alone (every one but the newest release's) */
-    } else if (dir_read((void *)d, path, &gz, &gz_n, why, sizeof why) == 0) {
-        size_t n = 0;
-        char *txt;
-
-        if (manifest_has(d, name, "file " ICO_LEGACY_SYMS ".1")) {
-            /* a symbol file over the repository's cap for one file is kept in two parts */
-            void *more = NULL, *both;
-            size_t more_n = 0;
-
-            snprintf(path, sizeof path, "%s/" ICO_LEGACY_SYMS ".1", name);
-            CHECK(dir_read((void *)d, path, &more, &more_n, why, sizeof why) == 0,
-                  "%s: its symbol file's second part reads", name);
-            both = realloc(gz, gz_n + more_n + 1);
-            if (both != NULL && more != NULL) {
-                memcpy((char *)both + gz_n, more, more_n);
-                gz = both;
-                gz_n += more_n;
-            }
-            free(more);
-        }
-        txt = ico_symtab_gunzip(gz, gz_n, &n);
-
-        t->syms = txt;
-        t->syms_n = n;
-        CHECK(txt != NULL, "%s: its symbol file inflates", name);
-        if (txt != NULL) {
-            check_rows(name, t); /* t->syms goes with the table */
-        }
+        CHECK(t->syms == NULL, "%s: no symbol file listed, none loaded", name);
     } else {
-        CHECK(0, "%s: its symbol file: %s", name, why);
+        CHECK(t->syms != NULL && t->syms_n > 0, "%s: its symbol file loads with the table", name);
+        if (t->syms != NULL) {
+            check_rows(name, t);
+        }
     }
     printf("state_legacy: %s: format 3 records, %zu code hashes, %zu apart under rules 2 and %d\n",
            name, t->n_hash, differ, ICO_CODE_HASH_RULES);
-    free(gz);
     ico_legacy_free(t);
 }
 

@@ -323,6 +323,9 @@ if(UNIX)
 endif()
 # state_name's jump-table cases are the package gate's too (test/jump_rule_cases.txt)
 target_compile_definitions(state_name_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+# state_name's test_legacy_judge: the package's check of a release's states
+# (state_legacy_judge.c, not in the game: the probe and this test only)
+target_sources(state_name_test PRIVATE state_legacy_judge.c)
 # diag_test's own link map beside it: its crash cases check the symbol
 # lines against it, as a player's ico_pc.map is read beside ico_pc
 if(NOT APPLE AND NOT WIN32)

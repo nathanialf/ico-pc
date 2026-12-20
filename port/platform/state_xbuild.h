@@ -764,6 +764,50 @@ typedef struct IcoXbVerdict {
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
 
+/* The load's verdict on one function a state's record names (its name,
+   ordinal among its namesakes, start and code hash in the saving build),
+   as ico_xb_check judges every unit, and the package's own check of the
+   saving release's functions (state_carry_probe.c's legacy mode, run by
+   tools/state_carry_check.py legacy) through the same code. */
+enum {
+    ICO_XB_UNIT_SAME = 0, /* its code is the saving build's */
+    ICO_XB_UNIT_UNIQUE,   /* changed; its name is held once in both builds */
+    ICO_XB_UNIT_TOLD,     /* changed; a repeated name told apart (ICO_XB_NAMESAKE_RULE) */
+    ICO_XB_UNIT_MISSING,  /* no function of that name and ordinal here */
+    ICO_XB_UNIT_CHANGED,  /* changed and not named: a word at it is refused */
+    ICO_XB_UNIT_ASK       /* as CHANGED, the saving version's functions not given
+                             (IcoXbNow.old_tab): the caller gives them and asks again */
+};
+
+typedef struct IcoXbUnitIn {
+    uint64_t name_hash; /* ico_symtab_name_hash of name */
+    const char *name;
+    uint32_t ordinal;
+    uint64_t old_start; /* in the saving process */
+    uint64_t hash;      /* its code hash under `rules`, as the record holds it */
+    int rules;
+    int start;  /* a word at its start (a function pointer) is held: the namesake rule applies */
+    int unique; /* its name was unique in the saving build */
+    /* 1: compare through IcoXbNow.xlate (IcoXbVerdict.xlated), else by
+       hash under rules */
+    int xlated;
+} IcoXbUnitIn;
+
+/* ICO_XB_UNIT_*; *w (when not NULL) this build's function of that name and
+   ordinal, or NULL */
+int ico_xb_unit_verdict(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
+                        const IcoSymUnit **w);
+
+/* The load's object rule (ICO_XB_LOCAL_RULE, ICO_XB_JUMP_RULE): this
+   build's compiler-private object for the saving build's one of `key`,
+   ordinal, size and XXH3-64 `hash`: the one of its key and ordinal when it
+   is exact with that size and those bytes, else the one object of its key
+   that is; NULL when none or (*count > 1) more than one is.  im: this
+   build's image (ico_xb_image). */
+const IcoSymData *ico_xb_local_find(IcoSymTab *t, const IcoStateImage *im, const char *key,
+                                    uint32_t ordinal, uint64_t size, uint64_t hash,
+                                    unsigned *count);
+
 /* Checks a saved section against this build and, when nothing blocks it,
    builds the translation.  Returns out->kind. */
 int ico_xb_check(const void *sec, size_t n, const IcoXbNow *now, IcoXbVerdict *out);

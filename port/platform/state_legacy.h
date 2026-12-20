@@ -10,8 +10,10 @@
  * versions save format 3 records, which name their words themselves, but
  * compare their code under the code hash rules of their day: a table of
  * such a version ("record 3" in its manifest) holds its functions' code
- * hashes under those rules and today's (IcoXbNow.xlate), and its symbol
- * file (for the package gate, tools/state_legacy_table.py gate) alone.  Per
+ * hashes under those rules and today's (IcoXbNow.xlate), and the newest
+ * release's keeps its symbol file (for the package gate,
+ * tools/state_legacy_table.py gate, and the load's namesake rule,
+ * state_xbuild.h ICO_XB_NAMESAKE_RULE).  Per
  * version, under port/state_legacy/<name>/ (tools/state_legacy_table.py
  * builds them from the released APK; Android packages them as assets):
  *
@@ -51,8 +53,9 @@
  *                 version's: "record 3", "hash_verify_rules 2", its
  *                 syms.gzip and hashes.z, no sections or texts (a symbol
  *                 file over the repository's cap for one file is kept as
- *                 syms.gzip and syms.gzip.1: the tools read both, the
- *                 loader neither)
+ *                 syms.gzip and syms.gzip.1: the tools and the loader
+ *                 read both, ico_legacy_load into IcoLegacyTable.syms,
+ *                 which the namesake rule places with ico_legacy_symtab)
  *
  * and index.txt: one line per table, "platform kind name commit".
  */
@@ -77,7 +80,8 @@ typedef struct IcoLegacyTable {
     char name[64];
     char commit[96];
     int rc;     /* a release candidate's table */
-    char *syms; /* the symbol file's text with the section lines after it */
+    char *syms; /* the symbol file's text with the section lines after it (a format 3
+                   table's: its syms.gzip alone, NULL when it keeps none) */
     size_t syms_n;
     /* the version's .rodata from the image start: [ro_lo, ro_hi), its text
        runs' bytes in place, zeros elsewhere */

@@ -69,6 +69,9 @@
 #include <string.h>
 
 #include "code_hash.h"
+#include "miniz.h"
+#include "state_legacy.h"
+#include "state_legacy_judge.h"
 #include "state_reloc.h"
 #include "state_syms.h"
 #include "state_xbuild.h"
@@ -101,6 +104,9 @@ typedef struct Probe {
     /* the image as the save judges it: ico_xb_image's code range from the
        symbol file's code sections, the rest of the loader's read-only */
     IcoStateImage code;
+    /* legacy mode (the "legacy" line): the tables' root as the package
+       ships them, the commit a release's states carry */
+    char *legacy_dir, *legacy_commit;
 } Probe;
 
 static int die(const char *what, const char *arg)
@@ -448,6 +454,33 @@ static int judge(Probe *p, int c)
     return 0;
 }
 
+/* --- legacy mode: the load's verdicts on a release's states ------------------ */
+
+/* the tables' reader (state_legacy.h IcoLegacyRead) over a directory laid
+   out as the package ships them (the APK's assets/state_legacy) */
+static int dir_read(void *user, const char *path, void **data, size_t *n, char *err, size_t err_n)
+{
+    char full[2048];
+    char *b;
+
+    snprintf(full, sizeof full, "%s/%s", (const char *)user, path);
+    b = read_file(full, n);
+    if (b == NULL) {
+        snprintf(err, err_n, "no such file");
+        return -1;
+    }
+    *data = b;
+    return 0;
+}
+
+static int legacy_judge(Probe *p)
+{
+    IcoLegacyJudge res;
+
+    return ico_legacy_judge(dir_read, p->legacy_dir, "android-arm64", p->legacy_commit, p->tab,
+                            &p->code, stdout, &res);
+}
+
 /* --- the description ---------------------------------------------------------------- */
 
 static int parse_desc(Probe *p, char *text, int *arch)
@@ -520,12 +553,21 @@ static int parse_desc(Probe *p, char *text, int *arch)
             judge_at = a;
         } else if (strcmp(key, "list") == 0 && sscanf(line, "list %u", &u) == 1) {
             p->list = u;
+        } else if (strcmp(key, "legacy") == 0) {
+            char cm[256];
+
+            if (sscanf(line, "legacy %1023s %255s", path, cm) != 2) {
+                return die("a legacy line names the tables' root and a commit", line);
+            }
+            p->legacy_dir = dup_text(path);
+            p->legacy_commit = dup_text(cm);
         } else {
             return die("a line the probe does not read", line);
         }
     }
-    if (image_path == NULL || relocs_path == NULL || syms_path == NULL || words_path == NULL ||
-        anchor == NULL || range_hi == 0 || text_hi <= text_lo || game[0][1] <= game[0][0]) {
+    if (image_path == NULL || relocs_path == NULL || syms_path == NULL ||
+        (words_path == NULL && p->legacy_dir == NULL) || anchor == NULL || range_hi == 0 ||
+        text_hi <= text_lo || game[0][1] <= game[0][0]) {
         return die("the description lacks an item", NULL);
     }
     /* the image at a 64 KB aligned address */
@@ -634,6 +676,12 @@ static int parse_desc(Probe *p, char *text, int *arch)
            (unsigned long long)(p->code.text_lo - (uint64_t)(uintptr_t)p->base),
            (unsigned long long)(p->code.text_hi - (uint64_t)(uintptr_t)p->base),
            p->tab->code_from ? "its code sections" : "the loader's segments");
+    if (words_path == NULL) {
+        free(image_path);
+        free(relocs_path);
+        free(syms_path);
+        return 0; /* legacy mode: no words */
+    }
     /* the init and table words */
     words = read_file(words_path, &words_n);
     if (words == NULL) {
@@ -723,6 +771,17 @@ int main(int argc, char **argv)
     rc = parse_desc(&p, desc, &arch);
     free(desc);
     if (rc != 0) {
+        return rc;
+    }
+    if (p.legacy_dir != NULL) {
+        rc = legacy_judge(&p);
+        ico_symtab_free(p.tab);
+        free(p.anchor);
+        free(p.legacy_dir);
+        free(p.legacy_commit);
+        free((void *)(uintptr_t)p.proc.snap);
+        free(p.snap_sorted);
+        free(p.raw);
         return rc;
     }
     if (code_words(&p, arch) != 0) {
