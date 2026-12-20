@@ -996,5 +996,7 @@ const char *const
                 [UI_STR_OPT_START_MUSIC] = ("Musica durante la preparazione del gioco"),
                 [UI_STR_START_MUSIC_NOTE] =
                     ("Musica mentre il gioco si prepara. Tocca l’altoparlante in alto a destra o premi un tasto o M per spegnerla o riaccenderla."),
+    [UI_STR_START_GUARD_TITLE] = "Il gioco usa un'altra grafica",
+    [UI_STR_START_GUARD_BODY] = "%s non si è avviato le ultime due volte,\nquindi questo avvio usa %s.\nPuoi cambiarlo nelle Opzioni.",
 };
 /* clang-format on */

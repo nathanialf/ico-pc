@@ -961,4 +961,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("起動中の音楽"),
     [UI_STR_START_MUSIC_NOTE] =
         ("ゲームの起動中に音楽を流します。右上のスピーカーをタップするか、ボタンかMキーを押すと、オン・オフを切り替えます。"),
+    [UI_STR_START_GUARD_TITLE] = "グラフィックを切り替えました",
+    [UI_STR_START_GUARD_BODY] =
+        "%sは最近の2回、起動しませんでした。\n今回は%sを使います。\nオプションで変更できます。",
 };

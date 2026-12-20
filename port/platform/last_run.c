@@ -1207,11 +1207,34 @@ void last_run_end_words(const char *words)
     write_all(1);
 }
 
+/* one positional write of the end slot with words already built (k their
+   length): async-signal-safe */
+static void end_put_async(const char *words, size_t k)
+{
+    static char slot[LAST_RUN_VALUE_MAX + LAST_RUN_TAIL + 8];
+    unsigned spins = 0;
+    int locked;
+    last_run_slot_build(LAST_RUN_END, words, slot);
+    /* a beat's write in flight finishes first (bounded: the crashing thread
+       may hold the lock itself) */
+    while (!(locked = lock_try()) && spins < 1000000u) {
+        spins++;
+    }
+    file_put(slot, last_run_slot_width(LAST_RUN_END), last_run_slot_offset(LAST_RUN_END), 1);
+    /* a later full write keeps it */
+    for (size_t i = 0; i < sizeof s_end && i <= k; i++) {
+        s_end[i] = words[i];
+    }
+    if (locked) {
+        lock_give();
+    }
+}
+
 void last_run_end_crash(unsigned long code)
 {
     /* no library call that is not async-signal-safe: the words built by
        hand, the slot by last_run_slot_build, one positional write */
-    static char words[64], slot[192];
+    static char words[64];
     static const char sig[] = "crash (signal ";
 #ifdef _WIN32
     static const char exc[] = "crash (exception 0x";
@@ -1223,8 +1246,6 @@ void last_run_end_crash(unsigned long code)
     char digits[24];
     int nd = 0;
     unsigned long v = code;
-    unsigned spins = 0;
-    int locked;
     if (!file_open()) {
         return;
     }
@@ -1248,20 +1269,23 @@ void last_run_end_crash(unsigned long code)
     }
     words[k++] = ')';
     words[k] = '\0';
-    last_run_slot_build(LAST_RUN_END, words, slot);
-    /* a beat's write in flight finishes first (bounded: the crashing thread
-       may hold the lock itself) */
-    while (!(locked = lock_try()) && spins < 1000000u) {
-        spins++;
+    end_put_async(words, k);
+}
+
+void last_run_end_async(const char *words)
+{
+    /* the slot's own width bounds it (last_run_slot_build cuts) */
+    static char copy[LAST_RUN_VALUE_MAX];
+    size_t k = 0;
+    if (words == NULL || !file_open()) {
+        return;
     }
-    file_put(slot, last_run_slot_width(LAST_RUN_END), last_run_slot_offset(LAST_RUN_END), 1);
-    /* a later full write keeps it */
-    for (size_t i = 0; i < sizeof s_end && i <= k; i++) {
-        s_end[i] = words[i];
+    while (words[k] != '\0' && k + 1 < sizeof copy) {
+        copy[k] = words[k];
+        k++;
     }
-    if (locked) {
-        lock_give();
-    }
+    copy[k] = '\0';
+    end_put_async(copy, k);
 }
 
 int last_run_end_is_clean(void)

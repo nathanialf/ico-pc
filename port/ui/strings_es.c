@@ -977,5 +977,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_OPT_START_MUSIC] = ("Música mientras el juego se prepara"),
         [UI_STR_START_MUSIC_NOTE] =
             ("Música mientras el juego se prepara. Toca el altavoz de arriba a la derecha o pulsa un botón o M para apagarla o encenderla."),
+    [UI_STR_START_GUARD_TITLE] = "El juego usa otros gráficos",
+    [UI_STR_START_GUARD_BODY] = "%s no se inició las dos últimas veces,\nasí que este inicio usa %s.\nPuedes cambiarlo en las opciones.",
 };
 /* clang-format on */

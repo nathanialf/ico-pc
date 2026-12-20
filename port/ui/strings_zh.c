@@ -924,4 +924,6 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("啟動時的音樂"),
     [UI_STR_START_MUSIC_NOTE] =
         ("遊戲啟動時播放音樂。點按右上角的圖示，或按任一按鈕或 M 鍵，即可開啟或關閉。"),
+    [UI_STR_START_GUARD_TITLE] = "已改用其他圖形方式",
+    [UI_STR_START_GUARD_BODY] = "%s 最近兩次都沒能啟動，\n這次改用 %s。\n可以在選項中更改。",
 };

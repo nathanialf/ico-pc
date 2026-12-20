@@ -990,5 +990,7 @@ const char *const
             [UI_STR_OPT_START_MUSIC] = ("Musique pendant la préparation du jeu"),
             [UI_STR_START_MUSIC_NOTE] =
                 ("Musique pendant que le jeu se prépare. Touchez le haut-parleur en haut à droite ou appuyez sur un bouton ou M pour la couper ou la remettre."),
+    [UI_STR_START_GUARD_TITLE] = "Le jeu a changé de rendu graphique",
+    [UI_STR_START_GUARD_BODY] = "%s n'a pas démarré les deux dernières fois,\nce démarrage utilise donc %s.\nVous pouvez le changer dans les Options.",
 };
 /* clang-format on */

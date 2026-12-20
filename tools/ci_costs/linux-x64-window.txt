@@ -149,6 +149,7 @@ ee_layout_fresh_jun26 0.13
 ee_layout_fresh_kor 0.13
 ee_layout_fresh_ntsc 0.09
 elf_floor_selftest 0.02  # estimate: 0.0 s local (merge-wt_CHROMEOS-20261214T175332Z.rest.log) x 1.21
+end_watch 0.05  # estimate: unmeasured, a new test of about 20 short child processes
 env_bits 0.00
 exit_bus 0.77
 exit_info 0.01
@@ -1751,6 +1752,7 @@ spu2_render_crc 20.91
 stage_disp 0.00
 stall_coincide 0.00
 start_box 0.00
+start_guard 0.01  # estimate: unmeasured, a new test of pure functions
 start_lettering 0.08
 start_letters 0.01
 start_letters_disc_aug6 0.01

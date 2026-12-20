@@ -295,6 +295,11 @@ void last_run_set_summary_hook(void (*fn)(const char *summary));
 void last_run_end_clean(void);
 void last_run_end_words(const char *words);
 void last_run_end_crash(unsigned long code);
+/* The end slot set to words (cut to the slot), written and synced:
+   async-signal-safe (end_watch.h: a signal whose default ends the run,
+   an exit() outside the game's own ends).  The next start reads the words
+   as they are ("ended by SIGPIPE ...", "exit(1) outside ..."). */
+void last_run_end_async(const char *words);
 /* The AppImage's files unreadable at the exit (exit_bus.h, the crash
    handler): when the end written so far is exactly "clean" (the window's
    close wrote it, after every end-of-run step that saves), the end becomes

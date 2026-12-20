@@ -988,4 +988,7 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("Musik während der Spielvorbereitung"),
     [UI_STR_START_MUSIC_NOTE] =
         ("Musik, während sich das Spiel vorbereitet. Tippe auf den Lautsprecher oben rechts oder drücke eine Taste oder M, um sie aus- oder einzuschalten."),
+    [UI_STR_START_GUARD_TITLE] = "Das Spiel nutzt eine andere Grafik",
+    [UI_STR_START_GUARD_BODY] =
+        "%s ist die letzten zwei Male nicht gestartet,\ndaher nutzt dieser Start %s.\nDu kannst das in den Optionen ändern.",
 };

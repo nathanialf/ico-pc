@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "rd.h"
+#include "rd_bisect_plan.h" /* RdBisectStep, RdBisectKey */
 
 /* The loss dump (docs/port/RENDER.md, "The loss dump"): the frame the lost
    submission drew and the one replayed before it, with a copy of the log, as
@@ -39,5 +40,34 @@ bool window_bisect_dump_nth(const char *zip, int nth, const char *suffix, char *
    (ov->result LOST or CLEAN). */
 bool window_bisect_overlap(const char *zip, const char *dump, const RdLossBisect *b, uint32_t gw,
                            uint32_t gh, RdLossOverlap *ov);
+
+/* The loss bisect's two levels (docs/port/RENDER.md, "The loss bisect"),
+   diag_host.h's IcoBisectFn and IcoBisect2StepFn, on the game's window with a
+   renderer of their own; user is the game's RdSettings.  What the first level
+   found, for the second: window_bisect_first. */
+typedef struct WindowBisectFirst {
+    uint32_t pass, draws, passes;
+} WindowBisectFirst;
+
+int window_loss_bisect(const char *zip, char *line, size_t size, void *user);
+int window_bisect_step(const char *zip, uint32_t pass, uint32_t number, const RdBisectStep *step,
+                       RdBisectKey *key, char *note, size_t noteSize, double *ms, void *user);
+const WindowBisectFirst *window_bisect_first(void);
+/* the second level's wall bound a start (diag_host.h ico_diag_loss_bisect2) */
+#define WINDOW_BISECT2_BUDGET_MS 90000.0
+
+/* window_host.c's start-up screen, which the bisect shows while it makes
+   the lost frame's pipelines */
+typedef struct PipeScreen {
+    uint64_t startNs, lastNs;
+    int drawn;
+} PipeScreen;
+
+int window_pipeline_progress(void *ctx, uint32_t done, uint32_t total);
+int window_progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
+                                  const char *note0, const char *note1);
+/* rd's note of the pipeline it asks the driver for, into the crash report's
+   activity note */
+void window_activity(const char *note);
 
 #endif

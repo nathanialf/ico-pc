@@ -200,6 +200,10 @@ int exit_info_system_records(const char *logsDir, long long lastSeenMs, char *ou
    seen file updated, the verdict and the newest trace handed to the
    report (report.h). */
 void exit_info_begin(const char *logsDir, const char *activityPath);
+/* The previous run's last-run.txt as exit_info_begin read it, before this
+   run's own replaced it; NULL when there was none (or before
+   exit_info_begin).  start_guard.h reads where the run ended. */
+const LastRunFacts *exit_info_last_facts(void);
 /* the verdict of this start ("" before exit_info_begin) */
 const char *exit_info_last_verdict(void);
 /* Android's record of the previous run (the one with last-run.txt's pid)

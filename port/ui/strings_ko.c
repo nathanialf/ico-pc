@@ -954,4 +954,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_START_MUSIC] = ("시작 중 음악"),
     [UI_STR_START_MUSIC_NOTE] =
         ("게임이 시작되는 동안 음악을 재생합니다. 오른쪽 위의 스피커를 터치하거나 아무 버튼이나 M 키를 누르면 켜지거나 꺼집니다."),
+    [UI_STR_START_GUARD_TITLE] = "그래픽 방식을 변경했습니다",
+    [UI_STR_START_GUARD_BODY] =
+        "%s(으)로 지난 두 번 시작하지 못해서\n이번에는 %s을(를) 사용합니다.\n옵션에서 바꿀 수 있습니다.",
 };

@@ -1036,4 +1036,8 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     /* "The processor draws every picture: no graphics chip is in use, so the game is very slow." */
     [UI_STR_GRAPHICS_API_SOFT_NOTE] = NULL,
     [UI_STR_PAD_TOUCHPAD] = NULL, /* "Touchpad" */
+    /* ---- new since v0.12.6: English until translated ---- */
+    [UI_STR_START_GUARD_TITLE] = NULL, /* "The game changed its graphics" */
+    /* "%s did not start the last two times,\nso this start uses %s.\nYou can change it in the Options." */
+    [UI_STR_START_GUARD_BODY] = NULL,
 };

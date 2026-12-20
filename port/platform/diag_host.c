@@ -41,7 +41,9 @@
 #include "pipeline_skip.h"
 #include "memory_floor.h"
 #include "host_fs.h"
-#include "exit_bus.h" /* the AppImage's files unreadable at the exit */
+#include "exit_bus.h"    /* the AppImage's files unreadable at the exit */
+#include "end_watch.h"   /* the ends no other handler names (issue 243) */
+#include "start_guard.h" /* starts that end before their first picture */
 #include "last_run.h"
 #include "mem_breakdown.h"
 #include "mem_watch.h"
@@ -1136,6 +1138,11 @@ void ico_diag_step(const char *fmt, ...)
     __atomic_store_n(&sw_pics_step, 0u, __ATOMIC_RELEASE);
     __atomic_add_fetch(&sw_progress, 1u, __ATOMIC_RELEASE);
     last_run_step(msg);
+}
+
+void ico_diag_exit_known(const char *why)
+{
+    end_watch_exit_known(why);
 }
 
 const char *ico_diag_last_step(void)
@@ -5332,8 +5339,9 @@ static unsigned long long present_excused(unsigned long long d)
 void ico_diag_present_enter(void)
 {
     present_since_ns = ico_diag_now_ns();
-    if (last_run_present()) {     /* the first picture after the start (one compare after it) */
-        set_size_first_picture(); /* issue 215: its free memory, once */
+    if (last_run_present()) {        /* the first picture after the start (one compare after it) */
+        set_size_first_picture();    /* issue 215: its free memory, once */
+        start_guard_first_picture(); /* issue 243: the start's ends forgotten */
     }
 }
 
@@ -6898,6 +6906,11 @@ void ico_diag_init(const char *log_path)
     ico_diag_libs_refresh(); /* again after each renderer start (window_host.c) */
     sym_open_default();
     install_handlers();
+#if !defined(_WIN32) && !defined(__ANDROID__)
+    /* the signals whose default ends the run and an exit() outside the
+       game's own ends: a line and last-run.txt's end (end_watch.h) */
+    end_watch_install(log_fd, last_run_end_async, diag_describe);
+#endif
     main_alive = 1;
     inited = 1;
 #ifdef __ANDROID__

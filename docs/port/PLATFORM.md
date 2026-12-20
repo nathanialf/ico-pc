@@ -11,6 +11,8 @@ run explain itself. [ARCHITECTURE.md](ARCHITECTURE.md) places this layer among t
 | path | what it holds |
 | --- | --- |
 | `port/platform/main_host.c` | the program's `main` (desktop) or `ico_host_main` (Android, iOS): log, ini, game data, tables, window, the vsync loop |
+| `port/platform/end_watch.c`, `end_watch.h` | the ends no other handler names: the signals the crash handler leaves, an `exit()` outside the game's own ends, SDL's SIGINT and SIGTERM hand-over (Linux, macOS; [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#ends-no-handler-names)) |
+| `port/platform/start_guard.c`, `start_guard.h`, `start_guard_host.c` | starts that end before their first picture: the counts in `logs/start-ends.txt`, the display order (ChromeOS's own, the probes, two ends), the next Graphics API after two ends, the session line ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#starts-that-end-before-their-first-picture)) |
 | `port/platform/host_loop.c`, `host_loop.h` | `ico_host_init`, `ico_host_step`, the step profile |
 | `port/platform/vsync_hooks.c` | the on-vsync callback list |
 | `port/platform/fiber.c`, `fiber.h` | the context switch over minicoro (`port/third_party/minicoro`), the slot pool with guarded stacks, a suspended fiber's save state image |
