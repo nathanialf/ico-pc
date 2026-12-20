@@ -581,8 +581,9 @@ def local_cases(tmp, root):
             [state_legacy_table.local_at(rows, x) for x in (0xff, 0x100, 0x117, 0x118, 0x11f, 0x120)] != \
             [None, rows[0], rows[0], rows[1], rows[1], None]:
         bad.append("locals.z's rows: %r" % (state_legacy_table.locals_unpack(state_legacy_table.locals_pack(rows)),))
-    # the relro lines: a .data.rel.ro object and a .rodata one holding no symbol (an ARM mapping
-    # symbol is none), named without their counters; one holding a symbol and the merged strings
+    # the relro lines: a .data.rel.ro object and .rodata ones holding no symbol (an ARM mapping
+    # symbol is none: a .L object, a function's jump tables), named without their counters; one
+    # holding a symbol (a relative table's reltable.<name>) and the merged strings and constants
     # are not lines
     import android_syms_lines
     m = os.path.join(tmp, "relro.map")
@@ -595,11 +596,19 @@ def local_cases(tmp, root):
              "(.rodata..L__const.f.x)\n"
              "            3018             3018       10     1                 kNamed\n"
              "            3028             3028       20     1         <internal>:(.rodata.str1.1)\n"
+             "            3048             3048       34     4         libico_game.a(FileManager.c.o):"
+             "(.rodata.file_LoadFile)\n"
+             "            3048             3048        0     1                 $d.5\n"
+             "            307c             307c        8     4         libico_platform.a(y.c.o):"
+             "(.rodata.h)\n"
+             "            307c             307c        8     1                 reltable.h\n"
+             "            3090             3090       10    16         <internal>:(.rodata.cst16)\n"
              "            4000             4000       10    16 .data.rel.ro\n"
              "            4000             4000       10     8         libico_platform.a(x.c.o):"
              "(.data.rel.ro..Lswitch.table.g.3)\n")
     got = android_syms_lines.private_objects(m)
     want = [(0x3000, 0x18, ".rodata..Lswitch.table.pac_MakePacket", "Packet.c", "r"),
+            (0x3048, 0x34, ".rodata.file_LoadFile", "FileManager.c", "r"),  # a function's jump tables
             (0x4000, 0x10, ".Lswitch.table.g", "x.c", "d")]
     if got != want:
         bad.append("android_syms_lines private_objects: %r, want %r" % (got, want))
