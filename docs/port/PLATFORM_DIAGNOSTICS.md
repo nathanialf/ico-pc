@@ -1306,8 +1306,8 @@ builds; the other systems get empty stubs):
   dynamic loader (`dladdr`) where the crash handler's table, made at the start, does not have it.
 
   After the line, on glibc, the handler ends the process with `_exit` and the same status: the
-  game's own handlers ran before it (it is set first, so it runs last), and the rest of `exit()`
-  is the libraries' destructors, where one can wait for a lock its own caller still holds. The
+  game's own exit steps ran before it (they are set after it, and the last set runs first), and
+  the rest of `exit()` is the libraries' destructors, where one can wait for a lock its own caller still holds. The
   harness's driver that calls `exit(1)` inside `vkEnumerateInstanceExtensionProperties` (from
   SDL's `X11_Vulkan_LoadLibrary`) left the process blocked in the Vulkan loader's destructor
   (`pthread_mutex_lock` under `exit` in the debugger's stack) with no window until SIGKILL.

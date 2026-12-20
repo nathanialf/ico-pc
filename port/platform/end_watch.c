@@ -396,9 +396,13 @@ static void exit_marker(int status, void *arg)
            exit() runs the libraries' destructors, and one that takes the
            lock its own caller still holds never returns (the Vulkan loader
            from a driver's exit(1) inside vkEnumerateInstanceExtensionProperties:
-           the process stayed with no window until SIGKILL).  The game's own
-           handlers ran before this one (registered first, run last), the log
-           is unbuffered: the process ends here with the same status. */
+           the process stayed with no window until SIGKILL).  This handler is
+           set in ico_diag_init, before the game's end-of-run steps, the disc,
+           audio and achievement closes and the loss relaunch, so those ran
+           already (atexit runs the last registered first); the log is a file
+           descriptor.  What is skipped: stdio's other buffers (stdout is
+           flushed here) and the libraries' destructors. */
+        (void)fflush(stdout);
         _exit(status);
     }
 }
