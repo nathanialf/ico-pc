@@ -14,13 +14,6 @@
 #include "miniz.h"
 #include "state_xbuild.h"
 
-static int u64_cmp(const void *a, const void *b)
-{
-    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
-
-    return x < y ? -1 : x > y;
-}
-
 /* the saving release's image start the probe places its functions at (a
    state's ranges give the real one; every rule reads offsets from it) */
 #define LEGACY_OLD_LO 0x0000007000000000ull
@@ -57,20 +50,22 @@ static char *legacy_text(IcoLegacyRead rd, void *user, const char *name, const c
 /* a function's key as the package gate and its record files give it: the
    name, or name#ordinal when the name repeats in either build */
 static void unit_key(char *out, size_t n, const IcoSymTab *old, const IcoSymTab *now,
-                     const IcoSymUnit *u, const char *nm)
+                     uint64_t name_hash, uint32_t ordinal, const char *nm)
 {
-    const int rep = ico_symtab_unit_named(old, u->name_hash, nm, 1) != NULL ||
-                    ico_symtab_unit_named(now, u->name_hash, nm, 1) != NULL;
+    const int rep = ico_symtab_unit_named(old, name_hash, nm, 1) != NULL ||
+                    ico_symtab_unit_named(now, name_hash, nm, 1) != NULL;
 
     if (rep) {
-        snprintf(out, n, "%s#%u", nm, (unsigned)u->ordinal);
+        snprintf(out, n, "%s#%u", nm, (unsigned)ordinal);
     } else {
         snprintf(out, n, "%s", nm);
     }
 }
 
 /* every function whose start a state of the release can hold (its table's
-   taken.z; without one, every function of a repeated name) and every
+   taken.z: an earlier release's names functions its namesakes file does
+   not hold, each judged as held once in that release, number 0; without
+   taken.z, every function of a repeated name) and every
    read-only window its states hold by construction inside one of its
    compiler-private objects (rohold.z in locals.z or jumps.z), each judged by
    the load's own code (ico_xb_unit_verdict, ico_xb_local_find) after the
@@ -98,8 +93,9 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
     unsigned long long cnt[6] = {0, 0, 0, 0, 0, 0};
     static const char *const vname[6] = {"same", "unique", "told", "missing", "changed", "ask"};
     char *taken, *tcls = NULL;
+    const char **tname = NULL;
     uint64_t *tk = NULL;
-    size_t tn = 0, i, ntk = 0, ctk = 0;
+    size_t tn = 0, i, ntk = 0, ctk = 0, n_pop;
     long nl;
 
     why[0] = '\0';
@@ -153,14 +149,22 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
         for (line = taken; *line != '\0'; line = next) {
             unsigned long long a = 0;
             char c = 0;
+            char *nm;
 
             next = strchr(line, '\n');
-            next = next != NULL ? next + 1 : line + strlen(line);
-            if (sscanf(line, "%llx %c", &a, &c) == 2) {
+            if (next != NULL) {
+                *next++ = '\0';
+            } else {
+                next = line + strlen(line);
+            }
+            /* "<offset> <class> <game> <name>": the name is the last word */
+            nm = strrchr(line, ' ');
+            if (sscanf(line, "%llx %c", &a, &c) == 2 && nm != NULL && nm[1] != '\0') {
                 if (ntk == ctk) {
                     const size_t cap = ctk ? ctk * 2 : 1024;
                     uint64_t *q = (uint64_t *)realloc(tk, cap * sizeof *tk);
                     char *qc = (char *)realloc(tcls, cap);
+                    const char **qn = (const char **)realloc((void *)tname, cap * sizeof *tname);
 
                     if (q != NULL) {
                         tk = q;
@@ -168,11 +172,15 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
                     if (qc != NULL) {
                         tcls = qc;
                     }
-                    if (q == NULL || qc == NULL) {
+                    if (qn != NULL) {
+                        tname = qn;
+                    }
+                    if (q == NULL || qc == NULL || qn == NULL) {
                         fprintf(out, "legacy refused-table no memory for taken.z\n");
                         free(taken);
                         free(tk);
                         free(tcls);
+                        free((void *)tname);
                         ico_symtab_free(old);
                         ico_legacy_free(lt);
                         return 2;
@@ -180,6 +188,7 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
                     ctk = cap;
                 }
                 tk[ntk] = a;
+                tname[ntk] = nm + 1;
                 tcls[ntk++] = c;
             }
         }
@@ -189,16 +198,23 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
                 free(taken);
                 free(tk);
                 free(tcls);
+                free((void *)tname);
                 ico_symtab_free(old);
                 ico_legacy_free(lt);
                 return 1;
             }
         }
     }
-    for (i = 0; i < old->n_unit; i++) {
-        const IcoSymUnit *u = &old->unit[i];
-        const char *nm = ico_symtab_name(old, u->name);
-        const uint64_t off = u->start - LEGACY_OLD_LO;
+    /* the population: taken.z's rows when the table has it (an earlier
+       release's names a function its namesakes file does not hold: held
+       once in that release, number 0), else every unit of a repeated name */
+    n_pop = taken != NULL ? ntk : old->n_unit;
+    for (i = 0; i < n_pop; i++) {
+        const IcoSymUnit *u = NULL;
+        const char *nm;
+        uint64_t off, name_hash;
+        uint32_t ordinal;
+        int unique;
         const IcoSymUnit *w = NULL;
         const uint64_t *row = NULL;
         IcoXbUnitIn in;
@@ -207,14 +223,41 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
         int vd;
 
         if (taken != NULL) {
-            const uint64_t *hit = (const uint64_t *)bsearch(&off, tk, ntk, sizeof *tk, u64_cmp);
+            size_t lo = 0, hi = old->n_unit;
 
-            if (hit == NULL) {
+            off = tk[i];
+            cls = tcls[i];
+            while (lo < hi) {
+                const size_t mid = lo + (hi - lo) / 2;
+
+                if (old->unit[mid].start < LEGACY_OLD_LO + off) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            if (lo < old->n_unit && old->unit[lo].start == LEGACY_OLD_LO + off) {
+                u = &old->unit[lo];
+            } else if (!lt->namesakes_only) {
+                cls = '?'; /* a row the release's whole symbol file has no function at */
+            }
+        } else {
+            u = &old->unit[i];
+            off = u->start - LEGACY_OLD_LO;
+            if (u->unique) {
                 continue;
             }
-            cls = tcls[hit - tk];
-        } else if (u->unique) {
-            continue;
+        }
+        if (u != NULL) {
+            nm = ico_symtab_name(old, u->name);
+            name_hash = u->name_hash;
+            ordinal = u->ordinal;
+            unique = u->unique;
+        } else {
+            nm = tname[i];
+            name_hash = ico_symtab_name_hash(nm);
+            ordinal = 0;
+            unique = 1;
         }
         while (a < b) {
             const size_t mid = a + (b - a) / 2;
@@ -229,24 +272,24 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
             row = &lt->hash[3 * a];
         }
         memset(&in, 0, sizeof in);
-        in.name_hash = u->name_hash;
+        in.name_hash = name_hash;
         in.name = nm;
-        in.ordinal = u->ordinal;
-        in.old_start = u->start;
+        in.ordinal = ordinal;
+        in.old_start = LEGACY_OLD_LO + off;
         /* a state of the release holds the function's hash under the
            current rules (the table's third column; a record of earlier
            rules is compared through it, IcoXbNow.xlate, to the same end) */
         in.hash = row != NULL ? row[2] : 0;
         in.rules = ICO_CODE_HASH_RULES;
         in.start = 1;
-        in.unique = u->unique;
+        in.unique = unique;
         in.xlated = 0;
         vd = ico_xb_unit_verdict(&now, tab, &in, &w);
-        if (row == NULL && vd == ICO_XB_UNIT_SAME) {
+        if ((row == NULL || cls == '?') && vd == ICO_XB_UNIT_SAME) {
             vd = ICO_XB_UNIT_CHANGED; /* no row: never the release's own code */
         }
         cnt[vd]++;
-        unit_key(key, sizeof key, old, tab, u, nm);
+        unit_key(key, sizeof key, old, tab, name_hash, ordinal, nm);
         fprintf(out, "start %s %s %c %016llx\n", vname[vd], key, cls,
                 w != NULL
                     ? (unsigned long long)ico_symtab_unit_hash_rules(tab, w, ICO_CODE_HASH_RULES)
@@ -258,6 +301,7 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
     free(taken);
     free(tk);
     free(tcls);
+    free((void *)tname);
     res->starts = cnt[0] + cnt[1] + cnt[2] + cnt[3] + cnt[4] + cnt[5];
     res->same = cnt[0];
     res->unique = cnt[1];

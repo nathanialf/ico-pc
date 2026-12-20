@@ -53,6 +53,7 @@ window paces and presents is [DISPLAY.md](DISPLAY.md).
 | `port/rhi/gl/gl_loader.h`, `gl_loader.c` | the OpenGL entry points, fetched through `SDL_GL_GetProcAddress` |
 | `port/rhi/gl/gl_device.c` | the context, the version and extension checks, the debug output, limits, frames, timestamps, the stats entry points |
 | `port/rhi/gl/gl_compile.c` | the shader compiles: the compile thread with a context of the device's share group, the window's pump between the waits, the limit and the abandoned compile, the parallel-compile poll |
+| `port/rhi/gl/gl_current.h`, `gl_current.c` | how a compile thread's context goes current: without a surface only for an EGL context that allows it, apart from GL and SDL for its test |
 | `port/rhi/gl/gl_start_screen.c` | the progress screen while the start-up shaders compile: scissored clears of the window's framebuffer, no shader, its block letters |
 | `port/rhi/gl/gl_sync_wait.h`, `gl_sync_wait.c` | the fence wait held to a limit in slices, apart from GL for its test |
 | `port/rhi/gl/gl_resource.c` | buffers, textures, samplers, separable programs, bind group layouts and bind groups, deferred deletes, readback |

@@ -281,6 +281,14 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   `programs.glescache` written, the old file and its `.tmp` removed), the file as written two
   builds ago (the entries nothing used since dropped at the write), the start after it (this
   build's programs alone); four programs on OpenGL, six on OpenGL ES (the padded pairs).
+- `rhi_gl_current_test.c`: how an OpenGL compile thread's context goes current
+  (`port/rhi/gl/gl_current.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)) on a fake of SDL's
+  make-current that keeps SDL's one flag (set by an EGL context, never cleared) and whose GLX
+  driver counts a NULL window as the fault: a GLX context made after an OpenGL ES one goes
+  current on its window and is never asked without a surface, an EGL context with the
+  surfaceless form goes current without one, an EGL driver that says yes and releases the
+  context falls to the window, the EGL version and extension list are read as whole words
+  (`rhi_gl_current`).
 - `rhi_gl_cpu_clock_test.c`: the OpenGL compile limit's progress rule
   (`port/rhi/gl/gl_cpu_clock.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)) on made-up clocks: a compile on the
   CPU never given up on, a blocked one given up on at the limit, also while the process's other

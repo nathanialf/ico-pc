@@ -1462,25 +1462,40 @@ static void window_fallback_tried(const char *name)
 }
 
 /* One line a step: the renderer that did not start, why (its note for the
-   failed-start box, rhi_start_note.h) and the one tried next */
-static void window_fallback_said(const char *failedName, const char *failed, const char *next)
+   failed-start box, rhi_start_note.h) and the one tried next, or (back,
+   issue 243) the search's end and then the software device gone back to */
+static void window_fallback_said(const char *failedName, const char *failed, const char *next,
+                                 const char *back)
 {
     const char *why = rhi_start_note_reason(failedName);
     char spent[64];
 
-    fprintf(stderr, "window: Automatic: %s did not start (%s); trying %s next (so far %s)\n",
-            failed, why != NULL ? why : "the lines above say why", next,
-            ico_auto_walk_spent_text(&s_walk, spent, sizeof spent));
+    (void)ico_auto_walk_spent_text(&s_walk, spent, sizeof spent);
+    if (back == NULL) {
+        fprintf(stderr, "window: Automatic: %s did not start (%s); trying %s next (so far %s)\n",
+                failed, why != NULL ? why : "the lines above say why", next, spent);
+        return;
+    }
+    fprintf(stderr,
+            "window: Automatic: %s did not start (%s); no graphics API is left to try for a "
+            "graphics chip (so far %s)\n",
+            failed, why != NULL ? why : "the lines above say why", spent);
+    fprintf(stderr,
+            "window: Automatic: no graphics API found a graphics chip on this system; "
+            "going back to %s, drawn by the processor (the search: %s, at every start "
+            "until a graphics API finds a graphics chip)\n",
+            back, spent);
 }
 
 static bool window_fallback_take(const char *cand, const char *failedName, const char *failed,
                                  bool backendExplicit, StartupRetry retry, bool blendExplicit,
-                                 const char **backend)
+                                 const char **backend, bool back)
 {
     if (!window_have_backend(cand) || !rhi_create_backend(cand)) {
         return false;
     }
-    window_fallback_said(failedName, failed, rhi_backend_kind_name(rhi_backend()));
+    window_fallback_said(failedName, failed, rhi_backend_kind_name(rhi_backend()),
+                         back ? cand : NULL);
     fprintf(stderr, "ico_pc: no %s device; using %s\n", failed,
             rhi_backend_kind_name(rhi_backend()));
     *backend = cand;
@@ -1504,7 +1519,6 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
     }
     /* the try that did not start, from its window's making to here */
     ico_auto_walk_spent(&s_walk, SDL_GetTicksNS() - s_tryT0);
-    char spent[64];
     /* a compile thread the OpenGL start left inside the driver holds the
        desktop library, and SDL would give OpenGL ES that library's context
        (gl_switch_rule.h, the Apply switch's refusal): not tried then */
@@ -1521,23 +1535,16 @@ static bool window_fallback_backend(bool backendExplicit, StartupRetry retry, bo
         if (cand == NULL) {
             break;
         }
-        if (s_walk.final && strcmp(cand, s_walk.passed) == 0) {
-            /* issue 243: every API drew with the processor (or did not
-               start): the first one passed over, its software device taken */
-            fprintf(stderr,
-                    "window: Automatic: no graphics API found a graphics chip on this system; "
-                    "going back to %s, drawn by the processor (the search: %s, at every start "
-                    "until a graphics API finds a graphics chip)\n",
-                    cand, ico_auto_walk_spent_text(&s_walk, spent, sizeof spent));
-        }
+        const bool back = s_walk.final && strcmp(cand, s_walk.passed) == 0;
         if (window_fallback_take(cand, failedName, failed, backendExplicit, retry, blendExplicit,
-                                 backend)) {
+                                 backend, back)) {
             return true;
         }
         cand = ico_auto_walk_next(&s_walk, &f, NULL, 0, &said);
     }
     /* nothing left: the start ends with the box, which lists each
        renderer's reason in the order tried */
+    char spent[64];
     fprintf(stderr,
             "window: Automatic: %s did not start (%s); nothing is left to try on this system "
             "(%s)\n",

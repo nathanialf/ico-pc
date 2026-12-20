@@ -242,6 +242,32 @@ A second summary line follows `movie_proc`'s in the window build, where the movi
     <n> left out (the one before still being drawn); <s> of movie played in <s> (<n> % of its
     speed)
 
+### The first field
+
+A device makes the code of a shader in a state at the first draw through it, whatever the
+pipeline said when it was made. On Mesa's llvmpipe with its shader cache empty (a first start, a
+new driver) that took 5.7 to 8.1 s for a film's first field, on OpenGL, OpenGL ES and Vulkan
+alike, and the field is waited for inside the first vsync's step with the sound already running:
+the film opened with a still picture and its sound in pieces. So the films' pass, the field pass
+(the discs' films are interlaced), is drawn once for a device before a movie's clock starts: a
+movie's first `rd_video_clear`, which `movie_init` calls before the stream is opened, draws it
+with black pictures of the display area's size into a target of the output's format that is never
+shown, and waits for the device (`port/render/rd_video.c` (`warmVideo`)). The frame pass (a
+progressive picture, the field pass's fallback) is left to its first picture: drawing it too took
+as long again for no film. One line says the time, and the `fmv: times` line's "the first" says
+what was left:
+
+    rd: video: the films' field pass drawn once before the first movie's clock starts (black
+    pictures of 720x480 into a 960x720 target of the output's format, not shown): the device made
+    what its first draw needs in <ms> ms, which the first field of a movie waited for before
+    (with its sound running on)
+
+On llvmpipe with an empty cache the pass took 8.0 s (OpenGL), 8.1 s (OpenGL ES) and 4.9 s
+(Vulkan) there and the first field 31.8, 32.4 and 33.4 ms; the film's 137.3 s played in 138.0 to
+138.6 s (145.6 to 146.9 s before). The time itself is not saved, it is moved to where nothing
+plays yet; a start with the driver's cache filled spends 54 to 177 ms there. Test: `rd_video`
+(first use).
+
 ## The picture on screen
 
 The PS2 player bypassed the game's display: it set its own display environment (720 wide, all 576

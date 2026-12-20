@@ -72,13 +72,20 @@ the compilers given can make and checks the verdicts (docs/port/TESTING.md).
 reading of the probe's own file.
 `xbuild` runs port/platform/test/state_carry_xbuild_test.c's two builds (a
 state of each loaded by the other through the product's save and load).
-`legacy` judges the newest release's Android states against a library with
-the load's own code (port/platform/state_legacy_judge.h, the probe's legacy
-mode): its table read from the APK's assets as the phone reads it, every
-start its taken.z lists and every held window inside a compiler-private
-object judged by state_xbuild.c's own verdicts; exit 1 on a table the load
-cannot read or a refusal not proven (not_held.txt) or recorded
-(code_changes.txt).
+`legacy` judges every Android release's states the APK has a table for
+against a library with the load's own code (port/platform/state_legacy_judge.h,
+the probe's legacy mode): each table read from the APK's assets as the phone
+reads it, every start its taken.z lists and every held window inside a
+compiler-private object judged by state_xbuild.c's own verdicts, with a line
+per release of how many are the same, translated (a name held once in both),
+told apart from their namesakes and refused.  Exit 1 on a release table the
+load cannot read; for the newest release, on a refusal not proven
+(not_held.txt) or recorded (code_changes.txt); for an earlier release, on a
+refused start its game data holds by construction (every state of it holds
+it) not recorded.  An earlier release's other refusals (a start its other
+data or its code held: a state that held it) and a release candidate's are
+listed: until version 1.0 a state of another version may take its
+checkpoint, the last release's are the ones promised.
 """
 import argparse
 import bisect
@@ -963,6 +970,22 @@ def legacy_tables(a, workdir):
     return out
 
 
+def legacy_index(root):
+    """the android-arm64 tables the index names: [(kind, name, commit)], the newest release first,
+    then the others newest first"""
+    rows = []
+    for line in open(os.path.join(root, "index.txt")):
+        t = line.split()
+        if len(t) == 4 and not line.startswith("#") and t[0] == "android-arm64":
+            rows.append((t[1], t[2], t[3]))
+
+    def ver(name):
+        return tuple(int(x) for x in re.findall(r"\d+", name.split("-android")[0]))
+    rows.sort(key=lambda r: (ver(r[1]), r[0] == "release"), reverse=True)
+    newest = legacy_newest(root)[0]
+    return sorted(rows, key=lambda r: r[1] != newest)
+
+
 def legacy_newest(root):
     """the newest android-arm64 release table the index names: (name, commit)"""
     best = None
@@ -996,7 +1019,8 @@ def legacy_records(records, name):
     return held, changed, windows
 
 
-def run_legacy_probe(probe, prog, workdir, tables, commit):
+def legacy_files(prog, workdir):
+    """the library as the probe reads it (written once for every table's run)"""
     os.makedirs(workdir, exist_ok=True)
     img = os.path.join(workdir, "image.bin")
     with open(img, "wb") as f:
@@ -1007,6 +1031,11 @@ def run_legacy_probe(probe, prog, workdir, tables, commit):
     text = os.path.join(workdir, "syms.txt")
     with open(text, "wb") as f:
         f.write(prog["symtext"])
+    return img, rel, text
+
+
+def run_legacy_probe(probe, prog, workdir, tables, commit, files=None):
+    img, rel, text = files or legacy_files(prog, workdir)
     im = prog["im"]
     desc = os.path.join(workdir, "legacy.txt")
     with open(desc, "w") as f:
@@ -1030,26 +1059,113 @@ def run_legacy_probe(probe, prog, workdir, tables, commit):
     return r.returncode, out
 
 
+LEGACY_WHERE = {"g": "its game data holds it by construction", "d": "its other data held it",
+                "c": "its code took its address"}
+LEGACY_WHY = {"missing": "no function of that name and number here",
+              "changed": "it changed and its name does not say which it is",
+              "ask": "the release's functions were not given"}
+
+
+def legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, newest):
+    """one table's judgement (legacy's): its lines printed; the number of failures.  The newest
+    release's states are the promised ones: every refusal fails unless not_held.txt proves it or
+    code_changes.txt records it, as a table the load cannot read does.  An earlier release's
+    (until version 1.0 a state of another version may take its checkpoint): a table the load
+    cannot read fails, and so does a refused start its game data holds by construction (every state
+    of that release holds it) unless code_changes.txt records it ('changed <table> <key> <hash>');
+    a refused start its other data or code held is listed (a state that held it takes its
+    checkpoint).  A release candidate's table: listed alone."""
+    rc, out = run_legacy_probe(probe, prog, workdir, tables, commit, files)
+    held, changed, windows = legacy_records(a.records, name)
+    pre = "state_carry_check: legacy"
+    role = "the last release, its states promised" if newest else \
+        "an earlier release" if kind == "release" else "a release candidate's, listed"
+    print("%s: %s's states (%s) against %s" % (pre, name, role, a.binary))
+    if rc == 1:
+        why = "; ".join(line[21:] for line in out.splitlines() if line.startswith("legacy refused-table "))
+        if kind != "release":
+            print("%s: %s: listed: the load cannot read the table (%s): a state of it whose verdict "
+                  "needs it takes its checkpoint" % (pre, name, why))
+            return 0
+        print("%s: FAIL the load cannot read the table %s: %s" % (pre, name, why))
+        print("%s: FAIL a state of %s whose verdict needs the table (a changed function of a repeated "
+              "name it holds by its start, ICO_XB_NAMESAKE_RULE) takes its checkpoint here" % (pre, name))
+        return 1
+    bad, listed = [], 0
+    starts = locals_line = None
+    for line in out.splitlines():
+        t = line.split()
+        if not t:
+            continue
+        if t[0] == "start" and len(t) == 5:
+            v, key, cls, h = t[1], t[2], t[3], int(t[4], 16)
+            where = LEGACY_WHERE.get(cls, "not in taken.z")
+            if v == "same":
+                continue
+            if v in ("unique", "told"):
+                print("%s:   start of a changed function (%s): the load translates it (%s): %s" % (
+                    pre, where, "its name held once in both" if v == "unique" else
+                    "told apart from its namesakes", key))
+            elif newest and key in held:
+                print("%s:   start of a changed function (%s): refused, no state holds it (not_held.txt): %s" % (
+                    pre, where, key))
+            elif key in changed and changed[key] == h:
+                print("%s:   start of a changed function (%s): refused, recorded in code_changes.txt: %s" % (
+                    pre, where, key))
+            elif newest or (kind == "release" and cls == "g"):
+                bad.append(key)
+                print("%s: FAIL the load refuses a state%s holding the start of %s (%s): %s" % (
+                    pre, "" if newest else " of %s (every one)" % name, key, where, LEGACY_WHY[v]))
+            else:
+                listed += 1
+                print("%s:   listed: the load refuses a state of %s that held the start of %s (%s): %s" % (
+                    pre, name, key, where, LEGACY_WHY[v]))
+        elif t[0] == "local" and len(t) == 6 and t[1] == "refused":
+            x = int(t[2], 16)
+            if x in windows:
+                print("%s:   read-only window 0x%x in %s (number %d): refused, recorded in code_changes.txt" % (
+                    pre, x, t[3], int(t[4]) + 1))
+            elif newest or kind == "release":
+                bad.append("%x" % x)
+                print("%s: FAIL the load refuses a state holding the read-only window 0x%x in %s (number %d): %s" % (
+                    pre, x, t[3], int(t[4]) + 1, t[5].replace("-", " ")))
+            else:
+                listed += 1
+                print("%s:   listed: the load refuses a state of %s holding the read-only window 0x%x in %s "
+                      "(number %d)" % (pre, name, x, t[3], int(t[4]) + 1))
+        elif t[0] == "starts":
+            starts = line
+        elif t[0] == "locals":
+            locals_line = line
+    if starts is None or locals_line is None:
+        raise Fail("the probe's answer lacks its counts:\n" + out)
+    print("%s: %s: functions whose start its states can hold, by the load: %s" % (pre, name, starts[7:]))
+    print("%s: %s: read-only windows its states hold by construction, by the load's object rule: %s" % (
+        pre, name, locals_line[7:]))
+    print("%s: %s: %d refusals neither proven nor recorded%s%s" % (
+        pre, name, len(bad), "" if not bad else " (FAIL)",
+        "" if newest else ", %d listed (a state that held one takes its checkpoint)" % listed))
+    return len(bad)
+
+
 def legacy(a):
     """the load's own code (state_legacy.c, state_xbuild.c ico_xb_unit_verdict and
     ico_xb_local_find, built with the host compiler) over the tables as the package ships them and
-    this build's library: every function whose start a state of the last release can hold, and every
-    read-only window its states hold by construction inside a compiler-private object, judged as the
-    phone's load judges it.  A refusal not proven by not_held.txt or recorded in code_changes.txt
-    fails (status 1): the package gate's Python rules must never pass what the load refuses."""
+    this build's library: for every table (or --name's alone), every function whose start a state
+    of that release can hold, and every read-only window its states hold by construction inside a
+    compiler-private object, judged as the phone's load judges it (legacy_one says which refusals
+    fail: status 1).  The package gate's Python rules must never pass what the load refuses."""
     workdir = os.path.abspath(a.workdir)
     os.makedirs(workdir, exist_ok=True)
     tables = legacy_tables(a, workdir)
-    name, commit = (a.name, None) if a.name else legacy_newest(tables)
-    if name is None:
+    newest = legacy_newest(tables)[0]
+    if newest is None:
         raise Fail("%s/index.txt names no android-arm64 release table" % tables)
-    if commit is None:
-        for line in open(os.path.join(tables, "index.txt")):
-            t = line.split()
-            if len(t) == 4 and t[2] == name:
-                commit = t[3]
-    if commit is None:
-        raise Fail("%s/index.txt names no table %s" % (tables, name))
+    rows = legacy_index(tables)
+    if a.name:
+        rows = [r for r in rows if r[1] == a.name]
+        if not rows:
+            raise Fail("%s/index.txt names no table %s" % (tables, a.name))
     syms = SymFile(a.syms)
     prog = load_program(a.binary, syms)
     prog["symtext"] = syms.text
@@ -1062,67 +1178,17 @@ def legacy(a):
     _, _, slots = collect_words(prog)
     prog["slots"] = slots
     probe = a.probe or build_probe(a.cc, workdir)
-    rc, out = run_legacy_probe(probe, prog, workdir, tables, commit)
-    held, changed, windows = legacy_records(a.records, name)
-    pre = "state_carry_check: legacy"
-    print("%s: %s's states against %s (the tables from %s; the load's own code: %s)" % (
-        pre, name, a.binary, a.apk or tables, probe))
-    bad = []
-    if rc == 1:
-        for line in out.splitlines():
-            if line.startswith("legacy refused-table "):
-                print("%s: FAIL the load cannot read the table %s: %s" % (pre, name, line[21:]))
-        print("%s: FAIL a state of %s whose verdict needs the table (a changed function of a repeated "
-              "name it holds by its start, ICO_XB_NAMESAKE_RULE) takes its checkpoint here" % (pre, name))
-        return 1
-    starts = locals_line = None
-    for line in out.splitlines():
-        t = line.split()
-        if not t:
-            continue
-        if t[0] == "start" and len(t) == 5:
-            v, key, cls, h = t[1], t[2], t[3], int(t[4], 16)
-            where = {"g": "its game data holds it by construction", "d": "its other data held it",
-                     "c": "its code took its address"}.get(cls, "not in taken.z")
-            if v == "same":
-                continue
-            if v in ("unique", "told"):
-                print("%s:   start of a changed function (%s): the load translates it (%s): %s" % (
-                    pre, where, "its name held once in both" if v == "unique" else
-                    "told apart from its namesakes", key))
-            elif key in held:
-                print("%s:   start of a changed function (%s): refused, no state holds it (not_held.txt): %s" % (
-                    pre, where, key))
-            elif key in changed and changed[key] == h:
-                print("%s:   start of a changed function (%s): refused, recorded in code_changes.txt: %s" % (
-                    pre, where, key))
-            else:
-                bad.append(key)
-                print("%s: FAIL the load refuses a state holding the start of %s (%s): %s" % (
-                    pre, key, where, {"missing": "no function of that name and number here",
-                                      "changed": "it changed and its name does not say which it is",
-                                      "ask": "the release's functions were not given"}[v]))
-        elif t[0] == "local" and len(t) == 6 and t[1] == "refused":
-            x = int(t[2], 16)
-            if x in windows:
-                print("%s:   read-only window 0x%x in %s (number %d): refused, recorded in code_changes.txt" % (
-                    pre, x, t[3], int(t[4]) + 1))
-            else:
-                bad.append("%x" % x)
-                print("%s: FAIL the load refuses a state holding the read-only window 0x%x in %s (number %d): %s" % (
-                    pre, x, t[3], int(t[4]) + 1, t[5].replace("-", " ")))
-        elif t[0] == "starts":
-            starts = line
-        elif t[0] == "locals":
-            locals_line = line
-    if starts is None or locals_line is None:
-        raise Fail("the probe's answer lacks its counts:\n" + out)
-    print("%s: %s: functions whose start its states can hold, by the load: %s" % (pre, name, starts[7:]))
-    print("%s: %s: read-only windows its states hold by construction, by the load's object rule: %s" % (
-        pre, name, locals_line[7:]))
-    print("%s: %s: %d refusals neither proven nor recorded%s" % (pre, name, len(bad), "" if not bad else
-                                                                  " (FAIL)"))
-    return 1 if bad else 0
+    files = legacy_files(prog, workdir)
+    print("state_carry_check: legacy: %d tables (the tables from %s; the load's own code: %s)" % (
+        len(rows), a.apk or tables, probe))
+    failed = []
+    for kind, name, commit in rows:
+        if legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, name == newest):
+            failed.append(name)
+    print("state_carry_check: legacy: %d tables judged, %s" % (
+        len(rows), "every refusal proven, recorded or listed" if not failed else
+        "FAIL in %s" % ", ".join(failed)))
+    return 1 if failed else 0
 
 
 def preview(buf, w):

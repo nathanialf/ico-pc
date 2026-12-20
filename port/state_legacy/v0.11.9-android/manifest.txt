@@ -10,3 +10,5 @@ hash_verify_rules 2
 hashes 14237
 file carry.z 14415 b3c475fa21dd5c75d82795e2c0dce5915cbcdd078768051b3ebbb0d78e21c491
 file hashes.z 156745 e0abe9b4c336d39a6cf004e06dee4a0da70c08b0d4d50b4add9c8e9c10361b4d
+file namesakes.gzip 3644 ed59edafb903af0edf11008d276d4b43aec105ec0de869473e92ac1ffcbad991
+file taken.z 27022 b411db15b138f5f9a6ceb76c3155fef4c0e42cc4ddbed4718eb2303243dc4a50

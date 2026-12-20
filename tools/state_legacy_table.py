@@ -37,7 +37,8 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       own words, its hashes are of rules 2) writes the symbol file, the code hashes and the
       manifest alone ("record 3", "hash_verify_rules 2"), and carry.z; with --hashes-only no symbol file (the
       loader reads the code hashes alone; the gate reads the newest release table's symbol file,
-      so only that one keeps it, which check enforces).  With the symbol file, when it has pool
+      so only that one keeps it, which check enforces) but its namesakes file (namesakes.gzip:
+      the lines of it the load's namesake rule reads, namesakes_text).  With the symbol file, when it has pool
       lines, also ro.z: every named .rodata symbol's and every merged constant pool piece's
       address, size and contents hash (the gate's read-only check; the tables before v0.12.2
       have none).
@@ -66,11 +67,21 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       This build's "held <key>" lines (held_keys): the data its states hold by construction,
       which the next release's gate judges them by.
 
-  state_legacy_table.py taken --name TABLE --so LIB --syms SYMS.gz --map MAP [--root DIR]
+  state_legacy_table.py namesakes --name TABLE --apk APK [--root DIR]
+      Adds namesakes.gzip to an existing earlier release's record 3 table from its released APK
+      (its SHA-256 the manifest's): its symbol file's section lines, its ico_diag_init and every
+      symbol at an address where a symbol of a repeated name lies, which the load's namesake rule
+      reads as it reads the whole file (proven when written: namesake_units).
+
+  state_legacy_table.py taken --name TABLE (--so LIB --syms SYMS.gz --map MAP | --apk APK) [--root DIR]
       Adds taken.z to an existing table from its release's staged library (the functions whose
       address the release's code or data takes, by class: g its game data by construction, d
       other data, c the code; build --map writes it for a new table): the gate's function
-      pointers (gate_starts), checked to be that release's by its symbol file.
+      pointers (gate_starts), checked to be that release's by its symbol file.  With --apk (an
+      earlier release's table, its SHA-256 the manifest's) from the released APK's own library
+      and symbol file, without the link map: the same rows (v0.12.6's equal its map-built ones)
+      with "-" for the game column, which the package's check of every table
+      (tools/state_carry_check.py legacy) reads as the functions its states can hold.
 
   state_legacy_table.py jumps --name TABLE --so LIB --syms SYMS.gz --map MAP [--root DIR]
       Adds jumps.z to an existing table with locals.z from its release's staged library: its
@@ -215,6 +226,85 @@ def read_syms(d):
     if os.path.isfile(more):
         b += open(more, "rb").read()
     return b
+
+
+NAMESAKES = "namesakes.gzip"  # port/platform/state_legacy.h ICO_LEGACY_NAMESAKES
+NM_TYPES = "TtWwDdBbRrVvSsGg"  # port/platform/state_syms.c nm_type
+
+
+def nm_items(syms_text):
+    """port/platform/state_syms.c parse_line on a symbol file's column-0 nm lines: per line, None
+    or ("section", None, None) for a section line, or ("sym", address, name) for a symbol
+    (a five-token line's name is "<its fifth>:<its fourth>", as item_add joins them); address 0
+    is dropped, as item_add drops it"""
+    out = []
+    for line in syms_text.splitlines():
+        t = line.split()
+        if not t or line[0] in " \t":
+            out.append(None)
+        elif len(t) == 5 and t[0] == "section":
+            out.append(("section", None, None))
+        elif len(t) in (4, 5) and t[0] in ("pool", "was"):
+            out.append(None)
+        elif len(t) == 3 and len(t[1]) == 1 and t[1] in NM_TYPES and re.fullmatch(r"[0-9a-fA-F]+", t[0]):
+            out.append(("sym", int(t[0], 16), t[2]) if int(t[0], 16) else None)
+        elif len(t) == 4 and len(t[2]) == 1 and t[2] in NM_TYPES and re.fullmatch(r"[0-9a-fA-F]+", t[0]):
+            out.append(("sym", int(t[0], 16), t[3]) if int(t[0], 16) else None)
+        elif len(t) == 5 and len(t[2]) == 1 and t[2] in NM_TYPES and re.fullmatch(r"[0-9a-fA-F]+", t[0]):
+            out.append(("sym", int(t[0], 16), "%s:%s" % (t[4], t[3])) if int(t[0], 16) else None)
+        else:
+            out.append(None)
+    return out
+
+
+def namesake_units(syms_text):
+    """the functions of every name the code holds more than once, as port/platform/state_syms.c
+    build_units names them (the code symbols inside the executable sections' span, the file's
+    first at one address naming the unit): {name: [start, ...] in address order}, the order being
+    the ordinal the namesake rule reads"""
+    lines = syms_text.splitlines()
+    lo, hi = code_range([l for l in lines if l.split()[:1] == ["section"]])
+    first = {}
+    for seq, it in enumerate(nm_items(syms_text)):
+        if it is not None and it[0] == "sym" and lo <= it[1] < hi and it[1] not in first:
+            first[it[1]] = it[2]
+    by = {}
+    for a in sorted(first):
+        by.setdefault(first[a], []).append(a)
+    return {n: v for n, v in by.items() if len(v) > 1}
+
+
+def namesakes_text(syms_text):
+    """an earlier release table's namesakes.gzip text (port/platform/state_legacy.h): the symbol
+    file's section lines, its ico_diag_init (the anchor) and every symbol at an address where a
+    symbol of a name the file holds more than once lies, in the file's order.  Placed as the whole
+    file is (ico_legacy_symtab), it gives every repeated name's functions with the same starts,
+    ordinals and count (namesake_units of both are equal: checked here, else exit)"""
+    lines = syms_text.splitlines()
+    items = nm_items(syms_text)
+    count = {}
+    for it in items:
+        if it is not None and it[0] == "sym":
+            count[it[2]] = count.get(it[2], 0) + 1
+    keep_at = {it[1] for it in items if it is not None and it[0] == "sym" and
+               (count[it[2]] > 1 or it[2] == "ico_diag_init")}
+    out = [l for l, it in zip(lines, items)
+           if it is not None and (it[0] == "section" or it[1] in keep_at)]
+    text = "".join(l + "\n" for l in out)
+    if b" T ico_diag_init\n" not in text.encode():
+        sys.exit("state_legacy_table: the symbol file names no ico_diag_init")
+    if namesake_units(text) != namesake_units(syms_text):
+        sys.exit("state_legacy_table: the namesakes file would place a repeated name's functions "
+                 "otherwise than the symbol file")
+    return text
+
+
+def namesakes_gzip(syms_text):
+    """namesakes_text, gzip with no name or time (the same bytes for the same file)"""
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=9, mtime=0, filename="") as g:
+        g.write(namesakes_text(syms_text).encode())
+    return buf.getvalue()
 
 
 def unit_starts(syms_text, lo, hi):
@@ -419,7 +509,10 @@ def build(a):
             print("state_legacy_table: %s: %d read-only windows its states hold by construction (%d texts), "
                   "%d made where no state can hold them (dead_at_make)" %
                   (a.name, len(rows), sum(1 for r in rows if r[0] == 1), dead))
-        if not a.hashes_only:
+        if a.hashes_only:
+            # the part of its symbol file the load's namesake rule reads
+            files[NAMESAKES] = namesakes_gzip(gzip.decompress(syms).decode())
+        else:
             files["syms.gzip"] = syms[:CAP]
             if len(syms) > CAP:
                 files["syms.gzip.1"] = syms[CAP:]
@@ -487,6 +580,11 @@ def build(a):
           (out, len(runs), lstarts, len(blob), len(files), sum(len(b) for b in files.values())))
 
 
+def newest_kept(want):
+    """check's file list is the newest release table's (the one keeping its symbol file)"""
+    return "syms.gzip" in want
+
+
 def check(a):
     root = a.root
     bad = []
@@ -524,6 +622,12 @@ def check(a):
             if "syms.gzip" in m["files"] and \
                     b" T ico_diag_init\n" not in gzip.decompress(read_syms(p)):
                 bad.append("%s: the symbol file names no ico_diag_init" % d)
+            if NAMESAKES in m["files"]:
+                nt = gzip.decompress(open(os.path.join(p, NAMESAKES), "rb").read()).decode()
+                if b" T ico_diag_init\n" not in nt.encode():
+                    bad.append("%s: its %s names no ico_diag_init" % (d, NAMESAKES))
+                elif any(it is None for it in nm_items(nt)):
+                    bad.append("%s: its %s holds lines other than sections and symbols" % (d, NAMESAKES))
             hz = inflate(open(os.path.join(p, "hashes.z"), "rb").read())
             if len(hz) != 20 * int(m["hashes"]) or not hz:
                 bad.append("%s: the code hashes do not hold what the manifest says" % d)
@@ -537,11 +641,19 @@ def check(a):
             if record == 3:
                 # the loader reads hashes.z alone; the newest release's also keeps its symbol
                 # file, which the package gate names the functions by
+                # file, which the package gate names the functions by; an earlier release's keeps
+                # the part of it the load's namesake rule reads (an rc's when its APK was at hand)
+                # and the functions whose start its states can hold, from its own library (taken
+                # --apk), which the package's check of every table judges
                 want = ["carry.z", "hashes.z", "syms.gzip"] if d == newest_release(root) else \
-                    ["carry.z", "hashes.z"]
-                if len(want) == 3 and "ro.z" in m["files"]:
+                    ["carry.z", "hashes.z", NAMESAKES, TAKEN] if m["kind"] == "release" or NAMESAKES in m["files"] \
+                    else ["carry.z", "hashes.z"]
+                if not newest_kept(want) and TAKEN in m["files"]:
+                    taken_unpack(open(os.path.join(p, TAKEN), "rb").read())
+                newest = newest_kept(want)
+                if newest and "ro.z" in m["files"]:
                     want.insert(2, "ro.z")  # its read-only contents (tables built from v0.12.2 on)
-                if len(want) >= 3 and "rohold.z" in m["files"]:
+                if newest and "rohold.z" in m["files"]:
                     want.insert(2, "rohold.z")  # its held read-only windows (build --map)
                     rohold_unpack(open(os.path.join(p, "rohold.z"), "rb").read())
                     if TAKEN in m["files"]:
@@ -563,9 +675,10 @@ def check(a):
                 strs = manifest_strings(open(os.path.join(p, "manifest.txt")).read())
                 if any(x[0] + x[1] > y[0] for x, y in zip(strs, strs[1:])):
                     bad.append("%s: its strings lines overlap" % d)
-                if sorted(f for f in m["files"] if f != "syms.gzip.1" or len(want) < 3) != sorted(want):
+                if sorted(f for f in m["files"] if f != "syms.gzip.1" or not newest) != sorted(want):
                     bad.append("%s: a record 3 table holds %s, not %s (the newest release's keeps its "
-                               "symbol file for the gate, the others drop it: build --hashes-only)" %
+                               "symbol file for the gate, the others keep its namesakes file in its place: "
+                               "build --hashes-only, or namesakes)" %
                                (d, ", ".join(want), sorted(m["files"])))
                 continue
             nruns, nbytes = map(int, m["texts"].split())
@@ -1019,13 +1132,14 @@ def taken_rows(so, syms_text, map_path, root):
     and ADD, a dynamic relocation): [(start, class, game, name)], class "g" when a relocation writes
     it into the game's data or bss (every state holds it, by construction), "d" when one writes it
     elsewhere, "c" when only the code makes it (the states that stored it hold it); game 1 for a
-    game function (the link map's ico2/ or ico/ object)"""
+    game function (the link map's ico2/ or ico/ object), "-" without the map (map_path None: the
+    rest does not use it)"""
     sec_lines = [l for l in syms_text.splitlines() if l.startswith("section ")]
     lo, hi = code_range(sec_lines)
     units = unit_starts(syms_text, lo, hi)
     loads = load_map(so)
-    game = game_functions(map_path, root)
-    port_positions(units, so, loads, game)
+    game = game_functions(map_path, root) if map_path is not None else None
+    port_positions(units, so, loads, game or {})
     taken = PORT_REACH["taken_starts"]
     holders = relative_holders(so)
     saved = saved_ranges(sec_lines)
@@ -1035,12 +1149,12 @@ def taken_rows(so, syms_text, map_path, root):
             continue
         held = holders.get(st, [])
         cls = "g" if any(lo_ <= x < hi_ for x in held for lo_, hi_ in saved) else "d" if held else "c"
-        out.append((st, cls, 1 if nm in game else 0, nm))
+        out.append((st, cls, "-" if game is None else 1 if nm in game else 0, nm))
     return out
 
 
 def taken_pack(rows):
-    return deflate("".join("%x %s %d %s\n" % r for r in rows).encode())
+    return deflate("".join("%x %s %s %s\n" % r for r in rows).encode())
 
 
 def taken_unpack(b):
@@ -1048,7 +1162,7 @@ def taken_unpack(b):
     for line in inflate(b).decode().splitlines():
         t = line.split()
         if len(t) == 4:
-            out.append((int(t[0], 16), t[1], int(t[2]), t[3]))
+            out.append((int(t[0], 16), t[1], None if t[2] == "-" else int(t[2]), t[3]))
     return out
 
 
@@ -2702,18 +2816,63 @@ def jumps(a):
     print("state_legacy_table: %s: %d jump tables (%s)" % (a.name, len(rows), JUMPS))
 
 
+def namesakes(a):
+    """adds namesakes.gzip to an existing earlier release's record 3 table from its released APK
+    (the APK's SHA-256 must be the manifest's): the part of its symbol file the load's namesake
+    rule reads (namesakes_text)"""
+    d = os.path.join(a.root, a.name)
+    m = manifest(d)
+    apk = open(a.apk, "rb").read()
+    if sha(apk) != m.get("apk_sha256"):
+        sys.exit("state_legacy_table: namesakes: %s is not the APK %s was built from (its SHA-256 differs)" %
+                 (a.apk, a.name))
+    if m.get("record") != "3" or "syms.gzip" in m["files"]:
+        sys.exit("state_legacy_table: namesakes: %s is not an earlier release's record 3 table" % a.name)
+    with zipfile.ZipFile(io.BytesIO(apk)) as z:
+        st = gzip.decompress(z.read("assets/libmain.syms.gz")).decode()
+    b = namesakes_gzip(st)
+    with open(os.path.join(d, NAMESAKES), "wb") as f:
+        f.write(b)
+    lines = [l for l in open(os.path.join(d, "manifest.txt")) if not l.startswith("file %s " % NAMESAKES)]
+    lines.append("file %s %d %s\n" % (NAMESAKES, len(b), sha(b)))
+    head = [l for l in lines if not l.startswith("file ")]
+    files = sorted(l for l in lines if l.startswith("file "))
+    with open(os.path.join(d, "manifest.txt"), "w") as f:
+        f.write("".join(head + files))
+    u = namesake_units(st)
+    print("state_legacy_table: %s: %s %d bytes: %d names held more than once, %d functions" %
+          (a.name, NAMESAKES, len(b), len(u), sum(len(v) for v in u.values())))
+
+
 def taken(a):
     """adds taken.z to an existing table from its release's own library (the package's staged
     dist/stage/android: the unstripped libmain.so, libmain.syms.gz and ico_pc.map), checked to be
     that release's by its symbol file (the table's own)"""
     d = os.path.join(a.root, a.name)
     m = manifest(d)
-    syms = gzip.decompress(open(a.syms, "rb").read())
-    if "syms.gzip" not in m["files"] or gzip.decompress(read_syms(d)) != syms:
-        sys.exit("state_legacy_table: taken: %s is not the library of %s (its symbol file differs from the "
-                 "table's)" % (a.syms, a.name))
-    so = open(a.so, "rb").read()
-    rows = taken_rows(so, syms.decode(), a.map, a.root_tree)
+    if a.apk is not None:
+        # an earlier release's table: from its released APK, without its link map
+        apk = open(a.apk, "rb").read()
+        if sha(apk) != m.get("apk_sha256"):
+            sys.exit("state_legacy_table: taken: %s is not the APK %s was built from (its SHA-256 differs)" %
+                     (a.apk, a.name))
+        with zipfile.ZipFile(io.BytesIO(apk)) as z:
+            so = z.read("lib/arm64-v8a/libmain.so")
+            syms = gzip.decompress(z.read("assets/libmain.syms.gz"))
+        st = syms.decode()
+        if not any(l.startswith("section ") for l in st.splitlines()) and \
+                os.path.isfile(os.path.join(d, "sections.txt")):
+            st += open(os.path.join(d, "sections.txt")).read()  # a format 2 table's (before v0.11.9)
+        rows = taken_rows(so, st, None, a.root_tree)
+    else:
+        if a.so is None or a.syms is None or a.map is None:
+            sys.exit("state_legacy_table: taken: give --apk, or --so, --syms and --map")
+        syms = gzip.decompress(open(a.syms, "rb").read())
+        if "syms.gzip" not in m["files"] or gzip.decompress(read_syms(d)) != syms:
+            sys.exit("state_legacy_table: taken: %s is not the library of %s (its symbol file differs from the "
+                     "table's)" % (a.syms, a.name))
+        so = open(a.so, "rb").read()
+        rows = taken_rows(so, syms.decode(), a.map, a.root_tree)
     b = taken_pack(rows)
     with open(os.path.join(d, TAKEN), "wb") as f:
         f.write(b)
@@ -2726,7 +2885,7 @@ def taken(a):
     print("state_legacy_table: %s: %d functions whose address its code or data takes (%d in its game data by "
           "construction, %d in other data, %d by the code alone; %d game functions)" %
           (a.name, len(rows), sum(r[1] == "g" for r in rows), sum(r[1] == "d" for r in rows),
-           sum(r[1] == "c" for r in rows), sum(r[2] for r in rows)))
+           sum(r[1] == "c" for r in rows), sum(r[2] == 1 for r in rows)))
 
 
 def main():
@@ -2777,9 +2936,10 @@ def main():
     h.add_argument("--new-tree", help="this build's source tree (default: --git, else this repository)")
     t = sub.add_parser("taken")
     t.add_argument("--name", required=True, help="the table (port/state_legacy/<name>)")
-    t.add_argument("--so", required=True, help="its release's unstripped libmain.so")
-    t.add_argument("--syms", required=True, help="its release's libmain.syms.gz")
-    t.add_argument("--map", required=True, help="its release's link map")
+    t.add_argument("--so", help="its release's unstripped libmain.so")
+    t.add_argument("--syms", help="its release's libmain.syms.gz")
+    t.add_argument("--map", help="its release's link map")
+    t.add_argument("--apk", help="an earlier release's APK instead (no link map: the game column is \"-\")")
     t.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     t.add_argument("--root-tree", default=ROOT, help="the source tree the map's game objects are named from")
     j = sub.add_parser("jumps")
@@ -2788,6 +2948,10 @@ def main():
     j.add_argument("--syms", required=True, help="its release's libmain.syms.gz")
     j.add_argument("--map", required=True, help="its release's link map")
     j.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
+    n = sub.add_parser("namesakes")
+    n.add_argument("--name", required=True, help="the table (port/state_legacy/<name>)")
+    n.add_argument("--apk", required=True, help="its release's APK (the manifest's apk_sha256)")
+    n.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     o = sub.add_parser("objcheck")
     o.add_argument("obj", nargs="+", help="object files built for Android (arm64) with the package's flags")
     o.add_argument("--positions", help="a package log holding the gate's 'the port functions judged' line")
@@ -2797,7 +2961,7 @@ def main():
     if not hasattr(a, "old_tree"):
         a.old_tree = None
     {"build": build, "check": check, "apkcheck": apkcheck, "gate": gate, "was": was, "held": held,
-     "taken": taken, "objcheck": objcheck, "jumps": jumps}[a.cmd](a)
+     "taken": taken, "objcheck": objcheck, "jumps": jumps, "namesakes": namesakes}[a.cmd](a)
 
 
 if __name__ == "__main__":

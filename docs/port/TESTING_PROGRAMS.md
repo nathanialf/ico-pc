@@ -217,7 +217,10 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   sixteenth, the limits to the nanosecond, the way back after 120 quick fields) with the
   `fmv: times` line's text (`fmv`).
 - `rd_video_test.c`: `rd_video.c` on [rd](ARCHITECTURE.md#terms)'s headless device, pictures in and
-  the present target read back (`rd_video`, `rd_video_mali`); its late case hands fields to a
+  the present target read back (`rd_video`, `rd_video_mali`); its first-use case holds a movie's
+  first clear to the field pass's two draws off screen (none counted as a movie's picture, the
+  clear's own picture its colour alone), the first field after it to no new texture and the next
+  clear to no draw ([FMV.md](FMV.md#the-first-field)); its late case hands fields to a
   render thread of the test's own (a job that is not waited for runs at the next drain): the field
   handed over is the waited field's picture byte for byte with the overlay's layers collected at
   the hand-over, the fields behind it are left out, and without a render thread the field waits.
@@ -1033,16 +1036,19 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   (`test_format`). The package's check of a release's states (`state_legacy_judge.c`, the probe's
   legacy mode) on a synthetic format 3 table read through an asset reader: its symbol file in two
   parts loads and the changed first of two `g_sel` is told apart, both changed is refused, a table
-  listing no symbol file or lacking its second part cannot be read (status 1), and a held window
-  inside a compiler-private object is found by its object, then refused once its bytes change
-  (`test_legacy_judge`) (`state_name`).
+  listing no symbol file or lacking its second part cannot be read (status 1), an earlier release's
+  table with its namesakes file in place of the symbol file tells the changed `g_sel` apart (and
+  refuses both changed) and judges a function its `taken.z` names that the file does not hold as
+  held once, and a held window inside a compiler-private object is found by its object, then
+  refused once its bytes change (`test_legacy_judge`) (`state_name`).
 - `state_legacy_test.c`: the committed legacy tables (`port/state_legacy`, the source tree's
   folder as its argument) read by the game's loader (`state_legacy.c`). Each table the index
   names is found by its platform and commit and loads. Its manifest's commit, code hash count and
   text run count match, its hashes are under the current rules and in address order, its runs lie
   inside its `.rodata` and end in a zero byte, a run found by its start gives its literal-start
   mark, the marked runs number the manifest's `lstarts`, its symbol file (a format 3 table's as
-  `ico_legacy_load` reads it, both parts) places at an Android image, and
+  `ico_legacy_load` reads it, both parts, or an earlier release's namesakes file, which holds
+  functions of a repeated name) places at an Android image, and
   every function the table cuts has its hashes. No table is found for another platform or for the
   reporter's commit of another layout. The reader acts as an APK (no asset name ends in `.gz`),
   so every table must load by the names an APK keeps. A missing index gives -1, a missing hashes
