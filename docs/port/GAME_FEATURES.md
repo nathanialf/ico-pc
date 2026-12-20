@@ -529,9 +529,14 @@ cleared at `InitIcoMisc`'s end, which `ExecIcoMisc` and Main already test; `syst
 WAITS` is drawn; a tool that had run before the switch holds the old area's objects, so once the
 area is up it goes back to the list (`menuState` 1) without another tick and opens afresh when
 chosen; one chosen during the load opens when the area is up. Debug Mode and LoadINFO run
-throughout. Log: `debug: <tool> waits: an area is loading (stage N, lock L, change C, freeing F,
-film M)`, `debug: <tool>: the area changed while it was open (stage N now); back to the menu's
-list`, `debug: <tool> opens: the area is up (stage N)`. The tools are also kept safe where there
+throughout. Log, each with Main's tick: `debug: <tool> waits: an area is loading (stage N, lock L,
+change C, freeing F, film M) at Main tick T`, `debug: <tool>: the area changed while it was open
+(stage N now); back to the menu's list at Main tick T`, `debug: <tool> opens: the area is up (stage
+N) at Main tick T`. T is the pass's number as its end counts it, the one the game journal's
+`stage: tick T ... entered` and the `stage_no A -> B` lines carry; a tool opens in `debug_Menu`,
+before the pass's stage work, so its line stands before the same pass's journal line with the same
+T (the remote's `pressed at Main tick N` counts during the pass: that pass ends as N + 1). The
+tools are also kept safe where there
 is no boy or object outside a load (the title, an area without the kind): SE TEST plays the sound without a
 place then (`debug: SE TEST: no boy, sound N played without a position`), Collision Test starts its
 ray at the origin (`debug: Collision Test: no boy, the ray starts at the origin`) and Way Test draws
@@ -540,7 +545,21 @@ object N of M; closed`), Chara Info lists at most its ten lines and shows a line
 Pad2 Control takes a line the list holds, Target Object also closes on a slot with no object, Motion
 Viewer sets a play speed only on an object (Circle on a kind the area lacks wrote at address 0) and
 lets go of an object the switch freed (`debug: Motion Viewer: the viewed object is gone (a stage
-switch); back to the object list`). On
+switch); back to the object list`). Its third level lists a motion's orient rows in a block of
+`ios_partition_sugipon`, one name pointer and kind a row: `makeMotionKindList` sizes it by the
+host's row (`ICO_MAX_SIZE(OriRow, 8)`), since the PS2's `n * 8` bytes held half the rows on a
+64-bit host and the rest ran over the next block header, where the game's next allocation from
+the partition stopped at the allocator's check 598 (every list of the European disc has two rows
+or more, the first motion's 65). That check now names the partition, the asker and the block in
+front of the overwritten header (`ios: MALLOC: partition "...": the free list's area at P has no
+free area header (written over), found for <file> line L asking N bytes`, then `PC port: the
+pointer is in no allocated block; the nearest below it (N bytes, allocated by <file> line L) ends
+0 bytes before it`: a block that ends 0 bytes before it was written past its end). When the gate
+closes the viewer across an area change it starts over at its next tick
+(`ico_debug_motion_viewer_area_changed`, `motionViewerForgetGone`): the new area's object can
+stand where the old one did, and the old list went with the partition's reset, so it is neither
+used nor freed (`debug: Motion Viewer: starts over on the new area (level N left; its orient list
+went with the old area's memory)`). On
 the title the countdown to the opening movie starts over while the menu is open (`op.c` `tick`,
 `debug_MenuIsUp`), as on the Options pages: a press under the menu landed after the movie had
 switched the stage.

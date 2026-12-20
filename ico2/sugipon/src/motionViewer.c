@@ -108,7 +108,13 @@ static inline int makeMotionKindList(MvMenuEnt *ent, int base) /* derived name *
     int i;
     int k;
 
-    list = iosMallocDebug(ios_partition_sugipon, n * 8, __FILE__, PAL_NTSCAUG6JUN26(93, 92));
+    /* PC port: a row is the PS2's 8 bytes or the host's record (a name
+       pointer and a kind: 16 bytes with 8-byte pointers).  With n * 8 the
+       rows written below ran past the block on a 64-bit host, over the
+       header of the free area behind it, and the next allocation from the
+       partition stopped the game (ios/memory.c's check 598) */
+    list = iosMallocDebug(ios_partition_sugipon, n * (int)ICO_MAX_SIZE(OriRow, 8), __FILE__,
+                          PAL_NTSCAUG6JUN26(93, 92));
     if (n) {
         k = 0;
         for (i = from; i < to; i++) {
@@ -654,6 +660,9 @@ static int lookHeadStep = 0; /* derived name */
 static float lookRadius = 100.0f; /* derived name */
 
 static void motionViewerForgetGone(void);
+/* port/game/debug_menu_gate.c: 1 once after the menu's gate closed the
+   viewer across a stage switch */
+int ico_debug_motion_viewer_area_changed(void);
 
 int MotionViewer(void)
 {
@@ -867,25 +876,57 @@ int MotionViewer(void)
     return 0;
 }
 
-/* PC port: the viewed object, if it is no longer among the live objects of
-   its kind (a stage switch freed it), is forgotten without a write to it,
-   and the viewer goes back to its object list; logged */
+/* PC port: the viewer starts over, without a write to its object and
+   without freeing its orient list, in two cases, both logged.  The area
+   changed while it was open (the menu's gate closed it,
+   port/game/debug_menu_gate.c): the new area's object of the kind can stand
+   where the old one did, and the list's block went with the partition the
+   stage switch reset (StageManager.c stop_free_resources); only an object
+   still live with its function taken, the viewer's own after a wait that
+   freed nothing, gets its function back.  Or the viewed
+   object is no longer among the live objects of its kind: the PS2 wrote its
+   saved function back into the freed object and read its model (a list
+   still allocated then stays until the next stage switch resets the
+   partition). */
 static void motionViewerForgetGone(void)
 {
     void *g;
 
-    if (viewObj == 0) {
-        return;
-    }
-    for (g = isysGObjGetExist_begin(); g != 0; g = isysGObjGetExist_next(g)) {
-        if (g == (void *)viewObj && viewObj->kind == objMenu[objSel].kind) {
+    if (ico_debug_motion_viewer_area_changed()) {
+        if (viewObj != 0 || menuLevel != 0) {
+            fprintf(stderr,
+                    "debug: Motion Viewer: starts over on the new area (level %d left; its "
+                    "orient list went with the old area's memory)\n",
+                    menuLevel);
+        }
+        /* a wait that freed nothing (no switch came of it) leaves the
+           viewer's own object: still live, its function still taken.  It
+           gets its function back; a new area's object has its own */
+        for (g = isysGObjGetExist_begin(); viewObj != 0 && g != 0; g = isysGObjGetExist_next(g)) {
+            if (g == (void *)viewObj && viewObj->kind == objMenu[objSel].kind && viewObj->fn == 0) {
+                viewObj->fn = savedFn;
+                viewObj->dobj->ctrl.shiftStop = 0;
+                break;
+            }
+        }
+    } else {
+        if (viewObj == 0) {
             return;
         }
+        for (g = isysGObjGetExist_begin(); g != 0; g = isysGObjGetExist_next(g)) {
+            if (g == (void *)viewObj && viewObj->kind == objMenu[objSel].kind) {
+                return;
+            }
+        }
+        fprintf(stderr, "debug: Motion Viewer: the viewed object is gone (a stage switch); back "
+                        "to the object list\n");
     }
-    fprintf(stderr, "debug: Motion Viewer: the viewed object is gone (a stage switch); back to "
-                    "the object list\n");
     viewObj = 0;
     savedFn = 0;
     lastObjSel = -1;
+    lastMotSel = -1;
+    lastOriSel = -1;
+    oriCsv.rows = 0;
+    motionKindCount = 0;
     menuLevel = 0;
 }
