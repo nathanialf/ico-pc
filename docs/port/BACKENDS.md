@@ -994,7 +994,13 @@ graphics acceleration as not supported: it may still work but will not be fixed
 ([ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news)).
 `gpu_access_linux.c` tells these apart on every Linux start
 ([PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)) and the start's notice gives the
-step for each.
+step for each. In Chromium's current source, `CrostiniManager::StartTerminaVm` asks for the
+GPU (`set_enable_gpu`) only when `kCrostiniGpuSupport` is on, the feature is
+`FEATURE_DISABLED_BY_DEFAULT`, and the current `login_manager/chrome_setup.cc` has no per-board
+override for `virtio_gpu` boards (a COS mirror's copy still shows one); with it on, concierge
+gives the container-less VM virgl and, on boards built with `vulkan` (dedede's Jasper Lake is),
+Venus (`vm_tools/concierge/termina_vm.cc`, `vm_builder.cc`). For the group cause the game offers
+the one-press fix ([PLATFORM.md](PLATFORM.md#the-one-press-fix-chromeos)).
 
 The Android package is `arm64-v8a` only and does not install on an x86-64 Chromebook; Google's
 guidance is that 64-bit ARM code is not translated on every Chromebook

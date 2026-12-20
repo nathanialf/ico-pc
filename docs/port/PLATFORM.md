@@ -2186,6 +2186,43 @@ The case picks the start's notice text when the device draws with the processor
 the node's group as read (letters, digits, `_`, `.` and `-` only, else `render`). The test:
 `gpu_access_linux` ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
+A second line at the same start names the Mesa and Vulkan loader settings in the environment that
+pick a driver (`LIBGL_ALWAYS_SOFTWARE`, `GALLIUM_DRIVER`, `MESA_LOADER_DRIVER_OVERRIDE`,
+`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `MESA_VK_DEVICE_SELECT`; logged, never changed) and the
+Vulkan drivers the loader lists (`/usr/share/vulkan/icd.d`, `/etc/vulkan/icd.d`: on ChromeOS
+`virtio_icd.json` is the graphics chip through Venus, `lvp_icd.json` the processor):
+`ico_gpu_access_env_text`.
+
+### The one-press fix (ChromeOS)
+
+`port/platform/gpu_fix_linux.c` (`ICO_GPU_ACCESS_BUILD` only) plans and runs the fix for the
+`no-group` case, the only one the game can change from inside Linux (`no-node` is Chrome's
+`#crostini-gpu-support` feature, off by default in Chromium's `ash/constants/ash_features.cc`,
+outside the VM). ChromeOS makes the Linux user with a fixed group list without `render`
+(Chromium `chrome/browser/ash/crostini/crostini_manager.cc`, `SetUpBaguetteUser`) and gives it
+sudo without a password (ChromiumOS `vm_tools/baguette_image/src/data/etc/sudoers.d/10-no-password`).
+`window_soft_offer_fix` (window_soft.c), right after `ico_gpu_access_start` and before the video
+start, does nothing unless the case is `no-group` on ChromeOS's Linux; then
+`ico_gpu_fix_plan` checks both names (letters, digits, `_`, `-`, `.`), that `/usr/bin/sudo` and
+`/usr/sbin/usermod` exist, and runs `sudo -n true`; only when that succeeds does an SDL message
+box show the command (`sudo usermod -aG <group> <user>`) and asks to run it now, **Yes** or **No** (`UI_STR_GPU_FIX_ASK`, the memory card's Yes/No words).
+`ico_gpu_fix_apply` runs `sudo -n /usr/sbin/usermod -aG <group> <user>` only for **Yes** (the
+gate: any other answer runs nothing), with no shell, stdin `/dev/null`, its first error line kept,
+given up after 10 s. Done: the facts are read again (`not-live`) and a second box shows the notice's `not-live` words (Shut down Linux); failed: the `no-group` words (the Terminal line). Every step is one line:
+
+```
+ico_pc: graphics device fix: offered (sudo -n true succeeded: no password needed); the command: sudo usermod -aG render pat; sudo -n true: status 0
+ico_pc: graphics device fix: done (status 0)
+ico_pc: graphics device access (read again: after the graphics device fix): ...; case: <the not-live case's name>
+```
+
+Weighed and left out: starting the game alone under the group at once (`sudo -g render`, which the
+sudoers line `(ALL:ALL)` would allow; `sg`/`newgrp` need the user listed in the group already,
+newgrp(1)). The Wayland and X bridges the window goes through run as the same user and are handed
+the node when Linux starts (`cros-container-guest-tools` `cros-sommelier/sommelier@.service`,
+`sommelier-x@.service`), so the group has to be in force for the whole session; Shut down Linux
+is the step that does it. The test: `gpu_fix_linux` (fake runner, no test runs sudo).
+
 ## Steam shortcut
 
 Settings > Extras > Add to Steam writes a non-Steam shortcut for the program into the most recent

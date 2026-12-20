@@ -2360,7 +2360,8 @@ int ico_window_open(unsigned int gsH)
                         "the plain 3D vertex shaders\n");
     }
 #endif
-    ico_gpu_access_start(); /* Linux: the graphics device's access, one line (issue 243) */
+    ico_gpu_access_start();  /* Linux: the graphics device's access, one line (issue 243) */
+    window_soft_offer_fix(); /* ChromeOS's Linux: the one-press fix's box, when it applies */
     if (!rhi_create_backend(backend)) {
         fprintf(stderr, "window: renderer backend \"%s\" is not in this build; using vulkan\n",
                 backend);

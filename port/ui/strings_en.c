@@ -590,6 +590,16 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
                             "system is drawing with the processor, so the game\n"
                             "will be very slow. The cause is not known here:\n"
                             "please send us ico-pc.log from the logs folder.",
+    [UI_STR_GPU_FIX_ASK] = "Linux is not letting the game use the graphics chip,\n"
+                           "so the game will be very slow.\n"
+                           "\n"
+                           "The game can fix this by running one command:\n"
+                           "\n"
+                           "%s\n"
+                           "\n"
+                           "It adds you to the graphics chip's group. Nothing\n"
+                           "else is changed, and no password is asked for.\n"
+                           "Run it now?",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "Graphics card",
     [UI_STR_GRAPHICS_ADAPTER_NOTE] =
         "Which graphics card draws the game. Apply switches now; without Apply the choice is used from the next start.",

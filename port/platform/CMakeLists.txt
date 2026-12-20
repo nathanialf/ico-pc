@@ -503,6 +503,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
         add_test(NAME gpu_access_linux
                  COMMAND gpu_access_linux_test "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
+    # ChromeOS's one-press fix for the device's group (gpu_fix_linux.c):
+    # every decision over facts made in the test and a fake runner (no test
+    # runs sudo), the real runner with /bin/sh, the environment's line
+    add_executable(gpu_fix_linux_test test/gpu_fix_linux_test.c gpu_fix_linux.c
+                                      gpu_access_linux.c)
+    target_compile_options(gpu_fix_linux_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME gpu_fix_linux COMMAND gpu_fix_linux_test "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
 endif()
 
 # The bug report's zip (report.c): the stored loss dump deflated into it,
