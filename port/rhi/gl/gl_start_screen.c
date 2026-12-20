@@ -142,11 +142,7 @@ static void paintSymbol(const StartLayout *L, int wh, StartRect *list, int max)
     if (!sym.shown) {
         return;
     }
-    int n = start_symbol_rects(&L->symbol, sym.on, list, max);
-    if (sym.hasVolume) {
-        /* the level bar, the same grey */
-        n += start_volume_rects(&L->volume, sym.volume, list + n, max - n);
-    }
+    const int n = start_symbol_rects(&L->symbol, sym.on, list, max);
     for (int i = 0; i < n; i++) {
         const uint8_t *rgb = start_screen_rgb[list[i].colour];
         const GLfloat c[4] = {rgb[0] / 255.0f * sym.level, rgb[1] / 255.0f * sym.level,

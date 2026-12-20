@@ -10,10 +10,10 @@
 - On the June 2001 demo, Options > Developer > Debug menu is there too, and the demo's debug pages are its own: its area list, sound lists, credits test, collision test and build date.
 - The debug menu, Stage Setting and its Fog Tool are described row by row in the options guide.
 - A short sound from the save screen plays when the start-up bar is full: at the end of the start-up screen and at the end of a change of graphics. Turning the start-up music off silences it too.
-- The start-up screen shows the game's volume as a slim bar beside the speaker: the same volume as Options > Audio > Volume. Press Left or Right, or tap, click or drag on the bar, to turn the whole game down or up before it starts. The start-up music follows it, and the game remembers it.
 
 ## Fixed
 
+- The start-up screen's music plays as loud as the game: it follows Options > Audio > Volume and Music volume, and has no volume of its own. Before, it played at a quarter of that, too quiet for some.
 - Android save states made with v0.12.6 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - Changing the Graphics API on a slow device no longer closes the game while its start-up checks are still running.
 - While the graphics are changing (a new Graphics API or graphics card on a computer), the game's sound pauses and the start-up music plays, instead of the menu's background sound carrying on. Not yet tried on a real computer.

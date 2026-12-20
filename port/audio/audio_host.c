@@ -413,12 +413,7 @@ void ico_audio_host_init(void)
         return;
     }
     started = 1;
-    if (ico_audio_volume_chosen()) {
-        /* the player set the Master volume on the start-up screen: that one
-           stays, not the one the environment has carried since before */
-        fprintf(stderr, "audio: Master volume %.0f %% as set on the start-up screen\n",
-                (double)ico_audio_volume_q8() * 100.0 / 256.0);
-    } else if (vol != NULL && vol[0] != '\0') {
+    if (vol != NULL && vol[0] != '\0') {
         ico_audio_set_volume(strtod(vol, NULL));
     }
     /* [audio] music, effects and voice (mix_gain.h), handed over by

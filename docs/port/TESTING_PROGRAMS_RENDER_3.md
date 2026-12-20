@@ -95,7 +95,9 @@ the start-up screen as the renderer draws it, and three entries the first page h
   `start_screen_picture_rect` gives, nothing lit outside it and the bar; one offered from another
   thread (the title letters' worker's way) is drawn there at the next present; with the draw's
   clock a picture new after the word is at half its weight half of `START_PICTURE_FADE_NS` in and
-  whole at the fade's end; a line under the centre is lit inside its box only; the change's look
+  whole at the fade's end; a line under the centre is lit inside its box only; the music's
+  speaker, On and Off, is lit inside its box and no pixel is lit beside it (the screen has no
+  volume control); the change's look
   has its title lit inside the title box, its own bar and no word in the centre
   ([PLATFORM.md](PLATFORM.md) has the screen). The program links the music's symbol's drawer
   (`start_symbol_draw.c`) and has no case for it: `start_symbol_draw` checks the symbol on the

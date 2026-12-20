@@ -37,8 +37,6 @@ typedef struct StartView {
        asked on the main thread by window_start_view) */
     int symbolShown, symbolOn;
     float symbolLevel;
-    int symbolHasVolume; /* the level bar is drawn */
-    int symbolVolume;    /* its level, thousandths (the game's Master volume) */
 } StartView;
 
 /* Before the present, on the presenting thread, outside the overlay

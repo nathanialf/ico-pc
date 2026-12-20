@@ -448,7 +448,7 @@ A change takes effect the next time you start the game.
   which you change on the game's own Options screen.
 - **Output device** picks the speakers or headphones to use. The default is
   your system's choice.
-- **Music while the game prepares** plays the game's "heal" track softly
+- **Music while the game prepares** plays the game's "heal" track
   on the start-up screen, the one with the title letters and the bar,
   while the game gets ready to start. It is On at
   first. You can also turn it off or on from that screen: tap or click
@@ -462,13 +462,10 @@ A change takes effect the next time you start the game.
   When the bar is full, the low gong you hear on the save screen plays
   once, at the end of the start-up screen and at the end of a change of
   graphics. Turning the music off silences the gong too.
-  The slim bar beside the speaker on that screen is the game's volume, the
-  same as **Volume** at the top of this page: there is one volume
-  for everything. Press Left or Right on a controller or the keyboard, or
-  tap, click or drag on the bar, to turn the whole game down or up before
-  it starts. The start-up music and its gong follow it, and **Music
-  volume** too, as the rest of the game's music does. The game remembers
-  it, and Volume here shows the same value.
+  The music and its gong are as loud as the game: they follow **Volume**
+  and **Music volume** at the top of this page, as the rest of the game's
+  music does, and have no volume of their own. To make them quieter or
+  louder, change those two.
 
 ## Controls
 

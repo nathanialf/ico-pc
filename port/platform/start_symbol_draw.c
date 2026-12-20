@@ -40,25 +40,3 @@ void start_symbol_draw(const StartRectI *box, int on, float level, uint32_t outW
     }
     ui_prims_flush(&s_p);
 }
-
-void start_volume_draw(const StartRectI *box, int level, float brightness, uint32_t outW,
-                       uint32_t outH)
-{
-    const float l = brightness < 0.0f ? 0.0f : brightness > 1.0f ? 1.0f : brightness;
-    const uint8_t g = (uint8_t)(l * 128.0f + 0.5f);
-    const uint8_t c[4] = {g, g, g, 0x80};
-    StartRect list[START_VOLUME_RECTS_MAX];
-    int i, n;
-
-    n = start_volume_rects(box, level, list, START_VOLUME_RECTS_MAX);
-    if (n <= 0) {
-        return;
-    }
-    ui_prims_begin(&s_p, 1.0f, 1.0f, (float)outW * 16.0f, (float)outH * 16.0f);
-    for (i = 0; i < n; i++) {
-        const StartRectI r = list[i].r;
-
-        ui_prims_rect(&s_p, (float)r.x, (float)r.y, (float)(r.x + r.w), (float)(r.y + r.h), c);
-    }
-    ui_prims_flush(&s_p);
-}

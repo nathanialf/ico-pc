@@ -34,7 +34,6 @@
 #include "ui_lang.h"             /* ui_settings_text_language */
 #include "settings_difficulty.h" /* the New Game draft */
 #include "settings_remap.h"      /* the remap items */
-#include "start_music.h"         /* start_master_step: the Volume row and the level bar */
 
 static void testBuild(void)
 {
@@ -2756,17 +2755,19 @@ static void testStartMusicRow(void)
     CHECK(strcmp(ui_settings_value_text(UI_OPT_START_MUSIC), "On") == 0, "start music: On again");
 }
 
-/* The Volume row (the Master volume, [audio] volume) is the one volume: the start-up screen's
-   level bar sets the same key in the same steps (port/audio/start_music.h
-   start_master_step; port/platform/start_music_wire.c writes it as the
-   row does), so the two screens agree.  The row: first on the page, a
-   value box, 100 % with the default, a tenth a step from the nearest
-   tenth stopping at 0 % and 100 %, the output's volume moved with it, the
-   number on disk; from any value a file may hold the row's step is the
-   level bar's; a volume written as the level bar writes it is what the
-   row shows.  No row is the removed Start-up music volume or Start-up
-   sound: their keys from a test build are read by nothing and kept in the
-   file */
+/* The Volume row (the Master volume, [audio] volume) is the one volume: the
+   start-up screen has no control of it and its music plays under it
+   (port/audio/start_music.h).  The row: first on the page, a value box,
+   100 % with the default, a tenth a step from the nearest tenth stopping
+   at 0 % and 100 %, the output's volume moved with it, the number on
+   disk, from any value a file may hold.  No row is the removed Start-up
+   music volume or Start-up sound: their keys from a test build are read
+   by nothing and kept in the file */
+static double masterUnit(double v)
+{
+    return !(v > 0.0) ? 0.0 : v < 1.0 ? v : 1.0;
+}
+
 static void testMasterRow(void)
 {
     static const double k_file[] = {0.0,  0.05, 0.1, 0.25, 0.3,  0.449, 0.45,
@@ -2780,7 +2781,6 @@ static void testMasterRow(void)
     CHECK(n == 8 && row >= 0 && labels[0] == row && values[0] >= 0 && opts[0] == UI_OPT_VOLUME,
           "Master volume is the Audio page's first row of 8 (%d rows)", n);
     CHECK(strcmp(ui_str(UI_STR_OPT_VOLUME), "Volume") == 0, "master: the row's label");
-    CHECK(strcmp(START_MASTER_KEY, "audio.volume") == 0, "master: the key");
     CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "100 %") == 0, "master: 100 %% (%s)",
           ui_settings_value_text(UI_OPT_VOLUME));
     ui_settings_step(UI_OPT_VOLUME, 1);
@@ -2803,17 +2803,17 @@ static void testMasterRow(void)
     CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), "0 %") == 0 &&
               ico_config_get_float("audio.volume", -1.0) == 0.0 && ico_audio_volume_q8() == 0,
           "master: Left stops at 0 %%");
-    /* both screens agree: from any value in a file, the row's step is the
-       level bar's step, and the row shows it */
+    /* from any value in a file: a tenth down or up from the nearest tenth,
+       held at 0 and 1, and the row shows it */
     for (size_t i = 0; i < sizeof(k_file) / sizeof(k_file[0]); i++) {
         for (int dir = -1; dir <= 1; dir += 2) {
-            const double want = start_master_step(start_master_unit(k_file[i]), dir);
+            const int tenth = (int)(masterUnit(k_file[i]) * 10.0 + 0.5) + dir;
+            const double want = (double)(tenth < 0 ? 0 : tenth > 10 ? 10 : tenth) / 10.0;
             char cfg[96];
 
             snprintf(cfg, sizeof(cfg), "version = 1\n[audio]\nvolume = %.3f\n", k_file[i]);
             useConfig(cfg);
-            snprintf(text, sizeof(text), "%d %%",
-                     (int)(start_master_unit(k_file[i]) * 100.0 + 0.5));
+            snprintf(text, sizeof(text), "%d %%", (int)(masterUnit(k_file[i]) * 100.0 + 0.5));
             CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), text) == 0,
                   "master: a file's %.3f shows %s (%s)", k_file[i], text,
                   ui_settings_value_text(UI_OPT_VOLUME));
@@ -2821,18 +2821,9 @@ static void testMasterRow(void)
             snprintf(text, sizeof(text), "%d %%", (int)(want * 100.0 + 0.5));
             CHECK(ico_config_get_float("audio.volume", -1.0) == want &&
                       strcmp(ui_settings_value_text(UI_OPT_VOLUME), text) == 0,
-                  "master: from %.3f a step %d is the level bar's %.1f (%s)", k_file[i], dir, want,
+                  "master: from %.3f a step %d is %.1f (%s)", k_file[i], dir, want,
                   ui_settings_value_text(UI_OPT_VOLUME));
         }
-    }
-    /* each tenth the level bar can write is what the row then shows */
-    useConfig("version = 1\n");
-    for (int k = 0; k <= START_MASTER_STEPS; k++) {
-        ico_config_set_float(START_MASTER_KEY, (double)k / (double)START_MASTER_STEPS);
-        snprintf(text, sizeof(text), "%d %%", k * 10);
-        CHECK(strcmp(ui_settings_value_text(UI_OPT_VOLUME), text) == 0,
-              "master: the level bar's tenth %d shows %s (%s)", k, text,
-              ui_settings_value_text(UI_OPT_VOLUME));
     }
     /* the removed rows: no label or value of theirs, their keys change
        nothing and stay in the file when another key is saved */
