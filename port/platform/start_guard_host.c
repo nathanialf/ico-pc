@@ -667,11 +667,17 @@ int start_guard_probe_child_main(void)
 
 /* --- The display's start limit (a start stuck in it, issue 243) ------------ */
 
+#if START_GUARD_LINUX
 static unsigned s_displayLimit = 30; /* the watchdog's start limit (main_host.c) */
+#endif
 
 void start_guard_set_display_limit(unsigned seconds)
 {
+#if START_GUARD_LINUX
     s_displayLimit = seconds;
+#else
+    (void)seconds; /* no limit outside Linux (start_guard.h) */
+#endif
 }
 
 #if START_GUARD_LINUX
