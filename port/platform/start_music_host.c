@@ -132,7 +132,10 @@ static struct {
     int stopLogged; /* the session's stop line is out */
     int failed;     /* a read error or no device: not tried again this start */
     int sessions;   /* streams opened */
-    char lastStop[96], lastStart[256];
+    /* the start line: its fixed words and numbers are about 250
+       characters, the track's path is cut at 96 and the disc's name at 48
+       (StartMusicHostStats.lastStart has the same room) */
+    char lastStop[96], lastStart[512];
     /* main thread */
     SDL_Thread *worker;
     void *mounted; /* the source's mount for the worker (main thread's) */
@@ -440,7 +443,7 @@ static int SDLCALL worker_main(void *arg)
             s_m.stopLogged = 0;
             s_m.playedS = 0.0;
             snprintf(s_m.lastStart, sizeof(s_m.lastStart),
-                     "Heal: %s (adpcmFile row %d of %s), %d Hz, %d "
+                     "Heal: %.96s (adpcmFile row %d of %.48s), %d Hz, %d "
                      "channel%s, looping from %.1f s to %.1f s (sectors %u to %u), level %.1f %% "
                      "of full scale (volume %d of %d: %.1f %%, at Master %.0f %% and Music "
                      "%.0f %%)%s",

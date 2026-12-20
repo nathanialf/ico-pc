@@ -2,7 +2,7 @@
 
 Part of [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md) (its own file: that one is at the
 repository's file size cap). The flicker watch it builds on is
-[ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch).
+[ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md#the-flicker-watch).
 
 ## The cut watch
 

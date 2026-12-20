@@ -71,7 +71,7 @@ sections) are collected into the static library `ico_game`. `ico_pc` (only with
 `ICO_LINK_EXE=ON`) links `ico_game`, `ico_platform` and the port's libraries, plus
 `port/null/gfx_null.c` and `port/null/libgcc_null.c` compiled into the program itself, since they
 call back into the game, and the table loader `port/data/tables.c` (`ico_tables_loader`, port
-state outside the game's data sections; [PLATFORM.md](PLATFORM.md#across-versions))
+state outside the game's data sections; [SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions))
 (`CMakeLists.txt` (the game library and the program sections)).
 
 `cmake/IcoExclusions.cmake` holds `ICO_BLOCKED_SOURCES` (fails with every compiler) and

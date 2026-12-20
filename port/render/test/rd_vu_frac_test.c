@@ -19,7 +19,7 @@
  *           2.8125 x 2.41071 is the set at 2x and one twin per vu_ps key
  *   built   with a device: vu_np_ps counts as made in either build, the
  *           _nodual one alone being a device without dual-source blending
- *           (rd_replay.c rd__gpu_init makes no gs_dual_out entry there):
+ *           (rd_gpu_init.c rd__gpu_init makes no gs_dual_out entry there):
  *           the VU passes drop the planes there as on a device with the
  *           feature and the start-up set has the twin; with neither build
  *           made the planes stay (vu_ps).  Reading g_rd.fs alone kept the

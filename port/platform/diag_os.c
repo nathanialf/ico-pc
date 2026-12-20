@@ -377,24 +377,47 @@ void diag_foreign_note(const EXCEPTION_RECORD *r)
               GetCurrentThreadId() == diag_main_tid() ? " (the main thread)" : "");
 }
 
-/* Another game thread's guard page touched (issue 251, fiber.h
-   ico_fiber_guard_slot): one line a slot, at most 8, written at once.
-   Nothing here allocates or takes the log lock. */
+/* The running thread's block (its NT_TIB first).  x86-64 with gcc or clang
+   reads the word at gs:0x30 itself: mingw's NtCurrentTeb, inlined at -O2,
+   trips gcc 14's -Warray-bounds in the header (a false alarm on the
+   segment read), which -Werror makes a build stop. */
+static const NT_TIB *diag_tib(void)
+{
+#if defined(__x86_64__) && defined(__GNUC__)
+    const NT_TIB *tib;
+
+    __asm__("movq %%gs:0x30, %0" : "=r"(tib));
+    return tib;
+#else
+    return (const NT_TIB *)NtCurrentTeb();
+#endif
+}
+
+/* A game thread's guard page touched by code that is not on that thread's
+   stack (issue 251, fiber.h ico_fiber_guard_slot): one line a slot, at
+   most 8, written at once.  The toucher is the running game thread, the
+   host between game threads (the main thread off a fiber) or an OS thread
+   of its own (the render and submit threads, a library's); the frames are
+   walked on the game thread's stack (ico_fiber_walk) or, off one, within
+   the thread block's stack words (ico_stack_walk).  Nothing here
+   allocates or takes the log lock. */
 void diag_guard_touch_note(const EXCEPTION_POINTERS *ep, int slot)
 {
     static volatile LONG seen_count;
     static int seen[8];
     const EXCEPTION_RECORD *r = ep->ExceptionRecord;
     const uintptr_t a = (uintptr_t)r->ExceptionInformation[1];
-    const int by = ico_sched_current();
+    const int on_fiber = ico_fiber_current() != NULL;
+    const DWORD tid = GetCurrentThreadId();
     char where[96];
+    char who[160];
     char tmp[80];
     char tmp2[80];
     char frames[16 * 48];
     uintptr_t pcs[16];
     uintptr_t olo = 0, ohi = 0;
     uintptr_t rsp = 0;
-    const NT_TIB *tib = (const NT_TIB *)NtCurrentTeb();
+    const NT_TIB *tib = diag_tib();
     uintptr_t dealloc = 0;
     size_t at = 0;
     int n;
@@ -419,9 +442,22 @@ void diag_guard_touch_note(const EXCEPTION_POINTERS *ep, int slot)
     dealloc = *(const uintptr_t *)((const char *)tib + 0x1478);
 #endif
     diag_describe((uintptr_t)r->ExceptionAddress, where, sizeof where);
+    /* who touched it: ico_sched_current names a game thread only while one
+       runs on this (the main) thread */
+    if (on_fiber) {
+        const int by = ico_sched_current();
+
+        snprintf(who, sizeof who, "game thread #%d %s (OS thread %lu)", by,
+                 ico_diag_thread_name(by, tmp2, sizeof tmp2), (unsigned long)tid);
+    } else if (tid == diag_main_tid()) {
+        snprintf(who, sizeof who, "the host between game threads (OS thread %lu, the main thread)",
+                 (unsigned long)tid);
+    } else {
+        snprintf(who, sizeof who, "OS thread %lu (not a game thread)", (unsigned long)tid);
+    }
     diag_flog(
         "diag: game thread #%d %s's stack guard page touched (%s address 0x%llx, its stack's "
-        "bottom + 0x%llx of 0x%llx) by code at %s on %s #%d %s (OS thread %lu): not that stack's "
+        "bottom + 0x%llx of 0x%llx) by code at %s on %s: not that stack's "
         "own overflow; the access goes on as on an ordinary stack page and thread #%d's stack has "
         "no overflow alarm until it ends (issue 251)",
         slot, ico_diag_thread_name(slot, tmp, sizeof tmp),
@@ -429,12 +465,13 @@ void diag_guard_touch_note(const EXCEPTION_POINTERS *ep, int slot)
         : r->ExceptionInformation[0] == 8 ? "executing"
                                           : "reading",
         (unsigned long long)a, (unsigned long long)(a - olo), (unsigned long long)(ohi - olo),
-        where, ico_fiber_current() != NULL ? "game thread" : "the host,", by,
-        ico_diag_thread_name(by, tmp2, sizeof tmp2), (unsigned long)GetCurrentThreadId(), slot);
+        where, who, slot);
     /* what pins the cause: where the toucher's own stack and the system's
        idea of it (the TEB's words) were, and the calls that led there */
     frames[0] = '\0';
-    n = ico_fiber_walk(ep->ContextRecord, pcs, 16);
+    n = on_fiber ? ico_fiber_walk(ep->ContextRecord, pcs, 16)
+                 : ico_stack_walk(ep->ContextRecord, (uintptr_t)tib->StackLimit,
+                                  (uintptr_t)tib->StackBase, pcs, 16);
     for (i = 0; i < n && at + 48 < sizeof frames; i++) {
         char d[96];
         int w;
@@ -450,7 +487,7 @@ void diag_guard_touch_note(const EXCEPTION_POINTERS *ep, int slot)
               "base 0x%llx, limit 0x%llx, deallocation 0x%llx; its frames, newest first:%s",
               (unsigned long long)rsp, (unsigned long long)(uintptr_t)tib->StackBase,
               (unsigned long long)(uintptr_t)tib->StackLimit, (unsigned long long)dealloc,
-              n > 0 ? frames : " (not walked: not on a game thread)");
+              n > 0 ? frames : " (none: the stack pointer is outside those stack words)");
 }
 
 int fatal_code(DWORD code)

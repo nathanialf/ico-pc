@@ -4045,7 +4045,7 @@ static void testPipelines(void)
                       "+ sprite_stq_ps_planes (vs %u fs %u)",
                       dp[i].key.vs, dp[i].key.fs);
                 /* the planes build's pixel shaders have the plain ones'
-                   twins (rd_replay.c rd__gpu_init) */
+                   twins (rd_gpu_init.c rd__gpu_init) */
                 CHECK(rd__fs_has_no_dual(RD_FS_SPRITE_STQ_PLANES) &&
                           rd__fs_has_no_dual(RD_FS_SPRITE_PLANES) &&
                           rd__fs_has_no_dual(RD_FS_SPRITE_TEXA_PLANES) &&

@@ -289,7 +289,7 @@ static void testGameSources(void)
     CHECK(s_gameOver == 0, "%u sources past the test's cap of %d were not read (GAME_SOURCES_MAX)",
           s_gameOver, GAME_SOURCES_MAX);
     /* the renderer copies at most RHI_SHADER_SOURCES_MAX of the table for
-     * the Direct3D 11 compile (rd_replay.c shaderSources): the sources
+     * the Direct3D 11 compile (rd_gpu_init.c shaderSources): the sources
      * sorted after it would be missing from every include (at 32 the
      * vendored headers and every source after snap_tile.hlsl were) */
     CHECK(s_gameCount + s_gameOver <= RHI_SHADER_SOURCES_MAX,

@@ -251,16 +251,14 @@ int ico_fiber_slot_stack(int slot, uintptr_t *lo, uintptr_t *hi)
     return 0;
 }
 
-int ico_fiber_walk(const void *context, uintptr_t *pcs, int max)
+int ico_stack_walk(const void *context, uintptr_t lo, uintptr_t hi, uintptr_t *pcs, int max)
 {
 #if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
     /* ico_fiber_fault_unhandled's walk, the frames' addresses kept */
     CONTEXT c;
-    void *lo;
-    void *hi;
     int n = 0;
 
-    if (context == NULL || max <= 0 || ico_fiber_current_stack(&lo, &hi) != 0) {
+    if (context == NULL || max <= 0 || lo >= hi) {
         return 0;
     }
     memcpy(&c, context, sizeof c);
@@ -287,10 +285,23 @@ int ico_fiber_walk(const void *context, uintptr_t *pcs, int max)
     return n;
 #else
     (void)context;
+    (void)lo;
+    (void)hi;
     (void)pcs;
     (void)max;
     return 0;
 #endif
+}
+
+int ico_fiber_walk(const void *context, uintptr_t *pcs, int max)
+{
+    void *lo;
+    void *hi;
+
+    if (ico_fiber_current_stack(&lo, &hi) != 0) {
+        return 0;
+    }
+    return ico_stack_walk(context, (uintptr_t)lo, (uintptr_t)hi, pcs, max);
 }
 
 int ico_fiber_fault_unhandled(const void *context)

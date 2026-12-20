@@ -86,7 +86,7 @@ void rd__log(const char *fmt, ...)
         }                                                                                          \
     } while (0)
 
-/* rd_replay.c s_vsNames, in order */
+/* rd_gpu_init.c s_vsNames, in order */
 static const char *const kVs[] = {"sprite_ui_vs",
                                   "sprite_world_vs",
                                   "blit_vs",

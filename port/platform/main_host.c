@@ -1954,6 +1954,9 @@ static int open_window(void)
 #endif
         ico_host_fatal(log_file(), "%s", box);
     }
+    /* SDL's video and the graphics driver are loaded now: handlers they
+       added come before ours again (diag_host.h) */
+    ico_diag_last_handler_again("the renderer is open");
 #ifdef _WIN32
     /* the exe's icon (app_icon_exe.h): its stamp now; the helper that
        stamps it is started after the window has closed (atexit runs the

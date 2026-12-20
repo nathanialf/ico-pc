@@ -13,6 +13,7 @@ In reading order.
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | What runs, what stands in for each PS2 component, and the Terms glossary. |
 | [PLATFORM.md](PLATFORM.md) | Entry points, fibers and the scheduler, the host loop, the arena, the game data ranges, save states, folders, diagnostics and the Steam shortcut. |
+| [SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md) | Save states across versions: the `syms` section, the word by word translation and the committed tables of the builds that carry none (a part of PLATFORM.md on its own page). |
 | [RENDER_THREAD.md](RENDER_THREAD.md) | The render thread and the submit thread: the hand-over, the frame slots apart, the GPU's end first, the ahead order, one picture on the GPU at a time, their lines (moved out of PLATFORM.md). |
 | [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md) | The log, the heartbeat and watchdog, crash and bug reports, the loss ladder and the lines the window prints. |
 | [CRASH_LOGS.md](CRASH_LOGS.md) | What a device loss or a crash names of what was being drawn: the start-up checks' frame copies, the optional paths' draw shapes, the app's own system log lines on Android, the phone's bug report. |
@@ -23,6 +24,7 @@ In reading order.
 | [ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md) | Android's diagnostics, continued: the issue and attempt ledgers, the cost counters and the lines that rank the costs. |
 | [ANDROID_REMOTE.md](ANDROID_REMOTE.md) | Android's release candidates, continued: the remote a build host drives a test phone through over adb (the command files, the status, the manifest, the system log's lines, the deterministic start, `tools/phone_run.py`). |
 | [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md) | Android's diagnostics, continued: the release candidates' bench, how its frames are chosen on a slow device and the rows that split list 3, list 0 and the glow. |
+| [ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md) | Android's diagnostics, continued: the flicker watch (the tiles read on the GPU, the jump's rule, the keep), the lone pictures and the flicker hunt. |
 | [PICTURE_GATE.md](PICTURE_GATE.md) | Which picture changes a person cannot see: the perceptual measure (`tools/png_flip.py`, FLIP) at the phone's viewing condition, its calibration from accepted and rejected changes, and the owner's blind test on the phone (`blind-ab`, its verdict). |
 | [GAME_CODE.md](GAME_CODE.md) | How `ico2/` is compiled: the sources, options, host paths, layout asserts and audits. |
 | [CONVENTIONS.md](CONVENTIONS.md) | The pre-commit hook, formatting, names, log lines, tests and scripts. |
@@ -36,6 +38,7 @@ In reading order.
 | [RENDER_PERF_3.md](RENDER_PERF_3.md) | rd's performance records, continued further (stage 40's lists 7-9 accounted, the aura's paste in floats, the render thread's CPU a picture accounted, the zero cut's sprite test from a footprint table). |
 | [RENDER_PERF_4.md](RENDER_PERF_4.md) | rd's performance records, part 4 (the VU pre-pass's passes: what the record pieces of the passes-in-order table are, its rows priced on the rc bench). |
 | [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, the fog path and crack filling. |
+| [RENDER_LAMPS.md](RENDER_LAMPS.md) | The lamps' glow for less: the lamps' pass on WORK2 and the glow's reduction under the lamps plan (a part of RENDER_POST.md on its own page). |
 | [RENDER_WATER.md](RENDER_WATER.md) | rd's water and render-to-texture blocks (moved out of RENDER_POST.md). |
 | [DISPLAY_LAYER.md](DISPLAY_LAYER.md) | The display layer under a temporal upscaler: the game's 2D drawn over the upscaled picture at the display scale, keep frames held 1:1, the history resets by reason, the motion blur's pre-upscale copy, its lines and tests. |
 | [PIPELINES.md](PIPELINES.md) | the pipeline key and blend paths, the start-up set, the fallback entries, the vertex and triangle pre-passes. |

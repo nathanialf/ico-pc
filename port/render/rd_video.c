@@ -669,8 +669,12 @@ static void lateJob(void *arg)
        back to waiting, movie_pace.h): written before the count */
     __atomic_store_n(&s_late.lastNs, (uint64_t)((rd__now_ms() - t0) * 1e6), __ATOMIC_RELAXED);
     __atomic_add_fetch(&s_late.done, 1u, __ATOMIC_RELEASE);
-    rd__overlay_hand_over_drop(); /* the layers of a field that failed before taking them */
-    __atomic_store_n(&s_late.busy, 0, __ATOMIC_RELEASE);
+    /* the layers of a field that failed before taking them are dropped at
+       the job's end, and s_late.busy is cleared there after that
+       (rd_thread.h rd__render_post): cleared here, the game thread could
+       hand the next field's layers over before that drop, which would
+       throw them away and leave the overlay to be drawn from the render
+       thread */
 }
 
 /* 0: handed over; 1: left out (the field before still being drawn); -1:
@@ -719,7 +723,7 @@ static int lateField(const RdVideoPicture pics[3], uint32_t w, uint32_t h, uint3
         rd__overlay_hand_over_film(&filmBox);
     }
     __atomic_store_n(&s_late.busy, 1, __ATOMIC_RELEASE);
-    if (!rd__render_post(lateJob, NULL)) {
+    if (!rd__render_post(lateJob, NULL, &s_late.busy)) {
         __atomic_store_n(&s_late.busy, 0, __ATOMIC_RELEASE);
         rd__overlay_hand_over_drop();
         return -1;

@@ -404,7 +404,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   functions and of 16 hand-made ones (callee-saved or scratch register across a call, an
   argument, a tail call, MOV and ADD of 0 copies, a store, LDAR and PRFM that write nothing, an
   unknown word, an overwrite, a return, a jump table) equal the Python twin's. The paused-frame
-  analysis (`state_frames.c`, [PLATFORM.md](PLATFORM.md#across-versions) **By where it is
+  analysis (`state_frames.c`, [SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions) **By where it is
   held**) against its Python twin (`FrFn`, `fr_sources` in
   `tools/code_hash_a64.py`) on the same entries and the functions of a bird thread's yield
   chain (frame 0's `ico_fiber_yield`, `ico_sched_sleep`, `_ACTWait`, `iosThreadMain`,
@@ -556,7 +556,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   buffer too small).
 
 - `state_fiber_test.c`, its `misses` case (`state_fiber`): another build's load counting the
-  program words it cannot translate by their place ([PLATFORM.md](PLATFORM.md#across-versions)
+  program words it cannot translate by their place ([SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions)
   **The record**, `IcoStateMiss`). A fiber that wrote a deep frame and yielded is saved, and its
   image restored with a translation of this program's image onto itself that leaves a 64-byte
   hole; one word into the hole is planted at a time. With none planted nothing is counted. The

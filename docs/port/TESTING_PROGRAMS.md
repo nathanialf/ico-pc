@@ -221,6 +221,12 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   render thread of the test's own (a job that is not waited for runs at the next drain): the field
   handed over is the waited field's picture byte for byte with the overlay's layers collected at
   the hand-over, the fields behind it are left out, and without a render thread the field waits.
+  Its order case runs the jobs on a second thread (`ico_thread`; the host's post hands each job to
+  a worker): stopped at a late field's job end (`rd__thread_test_hook` at
+  `RD_THREAD_HOOK_POST_END`, everything of the job done but its busy flag's clear) the flag is
+  still set and the game thread's next field is left out with no layers collected; then 24 fields
+  are handed over as soon as the flag clears, and the overlay is called once for each on the game
+  thread and never on the worker.
 - `rd_video_window_test.c`: the renderer's output following the swapchain on SDL's offscreen
   driver when the window is resized (`rd_video_window`); the same on an OpenGL window
   (`rd_video_window_gl`: `ICO_RHI_BACKEND=opengl`, the window made with `SDL_WINDOW_OPENGL`,
@@ -803,7 +809,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   30, and the host's choice of rows (`bench_rows.h`: families, parts of names without case, the
   baseline always, `all`, the refusals) (`bench_plan`).
 - `flick_watch_test.c`: the flicker watch's rule (`flick_watch.h`;
-  [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)) over made-up sequences of
+  [ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md#the-flicker-watch)) over made-up sequences of
   tile means at 35 x 16: a jump and return in 20 tiles found at its return with its box, size,
   length and the pending jump it resolves, and again in a drift of the whole picture; a swinging
   part of the picture, a moving edge, a cut, a flash cut, a fade, lightning over the picture or
@@ -913,7 +919,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   (Android refuses a record without either value, Linux arm64 without the thread pointer, macOS
   and iOS without the guard, the rest need none); `ico_state_proc_read` on the host
   (`state_guard`).
-- `state_port_test.c`: save states across versions ([PLATFORM.md](PLATFORM.md#across-versions)),
+- `state_port_test.c`: save states across versions ([SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions)),
   with two synthetic builds of one program (each an image in memory with its own code, texts, data,
   game data ranges and blocks at other places, and its own nm table); nothing of the game starts.
   The x86-64 length decoder's fields on hand-checked encodings (a call, RIP-relative loads, absolute
@@ -954,7 +960,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   passed over by the other-build check, refused without the retired-key function, a listed key
   that differs still named (`state_port`).
 - `state_name_test.c`: every address a save state holds named across versions
-  ([PLATFORM.md](PLATFORM.md#across-versions)), with two synthetic builds whose images hold
+  ([SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions)), with two synthetic builds whose images hold
   headers, read-only data (a sized constant, literals, an anonymous constant table), code, port
   data and the game's two ranges at other places, each with its own nm table; nothing of the game
   starts. Laid out as Android's library (one read and execute range from the headers through the

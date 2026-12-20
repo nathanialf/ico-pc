@@ -199,7 +199,7 @@ foreach(_v rov:1 att:2)
 endforeach()
 
 # The ids and names of the entries below are rd_internal.h's RD_VS_OPTIONAL_FIRST /
-# RD_FS_OPTIONAL_FIRST on (rd_replay.c s_vsNames, s_fsNames); a module missing
+# RD_FS_OPTIONAL_FIRST on (rd_gpu_init.c s_vsNames, s_fsNames); a module missing
 # from the table leaves its id empty (rd__gpu_init).
 # The record stages (vu_main_vs, vu_particle_main_vs, vu_tri_rule_pre_vs,
 # vu_tri_tick_pre_vs, vu_tri_planes_pre_vs, vu_particle_pre_vs)

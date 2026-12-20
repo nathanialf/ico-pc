@@ -39,7 +39,7 @@
  * The fixed-function blend is the default on every device and backend; an
  * exact mode is an opt-in, [dev] blend / ICO_RD_BLEND = attachment or
  * storage (rd__dst_asked_env), and only the asked mode's layout and
- * shader twins are made (rd_replay.c rd__gpu_init), so g_rd.dstModes holds
+ * shader twins are made (rd_gpu_init.c rd__gpu_init), so g_rd.dstModes holds
  * at most OFF and that mode, the targets get its usage alone
  * (rd__dst_target_usage) and the start-up set its keys alone
  * (rd__enumerate_dst).  The attachment read is not offered on Qualcomm's

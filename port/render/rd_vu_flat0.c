@@ -84,7 +84,7 @@ void rd__vu_flat0_init(void)
             }
         } else {
             /* each twin in place of the shipped module it was made for
-             * (rd_replay.c rd__gpu_shutdown and the merge's free destroy
+             * (rd_gpu_init.c rd__gpu_shutdown and the merge's free destroy
              * them as theirs); before any pipeline is made */
             if (hasMain) {
                 rhi_destroy_shader(*mainVs);

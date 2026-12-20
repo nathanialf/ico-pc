@@ -53,8 +53,8 @@ line gets both: "; title: <where line>; loaded state: <where line>" (each
 "none" when the log has no such line).
 score: the same scoring of PNG files already taken, no phone.
 
-flicker: the flicker hunt with no one's eyes (docs/port/ANDROID_DIAGNOSTICS.md,
-"The flicker watch", the lone pictures): a release candidate's flicker
+flicker: the flicker hunt with no one's eyes (docs/port/
+ANDROID_DIAGNOSTICS_FLICKER.md, "The flicker watch", the lone pictures): a release candidate's flicker
 watch reads every presented picture back as tile means on the GPU
 (port/render/rd_live_flick.h, on Vulkan, OpenGL and OpenGL ES) and its
 lone picture's rule (port/platform/flick_watch.h) flags a picture that
