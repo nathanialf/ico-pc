@@ -301,6 +301,7 @@ model_viewer_rows_kor 0.00
 model_viewer_rows_ntsc 0.00
 modelpack 0.60
 modelpack_gl 2.29
+motion_viewer 0.01  # estimate: a local time under 0.01 s (a CPU test: one game file over the allocator)
 mouse_camera 0.00
 movie_pad 0.00
 native_frame_check_selftest 0.06

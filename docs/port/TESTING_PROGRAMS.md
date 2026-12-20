@@ -306,6 +306,16 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   skips, records outside the arena not read, the arena and the object table byte-identical after
   every check, the `camera:` line and its Frame rate gate, a pending cut, photo mode and forgetting
   (`camera_wall_stage`).
+- `motion_viewer_test.c`: the Debug menu's Motion Viewer (`ico2/sugipon/src/motionViewer.c`) over
+  the game's allocator (`fumi/ios/memory.c`) and the menu's gate (`debug_menu_gate.c`), all
+  compiled in, the motion code, the objects and the list window stubbed, the orient rows the
+  test's own. On each of the seven discs and each object row: the tool chosen while an area loads
+  does not run, opens once it is up, and Circle on the object, a motion and an orient row builds
+  the orient list in a block that holds the host's rows, so the rows read back whole, the request
+  carries the first row's kind and the game's next allocations and frees pass with no assert
+  (with the PS2's `n * 8` bytes the next allocation stops at check 598); lists of 0, 1, 2 and 69
+  rows; an area change with the list up, after which the viewer starts at its object list and
+  leaves the new area's memory alone; the allocator's line at check 598 (`motion_viewer`).
 - `collision_carrier_test.c`: a display object whose model has no parts but which carries a
   collision (`ico2/common/src/DObj.c` `initPolygonState`'s PC-port block), with DObj.c, the
   allocator over the EE RAM arena, the field collision and the matrix stack and tables compiled in

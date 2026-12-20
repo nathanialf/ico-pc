@@ -31,6 +31,23 @@
  * opens on the new area's objects when chosen again.  A tool chosen while
  * the area loads opens once it is up.  Two rows run all the same: Debug
  * Mode (switches only) and LoadINFO (made to watch the loads).
+ *
+ * The Motion Viewer keeps more than an object across ticks: its menu level
+ * and its orient list, a block of the partition every stage switch resets
+ * (ios_partition_sugipon, StageManager.c stop_free_resources).  The new
+ * area's object of the kind can stand where the old one did, so the viewer
+ * cannot tell from the object: the gate's close is noted for it
+ * (ico_debug_motion_viewer_area_changed) and it starts over at its next
+ * tick (motionViewer.c motionViewerForgetGone).
+ *
+ * The lines carry Main's tick as the pass's end counts it (passTick: the
+ * count moves at the pass's end, trace_host.c ico_host_main_tick, and the
+ * lines written there carry the new one: the game journal's "stage: tick N
+ * ... entered", the "stage_no A -> B" and "menu screen" lines).  A tool
+ * opens in debug_Menu, before the pass's stage work, so its "opens" line
+ * stands before the same pass's journal line and carries the same N.  The
+ * remote's "pressed at Main tick N" is the pass after: its N is the count
+ * during the pass.
  */
 #include <stdio.h>
 #include <string.h>
@@ -45,6 +62,8 @@ void debug_PrintfDummy(int x, int y, unsigned int col, const char *fmt, ...);
 
 int ico_debug_area_ready(void);
 int ico_debug_tool_gate(int row, int first);
+int ico_debug_motion_viewer_area_changed(void);
+unsigned int ico_host_main_ticks(void);
 
 int ico_debug_area_ready(void)
 {
@@ -58,8 +77,23 @@ static int runsWhileLoading(const char *label)
     return label != NULL && (strcmp(label, "Debug Mode") == 0 || strcmp(label, "LoadINFO") == 0);
 }
 
-static int s_waiting; /* the open tool is waiting for the area */
-static int s_ran;     /* it had run before the wait began */
+/* this pass's number in the lines its end writes */
+static unsigned int passTick(void)
+{
+    return ico_host_main_ticks() + 1u;
+}
+
+static int s_waiting;   /* the open tool is waiting for the area */
+static int s_ran;       /* it had run before the wait began */
+static int s_mvChanged; /* the Motion Viewer was closed across a switch */
+
+int ico_debug_motion_viewer_area_changed(void)
+{
+    const int r = s_mvChanged;
+
+    s_mvChanged = 0;
+    return r;
+}
 
 int ico_debug_tool_gate(int row, int first)
 {
@@ -74,9 +108,9 @@ int ico_debug_tool_gate(int row, int first)
             s_ran = first == 0;
             fprintf(stderr,
                     "debug: %s waits: an area is loading (stage %d, lock %d, change %d, freeing "
-                    "%d, film %d)\n",
+                    "%d, film %d) at Main tick %u\n",
                     label, stage_no, PAL_AUG6JUN26(graphics_ready, lock_execIcoMisc),
-                    systemStatus[6], stageManagerFreeResourceFlag, mpegPlay);
+                    systemStatus[6], stageManagerFreeResourceFlag, mpegPlay, passTick());
         }
         debug_PrintfDummy(10, 40, 0x80808000u, "AREA LOADING: %s WAITS", label);
         return 1;
@@ -86,11 +120,15 @@ int ico_debug_tool_gate(int row, int first)
         if (s_ran && first == 0) {
             fprintf(stderr,
                     "debug: %s: the area changed while it was open (stage %d now); back to the "
-                    "menu's list\n",
-                    label, stage_no);
+                    "menu's list at Main tick %u\n",
+                    label, stage_no, passTick());
+            if (strcmp(label, "Motion Viewer") == 0) {
+                s_mvChanged = 1;
+            }
             return -1;
         }
-        fprintf(stderr, "debug: %s opens: the area is up (stage %d)\n", label, stage_no);
+        fprintf(stderr, "debug: %s opens: the area is up (stage %d) at Main tick %u\n", label,
+                stage_no, passTick());
     }
     return 0;
 }
@@ -106,7 +144,6 @@ int ico_debug_tool_gate(int row, int first)
    tick before. */
 int CameraGetMode(void);
 void CameraSetMode(int mode);
-unsigned int ico_host_main_ticks(void);
 extern int debug_font_flag;
 
 void ico_debug_camera_editor_tick(void);

@@ -369,6 +369,16 @@ static void *_iosMallocDebug(IosMemPart *part, int size, const char *file, int l
             }
             debug_StdPrintfDummy("mem:called by %s of line %d\n", file, line);
             mallocBusy = 0;
+            /* PC port: the prints above go nowhere, so the log says which
+               partition, who asked and whose block lies in front of the
+               overwritten header (a block that ends 0 bytes before it was
+               written past its end: the Motion Viewer's orient list was) */
+            buf[0] = 0;
+            iosFreeOwner(node, buf, (int)sizeof(buf));
+            fprintf(stderr,
+                    "ios: MALLOC: partition \"%.15s\": the free list's area at %p has no free "
+                    "area header (written over), found for %s line %d asking %d bytes\n%s",
+                    part->name, (void *)node, file, line, size, buf);
             debug_assert(__FILE__, 598);
             __assert(__FILE__, 598, "0");
             return 0;
