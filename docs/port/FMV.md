@@ -264,8 +264,9 @@ what was left:
 
 On llvmpipe with an empty cache the pass took 8.0 s (OpenGL), 8.1 s (OpenGL ES) and 4.9 s
 (Vulkan) there and the first field 31.8, 32.4 and 33.4 ms; the film's 137.3 s played in 138.0 to
-138.6 s (145.6 to 146.9 s before). The time itself is not saved, it is moved to where nothing plays yet; a start with the
-driver's cache filled spends 54 to 177 ms there. Test: `rd_video` (first use).
+138.6 s (145.6 to 146.9 s before). The time itself is not saved, it is moved to where nothing
+plays yet; a start with the driver's cache filled spends 54 to 177 ms there. Test: `rd_video`
+(first use).
 
 ## The picture on screen
 
