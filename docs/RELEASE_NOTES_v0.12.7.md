@@ -41,3 +41,6 @@
 - Small handhelds with a Mali graphics chip whose driver made the game take its slowest drawing path (reported on an RK3326 handheld with Mali-G31 at 8 to 10 pictures a second) now draw the way phones do. This has not been tried on such a handheld yet, and how much faster it is there has not been measured.
 - The game no longer crashes when you choose OpenGL in Options > Graphics, or at every start, on a computer that draws with its processor because no graphics driver is in use (a Chromebook's Linux environment, for example).
 - On such a computer the first film no longer opens with a picture frozen for several seconds and its sound cutting out: the screen stays black a moment longer before the film, then picture and sound run together.
+- On a Chromebook, the game could close by itself right after you start it, with no message. It now opens its window through ChromeOS's own window system first.
+- If a start closes by itself before the game's picture shows, the next start finds a way to open the window that works. After two such starts in a row with one graphics choice, it uses the other one and tells you on screen.
+- When the game closes by itself, its log now says how and where, the next time it starts.
