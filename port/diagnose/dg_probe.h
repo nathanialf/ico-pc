@@ -1,0 +1,44 @@
+/*
+ * port/diagnose/dg_probe.h
+ *
+ * The diagnostic program's probes: each runs in a child process of its own
+ * (dg_child.h), started as this program again with DG_CHILD_ENV naming the
+ * probe, and writes its results with the protocol's lines on its standard
+ * output (docs/port/DIAGNOSE.md, "The probes").
+ */
+#ifndef ICO_DIAGNOSE_DG_PROBE_H
+#define ICO_DIAGNOSE_DG_PROBE_H
+
+/* the child's variable: the probe's name; DG_VIDEO_ENV and DG_API_ENV its
+   window system and graphics API (the graphics probe) */
+#define DG_CHILD_ENV "ICO_DIAGNOSE_CHILD"
+#define DG_VIDEO_ENV "ICO_DIAGNOSE_VIDEO"
+#define DG_API_ENV "ICO_DIAGNOSE_API"
+/* the progress window's text file (the window probe reads it again and
+   again; the parent rewrites it) */
+#define DG_PROGRESS_ENV "ICO_DIAGNOSE_PROGRESS"
+
+/* the protocol (dg_child.h): a stage and its limit in seconds; a result */
+void dg_out_stage(const char *name, double limitS);
+#if defined(__GNUC__)
+__attribute__((format(printf, 2, 3)))
+#endif
+void dg_out_kv(const char *key, const char *fmt, ...);
+
+/* the probes without the renderer (dg_probe_sys.c): the graphics device
+   nodes' drivers ("drm"), the X server ("x11"), the Wayland compositor
+   ("wayland"), the system's graphics and sound libraries ("libs") */
+int dg_probe_drm(void);
+int dg_probe_x11(void);
+int dg_probe_wayland(void);
+int dg_probe_libs(void);
+
+/* the probes with SDL and the game's renderer (dg_probe_gfx.c): one window
+   system and graphics API ("gfx"), the game's own video start ("video"),
+   the sound ("audio"), the progress window ("window") */
+int dg_probe_gfx(const char *video, const char *api);
+int dg_probe_video(void);
+int dg_probe_audio(const char *driver);
+int dg_probe_window(const char *progressFile);
+
+#endif /* ICO_DIAGNOSE_DG_PROBE_H */
