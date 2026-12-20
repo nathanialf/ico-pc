@@ -506,6 +506,85 @@ const char *ico_gpu_access_summary(const IcoGpuAccessFacts *f, char *out, size_t
     return out;
 }
 
+/* the Mesa and Vulkan loader settings that pick a driver, and the Vulkan
+   drivers the loader can list (their .json names in the system's folders) */
+static const char *const s_envNames[] = {
+    "LIBGL_ALWAYS_SOFTWARE", "GALLIUM_DRIVER",   "MESA_LOADER_DRIVER_OVERRIDE",
+    "VK_DRIVER_FILES",       "VK_ICD_FILENAMES", "MESA_VK_DEVICE_SELECT",
+};
+
+static void icdNames(const char *root, const char *dir, char *out, size_t n, size_t *at)
+{
+    char p[GA_PATH];
+    char names[24][64];
+    int k = 0;
+    DIR *d;
+    struct dirent *e;
+
+    joinRoot(p, sizeof p, root, dir);
+    d = opendir(p);
+    if (d == NULL) {
+        return;
+    }
+    while ((e = readdir(d)) != NULL && k < 24) {
+        const size_t len = strlen(e->d_name);
+        if (len > 5 && len < sizeof names[0] && strcmp(e->d_name + len - 5, ".json") == 0) {
+            memcpy(names[k++], e->d_name, len + 1);
+        }
+    }
+    closedir(d);
+    qsort(names, (size_t)k, sizeof names[0], cmpName);
+    for (int i = 0; i < k && *at + 1 < n; i++) {
+        const int w = snprintf(out + *at, n - *at, "%s%s%s", *at > 0 ? ", " : "", dir, "/");
+        if (w < 0 || (size_t)w >= n - *at) {
+            break;
+        }
+        *at += (size_t)w;
+        const int w2 = snprintf(out + *at, n - *at, "%s", names[i]);
+        if (w2 < 0 || (size_t)w2 >= n - *at) {
+            out[*at] = '\0';
+            break;
+        }
+        *at += (size_t)w2;
+    }
+}
+
+const char *ico_gpu_access_env_text(const char *root, const char *(*getenvFn)(const char *),
+                                    char *out, size_t size)
+{
+    char env[512] = "", icd[768] = "";
+    size_t at = 0, ia = 0;
+
+    if (size == 0) {
+        return out;
+    }
+    if (root == NULL || root[0] == '\0') {
+        root = "/";
+    }
+    for (size_t i = 0; i < sizeof s_envNames / sizeof s_envNames[0]; i++) {
+        const char *v = getenvFn != NULL ? getenvFn(s_envNames[i]) : NULL;
+        if (v == NULL) {
+            continue;
+        }
+        const int w = snprintf(env + at, sizeof env - at, "%s%s=\"%.64s\"", at > 0 ? ", " : "",
+                               s_envNames[i], v);
+        if (w < 0 || (size_t)w >= sizeof env - at) {
+            break;
+        }
+        at += (size_t)w;
+    }
+    icdNames(root, "/usr/share/vulkan/icd.d", icd, sizeof icd, &ia);
+    icdNames(root, "/etc/vulkan/icd.d", icd, sizeof icd, &ia);
+    snprintf(out, size, "the driver settings in the environment: %s; Vulkan drivers listed: %s",
+             at > 0 ? env : "none", ia > 0 ? icd : "none");
+    return out;
+}
+
+static const char *realGetenv(const char *name)
+{
+    return getenv(name);
+}
+
 static IcoGpuAccessFacts s_facts;
 static int s_read;
 
@@ -519,6 +598,18 @@ void ico_gpu_access_start(void)
     s_read = 1;
     ico_gpu_access_read("/", NULL, &s_facts);
     fprintf(stderr, "ico_pc: graphics device access: %s\n",
+            ico_gpu_access_text(&s_facts, line, sizeof line));
+    fprintf(stderr, "ico_pc: graphics device access: %s\n",
+            ico_gpu_access_env_text("/", realGetenv, line, sizeof line));
+}
+
+void ico_gpu_access_reread(const char *why)
+{
+    char line[1536];
+
+    ico_gpu_access_read("/", NULL, &s_facts);
+    s_read = 1;
+    fprintf(stderr, "ico_pc: graphics device access (read again: %s): %s\n", why != NULL ? why : "",
             ico_gpu_access_text(&s_facts, line, sizeof line));
 }
 

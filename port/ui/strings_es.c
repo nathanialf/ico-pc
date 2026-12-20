@@ -517,6 +517,17 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "Se añadió el grupo del chip gráfico, pero Linux\nno se ha reiniciado desde entonces. Haz clic\nderecho en el icono de Terminal, elige \"Apagar\nLinux\" (cerrar la ventana no basta) y vuelve a\niniciar el juego.",
         [UI_STR_SOFT_UNKNOWN] =
             "Linux llega al chip gráfico, pero el sistema\ndibuja con el procesador, así que el juego irá muy\nlento. Aquí no se sabe la causa: envíanos\nico-pc.log de la carpeta logs.",
+        [UI_STR_GPU_FIX_ASK] =
+            "Linux no deja que el juego use el chip gráfico,\n"
+            "así que el juego irá muy lento.\n"
+            "\n"
+            "El juego puede arreglarlo con una sola orden:\n"
+            "\n"
+            "%s\n"
+            "\n"
+            "Te añade al grupo del chip gráfico. No se cambia\n"
+            "nada más y no se pide ninguna contraseña.\n"
+            "¿Ejecutarla ahora?",
         [UI_STR_OPT_GRAPHICS_ADAPTER] = "Tarjeta gráfica",
         [UI_STR_GRAPHICS_ADAPTER_NOTE] =
             "Qué tarjeta gráfica dibuja el juego. Aplicar cambia ahora; sin Aplicar, la elección se usa en el próximo inicio.",

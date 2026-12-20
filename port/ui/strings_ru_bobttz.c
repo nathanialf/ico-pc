@@ -1079,4 +1079,7 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     /* "The processor draws every picture: no graphics chip is in use, so the game is very slow." */
     [UI_STR_GRAPHICS_API_SOFT_NOTE] = NULL,
     [UI_STR_PAD_TOUCHPAD] = NULL, /* "Touchpad" */
+    /* ---- new since v0.12.6: English until translated ---- */
+    /* "Linux is not letting the game use the graphics chip,\nso the game will be very slow.\n\nThe game can fix this by running one command:\n\n%s\n\nIt adds you to the graphics chip's group. Nothing\nelse is changed, and no password is asked for.\nRun it now?" */
+    [UI_STR_GPU_FIX_ASK] = NULL,
 };

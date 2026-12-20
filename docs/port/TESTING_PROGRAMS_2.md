@@ -337,6 +337,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `ICO_GPU_ACCESS_GROUPS_UNREAD` and "could not be determined"; the real calls give this
   process's own count whatever the room); each case's log text and summary exactly, and the
   case names (`gpu_access_linux`; Linux hosts).
+- `gpu_fix_linux_test.c`: ChromeOS's one-press fix for the graphics device's group
+  (`gpu_fix_linux.c`, [PLATFORM.md](PLATFORM.md#the-one-press-fix-chromeos)) over facts made in
+  the test, fake roots under the build folder (sudo and usermod as empty executable files) and a
+  fake runner that records each argv: every other access case and the group case off ChromeOS
+  offer nothing and run nothing; names the command may not carry (empty, a leading `-`, a space,
+  `;`, `$`, `/`, non-ASCII, 33 characters) offer nothing; no sudo, no usermod or a sudo that is not
+  executable offer nothing; `sudo -n true` (exactly that argv) failing or not starting offers
+  nothing, succeeding offers `sudo usermod -aG render alice`; the gate: any answer but the button
+  (0, 2, -1) runs nothing, a plan that offers nothing runs nothing with it; the button runs exactly
+  `sudo -n /usr/sbin/usermod -aG render alice` once (status 0 done; status 6 and a runner that
+  did not start failed, with their words; the node's group carried by name); the real runner
+  over `/bin/sh` alone (status 3 and the first error line kept, a missing program 127); the
+  environment line (`ico_gpu_access_env_text`: two driver settings and two Vulkan drivers
+  exactly, none of either, a 16-byte buffer) (`gpu_fix_linux`; Linux hosts).
 - `gl_switch_rule_test.c`, continued ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)): issue 243,
   Automatic's walk, its time (`ico_auto_walk_spent`: three tries of 0.21, 0.33 and 0.30 s read
   "3 tries that did not start, 0.84 s"; the start counts each from `open_window` and says it in
