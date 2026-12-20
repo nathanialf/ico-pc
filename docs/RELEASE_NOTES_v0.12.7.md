@@ -33,6 +33,7 @@
 - When the game closes with an error, the last lines of its log now say in short what went wrong, which graphics card and settings were in use, and the name of the report file, so a launcher's report, which shows only the end of the log, includes them.
 - The debug menu's tools no longer crash while an area loads or after the area has changed. They wait until the area is there, and a tool that was open goes back to the menu's list.
 - Debug menu: Motion Viewer no longer crashes when you pick a kind of character the area does not have.
+- Debug menu: Motion Viewer no longer stops the game after you pick a character, a motion and one of its moves.
 - A second controller unplugged and plugged back in during play is read again. Not yet tried with a real controller.
 - On a Linux handheld whose system has no desktop, the game starts by itself over the whole screen at the screen's own size. Before, the first start failed there until the settings file was edited by hand (reported on a handheld with a 640 by 480 screen; not yet tried on one with this version).
 - When OpenGL ES cannot be used because the graphics driver lacks the depth range addition, the message says so and points to Vulkan.
