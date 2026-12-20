@@ -195,7 +195,7 @@ and 4 samples: `VkRenderingAttachmentInfo.resolveMode` AVERAGE, `VK_IMAGE_USAGE_
 in lazily allocated memory where the device has it (`vk_resource.c`); the VkRenderPass path (no
 resolve attachments), OpenGL, Direct3D 11 and 12 say false (the caller asks for neither there).
 `RhiLimits.standardSampleLocations` is Vulkan's `standardSampleLocations`. Used by the lamps'
-`lowresms` alone ([RENDER_POST.md](RENDER_POST.md#the-lamps-glow-for-less)); the scene's MSAA is
+`lowresms` alone ([RENDER_LAMPS.md](RENDER_LAMPS.md#the-lamps-glow-for-less)); the scene's MSAA is
 unchanged. STORAGE and
 INPUT_ATTACHMENT usages exist for the destination read and the [local read](#local-read).
 `rhi_buffer_note_written(b, hi)` tells the backend that the CPU wrote nothing at or past byte `hi`

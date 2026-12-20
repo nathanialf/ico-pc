@@ -305,6 +305,9 @@ static int switchReopen(const char *name, const char *adapter, int trial, const 
     if (ico_window_reopen(name, trial ? true : explicitFor(name))) {
         rd_resume_frame();
         installAdapters();
+        /* the new API's driver may have added exception handlers
+           (diag_host.h) */
+        ico_diag_last_handler_again("after the Graphics API switch");
         return 0;
     }
     if (strcmp(name, old) == 0) {
@@ -326,6 +329,7 @@ static int switchReopen(const char *name, const char *adapter, int trial, const 
     if (ico_window_reopen(old, trial ? explicitFor(old) : true)) {
         rd_resume_frame();
         installAdapters();
+        ico_diag_last_handler_again("after the Graphics API switch went back");
         if (s_stalled[0] != '\0') {
             /* the driver stalled in a compile (rc2: NVIDIA's GLSL compiler
                on sprite_aa1_ps): the player is told, and the switch is

@@ -422,16 +422,22 @@ static void runTramp(Tramp *t, bool picture)
         }
         ulk();
         if (picture && t->handed) {
-            if (t->busy != NULL) {
+            if (t->busy == &s_picBusy) {
                 __atomic_store_n(&s_picAhead, 1, __ATOMIC_RELEASE);
             }
             slotAhead(); /* the next picture's slot, the hand-over ended */
             roomAhead(); /* and its room in the present queue */
         }
         if (t->busy != NULL) {
-            __atomic_store_n(&s_picAhead, 0, __ATOMIC_RELEASE);
-            /* the last read of t: the game thread may post the next
-               picture into it from here */
+            if (t->busy == &s_picBusy) {
+                __atomic_store_n(&s_picAhead, 0, __ATOMIC_RELEASE);
+            } else if (s_testHook) {
+                s_testHook(RD_THREAD_HOOK_POST_END);
+            }
+            /* the last read of t and the job's last step on this thread
+               (the overlay's hand-over was dropped above): the game
+               thread may post the next picture, or the next late movie
+               field (rd__render_post), into it from here */
             __atomic_store_n(t->busy, 0, __ATOMIC_RELEASE);
         }
     }
@@ -864,12 +870,12 @@ bool rd__render_call(void (*fn)(void *arg), void *arg)
    outlives the caller's stack */
 static Tramp s_postTramp;
 
-bool rd__render_post(void (*fn)(void *arg), void *arg)
+bool rd__render_post(void (*fn)(void *arg), void *arg, int *busy)
 {
     if (!s_on || t_onR) {
         return false;
     }
-    s_postTramp = (Tramp){fn, arg, false, NULL};
+    s_postTramp = (Tramp){fn, arg, false, busy};
     return s_host.post(s_host.user, callTramp, &s_postTramp, false, false);
 }
 

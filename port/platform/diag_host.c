@@ -6439,9 +6439,15 @@ ICO_ENTRY static LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-/* The last vectored handler (issue 251): called after every other
-   library's vectored handler has passed on the exception and before the
-   frames' own handlers.  On a game thread's fiber the system never calls
+/* The last vectored handler (issue 251): called after the vectored
+   handlers that were registered before it have passed on the exception
+   and before the frames' own handlers.  The system calls handlers added
+   with first = 0 in the order they were added, so one a library adds
+   later (a graphics driver, an overlay) would run after this one:
+   ico_diag_last_handler_again puts it at the end again once the renderer
+   is open and after each Graphics API switch.  A handler added after
+   that still runs after it; a code that handler would have taken is then
+   reported as a crash.  On a game thread's fiber the system never calls
    the unhandled filter (fiber.h ico_fiber_fault_unhandled), so an
    exception of any code that no frame there handles (a guard page, a
    breakpoint, a C++ exception, a status no handler knows) would end the
@@ -6904,10 +6910,12 @@ void ico_diag_init(const char *log_path)
 
 #ifdef _WIN32
 
+static PVOID last_handle;
+
 void ico_diag_arm_vectored(void)
 {
     AddVectoredExceptionHandler(1, vectored_handler);
-    AddVectoredExceptionHandler(0, last_vectored_handler);
+    last_handle = AddVectoredExceptionHandler(0, last_vectored_handler);
     if (IsDebuggerPresent()) {
         /* a debugger sees a crash before the unhandled filter, which then
            never runs (the launcher may be one) */
@@ -6916,6 +6924,26 @@ void ico_diag_arm_vectored(void)
 }
 
 #endif
+
+void ico_diag_last_handler_again(const char *when)
+{
+#ifdef _WIN32
+    /* the new one in before the old one is out: never without it (the
+       game threads' fibers run on the calling thread, the main one, so
+       none faults between the two calls) */
+    PVOID h = last_handle != NULL ? AddVectoredExceptionHandler(0, last_vectored_handler) : NULL;
+
+    if (h != NULL) {
+        RemoveVectoredExceptionHandler(last_handle);
+        last_handle = h;
+        ico_diag_log("ico_pc: diagnostics: the last exception handler is behind the handlers "
+                     "added so far (%s)",
+                     when);
+    }
+#else
+    (void)when;
+#endif
+}
 
 /* --- Float faults ------------------------------------------------------------- */
 

@@ -253,7 +253,7 @@ typedef struct StartMusicHostStats {
     int setting;         /* the setting now */
     double playedS;      /* seconds of music queued in all */
     char lastStop[96];   /* the last stop line's reason */
-    char lastStart[256]; /* the last start line */
+    char lastStart[512]; /* the last start line */
     int stopLines;       /* stop lines written (a session's, a failure's, no disc) */
     int sourceOpens;     /* the source's open called (one a worker) */
     double releaseMs;    /* how long start_music_release_for_game took */

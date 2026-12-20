@@ -40,7 +40,7 @@
  * rd__later_start at rd__gpu_init (the decision and its line, once a
  * start); rd__later_begin(the vertex shader's name, merge) and rd__later_end
  * around one rd__make_shader; rd__make_shader reads rd__later_now.  By name
- * (rd_replay.c s_vsNames), so the rule needs none of the renderer's tables
+ * (rd_gpu_init.c s_vsNames), so the rule needs none of the renderer's tables
  * (rd_later_test builds rd_later.c alone). */
 #ifndef RD_LATER_H
 #define RD_LATER_H

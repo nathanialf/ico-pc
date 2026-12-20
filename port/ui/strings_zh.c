@@ -923,7 +923,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_START_BACK] = "按返回鍵停止",
     [UI_STR_OPT_START_MUSIC] = ("啟動時的音樂"),
     [UI_STR_START_MUSIC_NOTE] =
-        ("遊戲啟動時小聲播放音樂。點按右上角的圖示，或按任一按鈕或 M 鍵，即可開啟或關閉。"),
+        ("遊戲啟動時小聲播放音樂。點按右上角的圖示，或按 M 鍵或左右以外的任一按鈕，即可開啟或關閉。"),
     [UI_STR_OPT_START_VOLUME] = ("啟動時的音樂音量"),
     [UI_STR_START_VOLUME_NOTE] =
         ("該音樂與結尾鐘聲的音量。在該畫面也可用左右鍵或圖示旁的音量格調整。"),

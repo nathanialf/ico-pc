@@ -23,8 +23,8 @@ of the first rows says.
 
 | place | Vulkan | Direct3D 12 | OpenGL | OpenGL ES | Direct3D 11 |
 | --- | --- | --- | --- | --- | --- |
-| `rd__make_shader` (`port/render/rd_replay.c`) | the SPIR-V | the DXIL | the GLSL text (deflated; an entry without one is missing: `shader X has no GLSL build`) | the ESSL text (`glsl_es`; an entry without one is missing: `shader X has no OpenGL ES build`) | the embedded HLSL, compiled by the backend |
-| optional modules (`optionalBuilt`, `rd_replay.c`) and the start's count (`rd__shader_plan`) | every one the table has | every one the table has | only those with GLSL | only those with ESSL (the same set as OpenGL's, and the five local-read builds where the device has the local read: `rd_gles_plan`) | every one the table has |
+| `rd__make_shader` (`port/render/rd_gpu_init.c`) | the SPIR-V | the DXIL | the GLSL text (deflated; an entry without one is missing: `shader X has no GLSL build`) | the ESSL text (`glsl_es`; an entry without one is missing: `shader X has no OpenGL ES build`) | the embedded HLSL, compiled by the backend |
+| optional modules (`optionalBuilt`, `rd_gpu_init.c`) and the start's count (`rd__shader_plan`) | every one the table has | every one the table has | only those with GLSL | only those with ESSL (the same set as OpenGL's, and the five local-read builds where the device has the local read: `rd_gles_plan`) | every one the table has |
 | the main VU shader's flat outputs (`rd__vu_flat0_init`, `port/render/rd_vu_flat0.c`) | the provoking-corner build | the provoking-corner build | the provoking-corner build | the every-corner twins (the last vertex provokes) | the provoking-corner build |
 | `classOf` (`port/render/rd_profile.c`) | by vendor, tiler and MoltenVK | `PC_D3D12` | `PC_OPENGL` | as OpenGL | `PC_D3D11` |
 | `rd__blend_exact_name` (`port/render/rd_dst_read.c`) | `exact (interlock)` | `exact (rov)` | `exact (interlock)` | never (no interlock, no ROV) | `exact (rov)` |

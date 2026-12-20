@@ -492,7 +492,7 @@ conditions (a stage change, the card or the disc busy, a movie, another mode). N
 setting refuses a state, so none takes this way for one: another build's state whose settings
 differ tries the exact translation first, as any other.
 Another build's state whose restore leaves a word into the old program untranslated in live
-memory (anywhere but a fiber's dead frames, [PLATFORM.md](PLATFORM.md#across-versions) **The
+memory (anywhere but a fiber's dead frames, [SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions) **The
 record**) fails its self-check the same way: the restore is rolled back and Load continues from
 its last checkpoint, the exact path's line naming the first such word's place and its offset in
 the saving build's image. The listing's verdict cannot know this in advance: it does not run the
@@ -717,7 +717,7 @@ themselves are [PLATFORM.md](PLATFORM.md#save-states).
   recording whose header lists them as config keys has those lines read as a state's keys would be
   and compared with Normal (the record a run starts with; its New Game screen chooses the
   journey's); a difference is logged and counted, nothing is refused.
-- **Another version's state**: the translation ([PLATFORM.md](PLATFORM.md#across-versions))
+- **Another version's state**: the translation ([SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions))
   refuses a state with a fiber suspended in a function whose code changed. The knock-down limit
   changes the four copies of `actCommonDown` (`ico2/fumi/src/commonact.c`), in which every lying
   character waits, and No Shadows the copies of `actEnemyStart` (`ico2/fumi/src/enemy_act.c`), in

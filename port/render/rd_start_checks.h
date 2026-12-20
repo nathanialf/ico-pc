@@ -249,7 +249,7 @@ void rd__checks_run_pulsed(RdCheckId first, RdCheckId last);
  * is set and a check is open; nothing in play (no round open). */
 void rd__checks_picture(void);
 
-/* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
+/* the counters' hooks (rd_gpu_init.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */
 extern int g_rdChecksOn; /* a round open or the watch armed (an atomic word) */
 void rd__checks_note_module_slow(const char *name);

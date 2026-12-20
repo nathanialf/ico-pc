@@ -2625,7 +2625,7 @@ The options:
 
 ## Shader families
 
-The entries the replay binds are named in `s_vsNames` and `s_fsNames` (`port/render/rd_replay.c`).
+The entries the replay binds are named in `s_vsNames` and `s_fsNames` (`port/render/rd_gpu_init.c`).
 The families and what each entry draws are [SHADERS.md](SHADERS.md#the-families)'s.
 
 ## Tests

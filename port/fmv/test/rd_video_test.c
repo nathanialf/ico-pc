@@ -38,6 +38,13 @@
  *            layers collected at the hand-over), the fields behind it are
  *            left out; without a render thread, or with the rule off, the
  *            field waits
+ *   order    the same with the jobs on a second thread (a host whose post
+ *            runs them on a worker): at the end of a late field's job,
+ *            everything done but the busy flag's clear, the game thread's
+ *            next field is still left out, so the job's end never drops
+ *            the next field's overlay layers; then fields handed over as
+ *            soon as the flag clears: the overlay is called once for each
+ *            on the game thread and never on the worker
  *   overlay  the presentation overlay's two layers (the touch controls, the
  *            popups) are drawn over the film's picture, in its 4:3 box, and
  *            not drawn when none is registered
@@ -49,6 +56,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../fmv/rd_video.h"
+#include "ico_thread.h"
 #include "rd_internal.h"
 #include "vk/rhi_vk.h"
 
@@ -747,6 +755,243 @@ static void testLate(void)
     rd_set_present_overlay(NULL, NULL);
 }
 
+/* The order at a late field's end, with the jobs on a second thread (the
+ * late race: the job cleared its busy flag itself, and the job's end on
+ * the render thread then dropped the overlay's hand-over and read the
+ * post's record, both of which the game thread's next field had already
+ * written; that field's overlay was then called from the render thread).
+ * The host's post hands each job to a worker; a waited post returns when
+ * its job has ended. */
+static struct {
+    IcoMutex *m;
+    IcoCond *c;
+    IcoThread *t;
+    void (*fn)(void *arg);
+    void *arg;
+    int have, running, quit;
+    /* the hook's gate at a job's end (gate: the next end stops there) */
+    int gate, atEnd, go;
+    int busyAtEnd; /* rd__video_late_busy there: 1 wanted */
+    int ends;      /* the late jobs' ends seen */
+} s_th;
+
+static __thread int t_worker;
+static int s_ovGame;   /* the overlay's calls on the game thread */
+static int s_ovWorker; /* __atomic: its calls on the worker */
+
+static void orderOverlay(const RdOverlayCtx *ctx, void *user)
+{
+    if (t_worker) {
+        __atomic_add_fetch(&s_ovWorker, 1, __ATOMIC_RELAXED);
+    } else {
+        s_ovGame++;
+    }
+    filmOverlay(ctx, user);
+}
+
+static void orderWorker(void *arg)
+{
+    (void)arg;
+    t_worker = 1;
+    ico_mutex_lock(s_th.m);
+    for (;;) {
+        while (!s_th.have && !s_th.quit) {
+            ico_cond_wait(s_th.c, s_th.m);
+        }
+        if (!s_th.have) {
+            break;
+        }
+        void (*fn)(void *a) = s_th.fn;
+        void *a = s_th.arg;
+        s_th.have = 0;
+        s_th.running = 1;
+        ico_mutex_unlock(s_th.m);
+        fn(a);
+        ico_mutex_lock(s_th.m);
+        s_th.running = 0;
+        ico_cond_broadcast(s_th.c);
+    }
+    ico_mutex_unlock(s_th.m);
+}
+
+static bool orderPost(void *u, void (*fn)(void *arg), void *arg, bool picture, bool wait)
+{
+    (void)u;
+    (void)picture;
+    ico_mutex_lock(s_th.m);
+    while (s_th.have || s_th.running) { /* behind what was posted before */
+        ico_cond_wait(s_th.c, s_th.m);
+    }
+    s_th.fn = fn;
+    s_th.arg = arg;
+    s_th.have = 1;
+    ico_cond_broadcast(s_th.c);
+    while (wait && (s_th.have || s_th.running)) {
+        ico_cond_wait(s_th.c, s_th.m);
+    }
+    ico_mutex_unlock(s_th.m);
+    return true;
+}
+
+static uint64_t orderDrain(void *u)
+{
+    (void)u;
+    ico_mutex_lock(s_th.m);
+    while (s_th.have || s_th.running) {
+        ico_cond_wait(s_th.c, s_th.m);
+    }
+    ico_mutex_unlock(s_th.m);
+    return 0;
+}
+
+/* on the worker, at a late job's end before its flag clears */
+static void orderHook(int at)
+{
+    if (at != RD_THREAD_HOOK_POST_END) {
+        return;
+    }
+    ico_mutex_lock(s_th.m);
+    s_th.ends++;
+    if (s_th.gate) {
+        s_th.gate = 0;
+        s_th.busyAtEnd = rd__video_late_busy() ? 1 : 0;
+        s_th.atEnd = 1;
+        ico_cond_broadcast(s_th.c);
+        while (!s_th.go) { /* the game thread tries its next field here */
+            ico_cond_wait(s_th.c, s_th.m);
+        }
+        s_th.go = 0;
+    }
+    ico_mutex_unlock(s_th.m);
+}
+
+static void testLateOrder(void)
+{
+    enum { FREE_FIELDS = 24 };
+
+    static const RdThreadHost host = {NULL, orderPost, orderDrain, false, false, NULL};
+    static uint8_t py[3][OW * OH], pu[(OW / 2) * (OH / 2)], pv[(OW / 2) * (OH / 2)];
+    static uint8_t want[OW * OH * 4];
+    RdVideoPicture pic[3];
+    FilmOv mainL = {0, {0, 0, 0, 0}, 2, {255, 0, 0, 128}};
+    uint32_t handed0, left0, handed, left, failed0, failed;
+    int haveWant = 0;
+
+    memset(pu, 100, sizeof(pu));
+    memset(pv, 160, sizeof(pv));
+    for (int k = 0; k < 3; k++) {
+        interlaced_picture(py[k], k);
+        pic[k] = (RdVideoPicture){py[k], pu, pv, {OW, OW / 2, OW / 2}};
+    }
+    rd_video_set_display(OW, OH);
+    rd_set_present_overlay(orderOverlay, &mainL);
+    CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 0, 1, RD_VIDEO_DEINTERLACE) == 0,
+          "order: field 0 waited for");
+    if (readOut() == 0) {
+        memcpy(want, s_out, sizeof(s_out));
+        haveWant = 1;
+    }
+    memset(&s_th, 0, sizeof(s_th));
+    s_th.m = ico_mutex_create();
+    s_th.c = ico_cond_create();
+    s_th.t = s_th.m != NULL && s_th.c != NULL ? ico_thread_create(orderWorker, NULL) : NULL;
+    CHECK(s_th.t != NULL, "order: the worker thread");
+    if (s_th.t == NULL) {
+        rd_set_present_overlay(NULL, NULL);
+        return;
+    }
+    s_ovGame = s_ovWorker = 0;
+    rd_set_thread_host(&host);
+    rd__thread_test_hook(orderHook);
+    rd_video_set_late(1);
+    rd_video_late_counts(&handed0, &left0);
+    const uint32_t presents0 = rd_video_presents(&failed0);
+
+    /* one field handed over; its job stops at its end, the flag not cleared */
+    ico_mutex_lock(s_th.m);
+    s_th.gate = 1;
+    ico_mutex_unlock(s_th.m);
+    CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 1, 1, RD_VIDEO_DEINTERLACE) == 0,
+          "order: a field handed over");
+    ico_mutex_lock(s_th.m);
+    while (!s_th.atEnd && (s_th.have || s_th.running)) {
+        ico_cond_wait(s_th.c, s_th.m);
+    }
+    const int atEnd = s_th.atEnd;
+    const int busyAtEnd = s_th.busyAtEnd;
+    s_th.gate = 0;
+    ico_mutex_unlock(s_th.m);
+    /* a job that ended without stopping there was posted with no flag for
+       its end to clear (it cleared the flag itself, the old order) */
+    CHECK(atEnd == 1, "order: the job's end is reached with its flag in the post's record");
+    CHECK(!atEnd || busyAtEnd == 1,
+          "order: the flag is still set at the job's end on the render thread");
+    if (atEnd) {
+        /* the game thread's next field while the job's end is still to
+           run: left out, no layers collected, nothing posted over the
+           job's record */
+        const int ov0 = s_ovGame;
+        CHECK(rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, 0, 1, RD_VIDEO_DEINTERLACE) == 1,
+              "order: the next field at the job's end is left out");
+        CHECK(s_ovGame == ov0, "order: no layers collected for it (%d)", s_ovGame - ov0);
+        ico_mutex_lock(s_th.m);
+        s_th.go = 1;
+        ico_cond_broadcast(s_th.c);
+        ico_mutex_unlock(s_th.m);
+    }
+    const uint32_t leftWant = atEnd ? 1u : 0u;
+
+    /* fields handed over as soon as the flag clears, the worker's job ends
+       racing them: each one's layers are collected here, once, and the
+       worker never calls the overlay */
+    int took = 1;
+    const double until = ico_thread_now_ms() + 120000.0;
+    while (took < 1 + FREE_FIELDS && ico_thread_now_ms() < until) {
+        if (rd__video_late_busy()) {
+            continue;
+        }
+        const int r =
+            rd_video_field(&pic[0], &pic[1], &pic[2], OW, OH, took & 1, 1, RD_VIDEO_DEINTERLACE);
+        CHECK(r == 0, "order: free field %d handed over (%d)", took, r);
+        if (r != 0) {
+            break;
+        }
+        took++;
+    }
+    (void)rd_thread_drain();
+    CHECK(took == 1 + FREE_FIELDS, "order: %d fields handed over (%d)", 1 + FREE_FIELDS, took);
+    rd_video_late_counts(&handed, &left);
+    CHECK(handed - handed0 == (uint32_t)took && left - left0 == leftWant,
+          "order: %d handed over, %u left out (%u, %u)", took, leftWant, handed - handed0,
+          left - left0);
+    CHECK(s_ovGame == took, "order: the overlay called once a field on the game thread (%d of %d)",
+          s_ovGame, took);
+    CHECK(__atomic_load_n(&s_ovWorker, __ATOMIC_RELAXED) == 0,
+          "order: the overlay never called on the render thread (%d)", s_ovWorker);
+    ico_mutex_lock(s_th.m);
+    const int ends = s_th.ends;
+    ico_mutex_unlock(s_th.m);
+    CHECK(ends == took, "order: every job's end seen (%d of %d)", ends, took);
+    CHECK(rd_video_presents(&failed) == presents0 + (uint32_t)took && failed == failed0,
+          "order: every field presented, none failed");
+    /* the last one drawn (field 0, its layers with it) is the waited field's picture */
+    if (haveWant && took == 1 + FREE_FIELDS && readOut() == 0) {
+        CHECK(memcmp(want, s_out, sizeof(s_out)) == 0,
+              "order: the last field is the waited field's picture byte for byte");
+    }
+    rd_video_set_late(0);
+    rd__thread_test_hook(NULL);
+    rd_set_thread_host(NULL);
+    ico_mutex_lock(s_th.m);
+    s_th.quit = 1;
+    ico_cond_broadcast(s_th.c);
+    ico_mutex_unlock(s_th.m);
+    ico_thread_join(s_th.t);
+    ico_cond_destroy(s_th.c);
+    ico_mutex_destroy(s_th.m);
+    rd_set_present_overlay(NULL, NULL);
+}
+
 int main(void)
 {
     RdSettings s;
@@ -769,6 +1014,7 @@ int main(void)
     testField();
     testOverlay();
     testLate();
+    testLateOrder();
     rd_video_shutdown();
     if (rhi_backend() == RHI_BACKEND_VULKAN) {
         /* the Vulkan layer's count; the other backends have their own (the

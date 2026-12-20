@@ -95,7 +95,7 @@ bool rd__planes_dropped(const RdStateBlock *s, const RdTargetRec *tc)
 
 /* vu_np_ps is there in the build the device's passes take: its optional
  * module loaded (rd_internal.h RD_FS_OPTIONAL_FIRST), on a device without
- * dual-source blending its _nodual twin alone (rd_replay.c rd__gpu_init makes
+ * dual-source blending its _nodual twin alone (rd_gpu_init.c rd__gpu_init makes
  * no gs_dual_out entry there, and every VU pass there is a _nodual key:
  * rd__expand_no_dual, drawKeyTurned).  Reading g_rd.fs alone kept the planes
  * on every such device, so its VU passes took vu_ps's planes where a device

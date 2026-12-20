@@ -53,8 +53,8 @@ Outputs (committed; port/data/gen/):
                       the seven files share one name, which is all the
                       library's symbol table (FILE entries) and an archive
                       member can tell them apart by, and a save state names
-                      a static by its file and name (docs/port/PLATFORM.md
-                      "Across versions")
+                      a static by its file and name (docs/port/
+                      SAVE_STATE_VERSIONS.md "Across versions")
   <slug>/ee_symbols.c the address -> host function / object registry of the
                       set's pointer words (sorted by EE address)
   <slug>/tables.cmake the set's two sources

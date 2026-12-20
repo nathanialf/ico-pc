@@ -56,7 +56,7 @@
  * without them the rows drew the softening's AA0 in one pass where a device
  * without the feature draws aa0 rows' two, fx-cards-189 in
  * rd_nodual_bench_ab).  Every other *_nodual module is made at every start
- * (rd_replay.c rd__gpu_init, rd_fog_one.c), and the composites' own entry keeps
+ * (rd_gpu_init.c rd__gpu_init, rd_fog_one.c), and the composites' own entry keeps
  * sprite_ps_nodual on every class but the Mali's, as a device of the
  * class without the feature would.  The pipelines are made by the bench's
  * untimed replay of each variant and its warm-ups (the one-pass blend's and

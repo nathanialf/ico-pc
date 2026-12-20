@@ -577,7 +577,7 @@ bool rd__fog_straight_selftest(void)
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     const char *why = NULL;
     /* without dual-source blending fog_lut_ps is made in its two-pass build
-       alone (rd_replay.c rd__gpu_init): the reference arm draws that */
+       alone (rd_gpu_init.c rd__gpu_init): the reference arm draws that */
     const bool dual = rhi_limits()->dualSourceBlend;
     if (!(dual ? g_rd.fs[RD_FS_FOG].id : g_rd.fsNoDual[RD_FS_FOG].id)) {
         why = dual ? "no fog_lut_ps module" : "no fog_lut_ps_nodual module";
