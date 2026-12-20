@@ -1507,6 +1507,7 @@ rhi_gl_compile_hold_later 14.00
 rhi_gl_compile_hold_others 10.00
 rhi_gl_compute 0.05
 rhi_gl_cpu_clock 0.50
+rhi_gl_current 0.01
 rhi_gl_es_needs 0.01
 rhi_gl_gl42 1.09
 rhi_gl_gl42_refused 0.06

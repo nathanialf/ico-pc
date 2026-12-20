@@ -80,6 +80,7 @@
  * without either the compile blocks as before. */
 #include "gl_internal.h"
 #include "gl_cpu_clock.h"
+#include "gl_current.h"
 #include "rhi_gl.h"
 #include <stdlib.h>
 #include <string.h>
@@ -117,6 +118,7 @@ typedef struct GlCompiler {
     bool ownWindow;     /* window is its own hidden 1x1 one (else the game's) */
     bool later;         /* the after-the-start queue's */
     bool libraryHeld;   /* the extra SDL_GL_LoadLibrary of an abandoned one */
+    GlCtxKind kind;     /* what is proven of its context (gl_current.h) */
     SDL_Condition *cond;
     /* its own entry points (glf is cleared at rhi_shutdown; the compile's
        own are prog's) */
@@ -281,6 +283,8 @@ static void unlinkJob(GlCompiler *c, GlJob *j)
 /* the next job: a wanted one first, else the oldest (under s_lock) */
 static bool gl_compile_later_held(GlCompiler *c);
 
+static void gl_ctx_kind_read(GlCtxKind *k);
+
 static GlJob *takeNext(GlCompiler *c)
 {
     GlJob *j = c->head;
@@ -326,26 +330,41 @@ static bool contextAnswers(const GlCompiler *c)
     return c->getString && c->getString(GL_VERSION) != NULL;
 }
 
+/* gl_current.h's ops on SDL */
+static bool sdlMakeCurrent(void *user, void *window, void *context)
+{
+    (void)user;
+    return SDL_GL_MakeCurrent((SDL_Window *)window, (SDL_GLContext)context);
+}
+
+static bool sdlAnswers(void *user)
+{
+    return contextAnswers((const GlCompiler *)user);
+}
+
 static int SDLCALL gl_compile_main(void *arg)
 {
     GlCompiler *c = arg;
     rhi_thread_begin(); /* the process's cores (rhi.h rhi_set_thread_begin) */
     GlCpuThread cpu;
     gl_cpu_thread_capture(&cpu);
-    /* without a surface where SDL allows it (EGL with
-       KHR_surfaceless_context), else on its window.  Current means a
-       context answers: SDL 3.4's EGL drivers that do not allow a context
-       without a surface (gl_allow_no_surface false: its offscreen driver,
-       seen on Mesa) release the context and still return true for a NULL
-       window, and every compile then returned no program */
+    /* without a surface where its context's own kind allows it (an EGL
+       context, EGL and its OpenGL both with the surfaceless form: c->kind,
+       gl_current.h), else on its window.  Never by asking SDL and taking
+       its refusal: after one EGL context in the process SDL passes the
+       NULL window of a GLX context on to GLX, which reads it.  Current
+       means a context answers: SDL 3.4's EGL drivers that do not allow a
+       context without a surface (its offscreen driver, seen on Mesa)
+       release the context and still return true for a NULL window, and
+       every compile then returned no program */
     bool noSurface = false;
     bool up = false;
     if (c->egl) {
         up = gl_egl_current(c, true) && contextAnswers(c);
         noSurface = up && c->eglSurface == NULL;
     } else {
-        noSurface = SDL_GL_MakeCurrent(NULL, c->ctx) && contextAnswers(c);
-        up = noSurface || (SDL_GL_MakeCurrent(c->window, c->ctx) && contextAnswers(c));
+        const GlCurrentOps ops = {c, sdlMakeCurrent, sdlAnswers};
+        up = gl_current_take(&c->kind, &ops, c->window, c->ctx, &noSurface);
     }
 
     SDL_LockMutex(s_lock);
@@ -621,6 +640,9 @@ static GlCompiler *gl_compile_thread_make(bool later, const char **why)
         }
         c->window = g_gl.window;
     }
+    /* what the device's context is, read while it is current here: the
+       thread's own is made by the same driver in its share group */
+    gl_ctx_kind_read(&c->kind);
     /* a context of the device's share group, made on its own window; SDL
        makes it current here, so the device's own is made current again */
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
@@ -705,6 +727,10 @@ void gl_compile_init(void)
                       : g_gl.compiler->ownWindow ? "on a hidden 1x1 window of its own"
                                                  : "on the game's window",
                       limitS, limitS > 0.0 ? "the GPU hang limit" : "no limit");
+        if (!g_gl.compiler->egl) {
+            GL_LOG_DIRECT("shaders: the compile thread's context: %s",
+                          gl_current_kind_words(&g_gl.compiler->kind));
+        }
         return;
     }
     g_gl.parallelKhr =
@@ -1462,4 +1488,35 @@ static bool gl_compile_later_held(GlCompiler *c)
                       "of them takes it at once)");
     }
     return true;
+}
+
+/* ------------------------------------------------------ the context's kind
+ * On the window's thread with the device's context current: whether that
+ * context is EGL's (SDL has an EGL display and eglGetCurrentContext
+ * answers the context itself: SDL_GLContext is the EGLContext on SDL's EGL
+ * drivers, a GLXContext, an HGLRC or an NSOpenGLContext elsewhere), and
+ * whether its display and its OpenGL allow it current without a surface
+ * (gl_current.h; the conditions SDL_EGL_CreateContext sets its flag by,
+ * here for this context alone) */
+#define GL_EGL_VERSION 0x3054
+
+static void gl_ctx_kind_read(GlCtxKind *k)
+{
+    memset(k, 0, sizeof *k);
+    void *dpy = (void *)SDL_EGL_GetCurrentDisplay();
+    if (!dpy || !g_gl.context) {
+        return;
+    }
+    void *(*currentContext)(void) = (void *(*)(void))SDL_EGL_GetProcAddress("eglGetCurrentContext");
+    const char *(*queryString)(void *, int32_t) =
+        (const char *(*)(void *, int32_t))SDL_EGL_GetProcAddress("eglQueryString");
+    if (!currentContext || !queryString || currentContext() != (void *)g_gl.context) {
+        return;
+    }
+    k->egl = true;
+    k->eglNoSurface =
+        gl_current_egl_15(queryString(dpy, GL_EGL_VERSION)) ||
+        gl_current_listed(queryString(dpy, GL_EGL_EXTENSIONS), "EGL_KHR_surfaceless_context");
+    k->clientNoSurface =
+        gl_profile_es() ? gl_has_extension("GL_OES_surfaceless_context") : g_gl.major >= 3;
 }

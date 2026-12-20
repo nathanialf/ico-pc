@@ -17,8 +17,22 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   `SDL_GL_SHARE_WITH_CURRENT_CONTEXT` (the device's share group, so a program it makes is the
   device's) on a hidden 1x1 window of the thread's own (`SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN`,
   made on the window's thread), and the device's context made current again at once; a thread
-  `ico_gl_compile` makes the new one current without a surface where SDL allows it (EGL with
-  `KHR_surfaceless_context`), else on its own window. On OpenGL ES, where SDL makes no second
+  `ico_gl_compile` makes the new one current without a surface where the context's own kind
+  allows it, else on its own window (`port/rhi/gl/gl_current.c`, `gl_current_take`). The kind is
+  read on the window's thread with the device's context current (`gl_ctx_kind_read`): an EGL
+  context (SDL has an EGL display and `eglGetCurrentContext` answers the device's context) whose
+  display has EGL 1.5 or `EGL_KHR_surfaceless_context` and whose OpenGL is 3.0 or later (OpenGL
+  ES: `GL_OES_surfaceless_context`). A GLX, WGL or macOS context is never asked to go current
+  without a surface. The rule does not lean on SDL refusing the call: `SDL_GL_MakeCurrent`
+  refuses a NULL window only while its video device's `gl_allow_no_surface` is false,
+  `SDL_EGL_CreateContext` sets it and nothing clears it, so after one EGL context in the process
+  (an OpenGL ES try of Automatic's search, a switch through OpenGL ES) the call for a GLX context
+  reached `X11_GL_MakeCurrent`, which reads the NULL window: a crash
+  there (`SIGSEGV ... at libSDL3.so.0 ... reading address 0x188`, last step `window: switch to
+  opengl: starting the renderer`) at Options > Graphics > OpenGL > Apply after an Automatic start
+  on a system of software renderers, and at every start without a Vulkan driver. Test:
+  `rhi_gl_current` (a fake of SDL's make-current with that flag, whose GLX driver counts a NULL
+  window as the fault). On OpenGL ES, where SDL makes no second
   window (Android), the context is made through EGL instead (`gl_egl_make`): SDL's display and
   config (`SDL_EGL_GetCurrentDisplay`, `SDL_EGL_GetCurrentConfig`), `eglCreateContext` sharing
   the device's context at its OpenGL ES version, current on the thread without a surface where
@@ -306,7 +320,10 @@ same share group, without a surface|on a hidden 1x1 window of its own|made throu
 display and config, without a surface|..., on a 1x1 pbuffer of its own|on the game's window); the
 window takes its events meanwhile; a compile is given up on after N s without progress (the GPU
 hang limit|no limit; progress is the compile thread's own CPU, the wall time without its clock),
-past it OpenGL does not start`, or `rhi_gl: shaders: no compile thread (<why>); ...`;
+past it OpenGL does not start`, then for a context SDL made `rhi_gl: shaders: the compile
+thread's context: not an EGL context (GLX, WGL or the system's own OpenGL): never asked to go
+current without a surface|an EGL context that EGL and its OpenGL allow without a surface|...`,
+or `rhi_gl: shaders: no compile thread (<why>); ...`;
 `rhi_gl: shader <name>: compiling for N s (the window takes its events meanwhile): the compile
 thread's CPU N s, the process's other threads N s; the last progress: <which>; N s without it of
 the limit N s` at 2 s and every 10 s after; `rhi_gl: shader <name>: compiled in N s; the compile

@@ -217,7 +217,10 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   sixteenth, the limits to the nanosecond, the way back after 120 quick fields) with the
   `fmv: times` line's text (`fmv`).
 - `rd_video_test.c`: `rd_video.c` on [rd](ARCHITECTURE.md#terms)'s headless device, pictures in and
-  the present target read back (`rd_video`, `rd_video_mali`); its late case hands fields to a
+  the present target read back (`rd_video`, `rd_video_mali`); its first-use case holds a movie's
+  first clear to the field pass's two draws off screen (none counted as a movie's picture, the
+  clear's own picture its colour alone), the first field after it to no new texture and the next
+  clear to no draw ([FMV.md](FMV.md#the-first-field)); its late case hands fields to a
   render thread of the test's own (a job that is not waited for runs at the next drain): the field
   handed over is the waited field's picture byte for byte with the overlay's layers collected at
   the hand-over, the fields behind it are left out, and without a render thread the field waits.
