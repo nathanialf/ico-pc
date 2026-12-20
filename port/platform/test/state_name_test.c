@@ -69,7 +69,9 @@
 
 #include "../../test/ico_check.h"
 #include "code_hash.h"
+#include "miniz.h"
 #include "state_legacy.h"
+#include "state_legacy_judge.h"
 #include "state_reloc.h"
 #include "state_frames.h"
 #include "state_syms.h"
@@ -2214,6 +2216,269 @@ static int ns_check(const void *sec, size_t n, const Pg *b, const Pg *a, const u
         now.n_old_hash = nrow;
     }
     return ico_xb_check(sec, n, &now, v);
+}
+
+/* --- the package's check of a release's states (state_legacy_judge.h) ---------- */
+
+/* a legacy table's files in memory, read as the game reads its assets */
+typedef struct LjFile {
+    char path[64];
+    void *data;
+    size_t n;
+} LjFile;
+
+typedef struct LjDir {
+    LjFile f[12];
+    int n;
+} LjDir;
+
+static int lj_read(void *user, const char *path, void **data, size_t *n, char *err, size_t err_n)
+{
+    const LjDir *d = (const LjDir *)user;
+    int i;
+
+    for (i = 0; i < d->n; i++) {
+        if (strcmp(d->f[i].path, path) == 0) {
+            *data = malloc(d->f[i].n + 1);
+            if (*data == NULL) {
+                break;
+            }
+            memcpy(*data, d->f[i].data, d->f[i].n);
+            *n = d->f[i].n;
+            return 0;
+        }
+    }
+    snprintf(err, err_n, "no such file");
+    return -1;
+}
+
+static void lj_put(LjDir *d, const char *path, const void *b, size_t n)
+{
+    LjFile *f = &d->f[d->n++];
+
+    snprintf(f->path, sizeof f->path, "%s", path);
+    f->data = malloc(n ? n : 1);
+    if (f->data != NULL) {
+        memcpy(f->data, b, n);
+    }
+    f->n = n;
+}
+
+static void lj_put_z(LjDir *d, const char *path, const void *b, size_t n)
+{
+    size_t zn = 0;
+    void *z = tdefl_compress_mem_to_heap(b, n, &zn, TDEFL_DEFAULT_MAX_PROBES);
+
+    lj_put(d, path, z, zn);
+    free(z);
+}
+
+static void lj_free(LjDir *d)
+{
+    int i;
+
+    for (i = 0; i < d->n; i++) {
+        free(d->f[i].data);
+    }
+    d->n = 0;
+}
+
+/* the release's legacy table as tools/state_legacy_table.py writes a format 3
+   one: its symbol file (A's lines) gzipped and cut in two parts when `split`
+   (syms.gzip, syms.gzip.1), its code hashes, taken.z naming the start at
+   `taken`, and, when lo_size is not 0, one compiler-private object
+   (locals.z) holding a window its states hold (rohold.z).  `syms`: 0 lists
+   no symbol file, 1 lists it, 2 lists both parts and leaves the second out */
+static void lj_table(LjDir *d, const Pg *a, const uint64_t *rows, size_t nrow, uint64_t taken,
+                     int split, int syms, uint64_t lo_off, uint64_t lo_size, uint64_t lo_hash)
+{
+    char man[512], line[160];
+    uint8_t gz[4096], hz[20 * 32];
+    size_t zn = 0, gn, i, cut;
+    void *z = tdefl_compress_mem_to_heap(a->nm, a->nm_n, &zn, TDEFL_DEFAULT_MAX_PROBES);
+    const mz_ulong crc = mz_crc32(MZ_CRC32_INIT, (const unsigned char *)a->nm, a->nm_n);
+    int k;
+
+    static const uint8_t head[10] = {0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff};
+
+    memcpy(gz, head, sizeof head);
+    memcpy(gz + 10, z, zn);
+    gn = 10 + zn;
+    for (k = 0; k < 4; k++) {
+        gz[gn++] = (uint8_t)(crc >> (8 * k));
+    }
+    for (k = 0; k < 4; k++) {
+        gz[gn++] = (uint8_t)(a->nm_n >> (8 * k));
+    }
+    free(z);
+    cut = split ? gn / 2 : gn;
+    lj_put(d, "index.txt", "android-arm64 release v9.9.9-android v9.9.8-1-gtest\n", 52);
+    snprintf(man, sizeof man,
+             "commit v9.9.8-1-gtest\nplatform android-arm64\nkind release\nrecord 3\n"
+             "hash_rules %d\nhash_verify_rules 2\nhashes %zu\n%s%s"
+             "file hashes.z 1 x\nfile taken.z 1 x\n%s",
+             ICO_CODE_HASH_RULES, nrow, syms ? "file syms.gzip 1 x\n" : "",
+             syms && split ? "file syms.gzip.1 1 x\n" : "",
+             lo_size ? "file locals.z 1 x\nfile rohold.z 1 x\n" : "");
+    lj_put(d, "v9.9.9-android/manifest.txt", man, strlen(man));
+    lj_put(d, "v9.9.9-android/syms.gzip", gz, cut);
+    if (split && syms != 2) {
+        lj_put(d, "v9.9.9-android/syms.gzip.1", gz + cut, gn - cut);
+    }
+    for (i = 0; i < nrow && i < 32; i++) {
+        for (k = 0; k < 4; k++) {
+            hz[20 * i + k] = (uint8_t)(rows[3 * i] >> (8 * k));
+        }
+        for (k = 0; k < 8; k++) {
+            hz[20 * i + 4 + k] = (uint8_t)(rows[3 * i + 1] >> (8 * k));
+            hz[20 * i + 12 + k] = (uint8_t)(rows[3 * i + 2] >> (8 * k));
+        }
+    }
+    lj_put_z(d, "v9.9.9-android/hashes.z", hz, 20 * (nrow < 32 ? nrow : 32));
+    snprintf(line, sizeof line, "%llx g 1 g_sel\n", (unsigned long long)taken);
+    lj_put_z(d, "v9.9.9-android/taken.z", line, strlen(line));
+    if (lo_size != 0) {
+        snprintf(line, sizeof line, "%llx %llx %016llx 0 x.c:.Ltab\n", (unsigned long long)lo_off,
+                 (unsigned long long)lo_size, (unsigned long long)lo_hash);
+        lj_put_z(d, "v9.9.9-android/locals.z", line, strlen(line));
+        snprintf(line, sizeof line, "0 %llx %llx 0 00 a held window\n",
+                 (unsigned long long)(lo_off + 8), (unsigned long long)lo_off);
+        lj_put_z(d, "v9.9.9-android/rohold.z", line, strlen(line));
+    }
+}
+
+/* the judge over A's table against B: its status, *res, and its lines in out */
+static int lj_judge(LjDir *d, Pg *b, IcoLegacyJudge *res, char *out, size_t out_n)
+{
+    IcoStateImage im;
+    /* in the test's own directory (ctest runs it in the build tree) */
+    FILE *f = fopen("state_name_legacy_judge.txt", "w+b");
+    size_t got = 0;
+    int k;
+
+    out[0] = '\0';
+    if (f == NULL) {
+        return -100;
+    }
+    pg_image(b, &im);
+    ico_xb_image(b->tab, &im);
+    k = ico_legacy_judge(lj_read, d, "android-arm64", "v9.9.8-1-gtest", b->tab, &im, f, res);
+    rewind(f);
+    got = fread(out, 1, out_n - 1, f);
+    out[got] = '\0';
+    fclose(f);
+    (void)remove("state_name_legacy_judge.txt");
+    return k;
+}
+
+/* The package's check (tools/state_carry_check.py legacy) runs the load's
+   own reading of the release's table and its own verdicts: v0.12.7-rc4's
+   load could not read v0.12.6's symbol file (a format 3 table's syms.gzip
+   and syms.gzip.1 were never loaded), so the namesake rule refused the
+   phone's state holding group_select's start while the Python gate passed
+   it.  A's table in two symbol parts: the changed first g_sel told apart;
+   both changed: refused; a table listing no symbol file or missing its
+   second part: the table cannot be read (status 1); a held window inside a
+   compiler-private object found by the object rule, and refused once its
+   bytes change. */
+static void test_legacy_judge(void)
+{
+    static const char ea[] = "0000000000002000 t g_sel\n"
+                             "0000000000002100 t g_sel\n"
+                             "0000000000002200 T f_after\n"
+                             "0000000000006900 0000000000000010 r .Ltab x.c\n";
+    static const char eb[] = "0000000000002040 t g_sel\n"
+                             "0000000000002140 t g_sel\n"
+                             "0000000000002240 T f_after\n"
+                             "0000000000006a00 0000000000000010 r .Ltab x.c\n";
+    static const uint8_t tab[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    Pg a, b;
+    LjDir d;
+    IcoLegacyJudge r;
+    uint64_t rows[3 * 32], lh;
+    size_t nrow;
+    char out[4096];
+    int k, i;
+
+    memset(&d, 0, sizeof d);
+    s_pg_extra = ea;
+    k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+    s_pg_extra = eb;
+    if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
+        s_pg_extra = NULL;
+        pg_free(&a);
+        pg_free(&b);
+        return;
+    }
+    s_pg_extra = NULL;
+    ns_put(&a, 0x2000, 1);
+    ns_put(&a, 0x2100, 2);
+    ns_put(&a, 0x2200, 9);
+    ns_put(&b, 0x2040, 3); /* changed */
+    ns_put(&b, 0x2140, 2);
+    ns_put(&b, 0x2240, 9);
+    memcpy(a.mem + 0x6900, tab, sizeof tab);
+    memcpy(b.mem + 0x6a00, tab, sizeof tab);
+    lh = xxh3_64(tab, sizeof tab);
+    nrow = ns_rows(&a, rows, 32);
+
+    lj_table(&d, &a, rows, nrow, 0x2000, 1, 1, 0x6900, sizeof tab, lh);
+    k = lj_judge(&d, &b, &r, out, sizeof out);
+    CHECK(k == 0 && r.told == 1 && r.refused == 0 && strstr(out, "start told g_sel#0 g") != NULL,
+          "the symbol file in two parts: the changed first g_sel told apart: %d told %llu refused "
+          "%llu\n%s",
+          k, r.told, r.refused, out);
+    CHECK(r.inside == 1 && r.found == 1 && r.local_refused == 0,
+          "the held window in .Ltab found by its object: %llu %llu %llu", r.inside, r.found,
+          r.local_refused);
+    lj_free(&d);
+
+    /* the second g_sel changed too: which is which cannot be told (B made
+       again: a table keeps its functions' hashes from the first ask) */
+    for (i = 0; i < 2; i++) {
+        pg_free(&b);
+        s_pg_extra = eb;
+        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+        s_pg_extra = NULL;
+        if (k != 0) {
+            pg_free(&a);
+            return;
+        }
+        ns_put(&b, 0x2040, 3);
+        ns_put(&b, 0x2140, i == 0 ? 4 : 2);
+        ns_put(&b, 0x2240, 9);
+        memcpy(b.mem + 0x6a00, tab, sizeof tab);
+        if (i == 1) {
+            break; /* as before, for the cases below */
+        }
+        lj_table(&d, &a, rows, nrow, 0x2000, 1, 1, 0, 0, 0);
+        k = lj_judge(&d, &b, &r, out, sizeof out);
+        CHECK(k == 0 && r.told == 0 && r.refused == 1 &&
+                  strstr(out, "start changed g_sel#0") != NULL,
+              "both g_sel changed: refused: %d\n%s", k, out);
+        lj_free(&d);
+    }
+
+    /* the table cannot be read as the load reads it */
+    for (i = 0; i < 2; i++) {
+        lj_table(&d, &a, rows, nrow, 0x2000, 1, i == 0 ? 0 : 2, 0, 0, 0);
+        k = lj_judge(&d, &b, &r, out, sizeof out);
+        CHECK(k == 1 && strstr(out, "legacy refused-table") != NULL,
+              "%s: the table refused: %d\n%s",
+              i == 0 ? "no symbol file listed" : "its second part missing", k, out);
+        lj_free(&d);
+    }
+
+    /* the object's bytes changed here */
+    b.mem[0x6a00 + 3] ^= 0x40;
+    lj_table(&d, &a, rows, nrow, 0x2000, 0, 1, 0x6900, sizeof tab, lh);
+    k = lj_judge(&d, &b, &r, out, sizeof out);
+    CHECK(k == 0 && r.local_refused == 1 && strstr(out, "local refused 6908 x.c:.Ltab") != NULL,
+          "the held window's object changed: refused: %d\n%s", k, out);
+    lj_free(&d);
+    printf("state_name: the package's check of a release's states runs the load's own code\n");
+    pg_free(&a);
+    pg_free(&b);
 }
 
 /* ICO_XB_NAMESAKE_RULE: the state holds a function pointer to the first of
@@ -4936,6 +5201,7 @@ int main(void)
     test_xlate();
     test_namesake();
     test_namesake_cases();
+    test_legacy_judge();
     test_window_page();
     test_page_split();
     test_page_place();

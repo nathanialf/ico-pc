@@ -9,6 +9,8 @@
         [--lld-clang CLANG] [--mingw-gcc GCC]
     python3 -I tools/state_carry_check.py self-image --probe PATH
     python3 -I tools/state_carry_check.py xbuild --a A --b B --a-map MAP --b-map MAP --workdir DIR
+    python3 -I tools/state_carry_check.py legacy --binary LIBMAIN.SO --syms LIBMAIN.SYMS.GZ
+        --workdir DIR [--apk APK | --tables DIR] [--records DIR] [--name TABLE] [--probe PATH | --cc CC]
 
 A save state holds addresses into the program that saved it.  A later version
 loads it only when the saving build could NAME every such address: a function
@@ -70,6 +72,13 @@ the compilers given can make and checks the verdicts (docs/port/TESTING.md).
 reading of the probe's own file.
 `xbuild` runs port/platform/test/state_carry_xbuild_test.c's two builds (a
 state of each loaded by the other through the product's save and load).
+`legacy` judges the newest release's Android states against a library with
+the load's own code (port/platform/state_legacy_judge.h, the probe's legacy
+mode): its table read from the APK's assets as the phone reads it, every
+start its taken.z lists and every held window inside a compiler-private
+object judged by state_xbuild.c's own verdicts; exit 1 on a table the load
+cannot read or a refusal not proven (not_held.txt) or recorded
+(code_changes.txt).
 """
 import argparse
 import bisect
@@ -569,7 +578,7 @@ PROBE_SOURCES = [
     "port/platform/state_carry_probe.c", "port/platform/state_xbuild.c",
     "port/platform/state_syms.c", "port/platform/state_reloc.c",
     "port/platform/state_legacy.c", "port/platform/state_frames.c",
-    "port/platform/state_held.c",
+    "port/platform/state_held.c", "port/platform/state_legacy_judge.c",
     "port/platform/code_hash.c", "port/render/xxh3.c",
     "port/third_party/miniz/miniz.c", "port/third_party/miniz/miniz_tdef.c",
     "port/third_party/miniz/miniz_tinfl.c",
