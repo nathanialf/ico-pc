@@ -525,43 +525,28 @@ int ico_legacy_strings(IcoLegacyRead rd, void *user, const char *name, uint64_t 
     return n;
 }
 
-long ico_legacy_locals(IcoLegacyRead rd, void *user, const char *name, IcoLegacyLocals *out,
-                       char *why, size_t why_n)
+/* one file of rows ("locals.z", "jumps.z") into out (appended; its text
+   kept in *str): 0, or -1 with why */
+static int locals_file(IcoLegacyRead rd, void *user, const char *name, const char *file,
+                       IcoLegacyLocals *out, size_t *cap, char **str, char *why, size_t why_n)
 {
-    void *man = NULL, *z = NULL;
-    size_t man_n = 0, z_n = 0, txt_n = 0, cap = 0, i;
+    void *z = NULL;
+    size_t z_n = 0, txt_n = 0;
     char *txt, *p, *end;
-    int listed = 0, bad;
-    const char *m, *me;
 
-    memset(out, 0, sizeof *out);
-    if (rd == NULL || read_file(rd, user, name, "manifest.txt", &man, &man_n, why, why_n) != 0) {
-        return -1;
-    }
-    m = (const char *)man;
-    me = m + man_n;
-    while (m < me) {
-        const char *le;
-        const char *next = line_of(m, me, &le);
-
-        listed |= le - m > 14 && memcmp(m, "file locals.z ", 14) == 0;
-        m = next;
-    }
-    free(man);
-    if (!listed) {
-        return 0;
-    }
-    if (read_file(rd, user, name, "locals.z", &z, &z_n, why, why_n) != 0) {
+    if (read_file(rd, user, name, file, &z, &z_n, why, why_n) != 0) {
         return -1;
     }
     txt = (char *)inflate_raw(z, z_n, &txt_n);
     free(z);
     if (txt == NULL) {
-        say(why, why_n, "its locals.z does not inflate");
+        say(why, why_n,
+            strcmp(file, "jumps.z") == 0 ? "its jumps.z does not inflate"
+                                         : "its locals.z does not inflate");
         return -1;
     }
-    out->str = txt; /* every line ends in a newline, made its end below */
-    p = out->str;
+    *str = txt; /* every line ends in a newline, made its end below */
+    p = txt;
     end = p + txt_n;
     while (p < end) {
         char *nl = memchr(p, '\n', (size_t)(end - p)), *key;
@@ -578,11 +563,11 @@ long ico_legacy_locals(IcoLegacyRead rd, void *user, const char *name, IcoLegacy
             break;
         }
         key = p + k;
-        if (out->n == cap) {
+        if (out->n == *cap) {
             IcoLegacyLocal *g;
 
-            cap = cap ? cap * 2 : 256;
-            g = (IcoLegacyLocal *)realloc(out->row, cap * sizeof *g);
+            *cap = *cap ? *cap * 2 : 256;
+            g = (IcoLegacyLocal *)realloc(out->row, *cap * sizeof *g);
             if (g == NULL) {
                 break;
             }
@@ -596,13 +581,62 @@ long ico_legacy_locals(IcoLegacyRead rd, void *user, const char *name, IcoLegacy
         out->n++;
         p = nl + 1;
     }
-    bad = p < end || out->n == 0;
+    if (p < end) {
+        say(why, why_n,
+            strcmp(file, "jumps.z") == 0 ? "its jumps.z is damaged" : "its locals.z is damaged");
+        return -1;
+    }
+    return 0;
+}
+
+static int local_cmp(const void *x, const void *y)
+{
+    const IcoLegacyLocal *a = (const IcoLegacyLocal *)x, *b = (const IcoLegacyLocal *)y;
+
+    return a->off < b->off ? -1 : a->off > b->off ? 1 : 0;
+}
+
+long ico_legacy_locals(IcoLegacyRead rd, void *user, const char *name, IcoLegacyLocals *out,
+                       char *why, size_t why_n)
+{
+    void *man = NULL;
+    size_t man_n = 0, cap = 0, i;
+    int listed = 0, jumps = 0, bad;
+    const char *m, *me;
+
+    memset(out, 0, sizeof *out);
+    if (rd == NULL || read_file(rd, user, name, "manifest.txt", &man, &man_n, why, why_n) != 0) {
+        return -1;
+    }
+    m = (const char *)man;
+    me = m + man_n;
+    while (m < me) {
+        const char *le;
+        const char *next = line_of(m, me, &le);
+
+        listed |= le - m > 14 && memcmp(m, "file locals.z ", 14) == 0;
+        jumps |= le - m > 13 && memcmp(m, "file jumps.z ", 13) == 0;
+        m = next;
+    }
+    free(man);
+    if (!listed) {
+        return 0;
+    }
+    if (locals_file(rd, user, name, "locals.z", out, &cap, &out->str, why, why_n) != 0 ||
+        (jumps && locals_file(rd, user, name, "jumps.z", out, &cap, &out->str2, why, why_n) != 0)) {
+        ico_legacy_locals_free(out);
+        return -1;
+    }
+    if (jumps) {
+        qsort(out->row, out->n, sizeof *out->row, local_cmp);
+    }
+    bad = out->n == 0;
     for (i = 1; !bad && i < out->n; i++) {
         bad = out->row[i - 1].off + out->row[i - 1].size > out->row[i].off; /* out of order */
     }
     if (bad) {
         ico_legacy_locals_free(out);
-        say(why, why_n, "its locals.z is damaged");
+        say(why, why_n, jumps ? "its locals.z or jumps.z is damaged" : "its locals.z is damaged");
         return -1;
     }
     return (long)out->n;
@@ -612,5 +646,6 @@ void ico_legacy_locals_free(IcoLegacyLocals *l)
 {
     free(l->row);
     free(l->str);
+    free(l->str2);
     memset(l, 0, sizeof *l);
 }

@@ -27,6 +27,17 @@ endif()
 
 include(cmake/IcoFlags.cmake)
 
+# The Android library's file names read from the checkout's top (port/...,
+# tools/toolchain/deps/...) wherever the checkout lies: a full path in a
+# text (__FILE__ in an assert or a log line) would put the checkout's path
+# into the read-only data, whose layout the save states' package gate
+# judges against the newest release (port/state_legacy/README.md), so the
+# gate's verdict would hold for one checkout path alone.  The game's own
+# files keep their period names (the longer -fmacro-prefix-map below wins).
+if(ANDROID)
+    add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
+endif()
+
 # The Linux packages' glibc floor (port/platform/glibc_floor.h; the gate is
 # tools/check_elf_floor.py, run by tools/package_linux.sh on every shipped
 # ELF).  ICO_PACKAGE_GLIBC_FLOOR is a property of the PACKAGE build and of no other:

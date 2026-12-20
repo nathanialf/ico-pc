@@ -321,6 +321,8 @@ if(UNIX)
     # pace_rate's speed on the glass: sqrt
     target_link_libraries(pace_rate_test PRIVATE m)
 endif()
+# state_name's jump-table cases are the package gate's too (test/jump_rule_cases.txt)
+target_compile_definitions(state_name_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # diag_test's own link map beside it: its crash cases check the symbol
 # lines against it, as a player's ico_pc.map is read beside ico_pc
 if(NOT APPLE AND NOT WIN32)

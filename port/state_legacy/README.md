@@ -50,7 +50,8 @@ start), which the load uses for the literal rule below, `rohold.z`: the
 read-only windows the release's states hold by construction (below), which
 the package gate judges, and (from v0.12.7's rule on) `locals.z`: the
 release's compiler-private read-only objects, which the load and the gate
-use for the object rule below, and `taken.z`: the functions whose address
+use for the object rule below (v0.12.6's also has `jumps.z`, its functions'
+jump tables in the same lines, added after its `locals.z` by `jumps`), and `taken.z`: the functions whose address
 the release's code or data takes, which the package gate judges by the load's
 rule for a function pointer (below). `check` enforces all of this.
 
@@ -378,6 +379,44 @@ its key with those contents.
 v0.12.6's table records 488 objects; 124 of its 2,155 windows lie inside one
 (119 switch tables, four constant initialisers, one `.L.str`), and 123 of
 those windows reach past the object.
+
+**A function's jump tables.** The compiler puts a function's switch jump
+tables (byte or halfword offsets from its code) in an input section of the
+function's name, `.rodata.<function>`, again with no symbol (only the
+`$d` mapping symbol). The rule takes these too (`ICO_XB_JUMP_RULE`): their
+key is `<file>:.rodata.<function>`, the symbol file names them as `r` lines
+from v0.12.7, and `local_rows` records them in `locals.z` from v0.12.7's
+table on. v0.12.6's `locals.z` was recorded without them, so its table has
+`jumps.z` (`state_legacy_table.py jumps`, from its staged library, its
+symbol file checked to be the table's): 67 sections, which the load and the
+gate merge with its `locals.z` in address order. 29 of its 2,155 windows
+lie inside one, 14 of them reaching past it. v0.12.7-rc4 showed why the
+window is no identity here: `FileManager.c`'s `.rodata.file_LoadFile`
+holds two identical 52-byte tables, and the window of a word at the
+second's start (`20 00 ad`: the first's last byte, the second's first two)
+turned up once more in rc4, at the end of `comp_mark.c`'s `kHead` (`": "`)
+followed by a relative table of `pace_policy.c` that began with `0xad`.
+Found by its section, the word goes to the second table, whatever other
+bytes say.
+
+A window that reaches past its object is judged by the object it starts in
+(the word's) alone, the bytes outside it not compared: the word is a
+pointer into that object, and the code that made it reads only that
+object (a jump table is read by its function's own indexed load, a switch
+table by its index), so a neighbour's bytes cannot change what the state
+reads through it. A neighbour that is itself held by a state has its own
+row and is judged by it.
+
+The rule's cases are one fixture, `port/platform/test/jump_rule_cases.txt`,
+which both the load's test (`state_name`) and the gate's
+(`state_legacy_gate`) read: a chance copy of the window elsewhere with the
+section moved (found by the section), the same without the saving build's
+jump tables (refused, the window twice), the section's bytes changed, no
+line naming it while the window's bytes stay in place, the section
+numbered second, two of its key with its bytes, neither at its ordinal.
+The first and the numbered-second are found (the second as the one of its
+key with the bytes), the others refused; without the jump tables the
+release's own bytes still load by the window.
 
 ## Function pointers
 

@@ -210,7 +210,7 @@ def write(path, data):
         f.write(data)
 
 
-def table(root, so, ro=False, extra="", rohold=None, strings=(), locals_=None):
+def table(root, so, ro=False, extra="", rohold=None, strings=(), locals_=None, jumps=None):
     """a record 3 table "v9.9.9-android" of the release library so, as build --record 3 makes it
     (with ro.z, its read-only contents, given ro; with rohold.z of the rows rohold and the
     manifest's strings lines (start, size), as build --map makes them)"""
@@ -231,6 +231,8 @@ def table(root, so, ro=False, extra="", rohold=None, strings=(), locals_=None):
         write(os.path.join(d, "rohold.z"), state_legacy_table.rohold_pack(rohold))
     if locals_ is not None:
         write(os.path.join(d, "locals.z"), state_legacy_table.locals_pack(locals_))
+    if jumps is not None:
+        write(os.path.join(d, "jumps.z"), state_legacy_table.locals_pack(jumps))
     write(os.path.join(d, "manifest.txt"), "commit v9.9.8-1-g0123456789\nplatform android-arm64\nkind release\n"
           "record 3\nhash_rules %d\nhash_verify_rules 2\nhashes %d\n" % (state_legacy_table.HASH_RULES, len(hs)) +
           "".join("strings %x %x\n" % st for st in strings))
@@ -414,6 +416,71 @@ def rohold_cases(tmp, root):
             bad.append("dead_at_make, %s: want %d" % (name, dead))
     bad += dead_paths_cases()
     bad += local_cases(tmp, root)
+    bad += jump_cases(tmp, root)
+    return bad
+
+
+JUMP_CASES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                          "port", "platform", "test", "jump_rule_cases.txt")
+JUMP_KEY = "FileManager.c:.rodata.f"
+
+
+def jump_fixture():
+    """port/platform/test/jump_rule_cases.txt: (release bytes, (section offset, size), word offset,
+    [(what, given, {offset: bytes}, [(offset, size)], want offset or None)])"""
+    rel, sec, word, cases = b"", None, None, []
+    for line in open(JUMP_CASES):
+        t = line.split()
+        if not t or t[0].startswith("#"):
+            continue
+        if t[0] == "release":
+            rel = bytes(int(t[1])) + bytes.fromhex("".join(t[2:]))
+        elif t[0] == "jumps":
+            sec = (int(t[1]), int(t[2]))
+        elif t[0] == "word":
+            word = int(t[1])
+        elif t[0] == "case":
+            what, given, put, lines, want = [x.strip() for x in line[5:].split(";")]
+            put = {int(c.split(":")[0]): bytes.fromhex(c.split(":")[1]) for c in put.split()}
+            lines = [] if lines == "-" else [tuple(int(v) for v in c.split(":")) for c in lines.split()]
+            cases.append((what, given == "1", put, lines, int(want.split()[1]) if want.startswith("ok") else None))
+    return rel, sec, word, cases
+
+
+def jump_cases(tmp, root):
+    """the load's object rule on a function's jump tables (ICO_XB_JUMP_RULE), by the fixture the
+    load's test (state_name test_jump) reads too"""
+    bad = []
+    rel, (so_, sz), word, cases = jump_fixture()
+    rel_t = library(text=rel + b"\0" * 64)
+    img = state_legacy_table.RoImage(rel_t, syms())
+    w = STR + word
+    g = state_legacy_table.grow_window(img, w, state_legacy_table.text_len(img.at(w)[2], w - img.at(w)[0]))
+    if g is None:
+        return ["jump rule: the word's window is not unique in the release"]
+    row = (1 if rel[word] == 0 else 0, w, g[0], 4 if rel_t[g[0] - 1] == 0 else 0, rel_t[g[0]:g[1]], "f+0x20")
+    jrow = (STR + so_, sz, code_hash_a64.xxh3_64(rel[so_:so_ + sz]), 0, JUMP_KEY)
+    lrow = (STR + 0x100, 8, code_hash_a64.xxh3_64(bytes(8)), 0, TAB_KEY)  # another object, elsewhere
+    rules = "#define ICO_XB_LITERAL_RULE 1\n#define ICO_XB_LOCAL_RULE 1\n#define ICO_XB_JUMP_RULE 1\n"
+    tree(os.path.join(tmp, "new"), more=(("port/platform/state_xbuild.h", rules),))
+    for what, given, put, lines, want in cases:
+        table(root, rel_t, rohold=[row], locals_=[lrow], jumps=[jrow] if given else None)
+        text = bytearray(0x100)
+        for o, b in put.items():
+            text[o:o + len(b)] = b
+        extra = "".join("%016x %016x r .rodata.f FileManager.c\n" % (STR + o, z) for o, z in lines)
+        rc, out = gate(tmp, root, library(text=bytes(text)), extra=extra)
+        ok = rc == 0 and ("found by its object" in out if given else True)
+        if ok != (want is not None) or (want is None and "FAIL v9.9.9-android's" not in out):
+            bad.append("the jump rule, %s: exit %d: %s" % (what, rc, out))
+        if want is not None:
+            # where the gate's verdict puts the word: its section here at the same offset, or the window
+            k = [(a, z) for a, z, _, e in state_legacy_table.private_ro(syms(extra=extra), library(
+                text=bytes(text))).get(JUMP_KEY, []) if e]
+            if given and not any(a + (w - jrow[0]) == STR + want for a, z in k):
+                bad.append("the jump rule, %s: the word does not go to %d" % (what, want))
+    tree(os.path.join(tmp, "new"))
+    table(root, rel_t)
     return bad
 
 
