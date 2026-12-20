@@ -4630,94 +4630,6 @@ static void test_local(void)
     printf("state_name: a word inside a compiler-private object found by the object alone\n");
 }
 
-/* --- a short window found twice, one copy in a private object (ICO_XB_CLEAR_RULE) --- */
-
-/* v0.12.6's file_LoadFile in small: A holds the bytes 21 20 00 ad 09 21
-   once, outside its one compiler-private object, and a state holds the
-   word at the zero byte (the start of a jump table there); B holds them
-   where A's code puts them and again by chance inside a relative lookup
-   table (as v0.12.7's pace_policy.c table after comp_mark.c's kHead).  The
-   copy inside B's object is not it: the load takes the other one; refused
-   when both or neither lie in an object here, without the saving build's
-   objects, or when A's window lay in one of its own. */
-static void test_clear(void)
-{
-    static const unsigned char kWin[6] = {0x21, 0x20, 0x00, 0xad, 0x09, 0x21};
-
-    static const struct {
-        const char *what;
-        int locals; /* 1 the saving build's objects given (one elsewhere), 2 one over the window */
-        int decoyObj; /* the chance copy lies in an object of B */
-        int trueObj;  /* the true copy lies in an object of B */
-        int ok;
-    } c[] = {
-        {"the chance copy in an object: the other taken", 1, 1, 0, 1},
-        {"no object over either copy", 1, 0, 0, 0},
-        {"both copies in objects", 1, 1, 1, 0},
-        {"without the saving build's objects", 0, 1, 0, 0},
-        {"A's window in one of its objects", 2, 1, 0, 0},
-    };
-
-    size_t i;
-
-    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
-        Pg a, b;
-        IcoXbVerdict v;
-        IcoLegacyLocal lo;
-        uint64_t stack[1];
-        char extra[512];
-        void *sec;
-        size_t n = 0;
-        int k = 0;
-
-        if (pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000) != 0) {
-            pg_free(&a);
-            return;
-        }
-        memcpy(a.mem + WP_RO + 0x100u, kWin, sizeof kWin);
-        extra[0] = '\0';
-        if (c[i].decoyObj) {
-            k = snprintf(extra, sizeof extra, "%016x %016x r .rodata..Lreltable.g Pace.c\n",
-                         WP_RO + 0x6FCu, 12u);
-        }
-        if (c[i].trueObj) {
-            snprintf(extra + k, sizeof extra - (size_t)k,
-                     "%016x %016x r .rodata..Lreltable.h Pace.c\n", WP_RO + 0x1FCu, 12u);
-        }
-        s_pg_extra = extra;
-        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
-        s_pg_extra = NULL;
-        if (k != 0) {
-            pg_free(&a);
-            pg_free(&b);
-            return;
-        }
-        memcpy(b.mem + WP_RO + 0x200u, kWin, sizeof kWin);
-        memcpy(b.mem + WP_RO + 0x700u, kWin, sizeof kWin);
-        lo.off = c[i].locals == 2 ? WP_RO + 0x100u : WP_RO + 0x1800u;
-        lo.size = sizeof kWin;
-        lo.hash = xxh3_64(kWin, sizeof kWin);
-        lo.ordinal = 0;
-        lo.key = "FileManager.c:.rodata..Lswitch.table.g";
-        stack[0] = a.lo + WP_RO + 0x102u; /* the zero byte */
-        sec = wp_save(&a, stack, 1, NULL, 0, &n);
-        k = sec != NULL ? lc_check(sec, n, &b, &a, &lo, c[i].locals ? 1u : 0u, &v) : ICO_XB_BAD;
-        if (c[i].ok) {
-            CHECK(k == ICO_XB_OK && pg_xlate(&v, stack[0], 1) == b.lo + WP_RO + 0x202u &&
-                      v.cleared == 1,
-                  "%s: loads, the word at 0x%llx: %d %u %s", c[i].what,
-                  (unsigned long long)(pg_xlate(&v, stack[0], 1) - b.lo), k, v.cleared, v.why);
-        } else {
-            CHECK(k == ICO_XB_DATA && v.cleared == 0, "%s: refused: %d %s", c[i].what, k, v.why);
-        }
-        ico_xb_verdict_free(&v);
-        free(sec);
-        pg_free(&a);
-        pg_free(&b);
-    }
-    printf("state_name: a short window found twice, one copy in a compiler-private object\n");
-}
-
 /* A's record of one word on fiber 1's stack, its stats out (wp_save2's) */
 static void *lc_save(const Pg *a, const uint64_t *stack, size_t *n, IcoXbStats *st)
 {
@@ -4868,7 +4780,6 @@ int main(void)
     test_was();
     test_literal();
     test_local();
-    test_clear();
     test_local_named();
     return ico_check_summary("state_name");
 }

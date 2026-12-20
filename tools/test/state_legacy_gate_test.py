@@ -414,53 +414,6 @@ def rohold_cases(tmp, root):
             bad.append("dead_at_make, %s: want %d" % (name, dead))
     bad += dead_paths_cases()
     bad += local_cases(tmp, root)
-    bad += clear_cases(tmp, root)
-    return bad
-
-
-# v0.12.6's file_LoadFile in small: the word at the zero byte of 21 20 00 ad 09 21 (a jump table's
-# start), outside the release's one compiler-private object; the new library holds the bytes there
-# and again by chance inside a relative lookup table (v0.12.7: comp_mark.c's kHead, then
-# pace_policy.c's table)
-WIN = b"\x21\x20\x00\xad\x09\x21"
-
-
-def clear_cases(tmp, root):
-    """the load's clear rule (ICO_XB_CLEAR_RULE): a window found twice, one copy inside a
-    compiler-private object of the new library"""
-    bad = []
-    rel_t = library(text=b"\0" * 8 + WIN + b"\0" * 64)
-    word = STR + 10
-    img = state_legacy_table.RoImage(rel_t, syms())
-    g = state_legacy_table.grow_window(img, word, 1)
-    if g is None:
-        return ["the clear rule's window is not unique in the release"]
-    row = (1, word, g[0], 4 if rel_t[g[0] - 1] == 0 else 0, rel_t[g[0]:g[1]], "file_LoadFile+0x1780")
-    lrow = (STR + 0x60, 8, code_hash_a64.xxh3_64(b"\0" * 8), 0, TAB_KEY)
-    new_text = b"\0" * 8 + WIN + b"\0" * 26 + WIN + b"\0" * 32
-    decoy = "%016x %016x r .rodata..Lreltable.g Pace.c\n" % (STR + 38, 12)
-    truth = "%016x %016x r .rodata..Lreltable.h Pace.c\n" % (STR + 6, 12)
-    rules = "#define ICO_XB_LITERAL_RULE 1\n#define ICO_XB_LOCAL_RULE 1\n"
-    cases = (
-        # (what, locals.z, the define, the symbol lines, want a failure, in the output)
-        ("the chance copy in an object", True, True, decoy, 0,
-         ("found by its window clear of this build's compiler-private objects 1",
-          "its clear rule on (ICO_XB_CLEAR_RULE)")),
-        ("no ICO_XB_CLEAR_RULE in the new tree", True, False, decoy, 1,
-         ("is in more than one place here", "its clear rule off")),
-        ("no object over either copy", True, True, "", 1, ("is in more than one place here",)),
-        ("both copies in objects", True, True, decoy + truth, 1, ("is in more than one place here",)),
-        ("no locals.z", False, True, decoy, 1, ("is in more than one place here",)),
-    )
-    for what, with_l, define, extra, want, needles in cases:
-        table(root, rel_t, rohold=[row], locals_=[lrow] if with_l else None)
-        more = rules + ("#define ICO_XB_CLEAR_RULE 1\n" if define else "")
-        tree(os.path.join(tmp, "new"), more=(("port/platform/state_xbuild.h", more),))
-        rc, out = gate(tmp, root, library(text=new_text), extra=extra)
-        if (rc != 0) != bool(want) or any(n not in out for n in needles):
-            bad.append("the clear rule, %s: exit %d: %s" % (what, rc, out))
-    tree(os.path.join(tmp, "new"))
-    table(root, rel_t)
     return bad
 
 

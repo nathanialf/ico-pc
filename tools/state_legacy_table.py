@@ -2097,19 +2097,6 @@ class RoImage:
                 return lo, hi, b
         return None
 
-    def places(self, pat, stop, lstart=False):
-        """find_places: the places of pat (as count), at most stop"""
-        out = []
-        for lo, _, b in self.spans:
-            i = b.find(pat)
-            while i >= 0:
-                if not lstart or (i > 0 and b[i - 1] == 0):
-                    out.append(lo + i)
-                    if len(out) >= stop:
-                        return out
-                i = b.find(pat, i + 1)
-        return out
-
     def count(self, pat, stop=2, lstart=False):
         """state_xbuild.c find_in: the places of pat (at a literal start: the byte before it zero,
         never a span's first byte), at most stop, and the first"""
@@ -2475,38 +2462,9 @@ def local_place(lo, news):
     return None, "in more than one place" if same else "changed" if cands else "missing"
 
 
-CLEAR_RULE = "#define ICO_XB_CLEAR_RULE"  # port/platform/state_xbuild.h: the load has the rule
-CLEAR_MAX = 16  # state_xbuild.h ICO_XB_CLEAR_MAX
-
-
-def clear_place(row, img, olds, privs):
-    """the load's ICO_XB_CLEAR_RULE (state_xbuild.c clear_place): a window that lay outside every
-    compiler-private object of the release (olds, locals.z) found at several places here is the
-    one place whose bytes overlap none of this build's (privs: sorted [(address, size)] of the
-    symbol file's sized .rodata..L* objects); the place or None"""
-    k, x, a, f, b, _ = row
-    if not olds or any(local_at(olds, y) is not None for y in range(a, a + len(b))):
-        return None
-    ps = img.places(b, CLEAR_MAX + 1, lstart=bool(f & 4))
-    if not 2 <= len(ps) <= CLEAR_MAX:
-        return None
-    starts = [p[0] for p in privs]
-
-    def hit(p):
-        for y in range(p, p + len(b)):
-            i = bisect.bisect_right(starts, y) - 1
-            if i >= 0 and y < privs[i][0] + privs[i][1]:
-                return True
-        return False
-
-    left = [p for p in ps if not hit(p)]
-    return left[0] if len(left) == 1 else None
-
-
-def rohold_place(row, img, pools, strings, rule, olds=None, privs=None):
+def rohold_place(row, img, pools, strings, rule):
     """the load's verdict on a rohold row in this build (port/platform/state_xbuild.c ico_xb_check,
-    the window branch): (how it is found, or None and why it is refused); olds and privs: the
-    clear rule's (clear_place), None when the load has no such rule"""
+    the window branch): (how it is found, or None and why it is refused)"""
     k, x, a, f, b, _ = row
     at = x - a
     text = k == 1
@@ -2520,8 +2478,6 @@ def rohold_place(row, img, pools, strings, rule, olds=None, privs=None):
         return "its window", None
     if c == 2 and text and f & 4 and b[-1] == 0:
         return "its window (identical twins, the first taken)", None
-    if c == 2 and k != 2 and privs is not None and clear_place(row, img, olds, privs) is not None:
-        return "its window clear of this build's compiler-private objects", None
     if rule and text and k != 2 and any(lo <= x < lo + z for lo, z in strings) and \
             (b[at - 1] == 0 if at > 0 else f & 4) and b.find(b"\0", at) >= 0:
         lit = b[at:b.index(b"\0", at) + 1]
@@ -2564,8 +2520,6 @@ def gate_rohold(root, name, syms, so, new_root, fails):
     olds = locals_unpack(open(lp, "rb").read()) if os.path.isfile(lp) else None
     h_local = os.path.isfile(h) and LOCAL_RULE in open(h, errors="replace").read()
     news = private_ro(syms, so)
-    h_clear = os.path.isfile(h) and CLEAR_RULE in open(h, errors="replace").read()
-    privs = sorted((a, z) for v in news.values() for a, z, _, exact in v if exact and z) if h_clear else None
     how, bad = {}, 0
     for row in rows:
         k, x, a, f, b, maker = row
@@ -2573,7 +2527,7 @@ def gate_rohold(root, name, syms, so, new_root, fails):
         if lo is not None:
             ok, why = local_place(lo, news)
         else:
-            ok, why = rohold_place(row, img, pools, strings, rule, olds, privs)
+            ok, why = rohold_place(row, img, pools, strings, rule)
         if ok is not None:
             how[ok] = how.get(ok, 0) + 1
             continue
@@ -2593,12 +2547,11 @@ def gate_rohold(root, name, syms, so, new_root, fails):
     kinds = [sum(1 for r in rows if r[0] == i) for i in range(3)]
     print("state_legacy_table: gate against %s: read-only windows its states hold by construction: %d (%d texts, "
           "%d data, %d merged constants), %d unrecorded failures; found by %s; the load's literal rule %s "
-          "(%d merged strings ranges of %s); its clear rule %s; its object rule %s" % (
+          "(%d merged strings ranges of %s); its object rule %s" % (
               name, len(rows), kinds[1], kinds[0], kinds[2], bad,
               ", ".join("%s %d" % kv for kv in sorted(how.items())) or "none",
               "on (%s)" % LITERAL_RULE.split()[1] if rule else "off: this tree's state_xbuild.h has no " +
               LITERAL_RULE.split()[1], len(strings), name,
-              "on (%s)" % CLEAR_RULE.split()[1] if h_clear else "off",
               "off: the table has no locals.z" if olds is None else
               "off: this tree's state_xbuild.h has no " + LOCAL_RULE.split()[1] if not h_local else
               "on (%s; %d compiler-private objects of %s, %d of them named here)" % (
