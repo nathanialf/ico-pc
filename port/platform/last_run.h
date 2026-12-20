@@ -300,6 +300,18 @@ void last_run_end_crash(unsigned long code);
    an exit() outside the game's own ends).  The next start reads the words
    as they are ("ended by SIGPIPE ...", "exit(1) outside ..."). */
 void last_run_end_async(const char *words);
+/* 1 when this run's end is already written (anything but "running": a
+   clean end, a crash, a loss, a hang, the watchdog, an end by words).
+   Reads only; async-signal-safe. */
+int last_run_end_written(void);
+/* last_run_end_async, unless an end is already written: the first end
+   stands (the watchdog's or a hang's end, then a signal while its box is
+   open, must not read as an end without a cause at the next start).
+   overClean 1 (end_watch.h's exit marker): a "clean" written so far, by an
+   end-of-run step on the way out of an exit() the game did not call, is
+   written over as before; every other end stands.  1 written, 0 the
+   earlier end left as it is.  Async-signal-safe. */
+int last_run_end_async_first(const char *words, int overClean);
 /* The AppImage's files unreadable at the exit (exit_bus.h, the crash
    handler): when the end written so far is exactly "clean" (the window's
    close wrote it, after every end-of-run step that saves), the end becomes

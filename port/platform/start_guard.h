@@ -42,8 +42,29 @@
  *    the next API of the build's order (Vulkan, OpenGL, OpenGL ES on
  *    Linux), whether the player chose that API or Automatic did; it stays
  *    passed over ("renderer_avoid") until the player applies a Graphics
- *    API in Options > Graphics (start_guard_forget_renderer).  The start
- *    says so in the log and on screen.
+ *    API in Options > Graphics (start_guard_forget_renderer) or the game's
+ *    version changes (the file's "version" line, start_guard_version: a
+ *    new build may have what ended the starts fixed, so it tries the API
+ *    again).  Every such start says so in the log; the note on screen
+ *    shows on the start that made the switch only (on a later start "did
+ *    not start the last two times" would no longer be true).
+ *  - What is never counted: a clean end, a loss, a hang, the watchdog (not
+ *    this file's); an end the player or the session asked for (SIGTERM,
+ *    SIGINT, SIGHUP, SIGQUIT by end_watch.h's words: closing the terminal,
+ *    Ctrl+C, a session's logout while the game starts); and a previous run
+ *    that is still running while its window or renderer is made (a cold
+ *    start on a processor-drawn computer takes a minute or more there, and
+ *    a second launch during it is no failed start).  A previous run still
+ *    running inside the display's start-up does count (the stuck display
+ *    the rule was built for: nothing legitimate takes seconds there).
+ *
+ * Linux only (start_guard_host.c's START_GUARD_LINUX): issue 243 and every
+ * proof are Linux's.  Windows keeps its own crash relaunch and retry
+ * ladder (diag_host.c relaunch_now, ICO_STARTUP_RETRY) untouched, macOS
+ * and Android have none of these rules: there start_guard_window_begin
+ * returns the API it was given, nothing reads or writes start-ends.txt,
+ * and start_guard_video_start only writes the step and starts SDL's video
+ * in the build's own order.
  *
  * The parts here are pure (tested with fakes); start_guard_host.c reads
  * and writes the files, checks whether the previous run is still running
@@ -68,6 +89,7 @@
 /* the state file in the logs folder */
 #define START_GUARD_FILE "start-ends.txt"
 #define START_GUARD_NAME_MAX 16
+#define START_GUARD_VERSION_MAX 128
 
 typedef enum {
     START_AT_NONE = 0, /* not an end inside the start (or nothing known) */
@@ -80,6 +102,9 @@ typedef struct {
     char name[START_GUARD_NAME_MAX]; /* the driver or the API */
     int passed; /* the run got past its start (a picture, or a clean end): counts reset */
     int known;  /* there was a previous run to read */
+    /* not counted, and why (at is START_AT_NONE, name the API or ""): */
+    int stillStarting; /* still running while its window or renderer is made */
+    int requested;     /* ended by a signal the player or the session sends */
 } StartEnd;
 
 typedef struct {
@@ -89,17 +114,25 @@ typedef struct {
     int rendererCount;
     char displayWorked[START_GUARD_NAME_MAX];
     char rendererAvoid[START_GUARD_NAME_MAX];
+    /* the game version that wrote the file ("" a file without the line) */
+    char version[START_GUARD_VERSION_MAX];
 } StartGuardState;
 
 /* Where the previous run ended (f NULL: nothing known).  stillRunning: the
-   previous process is still there (start_guard_host.c), counted as an end
-   at its phase. */
+   previous process is still there (start_guard_host.c): counted as an end
+   inside the display's start-up only (stillStarting otherwise). */
 void start_guard_classify(const LastRunFacts *f, int stillRunning, StartEnd *out);
 /* logs/start-ends.txt's text; unknown lines are skipped.  0 */
 int start_guard_parse(const char *text, StartGuardState *s);
 size_t start_guard_format(const StartGuardState *s, char *out, size_t size);
 /* The previous end into the counts */
 void start_guard_count(StartGuardState *s, const StartEnd *e);
+/* The file's version against this run's (now; "" or NULL: nothing done, 0).
+   Another version, or a file without the line: the passed-over API and the
+   Graphics API's count are forgotten and the version becomes now.  Returns
+   1 when an API was passed over until now (its name copied to was, at
+   least START_GUARD_NAME_MAX bytes; may be NULL), else 0. */
+int start_guard_version(StartGuardState *s, const char *now, char *was);
 /* The display order for this start: cros 1 on ChromeOS's Linux
    environment; probe[0], probe[1]: the base order's two drivers' probe
    answers (1 answered, 0 failed, -1 not run).  out gets "wayland,x11" or
@@ -114,9 +147,11 @@ const char *start_guard_base_order(int cros);
 int start_guard_display_probe_wanted(const StartGuardState *s);
 /* The API this start uses instead of backend (have: the build's APIs in
    Automatic's order, n of them), NULL to keep it; why one line.  Also
-   records the avoid mark in s when the count reached two. */
+   records the avoid mark in s when the count reached two: *fresh (may be
+   NULL) is 1 on that start, the one that makes the switch, and 0 on every
+   later start the mark alone decides. */
 const char *start_guard_renderer(const char *backend, StartGuardState *s, const char *const *have,
-                                 int n, char *why, size_t whySize);
+                                 int n, char *why, size_t whySize, int *fresh);
 /* "Vulkan", "OpenGL", "OpenGL ES", "Direct3D 12", "Direct3D 11", "X11",
    "Wayland" (the name itself for any other) */
 const char *start_guard_pretty(const char *name);
@@ -149,10 +184,12 @@ int start_guard_dbus_socket(const char *address, char *out, size_t size, int *ab
 void start_guard_set_first_picture_fn(void (*fn)(void));
 void start_guard_first_picture(void);
 
-/* start_guard_host.c (the window build) */
+/* start_guard_host.c (the window build).  start_guard_begin,
+   start_guard_backend and start_guard_video_order exist on Linux only. */
 /* At the window's start, after exit_info_begin and ico_gpu_access_start:
-   reads the counts, logs what it finds.  cros: ChromeOS's Linux. */
-void start_guard_begin(const char *logsDir, int cros);
+   reads the counts, logs what it finds.  cros: ChromeOS's Linux; version:
+   this run's (ico_diag_version; start_guard_version). */
+void start_guard_begin(const char *logsDir, int cros, const char *version);
 /* One line before SDL's video start-up (Linux): DISPLAY, WAYLAND_DISPLAY,
    XDG_RUNTIME_DIR, XDG_SESSION_TYPE, DBUS_SESSION_BUS_ADDRESS, the
    SDL_VIDEODRIVER and SDL_VIDEO_DRIVER requests, whether each socket is
@@ -162,7 +199,8 @@ void start_guard_session_line(void);
 /* window_host.c's two calls (desktop): at the start, before the backend is
    made, start_guard_begin with the logs folder and ChromeOS's mark, then the
    Graphics API to use (backend, or the next one after two ends; have says
-   which this build links); and SDL's video start in place of
+   which this build links; off Linux backend as given, nothing else); and
+   SDL's video start in place of
    ico_video_start("window"): the session line, the order, the step, the
    start and the hand-over of SIGINT and SIGTERM. */
 /* The display's start limit in seconds (0 off): a start whose SDL video start

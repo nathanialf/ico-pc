@@ -63,6 +63,19 @@ void start_guard_classify(const LastRunFacts *f, int stillRunning, StartEnd *out
         strncmp(v, starting, sizeof starting - 1) != 0) {
         return;
     }
+    if (!stillRunning && f->end == LAST_RUN_END_UNKNOWN &&
+        f->state[LAST_RUN_END] == LAST_RUN_SLOT_READ) {
+        /* an end someone asked for (end_watch.c's words): the terminal
+           closed, Ctrl+C, the session's logout; no failed start */
+        static const char *const asked[] = {"ended by SIGTERM ", "ended by SIGINT ",
+                                            "ended by SIGHUP ", "ended by SIGQUIT "};
+        for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) {
+            if (strncmp(f->value[LAST_RUN_END], asked[i], strlen(asked[i])) == 0) {
+                out->requested = 1;
+                return;
+            }
+        }
+    }
     v += sizeof starting - 1;
     /* last_run.c writes a "window: start: " step without that head */
     static const char head[] = "window: start: ";
@@ -73,7 +86,14 @@ void start_guard_classify(const LastRunFacts *f, int stillRunning, StartEnd *out
         out->at = START_AT_DISPLAY;
     } else if (name_after(v, "creating the ", out->name) ||
                name_after(v, "starting the renderer on ", out->name)) {
-        out->at = START_AT_RENDERER;
+        if (stillRunning) {
+            /* still making its window or renderer: a cold start can take a
+               minute or more there (shaders on a processor-drawn computer);
+               a second launch meanwhile is no failed start */
+            out->stillStarting = 1;
+        } else {
+            out->at = START_AT_RENDERER;
+        }
     }
 }
 
@@ -82,7 +102,7 @@ int start_guard_parse(const char *text, StartGuardState *s)
     memset(s, 0, sizeof *s);
     while (text != NULL && *text != '\0') {
         const size_t len = strcspn(text, "\n");
-        char line[128], key[32], name[32];
+        char line[32 + START_GUARD_VERSION_MAX], key[32], name[32];
         int count = 0;
         snprintf(line, sizeof line, "%.*s", (int)(len < sizeof line - 1 ? len : sizeof line - 1),
                  text);
@@ -110,6 +130,11 @@ int start_guard_parse(const char *text, StartGuardState *s)
             copy_name(s->displayWorked, name, sizeof name);
         } else if (strcmp(key, "renderer_avoid") == 0) {
             copy_name(s->rendererAvoid, name, sizeof name);
+        } else if (strcmp(key, "version") == 0) {
+            /* the rest of the line, spaces included */
+            const char *v = line + strcspn(line, " ");
+            v += strspn(v, " ");
+            snprintf(s->version, sizeof s->version, "%s", v);
         }
     }
     return 0;
@@ -133,6 +158,9 @@ size_t start_guard_format(const StartGuardState *s, char *out, size_t size)
     }
     if (s->rendererAvoid[0] != '\0' && n >= 0 && (size_t)n < size) {
         n += snprintf(out + n, size - (size_t)n, "renderer_avoid %s\n", s->rendererAvoid);
+    }
+    if (s->version[0] != '\0' && n >= 0 && (size_t)n < size) {
+        n += snprintf(out + n, size - (size_t)n, "version %s\n", s->version);
     }
     if (n < 0) {
         out[0] = '\0';
@@ -168,6 +196,43 @@ void start_guard_count(StartGuardState *s, const StartEnd *e)
         }
         s->displayCount = 0; /* the display came up */
     }
+}
+
+int start_guard_version(StartGuardState *s, const char *now, char *was)
+{
+    char v[START_GUARD_VERSION_MAX];
+    size_t k = 0;
+    int had = 0;
+    if (was != NULL) {
+        was[0] = '\0';
+    }
+    if (now == NULL || now[0] == '\0') {
+        return 0;
+    }
+    /* as the file keeps it: one line, no leading or trailing blanks */
+    now += strspn(now, " \t");
+    while (now[k] != '\0' && now[k] != '\n' && now[k] != '\r' && k + 1 < sizeof v) {
+        v[k] = now[k];
+        k++;
+    }
+    while (k > 0 && (v[k - 1] == ' ' || v[k - 1] == '\t')) {
+        k--;
+    }
+    v[k] = '\0';
+    if (v[0] == '\0' || strcmp(s->version, v) == 0) {
+        return 0;
+    }
+    if (s->rendererAvoid[0] != '\0') {
+        had = 1;
+        if (was != NULL) {
+            snprintf(was, START_GUARD_NAME_MAX, "%s", s->rendererAvoid);
+        }
+    }
+    s->rendererAvoid[0] = '\0';
+    s->rendererName[0] = '\0';
+    s->rendererCount = 0;
+    snprintf(s->version, sizeof s->version, "%s", v);
+    return had;
 }
 
 const char *start_guard_base_order(int cros)
@@ -228,17 +293,24 @@ int start_guard_display_order(int cros, const StartGuardState *s, const int prob
 }
 
 const char *start_guard_renderer(const char *backend, StartGuardState *s, const char *const *have,
-                                 int n, char *why, size_t whySize)
+                                 int n, char *why, size_t whySize, int *fresh)
 {
     int at = -1;
     if (why != NULL && whySize > 0) {
         why[0] = '\0';
     }
+    if (fresh != NULL) {
+        *fresh = 0;
+    }
     if (backend == NULL || have == NULL || n < 2) {
         return NULL;
     }
-    if (s->rendererCount >= 2 && strcmp(s->rendererName, backend) == 0) {
+    if (s->rendererCount >= 2 && strcmp(s->rendererName, backend) == 0 &&
+        strcmp(s->rendererAvoid, backend) != 0) {
         snprintf(s->rendererAvoid, sizeof s->rendererAvoid, "%s", backend);
+        if (fresh != NULL) {
+            *fresh = 1;
+        }
     }
     if (strcmp(s->rendererAvoid, backend) != 0) {
         return NULL;

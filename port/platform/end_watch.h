@@ -13,8 +13,11 @@
  * the system's exit records and tombstones, Windows its own handlers):
  *
  *  - end_watch_install: a handler for SIGTERM, SIGINT, SIGHUP, SIGQUIT,
- *    SIGPIPE, SIGSYS, SIGXCPU, SIGXFSZ, SIGUSR1, SIGALRM, SIGVTALRM,
- *    SIGPROF and, on Linux, SIGSTKFLT and SIGPWR.  It writes one line to
+ *    SIGPIPE, SIGSYS, SIGXCPU, SIGXFSZ, SIGUSR1, SIGVTALRM, SIGPROF and,
+ *    on Linux, SIGSTKFLT and SIGPWR.  Not SIGALRM: the watchdog's and the
+ *    GPU hang's box (diag_host.c) sets alarm(30) and relies on that
+ *    signal's default action to end a process whose box does not return.
+ *    It writes one line to
  *    the log ("ico_pc: the run ended: SIGPIPE (...), sent by the kernel"),
  *    hands the short words to the end callback (last-run.txt's end slot),
  *    then puts the signal's default back and raises it again: the process
@@ -23,6 +26,12 @@
  *    alternate signal stack when the thread has one.  SIGKILL and SIGSTOP
  *    cannot be caught: only the next start can name those (the run's
  *    last-run.txt says "running" and its seconds stop).
+ *  - The first end stands: when last-run.txt's end is already written (the
+ *    watchdog's, a GPU hang's, a crash's, a clean end) a later signal's
+ *    words are not written over it; the log gets the signal's line and
+ *    "ico_pc: last-run.txt keeps the end written before this one".  The
+ *    next start then names the first cause, and start_guard.h does not
+ *    count a watchdog or hang end as a start that ended by itself.
  *  - SDL's quit: SDL 3 puts its own handler on SIGINT and SIGTERM at its
  *    first events start-up only when the signal is at its default
  *    (SDL_quit.c SDL_EventSignal_Init), and the window then closes as for a
@@ -40,7 +49,8 @@
  *    "exit(N) outside the game's own ends, from <first frame outside the C
  *    library>".  Registered first, so it runs after every end-of-run step
  *    (they are registered later and run first): the words override a
- *    "clean" a step wrote on the way out.
+ *    "clean" a step wrote on the way out, and no other end (the first end
+ *    stands, as for the signals).
  *
  * A library's own last words (Xlib's "X Error of failed request", "XIO:
  * fatal IO error", Mesa's and the Vulkan loader's) reach the log already:
@@ -63,11 +73,13 @@
 
 /* Installs the handlers and the exit marker (once; later calls only change
    the log descriptor).  logFd: the log file, -1 for stderr.  endWords:
-   called with the short words from the handler (async-signal-safe there) and
-   from the exit marker; NULL none.  describe: an address in words for the
+   called with the short words from the handler (fromExit 0; async-signal-
+   safe there) and from the exit marker (fromExit 1); it returns 1 when it
+   wrote them and 0 when an end written earlier stands
+   (last_run_end_async_first); NULL none.  describe: an address in words for the
    exit marker's frames (not called from a signal handler); NULL prints the
    bare address.  A no-op on Windows and Android. */
-void end_watch_install(int logFd, void (*endWords)(const char *words),
+void end_watch_install(int logFd, int (*endWords)(const char *words, int fromExit),
                        void (*describe)(uintptr_t addr, char *out, size_t size));
 /* The game's own end is under way (why: a short phrase for nothing but a
    debugger; NULL is taken as "the game's end"): the exit marker stays

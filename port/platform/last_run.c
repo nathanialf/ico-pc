@@ -1221,10 +1221,14 @@ static void end_put_async(const char *words, size_t k)
         spins++;
     }
     file_put(slot, last_run_slot_width(LAST_RUN_END), last_run_slot_offset(LAST_RUN_END), 1);
-    /* a later full write keeps it */
-    for (size_t i = 0; i < sizeof s_end && i <= k; i++) {
+    /* a later full write keeps it (cut to s_end, always ended) */
+    if (k > sizeof s_end - 1) {
+        k = sizeof s_end - 1;
+    }
+    for (size_t i = 0; i < k; i++) {
         s_end[i] = words[i];
     }
+    s_end[k] = '\0';
     if (locked) {
         lock_give();
     }
@@ -1286,6 +1290,28 @@ void last_run_end_async(const char *words)
     }
     copy[k] = '\0';
     end_put_async(copy, k);
+}
+
+int last_run_end_written(void)
+{
+    return s_end[0] != '\0';
+}
+
+int last_run_end_async_first(const char *words, int overClean)
+{
+    static const char clean[] = "clean";
+    if (last_run_end_written()) {
+        if (!overClean) {
+            return 0;
+        }
+        for (size_t i = 0; i + 1 < sizeof clean; i++) {
+            if (s_end[i] != clean[i]) {
+                return 0;
+            }
+        }
+    }
+    last_run_end_async(words);
+    return 1;
 }
 
 int last_run_end_is_clean(void)

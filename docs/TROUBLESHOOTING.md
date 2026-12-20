@@ -989,15 +989,22 @@ game without a word, or a start can get stuck before the window shows. The
 log then ends with a line that says how it ended (`the run ended:` or `the
 process is ending through exit`), and the next start's log says where the
 one before stopped and shows the last lines of that run's log
-(`ico-pc-previous.log` in `logs`). On Linux, when a start ends while the
-window is being opened, the next start first tries each window system in a
-small test of its own and opens the game with the one that works; after two
-such ends in a row it uses the other window system. When a start ends twice
-in a row while getting a Graphics API ready, the next start uses the next
-Graphics API and says so on the screen for a few seconds; choosing a
-Graphics API in **Options > Graphics** makes the game try yours again. You
-need do nothing: send the log of the start that worked, and the one
-before it, `ico-pc-previous.log`.
+(`ico-pc-previous.log` in `logs`).
+
+On Linux only, the game also changes how it starts after such an end. When
+a start ends while the window is being opened, the next start first tries
+each window system in a small test of its own and opens the game with the
+one that works; after two such ends in a row it uses the other window
+system. When a start ends twice in a row while getting a Graphics API
+ready, the next start uses the next Graphics API and says so on the screen
+for a few seconds, that once; the starts after it keep using that Graphics
+API without the message. Choosing a Graphics API in **Options > Graphics**
+makes the game try yours again, and so does installing a new version of the
+game. Closing the game yourself while it starts, or starting it a second
+time while the first is still starting, is not counted. On Windows the game
+starts itself again as the paragraph above says; on a Mac it only writes
+the lines. You need do nothing: send the log of the start that worked, and
+the one before it, `ico-pc-previous.log`.
 
 If the game stops responding, it closes itself after a while: 30 seconds
 while it is starting, 60 seconds once it is running. Windows, Linux and

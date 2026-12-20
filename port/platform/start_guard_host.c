@@ -4,7 +4,8 @@
  * Starts that end before their first picture: the window build's part
  * (start_guard.h): the counts file, the previous run still running, its
  * log's last lines, the display probes in a child process, the note on
- * screen.
+ * screen.  All of it is Linux's (START_GUARD_LINUX); on Windows, macOS
+ * and Android the file is the stubs at its end and the display's step.
  */
 #if defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE /* pipe2, timegm, sched_param for spawn.h */
@@ -49,12 +50,15 @@ extern char **environ;
 /* the on-screen note's time, seconds (the software notice's) */
 #define START_GUARD_NOTE_SECONDS 12
 
+#if START_GUARD_LINUX
+
 static char s_path[1100];
 static StartGuardState s_state;
 static int s_begun, s_cros;
 static char s_order[32];
 static char s_switchedDisplay[START_GUARD_NAME_MAX]; /* the driver put first by the rules */
 static char s_fromBackend[START_GUARD_NAME_MAX], s_toBackend[START_GUARD_NAME_MAX];
+static int s_noteWanted; /* this start made the switch (start_guard_renderer's fresh) */
 static char s_upDriver[START_GUARD_NAME_MAX];
 
 static void save(void)
@@ -85,8 +89,6 @@ static long read_file(const char *path, char *buf, size_t size)
     buf[n] = '\0';
     return (long)n;
 }
-
-#if START_GUARD_LINUX
 
 /* "2026-12-20 04:25:09 UTC" to seconds since 1970 (-1 none) */
 static long long utc_seconds(const char *v)
@@ -433,8 +435,6 @@ void start_guard_session_line(void)
         sdlNew != NULL ? sdlNew : "not set", up, boot);
 }
 
-#endif /* START_GUARD_LINUX */
-
 static void on_first_picture(void)
 {
     const char *base = start_guard_base_order(s_cros);
@@ -453,12 +453,13 @@ static void on_first_picture(void)
     save();
 }
 
-void start_guard_begin(const char *logsDir, int cros)
+void start_guard_begin(const char *logsDir, int cros, const char *version)
 {
-    char text[1024], prevLog[1100];
+    char text[1024], prevLog[1100], was[START_GUARD_NAME_MAX];
     const LastRunFacts *f = exit_info_last_facts();
     StartEnd e;
     int alive = 0;
+    double age = -1.0;
     s_cros = cros;
     if (logsDir == NULL || ico_path_join(s_path, sizeof s_path, logsDir, START_GUARD_FILE) != 0) {
         s_path[0] = '\0';
@@ -466,18 +467,34 @@ void start_guard_begin(const char *logsDir, int cros)
     if (s_path[0] != '\0' && read_file(s_path, text, sizeof text) >= 0) {
         (void)start_guard_parse(text, &s_state);
     }
-#if START_GUARD_LINUX
-    double age = -1.0;
+    /* another version of the game: a passed-over API is tried again */
+    {
+        char old[START_GUARD_VERSION_MAX];
+        snprintf(old, sizeof old, "%s", s_state.version);
+        if (start_guard_version(&s_state, version, was)) {
+            ico_diag_log("window: Graphics API: %s was passed over after two starts in a row "
+                         "ended on it with %s; this is another version of the game (%s), so it "
+                         "is tried again (" START_GUARD_FILE ")",
+                         start_guard_pretty(was), old[0] != '\0' ? old : "an earlier version",
+                         s_state.version);
+        }
+    }
     alive = prev_alive(f, &age);
+    start_guard_classify(f, alive, &e);
     if (alive) {
         char threads[1600];
         prev_threads(f->pid, threads, sizeof threads);
         ico_diag_log("ico_pc: the previous run (pid %ld) is still running, %.0f s after its start, "
-                     "at %.200s: it did not end, it is stuck there; its threads (name, state, "
-                     "kernel wait): %s",
-                     f->pid, age, f->value[LAST_RUN_PHASE], threads);
+                     "at %.200s: %s; its threads (name, state, kernel wait): %s",
+                     f->pid, age, f->value[LAST_RUN_PHASE],
+                     e.at == START_AT_DISPLAY
+                         ? "it did not end, it is stuck there"
+                         : (e.stillStarting ? "it may still be starting (a first start's shaders "
+                                              "can take a minute or more), so it is not counted "
+                                              "as a start that ended"
+                                            : "it did not end"),
+                     threads);
     }
-#endif
     /* a run that ended without a word, or by a signal or an exit(): its
        log's last lines (a library's own words land there: stderr is the
        log) */
@@ -501,7 +518,11 @@ void start_guard_begin(const char *logsDir, int cros)
             fclose(pf);
         }
     }
-    start_guard_classify(f, alive, &e);
+    if (e.requested) {
+        ico_diag_log("ico_pc: the previous start was ended from outside while it started "
+                     "(%.120s): not counted as a start that ended by itself",
+                     f->value[LAST_RUN_END]);
+    }
     start_guard_count(&s_state, &e);
     if (e.at != START_AT_NONE) {
         ico_diag_log("ico_pc: the previous start %s %s with %s (%d in a row; %s)",
@@ -522,7 +543,6 @@ const char *start_guard_video_order(void)
     char why[400];
     int probe[2] = {-1, -1};
     const char *base = start_guard_base_order(s_cros);
-#if START_GUARD_LINUX
     if (start_guard_display_probe_wanted(&s_state)) {
         const char *names[2] = {s_cros ? "wayland" : "x11", s_cros ? "x11" : "wayland"};
         for (int i = 0; i < 2; i++) {
@@ -534,7 +554,6 @@ const char *start_guard_video_order(void)
                          names[i], how, secs);
         }
     }
-#endif
     const int changed = start_guard_display_order(s_cros, &s_state, probe, s_order, sizeof s_order,
                                                   why, sizeof why);
     if (changed) {
@@ -553,11 +572,15 @@ const char *start_guard_video_order(void)
 const char *start_guard_backend(const char *backend, const char *const *have, int n)
 {
     char why[400];
-    const char *next = start_guard_renderer(backend, &s_state, have, n, why, sizeof why);
+    int fresh = 0;
+    const char *next = start_guard_renderer(backend, &s_state, have, n, why, sizeof why, &fresh);
+    if (fresh) {
+        save(); /* the mark, whether or not another API is there to use */
+    }
     if (next == NULL) {
         return NULL;
     }
-    save();
+    s_noteWanted = fresh;
     snprintf(s_fromBackend, sizeof s_fromBackend, "%s", backend);
     snprintf(s_toBackend, sizeof s_toBackend, "%s", next);
     ico_diag_log("window: Graphics API: %s", why);
@@ -571,7 +594,11 @@ void start_guard_up(const char *driver, const char *backend)
     if (s_noted) {
         return;
     }
-    if (s_toBackend[0] != '\0' && backend != NULL && strcmp(backend, s_toBackend) == 0) {
+    /* on the start that made the switch only: on a later one "did not start
+       the last two times" is no longer true (the log's line says it at
+       every start, start_guard_backend) */
+    if (s_noteWanted && s_toBackend[0] != '\0' && backend != NULL &&
+        strcmp(backend, s_toBackend) == 0) {
         char body[400];
         s_noted = 1;
         snprintf(body, sizeof body, ui_str(UI_STR_START_GUARD_BODY),
@@ -597,9 +624,19 @@ void start_guard_forget_renderer(void)
     save();
 }
 
-#if !START_GUARD_LINUX
+#else /* Windows, macOS, Android: none of the rules (start_guard.h) */
+
 void start_guard_session_line(void) {}
-#endif
+
+void start_guard_up(const char *driver, const char *backend)
+{
+    (void)driver;
+    (void)backend;
+}
+
+void start_guard_forget_renderer(void) {}
+
+#endif /* START_GUARD_LINUX */
 
 int start_guard_probe_child_main(void)
 {
@@ -716,21 +753,28 @@ static void display_limit_end(void) {}
 
 const char *start_guard_window_begin(const char *backend, bool (*have)(const char *name))
 {
-    static const char *const k_order[] = {"vulkan", "d3d12", "d3d11", "opengl", "opengles"};
+#if START_GUARD_LINUX
+    static const char *const k_order[] = {"vulkan", "opengl", "opengles"};
     char logs[ICO_PATH_MAX];
     const IcoGpuAccessFacts *gf = ico_gpu_access_current();
-    const char *list[5];
+    const char *list[3];
     int n = 0;
 
     start_guard_begin(ico_host_logs_dir(logs, sizeof(logs)) == 0 ? logs : NULL,
-                      gf != NULL && gf->cros);
-    for (int i = 0; i < 5; i++) {
+                      gf != NULL && gf->cros, ico_diag_version());
+    for (int i = 0; i < 3; i++) {
         if (have(k_order[i])) {
             list[n++] = k_order[i];
         }
     }
     const char *instead = start_guard_backend(backend, list, n);
     return instead != NULL ? instead : backend;
+#else
+    /* Windows has its own crash relaunch and retry ladder (diag_host.c),
+       macOS and Android no such rule: the API as given */
+    (void)have;
+    return backend;
+#endif
 }
 
 bool start_guard_video_start(void)
