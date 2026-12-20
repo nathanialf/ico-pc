@@ -232,7 +232,8 @@ object files of the changed sources alone:
 
 ```
 python3 -I tools/state_legacy_table.py objcheck <file.c.o>... \
-    [--positions <the last Android package log>] [--against <table>]
+    [--positions <the last Android package log>] [--against <table>] \
+    [--git <work tree> | --old-tree <the release's sources>]
 ```
 
 The objects come from the package's own build (`android/app/.cxx/*/*/arm64-v8a`
@@ -248,8 +249,29 @@ package log's line `the port functions judged (objcheck --positions takes
 this line)`, given by `--positions`) and on a size change of data the
 release's states hold by construction (its symbol file's `held` lines).
 A game function that differs is the gate's to judge (its source changed, or
-not). It does not replace the gate: the read-only windows, the blocks and the
-function pointers need the linked library.
+not).
+
+It also fails on a function gone from the objects that a state of the release
+can hold by its start: one the release's `taken.z` lists, that the release's
+text of an object's source file defined (`git show` of the table's commit,
+or `--old-tree`), and that none of the objects given defines now. The load
+names a function by its name, so a rename is the gate's `it is gone here`.
+v0.12.7-rc7 failed there: the loss bisect moved from `window_host.c` to
+`window_loss.c`, and `window_host.c`'s static `pipeline_progress`, whose
+address v0.12.6's code took (`rd_set_pipeline_progress`), became the global
+`window_pipeline_progress` for the moved code to call. Until then `objcheck`
+looked up only the functions the objects define, so a name they no longer
+define was never judged and the check passed. The fix kept the function a
+static under its name, with a forward under the new one. Give every object
+the change touches, so that a function moved from one to another is found in
+the other. A name that more files of the release define than its library
+held functions of is listed as not judged (one definition was not built for
+Android).
+
+It does not replace the gate: the read-only windows, the blocks and a
+function pointer's namesake rule need the linked library, and so does a
+function gone whose head the text rule does not read (a head not starting
+in a line's first column, or with a bracket before the name).
 
 How to keep a pause function's code: add new state in a separate static, not
 in a held struct, and new work inside the functions it already called (a

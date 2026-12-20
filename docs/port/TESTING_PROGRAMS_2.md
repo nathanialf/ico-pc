@@ -77,7 +77,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   tells them apart; the release's `gRep#0` and `gRep#1` of different code), fails with it when
   both changed and when the release's two had one code, passes recorded in `code_changes.txt`; a
   function the release's `taken.z` lists and this build lacks fails as gone, and passes proven in
-  `not_held.txt`; `start_verdict`'s table, each refusal a case of its own (counts two then three,
+  `not_held.txt`; `objcheck`'s functions gone from the objects (`gone_cases`): a static the
+  release's text of an object's source defined and its code took the address of, renamed in the
+  objects, fails (`pipeline_progress` as `window_pipeline_progress`), and does not when it is
+  kept with a forward, moved to another object given, never taken or only called there, is
+  listed when
+  `not_held.txt` proves it, and is not judged when two files of the release define the name
+  and its library held one; `start_verdict`'s table, each refusal a case of its own (counts two then three,
   an unknown hash, more than `NAMESAKE_MAX` namesakes). A port wait a game function calls, which yields
   (`pWait`): changed, it fails naming it (`FAIL the port's pWait`); recorded in
   `code_changes.txt` with its new hash, it passes; listed in `not_positions.txt`, it passes,

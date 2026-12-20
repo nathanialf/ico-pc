@@ -53,7 +53,13 @@ pointer (namesake_cases): a changed static of a repeated name whose start the da
 relocation fails while the new tree's state_xbuild.h lacks ICO_XB_NAMESAKE_RULE and passes with
 it when its namesake is unchanged; both changed fail; the release's two of one code fail;
 recorded passes; a function the release's taken.z lists and this build lacks fails as gone, and
-passes proven in not_held.txt; start_verdict's table of the load's rule. The files are written
+passes proven in not_held.txt; start_verdict's table of the load's rule. objcheck's functions
+gone from the objects (gone_cases): a static the release's text of an object's source defined
+and its code took the address of, under another name in the objects (v0.12.7-rc7's
+pipeline_progress as window_pipeline_progress), fails; kept under its name with a forward, moved
+to another object given, never taken, or only declared and called in that source, it does not;
+proven in not_held.txt it is listed; a name two files of the release define while its library
+held one is not judged; an object's source by its path under CMakeFiles. The files are written
 under $TMPDIR."""
 import gzip
 import os
@@ -714,6 +720,75 @@ def namesake_cases(tmp, root, files):
     return bad
 
 
+def gone_cases():
+    """objcheck's judgment of a function the release's states can hold by its start that the
+    objects given no longer define (state_legacy_table.gone_starts, defines_function,
+    object_source), on texts in the repository's own layout"""
+    bad = []
+    slt = state_legacy_table
+    old = {
+        "port/platform/window_host.c": (
+            "static int pipeline_progress(void *ctx, uint32_t done, uint32_t total);\n"
+            "static const char *s_title;\n"
+            "void open_it(void)\n{\n    set_progress(pipeline_progress, 0);\n    other_progress(1);\n}\n\n"
+            "static int pipeline_progress(void *ctx, uint32_t done,\n"
+            "                             uint32_t total)\n{\n    return done < total;\n}\n\n"
+            "static void SDLCALL log_out(void *user, int category)\n{\n}\n\n"
+            "static int cmp(const void *a, const void *b)\n{\n    return 0;\n}\n"),
+        "port/platform/window_loss.c": (
+            "int other_progress(int x);\n"
+            "static int bisect_progress(void *ctx)\n{\n    return other_progress(0);\n}\n"),
+        "port/render/rd_x.c": "int other_progress(int x)\n{\n    return x;\n}\n",
+        "port/platform/win_only.c": "static int cmp(const void *a, const void *b)\n{\n    return 1;\n}\n",
+    }
+    for text, nm, want in ((old["port/platform/window_host.c"], "pipeline_progress", True),
+                           (old["port/platform/window_host.c"], "log_out", True),
+                           (old["port/platform/window_host.c"], "set_progress", False),
+                           (old["port/platform/window_host.c"], "other_progress", False),
+                           (old["port/platform/window_host.c"], "s_title", False),
+                           (old["port/platform/window_loss.c"], "other_progress", False),
+                           ("typedef int progress(void *ctx)\n{", "progress", False),
+                           ("int f(void);\nint g(void)\n{\n    return f();\n}\n", "f", False),
+                           (None, "f", False)):
+        if slt.defines_function(text, nm) != want:
+            bad.append("defines_function: %s: want %s" % (nm, want))
+    paths = sorted(old)
+    for obj, want in (("/b/port/platform/CMakeFiles/ico_platform.dir/window_host.c.o", "port/platform/window_host.c"),
+                      ("/b/x/window_loss.c.o", "port/platform/window_loss.c"),
+                      ("/b/port/render/CMakeFiles/rd.dir/rd_x.c.o", "port/render/rd_x.c"),
+                      ("/b/new_file.c.o", None)):
+        if slt.object_source(obj, paths) != want:
+            bad.append("object_source: %s: %s, want %s" % (obj, slt.object_source(obj, paths), want))
+    if slt.object_source("/b/x/a.c.o", ["port/a.c", "ico2/a.c"]) is not None:
+        bad.append("object_source: a file name two paths have: want none")
+    taken = {"pipeline_progress": "c", "bisect_progress": "c", "other_progress": "d", "cmp": "c"}
+    count = {"pipeline_progress": 1, "bisect_progress": 1, "other_progress": 1, "cmp": 1, "log_out": 1}
+
+    def files(nm):
+        return [p for p in paths if slt.defines_function(old[p], nm)]
+
+    both = ["port/platform/window_host.c", "port/platform/window_loss.c"]
+    kept = {"pipeline_progress", "window_pipeline_progress", "bisect_progress", "open_it", "cmp"}
+    for name, sources, defined, proofs, want in (
+            ("kept under its name, with a forward", both, kept, {}, []),
+            ("renamed", both, kept - {"pipeline_progress"}, {},
+             [("port/platform/window_host.c", "pipeline_progress", "c", "FAIL")]),
+            ("renamed, proven not held", both, kept - {"pipeline_progress"}, {"pipeline_progress": "why"},
+             [("port/platform/window_host.c", "pipeline_progress", "c", "not held")]),
+            ("moved to another object given (bisect_progress into window_host.c's)",
+             both, kept, {}, []),
+            ("moved to an object not given", ["port/platform/window_loss.c"], {"other"}, {},
+             [("port/platform/window_loss.c", "bisect_progress", "c", "FAIL")]),
+            ("a function never taken gone (log_out, open_it)", both, kept, {}, []),
+            ("a name two files define and the library held once", both, kept - {"cmp"}, {},
+             [("port/platform/window_host.c", "cmp", "c", "not judged")]),
+            ("a taken function its source only calls", both, kept, {}, [])):
+        got = slt.gone_starts(taken, count, sources, defined, old.get, files, proofs)
+        if got != want:
+            bad.append("gone_starts, %s: %s, want %s" % (name, got, want))
+    return bad
+
+
 def dead_paths_cases():
     """dead_at_make, main's conservative rules (straight-line from the making word, held at any
     conditional branch, at a branch out of the unit and with the value in x0 to x7 or x19 to x30)
@@ -855,6 +930,7 @@ def main():
         if rc != 0 or "0 differ" not in out:
             bad.append("the new library with an erratum patch site: exit %d: %s" % (rc, out))
         bad += namesake_cases(tmp, root, files)
+        bad += gone_cases()
         table(root, rel)
         tree(os.path.join(tmp, "new"))
         bad += carry_cases(tmp, root, rel)

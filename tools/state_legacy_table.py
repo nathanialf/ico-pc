@@ -88,12 +88,16 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       functions' jump tables (.rodata.<function> input sections that hold no symbol), which a
       locals.z recorded before the jump-table rule lacks (state_xbuild.h ICO_XB_JUMP_RULE).
 
-  state_legacy_table.py objcheck OBJ... [--positions LOG] [--against NAME]
+  state_legacy_table.py objcheck OBJ... [--positions LOG] [--against NAME] [--git WT | --old-tree DIR]
       A package author's check before a merge (README.md "Before a merge"): the functions of
       Android object files hashed against the release table's by name (an object's unrelocated
       fields are zero, which the hash masks alike), the data objects' sizes against the
       release's; exit 1 on a differing function in the gate's port functions list (the line
-      'the port functions judged' of a package log LOG) or a resized held data object.
+      'the port functions judged' of a package log LOG), a resized held data object, or a
+      function the release's states can hold by its start (taken.z) that the release's text of
+      an object's source defined and none of the objects given defines now (renamed, removed
+      or moved away: the gate's "gone here"; the release's sources by git show of the table's
+      commit, or --old-tree).
 
   state_legacy_table.py gate --so LIB --syms SYMS.gz --map MAP (--git WT | --changed FILE)
                              [--against NAME] [--root port/state_legacy]
@@ -2733,6 +2737,59 @@ def elf_symbols(path):
     return out
 
 
+def defines_function(text, name):
+    """1 when the C text defines a function name: its head from a line's first column (a type,
+    then the name and its parameters) up to the body's brace; a declaration (ending in ";"), a
+    call and a use of the name are not"""
+    pat = re.compile(r"^(?!(?:extern|typedef)\b)[A-Za-z_][^\n;(#=]*?\b%s\s*\([^;{}]*\)\s*\{" % re.escape(name),
+                     re.M)
+    return pat.search(text or "") is not None
+
+
+def object_source(obj, paths):
+    """the source file an object file was compiled from, among the tree's paths: the one the
+    object's path ends in once CMake's CMakeFiles/<target>.dir/ is taken out (its objects keep the
+    source's path from the build dir's top), else the only path of the object's file name; None
+    when no path or more than one fits"""
+    q = re.sub(r"/CMakeFiles/[^/]+\.dir/", "/", os.path.abspath(obj).replace(os.sep, "/"))
+    q = q[:-2] if q.endswith(".o") else q
+    best = [p for p in paths if q.endswith("/" + p)]
+    if best:
+        return max(best, key=len)
+    best = [p for p in paths if os.path.basename(p) == os.path.basename(q)]
+    return best[0] if len(best) == 1 else None
+
+
+def gone_starts(taken, old_count, sources, defined, read_old, defining_files, proofs):
+    """objcheck's judgment of the functions a state of the release can hold by their start (taken:
+    {name: class}, the release table's taken.z) that the given objects no longer define: a name the
+    release's text of one of the objects' sources (sources: the release tree's paths) defined
+    (defines_function) and no given object defines now (defined: the objects' function names) is
+    the package gate's "missing" (gate_starts: no function of that name or number here: the load
+    cannot translate the word, the state takes its checkpoint).  Not judged: a name more files of
+    the release's tree define than the release's library held functions of (old_count; one of
+    the definitions was not built for Android, so which file's the library held is not known;
+    defining_files(name) lists them).  proofs: not_held.txt's.  Returns [(source, name, class,
+    verdict)], verdict "FAIL", "not held" (not_held.txt's proof) or "not judged"."""
+    out = []
+    for src in sources:
+        text = read_old(src)
+        if text is None:
+            continue
+        words = set(re.findall(r"[A-Za-z_]\w*", text))
+        for nm in sorted(taken):
+            if nm in defined or nm not in words or not defines_function(text, nm):
+                continue
+            if nm in proofs or any(k.startswith(nm + "#") for k in proofs):
+                v = "not held"
+            elif len(defining_files(nm)) > old_count.get(nm, 0):
+                v = "not judged"
+            else:
+                v = "FAIL"
+            out.append((src, nm, taken[nm], v))
+    return out
+
+
 def objcheck(a):
     """the gate's port functions and named data, judged from object files alone (a package
     author's check before a merge, README.md "Before a merge"): every function of the objects
@@ -2781,9 +2838,92 @@ def objcheck(a):
                 print("state_legacy_table: objcheck: %s%s: %s is %d bytes, %s's %d%s" % (
                     "FAIL " if bad else "", os.path.basename(path), nm, size, name, r[2],
                     ": its states hold it by construction" if bad else ""))
+    fails += objcheck_gone(a, root, name, d, count)
     print("state_legacy_table: objcheck against %s: %d failures%s" % (
         name, fails, "" if pos else " (no --positions: a function that differs is not judged)"))
     sys.exit(1 if fails else 0)
+
+
+def objcheck_gone(a, root, name, d, count):
+    """objcheck's functions gone from the objects (gone_starts) by the release's sources (git show
+    of the table's commit in --git, or --old-tree): prints each, returns the failures"""
+    tp = os.path.join(d, TAKEN)
+    commit = None
+    for line in open(os.path.join(root, "index.txt")):
+        t = line.split()
+        if len(t) == 4 and t[2] == name:
+            commit = t[3]
+    if commit is None or not os.path.isfile(tp):
+        print("state_legacy_table: objcheck: a function gone from the objects is not judged (%s)" %
+              ("%s is not in index.txt" % name if commit is None else "%s has no %s" % (name, TAKEN)))
+        return 0
+    g = re.search(r"-g([0-9a-f]{7,40})$", commit)
+    base = g.group(1) if g else commit
+    tree = a.git if a.git is not None else ROOT
+    if a.old_tree is not None:
+        paths = [os.path.relpath(os.path.join(dp, f), a.old_tree).replace(os.sep, "/")
+                 for top in ("port", "ico2", "ico") for dp, _, fs in os.walk(os.path.join(a.old_tree, top))
+                 for f in fs]
+
+        def read_old(p):
+            q = os.path.join(a.old_tree, p)
+            return open(q, errors="replace").read() if os.path.isfile(q) else None
+
+        def mentions(nm):
+            return [p for p in paths if re.search(r"\b%s\b" % re.escape(nm), read_old(p) or "")]
+    else:
+        r = subprocess.run(["git", "-C", tree, "ls-tree", "-r", "--name-only", base, "--", "port", "ico2", "ico"],
+                           capture_output=True, text=True)
+        paths = r.stdout.split() if r.returncode == 0 else []
+
+        def read_old(p):
+            r = subprocess.run(["git", "-C", tree, "show", "%s:%s" % (base, p)], capture_output=True)
+            return r.stdout.decode(errors="replace") if r.returncode == 0 else None
+
+        def mentions(nm):
+            r = subprocess.run(["git", "-C", tree, "grep", "-l", "-w", "-F", "-e", nm, base, "--", "port", "ico2",
+                                "ico"], capture_output=True, text=True)
+            return [x.split(":", 1)[1] for x in r.stdout.split() if ":" in x]
+    paths = [p for p in paths if p.endswith((".c", ".cpp", ".cc")) and "/test/" not in p]
+    if not paths:
+        print("state_legacy_table: objcheck: a function gone from the objects is not judged (the release's "
+              "sources are not read: %s's commit %s is not in %s; --old-tree takes a checkout of it)" %
+              (name, base, tree))
+        return 0
+
+    def defining_files(nm):
+        return [p for p in mentions(nm) if p in paths and defines_function(read_old(p), nm)]
+
+    taken = {nm: cls for _, cls, _, nm in taken_unpack(open(tp, "rb").read())}
+    defined, sources = set(), []
+    for path in a.obj:
+        defined |= {nm for kind, nm, _, _ in elf_symbols(path) if kind == "f"}
+        src = object_source(path, paths)
+        if src is None:
+            print("state_legacy_table: objcheck: %s: its source is not one file of %s's tree (new, or a name "
+                  "more than one file has): the functions gone from it are not judged" %
+                  (os.path.basename(path), name))
+        elif src not in sources:
+            sources.append(src)
+    fails = 0
+    how = {"g": "the release held its start in its game data by construction",
+           "d": "the release held its start in its other data", "c": "the release's code took its address"}
+    for src, nm, cls, v in gone_starts(taken, count, sources, defined, read_old, defining_files, not_held(root)):
+        if v == "FAIL":
+            fails += 1
+            print("state_legacy_table: objcheck: FAIL %s: %s's %s (%s: a state may hold its start, a function "
+                  "pointer) is in none of the objects given: renamed, removed or moved to an object not given; "
+                  "the package gate fails on it as gone (the load names a function by its name: keep the "
+                  "function under this name, with a forward under the new one if other files need it, or prove "
+                  "in port/state_legacy/%s that no state can hold it)" % (src, name, nm, how.get(cls, cls), NOT_HELD))
+        elif v == "not held":
+            print("state_legacy_table: objcheck: %s: %s's %s is in none of the objects given; no state holds it "
+                  "(%s)" % (src, name, nm, NOT_HELD))
+        else:
+            print("state_legacy_table: objcheck: %s: %s's %s is in none of the objects given; not judged (more "
+                  "files of the release define the name than its library held: %s)" %
+                  (src, name, nm, ", ".join(defining_files(nm)[:4])))
+    return fails
 
 
 def jumps(a):
@@ -2957,6 +3097,8 @@ def main():
     o.add_argument("--positions", help="a package log holding the gate's 'the port functions judged' line")
     o.add_argument("--against", help="the table to compare with (default: the newest release's)")
     o.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
+    o.add_argument("--git", help="the work tree holding the release's commit (default: this repository)")
+    o.add_argument("--old-tree", help="a checkout of the release's sources instead of git show")
     a = ap.parse_args()
     if not hasattr(a, "old_tree"):
         a.old_tree = None
