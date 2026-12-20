@@ -848,6 +848,9 @@ add_subdirectory(port/ui) # runtime text, layout extension, popups, the menus
 # (port/net/CMakeLists.txt, port/ra/CMakeLists.txt)
 add_subdirectory(port/net)
 add_subdirectory(port/ra)
+# The diagnostic program for Linux (ico_pc_diagnose) and its tests, desktop
+# Linux only (port/diagnose/CMakeLists.txt; docs/port/DIAGNOSE.md)
+add_subdirectory(port/diagnose)
 
 # --- The window build: ico_pc on port/render --------------------------------
 if(TARGET ico_pc AND NOT ICO_HEADLESS)

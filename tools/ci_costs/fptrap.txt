@@ -108,6 +108,9 @@ diag179_fs 0.00
 diag179_plan 12.33
 diag_libs 0.01
 diag_switch 13.50
+diagnose_child 2.00  # estimate: unmeasured, seven /bin/sh children, two held to a 0.3-0.4 s limit
+diagnose_report 0.02  # estimate: unmeasured, a few small files under the build folder
+diagnose_verdict 0.01  # estimate: unmeasured, pure functions over fake results
 difficulty 0.01
 difficulty_aug6 0.00
 difficulty_cn 0.01

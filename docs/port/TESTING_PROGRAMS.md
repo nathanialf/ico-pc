@@ -207,6 +207,11 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   on the thread, the sync reader (`cdvd_host`; under the TSAN preset where it is built).
 - `sha1.h` is the tests' SHA-1.
 
+## port/diagnose/test
+
+The diagnostic program's tests (`diagnose_child`, `diagnose_report`, `diagnose_verdict`; desktop
+Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
+
 ## port/fmv/test
 
 - `fmv_fields_test.c`: with the disc, every `.pss` demuxed whole and its pictures' field flags and

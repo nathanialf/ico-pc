@@ -17,6 +17,7 @@ In reading order.
 | [RENDER_THREAD.md](RENDER_THREAD.md) | The render thread and the submit thread: the hand-over, the frame slots apart, the GPU's end first, the ahead order, one picture on the GPU at a time, their lines (moved out of PLATFORM.md). |
 | [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md) | The log, the heartbeat and watchdog, crash and bug reports, the loss ladder and the lines the window prints. |
 | [CRASH_LOGS.md](CRASH_LOGS.md) | What a device loss or a crash names of what was being drawn: the start-up checks' frame copies, the optional paths' draw shapes, the app's own system log lines on Android, the phone's bug report. |
+| [DIAGNOSE.md](DIAGNOSE.md) | The diagnostic program for Linux (`ico_pc_diagnose`): the probes in children with time limits, the report file, the summary's rules, its package and tests. |
 | [REPORT_READING.md](REPORT_READING.md) | The first read of a player's report: `tools/report_read.py`, what it prints and the log lines it depends on. |
 | [ANDROID_DRIVERS.md](ANDROID_DRIVERS.md) | Android graphics driver packages: the picker, the drivers folder, the driver page, the fallback to the phone's own driver. |
 | [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md) | Android's log diagnostics: the kernel GPU driver's sampler on its own thread, the thermal state and screen recording from the Java side. |
