@@ -603,16 +603,6 @@ void ico_gpu_access_start(void)
             ico_gpu_access_env_text("/", realGetenv, line, sizeof line));
 }
 
-void ico_gpu_access_reread(const char *why)
-{
-    char line[1536];
-
-    ico_gpu_access_read("/", NULL, &s_facts);
-    s_read = 1;
-    fprintf(stderr, "ico_pc: graphics device access (read again: %s): %s\n", why != NULL ? why : "",
-            ico_gpu_access_text(&s_facts, line, sizeof line));
-}
-
 const IcoGpuAccessFacts *ico_gpu_access_current(void)
 {
     return s_read ? &s_facts : NULL;

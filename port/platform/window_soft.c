@@ -6,14 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <SDL3/SDL.h>
-
 #include "gpu_access_linux.h"
-#include "gpu_fix_linux.h"
 #include "popup.h"
 #include "rhi_start_note.h"
 #include "soft_notice.h"
-#include "strings.h"
 
 int window_soft_case(const struct IcoGpuAccessFacts *facts)
 {
@@ -96,73 +92,3 @@ const char *window_soft_summary(char *buf, size_t n)
              access[0] != '\0' ? ", graphics device access: " : "", access);
     return buf;
 }
-
-#if ICO_GPU_ACCESS_BUILD
-/* the box's buttons' ids */
-enum { FIX_BUTTON_NOT_NOW = 0, FIX_BUTTON_RUN = 1 };
-
-void window_soft_offer_fix(void)
-{
-    const IcoGpuAccessFacts *f = ico_gpu_access_current();
-    IcoGpuFixPlan plan;
-    char text[1024], err[160];
-    int pressed = FIX_BUTTON_NOT_NOW, status = -1;
-
-    if (f == NULL || !f->cros || f->kase != ICO_GPU_ACCESS_NO_GROUP) {
-        return; /* nothing to offer: no line, the start goes on as before */
-    }
-    ico_gpu_fix_plan(f, "/", NULL, &plan);
-    fprintf(stderr, "ico_pc: graphics device fix: %s; the command: %s; sudo -n true: %s%d%s%s%s\n",
-            ico_gpu_fix_offer_name(plan.offer), plan.shown[0] != '\0' ? plan.shown : "none",
-            plan.probeStatus < 0 ? "not run or not started (" : "status ", plan.probeStatus,
-            plan.probeStatus < 0 ? ")" : "", plan.probeErr[0] != '\0' ? "; its words: " : "",
-            plan.probeErr);
-    if (plan.offer != ICO_GPU_FIX_OFFER) {
-        return; /* the notice gives the Terminal step, as before */
-    }
-    const SDL_MessageBoxButtonData buttons[2] = {
-        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,
-         FIX_BUTTON_NOT_NOW, ui_str(UI_STR_MT_NO)},
-        {0, FIX_BUTTON_RUN, ui_str(UI_STR_MT_YES)}};
-    SDL_MessageBoxData d;
-
-    snprintf(text, sizeof text, ui_str(UI_STR_GPU_FIX_ASK), plan.shown);
-    SDL_zero(d);
-    d.flags = SDL_MESSAGEBOX_WARNING;
-    d.title = ui_soft_notice_title();
-    d.message = text;
-    d.numbuttons = 2;
-    d.buttons = buttons;
-    if (!SDL_ShowMessageBox(&d, &pressed)) {
-        fprintf(stderr,
-                "ico_pc: graphics device fix: the box could not be shown (%s); nothing run\n",
-                SDL_GetError());
-        return;
-    }
-    /* the gate: only the button that names the command runs it */
-    const IcoGpuFixResult r =
-        ico_gpu_fix_apply(&plan, pressed == FIX_BUTTON_RUN ? 1 : 0, NULL, &status, err, sizeof err);
-    if (r == ICO_GPU_FIX_NOT_CONFIRMED) {
-        fprintf(stderr, "ico_pc: graphics device fix: %s (the player chose No)\n",
-                ico_gpu_fix_result_name(r));
-    } else {
-        fprintf(stderr, "ico_pc: graphics device fix: %s (status %d%s%s)\n",
-                ico_gpu_fix_result_name(r), status, err[0] != '\0' ? "; its words: " : "", err);
-    }
-    if (r == ICO_GPU_FIX_NOT_CONFIRMED) {
-        return;
-    }
-    if (r == ICO_GPU_FIX_DONE) {
-        ico_gpu_access_reread("after the graphics device fix");
-        snprintf(text, sizeof text, "%s", ui_str(UI_STR_SOFT_NOT_LIVE));
-    } else {
-        ui_soft_notice_body(UI_SOFT_NO_GROUP, plan.group, text, sizeof text);
-    }
-    if (!SDL_ShowSimpleMessageBox(r == ICO_GPU_FIX_DONE ? SDL_MESSAGEBOX_INFORMATION
-                                                        : SDL_MESSAGEBOX_WARNING,
-                                  ui_soft_notice_title(), text, NULL)) {
-        fprintf(stderr, "ico_pc: graphics device fix: the answer's box could not be shown (%s)\n",
-                SDL_GetError());
-    }
-}
-#endif

@@ -717,12 +717,6 @@ typedef enum UiStrId {
     UI_STR_SOFT_NO_GROUP,
     UI_STR_SOFT_NOT_LIVE,
     UI_STR_SOFT_UNKNOWN,
-    /* ChromeOS's Linux: the start's box that offers the one-press fix for
-       the graphics device's group (port/platform/gpu_fix_linux.h), one %s:
-       the command as run; its buttons are UI_STR_MT_YES and UI_STR_MT_NO,
-       its answers UI_STR_SOFT_NOT_LIVE (done) and UI_STR_SOFT_NO_GROUP
-       (failed: the Terminal step) */
-    UI_STR_GPU_FIX_ASK,
     /* Settings > Graphics > Graphics card: the row and its note, and the
        popup when the card chosen did not start (two %s: that card, the one
        kept; the cards' names are not translated) */

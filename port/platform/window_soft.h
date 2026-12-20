@@ -28,18 +28,4 @@ const char *window_soft_summary(char *buf, size_t n);
 struct IcoGpuAccessFacts;
 int window_soft_case(const struct IcoGpuAccessFacts *facts);
 
-/* Before the start's window, on ChromeOS's Linux environment when the
-   graphics device's group is not the user's (gpu_fix_linux.h): a box that
-   offers to run the one command that adds the group, with the command
-   shown, run only when its button is pressed, and a second box with the
-   answer (Shut down Linux next, or the Terminal step when it failed).
-   Nothing anywhere else; every step logged ("ico_pc: graphics device
-   fix: ..."). */
-#include "gpu_access_linux.h"
-#if ICO_GPU_ACCESS_BUILD
-void window_soft_offer_fix(void);
-#else
-static inline void window_soft_offer_fix(void) {}
-#endif
-
 #endif /* ICO_PLATFORM_WINDOW_SOFT_H */
