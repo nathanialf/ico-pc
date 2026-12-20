@@ -13,7 +13,8 @@
  * hashes under those rules and today's (IcoXbNow.xlate), and the newest
  * release's keeps its symbol file (for the package gate,
  * tools/state_legacy_table.py gate, and the load's namesake rule,
- * state_xbuild.h ICO_XB_NAMESAKE_RULE).  Per
+ * state_xbuild.h ICO_XB_NAMESAKE_RULE), an earlier release's the part of
+ * it the namesake rule reads (namesakes.gzip).  Per
  * version, under port/state_legacy/<name>/ (tools/state_legacy_table.py
  * builds them from the released APK; Android packages them as assets):
  *
@@ -56,6 +57,20 @@
  *                 syms.gzip and syms.gzip.1: the tools and the loader
  *                 read both, ico_legacy_load into IcoLegacyTable.syms,
  *                 which the namesake rule places with ico_legacy_symtab)
+ *   namesakes.gzip  an earlier release's format 3 table, which keeps no
+ *                 syms.gzip: the lines of its symbol file the namesake rule
+ *                 reads, gzip (tools/state_legacy_table.py namesakes_text):
+ *                 its sections, its ico_diag_init (the anchor), and every
+ *                 symbol at an address where a symbol of a name the file
+ *                 holds more than once lies, in the file's order.  Placed
+ *                 by ico_legacy_symtab as the whole file is, it gives every
+ *                 such name's functions with the starts, numbers and count
+ *                 the whole file gives (the tool proves it when it writes
+ *                 the file), about 5 KB a release.  Without it an earlier
+ *                 release's state that holds the start of a changed
+ *                 function of a repeated name took its checkpoint (v0.12.7's
+ *                 group_select, held by every state in the game's data,
+ *                 for every state of v0.11.9 to v0.12.5)
  *
  * and index.txt: one line per table, "platform kind name commit".
  */
@@ -66,6 +81,9 @@
 #include <stdint.h>
 
 #define ICO_LEGACY_SYMS "syms.gzip"
+/* an earlier release's format 3 table (one without syms.gzip): its symbol
+   file's lines that the namesake rule reads (the file list above) */
+#define ICO_LEGACY_NAMESAKES "namesakes.gzip"
 #define ICO_LEGACY_TEXT_INDEX 2       /* the manifest's text_index */
 #define ICO_LEGACY_LSTART 0x80000000u /* a texts.idx length's top bit */
 
@@ -81,8 +99,11 @@ typedef struct IcoLegacyTable {
     char commit[96];
     int rc;     /* a release candidate's table */
     char *syms; /* the symbol file's text with the section lines after it (a format 3
-                   table's: its syms.gzip alone, NULL when it keeps none) */
+                   table's: its syms.gzip alone, else its namesakes.gzip, NULL when it
+                   keeps neither) */
     size_t syms_n;
+    int namesakes_only; /* syms is a format 3 table's namesakes.gzip: the lines of the
+                           functions of a repeated name alone */
     /* the version's .rodata from the image start: [ro_lo, ro_hi), its text
        runs' bytes in place, zeros elsewhere */
     uint8_t *ro;

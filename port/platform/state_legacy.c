@@ -233,6 +233,23 @@ IcoLegacyTable *ico_legacy_load(IcoLegacyRead rd, void *user, const char *name, 
             if (t->syms == NULL) {
                 goto fail;
             }
+        } else if (manifest_lists((const char *)man, man_n, ICO_LEGACY_NAMESAKES)) {
+            /* an earlier release's: its symbol file's lines for the
+               functions of a repeated name, which the namesake rule reads
+               as it reads the whole file (state_legacy.h) */
+            void *gz = NULL;
+            size_t gz_n = 0;
+
+            if (read_file(rd, user, name, ICO_LEGACY_NAMESAKES, &gz, &gz_n, why, why_n) != 0) {
+                goto fail;
+            }
+            t->syms = ico_symtab_gunzip(gz, gz_n, &t->syms_n);
+            free(gz);
+            if (t->syms == NULL) {
+                say(why, why_n, "its namesakes file " ICO_LEGACY_NAMESAKES " does not inflate");
+                goto fail;
+            }
+            t->namesakes_only = 1;
         }
         goto hashes;
     }

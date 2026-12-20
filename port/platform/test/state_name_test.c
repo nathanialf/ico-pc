@@ -2283,24 +2283,20 @@ static void lj_free(LjDir *d)
     d->n = 0;
 }
 
-/* the release's legacy table as tools/state_legacy_table.py writes a format 3
-   one: its symbol file (A's lines) gzipped and cut in two parts when `split`
-   (syms.gzip, syms.gzip.1), its code hashes, taken.z naming the start at
-   `taken`, and, when lo_size is not 0, one compiler-private object
-   (locals.z) holding a window its states hold (rohold.z).  `syms`: 0 lists
-   no symbol file, 1 lists it, 2 lists both parts and leaves the second out */
-static void lj_table(LjDir *d, const Pg *a, const uint64_t *rows, size_t nrow, uint64_t taken,
-                     int split, int syms, uint64_t lo_off, uint64_t lo_size, uint64_t lo_hash)
+/* text gzipped into gz (at most 4096 bytes): its size */
+static size_t lj_gzip(const char *text, size_t n, uint8_t *gz)
 {
-    char man[512], line[160];
-    uint8_t gz[4096], hz[20 * 32];
-    size_t zn = 0, gn, i, cut;
-    void *z = tdefl_compress_mem_to_heap(a->nm, a->nm_n, &zn, TDEFL_DEFAULT_MAX_PROBES);
-    const mz_ulong crc = mz_crc32(MZ_CRC32_INIT, (const unsigned char *)a->nm, a->nm_n);
+    size_t zn = 0, gn;
+    void *z = tdefl_compress_mem_to_heap(text, n, &zn, TDEFL_DEFAULT_MAX_PROBES);
+    const mz_ulong crc = mz_crc32(MZ_CRC32_INIT, (const unsigned char *)text, n);
     int k;
 
     static const uint8_t head[10] = {0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff};
 
+    if (z == NULL || zn > 4096 - 18) {
+        free(z);
+        return 0;
+    }
     memcpy(gz, head, sizeof head);
     memcpy(gz + 10, z, zn);
     gn = 10 + zn;
@@ -2308,20 +2304,64 @@ static void lj_table(LjDir *d, const Pg *a, const uint64_t *rows, size_t nrow, u
         gz[gn++] = (uint8_t)(crc >> (8 * k));
     }
     for (k = 0; k < 4; k++) {
-        gz[gn++] = (uint8_t)(a->nm_n >> (8 * k));
+        gz[gn++] = (uint8_t)(n >> (8 * k));
     }
     free(z);
+    return gn;
+}
+
+/* the release's legacy table as tools/state_legacy_table.py writes a format 3
+   one: its symbol file (A's lines) gzipped and cut in two parts when `split`
+   (syms.gzip, syms.gzip.1), its code hashes, taken.z naming the start at
+   `taken`, and, when lo_size is not 0, one compiler-private object
+   (locals.z) holding a window its states hold (rohold.z).  `syms`: 0 lists
+   no symbol file, 1 lists it, 2 lists both parts and leaves the second out,
+   3 lists an earlier release's namesakes.gzip in its place (A's lines of
+   g_sel and ico_diag_init, as namesakes_text keeps them) with taken.z
+   naming f_after (0x200 past `taken`, its name held once) too */
+static void lj_table(LjDir *d, const Pg *a, const uint64_t *rows, size_t nrow, uint64_t taken,
+                     int split, int syms, uint64_t lo_off, uint64_t lo_size, uint64_t lo_hash)
+{
+    char man[512], line[160], keep[1400];
+    uint8_t gz[4096], hz[20 * 32];
+    size_t gn, i, cut, kn = 0;
+    const char *p = a->nm, *end = a->nm + a->nm_n;
+    int k;
+
+    if (syms == 3) {
+        while (p < end) {
+            const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+            const size_t ln = (size_t)((nl != NULL ? nl + 1 : end) - p);
+
+            if (ln < sizeof line) {
+                memcpy(line, p, ln);
+                line[ln] = '\0';
+                if (ln < sizeof keep - kn && (strstr(line, " g_sel\n") != NULL ||
+                                              strstr(line, " ico_diag_init\n") != NULL)) {
+                    memcpy(keep + kn, p, ln);
+                    kn += ln;
+                }
+            }
+            p += ln;
+        }
+        gn = lj_gzip(keep, kn, gz);
+    } else {
+        gn = lj_gzip(a->nm, a->nm_n, gz);
+    }
     cut = split ? gn / 2 : gn;
     lj_put(d, "index.txt", "android-arm64 release v9.9.9-android v9.9.8-1-gtest\n", 52);
     snprintf(man, sizeof man,
              "commit v9.9.8-1-gtest\nplatform android-arm64\nkind release\nrecord 3\n"
              "hash_rules %d\nhash_verify_rules 2\nhashes %zu\n%s%s"
              "file hashes.z 1 x\nfile taken.z 1 x\n%s",
-             ICO_CODE_HASH_RULES, nrow, syms ? "file syms.gzip 1 x\n" : "",
-             syms && split ? "file syms.gzip.1 1 x\n" : "",
+             ICO_CODE_HASH_RULES, nrow,
+             syms == 3 ? "file namesakes.gzip 1 x\n"
+             : syms    ? "file syms.gzip 1 x\n"
+                       : "",
+             syms && syms != 3 && split ? "file syms.gzip.1 1 x\n" : "",
              lo_size ? "file locals.z 1 x\nfile rohold.z 1 x\n" : "");
     lj_put(d, "v9.9.9-android/manifest.txt", man, strlen(man));
-    lj_put(d, "v9.9.9-android/syms.gzip", gz, cut);
+    lj_put(d, syms == 3 ? "v9.9.9-android/namesakes.gzip" : "v9.9.9-android/syms.gzip", gz, cut);
     if (split && syms != 2) {
         lj_put(d, "v9.9.9-android/syms.gzip.1", gz + cut, gn - cut);
     }
@@ -2335,7 +2375,12 @@ static void lj_table(LjDir *d, const Pg *a, const uint64_t *rows, size_t nrow, u
         }
     }
     lj_put_z(d, "v9.9.9-android/hashes.z", hz, 20 * (nrow < 32 ? nrow : 32));
-    snprintf(line, sizeof line, "%llx g 1 g_sel\n", (unsigned long long)taken);
+    if (syms == 3) {
+        snprintf(line, sizeof line, "%llx g - g_sel\n%llx d - f_after\n", (unsigned long long)taken,
+                 (unsigned long long)(taken + 0x200));
+    } else {
+        snprintf(line, sizeof line, "%llx g 1 g_sel\n", (unsigned long long)taken);
+    }
     lj_put_z(d, "v9.9.9-android/taken.z", line, strlen(line));
     if (lo_size != 0) {
         snprintf(line, sizeof line, "%llx %llx %016llx 0 x.c:.Ltab\n", (unsigned long long)lo_off,
@@ -2380,7 +2425,10 @@ static int lj_judge(LjDir *d, Pg *b, IcoLegacyJudge *res, char *out, size_t out_
    both changed: refused; a table listing no symbol file or missing its
    second part: the table cannot be read (status 1); a held window inside a
    compiler-private object found by the object rule, and refused once its
-   bytes change. */
+   bytes change.  An earlier release's table with its namesakes file in
+   place of the symbol file (namesakes.gzip): the same verdicts on g_sel,
+   and a function its taken.z names that the file does not hold judged as
+   held once in that release. */
 static void test_legacy_judge(void)
 {
     static const char ea[] = "0000000000002000 t g_sel\n"
@@ -2433,6 +2481,20 @@ static void test_legacy_judge(void)
           r.local_refused);
     lj_free(&d);
 
+    /* an earlier release's table: its namesakes file in place of the symbol
+       file (v0.12.7-rc5 could tell group_select apart for v0.12.6's states
+       alone, every earlier release's took its checkpoint), f_after named
+       by taken.z alone */
+    lj_table(&d, &a, rows, nrow, 0x2000, 0, 3, 0, 0, 0);
+    k = lj_judge(&d, &b, &r, out, sizeof out);
+    CHECK(k == 0 && r.starts == 2 && r.told == 1 && r.same == 1 && r.refused == 0 &&
+              strstr(out, "start told g_sel#0 g") != NULL &&
+              strstr(out, "start same f_after d") != NULL,
+          "the namesakes file: the changed first g_sel told apart, f_after the same: %d %llu "
+          "starts, %llu told, %llu same, %llu refused\n%s",
+          k, r.starts, r.told, r.same, r.refused, out);
+    lj_free(&d);
+
     /* the second g_sel changed too: which is which cannot be told (B made
        again: a table keeps its functions' hashes from the first ask) */
     for (i = 0; i < 2; i++) {
@@ -2456,6 +2518,12 @@ static void test_legacy_judge(void)
         CHECK(k == 0 && r.told == 0 && r.refused == 1 &&
                   strstr(out, "start changed g_sel#0") != NULL,
               "both g_sel changed: refused: %d\n%s", k, out);
+        lj_free(&d);
+        lj_table(&d, &a, rows, nrow, 0x2000, 0, 3, 0, 0, 0);
+        k = lj_judge(&d, &b, &r, out, sizeof out);
+        CHECK(k == 0 && r.told == 0 && r.refused == 1 &&
+                  strstr(out, "start changed g_sel#0") != NULL,
+              "both g_sel changed, the namesakes file: refused: %d\n%s", k, out);
         lj_free(&d);
     }
 

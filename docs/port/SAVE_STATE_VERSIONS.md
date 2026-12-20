@@ -456,7 +456,9 @@ one of the two builds would refuse the state. A released Android build of this g
 layout therefore also has a table of format 3 records (`record 3` in its manifest): every
 function's code hash under the records' rules (`hash_verify_rules 2`) and the current ones, no
 texts, about 160 KB (`tools/state_legacy_table.py build --record 3 --hashes-only`); the newest
-release's keeps its symbol file too, which the package gate reads. At the check
+release's keeps its symbol file too, which the package gate reads, and an earlier release's the
+lines of it the load's namesake rule reads (`namesakes.gzip`,
+[port/state_legacy/README.md](../../port/state_legacy/README.md#function-pointers)). At the check
 (`state_host.c` `xb_probe_locked`, `IcoXbNow.xlate`), when the state's commit text names such a
 table: every function of the record must have its row there with the record's own hash, which
 proves the table is the saving build's; the table's current-rules hash of each function is then

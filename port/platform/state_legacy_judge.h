@@ -5,7 +5,8 @@
  * without a state: the release's legacy table read as the game reads it
  * (state_legacy.c ico_legacy_find, ico_legacy_load, ico_legacy_symtab,
  * ico_legacy_locals, as state_host.c's xb_check_namesakes and
- * xb_old_locals do), then every function whose start a state of the
+ * xb_old_locals do: the newest release's symbol file, an earlier one's
+ * namesakes file), then every function whose start a state of the
  * release can hold (the table's taken.z: a function pointer) judged by
  * state_xbuild.c ico_xb_unit_verdict against this build's table, and every
  * read-only window its states hold by construction (rohold.z) that lies in

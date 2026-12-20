@@ -1290,8 +1290,8 @@ the host's compilers make), `state_carry_image` (the loader mirror against
 `ico_state_image_range`) and `state_carry_xbuild` (two real links of one program carrying a state
 both ways); [TESTING_PROGRAMS.md](TESTING_PROGRAMS.md#portplatformtest) says what each holds.
 
-`tools/state_carry_check.py legacy` judges the last release's states against a library with the
-load's own code (the package runs it on the signed APK after `apkcheck`;
+`tools/state_carry_check.py legacy` judges every release's states the tables cover against a
+library with the load's own code, a count line per release (the package runs it on the signed APK after `apkcheck`;
 [port/state_legacy/README.md](../../port/state_legacy/README.md) says what it judges). By hand:
 
 ```
@@ -1300,9 +1300,13 @@ python3 -I tools/state_carry_check.py legacy --binary dist/stage/android/libmain
     [--apk dist/ico-pc-<label>-android.apk] [--probe <build>/port/platform/state_carry_probe | --cc gcc]
 ```
 
-Without `--apk` it reads the repository's `port/state_legacy`. It exits 1 on a table the load cannot
-read or a refusal neither `not_held.txt` proves nor `code_changes.txt` records. `state_name`'s
-`test_legacy_judge` covers the same code (`port/platform/state_legacy_judge.c`) on a synthetic table.
+Without `--apk` it reads the repository's `port/state_legacy`; `--name <table>` judges that table
+alone. It exits 1 on a release table the load cannot read, a refusal of the last release's states
+neither `not_held.txt` proves nor `code_changes.txt` records, or an earlier release's refused start
+its game data holds (every one of its states) that `code_changes.txt` does not record; an earlier
+release's other refusals are listed. `state_name`'s `test_legacy_judge` covers the same code
+(`port/platform/state_legacy_judge.c`) on a synthetic table, an earlier release's namesakes file
+included.
 
 `android_syms_layout_rows` (`tools/test/android_syms_layout_rows_test.py`, no build) covers the
 Windows layout gate's cause line and the start pad

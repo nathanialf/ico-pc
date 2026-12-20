@@ -37,8 +37,9 @@ repository's 256 KiB file cap:
   those.
 
 A format 3 table (`record 3`, `hash_verify_rules 2` in its manifest) holds the
-code hashes and the ADRPs' verdicts alone, about 170 KB (`build
---hashes-only`). The newest release's
+code hashes and the ADRPs' verdicts, about 170 KB (`build
+--hashes-only`), and an earlier release's its namesakes file and `taken.z`
+(below). The newest release's
 also keeps its symbol file (about 240 KB more): the package gate names the
 functions by it. When that symbol file has pool lines (the merged constant
 pools, from v0.12.2 on), the newest release's table also keeps `ro.z`: each
@@ -99,6 +100,31 @@ from a table of format 3 records, so the namesake rule could never read one
 itself, passed: the phone's v0.12.6 state that holds `group_select`'s start
 took its checkpoint.
 
+An earlier release's table keeps no symbol file but its namesakes file,
+`namesakes.gzip` (about 4 to 6 KB): the lines of the release's symbol file
+the namesake rule reads, which the load reads in its place
+(`ico_legacy_load`, `IcoLegacyTable.namesakes_only`): the section lines, the
+`ico_diag_init` line (the anchor) and every symbol at an address where a
+symbol of a name the file holds more than once lies, in the file's order.
+Placed as the whole file is, it gives every repeated name's functions with the
+same starts, numbers and count; `state_legacy_table.py namesakes` proves it
+when it writes the file (`namesake_units` of both equal, the twin of
+`state_syms.c build_units`), from the released APK whose SHA-256 the manifest
+holds. Until v0.12.7-rc5 no earlier table had one, so every state of v0.11.9
+to v0.12.5 took its checkpoint on rc5 (`its symbol file names no
+ico_diag_init`, then `the function group_select changed`): `debugWayMenu`
+holds `group_select`'s start in the game's data of every release, and v0.12.7
+changed way_tool.c's. On v0.12.6 the same states resumed: both
+`group_select`s had the same code in every release from v0.11.9 to v0.12.6.
+A code hash alone cannot stand in for the names: `hashes.z` holds no names,
+so it cannot say which row was which namesake.
+
+An earlier release's table also keeps `taken.z`, the functions whose start its
+states can hold, made from the released APK's own library without its link map
+(`taken --apk`: the game column is `-`; v0.12.6's rows made so equal its
+map-built ones). Only the package's check of every table reads it (below).
+The rc table `v0.11.15-rc6-android` has neither: its APK is not kept.
+
 ## Which versions have a table
 
 A version gets a table only when its game data layout hash equals this
@@ -157,8 +183,10 @@ gone keeps its rules with a `hash_rules_kept <why>` line in its manifest
 After every Android release, add its `--record 3` table: the next release's
 package gate compares with it, and its states compare through it when the
 rules change again. The previous newest release's table then drops its symbol
-file (`build --hashes-only` again); each table adds about 170 KB to the
-APK.
+file for its namesakes file (`build --hashes-only` again, which writes it) and
+keeps its `taken.z` (`taken --apk` from its APK when the rebuild dropped it);
+each table adds about 200 KB to the APK (namesakes.gzip about 5 KB, taken.z
+about 30 KB).
 
 Keep the package's `dist/stage/android/` (the unstripped library and its
 link map) until the release's table is recorded. A lost map can be had back
@@ -497,30 +525,43 @@ rules in Python, and v0.12.7-rc4 showed the two can disagree. After the APK is
 signed, `tools/package_android.sh` runs `tools/state_carry_check.py legacy`:
 the tree's own `state_legacy.c`, `state_xbuild.c` and
 `state_legacy_judge.c`, built with the host compiler into
-`state_carry_probe`, read the newest release's table from the signed APK's
+`state_carry_probe`, read every table from the signed APK's
 `assets/state_legacy` (the bytes the phone reads) exactly as the load does
 (`ico_legacy_find`, `ico_legacy_load`, `ico_legacy_symtab`,
 `ico_legacy_locals`), then judge, against this build's library mapped as its
 loader maps it, every start `taken.z` lists (`ico_xb_unit_verdict`, the
 function `ico_xb_check` calls for every unit of a record) and every
 `rohold.z` window inside a `locals.z` or `jumps.z` object
-(`ico_xb_local_find`, the object rule's lookup). A table the load cannot read
-fails the package, and so does every refusal that `not_held.txt` does not
-prove or `code_changes.txt` does not record (`changed` for a start, `window`
-for a window). Its lines in the package log: `state_carry_check: legacy:
-<table>: functions whose start its states can hold, by the load: N same N
-unique N told N refused N from taken.z`, `... read-only windows its states
-hold by construction, by the load's object rule: windows N inside N found N
-refused N objects N` and `... N refusals neither proven nor recorded`, with a
-`FAIL` line for each. `state_name`'s `test_legacy_judge` runs the same code
-on a synthetic table (two symbol parts, a changed namesake told apart, both
-changed, a table without its symbol file or its second part, a held window
-found and refused).
+(`ico_xb_local_find`, the object rule's lookup). For the newest release (its
+states are the promised ones), a table the load cannot read fails the
+package, and so does every refusal that `not_held.txt` does not prove or
+`code_changes.txt` does not record (`changed` for a start, `window` for a
+window). For an earlier release (until version 1.0 a state of another version
+may take its checkpoint), a release table the load cannot read fails, and so
+does a refused start of class `g` (its game data holds it: every state of that
+release holds it) that `code_changes.txt` does not record for that table; its
+other refusals (a start its other data or code held: a state that held it) are
+listed (`listed: the load refuses a state of <table> that held the start of
+<key> (...)`), as is everything of a release candidate's table. Its lines in
+the package log, per table: `state_carry_check: legacy: <table>'s states (the
+last release, its states promised | an earlier release | a release candidate's,
+listed)`, `<table>: functions whose start its states can hold, by the load: N
+same N unique N told N refused N from taken.z`, `... read-only windows its
+states hold by construction, by the load's object rule: windows N inside N
+found N refused N objects N` and `... N refusals neither proven nor recorded`
+(and, for an earlier one, `N listed`), with a `FAIL` line for each failure;
+the last line `N tables judged, ...`. `state_name`'s `test_legacy_judge` runs
+the same code on a synthetic table (two symbol parts, a changed namesake told
+apart, both changed, a table without its symbol file or its second part, an
+earlier release's namesakes file with a `taken.z` function it does not hold, a
+held window found and refused).
 
 `build --map` writes `taken.z` for a new table; `state_legacy_table.py taken
 --name <table> --so --syms --map` adds it to an existing one from its
 release's staged library (`dist/stage/android` of its package), checked to be
-that release's by its symbol file. v0.12.6-android's was added so.
+that release's by its symbol file. v0.12.6-android's was added so. `taken
+--name <table> --apk <its APK>` adds an earlier release's from the released
+APK (v0.11.7 to v0.12.5's were added so).
 
 The rule takes part with the changed one's own code: its row must be in the
 table and its code there must differ from every namesake's there. Two
