@@ -378,6 +378,46 @@ int ico_fiber_walk(const void *context, uintptr_t *pcs, int max)
     return ico_stack_walk(context, (uintptr_t)lo, (uintptr_t)hi, pcs, max);
 }
 
+#if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
+/* A language handler that never takes an exception: MSVC's /GS cookie
+   check (__GSHandlerCheck), the handler of most frames in an MSVC module
+   (KERNELBASE's RaiseException, msvcrt, d3d11, d3d12, dxgi and the
+   driver runtimes all carry it). Its whole body is
+     sub rsp,28h; mov r8,[r9+38h]; mov rcx,rdx; mov rdx,r9;
+     call <the cookie check>; mov eax,1; add rsp,28h; ret
+   so it always answers ExceptionContinueSearch (1); the check it calls
+   returns or ends the process on a broken cookie. It is matched as
+   reached, directly or through up to two jump thunks (jmp rel32,
+   jmp [rip+rel32]). Any other handler may take the exception. */
+static int handler_never_takes(const unsigned char *p)
+{
+    static const unsigned char head[14] = {0x48, 0x83, 0xec, 0x28, 0x4d, 0x8b, 0x41,
+                                           0x38, 0x48, 0x8b, 0xca, 0x49, 0x8b, 0xd1};
+    static const unsigned char tail[10] = {0xb8, 0x01, 0x00, 0x00, 0x00,
+                                           0x48, 0x83, 0xc4, 0x28, 0xc3};
+    int hop;
+
+    for (hop = 0; hop < 2 && p != NULL; hop++) {
+        int32_t rel;
+
+        if (p[0] == 0xe9) {
+            memcpy(&rel, p + 1, sizeof rel);
+            p = p + 5 + rel;
+        } else if (p[0] == 0xff && p[1] == 0x25) {
+            const unsigned char *slot;
+
+            memcpy(&rel, p + 2, sizeof rel);
+            slot = p + 6 + rel;
+            memcpy(&p, slot, sizeof p);
+        } else {
+            break;
+        }
+    }
+    return p != NULL && memcmp(p, head, sizeof head) == 0 && p[14] == 0xe8 &&
+           memcmp(p + 19, tail, sizeof tail) == 0;
+}
+#endif
+
 int ico_fiber_fault_unhandled(const void *context)
 {
 #if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
@@ -412,8 +452,10 @@ int ico_fiber_fault_unhandled(const void *context)
             PVOID data = NULL;
             DWORD64 frame = 0;
 
-            if (RtlVirtualUnwind(UNW_FLAG_EHANDLER, image, c.Rip, fe, &c, &data, &frame, NULL) !=
-                NULL) {
+            PEXCEPTION_ROUTINE h =
+                RtlVirtualUnwind(UNW_FLAG_EHANDLER, image, c.Rip, fe, &c, &data, &frame, NULL);
+
+            if (h != NULL && !handler_never_takes((const unsigned char *)(uintptr_t)h)) {
                 return 0;
             }
         }

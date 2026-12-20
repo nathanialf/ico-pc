@@ -68,7 +68,11 @@ ways are covered:
   ends at minicoro's dummy return address), so nothing reported it. The handler now walks the
   fiber's frames as the system's dispatcher does and reports the fault when no frame on the way
   has an exception handler (`ico_fiber_fault_unhandled`; a fault a library handles itself, such as
-  `IsBadReadPtr`'s, is left to it);
+  `IsBadReadPtr`'s, is left to it). A frame whose handler is MSVC's stack cookie check
+  (`__GSHandlerCheck`, the handler of most frames in Windows' own and the drivers' libraries,
+  `RaiseException` among them) does not count: that handler always passes the exception on. A
+  Windows 11 run showed the need: `RaiseException` on a fiber was judged handled through it, so
+  an exception raised by code with no handler went unreported;
 
 - a stack overflow on a game thread's fiber: the system handles a fault on the faulting stack, and
   an overflow into the stack's no-access guard page left it no room to write the exception's
