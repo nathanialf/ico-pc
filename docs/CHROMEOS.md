@@ -106,7 +106,7 @@ In the Terminal, type these two lines, pressing Enter after each (press
 the Tab key after `ico-pc-` to fill in the rest of the folder's name):
 
 ```
-cd ico-pc-*
+cd ico-pc-*/
 ./ico_pc
 ```
 
