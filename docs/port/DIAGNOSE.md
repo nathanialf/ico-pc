@@ -61,7 +61,16 @@ its text, and the parent records the signal either way.
 
 Mesa's shader cache points at a work folder beside the report (`MESA_SHADER_CACHE_DIR`), so each
 run starts cold as a first start of the game does, and nothing is left in the player's caches; the
-work folder (the cache and the progress file) is removed at the end. `ICO_RD_RATECARD`,
+work folder (the cache, the progress file and the lines of a bridge instance of the check's own)
+is removed at the end. Every child gets its cache variable from one function
+(`dg_child_cache_var`): the folder's cache, or no cache at all (`MESA_SHADER_CACHE_DISABLE=true`)
+for the progress window and when there is no work folder. The progress window needs it because
+SDL shows a window surface through OpenGL where the window system has no surface of its own
+(Wayland), and it has no cache folder because it outlives the work folder by two minutes: a cache
+there would be written to after the folder's removal. The parent loads no graphics library. The
+lines a new bridge instance writes to its standard error while it starts and runs go to a file of
+the work folder and from there into the report (`bridge: the new instance's own line: ...`), not
+into the Terminal. `ICO_RD_RATECARD`,
 `ICO_RATECARD_FILE` and `ICO_RHI_BACKEND` are taken out of the children's environment; every
 other variable is the player's own, so a driver setting in it counts as it would for the game.
 
@@ -286,18 +295,54 @@ facts about the system's graphics and sound only. So (`dg_report.h`):
   either.
 - `Not finished:` (`DgFacts.shortStep`): the libraries step ended by the check at its limit; the
   report is short of that step's lines.
-- After the window systems' line, when section E ran (`dg_card_text` over `DgCard`): `Graphics
-  chip through <node> (...)`, a row for OpenGL and for OpenGL ES on it (no context and why, or
-  `reaches the graphics chip` / `drawn by the processor all the same` with renderer and version,
-  whether the game's needs are met and what is missing, the textured and shaded pixel with the
-  processor's figures of the same test, the read-back times), the pictures in a window by shared
-  memory and without a copy, the bridge of the check's own, Vulkan as the system is and with the
-  node in the render node's place, the session's own X server and bridge, then one `Route:` line:
-  every route that reached the chip with its figure (drawn on the node and shown without a copy;
-  drawn on the node and read back; a bridge of the game's own on the node; Vulkan with the node
-  in the render node's place), `..., but none of its pictures reached a window`, or `no route
-  through <node> reached the graphics chip`. A context on the node whose renderer is the
-  processor (Mesa's GBM platform falls back to it without an error) counts as not reached.
+- After the window systems' line, when section E ran (`dg_card_text` over `DgCard`): a first
+  line saying that the lines up to `Route:` are for the game's makers and ask nothing of the
+  player, `Graphics chip through <node> (...)`, a row for OpenGL and for OpenGL ES on it (no
+  context and why, or who draws with renderer and version, whether the game's needs are met and
+  what is missing, the textured and shaded pixel with the processor's figures of the same test,
+  the read-back times), the pictures in a window by shared memory and without a copy (each size
+  named; a second size that failed as the first reads `failed the same way`), a second bridge of
+  the check's own, Vulkan as the system is and with the node in the render node's place, the
+  session's own X server and bridge, then one `Route:` line.
+- Who draws is read from the renderer's or device's name by one rule for every row and the Route
+  line (`dg_reach_of`): Mesa's virtual graphics device (`virgl (...)`, `Virtio-GPU Venus (...)`)
+  is reached whatever is behind it, and when the host's name in it is a processor renderer
+  (llvmpipe, softpipe, swiftshader, lavapipe, swrast, software rasterizer, in any case of
+  letters) the row says `reaches the virtual graphics device, but the host behind it (ChromeOS's
+  side) draws with the processor`; any other name with one of those words is `drawn by the
+  processor all the same` (Mesa's GBM platform falls back to it without an error) and counts as
+  not reached; any other name `reaches the graphics chip`. The game's own software flag is not
+  used for these rows: it calls the virtual device on a processor host software, which is true
+  of the speed and not of the route.
+- The Route line names every route that reached the device (drawn on the node and shown without
+  a copy; drawn on the node and read back; a second window bridge of this check's own on the
+  node; Vulkan with the node in the render node's place), each figure with its measure: `a
+  picture presented in` is the hand-over to the window with the wait for the window system's
+  frame given apart (`then ... ms until the window system's frame`), a bridge or Vulkan row's
+  `an empty picture shown in ... ms, its wait for the frame included` is the game's renderer's
+  own figure. It ends `these reached the graphics chip`, or, when a route's host draws with the
+  processor, `these reached the virtual graphics device, but the host behind it (ChromeOS's
+  side) draws with the processor, so no graphics chip is in use`; else `..., but none of its
+  pictures reached a window` or `no route through <node> reached the graphics device`.
+- When the session's bridge gave no answer and the Wayland rows went through the check's own new
+  instance (`DgCard.ownBridge`), the copy-free row names that instance, not the session's
+  service. The session's line reads the session's processes alone: the check's own instance and
+  the processes it started are left out (`win_bridge_pid`, each process's parent), and with none
+  left the line says `no process of its window bridge is running` (`bridgeHolds` -2).
+- A row through the second bridge whose process ran to its last step, after which the bridge
+  program ended badly (`bridge_row_end`): the row's heading and Terminal line are the row's own
+  end, a line under the heading and the Terminal add that the bridge program ended with a fault
+  after it, and the summary's row says `works, ...; after the row had ended the bridge program
+  itself ended with a fault (SIGSEGV)`. A row that did not run to its end quotes the last of its
+  lines that names a failure (FATAL, ERROR, error, failed), not the bridge program's last line
+  whatever it says.
+- With section E in the summary (`DgFacts.cardTried`), a stalled window service's cause ends `The
+  rows that need a window cannot be judged before one opens; the lines on the graphics device
+  further down that need none stand.` in place of `Nothing below can be judged before a window
+  opens.` A summary has one `Cause:` line: beside a stalled window service the graphics device's
+  finding starts `Also found:`.
+- The window's closing sentence in the Terminal is printed only when the window was shown and its
+  process is there; the Terminal's `Done in` and the report's `The check took` are one figure.
 - The progress window's line says what is known (`dg_window_words`): the helper writes a mark
   when its window system's start returned, when its window was made and at its first picture
   (`DG_WINDOW_MARKS_SUFFIX`, a file beside the progress file), and only the last makes the line
@@ -323,7 +368,9 @@ facts about the system's graphics and sound only. So (`dg_report.h`):
   middle left out, the protocol's parser. About two seconds. Also the libraries probe's file
   names (`dg_lib_file`) with the C library's own files: `libm.so.6` is named by its own file
   though a symbol found through its handle (`printf`) belongs to `libc.so.6`, and a soname that
-  does not exist gives no handle and no file.
+  does not exist gives no handle and no file. And the shader cache variable every child is
+  started with (`dg_child_cache_var`): the work folder's cache, or no cache at all with no
+  folder, an empty one or a path with no room.
 - `diagnose_report` (`dg_report_test`): the report's name, a second open refused, lines on the
   disk as they are written, the summary put on top, a long line whole, a writer killed after two
   lines leaving them and the unfinished line; and what the report must not carry, over made-up
@@ -352,8 +399,14 @@ facts about the system's graphics and sound only. So (`dg_report.h`):
   of "What is known", a failed service pointed to; a step ended at its limit (`Not finished:`);
   the primary node's lines (`card_cases`: not tried, OpenGL ES reaching the chip with both ways
   to a window, the copy-free way refused, reached with nothing shown, the game's needs not met,
-  a context drawn by the processor, a bridge of the check's own, Vulkan with the node in the
-  render node's place and that place refused);
+  a context drawn by the processor, a second bridge of the check's own and its program's fault
+  after a finished row, Vulkan with the node in the render node's place and that place refused;
+  the one rule for who draws (`dg_reach_of`) and one renderer read the same in every row and
+  the Route line, the virtual device on a processor host reached with the host's clause; the
+  check's own instance named in the copy-free row and no session process running; a row failed
+  at both sizes; every Route figure with its measure; no "the port" and no "the game's own"
+  bridge in the block); one `Cause:` line beside a stalled window service and the sentence on
+  what can be judged with and without the primary node's lines;
   every summary made there is checked to hold none of the words that ask the
   player to end Linux or to type a line (the test's `summary`); the
   uptime's words (to the nearest minute, "about", seconds exact under a minute); the progress

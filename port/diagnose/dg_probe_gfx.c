@@ -271,8 +271,8 @@ int dg_probe_gfx(const char *video, const char *api)
         if (!rhi_init(&desc)) {
             say_adapters();
             dg_out_kv("fail",
-                      "device: %s did not start on the window (the port's lines above say "
-                      "why)",
+                      "device: %s did not start on the window (this row's own lines in the "
+                      "report's detail say why)",
                       rhi_backend_kind_name(rhi_backend()));
             SDL_DestroyWindow(win);
             SDL_Quit();
@@ -328,8 +328,8 @@ int dg_probe_gfx(const char *video, const char *api)
         /* the game's first frame: 512 wide, 448 lines (the PAL disc's and
            the NTSC discs' both start there) */
         if (!rd_init(512, 448, &s, win)) {
-            dg_out_kv("fail", "renderer: the game's renderer did not start (the port's lines above "
-                              "say why)");
+            dg_out_kv("fail", "renderer: the game's renderer did not start (this row's own lines "
+                              "in the report's detail say why)");
             SDL_DestroyWindow(win);
             SDL_Quit();
             return 8;

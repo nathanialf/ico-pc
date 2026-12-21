@@ -562,3 +562,21 @@ int dg_child_run(const DgChildSpec *spec, DgChildResult *out)
 }
 
 #endif
+
+size_t dg_child_cache_var(const char *cacheDir, char *out, size_t size)
+{
+    int n;
+    if (size == 0) {
+        return 0;
+    }
+    if (cacheDir != NULL && cacheDir[0] != '\0') {
+        n = snprintf(out, size, "MESA_SHADER_CACHE_DIR=%s", cacheDir);
+    } else {
+        n = snprintf(out, size, "MESA_SHADER_CACHE_DISABLE=true");
+    }
+    if (n < 0 || (size_t)n >= size) {
+        /* no room for the folder's path: no cache rather than the player's */
+        n = snprintf(out, size, "MESA_SHADER_CACHE_DISABLE=true");
+    }
+    return n > 0 && (size_t)n < size ? (size_t)n : 0;
+}
