@@ -8,12 +8,14 @@
  *   UI_SOFT_GENERIC    not ChromeOS's Linux environment: the system draws
  *                      with the processor, no graphics driver is in use,
  *                      the game will be very slow;
- *   UI_SOFT_NO_NODE    ChromeOS does not give Linux the graphics chip: the
- *                      chrome://flags#crostini-gpu-support flag, Enabled,
- *                      then the Chromebook turned off and on again, and
- *                      that the page's Restart button is not enough (see
- *                      below); Google's note that graphics in the newer
- *                      Linux environment may not work;
+ *   UI_SOFT_NO_NODE    ChromeOS does not give Linux the graphics chip, in
+ *                      three numbered steps: the
+ *                      chrome://flags#crostini-gpu-support flag, Enabled;
+ *                      the page's Restart button not to be pressed (it
+ *                      does not apply the setting and Linux apps may show
+ *                      no window after it, see below); the Chromebook
+ *                      turned off and on again, which applies it and
+ *                      brings the windows back;
  *   UI_SOFT_NO_GROUP   the device's group: one Terminal line, sudo usermod
  *                      -aG <group> $USER, then the Chromebook off and on
  *                      again;
@@ -32,13 +34,18 @@
  * while Linux keeps running with the old setting (the service that holds
  * it stops only with the session's ui job, "stop on stopping ui":
  * https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/init/vm_concierge.conf).
+ * After that restart of Chrome the Linux that kept running gets no answer
+ * from ChromeOS's window service (port/platform/win_bridge.h, the sources
+ * there), which is the "no window" of the second step.
  * Read from the sources, not tried on a Chromebook.  The notices never tell
  * the player to shut Linux down from ChromeOS's menus or to type a restart
  * line (settings_adapter_test holds every language to that).
  * Shown once a start as a popup held UI_SOFT_NOTICE_SECONDS (popup.h
  * ui_popup_push_held: it never waits for a button, so an unattended start
- * goes on); Options > Graphics > Graphics API says it as well
- * (UI_STR_VAL_GRAPHICS_SOFTWARE).
+ * goes on), and again whenever the player asks: Options > Graphics > "Why
+ * is the game slow?" (settings.h UI_OPT_GRAPHICS_SOFT_WHY, shown while the
+ * processor draws; port/platform/window_soft.h window_soft_again).  Options
+ * > Graphics > Graphics API says it as well (UI_STR_VAL_GRAPHICS_SOFTWARE).
  */
 #ifndef PORT_UI_SOFT_NOTICE_H
 #define PORT_UI_SOFT_NOTICE_H

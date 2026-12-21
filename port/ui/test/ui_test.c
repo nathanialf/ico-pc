@@ -597,6 +597,9 @@ static void testPopups(void)
     CHECK(ui_popup_active(), "the test popup at tick 100");
     ui_popup_dev_tick(101);
     CHECK(ui_popup_push("A", "B") == 0, "a second one queues");
+    CHECK(ui_popup_has_title("A") == 1 && ui_popup_has_title("No such title") == 0 &&
+              ui_popup_has_title(NULL) == 0,
+          "a waiting popup is found by its title");
     ui_popup_dev_tick(249);
     CHECK(ui_popup_panel(r) && r[0] >= UI_GRID_W, "starts off the right edge (%g)", r[0]);
     for (int i = 0; i < ui_popup_slide_vsyncs(); i++) {

@@ -500,7 +500,10 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_SOFT_GENERIC] =
         "시스템이 모든 화면을 프로세서로 그리고 있습니다. 그래픽 드라이버를 쓰지 않아 게임이 매우 느립니다.",
     [UI_STR_SOFT_NO_NODE] =
-        "ChromeOS가 Linux에 그래픽 장치를 주지 않습니다. Chrome 주소창에 chrome://flags#crostini-gpu-support를 입력해 Enabled로 바꾼 뒤 Chromebook을 껐다가 다시 켜세요(그 페이지의 Restart 버튼으로는 부족합니다). Google에 의하면 새 Linux의 그래픽은 작동할 수도 있지만 수정되지 않습니다.",
+        "ChromeOS가 Linux에 그래픽 장치를 주지 않습니다.\n1. Chrome 주소창에 chrome://flags#crostini-gpu-support를 입력해 Enabled로 바꾸세요.\n2. 그 페이지의 Restart 버튼은 누르지 마세요. Linux 앱 창이 뜨지 않을 수 있습니다.\n3. Chromebook을 껐다가 다시 켜세요.",
+    [UI_STR_GRAPHICS_SOFT_WHY] = "게임이 느린 이유",
+    [UI_STR_GRAPHICS_SOFT_WHY_NOTE] =
+        "시작할 때의 알림을 다시 보여 줍니다. 그래픽 장치를 쓰지 않는 이유와 해결 방법입니다.",
     [UI_STR_SOFT_NO_GROUP] =
         "Linux가 게임이 그래픽 장치를 쓰지 못하게 합니다. 터미널에 다음 줄을 입력하고 Enter를 누르세요:\nsudo usermod -aG %s $USER\n그다음 Chromebook을 껐다가 다시 켜고 게임을 다시 시작하세요.",
     [UI_STR_SOFT_NOT_LIVE] =

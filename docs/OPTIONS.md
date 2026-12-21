@@ -343,7 +343,8 @@ Changes you make here show in photo mode at once.
 
 This page is in the Options menu, under Effects. It only shows when your copy of the game can
 draw in more than one way, or your computer has more than one graphics card the game can use; if
-there is nothing to pick, the page is not shown.
+there is nothing to pick, the page is not shown. It also shows, with the row **Why is the game
+slow?**, whenever the processor is drawing the game instead of a graphics chip.
 
 - **Graphics API** picks what the game draws with: Automatic, Vulkan, OpenGL, OpenGL ES,
   Direct3D 12 or Direct3D 11, the ones your download has. OpenGL ES (Android and Linux) is
@@ -359,6 +360,12 @@ there is nothing to pick, the page is not shown.
   picks the same card: the fast one when there is one. Without Apply the choice is used from the
   next start. More, and why the Windows graphics setting for each app does not change it:
   [Choosing the graphics card](#choosing-the-graphics-card).
+- **Why is the game slow?** is only there while the processor draws every picture because no
+  graphics chip is in use (the Graphics API row then shows **(processor)** too). The game says so
+  in a box when it starts, with the cause it found and what to do; this row shows that box again,
+  for about 20 seconds, as often as you like. Choose it with Cross, Enter, a click or a tap. On a
+  Chromebook the box holds every step to take; why those steps are needed is explained in
+  [Playing on a Chromebook](CHROMEOS.md#graphics).
 - **Apply** shows under them when a choice is not what the game draws with now. Automatic
   counts as what it picked this time: for Graphics API, Vulkan, or the one the game moved on to
   when Vulkan did not start, and for Graphics card, the card Automatic picks; Apply is not

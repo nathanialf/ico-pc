@@ -18,6 +18,12 @@
    Android restart, shows none). */
 void window_soft_start(const char *backend);
 
+/* The same notice again, for the cause found on this system (Options >
+   Graphics > "Why is the game slow?", settings.h
+   UiGraphicsHost.softNotice): nothing when the device does not draw with
+   the processor or the notice is still up; a log line. */
+void window_soft_again(void);
+
 /* The summary's clause after the GPU (", drawn by the processor" when it
    does, ", graphics device access: <the facts' summary>" on Linux; "" with
    neither), into buf; buf is returned. */

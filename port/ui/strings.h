@@ -717,6 +717,11 @@ typedef enum UiStrId {
     UI_STR_SOFT_NO_GROUP,
     UI_STR_SOFT_NOT_LIVE,
     UI_STR_SOFT_UNKNOWN,
+    /* Settings > Graphics > "Why is the game slow?" (shown while the
+       processor draws): the row, which shows that notice again, and its
+       note */
+    UI_STR_GRAPHICS_SOFT_WHY,
+    UI_STR_GRAPHICS_SOFT_WHY_NOTE,
     /* Settings > Graphics > Graphics card: the row and its note, and the
        popup when the card chosen did not start (two %s: that card, the one
        kept; the cards' names are not translated) */

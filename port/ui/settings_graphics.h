@@ -38,6 +38,11 @@ const char *ui__gfx_backend_text(char *buf, unsigned size);
    row's value is the renderer running and it draws with the processor
    (issue 243), else UI_STR_GRAPHICS_API_NOTE */
 int ui__gfx_api_note(void);
+/* the "Why is the game slow?" row shows: the renderer running draws with
+   the processor, the host can show the start's notice again and nothing is
+   under way; ui__gfx_soft_why shows it (Cross on the row) */
+int ui__gfx_soft_why_shown(void);
+void ui__gfx_soft_why(void);
 /* [video] adapter as the row shows it: the trial's while Apply's switch or
    the countdown is under way, else the config's ("" Automatic) */
 const char *ui__gfx_adapter_value(void);

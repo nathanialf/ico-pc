@@ -509,7 +509,9 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "El chip gráfico no está en uso",
         [UI_STR_SOFT_GENERIC] =
             "El sistema dibuja cada imagen con el procesador:\nno hay ningún controlador gráfico en uso, así que\nel juego irá muy lento.",
-        [UI_STR_SOFT_NO_NODE] = "ChromeOS no le da a Linux el chip gráfico.\nEscribe chrome://flags#crostini-gpu-support en la\nbarra de direcciones de Chrome, elige Enabled y\nluego apaga el Chromebook y enciéndelo de nuevo\n(el reinicio que ofrece la página no basta). Según\nGoogle, los gráficos del Linux nuevo pueden\nfuncionar pero no se corregirán.",
+        [UI_STR_SOFT_NO_NODE] = "ChromeOS no le da a Linux el chip gráfico.\n1. Escribe chrome://flags#crostini-gpu-support en la\nbarra de direcciones de Chrome y elige Enabled.\n2. No pulses Restart en la página: no aplica el\ncambio y las apps de Linux pueden quedarse sin\nventana.\n3. Apaga el Chromebook y enciéndelo de nuevo: el\ncambio se aplica y vuelven las ventanas.",
+        [UI_STR_GRAPHICS_SOFT_WHY] = "¿Por qué va lento el juego?",
+        [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Muestra otra vez el aviso del inicio: por qué no se usa el chip gráfico y qué hacer.",
         [UI_STR_SOFT_NO_GROUP] = "Linux no deja que el juego use el chip gráfico.\nEn la Terminal, escribe esto y pulsa Intro:\nsudo usermod -aG %s $USER\nLuego apaga el Chromebook, enciéndelo de nuevo y\nvuelve a iniciar el juego.",
         [UI_STR_SOFT_NOT_LIVE] = "Se añadió el grupo del chip gráfico, pero Linux\nno se ha reiniciado desde entonces. Apaga el\nChromebook, enciéndelo de nuevo y vuelve a\niniciar el juego.",
         [UI_STR_SOFT_UNKNOWN] =

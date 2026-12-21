@@ -273,7 +273,8 @@ says which.
    graphics chip in use; the game will be very slow); the cause on this system: <words>; notice
    shown` and queues one popup for the run (`ui_popup_push_held`, 20 s, `soft_notice.c`): the
    cause on a Linux desktop from `gpu_access_linux.c` ([PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)),
-   else a general sentence. The Graphics API row then shows `Automatic (processor)` or
+   else a general sentence. Options > Graphics > Why is the game slow? shows that popup again
+   (`window_soft_again`, the Graphics host's `softNotice`). The Graphics API row then shows `Automatic (processor)` or
    `<name> (processor)` with a note of its own (`ui__gfx_backend_text`, `ui__gfx_api_note`), and
    the `ico_pc: summary:` line's GPU field gains `, drawn by the processor` and, on Linux,
    `, graphics device access: <summary>`.

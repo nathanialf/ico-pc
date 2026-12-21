@@ -1134,7 +1134,9 @@ static void testGraphicsApply(void)
     {
         int labels[8];
         const int n = ui_settings_page_rows(UI_PAGE_GRAPHICS, labels, NULL, NULL, 8);
-        CHECK(n == 6, "the page holds Graphics API, Graphics card, Apply, Keep, Revert, Back (%d)",
+        CHECK(n == 7,
+              "the page holds Graphics API, Graphics card, Why is the game slow?, Apply, Keep, "
+              "Revert, Back (%d)",
               n);
     }
 

@@ -724,8 +724,10 @@ draws with the processor and tries OpenGL, then OpenGL ES, keeping the
 first one on a graphics chip; only if none has one does it go back to
 Vulkan on the processor. A Graphics API you chose yourself is kept as it
 is. The fix is outside the game: install or repair the graphics driver for
-your graphics chip. On a Chromebook the box names the cause and the steps;
-they are also in [Playing on a Chromebook](CHROMEOS.md#graphics). The box,
+your graphics chip. On a Chromebook the box names the cause and every
+step to take; [Playing on a Chromebook](CHROMEOS.md#graphics) explains
+why. To read the box again, choose **Why is the game slow?** in Options >
+Graphics (the row is there while the processor draws). The box,
 the causes it names on a Chromebook and Automatic's search are new and
 have not been tried on a Chromebook yet: if a step does not help, tell us
 what the box said. The log's

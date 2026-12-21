@@ -39,7 +39,8 @@
 #include "popup.h"
 #include "settings_graphics.h" /* ui__gfx_api_note */
 #include "soft_notice.h"
-#include "pointer.h" /* a tap on the touch screen */
+#include "pointer.h"  /* a tap on the touch screen */
+#include "ui_mouse.h" /* the pointer on a row */
 
 static const char *const kCards[] = {"NVIDIA GeForce RTX 3060 Laptop GPU",
                                      "Intel(R) UHD Graphics 630"};
@@ -593,6 +594,14 @@ static int fakeSoftware(void)
     return s_soft;
 }
 
+/* the host's notice shown again (UiGraphicsHost.softNotice), counted */
+static int s_notices;
+
+static void fakeSoftNotice(void)
+{
+    s_notices++;
+}
+
 /* Linux's three renderers: the Graphics API row's words when the device in
    use draws with the processor, and the start's notice for each cause
    (soft_notice.h) */
@@ -601,7 +610,11 @@ static void testSoftware(void)
     static const char *const kThree[] = {"vulkan", "opengl", "opengles"};
     static const UiGraphicsHost kHostSoft = {fakeRunning,       fakeBegin,     fakePoll,
                                              fakeKept,          fakeAutomatic, fakeRunningAdapter,
-                                             fakeSwitchSeconds, fakeSoftware};
+                                             fakeSwitchSeconds, fakeSoftware,  fakeSoftNotice};
+    /* a host that cannot show the notice again */
+    static const UiGraphicsHost kHostSoftOnly = {
+        fakeRunning,   fakeBegin,          fakePoll,          fakeKept,
+        fakeAutomatic, fakeRunningAdapter, fakeSwitchSeconds, fakeSoftware};
     const char *v;
 
     s_answer = UI_GFX_SWITCH_DONE;
@@ -653,6 +666,124 @@ static void testSoftware(void)
     s_soft = 0;
     s_fakeRun = "vulkan";
 
+    /* "Why is the game slow?": the row shows while the processor draws and
+       the host can show the start's notice again; Cross on it asks the host
+       for the notice, every time; hidden with a graphics chip, with a host
+       that cannot show it and during Apply's countdown */
+    {
+        const int pageL = ui_settings_page_layout(UI_PAGE_GRAPHICS);
+        const int why = ui_settings_row_of(UI_PAGE_GRAPHICS, UI_OPT_GRAPHICS_SOFT_WHY);
+        const int api = ui_settings_row_of(UI_PAGE_GRAPHICS, UI_OPT_GRAPHICS_API);
+        useConfig("version = 1\n");
+        frame(0);
+        CHECK(why >= 0 && !rowOn(UI_OPT_GRAPHICS_SOFT_WHY) &&
+                  !ui_settings_opt_shown(UI_OPT_GRAPHICS_SOFT_WHY),
+              "a graphics chip: no row (%d)", why);
+        s_soft = 1;
+        s_notices = 0;
+        frame(0);
+        CHECK(rowOn(UI_OPT_GRAPHICS_SOFT_WHY) && ui_settings_opt_shown(UI_OPT_GRAPHICS_SOFT_WHY),
+              "the processor draws: the row shows");
+        CHECK(strcmp(lt_ext_row_text(why), "Why is the game slow?") == 0, "the row's words: %s",
+              lt_ext_row_text(why));
+        lt_ext_layout(pageL)->curItem = why;
+        frame(0);
+        CHECK(noteStarting(UI_PAGE_GRAPHICS, "Shows the notice from the start again") >= 0,
+              "the row's note");
+        press(lt_ext_confirm_button());
+        CHECK(s_notices == 1, "Cross on the row: the notice asked for (%d)", s_notices);
+        CHECK(current_layout_id == pageL && lt_ext_layout(pageL)->curItem == why,
+              "the page stays, the cursor on the row");
+        press(lt_ext_confirm_button());
+        CHECK(s_notices == 2, "again: asked for again (%d)", s_notices);
+        CHECK(s_begins == 0 && strcmp(ico_config_get_string("video.backend", ""), "") == 0,
+              "nothing switched, nothing written");
+        /* Apply's countdown hides it; it is back when the countdown ends */
+        s_switchSecs = 0.0;
+        ui_settings_step(UI_OPT_GRAPHICS_API, 1); /* Vulkan */
+        ui_settings_step(UI_OPT_GRAPHICS_API, 1); /* OpenGL: not the one running */
+        frame(0);
+        CHECK(rowOn(UI_OPT_GRAPHICS_APPLY) && rowOn(UI_OPT_GRAPHICS_SOFT_WHY),
+              "a choice to apply: Apply and the row");
+        lt_ext_layout(pageL)->curItem = ui_settings_row_of(UI_PAGE_GRAPHICS, UI_OPT_GRAPHICS_APPLY);
+        press(lt_ext_confirm_button());
+        CHECK(rowOn(UI_OPT_GRAPHICS_KEEP) && !rowOn(UI_OPT_GRAPHICS_SOFT_WHY),
+              "the countdown hides the row");
+        vsyncs(600);
+        frame(0);
+        CHECK(!rowOn(UI_OPT_GRAPHICS_KEEP) && rowOn(UI_OPT_GRAPHICS_SOFT_WHY),
+              "the countdown over: the row again");
+        CHECK(s_notices == 2, "the countdown asked for no notice (%d)", s_notices);
+        useConfig("version = 1\n");
+        frame(0);
+        /* a host with no way to show it: no row */
+        lt_ext_layout(pageL)->curItem = api;
+        ui_settings_set_graphics_host(&kHostSoftOnly);
+        frame(0);
+        CHECK(!rowOn(UI_OPT_GRAPHICS_SOFT_WHY), "no softNotice: no row");
+        ui_settings_set_graphics_host(&kHostSoft);
+        frame(0);
+        CHECK(rowOn(UI_OPT_GRAPHICS_SOFT_WHY), "the host again: the row");
+        /* one renderer and one card: the page's link still shows for it */
+        ui_settings_set_backend_names(kThree, 1);
+        CHECK(ui_settings_opt_shown(UI_OPT_GRAPHICS_SOFT_WHY) &&
+                  !ui_settings_opt_shown(UI_OPT_GRAPHICS_API),
+              "one renderer: the row without the Graphics API row");
+        ui_settings_set_backend_names(kThree, 3);
+        s_soft = 0;
+        frame(0);
+        CHECK(!rowOn(UI_OPT_GRAPHICS_SOFT_WHY), "a graphics chip again: no row");
+        CHECK(s_notices == 2, "nothing asked for since (%d)", s_notices);
+    }
+
+    /* the row by the pointer: pointing at it moves the cursor there and a
+       click is Cross on it (ui_mouse.h); the touch screen's question
+       (pointer.h ico_pointer_row_at, the same hit test) finds the row
+       under a finger */
+    {
+        const int pageL = ui_settings_page_layout(UI_PAGE_GRAPHICS);
+        const int why = ui_settings_row_of(UI_PAGE_GRAPHICS, UI_OPT_GRAPHICS_SOFT_WHY);
+        const int api = ui_settings_row_of(UI_PAGE_GRAPHICS, UI_OPT_GRAPHICS_API);
+        const LtProperty *e = lt_ext_prop(why);
+        const int w = e->dispW ? e->dispW : e->texW;
+        const int h = e->dispH ? e->dispH : e->texH;
+        int l = -1, r = -1;
+        s_soft = 1;
+        s_notices = 0;
+        ui_mouse_reset();
+        ico_pointer_reset();
+        ui_mouse_set_view(640, 480, 0, 0, 640, 480);
+        lt_ext_layout(pageL)->curItem = api;
+        for (int i = 0; i < 2; i++) {
+            ui_mouse_tick();
+            frame(0);
+        }
+        /* the row's middle, as fractions of a 640 x 480 view */
+        const float nx = (e->centerX ? 320.0f : (float)e->dispX + (float)w * 0.5f) / 640.0f;
+        const float ny = (2.0f * (float)e->dispY + (float)h * 0.5f - 2.0f) / 448.0f;
+        ico_pointer_move(nx, ny);
+        ui_mouse_tick();
+        frame(0);
+        CHECK(lt_ext_layout(pageL)->curItem == why, "pointing: the cursor on the row (%d, want %d)",
+              lt_ext_layout(pageL)->curItem, why);
+        CHECK(s_notices == 0, "pointing asks for nothing");
+        ico_pointer_button(1);
+        ico_pointer_button(0);
+        ui_mouse_tick();
+        frame(pad[0].flags);
+        frame(0);
+        frame(0);
+        CHECK(s_notices == 1, "a click on the row: the notice asked for (%d)", s_notices);
+        CHECK(current_layout_id == pageL, "the page stays");
+        CHECK(ico_pointer_row_at(nx, ny, &l, &r) == 1 && l == pageL && r == why,
+              "a finger there is on the row (%d, %d)", l, r);
+        lt_ext_layout(pageL)->curItem = api;
+        s_soft = 0;
+        ui_mouse_reset();
+        ico_pointer_reset();
+        frame(0);
+    }
+
     /* the notice: the title, each cause's body, the group in the line */
     char body[400];
     CHECK(strcmp(ui_soft_notice_title(), "The graphics chip is not in use") == 0, "%s",
@@ -664,9 +795,11 @@ static void testSoftware(void)
           "generic: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_NODE, "render", body, sizeof body);
     CHECK(strstr(body, "chrome://flags#crostini-gpu-support") != NULL &&
-              strstr(body, "Enabled") != NULL && strstr(body, "off and on again") != NULL &&
-              strstr(body, "Restart button is not enough") != NULL &&
-              strstr(body, "Google says") != NULL,
+              strstr(body, "Enabled") != NULL && strstr(body, "\n1. ") != NULL &&
+              strstr(body, "\n2. Do not press the page's Restart button") != NULL &&
+              strstr(body, "Linux apps may show no\nwindow after it") != NULL &&
+              strstr(body, "\n3. Turn the Chromebook off and on again") != NULL &&
+              strstr(body, "brings the windows back") != NULL,
           "no node: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_GROUP, "video", body, sizeof body);
     CHECK(strstr(body, "\nsudo usermod -aG video $USER\n") != NULL &&
@@ -684,14 +817,11 @@ static void testSoftware(void)
           body);
     /* every body fits a popup (UI_POPUP_TEXT with room for the wide
        languages' line breaks) and every language translates the words */
-    static const UiStrId kIds[] = {UI_STR_VAL_GRAPHICS_SOFTWARE,
-                                   UI_STR_GRAPHICS_API_SOFT_NOTE,
-                                   UI_STR_SOFT_TITLE,
-                                   UI_STR_SOFT_GENERIC,
-                                   UI_STR_SOFT_NO_NODE,
-                                   UI_STR_SOFT_NO_GROUP,
-                                   UI_STR_SOFT_NOT_LIVE,
-                                   UI_STR_SOFT_UNKNOWN};
+    static const UiStrId kIds[] = {
+        UI_STR_VAL_GRAPHICS_SOFTWARE, UI_STR_GRAPHICS_API_SOFT_NOTE, UI_STR_SOFT_TITLE,
+        UI_STR_SOFT_GENERIC,          UI_STR_SOFT_NO_NODE,           UI_STR_SOFT_NO_GROUP,
+        UI_STR_SOFT_NOT_LIVE,         UI_STR_SOFT_UNKNOWN,           UI_STR_GRAPHICS_SOFT_WHY,
+        UI_STR_GRAPHICS_SOFT_WHY_NOTE};
     /* what the three ChromeOS notices never say, in any language: ChromeOS's
        menu word for stopping Linux (each language's, as the notices had
        them; the phrase broke over a line in some, so the word alone), the
@@ -720,9 +850,20 @@ static void testSoftware(void)
         CHECK(strstr(ui_str_in((UiLang)l, UI_STR_SOFT_NO_GROUP), "sudo usermod -aG %s $USER") !=
                   NULL,
               "language %d: the Terminal line as it is typed", l);
-        CHECK(strstr(ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE),
-                     "chrome://flags#crostini-gpu-support") != NULL,
+        const char *node = ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE);
+        CHECK(strstr(node, "chrome://flags#crostini-gpu-support") != NULL,
               "language %d: the flag as it is typed", l);
+        /* three numbered steps in every language: the flag, the page's
+           Restart button by ChromeOS's own word (not to be pressed), the
+           Chromebook off and on last */
+        const char *s1 = strstr(node, "\n1. "), *s2 = strstr(node, "\n2. "),
+                   *s3 = strstr(node, "\n3. ");
+        const char *flag = strstr(node, "chrome://flags"), *restart = strstr(node, "Restart");
+        CHECK(s1 != NULL && s2 != NULL && s3 != NULL && s1 < s2 && s2 < s3,
+              "language %d: three numbered steps", l);
+        CHECK(s1 != NULL && s2 != NULL && s3 != NULL && flag > s1 && flag < s2 && restart > s2 &&
+                  restart < s3 && strstr(s3, "Chromebook") != NULL,
+              "language %d: the flag in step 1, Restart in step 2, the Chromebook in step 3", l);
     }
     ui_settings_set_graphics_host(NULL);
     ui_settings_set_backend_names(NULL, 0);
