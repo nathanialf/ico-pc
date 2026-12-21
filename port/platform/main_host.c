@@ -114,7 +114,9 @@
 #include "config.h"
 #include "sysconf.h" /* ico_sysconf_host_prime: the locale before the boot */
 #include "diag_host.h"
-#include "exit_bus.h"    /* the AppImage's program files resident at the start (Linux) */
+#include "exit_bus.h" /* the AppImage's program files resident at the start (Linux) */
+#include "card_route.h"
+#include "card_route_host.h"
 #include "start_guard.h" /* the display probe's child (issue 243) */
 #include "extract.h"
 #include "fpenv.h"
@@ -3033,6 +3035,11 @@ int main(int argc, char **argv)
     /* a display probe's child (start_guard.h): nothing of the game runs */
     if (getenv(START_GUARD_PROBE_ENV) != NULL) {
         return start_guard_probe_child_main();
+    }
+    /* the check child of the way to the graphics chip on ChromeOS's Linux
+       (card_route.h): nothing of the game runs */
+    if (getenv(CARD_ROUTE_CHECK_ENV) != NULL) {
+        return card_route_check_child_main();
     }
 #endif
     r = host_main(argc, argv);

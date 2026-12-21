@@ -519,9 +519,8 @@ const char *const
                 [UI_STR_SOFT_NO_NODE] = "ChromeOS non dà il chip grafico a Linux.\n1. Scrivi chrome://flags#crostini-gpu-support nella\nbarra degli indirizzi di Chrome, scegli Enabled.\n2. Non premere Restart nella pagina: non applica\nla modifica e le app Linux possono restare senza\nfinestra.\n3. Spegni il Chromebook, riaccendilo e riavvia\nil gioco.",
                 [UI_STR_GRAPHICS_SOFT_WHY] = "Perché il gioco è lento?",
                 [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Mostra di nuovo l'avviso dell'avvio: perché il chip grafico non è in uso e cosa fare.",
-                [UI_STR_SOFT_NO_GROUP] = "Linux non lascia usare il chip grafico al gioco.\nNel Terminale scrivi questa riga e premi Invio:\nsudo usermod -aG %s $USER\nPoi spegni il Chromebook, riaccendilo e riavvia\nil gioco.",
-                [UI_STR_SOFT_NOT_LIVE] = "Il gruppo del chip grafico è stato aggiunto, ma\nLinux non è stato riavviato da allora. Spegni il\nChromebook, riaccendilo e riavvia il gioco.",
-                [UI_STR_SOFT_UNKNOWN] =
+                [UI_STR_SOFT_NO_GROUP] = "Il Linux di questo Chromebook ha il chip grafico,\nma il gioco non è riuscito a usarlo: sarà molto lento.\nNessuna tua impostazione lo risolve. Invia\nico-pc.log dalla cartella logs a\ngithub.com/nathanialf/ico-pc/issues",
+    [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",
                 [UI_STR_GRAPHICS_ADAPTER_NOTE] =

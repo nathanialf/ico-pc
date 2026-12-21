@@ -707,15 +707,13 @@ typedef enum UiStrId {
     /* Settings > Graphics > Graphics API: the words beside the renderer
        when its device draws with the processor (issue 243) and the row's
        note then, and the start's notice then (port/ui/soft_notice.h): its
-       title and its body for each cause (UI_STR_SOFT_NO_GROUP: one %s, the
-       device's group) */
+       title and its body for each cause */
     UI_STR_VAL_GRAPHICS_SOFTWARE,
     UI_STR_GRAPHICS_API_SOFT_NOTE,
     UI_STR_SOFT_TITLE,
     UI_STR_SOFT_GENERIC,
     UI_STR_SOFT_NO_NODE,
     UI_STR_SOFT_NO_GROUP,
-    UI_STR_SOFT_NOT_LIVE,
     UI_STR_SOFT_UNKNOWN,
     /* Settings > Graphics > "Why is the game slow?" (shown while the
        processor draws): the row, which shows that notice again, and its

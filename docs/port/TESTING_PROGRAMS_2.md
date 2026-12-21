@@ -339,7 +339,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   held and not listed (`no-group`), listed but not held (`not-live`, also with a group name that
   starts like the user's and the user's first group from `/etc/passwd`), openable, held yet
   refused (`denied`); a process with 70 groups, the node's the 68th (held when every group is
-  asked, never the usermod case; with only the first 64 known, or the groups not read,
+  asked, never `no-group`; with only the first 64 known, or the groups not read,
   `ICO_GPU_ACCESS_GROUPS_UNREAD` and "could not be determined"; the real calls give this
   process's own count whatever the room); each case's log text and summary exactly, and the
   case names; the second log line (`ico_gpu_access_env_text`: two driver settings from a fake
@@ -1235,8 +1235,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   messages (the save states' checkpoint and other-version messages, the refused check, the
   restore and backup answers, the Steam failure's body) in every language, each line within the
   panel at the body's size, and the Graphics driver's unreadable answer, a title, at the title's;
-  issue 243's start notice (`soft_notice.h`), each cause in every language with the group
-  `render`, kept whole, each line within the panel and its title at the title's size; and a popup
+  issue 243's start notice (`soft_notice.h`), each cause in every language, kept whole, each line within the panel and its title at the title's size; and a popup
   held for a time of its own (`ui_popup_push_held`): 10 s outlasts the usual 4 s, holds to one
   vsync short of 10 s, the plain one queued after it then holds 4 s, and 0 s holds the usual
   time; with a clock (`ui_popup_set_clock`) a 20 s one is real time: at 3 vsync calls a second in

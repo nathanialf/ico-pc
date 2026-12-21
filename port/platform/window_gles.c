@@ -9,6 +9,7 @@
 
 #include "diag_host.h" /* ico_diag_watchdog_pause */
 #include "gl_switch_rule.h"
+#include "gles_library.h"
 #include "rhi.h"
 
 /* the context the window asks SDL for (the backend asks 3.2 again, then
@@ -19,6 +20,11 @@
 /* the EGL config's swap interval range, once a context comes up (the
    helper at the file's end) */
 static void window_gles_swap_range(int inForce);
+
+#if defined(__linux__) && !defined(__ANDROID__)
+/* SDL_HINT_OPENGL_LIBRARY is set for the OpenGL ES window (gles_library.h) */
+static int s_libraryHint;
+#endif
 
 void window_gles_attributes(void)
 {
@@ -37,6 +43,23 @@ void window_gles_attributes(void)
        last OpenGL window of the other kind is gone by then: a compile
        thread left in the driver refuses the switch, gl_switch_rule.h) */
     SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
+    /* the library SDL takes the entry points from, where its own is not
+       installed (gles_library.h) */
+    {
+        const char *lib = ico_gles_library_system();
+        s_libraryHint = ico_gles_library_needs_hint(lib);
+        if (s_libraryHint) {
+            SDL_SetHint(SDL_HINT_OPENGL_LIBRARY, lib);
+        }
+        if (s_lines < 4) {
+            fprintf(stderr, "window: OpenGL ES window: its library: %s%s\n",
+                    lib != NULL ? lib : "none of SDL's or the system's loads",
+                    s_libraryHint ? " (SDL's own, libGLESv2.so.2, does not load; this one is "
+                                    "named to SDL, and EGL gives the entry points it lacks)"
+                    : lib != NULL ? " (SDL's own)"
+                                  : "");
+        }
+    }
 #endif
     if (s_lines++ < 4) {
         const char *drv = SDL_GetCurrentVideoDriver();
@@ -56,6 +79,10 @@ void window_gles_desktop(void)
 {
 #if defined(__linux__) && !defined(__ANDROID__)
     SDL_ResetHint(SDL_HINT_OPENGL_ES_DRIVER); /* the environment's, or SDL's default */
+    if (s_libraryHint) {
+        SDL_ResetHint(SDL_HINT_OPENGL_LIBRARY); /* the desktop library again */
+        s_libraryHint = 0;
+    }
 #endif
 }
 

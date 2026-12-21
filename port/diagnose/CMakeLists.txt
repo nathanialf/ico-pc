@@ -11,7 +11,8 @@ endif()
 set(_dg_platform "${CMAKE_SOURCE_DIR}/port/platform")
 
 # the pure parts and the child runner, which the tests build too
-set(_dg_core dg_child.c dg_report.c dg_verdict.c "${_dg_platform}/end_watch.c")
+set(_dg_core dg_child.c dg_report.c dg_verdict.c "${_dg_platform}/end_watch.c"
+             "${_dg_platform}/gpu_reach.c")
 
 # The child runner: a child's end by status, by a signal, by its stage's
 # limit (SIGTERM, then SIGKILL for one that ignores it), its results and
@@ -55,13 +56,33 @@ add_executable(ico_pc_diagnose
                ${_dg_core}
                "${_dg_platform}/gpu_access_linux.c" "${_dg_platform}/start_guard.c"
                "${_dg_platform}/win_bridge.c"
-               "${_dg_platform}/video_start.c")
+               "${_dg_platform}/video_start.c" "${_dg_platform}/gfx_check.c"
+               "${_dg_platform}/gfx_fill.c" "${_dg_platform}/gles_library.c")
 target_include_directories(ico_pc_diagnose PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${_dg_platform}"
                            "${CMAKE_SOURCE_DIR}/port/render" "${CMAKE_SOURCE_DIR}/port/rhi"
                            "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(ico_pc_diagnose PRIVATE _GNU_SOURCE)
 target_compile_options(ico_pc_diagnose PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(ico_pc_diagnose PRIVATE ico_render SDL3::SDL3 ${CMAKE_DL_LIBS})
+# A hand-run stand-in for the game's window start on ChromeOS's Linux with
+# the game's own route files (port/platform/test/card_route_live.c): for a
+# replica without a disc; never a ctest, never packaged
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_executable(card_route_live EXCLUDE_FROM_ALL
+                   "${_dg_platform}/test/card_route_live.c" dg_child.c
+                   "${_dg_platform}/card_route_host.c" "${_dg_platform}/card_route.c"
+                   "${_dg_platform}/card_bridge.c" "${_dg_platform}/gpu_reach.c"
+                   "${_dg_platform}/gfx_check.c" "${_dg_platform}/gfx_fill.c"
+                   "${_dg_platform}/gles_library.c" "${_dg_platform}/gpu_access_linux.c" "${_dg_platform}/start_guard.c"
+                   "${_dg_platform}/win_bridge.c" "${_dg_platform}/video_start.c")
+    target_include_directories(card_route_live PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                               "${_dg_platform}" "${CMAKE_SOURCE_DIR}/port/render"
+                               "${CMAKE_SOURCE_DIR}/port/rhi" "${CMAKE_SOURCE_DIR}/port/config"
+                               "${CMAKE_BINARY_DIR}/generated")
+    target_compile_definitions(card_route_live PRIVATE _GNU_SOURCE)
+    target_compile_options(card_route_live PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(card_route_live PRIVATE ico_render SDL3::SDL3 ${CMAKE_DL_LIBS})
+endif()
 if(ICO_PACKAGE_GLIBC_FLOOR)
     # the floor's own twins in the program, as ico_pc has them (CMakeLists.txt)
     target_sources(ico_pc_diagnose PRIVATE "${_dg_platform}/glibc_floor.c")

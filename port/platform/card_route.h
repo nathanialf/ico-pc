@@ -1,0 +1,234 @@
+/*
+ * port/platform/card_route.h
+ *
+ * The game's own way to the graphics chip on ChromeOS's Linux when the
+ * usual one is closed to its user (issue 243).
+ *
+ * ChromeOS makes the Linux user without the group of the graphics device's
+ * render node (/dev/dri/renderD128, group render), so Mesa opens no device
+ * and every picture is drawn by the processor.  The device's other node,
+ * its primary node (/dev/dri/card0, group video, which the user has), takes
+ * the same drawing calls from a client that is not its master: the kernel
+ * lets a non-master client make every call marked DRM_RENDER_ALLOW
+ * (drm_ioctl_permit,
+ * https://elixir.bootlin.com/linux/v6.6/source/drivers/gpu/drm/drm_ioctl.c#L530),
+ * and the virtual graphics device's driver marks all of its own so (since
+ * Linux 5.4, virtgpu_ioctl.c).  Mesa's Wayland platform opens the node the
+ * compositor names (wl_drm.device), and ChromeOS's window bridge,
+ * sommelier, names the node it is told to with --force-drm-device
+ * (sommelier.cc real_main,
+ * https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/sommelier/sommelier.cc).
+ *
+ * So the route ("A" in docs/port/PLATFORM.md): a bridge process of the
+ * game's own for the game's one Wayland connection,
+ *     sommelier --client-fd=<fd> --force-drm-device=<card> \
+ *               --enable-linux-dmabuf --stable-scaling
+ * the form sommelier's own parent starts for each client (sl_run_parent),
+ * given one end of a socket pair; the game's SDL takes the other end
+ * (WAYLAND_SOCKET).  The OpenGL and OpenGL ES backends then run unchanged
+ * through Mesa's Wayland EGL on the primary node; no service is touched,
+ * no other app's window, nothing is asked of the player and no rights.
+ * The connection lasts as long as SDL's video system, so a Graphics API
+ * switch and a new window stay on it.
+ *
+ * Nothing is known beforehand of the Chromebook the game runs on, so the
+ * route is checked there before it is used, by this program again as a
+ * child (CARD_ROUTE_CHECK_ENV; nothing of the game runs in it) through a
+ * bridge of its own: SDL's Wayland video start, a window, the backend's
+ * device (its requirement checks), five pictures presented, the game's
+ * renderer and its rate card.  A second child measures the same on the
+ * usual path (the processor).  card_route_judge accepts the route when the
+ * check ran to its end, the renderer's name is the virtual graphics device
+ * with a graphics chip behind it (gpu_reach.h), every picture was
+ * presented, and the fill test (gfx_fill.h: textured, blended layers timed
+ * by the clock, the way's fixed cost taken off) is not slower than the
+ * processor path's.  The rate card's pixel figures are logged beside it and
+ * not held against the route: they come from the device's own timer, which
+ * Mesa's drivers do not agree on (gfx_fill.h has the figures).  Anything
+ * else and the start goes on exactly as it would without this file.
+ *
+ * The verdict is kept for the running Linux (logs/card-route.txt: its key
+ * is the kernel's boot id, the game's version, the bridge program's file
+ * and the node), so the check, which costs a cold start of the renderer,
+ * is made once per start of Linux.  A start on the route marks the file
+ * "starting" and "up" once the renderer is up; a mark still "starting" at
+ * the next start means that start never came up, and the route is not used
+ * again in this Linux.
+ *
+ * Every decision is one line of the log, each starting "window: route:".
+ * This file is the pure part (the plan, the judgement, the lines, the
+ * kept verdict's text), tested over made-up facts (card_route_test); the
+ * processes are card_route_host.c's.
+ */
+#ifndef ICO_PLATFORM_CARD_ROUTE_H
+#define ICO_PLATFORM_CARD_ROUTE_H
+
+#include <stddef.h>
+
+/* the check child's mark: its value is the API ("opengl", "opengles") */
+#define CARD_ROUTE_CHECK_ENV "ICO_CARD_ROUTE_CHECK"
+/* A test fake, read by the tests and the replica's proof only
+   (docs/port/TESTING_PROGRAMS.md): "chip" judges a virtual device whose
+   host draws with the processor as if a graphics chip were behind it, and
+   does not hold the route to the processor path's speed.  Not a setting:
+   on a player's system such a host is declined. */
+#define CARD_ROUTE_FAKE_HOST_ENV "ICO_FAKE_CARD_ROUTE_HOST"
+/* the kept verdict's file in the logs folder, and the bridge's own lines */
+#define CARD_ROUTE_FILE "card-route.txt"
+#define CARD_ROUTE_BRIDGE_LOG "card-route-bridge.txt"
+/* the check child's limit before it names its first stage, seconds; each
+   stage then names its own (gfx_check.h: the renderer's, a cold compile of
+   every start-up shader through the virtual device, is the longest) */
+#define CARD_ROUTE_LIMIT_VIDEO_S 20
+
+/* gpu_access_linux.h's cases as this file needs them (no include: pure) */
+typedef enum CardRouteAccess {
+    CARD_ROUTE_ACCESS_NOT_CROS = 0,
+    CARD_ROUTE_ACCESS_NO_NODE,  /* ChromeOS gives Linux no graphics device */
+    CARD_ROUTE_ACCESS_OPENABLE, /* the render node opens: the usual way works */
+    CARD_ROUTE_ACCESS_CLOSED,   /* the render node is there and does not open */
+} CardRouteAccess;
+
+typedef struct CardRouteFacts {
+    CardRouteAccess access;
+    char card[64];        /* the first primary node that opened for reading and writing ("" none) */
+    char cardWhy[96];     /* why none did ("" one did) */
+    int program;          /* the bridge program is installed */
+    int sessionAnswers;   /* the session's Wayland socket answered */
+    char videoAsked[24];  /* SDL_VIDEODRIVER or SDL_VIDEO_DRIVER's driver ("" none) */
+    char chosen[12];      /* the Graphics API chosen ("" Automatic) */
+    int haveGl, haveGles; /* the build links the backend */
+} CardRouteFacts;
+
+/* The APIs to check, in order, into apis (at most two; each "opengl" or
+   "opengles"); the count.  0: the route is not tried, why says so ("" when
+   the system is not ChromeOS's Linux: nothing to say).  Automatic checks
+   OpenGL ES first and OpenGL only when that does not pass: ChromeOS draws
+   the virtual device's pictures with OpenGL ES on its side, so the guest's
+   OpenGL ES is the one its host carries whole, and a check costs a cold
+   start of the renderer. */
+int card_route_plan(const CardRouteFacts *f, const char *apis[2], char *why, size_t size);
+
+typedef enum CardRouteStep {
+    CARD_ROUTE_STEP_NONE = 0,
+    CARD_ROUTE_STEP_VIDEO,
+    CARD_ROUTE_STEP_WINDOW,
+    CARD_ROUTE_STEP_DEVICE,
+    CARD_ROUTE_STEP_PRESENTED,
+    CARD_ROUTE_STEP_RENDERER,
+    CARD_ROUTE_STEP_MEASURED,
+} CardRouteStep;
+
+/* one check child's result (card_route_host.c fills it from the child's lines) */
+typedef struct CardRouteCheck {
+    char api[12];
+    int ran;            /* the child was started */
+    CardRouteStep step; /* the last step it reached */
+    char renderer[160]; /* the device's name ("" not reached) */
+    int shown, of;      /* pictures presented and acknowledged, of those asked */
+    double pictureMs;   /* a picture presented, median */
+    int fillHave;       /* the fill test ran (gfx_fill.h) */
+    double fillMs;      /* its layers' time by the clock (0 is a time: too quick to tell) */
+    double texaNs;      /* the rate card's textured pixel by the device's timer (0: none) */
+    double shadeNs;     /* its shaded pixel, the same */
+    double rendererMs;  /* the renderer's start */
+    double secs;        /* the whole child */
+    char fail[320];     /* its own failure text, or how it ended ("" neither) */
+    char bridgeEnd[96]; /* how the bridge program ended after it ("" well, or none) */
+} CardRouteCheck;
+
+CardRouteStep card_route_step_of(const char *name);
+const char *card_route_step_name(CardRouteStep s);
+
+typedef enum CardRouteVerdict {
+    CARD_ROUTE_USE = 1,
+    CARD_ROUTE_NO_END,      /* the check did not run to its end */
+    CARD_ROUTE_NO_DEVICE,   /* its renderer is the processor's, or has no name */
+    CARD_ROUTE_NO_HOST,     /* the virtual device, its host drawing with the processor */
+    CARD_ROUTE_NO_PICTURES, /* not every picture was presented */
+    CARD_ROUTE_NO_FIGURE,   /* the fill test gave no time */
+    CARD_ROUTE_NO_SLOWER,   /* slower than the processor path */
+} CardRouteVerdict;
+
+/* The first part needs the route's check alone: CARD_ROUTE_USE means "so
+   far", and the caller then measures the processor path. */
+CardRouteVerdict card_route_judge_first(const CardRouteCheck *route, int fakeChip, char *why,
+                                        size_t size);
+/* The whole judgement; base NULL or without a figure: the name alone
+   decides, and why says that the processor path gave no time. */
+CardRouteVerdict card_route_judge(const CardRouteCheck *route, const CardRouteCheck *base,
+                                  int fakeChip, char *why, size_t size);
+
+/* The log's lines (without "window: route: "); each returns its length.
+   - not tried: "not tried: <why>"
+   - a check:   "check of OpenGL ES through the game's own window bridge on
+                 /dev/dri/card0: reached <step>; renderer ...; 5 of 5
+                 pictures presented, 16.7 ms a picture; the renderer's start
+                 the fill test 3.20 ms by the clock; 5 of 5 pictures
+                 presented, 16.7 ms a picture; the renderer's start 2.1 s;
+                 by the device's own timer a textured pixel 0.41 ns, a
+                 shaded pixel 0.12 ns; 12.3 s in all[; failed: ...][; its
+                 bridge program ended ...]"
+   - the processor path's the same with "on the usual path"
+   - the verdict: "OpenGL ES through ... is in use: ..." or "... is not
+     used: <why>; the start goes on as without it" */
+size_t card_route_line_not_tried(const char *why, char *out, size_t size);
+size_t card_route_line_check(const CardRouteCheck *c, const char *card, char *out, size_t size);
+size_t card_route_line_verdict(const char *api, const char *card, CardRouteVerdict v,
+                               const char *why, char *out, size_t size);
+/* "OpenGL ES through the game's own window bridge on /dev/dri/card0": the
+   route's name for the summary and performance lines */
+size_t card_route_name(const char *api, const char *card, char *out, size_t size);
+const char *card_route_api_pretty(const char *api);
+
+/* --- the kept verdict (logs/card-route.txt) ------------------------------- */
+
+typedef enum CardRouteMark {
+    CARD_ROUTE_MARK_CHECKED = 0, /* judged, no start on it yet */
+    CARD_ROUTE_MARK_STARTING,    /* a start on it is under way */
+    CARD_ROUTE_MARK_UP,          /* the last start on it came up */
+} CardRouteMark;
+
+typedef struct CardRouteKept {
+    char key[400];      /* boot id, version, program's file, node, the fake: one line */
+    int use;            /* 1: the route was accepted */
+    char api[24];       /* the API accepted, or those declined ("opengles,opengl") */
+    char renderer[160]; /* its renderer at the check */
+    char why[1000];     /* the verdict's words (two APIs declined: both reasons) */
+    CardRouteMark mark;
+    int starts; /* starts on it in a row that have not come up (the mark still
+                           "starting" at the next start); 0 once one is up */
+} CardRouteKept;
+
+/* how many starts on the route in a row may end before the renderer is up
+   (the player closing the window during the first start's shader compile is
+   one) before it is left alone for this Linux: the start guard's own count
+   for a Graphics API (start_guard.h) */
+#define CARD_ROUTE_STARTS_MAX 2
+
+/* the key's line from its parts (program: path, size, time of its file) */
+size_t card_route_key(const char *bootId, const char *version, const char *program,
+                      long long programSize, long long programTime, const char *card, int fakeChip,
+                      char *out, size_t size);
+size_t card_route_kept_format(const CardRouteKept *k, char *out, size_t size);
+/* 0, or -1 for a text that is not one */
+int card_route_kept_parse(const char *text, CardRouteKept *k);
+
+typedef enum CardRouteKeptUse {
+    CARD_ROUTE_KEPT_CHECK = 0, /* nothing kept for this Linux and API: check now */
+    CARD_ROUTE_KEPT_USE,       /* accepted before: start on it without a check */
+    CARD_ROUTE_KEPT_NOT,       /* declined before, or CARD_ROUTE_STARTS_MAX starts on it in a
+                                  row never came up */
+} CardRouteKeptUse;
+
+/* What a kept verdict (NULL: none) means for this start, whose key is key
+   and whose plan is apis (n of them): USE when it accepted one of them
+   (*api: which), NOT when it declined every one of them or its last start
+   on the route never came up, CHECK otherwise (another Linux start, another
+   version or bridge program, an API not yet checked).  why: the line's
+   words for USE and NOT. */
+CardRouteKeptUse card_route_kept_use(const CardRouteKept *k, const char *key,
+                                     const char *const *apis, int n, const char **api, char *why,
+                                     size_t size);
+
+#endif /* ICO_PLATFORM_CARD_ROUTE_H */

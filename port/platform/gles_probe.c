@@ -16,6 +16,7 @@
 
 #include "../rhi/gl/gl_es_needs.h"
 #include "gl_switch_rule.h"
+#include "gles_library.h"
 
 /* the probe itself: Linux and Android, in a build that has the OpenGL library
    (ICO_GLES_PROBE_OFF: a window build without it, CMakeLists.txt); elsewhere
@@ -247,10 +248,42 @@ static int ident_lib(struct dl_phdr_info *info, size_t size, void *user)
     return 0;
 }
 
+/* the OpenGL ES library's name: SDL's own, or on a Linux desktop the first
+   of gles_library.h's that loads */
+static const char *gles_lib_name(void)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    const char *lib = ico_gles_library_system();
+    return lib != NULL ? lib : GLES_LIB;
+#else
+    return GLES_LIB;
+#endif
+}
+
+/* an OpenGL ES entry point: the library's, else EGL's own answer for the
+   name (a library that holds none of them, such as EGL's) */
+static int gl_sym(Egl *e, void *lib, const char *name, void *fn, size_t size)
+{
+    if (sym(lib, name, fn, size)) {
+        return 1;
+    }
+    if (e->GetProcAddress != NULL) {
+        void *p = e->GetProcAddress(name);
+        if (p != NULL && size == sizeof p) {
+            memcpy(fn, &p, size);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int load(Egl *e, char *why, size_t n)
 {
     void *egl = dlopen(EGL_LIB, RTLD_NOW | RTLD_LOCAL);
-    void *gles = dlopen(GLES_LIB, RTLD_NOW | RTLD_LOCAL);
+    /* the library the window will name to SDL (gles_library.h): SDL's own
+       where it loads */
+    const char *glesName = gles_lib_name();
+    void *gles = glesName != NULL ? dlopen(glesName, RTLD_NOW | RTLD_LOCAL) : NULL;
     int ok;
 
     memset(e, 0, sizeof(*e));
@@ -272,10 +305,11 @@ static int load(Egl *e, char *why, size_t n)
          sym(egl, "eglDestroySurface", &e->DestroySurface, sizeof(e->DestroySurface)) &
          sym(egl, "eglReleaseThread", &e->ReleaseThread, sizeof(e->ReleaseThread)) &
          sym(egl, "eglGetError", &e->GetError, sizeof(e->GetError)) &
-         sym(egl, "eglGetProcAddress", &e->GetProcAddress, sizeof(e->GetProcAddress)) &
-         sym(gles, "glGetString", &e->GetString, sizeof(e->GetString)) &
-         sym(gles, "glGetStringi", &e->GetStringi, sizeof(e->GetStringi)) &
-         sym(gles, "glGetIntegerv", &e->GetIntegerv, sizeof(e->GetIntegerv));
+         sym(egl, "eglGetProcAddress", &e->GetProcAddress, sizeof(e->GetProcAddress));
+    /* after EGL's (gl_sym asks eglGetProcAddress for what the library lacks) */
+    ok = ok && gl_sym(e, gles, "glGetString", &e->GetString, sizeof(e->GetString));
+    ok = ok && gl_sym(e, gles, "glGetStringi", &e->GetStringi, sizeof(e->GetStringi));
+    ok = ok && gl_sym(e, gles, "glGetIntegerv", &e->GetIntegerv, sizeof(e->GetIntegerv));
     if (!ok) {
         snprintf(why, n, "an EGL or OpenGL ES 3 entry point is missing from %s or %s", EGL_LIB,
                  GLES_LIB);

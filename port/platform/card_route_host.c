@@ -1,0 +1,701 @@
+/*
+ * port/platform/card_route_host.c: see card_route_host.h.
+ */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include "card_route_host.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "card_route.h"
+
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(ICO_HEADLESS)
+
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "../diagnose/dg_child.h"
+#include "card_bridge.h"
+#include "config.h"
+#include "diag_host.h"
+#include "gfx_check.h"
+#include "gpu_access_linux.h"
+#include "gpu_reach.h"
+#include "host_config.h"
+#include "start_guard.h"
+#include "win_bridge.h"
+
+/* how long a bridge program is given to answer on its connection before a
+   client is given it (card_bridge_ready: one that cannot start ends
+   instead, which is seen at once) */
+#define CARD_ROUTE_BRIDGE_READY_MS 10000
+/* how long a bridge is given to end by itself once its client has left */
+#define CARD_ROUTE_BRIDGE_END_MS 2000
+
+static struct {
+    int use;      /* this start goes through the route */
+    int onRoute;  /* SDL's video is up on the route's connection */
+    int fake;     /* the test's fake host */
+    int markedUp; /* the kept mark is "up" */
+    char api[12]; /* the API accepted */
+    char now[12]; /* the API of the renderer up now ("" none through the node) */
+    int upSeen;   /* a renderer came up on the route's connection */
+    char card[64];
+    char prog[512];
+    char logs[ICO_PATH_MAX];
+    CardRouteKept kept;
+    CardBridge bridge;
+    int atexitSet;
+} s = {.bridge = {-1, -1}};
+
+static void say(const char *line)
+{
+    ico_diag_log("window: route: %s", line);
+}
+
+/* --- the kept verdict's file ---------------------------------------------- */
+
+static int kept_path(char *out, size_t size)
+{
+    if (s.logs[0] == '\0') {
+        return -1;
+    }
+    return snprintf(out, size, "%s/" CARD_ROUTE_FILE, s.logs) < (int)size ? 0 : -1;
+}
+
+static int kept_read(CardRouteKept *k)
+{
+    char path[ICO_PATH_MAX + 32], text[4096];
+    FILE *f;
+    size_t got;
+    if (kept_path(path, sizeof path) != 0 || (f = fopen(path, "rb")) == NULL) {
+        return -1;
+    }
+    got = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[got] = '\0';
+    return card_route_kept_parse(text, k);
+}
+
+static void kept_write(void)
+{
+    char path[ICO_PATH_MAX + 32], text[4096];
+    FILE *f;
+    if (kept_path(path, sizeof path) != 0 || (f = fopen(path, "wb")) == NULL) {
+        say("the verdict could not be kept (its file in the logs folder does not open): the "
+            "check is made again at the next start");
+        return;
+    }
+    const size_t n = card_route_kept_format(&s.kept, text, sizeof text);
+    if (fwrite(text, 1, n, f) != n) {
+        say("the verdict could not be kept (its file could not be written)");
+    }
+    fclose(f);
+}
+
+static void kept_not(const char *apis, const char *why)
+{
+    s.kept.use = 0;
+    s.kept.mark = CARD_ROUTE_MARK_CHECKED;
+    snprintf(s.kept.api, sizeof s.kept.api, "%s", apis);
+    snprintf(s.kept.why, sizeof s.kept.why, "%.*s", (int)sizeof s.kept.why - 1, why);
+    kept_write();
+}
+
+/* --- the facts ------------------------------------------------------------- */
+
+static void find_card(char *card, size_t size, char *why, size_t whySize)
+{
+    card[0] = '\0';
+    why[0] = '\0';
+    for (int i = 0; i < 16; i++) {
+        char path[64];
+        struct stat st;
+        snprintf(path, sizeof path, "/dev/dri/card%d", i);
+        if (stat(path, &st) != 0 || !S_ISCHR(st.st_mode)) {
+            continue;
+        }
+        const int fd = open(path, O_RDWR | O_CLOEXEC);
+        if (fd >= 0) {
+            close(fd);
+            snprintf(card, size, "%s", path);
+            return;
+        }
+        if (why[0] == '\0') {
+            snprintf(why, whySize, "%s: %s", path, strerror(errno));
+        }
+    }
+    if (why[0] == '\0') {
+        snprintf(why, whySize, "/dev/dri holds no card node");
+    }
+}
+
+static const char *api_name(const char *chosen)
+{
+    if (chosen == NULL || chosen[0] == '\0') {
+        return "";
+    }
+    if (strcmp(chosen, "gl") == 0) {
+        return "opengl";
+    }
+    if (strcmp(chosen, "gles") == 0) {
+        return "opengles";
+    }
+    if (strcmp(chosen, "vk") == 0) {
+        return "vulkan";
+    }
+    return chosen;
+}
+
+static void boot_id(char *out, size_t size)
+{
+    FILE *f = fopen("/proc/sys/kernel/random/boot_id", "rb");
+    out[0] = '\0';
+    if (f != NULL) {
+        if (fgets(out, (int)size, f) == NULL) {
+            out[0] = '\0';
+        }
+        fclose(f);
+        out[strcspn(out, "\r\n")] = '\0';
+    }
+}
+
+/* --- one check child -------------------------------------------------------- */
+
+static double kv_num(const DgChildResult *r, const char *key)
+{
+    const char *v = dg_child_get(r, key);
+    return v != NULL ? strtod(v, NULL) : 0.0;
+}
+
+/* the bridge program's own lines (its file in the logs folder) into the log */
+static void bridge_lines(const char *path)
+{
+    FILE *f = s.logs[0] != '\0' ? fopen(path, "rb") : NULL;
+    char line[400];
+    int lines = 0;
+    while (f != NULL && lines < 24 && fgets(line, sizeof line, f) != NULL) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] != '\0' && strstr(line, "ScopeTimer") == NULL) {
+            ico_diag_log("window: route: the bridge program's line: %s", line);
+            lines++;
+        }
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+}
+
+/* the check of api: through a bridge of its own on card, or (card NULL) on
+   the usual path */
+static void run_check(const char *api, const char *card, CardRouteCheck *c)
+{
+    static char self[ICO_PATH_MAX];
+    char e1[64], e2[48], bridgeLog[ICO_PATH_MAX + 40], why[300] = "";
+    char *argv[2] = {self, NULL};
+    char *envSet[4];
+    char *envDrop[] = {
+        (char *)"WAYLAND_SOCKET",      (char *)"SDL_VIDEODRIVER",    (char *)"SDL_VIDEO_DRIVER",
+        (char *)"ICO_RD_RATECARD",     (char *)"ICO_RATECARD_FILE",  (char *)"ICO_RATECARD_VERSION",
+        (char *)"ICO_RATECARD_SKIP",   (char *)"ICO_CHECKS_FILE",    (char *)"ICO_RHI_BACKEND",
+        (char *)START_GUARD_PROBE_ENV, (char *)CARD_ROUTE_CHECK_ENV, NULL};
+    CardBridge b = {-1, -1};
+    DgChildSpec spec;
+    DgChildResult res;
+    int n = 0;
+
+    memset(c, 0, sizeof *c);
+    snprintf(c->api, sizeof c->api, "%s", api);
+    c->of = ICO_GFX_CHECK_PICTURES;
+    {
+        const ssize_t len = readlink("/proc/self/exe", self, sizeof self - 1);
+        if (len <= 0) {
+            snprintf(c->fail, sizeof c->fail, "this program's own file is not known (%s)",
+                     strerror(errno));
+            return;
+        }
+        self[len] = '\0';
+    }
+    snprintf(e1, sizeof e1, CARD_ROUTE_CHECK_ENV "=%s", api);
+    envSet[n++] = e1;
+    if (card != NULL) {
+        snprintf(bridgeLog, sizeof bridgeLog, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
+        if (card_bridge_start(s.prog, card, s.logs[0] != '\0' ? bridgeLog : NULL, &b, why,
+                              sizeof why) != 0) {
+            snprintf(c->fail, sizeof c->fail, "its bridge program did not start: %s", why);
+            return;
+        }
+        if (!card_bridge_ready(&b, CARD_ROUTE_BRIDGE_READY_MS, why, sizeof why)) {
+            char how[96];
+            card_bridge_stop(&b, 0, how, sizeof how);
+            snprintf(c->fail, sizeof c->fail,
+                     "its bridge program (%.160s --client-fd=<n> --force-drm-device=%s "
+                     "--enable-linux-dmabuf --stable-scaling) did not serve its connection: it "
+                     "ended %s",
+                     s.prog, card, why);
+            if (strncmp(why, "it ", 3) == 0) { /* not an end: "it gave no answer ..." */
+                snprintf(c->fail, sizeof c->fail,
+                         "its bridge program did not serve its connection: %s", why);
+            }
+            bridge_lines(bridgeLog);
+            return;
+        }
+        (void)card_bridge_client_inherit(&b, 1);
+        snprintf(e2, sizeof e2, "WAYLAND_SOCKET=%d", b.clientFd);
+        envSet[n++] = e2;
+    }
+    envSet[n] = NULL;
+    memset(&spec, 0, sizeof spec);
+    spec.argv = argv;
+    spec.envSet = envSet;
+    spec.envDrop = envDrop;
+    spec.firstLimitS = CARD_ROUTE_LIMIT_VIDEO_S;
+    spec.keepBytes = 64u * 1024u;
+    const int ran = dg_child_run(&spec, &res);
+    if (card != NULL) {
+        /* the client's end here goes, then the bridge by itself */
+        card_bridge_stop(&b, CARD_ROUTE_BRIDGE_END_MS, c->bridgeEnd, sizeof c->bridgeEnd);
+    }
+    if (ran != 0) {
+        snprintf(c->fail, sizeof c->fail, "the check's process did not start: %s", res.notRun);
+        dg_child_free(&res);
+        return;
+    }
+    c->ran = 1;
+    c->secs = res.secs;
+    c->step = card_route_step_of(dg_child_get(&res, "step"));
+    {
+        const char *dev = dg_child_get(&res, "device"), *fail = dg_child_get(&res, "fail");
+        const char *shown = dg_child_get(&res, "present_shown");
+        snprintf(c->renderer, sizeof c->renderer, "%s", dev != NULL ? dev : "");
+        if (shown == NULL || sscanf(shown, "%d of %d", &c->shown, &c->of) != 2) {
+            c->shown = 0;
+            c->of = ICO_GFX_CHECK_PICTURES;
+        }
+        c->pictureMs = kv_num(&res, "present_bare_ms");
+        c->rendererMs = kv_num(&res, "renderer_ms");
+        c->fillHave = dg_child_get(&res, "fill_ms") != NULL;
+        c->fillMs = kv_num(&res, "fill_ms");
+        if (!c->fillHave && dg_child_get(&res, "fill_fail") != NULL) {
+            ico_diag_log("window: route: check of %s: %s", card_route_api_pretty(api),
+                         dg_child_get(&res, "fill_fail"));
+        }
+        c->texaNs = kv_num(&res, "rc_texa");
+        c->shadeNs = kv_num(&res, "rc_shade");
+        if (fail != NULL) {
+            snprintf(c->fail, sizeof c->fail, "%s", fail);
+        } else if (!(res.end == DG_END_EXIT && res.status == 0)) {
+            (void)dg_child_end_words(&res, c->fail, sizeof c->fail);
+        }
+    }
+    /* a check that did not run to its end: its own last lines into the log,
+       and the bridge program's */
+    if (c->step < CARD_ROUTE_STEP_MEASURED && res.text != NULL) {
+        const char *p = res.text;
+        const size_t len = strlen(p);
+        if (len > 2400) {
+            p += len - 2400;
+            p += strcspn(p, "\n");
+        }
+        while (*p != '\0') {
+            const size_t l = strcspn(p, "\n");
+            if (l > 0) {
+                ico_diag_log("window: route: check of %s: its line: %.*s",
+                             card_route_api_pretty(api), (int)(l > 400 ? 400 : l), p);
+            }
+            p += l;
+            if (*p == '\n') {
+                p++;
+            }
+        }
+        if (card != NULL) {
+            bridge_lines(bridgeLog);
+        }
+    }
+    dg_child_free(&res);
+}
+
+/* --- the start's calls ------------------------------------------------------ */
+
+static void route_stop(void)
+{
+    char how[96];
+    const long pid = s.bridge.pid;
+    if (pid <= 0 && s.bridge.clientFd < 0) {
+        return;
+    }
+    /* with its client (SDL's connection) gone it ends by itself; else at
+       this process's signal.  Collected either way */
+    card_bridge_stop(&s.bridge, s.onRoute ? 500 : 0, how, sizeof how);
+    if (pid > 0) {
+        ico_diag_log("window: route: the bridge program of the game's connection (process %ld) "
+                     "ended %s%s",
+                     pid, how[0] != '\0' ? how : "by itself with status 0",
+                     strcmp(how, "by SIGSEGV") == 0
+                         ? " after the game's connection closed (its own fault at SDL's last "
+                           "request, wl_output.release, which it has no handler for; nothing "
+                           "of the game is lost by it)"
+                         : "");
+    }
+}
+
+/* the route is given up for this start and kept so for this Linux */
+static void route_drop(const char *why)
+{
+    char line[900];
+    (void)card_route_line_verdict(s.api, s.card, CARD_ROUTE_NO_END, why, line, sizeof line);
+    say(line);
+    route_stop();
+    kept_not(s.api, why);
+    s.use = 0;
+}
+
+/* the bridge program of the game's own connection, started and asked for
+   its answer: 1 running; 0 with the route dropped */
+static int bridge_up(void)
+{
+    char bridgeLog[ICO_PATH_MAX + 40], why[300], w[400];
+    snprintf(bridgeLog, sizeof bridgeLog, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
+    if (card_bridge_start(s.prog, s.card, s.logs[0] != '\0' ? bridgeLog : NULL, &s.bridge, why,
+                          sizeof why) != 0 ||
+        !card_bridge_ready(&s.bridge, CARD_ROUTE_BRIDGE_READY_MS, why, sizeof why)) {
+        snprintf(w, sizeof w,
+                 "the bridge program for the game's own connection did not start "
+                 "or did not serve it (%s)",
+                 why);
+        bridge_lines(bridgeLog);
+        route_drop(w);
+        return 0;
+    }
+    if (!s.atexitSet) {
+        s.atexitSet = 1;
+        (void)atexit(route_stop);
+    }
+    ico_diag_log("window: route: the bridge program for the game's own Wayland connection is "
+                 "running and answers (%s, process %ld, --force-drm-device=%s)",
+                 s.prog, s.bridge.pid, s.card);
+    return 1;
+}
+
+const char *card_route_begin(const char *backend, bool (*have)(const char *name))
+{
+    const IcoGpuAccessFacts *gf = ico_gpu_access_current();
+    const char *sdlOld = getenv("SDL_VIDEODRIVER"), *sdlNew = getenv("SDL_VIDEO_DRIVER");
+    const char *fake = getenv(CARD_ROUTE_FAKE_HOST_ENV);
+    const char *apis[2], *api = NULL;
+    char why[1100], line[1600], key[400], boot[80], declined[1000] = "", list[24] = "";
+    CardRouteFacts f;
+    CardRouteKept kept;
+    struct stat st;
+    int n, haveKept;
+
+    if (gf == NULL || !gf->cros) {
+        return backend;
+    }
+    memset(&f, 0, sizeof f);
+    f.access = !gf->nodeExists || !gf->nodeChar ? CARD_ROUTE_ACCESS_NO_NODE
+               : gf->opened                     ? CARD_ROUTE_ACCESS_OPENABLE
+                                                : CARD_ROUTE_ACCESS_CLOSED;
+    if (f.access == CARD_ROUTE_ACCESS_CLOSED) {
+        find_card(f.card, sizeof f.card, f.cardWhy, sizeof f.cardWhy);
+    }
+    f.program = win_bridge_program_find(NULL, s.prog, sizeof s.prog);
+    snprintf(f.videoAsked, sizeof f.videoAsked, "%s",
+             sdlNew != NULL && sdlNew[0] != '\0'   ? sdlNew
+             : sdlOld != NULL && sdlOld[0] != '\0' ? sdlOld
+                                                   : "");
+    snprintf(f.chosen, sizeof f.chosen, "%s",
+             api_name(ico_config_get_string("video.backend", NULL)));
+    f.haveGl = have("opengl") ? 1 : 0;
+    f.haveGles = have("opengles") ? 1 : 0;
+    f.sessionAnswers = 1; /* asked below, once everything else allows the route */
+    n = card_route_plan(&f, apis, why, sizeof why);
+    if (n > 0) {
+        const char *wl = getenv("WAYLAND_DISPLAY"), *rt = getenv("XDG_RUNTIME_DIR");
+        char ws[600];
+        f.sessionAnswers =
+            start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
+                                       sizeof ws) == 0 &&
+            win_bridge_probe_wayland(ws, WIN_BRIDGE_PROBE_MS, NULL) == WB_SOCK_ANSWERS;
+        n = card_route_plan(&f, apis, why, sizeof why);
+    }
+    if (n == 0) {
+        if (why[0] != '\0') {
+            (void)card_route_line_not_tried(why, line, sizeof line);
+            say(line);
+        }
+        return backend;
+    }
+    s.fake = fake != NULL && strcmp(fake, "chip") == 0;
+    snprintf(s.card, sizeof s.card, "%s", f.card);
+    if (ico_host_logs_dir(s.logs, sizeof s.logs) != 0) {
+        s.logs[0] = '\0';
+    }
+    boot_id(boot, sizeof boot);
+    if (stat(s.prog, &st) != 0) {
+        memset(&st, 0, sizeof st);
+    }
+    (void)card_route_key(boot, ico_diag_version(), s.prog, (long long)st.st_size,
+                         (long long)st.st_mtime, s.card, s.fake, key, sizeof key);
+    haveKept = kept_read(&kept) == 0;
+    for (int i = 0; i < n; i++) {
+        snprintf(list + strlen(list), sizeof list - strlen(list), "%s%s", i ? "," : "", apis[i]);
+    }
+    switch (card_route_kept_use(haveKept ? &kept : NULL, key, apis, n, &api, why, sizeof why)) {
+    case CARD_ROUTE_KEPT_NOT:
+        (void)card_route_line_not_tried(why, line, sizeof line);
+        say(line);
+        if (kept.use) { /* its last starts never came up: declined from now on */
+            s.kept = kept;
+            kept_not(list, why);
+        }
+        return backend;
+    case CARD_ROUTE_KEPT_USE:
+        s.kept = kept;
+        s.use = 1;
+        snprintf(s.api, sizeof s.api, "%s", api);
+        (void)card_route_line_verdict(api, s.card, CARD_ROUTE_USE, why, line, sizeof line);
+        say(line);
+        break;
+    default: {
+        ico_diag_step("window: start: checking the way to the graphics chip through %s (%d "
+                      "graphics API(s), each in a process of its own)",
+                      s.card, n);
+        ico_diag_watchdog_pause(1);
+        memset(&s.kept, 0, sizeof s.kept);
+        snprintf(s.kept.key, sizeof s.kept.key, "%s", key);
+        for (int i = 0; i < n && !s.use; i++) {
+            static CardRouteCheck route, base;
+            CardRouteVerdict v;
+            run_check(apis[i], s.card, &route);
+            (void)card_route_line_check(&route, s.card, line, sizeof line);
+            say(line);
+            v = card_route_judge_first(&route, s.fake, why, sizeof why);
+            if (v == CARD_ROUTE_USE) {
+                run_check(apis[i], NULL, &base);
+                (void)card_route_line_check(&base, NULL, line, sizeof line);
+                say(line);
+                v = card_route_judge(&route, &base, s.fake, why, sizeof why);
+            }
+            (void)card_route_line_verdict(apis[i], s.card, v, why, line, sizeof line);
+            say(line);
+            if (v == CARD_ROUTE_USE) {
+                s.use = 1;
+                snprintf(s.api, sizeof s.api, "%s", apis[i]);
+                s.kept.use = 1;
+                snprintf(s.kept.api, sizeof s.kept.api, "%s", apis[i]);
+                snprintf(s.kept.renderer, sizeof s.kept.renderer, "%s", route.renderer);
+                snprintf(s.kept.why, sizeof s.kept.why, "%.*s", (int)sizeof s.kept.why - 1, why);
+            } else {
+                const size_t at = strlen(declined);
+                snprintf(declined + at, sizeof declined - at, "%s%s: %.*s", at > 0 ? "; " : "",
+                         card_route_api_pretty(apis[i]),
+                         (int)(sizeof declined - at > 40 ? sizeof declined - at - 40 : 0), why);
+                if (!route.ran && i + 1 < n) {
+                    /* the bridge program itself did not serve: the other
+                       API would meet the same program */
+                    ico_diag_log("window: route: %s is not checked: the same bridge program "
+                                 "would be asked",
+                                 card_route_api_pretty(apis[i + 1]));
+                    break;
+                }
+            }
+        }
+        ico_diag_watchdog_pause(0);
+        if (!s.use) {
+            kept_not(list, declined);
+            return backend;
+        }
+        break;
+    }
+    }
+    /* the bridge of the game's own connection before the start's API is
+       settled: one that does not come up leaves the start exactly as it is
+       without the route */
+    if (!bridge_up()) {
+        return backend;
+    }
+    s.kept.starts = s.kept.mark == CARD_ROUTE_MARK_STARTING ? s.kept.starts + 1 : 1;
+    s.kept.mark = CARD_ROUTE_MARK_STARTING;
+    kept_write();
+    if (f.chosen[0] == '\0' && strcmp(backend, s.api) != 0) {
+        ico_diag_log("window: route: Graphics API Automatic starts on %s, the API the route "
+                     "was accepted with (not on %s first)",
+                     card_route_api_pretty(s.api), card_route_api_pretty(api_name(backend)));
+        return s.api;
+    }
+    return backend;
+}
+
+int card_route_before_video(void)
+{
+    char how[120], fd[24];
+    if (!s.use) {
+        return 0;
+    }
+    if (s.onRoute) {
+        /* a second video start in one run: the first one's bridge (its
+           client, SDL's earlier connection, has left) is collected and a
+           new one started */
+        route_stop();
+        s.onRoute = 0;
+        if (!bridge_up()) {
+            return 0;
+        }
+    } else if (!card_bridge_alive(&s.bridge, how, sizeof how)) {
+        /* it answered when the start chose its API and has ended since */
+        char w[300];
+        snprintf(w, sizeof w,
+                 "the bridge program for the game's own connection ended before "
+                 "SDL's video start (%s)",
+                 how);
+        route_drop(w);
+        return 0;
+    }
+    snprintf(fd, sizeof fd, "%d", s.bridge.clientFd);
+    (void)setenv("WAYLAND_SOCKET", fd, 1);
+    if (getenv("WAYLAND_DISPLAY") == NULL) {
+        /* SDL's Wayland driver starts only with a display named or a
+           Wayland session; the connection is the socket's either way */
+        (void)setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+    }
+    ico_diag_log("window: route: SDL's video starts on Wayland through the game's own bridge "
+                 "program (process %ld)",
+                 s.bridge.pid);
+    return 1;
+}
+
+void card_route_after_video(const char *driver)
+{
+    const int taken = getenv("WAYLAND_SOCKET") == NULL;
+    if (!s.use) {
+        return;
+    }
+    if (driver != NULL && strcmp(driver, "wayland") == 0 && taken) {
+        s.onRoute = 1;
+        s.bridge.clientFd = -1; /* SDL's now */
+        return;
+    }
+    {
+        char w[300];
+        snprintf(w, sizeof w, "SDL's video did not come up on Wayland through the bridge (%s%s)",
+                 driver != NULL ? "it came up on " : "no video driver started",
+                 driver != NULL ? driver : "");
+        if (taken) {
+            s.bridge.clientFd = -1; /* SDL took and closed it */
+        } else {
+            (void)unsetenv("WAYLAND_SOCKET");
+        }
+        route_drop(w);
+    }
+}
+
+void card_route_renderer_up(const char *backend, const char *renderer)
+{
+    char name[200], how[96];
+    if (!s.onRoute) {
+        return;
+    }
+    const char *b = api_name(backend);
+    const int reach = ico_gpu_reach_of(renderer);
+    const int alive = card_bridge_alive(&s.bridge, how, sizeof how);
+    (void)card_route_name(b, s.card, name, sizeof name);
+    snprintf(s.now, sizeof s.now, "%s", b);
+    s.upSeen = 1;
+    if (strcmp(b, "opengl") != 0 && strcmp(b, "opengles") != 0) {
+        s.now[0] = '\0';
+        ico_diag_log("window: route: the renderer up is %s (%s), which does not go through "
+                     "the primary node; the game's window stays on the route's connection",
+                     card_route_api_pretty(b), renderer != NULL ? renderer : "no name");
+        return;
+    }
+    ico_diag_log("window: route: in use: %s; the renderer up is %s: %s%s%s%s%s", name,
+                 renderer != NULL && renderer[0] != '\0' ? renderer : "not named",
+                 reach == ICO_GPU_REACH_CHIP        ? "the graphics chip"
+                 : reach == ICO_GPU_REACH_HOST_SOFT ? "the virtual graphics device, ChromeOS's "
+                                                      "side drawing with the processor"
+                 : reach == ICO_GPU_REACH_PROCESSOR ? "the processor (Mesa did not take the node)"
+                                                    : "not known",
+                 s.kept.renderer[0] != '\0' ? "; at the check it was " : "", s.kept.renderer,
+                 alive ? "" : "; the bridge program has ended ", alive ? "" : how);
+    if (!ico_gpu_reach_reached(reach)) {
+        kept_not(s.api, "a start on it drew with the processor: Mesa did not take the node");
+        s.markedUp = 1;
+    } else if (!s.markedUp) {
+        s.markedUp = 1;
+        s.kept.mark = CARD_ROUTE_MARK_UP;
+        s.kept.starts = 0;
+        kept_write();
+    }
+}
+
+const char *card_route_words(char *buf, size_t n)
+{
+    if (n == 0) {
+        return buf;
+    }
+    buf[0] = '\0';
+    if (s.onRoute && (!s.upSeen || s.now[0] != '\0')) {
+        const size_t at = (size_t)snprintf(buf, n, ", route: ");
+        if (at < n) {
+            (void)card_route_name(s.upSeen ? s.now : s.api, s.card, buf + at, n - at);
+        }
+    }
+    return buf;
+}
+
+int card_route_check_child_main(void)
+{
+    const char *api = getenv(CARD_ROUTE_CHECK_ENV);
+    if (api == NULL || (strcmp(api, "opengl") != 0 && strcmp(api, "opengles") != 0)) {
+        printf("@@ fail the check's graphics API is not named\n");
+        return 2;
+    }
+    /* the window's title is the game's: the check's two windows are what
+       the player sees of it */
+    return ico_gfx_check("wayland", api, "ICO");
+}
+
+#else /* every other build */
+
+const char *card_route_begin(const char *backend, bool (*have)(const char *name))
+{
+    (void)have;
+    return backend;
+}
+
+int card_route_before_video(void)
+{
+    return 0;
+}
+
+void card_route_after_video(const char *driver)
+{
+    (void)driver;
+}
+
+void card_route_renderer_up(const char *backend, const char *renderer)
+{
+    (void)backend;
+    (void)renderer;
+}
+
+const char *card_route_words(char *buf, size_t n)
+{
+    if (n > 0) {
+        buf[0] = '\0';
+    }
+    return buf;
+}
+
+int card_route_check_child_main(void)
+{
+    return 2;
+}
+
+#endif

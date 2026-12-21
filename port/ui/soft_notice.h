@@ -15,12 +15,16 @@
  *                      does not apply the setting and Linux apps may show
  *                      no window after it, see below); the Chromebook
  *                      turned off and on again, then the game started
- *                      again (the same closing words as the two below);
- *   UI_SOFT_NO_GROUP   the device's group: one Terminal line, sudo usermod
- *                      -aG <group> $USER, then the Chromebook off and on
  *                      again;
- *   UI_SOFT_NOT_LIVE   the group added, Linux not started again: the
- *                      Chromebook off and on again alone;
+ *   UI_SOFT_NO_GROUP   ChromeOS's Linux has the graphics device and none
+ *                      of the game's ways to it worked (the render node is
+ *                      another group's and the game's own way through the
+ *                      primary node, port/platform/card_route.h, was
+ *                      declined or could not be tried): the game will be
+ *                      very slow, no setting of the player's fixes it,
+ *                      send ico-pc.log to the issues address.  A request
+ *                      for a report, not a cure: the game never asks for
+ *                      an administrator's command;
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
@@ -56,7 +60,6 @@ typedef enum UiSoftCase {
     UI_SOFT_GENERIC = 0,
     UI_SOFT_NO_NODE,
     UI_SOFT_NO_GROUP,
-    UI_SOFT_NOT_LIVE,
     UI_SOFT_UNKNOWN,
     UI_SOFT_CASES
 } UiSoftCase;
@@ -68,9 +71,7 @@ typedef enum UiSoftCase {
 
 /* the notice's title */
 const char *ui_soft_notice_title(void);
-/* its body for case c into buf (n bytes): group is the device's group for
-   UI_SOFT_NO_GROUP's Terminal line (NULL or "": "render"); buf is
-   returned */
-const char *ui_soft_notice_body(UiSoftCase c, const char *group, char *buf, size_t n);
+/* its body for case c into buf (n bytes); buf is returned */
+const char *ui_soft_notice_body(UiSoftCase c, char *buf, size_t n);
 
 #endif /* PORT_UI_SOFT_NOTICE_H */

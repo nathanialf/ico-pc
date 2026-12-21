@@ -6,8 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "card_route_host.h"
 #include "gpu_access_linux.h"
 #include "popup.h"
+#include "rhi.h"
 #include "rhi_start_note.h"
 #include "soft_notice.h"
 
@@ -20,12 +22,13 @@ int window_soft_case(const struct IcoGpuAccessFacts *facts)
     case ICO_GPU_ACCESS_NO_NODE:
         return UI_SOFT_NO_NODE;
     case ICO_GPU_ACCESS_NO_GROUP:
-        return UI_SOFT_NO_GROUP;
+    /* the group in the group file and not yet this process's: the same
+       words, the game's own way (card_route.h) having been tried as well */
     case ICO_GPU_ACCESS_NOT_LIVE:
-        return UI_SOFT_NOT_LIVE;
+        return UI_SOFT_NO_GROUP;
     case ICO_GPU_ACCESS_DENIED:
     case ICO_GPU_ACCESS_OPENABLE:
-    case ICO_GPU_ACCESS_GROUPS_UNREAD: /* no usermod line on a guess */
+    case ICO_GPU_ACCESS_GROUPS_UNREAD: /* no cause named on a guess */
         return UI_SOFT_UNKNOWN;
     default:
         return UI_SOFT_GENERIC;
@@ -39,11 +42,8 @@ static const char *caseWords(int c)
         return "ChromeOS gives Linux no graphics device (the flag, then the Chromebook off and "
                "on)";
     case UI_SOFT_NO_GROUP:
-        return "the graphics device's group is not the user's (the usermod line, then the "
-               "Chromebook off and on)";
-    case UI_SOFT_NOT_LIVE:
-        return "the group was added and Linux not started again since (the Chromebook off and "
-               "on)";
+        return "the graphics device is there, its render node is another group's and the "
+               "game's own way to it was not in use (no step for the player: send the log)";
     case UI_SOFT_UNKNOWN:
         return "the graphics device is there and still the processor draws (cause not known: "
                "send the log)";
@@ -53,11 +53,11 @@ static const char *caseWords(int c)
 }
 
 /* the notice for the cause found on this system, held */
-static int noticePush(const IcoGpuAccessFacts *f, int c)
+static int noticePush(int c)
 {
     char body[400];
 
-    ui_soft_notice_body((UiSoftCase)c, f != NULL ? f->nodeGroup : NULL, body, sizeof body);
+    ui_soft_notice_body((UiSoftCase)c, body, sizeof body);
     return ui_popup_push_held(ui_soft_notice_title(), body, UI_SOFT_NOTICE_SECONDS);
 }
 
@@ -73,7 +73,7 @@ void window_soft_again(void)
                 caseWords(c));
         return;
     }
-    const int rc = noticePush(f, c);
+    const int rc = noticePush(c);
     fprintf(stderr, "window: the processor's notice asked for again from Options: %s (%s)\n",
             rc == 0 ? "shown" : "not shown, the popups' queue is full", caseWords(c));
 }
@@ -82,6 +82,8 @@ void window_soft_start(const char *backend)
 {
     static int s_shown;
 
+    /* ChromeOS's Linux: the route's line with the renderer that came up */
+    card_route_renderer_up(backend, rhi_adapter_name());
     if (!rhi_soft_device()) {
         return;
     }
@@ -96,7 +98,7 @@ void window_soft_start(const char *backend)
         return;
     }
     s_shown = 1;
-    (void)noticePush(f, c);
+    (void)noticePush(c);
 }
 
 const char *window_soft_summary(char *buf, size_t n)
@@ -114,7 +116,10 @@ const char *window_soft_summary(char *buf, size_t n)
 #else
     (void)f;
 #endif
-    snprintf(buf, n, "%s%s%s", rhi_soft_device() ? ", drawn by the processor" : "",
-             access[0] != '\0' ? ", graphics device access: " : "", access);
+    char route[224];
+
+    snprintf(buf, n, "%s%s%s%s", rhi_soft_device() ? ", drawn by the processor" : "",
+             access[0] != '\0' ? ", graphics device access: " : "", access,
+             card_route_words(route, sizeof route));
     return buf;
 }

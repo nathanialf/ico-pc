@@ -1996,7 +1996,13 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   the ES profile, 3.2, double-buffered, no depth, stencil or sRGB (the backend asks again for 3.2,
   then 3.1), and on Linux SDL's `SDL_OPENGL_ES_DRIVER` hint to `1`, so the X11 driver makes the
   context through EGL with the system's OpenGL ES library; a desktop OpenGL window resets the
-  hint. `window: OpenGL ES window: the ES profile 3.2 asked of SDL's <driver> driver (...)`. Once
+  hint. SDL takes OpenGL ES's entry points from `libGLESv2.so.2` alone unless told another
+  library; where that one does not load (a Mesa with glvnd and no OpenGL ES package, as ChromeOS's
+  Linux can be) the game names the first that does of `libGLESv2.so`, `libOpenGL.so.0`,
+  `libGL.so.1`, `libEGL.so.1` with `SDL_HINT_OPENGL_LIBRARY` (`gles_library.h`,
+  `ico_gles_library_pick`; SDL asks `eglGetProcAddress` first, so the library need only load) and
+  logs `window: OpenGL ES window: its library: ...`; the off-screen probe below does the same
+  (`gles_probe.c`, its entry points from the library or `eglGetProcAddress`). `window: OpenGL ES window: the ES profile 3.2 asked of SDL's <driver> driver (...)`. Once
   the renderer is up, `window_gles_up` logs `window: OpenGL ES up on SDL's <driver> driver: the
   context through EGL (EGL display <p>, window surface <p>); swap interval <n>`. Then the EGL
   config's swap interval range, read with `eglGetConfigAttrib` from SDL's EGL loader
@@ -2172,12 +2178,11 @@ ChromeOS's Linux), `no-node` (no render node: the VM was not given the GPU), `op
 opens), `not-live` (the group database lists the user in the node's group but this process does
 not hold it: added, Linux not started again), `no-group` (neither), `denied` (the group held,
 the open still refused), and `ICO_GPU_ACCESS_GROUPS_UNREAD` when the process's groups could not
-be read (the notice then says the cause is not known, never the usermod line). The game runs
-neither `sudo` nor `usermod` (no code path starts either): the notice's line is one the player
-types, and it uses `sudo` because it changes the user's groups. ChromeOS's container asks no
-password for it: its `cros-sudo-config` package installs the sudoers rule
-`%sudo ALL=(ALL:ALL) NOPASSWD: ALL`
-([`10-cros-nopasswd`](https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-sudo-config/10-cros-nopasswd)). The groups are
+be read (the notice then says the cause is not known). The game runs
+neither `sudo` nor `usermod` (no code path starts either) and no notice asks the player to (the
+game asks for no administrator's command); for `no-group` the game reaches the device by a way of
+its own instead ([below](#the-games-own-way-to-the-graphics-chip-on-chromeoss-linux)).
+The groups are
 read with a buffer of the count `getgroups` reports (a user with more than 64 made the fixed one
 fail and read as `no-group`); the facts keep the first 64 for the line. `window_host.c` calls `ico_gpu_access_start` before the start's
 `rhi_create_backend`, which logs one line:
@@ -2189,8 +2194,9 @@ ico_pc: graphics device access: ChromeOS's Linux environment, the newer kind wit
 The case picks the start's notice text when the device draws with the processor
 ([BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)), and
 `ico_gpu_access_summary` the summary line's clause (`graphics device access: ChromeOS Linux
-(newer kind), renderD128 not openable, group render not held`). The notice's Terminal line names
-the node's group as read (letters, digits, `_`, `.` and `-` only, else `render`). The test:
+(newer kind), renderD128 not openable, group render not held`), which the route's clause follows
+when the route is in use (`, route: OpenGL ES through the game's own window bridge on
+/dev/dri/card0`, `card_route_words`). `no-group` and `not-live` show the same notice. The test:
 `gpu_access_linux` ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
 A second line at the same start names the Mesa and Vulkan loader settings in the environment that
@@ -2205,9 +2211,12 @@ raises its rights or changes the system, and never asks to. Of the two ChromeOS 
 is Chrome's `#crostini-gpu-support` feature (off by default in Chromium's
 `ash/constants/ash_features.cc`, outside the virtual machine), and `no-group` comes from Chrome
 making the Linux user with a fixed group list without `render` (Chromium
-`chrome/browser/ash/crostini/crostini_manager.cc`, `SetUpBaguetteUser`); the notice gives the
-player the step for each (the Chrome setting; the one Terminal line; after either, the Chromebook
-turned off and on again), and the player does it. The notices do not send the player to the flags
+`chrome/browser/ash/crostini/crostini_manager.cc`, `SetUpBaguetteUser`); for the first the notice
+gives the player the steps (the Chrome setting, then the Chromebook turned off and on again), for
+the second there is no step: the game takes its own way to the device, and when that is not in
+use the notice says that Linux has the graphics chip, that the game could not use it, that no
+setting of the player's fixes it, and asks for `ico-pc.log` at the issues address (a request for
+a report, not a cure). The notices do not send the player to the flags
 page's Restart button or to ChromeOS's menus for Linux: that button restarts Chrome inside the
 user's session (`FlagsUIHandler::HandleRestartBrowser`,
 [flags_ui_handler.cc](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ui/webui/flags/flags_ui_handler.cc))
@@ -2218,8 +2227,129 @@ and the setting is read only when Linux starts (`CrostiniManager::StartTerminaVm
 read from the sources, not tried on a Chromebook. The flag's notice says so as its second of three
 numbered steps (do not press the page's Restart button: it does not apply the setting, and Linux
 apps may show no window after it, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#chromeoss-window-service-asked-before-the-display-opens)),
-and its third is the Chromebook off and on again. `settings_adapter_test` holds the three notices
-in every language to it (no "Shut down", no `systemctl`; the flag's three steps in order).
+and its third is the Chromebook off and on again. `settings_adapter_test` holds the two ChromeOS
+notices in every language to it (no "Shut down", no `systemctl`, no `sudo`, no `usermod`; the
+flag's three steps in order; the other's log and address, with nothing to type).
+
+## The game's own way to the graphics chip on ChromeOS's Linux
+
+Issue 243's Chromebook has the virtual graphics device (`/dev/dri/card0`, `renderD128`), the
+render node belongs to a group the user is not in, and so Mesa draws with the processor. The
+primary node belongs to group `video`, which the user is in, and the kernel lets a client that is
+not the node's master use every ioctl marked for render clients
+([`drm_ioctl_permit`](https://elixir.bootlin.com/linux/v6.6/source/drivers/gpu/drm/drm_ioctl.c#L530));
+virtio-gpu's are all marked so. Mesa's Wayland EGL opens the node its compositor names
+(`wl_drm.device`), and ChromeOS's window bridge program (sommelier 0.20) names a node of the
+caller's choice with `--force-drm-device=<node>`, the only option of that version that names one.
+So the game starts a bridge of its own for its own Wayland connection and the existing OpenGL and
+OpenGL ES backends draw through the device unchanged. No privilege is asked, nothing is installed,
+no service is touched, no configuration key exists for it.
+
+**The files.** `card_route.h` (pure: the plan, the judgement, the log's lines, the kept verdict),
+`card_bridge.h` (the bridge process), `card_route_host.c` (the game's side), `gfx_check.h` (the
+check child's body, shared with the diagnostic), `gfx_fill.h` (the fill test), `gpu_reach.h` (who
+draws, from a renderer's name: one rule for the game and the diagnostic).
+
+**When it is tried** (`card_route_plan`; anything else logs `window: route: the way to the
+graphics chip through the device's primary node is not tried: <why>` and the start is untouched;
+off ChromeOS's Linux nothing is logged): the render node does not open, a primary node opens
+read-write, a bridge program is installed (`win_bridge_program_find`), the session's Wayland
+socket answers (when it does not, the window service's check and its own bridge follow as
+before), no video driver other than Wayland is asked for by name, and the Graphics API is
+Automatic (OpenGL ES is checked first, then OpenGL: ChromeOS's side of the virtual device is
+OpenGL ES, and the backend's own requirement checks decide whether it will do), OpenGL or OpenGL
+ES. A chosen Vulkan is left alone.
+
+**The bridge** (`card_bridge_start`): `<program> --client-fd=<n> --force-drm-device=<node>
+--enable-linux-dmabuf --stable-scaling`, the form the session's own bridge starts for each client,
+on one end of a socket pair; the other end is the client's connection (`WAYLAND_SOCKET`). There is
+no socket file. The kernel ends the bridge when the game ends without collecting it
+(`PR_SET_PDEATHSIG`), its core limit is 0, its lines go to `logs/card-route-bridge.txt`. Before a
+client is given the connection the bridge is asked for an answer on it (`card_bridge_ready`: one
+`wl_display.sync`, whose two events leave the connection as new): a program that does not know
+the option, cannot open the node or cannot reach ChromeOS ends instead of answering, which is
+seen at once, and SDL is never handed a closed connection (its Wayland start reads freed memory
+on one: seen in the replica).
+
+**The check** (once per start of Linux; `card_route_begin`, called from
+`start_guard_window_begin` before the start's API is settled). The game starts itself again as a
+check child (`ICO_CARD_ROUTE_CHECK=<api>`, dispatched at the top of `main`; nothing of the game
+runs) through a bridge of its own: SDL's Wayland start, a window, the fill test, the backend's
+device with its requirement checks, five pictures presented, the game's renderer, its blend
+self-test and rate card. When that passes, a second child runs the same on the usual path. The
+route is accepted (`card_route_judge`) when the check ran to its end, the renderer's name is the
+virtual device with a graphics chip behind it (`virgl (...)` whose inner name is not a processor
+renderer), every picture was presented, and the fill test is not slower than the processor
+path's. The fill test (`ico_gfx_fill`) draws 64 textured, blended layers of 512x448 into a
+texture in a context of its own, reads one pixel back and times that with the clock, less the
+same without the layers. The rate card's pixel figures are logged and not used for the
+judgement: they come from the device's own timer, which Mesa's drivers do not agree on (in the
+replica llvmpipe gave a textured pixel 1.45 ns under OpenGL ES and 22.7 ns under OpenGL for the
+same draw, and virgl's OpenGL gave none), and the card's time by the clock is mostly its
+exchanges with the device. The verdict is kept in `logs/card-route.txt` under a key of the
+kernel's boot id, the game's version, the bridge program's file (path, size, time) and the node,
+so later starts in the same Linux neither check again nor show the check's windows.
+
+**The start on the route.** With the route accepted, the bridge of the game's own connection is
+started and asked for its answer before the API is returned, so a bridge that does not come up
+leaves the start exactly as it is without the route. Automatic then starts on the API the route
+was accepted with (Automatic's walk goes on from there as ever). `card_route_before_video` names
+the connection to SDL right before its video start (after the display probes' children, which
+must not take it) and the video order is Wayland alone; if SDL does not start on it the route is
+given up and the usual order is tried in the same start. One connection serves the whole run:
+SDL keeps it across a change of the Graphics API and a window made again, and both OpenGL and
+OpenGL ES go through the device on it. The kept verdict carries a mark: `starting` from the
+route's choice until a renderer is up (`card_route_renderer_up`, from `window_soft_start`), then
+`up`. Two starts in a row that end with the mark still `starting` (`CARD_ROUTE_STARTS_MAX`, the
+start guard's own count) and the route is left alone until Linux starts anew.
+
+**The log** (every line begins `window: route:`):
+
+```
+window: route: check of OpenGL ES through the game's own window bridge on /dev/dri/card0: reached the rate card (its end); renderer virgl (D3D12 (NVIDIA GeForce RTX 3090)); the fill test 0.20 ms by the clock; 5 of 5 pictures presented, 24.9 ms a picture; the renderer's start 3.7 s; the device's own timer gave no pixel figures; 7.9 s in all; its bridge program ended by SIGSEGV once its client had left
+window: route: check of OpenGL ES on the usual path (the processor's): reached the rate card (its end); renderer llvmpipe (LLVM 19.1.7, 256 bits); the fill test 25.05 ms by the clock; 5 of 5 pictures presented, 25.3 ms a picture; the renderer's start 0.6 s; by the device's own timer a textured pixel 1.43 ns, a shaded pixel 0.15 ns; 1.6 s in all
+window: route: OpenGL ES through the game's own window bridge on /dev/dri/card0 is in use for this start: renderer virgl (D3D12 (NVIDIA GeForce RTX 3090)); the fill test took 0.20 ms through it, 25.05 ms on the usual path (llvmpipe (LLVM 19.1.7, 256 bits))
+window: route: the bridge program for the game's own Wayland connection is running and answers (/usr/bin/sommelier, process 1626, --force-drm-device=/dev/dri/card0)
+window: route: Graphics API Automatic starts on OpenGL ES, the API the route was accepted with (not on Vulkan first)
+window: route: SDL's video starts on Wayland through the game's own bridge program (process 1626)
+window: route: in use: OpenGL ES through the game's own window bridge on /dev/dri/card0; the renderer up is virgl (D3D12 (NVIDIA GeForce RTX 3090)): the graphics chip; at the check it was virgl (D3D12 (NVIDIA GeForce RTX 3090))
+```
+
+A route that is declined reads `... is not used: <why>; the start goes on as without it`, the why
+being one of: the check did not run to its end (with the step it reached, its own failure text,
+its last lines and the bridge program's as further `window: route:` lines), the renderer is not
+the virtual device (Mesa went to the processor by itself, as when ChromeOS's side offers no
+dmabuf), ChromeOS's side draws with the processor, pictures were not all presented, the fill test
+gave no time, it is slower than the processor path (both times). A later start in the same Linux
+reads `checked earlier in this Linux ...` with the same words. The start's summary line names the
+route after the device access clause, and the processor's notice is not shown when the renderer
+up is not a software one.
+
+**The bridge program's fault.** Built from ChromeOS's sources, sommelier 0.20 ends with SIGSEGV
+whenever an SDL client leaves it, with and without the node named: SDL releases its outputs with
+`wl_output.release` when its video ends, the program's `wl_output` resource has no request
+handlers, and libwayland-server calls through the null table (`wl_closure_invoke`, read with a
+debugger in the replica: object `wl_output`, request 0, implementation null). It happens after
+the client's last picture, so nothing of the game is lost; the game collects the process, gives
+it no core file and logs the end with those words. The session's own per-client bridges are the
+same program in the same form.
+
+**Not built.** Two further ways were weighed. Drawing off-screen on the primary node through GBM
+and showing the pictures on the session's Wayland by dmabuf or shared memory needs the OpenGL
+backend to own its surface and present path apart from SDL's context and swap, which it does not;
+nothing of it is in the tree. Vulkan through the node in the render node's place (a private mount
+namespace) needs unprivileged user namespaces, and in the replica the game's Vulkan refused that
+device (no swapchain extension); not built.
+
+**Proof.** `card_route_test` (the rules and the bridge process over fakes); in the project's
+replica of ChromeOS's Linux (a virtual machine with virtio-gpu, the user outside `render`, a
+Wayland compositor as ChromeOS's side, sommelier built from ChromeOS's sources) the game's binary
+ran as the check child on both paths and `card_route_live` stood in for the window start (the
+replica has no disc): accepted with a real graphics chip behind the virtual device, declined
+with llvmpipe behind it, with a bridge program that does not know the option, and with a host
+that offers no dmabuf; the API changed and back on the route; nothing left after an ordinary end,
+SIGTERM and SIGKILL. Not tried on a Chromebook, and the game's own window start on the route not
+run with a disc ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
 ## Steam shortcut
 

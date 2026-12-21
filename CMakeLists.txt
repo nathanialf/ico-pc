@@ -822,6 +822,7 @@ add_subdirectory(port/rhi)
 # (inside port/platform, read before port/rhi, the test was never made)
 if(TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     add_executable(gles_probe_test port/platform/test/gles_probe_test.c port/platform/gles_probe.c
+                   port/platform/gles_library.c
                                    port/platform/gl_switch_rule.c
                                    ${CMAKE_SOURCE_DIR}/port/rhi/gl/gl_es_needs.c)
     target_compile_options(gles_probe_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -993,6 +994,14 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
         # the graphics device's access at every Linux start (issue 243;
         # gpu_access_linux.h, its body Linux only)
         target_sources(ico_pc PRIVATE port/platform/gpu_access_linux.c)
+    endif()
+    # ChromeOS's Linux: the game's own way to the graphics chip
+    # (card_route.h).  The glue builds everywhere (stubs off a Linux
+    # desktop); the check child's code and its runner on Linux alone
+    target_sources(ico_pc PRIVATE port/platform/card_route_host.c)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+        target_sources(ico_pc PRIVATE port/platform/gfx_check.c port/platform/gfx_fill.c
+                                      port/diagnose/dg_child.c)
     endif()
     if(NOT ANDROID AND NOT APPLE)
         if(WIN32)

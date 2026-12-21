@@ -505,9 +505,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] =
         "시작할 때의 알림을 다시 보여 줍니다. 그래픽 장치를 쓰지 않는 이유와 해결 방법입니다.",
     [UI_STR_SOFT_NO_GROUP] =
-        "Linux가 게임이 그래픽 장치를 쓰지 못하게 합니다. 터미널에 다음 줄을 입력하고 Enter를 누르세요:\nsudo usermod -aG %s $USER\n그다음 Chromebook을 껐다가 다시 켜고 게임을 다시 시작하세요.",
-    [UI_STR_SOFT_NOT_LIVE] =
-        "그래픽 장치 권한은 추가되었지만 그 뒤로 Linux가 다시 시작되지 않았습니다. Chromebook을 껐다가 다시 켜고 게임을 다시 시작하세요.",
+        "이 Chromebook의 Linux에는 그래픽 장치가 있지만 게임이 사용하지 못해 매우 느립니다. 설정을 변경해도 해결되지 않습니다. logs 폴더의 ico-pc.log를 github.com/nathanialf/ico-pc/issues 로 보내 주세요.",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux에서 그래픽 장치가 보이지만 시스템이 프로세서로 그리고 있어 게임이 매우 느립니다. 여기서는 원인을 알 수 없습니다. logs 폴더의 ico-pc.log를 보내 주세요.",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "그래픽 카드",

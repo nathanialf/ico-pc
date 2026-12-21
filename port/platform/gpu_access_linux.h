@@ -40,7 +40,7 @@
  * ICO_GPU_ACCESS_GROUPS_UNREAD, never "not in its group".  The real call
  * asks for the count first and reads every group, however many the
  * process holds (a fixed 64 made getgroups fail on a user with more, and
- * the notice then gave the usermod line to someone already in the group);
+ * the case was then no-group for someone already in the group);
  * the facts keep the first ICO_GPU_ACCESS_MAX_GROUPS for the log line.
  *
  * Linux desktop builds only (CMake: ico_pc on UNIX and not Android or
