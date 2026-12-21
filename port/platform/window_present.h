@@ -47,6 +47,15 @@ typedef struct WindowPres {
        real time by that much) */
     unsigned statVsyncs, statResyncs;
     Uint64 statDropped;
+    /* the lag the pictures' reads left (pace_policy.h pace_owed_resync,
+       issue 248): the timer paths' own, rd_thread_read_wait_ns at the last
+       pace (apart from stepEst's readWaitAt below), and the block's paces
+       over the resync limit kept by it (every path's) and the longest lag
+       over the limit among them */
+    PaceOwed owed;
+    uint64_t owedWaitAt;
+    unsigned statKept;
+    Uint64 statKeptNs;
     uint32_t statFrameNo; /* rd_frame_number() at the block's start */
     /* rd_video_presents at the block's start; a movie presents on
        its own, outside the replays the line counts */

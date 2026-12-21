@@ -53,6 +53,38 @@ static void resync(Uint64 now)
     s_deadline = now;
 }
 
+/* pace_owed_resync's inputs (issue 248): the game thread's waits for the
+   pictures' reads since the last call (rd_thread_read_wait_ns) and a
+   picture's typical reads (the render thread's estimate; 0: not known) */
+static void reads_owed_in(uint64_t *waitNs, uint64_t *typNs)
+{
+    const uint64_t t = rd_thread_read_wait_ns();
+    IcoRtPlan p;
+
+    *waitNs = t >= s_pres.owedWaitAt ? t - s_pres.owedWaitAt : 0;
+    s_pres.owedWaitAt = t;
+    *typNs = ico_render_thread_plan(&p) ? p.readsNs : 0;
+}
+
+/* The timer paths' pace end: the lag dropped when more than RESYNC_NS
+   behind, past what the pictures' reads left (pace_owed_resync) */
+static void resync_judge(Uint64 now)
+{
+    uint64_t waitNs, typNs;
+    const unsigned kept = s_pres.owed.kept;
+
+    reads_owed_in(&waitNs, &typNs);
+    if (pace_owed_resync(&s_pres.owed, now > s_deadline ? now - s_deadline : 0, waitNs, typNs,
+                         RESYNC_NS)) {
+        resync(now);
+    }
+    s_pres.statKept += s_pres.owed.kept - kept;
+    if (s_pres.owed.keptMaxNs > s_pres.statKeptNs) {
+        s_pres.statKeptNs = s_pres.owed.keptMaxNs;
+    }
+    s_pres.owed.keptMaxNs = 0;
+}
+
 /* A game frame closed in the step before this pace: its time is closeAt
    (when that step was due) */
 static int frame_seen(Uint64 closeAt)
@@ -926,6 +958,9 @@ static void pace_locked(unsigned n, Uint64 period)
     s_pres.lock.gpuNs = s_pres.gpuNs;
     s_pres.lock.stepNs = s_pres.stepNs;
     s_pres.lock.discWaitNs = window_disc_wait_ns();
+    /* the pictures' reads waited for since the last pace (pace_owed_resync) */
+    reads_owed_in(&s_pres.lock.readWaitNs, &s_pres.lock.readTypNs);
+    const unsigned keptAt = s_pres.lock.owed.kept;
     const unsigned drops = s_pres.lock.budget.drops, climbs = s_pres.lock.budget.climbs;
     const unsigned refusals = s_pres.lock.budget.climbRefusals;
 
@@ -948,6 +983,11 @@ static void pace_locked(unsigned n, Uint64 period)
     s_pres.statDropped += s_pres.lock.droppedNs - s_pres.lockDroppedNs;
     s_pres.lockResyncs = s_pres.lock.resyncs;
     s_pres.lockDroppedNs = s_pres.lock.droppedNs;
+    s_pres.statKept += s_pres.lock.owed.kept - keptAt;
+    if (s_pres.lock.owed.keptMaxNs > s_pres.statKeptNs) {
+        s_pres.statKeptNs = s_pres.lock.owed.keptMaxNs;
+    }
+    s_pres.lock.owed.keptMaxNs = 0;
     if (s_pres.lock.clock != s_pres.lockClock) {
         /* the display clock stopped or was not believed: the present-wait
            clock's mailbox goes to FIFO until the next settings change; the
@@ -1226,9 +1266,8 @@ void window_present_pace(int hz)
         window_orig_step(now >= s_deadline);
         if (now < s_deadline) {
             SDL_DelayPrecise(s_deadline - now);
-        } else if (now - s_deadline > RESYNC_NS) {
-            resync(now);
         }
+        resync_judge(now);
         window_pace_log(SDL_GetTicksNS());
         return;
     }
@@ -1500,9 +1539,7 @@ void window_present_pace(int hz)
         }
     }
     window_pace_log(now);
-    if (now > s_deadline && now - s_deadline > RESYNC_NS) {
-        resync(now);
-    }
+    resync_judge(now);
 }
 
 /* --- what slow pictures and steps are judged against (slow_judge.h) ----- */

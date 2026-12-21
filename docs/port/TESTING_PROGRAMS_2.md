@@ -778,7 +778,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   ms, a 14.7 ms GPU): the window before PERF (planned step by step, the plan blind to a picture
   just posted) under the line (43, 37, 31, 31, 30 a second), the window now over it (49, 47, 44, 42,
   34). Frame rate Original at PAL and NTSC: 0.9 of `min(the tick's rate, 1000 / max(G + gap, C))`
-  in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. The step rule's
+  in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. Frame rate Original
+  with reads longer than a step (`testOriginalSlowReads`, issue 248: OpenGL on llvmpipe, whose walk
+  is the whole picture): a step a simulated vsync whose first renderer call waits for the picture's
+  reads, the gate and `pace_owed_resync` on the step's wait and the reads' typical time; walks of
+  20, 60, 90, 139, 200 and 300 ms with a 20 ms present, PAL and NTSC: the game's rate within 0.5 %
+  and no lag dropped, the pictures at least 0.9 of `1000 / (walk + present + a frame)`; the rule
+  before (nothing owed) under 0.6 of the game's rate from 139 ms (the sabotage); 20 ms owes nothing;
+  one 3 s stall is still dropped; the rule's arms one by one. The step rule's
   pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`, `pace_rt_plan_since`, a hold
   step by step that the frame planned whole passes, the trace's and the 10 s line's words.
   Two cells reach the decisions the others do not: a 50 ms closing step every other frame (the
