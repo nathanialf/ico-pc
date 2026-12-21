@@ -10,9 +10,9 @@
  * The pause menu's Save states row (placePause) and the Continue screen's
  * prompt (contProc), when a UiStatesHost was set before the menus were
  * built.  Four cards on settings.c's ST_PITCH field-line pitch from ST_Y0 (the
- * 226-line window: the last card's date ends at 204, the status line below
- * it): the slot's picture (an image row, 72 x 54), "Slot N" (selectable)
- * with the action at the
+ * last card's date ends on line 190; the status line below it is the other
+ * pages' note row, two lines of text inside the screen): the slot's picture
+ * (an image row, 72 x 54), "Slot N" (selectable) with the action at the
  * right (Save | Load | Delete, stepped by Left and Right; Save only where
  * the host says saves are allowed, Load and Delete only on a slot in use),
  * the area and the play time, and the date.  Up and Down move between the
@@ -58,6 +58,7 @@ static UiStatesHost s_statesHost;
 static int s_statesHostSet;
 
 #define ST_CONFIRM_SECONDS 2
+#define ST_STATUS_LINES 2  /* the status line's room: a note row's two lines */
 #define ST_RELIST_TICKS 30 /* the listing is cheap; the picture appears a few frames after a save */
 #define ST_DATE_FORMAT "%Y-%m-%d %H:%M"
 
@@ -73,8 +74,9 @@ static int s_stOpen;                 /* the page is up: listing and pictures hel
 static int s_stRelist;               /* list again at the next tick */
 static int s_stListAge;
 static int s_stConfirmSlot = -1, s_stConfirmAct, s_stConfirmAge;
-static int s_stCanSave;     /* the host's can_save at the last refresh or listing */
-static char s_stShown[320]; /* the status line's text as set */
+static int s_stCanSave;         /* the host's can_save at the last refresh or listing */
+static char s_stShown[320];     /* the status line's text as set */
+static unsigned s_stStatusLong; /* texts the status line had no room for (statesStatus) */
 /* the pictures: texture, size, and the file and time they were made from */
 static unsigned int s_stTex[UI_STATES_SLOTS];
 static int s_stTexW[UI_STATES_SLOTS], s_stTexH[UI_STATES_SLOTS];
@@ -366,6 +368,19 @@ static void statesStatus(const char *text)
     ui__settings_wrap_note(text, 580.0f, buf, sizeof(buf));
     lt_ext_set_text(s_stStatus, buf);
     snprintf(s_stShown, sizeof(s_stShown), "%s", text);
+    /* a text the row cannot hold (the row has room for ST_STATUS_LINES
+       lines: a longer translation, a host's string) is named once a text */
+    float bottom = 0.0f;
+    const int lines = lt_ext_row_text_lines(s_stStatus, NULL, &bottom);
+    if (lines > ST_STATUS_LINES || bottom > (float)LT_EXT_SCREEN_BOTTOM) {
+        const unsigned n = ++s_stStatusLong;
+        if (n <= 8 || n % 100 == 0) {
+            fprintf(stderr,
+                    "settings: Save states status line is %d lines and ends on line %.1f of %d "
+                    "(room for %d lines): \"%s\" (%u)\n",
+                    lines, (double)bottom, LT_EXT_SCREEN_BOTTOM, ST_STATUS_LINES, text, n);
+        }
+    }
 }
 
 /* a refusal string as a line: a "%s" (the detail the host's popup adds) and

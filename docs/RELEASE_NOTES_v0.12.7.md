@@ -16,6 +16,8 @@
 
 ## Fixed
 
+- On the Save states page, the small line of help at the bottom is fully on the screen in every language. Before, its second line was cut off by the screen's bottom edge. The four slots stand a little closer together to make room.
+- On the June 2001 demo, the note under the Shadow toughness option is no longer cut off at the bottom of the screen in French and German.
 - Remap controls, the Achievements list, Extras > Music and the model viewer's lists now show a small arrow at the side when there are more rows above or below, as the Options pages do. Before, nothing showed that Remap controls went on below its eighth row.
 - The start-up screen's music plays as loud as the game: it follows Options > Audio > Volume and Music volume, and has no volume of its own. Before, it played at a quarter of that, too quiet for some.
 - Android save states made with v0.12.6 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.

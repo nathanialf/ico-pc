@@ -894,6 +894,31 @@ static int textLayout(const char *utf8, float em, MfGeo g, unsigned layout, MfTe
     return w > 0 && hgt > 0;
 }
 
+int ui_menu_text_span(float size, const char *utf8, unsigned flags, float *capTop, float *bottom)
+{
+    MfText t;
+    float desc = 0.0f, cap = 0.0f;
+    if (capTop) {
+        *capTop = 0.0f;
+    }
+    if (bottom) {
+        *bottom = 0.0f;
+    }
+    if (!utf8 || !*utf8 || !(size > 0.0f) ||
+        !textLayout(utf8, size * 0.5f, sheetGeo(), flags & UI_VALIGN_MASK, &t)) {
+        return 0;
+    }
+    ui__sheet_v_metrics(t.em, NULL, &desc, NULL, &cap);
+    /* sheet texels down the strip are field lines: two y units each */
+    if (capTop) {
+        *capTop = 2.0f * (t.b0 - cap);
+    }
+    if (bottom) {
+        *bottom = 2.0f * (t.b0 + (float)(t.n - 1) * t.step + desc);
+    }
+    return t.n;
+}
+
 /* the laid-out text rasterised at sc strip texels a sheet texel into cov
    (t->w * sc x t->h * sc bytes, zeroed) and made heavier */
 static void textRaster(const MfText *t, uint8_t *cov, int sc)
