@@ -13,7 +13,9 @@
  * at least the session and both unlocks carried one; the User-Agent's form
  * on every request; the unserved address is listed once however often it is
  * read; the hardcore check refuses h=1 in a body or a URL; the header offers
- * no way to hardcore.
+ * no way to hardcore; ico_ra_destroy ends what rc_client still had scheduled
+ * (a set's load answered with no frame after it, an unlock waiting for its
+ * next try) with no request and no memory read.
  */
 #include "ra_client.h"
 
@@ -101,6 +103,7 @@ static int s_h_fields, s_h_nonzero, s_ua_bad;
 static char s_expect_ua[ICO_RA_USER_AGENT_MAX];
 static char s_last_sets[512];
 static char s_award_body[160];
+static int s_award_no_answer; /* the unlocks get no answer (check_end) */
 
 /* the value of field key in an '&'-separated body ("" absent) */
 static void field(const char *body, const char *key, char *out, size_t n)
@@ -183,6 +186,12 @@ static void fake_send(void *user, const IcoRaRequest *req, IcoRaReply *reply)
         if (id >= 101 && id <= 103) {
             s_awards[id - 100]++;
         }
+        if (s_award_no_answer) {
+            static const char none[] = "the test's server: no answer";
+
+            ico_ra_reply(reply, ICO_RA_REPLY_RETRY, none, sizeof(none) - 1);
+            return;
+        }
         snprintf(s_award_body, sizeof(s_award_body), k_award, id);
         body = s_award_body;
     } else if (strcmp(r, "ping") == 0) {
@@ -210,12 +219,19 @@ static void done(void *user, int ok, const char *error)
 }
 
 static int s_unlock_events[4];
+static int s_error_events[4], s_waiting_events;
 
 static void on_event(void *user, const IcoRaEvent *ev)
 {
     (void)user;
     if (ev->kind == ICO_RA_EV_UNLOCK && ev->id >= 101 && ev->id <= 103) {
         s_unlock_events[ev->id - 100]++;
+    }
+    if (ev->kind == ICO_RA_EV_SERVER_ERROR && ev->id >= 101 && ev->id <= 103) {
+        s_error_events[ev->id - 100]++;
+    }
+    if (ev->kind == ICO_RA_EV_DISCONNECTED) {
+        s_waiting_events++;
     }
 }
 
@@ -396,6 +412,66 @@ static void check_session(void)
     }
 }
 
+/* The end with work rc_client had scheduled for a later frame or idle,
+   which rc_client_destroy does not free (a sanitizer build's leak check at
+   exit names it): ico_ra_destroy ends it, sends nothing, reads nothing. */
+static void check_end(void)
+{
+    IcoRaHost host;
+    IcoRa *ra;
+    int calls, ok, requests;
+
+    memset(&host, 0, sizeof(host));
+    host.peek = fake_peek;
+    host.send = fake_send;
+    host.event = on_event;
+    host.version = "v0.12.2";
+    host.os = "Linux x64";
+    memset(s_gflags, 0, sizeof(s_gflags));
+    memset(s_preview, 0, sizeof(s_preview));
+
+    /* a set's load with every answer in and no frame or idle after: its
+       done function runs once, with 0, at the end */
+    ra = ico_ra_create(&host);
+    CHECK(ra != NULL);
+    if (ra == NULL) {
+        return;
+    }
+    CHECK(ico_ra_login_token(ra, "Tester", "TestToken", done, NULL) == 0);
+    calls = s_done_calls;
+    ok = s_done_ok;
+    CHECK(ico_ra_load_game(ra, "0123456789abcdef0123456789abcdef", done, NULL) == 0);
+    CHECK(s_done_calls == calls); /* waits for the game's thread */
+    requests = s_requests;
+    s_peeks = 0;
+    ico_ra_destroy(ra);
+    CHECK(s_done_calls == calls + 1 && s_done_ok == ok);
+    CHECK(s_requests == requests && s_peeks == 0);
+
+    /* an unlock with no answer: asked twice at once, then waiting for its
+       next try; the end gives it up with one event and no third request */
+    ra = ico_ra_create(&host);
+    CHECK(ra != NULL);
+    if (ra == NULL) {
+        return;
+    }
+    CHECK(ico_ra_login_token(ra, "Tester", "TestToken", done, NULL) == 0);
+    CHECK(ico_ra_load_game(ra, "0123456789abcdef0123456789abcdef", done, NULL) == 0);
+    ico_ra_idle(ra);
+    frames(ra, 5);
+    s_award_no_answer = 1;
+    requests = s_awards[1];
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 1;
+    frames(ra, 2);
+    CHECK(s_awards[1] == requests + 2 && s_waiting_events == 1 && s_error_events[1] == 0);
+    requests = s_requests;
+    ico_ra_destroy(ra);
+    CHECK(s_error_events[1] == 1);
+    CHECK(s_requests == requests);
+    s_award_no_answer = 0;
+    s_gflags[STORY_BYTE - GFLAGS_ADDR] = 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -406,6 +482,7 @@ int main(int argc, char **argv)
     check_hardcore_guard();
     check_no_hardcore_api(argv[1]);
     check_session();
+    check_end();
     if (s_fail != 0) {
         fprintf(stderr, "ra_client_test: %d failed\n", s_fail);
         return 1;

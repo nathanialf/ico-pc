@@ -1345,8 +1345,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   read before a frame or idle, each unlock requested once while its condition stays true, the
   unserved address listed once and its achievement never asked for, the leaderboard never sent,
   every request's `h` field 0 (and at least three of them carried one), the User-Agent on every
-  request and its form, the hardcore check on bodies and URLs, and that `ra_client.h` names no
-  rcheevos client type and no hardcore switch (`ra_client`).
+  request and its form, the hardcore check on bodies and URLs, that `ra_client.h` names no
+  rcheevos client type and no hardcore switch, and that `ico_ra_destroy` ends what rc_client
+  still had scheduled with no request and no memory read: a set's load answered with no frame
+  after it (its done function runs once, with 0) and an unlock without an answer waiting for its
+  next try (one `ICO_RA_EV_SERVER_ERROR`) (`ra_client`).
 - `ra_net_test.c`: rc_client's server calls through the network queue (`port/ra/ra_net.c`,
   [RA.md](RA.md) "The network layer") with a fake backend in the process, no network: a sign-in
   reaches the backend with RetroAchievements' URL, the form body, its content type and the
@@ -1372,7 +1375,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   starts it over; sign-out deletes the file and sends nothing more; an unknown disc ends as
   unknown; a kept token signs in at start; a token without an answer keeps the file and is tried
   again only after `ICO_RA_HOST_RETRY_MS`; a refused token deletes the file and signs out;
-  shutdown with a request held on the wire returns; the whole log (rcheevos at every level)
+  shutdown with a request held on the wire returns, and so does shutdown as the set's last
+  answer arrives (the session's, held until the queue stops: rc_client has then queued the set
+  for a frame that never comes, [RA.md](RA.md) "What the end frees"; a sanitizer build's leak
+  check at exit is what fails); the whole log (rcheevos at every level)
   never holds the password, the token or a request body, names the user only in `ra: signed
   in as`, and names the backend at a queue's first request; a backend that does not open (as the
   Android one did when asked from the game's Main fiber) leaves a sign-in FAILED, not
@@ -1381,7 +1387,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`ico_ra_host_achievement_count`, `ico_ra_host_achievement`) is empty
   before the set, then all five of the fake set's with the server's titles, descriptions and
   points, 205 not checked from the load and 204 from the first frame, the rest locked; an unlock
-  shows at the next vsync; past the end and after sign-out nothing (`ra_host`).
+  shows at the next vsync; past the end and after sign-out nothing. Off Windows the cases run
+  in a child of the test's process, which prints the end of the log (the last 64 KiB) when the
+  child does not end with 0: stderr is the log's file, where a sanitizer build writes its
+  report too, and ctest shows only stdout (`ra_host`).
 
 ## port/net/test
 

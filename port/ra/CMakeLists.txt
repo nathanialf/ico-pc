@@ -49,8 +49,9 @@ target_link_libraries(ico_ra PRIVATE ico_rcheevos)
 # A fake server behind the send function (sign-in, the set, the session,
 # the unlocks) and two of the European disc's peek rows: each unlock asked
 # for once, h=0 on every request, the User-Agent, the unserved address
-# listed once, the hardcore check, and the header offering no hardcore
-# switch (it reads ra_client.h). CPU only, no network.
+# listed once, the hardcore check, the header offering no hardcore
+# switch (it reads ra_client.h), and ico_ra_destroy ending a queued load
+# and a waiting unlock. CPU only, no network.
 add_executable(ra_client_test test/ra_client_test.c)
 target_compile_options(ra_client_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(ra_client_test PRIVATE ico_ra)
@@ -108,8 +109,9 @@ endif()
 # load and its address summary, an unknown disc; an unlock's one notice;
 # progress through the save state's block, and through a whole state file
 # (port/platform's registry and state file: state_file_round_trip); sign-out;
-# shutdown with a request held; the log never holds the password, the token
-# or a request body.
+# shutdown with a request held, and as the set's last answer arrives; the
+# log never holds the password, the token or a request body. Off Windows a
+# failing run prints the end of its log (a sanitizer's report is in it).
 add_executable(ra_host_test test/ra_host_test.c)
 target_compile_options(ra_host_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(ra_host_test PRIVATE ico_ra_host ico_platform)

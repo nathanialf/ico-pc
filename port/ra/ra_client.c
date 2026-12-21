@@ -43,6 +43,7 @@ struct IcoRa {
     IcoRaDoneFn load_done;
     void *load_user;
     unsigned int refused;
+    int closing; /* ico_ra_destroy runs: no request is sent any more */
     unsigned int unserved_reads;
     unsigned int unserved_count;
     unsigned int unserved[ICO_RA_UNSERVED_MAX];
@@ -289,6 +290,19 @@ static void RC_CCONV server_call(const rc_api_request_t *request,
         callback(&r, callback_data);
         return;
     }
+    if (ra->closing) {
+        /* the scheduled work ico_ra_destroy runs out: answered here as a
+           request that failed and is not tried again, never sent */
+        static const char closed[] = "the client is closing";
+        rc_api_server_response_t r;
+
+        memset(&r, 0, sizeof(r));
+        r.body = closed;
+        r.body_length = sizeof(closed) - 1;
+        r.http_status_code = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
+        callback(&r, callback_data);
+        return;
+    }
     reply = (IcoRaReply *)malloc(sizeof(*reply));
     if (reply == NULL) {
         static const char oom[] = "out of memory";
@@ -394,6 +408,16 @@ static void RC_CCONV event_handler(const rc_client_event_t *event, rc_client_t *
             ev.id = event->server_error->related_id;
             ev.title = event->server_error->error_message;
         }
+        if (ra->closing) {
+            fprintf(stderr,
+                    "ra: %s (%u) still waited for the server at the end and was given up, not "
+                    "sent again\n",
+                    event->server_error != NULL && event->server_error->api != NULL
+                        ? event->server_error->api
+                        : "a request",
+                    ev.id);
+            break;
+        }
         fprintf(stderr, "ra: the server refused %s (%u): %s\n",
                 event->server_error != NULL && event->server_error->api != NULL
                     ? event->server_error->api
@@ -453,10 +477,48 @@ IcoRa *ico_ra_create(const IcoRaHost *host)
     return ra;
 }
 
+/* rc_client_destroy frees neither the work rc_client has scheduled for a
+   later rc_client_idle nor what that work holds (rc_client.c: it marks the
+   open requests and the load, unloads the game and frees the client;
+   state.scheduled_callbacks is not walked): a set's load whose last answer
+   came with no frame or idle after it (rc_client_queue_activate_game: the
+   load's state with the whole set, as when the queue's last answers arrive
+   inside ico_net_destroy), and an unlock that waits for its next try
+   (rc_client_award_achievement_callback).  So the load is given up first
+   (rc_client_unload_game: the queued work then ends as aborted and reads no
+   memory) and each piece of scheduled work is run once with no request sent
+   (server_call answers it as failed for good), which is rc_client's own way
+   to free it: the load's done function runs with 0, a waiting unlock raises
+   ICO_RA_EV_SERVER_ERROR.  What that run schedules again is left alone
+   (nothing in this release of rcheevos does). */
 void ico_ra_destroy(IcoRa *ra)
 {
+    rc_client_scheduled_callback_data_t *list;
+    unsigned int left = 0;
+
     if (ra == NULL) {
         return;
+    }
+    ra->closing = 1;
+    ra->counting = 0;
+    rc_client_unload_game(ra->rc);
+    list = ra->rc->state.scheduled_callbacks;
+    ra->rc->state.scheduled_callbacks = NULL;
+    while (list != NULL) {
+        rc_client_scheduled_callback_data_t *cb = list;
+
+        list = cb->next;
+        cb->next = NULL;
+        cb->callback(cb, ra->rc, ra->rc->callbacks.get_time_millisecs(ra->rc));
+    }
+    for (list = ra->rc->state.scheduled_callbacks; list != NULL; list = list->next) {
+        left++;
+    }
+    if (left != 0) {
+        fprintf(stderr,
+                "ra: %u piece%s of rcheevos's scheduled work came back at the end and %s not "
+                "freed\n",
+                left, left == 1 ? "" : "s", left == 1 ? "is" : "are");
     }
     rc_client_destroy(ra->rc);
     free(ra);
