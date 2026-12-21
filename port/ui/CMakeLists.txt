@@ -422,6 +422,8 @@ if(ICO_RUN_TESTS)
                          settings_difficulty settings_difficulty_jpn settings_difficulty_kor
                          settings_difficulty_cn settings_difficulty_ntsc settings_difficulty_aug6
                          settings_difficulty_jun26 settings_pads
+                         settings_marks settings_marks_jpn settings_marks_kor settings_marks_cn
+                         settings_marks_ntsc settings_marks_aug6 settings_marks_jun26
                          PROPERTIES RESOURCE_LOCK settings_toml)
 endif()
 
