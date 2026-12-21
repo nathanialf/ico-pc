@@ -43,6 +43,7 @@
 #include "settings.h"
 #include "start_music_host.h"   /* the start-up music over the change */
 #include "window_gfx_restart.h" /* Android's switch by a restart, the OpenGL ES probe */
+#include "window_soft.h"        /* the notice again (issue 243) */
 #include "window_switch.h"
 #include "start_guard.h"
 #if ICO_DIAG179
@@ -741,6 +742,7 @@ void ico_window_switch_install(void)
     h.automatic = hostAutomatic;
     h.runningAdapter = hostRunningAdapter;
     h.software = hostSoftware;
+    h.softNotice = window_soft_again;
     ui_settings_set_graphics_host(&h);
     installAdapters();
 }

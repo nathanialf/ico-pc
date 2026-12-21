@@ -2094,7 +2094,11 @@ static int optShown(int opt, int link)
     }
     if (opt == UI_OPT_LINK && link == UI_PAGE_GRAPHICS) {
         /* one renderer and one card: nothing to choose */
-        return ui__gfx_backend_count() >= 2 || ui__gfx_adapter_count() >= 2;
+        return ui__gfx_backend_count() >= 2 || ui__gfx_adapter_count() >= 2 ||
+               ui__gfx_soft_why_shown(); /* or the notice to read again */
+    }
+    if (opt == UI_OPT_GRAPHICS_SOFT_WHY) {
+        return ui__gfx_soft_why_shown();
     }
     if (opt == UI_OPT_GRAPHICS_API) {
         return ui__gfx_backend_count() >= 2;
@@ -3273,6 +3277,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
     case UI_PAGE_GRAPHICS:
         addNote(pg, UI_OPT_GRAPHICS_API, UI_STR_GRAPHICS_API_NOTE);
         addNote(pg, UI_OPT_GRAPHICS_ADAPTER, UI_STR_GRAPHICS_ADAPTER_NOTE);
+        addNote(pg, UI_OPT_GRAPHICS_SOFT_WHY, UI_STR_GRAPHICS_SOFT_WHY_NOTE);
         addNote(pg, UI_OPT_GRAPHICS_APPLY, UI_STR_GRAPHICS_APPLY_NOTE);
         /* the countdown's question under Keep and Revert both (gfxNote) */
         addNote(pg, UI_OPT_GRAPHICS_KEEP, UI_STR_GRAPHICS_KEEP_ASK);
@@ -3867,12 +3872,20 @@ static void build(void)
                                     UI_PAGE_DEVELOPER,
                                     -1};
     /* the Graphics page (its link needs two or more renderers or cards) */
-    static const int apiOpts[] = {UI_OPT_GRAPHICS_API,    UI_OPT_GRAPHICS_ADAPTER,
-                                  UI_OPT_GRAPHICS_APPLY,  UI_OPT_GRAPHICS_KEEP,
-                                  UI_OPT_GRAPHICS_REVERT, UI_OPT_BACK};
-    static const int apiStrs[] = {UI_STR_OPT_GRAPHICS_API, UI_STR_OPT_GRAPHICS_ADAPTER,
-                                  UI_STR_GRAPHICS_APPLY,   UI_STR_GRAPHICS_KEEP,
-                                  UI_STR_GRAPHICS_REVERT,  UI_STR_BACK};
+    static const int apiOpts[] = {UI_OPT_GRAPHICS_API,
+                                  UI_OPT_GRAPHICS_ADAPTER,
+                                  UI_OPT_GRAPHICS_SOFT_WHY,
+                                  UI_OPT_GRAPHICS_APPLY,
+                                  UI_OPT_GRAPHICS_KEEP,
+                                  UI_OPT_GRAPHICS_REVERT,
+                                  UI_OPT_BACK};
+    static const int apiStrs[] = {UI_STR_OPT_GRAPHICS_API,
+                                  UI_STR_OPT_GRAPHICS_ADAPTER,
+                                  UI_STR_GRAPHICS_SOFT_WHY,
+                                  UI_STR_GRAPHICS_APPLY,
+                                  UI_STR_GRAPHICS_KEEP,
+                                  UI_STR_GRAPHICS_REVERT,
+                                  UI_STR_BACK};
     /* Android's Graphics driver page (its link needs a host) */
     static const int gpuOpts[] = {UI_OPT_GPU_DRIVER, UI_OPT_GPU_ADD, UI_OPT_GPU_ADD_FILE,
                                   UI_OPT_GPU_REMOVE, UI_OPT_BACK};
@@ -6092,6 +6105,11 @@ static int gfxProc(const Row *r, int flags)
     if (r->opt == UI_OPT_GRAPHICS_APPLY) {
         POSITIVE_SE();
         ui__gfx_apply();
+        return 1;
+    }
+    if (r->opt == UI_OPT_GRAPHICS_SOFT_WHY) {
+        POSITIVE_SE();
+        ui__gfx_soft_why(); /* the start's notice again (issue 243) */
         return 1;
     }
     if (r->opt == UI_OPT_GRAPHICS_KEEP) {

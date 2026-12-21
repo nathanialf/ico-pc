@@ -52,7 +52,7 @@ run explain itself. [ARCHITECTURE.md](ARCHITECTURE.md) places this layer among t
 | `port/platform/render_thread.c`, `render_thread.h` | the render thread: the submit and the present of the pictures the game thread records, park and unpark, the drain, the heartbeat, `[dev] render_thread` ([The render thread](#the-render-thread); window build) |
 | `port/platform/frame_mailbox.c`, `frame_mailbox.h` | what the game thread and the render thread hand each other, free of SDL and locks (the latest frame, the lock grid, the last present, slot pins, the job queue and its handshake, park and quit, the heartbeat, the mode); `frame_mailbox_test` |
 | `port/platform/window_video.c`, `window_video.h` | window mode requests and their readback |
-| `port/platform/window_soft.c`, `window_soft.h` | a start whose device draws with the processor: its log line, the one notice of the run, the summary clause (issue 243, window build) |
+| `port/platform/window_soft.c`, `window_soft.h` | a start whose device draws with the processor: its log line, the one notice of the run and the same notice again from Options > Graphics (`window_soft_again`), the summary clause (issue 243, window build) |
 | `port/platform/gpu_access_linux.c`, `gpu_access_linux.h` | whether the process can use the graphics device on a Linux desktop, and why not ([Graphics device access on Linux](#graphics-device-access-on-linux)) |
 | `port/platform/window_switch.c`, `window_switch.h` | Options > Graphics > Apply: the renderer switched to another backend or graphics card in the process, the Graphics page's host and its card names |
 | `port/platform/window_lifecycle.c`, `window_lifecycle.h` | the steps run when a mobile system moves the app |
@@ -2215,8 +2215,11 @@ while Linux keeps running (`stop on stopping ui`,
 [vm_concierge.conf](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/init/vm_concierge.conf)),
 and the setting is read only when Linux starts (`CrostiniManager::StartTerminaVm`,
 [crostini_manager.cc](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ash/crostini/crostini_manager.cc));
-read from the sources, not tried on a Chromebook. `settings_adapter_test` holds the three notices
-in every language to it (no "Shut down", no `systemctl`).
+read from the sources, not tried on a Chromebook. The flag's notice says so as its second of three
+numbered steps (do not press the page's Restart button: it does not apply the setting, and Linux
+apps may show no window after it, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#chromeoss-window-service-asked-before-the-display-opens)),
+and its third is the Chromebook off and on again. `settings_adapter_test` holds the three notices
+in every language to it (no "Shut down", no `systemctl`; the flag's three steps in order).
 
 ## Steam shortcut
 

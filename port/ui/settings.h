@@ -355,6 +355,11 @@ typedef struct UiGraphicsHost {
        processor (a software renderer, issue 243): the Graphics API row
        says so beside it (UI_STR_VAL_GRAPHICS_SOFTWARE) */
     int (*software)(void);
+    /* (may be NULL: no row) shows the start's notice for that again
+       (port/ui/soft_notice.h, the body for the cause found on this
+       system): the Graphics page's "Why is the game slow?" row
+       (UI_OPT_GRAPHICS_SOFT_WHY), shown while software() is 1 */
+    void (*softNotice)(void);
 } UiGraphicsHost;
 
 void ui_settings_set_graphics_host(const UiGraphicsHost *host);
@@ -985,6 +990,11 @@ typedef enum UiSettingsOpt {
     UI_OPT_GRAPHICS_APPLY,
     UI_OPT_GRAPHICS_KEEP,
     UI_OPT_GRAPHICS_REVERT,
+    /* Graphics page: "Why is the game slow?" (shown while the renderer
+       running draws with the processor and the host can show the start's
+       notice again, UiGraphicsHost.softNotice; issue 243): Cross shows
+       that notice again */
+    UI_OPT_GRAPHICS_SOFT_WHY,
     /* Extras > Add to Steam (desktop; shown from the title while a host
        handler is set) */
     UI_OPT_EXTRAS_STEAM,

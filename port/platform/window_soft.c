@@ -52,10 +52,35 @@ static const char *caseWords(int c)
     }
 }
 
+/* the notice for the cause found on this system, held */
+static int noticePush(const IcoGpuAccessFacts *f, int c)
+{
+    char body[400];
+
+    ui_soft_notice_body((UiSoftCase)c, f != NULL ? f->nodeGroup : NULL, body, sizeof body);
+    return ui_popup_push_held(ui_soft_notice_title(), body, UI_SOFT_NOTICE_SECONDS);
+}
+
+void window_soft_again(void)
+{
+    if (!rhi_soft_device()) {
+        return;
+    }
+    const IcoGpuAccessFacts *f = ico_gpu_access_current();
+    const int c = window_soft_case(f);
+    if (ui_popup_has_title(ui_soft_notice_title())) {
+        fprintf(stderr, "window: the processor's notice asked for again while it is up (%s)\n",
+                caseWords(c));
+        return;
+    }
+    const int rc = noticePush(f, c);
+    fprintf(stderr, "window: the processor's notice asked for again from Options: %s (%s)\n",
+            rc == 0 ? "shown" : "not shown, the popups' queue is full", caseWords(c));
+}
+
 void window_soft_start(const char *backend)
 {
     static int s_shown;
-    char body[400];
 
     if (!rhi_soft_device()) {
         return;
@@ -71,8 +96,7 @@ void window_soft_start(const char *backend)
         return;
     }
     s_shown = 1;
-    ui_soft_notice_body((UiSoftCase)c, f != NULL ? f->nodeGroup : NULL, body, sizeof body);
-    (void)ui_popup_push_held(ui_soft_notice_title(), body, UI_SOFT_NOTICE_SECONDS);
+    (void)noticePush(f, c);
 }
 
 const char *window_soft_summary(char *buf, size_t n)

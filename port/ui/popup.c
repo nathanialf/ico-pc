@@ -303,6 +303,16 @@ static int panel(Panel *pn)
     return 1;
 }
 
+int ui_popup_has_title(const char *title)
+{
+    for (int i = 0; title != NULL && i < s_count; i++) {
+        if (strcmp(s_queue[(s_head + i) % UI_POPUP_QUEUE].title, title) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 const char *ui_popup_title(void)
 {
     return s_count > 0 ? s_queue[s_head].title : "";

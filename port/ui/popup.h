@@ -95,6 +95,9 @@ void ui_popup_reset(void);
 /* The current popup's panel in the layout grid (font.h) at this vsync, for
    tests: x0, y0, x1, y1; 0 when none is showing. */
 int ui_popup_panel(float rect[4]);
+/* 1 when a popup with this title is showing or waiting (a notice asked for
+   again while it is still up is not queued twice). */
+int ui_popup_has_title(const char *title);
 /* The current popup's title (tests); "" when none is showing. */
 const char *ui_popup_title(void);
 /* Its body as shown (the Japanese and Korean line breaks in), "" when none

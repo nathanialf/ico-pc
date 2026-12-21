@@ -1025,7 +1025,7 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_SOFT_TITLE] = NULL,            /* "The graphics chip is not in use" */
     /* "The system is drawing every picture with the\nprocessor: no graphics driver is in use, so the\ngame will be very slow." */
     [UI_STR_SOFT_GENERIC] = NULL,
-    /* "ChromeOS is not giving Linux the graphics chip.\nType chrome://flags#crostini-gpu-support in\nChrome's address bar, set it to Enabled, then turn\nthe Chromebook off and on again (the page's\nRestart button is not enough). Google says\ngraphics in the newer Linux may work but will\nnot be fixed." */
+    /* "ChromeOS is not giving Linux the graphics chip.\n1. Type chrome://flags#crostini-gpu-support in\nChrome's address bar and set it to Enabled.\n2. Do not press the page's Restart button: it\ndoes not apply this, and Linux apps may show no\nwindow after it.\n3. Turn the Chromebook off and on again. That\napplies it and brings the windows back." */
     [UI_STR_SOFT_NO_NODE] = NULL,
     /* "Linux is not letting the game use the graphics\nchip. In the Terminal, type this and press Enter:\nsudo usermod -aG %s $USER\nThen turn the Chromebook off and on again and\nstart the game again." */
     [UI_STR_SOFT_NO_GROUP] = NULL,
@@ -1040,4 +1040,8 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_START_GUARD_TITLE] = NULL, /* "The game changed its graphics" */
     /* "%s did not start the last two times,\nso this start uses %s.\nYou can change it in the Options." */
     [UI_STR_START_GUARD_BODY] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    [UI_STR_GRAPHICS_SOFT_WHY] = NULL, /* "Why is the game slow?" */
+    /* "Shows the notice from the start again: why the graphics chip is not in use and what to do." */
+    [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = NULL,
 };

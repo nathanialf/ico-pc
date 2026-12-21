@@ -258,6 +258,20 @@ int ui__gfx_api_note(void)
     return valueSoftware() ? UI_STR_GRAPHICS_API_SOFT_NOTE : UI_STR_GRAPHICS_API_NOTE;
 }
 
+int ui__gfx_soft_why_shown(void)
+{
+    return s_gfxHostSet && s_gfxHost.software != NULL && s_gfxHost.softNotice != NULL &&
+           ui__gfx_state() == UI__GFX_IDLE && s_gfxHost.software() != 0;
+}
+
+void ui__gfx_soft_why(void)
+{
+    if (ui__gfx_soft_why_shown()) {
+        fprintf(stderr, "settings: Why is the game slow?: the start's notice asked for again\n");
+        s_gfxHost.softNotice();
+    }
+}
+
 int ui__gfx_step_backend(int dir)
 {
     if (s_backendCount < 2) {
