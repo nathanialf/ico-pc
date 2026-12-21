@@ -762,7 +762,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_STATES_CKPT_NONE] = "由版本 %s 建立，無法繼續，也沒有中繼點。",
     [UI_STR_OPT_EFFECT_GLOW_SMOOTH] = "影格間的光暈",
     [UI_STR_EFFECT_GLOW_SMOOTH_NOTE] =
-        "「原版」讓遊戲本身影格的光暈沿用到其間顯示的影格；「平滑」則為顯示的每一格重新計算，能跟上快速的鏡頭轉動，但會多佔用顯示卡的時間。",
+        "「原版」讓遊戲本身影格的光暈沿用到其間顯示的影格；「平滑」則每一格重新計算，能跟上快速的鏡頭轉動，但較佔用顯示卡。",
     [UI_STR_EFFECT_GLOW_SMOOTH_LOCKED] = "僅在影格率高於「原版」且光暈開啟時有作用。",
     [UI_STR_OPT_EFFECT_MOTION_BLUR_STRENGTH] = "動態模糊強度",
     [UI_STR_EFFECT_MOTION_BLUR_STRENGTH_NOTE] = "調小後殘影消失得更快；100 為 PS2 原本的殘影。",

@@ -2088,6 +2088,47 @@ static void testPixels(void)
     ui__set_record_hook(NULL);
 }
 
+/* The Japanese, Korean and Asian sheets' gap between two letters (menu_font.c
+   sheetGeo) goes with the text's size: at the menus' size
+   (UI_MENU_TEXT_SIZE, the size the geometries were fitted at) each letter
+   adds the fitted number of texels, as before the gap followed the size,
+   so a word of that size is as wide as it was; at half the size half of
+   it, and the whole word is half as wide.  (A fixed gap made the Asian
+   disc's notes, at size 19, run to a third line under the screen's edge.) */
+static void testGapFollowsSize(void)
+{
+    static const struct {
+        int sheet, glyphs;
+        const char *name, *word;
+    } k[] = {
+        {UI_SHEET_JA, 5, "ja", "\xE3\x82\xAA\xE3\x83\x97\xE3\x82\xB7\xE3\x83\xA7\xE3\x83\xB3"},
+        {UI_SHEET_KO, 4, "ko", "\xEA\xB2\x8C\xEC\x9E\x84\xEC\x9C\xBC\xEB\xA1\x9C"},
+        {UI_SHEET_ZH, 2, "zh", "\xE9\x81\xB8\xE9\xA0\x85"},
+    };
+
+    for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        float em, wx, gap, bx, by;
+        ui_set_sheet_language(k[i].sheet);
+        ui__menu_ja_geometry(k[i].sheet, &em, &wx, &gap, &bx, &by);
+        const float w = ui_measure_menu_text(UI_MENU_TEXT_SIZE, k[i].word);
+        const float h = ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.5f, k[i].word);
+        ui__menu_set_ja_geometry(k[i].sheet, em, wx, 0.0f, bx, by);
+        const float w0 = ui_measure_menu_text(UI_MENU_TEXT_SIZE, k[i].word);
+        const float h0 = ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.5f, k[i].word);
+        ui__menu_set_ja_geometry(k[i].sheet, em, wx, gap, bx, by);
+        CHECK(gap > 0.0f && fabsf((w - w0) - (float)k[i].glyphs * gap) < 0.01f,
+              "%s: at the menus' size the gap is the fitted %.1f texels a letter (%.3f over %d)",
+              k[i].name, (double)gap, (double)(w - w0), k[i].glyphs);
+        CHECK(fabsf((h - h0) - (float)k[i].glyphs * gap * 0.5f) < 0.01f,
+              "%s: at half the size half the gap (%.3f over %d)", k[i].name, (double)(h - h0),
+              k[i].glyphs);
+        CHECK(fabsf(h - w * 0.5f) < 0.02f,
+              "%s: the word half as wide at half the size (%.3f, %.3f)", k[i].name, (double)h,
+              (double)w);
+    }
+    ui_set_sheet_language(UI_LANG_EN);
+}
+
 int main(int argc, char **argv)
 {
     /* the frames here hold golden bytes (or read SCENE back) with list
@@ -2105,6 +2146,7 @@ int main(int argc, char **argv)
     testTranslationsFit();
     testRooms();
     testStrings();
+    testGapFollowsSize();
     ui_strings_for_each(visit, NULL);
     CHECK(s_visits > 5 * 300 && s_visitSub == 0,
           "ui_strings_for_each: %d strings, the subtitles not among them (%d)", s_visits,

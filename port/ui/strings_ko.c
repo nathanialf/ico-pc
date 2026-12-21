@@ -161,7 +161,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_TONE_CONTRAST] = "대비",
     [UI_STR_OPT_TONE_SATURATION] = "채도",
     [UI_STR_OPT_TONE_NOTE] =
-        "50은 게임이 그리는 그대로의 화면입니다. □를 누르면 50으로 돌아갑니다. CRT 필터도 바뀌지만 선명하게 그린 메뉴 글자는 바뀌지 않습니다.",
+        "50은 게임이 그리는 그대로입니다. □를 누르면 50으로 돌아갑니다. CRT 필터도 바뀌지만 선명한 메뉴 글자는 바뀌지 않습니다.",
     [UI_STR_VAL_CRT_SCANLINES] = "주사선",
     [UI_STR_VAL_CRT_CONSUMER] = "가정용 TV",
     [UI_STR_VAL_CRT_TRINITRON] = "Trinitron",
@@ -828,10 +828,10 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "켬: 그림자가 나타난 자리에 머물며 이코나 요르다를 쫓지 않습니다.",
     [UI_STR_OPT_VAR_CHAIN_SPEED] = "사슬 흔들림 속도",
     [UI_STR_OPT_VAR_CHAIN_SPEED_NOTE] =
-        "이코가 매달려 흔들 때 사슬이 흔들리는 속도입니다. 1이 가장 느리고 10이 가장 빠르며 4가 게임 원래 값입니다. 업적은 그대로 유지됩니다.",
+        "이코가 매달려 흔들 때 사슬이 흔들리는 속도입니다. 1이 가장 느리고 10이 가장 빠르며 4가 원래 값입니다. 업적은 유지됩니다.",
     [UI_STR_OPT_VAR_CHAIN_DAMPING] = "사슬 흔들림 멈춤",
     [UI_STR_OPT_VAR_CHAIN_DAMPING_NOTE] =
-        "이코가 사슬을 흔들지 않을 때 흔들림이 잦아드는 속도입니다. 1이 가장 느리고 10이 가장 빠르며 4가 게임 원래 값입니다. 업적은 그대로 유지됩니다.",
+        "이코가 사슬을 흔들지 않을 때 흔들림이 잦아드는 속도입니다. 1이 가장 느리고 10이 가장 빠르며 4가 원래 값입니다. 업적은 유지됩니다.",
     [UI_STR_VAL_VAR_CHAIN_ORIGINAL] = "4 (오리지널)",
     [UI_STR_LANG_RU_BOBTTZ] = "Русский (bob-ttz)",
     [UI_STR_LANG_RU_COBRA838] = "Русский (cobra838)",
@@ -897,7 +897,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "컨트롤러의 빛이 게임에 맞게 바뀝니다(요르다, 공격받을 때, 저장, 게임 오버). 끔: 게임이 빛을 바꾸지 않습니다.",
     [UI_STR_OPT_TRIGGER_STAGES] = "트리거 2단계",
     [UI_STR_TRIGGER_STAGES_NOTE] =
-        "절반: 당기기 시작하면 L2나 R2입니다. 끝까지: 끝까지 당기면 다른 버튼이 되며, 키 할당에서 동작을 정하기 전에는 아무 일도 하지 않습니다.",
+        "절반: 당기기 시작하면 L2나 R2입니다. 끝까지: 끝까지 당기면 다른 버튼이 되며, 키 할당에서 동작을 정해야 작동합니다.",
     [UI_STR_PAD_L2_HALF] = "L2 (절반)",
     [UI_STR_PAD_R2_HALF] = "R2 (절반)",
     [UI_STR_GRAPHICS_KEEP_WAIT] =
