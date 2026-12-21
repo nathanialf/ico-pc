@@ -510,7 +510,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_SOFT_GENERIC] =
             "El sistema dibuja cada imagen con el procesador:\nno hay ningún controlador gráfico en uso, así que\nel juego irá muy lento.",
         [UI_STR_SOFT_NO_NODE] =
-            "ChromeOS no le da a Linux el chip gráfico.\nEscribe chrome://flags#crostini-gpu-support en la\nbarra de direcciones de Chrome, elige Enabled y\nreinicia el Chromebook. Según Google, los gráficos\ndel Linux nuevo pueden funcionar pero no se\ncorregirán.",
+            "ChromeOS no le da a Linux el chip gráfico.\nEscribe chrome://flags#crostini-gpu-support en la\nbarra de direcciones de Chrome, elige Enabled (y\nel reinicio si se ofrece). Luego haz clic derecho\nen el icono de Terminal, elige \"Apagar Linux\" y\nvuelve a iniciar el juego. Según Google, los\ngráficos del Linux nuevo pueden funcionar pero no\nse corregirán.",
         [UI_STR_SOFT_NO_GROUP] =
             "Linux no deja que el juego use el chip gráfico.\nEn la Terminal, escribe esto y pulsa Intro:\nsudo usermod -aG %s $USER\nLuego haz clic derecho en el icono de Terminal,\nelige \"Apagar Linux\" (cerrar la ventana no basta)\ny vuelve a iniciar el juego.",
         [UI_STR_SOFT_NOT_LIVE] =

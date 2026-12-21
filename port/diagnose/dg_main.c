@@ -332,24 +332,56 @@ static void window_start(void)
     g.window = pid > 0 ? pid : 0;
 }
 
-/* whether the window is still up: "open", or how it ended */
+/* what is known of the progress window at the check's end: its process
+   (running, or how it ended) and its marks (dg_probe.h): the summary's
+   words are dg_window_words'.  A helper whose window system's start never
+   returned is ended here: it would wait there for good, one more with every
+   run of the check. */
 static const char *window_state(char *buf, size_t size)
 {
+    DgWindowFacts w;
     int status = 0;
-    if (g.window <= 0) {
-        return "not started";
+    memset(&w, 0, sizeof w);
+    w.mark = DG_WINDOW_MARK_UNKNOWN;
+    if (g.progress[0] != '\0') {
+        char path[sizeof g.progress + 16], text[512];
+        FILE *f;
+        snprintf(path, sizeof path, "%s" DG_WINDOW_MARKS_SUFFIX, g.progress);
+        w.mark = DG_WINDOW_MARK_NONE;
+        f = fopen(path, "r");
+        if (f != NULL) {
+            while (fgets(text, sizeof text, f) != NULL) {
+                text[strcspn(text, "\n")] = '\0';
+                if (strncmp(text, "video", 5) == 0) {
+                    w.mark = DG_WINDOW_MARK_VIDEO;
+                    snprintf(w.driver, sizeof w.driver, "%.20s", text[5] == ' ' ? text + 6 : "");
+                } else if (strcmp(text, "window") == 0) {
+                    w.mark = DG_WINDOW_MARK_WINDOW;
+                } else if (strcmp(text, "shown") == 0) {
+                    w.mark = DG_WINDOW_MARK_SHOWN;
+                }
+            }
+            fclose(f);
+        }
     }
-    const pid_t w = waitpid(g.window, &status, WNOHANG);
-    if (w == 0) {
-        return "open";
+    if (g.window > 0) {
+        w.started = 1;
+        const pid_t r = waitpid(g.window, &status, WNOHANG);
+        if (r == 0) {
+            w.alive = 1;
+            if (w.mark == DG_WINDOW_MARK_NONE) {
+                (void)kill(g.window, SIGKILL);
+                (void)waitpid(g.window, &status, 0);
+                g.window = -1;
+                w.ended = 1;
+            }
+        } else {
+            g.window = -1;
+            w.exitStatus = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+            w.sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+        }
     }
-    g.window = -1;
-    if (WIFSIGNALED(status)) {
-        snprintf(buf, size, "ended by %s", dg_signal_name(WTERMSIG(status)));
-    } else {
-        snprintf(buf, size, "did not open or was closed (status %d)",
-                 WIFEXITED(status) ? WEXITSTATUS(status) : -1);
-    }
+    (void)dg_window_words(&w, buf, size);
     return buf;
 }
 
@@ -439,6 +471,137 @@ static void child_section(const char *probe, const char *video, const char *titl
     say("%s: %s", title, short_end(res, w, sizeof w));
 }
 
+/* --- ChromeOS's window bridge: systemd's own words ------------------------ */
+
+/* A system tool in a child with a time limit (dg_child.h), its lines into
+   the report cut to 300 bytes each.  Only reads: "systemctl --user show" and
+   "list-units", "journalctl --user -u <the bridge's units>".  0 when it ran
+   to its end with status 0 (res filled either way; the caller frees it). */
+static int run_tool(const char *title, char *const *argv, DgChildResult *res)
+{
+    static char *const paths[] = {"/usr/bin/", "/bin/", NULL};
+    char exe[96], words[400];
+    char *args[24];
+    DgChildSpec spec;
+    int n = 0;
+    memset(res, 0, sizeof *res);
+    exe[0] = '\0';
+    for (int i = 0; paths[i] != NULL; i++) {
+        snprintf(exe, sizeof exe, "%s%s", paths[i], argv[0]);
+        if (access(exe, X_OK) == 0) {
+            break;
+        }
+        exe[0] = '\0';
+    }
+    if (exe[0] == '\0') {
+        if (g.haveReport) {
+            dg_report_line(&g.rep, "-- %s: not run: this system has no %s", title, argv[0]);
+        }
+        return -1;
+    }
+    args[n++] = exe;
+    for (int i = 1; argv[i] != NULL && n < 23; i++) {
+        args[n++] = argv[i];
+    }
+    args[n] = NULL;
+    memset(&spec, 0, sizeof spec);
+    spec.argv = args;
+    spec.firstLimitS = 8.0;
+    spec.graceS = 1.0;
+    spec.stuckS = 3.0;
+    spec.keepBytes = 24 * 1024;
+    if (dg_child_run(&spec, res) != 0) {
+        if (g.haveReport) {
+            dg_report_line(&g.rep, "-- %s: not run (%s)", title, res->notRun);
+        }
+        return -1;
+    }
+    if (g.haveReport) {
+        (void)dg_child_end_words(res, words, sizeof words);
+        dg_report_line(&g.rep, "-- %s: %s", title, words);
+        for (const char *p = res->text != NULL ? res->text : ""; *p != '\0';) {
+            const size_t len = strcspn(p, "\n");
+            if (len > 0) {
+                dg_report_line(&g.rep, "   | %.*s%s", (int)(len < 300 ? len : 300), p,
+                               len > 300 ? " ..." : "");
+            }
+            p += len;
+            if (*p == '\n') {
+                p++;
+            }
+        }
+        dg_report_sync(&g.rep);
+    }
+    return res->end == DG_END_EXIT && res->status == 0 ? 0 : -1;
+}
+
+/* What systemd's user manager says of the bridge's units, and their last
+   journal lines: those units' own lines only, nothing else of the journal.
+   Nothing is started, stopped or changed. */
+static void bridge_tools(DgFacts *facts)
+{
+    static char *const units[] = {"sommelier@0.service", "sommelier-x@0.service",
+                                  "sommelier@1.service", "sommelier-x@1.service",
+                                  "cros-garcon.service"};
+    DgChildResult res;
+    say("ChromeOS's window bridge (its services) ...");
+    for (size_t i = 0; i < sizeof units / sizeof units[0]; i++) {
+        char title[96];
+        char *argv[] = {"systemctl",
+                        "--user",
+                        "show",
+                        "-p",
+                        "LoadState,ActiveState,SubState,Result,NRestarts,ExecMainStatus,"
+                        "ActiveEnterTimestamp,InactiveEnterTimestamp",
+                        units[i],
+                        NULL};
+        snprintf(title, sizeof title, "systemctl --user show %s", units[i]);
+        const int rc = run_tool(title, argv, &res);
+        if (rc == 0 && i < DG_BRIDGE_UNITS) {
+            dg_unit_parse(res.text != NULL ? res.text : "", &facts->bridge[i]);
+        }
+        dg_child_free(&res);
+        if (rc != 0 && i == 0) {
+            break; /* no systemctl, or no user manager answers: once is enough */
+        }
+    }
+    {
+        char *argv[] = {"systemctl", "--user",     "list-units",  "sommelier*",
+                        "--all",     "--no-pager", "--no-legend", NULL};
+        (void)run_tool("systemctl --user list-units 'sommelier*' --all", argv, &res);
+        dg_child_free(&res);
+    }
+    {
+        char *argv[] = {"journalctl", "--user", "-u",         units[0], "-u",        units[1],
+                        "-u",         units[2], "-u",         units[3], "-u",        units[4],
+                        "-n",         "40",     "--no-pager", "-o",     "short-iso", NULL};
+        (void)run_tool("The bridge's services' last journal lines (journalctl --user, these "
+                       "units only)",
+                       argv, &res);
+        dg_child_free(&res);
+    }
+}
+
+/* the X server's or the Wayland compositor's probe as the summary's fact:
+   its connection and answer (the stages "connect", "extensions" and
+   "globals"; an end in "library" says nothing of the window system) */
+static int answer_of(const DgChildResult *res)
+{
+    const int inSession = strcmp(res->stage, "connect") == 0 ||
+                          strcmp(res->stage, "extensions") == 0 ||
+                          strcmp(res->stage, "globals") == 0;
+    if (res->end == DG_END_EXIT && res->status == 0) {
+        return DG_ANSWER_YES;
+    }
+    if (!inSession) {
+        return DG_ANSWER_UNKNOWN;
+    }
+    if (res->end == DG_END_LIMIT || res->end == DG_END_STUCK) {
+        return DG_ANSWER_SILENT;
+    }
+    return res->end == DG_END_EXIT ? DG_ANSWER_NO : DG_ANSWER_UNKNOWN;
+}
+
 int dg_parent_main(void)
 {
     DgSysFacts sys;
@@ -511,6 +674,17 @@ int dg_parent_main(void)
         dg_access_write(&none, &sys);
     }
     say("Graphics device: %s", ico_gpu_access_summary(&sys.access, w, sizeof w));
+    /* ChromeOS's window bridge: what the files and /proc show, then
+       systemd's own words (children with a limit) */
+    {
+        DgReport none;
+        memset(&none, 0, sizeof none);
+        none.fd = -1;
+        dg_bridge_write(g.haveReport ? &g.rep : &none, &sys);
+    }
+    if (sys.access.cros) {
+        bridge_tools(&facts);
+    }
 
     /* B: the probes of the device and the window systems */
     child_section("drm", NULL, "The graphics device's kernel driver", 10, &res);
@@ -523,8 +697,10 @@ int dg_parent_main(void)
     }
     dg_child_free(&res);
     child_section("x11", NULL, "The X server", 10, &res);
+    facts.xAnswer = answer_of(&res);
     dg_child_free(&res);
     child_section("wayland", NULL, "The Wayland compositor", 10, &res);
+    facts.wlAnswer = answer_of(&res);
     dg_child_free(&res);
     child_section("libs", NULL, "The graphics and sound libraries", 20, &res);
     dg_child_free(&res);
@@ -601,6 +777,12 @@ int dg_parent_main(void)
         }
     }
     facts.videoAsked = sys.videoAsked;
+    facts.xSocket = sys.xSocket;
+    facts.wlSocket = sys.wlSocket;
+    facts.upS = sys.upS;
+    facts.bridgeFiles = sys.bridgeFiles;
+    facts.bridgeProcs = sys.bridgeProcs;
+    facts.bridgeProcsHeld = sys.bridgeProcsHeld;
     {
         static char verdict[8192];
         size_t at = 0;
@@ -643,7 +825,7 @@ int dg_parent_main(void)
                                "window systems, C each window system with each graphics API (with "
                                "the game's own log lines), D sound.",
                                ico_gpu_access_summary(&sys.access, w, sizeof w),
-                               window_state((char[96]){0}, 96));
+                               window_state((char[200]){0}, 200));
         printf("\n%s", verdict);
         int anyWindow = 0;
         for (int v = 0; v < DG_VIDEOS; v++) {
@@ -651,7 +833,10 @@ int dg_parent_main(void)
                 anyWindow |= facts.combo[v][a].reached >= DG_STEP_WINDOW;
             }
         }
-        if (!anyWindow && (getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL)) {
+        /* (a window system that has stopped answering has its step in the
+           summary above: starting from another Terminal would not help) */
+        if (!anyWindow && !dg_verdict_session_stalled(&facts) &&
+            (getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL)) {
             printf("\nNo window could be opened on the display this program was given (DISPLAY "
                    "%s, WAYLAND_DISPLAY %s): the display does not answer. Please start it from "
                    "the Terminal app of the desktop (on a Chromebook: the Terminal app's Linux "

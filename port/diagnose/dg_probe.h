@@ -17,6 +17,12 @@
 /* the progress window's text file (the window probe reads it again and
    again; the parent rewrites it) */
 #define DG_PROGRESS_ENV "ICO_DIAGNOSE_PROGRESS"
+/* the progress window's marks: a file named as the progress file with this
+   suffix, one line added at each step it finishes ("video <driver>" when
+   its window system's start returned, "window" when its window was made,
+   "shown" at its first picture), so the summary says what is known of the
+   window and never "open" for a helper that is merely running */
+#define DG_WINDOW_MARKS_SUFFIX ".window"
 
 /* the protocol (dg_child.h): a stage and its limit in seconds; a result */
 void dg_out_stage(const char *name, double limitS);

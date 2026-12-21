@@ -662,8 +662,8 @@ static void testSoftware(void)
           "generic: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_NODE, "render", body, sizeof body);
     CHECK(strstr(body, "chrome://flags#crostini-gpu-support") != NULL &&
-              strstr(body, "Enabled") != NULL && strstr(body, "restart the Chromebook") != NULL &&
-              strstr(body, "Google says") != NULL,
+              strstr(body, "Enabled") != NULL && strstr(body, "\"Shut down Linux\"") != NULL &&
+              strstr(body, "the Chromebook") == NULL && strstr(body, "Google says") != NULL,
           "no node: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_GROUP, "video", body, sizeof body);
     CHECK(strstr(body, "\nsudo usermod -aG video $USER\n") != NULL &&

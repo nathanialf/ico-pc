@@ -16,6 +16,19 @@
  *     another reason); a node that opens but whose driver is not used (the
  *     virtual GPU offers no 3D, or the driver's own words); the window
  *     system failing (which one, how);
+ *   - before any of those, when no window opened and the session's window
+ *     system does not answer (DISPLAY's socket refuses or is missing, or
+ *     the Wayland socket takes a connection and the compositor stays
+ *     silent): that, and the step to try first (on ChromeOS: Shut down
+ *     Linux from the Terminal icon's menu, start it again, run the check
+ *     again), with how long Linux has been up.  Seen in issue 243's report:
+ *     a Chromebook's Linux up for 40 hours in which X11 had worked two days
+ *     before.  That the step cures it is not proven: the words say "try".
+ *     On ChromeOS the window bridge's state is named with it when known
+ *     (its service failed, its process stopped, running but silent, no
+ *     such services), and where its units exist the one Terminal line
+ *     that restarts them without a password comes second, as something
+ *     that "may also work".  The check itself restarts nothing;
  *   - each window system's and each graphics API's result in one table.
  */
 #ifndef ICO_DIAGNOSE_DG_VERDICT_H
@@ -56,6 +69,40 @@ typedef struct DgCombo {
                          its wall time against another processor-drawn combination */
 } DgCombo;
 
+/* a session socket (DISPLAY's, WAYLAND_DISPLAY's) as dg_system.c found it */
+enum {
+    DG_SOCK_UNKNOWN = 0, /* not set, a network display, or not checked */
+    DG_SOCK_ANSWERS,     /* it took a connection */
+    DG_SOCK_DEAD,        /* named by the session, but refusing or missing */
+};
+
+/* the X server's and the Wayland compositor's own probes (dg_probe_sys.c) */
+enum {
+    DG_ANSWER_UNKNOWN = 0, /* not run, or ended before its connection */
+    DG_ANSWER_YES,         /* connected and answered */
+    DG_ANSWER_NO,          /* no connection */
+    DG_ANSWER_SILENT,      /* connecting or waiting for its answer at the stage's limit */
+};
+
+/* ChromeOS's window bridge for Linux (sommelier): its two systemd user
+   units as "systemctl --user show" gave them (dg_main.c asks in a child) */
+enum { DG_BRIDGE_WL = 0, DG_BRIDGE_X, DG_BRIDGE_UNITS };
+
+typedef struct DgUnit {
+    int asked;       /* systemctl answered for the unit */
+    int loaded;      /* LoadState=loaded: the unit exists */
+    char active[20]; /* ActiveState: active, inactive, failed, activating... */
+    char sub[20];    /* SubState: running, dead, failed, auto-restart... */
+    char result[24]; /* Result: success, exit-code, signal, timeout... */
+    int restarts;    /* NRestarts (-1 not given) */
+} DgUnit;
+
+/* "sommelier@0.service", "sommelier-x@0.service" */
+const char *dg_bridge_unit_name(int which);
+/* systemctl show's "Key=Value" lines into u (asked set when a known key
+   was among them) */
+void dg_unit_parse(const char *text, DgUnit *u);
+
 typedef struct DgFacts {
     int cros;       /* ChromeOS's Linux environment */
     int crosNew;    /* its newer kind (no container) */
@@ -74,8 +121,37 @@ typedef struct DgFacts {
     int venus;             /* it offers Venus (Vulkan): 1, 0, -1 unknown */
     char driverWords[320]; /* the first words of a graphics driver that refused ("" none) */
     int videoAsked;        /* SDL_VIDEODRIVER or SDL_VIDEO_DRIVER set */
+    int xSocket;           /* DISPLAY's socket: DG_SOCK_* */
+    int wlSocket;          /* WAYLAND_DISPLAY's socket: DG_SOCK_* */
+    int xAnswer;           /* the X server's probe: DG_ANSWER_* */
+    int wlAnswer;          /* the Wayland compositor's probe: DG_ANSWER_* */
+    double upS;            /* how long Linux has been up, seconds (0 not read) */
+    /* ChromeOS's window bridge (read on ChromeOS only) */
+    int bridgeFiles; /* its units' template files are installed */
+    DgUnit bridge[DG_BRIDGE_UNITS];
+    int bridgeProcs;     /* sommelier processes found in /proc (-1 not looked for) */
+    int bridgeProcsHeld; /* those stopped (T) or zombies (Z) */
     DgCombo combo[DG_VIDEOS][DG_APIS];
 } DgFacts;
+
+/* how far the progress window's helper got, by its marks (dg_probe.h) */
+enum {
+    DG_WINDOW_MARK_UNKNOWN = -1, /* no marks file (no work folder) */
+    DG_WINDOW_MARK_NONE = 0,     /* its window system's start has not returned */
+    DG_WINDOW_MARK_VIDEO,        /* the window system started */
+    DG_WINDOW_MARK_WINDOW,       /* its window made */
+    DG_WINDOW_MARK_SHOWN,        /* its first picture presented */
+};
+
+typedef struct DgWindowFacts {
+    int started;     /* the helper's process was started */
+    int alive;       /* it is still running at the check's end */
+    int mark;        /* DG_WINDOW_MARK_* */
+    char driver[24]; /* the video driver it started on ("" unknown) */
+    int exitStatus;  /* not alive: its status (-1: a signal ended it) */
+    int sig;         /* the signal */
+    int ended;       /* alive and never past its window system's start: the check ended it */
+} DgWindowFacts;
 
 /* "x11", "wayland"; "vulkan", "opengl", "opengles" (the names SDL and the
    game's settings use) */
@@ -105,6 +181,21 @@ int dg_verdict_pick(const DgFacts *f, int *video, int *api);
 
 /* The summary's text (several lines, '\n'-ended) into out; its length */
 size_t dg_verdict_text(const DgFacts *f, char *out, size_t size);
+
+/* 1 when no window opened on any window system and the session's window
+   system does not answer: DISPLAY's socket named but refusing or missing,
+   or the Wayland socket answering while the compositor stayed silent (its
+   probe, or a combination that never got past the window system's start by
+   its limit).  The summary then names the step to try first. */
+int dg_verdict_session_stalled(const DgFacts *f);
+
+/* "40 h 5 min", "12 min", "45 s" from seconds ("" for none or less) */
+size_t dg_uptime_words(double seconds, char *out, size_t size);
+
+/* The summary's "Progress window:" words from what is known of the helper:
+   "shown (on Wayland)" only when its first picture was presented; a helper
+   merely running is never called open. */
+size_t dg_window_words(const DgWindowFacts *w, char *out, size_t size);
 
 /* One line for a combination in the table: "works on a graphics chip
    (NVIDIA ...), quick: textured 0.4 ns, empty picture 0.9 ms" / "fails at

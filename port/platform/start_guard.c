@@ -505,6 +505,62 @@ int start_guard_dbus_socket(const char *address, char *out, size_t size, int *ab
     return 0;
 }
 
+size_t start_guard_window_step(int cros, int hung, int displaySet, int bridgeUnits, char *out,
+                               size_t size)
+{
+    int n = 0;
+    if (out == NULL || size == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (cros && (hung || displaySet)) {
+        n = snprintf(out, size,
+                     "Linux's window system on this Chromebook has stopped answering, so no "
+                     "window can open. Linux has to start again. Try this: right-click the "
+                     "Terminal icon on the shelf, choose \"Shut down Linux\", then open the "
+                     "Terminal and start the game again.%s",
+                     bridgeUnits ? " If you would rather keep Linux running, this line in the "
+                                   "Terminal may also work (it restarts Linux's window system "
+                                   "alone and asks for no password): " START_GUARD_BRIDGE_RESTART
+                                 : "");
+    } else if (hung) {
+        n = snprintf(out, size,
+                     "The window system of this session does not answer, so no window can open. "
+                     "Try logging out and in again, or restart the computer, then start the game "
+                     "again.");
+    }
+    if (n < 0) {
+        out[0] = '\0';
+        return 0;
+    }
+    return (size_t)n < size ? (size_t)n : size - 1;
+}
+
+size_t start_guard_limit_words(int cros, int bridgeUnits, unsigned seconds, const char *driver,
+                               const char *logs, char *out, size_t size)
+{
+    char step[START_GUARD_STEP_MAX];
+    int n;
+    if (out == NULL || size == 0) {
+        return 0;
+    }
+    (void)start_guard_window_step(cros, 1, 1, bridgeUnits, step, sizeof step);
+    const int named = driver != NULL && driver[0] != '\0';
+    const int logged = logs != NULL && logs[0] != '\0';
+    /* the log's place before the step: the step may end in a line to type */
+    n = snprintf(out, size,
+                 "ico_pc: the game's window did not open: the window system gave no answer for "
+                 "%u s%s%s%s.%s%s%s\nico_pc: %s\n",
+                 seconds, named ? " (the game asked " : "", named ? start_guard_pretty(driver) : "",
+                 named ? " first)" : "", logged ? " The log is in " : "", logged ? logs : "",
+                 logged ? "." : "", step);
+    if (n < 0) {
+        out[0] = '\0';
+        return 0;
+    }
+    return (size_t)n < size ? (size_t)n : size - 1;
+}
+
 static void (*s_firstPictureFn)(void);
 
 void start_guard_set_first_picture_fn(void (*fn)(void))

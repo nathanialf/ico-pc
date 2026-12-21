@@ -501,7 +501,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_SOFT_GENERIC] =
         "システムがすべての画面をプロセッサで描いています。グラフィックドライバーが使われていないため、ゲームはとても遅くなります。",
     [UI_STR_SOFT_NO_NODE] =
-        "ChromeOS が Linux にグラフィックチップを使わせていません。Chrome のアドレスバーに chrome://flags#crostini-gpu-support と入力して Enabled にし、Chromebook を再起動してください。新しい Linux のグラフィックは動く場合もありますが、Google は修正しません。",
+        "ChromeOS が Linux にグラフィックチップを使わせません。Chrome で chrome://flags#crostini-gpu-support を Enabled にし、"
+        "ターミナルのアイコンを右クリックし「Linux をシャットダウン」を選び、ゲームを起動し直してください。新しい Linux では動かなくても Google は修正しません。",
     [UI_STR_SOFT_NO_GROUP] =
         "ゲームがグラフィックチップを使えません。ターミナルで次を入力して Enter:\nsudo usermod -aG %s $USER\n次にターミナルのアイコンを右クリックして「Linux をシャットダウン」を選び（閉じるだけでは不可）、ゲームを起動し直してください。",
     [UI_STR_SOFT_NOT_LIVE] =

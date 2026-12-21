@@ -1178,7 +1178,11 @@ sentence of `ico_video_start_failure` (`No display could be opened (asked for: w
 available; then tried: wayland, x11: No available video device).`) and `The game found no desktop to
 show its window on. If SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on your system, remove it and try
 again; the log says why.`, and the report's reason is `no display could be opened`
-([The video driver](#the-video-driver)).
+([The video driver](#the-video-driver)). On ChromeOS's Linux environment with `DISPLAY` or
+`WAYLAND_DISPLAY` set, a window system should be there, so the box names the step in place of
+`The game found no desktop ...` (`start_guard_no_display_step`, `start_guard_window_step`: Linux
+has to start again, the Terminal icon's "Shut down Linux"; also a log line `window: start: no
+video driver started: ...`).
 
 ## Tests
 

@@ -120,7 +120,7 @@ int main(void)
     ico_start_box_display_text(box, sizeof box,
                                "No display could be opened (asked for: wayland: wayland not "
                                "available; then tried: x11: No available video device)",
-                               kMore);
+                               NULL, kMore);
     CHECK_TEXT(box, "Could not open the game window.\nNo display could be opened (asked for: "
                     "wayland: wayland not available; then tried: x11: No available video "
                     "device).\nThe game found no desktop to show its window on. If "
@@ -128,13 +128,35 @@ int main(void)
                     "try again; the log says why.\n\nTo report it, attach the newest file in "
                     "logs that starts with report- (this time: report-x.zip).");
     CHECK(strstr(box, "graphics driver") == NULL);
-    ico_start_box_display_text(box, sizeof box, NULL, NULL);
+    ico_start_box_display_text(box, sizeof box, NULL, "", NULL);
     CHECK_TEXT(box, "Could not open the game window.\nNo display could be opened.\nThe game "
                     "found no desktop to show its window on. If SDL_VIDEODRIVER or "
                     "SDL_VIDEO_DRIVER is set on your system, remove it and try again; the log "
                     "says why.");
-    CHECK(ico_start_box_display_text(tiny, sizeof tiny, "x", NULL) == sizeof tiny - 1);
+    CHECK(ico_start_box_display_text(tiny, sizeof tiny, "x", NULL, NULL) == sizeof tiny - 1);
     CHECK_TEXT(tiny, "Could n");
+    /* with a step (start_guard_no_display_step: a Chromebook's Linux whose
+     * window system has stopped answering, issue 243's report: X11 "not
+     * available" with DISPLAY set): the step stands in place of "found no
+     * desktop" */
+    ico_start_box_display_text(box, sizeof box,
+                               "No display could be opened (tried: wayland,x11: x11 not "
+                               "available)",
+                               "Linux's window system on this Chromebook has stopped answering, "
+                               "so no window can open. Linux has to start again. Try this: "
+                               "right-click the Terminal icon on the shelf, choose \"Shut down "
+                               "Linux\", then open the Terminal and start the game again.",
+                               kMore);
+    CHECK_TEXT(
+        box,
+        "Could not open the game window.\nNo display could be opened (tried: "
+        "wayland,x11: x11 not available).\nLinux's window system on this Chromebook "
+        "has stopped answering, so no window can open. Linux has to start again. "
+        "Try this: right-click the Terminal icon on the shelf, choose \"Shut down "
+        "Linux\", then open the Terminal and start the game again.\nIf SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on your system, "
+        "remove it and try again; the log says why.\n\nTo report it, attach the "
+        "newest file in logs that starts with report- (this time: report-x.zip).");
+    CHECK(strstr(box, "found no desktop") == NULL);
     /* the graphics box keeps its advice: a backend failed after the display opened */
     ico_start_box_text(box, sizeof box, false, notes, NULL);
     CHECK(strstr(box, "Update your graphics driver and try again") != NULL);

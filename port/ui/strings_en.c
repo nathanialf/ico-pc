@@ -573,9 +573,11 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
                             "game will be very slow.",
     [UI_STR_SOFT_NO_NODE] = "ChromeOS is not giving Linux the graphics chip.\n"
                             "Type chrome://flags#crostini-gpu-support in\n"
-                            "Chrome's address bar, set it to Enabled and\n"
-                            "restart the Chromebook. Google says graphics in\n"
-                            "the newer Linux may work but will not be fixed.",
+                            "Chrome's address bar, set it to Enabled (press\n"
+                            "Restart if Chrome offers it), then right-click the\n"
+                            "Terminal icon, choose \"Shut down Linux\" and start\n"
+                            "the game again. Google says graphics in the newer\n"
+                            "Linux may work but will not be fixed.",
     [UI_STR_SOFT_NO_GROUP] = "Linux is not letting the game use the graphics\n"
                              "chip. In the Terminal, type this and press Enter:\n"
                              "sudo usermod -aG %s $USER\n"

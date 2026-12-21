@@ -153,6 +153,20 @@ const char *ico_gpu_access_summary(const IcoGpuAccessFacts *f, char *out, size_t
 const char *ico_gpu_access_env_text(const char *root, const char *(*getenvFn)(const char *),
                                     char *out, size_t size);
 
+/* ChromeOS's window bridge for Linux (sommelier: the Wayland socket
+   wayland-0 by the systemd user unit sommelier@0.service, the X display :0
+   by sommelier-x@0.service): 1 when both units' template files,
+   sommelier@.service and sommelier-x@.service, are under root in
+   usr/lib/systemd/user (where the cros-sommelier package puts them:
+   cros-container-guest-tools, cros-sommelier/BUILD), lib/systemd/user or
+   etc/systemd/user; else 0.  Only read: nothing is started or stopped.
+   For the words of a window system that has stopped answering
+   (start_guard.h start_guard_window_step): the Terminal line that restarts
+   the bridge is named only where the units are. */
+#define ICO_GPU_ACCESS_BRIDGE_WL "sommelier@0.service"
+#define ICO_GPU_ACCESS_BRIDGE_X "sommelier-x@0.service"
+int ico_gpu_access_bridge_units(const char *root);
+
 /* The game's own reading: ico_gpu_access_start reads the system's facts
    once ("/", the real calls) and writes the log's two lines; later calls do
    nothing.  ico_gpu_access_current is NULL before it or where the code is

@@ -75,7 +75,7 @@ leaves the report as written. The parts:
   combination, the cause when it is not, the window systems' lines, the table of six combinations,
   the sound's line, the game's device access line, the progress window's end.
 - **A. The system**: kernel, distribution, glibc, the processor's model and features (AVX...), the
-  processors the process may use and the cgroup's quota, memory, uptime and boot id, ChromeOS's
+  processors the process may use and the cgroup's quota, memory, uptime (seconds, and hours and minutes) and boot id, ChromeOS's
   markers, `/proc/version`, the versions of the graphics, window and sound packages from
   `/var/lib/dpkg/status` (no package manager is run), Vulkan drivers and layers, EGL vendors,
   Mesa's driver files, the environment (values only for display and driver variables; presence
@@ -83,7 +83,17 @@ leaves the report as written. The parts:
 - **B. The graphics device and the window systems**: the game's two device access lines
   (`gpu_access_linux.h`), the process's groups, each `/dev/dri` entry with owner, group, mode and
   open result, the virtio GPU's features, the session's sockets, and the `drm`, `x11`, `wayland`,
-  `libs` and `video` children.
+  `libs` and `video` children. On ChromeOS's Linux environment also its window bridge
+  (sommelier; `dg_bridge_write`, `bridge_tools`): whether the units' template files are
+  installed (`ico_gpu_access_bridge_units`), `/dev/wl0` and the Wayland socket's file with owner
+  and mode, the processes named sommelier or Xwayland from `/proc` with their state letter and
+  start time (no command lines), and, each in a child with an 8 s limit, `systemctl --user show
+  -p LoadState,ActiveState,SubState,Result,NRestarts,ExecMainStatus,ActiveEnterTimestamp,InactiveEnterTimestamp`
+  for `sommelier@0`, `sommelier-x@0`, `sommelier@1`, `sommelier-x@1` and `cros-garcon`,
+  `systemctl --user list-units 'sommelier*' --all`, and `journalctl --user -u` those five units
+  `-n 40 --no-pager -o short-iso` (those units' lines only, each cut to 300 bytes; nothing else
+  of the journal). A system without `systemctl` or `journalctl` gets a line saying so. Nothing
+  is started, stopped or changed.
 - **C.** Each window system with each graphics API: one `gfx` child each, with its results and the
   port's own log lines.
 - **D. Sound**: the `audio` children.
@@ -114,6 +124,46 @@ leaves the report as written. The parts:
   another error); the node opens but its driver offers no 3D (virtio_gpu with neither virgl nor
   Venus), or a graphics driver's own first line (`MESA-LOADER`, `libEGL`...). When no window opens
   at all, the window systems' failure is given first.
+- On ChromeOS the no-node cause says what is known of the setting: ChromeOS reads
+  `chrome://flags#crostini-gpu-support` when the Linux virtual machine starts (Chromium's
+  `crostini_manager.cc` sets `enable_gpu` on the request that starts it), so Linux has to start
+  again after it is changed: the Terminal icon's "Shut down Linux", then the Terminal again.
+  Whether a restart of the Chromebook is needed or enough is not known, so the words do not ask
+  for one. With the uptime read, the line ends `Linux has been running for 39 h 56 min; a setting
+  changed since then is not in force.` (`dg_uptime_words`): the fact, not a guess at what the
+  player did.
+- When no window opened and the session's window system does not answer
+  (`dg_verdict_session_stalled`: `DISPLAY`'s socket named but refusing or missing, or the Wayland
+  socket taking a connection while the compositor stayed silent in its own probe or in a
+  combination's video start), the cause is `Linux's window system here has stopped answering`
+  with what was found, and a `Try this first:` line before every other cause: on ChromeOS, Linux
+  has to start again (the Terminal icon's "Shut down Linux", the Terminal again, the check
+  again); elsewhere log out and in, or restart. Issue 243's report of 2026-12-20 is the case: a
+  Chromebook's Linux up for 144333 s (40 h 5 min) whose `DISPLAY :0` socket refused and whose
+  `wayland-0` socket answered with the compositor silent for 10 s, in the boot in which the game
+  had opened an X11 window two days before. That the step cures it is not proven; the line says
+  so. The Terminal's older advice for a display that does not answer (start the program from the
+  desktop's Terminal app) is left out then.
+- On ChromeOS that cause's line also says what is known of the window bridge (`bridge_words`),
+  the first that holds: a service of it failed (`ActiveState=failed`, inactive with a result
+  other than success, or activating with restarts counted: its state, result and restarts); a
+  sommelier process stopped or a zombie; systemctl answered and neither unit exists (and no unit
+  file): no such services; `sommelier@0` active with a process there: running but not
+  answering; no sommelier process. Where the units exist (by systemctl or by their files) a
+  second step follows the sure one, worded "may also work": the Terminal line `systemctl --user
+  restart sommelier@0.service sommelier-x@0.service`, which restarts both user units without a
+  password. Players report it for the older container kind
+  (https://gist.github.com/bzub/65aabace4a60874c61ece4838b6219f3); it is not confirmed on the
+  newer kind without a container. The units and where their files are installed:
+  cros-container-guest-tools, `cros-sommelier/BUILD` (`/usr/lib/systemd/user/`) and
+  `sommelier-x@.service` (`Restart=always`, `WantedBy=default.target`). The check never runs the
+  line.
+- The progress window's line says what is known (`dg_window_words`): the helper writes a mark
+  when its window system's start returned, when its window was made and at its first picture
+  (`DG_WINDOW_MARKS_SUFFIX`, a file beside the progress file), and only the last makes the line
+  `shown on Wayland`. A helper still waiting in its window system's start at the check's end is
+  ended by the check and reported `never shown`; before, a helper that was merely running read
+  `open`.
 
 ## What it cannot tell
 
@@ -139,4 +189,11 @@ leaves the report as written. The parts:
   but not held, another refusal, virtio_gpu without 3D, a driver's words, X11 ending by `SIGPIPE`
   with Wayland working, no window at all, a window with every API failing, the quickest processor
   combination and the game's order among equals, a timer that disagrees with its wall time by
-  its textured or its shaded figure, the speed classes).
+  its textured or its shaded figure, the speed classes; issue 243's report by hand, the window
+  system that has stopped answering: the step first and the flag after it, each half of the
+  pattern alone, the cases that are not it; the no-node cause's words with and without the
+  uptime; the window bridge's cases over made-up `systemctl show` lines (a failed service, running
+  but silent, a held process, a service started again and again, no such services, no answer from
+  systemctl with the files there) and the restart line second and only where the units exist; the
+  uptime's words; the progress window's words, never "open" for a helper that is
+  only running).

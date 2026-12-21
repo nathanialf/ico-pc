@@ -1949,7 +1949,8 @@ static int open_window(void)
 #else
         if (noDisplay[0]) {
             /* not "update your graphics driver": the display never opened */
-            ico_start_box_display_text(box, sizeof(box), noDisplay, more);
+            ico_start_box_display_text(box, sizeof(box), noDisplay, start_guard_no_display_step(),
+                                       more);
         } else {
             ico_start_box_text(box, sizeof(box), false, notes, more);
         }
