@@ -387,10 +387,37 @@ long win_bridge_pid(void)
     return s_pid > 0 ? (long)s_pid : -1;
 }
 
+static int s_ceilingMs; /* win_bridge_start_ceiling (0: the default) */
+
+void win_bridge_start_ceiling(int ms)
+{
+    s_ceilingMs = ms > 0 ? ms : 0;
+}
+
+int win_bridge_program_find(const char *root, char *out, size_t size)
+{
+    static const char *const places[] = WIN_BRIDGE_PROGRAM_PLACES;
+    for (size_t i = 0; places[i] != NULL; i++) {
+        char p[1024];
+        const int n = snprintf(p, sizeof p, "%s%s", root != NULL ? root : "", places[i]);
+        if (n > 0 && (size_t)n < sizeof p && access(p, X_OK) == 0 && (size_t)n < size) {
+            memcpy(out, p, (size_t)n + 1);
+            return 1;
+        }
+    }
+    if (size > 0) {
+        out[0] = '\0';
+    }
+    return 0;
+}
+
 WbPrivate win_bridge_start(const char *program, const char *runtimeDir, int limitMs, char *why,
                            size_t whySize)
 {
-    const char *prog = program != NULL ? program : WIN_BRIDGE_PROGRAM;
+    char found[512];
+    const char *prog = program != NULL                                      ? program
+                       : win_bridge_program_find(NULL, found, sizeof found) ? found
+                                                                            : WIN_BRIDGE_PROGRAM;
     char sockArg[96], dirVar[440], idVar[160], path[600], token[96] = "";
     char *argv[6];
     char **envp;
@@ -505,7 +532,7 @@ WbPrivate win_bridge_start(const char *program, const char *runtimeDir, int limi
         (void)atexit(win_bridge_stop);
     }
     /* its socket: there once it takes a connection */
-    while (since(&t0) * 1000.0 < (double)WIN_BRIDGE_START_MS) {
+    while (since(&t0) * 1000.0 < (double)(s_ceilingMs > 0 ? s_ceilingMs : WIN_BRIDGE_START_MS)) {
         const struct timespec ts = {0, 20000000};
         if (waitpid(pid, &status, WNOHANG) == pid) {
             s_pid = -1;
@@ -571,6 +598,20 @@ int win_bridge_sweep(const char *runtimeDir)
 }
 
 #else /* Windows, macOS, Android: no such bridge */
+
+void win_bridge_start_ceiling(int ms)
+{
+    (void)ms;
+}
+
+int win_bridge_program_find(const char *root, char *out, size_t size)
+{
+    (void)root;
+    if (size > 0) {
+        out[0] = '\0';
+    }
+    return 0;
+}
 
 WbSock win_bridge_probe_wayland(const char *path, int limitMs, double *secs)
 {

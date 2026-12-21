@@ -27,6 +27,9 @@ program (`/proc/self/exe`) with `ICO_DIAGNOSE_CHILD=<probe>` set, and runs one p
 | `video` | The game's own video start (`ico_video_start_orders` with the order the game picks here, `start_guard_base_order`). |
 | `gfx` | One window system with one graphics API (below). |
 | `audio` | SDL's audio drivers, the default playback device opened and closed (nothing played), for SDL's own choice and for each of pipewire, pulseaudio and alsa. |
+| `card` | The graphics device's primary node (`dg_probe_card.c`): a GBM device on the first `/dev/dri/card*` that opens for reading and writing, EGL on it (`EGL_PLATFORM_GBM_KHR`), an OpenGL (4.3, 4.2, 3.3 core) or OpenGL ES (3.2, 3.1, 3.0) context, its vendor, renderer, version and extension count, what the game's backend needs of it (`gl_es_needs_judge` for OpenGL ES; OpenGL 4.3, or 4.2 with the backend's list, and clip control), then a draw test into a 512x448 texture (a shaded and a textured pixel in ns by the wall clock around `glFinish`) and `glReadPixels` of 640x448 and of the display's size in ms. With `soft` in place of `card` the same test on Mesa's surfaceless platform with `LIBGL_ALWAYS_SOFTWARE=1`, for the comparison. libgbm, libEGL and the GL entry points (through `eglGetProcAddress`, so `libGLESv2.so.2` is not needed) are loaded at run time. |
+| `cardshow` | Pictures drawn on the primary node and shown in a window of `x11` or `wayland`: `shm` reads each back (`glReadPixels`) into shared memory (X11: SDL's window surface; Wayland: `wl_shm` buffers of its own on SDL's surface), `dmabuf` (Wayland) hands the GBM surface's buffer to the session's `zwp_linux_dmabuf_v1` without a copy and reports the compositor's `created`, `failed` or protocol error. 30 pictures of 960x720 (the game's window size) or of `ICO_DIAGNOSE_SIZE`; how many were shown, in what time, and a picture's drawing apart from its presenting (the read back and the hand-over to the window), since on issue 243's Chromebook the game's log put the present calls (106 ms a picture on X11) ahead of the drawing. On Wayland the wait for the compositor's frame after the hand-over is a third figure (`show_wait_ms`), not part of the presenting: it is the compositor's pace and its own work on the picture. The rows through a bridge of the check's own end with the bridge program's status; when the row ran to its last step a line says that the end is the bridge program's own. A combination whose device reads `virgl (...)` counts as having reached the virtual graphics device whatever the host draws with. |
+| `venus` | Mesa's Vulkan driver for a virtual GPU alone (`VK_DRIVER_FILES` set to `virtio_icd.json` by the parent, `VN_DEBUG=init`): the instance, the devices it lists. |
 | `window` | The progress window (SDL's software renderer and debug text), reading the progress file the parent writes; it ends on its own once the check is over. |
 
 A child's lines go to one pipe (standard output and error together). A line `@@stage <name>
@@ -102,15 +105,24 @@ leaves the report as written. The parts:
   (https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/README.md), so its
   journal lines are about what the player started and opened, not about windows. A system without `systemctl` or `journalctl` gets a line saying so. Nothing
   is started, stopped or changed. The Terminal's step for it ends with `done (N s)` or `no
-  answer from the service manager (N s)`. Then, on ChromeOS only, a window bridge of the check's
+  answer from the service manager (N s)`, or `not asked: this system has no systemctl (N s)`. Then, on ChromeOS only, a window bridge of the check's
   own (`bridge_own`, the game's `port/platform/win_bridge.h`): three `bridge:` lines, the
   session's Wayland socket asked for its globals and the X display's socket asked for its
   connection setup, each over a plain socket with a limit (4 s and 2 s) and with the answer's kind and
-  time, then `a new bridge instance (/usr/bin/sommelier --parent on a socket of its own, started
-  and ended by this check): <result>`, the result one of `win_bridge_private_words`. When the new
+  time, then `a new bridge instance (<program> --parent on a socket of its own, started
+  and ended by this check): <result>`, the result one of `win_bridge_private_words`. The program
+  is looked for in every place of `WIN_BRIDGE_PROGRAM_PLACES` (`win_bridge_program_find`):
+  `/usr/bin/sommelier`, which the unit runs (`ExecStart=/usr/bin/sommelier`,
+  https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-sommelier/sommelier@.service,
+  one unit file for the container and for the Linux without one), then
+  `/opt/google/cros-containers/bin/sommelier` (the folder ChromeOS shares its own programs into
+  Linux through: the same package's `BUILD` links `sommelier.elf` there) and
+  `/usr/local/bin/sommelier`; with none there the line lists the places. The Terminal's step
+  gives the time the session's own sockets took and the new instance's result with its own time. When the new
   instance answers, the `video` child runs once more with `WAYLAND_DISPLAY` naming its socket
   (the row `A new bridge instance: the game's window system start through it`), and a fourth
-  line says `opens the window system: yes`, `no` or `not tried (it gave no answer)`. The instance
+  line says `opens the window system: yes`, `no` or `not tried` with the reason (no bridge program
+  was found, the new instance did not start, or it gave no answer). The instance
   is a child of the check, ended and collected before the next section, except when the
   session's Wayland socket gave no answer and the instance's window system started: then it
   stays to the check's end, `WAYLAND_DISPLAY` names it for the children and every Wayland row of
@@ -125,6 +137,28 @@ leaves the report as written. The parts:
 - **C.** Each window system with each graphics API: one `gfx` child each, with its results and the
   port's own log lines.
 - **D. Sound**: the `audio` children.
+- **E.** The graphics chip through the graphics device's primary node (`card_section`), only when
+  the render node did not open for this user and a `/dev/dri/card*` does. The kernel lets a
+  client of the primary node that is not the DRM master use every ioctl marked
+  `DRM_RENDER_ALLOW` (`drm_ioctl_permit`,
+  https://elixir.bootlin.com/linux/v6.6/source/drivers/gpu/drm/drm_ioctl.c#L530), and virtio_gpu
+  marks all of its own so since Linux 5.4 ("drm/virtio: drop DRM_AUTH usage from the driver"), so
+  the question is which of Mesa's and ChromeOS's ways use that node. One child each, in this
+  order: `session:` lines for each sommelier and Xwayland process with the `/dev/dri` nodes it
+  holds open (`/proc/<pid>/fd`); `card` with OpenGL, `soft` with OpenGL, `card` with OpenGL ES,
+  `soft` with OpenGL ES; when a context was made, `cardshow` with shared memory on X11 and on
+  Wayland and without a copy on Wayland, each at the game's window size and again at the
+  display's; with a bridge program on the system, the `gfx` child
+  for Wayland with OpenGL and with OpenGL ES started as the only program of a sommelier of the
+  check's own (`<program> --force-drm-device=<node> --enable-linux-dmabuf --stable-scaling
+  <this program>`: sommelier hands its program the connection as `WAYLAND_SOCKET` and ends with
+  it; not `--parent`, which does not hand that option on to the process it starts for each
+  program; without the option sommelier looks for render nodes only); the `venus` child as the
+  system is; where a render node exists, the `venus` child with `ICO_DIAGNOSE_NS=<node>`, which
+  first puts the primary node in the render node's place for itself alone (`dg_card_ns_enter`: a
+  user and mount namespace of its own, the one node bound over the other; no rights asked for,
+  nothing outside the process changed) and reports `ns entered` or `ns refused` with the reason;
+  and, when that lists a device, the `gfx` child with Vulkan on Wayland and on X11 the same way.
 
 **Nothing personal.** The report is attached to a public issue, and its second line promises
 facts about the system's graphics and sound only. So (`dg_report.h`):
@@ -244,6 +278,26 @@ facts about the system's graphics and sound only. So (`dg_report.h`):
   cros-container-guest-tools, `cros-sommelier/BUILD` (`/usr/lib/systemd/user/`) and
   `sommelier-x@.service` (`Restart=always`, `WantedBy=default.target`). These are facts for the
   report's reader; the summary asks for nothing to be done with them.
+- On ChromeOS with no new bridge instance asked (`bridgeOwn` not tried, no program found, or not
+  started) the line after the cause is `Not told apart:` in place of `What is known:`: the test
+  that separates ChromeOS's side from Linux's side was not made, both known causes are given,
+  and a failed service adds that its state points to Linux's side. `What is known: this happens
+  after Chrome was restarted ...` is said only when a new instance got no answer from ChromeOS
+  either.
+- `Not finished:` (`DgFacts.shortStep`): the libraries step ended by the check at its limit; the
+  report is short of that step's lines.
+- After the window systems' line, when section E ran (`dg_card_text` over `DgCard`): `Graphics
+  chip through <node> (...)`, a row for OpenGL and for OpenGL ES on it (no context and why, or
+  `reaches the graphics chip` / `drawn by the processor all the same` with renderer and version,
+  whether the game's needs are met and what is missing, the textured and shaded pixel with the
+  processor's figures of the same test, the read-back times), the pictures in a window by shared
+  memory and without a copy, the bridge of the check's own, Vulkan as the system is and with the
+  node in the render node's place, the session's own X server and bridge, then one `Route:` line:
+  every route that reached the chip with its figure (drawn on the node and shown without a copy;
+  drawn on the node and read back; a bridge of the game's own on the node; Vulkan with the node
+  in the render node's place), `..., but none of its pictures reached a window`, or `no route
+  through <node> reached the graphics chip`. A context on the node whose renderer is the
+  processor (Mesa's GBM platform falls back to it without an error) counts as not reached.
 - The progress window's line says what is known (`dg_window_words`): the helper writes a mark
   when its window system's start returned, when its window was made and at its first picture
   (`DG_WINDOW_MARKS_SUFFIX`, a file beside the progress file), and only the last makes the line
@@ -294,6 +348,12 @@ facts about the system's graphics and sound only. So (`dg_report.h`):
   connection closed, not started, nothing said without sommelier, and ChromeOS's answer with
   and without the window system's start, whose cause and "What is known" name Linux's own
   services, and the `Window service:` line when the rows went through it and one presented);
+  with no new instance asked (not tried, no program, not started) `Not told apart:` in place
+  of "What is known", a failed service pointed to; a step ended at its limit (`Not finished:`);
+  the primary node's lines (`card_cases`: not tried, OpenGL ES reaching the chip with both ways
+  to a window, the copy-free way refused, reached with nothing shown, the game's needs not met,
+  a context drawn by the processor, a bridge of the check's own, Vulkan with the node in the
+  render node's place and that place refused);
   every summary made there is checked to hold none of the words that ask the
   player to end Linux or to type a line (the test's `summary`); the
   uptime's words (to the nearest minute, "about", seconds exact under a minute); the progress

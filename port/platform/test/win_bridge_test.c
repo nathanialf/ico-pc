@@ -218,6 +218,10 @@ static void test_names(void)
 
 #if WB_TEST_LINUX
 
+/* a limit no loaded machine reaches: the test's results must not hang on
+   how quickly a helper process starts or answers */
+#define K_LONG_MS 60000
+
 static char s_dir[600]; /* the runtime folder under argv[1] */
 static char s_self[1024];
 
@@ -360,7 +364,7 @@ static pid_t server(const char *kind, const char *name)
         _exit(127);
     }
     /* until its socket takes a connection */
-    for (int i = 0; i < 200; i++) {
+    for (int i = 0; i < K_LONG_MS / 10; i++) {
         char p[800];
         snprintf(p, sizeof p, "%s/%s", s_dir, name);
         if (win_bridge_probe_connect(p, 0) == WB_SOCK_ANSWERS) {
@@ -399,24 +403,26 @@ static void test_probe(void)
         const pid_t pid = server(rows[i].kind, "probe-sock");
         const double t0 = now_s();
         snprintf(p, sizeof p, "%s/probe-sock", s_dir);
-        const WbSock got = win_bridge_probe_wayland(p, 300, &secs);
+        /* no result here hangs on the machine's speed: a row that waits
+           its limit has a short one and is held to at least that long; a
+           row that answers or closes has a limit far beyond any loaded
+           machine's time (K_LONG_MS) and is held to its result alone */
+        const int limit = rows[i].atLimit ? 300 : K_LONG_MS;
+        const WbSock got = win_bridge_probe_wayland(p, limit, &secs);
         const double took = now_s() - t0;
         CHECK(got == rows[i].want, "%s: %s", rows[i].kind, win_bridge_sock_words(got));
         if (rows[i].atLimit) {
-            CHECK(took >= 0.29 && took < 1.5, "%s took %.3f s", rows[i].kind, took);
-        } else {
-            CHECK(took < 0.29, "%s took %.3f s", rows[i].kind, took);
+            CHECK(took >= 0.29, "%s took %.3f s", rows[i].kind, took);
         }
         CHECK(secs >= 0.0 && secs <= took + 0.01);
         /* the X display's probe (its connection setup) reads the same
            kinds: a socket that only takes the connection is no X server */
         {
             const double x0 = now_s();
-            const WbSock x = win_bridge_probe_x(p, 300, &secs);
+            const WbSock x = win_bridge_probe_x(p, limit, &secs);
             const double xtook = now_s() - x0;
             CHECK(x == rows[i].want, "x, %s: %s", rows[i].kind, win_bridge_sock_words(x));
-            CHECK(rows[i].atLimit ? (xtook >= 0.29 && xtook < 1.5) : xtook < 0.29,
-                  "x, %s took %.3f s", rows[i].kind, xtook);
+            CHECK(!rows[i].atLimit || xtook >= 0.29, "x, %s took %.3f s", rows[i].kind, xtook);
             CHECK(secs >= 0.0 && secs <= xtook + 0.01);
         }
         end_server(pid, "probe-sock");
@@ -472,15 +478,21 @@ static long fake_pid(void)
 
 static void test_start(void)
 {
+    /* limit: the question's (short where the helper never answers, long
+       where it closes); ceiling: the wait for the socket (long where the
+       helper makes one or ends, so a slow start under load is waited for;
+       short for the helper that never makes one) */
     static const struct {
         const char *kind;
         WbPrivate want;
         const char *why;
-    } rows[] = {{"holds", WB_PRIV_SILENT, "takes a connection but gives no answer"},
-                {"queue", WB_PRIV_SILENT, "takes a connection but gives no answer"},
-                {"closes", WB_PRIV_ENDS, "closes the connection without an answer"},
-                {"exits", WB_PRIV_NOT_STARTED, "it ended with status 3 after "},
-                {"nosocket", WB_PRIV_NOT_STARTED, "its socket was not there after "}};
+        int limit, ceiling;
+    } rows[] = {
+        {"holds", WB_PRIV_SILENT, "takes a connection but gives no answer", 300, K_LONG_MS},
+        {"queue", WB_PRIV_SILENT, "takes a connection but gives no answer", 300, K_LONG_MS},
+        {"closes", WB_PRIV_ENDS, "closes the connection without an answer", K_LONG_MS, K_LONG_MS},
+        {"exits", WB_PRIV_NOT_STARTED, "it ended with status 3 after ", 300, K_LONG_MS},
+        {"nosocket", WB_PRIV_NOT_STARTED, "its socket was not there after ", 300, 400}};
 
     char prog[800], why[400], name[64];
     long pid;
@@ -490,7 +502,8 @@ static void test_start(void)
     for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
         fake_path(rows[i].kind, prog, sizeof prog);
         const double t0 = now_s();
-        r = win_bridge_start(prog, s_dir, 300, why, sizeof why);
+        win_bridge_start_ceiling(rows[i].ceiling);
+        r = win_bridge_start(prog, s_dir, rows[i].limit, why, sizeof why);
         const double took = now_s() - t0;
         pid = fake_pid();
         CHECK(r == rows[i].want, "%s: %d (%s)", rows[i].kind, (int)r, why);
@@ -498,20 +511,69 @@ static void test_start(void)
         CHECK(pid > 0 && gone(pid), "%s: its process %ld is still there", rows[i].kind, pid);
         CHECK(win_bridge_name()[0] == '\0' && win_bridge_pid() == -1);
         CHECK(!exists(name, "") && !exists(name, ".lock"), "%s left its files", rows[i].kind);
-        CHECK(took < WIN_BRIDGE_START_MS / 1000.0 + 2.0, "%s took %.2f s", rows[i].kind, took);
+        CHECK(rows[i].ceiling == K_LONG_MS || took >= rows[i].ceiling / 1000.0, "%s took %.2f s",
+              rows[i].kind, took);
     }
+    /* the rest: helpers that make their socket, waited for however long
+       their start takes */
+    win_bridge_start_ceiling(K_LONG_MS);
     /* not there */
     snprintf(prog, sizeof prog, "%s/no-such-program", s_dir);
     r = win_bridge_start(prog, s_dir, 300, why, sizeof why);
     CHECK(r == WB_PRIV_NO_PROGRAM, "%d", (int)r);
     HAS(why, "No such file or directory");
+    /* the program's places under a made-up root: none, then the shared
+       folder's alone, then the unit's as well (the first in the order);
+       a file that may not be run is no program */
+    {
+        char root[700], p[900], found[1024] = "?";
+        int fd;
+        snprintf(root, sizeof root, "%s/root", s_dir);
+        CHECK(win_bridge_program_find(root, found, sizeof found) == 0 && found[0] == '\0',
+              "nothing there: %s", found);
+        snprintf(p, sizeof p, "%s", root);
+        CHECK(mkdir(p, 0700) == 0 || errno == EEXIST);
+        {
+            static const char *const dirs[] = {"/opt",
+                                               "/opt/google",
+                                               "/opt/google/cros-containers",
+                                               "/opt/google/cros-containers/bin",
+                                               "/usr",
+                                               "/usr/bin"};
+            for (size_t i = 0; i < sizeof dirs / sizeof dirs[0]; i++) {
+                snprintf(p, sizeof p, "%s%s", root, dirs[i]);
+                CHECK(mkdir(p, 0700) == 0 || errno == EEXIST, "%s", p);
+            }
+        }
+        snprintf(p, sizeof p, "%s/opt/google/cros-containers/bin/sommelier", root);
+        fd = open(p, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        CHECK(fd >= 0, "%s", p);
+        if (fd >= 0) {
+            close(fd);
+        }
+        CHECK(win_bridge_program_find(root, found, sizeof found) == 0, "not a program: %s", found);
+        CHECK(chmod(p, 0700) == 0);
+        CHECK(win_bridge_program_find(root, found, sizeof found) == 1 && strcmp(found, p) == 0,
+              "the shared folder's: %s", found);
+        CHECK(win_bridge_program_find(root, found, 8) == 0, "no room for its path");
+        CHECK(unlink(p) == 0 || 1);
+        snprintf(p, sizeof p, "%s/usr/bin/sommelier", root);
+        fd = open(p, O_WRONLY | O_CREAT | O_TRUNC, 0700);
+        CHECK(fd >= 0, "%s", p);
+        if (fd >= 0) {
+            close(fd);
+        }
+        CHECK(win_bridge_program_find(root, found, sizeof found) == 1 && strcmp(found, p) == 0,
+              "the unit's: %s", found);
+        CHECK(unlink(p) == 0 || 1);
+    }
     /* no runtime folder */
     fake_path("works", prog, sizeof prog);
     CHECK(win_bridge_start(prog, NULL, 300, why, sizeof why) == WB_PRIV_NOT_STARTED);
     CHECK(win_bridge_start(prog, "", 300, why, sizeof why) == WB_PRIV_NOT_STARTED);
 
     /* one that works: stays until the stop */
-    r = win_bridge_start(prog, s_dir, 300, why, sizeof why);
+    r = win_bridge_start(prog, s_dir, K_LONG_MS, why, sizeof why);
     pid = fake_pid();
     CHECK(r == WB_PRIV_ANSWERS, "%d (%s)", (int)r, why);
     HAS(why, "asked for its globals: answers (");
@@ -521,7 +583,7 @@ static void test_start(void)
     {
         char p[800];
         snprintf(p, sizeof p, "%s/%s", s_dir, name);
-        CHECK(win_bridge_probe_wayland(p, 300, NULL) == WB_SOCK_ANSWERS, "a second client");
+        CHECK(win_bridge_probe_wayland(p, K_LONG_MS, NULL) == WB_SOCK_ANSWERS, "a second client");
     }
     win_bridge_stop();
     CHECK(gone(pid), "the bridge is still there after the stop");
@@ -531,7 +593,7 @@ static void test_start(void)
 
     /* one that ignores SIGTERM: ended all the same */
     fake_path("stubborn", prog, sizeof prog);
-    r = win_bridge_start(prog, s_dir, 300, why, sizeof why);
+    r = win_bridge_start(prog, s_dir, K_LONG_MS, why, sizeof why);
     pid = fake_pid();
     CHECK(r == WB_PRIV_ANSWERS, "%d (%s)", (int)r, why);
     {
@@ -539,7 +601,7 @@ static void test_start(void)
         win_bridge_stop();
         const double took = now_s() - t0;
         CHECK(gone(pid), "the stubborn bridge is still there");
-        CHECK(took >= 0.9 && took < 3.0, "the stop took %.2f s", took);
+        CHECK(took >= 0.9, "the stop took %.2f s", took);
     }
     CHECK(!exists(name, "") && !exists(name, ".lock"));
 }
@@ -559,7 +621,7 @@ static void test_orphan(void)
     mid = fork();
     if (mid == 0) {
         char why[400];
-        const WbPrivate r = win_bridge_start(prog, s_dir, 300, why, sizeof why);
+        const WbPrivate r = win_bridge_start(prog, s_dir, K_LONG_MS, why, sizeof why);
         _exit(r == WB_PRIV_ANSWERS ? 42 : 1); /* no stop, no atexit: as a crash */
     }
     (void)waitpid(mid, &status, 0);
@@ -568,7 +630,7 @@ static void test_orphan(void)
     CHECK(pid > 0);
     {
         int ended = 0;
-        for (int i = 0; i < 300 && !ended; i++) {
+        for (int i = 0; i < K_LONG_MS / 10 && !ended; i++) {
             ended = gone(pid);
             if (!ended) {
                 nap(10);

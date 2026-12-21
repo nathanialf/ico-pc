@@ -418,6 +418,17 @@ static void put_procs(Out *o, int n)
    sentence, the first that holds ("" nothing known).  A new fact about the
    bridge (another probe's result) gets its sentence here, in the order of
    what it settles. */
+/* a service of the bridge has failed */
+static int bridge_failed(const DgFacts *f)
+{
+    for (int k = 0; k < DG_BRIDGE_UNITS; k++) {
+        if (unit_failed(&f->bridge[k])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void bridge_words(const DgFacts *f, Out *o)
 {
     const DgUnit *wl = &f->bridge[DG_BRIDGE_WL], *x = &f->bridge[DG_BRIDGE_X];
@@ -641,6 +652,9 @@ static void cause_stalled(const DgFacts *f, Out *o)
                                               : ""));
         } else if (f->bridgeOwn == 2) {
             put(o, " A new bridge instance could not be started by this check.");
+        } else if (f->bridgeOwn == 1) {
+            put(o, " No window bridge program was found on this Linux, so this check could "
+                   "start no new instance.");
         }
     }
     put(o, "\n");
@@ -651,6 +665,28 @@ static void cause_stalled(const DgFacts *f, Out *o)
                "bridge services that have stopped. The game (v0.12.7 and later) starts a bridge "
                "of its own in this case and should open its window; if it does not, please "
                "attach its log with this report.");
+        if (up[0] != '\0') {
+            put(o, " Linux has been running for %s.", up);
+        }
+        put(o, " Nothing below can be judged before a window opens.\n");
+        return;
+    }
+    if (f->cros && f->bridgeOwn != 3 && f->bridgeOwn != 4) {
+        /* no new instance was asked: ChromeOS's side and Linux's side were
+           not told apart, and neither is named as the cause */
+        put(o,
+            "Not told apart: whether ChromeOS's side or Linux's side of the window service "
+            "has stopped. The one test that separates them, a new window bridge started by "
+            "this check and asked for ChromeOS's answer, %s. Both are known to give this "
+            "picture: ChromeOS's side stops answering after Chrome was restarted while Linux "
+            "kept running (for example by the Restart button on chrome://flags), because "
+            "ChromeOS makes its side once, when Linux starts; and Linux's own bridge can "
+            "stop while ChromeOS still answers%s. Either way it comes back when the "
+            "Chromebook is turned off and on again; then run this check again.",
+            f->bridgeOwn == 1   ? "was not made: no bridge program was found on this Linux"
+            : f->bridgeOwn == 2 ? "was not made: the new bridge did not start"
+                                : "was not made",
+            bridge_failed(f) ? " (its services' state above points to that one)" : "");
         if (up[0] != '\0') {
             put(o, " Linux has been running for %s.", up);
         }
@@ -784,5 +820,250 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
         }
     }
     window_line(f, &o);
+    if (f->shortStep[0] != '\0') {
+        put(&o,
+            "Not finished: %s. The report is short of what that step reads; the slowness is "
+            "this system's at that moment (a busy or slow disk is one cause), not a fault "
+            "found.\n",
+            f->shortStep);
+    }
+    return o.at;
+}
+
+/* --- the graphics chip through the device's primary node ------------------ */
+
+static int card_gl_chip(const DgCardGl *g)
+{
+    return g->ran && g->made && g->software == 0;
+}
+
+static int card_show_chip(const DgCardShow *s)
+{
+    return s->ran && s->ok && s->software == 0 && s->shown > 0;
+}
+
+/* a combination through the virtual graphics device (Mesa's "virgl (...)":
+   the host's renderer in the brackets) reached it, whatever the host draws
+   with: in a test machine the host may itself draw with a processor */
+static int card_combo_chip(const DgCombo *c)
+{
+    return works(c) && (c->software == 0 || strncmp(c->device, "virgl", 5) == 0 ||
+                        strncmp(c->device, "Virtio-GPU Venus", 16) == 0);
+}
+
+int dg_card_reached(const DgCard *c)
+{
+    if (!c->tried) {
+        return 0;
+    }
+    return card_gl_chip(&c->gl) || card_gl_chip(&c->gles) || card_combo_chip(&c->bridgeGl) ||
+           card_combo_chip(&c->bridgeGles) || card_combo_chip(&c->nsVk[DG_VIDEO_X11]) ||
+           card_combo_chip(&c->nsVk[DG_VIDEO_WAYLAND]);
+}
+
+static void card_gl_line(Out *o, const char *api, const DgCardGl *g, const DgCardGl *soft)
+{
+    put(o, "  %s on it: ", api);
+    if (!g->ran) {
+        put(o, "not tried.\n");
+        return;
+    }
+    if (!g->made) {
+        put(o, "no context: %s.\n", g->fail[0] != '\0' ? g->fail : "no reason given");
+        return;
+    }
+    put(o, "%s (%s; %s)",
+        g->software == 0 ? "reaches the graphics chip" : "drawn by the processor all the same",
+        g->renderer[0] != '\0' ? g->renderer : "its name not read",
+        g->version[0] != '\0' ? g->version : "its version not read");
+    if (g->needsOk == 1) {
+        put(o, "; what the game needs of it is there");
+    } else if (g->needsOk == 0) {
+        put(o, "; the game's needs are NOT met: %s",
+            g->needsMissing[0] != '\0' ? g->needsMissing : "the detail names them");
+    }
+    if (g->texNs > 0.0 || g->shadeNs > 0.0) {
+        put(o, "; a textured pixel %.2f ns, a shaded pixel %.2f ns", g->texNs, g->shadeNs);
+        if (soft->ran && soft->made && (soft->texNs > 0.0 || soft->shadeNs > 0.0)) {
+            put(o, " (the same test drawn by the processor: %.2f and %.2f ns)", soft->texNs,
+                soft->shadeNs);
+        }
+    }
+    if (g->read448Ms > 0.0) {
+        put(o, "; a 640x448 picture read back in %.2f ms", g->read448Ms);
+        if (g->readDispMs > 0.0) {
+            put(o, ", one of the display's size in %.2f ms", g->readDispMs);
+        }
+    }
+    if (!g->drawn && g->fail[0] != '\0') {
+        put(o, "; then failed: %s", g->fail);
+    }
+    put(o, ".\n");
+}
+
+static void card_show_words(Out *o, const DgCardShow *s)
+{
+    for (int k = 0; k < 2; k++) {
+        if (k == 1 && !s[k].ran) {
+            break;
+        }
+        put(o, "%s", k ? "; " : "");
+        if (!s[k].ran) {
+            put(o, "not tried");
+        } else if (!s[k].ok) {
+            put(o, "failed: %s", s[k].fail[0] != '\0' ? s[k].fail : "no reason given");
+        } else {
+            put(o,
+                "%dx%d: %d of %d pictures shown, a picture drawn in %.2f ms and presented "
+                "in %.2f ms",
+                s[k].w, s[k].h, s[k].shown, s[k].of, s[k].drawMs, s[k].presentMs);
+            if (s[k].waitMs > 0.0) {
+                put(o, " (then %.2f ms until the window system's frame)", s[k].waitMs);
+            }
+            put(o, "%s", s[k].software == 1 ? " (drawn by the processor)" : "");
+        }
+    }
+}
+
+static void card_vk_words(Out *o, const DgCardVk *v)
+{
+    if (!v->ran) {
+        put(o, "not tried");
+    } else if (v->devices > 0) {
+        put(o, "lists %s%s", v->device[0] != '\0' ? v->device : "a device",
+            v->software == 1 ? " (the processor)" : "");
+    } else {
+        put(o, "lists no device%s%s", v->fail[0] != '\0' ? ": " : "", v->fail);
+    }
+}
+
+size_t dg_card_text(const DgCard *c, char *out, size_t size)
+{
+    Out o = {out, size, 0};
+    char w[600];
+    int routes = 0;
+    if (size == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (!c->tried) {
+        return 0;
+    }
+    put(&o,
+        "Graphics chip through %s (the graphics device's other node, which this user may open; "
+        "these checks changed nothing on the system and asked for no rights):\n",
+        c->node[0] != '\0' ? c->node : "the primary node");
+    card_gl_line(&o, "OpenGL", &c->gl, &c->softGl);
+    card_gl_line(&o, "OpenGL ES", &c->gles, &c->softGles);
+    put(&o, "  Its pictures in a window, read back through shared memory: X11: ");
+    card_show_words(&o, c->shmX);
+    put(&o, "; Wayland: ");
+    card_show_words(&o, c->shmWl);
+    put(&o, ".\n  Its pictures in a window without a copy (Wayland, the session's own window "
+            "service): ");
+    card_show_words(&o, c->dmabufWl);
+    put(&o, ".\n  A window bridge of this check's own told to use that node (Mesa's ordinary "
+            "way to a window): ");
+    if (!c->bridge) {
+        put(&o, "not tried (no bridge program on this system).\n");
+    } else {
+        (void)dg_combo_words(&c->bridgeGl, w, sizeof w);
+        put(&o, "OpenGL: %s; ", w);
+        (void)dg_combo_words(&c->bridgeGles, w, sizeof w);
+        put(&o, "OpenGL ES: %s.\n", w);
+    }
+    put(&o, "  Vulkan (Mesa's driver for the virtual graphics chip): as the system is it ");
+    card_vk_words(&o, &c->venus);
+    if (c->ns == 1) {
+        put(&o, "; with that node in the render node's place for the check's own process alone "
+                "it ");
+        card_vk_words(&o, &c->venusNs);
+        for (int v = 0; v < DG_VIDEOS; v++) {
+            if (c->nsVk[v].ran || c->nsVk[v].failWords[0] != '\0') {
+                (void)dg_combo_words(&c->nsVk[v], w, sizeof w);
+                put(&o, "; in a window on %s so: %s", dg_video_pretty(v), w);
+            }
+        }
+        put(&o, ".\n");
+    } else if (c->ns == 0) {
+        put(&o,
+            "; that node could not be put in the render node's place for the check's own "
+            "process: %s.\n",
+            c->nsWhy[0] != '\0' ? c->nsWhy : "no reason given");
+    } else {
+        put(&o, ".\n");
+    }
+    if (c->xDri3 >= 0 || c->bridgeHolds >= 0) {
+        put(&o, "  The session's own: the X server %s; the window bridge's processes %s.\n",
+            c->xDri3 == 1   ? "offers DRI3 (it can hand a program the graphics device)"
+            : c->xDri3 == 0 ? "has no DRI3 (it hands no program the graphics device)"
+                            : "was not asked",
+            c->bridgeHolds == 1   ? "hold a graphics device node open"
+            : c->bridgeHolds == 0 ? "hold no graphics device node open"
+                                  : "were not read");
+    }
+    put(&o, "Route:");
+    if (card_gl_chip(&c->gl) || card_gl_chip(&c->gles)) {
+        const char *apis = card_gl_chip(&c->gl) && card_gl_chip(&c->gles) ? "OpenGL and OpenGL ES"
+                           : card_gl_chip(&c->gl)                         ? "OpenGL"
+                                                                          : "OpenGL ES";
+        if (card_show_chip(c->dmabufWl)) {
+            put(&o,
+                "%s %s drawn on %s and shown without a copy on Wayland (a picture presented "
+                "in %.2f ms)",
+                routes++ ? ";" : " the graphics chip was reached by", apis, c->node,
+                c->dmabufWl[0].presentMs);
+        }
+        if (card_show_chip(c->shmX) || card_show_chip(c->shmWl)) {
+            put(&o, "%s %s drawn on %s and read back into the window (a picture presented in: ",
+                routes++ ? ";" : " the graphics chip was reached by", apis, c->node);
+            if (card_show_chip(c->shmX)) {
+                put(&o, "X11 %.2f ms%s", c->shmX[0].presentMs,
+                    card_show_chip(c->shmWl) ? ", " : "");
+            }
+            if (card_show_chip(c->shmWl)) {
+                put(&o, "Wayland %.2f ms", c->shmWl[0].presentMs);
+            }
+            put(&o, ")");
+        }
+        if (routes == 0) {
+            put(&o, "%s %s drawn on %s, but none of its pictures reached a window",
+                routes++ ? ";" : " the graphics chip was reached by", apis, c->node);
+        }
+    }
+    if (card_combo_chip(&c->bridgeGl) || card_combo_chip(&c->bridgeGles)) {
+        const DgCombo *b = card_combo_chip(&c->bridgeGl) && c->bridgeGl.texaNs > 0.0 ? &c->bridgeGl
+                           : card_combo_chip(&c->bridgeGles) ? &c->bridgeGles
+                                                             : &c->bridgeGl;
+        put(&o, "%s a window bridge of the game's own on %s (%s",
+            routes++ ? ";"
+                     : " the graphics "
+                       "chip was reached by",
+            c->node,
+            card_combo_chip(&c->bridgeGl) && card_combo_chip(&c->bridgeGles)
+                ? "OpenGL and OpenGL ES"
+            : card_combo_chip(&c->bridgeGl) ? "OpenGL"
+                                            : "OpenGL ES");
+        if (b->texaNs > 0.0) {
+            put(&o, ", a textured pixel %.2f ns", b->texaNs);
+        }
+        if (b->presentMs > 0.0) {
+            put(&o, ", an empty picture %.1f ms", b->presentMs);
+        }
+        put(&o, ")");
+    }
+    for (int v = 0; v < DG_VIDEOS; v++) {
+        if (card_combo_chip(&c->nsVk[v])) {
+            put(&o,
+                "%s Vulkan on %s with the node in the render node's place for the game's "
+                "process (a textured pixel %.2f ns)",
+                routes++ ? ";" : " the graphics chip was reached by", dg_video_pretty(v),
+                c->nsVk[v].texaNs);
+        }
+    }
+    if (routes == 0) {
+        put(&o, " no route through %s reached the graphics chip", c->node);
+    }
+    put(&o, ".\n");
     return o.at;
 }

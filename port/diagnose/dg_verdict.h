@@ -141,8 +141,85 @@ typedef struct DgFacts {
     int bridgeOwnVideo; /* the window system started through it: 1, 0, -1 not tried */
     int bridgeOwnUsed;  /* the session's socket gave no answer and it did: the Wayland
                            rows went through it, as the game plays through its own */
+    /* a step of the system's part that the check ended at its limit, so the
+       report is short of what it reads ("" none): its title and how it
+       ended ("The graphics and sound libraries: did not end in ...") */
+    char shortStep[320];
     DgCombo combo[DG_VIDEOS][DG_APIS];
 } DgFacts;
+
+/* --- the graphics chip through the device's primary node ------------------
+   (dg_probe_card.c's probes; dg_main.c runs them where the render node does
+   not open for this user and a primary node does) */
+
+/* an OpenGL or OpenGL ES context on the node, or the same test drawn by the
+   processor */
+typedef struct DgCardGl {
+    int ran;                /* the child ran */
+    int made;               /* the context was made */
+    int drawn;              /* the draw test ran to its end */
+    int software;           /* the renderer is the processor (1), a chip (0), unknown (-1) */
+    char renderer[160];     /* GL_RENDERER */
+    char version[96];       /* GL_VERSION */
+    int needsOk;            /* what the game's backend needs: met (1), not (0), unknown (-1) */
+    char needsMissing[320]; /* what is missing ("" none) */
+    double texNs, shadeNs;  /* the draw test's textured and shaded pixel, ns (0 not measured) */
+    double read448Ms;       /* a 640x448 picture read back, ms */
+    double readDispMs;      /* a picture of the display's size read back, ms */
+    char fail[240];         /* how it failed ("" not) */
+} DgCardGl;
+
+/* pictures drawn on the node and shown in a window */
+typedef struct DgCardShow {
+    int ran;
+    int ok;           /* ran to its end */
+    int software;     /* as DgCardGl */
+    int shown, of;    /* pictures the window system took */
+    int w, h;         /* the pictures' size */
+    double workMs;    /* drawing, reading back and handing over, a picture (medians), ms */
+    double drawMs;    /* of that: drawing */
+    double presentMs; /* of that: reading back and handing to the window (the presenting) */
+    double waitMs;    /* then, on Wayland: the wait for the window system's frame */
+    char fail[240];
+} DgCardShow;
+
+/* Mesa's Vulkan driver for a virtual GPU, alone */
+typedef struct DgCardVk {
+    int ran;
+    int devices; /* the devices it lists */
+    int software;
+    char device[160]; /* the first one's name */
+    char fail[240];
+} DgCardVk;
+
+typedef struct DgCard {
+    int tried;                 /* the probes ran */
+    char node[64];             /* "/dev/dri/card0" */
+    DgCardGl gl, gles;         /* on the node */
+    DgCardGl softGl, softGles; /* the same test drawn by the processor */
+    /* each at the game's window size [0] and at the display's [1] */
+    DgCardShow shmX[2], shmWl[2]; /* read back through shared memory */
+    DgCardShow dmabufWl[2];       /* without a copy, on the session's Wayland socket */
+    int bridge;                   /* a bridge of the check's own told to use the node: 1 tried,
+                                  0 no bridge program on this system */
+    DgCombo bridgeGl, bridgeGles; /* the game's renderer in a window through it */
+    DgCardVk venus;               /* as the system is */
+    int ns;                       /* the node in the render node's place for one process:
+                                  1 done, 0 refused, -1 not tried */
+    char nsWhy[240];
+    DgCardVk venusNs;        /* with it */
+    DgCombo nsVk[DG_VIDEOS]; /* the game's Vulkan renderer in a window with it */
+    int xDri3;               /* the session's X server has DRI3: 1, 0, -1 unknown */
+    int bridgeHolds;         /* the session's bridge processes hold a graphics device node
+                                 open: 1, 0, -1 unknown */
+} DgCard;
+
+/* The summary's lines for those probes ("" when not tried): each route's
+   result with its figures, then one "Route:" line that names the routes
+   that reached the chip, or says that none did.  Its length. */
+size_t dg_card_text(const DgCard *c, char *out, size_t size);
+/* 1 when a route reached the graphics chip */
+int dg_card_reached(const DgCard *c);
 
 /* how far the progress window's helper got, by its marks (dg_probe.h) */
 enum {
