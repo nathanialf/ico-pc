@@ -15,6 +15,7 @@
 #endif
 #include "dg_probe.h"
 
+#include <limits.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -397,7 +398,7 @@ static const char *const k_libs[] = {
 int dg_lib_file(void *handle, char *out, size_t size)
 {
     struct link_map *map = NULL;
-    char real[512];
+    char real[PATH_MAX]; /* realpath writes up to PATH_MAX: a smaller buffer is an overflow */
     if (handle == NULL || dlinfo(handle, RTLD_DI_LINKMAP, &map) != 0 || map == NULL ||
         map->l_name == NULL || map->l_name[0] == '\0') {
         snprintf(out, size, "loaded (its file not named)");

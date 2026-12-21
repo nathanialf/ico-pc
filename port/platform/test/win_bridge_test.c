@@ -655,7 +655,9 @@ int main(int argc, char **argv)
         /* a short path: a unix socket's name is at most 107 bytes */
         snprintf(s_dir, sizeof s_dir, "%s/wbt", argv[1]);
         snprintf(cmd, sizeof cmd, "rm -rf '%s'", s_dir);
-        (void)system(cmd);
+        if (system(cmd) != 0) {
+            fprintf(stderr, "win_bridge_test: %s did not end with 0\n", cmd);
+        }
         if (mkdir(s_dir, 0700) != 0) {
             fprintf(stderr, "win_bridge_test: mkdir %s: %s\n", s_dir, strerror(errno));
             return 2;
@@ -680,7 +682,9 @@ int main(int argc, char **argv)
     {
         char cmd[800];
         snprintf(cmd, sizeof cmd, "rm -rf '%s'", s_dir);
-        (void)system(cmd);
+        if (system(cmd) != 0) {
+            fprintf(stderr, "win_bridge_test: %s did not end with 0\n", cmd);
+        }
     }
 #else
     (void)argc;
