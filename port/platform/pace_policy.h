@@ -683,6 +683,46 @@ enum {
     PACE_CLOCK_LEFT_PERIOD /* it gave a refresh more than 1 % off the report */
 };
 
+/* The lag the pictures' reads leave (issue 248).  A picture handed to the
+ * render thread holds the renderer's state until its reads end (rd_thread.h:
+ * its walk), and the game step's next renderer call waits for them
+ * (rd__texlock_wait).  Where the walk is short (Vulkan, which records its
+ * commands and leaves the work to the GPU) that wait is a few ms.  On
+ * OpenGL the driver may do the GPU's work inside the walk's own calls: on
+ * llvmpipe the walk is the whole picture (139 ms of a 142 ms picture in
+ * the issue's log), so each picture handed over holds the step that
+ * follows it about one picture, past the pacer's resync limit (RESYNC_NS,
+ * or the lock's PACE_LOCK_DEBT_VSYNCS periods).  Dropped there, the lag is
+ * game time lost at every picture: the game ran at the picture rate (6.4
+ * game fps at 5.9 pictures a second; Vulkan on the same machine 30.0 at
+ * 6.1).  Kept, it is run off as any late step's: the steps behind skip
+ * their pictures (pace_original_gate's late arm, pace_late_skip, the
+ * lock's late skip), the game keeps its rate and the pictures come at
+ * about one per reads and step period.
+ *
+ * pace_owed_resync, at each pace's end: lateNs how far the next step is
+ * behind its due time (0: on time), waitNs the game thread's waits for a
+ * picture's reads since the last pace (rd_thread_read_wait_ns's growth),
+ * typNs a picture's typical reads (render_thread.c's estimate; 0: not
+ * known), limitNs the path's resync limit.  The wait is owed (o->owedNs)
+ * when it is one picture's: not over PACE_RT_TYP_CLAMP times the typical
+ * reads.  A wait far over them (a pipeline made inside the walk, a
+ * stage's textures, the first pictures after a switch) is a stall, not a
+ * picture: owed nothing, its lag dropped as before.  The owed lag never
+ * exceeds the lag itself (a step on time owes nothing), and a resync
+ * clears it.  True: drop the lag (lateNs over limitNs and the owed lag
+ * together); a pace over the limit kept by the owed lag counts in
+ * o->kept and its lag past the limit in o->keptMaxNs (the longest; the
+ * caller clears it when read), for the 10 s line. */
+typedef struct PaceOwed {
+    uint64_t owedNs;    /* the lag the reads' waits left, still to run off */
+    unsigned kept;      /* paces over the limit not dropped because of it */
+    uint64_t keptMaxNs; /* the longest lag over the limit among them */
+} PaceOwed;
+
+bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
+                      uint64_t limitNs);
+
 /* Zero-initialise, then pace_lock_reset. */
 typedef struct PaceLock {
     unsigned n;         /* presents a step (pace_lock_presents) */
@@ -764,6 +804,13 @@ typedef struct PaceLock {
        last present's wait for the display (PaceLockIo.displayWaited) */
     PaceBudget budget;
     uint64_t gpuNs, stepNs, lastDisplayWaitNs, discWaitNs;
+    /* the lag the pictures' reads left (pace_owed_resync, issue 248): the
+       caller sets readWaitNs (the game thread's waits for a picture's reads
+       since its last call) and readTypNs (a picture's typical reads) before
+       each pace_lock_vsync; a step past PACE_LOCK_DEBT_VSYNCS periods is
+       dropped only past the owed lag as well */
+    uint64_t readWaitNs, readTypNs;
+    PaceOwed owed;
 } PaceLock;
 
 /* n for a cap equal to the refresh: round(cap * periodNs / 1e9) when the cap

@@ -121,6 +121,30 @@ PaceOrig pace_original_gate(bool keep, bool busy, uint64_t nowNs, uint64_t dueNs
     return busy ? PACE_ORIG_BUSY : PACE_ORIG_PRESENT;
 }
 
+bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
+                      uint64_t limitNs)
+{
+    /* one picture's reads waited for: owed; a stall far over them: not */
+    if (typNs != 0 && waitNs <= PACE_RT_TYP_CLAMP * typNs) {
+        o->owedNs += waitNs;
+    }
+    if (o->owedNs > lateNs) {
+        o->owedNs = lateNs; /* run off as far as the steps caught up */
+    }
+    if (lateNs <= limitNs) {
+        return false;
+    }
+    if (lateNs - limitNs <= o->owedNs) {
+        o->kept++;
+        if (lateNs - limitNs > o->keptMaxNs) {
+            o->keptMaxNs = lateNs - limitNs;
+        }
+        return false;
+    }
+    o->owedNs = 0;
+    return true;
+}
+
 uint64_t pace_next_present(uint64_t nextPresent, uint64_t startNs, uint64_t gap)
 {
     const uint64_t n = nextPresent + gap;
@@ -2520,9 +2544,11 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
     uint64_t next = L->due + (uint64_t)off;
     double nextFrac = off - (double)(uint64_t)off;
 
-    if (now > next && (double)(now - next) > PACE_LOCK_DEBT_VSYNCS * period) {
-        /* far behind (a stage load): the lag is dropped and the grid starts
-           again from now; the presents in flight were on the old one */
+    if (pace_owed_resync(&L->owed, now > next ? now - next : 0, L->readWaitNs, L->readTypNs,
+                         (uint64_t)(PACE_LOCK_DEBT_VSYNCS * period))) {
+        /* far behind (a stage load), past what the pictures' reads left
+           (pace_owed_resync): the lag is dropped and the grid starts again
+           from now; the presents in flight were on the old one */
         L->resyncs++;
         L->droppedNs += now - next;
         L->rateClean = false;

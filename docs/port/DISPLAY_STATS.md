@@ -11,7 +11,9 @@ presentation modes (`port/platform/window_host.c` (`window_pace_log`); `port/pla
 **The first line** (`window: N presents, ...`): the presents, the movie presents (and how many
 failed), the game frames shown and the frame numbers (which also count the frames the game dropped
 unshown, so a gap between the two is not a slowdown), the block's seconds, presented and game frames
-a second, the vsyncs and the simulated rate, the resyncs and the lag they dropped, the new frames
+a second, the vsyncs and the simulated rate, the resyncs and the lag they dropped (and in brackets
+the paces over the limit kept because the lag was the steps' waits for the pictures' reads, with
+the longest lag over the limit among them, run off instead: [RENDER_THREAD.md](RENDER_THREAD.md#reads-longer-than-a-step)), the new frames
 the late-present skip left unpresented (`skipped N presents (late L, slow S)`: by arm, the timer
 path's and the lock's together, the lock having the late arm only, [Pacing](DISPLAY.md#pacing)); at Frame
 rate Original `steps late N (frames not presented M)`, the steps that ended past their period and

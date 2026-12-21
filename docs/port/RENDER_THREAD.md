@@ -591,3 +591,36 @@ made current on the render|game thread (...)` a failed one.
 The replay tool runs the same jobs on a thread of the renderer's own, without SDL
 (`rd_replay_tool --render-thread off|sync|on`; `rd_thread_local_start`), for the `rd_thread_ab`
 test.
+
+## Reads longer than a step
+
+Issue 248. The step after a hand-over waits at its first
+renderer call for the picture's reads (texLock), so a walk longer than a step makes that step
+late by about the walk. Vulkan's walk only records commands (2.6 ms of a 142 ms picture on
+llvmpipe), but an OpenGL driver may do the GPU's work inside the walk's own calls: on llvmpipe
+the walk was the whole picture (139.4 ms of 141.9 in the issue's log, 2 cores, X11), each step
+after a hand-over 128-219 ms late, past `RESYNC_NS`, and each dropped lag was game time lost:
+6.4 game fps at 5.9 pictures a second, where Vulkan on the same machine kept 30.0 at 6.1 (60
+resyncs dropping 7918 ms a 10 s block). The lag a step's wait for a picture's reads left is now
+owed, not dropped: each pace passes the game thread's read waits since the last one
+(`rd_thread_read_wait_ns`) and a picture's typical reads (the render thread's estimate) to
+`pace_owed_resync` (`port/platform/pace_policy.h`), which drops a lag only when it is over the
+limit and the owed part together; the steps behind then skip their pictures by the
+late arm and run the lag off, so the game keeps its rate and the pictures come about `1000 /
+(walk + present + a frame interval)` a second. A wait over twice the typical reads (a pipeline
+made inside the walk, a stage's textures, the first pictures after a Graphics API switch, before
+any picture is timed) owes nothing and its lag is dropped as before; the owed part never exceeds
+the lag, and a step on time owes nothing. The same rule holds on the timer path (`RESYNC_NS`) and
+under the vsync lock (`PACE_LOCK_DEBT_VSYNCS` periods, `PaceLock.owed`). Its count is in the
+10 s line's `N resyncs dropping D ms (K kept: behind by the pictures' reads, at most X ms over the
+limit, run off, not dropped)`. A step still waits for its picture's reads, so where they pass the
+audio's 120 ms lead the sound pauses for the rest at each picture
+([AUDIO.md](AUDIO.md#the-outputs-clock)): on llvmpipe at 2 cores with OpenGL ES and 200 to 300 ms
+reads, 3 to 5.5 s of silence a 10 s block, where the rule before left 8 to 9 s (the game at 4 fps
+held the sound back with it). `pace_rate_test`
+(`testOriginalSlowReads`) holds it: walks of 20 to 300 ms with a 20 ms present, PAL and NTSC,
+the game at its rate within 0.5 % with no lag dropped and the pictures at least 0.9 of `1000 /
+(walk + present + a frame)`; the rule before held the game under 0.6 of its rate from 139 ms
+(11.2 of 29.97 at NTSC), and a single 3 s stall is still dropped.
+The pacing it changes is [DISPLAY.md](DISPLAY.md#pacing)'s (Frame rate Original, item 1; the timer
+path; the vsync lock's resync).

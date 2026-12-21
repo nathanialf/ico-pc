@@ -1247,6 +1247,155 @@ static void testOriginalSpread(void)
     CHECK(r.fps >= 0.95 * 1000.0 / 54.0);
 }
 
+/* Frame rate Original with reads longer than a step (issue 248): OpenGL on
+   llvmpipe, where the driver draws inside the walk's own calls, so a
+   picture's reads are the whole picture (139 ms of 142 in the issue's log).
+   The model is window_present.c's Original pace and render_thread.c's
+   picture: a picture handed over holds the renderer's state for W (its
+   walk), then presents for P on the render thread; the step after it waits
+   at its first renderer call until the reads end (rd__texlock_wait), then
+   runs its own C; its frame's picture goes through pace_original_gate; the
+   pace sleeps to the next due time or, behind, judges the lag with
+   pace_owed_resync on the step's read wait and the reads' typical time
+   (PaceRtTyp, as render_thread.c notes it a picture).  owed false gives the
+   rule before (nothing owed: a lag over RESYNC_NS dropped), as in the
+   issue's log, where the game ran at about the picture rate (6.4 game fps
+   at 5.9 pictures a second).  Returns the game's frames and the pictures a second over 60 s
+   after 10 s, and the lag dropped. */
+typedef struct OSlow {
+    double gameFps, picFps, droppedMs;
+    unsigned resyncs, kept;
+} OSlow;
+
+#define ORIG_RESYNC_NS 100000000ull /* window_present.h RESYNC_NS */
+
+static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, double stepMs,
+                               bool owed, uint64_t stallAt, double stallMs)
+{
+    const uint64_t warm = 10000000000ull, end = warm + 60000000000ull;
+    uint64_t now = 0, due = 0, readsEnd = 0, renderFree = 0, dropped = 0;
+    unsigned frames = 0, pics = 0, step = 0;
+    PaceOwed o;
+    PaceRtTyp reads;
+    OSlow r;
+
+    memset(&o, 0, sizeof o);
+    memset(&reads, 0, sizeof reads);
+    memset(&r, 0, sizeof r);
+    while (now < end) {
+        /* a step a simulated vsync, due at due; a game frame closes every
+           second one.  Its first renderer call waits for the picture's reads */
+        uint64_t wait = readsEnd > now ? readsEnd - now : 0;
+
+        if (stallAt != 0 && step == stallAt) {
+            /* a pipeline made inside the walk: one wait far over a picture's */
+            wait += (uint64_t)(stallMs * 1e6);
+        }
+        now += wait + spread(stepMs, 0.1);
+        if (step++ % 2u == 1u) {
+            /* the frame's picture: the gate (window_lines.c, the vsync's period) */
+            if (pace_original_gate(false, renderFree > now, now, due, vsync) == PACE_ORIG_PRESENT) {
+                const uint64_t w = spread(walkMs, 0.05);
+
+                readsEnd = now + w;
+                renderFree = readsEnd + spread(presentMs, 0.1);
+                pace_rt_typ_note(&reads, w); /* render_thread.c's readsTyp */
+                pics += now >= warm ? 1u : 0u;
+            }
+            frames += now >= warm ? 1u : 0u;
+        }
+        /* the pace: the next due time, a sleep to it, or the lag judged */
+        due += vsync;
+        if (now < due) {
+            now = due;
+        }
+        if (pace_owed_resync(&o, now - due, wait, owed ? pace_rt_typ_ns(&reads) : 0,
+                             ORIG_RESYNC_NS)) {
+            dropped += now - due;
+            due = now;
+            r.resyncs++;
+        }
+    }
+    r.gameFps = frames / ((double)(end - warm) / 1e9);
+    r.picFps = pics / ((double)(end - warm) / 1e9);
+    r.droppedMs = (double)dropped / 1e6;
+    r.kept = o.kept;
+    return r;
+}
+
+/* Every cell: the game keeps its rate (within 0.5 %) and drops no lag, the
+   pictures as many as the reads, the present and a step's period allow
+   (0.9 of 1000 / (W + P + T), T a game frame); at the issue's numbers
+   and over the rule before held the game under 0.6 of its rate (11.2 of
+   29.97 at 139 ms, 5.9 at 300 ms).  Reads under a step (W 20) never wait past the limit: the same
+   pictures either way.  A stall far over the pictures' reads (3 s once, a
+   pipeline made in the walk) is still dropped. */
+static void testOriginalSlowReads(void)
+{
+    static const double walks[] = {20.0, 60.0, 90.0, 139.0, 200.0, 300.0};
+    const uint64_t vs[] = {PAL, NTSC};
+
+    for (int v = 0; v < 2; v++) {
+        const double rate = 1e9 / (2.0 * (double)vs[v]);
+
+        for (unsigned i = 0; i < sizeof walks / sizeof walks[0]; i++) {
+            const double W = walks[i], P = 20.0, C = 2.8;
+            const double most = 1000.0 / (W + P + 2.0 * (double)vs[v] / 1e6);
+            char name[96];
+            OSlow before, after;
+
+            s_rng = 248u;
+            before = run_original_slow(vs[v], W, P, C, false, 0, 0.0);
+            s_rng = 248u;
+            after = run_original_slow(vs[v], W, P, C, true, 0, 0.0);
+            snprintf(name, sizeof name, "Original %s reads %.0f ms", v ? "NTSC" : "PAL", W);
+            printf("%s: the game %5.2f a second (before %5.2f, %u resyncs dropping %.0f ms), "
+                   "pictures %4.1f a second (before %4.1f), %u paces kept by the reads' lag\n",
+                   name, after.gameFps, before.gameFps, before.resyncs, before.droppedMs,
+                   after.picFps, before.picFps, after.kept);
+            cell(after.gameFps > rate * 0.995 && after.gameFps < rate * 1.005, "the game's rate",
+                 name);
+            cell(after.resyncs == 0, "no lag dropped", name);
+            cell(after.picFps >= 0.9 * most, "the pictures", name);
+            if (W >= 139.0) {
+                /* the issue's: the rule before held the game near the pictures */
+                cell(before.gameFps < 0.6 * rate && before.resyncs > 0,
+                     "the rule before (sabotage)", name);
+            }
+            if (W <= 20.0) {
+                cell(after.kept == 0 && before.resyncs == 0, "short reads: nothing owed", name);
+            }
+        }
+        {
+            OSlow s;
+
+            s_rng = 248u;
+            s = run_original_slow(vs[v], 139.0, 20.0, 2.8, true, 300, 3000.0);
+            printf("Original %s reads 139 ms, one 3 s stall: %u resyncs dropping %.0f ms\n",
+                   v ? "NTSC" : "PAL", s.resyncs, s.droppedMs);
+            cell(s.resyncs >= 1 && s.droppedMs > 2800.0, "a stall dropped", "Original 3 s stall");
+        }
+    }
+    {
+        /* the rule's arms one by one */
+        PaceOwed o;
+
+        memset(&o, 0, sizeof o);
+        CHECK(!pace_owed_resync(&o, 130 * MS, 130 * MS, 140 * MS, 100 * MS) && o.kept == 1 &&
+              o.keptMaxNs == 30 * MS && o.owedNs == 130 * MS);
+        /* caught up a step: the owed lag follows the lag down */
+        CHECK(!pace_owed_resync(&o, 99 * MS, 0, 140 * MS, 100 * MS) && o.owedNs == 99 * MS);
+        /* on time: nothing owed */
+        CHECK(!pace_owed_resync(&o, 0, 0, 140 * MS, 100 * MS) && o.owedNs == 0);
+        /* not known yet (no picture timed): dropped as before */
+        CHECK(pace_owed_resync(&o, 130 * MS, 130 * MS, 0, 100 * MS) && o.owedNs == 0);
+        /* far over two typical reads: a stall, dropped */
+        CHECK(pace_owed_resync(&o, 3000 * MS, 3000 * MS, 140 * MS, 100 * MS) && o.owedNs == 0);
+        /* the lock's limit, six periods at 60 Hz */
+        CHECK(!pace_owed_resync(&o, 200 * MS, 150 * MS, 140 * MS, 6 * NTSC));
+    }
+}
+
 /* The two decisions of pace_timer_next the cells above never reach, each in
    a cell where the rate falls without it (REVIEW-fixpass L3).  NTSC, reads
    of 12 ms, a closing step of 4 ms but every other frame's closing step
@@ -2185,6 +2334,7 @@ int main(void)
     testInBetween();
     testOriginal();
     testOriginalSpread();
+    testOriginalSlowReads();
     testHitch();
     if (fails) {
         printf("pace_rate_test: %d failures\n", fails);

@@ -5016,6 +5016,8 @@ void window_pace_log(Uint64 now)
         s_pres.statAt = now;
         s_pres.statPresents = s_pres.statFrames = s_pres.statVsyncs = s_pres.statResyncs = 0;
         s_pres.statDropped = 0;
+        s_pres.statKept = 0;
+        s_pres.statKeptNs = 0;
         s_pres.statSkipLate = s_pres.statSkipSlow = 0;
         s_pres.statFrameNo = rd_frame_number();
         s_pres.statMovie = rd_video_presents(&s_pres.statMovieFail);
@@ -5164,7 +5166,8 @@ void window_pace_log(Uint64 now)
         "window: %u presents, %u movie presents%s and %u game frames (%u frame numbers) in "
         "%.1f s: %.1f "
         "presented fps, %.1f game fps; %u vsyncs (%.1f Hz simulated), %u resyncs dropping "
-        "%.0f ms; skipped %u presents (late %u, slow %u)%s%s; longest replay on the render "
+        "%.0f ms (%u kept: behind by the pictures' reads, at most %.0f ms over the limit, run off, not "
+        "dropped); skipped %u presents (late %u, slow %u)%s%s; longest replay on the render "
         "thread alone %.1f ms of %u, %u over their interval; %u steps over %.1f ms; "
         "framerate %s%s, present "
         "%s%s, display %.2f Hz (%.3f presents a refresh), window %dx%d%s; step late max %.1f "
@@ -5172,10 +5175,11 @@ void window_pace_log(Uint64 now)
         s_pres.statPresents, movie - s_pres.statMovie, movieFailed, s_pres.statFrames,
         ico_count_since(fn, s_pres.statFrameNo), sec, s_pres.statPresents / sec,
         s_pres.statFrames / sec, s_pres.statVsyncs, s_pres.statVsyncs / sec, s_pres.statResyncs,
-        (double)s_pres.statDropped / 1e6, s_pres.statSkipLate + s_pres.statSkipSlow,
-        s_pres.statSkipLate, s_pres.statSkipSlow, ow, budget, maxMs, replays, s_perf.ph.over,
-        s_pres.slowSteps, slowStepMsNow, ico_video_framerate_name(s_pres.framerate, fr, sizeof(fr)),
-        held, rhi_present_mode_name(), images, dm != NULL ? (double)dm->refresh_rate : 0.0,
+        (double)s_pres.statDropped / 1e6, s_pres.statKept, (double)s_pres.statKeptNs / 1e6,
+        s_pres.statSkipLate + s_pres.statSkipSlow, s_pres.statSkipLate, s_pres.statSkipSlow, ow,
+        budget, maxMs, replays, s_perf.ph.over, s_pres.slowSteps, slowStepMsNow,
+        ico_video_framerate_name(s_pres.framerate, fr, sizeof(fr)), held, rhi_present_mode_name(),
+        images, dm != NULL ? (double)dm->refresh_rate : 0.0,
         dm != NULL && dm->refresh_rate > 1.0f ? s_pres.statPresents / sec / dm->refresh_rate : 0.0,
         pw, ph, window_fullscreen() ? " fullscreen" : "", (double)s_pres.lateMaxNs / 1e6,
         s_pres.pumpMaxMs, lock, hint);
@@ -5225,6 +5229,8 @@ void window_pace_log(Uint64 now)
     s_pres.statAt = now;
     s_pres.statPresents = s_pres.statFrames = s_pres.statVsyncs = s_pres.statResyncs = 0;
     s_pres.statDropped = 0;
+    s_pres.statKept = 0;
+    s_pres.statKeptNs = 0;
     s_pres.statSkipLate = s_pres.statSkipSlow = 0;
     s_pres.statFrameNo = fn;
     s_pres.statMovie = movie;
