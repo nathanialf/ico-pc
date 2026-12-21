@@ -59,7 +59,8 @@ int ui_popup_vsync_hz(void);
 int ui_popup_slide_vsyncs(void);
 int ui_popup_hold_vsyncs(void);
 
-/* Queues a popup (copied; UTF-8, '\n' allowed in body); 0, or -1 when the
+/* Queues a popup (copied; UTF-8, '\n' allowed in title and body; a line
+   wider than the panel is broken, ui_popup_title_shown); 0, or -1 when the
    queue is full. */
 int ui_popup_push(const char *title, const char *body);
 /* The same held for seconds instead of UI_POPUP_HOLD_SECONDS (0 or less:
@@ -98,10 +99,15 @@ int ui_popup_panel(float rect[4]);
 /* 1 when a popup with this title is showing or waiting (a notice asked for
    again while it is still up is not queued twice). */
 int ui_popup_has_title(const char *title);
-/* The current popup's title (tests); "" when none is showing. */
+/* The current popup's title as it was pushed (tests); "" when none is
+   showing. */
 const char *ui_popup_title(void);
-/* Its body as shown (the Japanese and Korean line breaks in), "" when none
-   is showing (tests). */
+/* Its title and its body as shown, "" when none is showing (tests): a line
+   wider than the widest a panel holds (UI_POPUP_BODY_WIDTH) is broken, the
+   Japanese and Korean text between two characters where a line may break,
+   other text at its last space that fits, at the push; a line that fits is
+   as written.  A title of several lines pushes the body down by them. */
+const char *ui_popup_title_shown(void);
 const char *ui_popup_body(void);
 
 #ifdef __cplusplus

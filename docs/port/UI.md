@@ -702,9 +702,9 @@ Korean is written with spaces between its words and breaks at them as Latin text
 (`ui_hangul_char`: the jamo, the compatibility and extended jamo, the syllables) is not a wide
 character, so `ui_break_before` gives no place between two Hangul characters. A Korean word alone
 wider than the line breaks between two of its syllables, the only place the wrappers break inside
-a word (`wrapText`'s and `wrapWide`'s `lastInWord`); a popup body, whose Latin lines are kept as
-written, breaks at a space after a Hangul character, the space becoming the line break
-(`port/ui/popup.c` (`wrapWide`)). The achievements' popup wrap counts a Hangul character two
+a word (`wrapText`'s and `wrapWide`'s `lastInWord`); a popup's text breaks at a space after a
+Hangul character, the space becoming the line break (`port/ui/popup.c` (`wrapWide`)), and its
+Latin lines are kept as written unless one is wider than the panel ([Popups](#popups)). The achievements' popup wrap counts a Hangul character two
 columns, as a wide one (`port/game/achievements.c` (`columns`)). `strings_complete` holds the
 rules; `ui_test` holds a Korean popup body and a 40-syllable word to the panel's width.
 
@@ -717,8 +717,8 @@ port's rows for the same settings use the same words, and every "back" a button 
 is もどる. Otherwise it is a console menu's register: nouns for rows, the katakana loanwords
 Japanese games use, the sticks as 左スティック and 右スティック, the PlayStation buttons as
 ○ボタン, ×ボタン, □ボタン and △ボタン in sentences and the bare marks on buttons and prompts,
-and full-width brackets with no space before them. A popup title is one line, so the titles are
-short. The disc's save screen names no places (it shows the stage number), so the area names
+and full-width brackets with no space before them. A popup title is best one line, so the titles
+are short. The disc's save screen names no places (it shows the stage number), so the area names
 (`UI_STR_MT_LOC_*`) are the port's own.
 
 The Korean table (`strings_ko.c`) does the same with the Korean disc's sheets, which are lettered
@@ -1641,6 +1641,22 @@ units, 10 units of padding left and right, 13 above and below (the text's dark h
 11 let it spill), 2 between the title and the body, a panel at least 160 units wide and 18 in from
 the picture's right edge; a body line holds `UI_POPUP_BODY_WIDTH` (584 units), and the Graphics
 driver page wraps its long answers to it (`port/ui/settings.c` (`gpuFolderPopup`)).
+
+The panel is as wide and as high as its text, from grid line 30 down; the grid is 452 y units
+high (half field lines, `port/ui/font.h`) and the screen its lines 2 to 450, so the longest
+popup, the Chromebook notice of a title and eight body lines, ends on line 243.5 (265.7 with the
+Korean disc's lettering), a little under the middle of the screen. Across, the panel stops at 604
+units, and no line may be wider than its inside: at the push a title or a body line wider than
+`UI_POPUP_BODY_WIDTH` at its size is broken, Japanese and Korean text by `wrapWide` and any line
+still too wide at its last space that fits (`wrapSpaces`: a sentence pushed as the title, such as
+the renderer and graphics card answers with their names put in, or a body line written longer
+than the panel in one language). A title of several lines moves the body down by them
+(`panel`). A line that fits is left as written, so a popup that was inside its panel has the
+lines and the box it had. `ui_popup_title` gives the title as pushed, `ui_popup_title_shown` and
+`ui_popup_body` the lines as shown. A popup has no button prompt: it leaves by its time. Ctest
+`settings_adapter` and its disc runs (`testPopupsFit`) hold every popup the port pushes, made as
+its call site makes it, in every language with the disc's lettering: the box inside the screen,
+every line inside the box across and down, the text whole.
 
 `ui_popup_push_held` queues one held for a time of its own (`ui_popup_push` is it with 4 s). The
 start's notice that the processor draws every picture (issue 243) is the one user: held 20 s

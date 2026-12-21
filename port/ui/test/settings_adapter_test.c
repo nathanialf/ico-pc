@@ -37,11 +37,16 @@
  * - the Graphics driver page's note after a loss on the phone's own driver
  *   (three lines and more in every language): it stands higher by its
  *   lines past two and ends inside the screen, under the page's rows; on
- *   the other discs too.
+ *   the other discs too;
+ * - every popup the port pushes, in every language, on the other discs
+ *   too: the box inside the screen, every line of the title and the body
+ *   inside the box, the text whole (testPopupsFit).
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "popup.h"
+#include "settings_backup.h"   /* ui__settings_fmt */
 #include "settings_graphics.h" /* ui__gfx_api_note */
+#include "settings_wrap.h"     /* ui__settings_wrap_text */
 #include "soft_notice.h"
 #include "pointer.h"  /* a tap on the touch screen */
 #include "ui_mouse.h" /* the pointer on a row */
@@ -1004,6 +1009,232 @@ static void testDriverLossNote(void)
     frame(0);
 }
 
+/* Every popup the port shows (popup.c: the title, the body under it, no
+   button prompt: a popup is timed; the box as wide and as high as its
+   text, from grid line 30 down), in every language with the disc's
+   lettering: the box
+   inside the screen (font.h: the frame's 448 lines are grid y 2 .. 450,
+   640 across), the title and every line of the body no wider than the
+   box's inside (a sentence pushed as the title, or a body line written
+   longer than the box, is broken by the popup), the lettering's last line
+   above the box's lower edge, and the text whole (not cut at
+   UI_POPUP_TEXT).  The
+   strings are those of the call sites of ui_popup_push and
+   ui_popup_push_held, made as each site makes them; a name, a number or a
+   path a site puts in is a sample of the longest kind (a graphics card's
+   name, a folder of 48 letters). */
+static int s_pfChecked, s_pfTitles;
+static float s_pfLowest;
+
+static void popupFits(int lang, const char *what, int id, const char *title, const char *body)
+{
+    float r[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    char line[UI_POPUP_TEXT];
+    ui_popup_reset();
+    CHECK(strlen(title) < UI_POPUP_TEXT && strlen(body) < UI_POPUP_TEXT,
+          "language %d, %s %d: the text is whole (%u, %u of %d)", lang, what, id,
+          (unsigned)strlen(title), (unsigned)strlen(body), UI_POPUP_TEXT);
+    CHECK(ui_popup_push(title, body) == 0, "language %d, %s %d: queued", lang, what, id);
+    for (int k = 0; k <= ui_popup_slide_vsyncs(); k++) {
+        ui_popup_vsync();
+    }
+    CHECK(ui_popup_panel(r), "language %d, %s %d: showing", lang, what, id);
+    const float in = r[2] - r[0] - 2.0f * UI_POPUP_PAD_X + 0.5f;
+    CHECK(r[0] >= 0.0f && r[2] <= UI_GRID_W && r[1] >= UI_GRID_CY - 224.0f &&
+              r[3] <= UI_GRID_CY + 224.0f,
+          "language %d, %s %d: the box %.1f,%.1f %.1f,%.1f inside the screen", lang, what, id,
+          (double)r[0], (double)r[1], (double)r[2], (double)r[3]);
+    const float tw = ui_measure_menu_text(UI_POPUP_TITLE_SIZE, ui_popup_title_shown());
+    CHECK(tw <= in, "language %d, %s %d: the title %.1f wide in a box of %.1f (%s)", lang, what, id,
+          (double)tw, (double)in, title);
+    for (const char *b = ui_popup_body(); b != NULL && *b != '\0';) {
+        const char *e = strchr(b, '\n');
+        const size_t n = e != NULL ? (size_t)(e - b) : strlen(b);
+        memcpy(line, b, n);
+        line[n] = '\0';
+        const float w = ui_measure_menu_text(UI_POPUP_BODY_SIZE, line);
+        CHECK(w <= in, "language %d, %s %d: a body line %.1f wide in a box of %.1f (%s)", lang,
+              what, id, (double)w, (double)in, line);
+        b = e != NULL ? e + 1 : NULL;
+    }
+    {
+        /* down the box: the title's lines, then the body's, end above its
+           lower edge (the lettering as the strips lay it out) */
+        float ta = 0.0f, td = 0.0f, tEnd = 0.0f, bEnd = 0.0f;
+        ui_menu_font_metrics(UI_POPUP_TITLE_SIZE, &ta, &td, NULL);
+        const int tl = ui_menu_text_span(UI_POPUP_TITLE_SIZE, ui_popup_title_shown(),
+                                         UI_VALIGN_BASELINE, NULL, &tEnd);
+        const float base = r[1] + UI_POPUP_PAD_Y + ta;
+        const float top = base + (tl > 1 && tEnd > td ? tEnd : td) + UI_POPUP_GAP_Y;
+        const int bl =
+            ui_menu_text_span(UI_POPUP_BODY_SIZE, ui_popup_body(), UI_VALIGN_TOP, NULL, &bEnd);
+        CHECK(
+            base + tEnd <= r[3] + 0.01f && (bl == 0 || top + bEnd <= r[3] + 0.01f),
+            "language %d, %s %d: %d title and %d body lines end on %.1f and %.1f in a box to %.1f",
+            lang, what, id, tl, bl, (double)(base + tEnd), (double)(top + bEnd), (double)r[3]);
+        if (tl > 1) {
+            s_pfTitles++;
+        }
+    }
+    if (r[3] > s_pfLowest) {
+        s_pfLowest = r[3];
+    }
+    s_pfChecked++;
+    ui_popup_reset();
+}
+
+static void testPopupsFit(void)
+{
+    /* a title alone */
+    static const int kAlone[] = {
+        UI_STR_DIFF_TOAST_ENDED,   UI_STR_GPU_DRIVER_ADDED,         UI_STR_GPU_DRIVER_BAD,
+        UI_STR_GPU_DRIVER_NOSPACE, UI_STR_GPU_DRIVER_UNREADABLE,    UI_STR_GPU_DRIVER_REMOVED,
+        UI_STR_MV_SAVED_NONE,      UI_STR_GRAPHICS_RESTART_REFUSED,
+    };
+    /* a title and a body from the table */
+    static const int kPair[][2] = {
+        {UI_STR_RESTORE_DONE, UI_STR_RESTORE_DONE_RESTART},
+        {UI_STR_RESTORE_DONE, UI_STR_RESTORE_DONE_CLOSE},
+        {UI_STR_RESTORE_CONFIRM_TITLE, UI_STR_RESTORE_CONFIRM_BODY},
+        {UI_STR_BACKUP_FAILED, UI_STR_BACKUP_WHY_WRITE},
+        {UI_STR_BACKUP_FAILED, UI_STR_BACKUP_WHY_BUSY},
+        {UI_STR_BACKUP_FAILED, UI_STR_BACKUP_WHY_NOTHING},
+        {UI_STR_BACKUP_FAILED, UI_STR_BACKUP_WHY_NO_DIALOG},
+        {UI_STR_BACKUP_FAILED, UI_STR_BACKUP_WHY_NO_SPACE},
+        {UI_STR_RESTORE_FAILED, UI_STR_BACKUP_WHY_READ},
+        {UI_STR_RESTORE_FAILED, UI_STR_BACKUP_WHY_NOT_BACKUP},
+        {UI_STR_RESTORE_FAILED, UI_STR_BACKUP_WHY_NEWER},
+        {UI_STR_RESTORE_FAILED, UI_STR_BACKUP_WHY_DAMAGED},
+        {UI_STR_RESTORE_FAILED, UI_STR_BACKUP_WHY_UNSAFE},
+        {UI_STR_RESTORE_FAILED, UI_STR_BACKUP_WHY_TOO_BIG},
+        {UI_STR_STATES, UI_STR_STATES_REFUSED_UNUSED},
+        {UI_STR_STATES, UI_STR_STATES_OFF},
+        {UI_STR_STATES, UI_STR_STATES_EMPTY},
+        {UI_STR_STATES, UI_STR_STATES_PAUSE_FIRST},
+        {UI_STR_STATES, UI_STR_STATES_PAUSE_FIRST_LOAD},
+        {UI_STR_STATES, UI_STR_STATES_REFUSED_BUILD},
+        {UI_STR_STATES, UI_STR_STATES_REFUSED_BUSY},
+        {UI_STR_STATES, UI_STR_STATES_REFUSED_CHECK},
+        {UI_STR_STATES, UI_STR_STATES_REFUSED_DISC},
+        {UI_STR_STATES, UI_STR_STATES_SAVE_FAILED},
+        {UI_STR_STATES, UI_STR_STATES_CKPT_LOADED},
+        {UI_STR_STATES, UI_STR_STATES_CKPT_NONE},
+        {UI_STR_STATES, UI_STR_STATES_DELETED},
+        {UI_STR_STATES, UI_STR_STATES_LOADED},
+        {UI_STR_STATES, UI_STR_STATES_SAVED},
+        {UI_STR_STATES, UI_STR_DIFF_STATES_LOCKED},
+        {UI_STR_STATES, UI_STR_DIFF_STATES_SAVE_LOCKED},
+        {UI_STR_REPORT_PICTURE_ARMED, UI_STR_REPORT_PICTURE_ARMED_BODY},
+        {UI_STR_STEAM_ADDED, UI_STR_STEAM_ADDED_BODY},
+        {UI_STR_STEAM_EXISTS, -1},
+        {UI_STR_STEAM_RUNNING, UI_STR_STEAM_RUNNING_BODY},
+        {UI_STR_STEAM_NOT_FOUND, UI_STR_STEAM_NOT_FOUND_BODY},
+        {UI_STR_STEAM_NO_USER, UI_STR_STEAM_NO_USER_BODY},
+        {UI_STR_STEAM_FAILED, UI_STR_STEAM_FAILED_BODY},
+        {UI_STR_DESKTOP_ADDED, UI_STR_DESKTOP_ADDED_BODY},
+        {UI_STR_DESKTOP_FAILED, UI_STR_DESKTOP_FAILED_BODY},
+        {UI_STR_SOFT_TITLE, UI_STR_SOFT_NO_NODE},
+        {UI_STR_SOFT_TITLE, UI_STR_SOFT_NO_GROUP},
+        {UI_STR_SOFT_TITLE, UI_STR_SOFT_UNKNOWN},
+        {UI_STR_SOFT_TITLE, UI_STR_SOFT_GENERIC},
+        {UI_STR_POPUP_TEST_TITLE, UI_STR_POPUP_TEST_BODY},
+    };
+    /* the folder popups of the Graphics driver page (settings.c
+       gpuFolderPopup: the path put in, then broken into lines) */
+    static const int kFolder[] = {UI_STR_GPU_DRIVER_NO_PICKER, UI_STR_GPU_DRIVER_NO_PICKER_APP,
+                                  UI_STR_GPU_DRIVER_CANCELLED};
+    static const char kDir[] = "Android/data/com.defnf.icopc/files/drivers/sample";
+    static const char kCardA[] = "NVIDIA GeForce RTX 3090", kCardB[] = "Intel(R) UHD Graphics 770";
+    const int one[1] = {12345};
+    s_pfChecked = 0;
+    s_pfTitles = 0;
+    s_pfLowest = 0.0f;
+    useConfig("version = 1\n");
+    (void)enterMain(1);
+    for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
+        char t[2 * UI_POPUP_TEXT], b[2 * UI_POPUP_TEXT], x[2 * UI_POPUP_TEXT];
+        ico_opt_set_ui_language(lang);
+        frame(0);
+        frame(0);
+        for (unsigned i = 0; i < sizeof(kAlone) / sizeof(kAlone[0]); i++) {
+            popupFits(lang, "title", kAlone[i], ui_str((UiStrId)kAlone[i]), "");
+        }
+        for (unsigned i = 0; i < sizeof(kPair) / sizeof(kPair[0]); i++) {
+            popupFits(lang, "body", kPair[i][1], ui_str((UiStrId)kPair[i][0]),
+                      kPair[i][1] < 0 ? "" : ui_str((UiStrId)kPair[i][1]));
+        }
+        for (unsigned i = 0; i < sizeof(kFolder) / sizeof(kFolder[0]); i++) {
+            ui__settings_fmt(kFolder[i], "s", NULL, "Android/data/com.defnf.icopc/files/drivers", x,
+                             UI_POPUP_TEXT);
+            ui__settings_wrap_text(x, UI_POPUP_BODY_SIZE, UI_POPUP_BODY_WIDTH, b, UI_POPUP_TEXT);
+            popupFits(lang, "folder", kFolder[i], ui_str(UI_STR_SECTION_GPU_DRIVER), b);
+        }
+        /* the renderer or the card that did not start: a sentence as the title */
+        snprintf(t, sizeof(t), ui_str(UI_STR_GRAPHICS_FAILED), "OpenGL ES", "Vulkan");
+        popupFits(lang, "title", UI_STR_GRAPHICS_FAILED, t, "");
+        snprintf(t, sizeof(t), ui_str(UI_STR_GRAPHICS_ADAPTER_FAILED), kCardA, kCardB);
+        popupFits(lang, "title", UI_STR_GRAPHICS_ADAPTER_FAILED, t, "");
+        /* the start that moved to another renderer */
+        snprintf(b, sizeof(b), ui_str(UI_STR_START_GUARD_BODY), "OpenGL ES", "Vulkan");
+        popupFits(lang, "body", UI_STR_START_GUARD_BODY, ui_str(UI_STR_START_GUARD_TITLE), b);
+        /* the backup's and the texture export's ends */
+        popupFits(lang, "body", UI_STR_BACKUP_DONE_BODY, ui_str(UI_STR_BACKUP_DONE),
+                  ui__settings_fmt(UI_STR_BACKUP_DONE_BODY, "ds", one, kDir, b, UI_POPUP_TEXT));
+        popupFits(
+            lang, "body", UI_STR_EXPORT_TEXTURES_DONE_BODY, ui_str(UI_STR_EXPORT_TEXTURES_DONE),
+            ui__settings_fmt(UI_STR_EXPORT_TEXTURES_DONE_BODY, "ds", one, kDir, b, UI_POPUP_TEXT));
+        popupFits(lang, "body", UI_STR_EXPORT_TEXTURES_STOPPED_BODY,
+                  ui_str(UI_STR_EXPORT_TEXTURES_STOPPED),
+                  ui__settings_fmt(UI_STR_EXPORT_TEXTURES_STOPPED_BODY, "d", one, NULL, b,
+                                   UI_POPUP_TEXT));
+        popupFits(
+            lang, "body", UI_STR_EXPORT_TEXTURES_FAILED_BODY, ui_str(UI_STR_EXPORT_TEXTURES_FAILED),
+            ui__settings_fmt(UI_STR_EXPORT_TEXTURES_FAILED_BODY, "s", one, kDir, b, UI_POPUP_TEXT));
+        /* the restore's question: every line it can have (settings_backup.c) */
+        {
+            static const int kLines[3] = {UI_STR_RESTORE_VERSION, UI_STR_RESTORE_SAVED,
+                                          UI_STR_RESTORE_DISCS};
+            static const char *const kWith[3] = {"v0.12.7", "2026-12-21 23:59",
+                                                 "SCES-50760, SCPS-11003, SCPS-56001, SCUS-97113"};
+            size_t n = 0;
+            for (int i = 0; i < 3; i++) {
+                ui__settings_fmt(kLines[i], "s", NULL, kWith[i], x, 160);
+                n += (size_t)snprintf(b + n, sizeof(b) - n, "%s%s", n > 0 ? "\n" : "", x);
+            }
+            snprintf(b + n, sizeof(b) - n, "\n%s\n%s", ui_str(UI_STR_RESTORE_OTHER_DISC),
+                     ui_str(UI_STR_RESTORE_PRESS));
+            popupFits(lang, "body", UI_STR_RESTORE_PRESS, ui_str(UI_STR_RESTORE_ASK_TITLE), b);
+        }
+        /* the model viewer's export (model_viewer.c saveDone) */
+        snprintf(t, sizeof(t), ui_str(UI_STR_MV_SAVED_FMT), 12345, "dump/SCES-50760/models");
+        popupFits(lang, "title", UI_STR_MV_SAVED_FMT, t, "");
+        /* photo mode: the Film effect's word, a saved picture's name */
+        for (int m = 0; m < ICO_PHOTO_FILM_MODES; m++) {
+            popupFits(lang, "film", m, ui_str(UI_STR_OPT_FILM_EFFECT),
+                      ui__photo_film_word(m, x, 64));
+        }
+        popupFits(lang, "body", UI_STR_PHOTO_SAVED, ui_str(UI_STR_PHOTO_SAVED),
+                  "ico_2026-12-21_23-59-59.png");
+        popupFits(lang, "body", UI_STR_PHOTO_FAILED, ui_str(UI_STR_PHOTO_FAILED),
+                  "ico_2026-12-21_23-59-59.png");
+        /* the achievements: the port's words, broken as achievements.c breaks them */
+        for (int a = UI_STR_ACH_FIRST; a < UI_STR_ACH_LAST; a += 2) {
+            ico_ach_popup_wrap(ui_str((UiStrId)(a + 1)), b, UI_POPUP_TEXT);
+            popupFits(lang, "achievement", a, ui_str((UiStrId)a), b);
+        }
+    }
+    ico_opt_set_ui_language(-1);
+    frame(0);
+    CHECK(s_pfChecked >= UI_LANG_TABLES * 100, "the popups were found (%d)", s_pfChecked);
+    /* the longest, the Chromebook notice of eight lines, ends near the
+       middle of the screen */
+    CHECK(s_pfLowest > 200.0f && s_pfLowest < 300.0f,
+          "the lowest box ends on grid line %.1f of 450", (double)s_pfLowest);
+    printf("settings_adapter_test: %d popups (%d with a title of two lines or more), the lowest "
+           "box ends on grid line %.1f of 450\n",
+           s_pfChecked, s_pfTitles, (double)s_pfLowest);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
@@ -1014,6 +1245,7 @@ int main(int argc, char **argv)
         CHECK(ico_region_select(argv[2]) == 0, "the %s region", argv[2]);
         testRow();
         testDriverLossNote();
+        testPopupsFit();
         CHECK(ico_region_select("pal") == 0, "the European region again");
         printf("settings_adapter_test %s: %s\n", argv[2], failures ? "failed" : "ok");
         return failures ? 1 : 0;
@@ -1025,6 +1257,7 @@ int main(int argc, char **argv)
     testAndroidRow();
     testSoftware();
     testDriverLossNote();
+    testPopupsFit();
     if (failures) {
         printf("settings_adapter_test: %d failure(s)\n", failures);
         return 1;

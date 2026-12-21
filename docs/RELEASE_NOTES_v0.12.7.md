@@ -18,6 +18,7 @@
 
 - On the Save states page, the small line of help at the bottom is fully on the screen in every language. Before, its second line was cut off by the screen's bottom edge. The four slots stand a little closer together to make room.
 - On the Asian disc, the notes at the bottom of the Options pages no longer run to a third line that was cut off by the screen's edge in Chinese, Japanese and Korean. On the Japanese, Korean and Asian discs the small text of the menus now has its letters as close together for its size as the large text has.
+- A long message in the pop-up at the top right (for example that a renderer or a graphics card could not start, or that the renderer cannot be changed at this moment) now breaks into lines instead of running off the edge of the screen.
 - On Android, the long note on the Graphics driver page after the phone's own driver stopped responding is no longer cut off at the bottom of the screen.
 - On the June 2001 demo, the note under the Shadow toughness option is no longer cut off at the bottom of the screen in French and German.
 - Remap controls, the Achievements list, Extras > Music and the model viewer's lists now show a small arrow at the side when there are more rows above or below, as the Options pages do. Before, nothing showed that Remap controls went on below its eighth row.
