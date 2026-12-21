@@ -36,12 +36,14 @@ static const char *caseWords(int c)
 {
     switch (c) {
     case UI_SOFT_NO_NODE:
-        return "ChromeOS gives Linux no graphics device (the flag, then Shut down Linux)";
+        return "ChromeOS gives Linux no graphics device (the flag, then the Chromebook off and "
+               "on)";
     case UI_SOFT_NO_GROUP:
-        return "the graphics device's group is not the user's (the usermod line, then Shut down "
-               "Linux)";
+        return "the graphics device's group is not the user's (the usermod line, then the "
+               "Chromebook off and on)";
     case UI_SOFT_NOT_LIVE:
-        return "the group was added and Linux not started again since (Shut down Linux)";
+        return "the group was added and Linux not started again since (the Chromebook off and "
+               "on)";
     case UI_SOFT_UNKNOWN:
         return "the graphics device is there and still the processor draws (cause not known: "
                "send the log)";

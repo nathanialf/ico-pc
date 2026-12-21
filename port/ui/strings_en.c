@@ -573,21 +573,19 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
                             "game will be very slow.",
     [UI_STR_SOFT_NO_NODE] = "ChromeOS is not giving Linux the graphics chip.\n"
                             "Type chrome://flags#crostini-gpu-support in\n"
-                            "Chrome's address bar, set it to Enabled (press\n"
-                            "Restart if Chrome offers it), then right-click the\n"
-                            "Terminal icon, choose \"Shut down Linux\" and start\n"
-                            "the game again. Google says graphics in the newer\n"
-                            "Linux may work but will not be fixed.",
+                            "Chrome's address bar, set it to Enabled, then turn\n"
+                            "the Chromebook off and on again (the page's\n"
+                            "Restart button is not enough). Google says\n"
+                            "graphics in the newer Linux may work but will\n"
+                            "not be fixed.",
     [UI_STR_SOFT_NO_GROUP] = "Linux is not letting the game use the graphics\n"
                              "chip. In the Terminal, type this and press Enter:\n"
                              "sudo usermod -aG %s $USER\n"
-                             "Then right-click the Terminal icon, choose\n"
-                             "\"Shut down Linux\" (closing the window is not\n"
-                             "enough) and start the game again.",
+                             "Then turn the Chromebook off and on again and\n"
+                             "start the game again.",
     [UI_STR_SOFT_NOT_LIVE] = "The graphics chip's group was added, but Linux\n"
-                             "has not started again since. Right-click the\n"
-                             "Terminal icon, choose \"Shut down Linux\" (closing\n"
-                             "the window is not enough) and start the game again.",
+                             "has not started again since. Turn the Chromebook\n"
+                             "off and on again and start the game again.",
     [UI_STR_SOFT_UNKNOWN] = "Linux can reach the graphics chip, yet the\n"
                             "system is drawing with the processor, so the game\n"
                             "will be very slow. The cause is not known here:\n"

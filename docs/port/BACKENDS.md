@@ -989,7 +989,7 @@ the project on a device: no `/dev/dri` at all (the virtual machine was not given
 `chrome://flags#crostini-gpu-support`, off by default in Chromium's `ash_features.cc`), and a
 `/dev/dri/renderD128` owned by group `render` that the user is not in (Chrome's user creation in
 `crostini_manager.cc` adds no such group; one report with the same Debian and Mesa as issue
-243's logs got the graphics chip with `sudo usermod -aG render $USER` and "Shut down Linux", which X11 needs
+243's logs got the graphics chip with `sudo usermod -aG render $USER` and Linux started anew, which X11 needs
 since the X bridge looks for the device node only when Linux starts:
 `cros-sommelier/sommelier-x@.service`). From ChromeOS 147 the new container-less Linux lists
 graphics acceleration as not supported: it may still work but will not be fixed

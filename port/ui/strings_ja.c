@@ -501,12 +501,11 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_SOFT_GENERIC] =
         "システムがすべての画面をプロセッサで描いています。グラフィックドライバーが使われていないため、ゲームはとても遅くなります。",
     [UI_STR_SOFT_NO_NODE] =
-        "ChromeOS が Linux にグラフィックチップを使わせません。Chrome で chrome://flags#crostini-gpu-support を Enabled にし、"
-        "ターミナルのアイコンを右クリックし「Linux をシャットダウン」を選び、ゲームを起動し直してください。新しい Linux では動かなくても Google は修正しません。",
+        "ChromeOS が Linux にグラフィックチップを使わせません。Chrome で chrome://flags#crostini-gpu-support を Enabled にし、Chromebook の電源を切って入れ直してください（そのページの Restart ボタンでは不十分です）。新しい Linux では動かなくても Google は修正しません。",
     [UI_STR_SOFT_NO_GROUP] =
-        "ゲームがグラフィックチップを使えません。ターミナルで次を入力して Enter:\nsudo usermod -aG %s $USER\n次にターミナルのアイコンを右クリックして「Linux をシャットダウン」を選び（閉じるだけでは不可）、ゲームを起動し直してください。",
+        "ゲームがグラフィックチップを使えません。ターミナルで次を入力して Enter:\nsudo usermod -aG %s $USER\n次に Chromebook の電源を切って入れ直し、ゲームを起動し直してください。",
     [UI_STR_SOFT_NOT_LIVE] =
-        "グループは追加されましたが、Linux がまだ再起動されていません。ターミナルのアイコンを右クリックして「Linux をシャットダウン」を選び（閉じるだけでは不可）、ゲームを起動し直してください。",
+        "グループは追加されましたが、Linux がまだ再起動されていません。Chromebook の電源を切って入れ直し、ゲームを起動し直してください。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux からグラフィックチップは見えますが、プロセッサで描いているためゲームはとても遅くなります。原因は不明です。logs フォルダの ico-pc.log を送ってください。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "グラフィックカード",

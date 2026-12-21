@@ -513,12 +513,9 @@ const char *const
                 "La puce graphique n'est pas utilisée",
             [UI_STR_SOFT_GENERIC] =
                 "Le système dessine chaque image avec le\nprocesseur : aucun pilote graphique n'est utilisé,\nle jeu sera donc très lent.",
-            [UI_STR_SOFT_NO_NODE] =
-                "ChromeOS ne donne pas la puce graphique à Linux.\nTapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, choisissez Enabled\n(et le redémarrage s'il est proposé), puis clic\ndroit sur l'icône Terminal, « Arrêter Linux »,\net relancez le jeu. Selon Google, le graphisme du\nnouveau Linux peut marcher mais ne sera pas\ncorrigé.",
-            [UI_STR_SOFT_NO_GROUP] =
-                "Linux ne laisse pas le jeu utiliser la puce\ngraphique. Dans le Terminal, tapez puis Entrée :\nsudo usermod -aG %s $USER\nFaites ensuite un clic droit sur l'icône Terminal,\nchoisissez « Arrêter Linux » (fermer la fenêtre\nne suffit pas) et relancez le jeu.",
-            [UI_STR_SOFT_NOT_LIVE] =
-                "Le groupe de la puce graphique a été ajouté, mais\nLinux n'a pas redémarré depuis. Faites un clic\ndroit sur l'icône Terminal, choisissez « Arrêter\nLinux » (fermer la fenêtre ne suffit pas) et\nrelancez le jeu.",
+            [UI_STR_SOFT_NO_NODE] = "ChromeOS ne donne pas la puce graphique à Linux.\nTapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, choisissez Enabled,\npuis éteignez le Chromebook et rallumez-le (le\nredémarrage proposé par la page ne suffit pas).\nSelon Google, le graphisme du nouveau Linux peut\nmarcher mais ne sera pas corrigé.",
+            [UI_STR_SOFT_NO_GROUP] = "Linux ne laisse pas le jeu utiliser la puce\ngraphique. Dans le Terminal, tapez puis Entrée :\nsudo usermod -aG %s $USER\nÉteignez ensuite le Chromebook, rallumez-le et\nrelancez le jeu.",
+            [UI_STR_SOFT_NOT_LIVE] = "Le groupe de la puce graphique a été ajouté, mais\nLinux n'a pas redémarré depuis. Éteignez le\nChromebook, rallumez-le et relancez le jeu.",
             [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",

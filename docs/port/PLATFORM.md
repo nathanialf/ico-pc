@@ -2206,8 +2206,17 @@ is Chrome's `#crostini-gpu-support` feature (off by default in Chromium's
 `ash/constants/ash_features.cc`, outside the virtual machine), and `no-group` comes from Chrome
 making the Linux user with a fixed group list without `render` (Chromium
 `chrome/browser/ash/crostini/crostini_manager.cc`, `SetUpBaguetteUser`); the notice gives the
-player the step for each (the Chrome setting; the one Terminal line, then Shut down Linux), and
-the player does it.
+player the step for each (the Chrome setting; the one Terminal line; after either, the Chromebook
+turned off and on again), and the player does it. The notices do not send the player to the flags
+page's Restart button or to ChromeOS's menus for Linux: that button restarts Chrome inside the
+user's session (`FlagsUIHandler::HandleRestartBrowser`,
+[flags_ui_handler.cc](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ui/webui/flags/flags_ui_handler.cc))
+while Linux keeps running (`stop on stopping ui`,
+[vm_concierge.conf](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/init/vm_concierge.conf)),
+and the setting is read only when Linux starts (`CrostiniManager::StartTerminaVm`,
+[crostini_manager.cc](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ash/crostini/crostini_manager.cc));
+read from the sources, not tried on a Chromebook. `settings_adapter_test` holds the three notices
+in every language to it (no "Shut down", no `systemctl`).
 
 ## Steam shortcut
 

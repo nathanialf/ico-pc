@@ -10,18 +10,31 @@
  *                      the game will be very slow;
  *   UI_SOFT_NO_NODE    ChromeOS does not give Linux the graphics chip: the
  *                      chrome://flags#crostini-gpu-support flag, Enabled,
- *                      then "Shut down Linux" (ChromeOS reads the flag when
- *                      Linux starts: Linux has to start again; a restart of
- *                      the Chromebook is not known to be needed or enough);
- *                      Google's note that graphics in the newer Linux
- *                      environment may not work;
+ *                      then the Chromebook turned off and on again, and
+ *                      that the page's Restart button is not enough (see
+ *                      below); Google's note that graphics in the newer
+ *                      Linux environment may not work;
  *   UI_SOFT_NO_GROUP   the device's group: one Terminal line, sudo usermod
- *                      -aG <group> $USER, then "Shut down Linux";
- *   UI_SOFT_NOT_LIVE   the group added, Linux not started again: "Shut down
- *                      Linux" alone;
+ *                      -aG <group> $USER, then the Chromebook off and on
+ *                      again;
+ *   UI_SOFT_NOT_LIVE   the group added, Linux not started again: the
+ *                      Chromebook off and on again alone;
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
+ * Why the Chromebook off and on, and not the flags page's Restart button:
+ * ChromeOS reads the flag only when it starts Linux
+ * (CrostiniManager::StartTerminaVm, set_enable_gpu under kCrostiniGpuSupport:
+ * https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ash/crostini/crostini_manager.cc),
+ * and that button restarts Chrome inside the user's session
+ * (FlagsUIHandler::HandleRestartBrowser, "restart inside the user session":
+ * https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ui/webui/flags/flags_ui_handler.cc)
+ * while Linux keeps running with the old setting (the service that holds
+ * it stops only with the session's ui job, "stop on stopping ui":
+ * https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/init/vm_concierge.conf).
+ * Read from the sources, not tried on a Chromebook.  The notices never tell
+ * the player to shut Linux down from ChromeOS's menus or to type a restart
+ * line (settings_adapter_test holds every language to that).
  * Shown once a start as a popup held UI_SOFT_NOTICE_SECONDS (popup.h
  * ui_popup_push_held: it never waits for a button, so an unattended start
  * goes on); Options > Graphics > Graphics API says it as well
