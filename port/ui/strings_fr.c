@@ -716,7 +716,7 @@ const char *const
             [UI_STR_OPT_VAR_DEBUG_MENU_NOTE] =
                 "Le menu de débogage du jeu, pour les développeurs. Désactive les succès.",
             [UI_STR_OPT_VAR_TOUGHNESS_NOTE_DEMO] =
-                "Américain n’est pas proposé sur cette démo : ses ombres ne sont pas celles du disque nord-américain. Sans durcissement : les ombres ne durcissent pas aux parties suivantes.",
+                "Américain n’est pas proposé sur cette démo : ses ombres ne sont pas celles du disque nord-américain. Sans durcissement : aucun aux parties suivantes.",
             [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] =
                 "Cette version du jeu ne donne aucun indice : cela ne change rien.",
             [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =

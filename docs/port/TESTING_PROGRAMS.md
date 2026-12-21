@@ -1170,8 +1170,14 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   game, a late press, each ignore, on Android as elsewhere), on a Permadeath journey (the pause row greyed and still shown, the page's line
   "cannot be made", the Continue screen's prompt hidden with its line and Square opening nothing,
   all back with Normal), after a load the hold type, language and Debug menu set back to this
-  run's, on each disc's layout (`settings_states`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`,
-  `_jun26`).
+  run's, and the status line's every text in every language (the note, the title's hint, the
+  second press, a slot's own line, a Permadeath journey's: the whole text on at most two lines in
+  the note row, its last line three field lines or more above the screen's last, six or more
+  under the last card's date; `testStatusFits`), every page's note on at most two lines with the
+  disc's lettering in force (`testPageNotesFit`; not held for the Japanese, Korean and Chinese
+  text on the Asian disc, whose wider lettering takes three lines for 53 of them: open), on each
+  disc's layout (`settings_states`, `_jpn`,
+  `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`).
 - `fiber_test.c`: [fibers](ARCHITECTURE.md#terms) switched round-robin with their stacks checked,
   deep stacks, the FP state inside a fiber (`fiber`, `fiber_guard`).
 - `ico_thread_test.c`: a thread runs and joins, a mutex and condition hand a value across, the clock does not run backwards (`ico_thread`).

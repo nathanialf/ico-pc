@@ -2581,16 +2581,26 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   (`enable_game_pause`) and on any other screen. Android is not excluded: when the key was F6
   alone, a keyboard key on a phone, the page was refused there; as a row it can be a controller's
   button, which a phone has.
-- **Cards** (`buildStatesPage`): the header, then four cards `ST_PITCH` (44) field lines apart from
-  line `ST_Y0` (40): an image row 72 x 54 at x 40 (`lt_ext_add_image`; the picture drawn at its own
+- **Cards** (`buildStatesPage`): the header, then four cards `ST_PITCH` (41) field lines apart from
+  line `ST_Y0` (36): an image row 72 x 54 at x 40 (`lt_ext_add_image`; the picture drawn at its own
   shape inside it, centred: `lt_ext_image_fit`, a 16:9 picture as wide as the tile with bands above
   and below, nothing stretched), the label "Slot N" at
   x 124 (24 em, the only stop: the page's `rows[]` are these four, `UI_OPT_STATE_SLOT`, the action
   row their value row), the action word centred between the Options pages' arrows (`STEP_X`,
   `ARROW_*`: the pointer's roles are the value rows'), the area and play time 13 lines under the
   label (`areaName`, `playTimeText`: the save screen's own, in the note size) and the date 22
-  lines under it (`%Y-%m-%d %H:%M`, local time). The last card's date ends on line 204; the status
-  line (a note row, y 205) is under it. A slot not in use reads `UI_STR_STATES_EMPTY`; one that is in use
+  lines under it (`%Y-%m-%d %H:%M`, local time). The last card's date ends on line 190; the status
+  line under it is the other pages' note row (`NOTE_Y` 196, 30 high), where a text of two lines
+  ends above the screen's last line (225): its capitals start on line 200 and its second line's
+  descenders end on 219 in the European lettering and 221 in the Korean, the tallest. Every text
+  the line shows (the page's note, the title's hint, the second press, a slot's own line, a
+  Permadeath journey's) is wrapped at 580 and takes at most two lines in every language (ctest
+  `settings_states` and its disc runs, `testStatusFits`, measured with `lt_ext_row_text_lines`,
+  which gives the lines a text row's lettering stands on; the Asian disc's lettering is the widest,
+  and the Japanese note is worded to take two lines there); a text that would not fit is logged,
+  `settings: Save states status line is N lines and ends on line L of 225 (room for 2 lines): "text" (n)`.
+  A status line lower than the note row has no room for a second line: from line 205 the second
+  line's baseline is on line 226, under the screen's edge (issue 257). A slot not in use reads `UI_STR_STATES_EMPTY`; one that is in use
   but cannot load is greyed (`lt_ext_set_dim`) and, with the cursor on it, the status line gives the
   host's `refusal_str` (a `%s` and the colon before it cut off, `statesPlain`).
 - **Actions**: Save (only where `can_save()`), Load and Delete (only on a slot in use), stepped

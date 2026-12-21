@@ -119,6 +119,16 @@ int lt_ext_set_rim(int index, int rim);
 int lt_ext_row_rim(int index);
 /* the label as it would be drawn now (tests) */
 const char *lt_ext_row_text(int index);
+/* Where a text row's lettering stands as its row is built (its dispY, dispH
+   and dispW, its text now, the shrink to fit): the top of the first line's
+   capitals and the bottom of the last line's descenders, field lines of
+   the layout grid, which shows lines LT_EXT_SCREEN_TOP to
+   LT_EXT_SCREEN_BOTTOM (font.h: 224 lines centred on line 113).  Returns
+   the line count, 0 (and zeros) for no text or a row that is not a port
+   text row. */
+#define LT_EXT_SCREEN_TOP 1
+#define LT_EXT_SCREEN_BOTTOM 225
+int lt_ext_row_text_lines(int index, float *capTop, float *bottom);
 /* the label's size before any shrink to fit (UI_MENU_TEXT_SIZE for 0), 0
    if index is not a port row (tests) */
 float lt_ext_row_size(int index);

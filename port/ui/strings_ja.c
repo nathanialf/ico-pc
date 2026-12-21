@@ -764,7 +764,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_STATES_LOADED] = "スロット%dから読み込みました",
     [UI_STR_STATES_DELETED] = "スロット%dを空にしました",
     [UI_STR_STATES_NOTE] =
-        "ステートはこのディスクのものです。後のバージョンでも読み込める場合があります。左右でアクションを選びます。",
+        "ステートはこのディスク専用です。後のバージョンでも読み込める場合があります。左右でアクションを選びます。",
     [UI_STR_STATES_PAUSE_FIRST] = "ステートを保存するにはゲームを一時停止してください",
     [UI_STR_STATES_PAUSE_FIRST_LOAD] = "このステートを読み込むにはゲームを一時停止してください",
     [UI_STR_STATES_REFUSED_BUILD] = "別のバージョンのゲームで保存されています",

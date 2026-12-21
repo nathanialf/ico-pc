@@ -896,9 +896,18 @@ static void buildStatesPage(void);
 static int contProc(int first, int item);
 
 /* the Save states page's geometry (the page: after parentLayout; its state is
-   settings_states.c's) and how it was reached */
-#define ST_Y0 40
-#define ST_PITCH 44
+   settings_states.c's) and how it was reached.  The status line is the
+   other pages' note row (NOTE_Y, where a text of two lines ends above the
+   screen's last line, 225: the descenders at 219 in the European
+   lettering, 221 in the Korean, the tallest); the four cards stand above
+   it: a card's date ends 31 lines under its top, the last one's on line
+   190, nine lines over the status line's capitals (200), and the first
+   card starts ten lines under the header's baseline (26).  At the pitch of
+   44 from 40 the page had before, the last date ended on 204 and the
+   status line had to start at 205, where its second line's baseline was on
+   line 226, off the screen (issue 257). */
+#define ST_Y0 36
+#define ST_PITCH 41
 #define ST_IMG_X 40
 #define ST_IMG_W 72
 #define ST_IMG_H 54 /* y units */
@@ -910,8 +919,12 @@ static int contProc(int first, int item);
 #define ST_INFO_H 20
 #define ST_INFO1_DY 13
 #define ST_INFO2_DY 22
-#define ST_STATUS_Y 205
+#define ST_STATUS_Y NOTE_Y
 #define ST_STATUS_H 30
+/* the cards end above the status line's box */
+_Static_assert(ST_Y0 + ST_PITCH * (UI_STATES_SLOTS - 1) + ST_INFO2_DY + ST_INFO_H / 2 <=
+                   ST_STATUS_Y,
+               "the last card's date ends above the status line");
 
 static int s_stFromPause;     /* opened from the pause menu's row: Back returns there */
 static int s_stFromContinue;  /* opened from the Continue screen: Back returns there */

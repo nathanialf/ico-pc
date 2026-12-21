@@ -243,6 +243,58 @@ float lt_ext_row_size(int index)
     return r->text.size > 0.0f ? r->text.size : UI_MENU_TEXT_SIZE;
 }
 
+/* The size a text row's label is set at in a box bw x units wide (the
+   sheet geometry the caller's): a label wider than its box (a long option,
+   another language) is set smaller to fit, down to 60 %; the widest line of
+   a multi-line label counts.  A stepped value (LT_POINTER_STEP: between its
+   arrows, which it would run under) down to LT_EXT_STEP_FIT_MIN */
+static float rowFitSize(const ExtRow *r, const char *text, float bw)
+{
+    float size = r->text.size > 0.0f ? r->text.size : UI_MENU_TEXT_SIZE;
+    if (bw > 0.0f) {
+        const float w = ui_measure_menu_text(size, text);
+        if (w > bw) {
+            const float kMin = r->role == LT_POINTER_STEP ? LT_EXT_STEP_FIT_MIN : 0.6f;
+            const float k = bw / w;
+            size *= k < kMin ? kMin : k;
+        }
+    }
+    return size;
+}
+
+int lt_ext_row_text_lines(int index, float *capTop, float *bottom)
+{
+    ExtRow *r = rowOf(index);
+    if (capTop) {
+        *capTop = 0.0f;
+    }
+    if (bottom) {
+        *bottom = 0.0f;
+    }
+    if (!r || r->kind != ROW_TEXT) {
+        return 0;
+    }
+    const LtProperty *p = &s_props[r - s_rows];
+    const char *text = r->hasLiteral ? r->literal : ui_str((UiStrId)r->text.strId);
+    const int wasTitle = ui_menu_text_set_title(r->titleSheet);
+    const float size = rowFitSize(r, text, (float)p->dispW);
+    /* the anchor as the row's draw has it: the box display_texture draws
+       starts a quarter field line into dispY and is dispH y units high, the
+       strip is set on a whole field line */
+    const float y = 2.0f * (float)p->dispY + 0.5f + (float)p->dispH * 0.5f - ROW_CAPS_ABOVE_CENTRE;
+    const float ay = 2.0f * roundf(y * 0.5f);
+    float top = 0.0f, bot = 0.0f;
+    const int n = ui_menu_text_span(size, text, UI_VALIGN_MIDDLE, &top, &bot);
+    ui_menu_text_set_title(wasTitle);
+    if (capTop) {
+        *capTop = (ay + top) * 0.5f;
+    }
+    if (bottom) {
+        *bottom = (ay + bot) * 0.5f;
+    }
+    return n;
+}
+
 /* The glyphs' sources: the running disc's rows (port/core/region.h
    IcoRegionInfo.glyph, in LtExtGlyph order).  On the European disc rows 182
    and 184 are the save prompts' Cross and Triangle beside OK (181) and Back
@@ -860,22 +912,10 @@ void lt_ext_draw_row(const LtProperty *e, const int box[4], const unsigned char 
         x = bx;
         break;
     }
-    float size = r->text.size > 0.0f ? r->text.size : UI_MENU_TEXT_SIZE;
     /* the title screen's rows in the title sheet's geometry (the Japanese
        disc's; menu_font.h ui_menu_text_set_title) */
     const int wasTitle = ui_menu_text_set_title(r->titleSheet);
-    /* a label wider than its box (a long option, another language) is set
-       smaller to fit, down to 60 %; the widest line of a multi-line label
-       counts.  A stepped value (LT_POINTER_STEP: between its arrows, which
-       it would run under) down to LT_EXT_STEP_FIT_MIN */
-    if (bw > 0.0f) {
-        float w = ui_measure_menu_text(size, text);
-        if (w > bw) {
-            const float kMin = r->role == LT_POINTER_STEP ? LT_EXT_STEP_FIT_MIN : 0.6f;
-            float k = bw / w;
-            size *= k < kMin ? kMin : k;
-        }
-    }
+    const float size = rowFitSize(r, text, bw);
     /* the row's draws are keyed by the row and the pass (the label,
        the glow), so a row that moves or fades blends between ticks */
     const uint64_t owner = ui_set_draw_key(rowKey(e, glow));

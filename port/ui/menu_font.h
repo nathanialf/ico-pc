@@ -112,6 +112,13 @@ const UiSheetInk *ui_menu_item_ink(int ink, int rim, int lang);
    as the strips lay text out */
 float ui_measure_menu_text(float size, const char *utf8);
 void ui_menu_font_metrics(float size, float *ascent, float *descent, float *capHeight);
+/* Where the lettering of utf8 (lines parted by '\n') stands when it is drawn
+   at em size with flags' vertical alignment (font.h UI_VALIGN_*): the top
+   of the first line's capitals and the bottom of the last line's
+   descenders, y units under the anchor (above it: negative), as the strips
+   lay the lines out (the rim reaches UI_MENU_RIM_Y field lines further).
+   Returns the line count, 0 for no text. */
+int ui_menu_text_span(float size, const char *utf8, unsigned flags, float *capTop, float *bottom);
 
 /* utf8 at (x, y) on the grid, em size (y units), in ink (UiMenuTextInk),
    colour rgba (GS, 0x80 = 1.0), the flags font.h's (alignment, vertical
