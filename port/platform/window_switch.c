@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "card_route_host.h"
 #include "config.h" /* [dev] backend_switch_test */
 #include "diag_host.h"
 #include "font.h" /* ui_font_forget_textures */
@@ -544,6 +545,9 @@ int ico_window_switch_pump(void)
             fprintf(stderr, "window: Graphics card %s applied from the menu (was %s), %.1f s\n",
                     rhi_adapter_name(), oldAdapter, secs);
         }
+        /* ChromeOS's Linux on the game's own way to the graphics chip: the
+           line with the renderer that is up now (card_route.h) */
+        card_route_renderer_up(want, rhi_adapter_name());
     } else if (r == 0) {
         if (backendChanged || !adapterChanged) {
             fprintf(stderr, "window: Graphics API %s restored (%s), %.1f s\n", want, how, secs);

@@ -37,6 +37,7 @@ typedef struct FillGl {
     void (*GenTextures)(int, unsigned *);
     void (*BindTexture)(unsigned, unsigned);
     void (*TexImage2D)(unsigned, int, int, int, int, int, unsigned, unsigned, const void *);
+    void (*TexSubImage2D)(unsigned, int, int, int, int, int, unsigned, unsigned, const void *);
     void (*TexParameteri)(unsigned, unsigned, int);
     void (*ActiveTexture)(unsigned);
     void (*GenFramebuffers)(int, unsigned *);
@@ -80,6 +81,7 @@ static int load(FillGl *g, char *why, size_t size)
     FILL_LOAD(GenTextures);
     FILL_LOAD(BindTexture);
     FILL_LOAD(TexImage2D);
+    FILL_LOAD(TexSubImage2D);
     FILL_LOAD(TexParameteri);
     FILL_LOAD(ActiveTexture);
     FILL_LOAD(GenFramebuffers);
@@ -135,13 +137,22 @@ static unsigned shader(const FillGl *g, unsigned kind, const char *head, const c
     return s;
 }
 
-/* one timed round: layers full-target triangles, then one pixel read back
-   (the read waits for the drawing, on every driver) */
-static double round_ms(const FillGl *g, int layers)
+/* one timed round: uploads texture uploads, each into the texture the draw
+   before sampled and with a draw after it (as the game's pictures upload
+   between their draws), then layers full-target triangles, then one pixel
+   read back (the read waits for the drawing, on every driver) */
+static double round_ms(const FillGl *g, int layers, int uploads, const uint32_t *texels)
 {
     unsigned char px[4];
     const Uint64 t0 = SDL_GetTicksNS();
     g->Clear(FILL_GL_COLOR_BUFFER_BIT);
+    for (int i = 0; i < uploads; i++) {
+        g->TexSubImage2D(FILL_GL_TEXTURE_2D, 0, (i % 4) * ICO_GFX_FILL_UPLOAD_SIDE,
+                         (i / 4 % 4) * ICO_GFX_FILL_UPLOAD_SIDE, ICO_GFX_FILL_UPLOAD_SIDE,
+                         ICO_GFX_FILL_UPLOAD_SIDE, FILL_GL_RGBA, FILL_GL_UNSIGNED_BYTE,
+                         texels + (size_t)i * 97);
+        g->DrawArrays(FILL_GL_TRIANGLES, 0, 3);
+    }
     for (int i = 0; i < layers; i++) {
         g->DrawArrays(FILL_GL_TRIANGLES, 0, 3);
     }
@@ -219,19 +230,27 @@ static int run(const FillGl *g, int es, IcoGfxFill *out, char *why, size_t size)
     g->BlendFunc(FILL_GL_SRC_ALPHA, FILL_GL_ONE_MINUS_SRC_ALPHA);
     g->ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     /* once untimed: the program's first draw is where a driver compiles */
-    (void)round_ms(g, 1);
-    out->withMs = out->withoutMs = 0.0;
-    for (int i = 0; i < 3; i++) {
-        const double without = round_ms(g, 0);
-        const double with = round_ms(g, ICO_GFX_FILL_LAYERS);
-        if (i == 0 || without < out->withoutMs) {
-            out->withoutMs = without;
+    (void)round_ms(g, 1, 1, texels);
+    {
+        double least[4] = {0.0, 0.0, 0.0, 0.0};
+        for (int i = 0; i < 3; i++) {
+            const double t[4] = {
+                round_ms(g, 0, 0, texels),
+                round_ms(g, ICO_GFX_FILL_LAYERS, 0, texels),
+                round_ms(g, 0, ICO_GFX_FILL_UPLOADS, texels),
+                round_ms(g, ICO_GFX_FILL_LAYERS, ICO_GFX_FILL_UPLOADS, texels),
+            };
+            for (int k = 0; k < 4; k++) {
+                if (i == 0 || t[k] < least[k]) {
+                    least[k] = t[k];
+                }
+            }
         }
-        if (i == 0 || with < out->withMs) {
-            out->withMs = with;
-        }
+        out->withoutMs = least[0];
+        out->layersMs = least[1] > least[0] ? least[1] - least[0] : 0.0;
+        out->uploadsMs = least[2] > least[0] ? least[2] - least[0] : 0.0;
+        out->fillMs = least[3];
     }
-    out->fillMs = out->withMs > out->withoutMs ? out->withMs - out->withoutMs : 0.0;
     return 0;
 }
 

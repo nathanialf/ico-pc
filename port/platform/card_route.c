@@ -142,7 +142,7 @@ const char *card_route_step_name(CardRouteStep s)
         "the graphics API's device",
         "pictures presented",
         "the game's renderer",
-        "the rate card (its end)",
+        "its end",
     };
     return s >= CARD_ROUTE_STEP_NONE && s <= CARD_ROUTE_STEP_MEASURED ? words[s] : words[0];
 }
@@ -249,8 +249,9 @@ size_t card_route_line_check(const CardRouteCheck *c, const char *card, char *ou
         at = put(out, size, "check of ");
         at += card_route_name(c->api, card, out + at, size - at);
     } else {
-        at = put(out, size, "check of %s on the usual path (the processor's)",
-                 card_route_api_pretty(c->api));
+        at = put(out, size, "check of %s on the usual path (the processor's)%s",
+                 card_route_api_pretty(c->api),
+                 c->fillOnly ? ", the fill test alone with no window on screen" : "");
     }
     if (!c->ran) {
         at += put(out + at, size - at, ": not started: %s",
@@ -261,17 +262,22 @@ size_t card_route_line_check(const CardRouteCheck *c, const char *card, char *ou
               c->renderer[0] != '\0' ? c->renderer : "not read");
     if (c->step >= CARD_ROUTE_STEP_WINDOW && c->fillHave) {
         at += put(out + at, size - at, "; the fill test %.2f ms by the clock", c->fillMs);
+        if (c->sharesHave) {
+            at += put(out + at, size - at,
+                      " (its layers alone %.2f ms, its texture uploads alone %.2f ms)", c->layersMs,
+                      c->uploadsMs);
+        }
     } else if (c->step >= CARD_ROUTE_STEP_DEVICE) {
         at += put(out + at, size - at, "; the fill test gave no time");
     }
-    if (c->step >= CARD_ROUTE_STEP_PRESENTED) {
+    if (c->step >= CARD_ROUTE_STEP_PRESENTED && !c->fillOnly) {
         at += put(out + at, size - at, "; %d of %d pictures presented, %.1f ms a picture", c->shown,
                   c->of, c->pictureMs);
     }
-    if (c->step >= CARD_ROUTE_STEP_RENDERER) {
+    if (c->step >= CARD_ROUTE_STEP_RENDERER && c->rendererMs > 0.0) {
         at += put(out + at, size - at, "; the renderer's start %.1f s", c->rendererMs / 1000.0);
     }
-    if (c->step >= CARD_ROUTE_STEP_MEASURED) {
+    if (c->step >= CARD_ROUTE_STEP_MEASURED && c->rendererMs > 0.0) {
         if (c->texaNs > 0.0) {
             at += put(out + at, size - at,
                       "; by the device's own timer a textured pixel %.2f ns, a shaded pixel "

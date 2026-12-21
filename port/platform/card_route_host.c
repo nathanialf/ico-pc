@@ -193,7 +193,7 @@ static void bridge_lines(const char *path)
 
 /* the check of api: through a bridge of its own on card, or (card NULL) on
    the usual path */
-static void run_check(const char *api, const char *card, CardRouteCheck *c)
+static void run_check(const char *api, const char *card, int videoOnly, CardRouteCheck *c)
 {
     static char self[ICO_PATH_MAX];
     char e1[64], e2[48], bridgeLog[ICO_PATH_MAX + 40], why[300] = "";
@@ -221,7 +221,11 @@ static void run_check(const char *api, const char *card, CardRouteCheck *c)
         }
         self[len] = '\0';
     }
-    snprintf(e1, sizeof e1, CARD_ROUTE_CHECK_ENV "=%s", api);
+    snprintf(e1, sizeof e1, CARD_ROUTE_CHECK_ENV "=%s%s", api,
+             videoOnly      ? " video"
+             : card != NULL ? ""
+                            : " fill");
+    c->fillOnly = card == NULL;
     envSet[n++] = e1;
     if (card != NULL) {
         snprintf(bridgeLog, sizeof bridgeLog, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
@@ -283,6 +287,10 @@ static void run_check(const char *api, const char *card, CardRouteCheck *c)
         c->rendererMs = kv_num(&res, "renderer_ms");
         c->fillHave = dg_child_get(&res, "fill_ms") != NULL;
         c->fillMs = kv_num(&res, "fill_ms");
+        c->sharesHave = dg_child_get(&res, "fill_layers_ms") != NULL &&
+                        dg_child_get(&res, "fill_uploads_ms") != NULL;
+        c->layersMs = kv_num(&res, "fill_layers_ms");
+        c->uploadsMs = kv_num(&res, "fill_uploads_ms");
         if (!c->fillHave && dg_child_get(&res, "fill_fail") != NULL) {
             ico_diag_log("window: route: check of %s: %s", card_route_api_pretty(api),
                          dg_child_get(&res, "fill_fail"));
@@ -457,13 +465,43 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
             kept_not(list, why);
         }
         return backend;
-    case CARD_ROUTE_KEPT_USE:
+    case CARD_ROUTE_KEPT_USE: {
         s.kept = kept;
         s.use = 1;
         snprintf(s.api, sizeof s.api, "%s", api);
-        (void)card_route_line_verdict(api, s.card, CARD_ROUTE_USE, why, line, sizeof line);
+        char useWhy[1100];
+        snprintf(useWhy, sizeof useWhy, "%s", why);
+        {
+            /* SDL's video start on a bridge of this start, in a process of
+               its own before the game's: SDL's Wayland start does not
+               survive a bridge that leaves it (it faults inside SDL), and
+               the game's own start must never meet that */
+            static CardRouteCheck look;
+            ico_diag_watchdog_pause(1);
+            run_check(api, s.card, 1, &look);
+            ico_diag_watchdog_pause(0);
+            if (!look.ran || look.step < CARD_ROUTE_STEP_MEASURED || look.fail[0] != '\0') {
+                snprintf(why, sizeof why,
+                         "SDL's video did not start through a bridge program of this start "
+                         "(%.1f s; %.300s%s%.90s), though the check had accepted it: %.500s",
+                         look.secs, look.fail[0] != '\0' ? look.fail : "it ended early",
+                         look.bridgeEnd[0] != '\0' ? "; its bridge program ended " : "",
+                         look.bridgeEnd, kept.why);
+                (void)card_route_line_verdict(api, s.card, CARD_ROUTE_NO_END, why, line,
+                                              sizeof line);
+                say(line);
+                s.use = 0;
+                kept_not(list, why);
+                return backend;
+            }
+            ico_diag_log("window: route: SDL's video started through a bridge program of this "
+                         "start in a process of its own (%.1f s)",
+                         look.secs);
+        }
+        (void)card_route_line_verdict(api, s.card, CARD_ROUTE_USE, useWhy, line, sizeof line);
         say(line);
         break;
+    }
     default: {
         ico_diag_step("window: start: checking the way to the graphics chip through %s (%d "
                       "graphics API(s), each in a process of its own)",
@@ -474,12 +512,12 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
         for (int i = 0; i < n && !s.use; i++) {
             static CardRouteCheck route, base;
             CardRouteVerdict v;
-            run_check(apis[i], s.card, &route);
+            run_check(apis[i], s.card, 0, &route);
             (void)card_route_line_check(&route, s.card, line, sizeof line);
             say(line);
             v = card_route_judge_first(&route, s.fake, why, sizeof why);
             if (v == CARD_ROUTE_USE) {
-                run_check(apis[i], NULL, &base);
+                run_check(apis[i], NULL, 0, &base);
                 (void)card_route_line_check(&base, NULL, line, sizeof line);
                 say(line);
                 v = card_route_judge(&route, &base, s.fake, why, sizeof why);
@@ -653,14 +691,24 @@ const char *card_route_words(char *buf, size_t n)
 
 int card_route_check_child_main(void)
 {
-    const char *api = getenv(CARD_ROUTE_CHECK_ENV);
-    if (api == NULL || (strcmp(api, "opengl") != 0 && strcmp(api, "opengles") != 0)) {
+    const char *v = getenv(CARD_ROUTE_CHECK_ENV);
+    char api[16] = "";
+    int fill = 0;
+    if (v != NULL) {
+        const size_t n = strcspn(v, " ");
+        snprintf(api, sizeof api, "%.*s", (int)(n < sizeof api - 1 ? n : sizeof api - 1), v);
+        fill = strcmp(v + n, " fill") == 0 ? 1 : strcmp(v + n, " video") == 0 ? 2 : 0;
+    }
+    if (strcmp(api, "opengl") != 0 && strcmp(api, "opengles") != 0) {
         printf("@@ fail the check's graphics API is not named\n");
         return 2;
     }
-    /* the window's title is the game's: the check's two windows are what
-       the player sees of it */
-    return ico_gfx_check("wayland", api, "ICO");
+    /* the route's check: one black window with the game's title, the only
+       thing of the check on screen; the usual path's measure: no window */
+    return ico_gfx_check("wayland", api, "ICO",
+                         fill == 1   ? ICO_GFX_CHECK_FILL
+                         : fill == 2 ? ICO_GFX_CHECK_VIDEO
+                                     : ICO_GFX_CHECK_SHORT);
 }
 
 #else /* every other build */

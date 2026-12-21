@@ -47,9 +47,24 @@
 /* the pictures presented through the backend alone */
 #define ICO_GFX_CHECK_PICTURES 5
 
+/* how much of the check runs */
+typedef enum IcoGfxCheckMode {
+    ICO_GFX_CHECK_FULL = 0, /* the diagnostic's: every stage, two windows, tinted pictures */
+    ICO_GFX_CHECK_SHORT,    /* the game's check of a way to the device (card_route.h): one
+                               black window; video, window, fill test, device, pictures
+                               presented, then "step measured" (the game's own start makes
+                               the renderer) */
+    ICO_GFX_CHECK_FILL,     /* the game's measure of the usual path: a window that is never
+                               shown; video, window, fill test, then "step measured" with
+                               the test's renderer as "device" */
+    ICO_GFX_CHECK_VIDEO,    /* the game's look at a bridge before its own SDL start on one
+                               (a later start in the same Linux): SDL's video start
+                               alone, no window, then "step measured" */
+} IcoGfxCheckMode;
+
 /* video: SDL's driver name ("wayland", "x11"); api: "vulkan", "opengl",
    "opengles"; title: the windows' title (NULL: the diagnostic's own).  The
-   process's exit status: 0 when every stage ran. */
-int ico_gfx_check(const char *video, const char *api, const char *title);
+   process's exit status: 0 when every stage of the mode ran. */
+int ico_gfx_check(const char *video, const char *api, const char *title, IcoGfxCheckMode mode);
 
 #endif /* ICO_PLATFORM_GFX_CHECK_H */

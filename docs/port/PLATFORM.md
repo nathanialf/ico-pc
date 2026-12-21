@@ -2274,21 +2274,27 @@ on one: seen in the replica).
 **The check** (once per start of Linux; `card_route_begin`, called from
 `start_guard_window_begin` before the start's API is settled). The game starts itself again as a
 check child (`ICO_CARD_ROUTE_CHECK=<api>`, dispatched at the top of `main`; nothing of the game
-runs) through a bridge of its own: SDL's Wayland start, a window, the fill test, the backend's
-device with its requirement checks, five pictures presented, the game's renderer, its blend
-self-test and rate card. When that passes, a second child runs the same on the usual path. The
-route is accepted (`card_route_judge`) when the check ran to its end, the renderer's name is the
-virtual device with a graphics chip behind it (`virgl (...)` whose inner name is not a processor
-renderer), every picture was presented, and the fill test is not slower than the processor
-path's. The fill test (`ico_gfx_fill`) draws 64 textured, blended layers of 512x448 into a
-texture in a context of its own, reads one pixel back and times that with the clock, less the
-same without the layers. The rate card's pixel figures are logged and not used for the
-judgement: they come from the device's own timer, which Mesa's drivers do not agree on (in the
-replica llvmpipe gave a textured pixel 1.45 ns under OpenGL ES and 22.7 ns under OpenGL for the
-same draw, and virgl's OpenGL gave none), and the card's time by the clock is mostly its
-exchanges with the device. The verdict is kept in `logs/card-route.txt` under a key of the
-kernel's boot id, the game's version, the bridge program's file (path, size, time) and the node,
-so later starts in the same Linux neither check again nor show the check's windows.
+runs) through a bridge of its own (`ico_gfx_check`, `ICO_GFX_CHECK_SHORT`): SDL's Wayland start,
+one black window with the game's title, the fill test, the backend's device with its requirement
+checks, five black pictures presented. When that passes, a second child measures the usual path
+(`ICO_GFX_CHECK_FILL`): the fill test alone on a window that is never shown. The game's renderer
+is not started in the check (the start's own guard has that step); in the replica the two
+children took 0.7 s and 0.3 s, and what is seen of them is the first one's small black window
+for a few pictures. The route is accepted (`card_route_judge`) when the check ran to its end, the
+renderer's name is the virtual device with a graphics chip behind it (`virgl (...)` whose inner
+name is not a processor renderer), every picture was presented, and the fill test is not slower
+than the processor path's. The fill test (`ico_gfx_fill`) is a test picture by the clock, in a
+context of its own, into a texture of 512x448: 16 texture uploads of 64x64 texels, each followed
+by a draw, 64 textured, blended layers, one pixel read back; the least of three, the layers'
+and the uploads' shares logged beside it. The uploads are there because the game's pictures
+carry them and through a virtual device a call can be an exchange with the other side
+([BACKENDS.md](BACKENDS.md#opengl-es) has the case this found in
+the OpenGL ES backend). The rate card's pixel figures are not used: they come from the device's
+own timer, which Mesa's drivers do not agree on (in the replica llvmpipe gave a textured pixel
+1.45 ns under OpenGL ES and 22.7 ns under OpenGL for the same draw, and virgl's OpenGL gave
+none). The verdict is kept in `logs/card-route.txt` under a key of the kernel's boot id, the
+game's version, the bridge program's file (path, size, time) and the node, so later starts in
+the same Linux neither check again nor show the check's window.
 
 **The start on the route.** With the route accepted, the bridge of the game's own connection is
 started and asked for its answer before the API is returned, so a bridge that does not come up
@@ -2298,7 +2304,12 @@ the connection to SDL right before its video start (after the display probes' ch
 must not take it) and the video order is Wayland alone; if SDL does not start on it the route is
 given up and the usual order is tried in the same start. One connection serves the whole run:
 SDL keeps it across a change of the Graphics API and a window made again, and both OpenGL and
-OpenGL ES go through the device on it. The kept verdict carries a mark: `starting` from the
+OpenGL ES go through the device on it. On a later start in the same Linux, where no check runs,
+SDL's video start is first made through a bridge of that start in a process of its own
+(`ICO_GFX_CHECK_VIDEO`, under 50 ms in the replica, no window): SDL's Wayland start faults inside
+SDL when its bridge leaves it, and the game's own start must not meet that; a look that does not
+end well gives the route up for this Linux and the start goes on as without it. The kept verdict
+carries a mark: `starting` from the
 route's choice until a renderer is up (`card_route_renderer_up`, from `window_soft_start`), then
 `up`. Two starts in a row that end with the mark still `starting` (`CARD_ROUTE_STARTS_MAX`, the
 start guard's own count) and the route is left alone until Linux starts anew.
@@ -2306,12 +2317,12 @@ start guard's own count) and the route is left alone until Linux starts anew.
 **The log** (every line begins `window: route:`):
 
 ```
-window: route: check of OpenGL ES through the game's own window bridge on /dev/dri/card0: reached the rate card (its end); renderer virgl (D3D12 (NVIDIA GeForce RTX 3090)); the fill test 0.20 ms by the clock; 5 of 5 pictures presented, 24.9 ms a picture; the renderer's start 3.7 s; the device's own timer gave no pixel figures; 7.9 s in all; its bridge program ended by SIGSEGV once its client had left
-window: route: check of OpenGL ES on the usual path (the processor's): reached the rate card (its end); renderer llvmpipe (LLVM 19.1.7, 256 bits); the fill test 25.05 ms by the clock; 5 of 5 pictures presented, 25.3 ms a picture; the renderer's start 0.6 s; by the device's own timer a textured pixel 1.43 ns, a shaded pixel 0.15 ns; 1.6 s in all
-window: route: OpenGL ES through the game's own window bridge on /dev/dri/card0 is in use for this start: renderer virgl (D3D12 (NVIDIA GeForce RTX 3090)); the fill test took 0.20 ms through it, 25.05 ms on the usual path (llvmpipe (LLVM 19.1.7, 256 bits))
-window: route: the bridge program for the game's own Wayland connection is running and answers (/usr/bin/sommelier, process 1626, --force-drm-device=/dev/dri/card0)
+window: route: check of OpenGL ES through the game's own window bridge on /dev/dri/card0: reached its end; renderer virgl (D3D12 (NVIDIA GeForce RTX 3090)); the fill test 2.83 ms by the clock (its layers alone 0.80 ms, its texture uploads alone 2.27 ms); 5 of 5 pictures presented, 24.9 ms a picture; 0.7 s in all; its bridge program ended by SIGSEGV once its client had left
+window: route: check of OpenGL ES on the usual path (the processor's), the fill test alone with no window on screen: reached its end; renderer llvmpipe (LLVM 19.1.7, 256 bits); the fill test 33.21 ms by the clock (its layers alone 25.49 ms, its texture uploads alone 7.82 ms); 0.3 s in all
+window: route: OpenGL ES through the game's own window bridge on /dev/dri/card0 is in use for this start: renderer virgl (D3D12 (NVIDIA GeForce RTX 3090)); the fill test took 2.83 ms through it, 33.21 ms on the usual path (llvmpipe (LLVM 19.1.7, 256 bits))
+window: route: the bridge program for the game's own Wayland connection is running and answers (/usr/bin/sommelier, process 1611, --force-drm-device=/dev/dri/card0)
 window: route: Graphics API Automatic starts on OpenGL ES, the API the route was accepted with (not on Vulkan first)
-window: route: SDL's video starts on Wayland through the game's own bridge program (process 1626)
+window: route: SDL's video starts on Wayland through the game's own bridge program (process 1611)
 window: route: in use: OpenGL ES through the game's own window bridge on /dev/dri/card0; the renderer up is virgl (D3D12 (NVIDIA GeForce RTX 3090)): the graphics chip; at the check it was virgl (D3D12 (NVIDIA GeForce RTX 3090))
 ```
 
@@ -2341,15 +2352,24 @@ nothing of it is in the tree. Vulkan through the node in the render node's place
 namespace) needs unprivileged user namespaces, and in the replica the game's Vulkan refused that
 device (no swapchain extension); not built.
 
-**Proof.** `card_route_test` (the rules and the bridge process over fakes); in the project's
+**Proof.** `card_route_test` (the rules and the bridge process over fakes). In the project's
 replica of ChromeOS's Linux (a virtual machine with virtio-gpu, the user outside `render`, a
-Wayland compositor as ChromeOS's side, sommelier built from ChromeOS's sources) the game's binary
-ran as the check child on both paths and `card_route_live` stood in for the window start (the
-replica has no disc): accepted with a real graphics chip behind the virtual device, declined
-with llvmpipe behind it, with a bridge program that does not know the option, and with a host
-that offers no dmabuf; the API changed and back on the route; nothing left after an ordinary end,
-SIGTERM and SIGKILL. Not tried on a Chromebook, and the game's own window start on the route not
-run with a disc ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
+Wayland compositor as ChromeOS's side, sommelier built from ChromeOS's sources) the game itself
+ran from the European disc's data with a real graphics chip behind the virtual device (virgl on
+a Direct3D 12 host, RTX 3090): its own window start on the route, the start-up screen, the logo,
+the title, New Game and the first room of play by the boot pad script. Pictures a second, the
+route against the usual path (Vulkan on llvmpipe, where Automatic ends today) on the same
+machine: the title 37.7 against 18.4, the first room in play 38.5 against 22, the game's own 30
+steps a second held on both. The Graphics API changed on the route through the menu's own path:
+to OpenGL (refused by that host's driver for a missing extension, back on OpenGL ES), to Vulkan
+(up on the bridge's connection, drawn by the processor, as a chosen Vulkan is) and back to
+OpenGL ES. SIGTERM in play left no process. With llvmpipe behind the virtual device the route
+was declined and the game played as it does today; a bridge program made to leave SDL was met
+by the look's process and not by the game, which started on the usual path. `card_route_live`
+(the hand-run stand-in) showed the same with a bridge program that does not know the option and
+a host that offers no dmabuf. Not tried on a Chromebook; the Options pages and a window closed
+by its button were not driven (the replica's screen takes no input)
+([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
 ## Steam shortcut
 

@@ -632,7 +632,17 @@ instead of `RHI_BACKEND_OPENGL`.
   whose mean is under half the other's is kept for the run, else the unpack buffer, logged as
   `rhi_gl: texture uploads on OpenGL ES: from the upload buffer M ms, from client memory N ms a
   call (K of each, from present P): ... kept`. Both forms measured near 0.1 ms a call there, so
-  the form was not the wait.
+  the form was not the wait. A driver without `GL_EXT_buffer_storage` (the buffers keep copies in
+  memory, `GL_ES_FALL_BUFFER_COPIES`) takes part as well, the client memory being the buffer's
+  copy; and there one upload from the unpack buffer that takes over 5 ms (`gl_es_upload_waited`)
+  starts the measuring at once, logged as `rhi_gl: texture uploads on OpenGL ES: one from the
+  upload buffer took M ms at present P (a call that waits, over 5 ms), so the two forms are
+  measured from here, not from the 120th present`. Through Mesa's virgl in the project's replica
+  of ChromeOS's Linux (a Direct3D 12 host, RTX 3090) each upload from the unpack buffer was an
+  exchange with the other side: 8.8 ms a call in the measuring against 0.6 ms from client memory,
+  and before this the logo's 23 uploads a picture took 1566 ms, the game drawing 0.6 pictures a
+  second with the 120th present minutes away; with client memory kept the same scene ran at 33
+  to 38 pictures a second.
 - Uploads into a texture an unfinished picture reads (`gl_cmd.c` `gl_tex_rename`). On the Adreno
   640's title the render thread spent about 61 ms a picture in 3 uploads into game textures that
   an earlier picture still sampled, 20.4 ms each, against 0.036 ms for the other 14:
