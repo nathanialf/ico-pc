@@ -795,7 +795,7 @@ static const char *window_service_check(void)
     const char *display = getenv("DISPLAY"), *wl = getenv("WAYLAND_DISPLAY");
     const char *rt = getenv("XDG_RUNTIME_DIR");
     const char *sdlOld = getenv("SDL_VIDEODRIVER"), *sdlNew = getenv("SDL_VIDEO_DRIVER");
-    char ws[600], xs[128], line[1200], why[400] = "";
+    char ws[600], xs[128], line[1200], why[400] = "", prog[512] = "";
     struct timespec t0, t1;
     WbFacts f;
     WbAction act;
@@ -816,7 +816,7 @@ static const char *window_service_check(void)
         if (display != NULL && start_guard_x_socket(display, xs, sizeof xs) == 0 && xs[0] != '\0') {
             f.x = win_bridge_probe_x(xs, WIN_BRIDGE_NEXT_MS, NULL);
         }
-        f.program = access(WIN_BRIDGE_PROGRAM, X_OK) == 0;
+        f.program = win_bridge_program_find(NULL, prog, sizeof prog);
     }
     swept = win_bridge_sweep(rt);
     act = win_bridge_decide(&f);
@@ -832,7 +832,8 @@ static const char *window_service_check(void)
                           line, sizeof line);
     ico_diag_log("%s", line);
     if (why[0] != '\0') {
-        ico_diag_log("window: bridge: the game's own bridge (" WIN_BRIDGE_PROGRAM "): %s", why);
+        ico_diag_log("window: bridge: the game's own bridge (%s): %s",
+                     prog[0] != '\0' ? prog : WIN_BRIDGE_PROGRAM, why);
     }
     if (swept > 0) {
         ico_diag_log("window: bridge: %d socket file(s) of an earlier run's own bridge removed",

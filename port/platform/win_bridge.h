@@ -85,12 +85,32 @@
    in the replica an answer took 0.04 s at most, and the three limits
    together are the time a start with no window service takes to say so */
 #define WIN_BRIDGE_NEXT_MS 2000
-/* the private bridge's socket must be there by then, milliseconds */
-#define WIN_BRIDGE_START_MS 3000
+/* The private bridge's socket: waited for until it takes a connection or
+   the program ends, whichever comes first (asked every 20 ms), so a slow
+   or busy machine costs the time its start takes and no more; this is only
+   the ceiling for a program that stays alive and never makes one,
+   milliseconds.  (In the replica the socket was there after 0.02 s; a
+   3 s ceiling was missed once by a helper under an address sanitizer on a
+   busy disk.) */
+#define WIN_BRIDGE_START_MS 15000
 /* the private bridge's socket name: this head and the game's pid */
 #define WIN_BRIDGE_SOCKET_HEAD "ico-pc-wl-"
-/* the program sommelier@.service runs (cros-sommelier's unit file) */
+/* the program sommelier@.service runs (cros-sommelier's unit file:
+   "ExecStart=/usr/bin/sommelier", the same file for the container and for
+   the Linux without one,
+   https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-sommelier/sommelier@.service) */
 #define WIN_BRIDGE_PROGRAM "/usr/bin/sommelier"
+/* every place the program can be, in the order looked at (NULL-ended): the
+   unit's, the folder ChromeOS shares its own programs into Linux through
+   (the same package's BUILD links sommelier.elf there, and the unit's
+   failure notifier runs from it), and a system's own build */
+#define WIN_BRIDGE_PROGRAM_PLACES                                                                  \
+    {WIN_BRIDGE_PROGRAM, "/opt/google/cros-containers/bin/sommelier", "/usr/local/bin/sommelier",  \
+     NULL}
+/* The first of those places (under root: "" or NULL the system's, a test's
+   made-up tree otherwise) that holds a program this user may run: its path
+   in out and 1, else 0 with out "". */
+int win_bridge_program_find(const char *root, char *out, size_t size);
 /* last-run.txt's end for a run ended by the probes ("ended by": exit_info.c) */
 #define WIN_BRIDGE_END_WORDS "ended by the window service's check: it does not answer"
 
@@ -174,7 +194,7 @@ WbSock win_bridge_probe_x(const char *path, int limitMs, double *secs);
 /* A unix socket takes a connection: ANSWERS, REFUSES or MISSING.  abstract
    1: a Linux abstract name (no file). */
 WbSock win_bridge_probe_connect(const char *path, int abstract);
-/* Starts program (NULL: WIN_BRIDGE_PROGRAM) as "<program> --parent
+/* Starts program (NULL: the one win_bridge_program_find finds) as "<program> --parent
    --socket=<head><pid> ..." with runtimeDir as its XDG_RUNTIME_DIR, waits
    for its socket (WIN_BRIDGE_START_MS) and asks it (limitMs).  The result;
    why one line.  On WB_PRIV_ANSWERS the child stays (win_bridge_name) until
@@ -182,6 +202,10 @@ WbSock win_bridge_probe_connect(const char *path, int abstract);
    any other result it is ended and collected before the return. */
 WbPrivate win_bridge_start(const char *program, const char *runtimeDir, int limitMs, char *why,
                            size_t whySize);
+/* That ceiling for the starts after this call (ms; 0: WIN_BRIDGE_START_MS
+   again).  For the tests, whose helper that never makes a socket would
+   otherwise cost the whole ceiling. */
+void win_bridge_start_ceiling(int ms);
 /* the running bridge's socket name ("" none) and pid (-1 none) */
 const char *win_bridge_name(void);
 long win_bridge_pid(void);

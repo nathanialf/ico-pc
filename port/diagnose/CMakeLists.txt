@@ -51,7 +51,8 @@ endif()
 # as the game makes them (the device access, the session's sockets, the
 # video start, the end words)
 add_executable(ico_pc_diagnose
-               dg_main.c dg_system.c dg_probe_sys.c dg_probe_gfx.c ${_dg_core}
+               dg_main.c dg_system.c dg_probe_sys.c dg_probe_gfx.c dg_probe_card.c
+               ${_dg_core}
                "${_dg_platform}/gpu_access_linux.c" "${_dg_platform}/start_guard.c"
                "${_dg_platform}/win_bridge.c"
                "${_dg_platform}/video_start.c")

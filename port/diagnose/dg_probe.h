@@ -26,6 +26,14 @@
    window and never "open" for a helper that is merely running */
 #define DG_WINDOW_MARKS_SUFFIX ".window"
 
+/* the display's size for the read-back's cost ("1664x939"), from the rows
+   before (the "card" probe) */
+#define DG_SIZE_ENV "ICO_DIAGNOSE_SIZE"
+/* set: the child first puts the graphics device's primary node in the
+   render node's place for itself alone (dg_card_ns_enter), "<card>" its
+   value */
+#define DG_NS_ENV "ICO_DIAGNOSE_NS"
+
 /* the protocol (dg_child.h): a stage and its limit in seconds; a result */
 void dg_out_stage(const char *name, double limitS);
 #if defined(__GNUC__)
@@ -51,5 +59,23 @@ int dg_probe_gfx(const char *video, const char *api);
 int dg_probe_video(void);
 int dg_probe_audio(const char *driver);
 int dg_probe_window(const char *progressFile);
+
+/* the probes of the graphics chip through the device's primary node
+   (dg_probe_card.c): an OpenGL ("opengl") or OpenGL ES ("opengles") context
+   on the node ("card") or drawn by the processor ("soft") with a draw test;
+   pictures drawn on the node and shown in a window of "x11" or "wayland"
+   through shared memory ("shm") or without a copy ("dmabuf"); Mesa's Vulkan
+   driver for a virtual GPU alone ("venus") */
+int dg_probe_card(const char *mode, const char *api);
+int dg_probe_cardshow(const char *video, const char *how);
+int dg_probe_venus(void);
+/* the first /dev/dri/card* that opens for reading and writing: its
+   descriptor (path filled when not NULL), -1 none */
+int dg_card_node_open(char *path, size_t size);
+/* Puts card in render's place for the calling process alone: a user and
+   mount namespace of its own (no rights asked for, nothing outside the
+   process changed), the one node bound over the other.  Before any thread.
+   0, or -1 with why. */
+int dg_card_ns_enter(const char *card, const char *render, char *why, size_t size);
 
 #endif /* ICO_DIAGNOSE_DG_PROBE_H */

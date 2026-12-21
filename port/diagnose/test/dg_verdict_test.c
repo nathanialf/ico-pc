@@ -119,6 +119,202 @@ static void base(DgFacts *f)
     snprintf(f->nodeGroup, sizeof f->nodeGroup, "render");
 }
 
+/* the graphics chip through the device's primary node (dg_card_text) over
+   made-up results:
+   - not tried: no text
+   - issue 243's Chromebook as the idea hopes: OpenGL ES on the node reaches
+     the chip (virgl), OpenGL has no context, pictures shown without a copy
+     and read back: both routes named with their figures
+   - the node gives a context drawn by the processor all the same (Mesa's
+     quiet fall back): no route
+   - the chip is reached but no picture got to a window
+   - the game's needs not met on the chip: said in the row
+   - a bridge of the check's own reaches the chip: its route named
+   - Vulkan with the node in the render node's place: its route named; the
+     place refused: the reason
+   - nothing asks the player for anything (the summary's forbidden words) */
+static void card_text(const DgCard *c, char *t, size_t size)
+{
+    (void)dg_card_text(c, t, size);
+    LACKS(t, "Shut down Linux");
+    LACKS(t, "systemctl");
+    LACKS(t, "sudo");
+    LACKS(t, "usermod");
+}
+
+static void card_gl(DgCardGl *g, int software, const char *renderer, const char *version,
+                    double tex, double shade)
+{
+    memset(g, 0, sizeof *g);
+    g->ran = g->made = g->drawn = 1;
+    g->software = software;
+    g->needsOk = 1;
+    snprintf(g->renderer, sizeof g->renderer, "%s", renderer);
+    snprintf(g->version, sizeof g->version, "%s", version);
+    g->texNs = tex;
+    g->shadeNs = shade;
+    g->read448Ms = 1.25;
+    g->readDispMs = 6.5;
+}
+
+static void card_show(DgCardShow *s, int ok, int software, int shown, double work, const char *fail)
+{
+    memset(s, 0, sizeof *s);
+    s->ran = 1;
+    s->ok = ok;
+    s->software = software;
+    s->shown = shown;
+    s->of = 30;
+    s->w = 960;
+    s->h = 720;
+    s->workMs = work;
+    s->drawMs = 1.5;
+    s->presentMs = work > 1.5 ? work - 1.5 : 0.0;
+    snprintf(s->fail, sizeof s->fail, "%s", fail);
+}
+
+static void card_cases(void)
+{
+    static const char k_virgl[] = "virgl (Mesa Intel(R) UHD Graphics (JSL))";
+    static const char k_soft[] = "llvmpipe (LLVM 19.1.7, 128 bits)";
+    static char t[12288];
+    DgCard c;
+
+    memset(&c, 0, sizeof c);
+    snprintf(t, sizeof t, "?");
+    CHECK(dg_card_text(&c, t, sizeof t) == 0 && t[0] == '\0', "not tried: no text");
+    CHECK(dg_card_reached(&c) == 0, "not tried: not reached");
+
+    /* the Chromebook as hoped */
+    c.tried = 1;
+    snprintf(c.node, sizeof c.node, "/dev/dri/card0");
+    c.ns = -1;
+    c.xDri3 = 0;
+    c.bridgeHolds = 0;
+    c.gl.ran = 1;
+    snprintf(c.gl.fail, sizeof c.gl.fail, "context: no OpenGL 4.3, 4.2 or 3.3 core context");
+    card_gl(&c.gles, 0, k_virgl, "OpenGL ES 3.2 Mesa 25.0.7-2", 3.21, 0.52);
+    card_gl(&c.softGl, 1, k_soft, "4.5 (Core Profile) Mesa 25.0.7-2", 117.0, 16.0);
+    card_gl(&c.softGles, 1, k_soft, "OpenGL ES 3.2 Mesa 25.0.7-2", 118.5, 16.4);
+    card_show(&c.shmX[0], 1, 0, 30, 9.75, "");
+    card_show(&c.shmWl[0], 1, 0, 30, 8.5, "");
+    card_show(&c.dmabufWl[0], 1, 0, 30, 2.25, "");
+    c.venus.ran = 1;
+    snprintf(c.venus.fail, sizeof c.venus.fail,
+             "the driver lists no device (it opens the render node only)");
+    card_text(&c, t, sizeof t);
+    CHECK(dg_card_reached(&c) == 1, "reached");
+    HAS(t, "Graphics chip through /dev/dri/card0 (the graphics device's other node, which this "
+           "user may open; these checks changed nothing on the system and asked for no "
+           "rights):\n");
+    HAS(t, "  OpenGL on it: no context: context: no OpenGL 4.3, 4.2 or 3.3 core context.\n");
+    HAS(t, "  OpenGL ES on it: reaches the graphics chip (virgl (Mesa Intel(R) UHD Graphics "
+           "(JSL)); OpenGL ES 3.2 Mesa 25.0.7-2); what the game needs of it is there; a "
+           "textured pixel 3.21 ns, a shaded pixel 0.52 ns (the same test drawn by the "
+           "processor: 118.50 and 16.40 ns); a 640x448 picture read back in 1.25 ms, one of the "
+           "display's size in 6.50 ms.\n");
+    HAS(t, "read back through shared memory: X11: 960x720: 30 of 30 pictures shown, a picture "
+           "drawn in 1.50 ms and presented in 8.25 ms; Wayland: 960x720: 30 of 30 pictures "
+           "shown, a picture drawn in 1.50 ms and presented in 7.00 ms.\n");
+    HAS(t, "without a copy (Wayland, the session's own window service): 960x720: 30 of 30 "
+           "pictures shown, a picture drawn in 1.50 ms and presented in 0.75 ms.\n");
+    HAS(t, "told to use that node (Mesa's ordinary way to a window): not tried (no bridge "
+           "program on this system).\n");
+    HAS(t, "as the system is it lists no device: the driver lists no device (it opens the "
+           "render node only).\n");
+    HAS(t, "  The session's own: the X server has no DRI3 (it hands no program the graphics "
+           "device); the window bridge's processes hold no graphics device node open.\n");
+    HAS(t, "Route: the graphics chip was reached by OpenGL ES drawn on /dev/dri/card0 and shown "
+           "without a copy on Wayland (a picture presented in 0.75 ms); OpenGL ES drawn on "
+           "/dev/dri/card0 and read back into the window (a picture presented in: X11 8.25 ms, "
+           "Wayland 7.00 ms).\n");
+    /* the display's size as a second figure of each */
+    card_show(&c.shmX[1], 1, 0, 30, 31.5, "");
+    c.shmX[1].w = 1664;
+    c.shmX[1].h = 939;
+    card_text(&c, t, sizeof t);
+    HAS(t, "presented in 8.25 ms; 1664x939: 30 of 30 pictures shown, a picture drawn in 1.50 ms "
+           "and presented in 30.00 ms; Wayland: 960x720:");
+    memset(&c.shmX[1], 0, sizeof c.shmX[1]);
+    /* Wayland's wait for the frame apart from the presenting */
+    c.shmWl[0].waitMs = 16.5;
+    card_text(&c, t, sizeof t);
+    HAS(t, "Wayland: 960x720: 30 of 30 pictures shown, a picture drawn in 1.50 ms and presented "
+           "in 7.00 ms (then 16.50 ms until the window system's frame).\n");
+    c.shmWl[0].waitMs = 0.0;
+
+    /* no copy refused: the read back alone is the route, the refusal in its row */
+    card_show(&c.dmabufWl[0], 0, 0, 0, 0.0,
+              "dmabuf: the window service refused the buffer: zwp_linux_buffer_params_v1 error 7");
+    card_text(&c, t, sizeof t);
+    HAS(t, "window service): failed: dmabuf: the window service refused the buffer: "
+           "zwp_linux_buffer_params_v1 error 7.\n");
+    HAS(t, "Route: the graphics chip was reached by OpenGL ES drawn on /dev/dri/card0 and read "
+           "back into the window (a picture presented in: X11 8.25 ms, Wayland 7.00 ms).\n");
+    LACKS(t, "shown without a copy on Wayland (");
+
+    /* reached, nothing shown */
+    card_show(&c.shmX[0], 0, 0, 0, 0.0, "window: no window");
+    card_show(&c.shmWl[0], 0, 0, 0, 0.0, "window: no window");
+    card_text(&c, t, sizeof t);
+    HAS(t, "Route: the graphics chip was reached by OpenGL ES drawn on /dev/dri/card0, but none "
+           "of its pictures reached a window.\n");
+
+    /* the game's needs not met on the chip */
+    c.gles.needsOk = 0;
+    snprintf(c.gles.needsMissing, sizeof c.gles.needsMissing, "GL_EXT_clip_control");
+    card_text(&c, t, sizeof t);
+    HAS(t, "; the game's needs are NOT met: GL_EXT_clip_control; a textured pixel");
+
+    /* Mesa's quiet fall back: a context on the node drawn by the processor */
+    card_gl(&c.gles, 1, k_soft, "OpenGL ES 3.2 Mesa 25.0.7-2", 118.0, 16.0);
+    card_show(&c.shmX[0], 1, 1, 30, 30.0, "");
+    card_text(&c, t, sizeof t);
+    CHECK(dg_card_reached(&c) == 0, "the processor is not the chip");
+    HAS(t, "  OpenGL ES on it: drawn by the processor all the same (llvmpipe");
+    HAS(t, "X11: 960x720: 30 of 30 pictures shown, a picture drawn in 1.50 ms and presented in "
+           "28.50 ms (drawn by the processor)");
+    HAS(t, "Route: no route through /dev/dri/card0 reached the graphics chip.\n");
+
+    /* a bridge of the check's own on the node reaches it */
+    c.bridge = 1;
+    works(&c.bridgeGles, 0, k_virgl, 3.4, 0.6);
+    fails(&c.bridgeGl, DG_STEP_WINDOW, "device: no OpenGL 4.3", 0, 0);
+    card_text(&c, t, sizeof t);
+    CHECK(dg_card_reached(&c) == 1, "the bridge's route");
+    HAS(t, "Route: the graphics chip was reached by a window bridge of the game's own on "
+           "/dev/dri/card0 (OpenGL ES, a textured pixel 3.40 ns, an empty picture 12.0 ms).\n");
+
+    /* the same through a virtual device whose host draws with a processor
+       (a test machine): the device was reached */
+    works(&c.bridgeGles, 1, "virgl (LLVMPIPE (LLVM 19.1.7, 256 bits))", 9.46, 2.84);
+    card_text(&c, t, sizeof t);
+    CHECK(dg_card_reached(&c) == 1, "virgl on a processor host");
+    HAS(t, "a window bridge of the game's own on /dev/dri/card0 (OpenGL ES, a textured pixel "
+           "9.46 ns, an empty picture 12.0 ms)");
+
+    /* Vulkan with the node in the render node's place */
+    memset(&c.bridgeGles, 0, sizeof c.bridgeGles);
+    c.ns = 1;
+    c.venusNs.ran = 1;
+    c.venusNs.devices = 1;
+    c.venusNs.software = 0;
+    snprintf(c.venusNs.device, sizeof c.venusNs.device, "Virtio-GPU Venus (Intel(R) UHD Graphics)");
+    works(&c.nsVk[DG_VIDEO_WAYLAND], 0, "Virtio-GPU Venus (Intel(R) UHD Graphics)", 2.9, 0.4);
+    card_text(&c, t, sizeof t);
+    HAS(t, "; with that node in the render node's place for the check's own process alone it "
+           "lists Virtio-GPU Venus (Intel(R) UHD Graphics); in a window on Wayland so: works");
+    HAS(t, "Route: the graphics chip was reached by Vulkan on Wayland with the node in the "
+           "render node's place for the game's process (a textured pixel 2.90 ns).\n");
+    c.ns = 0;
+    memset(c.nsVk, 0, sizeof c.nsVk);
+    snprintf(c.nsWhy, sizeof c.nsWhy, "unshare: Operation not permitted");
+    card_text(&c, t, sizeof t);
+    HAS(t, "could not be put in the render node's place for the check's own process: unshare: "
+           "Operation not permitted.\n");
+    HAS(t, "Route: no route through /dev/dri/card0 reached the graphics chip.\n");
+}
+
 int main(void)
 {
     DgFacts f;
@@ -412,19 +608,26 @@ int main(void)
         HAS(t, "Cause: ChromeOS's window service for Linux apps has stopped answering, so no "
                "Linux app can open a window: the X display's socket refuses or is missing; the "
                "Wayland socket takes a connection, but the compositor does not answer.\n");
-        HAS(t, "What is known: this happens after Chrome was restarted while Linux kept running "
-               "(for example by the Restart button on chrome://flags): ChromeOS makes its side "
-               "of the window service once, when Linux starts. It comes back when the "
+        /* no new bridge instance was asked (that report's check had none):
+           neither side is named as the cause */
+        HAS(t, "Not told apart: whether ChromeOS's side or Linux's side of the window service "
+               "has stopped. The one test that separates them, a new window bridge started by "
+               "this check and asked for ChromeOS's answer, was not made. Both are known to "
+               "give this picture: ChromeOS's side stops answering after Chrome was restarted "
+               "while Linux kept running (for example by the Restart button on chrome://flags), "
+               "because ChromeOS makes its side once, when Linux starts; and Linux's own bridge "
+               "can stop while ChromeOS still answers. Either way it comes back when the "
                "Chromebook is turned off and on again; then run this check again. Linux has "
                "been running for about 40 h 6 min. Nothing below can be judged before a window "
                "opens.\n");
+        LACKS(t, "What is known");
         LACKS(t, "Cause: the window system fails");
         /* known from ChromeOS's source, not from a run on a Chromebook:
            nothing says it was tried, and nothing is asked inside Linux */
         LACKS(t, "Try this");
         LACKS(t, "tried");
         cause = strstr(t, "Cause: ChromeOS's window service");
-        step = strstr(t, "What is known:");
+        step = strstr(t, "Not told apart:");
         chip = strstr(t, "chrome://flags#crostini-gpu-support");
         CHECK(cause != NULL && step != NULL && chip != NULL && cause < step && step < chip,
               "the window service before the flag:\n%s", t);
@@ -464,7 +667,12 @@ int main(void)
         HAS(t, "but the compositor does not answer. ChromeOS's window bridge for Linux has "
                "failed: its service sommelier-x@0.service is not running: its state is failed "
                "(failed), its result exit-code, started again 5 times by itself.\n"
-               "What is known: this happens after Chrome was restarted");
+               "Not told apart: whether ChromeOS's side or Linux's side");
+        /* a failed service with no new instance asked: Linux's side is
+           pointed to, ChromeOS's cause is not given as known */
+        HAS(t, "Linux's own bridge can stop while ChromeOS still answers (its services' state "
+               "above points to that one). Either way");
+        LACKS(t, "What is known");
         HAS(t, "Nothing below can be judged before a window opens.\nCause: no graphics device");
         /* both services running and a process there, yet no answer */
         dg_unit_parse("LoadState=loaded\nActiveState=active\nSubState=running\nResult=success\n",
@@ -506,11 +714,17 @@ int main(void)
                "this happens after");
         f.bridgeOwn = 2;
         summary(&f, t, sizeof t);
-        HAS(t, " A new bridge instance could not be started by this check.\nWhat is known: this "
-               "happens after");
-        f.bridgeOwn = 1; /* sommelier not installed: nothing said */
+        HAS(t, " A new bridge instance could not be started by this check.\nNot told apart: ");
+        HAS(t, "asked for ChromeOS's answer, was not made: the new bridge did not start. Both");
+        LACKS(t, "What is known");
+        f.bridgeOwn = 1; /* no bridge program on this Linux */
         summary(&f, t, sizeof t);
         LACKS(t, "A new bridge instance");
+        HAS(t, " No window bridge program was found on this Linux, so this check could start no "
+               "new instance.\nNot told apart: ");
+        HAS(t, "was not made: no bridge program was found on this Linux. Both are known");
+        LACKS(t, "What is known");
+        LACKS(t, "points to that one"); /* no service failed in these facts */
         f.bridgeOwn = 5;
         f.bridgeOwnVideo = 1;
         summary(&f, t, sizeof t);
@@ -789,6 +1003,25 @@ int main(void)
         (void)dg_combo_words(&c, t, sizeof t);
         HAS(t, "works, the processor, far too slow to play (llvmpipe); a shaded pixel 55.00 ns");
     }
+    /* a step ended at its limit: the summary says the report is short */
+    {
+        DgFacts f;
+        static char t[8192];
+        base(&f);
+        all_soft(&f, 110.0);
+        summary(&f, t, sizeof t);
+        LACKS(t, "Not finished");
+        snprintf(f.shortStep, sizeof f.shortStep,
+                 "the graphics and sound libraries' step did not end in its stage \"load\"'s "
+                 "limit of 20 s: ended by the check (SIGTERM) after 20.0 s");
+        summary(&f, t, sizeof t);
+        HAS(t, "\nNot finished: the graphics and sound libraries' step did not end in its stage "
+               "\"load\"'s limit of 20 s: ended by the check (SIGTERM) after 20.0 s. The report is "
+               "short of what that step reads;");
+    }
+
+    card_cases();
+
     CHECK(strcmp(dg_video_name(DG_VIDEO_WAYLAND), "wayland") == 0 &&
               strcmp(dg_api_pretty(DG_API_OPENGLES), "OpenGL ES") == 0,
           "names");

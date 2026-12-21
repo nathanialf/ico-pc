@@ -622,8 +622,11 @@ static void session_lines(DgReport *r, DgSysFacts *f)
         dg_report_line(r, "session: WAYLAND_DISPLAY %s (no XDG_RUNTIME_DIR to find it in)", wl);
     } else {
         const char *words = sock_words(p, 0, b, sizeof b);
+        /* "answers" here is connect() alone: whether the compositor then
+           answers a question is the bridge's and the Wayland probe's rows */
         dg_report_line(r, "session: WAYLAND_DISPLAY %s: its socket %s",
-                       wl[0] == '/' ? "a path" : wl, words);
+                       wl[0] == '/' ? "a path" : wl,
+                       strcmp(words, "answers") == 0 ? "takes a connection" : words);
         f->wlSocket = sock_state(words);
     }
     if (bus == NULL) {
