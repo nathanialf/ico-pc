@@ -233,11 +233,13 @@ static void run_check(const char *api, const char *card, CardRouteCheck *c)
         if (!card_bridge_ready(&b, CARD_ROUTE_BRIDGE_READY_MS, why, sizeof why)) {
             char how[96];
             card_bridge_stop(&b, 0, how, sizeof how);
-            snprintf(c->fail, sizeof c->fail,
-                     "its bridge program (%.100s --client-fd=<n> --force-drm-device=%.40s "
+            char msg[700];
+            snprintf(msg, sizeof msg,
+                     "its bridge program (%.160s --client-fd=<n> --force-drm-device=%.60s "
                      "--enable-linux-dmabuf --stable-scaling) did not serve its connection: it "
-                     "ended %.60s",
+                     "ended %.200s",
                      s.prog, card, why);
+            snprintf(c->fail, sizeof c->fail, "%.*s", (int)sizeof c->fail - 1, msg);
             if (strncmp(why, "it ", 3) == 0) { /* not an end: "it gave no answer ..." */
                 snprintf(c->fail, sizeof c->fail,
                          "its bridge program did not serve its connection: %.240s", why);
