@@ -1031,7 +1031,7 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_SOFT_TITLE] = NULL,            /* "The graphics chip is not in use" */
     /* "The system is drawing every picture with the\nprocessor: no graphics driver is in use, so the\ngame will be very slow." */
     [UI_STR_SOFT_GENERIC] = NULL,
-    /* "ChromeOS is not giving Linux the graphics chip.\n1. Type chrome://flags#crostini-gpu-support in\nChrome's address bar and set it to Enabled.\n2. Do not press the page's Restart button: it\ndoes not apply this, and Linux apps may show no\nwindow after it.\n3. Turn the Chromebook off and on again. That\napplies it and brings the windows back." */
+    /* "ChromeOS is not giving Linux the graphics chip.\n1. Type chrome://flags#crostini-gpu-support in\nChrome's address bar and set it to Enabled.\n2. Do not press the page's Restart button: it\ndoes not apply this, and Linux apps may show no\nwindow after it.\n3. Turn the Chromebook off and on again, then\nstart the game again." */
     [UI_STR_SOFT_NO_NODE] = NULL,
     /* "Linux is not letting the game use the graphics\nchip. In the Terminal, type this and press Enter:\nsudo usermod -aG %s $USER\nThen turn the Chromebook off and on again and\nstart the game again." */
     [UI_STR_SOFT_NO_GROUP] = NULL,

@@ -513,7 +513,7 @@ const char *const
                 "La puce graphique n'est pas utilisée",
             [UI_STR_SOFT_GENERIC] =
                 "Le système dessine chaque image avec le\nprocesseur : aucun pilote graphique n'est utilisé,\nle jeu sera donc très lent.",
-            [UI_STR_SOFT_NO_NODE] = "ChromeOS ne donne pas la puce graphique à Linux.\n1. Tapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, mettez Enabled.\n2. N'appuyez pas sur Restart sur la page : rien\nne change et les applis Linux peuvent ne plus\nafficher de fenêtre.\n3. Éteignez le Chromebook et rallumez-le : le\nréglage s'applique, les fenêtres reviennent.",
+            [UI_STR_SOFT_NO_NODE] = "ChromeOS ne donne pas la puce graphique à Linux.\n1. Tapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, mettez Enabled.\n2. N'appuyez pas sur Restart sur la page : rien\nne change et les applis Linux peuvent ne plus\nafficher de fenêtre.\n3. Éteignez le Chromebook, rallumez-le et\nrelancez le jeu.",
             [UI_STR_GRAPHICS_SOFT_WHY] = "Pourquoi le jeu est-il lent ?",
             [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Affiche de nouveau le message du démarrage : pourquoi la puce graphique n'est pas utilisée et que faire.",
             [UI_STR_SOFT_NO_GROUP] = "Linux ne laisse pas le jeu utiliser la puce\ngraphique. Dans le Terminal, tapez puis Entrée :\nsudo usermod -aG %s $USER\nÉteignez ensuite le Chromebook, rallumez-le et\nrelancez le jeu.",

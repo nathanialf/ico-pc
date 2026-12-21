@@ -14,8 +14,8 @@
  *                      the page's Restart button not to be pressed (it
  *                      does not apply the setting and Linux apps may show
  *                      no window after it, see below); the Chromebook
- *                      turned off and on again, which applies it and
- *                      brings the windows back;
+ *                      turned off and on again, then the game started
+ *                      again (the same closing words as the two below);
  *   UI_SOFT_NO_GROUP   the device's group: one Terminal line, sudo usermod
  *                      -aG <group> $USER, then the Chromebook off and on
  *                      again;
