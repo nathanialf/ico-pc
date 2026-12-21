@@ -227,20 +227,20 @@ static void run_check(const char *api, const char *card, CardRouteCheck *c)
         snprintf(bridgeLog, sizeof bridgeLog, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
         if (card_bridge_start(s.prog, card, s.logs[0] != '\0' ? bridgeLog : NULL, &b, why,
                               sizeof why) != 0) {
-            snprintf(c->fail, sizeof c->fail, "its bridge program did not start: %s", why);
+            snprintf(c->fail, sizeof c->fail, "its bridge program did not start: %.240s", why);
             return;
         }
         if (!card_bridge_ready(&b, CARD_ROUTE_BRIDGE_READY_MS, why, sizeof why)) {
             char how[96];
             card_bridge_stop(&b, 0, how, sizeof how);
             snprintf(c->fail, sizeof c->fail,
-                     "its bridge program (%.160s --client-fd=<n> --force-drm-device=%s "
+                     "its bridge program (%.100s --client-fd=<n> --force-drm-device=%.40s "
                      "--enable-linux-dmabuf --stable-scaling) did not serve its connection: it "
-                     "ended %s",
+                     "ended %.60s",
                      s.prog, card, why);
             if (strncmp(why, "it ", 3) == 0) { /* not an end: "it gave no answer ..." */
                 snprintf(c->fail, sizeof c->fail,
-                         "its bridge program did not serve its connection: %s", why);
+                         "its bridge program did not serve its connection: %.240s", why);
             }
             bridge_lines(bridgeLog);
             return;
