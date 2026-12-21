@@ -58,3 +58,7 @@ docs/port/*.md: shader set changed with this version
 # records the release each setting came in: its provenance column and the
 # rows' own words, not a comparison with an earlier tree.
 docs/port/DEVICE_TABLE.md: v?0\.[0-9]+\.[0-9]+
+
+# rcheevos's words for a set's load given up (rc_client.c, RC_ABORTED),
+# quoted word for word from the log line, not a comparison with an earlier tree.
+docs/port/RA.md: The requested game is no longer active
