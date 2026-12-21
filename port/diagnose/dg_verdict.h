@@ -19,16 +19,19 @@
  *   - before any of those, when no window opened and the session's window
  *     system does not answer (DISPLAY's socket refuses or is missing, or
  *     the Wayland socket takes a connection and the compositor stays
- *     silent): that, and the step to try first (on ChromeOS: Shut down
- *     Linux from the Terminal icon's menu, start it again, run the check
- *     again), with how long Linux has been up.  Seen in issue 243's report:
- *     a Chromebook's Linux up for 40 hours in which X11 had worked two days
- *     before.  That the step cures it is not proven: the words say "try".
- *     On ChromeOS the window bridge's state is named with it when known
- *     (its service failed, its process stopped, running but silent, no
- *     such services), and where its units exist the one Terminal line
- *     that restarts them without a password comes second, as something
- *     that "may also work".  The check itself restarts nothing;
+ *     silent): that, with how long Linux has been up.  Seen in issue 243's
+ *     report: a Chromebook's Linux up for 40 hours in which X11 had worked
+ *     two days before.  On ChromeOS the cause is named as ChromeOS's window
+ *     service for Linux apps, with what is known of it from ChromeOS's
+ *     source (dg_verdict.c cause_stalled has the sources): it stops
+ *     answering when Chrome is restarted while Linux keeps running, and
+ *     comes back when the Chromebook is turned off and on again.  Nothing
+ *     done inside Linux is named, and nothing is said to have been tried.
+ *     The state of the bridge inside Linux (sommelier) is named with it
+ *     when known: its service failed, its process stopped, running but
+ *     silent, running with no services, no such services, no process.
+ *     Elsewhere the step to try first is to log out and in, or restart;
+ *     that it cures it is not proven, and the words say "try";
  *   - each window system's and each graphics API's result in one table.
  */
 #ifndef ICO_DIAGNOSE_DG_VERDICT_H
@@ -131,6 +134,13 @@ typedef struct DgFacts {
     DgUnit bridge[DG_BRIDGE_UNITS];
     int bridgeProcs;     /* sommelier processes found in /proc (-1 not looked for) */
     int bridgeProcsHeld; /* those stopped (T) or zombies (Z) */
+    /* a window bridge of the check's own (dg_main.c bridge_own; win_bridge.h's
+       WbPrivate: 0 not tried, 1 sommelier not installed, 2 it did not start,
+       3 ChromeOS gave it no answer, 4 its connection was closed, 5 it answers) */
+    int bridgeOwn;
+    int bridgeOwnVideo; /* the window system started through it: 1, 0, -1 not tried */
+    int bridgeOwnUsed;  /* the session's socket gave no answer and it did: the Wayland
+                           rows went through it, as the game plays through its own */
     DgCombo combo[DG_VIDEOS][DG_APIS];
 } DgFacts;
 
@@ -176,7 +186,11 @@ void dg_verdict_check_timers(DgFacts *f);
 const char *dg_speed_class(const DgCombo *c);
 
 /* The best working combination: *video, *api; 1 on a graphics chip, 0
-   drawn by the processor, -1 none works */
+   drawn by the processor, -1 none works.  A chip before the processor; then
+   the first in the game's own order (Vulkan, OpenGL, OpenGL ES; on ChromeOS
+   Wayland before X11, elsewhere X11 first) among those whose measured cost
+   is within 10 % of the lowest, so a measurement's spread from one run to
+   the next does not change the answer */
 int dg_verdict_pick(const DgFacts *f, int *video, int *api);
 
 /* The summary's text (several lines, '\n'-ended) into out; its length */
@@ -189,7 +203,9 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size);
    its limit).  The summary then names the step to try first. */
 int dg_verdict_session_stalled(const DgFacts *f);
 
-/* "40 h 5 min", "12 min", "45 s" from seconds ("" for none or less) */
+/* "about 40 h 6 min", "about 12 min", "45 s" from seconds ("" for none or
+   less than one): to the nearest minute from one minute on, and "about"
+   says it is rounded */
 size_t dg_uptime_words(double seconds, char *out, size_t size);
 
 /* The summary's "Progress window:" words from what is known of the helper:

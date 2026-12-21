@@ -9,10 +9,18 @@
  * the text kept with its middle left out, the environment set and dropped,
  * and the pure parser and words.  Each child is short: the whole test takes
  * about two seconds.
+ *
+ * And the libraries probe's file names (dg_probe.h dg_lib_file) with the C
+ * library's own files, which every system has: the mathematics library by
+ * its soname is named by its own file, though a symbol found through its
+ * handle belongs to the C library it depends on (the defect: the report
+ * named libxcb's file for libxcb-dri3 and libX11's for libpulse); a handle
+ * for a soname that does not exist names nothing.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* pipe2, CPU_COUNT, dladdr, nftw's FTW_DEPTH, setenv */
 #endif
+#include <dlfcn.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +28,7 @@
 #include <unistd.h>
 
 #include "dg_child.h"
+#include "dg_probe.h"
 
 static int failures;
 
@@ -220,6 +229,49 @@ static void test_text_and_env(void)
     }
 }
 
+static const char *base_name(const char *path)
+{
+    const char *b = strrchr(path, '/');
+    return b != NULL ? b + 1 : path;
+}
+
+static void test_lib_file(void)
+{
+    char file[512], cfile[512];
+    void *m = dlopen("libm.so.6", RTLD_LAZY | RTLD_LOCAL);
+    void *c = dlopen("libc.so.6", RTLD_LAZY | RTLD_LOCAL);
+    void *none = dlopen("libico-pc-no-such-library.so.9", RTLD_LAZY | RTLD_LOCAL);
+    CHECK(m != NULL && c != NULL, "the C library's files load by soname");
+    CHECK(none == NULL, "a soname that does not exist");
+    if (m == NULL || c == NULL) {
+        return;
+    }
+    CHECK(dg_lib_file(m, file, sizeof file) == 0 && file[0] == '/' &&
+              strncmp(base_name(file), "libm", 4) == 0 && access(file, R_OK) == 0,
+          "libm.so.6 by its own file: %s", file);
+    CHECK(dg_lib_file(c, cfile, sizeof cfile) == 0 && strncmp(base_name(cfile), "libc", 4) == 0,
+          "libc.so.6 by its own file: %s", cfile);
+    CHECK(strcmp(file, cfile) != 0, "two libraries, two files");
+    {
+        /* the old way's mistake, kept as the reason: a symbol of the C
+           library is found through the mathematics library's handle, and
+           its address names the C library's file */
+        void *sym = dlsym(m, "printf");
+        Dl_info info;
+        memset(&info, 0, sizeof info);
+        CHECK(sym != NULL && dladdr(sym, &info) != 0 && info.dli_fname != NULL &&
+                  strncmp(base_name(info.dli_fname), "libm", 4) != 0,
+              "a dependency's symbol through the handle: %s",
+              info.dli_fname != NULL ? info.dli_fname : "none");
+    }
+    snprintf(file, sizeof file, "x");
+    CHECK(dg_lib_file(none, file, sizeof file) != 0 &&
+              strcmp(file, "loaded (its file not named)") == 0,
+          "no handle: %s", file);
+    dlclose(m);
+    dlclose(c);
+}
+
 int main(void)
 {
     test_parse();
@@ -227,6 +279,7 @@ int main(void)
     test_signals();
     test_limits();
     test_text_and_env();
+    test_lib_file();
     CHECK(strstr(dg_signal_words(SIGPIPE), "SIGPIPE") != NULL, "signal words");
     if (failures) {
         printf("dg_child_test: %d failures\n", failures);

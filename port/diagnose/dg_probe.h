@@ -9,6 +9,8 @@
 #ifndef ICO_DIAGNOSE_DG_PROBE_H
 #define ICO_DIAGNOSE_DG_PROBE_H
 
+#include <stddef.h>
+
 /* the child's variable: the probe's name; DG_VIDEO_ENV and DG_API_ENV its
    window system and graphics API (the graphics probe) */
 #define DG_CHILD_ENV "ICO_DIAGNOSE_CHILD"
@@ -38,6 +40,9 @@ int dg_probe_drm(void);
 int dg_probe_x11(void);
 int dg_probe_wayland(void);
 int dg_probe_libs(void);
+/* the file a dlopen handle's library came from, its links resolved, by the
+   loader's own record of that handle; 0, or -1 with words in out */
+int dg_lib_file(void *handle, char *out, size_t size);
 
 /* the probes with SDL and the game's renderer (dg_probe_gfx.c): one window
    system and graphics API ("gfx"), the game's own video start ("video"),

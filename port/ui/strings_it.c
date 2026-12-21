@@ -516,12 +516,9 @@ const char *const
                     "Il chip grafico non è in uso",
                 [UI_STR_SOFT_GENERIC] =
                     "Il sistema disegna ogni immagine con il\nprocessore: nessun driver grafico è in uso, quindi\nil gioco sarà molto lento.",
-                [UI_STR_SOFT_NO_NODE] =
-                    "ChromeOS non dà il chip grafico a Linux.\nScrivi chrome://flags#crostini-gpu-support nella\nbarra degli indirizzi di Chrome, scegli Enabled\n(e il riavvio, se proposto). Poi fai clic destro\nsull'icona del Terminale, scegli \"Arresta Linux\"\ne riavvia il gioco. Secondo Google la grafica nel\nnuovo Linux può funzionare ma non sarà più\ncorretta.",
-                [UI_STR_SOFT_NO_GROUP] =
-                    "Linux non lascia usare il chip grafico al gioco.\nNel Terminale scrivi questa riga e premi Invio:\nsudo usermod -aG %s $USER\nPoi fai clic destro sull'icona del Terminale,\nscegli \"Arresta Linux\" (chiudere la finestra non\nbasta) e riavvia il gioco.",
-                [UI_STR_SOFT_NOT_LIVE] =
-                    "Il gruppo del chip grafico è stato aggiunto, ma\nLinux non è stato riavviato da allora. Fai clic\ndestro sull'icona del Terminale, scegli \"Arresta\nLinux\" (chiudere la finestra non basta) e riavvia\nil gioco.",
+                [UI_STR_SOFT_NO_NODE] = "ChromeOS non dà il chip grafico a Linux.\nScrivi chrome://flags#crostini-gpu-support nella\nbarra degli indirizzi di Chrome, scegli Enabled,\npoi spegni il Chromebook e riaccendilo (il riavvio\nproposto dalla pagina non basta). Secondo Google\nla grafica nel nuovo Linux può funzionare ma non\nsarà più corretta.",
+                [UI_STR_SOFT_NO_GROUP] = "Linux non lascia usare il chip grafico al gioco.\nNel Terminale scrivi questa riga e premi Invio:\nsudo usermod -aG %s $USER\nPoi spegni il Chromebook, riaccendilo e riavvia\nil gioco.",
+                [UI_STR_SOFT_NOT_LIVE] = "Il gruppo del chip grafico è stato aggiunto, ma\nLinux non è stato riavviato da allora. Spegni il\nChromebook, riaccendilo e riavvia il gioco.",
                 [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",

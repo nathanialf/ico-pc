@@ -23,6 +23,18 @@
 #define DG_SHADE_SLOW_NS 15.0
 #define DG_SHADE_VERY_SLOW_NS 35.0
 
+/* Two working rows of one kind (both on a chip, or both on the processor)
+   whose costs are within this factor of the lowest are equals, and the
+   game's own order decides between them.  The same row's textured fragment
+   read 41.42, 41.57, 41.87 and 44.09 ns on Vulkan and 40.68, 41.01, 42.27
+   and 42.30 ns on OpenGL in four runs on one machine (6.4 % and 4.0 % from
+   lowest to highest), and Vulkan against OpenGL differed by 1.0 to 4.2 % in
+   one run with either one ahead: with a plain "lower wins" the line read
+   Vulkan in one run and OpenGL in the next.  10 % is above that spread and
+   far below a difference that matters (the speed classes are 2.5 times
+   apart). */
+#define DG_PICK_MARGIN 1.10
+
 static const char *const k_video[DG_VIDEOS] = {"x11", "wayland"};
 static const char *const k_videoPretty[DG_VIDEOS] = {"X11", "Wayland"};
 static const char *const k_api[DG_APIS] = {"vulkan", "opengl", "opengles"};
@@ -119,23 +131,35 @@ static double cost(const DgCombo *c)
 int dg_verdict_pick(const DgFacts *f, int *video, int *api)
 {
     int best = -1, bv = -1, ba = -1;
-    double bc = 0.0;
-    /* the game's own orders break ties: Vulkan, OpenGL, OpenGL ES; on
-       ChromeOS Wayland first, elsewhere X11 first */
+    double low = 0.0;
+    /* the game's own orders: Vulkan, OpenGL, OpenGL ES; on ChromeOS Wayland
+       first, elsewhere X11 first */
     const int vorder[DG_VIDEOS] = {f->cros ? DG_VIDEO_WAYLAND : DG_VIDEO_X11,
                                    f->cros ? DG_VIDEO_X11 : DG_VIDEO_WAYLAND};
-    for (int a = 0; a < DG_APIS; a++) {
-        for (int i = 0; i < DG_VIDEOS; i++) {
-            const int v = vorder[i];
+    /* the best kind there is (a chip before the processor) and its lowest
+       cost */
+    for (int v = 0; v < DG_VIDEOS; v++) {
+        for (int a = 0; a < DG_APIS; a++) {
             const DgCombo *c = &f->combo[v][a];
             if (!works(c)) {
                 continue;
             }
             const int chip = c->software == 0;
             const double k = cost(c);
-            if (best < 0 || chip > best || (chip == best && k < bc)) {
+            if (chip > best || (chip == best && k < low)) {
                 best = chip;
-                bc = k;
+                low = k;
+            }
+        }
+    }
+    /* the first in the game's orders within the margin of that cost: two
+       rows a measurement's spread apart are equals, so the same system gets
+       the same line from every run */
+    for (int a = 0; a < DG_APIS && bv < 0; a++) {
+        for (int i = 0; i < DG_VIDEOS && bv < 0; i++) {
+            const int v = vorder[i];
+            const DgCombo *c = &f->combo[v][a];
+            if (works(c) && (c->software == 0) == best && cost(c) <= low * DG_PICK_MARGIN) {
                 bv = v;
                 ba = a;
             }
@@ -257,9 +281,9 @@ static const DgCombo *video_failure(const DgFacts *f, int v)
     return NULL;
 }
 
-/* " Linux has been running for 40 h 5 min; a setting changed since then is
-   not in force." ("" when the uptime was not read): the plain fact, since
-   ChromeOS reads its settings for Linux when Linux starts */
+/* " Linux has been running for about 40 h 6 min; a setting changed since
+   then is not in force." ("" when the uptime was not read): the plain fact,
+   since ChromeOS reads its settings for Linux when Linux starts */
 static void put_running(const DgFacts *f, Out *o)
 {
     char up[48];
@@ -275,10 +299,9 @@ static void cause_no_chip(const DgFacts *f, Out *o)
             put(o,
                 "Cause: no graphics device: Linux has no /dev/dri/renderD128, so ChromeOS is not "
                 "giving Linux the graphics chip. This is ChromeOS's setting, outside Linux: "
-                "chrome://flags#crostini-gpu-support set to Enabled (press Restart if Chrome "
-                "offers it). ChromeOS reads it when Linux starts, so Linux has to start again "
-                "after it: right-click the Terminal icon on the shelf, choose \"Shut down "
-                "Linux\", then open the Terminal again.");
+                "chrome://flags#crostini-gpu-support set to Enabled, then the Chromebook turned "
+                "off and on again: ChromeOS reads the setting when Linux starts, and the Restart "
+                "button on that page restarts Chrome only, with Linux still running.");
             put_running(f, o);
             put(o, "\n");
         } else {
@@ -303,8 +326,11 @@ static void cause_no_chip(const DgFacts *f, Out *o)
         } else if (f->openErr == EACCES && f->holdsKnown && !f->holds && f->listed) {
             put(o,
                 "Cause: the graphics device does not open: the user was added to its group %s, "
-                "but Linux has not started again since (Shut down Linux, then start it again).\n",
-                f->nodeGroup[0] != '\0' ? f->nodeGroup : "(unnamed)");
+                "but %s).\n",
+                f->nodeGroup[0] != '\0' ? f->nodeGroup : "(unnamed)",
+                f->cros ? "Linux has not started again since (turn the Chromebook off and on again"
+                        : "this user has not logged in again since (log out and in again, or "
+                          "restart the computer");
         } else {
             put(o,
                 "Cause: the graphics device does not open: /dev/dri/renderD128 refused it (%s)%s.\n",
@@ -382,17 +408,20 @@ static int unit_failed(const DgUnit *u)
            (strcmp(u->active, "activating") == 0 && u->restarts > 0);
 }
 
-/* the bridge's units exist here: systemctl says so, or their files do */
-static int bridge_there(const DgFacts *f)
+/* "1 process", "3 processes" */
+static void put_procs(Out *o, int n)
 {
-    return f->bridgeFiles || (f->bridge[DG_BRIDGE_WL].asked && f->bridge[DG_BRIDGE_WL].loaded) ||
-           (f->bridge[DG_BRIDGE_X].asked && f->bridge[DG_BRIDGE_X].loaded);
+    put(o, "%d process%s", n, n == 1 ? "" : "es");
 }
 
-/* ChromeOS: what is known of the window bridge, one sentence ("" nothing) */
+/* ChromeOS: what is known of the window bridge inside Linux (sommelier), one
+   sentence, the first that holds ("" nothing known).  A new fact about the
+   bridge (another probe's result) gets its sentence here, in the order of
+   what it settles. */
 static void bridge_words(const DgFacts *f, Out *o)
 {
     const DgUnit *wl = &f->bridge[DG_BRIDGE_WL], *x = &f->bridge[DG_BRIDGE_X];
+    const int answered = wl->asked && x->asked;
     int said = 0;
     for (int k = 0; k < DG_BRIDGE_UNITS; k++) {
         const DgUnit *u = &f->bridge[k];
@@ -405,7 +434,7 @@ static void bridge_words(const DgFacts *f, Out *o)
             u->sub[0] != '\0' ? ")" : "", u->result[0] != '\0' ? ", its result " : "");
         put(o, "%s", u->result);
         if (u->restarts > 0) {
-            put(o, ", started again %d times by itself", u->restarts);
+            put(o, ", started again %d time%s by itself", u->restarts, u->restarts == 1 ? "" : "s");
         }
         said = 1;
     }
@@ -414,18 +443,18 @@ static void bridge_words(const DgFacts *f, Out *o)
         return;
     }
     if (f->bridgeProcsHeld > 0) {
-        put(o,
-            " ChromeOS's window bridge for Linux (sommelier) is held: %d of its %d processes "
-            "%s stopped or ended without being collected.",
-            f->bridgeProcsHeld, f->bridgeProcs, f->bridgeProcsHeld == 1 ? "is" : "are");
+        if (f->bridgeProcs == 1) {
+            put(o, " ChromeOS's window bridge for Linux (sommelier) is held: its one process is "
+                   "stopped or ended without being collected.");
+        } else {
+            put(o,
+                " ChromeOS's window bridge for Linux (sommelier) is held: %d of its %d processes "
+                "%s stopped or ended without being collected.",
+                f->bridgeProcsHeld, f->bridgeProcs, f->bridgeProcsHeld == 1 ? "is" : "are");
+        }
         return;
     }
-    if (wl->asked && x->asked && !wl->loaded && !x->loaded && !f->bridgeFiles) {
-        put(o, " This Linux has no services of ChromeOS's window bridge (sommelier@0, "
-               "sommelier-x@0): there is none to start again by itself.");
-        return;
-    }
-    if (wl->asked && wl->loaded && strcmp(wl->active, "active") == 0 && f->bridgeProcs > 0) {
+    if (f->bridgeProcs > 0 && wl->asked && wl->loaded && strcmp(wl->active, "active") == 0) {
         put(o,
             " ChromeOS's window bridge for Linux (sommelier) is running but does not answer: "
             "its service %s is %s (%s)",
@@ -436,6 +465,26 @@ static void bridge_words(const DgFacts *f, Out *o)
         }
         put(o, ", and %d of its processes %s there.", f->bridgeProcs,
             f->bridgeProcs == 1 ? "is" : "are");
+        return;
+    }
+    if (f->bridgeProcs > 0) {
+        /* a process with no service seen running it */
+        put(o, " ChromeOS's window bridge for Linux (sommelier) is running (");
+        put_procs(o, f->bridgeProcs);
+        if (answered && !wl->loaded && !x->loaded) {
+            put(o, "), and this Linux has no services for it (sommelier@0, sommelier-x@0).");
+        } else if (wl->asked && wl->loaded) {
+            put(o, "), and its service %s is %s (%s).", dg_bridge_unit_name(DG_BRIDGE_WL),
+                wl->active[0] != '\0' ? wl->active : "?", wl->sub[0] != '\0' ? wl->sub : "?");
+        } else {
+            /* no systemctl here, or its user manager gave no answer */
+            put(o, "), and Linux's service manager gave no answer about its services.");
+        }
+        return;
+    }
+    if (answered && !wl->loaded && !x->loaded && !f->bridgeFiles) {
+        put(o, " This Linux has no services of ChromeOS's window bridge (sommelier@0, "
+               "sommelier-x@0): there is none to start again by itself.");
         return;
     }
     if (f->bridgeProcs == 0) {
@@ -469,12 +518,13 @@ size_t dg_uptime_words(double seconds, char *out, size_t size)
         return 0;
     }
     const unsigned long long s = (unsigned long long)seconds;
+    const unsigned long long min = (s + 30) / 60; /* to the nearest minute */
     if (s < 60) {
         put(&o, "%llu s", s);
-    } else if (s < 3600) {
-        put(&o, "%llu min", s / 60);
+    } else if (min < 60) {
+        put(&o, "about %llu min", min);
     } else {
-        put(&o, "%llu h %llu min", s / 3600, s % 3600 / 60);
+        put(&o, "about %llu h %llu min", min / 60, min % 60);
     }
     return o.at;
 }
@@ -532,8 +582,26 @@ size_t dg_window_words(const DgWindowFacts *w, char *out, size_t size)
     return o.at;
 }
 
-/* the session's window system does not answer: what was found, and the step
-   to try before anything else (dg_verdict_session_stalled) */
+/* The session's window system does not answer: what was found, and what is
+   known of it (dg_verdict_session_stalled).
+
+   On ChromeOS the cause is known from ChromeOS's own source, not from a run
+   on a Chromebook, and the words say "known", never "tried":
+   - the flags page's Restart button restarts Chrome inside the session
+     ("On Chrome OS be less intrusive and restart inside the user session",
+     https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ui/webui/flags/flags_ui_handler.cc);
+   - Linux keeps running through that (the virtual machines' service stops
+     with the session, "stop on stopping ui", not with Chrome:
+     https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/init/vm_concierge.conf);
+   - Linux's one window path is a Wayland socket made once, when the virtual
+     machine starts, whose other side lives in the Chrome process and is not
+     made again after Chrome restarts
+     (https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/concierge/vm_wl_interface.cc,
+     https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ash/guest_os/public/guest_os_wayland_server.cc).
+   So the socket still takes connections and nobody answers them, which is
+   the pattern found, and only a new start of the virtual machine makes a
+   new one.  The summary names the Chromebook turned off and on again and
+   nothing done inside Linux. */
 static void cause_stalled(const DgFacts *f, Out *o)
 {
     char up[48];
@@ -544,43 +612,69 @@ static void cause_stalled(const DgFacts *f, Out *o)
         wlSilent |= c->ran && c->reached == DG_STEP_NONE && c->endLimit;
     }
     wlSilent = wlSilent && f->wlSocket == DG_SOCK_ANSWERS;
-    put(o, "Cause: %s has stopped answering, so no window can open:%s%s%s.\n",
-        f->cros ? "Linux's window system here" : "the window system of this session",
+    put(o, "Cause: %s:%s%s%s.",
+        f->cros ? (f->bridgeOwn == 5
+                       ? "Linux's part of ChromeOS's window service for Linux apps (its window "
+                         "bridge) has stopped answering, so no Linux app can open a window "
+                         "through it"
+                       : "ChromeOS's window service for Linux apps has stopped answering, so no "
+                         "Linux app can open a window")
+                : "the window system of this session has stopped answering, so no window can "
+                  "open",
         xDead ? " the X display's socket refuses or is missing" : "", xDead && wlSilent ? ";" : "",
         wlSilent ? " the Wayland socket takes a connection, but the compositor does not answer"
                  : "");
     if (f->cros) {
-        /* in the cause's own line, before its newline */
-        o->at = o->at > 0 && o->p[o->at - 1] == '\n' ? o->at - 1 : o->at;
-        o->p[o->at] = '\0';
-        bridge_words(f, o);
-        put(o, "\n");
+        bridge_words(f, o); /* in the cause's own line */
+        /* the check's own bridge instance (dg_main.c bridge_own): whether
+           ChromeOS itself answers a new one */
+        if (f->bridgeOwn == 3 || f->bridgeOwn == 4) {
+            put(o,
+                " A new bridge instance started by this check got no answer from ChromeOS "
+                "either%s.",
+                f->bridgeOwn == 4 ? " (its connection was closed)" : "");
+        } else if (f->bridgeOwn == 5) {
+            put(o, " A new bridge instance started by this check did get ChromeOS's answer%s.",
+                f->bridgeOwnVideo == 1
+                    ? ", and the window system started through it"
+                    : (f->bridgeOwnVideo == 0 ? ", but the window system did not start through it"
+                                              : ""));
+        } else if (f->bridgeOwn == 2) {
+            put(o, " A new bridge instance could not be started by this check.");
+        }
     }
+    put(o, "\n");
     (void)dg_uptime_words(f->upS, up, sizeof up);
-    if (f->cros) {
-        put(o, "Try this first: Linux has to start again. Right-click the Terminal icon on the "
-               "shelf, choose \"Shut down Linux\", open the Terminal again, then run this check "
-               "again.");
+    if (f->cros && f->bridgeOwn == 5) {
+        /* ChromeOS answers: Linux's own bridge services are what stopped */
+        put(o, "What is known: ChromeOS itself answers a new window bridge, so it is Linux's own "
+               "bridge services that have stopped. The game (v0.12.7 and later) starts a bridge "
+               "of its own in this case and should open its window; if it does not, please "
+               "attach its log with this report.");
         if (up[0] != '\0') {
             put(o, " Linux has been running for %s.", up);
         }
-    } else {
-        put(o, "Try this first: log out and in again, or restart the computer, then run this "
-               "check again.");
+        put(o, " Nothing below can be judged before a window opens.\n");
+        return;
+    }
+    if (f->cros) {
+        put(o, "What is known: this happens after Chrome was restarted while Linux kept running "
+               "(for example by the Restart button on chrome://flags): ChromeOS makes its side "
+               "of the window service once, when Linux starts. It comes back when the "
+               "Chromebook is turned off and on again; then run this check again.");
         if (up[0] != '\0') {
-            put(o, " This system has been running for %s.", up);
+            put(o, " Linux has been running for %s.", up);
         }
+        put(o, " Nothing below can be judged before a window opens.\n");
+        return;
+    }
+    put(o, "Try this first: log out and in again, or restart the computer, then run this check "
+           "again.");
+    if (up[0] != '\0') {
+        put(o, " This system has been running for %s.", up);
     }
     put(o, " Whether that cures it is not known until it is tried; nothing below can be judged "
-           "before a window opens.");
-    if (f->cros && bridge_there(f)) {
-        put(o,
-            " If you would rather keep Linux running, this line in the Terminal may also work "
-            "(it starts the window bridge alone again and asks for no password; this check does "
-            "not run it): systemctl --user restart %s %s",
-            dg_bridge_unit_name(DG_BRIDGE_WL), dg_bridge_unit_name(DG_BRIDGE_X));
-    }
-    put(o, "\n");
+           "before a window opens.\n");
 }
 
 static void window_line(const DgFacts *f, Out *o)
@@ -615,6 +709,17 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
         const DgCombo *c = &f->combo[v][a];
         put(&o, "Use: %s with the %s window system (Options > Graphics > Graphics API: %s).\n",
             dg_api_pretty(a), dg_video_pretty(v), dg_api_pretty(a));
+        if (f->cros && f->bridgeOwnUsed) {
+            /* the session's bridge gave no answer; the rows are the game's
+               own way through (win_bridge.h) */
+            put(&o, "Window service: Linux's part of ChromeOS's window service for Linux apps "
+                    "(its window bridge) gave no answer.");
+            bridge_words(f, &o);
+            put(&o, " ChromeOS itself answers: the Wayland rows here went through a window "
+                    "bridge that this check started for itself, as the game (v0.12.7 and later) "
+                    "does by itself. Other Linux apps may open no window until the Chromebook "
+                    "is turned off and on again.\n");
+        }
         if (pick == 1) {
             put(&o, "Graphics chip: reachable, through %s on %s (%s).\n", dg_api_pretty(a),
                 dg_video_pretty(v), c->device[0] != '\0' ? c->device : "its name not read");

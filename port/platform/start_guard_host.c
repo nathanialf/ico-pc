@@ -24,6 +24,7 @@
 #include "end_watch.h" /* SIGINT and SIGTERM handed to SDL at its start-up */
 #include "gpu_access_linux.h"
 #include "video_start.h"
+#include "win_bridge.h"
 #include "exit_info.h"
 #include "host_config.h" /* ico_path_join, ico_host_logs_dir */
 #include "host_fs.h"
@@ -61,7 +62,6 @@ static char s_fromBackend[START_GUARD_NAME_MAX], s_toBackend[START_GUARD_NAME_MA
 static int s_noteWanted; /* this start made the switch (start_guard_renderer's fresh) */
 static char s_upDriver[START_GUARD_NAME_MAX];
 static char s_logs[1024]; /* the logs folder ("" none), for the Terminal's lines */
-static int s_bridge;      /* ChromeOS's window bridge units are installed (only read) */
 
 static void save(void)
 {
@@ -464,7 +464,6 @@ void start_guard_begin(const char *logsDir, int cros, const char *version)
     double age = -1.0;
     s_cros = cros;
     snprintf(s_logs, sizeof s_logs, "%s", logsDir != NULL ? logsDir : "");
-    s_bridge = cros && ico_gpu_access_bridge_units("/");
     if (logsDir == NULL || ico_path_join(s_path, sizeof s_path, logsDir, START_GUARD_FILE) != 0) {
         s_path[0] = '\0';
     }
@@ -633,8 +632,8 @@ const char *start_guard_no_display_step(void)
     static char step[START_GUARD_STEP_MAX];
     const char *display = getenv("DISPLAY"), *wl = getenv("WAYLAND_DISPLAY");
     (void)start_guard_window_step(
-        s_cros, 0, (display != NULL && display[0] != '\0') || (wl != NULL && wl[0] != '\0'),
-        s_bridge, step, sizeof step);
+        s_cros, 0, (display != NULL && display[0] != '\0') || (wl != NULL && wl[0] != '\0'), step,
+        sizeof step);
     if (step[0] != '\0') {
         ico_diag_log("window: start: no video driver started: %s", step);
     }
@@ -731,11 +730,11 @@ static int SDLCALL display_limit_main(void *arg)
                      "here, and the next start tests each video driver in a separate process "
                      "(the limit is the watchdog's start limit, watchdog= in ico-pc.ini)",
                      s_displayLimit, s_limitDriver);
-        /* the step the player can try, in the log and on the Terminal the
-           game was started from (start_guard.h, start_guard_window_step) */
-        (void)start_guard_window_step(s_cros, 1, 1, s_bridge, say, sizeof say);
+        /* what is known of it, in the log and on the Terminal the game was
+           started from (start_guard.h, start_guard_window_step) */
+        (void)start_guard_window_step(s_cros, 1, 1, say, sizeof say);
         ico_diag_log("window: start: %s", say);
-        (void)start_guard_limit_words(s_cros, s_bridge, s_displayLimit, s_limitDriver, s_logs, say,
+        (void)start_guard_limit_words(s_cros, s_displayLimit, s_limitDriver, s_logs, say,
                                       sizeof say);
         ico_host_console_text(say);
         /* "ended by": last-run.txt's word for an end the game names (exit_info.c) */
@@ -785,6 +784,82 @@ static void display_limit_begin(const char *order)
 static void display_limit_end(void) {}
 #endif
 
+/* --- ChromeOS's window service, asked before SDL's video start ------------- */
+
+#if START_GUARD_LINUX
+/* win_bridge.h: the probes, the decision, the game's own bridge, the line.
+   Returns the order to use instead (NULL: the order as it was); ends the
+   run where SDL's start could only wait its limit. */
+static const char *window_service_check(void)
+{
+    const char *display = getenv("DISPLAY"), *wl = getenv("WAYLAND_DISPLAY");
+    const char *rt = getenv("XDG_RUNTIME_DIR");
+    const char *sdlOld = getenv("SDL_VIDEODRIVER"), *sdlNew = getenv("SDL_VIDEO_DRIVER");
+    char ws[600], xs[128], line[1200], why[400] = "";
+    struct timespec t0, t1;
+    WbFacts f;
+    WbAction act;
+    int swept;
+    if (!s_cros) {
+        return NULL;
+    }
+    memset(&f, 0, sizeof f);
+    f.cros = 1;
+    f.asked = (sdlOld != NULL && sdlOld[0] != '\0') || (sdlNew != NULL && sdlNew[0] != '\0');
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    /* an unset WAYLAND_DISPLAY is "wayland-0" to a Wayland client */
+    if (start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
+                                   sizeof ws) == 0) {
+        f.wayland = win_bridge_probe_wayland(ws, WIN_BRIDGE_PROBE_MS, NULL);
+    }
+    if (f.wayland != WB_SOCK_ANSWERS && !f.asked) {
+        if (display != NULL && start_guard_x_socket(display, xs, sizeof xs) == 0 && xs[0] != '\0') {
+            f.x = win_bridge_probe_x(xs, WIN_BRIDGE_NEXT_MS, NULL);
+        }
+        f.program = access(WIN_BRIDGE_PROGRAM, X_OK) == 0;
+    }
+    swept = win_bridge_sweep(rt);
+    act = win_bridge_decide(&f);
+    if (act == WB_ACT_PRIVATE) {
+        f.priv = win_bridge_start(NULL, rt, WIN_BRIDGE_NEXT_MS, why, sizeof why);
+        act = win_bridge_decide(&f);
+    } else if (f.wayland != WB_SOCK_ANSWERS && !f.asked && !f.program) {
+        f.priv = WB_PRIV_NO_PROGRAM;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    (void)win_bridge_line(&f, act, wl, display,
+                          (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9,
+                          line, sizeof line);
+    ico_diag_log("%s", line);
+    if (why[0] != '\0') {
+        ico_diag_log("window: bridge: the game's own bridge (" WIN_BRIDGE_PROGRAM "): %s", why);
+    }
+    if (swept > 0) {
+        ico_diag_log("window: bridge: %d socket file(s) of an earlier run's own bridge removed",
+                     swept);
+    }
+    if (act == WB_ACT_FAIL) {
+        static char say[2400];
+        (void)win_bridge_fail_words(&f, s_logs, say, sizeof say);
+        ico_diag_log("window: start: %s", WIN_BRIDGE_KNOWN);
+        ico_host_console_text(say);
+        /* "ended by": last-run.txt's word for an end the game names
+           (exit_info.c); the start rule does not count it (start_guard.c) */
+        last_run_end_async(WIN_BRIDGE_END_WORDS);
+        ico_diag_exit_known("the window service's check");
+        exit(1);
+    }
+    if (act == WB_ACT_X11) {
+        return "x11";
+    }
+    if (f.priv == WB_PRIV_ANSWERS) {
+        (void)setenv("WAYLAND_DISPLAY", win_bridge_name(), 1);
+        return "wayland";
+    }
+    return NULL;
+}
+#endif
+
 /* --- The window's two calls (window_host.c, which is at its size cap) ------ */
 
 const char *start_guard_window_begin(const char *backend, bool (*have)(const char *name))
@@ -824,6 +899,14 @@ bool start_guard_video_start(void)
     const char *order = start_guard_video_order();
 #else
     const char *order = ico_video_start_default_order();
+#endif
+#if START_GUARD_LINUX
+    {
+        const char *instead = window_service_check();
+        if (instead != NULL) {
+            order = instead;
+        }
+    }
 #endif
     const char *vo = order != NULL ? order : "";
     const size_t firstLen = strcspn(vo, ",");

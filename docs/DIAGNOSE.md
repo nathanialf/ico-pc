@@ -10,10 +10,16 @@ it, and it does not start the game.
 - It looks at the system: the processor, the memory, the Linux version, the graphics and sound
   libraries, and the graphics device and its permissions.
 - On a Chromebook it also looks at the part of Linux that shows windows (ChromeOS calls it
-  sommelier): whether its two services are running, as the system's own `systemctl --user`
-  reports them, whether its programs are running, and the last 40 lines those services wrote to
-  the system's journal. It reads the lines of those services only, nothing else from the journal,
-  and it starts, stops and changes nothing.
+  sommelier). That part has two services, one for each kind of Linux app, and each can run once
+  for each of two displays, so the program asks about four: whether they are running, as the
+  system's own `systemctl --user` reports them, whether their programs are running, and the last
+  40 lines they wrote to the system's journal. It reads the lines of those services only, nothing
+  else from the journal and no other service's lines, it leaves the computer's name out of them,
+  and it starts, stops and changes none of them.
+- On a Chromebook it also asks ChromeOS's window service for an answer, and then starts a copy
+  of that part of its own for a few seconds, as the game does, to see whether ChromeOS answers a
+  new one. The copy belongs to the program only, is ended with the program at the latest, and
+  no other app's windows are touched.
 - It opens a few small windows, one after the other, with each way the game can draw (Vulkan,
   OpenGL and OpenGL ES) on each window system (X11 and Wayland). In each it draws a few plain
   pictures and times a short drawing test, a few seconds at most.
@@ -32,7 +38,10 @@ while it runs.
 - It sends nothing anywhere. It does not use the network. The report only leaves your computer if
   you attach it yourself.
 - It reads no personal files. The report holds facts about the system's graphics and sound: names
-  and versions of the parts, which ones answered, and how quickly.
+  and versions of the parts, which ones answered, and how quickly. It does not hold your user
+  name, the computer's name or the path of your home folder: where a line would name them, it
+  says "this user" or `~` instead. Your user number (usually 1000) and the names of the system's
+  groups you belong to are in it, because they decide whether the graphics chip may be used.
 - It leaves nothing behind but the report: the work folder it uses while it runs is deleted at the
   end.
 
@@ -65,15 +74,22 @@ The summary at the top of the report says:
 - **Cause**: when the graphics chip cannot be reached, why: no graphics device in Linux, a device
   this user may not open, or a device whose driver does not start. On a Chromebook the usual cause
   is the setting at `chrome://flags#crostini-gpu-support`, which is off unless it was turned on.
-  ChromeOS only looks at that setting when Linux starts, so after changing it, right-click the
-  Terminal icon, choose **Shut down Linux** and open the Terminal again. The summary also says how
-  long Linux has been running, since a setting changed after Linux started is not in use yet.
-- **Try this first**: when no window opened at all because the system's windows have stopped
-  answering, the summary says so and names the step to try before anything else. On a Chromebook:
-  right-click the Terminal icon, choose **Shut down Linux**, open the Terminal again and run the
-  program again. We do not know yet whether that always helps. When the part of Linux that shows
-  windows can be started again on its own, the summary also gives one line to type in the
-  Terminal that may work without shutting Linux down. The program never runs it itself.
+  ChromeOS only looks at that setting when Linux starts, and the Restart button on that page
+  restarts Chrome only, with Linux still running. So after changing it, turn the Chromebook off
+  and on again. The summary also says about how long Linux has been running, since a setting
+  changed after Linux started is not in use yet.
+- **What is known**: on a Chromebook, when no window opened at all because ChromeOS's window
+  service for Linux apps has stopped answering, the summary says so. This happens after Chrome
+  was restarted while Linux kept running, for example by the Restart button on `chrome://flags`:
+  ChromeOS makes its side of that service once, when Linux starts. It comes back when the
+  Chromebook is turned off and on again. Then run the program again.
+  If ChromeOS does answer the copy of that service's Linux part that the program starts for
+  itself, the summary says so in a line **Window service**: then only Linux's side has stopped,
+  the game opens its window by itself, and the program's Wayland results were measured the same
+  way.
+- **Try this first**: on other computers, when no window opened at all because the system's
+  windows have stopped answering, the summary says so and names the step to try before anything
+  else: log out and in again, or restart the computer. We do not know whether that always helps.
 - **Progress window**: whether the program's own small window was shown.
 - **Window systems**: whether X11 and Wayland each opened a window, and how one failed.
 

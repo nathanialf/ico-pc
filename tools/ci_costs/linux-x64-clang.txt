@@ -1750,6 +1750,7 @@ stage_disp 0.00
 stall_coincide 0.01
 start_box 0.00
 start_guard 0.01  # estimate: unmeasured, a new test of pure functions
+win_bridge 6.1  # estimate: a local time on the build host (linux-x64, gcc), its waits at their limits
 start_lettering 0.08
 start_letters 0.01
 start_letters_disc_aug6 0.01

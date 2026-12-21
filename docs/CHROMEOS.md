@@ -137,12 +137,11 @@ found and what to do, and **Options > Graphics > Graphics API** shows
 
 - **ChromeOS is not giving Linux the graphics chip.** Type
   `chrome://flags#crostini-gpu-support` in Chrome's address bar and set
-  that setting to **Enabled** (press **Restart** if Chrome offers it).
-  ChromeOS only looks at this setting when Linux starts, so Linux has to
-  start again after you change it: **right-click the Terminal icon** on
-  the shelf, choose **Shut down Linux**, then open the Terminal and start
-  the game again. This setting is outside Linux, so the game cannot
-  change it for you. In ChromeOS's current source code it is off unless
+  that setting to **Enabled**, then **turn the Chromebook off and on
+  again** and start the game again. The **Restart** button on that page
+  is not enough: it restarts Chrome only, Linux keeps running with the
+  old setting. This setting is outside Linux, so the game cannot change
+  it for you. In ChromeOS's current source code it is off unless
   switched on, for every Chromebook.
 - **Linux is not letting the game use the graphics chip.** ChromeOS makes
   your Linux user without the graphics chip's group. The game never
@@ -157,11 +156,10 @@ found and what to do, and **Options > Graphics > Graphics API** shows
   The line starts with `sudo` because it changes your Linux user, which
   only an administrator may do. ChromeOS's Linux asks no password for it.
 
-  Then **right-click the Terminal icon** on the shelf and choose **Shut
-  down Linux**. Closing the Terminal window is not enough: Linux only
-  takes the change when it starts again. Then start the game again.
-- **The line above was typed, but Linux has not been shut down since.**
-  Right-click the Terminal icon, choose **Shut down Linux** and start the
+  Then **turn the Chromebook off and on again** and start the game
+  again. Closing the Terminal window is not enough.
+- **The line above was typed, but the Chromebook has not been turned off
+  and on since.** Turn the Chromebook off and on again and start the
   game again.
 
 If the box says the cause is not known, send us the log
@@ -252,32 +250,31 @@ says how the first one ended.
 ### The game waits and no window ever opens
 
 If you start the game and nothing appears, or the game says in the
-Terminal that its window did not open, Linux's windows may have stopped
-answering. The one report of it so far came from a Chromebook whose
-Linux had been running for 40 hours without being shut down, and had
-opened the game's window two days before.
+Terminal that its window did not open, ChromeOS's window service for
+Linux apps has stopped answering. That service is the part of ChromeOS
+that shows a Linux app's window on the Chromebook's screen. It is known
+to happen after Chrome was restarted while Linux was running, for
+example by the **Restart** button on `chrome://flags`. Every Linux app
+is affected then, not only the game.
 
-Try this:
+Before it opens its window the game asks that service for an answer. If
+none comes, it first tries to reach ChromeOS in a way of its own. This
+works when only Linux's side of the service has stopped: the game then
+opens its window as usual, and you do not have to do anything. It
+changes nothing on the Chromebook and touches no other app's windows.
 
-1. **Right-click the Terminal icon** on the shelf and choose **Shut down
-   Linux**. Closing the Terminal window is not enough.
-2. Open the **Terminal** again and start the game.
+When ChromeOS's own side has stopped answering, nothing inside Linux can
+open a window. The game then closes by itself within about ten seconds
+and says so in the Terminal and in its log.
 
-If you would rather keep Linux running, this line in the Terminal may
-also work. It starts only the part of Linux that shows windows again and
-asks for no password. The game names it when your Linux has that part;
-it never runs the line itself:
+The window service comes back when you **turn the Chromebook off and on
+again**. Then open the **Terminal** and start the game.
 
-```
-systemctl --user restart sommelier@0.service sommelier-x@0.service
-```
-
-After about half a minute of waiting the game closes by itself and says
-the same in the Terminal and in its log. The same step is the one to try
-if the [diagnostic program](DIAGNOSE.md) waits and opens no window; its
-report then names it first. We do not know yet whether this step always
-helps. If it does not, send us the log, or the diagnostic program's
-report.
+Not yet tried on a real Chromebook: this was written from one player's
+report and from ChromeOS's source code. The
+[diagnostic program](DIAGNOSE.md) checks for this too. If the game still
+opens no window after the Chromebook was turned off and on, send us the
+log, or the diagnostic program's report, on the [issue tracker](https://github.com/nathanialf/ico-pc/issues).
 
 Open the game's folder in **Linux files**, then `logs`, and send
 `ico-pc.log` with a [problem report](TROUBLESHOOTING.md#send-a-problem-report),

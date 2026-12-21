@@ -30,8 +30,10 @@
  *   use draws with the processor (Automatic on Vulkan and moved on to
  *   OpenGL, a renderer chosen and running; none on a graphics chip or on a
  *   renderer stepped to), the start's notice for each cause (soft_notice.h: the
- *   flag, the Terminal line with the device's group, "Shut down Linux",
- *   the log), each fitting a popup and translated in every language.
+ *   flag, the Terminal line with the device's group, the Chromebook off
+ *   and on again, the log), each fitting a popup and translated in every
+ *   language; no language tells the player to shut Linux down or to type a
+ *   restart line.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "popup.h"
@@ -662,19 +664,20 @@ static void testSoftware(void)
           "generic: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_NODE, "render", body, sizeof body);
     CHECK(strstr(body, "chrome://flags#crostini-gpu-support") != NULL &&
-              strstr(body, "Enabled") != NULL && strstr(body, "\"Shut down Linux\"") != NULL &&
-              strstr(body, "the Chromebook") == NULL && strstr(body, "Google says") != NULL,
+              strstr(body, "Enabled") != NULL && strstr(body, "off and on again") != NULL &&
+              strstr(body, "Restart button is not enough") != NULL &&
+              strstr(body, "Google says") != NULL,
           "no node: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_GROUP, "video", body, sizeof body);
     CHECK(strstr(body, "\nsudo usermod -aG video $USER\n") != NULL &&
-              strstr(body, "\"Shut down Linux\"") != NULL,
+              strstr(body, "off and on again") != NULL,
           "no group: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_GROUP, NULL, body, sizeof body);
     CHECK(strstr(body, "sudo usermod -aG render $USER") != NULL, "no group, unnamed: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_GROUP, "a b;rm", body, sizeof body);
     CHECK(strstr(body, "sudo usermod -aG render $USER") != NULL, "no group, odd name: %s", body);
     ui_soft_notice_body(UI_SOFT_NOT_LIVE, "render", body, sizeof body);
-    CHECK(strstr(body, "\"Shut down Linux\"") != NULL && strstr(body, "usermod") == NULL,
+    CHECK(strstr(body, "off and on again") != NULL && strstr(body, "usermod") == NULL,
           "not live: %s", body);
     ui_soft_notice_body(UI_SOFT_UNKNOWN, "render", body, sizeof body);
     CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",
@@ -689,7 +692,24 @@ static void testSoftware(void)
                                    UI_STR_SOFT_NO_GROUP,
                                    UI_STR_SOFT_NOT_LIVE,
                                    UI_STR_SOFT_UNKNOWN};
+    /* what the three ChromeOS notices never say, in any language: ChromeOS's
+       menu word for stopping Linux (each language's, as the notices had
+       them; the phrase broke over a line in some, so the word alone), the
+       Terminal icon's menu, a restart line to type */
+    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP,
+                                    UI_STR_SOFT_NOT_LIVE};
+    static const char *const kNever[] = {"Shut down", "herunterfahren", "Apagar", "Arrêter",
+                                         "Arresta",   "シャットダウン", "종료",   "關閉",
+                                         "systemctl", "right-click"};
     for (int l = 0; l < UI_LANG_COUNT; l++) {
+        for (size_t i = 0; i < sizeof kCros / sizeof kCros[0]; i++) {
+            const char *tr = ui_str_in((UiLang)l, kCros[i]);
+            for (size_t k = 0; k < sizeof kNever / sizeof kNever[0]; k++)
+                CHECK(strstr(tr, kNever[k]) == NULL, "language %d, string %d says \"%s\"", l,
+                      (int)kCros[i], kNever[k]);
+            CHECK(strstr(tr, "Chromebook") != NULL, "language %d, string %d names the Chromebook",
+                  l, (int)kCros[i]);
+        }
         for (size_t i = 0; i < sizeof kIds / sizeof kIds[0]; i++) {
             const char *tr = ui_str_in((UiLang)l, kIds[i]);
             CHECK(strlen(tr) + 24 < UI_POPUP_TEXT, "language %d, string %d: %u bytes", l,

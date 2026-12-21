@@ -142,20 +142,17 @@ int main(void)
     ico_start_box_display_text(box, sizeof box,
                                "No display could be opened (tried: wayland,x11: x11 not "
                                "available)",
-                               "Linux's window system on this Chromebook has stopped answering, "
-                               "so no window can open. Linux has to start again. Try this: "
-                               "right-click the Terminal icon on the shelf, choose \"Shut down "
-                               "Linux\", then open the Terminal and start the game again.",
+                               "ChromeOS's window service for Linux apps is not answering, so no "
+                               "Linux app can open a window. It comes back when the Chromebook is "
+                               "turned off and on again.",
                                kMore);
-    CHECK_TEXT(
-        box,
-        "Could not open the game window.\nNo display could be opened (tried: "
-        "wayland,x11: x11 not available).\nLinux's window system on this Chromebook "
-        "has stopped answering, so no window can open. Linux has to start again. "
-        "Try this: right-click the Terminal icon on the shelf, choose \"Shut down "
-        "Linux\", then open the Terminal and start the game again.\nIf SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on your system, "
-        "remove it and try again; the log says why.\n\nTo report it, attach the "
-        "newest file in logs that starts with report- (this time: report-x.zip).");
+    CHECK_TEXT(box, "Could not open the game window.\nNo display could be opened (tried: "
+                    "wayland,x11: x11 not available).\nChromeOS's window service for Linux apps is "
+                    "not answering, so no Linux app can open a window. It comes back when the "
+                    "Chromebook is turned off and on again.\nIf SDL_VIDEODRIVER or "
+                    "SDL_VIDEO_DRIVER is set on your system, "
+                    "remove it and try again; the log says why.\n\nTo report it, attach the "
+                    "newest file in logs that starts with report- (this time: report-x.zip).");
     CHECK(strstr(box, "found no desktop") == NULL);
     /* the graphics box keeps its advice: a backend failed after the display opened */
     ico_start_box_text(box, sizeof box, false, notes, NULL);

@@ -1068,11 +1068,11 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_SOFT_TITLE] = NULL,            /* "The graphics chip is not in use" */
     /* "The system is drawing every picture with the\nprocessor: no graphics driver is in use, so the\ngame will be very slow." */
     [UI_STR_SOFT_GENERIC] = NULL,
-    /* "ChromeOS is not giving Linux the graphics chip.\nType chrome://flags#crostini-gpu-support in\nChrome's address bar, set it to Enabled (press\nRestart if Chrome offers it), then right-click the\nTerminal icon, choose \"Shut down Linux\" and start\nthe game again. Google says graphics in the newer\nLinux may work but will not be fixed." */
+    /* "ChromeOS is not giving Linux the graphics chip.\nType chrome://flags#crostini-gpu-support in\nChrome's address bar, set it to Enabled, then turn\nthe Chromebook off and on again (the page's\nRestart button is not enough). Google says\ngraphics in the newer Linux may work but will\nnot be fixed." */
     [UI_STR_SOFT_NO_NODE] = NULL,
-    /* "Linux is not letting the game use the graphics\nchip. In the Terminal, type this and press Enter:\nsudo usermod -aG %s $USER\nThen right-click the Terminal icon, choose\n\"Shut down Linux\" (closing the window is not\nenough) and start the game again." */
+    /* "Linux is not letting the game use the graphics\nchip. In the Terminal, type this and press Enter:\nsudo usermod -aG %s $USER\nThen turn the Chromebook off and on again and\nstart the game again." */
     [UI_STR_SOFT_NO_GROUP] = NULL,
-    /* "The graphics chip's group was added, but Linux\nhas not started again since. Right-click the\nTerminal icon, choose \"Shut down Linux\" (closing\nthe window is not enough) and start the game again." */
+    /* "The graphics chip's group was added, but Linux\nhas not started again since. Turn the Chromebook\noff and on again and start the game again." */
     [UI_STR_SOFT_NOT_LIVE] = NULL,
     /* "Linux can reach the graphics chip, yet the\nsystem is drawing with the processor, so the game\nwill be very slow. The cause is not known here:\nplease send us ico-pc.log from the logs folder." */
     [UI_STR_SOFT_UNKNOWN] = NULL,
