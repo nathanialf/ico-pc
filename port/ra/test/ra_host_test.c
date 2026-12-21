@@ -18,16 +18,22 @@
  * ends as UNKNOWN; a kept token signs in at start; a token without an
  * answer keeps the file and is tried again after ICO_RA_HOST_RETRY_MS; a
  * refused token deletes the file and signs out; shutdown with a request
- * held on the wire returns and frees in order.  The whole log (stderr, to a
- * file, rcheevos at every level) never holds the password, the token or a
- * request body, and names the user only in the sign-in line.
+ * held on the wire returns and frees in order, and so does shutdown as the
+ * set's last answer arrives (rc_client has then queued the set for a frame
+ * that never comes: a sanitizer build's leak check at exit is what fails).
+ * The whole log (stderr, to a file, rcheevos at every level) never holds
+ * the password, the token or a request body, and names the user only in
+ * the sign-in line.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #ifndef _WIN32
+#include <errno.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 #include "host_fs.h"
@@ -146,8 +152,8 @@ static IcoMutex *s_m;
 
 static struct {
     int opens, closes, performed;
-    int token_mode, set_unknown, hold_sets;
-    int pw_logins, token_logins, sets, sessions, awards[6], pings, other, held;
+    int token_mode, set_unknown, hold_sets, hold_sessions;
+    int pw_logins, token_logins, sets, sessions, awards[6], pings, other, held, held_sessions;
     int password_seen; /* the password reached the backend */
     char last_post[512];
 } B;
@@ -269,8 +275,19 @@ static void fake_perform(void *ctx, const IcoNetJobView *job, IcoNetStopFn stop,
     }
     ico_mutex_lock(s_m);
     if (strcmp(r, "startsession") == 0) {
+        const int wait = B.hold_sessions;
+
         B.sessions++;
+        B.held_sessions += wait;
         ico_mutex_unlock(s_m);
+        if (wait) {
+            /* the answer arrives as the queue stops (shutdown_as_set_answers) */
+            struct timespec ts = {0, 1000000};
+
+            while (!stop(arg)) {
+                nanosleep(&ts, NULL);
+            }
+        }
         answer(out, 200, s_session);
         return;
     }
@@ -1097,6 +1114,39 @@ static void shutdown_in_flight(void)
     (void)ico_ra_account_remove(s_path);
 }
 
+/* The set's last answer arrives as the queue stops: ico_net_destroy hands
+   it to rc_client, which queues the set for the next frame or idle
+   (rc_client_queue_activate_game), and none comes.  ico_ra_destroy ends
+   that load and frees it; rc_client_destroy alone left the set's eight
+   allocations behind, which a sanitizer build reports at exit (the runs
+   where a sign-in's shutdown met the answer by chance: CI's asan suite,
+   run 50640419981). */
+static void shutdown_as_set_answers(void)
+{
+    struct timespec ts = {0, 1000000};
+    const int sets = counter(&B.sets);
+    int i;
+
+    write_account();
+    B.hold_sessions = 1;
+    start(&k_fake);
+    UNTIL(st.state == ICO_RA_HOST_SIGNED_IN && st.game == ICO_RA_GAME_LOADING);
+    /* the set's own answer is taken at a vsync, which asks for the session:
+       that answer is held */
+    for (i = 0; i < 5000 && counter(&B.held_sessions) == 0; i++) {
+        tick();
+        nanosleep(&ts, NULL);
+    }
+    CHECK(counter(&B.held_sessions) == 1 && counter(&B.sets) == sets + 1);
+    ticks(2);
+    CHECK(status().game == ICO_RA_GAME_LOADING);
+    ico_ra_host_shutdown();
+    CHECK(!ico_ra_host_session_open());
+    CHECK(counter(&B.closes) == counter(&B.opens));
+    B.hold_sessions = 0;
+    (void)ico_ra_account_remove(s_path);
+}
+
 /* the log: no password, no token, no request body; the user only in the
    sign-in line */
 static void check_log(const char *log)
@@ -1347,6 +1397,62 @@ static void carried_over(void)
     s_session = k_session;
 }
 
+#ifndef _WIN32
+/* The cases run in a child of this process, which shows the end of their
+   log when the child does not end with 0.  stderr is that log (main), and a
+   sanitizer build writes its report there too (AddressSanitizer, its leak
+   check after main has returned, the undefined behaviour checks: all to
+   descriptor 2), so without this ctest showed the cases' lines on stdout,
+   "Failed", and not a word of why.  1 in the parent with its exit code in
+   *code; 0 in the child, and where no child could be made (the cases then
+   run here as they did). */
+#define LOG_SHOWN 65536L
+
+static int watch_cases(const char *log, int *code)
+{
+    static char tail[LOG_SHOWN + 1];
+    int st = 0;
+    pid_t pid;
+    FILE *f;
+    size_t n = 0;
+
+    pid = fork();
+    if (pid <= 0) {
+        return 0;
+    }
+    while (waitpid(pid, &st, 0) < 0) {
+        if (errno != EINTR) {
+            printf("ra_host_test: the cases' process could not be waited for\n");
+            *code = 1;
+            return 1;
+        }
+    }
+    *code = 0;
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+        return 1;
+    }
+    *code = 1;
+    if (WIFSIGNALED(st)) {
+        printf("ra_host_test: the cases' process was ended by signal %d", WTERMSIG(st));
+    } else {
+        printf("ra_host_test: the cases' process ended with %d", WEXITSTATUS(st));
+    }
+    f = ico_fopen(log, "rb");
+    if (f != NULL) {
+        long size;
+
+        fseek(f, 0, SEEK_END);
+        size = ftell(f);
+        fseek(f, size > LOG_SHOWN ? size - LOG_SHOWN : 0, SEEK_SET);
+        n = fread(tail, 1, (size_t)LOG_SHOWN, f);
+        fclose(f);
+    }
+    tail[n] = '\0';
+    printf("; its log (%s), the last %u bytes:\n%s\n", log, (unsigned)n, tail);
+    return 1;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     char log[700];
@@ -1356,16 +1462,25 @@ int main(int argc, char **argv)
         return 2;
     }
     setvbuf(stdout, NULL, _IONBF, 0);
-    s_m = ico_mutex_create();
     /* not "<folder>/ra_host_test": in the build folder that is this
        program's own file */
     snprintf(s_dir, sizeof(s_dir), "%s/ra_host_test.d", argv[1]);
+    snprintf(log, sizeof(log), "%s/log.txt", s_dir);
+#ifndef _WIN32
+    {
+        int code = 0;
+
+        if (watch_cases(log, &code)) {
+            return code;
+        }
+    }
+#endif
+    s_m = ico_mutex_create();
     (void)ico_remove_tree(s_dir);
     if (ico_mkdir(s_dir) != 0 || ico_ra_account_path(s_path, sizeof(s_path), s_dir) != 0) {
         printf("ra_host_test: cannot make %s\n", s_dir);
         return 1;
     }
-    snprintf(log, sizeof(log), "%s/log.txt", s_dir);
     if (freopen(log, "w", stderr) == NULL) {
         printf("ra_host_test: cannot write %s\n", log);
         return 1;
@@ -1392,6 +1507,7 @@ int main(int argc, char **argv)
             {"token_refused", token_refused},
             {"sign_in_open_fails", sign_in_open_fails},
             {"shutdown_in_flight", shutdown_in_flight},
+            {"shutdown_as_set_answers", shutdown_as_set_answers},
             {"snapshot_list", snapshot_list},
             {"merged_rows", merged_rows},
             {"carried_over", carried_over},

@@ -276,6 +276,22 @@ signs in or an account is kept; there is no config key.
   thread before `ico_ra_frame` or `ico_ra_idle`; at the end `ico_net_destroy` first (it answers
   what is open while rc_client is there to take it; rc_client's callbacks touch the client, so
   an answer after `ico_ra_destroy` would use freed memory), then `ico_ra_destroy`.
+- **What the end frees.** rcheevos's `rc_client_destroy` does not free the work rc_client has
+  scheduled for a later `rc_client_idle` (`state.scheduled_callbacks` in `rc_client.c`), nor what
+  that work holds: a set's load whose last answer came with no frame or idle after it
+  (`rc_client_queue_activate_game`: the load's state with the whole set, eight allocations, about
+  6.5 KB with the test's set of five), and an unlock that waits for its next try
+  (`rc_client_award_achievement_callback`). The first happens whenever the queue's last answers
+  arrive inside `ico_net_destroy`: a quit, a sign-out or a new sign-in while the set loads. So
+  `ico_ra_destroy` gives the load up first (`rc_client_unload_game`), then runs each piece of
+  scheduled work once with no request sent (`server_call` answers it as failed for good), which
+  is rc_client's own way to free it: the load's done function runs with 0 (`ra: the game's set
+  did not load: The requested game is no longer active`), a waiting unlock raises
+  `ICO_RA_EV_SERVER_ERROR` (`ra: award_achievement (201) still waited for the server at the end
+  and was given up, not sent again`). No memory is read there. `ra_client_test` (`check_end`)
+  checks both in any build; `ra_host_test` `shutdown_as_set_answers` holds the session's answer
+  until the queue stops, which a sanitizer build's leak check at exit failed on every run before
+  (and about one run in eight by chance in the cases that shut down right after a sign-in).
 - **Tests.** `net_queue` runs the queue and libcurl against an HTTP server inside the test on
   the loopback address. Plain http to the loopback address is allowed only by `ICO_NET_TEST_LOOPBACK`, a compile
   definition of the test's own build of the queue (`ico_net_loopback`); the program's `ico_net`

@@ -102,6 +102,11 @@ typedef struct IcoRaHost {
 
 /* NULL when host lacks peek or send, or out of memory */
 IcoRa *ico_ra_create(const IcoRaHost *host);
+/* Frees the client and everything it still holds.  Call it once every
+   request handed to send has been answered (ra_net.h).  A set's load that
+   has not reached its done function ends there with 0, an unlock that
+   still waits for the server is given up with ICO_RA_EV_SERVER_ERROR; no
+   request is sent and no memory is read. */
 void ico_ra_destroy(IcoRa *ra);
 
 /* Sign-in: a password once, then the token the server gave
